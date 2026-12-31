@@ -30,11 +30,11 @@ function outputs(program: string, doc: string): string {
   if out.error.len() > 0 {
     lines = lines.append("error" + out.message());
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 
 function check(program: string, doc: string, want: string): test.TestOutcome {
-  return test.assert_eq(outputs(program, doc), want);
+  test.assert_eq(outputs(program, doc), want)
 }
 
 function checks(cases: (string, string, string)[]): test.TestOutcome {
@@ -45,12 +45,12 @@ function checks(cases: (string, string, string)[]): test.TestOutcome {
       return test.fail(program + " on " + doc + ": got \"" + got + "\", want \"" + want + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The names of the calls of `f` that have the mark of a last step.
 function last_calls(f: filter.Ast): string[] {
-  return match f {
+  match f {
     filter.Call(name, args, last) => (if last { [name] } else { [] }).concat(each_last(args)),
     filter.Pipe(a, b) => each_last([a, b]),
     filter.Comma(a, b) => each_last([a, b]),
@@ -59,7 +59,7 @@ function last_calls(f: filter.Ast): string[] {
     filter.Bind(source, _, body) => each_last([source, body]),
     filter.Arith(_, a, b) => each_last([a, b]),
     _ => [],
-  };
+  }
 }
 
 function each_last(fs: filter.Ast[]): string[] {
@@ -67,7 +67,7 @@ function each_last(fs: filter.Ast[]): string[] {
   for f in fs {
     out = out.concat(last_calls(f));
   }
-  return out;
+  out
 }
 
 function test_last_calls(): test.TestOutcome {
@@ -90,12 +90,12 @@ function test_last_calls(): test.TestOutcome {
       return test.fail(program + ": got \"" + got + "\", want \"" + want + "\" " + parsed.error);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A function that calls itself goes deeper than a call of the evaluator can.
 function test_deep_calls(): test.TestOutcome {
-  return checks([
+  checks([
     ("def f: if . == 0 then 1 else reduce (.-1|f) as $x (1; .+$x) end; f", "2000", "2001"),
     ("def f: if . == 0 then 2,3 else foreach (.-1|f) as $x (0; $x) end; [f]", "2000", "[2,3]"),
     ("def f: if . == 0 then 2 else foreach (.-1|f) as $x (1; .+$x) end; f", "2000", "2002"),
@@ -116,11 +116,11 @@ function test_deep_calls(): test.TestOutcome {
     ("def f: if . == 0 then 17 else nth(0; .-1|f) end; f", "25000", "17"),
     ("def f($n): if $n == 0 then .a else f($n-1) // .b end; path(f(25000))", "{\"a\":false,\"b\":1}", "[\"b\"]"),
     ("def f: if type == \"object\" then .a | f else . end; reduce range(300) as $i (1; {a: .}) | [path(f)] | .[0] | length", "null", "300"),
-  ]);
+  ])
 }
 
 function test_paths(): test.TestOutcome {
-  return checks([
+  checks([
     (".", "{\"a\":1}", "{\"a\":1}"),
     (".a", "{\"a\":1}", "1"),
     (".a.b.c", "{\"a\":{\"b\":null}}", "null"),
@@ -140,11 +140,11 @@ function test_paths(): test.TestOutcome {
     ("[.[] | .x?]", "[1,{\"x\":2}]", "[2]"),
     (".[(0,1)]", "[1,2]", "1\n2"),
     (".[] [0,1]", "[[1,2],[3,4]]", "1\n3\n2\n4"),
-  ]);
+  ])
 }
 
 function test_construction(): test.TestOutcome {
-  return checks([
+  checks([
     ("[]", "null", "[]"),
     ("{}", "null", "{}"),
     ("[.[] , 3]", "[1,2]", "[1,2,3]"),
@@ -156,11 +156,11 @@ function test_construction(): test.TestOutcome {
     ("{$x: 2}", "null", "{\"1\":2}"),
     ("{a: .b | .c}", "{\"b\":{\"c\":5}}", "{\"a\":5}"),
     ("1, 2 | ., 3", "null", "1\n3\n2\n3"),
-  ]);
+  ])
 }
 
 function test_comparisons(): test.TestOutcome {
-  return checks([
+  checks([
     ("[.[] | . < 1]", "[null,false,true,0,\"a\",[],{}]", "[true,true,true,true,false,false,false]"),
     ("[(1,2) < (1,2)]", "null", "[false,false,true,false]"),
     ("{a:1} == {a:1.0}", "null", "true"),
@@ -170,11 +170,11 @@ function test_comparisons(): test.TestOutcome {
     ("[(true,false) and (true,false)]", "null", "[true,false,false]"),
     ("[(false,true) or (true,false)]", "null", "[true,false,true]"),
     ("true and null", "null", "false"),
-  ]);
+  ])
 }
 
 function test_errors(): test.TestOutcome {
-  return checks([
+  checks([
     (".a", "5", "error: Cannot index number with string \"a\""),
     (".[0]", "{\"a\":1}", "error: Cannot index object with number"),
     ("def f: if .==0 then 0 else [.-1] | .[] | f end; f", "5000", "0"),
@@ -188,11 +188,11 @@ function test_errors(): test.TestOutcome {
     ("{(.): 1}", "1", "error: Cannot use number (1) as object key"),
     ("1, .a, 3", "5", "1\nerror: Cannot index number with string \"a\""),
     ("[1, .a]", "5", "error: Cannot index number with string \"a\""),
-  ]);
+  ])
 }
 
 function test_arithmetic(): test.TestOutcome {
-  return checks([
+  checks([
     ("1 + 2 * 3 - 4 / 2 % 3", "null", "5"),
     ("[-1 + 2, 1 - -1, 2 * -3 * 4, 3 -1, 8 / 4 / 2]", "null", "[1,2,-24,2,1]"),
     ("[(1,2) + (10,20)]", "null", "[11,12,21,22]"),
@@ -221,11 +221,11 @@ function test_arithmetic(): test.TestOutcome {
     ("1, 2 + .a.b, 3", "5", "1\nerror: Cannot index number with string \"a\""),
     ("{a: 1 + 2}", "null", "compile: syntax error, unexpected '+', expecting '}'"),
     ("1 + * 2", "null", "compile: syntax error, unexpected '*'"),
-  ]);
+  ])
 }
 
 function test_alternative(): test.TestOutcome {
-  return checks([
+  checks([
     ("[(1,null,2) // 3]", "null", "[1,2]"),
     ("[(null,false) // (3,4)]", "null", "[3,4]"),
     ("empty // 4", "null", "4"),
@@ -237,11 +237,11 @@ function test_alternative(): test.TestOutcome {
     ("false // 1 or false", "null", "true"),
     ("(., .a) // 9", "1", "1\nerror: Cannot index number with string \"a\""),
     ("(null, .a) // 9", "1", "error: Cannot index number with string \"a\""),
-  ]);
+  ])
 }
 
 function test_functions(): test.TestOutcome {
-  return checks([
+  checks([
     ("[.[] | length]", "[[1,2],{\"a\":null},\"aé\",-5,-0.5,null]", "[2,1,2,5,0.5,0]"),
     ("length", "true", "error: boolean (true) has no length"),
     ("keys, keys_unsorted", "{\"b\":1,\"a\":2}", "[\"a\",\"b\"]\n[\"b\",\"a\"]"),
@@ -277,11 +277,11 @@ function test_functions(): test.TestOutcome {
     ("length(1)", "null", "compile: length/1 is not defined"),
     ("has", "null", "compile: has/0 is not defined"),
     ("map(", "null", "compile: syntax error, unexpected end of file"),
-  ]);
+  ])
 }
 
 function test_control(): test.TestOutcome {
-  return checks([
+  checks([
     ("[if (true,false,null,0) then 1 else 2 end]", "null", "[1,2,2,1]"),
     ("[if . then 1 end, if .a then 1 end]", "{\"a\":false}", "[1,{\"a\":false}]"),
     ("[if (1,null) then (1,2) elif true then 3 else 4 end]", "null", "[1,2,3]"),
@@ -312,11 +312,11 @@ function test_control(): test.TestOutcome {
     ("{a: 1 as $v | $v}", "null", "compile: syntax error, unexpected as, expecting '}'"),
     ("reduce 1 as $v (0)", "null", "compile: syntax error, unexpected ')'"),
     ("end", "null", "compile: syntax error, unexpected end, expecting end of file"),
-  ]);
+  ])
 }
 
 function test_errors_caught(): test.TestOutcome {
-  return checks([
+  checks([
     ("try error(\"x\") catch .", "null", "\"x\""),
     ("try error({a:1}) catch .a", "null", "1"),
     ("[try error(null) catch ., try error catch .]", "5", "[null,5]"),
@@ -341,11 +341,11 @@ function test_errors_caught(): test.TestOutcome {
     ("{a: try 1}", "null", "compile: syntax error, unexpected try"),
     ("try 1 catch", "null", "compile: syntax error, unexpected end of file"),
     ("error(1;2)", "null", "compile: error/2 is not defined"),
-  ]);
+  ])
 }
 
 function test_generators(): test.TestOutcome {
-  return checks([
+  checks([
     ("[range(5)], [range(2;5)], [range(0;10;3)], [range(5;0;-2)], [range(0;1;0)]", "null", "[0,1,2,3,4]\n[2,3,4]\n[0,3,6,9]\n[5,3,1]\n[]"),
     ("[range(2.5)], [range(0;1;0.3)], [range(-1)]", "null", "[0,1,2]\n[0,0.3,0.6,0.8999999999999999]\n[]"),
     ("[range(1,2;3,4)], [range(0,1;3;1,2)]", "null", "[1,2,1,2,3,2,2,3]\n[0,1,2,0,2,1,2,1]"),
@@ -380,11 +380,11 @@ function test_generators(): test.TestOutcome {
     ("[.[]|booleans], [.[]|numbers], [.[]|strings], [.[]|arrays], [.[]|objects]", "[true,1,\"a\",[],{}]", "[true]\n[1]\n[\"a\"]\n[[]]\n[{}]"),
     ("range(1;2;3;4)", "null", "compile: range/4 is not defined"),
     ("..a", "null", "compile: syntax error, unexpected IDENT, expecting end of file"),
-  ]);
+  ])
 }
 
 function test_arrays(): test.TestOutcome {
-  return checks([
+  checks([
     ("sort", "[null,true,false,0,\"a\",[1],{\"a\":1},-1,\"A\",[0],{}]", "[null,false,true,-1,0,\"A\",\"a\",[0],[1],{},{\"a\":1}]"),
     ("sort", "[{\"a\":2,\"b\":1},{\"a\":1}]", "[{\"a\":1},{\"a\":2,\"b\":1}]"),
     ("sort", "{\"a\":1}", "error: object ({\"a\":1}) cannot be sorted, as it is not an array"),
@@ -410,11 +410,11 @@ function test_arrays(): test.TestOutcome {
     ("flatten(\"a\")", "[1,[2]]", "error: string (\"a\") and number (1) cannot be subtracted"),
     ("flatten", "1", "error: Cannot iterate over number (1)"),
     ("flatten | sort | join(\",\")", "[[3,1],[2]]", "\"1,2,3\""),
-  ]);
+  ])
 }
 
 function test_strings(): test.TestOutcome {
-  return checks([
+  checks([
     ("ascii_downcase, ascii_upcase", "\"aBcé\"", "\"abcé\"\n\"ABCé\""),
     ("ascii_downcase", "1", "error: explode input must be a string"),
     ("[startswith(\"ab\", \"b\"), endswith(\"bc\", \"b\")]", "\"abc\"", "[true,false,true,false]"),
@@ -440,11 +440,11 @@ function test_strings(): test.TestOutcome {
     ("indices(\"aa\")", "\"aaa\"", "[0,1]"),
     ("[.[] | indices(1)?]", "[null,\"a\",5]", "[null]"),
     ("indices(1)", "\"a\"", "error: Cannot index string with number"),
-  ]);
+  ])
 }
 
 function test_keyed(): test.TestOutcome {
-  return checks([
+  checks([
     ("sort_by(length)", "[[1,2],[3]]", "[[3],[1,2]]"),
     ("sort_by(.a), sort_by(.b, .a)", "[{\"a\":2,\"b\":1},{\"a\":1,\"b\":2}]", "[{\"a\":1,\"b\":2},{\"a\":2,\"b\":1}]\n[{\"a\":2,\"b\":1},{\"a\":1,\"b\":2}]"),
     ("sort_by(.[0])", "[[2,\"b\"],[1,\"a\"],[2,\"a\"]]", "[[1,\"a\"],[2,\"b\"],[2,\"a\"]]"),
@@ -467,11 +467,11 @@ function test_keyed(): test.TestOutcome {
     ("[while(. > 0; . - 2)], [until(. > 100; . * 2)]", "5", "[5,3,1]\n[160]"),
     ("nth(1), [nth(1; .[])], [nth(1.5; .[])], [nth(5; .[])]", "[5,6,7]", "6\n[6]\n[7]\n[]"),
     ("nth(-1; 1)", "null", "error: nth doesn't support negative indices"),
-  ]);
+  ])
 }
 
 function test_nan_and_math(): test.TestOutcome {
-  return checks([
+  checks([
     ("[nan, infinite, -infinite]", "null", "[null,1.7976931348623157e+308,-1.7976931348623157e+308]"),
     ("[nan + 1, (1e1000 - 1e1000) + 1, nan * 0, nan % 2, 5 % nan, infinite - infinite]", "null", "[null,null,null,null,null,null]"),
     ("[nan | type, (nan % 2 | type), (nan | tostring), (nan | length | type)]", "null", "[\"number\",\"number\",\"null\",\"number\"]"),
@@ -496,7 +496,7 @@ function test_nan_and_math(): test.TestOutcome {
     ("sqrt", "\"a\"", "error: string (\"a\") number required"),
     ("floor", "null", "error: null (null) number required"),
     ("pow(2;\"a\")", "null", "error: string (\"a\") number required"),
-  ]);
+  ])
 }
 
 // The compact values of the input `doc`, and the parse error after them.
@@ -509,7 +509,7 @@ function read_all(doc: string): string {
   if st.error.len() > 0 {
     parts = parts.append("error: " + st.error);
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 function reads(cases: (string, string)[]): test.TestOutcome {
@@ -519,11 +519,11 @@ function reads(cases: (string, string)[]): test.TestOutcome {
       return test.fail(doc + ": got \"" + read_all(doc) + "\", want \"" + want + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_reader_values(): test.TestOutcome {
-  return reads([
+  reads([
     ("1 2", "1 2"),
     ("1[2]{}\"a\"3", "1 [2] {} \"a\" 3"),
     ("[1 ,2]\n{ \"a\" : 1 }", "[1,2] {\"a\":1}"),
@@ -534,11 +534,11 @@ function test_reader_values(): test.TestOutcome {
     ("\"\\u00e9\\u0041\\ud83d\\ude00\\udc00\\/\"", "\"éA😀�/\""),
     ("", ""),
     (" \t\r\n ", ""),
-  ]);
+  ])
 }
 
 function test_reader_errors(): test.TestOutcome {
-  return reads([
+  reads([
     ("{", "error: Unfinished JSON term at EOF at line 1, column 1"),
     ("[1,]", "error: Expected another array element at line 1, column 4"),
     ("[,1]", "error: Expected value before ',' at line 1, column 2"),
@@ -575,7 +575,7 @@ function test_reader_errors(): test.TestOutcome {
     ("\"\\ud800x\"", "error: Invalid \\uXXXX\\uXXXX surrogate pair escape at line 1, column 9"),
     ("\"a\tb\"", "error: Invalid string: control characters from U+0000 through U+001F must be escaped at line 1, column 5"),
     ("\"a\nb\"", "error: Invalid string: control characters from U+0000 through U+001F must be escaped at line 2, column 2"),
-  ]);
+  ])
 }
 
 // The values of `s` after a record separator of `--seq`, the error, and the
@@ -592,7 +592,7 @@ function seq_read(s: string, last_read: i32): string {
   if r.resume >= 0 {
     parts = parts.append("@" + r.resume.to_string());
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 function test_reader_seq(): test.TestOutcome {
@@ -616,11 +616,11 @@ function test_reader_seq(): test.TestOutcome {
       return test.fail(s + ": got \"" + seq_read(s, last_read) + "\", want \"" + want + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_order(): test.TestOutcome {
-  return checks([
+  checks([
     ("[try (1 + (1, error(\"x\")))]", "null", "[2]"),
     ("[limit(3; 0 + range(1; infinite))]", "null", "[1,2,3]"),
     ("def f: (1, 2); [f + 10]", "null", "[11,12]"),
@@ -634,11 +634,11 @@ function test_order(): test.TestOutcome {
     ("[label $l | (1, 2) as $x | if $x == 2 then break $l else $x end + (3 | ., 4)]", "null", "[4,5]"),
     ("[try ((1, 2) + error(\"z\")) catch .]", "null", "[\"z\"]"),
     ("[\"\\(1, 2)\" + \"\\(3, 4)\"]", "null", "[\"13\",\"23\",\"14\",\"24\"]"),
-  ]);
+  ])
 }
 
 function test_nested_order(): test.TestOutcome {
-  return checks([
+  checks([
     ("[.[0] < .[1], .[0] == .[1], .[1] < .[0]]", "[[[1,2],3],[[1,2],4]]", "[true,false,false]"),
     ("[.[0] < .[1], .[1] < .[0]]", "[[[1,2]],[[1,2],0]]", "[true,false]"),
     ("[.[0] < .[1], .[1] < .[0]]", "[[[1,3],0],[[1,2],4]]", "[false,true]"),
@@ -651,7 +651,7 @@ function test_nested_order(): test.TestOutcome {
     ("reduce range(2000) as $i (1; [0, ., 1]) | . as $a | [$a == $a, $a < $a, ([$a] | index([$a]))]", "null", "[true,false,0]"),
     ("reduce range(2000) as $i (1; {a: 0, b: ., c: 1}) | . as $a | [$a == $a, $a > $a, ([$a, $a] - [$a])]", "null", "[true,false,[]]"),
     ("reduce range(2000) as $i (1; [.]) | . as $a | [$a < [$a], [$a] < $a]", "null", "[true,false]"),
-  ]);
+  ])
 }
 
 function test_reader_depth(): test.TestOutcome {
@@ -659,11 +659,11 @@ function test_reader_depth(): test.TestOutcome {
   if input.stream(deep).error.len() > 0 || input.stream(deep).texts.len() != 1 {
     return test.fail("256 open arrays: " + input.stream(deep).error);
   }
-  return test.assert_eq(input.stream("[" + deep + "]").error, "Exceeds depth limit for parsing at line 1, column 257");
+  test.assert_eq(input.stream("[" + deep + "]").error, "Exceeds depth limit for parsing at line 1, column 257")
 }
 
 function test_text_functions(): test.TestOutcome {
-  return checks([
+  checks([
     ("fromjson", "\" [1, {\\\"a\\\":nan}] \"", "[1,{\"a\":null}]"),
     ("tojson | fromjson", "[1,[2,{\"a\":\"x\"}],null,true,1.50,1e100]", "[1,[2,{\"a\":\"x\"}],null,true,1.50,1E+100]"),
     ("fromjson", "\"[1,\"", "error: Unfinished JSON term at EOF at line 1, column 3 (while parsing '[1,')"),
@@ -688,11 +688,11 @@ function test_text_functions(): test.TestOutcome {
     ("[97, nan] | implode", "null", "error: number (null) can't be imploded, unicode codepoint needs to be numeric"),
     ("implode", "[\"a\"]", "error: string (\"a\") can't be imploded, unicode codepoint needs to be numeric"),
     ("implode", "\"x\"", "error: implode input must be an array"),
-  ]);
+  ])
 }
 
 function test_interpolation(): test.TestOutcome {
-  return checks([
+  checks([
     ("\"a\\(1+2)b\"", "null", "\"a3b\""),
     ("\"\\(1,2)-\\(3,4)\"", "null", "\"1-3\"\n\"2-3\"\n\"1-4\"\n\"2-4\""),
     ("\"\\(\"x\")\\([1,\"a\"])\\({a:null})\\(null)\\(true)\\(1.50)\"", "null", "\"x[1,\\\"a\\\"]{\\\"a\\\":null}nulltrue1.50\""),
@@ -708,11 +708,11 @@ function test_interpolation(): test.TestOutcome {
     ("\"x)\" + \"\\(\")\")\"", "null", "\"x))\""),
     ("\"\\(1\"", "null", "compile: syntax error, unexpected QQSTRING_START"),
     ("\"\\(1;2)\"", "null", "compile: syntax error, unexpected ';'"),
-  ]);
+  ])
 }
 
 function test_formats(): test.TestOutcome {
-  return checks([
+  checks([
     ("@text, @json", "[1,\"a\",null]", "\"[1,\\\"a\\\",null]\"\n\"[1,\\\"a\\\",null]\""),
     ("@html", "\"<&'\\\">x\"", "\"&lt;&amp;&apos;&quot;&gt;x\""),
     ("@html", "[1,\"<\"]", "\"[1,&quot;&lt;&quot;]\""),
@@ -745,11 +745,11 @@ function test_formats(): test.TestOutcome {
     ("@foo", "null", "error: foo is not a valid format"),
     ("@foo \"x\"", "null", "\"x\""),
     ("@foo \"\\(1)\"", "null", "error: foo is not a valid format"),
-  ]);
+  ])
 }
 
 function test_step_guards(): test.TestOutcome {
-  return checks([
+  checks([
     ("5 | [.a.b?]", "null", "error: Cannot index number with string \"a\""),
     ("[1,{\"a\":2}] | [.[].a?]", "null", "[2]"),
     ("[1,{\"a\":2},3] | [.[].a?]", "null", "[2]"),
@@ -782,11 +782,11 @@ function test_step_guards(): test.TestOutcome {
     ("[path(1 | .a?)]", "null", "error: Invalid path expression near attempt to access element \"a\" of 1"),
     ("[1,{\"a\":2}] | [path(.[].a?)]", "null", "[[1,\"a\"]]"),
     ("5 | [path(.a.b?)]", "null", "error: Cannot index number with string \"a\""),
-  ]);
+  ])
 }
 
 function test_path_functions(): test.TestOutcome {
-  return checks([
+  checks([
     ("path(.a[0].b)", "null", "[\"a\",0,\"b\"]"),
     ("[path(..)]", "null", "[[]]"),
     ("{\"a\":[1,{\"b\":2}]} | [path(..)]", "null", "[[],[\"a\"],[\"a\",0],[\"a\",1],[\"a\",1,\"b\"]]"),
@@ -887,11 +887,11 @@ function test_path_functions(): test.TestOutcome {
     ("[1,2,3,4] | delpaths([[2],[0],[0]])", "null", "[2,4]"),
     ("{\"a\":[1,2,3]} | delpaths([[\"a\",0],[\"a\"]])", "null", "{}"),
     ("{\"a\":1} | delpaths([[\"a\",\"b\"]])", "null", "error: Cannot delete fields from number"),
-  ]);
+  ])
 }
 
 function test_updates(): test.TestOutcome {
-  return checks([
+  checks([
     (".a = 1", "null", "{\"a\":1}"),
     (".a.b.c = 1", "null", "{\"a\":{\"b\":{\"c\":1}}}"),
     (".[2] = 1", "null", "[null,null,1]"),
@@ -977,11 +977,11 @@ function test_updates(): test.TestOutcome {
     ("[1,2,3] | (.[] | select(. >= 2)) |= . * 10", "null", "[1,20,30]"),
     ("[1,2,3] | first(.[]) = 9", "null", "[9,2,3]"),
     ("[1,2,3] | limit(2; .[]) |= . + 1", "null", "[2,3,3]"),
-  ]);
+  ])
 }
 
 function test_deletes(): test.TestOutcome {
-  return checks([
+  checks([
     ("[0,1,2,3,4,5,6,7,8,9] | del(.[1], .[-6], .[2], .[-3:9])", "null", "[0,3,5,6,9]"),
     ("try ([range(3)] | .[nan] = 9) catch .", "null", "\"Cannot set array element at NaN index\""),
     ("[0,1,2,3] | del(.[0,2,-1])", "null", "[1]"),
@@ -993,11 +993,11 @@ function test_deletes(): test.TestOutcome {
     ("[1,2,3,4,5] | del(.[0:2], .[3:])", "null", "[3]"),
     ("[1] | delpaths([[0,\"a\"]])", "null", "error: Cannot delete fields from number"),
     ("[1,2] | .[\"a\":\"b\"]", "null", "error: Array/string slice indices must be integers"),
-  ]);
+  ])
 }
 
 function test_definitions(): test.TestOutcome {
-  return checks([
+  checks([
     ("def f: 1; f", "null", "1"),
     ("def f: . + 1; 2 | f | f", "null", "4"),
     ("def f(g): g | g; 3 | f(. * 2)", "null", "12"),
@@ -1068,11 +1068,11 @@ function test_definitions(): test.TestOutcome {
     ("def f(g): g(1); f(2)", "null", "compile: g/1 is not defined"),
     ("(def f: 1; f) | f", "null", "compile: f/0 is not defined"),
     ("def f($a): $b; f(1)", "null", "error: $b is not defined"),
-  ]);
+  ])
 }
 
 function test_patterns(): test.TestOutcome {
-  return checks([
+  checks([
     (". as [$a, $b] | [$b, $a]", "[1,2]", "[2,1]"),
     (". as [$a, $b] | [$a, $b]", "null", "[null,null]"),
     (". as [$a] | $a", "5", "error: Cannot index number with number"),
@@ -1101,11 +1101,11 @@ function test_patterns(): test.TestOutcome {
     ("[foreach .[] as [$a, $b] (0; . + $a; [., $b])]", "[[1,2],[3,4]]", "[[1,2],[4,4]]"),
     ("[foreach .[] as {a: $v} (0; . + $v)]", "[{\"a\":1},{\"a\":2}]", "[1,3]"),
     ("[paths(. as [$a] | true)]", "[[1]]", "error: Cannot index number with number"),
-  ]);
+  ])
 }
 
 function test_pattern_alternatives(): test.TestOutcome {
-  return checks([
+  checks([
     (".[] | . as {$a, b: [$c, {$d}]} ?// [$a, {$b}, $e] ?// $f | [$a, $b, $c, $d, $e, $f]", "[{\"a\":1,\"b\":[2,{\"d\":3}]},[4,{\"b\":5,\"c\":6},7,8,9],\"foo\"]", "[1,null,2,3,null,null]\n[4,5,null,null,7,null]\n[null,null,null,null,null,\"foo\"]"),
     (".[] as [$a] ?// $a | $a", "[[1,2],5]", "1\n5"),
     (".[] as {a: $a} ?// {a: $a} ?// {a: $a} | $a", "[[3],[4],[5],6]", "error: Cannot index array with string \"a\""),
@@ -1115,11 +1115,11 @@ function test_pattern_alternatives(): test.TestOutcome {
     (". as [$a] ?// {a: $a} | $a", "5", "error: Cannot index number with string \"a\""),
     ("reduce .[] as [$a] ?// $a (0; . + $a)", "[[1,2],4]", "5"),
     (". as [$a] ?// | 1", "null", "compile: syntax error, unexpected '|', expecting BINDING or '[' or '{'"),
-  ]);
+  ])
 }
 
 function test_labels(): test.TestOutcome {
-  return checks([
+  checks([
     ("[(label $here | .[] | if . > 1 then break $here else . end), \"hi!\"]", "[0,1,2]", "[0,1,\"hi!\"]"),
     ("[(label $here | .[] | if . > 1 then break $here else . end), \"hi!\"]", "[0,2,1]", "[0,\"hi!\"]"),
     ("[label $out | foreach .[] as $item ([3, null]; if .[0] < 1 then break $out else [.[0] - 1, $item] end; .[1])]", "[11,22,33,44,55,66,77,88,99]", "[11,22,33]"),
@@ -1147,11 +1147,11 @@ function test_labels(): test.TestOutcome {
     ("break $x", "null", "error: $*label-x is not defined"),
     ("break", "null", "compile: syntax error, unexpected end of file, expecting BINDING"),
     ("123 as $label | $label", "null", "123"),
-  ]);
+  ])
 }
 
 function test_prelude(): test.TestOutcome {
-  return checks([
+  checks([
     ("pick(.[1])", "[1,2,3]", "[null,2]"),
     ("pick(.a.b, .d)", "{\"a\":{\"b\":1,\"c\":2},\"d\":3,\"e\":4}", "{\"a\":{\"b\":1},\"d\":3}"),
     ("pick(first)", "[1,2,3]", "[1]"),
@@ -1174,11 +1174,11 @@ function test_prelude(): test.TestOutcome {
     ("{a, $__loc__}", "{\"a\":1}", "{\"a\":1,\"__loc__\":{\"file\":\"<top-level>\",\"line\":1}}"),
     ("try error(\"\\($__loc__)\") catch .", "null", "\"{\\\"file\\\":\\\"<top-level>\\\",\\\"line\\\":1}\""),
     ("1\n| $__loc__ | .line", "null", "2"),
-  ]);
+  ])
 }
 
 function test_dates(): test.TestOutcome {
-  return checks([
+  checks([
     ("gmtime", "1425599507", "[2015,2,5,23,51,47,4,63]"),
     ("gmtime", "1425599621.678", "[2015,2,5,23,53,41.67799997329712,4,63]"),
     ("gmtime", "-1", "[1969,11,31,23,59,59,3,364]"),
@@ -1205,11 +1205,11 @@ function test_dates(): test.TestOutcome {
     ("fromdate", "\"2015-03-05T23:51:47\"", "error: date \"2015-03-05T23:51:47\" does not match format \"%Y-%m-%dT%H:%M:%SZ\""),
     ("fromdateiso8601 | todateiso8601", "\"2000-02-29T00:00:00Z\"", "\"2000-02-29T00:00:00Z\""),
     ("now | type", "null", "\"number\""),
-  ]);
+  ])
 }
 
 function test_strftime(): test.TestOutcome {
-  return checks([
+  checks([
     ("strftime(\"%Y-%m-%dT%H:%M:%SZ\")", "[2015,2,5,23,51,47,4,63]", "\"2015-03-05T23:51:47Z\""),
     ("strftime(\"%A, %B %d, %Y\")", "1435677542.822351", "\"Tuesday, June 30, 2015\""),
     ("strftime(\"%a %b %e %H:%M:%S %Z %Y | %j %U %w %u %y %C %G %g %V %W %p %I %l %k %D %F %T %R %r %c %x %X %h %n %t %% %s %z\")", "1425599507", "\"Thu Mar  5 23:51:47 UTC 2015 | 064 09 4 4 15 20 2015 15 10 09 PM 11 11 23 03/05/15 2015-03-05 23:51:47 23:51 11:51:47 PM Thu Mar  5 23:51:47 2015 03/05/15 23:51:47 Mar \\n \\t % 1425599507 +0000\""),
@@ -1227,11 +1227,11 @@ function test_strftime(): test.TestOutcome {
     ("try strftime(\"%Y\") catch .", "[\"a\",1,2,3,4,5,6,7]", "\"strftime/1 requires parsed datetime inputs\""),
     ("try strflocaltime(\"%Y\") catch .", "[\"a\",1,2,3,4,5,6,7]", "\"strflocaltime/1 requires parsed datetime inputs\""),
     ("strflocaltime(\"%Y-%m-%dT%H:%M:%S %Z\")", "1425599507", "\"2015-03-05T23:51:47 UTC\""),
-  ]);
+  ])
 }
 
 function test_strptime(): test.TestOutcome {
-  return checks([
+  checks([
     ("strptime(\"%Y-%m-%dT%H:%M:%SZ\")", "\"2015-03-05T23:51:47Z\"", "[2015,2,5,23,51,47,4,63]"),
     ("strptime(\"%Y-%m-%dT%H:%M:%SZ\") | mktime", "\"2015-03-05T23:51:47Z\"", "1425599507"),
     ("strptime(\"%d %b %Y\")", "\"5 Mar 2015\"", "[2015,2,5,0,0,0,4,63]"),
@@ -1258,11 +1258,11 @@ function test_strptime(): test.TestOutcome {
     ("strptime(\"%Q\")", "\"2015\"", "error: date \"2015\" does not match format \"%Q\""),
     ("strptime(\"%Y\")", "1", "error: strptime/1 requires string inputs and arguments"),
     ("strptime(1)", "\"2015\"", "error: strptime/1 requires string inputs and arguments"),
-  ]);
+  ])
 }
 
 function test_circular(): test.TestOutcome {
-  return checks([
+  checks([
     ("map(sin, cos)", "[0, 0.5, 2]", "[0,1,0.479425538604203,0.8775825618903728,0.9092974268256817,-0.4161468365471424]"),
     ("map(asin, acos, atan)", "[0, 0.5, 1]", "[0,1.5707963267948966,0,0.5235987755982989,1.0471975511965979,0.4636476090008061,1.5707963267948966,0,0.7853981633974483]"),
     ("map(sinh, cosh, tanh)", "[0, 0.5]", "[0,1,0,0.5210953054937474,1.1276259652063807,0.46211715726000974]"),
@@ -1276,24 +1276,24 @@ function test_circular(): test.TestOutcome {
     ("builtins | length > 10", "null", "true"),
     ("builtins | map(select(. == \"map/1\" or . == \"empty/0\" or . == \"IN/2\")) | sort", "null", "[\"IN/2\",\"empty/0\",\"map/1\"]"),
     ("builtins | any(.[:1] == \"_\")", "null", "false"),
-  ]);
+  ])
 }
 
 // The functions of libm that jq has. Each value is the output of jq 1.7.
 function test_libm(): test.TestOutcome {
-  return checks([
+  checks([
     ("map(frexp), map(modf), (.[0] | lgamma_r)", "[5.5, -3.25]", "[[0.6875,3],[-0.8125,2]]\n[[0.5,5],[-0.25,-3]]\n[3.9578139676187165,1]"),
     ("[ldexp(3; 2.7), scalb(3; 2), scalb(3; 2.5), scalbln(3; -1), jn(1; 2), yn(2; 3)]", "null", "[12,12,null,1.5,0.5767248077568733,-0.1604003934849238]"),
     ("[fma(0.1; 10; -1), drem(10; 3), fmod(-10; 3), nexttoward(1; 2) - 1, copysign(3; -0), fmax(-0; 0)]", "null", "[5.551115123125783e-17,1,-1,2.220446049250313e-16,-3,-0]"),
     ("map(nearbyint, logb, significand, erf, tgamma, acosh)", "[2.5]", "[2,1,1.25,0.999593047982555,1.329340388179137,1.566799236972411]"),
     ("pow10", "3", "error: Error: pow10/0 not found at build time"),
     ("frexp", "\"a\"", "error: string (\"a\") number required"),
-  ]);
+  ])
 }
 
 // Regular expressions, with the syntax and the messages of Oniguruma.
 function test_regex(): test.TestOutcome {
-  return checks([
+  checks([
     ("[match(\"a|ab\"; \"g\").string], [match(\"a|ab\"; \"gl\").string]", "\"abab\"", "[\"a\",\"a\"]\n[\"ab\",\"ab\"]"),
     ("[match(\"\"; \"g\").offset]", "\"āb\"", "[0,1,1,2]"),
     ("[match(\"(?<x>a)|b\"; \"g\") | .captures[0].offset]", "\"ab\"", "[0,-1]"),
@@ -1304,18 +1304,18 @@ function test_regex(): test.TestOutcome {
     ("test(\"(\")", "\"a\"", "error: Regex failure: end pattern with unmatched parenthesis"),
     ("test(\"a\"; \"q\")", "\"a\"", "error: q is not a valid modifier string"),
     ("test(\"\\\\xe9\")", "\"a\"", "error: Regex failure: too short multibyte code string"),
-  ]);
+  ])
 }
 
 // jq 1.7 has no `leaf_paths`, so a call of a function that jq does not
 // have is an error at compile time, as in jq.
 function test_undefined_functions(): test.TestOutcome {
-  return checks([
+  checks([
     (".a = .b = 1", "null", "compile: syntax error, unexpected '='"),
     ("leaf_paths", "null", "compile: leaf_paths/0 is not defined"),
     ("map", "null", "compile: map/0 is not defined"),
     ("x::y", "null", "compile: x::y/0 is not defined"),
-  ]);
+  ])
 }
 
 function test_numbers(): test.TestOutcome {
@@ -1326,17 +1326,17 @@ function test_numbers(): test.TestOutcome {
       return test.fail("canonical " + text + ": got " + number.canonical(text) + ", want " + want);
     }
   }
-  return checks([
+  checks([
     ("[.[] | -.]", "[1, 1.5, 1e17, 1e-7, -0, 123456789012345678]", "[-1,-1.5,-1e+17,-1e-07,0,-123456789012345680]"),
     ("[-(1e1000), 1e1000, 1.000]", "null", "[-1.7976931348623157e+308,1E+1000,1.000]"),
     (".", "[1e2, 12.30e1, 0.0001]", "[1E+2,123.0,0.0001]"),
-  ]);
+  ])
 }
 
 function test_output(): test.TestOutcome {
   let st = input.stream("{\"b\":[1,{}],\"a\":[],\"c\":\"x\\u0001\\u007fé/\\\"\\\\\"}");
   let want = "{\n  \"b\": [\n    1,\n    {}\n  ],\n  \"a\": [],\n  \"c\": \"x\\u0001\\u007fé/\\\"\\\\\"\n}";
-  return test.assert_eq(output.pretty(st.texts[0].value, 0), want);
+  test.assert_eq(output.pretty(st.texts[0].value, 0), want)
 }
 
 function test_stream(): test.TestOutcome {
@@ -1345,7 +1345,7 @@ function test_stream(): test.TestOutcome {
   for t in st.texts {
     got = got.append(output.compact(t.value) + "@" + t.line.to_string());
   }
-  return test.assert_eq(got.join(" "), "1@1 2@1 {\"a\":1}@3 [3]@3 \"x\"@4");
+  test.assert_eq(got.join(" "), "1@1 2@1 {\"a\":1}@3 [3]@3 \"x\"@4")
 }
 
 function test_undefined_var(): test.TestOutcome {
@@ -1355,25 +1355,25 @@ function test_undefined_var(): test.TestOutcome {
       return test.fail(program + ": got \"" + filter.undefined_var(parsed.ast, ["x"]) + "\", want \"y\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // jq's lexer gives each run of escapes in quotes to the JSON reader, and
 // the error of the reader is a compile error.
 function test_literal_escapes(): test.TestOutcome {
-  return checks([
+  checks([
     ("\"a\\n\\u00e9\\ud83d\\ude00\\/\"", "null", "\"a\\né😀/\""),
     ("\"\\ \"", "null", "compile: Invalid escape at line 1, column 4 (while parsing '\"\\ \"')"),
     ("\"a\\qb\"", "null", "compile: Invalid escape at line 1, column 4 (while parsing '\"\\q\"')"),
     ("\"\\u12\"", "null", "compile: Invalid \\uXXXX escape at line 1, column 6 (while parsing '\"\\u12\"')"),
     ("\"\\(1)\\ \"", "null", "compile: Invalid escape at line 1, column 4 (while parsing '\"\\ \"')"),
-  ]);
+  ])
 }
 
 // jq folds an operator of two constants, so a key of a constant that is not
 // a string is a compile error, also after the fold.
 function test_constant_keys(): test.TestOutcome {
-  return checks([
+  checks([
     ("{(0):1}", "null", "compile: Cannot use number (0) as object key"),
     ("{(1+1):1}", "null", "compile: Cannot use number (2) as object key"),
     ("{(7%4):1}", "null", "compile: Cannot use number (3) as object key"),
@@ -1382,36 +1382,36 @@ function test_constant_keys(): test.TestOutcome {
     ("{(\"a\"+\"b\"):1}", "null", "{\"ab\":1}"),
     ("{(1/0):1}", "null", "error: number (1) and number (0) cannot be divided because the divisor is zero"),
     ("{(.):1}", "1", "error: Cannot use number (1) as object key"),
-  ]);
+  ])
 }
 
 // jq compares two literals as decimals, and the other pairs as f64 values. It
 // rounds a literal to 17 digits, half to even, before it gives the f64.
 function test_literal_compare(): test.TestOutcome {
-  return checks([
+  checks([
     ("[1.0000000000000001 == (1+0), 1.0000000000000001 == 1, 1.000 == (1|.+0)]", "null", "[true,false,true]"),
     ("[.[0] == .[1], .[0] < (.[1]|.+0), ([.[0], (.[1]|.+0)]|unique)]", "[1.0000000000000001, 1]", "[false,false,[1.0000000000000001]]"),
     ("[{a: 1.0000000000000001} == {a: (1+0)}, ([1.0000000000000001]|index([1+0]))]", "null", "[true,0]"),
     ("[836325471441701108668 + 0, 190946523642418605 + 0, 99999999999999999999 + 0]", "null", "[836325471441701200000,190946523642418600,1e+20]"),
     ("[13911860366432393 == 13911860366432392, -1.0000000000000001 == -1]", "null", "[false,true]"),
-  ]);
+  ])
 }
 
 // The decNumber context of jq has the exponents -999999999 to 999999999. A
 // larger number is an infinity, and a smaller exponent rounds half up.
 function test_literal_range(): test.TestOutcome {
-  return checks([
+  checks([
     (".", "[1e999999999, 10e999999999, 0e2000000000, 0e-2000000000]", "[1E+999999999,1.7976931348623157e+308,0E+999999999,0E-1147483646]"),
     (".", "[5e-1147483647, 25e-1147483647, 12345e-1147483649, 995e-1147483648, -1e-99999999999999]", "[1E-1147483646,3E-1147483646,1.2E-1147483645,1.0E-1147483645,-0E-1147483646]"),
     ("[1e1000000000 > 1E+999999999, 1e1000000000 == 1e1000000001, 1e1000000000 == infinite, (1e1000000000|tostring)]", "null", "[true,true,true,\"1.7976931348623157e+308\"]"),
-  ]);
+  ])
 }
 
 // A path that realpath cannot resolve stays as it is. The test of the
 // command line follows symbolic links.
 function test_realpath(): test.TestOutcome {
   let got = [modules.realpath("/"), modules.realpath("/no/such/dir"), modules.realpath("no/such/../x"), modules.realpath("")];
-  return test.assert_eq_array(got, ["/", "/no/such/dir", "no/such/../x", ""]);
+  test.assert_eq_array(got, ["/", "/no/such/dir", "no/such/../x", ""])
 }
 
 function main(): i32 {
@@ -1467,5 +1467,5 @@ function main(): i32 {
   r = r.it("a path that realpath cannot resolve", test_realpath);
   r = r.it("the mark of a call that is a last step", test_last_calls);
   r = r.it("a function that calls itself to a large depth", test_deep_calls);
-  return r.finish();
+  r.finish()
 }

@@ -33,5 +33,5 @@ function __fern_open_flags(flags: i32, write: i32): i32 {
   if (flags & 512) != 0 {
     f = f | 32768;
   }
-  return f;
+  f
 }

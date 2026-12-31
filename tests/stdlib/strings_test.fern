@@ -2,41 +2,41 @@ import "std/test";
 import "std/unicode";
 
 function test_uppercase(): test.TestOutcome {
-  return test.assert_eq("hello".to_upper(), "HELLO");
+  test.assert_eq("hello".to_upper(), "HELLO")
 }
 
 function test_lowercase(): test.TestOutcome {
-  return test.assert_eq("HELLO".to_lower(), "hello");
+  test.assert_eq("HELLO".to_lower(), "hello")
 }
 
 function test_contains_substring(): test.TestOutcome {
-  return test.assert_contains("hello world", "world");
+  test.assert_contains("hello world", "world")
 }
 
 function test_not_contains(): test.TestOutcome {
-  return test.assert_not_contains("hello world", "xyz");
+  test.assert_not_contains("hello world", "xyz")
 }
 
 function test_starts_with(): test.TestOutcome {
-  return test.assert_starts_with("foobar", "foo");
+  test.assert_starts_with("foobar", "foo")
 }
 
 function test_ends_with(): test.TestOutcome {
-  return test.assert_ends_with("foobar", "bar");
+  test.assert_ends_with("foobar", "bar")
 }
 
 function test_concat(): test.TestOutcome {
-  return test.assert_eq("foo" + "bar", "foobar");
+  test.assert_eq("foo" + "bar", "foobar")
 }
 
 function test_split_join_roundtrip(): test.TestOutcome {
   let parts = "a,b,c,d".split(",");
-  return test.assert_eq(parts.join("|"), "a|b|c|d");
+  test.assert_eq(parts.join("|"), "a|b|c|d")
 }
 
 function test_split_yields_four_parts(): test.TestOutcome {
   let parts = "a,b,c,d".split(",");
-  return test.assert_len(parts, 4);
+  test.assert_len(parts, 4)
 }
 
 function test_index_of_hit(): test.TestOutcome {
@@ -84,20 +84,20 @@ function test_index_of_ci_hit(): test.TestOutcome {
 }
 
 function test_empty_string(): test.TestOutcome {
-  return test.assert_empty_string("");
+  test.assert_empty_string("")
 }
 
 function test_non_empty_string(): test.TestOutcome {
-  return test.assert_non_empty_string("x");
+  test.assert_non_empty_string("x")
 }
 
 function test_truncate(): test.TestOutcome {
-  return test.assert_true(
+  test.assert_true(
     "hello world".truncate(8, "...") == "hello..."
       && "hi".truncate(10, "...") == "hi"
       && "hello world".truncate(-1, "...") == ""
       && "hello world".truncate(0, "...") == "",
-  );
+  )
 }
 
 function main(): i32 {
@@ -118,5 +118,5 @@ function main(): i32 {
   r = r.it("empty string", test_empty_string);
   r = r.it("non-empty string", test_non_empty_string);
   r = r.it("truncate", test_truncate);
-  return r.finish();
+  r.finish()
 }

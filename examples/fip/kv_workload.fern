@@ -22,11 +22,11 @@ pub function universe(c: Config): i32 {
   if n < 1 {
     return 1;
   }
-  return n;
+  n
 }
 
 function number(argv: string[], at: i32): Option[i32] {
-  return match argv[at].parse[i32]() { Ok(n) => Some(n), Err(_) => None };
+  match argv[at].parse[i32]() { Ok(n) => Some(n), Err(_) => None }
 }
 
 pub function parse(argv: string[]): Option[Config] {
@@ -52,11 +52,11 @@ pub function parse(argv: string[]): Option[Config] {
   if key_bytes == 1 && universe(c) > 256 {
     return None;
   }
-  return Some(c);
+  Some(c)
 }
 
 pub function stride(c: Config): i32 {
-  return 1 + c.key_bytes + c.value_bytes;
+  1 + c.key_bytes + c.value_bytes
 }
 
 function operation(n: i32, mix: string): u8 {
@@ -86,7 +86,7 @@ function operation(n: i32, mix: string): u8 {
   if k < read + put + increment {
     return 4 as u8;
   }
-  return 3 as u8;
+  3 as u8
 }
 
 function request(own bytes: u8[], c: Config, id: i32, n: i32, op: u8): u8[] {
@@ -98,7 +98,7 @@ function request(own bytes: u8[], c: Config, id: i32, n: i32, op: u8): u8[] {
   for j in 0..c.value_bytes {
     bytes = bytes.append((n * 17 + j * 13 + 7 & 255) as u8);
   }
-  return bytes;
+  bytes
 }
 
 pub function build(c: Config): Tape {
@@ -124,11 +124,11 @@ pub function build(c: Config): Tape {
   for n in 0..count {
     seed = request(seed, c, n, n, 1 as u8);
   }
-  return Tape { input: input, probes: probes, seed: seed, seed_count: count };
+  Tape { input: input, probes: probes, seed: seed, seed_count: count }
 }
 
 pub function fold(digest: i64, byte: i64): i64 {
-  return (digest * 1000003i64 + byte) % 2147483647i64;
+  (digest * 1000003i64 + byte) % 2147483647i64
 }
 
 pub function bytes_digest(digest: i64, bytes: u8[], count: i32): i64 {
@@ -136,7 +136,7 @@ pub function bytes_digest(digest: i64, bytes: u8[], count: i32): i64 {
   for i in 0..count {
     d = fold(d, bytes[i] as i64);
   }
-  return d;
+  d
 }
 
 pub function string_digest(digest: i64, value: string): i64 {
@@ -144,7 +144,7 @@ pub function string_digest(digest: i64, value: string): i64 {
   for b in value {
     d = fold(d, b as i64);
   }
-  return d;
+  d
 }
 
 pub function hex(bytes: u8[], at: i32, count: i32): string {
@@ -155,5 +155,5 @@ pub function hex(bytes: u8[], at: i32, count: i32): string {
     out = out.append(digits[b >> 4]);
     out = out.append(digits[b & 15]);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }

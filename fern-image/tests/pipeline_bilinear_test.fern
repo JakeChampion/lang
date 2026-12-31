@@ -5,7 +5,7 @@ import "../packages/resize/resize";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function source_image(width: i32, height: i32, format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -16,7 +16,7 @@ function source_image(width: i32, height: i32, format: pixels.Format): Result[pi
       image = pixels.write_pixel(image, x, y, color.rgba((x * 70) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function agrees(width: i32, height: i32, format: pixels.Format): bool {
@@ -51,7 +51,7 @@ function agrees(width: i32, height: i32, format: pixels.Format): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function eager_agreement(): test.TestOutcome {
@@ -61,7 +61,7 @@ function eager_agreement(): test.TestOutcome {
       good = good && agrees(width, height, pixels.RGB8) && agrees(width, height, pixels.RGBA8);
     }
   }
-  return test.assert_true(good);
+  test.assert_true(good)
 }
 
 function mixed_alpha(): test.TestOutcome {
@@ -80,12 +80,12 @@ function mixed_alpha(): test.TestOutcome {
   let Ok(row) = pipeline.render_row(graph, 0, limits, never_cancel) else {
     return test.fail("row");
   };
-  return test.assert_true(row.data.len() == 4 && row.data[0] == 203 && row.data[1] == 124
-    && row.data[2] == 203 && row.data[3] == 160);
+  test.assert_true(row.data.len() == 4 && row.data[0] == 203 && row.data[1] == 124
+    && row.data[2] == 203 && row.data[3] == 160)
 }
 
 function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
-  return match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(_) => false, Err(e) => e == error };
+  match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(_) => false, Err(e) => e == error }
 }
 
 function budgets(): test.TestOutcome {
@@ -108,7 +108,7 @@ function budgets(): test.TestOutcome {
     deep = match pipeline.bilinear(deep, 1, 1, deep_limits) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
   }
   let overflow = match pipeline.bilinear(deep, 1, 1, deep_limits) { Err(e) => e == pipeline.Budget, Ok(_) => false };
-  return test.assert_true(scratch && row && work && memory && overflow);
+  test.assert_true(scratch && row && work && memory && overflow)
 }
 
 function cancellation(): test.TestOutcome {
@@ -122,13 +122,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancelled = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() >= stop;
+      calls.get() >= stop
     };
     let during = match pipeline.render_row(graph, 0, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && during && calls.get() == stop;
   }
   let after = match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(v) => v.data.len() == 512, Err(_) => false };
-  return test.assert_true(good && after);
+  test.assert_true(good && after)
 }
 
 function validation(): test.TestOutcome {
@@ -146,7 +146,7 @@ function validation(): test.TestOutcome {
   let source = pipeline.Node { ...node, operation: pipeline.SolidSource(p) };
   let mismatch = pipeline.Node { ...node, format: pixels.RGB8 };
   let format = rejected(pipeline.Graph { nodes: [source, mismatch] }, pipeline.default_limits(), pipeline.InvalidGraph);
-  return test.assert_true(same && middle && low && bounds && dimensions && weights && invalid_weight && cycle && format);
+  test.assert_true(same && middle && low && bounds && dimensions && weights && invalid_weight && cycle && format)
 }
 
 function main(): i32 {
@@ -156,5 +156,5 @@ function main(): i32 {
   r = r.it("two-row scratch and recursive sample budgets", budgets);
   r = r.it("cancellation releases retained and partial rows", cancellation);
   r = r.it("coordinate boundaries, weights, topology, and formats", validation);
-  return r.finish();
+  r.finish()
 }

@@ -8,7 +8,7 @@ function test_strip_roundtrip(): test.TestOutcome {
   if ansi.strip(ansi.bold(ansi.green("ok"))) != "ok" {
     return test.fail("nested");
   }
-  return test.assert_eq(ansi.strip(ansi.bg_blue(ansi.bright_white("x"))), "x");
+  test.assert_eq(ansi.strip(ansi.bg_blue(ansi.bright_white("x"))), "x")
 }
 
 function test_strip_preserves_surrounding(): test.TestOutcome {
@@ -18,26 +18,26 @@ function test_strip_preserves_surrounding(): test.TestOutcome {
   if ansi.strip("plain") != "plain" {
     return test.fail("plain");
   }
-  return test.assert_eq(ansi.strip(ansi.cyan("héllo")), "héllo");
+  test.assert_eq(ansi.strip(ansi.cyan("héllo")), "héllo")
 }
 
 function test_styles(): test.TestOutcome {
   let styled = ansi.italic(ansi.underline(ansi.reverse(ansi.strikethrough("q"))));
-  return test.assert_eq(ansi.strip(styled), "q");
+  test.assert_eq(ansi.strip(styled), "q")
 }
 
 function test_custom_sgr(): test.TestOutcome {
   if ansi.strip(ansi.sgr("38;5;208", "z")) != "z" {
     return test.fail("256-colour");
   }
-  return test.assert_eq(ansi.strip(ansi.sgr("38;2;255;128;0", "t")), "t");
+  test.assert_eq(ansi.strip(ansi.sgr("38;2;255;128;0", "t")), "t")
 }
 
 function test_codes_emitted(): test.TestOutcome {
   if ansi.red("hi").len() <= 2 {
     return test.fail("expected codes");
   }
-  return test.assert_eq(ansi.strip(ansi.strip(ansi.yellow("dup"))), "dup");
+  test.assert_eq(ansi.strip(ansi.strip(ansi.yellow("dup"))), "dup")
 }
 
 function test_256_and_truecolor(): test.TestOutcome {
@@ -50,7 +50,7 @@ function test_256_and_truecolor(): test.TestOutcome {
   if ansi.strip(ansi.fg_rgb(255, 136, 0, "orange")) != "orange" {
     return test.fail("fg_rgb");
   }
-  return test.assert_eq(ansi.strip(ansi.bg_rgb(0, 0, 0, "y")), "y");
+  test.assert_eq(ansi.strip(ansi.bg_rgb(0, 0, 0, "y")), "y")
 }
 
 function main(): i32 {
@@ -61,5 +61,5 @@ function main(): i32 {
   r = r.it("custom sgr", test_custom_sgr);
   r = r.it("codes emitted", test_codes_emitted);
   r = r.it("256 + truecolour", test_256_and_truecolor);
-  return r.finish();
+  r.finish()
 }

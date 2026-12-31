@@ -9,42 +9,42 @@ struct Fault { step: string, why: string, ran: string[] }
 struct Stage { name: string, run: (Ctx) => Result[Ctx, Fault] }
 
 function note(c: Ctx, name: string): Ctx {
-  return Ctx { value: c.value, ran: c.ran.append(name) };
+  Ctx { value: c.value, ran: c.ran.append(name) }
 }
 
 function adder(name: string, n: i32): Stage {
-  return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
+  Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
     let t = note(c, name);
-    return Ok(Ctx { value: t.value + n, ran: t.ran });
-  } };
+    Ok(Ctx { value: t.value + n, ran: t.ran })
+  } }
 }
 
 function doubler(name: string): Stage {
-  return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
+  Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
     let t = note(c, name);
-    return Ok(Ctx { value: t.value * 2, ran: t.ran });
-  } };
+    Ok(Ctx { value: t.value * 2, ran: t.ran })
+  } }
 }
 
 function failer(name: string, why: string): Stage {
-  return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
+  Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
     let t = note(c, name);
-    return Err(Fault { step: name, why: why, ran: t.ran });
-  } };
+    Err(Fault { step: name, why: why, ran: t.ran })
+  } }
 }
 
 function guard(name: string, limit: i32): Stage {
-  return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
+  Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => {
     let t = note(c, name);
     if t.value > limit {
       return Err(Fault { step: name, why: "over " + limit.to_string(), ran: t.ran });
     }
-    return Ok(t);
-  } };
+    Ok(t)
+  } }
 }
 
 function nop(name: string): Stage {
-  return Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => Ok(c) };
+  Stage { name: name, run: (c: Ctx): Result[Ctx, Fault] => Ok(c) }
 }
 
 function run_pipeline(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
@@ -54,7 +54,7 @@ function run_pipeline(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
     c = stages[i].run(c)?;
     i += 1;
   }
-  return Ok(c);
+  Ok(c)
 }
 
 function run_explicit(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
@@ -71,7 +71,7 @@ function run_explicit(stages: Stage[], input: Ctx): Result[Ctx, Fault] {
     }
     i += 1;
   }
-  return Ok(c);
+  Ok(c)
 }
 
 function concat_stages(a: Stage[], b: Stage[]): Stage[] {
@@ -81,13 +81,13 @@ function concat_stages(a: Stage[], b: Stage[]): Stage[] {
     out = out.append(b[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function fresh(): Ctx {
   let none: string[] = [];
 
-  return Ctx { value: 1, ran: none };
+  Ctx { value: 1, ran: none }
 }
 
 function pipelines(): Stage[][] {
@@ -103,7 +103,7 @@ function pipelines(): Stage[][] {
   out = out.append(empty);
   out = out.append([nop("n")]);
   out = out.append([doubler("b"), doubler("b"), doubler("b"), doubler("b")]);
-  return out;
+  out
 }
 
 function names_of(ss: Stage[]): string[] {
@@ -113,7 +113,7 @@ function names_of(ss: Stage[]): string[] {
     out = out.append(ss[i].name);
     i += 1;
   }
-  return out;
+  out
 }
 
 function strings_equal(a: string[], b: string[]): bool {
@@ -127,7 +127,7 @@ function strings_equal(a: string[], b: string[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function show(xs: string[]): string {
@@ -140,7 +140,7 @@ function show(xs: string[]): string {
     out += xs[i];
     i += 1;
   }
-  return out + "]";
+  out + "]"
 }
 
 function describe(r: Result[Ctx, Fault]): string {
@@ -166,7 +166,7 @@ function test_the_try_operator_matches_the_explicit_match(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_no_stage_runs_after_the_failure(): test.TestOutcome {
@@ -204,7 +204,7 @@ function test_no_stage_runs_after_the_failure(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_first_failure_wins(): test.TestOutcome {
@@ -228,7 +228,7 @@ function test_the_first_failure_wins(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_success_runs_every_stage_in_order(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_success_runs_every_stage_in_order(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_fault_propagates_unchanged(): test.TestOutcome {
@@ -275,7 +275,7 @@ function test_the_fault_propagates_unchanged(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_composition_is_associative(): test.TestOutcome {
@@ -300,7 +300,7 @@ function test_composition_is_associative(): test.TestOutcome {
     }
     a += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_nop_stage_is_an_identity(): test.TestOutcome {
@@ -331,7 +331,7 @@ function test_a_nop_stage_is_an_identity(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_pipeline_is_the_input(): test.TestOutcome {
@@ -349,7 +349,7 @@ function test_the_empty_pipeline_is_the_input(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_guard_trips_on_the_value_it_sees(): test.TestOutcome {
@@ -375,7 +375,7 @@ function test_a_guard_trips_on_the_value_it_sees(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -398,5 +398,5 @@ function main(): i32 {
   r = r.it("a nop stage is an identity", test_a_nop_stage_is_an_identity);
   r = r.it("the empty pipeline is the input", test_the_empty_pipeline_is_the_input);
   r = r.it("a guard trips on the value it sees", test_a_guard_trips_on_the_value_it_sees);
-  return r.finish();
+  r.finish()
 }

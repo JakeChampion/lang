@@ -20,7 +20,7 @@ impl cmp.Display for Even {
     requires self.n % 2 == 0, "odd: " + self.n.to_string()
     ensures result.len() > 0
   {
-    return self.n.to_string();
+    self.n.to_string()
   }
 }
 
@@ -28,7 +28,7 @@ impl Shown for Even {
   function (self: Self) shown(): string
     ensures result == "shown"
   {
-    return "shown";
+    "shown"
   }
 }
 
@@ -36,7 +36,7 @@ impl Named for Even {
   function (self: Self) shown(): string
     ensures result == "named"
   {
-    return "named";
+    "named"
   }
 }
 
@@ -44,7 +44,7 @@ impl[T: cmp.Display] cmp.Display for Pair[T] {
   function (self: Self) to_string(): string
     ensures result.len() >= 3
   {
-    return self.a.to_string() + "," + self.b.to_string();
+    self.a.to_string() + "," + self.b.to_string()
   }
 }
 
@@ -58,19 +58,19 @@ function largest[T: cmp.Ord](xs: T[]): T
       best = x;
     }
   }
-  return best;
+  best
 }
 
 function show(d: dyn cmp.Display): string {
-  return d.to_string();
+  d.to_string()
 }
 
 function name[T: Named](x: T): string {
-  return x.shown();
+  x.shown()
 }
 
 function shown[T: Shown](x: T): string {
-  return x.shown();
+  x.shown()
 }
 
 function grow(own xs: i32[], n: i32): own i32[]
@@ -78,11 +78,11 @@ function grow(own xs: i32[], n: i32): own i32[]
   ensures result.len() >= n
 {
   xs = xs.append(n);
-  return xs;
+  xs
 }
 
 function parse(ok: bool): Result[i32, string] {
-  return if ok { Ok(4) } else { Err("bad") };
+  if ok { Ok(4) } else { Err("bad") }
 }
 
 // An early return through `?` has the check too.
@@ -90,7 +90,7 @@ function twice(ok: bool): Result[i32, string]
   ensures result.unwrap_or(0) < 10
 {
   let n = parse(ok)?;
-  return Ok(n * 2);
+  Ok(n * 2)
 }
 
 // The clauses are not keywords.
@@ -98,7 +98,7 @@ function requires(ensures: i32): i32
   requires ensures > 0
 {
   let result = ensures;
-  return result;
+  result
 }
 
 function main(): i32 {
@@ -112,5 +112,5 @@ function main(): i32 {
   print(twice(true).unwrap_or(-1));
   print(twice(false).unwrap_or(-1));
   print(requires(3));
-  return 0;
+  0
 }

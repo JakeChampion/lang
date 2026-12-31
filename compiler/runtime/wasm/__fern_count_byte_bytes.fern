@@ -11,5 +11,5 @@ function __fern_count_byte_bytes(a: usize, byte: i32): i32 {
     }
     return count;
   }
-  return 0;
+  0
 }

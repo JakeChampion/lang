@@ -627,13 +627,13 @@ const POW10_CACHE: u64[] = [
 // END GENERATED LONG DOUBLE CACHE
 
 pub(package) function hi(k: i32): u64 {
-  return POW10_CACHE[(k + 292) * 2];
+  POW10_CACHE[(k + 292) * 2]
 }
 
 pub(package) function lo(k: i32): u64 {
-  return POW10_CACHE[(k + 292) * 2 + 1];
+  POW10_CACHE[(k + 292) * 2 + 1]
 }
 
 pub(package) function log2(k: i32): i32 {
-  return k * 1741647 >> 19;
+  k * 1741647 >> 19
 }

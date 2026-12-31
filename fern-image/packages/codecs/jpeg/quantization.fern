@@ -18,7 +18,7 @@ function quantized(coefficient: f64, step: u8): Result[i32, QuantizationError] {
   if signed < -32768.0 || signed > 32767.0 {
     return Err(QuantizationError.Coefficient);
   }
-  return Ok(signed as i32);
+  Ok(signed as i32)
 }
 
 // Natural-order coefficients and transmitted-order quantizers, as in IDCT.
@@ -47,5 +47,5 @@ pub function quantize(coefficients: [f64], quantizers: [u8], cancelled: () => bo
   if cancelled() {
     return Err(QuantizationError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

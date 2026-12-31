@@ -21,7 +21,7 @@ function unit_ns(idx: i32, lo: i32): string {
   if lo > 0 {
     base = base + "_s" + util.i32_to_string(lo);
   }
-  return base;
+  base
 }
 
 function whole_program_view(parts: flatten.PerModule[]): ast.Module[] {
@@ -29,7 +29,7 @@ function whole_program_view(parts: flatten.PerModule[]): ast.Module[] {
   for i in 0..parts.len() {
     mods = mods.append(parts[i].mod);
   }
-  return wasm_ir.lift_lambdas_parts(mods);
+  wasm_ir.lift_lambdas_parts(mods)
 }
 
 struct ShardRef { idx: i32, lo: i32, hi: i32 }
@@ -65,7 +65,7 @@ function parse_plan(text: string): ShardRef[] {
     out = out.append(ShardRef { idx: nums[k], lo: nums[k + 1], hi: nums[k + 2] });
     k += 3;
   }
-  return out;
+  out
 }
 
 function whole_module_plan(nmods: i32): ShardRef[] {
@@ -73,18 +73,18 @@ function whole_module_plan(nmods: i32): ShardRef[] {
   for i in 0..nmods {
     out = out.append(ShardRef { idx: i, lo: 0, hi: -1 });
   }
-  return out;
+  out
 }
 
 function unit_obj(ns: string, unit: ast.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_stab: irtables.StructTab, physical: physicalbody.Collection): wasm_objfile.UnitObj {
-  return wasm_objfile.UnitObj {
+  wasm_objfile.UnitObj {
     strs: wasm_ir.str_values(cache),
     caggs: wasm_ir.const_agg_values(cache),
     fns: wasm_ir.fn_value_table(cache),
     needs: wasm_ir.needs_of(cache),
     fn_sigs: wasm_ir.indirect_fn_sigs(cache),
     text: wasm_ir.emit_functions_view(ns, unit, cache, all_funcs, all_stab, physical, false, false),
-  };
+  }
 }
 
 function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
@@ -114,7 +114,7 @@ function read_cached(cf: string, ns: string): wasm_objfile.MaybeUnit {
       Err(e) => {}
     }
   }
-  return wasm_objfile.MaybeUnit { found: false, obj: wasm_objfile.empty_unit() };
+  wasm_objfile.MaybeUnit { found: false, obj: wasm_objfile.empty_unit() }
 }
 
 function read_plan(plan_file: string, nmods: i32): ShardRef[] {
@@ -129,13 +129,13 @@ function read_plan(plan_file: string, nmods: i32): ShardRef[] {
   }
   eprint("wasm_modload_run: could not read plan " + plan_file);
   exit(1);
-  return [];
+  []
 }
 
 struct Linked { units: wasm_ir.WasmUnit[], needs: string[], fn_sigs: string[], missing: string }
 
 function no_units(): Linked {
-  return Linked { units: [], needs: [], fn_sigs: [], missing: "" };
+  Linked { units: [], needs: [], fn_sigs: [], missing: "" }
 }
 
 function add_found(l: Linked, parts: flatten.PerModule[], u: ShardRef, lk: wasm_objfile.MaybeUnit): Linked {
@@ -144,12 +144,12 @@ function add_found(l: Linked, parts: flatten.PerModule[], u: ShardRef, lk: wasm_
     return Linked { ...l, missing: l.missing + " " + parts[u.idx].ns + ns };
   }
   let obj = lk.obj;
-  return Linked {
+  Linked {
     units: l.units.append(wasm_ir.WasmUnit { ns: ns, text: obj.text, strs: obj.strs, caggs: obj.caggs, fns: obj.fns }),
     needs: wasm_ir.union_strs(l.needs, obj.needs),
     fn_sigs: wasm_ir.union_strs(l.fn_sigs, obj.fn_sigs),
     missing: l.missing,
-  };
+  }
 }
 
 function link_missing(l: Linked): bool {
@@ -158,11 +158,11 @@ function link_missing(l: Linked): bool {
   }
   eprint("wasm -link: no cached object for:" + l.missing);
   eprint("  emit each with `-per-module-emit N -cache-dir DIR`, or the plan with `-per-module-emit-all`, first.");
-  return true;
+  true
 }
 
 function link_text(l: Linked, merged: ast.Module): string {
-  return wasm_ir.emit_ir_module_units(wasm_ir.with_runtime_units(l.units, l.needs, semlower.runtime_module_lowering, false, false), merged, l.needs, l.fn_sigs, 0, asmcore.env_switches());
+  wasm_ir.emit_ir_module_units(wasm_ir.with_runtime_units(l.units, l.needs, semlower.runtime_module_lowering, false, false), merged, l.needs, l.fn_sigs, 0, asmcore.env_switches())
 }
 
 struct Typed { g: ircore.Gated, u: ircore.Units, keys: ircore.UnitKeys }
@@ -185,7 +185,7 @@ function typed_units(parts: flatten.PerModule[], d: semlower.Driven, cache_dir: 
   if cache_dir.len() > 0 {
     keys = ircore.unit_keys(u, stab, d.sub.contracts);
   }
-  return Typed { g: g, u: u, keys: keys };
+  Typed { g: g, u: u, keys: keys }
 }
 
 struct TypedUnit { mod: ast.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection }
@@ -215,7 +215,7 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
       i += 1;
     }
   }
-  return TypedUnit { mod: ast.Module { ...m, funcs: fs }, cache: cache, physical: physicalbody.Collection { ...physical, rows: origins } };
+  TypedUnit { mod: ast.Module { ...m, funcs: fs }, cache: cache, physical: physicalbody.Collection { ...physical, rows: origins } }
 }
 
 function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, idx: i32, lo: i32, hi: i32, cache_dir: string): string {
@@ -227,7 +227,7 @@ function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, id
   if key.len() == 0 {
     return "";
   }
-  return cache_dir + "/" + parts[idx].ns + unit_ns(idx, lo) + "__" + util.hash_key(key) + ".wu";
+  cache_dir + "/" + parts[idx].ns + unit_ns(idx, lo) + "__" + util.hash_key(key) + ".wu"
 }
 
 function run_typed(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
@@ -261,7 +261,7 @@ function run_typed(entry_path: string, entry: ast.Module, loaded: flatten.Loaded
     return 1;
   }
   write(wasm_objfile.encode(typed_obj(entry_path, parts, t, ShardRef { idx: pm_index, lo: pm_lo, hi: pm_hi }, cache_dir)));
-  return 0;
+  0
 }
 
 function typed_obj(entry_path: string, parts: flatten.PerModule[], t: Typed, u: ShardRef, cache_dir: string): wasm_objfile.UnitObj {
@@ -273,7 +273,7 @@ function typed_obj(entry_path: string, parts: flatten.PerModule[], t: Typed, u: 
   let tu = typed_unit(t, u.idx, u.lo, u.hi);
   let obj = unit_obj(unit_ns(u.idx, u.lo), tu.mod, tu.cache, t.g.im.funcs, t.g.stab, tu.physical);
   write_cached(cf, parts[u.idx].ns, obj);
-  return obj;
+  obj
 }
 
 function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
@@ -290,7 +290,7 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
     }
     return 0;
   }
-  return run_typed(entry_path, entry, loaded, parts, pm_mode, pm_index, pm_lo, pm_hi, cache_dir, plan_file);
+  run_typed(entry_path, entry, loaded, parts, pm_mode, pm_index, pm_lo, pm_hi, cache_dir, plan_file)
 }
 
 function main(): i32 {

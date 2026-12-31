@@ -3,5 +3,5 @@
 import "./tagplugin";
 
 function main(): i32 {
-  return tagplugin.run(true);
+  tagplugin.run(true)
 }

@@ -47,18 +47,18 @@ function admit(data: tag_data.ParametricData): Result[Parameters, InvertError] {
   if base * base + e as i64 * 65536i64 != join {
     return Err(InvertError.Unsupported);
   }
-  return Ok(Parameters {
+  Ok(Parameters {
     a: a as f64 / 65536.0, b: b as f64 / 65536.0, c: c as f64 / 65536.0,
     d: d as f64 / 65536.0, e: e as f64 / 65536.0, f: f as f64 / 65536.0,
     join: join as f64 / 4294967296.0,
     white: (white * white + e as i64 * 65536i64) as f64 / 4294967296.0,
-  });
+  })
 }
 
 function difference(input: f64, offset: f64): Difference {
   let high = input - offset;
   let virtual = high - input;
-  return Difference { high: high, low: input - (high - virtual) + (-offset - virtual) };
+  Difference { high: high, low: input - (high - virtual) + (-offset - virtual) }
 }
 
 function coordinate(p: Parameters, input: f64): f64 {
@@ -79,7 +79,7 @@ function coordinate(p: Parameters, input: f64): f64 {
   if target.high > 0.0 {
     root += root * (0.5 * (target.low / target.high));
   }
-  return (root - p.b) / p.a;
+  (root - p.b) / p.a
 }
 
 // Exact continuity keeps the unsupported open-gap policy outside this kernel.
@@ -102,5 +102,5 @@ pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => 
   if cancelled() {
     return Err(InvertError.Cancelled);
   }
-  return Ok(value);
+  Ok(value)
 }

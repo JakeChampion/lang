@@ -11,7 +11,7 @@ function office(): mdns.Service {
   for i in 0..32 {
     key = key.append((i + 1) as u8);
   }
-  return discovery.service("Front Office (2)", 7000, key, []);
+  discovery.service("Front Office (2)", 7000, key, [])
 }
 
 // A responder on the loopback interface (index 1 on Linux and on Darwin),
@@ -24,7 +24,7 @@ function responder(): Option[Socket] {
     let c = net.close(rx);
     return None;
   }
-  return Some(rx);
+  Some(rx)
 }
 
 // A querier that sends through the loopback interface.
@@ -44,7 +44,7 @@ function querier(): Option[Socket] {
     let c = net.close(tx);
     return None;
   }
-  return Some(tx);
+  Some(tx)
 }
 
 function exchange(rx: Socket, tx: Socket): string {
@@ -74,7 +74,7 @@ function exchange(rx: Socket, tx: Socket): string {
   for f in discovery.heard(tx, 300i64) {
     out = out.append(f.text());
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function test_beacon_answers_a_browser(): test.TestOutcome {
@@ -88,11 +88,11 @@ function test_beacon_answers_a_browser(): test.TestOutcome {
   let got = exchange(rx, tx);
   let cr = net.close(rx);
   let ct = net.close(tx);
-  return test.assert_eq(got, "Front Office (2) 127.0.0.1 7000 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20");
+  test.assert_eq(got, "Front Office (2) 127.0.0.1 7000 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20")
 }
 
 function main(): i32 {
   let r = test.new("examples/remote/discovery_net");
   r = r.it("beacon answers a browser", test_beacon_answers_a_browser);
-  return r.finish();
+  r.finish()
 }

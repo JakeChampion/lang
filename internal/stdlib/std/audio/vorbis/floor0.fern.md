@@ -27,11 +27,11 @@ pub struct Setup { order: i32, amplitude_bits: i32, amplitude_offset: i32, map_s
 pub struct Data { amplitude: u64, count: i32, coefficients: f32[] }
 
 function put(own values: f32[], at: i32, value: f32): f32[] {
-  return if at < values.len() { values.with(at, value) } else { values.append(value) };
+  if at < values.len() { values.with(at, value) } else { values.append(value) }
 }
 
 function bark(x: f64): f64 {
-  return 13.1 * (0.00074 * x).atan() + 2.24 * (0.0000000185 * x * x).atan() + 0.0001 * x;
+  13.1 * (0.00074 * x).atan() + 2.24 * (0.0000000185 * x * x).atan() + 0.0001 * x
 }
 
 function map(exponent: i32, rate: i32, size: i32): i32[] {
@@ -43,7 +43,7 @@ function map(exponent: i32, rate: i32, size: i32): i32[] {
     let value = (bark(step * (i as f64)) * scale) as i32;
     values = values.append(if value < size { value } else { size - 1 });
   }
-  return values;
+  values
 }
 
 // Validate all wire fields and vector-book references before Bark-map allocation.
@@ -75,7 +75,7 @@ pub function setup(input: [u8], reader: bits.Reader, small: i32, large: i32, boo
     }
     list = list.append(index as i32);
   }
-  return Ok((reader, Setup { order: order as i32, amplitude_bits: amplitude_bits as i32, amplitude_offset: offset as i32, map_size: size as i32, small_exponent: small, large_exponent: large, small: map(small, rate as i32, size as i32), large: map(large, rate as i32, size as i32), books: list }));
+  Ok((reader, Setup { order: order as i32, amplitude_bits: amplitude_bits as i32, amplitude_offset: offset as i32, map_size: size as i32, small_exponent: small, large_exponent: large, small: map(small, rate as i32, size as i32), large: map(large, rate as i32, size as i32), books: list }))
 }
 
 // Keep amplitude, LSP vector bounds, and finite accumulation checks in packet order.
@@ -124,7 +124,7 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
   for i in 0..count {
     coefficients = coefficients.with(i, 2.0f32 * coefficients[i].cos());
   }
-  return Ok((reader, Data { amplitude: amplitude, count: count, coefficients: coefficients }));
+  Ok((reader, Data { amplitude: amplitude, count: count, coefficients: coefficients }))
 }
 
 function gain(coefficients: [f32], omega: f64, amplitude: f64, offset: i32): Result[f32, pcm.AudioError] {
@@ -152,7 +152,7 @@ function gain(coefficients: [f32], omega: f64, amplitude: f64, offset: i32): Res
   if !value.is_finite() {
     return Err(pcm.Sample);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 // Validate both Bark-map selection and full-width amplitude scaling before synthesis.
@@ -195,6 +195,6 @@ pub function synth(data: Data, setup: Setup, exponent: i32, own output: f32[]): 
       i += 1;
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

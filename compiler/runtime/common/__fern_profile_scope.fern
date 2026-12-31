@@ -14,5 +14,5 @@ function __fern_profile_scope(base: usize, pc: usize): usize {
   if lo == 0 {
     return 0;
   }
-  return __load_i64(tab + 16 + (lo - 1) * 16 + 8) as usize;
+  __load_i64(tab + 16 + (lo - 1) * 16 + 8) as usize
 }

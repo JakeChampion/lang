@@ -14,12 +14,12 @@ function fixture(name: string): Result[u8[], string] {
       return ref.unpack(vector.encoded);
     }
   }
-  return Err("missing fixture");
+  Err("missing fixture")
 }
 
 function limits(): input.Limits {
   let value = input.default_limits();
-  return input.Limits { ...value, codec: wavpack.Limits { ...value.codec, audio: pcm.Limits { max_input_bytes: 256, max_samples: 32 } }, input: source.Limits { chunk_size: 17, max_buffer_bytes: 256 } };
+  input.Limits { ...value, codec: wavpack.Limits { ...value.codec, audio: pcm.Limits { max_input_bytes: 256, max_samples: 32 } }, input: source.Limits { chunk_size: 17, max_buffer_bytes: 256 } }
 }
 
 function drain(bytes: u8[], configured: input.Limits): Result[input.Summary, source.ReadError] {
@@ -49,7 +49,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("accepted prefix " + end.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function corruption(): test.TestOutcome {
@@ -61,7 +61,7 @@ function corruption(): test.TestOutcome {
       return test.fail("accepted corruption " + at.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounded(): test.TestOutcome {
@@ -71,7 +71,7 @@ function bounded(): test.TestOutcome {
   let Ok(summary) = drain(bytes, limits()) else {
     return test.fail("group budget");
   };
-  return test.assert_true(summary.frames == 35i64 && summary.groups == 3i64 && summary.bytes_read == bytes.len() as i64);
+  test.assert_true(summary.frames == 35i64 && summary.groups == 3i64 && summary.bytes_read == bytes.len() as i64)
 }
 
 function artwork(own bytes: u8[], size: i32): u8[] {
@@ -89,7 +89,7 @@ function artwork(own bytes: u8[], size: i32): u8[] {
   bytes = wire.put_le(bytes, 2000u64, 4);
   bytes = wire.put_le(bytes, (size + 46) as u64, 4);
   bytes = wire.put_le(bytes, 1u64, 4);
-  return wire.put_le(bytes, 0u64, 12);
+  wire.put_le(bytes, 0u64, 12)
 }
 
 function streamed_artwork(): test.TestOutcome {
@@ -104,7 +104,7 @@ function streamed_artwork(): test.TestOutcome {
     return test.fail("artwork extent");
   }
   let constrained = input.Limits { ...limits(), max_metadata_bytes: 32768i64 };
-  return match drain(tagged, constrained) { Err(source.ReadAudio(pcm.Limit)) => test.pass(), _ => test.fail("metadata byte budget") };
+  match drain(tagged, constrained) { Err(source.ReadAudio(pcm.Limit)) => test.pass(), _ => test.fail("metadata byte budget") }
 }
 
 function io_error(): test.TestOutcome {
@@ -112,7 +112,7 @@ function io_error(): test.TestOutcome {
     return test.fail("create");
   };
   let read = (_: i32): Result[u8[], IoError] => Err(IoError.Interrupted);
-  return match state.step_into_with(read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("I/O error category") };
+  match state.step_into_with(read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("I/O error category") }
 }
 
 function budgets(): test.TestOutcome {
@@ -130,7 +130,7 @@ function budgets(): test.TestOutcome {
       return test.fail("accepted budget");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -141,5 +141,5 @@ function main(): i32 {
   runner = runner.it("artwork exceeds the retained byte window", streamed_artwork);
   runner = runner.it("source I/O error stays distinct", io_error);
   runner = runner.it("explicit budgets reject input", budgets);
-  return runner.finish();
+  runner.finish()
 }

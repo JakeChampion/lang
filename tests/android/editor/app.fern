@@ -34,5 +34,5 @@ function show_field(e: jni.Env, activity: bindings.Activity): Result[(), jni.Jav
   // MATCH_PARENT is -1.
   activities.add_content_view(e, activity, field, params.new(e, -1, -1)?)?;
   let focused = views.request_focus(e, field)?;
-  return Ok(());
+  Ok(())
 }

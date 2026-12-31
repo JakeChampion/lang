@@ -13,7 +13,7 @@ pub struct Ref { line: i32, col: i32, len: i32, decl: bool }
 
 pub function references(p: lspquery.Program, line: i32, col: i32): Ref[] {
   let t: Target = match target_at(p, line, col) { Some(value) => value, None => { return []; } };
-  return placed(p, t, uses(p, t));
+  placed(p, t, uses(p, t))
 }
 
 @derive(cmp.Eq)
@@ -22,7 +22,7 @@ enum Role { LocalName, GlobalName, TypeName, VariantName, FieldName, MethodName 
 struct Target { kind: Role, name: string, owner: string, fd: i32, at_line: i32, at_col: i32, spelled: string, decl: Option[lspquery.SourceSpan] }
 
 function named_target(kind: Role, name: string, decl: Option[lspquery.SourceSpan]): Target {
-  return Target { kind: kind, name: name, owner: "", fd: -1, at_line: 0, at_col: 0, spelled: "", decl: decl };
+  Target { kind: kind, name: name, owner: "", fd: -1, at_line: 0, at_col: 0, spelled: "", decl: decl }
 }
 
 function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
@@ -36,7 +36,7 @@ function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
       t = declared_target(p, q);
     }
   }
-  return match t { Some(value) => Some(Target { ...value, spelled: q.site.name }), None => None };
+  match t { Some(value) => Some(Target { ...value, spelled: q.site.name }), None => None }
 }
 
 function node_target(p: lspquery.Program, q: lspquery.Query, f: lspquery.Found): Option[Target] {
@@ -64,7 +64,7 @@ function node_target(p: lspquery.Program, q: lspquery.Query, f: lspquery.Found):
     },
     _ => {}
   }
-  return None;
+  None
 }
 
 function global_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, name: string): Option[Target] {
@@ -77,7 +77,7 @@ function global_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sco
       return Some(named_target(GlobalName, name, lspquery.decl_def(p, fd.line, fd.col, name)));
     }
   }
-  return type_named(p, v, name);
+  type_named(p, v, name)
 }
 
 function type_named(p: lspquery.Program, v: checker.QueryView, name: string): Option[Target] {
@@ -88,11 +88,11 @@ function type_named(p: lspquery.Program, v: checker.QueryView, name: string): Op
       return None;
     }
   }
-  return Some(named_target(TypeName, name, decl));
+  Some(named_target(TypeName, name, decl))
 }
 
 function variant_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, owner: string, name: string): Target {
-  return Target { ...named_target(VariantName, util.unqualified(name, checker.union_module(s, owner)), lspquery.variant_def(p, v, owner, name)), owner: owner };
+  Target { ...named_target(VariantName, util.unqualified(name, checker.union_module(s, owner)), lspquery.variant_def(p, v, owner, name)), owner: owner }
 }
 
 function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[Target] {
@@ -115,7 +115,7 @@ function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sco
       return Some(Target { ...named_target(FieldName, fa.field, decl), owner: st.name });
     }
   }
-  return None;
+  None
 }
 
 function method_of(s: checker.Scope, fa: ast.ExprFieldAccess): Option[checker.MethodSig] {
@@ -123,7 +123,7 @@ function method_of(s: checker.Scope, fa: ast.ExprFieldAccess): Option[checker.Me
   if let typeinfo.TypeArray(a) = t {
     return checker.array_method_sig(s, fa.field, a.view);
   }
-  return checker.method_sig(s, fa.field, checker.receiver_key(t));
+  checker.method_sig(s, fa.field, checker.receiver_key(t))
 }
 
 function type_target(p: lspquery.Program, v: checker.QueryView, candidates: string[]): Option[Target] {
@@ -135,7 +135,7 @@ function type_target(p: lspquery.Program, v: checker.QueryView, candidates: stri
       return Some(value);
     }
   }
-  return None;
+  None
 }
 
 function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target] {
@@ -150,7 +150,7 @@ function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target]
   if let Some(t) = type_declared(p, q, toks, m) {
     return Some(t);
   }
-  return local_declared(q, toks, m);
+  local_declared(q, toks, m)
 }
 
 function func_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
@@ -165,7 +165,7 @@ function func_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[
       }
     }
   }
-  return None;
+  None
 }
 
 function type_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
@@ -183,7 +183,7 @@ function type_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.To
       }
     }
   }
-  return None;
+  None
 }
 
 function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.StructDecl): Option[Target] {
@@ -197,7 +197,7 @@ function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.Struct
   if at_site(f, q.site) {
     return Some(Target { ...named_target(FieldName, q.site.name, f), owner: sd.name });
   }
-  return None;
+  None
 }
 
 function enum_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], ed: ast.EnumDecl): Option[Target] {
@@ -213,7 +213,7 @@ function enum_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.To
       }
     }
   }
-  return None;
+  None
 }
 
 function local_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
@@ -227,20 +227,20 @@ function local_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option
       }
     }
   }
-  return None;
+  None
 }
 
 function named_after(toks: lspquery.Tok[], line: i32, col: i32, name: string): Option[lspquery.SourceSpan] {
-  return tok_answer(toks, lspquery.first_ident(toks, lspquery.after(toks, line, col), name));
+  tok_answer(toks, lspquery.first_ident(toks, lspquery.after(toks, line, col), name))
 }
 
 function tok_answer(toks: lspquery.Tok[], at: Option[i32]): Option[lspquery.SourceSpan] {
   let i: i32 = match at { Some(found) => found, None => { return None; } };
-  return Some(lspquery.SourceSpan { line: toks[i].line, col: toks[i].col, len: toks[i].text.len() });
+  Some(lspquery.SourceSpan { line: toks[i].line, col: toks[i].col, len: toks[i].text.len() })
 }
 
 function at_site(a: Option[lspquery.SourceSpan], site: lspquery.Site): bool {
-  return match a { Some(span) => span.line == site.line && span.col == site.name_col, None => false };
+  match a { Some(span) => span.line == site.line && span.col == site.name_col, None => false }
 }
 
 struct Anchor { line: i32, col: i32, pattern: bool }
@@ -259,7 +259,7 @@ function uses(p: lspquery.Program, t: Target): Anchor[] {
   if t.kind == FieldName || t.kind == MethodName {
     return member_uses(v, t);
   }
-  return [];
+  []
 }
 
 struct Named { name: string, out: Anchor[] }
@@ -270,7 +270,7 @@ function named_stmt(st: ast.Stmt, own n: Named): Named {
       return Named { ...n, out: n.out.append(Anchor { line: a.target_line, col: a.target_col, pattern: false }) };
     }
   }
-  return n;
+  n
 }
 
 function named_expr(e: ast.Expr, own n: Named): Named {
@@ -279,18 +279,18 @@ function named_expr(e: ast.Expr, own n: Named): Named {
       return Named { ...n, out: n.out.append(Anchor { line: id.line, col: id.col, pattern: false }) };
     }
   }
-  return n;
+  n
 }
 
 function named_in(body: ast.Stmt[], own n: Named): Named {
   for st in body {
     n = astwalk.fold_stmt_nodes(st, n, named_stmt, named_expr, astwalk.descend_all);
   }
-  return n;
+  n
 }
 
 function local_uses(fd: ast.FuncDecl, symbol: string): Anchor[] {
-  return named_in(lexical.resolve_func(fd).func.body, Named { name: symbol, out: [] }).out;
+  named_in(lexical.resolve_func(fd).func.body, Named { name: symbol, out: [] }).out
 }
 
 function global_uses(funcs: ast.FuncDecl[], name: string): Anchor[] {
@@ -300,7 +300,7 @@ function global_uses(funcs: ast.FuncDecl[], name: string): Anchor[] {
       out = util.append_all(out, named_in(lexical.resolve_func(fd).func.body, Named { name: name, out: [] }).out);
     }
   }
-  return out;
+  out
 }
 
 struct VariantFind { s: checker.Scope, owner: string, name: string, prefix: string, out: Anchor[] }
@@ -315,11 +315,11 @@ function variant_uses(v: checker.QueryView, t: Target): Anchor[] {
       }
     }
   }
-  return f.out;
+  f.out
 }
 
 function names_variant(f: VariantFind, name: string): bool {
-  return name.ends_with(f.name) && util.unqualified(name, f.prefix) == f.name && checker.variant_enum(f.s, name) == f.owner;
+  name.ends_with(f.name) && util.unqualified(name, f.prefix) == f.name && checker.variant_enum(f.s, name) == f.owner
 }
 
 function variant_stmt(st: ast.Stmt, own f: VariantFind): VariantFind {
@@ -332,7 +332,7 @@ function variant_stmt(st: ast.Stmt, own f: VariantFind): VariantFind {
       }
     }
   }
-  return f;
+  f
 }
 
 function variant_expr(e: ast.Expr, own f: VariantFind): VariantFind {
@@ -349,7 +349,7 @@ function variant_expr(e: ast.Expr, own f: VariantFind): VariantFind {
     },
     _ => {}
   }
-  return f;
+  f
 }
 
 function member_uses(v: checker.QueryView, t: Target): Anchor[] {
@@ -363,7 +363,7 @@ function member_uses(v: checker.QueryView, t: Target): Anchor[] {
       }
     }
   }
-  return out;
+  out
 }
 
 struct MemberSite { line: i32, col: i32, called: bool, fa: ast.ExprFieldAccess, literal: string }
@@ -375,11 +375,11 @@ function member_sites(body: ast.Stmt[], name: string): MemberSite[] {
   for st in body {
     f = astwalk.fold_stmt_nodes(st, f, sites_stmt, sites_expr, astwalk.descend_all);
   }
-  return f.out;
+  f.out
 }
 
 function sites_stmt(st: ast.Stmt, own f: Sites): Sites {
-  return f;
+  f
 }
 
 function sites_expr(e: ast.Expr, own f: Sites): Sites {
@@ -404,15 +404,15 @@ function sites_expr(e: ast.Expr, own f: Sites): Sites {
     },
     _ => {}
   }
-  return f;
+  f
 }
 
 function no_access(): ast.ExprFieldAccess {
-  return ast.ExprFieldAccess { obj: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), field: "", line: 0, col: 0, ty: "", const_read: false, display: false };
+  ast.ExprFieldAccess { obj: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), field: "", line: 0, col: 0, ty: "", const_read: false, display: false }
 }
 
 function called_at(acc: MemberSite[], fa: ast.ExprFieldAccess): bool {
-  return acc.len() > 0 && acc[acc.len() - 1].called && acc[acc.len() - 1].line == fa.line && acc[acc.len() - 1].col == fa.col;
+  acc.len() > 0 && acc[acc.len() - 1].called && acc[acc.len() - 1].line == fa.line && acc[acc.len() - 1].col == fa.col
 }
 
 function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: Target): bool {
@@ -433,7 +433,7 @@ function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: 
   if let typeinfo.TypeStruct(st) = checker.expr_type(site.fa.obj, s) {
     return st.name == t.owner;
   }
-  return false;
+  false
 }
 
 function placed(p: lspquery.Program, t: Target, anchors: Anchor[]): Ref[] {
@@ -451,7 +451,7 @@ function placed(p: lspquery.Program, t: Target, anchors: Anchor[]): Ref[] {
       out = module_refs(p, t, m, mine, quals, out);
     }
   }
-  return out;
+  out
 }
 
 function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], quals: string[], own out: Ref[]): Ref[] {
@@ -484,14 +484,14 @@ function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], 
       out = out.append(Ref { line: toks[i].line, col: toks[i].col, len: toks[i].text.len(), decl: marks[i] == 2 });
     }
   }
-  return out;
+  out
 }
 
 function marked(own marks: i32[], i: i32, mark: i32): i32[] {
   if marks[i] >= mark {
     return marks;
   }
-  return marks.with(i, mark);
+  marks.with(i, mark)
 }
 
 function decl_tok(toks: lspquery.Tok[], a: lspquery.SourceSpan): Option[i32] {
@@ -499,7 +499,7 @@ function decl_tok(toks: lspquery.Tok[], a: lspquery.SourceSpan): Option[i32] {
   if toks[i].ident {
     return Some(i);
   }
-  return None;
+  None
 }
 
 function spelling_at(toks: lspquery.Tok[], a: Anchor, name: string): Option[i32] {
@@ -508,7 +508,7 @@ function spelling_at(toks: lspquery.Tok[], a: Anchor, name: string): Option[i32]
   if i < toks.len() && toks[i].ident && toks[i].text == name {
     return Some(i);
   }
-  return None;
+  None
 }
 
 function pattern_marks(toks: lspquery.Tok[], a: Anchor, name: string, own marks: i32[]): i32[] {
@@ -520,7 +520,7 @@ function pattern_marks(toks: lspquery.Tok[], a: Anchor, name: string, own marks:
     }
     i += 1;
   }
-  return marks;
+  marks
 }
 
 function named_from(toks: lspquery.Tok[], i: i32, name: string): i32 {
@@ -530,7 +530,7 @@ function named_from(toks: lspquery.Tok[], i: i32, name: string): i32 {
   if toks[i].text != name && i + 2 < toks.len() && lspquery.punct_before(toks, i + 2, ".") {
     return i + 2;
   }
-  return i;
+  i
 }
 
 function type_quals(p: lspquery.Program, t: Target, m: i32): string[] {
@@ -547,7 +547,7 @@ function type_quals(p: lspquery.Program, t: Target, m: i32): string[] {
       out = out.append(alias);
     }
   }
-  return out;
+  out
 }
 
 function type_marks(p: lspquery.Program, t: Target, m: i32, toks: lspquery.Tok[], quals: string[], own marks: i32[]): i32[] {
@@ -567,7 +567,7 @@ function type_marks(p: lspquery.Program, t: Target, m: i32, toks: lspquery.Tok[]
       }
     }
   }
-  return marks;
+  marks
 }
 
 function type_ref_at(toks: lspquery.Tok[], i: i32, name: string, quals: string[]): Option[i32] {
@@ -583,7 +583,7 @@ function type_ref_at(toks: lspquery.Tok[], i: i32, name: string, quals: string[]
   if i >= 2 && toks[i - 2].text.len() > 0 && util.has_str(quals, toks[i - 2].text) && !lspquery.punct_before(toks, i - 2, ".") {
     return Some(i - 2);
   }
-  return None;
+  None
 }
 
 struct Read { line: i32, col: i32, value: bool }
@@ -599,11 +599,11 @@ function value_idents(funcs: ast.FuncDecl[], m: i32, name: string): Read[] {
       }
     }
   }
-  return f.out;
+  f.out
 }
 
 function reads_stmt(st: ast.Stmt, own f: Reads): Reads {
-  return f;
+  f
 }
 
 function reads_expr(e: ast.Expr, own f: Reads): Reads {
@@ -624,7 +624,7 @@ function reads_expr(e: ast.Expr, own f: Reads): Reads {
     },
     _ => {}
   }
-  return f;
+  f
 }
 
 function is_value(xs: Read[], line: i32, col: i32): bool {
@@ -633,5 +633,5 @@ function is_value(xs: Read[], line: i32, col: i32): bool {
       return r.value;
     }
   }
-  return false;
+  false
 }

@@ -6,7 +6,7 @@ function concat_enums(a: ast.EnumDecl[], b: ast.EnumDecl[]): ast.EnumDecl[] {
   for i in 0..b.len() {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
@@ -42,7 +42,7 @@ pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
 }
 
 pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
@@ -82,5 +82,5 @@ pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: s
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
 }

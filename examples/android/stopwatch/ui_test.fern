@@ -27,11 +27,11 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function defaults(): i32[] {
-  return stopwatch.load_settings("");
+  stopwatch.load_settings("")
 }
 
 function base(): ui.View {
-  return ui.View { page: screen.MAIN, chrome: false, menu: false, clock: "09:05", elapsed: 0, running: false, values: defaults(), dx: 0, dy: 0, scroll: 0, about: stopwatch.about_text(7200000) };
+  ui.View { page: screen.MAIN, chrome: false, menu: false, clock: "09:05", elapsed: 0, running: false, values: defaults(), dx: 0, dy: 0, scroll: 0, about: stopwatch.about_text(7200000) }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -47,15 +47,15 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function colours(name: string, v: ui.View, points: i32[][]): i32[] {
-  return colours_at(name, W, H, v, points);
+  colours_at(name, W, H, v, points)
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The centre of ring dot `k` of the dial in `r`.
@@ -63,11 +63,11 @@ function ring_dot(r: screen.Rect, k: i32): i32[] {
   let rad = r.w / 2;
   let d = rad / 40 + 1;
   let a: f64 = 6.283185307179586 * (k as f64) / 60.0;
-  return [r.x + rad + ((rad - d) as f64 * a.sin()) as i32, r.y + rad - ((rad - d) as f64 * a.cos()) as i32];
+  [r.x + rad + ((rad - d) as f64 * a.sin()) as i32, r.y + rad - ((rad - d) as f64 * a.cos()) as i32]
 }
 
 function dial(v: ui.View): screen.Rect {
-  return screen.dial_box(W, H, v.values, v.clock, v.dx, v.dy);
+  screen.dial_box(W, H, v.values, v.clock, v.dx, v.dy)
 }
 
 function test_reset(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_reset(): test.TestOutcome {
   // A point of the disc below the words, and the first dot of the ring.
   let c = colours("reset", v, [[r.x + r.w / 2, r.y + r.h * 85 / 100], ring_dot(r, 0), [5, 5]]);
   let dim = draw.over(look.faded(look.outline(), 13), look.bg());
-  return test.assert_eq(same(c[0], look.surface()) + " " + same(c[1], dim) + " " + same(c[2], look.bg()), "true true true");
+  test.assert_eq(same(c[0], look.surface()) + " " + same(c[1], dim) + " " + same(c[2], look.bg()), "true true true")
 }
 
 function test_running(): test.TestOutcome {
@@ -84,14 +84,14 @@ function test_running(): test.TestOutcome {
   let r = dial(v);
   let c = colours("running", v, [ring_dot(r, 2), ring_dot(r, 5), ring_dot(r, 30)]);
   let got = same(c[0], draw.over(look.faded(look.ink(), 13), look.bg())) + " " + same(c[1], draw.over(look.faded(look.red(), 13), look.bg())) + " " + same(c[2], draw.over(look.faded(look.outline(), 13), look.bg()));
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_paused(): test.TestOutcome {
   let v = ui.View { ...base(), elapsed: 5000 };
   let r = dial(v);
   let c = colours("paused", v, [ring_dot(r, 2), ring_dot(r, 5)]);
-  return test.assert_eq(same(c[0], draw.over(look.faded(look.muted(), 13), look.bg())) + " " + same(c[1], draw.over(look.faded(look.outline(), 13), look.bg())), "true true");
+  test.assert_eq(same(c[0], draw.over(look.faded(look.muted(), 13), look.bg())) + " " + same(c[1], draw.over(look.faded(look.outline(), 13), look.bg())), "true true")
 }
 
 function test_menu(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_menu(): test.TestOutcome {
   // The left edge of the MENU outline, the left edge of the SETTINGS outline,
   // and the inside of the panel next to the item.
   let c = colours("menu", v, [[menu.x + 1, menu.y + menu.h / 2], [item.x + 1, item.y + item.h / 2], [panel.x + panel.w / 2, panel.y + screen.dp(W, H, 6)]]);
-  return test.assert_eq(same(c[0], look.muted()) + " " + same(c[1], look.ink()) + " " + same(c[2], look.surface()), "true true true");
+  test.assert_eq(same(c[0], look.muted()) + " " + same(c[1], look.ink()) + " " + same(c[2], look.surface()), "true true true")
 }
 
 function test_settings(): test.TestOutcome {
@@ -114,7 +114,7 @@ function test_settings(): test.TestOutcome {
   // Default opacity 13 of 1 to 20: dot 15 of 24 is the knob.
   let knob_x = track.x + screen.knob(W, H) + screen.slider_dot(13, 1, 20) * (track.w - 2 * screen.knob(W, H)) / (screen.SLIDER_DOTS - 1);
   let c = colours("settings", v, [[sw.x + sw.w / 4, sw.y + sw.h / 2], [sw.x + sw.w - sw.h / 2, sw.y + sw.h / 2], [knob_x, track.y + track.h / 2], [track.x + track.w - screen.knob(W, H), track.y + track.h / 2]]);
-  return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()) + " " + same(c[2], look.ink()) + " " + same(c[3], look.outline()), "true true true true");
+  test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()) + " " + same(c[2], look.ink()) + " " + same(c[3], look.outline()), "true true true true")
 }
 
 function test_settings_scrolled(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_settings_scrolled(): test.TestOutcome {
   let v = ui.View { ...base(), page: screen.SETTINGS, scroll: max };
   let last = ui.setting_card(W, H, stopwatch.settings().len() - 1);
   let c = colours("settings-end", v, [[last.x + last.w / 2, last.y + last.h - max - screen.dp(W, H, 4)]]);
-  return test.assert_eq((last.y + last.h - max < H).to_string() + " " + same(c[0], look.surface()), "true true");
+  test.assert_eq((last.y + last.h - max < H).to_string() + " " + same(c[0], look.surface()), "true true")
 }
 
 function test_about(): test.TestOutcome {
@@ -130,7 +130,7 @@ function test_about(): test.TestOutcome {
   let parts = ui.about_parts(v.about);
   let boxes = ui.about_boxes(W, H, parts);
   let c = colours("about", v, [[boxes[0].x + boxes[0].w / 2, boxes[0].y + 3]]);
-  return test.assert_eq(parts.len().to_string() + " " + parts[0].heading + " " + parts[1].lines[0] + " " + same(c[0], look.surface()), "3 Usage Total runtime: 2 hours true");
+  test.assert_eq(parts.len().to_string() + " " + parts[0].heading + " " + parts[1].lines[0] + " " + same(c[0], look.surface()), "3 Usage Total runtime: 2 hours true")
 }
 
 function test_landscape(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_landscape(): test.TestOutcome {
   let r = screen.dial_box(H, W, v.values, v.clock, 0, 0);
   let clock = screen.clock_box(H, W, v.values, v.clock, 0, 0);
   let c = colours_at("landscape", H, W, v, [[r.x + r.w / 2, r.y + r.h * 85 / 100]]);
-  return test.assert_eq((clock.y >= 0 && r.y + r.h <= W && clock.y + clock.h < r.y).to_string() + " " + same(c[0], look.surface()), "true true");
+  test.assert_eq((clock.y >= 0 && r.y + r.h <= W && clock.y + clock.h < r.y).to_string() + " " + same(c[0], look.surface()), "true true")
 }
 
 function test_layout(): test.TestOutcome {
@@ -158,14 +158,14 @@ function test_layout(): test.TestOutcome {
     }
     bottom = c.y + c.h;
   }
-  return test.assert_eq(ok.to_string(), "true");
+  test.assert_eq(ok.to_string(), "true")
 }
 
 function test_slider_value(): test.TestOutcome {
   let track = screen.Rect { x: 100, y: 0, w: 800, h: 50 };
   let k = screen.knob(W, H);
   let got = screen.slider_value(W, H, track, 1, 20, 0.0).to_string() + " " + screen.slider_value(W, H, track, 1, 20, 2000.0).to_string() + " " + screen.slider_value(W, H, track, 0, 120, (100 + k) as f32 + (800 - 2 * k) as f32 / 2.0).to_string() + " " + screen.slider_dot(0, 0, 120).to_string() + " " + screen.slider_dot(120, 0, 120).to_string();
-  return test.assert_eq(got, "1 20 60 0 23");
+  test.assert_eq(got, "1 20 60 0 23")
 }
 
 // The launcher icon. With STOPWATCH_ICON set to a path, the test writes it
@@ -182,7 +182,7 @@ function test_icon(): test.TestOutcome {
   let red_x: i32 = 96 + (72.0 * a.sin()) as i32;
   let red_y: i32 = 96 - (72.0 * a.cos()) as i32;
   let got = same(f.pixel(2, 2), 0) + " " + same(f.pixel(96, 3), look.bg()) + " " + same(f.pixel(96, 150), look.surface()) + " " + same(f.pixel(red_x, red_y), look.red());
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 function main(): i32 {
@@ -198,5 +198,5 @@ function main(): i32 {
   r = r.it("the layout", test_layout);
   r = r.it("the slider value", test_slider_value);
   r = r.it("the launcher icon", test_icon);
-  return r.finish();
+  r.finish()
 }

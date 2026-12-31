@@ -98,7 +98,7 @@ pub function new(keys: string[], values: u64[]): Result[ConstMap, string] {
     }
     attempt += 1;
   }
-  return Err("constmap: could not place " + __i32_str(keys.len()) + " keys in " + __i32_str(ATTEMPTS) + " attempts");
+  Err("constmap: could not place " + __i32_str(keys.len()) + " keys in " + __i32_str(ATTEMPTS) + " attempts")
 }
 
 pub function verified_new(keys: string[], values: u64[]): Result[VerifiedConstMap, string] {
@@ -121,21 +121,21 @@ pub function verified_new(keys: string[], values: u64[]): Result[VerifiedConstMa
     }
     attempt += 1;
   }
-  return Err("constmap: could not place " + __i32_str(keys.len()) + " keys in " + __i32_str(ATTEMPTS) + " attempts");
+  Err("constmap: could not place " + __i32_str(keys.len()) + " keys in " + __i32_str(ATTEMPTS) + " attempts")
 }
 
 pub function (m: ConstMap) len(): i32 {
-  return m.len;
+  m.len
 }
 
 pub function (m: VerifiedConstMap) len(): i32 {
-  return m.len;
+  m.len
 }
 
 pub function (m: ConstMap) map(key: string): u64 {
   let h = __hash_key(key, m.seed);
   let (h0, h1, h2) = __positions(h, m.segment_length, m.segment_length_mask, m.segment_count_length);
-  return m.data[h0] ^ m.data[h1] ^ m.data[h2];
+  m.data[h0] ^ m.data[h1] ^ m.data[h2]
 }
 
 pub function (m: VerifiedConstMap) get(key: string): Option[u64] {
@@ -144,7 +144,7 @@ pub function (m: VerifiedConstMap) get(key: string): Option[u64] {
   if (m.tags[h0] ^ m.tags[h1] ^ m.tags[h2]) != __tag(h) {
     return None;
   }
-  return Some(m.data[h0] ^ m.data[h1] ^ m.data[h2]);
+  Some(m.data[h0] ^ m.data[h1] ^ m.data[h2])
 }
 
 pub function (m: VerifiedConstMap) contains(key: string): bool {
@@ -194,7 +194,7 @@ function __check(keys: string[], values: u64[]): Result[bool, string] {
     seen = seen.insert(keys[i], i);
     i += 1;
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __layout(size: i32): Layout {
@@ -231,22 +231,22 @@ function __layout(size: i32): Layout {
     count = 1;
   }
   let array_length: i64 = (count + 2) * (seg as i64);
-  return Layout { segment_length: seg, segment_length_mask: seg - 1, segment_count_length: count as u64 * seg, array_length: array_length as i32 };
+  Layout { segment_length: seg, segment_length_mask: seg - 1, segment_count_length: count as u64 * seg, array_length: array_length as i32 }
 }
 
 function __splitmix(x: u64): u64 {
   let z = x + 0x9E3779B97F4A7C15;
   z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9;
   z = (z ^ z >> 27) * 0x94D049BB133111EB;
-  return z ^ z >> 31;
+  z ^ z >> 31
 }
 
 function __hash_key(key: string, seed: u64): u64 {
-  return hash.xxh64(key.bytes(), seed);
+  hash.xxh64(key.bytes(), seed)
 }
 
 function __tag(h: u64): u64 {
-  return __splitmix(h ^ 0xA0761D6478BD642F);
+  __splitmix(h ^ 0xA0761D6478BD642F)
 }
 
 function __mulhi(a: u64, b: u64): u64 {
@@ -260,7 +260,7 @@ function __mulhi(a: u64, b: u64): u64 {
   let lo_hi = a_lo * b_hi;
   let hi_hi = a_hi * b_hi;
   let cross: u64 = (lo_lo >> 32) + (hi_lo & lo_mask) + (lo_hi & lo_mask);
-  return hi_hi + (hi_lo >> 32) + (lo_hi >> 32) + (cross >> 32);
+  hi_hi + (hi_lo >> 32) + (lo_hi >> 32) + (cross >> 32)
 }
 
 function __positions(h: u64, segment_length: u64, mask: u64, segment_count_length: u64): (i32, i32, i32) {
@@ -269,7 +269,7 @@ function __positions(h: u64, segment_length: u64, mask: u64, segment_count_lengt
   let h2 = h1 + segment_length;
   h1 = h1 ^ h >> 18 & mask;
   h2 = h2 ^ h & mask;
-  return (h0 as i32, h1 as i32, h2 as i32);
+  (h0 as i32, h1 as i32, h2 as i32)
 }
 
 function __zeros_u64(n: i32): u64[] {
@@ -279,7 +279,7 @@ function __zeros_u64(n: i32): u64[] {
     out = out.append(0);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __zeros_i32(n: i32): i32[] {
@@ -289,14 +289,14 @@ function __zeros_i32(n: i32): i32[] {
     out = out.append(0);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __mod3(x: i32): i32 {
   if x >= 3 {
     return x - 3;
   }
-  return x;
+  x
 }
 ```
 
@@ -377,7 +377,7 @@ function __peel(keys: string[], seed: u64, lay: Layout): Peeled {
     xhash = xhash.with(other2, xhash[other2] ^ h);
     xidx = xidx.with(other2, xidx[other2] ^ idx);
   }
-  return Peeled { ok: stack == size, hashes: out_hashes, indices: out_indices, found: out_found };
+  Peeled { ok: stack == size, hashes: out_hashes, indices: out_indices, found: out_found }
 }
 
 function __assign(p: Peeled, values: u64[], lay: Layout): u64[] {
@@ -392,7 +392,7 @@ function __assign(p: Peeled, values: u64[], lay: Layout): u64[] {
     data = data.with(target, values[p.indices[i]] ^ data[h012[found + 1]] ^ data[h012[found + 2]]);
     i -= 1;
   }
-  return data;
+  data
 }
 
 function __assign_tags(p: Peeled, lay: Layout): u64[] {
@@ -406,7 +406,7 @@ function __assign_tags(p: Peeled, lay: Layout): u64[] {
     tags = tags.with(h012[found], __tag(h) ^ tags[h012[found + 1]] ^ tags[h012[found + 2]]);
     i -= 1;
   }
-  return tags;
+  tags
 }
 
 function __i32_str(n: i32): string {
@@ -426,6 +426,6 @@ function __i32_str(n: i32): string {
   if neg {
     return "-" + out;
   }
-  return out;
+  out
 }
 ```

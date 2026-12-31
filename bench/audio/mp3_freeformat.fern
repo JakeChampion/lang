@@ -17,7 +17,7 @@ function hash(samples: [f32], count: i32, previous: u32, decode_only: bool): u32
       value = (value ^ bits >> byte * 8 & 255u32) * 16777619u32;
     }
   }
-  return value;
+  value
 }
 
 function frames(input: [u8], previous: u32, decode_only: bool): Result[(u32, i64), pcm.AudioError] {
@@ -39,7 +39,7 @@ function frames(input: [u8], previous: u32, decode_only: bool): Result[(u32, i64
     at += frame.bytes_read;
     buffer = frame.samples;
   }
-  return Ok((value, samples));
+  Ok((value, samples))
 }
 
 function decode(input: [u8], mode: string, previous: u32, decode_only: bool): Result[(u32, i64), pcm.AudioError] {
@@ -47,7 +47,7 @@ function decode(input: [u8], mode: string, previous: u32, decode_only: bool): Re
     return frames(input, previous, decode_only);
   }
   let audio = mp3.decode_raw(input, pcm.default_limits())?;
-  return Ok((hash(audio.samples, audio.samples.len(), previous, decode_only), audio.samples.len() as i64));
+  Ok((hash(audio.samples, audio.samples.len(), previous, decode_only), audio.samples.len() as i64))
 }
 
 function peak_rss(): i32 {
@@ -64,7 +64,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -113,5 +113,5 @@ function main(): i32 {
   for sample in audio.samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  return match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 };
+  match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 }
 }

@@ -20,7 +20,7 @@ pub function default_ref(r: refs.Repo): string {
   if let Some(v) = env("GIT_NOTES_REF") {
     return v;
   }
-  return r.config.get("core.notesref").unwrap_or("refs/notes/commits");
+  r.config.get("core.notesref").unwrap_or("refs/notes/commits")
 }
 
 // The ref of the notes that `--notes=NAME` names: `expand_notes_ref`.
@@ -31,11 +31,11 @@ pub function expand(name: string): string {
   if name.starts_with("notes/") {
     return "refs/" + name;
   }
-  return "refs/notes/" + name;
+  "refs/notes/" + name
 }
 
 function has_glob(text: string): bool {
-  return text.contains("*") || text.contains("?") || text.contains("[") || text.contains("\\");
+  text.contains("*") || text.contains("?") || text.contains("[") || text.contains("\\")
 }
 
 // Adds the refs that `glob` names to `list`, each one time, and gives the
@@ -58,7 +58,7 @@ pub function add_refs(r: refs.Repo, s: store.Store, list: string[], glob: string
   if !out.contains(glob) {
     out = out.append(glob);
   }
-  return (out, warnings);
+  (out, warnings)
 }
 
 // Adds the notes of the tree `hash`, whose paths start with `prefix`.
@@ -78,7 +78,7 @@ function add_tree(s_in: store.Store, blobs_in: Map[string, string], hash: string
       blobs = blobs.insert(name.to_ascii_lower(), t.hash_hex(k));
     }
   }
-  return (out, blobs);
+  (out, blobs)
 }
 
 // The notes of the ref `name`, or none when the ref does not exist.
@@ -98,7 +98,7 @@ pub function load(r: refs.Repo, s_in: store.Store, name: string): (store.Store, 
     return (s, empty);
   }
   let (s2, blobs) = add_tree(s, Map { }, tree, "", r.width);
-  return (s2, Tree { name: name, blobs: blobs });
+  (s2, Tree { name: name, blobs: blobs })
 }
 
 // The notes of the object `hash` in each tree, as `format_note` of git
@@ -140,5 +140,5 @@ pub function text_of(s_in: store.Store, trees: Tree[], hash: string, raw: bool):
       at = end + 1;
     }
   }
-  return (s, out);
+  (s, out)
 }

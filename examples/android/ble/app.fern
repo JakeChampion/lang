@@ -39,13 +39,13 @@ const NOTIFY: string = "android.permission.POST_NOTIFICATIONS";
 
 @jni("dev.fern.ble.Keep extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
 pub function keep_bind(env: jni.Env, thiz: usize, intent: usize): usize {
-  return 0 as usize;
+  0 as usize
 }
 
 @jni("dev.fern.ble.Keep", "int onStartCommand(android.content.Intent, int, int)")
 pub function keep_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   let n = service.Notice { channel: "session", channel_name: "Session", title: "Fern Sensors", text: "A session records, or the phone is a sensor.", action: "", stop: "Stop", unlock: false };
-  return service.command(env, thiz, intent, n);
+  service.command(env, thiz, intent, n)
 }
 
 // The Bluetooth permissions of this Android version, for the two roles.
@@ -57,14 +57,14 @@ function bluetooth(ctx: usize): string[] {
       names = names.append(name);
     }
   }
-  return names;
+  names
 }
 
 // The permissions that the app asks the person for: the Bluetooth
 // permissions, and the permission for the notification of a session.
 function wanted(ctx: usize): string[] {
   let names = bluetooth(ctx);
-  return if android.sdk_version(ctx) >= 33 { names.append(NOTIFY) } else { names };
+  if android.sdk_version(ctx) >= 33 { names.append(NOTIFY) } else { names }
 }
 
 // Starts or stops the foreground service. While it runs, a lock keeps the
@@ -84,7 +84,7 @@ function keep(ctx: usize, awake: Cell[Option[service.Awake]], on: bool): bool {
     awake.set(None);
   }
   log.info("ble: service " + on.to_string());
-  return true;
+  true
 }
 
 // True when the app has each Bluetooth permission of this Android version.
@@ -94,7 +94,7 @@ function allowed(ctx: usize): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function app_main(ctx: usize): usize {
@@ -113,7 +113,7 @@ function app_main(ctx: usize): usize {
     scan: (on: bool): bool => {
       let done = radio.scan(ctx, r, on);
       log.info("ble: scan " + on.to_string() + " " + done.to_string());
-      return done;
+      done
     },
     gatt: (address: string, c: queue.Command): bool => radio.command(ctx, r, links, address, c),
     keep: (on: bool): bool => keep(ctx, awake, on),
@@ -121,12 +121,12 @@ function app_main(ctx: usize): usize {
     save: (name: string, mime: string, bytes: u8[]): bool => {
       let done = media.save(android.env(ctx), android.activity_object(ctx), name, mime, logger.FOLDER, bytes);
       log.info("ble: save " + name + " " + done.to_string());
-      return done;
+      done
     },
     share: (name: string, mime: string, bytes: u8[]): bool => {
       let done = media.share(ctx, name, mime, logger.FOLDER, bytes);
       log.info("ble: share " + name + " " + done.to_string());
-      return done;
+      done
     },
     offset: (at: i64): i32 => android.utc_offset_ms(ctx, at),
     serve: (c: simulator.Command): bool => {
@@ -136,7 +136,7 @@ function app_main(ctx: usize): usize {
         return done;
       }
       log.info("ble: server " + c.to_string() + " " + done.to_string());
-      return done;
+      done
     },
   };
   let base = logger.program(d);
@@ -150,16 +150,16 @@ function app_main(ctx: usize): usize {
     if let Some(service.Stopped) = service.event(event) {
       return Some(logger.Stop);
     }
-    return base.system(event);
+    base.system(event)
   }).with_close((own m: logger.Model): own logger.Model => {
     // The activity is not valid after Destroy, so the service stops first.
     let stopped = keep(ctx, awake, false);
     radio.shut(ctx, r, links);
     server.shut(ctx, gatt_server);
-    return m;
+    m
   });
   log.info("ble: started radio " + r.is_some().to_string() + " allowed " + d.allowed().to_string());
   let last = app.run(ctx, logger.start(d.now(), d.allowed()), p);
   log.info("ble: closed with " + last.hub.sensors.len().to_string() + " sensors and " + last.hub.recorder.log.len().to_string() + " rows");
-  return 0 as usize;
+  0 as usize
 }

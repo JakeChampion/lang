@@ -18,7 +18,7 @@ function bytes(value: string): Result[i64, RssError] {
   if number < 0 {
     return Err(Malformed);
   }
-  return match number *? 1024 { Some(v) => Ok(v), None => Err(Overflow) };
+  match number *? 1024 { Some(v) => Ok(v), None => Err(Overflow) }
 }
 
 pub function parse_status(status: string): Result[Snapshot, RssError] {
@@ -60,12 +60,12 @@ pub function parse_status(status: string): Result[Snapshot, RssError] {
   if !seen_rss || !seen_hwm || !seen_virtual || hwm < rss || virtual < rss {
     return Err(Malformed);
   }
-  return Ok(Snapshot { rss_bytes: rss, hwm_bytes: hwm, virtual_bytes: virtual });
+  Ok(Snapshot { rss_bytes: rss, hwm_bytes: hwm, virtual_bytes: virtual })
 }
 
 pub function snapshot(): Result[Snapshot, RssError] {
   let Ok(status) = read_file("/proc/self/status") else {
     return Err(Unavailable);
   };
-  return parse_status(status);
+  parse_status(status)
 }

@@ -3,7 +3,7 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function filled(count: i32, value: u8): u8[] {
@@ -11,11 +11,11 @@ function filled(count: i32, value: u8): u8[] {
   for i in 0..count {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 function same(pixel: pixels.Pixel, r: u8, g: u8, b: u8): bool {
-  return pixel.r == r && pixel.g == g && pixel.b == b && pixel.a == 255;
+  pixel.r == r && pixel.g == g && pixel.b == b && pixel.a == 255
 }
 
 function scalar(): test.TestOutcome {
@@ -37,7 +37,7 @@ function scalar(): test.TestOutcome {
     || ycbcr.convert(128, 178, 78).g != 147 {
     return test.fail("exact positive and negative half ties");
   }
-  return test.pass();
+  test.pass()
 }
 
 function rows(): test.TestOutcome {
@@ -56,14 +56,14 @@ function rows(): test.TestOutcome {
       return test.fail("packed channel order");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
   let polls = cell_new(0);
   let cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return true;
+    true
   };
   let one: u8[] = [128];
   let empty: u8[] = [];
@@ -96,7 +96,7 @@ function admission(): test.TestOutcome {
   if polls.get() != 0 {
     return test.fail("invalid admission invoked callback");
   }
-  return test.assert_true(match ycbcr.convert_row(one, one, one, 3, never) { Ok(v) => v.len() == 3, Err(_) => false });
+  test.assert_true(match ycbcr.convert_row(one, one, one, 3, never) { Ok(v) => v.len() == 3, Err(_) => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -116,7 +116,7 @@ function ownership(): test.TestOutcome {
   let Ok(again) = ycbcr.convert_row(window, filled(3, 128), filled(3, 128), 9, never) else {
     return test.fail("fresh output");
   };
-  return test.assert_true(retained[0] == 10 && first[0] == 77 && again[0] == 10);
+  test.assert_true(retained[0] == 10 && first[0] == 77 && again[0] == 10)
 }
 
 function cancellation(): test.TestOutcome {
@@ -126,7 +126,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let count = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   match ycbcr.convert_row(y, cb, cr, 771, count) {
     Ok(v) => {
@@ -146,7 +146,7 @@ function cancellation(): test.TestOutcome {
     let observed = cell_new(0);
     let cancel = (): bool => {
       observed.set(observed.get() + 1);
-      return observed.get() == stop;
+      observed.get() == stop
     };
     match ycbcr.convert_row(y, cb, cr, 771, cancel) {
       Err(ycbcr.Cancelled) => {},
@@ -158,7 +158,7 @@ function cancellation(): test.TestOutcome {
       return test.fail("continued after cancellation");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -168,5 +168,5 @@ function main(): i32 {
   runner = runner.it("shape and exact output-byte admission", admission);
   runner = runner.it("borrowed windows and owned copy-on-write outputs", ownership);
   runner = runner.it("every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

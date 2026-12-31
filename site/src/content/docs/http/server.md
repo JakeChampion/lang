@@ -28,15 +28,15 @@ import "std/platform";
 
 function init(plat: platform.Platform): serve.Config {
     plat.log("starting");
-    return serve.Config {
+    serve.Config {
         ...serve.config(),
         handler_deadline: time.duration_seconds(5 as i64),
         max_connections: 4096,
-    };
+    }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("ok\n");
+    http.ok("ok\n")
 }
 
 function shutdown(reason: string): () {
@@ -59,14 +59,14 @@ import "std/platform";
 struct Counts { hits: Map[string, i32], total: i32 }
 
 function init(): (serve.Config, Counts) {
-    return (serve.Config { ...serve.config(), workers: 1 },
-            Counts { hits: map_new(16), total: 0 });
+    (serve.Config { ...serve.config(), workers: 1 },
+            Counts { hits: map_new(16), total: 0 })
 }
 
 function handle(c: Counts, req: HttpRequest, plat: platform.Platform): (Counts, HttpResponse) {
     let n: i32 = c.hits.get(req.path).unwrap_or(0) + 1;
     let next: Counts = Counts { hits: c.hits.insert(req.path, n), total: c.total + 1 };
-    return (next, http.plain(n.to_string() + " of " + next.total.to_string() + "\n"));
+    (next, http.plain(n.to_string() + " of " + next.total.to_string() + "\n"))
 }
 
 function shutdown(reason: string, c: Counts): () {
@@ -236,7 +236,7 @@ import "std/time";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.Config { ...serve.config(), handler_deadline: time.duration_millis(1500 as i64) };
+    serve.Config { ...serve.config(), handler_deadline: time.duration_millis(1500 as i64) }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
@@ -248,7 +248,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         plat.sleep(time.duration_millis(50 as i64));
         i = i + 1;
     }
-    return http.ok("finished\n");
+    http.ok("finished\n")
 }
 ```
 
@@ -267,8 +267,8 @@ import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let path: string = req.path;
-    return http.ok("accepted\n")
-        .with_background(() => plat.log("audit: " + path));
+    http.ok("accepted\n")
+        .with_background(() => plat.log("audit: " + path))
 }
 ```
 
@@ -292,16 +292,16 @@ import "std/time";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.Config {
+    serve.Config {
         ...serve.config(),
         readiness_path: "/readyz",
         shutdown_grace: time.duration_seconds(5 as i64),
         drain_deadline: time.duration_seconds(20 as i64),
-    };
+    }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("ok\n");
+    http.ok("ok\n")
 }
 
 function shutdown(reason: string): () {

@@ -51,7 +51,7 @@ pub function range_call_name(iter: Expr): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
@@ -73,7 +73,7 @@ pub struct ExprFieldAccess { obj: Expr, field: string, line: i32, col: i32, ty: 
 pub struct Fault { mark: string, code: string, message: string }
 
 pub function fault_mark(name: string): Fault {
-  return Fault { mark: name, code: "", message: "" };
+  Fault { mark: name, code: "", message: "" }
 }
 
 // The message of an error, or the name of a mark.
@@ -81,7 +81,7 @@ pub function fault_text(f: Fault): string {
   if f.code.len() > 0 {
     return f.message;
   }
-  return f.mark;
+  f.mark
 }
 
 pub struct ExprUnknown { fault: Fault, line: i32, col: i32 }
@@ -158,7 +158,7 @@ const LIT_PLACES: i32 = 256;
 const LIT_PLACE: i32 = 512;
 
 pub function binary(op: Operator, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)), scalar: scalar_of(ty) });
+  ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)), scalar: scalar_of(ty) })
 }
 
 // A binary operator. NoOp is an operator that the language does not have, and
@@ -174,23 +174,23 @@ pub enum UnaryOperator { NegOp, NotOp, ComplementOp, TryOp, CastOp, CheckedCastO
 
 // The prefix operator that `text` spells.
 pub function prefix_operator(text: string): Option[UnaryOperator] {
-  return match text {
+  match text {
     "-" => Some(NegOp),
     "!" => Some(NotOp),
     "~" => Some(ComplementOp),
     _ => None,
-  };
+  }
 }
 
 pub function unary_text(op: UnaryOperator): string {
-  return match op {
+  match op {
     NegOp => "-",
     NotOp => "!",
     ComplementOp => "~",
     TryOp => "?",
     CastOp => "as",
     CheckedCastOp => "as?",
-  };
+  }
 }
 
 // The operator that `op` spells.
@@ -205,11 +205,11 @@ pub function operator_of(op: string): Operator {
   if n == 3 && op[0] == op[1] {
     return shift_suffix_operator(op[0], op[2]);
   }
-  return NoOp;
+  NoOp
 }
 
 function byte_operator(c: u8): Operator {
-  return if c == b'+' { AddOp } else if c == b'-' { SubOp } else if c == b'*' { MulOp } else if c == b'<' { LtOp } else if c == b'>' { GtOp } else if c == b'/' { DivOp } else if c == b'%' { RemOp } else if c == b'&' { BitAndOp } else if c == b'|' { BitOrOp } else if c == b'^' { BitXorOp } else { NoOp };
+  if c == b'+' { AddOp } else if c == b'-' { SubOp } else if c == b'*' { MulOp } else if c == b'<' { LtOp } else if c == b'>' { GtOp } else if c == b'/' { DivOp } else if c == b'%' { RemOp } else if c == b'&' { BitAndOp } else if c == b'|' { BitOrOp } else if c == b'^' { BitXorOp } else { NoOp }
 }
 
 function pair_operator(a: u8, b: u8): Operator {
@@ -225,12 +225,12 @@ function pair_operator(a: u8, b: u8): Operator {
   if a != b {
     return NoOp;
   }
-  return if a == b'<' { ShlOp } else if a == b'>' { ShrOp } else if a == b'&' { AndOp } else { NoOp };
+  if a == b'<' { ShlOp } else if a == b'>' { ShrOp } else if a == b'&' { AndOp } else { NoOp }
 }
 
 // The operator of the byte c with a `?` after it.
 function checked_operator(c: u8): Operator {
-  return if c == b'+' { CheckedAddOp } else if c == b'-' { CheckedSubOp } else if c == b'*' { CheckedMulOp } else if c == b'/' { CheckedDivOp } else if c == b'%' { CheckedRemOp } else { NoOp };
+  if c == b'+' { CheckedAddOp } else if c == b'-' { CheckedSubOp } else if c == b'*' { CheckedMulOp } else if c == b'/' { CheckedDivOp } else if c == b'%' { CheckedRemOp } else { NoOp }
 }
 
 // The operator `<<|`, `<<?` or `>>?`, from its first and its last byte.
@@ -238,13 +238,13 @@ function shift_suffix_operator(a: u8, c: u8): Operator {
   if a == b'<' {
     return if c == b'|' { SatShlOp } else if c == b'?' { CheckedShlOp } else { NoOp };
   }
-  return if a == b'>' && c == b'?' { CheckedShrOp } else { NoOp };
+  if a == b'>' && c == b'?' { CheckedShrOp } else { NoOp }
 }
 
 // The spelling of the operator.
 // fern-lint: allow cyclomatic-complexity
 pub function binary_text(op: Operator): string {
-  return match op {
+  match op {
     NoOp => "",
     AddOp => "+",
     SubOp => "-",
@@ -277,7 +277,7 @@ pub function binary_text(op: Operator): string {
     CheckedShrOp => ">>?",
     PipeOp => "|>",
     NamedArgOp => "=",
-  };
+  }
 }
 
 // The groups of the operators.
@@ -285,7 +285,7 @@ pub function binary_text(op: Operator): string {
 pub enum OperatorGroup { NoGroup, ArithmeticGroup, BitGroup, OrderGroup, EqualGroup, LogicGroup, SaturatingGroup, CheckedGroup }
 
 pub function group_of(op: Operator): OperatorGroup {
-  return match op {
+  match op {
     NoOp | PipeOp | NamedArgOp => NoGroup,
     AddOp | SubOp | MulOp | DivOp | RemOp => ArithmeticGroup,
     BitAndOp | BitOrOp | BitXorOp | ShlOp | ShrOp => BitGroup,
@@ -294,7 +294,7 @@ pub function group_of(op: Operator): OperatorGroup {
     AndOp | OrOp => LogicGroup,
     SatAddOp | SatSubOp | SatMulOp | SatShlOp => SaturatingGroup,
     CheckedAddOp | CheckedSubOp | CheckedMulOp | CheckedDivOp | CheckedRemOp | CheckedShlOp | CheckedShrOp => CheckedGroup,
-  };
+  }
 }
 
 // The scalar that a type name can be.
@@ -303,10 +303,10 @@ pub enum Scalar { OtherScalar, CharScalar, UsizeScalar, I64Scalar, U64Scalar, I3
 
 // Reports an integer that has the same width on each target.
 pub function is_sized_int(k: Scalar): bool {
-  return match k {
+  match k {
     I64Scalar | U64Scalar | I32Scalar | U8Scalar | U16Scalar | I16Scalar | U32Scalar => true,
     OtherScalar | CharScalar | UsizeScalar | F64Scalar | F32Scalar => false,
-  };
+  }
 }
 
 // The scalar that a type name is, from its length and its bytes. `width`
@@ -336,55 +336,55 @@ pub function scalar_of(t: string): Scalar {
   if n == 5 {
     return if t == "usize" { UsizeScalar } else { OtherScalar };
   }
-  return OtherScalar;
+  OtherScalar
 }
 
 // Reports `==`, `!=` or an ordering.
 pub function is_comparison(op: Operator): bool {
   let group = group_of(op);
-  return group == OrderGroup || group == EqualGroup;
+  group == OrderGroup || group == EqualGroup
 }
 
 // Reports an operator that gives a bool from operands of the language.
 pub function gives_bool(op: Operator): bool {
-  return is_comparison(op) || group_of(op) == LogicGroup;
+  is_comparison(op) || group_of(op) == LogicGroup
 }
 
 // Reports an operator that gives a float from two floats.
 pub function is_float_operator(op: Operator): bool {
-  return op == AddOp || op == SubOp || op == MulOp || op == DivOp;
+  op == AddOp || op == SubOp || op == MulOp || op == DivOp
 }
 
 pub function is_ordering(op: Operator): bool {
-  return op == LtOp || op == LeOp || op == GtOp || op == GeOp;
+  op == LtOp || op == LeOp || op == GtOp || op == GeOp
 }
 
 pub function is_saturating(op: Operator): bool {
-  return op == SatAddOp || op == SatSubOp || op == SatMulOp || op == SatShlOp;
+  op == SatAddOp || op == SatSubOp || op == SatMulOp || op == SatShlOp
 }
 
 pub function is_checked(op: Operator): bool {
-  return group_of(op) == CheckedGroup;
+  group_of(op) == CheckedGroup
 }
 
 pub function unary(op: UnaryOperator, operand: Expr, line: i32, col: i32, ty: string): Expr {
-  return ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: "" });
+  ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: "" })
 }
 
 // `operand as target`, or `operand as? target` when checked.
 pub function cast(operand: Expr, target: string, checked: bool, line: i32, col: i32, ty: string): Expr {
   let op = if checked { CheckedCastOp } else { CastOp };
-  return ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: target });
+  ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: target })
 }
 
 // u with a new operand, position and type. The op and the cast stay.
 pub function rebuild_unary(u: ExprUnary, operand: Expr, line: i32, col: i32, ty: string): ExprUnary {
-  return ExprUnary { ...u, operand: operand, line: line, col: col, ty: ty, lit: unary_class(u.op, operand) };
+  ExprUnary { ...u, operand: operand, line: line, col: col, ty: ty, lit: unary_class(u.op, operand) }
 }
 
 // u with the cast target `target`. The literal class does not depend on it.
 pub function with_cast(u: ExprUnary, target: string): ExprUnary {
-  return ExprUnary { ...u, cast: target };
+  ExprUnary { ...u, cast: target }
 }
 
 function lit_class(e: Expr): i32 {
@@ -422,7 +422,7 @@ function place_class(e: Expr): i32 {
   if (lit_class(e) & places) == places {
     return places;
   }
-  return 0;
+  0
 }
 
 function number_class(n: ExprNumber): i32 {
@@ -441,7 +441,7 @@ function number_class(n: ExprNumber): i32 {
   if literal_is_i64(n.text) {
     return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_READ | LIT_NUMBER;
   }
-  return LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ | LIT_NUMBER;
+  LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ | LIT_NUMBER
 }
 
 // An integer literal that the parser gave the float type of a destination.
@@ -455,7 +455,7 @@ pub function float_settled_int(n: ExprNumber): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function unary_class(op: UnaryOperator, operand: Expr): i32 {
@@ -471,7 +471,7 @@ function unary_class(op: UnaryOperator, operand: Expr): i32 {
   if op == CastOp {
     return inner & LIT_OPERAND;
   }
-  return 0;
+  0
 }
 
 function binary_class(op: Operator, left: i32, right: i32): i32 {
@@ -485,74 +485,74 @@ function binary_class(op: Operator, left: i32, right: i32): i32 {
   if gives_integer(op) {
     return both & (LIT_INT | LIT_READ | LIT_NUMBER);
   }
-  return 0;
+  0
 }
 
 // Reports an operator on integers that has a result for all operands.
 pub function is_total(op: Operator): bool {
-  return op == AddOp || op == SubOp || op == MulOp || group_of(op) == BitGroup;
+  op == AddOp || op == SubOp || op == MulOp || group_of(op) == BitGroup
 }
 
 // Reports an operator that gives an integer from two integers.
 pub function gives_integer(op: Operator): bool {
   let group = group_of(op);
-  return group == ArithmeticGroup || group == BitGroup || group == SaturatingGroup;
+  group == ArithmeticGroup || group == BitGroup || group == SaturatingGroup
 }
 
 pub function int_literal_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_INT) != 0;
+  (lit_class(e) & LIT_INT) != 0
 }
 
 pub function i32_literal_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_I32) != 0;
+  (lit_class(e) & LIT_I32) != 0
 }
 
 pub function is_unsettled_int_literal(e: Expr): bool {
-  return (lit_class(e) & LIT_ARITH) != 0;
+  (lit_class(e) & LIT_ARITH) != 0
 }
 
 pub function float_literal_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_FLOAT) != 0;
+  (lit_class(e) & LIT_FLOAT) != 0
 }
 
 pub function float_settled_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_FLOAT_INT) != 0;
+  (lit_class(e) & LIT_FLOAT_INT) != 0
 }
 
 // True when e reads a local, or a part of one, below floats with no suffix
 // and `-`, `+`, `*` and `/`.
 pub function float_place_tree(e: Expr): bool {
   let places = LIT_PLACES | LIT_PLACE;
-  return (lit_class(e) & places) == places;
+  (lit_class(e) & places) == places
 }
 
 // False for a tree that is a number literal of no kind.
 pub function number_literal_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_NUMBER) != 0;
+  (lit_class(e) & LIT_NUMBER) != 0
 }
 
 pub function literal_operand(e: Expr): bool {
-  return (lit_class(e) & LIT_OPERAND) != 0;
+  (lit_class(e) & LIT_OPERAND) != 0
 }
 
 pub function read_side_tree(e: Expr): bool {
-  return (lit_class(e) & LIT_READ) != 0;
+  (lit_class(e) & LIT_READ) != 0
 }
 
 pub function is_unit_literal(n: ExprNumber): bool {
-  return n.raw == "()";
+  n.raw == "()"
 }
 
 pub function is_hex_lit(text: string): bool {
-  return text.len() > 2 && text[0] as i32 == 48
-    && (text[1] as i32 == 120 || text[1] as i32 == 88);
+  text.len() > 2 && text[0] as i32 == 48
+    && (text[1] as i32 == 120 || text[1] as i32 == 88)
 }
 
 function lower_hex_byte(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b + 32;
   }
-  return b;
+  b
 }
 
 pub function magnitude_fits(text: string, start: i32, max: string): bool {
@@ -571,7 +571,7 @@ pub function magnitude_fits(text: string, start: i32, max: string): bool {
       return tc < mc;
     }
   }
-  return true;
+  true
 }
 
 pub function literal_is_i64(text: string): bool {
@@ -588,14 +588,14 @@ pub function literal_is_i64(text: string): bool {
   if hex {
     m = "7fffffff";
   }
-  return !magnitude_fits(text, start, m);
+  !magnitude_fits(text, start, m)
 }
 
 pub function var_binds_itself(v: StmtVar): bool {
   if let ExprLambda(lm) = v.init {
     return lm.origin == ORIGIN_NESTED_FN;
   }
-  return false;
+  false
 }
 
 pub function stmt_line(st: Stmt): i32 {
@@ -825,28 +825,28 @@ pub function receiver_tag(e: Expr): string {
     }
     return lit.type_name;
   }
-  return expr_ty(e);
+  expr_ty(e)
 }
 
 pub function is_call(e: Expr): bool {
   if let ExprCall(_) = e {
     return true;
   }
-  return false;
+  false
 }
 
 pub function is_unknown(e: Expr): bool {
   if let ExprUnknown(_) = e {
     return true;
   }
-  return false;
+  false
 }
 
 pub function is_true_literal(e: Expr): bool {
   if let ExprBool(b) = e {
     return b.value;
   }
-  return false;
+  false
 }
 
 pub function expr_col(e: Expr): i32 {
@@ -919,7 +919,7 @@ pub struct Destr { binds: DestrBind[], fields: string[], record: string, at: str
 pub struct DestrBind { name: string, nested: Destr[] }
 
 pub function no_destr(): Destr {
-  return Destr { binds: [], fields: [], record: "", at: "", rest_written: false, struct_match: false, prelude: false };
+  Destr { binds: [], fields: [], record: "", at: "", rest_written: false, struct_match: false, prelude: false }
 }
 
 // A tuple pattern of plain names.
@@ -928,7 +928,7 @@ pub function tuple_destr(names: string[]): Destr {
   for n in names {
     binds = binds.append(DestrBind { name: n, nested: [] });
   }
-  return Destr { ...no_destr(), binds: binds };
+  Destr { ...no_destr(), binds: binds }
 }
 
 // The plain names that a pattern binds, nested ones included, in order.
@@ -943,7 +943,7 @@ pub function destr_names(d: Destr): string[] {
       out = out.append(b.name);
     }
   }
-  return out;
+  out
 }
 
 // A header binding comes from the header of the block that holds it: a
@@ -958,12 +958,12 @@ pub function destr_names(d: Destr): string[] {
 pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
-  return v.destr.binds.len() > 0;
+  v.destr.binds.len() > 0
 }
 
 // A record pattern names a field for each bind. A tuple pattern names none.
 pub function record_destr(d: Destr): bool {
-  return d.fields.len() > 0;
+  d.fields.len() > 0
 }
 
 // acc with each name that `v` binds, the names of its pattern included. A
@@ -972,7 +972,7 @@ pub function append_var_names(own acc: string[], v: StmtVar): string[] {
   if destructures(v) {
     return append_destr_names(acc, v.destr);
   }
-  return append_bound(acc, v.name);
+  append_bound(acc, v.name)
 }
 
 // acc with each name that the loop variable of `f` binds.
@@ -980,7 +980,7 @@ pub function append_for_names(own acc: string[], f: StmtFor): string[] {
   if f.destr.binds.len() > 0 {
     return append_destr_names(acc, f.destr);
   }
-  return append_bound(acc, f.var_name);
+  append_bound(acc, f.var_name)
 }
 
 function append_destr_names(own acc: string[], d: Destr): string[] {
@@ -991,14 +991,14 @@ function append_destr_names(own acc: string[], d: Destr): string[] {
       acc = append_bound(acc, b.name);
     }
   }
-  return acc;
+  acc
 }
 
 function append_bound(own acc: string[], name: string): string[] {
   if name.len() > 0 && name != "_" {
     return acc.append(name);
   }
-  return acc;
+  acc
 }
 
 // The names of d as the source spells them, `a,(b,c)`, for a message.
@@ -1014,7 +1014,7 @@ pub function destr_text(d: Destr): string {
       out += d.binds[i].name;
     }
   }
-  return out;
+  out
 }
 
 // d with each name replaced by rename(name).
@@ -1027,7 +1027,7 @@ pub function rename_destr(d: Destr, rename: (string) => string): Destr {
       binds = binds.append(DestrBind { name: rename(b.name), nested: [] });
     }
   }
-  return Destr { ...d, binds: binds };
+  Destr { ...d, binds: binds }
 }
 
 pub struct StmtReturn { value: Expr, line: i32, col: i32 }
@@ -1094,7 +1094,7 @@ pub struct TupArm { is_wild: bool, elem_kinds: i32[], binds: string[], lits: Exp
 pub struct StructArm { is_wild: bool, type_name: string, binds: string[], fields: string[], field_kinds: i32[], field_lits: Expr[], field_pats: Pattern[], at_binding: string, rest_written: bool, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32 }
 
 pub function operator_method(op: Operator): string {
-  return match op {
+  match op {
     AddOp => "add",
     SubOp => "sub",
     MulOp => "mul",
@@ -1106,7 +1106,7 @@ pub function operator_method(op: Operator): string {
     ShlOp => "shl",
     ShrOp => "shr",
     _ => "",
-  };
+  }
 }
 
 // operator_trait names the core/ops trait that an operator method binds through.
@@ -1118,7 +1118,7 @@ pub function operator_trait(method: string): string {
       return traits[i];
     }
   }
-  return "";
+  ""
 }
 
 // The arguments of @import(library, symbol, ...) after the symbol. `weak`:
@@ -1128,7 +1128,7 @@ pub function operator_trait(method: string): string {
 pub struct ImportForm { weak: bool, data: bool, fixed: i32 }
 
 pub function plain_import(): ImportForm {
-  return ImportForm { weak: false, data: false, fixed: -1 };
+  ImportForm { weak: false, data: false, fixed: -1 }
 }
 
 // `instance` marks a function that the checker made from a generic function
@@ -1174,7 +1174,7 @@ pub function split_payload_slots(slots: string[]): (string, string[]) {
   for k in 1..slots.len() {
     extra = extra.append(slots[k]);
   }
-  return (slots[0], extra);
+  (slots[0], extra)
 }
 
 pub function payload_binder(pv: PatVariant, i: i32): string {
@@ -1184,11 +1184,11 @@ pub function payload_binder(pv: PatVariant, i: i32): string {
   if i - 1 < pv.extra_bindings.len() {
     return pv.extra_bindings[i - 1];
   }
-  return "";
+  ""
 }
 
 pub function is_record_pattern(pv: PatVariant): bool {
-  return pv.record_syntax;
+  pv.record_syntax
 }
 
 pub const ORIGIN_ASSERT: string = "assert";
@@ -1253,7 +1253,7 @@ pub function is_value_block_origin(origin: string): bool {
   if origin == ORIGIN_MAP_COMP {
     return true;
   }
-  return false;
+  false
 }
 
 pub function dl_vb_rebuild(c: ExprCall, body: Stmt[]): Expr {
@@ -1281,7 +1281,7 @@ pub function vb_body(c: ExprCall): Stmt[] {
 }
 
 pub function is_quoted_literal(n: ExprNumber): bool {
-  return n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'');
+  n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'')
 }
 
 // import_qualifier is the name an import gives to the module it loads: its
@@ -1297,5 +1297,5 @@ pub function import_qualifier(im: Import): string {
       start = i + 1;
     }
   }
-  return slice_unchecked(p, start, p.len()).to_owned();
+  slice_unchecked(p, start, p.len()).to_owned()
 }

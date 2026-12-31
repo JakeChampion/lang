@@ -15,5 +15,5 @@ function __fern_reader_read_chunk_bytes(fd: i32, n: i32): Result[i32[], IoError]
     __raw_store_ptr(b, j + 1, __raw_load8(p, j) as usize);
     j = j + 1;
   }
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

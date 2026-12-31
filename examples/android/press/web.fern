@@ -29,7 +29,7 @@ function told(line: string): Option[press.Msg] {
   }
   let img = draw.Image { width: w, height: h, pixels: px };
   let (pw, ph) = pixels.fit(w, h, press.PREVIEW);
-  return Some(press.Opened(press.Picked { name: args[5], bytes: args[1].parse[i32]().unwrap_or(0), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] }));
+  Some(press.Opened(press.Picked { name: args[5], bytes: args[1].parse[i32]().unwrap_or(0), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] }))
 }
 
 // The image of a JPEG or a WebP file at w by h. The preview of a file in
@@ -41,7 +41,7 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
   if let Ok(img) = webp.decode(bytes) {
     return Some(pixels.resized(draw.Image { width: img.width, height: img.height, pixels: img.pixels }, w, h));
   }
-  return None;
+  None
 }
 
 // A lossless WebP file. This device has no encoder for a WebP file with a
@@ -50,26 +50,26 @@ function webp_file(img: draw.Image, lossless: bool): Option[u8[]] {
   if !lossless {
     return None;
   }
-  return webp.encode_lossless(webp.Image { width: img.width, height: img.height, pixels: pixels.unpremultiplied(img) }).ok();
+  webp.encode_lossless(webp.Image { width: img.width, height: img.height, pixels: pixels.unpremultiplied(img) }).ok()
 }
 
 // Asks the page to save the file: the line `calls file MIME BYTES NAME`,
 // with BYTES in base64.
 function file(name: string, mime: string, bytes: u8[]): bool {
   eprint("calls file " + mime + " " + base64.encode(bytes) + " " + name);
-  return true;
+  true
 }
 
 function main(): i32 {
   let d = press.Device {
     pick: (): bool => {
       eprint("calls pick image");
-      return true;
+      true
     },
     decode: decoded,
     webp: (img: draw.Image, quality: i32, lossless: bool): Option[u8[]] => webp_file(img, lossless),
     save: (name: string, mime: string, dir: string, bytes: u8[]): bool => file(name, mime, bytes),
     share: (name: string, mime: string, dir: string, bytes: u8[]): bool => file(name, mime, bytes),
   };
-  return web.run_with(press.start(), press.program(d), told);
+  web.run_with(press.start(), press.program(d), told)
 }

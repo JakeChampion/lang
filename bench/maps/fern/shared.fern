@@ -15,14 +15,14 @@ pub function params(argv: string[]): Params {
   if argv.len() > 2 {
     rounds = argv[2].parse[i32]().unwrap_or(rounds);
   }
-  return Params { n: n, rounds: rounds };
+  Params { n: n, rounds: rounds }
 }
 
 function splitmix(x: u64): u64 {
   let z = x + 0x9E3779B97F4A7C15;
   z = (z ^ z >> 30) * 0xBF58476D1CE4E5B9;
   z = (z ^ z >> 27) * 0x94D049BB133111EB;
-  return z ^ z >> 31;
+  z ^ z >> 31
 }
 
 pub function order(n: i32): i32[] {
@@ -41,7 +41,7 @@ pub function order(n: i32): i32[] {
     v = v.with(j, t);
     i -= 1;
   }
-  return v;
+  v
 }
 
 pub function string_keys(n: i32): string[] {
@@ -49,7 +49,7 @@ pub function string_keys(n: i32): string[] {
   for i in 0..n {
     keys = keys.append(f"checker__symbol_{i}");
   }
-  return keys;
+  keys
 }
 
 pub function report(name: string, n: i32, total_ns: i64, rounds: i32, checksum: u64): () {

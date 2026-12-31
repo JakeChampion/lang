@@ -2868,7 +2868,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
 		}
 		if p.match(lexer.Keyword, "use") {
-			if err := p.parseUse(block); err != nil {
+			if err := p.parseUse(block, tailValue, discardTail, statementBranches); err != nil {
 				p.errors = append(p.errors, err)
 				p.syncToStmt(before)
 				if p.i == before {
@@ -4869,7 +4869,9 @@ func (p *parser) parseTodo() (ast.Stmt, error) {
 	return &ast.Block{P: pos, Stmts: abortStmts(pos, text, 101), IsTodo: true, TodoMsg: msg}, nil
 }
 
-func (p *parser) parseUse(parent *ast.Block) error {
+// parseUse reads a `use` and the statements after it, which are the body of its
+// callback. That body ends as the block around it does.
+func (p *parser) parseUse(parent *ast.Block, tailValue, discardTail, statementBranches bool) error {
 	kw := p.advance()
 	nameTok, err := p.expect(lexer.Ident, "")
 	if err != nil {
@@ -4900,7 +4902,7 @@ func (p *parser) parseUse(parent *ast.Block) error {
 		return p.errorf(kw.Pos, "use expression must be a function call (so the callback can be appended as the last arg)")
 	}
 	body := &ast.Block{P: kw.Pos}
-	p.parseBlockStmts(body, false)
+	p.parseBlockStmtsMode(body, tailValue, discardTail, statementBranches)
 	if len(p.returnTypeStack) == 0 {
 		return p.errorf(kw.Pos, "use must appear inside a function body")
 	}

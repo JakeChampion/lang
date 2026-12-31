@@ -53,5 +53,5 @@ function __fern_str_replace(h: string, o: string, nw: string): string {
     }
   }
   __memcpy(p + w as usize, src + k as usize, lenH - k);
-  return __raw_string(p, total);
+  __raw_string(p, total)
 }

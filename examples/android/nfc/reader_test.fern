@@ -15,7 +15,7 @@ const TAG: usize = 7;
 
 // The link that the phone of a test gives.
 function the_link(): tag.Link {
-  return tag.Link { held: jni.Global { ref: 9 as usize }, tech: tag.Dep };
+  tag.Link { held: jni.Global { ref: 9 as usize }, tech: tag.Dep }
 }
 
 // What the phone of a test did. `has_nfc` and `links` tell what the phone
@@ -25,7 +25,7 @@ struct Phone { calls: Cell[string[]], sent: Cell[u8[][]], has_nfc: bool, links: 
 function phone(has_nfc: bool, links: bool): Phone {
   let no_calls: string[] = [];
   let no_bytes: u8[][] = [];
-  return Phone { calls: cell_new(no_calls), sent: cell_new(no_bytes), has_nfc: has_nfc, links: links };
+  Phone { calls: cell_new(no_calls), sent: cell_new(no_bytes), has_nfc: has_nfc, links: links }
 }
 
 function (p: Phone) did(call: string): () {
@@ -33,49 +33,49 @@ function (p: Phone) did(call: string): () {
 }
 
 function number(h: usize): string {
-  return (h as u64).to_string();
+  (h as u64).to_string()
 }
 
 function device(p: Phone): tag.Device {
-  return tag.Device {
+  tag.Device {
     listen: (): bool => {
       p.did("listen");
-      return p.has_nfc;
+      p.has_nfc
     },
     stop: (): () => p.did("stop"),
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
       p.did("link " + number(held.ref));
-      return if p.links { Some(the_link()) } else { None };
+      if p.links { Some(the_link()) } else { None }
     },
     wait: (l: tag.Link, ms: i32): bool => false,
     send: (l: tag.Link, bytes: u8[]): bool => {
       p.did("send " + number(l.held.ref));
       p.sent.set(p.sent.get().append(bytes));
-      return true;
+      true
     },
     write: (l: tag.Link, bytes: u8[]): bool => false,
     lock: (l: tag.Link): bool => false,
     close: (l: tag.Link): () => p.did("close " + number(l.held.ref)),
     release: (held: jni.Global): () => p.did("release " + number(held.ref)),
-  };
+  }
 }
 
 function heard(signal: tag.Signal): reader.Msg {
-  return reader.Heard(signal);
+  reader.Heard(signal)
 }
 
 function step(own m: reader.Model, p: Phone, msg: reader.Msg): reader.Model {
-  return reader.effects(reader.update(m, msg), device(p));
+  reader.effects(reader.update(m, msg), device(p))
 }
 
 // A reader with the reader mode on.
 function listening(p: Phone): reader.Model {
-  return step(reader.start(), p, reader.Shown(true));
+  step(reader.start(), p, reader.Shown(true))
 }
 
 // A tag that can be a card, with no message.
 function a_card(held: jni.Global): tag.Tag {
-  return tag.Tag { held: held, card: true, lines: ["Identifier 04:A2:1B:C3", "IsoDep, NfcA"], store: tag.NoStore };
+  tag.Tag { held: held, card: true, lines: ["Identifier 04:A2:1B:C3", "IsoDep, NfcA"], store: tag.NoStore }
 }
 
 // The reader after the card `c` answered each command of the reader. It
@@ -93,7 +93,7 @@ function exchanged(own m: reader.Model, p: Phone, c: card.Card): (reader.Model, 
     done += 1;
     m = step(m, p, heard(tag.Answer(the_link(), answer)));
   }
-  return (m, now);
+  (m, now)
 }
 
 function test_the_reader_mode_starts_and_stops(): test.TestOutcome {
@@ -106,7 +106,7 @@ function test_the_reader_mode_starts_and_stops(): test.TestOutcome {
   if m.on {
     return test.fail("the reader mode is on after the screen went away");
   }
-  return test.assert_eq(p.calls.get().join("|"), "listen|stop");
+  test.assert_eq(p.calls.get().join("|"), "listen|stop")
 }
 
 function test_a_phone_with_no_nfc(): test.TestOutcome {
@@ -114,7 +114,7 @@ function test_a_phone_with_no_nfc(): test.TestOutcome {
   if m.on || !m.refused {
     return test.fail("the reader mode is on with no NFC");
   }
-  return test.assert_eq(reader.state_text(m), "This phone has no NFC, or NFC is off.");
+  test.assert_eq(reader.state_text(m), "This phone has no NFC, or NFC is off.")
 }
 
 function test_a_tag_with_a_message(): test.TestOutcome {
@@ -131,7 +131,7 @@ function test_a_tag_with_a_message(): test.TestOutcome {
   }
   let broken: u8[] = [0xd1, 0x01];
   let lines = [reader.record_lines(message).join("|"), reader.record_lines([]).join("|"), reader.record_lines(broken).join("|")];
-  return test.assert_eq(lines.join("||"), "Text (en): Hello|Link: https://fern-lang.netlify.app||The tag has no message.||The message is not correct: " + ndef.Truncated.to_string());
+  test.assert_eq(lines.join("||"), "Text (en): Hello|Link: https://fern-lang.netlify.app||The tag has no message.||The message is not correct: " + ndef.Truncated.to_string())
 }
 
 function test_a_line_for_each_record(): test.TestOutcome {
@@ -148,7 +148,7 @@ function test_a_line_for_each_record(): test.TestOutcome {
   for r in records {
     lines = lines.append(reader.record_text(r));
   }
-  return test.assert_eq(lines.join("|"), "An empty record|Text (fr): Bonjour|Link: tel:+123|image/png, 1 byte|App: dev.fern.nfc|example.com:t, 2 bytes|A record of a type that the app does not read");
+  test.assert_eq(lines.join("|"), "An empty record|Text (fr): Bonjour|Link: tel:+123|image/png, 1 byte|App: dev.fern.nfc|example.com:t, 2 bytes|A record of a type that the app does not read")
 }
 
 function test_the_reader_reads_a_card(): test.TestOutcome {
@@ -168,7 +168,7 @@ function test_the_reader_reads_a_card(): test.TestOutcome {
   if p.calls.get().join("|") != "listen|link 7|send 9|send 9|send 9|close 9" {
     return test.fail("the reader did " + p.calls.get().join("|"));
   }
-  return test.assert_eq(reader.loyalty_lines(read.loyalty).join("|"), "Fern Loyalty|120 points|Card 12:34:56:78:9A:BC:DE:F0");
+  test.assert_eq(reader.loyalty_lines(read.loyalty).join("|"), "Fern Loyalty|120 points|Card 12:34:56:78:9A:BC:DE:F0")
 }
 
 function test_the_reader_adds_points(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_the_reader_adds_points(): test.TestOutcome {
   if c.points != reader.GIFT {
     return test.fail("the card has " + c.points.to_string() + " points");
   }
-  return test.assert_eq(reader.loyalty_lines(read.loyalty).join("|"), "Fern Loyalty|10 points|Card 12:34:56:78:9A:BC:DE:F0");
+  test.assert_eq(reader.loyalty_lines(read.loyalty).join("|"), "Fern Loyalty|10 points|Card 12:34:56:78:9A:BC:DE:F0")
 }
 
 function test_a_card_with_no_application(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_a_card_with_no_application(): test.TestOutcome {
   if p.calls.get().join("|") != "listen|link 7|send 9|close 9" {
     return test.fail("the reader did " + p.calls.get().join("|"));
   }
-  return test.assert_eq(reader.loyalty_lines(m.loyalty).join("|"), "The reader did not read a loyalty card: the card does not have the application.");
+  test.assert_eq(reader.loyalty_lines(m.loyalty).join("|"), "The reader did not read a loyalty card: the card does not have the application.")
 }
 
 function test_the_card_goes_away(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_the_card_goes_away(): test.TestOutcome {
   let q = phone(true, true);
   let n = step(listening(q), q, heard(tag.Found(a_card(jni.Global { ref: TAG }))));
   n = step(n, q, heard(tag.Refused(the_link(), "Transceive failed")));
-  return test.assert_eq(lost + "|" + reader.loyalty_lines(n.loyalty).join("|"), "The reader did not read a loyalty card: the card went away.|The reader did not read a loyalty card: Transceive failed.");
+  test.assert_eq(lost + "|" + reader.loyalty_lines(n.loyalty).join("|"), "The reader did not read a loyalty card: the card went away.|The reader did not read a loyalty card: Transceive failed.")
 }
 
 function test_the_phone_gives_no_link(): test.TestOutcome {
@@ -216,7 +216,7 @@ function test_the_phone_gives_no_link(): test.TestOutcome {
   if m.session.is_some() || p.calls.get().join("|") != "listen|link 7" {
     return test.fail("the reader did " + p.calls.get().join("|"));
   }
-  return test.assert_eq(reader.loyalty_lines(m.loyalty).join("|"), "The reader did not read a loyalty card: the card went away.");
+  test.assert_eq(reader.loyalty_lines(m.loyalty).join("|"), "The reader did not read a loyalty card: the card went away.")
 }
 
 function test_a_second_tag_replaces_the_first(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_a_second_tag_replaces_the_first(): test.TestOutcome {
     return test.fail("the reader keeps the card of the first tag");
   }
   m = step(m, p, reader.Shown(false));
-  return test.assert_eq(p.calls.get().join("|"), "listen|link 7|send 9|close 9|release 7|release 8|stop");
+  test.assert_eq(p.calls.get().join("|"), "listen|link 7|send 9|close 9|release 7|release 8|stop")
 }
 
 function test_a_tag_while_the_reader_is_off(): test.TestOutcome {
@@ -240,7 +240,7 @@ function test_a_tag_while_the_reader_is_off(): test.TestOutcome {
   if m.tag.is_some() {
     return test.fail("the reader shows a tag while it is off");
   }
-  return test.assert_eq(p.calls.get().join("|"), "release 7");
+  test.assert_eq(p.calls.get().join("|"), "release 7")
 }
 
 // The write tab also needs the reader mode, so the screen can come to the
@@ -251,7 +251,7 @@ function test_the_reader_mode_starts_one_time(): test.TestOutcome {
   if !m.on {
     return test.fail("the reader mode is off");
   }
-  return test.assert_eq(p.calls.get().join("|"), "listen");
+  test.assert_eq(p.calls.get().join("|"), "listen")
 }
 
 // The end of a write is for the writer. The reader keeps its card.
@@ -262,11 +262,11 @@ function test_the_end_of_a_write_changes_nothing(): test.TestOutcome {
   if m.loyalty != reader.Reading || m.session.is_none() {
     return test.fail("the end of a write changed the reader");
   }
-  return test.assert_eq(p.calls.get().join("|"), "listen|link 7|send 9");
+  test.assert_eq(p.calls.get().join("|"), "listen|link 7|send 9")
 }
 
 function test_bytes_as_text(): test.TestOutcome {
-  return test.assert_eq(reader.bytes_text([]) + "|" + reader.bytes_text([0x0f]) + "|" + reader.bytes_text([0x00, 0xff, 0x10]), "none|0F|00:FF:10");
+  test.assert_eq(reader.bytes_text([]) + "|" + reader.bytes_text([0x0f]) + "|" + reader.bytes_text([0x00, 0xff, 0x10]), "none|0F|00:FF:10")
 }
 
 function main(): i32 {
@@ -285,5 +285,5 @@ function main(): i32 {
   r = r.it("the reader mode starts one time for two screens", test_the_reader_mode_starts_one_time);
   r = r.it("the end of a write changes nothing", test_the_end_of_a_write_changes_nothing);
   r = r.it("bytes show as pairs of hex digits", test_bytes_as_text);
-  return r.finish();
+  r.finish()
 }

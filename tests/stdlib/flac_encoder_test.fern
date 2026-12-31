@@ -49,11 +49,11 @@ function references(): test.TestOutcome {
   if count != 81 {
     return test.fail("incomplete encoder corpus");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("FLAC encoder independently qualified bitstreams");
   runner = runner.it("81 exact bitstreams, every depth and channel count, block sizes, counters, and sample rates", references);
-  return runner.finish();
+  runner.finish()
 }

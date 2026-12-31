@@ -55,7 +55,7 @@ pub struct Decoded { format: pcm.Format, channel_mask: u32, track_id: u32, frame
 pub opaque struct Stream { id: u32, enabled: bool, decoder: codec.Decoder, configuration: Configuration, packets: tables.Packet[] }
 
 pub function default_limits(): container.Limits {
-  return container.default_limits();
+  container.default_limits()
 }
 
 function equal(first: Configuration, second: Configuration): bool {
@@ -67,7 +67,7 @@ function equal(first: Configuration, second: Configuration): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function payload(input: [u8], children: [boxes.Box], budget: boxes.Budget): Result[(boxes.Budget, boxes.Box[], boxes.Box), pcm.AudioError] {
@@ -76,7 +76,7 @@ function payload(input: [u8], children: [boxes.Box], budget: boxes.Budget): Resu
   }
   let wave = boxes.required(children, "wave")?;
   let (next, nested) = boxes.children(input, wave.data, wave.end, budget)?;
-  return Ok((next, nested, boxes.required(nested, "alac")?));
+  Ok((next, nested, boxes.required(nested, "alac")?))
 }
 
 function channel_layout(input: [u8], children: [boxes.Box], nested: [boxes.Box], info: config.Info): Result[u32, pcm.AudioError] {
@@ -95,7 +95,7 @@ function channel_layout(input: [u8], children: [boxes.Box], nested: [boxes.Box],
     }
     mask = layout.read(input[value.data + 4:value.end], info)?;
   }
-  return Ok(mask);
+  Ok(mask)
 }
 
 function read_configuration(input: [u8], entry: boxes.Box, budget: boxes.Budget, limits: pcm.Limits): Result[(boxes.Budget, Configuration), pcm.AudioError] {
@@ -114,17 +114,17 @@ function read_configuration(input: [u8], entry: boxes.Box, budget: boxes.Budget,
   }
   let info = config.read(raw, limits)?;
   let mask = channel_layout(input, children, nested, info)?;
-  return Ok((b2, Configuration { raw: raw, info: info, mask: mask }));
+  Ok((b2, Configuration { raw: raw, info: info, mask: mask }))
 }
 
 pub function inspect(input: [u8], limits: container.Limits): Result[Index, pcm.AudioError] {
-  return configured(input, container.inspect(input, limits, boxes.tag("alac"))?, limits);
+  configured(input, container.inspect(input, limits, boxes.tag("alac"))?, limits)
 }
 
 // The index of the movie boxes `input` of a file of `file_bytes` bytes,
 // with no bytes of the sound.
 pub(package) function inspect_movie(input: [u8], moof_bytes: [u8], moof_starts: [i64], media: tables.Media[], file_bytes: i64, top_boxes: i32, limits: container.Limits): Result[Index, pcm.AudioError] {
-  return configured(input, container.inspect_movie(input, moof_bytes, moof_starts, media, file_bytes, top_boxes, limits, boxes.tag("alac"))?, limits);
+  configured(input, container.inspect_movie(input, moof_bytes, moof_starts, media, file_bytes, top_boxes, limits, boxes.tag("alac"))?, limits)
 }
 
 function configured(input: [u8], raw: container.Index, limits: container.Limits): Result[Index, pcm.AudioError] {
@@ -148,11 +148,11 @@ function configured(input: [u8], raw: container.Index, limits: container.Limits)
     };
     tracks = tracks.append(Track { source: source, configuration: configuration });
   }
-  return Ok(Index { tracks: tracks, movie: raw.movie, bytes: raw.bytes });
+  Ok(Index { tracks: tracks, movie: raw.movie, bytes: raw.bytes })
 }
 
 pub function (value: Index) track_count(): i32 {
-  return value.tracks.len();
+  value.tracks.len()
 }
 
 pub function (value: Index) information(track_number: i32): Result[Info, pcm.AudioError] {
@@ -161,7 +161,7 @@ pub function (value: Index) information(track_number: i32): Result[Info, pcm.Aud
   }
   let track = value.tracks[track_number];
   let info = track.configuration.info;
-  return Ok(Info { id: track.source.id, enabled: track.source.enabled, format: info.format, channel_mask: track.configuration.mask, frame_length: info.frame_length, packets: track.source.packets.len() });
+  Ok(Info { id: track.source.id, enabled: track.source.enabled, format: info.format, channel_mask: track.configuration.mask, frame_length: info.frame_length, packets: track.source.packets.len() })
 }
 
 // Validate packet timing and copy its intersections into the exact presentation spans.
@@ -206,7 +206,7 @@ function render(input: [u8], track: Track, plan: presentation.Plan, limits: pcm.
     }
   }
   check_duration(track, decoded)?;
-  return Ok(output);
+  Ok(output)
 }
 
 function check_duration(track: Track, decoded: i64): Result[(), pcm.AudioError] {
@@ -216,7 +216,7 @@ function check_duration(track: Track, decoded: i64): Result[(), pcm.AudioError] 
   if declared > decoded || decoded - declared >= info.frame_length as i64 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function check_limits(track: container.Track, tracks: i32, limits: container.Limits): Result[(), pcm.AudioError] {
@@ -226,7 +226,7 @@ function check_limits(track: container.Track, tracks: i32, limits: container.Lim
   if tracks > limits.max_tracks || track.packets.len() > limits.max_packets || track.configurations.len() > limits.max_descriptions || track.edits.len() > limits.max_edits {
     return Err(pcm.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function decode_track(input: [u8], index: Index, track_number: i32, limits: container.Limits): Result[Decoded, pcm.AudioError] {
@@ -239,7 +239,7 @@ pub function decode_track(input: [u8], index: Index, track_number: i32, limits: 
   let info = track.configuration.info;
   let plan = presentation.create(track.source.packets, track.source.edits, track.source.clock, index.movie, info.format.sample_rate, info.format.channels, track.source.packets.len() as i64 * (info.frame_length as i64), limits.audio)?;
   let samples = render(input, track, plan, limits.audio)?;
-  return Ok(Decoded { format: info.format, channel_mask: track.configuration.mask, track_id: track.source.id, frames: plan.frames as i64, samples: samples });
+  Ok(Decoded { format: info.format, channel_mask: track.configuration.mask, track_id: track.source.id, frames: plan.frames as i64, samples: samples })
 }
 
 // A stream of the track `track_number`.
@@ -249,12 +249,12 @@ pub function (value: Index) stream(track_number: i32, limits: pcm.Limits): Resul
   }
   let track = value.tracks[track_number];
   let decoder = codec.create(track.configuration.raw, limits)?;
-  return Ok(Stream { id: track.source.id, enabled: track.source.enabled, decoder: decoder, configuration: track.configuration, packets: track.source.packets });
+  Ok(Stream { id: track.source.id, enabled: track.source.enabled, decoder: decoder, configuration: track.configuration, packets: track.source.packets })
 }
 
 pub function (value: Stream) information(): Info {
   let info = value.configuration.info;
-  return Info { id: value.id, enabled: value.enabled, format: info.format, channel_mask: value.configuration.mask, frame_length: info.frame_length, packets: value.packets.len() };
+  Info { id: value.id, enabled: value.enabled, format: info.format, channel_mask: value.configuration.mask, frame_length: info.frame_length, packets: value.packets.len() }
 }
 
 // The place of the packet `number` in the file: its offset and its bytes.
@@ -266,7 +266,7 @@ pub function (value: Stream) packet(number: i32): Result[tables.Packet, pcm.Audi
   if packet.bytes < 1 || packet.offset < 0i64 {
     return Err(pcm.Header);
   }
-  return Ok(packet);
+  Ok(packet)
 }
 
 // The stream after the packet `number` of `input`, and the samples of that
@@ -277,7 +277,7 @@ pub function (own value: Stream) decode_packet(input: [u8], number: i32, limits:
     return Err(pcm.Header);
   }
   let at = packet.offset as i32;
-  return value.decode_bytes(input[at:at + packet.bytes], limits);
+  value.decode_bytes(input[at:at + packet.bytes], limits)
 }
 
 // The stream after the packet whose bytes are `bytes`, and the samples of
@@ -286,7 +286,7 @@ pub function (own value: Stream) decode_bytes(bytes: [u8], limits: pcm.Limits): 
   let frames = value.decoder.packet_frames(bytes, limits)?;
   let count = pcm.sample_count(frames, value.configuration.info.format.channels, limits)?;
   let (next, frame) = value.decode_bytes_into(bytes, pcm.zeros(count), limits)?;
-  return Ok((next, frame.samples));
+  Ok((next, frame.samples))
 }
 
 // Decode a packet into the caller's buffer. Only frames * channels samples
@@ -295,7 +295,7 @@ pub function (own value: Stream) decode_bytes_into(bytes: [u8], own output: i32[
   let Stream { id, enabled, decoder, configuration, packets } = value;
   let (next, frame) = decoder.decode_packet_into(bytes, output, limits)?;
   let samples = layout.reorder(frame.samples, configuration.info.format, configuration.mask, frame.frames)?;
-  return Ok((Stream { id: id, enabled: enabled, decoder: next, configuration: configuration, packets: packets }, codec.Frame { ...frame, samples: samples }));
+  Ok((Stream { id: id, enabled: enabled, decoder: next, configuration: configuration, packets: packets }, codec.Frame { ...frame, samples: samples }))
 }
 
 // The physical start of each packet comes from its ALAC frame count.
@@ -313,11 +313,11 @@ pub opaque struct SeekIndex {
 pub(package) struct Fetch { load: (i64, i32, i32) => Result[(packet_file.Window, i32), source.ReadError] }
 
 function audio[T](value: Result[T, pcm.AudioError]): Result[T, source.ReadError] {
-  return match value { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) };
+  match value { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) }
 }
 
 function memory[T](value: Result[T, source.ReadError]): Result[T, pcm.AudioError] {
-  return match value { Ok(v) => Ok(v), Err(source.ReadAudio(e)) => Err(e), Err(_) => Err(pcm.Header) };
+  match value { Ok(v) => Ok(v), Err(source.ReadAudio(e)) => Err(e), Err(_) => Err(pcm.Header) }
 }
 
 function packet_length(input: [u8], fetch: Option[Fetch], remaining: i32, packet: tables.Packet, stream: Stream, limits: pcm.Limits): Result[(i32, i32), source.ReadError] {
@@ -330,7 +330,7 @@ function packet_length(input: [u8], fetch: Option[Fetch], remaining: i32, packet
     return Ok((audio(stream.decoder.packet_frames(window.view(), limits))?, left));
   }
   let at = packet.offset as i32;
-  return Ok((audio(stream.decoder.packet_frames(input[at:at + packet.bytes], limits))?, remaining));
+  Ok((audio(stream.decoder.packet_frames(input[at:at + packet.bytes], limits))?, remaining))
 }
 
 function packet_starts(input: [u8], fetch: Option[Fetch], remaining: i32, file_bytes: i64, stream: Stream, track: Track, limits: pcm.Limits): Result[i64[], source.ReadError] {
@@ -351,7 +351,7 @@ function packet_starts(input: [u8], fetch: Option[Fetch], remaining: i32, file_b
     remaining = left;
     starts = starts.append(total);
   }
-  return Ok(starts);
+  Ok(starts)
 }
 
 pub(package) function build_seek(input: [u8], fetch: Option[Fetch], remaining: i32, bytes: i64, index: Index, track_number: i32, limits: container.Limits): Result[SeekIndex, source.ReadError] {
@@ -367,16 +367,16 @@ pub(package) function build_seek(input: [u8], fetch: Option[Fetch], remaining: i
   let plan = audio(presentation.create(track.source.packets, track.source.edits, track.source.clock, index.movie, info.format.sample_rate, info.format.channels, total, limits.audio))?;
   audio(check_duration(track, total))?;
   let scratch = pcm.zeros(audio(pcm.sample_count(info.frame_length, info.format.channels, limits.audio))?);
-  return Ok(SeekIndex { stream: stream, plan: plan, starts: starts, file_bytes: bytes, scratch: scratch });
+  Ok(SeekIndex { stream: stream, plan: plan, starts: starts, file_bytes: bytes, scratch: scratch })
 }
 
 pub function seek_index(input: [u8], index: Index, track_number: i32, limits: container.Limits): Result[SeekIndex, pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  return memory(build_seek(input, None, 0, input.len() as i64, index, track_number, limits));
+  memory(build_seek(input, None, 0, input.len() as i64, index, track_number, limits))
 }
 
 pub function (index: SeekIndex) frames(): i32 {
-  return index.plan.frames;
+  index.plan.frames
 }
 
 function containing(starts: [i64], frame: i64): i32 {
@@ -390,7 +390,7 @@ function containing(starts: [i64], frame: i64): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 function decode_range_packet(input: [u8], fetch: Option[Fetch], remaining: i32, own stream: Stream, n: i32, own scratch: i32[], limits: pcm.Limits): Result[(Stream, codec.Frame, i32), source.ReadError] {
@@ -402,7 +402,7 @@ function decode_range_packet(input: [u8], fetch: Option[Fetch], remaining: i32, 
   }
   let offset = packet.offset as i32;
   let (next, block) = audio(stream.decode_bytes_into(input[offset:offset + packet.bytes], scratch, limits))?;
-  return Ok((next, block, remaining));
+  Ok((next, block, remaining))
 }
 
 // Read a range in edited presentation time. Samples after the output prefix
@@ -462,7 +462,7 @@ pub(package) function (own index: SeekIndex) read_range(input: [u8], fetch: Opti
   for i in written * channels..count {
     output = output.with(i, 0);
   }
-  return Ok((SeekIndex { stream: stream, plan: plan, starts: starts, file_bytes: file_bytes, scratch: scratch }, output));
+  Ok((SeekIndex { stream: stream, plan: plan, starts: starts, file_bytes: file_bytes, scratch: scratch }, output))
 }
 
 pub function (own index: SeekIndex) read_into(input: [u8], position: i32, frames: i32, own output: i32[], limits: pcm.Limits): Result[(SeekIndex, i32[]), pcm.AudioError] {
@@ -470,7 +470,7 @@ pub function (own index: SeekIndex) read_into(input: [u8], position: i32, frames
     return Err(pcm.Header);
   }
   pcm.check_input(input, limits)?;
-  return memory(index.read_range(input, None, 0, position, frames, output, limits));
+  memory(index.read_range(input, None, 0, position, frames, output, limits))
 }
 
 pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.AudioError] {
@@ -480,6 +480,6 @@ pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.
       return decode_track(input, index, i, limits);
     }
   }
-  return Err(pcm.Unsupported);
+  Err(pcm.Unsupported)
 }
 ```

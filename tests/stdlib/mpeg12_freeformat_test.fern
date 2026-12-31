@@ -33,7 +33,7 @@ function layer1_frames(input: [u8], expected: [u8], channels: i32): Result[i32[]
     at += frame.bytes_read;
     output = frame.samples;
   }
-  return Ok(sizes);
+  Ok(sizes)
 }
 
 function references(): test.TestOutcome {
@@ -69,7 +69,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function layer1_boundaries(): test.TestOutcome {
@@ -128,7 +128,7 @@ function layer1_boundaries(): test.TestOutcome {
   if let Err(e) = mp2_check.samples(frame.samples, 384, expected, 768) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function layer2_boundaries(): test.TestOutcome {
@@ -186,7 +186,7 @@ function layer2_boundaries(): test.TestOutcome {
   if let Err(pcm.Truncated) = cleared {} else {
     return test.fail("reset clears the extent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function layer2_packet_retry(): test.TestOutcome {
@@ -213,7 +213,7 @@ function layer2_packet_retry(): test.TestOutcome {
   if let Err(e) = mp2_check.samples(frame.samples, 2304, expected, 0) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function seek_layer2(encoded: string, reference: string, channels: i32): Result[(), string] {
@@ -221,7 +221,7 @@ function seek_layer2(encoded: string, reference: string, channels: i32): Result[
   let expected = ref.unpack(reference)?;
   let limits = pcm.default_limits();
   seek_layer2_ranges(bytes, expected, channels, limits)?;
-  return seek_layer2_ranges(tagged(bytes), expected, channels, limits);
+  seek_layer2_ranges(tagged(bytes), expected, channels, limits)
 }
 
 function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: pcm.Limits): Result[(), string] {
@@ -244,7 +244,7 @@ function seek_layer2_ranges(input: [u8], expected: [u8], channels: i32, limits: 
     }
     output = samples;
   }
-  return seek_bounds(index, input, output, count, limits);
+  seek_bounds(index, input, output, count, limits)
 }
 
 function seek_bounds(index: mp2.SeekIndex, input: [u8], own output: f32[], count: i32, limits: pcm.Limits): Result[(), string] {
@@ -257,7 +257,7 @@ function seek_bounds(index: mp2.SeekIndex, input: [u8], own output: f32[], count
   if end[count] != -123.5f32 {
     return Err("empty suffix");
   }
-  return Ok(());
+  Ok(())
 }
 
 function seek_references(): test.TestOutcome {
@@ -272,11 +272,11 @@ function seek_references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function valid_frame(frame: streaming.Frame, channels: i32, frames: i32): bool {
-  return frame.channels == channels && frame.frames == frames && frame.samples[channels * frames] == -112.0f32;
+  frame.channels == channels && frame.frames == frames && frame.samples[channels * frames] == -112.0f32
 }
 
 function stream_case(encoded: string, reference: string, one: bool, channels: i32): Result[(), string] {
@@ -296,7 +296,7 @@ function stream_case(encoded: string, reference: string, one: bool, channels: i3
   };
   let file = tagged(bytes);
   whole_file(file, expected, one, limits)?;
-  return stream_samples(second, file, expected, channels, frames);
+  stream_samples(second, file, expected, channels, frames)
 }
 
 function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): Result[(), string] {
@@ -308,14 +308,14 @@ function whole_file(file: [u8], expected: [u8], one: bool, limits: pcm.Limits): 
   if samples.len() != expected.len() / 4 {
     return Err("tagged file length");
   }
-  return mp2_check.samples(samples, samples.len(), expected, 0);
+  mp2_check.samples(samples, samples.len(), expected, 0)
 }
 
 function tagged(bytes: [u8]): u8[] {
   let v2 = tags.id3(7, false).with(3, 2);
   let v3 = tags.id3(0, false).with(3, 3);
   let prefix = tags.concat(tags.concat(v2, v3), tags.id3(9001, true));
-  return tags.concat(tags.concat(prefix, bytes), tags.concat(tags.ape(tags.pattern(8500), true), tags.id3v1()));
+  tags.concat(tags.concat(prefix, bytes), tags.concat(tags.ape(tags.pattern(8500), true), tags.id3v1()))
 }
 
 function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8], channels: i32, frames: i32): Result[(), string] {
@@ -338,7 +338,7 @@ function stream_samples(own input: streaming.Input, bytes: u8[], expected: [u8],
     at += count;
     output = frame.samples;
   }
-  return finished(input, read, calls, at == expected.len() / 4, position.get() == bytes.len());
+  finished(input, read, calls, at == expected.len() / 4, position.get() == bytes.len())
 }
 
 function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoError], calls: Cell[i32], pcm_complete: bool, bytes_complete: bool): Result[(), string] {
@@ -352,7 +352,7 @@ function finished(own input: streaming.Input, read: (i32) => Result[u8[], IoErro
   if calls.get() != prior {
     return Err("read after EOF");
   }
-  return Ok(());
+  Ok(())
 }
 
 function stream_references(): test.TestOutcome {
@@ -369,14 +369,14 @@ function stream_references(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rejected(bytes: u8[], window: source.Limits, count: i32): Result[(), source.ReadError] {
   let input = streaming.layer2(pcm.default_limits(), window)?;
   let read = chunks.bytes_reader(bytes, cell_new(0), cell_new(0), true);
   let _ = input.next_with(read, spectral.zeros(count))?;
-  return Ok(());
+  Ok(())
 }
 
 function tag_errors(): test.TestOutcome {
@@ -404,7 +404,7 @@ function tag_errors(): test.TestOutcome {
   if let Err(source.ReadAudio(pcm.Limit)) = input.next_with(read, []) {} else {
     return test.fail("cumulative tag limit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function embedded_tag(): test.TestOutcome {
@@ -427,7 +427,7 @@ function embedded_tag(): test.TestOutcome {
   let Ok(last) = index.read_into(bytes, 383i64, 1, [1.0f32]) else {
     return test.fail("embedded TAG seek");
   };
-  return test.assert_eq(last[0], 0.0f32);
+  test.assert_eq(last[0], 0.0f32)
 }
 
 function trailer_result(file: u8[], limit: i32): Result[(), source.ReadError] {
@@ -438,7 +438,7 @@ function trailer_result(file: u8[], limit: i32): Result[(), source.ReadError] {
   if let Some(_) = last {
     return Err(source.ReadAudio(pcm.Header));
   }
-  return Ok(());
+  Ok(())
 }
 
 function trailer_errors(): test.TestOutcome {
@@ -463,7 +463,7 @@ function trailer_errors(): test.TestOutcome {
   if let Err(e) = trailer_result(file, 1942) {
     return test.fail(e.message());
   }
-  return test.pass();
+  test.pass()
 }
 
 function stream_errors(): test.TestOutcome {
@@ -483,7 +483,7 @@ function stream_errors(): test.TestOutcome {
   if let Err(source.ReadAudio(pcm.Checksum)) = rejected(bytes.with(4, bytes[4] ^ 1u8), window, 2304) {} else {
     return test.fail("protected payload");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -498,5 +498,5 @@ function main(): i32 {
   runner = runner.it("preserves TAG signatures inside the last audio frame", embedded_tag);
   runner = runner.it("validates trailing tags and charges both ends to the metadata budget", trailer_errors);
   runner = runner.it("rejects truncated, malformed and oversized leading tags", tag_errors);
-  return runner.finish();
+  runner.finish()
 }

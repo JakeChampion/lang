@@ -6,15 +6,15 @@ import "std/option";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -27,7 +27,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -41,22 +41,22 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -69,7 +69,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -86,22 +86,22 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -114,7 +114,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -128,22 +128,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.speech.SpeechRecognizer.
 pub struct SpeechRecognizer { ref: usize }
 
 pub function (x: SpeechRecognizer) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: SpeechRecognizer) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: SpeechRecognizer) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.speech.SpeechRecognizer and the IDs of its members.
@@ -170,7 +170,7 @@ pub function speech_recognizer_class(e: jni.Env): Result[SpeechRecognizerClass, 
   jni.check_lookup(e, held)?;
   let id_stop_listening = jni.get_method_id(e, class, "stopListening", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(SpeechRecognizerClass { class: held, id_cancel: id_cancel, id_create_on_device_speech_recognizer: id_create_on_device_speech_recognizer, id_create_speech_recognizer: id_create_speech_recognizer, id_destroy: id_destroy, id_is_on_device_recognition_available: id_is_on_device_recognition_available, id_is_recognition_available: id_is_recognition_available, id_set_recognition_listener: id_set_recognition_listener, id_start_listening: id_start_listening, id_stop_listening: id_stop_listening });
+  Ok(SpeechRecognizerClass { class: held, id_cancel: id_cancel, id_create_on_device_speech_recognizer: id_create_on_device_speech_recognizer, id_create_speech_recognizer: id_create_speech_recognizer, id_destroy: id_destroy, id_is_on_device_recognition_available: id_is_on_device_recognition_available, id_is_recognition_available: id_is_recognition_available, id_set_recognition_listener: id_set_recognition_listener, id_start_listening: id_start_listening, id_stop_listening: id_stop_listening })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -184,12 +184,12 @@ pub function (c: SpeechRecognizerClass) cancel(e: jni.Env, self: SpeechRecognize
   jni.invoke(e, 9, self.ref, c.id_cancel, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // False when the device does not have the member of `create_on_device_speech_recognizer`.
 pub function (c: SpeechRecognizerClass) has_create_on_device_speech_recognizer(): bool {
-  return c.id_create_on_device_speech_recognizer.is_some();
+  c.id_create_on_device_speech_recognizer.is_some()
 }
 
 // android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;
@@ -202,7 +202,7 @@ pub function (c: SpeechRecognizerClass) create_on_device_speech_recognizer(e: jn
   let got = jni.invoke_static(e, 0, c.class.borrow(), id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(SpeechRecognizer { ref: got });
+  Ok(SpeechRecognizer { ref: got })
 }
 
 // android.speech.SpeechRecognizer.createSpeechRecognizer(Landroid/content/Context;)Landroid/speech/SpeechRecognizer;
@@ -212,7 +212,7 @@ pub function (c: SpeechRecognizerClass) create_speech_recognizer(e: jni.Env, a0:
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_speech_recognizer, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(SpeechRecognizer { ref: got });
+  Ok(SpeechRecognizer { ref: got })
 }
 
 // android.speech.SpeechRecognizer.destroy()V
@@ -221,12 +221,12 @@ pub function (c: SpeechRecognizerClass) destroy(e: jni.Env, self: SpeechRecogniz
   jni.invoke(e, 9, self.ref, c.id_destroy, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // False when the device does not have the member of `is_on_device_recognition_available`.
 pub function (c: SpeechRecognizerClass) has_is_on_device_recognition_available(): bool {
-  return c.id_is_on_device_recognition_available.is_some();
+  c.id_is_on_device_recognition_available.is_some()
 }
 
 // android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(Landroid/content/Context;)Z
@@ -239,7 +239,7 @@ pub function (c: SpeechRecognizerClass) is_on_device_recognition_available(e: jn
   let got = jni.invoke_static(e, 1, c.class.borrow(), id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.speech.SpeechRecognizer.isRecognitionAvailable(Landroid/content/Context;)Z
@@ -249,7 +249,7 @@ pub function (c: SpeechRecognizerClass) is_recognition_available(e: jni.Env, a0:
   let got = jni.invoke_static(e, 1, c.class.borrow(), c.id_is_recognition_available, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.speech.SpeechRecognizer.setRecognitionListener(Landroid/speech/RecognitionListener;)V
@@ -259,7 +259,7 @@ pub function (c: SpeechRecognizerClass) set_recognition_listener(e: jni.Env, sel
   jni.invoke(e, 9, self.ref, c.id_set_recognition_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.speech.SpeechRecognizer.startListening(Landroid/content/Intent;)V
@@ -269,7 +269,7 @@ pub function (c: SpeechRecognizerClass) start_listening(e: jni.Env, self: Speech
   jni.invoke(e, 9, self.ref, c.id_start_listening, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.speech.SpeechRecognizer.stopListening()V
@@ -278,22 +278,22 @@ pub function (c: SpeechRecognizerClass) stop_listening(e: jni.Env, self: SpeechR
   jni.invoke(e, 9, self.ref, c.id_stop_listening, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.speech.RecognitionListener.
 pub struct RecognitionListener { ref: usize }
 
 pub function (x: RecognitionListener) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: RecognitionListener) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: RecognitionListener) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.speech.RecognitionListener and the IDs of its members.
@@ -303,7 +303,7 @@ pub struct RecognitionListenerClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function recognition_listener_class(e: jni.Env): Result[RecognitionListenerClass, jni.JavaError] {
   let held = jni.global_class(e, "android/speech/RecognitionListener")?;
-  return Ok(RecognitionListenerClass { class: held });
+  Ok(RecognitionListenerClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -315,15 +315,15 @@ pub function (c: RecognitionListenerClass) release(e: jni.Env): () {
 pub struct Intent { ref: usize }
 
 pub function (x: Intent) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -340,7 +340,7 @@ pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_put_extra_string_boolean = jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Z)Landroid/content/Intent;");
   jni.check_lookup(e, held)?;
-  return Ok(IntentClass { class: held, id_new: id_new, id_put_extra_string_string: id_put_extra_string_string, id_put_extra_string_boolean: id_put_extra_string_boolean });
+  Ok(IntentClass { class: held, id_new: id_new, id_put_extra_string_string: id_put_extra_string_string, id_put_extra_string_boolean: id_put_extra_string_boolean })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -357,7 +357,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // android.content.Intent.putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
@@ -372,7 +372,7 @@ pub function (c: IntentClass) put_extra_string_string(e: jni.Env, self: Intent, 
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // android.content.Intent.putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
@@ -385,22 +385,22 @@ pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent,
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_boolean, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Intent { ref: got });
+  Ok(Intent { ref: got })
 }
 
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
 pub function (x: Bundle) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Bundle) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Bundle) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.Bundle and the IDs of its members.
@@ -413,7 +413,7 @@ pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_string_array_list = jni.get_method_id(e, class, "getStringArrayList", "(Ljava/lang/String;)Ljava/util/ArrayList;");
   jni.check_lookup(e, held)?;
-  return Ok(BundleClass { class: held, id_get_string_array_list: id_get_string_array_list });
+  Ok(BundleClass { class: held, id_get_string_array_list: id_get_string_array_list })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -430,22 +430,22 @@ pub function (c: BundleClass) get_string_array_list(e: jni.Env, self: Bundle, a0
   let got = jni.invoke(e, 0, self.ref, c.id_get_string_array_list, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ArrayList { ref: got });
+  Ok(ArrayList { ref: got })
 }
 
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
 pub function (x: ArrayList) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ArrayList) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ArrayList) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.ArrayList and the IDs of its members.
@@ -460,7 +460,7 @@ pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError]
   jni.check_lookup(e, held)?;
   let id_size = jni.get_method_id(e, class, "size", "()I");
   jni.check_lookup(e, held)?;
-  return Ok(ArrayListClass { class: held, id_get: id_get, id_size: id_size });
+  Ok(ArrayListClass { class: held, id_get: id_get, id_size: id_size })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -475,7 +475,7 @@ pub function (c: ArrayListClass) get(e: jni.Env, self: ArrayList, a0: i32): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.util.ArrayList.size()I
@@ -484,22 +484,22 @@ pub function (c: ArrayListClass) size(e: jni.Env, self: ArrayList): Result[i32, 
   let got = jni.invoke(e, 5, self.ref, c.id_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A java.util.concurrent.atomic.AtomicReference.
 pub struct AtomicReference { ref: usize }
 
 pub function (x: AtomicReference) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AtomicReference) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AtomicReference) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.
@@ -514,7 +514,7 @@ pub function atomic_reference_class(e: jni.Env): Result[AtomicReferenceClass, jn
   jni.check_lookup(e, held)?;
   let id_set = jni.get_method_id(e, class, "set", "(Ljava/lang/Object;)V");
   jni.check_lookup(e, held)?;
-  return Ok(AtomicReferenceClass { class: held, id_get: id_get, id_set: id_set });
+  Ok(AtomicReferenceClass { class: held, id_get: id_get, id_set: id_set })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -528,7 +528,7 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
   let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.util.concurrent.atomic.AtomicReference.set(Ljava/lang/Object;)V
@@ -538,7 +538,7 @@ pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0
   jni.invoke(e, 9, self.ref, c.id_set, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // The struct of IDs of each class of this module.
@@ -551,7 +551,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -577,7 +577,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let array_list = deleted_on_error(e, array_list_class(e), made)?;
   made = made.append(array_list.class);
   let atomic_reference = deleted_on_error(e, atomic_reference_class(e), made)?;
-  return Ok(Classes { context: context, class_loader: class_loader, class: class, speech_recognizer: speech_recognizer, recognition_listener: recognition_listener, intent: intent, bundle: bundle, array_list: array_list, atomic_reference: atomic_reference });
+  Ok(Classes { context: context, class_loader: class_loader, class: class, speech_recognizer: speech_recognizer, recognition_listener: recognition_listener, intent: intent, bundle: bundle, array_list: array_list, atomic_reference: atomic_reference })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

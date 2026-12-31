@@ -12,7 +12,7 @@ import "./tools";
 pub struct Turn { question: string, answer: string, thought: string, sources: tools.Source[], attached: string }
 
 pub function turn(question: string, answer: string): Turn {
-  return Turn { question: question, answer: answer, thought: "", sources: [], attached: "" };
+  Turn { question: question, answer: answer, thought: "", sources: [], attached: "" }
 }
 
 // The most tokens of a conversation that the model reads again. Above
@@ -47,7 +47,7 @@ pub struct Form { tools: bool, context: string, choice: sample.Options, thinks: 
 // thinks. A model without tools takes the best token each time.
 pub function form(calls: bool, context: string, seed: i64): Form {
   let f = Form { tools: calls, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false, summary: "", memory: tools.Off, files: false };
-  return f.thinking(calls);
+  f.thinking(calls)
 }
 
 // The form `f` for a model that thinks, or that does not. The model card
@@ -61,37 +61,37 @@ pub function (f: Form) thinking(on: bool): Form {
     return f;
   }
   let choice = if on { sample.Options { temperature: 0.6f32, top_k: 20, top_p: 0.95f32, repeat: 1.0f32, seed: f.choice.seed } } else { sample.Options { temperature: 0.7f32, top_k: 20, top_p: 0.8f32, repeat: 1.0f32, seed: f.choice.seed } };
-  return Form { ...f, choice: choice, thinks: on };
+  Form { ...f, choice: choice, thinks: on }
 }
 
 // The form `f` for the text after the result of the function `name`. The
 // model thinks about the text of a search, of a page or of a file. The result of each
 // other function is short and complete, and thoughts only delay the answer.
 pub function (f: Form) after(name: string): Form {
-  return if name == tools.SEARCH || name == tools.READ || name == archive.SEARCH { f } else { f.thinking(false) };
+  if name == tools.SEARCH || name == tools.READ || name == archive.SEARCH { f } else { f.thinking(false) }
 }
 
 // The form `f` for a model with the memory `memory`.
 pub function (f: Form) remembering(memory: tools.Memory): Form {
-  return Form { ...f, memory: if f.tools { memory } else { tools.Off } };
+  Form { ...f, memory: if f.tools { memory } else { tools.Off } }
 }
 
 // The form `f` for a person with files that the model can search.
 pub function (f: Form) with_files(on: bool): Form {
-  return Form { ...f, files: f.tools && on };
+  Form { ...f, files: f.tools && on }
 }
 
 // The options for a text of the model: the question number `asks` of the
 // program, after `steps` steps of that question. Each text has a
 // different seed.
 pub function (f: Form) options(asks: i32, steps: i32): sample.Options {
-  return sample.Options { ...f.choice, seed: f.choice.seed + (asks * 8 + steps) as i64 };
+  sample.Options { ...f.choice, seed: f.choice.seed + (asks * 8 + steps) as i64 }
 }
 
 // The form `f` with the summary `summary` of the turns that the model
 // does not read again.
 pub function (f: Form) with_summary(summary: string): Form {
-  return Form { ...f, summary: summary };
+  Form { ...f, summary: summary }
 }
 
 // The start of each prompt of the form `f`: the functions and when to call
@@ -101,7 +101,7 @@ pub function fixed(f: Form): string {
   if !f.tools {
     return "";
   }
-  return chat.qwen3(f.thinks).prompt_with(tools.list(f.memory, f.files), [chat.system(tools.system())], false);
+  chat.qwen3(f.thinks).prompt_with(tools.list(f.memory, f.files), [chat.system(tools.system())], false)
 }
 
 // The start of the prompt of each next question after the turns `past`:
@@ -110,7 +110,7 @@ pub function before(f: Form, past: Turn[]): string {
   let none: chat.Message[] = [];
   let text = prompt(f, past, "", none);
   let at = text.last_index_of("<|im_start|>user").unwrap_or(0);
-  return text.slice_snap(0, at).to_owned();
+  text.slice_snap(0, at).to_owned()
 }
 
 // An estimate of the tokens of the turns `turns` and of the summary
@@ -121,13 +121,13 @@ pub function estimate(turns: Turn[], summary: string): i32 {
   for t in turns {
     bytes += t.question.len() + t.attached.len() + t.answer.len();
   }
-  return bytes / 3;
+  bytes / 3
 }
 
 // The number of the first turns of `turns` that go into a summary: the
 // older half. The model reads the last turn again each time.
 pub function older(turns: Turn[]): i32 {
-  return turns.len() / 2;
+  turns.len() / 2
 }
 
 const SUMMARY_ASK: string = "Write a summary of the conversation below in 120 words at most. Keep the names, the numbers, the facts, and what the person wants. Write only the summary.";
@@ -145,7 +145,7 @@ pub function summary_prompt(turns: Turn[], summary: string): string {
   for t in turns {
     text += "\nPerson: " + t.question + "\nAssistant: " + t.answer + "\n";
   }
-  return chat.qwen3(false).prompt([chat.user(text)], true);
+  chat.qwen3(false).prompt([chat.user(text)], true)
 }
 
 // The question that asks the model for the next questions of the person.
@@ -173,7 +173,7 @@ function bare(line: string): string {
   while from < to && (bytes[from] == 34 || bytes[from] == 42 || bytes[from] == 32) {
     from += 1;
   }
-  return text.slice_snap(from, to).to_owned();
+  text.slice_snap(from, to).to_owned()
 }
 
 // The next questions in the text `raw` of the model: the first two lines
@@ -190,7 +190,7 @@ pub function nexts(raw: string): string[] {
       out = out.append(question);
     }
   }
-  return out;
+  out
 }
 
 // The words of `text` in small letters, with no marks.
@@ -203,12 +203,12 @@ function plain_words(text: string): string[] {
       out = out.append(kept.to_owned());
     }
   }
-  return out;
+  out
 }
 
 // True when the words `heard` end a conversation by voice.
 pub function ends_talk(heard: string): bool {
-  return ["stop", "goodbye", "good bye", "bye", "stop listening"].contains(plain_words(heard).join(" "));
+  ["stop", "goodbye", "good bye", "bye", "stop listening"].contains(plain_words(heard).join(" "))
 }
 
 // True when the microphone heard the voice of the phone: the words
@@ -231,7 +231,7 @@ pub function echo(heard: string, said: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The index after the last complete sentence or line of `text` at or
@@ -251,7 +251,7 @@ pub function said_end(text: string, from: i32, done: bool): i32 {
       end = i + 2;
     }
   }
-  return end;
+  end
 }
 
 pub const FILE_HEAD: string = "The text of the file ";
@@ -259,7 +259,7 @@ pub const FILE_HEAD: string = "The text of the file ";
 // The text that the model reads with a question about the file `name`
 // with the text `text`.
 pub function filed(name: string, text: string): string {
-  return FILE_HEAD + name.replace("\n", " ").trim() + ":\n" + text;
+  FILE_HEAD + name.replace("\n", " ").trim() + ":\n" + text
 }
 
 // The first line of the notes that the model wrote about the sections of
@@ -277,12 +277,12 @@ pub function noted(name: string, notes: [string], all: i32): string {
     }
   }
   let which = if notes.len() == all { "all " + all.to_string() } else { notes.len().to_string() + " of " + all.to_string() };
-  return filed(name + ", notes about " + which + " sections", lines.join("\n"));
+  filed(name + ", notes about " + which + " sections", lines.join("\n"))
 }
 
 // True when `attached` has the notes about the sections of a file.
 pub function has_notes(attached: string): bool {
-  return attached.contains(NOTES_HEAD);
+  attached.contains(NOTES_HEAD)
 }
 
 // The most tokens of the notes about one section.
@@ -293,7 +293,7 @@ const NOTES_ASK: string = "Write the main points of this section of a file in 60
 // The prompt that asks the model for notes about the section `text` of a
 // file.
 pub function notes_prompt(text: string): string {
-  return chat.qwen3(false).prompt([chat.user(NOTES_ASK + "\n\n" + text)], true);
+  chat.qwen3(false).prompt([chat.user(NOTES_ASK + "\n\n" + text)], true)
 }
 
 // The name of the file whose text is `attached`, or "".
@@ -302,18 +302,18 @@ pub function file_of(attached: string): string {
     return "";
   }
   let line = attached.drop(FILE_HEAD.len()).split("\n")[0];
-  return line.trim_end_chars(":").to_owned();
+  line.trim_end_chars(":").to_owned()
 }
 
 // The text of the file whose text is `attached`, without its first line.
 pub function text_of(attached: string): string {
-  return attached.drop(attached.split("\n")[0].len() + 1).to_owned();
+  attached.drop(attached.split("\n")[0].len() + 1).to_owned()
 }
 
 // The text of a question for the model: the question, and the text
 // `attached` that the app read for it.
 pub function heard(question: string, attached: string): string {
-  return if attached == "" { question } else { question + "\n\n" + attached };
+  if attached == "" { question } else { question + "\n\n" + attached }
 }
 
 // The first link of the web in `text`, without the punctuation after it.
@@ -324,13 +324,13 @@ pub function link_in(text: string): Option[string] {
       return Some(link.to_owned());
     }
   }
-  return None;
+  None
 }
 
 // The more recent half of the turns `turns`. A conversation with more
 // tokens than the context of the model continues with them.
 pub function fewer(turns: Turn[]): Turn[] {
-  return turns.slice((turns.len() + 1) / 2, turns.len());
+  turns.slice((turns.len() + 1) / 2, turns.len())
 }
 
 // The prompt of the model for the question `question` after the turns
@@ -352,7 +352,7 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
   if f.tools {
     return chat.qwen3(f.thinks).prompt_with(tools.list(f.memory, f.files), messages, true);
   }
-  return chat.chatml("").prompt(messages, true);
+  chat.chatml("").prompt(messages, true)
 }
 
 // What follows the text of the model: a use of a function, or the answer
@@ -369,7 +369,7 @@ const THOUGHTS_END: string = "</think>";
 
 // True when the model stopped in its thoughts and wrote no answer.
 function in_thoughts(f: Form, raw: string): bool {
-  return f.thinks && !raw.contains(THOUGHTS_END) && chat.thought(raw) != "";
+  f.thinks && !raw.contains(THOUGHTS_END) && chat.thought(raw) != ""
 }
 
 // The answer in the text `raw` of the model. A text that ends in its
@@ -381,7 +381,7 @@ pub function answer_of(raw: string): string {
   }
   // Thoughts can have a call that the model did not close them before.
   let thought = chat.spoken(chat.thought(raw));
-  return if thought == "" { NO_ANSWER } else { thought };
+  if thought == "" { NO_ANSWER } else { thought }
 }
 
 // What follows the text `raw` of the model, after `used` uses of a
@@ -400,7 +400,7 @@ pub function next(f: Form, raw: string, used: i32): Next {
   if in_thoughts(f, raw) {
     return Continue(raw.trim_end() + "\n" + THOUGHTS_END + "\n\n");
   }
-  return Answer(answer_of(raw));
+  Answer(answer_of(raw))
 }
 
 // `steps` with the text `raw` of the model, which has a call, and the
@@ -409,7 +409,7 @@ pub function next(f: Form, raw: string, used: i32): Next {
 // model reads that it cannot call a function again.
 pub function used(steps: chat.Message[], raw: string, result: string, count: i32): chat.Message[] {
   let told = if count >= USES { result + "\n\n" + LAST_USE } else { result };
-  return steps.concat([chat.assistant(raw), chat.tool(told)]);
+  steps.concat([chat.assistant(raw), chat.tool(told)])
 }
 
 // What the page shows of the text `raw` while the model writes it: the
@@ -418,5 +418,5 @@ pub function shown(f: Form, raw: string): (string, string) {
   if !f.tools {
     return ("", raw);
   }
-  return (chat.thought(raw), chat.spoken(raw));
+  (chat.thought(raw), chat.spoken(raw))
 }

@@ -38,7 +38,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
       }
     }
   }
-  return http.not_found();
+  http.not_found()
 }
 
 function test_json_body_is_created(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_json_body_is_created(): test.TestOutcome {
   if !m.has_call("log") {
     return test.fail("the handler's log did not reach the mock");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_body_without_its_type_is_refused(): test.TestOutcome {
@@ -87,7 +87,7 @@ function test_body_without_its_type_is_refused(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_no_header(resp, "Location");
+  testing.assert_no_header(resp, "Location")
 }
 
 function test_header_names_the_caller(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_header_names_the_caller(): test.TestOutcome {
   if m.call_count() != 0 {
     return test.fail("a lookup reached the platform");
   }
-  return testing.assert_body(resp, "you are ada");
+  testing.assert_body(resp, "you are ada")
 }
 
 function test_bare_request_has_nothing(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_bare_request_has_nothing(): test.TestOutcome {
     return test.fail("a bare request carries something");
   }
   let m = mock_platform.new();
-  return testing.assert_status(handle(req, m), 401);
+  testing.assert_status(handle(req, m), 401)
 }
 
 function test_query_reads_by_name(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_query_reads_by_name(): test.TestOutcome {
     Pass => {}
   }
   let bare = http.request("GET", "/search");
-  return test.assert_eq(bare.query("search").unwrap_or("-") + bare.query_all("q").len().to_string(), "-0");
+  test.assert_eq(bare.query("search").unwrap_or("-") + bare.query_all("q").len().to_string(), "-0")
 }
 
 function main(): i32 {
@@ -134,5 +134,5 @@ function main(): i32 {
   r = r.it("a header names the caller", test_header_names_the_caller);
   r = r.it("a bare request has nothing", test_bare_request_has_nothing);
   r = r.it("the query reads by name", test_query_reads_by_name);
-  return r.finish();
+  r.finish()
 }

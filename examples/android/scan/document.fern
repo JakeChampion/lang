@@ -34,7 +34,7 @@ pub function upright(corners: [(f64, f64)], fw: i32, fh: i32, degrees: i32): (f6
   for n in 0..corners.len() {
     out = out.append(corners[(first + n) % corners.len()]);
   }
-  return out;
+  out
 }
 
 // A page that the app keeps, flat and with white paper: its grey picture,
@@ -47,7 +47,7 @@ pub struct Chroma { cb: vision.Gray, cr: vision.Gray }
 
 // Whether the picture `c` has half the width and half the height of `g`.
 function halved(c: vision.Gray, g: vision.Gray): bool {
-  return c.width == g.width / 2 && c.height == g.height / 2;
+  c.width == g.width / 2 && c.height == g.height / 2
 }
 
 // The color picture of the page `q` of the frame with the luma `g`, with
@@ -60,7 +60,7 @@ function color_of(g: vision.Gray, flat: vision.Gray, c: Chroma, q: page.Quad): O
   let half = page.Quad { corners: q.corners.map((at: (f64, f64)): (f64, f64) => (at.0 / 2.0, at.1 / 2.0)) };
   let cb = page.flatten(c.cb, half, flat.width, flat.height)?;
   let cr = page.flatten(c.cr, half, flat.width, flat.height)?;
-  return vision.color_bt601(flat, cb, cr).map((made: vision.Color): vision.Color => page.clean_color(made));
+  vision.color_bt601(flat, cb, cr).map((made: vision.Color): vision.Color => page.clean_color(made))
 }
 
 // The page with the corners `corners` of the frame with the luma `g`, as a
@@ -78,7 +78,7 @@ pub function page_of(g: vision.Gray, chroma: Option[Chroma], corners: [(f64, f64
     return None;
   };
   let color = chroma.and_then((c: Chroma): Option[vision.Color] => color_of(g, flat, c, q));
-  return Some(Page { gray: page.clean(flat), color: color });
+  Some(Page { gray: page.clean(flat), color: color })
 }
 
 // The longer side of the small image of a page in the list, in pixels.
@@ -93,7 +93,7 @@ function mean(p: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
       sum += p.pixels[y * p.width + x] as i32;
     }
   }
-  return sum / ((x1 - x0) * (y1 - y0));
+  sum / ((x1 - x0) * (y1 - y0))
 }
 
 // A small image of the page `p` for the screen, in color when the page has
@@ -123,7 +123,7 @@ pub function small(p: Page, long: i32): draw.Image {
       px = px.with(to + 3, 255u8);
     }
   }
-  return draw.Image { width: w, height: h, pixels: px };
+  draw.Image { width: w, height: h, pixels: px }
 }
 
 // A pixel of a page below this brightness is black in a file with only
@@ -144,7 +144,7 @@ pub const QUALITY: i32 = 85;
 function color_image(p: Page): Option[pdf.Image] {
   let c = p.color?;
   let made = jpeg.encode_rgb8(c.red.width, c.red.height, c.rgb(), jpeg.Options { quality: QUALITY, subsampling: jpeg.S420 });
-  return made.ok().and_then((bytes: u8[]): Option[pdf.Image] => pdf.jpeg_image(bytes));
+  made.ok().and_then((bytes: u8[]): Option[pdf.Image] => pdf.jpeg_image(bytes))
 }
 
 // The image of the page `p` for the file. A page with no color is grey in
@@ -155,7 +155,7 @@ function image_of(p: Page, ink: Ink): Option[pdf.Image] {
     return pdf.mono_image(g.width, g.height, g.pixels, INK);
   }
   let colored = if ink == Color { color_image(p) } else { None };
-  return colored.or(pdf.gray_image(g.width, g.height, g.pixels));
+  colored.or(pdf.gray_image(g.width, g.height, g.pixels))
 }
 
 // The bytes of a PDF file with one page of the file for each page of
@@ -168,7 +168,7 @@ pub function file(pages: [Page], title: string, ink: Ink): u8[] {
       out = out.append(pdf.page(image, p.gray.width.max(p.gray.height) as f64 * 72.0 / pdf.A4_HEIGHT));
     }
   }
-  return pdf.document_with(out, pdf.Info { title: title, author: "", creator: "Fern Scan" });
+  pdf.document_with(out, pdf.Info { title: title, author: "", creator: "Fern Scan" })
 }
 
 // The title of a document that the app makes at `seconds` after the start
@@ -178,5 +178,5 @@ pub function title(seconds: i64): string {
   let at = time.timestamp_from_unix(seconds).to_datetime();
   let day = at.date.year.to_string_padded(4) + "-" + at.date.month.to_string_padded(2) + "-" + at.date.day.to_string_padded(2);
   let clock = at.time.hour.to_string_padded(2) + at.time.minute.to_string_padded(2) + at.time.second.to_string_padded(2);
-  return "Scan " + day + " " + clock;
+  "Scan " + day + " " + clock
 }

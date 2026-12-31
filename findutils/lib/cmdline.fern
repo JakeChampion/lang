@@ -43,11 +43,11 @@ pub function spec_new(words: string[], plus: bool, dir: bool, ask: bool, name: s
       offsets = offsets.append(word.find_all("{}"));
     }
   }
-  return Spec { words: words, offsets: offsets, plus: plus, dir: dir, ask: ask, name: name };
+  Spec { words: words, offsets: offsets, plus: plus, dir: dir, ask: ask, name: name }
 }
 
 pub function arg_size(s: string): i64 {
-  return s.len() as i64 + 1i64;
+  s.len() as i64 + 1i64
 }
 
 // The bytes of the words of `spec` before the files.
@@ -58,7 +58,7 @@ function fixed_size(spec: Spec): i64 {
     n += arg_size(spec.words[i]);
     i += 1;
   }
-  return n;
+  n
 }
 
 pub function batch_new(spec: Spec): Batch {
@@ -66,15 +66,15 @@ pub function batch_new(spec: Spec): Batch {
   if spec.plus {
     fixed = fixed_size(spec);
   }
-  return Batch { args: [], size: fixed, dir: "", limit: buffer_size() };
+  Batch { args: [], size: fixed, dir: "", limit: buffer_size() }
 }
 
 pub function fits(b: Batch, arg: string): bool {
-  return b.size + arg_size(arg) <= b.limit;
+  b.size + arg_size(arg) <= b.limit
 }
 
 pub function batch_add(own b: Batch, arg: string, dir: string): Batch {
-  return Batch { ...b, args: b.args.append(arg), size: b.size + arg_size(arg), dir: dir };
+  Batch { ...b, args: b.args.append(arg), size: b.size + arg_size(arg), dir: dir }
 }
 
 pub function batch_argv(spec: Spec, b: Batch): string[] {
@@ -87,7 +87,7 @@ pub function batch_argv(spec: Spec, b: Batch): string[] {
   for a in b.args {
     argv = argv.append(a);
   }
-  return argv;
+  argv
 }
 
 // The words of a command with each "{}" in them replaced by `arg`.
@@ -97,7 +97,7 @@ pub function substitute(spec: Spec, arg: string): string[] {
     let word = spec.words[i];
     out = out.append(fill_template(word, spec.offsets[i], 2, arg, word.len() + arg.len()));
   }
-  return out;
+  out
 }
 
 // Fill non-overlapping placeholders at byte offsets computed when the command was parsed.
@@ -120,7 +120,7 @@ pub function fill_template(word: string, offsets: [i32], width: i32, value: stri
   buf_push_range(h, word, start, word.len());
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 // The size of the argument area of the system: ARG_MAX, which Linux
@@ -142,7 +142,7 @@ pub function arg_max(): i64 {
     },
     Err(_) => {}
   }
-  return 2097152i64;
+  2097152i64
 }
 
 // The soft limit of the stack in /proc/self/limits, or -1 when it has none.
@@ -169,7 +169,7 @@ function stack_limit(text: string): i64 {
   if !seen {
     return -1i64;
   }
-  return v;
+  v
 }
 
 // The bytes of the environment, as the kernel counts them for exec.
@@ -178,17 +178,17 @@ pub function env_size(envp: string[]): i64 {
   for e in envp {
     n += e.len() as i64 + 1i64;
   }
-  return n;
+  n
 }
 
 // The largest command line POSIX allows here.
 pub function posix_limit(): i64 {
-  return arg_max() - HEADROOM - env_size(process.environment());
+  arg_max() - HEADROOM - env_size(process.environment())
 }
 
 // The largest command line that fits after the environment.
 pub function usable_limit(): i64 {
-  return posix_limit() - env_size(process.environment());
+  posix_limit() - env_size(process.environment())
 }
 
 // The size of the buffer that the command lines fill.
@@ -197,7 +197,7 @@ pub function buffer_size(): i64 {
   if u < DEFAULT_SIZE {
     return u;
   }
-  return DEFAULT_SIZE;
+  DEFAULT_SIZE
 }
 
 // -execdir refuses a PATH with a relative directory in it, since the
@@ -260,7 +260,7 @@ pub function read_reply(): Option[string] {
   if !got {
     return None;
   }
-  return Some(s);
+  Some(s)
 }
 
 pub function affirmative(reply: Option[string]): bool {
@@ -272,14 +272,14 @@ pub function affirmative(reply: Option[string]): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 // The prompt of -ok and -okdir, and its answer.
 pub function ask(argv: string[], arg: string): bool {
   let w = stderr();
   let _ = w.write("< " + argv[0] + " ... " + arg + " > ? ");
-  return affirmative(read_reply());
+  affirmative(read_reply())
 }
 
 // Runs a command and waits for it. `dir` is its directory, or "" for this
@@ -291,7 +291,7 @@ pub function run(argv: string[], dir: string, close_stdin: bool, envp: string[])
   if pid.1 != 0 {
     return Outcome { code: 1, signal: 0, errno: pid.1, pid: pid.0 };
   }
-  return wait(pid.0);
+  wait(pid.0)
 }
 
 // Starts a command with the environment `envp`. The result is its process,
@@ -317,7 +317,7 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
     process.wait_status(pid);
     return (pid, failed);
   }
-  return (pid, 0);
+  (pid, 0)
 }
 
 // xargs --open-tty in the child. When the terminal does not open, GNU
@@ -347,7 +347,7 @@ pub function without_var(envp: string[], name: string): string[] {
       out = out.append(e);
     }
   }
-  return out;
+  out
 }
 
 function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew: Writer): () {
@@ -398,13 +398,13 @@ function read_errno(r: Reader): i32 {
     v = v * 10 + (text[i] as i32 - 48);
     i += 1;
   }
-  return v;
+  v
 }
 
 // Waits for a process and says how it ended.
 pub function wait(pid: i32): Outcome {
   let st = process.wait_status(pid);
-  return Outcome { ...outcome_of(st), pid: pid };
+  Outcome { ...outcome_of(st), pid: pid }
 }
 
 pub function outcome_of(st: i32): Outcome {
@@ -412,5 +412,5 @@ pub function outcome_of(st: i32): Outcome {
   if sig != 0 {
     return Outcome { code: 128 + sig, signal: sig, errno: 0, pid: 0 };
   }
-  return Outcome { code: st >> 8 & 255, signal: 0, errno: 0, pid: 0 };
+  Outcome { code: st >> 8 & 255, signal: 0, errno: 0, pid: 0 }
 }

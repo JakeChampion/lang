@@ -16,7 +16,7 @@ pub function job_size(block: i32): i32 {
   if block >= 262144 {
     return block;
   }
-  return 262144 / block * block;
+  262144 / block * block
 }
 
 // A known input cannot supply more workers than its number of minimum-size
@@ -26,7 +26,7 @@ pub function file_workers(size: i64, block: i32, requested: i32): i32 {
     return requested;
   }
   let jobs = if size == 0i64 { 1i64 } else { 1i64 + (size - 1i64) / (job_size(block) as i64) };
-  return if jobs < requested as i64 { jobs as i32 } else { requested };
+  if jobs < requested as i64 { jobs as i32 } else { requested }
 }
 
 // The largest job that `grown` makes. The parent and each worker hold a few
@@ -41,7 +41,7 @@ pub function grown(size: i32): i32 {
   if size > MAX_JOB / 2 {
     return size;
   }
-  return size * 2;
+  size * 2
 }
 
 // The size of the next job when `left` bytes of the input are still to
@@ -60,7 +60,7 @@ pub function fitted(size: i32, block: i32, procs: i32, left: i64): i32 {
   if share <= least as i64 {
     return least;
   }
-  return share as i32 / block * block;
+  share as i32 / block * block
 }
 
 pub struct Settings {
@@ -77,7 +77,7 @@ pub struct Settings {
 
 // OUTPOOL: the first size of the output buffer of a job.
 function outpool(block: i32): i32 {
-  return block + (block >> 4) + DICT;
+  block + (block >> 4) + DICT
 }
 
 // grow: the next size of an output buffer.
@@ -99,7 +99,7 @@ function grow(size: i32): i32 {
   if next <= was {
     return 2147483647;
   }
-  return next;
+  next
 }
 
 // deflate_engine: deflate until the output fits, with an output buffer of
@@ -116,7 +116,7 @@ function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
       break;
     }
   }
-  return (z, room);
+  (z, room)
 }
 
 // Deflate with the output buffer of a job (`single` false) or of
@@ -125,7 +125,7 @@ function run(own z: zd.Z, size: i32, flush: i32, single: bool): (zd.Z, i32) {
   if single {
     return (written(z, size, flush), size);
   }
-  return engine(z, size, flush);
+  engine(z, size, flush)
 }
 
 // The end of a run of input that more input follows: a byte boundary, with
@@ -153,7 +153,7 @@ function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i
     z = c;
     room = s3;
   }
-  return (z, room);
+  (z, room)
 }
 
 // One job of parallel_compress: the deflate data of data[from:from + len],
@@ -192,7 +192,7 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
       break;
     }
   }
-  return zd.take(z);
+  zd.take(z)
 }
 
 // A job of level 11: each part has the window before it, back to the
@@ -213,13 +213,13 @@ function zopfli_job(s: Settings, data: u8[], from: i32, len: i32, lens: i32[], m
       break;
     }
   }
-  return out;
+  out
 }
 
 // The start of the 32 KiB window before `pos` that does not go before
 // `start`.
 function window(start: i64, pos: i64): i64 {
-  return if pos - start > DICT as i64 { pos - DICT as i64 } else { start };
+  if pos - start > DICT as i64 { pos - DICT as i64 } else { start }
 }
 
 // The rsyncable hash: a hit is where the 12-bit hash of the bytes so far is
@@ -238,7 +238,7 @@ pub struct Single {
 }
 
 pub function single_start(s: Settings): Single {
-  return Single { z: zd.start(zd.new(), s.level, s.strategy), have: 0, hist: [] };
+  Single { z: zd.start(zd.new(), s.level, s.strategy), have: 0, hist: [] }
 }
 
 // One block of single_compress without -R: the deflate data of
@@ -271,7 +271,7 @@ pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, le
     z = written(z, s.block, zd.FINISH);
   }
   let (next, bytes) = zd.take(z);
-  return (Single { z: next, have: have, hist: [] }, bytes);
+  (Single { z: next, have: have, hist: [] }, bytes)
 }
 
 // single_compress over all of `data`, in the blocks of pigz with one
@@ -294,7 +294,7 @@ pub function single(s: Settings, data: u8[]): u8[] {
       break;
     }
   }
-  return out;
+  out
 }
 
 // Input that a compression reads when it needs it: the first `used` bytes of
@@ -310,16 +310,16 @@ pub struct Lazy {
 }
 
 pub function lazy_memory(data: u8[]): Lazy {
-  return Lazy { buf: data, used: data.len(), base: 0i64, ended: true, read: (n: i32): u8[] => [] };
+  Lazy { buf: data, used: data.len(), base: 0i64, ended: true, read: (n: i32): u8[] => [] }
 }
 
 pub function lazy_reader(read: (i32) => u8[]): Lazy {
-  return Lazy { buf: [], used: 0, base: 0i64, ended: false, read: read };
+  Lazy { buf: [], used: 0, base: 0i64, ended: false, read: read }
 }
 
 // The position after the last byte that `l` holds.
 function lazy_end(l: Lazy): i64 {
-  return l.base + l.used as i64;
+  l.base + l.used as i64
 }
 
 // The input with up to `n` bytes after `at`: n bytes, or fewer at the end
@@ -340,7 +340,7 @@ function take(own l: Lazy, at: i64, n: i32): (Lazy, i32) {
     }
   }
   let have = base + used as i64 - at;
-  return (Lazy { buf: buf, used: used, base: base, ended: ended, read: read }, if have < n as i64 { have as i32 } else { n });
+  (Lazy { buf: buf, used: used, base: base, ended: ended, read: read }, if have < n as i64 { have as i32 } else { n })
 }
 
 // The input without the bytes before `at`.
@@ -351,7 +351,7 @@ function forget(own l: Lazy, at: i64): Lazy {
   }
   let keep = l.used - drop;
   let rest = __bytes_into(__alloc_u8(room_for(keep)), 0, l.buf, drop, keep);
-  return Lazy { ...l, buf: rest, used: keep, base: at };
+  Lazy { ...l, buf: rest, used: keep, base: at }
 }
 
 // The least power of two that holds `n` bytes, and at least 64 KiB.
@@ -360,7 +360,7 @@ function room_for(n: i32): i32 {
   while size < n {
     size *= 2;
   }
-  return size;
+  size
 }
 
 // single_compress with -R over all of `data`.
@@ -368,12 +368,12 @@ function single_rsync(s: Settings, data: u8[]): u8[] {
   let out: u8[] = [];
   let all = cell_new(out);
   single_rsync_to(s, lazy_memory(data), (b: u8[]): bool => appended(all, b));
-  return all.get();
+  all.get()
 }
 
 function appended(all: Cell[u8[]], b: u8[]): bool {
   all.set(all.get().concat(b));
-  return true;
+  true
 }
 
 // single_compress with -R: a block ends after the last hash hit in it. It
@@ -479,7 +479,7 @@ function written(own z: zd.Z, size: i32, flush: i32): zd.Z {
       break;
     }
   }
-  return z;
+  z
 }
 
 // The input of one job of parallel_compress: data[from:from + len], in
@@ -509,7 +509,7 @@ pub function jobs(s: Settings, data: u8[]): Job[] {
     }
     return out;
   }
-  return rsync_jobs(s, data);
+  rsync_jobs(s, data)
 }
 
 // The jobs of -R over all of `data`.
@@ -527,7 +527,7 @@ function rsync_jobs(s: Settings, data: u8[]): Job[] {
       break;
     }
   }
-  return out;
+  out
 }
 
 // The state of the jobs of -R between two jobs: the current block cs..ce,
@@ -554,7 +554,7 @@ pub struct RsyncJob {
 
 pub function rsync_start(s: Settings, own input: Lazy): (RsyncJobs, Lazy) {
   let (l, n) = take(input, 0i64, s.block);
-  return (RsyncJobs { frontier: n as i64, ns: 0i64, ne: n as i64, hs: -1i64, he: -1i64, scan: 0i64, hash: RSYNCHIT, left: 0i64 }, l);
+  (RsyncJobs { frontier: n as i64, ns: 0i64, ne: n as i64, hs: -1i64, he: -1i64, scan: 0i64, hash: RSYNCHIT, left: 0i64 }, l)
 }
 
 // The next job of -R: each job ends after the last hash hit in the next
@@ -624,19 +624,19 @@ pub function rsync_next(s: Settings, own g: RsyncJobs, own input: Lazy): (RsyncJ
     }
   }
   let next = RsyncJobs { frontier: frontier, ns: ns, ne: ne, hs: hs, he: he, scan: scan, hash: hash, left: left };
-  return (next, l, RsyncJob { from: cs, len: (ce - cs) as i32, lens: lens, last: ne <= ns });
+  (next, l, RsyncJob { from: cs, len: (ce - cs) as i32, lens: lens, last: ne <= ns })
 }
 
 // The input without the bytes before `at`, for the caller of rsync_next.
 pub function lazy_forget(own l: Lazy, at: i64): Lazy {
-  return forget(l, at);
+  forget(l, at)
 }
 
 // The bytes of `l` from `from` to `to`, then `room` bytes for the caller.
 pub function lazy_bytes(l: Lazy, from: i64, to: i64, room: i32): u8[] {
   let at = (from - l.base) as i32;
   let n = (to - from) as i32;
-  return __bytes_into(__alloc_u8(n + room), 0, l.buf, at, n);
+  __bytes_into(__alloc_u8(n + room), 0, l.buf, at, n)
 }
 
 // The deflate data of the jobs of parallel_compress in data[start:end], one for
@@ -661,7 +661,7 @@ pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: bool): 
       break;
     }
   }
-  return out;
+  out
 }
 
 // parallel_compress: the deflate data of the jobs, each compressed with the
@@ -679,7 +679,7 @@ pub function parallel(s: Settings, data: u8[], all: Job[], procs: i32): u8[] {
   for part in runs(s, data, all, 0, per) {
     out = out.concat(part);
   }
-  return out;
+  out
 }
 
 function runs(s: Settings, data: u8[], all: Job[], first: i32, per: i32): u8[][] {
@@ -689,7 +689,7 @@ function runs(s: Settings, data: u8[], all: Job[], first: i32, per: i32): u8[][]
   }
   let w = worker.spawn((): u8[] => run_jobs(s, data, all, first, first + per));
   let rest = runs(s, data, all, first + per, per);
-  return [w.join()].concat(rest);
+  [w.join()].concat(rest)
 }
 
 function run_jobs(s: Settings, data: u8[], all: Job[], first: i32, end: i32): u8[] {
@@ -697,7 +697,7 @@ function run_jobs(s: Settings, data: u8[], all: Job[], first: i32, end: i32): u8
   for i in first..end {
     some = some.append(all[i]);
   }
-  return run_group(s, data, some, end < all.len());
+  run_group(s, data, some, end < all.len())
 }
 
 // The deflate data of consecutive jobs. `more` is true when a job follows
@@ -711,5 +711,5 @@ pub function run_group(s: Settings, data: u8[], all: Job[], more: bool): u8[] {
     z = next;
     out = out.concat(bytes);
   }
-  return out;
+  out
 }

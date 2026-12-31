@@ -7,14 +7,14 @@ import "std/array";
 struct Opts { count: bool, only_dups: bool, only_unique: bool, ignore_case: bool }
 
 function slurp(path: string): string {
-  return io.read_input(path).unwrap_or("");
+  io.read_input(path).unwrap_or("")
 }
 
 function same(a: string, b: string, ci: bool): bool {
   if ci {
     return a.eq_ignore_ascii_case(b);
   }
-  return a == b;
+  a == b
 }
 
 function main(): i32 {
@@ -60,5 +60,5 @@ function main(): i32 {
     }
     idx += rep;
   }
-  return 0;
+  0
 }

@@ -4,15 +4,15 @@ import "./lib/gnu";
 import "./lib/base";
 
 function opt_decode(): i32 {
-  return 1;
+  1
 }
 
 function opt_ignore(): i32 {
-  return 2;
+  2
 }
 
 function opt_wrap(): i32 {
-  return 3;
+  3
 }
 
 function help_text(): string {
@@ -31,7 +31,7 @@ function help_text(): string {
   out += "\n";
   out += "The alphabet is the one RFC 4648 section 6 names. Decoding accepts\n";
   out += "newlines in the encoded stream; -i accepts any other stray byte too.\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -71,5 +71,5 @@ pub function main(): i32 {
     file = ops[0];
   }
   base.run(base.base32(), decode, ignore, wrap, ops.len() == 1, file);
-  return 0;
+  0
 }

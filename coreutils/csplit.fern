@@ -5,31 +5,31 @@ import "./lib/gnu";
 import "./lib/bre";
 
 function opt_digits(): i32 {
-  return 1;
+  1
 }
 
 function opt_quiet(): i32 {
-  return 2;
+  2
 }
 
 function opt_keep(): i32 {
-  return 3;
+  3
 }
 
 function opt_elide(): i32 {
-  return 4;
+  4
 }
 
 function opt_prefix(): i32 {
-  return 5;
+  5
 }
 
 function opt_suffix(): i32 {
-  return 6;
+  6
 }
 
 function opt_suppress(): i32 {
-  return 7;
+  7
 }
 
 function help_text(): string {
@@ -58,27 +58,27 @@ function help_text(): string {
   out += "  {*}                repeat the pattern before it while the input lasts\n";
   out += "\n";
   out += "An OFFSET is a line count, optionally preceded by '+' or '-'.\n";
-  return out;
+  out
 }
 
 struct Fmt { pre: string, post: string, minus: bool, zero: bool, alt: bool, width: i32, prec: i32, conv: i32 }
 
 function default_fmt(digits: i32): Fmt {
-  return Fmt { pre: "", post: "", minus: false, zero: true, alt: false, width: digits, prec: 0 - 1, conv: 100 };
+  Fmt { pre: "", post: "", minus: false, zero: true, alt: false, width: digits, prec: 0 - 1, conv: 100 }
 }
 
 function fmt_limit(): i64 {
-  return 2147483647 as i64;
+  2147483647 as i64
 }
 
 function byte_str(c: i32): string {
   let b: u8[] = [];
   b = b.append(c as u8);
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function is_conv(c: i32): bool {
-  return c == 100 || c == 105 || c == 117 || c == 111 || c == 120 || c == 88;
+  c == 100 || c == 105 || c == 117 || c == 111 || c == 120 || c == 88
 }
 
 function conv_base(c: i32): i32 {
@@ -88,15 +88,15 @@ function conv_base(c: i32): i32 {
   if c == 120 || c == 88 {
     return 16;
   }
-  return 10;
+  10
 }
 
 function alt_ok(c: i32): bool {
-  return c == 111 || c == 120 || c == 88;
+  c == 111 || c == 120 || c == 88
 }
 
 function group_ok(c: i32): bool {
-  return c == 100 || c == 105 || c == 117;
+  c == 100 || c == 105 || c == 117
 }
 
 function bad_conv(c: i32): () {
@@ -126,7 +126,7 @@ function digits_at(s: string, from: i32): (i64, i32) {
     }
     i += 1;
   }
-  return (v, i);
+  (v, i)
 }
 
 function parse_fmt(s: string): Fmt {
@@ -172,7 +172,7 @@ function parse_fmt(s: string): Fmt {
     gnu.error("missing % conversion specification in suffix");
     exit(1);
   }
-  return Fmt { ...f, pre: pre };
+  Fmt { ...f, pre: pre }
 }
 
 function parse_conv(s: string, from: i32): (Fmt, i32) {
@@ -223,7 +223,7 @@ function parse_conv(s: string, from: i32): (Fmt, i32) {
     gnu.error("memory exhausted");
     exit(1);
   }
-  return (Fmt { pre: "", post: "", minus: minus, zero: zero, alt: alt, width: width as i32, prec: prec as i32, conv: conv }, i + 1);
+  (Fmt { pre: "", post: "", minus: minus, zero: zero, alt: alt, width: width as i32, prec: prec as i32, conv: conv }, i + 1)
 }
 
 function pad(b: i32, n: i32): string {
@@ -233,7 +233,7 @@ function pad(b: i32, n: i32): string {
     out = out.append(b as u8);
     k += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function fmt_apply(f: Fmt, n: i32): string {
@@ -279,7 +279,7 @@ function fmt_apply(f: Fmt, n: i32): string {
   if f.zero && f.prec < 0 {
     return f.pre + prefix + pad(48, f.width - used) + body + f.post;
   }
-  return f.pre + pad(32, f.width - used) + prefix + body + f.post;
+  f.pre + pad(32, f.width - used) + prefix + body + f.post
 }
 
 struct Pat { line: bool, re: bre.Bre, arg: string, num: i64, offset: i64, repeat: i64, forever: bool, ignore: bool }
@@ -314,7 +314,7 @@ function parse_offset(s: string): (i64, bool) {
   if neg {
     return (0 as i64 - v, true);
   }
-  return (v, true);
+  (v, true)
 }
 
 function extract_regexp(a: string): Pat {
@@ -346,7 +346,7 @@ function extract_regexp(a: string): Pat {
     }
     offset = r.0;
   }
-  return Pat { line: false, re: re, arg: a, num: 0 as i64, offset: offset, repeat: 0 as i64, forever: false, ignore: delim == 37 };
+  Pat { line: false, re: re, arg: a, num: 0 as i64, offset: offset, repeat: 0 as i64, forever: false, ignore: delim == 37 }
 }
 
 function parse_repeat(tok: string, p: Pat): Pat {
@@ -364,7 +364,7 @@ function parse_repeat(tok: string, p: Pat): Pat {
     gnu.error(gnu.quote(head) + "}: integer required between '{' and '}'");
     exit(1);
   }
-  return Pat { ...p, repeat: r.0 as i64 };
+  Pat { ...p, repeat: r.0 as i64 }
 }
 
 function parse_patterns(ops: string[]): Pat[] {
@@ -404,7 +404,7 @@ function parse_patterns(ops: string[]): Pat[] {
     pats = pats.append(p);
     i += 1;
   }
-  return pats;
+  pats
 }
 
 struct Settings { prefix: string, fmt: Fmt, keep: bool, elide: bool, suppress: bool, quiet: bool }
@@ -453,22 +453,22 @@ function digits_value(s: string): i32 {
     gnu.error(bad + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  return v as i32;
+  v as i32
 }
 
 struct St { r: Reader, buf: u8[], wpos: i32, soff: i32, wline: i64, sline: i64, eof: bool, back: i64, out: io_buffered.BufWriter, open: bool, name: string, written: i64, created: i32, so: io_buffered.BufWriter, s: Settings }
 
 function empty_bytes(): u8[] {
   let empty: u8[] = [];
-  return empty;
+  empty
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function drain_bytes(): i32 {
-  return 65536;
+  65536
 }
 
 function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
@@ -476,7 +476,7 @@ function copy_range(bytes: u8[], lo: i32, hi: i32): u8[] {
   buf_push_bytes_range(buf, bytes, lo, hi);
   let result = buf_take_bytes(buf);
   buf_free(buf);
-  return result;
+  result
 }
 
 function append_input(bytes: u8[], chunk: u8[]): u8[] {
@@ -488,7 +488,7 @@ function append_input(bytes: u8[], chunk: u8[]): u8[] {
   buf_push_bytes_range(buf, chunk, 0, chunk.len());
   let result = buf_take_bytes(buf);
   buf_free(buf);
-  return result;
+  result
 }
 
 function fill(own st: St, complete_line: bool): St {
@@ -524,7 +524,7 @@ function fill(own st: St, complete_line: bool): St {
       fatal(st, "read error: " + gnu.io_error_text(e));
     }
   }
-  return st;
+  st
 }
 
 function line_end(own st: St): (i32, St) {
@@ -558,7 +558,7 @@ function drain(own st: St): St {
   }
   let cut = line_start(st, keep);
   let s = release(st, keep, cut);
-  return compact(s);
+  compact(s)
 }
 
 function line_start(st: St, n: i64): i32 {
@@ -574,7 +574,7 @@ function line_start(st: St, n: i64): i32 {
     pos = __rmemchr_bytes(st.buf, 10, pos - 1);
     d = d - 1 as i64;
   }
-  return pos + 1;
+  pos + 1
 }
 
 function release(own st: St, n: i64, cut: i32): St {
@@ -586,14 +586,14 @@ function release(own st: St, n: i64, cut: i32): St {
     let lo = s.wpos;
     s = out_put(s, lo, cut);
   }
-  return St { ...s, wpos: cut, wline: n };
+  St { ...s, wpos: cut, wline: n }
 }
 
 function compact(own st: St): St {
   if st.wpos < drain_bytes() || st.wpos * 2 < st.buf.len() {
     return st;
   }
-  return St { ...st, buf: copy_range(st.buf, st.wpos, st.buf.len()), soff: st.soff - st.wpos, wpos: 0 };
+  St { ...st, buf: copy_range(st.buf, st.wpos, st.buf.len()), soff: st.soff - st.wpos, wpos: 0 }
 }
 
 function scan_to(own st: St, n: i64): (bool, St) {
@@ -624,17 +624,17 @@ function scan_to(own st: St, n: i64): (bool, St) {
     }
     s = fill(drain(s), true);
   }
-  return (true, s);
+  (true, s)
 }
 
 function skip_line(own st: St): St {
   let next = st.sline + 1 as i64;
   let r: (bool, St) = scan_to(st, next);
-  return r.1;
+  r.1
 }
 
 function piece_name(st: St): string {
-  return st.s.prefix + fmt_apply(st.s.fmt, st.created);
+  st.s.prefix + fmt_apply(st.s.fmt, st.created)
 }
 
 function out_open(own st: St): St {
@@ -648,7 +648,7 @@ function out_open(own st: St): St {
       cleanup_exit(st);
     }
   }
-  return st;
+  st
 }
 
 function out_put(own st: St, lo: i32, hi: i32): St {
@@ -661,13 +661,13 @@ function out_put(own st: St, lo: i32, hi: i32): St {
       cleanup_exit(St { ...st, open: false });
     }
   }
-  return st;
+  st
 }
 
 // The closed output keeps an unused writer in the closed writer's place.
 function close_state(own st: St): (Result[(), IoError], St) {
   let closed = st.out.close();
-  return (closed, St { ...st, out: io_buffered.buf_writer_new(stdout(), 0), open: false });
+  (closed, St { ...st, out: io_buffered.buf_writer_new(stdout(), 0), open: false })
 }
 
 function out_close(own st: St): St {
@@ -689,7 +689,7 @@ function out_close(own st: St): St {
   if !s.s.quiet {
     return St { ...s, so: gnu.put(s.so, s.written.to_string() + "\n") };
   }
-  return s;
+  s
 }
 
 function delete_all(st: St): () {
@@ -749,7 +749,7 @@ function repetition_suffix(rep: i64): string {
   if rep == 0 as i64 {
     return "";
   }
-  return " on repetition " + rep.to_string();
+  " on repetition " + rep.to_string()
 }
 
 function run_line(own st: St, p: Pat, rep: i64): St {
@@ -781,7 +781,7 @@ function run_line(own st: St, p: Pat, rep: i64): St {
     fatal_dump(s, out_of_range);
   }
   s = out_close(s);
-  return suppress_line(compact(s));
+  suppress_line(compact(s))
 }
 
 function head_empty(own st: St): (bool, St) {
@@ -792,7 +792,7 @@ function head_empty(own st: St): (bool, St) {
     }
     s = fill(s, false);
   }
-  return (false, s);
+  (false, s)
 }
 
 function suppress_line(own st: St): St {
@@ -814,7 +814,7 @@ function suppress_line(own st: St): St {
   }
   let sline = s.sline + 1 as i64;
   let wline = s.wline + 1 as i64;
-  return compact(St { ...s, soff: r.0, sline: sline, wpos: r.0, wline: wline });
+  compact(St { ...s, soff: r.0, sline: sline, wpos: r.0, wline: wline })
 }
 
 function run_regexp(own st: St, p: Pat, rep: i64): St {
@@ -852,7 +852,7 @@ function run_regexp(own st: St, p: Pat, rep: i64): St {
   let cut = line_start(s, target);
   s = release(s, target, cut);
   s = out_close(s);
-  return suppress_line(skip_line(compact(s)));
+  suppress_line(skip_line(compact(s)))
 }
 
 function find_match(own st: St, p: Pat): (bool, St) {
@@ -889,7 +889,7 @@ function run_pattern(own st: St, p: Pat, rep: i64): St {
   if p.line {
     return run_line(st, p, rep);
   }
-  return run_regexp(st, p, rep);
+  run_regexp(st, p, rep)
 }
 
 function open_input(path: string): Reader {
@@ -905,7 +905,7 @@ function open_input(path: string): Reader {
       exit(1);
     }
   }
-  return stdin();
+  stdin()
 }
 
 function max_back(pats: Pat[]): i64 {
@@ -918,7 +918,7 @@ function max_back(pats: Pat[]): i64 {
     }
     i += 1;
   }
-  return back;
+  back
 }
 
 pub function main(): i32 {
@@ -1000,5 +1000,5 @@ pub function main(): i32 {
     i += 1;
   }
   finish_state(out_close(dump_rest(out_open(st))));
-  return 0;
+  0
 }

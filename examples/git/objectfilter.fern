@@ -9,14 +9,14 @@ import "std/number_parse";
 pub struct Filter { kind: string, limit: u64 }
 
 pub function none(): Filter {
-  return Filter { kind: "", limit: 0 };
+  Filter { kind: "", limit: 0 }
 }
 
 pub function (f: Filter) excludes(kind: string, size: i64): bool {
   if f.kind == "blob:limit" {
     return kind == "blob" && size as u64 >= f.limit;
   }
-  return f.kind != "" && kind != f.kind;
+  f.kind != "" && kind != f.kind
 }
 
 function unsigned(text: string): Option[u64] {
@@ -54,7 +54,7 @@ function unsigned(text: string): Option[u64] {
   if factor == 0 || n > u64.MAX / factor {
     return None;
   }
-  return Some(n * factor);
+  Some(n * factor)
 }
 
 function subfilter(text: string): Result[string, string] {
@@ -77,7 +77,7 @@ function subfilter(text: string): Result[string, string] {
     bytes = bytes.append(ch);
     i += 1;
   }
-  return Ok(unsafe { string_from_bytes_unchecked(bytes) });
+  Ok(unsafe { string_from_bytes_unchecked(bytes) })
 }
 
 pub function parse(spec: string): Result[Filter, string] {
@@ -121,5 +121,5 @@ pub function parse(spec: string): Result[Filter, string] {
   } else if spec == "auto" {
     return Err("'auto' filter not supported by this command");
   }
-  return Err("invalid filter-spec '" + spec + "'");
+  Err("invalid filter-spec '" + spec + "'")
 }

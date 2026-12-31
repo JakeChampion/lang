@@ -5,5 +5,5 @@ function __fern_arr_inc_words(p: usize, count: i32): i32 {
     __fern_rc_inc(__load_i64(p + at as usize * 8) as usize);
     at += 1;
   }
-  return 0;
+  0
 }

@@ -24,15 +24,15 @@ function apart(got: f32[], want: f32[]): f32 {
   for i in 0..got.len() {
     most = most.max((got[i] - want[i]).abs());
   }
-  return most;
+  most
 }
 
 function model(): Result[decoder.Model, string] {
-  return model_of(ai_decoder_vectors.config(), ai_decoder_vectors.weights());
+  model_of(ai_decoder_vectors.config(), ai_decoder_vectors.weights())
 }
 
 function qwen(): Result[decoder.Model, string] {
-  return model_of(ai_decoder_vectors.qwen_config(), ai_decoder_vectors.qwen_weights());
+  model_of(ai_decoder_vectors.qwen_config(), ai_decoder_vectors.qwen_weights())
 }
 
 function model_of(config: string, weights: string): Result[decoder.Model, string] {
@@ -70,7 +70,7 @@ function test_config(): test.TestOutcome {
   for n in sizes {
     parts = parts.append(n.to_string());
   }
-  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000 false");
+  test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000 false")
 }
 
 // A head of the Qwen3 fixture has 8 values, and 6 heads of 8 values are
@@ -79,7 +79,7 @@ function test_qwen_config(): test.TestOutcome {
   let Ok(c) = decoder.config(ai_decoder_vectors.qwen_config()) else {
     return test.fail("the configuration does not parse");
   };
-  return test.assert_eq(c.hidden.to_string() + " " + c.heads.to_string() + " " + c.head_dim.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "24 6 8 1000000 true");
+  test.assert_eq(c.hidden.to_string() + " " + c.heads.to_string() + " " + c.head_dim.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "24 6 8 1000000 true")
 }
 
 // The first value that is more than 5e-5 from the reference, by its name.
@@ -90,7 +90,7 @@ function test_forward(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  return forward_agrees(m, ai_decoder_vectors.cases());
+  forward_agrees(m, ai_decoder_vectors.cases())
 }
 
 function test_qwen_forward(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_qwen_forward(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  return forward_agrees(m, ai_decoder_vectors.qwen_cases());
+  forward_agrees(m, ai_decoder_vectors.qwen_cases())
 }
 
 function forward_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.TestOutcome {
@@ -125,7 +125,7 @@ function forward_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): tes
       return test.fail("the scores are " + far.to_string() + " from the reference");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The scores at a position do not change when more tokens follow it.
@@ -146,7 +146,7 @@ function test_causal(): test.TestOutcome {
   for i in 0..short.logits.len() {
     head = head.append(long.logits[i]);
   }
-  return test.assert_true(apart(short.logits, head) == 0.0f32);
+  test.assert_true(apart(short.logits, head) == 0.0f32)
 }
 
 function test_bad_tokens(): test.TestOutcome {
@@ -171,7 +171,7 @@ function test_bad_tokens(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(got.join("\n"), "decoder: the token 64 is not in the vocabulary\ndecoder: the token -1 is not in the vocabulary\ndecoder: there are more tokens than the longest context");
+  test.assert_eq(got.join("\n"), "decoder: the token 64 is not in the vocabulary\ndecoder: the token -1 is not in the vocabulary\ndecoder: there are more tokens than the longest context")
 }
 
 function fault(text: string): string {
@@ -187,7 +187,7 @@ function fault(text: string): string {
 
 // The configuration of the fixture with the text `from` changed to `to`.
 function changed(from: string, to: string): string {
-  return fault(ai_decoder_vectors.config().replace(from, to));
+  fault(ai_decoder_vectors.config().replace(from, to))
 }
 
 function test_bad_configs(): test.TestOutcome {
@@ -225,7 +225,7 @@ function test_bad_configs(): test.TestOutcome {
     "decoder: the configuration has no correct bos_token_id or eos_token_id",
     "decoder: the configuration has no correct vocab_size, hidden_size, intermediate_size or max_position_embeddings",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function load_fault(config: string, bytes: u8[]): string {
@@ -246,10 +246,10 @@ function load_fault(config: string, bytes: u8[]): string {
       return e.message();
     },
   };
-  return match decoder.model(c, all) {
+  match decoder.model(c, all) {
     Ok(_) => "ok",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_bad_weights(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_bad_weights(): test.TestOutcome {
     "files: safetensors: the file has fewer than 8 bytes",
     "ok",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The scores of each step and of a prefill are the scores of the forward
@@ -288,7 +288,7 @@ function test_cache(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  return cache_agrees(m, ai_decoder_vectors.cases());
+  cache_agrees(m, ai_decoder_vectors.cases())
 }
 
 function test_qwen_cache(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_qwen_cache(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  return cache_agrees(m, ai_decoder_vectors.qwen_cases());
+  cache_agrees(m, ai_decoder_vectors.qwen_cases())
 }
 
 function cache_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.TestOutcome {
@@ -337,7 +337,7 @@ function cache_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.
       return test.fail("the prefill is " + far.to_string() + " from the forward pass");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The scores after `tokens`, when the model reads them in parts of `part`
@@ -363,7 +363,7 @@ function in_parts(m: decoder.Model, tokens: i32[], part: i32): Result[f32[], str
   let Ok(scores) = m.scores(row, 1) else {
     return Err("the scores do not run");
   };
-  return Ok(scores);
+  Ok(scores)
 }
 
 function test_parts(): test.TestOutcome {
@@ -393,7 +393,7 @@ function test_parts(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The scores after `tokens`, from a cache for `limit` tokens that read
@@ -465,7 +465,7 @@ function test_kept(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cache_fault(m: decoder.Model, limit: i32, tokens: i32[], more: i32): string {
@@ -525,7 +525,7 @@ function test_cache_limits(): test.TestOutcome {
     "decoder: a cache cannot have 65 tokens",
     "ok",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // The model has 2 blocks, and 2 heads of 4 values for the keys.
@@ -542,7 +542,7 @@ function test_cache_bytes(): test.TestOutcome {
   let Ok(large) = m.cache(32) else {
     return test.fail("there is no cache");
   };
-  return test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (8 * 2 * 2 * 4).to_string() + " " + (8 * 32 * 2 * 2 * 4).to_string());
+  test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (8 * 2 * 2 * 4).to_string() + " " + (8 * 32 * 2 * 2 * 4).to_string())
 }
 
 // The allocations of the step number `at` in a cache for 32 tokens.
@@ -561,7 +561,7 @@ function step_allocations(m: decoder.Model, at: i32): i64 {
     return -1i64;
   };
   let count = bench.allocs_after(before);
-  return if last.len() == at + 1 && scores.len() == 64 { count } else { -1i64 };
+  if last.len() == at + 1 && scores.len() == 64 { count } else { -1i64 }
 }
 
 // A step with 30 tokens in the cache allocates as many times as a step
@@ -578,7 +578,7 @@ function test_step_allocations(): test.TestOutcome {
   if early < 0i64 {
     return test.fail("a step does not run");
   }
-  return test.assert_eq(late.to_string(), early.to_string());
+  test.assert_eq(late.to_string(), early.to_string())
 }
 
 // A Qwen3 configuration in which each row of a matrix is a number of
@@ -593,7 +593,7 @@ function noise(count: i32, seed: i32): f32[] {
     state = (state * 1103 + 12345) % 65521;
     out = out.append((state as f32 / 65521.0f32 - 0.5f32) * 0.5f32);
   }
-  return out;
+  out
 }
 
 // A model of `BLOCK_CONFIG`. Each matrix has its values in blocks when
@@ -701,7 +701,7 @@ function test_blocks(): test.TestOutcome {
       return test.fail("the step " + n.to_string() + " is " + off.to_string() + " from the forward pass");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A model without tied embeddings reads the matrix of its scores, and
@@ -724,13 +724,13 @@ function test_not_tied(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  return test.assert_eq(lines.join("\n"), "false\ndecoder: the weights have no tensor lm_head.weight\ndecoder: the weights have no tensor other.embed_tokens.weight");
+  test.assert_eq(lines.join("\n"), "false\ndecoder: the weights have no tensor lm_head.weight\ndecoder: the weights have no tensor other.embed_tokens.weight")
 }
 
 // A copy of the first `count` values of `x`.
 function rows_of(x: [f32], count: i32): f32[] {
   let out: f32[] = [];
-  return out.concat(x[0:count]);
+  out.concat(x[0:count])
 }
 
 // The error of the rows `x` for a cache of 4 tokens.
@@ -738,10 +738,10 @@ function rows_fault(m: decoder.Model, own x: f32[]): string {
   let Ok(c) = m.cache(4) else {
     return "there is no cache";
   };
-  return match m.advance_rows(c, x) {
+  match m.advance_rows(c, x) {
     Ok(_) => "rows that run",
     Err(e) => e.message(),
-  };
+  }
 }
 
 // The rows of the embeddings give the scores of their tokens, and rows
@@ -773,7 +773,7 @@ function test_rows(): test.TestOutcome {
   for count in [25, 0, x.len()] {
     lines = lines.append(rows_fault(m, rows_of(x, count)));
   }
-  return test.assert_eq(lines.join("\n"), "0\n9\ndecoder: tensor: advance_rows: the values are not whole rows of the model\ndecoder: there are no tokens\ndecoder: there are more tokens than the longest context");
+  test.assert_eq(lines.join("\n"), "0\n9\ndecoder: tensor: advance_rows: the values are not whole rows of the model\ndecoder: there are no tokens\ndecoder: there are more tokens than the longest context")
 }
 
 function main(): i32 {
@@ -796,5 +796,5 @@ function main(): i32 {
   r = r.it("a model with matrices of blocks", test_blocks);
   r = r.it("a model without tied embeddings reads the matrix of its scores", test_not_tied);
   r = r.it("rows of embeddings in the place of tokens", test_rows);
-  return r.finish();
+  r.finish()
 }

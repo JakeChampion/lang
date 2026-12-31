@@ -3,5 +3,5 @@ function __fern_reader_close(fd: i32): Result[(), IoError] {
   if r < 0 {
     return Err(__fern_io_error(-r, ""));
   }
-  return Ok(());
+  Ok(())
 }

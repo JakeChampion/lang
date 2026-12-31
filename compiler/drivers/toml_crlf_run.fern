@@ -11,7 +11,7 @@ function render_manifest(label: string, src: string): string {
   for j in 0..m.members.len() {
     out = out + label + " member " + m.members[j] + "\n";
   }
-  return out;
+  out
 }
 
 function render_lock(label: string, src: string): string {
@@ -20,11 +20,11 @@ function render_lock(label: string, src: string): string {
   for i in 0..es.len() {
     out = out + label + " entry " + es[i].name + " version=" + es[i].version + " path=" + es[i].path + " hash=" + es[i].hash + "\n";
   }
-  return out;
+  out
 }
 
 function crlf(s: string): string {
-  return s.replace("\n", "\r\n");
+  s.replace("\n", "\r\n")
 }
 
 function main(): i32 {
@@ -54,5 +54,5 @@ function main(): i32 {
   out += render_lock("LF  ", lock);
   out += render_lock("CRLF", crlf(lock));
   write(out);
-  return 0;
+  0
 }

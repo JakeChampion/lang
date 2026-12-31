@@ -232,7 +232,7 @@ function collection(e: jni.Env, c: bindings.Classes, dir: string): Result[bindin
   if AUDIO_FOLDERS.contains(top) {
     return c.media_store_audio_media.get_content_uri(e, "external");
   }
-  return c.media_store_files.get_content_uri(e, "external");
+  c.media_store_files.get_content_uri(e, "external")
 }
 
 function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, uri: bindings.Uri, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -242,7 +242,7 @@ function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolve
   }
   let result = write_parts(e, c, out, bytes);
   c.output_stream.close(e, out)?;
-  return result;
+  result
 }
 
 // Gives the content URI of the new file, or a null URI when Android does not
@@ -265,7 +265,7 @@ function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResol
     return Ok(uri);
   }
   let removed = c.content_resolver.delete(e, resolver, uri, None, jni.Object { ref: 0 as usize })?;
-  return Ok(none);
+  Ok(none)
 }
 
 function add(e: jni.Env, context: bindings.Context, name: string, mime: string, dir: string, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -273,7 +273,7 @@ function add(e: jni.Env, context: bindings.Context, name: string, mime: string, 
   defer c.release(e);
   let resolver = resolver_of(e, c, context)?;
   let uri = insert(e, c, resolver, name, mime, dir, bytes)?;
-  return Ok(!uri.is_null());
+  Ok(!uri.is_null())
 }
 
 pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
@@ -281,7 +281,7 @@ pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: s
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return add(e, bindings.Context { ref: context }, name, mime, dir, bytes).unwrap_or(false);
+  add(e, bindings.Context { ref: context }, name, mime, dir, bytes).unwrap_or(false)
 }
 
 function send(e: jni.Env, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -301,7 +301,7 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
     return Ok(false);
   }
   c.activity.start_activity(e, activity, chooser)?;
-  return Ok(true);
+  Ok(true)
 }
 
 pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [u8]): bool {
@@ -310,6 +310,6 @@ pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return send(e, bindings.Activity { ref: android.activity_object(ctx) }, name, mime, dir, bytes).unwrap_or(false);
+  send(e, bindings.Activity { ref: android.activity_object(ctx) }, name, mime, dir, bytes).unwrap_or(false)
 }
 ```

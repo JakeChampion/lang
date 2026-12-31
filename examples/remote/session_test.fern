@@ -8,7 +8,7 @@ function fill(v: i32): u8[] {
   for k in 0..session.KEY_LEN {
     out = out.append((v + k & 255) as u8);
   }
-  return out;
+  out
 }
 
 function id(v: i32): session.Identity {
@@ -16,21 +16,21 @@ function id(v: i32): session.Identity {
     eprint("no identity");
     exit(1);
   };
-  return i;
+  i
 }
 
 function records(stream: [u8]): u8[][] {
   let Ok((_, out)) = record.deframer().feed(stream) else {
     return [];
   };
-  return out;
+  out
 }
 
 function why[T](r: Result[T, session.SessionError]): string {
-  return match r {
+  match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
-  };
+  }
 }
 
 // Runs the handshake between the two sides. The result is the two channels,
@@ -75,7 +75,7 @@ function shake(own client: session.Opening, own host: session.Opening): Result[(
   let Ok(hc) = h.finish() else {
     return Err("host finish");
   };
-  return Ok((cc, hc));
+  Ok((cc, hc))
 }
 
 function pair(client_secret: [u8], host_secret: [u8]): Result[(session.Channel, session.Channel), string] {
@@ -85,7 +85,7 @@ function pair(client_secret: [u8], host_secret: [u8]): Result[(session.Channel, 
   let Ok(h) = session.host_pair(id(2), host_secret) else {
     return Err("host setup");
   };
-  return shake(c, h);
+  shake(c, h)
 }
 
 function known(client: i32, host_key: [u8], pins: [u8[]]): Result[(session.Channel, session.Channel), string] {
@@ -95,25 +95,25 @@ function known(client: i32, host_key: [u8], pins: [u8[]]): Result[(session.Chann
   let Ok(h) = session.host_known(id(2), pins) else {
     return Err("host setup");
   };
-  return shake(c, h);
+  shake(c, h)
 }
 
 function refusal(r: Result[(session.Channel, session.Channel), string]): string {
-  return match r {
+  match r {
     Ok(_) => "accepted",
     Err(e) => e,
-  };
+  }
 }
 
 function test_a_pairing_gives_each_side_the_key_of_the_other(): test.TestOutcome {
   let Ok((c, h)) = pair(fill(100), fill(100)) else {
     return test.fail("no pairing");
   };
-  return test.assert_eq(c.peer == id(2).public_key && h.peer == id(1).public_key && c.peer != h.peer, true);
+  test.assert_eq(c.peer == id(2).public_key && h.peer == id(1).public_key && c.peer != h.peer, true)
 }
 
 function test_a_wrong_secret_is_refused(): test.TestOutcome {
-  return test.assert_eq(refusal(pair(fill(100), fill(101))), "host: remote: handshake: a message is not valid");
+  test.assert_eq(refusal(pair(fill(100), fill(101))), "host: remote: handshake: a message is not valid")
 }
 
 function test_messages_go_in_the_two_directions(): test.TestOutcome {
@@ -132,7 +132,7 @@ function test_messages_go_in_the_two_directions(): test.TestOutcome {
   let Ok((_, got_down)) = c1.open(records(down)[0]) else {
     return test.fail("client open");
   };
-  return test.assert_eq(got_up.unwrap_or([]) == [1u8, 2u8, 3u8] && got_down.unwrap_or([]) == [9u8] && records(up).len() == 1, true);
+  test.assert_eq(got_up.unwrap_or([]) == [1u8, 2u8, 3u8] && got_down.unwrap_or([]) == [9u8] && records(up).len() == 1, true)
 }
 
 function test_a_long_message_goes_in_fragments(): test.TestOutcome {
@@ -159,7 +159,7 @@ function test_a_long_message_goes_in_fragments(): test.TestOutcome {
       whole = m;
     }
   }
-  return test.assert_eq(parts.len().to_string() + " " + done.to_string() + " " + (whole == message).to_string(), "4 1 true");
+  test.assert_eq(parts.len().to_string() + " " + done.to_string() + " " + (whole == message).to_string(), "4 1 true")
 }
 
 function test_a_changed_or_repeated_record_is_refused(): test.TestOutcome {
@@ -191,24 +191,24 @@ function test_a_changed_or_repeated_record_is_refused(): test.TestOutcome {
   };
   let twice = why(h3.open(records(once)[0]));
   let want = "remote: record: the record is not valid";
-  return test.assert_eq(changed + "|" + order + "|" + twice, want + "|" + want + "|" + want);
+  test.assert_eq(changed + "|" + order + "|" + twice, want + "|" + want + "|" + want)
 }
 
 function test_a_known_client_connects(): test.TestOutcome {
   let Ok((c, h)) = known(1, id(2).public_key, [id(7).public_key, id(1).public_key]) else {
     return test.fail("no session");
   };
-  return test.assert_eq(c.peer == id(2).public_key && h.peer == id(1).public_key, true);
+  test.assert_eq(c.peer == id(2).public_key && h.peer == id(1).public_key, true)
 }
 
 function test_an_unknown_client_is_refused(): test.TestOutcome {
   let none: u8[][] = [];
   let got = refusal(known(1, id(2).public_key, [id(7).public_key])) + "|" + refusal(known(1, id(2).public_key, none));
-  return test.assert_eq(got, "host: remote: the host does not know this client|host: remote: the host does not know this client");
+  test.assert_eq(got, "host: remote: the host does not know this client|host: remote: the host does not know this client")
 }
 
 function test_a_wrong_host_key_is_refused(): test.TestOutcome {
-  return test.assert_eq(refusal(known(1, id(3).public_key, [id(1).public_key])), "host: remote: handshake: a message is not valid");
+  test.assert_eq(refusal(known(1, id(3).public_key, [id(1).public_key])), "host: remote: handshake: a message is not valid")
 }
 
 function test_the_first_record_is_checked(): test.TestOutcome {
@@ -216,7 +216,7 @@ function test_the_first_record_is_checked(): test.TestOutcome {
   let ok = why(session.kind_of(pair_kind[0])) + "|" + why(session.kind_of([session.KNOWN]));
   let bad = why(session.kind_of([])) + "|" + why(session.kind_of([0u8])) + "|" + why(session.kind_of([3u8])) + "|" + why(session.kind_of([1u8, 1u8]));
   let want = "remote: the first record is not a kind of handshake";
-  return test.assert_eq(ok + "|" + bad, "accepted|accepted|" + want + "|" + want + "|" + want + "|" + want);
+  test.assert_eq(ok + "|" + bad, "accepted|accepted|" + want + "|" + want + "|" + want + "|" + want)
 }
 
 function test_bad_keys_and_turns_are_refused(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_bad_keys_and_turns_are_refused(): test.TestOutcome {
   let turns = why(h.write()) + "|" + why(c.read([1u8]));
   let key = "remote: a key or a pairing secret is not valid";
   let turn = "remote: the handshake message is out of turn";
-  return test.assert_eq(keys + "|" + turns, key + "|" + key + "|" + key + "|" + turn + "|" + turn);
+  test.assert_eq(keys + "|" + turns, key + "|" + key + "|" + key + "|" + turn + "|" + turn)
 }
 
 function main(): i32 {
@@ -246,5 +246,5 @@ function main(): i32 {
   r = r.it("a wrong host key is refused", test_a_wrong_host_key_is_refused);
   r = r.it("the first record is checked", test_the_first_record_is_checked);
   r = r.it("bad keys and messages out of turn are refused", test_bad_keys_and_turns_are_refused);
-  return r.finish();
+  r.finish()
 }

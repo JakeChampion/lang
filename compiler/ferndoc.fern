@@ -18,7 +18,7 @@ pub struct DocDecl {
 pub struct TakeResult { doc: string, cursor: i32 }
 
 function own(v: string): string {
-  return v;
+  v
 }
 
 function run_end(cs: lexer.Comment[], start: i32): i32 {
@@ -26,7 +26,7 @@ function run_end(cs: lexer.Comment[], start: i32): i32 {
   while e + 1 < cs.len() && cs[e + 1].line == cs[e].line + 1 {
     e += 1;
   }
-  return e;
+  e
 }
 
 function join_run(cs: lexer.Comment[], start: i32, end: i32): string {
@@ -37,7 +37,7 @@ function join_run(cs: lexer.Comment[], start: i32, end: i32): string {
     }
     out += cs[i].text.trim();
   }
-  return out;
+  out
 }
 
 pub function take_doc(cs: lexer.Comment[], cursor: i32, decl_line: i32): TakeResult {
@@ -56,7 +56,7 @@ pub function take_doc(cs: lexer.Comment[], cursor: i32, decl_line: i32): TakeRes
   if cs[e].line != decl_line - 1 {
     return TakeResult { doc: "", cursor: cur };
   }
-  return TakeResult { doc: join_run(cs, cur, e), cursor: e + 1 };
+  TakeResult { doc: join_run(cs, cur, e), cursor: e + 1 }
 }
 
 pub function module_intro(cs: lexer.Comment[], first_decl_line: i32): string {
@@ -86,15 +86,15 @@ pub function module_intro(cs: lexer.Comment[], first_decl_line: i32): string {
     }
     out += cs[j].text.trim();
   }
-  return out;
+  out
 }
 
 pub function module_summary(intro: string): string {
-  return docsummary.summary(intro);
+  docsummary.summary(intro)
 }
 
 function quote(s: string): string {
-  return docsummary.quote(s);
+  docsummary.quote(s)
 }
 
 // The structs and enums of a module that are not public. A function on
@@ -111,7 +111,7 @@ function private_types(mod: ast.Module): string[] {
       out = out.append(ed.name);
     }
   }
-  return out;
+  out
 }
 
 function on_private_type(fd: ast.FuncDecl, private: string[]): bool {
@@ -119,7 +119,7 @@ function on_private_type(fd: ast.FuncDecl, private: string[]): bool {
     return false;
   }
   let name = fd.receiver_type.split("[")[0];
-  return util.has_str(private, name);
+  util.has_str(private, name)
 }
 
 pub function public_decls(mod: ast.Module): DocDecl[] {
@@ -153,11 +153,11 @@ pub function public_decls(mod: ast.Module): DocDecl[] {
       out = insert_sorted(out, DocDecl { kind: "trait", name: td.name, line: td.line, col: td.col, index: di, doc: "" });
     }
   }
-  return out;
+  out
 }
 
 function starts_with_dunder(name: string): bool {
-  return name.len() >= 2 && name[0] as i32 == 95 && name[1] as i32 == 95;
+  name.len() >= 2 && name[0] as i32 == 95 && name[1] as i32 == 95
 }
 
 function insert_sorted(own xs: DocDecl[], d: DocDecl): DocDecl[] {
@@ -176,14 +176,14 @@ function insert_sorted(own xs: DocDecl[], d: DocDecl): DocDecl[] {
   if !placed {
     out = out.append(d);
   }
-  return out;
+  out
 }
 
 function before(a: DocDecl, b: DocDecl): bool {
   if a.line != b.line {
     return a.line < b.line;
   }
-  return a.col < b.col;
+  a.col < b.col
 }
 
 pub function first_decl_line(mod: ast.Module): i32 {
@@ -200,7 +200,7 @@ pub function first_decl_line(mod: ast.Module): i32 {
   for tdi in 0..mod.trait_decls.len() {
     min = min_line(min, mod.trait_decls[tdi].line);
   }
-  return min;
+  min
 }
 
 function min_line(min: i32, line: i32): i32 {
@@ -210,7 +210,7 @@ function min_line(min: i32, line: i32): i32 {
   if min == 0 || line < min {
     return line;
   }
-  return min;
+  min
 }
 
 // The first line of a declaration, counting the attribute lines, such as
@@ -220,7 +220,7 @@ function head_line(lines: string[], line: i32): i32 {
   while h > 1 && h - 2 < lines.len() && lines[h - 2].trim().starts_with("@") {
     h -= 1;
   }
-  return h;
+  h
 }
 
 pub function associate(cs: lexer.Comment[], decls: DocDecl[], src: string): DocDecl[] {
@@ -232,7 +232,7 @@ pub function associate(cs: lexer.Comment[], decls: DocDecl[], src: string): DocD
     cursor = t.cursor;
     out = out.append(DocDecl { ...decls[i], doc: t.doc });
   }
-  return out;
+  out
 }
 
 pub struct DocModule { intro: string, decls: DocDecl[] }
@@ -241,17 +241,17 @@ pub function docs_of(src: string): DocModule {
   let lr = lexer.tokenize_full(src);
   let mod = parser.parse_module_verbatim(lr.tokens).pmod;
   let decls = public_decls(mod);
-  return DocModule {
+  DocModule {
     intro: module_intro(lr.comments, first_decl_line(mod)),
     decls: associate(lr.comments, decls, src),
-  };
+  }
 }
 
 function type_str(t: string): string {
   if t.len() == 0 {
     return "?";
   }
-  return t;
+  t
 }
 
 function param_type_str(p: ast.ParamDecl): string {
@@ -262,7 +262,7 @@ function param_type_str(p: ast.ParamDecl): string {
   if p.fn_ret.len() == 0 {
     return out + ") => ()";
   }
-  return out + ") => " + p.fn_ret;
+  out + ") => " + p.fn_ret
 }
 
 function join_plus(names: string[]): string {
@@ -273,7 +273,7 @@ function join_plus(names: string[]): string {
     }
     out += n;
   }
-  return out;
+  out
 }
 
 pub function join_type_params(tps: string[]): string {
@@ -287,19 +287,19 @@ pub function join_type_params(tps: string[]): string {
     }
     out += tps[i];
   }
-  return out + "]";
+  out + "]"
 }
 
 function doc_block(doc: string): string {
   if doc.len() == 0 {
     return "";
   }
-  return doc + "\n\n";
+  doc + "\n\n"
 }
 
 function receiver_clause(fd: ast.FuncDecl, recv: string): string {
   let own = if fd.receiver_own { "own " } else { "" };
-  return "(" + own + fd.receiver_name + ": " + recv + ") ";
+  "(" + own + fd.receiver_name + ": " + recv + ") "
 }
 
 function render_func(fd: ast.FuncDecl, doc: string): string {
@@ -324,7 +324,7 @@ function render_func(fd: ast.FuncDecl, doc: string): string {
     out = out + fd.params[i].name + ": " + param_type_str(fd.params[i]);
   }
   out = out + "): " + type_str(fd.ret_type) + printer.contract_text(fd.body) + "\n```\n\n";
-  return out + doc_block(doc);
+  out + doc_block(doc)
 }
 
 function render_const(fd: ast.FuncDecl, doc: string): string {
@@ -332,7 +332,7 @@ function render_const(fd: ast.FuncDecl, doc: string): string {
   if fd.ret_type.len() > 0 {
     out = out + ": " + fd.ret_type;
   }
-  return out + "\n```\n\n" + doc_block(doc);
+  out + "\n```\n\n" + doc_block(doc)
 }
 
 function render_struct(sd: ast.StructDecl, doc: string): string {
@@ -344,7 +344,7 @@ function render_struct(sd: ast.StructDecl, doc: string): string {
     }
     out = out + sd.fields[i].name + ": " + type_str(sd.fields[i].type_name);
   }
-  return out + " }\n```\n\n" + doc_block(doc);
+  out + " }\n```\n\n" + doc_block(doc)
 }
 
 function variant_payloads(enum_name: string, variant: string, structs: ast.StructDecl[]): string {
@@ -364,7 +364,7 @@ function variant_payloads(enum_name: string, variant: string, structs: ast.Struc
       return out + ")";
     }
   }
-  return "";
+  ""
 }
 
 function render_enum(ed: ast.EnumDecl, structs: ast.StructDecl[], doc: string): string {
@@ -374,7 +374,7 @@ function render_enum(ed: ast.EnumDecl, structs: ast.StructDecl[], doc: string): 
     out = out + "    " + ed.variant_names[v]
       + variant_payloads(ed.name, ed.variant_names[v], structs) + ",\n";
   }
-  return out + "}\n```\n\n" + doc_block(doc);
+  out + "}\n```\n\n" + doc_block(doc)
 }
 
 function render_trait(td: ast.TraitDecl, doc: string): string {
@@ -398,14 +398,14 @@ function render_trait(td: ast.TraitDecl, doc: string): string {
     }
     out = out + "): " + type_str(md.ret_type) + ";\n";
   }
-  return out + "}\n```\n\n" + doc_block(doc);
+  out + "}\n```\n\n" + doc_block(doc)
 }
 
 function trait_label(im: ast.ImplInfo): string {
   if im.trait_spelling.len() > 0 {
     return im.trait_spelling;
   }
-  return im.trait_name;
+  im.trait_name
 }
 
 function render_impls(impls: ast.ImplInfo[]): string {
@@ -428,7 +428,7 @@ function render_impls(impls: ast.ImplInfo[]): string {
   for t in 0..order.len() {
     out = out + "| `" + order[t] + "` | `" + cells[t] + "` |\n";
   }
-  return out + "\n";
+  out + "\n"
 }
 
 // Where -doc-source links each declaration: the template, in which {path}
@@ -437,7 +437,7 @@ function render_impls(impls: ast.ImplInfo[]): string {
 pub struct SourceLinks { template: string, path: string, map: util.LineMap }
 
 pub function no_source_links(): SourceLinks {
-  return SourceLinks { template: "", path: "", map: util.no_line_map() };
+  SourceLinks { template: "", path: "", map: util.no_line_map() }
 }
 
 function source_link(links: SourceLinks, line: i32): string {
@@ -450,7 +450,7 @@ function source_link(links: SourceLinks, line: i32): string {
     return "";
   }
   let url = links.template.replace("{path}", links.path).replace("{line}", doc_line.to_string());
-  return "[Source](" + url + ")\n\n";
+  "[Source](" + url + ")\n\n"
 }
 
 pub function render_page(src: string, mod_path: string, links: SourceLinks): string {
@@ -487,5 +487,5 @@ pub function render_page(src: string, mod_path: string, links: SourceLinks): str
     }
     out += source_link(links, d.line);
   }
-  return out + render_impls(mod.impls);
+  out + render_impls(mod.impls)
 }

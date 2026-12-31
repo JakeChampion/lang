@@ -27,12 +27,12 @@ pub function direct_search_status(state: DirectDiscovery, grouped: bool, peers: 
   if peers > 0 {
     return "tap the other phone to invite it";
   }
-  return match state {
+  match state {
     PermissionNeeded => "allow nearby discovery in app settings",
     Unavailable => "could not start Wi-Fi Direct",
     RequestFailed => "could not search for nearby phones",
     _ => "no nearby phones yet",
-  };
+  }
 }
 
 // A successful connect call submits the request. The group event confirms the connection.
@@ -40,7 +40,7 @@ pub function invitation_notice(name: string, requested: bool): string {
   if requested {
     return "inviting " + name + ": accept on the other phone";
   }
-  return "could not invite " + name + ": tap to try again";
+  "could not invite " + name + ": tap to try again"
 }
 
 pub struct View {
@@ -85,7 +85,7 @@ pub function accent(label: string): i32 {
   if label == "WAIT" || label == "WAITING" {
     return look.muted();
   }
-  return look.outline();
+  look.outline()
 }
 
 // The scale of the smaller text: the status, the notice and the help lines.
@@ -93,7 +93,7 @@ function small_scale(sc: i32): i32 {
   if sc * 3 / 4 < 1 {
     return 1;
   }
-  return sc * 3 / 4;
+  sc * 3 / 4
 }
 
 // The largest scale up to `cap` at which `text` fits in `w` pixels.
@@ -102,7 +102,7 @@ pub function fit_scale(text: string, w: i32, cap: i32): i32 {
   while sc > 1 && draw.text_width(text, sc) > w {
     sc -= 1;
   }
-  return sc;
+  sc
 }
 
 pub function render(f: draw.Frame, v: View): () {
@@ -186,7 +186,7 @@ function peer_label(name: string, width: i32): string {
   for _ in 0..cells - dots {
     end += utf8.decode_at(name, end).unwrap_or((0, 1)).1;
   }
-  return name.take(end) + ".".repeat(dots);
+  name.take(end) + ".".repeat(dots)
 }
 
 // The Wi-Fi Direct peers, one card each.
@@ -309,7 +309,7 @@ function imin(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 // The name and the help of one mode in its card. Each help line has the
@@ -357,7 +357,7 @@ pub function host_field_text(name: string, width: i32): string {
     return "";
   }
   let start = (name.len() - cells + 1).max(0);
-  return slice_unchecked(name, start, name.len()).to_owned() + "_";
+  slice_unchecked(name, start, name.len()).to_owned() + "_"
 }
 
 // The field with the name of the server, the button that opens the keyboard

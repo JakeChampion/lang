@@ -22,7 +22,7 @@ pub function decoder(n: i32, channels: i32, defer_plans: bool = false): Result[D
     plans = plans.append(if defer_plans { packed_transform.deferred(n >> shift) } else { packed_transform.plan(n >> shift) });
   }
   let output = __alloc_u8(4 * n * channels);
-  return Ok(Decoder { block_size: n, channels: channels, last_size: 0, seed: 1234567u32, plans: plans, lap: __alloc_u8(2 * n * channels), coefs: __alloc_u8(4 * n), re: __alloc_u8(2 * n), im: __alloc_u8(2 * n), temp: __alloc_u8(4 * n), samples: __alloc_u8(4 * n), output: output, zero_samples: output, lap_zero: true });
+  Ok(Decoder { block_size: n, channels: channels, last_size: 0, seed: 1234567u32, plans: plans, lap: __alloc_u8(2 * n * channels), coefs: __alloc_u8(4 * n), re: __alloc_u8(2 * n), im: __alloc_u8(2 * n), temp: __alloc_u8(4 * n), samples: __alloc_u8(4 * n), output: output, zero_samples: output, lap_zero: true })
 }
 
 @inline
@@ -32,7 +32,7 @@ function unique(own bytes: u8[]): u8[] {
       bytes = __send_copy(bytes);
     }
   }
-  return bytes;
+  bytes
 }
 
 @inline
@@ -208,7 +208,7 @@ pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[B
       }
     }
   }
-  return Ok(Block { state: Decoder { block_size: n, channels: channels, last_size: last, seed: r.seed, plans: plans, lap: lap, coefs: coefs, re: re, im: im, temp: temp, samples: samples, output: output, zero_samples: zero_samples, lap_zero: silent }, samples: output, next_byte: (r.pos + 1) / 2, silent: false });
+  Ok(Block { state: Decoder { block_size: n, channels: channels, last_size: last, seed: r.seed, plans: plans, lap: lap, coefs: coefs, re: re, im: im, temp: temp, samples: samples, output: output, zero_samples: zero_samples, lap_zero: silent }, samples: output, next_byte: (r.pos + 1) / 2, silent: false })
 }
 
 // The destination has samples.len() writable bytes. The input contains scaled planar floats.
@@ -270,7 +270,7 @@ pub unsafe function store_float_samples(destination: usize, samples: u8[], chann
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // The caller provides one writable output span for the validated sample buffer.
@@ -315,7 +315,7 @@ unsafe function store_pcm_group[const CONFIG: i32](destination: usize, first_add
       out += (bits / 4) as usize;
     }
   }
-  return valid;
+  valid
 }
 
 @inline
@@ -382,7 +382,7 @@ unsafe function store_pcm_narrow[const CONFIG: i32](destination: usize, samples:
       out += (if stereo { bits } else { bits / 2 }) as usize;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // Four PCM24 samples share three stores. Reconstruction retains double precision.
@@ -427,7 +427,7 @@ unsafe function store_pcm24_tiled[const CONFIG: i32](destination: usize, samples
   if valid != 3 {
     return Err("nonfinite output sample");
   }
-  return Ok(());
+  Ok(())
 }
 
 unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]): Result[(), string] {
@@ -483,7 +483,7 @@ unsafe function store_pcm[const CONFIG: i32](destination: usize, samples: u8[]):
   if valid != 3 {
     return Err("nonfinite output sample");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function write_samples(own out: u8[], at: i32, samples: u8[], channels: i32, bits: i32): Result[u8[], string] {
@@ -550,5 +550,5 @@ pub function write_samples(own out: u8[], at: i32, samples: u8[], channels: i32,
       }
     }
   }
-  return audio.write_samples(out, at, floats, bits);
+  audio.write_samples(out, at, floats, bits)
 }

@@ -4,54 +4,54 @@ import "std/option";
 function test_is_some_is_none(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let n: Option[i32] = None;
-  return test.assert_true(s.is_some() && !s.is_none() && n.is_none() && !n.is_some());
+  test.assert_true(s.is_some() && !s.is_none() && n.is_none() && !n.is_some())
 }
 
 function test_unwrap_or(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let n: Option[i32] = None;
-  return test.assert_true(s.unwrap_or(0) == 5 && n.unwrap_or(42) == 42);
+  test.assert_true(s.unwrap_or(0) == 5 && n.unwrap_or(42) == 42)
 }
 
 function test_unwrap_or_else(): test.TestOutcome {
   let n: Option[i32] = None;
-  return test.assert_eq(n.unwrap_or_else((): i32 => 7), 7);
+  test.assert_eq(n.unwrap_or_else((): i32 => 7), 7)
 }
 
 function test_map(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let m = s.map((x: i32): i32 => x * 2);
-  return test.assert_eq(m.unwrap_or(0), 10);
+  test.assert_eq(m.unwrap_or(0), 10)
 }
 
 function test_map_none(): test.TestOutcome {
   let n: Option[i32] = None;
   let m = n.map((x: i32): i32 => x * 2);
-  return test.assert_eq(m.unwrap_or(-1), -1);
+  test.assert_eq(m.unwrap_or(-1), -1)
 }
 
 function test_and_then(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let r = s.and_then((x: i32): Option[i32] => Some(x + 1));
-  return test.assert_eq(r.unwrap_or(0), 6);
+  test.assert_eq(r.unwrap_or(0), 6)
 }
 
 function test_or_else(): test.TestOutcome {
   let n: Option[i32] = None;
   let r = n.or_else((): Option[i32] => Some(9));
-  return test.assert_eq(r.unwrap_or(0), 9);
+  test.assert_eq(r.unwrap_or(0), 9)
 }
 
 function test_filter_keep(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let r = s.filter((x: i32): bool => x > 3);
-  return test.assert_eq(r.unwrap_or(0), 5);
+  test.assert_eq(r.unwrap_or(0), 5)
 }
 
 function test_filter_drop(): test.TestOutcome {
   let s: Option[i32] = Some(2);
   let r = s.filter((x: i32): bool => x > 3);
-  return test.assert_true(r.is_none());
+  test.assert_true(r.is_none())
 }
 
 function test_map_or(): test.TestOutcome {
@@ -59,24 +59,24 @@ function test_map_or(): test.TestOutcome {
   let n: Option[i32] = None;
   let a = s.map_or(0, (x: i32): i32 => x * 10);
   let b = n.map_or(0, (x: i32): i32 => x * 10);
-  return test.assert_true(a == 50 && b == 0);
+  test.assert_true(a == 50 && b == 0)
 }
 
 function test_is_some_and(): test.TestOutcome {
   let s: Option[i32] = Some(5);
-  return test.assert_true(s.is_some_and((x: i32): bool => x > 3));
+  test.assert_true(s.is_some_and((x: i32): bool => x > 3))
 }
 
 function test_or(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let n: Option[i32] = None;
-  return test.assert_true(s.or(Some(9)).unwrap_or(0) == 5 && n.or(Some(9)).unwrap_or(0) == 9);
+  test.assert_true(s.or(Some(9)).unwrap_or(0) == 5 && n.or(Some(9)).unwrap_or(0) == 9)
 }
 
 function test_and(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let n: Option[i32] = None;
-  return test.assert_true(s.and(Some(9)).unwrap_or(0) == 9 && n.and(Some(9)).is_none());
+  test.assert_true(s.and(Some(9)).unwrap_or(0) == 9 && n.and(Some(9)).is_none())
 }
 
 function test_ok_or(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_map_or_else(): test.TestOutcome {
   let n: Option[i32] = None;
   let a: i32 = s.map_or_else((): i32 => 0, (x: i32): i32 => x + 1);
   let b: i32 = n.map_or_else((): i32 => 0, (x: i32): i32 => x + 1);
-  return test.assert_true(a == 6 && b == 0);
+  test.assert_true(a == 6 && b == 0)
 }
 
 function test_zip(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_zip(): test.TestOutcome {
       return test.fail("expected Some pair");
     }
   }
-  return test.assert_true(a.zip(n).is_none() && n.zip(a).is_none());
+  test.assert_true(a.zip(n).is_none() && n.zip(a).is_none())
 }
 
 function test_unzip(): test.TestOutcome {
@@ -139,30 +139,30 @@ function test_unzip(): test.TestOutcome {
   }
   let none: Option[(i32, string)] = None;
   let na: (Option[i32], Option[string]) = none.unzip();
-  return test.assert_true(na.0.is_none() && na.1.is_none());
+  test.assert_true(na.0.is_none() && na.1.is_none())
 }
 
 function test_xor(): test.TestOutcome {
   let s: Option[i32] = Some(5);
   let t: Option[i32] = Some(9);
   let n: Option[i32] = None;
-  return test.assert_true(
+  test.assert_true(
     s.xor(n).unwrap_or(0) == 5
       && n.xor(s).unwrap_or(0) == 5
       && s.xor(t).is_none()
       && n.xor(n).is_none(),
-  );
+  )
 }
 
 function test_flatten(): test.TestOutcome {
   let s: Option[Option[i32]] = Some(Some(7));
   let inner_none: Option[Option[i32]] = Some(None);
   let outer_none: Option[Option[i32]] = None;
-  return test.assert_true(
+  test.assert_true(
     s.flatten().unwrap_or(0) == 7
       && inner_none.flatten().is_none()
       && outer_none.flatten().is_none(),
-  );
+  )
 }
 
 function main(): i32 {
@@ -187,5 +187,5 @@ function main(): i32 {
   r = r.it("unzip", test_unzip);
   r = r.it("xor", test_xor);
   r = r.it("flatten", test_flatten);
-  return r.finish();
+  r.finish()
 }

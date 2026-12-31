@@ -11,30 +11,30 @@ import "./agenda";
 import "./tools";
 
 function extra(e: intents.Extra): string {
-  return match e {
+  match e {
     intents.Text(name, value) => name + "=" + value,
     intents.Whole(name, value) => name + "=" + value.to_string(),
     intents.Long(name, value) => name + "=" + value.to_string(),
     intents.Flag(name, value) => name + "=" + value.to_string(),
-  };
+  }
 }
 
 // The intent of the function `name` with the argument `text` on one line.
 function intent(name: string, text: string): string {
-  return match actions.of(name, text) {
+  match actions.of(name, text) {
     Some(a) => a.action.replace("android.intent.action.", "") + " [" + a.uri + "] " + a.extras.map(extra).join(" ").replace("android.intent.extra.alarm.", ""),
     None => "none",
-  };
+  }
 }
 
 // The use of the call of `name` with the JSON arguments `arguments`, and
 // its line.
 function used(name: string, arguments: string): string {
   let calls = chat.calls("<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>");
-  return match tools.use_of(calls[0]) {
+  match tools.use_of(calls[0]) {
     Some(u) => u.text.replace("\n", "/") + " -> " + tools.label(u),
     None => "no use",
-  };
+  }
 }
 
 function test_timer(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_timer(): test.TestOutcome {
     "1 -> Timer: 1 minute",
     "no use",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_alarm(): test.TestOutcome {
@@ -90,13 +90,13 @@ function test_alarm(): test.TestOutcome {
     "none",
     "6:5 -> Alarm: 06:05",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_map(): test.TestOutcome {
   let got = [intent(actions.MAP, "Leeds station & café"), used(actions.MAP, "\"place\": \"Leeds station\"")];
   let want = ["VIEW [geo:0,0?q=Leeds%20station%20%26%20caf%C3%A9] ", "Leeds station -> Map: Leeds station"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_numbers(): test.TestOutcome {
@@ -126,7 +126,7 @@ function test_numbers(): test.TestOutcome {
     "/On my way -> Message: On my way",
     "no use",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // An event with a time is in the time zone of the device, and an event of
@@ -153,7 +153,7 @@ function test_event(): test.TestOutcome {
     "no use",
     "true",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_done(): test.TestOutcome {
@@ -179,7 +179,7 @@ function test_done(): test.TestOutcome {
     "12",
     "true",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function main(): i32 {
@@ -190,5 +190,5 @@ function main(): i32 {
   r = r.it("a call and a message take only a telephone number", test_numbers);
   r = r.it("a new event", test_event);
   r = r.it("the model reads what the phone did, and what it could not do", test_done);
-  return r.finish();
+  r.finish()
 }

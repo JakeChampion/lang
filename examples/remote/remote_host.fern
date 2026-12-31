@@ -28,7 +28,7 @@ const HEIGHT: i32 = 200;
 
 function usage(): i32 {
   eprint("usage: remote_host ADDRESS PORT KEY SECRET [SESSIONS [NAME [INTERFACE [CLIENTS]]]]");
-  return 2;
+  2
 }
 
 function main(): i32 {
@@ -82,11 +82,11 @@ function main(): i32 {
   }
   let format = frame.Format { width: WIDTH, height: HEIGHT };
   let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: name, iface: iface };
-  return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): () => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): () => {}, (client: u8[]): () => {
+  serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): () => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): () => {}, (client: u8[]): () => {
     if kept != "" {
       if let Err(why) = clients.add(kept, client) {
         eprint("remote_host: cannot write " + kept + ": " + why);
       }
     }
-  });
+  })
 }

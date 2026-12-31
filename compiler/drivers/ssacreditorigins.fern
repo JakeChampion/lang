@@ -38,7 +38,7 @@ function validate(sub: ircore.Sub): () {
 function selected(source: string, target: string): ircore.Sub {
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   validate(sub);
-  return sub;
+  sub
 }
 
 function keys(target: string): () {

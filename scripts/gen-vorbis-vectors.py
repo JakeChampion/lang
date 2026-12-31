@@ -118,7 +118,7 @@ def main():
     text += '// Float synthesis: ' + decoder + ', public API, container timestamps unset.\n'
     text += 'pub struct Vector { name: string, rate: i32, channels: i32, frames: i32, counts: string, identification: string, setup: string, packets: string, ogg: string, pcm: string }\n\n'
     smoke = text
-    text += 'pub function vectors(): Vector[] {\n  return [\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n'
     def freeze(name, rate, channels, encoded, values):
         nonlocal text, smoke
         if len(values) < 4 or [v[:7] for v in values[:3]] != [b'\x01vorbis', b'\x03vorbis', b'\x05vorbis']:
@@ -146,7 +146,7 @@ def main():
         row = f'Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {len(reference) // (4 * channels)}, counts: "{pack(counts)}", identification: "{pack(values[0])}", setup: "{pack(values[2])}", packets: "{pack(rows)}", ogg: "{pack(encoded)}", pcm: "{pack(reference)}" }}'
         text += '    ' + row + ',\n'
         if name == 'floor0-a8-o1-d1-r0':
-            smoke += 'pub function vector(): Vector {\n  return ' + row + ';\n}\n'
+            smoke += 'pub function vector(): Vector {\n  ' + row + '\n}\n'
         print(name, len(encoded), len(reference) // (4 * channels), len(values) - 3, hashlib.sha256(reference).hexdigest())
         if args.keep:
             args.keep.mkdir(parents=True, exist_ok=True)
@@ -167,7 +167,7 @@ def main():
     for amplitude, order, dimension, residue in [(8, 1, 1, 0), (16, 1, 1, 1), (8, 3, 2, 1), (8, 4, 3, 1), (8, 3, 2, 2)]:
         name = f'floor0-a{amplitude}-o{order}-d{dimension}-r{residue}'
         freeze(name, 44100, 1, b'', floor0_packets(amplitude, order, dimension, residue))
-    text += '  ];\n}\n'
+    text += '  ]\n}\n'
     for name, content in [('vorbis_vectors.fern', text), ('vorbis_smoke_vectors.fern', smoke)]:
         target = ROOT / 'tests/stdlib' / name
         if args.check:

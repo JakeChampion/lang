@@ -11,7 +11,7 @@ function hex8(v: i64): string {
   while s.len() < 8 {
     s = "0" + s;
   }
-  return s;
+  s
 }
 
 function bytes_of(s: string): u8[] {
@@ -19,14 +19,14 @@ function bytes_of(s: string): u8[] {
   for b in s.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function pad4(own b: u8[]): u8[] {
   while b.len() % 4 != 0 {
     b = b.append(0 as u8);
   }
-  return b;
+  b
 }
 
 // One newc entry with the inode 7, the uid 1000, the gid 100, two links and
@@ -39,15 +39,15 @@ function raw_entry(magic: string, name: string, mode: i64, data: u8[], check: i6
   for b in data {
     out = out.append(b);
   }
-  return pad4(out);
+  pad4(out)
 }
 
 function entry(name: string, mode: i64, data: string): u8[] {
-  return raw_entry("070701", name, mode, bytes_of(data), 0);
+  raw_entry("070701", name, mode, bytes_of(data), 0)
 }
 
 function trailer(): u8[] {
-  return entry("TRAILER!!!", 0, "");
+  entry("TRAILER!!!", 0, "")
 }
 
 function join(parts: u8[][]): u8[] {
@@ -57,20 +57,20 @@ function join(parts: u8[][]): u8[] {
       out = out.append(b);
     }
   }
-  return out;
+  out
 }
 
 // A directory, a file in it, a symbolic link to the file, and a file at the
 // root that a tool wrote with a leading "./".
 function sample(): u8[] {
-  return join([entry("etc", 0x41ed, ""), entry("etc/motd", 0x81a4, "hello from fern\n"), entry("motd", 0xa1ff, "etc/motd"), entry("./init", 0x81ed, "#!"), trailer()]);
+  join([entry("etc", 0x41ed, ""), entry("etc/motd", 0x81a4, "hello from fern\n"), entry("motd", 0xa1ff, "etc/motd"), entry("./init", 0x81ed, "#!"), trailer()])
 }
 
 function text(b: u8[]): string {
   let Ok(s) = utf8.from_bytes(b) else {
     return "<not UTF-8>";
   };
-  return s;
+  s
 }
 
 function test_fields(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_fields(): test.TestOutcome {
   let ok = e.name == "etc/motd" && e.inode == 7 as u32 && e.mode == 0x81a4 as u32 && e.uid == 1000 as u32
     && e.gid == 100 as u32 && e.links == 2 as u32 && e.mtime == 0x5f5e100 as u32 && e.size == 16
     && e.permissions() == 0x1a4 as u32;
-  return test.assert_eq(ok, true);
+  test.assert_eq(ok, true)
 }
 
 function test_kinds(): test.TestOutcome {
@@ -93,7 +93,7 @@ function test_kinds(): test.TestOutcome {
   };
   let es = a.entries;
   let kinds = es[0].is_dir() && !es[0].is_file() && es[1].is_file() && es[2].is_symlink() && !es[2].is_file();
-  return test.assert_eq(kinds, true);
+  test.assert_eq(kinds, true)
 }
 
 function test_read(): test.TestOutcome {
@@ -103,17 +103,17 @@ function test_read(): test.TestOutcome {
   let Some(link) = a.find("motd") else {
     return test.fail("no entry motd");
   };
-  return test.assert_eq(text(a.read(a.entries[1])) + "|" + text(a.read(link)), "hello from fern\n|etc/motd");
+  test.assert_eq(text(a.read(a.entries[1])) + "|" + text(a.read(link)), "hello from fern\n|etc/motd")
 }
 
 // A directory, a file, a symbolic link and an empty file.
 function items(): cpio.Item[] {
-  return [
+  [
     cpio.Item { name: "etc", mode: 0o40755 as u32, data: [] },
     cpio.Item { name: "etc/motd", mode: 0o100644 as u32, data: bytes_of("hello from fern\n") },
     cpio.Item { name: "motd", mode: 0o120777 as u32, data: bytes_of("etc/motd") },
     cpio.Item { name: "empty", mode: 0o100600 as u32, data: [] },
-  ];
+  ]
 }
 
 function test_write_round_trip(): test.TestOutcome {
@@ -124,14 +124,14 @@ function test_write_round_trip(): test.TestOutcome {
   for e in a.entries {
     got += e.name + " " + e.mode.to_string_radix(8) + " " + e.inode.to_string() + " " + e.size.to_string() + " " + text(a.read(e)) + "|";
   }
-  return test.assert_eq(got, "etc 40755 1 0 |etc/motd 100644 2 16 hello from fern\n|motd 120777 3 8 etc/motd|empty 100600 4 0 |");
+  test.assert_eq(got, "etc 40755 1 0 |etc/motd 100644 2 16 hello from fern\n|motd 120777 3 8 etc/motd|empty 100600 4 0 |")
 }
 
 function test_write_header(): test.TestOutcome {
   let b = cpio.write([cpio.Item { name: "a", mode: 0o100644 as u32, data: bytes_of("xyz") }]);
   let fields = hex8(1) + hex8(0o100644) + hex8(0) + hex8(0) + hex8(1) + hex8(0) + hex8(3) + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(2) + hex8(0);
   // The entry takes 116 bytes, and the trailer 124.
-  return test.assert_eq(text(array.slice(b, 0, 110)) + " " + b.len().to_string(), "070701" + fields + " 240");
+  test.assert_eq(text(array.slice(b, 0, 110)) + " " + b.len().to_string(), "070701" + fields + " 240")
 }
 
 function found(a: cpio.Archive, path: string): string {
@@ -151,7 +151,7 @@ function test_paths(): test.TestOutcome {
   };
   let r = found(a, "/etc/motd") + "|" + found(a, "./etc/motd") + "|" + found(a, "init") + "|" + found(a, "/init");
   r += "|" + found(a, "etc") + "|" + found(a, "motd") + "|" + found(a, "missing");
-  return test.assert_eq(r, "hello from fern\n|hello from fern\n|#!|#!|none|none|none");
+  test.assert_eq(r, "hello from fern\n|hello from fern\n|#!|#!|none|none|none")
 }
 
 function names(entries: cpio.Entry[]): string {
@@ -159,7 +159,7 @@ function names(entries: cpio.Entry[]): string {
   for e in entries {
     out += "[" + cpio.clean(e.name) + "]";
   }
-  return out;
+  out
 }
 
 function test_children(): test.TestOutcome {
@@ -168,19 +168,19 @@ function test_children(): test.TestOutcome {
   };
   let r = names(a.children("")) + "|" + names(a.children("/")) + "|" + names(a.children("/etc")) + "|" + names(a.children("etc/"));
   r += "|" + names(a.children("etc/ssl")) + "|" + names(a.children("init")) + "|" + names(a.children("missing"));
-  return test.assert_eq(r, "[etc][init]|[etc][init]|[etc/motd][etc/ssl]|[etc/motd][etc/ssl]|[etc/ssl/cert]||");
+  test.assert_eq(r, "[etc][init]|[etc][init]|[etc/motd][etc/ssl]|[etc/motd][etc/ssl]|[etc/ssl/cert]||")
 }
 
 function test_clean(): test.TestOutcome {
   let r = cpio.clean("/./a/b") + "|" + cpio.clean(".//x") + "|" + cpio.clean(".") + "|" + cpio.clean("") + "|" + cpio.clean("..");
-  return test.assert_eq(r, "a/b|x|.||..");
+  test.assert_eq(r, "a/b|x|.||..")
 }
 
 function test_empty_file_at_the_end(): test.TestOutcome {
   let Ok(a) = cpio.parse(join([entry("empty", 0x81a4, ""), trailer()])) else {
     return test.fail("parse refused an empty file");
   };
-  return test.assert_eq(a.entries.len() == 1 && a.read(a.entries[0]).len() == 0, true);
+  test.assert_eq(a.entries.len() == 1 && a.read(a.entries[0]).len() == 0, true)
 }
 
 function test_stops_at_the_trailer(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_stops_at_the_trailer(): test.TestOutcome {
   let Ok(a) = cpio.parse(b) else {
     return test.fail("parse read past the trailer");
   };
-  return test.assert_eq(a.entries.len(), 1);
+  test.assert_eq(a.entries.len(), 1)
 }
 
 function test_checksum(): test.TestOutcome {
@@ -198,16 +198,16 @@ function test_checksum(): test.TestOutcome {
   let Ok(a) = cpio.parse(good) else {
     return test.fail("parse refused a matching checksum");
   };
-  return test.assert_eq(text(a.read(a.entries[0])) + "|" + refusal(join([raw_entry("070702", "f", 0x81a4, data, sum + 1), trailer()])), "fern|cpio: the checksum does not match the file at byte 102");
+  test.assert_eq(text(a.read(a.entries[0])) + "|" + refusal(join([raw_entry("070702", "f", 0x81a4, data, sum + 1), trailer()])), "fern|cpio: the checksum does not match the file at byte 102")
 }
 
 function test_checksum_is_for_regular_files_only(): test.TestOutcome {
   let b = join([raw_entry("070702", "d", 0x41ed, [], 0), raw_entry("070702", "l", 0xa1ff, bytes_of("d"), 0), trailer()]);
-  return test.assert_eq(cpio.parse(b).is_ok(), true);
+  test.assert_eq(cpio.parse(b).is_ok(), true)
 }
 
 function test_newc_ignores_the_check_field(): test.TestOutcome {
-  return test.assert_eq(cpio.parse(join([raw_entry("070701", "f", 0x81a4, bytes_of("fern"), 99), trailer()])).is_ok(), true);
+  test.assert_eq(cpio.parse(join([raw_entry("070701", "f", 0x81a4, bytes_of("fern"), 99), trailer()])).is_ok(), true)
 }
 
 function refusal(b: u8[]): string {
@@ -228,7 +228,7 @@ function test_refusals(): test.TestOutcome {
   r += "; " + refusal(good.with(20, 103 as u8));
   r += "; " + refusal(good);
   r += "; " + refusal([]);
-  return test.assert_eq(r, "cpio: the magic is not 070701 or 070702 at byte 0; cpio: the bytes end inside a header at byte 0; cpio: a header field is not hexadecimal at byte 20; cpio: the archive has no trailer at byte 116; cpio: the archive has no trailer at byte 0");
+  test.assert_eq(r, "cpio: the magic is not 070701 or 070702 at byte 0; cpio: the bytes end inside a header at byte 0; cpio: a header field is not hexadecimal at byte 20; cpio: the archive has no trailer at byte 116; cpio: the archive has no trailer at byte 0")
 }
 
 function test_name_refusals(): test.TestOutcome {
@@ -238,25 +238,25 @@ function test_name_refusals(): test.TestOutcome {
   let past = bytes_of("070701" + hex8(7) + hex8(0x81a4) + hex8(0) + hex8(0) + hex8(1) + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(64) + hex8(0) + "a");
   let bad_utf8 = raw_entry("070701", "a", 0x81a4, [], 0).with(110, 255 as u8);
   let r = refusal(no_nul) + "; " + refusal(empty) + "; " + refusal(past) + "; " + refusal(bad_utf8);
-  return test.assert_eq(r, "cpio: the name does not end with a NUL at byte 111; cpio: the name is empty at byte 110; cpio: the name ends past the bytes at byte 94; cpio: the name is not UTF-8 at byte 110");
+  test.assert_eq(r, "cpio: the name does not end with a NUL at byte 111; cpio: the name is empty at byte 110; cpio: the name ends past the bytes at byte 94; cpio: the name is not UTF-8 at byte 110")
 }
 
 function test_file_past_the_bytes(): test.TestOutcome {
   let b = entry("a", 0x81a4, "xyz");
-  return test.assert_eq(refusal(b.take(113)), "cpio: the file ends past the bytes at byte 54");
+  test.assert_eq(refusal(b.take(113)), "cpio: the file ends past the bytes at byte 54")
 }
 
 function display[T: cmp.Display](value: T): string {
-  return value.to_string();
+  value.to_string()
 }
 
 function error_message(value: dyn error.Error): string {
-  return value.message();
+  value.message()
 }
 
 function test_error_traits(): test.TestOutcome {
   let problem = cpio.CpioError { offset: 4, reason: "bad" };
-  return test.assert_eq(display(problem) + "; " + error_message(problem), "cpio: bad at byte 4; cpio: bad at byte 4");
+  test.assert_eq(display(problem) + "; " + error_message(problem), "cpio: bad at byte 4; cpio: bad at byte 4")
 }
 
 function main(): i32 {
@@ -278,5 +278,5 @@ function main(): i32 {
   r = r.it("errors support Display and Error", test_error_traits);
   r = r.it("write gives an archive that parse reads back", test_write_round_trip);
   r = r.it("write gives the fields of a newc header", test_write_header);
-  return r.finish();
+  r.finish()
 }

@@ -91,13 +91,13 @@ pub enum Level { Trace, Debug, Info, Warn, Error }
 ```fern
 <<4 pub function level_name(level: Level): string>>=
 pub function level_name(level: Level): string {
-  return match level {
+  match level {
     Trace => "TRACE",
     Debug => "DEBUG",
     Info => "INFO",
     Warn => "WARN",
     Error => "ERROR",
-  };
+  }
 }
 ```
 
@@ -117,15 +117,15 @@ pub struct Logger {
 ```fern
 <<6 pub function new(min_level: Level): Logger>>=
 pub function new(min_level: Level): Logger {
-  return Logger { min_level: min_level, json: false, sink: __to_stderr };
+  Logger { min_level: min_level, json: false, sink: __to_stderr }
 }
 
 pub function new_json(min_level: Level): Logger {
-  return Logger { min_level: min_level, json: true, sink: __to_stderr };
+  Logger { min_level: min_level, json: true, sink: __to_stderr }
 }
 
 pub function (lg: Logger) to(sink: (string) => ()): Logger {
-  return Logger { min_level: lg.min_level, json: lg.json, sink: sink };
+  Logger { min_level: lg.min_level, json: lg.json, sink: sink }
 }
 ```
 
@@ -157,39 +157,39 @@ pub struct LogEntry {
 ```fern
 <<9 pub function (lg: Logger) at(level: Level): LogEntry>>=
 pub function (lg: Logger) at(level: Level): LogEntry {
-  return LogEntry { min_level: lg.min_level, is_json: lg.json, level: level, text: "", json: "", sink: lg.sink };
+  LogEntry { min_level: lg.min_level, is_json: lg.json, level: level, text: "", json: "", sink: lg.sink }
 }
 
 pub function (lg: Logger) trace_(): LogEntry {
-  return lg.at(Trace);
+  lg.at(Trace)
 }
 
 pub function (lg: Logger) debug_(): LogEntry {
-  return lg.at(Debug);
+  lg.at(Debug)
 }
 
 pub function (lg: Logger) info_(): LogEntry {
-  return lg.at(Info);
+  lg.at(Info)
 }
 
 pub function (lg: Logger) warn_(): LogEntry {
-  return lg.at(Warn);
+  lg.at(Warn)
 }
 
 pub function (lg: Logger) error_(): LogEntry {
-  return lg.at(Error);
+  lg.at(Error)
 }
 
 pub function (e: LogEntry) str(key: string, val: string): LogEntry {
   let t = e.text + " " + __text_key(key) + "=" + __text_value(val);
   let j = e.json + ",\"" + json.escape(key) + "\":\"" + json.escape(val) + "\"";
-  return LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink };
+  LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink }
 }
 
 pub function (e: LogEntry) int(key: string, val: i32): LogEntry {
   let t = e.text + " " + __text_key(key) + "=" + val.to_string();
   let j = e.json + ",\"" + json.escape(key) + "\":" + val.to_string();
-  return LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink };
+  LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink }
 }
 
 pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
@@ -199,14 +199,14 @@ pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
   }
   let t = e.text + " " + __text_key(key) + "=" + vs;
   let j = e.json + ",\"" + json.escape(key) + "\":" + vs;
-  return LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink };
+  LogEntry { min_level: e.min_level, is_json: e.is_json, level: e.level, text: t, json: j, sink: e.sink }
 }
 
 pub function (e: LogEntry) render(msg: string): string {
   if e.level < e.min_level {
     return "";
   }
-  return __line(e, msg) + "\n";
+  __line(e, msg) + "\n"
 }
 
 pub function (e: LogEntry) emit(msg: string): () {
@@ -226,7 +226,7 @@ function __line(e: LogEntry, msg: string): string {
   if e.is_json {
     return "{\"level\":\"" + level_name(e.level) + "\",\"msg\":\"" + json.escape(msg) + "\"" + e.json + "}";
   }
-  return "[" + level_name(e.level) + "] " + __text_escaped(msg, false) + e.text;
+  "[" + level_name(e.level) + "] " + __text_escaped(msg, false) + e.text
 }
 ```
 
@@ -239,7 +239,7 @@ A text line holds one entry, so no byte of a message, a key or a value can end t
 const LOG_HEX: string = "0123456789abcdef";
 
 function __text_special(b: i32, quoted: bool): bool {
-  return b < 32 || b == 127 || quoted && (b == 34 || b == 92);
+  b < 32 || b == 127 || quoted && (b == 34 || b == 92)
 }
 
 function __text_escaped(s: string, quoted: bool): string {
@@ -268,7 +268,7 @@ function __text_escaped(s: string, quoted: bool): string {
       out = out.append(b'\\').append(b'x').append(LOG_HEX[b >> 4] as u8).append(LOG_HEX[b & 15] as u8);
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 // A value with a space, `=`, `"`, `\` or a control byte is quoted, so that it stays one field.
@@ -284,10 +284,10 @@ function __text_value(val: string): string {
   if plain {
     return val;
   }
-  return "\"" + __text_escaped(val, true) + "\"";
+  "\"" + __text_escaped(val, true) + "\""
 }
 
 function __text_key(key: string): string {
-  return __text_escaped(key, false);
+  __text_escaped(key, false)
 }
 ```

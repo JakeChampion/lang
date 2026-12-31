@@ -10,5 +10,5 @@ function main(): i32 {
 
   let asc = cmp.sort(evens);
 
-  return total + asc[0] * 10 + asc[3];
+  total + asc[0] * 10 + asc[3]
 }

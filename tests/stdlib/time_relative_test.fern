@@ -2,15 +2,15 @@ import "std/test";
 import "std/time" as time;
 
 function now(): time.Timestamp {
-  return time.timestamp_from_unix(1000000 as i64);
+  time.timestamp_from_unix(1000000 as i64)
 }
 
 function at(sec: i64): time.Timestamp {
-  return time.timestamp_from_unix(sec);
+  time.timestamp_from_unix(sec)
 }
 
 function rel(sec: i64): string {
-  return at(sec).relative_to(now());
+  at(sec).relative_to(now())
 }
 
 function test_just_now(): test.TestOutcome {
@@ -20,21 +20,21 @@ function test_just_now(): test.TestOutcome {
   if rel(999997 as i64) != "just now" {
     return test.fail("3s past");
   }
-  return test.assert_eq(rel(1000004 as i64), "just now");
+  test.assert_eq(rel(1000004 as i64), "just now")
 }
 
 function test_seconds_and_direction(): test.TestOutcome {
   if rel(999990 as i64) != "10 seconds ago" {
     return test.fail("past secs");
   }
-  return test.assert_eq(rel(1000030 as i64), "in 30 seconds");
+  test.assert_eq(rel(1000030 as i64), "in 30 seconds")
 }
 
 function test_singular_vs_plural(): test.TestOutcome {
   if rel(999940 as i64) != "1 minute ago" {
     return test.fail("1 minute");
   }
-  return test.assert_eq(rel(999880 as i64), "2 minutes ago");
+  test.assert_eq(rel(999880 as i64), "2 minutes ago")
 }
 
 function test_unit_ladder(): test.TestOutcome {
@@ -47,13 +47,13 @@ function test_unit_ladder(): test.TestOutcome {
   if rel(1000000 - 40 * (86400 as i64)) != "1 month ago" {
     return test.fail("month");
   }
-  return test.assert_eq(rel(1000000 + 800 * (86400 as i64)), "in 2 years");
+  test.assert_eq(rel(1000000 + 800 * (86400 as i64)), "in 2 years")
 }
 
 // 360 to 364 days are 12 months, not 0 years.
 function test_last_days_of_a_year(): test.TestOutcome {
   let got = rel(1000000 - 362 * (86400 as i64)) + " | " + rel(1000000 - 365 * (86400 as i64));
-  return test.assert_eq(got, "12 months ago | 1 year ago");
+  test.assert_eq(got, "12 months ago | 1 year ago")
 }
 
 function main(): i32 {
@@ -63,5 +63,5 @@ function main(): i32 {
   r = r.it("singular vs plural", test_singular_vs_plural);
   r = r.it("unit ladder", test_unit_ladder);
   r = r.it("the last days of a year", test_last_days_of_a_year);
-  return r.finish();
+  r.finish()
 }

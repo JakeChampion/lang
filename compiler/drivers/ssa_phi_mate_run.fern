@@ -3,7 +3,7 @@ import "../ssafixed";
 import "../util";
 
 function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, v, args, 0, str);
+  ssa.lifted_inst(kind, v, args, 0, str)
 }
 
 // v3 = v0 - v1 enters the loop as the phi v6 and dies on the edge. v0 lives
@@ -19,7 +19,7 @@ function probe(nregs: i32, nsaved: i32): ssa.Alloc {
   for _ in 0..12 {
     no_home = no_home.append(false);
   }
-  return ssa.regalloc_linear_fixed_costs(f, nregs, nsaved, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: [], stack_params: -1 });
+  ssa.regalloc_linear_fixed_costs(f, nregs, nsaved, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: [], stack_params: -1 })
 }
 
 // The two paths alternate in block order. Only the second path can use
@@ -38,7 +38,7 @@ function gap(interference: bool, deny: i64): ssa.Alloc {
   let b4 = ssa.SBlock { id: 4, insts: ops, term: ssa.t_ret(result), preds: [2] };
   let f = ssa.SFunc { name: "register_gap", nparams: 1, nvals: 4, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4] };
   let fixed = ssafixed.with_deny(ssafixed.none(), deny);
-  return ssa.regalloc_linear_fixed(f, 0, 1, -1, false, [true, false, false, false], [], [], 0, 0, fixed, [], []);
+  ssa.regalloc_linear_fixed(f, 0, 1, -1, false, [true, false, false, false], [], [], 0, 0, fixed, [], [])
 }
 
 // The phi v6 joins v2 from block 2 and v4 from block 3, which comes last
@@ -69,7 +69,7 @@ function join(bare: bool, brief: bool): ssa.Alloc {
   for _ in 0..11 {
     no_home = no_home.append(false);
   }
-  return ssa.regalloc_linear_fixed_costs(f, 2, 2, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: [], stack_params: -1 });
+  ssa.regalloc_linear_fixed_costs(f, 2, 2, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: [], stack_params: -1 })
 }
 
 function main(): i32 {
@@ -117,5 +117,5 @@ function main(): i32 {
     eprint("failed: " + name + "\n");
   }
   print("failures=" + util.i32_to_string(failed.len()));
-  return failed.len();
+  failed.len()
 }

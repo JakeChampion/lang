@@ -58,7 +58,7 @@ function opened(ctx: usize, uri: usize, dir: string): press.Msg {
     return press.OpenFailed("Android cannot read " + name + " as an image.");
   };
   let preview = image.decode_cover(bytes, pw, ph).unwrap_or(pixels.resized(img, pw, ph));
-  return press.Opened(press.Picked { name: name, bytes: bytes.len(), image: img, preview: preview, frames: [], delays: [] });
+  press.Opened(press.Picked { name: name, bytes: bytes.len(), image: img, preview: preview, frames: [], delays: [] })
 }
 
 function app_main(ctx: usize): usize {
@@ -81,9 +81,9 @@ function app_main(ctx: usize): usize {
         return Some(opened(ctx, uri, dir));
       }
     }
-    return base.system(event);
+    base.system(event)
   });
   let last = app.run(ctx, press.start(), p);
   log.info("press: closed");
-  return 0 as usize;
+  0 as usize
 }

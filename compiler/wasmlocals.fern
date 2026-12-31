@@ -15,7 +15,7 @@ pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32
   let types = slot_types(n_locals, i64_slots, f64_slots, v128_slots);
   let map = assign(ops, n_params, Slots { ...sl, last: last }, types);
   let new_types = remapped_types(map, types);
-  return Frame { ops: rewrite(ops, map), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane) };
+  Frame { ops: rewrite(ops, map), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane) }
 }
 
 function scopes(ops: ir.Op[]): Scopes {
@@ -59,7 +59,7 @@ function scopes(ops: ir.Op[]): Scopes {
       cur = parent[cur];
     }
   }
-  return Scopes { scope_of: scope_of, parent: parent, depth: depth, loop_start: loop_start, loop_end: loop_end };
+  Scopes { scope_of: scope_of, parent: parent, depth: depth, loop_start: loop_start, loop_end: loop_end }
 }
 
 function common_scope(sc: Scopes, a: i32, b: i32): i32 {
@@ -75,7 +75,7 @@ function common_scope(sc: Scopes, a: i32, b: i32): i32 {
     x = sc.parent[x];
     y = sc.parent[y];
   }
-  return x;
+  x
 }
 
 function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
@@ -108,7 +108,7 @@ function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
   for s in 0..n_locals {
     share = share.append(s >= n_params && !pinned[s] && stored_first[s] && first_scope[s] == inner[s]);
   }
-  return Slots { first: first, last: last, share: share, pinned: pinned };
+  Slots { first: first, last: last, share: share, pinned: pinned }
 }
 
 function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
@@ -121,7 +121,7 @@ function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
       }
     }
   }
-  return pinned;
+  pinned
 }
 
 function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
@@ -137,7 +137,7 @@ function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
       last = last.with(s, l);
     }
   }
-  return last;
+  last
 }
 
 pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): valueclass.Class[] {
@@ -151,7 +151,7 @@ pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_
   for s in v128_slots {
     types = types.with(s, valueclass.Lane);
   }
-  return types;
+  types
 }
 
 function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[]): i32[] {
@@ -182,7 +182,7 @@ function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[
       map = map.with(t, next + k);
     }
   }
-  return map;
+  map
 }
 
 function reusable_or_next_local(kind: valueclass.Class[], until: i32[], ty: valueclass.Class, at: i32): i32 {
@@ -191,7 +191,7 @@ function reusable_or_next_local(kind: valueclass.Class[], until: i32[], ty: valu
       return k;
     }
   }
-  return kind.len();
+  kind.len()
 }
 
 function remapped_types(map: i32[], types: valueclass.Class[]): valueclass.Class[] {
@@ -205,7 +205,7 @@ function remapped_types(map: i32[], types: valueclass.Class[]): valueclass.Class
       out = out.with(map[s], types[s]);
     }
   }
-  return out;
+  out
 }
 
 function slots_of_type(types: valueclass.Class[], ty: valueclass.Class): i32[] {
@@ -215,7 +215,7 @@ function slots_of_type(types: valueclass.Class[], ty: valueclass.Class): i32[] {
       out = out.append(s);
     }
   }
-  return out;
+  out
 }
 
 function rewrite(ops: ir.Op[], map: i32[]): ir.Op[] {
@@ -232,14 +232,14 @@ function rewrite(ops: ir.Op[], map: i32[]): ir.Op[] {
       out = out.append(o);
     }
   }
-  return out;
+  out
 }
 
 function max_i32(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function filled_bool(n: i32, v: bool): bool[] {
@@ -247,5 +247,5 @@ function filled_bool(n: i32, v: bool): bool[] {
   for i in 0..n {
     out = out.append(v);
   }
-  return out;
+  out
 }

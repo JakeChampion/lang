@@ -149,7 +149,7 @@ pub function contrast(g: vision.Gray): i32 {
     median += 1;
     below += counts[median];
   }
-  return (8 * median).max(LEAST_CONTRAST).min(MOST_CONTRAST);
+  (8 * median).max(LEAST_CONTRAST).min(MOST_CONTRAST)
 }
 
 // For each step: the lane that goes with each lane.
@@ -186,7 +186,7 @@ function ranges(v: [u8]): (u8[], u8[]) {
     low = low.min(v[i]);
     high = high.max(v[i]);
   }
-  return (lows.with(full, low), highs.with(full, high));
+  (lows.with(full, low), highs.with(full, high))
 }
 
 // The level of each block of `v`: a sample below it is dark. The level is
@@ -204,7 +204,7 @@ function levels(v: [u8], least: i32): i32[] {
     }
     out = out.with(b, if high - low < least { 0 } else { (low + high + 1) / 2 });
   }
-  return out;
+  out
 }
 ```
 
@@ -242,7 +242,7 @@ function edge(v: [u8], i: i32, level: i32): f64 {
   if part < 0 || part > (a - b) * (a - b) || a == b {
     return i as f64 - 0.5;
   }
-  return (i - 1) as f64 + (a - level) as f64 / ((a - b) as f64);
+  (i - 1) as f64 + (a - level) as f64 / ((a - b) as f64)
 }
 
 // One bit for each of the 16 samples from `at`: the bit is set when the
@@ -271,13 +271,13 @@ function first_level(level: [i32]): i32 {
   while first < level.len() && level[first] == 0 {
     first += 1;
   }
-  return first;
+  first
 }
 
 // True when the samples before the block `first` are dark. They have one
 // colour: that of the last of them, for the level of the block.
 function dark_before(v: [u8], level: [i32], first: i32): bool {
-  return first > 0 && first < level.len() && v[first * BLOCK - 1] as i32 < level[first];
+  first > 0 && first < level.len() && v[first * BLOCK - 1] as i32 < level[first]
 }
 
 // The widths of the light and dark runs of the samples `v` in alternation.
@@ -307,7 +307,7 @@ pub function runs(v: [u8], least: i32): f64[] {
       at += 16;
     }
   }
-  return out.append((v.len() - 1) as f64 - last);
+  out.append((v.len() - 1) as f64 - last)
 }
 
 // The position between sample `a` and the later sample `b` of `v` where
@@ -325,7 +325,7 @@ function crossing(v: [u8], a: i32, b: i32): f64 {
   }
   let before = 2 * (v[i - 1] as i32) - twice;
   let after = 2 * (v[i] as i32) - twice;
-  return (i - 1) as f64 + before as f64 / ((before - after) as f64);
+  (i - 1) as f64 + before as f64 / ((before - after) as f64)
 }
 
 // For each block of `v`, the smallest change of the samples that makes a
@@ -344,7 +344,7 @@ function swings(v: [u8], least: i32): i32[] {
     }
     out = out.with(b, ((high - low) / 8).max(least / 2).max(1));
   }
-  return out;
+  out
 }
 
 // The samples of a level part are this far apart.
@@ -360,7 +360,7 @@ function level(v: [u8], i: i32, step: i32, most: i32): bool {
   let a = v[i] as i32;
   let b = v[i + step] as i32;
   let c = v[i + 2 * step] as i32;
-  return (a - b).abs() <= most && (b - c).abs() <= most && (a - c).abs() <= most;
+  (a - b).abs() <= most && (b - c).abs() <= most && (a - c).abs() <= most
 }
 
 // The light sample of the edge between the valley `dark` and the peak
@@ -381,7 +381,7 @@ function light_side(v: [u8], dark: i32, light: i32, change: i32): i32 {
   if !level(v, at, one * APART, change / 4) {
     return light;
   }
-  return if v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change { at } else { light };
+  if v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change { at } else { light }
 }
 
 // A level part does not go between a peak and a valley that are this
@@ -401,7 +401,7 @@ function far_edge(v: [u8], from: i32, best: i32, way: i32, change: i32): f64 {
   if way < 0 {
     return crossing(v, light_side(v, best, from, change), best);
   }
-  return crossing(v, from, light_side(v, from, best, change));
+  crossing(v, from, light_side(v, from, best, change))
 }
 
 // As `runs`, from the peaks and the valleys of the samples. A peak and the
@@ -445,7 +445,7 @@ pub function fine_runs(v: [u8], least: i32): f64[] {
     out = out.append(e - last);
     last = e;
   }
-  return out.append((v.len() - 1) as f64 - last);
+  out.append((v.len() - 1) as f64 - last)
 }
 ```
 
@@ -463,7 +463,7 @@ Each other line has a main axis, which is the axis that its direction is nearer 
 const SLOPE: f64[] = [0.0, 0.41421356237309503, 1.0, 0.41421356237309503, 0.0, -0.41421356237309503, -1.0, -0.41421356237309503];
 
 function along_x(way: i32): bool {
-  return way < 3 || way == 7;
+  way < 3 || way == 7
 }
 
 // The shortest line that the scanner reads, in samples.
@@ -481,7 +481,7 @@ function reach(at: f64, slope: f64, limit: i32, count: i32): (i32, i32) {
   }
   let a = (0.5 - at) / slope - 0.5;
   let b = (limit as f64 - 0.5 - at) / slope - 0.5;
-  return ((a.min(b).ceil() as i32).max(0), (a.max(b).floor() as i32).min(count - 1));
+  ((a.min(b).ceil() as i32).max(0), (a.max(b).floor() as i32).min(count - 1))
 }
 
 // The samples of the line whose other coordinate is
@@ -498,7 +498,7 @@ function sampled(px: [u8], first: i32, n: i32, at: f64, slope: f64, main: i32, o
     u += step;
     base += main;
   }
-  return out;
+  out
 }
 
 // The line of the direction `way` whose other coordinate is `at` where the
@@ -517,7 +517,7 @@ function line_at(g: vision.Gray, way: i32, at: f64): Line {
   let v = sampled(g.pixels, first, n, at, slope, if by_x { 1 } else { g.width }, if by_x { g.width } else { 1 });
   let m = first as f64 + 0.5;
   let o = at + slope * m;
-  return if by_x { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } };
+  if by_x { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } }
 }
 
 // The count of runs of a line that can have a symbol with small modules.
@@ -544,7 +544,7 @@ function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64
     let b = (x + dx * ends[s.first + s.count], y + dy * ends[s.first + s.count]);
     hits = hits.append(Hit { reading: s.reading, from: if s.reversed { b } else { a }, to: if s.reversed { a } else { b }, way: way, row: row });
   }
-  return hits;
+  hits
 }
 
 // `hits` with the symbols of the rows of the picture.
@@ -556,7 +556,7 @@ function with_rows(own hits: Hit[], g: vision.Gray, gap: i32, least: i32): Hit[]
     y += gap;
     row += 1;
   }
-  return hits;
+  hits
 }
 
 // `hits` with the symbols of the lines of the direction `way`, which are
@@ -578,7 +578,7 @@ function with_way(own hits: Hit[], g: vision.Gray, way: i32, gap: i32, least: i3
     at += step;
     row += 1;
   }
-  return hits;
+  hits
 }
 ```
 
@@ -593,7 +593,7 @@ The direction with the most lines has the most accurate ends. Two lines of that 
 ```fern
 <<groups>>=
 function same(a: barcode.Reading, b: barcode.Reading): bool {
-  return a.text == b.text && a.kind.name() == b.kind.name();
+  a.text == b.text && a.kind.name() == b.kind.name()
 }
 
 // The direction of the text of the hit `h`, as a vector of length 1.
@@ -601,7 +601,7 @@ function text_way(h: Hit): (f64, f64) {
   let tx = h.to.0 - h.from.0;
   let ty = h.to.1 - h.from.1;
   let length = (tx * tx + ty * ty).sqrt();
-  return (tx / length, ty / length);
+  (tx / length, ty / length)
 }
 
 // True when the point `b` can be on the bar through the point `a`.
@@ -611,19 +611,19 @@ function text_way(h: Hit): (f64, f64) {
 function on_bar(a: (f64, f64), b: (f64, f64), tx: f64, ty: f64): bool {
   let along = (b.0 - a.0) * tx + (b.1 - a.1) * ty;
   let down = (b.1 - a.1) * tx - (b.0 - a.0) * ty;
-  return along.abs() <= 0.45 * down.abs() + 4.0;
+  along.abs() <= 0.45 * down.abs() + 4.0
 }
 
 // True when the ends of the hit `h` can be on the bars that the ends of
 // the hit `g` are on, as `g` gives the direction.
 function on_bars(g: Hit, h: Hit): bool {
   let (tx, ty) = text_way(g);
-  return on_bar(g.from, h.from, tx, ty) && on_bar(g.to, h.to, tx, ty);
+  on_bar(g.from, h.from, tx, ty) && on_bar(g.to, h.to, tx, ty)
 }
 
 // True when the hit `h` reads the symbol that the hit `g` reads.
 function same_symbol(g: Hit, h: Hit): bool {
-  return same(g.reading, h.reading) && (on_bars(g, h) || on_bars(h, g));
+  same(g.reading, h.reading) && (on_bars(g, h) || on_bars(h, g))
 }
 
 // The hits that read the symbol of the hit `i`, with `i` first. `used` is
@@ -641,7 +641,7 @@ function members_of(hits: [Hit], i: i32, own used: bool[]): (i32[], bool[]) {
     }
     next += 1;
   }
-  return (members, used);
+  (members, used)
 }
 
 // The direction that has the most of the hits `members`.
@@ -656,7 +656,7 @@ function best_way(hits: [Hit], members: [i32]): i32 {
       best = way;
     }
   }
-  return best;
+  best
 }
 
 // The direction of the bars of the symbol of the hits `members`, as a
@@ -688,7 +688,7 @@ function bars_way(hits: [Hit], members: [i32]): (f64, f64) {
   }
   let slope = slopes.median().unwrap_or(0.0);
   let length = (1.0 + slope * slope).sqrt();
-  return ((slope * tx - ty) / length, (slope * ty + tx) / length);
+  ((slope * tx - ty) / length, (slope * ty + tx) / length)
 }
 
 // The symbol that the hits `members` read.
@@ -706,7 +706,7 @@ function symbol_of(hits: [Hit], members: [i32]): Symbol {
     }
   }
   let end = (a.to.0 - a.from.0) * ex + (a.to.1 - a.from.1) * ey;
-  return Symbol {
+  Symbol {
     reading: a.reading,
     corners: [
       (a.from.0 + ex * top, a.from.1 + ey * top),
@@ -714,7 +714,7 @@ function symbol_of(hits: [Hit], members: [i32]): Symbol {
       (a.to.0 + ex * (bottom - end), a.to.1 + ey * (bottom - end)),
       (a.from.0 + ex * bottom, a.from.1 + ey * bottom),
     ],
-  };
+  }
 }
 
 // The lines that one symbol needs before the scanner gives it.
@@ -737,7 +737,7 @@ function grouped(hits: [Hit]): Symbol[] {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -748,7 +748,7 @@ function grouped(hits: [Hit]): Symbol[] {
 // The distance between two lines of one direction, for a picture of this
 // size.
 function gap_of(g: vision.Gray): i32 {
-  return (g.width.min(g.height) / 48).max(4).min(16);
+  (g.width.min(g.height) / 48).max(4).min(16)
 }
 
 // Each barcode that the scanner reads in the picture.
@@ -759,6 +759,6 @@ pub function symbols(g: vision.Gray): Symbol[] {
   for way in 1..8 {
     hits = with_way(hits, g, way, gap, least);
   }
-  return grouped(hits);
+  grouped(hits)
 }
 ```

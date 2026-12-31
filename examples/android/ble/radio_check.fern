@@ -18,15 +18,15 @@ const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
 const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 
 function target(): ble.Target {
-  return ble.Target { address: STRAP, service: HEART, characteristic: MEASUREMENT };
+  ble.Target { address: STRAP, service: HEART, characteristic: MEASUREMENT }
 }
 
 function ch_text(ch: queue.Characteristic): string {
-  return ch.service.brief() + "/" + ch.id.brief();
+  ch.service.brief() + "/" + ch.id.brief()
 }
 
 function event_text(e: queue.Event): string {
-  return match e {
+  match e {
     queue.Connected => "connected",
     queue.Disconnected(status) => f"disconnected {status}",
     queue.CharacteristicRead { ch, status, value } => "read " + ch_text(ch) + f" {status} [" + hex.encode(value) + "]",
@@ -35,7 +35,7 @@ function event_text(e: queue.Event): string {
     queue.CharacteristicChanged { ch, value } => "changed " + ch_text(ch) + " [" + hex.encode(value) + "]",
     queue.MtuChanged { mtu, status } => f"mtu {mtu} {status}",
     _ => "other",
-  };
+  }
 }
 
 function parts_text(parts: hub.Part[]): string {
@@ -44,26 +44,26 @@ function parts_text(parts: hub.Part[]): string {
     let descriptors = p.descriptors.map((d: uuid.Uuid) => d.brief()).join("+");
     out = out.append(ch_text(p.ch) + f":{p.properties}" + (if descriptors.len() > 0 { "/" + descriptors } else { "" }));
   }
-  return out.join(",");
+  out.join(",")
 }
 
 function text(e: ble.Event): string {
   let Some(input) = radio.input(e) else {
     return "none";
   };
-  return match input {
+  match input {
     hub.Found(a) => f"found {a.address} {a.name} {a.rssi} {a.services.len()}",
     hub.ScanFailed(code) => f"scan failed {code}",
     hub.Services { address, status, parts } => f"services {address} {status} " + parts_text(parts),
     hub.Input.Gatt { address, event } => address + " " + event_text(event),
     _ => "other",
-  };
+  }
 }
 
 // A service UUID that is not valid is not in the advertisement.
 function scan_events(): bool {
   let d = ble.Device { address: STRAP, name: "Strap", rssi: -61, services: [HEART, "180f", "not a uuid"] };
-  return text(ble.Found(d)) == "found AA:00:00:00:00:01 Strap -61 2" && text(ble.ScanFailed(2)) == "scan failed 2";
+  text(ble.Found(d)) == "found AA:00:00:00:00:01 Strap -61 2" && text(ble.ScanFailed(2)) == "scan failed 2"
 }
 
 // A characteristic with a UUID that is not valid is not in the list, and
@@ -82,7 +82,7 @@ function link_events(): bool {
     "services AA:00:00:00:00:01 0 180d/2a37:16/2902+2901,180f/2a19:18",
     "services AA:00:00:00:00:01 129 ",
   ];
-  return got.join("\n") == want.join("\n");
+  got.join("\n") == want.join("\n")
 }
 
 // The event of a subscription is the write of the descriptor 2902.
@@ -96,7 +96,7 @@ function value_events(): bool {
     "AA:00:00:00:00:01 descriptor 180d/2a37 2902 0",
     "none",
   ];
-  return got.join("\n") == want.join("\n");
+  got.join("\n") == want.join("\n")
 }
 
 pub function check(): i32 {
@@ -104,5 +104,5 @@ pub function check(): i32 {
   for ok in [scan_events(), link_events(), value_events()] {
     n = n * 10 + (if ok { 1 } else { 2 });
   }
-  return n;
+  n
 }

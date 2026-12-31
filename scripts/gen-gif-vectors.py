@@ -350,11 +350,11 @@ def main():
              'pub struct Case { name: string, file: string, want: string }',
              '',
              'pub function cases(): Case[] {',
-             '  return [']
+             '  [']
     all_cases, checks = cases()
     for name, file in all_cases:
         lines.append('    Case { name: "%s", file: "%s", want: "%s" },' % (name, base64.b64encode(file).decode(), wanted(file, name in checks)))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(OUT, 'w') as f:
         f.write('\n'.join(lines))
 

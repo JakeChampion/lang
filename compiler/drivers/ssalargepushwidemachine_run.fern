@@ -54,5 +54,5 @@ function main(): i32 {
   controls.run(selected);
   ownership(selected);
   print("wide large-push symbolic proof controls passed");
-  return 0;
+  0
 }

@@ -11,11 +11,11 @@ function complete(): test.TestOutcome {
   if let Err(e) = vorbis_file_check.run(encoded, formats, expected, 17) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Ogg Vorbis complete-file interpreter smoke");
   runner = runner.it("independent nonzero PCM and final trim", complete);
-  return runner.finish();
+  runner.finish()
 }

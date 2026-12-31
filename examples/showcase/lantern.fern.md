@@ -53,7 +53,7 @@ pub struct Hit { id: i32, title: string, text: string, score: f64, matched: i32 
 pub struct Results { hits: Hit[], documents: i32, terms: i32, postings_read: i32, query_terms: string[] }
 
 pub function empty(): Index {
-  return Index { documents: [], lengths: [], terms: map_new(128), words: 0, bytes: 0 };
+  Index { documents: [], lengths: [], terms: map_new(128), words: 0, bytes: 0 }
 }
 ```
 
@@ -70,7 +70,7 @@ pub function tokenize(text: string): string[] {
   for separator in ["\n", "\r", "\t", ".", ",", ";", ":", "!", "?", "(", ")", "[", "]", "{", "}", "\"", "'", "/", "\\", "-", "—", "\u{3000}"] {
     clean = clean.replace(separator, " ");
   }
-  return clean.split(" ") |> array.filter((term: string): bool => term.len() > 0 && term.len() <= 128);
+  clean.split(" ") |> array.filter((term: string): bool => term.len() > 0 && term.len() <= 128)
 }
 ```
 
@@ -104,7 +104,7 @@ pub function add(index: Index, document: Document): Result[Index, string] {
   if terms.len() > 65536 {
     return Err("The archive exceeds its 65536-term vocabulary limit.");
   }
-  return Ok(Index { documents: index.documents.append(document), lengths: index.lengths.append(words.len()), terms: terms, words: index.words + words.len(), bytes: index.bytes + document.title.len() + document.text.len() });
+  Ok(Index { documents: index.documents.append(document), lengths: index.lengths.append(words.len()), terms: terms, words: index.words + words.len(), bytes: index.bytes + document.title.len() + document.text.len() })
 }
 ```
 
@@ -160,7 +160,7 @@ pub function search(index: Index, query: string): Results {
     }
     output = next.take(20);
   }
-  return Results { hits: output, documents: index.documents.len(), terms: index.terms.len(), postings_read: visits, query_terms: terms };
+  Results { hits: output, documents: index.documents.len(), terms: index.terms.len(), postings_read: visits, query_terms: terms }
 }
 ```
 

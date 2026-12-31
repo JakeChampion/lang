@@ -116,7 +116,7 @@ import "std/option";
 function first_line(path: string): Result[string, IoError] {
     let r: Reader = open_reader(path)?;
     defer r.close();          // runs on every exit path below
-    return Ok(io.read_line(r)?.unwrap_or(""));
+    Ok(io.read_line(r)?.unwrap_or(""))
 }
 ```
 
@@ -270,14 +270,14 @@ A bare name in a payload position binds the payload. Its capitalization does not
 enum Color { Red, Blue }
 
 function color_code(value: Option[Color]): i32 {
-  return match value { Some(Color.Red()) => 1, Some(color) => 2, None => 0 };
+  match value { Some(Color.Red()) => 1, Some(color) => 2, None => 0 }
 }
 
 function main(): i32 {
   assert(color_code(Some(Color.Red)) == 1);
   assert(color_code(Some(Color.Blue)) == 2);
   assert(color_code(None) == 0);
-  return 0;
+  0
 }
 ```
 
@@ -339,13 +339,13 @@ value, so it must be last.
 
 ```fern
 function classify(n: i32): string {
-    return match n {
+    match n {
         0 => "zero",
         1..=9 => "digit",
         -100..=-1 => "small negative",
         n when n > 1000 => "large",
         _ => "other",
-    };
+    }
 }
 
 function answer(s: string): i32 {
@@ -369,11 +369,11 @@ const FIRST_DIGIT: i32 = 7;
 const LAST_DIGIT: i32 = 16;
 
 function key(code: i32): string {
-    return match code {
+    match code {
         ENTER => "enter",
         FIRST_DIGIT..=LAST_DIGIT => "digit",
         _ => "other",
-    };
+    }
 }
 ```
 
@@ -399,7 +399,7 @@ function main(): i32 {
         _ => "other",
     };
     print(f"{x} {y} {z}");   // 6 7 seven
-    return 0;
+    0
 }
 ```
 
@@ -419,11 +419,11 @@ the return type is inferred when left out.
 import "std/i32";
 
 function make_adder(n: i32): (i32) => i32 {
-    return (x: i32) => x + n;
+    (x: i32) => x + n
 }
 
 function apply_twice(f: (i32) => i32, v: i32): i32 {
-    return f(f(v));
+    f(f(v))
 }
 
 function main(): i32 {
@@ -436,7 +436,7 @@ function main(): i32 {
     bump();
     bump();
     print(count.to_string());                                  // 2
-    return 0;
+    0
 }
 ```
 
@@ -460,15 +460,15 @@ captures, so the body can move a capture into an `own` parameter.
 
 ```fern
 function first_to_seven(own xs: i32[]): i32[] {
-    return xs.with(0, 7);
+    xs.with(0, 7)
 }
 
 function make(own xs: i32[]): once () => i32[] {
-    return once (): i32[] => first_to_seven(xs);
+    once (): i32[] => first_to_seven(xs)
 }
 
 function run(own k: once () => i32[]): i32[] {
-    return k();
+    k()
 }
 ```
 
@@ -512,7 +512,7 @@ function sub(a: i32, b: i32): i32 { return a - b; }
 function main(): i32 {
     print((10 |> sub(3)).to_string());      // sub(10, 3) = 7
     print((10 |> sub(3, _)).to_string());   // sub(3, 10) = -7
-    return 0;
+    0
 }
 ```
 
@@ -621,7 +621,7 @@ import "./shapes";
 function main(): i32 {
     let p: shapes.Point = shapes.origin();   // geo's Point and origin
     let q: shapes.Point = shapes.unit();
-    return p.x + q.y - 1;
+    p.x + q.y - 1
 }
 ```
 
@@ -673,12 +673,12 @@ back" something the checker enforces.
 struct Pending { id: i32 }
 
 function finish(own p: Pending): i32 {
-    return p.id;
+    p.id
 }
 
 function main(): i32 {
     let p: Pending = Pending { id: 3 };
-    return finish(p) - 3;    // without this call: E067
+    finish(p) - 3    // without this call: E067
 }
 ```
 
@@ -825,7 +825,7 @@ function main(): i32 {
         },
         None => { print("cancelled"); }
     }
-    return 0;
+    0
 }
 ```
 

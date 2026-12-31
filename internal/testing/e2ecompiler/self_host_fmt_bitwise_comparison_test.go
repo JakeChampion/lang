@@ -23,7 +23,7 @@ func TestSelfHostFmtParenthesizesBitwiseInComparison(t *testing.T) {
   let y = (a | 1) == b;
   let z = c & (a < b);
   let w = a ^ b << 1;
-  return x && y && z && w == 0 && d;
+  x && y && z && w == 0 && d
 }
 `
 	path := filepath.Join(t.TempDir(), "main.fern")

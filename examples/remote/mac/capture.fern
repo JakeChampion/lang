@@ -80,13 +80,13 @@ pub enum CaptureError {
 }
 
 pub function (e: CaptureError) message(): string {
-  return match e {
+  match e {
     Framework => "no ScreenCaptureKit",
     Refused(why) => "no list of displays: " + why,
     NoDisplay => "no display",
     Stream(why) => "no stream: " + why,
     Timeout => "no answer in time",
-  };
+  }
 }
 
 // The pixel format with the bytes blue, green, red and alpha.
@@ -129,7 +129,7 @@ function answer(object: usize, error: usize): i64 {
   if object != 0 as usize {
     return c_objc_retain(object) as i64;
   }
-  return DONE;
+  DONE
 }
 
 // The completion handler of the request for the displays.
@@ -200,7 +200,7 @@ function output_class(): usize {
   let added = objc.add_method(cls, objc.selector("stream:didOutputSampleBuffer:ofType:"), sample_ready_entry(), "v@:@@q");
   let conforms = objc.add_protocol(cls, "SCStreamOutput");
   objc.register(cls);
-  return cls;
+  cls
 }
 
 // The text of the `NSError` in the answer `word`, and its release.
@@ -208,7 +208,7 @@ function reason(word: i64): string {
   let error = (word - ERROR_BIT) as usize;
   let why = objc.error_text(error);
   objc.release(error);
-  return why;
+  why
 }
 
 // Stops the stream of `c` and gives its objects and its memory back.
@@ -290,7 +290,7 @@ function start(c: Capture, display: usize, millis: i32): Result[Capture, Capture
     close(made);
     return Err(Stream(reason(word)));
   }
-  return Ok(made);
+  Ok(made)
 }
 
 // Starts a stream of the first display. Each wait for the system is at
@@ -333,12 +333,12 @@ pub function open(millis: i32): Result[Capture, CaptureError] {
   }
   let result = start(c, objc.send1(displays, objc.selector("objectAtIndex:"), 0 as usize), millis);
   objc.release(content);
-  return result;
+  result
 }
 
 // The size of the pictures that the stream was asked for.
 pub function (c: Capture) size(): frame.Format {
-  return c.format;
+  c.format
 }
 
 // The pixels of the pixel buffer `image`, each as alpha, red, green and
@@ -358,7 +358,7 @@ function pixels(image: usize): frame.Frame {
     }
   }
   let unlocked = cv_unlock(image, 1u64);
-  return frame.Frame { format: format, pixels: out };
+  frame.Frame { format: format, pixels: out }
 }
 
 // The next picture of the display. The system sends a picture when the

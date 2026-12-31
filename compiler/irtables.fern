@@ -36,11 +36,11 @@ pub function sig_bucket_count(n: i32): i32 {
   if n <= 2560 {
     return 4093;
   }
-  return 16381;
+  16381
 }
 
 function sig_key_bucket(key: string, nb: i32): i32 {
-  return (__str_hash(key, 0) & 1073741823) % nb;
+  (__str_hash(key, 0) & 1073741823) % nb
 }
 
 pub function sig_reg_of(rows: string[]): SigReg {
@@ -54,7 +54,7 @@ pub function sig_reg_of(rows: string[]): SigReg {
     head = head.with(bk, k);
     k -= 1;
   }
-  return SigReg { rows: rows, head: head, next: next };
+  SigReg { rows: rows, head: head, next: next }
 }
 
 pub function sig_reg_has_exact(r: SigReg, name: string): bool {
@@ -65,7 +65,7 @@ pub function sig_reg_has_exact(r: SigReg, name: string): bool {
     }
     i = r.next[i];
   }
-  return false;
+  false
 }
 
 pub function sig_reg_index(r: SigReg, name: string): i32 {
@@ -76,7 +76,7 @@ pub function sig_reg_index(r: SigReg, name: string): i32 {
     }
     i = r.next[i];
   }
-  return -1;
+  -1
 }
 
 pub function csv_nth(enc: string, n: i32): string {
@@ -102,18 +102,18 @@ pub function csv_nth(enc: string, n: i32): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 pub function variant_shape(owner: string, name: string): string {
-  return owner + "$" + name;
+  owner + "$" + name
 }
 
 pub function decl_shape(d: ast.StructDecl): string {
   if d.enum_owner.len() == 0 || util.index_of_sub(d.name, "$") >= 0 {
     return d.name;
   }
-  return variant_shape(d.enum_owner, d.name);
+  variant_shape(d.enum_owner, d.name)
 }
 
 // The index of the first declaration with the shape `shape`, or -1. Each
@@ -136,11 +136,11 @@ pub function shape_index(structs: StructTab, shape: string): i32 {
     let more = util.index_of_sub(rest, "$");
     at = if more >= 0 { at + 1 + more } else { -1 };
   }
-  return -1;
+  -1
 }
 
 pub function variant_decl_index(structs: StructTab, name: string, owner: string): i32 {
-  return structs.owned.find(owner, name);
+  structs.owned.find(owner, name)
 }
 
 pub struct StructTab {
@@ -153,7 +153,7 @@ pub struct StructTab {
 }
 
 function stab_buckets(): i32 {
-  return 2053;
+  2053
 }
 
 // The tag of a shape is the index of its first declaration, so the variants
@@ -182,7 +182,7 @@ pub function struct_tab(given: ast.StructDecl[], enums: ast.EnumDecl[]): StructT
     owners = owners.append(d.enum_owner);
     names = names.append(d.name);
   }
-  return StructTab { decls: decls, head: head, next: next, ehead: ehead, enext: enext, owned: util.pair_index(owners, names) };
+  StructTab { decls: decls, head: head, next: next, ehead: ehead, enext: enext, owned: util.pair_index(owners, names) }
 }
 
 // `decls` with each struct declared again in `extra` taking that declaration,
@@ -209,7 +209,7 @@ pub function replaced_decls(decls: ast.StructDecl[], extra: ast.StructDecl[]): a
       out = out.append(extra[i]);
     }
   }
-  return out;
+  out
 }
 
 // The owner of the first enum whose first declarations of its variants are
@@ -236,7 +236,7 @@ pub function enum_tag_gap(decls: ast.StructDecl[]): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 // The first declarations of the members of `e`, in order. It is empty when
@@ -253,11 +253,11 @@ function union_members(e: ast.EnumDecl, shapes: util.NameIndex): i32[] {
     }
     out = out.append(at);
   }
-  return util.sorted_by(out, index_after);
+  util.sorted_by(out, index_after)
 }
 
 function index_after(a: i32, b: i32): bool {
-  return a > b;
+  a > b
 }
 
 // `decls` with the member structs of each union moved to the place of its
@@ -297,7 +297,7 @@ pub function union_grouped(decls: ast.StructDecl[], enums: ast.EnumDecl[]): ast.
       }
     }
   }
-  return out;
+  out
 }
 
 // `decls` with the variants of each enum moved to the place of its first
@@ -351,13 +351,13 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
       }
     }
   }
-  return out;
+  out
 }
 
 struct TagPlace { read: i32, now: i32, shape: string }
 
 function place_after(a: TagPlace, b: TagPlace): bool {
-  return a.read > b.read;
+  a.read > b.read
 }
 
 // Each `variant_below` op of `ops` has the index of its shape that the
@@ -390,7 +390,7 @@ pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
       return "the tag order of " + places[k].shape + " changed after the lowering";
     }
   }
-  return "";
+  ""
 }
 
 // Each `variant_index` op of `ops` gets the index of its first shape in
@@ -406,18 +406,18 @@ pub function with_variant_places(ops: ir.Op[], structs: StructTab): ir.Op[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function struct_tab_empty(): StructTab {
-  return StructTab { decls: [], head: [], next: [], ehead: [], enext: [], owned: util.pair_index([], []) };
+  StructTab { decls: [], head: [], next: [], ehead: [], enext: [], owned: util.pair_index([], []) }
 }
 
 pub function stab_first(structs: StructTab, name: string): i32 {
   if structs.head.len() == 0 {
     return -1;
   }
-  return stab_skip(structs, structs.head[util.hash_bucket(name, structs.head.len())], name);
+  stab_skip(structs, structs.head[util.hash_bucket(name, structs.head.len())], name)
 }
 
 pub function stab_struct_first(structs: StructTab, name: string): i32 {
@@ -429,11 +429,11 @@ pub function stab_struct_first(structs: StructTab, name: string): i32 {
     }
     j = stab_next(structs, j, name);
   }
-  return i;
+  i
 }
 
 pub function stab_next(structs: StructTab, i: i32, name: string): i32 {
-  return stab_skip(structs, structs.next[i], name);
+  stab_skip(structs, structs.next[i], name)
 }
 
 function stab_skip(structs: StructTab, from: i32, name: string): i32 {
@@ -444,18 +444,18 @@ function stab_skip(structs: StructTab, from: i32, name: string): i32 {
     }
     j = structs.next[j];
   }
-  return -1;
+  -1
 }
 
 pub function stab_enum_first(structs: StructTab, owner: string): i32 {
   if structs.ehead.len() == 0 {
     return -1;
   }
-  return stab_enum_skip(structs, structs.ehead[util.hash_bucket(owner, structs.ehead.len())], owner);
+  stab_enum_skip(structs, structs.ehead[util.hash_bucket(owner, structs.ehead.len())], owner)
 }
 
 pub function stab_enum_next(structs: StructTab, i: i32, owner: string): i32 {
-  return stab_enum_skip(structs, structs.enext[i], owner);
+  stab_enum_skip(structs, structs.enext[i], owner)
 }
 
 function stab_enum_skip(structs: StructTab, from: i32, owner: string): i32 {
@@ -466,19 +466,19 @@ function stab_enum_skip(structs: StructTab, from: i32, owner: string): i32 {
     }
     j = structs.enext[j];
   }
-  return -1;
+  -1
 }
 
 pub function decl_is_struct(structs: StructTab, name: string): bool {
-  return stab_first(structs, name) >= 0;
+  stab_first(structs, name) >= 0
 }
 
 pub function dyn_arm_set(tag: string): util.NameIndex {
-  return util.name_index(ir.dyn_dispatch_arms(tag));
+  util.name_index(ir.dyn_dispatch_arms(tag))
 }
 
 pub function dyn_arm_matches(fd: ast.FuncDecl, arms: util.NameIndex): bool {
-  return arms.has(parser.decl_key(fd));
+  arms.has(parser.decl_key(fd))
 }
 
 // A value of the enum is the index of its variant: no variant holds a field,
@@ -496,14 +496,14 @@ pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: st
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function decl_is_enum(structs: StructTab, name: string): bool {
   if name.len() == 0 {
     return false;
   }
-  return stab_enum_first(structs, name) >= 0;
+  stab_enum_first(structs, name) >= 0
 }
 
 pub function tuple_type_elem_tag(t: string, n: i32): string {
@@ -518,15 +518,15 @@ pub function tuple_type_elem_tag(t: string, n: i32): string {
   if rt == "fn" || typeref.ref_is_fn_value(r.args[n]) {
     return "clo";
   }
-  return rt;
+  rt
 }
 
 pub function decl_is_prim_recv(structs: StructTab, name: string): bool {
-  return !decl_is_struct(structs, name) && util.index_of_str(prim_type_ids(), name) >= 0;
+  !decl_is_struct(structs, name) && util.index_of_str(prim_type_ids(), name) >= 0
 }
 
 pub function prim_type_ids(): string[] {
-  return ["i32", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char", "u16", "i16", "Reader", "Writer", "Dir", "Socket"];
+  ["i32", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char", "u16", "i16", "Reader", "Writer", "Dir", "Socket"]
 }
 
 pub function prim_type_id(structs: StructTab, name: string): i32 {
@@ -536,7 +536,7 @@ pub function prim_type_id(structs: StructTab, name: string): i32 {
       return structs.decls.len() + i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function decl_field_type(structs: StructTab, struct_name: string, field: string): string {
@@ -549,11 +549,11 @@ pub function decl_field_type(structs: StructTab, struct_name: string, field: str
       return fld.type_name;
     }
   }
-  return "";
+  ""
 }
 
 pub function decl_index_of(structs: StructTab, name: string): i32 {
-  return stab_struct_first(structs, name);
+  stab_struct_first(structs, name)
 }
 
 pub function decl_at_field_type(structs: StructTab, decl_index: i32, index: i32): string {
@@ -563,15 +563,15 @@ pub function decl_at_field_type(structs: StructTab, decl_index: i32, index: i32)
   if index < 0 || index >= structs.decls[decl_index].fields.len() {
     return "";
   }
-  return structs.decls[decl_index].fields[index].type_name;
+  structs.decls[decl_index].fields[index].type_name
 }
 
 pub function decl_field_type_at(structs: StructTab, struct_name: string, index: i32): string {
-  return decl_at_field_type(structs, decl_index_of(structs, struct_name), index);
+  decl_at_field_type(structs, decl_index_of(structs, struct_name), index)
 }
 
 function unsigned_kind(kind: string): bool {
-  return kind == "u8" || kind == "u16" || kind == "u32" || kind == "u64";
+  kind == "u8" || kind == "u16" || kind == "u32" || kind == "u64"
 }
 
 pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
@@ -711,17 +711,17 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   ops = ops.append(ir.op_store_local(oslot));
   ops = ops.append(ir.op_end());
   ops = sat_load(oslot, ops);
-  return ops;
+  ops
 }
 
 function sat_load(slot: i32, own ops: ir.Op[]): ir.Op[] {
-  return ops.append(ir.op_load_local(slot));
+  ops.append(ir.op_load_local(slot))
 }
 
 function sat_op(k: string, kind: string, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   ops = sat_load(lslot, ops);
   ops = sat_load(rslot, ops);
-  return sat_arith(k, kind, w, ops);
+  sat_arith(k, kind, w, ops)
 }
 
 function sat_const(kind: string, which: string, own ops: ir.Op[]): ir.Op[] {
@@ -769,7 +769,7 @@ function sat_const(kind: string, which: string, own ops: ir.Op[]): ir.Op[] {
   if kind == "u32" {
     return ops.append(ir.op_u32_wrap());
   }
-  return ops;
+  ops
 }
 
 function sat_arith(k: string, kind: string, w: i32, own ops: ir.Op[]): ir.Op[] {
@@ -777,14 +777,14 @@ function sat_arith(k: string, kind: string, w: i32, own ops: ir.Op[]): ir.Op[] {
   if k != "add" && k != "sub" && k != "mul" && k != "shl" {
     return ops;
   }
-  return match kind {
+  match kind {
     "u32" => ops.append(ir.op_u32_wrap()),
     "i32" => ops.append(ir.op_int_cast("i32")),
     "u8" => ops.append(ir.op_int_cast("u8")),
     "u16" => ops.append(ir.op_int_cast("u16")),
     "i16" => ops.append(ir.op_int_cast("i16")),
     _ => ops,
-  };
+  }
 }
 
 function shift_count_oor(kind: string, uns: bool, w: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
@@ -805,7 +805,7 @@ function shift_count_oor(kind: string, uns: bool, w: i32, rslot: i32, own ops: i
   ops = sat_load(rslot, ops);
   ops = sat_const(kind, "zero", ops);
   ops = ops.append(ir.op_bin("lt_s", w, false));
-  return ops.append(ir.op_bin("or", 0, false));
+  ops.append(ir.op_bin("or", 0, false))
 }
 
 function shl_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
@@ -819,7 +819,7 @@ function shl_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own o
   ops = ops.append(ir.op_bin(back, w, false));
   ops = sat_load(lslot, ops);
   ops = ops.append(ir.op_bin("ne", w, false));
-  return ops.append(ir.op_bin("or", 0, false));
+  ops.append(ir.op_bin("or", 0, false))
 }
 
 function chk_overflow(op: ast.Operator, kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
@@ -866,7 +866,7 @@ function chk_overflow(op: ast.Operator, kind: string, uns: bool, w: i32, lslot: 
   if op == ast.CheckedAddOp {
     return add_lost("add", kind, w, lslot, rslot, ops);
   }
-  return mul_lost(kind, false, w, lslot, rslot, ops);
+  mul_lost(kind, false, w, lslot, rslot, ops)
 }
 
 // Whether a signed l + r or l - r wraps: the wrapped result has the wrong sign.
@@ -886,7 +886,7 @@ function add_lost(act: string, kind: string, w: i32, lslot: i32, rslot: i32, own
   ops = ops.append(ir.op_bin("xor", w, false));
   ops = ops.append(ir.op_bin("and", w, false));
   ops = sat_const(kind, "zero", ops);
-  return ops.append(ir.op_bin("lt_s", w, false));
+  ops.append(ir.op_bin("lt_s", w, false))
 }
 
 // Whether l * r is out of range. At 64 bits the high half of the product
@@ -932,7 +932,7 @@ function mul_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own o
   ops = ops.append(ir.op_bin("eq", w, false));
   ops = ops.append(ir.op_bin("and", 0, false));
   ops = ops.append(ir.op_bin("or", 0, false));
-  return ops.append(ir.op_bin("and", 0, false));
+  ops.append(ir.op_bin("and", 0, false))
 }
 
 function chk_base(op: ast.Operator, uns: bool): string {
@@ -967,7 +967,7 @@ function chk_base(op: ast.Operator, uns: bool): string {
       basek = "shr_s";
     }
   }
-  return basek;
+  basek
 }
 
 pub function chk_present_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32): ir.Op[] {
@@ -977,7 +977,7 @@ pub function chk_present_ops(op: ast.Operator, kind: string, wide: bool, lslot: 
   }
   let uns = unsigned_kind(kind);
   let ops = chk_overflow(op, kind, uns, w, lslot, rslot, []);
-  return ops.append(ir.op_bin("not", 0, false));
+  ops.append(ir.op_bin("not", 0, false))
 }
 
 // A false presence flag produces a scalar zero without division or shifts.
@@ -994,7 +994,7 @@ pub function chk_value_ops(op: ast.Operator, kind: string, wide: bool, lslot: i3
   ops = sat_const(kind, "zero", ops);
   ops = ops.append(ir.op_store_local(oslot));
   ops = ops.append(ir.op_end());
-  return sat_load(oslot, ops);
+  sat_load(oslot, ops)
 }
 
 pub function chk_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
@@ -1017,11 +1017,11 @@ pub function chk_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   ops = ops.append(ir.op_store_local(oslot));
   ops = ops.append(ir.op_end());
   ops = sat_load(oslot, ops);
-  return ops;
+  ops
 }
 
 pub function to_unsigned_kind(kind: string): string {
-  return match kind {
+  match kind {
     "lt_s" => "lt_u",
     "gt_s" => "gt_u",
     "le_s" => "le_u",
@@ -1030,12 +1030,12 @@ pub function to_unsigned_kind(kind: string): string {
     "div_s" => "div_u",
     "rem_s" => "rem_u",
     _ => kind,
-  };
+  }
 }
 
 // The float IR kind of the operator, or "" when it has none.
 pub function map_fbinop(op: ast.Operator): string {
-  return match op {
+  match op {
     ast.AddOp => "fadd",
     ast.SubOp => "fsub",
     ast.MulOp => "fmul",
@@ -1047,11 +1047,11 @@ pub function map_fbinop(op: ast.Operator): string {
     ast.EqOp => "feq",
     ast.NeOp => "fne",
     ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => "",
-  };
+  }
 }
 
 pub function f64_math_builtin_kind(name: string): string {
-  return match name {
+  match name {
     "__sqrt_f64" => "fsqrt",
     "__floor_f64" => "ffloor",
     "__ceil_f64" => "fceil",
@@ -1061,7 +1061,7 @@ pub function f64_math_builtin_kind(name: string): string {
     "__fma_f64" => "ffma",
     "__fma_f32" => "ffma32",
     _ => "",
-  };
+  }
 }
 
 pub struct LowerResult {
@@ -1121,18 +1121,18 @@ pub function lower_outcome(r: LowerState): Result[Option[Lowered], LowerState] {
   if r.superseded {
     return Ok(None);
   }
-  return Ok(Some(lowered_state(r)));
+  Ok(Some(lowered_state(r)))
 }
 
 pub function helper_outcome(r: LowerState): Result[Lowered, LowerState] {
   if !r.ok || r.superseded {
     return Err(r);
   }
-  return Ok(lowered_state(r));
+  Ok(lowered_state(r))
 }
 
 function lowered_state(r: LowerState): Lowered {
-  return Lowered {
+  Lowered {
     ops: r.ops,
     n_locals: r.n_locals,
     n_params: r.n_params,
@@ -1151,11 +1151,11 @@ function lowered_state(r: LowerState): Lowered {
     dbg_pieces: r.dbg_pieces,
     source_positions: r.source_positions,
     unsuspended: r.unsuspended,
-  };
+  }
 }
 
 pub function lowered_result(r: Lowered): LowerResult {
-  return LowerResult {
+  LowerResult {
     ok: true, why: "", superseded: false,
     ops: r.ops,
     n_locals: r.n_locals,
@@ -1175,7 +1175,7 @@ pub function lowered_result(r: Lowered): LowerResult {
     dbg_pieces: r.dbg_pieces,
     source_positions: r.source_positions,
     unsuspended: r.unsuspended,
-  };
+  }
 }
 
 // The ops of a function before suspend.transform_state gave it a task frame,
@@ -1185,23 +1185,23 @@ pub struct Unsuspended { ops: ir.Op[], n_locals: i32 }
 // A state with no ops and no slots, for `name`. A literal of LowerState
 // outside this file spreads it, so a new field gets its value here.
 pub function empty_state(name: string): LowerState {
-  return LowerState {
+  LowerState {
     scratch_start: 0,
     source_positions: sourcepos.no_source(),
     unsuspended: no_unsuspended(),
     ok: true, why: "", ops: [], n_locals: 0, n_params: 0,
     erased_wide: false, superseded: false, arr_slots: [], i64_slots: [], f64_slots: [], v128_slots: [], f32_params: [], str_slots: [],
     name: name, result_kind: valueclass.Word, dbg_slots: [], dbg_names: [], dbg_types: [], dbg_pieces: [],
-  };
+  }
 }
 
 // The result of empty_state, for a literal of LowerResult to spread.
 pub function empty_result(name: string): LowerResult {
-  return lower_result(empty_state(name));
+  lower_result(empty_state(name))
 }
 
 pub function no_unsuspended(): Unsuspended {
-  return Unsuspended { ops: [], n_locals: 0 };
+  Unsuspended { ops: [], n_locals: 0 }
 }
 
 pub struct LowerState {
@@ -1231,7 +1231,7 @@ pub struct LowerState {
 }
 
 pub function lower_result(r: LowerState): LowerResult {
-  return LowerResult {
+  LowerResult {
     ok: r.ok,
     ops: r.ops,
     n_locals: r.n_locals,
@@ -1253,7 +1253,7 @@ pub function lower_result(r: LowerState): LowerResult {
     dbg_pieces: r.dbg_pieces,
     source_positions: r.source_positions,
     unsuspended: r.unsuspended,
-  };
+  }
 }
 
 pub function lane_builtin_op(verb: string): string {
@@ -1274,7 +1274,7 @@ pub function lane_builtin_op(verb: string): string {
   if i < 0 {
     return "";
   }
-  return "v" + verb;
+  "v" + verb
 }
 
 // The IR op of a builtin of an integer lane type, or "" for a builtin
@@ -1287,7 +1287,7 @@ pub function integer_lane_builtin_op(verb: string, signed: bool): string {
   if i < 0 {
     return "";
   }
-  return if signed { signeds[i] } else { unsigned[i] };
+  if signed { signeds[i] } else { unsigned[i] }
 }
 
 // The IR op of a builtin that changes the shape of integer lanes, or ""
@@ -1305,7 +1305,7 @@ pub function lane_shape_builtin_op(verb: string, signed: bool): string {
   if verb == "narrow_u" {
     return "vinarrowu";
   }
-  return if verb == "swizzle" { "viswizzle" } else { "" };
+  if verb == "swizzle" { "viswizzle" } else { "" }
 }
 
 // The IR op of an operator on integer lanes.
@@ -1316,7 +1316,7 @@ pub function lane_int_operator(unary: bool, op: ast.Operator): string {
   if op == ast.MulOp {
     return "vimul";
   }
-  return if op == ast.AddOp { "viadd" } else { "visub" };
+  if op == ast.AddOp { "viadd" } else { "visub" }
 }
 
 pub function lane_operator(kind: i32, op: ast.Operator): string {
@@ -1329,7 +1329,7 @@ pub function lane_operator(kind: i32, op: ast.Operator): string {
   if op == ast.SubOp {
     return "vsub";
   }
-  return if op == ast.MulOp { "vmul" } else { "vdiv" };
+  if op == ast.MulOp { "vmul" } else { "vdiv" }
 }
 
 pub function local_decl_count(stmts: ast.Stmt[], name: string): i32 {
@@ -1340,7 +1340,7 @@ pub function local_decl_count(stmts: ast.Stmt[], name: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function erased_expr_uses_any(e: ast.Expr, names: string[]): bool {
@@ -1350,7 +1350,7 @@ function erased_expr_uses_any(e: ast.Expr, names: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function erased_return_value_ok(e: ast.Expr, names: string[]): bool {
@@ -1370,7 +1370,7 @@ function erased_return_value_ok(e: ast.Expr, names: string[]): bool {
     },
     _ => {}
   }
-  return !erased_expr_uses_any(e, names);
+  !erased_expr_uses_any(e, names)
 }
 
 function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): bool {
@@ -1446,7 +1446,7 @@ function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 pub function erased_passthrough_safe(fn: ast.FuncDecl): bool {
@@ -1468,11 +1468,11 @@ pub function erased_passthrough_safe(fn: ast.FuncDecl): bool {
   if enames.len() == 0 {
     return false;
   }
-  return erased_uses_only_returned(fn.body, enames);
+  erased_uses_only_returned(fn.body, enames)
 }
 
 function declares_typevars(fn: ast.FuncDecl): bool {
-  return fn.type_params.len() > 0 || fn.all_type_params.len() > 0;
+  fn.type_params.len() > 0 || fn.all_type_params.len() > 0
 }
 
 // A function's parameter count is its lowered body's where there is one: a
@@ -1517,7 +1517,7 @@ pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: 
       sigs = sigs.append(irverify.FnSig { name: r.name, n_params: r.n_params, tag: class_tag(r) });
     }
   }
-  return irverify.sig_index(sigs);
+  irverify.sig_index(sigs)
 }
 
 // The class letters of the parameters and the result of a lowered body, as
@@ -1527,26 +1527,26 @@ function class_tag(r: LowerResult): string {
   for p in 0..r.n_params {
     tag += if util.index_of_i32(r.i64_slots, p) >= 0 { "l" } else if util.index_of_i32(r.f64_slots, p) >= 0 { "d" } else if util.index_of_i32(r.v128_slots, p) >= 0 { "v" } else { "w" };
   }
-  return tag + "_" + valueclass.letter(r.result_kind);
+  tag + "_" + valueclass.letter(r.result_kind)
 }
 
 function sig_name(fn: ast.FuncDecl): string {
-  return parser.decl_key(fn);
+  parser.decl_key(fn)
 }
 
 pub function lambda_has_no_captures(lam: ast.ExprLambda): bool {
-  return lam.captures_known && lam.captures.len() == 0;
+  lam.captures_known && lam.captures.len() == 0
 }
 
 pub function body_assign_targets(stmts: ast.Stmt[]): string[] {
-  return assign_targets_into([], stmts);
+  assign_targets_into([], stmts)
 }
 
 function assign_targets_into(out: string[], stmts: ast.Stmt[]): string[] {
   for stmt in stmts {
     out = astwalk.fold_stmt_spine(stmt, out, astwalk.assign_target_of);
   }
-  return out;
+  out
 }
 
 pub function lambda_write_targets(stmts: ast.Stmt[]): string[] {
@@ -1554,14 +1554,14 @@ pub function lambda_write_targets(stmts: ast.Stmt[]): string[] {
   for stmt in stmts {
     out = astwalk.fold_stmt_nodes(stmt, out, astwalk.assign_target_of, astwalk.keep_names, astwalk.descend_all);
   }
-  return out;
+  out
 }
 
 pub function capture_frame_descend(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
     return ast.is_value_block_origin(lm.origin);
   }
-  return true;
+  true
 }
 
 pub function capture_assign_targets(stmts: ast.Stmt[]): string[] {
@@ -1569,7 +1569,7 @@ pub function capture_assign_targets(stmts: ast.Stmt[]): string[] {
   for stmt in stmts {
     out = astwalk.fold_stmt_nodes(stmt, out, astwalk.assign_target_of, astwalk.keep_names, capture_frame_descend);
   }
-  return out;
+  out
 }
 
 pub function is_iife_callee(c: ast.ExprCall): bool {
@@ -1590,7 +1590,7 @@ pub function body_payload(r: LowerResult): Option[Lowered] {
   if !r.ok || r.superseded {
     return None;
   }
-  return Some(Lowered {
+  Some(Lowered {
     ops: r.ops,
     n_locals: r.n_locals,
     n_params: r.n_params,
@@ -1609,7 +1609,7 @@ pub function body_payload(r: LowerResult): Option[Lowered] {
     dbg_pieces: r.dbg_pieces,
     source_positions: r.source_positions,
     unsuspended: r.unsuspended,
-  });
+  })
 }
 
 pub function lowered_results(bodies: Lowered[]): LowerResult[] {
@@ -1617,11 +1617,11 @@ pub function lowered_results(bodies: Lowered[]): LowerResult[] {
   for body in bodies {
     rows = rows.append(lowered_result(body));
   }
-  return rows;
+  rows
 }
 
 pub function helper_name(body: Result[Lowered, LowerState]): string {
-  return match body { Ok(r) => r.name, Err(r) => r.name };
+  match body { Ok(r) => r.name, Err(r) => r.name }
 }
 
 pub function helper_results(bodies: Result[Lowered, LowerState][]): LowerResult[] {
@@ -1629,5 +1629,5 @@ pub function helper_results(bodies: Result[Lowered, LowerState][]): LowerResult[
   for body in bodies {
     out = out.append(match body { Ok(r) => lowered_result(r), Err(r) => lower_result(r) });
   }
-  return out;
+  out
 }

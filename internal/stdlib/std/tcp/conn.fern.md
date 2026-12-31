@@ -90,7 +90,7 @@ const RETRIES: i32 = 8;
 pub const TIME_WAIT_MS: i64 = 1000;
 
 pub function (s: Segment) has(flag: i32): bool {
-  return (s.flags & flag) != 0;
+  (s.flags & flag) != 0
 }
 
 // The sequence numbers the segment takes: its payload, plus one for a SYN and
@@ -103,7 +103,7 @@ pub function (s: Segment) length(): i32 {
   if s.has(FIN) {
     n += 1;
   }
-  return n;
+  n
 }
 ```
 
@@ -148,7 +148,7 @@ pub function (s: State) to_string(): string {
 }
 
 pub function (s: State) eq(other: State): bool {
-  return s.to_string() == other.to_string();
+  s.to_string() == other.to_string()
 }
 
 impl cmp.Display for State {}
@@ -185,16 +185,16 @@ pub struct Connection {
 
 // Whether the segment is from the connection's peer, to the connection's port.
 pub function (c: Connection) matches(s: Segment): bool {
-  return s.port == c.port && s.source_port == c.remote_port && same(s.source, c.remote) && same(s.destination, c.local);
+  s.port == c.port && s.source_port == c.remote_port && same(s.source, c.remote) && same(s.destination, c.local)
 }
 
 pub function (c: Connection) is_closed(): bool {
-  return c.state.eq(Closed);
+  c.state.eq(Closed)
 }
 
 // A closed connection with no peer: the value of a free slot.
 pub function none(): Connection {
-  return Connection { local: [], port: 0, remote: [], remote_port: 0, state: Closed, rcv_nxt: 0 as u32, snd_una: 0 as u32, snd_nxt: 0 as u32, snd_wnd: 0, mss: DEFAULT_MSS, received: [], unacked: [], unsent: [], fin_queued: false, fin_sent: false, timer: 0i64, rto: RTO_MS, retries: 0 };
+  Connection { local: [], port: 0, remote: [], remote_port: 0, state: Closed, rcv_nxt: 0 as u32, snd_una: 0 as u32, snd_nxt: 0 as u32, snd_wnd: 0, mss: DEFAULT_MSS, received: [], unacked: [], unsent: [], fin_queued: false, fin_sent: false, timer: 0i64, rto: RTO_MS, retries: 0 }
 }
 
 // The window the connection advertises: the room left in its receive buffer.
@@ -203,7 +203,7 @@ pub function (c: Connection) window(): i32 {
   if room < 0 {
     return 0;
   }
-  return room;
+  room
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -215,7 +215,7 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -227,31 +227,31 @@ Sequence numbers wrap, so the comparisons work on the difference as a signed num
 <<the sequence space>>=
 // Whether a is after b in the sequence space.
 function after(a: u32, b: u32): bool {
-  return (a - b) as i32 > 0;
+  (a - b) as i32 > 0
 }
 
 function at_or_after(a: u32, b: u32): bool {
-  return (a - b) as i32 >= 0;
+  (a - b) as i32 >= 0
 }
 
 function (c: Connection) segment(flags: i32, seq: u32, payload: u8[]): Segment {
-  return Segment { source: c.local, source_port: c.port, destination: c.remote, port: c.remote_port, seq: seq, ack: c.rcv_nxt, flags: flags, window: c.window(), mss: 0, payload: payload };
+  Segment { source: c.local, source_port: c.port, destination: c.remote, port: c.remote_port, seq: seq, ack: c.rcv_nxt, flags: flags, window: c.window(), mss: 0, payload: payload }
 }
 
 // An acknowledgement of everything received so far.
 function (c: Connection) ack(): Segment {
-  return c.segment(ACK, c.snd_nxt, []);
+  c.segment(ACK, c.snd_nxt, [])
 }
 
 function (c: Connection) syn_ack(): Segment {
-  return Segment { ...c.segment(SYN | ACK, c.snd_una, []), mss: MSS };
+  Segment { ...c.segment(SYN | ACK, c.snd_una, []), mss: MSS }
 }
 
 function (c: Connection) armed(now: i64): Connection {
   if c.timer != 0i64 {
     return c;
   }
-  return Connection { ...c, timer: now + c.rto };
+  Connection { ...c, timer: now + c.rto }
 }
 
 function slice(data: u8[], start: i32, end: i32): u8[] {
@@ -259,14 +259,14 @@ function slice(data: u8[], start: i32, end: i32): u8[] {
   for i in start..end {
     out = out.append(data[i]);
   }
-  return out;
+  out
 }
 
 function concat(a: u8[], b: u8[]): u8[] {
   for x in b {
     a = a.append(x);
   }
-  return a;
+  a
 }
 ```
 
@@ -307,7 +307,7 @@ pub function accept(s: Segment, iss: u32, now: i64): Option[(Connection, Segment
     rto: RTO_MS,
     retries: 0,
   };
-  return Some((c.armed(now), c.syn_ack()));
+  Some((c.armed(now), c.syn_ack()))
 }
 ```
 
@@ -338,7 +338,7 @@ pub function (c: Connection) receive(s: Segment, now: i64): (Connection, Segment
   if s.length() == 0 {
     return (acked, none);
   }
-  return acked.take_data(s, now);
+  acked.take_data(s, now)
 }
 
 // Takes the data and the FIN of a segment, when it is in order and the
@@ -353,13 +353,13 @@ function (c: Connection) take_data(s: Segment, now: i64): (Connection, Segment[]
   if s.has(FIN) {
     c = c.take_fin(now);
   }
-  return (c, [c.ack()]);
+  (c, [c.ack()])
 }
 
 // Whether the connection still takes data: the handshake is complete and
 // the peer has not sent its FIN.
 function (c: Connection) takes_data(): bool {
-  return c.state.eq(Established) || c.state.eq(FinWait1) || c.state.eq(FinWait2);
+  c.state.eq(Established) || c.state.eq(FinWait1) || c.state.eq(FinWait2)
 }
 
 function (c: Connection) take_fin(now: i64): Connection {
@@ -370,7 +370,7 @@ function (c: Connection) take_fin(now: i64): Connection {
   if c.state.eq(FinWait1) {
     return Connection { ...c, state: Closing };
   }
-  return c.time_wait(now);
+  c.time_wait(now)
 }
 
 // Applies the acknowledgement of a segment. False when the acknowledgement
@@ -387,7 +387,7 @@ function (c: Connection) take_ack(s: Segment, now: i64): (Connection, bool) {
   if c.snd_una != c.snd_nxt {
     c = c.armed(now);
   }
-  return (c.after_ack(now), true);
+  (c.after_ack(now), true)
 }
 
 // The bytes of `unacked` that an acknowledgement up to `ack` covers: the
@@ -403,7 +403,7 @@ function (c: Connection) acked_bytes(ack: u32): i32 {
   if data > c.unacked.len() {
     return c.unacked.len();
   }
-  return data;
+  data
 }
 
 // The state after an acknowledgement moved `snd_una`: the handshake
@@ -424,15 +424,15 @@ function (c: Connection) after_ack(now: i64): Connection {
   if c.state.eq(LastAck) {
     return c.closed();
   }
-  return c;
+  c
 }
 
 function (c: Connection) time_wait(now: i64): Connection {
-  return Connection { ...c, state: TimeWait, timer: now + TIME_WAIT_MS };
+  Connection { ...c, state: TimeWait, timer: now + TIME_WAIT_MS }
 }
 
 function (c: Connection) closed(): Connection {
-  return Connection { ...c, state: Closed, timer: 0i64, unsent: [], unacked: [] };
+  Connection { ...c, state: Closed, timer: 0i64, unsent: [], unacked: [] }
 }
 ```
 
@@ -458,7 +458,7 @@ pub function (c: Connection) transmit(now: i64): (Connection, Segment[]) {
     return (timed, again);
   }
   let (sent, more) = timed.send_unsent(now, again);
-  return sent.send_fin(now, more);
+  sent.send_fin(now, more)
 }
 
 // Sends the oldest segment in flight again when the timer expired, with the
@@ -475,7 +475,7 @@ function (c: Connection) retransmit(now: i64, out: Segment[]): (Connection, Segm
     rto = RTO_MAX_MS;
   }
   c = Connection { ...c, retries: c.retries + 1, rto: rto, timer: now + rto };
-  return (c, out.append(c.oldest()));
+  (c, out.append(c.oldest()))
 }
 
 // Sends what the peer's window allows from `unsent`, in segments of at most
@@ -498,7 +498,7 @@ function (c: Connection) send_unsent(now: i64, out: Segment[]): (Connection, Seg
     c = Connection { ...c, unsent: slice(c.unsent, n, c.unsent.len()), unacked: concat(c.unacked, payload), snd_nxt: c.snd_nxt + n as u32 };
     c = c.armed(now);
   }
-  return (c, out);
+  (c, out)
 }
 
 // Sends the FIN that `close` queued, once nothing is left to send.
@@ -512,7 +512,7 @@ function (c: Connection) send_fin(now: i64, out: Segment[]): (Connection, Segmen
     state = LastAck;
   }
   c = Connection { ...c, fin_sent: true, snd_nxt: c.snd_nxt + 1 as u32, state: state };
-  return (c.armed(now), out);
+  (c.armed(now), out)
 }
 
 // The oldest segment in flight, for a retransmission.
@@ -527,7 +527,7 @@ function (c: Connection) oldest(): Segment {
   if n > c.mss {
     n = c.mss;
   }
-  return c.segment(ACK | PSH, c.snd_una, slice(c.unacked, 0, n));
+  c.segment(ACK | PSH, c.snd_una, slice(c.unacked, 0, n))
 }
 ```
 
@@ -538,22 +538,22 @@ function (c: Connection) oldest(): Segment {
 ```fern
 <<the application side>>=
 pub function (c: Connection) read(): (Connection, u8[]) {
-  return (Connection { ...c, received: [] }, c.received);
+  (Connection { ...c, received: [] }, c.received)
 }
 
 pub function (c: Connection) write(data: u8[]): Connection {
   if c.is_closed() || c.fin_queued {
     return c;
   }
-  return Connection { ...c, unsent: concat(c.unsent, data) };
+  Connection { ...c, unsent: concat(c.unsent, data) }
 }
 
 pub function (c: Connection) close(): Connection {
-  return Connection { ...c, fin_queued: true };
+  Connection { ...c, fin_queued: true }
 }
 
 pub function (c: Connection) finished(): bool {
-  return c.state.eq(CloseWait) || c.state.eq(LastAck) || c.state.eq(Closing) || c.state.eq(TimeWait) || c.state.eq(Closed);
+  c.state.eq(CloseWait) || c.state.eq(LastAck) || c.state.eq(Closing) || c.state.eq(TimeWait) || c.state.eq(Closed)
 }
 ```
 
@@ -571,6 +571,6 @@ pub function reset(s: Segment): Option[Segment] {
   if s.has(ACK) {
     reply = Segment { ...reply, seq: s.ack, ack: 0 as u32, flags: RST };
   }
-  return Some(reply);
+  Some(reply)
 }
 ```

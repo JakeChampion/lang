@@ -32,7 +32,7 @@ pub function trace(level: i32, module: string, file: string, line: i32, message:
 
 // The path of a source file of a crate of the registry.
 pub function source(name: string, file: string): string {
-  return REGISTRY + name + "/src/" + file;
+  REGISTRY + name + "/src/" + file
 }
 
 // Rust Debug escapes separators, other characters and Grapheme_Extend using
@@ -40,7 +40,7 @@ pub function source(name: string, file: string): string {
 // exceptions are assigned scalars whose Grapheme_Extend changed after 15.0.
 function debug_escapes(): Option[regex.Regex] {
   let added = "\\x{cc0}\\x{cc7}-\\x{cc8}\\x{cca}-\\x{ccb}\\x{1715}\\x{1734}\\x{1b3b}\\x{1b3d}\\x{1b43}-\\x{1b44}\\x{1baa}\\x{1bf2}-\\x{1bf3}\\x{a953}\\x{a9c0}\\x{111c0}\\x{11235}\\x{1134d}\\x{116b6}\\x{1193d}\\x{11f41}\\x{16ff0}-\\x{16ff1}\\x{1d166}\\x{1d16d}\\x{1f3fb}-\\x{1f3ff}";
-  return regex.compile("[[\\p{C}\\p{Z}\\p{gcb=Extend}\\P{Age=15.0}\\x{1171e}]--[" + added + "]]").ok();
+  regex.compile("[[\\p{C}\\p{Z}\\p{gcb=Extend}\\P{Age=15.0}\\x{1171e}]--[" + added + "]]").ok()
 }
 
 // Quote a command-line byte string, including invalid bytes in Unix arguments.
@@ -95,7 +95,7 @@ pub function quoted(s: string, escape_single: bool = false): string {
   buf_push_byte(out, 34);
   let value = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
   buf_free(out);
-  return value;
+  value
 }
 
 // The count of the characters of UTF-8 in `s`.
@@ -106,7 +106,7 @@ pub function chars(s: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // A list of strings, as Rust writes a Vec of strings with {:?}.
@@ -115,7 +115,7 @@ pub function quoted_list(items: string[], escape_single: bool = false): string {
   for s in items {
     parts = parts.append(quoted(s, escape_single));
   }
-  return "[" + parts.join(", ") + "]";
+  "[" + parts.join(", ") + "]"
 }
 
 // The tokens of a glob, as globset 0.4.14 reads one with the escapes of a
@@ -142,7 +142,7 @@ const T_COMMA: i32 = 8;
 const T_CLOSE: i32 = 9;
 
 function component_end(glob: string, at: i32, grouped: bool): bool {
-  return at == glob.len() || glob[at] == b'/' || grouped && (glob[at] == b',' || glob[at] == b'}');
+  at == glob.len() || glob[at] == b'/' || grouped && (glob[at] == b',' || glob[at] == b'}')
 }
 
 // The tokens of `glob`: each kind, and for a literal the character.
@@ -209,11 +209,11 @@ function tokens(glob: string): (i32[], string[]) {
       i += w;
     }
   }
-  return (kinds, chars);
+  (kinds, chars)
 }
 
 function utf8_width(b: u8): i32 {
-  return if b < 128u8 { 1 } else if b >= 240u8 { 4 } else if b >= 224u8 { 3 } else { 2 };
+  if b < 128u8 { 1 } else if b >= 240u8 { 4 } else if b >= 224u8 { 3 } else { 2 }
 }
 
 // The literal of the tokens from `from` to `to`, or "" when one is not a
@@ -226,7 +226,7 @@ function literal_of(kinds: i32[], chars: string[], from: i32, to: i32): string {
     }
     out += chars[k];
   }
-  return out;
+  out
 }
 
 // The strategy of a glob of globset: "lit", "base", "ext", "prefix",
@@ -297,7 +297,7 @@ function strategy(glob: string, sep: bool, ci: bool): (string, string) {
     }
     k -= 1;
   }
-  return ("regex", glob);
+  ("regex", glob)
 }
 
 // The literal prefix of a glob that ends with `*` or `/**`, or "".
@@ -307,7 +307,7 @@ function prefix_of(kinds: i32[], chars: string[], sep: bool): string {
     return "";
   }
   let lit = literal_of(kinds, chars, 0, n - 1);
-  return if lit == "" { "" } else if kinds[n - 1] == T_RSUFFIX { lit + "/" } else { lit };
+  if lit == "" { "" } else if kinds[n - 1] == T_RSUFFIX { lit + "/" } else { lit }
 }
 
 // The literal suffix of a glob that starts with `**/` or `*`, or "", and
@@ -333,7 +333,7 @@ function suffix_of(kinds: i32[], chars: string[], sep: bool): (string, bool) {
     return ("", false);
   }
   let out = (if entire { "/" } else { "" }) + lit;
-  return if out == "" || out == "/" { ("", false) } else { (out, entire) };
+  if out == "" || out == "/" { ("", false) } else { (out, entire) }
 }
 
 // globset builds a byte regex, escaping each non-ASCII UTF-8 byte separately.
@@ -345,14 +345,14 @@ function regex_literal(c: string): string {
   for byte in c.as_bytes() {
     out += "\\x" + (byte as i32).to_string_radix(16);
   }
-  return out;
+  out
 }
 
 // Rust's Debug representation of a character, including the single quotes.
 function quoted_char(c: string): string {
   let q = quoted(c, true);
   let ch = if c == "\"" { c } else { slice_unchecked(q, 1, q.len() - 1).to_owned() };
-  return "'" + ch + "'";
+  "'" + ch + "'"
 }
 
 // Render globset's inclusive ranges, keeping their input order.
@@ -378,7 +378,7 @@ function regex_class(raw: string): (string, string) {
       re += "-" + regex_literal(hi);
     }
   }
-  return ("Class { negated: " + f"{negated}" + ", ranges: [" + ranges.join(", ") + "] }", re + "]");
+  ("Class { negated: " + f"{negated}" + ", ranges: [" + ranges.join(", ") + "] }", re + "]")
 }
 
 function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, sep: bool): Option[(string, string)] {
@@ -400,7 +400,7 @@ function regex_alternates(kinds: i32[], chars: string[], open: i32, close: i32, 
     }
   }
   let expr = if patterns.is_empty() { "" } else { "(?:" + patterns.join("|") + ")" };
-  return Some(("Alternates([" + choices.join(", ") + "])", expr));
+  Some(("Alternates([" + choices.join(", ") + "])", expr))
 }
 
 // Render the token names and regex for one sequence, including brace groups.
@@ -439,7 +439,7 @@ function regex_parts(kinds: i32[], chars: string[], start: i32, end: i32, sep: b
     re += expr;
     i += 1;
   }
-  return Some((names.join(", "), re));
+  Some((names.join(", "), re))
 }
 
 function regex_message(glob: string, sep: bool, ci: bool): Option[string] {
@@ -449,7 +449,7 @@ function regex_message(glob: string, sep: bool, ci: bool): Option[string] {
   };
   let re = (if ci { "(?-u)(?i)^" } else { "(?-u)^" }) + pattern;
   let opts = f"case_insensitive: {ci}, literal_separator: {sep}, backslash_escape: true, empty_alternates: false";
-  return Some("glob converted to regex: Glob { glob: " + quoted(glob) + ", re: " + quoted(re + "$") + ", opts: GlobOptions { " + opts + " }, tokens: Tokens([" + names + "]) }");
+  Some("glob converted to regex: Glob { glob: " + quoted(glob) + ", re: " + quoted(re + "$") + ", opts: GlobOptions { " + opts + " }, tokens: Tokens([" + names + "]) }")
 }
 
 // The message of globset when it builds a set of the globs `globs`.
@@ -487,5 +487,5 @@ pub function glob_set_logs(globs: string[], sep: bool, ci: bool[]): (i32, string
       }
     }
   }
-  return lines.append((453, f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes"));
+  lines.append((453, f"built glob set; {lits.len()} literals, {bases.len()} basenames, {exts.len()} extensions, {prefixes} prefixes, {suffixes} suffixes, {required.len()} required extensions, {regexes} regexes"))
 }

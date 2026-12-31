@@ -19,7 +19,7 @@ pub function clause_origin(st: ast.Stmt): string {
       return f.origin;
     }
   }
-  return "";
+  ""
 }
 
 // lower_contracts makes a check of each clause. A function with an ensures
@@ -58,7 +58,7 @@ pub function lower_contracts(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
     out = out.append(ast.FuncDecl { ...fd, fip: false, fbip: false, fip_allowance: 0, body: before.concat(requires).concat(call_and_check(fd, ensures)) });
     out = out.append(body);
   }
-  return out;
+  out
 }
 
 // The index of the first clause of a body, or -1. Only the destructures of
@@ -73,7 +73,7 @@ pub function clause_at(body: ast.Stmt[]): i32 {
     }
     return -1;
   }
-  return -1;
+  -1
 }
 
 function refused_kind(fd: ast.FuncDecl): string {
@@ -83,26 +83,26 @@ function refused_kind(fd: ast.FuncDecl): string {
   if fd.is_unsafe {
     return "an unsafe function";
   }
-  return if fd.receiver_type.len() > 0 && fd.receiver_name.len() == 0 { "an impl function with no receiver" } else { "" };
+  if fd.receiver_type.len() > 0 && fd.receiver_name.len() == 0 { "an impl function with no receiver" } else { "" }
 }
 
 // Two traits can give one type a method of one name, so the name of the body
 // of an impl method has the trait.
 function body_name(fd: ast.FuncDecl): string {
   let trait_at = fd.impl_trait.split(".");
-  return fd.name + BODY_SUFFIX + trait_at[trait_at.len() - 1];
+  fd.name + BODY_SUFFIX + trait_at[trait_at.len() - 1]
 }
 
 function refused(fd: ast.FuncDecl): ast.Stmt {
   let fault = ast.Fault { mark: "", code: "P001", message: refused_kind(fd) + " cannot have an ensures clause: " + fd.name };
-  return ast.StmtUnknown(ast.StmtUnknown { fault: fault, line: fd.line, col: fd.col });
+  ast.StmtUnknown(ast.StmtUnknown { fault: fault, line: fd.line, col: fd.col })
 }
 
 function as_check(st: ast.Stmt): ast.Stmt {
   if let ast.StmtIf(f) = st {
     return ast.StmtIf(ast.StmtIf { ...f, origin: ast.ORIGIN_ASSERT });
   }
-  return st;
+  st
 }
 
 function call_and_check(fd: ast.FuncDecl, ensures: ast.Stmt[]): ast.Stmt[] {
@@ -119,5 +119,5 @@ function call_and_check(fd: ast.FuncDecl, ensures: ast.Stmt[]): ast.Stmt[] {
     return [astbuild.s_expr(call)].concat(ensures);
   }
   let kept: ast.Stmt[] = [astbuild.s_var_at(RESULT, "", call, fd.line, fd.col)];
-  return kept.concat(ensures).append(astbuild.s_return_at(astbuild.e_ident_at(RESULT, fd.line, fd.col), fd.line, fd.col));
+  kept.concat(ensures).append(astbuild.s_return_at(astbuild.e_ident_at(RESULT, fd.line, fd.col), fd.line, fd.col))
 }

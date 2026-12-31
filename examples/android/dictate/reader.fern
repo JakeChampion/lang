@@ -28,7 +28,7 @@ pub function part_of(id: i32): Part {
   if id >= HINT {
     return Hint(id - HINT);
   }
-  return if id == STATE { State } else { Button(id) };
+  if id == STATE { State } else { Button(id) }
 }
 
 const GROUPS: string[] = ["Recent emoji", "Smileys", "People", "Animals and nature", "Food", "Travel", "Activities", "Symbols", "Flags"];
@@ -36,7 +36,7 @@ const GROUPS: string[] = ["Recent emoji", "Smileys", "People", "Animals and natu
 // The words that the screen reader says for the key `b`. It has its own
 // words for a letter, for a mark and for an emoji.
 pub function name(b: keys.Button, m: board.Model): string {
-  return match b.key {
+  match b.key {
     keys.Shift => if m.lock { "Shift, locked" } else if m.capital() { "Shift, on" } else { "Shift" },
     keys.Delete => "Delete",
     keys.Space => "Space",
@@ -55,14 +55,14 @@ pub function name(b: keys.Button, m: board.Model): string {
     keys.Setting(k) => settings.name(k) + ", " + m.prefs.value(k),
     keys.Hand(_) => "Keys at the " + b.label,
     _ => b.label,
-  };
+  }
 }
 
 // The actions of the key `b`: a long click where a long touch does more
 // than a tap.
 function actions(l: language.Language, b: keys.Button): i32 {
   let typed = android.ACCESS_CLICK + android.ACCESS_KEY;
-  return match b.key {
+  match b.key {
     keys.Letter(_) => with_long(l, b, typed),
     keys.Mark(_) => with_long(l, b, typed),
     keys.Emoji(_) => with_long(l, b, typed),
@@ -75,15 +75,15 @@ function actions(l: language.Language, b: keys.Button): i32 {
     keys.Letters => typed,
     keys.Clip(_) => android.ACCESS_CLICK + android.ACCESS_LONG_CLICK,
     _ => android.ACCESS_CLICK,
-  };
+  }
 }
 
 function with_long(l: language.Language, b: keys.Button, typed: i32): i32 {
-  return if keys.alternates(l, b.key).len() > 0 { typed + android.ACCESS_LONG_CLICK } else { typed };
+  if keys.alternates(l, b.key).len() > 0 { typed + android.ACCESS_LONG_CLICK } else { typed }
 }
 
 function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
-  return android.AccessItem { id: id, x: r.x, y: r.y, w: r.w, h: r.h, text: text, actions: actions };
+  android.AccessItem { id: id, x: r.x, y: r.y, w: r.w, h: r.h, text: text, actions: actions }
 }
 
 // The items of the state `m`, on a view of `w` by `h` pixels above the
@@ -109,10 +109,10 @@ pub function items(m: board.Model, hints: string[], popup: keys.Popup, w: i32, h
     let cell = popup.cells[k];
     out = out.append(item(CELL + k, cell.rect, cell.label, android.ACCESS_CLICK + android.ACCESS_KEY));
   }
-  return out;
+  out
 }
 
 // The button that the item `k` shows, or None.
 pub function button(shown: keys.Button[], k: i32): Option[keys.Button] {
-  return if k >= 0 && k < shown.len() { Some(shown[k]) } else { None };
+  if k >= 0 && k < shown.len() { Some(shown[k]) } else { None }
 }

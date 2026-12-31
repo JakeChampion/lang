@@ -104,7 +104,7 @@ pub function keep(ctx: usize, p: Program): bool {
   if !delete_watch_programs(e, tv, p.id) {
     return false;
   }
-  return insert(e, tv, URI, values).is_some();
+  insert(e, tv, URI, values).is_some()
 }
 
 function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[(), jni.JavaError] {
@@ -114,7 +114,7 @@ function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Pro
   put_number(e, tv, values, "last_playback_position_millis", p.position_ms)?;
   put_number(e, tv, values, "duration_millis", p.duration_ms)?;
   put_number(e, tv, values, "last_engagement_time_utc_millis", clock.now().unix_millis())?;
-  return Ok(());
+  Ok(())
 }
 
 function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[(), jni.JavaError] {
@@ -124,7 +124,7 @@ function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Pro
   if p.poster.len() > 0 {
     put_text(e, tv, values, "poster_art_uri", p.poster)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 // The intent URI that starts the NativeActivity of the app with the string
@@ -138,7 +138,7 @@ pub function app_link(ctx: usize, key: string, value: string): string {
   let Ok(package) = tv.c.context.get_package_name(e, tv.app) else {
     return "";
   };
-  return "intent:#Intent;component=" + package + "/android.app.NativeActivity;S." + key + "=" + value + ";end";
+  "intent:#Intent;component=" + package + "/android.app.NativeActivity;S." + key + "=" + value + ";end"
 }
 
 // Takes the program with the ID `id` away.
@@ -188,13 +188,13 @@ pub function add_channel(ctx: usize, name: string, link: string): i64 {
     return -1i64;
   };
   let asked = tv.c.tv_contract.request_channel_browsable(e, tv.app, id);
-  return id;
+  id
 }
 
 function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name: string, link: string): Result[(), jni.JavaError] {
   put_text(e, tv, values, "type", "TYPE_PREVIEW")?;
   put_text(e, tv, values, "display_name", name)?;
-  return put_text(e, tv, values, "app_link_intent_uri", link);
+  put_text(e, tv, values, "app_link_intent_uri", link)
 }
 
 // Gives the channel `channel` the programs `programs`, in their order, in
@@ -217,7 +217,7 @@ pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Adds the program `p` to the channel `channel`, in a local frame of its
@@ -233,7 +233,7 @@ function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
   if !preview_values(e, tv, values, channel, p).is_ok() {
     return false;
   }
-  return insert(e, tv, PREVIEWS, values).is_some();
+  insert(e, tv, PREVIEWS, values).is_some()
 }
 
 function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[(), jni.JavaError] {
@@ -246,7 +246,7 @@ function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, chan
   if p.duration_ms > 0i64 {
     put_number(e, tv, values, "duration_millis", p.duration_ms)?;
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -274,7 +274,7 @@ pub function home_rows(ctx: usize): bool {
   let Ok(has) = tv.c.package_manager.has_system_feature(e, manager, "android.software.leanback") else {
     return false;
   };
-  return has;
+  has
 }
 
 // The classes of the calls, the context of the activity, and its content
@@ -297,7 +297,7 @@ function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
     jni.pop_local_frame(e, 0 as usize);
     return None;
   };
-  return Some(Tv { c: c, app: app, resolver: resolver });
+  Some(Tv { c: c, app: app, resolver: resolver })
 }
 
 function close(e: jni.Env, tv: Tv): () {
@@ -310,7 +310,7 @@ function new_values(e: jni.Env, tv: Tv): Option[bindings.ContentValues] {
   let Ok(values) = tv.c.content_values.new(e) else {
     return None;
   };
-  return Some(values);
+  Some(values)
 }
 
 // Inserts `values` at the table of the URI `table`. The URI of the new row.
@@ -324,7 +324,7 @@ function insert(e: jni.Env, tv: Tv, table: string, values: bindings.ContentValue
   if row.is_null() {
     return None;
   }
-  return Some(row);
+  Some(row)
 }
 
 // Apps can delete their rows by URI. The TV provider reserves SQL selections
@@ -334,7 +334,7 @@ function delete_uri(e: jni.Env, tv: Tv, address: string): bool {
     return false;
   };
   defer jni.delete_local_ref(e, uri.local());
-  return tv.c.content_resolver.delete(e, tv.resolver, uri, None, jni.Object { ref: 0 as usize }).is_ok();
+  tv.c.content_resolver.delete(e, tv.resolver, uri, None, jni.Object { ref: 0 as usize }).is_ok()
 }
 
 // Match the app's own Watch Next rows by their internal ID, then delete
@@ -348,7 +348,7 @@ function delete_watch_programs(e: jni.Env, tv: Tv, id: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
@@ -393,15 +393,15 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
       }
     }
   }
-  return Some(rows);
+  Some(rows)
 }
 
 function put_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: string): Result[(), jni.JavaError] {
-  return tv.c.content_values.put_string_string(e, values, key, value);
+  tv.c.content_values.put_string_string(e, values, key, value)
 }
 
 function put_number(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: i64): Result[(), jni.JavaError] {
   let boxed = tv.c.long.value_of(e, value)?;
-  return tv.c.content_values.put_string_long(e, values, key, boxed);
+  tv.c.content_values.put_string_long(e, values, key, boxed)
 }
 ```

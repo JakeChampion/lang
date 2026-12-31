@@ -210,7 +210,7 @@ pub function shader(kind: i32, source: string): i32 {
       return 0;
     }
   }
-  return id;
+  id
 }
 
 // The first 512 bytes of the log of the compiler for the shader `id`.
@@ -254,7 +254,7 @@ pub function program(vertex: i32, fragment: i32, attribute: string): i32 {
       return 0;
     }
   }
-  return id;
+  id
 }
 
 // The location of the uniform `name` of `program`, or -1 when the program
@@ -263,7 +263,7 @@ pub function location(program: i32, name: string): i32 {
   let s = jni.cstr(name);
   let at = uniform_location(program, s);
   jni.free_buffer(s);
-  return at;
+  at
 }
 
 // A texture of `width` by `height` in the format `inner`, with the filter
@@ -285,7 +285,7 @@ pub function texture(width: i32, height: i32, inner: i32, format: i32, kind: i32
   tex_parameter(TEXTURE_2D, 10242, wrap);
   tex_parameter(TEXTURE_2D, 10243, wrap);
   tex_image(TEXTURE_2D, 0, inner, width, height, 0, format, kind, pixels);
-  return id;
+  id
 }
 
 pub function delete_texture(id: i32): () {
@@ -312,7 +312,7 @@ pub function framebuffer(texture: i32): (i32, bool) {
   }
   bind_framebuffer(FRAMEBUFFER, id);
   framebuffer_texture(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture, 0);
-  return (id, framebuffer_status(FRAMEBUFFER) == FRAMEBUFFER_COMPLETE);
+  (id, framebuffer_status(FRAMEBUFFER) == FRAMEBUFFER_COMPLETE)
 }
 
 // Tells the GPU that the next draw writes each pixel of the bound
@@ -362,7 +362,7 @@ pub function read_rgba(width: i32, height: i32): u8[] {
     }
     __free(buf, n);
   }
-  return out;
+  out
 }
 
 // Eight floats in C memory: the corners of the square from -1 to 1, in the

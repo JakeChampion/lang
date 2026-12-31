@@ -169,11 +169,11 @@ const LOADED: u8 = 4u8;
 const READ: u8 = 5u8;
 
 function number(n: i32): u8[] {
-  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+  [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8]
 }
 
 function number_at(bytes: [u8], at: i32): i32 {
-  return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+  bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24
 }
 
 // The bytes before the prompt of a request: the limit, which is negative
@@ -187,26 +187,26 @@ function head_of(limit: i32, o: sample.Options, file: i32, keep: i32): u8[] {
   for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32, file, keep] {
     out = out.concat(number(n));
   }
-  return out;
+  out
 }
 
 // The index of the first byte of the file of a picture in the request
 // `request`, which is the number of its bytes when it has no file.
 function file_at(request: [u8]): i32 {
   let size = number_at(request, 28);
-  return if size < 0 || size > request.len() - HEAD { request.len() } else { request.len() - size };
+  if size < 0 || size > request.len() - HEAD { request.len() } else { request.len() - size }
 }
 
 function options_at(bytes: [u8], at: i32): sample.Options {
   let seed = number_at(bytes, at + 16) as i64 & 4294967295i64 | number_at(bytes, at + 20) as i64 << 32i64;
-  return sample.Options { temperature: f32_from_bits(number_at(bytes, at)), top_k: number_at(bytes, at + 4), top_p: f32_from_bits(number_at(bytes, at + 8)), repeat: f32_from_bits(number_at(bytes, at + 12)), seed: seed };
+  sample.Options { temperature: f32_from_bits(number_at(bytes, at)), top_k: number_at(bytes, at + 4), top_p: f32_from_bits(number_at(bytes, at + 8)), repeat: f32_from_bits(number_at(bytes, at + 12)), seed: seed }
 }
 
 function with_text(head: u8[], text: string): u8[] {
   for b in text.as_bytes() {
     head = head.append(b);
   }
-  return head;
+  head
 }
 
 function text_between(bytes: [u8], at: i32, end: i32): string {
@@ -214,21 +214,21 @@ function text_between(bytes: [u8], at: i32, end: i32): string {
   for i in at..end {
     rest = rest.append(bytes[i]);
   }
-  return utf8.from_bytes_lossy(rest);
+  utf8.from_bytes_lossy(rest)
 }
 
 function text_from(bytes: [u8], at: i32): string {
-  return text_between(bytes, at, bytes.len());
+  text_between(bytes, at, bytes.len())
 }
 
 function token_part(id: i32, text: string): u8[] {
   let head: u8[] = [TOKEN];
-  return with_text(head.concat(number(id)), text);
+  with_text(head.concat(number(id)), text)
 }
 
 function read_part(done: i32, count: i32): u8[] {
   let head: u8[] = [READ];
-  return head.concat(number(done)).concat(number(count));
+  head.concat(number(done)).concat(number(count))
 }
 
 // The kind and the value of a cause: 0 is a stop token and its number, 1
@@ -260,7 +260,7 @@ function cause_of(kind: i32, value: i32): Cause {
   if kind == 2 {
     return Stopped(generate.ContextFull);
   }
-  return Cancelled;
+  Cancelled
 }
 
 // The most resident memory of this process in KiB, from the Linux kernel.
@@ -274,7 +274,7 @@ function peak_now(): i32 {
       return line.drop(6).remove_suffix(" kB").trim().parse[i32]().unwrap_or(0);
     }
   }
-  return 0;
+  0
 }
 
 // The end of an answer: its cause, the memory of the worker, and the text
@@ -286,13 +286,13 @@ const ENDED_HEAD: i32 = 14;
 function ended_part(c: Cause, rest: string, tokens: i32): u8[] {
   let (kind, value) = cause_code(c);
   let head: u8[] = [ENDED, kind as u8];
-  return with_text(head.concat(number(value)).concat(number(peak_now())).concat(number(tokens)), rest);
+  with_text(head.concat(number(value)).concat(number(peak_now())).concat(number(tokens)), rest)
 }
 
 // The end of a load, with the memory of the worker.
 function loaded_part(): u8[] {
   let head: u8[] = [LOADED];
-  return head.concat(number(peak_now()));
+  head.concat(number(peak_now()))
 }
 
 // The memory of the worker that the part `part` tells, or -1.
@@ -303,7 +303,7 @@ function peak_in(part: [u8]): i32 {
   if part.len() == 5 && part[0] == LOADED {
     return number_at(part, 1);
   }
-  return -1;
+  -1
 }
 
 // The number of tokens of the context that the part `part` tells, or -1.
@@ -311,12 +311,12 @@ function tokens_in(part: [u8]): i32 {
   if part.len() >= ENDED_HEAD && part[0] == ENDED {
     return number_at(part, 10);
   }
-  return -1;
+  -1
 }
 
 function failed_part(why: string): u8[] {
   let head: u8[] = [FAILED];
-  return with_text(head, why);
+  with_text(head, why)
 }
 
 // The event of the part `part`.
@@ -336,7 +336,7 @@ pub function event_of(part: [u8]): Event {
   if part.len() == 5 && part[0] == LOADED {
     return Event.Loaded;
   }
-  return Failed("session: the worker sent a part of no known kind");
+  Failed("session: the worker sent a part of no known kind")
 }
 ```
 
@@ -369,7 +369,7 @@ pub function load(dir: string): Loaded {
 pub struct Seen { mark: string, view: scene.View }
 
 function unseen(): Seen {
-  return Seen { mark: "", view: scene.View { high: 0, wide: 0, rows: [], more: [] } };
+  Seen { mark: "", view: scene.View { high: 0, wide: 0, rows: [], more: [] } }
 }
 
 // The model of a worker, with the cache that the last answer left.
@@ -382,7 +382,7 @@ pub struct Held { dir: string, model: Loaded, cache: Option[decoder.Cache], toke
 
 // Loads the checkpoint in the directory `dir`, with no cache.
 pub function held(dir: string): Held {
-  return Held { dir: dir, model: load(dir), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
+  Held { dir: dir, model: load(dir), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }
 }
 
 // Loads the checkpoint of a model that reads pictures in the directory
@@ -418,18 +418,18 @@ pub function shared(had: [i32], ids: [i32]): i32 {
   while n < had.len() && n < ids.len() && had[n] == ids[n] {
     n += 1;
   }
-  return n;
+  n
 }
 
 // A cache for `room` tokens with the first `same` tokens of `kept`.
 function room_of(m: decoder.Model, room: i32): i32 {
-  return ((room + STEP - 1) / STEP * STEP).min(m.config.context);
+  ((room + STEP - 1) / STEP * STEP).min(m.config.context)
 }
 
 // The tokens of the prompt of the request `request` for a model with the
 // words of `l`, or none for a request with no prompt.
 function ids_of(l: files.Checkpoint, request: [u8]): i32[] {
-  return if request.len() <= HEAD || number_at(request, 0) == 0 { [] } else { l.words.encode(text_from(request, HEAD)) };
+  if request.len() <= HEAD || number_at(request, 0) == 0 { [] } else { l.words.encode(text_from(request, HEAD)) }
 }
 
 // The cache and its tokens for the request `request`: the cache of the file
@@ -452,10 +452,10 @@ function with_start(dir: string, l: Loaded, own cache: Option[decoder.Cache], to
   if same < had + LONG {
     return (cache, tokens);
   }
-  return match saved.cache(m, room_of(m, ids.len() + number_at(request, 0).abs()), same) {
+  match saved.cache(m, room_of(m, ids.len() + number_at(request, 0).abs()), same) {
     Ok(c) => (Some(c), ids.slice(0, same)),
     Err(_) => (cache, tokens),
-  };
+  }
 }
 
 // Writes the file of the directory `dir` when the request `request` asks
@@ -517,17 +517,17 @@ function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (
     at = end;
   }
   let scores = m.scores(row, 1)?;
-  return Ok((c, Some(scores)));
+  Ok((c, Some(scores)))
 }
 
 function cause_of_end(stop: Option[generate.Stop], cancelled: bool): Cause {
   if cancelled {
     return Cancelled;
   }
-  return match stop {
+  match stop {
     Some(why) => Stopped(why),
     None => Cancelled,
-  };
+  }
 }
 
 // Writes the answer of the run `r` to `emit`. `ids` has the tokens of the
@@ -551,7 +551,7 @@ function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32
   let cache = r.cache;
   // The model did not read the last token of the answer.
   let tokens = all.slice(0, cache.len());
-  return Ok(Left { cause: cause, rest: s.rest(), cache: cache, tokens: tokens, read: read });
+  Ok(Left { cause: cause, rest: s.rest(), cache: cache, tokens: tokens, read: read })
 }
 
 // Answers `prompt`. `kept` is the cache that the last answer left, with
@@ -566,7 +566,7 @@ function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], p
   }
   let same = shared(had, ids).min(ids.len() - 1);
   let model = l.model;
-  return read_on(l, kept, decoder.no_picture(), ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => model.embedded(ids.slice(same + at, same + end)), limit, o, emit, go);
+  read_on(l, kept, decoder.no_picture(), ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => model.embedded(ids.slice(same + at, same + end)), limit, o, emit, go)
 }
 
 // The answer to the prompt with the tokens `ids`, after the model read
@@ -584,7 +584,7 @@ function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], shows: de
   if limit < 0 {
     return Ok(Left { cause: Stopped(generate.TokenLimit), rest: "", cache: filled, tokens: ids, read: read });
   }
-  return written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit);
+  written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit)
 }
 
 // `run` for a prompt about the picture with the view `view` of the encoder
@@ -605,7 +605,7 @@ function run_seen(l: files.Checkpoint, eyes: files.Eyes, view: scene.View, own k
       return Err(decoder.BadToken(eyes.mark()));
     },
   };
-  return read_on(l, kept, view.placed(ids, eyes.mark()), ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => Ok(x.slice((same + at) * h, (same + end) * h)), limit, o, emit, go);
+  read_on(l, kept, view.placed(ids, eyes.mark()), ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => Ok(x.slice((same + at) * h, (same + end) * h)), limit, o, emit, go)
 }
 
 // The work of one request with the model `l`: the cache and its tokens
@@ -661,7 +661,7 @@ function view_of(eyes: files.Eyes, had: Seen, mark: string, file: [u8]): Result[
   if mark == had.mark {
     return Ok(had);
   }
-  return Ok(Seen { mark: mark, view: eyes.view(file)? });
+  Ok(Seen { mark: mark, view: eyes.view(file)? })
 }
 
 // Does the work of the request `request` with the model and the cache of
@@ -676,7 +676,7 @@ pub function answer(own h: Held, request: [u8], emit: (u8[]) => bool, go: () => 
   let (cache, tokens) = with_start(dir, model, h.cache, h.tokens, request);
   let (kept, had, read) = turn(model, cache, tokens, request, emit, go);
   save_start(dir, model, kept, had, request);
-  return Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" };
+  Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" }
 }
 
 // The language model, the encoder and the view of the picture of `file`
@@ -730,33 +730,33 @@ pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => bool, go: (
   let cache = if same { h.cache } else { None };
   let (kept, had, read) = kept_after(run_seen(l, eyes, seen.view, cache, tokens, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
   let shows = if kept.is_some() { mark } else { "" };
-  return Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
+  Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows }
 }
 
 // True when `why` is the message of a `Failed` event for a prompt that has
 // more tokens than the context of the model. A shorter prompt can then
 // get an answer.
 pub function too_long(why: string): bool {
-  return why == decoder.ContextFull.message();
+  why == decoder.ContextFull.message()
 }
 
 // The request for an answer to `prompt` of `limit` tokens at most, with
 // the options `o` for the choice of each token.
 pub function request_of(prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit.max(0), o, 0, 0), prompt);
+  with_text(head_of(limit.max(0), o, 0, 0), prompt)
 }
 
 // The request to read `prompt` with no answer. The cache gets room for an
 // answer of `limit` tokens after it. The worker writes the cache of the
 // first `keep` bytes to its file.
 pub function read_request(prompt: string, limit: i32, keep: i32): u8[] {
-  return with_text(head_of(-limit.max(1), sample.greedy(), 0, keep.clamp(0, prompt.len())), prompt);
+  with_text(head_of(-limit.max(1), sample.greedy(), 0, keep.clamp(0, prompt.len())), prompt)
 }
 
 // The request for an answer to `prompt` about the picture of the PNG or
 // JPEG file `file`. `prompt` is a text of `picture.asked`.
 pub function look_request(file: [u8], prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit.max(0), o, file.len(), 0), prompt).concat(file);
+  with_text(head_of(limit.max(0), o, file.len(), 0), prompt).concat(file)
 }
 
 // The prompt of the request `request`. A check has no prompt.
@@ -764,7 +764,7 @@ pub function prompt_in(request: [u8]): Option[string] {
   if request.len() < HEAD {
     return None;
   }
-  return Some(text_between(request, HEAD, file_at(request)));
+  Some(text_between(request, HEAD, file_at(request)))
 }
 
 // Sends `text` as an answer: one token for each word, and then the end at
@@ -796,13 +796,13 @@ pub struct Session { service: worker.Service, peak: i32, context: i32 }
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  return Session { service: worker.service((): own Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 };
+  Session { service: worker.service((): own Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
 }
 
 // Starts a worker that loads the checkpoint of a model that reads
 // pictures in the directory `dir`. The call does not wait for the load.
 pub function start_viewer(dir: string): Session {
-  return Session { service: worker.service((): own Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer_seen(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 };
+  Session { service: worker.service((): own Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer_seen(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
 }
 
 // One answer of a scripted session: the worker writes `text` for a prompt
@@ -816,7 +816,7 @@ function line_for(lines: Line[], prompt: string): string {
       return l.text;
     }
   }
-  return "";
+  ""
 }
 
 // The work of one request of a scripted session.
@@ -834,19 +834,19 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
       let _ = emit(loaded_part());
     }
   }
-  return h;
+  h
 }
 
 // A session with no model. For each prompt, its worker writes the text of
 // the first line of `lines` for that prompt. A test of a program that
 // uses a session gives it the answers of a model in this way.
 pub function scripted(lines: Line[]): Session {
-  return Session { service: worker.service((): own Held => Held { dir: "", model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): own Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
+  Session { service: worker.service((): own Held => Held { dir: "", model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): own Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 }
 }
 
 // True from `ask` or `check` to the last event of its answer.
 pub function (s: Session) busy(): bool {
-  return s.service.busy();
+  s.service.busy()
 }
 
 // The most resident memory of the worker process in KiB, as the worker
@@ -854,28 +854,28 @@ pub function (s: Session) busy(): bool {
 // weights and the cache. 0 before the first one, and on a system that does
 // not tell it.
 pub function (s: Session) peak_kb(): i32 {
-  return s.peak;
+  s.peak
 }
 
 // The number of tokens that the model had in its context at the end of
 // its last answer: the tokens of the prompt and of the answer. 0 before
 // the first answer.
 pub function (s: Session) tokens(): i32 {
-  return s.context;
+  s.context
 }
 
 // Asks for an answer to `prompt` of `limit` tokens at most. `o` has the
 // options for the choice of each token: `sample.greedy()` gives the same
 // answer each time. The session must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options): Session {
-  return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
+  Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context }
 }
 
 // `ask` for a prompt whose first `keep` bytes are the start of each prompt.
 // After the answer, the worker writes the cache of those bytes to a file
 // for the next session.
 pub function (own s: Session) ask_and_keep(prompt: string, limit: i32, o: sample.Options, keep: i32): Session {
-  return Session { service: s.service.request(with_text(head_of(limit.max(0), o, 0, keep.clamp(0, prompt.len())), prompt)), peak: s.peak, context: s.context };
+  Session { service: s.service.request(with_text(head_of(limit.max(0), o, 0, keep.clamp(0, prompt.len())), prompt)), peak: s.peak, context: s.context }
 }
 
 // Asks the worker to read `prompt` and to write no answer, so that the
@@ -884,27 +884,27 @@ pub function (own s: Session) ask_and_keep(prompt: string, limit: i32, o: sample
 // the first `keep` bytes to a file for the next session, and 0 writes no
 // file. The session must not be busy.
 pub function (own s: Session) read(prompt: string, limit: i32, keep: i32): Session {
-  return Session { service: s.service.request(read_request(prompt, limit, keep)), peak: s.peak, context: s.context };
+  Session { service: s.service.request(read_request(prompt, limit, keep)), peak: s.peak, context: s.context }
 }
 
 // Asks for an answer to `prompt` about the picture of the PNG or JPEG
 // file `file`. `prompt` is a text of `picture.asked`. The session must
 // not be busy.
 pub function (own s: Session) look(file: [u8], prompt: string, limit: i32, o: sample.Options): Session {
-  return Session { service: s.service.request(look_request(file, prompt, limit, o)), peak: s.peak, context: s.context };
+  Session { service: s.service.request(look_request(file, prompt, limit, o)), peak: s.peak, context: s.context }
 }
 
 // Asks if the checkpoint is in memory. The answer is one `Loaded` event
 // when the load ends, or one `Failed` event with the cause. The session
 // must not be busy.
 pub function (own s: Session) check(): Session {
-  return Session { service: s.service.request([]), peak: s.peak, context: s.context };
+  Session { service: s.service.request([]), peak: s.peak, context: s.context }
 }
 
 // Asks the worker to stop the answer. The answer then ends with
 // `Ended(Cancelled, ...)`, or with its own cause when it ended first.
 pub function (own s: Session) cancel(): Session {
-  return Session { service: s.service.cancel(), peak: s.peak, context: s.context };
+  Session { service: s.service.cancel(), peak: s.peak, context: s.context }
 }
 
 function turned(own service: worker.Service, peak: i32, context: i32, event: worker.Event): (Session, Event) {
@@ -938,7 +938,7 @@ pub function (own s: Session) poll(): (Session, Event) {
   let peak = s.peak;
   let context = s.context;
   let (service, event) = s.service.poll();
-  return turned(service, peak, context, event);
+  turned(service, peak, context, event)
 }
 
 // The next event of the session. The call waits for it. A session that is
@@ -947,18 +947,18 @@ pub function (own s: Session) wait(): (Session, Event) {
   let peak = s.peak;
   let context = s.context;
   let (service, event) = s.service.wait();
-  return turned(service, peak, context, event);
+  turned(service, peak, context, event)
 }
 
 // Ends the worker after the answer that it has, and waits for it. Returns
 // the status of its process.
 pub function (own s: Session) close(): i32 {
-  return s.service.close();
+  s.service.close()
 }
 
 // Stops the worker at once, and waits for it. Returns the status of its
 // process.
 pub function (own s: Session) stop(): i32 {
-  return s.service.stop();
+  s.service.stop()
 }
 ```

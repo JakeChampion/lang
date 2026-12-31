@@ -5,10 +5,10 @@ import "./ssasmallarraymachine" as small;
 import "./ssalargearraymachine" as large;
 
 pub function check(output: string): bool {
-  return text.release_storage(output)
+  text.release_storage(output)
     && guards.check(output, false)
     && decrement.check(output, "__fn___fern_arr_dec")
     && decrement.check_zero(output, "__fn___fern_arr_dec")
     && small.check(output)
-    && large.check(output);
+    && large.check(output)
 }

@@ -93,11 +93,11 @@ impl error.Error for FdtError {}
 impl cmp.Display for FdtError {}
 
 pub function (e: FdtError) message(): string {
-  return "device tree: " + e.reason + " at byte " + e.offset.to_string();
+  "device tree: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: FdtError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // A property names the range of the blob that holds its value.
@@ -124,7 +124,7 @@ function word(b: [u8], at: i32): Result[i64, FdtError] {
   let Ok(v) = binary.read_u32_be(b, at) else {
     return Err(FdtError { offset: at, reason: "the blob ends inside a field" });
   };
-  return Ok(v as i64);
+  Ok(v as i64)
 }
 
 // The index of the NUL byte that ends the string at `at`.
@@ -137,7 +137,7 @@ function nul(b: [u8], at: i32, end: i32): Result[i32, FdtError] {
       return Ok(i);
     }
   }
-  return Err(FdtError { offset: at, reason: "a string has no end" });
+  Err(FdtError { offset: at, reason: "a string has no end" })
 }
 
 function text(b: [u8], start: i32, end: i32): Result[string, FdtError] {
@@ -148,11 +148,11 @@ function text(b: [u8], start: i32, end: i32): Result[string, FdtError] {
   let Ok(s) = utf8.from_bytes(bytes) else {
     return Err(FdtError { offset: start, reason: "a name is not UTF-8" });
   };
-  return Ok(s);
+  Ok(s)
 }
 
 function fits(start: i32, len: i32, end: i32): bool {
-  return start >= 0 && len >= 0 && start <= end && len <= end - start;
+  start >= 0 && len >= 0 && start <= end && len <= end - start
 }
 
 function align4(n: i32, end: i32): Result[i32, FdtError] {
@@ -160,7 +160,7 @@ function align4(n: i32, end: i32): Result[i32, FdtError] {
   if !fits(n, padding, end) {
     return Err(FdtError { offset: n, reason: "the block ends inside padding" });
   }
-  return Ok(n + padding);
+  Ok(n + padding)
 }
 ```
 
@@ -184,11 +184,11 @@ function header_end(total: i64, bytes: i32, version: i64): Result[i64, FdtError]
   if total < header || total > bytes as i64 {
     return Err(FdtError { offset: 4, reason: "the total size is outside the blob" });
   }
-  return Ok(header);
+  Ok(header)
 }
 
 function block_fits(start: i64, len: i64, total: i64, header: i64): bool {
-  return start >= header && start <= total && len <= total - start;
+  start >= header && start <= total && len <= total - start
 }
 
 function structure_end(b: [u8], version: i64, start: i64, strings: i64, total: i64): Result[i64, FdtError] {
@@ -202,7 +202,7 @@ function structure_end(b: [u8], version: i64, start: i64, strings: i64, total: i
   } else if strings >= start {
     end = strings;
   }
-  return Ok(end);
+  Ok(end)
 }
 
 function limits(b: [u8], version: i64): Result[Limits, FdtError] {
@@ -221,7 +221,7 @@ function limits(b: [u8], version: i64): Result[Limits, FdtError] {
   if strings_len > 0i64 && start < strings + strings_len && strings < end {
     return Err(FdtError { offset: 12, reason: "the structure and strings blocks overlap" });
   }
-  return Ok(Limits { structure: start as i32, structure_end: end as i32, strings: strings as i32, strings_end: (strings + strings_len) as i32 });
+  Ok(Limits { structure: start as i32, structure_end: end as i32, strings: strings as i32, strings_end: (strings + strings_len) as i32 })
 }
 
 function version(blob: [u8]): Result[i64, FdtError] {
@@ -236,7 +236,7 @@ function version(blob: [u8]): Result[i64, FdtError] {
   if compatible > 17i64 || compatible > version {
     return Err(FdtError { offset: 24, reason: "the version is not compatible" });
   }
-  return Ok(version);
+  Ok(version)
 }
 
 // Reads the blob that starts at byte 0 of `blob`.
@@ -253,7 +253,7 @@ pub function parse(blob: u8[]): Result[Tree, FdtError] {
   if w.nodes.len() == 0 || version >= 17i64 && w.at != bounds.structure_end {
     return Err(FdtError { offset: w.at, reason: "the structure must end after one root node" });
   }
-  return Ok(Tree { blob: blob, nodes: w.nodes });
+  Ok(Tree { blob: blob, nodes: w.nodes })
 }
 
 function step(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
@@ -277,7 +277,7 @@ function step(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
   if token == 9 {
     return Ok(Walk { ...w, at: at, done: true });
   }
-  return Err(FdtError { offset: w.at, reason: "an unknown token" });
+  Err(FdtError { offset: w.at, reason: "an unknown token" })
 }
 
 function begin_node(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
@@ -287,7 +287,7 @@ function begin_node(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
   let end = nul(b, w.at, bounds.structure_end)?;
   let node = Node { name: text(b, w.at, end)?, parent: w.open, address_cells: 2, size_cells: 1, properties: [] };
   let nodes = w.nodes.append(node);
-  return Ok(Walk { ...w, at: align4(end + 1, bounds.structure_end)?, open: nodes.len() - 1, nodes: nodes });
+  Ok(Walk { ...w, at: align4(end + 1, bounds.structure_end)?, open: nodes.len() - 1, nodes: nodes })
 }
 
 function property_name(b: [u8], bounds: Limits, offset: i64, at: i32): Result[string, FdtError] {
@@ -295,7 +295,7 @@ function property_name(b: [u8], bounds: Limits, offset: i64, at: i32): Result[st
     return Err(FdtError { offset: at, reason: "a property name is outside the strings block" });
   }
   let start = bounds.strings + offset as i32;
-  return text(b, start, nul(b, start, bounds.strings_end)?);
+  text(b, start, nul(b, start, bounds.strings_end)?)
 }
 
 function with_property(b: [u8], n: Node, p: Property): Result[Node, FdtError] {
@@ -306,7 +306,7 @@ function with_property(b: [u8], n: Node, p: Property): Result[Node, FdtError] {
   if p.name == "#size-cells" && p.len == 4 {
     n = Node { ...n, size_cells: word(b, p.start)? as i32 };
   }
-  return Ok(n);
+  Ok(n)
 }
 
 function property(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
@@ -324,7 +324,7 @@ function property(b: [u8], bounds: Limits, w: Walk): Result[Walk, FdtError] {
   }
   let name = property_name(b, bounds, name_offset, w.at + 4)?;
   let n = with_property(b, w.nodes[w.open], Property { name: name, start: start, len: len as i32 })?;
-  return Ok(Walk { ...w, at: align4(start + len as i32, bounds.structure_end)?, nodes: w.nodes.with(w.open, n) });
+  Ok(Walk { ...w, at: align4(start + len as i32, bounds.structure_end)?, nodes: w.nodes.with(w.open, n) })
 }
 ```
 
@@ -341,7 +341,7 @@ pub function (t: Tree) find_compatible(c: string): Option[i32] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The first node named `name`, with or without a unit address.
@@ -352,7 +352,7 @@ pub function (t: Tree) find_name(name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function (t: Tree) property(node: i32, name: string): Option[Property] {
@@ -367,7 +367,7 @@ pub function (t: Tree) property(node: i32, name: string): Option[Property] {
       return Some(p);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -394,7 +394,7 @@ pub function (t: Tree) property_strings(node: i32, name: string): string[] {
     out = out.append(s);
     at = end + 1;
   }
-  return out;
+  out
 }
 
 // The first string of a property such as the `method` of a PSCI node.
@@ -403,7 +403,7 @@ pub function (t: Tree) property_string(node: i32, name: string): Option[string] 
   if all.len() == 0 {
     return None;
   }
-  return Some(all[0]);
+  Some(all[0])
 }
 
 pub function (t: Tree) property_u32(node: i32, name: string): Option[u32] {
@@ -416,7 +416,7 @@ pub function (t: Tree) property_u32(node: i32, name: string): Option[u32] {
   let Ok(v) = binary.read_u32_be(t.blob, p.start) else {
     return None;
   };
-  return Some(v);
+  Some(v)
 }
 
 // A value of one or two cells, such as `linux,initrd-start` in `/chosen`,
@@ -428,7 +428,7 @@ pub function (t: Tree) property_cells(node: i32, name: string): Option[u64] {
   if p.len != 4 && p.len != 8 {
     return None;
   }
-  return t.cells(p.start, p.len / 4);
+  t.cells(p.start, p.len / 4)
 }
 
 // The pair at `index` of the `reg` property of `node`.
@@ -460,7 +460,7 @@ pub function (t: Tree) reg(node: i32, index: i32): Option[Region] {
   let Some(size) = t.cells(at + ac * 4, sc) else {
     return None;
   };
-  return Some(Region { address: address, size: size });
+  Some(Region { address: address, size: size })
 }
 
 // The value of `count` big-endian words at `at`, at most two of them.
@@ -475,6 +475,6 @@ function (t: Tree) cells(at: i32, count: i32): Option[u64] {
     };
     v = v << 32 as u64 | w as u64;
   }
-  return Some(v);
+  Some(v)
 }
 ```

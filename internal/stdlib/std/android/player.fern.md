@@ -131,7 +131,7 @@ function info_change(what: i32): Option[Change] {
   if what == INFO_CUES {
     return Some(Cues);
   }
-  return None;
+  None
 }
 
 // The kind and the argument of the Posted event that carries the change
@@ -176,14 +176,14 @@ function slot_tag(slot: i32): i32 {
   if slot > 0 {
     return slot << 8;
   }
-  return 0;
+  0
 }
 
 function buffering_info(on: bool): i32 {
   if on {
     return INFO_BUFFERING_START;
   }
-  return INFO_BUFFERING_END;
+  INFO_BUFFERING_END
 }
 
 // Whether the Posted event `e` carries a change of the player in the slot
@@ -193,7 +193,7 @@ pub function sent_by(e: android.Event, slot: i32): bool {
     return false;
   };
   let kind = tagged & 255;
-  return kind >= PREPARED && kind <= SEEKED && tagged >> 8 == slot;
+  kind >= PREPARED && kind <= SEEKED && tagged >> 8 == slot
 }
 
 // The change of the player that a Posted event carries, or None for an
@@ -219,7 +219,7 @@ pub function event(e: android.Event): Option[Change] {
   if kind == INFO {
     return info_change(arg as i32);
   }
-  return None;
+  None
 }
 ```
 
@@ -240,7 +240,7 @@ pub struct Player { obj: jni.Global, listener: jni.Global, slot: i32 }
 
 // Whether the player `p` sent the Posted event `e`.
 pub function (p: Player) sent(e: android.Event): bool {
-  return sent_by(e, p.slot);
+  sent_by(e, p.slot)
 }
 
 function cleared(e: jni.Env): bool {
@@ -250,7 +250,7 @@ function cleared(e: jni.Env): bool {
   }
   let _ = jni.exception_clear(e);
   let _ = jni.delete_local_ref(e, exception);
-  return true;
+  true
 }
 
 function begin(e: jni.Env): bool {
@@ -265,7 +265,7 @@ function begin(e: jni.Env): bool {
   if !jni.push_local_frame(e, 64) {
     return false;
   }
-  return true;
+  true
 }
 
 function end(e: jni.Env): () {
@@ -274,14 +274,14 @@ function end(e: jni.Env): () {
 
 // True when the call of a wrapper did not throw.
 function done(got: Result[(), jni.JavaError]): bool {
-  return match got {
+  match got {
     Ok(_) => true,
     Err(_) => false,
-  };
+  }
 }
 
 function java_player(p: Player): bindings.MediaPlayer {
-  return bindings.MediaPlayer { ref: p.obj.ref };
+  bindings.MediaPlayer { ref: p.obj.ref }
 }
 
 // A new object of the app's class `name`, which the class loader of
@@ -290,14 +290,14 @@ function java_player(p: Player): bindings.MediaPlayer {
 function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[jni.Object, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
-  return c.class.new_instance(e, class);
+  c.class.new_instance(e, class)
 }
 
 function attributes(e: jni.Env, c: bindings.Classes): Result[bindings.AudioAttributes, jni.JavaError] {
   let b = c.audio_attributes_builder.new(e)?;
   let usage = c.audio_attributes_builder.set_usage(e, b, bindings.AUDIO_ATTRIBUTES_USAGE_MEDIA)?;
   let content = c.audio_attributes_builder.set_content_type(e, b, bindings.AUDIO_ATTRIBUTES_CONTENT_TYPE_MOVIE)?;
-  return c.audio_attributes_builder.build(e, b);
+  c.audio_attributes_builder.build(e, b)
 }
 
 // Gives the player `mp` the listener and the audio attributes of a film.
@@ -312,7 +312,7 @@ function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listene
     return Ok(false);
   }
   c.media_player.set_audio_attributes(e, mp, attrs)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // A player whose listener is a new object of `class`, the Java name of the
@@ -347,7 +347,7 @@ pub function new(ctx: usize, class: string): Option[Player] {
       return None;
     }
   }
-  return retain(ctx, e, c.media_player, mp, listener.ref);
+  retain(ctx, e, c.media_player, mp, listener.ref)
 }
 
 function retain(ctx: usize, e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer, listener: usize): Option[Player] {
@@ -369,14 +369,14 @@ function retain(ctx: usize, e: jni.Env, players: bindings.MediaPlayerClass, mp: 
     let _ = players.release_(e, mp);
     return None;
   }
-  return Some(Player { obj: obj, listener: saved_listener, slot: slot });
+  Some(Player { obj: obj, listener: saved_listener, slot: slot })
 }
 
 function session_of(e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer): i64 {
-  return match players.get_audio_session_id(e, mp) {
+  match players.get_audio_session_id(e, mp) {
     Ok(session) => session as i64,
     Err(_) => 0i64,
-  };
+  }
 }
 
 function valid_uri(uri: string): bool {
@@ -388,7 +388,7 @@ function valid_uri(uri: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Prepares a path, file URI, HTTP address, or granted content URI.
@@ -420,7 +420,7 @@ pub function open(ctx: usize, p: Player, uri: string): bool {
     return false;
   }
   let activity = bindings.Context { ref: android.activity_object(ctx) };
-  return done(players.set_data_source(e, java_player(p), activity, parsed)) && done(players.prepare_async(e, java_player(p)));
+  done(players.set_data_source(e, java_player(p), activity, parsed)) && done(players.prepare_async(e, java_player(p)))
 }
 
 // Gives the player `p` the surface `surface`, or no surface for a null one.
@@ -429,7 +429,7 @@ function set_surface(e: jni.Env, p: Player, surface: usize): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.set_surface(e, java_player(p), bindings.Surface { ref: surface }));
+  done(players.set_surface(e, java_player(p), bindings.Surface { ref: surface }))
 }
 
 // Shows the video on window `w`. It gives the window up as the target of
@@ -445,7 +445,7 @@ pub function show(ctx: usize, p: Player, w: android.Window): bool {
   if cleared(e) || surface.is_null() {
     return false;
   }
-  return set_surface(e, p, surface.ref);
+  set_surface(e, p, surface.ref)
 }
 
 // A SurfaceTexture on an external GL texture and the Surface that feeds it,
@@ -463,7 +463,7 @@ function target_classes(e: jni.Env): Option[TargetClasses] {
     textures.release(e);
     return None;
   };
-  return Some(TargetClasses { textures: textures, surfaces: surfaces });
+  Some(TargetClasses { textures: textures, surfaces: surfaces })
 }
 
 function (c: TargetClasses) release(e: jni.Env): () {
@@ -508,7 +508,7 @@ pub function target(ctx: usize, texture_id: i32): Option[Target] {
     release_target(e, c, st.ref, surface.ref);
     return None;
   }
-  return Some(Target { texture: saved_st, surface: saved_surface });
+  Some(Target { texture: saved_st, surface: saved_surface })
 }
 
 function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize): () {
@@ -523,7 +523,7 @@ pub function show_target(ctx: usize, p: Player, t: Target): bool {
     return false;
   }
   defer end(e);
-  return set_surface(e, p, t.surface.ref);
+  set_surface(e, p, t.surface.ref)
 }
 
 // The newest frame of a target: the 16 numbers of its transform matrix,
@@ -546,7 +546,7 @@ pub function (f: TargetFrame) held(): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Takes the newest frame of the video into the texture of `t`.
@@ -578,7 +578,7 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
   let Ok(time) = textures.get_timestamp(e, texture) else {
     return None;
   };
-  return Some(TargetFrame { matrix: matrix, time_ns: time });
+  Some(TargetFrame { matrix: matrix, time_ns: time })
 }
 
 // Releases the Surface and the SurfaceTexture of `t`.
@@ -616,7 +616,7 @@ pub function start(ctx: usize, p: Player): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.start(e, java_player(p)));
+  done(players.start(e, java_player(p)))
 }
 
 pub function pause(ctx: usize, p: Player): bool {
@@ -629,7 +629,7 @@ pub function pause(ctx: usize, p: Player): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.pause(e, java_player(p)));
+  done(players.pause(e, java_player(p)))
 }
 
 // Where a seek lands. Exact decodes from the sync frame before the time up
@@ -655,7 +655,7 @@ pub function seek(ctx: usize, p: Player, ms: i64, mode: SeekMode): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.seek_to(e, java_player(p), ms, code));
+  done(players.seek_to(e, java_player(p), ms, code))
 }
 
 pub function position_ms(ctx: usize, p: Player): i64 {
@@ -668,10 +668,10 @@ pub function position_ms(ctx: usize, p: Player): i64 {
     return 0i64;
   };
   defer players.release(e);
-  return match players.get_current_position(e, java_player(p)) {
+  match players.get_current_position(e, java_player(p)) {
     Ok(ms) => ms as i64,
     Err(_) => 0i64,
-  };
+  }
 }
 
 // The length of the stream, or 0 when it has none, as a live stream.
@@ -685,10 +685,10 @@ pub function duration_ms(ctx: usize, p: Player): i64 {
     return 0i64;
   };
   defer players.release(e);
-  return match players.get_duration(e, java_player(p)) {
+  match players.get_duration(e, java_player(p)) {
     Ok(ms) => ms.max(0) as i64,
     Err(_) => 0i64,
-  };
+  }
 }
 
 pub function playing(ctx: usize, p: Player): bool {
@@ -701,10 +701,10 @@ pub function playing(ctx: usize, p: Player): bool {
     return false;
   };
   defer players.release(e);
-  return match players.is_playing(e, java_player(p)) {
+  match players.is_playing(e, java_player(p)) {
     Ok(got) => got,
     Err(_) => false,
-  };
+  }
 }
 
 pub struct Timestamp { media_us: i64, monotonic_ns: i64 }
@@ -720,7 +720,7 @@ function anchor_of(e: jni.Env, players: bindings.MediaPlayerClass, stamps: bindi
   if media < 0i64 || system < 0i64 {
     return Ok(None);
   }
-  return Ok(Some(Timestamp { media_us: media, monotonic_ns: system }));
+  Ok(Some(Timestamp { media_us: media, monotonic_ns: system }))
 }
 
 // The platform's media and system time anchor, or None when it is unknown.
@@ -739,10 +739,10 @@ pub function timestamp(ctx: usize, p: Player): Option[Timestamp] {
     return None;
   };
   defer stamps.release(e);
-  return match anchor_of(e, players, stamps, p) {
+  match anchor_of(e, players, stamps, p) {
     Ok(anchor) => anchor,
     Err(_) => None,
-  };
+  }
 }
 
 // True when the prepared player selected a sound track.
@@ -756,10 +756,10 @@ pub function has_audio(ctx: usize, p: Player): bool {
     return false;
   };
   defer players.release(e);
-  return match players.get_selected_track(e, java_player(p), bindings.MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO) {
+  match players.get_selected_track(e, java_player(p), bindings.MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO) {
     Ok(track) => track >= 0,
     Err(_) => false,
-  };
+  }
 }
 
 // The index of each sound track in the array `infos` of getTrackInfo, up
@@ -782,7 +782,7 @@ function sound_tracks(e: jni.Env, tracks: bindings.MediaPlayer_TrackInfoClass, i
     }
     let _ = jni.delete_local_ref(e, info);
   }
-  return out;
+  out
 }
 
 // The index of each sound track of the prepared player, in the order of
@@ -807,7 +807,7 @@ pub function audio_tracks(ctx: usize, p: Player): i32[] {
   if infos.is_null() {
     return [];
   }
-  return sound_tracks(e, tracks, infos);
+  sound_tracks(e, tracks, infos)
 }
 
 // Plays the track with the index `index`.
@@ -821,7 +821,7 @@ pub function select_track(ctx: usize, p: Player, index: i32): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.select_track(e, java_player(p), index));
+  done(players.select_track(e, java_player(p), index))
 }
 
 // Plays at `rate` times the normal speed, from 0.25 to 4.0, with
@@ -852,7 +852,7 @@ pub function set_speed(ctx: usize, p: Player, rate: f32): bool {
   if sped.is_null() {
     return false;
   }
-  return done(players.set_playback_params(e, java_player(p), sped));
+  done(players.set_playback_params(e, java_player(p), sped))
 }
 
 // The width and the height of the video, or 0 and 0 for audio.
@@ -868,7 +868,7 @@ pub function video_size(ctx: usize, p: Player): (i32, i32) {
   defer players.release(e);
   let width = match players.get_video_width(e, java_player(p)) { Ok(w) => w, Err(_) => 0 };
   let height = match players.get_video_height(e, java_player(p)) { Ok(h) => h, Err(_) => 0 };
-  return (width, height);
+  (width, height)
 }
 
 // Stops the stream and takes the video off the window. The player keeps its
@@ -898,7 +898,7 @@ pub function set_volume(ctx: usize, p: Player, gain: f32): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.set_volume(e, java_player(p), gain, gain));
+  done(players.set_volume(e, java_player(p), gain, gain))
 }
 
 // Gives the player `next`, which must be prepared, to the player `p`, so
@@ -917,7 +917,7 @@ pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
     return false;
   };
   defer players.release(e);
-  return done(players.set_next_media_player(e, java_player(p), bindings.MediaPlayer { ref: obj }));
+  done(players.set_next_media_player(e, java_player(p), bindings.MediaPlayer { ref: obj }))
 }
 
 // Stops the player and frees it and its listener.
@@ -966,14 +966,14 @@ pub function completed(e: jni.Env, listener: usize, mp: usize): () {
 
 pub function failed(e: jni.Env, listener: usize, mp: usize, what: i32, extra: i32): u8 {
   post(e, mp, Failed(what, extra));
-  return 1u8;
+  1u8
 }
 
 pub function info(e: jni.Env, listener: usize, mp: usize, what: i32, extra: i32): u8 {
   if let Some(c) = info_change(what) {
     post(e, mp, c);
   }
-  return 0u8;
+  0u8
 }
 
 pub function seeked(e: jni.Env, listener: usize, mp: usize): () {

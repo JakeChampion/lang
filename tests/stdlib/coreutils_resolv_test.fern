@@ -15,14 +15,14 @@ function word(o: Option[i32]): i32 {
 }
 
 function loopback(): i32 {
-  return 16777343;
+  16777343
 }
 
 function test_ipv4_word(): test.TestOutcome {
   if resolv.ipv4_word(127, 0, 0, 1) != loopback() {
     return test.fail("127.0.0.1 is 0x0100007f: the first octet in the low byte");
   }
-  return test.assert_eq(resolv.ipv4_word(256 + 10, 0, 0, 0), 10);
+  test.assert_eq(resolv.ipv4_word(256 + 10, 0, 0, 0), 10)
 }
 
 function names(ss: resolv.Source[]): string {
@@ -32,7 +32,7 @@ function names(ss: resolv.Source[]): string {
     out = out.append(ss[i].name);
     i += 1;
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_nsswitch_default(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_nsswitch_default(): test.TestOutcome {
   if resolv.nsswitch_hosts("hosts:\n").len() != 0 {
     return test.fail("a present but empty hosts line names no source");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nsswitch_plain(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_nsswitch_plain(): test.TestOutcome {
   if !ss[0].stops(resolv.success()) || ss[0].stops(resolv.notfound()) || ss[0].stops(resolv.unavail()) {
     return test.fail("the default actions: success returns, the rest continue");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nsswitch_actions(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_nsswitch_actions(): test.TestOutcome {
   if !resolv.nsswitch_hosts("hosts: dns [tryagain=RETURN]\n")[0].stops(resolv.unavail()) {
     return test.fail("TRYAGAIN is UNAVAIL here, and the pair is case-insensitive");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nsswitch_negated_action(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_nsswitch_negated_action(): test.TestOutcome {
   if !ss[0].stops(resolv.success()) || !ss[0].stops(resolv.notfound()) || ss[0].stops(resolv.unavail()) {
     return test.fail("!UNAVAIL=return lands on every other status");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_nsswitch_spaced_bracket_and_empty(): test.TestOutcome {
@@ -93,7 +93,7 @@ function test_nsswitch_spaced_bracket_and_empty(): test.TestOutcome {
   if names(alone) != "dns" || alone[0].stops(resolv.notfound()) {
     return test.fail("an action with no source before it applies to nothing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lookup_walk(): test.TestOutcome {
@@ -113,11 +113,11 @@ function test_lookup_walk(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_live_resolve_localhost(): test.TestOutcome {
-  return test.assert_eq(word(resolv.resolve("localhost")), loopback());
+  test.assert_eq(word(resolv.resolve("localhost")), loopback())
 }
 
 function test_live_canon_localhost(): test.TestOutcome {
@@ -152,5 +152,5 @@ function main(): i32 {
   r = r.it("the walk over the sources", test_lookup_walk);
   r = r.it("live: resolve localhost", test_live_resolve_localhost);
   r = r.it("live: the canonical name of localhost", test_live_canon_localhost);
-  return r.finish();
+  r.finish()
 }

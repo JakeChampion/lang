@@ -17,11 +17,11 @@ function clock_new(nodes: i32): Clock {
     v = v.append(0);
     i += 1;
   }
-  return Clock { t: v };
+  Clock { t: v }
 }
 
 function tick(c: Clock, node: i32): Clock {
-  return Clock { t: c.t.with(node, c.t[node] + 1) };
+  Clock { t: c.t.with(node, c.t[node] + 1) }
 }
 
 function merge(recv: Clock, sent: Clock, node: i32): Clock {
@@ -33,7 +33,7 @@ function merge(recv: Clock, sent: Clock, node: i32): Clock {
     }
     i += 1;
   }
-  return tick(Clock { t: v }, node);
+  tick(Clock { t: v }, node)
 }
 
 function dominates(a: Clock, b: Clock): bool {
@@ -44,7 +44,7 @@ function dominates(a: Clock, b: Clock): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function equal(a: Clock, b: Clock): bool {
@@ -55,7 +55,7 @@ function equal(a: Clock, b: Clock): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function compare(a: Clock, b: Clock): Ord {
@@ -70,7 +70,7 @@ function compare(a: Clock, b: Clock): Ord {
   if ba {
     return After;
   }
-  return Concurrent;
+  Concurrent
 }
 
 function ord_name(o: Ord): string {
@@ -98,7 +98,7 @@ function render(c: Clock): string {
     }
     s += c.t[i].to_string();
   }
-  return s + "]";
+  s + "]"
 }
 
 function test_a_local_event_advances_one_entry(): test.TestOutcome {
@@ -116,7 +116,7 @@ function test_a_local_event_advances_one_entry(): test.TestOutcome {
       return test.fail("a tick should put the new clock after the old");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_independent_events_are_concurrent(): test.TestOutcome {
@@ -137,7 +137,7 @@ function test_independent_events_are_concurrent(): test.TestOutcome {
       return test.fail("the reverse compared " + ord_name(rev));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_message_orders_the_two_nodes(): test.TestOutcome {
@@ -158,7 +158,7 @@ function test_a_message_orders_the_two_nodes(): test.TestOutcome {
         + "receive; got " + ord_name(o));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_order_is_consistent(): test.TestOutcome {
@@ -183,7 +183,7 @@ function test_the_order_is_consistent(): test.TestOutcome {
       return test.fail("b should be after a");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_happens_before_is_transitive(): test.TestOutcome {
@@ -198,7 +198,7 @@ function test_happens_before_is_transitive(): test.TestOutcome {
         + ord_name(ac));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_merge_keeps_the_pointwise_max(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_merge_keeps_the_pointwise_max(): test.TestOutcome {
   if again.t[1] != 2 {
     return test.fail("re-merging did not tick the receiver");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -237,5 +237,5 @@ function main(): i32 {
   r = r.it("the order is consistent", test_the_order_is_consistent);
   r = r.it("happens-before is transitive", test_happens_before_is_transitive);
   r = r.it("merge keeps the pointwise max", test_merge_keeps_the_pointwise_max);
-  return r.finish();
+  r.finish()
 }

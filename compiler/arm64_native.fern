@@ -8,23 +8,23 @@ import "std/number_parse";
 import "core/cmp";
 
 function arm64_x0(): i32 {
-  return 0;
+  0
 }
 
 function arm64_x1(): i32 {
-  return 1;
+  1
 }
 
 function arm64_x2(): i32 {
-  return 2;
+  2
 }
 
 function arm64_x16(): i32 {
-  return 16;
+  16
 }
 
 function arm64_lr(): i32 {
-  return 30;
+  30
 }
 
 function arm64_le32(buf: i32[], v: i64): i32[] {
@@ -32,7 +32,7 @@ function arm64_le32(buf: i32[], v: i64): i32[] {
   buf = buf.append((v >> 8 & 255) as i32);
   buf = buf.append((v >> 16 & 255) as i32);
   buf = buf.append((v >> 24 & 255) as i32);
-  return buf;
+  buf
 }
 
 function arm64_push_word(b: usize, v: i64): () {
@@ -58,7 +58,7 @@ function arm64_rec_gpr(tok: string): i32 {
   if v > 30 {
     return -1;
   }
-  return v;
+  v
 }
 
 pub function arm64_rec_mov(dst: string, src: string): i64 {
@@ -75,7 +75,7 @@ pub function arm64_rec_mov(dst: string, src: string): i64 {
   if rd < 0 || rm < 0 || dst[0] != src[0] {
     return -1;
   }
-  return arm64_movreg_sized_word(rd, rm, dst[0] == b'w');
+  arm64_movreg_sized_word(rd, rm, dst[0] == b'w')
 }
 
 pub function arm64_rec_mov_imm(d: string, imm: i64): i64 {
@@ -90,7 +90,7 @@ pub function arm64_rec_mov_imm(d: string, imm: i64): i64 {
   if d[0] == b'w' {
     w &= 0x7fffffff;
   }
-  return w;
+  w
 }
 
 pub function arm64_rec_addsub_imm(is_sub: bool, sets: bool, d: string, n: string, imm: i64): i64 {
@@ -118,7 +118,7 @@ pub function arm64_rec_addsub_imm(is_sub: bool, sets: bool, d: string, n: string
     is_sub = !is_sub;
     mag = -mag;
   }
-  return arm64_addsub_imm_word(is_sub, sets, !nsp && n[0] == b'w', rd, rn, mag);
+  arm64_addsub_imm_word(is_sub, sets, !nsp && n[0] == b'w', rd, rn, mag)
 }
 
 pub function arm64_rec_addsub_reg(is_sub: bool, sets: bool, d: string, n: string, m: string): i64 {
@@ -134,18 +134,18 @@ pub function arm64_rec_addsub_reg(is_sub: bool, sets: bool, d: string, n: string
   if rn < 0 || rm < 0 || rd < 0 || n[0] != m[0] {
     return -1;
   }
-  return arm64_addsub_reg_word(is_sub, sets, n[0] == b'w', rd, rn, rm, 0, 0);
+  arm64_addsub_reg_word(is_sub, sets, n[0] == b'w', rd, rn, rm, 0, 0)
 }
 
 pub function arm64_rec_label(name: string): bool {
-  return name.len() > 0 && (name[0] < b'0' || name[0] > b'9');
+  name.len() > 0 && (name[0] < b'0' || name[0] > b'9')
 }
 
 pub function arm64_rec_b(link: bool): i64 {
   if link {
     return arm64_bl_word(0);
   }
-  return arm64_b_word(0);
+  arm64_b_word(0)
 }
 
 // The condition of a branch, a csel or a trap.
@@ -153,7 +153,7 @@ pub function arm64_rec_b(link: bool): i64 {
 pub enum Cond { IfEq, IfNe, IfHs, IfLo, IfMi, IfPl, IfHi, IfLs, IfGe, IfLt, IfGt, IfLe }
 
 pub function cond_name(c: Cond): string {
-  return match c {
+  match c {
     IfEq => "eq",
     IfNe => "ne",
     IfHs => "hs",
@@ -166,12 +166,12 @@ pub function cond_name(c: Cond): string {
     IfLt => "lt",
     IfGt => "gt",
     IfLe => "le",
-  };
+  }
 }
 
 // The condition that is true when `c` is false.
 pub function cond_not(c: Cond): Cond {
-  return match c {
+  match c {
     IfEq => IfNe,
     IfNe => IfEq,
     IfHs => IfLo,
@@ -184,12 +184,12 @@ pub function cond_not(c: Cond): Cond {
     IfLt => IfGe,
     IfGt => IfLe,
     IfLe => IfGt,
-  };
+  }
 }
 
 // The condition as the machine code has it.
 function cond_code(c: Cond): i32 {
-  return match c {
+  match c {
     IfEq => 0,
     IfNe => 1,
     IfHs => 2,
@@ -202,11 +202,11 @@ function cond_code(c: Cond): i32 {
     IfLt => 11,
     IfGt => 12,
     IfLe => 13,
-  };
+  }
 }
 
 pub function arm64_rec_bcond(c: Cond): i64 {
-  return arm64_bcond_word(cond_code(c), 0);
+  arm64_bcond_word(cond_code(c), 0)
 }
 
 pub function arm64_rec_cbz(nonzero: bool, rt: string): i64 {
@@ -221,7 +221,7 @@ pub function arm64_rec_cbz(nonzero: bool, rt: string): i64 {
   if rt[0] == b'w' {
     w &= 0x7fffffff;
   }
-  return w;
+  w
 }
 
 pub function arm64_rec_tbz(nonzero: bool, rt: string, bit: i32): i64 {
@@ -236,7 +236,7 @@ pub function arm64_rec_tbz(nonzero: bool, rt: string, bit: i32): i64 {
   if nonzero {
     return arm64_tbnz_word(r, bit, 0);
   }
-  return arm64_tbz_word(r, bit, 0);
+  arm64_tbz_word(r, bit, 0)
 }
 
 pub function arm64_rec_cmp_shifted(n: string, imm: i32): i64 {
@@ -244,7 +244,7 @@ pub function arm64_rec_cmp_shifted(n: string, imm: i32): i64 {
   if rn < 0 || imm < 0 || imm > 4095 {
     return -1;
   }
-  return arm64_addsub_imm_word_sh(true, true, n[0] == b'w', 31, rn, imm, true);
+  arm64_addsub_imm_word_sh(true, true, n[0] == b'w', 31, rn, imm, true)
 }
 
 pub function arm64_rec_unscaled(load: bool, rt: string, base: string, off: i32): i64 {
@@ -256,7 +256,7 @@ pub function arm64_rec_unscaled(load: bool, rt: string, base: string, off: i32):
   if load {
     return arm64_unscaled_word(0xf8400000, t, rn, off, rt[0] == b'w');
   }
-  return arm64_unscaled_word(0xf8000000, t, rn, off, rt[0] == b'w');
+  arm64_unscaled_word(0xf8000000, t, rn, off, rt[0] == b'w')
 }
 
 // A load or store's Rt of 31 is the zero register.
@@ -264,7 +264,7 @@ function arm64_rec_rt(tok: string): i32 {
   if tok == "xzr" || tok == "wzr" {
     return 31;
   }
-  return arm64_rec_gpr(tok);
+  arm64_rec_gpr(tok)
 }
 
 pub function arm64_rec_ldst(load: bool, rt: string, base: string, off: i32): i64 {
@@ -287,7 +287,7 @@ pub function arm64_rec_ldst(load: bool, rt: string, base: string, off: i32): i64
   if w {
     return arm64_str_word_w(t, rn, off);
   }
-  return arm64_str_word(t, rn, off);
+  arm64_str_word(t, rn, off)
 }
 
 function arm64_rec_base(base: string): i32 {
@@ -297,7 +297,7 @@ function arm64_rec_base(base: string): i32 {
   if base.len() == 0 || base[0] != b'x' {
     return -1;
   }
-  return arm64_rec_gpr(base);
+  arm64_rec_gpr(base)
 }
 
 pub function arm64_rec_pair(load: bool, mode: i32, a: string, b: string, base: string, off: i32): i64 {
@@ -311,7 +311,7 @@ pub function arm64_rec_pair(load: bool, mode: i32, a: string, b: string, base: s
   if load {
     w |= 0x00400000;
   }
-  return w | (off / 8 & 0x7f) as i64 << 15 | (rb & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (ra & 31) as i64;
+  w | (off / 8 & 0x7f) as i64 << 15 | (rb & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (ra & 31) as i64
 }
 
 pub function arm64_rec_ldst_wb(load: bool, pre: bool, rt: string, base: string, off: i32): i64 {
@@ -329,11 +329,11 @@ pub function arm64_rec_ldst_wb(load: bool, pre: bool, rt: string, base: string, 
   if pre {
     return arm64_str_pre_word(t, rn, off);
   }
-  return arm64_str_post_word(t, rn, off);
+  arm64_str_post_word(t, rn, off)
 }
 
 pub function arm64_rec_ret(): i64 {
-  return arm64_ret_word(30);
+  arm64_ret_word(30)
 }
 
 pub function arm64_rec_ldst_reg(load: bool, rt: string, base: string, idx: string): i64 {
@@ -343,7 +343,7 @@ pub function arm64_rec_ldst_reg(load: bool, rt: string, base: string, idx: strin
   if t < 0 || rn < 0 || rm < 0 || rt[0] != b'x' || idx[0] != b'x' {
     return -1;
   }
-  return arm64_ldst_regext_word(3, load, t, rn, rm, 3, true);
+  arm64_ldst_regext_word(3, load, t, rn, rm, 3, true)
 }
 
 pub function arm64_rec_ldrb(rt: string, base: string, off: i32): i64 {
@@ -352,7 +352,7 @@ pub function arm64_rec_ldrb(rt: string, base: string, off: i32): i64 {
   if t < 0 || rn < 0 || rt[0] != b'w' || off < 0 || off > 4095 {
     return -1;
   }
-  return 0x39400000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (t & 31) as i64;
+  0x39400000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (t & 31) as i64
 }
 
 pub function arm64_rec_strb(rt: string, base: string, off: i32): i64 {
@@ -361,7 +361,7 @@ pub function arm64_rec_strb(rt: string, base: string, off: i32): i64 {
   if t < 0 || rn < 0 || rt[0] != b'w' || off < 0 || off > 4095 {
     return -1;
   }
-  return 0x39000000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (t & 31) as i64;
+  0x39000000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (t & 31) as i64
 }
 
 pub function arm64_rec_ldrb_reg(rt: string, base: string, idx: string): i64 {
@@ -371,7 +371,7 @@ pub function arm64_rec_ldrb_reg(rt: string, base: string, idx: string): i64 {
   if t < 0 || rn < 0 || rm < 0 || rt[0] != b'w' || idx[0] != b'x' {
     return -1;
   }
-  return arm64_ldst_regext_word(0, true, t, rn, rm, 3, false);
+  arm64_ldst_regext_word(0, true, t, rn, rm, 3, false)
 }
 
 pub function arm64_rec_lsl_imm(d: string, n: string, sh: i32): i64 {
@@ -384,7 +384,7 @@ pub function arm64_rec_lsl_imm(d: string, n: string, sh: i32): i64 {
   if rd < 0 || rn < 0 || d[0] != n[0] || sh < 0 || sh > top {
     return -1;
   }
-  return arm64_lsl_imm_word(rd, rn, sh, d[0] == b'w');
+  arm64_lsl_imm_word(rd, rn, sh, d[0] == b'w')
 }
 
 pub function arm64_rec_tst_imm(n: string, imm: i64): i64 {
@@ -392,7 +392,7 @@ pub function arm64_rec_tst_imm(n: string, imm: i64): i64 {
   if rn < 0 || !arm64_logical_imm_ok(imm, n[0] == b'w') {
     return -1;
   }
-  return arm64_logical_imm_word(0xf2000000, n[0] == b'w', 31, rn, imm);
+  arm64_logical_imm_word(0xf2000000, n[0] == b'w', 31, rn, imm)
 }
 
 pub function arm64_rec_and_imm(d: string, n: string, imm: i64): i64 {
@@ -401,7 +401,7 @@ pub function arm64_rec_and_imm(d: string, n: string, imm: i64): i64 {
   if rd < 0 || rn < 0 || d[0] != n[0] || !arm64_logical_imm_ok(imm, n[0] == b'w') {
     return -1;
   }
-  return arm64_logical_imm_word(0x92000000, n[0] == b'w', rd, rn, imm);
+  arm64_logical_imm_word(0x92000000, n[0] == b'w', rd, rn, imm)
 }
 
 pub function arm64_rec_adrp(d: string): i64 {
@@ -409,7 +409,7 @@ pub function arm64_rec_adrp(d: string): i64 {
   if rd < 0 || d[0] != b'x' {
     return -1;
   }
-  return arm64_adrp_word(rd, 0);
+  arm64_adrp_word(rd, 0)
 }
 
 pub function arm64_rec_add_lo12(d: string, n: string): i64 {
@@ -418,7 +418,7 @@ pub function arm64_rec_add_lo12(d: string, n: string): i64 {
   if rd < 0 || rn < 0 || d[0] != b'x' || n[0] != b'x' {
     return -1;
   }
-  return arm64_addimm_word(rd, rn, 0);
+  arm64_addimm_word(rd, rn, 0)
 }
 
 function arm64_named_kind(top: u8): i32 {
@@ -428,7 +428,7 @@ function arm64_named_kind(top: u8): i32 {
   if top == 0x91 {
     return 2;
   }
-  return 0;
+  0
 }
 
 function arm64_branch_kind(top: u8): i32 {
@@ -438,22 +438,22 @@ function arm64_branch_kind(top: u8): i32 {
   if (top & 0x7e) == 0x36 {
     return 2;
   }
-  return 1;
+  1
 }
 
 function arm64_movz_word(rd: i32, imm16: i32, shift: i32): i64 {
   let hw = (shift / 16 & 3) as i64;
-  return 0xd2800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64;
+  0xd2800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_movk_word(rd: i32, imm16: i32, shift: i32): i64 {
   let hw = (shift / 16 & 3) as i64;
-  return 0xf2800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64;
+  0xf2800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_movn_word(rd: i32, imm16: i32, shift: i32): i64 {
   let hw = (shift / 16 & 3) as i64;
-  return 0x92800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64;
+  0x92800000 | hw << 21 | (imm16 & 0xffff) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_movz(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[] {
@@ -461,7 +461,7 @@ function arm64_movz(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[]
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_movk(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[] {
@@ -469,7 +469,7 @@ function arm64_movk(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[]
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_movn(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[] {
@@ -477,7 +477,7 @@ function arm64_movn(buf: i32[], rd: i32, imm16: i32, shift: i32, w: bool): i32[]
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_addsub_base(is_sub: bool, s: bool, w: bool, imm: bool): i64 {
@@ -494,7 +494,7 @@ function arm64_addsub_base(is_sub: bool, s: bool, w: bool, imm: bool): i64 {
   if !w {
     base |= 0x80000000;
   }
-  return base;
+  base
 }
 
 function arm64_addsub_imm_ok(imm: i32): bool {
@@ -507,14 +507,14 @@ function arm64_addsub_imm_ok(imm: i32): bool {
   if (imm & 4095) != 0 {
     return false;
   }
-  return imm / 4096 <= 4095;
+  imm / 4096 <= 4095
 }
 
 function arm64_addsub_imm_mag(imm: i32): i32 {
   if imm < 0 {
     return -imm;
   }
-  return imm;
+  imm
 }
 
 function arm64_addsub_imm_word_sh(is_sub: bool, s: bool, w: bool, rd: i32, rn: i32, imm12: i32, sh12: bool): i64 {
@@ -522,28 +522,28 @@ function arm64_addsub_imm_word_sh(is_sub: bool, s: bool, w: bool, rd: i32, rn: i
   if sh12 {
     base |= 0x400000;
   }
-  return base | (imm12 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | (imm12 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_addsub_imm_word(is_sub: bool, s: bool, w: bool, rd: i32, rn: i32, imm: i32): i64 {
   if imm > 4095 {
     return arm64_addsub_imm_word_sh(is_sub, s, w, rd, rn, imm / 4096, true);
   }
-  return arm64_addsub_imm_word_sh(is_sub, s, w, rd, rn, imm, false);
+  arm64_addsub_imm_word_sh(is_sub, s, w, rd, rn, imm, false)
 }
 
 function arm64_addsub_reg_word(is_sub: bool, s: bool, w: bool, rd: i32, rn: i32, rm: i32, st: i32, amount: i32): i64 {
-  return arm64_addsub_base(is_sub, s, w, false)
+  arm64_addsub_base(is_sub, s, w, false)
     | (st & 3) as i64 << 22 | (rm & 31) as i64 << 16
-    | (amount & 63) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+    | (amount & 63) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_addimm_word(rd: i32, rn: i32, imm12: i32): i64 {
-  return arm64_addsub_imm_word(false, false, false, rd, rn, imm12);
+  arm64_addsub_imm_word(false, false, false, rd, rn, imm12)
 }
 
 function arm64_subimm_word(rd: i32, rn: i32, imm12: i32): i64 {
-  return arm64_addsub_imm_word(true, false, false, rd, rn, imm12);
+  arm64_addsub_imm_word(true, false, false, rd, rn, imm12)
 }
 
 function arm64_addimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: bool): i32[] {
@@ -551,7 +551,7 @@ function arm64_addimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: bool): i32[] 
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_subimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: bool): i32[] {
@@ -559,7 +559,7 @@ function arm64_subimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: bool): i32[] 
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_addsub_ext_word(is_sub: bool, rd: i32, rn: i32, rm: i32, option: i32, amount: i32): i64 {
@@ -567,44 +567,44 @@ function arm64_addsub_ext_word(is_sub: bool, rd: i32, rn: i32, rm: i32, option: 
   if is_sub {
     base = 0xcb200000;
   }
-  return base | (rm & 31) as i64 << 16 | (option & 7) as i64 << 13
-    | (amount & 7) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | (rm & 31) as i64 << 16 | (option & 7) as i64 << 13
+    | (amount & 7) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_addsub_ext(buf: i32[], is_sub: bool, rd: i32, rn: i32, rm: i32, option: i32, amount: i32): i32[] {
-  return arm64_le32(buf, arm64_addsub_ext_word(is_sub, rd, rn, rm, option, amount));
+  arm64_le32(buf, arm64_addsub_ext_word(is_sub, rd, rn, rm, option, amount))
 }
 
 function arm64_addsub_ext_sp_word(is_sub: bool, rd: i32, rn: i32, rm: i32): i64 {
-  return arm64_addsub_ext_word(is_sub, rd, rn, rm, 3, 0);
+  arm64_addsub_ext_word(is_sub, rd, rn, rm, 3, 0)
 }
 
 function arm64_addsub_ext_sp(buf: i32[], is_sub: bool, rd: i32, rn: i32, rm: i32): i32[] {
-  return arm64_le32(buf, arm64_addsub_ext_sp_word(is_sub, rd, rn, rm));
+  arm64_le32(buf, arm64_addsub_ext_sp_word(is_sub, rd, rn, rm))
 }
 
 function arm64_addreg_word(rd: i32, rn: i32, rm: i32): i64 {
-  return arm64_addsub_reg_word(false, false, false, rd, rn, rm, 0, 0);
+  arm64_addsub_reg_word(false, false, false, rd, rn, rm, 0, 0)
 }
 
 function arm64_subreg_word(rd: i32, rn: i32, rm: i32): i64 {
-  return arm64_addsub_reg_word(true, false, false, rd, rn, rm, 0, 0);
+  arm64_addsub_reg_word(true, false, false, rd, rn, rm, 0, 0)
 }
 
 function arm64_movreg_word(rd: i32, rm: i32): i64 {
-  return 0xaa000000 | (rm & 31) as i64 << 16 | 31 << 5 | (rd & 31) as i64;
+  0xaa000000 | (rm & 31) as i64 << 16 | 31 << 5 | (rd & 31) as i64
 }
 
 function arm64_addreg(buf: i32[], rd: i32, rn: i32, rm: i32): i32[] {
-  return arm64_le32(buf, arm64_addreg_word(rd, rn, rm));
+  arm64_le32(buf, arm64_addreg_word(rd, rn, rm))
 }
 
 function arm64_subreg(buf: i32[], rd: i32, rn: i32, rm: i32): i32[] {
-  return arm64_le32(buf, arm64_subreg_word(rd, rn, rm));
+  arm64_le32(buf, arm64_subreg_word(rd, rn, rm))
 }
 
 function arm64_movreg(buf: i32[], rd: i32, rm: i32, w: bool): i32[] {
-  return arm64_le32(buf, arm64_movreg_sized_word(rd, rm, w));
+  arm64_le32(buf, arm64_movreg_sized_word(rd, rm, w))
 }
 
 function arm64_movreg_sized_word(rd: i32, rm: i32, w: bool): i64 {
@@ -612,11 +612,11 @@ function arm64_movreg_sized_word(rd: i32, rm: i32, w: bool): i64 {
   if w {
     word &= 0x7fffffff;
   }
-  return word;
+  word
 }
 
 function arm64_ret_word(rn: i32): i64 {
-  return 0xd65f0000 | (rn & 31) as i64 << 5;
+  0xd65f0000 | (rn & 31) as i64 << 5
 }
 
 // An exception-generating instruction: svc, hvc, smc or brk.
@@ -629,27 +629,27 @@ function arm64_exception(buf: i32[], mnem: string, imm16: i32): i32[] {
   } else if mnem == "smc" {
     base = 0xd4000003;
   }
-  return arm64_le32(buf, base | (imm16 & 0xffff) as i64 << 5);
+  arm64_le32(buf, base | (imm16 & 0xffff) as i64 << 5)
 }
 
 function arm64_ret(buf: i32[], rn: i32): i32[] {
-  return arm64_le32(buf, arm64_ret_word(rn));
+  arm64_le32(buf, arm64_ret_word(rn))
 }
 
 function arm64_blr_word(rn: i32): i64 {
-  return 0xd63f0000 | (rn & 31) as i64 << 5;
+  0xd63f0000 | (rn & 31) as i64 << 5
 }
 
 function arm64_blr(buf: i32[], rn: i32): i32[] {
-  return arm64_le32(buf, arm64_blr_word(rn));
+  arm64_le32(buf, arm64_blr_word(rn))
 }
 
 function arm64_cmpreg_word(rn: i32, rm: i32): i64 {
-  return 0xeb000000 | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | 31;
+  0xeb000000 | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | 31
 }
 
 function arm64_cmpimm_word(rn: i32, imm12: i32): i64 {
-  return arm64_addsub_imm_word(true, true, false, 31, rn, imm12);
+  arm64_addsub_imm_word(true, true, false, 31, rn, imm12)
 }
 
 function arm64_cmpreg(buf: i32[], rn: i32, rm: i32, w: bool): i32[] {
@@ -657,7 +657,7 @@ function arm64_cmpreg(buf: i32[], rn: i32, rm: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_cmpimm(buf: i32[], rn: i32, imm12: i32, w: bool): i32[] {
@@ -665,47 +665,47 @@ function arm64_cmpimm(buf: i32[], rn: i32, imm12: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_eq(): i32 {
-  return 0;
+  0
 }
 
 function arm64_ne(): i32 {
-  return 1;
+  1
 }
 
 function arm64_ge(): i32 {
-  return 10;
+  10
 }
 
 function arm64_lt(): i32 {
-  return 11;
+  11
 }
 
 function arm64_b_word(rel: i32): i64 {
-  return 0x14000000 | (rel >> 2 & 0x3ffffff) as i64;
+  0x14000000 | (rel >> 2 & 0x3ffffff) as i64
 }
 
 function arm64_bcond_word(cond: i32, rel: i32): i64 {
-  return 0x54000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (cond & 15) as i64;
+  0x54000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (cond & 15) as i64
 }
 
 function arm64_cbz_word(rt: i32, rel: i32): i64 {
-  return 0xb4000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (rt & 31) as i64;
+  0xb4000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_cbnz_word(rt: i32, rel: i32): i64 {
-  return 0xb5000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (rt & 31) as i64;
+  0xb5000000 | (rel >> 2 & 0x7ffff) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_b(buf: i32[], rel: i32): i32[] {
-  return arm64_le32(buf, arm64_b_word(rel));
+  arm64_le32(buf, arm64_b_word(rel))
 }
 
 function arm64_bcond(buf: i32[], cond: i32, rel: i32): i32[] {
-  return arm64_le32(buf, arm64_bcond_word(cond, rel));
+  arm64_le32(buf, arm64_bcond_word(cond, rel))
 }
 
 function arm64_cbz(buf: i32[], rt: i32, rel: i32, w: bool): i32[] {
@@ -713,7 +713,7 @@ function arm64_cbz(buf: i32[], rt: i32, rel: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_cbnz(buf: i32[], rt: i32, rel: i32, w: bool): i32[] {
@@ -721,18 +721,18 @@ function arm64_cbnz(buf: i32[], rt: i32, rel: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_rel(target_off: i32, branch_off: i32): i32 {
-  return target_off - branch_off;
+  target_off - branch_off
 }
 
 function arm64_read_word(buf: i32[], at: i32): i64 {
-  return buf[at] as i64
+  buf[at] as i64
     | buf[at + 1] as i64 << 8
     | buf[at + 2] as i64 << 16
-    | buf[at + 3] as i64 << 24;
+    | buf[at + 3] as i64 << 24
 }
 
 function arm64_write_word(own buf: i32[], at: i32, w: i64): i32[] {
@@ -740,7 +740,7 @@ function arm64_write_word(own buf: i32[], at: i32, w: i64): i32[] {
   buf = buf.with(at + 1, (w >> 8 & 255) as i32);
   buf = buf.with(at + 2, (w >> 16 & 255) as i32);
   buf = buf.with(at + 3, (w >> 24 & 255) as i32);
-  return buf;
+  buf
 }
 
 function arm64_patch_bytes(own buf: u8[], at: i32, keep: i64, field: i64): u8[] {
@@ -749,7 +749,7 @@ function arm64_patch_bytes(own buf: u8[], at: i32, keep: i64, field: i64): u8[] 
   buf = buf.with(at + 1, (w >> 8 & 255) as u8);
   buf = buf.with(at + 2, (w >> 16 & 255) as u8);
   buf = buf.with(at + 3, (w >> 24 & 255) as u8);
-  return buf;
+  buf
 }
 
 function arm64_branch_keep(kind: i32): i64 {
@@ -759,7 +759,7 @@ function arm64_branch_keep(kind: i32): i64 {
   if kind == 2 {
     return 0xfff8001f;
   }
-  return 0xfc000000;
+  0xfc000000
 }
 
 function arm64_branch_field(kind: i32, rel: i32): i64 {
@@ -769,28 +769,28 @@ function arm64_branch_field(kind: i32, rel: i32): i64 {
   if kind == 2 {
     return (rel >> 2 & 0x3fff) as i64 << 5;
   }
-  return (rel >> 2 & 0x3ffffff) as i64;
+  (rel >> 2 & 0x3ffffff) as i64
 }
 
 function arm64_patch_branch(own buf: i32[], at: i32, kind: i32, rel: i32): i32[] {
   let w = arm64_read_word(buf, at) & arm64_branch_keep(kind) | arm64_branch_field(kind, rel);
-  return arm64_write_word(buf, at, w);
+  arm64_write_word(buf, at, w)
 }
 
 function arm64_patch_b(own buf: i32[], at: i32, rel: i32): i32[] {
-  return arm64_patch_branch(buf, at, 0, rel);
+  arm64_patch_branch(buf, at, 0, rel)
 }
 
 function arm64_patch_b19(own buf: i32[], at: i32, rel: i32): i32[] {
-  return arm64_patch_branch(buf, at, 1, rel);
+  arm64_patch_branch(buf, at, 1, rel)
 }
 
 function arm64_bl_word(rel: i32): i64 {
-  return 0x94000000 | (rel >> 2 & 0x3ffffff) as i64;
+  0x94000000 | (rel >> 2 & 0x3ffffff) as i64
 }
 
 function arm64_bl(buf: i32[], rel: i32): i32[] {
-  return arm64_le32(buf, arm64_bl_word(rel));
+  arm64_le32(buf, arm64_bl_word(rel))
 }
 
 pub struct Arm64Asm {
@@ -845,7 +845,7 @@ function arm64_file_entry(own a: Arm64Asm, line: string): Arm64Asm {
   while files.len() < n {
     files = files.append("");
   }
-  return Arm64Asm { ...a, files: files.with(n - 1, slice_unchecked(line, q1 + 1, q2).to_owned()) };
+  Arm64Asm { ...a, files: files.with(n - 1, slice_unchecked(line, q1 + 1, q2).to_owned()) }
 }
 
 function arm64_loc_row(own a: Arm64Asm, line: string): Arm64Asm {
@@ -866,25 +866,25 @@ function arm64_loc_row(own a: Arm64Asm, line: string): Arm64Asm {
       inlined = arm64_gas_atoi(f[i + 1]);
     }
   }
-  return Arm64Asm {
+  Arm64Asm {
     ...a,
     loc_offs: a.loc_offs.append(buf_len(a.code)), loc_files: a.loc_files.append(arm64_gas_atoi(f[1])),
     loc_lines: a.loc_lines.append(arm64_gas_atoi(f[2])), loc_cols: a.loc_cols.append(col), loc_flags: a.loc_flags.append(flags),
     loc_inlines: a.loc_inlines.append(inlined),
-  };
+  }
 }
 
 function arm64_asm_new(): Arm64Asm {
-  return Arm64Asm { ...arm64_asm_vacant(), code: buf_new(4096) };
+  Arm64Asm { ...arm64_asm_vacant(), code: buf_new(4096) }
 }
 
 function arm64_asm_vacant(): Arm64Asm {
-  return Arm64Asm {
+  Arm64Asm {
     code: 0 as usize, text: [], patq: 0 as usize, lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
     lab_head: gas.empty_buckets(), lab_next: [], lab_tail: gas.empty_buckets(),
     fixq: 0 as usize, fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
     relax: false, far: [], far_at: 0, cond_ats: [], far_next: [],
-  };
+  }
 }
 
 function arm64_name_hash(name: string): i32 {
@@ -895,11 +895,11 @@ function arm64_name_hash(name: string): i32 {
     h = h * 131 + name[i] as i32 & 8388607;
     i += 1;
   }
-  return h;
+  h
 }
 
 function arm64_name_bucket(name: string): i32 {
-  return arm64_name_hash(name) % gas.label_buckets();
+  arm64_name_hash(name) % gas.label_buckets()
 }
 
 // The label table of `a` with eight times its buckets. Each chain keeps the
@@ -923,7 +923,7 @@ function arm64_asm_more_buckets(own a: Arm64Asm): Arm64Asm {
     }
     tail = tail.with(b, at);
   }
-  return Arm64Asm { ...a, lab_head: head, lab_next: next, lab_tail: tail };
+  Arm64Asm { ...a, lab_head: head, lab_next: next, lab_tail: tail }
 }
 
 function arm64_asm_label(own a: Arm64Asm, name: string): Arm64Asm {
@@ -946,7 +946,7 @@ function arm64_asm_label(own a: Arm64Asm, name: string): Arm64Asm {
     a = Arm64Asm { ...a, lab_next: a.lab_next.with(prev, at) };
   }
   a = Arm64Asm { ...a, lab_tail: a.lab_tail.with(b, at) };
-  return a;
+  a
 }
 
 pub function arm64_asm_label_off(a: Arm64Asm, name: string): i32 {
@@ -957,7 +957,7 @@ pub function arm64_asm_label_off(a: Arm64Asm, name: string): i32 {
     }
     i = a.lab_next[i];
   }
-  return -1;
+  -1
 }
 
 function arm64_branch_field_bits(kind: i32): i32 {
@@ -967,7 +967,7 @@ function arm64_branch_field_bits(kind: i32): i32 {
   if kind == 2 {
     return 14;
   }
-  return 26;
+  26
 }
 
 function arm64_rel_fits(rel: i32, bits: i32): bool {
@@ -981,17 +981,17 @@ function arm64_rel_fits(rel: i32, bits: i32): bool {
     k += 1;
   }
   let insns = rel / 4;
-  return insns >= -half && insns < half;
+  insns >= -half && insns < half
 }
 
 function arm64_oor_note(name: string, rel: i32, bits: i32): string {
-  return name + " (" + arm64_gas_dec(rel) + " bytes, imm" + arm64_gas_dec(bits) + ")";
+  name + " (" + arm64_gas_dec(rel) + " bytes, imm" + arm64_gas_dec(bits) + ")"
 }
 
 // Whether a conditional branch at `at` reaches `target` in its long form: the
 // inverted branch over an unconditional one.
 function arm64_far_form_fits(kind: i32, at: i32, target: i32): bool {
-  return kind != 0 && arm64_rel_fits(target - at - 4, 26);
+  kind != 0 && arm64_rel_fits(target - at - 4, 26)
 }
 
 // Gives the conditional branch at `at`, the last instruction, its long form.
@@ -999,7 +999,7 @@ function arm64_far_form_fits(kind: i32, at: i32, target: i32): bool {
 function arm64_asm_far_branch(own a: Arm64Asm, at: i32): Arm64Asm {
   a = arm64_queue_patch(a, at, 3, 0);
   util.push_bytes(a.code, arm64_b([], 0));
-  return a;
+  a
 }
 
 // Records a forward conditional branch of a relax pass, and gives it its long
@@ -1010,7 +1010,7 @@ function arm64_asm_forward_cond(own a: Arm64Asm, at: i32): Arm64Asm {
   if far {
     a = arm64_asm_far_branch(Arm64Asm { ...a, far_at: a.far_at + 1 }, at);
   }
-  return a;
+  a
 }
 
 function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: i32): Arm64Asm {
@@ -1036,7 +1036,7 @@ function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: i32): Arm
   }
   let ref = a.fix_names.len();
   a = Arm64Asm { ...a, fix_names: a.fix_names.append(name) };
-  return arm64_queue_fixup(a, at, ref << 3 | queued << 1 | 1);
+  arm64_queue_fixup(a, at, ref << 3 | queued << 1 | 1)
 }
 
 function arm64_queue_fixup(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
@@ -1044,14 +1044,14 @@ function arm64_queue_fixup(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
     a = Arm64Asm { ...a, fixq: buf_new(8192) };
   }
   buf_push_u64(a.fixq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
-  return a;
+  a
 }
 
 function arm64_fix_count(a: Arm64Asm): i32 {
   if a.fixq == 0 as usize {
     return 0;
   }
-  return buf_len(a.fixq) / 8;
+  buf_len(a.fixq) / 8
 }
 
 function arm64_asm_label_id(own a: Arm64Asm, id: i32): Arm64Asm {
@@ -1060,14 +1060,14 @@ function arm64_asm_label_id(own a: Arm64Asm, id: i32): Arm64Asm {
   while offs.len() <= id {
     offs = offs.append(-1);
   }
-  return Arm64Asm { ...a, lid_offs: offs.with(id, buf_len(a.code)) };
+  Arm64Asm { ...a, lid_offs: offs.with(id, buf_len(a.code)) }
 }
 
 function arm64_lid_off(a: Arm64Asm, id: i32): i32 {
   if id < 0 || id >= a.lid_offs.len() {
     return -1;
   }
-  return a.lid_offs[id];
+  a.lid_offs[id]
 }
 
 function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: i32): Arm64Asm {
@@ -1091,7 +1091,7 @@ function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: i32): Arm64Asm {
   if !arm64_far_form_fits(kind, at, target) {
     return Arm64Asm { ...a, oor: a.oor.append(arm64_oor_note("#" + arm64_gas_dec(id), target - at, bits)) };
   }
-  return arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, 0, target - at - 4);
+  arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, 0, target - at - 4)
 }
 
 function arm64_queue_patch(own a: Arm64Asm, at: i32, kind: i32, rel: i32): Arm64Asm {
@@ -1099,32 +1099,32 @@ function arm64_queue_patch(own a: Arm64Asm, at: i32, kind: i32, rel: i32): Arm64
     a = Arm64Asm { ...a, patq: buf_new(8192) };
   }
   buf_push_u64(a.patq, ((rel | kind) as i64 << 32 | at as i64 & 4294967295i64) as u64);
-  return a;
+  a
 }
 
 function arm64_asm_b(own a: Arm64Asm, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_b([], 0));
-  return arm64_asm_fixup_or_patch(a, name, 0);
+  arm64_asm_fixup_or_patch(a, name, 0)
 }
 
 function arm64_asm_bl(own a: Arm64Asm, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_bl([], 0));
-  return arm64_asm_fixup_or_patch(a, name, 0);
+  arm64_asm_fixup_or_patch(a, name, 0)
 }
 
 function arm64_asm_bcond(own a: Arm64Asm, cond: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_bcond([], cond, 0));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  arm64_asm_fixup_or_patch(a, name, 1)
 }
 
 function arm64_asm_cbz(own a: Arm64Asm, rt: i32, name: string, w: bool): Arm64Asm {
   util.push_bytes(a.code, arm64_cbz([], rt, 0, w));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  arm64_asm_fixup_or_patch(a, name, 1)
 }
 
 function arm64_asm_cbnz(own a: Arm64Asm, rt: i32, name: string, w: bool): Arm64Asm {
   util.push_bytes(a.code, arm64_cbnz([], rt, 0, w));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  arm64_asm_fixup_or_patch(a, name, 1)
 }
 
 // The word of a conditional branch with its condition inverted and its target
@@ -1139,7 +1139,7 @@ function arm64_far_cond_word(w: i64): i64 {
   if (w & 0x7e000000) == 0x36000000 {
     return (w ^ 0x01000000) & 0xfff8001f | 64;
   }
-  return 0;
+  0
 }
 
 // Notes the forward conditional branch at `at` for the next pass. A pass that
@@ -1161,7 +1161,7 @@ function arm64_asm_far_found(own a: Arm64Asm, at: i32): Arm64Asm {
       hi = mid;
     }
   }
-  return Arm64Asm { ...a, far_next: a.far_next.append(lo) };
+  Arm64Asm { ...a, far_next: a.far_next.append(lo) }
 }
 
 // The union of two ascending lists with no element in common.
@@ -1178,14 +1178,14 @@ function arm64_far_union(x: i32[], y: i32[]): i32[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 function arm64_fixup_name(a: Arm64Asm, hi: i32): string {
   if (hi & 1) != 0 {
     return a.fix_names[hi >> 3];
   }
-  return "#" + arm64_gas_dec(hi >> 3);
+  "#" + arm64_gas_dec(hi >> 3)
 }
 
 function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
@@ -1250,41 +1250,41 @@ function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
     code = arm64_patch_bytes(code, at, arm64_branch_keep(kind), arm64_branch_field(kind, target - at));
     i += 8;
   }
-  return Arm64Asm { ...a, text: code };
+  Arm64Asm { ...a, text: code }
 }
 
 function arm64_sp(): i32 {
-  return 31;
+  31
 }
 
 function arm64_str_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf9000000 | (off / 8 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf9000000 | (off / 8 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldr_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf9400000 | (off / 8 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf9400000 | (off / 8 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_str_word_w(rt: i32, rn: i32, off: i32): i64 {
-  return 0xb9000000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xb9000000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldr_word_w(rt: i32, rn: i32, off: i32): i64 {
-  return 0xb9400000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xb9400000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_str(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
   if w {
     return arm64_le32(buf, arm64_str_word_w(rt, rn, off));
   }
-  return arm64_le32(buf, arm64_str_word(rt, rn, off));
+  arm64_le32(buf, arm64_str_word(rt, rn, off))
 }
 
 function arm64_ldr(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
   if w {
     return arm64_le32(buf, arm64_ldr_word_w(rt, rn, off));
   }
-  return arm64_le32(buf, arm64_ldr_word(rt, rn, off));
+  arm64_le32(buf, arm64_ldr_word(rt, rn, off))
 }
 
 function arm64_ldst_fp_scaled(buf: i32[], load: bool, rt: i32, rn: i32, off: i32, size: i32): i32[] {
@@ -1304,7 +1304,7 @@ function arm64_ldst_fp_scaled(buf: i32[], load: bool, rt: i32, rn: i32, off: i32
     }
     scale = 16;
   }
-  return arm64_le32(buf, base | (off / scale & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (off / scale & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldst_fp_imm9(buf: i32[], load: bool, rt: i32, rn: i32, off: i32, idx: i32, size: i32): i32[] {
@@ -1321,78 +1321,78 @@ function arm64_ldst_fp_imm9(buf: i32[], load: bool, rt: i32, rn: i32, off: i32, 
       base = 0x3cc00000;
     }
   }
-  return arm64_le32(buf, base | (idx & 0xc00) as i64 | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (idx & 0xc00) as i64 | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_page_delta(target_addr: i64, adrp_addr: i64): i32 {
-  return ((target_addr >> 12) - (adrp_addr >> 12)) as i32;
+  ((target_addr >> 12) - (adrp_addr >> 12)) as i32
 }
 
 function arm64_page_off(addr: i64): i32 {
-  return (addr & 0xfff) as i32;
+  (addr & 0xfff) as i32
 }
 
 function arm64_adrp_word(rd: i32, page_delta: i32): i64 {
   let immlo = (page_delta & 3) as i64;
   let immhi = (page_delta >> 2 & 0x7ffff) as i64;
-  return 0x90000000 | immlo << 29 | immhi << 5 | (rd & 31) as i64;
+  0x90000000 | immlo << 29 | immhi << 5 | (rd & 31) as i64
 }
 
 function arm64_adrp(buf: i32[], rd: i32, page_delta: i32): i32[] {
-  return arm64_le32(buf, arm64_adrp_word(rd, page_delta));
+  arm64_le32(buf, arm64_adrp_word(rd, page_delta))
 }
 
 function arm64_adr(buf: i32[], rd: i32, delta: i32): i32[] {
   let immlo = (delta & 3) as i64;
   let immhi = (delta >> 2 & 0x7ffff) as i64;
-  return arm64_le32(buf, 0x10000000 | immlo << 29 | immhi << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0x10000000 | immlo << 29 | immhi << 5 | (rd & 31) as i64)
 }
 
 function arm64_adrp_field(delta: i32): i64 {
-  return (delta & 3) as i64 << 29 | (delta >> 2 & 0x7ffff) as i64 << 5;
+  (delta & 3) as i64 << 29 | (delta >> 2 & 0x7ffff) as i64 << 5
 }
 
 function arm64_imm12_field(v: i32): i64 {
-  return (v & 0xfff) as i64 << 10;
+  (v & 0xfff) as i64 << 10
 }
 
 function arm64_patch_adrp(own buf: i32[], at: i32, page_delta: i32): i32[] {
   let w = arm64_read_word(buf, at) & 0x9f00001f | arm64_adrp_field(page_delta);
-  return arm64_write_word(buf, at, w);
+  arm64_write_word(buf, at, w)
 }
 
 function arm64_patch_ldr_off(own buf: i32[], at: i32, off: i32): i32[] {
   let w = arm64_read_word(buf, at) & 0xffc003ff | arm64_imm12_field(off / 8);
-  return arm64_write_word(buf, at, w);
+  arm64_write_word(buf, at, w)
 }
 
 function arm64_ldr_lit_word(rt: i32, imm19: i32): i64 {
-  return 0x58000000 | (imm19 & 0x7ffff) as i64 << 5 | (rt & 31) as i64;
+  0x58000000 | (imm19 & 0x7ffff) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldr_lit(buf: i32[], rt: i32, imm19: i32): i32[] {
-  return arm64_le32(buf, arm64_ldr_lit_word(rt, imm19));
+  arm64_le32(buf, arm64_ldr_lit_word(rt, imm19))
 }
 
 function arm64_pair(buf: i32[], base: i64, rt: i32, rt2: i32, rn: i32, off: i32, scale: i32): i32[] {
   let imm7 = (off / scale & 0x7f) as i64;
-  return arm64_le32(buf, base | imm7 << 15 | (rt2 & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | imm7 << 15 | (rt2 & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_str_pre_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf8000000 | (off & 0x1ff) as i64 << 12 | 0xc00 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf8000000 | (off & 0x1ff) as i64 << 12 | 0xc00 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_str_post_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf8000000 | (off & 0x1ff) as i64 << 12 | 0x400 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf8000000 | (off & 0x1ff) as i64 << 12 | 0x400 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldr_pre_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf8400000 | (off & 0x1ff) as i64 << 12 | 0xc00 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf8400000 | (off & 0x1ff) as i64 << 12 | 0xc00 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldr_post_word(rt: i32, rn: i32, off: i32): i64 {
-  return 0xf8400000 | (off & 0x1ff) as i64 << 12 | 0x400 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  0xf8400000 | (off & 0x1ff) as i64 << 12 | 0x400 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ubfx_word(rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i64 {
@@ -1402,11 +1402,11 @@ function arm64_ubfx_word(rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i64 {
   if w {
     base = 0x53000000;
   }
-  return base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_ubfx(buf: i32[], rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i32[] {
-  return arm64_le32(buf, arm64_ubfx_word(rd, rn, lsb, width, w));
+  arm64_le32(buf, arm64_ubfx_word(rd, rn, lsb, width, w))
 }
 
 function arm64_sbfx_word(rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i64 {
@@ -1416,19 +1416,19 @@ function arm64_sbfx_word(rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i64 {
   if w {
     base = 0x13000000;
   }
-  return base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_sbfx(buf: i32[], rd: i32, rn: i32, lsb: i32, width: i32, w: bool): i32[] {
-  return arm64_le32(buf, arm64_sbfx_word(rd, rn, lsb, width, w));
+  arm64_le32(buf, arm64_sbfx_word(rd, rn, lsb, width, w))
 }
 
 function arm64_sxtw_word(rd: i32, rn: i32): i64 {
-  return 0x93407c00 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  0x93407c00 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_sxtw(buf: i32[], rd: i32, rn: i32): i32[] {
-  return arm64_le32(buf, arm64_sxtw_word(rd, rn));
+  arm64_le32(buf, arm64_sxtw_word(rd, rn))
 }
 
 pub function arm64_rec_sxtw(d: string, w: string): i64 {
@@ -1437,7 +1437,7 @@ pub function arm64_rec_sxtw(d: string, w: string): i64 {
   if rd < 0 || rn < 0 || d[0] != b'x' || w[0] != b'w' {
     return -1;
   }
-  return arm64_sxtw_word(rd, rn);
+  arm64_sxtw_word(rd, rn)
 }
 
 function arm64_extend_word(rd: i32, rn: i32, sign: bool, half: bool, x: bool): i64 {
@@ -1452,23 +1452,23 @@ function arm64_extend_word(rd: i32, rn: i32, sign: bool, half: bool, x: bool): i
   if half {
     imms = 15;
   }
-  return base | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_extend(buf: i32[], rd: i32, rn: i32, sign: bool, half: bool, x: bool): i32[] {
-  return arm64_le32(buf, arm64_extend_word(rd, rn, sign, half, x));
+  arm64_le32(buf, arm64_extend_word(rd, rn, sign, half, x))
 }
 
 function arm64_nop_word(): i64 {
-  return 0xd503201f;
+  0xd503201f
 }
 
 function arm64_nop(buf: i32[]): i32[] {
-  return arm64_le32(buf, arm64_nop_word());
+  arm64_le32(buf, arm64_nop_word())
 }
 
 pub function arm64_fixed_word(mnem: string): i64 {
-  return match mnem {
+  match mnem {
     "ret" => arm64_ret_word(30),
     "yield" => 0xd503203f,
     "wfe" => 0xd503205f,
@@ -1478,7 +1478,7 @@ pub function arm64_fixed_word(mnem: string): i64 {
     "xpaclri" => 0xd50320ff,
     "eret" => 0xd69f03e0,
     _ => arm64_nop_word(),
-  };
+  }
 }
 
 pub function arm64_bti_word(ops: string[]): i64 {
@@ -1498,49 +1498,49 @@ pub function arm64_bti_word(ops: string[]): i64 {
   if target.eq_ignore_ascii_case("jc") {
     return 0xd50324df;
   }
-  return -1;
+  -1
 }
 
 function arm64_br_word(rn: i32): i64 {
-  return 0xd61f0000 | (rn & 31) as i64 << 5;
+  0xd61f0000 | (rn & 31) as i64 << 5
 }
 
 function arm64_br(buf: i32[], rn: i32): i32[] {
-  return arm64_le32(buf, arm64_br_word(rn));
+  arm64_le32(buf, arm64_br_word(rn))
 }
 
 function arm64_tbz_word(rt: i32, bit: i32, rel: i32): i64 {
   let b5 = (bit >> 5 & 1) as i64;
   let b40 = (bit & 31) as i64;
-  return 0x36000000 | b5 << 31 | b40 << 19 | (rel >> 2 & 0x3fff) as i64 << 5 | (rt & 31) as i64;
+  0x36000000 | b5 << 31 | b40 << 19 | (rel >> 2 & 0x3fff) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_tbnz_word(rt: i32, bit: i32, rel: i32): i64 {
   let b5 = (bit >> 5 & 1) as i64;
   let b40 = (bit & 31) as i64;
-  return 0x37000000 | b5 << 31 | b40 << 19 | (rel >> 2 & 0x3fff) as i64 << 5 | (rt & 31) as i64;
+  0x37000000 | b5 << 31 | b40 << 19 | (rel >> 2 & 0x3fff) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_tbz(buf: i32[], rt: i32, bit: i32, rel: i32): i32[] {
-  return arm64_le32(buf, arm64_tbz_word(rt, bit, rel));
+  arm64_le32(buf, arm64_tbz_word(rt, bit, rel))
 }
 
 function arm64_tbnz(buf: i32[], rt: i32, bit: i32, rel: i32): i32[] {
-  return arm64_le32(buf, arm64_tbnz_word(rt, bit, rel));
+  arm64_le32(buf, arm64_tbnz_word(rt, bit, rel))
 }
 
 function arm64_asm_tbz(own a: Arm64Asm, rt: i32, bit: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_tbz([], rt, bit, 0));
-  return arm64_asm_fixup_or_patch(a, name, 2);
+  arm64_asm_fixup_or_patch(a, name, 2)
 }
 
 function arm64_asm_tbnz(own a: Arm64Asm, rt: i32, bit: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_tbnz([], rt, bit, 0));
-  return arm64_asm_fixup_or_patch(a, name, 2);
+  arm64_asm_fixup_or_patch(a, name, 2)
 }
 
 function arm64_ldst_regext(buf: i32[], size: i32, load: bool, rt: i32, rn: i32, rm: i32, option: i32, scaled: bool): i32[] {
-  return arm64_le32(buf, arm64_ldst_regext_word(size, load, rt, rn, rm, option, scaled));
+  arm64_le32(buf, arm64_ldst_regext_word(size, load, rt, rn, rm, option, scaled))
 }
 
 function arm64_ldst_regext_word(size: i32, load: bool, rt: i32, rn: i32, rm: i32, option: i32, scaled: bool): i64 {
@@ -1551,28 +1551,28 @@ function arm64_ldst_regext_word(size: i32, load: bool, rt: i32, rn: i32, rm: i32
   if scaled {
     word |= 0x1000;
   }
-  return word | (rm & 31) as i64 << 16 | (option & 7) as i64 << 13 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  word | (rm & 31) as i64 << 16 | (option & 7) as i64 << 13 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 // A register-offset load that sign-extends to X (opc=10) or W (opc=11).
 function arm64_signed_regext_word(size: i32, w32: bool, rt: i32, rn: i32, rm: i32, option: i32, scaled: bool): i64 {
   let opc = if w32 { 0x00c00000i64 } else { 0x00800000i64 };
-  return arm64_ldst_regext_word(size, false, rt, rn, rm, option, scaled) | opc;
+  arm64_ldst_regext_word(size, false, rt, rn, rm, option, scaled) | opc
 }
 
 function arm64_ldur(buf: i32[], rt: i32, rn: i32, off: i32, w32: bool): i32[] {
-  return arm64_le32(buf, arm64_unscaled_word(0xf8400000, rt, rn, off, w32));
+  arm64_le32(buf, arm64_unscaled_word(0xf8400000, rt, rn, off, w32))
 }
 
 function arm64_stur(buf: i32[], rt: i32, rn: i32, off: i32, w32: bool): i32[] {
-  return arm64_le32(buf, arm64_unscaled_word(0xf8000000, rt, rn, off, w32));
+  arm64_le32(buf, arm64_unscaled_word(0xf8000000, rt, rn, off, w32))
 }
 
 function arm64_unscaled_word(base: i64, rt: i32, rn: i32, off: i32, w32: bool): i64 {
   if w32 {
     base &= 0xbfffffff;
   }
-  return base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
+  base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64
 }
 
 function arm64_ldst_unscaled(buf: i32[], size: i32, load: bool, rt: i32, rn: i32, off: i32): i32[] {
@@ -1580,7 +1580,7 @@ function arm64_ldst_unscaled(buf: i32[], size: i32, load: bool, rt: i32, rn: i32
   if load {
     base |= 0x00400000;
   }
-  return arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldst_sun(buf: i32[], size: i32, to64: bool, rt: i32, rn: i32, off: i32): i32[] {
@@ -1588,7 +1588,7 @@ function arm64_ldst_sun(buf: i32[], size: i32, to64: bool, rt: i32, rn: i32, off
   if !to64 {
     base |= 0x00400000;
   }
-  return arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_excl_load(buf: i32[], size: i32, acquire: bool, rt: i32, rn: i32): i32[] {
@@ -1596,7 +1596,7 @@ function arm64_excl_load(buf: i32[], size: i32, acquire: bool, rt: i32, rn: i32)
   if acquire {
     base |= 0x8000;
   }
-  return arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_excl_store(buf: i32[], size: i32, release: bool, rs: i32, rt: i32, rn: i32): i32[] {
@@ -1604,7 +1604,7 @@ function arm64_excl_store(buf: i32[], size: i32, release: bool, rs: i32, rt: i32
   if release {
     base |= 0x8000;
   }
-  return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_swap(buf: i32[], size: i32, acquire: bool, release: bool, rs: i32, rt: i32, rn: i32): i32[] {
@@ -1615,7 +1615,7 @@ function arm64_swap(buf: i32[], size: i32, acquire: bool, release: bool, rs: i32
   if release {
     base |= 0x400000;
   }
-  return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_lse(buf: i32[], cas: bool, size: i32, acquire: bool, release: bool, rs: i32, rt: i32, rn: i32): i32[] {
@@ -1633,7 +1633,7 @@ function arm64_lse(buf: i32[], cas: bool, size: i32, acquire: bool, release: boo
   if release {
     base |= rel;
   }
-  return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_acqrel(buf: i32[], size: i32, load: bool, rt: i32, rn: i32): i32[] {
@@ -1641,7 +1641,7 @@ function arm64_acqrel(buf: i32[], size: i32, load: bool, rt: i32, rn: i32): i32[
   if load {
     base = (size & 3) as i64 << 30 | 0x08dffc00;
   }
-  return arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_barrier_word(mnem: string, ops: string[]): i64 {
@@ -1662,7 +1662,7 @@ function arm64_barrier_word(mnem: string, ops: string[]): i64 {
   } else if mnem == "dsb" {
     base = 0xd503309f;
   }
-  return base | opt as i64 << 8;
+  base | opt as i64 << 8
 }
 
 function arm64_barrier_opt(name: string, is_isb: bool): i32 {
@@ -1672,7 +1672,7 @@ function arm64_barrier_opt(name: string, is_isb: bool): i32 {
   if is_isb {
     return arm64_gas_small_imm(name, 15);
   }
-  return match name {
+  match name {
     "st" => 14,
     "ld" => 13,
     "ish" => 11,
@@ -1685,11 +1685,11 @@ function arm64_barrier_opt(name: string, is_isb: bool): i32 {
     "oshst" => 2,
     "oshld" => 1,
     _ => arm64_gas_small_imm(name, 15),
-  };
+  }
 }
 
 function arm64_lsl_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: bool): i32[] {
-  return arm64_le32(buf, arm64_lsl_imm_word(rd, rn, sh, w));
+  arm64_le32(buf, arm64_lsl_imm_word(rd, rn, sh, w))
 }
 
 function arm64_lsl_imm_word(rd: i32, rn: i32, sh: i32, w: bool): i64 {
@@ -1701,7 +1701,7 @@ function arm64_lsl_imm_word(rd: i32, rn: i32, sh: i32, w: bool): i64 {
   }
   let immr = (width - sh & width - 1) as i64;
   let imms = (width - 1 - sh & 63) as i64;
-  return base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_lsr_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: bool): i32[] {
@@ -1713,7 +1713,7 @@ function arm64_lsr_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: bool): i32[] {
   }
   let immr = (sh & width - 1) as i64;
   let imms = (width - 1 & 63) as i64;
-  return arm64_le32(buf, base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_asr_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: bool): i32[] {
@@ -1725,7 +1725,7 @@ function arm64_asr_imm(buf: i32[], rd: i32, rn: i32, sh: i32, w: bool): i32[] {
   }
   let immr = (sh & width - 1) as i64;
   let imms = (width - 1 & 63) as i64;
-  return arm64_le32(buf, base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | immr << 16 | imms << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_rrr(buf: i32[], base64: i64, rd: i32, rn: i32, rm: i32, w: bool): i32[] {
@@ -1733,19 +1733,19 @@ function arm64_rrr(buf: i32[], base64: i64, rd: i32, rn: i32, rm: i32, w: bool):
   if w {
     base = base64 & 0x7fffffff;
   }
-  return arm64_le32(buf, base | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_lslv(buf: i32[], rd: i32, rn: i32, rm: i32, w: bool): i32[] {
-  return arm64_rrr(buf, 0x9ac02000, rd, rn, rm, w);
+  arm64_rrr(buf, 0x9ac02000, rd, rn, rm, w)
 }
 
 function arm64_lsrv(buf: i32[], rd: i32, rn: i32, rm: i32, w: bool): i32[] {
-  return arm64_rrr(buf, 0x9ac02400, rd, rn, rm, w);
+  arm64_rrr(buf, 0x9ac02400, rd, rn, rm, w)
 }
 
 function arm64_asrv(buf: i32[], rd: i32, rn: i32, rm: i32, w: bool): i32[] {
-  return arm64_rrr(buf, 0x9ac02800, rd, rn, rm, w);
+  arm64_rrr(buf, 0x9ac02800, rd, rn, rm, w)
 }
 
 function arm64_condsel(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, cond: i32, w: bool): i32[] {
@@ -1753,7 +1753,7 @@ function arm64_condsel(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, cond: i
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_condcmp(buf: i32[], base: i64, rn: i32, rm5: i32, nzcv: i32, cond: i32, w: bool): i32[] {
@@ -1761,7 +1761,7 @@ function arm64_condcmp(buf: i32[], base: i64, rn: i32, rm5: i32, nzcv: i32, cond
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_muladd(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, ra: i32, w: bool): i32[] {
@@ -1769,7 +1769,7 @@ function arm64_muladd(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, ra: i32,
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_logical_shift(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, st: i32, amt: i32, w: bool): i32[] {
@@ -1778,7 +1778,7 @@ function arm64_logical_shift(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, s
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_extr(buf: i32[], rd: i32, rn: i32, rm: i32, lsb: i32, w: bool): i32[] {
@@ -1788,11 +1788,11 @@ function arm64_extr(buf: i32[], rd: i32, rn: i32, rm: i32, lsb: i32, w: bool): i
     base = 0x13800000;
     m = 31;
   }
-  return arm64_le32(buf, base | (rm & 31) as i64 << 16 | (lsb & m) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | (rm & 31) as i64 << 16 | (lsb & m) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_bitfield(buf: i32[], base: i64, rd: i32, rn: i32, immr: i32, imms: i32): i32[] {
-  return arm64_le32(buf, base | (immr & 63) as i64 << 16 | (imms & 63) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | (immr & 63) as i64 << 16 | (imms & 63) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_rev(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
@@ -1800,11 +1800,11 @@ function arm64_rev(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
   if w {
     base = 0x5ac00800;
   }
-  return arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_rev32(buf: i32[], rd: i32, rn: i32): i32[] {
-  return arm64_le32(buf, 0xdac00800 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0xdac00800 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_cls(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
@@ -1812,7 +1812,7 @@ function arm64_cls(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 struct Arm64Bm {
@@ -1829,7 +1829,7 @@ function arm64_bm_lowmask(k: i32): i64 {
   if k >= 64 {
     return -1;
   }
-  return (1 as i64 << k) - 1;
+  (1 as i64 << k) - 1
 }
 
 function arm64_bm_lsr(x: i64, n: i32): i64 {
@@ -1839,7 +1839,7 @@ function arm64_bm_lsr(x: i64, n: i32): i64 {
   if n >= 64 {
     return 0;
   }
-  return x >> n & arm64_bm_lowmask(64 - n);
+  x >> n & arm64_bm_lowmask(64 - n)
 }
 
 function arm64_bm_ctz(x: i64): i32 {
@@ -1850,7 +1850,7 @@ function arm64_bm_ctz(x: i64): i32 {
     }
     i += 1;
   }
-  return 64;
+  64
 }
 
 function arm64_bm_clz(x: i64): i32 {
@@ -1861,7 +1861,7 @@ function arm64_bm_clz(x: i64): i32 {
     }
     i += 1;
   }
-  return 64;
+  64
 }
 
 function arm64_bm_isshifted(v: i64): bool {
@@ -1869,7 +1869,7 @@ function arm64_bm_isshifted(v: i64): bool {
     return false;
   }
   let m = v - 1 | v;
-  return (m + 1 & m) == 0;
+  (m + 1 & m) == 0
 }
 
 function arm64_encode_bitmask(imm: i64): Arm64Bm {
@@ -1910,20 +1910,20 @@ function arm64_encode_bitmask(imm: i64): Arm64Bm {
   nimms |= cto - 1;
   let nbit = nimms >> 6 & 1 ^ 1;
   let imms = nimms & 0x3f;
-  return Arm64Bm { n: nbit, immr: immr, imms: imms, ok: true };
+  Arm64Bm { n: nbit, immr: immr, imms: imms, ok: true }
 }
 
 function arm64_and_imm_ok(imm: i32): bool {
-  return arm64_encode_bitmask(imm as i64).ok;
+  arm64_encode_bitmask(imm as i64).ok
 }
 
 function arm64_and_imm(buf: i32[], rd: i32, rn: i32, imm: i32, w: bool): i32[] {
-  return arm64_le32(buf, arm64_logical_imm_word(0x92000000, w, rd, rn, imm as i64));
+  arm64_le32(buf, arm64_logical_imm_word(0x92000000, w, rd, rn, imm as i64))
 }
 
 function arm64_bm_rep32(v: i64): i64 {
   let lo = v & 0xffffffff;
-  return lo << 32 | lo;
+  lo << 32 | lo
 }
 
 function arm64_logical_imm_bits(imm: i64, w: bool): Arm64Bm {
@@ -1933,17 +1933,17 @@ function arm64_logical_imm_bits(imm: i64, w: bool): Arm64Bm {
   if imm > 0xffffffff {
     return Arm64Bm { n: 0, immr: 0, imms: 0, ok: false };
   }
-  return arm64_encode_bitmask(arm64_bm_rep32(imm));
+  arm64_encode_bitmask(arm64_bm_rep32(imm))
 }
 
 function arm64_logical_imm_ok(imm: i64, w: bool): bool {
-  return arm64_logical_imm_bits(imm, w).ok;
+  arm64_logical_imm_bits(imm, w).ok
 }
 
 // Whether and, orr and eor take imm as an immediate in the 64-bit form and
 // in the 32-bit form.
 pub function arm64_logical_imm_any_width(imm: i64): bool {
-  return arm64_logical_imm_ok(imm, false) && arm64_logical_imm_ok(imm, true);
+  arm64_logical_imm_ok(imm, false) && arm64_logical_imm_ok(imm, true)
 }
 
 function arm64_logical_imm_word(base: i64, w: bool, rd: i32, rn: i32, imm: i64): i64 {
@@ -1952,12 +1952,12 @@ function arm64_logical_imm_word(base: i64, w: bool, rd: i32, rn: i32, imm: i64):
   if w {
     b = base & 0x7fffffff;
   }
-  return b | bm.n as i64 << 22 | bm.immr as i64 << 16 | bm.imms as i64 << 10
-    | (rn & 31) as i64 << 5 | (rd & 31) as i64;
+  b | bm.n as i64 << 22 | bm.immr as i64 << 16 | bm.imms as i64 << 10
+    | (rn & 31) as i64 << 5 | (rd & 31) as i64
 }
 
 function arm64_ands_imm(buf: i32[], rd: i32, rn: i32, imm: i64, w: bool): i32[] {
-  return arm64_le32(buf, arm64_logical_imm_word(0xf2000000, w, rd, rn, imm));
+  arm64_le32(buf, arm64_logical_imm_word(0xf2000000, w, rd, rn, imm))
 }
 
 function arm64_div_w(buf: i32[], signed: bool, rd: i32, rn: i32, rm: i32, w: bool): i32[] {
@@ -1969,7 +1969,7 @@ function arm64_div_w(buf: i32[], signed: bool, rd: i32, rn: i32, rm: i32, w: boo
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_rev16(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
@@ -1977,7 +1977,7 @@ function arm64_rev16(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_clz(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
@@ -1985,7 +1985,7 @@ function arm64_clz(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_rbit(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
@@ -1993,7 +1993,7 @@ function arm64_rbit(buf: i32[], rd: i32, rn: i32, w: bool): i32[] {
   if w {
     word &= 0x7fffffff;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vec3same_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, q: bool, u: bool): i64 {
@@ -2005,7 +2005,7 @@ function arm64_vec3same_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, 
   if u {
     word |= 0x20000000;
   }
-  return word;
+  word
 }
 
 // A floating-point instruction with three registers of half-precision
@@ -2022,11 +2022,11 @@ function arm64_vec3same_half_word(rd: i32, rn: i32, rm: i32, opcode: i32, szhi: 
   if u {
     word |= 0x20000000;
   }
-  return word;
+  word
 }
 
 function arm64_vec3same(buf: i32[], rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, q: bool, u: bool): i32[] {
-  return arm64_le32(buf, arm64_vec3same_word(rd, rn, rm, opcode, size, q, u));
+  arm64_le32(buf, arm64_vec3same_word(rd, rn, rm, opcode, size, q, u))
 }
 
 function arm64_vec3diff_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, q: bool, u: bool): i64 {
@@ -2038,11 +2038,11 @@ function arm64_vec3diff_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, 
   if u {
     word |= 0x20000000;
   }
-  return word;
+  word
 }
 
 function arm64_vec3diff(buf: i32[], rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, q: bool, u: bool): i32[] {
-  return arm64_le32(buf, arm64_vec3diff_word(rd, rn, rm, opcode, size, q, u));
+  arm64_le32(buf, arm64_vec3diff_word(rd, rn, rm, opcode, size, q, u))
 }
 
 function arm64_vec2misc_word(rd: i32, rn: i32, opcode: i32, size: i32, q: bool, u: bool): i64 {
@@ -2054,11 +2054,11 @@ function arm64_vec2misc_word(rd: i32, rn: i32, opcode: i32, size: i32, q: bool, 
   if u {
     word |= 0x20000000;
   }
-  return word;
+  word
 }
 
 function arm64_vec2misc(buf: i32[], rd: i32, rn: i32, opcode: i32, size: i32, q: bool, u: bool): i32[] {
-  return arm64_le32(buf, arm64_vec2misc_word(rd, rn, opcode, size, q, u));
+  arm64_le32(buf, arm64_vec2misc_word(rd, rn, opcode, size, q, u))
 }
 
 function arm64_vec_entry(u: bool, opcode: i32, sizes: i32): i32 {
@@ -2066,19 +2066,19 @@ function arm64_vec_entry(u: bool, opcode: i32, sizes: i32): i32 {
   if u {
     v += 4096;
   }
-  return v;
+  v
 }
 
 function arm64_vec_entry_u(e: i32): bool {
-  return e >= 4096;
+  e >= 4096
 }
 
 function arm64_vec_entry_op(e: i32): i32 {
-  return e % 4096 / 16;
+  e % 4096 / 16
 }
 
 function arm64_vec_entry_sizes(e: i32): i32 {
-  return e % 16;
+  e % 16
 }
 
 // BEGIN GENERATED ARM64 V3INT_ENTRY TABLE (cmd/arm64tblgen) — do not edit by hand.
@@ -2265,7 +2265,7 @@ function arm64_vecshift(buf: i32[], rd: i32, rn: i32, opcode: i32, immhb: i32, q
   if u {
     word |= 0x20000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecpermute(buf: i32[], rd: i32, rn: i32, rm: i32, opc: i32, size: i32, q: bool): i32[] {
@@ -2274,7 +2274,7 @@ function arm64_vecpermute(buf: i32[], rd: i32, rn: i32, rm: i32, opc: i32, size:
   if q {
     word |= 0x40000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_gas_fp_size(code: i32, szhi: bool): i32 {
@@ -2285,7 +2285,7 @@ function arm64_gas_fp_size(code: i32, szhi: bool): i32 {
   if szhi {
     v += 2;
   }
-  return v;
+  v
 }
 
 // BEGIN GENERATED ARM64 VFP3_ENTRY TABLE (cmd/arm64tblgen) — do not edit by hand.
@@ -2474,7 +2474,7 @@ function arm64_vpermute_opc(mnem: string): i32 {
 // END GENERATED ARM64 VPERMUTE_OPC TABLE
 
 function arm64_gas_esize(code: i32): i32 {
-  return 8 * arm64_gas_pow2(arm64_gas_arr_size(code));
+  8 * arm64_gas_pow2(arm64_gas_arr_size(code))
 }
 
 function arm64_gas_lane_size(tok: string): i32 {
@@ -2488,13 +2488,13 @@ function arm64_gas_lane_size(tok: string): i32 {
     return -1;
   }
   let c = t[dot + 1] as i32;
-  return match c {
+  match c {
     98 => 0,
     104 => 1,
     115 => 2,
     100 => 3,
     _ => -1,
-  };
+  }
 }
 
 // Register and lane fields have small architectural limits. Check each digit
@@ -2514,7 +2514,7 @@ function arm64_gas_field_number(tok: string, start: i32, end: i32, limit: i32): 
       return -1;
     }
   }
-  return n;
+  n
 }
 
 function arm64_gas_lane_reg(tok: string): i32 {
@@ -2523,7 +2523,7 @@ function arm64_gas_lane_reg(tok: string): i32 {
     return -1;
   }
   let dot = util.index_of_sub(t, ".");
-  return arm64_gas_field_number(t, 1, dot, 31);
+  arm64_gas_field_number(t, 1, dot, 31)
 }
 
 function arm64_gas_lane_index(tok: string): i32 {
@@ -2533,11 +2533,11 @@ function arm64_gas_lane_index(tok: string): i32 {
     return -1;
   }
   let ob = util.index_of_sub(t, "[");
-  return arm64_gas_field_number(t, ob + 1, t.len() - 1, 15 / arm64_gas_pow2(size));
+  arm64_gas_field_number(t, ob + 1, t.len() - 1, 15 / arm64_gas_pow2(size))
 }
 
 function arm64_vec_imm5(size: i32, index: i32): i32 {
-  return (index * 2 + 1) * arm64_gas_pow2(size);
+  (index * 2 + 1) * arm64_gas_pow2(size)
 }
 
 function arm64_veccopy(buf: i32[], base: i64, rd: i32, rn: i32, imm5: i32, q: bool): i32[] {
@@ -2545,12 +2545,12 @@ function arm64_veccopy(buf: i32[], base: i64, rd: i32, rn: i32, imm5: i32, q: bo
   if q {
     word |= 0x40000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecinselem(buf: i32[], rd: i32, rn: i32, imm5: i32, imm4: i32): i32[] {
-  return arm64_le32(buf, 0x6e000400 | (imm5 & 31) as i64 << 16 | (imm4 & 15) as i64 << 11
-    | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0x6e000400 | (imm5 & 31) as i64 << 16 | (imm4 & 15) as i64 << 11
+    | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_vecmovi(buf: i32[], rd: i32, imm8: i32, cmode: i32, q: bool, op: bool): i32[] {
@@ -2563,7 +2563,7 @@ function arm64_vecmovi(buf: i32[], rd: i32, imm8: i32, cmode: i32, q: bool, op: 
   if op {
     word |= 0x20000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecldst1(buf: i32[], base: i64, rt: i32, rn: i32, size: i32, q: bool): i32[] {
@@ -2571,7 +2571,7 @@ function arm64_vecldst1(buf: i32[], base: i64, rt: i32, rn: i32, size: i32, q: b
   if q {
     word |= 0x40000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecext(buf: i32[], rd: i32, rn: i32, rm: i32, index: i32, q: bool): i32[] {
@@ -2580,12 +2580,12 @@ function arm64_vecext(buf: i32[], rd: i32, rn: i32, rm: i32, index: i32, q: bool
   if q {
     word |= 0x40000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecaes(buf: i32[], rd: i32, rn: i32, opcode: i32): i32[] {
   let word = 0x4e284800 | (opcode - 4 & 3) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_aes_opcode(mnem: string): Option[i32] {
@@ -2601,7 +2601,7 @@ function arm64_aes_opcode(mnem: string): Option[i32] {
   if mnem == "aesimc" {
     return Some(7);
   }
-  return None;
+  None
 }
 
 function arm64_vecsha(buf: i32[], rd: i32, rn: i32, rm: i32, opcode: i32): i32[] {
@@ -2610,7 +2610,7 @@ function arm64_vecsha(buf: i32[], rd: i32, rn: i32, rm: i32, opcode: i32): i32[]
     word = 0x5e280800;
   }
   word = word | (opcode & 7) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_sha_opcode(mnem: string): i32 {
@@ -2620,17 +2620,17 @@ function arm64_sha_opcode(mnem: string): i32 {
   if mnem[3] == b'1' {
     return arm64_sha1_opcode(mnem);
   }
-  return match mnem {
+  match mnem {
     "sha256h" => 4,
     "sha256h2" => 5,
     "sha256su1" => 6,
     "sha256su0" => 10,
     _ => -1,
-  };
+  }
 }
 
 function arm64_sha1_opcode(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "sha1c" => 0,
     "sha1p" => 1,
     "sha1m" => 2,
@@ -2638,7 +2638,7 @@ function arm64_sha1_opcode(mnem: string): i32 {
     "sha1h" => 8,
     "sha1su1" => 9,
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_sha_reg(opcode: i32, i: i32, tok: string): i32 {
@@ -2654,7 +2654,7 @@ function arm64_gas_sha_reg(opcode: i32, i: i32, tok: string): i32 {
   if arm64_gas_vreg_arrof(tok) != 5 {
     return -1;
   }
-  return arm64_gas_vreg_any(tok);
+  arm64_gas_vreg_any(tok)
 }
 
 function arm64_vectbl(buf: i32[], rd: i32, list: i32, rm: i32, q: bool, tbx: bool): i32[] {
@@ -2666,7 +2666,7 @@ function arm64_vectbl(buf: i32[], rd: i32, list: i32, rm: i32, q: bool, tbx: boo
   if q {
     word |= 0x40000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 function arm64_vecacross(buf: i32[], rd: i32, rn: i32, opcode: i32, size: i32, q: bool, u: bool): i32[] {
@@ -2678,7 +2678,7 @@ function arm64_vecacross(buf: i32[], rd: i32, rn: i32, opcode: i32, size: i32, q
   if u {
     word |= 0x20000000;
   }
-  return arm64_le32(buf, word);
+  arm64_le32(buf, word)
 }
 
 // BEGIN GENERATED ARM64 ACROSS_ENTRY TABLE (cmd/arm64tblgen) — do not edit by hand.
@@ -2744,7 +2744,7 @@ function arm64_vdot_entry(mnem: string): i32 {
   if mnem == "udot" {
     return arm64_vec_entry(true, 18, 4);
   }
-  return -1;
+  -1
 }
 
 // END GENERATED ARM64 VDOT_ENTRY TABLE
@@ -2757,7 +2757,7 @@ function arm64_vpolylong_entry(mnem: string): i32 {
   if mnem == "pmull2" {
     return arm64_vec_entry(false, 14, 1);
   }
-  return -1;
+  -1
 }
 
 // END GENERATED ARM64 VPOLYLONG_ENTRY TABLE
@@ -2787,7 +2787,7 @@ function arm64_gas_scalar_class(tok: string): i32 {
   if arm64_gas_scalar_reg(tok) < 0 {
     return -1;
   }
-  return cls;
+  cls
 }
 
 function arm64_gas_scalar_reg(tok: string): i32 {
@@ -2795,7 +2795,7 @@ function arm64_gas_scalar_reg(tok: string): i32 {
   if t.len() < 2 {
     return -1;
   }
-  return arm64_gas_field_number(t, 1, t.len(), 31);
+  arm64_gas_field_number(t, 1, t.len(), 31)
 }
 
 function arm64_gas_vlist_one(tok: string): i32 {
@@ -2803,7 +2803,7 @@ function arm64_gas_vlist_one(tok: string): i32 {
   if t.len() < 3 || t[0] != b'{' || t[t.len() - 1] != b'}' {
     return -1;
   }
-  return arm64_gas_vreg_any(slice_unchecked(t, 1, t.len() - 1).to_owned());
+  arm64_gas_vreg_any(slice_unchecked(t, 1, t.len() - 1).to_owned())
 }
 
 function arm64_gas_vlist_table(tok: string): i32 {
@@ -2835,7 +2835,7 @@ function arm64_gas_vlist_table(tok: string): i32 {
   if span > 3 || dash >= 0 && span == 0 {
     return -1;
   }
-  return span * 32 + n;
+  span * 32 + n
 }
 
 function arm64_gas_vlist_one_arr(tok: string): i32 {
@@ -2843,7 +2843,7 @@ function arm64_gas_vlist_one_arr(tok: string): i32 {
   if t.len() < 3 || t[0] != b'{' || t[t.len() - 1] != b'}' {
     return -1;
   }
-  return arm64_gas_vreg_arrof(slice_unchecked(t, 1, t.len() - 1).to_owned());
+  arm64_gas_vreg_arrof(slice_unchecked(t, 1, t.len() - 1).to_owned())
 }
 
 function arm64_gas_narrow_wide_ok(narrow: i32, wide: i32, hi: bool): bool {
@@ -2859,24 +2859,24 @@ function arm64_gas_narrow_wide_ok(narrow: i32, wide: i32, hi: bool): bool {
   if arm64_gas_arr_size(wide) != arm64_gas_arr_size(narrow) + 1 {
     return false;
   }
-  return arm64_gas_arr_q(wide);
+  arm64_gas_arr_q(wide)
 }
 
 function arm64_gas_vecgen_handles(mnem: string): bool {
-  return arm64_v3int_entry(mnem) >= 0 || arm64_vlogical_entry(mnem) >= 0
+  arm64_v3int_entry(mnem) >= 0 || arm64_vlogical_entry(mnem) >= 0
     || arm64_vcmpzero_entry(mnem) >= 0 || arm64_v2misc_entry(mnem) >= 0
     || arm64_vfp3_entry(mnem) >= 0 || arm64_vfp2_entry(mnem) >= 0
     || arm64_vfpcmpzero_entry(mnem) >= 0 || arm64_vshift_entry(mnem) >= 0
     || arm64_vpermute_opc(mnem) >= 0 || arm64_vpolylong_entry(mnem) >= 0
     || arm64_pairlong_entry(mnem) >= 0 || arm64_vdot_entry(mnem) >= 0
     || arm64_gas_family(mnem) == arm64_fam_shll() || arm64_gas_family(mnem) == arm64_fam_narrow()
-    || arm64_gas_family(mnem) == arm64_fam_vecext();
+    || arm64_gas_family(mnem) == arm64_fam_vecext()
 }
 
 // The narrowing moves: the plain one, the signed saturating one, and the
 // one that saturates a signed lane to an unsigned lane.
 function arm64_gas_is_xtn(mnem: string): bool {
-  return mnem == "xtn" || mnem == "xtn2" || mnem == "sqxtn" || mnem == "sqxtn2" || mnem == "sqxtun" || mnem == "sqxtun2";
+  mnem == "xtn" || mnem == "xtn2" || mnem == "sqxtn" || mnem == "sqxtn2" || mnem == "sqxtun" || mnem == "sqxtun2"
 }
 
 function arm64_gas_emit_narrowwide(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -2925,7 +2925,7 @@ function arm64_gas_emit_narrowwide(own a: Arm64Asm, mnem: string, ops: string[])
     [], arm64_gas_vreg_any(ops[0]), arm64_gas_vreg_any(ops[1]),
     20, arm64_gas_esize(sc) + amt, kind % 4 >= 2, kind % 2 == 1,
   ));
-  return a;
+  a
 }
 
 function arm64_gas_emit_fcvt_nl(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -2936,7 +2936,7 @@ function arm64_gas_emit_fcvt_nl(own a: Arm64Asm, mnem: string, ops: string[]): A
     [], arm64_gas_vreg_any(ops[0]), arm64_gas_vreg_any(ops[1]),
     arm64_gas_fcvt_nl(mnem), arm64_gas_arr_size(arm64_gas_fcvt_narrow(mnem, ops)) - 1, util.index_of_sub(mnem, "2") == mnem.len() - 1, false,
   ));
-  return a;
+  a
 }
 
 // The arrangement of the narrow operand of fcvtl or fcvtn: 4h and 8h
@@ -2945,7 +2945,7 @@ function arm64_gas_fcvt_narrow(mnem: string, ops: string[]): i32 {
   if arm64_gas_fcvt_nl(mnem) == 23 {
     return arm64_gas_vreg_arrof(ops[1]);
   }
-  return arm64_gas_vreg_arrof(ops[0]);
+  arm64_gas_vreg_arrof(ops[0])
 }
 
 function arm64_gas_bad_fcvt_nl(mnem: string, ops: string[]): string {
@@ -2963,7 +2963,7 @@ function arm64_gas_bad_fcvt_nl(mnem: string, ops: string[]): string {
   if arm64_gas_arr_size(narrow) < 1 || !arm64_gas_narrow_wide_ok(narrow, wide, util.index_of_sub(mnem, "2") == mnem.len() - 1) {
     return mnem + ":arr";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_fcvt_nl(mnem: string): i32 {
@@ -2973,7 +2973,7 @@ function arm64_gas_fcvt_nl(mnem: string): i32 {
   if mnem == "fcvtl" || mnem == "fcvtl2" {
     return 23;
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_emit_vecgen(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -3175,27 +3175,27 @@ function arm64_gas_emit_vecgen(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     [], arm64_gas_vreg_any(ops[0]), arm64_gas_vreg_any(ops[1]),
     arm64_gas_vreg_any(ops[2]), pm, arm64_gas_arr_size(pc), arm64_gas_arr_q(pc),
   ));
-  return a;
+  a
 }
 
 function arm64_ldrb(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x39400000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, 0x39400000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_strb(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x39000000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, 0x39000000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldrh(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x79400000 | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, 0x79400000 | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_strh(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x79000000 | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, 0x79000000 | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldrsw(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0xb9800000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, 0xb9800000 | (off / 4 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldrsb(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
@@ -3203,7 +3203,7 @@ function arm64_ldrsb(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
   if w {
     base = 0x39c00000;
   }
-  return arm64_le32(buf, base | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 function arm64_ldrsh(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
@@ -3211,7 +3211,7 @@ function arm64_ldrsh(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
   if w {
     base = 0x79c00000;
   }
-  return arm64_le32(buf, base | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
+  arm64_le32(buf, base | (off / 2 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64)
 }
 
 // A cache or TLB maintenance op of the SYS space. `reg` says whether it takes
@@ -3219,7 +3219,7 @@ function arm64_ldrsh(buf: i32[], rt: i32, rn: i32, off: i32, w: bool): i32[] {
 struct Arm64SysOp { name: string, word: i64, reg: bool }
 
 function arm64_sys_ops(): Arm64SysOp[] {
-  return [
+  [
     Arm64SysOp { name: "dc cvac", word: 0xd50b7a20, reg: true },
     Arm64SysOp { name: "dc cvau", word: 0xd50b7b20, reg: true },
     Arm64SysOp { name: "dc civac", word: 0xd50b7e20, reg: true },
@@ -3229,11 +3229,11 @@ function arm64_sys_ops(): Arm64SysOp[] {
     Arm64SysOp { name: "tlbi vmalle1is", word: 0xd508831f, reg: false },
     Arm64SysOp { name: "tlbi vaae1", word: 0xd5088760, reg: true },
     Arm64SysOp { name: "tlbi vaae1is", word: 0xd5088360, reg: true },
-  ];
+  ]
 }
 
 function arm64_is_sys_mnem(mnem: string): bool {
-  return mnem == "tlbi" || mnem == "dc" || mnem == "ic";
+  mnem == "tlbi" || mnem == "dc" || mnem == "ic"
 }
 
 // The word of `mnem op` or `mnem op, xN`, or -1.
@@ -3254,7 +3254,7 @@ function arm64_sys_word(mnem: string, ops: string[]): i64 {
       return o.word | rt as i64;
     }
   }
-  return -1;
+  -1
 }
 
 function arm64_mrs_base(name: string): i64 {
@@ -3262,11 +3262,11 @@ function arm64_mrs_base(name: string): i64 {
   if enc < 0 {
     return -1;
   }
-  return 0xd5300000 | enc as i64 << 5;
+  0xd5300000 | enc as i64 << 5
 }
 
 function arm64_mrs(buf: i32[], rt: i32, name: string): i32[] {
-  return arm64_le32(buf, arm64_mrs_base(name) | (rt & 31) as i64);
+  arm64_le32(buf, arm64_mrs_base(name) | (rt & 31) as i64)
 }
 
 function arm64_msr_base(name: string): i64 {
@@ -3274,11 +3274,11 @@ function arm64_msr_base(name: string): i64 {
   if enc < 0 {
     return -1;
   }
-  return 0xd5100000 | enc as i64 << 5;
+  0xd5100000 | enc as i64 << 5
 }
 
 function arm64_msr(buf: i32[], rt: i32, name: string): i32[] {
-  return arm64_le32(buf, arm64_msr_base(name) | (rt & 31) as i64);
+  arm64_le32(buf, arm64_msr_base(name) | (rt & 31) as i64)
 }
 
 // MSR (immediate) for a PSTATE field, without its CRm immediate: daifset and
@@ -3294,71 +3294,71 @@ function arm64_msr_pstate(name: string): i64 {
   if name == "tco" {
     return 0xd503409f;
   }
-  return -1;
+  -1
 }
 
 function arm64_fp_single(word: i64, single: bool): i64 {
   if single {
     return word & 0xffbfffff;
   }
-  return word;
+  word
 }
 
 function arm64_fp3(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, single: bool): i32[] {
   let word = base | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
-  return arm64_le32(buf, arm64_fp_single(word, single));
+  arm64_le32(buf, arm64_fp_single(word, single))
 }
 
 function arm64_fp4(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, ra: i32, single: bool): i32[] {
   let word = base | (rm & 31) as i64 << 16 | (ra & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
-  return arm64_le32(buf, arm64_fp_single(word, single));
+  arm64_le32(buf, arm64_fp_single(word, single))
 }
 
 function arm64_fcsel(buf: i32[], rd: i32, rn: i32, rm: i32, cond: i32, single: bool): i32[] {
   let word = 0x1e600c00 | (rm & 31) as i64 << 16 | (cond & 15) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
-  return arm64_le32(buf, arm64_fp_single(word, single));
+  arm64_le32(buf, arm64_fp_single(word, single))
 }
 
 function arm64_fccmp(buf: i32[], rn: i32, rm: i32, nzcv: i32, cond: i32, single: bool): i32[] {
   let word = 0x1e600400 | (rm & 31) as i64 << 16 | (cond & 15) as i64 << 12 | (rn & 31) as i64 << 5 | (nzcv & 15) as i64;
-  return arm64_le32(buf, arm64_fp_single(word, single));
+  arm64_le32(buf, arm64_fp_single(word, single))
 }
 
 function arm64_funary_d(buf: i32[], base: i64, rd: i32, rn: i32, single: bool): i32[] {
-  return arm64_le32(buf, arm64_fp_single(base | (rn & 31) as i64 << 5 | (rd & 31) as i64, single));
+  arm64_le32(buf, arm64_fp_single(base | (rn & 31) as i64 << 5 | (rd & 31) as i64, single))
 }
 
 function arm64_fcmp(buf: i32[], rn: i32, rm: i32, opc: i32, single: bool): i32[] {
   let word = 0x1e602000 | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (opc & 0x18) as i64;
-  return arm64_le32(buf, arm64_fp_single(word, single));
+  arm64_le32(buf, arm64_fp_single(word, single))
 }
 
 function arm64_fmov_dd(buf: i32[], rd: i32, rn: i32): i32[] {
-  return arm64_le32(buf, 0x1e604000 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0x1e604000 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_fmov_from_gpr(buf: i32[], rd_fp: i32, rn_gpr: i32): i32[] {
-  return arm64_le32(buf, 0x9e670000 | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64);
+  arm64_le32(buf, 0x9e670000 | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64)
 }
 
 function arm64_fmov_to_gpr(buf: i32[], rd_gpr: i32, rn_fp: i32): i32[] {
-  return arm64_le32(buf, 0x9e660000 | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64);
+  arm64_le32(buf, 0x9e660000 | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64)
 }
 
 function arm64_fmov_s_from_gpr(buf: i32[], rd_fp: i32, rn_gpr: i32): i32[] {
-  return arm64_le32(buf, 0x1e270000 | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64);
+  arm64_le32(buf, 0x1e270000 | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64)
 }
 
 function arm64_fmov_s_to_gpr(buf: i32[], rd_gpr: i32, rn_fp: i32): i32[] {
-  return arm64_le32(buf, 0x1e260000 | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64);
+  arm64_le32(buf, 0x1e260000 | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64)
 }
 
 function arm64_fcvt_s_d(buf: i32[], rd: i32, rn: i32): i32[] {
-  return arm64_le32(buf, 0x1e624000 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0x1e624000 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_fcvt_d_s(buf: i32[], rd: i32, rn: i32): i32[] {
-  return arm64_le32(buf, 0x1e22c000 | (rn & 31) as i64 << 5 | (rd & 31) as i64);
+  arm64_le32(buf, 0x1e22c000 | (rn & 31) as i64 << 5 | (rd & 31) as i64)
 }
 
 function arm64_fcvtz_int(buf: i32[], rd_gpr: i32, rn_fp: i32, w: bool, unsigned: bool): i32[] {
@@ -3372,7 +3372,7 @@ function arm64_fcvtz_int(buf: i32[], rd_gpr: i32, rn_fp: i32, w: bool, unsigned:
       base = 0x1e790000;
     }
   }
-  return arm64_le32(buf, base | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64);
+  arm64_le32(buf, base | (rn_fp & 31) as i64 << 5 | (rd_gpr & 31) as i64)
 }
 
 function arm64_cvtf(buf: i32[], rd_fp: i32, rn_gpr: i32, w: bool, unsigned: bool, single: bool): i32[] {
@@ -3386,7 +3386,7 @@ function arm64_cvtf(buf: i32[], rd_fp: i32, rn_gpr: i32, w: bool, unsigned: bool
   if !single {
     base |= 0x400000;
   }
-  return arm64_le32(buf, base | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64);
+  arm64_le32(buf, base | (rn_gpr & 31) as i64 << 5 | (rd_fp & 31) as i64)
 }
 
 function arm64_gas_trim_lo(s: string, from: i32, to: i32): i32 {
@@ -3394,7 +3394,7 @@ function arm64_gas_trim_lo(s: string, from: i32, to: i32): i32 {
   while i < to && (s[i] == b' ' || s[i] == b'\t') {
     i += 1;
   }
-  return i;
+  i
 }
 
 function arm64_gas_trim_hi(s: string, from: i32, to: i32): i32 {
@@ -3402,16 +3402,16 @@ function arm64_gas_trim_hi(s: string, from: i32, to: i32): i32 {
   while j > from && (s[j - 1] == b' ' || s[j - 1] == b'\t') {
     j -= 1;
   }
-  return j;
+  j
 }
 
 function arm64_gas_trim_span(s: string, from: i32, to: i32): string {
   let i = arm64_gas_trim_lo(s, from, to);
-  return slice_unchecked(s, i, arm64_gas_trim_hi(s, i, to)).to_owned();
+  slice_unchecked(s, i, arm64_gas_trim_hi(s, i, to)).to_owned()
 }
 
 function arm64_gas_trim(s: string): string {
-  return arm64_gas_trim_span(s, 0, s.len());
+  arm64_gas_trim_span(s, 0, s.len())
 }
 
 function arm64_gas_atoi(tok: string): i32 {
@@ -3456,7 +3456,7 @@ function arm64_gas_atoi(tok: string): i32 {
   if neg {
     return -v;
   }
-  return v;
+  v
 }
 
 function arm64_gas_imm(tok: string): i32 {
@@ -3465,7 +3465,7 @@ function arm64_gas_imm(tok: string): i32 {
   if j > i && tok[i] == b'#' {
     i += 1;
   }
-  return arm64_gas_atoi(slice_unchecked(tok, i, j));
+  arm64_gas_atoi(slice_unchecked(tok, i, j))
 }
 
 function arm64_gas_imm64(tok: string): i64 {
@@ -3474,7 +3474,7 @@ function arm64_gas_imm64(tok: string): i64 {
   if j > i && tok[i] == b'#' {
     i += 1;
   }
-  return arm64_gas_atoi64(slice_unchecked(tok, i, j));
+  arm64_gas_atoi64(slice_unchecked(tok, i, j))
 }
 
 function arm64_gas_reg(tok: string): i32 {
@@ -3487,7 +3487,7 @@ function arm64_gas_reg(tok: string): i32 {
     return -1;
   }
   let limit = if tok[i] == b'd' || tok[i] == b's' { 31 } else { 30 };
-  return arm64_gas_field_number(tok, i + 1, j, limit);
+  arm64_gas_field_number(tok, i + 1, j, limit)
 }
 
 function arm64_gas_reg_alias(tok: string, i: i32, j: i32): Option[i32] {
@@ -3506,7 +3506,7 @@ function arm64_gas_reg_alias(tok: string, i: i32, j: i32): Option[i32] {
   if len == 3 && (tok[i] == b'x' || tok[i] == b'w') && tok[i + 1] == b'z' && tok[i + 2] == b'r' {
     return Some(31);
   }
-  return None;
+  None
 }
 
 function arm64_gas_bad_reg_token(ops: string[]): string {
@@ -3526,7 +3526,7 @@ function arm64_gas_bad_reg_token(ops: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_reg_piece(s: string, lo: i32, hi: i32): string {
@@ -3548,7 +3548,7 @@ function arm64_gas_bad_reg_piece(s: string, lo: i32, hi: i32): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_ldst_data_regs(mnem: string): i32 {
@@ -3559,7 +3559,7 @@ function arm64_gas_ldst_data_regs(mnem: string): i32 {
     || mnem == "ldrsb" || mnem == "ldrsh" || mnem == "ldrsw" {
     return 1;
   }
-  return 0;
+  0
 }
 
 function arm64_gas_bad_ldst_reg(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -3582,13 +3582,13 @@ function arm64_gas_bad_ldst_reg(mnem: string, ops: string[], lm: Arm64Mem): stri
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_is_qreg(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i + 1 < n && tok[i] == b'q' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9';
+  i + 1 < n && tok[i] == b'q' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9'
 }
 
 function arm64_gas_qreg(tok: string): i32 {
@@ -3597,7 +3597,7 @@ function arm64_gas_qreg(tok: string): i32 {
   }
   let i = arm64_gas_trim_lo(tok, 0, tok.len());
   let j = arm64_gas_trim_hi(tok, i, tok.len());
-  return arm64_gas_field_number(tok, i + 1, j, 31);
+  arm64_gas_field_number(tok, i + 1, j, 31)
 }
 
 function arm64_gas_fp_ldst_size(tok: string): i32 {
@@ -3610,21 +3610,21 @@ function arm64_gas_fp_ldst_size(tok: string): i32 {
   if arm64_gas_is_sreg(tok) {
     return 2;
   }
-  return 0;
+  0
 }
 
 function arm64_gas_fp_regnum(tok: string): i32 {
   if arm64_gas_is_qreg(tok) {
     return arm64_gas_qreg(tok);
   }
-  return arm64_gas_reg(tok);
+  arm64_gas_reg(tok)
 }
 
 // A system register such as s3_0_c12_c0_0 starts as an s register does, but is
 // not one.
 function arm64_gas_reg_shaped_bad(t: string): bool {
-  return t.len() >= 2 && (t[0] == b'x' || t[0] == b'w' || t[0] == b'd' || t[0] == b's')
-    && t[1] >= b'0' && t[1] <= b'9' && arm64_gas_reg(t) < 0 && !sysreg.arm64_register(t);
+  t.len() >= 2 && (t[0] == b'x' || t[0] == b'w' || t[0] == b'd' || t[0] == b's')
+    && t[1] >= b'0' && t[1] <= b'9' && arm64_gas_reg(t) < 0 && !sysreg.arm64_register(t)
 }
 
 function arm64_gas_cond(s: string): i32 {
@@ -3676,35 +3676,35 @@ function arm64_gas_cond(s: string): i32 {
   if s == "nv" {
     return 15;
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_is_w(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i < n && tok[i] == b'w';
+  i < n && tok[i] == b'w'
 }
 
 function arm64_gas_is_d(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i < n && tok[i] == b'd';
+  i < n && tok[i] == b'd'
 }
 
 function arm64_gas_is_s(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i < n && tok[i] == b's';
+  i < n && tok[i] == b's'
 }
 
 function arm64_gas_is_sreg(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i + 1 < n && tok[i] == b's' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9';
+  i + 1 < n && tok[i] == b's' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9'
 }
 
 function arm64_gas_arr_code(arr: string): i32 {
-  return match arr {
+  match arr {
     "8b" => 0,
     "16b" => 1,
     "4h" => 2,
@@ -3715,15 +3715,15 @@ function arm64_gas_arr_code(arr: string): i32 {
     "2d" => 7,
     "1q" => 9,
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_arr_size(code: i32): i32 {
-  return code / 2;
+  code / 2
 }
 
 function arm64_gas_arr_q(code: i32): bool {
-  return code % 2 == 1;
+  code % 2 == 1
 }
 
 function arm64_gas_vreg_any(tok: string): i32 {
@@ -3735,7 +3735,7 @@ function arm64_gas_vreg_any(tok: string): i32 {
   if arm64_gas_arr_code(slice_unchecked(s, dot + 1, s.len()).to_owned()) < 0 {
     return -1;
   }
-  return arm64_gas_field_number(s, 1, dot, 31);
+  arm64_gas_field_number(s, 1, dot, 31)
 }
 
 function arm64_gas_vreg_arrof(tok: string): i32 {
@@ -3744,18 +3744,18 @@ function arm64_gas_vreg_arrof(tok: string): i32 {
   if dot < 0 || dot + 1 >= s.len() {
     return -1;
   }
-  return arm64_gas_arr_code(slice_unchecked(s, dot + 1, s.len()).to_owned());
+  arm64_gas_arr_code(slice_unchecked(s, dot + 1, s.len()).to_owned())
 }
 
 function arm64_gas_is_vecarr(tok: string): bool {
   let n = tok.len();
   let i = arm64_gas_trim_lo(tok, 0, n);
-  return i + 1 < n && tok[i] == b'v' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9'
-    && util.index_of_sub(tok, ".") > 0;
+  i + 1 < n && tok[i] == b'v' && tok[i + 1] >= b'0' && tok[i + 1] <= b'9'
+    && util.index_of_sub(tok, ".") > 0
 }
 
 function arm64_gas_routes_vec(mnem: string, ops: string[]): bool {
-  return ops.len() > 0 && (arm64_gas_is_vecarr(ops[0]) || arm64_sha_opcode(mnem) >= 0);
+  ops.len() > 0 && (arm64_gas_is_vecarr(ops[0]) || arm64_sha_opcode(mnem) >= 0)
 }
 
 function arm64_gas_arr_allowed(sizes: i32, code: i32): bool {
@@ -3763,7 +3763,7 @@ function arm64_gas_arr_allowed(sizes: i32, code: i32): bool {
   if size == 3 && !arm64_gas_arr_q(code) {
     return false;
   }
-  return sizes / arm64_gas_pow2(size) % 2 == 1;
+  sizes / arm64_gas_pow2(size) % 2 == 1
 }
 
 function arm64_gas_pow2(n: i32): i32 {
@@ -3773,7 +3773,7 @@ function arm64_gas_pow2(n: i32): i32 {
     v *= 2;
     i += 1;
   }
-  return v;
+  v
 }
 
 function arm64_gas_cond_operand(mnem: string): Option[i32] {
@@ -3788,12 +3788,12 @@ function arm64_gas_cond_operand(mnem: string): Option[i32] {
     || mnem == "fcsel" || mnem == "fccmp" {
     return Some(3);
   }
-  return None;
+  None
 }
 
 function arm64_gas_cond_inverts(mnem: string): bool {
-  return mnem == "cset" || mnem == "csetm"
-    || mnem == "cinc" || mnem == "cinv" || mnem == "cneg";
+  mnem == "cset" || mnem == "csetm"
+    || mnem == "cinc" || mnem == "cinv" || mnem == "cneg"
 }
 
 function arm64_gas_bad_cond_token(mnem: string, ops: string[]): string {
@@ -3807,7 +3807,7 @@ function arm64_gas_bad_cond_token(mnem: string, ops: string[]): string {
   if arm64_gas_cond_inverts(mnem) && (c == "al" || c == "nv") {
     return c;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_lane(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -3951,7 +3951,7 @@ function arm64_gas_bad_lane(mnem: string, ops: string[], lm: Arm64Mem): string {
   if vsz == 2 && (vshift % 8 != 0 || vshift > 24) {
     return mnem + ":imm";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_vec_token(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -3966,7 +3966,7 @@ function arm64_gas_bad_vec_token(mnem: string, ops: string[], lm: Arm64Mem): str
     return arm64_gas_bad_vecgen(mnem, ops);
   }
   // The baseline has no scalar form of cnt.
-  return if mnem == "cnt" && ops.len() > 0 { ops[0] } else { "" };
+  if mnem == "cnt" && ops.len() > 0 { ops[0] } else { "" }
 }
 
 function arm64_gas_bad_across(mnem: string, ops: string[]): string {
@@ -3993,7 +3993,7 @@ function arm64_gas_bad_across(mnem: string, ops: string[]): string {
   if cls != want {
     return mnem + ":dst";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_pairlong(mnem: string, ops: string[]): string {
@@ -4014,7 +4014,7 @@ function arm64_gas_bad_pairlong(mnem: string, ops: string[]): string {
   if arm64_gas_arr_size(dst) != arm64_gas_arr_size(src) + 1 || arm64_gas_arr_q(dst) != arm64_gas_arr_q(src) {
     return mnem + ":dst";
   }
-  return "";
+  ""
 }
 
 // A dot product puts lanes of 32 bits in the destination from the bytes of the same width of register.
@@ -4037,7 +4037,7 @@ function arm64_gas_bad_dot(mnem: string, ops: string[]): string {
       return mnem + ":arr";
     }
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_vecgen(mnem: string, ops: string[]): string {
@@ -4120,7 +4120,7 @@ function arm64_gas_bad_vecgen(mnem: string, ops: string[]): string {
   if !arm64_gas_arr_allowed(arm64_vec_entry_sizes(entry), code) {
     return mnem + ":arr";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_pmull(mnem: string, ops: string[]): string {
@@ -4152,7 +4152,7 @@ function arm64_gas_bad_pmull(mnem: string, ops: string[]): string {
   if arm64_gas_vreg_arrof(ops[0]) != (size + 1) * 2 + 1 {
     return mnem + ":arr";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_aes(mnem: string, ops: string[]): string {
@@ -4172,7 +4172,7 @@ function arm64_gas_bad_aes(mnem: string, ops: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_sha(mnem: string, ops: string[]): string {
@@ -4194,7 +4194,7 @@ function arm64_gas_bad_sha(mnem: string, ops: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_narrowwide(mnem: string, ops: string[]): string {
@@ -4296,7 +4296,7 @@ function arm64_gas_bad_narrowwide(mnem: string, ops: string[]): string {
       return mnem + ":imm";
     }
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_vecfp(mnem: string, ops: string[]): string {
@@ -4368,7 +4368,7 @@ function arm64_gas_bad_vecfp(mnem: string, ops: string[]): string {
       return mnem + ":imm";
     }
   }
-  return "";
+  ""
 }
 
 function arm64_gas_operands(rest: string): string[] {
@@ -4392,7 +4392,7 @@ function arm64_gas_operands(rest: string): string[] {
   if last.len() > 0 {
     out = out.append(last);
   }
-  return out;
+  out
 }
 
 struct Arm64Mem {
@@ -4441,17 +4441,17 @@ function arm64_gas_mem(op: string): Arm64Mem {
       off = arm64_gas_imm(parts[1]);
     }
   }
-  return Arm64Mem {
+  Arm64Mem {
     base: base, off: off, off_reg: off_reg,
     idx_w: idx_w, ext_opt: ext_opt, ext_amt: ext_amt, ext_has_amt: ext_has_amt,
     at: -1,
-  };
+  }
 }
 
 // A :lo12: or @PAGEOFF operand is a relocation, and the fixup supplies its
 // value.
 function arm64_gas_is_page_offset(p: string): bool {
-  return util.index_of_sub(p, ":lo12:") >= 0 || util.index_of_sub(p, "@PAGEOFF") >= 0;
+  util.index_of_sub(p, ":lo12:") >= 0 || util.index_of_sub(p, "@PAGEOFF") >= 0
 }
 
 function arm64_gas_line_mem(ops: string[]): Arm64Mem {
@@ -4463,17 +4463,17 @@ function arm64_gas_line_mem(ops: string[]): Arm64Mem {
     }
     i += 1;
   }
-  return Arm64Mem {
+  Arm64Mem {
     base: -1, off: 0, off_reg: -1, idx_w: false,
     ext_opt: 3, ext_amt: 0, ext_has_amt: false, at: -1,
-  };
+  }
 }
 
 function arm64_gas_mem_at(ops: string[], k: i32, lm: Arm64Mem): Arm64Mem {
   if lm.at == k {
     return lm;
   }
-  return arm64_gas_mem(ops[k]);
+  arm64_gas_mem(ops[k])
 }
 
 function arm64_gas_mem_opt(p: string): i32 {
@@ -4492,7 +4492,7 @@ function arm64_gas_mem_opt(p: string): i32 {
   if util.index_of_sub(p, "sxtx") == 0 {
     return 7;
   }
-  return -1;
+  -1
 }
 
 function arm64_movwide_hw(v: i64): i32 {
@@ -4511,7 +4511,7 @@ function arm64_movwide_hw(v: i64): i32 {
     }
     sh += 16;
   }
-  return found;
+  found
 }
 
 function arm64_gas_movwide_out_of_range(mnem: string, ops: string[]): bool {
@@ -4531,18 +4531,18 @@ function arm64_gas_movwide_out_of_range(mnem: string, ops: string[]): bool {
   if v < 0 {
     v = -v - 1;
   }
-  return arm64_movwide_hw(v) < 0;
+  arm64_movwide_hw(v) < 0
 }
 
 function arm64_gas_regoff_unsupported(mnem: string, ops: string[], lm: Arm64Mem): bool {
   if mnem != "ldur" && mnem != "stur" {
     return false;
   }
-  return lm.at >= 0 && lm.off_reg >= 0;
+  lm.at >= 0 && lm.off_reg >= 0
 }
 
 function arm64_gas_has_bang(op: string): bool {
-  return util.index_of_sub(op, "!") >= 0;
+  util.index_of_sub(op, "!") >= 0
 }
 
 function arm64_gas_writeback_unsupported(mnem: string, ops: string[]): bool {
@@ -4556,7 +4556,7 @@ function arm64_gas_writeback_unsupported(mnem: string, ops: string[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function arm64_gas_lsl_amount(tok: string): i32 {
@@ -4565,7 +4565,7 @@ function arm64_gas_lsl_amount(tok: string): i32 {
   if h < 0 {
     return 0;
   }
-  return arm64_gas_atoi(arm64_gas_trim(slice_unchecked(s, h + 1, s.len())));
+  arm64_gas_atoi(arm64_gas_trim(slice_unchecked(s, h + 1, s.len())))
 }
 
 function arm64_gas_shift_type(tok: string): i32 {
@@ -4582,7 +4582,7 @@ function arm64_gas_shift_type(tok: string): i32 {
   if util.index_of_sub(s, "ror") == 0 {
     return 3;
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_extend_option(tok: string): Option[i32] {
@@ -4611,7 +4611,7 @@ function arm64_gas_extend_option(tok: string): Option[i32] {
   if util.index_of_sub(s, "sxtx") == 0 {
     return Some(7);
   }
-  return None;
+  None
 }
 
 function arm64_gas_addsub_imm_unsupported(mnem: string, ops: string[]): bool {
@@ -4638,7 +4638,7 @@ function arm64_gas_addsub_imm_unsupported(mnem: string, ops: string[]): bool {
     }
     return mag < 0 || mag > 4095;
   }
-  return !arm64_addsub_imm_ok(mag);
+  !arm64_addsub_imm_ok(mag)
 }
 
 function arm64_gas_addsub_operand_unsupported(mnem: string, ops: string[]): bool {
@@ -4654,222 +4654,222 @@ function arm64_gas_addsub_operand_unsupported(mnem: string, ops: string[]): bool
   if arm64_gas_extend_option(ops[3]).is_some() {
     return false;
   }
-  return true;
+  true
 }
 
 // BEGIN GENERATED ARM64 SCALAR VOCABULARY (cmd/arm64tblgen) — do not edit by hand.
 function arm64_fam_fixed(): i32 {
-  return 0;
+  0
 }
 
 function arm64_fam_sys(): i32 {
-  return 1;
+  1
 }
 
 function arm64_fam_indirect(): i32 {
-  return 2;
+  2
 }
 
 function arm64_fam_branch(): i32 {
-  return 3;
+  3
 }
 
 function arm64_fam_cbranch(): i32 {
-  return 4;
+  4
 }
 
 function arm64_fam_tbranch(): i32 {
-  return 5;
+  5
 }
 
 function arm64_fam_movwide(): i32 {
-  return 6;
+  6
 }
 
 function arm64_fam_symaddr(): i32 {
-  return 7;
+  7
 }
 
 function arm64_fam_addsub(): i32 {
-  return 8;
+  8
 }
 
 function arm64_fam_neg(): i32 {
-  return 9;
+  9
 }
 
 function arm64_fam_logical3(): i32 {
-  return 10;
+  10
 }
 
 function arm64_fam_logical2(): i32 {
-  return 11;
+  11
 }
 
 function arm64_fam_carry(): i32 {
-  return 12;
+  12
 }
 
 function arm64_fam_mulwide(): i32 {
-  return 13;
+  13
 }
 
 function arm64_fam_muldiv(): i32 {
-  return 14;
+  14
 }
 
 function arm64_fam_bitfield(): i32 {
-  return 15;
+  15
 }
 
 function arm64_fam_bfx(): i32 {
-  return 16;
+  16
 }
 
 function arm64_fam_extr_ror(): i32 {
-  return 17;
+  17
 }
 
 function arm64_fam_condsel(): i32 {
-  return 18;
+  18
 }
 
 function arm64_fam_bitops(): i32 {
-  return 19;
+  19
 }
 
 function arm64_fam_shift(): i32 {
-  return 20;
+  20
 }
 
 function arm64_fam_extend(): i32 {
-  return 21;
+  21
 }
 
 function arm64_fam_ldst(): i32 {
-  return 22;
+  22
 }
 
 function arm64_fam_ldst_narrow(): i32 {
-  return 23;
+  23
 }
 
 function arm64_fam_unscaled(): i32 {
-  return 24;
+  24
 }
 
 function arm64_fam_unscaled2(): i32 {
-  return 25;
+  25
 }
 
 function arm64_fam_pair(): i32 {
-  return 26;
+  26
 }
 
 function arm64_fam_excl_ld(): i32 {
-  return 27;
+  27
 }
 
 function arm64_fam_excl_st(): i32 {
-  return 28;
+  28
 }
 
 function arm64_fam_acqrel(): i32 {
-  return 29;
+  29
 }
 
 function arm64_fam_barrier(): i32 {
-  return 30;
+  30
 }
 
 function arm64_fam_sysreg(): i32 {
-  return 31;
+  31
 }
 
 function arm64_fam_memtag(): i32 {
-  return 32;
+  32
 }
 
 function arm64_fam_fp3(): i32 {
-  return 33;
+  33
 }
 
 function arm64_fam_fp4(): i32 {
-  return 34;
+  34
 }
 
 function arm64_fam_fpcond(): i32 {
-  return 35;
+  35
 }
 
 function arm64_fam_fcmp(): i32 {
-  return 36;
+  36
 }
 
 function arm64_fam_funary(): i32 {
-  return 37;
+  37
 }
 
 function arm64_fam_fcvt(): i32 {
-  return 38;
+  38
 }
 
 function arm64_fam_fcvtz(): i32 {
-  return 39;
+  39
 }
 
 function arm64_fam_cvtf(): i32 {
-  return 40;
+  40
 }
 
 function arm64_fam_fmov(): i32 {
-  return 41;
+  41
 }
 
 function arm64_fam_vecmov(): i32 {
-  return 42;
+  42
 }
 
 function arm64_fam_movi(): i32 {
-  return 43;
+  43
 }
 
 function arm64_fam_vecldst(): i32 {
-  return 44;
+  44
 }
 
 function arm64_fam_vecext(): i32 {
-  return 45;
+  45
 }
 
 function arm64_fam_narrow(): i32 {
-  return 46;
+  46
 }
 
 function arm64_fam_shll(): i32 {
-  return 47;
+  47
 }
 
 function arm64_fam_swap(): i32 {
-  return 48;
+  48
 }
 
 function arm64_fam_landing(): i32 {
-  return 49;
+  49
 }
 
 function arm64_fam_lse(): i32 {
-  return 50;
+  50
 }
 
 function arm64_fam_crc(): i32 {
-  return 51;
+  51
 }
 
 // arm64_gas_family returns the mnemonic family index, or -1 for an unknown mnemonic.
 function arm64_gas_family(mnem: string): i32 {
   let n: i32 = mnem.len();
-  return match n {
+  match n {
     1 => arm64_gas_family_len1(mnem),
     2 => arm64_gas_family_len2(mnem),
     3 => arm64_gas_family_len3(mnem),
@@ -4880,14 +4880,14 @@ function arm64_gas_family(mnem: string): i32 {
     8 => arm64_gas_family_len8(mnem),
     9 => arm64_gas_family_len9(mnem),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len1(mnem: string): i32 {
   if mnem == "b" {
     return arm64_fam_branch();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len2(mnem: string): i32 {
@@ -4897,7 +4897,7 @@ function arm64_gas_family_len2(mnem: string): i32 {
   if mnem == "bl" {
     return arm64_fam_branch();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -4952,7 +4952,7 @@ function arm64_gas_family_len3(mnem: string): i32 {
   if c == b'x' && mnem == "xtn" {
     return arm64_fam_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_a(mnem: string): i32 {
@@ -4966,7 +4966,7 @@ function arm64_gas_family_len3_a(mnem: string): i32 {
   if c == b's' && mnem == "asr" {
     return arm64_fam_shift();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_a_ad(mnem: string): i32 {
@@ -4979,7 +4979,7 @@ function arm64_gas_family_len3_a_ad(mnem: string): i32 {
   if mnem == "adc" {
     return arm64_fam_carry();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5001,7 +5001,7 @@ function arm64_gas_family_len3_b(mnem: string): i32 {
   if c == b't' && mnem == "bti" {
     return arm64_fam_landing();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_c(mnem: string): i32 {
@@ -5015,7 +5015,7 @@ function arm64_gas_family_len3_c(mnem: string): i32 {
   if c == b'm' {
     return arm64_gas_family_len3_c_cm(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_c_cl(mnem: string): i32 {
@@ -5025,7 +5025,7 @@ function arm64_gas_family_len3_c_cl(mnem: string): i32 {
   if mnem == "cls" {
     return arm64_fam_bitops();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_c_cm(mnem: string): i32 {
@@ -5035,7 +5035,7 @@ function arm64_gas_family_len3_c_cm(mnem: string): i32 {
   if mnem == "cmn" {
     return arm64_fam_addsub();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_d(mnem: string): i32 {
@@ -5048,7 +5048,7 @@ function arm64_gas_family_len3_d(mnem: string): i32 {
   if mnem == "dup" {
     return arm64_fam_vecmov();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_e(mnem: string): i32 {
@@ -5061,7 +5061,7 @@ function arm64_gas_family_len3_e(mnem: string): i32 {
   if mnem == "ext" {
     return arm64_fam_vecext();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_i(mnem: string): i32 {
@@ -5074,7 +5074,7 @@ function arm64_gas_family_len3_i(mnem: string): i32 {
   if mnem == "ins" {
     return arm64_fam_vecmov();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_l(mnem: string): i32 {
@@ -5085,7 +5085,7 @@ function arm64_gas_family_len3_l(mnem: string): i32 {
   if c == b's' {
     return arm64_gas_family_len3_l_ls(mnem);
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5110,7 +5110,7 @@ function arm64_gas_family_len3_l_ld(mnem: string): i32 {
   if c == b'r' && mnem == "ldr" {
     return arm64_fam_ldst();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_l_ls(mnem: string): i32 {
@@ -5120,7 +5120,7 @@ function arm64_gas_family_len3_l_ls(mnem: string): i32 {
   if mnem == "lsr" {
     return arm64_fam_shift();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5142,7 +5142,7 @@ function arm64_gas_family_len3_m(mnem: string): i32 {
   if c == b'v' && mnem == "mvn" {
     return arm64_fam_logical2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_n(mnem: string): i32 {
@@ -5155,7 +5155,7 @@ function arm64_gas_family_len3_n(mnem: string): i32 {
   if mnem == "ngc" {
     return arm64_fam_carry();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_o(mnem: string): i32 {
@@ -5165,7 +5165,7 @@ function arm64_gas_family_len3_o(mnem: string): i32 {
   if mnem == "orn" {
     return arm64_fam_logical2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_r(mnem: string): i32 {
@@ -5178,7 +5178,7 @@ function arm64_gas_family_len3_r(mnem: string): i32 {
   if mnem == "rev" {
     return arm64_fam_bitops();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5203,7 +5203,7 @@ function arm64_gas_family_len3_s(mnem: string): i32 {
   if c == b'w' && mnem == "swp" {
     return arm64_fam_swap();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5231,17 +5231,17 @@ function arm64_gas_family_len3_s_st(mnem: string): i32 {
   if c == b'r' && mnem == "str" {
     return arm64_fam_ldst();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len3_t(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "tbz" => arm64_fam_tbranch(),
     "tst" => arm64_fam_logical2(),
     "tbl" => arm64_fam_vecext(),
     "tbx" => arm64_fam_vecext(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len3_w(mnem: string): i32 {
@@ -5251,7 +5251,7 @@ function arm64_gas_family_len3_w(mnem: string): i32 {
   if mnem == "wfi" {
     return arm64_fam_fixed();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5297,7 +5297,7 @@ function arm64_gas_family_len4(mnem: string): i32 {
   if c == b'x' && mnem == "xtn2" {
     return arm64_fam_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_a(mnem: string): i32 {
@@ -5311,7 +5311,7 @@ function arm64_gas_family_len4_a(mnem: string): i32 {
   if c == b'n' && mnem == "ands" {
     return arm64_fam_logical2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_a_ad(mnem: string): i32 {
@@ -5324,7 +5324,7 @@ function arm64_gas_family_len4_a_ad(mnem: string): i32 {
   if mnem == "adcs" {
     return arm64_fam_carry();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_a_ae(mnem: string): i32 {
@@ -5334,7 +5334,7 @@ function arm64_gas_family_len4_a_ae(mnem: string): i32 {
   if mnem == "aesd" {
     return arm64_fam_vecext();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_c(mnem: string): i32 {
@@ -5354,7 +5354,7 @@ function arm64_gas_family_len4_c(mnem: string): i32 {
   if c == b's' {
     return arm64_gas_family_len4_c_cs(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_c_cc(mnem: string): i32 {
@@ -5364,7 +5364,7 @@ function arm64_gas_family_len4_c_cc(mnem: string): i32 {
   if mnem == "ccmn" {
     return arm64_fam_condsel();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_c_ci(mnem: string): i32 {
@@ -5374,7 +5374,7 @@ function arm64_gas_family_len4_c_ci(mnem: string): i32 {
   if mnem == "cinv" {
     return arm64_fam_condsel();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_c_cs(mnem: string): i32 {
@@ -5384,7 +5384,7 @@ function arm64_gas_family_len4_c_cs(mnem: string): i32 {
   if mnem == "cset" {
     return arm64_fam_condsel();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_e(mnem: string): i32 {
@@ -5394,7 +5394,7 @@ function arm64_gas_family_len4_e(mnem: string): i32 {
   if mnem == "extr" {
     return arm64_fam_extr_ror();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_f(mnem: string): i32 {
@@ -5417,7 +5417,7 @@ function arm64_gas_family_len4_f(mnem: string): i32 {
   if c == b's' && mnem == "fsub" {
     return arm64_fam_fp3();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_f_fa(mnem: string): i32 {
@@ -5427,7 +5427,7 @@ function arm64_gas_family_len4_f_fa(mnem: string): i32 {
   if mnem == "fabs" {
     return arm64_fam_funary();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_f_fc(mnem: string): i32 {
@@ -5437,17 +5437,17 @@ function arm64_gas_family_len4_f_fc(mnem: string): i32 {
   if mnem == "fcvt" {
     return arm64_fam_fcvt();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_f_fm(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "fmul" => arm64_fam_fp3(),
     "fmin" => arm64_fam_fp3(),
     "fmax" => arm64_fam_fp3(),
     "fmov" => arm64_fam_fmov(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len4_l(mnem: string): i32 {
@@ -5455,7 +5455,7 @@ function arm64_gas_family_len4_l(mnem: string): i32 {
   if c == b'd' {
     return arm64_gas_family_len4_l_ld(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_l_ld(mnem: string): i32 {
@@ -5475,7 +5475,7 @@ function arm64_gas_family_len4_l_ld(mnem: string): i32 {
   if c == b'x' && mnem == "ldxr" {
     return arm64_fam_excl_ld();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_l_ld_ldr(mnem: string): i32 {
@@ -5485,7 +5485,7 @@ function arm64_gas_family_len4_l_ld_ldr(mnem: string): i32 {
   if mnem == "ldrh" {
     return arm64_fam_ldst_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_m(mnem: string): i32 {
@@ -5499,17 +5499,17 @@ function arm64_gas_family_len4_m(mnem: string): i32 {
   if c == b's' && mnem == "msub" {
     return arm64_fam_muldiv();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_m_mo(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "movz" => arm64_fam_movwide(),
     "movk" => arm64_fam_movwide(),
     "movn" => arm64_fam_movwide(),
     "movi" => arm64_fam_movi(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len4_n(mnem: string): i32 {
@@ -5519,7 +5519,7 @@ function arm64_gas_family_len4_n(mnem: string): i32 {
   if mnem == "ngcs" {
     return arm64_fam_carry();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5550,7 +5550,7 @@ function arm64_gas_family_len4_s(mnem: string): i32 {
   if c == b'x' {
     return arm64_gas_family_len4_s_sx(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_s_sb(mnem: string): i32 {
@@ -5560,7 +5560,7 @@ function arm64_gas_family_len4_s_sb(mnem: string): i32 {
   if mnem == "sbfx" {
     return arm64_fam_bfx();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_s_st(mnem: string): i32 {
@@ -5580,7 +5580,7 @@ function arm64_gas_family_len4_s_st(mnem: string): i32 {
   if c == b'z' && mnem == "stzg" {
     return arm64_fam_memtag();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_s_st_str(mnem: string): i32 {
@@ -5590,7 +5590,7 @@ function arm64_gas_family_len4_s_st_str(mnem: string): i32 {
   if mnem == "strh" {
     return arm64_fam_ldst_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_s_sw(mnem: string): i32 {
@@ -5603,17 +5603,17 @@ function arm64_gas_family_len4_s_sw(mnem: string): i32 {
   if mnem == "swpb" {
     return arm64_fam_swap();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_s_sx(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "sxtb" => arm64_fam_extend(),
     "sxth" => arm64_fam_extend(),
     "sxtw" => arm64_fam_extend(),
     "sxtl" => arm64_fam_shll(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len4_u(mnem: string): i32 {
@@ -5630,7 +5630,7 @@ function arm64_gas_family_len4_u(mnem: string): i32 {
   if c == b'x' {
     return arm64_gas_family_len4_u_ux(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len4_u_ux(mnem: string): i32 {
@@ -5643,7 +5643,7 @@ function arm64_gas_family_len4_u_ux(mnem: string): i32 {
   if mnem == "uxtl" {
     return arm64_fam_shll();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5677,7 +5677,7 @@ function arm64_gas_family_len5(mnem: string): i32 {
   if c == b'y' && mnem == "yield" {
     return arm64_fam_fixed();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_c(mnem: string): i32 {
@@ -5688,17 +5688,17 @@ function arm64_gas_family_len5_c(mnem: string): i32 {
   if c == b's' {
     return arm64_gas_family_len5_c_cs(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_c_cs(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "csinc" => arm64_fam_condsel(),
     "csinv" => arm64_fam_condsel(),
     "csneg" => arm64_fam_condsel(),
     "csetm" => arm64_fam_condsel(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len5_f(mnem: string): i32 {
@@ -5715,7 +5715,7 @@ function arm64_gas_family_len5_f(mnem: string): i32 {
   if c == b's' && mnem == "fsqrt" {
     return arm64_fam_funary();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_f_fc(mnem: string): i32 {
@@ -5732,7 +5732,7 @@ function arm64_gas_family_len5_f_fc(mnem: string): i32 {
   if c == b'v' {
     return arm64_gas_family_len5_f_fc_fcv(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_f_fc_fcv(mnem: string): i32 {
@@ -5742,7 +5742,7 @@ function arm64_gas_family_len5_f_fc_fcv(mnem: string): i32 {
   if mnem == "fcvtl" {
     return arm64_fam_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_f_fm(mnem: string): i32 {
@@ -5752,7 +5752,7 @@ function arm64_gas_family_len5_f_fm(mnem: string): i32 {
   if mnem == "fmsub" {
     return arm64_fam_fp4();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l(mnem: string): i32 {
@@ -5760,7 +5760,7 @@ function arm64_gas_family_len5_l(mnem: string): i32 {
   if c == b'd' {
     return arm64_gas_family_len5_l_ld(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l_ld(mnem: string): i32 {
@@ -5777,7 +5777,7 @@ function arm64_gas_family_len5_l_ld(mnem: string): i32 {
   if c == b'x' {
     return arm64_gas_family_len5_l_ld_ldx(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l_ld_lda(mnem: string): i32 {
@@ -5790,7 +5790,7 @@ function arm64_gas_family_len5_l_ld_lda(mnem: string): i32 {
   if mnem == "ldarh" {
     return arm64_fam_acqrel();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l_ld_ldr(mnem: string): i32 {
@@ -5803,7 +5803,7 @@ function arm64_gas_family_len5_l_ld_ldr(mnem: string): i32 {
   if mnem == "ldrsw" {
     return arm64_fam_ldst_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l_ld_ldu(mnem: string): i32 {
@@ -5813,7 +5813,7 @@ function arm64_gas_family_len5_l_ld_ldu(mnem: string): i32 {
   if mnem == "ldurh" {
     return arm64_fam_unscaled2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_l_ld_ldx(mnem: string): i32 {
@@ -5823,7 +5823,7 @@ function arm64_gas_family_len5_l_ld_ldx(mnem: string): i32 {
   if mnem == "ldxrh" {
     return arm64_fam_excl_ld();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_r(mnem: string): i32 {
@@ -5833,7 +5833,7 @@ function arm64_gas_family_len5_r(mnem: string): i32 {
   if mnem == "rev32" {
     return arm64_fam_bitops();
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -5867,7 +5867,7 @@ function arm64_gas_family_len5_s(mnem: string): i32 {
   if c == b'x' && mnem == "sxtl2" {
     return arm64_fam_shll();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_sh(mnem: string): i32 {
@@ -5878,17 +5878,17 @@ function arm64_gas_family_len5_s_sh(mnem: string): i32 {
   if c == b'r' && mnem == "shrn2" {
     return arm64_fam_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_sh_sha(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "sha1c" => arm64_fam_vecext(),
     "sha1p" => arm64_fam_vecext(),
     "sha1m" => arm64_fam_vecext(),
     "sha1h" => arm64_fam_vecext(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len5_s_sm(mnem: string): i32 {
@@ -5898,7 +5898,7 @@ function arm64_gas_family_len5_s_sm(mnem: string): i32 {
   if mnem == "smull" {
     return arm64_fam_mulwide();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_st(mnem: string): i32 {
@@ -5912,7 +5912,7 @@ function arm64_gas_family_len5_s_st(mnem: string): i32 {
   if c == b'x' {
     return arm64_gas_family_len5_s_st_stx(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_st_stl(mnem: string): i32 {
@@ -5925,7 +5925,7 @@ function arm64_gas_family_len5_s_st_stl(mnem: string): i32 {
   if mnem == "stlrh" {
     return arm64_fam_acqrel();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_st_stu(mnem: string): i32 {
@@ -5935,7 +5935,7 @@ function arm64_gas_family_len5_s_st_stu(mnem: string): i32 {
   if mnem == "sturh" {
     return arm64_fam_unscaled2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_st_stx(mnem: string): i32 {
@@ -5945,7 +5945,7 @@ function arm64_gas_family_len5_s_st_stx(mnem: string): i32 {
   if mnem == "stxrh" {
     return arm64_fam_excl_st();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_s_sw(mnem: string): i32 {
@@ -5958,7 +5958,7 @@ function arm64_gas_family_len5_s_sw(mnem: string): i32 {
   if mnem == "swplb" {
     return arm64_fam_swap();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_u(mnem: string): i32 {
@@ -5978,7 +5978,7 @@ function arm64_gas_family_len5_u(mnem: string): i32 {
   if c == b'x' && mnem == "uxtl2" {
     return arm64_fam_shll();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len5_u_um(mnem: string): i32 {
@@ -5988,7 +5988,7 @@ function arm64_gas_family_len5_u_um(mnem: string): i32 {
   if mnem == "umull" {
     return arm64_fam_mulwide();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6(mnem: string): i32 {
@@ -6011,17 +6011,17 @@ function arm64_gas_family_len6(mnem: string): i32 {
   if c == b'u' {
     return arm64_gas_family_len6_u(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_c(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "crc32b" => arm64_fam_crc(),
     "crc32h" => arm64_fam_crc(),
     "crc32w" => arm64_fam_crc(),
     "crc32x" => arm64_fam_crc(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len6_f(mnem: string): i32 {
@@ -6038,17 +6038,17 @@ function arm64_gas_family_len6_f(mnem: string): i32 {
   if c == b'r' {
     return arm64_gas_family_len6_f_fr(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_f_fc(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "fcvtzs" => arm64_fam_fcvtz(),
     "fcvtzu" => arm64_fam_fcvtz(),
     "fcvtn2" => arm64_fam_narrow(),
     "fcvtl2" => arm64_fam_narrow(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len6_f_fm(mnem: string): i32 {
@@ -6058,7 +6058,7 @@ function arm64_gas_family_len6_f_fm(mnem: string): i32 {
   if mnem == "fmaxnm" {
     return arm64_fam_fp3();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_f_fn(mnem: string): i32 {
@@ -6068,7 +6068,7 @@ function arm64_gas_family_len6_f_fn(mnem: string): i32 {
   if mnem == "fnmsub" {
     return arm64_fam_fp4();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_f_fr(mnem: string): i32 {
@@ -6076,7 +6076,7 @@ function arm64_gas_family_len6_f_fr(mnem: string): i32 {
   if c == b'i' {
     return arm64_gas_family_len6_f_fr_fri(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_f_fr_fri(mnem: string): i32 {
@@ -6084,7 +6084,7 @@ function arm64_gas_family_len6_f_fr_fri(mnem: string): i32 {
   if c == b'n' {
     return arm64_gas_family_len6_f_fr_fri_frin(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_f_fr_fri_frin(mnem: string): i32 {
@@ -6092,7 +6092,7 @@ function arm64_gas_family_len6_f_fr_fri_frin(mnem: string): i32 {
   if c == b't' {
     return arm64_gas_family_len6_f_fr_fri_frin_frint(mnem);
   }
-  return -1;
+  -1
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -6114,7 +6114,7 @@ function arm64_gas_family_len6_f_fr_fri_frin_frint(mnem: string): i32 {
   if c == b'z' && mnem == "frintz" {
     return arm64_fam_funary();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_l(mnem: string): i32 {
@@ -6122,7 +6122,7 @@ function arm64_gas_family_len6_l(mnem: string): i32 {
   if c == b'd' {
     return arm64_gas_family_len6_l_ld(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_l_ld(mnem: string): i32 {
@@ -6133,7 +6133,7 @@ function arm64_gas_family_len6_l_ld(mnem: string): i32 {
   if c == b'u' {
     return arm64_gas_family_len6_l_ld_ldu(mnem);
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_l_ld_lda(mnem: string): i32 {
@@ -6143,7 +6143,7 @@ function arm64_gas_family_len6_l_ld_lda(mnem: string): i32 {
   if mnem == "ldaxrh" {
     return arm64_fam_excl_ld();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_l_ld_ldu(mnem: string): i32 {
@@ -6156,7 +6156,7 @@ function arm64_gas_family_len6_l_ld_ldu(mnem: string): i32 {
   if mnem == "ldursw" {
     return arm64_fam_unscaled2();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_s(mnem: string): i32 {
@@ -6176,7 +6176,7 @@ function arm64_gas_family_len6_s(mnem: string): i32 {
   if c == b'w' && mnem == "swpalb" {
     return arm64_fam_swap();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_s_sm(mnem: string): i32 {
@@ -6186,7 +6186,7 @@ function arm64_gas_family_len6_s_sm(mnem: string): i32 {
   if mnem == "smsubl" {
     return arm64_fam_mulwide();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_s_sq(mnem: string): i32 {
@@ -6196,7 +6196,7 @@ function arm64_gas_family_len6_s_sq(mnem: string): i32 {
   if mnem == "sqxtun" {
     return arm64_fam_narrow();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_s_st(mnem: string): i32 {
@@ -6206,7 +6206,7 @@ function arm64_gas_family_len6_s_st(mnem: string): i32 {
   if mnem == "stlxrh" {
     return arm64_fam_excl_st();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len6_u(mnem: string): i32 {
@@ -6219,7 +6219,7 @@ function arm64_gas_family_len6_u(mnem: string): i32 {
   if mnem == "ushll2" {
     return arm64_fam_shll();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len7(mnem: string): i32 {
@@ -6239,24 +6239,24 @@ function arm64_gas_family_len7(mnem: string): i32 {
   if c == b'x' && mnem == "xpaclri" {
     return arm64_fam_fixed();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len7_s(mnem: string): i32 {
-  return match mnem {
+  match mnem {
     "sha256h" => arm64_fam_vecext(),
     "sha1su0" => arm64_fam_vecext(),
     "sha1su1" => arm64_fam_vecext(),
     "sqxtun2" => arm64_fam_narrow(),
     _ => -1,
-  };
+  }
 }
 
 function arm64_gas_family_len8(mnem: string): i32 {
   if mnem == "sha256h2" {
     return arm64_fam_vecext();
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_family_len9(mnem: string): i32 {
@@ -6266,7 +6266,7 @@ function arm64_gas_family_len9(mnem: string): i32 {
   if mnem == "sha256su1" {
     return arm64_fam_vecext();
   }
-  return -1;
+  -1
 }
 
 // arm64_logical2_base returns the base word with zero register fields, or -1 for an unknown mnemonic.
@@ -6560,25 +6560,25 @@ function arm64_gas_known(mnem: string): bool {
   if arm64_gas_vecgen_handles(mnem) {
     return true;
   }
-  return arm64_gas_is_bcond(mnem);
+  arm64_gas_is_bcond(mnem)
 }
 
 // END GENERATED ARM64 SCALAR VOCABULARY
 
 function arm64_gas_is_widening(mnem: string): bool {
-  return mnem == "smull" || mnem == "umull" || mnem == "smaddl" || mnem == "umaddl"
-    || mnem == "smsubl" || mnem == "umsubl";
+  mnem == "smull" || mnem == "umull" || mnem == "smaddl" || mnem == "umaddl"
+    || mnem == "smsubl" || mnem == "umsubl"
 }
 
 function arm64_fam_is_excl(fam: i32): bool {
-  return fam == arm64_fam_excl_ld() || fam == arm64_fam_excl_st() || fam == arm64_fam_acqrel();
+  fam == arm64_fam_excl_ld() || fam == arm64_fam_excl_st() || fam == arm64_fam_acqrel()
 }
 
 function arm64_gas_bad_exception(ops: string[]): string {
   if ops.len() != 1 {
     return "operands";
   }
-  return if arm64_gas_small_imm(ops[0], 65535) < 0 { "imm16" } else { "" };
+  if arm64_gas_small_imm(ops[0], 65535) < 0 { "imm16" } else { "" }
 }
 
 function arm64_gas_bad_branch_reg(ops: string[]): string {
@@ -6588,7 +6588,7 @@ function arm64_gas_bad_branch_reg(ops: string[]): string {
   if !arm64_gas_data_gp(ops[0]) || arm64_gas_is_w(ops[0]) {
     return "register";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_ext_token(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -6616,7 +6616,7 @@ function arm64_gas_bad_ext_token(mnem: string, ops: string[], lm: Arm64Mem): str
   if t.len() > 0 {
     return t;
   }
-  return arm64_gas_bad_ext_fp(fam, mnem, ops);
+  arm64_gas_bad_ext_fp(fam, mnem, ops)
 }
 
 function arm64_gas_bad_ext_alu(fam: i32, mnem: string, ops: string[]): string {
@@ -6632,7 +6632,7 @@ function arm64_gas_bad_ext_alu(fam: i32, mnem: string, ops: string[]): string {
   if fam == arm64_fam_condsel() {
     return arm64_gas_bad_condsel(mnem, ops);
   }
-  return arm64_gas_bad_ext_alu_rest(fam, mnem, ops);
+  arm64_gas_bad_ext_alu_rest(fam, mnem, ops)
 }
 
 function arm64_gas_bad_ext_alu_rest(fam: i32, mnem: string, ops: string[]): string {
@@ -6651,7 +6651,7 @@ function arm64_gas_bad_ext_alu_rest(fam: i32, mnem: string, ops: string[]): stri
   if fam == arm64_fam_crc() {
     return arm64_gas_bad_crc(mnem, ops);
   }
-  return "";
+  ""
 }
 
 // Only crc32x takes an X register, and only as the data operand.
@@ -6668,7 +6668,7 @@ function arm64_gas_bad_crc(mnem: string, ops: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -6697,7 +6697,7 @@ function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64M
     || mnem == "ldrsb" || mnem == "ldrsh" || mnem == "ldrsw" {
     return arm64_gas_bad_ldst_off(mnem, ops, lm);
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_ldst_off(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -6724,7 +6724,7 @@ function arm64_gas_bad_ldst_off(mnem: string, ops: string[], lm: Arm64Mem): stri
   if m.off >= -256 && m.off <= 255 {
     return "";
   }
-  return "off";
+  "off"
 }
 
 function arm64_gas_bad_ext_fp(fam: i32, mnem: string, ops: string[]): string {
@@ -6769,7 +6769,7 @@ function arm64_gas_bad_ext_fp(fam: i32, mnem: string, ops: string[]): string {
     }
     return arm64_gas_bad_nzcv(ops[2]);
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_carrymul(mnem: string, ops: string[]): string {
@@ -6806,7 +6806,7 @@ function arm64_gas_bad_carrymul(mnem: string, ops: string[]): string {
   if widening {
     return arm64_gas_bad_widening(ops);
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_widening(ops: string[]): string {
@@ -6816,11 +6816,11 @@ function arm64_gas_bad_widening(ops: string[]): string {
   if ops.len() == 4 && arm64_gas_is_w(ops[3]) {
     return "width";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_shift_amount(ops: string[]): i32 {
-  return arm64_gas_small_imm(ops[2], if arm64_gas_is_w(ops[0]) { 31 } else { 63 });
+  arm64_gas_small_imm(ops[2], if arm64_gas_is_w(ops[0]) { 31 } else { 63 })
 }
 
 function arm64_gas_bad_shift(ops: string[]): string {
@@ -6830,7 +6830,7 @@ function arm64_gas_bad_shift(ops: string[]): string {
   if arm64_gas_shift_amount(ops) >= 0 {
     return if arm64_matching_data_regs(ops, 2) { "" } else { "register" };
   }
-  return if arm64_matching_data_regs(ops, 3) { "" } else { "shift" };
+  if arm64_matching_data_regs(ops, 3) { "" } else { "shift" }
 }
 
 function arm64_gas_bad_logical3(ops: string[]): string {
@@ -6843,7 +6843,7 @@ function arm64_gas_bad_logical3(ops: string[]): string {
     }
     return "";
   }
-  return arm64_gas_bad_logical_regs(ops, 3);
+  arm64_gas_bad_logical_regs(ops, 3)
 }
 
 function arm64_gas_bad_logical2(mnem: string, ops: string[]): string {
@@ -6867,18 +6867,18 @@ function arm64_gas_bad_logical2(mnem: string, ops: string[]): string {
     }
     return arm64_gas_bad_bitmask_imm(last, arm64_gas_is_w(ops[0]));
   }
-  return arm64_gas_bad_logical_regs(ops, base_n);
+  arm64_gas_bad_logical_regs(ops, base_n)
 }
 
 function arm64_gas_bad_bitmask_imm(tok: string, w: bool): string {
   if !arm64_logical_imm_ok(arm64_gas_imm64(tok), w) {
     return "imm";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_third_is_imm(ops: string[]): bool {
-  return ops.len() > 2 && ops[2].len() > 0 && ops[2][0] == b'#';
+  ops.len() > 2 && ops[2].len() > 0 && ops[2][0] == b'#'
 }
 
 function arm64_gas_bad_neg(ops: string[]): string {
@@ -6895,7 +6895,7 @@ function arm64_gas_bad_neg(ops: string[]): string {
       return "shift";
     }
   }
-  return "";
+  ""
 }
 
 function arm64_register_shift_amount(op: string, w: bool): i32 {
@@ -6906,7 +6906,7 @@ function arm64_register_shift_amount(op: string, w: bool): i32 {
       return -1;
     }
   }
-  return arm64_gas_small_imm(amount, if w { 31 } else { 63 });
+  arm64_gas_small_imm(amount, if w { 31 } else { 63 })
 }
 
 function arm64_matching_data_regs(ops: string[], count: i32): bool {
@@ -6916,7 +6916,7 @@ function arm64_matching_data_regs(ops: string[], count: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function arm64_gas_bad_logical_regs(ops: string[], base_n: i32): string {
@@ -6933,7 +6933,7 @@ function arm64_gas_bad_logical_regs(ops: string[], base_n: i32): string {
   if arm64_gas_shift_type(op) < 0 || arm64_register_shift_amount(op, arm64_gas_is_w(ops[0])) < 0 {
     return "shift";
   }
-  return "";
+  ""
 }
 
 // Stop before an out-of-range literal can wrap into the instruction field.
@@ -6966,7 +6966,7 @@ function arm64_gas_small_imm(tok: string, limit: i32 = 64): i32 {
       return -1;
     }
   }
-  return if negative { -count } else { count };
+  if negative { -count } else { count }
 }
 
 function arm64_gas_bad_bitfield(mnem: string, ops: string[]): string {
@@ -7004,7 +7004,7 @@ function arm64_gas_bad_bitfield(mnem: string, ops: string[]): string {
   if flsb < 0 || fw < 1 || flsb + fw > size {
     return "range";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_condsel(mnem: string, ops: string[]): string {
@@ -7039,7 +7039,7 @@ function arm64_gas_bad_condsel(mnem: string, ops: string[]): string {
   if compare {
     return arm64_gas_bad_nzcv(ops[2]);
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_nzcv(tok: string): string {
@@ -7047,7 +7047,7 @@ function arm64_gas_bad_nzcv(tok: string): string {
   if nzcv < 0 || nzcv > 15 {
     return "nzcv";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_scalar_regs(mnem: string, ops: string[]): string {
@@ -7060,7 +7060,7 @@ function arm64_gas_bad_scalar_regs(mnem: string, ops: string[]): string {
   if mnem == "rev32" && arm64_gas_is_w(ops[0]) {
     return "w";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_atomic_address(op: string): string {
@@ -7079,7 +7079,7 @@ function arm64_gas_bad_atomic_address(op: string): string {
     }
     end = comma;
   }
-  return if arm64_gas_page_base(arm64_gas_trim_span(op, 1, end)) { "" } else { "mem" };
+  if arm64_gas_page_base(arm64_gas_trim_span(op, 1, end)) { "" } else { "mem" }
 }
 
 function arm64_gas_bad_excl(mnem: string, ops: string[]): string {
@@ -7096,7 +7096,7 @@ function arm64_gas_bad_excl(mnem: string, ops: string[]): string {
   if arm64_gas_excl_size(mnem, ops[want - 2]) < 0 {
     return "w";
   }
-  return arm64_gas_bad_atomic_address(ops[want - 1]);
+  arm64_gas_bad_atomic_address(ops[want - 1])
 }
 
 function arm64_gas_excl_size(mnem: string, rt: string): i32 {
@@ -7116,7 +7116,7 @@ function arm64_gas_excl_size(mnem: string, rt: string): i32 {
   if arm64_gas_is_w(rt) {
     return 2;
   }
-  return 3;
+  3
 }
 
 function arm64_gas_bad_swap(mnem: string, ops: string[]): string {
@@ -7126,7 +7126,7 @@ function arm64_gas_bad_swap(mnem: string, ops: string[]): string {
   if !arm64_gas_data_gp(ops[0]) || arm64_gas_excl_size(mnem, ops[1]) < 0 || arm64_gas_is_w(ops[0]) != arm64_gas_is_w(ops[1]) {
     return "w";
   }
-  return arm64_gas_bad_atomic_address(ops[2]);
+  arm64_gas_bad_atomic_address(ops[2])
 }
 
 function arm64_gas_emit_swap(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7135,7 +7135,7 @@ function arm64_gas_emit_swap(own a: Arm64Asm, mnem: string, ops: string[], lm: A
     [], arm64_gas_excl_size(mnem, ops[1]), rest.starts_with("a"), util.index_of_sub(rest, "l") >= 0,
     arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_mem_at(ops, 2, lm).base,
   ));
-  return a;
+  a
 }
 
 function arm64_gas_emit_lse(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7148,7 +7148,7 @@ function arm64_gas_emit_lse(own a: Arm64Asm, mnem: string, ops: string[], lm: Ar
     [], cas, arm64_gas_excl_size(mnem, ops[1]), rest.starts_with("a"), util.index_of_sub(rest, "l") >= 0,
     arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_mem_at(ops, 2, lm).base,
   ));
-  return a;
+  a
 }
 
 function arm64_gas_bad_unscaled2(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -7165,7 +7165,7 @@ function arm64_gas_bad_unscaled2(mnem: string, ops: string[], lm: Arm64Mem): str
   if m.off < -256 || m.off > 255 {
     return "imm9";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_pair(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -7201,7 +7201,7 @@ function arm64_gas_bad_pair(mnem: string, ops: string[], lm: Arm64Mem): string {
   if off % scale != 0 || off < -64 * scale || off > 63 * scale {
     return "range";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_regext(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -7231,7 +7231,7 @@ function arm64_gas_bad_regext(mnem: string, ops: string[], lm: Arm64Mem): string
   if m.ext_has_amt && m.ext_amt != 0 && m.ext_amt != (if fp > 0 { fp } else { arm64_gas_ldst_size(mnem, ops[0]) }) {
     return "ext";
   }
-  return "";
+  ""
 }
 
 function arm64_gas_ldst_size(mnem: string, rt: string): i32 {
@@ -7247,7 +7247,7 @@ function arm64_gas_ldst_size(mnem: string, rt: string): i32 {
   if arm64_gas_is_w(rt) {
     return 2;
   }
-  return 3;
+  3
 }
 
 function arm64_ldst_scalable(off: i32, size: i32): bool {
@@ -7258,7 +7258,7 @@ function arm64_ldst_scalable(off: i32, size: i32): bool {
   if (off & scale - 1) != 0 {
     return false;
   }
-  return off / scale <= 4095;
+  off / scale <= 4095
 }
 
 function arm64_gas_bad_fp_mix(ops: string[], n: i32): string {
@@ -7273,7 +7273,7 @@ function arm64_gas_bad_fp_mix(ops: string[], n: i32): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function arm64_gas_bad_fcmp(ops: string[]): string {
@@ -7287,7 +7287,7 @@ function arm64_gas_bad_fcmp(ops: string[]): string {
     }
     return arm64_gas_bad_fp_mix(ops, 1);
   }
-  return arm64_gas_bad_fp_mix(ops, 2);
+  arm64_gas_bad_fp_mix(ops, 2)
 }
 
 function arm64_gas_emit_carry(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7297,7 +7297,7 @@ function arm64_gas_emit_carry(own a: Arm64Asm, mnem: string, ops: string[]): Arm
     return a;
   }
   util.push_bytes(a.code, arm64_rrr([], arm64_carry_base(mnem), arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_reg(ops[2]), w));
-  return a;
+  a
 }
 
 function arm64_gas_emit_mulwide(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7318,7 +7318,7 @@ function arm64_gas_emit_mulwide(own a: Arm64Asm, mnem: string, ops: string[]): A
     ra = arm64_gas_reg(ops[3]);
   }
   util.push_bytes(a.code, arm64_muladd([], arm64_mulwide_base(mnem), arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_reg(ops[2]), ra, false));
-  return a;
+  a
 }
 
 function arm64_gas_emit_logical2(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7353,7 +7353,7 @@ function arm64_gas_emit_logical2(own a: Arm64Asm, mnem: string, ops: string[]): 
     amt = arm64_register_shift_amount(ops[base_n], w);
   }
   util.push_bytes(a.code, arm64_logical_shift([], arm64_logical2_base(mnem), rd, rn, arm64_gas_reg(rm_tok), st, amt, w));
-  return a;
+  a
 }
 
 function arm64_bfm_base(mnem: string, w: bool): i64 {
@@ -7372,7 +7372,7 @@ function arm64_bfm_base(mnem: string, w: bool): i64 {
   if w {
     return 0x33000000;
   }
-  return 0xb3400000;
+  0xb3400000
 }
 
 function arm64_gas_emit_bitfield(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7393,7 +7393,7 @@ function arm64_gas_emit_bitfield(own a: Arm64Asm, mnem: string, ops: string[]): 
     imms = lsb + width - 1;
   }
   util.push_bytes(a.code, arm64_bitfield([], arm64_bfm_base(mnem, w), arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), immr, imms));
-  return a;
+  a
 }
 
 function arm64_gas_emit_extr_ror(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7406,7 +7406,7 @@ function arm64_gas_emit_extr_ror(own a: Arm64Asm, mnem: string, ops: string[]): 
     return a;
   }
   util.push_bytes(a.code, arm64_rrr([], 0x9ac02c00, arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_reg(ops[2]), arm64_gas_is_w(ops[0])));
-  return a;
+  a
 }
 
 function arm64_gas_emit_condsel(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7425,7 +7425,7 @@ function arm64_gas_emit_condsel(own a: Arm64Asm, mnem: string, ops: string[]): A
     return a;
   }
   util.push_bytes(a.code, arm64_condsel([], arm64_condsel_base(mnem), rd, arm64_gas_reg(ops[1]), arm64_gas_reg(ops[2]), arm64_gas_cond(ops[3]), w));
-  return a;
+  a
 }
 
 function arm64_gas_emit_condcmp(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7438,7 +7438,7 @@ function arm64_gas_emit_condcmp(own a: Arm64Asm, mnem: string, ops: string[]): A
     rm5 = arm64_gas_reg(ops[1]);
   }
   util.push_bytes(a.code, arm64_condcmp([], base, arm64_gas_reg(ops[0]), rm5, arm64_gas_small_imm(ops[2]), arm64_gas_cond(ops[3]), arm64_gas_is_w(ops[0])));
-  return a;
+  a
 }
 
 function arm64_gas_emit_bitops(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7466,7 +7466,7 @@ function arm64_gas_emit_bitops(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     return a;
   }
   util.push_bytes(a.code, arm64_cls([], rd, rn, w));
-  return a;
+  a
 }
 
 function arm64_gas_emit_excl(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7485,7 +7485,7 @@ function arm64_gas_emit_excl(own a: Arm64Asm, mnem: string, ops: string[], lm: A
     return a;
   }
   util.push_bytes(a.code, arm64_excl_load([], size, mnem.starts_with("lda"), rt, rn));
-  return a;
+  a
 }
 
 function arm64_gas_emit_unscaled2(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7507,7 +7507,7 @@ function arm64_gas_emit_unscaled2(own a: Arm64Asm, mnem: string, ops: string[], 
     sz = 1;
   }
   util.push_bytes(a.code, arm64_ldst_unscaled([], sz, mnem == "ldurb" || mnem == "ldurh", rt, m.base, m.off));
-  return a;
+  a
 }
 
 function arm64_gas_emit_pair(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7537,13 +7537,13 @@ function arm64_gas_emit_pair(own a: Arm64Asm, mnem: string, ops: string[], lm: A
     off = arm64_gas_imm(ops[3]);
   }
   util.push_bytes(a.code, arm64_pair([], base | mode, arm64_gas_fp_regnum(ops[0]), arm64_gas_fp_regnum(ops[1]), m.base, off, scale));
-  return a;
+  a
 }
 
 function arm64_gas_emit_ldst_regext(own a: Arm64Asm, load: bool, size: i32, rt: i32, m: Arm64Mem): Arm64Asm {
   let scaled = m.ext_has_amt && m.ext_amt == size;
   util.push_bytes(a.code, arm64_ldst_regext([], size, load, rt, m.base, m.off_reg, m.ext_opt, scaled));
-  return a;
+  a
 }
 
 function arm64_gas_emit_ldst_fp(own a: Arm64Asm, load: bool, rt: i32, ops: string[], size: i32, lm: Arm64Mem): Arm64Asm {
@@ -7570,7 +7570,7 @@ function arm64_gas_emit_ldst_fp(own a: Arm64Asm, load: bool, rt: i32, ops: strin
     return a;
   }
   util.push_bytes(a.code, arm64_ldst_fp_scaled([], load, rt, m.base, m.off, size));
-  return a;
+  a
 }
 
 function arm64_gas_emit_fpx(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7583,7 +7583,7 @@ function arm64_gas_emit_fpx(own a: Arm64Asm, mnem: string, ops: string[]): Arm64
     return a;
   }
   util.push_bytes(a.code, arm64_fccmp([], arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1]), arm64_gas_small_imm(ops[2]), arm64_gas_cond(ops[3]), arm64_gas_is_sreg(ops[0])));
-  return a;
+  a
 }
 
 function arm64_gas_emit_fcmp(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7598,21 +7598,21 @@ function arm64_gas_emit_fcmp(own a: Arm64Asm, mnem: string, ops: string[]): Arm6
     rm = arm64_gas_reg(ops[1]);
   }
   util.push_bytes(a.code, arm64_fcmp([], arm64_gas_reg(ops[0]), rm, opc, arm64_gas_is_sreg(ops[0])));
-  return a;
+  a
 }
 
 function arm64_gas_is_bcond(mnem: string): bool {
   if mnem.len() == 4 && mnem.starts_with("b.") {
     return arm64_gas_cond(slice_unchecked(mnem, 2, 4)) >= 0;
   }
-  return mnem.len() == 3 && mnem[0] == b'b' && arm64_gas_cond(slice_unchecked(mnem, 1, 3)) >= 0;
+  mnem.len() == 3 && mnem[0] == b'b' && arm64_gas_cond(slice_unchecked(mnem, 1, 3)) >= 0
 }
 
 function arm64_gas_bcond_suffix(mnem: string): string {
   if mnem.len() >= 3 && mnem[0] == b'b' && mnem[1] == b'.' {
     return slice_unchecked(mnem, 2, mnem.len()).to_owned();
   }
-  return slice_unchecked(mnem, 1, 3).to_owned();
+  slice_unchecked(mnem, 1, 3).to_owned()
 }
 
 function arm64_gas_emit(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7813,7 +7813,7 @@ function arm64_gas_emit(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64M
   if fam == arm64_fam_fmov() {
     return arm64_gas_emit_fmov(a, ops);
   }
-  return a;
+  a
 }
 
 function arm64_gas_emit_movwide(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7869,7 +7869,7 @@ function arm64_gas_emit_movwide(own a: Arm64Asm, mnem: string, ops: string[]): A
     util.push_bytes(a.code, arm64_movn([], arm64_gas_reg(ops[0]), arm64_gas_imm(ops[1]), nsh, arm64_gas_is_w(ops[0])));
     return a;
   }
-  return a;
+  a
 }
 
 function arm64_gas_emit_addsub(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7924,7 +7924,7 @@ function arm64_gas_emit_addsub(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     return a;
   }
   arm64_push_word(a.code, arm64_addsub_reg_word(is_sub, sets, w, ad, an, am, 0, 0));
-  return a;
+  a
 }
 
 function arm64_gas_emit_ldst(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -7957,7 +7957,7 @@ function arm64_gas_emit_ldst(own a: Arm64Asm, mnem: string, ops: string[], lm: A
     return a;
   }
   util.push_bytes(a.code, arm64_str([], rt, m.base, m.off, arm64_gas_is_w(ops[0])));
-  return a;
+  a
 }
 
 function arm64_gas_emit_shift(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -7986,7 +7986,7 @@ function arm64_gas_emit_shift(own a: Arm64Asm, mnem: string, ops: string[]): Arm
     return a;
   }
   util.push_bytes(a.code, arm64_asrv([], rd, rn, arm64_gas_reg(ops[2]), w));
-  return a;
+  a
 }
 
 function arm64_gas_emit_muldiv(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -8003,7 +8003,7 @@ function arm64_gas_emit_muldiv(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     return a;
   }
   util.push_bytes(a.code, arm64_div_w([], mnem == "sdiv", rd, rn, rm, w));
-  return a;
+  a
 }
 
 function arm64_gas_emit_unscaled(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -8018,7 +8018,7 @@ function arm64_gas_emit_unscaled(own a: Arm64Asm, mnem: string, ops: string[], l
     return a;
   }
   util.push_bytes(a.code, arm64_stur([], arm64_gas_reg(ops[0]), um.base, um.off, arm64_gas_is_w(ops[0])));
-  return a;
+  a
 }
 
 // ld1 to ld4 and st1 to st4 over a list of whole registers, written as
@@ -8034,7 +8034,7 @@ function arm64_structures(mnem: string): i32 {
   if n < 1 || n > 4 {
     return 0;
   }
-  return n;
+  n
 }
 
 struct Arm64VList { first: i32, count: i32, arr: i32 }
@@ -8059,7 +8059,7 @@ function arm64_gas_vlist(tok: string): Arm64VList {
   if n < 0 || m < 0 || arr != arm64_gas_vreg_arrof(last) {
     return none;
   }
-  return Arm64VList { first: n, count: (m - n + 32) % 32 + 1, arr: arr };
+  Arm64VList { first: n, count: (m - n + 32) % 32 + 1, arr: arr }
 }
 
 // The bytes one ld or st of this list moves: 16 a register with Q set, else 8.
@@ -8067,7 +8067,7 @@ function arm64_vlist_bytes(l: Arm64VList): i32 {
   if arm64_gas_arr_q(l.arr) {
     return l.count * 16;
   }
-  return l.count * 8;
+  l.count * 8
 }
 
 // Only the eight vector arrangements fit, so .1q does not. ld2 to ld4
@@ -8076,7 +8076,7 @@ function arm64_vlist_fits(n: i32, l: Arm64VList): bool {
   if l.first < 0 || l.count > 4 || l.arr > 7 {
     return false;
   }
-  return n == 1 || l.count == n && !(arm64_gas_arr_size(l.arr) == 3 && !arm64_gas_arr_q(l.arr));
+  n == 1 || l.count == n && !(arm64_gas_arr_size(l.arr) == 3 && !arm64_gas_arr_q(l.arr))
 }
 
 function arm64_gas_bad_multi(mnem: string, ops: string[], lm: Arm64Mem): string {
@@ -8091,7 +8091,7 @@ function arm64_gas_bad_multi(mnem: string, ops: string[], lm: Arm64Mem): string 
   if ops.len() == 3 && arm64_gas_imm(ops[2]) != arm64_vlist_bytes(l) {
     return arm64_gas_trim(ops[2]);
   }
-  return "";
+  ""
 }
 
 // The opcode field of the multiple-structure class: LD4 0000, LD3 0100,
@@ -8101,7 +8101,7 @@ function arm64_multi_opcode(n: i32, count: i32): i32 {
   if n > 1 {
     return [0, 0, 8, 4, 0][n];
   }
-  return [0, 7, 10, 6, 2][count];
+  [0, 7, 10, 6, 2][count]
 }
 
 function arm64_gas_emit_multi(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -8118,7 +8118,7 @@ function arm64_gas_emit_multi(own a: Arm64Asm, mnem: string, ops: string[], lm: 
     word = word | 0x800000 | 0x1f0000;
   }
   util.push_bytes(a.code, arm64_le32([], word));
-  return a;
+  a
 }
 
 function arm64_gas_emit_vecldst(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -8133,7 +8133,7 @@ function arm64_gas_emit_vecldst(own a: Arm64Asm, mnem: string, ops: string[], lm
     [], 0x0d40c000, arm64_gas_vlist_one(ops[0]),
     arm64_gas_mem_at(ops, 1, lm).base, arm64_gas_arr_size(lc), arm64_gas_arr_q(lc),
   ));
-  return a;
+  a
 }
 
 function arm64_gas_emit_vecmov(own a: Arm64Asm, mnem: string, ops: string[]): Arm64Asm {
@@ -8192,7 +8192,7 @@ function arm64_gas_emit_vecmov(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     [], ubase, arm64_gas_reg(ops[0]),
     arm64_gas_lane_reg(ops[1]), arm64_vec_imm5(usz, arm64_gas_lane_index(ops[1])), !arm64_gas_is_w(ops[0]),
   ));
-  return a;
+  a
 }
 
 function arm64_gas_emit_movi(own a: Arm64Asm, ops: string[]): Arm64Asm {
@@ -8215,20 +8215,20 @@ function arm64_gas_emit_movi(own a: Arm64Asm, ops: string[]): Arm64Asm {
     cmode = mshift / 8 * 2;
   }
   util.push_bytes(a.code, arm64_vecmovi([], arm64_gas_vreg_any(ops[0]), mimm, cmode, arm64_gas_arr_q(mc), false));
-  return a;
+  a
 }
 
 // True for the operands of a load or store that changes its base register:
 // [xn], #imm after the access, or [xn, #imm]! before it.
 function arm64_gas_is_writeback(ops: string[]): bool {
-  return ops.len() == 3 || ops.len() == 2 && arm64_gas_has_bang(ops[1]);
+  ops.len() == 3 || ops.len() == 2 && arm64_gas_has_bang(ops[1])
 }
 
 function arm64_gas_writeback_offset(ops: string[], lm: Arm64Mem): i32 {
   if ops.len() == 3 {
     return arm64_gas_imm(ops[2]);
   }
-  return arm64_gas_mem_at(ops, 1, lm).off;
+  arm64_gas_mem_at(ops, 1, lm).off
 }
 
 // A load or store of a general register that changes its base register.
@@ -8247,7 +8247,7 @@ function arm64_gas_emit_writeback(own a: Arm64Asm, mnem: string, ops: string[], 
       | (arm64_gas_writeback_offset(ops, lm) & 0x1ff) as i64 << 12
       | arm64_gas_mem_at(ops, 1, lm).base as i64 << 5 | arm64_gas_reg(ops[0]) as i64,
   ));
-  return a;
+  a
 }
 
 function arm64_gas_emit_ldst_narrow(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
@@ -8291,7 +8291,7 @@ function arm64_gas_emit_ldst_narrow(own a: Arm64Asm, mnem: string, ops: string[]
   } else {
     util.push_bytes(a.code, arm64_ldrsw([], arm64_gas_reg(ops[0]), bm.base, bm.off));
   }
-  return a;
+  a
 }
 
 function arm64_gas_emit_fmov(own a: Arm64Asm, ops: string[]): Arm64Asm {
@@ -8312,7 +8312,7 @@ function arm64_gas_emit_fmov(own a: Arm64Asm, ops: string[]): Arm64Asm {
   } else {
     util.push_bytes(a.code, arm64_fmov_to_gpr([], arm64_gas_reg(ops[0]), arm64_gas_reg(ops[1])));
   }
-  return a;
+  a
 }
 
 pub struct Arm64GasProg {
@@ -8348,7 +8348,7 @@ pub struct Arm64GasProg {
 }
 
 function arm64_gas_prog_new(): Arm64GasProg {
-  return Arm64GasProg {
+  Arm64GasProg {
     asm: arm64_asm_new(), data: [], ro: [], relro: [], relro_pad: 0, ro_base: -1, code_end: -1,
     dlab_names: [], dlab_offs: [], dlab_sec: [],
     dlab_head: gas.empty_buckets(), dlab_next: [], dlab_tail: gas.empty_buckets(),
@@ -8358,31 +8358,31 @@ function arm64_gas_prog_new(): Arm64GasProg {
     bss_size: 0, bss_names: [], bss_offs: [],
     unknown: [],
     cfi: gas.cfi_new(cfi_profile_arm64()),
-  };
+  }
 }
 
 pub function arm64_eh_frame(p: Arm64GasProg, text_vaddr: i64, eh_vaddr: i64): i32[] {
-  return gas.cfi_eh_frame(p.cfi, cfi_profile_arm64(), text_vaddr, eh_vaddr);
+  gas.cfi_eh_frame(p.cfi, cfi_profile_arm64(), text_vaddr, eh_vaddr)
 }
 
 pub function arm64_debug_frame(p: Arm64GasProg, text_vaddr: i64): i32[] {
-  return gas.cfi_debug_frame(p.cfi, cfi_profile_arm64(), text_vaddr);
+  gas.cfi_debug_frame(p.cfi, cfi_profile_arm64(), text_vaddr)
 }
 
 pub function arm64_eh_frame_darwin(p: Arm64GasProg, text_vaddr: i64, eh_vaddr: i64): i32[] {
-  return gas.cfi_eh_frame(p.cfi, cfi_profile_arm64_darwin(), text_vaddr, eh_vaddr);
+  gas.cfi_eh_frame(p.cfi, cfi_profile_arm64_darwin(), text_vaddr, eh_vaddr)
 }
 
 pub function arm64_eh_frame_darwin_len(p: Arm64GasProg): i32 {
-  return arm64_eh_frame_darwin(p, 0 as i64, 0 as i64).len();
+  arm64_eh_frame_darwin(p, 0 as i64, 0 as i64).len()
 }
 
 pub function arm64_eh_frame_hdr_len(p: Arm64GasProg): i32 {
-  return gas.cfi_eh_frame_hdr_len(p.cfi);
+  gas.cfi_eh_frame_hdr_len(p.cfi)
 }
 
 pub function arm64_eh_frame_hdr(p: Arm64GasProg, text_vaddr: i64, eh_vaddr: i64, hdr_vaddr: i64): i32[] {
-  return gas.cfi_eh_frame_hdr(p.cfi, cfi_profile_arm64(), text_vaddr, eh_vaddr, hdr_vaddr);
+  gas.cfi_eh_frame_hdr(p.cfi, cfi_profile_arm64(), text_vaddr, eh_vaddr, hdr_vaddr)
 }
 
 function arm64_gas_numeric_tok(tok: string): bool {
@@ -8393,7 +8393,7 @@ function arm64_gas_numeric_tok(tok: string): bool {
   if c == 45 || c == 43 {
     return true;
   }
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function arm64_gas_atoi64(tok: string): i64 {
@@ -8438,7 +8438,7 @@ function arm64_gas_atoi64(tok: string): i64 {
   if neg {
     return -v;
   }
-  return v;
+  v
 }
 
 function arm64_gas_is_digits(s: string): bool {
@@ -8452,7 +8452,7 @@ function arm64_gas_is_digits(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function arm64_gas_numref_dir(s: string): Option[i32] {
@@ -8469,7 +8469,7 @@ function arm64_gas_numref_dir(s: string): Option[i32] {
   if last == 102 {
     return Some(1);
   }
-  return Some(0);
+  Some(0)
 }
 
 function arm64_gas_dec(n: i32): string {
@@ -8486,13 +8486,13 @@ function arm64_gas_dec(n: i32): string {
     out = slice_unchecked("0123456789", d, d + 1).to_owned() + out;
     v /= 10;
   }
-  return out;
+  out
 }
 
 struct Arm64NumericLabels { names: string[], counts: i32[] }
 
 function arm64_gas_nl_name(n: string, k: i32): string {
-  return n + "#" + arm64_gas_dec(k);
+  n + "#" + arm64_gas_dec(k)
 }
 
 function arm64_gas_nl_number(s: string): string {
@@ -8500,7 +8500,7 @@ function arm64_gas_nl_number(s: string): string {
   while i + 1 < s.len() && s[i] == b'0' {
     i += 1;
   }
-  return slice_unchecked(s, i, s.len()).to_owned();
+  slice_unchecked(s, i, s.len()).to_owned()
 }
 
 function arm64_gas_nl_index(c: Arm64NumericLabels, n: string): i32 {
@@ -8509,7 +8509,7 @@ function arm64_gas_nl_index(c: Arm64NumericLabels, n: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_nl_define(own c: Arm64NumericLabels, name: string): (Arm64NumericLabels, string) {
@@ -8519,7 +8519,7 @@ function arm64_gas_nl_define(own c: Arm64NumericLabels, name: string): (Arm64Num
     return (Arm64NumericLabels { names: c.names.append(n), counts: c.counts.append(1) }, arm64_gas_nl_name(n, 0));
   }
   let k = c.counts[i];
-  return (Arm64NumericLabels { ...c, counts: c.counts.with(i, k + 1) }, arm64_gas_nl_name(n, k));
+  (Arm64NumericLabels { ...c, counts: c.counts.with(i, k + 1) }, arm64_gas_nl_name(n, k))
 }
 
 function arm64_gas_nl_ref(cnt: Arm64NumericLabels, tok: string): string {
@@ -8539,7 +8539,7 @@ function arm64_gas_nl_ref(cnt: Arm64NumericLabels, tok: string): string {
       return n + "#none";
     }
   }
-  return arm64_gas_nl_name(n, k);
+  arm64_gas_nl_name(n, k)
 }
 
 function arm64_gas_dlabel_idx(p: Arm64GasProg, name: string): i32 {
@@ -8550,7 +8550,7 @@ function arm64_gas_dlabel_idx(p: Arm64GasProg, name: string): i32 {
     }
     i = p.dlab_next[i];
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_dlabel_off(p: Arm64GasProg, name: string): i32 {
@@ -8558,7 +8558,7 @@ function arm64_gas_dlabel_off(p: Arm64GasProg, name: string): i32 {
   if i < 0 {
     return -1;
   }
-  return p.dlab_offs[i];
+  p.dlab_offs[i]
 }
 
 // The active buffer is `data`: .data in sections 0 to 2, read-only data in
@@ -8569,7 +8569,7 @@ function arm64_enter_section(own p: Arm64GasProg, from: i32, to: i32): Arm64GasP
     return p;
   }
   p = arm64_section_swap(p, from);
-  return arm64_section_swap(p, to);
+  arm64_section_swap(p, to)
 }
 
 function arm64_section_swap(own p: Arm64GasProg, sec: i32): Arm64GasProg {
@@ -8580,7 +8580,7 @@ function arm64_section_swap(own p: Arm64GasProg, sec: i32): Arm64GasProg {
   if sec == 4 {
     return Arm64GasProg { ...p, data: p.relro, relro: active };
   }
-  return p;
+  p
 }
 
 // Zero bytes after the read-only region, so that it ends on a page at the
@@ -8613,7 +8613,7 @@ pub function arm64_relro_gap(own p: Arm64GasProg, gap: i32): Arm64GasProg {
       offs = offs.with(i, offs[i] + gap);
     }
   }
-  return Arm64GasProg { ...p, data: data, relro_pad: at + gap, dref_offs: dref_offs, dlab_offs: offs };
+  Arm64GasProg { ...p, data: data, relro_pad: at + gap, dref_offs: dref_offs, dlab_offs: offs }
 }
 
 // The read-only region leads the data segment. Every .data label and word
@@ -8643,14 +8643,14 @@ function arm64_fold_relro(own p: Arm64GasProg): Arm64GasProg {
       offs = offs.with(i, offs[i] + pad);
     }
   }
-  return Arm64GasProg { ...p, data: data, relro: [], relro_pad: pad, dref_offs: dref_offs, dref_syms: dref_syms, rref_offs: [], rref_syms: [], dlab_offs: offs };
+  Arm64GasProg { ...p, data: data, relro: [], relro_pad: pad, dref_offs: dref_offs, dref_syms: dref_syms, rref_offs: [], rref_syms: [], dlab_offs: offs }
 }
 
 pub function arm64_code_len(p: Arm64GasProg): i32 {
   if p.code_end >= 0 {
     return p.code_end;
   }
-  return p.asm.text.len();
+  p.asm.text.len()
 }
 
 function arm64_gas_dlabel(own p: Arm64GasProg, name: string, off: i32, sec: i32): Arm64GasProg {
@@ -8675,7 +8675,7 @@ function arm64_gas_dlabel(own p: Arm64GasProg, name: string, off: i32, sec: i32)
   let tail = p.dlab_tail;
   p = Arm64GasProg { ...p, dlab_tail: [] };
   tail = tail.with(b, at);
-  return Arm64GasProg { ...p, dlab_tail: tail };
+  Arm64GasProg { ...p, dlab_tail: tail }
 }
 
 function arm64_gas_strip_at(tok: string): string {
@@ -8684,20 +8684,20 @@ function arm64_gas_strip_at(tok: string): string {
   if at >= 0 {
     s = slice_unchecked(s, 0, at).to_owned();
   }
-  return arm64_gas_trim(s);
+  arm64_gas_trim(s)
 }
 
 function arm64_gas_has_page_off(rest: string): bool {
-  return util.index_of_sub(rest, "@PAGEOFF") >= 0 || util.index_of_sub(rest, ":lo12:") >= 0;
+  util.index_of_sub(rest, "@PAGEOFF") >= 0 || util.index_of_sub(rest, ":lo12:") >= 0
 }
 
 function arm64_gas_data_gp(tok: string): bool {
-  return arm64_gas_reg(tok) >= 0 && (tok.starts_with("x") || tok.starts_with("w") || tok == "fp" || tok == "lr");
+  arm64_gas_reg(tok) >= 0 && (tok.starts_with("x") || tok.starts_with("w") || tok == "fp" || tok == "lr")
 }
 
 function arm64_gas_page_base(tok: string): bool {
   let r = arm64_gas_reg(tok);
-  return tok == "sp" || r >= 0 && r < 31 && (tok.starts_with("x") || tok == "fp" || tok == "lr");
+  tok == "sp" || r >= 0 && r < 31 && (tok.starts_with("x") || tok == "fp" || tok == "lr")
 }
 
 // ADD immediate uses register 31 for the stack pointer. A zero register
@@ -8707,7 +8707,7 @@ function arm64_gas_page_add_reg(tok: string): i32 {
     return 31;
   }
   let r = arm64_gas_reg(tok);
-  return if arm64_gas_data_gp(tok) && r < 31 { r } else { -1 };
+  if arm64_gas_data_gp(tok) && r < 31 { r } else { -1 }
 }
 
 function arm64_gas_page_add_symbol(ops: string[]): string {
@@ -8721,7 +8721,7 @@ function arm64_gas_page_add_symbol(ops: string[]): string {
   if tok.ends_with("@PAGEOFF") {
     return arm64_gas_strip_at(tok);
   }
-  return "";
+  ""
 }
 
 function arm64_gas_page_load_symbol(ops: string[]): string {
@@ -8739,7 +8739,7 @@ function arm64_gas_page_load_symbol(ops: string[]): string {
   if !arm64_gas_data_gp(arm64_gas_trim(ops[0])) || !arm64_gas_page_base(arm64_gas_trim(parts[0])) {
     return "";
   }
-  return arm64_gas_strip_lo12(arm64_gas_strip_at(parts[1]));
+  arm64_gas_strip_lo12(arm64_gas_strip_at(parts[1]))
 }
 
 // Fixup kind 1 is a 64-bit load and kind 4 a 32-bit load of a page offset.
@@ -8747,7 +8747,7 @@ function arm64_ldr_page_kind(dest: string): i32 {
   if arm64_gas_is_w(dest) {
     return 4;
   }
-  return 1;
+  1
 }
 
 // The access size a page-offset fixup scales by: 1 for an add.
@@ -8758,7 +8758,7 @@ function arm64_page_scale(kind: i32): i32 {
   if kind == 4 {
     return 4;
   }
-  return 1;
+  1
 }
 
 function arm64_gas_strip_lo12(tok: string): string {
@@ -8767,7 +8767,7 @@ function arm64_gas_strip_lo12(tok: string): string {
   if at >= 0 {
     s = slice_unchecked(s, at + 6, s.len()).to_owned();
   }
-  return arm64_gas_trim(s);
+  arm64_gas_trim(s)
 }
 
 function arm64_gas_word_at(data: i32[], off: i32): i64 {
@@ -8775,7 +8775,7 @@ function arm64_gas_word_at(data: i32[], off: i32): i64 {
   for b in 0..8 {
     v |= (data[off + b] & 255) as i64 << b * 8;
   }
-  return v;
+  v
 }
 
 function arm64_gas_data_le(own p: Arm64GasProg, v: i64, n: i32): Arm64GasProg {
@@ -8784,7 +8784,7 @@ function arm64_gas_data_le(own p: Arm64GasProg, v: i64, n: i32): Arm64GasProg {
     p = Arm64GasProg { ...p, data: p.data.append((v >> i * 8 & 255) as i32) };
     i += 1;
   }
-  return p;
+  p
 }
 
 function arm64_gas_data_asciz(own p: Arm64GasProg, line: string): Arm64GasProg {
@@ -8805,7 +8805,7 @@ function arm64_gas_data_asciz(own p: Arm64GasProg, line: string): Arm64GasProg {
     i += 1;
   }
   p = Arm64GasProg { ...p, data: p.data.append(0) };
-  return p;
+  p
 }
 
 function arm64_gas_label_colon(line: string): i32 {
@@ -8821,7 +8821,7 @@ function arm64_gas_label_colon(line: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_line_cut(src: string, pos: i32): i32 {
@@ -8854,7 +8854,7 @@ function arm64_gas_line_cut(src: string, pos: i32): i32 {
       i += 1;
     }
   }
-  return n;
+  n
 }
 
 function arm64_gas_line_end(src: string, from: i32): i32 {
@@ -8863,7 +8863,7 @@ function arm64_gas_line_end(src: string, from: i32): i32 {
   while i < n && src[i] != b'\n' {
     i += 1;
   }
-  return i;
+  i
 }
 
 function arm64_gas_data_ascii(own p: Arm64GasProg, line: string): Arm64GasProg {
@@ -8900,7 +8900,7 @@ function arm64_gas_data_ascii(own p: Arm64GasProg, line: string): Arm64GasProg {
     p = Arm64GasProg { ...p, data: p.data.append(c & 255) };
     i += 1;
   }
-  return p;
+  p
 }
 
 // arm64_gas_alignment is the byte alignment a directive asks for, or 0 when
@@ -8928,14 +8928,14 @@ function arm64_gas_alignment(line: string): i32 {
   for k in 0..n {
     a *= 2;
   }
-  return a;
+  a
 }
 
 function arm64_gas_data_align(own p: Arm64GasProg, a: i32): Arm64GasProg {
   while p.data.len() % a != 0 {
     p = Arm64GasProg { ...p, data: p.data.append(0) };
   }
-  return p;
+  p
 }
 
 function arm64_gas_bss_directive(own p: Arm64GasProg, line: string): Arm64GasProg {
@@ -8965,7 +8965,7 @@ function arm64_gas_bss_directive(own p: Arm64GasProg, line: string): Arm64GasPro
     }
     return p;
   }
-  return p;
+  p
 }
 
 function arm64_gas_bss_off(p: Arm64GasProg, name: string): i32 {
@@ -8974,7 +8974,7 @@ function arm64_gas_bss_off(p: Arm64GasProg, name: string): i32 {
       return p.bss_offs[i];
     }
   }
-  return -1;
+  -1
 }
 
 function arm64_gas_data_directive(own p: Arm64GasProg, line: string, sec: i32): Arm64GasProg {
@@ -9004,7 +9004,7 @@ function arm64_gas_data_directive(own p: Arm64GasProg, line: string, sec: i32): 
   if line.starts_with(".align") || line.starts_with(".p2align") || line.starts_with(".balign") {
     return arm64_gas_data_align_directive(p, line);
   }
-  return p;
+  p
 }
 
 function arm64_gas_data_align_directive(own p: Arm64GasProg, line: string): Arm64GasProg {
@@ -9015,7 +9015,7 @@ function arm64_gas_data_align_directive(own p: Arm64GasProg, line: string): Arm6
   if a == 0 {
     return Arm64GasProg { ...p, unknown: p.unknown.append(line + ": alignment too large") };
   }
-  return arm64_gas_data_align(p, a);
+  arm64_gas_data_align(p, a)
 }
 
 // A symbol word is a fixup into its section. Read-only data takes none. The
@@ -9040,7 +9040,7 @@ function arm64_gas_sym_word(own p: Arm64GasProg, tok: string, sec: i32): Arm64Ga
   } else {
     p = Arm64GasProg { ...p, dref_offs: p.dref_offs.append(p.data.len()), dref_syms: p.dref_syms.append(sym) };
   }
-  return arm64_gas_data_le(p, addend, 8);
+  arm64_gas_data_le(p, addend, 8)
 }
 
 function arm64_gas_decimal_tok(tok: string): bool {
@@ -9049,7 +9049,7 @@ function arm64_gas_decimal_tok(tok: string): bool {
       return false;
     }
   }
-  return tok.len() > 0;
+  tok.len() > 0
 }
 
 // Sections 0 to 4 are text, .data, .bss, .rodata and .data.rel.ro, with the
@@ -9067,7 +9067,7 @@ function arm64_section_kind(line: string): i32 {
   if util.contains(line, "__DATA") || util.contains(line, ".data") {
     return 1;
   }
-  return 0;
+  0
 }
 
 // The sections whose bytes the data directives fill.
@@ -9086,7 +9086,7 @@ function arm64_gas_text_directive(code: usize, line: string, origin: i32): strin
       arm64_push_word(code, arm64_gas_atoi64(v));
     }
   }
-  return "";
+  ""
 }
 
 function arm64_gas_text_align(code: usize, a: i32, origin: i32, line: string): string {
@@ -9099,7 +9099,7 @@ function arm64_gas_text_align(code: usize, a: i32, origin: i32, line: string): s
   while (origin + buf_len(code)) % a != 0 {
     arm64_push_word(code, arm64_nop_word());
   }
-  return "";
+  ""
 }
 
 function arm64_gas_data_width(line: string): i32 {
@@ -9112,7 +9112,7 @@ function arm64_gas_data_width(line: string): i32 {
   if line.starts_with(".byte") {
     return 1;
   }
-  return 0;
+  0
 }
 
 function arm64_gas_values(line: string): string[] {
@@ -9120,11 +9120,11 @@ function arm64_gas_values(line: string): string[] {
   while start < line.len() && line[start] != b' ' && line[start] != b'\t' {
     start += 1;
   }
-  return arm64_gas_operands(slice_unchecked(line, start, line.len()));
+  arm64_gas_operands(slice_unchecked(line, start, line.len()))
 }
 
 function arm64_lit_reach(): i32 {
-  return 1048572;
+  1048572
 }
 
 function arm64_lit_pool_far(p: Arm64GasProg, code_len: i32): i32 {
@@ -9135,7 +9135,7 @@ function arm64_lit_pool_far(p: Arm64GasProg, code_len: i32): i32 {
       worst = d;
     }
   }
-  return worst;
+  worst
 }
 
 // The pool stores a little-endian quad. W and S loads read its low word.
@@ -9151,7 +9151,7 @@ function arm64_gas_literal_word(reg: string): Option[i64] {
   if arm64_gas_is_d(reg) || arm64_gas_is_sreg(reg) {
     word |= 0x04000000;
   }
-  return Some(word);
+  Some(word)
 }
 
 function arm64_gas_literal_value(operand: string): Option[i64] {
@@ -9169,7 +9169,7 @@ function arm64_gas_literal_value(operand: string): Option[i64] {
   let Ok(value) = u64.from_radix(slice_unchecked(s, digits, s.len()), if hex { 16 } else { 10 }) else {
     return None;
   };
-  return Some((if negative { 0u64 - value } else { value }) as i64);
+  Some((if negative { 0u64 - value } else { value }) as i64)
 }
 
 function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
@@ -9186,11 +9186,11 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
     arm64_push_word(aw.code, p.lit_vals[i]);
     arm64_push_word(aw.code, p.lit_vals[i] >> 32);
   }
-  return aw;
+  aw
 }
 
 pub function arm64_gas_program(src: string): Arm64GasProg {
-  return arm64_gas_program_words(src, [], -1);
+  arm64_gas_program_words(src, [], -1)
 }
 
 // A label before the colon, in the section the line is in; numeric labels
@@ -9207,7 +9207,7 @@ function arm64_gas_label_line(own p: Arm64GasProg, own a: Arm64Asm, section: i32
     p = Arm64GasProg { ...p, bss_names: p.bss_names.append(before + "") };
     return (Arm64GasProg { ...p, bss_offs: p.bss_offs.append(p.bss_size) }, a);
   }
-  return (p, arm64_asm_label(a, before));
+  (p, arm64_asm_label(a, before))
 }
 
 // The operand faults of one instruction line, in the order they are reported.
@@ -9221,7 +9221,7 @@ function arm64_gas_line_faults(mnem: string, ops: string[], lmem: Arm64Mem): str
   for fault in arm64_gas_form_faults(mnem, ops, lmem) {
     out = out.append(fault);
   }
-  return out;
+  out
 }
 
 // The fewest operands a mnemonic takes. The vector families check their own
@@ -9279,7 +9279,7 @@ function arm64_gas_min_ops(mnem: string): i32 {
   if fam == arm64_fam_bitfield() || fam == arm64_fam_bfx() || fam == arm64_fam_fp4() || fam == arm64_fam_fpcond() {
     return 4;
   }
-  return 0;
+  0
 }
 
 // Whether `tok` is a float register: b, h, s, d or q and a number.
@@ -9288,7 +9288,7 @@ function arm64_gas_is_scalar_fp(tok: string): bool {
   if t.len() < 2 || t[0] != b'd' && t[0] != b's' && t[0] != b'q' && t[0] != b'h' && t[0] != b'b' {
     return false;
   }
-  return arm64_gas_field_number(t, 1, t.len(), 31) >= 0;
+  arm64_gas_field_number(t, 1, t.len(), 31) >= 0
 }
 
 // Whether the address `op` has a float register as its base or its offset.
@@ -9302,7 +9302,7 @@ function arm64_gas_address_has_fp(op: string): bool {
       start = i + 1;
     }
   }
-  return false;
+  false
 }
 
 // The first operand of `mnem` from which each register is an integer register,
@@ -9313,7 +9313,7 @@ function arm64_gas_integer_from(mnem: string, ops: string[]): i32 {
     return 0;
   }
   let one = (mnem == "dup" || mnem == "ins") && arm64_gas_is_vecarr(ops[0]);
-  return if one { 1 } else { -1 };
+  if one { 1 } else { -1 }
 }
 
 // The operand of a conversion or an fmov that has the wrong register class.
@@ -9330,7 +9330,7 @@ function arm64_gas_bad_convert_token(mnem: string, ops: string[]): string {
     return "";
   }
   let mixed = arm64_gas_is_scalar_fp(ops[0]) && arm64_gas_is_scalar_fp(ops[1]) && arm64_gas_fp_ldst_size(ops[0]) != arm64_gas_fp_ldst_size(ops[1]);
-  return if to && from || mixed { ops[1] } else { "" };
+  if to && from || mixed { ops[1] } else { "" }
 }
 
 // The first operand that names a register of the wrong class, or "".
@@ -9346,7 +9346,7 @@ function arm64_gas_bad_class_token(mnem: string, ops: string[], lmem: Arm64Mem):
       }
     }
   }
-  return arm64_gas_bad_convert_token(mnem, ops);
+  arm64_gas_bad_convert_token(mnem, ops)
 }
 
 function arm64_gas_token_faults(mnem: string, ops: string[], lmem: Arm64Mem): string[] {
@@ -9371,7 +9371,7 @@ function arm64_gas_token_faults(mnem: string, ops: string[], lmem: Arm64Mem): st
   if badext.len() > 0 {
     out = out.append(mnem + ":" + badext);
   }
-  return out;
+  out
 }
 
 function arm64_gas_form_faults(mnem: string, ops: string[], lmem: Arm64Mem): string[] {
@@ -9395,7 +9395,7 @@ function arm64_gas_form_faults(mnem: string, ops: string[], lmem: Arm64Mem): str
   if arm64_gas_movwide_out_of_range(mnem, ops) {
     out = out.append(mnem + ":imm16");
   }
-  return out;
+  out
 }
 
 // and, orr and eor with an immediate third operand: the word goes into
@@ -9418,7 +9418,7 @@ function arm64_gas_logical_imm(own p: Arm64GasProg, a: Arm64Asm, mnem: string, o
     arm64_push_word(a.code, arm64_logical_imm_word(opc, w, arm64_gas_page_add_reg(ops[0]), arm64_gas_reg(ops[1]), imm));
     return (p, true);
   }
-  return (Arm64GasProg { ...p, unknown: p.unknown.append(mnem + "#") }, true);
+  (Arm64GasProg { ...p, unknown: p.unknown.append(mnem + "#") }, true)
 }
 
 // The system instructions and the mrs and msr forms. The flag says whether
@@ -9442,7 +9442,7 @@ function arm64_gas_sysreg_line(own p: Arm64GasProg, a: Arm64Asm, mnem: string, o
   if mnem != "msr" {
     return (p, false);
   }
-  return (arm64_gas_msr_line(p, a, ops, rest), true);
+  (arm64_gas_msr_line(p, a, ops, rest), true)
 }
 
 // irg, stg and stzg with registers x0 to x30. A store takes the post-index
@@ -9456,13 +9456,13 @@ function arm64_gas_memtag_line(own p: Arm64GasProg, a: Arm64Asm, mnem: string, o
     return (Arm64GasProg { ...p, unknown: p.unknown.append(mnem + ":" + rest) }, true);
   }
   arm64_push_word(a.code, word);
-  return (p, true);
+  (p, true)
 }
 
 function arm64_memtag_reg(tok: string): i32 {
   let t = arm64_gas_trim(tok);
   let r = arm64_gas_reg(t);
-  return if t.starts_with("x") && r >= 0 && r < 31 { r } else { -1 };
+  if t.starts_with("x") && r >= 0 && r < 31 { r } else { -1 }
 }
 
 function arm64_memtag_word(mnem: string, ops: string[]): i64 {
@@ -9484,7 +9484,7 @@ function arm64_memtag_word(mnem: string, ops: string[]): i64 {
   let rt = arm64_memtag_reg(ops[0]);
   let rn = arm64_memtag_reg(arm64_gas_trim_span(base, 1, base.len() - 1));
   let opc: i64 = if mnem == "stzg" { 0xd9601400 } else { 0xd9201400 };
-  return if rt < 0 || rn < 0 { -1i64 } else { opc | rn as i64 << 5 | rt as i64 };
+  if rt < 0 || rn < 0 { -1i64 } else { opc | rn as i64 << 5 | rt as i64 }
 }
 
 // msr to a PSTATE field by immediate, or to a system register from a register.
@@ -9503,7 +9503,7 @@ function arm64_gas_msr_line(own p: Arm64GasProg, a: Arm64Asm, ops: string[], res
     return Arm64GasProg { ...p, unknown: p.unknown.append("msr:" + rest) };
   }
   util.push_bytes(a.code, arm64_msr([], arm64_gas_reg(ops[1]), arm64_gas_trim(ops[0])));
-  return p;
+  p
 }
 
 function arm64_gas_branch_fault(fam: i32, ops: string[]): string {
@@ -9522,12 +9522,12 @@ function arm64_gas_branch_fault(fam: i32, ops: string[]): string {
       return "bit";
     }
   }
-  return "";
+  ""
 }
 
 // A branch of any family, its target a numeric or named label.
 function arm64_gas_branch_line(own a: Arm64Asm, nl_cnt: Arm64NumericLabels, mnem: string, ops: string[]): Arm64Asm {
-  return match mnem {
+  match mnem {
     "b" => arm64_asm_b(a, arm64_gas_nl_ref(nl_cnt, ops[0])),
     "bl" => arm64_asm_bl(a, arm64_gas_nl_ref(nl_cnt, ops[0])),
     "cbz" => arm64_asm_cbz(a, arm64_gas_reg(ops[0]), arm64_gas_nl_ref(nl_cnt, ops[1]), arm64_gas_is_w(ops[0])),
@@ -9535,7 +9535,7 @@ function arm64_gas_branch_line(own a: Arm64Asm, nl_cnt: Arm64NumericLabels, mnem
     "tbz" => arm64_asm_tbz(a, arm64_gas_reg(ops[0]), arm64_gas_small_imm(ops[1]), arm64_gas_nl_ref(nl_cnt, ops[2])),
     "tbnz" => arm64_asm_tbnz(a, arm64_gas_reg(ops[0]), arm64_gas_small_imm(ops[1]), arm64_gas_nl_ref(nl_cnt, ops[2])),
     _ => arm64_asm_bcond(a, arm64_gas_cond(arm64_gas_bcond_suffix(mnem)), arm64_gas_nl_ref(nl_cnt, ops[0])),
-  };
+  }
 }
 
 // A conditional branch reaches 1 MiB. A forward one whose target is farther is
@@ -9550,7 +9550,7 @@ pub function arm64_gas_program_words(src: string, words: u8[], origin: i32): Arm
     }
     p = arm64_gas_program_pass(src, words, origin, true, far);
   }
-  return p;
+  p
 }
 
 function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bool, far: i32[]): Arm64GasProg {
@@ -9860,7 +9860,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   for oi in 0..a.oor.len() {
     p = Arm64GasProg { ...p, unknown: p.unknown.append("branch out of range: " + a.oor[oi]) };
   }
-  return Arm64GasProg { ...p, asm: a, cfi: cfi, pf_sites: pf_sites, pf_syms: pf_syms, pf_kinds: pf_kinds };
+  Arm64GasProg { ...p, asm: a, cfi: cfi, pf_sites: pf_sites, pf_syms: pf_syms, pf_kinds: pf_kinds }
 }
 
 struct Arm64SymAddr { found: bool, addr: i64 }
@@ -9881,7 +9881,7 @@ function arm64_gas_sym_addr(p: Arm64GasProg, aw: Arm64Asm, name: string, text_va
   if toff >= 0 {
     return Arm64SymAddr { found: true, addr: text_vaddr + toff as i64 };
   }
-  return Arm64SymAddr { found: image_header != 0 && name == "__mh_execute_header", addr: image_header };
+  Arm64SymAddr { found: image_header != 0 && name == "__mh_execute_header", addr: image_header }
 }
 
 pub function arm64_symbol_addr(p: Arm64GasProg, name: string, text_vaddr: i64, data_vaddr: i64): i64 {
@@ -9889,7 +9889,7 @@ pub function arm64_symbol_addr(p: Arm64GasProg, name: string, text_vaddr: i64, d
   if !res.found {
     return -1i64;
   }
-  return res.addr;
+  res.addr
 }
 
 pub function arm64_gas_rebase_offs(p: Arm64GasProg): i32[] {
@@ -9905,21 +9905,21 @@ pub function arm64_gas_rebase_offs(p: Arm64GasProg): i32[] {
       out = out.append(off);
     }
   }
-  return out;
+  out
 }
 
 // Tells if a symbol that the program does not define can be one of a dylib:
 // a C name with `_` before it, and not a name of the Fern runtime.
 function arm64_import_sym(name: string): bool {
-  return name.len() > 1 && name[0] == b'_' && !name.starts_with("__fern") && !name.starts_with("__fn_");
+  name.len() > 1 && name[0] == b'_' && !name.starts_with("__fern") && !name.starts_with("__fn_")
 }
 
 pub function arm64_gas_link(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: i64): Arm64GasProg {
-  return arm64_gas_link_image(p, text_vaddr, data_vaddr, 0i64);
+  arm64_gas_link_image(p, text_vaddr, data_vaddr, 0i64)
 }
 
 pub function arm64_gas_link_macho(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: i64): Arm64GasProg {
-  return arm64_gas_link_image(p, text_vaddr, data_vaddr, macho_base_vaddr());
+  arm64_gas_link_image(p, text_vaddr, data_vaddr, macho_base_vaddr())
 }
 
 function arm64_gas_link_image(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: i64, image_header: i64): Arm64GasProg {
@@ -9977,18 +9977,18 @@ function arm64_gas_link_image(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: 
   p = Arm64GasProg { ...p, data: dat };
   aw = Arm64Asm { ...aw, text: code };
   p = Arm64GasProg { ...p, asm: aw };
-  return p;
+  p
 }
 
 function arm64_gas_assemble(src: string): Arm64Asm {
-  return arm64_gas_program(src).asm;
+  arm64_gas_program(src).asm
 }
 
 function macho_le64(buf: i32[], v: i64): i32[] {
   for b in 0..8 {
     buf = buf.append((v >> b * 8 & 255) as i32);
   }
-  return buf;
+  buf
 }
 
 function macho_be32(buf: i32[], v: i32): i32[] {
@@ -9996,7 +9996,7 @@ function macho_be32(buf: i32[], v: i32): i32[] {
   buf = buf.append(v >> 16 & 255);
   buf = buf.append(v >> 8 & 255);
   buf = buf.append(v & 255);
-  return buf;
+  buf
 }
 
 function macho_be32w(buf: i32[], v: i64): i32[] {
@@ -10004,7 +10004,7 @@ function macho_be32w(buf: i32[], v: i64): i32[] {
   buf = buf.append((v >> 16 & 255) as i32);
   buf = buf.append((v >> 8 & 255) as i32);
   buf = buf.append((v & 255) as i32);
-  return buf;
+  buf
 }
 
 function macho_be64(buf: i32[], v: i64): i32[] {
@@ -10013,7 +10013,7 @@ function macho_be64(buf: i32[], v: i64): i32[] {
     buf = buf.append((v >> b * 8 & 255) as i32);
     b -= 1;
   }
-  return buf;
+  buf
 }
 
 function macho_name16(buf: i32[], s: string): i32[] {
@@ -10026,41 +10026,41 @@ function macho_name16(buf: i32[], s: string): i32[] {
     buf = buf.append(0);
     i += 1;
   }
-  return buf;
+  buf
 }
 
 function macho_zeros(buf: i32[], n: i32): i32[] {
   for i in 0..n {
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 function macho_pad_to(buf: i32[], n: i32): i32[] {
   while buf.len() < n {
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 function macho_page_size(): i32 {
-  return 16384;
+  16384
 }
 
 function macho_base_vaddr(): i64 {
-  return 0x100000000;
+  0x100000000
 }
 
 function macho_align_up(n: i32, a: i32): i32 {
-  return n + a - 1 & -a;
+  n + a - 1 & -a
 }
 
 function macho_dylinker_path(): string {
-  return "/usr/lib/dyld";
+  "/usr/lib/dyld"
 }
 
 function macho_libsystem_path(): string {
-  return "/usr/lib/libSystem.B.dylib";
+  "/usr/lib/libSystem.B.dylib"
 }
 
 // The dylibs that an executable loads, libSystem first, so dylib k has
@@ -10070,18 +10070,18 @@ function macho_libsystem_path(): string {
 pub struct MachoImports { dylibs: string[], slots: i32[], ords: i32[], weak: bool[] }
 
 pub function macho_no_imports(): MachoImports {
-  return MachoImports { dylibs: [macho_libsystem_path()], slots: [], ords: [], weak: [] };
+  MachoImports { dylibs: [macho_libsystem_path()], slots: [], ords: [], weak: [] }
 }
 
 function macho_lcstr_fixed_len(cmd: i32): i32 {
   if cmd == 12 {
     return 24;
   }
-  return 12;
+  12
 }
 
 function macho_lcstr_cmd_len(cmd: i32, path: string): i32 {
-  return macho_align_up(macho_lcstr_fixed_len(cmd) + path.len() + 1, 8);
+  macho_align_up(macho_lcstr_fixed_len(cmd) + path.len() + 1, 8)
 }
 
 function macho_load_cmds_len(has_data: bool, has_eh: bool, has_const: bool, dwarf: bool, dylibs: string[]): i32 {
@@ -10105,22 +10105,22 @@ function macho_load_cmds_len(has_data: bool, has_eh: bool, has_const: bool, dwar
   }
   n = n + 24 + 16;
   n += 48;
-  return n;
+  n
 }
 
 function macho_text_off(has_data: bool, has_eh: bool, dwarf: bool, dylibs: string[]): i32 {
-  return 32 + macho_load_cmds_len(has_data, has_eh, true, true, dylibs);
+  32 + macho_load_cmds_len(has_data, has_eh, true, true, dylibs)
 }
 
 function macho_dwarf_sects(): string[] {
-  return ["__debug_abbrev", "__debug_info", "__debug_line", "__debug_loc", "__debug_ranges"];
+  ["__debug_abbrev", "__debug_info", "__debug_line", "__debug_loc", "__debug_ranges"]
 }
 
 function macho_eh_off(text_len: i32, has_data: bool, has_eh: bool, dwarf: bool, dylibs: string[]): i32 {
   if !has_eh {
     return 0;
   }
-  return macho_align_up(macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len, 8);
+  macho_align_up(macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len, 8)
 }
 
 function macho_text_end(text_len: i32, eh_len: i32, has_data: bool, dwarf: bool, dylibs: string[]): i32 {
@@ -10128,34 +10128,34 @@ function macho_text_end(text_len: i32, eh_len: i32, has_data: bool, dwarf: bool,
   if has_eh {
     return macho_eh_off(text_len, has_data, has_eh, dwarf, dylibs) + eh_len;
   }
-  return macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len;
+  macho_text_off(has_data, has_eh, dwarf, dylibs) + text_len
 }
 
 function macho_needs_data(data_len: i32, bss: i32): bool {
-  return data_len > 0 || bss > 0;
+  data_len > 0 || bss > 0
 }
 
 pub function macho_text_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_text_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
+  macho_text_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs)
 }
 
 pub function macho_text_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: bool, dylibs: string[]): i64 {
-  return macho_base_vaddr() + macho_text_off(macho_needs_data(data_len, bss), eh_len > 0, dwarf, dylibs) as i64;
+  macho_base_vaddr() + macho_text_off(macho_needs_data(data_len, bss), eh_len > 0, dwarf, dylibs) as i64
 }
 
 pub function macho_eh_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_eh_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
+  macho_eh_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs)
 }
 
 pub function macho_eh_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: bool, dylibs: string[]): i64 {
   if eh_len <= 0 {
     return 0 as i64;
   }
-  return macho_base_vaddr() + macho_eh_off(text_len, macho_needs_data(data_len, bss), true, dwarf, dylibs) as i64;
+  macho_base_vaddr() + macho_eh_off(text_len, macho_needs_data(data_len, bss), true, dwarf, dylibs) as i64
 }
 
 pub function macho_data_vaddr(text_len: i32, eh_len: i32, data_len: i32, bss: i32): i64 {
-  return macho_data_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs);
+  macho_data_vaddr_dw(text_len, eh_len, data_len, bss, false, macho_no_imports().dylibs)
 }
 
 pub function macho_data_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss: i32, dwarf: bool, dylibs: string[]): i64 {
@@ -10163,7 +10163,7 @@ pub function macho_data_vaddr_dw(text_len: i32, eh_len: i32, data_len: i32, bss:
     return 0;
   }
   let text_vmsize = macho_align_up(macho_text_end(text_len, eh_len, true, dwarf, dylibs), macho_page_size());
-  return macho_base_vaddr() + text_vmsize as i64;
+  macho_base_vaddr() + text_vmsize as i64
 }
 
 function macho_seg(buf: i32[], name: string, vmaddr: i64, vmsize: i64, fileoff: i64, filesize: i64, maxprot: i32, initprot: i32, nsects: i32): i32[] {
@@ -10178,7 +10178,7 @@ function macho_seg(buf: i32[], name: string, vmaddr: i64, vmsize: i64, fileoff: 
   buf = util.le32(buf, initprot);
   buf = util.le32(buf, nsects);
   buf = util.le32(buf, 0);
-  return buf;
+  buf
 }
 
 function macho_sect(buf: i32[], sect: string, seg: string, addr: i64, size: i32, offset: i32, align: i32, flags: i64): i32[] {
@@ -10194,7 +10194,7 @@ function macho_sect(buf: i32[], sect: string, seg: string, addr: i64, size: i32,
   buf = util.le32(buf, 0);
   buf = util.le32(buf, 0);
   buf = util.le32(buf, 0);
-  return buf;
+  buf
 }
 
 function macho_lcstr(buf: i32[], cmd: i32, path: string): i32[] {
@@ -10211,7 +10211,7 @@ function macho_lcstr(buf: i32[], cmd: i32, path: string): i32[] {
   for i in 0..path.len() {
     buf = buf.append(path[i] as i32);
   }
-  return macho_zeros(buf, size - fixed - path.len());
+  macho_zeros(buf, size - fixed - path.len())
 }
 
 function macho_dyld_info(buf: i32[], rebase_off: i32, rebase_size: i32, bind_off: i32, bind_size: i32): i32[] {
@@ -10224,7 +10224,7 @@ function macho_dyld_info(buf: i32[], rebase_off: i32, rebase_size: i32, bind_off
   }
   buf = util.le32(buf, bind_off);
   buf = util.le32(buf, bind_size);
-  return macho_zeros(buf, 24);
+  macho_zeros(buf, 24)
 }
 
 function macho_bind_opcodes(seg_idx: i32, offs: i32[], syms: string[], imp: MachoImports): i32[] {
@@ -10268,7 +10268,7 @@ function macho_bind_opcodes(seg_idx: i32, offs: i32[], syms: string[], imp: Mach
   while buf.len() % 8 != 0 {
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 function macho_uleb(buf: i32[], v: i32): i32[] {
@@ -10277,7 +10277,7 @@ function macho_uleb(buf: i32[], v: i32): i32[] {
     buf = buf.append(n & 127 | 128);
     n >>= 7;
   }
-  return buf.append(n & 127);
+  buf.append(n & 127)
 }
 
 function macho_rebase_opcodes(seg_idx: i32, offs: i32[]): i32[] {
@@ -10294,7 +10294,7 @@ function macho_rebase_opcodes(seg_idx: i32, offs: i32[]): i32[] {
   while buf.len() % 8 != 0 {
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 function macho_symtab(buf: i32[], symoff: i32, nsyms: i32, stroff: i32, strsize: i32): i32[] {
@@ -10303,7 +10303,7 @@ function macho_symtab(buf: i32[], symoff: i32, nsyms: i32, stroff: i32, strsize:
   buf = util.le32(buf, symoff);
   buf = util.le32(buf, nsyms);
   buf = util.le32(buf, stroff);
-  return util.le32(buf, strsize);
+  util.le32(buf, strsize)
 }
 
 function macho_dysymtab(buf: i32[], nlocal: i32): i32[] {
@@ -10311,7 +10311,7 @@ function macho_dysymtab(buf: i32[], nlocal: i32): i32[] {
   buf = util.le32(buf, 80);
   buf = util.le32(buf, 0);
   buf = util.le32(buf, nlocal);
-  return macho_zeros(buf, 64);
+  macho_zeros(buf, 64)
 }
 
 function macho_sym_order(names: string[], offs: i32[]): i32[] {
@@ -10344,7 +10344,7 @@ function macho_sym_order(names: string[], offs: i32[]): i32[] {
     }
     a += 1;
   }
-  return idx;
+  idx
 }
 
 function macho_str_gt(a: string, b: string): bool {
@@ -10355,7 +10355,7 @@ function macho_str_gt(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() > b.len();
+  a.len() > b.len()
 }
 
 function macho_strtab_len(names: string[], idx: i32[]): i32 {
@@ -10366,7 +10366,7 @@ function macho_strtab_len(names: string[], idx: i32[]): i32 {
   for i in idx {
     n = n + names[i].len() + 1;
   }
-  return n;
+  n
 }
 
 function macho_nlists(buf: i32[], names: string[], offs: i32[], idx: i32[], text_vaddr: i64): i32[] {
@@ -10380,7 +10380,7 @@ function macho_nlists(buf: i32[], names: string[], offs: i32[], idx: i32[], text
     buf = macho_le64(buf, text_vaddr + offs[i] as i64);
     strx = strx + names[i].len() + 1;
   }
-  return buf;
+  buf
 }
 
 function macho_strtab(buf: i32[], names: string[], idx: i32[]): i32[] {
@@ -10392,7 +10392,7 @@ function macho_strtab(buf: i32[], names: string[], idx: i32[]): i32[] {
     }
     buf = buf.append(0);
   }
-  return buf;
+  buf
 }
 
 function macho_build_version(buf: i32[]): i32[] {
@@ -10401,14 +10401,14 @@ function macho_build_version(buf: i32[]): i32[] {
   buf = util.le32(buf, 1);
   buf = util.le32(buf, 0x000b0000);
   buf = util.le32(buf, 0x000b0000);
-  return util.le32(buf, 0);
+  util.le32(buf, 0)
 }
 
 function macho_main(buf: i32[], entryoff: i32): i32[] {
   buf = arm64_le32(buf, 0x80000028);
   buf = util.le32(buf, 24);
   buf = macho_le64(buf, entryoff as i64);
-  return macho_le64(buf, 0);
+  macho_le64(buf, 0)
 }
 
 pub function macho_entry_off(a: Arm64Asm): i32 {
@@ -10416,7 +10416,7 @@ pub function macho_entry_off(a: Arm64Asm): i32 {
   if off < 0 {
     return 0;
   }
-  return off;
+  off
 }
 
 function macho_text_seg(buf: i32[], text_vmsize: i32, text_off: i32, code_len: i32, text_len: i32, eh_off: i32, eh_len: i32): i32[] {
@@ -10438,11 +10438,11 @@ function macho_text_seg(buf: i32[], text_vmsize: i32, text_off: i32, code_len: i
   if eh_len > 0 {
     buf = macho_sect(buf, "__eh_frame", "__TEXT", base + eh_off as i64, eh_len, eh_off, 3, 0);
   }
-  return buf;
+  buf
 }
 
 pub function macho_executable(text: u8[], eh: i32[], data: i32[], ident: string, entry_off: i32, bss: i32, rebase_offs: i32[]): i32[] {
-  return macho_executable_binds(text, text.len(), eh, data, ident, entry_off, bss, rebase_offs, [], [], macho_no_imports(), [], [], []);
+  macho_executable_binds(text, text.len(), eh, data, ident, entry_off, bss, rebase_offs, [], [], macho_no_imports(), [], [], [])
 }
 
 pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: i32[], ident: string, entry_off: i32, bss: i32, rebase_offs: i32[], bind_offs: i32[], bind_syms: string[], imp: MachoImports, sym_names: string[], sym_offs: i32[], dwarf: i32[][]): i32[] {
@@ -10586,39 +10586,39 @@ pub function macho_executable_binds(text: u8[], code_len: i32, eh: i32[], data: 
   for b in macsign.adhoc(util.to_u8(buf), code_limit, text_vmsize as i64, ident) {
     buf = buf.append(b as i32);
   }
-  return buf;
+  buf
 }
 
 pub function cfi_profile_arm64(): gas.CfiProfile {
-  return gas.CfiProfile {
+  gas.CfiProfile {
     code_align: 4, data_align: -8, ra_column: 30,
     ptr_enc: 27, ptr_size: 4, fde_align: 4,
     initial: [12, 31, 0],
     reg_names: cfi_arm64_reg_names(),
     reg_nums: cfi_arm64_reg_nums(),
-  };
+  }
 }
 
 pub function cfi_profile_arm64_darwin(): gas.CfiProfile {
-  return gas.CfiProfile {
+  gas.CfiProfile {
     code_align: 1, data_align: -8, ra_column: 30,
     ptr_enc: 16, ptr_size: 8, fde_align: 8,
     initial: [12, 31, 0],
     reg_names: cfi_arm64_reg_names(),
     reg_nums: cfi_arm64_reg_nums(),
-  };
+  }
 }
 
 function cfi_arm64_reg_names(): string[] {
-  return [
+  [
     "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x29", "x30",
     "sp", "fp", "lr",
-  ];
+  ]
 }
 
 function cfi_arm64_reg_nums(): i32[] {
-  return [
+  [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
     31, 29, 30,
-  ];
+  ]
 }

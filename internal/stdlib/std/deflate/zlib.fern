@@ -170,7 +170,7 @@ function filled(n: i32, v: i32): i32[] {
   for i in 0..n {
     out = out.with(i, v);
   }
-  return out;
+  out
 }
 
 // It keeps the branches of tr_static_init() of zlib in their order, to check against it.
@@ -224,7 +224,7 @@ function tables(): Tables {
   for n in 0..D_CODES {
     dcode = dcode.with(n, reverse(n, 5));
   }
-  return Tables {
+  Tables {
     length_code: length_code,
     dist_code: dist_code,
     base_length: base_length,
@@ -237,7 +237,7 @@ function tables(): Tables {
     static_lcode: gen_codes(llen, L_CODES + 1, count),
     static_dlen: filled(D_CODES, 5),
     static_dcode: dcode,
-  };
+  }
 }
 
 function reverse(code: i32, len: i32): i32 {
@@ -247,7 +247,7 @@ function reverse(code: i32, len: i32): i32 {
     res = res << 1 | c & 1;
     c >>= 1;
   }
-  return res;
+  res
 }
 
 // gen_codes: the bit-reversed canonical codes of the lengths in
@@ -267,13 +267,13 @@ function gen_codes(lens: i32[], max_code: i32, bl_count: i32[]): i32[] {
       next = next.with(len, next[len] + 1);
     }
   }
-  return codes;
+  codes
 }
 
 // A stream as deflateInit2(level 6, -15, 8, strategy) leaves it. Call
 // `start` before the first deflate.
 pub function new(): Z {
-  return Z {
+  Z {
     level: 6,
     strategy: 0,
     good: 8,
@@ -313,12 +313,12 @@ pub function new(): Z {
     begun: false,
     adler: 1u32,
     t: tables(),
-  };
+  }
 }
 
 // The good, lazy, nice and chain values of configuration_table.
 function config(level: i32): (i32, i32, i32, i32) {
-  return match level {
+  match level {
     1 => (4, 4, 8, 4),
     2 => (4, 5, 16, 8),
     3 => (4, 6, 32, 32),
@@ -329,7 +329,7 @@ function config(level: i32): (i32, i32, i32, i32) {
     8 => (32, 128, 258, 1024),
     9 => (32, 258, 258, 4096),
     _ => (0, 0, 0, 0),
-  };
+  }
 }
 
 // deflateReset, then deflateParams(level, strategy), as pigz does before
@@ -338,7 +338,7 @@ pub function start(own z: Z, level: i32, strategy: i32): Z {
   let (good, lazy, nice, chain) = config(level);
   let none: u8[] = [];
   let wrap = if z.wrap < 0 { 1 } else { z.wrap };
-  return Z {
+  Z {
     ...clear_hash(init_block(z)),
     level: level,
     strategy: strategy,
@@ -363,19 +363,19 @@ pub function start(own z: Z, level: i32, strategy: i32): Z {
     wrap: wrap,
     begun: false,
     adler: 1u32,
-  };
+  }
 }
 
 // deflateInit2 with windowBits 15 in place of -15: the stream has the
 // header and the trailer of zlib. Call it before `start`.
 pub function zlib(own z: Z): Z {
-  return Z { ...z, wrap: 1 };
+  Z { ...z, wrap: 1 }
 }
 
 // True when the stream has ended and all of its bytes are delivered: the
 // Z_STREAM_END of zlib.
 pub function done(z: Z): bool {
-  return z.finished && z.wrap <= 0 && pending(z) == 0;
+  z.finished && z.wrap <= 0 && pending(z) == 0
 }
 
 function clear_hash(own z: Z): Z {
@@ -383,7 +383,7 @@ function clear_hash(own z: Z): Z {
   for i in 0..HASH_SIZE {
     head = head.with(i, 0);
   }
-  return Z { ...z, head: head };
+  Z { ...z, head: head }
 }
 
 function init_block(own z: Z): Z {
@@ -396,12 +396,12 @@ function init_block(own z: Z): Z {
   for n in 0..D_CODES {
     df = df.with(n, 0);
   }
-  return Z { ...z, lfreq: lf, dfreq: df, sym_next: 0, matches: 0 };
+  Z { ...z, lfreq: lf, dfreq: df, sym_next: 0, matches: 0 }
 }
 
 // The next input: data[from:from + len].
 pub function input(own z: Z, data: u8[], from: i32, len: i32): Z {
-  return Z { ...z, data: data, in_pos: from, in_avail: len };
+  Z { ...z, data: data, in_pos: from, in_avail: len }
 }
 
 // The bytes of the stream so far. The stream keeps counting the pending
@@ -410,17 +410,17 @@ pub function take(own z: Z): (Z, u8[]) {
   let out = z.out;
   let none: u8[] = [];
   let taken = out.len();
-  return (Z { ...z, out: none, delivered: z.delivered - taken }, out);
+  (Z { ...z, out: none, delivered: z.delivered - taken }, out)
 }
 
 // The bits after the last whole byte, as deflatePending gives them.
 pub function pending_bits(z: Z): i32 {
-  return z.bn;
+  z.bn
 }
 
 // deflatePrime: `bits` bits of `value` into the stream.
 pub function prime(own z: Z, bits: i32, value: i32): Z {
-  return drain(put(z, value, bits));
+  drain(put(z, value, bits))
 }
 
 function put(own z: Z, value: i32, bits: i32): Z {
@@ -431,7 +431,7 @@ function put(own z: Z, value: i32, bits: i32): Z {
   }
   let out = z.out;
   out = out.append(bb as u8).append((bb >> 8u64) as u8).append((bb >> 16u64) as u8).append((bb >> 24u64) as u8);
-  return Z { ...z, bb: bb >> 32u64, bn: bn - 32, out: out };
+  Z { ...z, bb: bb >> 32u64, bn: bn - 32, out: out }
 }
 
 // Each whole byte of the bit buffer into `out`, as bi_flush leaves it.
@@ -444,7 +444,7 @@ function drain(own z: Z): Z {
     bb >>= 8u64;
     bn -= 8;
   }
-  return Z { ...z, bb: bb, bn: bn, out: out };
+  Z { ...z, bb: bb, bn: bn, out: out }
 }
 
 // bi_windup: the last bits as a byte.
@@ -453,11 +453,11 @@ function windup(own z: Z): Z {
   if d.bn == 0 {
     return d;
   }
-  return Z { ...d, out: d.out.append(d.bb as u8), bb: 0u64, bn: 0 };
+  Z { ...d, out: d.out.append(d.bb as u8), bb: 0u64, bn: 0 }
 }
 
 function put_short(own z: Z, v: i32): Z {
-  return Z { ...z, out: z.out.append((v & 255) as u8).append((v >> 8 & 255) as u8) };
+  Z { ...z, out: z.out.append((v & 255) as u8).append((v >> 8 & 255) as u8) }
 }
 
 // flush_pending: deliver what the room of the caller allows.
@@ -468,15 +468,15 @@ function flush_pending(own z: Z): Z {
   if len == 0 {
     return d;
   }
-  return Z { ...d, delivered: d.delivered + len, avail: d.avail - len };
+  Z { ...d, delivered: d.delivered + len, avail: d.avail - len }
 }
 
 function pending(z: Z): i32 {
-  return z.out.len() - z.delivered;
+  z.out.len() - z.delivered
 }
 
 function upd(h: i32, c: u8): i32 {
-  return (h << 5 ^ c as i32) & HASH_MASK;
+  (h << 5 ^ c as i32) & HASH_MASK
 }
 
 function slide_hash(own z: Z): Z {
@@ -490,7 +490,7 @@ function slide_hash(own z: Z): Z {
     let m = prev[n];
     prev = prev.with(n, if m >= WSIZE { (m - WSIZE) as u16 } else { 0 });
   }
-  return Z { ...z, head: head, prev: prev };
+  Z { ...z, head: head, prev: prev }
 }
 
 // window[0:n] = window[WSIZE:WSIZE + n].
@@ -500,7 +500,7 @@ function slide_window(own w: u8[], n: i32): u8[] {
     w = w.with(i, w[i + WSIZE]);
     i += 1;
   }
-  return w;
+  w
 }
 
 function copy_into(own w: u8[], at: i32, src: u8[], from: i32, n: i32): u8[] {
@@ -509,7 +509,7 @@ function copy_into(own w: u8[], at: i32, src: u8[], from: i32, n: i32): u8[] {
     w = w.with(at + i, src[from + i]);
     i += 1;
   }
-  return w;
+  w
 }
 
 function append_from(own out: u8[], src: u8[], from: i32, n: i32): u8[] {
@@ -519,7 +519,7 @@ function append_from(own out: u8[], src: u8[], from: i32, n: i32): u8[] {
     out = out.append(src[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The Adler-32 after the next `len` bytes of input, for a zlib stream.
@@ -527,7 +527,7 @@ function checked(z: Z, len: i32): u32 {
   if z.wrap != 1 {
     return z.adler;
   }
-  return adler32_update(z.adler, z.data[z.in_pos:z.in_pos + len]);
+  adler32_update(z.adler, z.data[z.in_pos:z.in_pos + len])
 }
 
 // read_buf into window[at:].
@@ -538,7 +538,7 @@ function read_buf(own z: Z, at: i32, size: i32): (Z, i32) {
   }
   let adler = checked(z, len);
   let w = copy_into(z.window, at, z.data, z.in_pos, len);
-  return (Z { ...z, window: w, adler: adler, in_pos: z.in_pos + len, in_avail: z.in_avail - len }, len);
+  (Z { ...z, window: w, adler: adler, in_pos: z.in_pos + len, in_avail: z.in_avail - len }, len)
 }
 
 function fill_window(own z: Z): Z {
@@ -565,7 +565,7 @@ function fill_window(own z: Z): Z {
       break;
     }
   }
-  return high_water(z);
+  high_water(z)
 }
 
 // The strings that a flush left out of the hash, now that their bytes are
@@ -587,7 +587,7 @@ function insert_pending(own z: Z): Z {
       break;
     }
   }
-  return Z { ...z, window: w, head: head, prev: prev, ins_h: h, insert: insert };
+  Z { ...z, window: w, head: head, prev: prev, ins_h: h, insert: insert }
 }
 
 function high_water(own z: Z): Z {
@@ -609,14 +609,14 @@ function high_water(own z: Z): Z {
     }
     return Z { ...z, window: zeroed(z.window, z.high_water, init), high_water: z.high_water + init };
   }
-  return z;
+  z
 }
 
 function zeroed(own w: u8[], at: i32, n: i32): u8[] {
   for i in at..at + n {
     w = w.with(i, 0 as u8);
   }
-  return w;
+  w
 }
 
 // deflateSetDictionary. A zlib stream takes its dictionary before the
@@ -654,7 +654,7 @@ pub function set_dictionary(own z: Z, dict: u8[], from: i32, len: i32): Z {
     z = fill_window(Z { ...z, window: w, head: head, prev: prev, ins_h: h, strstart: str, lookahead: MIN_MATCH - 1 });
   }
   let strstart = z.strstart + z.lookahead;
-  return Z {
+  Z {
     ...z,
     strstart: strstart,
     block_start: strstart,
@@ -667,14 +667,14 @@ pub function set_dictionary(own z: Z, dict: u8[], from: i32, len: i32): Z {
     in_pos: pos,
     in_avail: avail,
     wrap: wrap,
-  };
+  }
 }
 
 function rank(f: i32): i32 {
   if f > 4 {
     return f * 2 - 9;
   }
-  return f * 2;
+  f * 2
 }
 
 // deflate(strm, flush).
@@ -729,7 +729,7 @@ pub function deflate(own z: Z, flush: i32): Z {
       return Z { ...z, last_flush: -1 };
     }
   }
-  return trailer(z, flush);
+  trailer(z, flush)
 }
 
 // The zlib header: the method, the window and the level flags of zlib.
@@ -744,11 +744,11 @@ function header(own z: Z): Z {
   if z.strstart != 0 {
     out = put_be32(out, z.adler);
   }
-  return Z { ...z, out: out, begun: true, adler: 1u32 };
+  Z { ...z, out: out, begun: true, adler: 1u32 }
 }
 
 function put_be32(own out: u8[], a: u32): u8[] {
-  return out.append((a >> 24u32) as u8).append((a >> 16u32) as u8).append((a >> 8u32) as u8).append(a as u8);
+  out.append((a >> 24u32) as u8).append((a >> 16u32) as u8).append((a >> 8u32) as u8).append(a as u8)
 }
 
 // The zlib trailer after the last block: the Adler-32 of the input, the
@@ -757,7 +757,7 @@ function trailer(own z: Z, flush: i32): Z {
   if flush != FINISH || z.wrap <= 0 {
     return z;
   }
-  return flush_pending(Z { ...z, out: put_be32(z.out, z.adler), wrap: -1 });
+  flush_pending(Z { ...z, out: put_be32(z.out, z.adler), wrap: -1 })
 }
 
 function compress(own z: Z, flush: i32): (Z, i32) {
@@ -773,7 +773,7 @@ function compress(own z: Z, flush: i32): (Z, i32) {
   if z.level <= 3 {
     return deflate_lz(z, flush, true);
   }
-  return deflate_lz(z, flush, false);
+  deflate_lz(z, flush, false)
 }
 
 // _tr_stored_block of window[from:from + len] into the pending bytes.
@@ -783,7 +783,7 @@ function stored_block(own z: Z, from: i32, len: i32, last: bool): Z {
   if len == 0 {
     return h;
   }
-  return Z { ...h, out: append_from(h.out, h.window, from, len) };
+  Z { ...h, out: append_from(h.out, h.window, from, len) }
 }
 
 // FLUSH_BLOCK_ONLY.
@@ -791,7 +791,7 @@ function flush_block(own z: Z, last: bool): Z {
   let from = z.block_start;
   let len = z.strstart - from;
   let f = tr_flush_block(z, from, len, last);
-  return flush_pending(Z { ...f, block_start: f.strstart });
+  flush_pending(Z { ...f, block_start: f.strstart })
 }
 
 // It keeps the branches of deflate_stored() of zlib in their order, to check against it.
@@ -893,21 +893,21 @@ function deflate_stored(own z: Z, flush: i32): (Z, i32) {
   if last {
     return (z, FINISH_STARTED);
   }
-  return (z, NEED_MORE);
+  (z, NEED_MORE)
 }
 
 function more_slides(m: i32): i32 {
   if m < 2 {
     return m + 1;
   }
-  return m;
+  m
 }
 
 function min(a: i32, b: i32): i32 {
   if a > b {
     return b;
   }
-  return a;
+  a
 }
 
 // The end of deflate_fast, deflate_slow, deflate_rle and deflate_huff.
@@ -926,7 +926,7 @@ function finish_lz(own z: Z, flush: i32, insert: i32): (Z, i32) {
       return (z, NEED_MORE);
     }
   }
-  return (z, BLOCK_DONE);
+  (z, BLOCK_DONE)
 }
 
 // deflate_fast (`fast`) or deflate_slow.
@@ -964,7 +964,7 @@ function deflate_lz(own z: Z, flush: i32, fast: bool): (Z, i32) {
     z = Z { ...z, syms: z.syms.with(z.sym_next, c), sym_next: z.sym_next + 1, lfreq: z.lfreq.with(c, z.lfreq[c] + 1), match_available: false };
   }
   let insert = min(z.strstart, MIN_MATCH - 1);
-  return finish_lz(z, flush, insert);
+  finish_lz(z, flush, insert)
 }
 
 // longest_match: the length of the best match at strstart and its start.
@@ -1010,7 +1010,7 @@ function longest(win: u8[], prev: u16[], strstart: i32, cur_match: i32, prev_len
   if best <= lookahead {
     return (best, start);
   }
-  return (lookahead, start);
+  (lookahead, start)
 }
 
 // The length of the match of window[cur:] and window[strstart:] from
@@ -1029,7 +1029,7 @@ function extend(win: u8[], cur: i32, strstart: i32): i32 {
   while len < MAX_MATCH && win[cur + len] == win[strstart + len] {
     len += 1;
   }
-  return len;
+  len
 }
 
 // The Adler-32 of `bs` after the bytes whose Adler-32 is `adler` (1 for no
@@ -1087,7 +1087,7 @@ pub function adler32_update(adler: u32, bs: [u8]): u32 {
   }
   a %= 65521u64;
   b %= 65521u64;
-  return (b << 16 | a) as u32;
+  (b << 16 | a) as u32
 }
 
 // The low byte of each 16-bit lane.
@@ -1104,19 +1104,19 @@ const ODD_WEIGHTS: u64 = 1970346312007681u64;
 
 @inline
 function le64_view(data: [u8], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
+  data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
+    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56
 }
 
 @inline
 function le16(data: u8[], at: i32): i32 {
-  return data[at] as i32 | data[at + 1] as i32 << 8;
+  data[at] as i32 | data[at + 1] as i32 << 8
 }
 
 @inline
 function le64(data: u8[], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
+  data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
+    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56
 }
 
 // The loop of deflate_slow, until the lookahead is short or a block is full.
@@ -1220,7 +1220,7 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
       break;
     }
   }
-  return (Z {
+  (Z {
     ...z,
     window: win,
     head: head,
@@ -1237,7 +1237,7 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
     prev_match: prev_match,
     match_available: available,
     sym_next: sym_next,
-  }, why);
+  }, why)
 }
 
 // The loop of deflate_fast.
@@ -1323,7 +1323,7 @@ function fast_run(own z: Z, one: bool): (Z, i32) {
       break;
     }
   }
-  return (Z {
+  (Z {
     ...z,
     window: win,
     head: head,
@@ -1337,18 +1337,18 @@ function fast_run(own z: Z, one: bool): (Z, i32) {
     match_length: match_length,
     match_start: match_start,
     sym_next: sym_next,
-  }, why);
+  }, why)
 }
 
 function tally_lit(own z: Z, c: i32): Z {
-  return Z { ...z, syms: z.syms.with(z.sym_next, c), sym_next: z.sym_next + 1, lfreq: z.lfreq.with(c, z.lfreq[c] + 1) };
+  Z { ...z, syms: z.syms.with(z.sym_next, c), sym_next: z.sym_next + 1, lfreq: z.lfreq.with(c, z.lfreq[c] + 1) }
 }
 
 function tally_dist(own z: Z, dist: i32, lc: i32): Z {
   let l = z.t.length_code[lc] + 257;
   let d = dist - 1;
   let dc = if d < 256 { z.t.dist_code[d] } else { z.t.dist_code[256 + (d >> 7)] };
-  return Z { ...z, syms: z.syms.with(z.sym_next, dist << 8 | lc), sym_next: z.sym_next + 1, lfreq: z.lfreq.with(l, z.lfreq[l] + 1), dfreq: z.dfreq.with(dc, z.dfreq[dc] + 1) };
+  Z { ...z, syms: z.syms.with(z.sym_next, dist << 8 | lc), sym_next: z.sym_next + 1, lfreq: z.lfreq.with(l, z.lfreq[l] + 1), dfreq: z.dfreq.with(dc, z.dfreq[dc] + 1) }
 }
 
 // It keeps the branches of deflate_rle() of zlib in their order, to check against it.
@@ -1394,7 +1394,7 @@ function deflate_rle(own z: Z, flush: i32): (Z, i32) {
       }
     }
   }
-  return finish_lz(z, flush, 0);
+  finish_lz(z, flush, 0)
 }
 
 function deflate_huff(own z: Z, flush: i32): (Z, i32) {
@@ -1418,7 +1418,7 @@ function deflate_huff(own z: Z, flush: i32): (Z, i32) {
       }
     }
   }
-  return finish_lz(z, flush, 0);
+  finish_lz(z, flush, 0)
 }
 
 // A Huffman tree as build_tree leaves it.
@@ -1552,11 +1552,11 @@ function build_tree(freq0: i32[], elems: i32, slen: i32[], extra: i32[], base: i
       bits -= 1;
     }
   }
-  return Tree { len: len, code: gen_codes(len, max_code, bl_count), max_code: max_code, opt: opt, stat: stat };
+  Tree { len: len, code: gen_codes(len, max_code, bl_count), max_code: max_code, opt: opt, stat: stat }
 }
 
 function smaller(freq: i32[], depth: i32[], n: i32, m: i32): bool {
-  return freq[n] < freq[m] || freq[n] == freq[m] && depth[n] <= depth[m];
+  freq[n] < freq[m] || freq[n] == freq[m] && depth[n] <= depth[m]
 }
 
 function down_heap(own heap: i32[], freq: i32[], depth: i32[], k0: i32, heap_len: i32): i32[] {
@@ -1574,7 +1574,7 @@ function down_heap(own heap: i32[], freq: i32[], depth: i32[], k0: i32, heap_len
     k = j;
     j <<= 1;
   }
-  return heap.with(k, v);
+  heap.with(k, v)
 }
 
 // scan_tree: the bit length frequencies for the lengths of a tree.
@@ -1621,7 +1621,7 @@ function scan_tree(own bl: i32[], len: i32[], max_code: i32): i32[] {
       min_count = 4;
     }
   }
-  return bl;
+  bl
 }
 
 // It keeps the branches of send_tree() of zlib in their order, to check against it.
@@ -1671,7 +1671,7 @@ function send_tree(own z: Z, len: i32[], max_code: i32, bl: Tree): Z {
       min_count = 4;
     }
   }
-  return z;
+  z
 }
 
 // _tr_flush_block of window[from:from + stored_len]. A `from` below 0 is a
@@ -1714,7 +1714,7 @@ function tr_flush_block(own z: Z, from: i32, stored_len: i32, last: bool): Z {
   if last {
     z = windup(z);
   }
-  return z;
+  z
 }
 
 // compress_block: the symbols of the block with the given codes.
@@ -1767,5 +1767,5 @@ function compress_block(own z: Z, lcodes: i32[], llens: i32[], dcodes: i32[], dl
       bn -= 32;
     }
   }
-  return put(Z { ...z, out: out, bb: bb, bn: bn }, lcodes[END_BLOCK], llens[END_BLOCK]);
+  put(Z { ...z, out: out, bb: bb, bn: bn }, lcodes[END_BLOCK], llens[END_BLOCK])
 }

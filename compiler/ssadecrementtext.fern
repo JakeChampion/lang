@@ -7,7 +7,7 @@ pub struct Body { lines: string[], register_entry: i32, unguarded_entry: i32, er
 struct Scan { lines: string[], sections: i32[], error: string }
 
 function failure(message: string): Body {
-  return Body { lines: [], register_entry: -1, unguarded_entry: -1, error: message };
+  Body { lines: [], register_entry: -1, unguarded_entry: -1, error: message }
 }
 
 function symbol(s: string): bool {
@@ -19,7 +19,7 @@ function symbol(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function definition(line: string): string {
@@ -28,7 +28,7 @@ function definition(line: string): string {
     at += 1;
   }
   let name = slice_unchecked(line, 0, at).to_owned();
-  return if at < line.len() && line[at] == b':' && symbol(name) { name } else { "" };
+  if at < line.len() && line[at] == b':' && symbol(name) { name } else { "" }
 }
 
 function word(line: string): string {
@@ -36,7 +36,7 @@ function word(line: string): string {
   while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  return slice_unchecked(line, 0, at).to_owned();
+  slice_unchecked(line, 0, at).to_owned()
 }
 
 function data_values(arg: string): bool {
@@ -45,7 +45,7 @@ function data_values(arg: string): bool {
       return false;
     }
   }
-  return arg != "";
+  arg != ""
 }
 
 function metadata(line: string, op: string, arg: string, section: i32): bool {
@@ -58,7 +58,7 @@ function metadata(line: string, op: string, arg: string, section: i32): bool {
   if util.has_str([".cfi_startproc", ".cfi_endproc", ".cfi_remember_state", ".cfi_restore_state"], line) {
     return true;
   }
-  return arg != "" && util.has_str([".cfi_def_cfa_offset", ".cfi_def_cfa_register", ".cfi_def_cfa", ".cfi_offset"], op);
+  arg != "" && util.has_str([".cfi_def_cfa_offset", ".cfi_def_cfa_register", ".cfi_def_cfa", ".cfi_offset"], op)
 }
 
 function quoted_data(arg: string): bool {
@@ -82,14 +82,14 @@ function quoted_data(arg: string): bool {
     }
     at += 1;
   }
-  return false;
+  false
 }
 
 function literal_data(line: string, op: string, section: i32): bool {
   if section < 2 || !util.has_str([".ascii", ".asciz"], op) {
     return false;
   }
-  return quoted_data(slice_unchecked(line, op.len(), line.len()).to_owned().trim());
+  quoted_data(slice_unchecked(line, op.len(), line.len()).to_owned().trim())
 }
 
 function directive(line: string, section: i32): i32 {
@@ -116,7 +116,7 @@ function directive(line: string, section: i32): i32 {
   if section >= 2 && data_values(arg) && util.has_str([".quad", ".long", ".byte", ".skip", ".zero"], op) {
     return section;
   }
-  return -1;
+  -1
 }
 
 function ambiguous_syntax(tail: string): bool {
@@ -125,7 +125,7 @@ function ambiguous_syntax(tail: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function raw_line(raw: string): bool {
@@ -140,7 +140,7 @@ function raw_line(raw: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function native_data(line: string, section: i32): bool {
@@ -154,15 +154,15 @@ function native_data(line: string, section: i32): bool {
   if arg.len() > 1 && arg[0] == b'-' {
     return util.is_all_digits(slice_unchecked(arg, 1, arg.len()).to_owned());
   }
-  return false;
+  false
 }
 
 function scan(text: string): Scan {
-  return scan_mode(text, false);
+  scan_mode(text, false)
 }
 
 function scan_directive(tail: string, section: i32, native: bool): i32 {
-  return if native && native_data(tail, section) { section } else { directive(tail, section) };
+  if native && native_data(tail, section) { section } else { directive(tail, section) }
 }
 
 function scan_mode(text: string, native: bool): Scan {
@@ -191,14 +191,14 @@ function scan_mode(text: string, native: bool): Scan {
       sections = sections.append(here);
     }
   }
-  return Scan { lines: lines, sections: sections, error: "" };
+  Scan { lines: lines, sections: sections, error: "" }
 }
 
 function ends_body(line: string, name: string, entry: string): bool {
   if name != "" {
     return (entry == "" || name != entry + ".r" && name != entry + ".u") && !name.starts_with(".L");
   }
-  return util.has_str([".text", ".data", ".bss"], line) || line.starts_with(".section");
+  util.has_str([".text", ".data", ".bss"], line) || line.starts_with(".section")
 }
 
 function body_error(s: Scan, ix: names.Names, at: i32, name: string): string {
@@ -209,7 +209,7 @@ function body_error(s: Scan, ix: names.Names, at: i32, name: string): string {
   if name != "" && (line != name + ":" || names.unique_position(ix, name) != at) {
     return "ambiguous decrement body definition";
   }
-  return "";
+  ""
 }
 
 function body(s: Scan, ix: names.Names, start: i32, register: i32, unguarded: i32, entry: string): Body {
@@ -239,11 +239,11 @@ function body(s: Scan, ix: names.Names, start: i32, register: i32, unguarded: i3
   if register >= 0 && reg < 0 || unguarded >= 0 && ung < 0 {
     return failure("decrement entry outside body");
   }
-  return Body { lines: code, register_entry: reg, unguarded_entry: ung, error: "" };
+  Body { lines: code, register_entry: reg, unguarded_entry: ung, error: "" }
 }
 
 function exact_entry(s: Scan, at: i32, name: string): bool {
-  return s.sections[at] == 1 && s.lines[at] == name + ":";
+  s.sections[at] == 1 && s.lines[at] == name + ":"
 }
 
 function definition_index(lines: string[]): names.Names {
@@ -251,7 +251,7 @@ function definition_index(lines: string[]): names.Names {
   for line in lines {
     definitions = definitions.append(definition(line));
   }
-  return names.index(definitions);
+  names.index(definitions)
 }
 
 function positive_space(arg: string): bool {
@@ -264,7 +264,7 @@ function positive_space(arg: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function allocation(tail: string): bool {
@@ -273,7 +273,7 @@ function allocation(tail: string): bool {
   if !data_values(arg) {
     return false;
   }
-  return util.has_str([".quad", ".long", ".byte"], op) || util.has_str([".skip", ".zero"], op) && positive_space(arg);
+  util.has_str([".quad", ".long", ".byte"], op) || util.has_str([".skip", ".zero"], op) && positive_space(arg)
 }
 
 function writable_declarations(s: Scan): bool {
@@ -292,7 +292,7 @@ function writable_declarations(s: Scan): bool {
     }
     at += 1;
   }
-  return true;
+  true
 }
 
 pub function counter_storage(text: string): bool {
@@ -304,7 +304,7 @@ pub function counter_storage(text: string): bool {
   if at < 1 || s.sections[at] != 2 && s.sections[at] != 3 {
     return false;
   }
-  return s.lines[at] == "__fern_rc_underflow: .quad 0" && s.lines[at - 1] == ".align 8" && s.sections[at - 1] == s.sections[at];
+  s.lines[at] == "__fern_rc_underflow: .quad 0" && s.lines[at - 1] == ".align 8" && s.sections[at - 1] == s.sections[at]
 }
 
 function storage_alignment(s: Scan, at: i32, name: string): bool {
@@ -325,7 +325,7 @@ function storage_alignment(s: Scan, at: i32, name: string): bool {
     return false;
   }
   let n = util.digits_to_i32(arg);
-  return n >= 8 && (n & n - 1) == 0;
+  n >= 8 && (n & n - 1) == 0
 }
 
 function space_extent(arg: string, minimum: i32): bool {
@@ -337,7 +337,7 @@ function space_extent(arg: string, minimum: i32): bool {
   if !util.is_all_digits(count) || count.len() > 9 {
     return false;
   }
-  return util.digits_to_i32(count) >= minimum;
+  util.digits_to_i32(count) >= minimum
 }
 
 function storage_extent(tail: string, minimum: i32): bool {
@@ -348,7 +348,7 @@ function storage_extent(tail: string, minimum: i32): bool {
   if op != ".skip" && op != ".zero" {
     return false;
   }
-  return space_extent(slice_unchecked(tail, op.len(), tail.len()).to_owned().trim(), minimum);
+  space_extent(slice_unchecked(tail, op.len(), tail.len()).to_owned().trim(), minimum)
 }
 
 function storage_at(s: Scan, ix: names.Names, name: string, minimum: i32): bool {
@@ -357,7 +357,7 @@ function storage_at(s: Scan, ix: names.Names, name: string, minimum: i32): bool 
     return false;
   }
   let tail = slice_unchecked(s.lines[at], name.len() + 1, s.lines[at].len()).to_owned().trim();
-  return storage_extent(tail, minimum);
+  storage_extent(tail, minimum)
 }
 
 function unique_writable(s: Scan, ix: names.Names): bool {
@@ -371,7 +371,7 @@ function unique_writable(s: Scan, ix: names.Names): bool {
     }
     at += 1;
   }
-  return true;
+  true
 }
 
 pub function release_storage(text: string): bool {
@@ -380,14 +380,14 @@ pub function release_storage(text: string): bool {
     return false;
   }
   let ix = definition_index(s.lines);
-  return unique_writable(s, ix) && storage_at(s, ix, "__fern_heap_base", 8) && storage_at(s, ix, "__fern_heap_end", 8) && storage_at(s, ix, "__fern_freelist", 65536 * 8) && storage_at(s, ix, "__fern_large_freelist", 45 * 8);
+  unique_writable(s, ix) && storage_at(s, ix, "__fern_heap_base", 8) && storage_at(s, ix, "__fern_heap_end", 8) && storage_at(s, ix, "__fern_freelist", 65536 * 8) && storage_at(s, ix, "__fern_large_freelist", 45 * 8)
 }
 
 function native_allocation(line: string): bool {
   if line == ".quad -1" {
     return true;
   }
-  return allocation(line) || word(line) == ".quad" && symbol(slice_unchecked(line, 5, line.len()).to_owned().trim());
+  allocation(line) || word(line) == ".quad" && symbol(slice_unchecked(line, 5, line.len()).to_owned().trim())
 }
 
 function native_writable_label(s: Scan, at: i32, name: string): bool {
@@ -395,7 +395,7 @@ function native_writable_label(s: Scan, at: i32, name: string): bool {
   if tail != "" {
     return native_allocation(tail);
   }
-  return at + 1 < s.lines.len() && s.sections[at + 1] == s.sections[at] && native_allocation(s.lines[at + 1]);
+  at + 1 < s.lines.len() && s.sections[at + 1] == s.sections[at] && native_allocation(s.lines[at + 1])
 }
 
 function native_writable(s: Scan): bool {
@@ -413,7 +413,7 @@ function native_writable(s: Scan): bool {
     }
     at += 1;
   }
-  return true;
+  true
 }
 
 pub function allocator_storage(text: string): bool {
@@ -422,7 +422,7 @@ pub function allocator_storage(text: string): bool {
     return false;
   }
   let ix = definition_index(s.lines);
-  return ix.duplicate < 0 && storage_at(s, ix, "__fern_heap_ptr", 8) && storage_at(s, ix, "__fern_heap_base", 8) && storage_at(s, ix, "__fern_heap_end", 8) && storage_at(s, ix, "__fern_freelist", 65536 * 8);
+  ix.duplicate < 0 && storage_at(s, ix, "__fern_heap_ptr", 8) && storage_at(s, ix, "__fern_heap_base", 8) && storage_at(s, ix, "__fern_heap_end", 8) && storage_at(s, ix, "__fern_freelist", 65536 * 8)
 }
 
 pub function select(text: string, entry: string): Body {
@@ -443,7 +443,7 @@ pub function select(text: string, entry: string): Body {
   if !exact_entry(s, start, entry) || !exact_entry(s, register, entry + ".r") || !exact_entry(s, unguarded, entry + ".u") {
     return failure("decrement entry is not an exact executable definition");
   }
-  return body(s, ix, start, register, unguarded, entry);
+  body(s, ix, start, register, unguarded, entry)
 }
 
 pub function dependency(text: string, entry: string): Body {
@@ -459,21 +459,21 @@ pub function dependency(text: string, entry: string): Body {
   if start < 0 || !exact_entry(s, start, entry) {
     return failure("missing or ambiguous executable decrement dependency");
   }
-  return body(s, ix, start, -1, -1, "");
+  body(s, ix, start, -1, -1, "")
 }
 
 pub function array_box(text: string): Body {
-  return native_dependency(text, "__fern_arr_box");
+  native_dependency(text, "__fern_arr_box")
 }
 
 pub function allocator(text: string): Body {
-  return native_dependency(text, "__fern_alloc");
+  native_dependency(text, "__fern_alloc")
 }
 
 // The lines of a routine of the box runtime, from its label to the next
 // definition.
 pub function box_routine(text: string, entry: string): Body {
-  return native_dependency(text, entry);
+  native_dependency(text, entry)
 }
 
 pub function native_array_release(text: string): Body {
@@ -492,7 +492,7 @@ pub function native_array_release(text: string): Body {
   if !exact_entry(s, start, entry) || !exact_entry(s, register, entry + ".r") || !exact_entry(s, unguarded, entry + ".u") {
     return failure("native array release is not executable");
   }
-  return body(s, ix, start, register, unguarded, entry);
+  body(s, ix, start, register, unguarded, entry)
 }
 
 function native_dependency(text: string, entry: string): Body {
@@ -505,7 +505,7 @@ function native_dependency(text: string, entry: string): Body {
   if ix.duplicate >= 0 || start < 0 || !exact_entry(s, start, entry) {
     return failure(if entry == "__fern_arr_box" { "missing or ambiguous array-box definition" } else { "missing or ambiguous allocator definition" });
   }
-  return body(s, ix, start, -1, -1, "");
+  body(s, ix, start, -1, -1, "")
 }
 
 function retained_line_error(line: string, name: string, section: i32, position: i32, ended: bool): string {
@@ -515,7 +515,7 @@ function retained_line_error(line: string, name: string, section: i32, position:
   if name == "" && line.starts_with(".") {
     return retained_directive_error(line, position);
   }
-  return "";
+  ""
 }
 
 function retained_directive_error(line: string, position: i32): string {
@@ -527,7 +527,7 @@ function retained_directive_error(line: string, position: i32): string {
   if line == ".cfi_startproc" && position != 1 {
     return "nested retained function frame";
   }
-  return "";
+  ""
 }
 
 function retained_lines(s: Scan, start: i32, entry: string): Body {
@@ -553,7 +553,7 @@ function retained_lines(s: Scan, start: i32, entry: string): Body {
   if !ended || code.len() < 3 || code[1] != ".cfi_startproc" {
     return failure("missing retained function frame");
   }
-  return Body { lines: code, register_entry: reg, unguarded_entry: -1, error: "" };
+  Body { lines: code, register_entry: reg, unguarded_entry: -1, error: "" }
 }
 
 pub function native_body(text: string, entry: string): Body {
@@ -569,5 +569,5 @@ pub function native_body(text: string, entry: string): Body {
   if ix.duplicate >= 0 || start < 0 || !exact_entry(s, start, entry) {
     return failure("missing or ambiguous retained function definition");
   }
-  return retained_lines(s, start, entry);
+  retained_lines(s, start, entry)
 }

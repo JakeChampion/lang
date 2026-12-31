@@ -78,7 +78,7 @@ pub function event(e: android.Event): Option[Command] {
   if kind < PLAY || kind > STOP {
     return None;
   }
-  return Some(plain[kind - PLAY]);
+  Some(plain[kind - PLAY])
 }
 
 function command(e: jni.Env, kind: i32, arg: usize): () {
@@ -134,7 +134,7 @@ function end_frame(e: jni.Env): () {
 }
 
 function session_of(s: Session): bindings.MediaSession {
-  return bindings.MediaSession { ref: s.obj.ref };
+  bindings.MediaSession { ref: s.obj.ref }
 }
 
 // Gives `session` one callback of the class `class`, on a handler of the
@@ -147,7 +147,7 @@ function attach(e: jni.Env, c: bindings.Classes, activity: bindings.Context, ses
   let handler = c.handler.new(e, looper)?;
   c.media_session.set_callback(e, session, bindings.MediaSession_Callback { ref: callback.ref }, handler)?;
   c.media_session.set_active(e, session, true)?;
-  return Ok(Session { obj: jni.new_global_ref(e, session.ref), callback: jni.new_global_ref(e, callback.ref) });
+  Ok(Session { obj: jni.new_global_ref(e, session.ref), callback: jni.new_global_ref(e, callback.ref) })
 }
 
 // An active session with the name `tag` and one callback of `class`, the
@@ -214,7 +214,7 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
     return Ok(());
   }
   let same = c.media_metadata_builder.put_bitmap(e, builder, bindings.MEDIA_METADATA_METADATA_KEY_ALBUM_ART, picture)?;
-  return Ok(());
+  Ok(())
 }
 
 function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): Result[(), jni.JavaError] {
@@ -228,7 +228,7 @@ function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: strin
   let on = c.media_metadata_builder.put_string(e, builder, bindings.MEDIA_METADATA_METADATA_KEY_ALBUM, album)?;
   let timed = c.media_metadata_builder.put_long(e, builder, bindings.MEDIA_METADATA_METADATA_KEY_DURATION, length_ms.max(0i64))?;
   let track = c.media_metadata_builder.build(e, builder)?;
-  return c.media_session.set_metadata(e, session_of(s), track);
+  c.media_session.set_metadata(e, session_of(s), track)
 }
 
 // Gives the session the track that plays: its title, its artist, its
@@ -249,7 +249,7 @@ pub function set_track(ctx: usize, s: Session, title: string, artist: string, al
 // The controls of `set_state`. A browser such as Android Auto plays an
 // item of `std/android/browse` with ACTION_PLAY_FROM_MEDIA_ID.
 function default_actions(): i64 {
-  return bindings.PLAYBACK_STATE_ACTION_STOP | bindings.PLAYBACK_STATE_ACTION_PAUSE | bindings.PLAYBACK_STATE_ACTION_PLAY | bindings.PLAYBACK_STATE_ACTION_SKIP_TO_PREVIOUS | bindings.PLAYBACK_STATE_ACTION_SKIP_TO_NEXT | bindings.PLAYBACK_STATE_ACTION_SEEK_TO | bindings.PLAYBACK_STATE_ACTION_PLAY_PAUSE | bindings.PLAYBACK_STATE_ACTION_PLAY_FROM_MEDIA_ID;
+  bindings.PLAYBACK_STATE_ACTION_STOP | bindings.PLAYBACK_STATE_ACTION_PAUSE | bindings.PLAYBACK_STATE_ACTION_PLAY | bindings.PLAYBACK_STATE_ACTION_SKIP_TO_PREVIOUS | bindings.PLAYBACK_STATE_ACTION_SKIP_TO_NEXT | bindings.PLAYBACK_STATE_ACTION_SEEK_TO | bindings.PLAYBACK_STATE_ACTION_PLAY_PAUSE | bindings.PLAYBACK_STATE_ACTION_PLAY_FROM_MEDIA_ID
 }
 
 // Gives the session the state of the player, with its default controls.
@@ -275,7 +275,7 @@ function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builder
     let _ = jni.delete_local_ref(e, added.local());
   }
   let built = builders.build(e, builder)?;
-  return sessions.set_playback_state(e, session_of(s), built);
+  sessions.set_playback_state(e, session_of(s), built)
 }
 
 // Adds custom media controls to the published Android playback state.
@@ -313,7 +313,7 @@ pub function token(ctx: usize, s: Session): jni.Global {
   }
   let global = jni.new_global_ref(e, local.ref);
   let _ = jni.delete_local_ref(e, local.local());
-  return global;
+  global
 }
 
 // Ends the session and frees it. Call it before Destroy.

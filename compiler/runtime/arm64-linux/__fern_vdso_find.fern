@@ -62,5 +62,5 @@ function __fern_vdso_find(image: usize): usize {
     }
     k += 1;
   }
-  return 1 as usize;
+  1 as usize
 }

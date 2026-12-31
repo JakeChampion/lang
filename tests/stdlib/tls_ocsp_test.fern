@@ -60,15 +60,15 @@ function cert(h: string): x509.Certificate {
       exit(98);
     }
   }
-  return cert(h);
+  cert(h)
 }
 
 function at(sec: i64): time.Timestamp {
-  return time.timestamp_from_unix_millis(sec * 1000);
+  time.timestamp_from_unix_millis(sec * 1000)
 }
 
 function status_at(response: string, leaf: string, sec: i64): string {
-  return status_of(bytes_of(response), leaf, sec);
+  status_of(bytes_of(response), leaf, sec)
 }
 
 function status_of(response: u8[], leaf: string, sec: i64): string {
@@ -90,27 +90,27 @@ function status_of(response: u8[], leaf: string, sec: i64): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function status(response: string, leaf: string): string {
-  return status_at(response, leaf, NOW);
+  status_at(response, leaf, NOW)
 }
 
 function test_good_from_the_issuer(): test.TestOutcome {
-  return test.assert_eq(status(GOOD_ROOT, LEAF_CERT), "good");
+  test.assert_eq(status(GOOD_ROOT, LEAF_CERT), "good")
 }
 
 function test_good_from_a_delegated_responder(): test.TestOutcome {
-  return test.assert_eq(status(GOOD_DELEGATED, LEAF_CERT), "good");
+  test.assert_eq(status(GOOD_DELEGATED, LEAF_CERT), "good")
 }
 
 function test_revoked(): test.TestOutcome {
-  return test.assert_eq(status(REVOKED, REVOKED_CERT), "revoked " + REVOKED_AT.to_string());
+  test.assert_eq(status(REVOKED, REVOKED_CERT), "revoked " + REVOKED_AT.to_string())
 }
 
 function test_unknown(): test.TestOutcome {
-  return test.assert_eq(status(UNKNOWN, UNKNOWN_CERT), "unknown");
+  test.assert_eq(status(UNKNOWN, UNKNOWN_CERT), "unknown")
 }
 
 function test_require_good(): test.TestOutcome {
@@ -126,36 +126,36 @@ function test_require_good(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(got, "ok;" + ocsp.CertificateRevoked(REVOKED_AT).message() + ";" + ocsp.StatusUnknown.message() + ";");
+  test.assert_eq(got, "ok;" + ocsp.CertificateRevoked(REVOKED_AT).message() + ";" + ocsp.StatusUnknown.message() + ";")
 }
 
 function test_out_of_date(): test.TestOutcome {
-  return test.assert_eq(status_at(GOOD_ROOT, LEAF_CERT, 1796860800), ocsp.Expired.message());
+  test.assert_eq(status_at(GOOD_ROOT, LEAF_CERT, 1796860800), ocsp.Expired.message())
 }
 
 function test_not_yet_valid(): test.TestOutcome {
-  return test.assert_eq(status_at(GOOD_ROOT, LEAF_CERT, 1795564800), ocsp.NotYetValid.message());
+  test.assert_eq(status_at(GOOD_ROOT, LEAF_CERT, 1795564800), ocsp.NotYetValid.message())
 }
 
 function test_responder_of_another_issuer(): test.TestOutcome {
-  return test.assert_eq(status(WRONG_ISSUER, LEAF_CERT), ocsp.UnauthorizedResponder.message());
+  test.assert_eq(status(WRONG_ISSUER, LEAF_CERT), ocsp.UnauthorizedResponder.message())
 }
 
 function test_responder_without_ocsp_signing(): test.TestOutcome {
-  return test.assert_eq(status(NO_EKU, LEAF_CERT), ocsp.UnauthorizedResponder.message());
+  test.assert_eq(status(NO_EKU, LEAF_CERT), ocsp.UnauthorizedResponder.message())
 }
 
 function test_bad_signature(): test.TestOutcome {
-  return test.assert_eq(status(BAD_SIGNATURE, LEAF_CERT), ocsp.BadSignature.message());
+  test.assert_eq(status(BAD_SIGNATURE, LEAF_CERT), ocsp.BadSignature.message())
 }
 
 function test_response_for_another_certificate(): test.TestOutcome {
-  return test.assert_eq(status(GOOD_ROOT, REVOKED_CERT), ocsp.NoResponse.message());
+  test.assert_eq(status(GOOD_ROOT, REVOKED_CERT), ocsp.NoResponse.message())
 }
 
 function test_unsuccessful_and_malformed(): test.TestOutcome {
   let got = status("30030a0101", LEAF_CERT) + ";" + status_of(bytes_of(GOOD_ROOT).take(100), LEAF_CERT, NOW);
-  return test.assert_eq(got, ocsp.NotSuccessful(1).message() + ";" + ocsp.Der(der.Truncated).message());
+  test.assert_eq(got, ocsp.NotSuccessful(1).message() + ";" + ocsp.Der(der.Truncated).message())
 }
 
 function test_issuer_of(): test.TestOutcome {
@@ -169,7 +169,7 @@ function test_issuer_of(): test.TestOutcome {
     in_chain = c.subject.common_name;
   }
   let missing = ocsp.issuer_of(leaf, [bytes_of(LEAF_CERT)], verify.no_roots()).is_none();
-  return test.assert_eq(found + ";" + in_chain + ";" + missing.to_string(), "Fern OCSP Test Root;Fern OCSP Test Root;true");
+  test.assert_eq(found + ";" + in_chain + ";" + missing.to_string(), "Fern OCSP Test Root;Fern OCSP Test Root;true")
 }
 
 function main(): i32 {
@@ -187,5 +187,5 @@ function main(): i32 {
   r = r.it("a response for another certificate", test_response_for_another_certificate);
   r = r.it("an unsuccessful and a truncated response", test_unsuccessful_and_malformed);
   r = r.it("the issuer of a leaf", test_issuer_of);
-  return r.finish();
+  r.finish()
 }

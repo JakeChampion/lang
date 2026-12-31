@@ -14,22 +14,22 @@ pub function new_ring[T](capacity: i32, empty: T): Option[Ring[T]] {
   for _ in 0..capacity {
     data = data.append(empty);
   }
-  return Some(Ring[T] { data: data, empty: empty, head: 0, count: 0, status: 0 });
+  Some(Ring[T] { data: data, empty: empty, head: 0, count: 0, status: 0 })
 }
 
 pub fip function capacity[T](q: Ring[T]): i32 {
-  return q.data.len();
+  q.data.len()
 }
 
 pub fip function at_or[T](q: Ring[T], index: i32, fallback: T): T {
   if index < 0 || index >= q.count {
     return fallback;
   }
-  return q.data[(q.head + index) % q.data.len()];
+  q.data[(q.head + index) % q.data.len()]
 }
 
 pub fip function front_or[T](q: Ring[T], fallback: T): T {
-  return at_or(q, 0, fallback);
+  at_or(q, 0, fallback)
 }
 
 pub fip function push[T](own q: Ring[T], value: T): Ring[T] {
@@ -38,7 +38,7 @@ pub fip function push[T](own q: Ring[T], value: T): Ring[T] {
   }
   let tail = (q.head + q.count) % q.data.len();
   q = Ring[T] { ...q, data: q.data.with(tail, value) };
-  return Ring[T] { ...q, count: q.count + 1, status: 0 };
+  Ring[T] { ...q, count: q.count + 1, status: 0 }
 }
 
 pub fip function drop[T](own q: Ring[T]): Ring[T] {
@@ -46,5 +46,5 @@ pub fip function drop[T](own q: Ring[T]): Ring[T] {
     return Ring[T] { ...q, status: 2 };
   }
   q = Ring[T] { ...q, data: q.data.with(q.head, q.empty) };
-  return Ring[T] { ...q, head: (q.head + 1) % q.data.len(), count: q.count - 1, status: 0 };
+  Ring[T] { ...q, head: (q.head + 1) % q.data.len(), count: q.count - 1, status: 0 }
 }

@@ -35,11 +35,11 @@ pub enum Public {
 }
 
 pub function (k: Public) kind(): string {
-  return match k {
+  match k {
     Ed25519Public(_, _) => "ssh-ed25519",
     RsaPublic(_, _) => "ssh-rsa",
     OtherPublic(t) => t,
-  };
+  }
 }
 
 // An SSH private key that age uses: the public key and the secret parts.
@@ -54,7 +54,7 @@ pub enum Private {
 struct Wire { b: u8[], at: i32 }
 
 function wire_of(b: [u8]): Wire {
-  return Wire { b: text.copy(b), at: 0 };
+  Wire { b: text.copy(b), at: 0 }
 }
 
 function read_u32(w: Wire): Option[(Wire, i64)] {
@@ -62,7 +62,7 @@ function read_u32(w: Wire): Option[(Wire, i64)] {
     return None;
   }
   let v = w.b[w.at] as i64 << 24 | w.b[w.at + 1] as i64 << 16 | w.b[w.at + 2] as i64 << 8 | w.b[w.at + 3] as i64;
-  return Some((Wire { ...w, at: w.at + 4 }, v));
+  Some((Wire { ...w, at: w.at + 4 }, v))
 }
 
 function read_string(w: Wire): Option[(Wire, u8[])] {
@@ -71,17 +71,17 @@ function read_string(w: Wire): Option[(Wire, u8[])] {
     return None;
   }
   let end = v.at + n as i32;
-  return Some((Wire { ...v, at: end }, array.slice(v.b, v.at, end)));
+  Some((Wire { ...v, at: end }, array.slice(v.b, v.at, end)))
 }
 
 function rest_of(w: Wire): u8[] {
-  return array.slice(w.b, w.at, w.b.len());
+  array.slice(w.b, w.at, w.b.len())
 }
 
 function put_string(own out: u8[], s: [u8]): u8[] {
   let n = s.len();
   out = out.append((n >> 24 & 255) as u8).append((n >> 16 & 255) as u8).append((n >> 8 & 255) as u8).append((n & 255) as u8);
-  return out.concat(s);
+  out.concat(s)
 }
 
 // The minimal SSH mpint of a positive big-endian integer.
@@ -94,7 +94,7 @@ function mpint(b: [u8]): u8[] {
   if v.len() > 0 && v[0] >= 128 {
     return put_string([], [0u8].concat(v));
   }
-  return put_string([], v);
+  put_string([], v)
 }
 
 // The value of an SSH mpint that is not negative, with no leading zeros.
@@ -106,15 +106,15 @@ function positive(m: [u8]): Option[u8[]] {
   while at < m.len() && m[at] == 0 {
     at += 1;
   }
-  return Some(text.copy(m[at:m.len()]));
+  Some(text.copy(m[at:m.len()]))
 }
 
 pub function ed25519_wire(key: [u8]): u8[] {
-  return put_string(put_string([], "ssh-ed25519".as_bytes()), key);
+  put_string(put_string([], "ssh-ed25519".as_bytes()), key)
 }
 
 function rsa_wire(n: [u8], e: [u8]): u8[] {
-  return put_string([], "ssh-rsa".as_bytes()).concat(mpint(e)).concat(mpint(n));
+  put_string([], "ssh-rsa".as_bytes()).concat(mpint(e)).concat(mpint(n))
 }
 
 // The value of a big-endian integer of at most 3 bytes.
@@ -123,7 +123,7 @@ function small(b: [u8]): i64 {
   for c in b {
     v = v << 8 | c as i64;
   }
-  return v;
+  v
 }
 
 // The magnitude of an SSH mpint, big-endian with no leading zeros, and
@@ -146,7 +146,7 @@ function magnitude(m: [u8]): (u8[], bool) {
     i -= 1;
   }
   let (mag, _) = magnitude(out);
-  return (mag, true);
+  (mag, true)
 }
 
 // Go's big.Int.BitLen of an SSH mpint.
@@ -161,7 +161,7 @@ function bit_len(m: [u8]): i32 {
     bits += 1;
     top >>= 1;
   }
-  return bits;
+  bits
 }
 
 // -1, 0 or 1 as the mpint a is less than, equal to or more than b.
@@ -178,7 +178,7 @@ function cmp_mpint(a: [u8], b: [u8]): i32 {
   } else {
     cmp_bytes(ma, mb)
   };
-  return c * (if sa < 0 { -1 } else { 1 });
+  c * (if sa < 0 { -1 } else { 1 })
 }
 
 function cmp_bytes(a: [u8], b: [u8]): i32 {
@@ -187,12 +187,12 @@ function cmp_bytes(a: [u8], b: [u8]): i32 {
       return if a[i] < b[i] { -1 } else { 1 };
     }
   }
-  return 0;
+  0
 }
 
 // The sign of an mpint: -1, 0 or 1.
 function sign(m: [u8]): i32 {
-  return cmp_mpint(m, []);
+  cmp_mpint(m, [])
 }
 
 // Go's ssh.Unmarshal of a struct of n strings or mpints and the rest: the
@@ -210,7 +210,7 @@ function fields(w: Wire, n: i32): Result[(u8[][], u8[]), string] {
     out = out.append(s);
     at = v;
   }
-  return Ok((out, rest_of(at)));
+  Ok((out, rest_of(at)))
 }
 
 const TRAILING_JUNK: string = "ssh: trailing junk in public key";
@@ -229,7 +229,7 @@ function rsa_sizes(e_raw: [u8], n_raw: [u8]): Result[u8[], string] {
   if negative || v < 3 || v % 2 == 0 {
     return Err("ssh: incorrect exponent");
   }
-  return Ok(e);
+  Ok(e)
 }
 
 // ssh's parseRSA: e, n and the checks of each.
@@ -243,10 +243,10 @@ function parse_rsa(w: Wire): Result[Public, string] {
   let Some(n) = positive(n_raw) else {
     return Err("ssh: the modulus is negative");
   };
-  return match rsa.public_key(n, e) {
+  match rsa.public_key(n, e) {
     Ok(k) => Ok(RsaPublic(rsa_wire(n, e), k)),
     Err(why) => Err(why.message()),
-  };
+  }
 }
 
 // ssh's parseED25519.
@@ -259,7 +259,7 @@ function parse_ed25519(w: Wire): Result[Public, string] {
   if rest.len() != 0 {
     return Err(TRAILING_JUNK);
   }
-  return Ok(Ed25519Public(ed25519_wire(key), key));
+  Ok(Ed25519Public(ed25519_wire(key), key))
 }
 
 // ssh's parseDSA: p, q, g and y, with the checks of checkDSAParams.
@@ -269,7 +269,7 @@ function parse_dss(w: Wire): Result[Public, string] {
   if rest.len() != 0 {
     return Err(TRAILING_JUNK);
   }
-  return Ok(OtherPublic("ssh-dss"));
+  Ok(OtherPublic("ssh-dss"))
 }
 
 function dss_checks(f: u8[][]): Result[(), string] {
@@ -291,7 +291,7 @@ function dss_checks(f: u8[][]): Result[(), string] {
   if sign(y) <= 0 || cmp_mpint(y, p) >= 0 {
     return Err("ssh: DSA public value Y out of range");
   }
-  return Ok(());
+  Ok(())
 }
 
 // A field of a struct that ssh.Unmarshal fills: a string, a []byte, a
@@ -340,7 +340,7 @@ function unmarshal_wire(w: Wire, name: string, spec: WireField[], has_rest: bool
   if !has_rest && rest.len() > 0 {
     return Err("ssh: parse error in message type 0");
   }
-  return Ok((out, rest));
+  Ok((out, rest))
 }
 
 // The prime, the coefficient b and the size of a NIST curve, by its name.
@@ -363,7 +363,7 @@ function nist_curve(name: string): Option[Curve] {
   }
   let p = bigint_of(hex.decode(hex_p).unwrap_or([]));
   let b = bigint_of(hex.decode(hex_b).unwrap_or([]));
-  return Some(Curve { p: p, b: b, size: (p.bit_length() + 7) / 8 });
+  Some(Curve { p: p, b: b, size: (p.bit_length() + 7) / 8 })
 }
 
 // elliptic.Unmarshal of a NIST curve: an uncompressed point with each
@@ -379,7 +379,7 @@ function on_curve(c: Curve, point: [u8]): bool {
   }
   let lhs = y.mul(y).divmod(c.p).1;
   let rhs = x.mul(x).mul(x).add(c.b).add(c.p.mul(bigint.from_i64(3))).sub(x.mul(bigint.from_i64(3))).divmod(c.p).1;
-  return lhs.cmp(rhs) == 0;
+  lhs.cmp(rhs) == 0
 }
 
 // ssh's parseECDSA: the bytes after the key.
@@ -395,7 +395,7 @@ function ecdsa_body(w: Wire, algo: string): Result[u8[], string] {
   if !on_curve(c, f[1]) {
     return Err("ssh: invalid curve point");
   }
-  return Ok(rest);
+  Ok(rest)
 }
 
 // ssh's parseSKECDSA.
@@ -410,7 +410,7 @@ function sk_ecdsa_body(w: Wire): Result[u8[], string] {
   if !on_curve(c, f[1]) {
     return Err("ssh: invalid curve point");
   }
-  return Ok(rest);
+  Ok(rest)
 }
 
 // ssh's parseSKEd25519.
@@ -419,12 +419,12 @@ function sk_ed25519_body(w: Wire): Result[u8[], string] {
   if f[0].len() != 32 {
     return Err(f"invalid size {f[0].len()} for Ed25519 public key");
   }
-  return Ok(rest);
+  Ok(rest)
 }
 
 // ssh's certKeyAlgoNames: the key type of each type of certificate.
 function cert_key(t: string): Option[string] {
-  return match t {
+  match t {
     "ssh-rsa-cert-v01@openssh.com" => Some("ssh-rsa"),
     "ssh-dss-cert-v01@openssh.com" => Some("ssh-dss"),
     "ecdsa-sha2-nistp256-cert-v01@openssh.com" => Some("ecdsa-sha2-nistp256"),
@@ -434,17 +434,17 @@ function cert_key(t: string): Option[string] {
     "ssh-ed25519-cert-v01@openssh.com" => Some("ssh-ed25519"),
     "sk-ssh-ed25519-cert-v01@openssh.com" => Some("sk-ssh-ed25519@openssh.com"),
     _ => None,
-  };
+  }
 }
 
 // The fields of genericCertData, after the key of the certificate.
 function cert_fields(): WireField[] {
-  return [
+  [
     WireField { kind: W_U64, name: "Serial" }, WireField { kind: W_U32, name: "CertType" }, WireField { kind: W_STRING, name: "KeyId" },
     WireField { kind: W_BYTES, name: "ValidPrincipals" }, WireField { kind: W_U64, name: "ValidAfter" }, WireField { kind: W_U64, name: "ValidBefore" },
     WireField { kind: W_BYTES, name: "CriticalOptions" }, WireField { kind: W_BYTES, name: "Extensions" }, WireField { kind: W_BYTES, name: "Reserved" },
     WireField { kind: W_BYTES, name: "SignatureKey" }, WireField { kind: W_BYTES, name: "Signature" },
-  ];
+  ]
 }
 
 // ssh's parseCert, for a certificate of a key of the type `algo`.
@@ -473,7 +473,7 @@ function cert_body(w: Wire, algo: string): Result[u8[], string] {
   if !signature_body(g[10]) {
     return Err("ssh: signature parse error");
   }
-  return Ok([]);
+  Ok([])
 }
 
 // ssh's parseTuples: names in lexical order, each with a value that is
@@ -504,7 +504,7 @@ function tuples(b: [u8]): Result[(), string] {
     }
     w = v2;
   }
-  return Ok(());
+  Ok(())
 }
 
 // ssh's parseSignatureBody with no bytes after it: a format and a blob. A
@@ -520,7 +520,7 @@ function signature_body(b: [u8]): bool {
   if t == "sk-ecdsa-sha2-nistp256@openssh.com" || t == "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" || t == "sk-ssh-ed25519@openssh.com" || t == "sk-ssh-ed25519-cert-v01@openssh.com" {
     return true;
   }
-  return v2.at == v2.b.len();
+  v2.at == v2.b.len()
 }
 
 // ssh's parsePubKey for each key type of x/crypto/ssh: the bytes after the
@@ -558,7 +558,7 @@ function key_body(w: Wire, algo: string): Result[u8[], string] {
   if let Some(format) = key_format(algo) {
     return Err(f"ssh: signature algorithm {text.quote(algo.as_bytes())} isn't a key format; key is malformed and should be re-encoded with type {text.quote(format.as_bytes())}");
   }
-  return Err(f"ssh: unknown key algorithm: {algo}");
+  Err(f"ssh: unknown key algorithm: {algo}")
 }
 
 // ssh.ParsePublicKey with no key object: the checks of each key type, and
@@ -571,17 +571,17 @@ function validate_public(b: [u8]): Result[(), string] {
   if rest.len() != 0 {
     return Err(TRAILING_JUNK);
   }
-  return Ok(());
+  Ok(())
 }
 
 // ssh's keyFormatForAlgorithm for a signature algorithm that is not a key
 // type.
 function key_format(t: string): Option[string] {
-  return match t {
+  match t {
     "rsa-sha2-256" | "rsa-sha2-512" => Some("ssh-rsa"),
     "rsa-sha2-256-cert-v01@openssh.com" | "rsa-sha2-512-cert-v01@openssh.com" => Some("ssh-rsa-cert-v01@openssh.com"),
     _ => None,
-  };
+  }
 }
 
 // Go's ssh.ParsePublicKey for the key types that age uses.
@@ -603,11 +603,11 @@ pub function parse_public(b: [u8]): Result[Public, string] {
   if cert_key(t).is_none() && rest.len() != 0 {
     return Err(TRAILING_JUNK);
   }
-  return Ok(OtherPublic(t));
+  Ok(OtherPublic(t))
 }
 
 function blank(c: u8): bool {
-  return c == b' ' || c == b'\t';
+  c == b' ' || c == b'\t'
 }
 
 function space_at(b: [u8]): i32 {
@@ -616,7 +616,7 @@ function space_at(b: [u8]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // Go's bytes.TrimSpace for ASCII.
@@ -629,7 +629,7 @@ function trim(b: [u8]): u8[] {
   while to > from && text.blank(b[to - 1:to]) {
     to -= 1;
   }
-  return text.copy(b[from:to]);
+  text.copy(b[from:to])
 }
 
 // ssh's parseAuthorizedKey: the base64 key, then an optional comment.
@@ -643,7 +643,7 @@ function key_field(b: [u8]): Result[Public, string] {
       return Err(f"illegal base64 data at input byte {at}");
     },
   };
-  return parse_public(blob);
+  parse_public(blob)
 }
 
 // The key of the fields after the type field, which must name the type of
@@ -653,7 +653,7 @@ function typed_key(kind: [u8], rest: [u8]): Result[Public, string] {
   if !text.equals(kind, k.kind()) {
     return Err(f"ssh: authorized keys key type mismatch: human-readable type {text.quote(kind)}, encoded type {text.quote(k.kind().as_bytes())}");
   }
-  return Ok(k);
+  Ok(k)
 }
 
 // The index after the options field of an authorized_keys line, or -1.
@@ -676,7 +676,7 @@ function after_options(s: [u8]): i32 {
   if i == s.len() {
     return -1;
   }
-  return i;
+  i
 }
 
 // One line of ssh.ParseAuthorizedKey: a key type, the key and a comment,
@@ -706,10 +706,10 @@ function authorized_line(line: [u8], last: Option[string]): Result[Public, Optio
   if j < 0 {
     return Err(Some(first));
   }
-  return match typed_key(t[0:j], t[j:t.len()]) {
+  match typed_key(t[0:j], t[j:t.len()]) {
     Ok(k) => Ok(k),
     Err(why) => Err(Some(why)),
-  };
+  }
 }
 
 // Go's ssh.ParseAuthorizedKey: the first key in the text.
@@ -736,10 +736,10 @@ pub function parse_authorized(b: [u8]): Result[Public, string] {
     }
     start = end + 1;
   }
-  return match last {
+  match last {
     Some(why) => Err(NO_KEY + "; last parsing error for ignored line: " + why),
     None => Err(NO_KEY),
-  };
+  }
 }
 
 // age's unsupportedSSHKey: the type of an SSH key line that age skips in a
@@ -762,20 +762,20 @@ pub function unsupported_key(line: [u8]): Option[string] {
   if fields[0] != "ssh-rsa" {
     return Some(fields[0]);
   }
-  return match parse_authorized(line) {
+  match parse_authorized(line) {
     Ok(RsaPublic(_, k)) => if k.bits < 2048 { Some(fields[0]) } else { None },
     _ => None,
-  };
+  }
 }
 
 // The Curve25519 public key of an Ed25519 key. As edwards25519's SetBytes
 // does, the encoding can hold a y of p or more, and the sign bit of a zero x.
 // The key becomes canonical first.
 function montgomery_of(key: [u8]): Result[u8[], string] {
-  return match ed25519.public_key(canonical_ed25519(key)) {
+  match ed25519.public_key(canonical_ed25519(key)) {
     Ok(k) => Ok(k.montgomery()),
     Err(_) => Err("invalid Ed25519 public key: edwards25519: invalid point encoding"),
-  };
+  }
 }
 
 // The canonical encoding of the point of an Ed25519 public key: y below
@@ -805,7 +805,7 @@ function canonical_ed25519(key: [u8]): u8[] {
   if sign != 0u8 && !(rest_zero && b[0] == 1u8 || minus_one) {
     b = b.with(31, b[31] | 128u8);
   }
-  return b;
+  b
 }
 
 // The wire form, and for Ed25519 the Curve25519 public key, of a key that
@@ -840,27 +840,27 @@ pub function parse_recipient(arg: string): Result[Recipient, string] {
       return Err(f"malformed SSH recipient: {text.quote(arg.as_bytes())}: {why}");
     },
   };
-  return match k {
+  match k {
     OtherPublic(t) => Err(f"unknown SSH recipient type: {text.quote(t.as_bytes())}"),
     _ => match recipient_of(k) {
       Ok(r) => Ok(r),
       Err(why) => Err(f"malformed SSH recipient: {text.quote(arg.as_bytes())}: {why}"),
     },
-  };
+  }
 }
 
 // age's sshFingerprint: the first 4 bytes of SHA-256 of the wire form.
 pub function fingerprint(wire: [u8]): string {
-  return text.b64_raw(crypto.sha256(wire)[0:4]);
+  text.b64_raw(crypto.sha256(wire)[0:4])
 }
 
 function key_of(own k: u8[]): Result[chacha20poly1305.Key, string] {
   let key = chacha20poly1305.key(k);
   crypto.erase(k);
-  return match key {
+  match key {
     Ok(key) => Ok(key),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 // The wrapping key of an ssh-ed25519 stanza. shared is the X25519 shared
@@ -877,27 +877,27 @@ function ed25519_key(shared: [u8], share: [u8], public: [u8], wire: [u8]): Resul
   let k = crypto.hkdf_sha256_expand_block(k_prk, ED25519_LABEL.as_bytes());
   crypto.erase(k_prk);
   crypto.erase(tweaked);
-  return key_of(k);
+  key_of(k)
 }
 
 function seal(key: chacha20poly1305.Key, file_key: [u8]): Result[u8[], string] {
-  return match key.seal(format.ZERO_IV, file_key, []) {
+  match key.seal(format.ZERO_IV, file_key, []) {
     Ok(b) => {
       __ct_public(b);
       Ok(b)
     },
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 // The stanza that wraps the file key to an SSH recipient. random gives 32
 // fresh bytes: the ephemeral scalar of ssh-ed25519, or the OAEP seed of
 // ssh-rsa.
 pub function wrap(file_key: [u8], r: Recipient, own random: u8[]): Result[format.Stanza, string] {
-  return match r {
+  match r {
     Ed25519To(wire, public) => wrap_ed25519(file_key, wire, public, random),
     RsaTo(wire, public) => wrap_rsa(file_key, wire, public, random),
-  };
+  }
 }
 
 // age's Ed25519Recipient.Wrap. ephemeral is a fresh secret scalar.
@@ -918,7 +918,7 @@ function wrap_ed25519(file_key: [u8], wire: [u8], public: [u8], own ephemeral: u
   };
   crypto.erase(ephemeral);
   let key = ed25519_key(shared, share, public, wire)?;
-  return Ok(format.Stanza { kind: "ssh-ed25519", args: [fingerprint(wire), text.b64_raw(share)], body: seal(key, file_key)? });
+  Ok(format.Stanza { kind: "ssh-ed25519", args: [fingerprint(wire), text.b64_raw(share)], body: seal(key, file_key)? })
 }
 
 // age's RSARecipient.Wrap with the OAEP seed.
@@ -930,7 +930,7 @@ function wrap_rsa(file_key: [u8], wire: [u8], public: rsa.PublicKey, seed: [u8])
     },
   };
   __ct_public(body);
-  return Ok(format.Stanza { kind: "ssh-rsa", args: [fingerprint(wire)], body: body });
+  Ok(format.Stanza { kind: "ssh-rsa", args: [fingerprint(wire)], body: body })
 }
 
 // An SSH identity: the wire form of its public key and its secret.
@@ -971,10 +971,10 @@ pub function identity_of(k: Private): Result[Identity, string] {
 
 // The recipient of an identity, for -e -i.
 pub function recipient_of_identity(id: Identity): Recipient {
-  return match id {
+  match id {
     Ed25519Id(wire, _, ours) => Ed25519To(wire, ours),
     RsaId(wire, key) => RsaTo(wire, key.public_key()),
-  };
+  }
 }
 
 // The ephemeral share of an ssh-ed25519 stanza.
@@ -991,7 +991,7 @@ function ed25519_share(st: format.Stanza): Result[u8[], string] {
   if share.len() != 32 {
     return Err("invalid ssh-ed25519 recipient block");
   }
-  return Ok(share);
+  Ok(share)
 }
 
 // The wrapping key of an ssh-ed25519 stanza on the side of the identity.
@@ -1002,7 +1002,7 @@ function identity_key(scalar: [u8], share: [u8], ours: [u8], wire: [u8]): Result
       return Err("invalid X25519 recipient: " + format.LOW_ORDER);
     },
   };
-  return ed25519_key(shared, share, ours, wire);
+  ed25519_key(shared, share, ours, wire)
 }
 
 function unwrap_ed25519(st: format.Stanza, wire: [u8], scalar: [u8], ours: [u8]): format.Unwrapped {
@@ -1024,10 +1024,10 @@ function unwrap_ed25519(st: format.Stanza, wire: [u8], scalar: [u8], ours: [u8])
       return format.Invalid(why);
     },
   };
-  return match key.open(format.ZERO_IV, st.body, []) {
+  match key.open(format.ZERO_IV, st.body, []) {
     Ok(file_key) => format.FileKey(file_key),
     Err(_) => format.Incorrect,
-  };
+  }
 }
 
 function unwrap_rsa(st: format.Stanza, wire: [u8], key: rsa.PrivateKey): format.Unwrapped {
@@ -1040,18 +1040,18 @@ function unwrap_rsa(st: format.Stanza, wire: [u8], key: rsa.PrivateKey): format.
   if st.args[0] != fingerprint(wire) {
     return format.Incorrect;
   }
-  return match key.decrypt_oaep(sha2.Hash.Sha256, st.body, RSA_LABEL.as_bytes()) {
+  match key.decrypt_oaep(sha2.Hash.Sha256, st.body, RSA_LABEL.as_bytes()) {
     Ok(file_key) => format.FileKey(file_key),
     Err(_) => format.Incorrect,
-  };
+  }
 }
 
 // age's unwrap of one stanza with an SSH identity.
 pub function unwrap(st: format.Stanza, id: Identity): format.Unwrapped {
-  return match id {
+  match id {
     Ed25519Id(wire, scalar, ours) => unwrap_ed25519(st, wire, scalar, ours),
     RsaId(wire, key) => unwrap_rsa(st, wire, key),
-  };
+  }
 }
 
 // The check of an encrypted SSH key on the stanzas: age asks for its
@@ -1074,7 +1074,7 @@ pub function encrypted_match(stanzas: format.Stanza[], k: Public): Result[bool, 
       return Ok(true);
     }
   }
-  return Ok(false);
+  Ok(false)
 }
 
 // A PEM block: its type, whether its headers mark it encrypted, its
@@ -1090,7 +1090,7 @@ function index_from(b: [u8], s: string, from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of the line at at, after its "\n", or the end of b.
@@ -1099,7 +1099,7 @@ function line_end(b: [u8], at: i32): i32 {
   while i < b.len() && b[i] != b'\n' {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The body of a PEM block, with its header lines. A line with a ":" is a
@@ -1131,19 +1131,19 @@ function pem_body(b: [u8], from: i32, to: i32): (bool, Option[string], u8[]) {
     }
     at = end + 1;
   }
-  return (encrypted, dek, body);
+  (encrypted, dek, body)
 }
 
 // The ciphers of x509's DecryptPEMBlock: the key size and the block size.
 function pem_cipher(mode: string): Option[(i32, i32)] {
-  return match mode {
+  match mode {
     "DES-CBC" => Some((8, 8)),
     "DES-EDE3-CBC" => Some((24, 8)),
     "AES-128-CBC" => Some((16, 16)),
     "AES-192-CBC" => Some((24, 16)),
     "AES-256-CBC" => Some((32, 16)),
     _ => None,
-  };
+  }
 }
 
 // Go's hex.DecodeString, with its messages.
@@ -1168,7 +1168,7 @@ function go_hex(s: string): Result[u8[], string] {
     }
     return Err("encoding/hex: odd length hex string");
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function hex_value(c: u8): i32 {
@@ -1181,7 +1181,7 @@ function hex_value(c: u8): i32 {
   if c >= b'A' && c <= b'F' {
     return (c - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 // OpenSSL's EVP_BytesToKey with MD5 and one round, as x509's deriveKey
@@ -1195,7 +1195,7 @@ function pem_key(passphrase: [u8], salt: [u8], size: i32): u8[] {
   }
   let key = __bytes_into(__alloc_u8(size), 0, out, 0, size);
   crypto.erase(out);
-  return key;
+  key
 }
 
 // x509's DecryptPEMBlock. None is IncorrectPasswordError.
@@ -1245,7 +1245,7 @@ function pem_decrypt(block: Pem, dek: string, passphrase: [u8]): Result[Option[u
       return Ok(None);
     }
   }
-  return Ok(Some(array.slice(data, 0, data.len() - last)));
+  Ok(Some(array.slice(data, 0, data.len() - last)))
 }
 
 const WRONG_PASSWORD: string = "x509: decryption password incorrect";
@@ -1281,7 +1281,7 @@ function decrypt_pem(block: Pem, passphrase: [u8]): Parsed {
   if block.kind == "DSA PRIVATE KEY" {
     return dsa_private(der);
   }
-  return Bad(f"ssh: unsupported key type {text.quote(block.kind.as_bytes())}");
+  Bad(f"ssh: unsupported key type {text.quote(block.kind.as_bytes())}")
 }
 
 // Go's pem.Decode, for the first block.
@@ -1303,7 +1303,7 @@ function pem_decode(b: [u8]): Option[Pem] {
   }
   let (encrypted, dek, body) = pem_body(b, body_start, end);
   let bytes = text.b64_lax(body).ok()?;
-  return Some(Pem { kind: kind, encrypted: encrypted, dek: dek, bytes: bytes });
+  Some(Pem { kind: kind, encrypted: encrypted, dek: dek, bytes: bytes })
 }
 
 // A private key file that ParseRawPrivateKey reads: a key, a key that
@@ -1326,7 +1326,7 @@ function padding_ok(pad: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function openssh_ed25519(rest: Wire): Parsed {
@@ -1348,7 +1348,7 @@ function openssh_ed25519(rest: Wire): Parsed {
   let seed = array.slice(private, 0, 32);
   __ct_secret(seed);
   let key = array.slice(private, 32, 64);
-  return Key(Ed25519Private(Ed25519Public(ed25519_wire(key), key), seed));
+  Key(Ed25519Private(Ed25519Public(ed25519_wire(key), key), seed))
 }
 
 // The fields of an OpenSSH RSA private key: n, e, d, iqmp, p, q.
@@ -1365,7 +1365,7 @@ function rsa_fields(rest: Wire): Result[(u8[][], Wire), string] {
     out = out.append(p);
     w = v;
   }
-  return Ok((out, w));
+  Ok((out, w))
 }
 
 function openssh_rsa(rest: Wire): Parsed {
@@ -1380,10 +1380,10 @@ function openssh_rsa(rest: Wire): Parsed {
     return Bad("ssh: padding not as expected");
   }
   mark_rsa([f[2], f[3], f[4], f[5]]);
-  return match rsa.private_key(f[0], f[1], f[2], f[4], f[5], f[3]) {
+  match rsa.private_key(f[0], f[1], f[2], f[4], f[5], f[3]) {
     Ok(key) => Key(RsaPrivate(RsaPublic(rsa_wire(f[0], f[1]), key.public_key()), key)),
     Err(e) => Bad(e.message()),
-  };
+  }
 }
 
 // The fields of the openssh-key-v1 header: the cipher, the KDF, the KDF
@@ -1416,7 +1416,7 @@ function openssh_header(b: [u8]): Result[OpenSsh, string] {
   if count != 1i64 {
     return Err("ssh: multi-key files are not supported");
   }
-  return Ok(OpenSsh { cipher: text.ascii(cipher), kdf: text.ascii(kdf), kdf_opts: kdf_opts, public: public, block: block });
+  Ok(OpenSsh { cipher: text.ascii(cipher), kdf: text.ascii(kdf), kdf_opts: kdf_opts, public: public, block: block })
 }
 
 // The private block of a key with no passphrase, or the block that the
@@ -1432,7 +1432,7 @@ function plain_block(h: OpenSsh): Result[u8[], Parsed] {
   if h.kdf_opts.len() != 0 {
     return Err(Bad("ssh: invalid openssh private key"));
   }
-  return Ok(h.block);
+  Ok(h.block)
 }
 
 function openssh_block(h: OpenSsh, passphrase: Option[u8[]]): Result[u8[], Parsed] {
@@ -1442,10 +1442,10 @@ function openssh_block(h: OpenSsh, passphrase: Option[u8[]]): Result[u8[], Parse
   if h.cipher == "none" || h.kdf == "none" {
     return Err(NeedsPassphrase(None));
   }
-  return match bcrypt.decrypt_block(h.cipher, h.kdf, h.kdf_opts, h.block, pass) {
+  match bcrypt.decrypt_block(h.cipher, h.kdf, h.kdf_opts, h.block, pass) {
     Ok(b) => Ok(b),
     Err(why) => Err(Bad(why)),
-  };
+  }
 }
 
 // ssh's parseOpenSSHPrivateKey. With no passphrase, an encrypted key gives
@@ -1459,7 +1459,7 @@ function checked_block(block: [u8]): Option[(Wire, string)] {
   if check1 != check2 {
     return None;
   }
-  return Some((b3, text.ascii(kind)));
+  Some((b3, text.ascii(kind)))
 }
 
 function openssh_with(b: [u8], passphrase: Option[u8[]]): Parsed {
@@ -1485,7 +1485,7 @@ function openssh_with(b: [u8], passphrase: Option[u8[]]): Parsed {
   if t == "ssh-rsa" {
     return openssh_rsa(b3);
   }
-  return Bad("ssh: unhandled key type");
+  Bad("ssh: unhandled key type")
 }
 
 // The private key matches the public key.
@@ -1494,15 +1494,15 @@ pub function same_public(k: Private, p: Public): bool {
     Ed25519Private(q, _) => (wire_of_public(q), wire_of_public(p)),
     RsaPrivate(q, _) => (wire_of_public(q), wire_of_public(p)),
   };
-  return a == b;
+  a == b
 }
 
 function wire_of_public(k: Public): u8[] {
-  return match k {
+  match k {
     Ed25519Public(w, _) => w,
     RsaPublic(w, _) => w,
     OtherPublic(_) => [],
-  };
+  }
 }
 
 // ssh's ParseRawPrivateKeyWithPassphrase for a private key file.
@@ -1513,7 +1513,7 @@ pub function decrypt_private(b: [u8], passphrase: [u8]): Parsed {
   if block.kind != "OPENSSH PRIVATE KEY" {
     return decrypt_pem(block, passphrase);
   }
-  return openssh_with(block.bytes, Some(text.copy(passphrase)));
+  openssh_with(block.bytes, Some(text.copy(passphrase)))
 }
 
 // ssh's ParseRawPrivateKey for the key types that age uses.
@@ -1539,7 +1539,7 @@ pub function parse_private(b: [u8]): Parsed {
   if block.kind == "DSA PRIVATE KEY" {
     return dsa_private(block.bytes);
   }
-  return Bad(f"ssh: unsupported key type {text.quote(block.kind.as_bytes())}");
+  Bad(f"ssh: unsupported key type {text.quote(block.kind.as_bytes())}")
 }
 
 // The Go structs of the private keys, as goasn1 types: x509's
@@ -1565,19 +1565,19 @@ function key_types(): goasn1.Type[] {
   let primes = goasn1.Field { ...goasn1.nested(goasn1.SLICE, PRIME), optional: true, omit_empty: true };
   let curve = goasn1.Field { ...goasn1.optional(goasn1.OID), explicit: true, tag: 0 };
   let public = goasn1.Field { ...goasn1.optional(goasn1.BITS), explicit: true, tag: 1 };
-  return [
+  [
     goasn1.Type { name: "pkcs1PrivateKey", fields: [whole, big, whole, big, big, big, crt, crt, crt, primes] },
     goasn1.Type { name: "pkcs1AdditionalRSAPrime", fields: [big, big, big] },
     goasn1.Type { name: "ecPrivateKey", fields: [whole, bytes, curve, public] },
     goasn1.Type { name: "pkcs8", fields: [whole, goasn1.nested(goasn1.STRUCT, ALGORITHM), bytes] },
     goasn1.Type { name: "AlgorithmIdentifier", fields: [goasn1.field(goasn1.OID), goasn1.optional(goasn1.RAW)] },
     goasn1.Type { name: "", fields: [whole, big, big, big, big, big] },
-  ];
+  ]
 }
 
 // True when asn1.Unmarshal of `der` into the type `t` gives no error.
 function parses_as(der: [u8], t: i32): bool {
-  return goasn1.unmarshal(der, key_types(), t).is_ok();
+  goasn1.unmarshal(der, key_types(), t).is_ok()
 }
 
 // True for an INTEGER above zero: big.Int's Sign() > 0.
@@ -1590,13 +1590,13 @@ function above_zero(v: goasn1.Value): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The value of an INTEGER that is not negative, with no leading zeros. A
 // field that is not there is empty.
 function unsigned(v: goasn1.Value): u8[] {
-  return positive(v.content).unwrap_or([]);
+  positive(v.content).unwrap_or([])
 }
 
 // The minimal big-endian form of an int64 above zero.
@@ -1607,7 +1607,7 @@ function int_bytes(v: i64): u8[] {
     out = [(x & 255) as u8].concat(out);
     x >>= 8;
   }
-  return out;
+  out
 }
 
 // The secret values of an RSA key file become secret before the
@@ -1670,10 +1670,10 @@ function pkcs1_parse(der: [u8]): (Parsed, bool) {
   let q = unsigned(v[5]);
   let qinv = unsigned(v[8]);
   mark_rsa([d, p, q, qinv]);
-  return match rsa.private_key(n, e, d, p, q, qinv) {
+  match rsa.private_key(n, e, d, p, q, qinv) {
     Ok(key) => (Key(RsaPrivate(RsaPublic(rsa_wire(n, e), key.public_key()), key)), false),
     Err(why) => (Bad(why.message()), false),
-  };
+  }
 }
 
 // The checks of Go's crypto/rsa for a key of two primes, in the order of
@@ -1707,7 +1707,7 @@ function go_rsa_check(n0: [u8], e: i64, d0: [u8], p0: [u8], q0: [u8], crt: Optio
   if qinv.cmp(p) >= 0 {
     return "input overflows the modulus";
   }
-  return go_rsa_key(n, e, d, p, q, bigint_of(dp0), bigint_of(dq0), qinv);
+  go_rsa_key(n, e, d, p, q, bigint_of(dp0), bigint_of(dq0), qinv)
 }
 
 // Go's checkPrivateKey for a key of two primes.
@@ -1760,7 +1760,7 @@ function go_rsa_key(n: bigint.BigInt, e: i64, d: bigint.BigInt, p: bigint.BigInt
   if d.bit_length() <= n.bit_length() / 2 {
     return "crypto/rsa: d too small";
   }
-  return "";
+  ""
 }
 
 // b to the power e modulo m.
@@ -1774,11 +1774,11 @@ function mod_pow(b: bigint.BigInt, e: bigint.BigInt, m: bigint.BigInt): bigint.B
     }
     i -= 1;
   }
-  return r;
+  r
 }
 
 function pkcs1(der: [u8]): Parsed {
-  return pkcs1_parse(der).0;
+  pkcs1_parse(der).0
 }
 
 // The NIST curves of x509's namedCurveFromOID, by OID, with the hex of the
@@ -1798,7 +1798,7 @@ function curve_order(oid: string): string {
     }
     i += 2;
   }
-  return "";
+  ""
 }
 
 // Go's x509.parseECPrivateKey: version 1, and a private key of the size of
@@ -1847,11 +1847,11 @@ function ec_private_with(der: [u8], named: Option[string]): Parsed {
   if d.cmp(order_n) >= 0 {
     return Bad("input overflows the modulus");
   }
-  return Unsupported("*ecdsa.PrivateKey");
+  Unsupported("*ecdsa.PrivateKey")
 }
 
 function ec_private(der: [u8]): Parsed {
-  return ec_private_with(der, None);
+  ec_private_with(der, None)
 }
 
 function bigint_of(b: [u8]): bigint.BigInt {
@@ -1859,7 +1859,7 @@ function bigint_of(b: [u8]): bigint.BigInt {
   for c in b {
     v = v.shl(8).add(bigint.from_i64(c as i64));
   }
-  return v;
+  v
 }
 
 // x/crypto's ParseDSAPrivateKey: a SEQUENCE of six integers.
@@ -1936,7 +1936,7 @@ function pkcs8(der: [u8]): Parsed {
     }
     return Unsupported("*ecdh.PrivateKey");
   }
-  return Bad("x509: PKCS#8 wrapping contained private key with unknown algorithm: " + oid);
+  Bad("x509: PKCS#8 wrapping contained private key with unknown algorithm: " + oid)
 }
 
 // The result of the parser of a key in a PKCS#8 key, with `prefix` before
@@ -1945,7 +1945,7 @@ function embedded(p: Parsed, prefix: string): Parsed {
   if let Bad(why) = p {
     return Bad(prefix + why);
   }
-  return p;
+  p
 }
 
 // The seed of a PKCS#8 Ed25519 key, in an OCTET STRING.
@@ -1963,14 +1963,14 @@ function pkcs8_ed25519(key: [u8], params: [u8]): Parsed {
     return Bad(f"x509: invalid Ed25519 private key length: {seed.len()}");
   }
   __ct_secret(seed);
-  return match ed25519.private_key(seed) {
+  match ed25519.private_key(seed) {
     Ok(k) => {
       let public = k.public_point();
       __ct_public(public);
       Key(Ed25519Private(Ed25519Public(ed25519_wire(public), public), seed))
     },
     Err(e) => Bad(e.message()),
-  };
+  }
 }
 
 // The checks of x509 for a PKCS#8 ML-DSA key, which must hold only a seed.
@@ -1996,5 +1996,5 @@ function pkcs8_mldsa(key: [u8], params: [u8]): Parsed {
   if key[1] != 32u8 {
     return Bad("x509: invalid ML-DSA private key ASN.1 encoding");
   }
-  return Unsupported("*mldsa.PrivateKey");
+  Unsupported("*mldsa.PrivateKey")
 }

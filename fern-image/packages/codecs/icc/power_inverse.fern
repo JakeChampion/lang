@@ -30,5 +30,5 @@ pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => 
   if cancelled() {
     return Err(parametric_eval.EvalError.Cancelled);
   }
-  return Ok(value);
+  Ok(value)
 }

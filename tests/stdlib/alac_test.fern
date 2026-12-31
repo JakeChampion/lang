@@ -22,7 +22,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // An ALAC packet has no checksum, so a flipped bit can decode. Each result
@@ -68,12 +68,12 @@ function mutations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Independent exact ALAC packet PCM");
   runner = runner.it("compressed and raw packets, layouts, predictor modes, low bits, and buffer reuse", references);
   runner = runner.it("seeded bit mutations stay in the frame and in the output", mutations);
-  return runner.finish();
+  runner.finish()
 }

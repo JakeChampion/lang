@@ -1,7 +1,7 @@
 import "std/test";
 
 function trivial_pass(): test.TestOutcome {
-  return test.pass();
+  test.pass()
 }
 
 function test_quiet_preserves_counters(): test.TestOutcome {
@@ -14,7 +14,7 @@ function test_quiet_preserves_counters(): test.TestOutcome {
       + " f=" + sub.failed.to_string()
       + " s=" + sub.skipped.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_quiet_skip_still_counted(): test.TestOutcome {
@@ -23,7 +23,7 @@ function test_quiet_skip_still_counted(): test.TestOutcome {
   if sub.skipped == 1 && sub.passed == 0 {
     return test.pass();
   }
-  return test.fail("skip counter off in quiet mode");
+  test.fail("skip counter off in quiet mode")
 }
 
 function test_parse_quiet_present(): test.TestOutcome {
@@ -31,7 +31,7 @@ function test_parse_quiet_present(): test.TestOutcome {
   if test.parse_quiet_from_args(argv) {
     return test.pass();
   }
-  return test.fail("--quiet not detected in argv");
+  test.fail("--quiet not detected in argv")
 }
 
 function test_parse_quiet_absent(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_parse_quiet_absent(): test.TestOutcome {
   if !test.parse_quiet_from_args(argv) {
     return test.pass();
   }
-  return test.fail("false-positive: detected --quiet in clean argv");
+  test.fail("false-positive: detected --quiet in clean argv")
 }
 
 function test_with_quiet_preserves_filter(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_with_quiet_preserves_filter(): test.TestOutcome {
   if r1.filter == "x" && r1.quiet {
     return test.pass();
   }
-  return test.fail("with_quiet clobbered an unrelated field");
+  test.fail("with_quiet clobbered an unrelated field")
 }
 
 function test_with_quiet_preserves_fail_fast(): test.TestOutcome {
@@ -57,7 +57,7 @@ function test_with_quiet_preserves_fail_fast(): test.TestOutcome {
   if r1.fail_fast && r1.quiet {
     return test.pass();
   }
-  return test.fail("with_quiet did not preserve fail_fast=true");
+  test.fail("with_quiet did not preserve fail_fast=true")
 }
 
 function test_test_new_quiet_constructor(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_test_new_quiet_constructor(): test.TestOutcome {
   if r.quiet {
     return test.pass();
   }
-  return test.fail("test.new_quiet did not enable quiet field");
+  test.fail("test.new_quiet did not enable quiet field")
 }
 
 function main(): i32 {
@@ -98,5 +98,5 @@ function main(): i32 {
     "test.new_quiet enables flag",
     test_test_new_quiet_constructor,
   );
-  return r.finish();
+  r.finish()
 }

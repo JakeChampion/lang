@@ -41,7 +41,7 @@ pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32
 
 // A detector for samples at `rate` samples a second.
 pub function start(rate: i32): Endpoint {
-  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, loud_ms: 0, level: 0 };
+  Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, loud_ms: 0, level: 0 }
 }
 
 // The mean square of the samples from `from` to `to` of `samples`.
@@ -51,7 +51,7 @@ function power(samples: [i32], from: i32, to: i32): i64 {
     let v = samples[k] as i64;
     sum += v * v;
   }
-  return sum / ((to - from).max(1) as i64);
+  sum / ((to - from).max(1) as i64)
 }
 
 // The loudness of a frame with the power `p`, from 0 to 10. One step is a
@@ -63,7 +63,7 @@ function level_of(p: i64): i32 {
     n += 1;
     at *= 4i64;
   }
-  return n;
+  n
 }
 
 // The detector after one frame with the power `p`, and its event.
@@ -98,7 +98,7 @@ function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
   if !e.spoke && quiet_ms >= NO_SPEECH_MS {
     return (Endpoint { ...at, loud: 0, done: true, quiet_ms: quiet_ms }, Some(Silent));
   }
-  return (Endpoint { ...at, loud: 0, quiet_ms: quiet_ms }, None);
+  (Endpoint { ...at, loud: 0, quiet_ms: quiet_ms }, None)
 }
 
 // The detector after `samples`, and the events that they caused. After
@@ -126,5 +126,5 @@ pub function (e: Endpoint) feed(samples: [i32]): (Endpoint, Event[]) {
   if at.done {
     return (at, events);
   }
-  return (Endpoint { ...at, rest: all.slice(from, all.len()) }, events);
+  (Endpoint { ...at, rest: all.slice(from, all.len()) }, events)
 }

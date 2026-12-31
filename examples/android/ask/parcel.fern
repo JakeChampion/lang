@@ -23,7 +23,7 @@ pub struct Parcel { name: string, dir: string, shared: string, prefix: string, c
 
 // The file about the download that the system has.
 function coming_path(dir: string): string {
-  return if dir == "" { "" } else { dir + ".coming" };
+  if dir == "" { "" } else { dir + ".coming" }
 }
 
 // The parcel of the model `name`. A download that started before the app
@@ -31,17 +31,17 @@ function coming_path(dir: string): string {
 pub function find(name: string, dir: string, shared: string, prefix: string, copying: string): Parcel {
   let c = fetch.coming(coming_path(dir));
   let comes = c.ids.len() > 0;
-  return Parcel { name: name, dir: dir, shared: shared, prefix: prefix, copying: copying, phase: if comes { DOWNLOADING } else { IDLE }, note: if comes { fetch.NOTE_DOWNLOADING + "." } else { "" }, fetching: c.ids, fetched: [], wifi: c.wifi, since: c.since, setup: None };
+  Parcel { name: name, dir: dir, shared: shared, prefix: prefix, copying: copying, phase: if comes { DOWNLOADING } else { IDLE }, note: if comes { fetch.NOTE_DOWNLOADING + "." } else { "" }, fetching: c.ids, fetched: [], wifi: c.wifi, since: c.since, setup: None }
 }
 
 // The time to the next step of the parcel in milliseconds, or -1.
 pub function (p: Parcel) wait_ms(): i32 {
-  return if p.phase == COPYING { 30 } else if p.phase == DOWNLOADING { 500 } else { -1 };
+  if p.phase == COPYING { 30 } else if p.phase == DOWNLOADING { 500 } else { -1 }
 }
 
 // The address of the file `name` in the repository of `files`.
 pub function address_of(files: install.Manifest, name: string): string {
-  return "https://huggingface.co/" + files.model + "/resolve/" + files.revision + "/" + name;
+  "https://huggingface.co/" + files.model + "/resolve/" + files.revision + "/" + name
 }
 
 // Starts the download of `files`, on Wi-Fi only when `wifi` is true.
@@ -71,7 +71,7 @@ pub function (own p: Parcel) halt(f: fetch.Fetch): Parcel {
   }
   fetch.removed(f, p.fetching);
   fetch.forget_coming(coming_path(p.dir));
-  return Parcel { ...p, phase: IDLE, note: fetch.NOTE_STOPPED, fetching: [] };
+  Parcel { ...p, phase: IDLE, note: fetch.NOTE_STOPPED, fetching: [] }
 }
 
 // Copies the files of `files` from `shared` to `dir`, and examines each
@@ -87,7 +87,7 @@ function copied(files: install.Manifest, shared: string, prefix: string, dir: st
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 // Looks at the download, starts the copy when all the files came, and
@@ -121,5 +121,5 @@ pub function (own p: Parcel) step(f: fetch.Fetch, files: install.Manifest): Parc
   };
   fetch.removed(f, at.fetched);
   fetch.forget_coming(coming_path(at.dir));
-  return Parcel { ...at, fetched: [], phase: IDLE, note: note };
+  Parcel { ...at, fetched: [], phase: IDLE, note: note }
 }

@@ -21,7 +21,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, sensors: None, seen: 0 };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(s: App, e: android.Event): App {
@@ -53,5 +53,5 @@ function step(s: App, e: android.Event): App {
     android.finish(s.ctx);
     return App { ...s, sensors: None, seen: seen };
   }
-  return App { ...s, seen: seen };
+  App { ...s, seen: seen }
 }

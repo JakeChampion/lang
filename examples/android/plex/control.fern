@@ -192,7 +192,7 @@ struct Press { active: bool, down_ms: i64, x0: f32, y0: f32, x: f32, y: f32, axi
 struct Fling { group: string, f: motion.Fling }
 
 function no_fling(): Fling {
-  return Fling { group: "", f: motion.no_fling() };
+  Fling { group: "", f: motion.no_fling() }
 }
 
 // The playback of an item. `video` is true while the video is on the
@@ -449,19 +449,19 @@ const SEARCH_MS: i64 = 700i64;
 // --- settings
 
 function no_section(): plex.Section {
-  return plex.Section { key: "", kind: "", title: "" };
+  plex.Section { key: "", kind: "", title: "" }
 }
 
 function no_server(): plex.Server {
-  return plex.Server { name: "", id: "", token: "", owned: false, connections: [] };
+  plex.Server { name: "", id: "", token: "", owned: false, connections: [] }
 }
 
 function no_play(): Play {
-  return Play { active: false, item: plex.no_item(), stream: plex.Stream { url: "", transcode: false, offset_ms: 0i64 }, session: "", prepared: false, paused: false, video: false, overlay: false, drawn: false, controls_until: 0i64, buffering: false, position: 0i64, duration: 0i64, reported_at: 0i64, updated_at: 0i64, retried: false, status: "", queue: [], album: [], bif: None, scrub_ms: -1i64, scrub_seek_at: 0i64, thumb_index: -1, thumb: None, level: 0, stalls: [], choice: plex.no_choice(), cues: [], sheet: false, images: [], delay_ms: 0i64, up_next_at: 0i64, next_off: false, tap_at: -1000i64, tap_x: 0, tap_overlay: false, badge: "", badge_until: 0i64, gesture: 0, gesture_from: 0, gesture_level: -1, gesture_max: 0, light: -1, next: plex.no_item(), next_queue: [], next_stream: plex.Stream { url: "", transcode: false, offset_ms: 0i64 }, next_session: "", next_ready: false, next_plan: "", next_tried: "", focus_paused: false, held: false };
+  Play { active: false, item: plex.no_item(), stream: plex.Stream { url: "", transcode: false, offset_ms: 0i64 }, session: "", prepared: false, paused: false, video: false, overlay: false, drawn: false, controls_until: 0i64, buffering: false, position: 0i64, duration: 0i64, reported_at: 0i64, updated_at: 0i64, retried: false, status: "", queue: [], album: [], bif: None, scrub_ms: -1i64, scrub_seek_at: 0i64, thumb_index: -1, thumb: None, level: 0, stalls: [], choice: plex.no_choice(), cues: [], sheet: false, images: [], delay_ms: 0i64, up_next_at: 0i64, next_off: false, tap_at: -1000i64, tap_x: 0, tap_overlay: false, badge: "", badge_until: 0i64, gesture: 0, gesture_from: 0, gesture_level: -1, gesture_max: 0, light: -1, next: plex.no_item(), next_queue: [], next_stream: plex.Stream { url: "", transcode: false, offset_ms: 0i64 }, next_session: "", next_ready: false, next_plan: "", next_tried: "", focus_paused: false, held: false }
 }
 
 function no_press(): Press {
-  return Press { active: false, down_ms: 0i64, x0: 0.0, y0: 0.0, x: 0.0, y: 0.0, axis: 0, group: "", scroll0: 0, row0: 0, xs: [], ys: [], caught: false };
+  Press { active: false, down_ms: 0i64, x0: 0.0, y0: 0.0, x: 0.0, y: 0.0, axis: 0, group: "", scroll0: 0, row0: 0, xs: [], ys: [], caught: false }
 }
 
 // The value of `key` in the lines of `key=value` of `text`, or "".
@@ -471,7 +471,7 @@ pub function setting(text: string, key: string): string {
       return line.split_at(key.len() + 1).1;
     }
   }
-  return "";
+  ""
 }
 
 pub function num64(s: string): i64 {
@@ -482,7 +482,7 @@ pub function num64(s: string): i64 {
     }
     v = v * 10i64 + (c - 48u8) as i64;
   }
-  return v;
+  v
 }
 
 pub function num(s: string): i32 {
@@ -493,7 +493,7 @@ pub function num(s: string): i32 {
     }
     v = v * 10 + (c - 48u8) as i32;
   }
-  return v;
+  v
 }
 
 function hex_id(dev: Device): string {
@@ -503,11 +503,11 @@ function hex_id(dev: Device): string {
     let d = dev.random() % 16;
     out += digits.split_at(d).1.split_at(1).0;
   }
-  return out;
+  out
 }
 
 function settings_path(s: App): string {
-  return s.dir + "/settings";
+  s.dir + "/settings"
 }
 
 function save(s: App): () {
@@ -548,7 +548,7 @@ pub function new(dev: Device, dir: string, server: string, token: string, play: 
   if play.len() == 0 || s.screen == ui.LOGIN || s.screen == ui.SERVERS {
     return s;
   }
-  return ask(s, "autoplay:" + play, Meta(play));
+  ask(s, "autoplay:" + play, Meta(play))
 }
 
 function first_screen(dev: Device, dir: string, server: string, token: string): App {
@@ -591,7 +591,7 @@ function first_screen(dev: Device, dir: string, server: string, token: string): 
   if s.client.token.len() > 0 {
     return open_servers(s);
   }
-  return s;
+  s
 }
 
 // --- requests
@@ -692,7 +692,7 @@ function request_of(c: plex.Client, b: plex.Base, w: Want): plex.Request {
 
 function ask(own s: App, purpose: string, w: Want): App {
   let req = request_of(s.client, s.base, w);
-  return App { ...s, asks: s.asks.append(Ask { purpose: purpose, req: req }) };
+  App { ...s, asks: s.asks.append(Ask { purpose: purpose, req: req }) }
 }
 
 // Starts the next request when no worker sends one.
@@ -715,7 +715,7 @@ function start_api(own s: App): App {
   if !started {
     return App { ...s, api: api };
   }
-  return App { ...s, api: api, asks: s.asks.drop(1) };
+  App { ...s, api: api, asks: s.asks.drop(1) }
 }
 
 struct Done { purpose: string, reply: plex.Reply }
@@ -724,7 +724,7 @@ function first_reply(rs: plex.Reply[]): plex.Reply {
   if rs.len() == 0 {
     return plex.Reply { status: 0, body: [], error: "no reply" };
   }
-  return rs[0];
+  rs[0]
 }
 
 function poll_call(own c: Option[Call]): (Option[Call], Option[Done]) {
@@ -752,7 +752,7 @@ function poll_api(own s: App): App {
   if let Some(d) = done {
     return start_api(answer(next, d.purpose, d.reply));
   }
-  return start_api(next);
+  start_api(next)
 }
 
 // Reports of playback go in a line of their own, so a slow report does not
@@ -765,7 +765,7 @@ function report(own s: App, w: Want): App {
   if purpose != "report" {
     t = without_pending(t, split_purpose(purpose).1.split(":")[1]);
   }
-  return start_report(App { ...t, reports: t.reports.append(Ask { purpose: purpose, req: req }) });
+  start_report(App { ...t, reports: t.reports.append(Ask { purpose: purpose, req: req }) })
 }
 
 // "report:seen:KEY" for a scrobble that marks an item watched, and
@@ -793,7 +793,7 @@ function start_report(own s: App): App {
   if !started {
     return App { ...s, report: r };
   }
-  return App { ...s, report: r, reports: s.reports.drop(1) };
+  App { ...s, report: r, reports: s.reports.drop(1) }
 }
 
 function poll_report(own s: App): App {
@@ -810,13 +810,13 @@ function poll_report(own s: App): App {
       next = check_smart(next, now);
     }
   }
-  return start_report(next);
+  start_report(next)
 }
 
 // --- what the server did not hear
 
 function pending_path(dir: string): string {
-  return dir + "/pending";
+  dir + "/pending"
 }
 
 // The facts of the file of `dir`: a line per item with its key, 1 when it
@@ -832,7 +832,7 @@ function load_pending(dev: Device, dir: string): Pending[] {
       out = out.append(Pending { key: f[0], seen: f[1] == "1", at: num64(f[2]), total: num64(f[3]) });
     }
   }
-  return out;
+  out
 }
 
 function save_pending(s: App): () {
@@ -850,7 +850,7 @@ function without_pending(own s: App, key: string): App {
   let kept = s.pending.filter((p: Pending): bool => p.key != key);
   let t = App { ...s, pending: kept };
   save_pending(t);
-  return t;
+  t
 }
 
 // Keeps what a report that reached no server said. A watched item stays
@@ -868,7 +868,7 @@ function keep_pending(own s: App, purpose: string): App {
   let kept = s.pending.filter((p: Pending): bool => p.key != key).append(Pending { key: key, seen: seen, at: at, total: total });
   let t = App { ...s, pending: kept };
   save_pending(t);
-  return t;
+  t
 }
 
 // Tells the server what it did not hear, now that it answers.
@@ -884,13 +884,13 @@ function send_pending(own s: App): App {
       t = report(t, Timeline(p.key, "stopped", p.at, p.total, session));
     }
   }
-  return t;
+  t
 }
 
 // --- images
 
 function image_request(key: string): plex.Request {
-  return plex.Request { method: "GET", url: key, headers: [("Accept", "image/jpeg, image/png, image/webp")], body: "" };
+  plex.Request { method: "GET", url: key, headers: [("Accept", "image/jpeg, image/png, image/webp")], body: "" }
 }
 
 function in_flight(b: Option[Batch], key: string): bool {
@@ -930,12 +930,12 @@ function wanted(s: App): string[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 function start_images(own s: App): App {
   let keys = wanted(s);
-  return App { ...s, img: start_batch(s.img, s.dev, keys) };
+  App { ...s, img: start_batch(s.img, s.dev, keys) }
 }
 
 struct Fetched { keys: string[], replies: plex.Reply[] }
@@ -967,7 +967,7 @@ function remember(own s: App, key: string, img: draw.Image): App {
     cache = cache.remove(order[0]);
     order = order.drop(1);
   }
-  return App { ...s, cache: cache, cached: order };
+  App { ...s, cache: cache, cached: order }
 }
 
 function poll_images(own s: App): App {
@@ -996,14 +996,14 @@ function poll_images(own s: App): App {
     }
     i += 1;
   }
-  return App { ...next, dirty: true };
+  App { ...next, dirty: true }
 }
 
 // --- replies
 
 function failed(own s: App, what: string, r: plex.Reply): App {
   log.warn("plex: " + what + " failed: " + r.problem());
-  return App { ...s, error: what + ": " + r.problem(), dirty: true };
+  App { ...s, error: what + ": " + r.problem(), dirty: true }
 }
 
 // How soon after a race of the connections another can start.
@@ -1018,7 +1018,7 @@ function recheck(own s: App): App {
   if s.client.token.len() == 0 || s.server.id.len() == 0 || s.probing >= 0 || now - s.recheck_at < RECHECK_MS {
     return s;
   }
-  return ask(App { ...s, rechecking: true, recheck_at: now }, "recheck", Resources);
+  ask(App { ...s, rechecking: true, recheck_at: now }, "recheck", Resources)
 }
 
 // The server list for a race again: the race of the server that the app
@@ -1039,7 +1039,7 @@ function got_recheck(own t: App, r: plex.Reply): App {
   if at < 0 {
     return App { ...t, rechecking: false };
   }
-  return connect(App { ...t, servers: list, states: states }, at);
+  connect(App { ...t, servers: list, states: states }, at)
 }
 
 // Handles the reply to a request with `purpose`: the word before the first
@@ -1124,7 +1124,7 @@ function answer(own s: App, purpose: string, r: plex.Reply): App {
   if u.pending.len() > 0 {
     u = send_pending(u);
   }
-  return got_media(u, verb, rest, r);
+  got_media(u, verb, rest, r)
 }
 
 function got_media(own t: App, verb: string, rest: string, r: plex.Reply): App {
@@ -1178,14 +1178,14 @@ function got_media(own t: App, verb: string, rest: string, r: plex.Reply): App {
     }
     return t;
   }
-  return t;
+  t
 }
 
 function split_purpose(p: string): (string, string) {
   if let Some(i) = p.index_of(":") {
     return (p.split_at(i).0, p.split_at(i + 1).1);
   }
-  return (p, "");
+  (p, "")
 }
 
 // The words of a request of the library that shows, in its order and with
@@ -1195,7 +1195,7 @@ function library_tag(s: App): string {
   if s.unwatched {
     tag += "u";
   }
-  return tag;
+  tag
 }
 
 // Puts a page of the library at its place. The first page gives the total,
@@ -1215,7 +1215,7 @@ function got_items(own t: App, rest: string, r: plex.Reply): App {
   for k in 0..page.items.len() {
     items = items.with(start + k, page.items[k]);
   }
-  return more_items(App { ...t, items: items, total: total });
+  more_items(App { ...t, items: items, total: total })
 }
 
 // --- sign-in and servers
@@ -1227,7 +1227,7 @@ function got_pin(own t: App, r: plex.Reply): App {
   let Some(pin) = plex.parse_pin(r.text()) else {
     return App { ...t, error: "plex.tv sent no PIN" };
   };
-  return App { ...t, pin: pin, pin_at: t.dev.mono_ms() + PIN_MS, error: "" };
+  App { ...t, pin: pin, pin_at: t.dev.mono_ms() + PIN_MS, error: "" }
 }
 
 function got_pin_check(own t: App, r: plex.Reply): App {
@@ -1250,13 +1250,13 @@ function got_pin_check(own t: App, r: plex.Reply): App {
   let u = App { ...t, client: client, pin: plex.Pin { id: 0i64, code: "", token: "" }, error: "" };
   save(u);
   log.info("plex: signed in");
-  return ask(open_servers(u), "user", User);
+  ask(open_servers(u), "user", User)
 }
 
 // The users of the Plex Home of the account, to switch to one.
 function open_users(own s: App): App {
   let title = s.texts.text("Switch user");
-  return ask(App { ...push(s), screen: ui.USERS, title: title, scroll: 0, pin_for: "", pin_digits: "", dirty: true }, "homeusers", HomeUsers);
+  ask(App { ...push(s), screen: ui.USERS, title: title, scroll: 0, pin_for: "", pin_digits: "", dirty: true }, "homeusers", HomeUsers)
 }
 
 // A tap on user `i`: a protected user gets the keypad of the PIN first.
@@ -1268,7 +1268,7 @@ function pick_user(own s: App, i: i32): App {
   if u.protected {
     return App { ...s, pin_for: u.uuid, pin_digits: "", error: "", dirty: true };
   }
-  return ask(s, "switch:" + u.title, SwitchUser(u.uuid, ""));
+  ask(s, "switch:" + u.title, SwitchUser(u.uuid, ""))
 }
 
 // A key of the keypad of the PIN. The fourth digit sends the PIN.
@@ -1294,7 +1294,7 @@ function pin_key(own s: App, key: string): App {
       title = u.title;
     }
   }
-  return ask(App { ...s, pin_digits: digits, dirty: true }, "switch:" + title, SwitchUser(uuid, digits));
+  ask(App { ...s, pin_digits: digits, dirty: true }, "switch:" + title, SwitchUser(uuid, digits))
 }
 
 // The reply of a switch: the token of the user replaces that of the
@@ -1314,12 +1314,12 @@ function got_switch(own t: App, title: string, r: plex.Reply): App {
   let u = App { ...t, client: t.client.with_token(token), account: title, server: no_server(), base: plex.Base { uri: "", token: "" }, hubs: [], sections: [], results: [], users: [], pin_for: "", pin_digits: "", error: "" };
   save(u);
   log.info("plex: switched to the user " + title);
-  return ask(open_servers(u), "user", User);
+  ask(open_servers(u), "user", User)
 }
 
 function open_servers(own s: App): App {
   let t = App { ...s, screen: ui.SERVERS, title: "Choose a server", scroll: 0, stack: [], dirty: true };
-  return ask(t, "resources", Resources);
+  ask(t, "resources", Resources)
 }
 
 function got_servers(own t: App, r: plex.Reply): App {
@@ -1335,7 +1335,7 @@ function got_servers(own t: App, r: plex.Reply): App {
   if list.len() == 1 {
     return connect(u, 0);
   }
-  return u;
+  u
 }
 
 // How long a connection that answered waits for a better one of the same
@@ -1363,7 +1363,7 @@ function connect(own s: App, i: i32): App {
   if order.len() == 0 {
     return App { ...t, probing: -1, rechecking: false, states: t.states.with(i, "unreachable") };
   }
-  return t;
+  t
 }
 
 // A worker that asks connection `conn` of a server for its identity.
@@ -1375,7 +1375,7 @@ function probe_workers(own ps: Probe[], own left: worker.Worker[plex.Reply[]][])
     let Probe { conn, w } = p;
     left = left.append(w);
   }
-  return left;
+  left
 }
 
 // The probes that still run, and the state of each connection.
@@ -1398,7 +1398,7 @@ function poll_probe_list(own ps: Probe[], states: i32[]): (Probe[], i32[]) {
       }
     }
   }
-  return (running, out);
+  (running, out)
 }
 
 // The workers of a race that ended, less those that finished.
@@ -1413,7 +1413,7 @@ function poll_left(own ws: worker.Worker[plex.Reply[]][]): worker.Worker[plex.Re
       }
     }
   }
-  return out;
+  out
 }
 
 // The connection that wins: the first that answered with no better one
@@ -1428,7 +1428,7 @@ pub function winner(states: i32[], expired: bool): i32 {
       return -1;
     }
   }
-  return -1;
+  -1
 }
 
 function poll_probes(own s: App): App {
@@ -1464,7 +1464,7 @@ function poll_probes(own s: App): App {
   if quiet && !home {
     return u;
   }
-  return open_home(u);
+  open_home(u)
 }
 
 // --- navigation
@@ -1472,20 +1472,20 @@ function poll_probes(own s: App): App {
 function open_home(own s: App): App {
   let title = s.server.name;
   let t = App { ...s, screen: ui.HOME, tab: 0, title: title, scroll: 0, rows: [], stack: [], items: [], children: [], dirty: true };
-  return ask(ask(t, "hubs", Hubs), "sections", Sections);
+  ask(ask(t, "hubs", Hubs), "sections", Sections)
 }
 
 function page_of(s: App): Page {
-  return Page { screen: s.screen, title: s.title, scroll: s.scroll, rows: s.rows, items: s.items, total: s.total, section: s.section, item: s.item, children: s.children, local: s.local };
+  Page { screen: s.screen, title: s.title, scroll: s.scroll, rows: s.rows, items: s.items, total: s.total, section: s.section, item: s.item, children: s.children, local: s.local }
 }
 
 function push(own s: App): App {
   let stack = s.stack.append(page_of(s));
-  return App { ...s, stack: stack };
+  App { ...s, stack: stack }
 }
 
 function restore(own s: App, p: Page): App {
-  return App { ...s, screen: p.screen, title: p.title, scroll: p.scroll, rows: p.rows, items: p.items, total: p.total, section: p.section, item: p.item, children: p.children, local: p.local, dirty: true };
+  App { ...s, screen: p.screen, title: p.title, scroll: p.scroll, rows: p.rows, items: p.items, total: p.total, section: p.section, item: p.item, children: p.children, local: p.local, dirty: true }
 }
 
 function pop(own s: App): App {
@@ -1494,7 +1494,7 @@ function pop(own s: App): App {
   }
   let p = s.stack[s.stack.len() - 1];
   let stack = s.stack.take(s.stack.len() - 1);
-  return restore(App { ...s, stack: stack }, p);
+  restore(App { ...s, stack: stack }, p)
 }
 
 function open_tab(own s: App, tab: i32): App {
@@ -1513,7 +1513,7 @@ function open_tab(own s: App, tab: i32): App {
   if need_sections {
     return ask(t, "sections", Sections);
   }
-  return t;
+  t
 }
 
 function open_section(own s: App, i: i32): App {
@@ -1521,7 +1521,7 @@ function open_section(own s: App, i: i32): App {
     return s;
   }
   let sec = s.sections[i];
-  return reload_library(App { ...push(s), screen: ui.LIBRARY, title: sec.title, section: sec });
+  reload_library(App { ...push(s), screen: ui.LIBRARY, title: sec.title, section: sec })
 }
 
 // Shows the library from its start in the order and with the filter of
@@ -1535,7 +1535,7 @@ function reload_library(own s: App): App {
   let key = t.section.key;
   let unwatched = t.unwatched;
   let purpose = "letters:" + library_tag(t);
-  return ask(t, purpose, Letters(key, unwatched));
+  ask(t, purpose, Letters(key, unwatched))
 }
 
 // The places of the items that the screen shows, from one screen above it
@@ -1547,7 +1547,7 @@ function visible_items(s: App): (i32, i32) {
   let screen = (ui.content_bottom(m, s.screen) - ui.content_top(m)).max(ch);
   let first = (s.scroll - screen).max(0) / ch * cols;
   let last = ((s.scroll + 2 * screen) / ch + 1) * cols;
-  return (first, last);
+  (first, last)
 }
 
 // Asks for the page of the first place near the screen that no page has
@@ -1584,7 +1584,7 @@ function more_items(own s: App): App {
   let key = s.section.key;
   let sort = s.sort;
   let unwatched = s.unwatched;
-  return ask(s, purpose, Items(key, start, sort, unwatched));
+  ask(s, purpose, Items(key, start, sort, unwatched))
 }
 
 // Scrolls the library to the first item of letter `i` of the strip.
@@ -1597,7 +1597,7 @@ function jump_to_letter(own s: App, i: i32): App {
   let ch = ui.card_height(m, w) + 12 * m.u;
   let at = plex.letter_offset(s.letters, i);
   let next = clamp(at / cols * ch, 0, scroll_limit(s, m));
-  return more_items(App { ...s, scroll: next, fling: no_fling(), dirty: true });
+  more_items(App { ...s, scroll: next, fling: no_fling(), dirty: true })
 }
 
 function has_call(c: Option[Call], purpose: string): bool {
@@ -1619,7 +1619,7 @@ function open_item(own s: App, it: plex.Item): App {
   if it.kind == "show" || it.kind == "season" || it.kind == "artist" || it.kind == "album" {
     return ask(u, "children:" + it.key, Children(it.key));
   }
-  return u;
+  u
 }
 
 function item_at(s: App, act: string): Option[plex.Item] {
@@ -1638,7 +1638,7 @@ function item_at(s: App, act: string): Option[plex.Item] {
   if parts[0] == "child" && parts.len() == 2 && num(parts[1]) < s.children.len() {
     return Some(s.children[num(parts[1])]);
   }
-  return None;
+  None
 }
 
 // Plays the item of the detail screen: the item itself, the first episode
@@ -1654,7 +1654,7 @@ function play_detail(own s: App): App {
     return ask(s, "leaves:" + it.key, Leaves(it.key));
   }
   let children = s.children;
-  return play_first(s, children);
+  play_first(s, children)
 }
 
 // Plays the first episode not watched, and the rest after it. Music starts
@@ -1673,7 +1673,7 @@ function play_first(own s: App, items: plex.Item[]): App {
   if items.len() > 0 && plex.playable_kind(items[0].kind) {
     return play_list(s, items, 0);
   }
-  return App { ...s, error: "Nothing to play" };
+  App { ...s, error: "Nothing to play" }
 }
 
 // Plays item `i` of `items`, and then the items after it. With shuffle,
@@ -1686,7 +1686,7 @@ function play_list(own s: App, items: plex.Item[], i: i32): App {
     rest = shuffled(s.dev, items.filter((it: plex.Item): bool => it.key != first.key));
   }
   let t = start_play(s, first, rest);
-  return App { ...t, play: Play { ...t.play, album: items } };
+  App { ...t, play: Play { ...t.play, album: items } }
 }
 
 // The items in a random order.
@@ -1699,7 +1699,7 @@ function shuffled(dev: Device, items: plex.Item[]): plex.Item[] {
     out = out.with(k, out[j]).with(j, a);
     k -= 1;
   }
-  return out;
+  out
 }
 
 // The items of the album after `it`, in the order of the album.
@@ -1708,7 +1708,7 @@ function after_in(album: plex.Item[], it: plex.Item): plex.Item[] {
   while i < album.len() && album[i].key != it.key {
     i += 1;
   }
-  return album.drop(i + 1);
+  album.drop(i + 1)
 }
 
 // Shuffle on gives the items that have not played a random order. Shuffle
@@ -1726,19 +1726,19 @@ function toggle_shuffle(own s: App): App {
   }
   let t = App { ...s, shuffle: on, play: Play { ...p, queue: queue }, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 function cycle_repeat(own s: App): App {
   let t = App { ...s, repeat: (s.repeat + 1) % 3, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 // The choices of the sleep timer in minutes. -1 stops at the end of the
 // track that plays.
 pub function sleeps(): i32[] {
-  return [0, 15, 30, 60, -1];
+  [0, 15, 30, 60, -1]
 }
 
 function cycle_sleep(own s: App): App {
@@ -1748,7 +1748,7 @@ function cycle_sleep(own s: App): App {
   if minutes > 0 {
     at = s.dev.mono_ms() + minutes as i64 * 60000i64;
   }
-  return App { ...s, sleep: next, sleep_at: at, dirty: true };
+  App { ...s, sleep: next, sleep_at: at, dirty: true }
 }
 
 // The words of the repeat and the sleep buttons.
@@ -1759,7 +1759,7 @@ function repeat_text(texts: i18n.Strings, repeat: i32): string {
   if repeat == 2 {
     return texts.text("REPEAT ONE");
   }
-  return texts.text("REPEAT OFF");
+  texts.text("REPEAT OFF")
 }
 
 function sleep_text(texts: i18n.Strings, sleep: i32): string {
@@ -1770,13 +1770,13 @@ function sleep_text(texts: i18n.Strings, sleep: i32): string {
   if minutes < 0 {
     return texts.text("SLEEP AT END");
   }
-  return texts.format("SLEEP {0} MIN", [minutes.to_string()]);
+  texts.format("SLEEP {0} MIN", [minutes.to_string()])
 }
 
 function toggle_watched(own s: App): App {
   let it = s.item;
   let now = !plex.watched(it);
-  return ask(App { ...s, item: plex.marked(it, now), dirty: true }, "scrobble", Scrobble(it.key, now));
+  ask(App { ...s, item: plex.marked(it, now), dirty: true }, "scrobble", Scrobble(it.key, now))
 }
 
 // How long a finger rests on a poster before its menu opens.
@@ -1788,7 +1788,7 @@ function hold_from(s: App): i64 {
   if !p.active || p.axis != 0 || p.caught || s.menu.key.len() > 0 || s.screen == ui.PLAYER {
     return -1i64;
   }
-  return p.down_ms;
+  p.down_ms
 }
 
 // Opens the menu of the poster under a finger that rests there for
@@ -1808,7 +1808,7 @@ function hold_tick(own s: App, now: i64): App {
   if it.key.len() == 0 || s.screen == ui.DOWNLOADS || s.local {
     return s;
   }
-  return App { ...s, press: no_press(), menu: it, dirty: true };
+  App { ...s, press: no_press(), menu: it, dirty: true }
 }
 
 // Puts the item `it` in place of the item with its key, in each list that
@@ -1823,7 +1823,7 @@ function replace_item(own s: App, it: plex.Item): App {
         out = out.append(x);
       }
     }
-    return out;
+    out
   }
   let hubs: plex.Hub[] = [];
   for h in s.hubs {
@@ -1833,23 +1833,23 @@ function replace_item(own s: App, it: plex.Item): App {
   for h in s.results {
     results = results.append(plex.Hub { ...h, items: swap(h.items) });
   }
-  return App { ...s, hubs: hubs, results: results, items: swap(s.items), children: swap(s.children), dirty: true };
+  App { ...s, hubs: hubs, results: results, items: swap(s.items), children: swap(s.children), dirty: true }
 }
 
 // --- downloads
 
 function downloads_path(dir: string): string {
-  return dir + "/downloads";
+  dir + "/downloads"
 }
 
 function download_meta_path(dir: string, key: string): string {
-  return dir + "/download-" + key + ".json";
+  dir + "/download-" + key + ".json"
 }
 
 // The file that keeps the text of the subtitle track `id` of the download
 // of the item `key`.
 function download_subtitle_path(dir: string, key: string, id: string): string {
-  return dir + "/download-" + key + "-" + id + ".sub";
+  dir + "/download-" + key + "-" + id + ".sub"
 }
 
 // The downloads that the files of `dir` list. Each line of the list holds
@@ -1869,7 +1869,7 @@ function load_downloads(dev: Device, dir: string): Saved[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function save_downloads(s: App): () {
@@ -1890,7 +1890,7 @@ function saved_at(s: App, key: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The part of the download of the item `key` that came, in percent: 100
@@ -1907,7 +1907,7 @@ function saved_row(s: App, d: Saved): ui.SavedRow {
   } else if d.status == download.RUNNING {
     state = download_percent(s, d.item.key).to_string() + "%";
   }
-  return ui.SavedRow { title: plex.card_title(d.item), detail: plex.episode_line(d.item), state: state, done: d.status == download.DONE, at: -1 };
+  ui.SavedRow { title: plex.card_title(d.item), detail: plex.episode_line(d.item), state: state, done: d.status == download.DONE, at: -1 }
 }
 
 // The rows of the downloads that are not done, under the cards of the
@@ -1919,7 +1919,7 @@ function waiting_rows(s: App): ui.SavedRow[] {
       out = out.append(ui.SavedRow { ...saved_row(s, s.downloads[at]), at: at });
     }
   }
-  return out;
+  out
 }
 
 function download_percent(s: App, key: string): i32 {
@@ -1934,23 +1934,23 @@ function download_percent(s: App, key: string): i32 {
   if d.total <= 0i64 {
     return 0;
   }
-  return clamp((d.done * 100i64 / d.total) as i32, 0, 99);
+  clamp((d.done * 100i64 / d.total) as i32, 0, 99)
 }
 
 // True while a download is not done.
 function downloading(s: App): bool {
-  return s.downloads.filter((d: Saved): bool => d.status != download.DONE).len() > 0;
+  s.downloads.filter((d: Saved): bool => d.status != download.DONE).len() > 0
 }
 
 // True when the play reads a downloaded file.
 function on_disk(p: Play): bool {
-  return p.stream.url.starts_with("file://");
+  p.stream.url.starts_with("file://")
 }
 
 // The home screen with no server and with downloads that play: it shows
 // a note in place of the error of the connection.
 function offline_home(s: App): bool {
-  return s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): bool => d.status == download.DONE).len() > 0;
+  s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): bool => d.status == download.DONE).len() > 0
 }
 
 // The rows of the screen: on the home screen, the downloads that are done
@@ -1972,7 +1972,7 @@ function shown_hubs(s: App): plex.Hub[] {
   if s.offline {
     return [row];
   }
-  return s.hubs.append(row);
+  s.hubs.append(row)
 }
 
 // The place of `x` in `xs`, or -1.
@@ -1982,7 +1982,7 @@ function position_of(xs: string[], x: string): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The rows of the screen of the downloads: a card for each show, each
@@ -2000,7 +2000,7 @@ function saved_hubs(s: App, done: plex.Item[]): plex.Hub[] {
   if rest.len() > 0 {
     out = out.append(plex.Hub { title: s.texts.text("Downloads"), ident: "saved-other", items: rest });
   }
-  return out;
+  out
 }
 
 // Opens the detail screen of the card `card` of the downloads. Its items
@@ -2019,7 +2019,7 @@ function open_saved(own s: App, card: plex.Item): App {
   if no_meta {
     return t;
   }
-  return ask(t, "meta:" + card.key, Meta(card.key));
+  ask(t, "meta:" + card.key, Meta(card.key))
 }
 
 // Plays the item of a detail screen of the downloads: the first episode
@@ -2039,7 +2039,7 @@ function play_saved(own s: App): App {
   if at < 0 {
     at = 0;
   }
-  return start_play(s, children[at], children.drop(at).drop(1));
+  start_play(s, children[at], children.drop(at).drop(1))
 }
 
 // Removes the downloads of the detail screen of the downloads, and goes
@@ -2056,7 +2056,7 @@ function remove_saved(own s: App): App {
       t = drop_download(t, at);
     }
   }
-  return pop(t);
+  pop(t)
 }
 
 // Starts the download of the item of the metadata `r`. A file that the
@@ -2088,7 +2088,7 @@ function got_download(own t: App, r: plex.Reply): App {
   for track in plex.subtitle_tracks(held) {
     u = ask(u, "subfile:" + held.key + ":" + track.id, Subtitle(track));
   }
-  return u;
+  u
 }
 
 // An item of the channel row of Android TV: its key, title and kind, and
@@ -2111,7 +2111,7 @@ function fill_channel(own t: App): App {
   if items.len() > 0 {
     t.dev.channel(items.map((it: plex.Item): Card => Card { key: it.key, title: plex.card_title(it), kind: it.kind, poster: plex.image_url(t.base, plex.poster(it), 400, 600) }));
   }
-  return t;
+  t
 }
 
 const CHANNEL_ITEMS: i32 = 20;
@@ -2125,7 +2125,7 @@ function download_all(own t: App, items: plex.Item[]): App {
       t = ask(t, "download:" + it.key, Meta(it.key));
     }
   }
-  return t;
+  t
 }
 
 // --- the media browser of Android Auto
@@ -2144,7 +2144,7 @@ pub function browse_root(sections: plex.Section[], saved: plex.Item[], downloads
   if saved.any((it: plex.Item): bool => it.kind == "track") {
     out = out.append(browse.Item { id: "downloads", title: downloads, subtitle: "", playable: false });
   }
-  return out;
+  out
 }
 
 // The browser items of the items of the server: an artist or an album
@@ -2158,7 +2158,7 @@ pub function browse_items(items: plex.Item[]): browse.Item[] {
       out = out.append(browse.Item { id: it.kind + ":" + it.key, title: it.title, subtitle: it.parent, playable: false });
     }
   }
-  return out;
+  out
 }
 
 function browse_event(own s: App, b: browse.Event): App {
@@ -2193,7 +2193,7 @@ function browse_asked(own s: App, parent: string, req: browse.Request): App {
   let (kind, key) = split_purpose(parent);
   let want = if parent == browse.ROOT { Sections } else if kind == "section" { Items(key, 0, 0, false) } else { Children(key) };
   let t = App { ...s, browsing: s.browsing.append(Browsing { parent: parent, req: req }) };
-  return ask(t, "browse:" + parent, want);
+  ask(t, "browse:" + parent, want)
 }
 
 // The reply of the server to the request of the browser for `parent`.
@@ -2215,7 +2215,7 @@ function got_browse(own t: App, parent: string, r: plex.Reply): App {
   for b in waiting {
     let ok = u.dev.browse_answer(b.req, items);
   }
-  return u;
+  u
 }
 
 // Plays the track `id` of a browser, with the tracks of its album after it.
@@ -2234,12 +2234,12 @@ function browse_play(own s: App, id: string): App {
     let it = s.downloads[saved].item;
     return start_play(s, it, []);
   }
-  return ask(s, "autoplay:" + key, Meta(key));
+  ask(s, "autoplay:" + key, Meta(key))
 }
 
 // The numbers of episodes that a smart download keeps.
 pub function smart_counts(): i32[] {
-  return [1, 3, 5, 10];
+  [1, 3, 5, 10]
 }
 
 // The index of `smart_counts()` in the settings file, or the one of 3.
@@ -2247,7 +2247,7 @@ function smart_index(text: string): i32 {
   if text.len() == 0 {
     return 1;
   }
-  return num(text) % smart_counts().len();
+  num(text) % smart_counts().len()
 }
 
 // The time between two checks of the smart downloads.
@@ -2262,14 +2262,14 @@ function check_smart(own s: App, now: i64): App {
   for show in s.smart {
     t = ask(t, "smart:" + show, Leaves(show));
   }
-  return t;
+  t
 }
 
 function smart_tick(own s: App, now: i64): App {
   if s.smart.len() == 0 || now - s.smart_at < SMART_MS {
     return s;
   }
-  return check_smart(s, now);
+  check_smart(s, now)
 }
 
 // The episodes of the show `show`: the next ones that are not watched
@@ -2290,7 +2290,7 @@ function got_smart(own t: App, show: string, r: plex.Reply): App {
       u = drop_download(u, at);
     }
   }
-  return u;
+  u
 }
 
 // Turns the smart downloads of the show `show` on or off.
@@ -2302,7 +2302,7 @@ function toggle_smart(own s: App, show: string): App {
   }
   let on = App { ...s, smart: s.smart.append(show), dirty: true };
   save(on);
-  return ask(on, "smart:" + show, Leaves(show));
+  ask(on, "smart:" + show, Leaves(show))
 }
 
 // Stops the download at `at` and deletes its file.
@@ -2319,7 +2319,7 @@ function drop_download(own s: App, at: i32): App {
   let kept = s.downloads.filter((d: Saved): bool => d.id != id);
   let t = App { ...s, downloads: kept, dirty: true };
   save_downloads(t);
-  return t;
+  t
 }
 
 // Reads the progress of the downloads that are not done, each second. A
@@ -2352,7 +2352,7 @@ function download_tick(own s: App, now: i64): App {
   if changed {
     save_downloads(t);
   }
-  return t;
+  t
 }
 
 // Runs an action of the menu of a poster. Each action closes it.
@@ -2382,20 +2382,20 @@ function menu_act(own s: App, a: string): App {
   if a == "menu:show" && it.grandparent_key.len() > 0 {
     return open_item(t, plex.Item { ...plex.no_item(), key: it.grandparent_key, kind: "show", title: it.grandparent });
   }
-  return t;
+  t
 }
 
 function sign_out(own s: App): App {
   let client = s.client.with_token("");
   let t = App { ...s, client: client, account: "", server: no_server(), base: plex.Base { uri: "", token: "" }, servers: [], hubs: [], sections: [], results: [], screen: ui.LOGIN, stack: [], dirty: true };
   save(t);
-  return t;
+  t
 }
 
 // The rates of the playback in hundredths, in the order that a tap on the
 // speed button gives them.
 pub function speeds(): i32[] {
-  return [100, 125, 150, 200, 50, 75];
+  [100, 125, 150, 200, 50, 75]
 }
 
 // The rate of a saved setting, or 100 when it is not one of `speeds()`.
@@ -2406,7 +2406,7 @@ function speed_of(text: string): i32 {
       return v;
     }
   }
-  return 100;
+  100
 }
 
 // A mode of the subtitles from the settings file, or -1 for none.
@@ -2414,7 +2414,7 @@ function mode_of(text: string): i32 {
   if text.len() == 0 || text.starts_with("-") {
     return -1;
   }
-  return num(text) % 3;
+  num(text) % 3
 }
 
 // The items of a list in the settings file, with commas between them.
@@ -2422,7 +2422,7 @@ function listed(text: string): string[] {
   if text.len() == 0 {
     return [];
   }
-  return text.split(",");
+  text.split(",")
 }
 
 // The language of the tracks to play: the one of the settings, else the
@@ -2435,7 +2435,7 @@ pub function language(s: App): string {
   if account.len() > 0 || s.dev.languages.len() == 0 {
     return account;
   }
-  return plex.language_code(s.dev.languages[0]);
+  plex.language_code(s.dev.languages[0])
 }
 
 // The mode of the subtitles: the one of the settings, else the one of the
@@ -2447,7 +2447,7 @@ pub function subtitle_mode(s: App): i32 {
   if s.account_subs >= 0 {
     return s.account_subs;
   }
-  return plex.SUBS_FOREIGN;
+  plex.SUBS_FOREIGN
 }
 
 // The key that a choice of tracks keeps: the show of an episode, so that
@@ -2456,7 +2456,7 @@ function pick_key(it: plex.Item): string {
   if it.kind == "episode" && it.grandparent_key.len() > 0 {
     return "show:" + it.grandparent_key;
   }
-  return it.key;
+  it.key
 }
 
 // The tracks to play for `it`. A choice of the person holds, and else the
@@ -2465,11 +2465,11 @@ function tracks_for(s: App, it: plex.Item): plex.Choice {
   if s.picked.contains(pick_key(it)) {
     return plex.remembered(it);
   }
-  return plex.preferred(it, language(s), subtitle_mode(s));
+  plex.preferred(it, language(s), subtitle_mode(s))
 }
 
 function same_choice(a: plex.Choice, b: plex.Choice): bool {
-  return a.audio == b.audio && a.subtitle == b.subtitle;
+  a.audio == b.audio && a.subtitle == b.subtitle
 }
 
 // A rate in hundredths as the button shows it, such as "1.25x".
@@ -2482,7 +2482,7 @@ pub function speed_text(v: i32): string {
   if part % 10 == 0 {
     return whole + "." + (part / 10).to_string() + "x";
   }
-  return whole + "." + part.to_string() + "x";
+  whole + "." + part.to_string() + "x"
 }
 
 // The next rate. The player takes it at once while it plays, and at the
@@ -2501,7 +2501,7 @@ function cycle_speed(own s: App): App {
   let now = s.dev.mono_ms();
   let t = App { ...s, speed: next, play: Play { ...p, badge: s.texts.format("SPEED {0}", [speed_text(next)]), badge_until: now + BADGE_MS }, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 // The quality that a play starts at: Original for Auto.
@@ -2509,7 +2509,7 @@ function first_level(quality: i32): i32 {
   if quality == plex.auto_quality() {
     return 0;
   }
-  return quality;
+  quality
 }
 
 // A stall more than this long before the next one does not count.
@@ -2543,14 +2543,14 @@ function stalled(own s: App, on: bool): App {
   let session = hex_id(s.dev);
   let stream = plex.transcode_for(s.client, s.base, p.item, q, pos, session, s.dev.decoders, p.choice);
   let ok = s.dev.play(stream.url);
-  return App { ...s, play: Play { ...p, stream: stream, session: session, level: level, stalls: [], prepared: false, video: false, overlay: true, position: pos, status: q.name }, dirty: true };
+  App { ...s, play: Play { ...p, stream: stream, session: session, level: level, stalls: [], prepared: false, video: false, overlay: true, position: pos, status: q.name }, dirty: true }
 }
 
 function cycle_quality(own s: App): App {
   let quality = (s.quality + 1) % plex.qualities().len();
   let t = App { ...s, quality: quality, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 // The next language of the settings: automatic, then each language.
@@ -2565,7 +2565,7 @@ function cycle_language(own s: App): App {
   }
   let t = App { ...s, lang: lang, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 // The next mode of the subtitles: automatic, then off, with a foreign
@@ -2577,7 +2577,7 @@ function cycle_subtitles(own s: App): App {
   }
   let t = App { ...s, subs: subs, dirty: true };
   save(t);
-  return t;
+  t
 }
 
 function language_text(s: App): string {
@@ -2588,7 +2588,7 @@ function language_text(s: App): string {
   if name.len() == 0 {
     name = s.texts.text("Off");
   }
-  return s.texts.format("Auto ({0})", [name]);
+  s.texts.format("Auto ({0})", [name])
 }
 
 function subtitles_text(s: App): string {
@@ -2597,7 +2597,7 @@ function subtitles_text(s: App): string {
   if s.subs >= 0 {
     return name;
   }
-  return s.texts.format("Auto ({0})", [name]);
+  s.texts.format("Auto ({0})", [name])
 }
 
 // --- playback
@@ -2613,7 +2613,7 @@ function stream_of(s: App, it: plex.Item, session: string, q: plex.Quality): (pl
     return (held, plex.Stream { url: "file://" + s.dev.downloads_dir + "/" + d.file, transcode: false, offset_ms: it.offset_ms }, choice);
   }
   let choice = tracks_for(s, it);
-  return (it, plex.stream_for(s.client, s.base, it, q, it.offset_ms, session, s.dev.decoders, choice), choice);
+  (it, plex.stream_for(s.client, s.base, it, q, it.offset_ms, session, s.dev.decoders, choice), choice)
 }
 
 // The id of the first part of the first version of the item, or "".
@@ -2621,13 +2621,13 @@ function part_of(it: plex.Item): string {
   if it.media.len() > 0 && it.media[0].parts.len() > 0 {
     return it.media[0].parts[0].id;
   }
-  return "";
+  ""
 }
 
 // True when a transcode of `it` with `choice` waits for the server to take
 // the choice: a transcode plays the tracks that the server remembers.
 function needs_retrack(it: plex.Item, stream: plex.Stream, choice: plex.Choice): bool {
-  return stream.transcode && part_of(it).len() > 0 && !same_choice(choice, plex.remembered(it));
+  stream.transcode && part_of(it).len() > 0 && !same_choice(choice, plex.remembered(it))
 }
 
 function start_play(own s: App, first: plex.Item, queue: plex.Item[]): App {
@@ -2648,7 +2648,7 @@ function start_play(own s: App, first: plex.Item, queue: plex.Item[]): App {
   if !t.dev.play(stream.url) {
     return App { ...t, play: Play { ...t.play, status: "The player refused the stream" } };
   }
-  return t;
+  t
 }
 
 // The player screen for `p`, with requests for what the item needs other
@@ -2665,23 +2665,23 @@ function player_screen(own s: App, p: Play): App {
   if !audio(p) && !on_disk(p) {
     t = ask(t, "playmeta:" + it.key, Meta(it.key));
   }
-  return t;
+  t
 }
 
 function art_of(it: plex.Item): string {
   if it.art.len() > 0 {
     return it.art;
   }
-  return plex.poster(it);
+  plex.poster(it)
 }
 
 function audio(p: Play): bool {
-  return p.item.kind == "track";
+  p.item.kind == "track"
 }
 
 function timeline(own s: App, state: string): App {
   let p = s.play;
-  return report(s, Timeline(p.item.key, state, p.position, p.duration, p.session));
+  report(s, Timeline(p.item.key, state, p.position, p.duration, p.session))
 }
 
 function prepared(own s: App): App {
@@ -2747,7 +2747,7 @@ function choose(own s: App, choice: plex.Choice): App {
   }
   let t = App { ...s, picked: picked };
   save(t);
-  return switch_tracks(t, choice);
+  switch_tracks(t, choice)
 }
 
 // The number of choices of tracks that the app keeps.
@@ -2795,7 +2795,7 @@ function switch_tracks(own s: App, choice: plex.Choice): App {
     return ask_cues(ask(u, "retrack:" + session, SelectTracks(part, choice)));
   }
   let ok = u.dev.play(stream.url);
-  return ask_cues(u);
+  ask_cues(u)
 }
 
 // Takes the choice that the server remembers for the item that plays. An
@@ -2826,7 +2826,7 @@ function follow_remembered(own s: App, choice: plex.Choice): App {
       return ask_cues(App { ...s, play: Play { ...next, stream: stream, session: session, prepared: false, video: false, overlay: true, position: pos, status: "Loading" }, dirty: true });
     }
   }
-  return ask_cues(sound_now(s, next));
+  ask_cues(sound_now(s, next))
 }
 
 // The play `next` of a file that plays as it is. The player changes its
@@ -2837,12 +2837,12 @@ function sound_now(own s: App, next: Play): App {
     pick_sound(s.dev, next);
     pick_text(s.dev, next);
   }
-  return App { ...s, play: next, dirty: true };
+  App { ...s, play: next, dirty: true }
 }
 
 // True when the first version of the item has a sound track.
 function has_sound(it: plex.Item): bool {
-  return it.media.len() > 0 && it.media[0].audio.len() > 0;
+  it.media.len() > 0 && it.media[0].audio.len() > 0
 }
 
 // Plays the item again from `pos`, as a transcode in which the server
@@ -2860,7 +2860,7 @@ function transcode_sound(own s: App, why: string, pos: i64): App {
   let session = hex_id(s.dev);
   let stream = plex.transcode_for(s.client, s.base, p.item, plex.qualities()[p.level], pos, session, s.dev.decoders, p.choice);
   let ok = s.dev.play(stream.url);
-  return App { ...s, play: Play { ...p, stream: stream, session: session, retried: true, prepared: false, video: false, overlay: true, position: pos, status: "Converting the sound" }, dirty: true };
+  App { ...s, play: Play { ...p, stream: stream, session: session, retried: true, prepared: false, video: false, overlay: true, position: pos, status: "Converting the sound" }, dirty: true }
 }
 
 // Shows the video on the window and plays.
@@ -2901,7 +2901,7 @@ function resume(own s: App): App {
     t.dev.ask_notifications();
     return App { ...t, asked_notifications: true };
   }
-  return t;
+  t
 }
 
 // Pauses and takes the video off the window, so the overlay can show.
@@ -2949,7 +2949,7 @@ function pause_play(own s: App): App {
   let t = App { ...s, play: Play { ...p, paused: true, video: false, overlay: true, position: pos, reported_at: at }, dirty: true };
   let u = timeline(t, "paused");
   announce(u);
-  return u;
+  u
 }
 
 function seek_by(own s: App, delta: i64): App {
@@ -2960,7 +2960,7 @@ function seek_by(own s: App, delta: i64): App {
   if s.play.duration > 0i64 && target > s.play.duration {
     target = s.play.duration - 1000i64;
   }
-  return seek_to(s, target);
+  seek_to(s, target)
 }
 
 // A seek in a transcode stays in its stream: the server starts the segments
@@ -2969,7 +2969,7 @@ function seek_to(own s: App, ms: i64): App {
   s.dev.seek(ms);
   let t = App { ...s, play: Play { ...s.play, position: ms }, dirty: true };
   announce(t);
-  return t;
+  t
 }
 
 // Tells the media controls of Android the state of a track.
@@ -3067,7 +3067,7 @@ function stop_play(own s: App, completed: bool): App {
   if t.screen != ui.PLAYER {
     return App { ...t, play: no_play(), dirty: true };
   }
-  return refresh_detail(pop(App { ...t, play: no_play() }));
+  refresh_detail(pop(App { ...t, play: no_play() }))
 }
 
 // Keeps the place `place` of the download of the item `key`.
@@ -3079,7 +3079,7 @@ function keep_place(own t: App, key: string, place: i64): App {
   let d = t.downloads[at];
   let u = App { ...t, downloads: t.downloads.with(at, Saved { ...d, item: plex.Item { ...d.item, offset_ms: place } }) };
   save_downloads(u);
-  return u;
+  u
 }
 
 // Asks the server again for the item of a detail screen, for its new
@@ -3089,7 +3089,7 @@ function refresh_detail(own s: App): App {
     return s;
   }
   let key = s.item.key;
-  return ask(s, "meta:" + key, Meta(key));
+  ask(s, "meta:" + key, Meta(key))
 }
 
 function completed(own s: App): App {
@@ -3110,11 +3110,11 @@ function completed(own s: App): App {
   if let Some((it, queue)) = next {
     return go_on(t, it, queue, album);
   }
-  return t;
+  t
 }
 
 function sleeps_at_end(s: App): bool {
-  return s.sleep_at == 0i64 && sleeps()[s.sleep] < 0;
+  s.sleep_at == 0i64 && sleeps()[s.sleep] < 0
 }
 
 // The item that plays when the one that plays ends, and the queue after
@@ -3137,14 +3137,14 @@ function following(s: App): Option[(plex.Item, plex.Item[])] {
     }
     return Some((order[0], order.drop(1)));
   }
-  return None;
+  None
 }
 
 // The settings that choose the next track. A change of them takes the
 // track that the second player prepares away.
 function plan_of(s: App): string {
   let p = s.play;
-  return [p.item.key, s.repeat.to_string(), s.shuffle.to_string(), s.sleep.to_string(), p.next_off.to_string(), p.queue.map((it: plex.Item): string => it.key).join(",")].join("|");
+  [p.item.key, s.repeat.to_string(), s.shuffle.to_string(), s.sleep.to_string(), p.next_off.to_string(), p.queue.map((it: plex.Item): string => it.key).join(",")].join("|")
 }
 
 // Prepares the next item on the second player. The next track of the
@@ -3174,7 +3174,7 @@ function line_up(own s: App): App {
   if needs_retrack(item, stream, choice) || !s.dev.queue_next(stream.url) {
     return App { ...s, play: Play { ...p, next_tried: plan } };
   }
-  return App { ...s, play: Play { ...p, next: item, next_queue: queue, next_stream: stream, next_session: session, next_plan: plan, next_ready: false } };
+  App { ...s, play: Play { ...p, next: item, next_queue: queue, next_stream: stream, next_session: session, next_plan: plan, next_ready: false } }
 }
 
 // True when the second player can prepare `it` to follow `p`: a track
@@ -3183,7 +3183,7 @@ function follows(p: Play, it: plex.Item): bool {
   if audio(p) {
     return it.kind == "track";
   }
-  return it.kind != "track" && plex.playable_kind(it.kind);
+  it.kind != "track" && plex.playable_kind(it.kind)
 }
 
 // Takes the next item away from the second player. The server stops the
@@ -3195,7 +3195,7 @@ function drop_next(own s: App): App {
   if p.next_stream.transcode {
     return report(t, StopTranscode(p.next_session));
   }
-  return t;
+  t
 }
 
 // An event of the second player. Once it is prepared, it follows the track
@@ -3236,7 +3236,7 @@ function carry_on(own s: App): App {
   }
   t = keep_place(report(t, Scrobble(p.item.key, true)), p.item.key, 0i64);
   let np = Play { ...no_play(), active: true, item: p.next, stream: p.next_stream, session: p.next_session, overlay: true, queue: p.next_queue, album: p.album, duration: p.next.duration_ms, level: p.level, choice: tracks_for(t, p.next) };
-  return prepared(App { ...t, play: np, dirty: true });
+  prepared(App { ...t, play: np, dirty: true })
 }
 
 // The second player prepared the next video while its card showed. It
@@ -3247,13 +3247,13 @@ function take_next(own s: App): App {
   t.dev.swap();
   log.info("plex: play " + p.next.key + " from the second player");
   let np = Play { ...no_play(), active: true, item: p.next, stream: p.next_stream, session: p.next_session, overlay: true, queue: p.next_queue, album: p.album, position: p.next.offset_ms, duration: p.next.duration_ms, level: p.level, choice: tracks_for(t, p.next) };
-  return prepared(player_screen(t, np));
+  prepared(player_screen(t, np))
 }
 
 // The next item of a list, which keeps its album.
 function go_on(own s: App, it: plex.Item, queue: plex.Item[], album: plex.Item[]): App {
   let t = start_play(s, it, queue);
-  return App { ...t, play: Play { ...t.play, album: album } };
+  App { ...t, play: Play { ...t.play, album: album } }
 }
 
 function play_failed(own s: App, what: i32, extra: i32): App {
@@ -3272,7 +3272,7 @@ function play_failed(own s: App, what: i32, extra: i32): App {
   if p.video {
     s.dev.hide_video();
   }
-  return App { ...s, play: Play { ...p, video: false, overlay: true, paused: true, status: s.texts.format("This item does not play ({0}, {1})", [what.to_string(), extra.to_string()]) }, dirty: true };
+  App { ...s, play: Play { ...p, video: false, overlay: true, paused: true, status: s.texts.format("This item does not play ({0}, {1})", [what.to_string(), extra.to_string()]) }, dirty: true }
 }
 
 function player_event(own s: App, c: player.Change): App {
@@ -3321,7 +3321,7 @@ function with_keys(pictures: ui.Picture[], now: i64): ui.Picture[] {
   for k in 0..pictures.len() {
     out = out.append(ui.Picture { ...pictures[k], key: "cue|" + now.to_string() + "|" + k.to_string() });
   }
-  return out;
+  out
 }
 
 // The step of the delay of the text subtitles.
@@ -3331,12 +3331,12 @@ const DELAY_STEP: i64 = 100i64;
 pub function delay_text(ms: i64): string {
   let sign = if ms < 0i64 { "-" } else { "+" };
   let tenths = ms.abs() / DELAY_STEP;
-  return sign + (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string() + " s";
+  sign + (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string() + " s"
 }
 
 // The line of the text subtitle at the place of the playback.
 function caption_of(p: Play): string {
-  return plex.cue_at(p.cues, p.position - p.delay_ms);
+  plex.cue_at(p.cues, p.position - p.delay_ms)
 }
 
 // The delay of the sheet for a text subtitle that the app draws, or "".
@@ -3344,7 +3344,7 @@ function delay_shown(p: Play): string {
   if plex.text_subtitle(p.item, p.choice).is_none() {
     return "";
   }
-  return delay_text(p.delay_ms);
+  delay_text(p.delay_ms)
 }
 
 // Keeps the position on the overlay and the server up to date. While the
@@ -3399,7 +3399,7 @@ function play_tick(own s: App, now: i64): App {
     t = App { ...t, play: Play { ...t.play, reported_at: now } };
     t = timeline(t, "playing");
   }
-  return t;
+  t
 }
 
 // How long the controls show over the video after a tap.
@@ -3416,7 +3416,7 @@ function ask_cues(own s: App): App {
       return App { ...s, play: Play { ...s.play, cues: plex.parse_cues(text) }, dirty: true };
     }
   }
-  return ask(s, "subtitle:" + track.id, Subtitle(track));
+  ask(s, "subtitle:" + track.id, Subtitle(track))
 }
 
 // The markers and the media of the item that plays, from all of its
@@ -3447,7 +3447,7 @@ function got_play_meta(own t: App, key: string, r: plex.Reply): App {
       return ask(u, "bif:" + part.id, Bif(part.id));
     }
   }
-  return u;
+  u
 }
 
 // How long the card of the next item counts down, and how long before the
@@ -3468,7 +3468,7 @@ function up_next_from(p: Play): i64 {
       return m.start_ms;
     }
   }
-  return p.duration - UP_NEXT_LEAD_MS;
+  p.duration - UP_NEXT_LEAD_MS
 }
 
 // The seconds that the card of the next item shows, or -1 with no card.
@@ -3480,7 +3480,7 @@ function up_next_secs(p: Play, now: i64): i32 {
   if left < 0i64 {
     return 0;
   }
-  return ((left + 999i64) / 1000i64) as i32;
+  ((left + 999i64) / 1000i64) as i32
 }
 
 // Plays the next item now. The item that plays counts as watched.
@@ -3491,7 +3491,7 @@ function play_next(own s: App): App {
   let queue = s.play.queue;
   let album = s.play.album;
   let t = stop_play(s, true);
-  return go_on(t, queue[0], queue.drop(1), album);
+  go_on(t, queue[0], queue.drop(1), album)
 }
 
 // The words of the skip button at the place of the playback, or "".
@@ -3505,7 +3505,7 @@ function skip_label(p: Play): string {
   if m.kind == "credits" {
     return "Skip credits";
   }
-  return "Skip intro";
+  "Skip intro"
 }
 
 // The preview thumbnails of the part `id`, when the item that plays has
@@ -3518,7 +3518,7 @@ function got_bif(own t: App, id: string, r: plex.Reply): App {
   if !t.play.active || part.id != id || !r.ok() {
     return t;
   }
-  return App { ...t, play: Play { ...t.play, bif: plex.parse_bif(r.body) } };
+  App { ...t, play: Play { ...t.play, bif: plex.parse_bif(r.body) } }
 }
 
 // The seek bar among the nodes.
@@ -3528,7 +3528,7 @@ function seek_bar_of(ns: scene.Node[]): Option[scene.Node] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 // How long the player waits between two seeks while the finger drags.
@@ -3567,7 +3567,7 @@ function scrub(own s: App, x: i32, done: bool): App {
       thumb = s.dev.decode(plex.bif_jpeg(f, i), tw, th);
     }
   }
-  return App { ...s, play: Play { ...p, scrub_ms: ms, scrub_seek_at: at, thumb_index: index, thumb: thumb, controls_until: now + CONTROLS_MS }, dirty: true };
+  App { ...s, play: Play { ...p, scrub_ms: ms, scrub_seek_at: at, thumb_index: index, thumb: thumb, controls_until: now + CONTROLS_MS }, dirty: true }
 }
 
 // The side of the video at `x`: -1 for the left two fifths, 1 for the
@@ -3579,7 +3579,7 @@ function tap_side(w: i32, x: i32): i32 {
   if x * 5 > w * 3 {
     return 1;
   }
-  return 0;
+  0
 }
 
 // How soon a second tap must come to seek, and how long a badge shows.
@@ -3602,7 +3602,7 @@ function double_tap(own s: App, x: i32): App {
     }
     return seek_by(App { ...s, play: Play { ...p, tap_at: now, tap_x: x, overlay: p.tap_overlay, badge: note, badge_until: now + BADGE_MS }, dirty: true }, side as i64 * 10000i64);
   }
-  return s;
+  s
 }
 
 function player_act(own s: App, act: string, n: scene.Node, x: i32): App {
@@ -3637,7 +3637,7 @@ function player_act(own s: App, act: string, n: scene.Node, x: i32): App {
     let until = s.dev.mono_ms() + CONTROLS_MS;
     return player_control(App { ...s, play: Play { ...p, controls_until: until } }, act, n, x);
   }
-  return player_control(s, act, n, x);
+  player_control(s, act, n, x)
 }
 
 function player_control(own s: App, act: string, n: scene.Node, x: i32): App {
@@ -3705,7 +3705,7 @@ function player_control(own s: App, act: string, n: scene.Node, x: i32): App {
   if act == "back" {
     return leave_player(s);
   }
-  return s;
+  s
 }
 
 // Back on the player: music plays on while the screen before shows, with a
@@ -3714,7 +3714,7 @@ function leave_player(own s: App): App {
   if !audio(s.play) || !s.play.active {
     return stop_play(s, false);
   }
-  return pop(App { ...s, play: Play { ...s.play, sheet: false } });
+  pop(App { ...s, play: Play { ...s.play, sheet: false } })
 }
 
 // --- touches and keys
@@ -3743,7 +3743,7 @@ function scroll_limit(s: App, m: ui.Metrics): i32 {
   if h <= visible {
     return 0;
   }
-  return h - visible;
+  h - visible
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
@@ -3753,21 +3753,21 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 function row_index(group: string): i32 {
   if group.starts_with("row:") {
     return num(group.split_at(4).1);
   }
-  return -1;
+  -1
 }
 
 function row_offset(rows: i32[], i: i32): i32 {
   if i >= 0 && i < rows.len() {
     return rows[i];
   }
-  return 0;
+  0
 }
 
 function set_row(rows: i32[], i: i32, v: i32): i32[] {
@@ -3775,7 +3775,7 @@ function set_row(rows: i32[], i: i32, v: i32): i32[] {
   while out.len() <= i {
     out = out.append(0);
   }
-  return out.with(i, v);
+  out.with(i, v)
 }
 
 function row_items(s: App, i: i32): i32 {
@@ -3783,7 +3783,7 @@ function row_items(s: App, i: i32): i32 {
   if i >= 0 && i < hubs.len() {
     return hubs[i].items.len();
   }
-  return 0;
+  0
 }
 
 function touch(own s: App, action: i32, x: f32, y: f32): App {
@@ -3865,7 +3865,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if action == 1 && p.axis != 0 {
     return flung(t, p, m);
   }
-  return t;
+  t
 }
 
 // A drag up or down on the video: on its left half it sets the brightness
@@ -3914,7 +3914,7 @@ function player_drag(own s: App, vertical: bool): App {
   if level != p.gesture_level {
     s.dev.set_volume(level);
   }
-  return App { ...s, play: Play { ...p, gesture_level: level, badge: s.texts.format("VOLUME {0}", [level.to_string()]), badge_until: now + BADGE_MS }, dirty: true };
+  App { ...s, play: Play { ...p, gesture_level: level, badge: s.texts.format("VOLUME {0}", [level.to_string()]), badge_until: now + BADGE_MS }, dirty: true }
 }
 
 // The letter of the strip at height `y`, or -1. Above the strip it is the
@@ -3930,7 +3930,7 @@ function letter_under(nodes: scene.Node[], y: i32): i32 {
       last = last.max(i);
     }
   }
-  return last;
+  last
 }
 
 // Starts a fling of the list that the finger moved, at the speed of the
@@ -3949,7 +3949,7 @@ function flung(own s: App, p: Press, m: ui.Metrics): App {
     return s;
   }
   s.dev.request_frame();
-  return App { ...s, fling: Fling { group: group, f: f } };
+  App { ...s, fling: Fling { group: group, f: f } }
 }
 
 // Moves a flung list to its place at the frame time `ns`. The fling starts
@@ -3985,14 +3985,14 @@ function fling_frame(own s: App, ns: i64): App {
   if done || edge {
     return App { ...t, fling: no_fling() };
   }
-  return App { ...t, fling: Fling { group: fl.group, f: f } };
+  App { ...t, fling: Fling { group: fl.group, f: f } }
 }
 
 function abs_f(v: f32): f32 {
   if v < 0.0 {
     return 0.0 - v;
   }
-  return v;
+  v
 }
 
 function tapped(own s: App, x: i32, y: i32): App {
@@ -4003,7 +4003,7 @@ function tapped(own s: App, x: i32, y: i32): App {
     }
     return s;
   };
-  return act(s, n.tap.name, n, x);
+  act(s, n.tap.name, n, x)
 }
 
 // Runs the action of a tapped node.
@@ -4150,7 +4150,7 @@ pub function act(own s: App, a: string, n: scene.Node, x: i32): App {
     }
     return open_item(t, it);
   }
-  return t;
+  t
 }
 
 const KEY_BACK: i32 = 4;
@@ -4186,7 +4186,7 @@ function back(own s: App): App {
     return open_tab(s, 0);
   }
   s.dev.finish();
-  return s;
+  s
 }
 
 function key(own s: App, code: i32, action: i32): App {
@@ -4209,7 +4209,7 @@ function key(own s: App, code: i32, action: i32): App {
   if code == KEY_ENTER {
     return search_now(s);
   }
-  return s;
+  s
 }
 
 // The keys of a TV remote, a game pad or a keyboard that move the focus
@@ -4291,13 +4291,13 @@ function remote_key(own s: App, code: i32): App {
     t.dev.show_field(t.query);
     return App { ...t, typing: true, dirty: true };
   }
-  return s;
+  s
 }
 
 // Whether node `n` can take the focus: it acts, and it is not a veil over
 // most of the screen. The seek bar takes the left and right keys instead.
 function focusable(n: scene.Node, w: i32, h: i32): bool {
-  return n.acts() && n.w * n.h * 2 < w * h && n.tap.name != "seek";
+  n.acts() && n.w * n.h * 2 < w * h && n.tap.name != "seek"
 }
 
 // The node of the focus, or -1.
@@ -4310,7 +4310,7 @@ function focus_index(s: App): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The node that the focus moves to from node `k` in the direction (dx, dy):
@@ -4343,7 +4343,7 @@ function next_focus(s: App, k: i32, dx: i32, dy: i32): i32 {
       best_score = score;
     }
   }
-  return best;
+  best
 }
 
 function move_focus(own s: App, dx: i32, dy: i32): App {
@@ -4357,7 +4357,7 @@ function move_focus(own s: App, dx: i32, dy: i32): App {
     let until = t.dev.mono_ms() + CONTROLS_MS;
     return App { ...t, play: Play { ...t.play, controls_until: until } };
   }
-  return show_focus(t, n);
+  show_focus(t, n)
 }
 
 // Scrolls the list that holds the focused node `n` until all of it shows.
@@ -4386,7 +4386,7 @@ function show_focus(own s: App, n: scene.Node): App {
   } else if n.y + n.h > bottom && n.y >= top {
     next += n.y + n.h - bottom + pad;
   }
-  return more_items(App { ...s, scroll: clamp(next, 0, scroll_limit(s, m)), fling: no_fling() });
+  more_items(App { ...s, scroll: clamp(next, 0, scroll_limit(s, m)), fling: no_fling() })
 }
 
 // Presses the focused node, as a tap at its centre does.
@@ -4396,7 +4396,7 @@ function press_focus(own s: App): App {
     return move_focus(s, 0, 1);
   }
   let n = s.nodes[k];
-  return act(s, n.tap.name, n, n.x + n.w / 2);
+  act(s, n.tap.name, n, n.x + n.w / 2)
 }
 
 // The nodes of the screen with a ring around the focused node.
@@ -4411,7 +4411,7 @@ function with_focus(own nodes: scene.Node[], focus: string, u: i32): scene.Node[
       return nodes.append(ring);
     }
   }
-  return nodes;
+  nodes
 }
 
 function drop_last(q: string): string {
@@ -4419,7 +4419,7 @@ function drop_last(q: string): string {
   for c in q.chars() {
     cs = cs.append(c.to_string());
   }
-  return cs.take(cs.len() - 1).join("");
+  cs.take(cs.len() - 1).join("")
 }
 
 function typed(own s: App, c: i32): App {
@@ -4427,14 +4427,14 @@ function typed(own s: App, c: i32): App {
     return s;
   }
   let q = s.query + char_string(c);
-  return keyed(s, q);
+  keyed(s, q)
 }
 
 // A key of a hardware keyboard changes the query, so the field of the
 // keyboard of the system gets the same text.
 function keyed(own s: App, q: string): App {
   s.dev.set_field(q);
-  return query_changed(s, q);
+  query_changed(s, q)
 }
 
 function cancel_voice(own s: App): App {
@@ -4442,7 +4442,7 @@ function cancel_voice(own s: App): App {
     s.dev.voice_cancel();
     return App { ...s, listening: false, dirty: true };
   }
-  return s;
+  s
 }
 
 function voice_search(own s: App): App {
@@ -4450,21 +4450,21 @@ function voice_search(own s: App): App {
     return cancel_voice(s);
   }
   s.dev.hide_field();
-  return App { ...s, typing: false, listening: s.dev.voice_start(), dirty: true };
+  App { ...s, typing: false, listening: s.dev.voice_start(), dirty: true }
 }
 
 // The typing ends and the search starts at once.
 function search_now(own s: App): App {
   s.dev.hide_field();
-  return App { ...s, typing: false, search_at: s.dev.mono_ms(), dirty: true };
+  App { ...s, typing: false, search_at: s.dev.mono_ms(), dirty: true }
 }
 
 function char_string(c: i32): string {
-  return utf8.encode(c as char);
+  utf8.encode(c as char)
 }
 
 function query_changed(own s: App, q: string): App {
-  return App { ...s, query: q, search_at: s.dev.mono_ms() + SEARCH_MS, dirty: true };
+  App { ...s, query: q, search_at: s.dev.mono_ms() + SEARCH_MS, dirty: true }
 }
 
 function search_tick(own s: App, now: i64): App {
@@ -4475,7 +4475,7 @@ function search_tick(own s: App, now: i64): App {
   if q.trim().len() == 0 {
     return App { ...s, search_at: 0i64, results: [], dirty: true };
   }
-  return ask(App { ...s, search_at: 0i64 }, "search:" + q, Search(q));
+  ask(App { ...s, search_at: 0i64 }, "search:" + q, Search(q))
 }
 
 function pin_tick(own s: App, now: i64): App {
@@ -4490,7 +4490,7 @@ function pin_tick(own s: App, now: i64): App {
   if has_call(s.api, "pincheck") {
     return s;
   }
-  return ask(App { ...s, pin_at: now + PIN_MS }, "pincheck", CheckPin(s.pin.id));
+  ask(App { ...s, pin_at: now + PIN_MS }, "pincheck", CheckPin(s.pin.id))
 }
 
 // --- the loop
@@ -4500,7 +4500,7 @@ pub function view(s: App): ui.View {
   let p = s.play;
   let (vw, vh) = if p.images.len() > 0 { s.dev.video_size() } else { (0, 0) };
   let pv = ui.PlayerView { title: p.item.title, subtitle: player_subtitle(p.item) + mode_text(s.texts, p), position_ms: p.position, duration_ms: p.duration, paused: p.paused, buffering: p.buffering, overlay: p.overlay || s.screen == ui.PLAYER && !p.video, over_video: p.video && p.overlay, skip: s.texts.text(skip_label(p)), up_next: next_title(p), up_next_secs: up_next_secs(p, s.dev.mono_ms()), badge: p.badge, sheet: p.sheet, sounds: plex.audio_tracks(p.item), subtitles: plex.subtitle_tracks(p.item), choice: p.choice, speed: speed_text(s.speed), shuffle: s.shuffle, repeat: repeat_text(s.texts, s.repeat), sleep: sleep_text(s.texts, s.sleep), has_next: p.queue.len() > 0, caption: caption_of(p), scrub_ms: p.scrub_ms, thumb: p.thumb, thumb_key: "bif|" + p.item.key + "|" + p.thumb_index.to_string(), art: art_of(p.item), audio: audio(p), status: s.texts.text(p.status), turned: s.turned, pictures: p.images, video_w: vw, video_h: vh, delay: delay_shown(p), caption_size: s.caption_size, caption_box: s.caption_box };
-  return ui.View {
+  ui.View {
     ...ui.empty_view(s.w, s.h),
     texts: s.texts,
     top: s.top, bottom: s.bottom,
@@ -4510,7 +4510,7 @@ pub function view(s: App): ui.View {
     has_voice: s.dev.has_voice, listening: s.listening, query: s.query, typing: s.typing, account: s.account, server_name: s.server.name,
     quality: plex.qualities()[s.quality].name, language: language_text(s), subtitles: subtitles_text(s), caption_size: s.texts.text(["Small", "Medium", "Large"][s.caption_size]), caption_back: s.texts.text(if s.caption_box { "Panel" } else { "Shadow" }), smart: s.texts.format("{0} episodes", [smart_counts()[s.smart_count].to_string()]), player: pv, base: s.base,
     loading: busy(s), cache: s.cache, local: s.local,
-  };
+  }
 }
 
 // How the stream reaches the player, after the subtitle.
@@ -4521,7 +4521,7 @@ function mode_text(texts: i18n.Strings, p: Play): string {
   if p.stream.transcode {
     return " · " + texts.text("Transcode");
   }
-  return " · " + texts.text("Direct play");
+  " · " + texts.text("Direct play")
 }
 
 // The words of the next item on its card, or "".
@@ -4533,7 +4533,7 @@ function next_title(p: Play): string {
   if it.kind == "episode" {
     return plex.episode_code(it) + " · " + it.title;
   }
-  return it.title;
+  it.title
 }
 
 function player_subtitle(it: plex.Item): string {
@@ -4546,11 +4546,11 @@ function player_subtitle(it: plex.Item): string {
   if it.year > 0 {
     return it.year.to_string();
   }
-  return "";
+  ""
 }
 
 function busy(s: App): bool {
-  return s.asks.len() > 0 || is_some_call(s.api);
+  s.asks.len() > 0 || is_some_call(s.api)
 }
 
 function is_some_call(c: Option[Call]): bool {
@@ -4607,7 +4607,7 @@ pub function timeout(s: App, now: i64): i32 {
   if s.shown && downloading(s) {
     return clamp((s.downloads_at + DOWNLOAD_MS - now) as i32, 1, DOWNLOAD_MS as i32);
   }
-  return -1;
+  -1
 }
 
 function event(own s: App, e: android.Event): App {
@@ -4737,7 +4737,7 @@ function access_items(s: App): android.AccessItem[] {
       out = out.append(android.AccessItem { id: i, x: n.x, y: n.y, w: n.w, h: n.h, text: text, actions: actions });
     }
   }
-  return out;
+  out
 }
 
 // A double tap of an accessibility service on an item taps its node, and a
@@ -4758,7 +4758,7 @@ function access_act(own s: App, id: i32, action: i32): App {
   if n.tap.name.len() == 0 {
     return s;
   }
-  return act(s, n.tap.name, n, n.x + n.w / 2);
+  act(s, n.tap.name, n, n.x + n.w / 2)
 }
 
 function draw_screen(own s: App): App {
@@ -4779,7 +4779,7 @@ function draw_screen(own s: App): App {
     }
     t.dev.post(f);
   }
-  return t;
+  t
 }
 
 // The frame at the vsync `ns`: a fling moves to that time, and the GPU
@@ -4808,7 +4808,7 @@ function frame(own s: App, ns: i64): App {
   if more {
     t.dev.request_frame();
   }
-  return t;
+  t
 }
 
 // The state after event `e`: the app handles it, polls its workers, starts
@@ -4822,7 +4822,7 @@ pub function step(own s: App, e: android.Event): App {
   t = poll_probes(poll_report(poll_images(poll_api(t))));
   t = start_report(start_api(t));
   t = draw_screen(untwist(t));
-  return start_images(t);
+  start_images(t)
 }
 
 // The screen that `turn` kept in the shape of the video follows the device
@@ -4832,7 +4832,7 @@ function untwist(own s: App): App {
     return s;
   }
   s.dev.turn(false);
-  return App { ...s, turned: false };
+  App { ...s, turned: false }
 }
 
 // Joins the workers that still run, and stops the player.

@@ -14,7 +14,7 @@ function input(n: i32, bias: i32): ndarray.NdArray[f64] {
   for i in 0..n {
     data = data.append((i % 127 + bias) as f64 * 0.125);
   }
-  return ndarray.from_flat(data, [n]);
+  ndarray.from_flat(data, [n])
 }
 
 @noinline
@@ -31,12 +31,12 @@ function packed_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], f: (f64,
     }
     i += 1;
   }
-  return ndarray.from_flat(out, [xs.len(), ys.len()]);
+  ndarray.from_flat(out, [xs.len(), ys.len()])
 }
 
 @noinline
 function ordinary_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
-  return a.outer(b, (x: f64, y: f64): f64 => x * y);
+  a.outer(b, (x: f64, y: f64): f64 => x * y)
 }
 
 @noinline
@@ -47,7 +47,7 @@ function run_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], mode: i32):
   if mode == 1 {
     return packed_outer(a, b, (x: f64, y: f64): f64 => x * y);
   }
-  return ordinary_outer(a, b);
+  ordinary_outer(a, b)
 }
 
 function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], n: i32, m: i32): bool {
@@ -69,7 +69,7 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
       }
     }
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -98,5 +98,5 @@ function main(): i32 {
   let bytes = __heap_bump_bytes() - mark_bytes;
   let mode = match variant { 1 => "packed", 2 => "kernel", _ => "ordinary" };
   print("{\"n\":" + n.to_string() + ",\"m\":" + m.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"mode\":\"" + mode + "\",\"alloc_calls\":" + calls.to_string() + ",\"fresh_bytes\":" + bytes.to_string() + ",\"ns_per_outer\":" + (elapsed / (rounds as i64)).to_string() + "}");
-  return 0;
+  0
 }

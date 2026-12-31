@@ -51,9 +51,9 @@ pub const INVERSE: i32 = 0x40000000;
 pub const STRIKE: i32 = 0x4000000;
 
 pub function palette(n: i32): i32 {
-  return PALETTE | n & 0xff;
+  PALETTE | n & 0xff
 }
 
 pub function rgb(r: i32, g: i32, b: i32): i32 {
-  return RGB | (r & 0xff) << 16 | (g & 0xff) << 8 | b & 0xff;
+  RGB | (r & 0xff) << 16 | (g & 0xff) << 8 | b & 0xff
 }

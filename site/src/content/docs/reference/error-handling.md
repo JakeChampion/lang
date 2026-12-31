@@ -50,7 +50,7 @@ function parse_int(s: string): Result[i32, ParseError] {
         return Err(ParseError { message: "empty input", pos: 0 });
     }
     // ...
-    return Ok(42);
+    Ok(42)
 }
 ```
 
@@ -67,7 +67,7 @@ shape, so `?` works on all of them.
 ```fern
 function ensure_readable(path: string): Result[(), IoError] {
     read_file(path)?;   // nothing to bind — just propagate the failure
-    return Ok(());
+    Ok(())
 }
 ```
 
@@ -85,7 +85,7 @@ early-returns `Err`; on an `Option`, it unwraps `Some` and early-returns
 ```fern
 function double(s: string): Result[i32, ParseError] {
     let n: i32 = parse_int(s)?;   // returns the Err if parse_int failed
-    return Ok(n * 2);
+    Ok(n * 2)
 }
 ```
 
@@ -109,18 +109,18 @@ struct AppError { text: string }
 
 impl convert.From[ParseError] for AppError {
     function from(e: ParseError): AppError {
-        return AppError { text: "parse: " + e.msg };
+        AppError { text: "parse: " + e.msg }
     }
 }
 
 function parse(s: string): Result[i32, ParseError] {
     if s == "" { return Err(ParseError { msg: "empty" }); }
-    return Ok(s.len());
+    Ok(s.len())
 }
 
 function run(s: string): Result[i32, AppError] {
     let n: i32 = parse(s)?;   // a ParseError becomes an AppError
-    return Ok(n * 2);
+    Ok(n * 2)
 }
 
 function main(): i32 {
@@ -128,7 +128,7 @@ function main(): i32 {
         Ok(n)  => { print(n.to_string()); },
         Err(e) => { print(e.text); },       // parse: empty
     }
-    return 0;
+    0
 }
 ```
 
@@ -152,12 +152,12 @@ enum Lookup[T] { Found(T), Missing }
 
 function find(id: i32): Lookup[i32] {
     if id > 0 { return Found(id * 10); }
-    return Missing;
+    Missing
 }
 
 function twice(id: i32): Lookup[i32] {
     let v: i32 = find(id)?;   // Missing returns Missing early
-    return Found(v * 2);
+    Found(v * 2)
 }
 
 function main(): i32 {
@@ -165,7 +165,7 @@ function main(): i32 {
         Found(v) => { print(v.to_string()); },   // 80
         Missing  => { print("missing"); },
     }
-    return 0;
+    0
 }
 ```
 

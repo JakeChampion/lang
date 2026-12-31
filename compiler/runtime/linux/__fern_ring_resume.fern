@@ -21,5 +21,5 @@ function __fern_ring_resume(blk: usize, ent: usize, fd: i32): i32 {
     }
     return __fern_ring_recv_arm(blk, ent, fd);
   }
-  return 0;
+  0
 }

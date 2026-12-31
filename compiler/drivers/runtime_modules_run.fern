@@ -17,7 +17,7 @@ function has(mod: ast.Module, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function check_target(target: string): () {
@@ -75,5 +75,5 @@ function main(): i32 {
   require(util.pos_file(rtmodule.paths(), fd.line) == "compiler/runtime/templates/__fern_key_eq.fern", 11);
   require(util.pos_line(fd.line) == 1, 12);
   semlower.runtime_module_lowering(template);
-  return 0;
+  0
 }

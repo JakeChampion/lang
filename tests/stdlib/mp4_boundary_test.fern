@@ -13,7 +13,7 @@ function fixture(name: string): Result[u8[], string] {
       return ref.unpack(v.bytes);
     }
   }
-  return Err("missing MP4 fixture");
+  Err("missing MP4 fixture")
 }
 
 function locate(input: [u8], path: [string]): Result[boxes.Box, pcm.AudioError] {
@@ -24,14 +24,14 @@ function locate(input: [u8], path: [string]): Result[boxes.Box, pcm.AudioError] 
     budget = next;
     found = boxes.required(children, tag)?;
   }
-  return Ok(found);
+  Ok(found)
 }
 
 function word(bytes: u8[], at: i32, value: u32): u8[] {
   for i in 0..4 {
     bytes = bytes.with(at + i, (value >> ((3 - i) * 8) as u32) as u8);
   }
-  return bytes;
+  bytes
 }
 
 function boundaries(): test.TestOutcome {
@@ -48,7 +48,7 @@ function boundaries(): test.TestOutcome {
       return test.fail("invalid box size");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function tables(): test.TestOutcome {
@@ -72,7 +72,7 @@ function tables(): test.TestOutcome {
       return test.fail("inconsistent sample table or packet outside mdat");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -88,7 +88,7 @@ function budgets(): test.TestOutcome {
   if let Err(pcm.Limit) = mp4.decode(bytes, mp4.Limits { ...limits, audio: pcm.Limits { ...limits.audio, max_samples: 2028 } }) {} else {
     return test.fail("presentation sample budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function clocks(): test.TestOutcome {
@@ -110,7 +110,7 @@ function clocks(): test.TestOutcome {
   if let Err(pcm.Header) = time.nearest(0i64, 1u32, 0u32) {} else {
     return test.fail("zero clock denominator");
   }
-  return test.pass();
+  test.pass()
 }
 
 function wide_offsets(): test.TestOutcome {
@@ -130,7 +130,7 @@ function wide_offsets(): test.TestOutcome {
   if let Err(pcm.Truncated) = table.offsets(bytes, box, 1, 8589934598i64) {} else {
     return test.fail("wide file boundary");
   }
-  return test.pass();
+  test.pass()
 }
 
 function selection(): test.TestOutcome {
@@ -175,7 +175,7 @@ function selection(): test.TestOutcome {
   if let Err(pcm.Header) = mp4.decode_track(bytes, index, 2, limits) {} else {
     return test.fail("invalid track selection");
   }
-  return test.pass();
+  test.pass()
 }
 
 function unsupported(): test.TestOutcome {
@@ -209,7 +209,7 @@ function unsupported(): test.TestOutcome {
   if let Err(pcm.Unsupported) = mp4.decode(bytes.with(config + 1, 12u8), mp4.default_limits()) {} else {
     return test.fail("960-sample frames with 1024-tick packet times");
   }
-  return test.pass();
+  test.pass()
 }
 
 // FFmpeg writes an AAC-LC AudioSpecificConfig with a sync extension that declares no SBR.
@@ -230,7 +230,7 @@ function specific_configs(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The box at `path` under the `number`th top-level `moof` box.
@@ -251,7 +251,7 @@ function fragment_box(input: [u8], number: i32, path: [string]): Result[boxes.Bo
       count += 1;
     }
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 
 function last_media(input: [u8]): Result[boxes.Box, pcm.AudioError] {
@@ -262,11 +262,11 @@ function last_media(input: [u8]): Result[boxes.Box, pcm.AudioError] {
       found = Some(box);
     }
   }
-  return match found { Some(value) => Ok(value), None => Err(pcm.Header) };
+  match found { Some(value) => Ok(value), None => Err(pcm.Header) }
 }
 
 function read_word(input: [u8], at: i32): u32 {
-  return input[at] as u32 << 24u32 | input[at + 1] as u32 << 16u32 | input[at + 2] as u32 << 8u32 | input[at + 3] as u32;
+  input[at] as u32 << 24u32 | input[at + 1] as u32 << 16u32 | input[at + 2] as u32 << 8u32 | input[at + 3] as u32
 }
 
 // Fragment runs follow the trex defaults, the moof base, and the track timeline.
@@ -338,7 +338,7 @@ function fragments(): test.TestOutcome {
   if let Err(_) = mp4.inspect(bytes[:media.end - 1], limits) {} else {
     return test.fail("truncated fragment media");
   }
-  return test.pass();
+  test.pass()
 }
 
 function edit_rounding(): test.TestOutcome {
@@ -382,7 +382,7 @@ function edit_rounding(): test.TestOutcome {
       return test.fail("media after empty edit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -397,5 +397,5 @@ function main(): i32 {
   runner = runner.it("each sample description keeps its unchanged AudioSpecificConfig bytes", specific_configs);
   runner = runner.it("fragment defaults, sequence, decode time, runs, and budgets", fragments);
   runner = runner.it("empty and repeated edits retain the cumulative movie clock", edit_rounding);
-  return runner.finish();
+  runner.finish()
 }

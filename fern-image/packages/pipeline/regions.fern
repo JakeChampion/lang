@@ -37,11 +37,11 @@ pub function dependency_rows(graph: pipeline.Graph, at: i32, y: i32, limits: pip
 }
 
 pub function plan(graph: pipeline.Graph, region: Region, limits: pipeline.Limits): Result[Plan, pipeline.PipelineError] {
-  return region_plan(graph, region, limits, 0, region.height);
+  region_plan(graph, region, limits, 0, region.height)
 }
 
 pub function cached_plan(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32): Result[Plan, pipeline.PipelineError] {
-  return region_plan(graph, region, limits, cache_bytes, 1);
+  region_plan(graph, region, limits, cache_bytes, 1)
 }
 
 function region_plan(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, setup_count: i32): Result[Plan, pipeline.PipelineError] {
@@ -69,7 +69,7 @@ function region_plan(graph: pipeline.Graph, region: Region, limits: pipeline.Lim
   if scratch > limits.max_scratch_bytes as i64 || samples > limits.max_samples as i64 {
     return Err(pipeline.Budget);
   }
-  return Ok(Plan { layout: layout, scratch_bytes: scratch as i32, samples: samples as i32 });
+  Ok(Plan { layout: layout, scratch_bytes: scratch as i32, samples: samples as i32 })
 }
 
 // Planning bounds the crop and the pipeline supplies a validated row in the output format.
@@ -86,12 +86,12 @@ function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Re
     data = __bytes_into(data, y * tile.layout.stride + x * channels, row.data, (region.x + x) * channels, count * channels);
     x = x + count;
   }
-  return Ok(pixels.Image { layout: tile.layout, data: data });
+  Ok(pixels.Image { layout: tile.layout, data: data })
 }
 
 // Both renderers receive their plan directly from region_plan, which checked layout.bytes.
 function allocate_tile(request: Plan): pixels.Image {
-  return pixels.Image { layout: request.layout, data: __alloc_u8(request.layout.bytes) };
+  pixels.Image { layout: request.layout, data: __alloc_u8(request.layout.bytes) }
 }
 
 pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => bool): Result[pixels.Image, pipeline.PipelineError] {
@@ -107,15 +107,15 @@ pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline
     let row = pipeline.render_row(graph, region.y + y, limits, cancelled)?;
     tile = copy_tile_row(tile, y, row, region, cancelled)?;
   }
-  return Ok(tile);
+  Ok(tile)
 }
 
 pub function render_cached_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
-  return render_cached_tile_mode(graph, region, limits, cache_bytes, false, cancelled);
+  render_cached_tile_mode(graph, region, limits, cache_bytes, false, cancelled)
 }
 
 pub function render_cached_tile_fused(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
-  return render_cached_tile_mode(graph, region, limits, cache_bytes, true, cancelled);
+  render_cached_tile_mode(graph, region, limits, cache_bytes, true, cancelled)
 }
 
 function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cache_bytes: i32, fused: bool, cancelled: () => bool): Result[CachedTile, pipeline.PipelineError] {
@@ -129,10 +129,10 @@ function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: 
   let tile = allocate_tile(request);
   let consume = (state: TileState, row: pixels.Image): Result[TileState, pipeline.PipelineError] => {
     let tile = copy_tile_row(state.image, state.row, row, region, cancelled)?;
-    return Ok(TileState { image: tile, row: state.row + 1 });
+    Ok(TileState { image: tile, row: state.row + 1 })
   };
   let state = TileState { image: tile, row: 0 };
   let folded = if fused { pipeline.fold_rows_fused(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) } else { pipeline.fold_rows(graph, region.y, region.height, limits, cache_bytes, cancelled, state, consume) };
   let result = match folded { Ok(v) => v, Err(pipeline.GraphFailure(e)) | Err(pipeline.ConsumerFailure(e)) => { return Err(e); } };
-  return Ok(CachedTile { image: result.value.image, stats: result.stats });
+  Ok(CachedTile { image: result.value.image, stats: result.stats })
 }

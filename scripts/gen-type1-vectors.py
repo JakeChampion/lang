@@ -286,7 +286,7 @@ def main():
         'pub struct Case { name: string, data: string, units: i32, codes: string }',
         '',
         'pub function cases(): Case[] {',
-        '  return [',
+        '  [',
     ]
     first = None
     for name, data, suffix in programs:
@@ -301,20 +301,20 @@ def main():
                  if glyph != '.notdef' and glyph in names]
         lines.append('    Case { name: "%s", data: "%s", units: %d, codes: "%s" },' % (
             name, base64.b64encode(data).decode('ascii'), units, ' '.join(codes)))
-    lines += ['  ];', '}', '', '// The name of each glyph of each program.', 'pub function names(): string[] {',
-              '  return [%s];' % ', '.join(quoted(name) for name in names), '}', '',
+    lines += ['  ]', '}', '', '// The name of each glyph of each program.', 'pub function names(): string[] {',
+              '  [%s]' % ', '.join(quoted(name) for name in names), '}', '',
               '// The name, the width and the outline of each glyph of each program.',
-              'pub function outlines(): string[] {', '  return [']
+              'pub function outlines(): string[] {', '  [']
     lines += ['    %s,' % quoted(text) for text in first]
     hostile = b''.join(program(subrs=HOSTILE_SUBRS, glyphs={name: text for name, (text, _, _) in HOSTILE.items()}))
-    lines += ['  ];', '}', '', '// A program with charstrings that a correct program does not have.',
-              'pub function hostile(): string {', '  return %s;' % quoted(base64.b64encode(hostile).decode('ascii')),
+    lines += ['  ]', '}', '', '// A program with charstrings that a correct program does not have.',
+              'pub function hostile(): string {', '  %s' % quoted(base64.b64encode(hostile).decode('ascii')),
               '}', '', '// The name, the width and the outline of each glyph of that program. A',
               '// glyph with many lines has "many" for its outline.',
-              'pub function hostile_outlines(): string[] {', '  return [']
+              'pub function hostile_outlines(): string[] {', '  [']
     lines += ['    %s,' % quoted(('%s %d %s' % (name, width, 'many' if drawn is None else drawn)).strip())
               for name, (_, width, drawn) in HOSTILE.items()]
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     with open(OUT, 'w') as out:
         out.write('\n'.join(lines) + '\n')
 

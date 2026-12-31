@@ -20,21 +20,21 @@ function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, window: 0 as usize, started_ns: 0 as i64, before_ms: 0 as i64, running: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
   log.info("stopwatch: destroyed at " + elapsed_ms(last).to_string() + " ms");
-  return 0 as usize;
+  0 as usize
 }
 
 function elapsed_ms(s: App): i64 {
   if !s.running {
     return s.before_ms;
   }
-  return s.before_ms + (clock.monotonic_nanos() - s.started_ns) / 1000000i64;
+  s.before_ms + (clock.monotonic_nanos() - s.started_ns) / 1000000i64
 }
 
 function timeout(s: App): i32 {
   if s.running && s.window != 0 as usize {
     return face.next_change_ms(elapsed_ms(s));
   }
-  return -1;
+  -1
 }
 
 function step(s: App, e: android.Event): App {
@@ -82,7 +82,7 @@ function toggle(s: App): App {
   }
   android.keep_screen_on(s.ctx, true);
   log.info("stopwatch: started at " + s.before_ms.to_string() + " ms");
-  return App { ...s, started_ns: clock.monotonic_nanos(), running: true };
+  App { ...s, started_ns: clock.monotonic_nanos(), running: true }
 }
 
 function draw(s: App): App {
@@ -103,5 +103,5 @@ function draw(s: App): App {
     f.fill(r.x, r.y, r.w, r.h, color);
   }
   android.post(f);
-  return s;
+  s
 }

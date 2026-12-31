@@ -38,14 +38,14 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match e {
+  match e {
     Mrz => "a field of the machine readable zone is not correct",
     Size => "a value has the wrong number of bytes",
     Checksum => "the checksum of the chip is not correct",
     Challenge => "the chip did not give back the random numbers",
     Objects => "the answer is not a protected answer",
     Long => "the command is too large for a protected command",
-  };
+  }
 }
 
 // The value of a character of the machine readable zone: a digit is its
@@ -60,7 +60,7 @@ function mrz_value(c: u8): Option[i32] {
   if c == 0x3c {
     return Some(0);
   }
-  return None;
+  None
 }
 
 // The check digit of a field of the machine readable zone, or `None` for a
@@ -75,7 +75,7 @@ pub function check_digit(field: string): Option[i32] {
     };
     sum += value * weights[k % 3];
   }
-  return Some(sum % 10);
+  Some(sum % 10)
 }
 
 function is_date(field: string): bool {
@@ -88,7 +88,7 @@ function is_date(field: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The text that makes the keys: the document number, the date of birth and
@@ -107,7 +107,7 @@ pub function mrz_information(document: string, birth: string, expiry: string): R
   };
   let birth_digit = check_digit(birth).unwrap_or(0);
   let expiry_digit = check_digit(expiry).unwrap_or(0);
-  return Ok(f"{number}{number_digit}{birth}{birth_digit}{expiry}{expiry_digit}");
+  Ok(f"{number}{number_digit}{birth}{birth_digit}{expiry}{expiry_digit}")
 }
 
 // A key for the encryption and a key for the checksums. Each has 16 bytes:
@@ -120,7 +120,7 @@ function part(b: [u8], from: i32, to: i32): u8[] {
   for k in from..to {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 // The byte with its lowest bit set or cleared, so that the byte has an odd
@@ -130,7 +130,7 @@ function odd_parity(b: u8): u8 {
   for k in 1..8 {
     ones += (b >> k & 1) as i32;
   }
-  return b & 0xfe | (if ones % 2 == 0 { 1u8 } else { 0u8 });
+  b & 0xfe | (if ones % 2 == 0 { 1u8 } else { 0u8 })
 }
 
 // The key that the seed gives for the counter `c`: 1 for encryption, and 2
@@ -142,16 +142,16 @@ function derived(seed: [u8], c: u8): u8[] {
   for k in 0..16 {
     key = key.append(odd_parity(hash[k]));
   }
-  return key;
+  key
 }
 
 function keys_of(seed: [u8]): Keys {
-  return Keys { enc: derived(seed, 1), mac: derived(seed, 2) };
+  Keys { enc: derived(seed, 1), mac: derived(seed, 2) }
 }
 
 // The keys of a document, from the text of `mrz_information`.
 pub function document_keys(information: string): Keys {
-  return keys_of(part(crypto.sha1(information.as_bytes()), 0, 16));
+  keys_of(part(crypto.sha1(information.as_bytes()), 0, 16))
 }
 
 const ZERO_BLOCK: u8[] = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -162,7 +162,7 @@ function padded(data: [u8]): u8[] {
   while out.len() % 8 != 0 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // The data with no padding, or `None` when the padding is not correct.
@@ -174,27 +174,27 @@ function unpadded(data: [u8]): Option[u8[]] {
   if end == 0 || data[end - 1] != 0x80 {
     return None;
   }
-  return Some(part(data, 0, end - 1));
+  Some(part(data, 0, end - 1))
 }
 
 // A key of 16 bytes as the three keys of triple DES: the first key is also
 // the third.
 function triple(key: [u8]): u8[] {
-  return part(key, 0, 16).concat(part(key, 0, 8));
+  part(key, 0, 16).concat(part(key, 0, 8))
 }
 
 function encrypted(key: [u8], data: [u8]): Result[u8[], Error] {
-  return match des.cbc_encrypt(triple(key), ZERO_BLOCK, data) {
+  match des.cbc_encrypt(triple(key), ZERO_BLOCK, data) {
     Ok(out) => Ok(out),
     Err(_) => Err(Size),
-  };
+  }
 }
 
 function decrypted(key: [u8], data: [u8]): Result[u8[], Error] {
-  return match des.cbc_decrypt(triple(key), ZERO_BLOCK, data) {
+  match des.cbc_decrypt(triple(key), ZERO_BLOCK, data) {
     Ok(out) => Ok(out),
     Err(_) => Err(Size),
-  };
+  }
 }
 
 // The checksum of 8 bytes of the data, which gets padding first. It is the
@@ -214,10 +214,10 @@ function checksum(key: [u8], data: [u8]): Result[u8[], Error] {
       return Err(Size);
     },
   };
-  return match des.cbc_encrypt(part(key, 0, 8), ZERO_BLOCK, opened) {
+  match des.cbc_encrypt(part(key, 0, 8), ZERO_BLOCK, opened) {
     Ok(out) => Ok(out),
     Err(_) => Err(Size),
-  };
+  }
 }
 
 // True when the two sequences are the same. The time does not tell the
@@ -230,12 +230,12 @@ function same(a: [u8], b: [u8]): bool {
   for k in 0..a.len() {
     difference |= a[k] ^ b[k];
   }
-  return difference == 0;
+  difference == 0
 }
 
 // The command that asks the chip for its random number of 8 bytes.
 pub function get_challenge(): apdu.Command {
-  return apdu.Command { cla: 0x00, ins: 0x84, p1: 0x00, p2: 0x00, data: [], expects: Some(8) };
+  apdu.Command { cla: 0x00, ins: 0x84, p1: 0x00, p2: 0x00, data: [], expects: Some(8) }
 }
 
 // What the reader keeps from its proof to the proof of the chip.
@@ -251,7 +251,7 @@ pub function authenticate(keys: Keys, chip_number: [u8], reader_number: [u8], re
   }
   let attempt = Attempt { keys: keys, chip_number: part(chip_number, 0, 8), reader_number: part(reader_number, 0, 8), reader_key: part(reader_key, 0, 16) };
   let data = proof_of(keys, attempt.reader_number.concat(attempt.chip_number).concat(attempt.reader_key))?;
-  return Ok((attempt, apdu.Command { cla: 0x00, ins: 0x82, p1: 0x00, p2: 0x00, data: data, expects: Some(40) }));
+  Ok((attempt, apdu.Command { cla: 0x00, ins: 0x82, p1: 0x00, p2: 0x00, data: data, expects: Some(40) }))
 }
 
 // The keys of a session and the counter of its messages. Each protected
@@ -268,13 +268,13 @@ function opened_proof(keys: Keys, data: [u8]): Result[u8[], Error] {
   if !same(checksum(keys.mac, secret)?, part(data, 32, 40)) {
     return Err(Checksum);
   }
-  return decrypted(keys.enc, secret);
+  decrypted(keys.enc, secret)
 }
 
 // The proof with the plain text `plain`.
 function proof_of(keys: Keys, plain: [u8]): Result[u8[], Error] {
   let secret = encrypted(keys.enc, plain)?;
-  return Ok(secret.concat(checksum(keys.mac, secret)?));
+  Ok(secret.concat(checksum(keys.mac, secret)?))
 }
 
 // The session of the two keys and the two random numbers. The seed of the
@@ -284,10 +284,10 @@ function session_of(reader_key: [u8], chip_key: [u8], chip_number: [u8], reader_
   for k in 0..16 {
     seed = seed.append(reader_key[k] ^ chip_key[k]);
   }
-  return match binary.read_u64_be(part(chip_number, 4, 8).concat(part(reader_number, 4, 8)), 0) {
+  match binary.read_u64_be(part(chip_number, 4, 8).concat(part(reader_number, 4, 8)), 0) {
     Ok(counter) => Ok(Session { keys: keys_of(seed), counter: counter }),
     Err(_) => Err(Size),
-  };
+  }
 }
 
 // The session that the proof of the chip gives. `data` is the data of the
@@ -297,7 +297,7 @@ pub function (a: Attempt) session(data: [u8]): Result[Session, Error] {
   if !same(part(plain, 0, 8), a.chip_number) || !same(part(plain, 8, 16), a.reader_number) {
     return Err(Challenge);
   }
-  return session_of(a.reader_key, part(plain, 16, 32), a.chip_number, a.reader_number);
+  session_of(a.reader_key, part(plain, 16, 32), a.chip_number, a.reader_number)
 }
 
 // The chip side of the two proofs, for a test and for a chip that a
@@ -315,7 +315,7 @@ pub function chip_proof(keys: Keys, data: [u8], chip_number: [u8], chip_key: [u8
   }
   let reader_number = part(plain, 0, 8);
   let answer = proof_of(keys, part(chip_number, 0, 8).concat(reader_number).concat(part(chip_key, 0, 16)))?;
-  return Ok((session_of(part(plain, 16, 32), chip_key, chip_number, reader_number)?, answer));
+  Ok((session_of(part(plain, 16, 32), chip_key, chip_number, reader_number)?, answer))
 }
 
 // The class bits of a protected command.
@@ -331,7 +331,7 @@ const TAG_CHECKSUM: u32 = 0x8e;
 
 // The checksum of a message of the session: the counter, then the data.
 function (s: Session) sealed(counter: u64, data: [u8]): Result[u8[], Error] {
-  return checksum(s.keys.mac, binary.append_u64_be([], counter).concat(data));
+  checksum(s.keys.mac, binary.append_u64_be([], counter).concat(data))
 }
 
 // The session after one command, and the bytes of the protected command.
@@ -355,7 +355,7 @@ pub function (s: Session) protect(command: apdu.Command): Result[(Session, u8[])
   let seal = s.sealed(counter, padded(header).concat(body))?;
   body = body.concat(tlv.encode([tlv.primitive(TAG_CHECKSUM, seal)]));
   let bytes = header.append(body.len() as u8).concat(body).append(0u8);
-  return Ok((Session { ...s, counter: counter }, bytes));
+  Ok((Session { ...s, counter: counter }, bytes))
 }
 
 // The parts of the data objects of a protected message: the bytes that
@@ -371,7 +371,7 @@ function sized(objects: tlv.Node[], tag: u32, size: i32): Result[Option[u8[]], E
   if node.value.len() != size {
     return Err(Objects);
   }
-  return Ok(Some(node.value));
+  Ok(Some(node.value))
 }
 
 function parts_of(objects_bytes: [u8]): Result[Parts, Error] {
@@ -388,13 +388,13 @@ function parts_of(objects_bytes: [u8]): Result[Parts, Error] {
   if objects[objects.len() - 1].tag != TAG_CHECKSUM {
     return Err(Objects);
   }
-  return Ok(Parts {
+  Ok(Parts {
     covered: part(objects_bytes, 0, objects_bytes.len() - 10),
     seal: seal,
     status: sized(objects, TAG_STATUS, 2)?.map((v: u8[]) => v[0] as i32 << 8 | v[1] as i32),
     secret: tlv.find(objects, TAG_SECRET).map((node: tlv.Node) => node.value),
     expects: sized(objects, TAG_EXPECTS, 1)?.map((v: u8[]) => if v[0] == 0 { 256 } else { v[0] as i32 }),
-  });
+  })
 }
 
 // The data of the encrypted data object of `parts`, or no data.
@@ -408,7 +408,7 @@ function (s: Session) opened(parts: Parts): Result[u8[], Error] {
   let Some(plain) = unpadded(decrypted(s.keys.enc, part(secret, 1, secret.len()))?) else {
     return Err(Objects);
   };
-  return Ok(plain);
+  Ok(plain)
 }
 
 // The encrypted data object of `data`, or no object for no data. The byte
@@ -418,7 +418,7 @@ function (s: Session) secret_object(data: [u8]): Result[tlv.Node[], Error] {
     return Ok([]);
   }
   let secret: u8[] = [0x01];
-  return Ok([tlv.primitive(TAG_SECRET, secret.concat(encrypted(s.keys.enc, padded(data))?))]);
+  Ok([tlv.primitive(TAG_SECRET, secret.concat(encrypted(s.keys.enc, padded(data))?))])
 }
 
 // The session after one answer, and the answer with no protection. An
@@ -438,7 +438,7 @@ pub function (s: Session) unprotect(bytes: [u8]): Result[(Session, apdu.Response
   if !same(s.sealed(counter, parts.covered)?, parts.seal) {
     return Err(Checksum);
   }
-  return Ok((Session { ...s, counter: counter }, apdu.Response { data: s.opened(parts)?, status: status }));
+  Ok((Session { ...s, counter: counter }, apdu.Response { data: s.opened(parts)?, status: status }))
 }
 
 // The chip side of `protect`: the session after one command, and the
@@ -460,7 +460,7 @@ pub function (s: Session) command(bytes: [u8]): Result[(Session, apdu.Command), 
     return Err(Checksum);
   }
   let plain = apdu.Command { cla: outer.cla & ~PROTECTED, ins: outer.ins, p1: outer.p1, p2: outer.p2, data: s.opened(parts)?, expects: parts.expects };
-  return Ok((Session { ...s, counter: counter }, plain));
+  Ok((Session { ...s, counter: counter }, plain))
 }
 
 // The chip side of `unprotect`: the session after one answer, and the
@@ -474,5 +474,5 @@ pub function (s: Session) answer(response: apdu.Response): Result[(Session, u8[]
   let counter = s.counter + 1;
   let seal = s.sealed(counter, body)?;
   let bytes = body.concat(tlv.encode([tlv.primitive(TAG_CHECKSUM, seal)])).concat(apdu.status(response.status));
-  return Ok((Session { ...s, counter: counter }, bytes));
+  Ok((Session { ...s, counter: counter }, bytes))
 }

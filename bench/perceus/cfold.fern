@@ -12,19 +12,19 @@ pub function mk_expr(n: i32, v: i64): Expr {
   if previous < 0i64 {
     previous = 0i64;
   }
-  return Add(mk_expr(n - 1, v + 1i64), mk_expr(n - 1, previous));
+  Add(mk_expr(n - 1, v + 1i64), mk_expr(n - 1, previous))
 }
 
 function append_add(e0: Expr, e3: Expr): Expr {
-  return match e0 { Add(e1, e2) => Add(e1, append_add(e2, e3)), _ => Add(e0, e3) };
+  match e0 { Add(e1, e2) => Add(e1, append_add(e2, e3)), _ => Add(e0, e3) }
 }
 
 function append_mul(e0: Expr, e3: Expr): Expr {
-  return match e0 { Mul(e1, e2) => Mul(e1, append_mul(e2, e3)), _ => Mul(e0, e3) };
+  match e0 { Mul(e1, e2) => Mul(e1, append_mul(e2, e3)), _ => Mul(e0, e3) }
 }
 
 pub function reassoc(e: Expr): Expr {
-  return match e { Add(e1, e2) => append_add(reassoc(e1), reassoc(e2)), Mul(e1, e2) => append_mul(reassoc(e1), reassoc(e2)), _ => e };
+  match e { Add(e1, e2) => append_add(reassoc(e1), reassoc(e2)), Mul(e1, e2) => append_mul(reassoc(e1), reassoc(e2)), _ => e }
 }
 
 pub function cfold(e: Expr): Expr {
@@ -86,5 +86,5 @@ pub function cfold(e: Expr): Expr {
 }
 
 pub function eval(e: Expr): i64 {
-  return match e { Var(_) => 0i64, Val(v) => v, Add(l, r) => eval(l) + eval(r), Mul(l, r) => eval(l) * eval(r) };
+  match e { Var(_) => 0i64, Val(v) => v, Add(l, r) => eval(l) + eval(r), Mul(l, r) => eval(l) * eval(r) }
 }

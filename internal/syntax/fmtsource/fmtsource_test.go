@@ -56,7 +56,7 @@ const literateWant = "# Title\n" +
 	"<<greet>>=\n" +
 	"// Greets.\n" +
 	"function greet(): i32 {\n" +
-	"  return 7;\n" +
+	"  7\n" +
 	"}\n" +
 	"```\n" +
 	"\n" +
@@ -77,7 +77,7 @@ const literateWant = "# Title\n" +
 	"\n" +
 	"```fern file=lib.fern\n" +
 	"pub function lib(): i32 {\n" +
-	"  return 2;\n" +
+	"  2\n" +
 	"}\n" +
 	"```\n" +
 	"\n" +

@@ -7,9 +7,9 @@ function places(r: truetype.Run): string {
   for i in 0..r.glyphs.len() {
     out = out.append(r.pos.advances[i].to_string() + ":" + r.pos.dx[i].to_string() + ":" + r.pos.dy[i].to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 pub function describe(r: truetype.Run, placed: bool): string {
-  return r.glyphs.map((x: i32): string => x.to_string()).join(",") + " " + r.clusters.map((x: i32): string => x.to_string()).join(",") + (if placed { " " + places(r) } else { "" });
+  r.glyphs.map((x: i32): string => x.to_string()).join(",") + " " + r.clusters.map((x: i32): string => x.to_string()).join(",") + (if placed { " " + places(r) } else { "" })
 }

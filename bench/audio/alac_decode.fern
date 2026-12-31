@@ -9,7 +9,7 @@ import "std/number_parse";
 struct Packets { cookie: u8[], frames: i64, packets: u8[][] }
 
 function le32(data: [u8], at: i32): i32 {
-  return data[at] as i32 | data[at + 1] as i32 << 8 | data[at + 2] as i32 << 16 | data[at + 3] as i32 << 24;
+  data[at] as i32 | data[at + 1] as i32 << 8 | data[at + 2] as i32 << 16 | data[at + 3] as i32 << 24
 }
 
 // The packet file of scripts/audio-reference/alac_bench.cpp: a configuration, a frame count and length-prefixed packets.
@@ -32,14 +32,14 @@ function load(data: u8[]): Option[Packets] {
   if at != data.len() {
     return None;
   }
-  return Some(Packets { cookie: cookie, frames: frames, packets: packets });
+  Some(Packets { cookie: cookie, frames: frames, packets: packets })
 }
 
 function hash(samples: [i32], count: i32, value: u32): u32 {
   for i in 0..count {
     value = (value ^ samples[i] as u32) * 16777619u32;
   }
-  return value;
+  value
 }
 
 struct Pass { decoder: alac.Decoder, output: i32[], frames: i64, observed: u32, checksum: u32 }
@@ -57,7 +57,7 @@ function pass(own state: Pass, input: Packets, hashed: bool): Result[Pass, pcm.A
       checksum = hash(output, frame.frames * frame.format.channels, checksum);
     }
   }
-  return Ok(Pass { decoder: decoder, output: output, frames: frames, observed: observed, checksum: checksum });
+  Ok(Pass { decoder: decoder, output: output, frames: frames, observed: observed, checksum: checksum })
 }
 
 function peak_rss(): i32 {
@@ -74,7 +74,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -132,5 +132,5 @@ function main(): i32 {
   print("fresh_bytes=" + bytes.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
   print("observed=" + observed.to_string());
-  return 0;
+  0
 }

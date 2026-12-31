@@ -13,7 +13,7 @@ function require(ok: bool): () {
 function sample(line: string): isa.Op {
   let p = isa.program(".text\n__fern_capw:\n" + line + "\nret\n");
   require(p.error == "" && p.ops.len() == 2 && p.ops[1].kind == 18);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function move_pair(width: i32, suffix: string, regs: string[], i: i32, j: i32): () {

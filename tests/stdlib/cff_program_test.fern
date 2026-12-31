@@ -9,7 +9,7 @@ function bytes(data: string): u8[] {
   if let Ok(b) = base64.decode(data) {
     return b;
   }
-  return [];
+  []
 }
 
 // The name of each glyph. A glyph of a CID-keyed font has the name that
@@ -27,7 +27,7 @@ function names_of(f: truetype.Font): string {
       out = out.append(f.cff_string(ids[g]));
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // Each code of the encoding that has a glyph, with the glyph.
@@ -39,7 +39,7 @@ function codes_of(f: truetype.Font): string {
       out = out.append(code.to_string() + ":" + codes[code].to_string());
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function numbers(ns: [i32]): string {
@@ -47,14 +47,14 @@ function numbers(ns: [i32]): string {
   for n in ns {
     out = out.append(n.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function box_of(f: truetype.Font, g: i32): string {
   let Some(b) = f.path(g).bounds() else {
     return "no box";
   };
-  return numbers([b.left.round() as i32, b.top.round() as i32, b.right.round() as i32, b.bottom.round() as i32]);
+  numbers([b.left.round() as i32, b.top.round() as i32, b.right.round() as i32, b.bottom.round() as i32])
 }
 
 // What the module reads from the program `c`.
@@ -62,7 +62,7 @@ function read_of(c: cff_program_vectors.Case): string {
   let Some(f) = truetype.parse_cff(bytes(c.data)) else {
     return "the program does not parse";
   };
-  return [f.cff_is_cid().to_string(), f.units_per_em.to_string(), names_of(f), codes_of(f), box_of(f, 1)].join(" | ");
+  [f.cff_is_cid().to_string(), f.units_per_em.to_string(), names_of(f), codes_of(f), box_of(f, 1)].join(" | ")
 }
 
 function test_programs(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_programs(): test.TestOutcome {
       return test.fail(c.name + ": got " + got + ", want " + want);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A CFF font program has no advances and no character map. A font with
@@ -85,7 +85,7 @@ function test_no_tables(): test.TestOutcome {
   };
   let empty = truetype.Font { ...f, cff: truetype.Cff { ...f.cff, top: -1 } };
   let got = [f.advance(1).to_string(), f.glyph(65).to_string(), f.glyphs.to_string(), empty.cff_charset().len().to_string(), empty.cff_encoding().len().to_string(), empty.cff_is_cid().to_string(), "[" + empty.cff_string(391) + "]", empty.cff_string(1)];
-  return test.assert_eq(got.join(" "), "0 0 5 0 0 false [] space");
+  test.assert_eq(got.join(" "), "0 0 5 0 0 false [] space")
 }
 
 // The name of a glyph: a standard string, a string of the program, and
@@ -96,7 +96,7 @@ function test_strings(): test.TestOutcome {
     return test.fail("the program does not parse");
   };
   let got = [f.cff_string(0), f.cff_string(390), f.cff_string(391), f.cff_string(392), "[" + f.cff_string(393) + "]", "[" + f.cff_string(-1) + "]", "[" + f.cff_string(70000) + "]"];
-  return test.assert_eq(got.join(" "), ".notdef Semibold fern.one fern.two [] [] []");
+  test.assert_eq(got.join(" "), ".notdef Semibold fern.one fern.two [] [] []")
 }
 
 // Bytes that are not a CFF font program give None.
@@ -104,7 +104,7 @@ function test_not_a_program(): test.TestOutcome {
   let c = cff_program_vectors.cases()[0];
   let data = bytes(c.data);
   let got = [truetype.parse_cff([]).is_some().to_string(), truetype.parse_cff([1u8, 0u8, 4u8]).is_some().to_string(), truetype.parse_cff(data.with(0, 2u8)).is_some().to_string(), truetype.parse(data).is_some().to_string(), truetype.parse_cff(data).is_some().to_string()];
-  return test.assert_eq(got.join(" "), "false false false false true");
+  test.assert_eq(got.join(" "), "false false false false true")
 }
 
 // Each start of the bytes of a program parses, or gives None, and each
@@ -121,7 +121,7 @@ function test_cut(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Each byte of a program with a different value parses, or gives None,
@@ -140,7 +140,7 @@ function test_changed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -151,5 +151,5 @@ function main(): i32 {
   r = r.it("bytes that are not a program", test_not_a_program);
   r = r.it("a program that stops early", test_cut);
   r = r.it("a program with a changed byte", test_changed);
-  return r.finish();
+  r.finish()
 }

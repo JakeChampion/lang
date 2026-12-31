@@ -70,7 +70,7 @@ pub struct Button { label: string, action: string }
 // A notification on `channel` with no progress bar. A tap on it opens the
 // app, and the person can take it away.
 pub function note(id: i32, channel: string, title: string, text: string): Note {
-  return Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, action: "", icon: 0, buttons: [], service: "" };
+  Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, action: "", icon: 0, buttons: [], service: "" }
 }
 
 // android.R.drawable.ic_dialog_info.
@@ -84,7 +84,7 @@ pub const PERMISSION: string = "android.permission.POST_NOTIFICATIONS";
 ```fern
 <<calls>>=
 function activity(ctx: usize): bindings.Context {
-  return bindings.Context { ref: android.activity_object(ctx) };
+  bindings.Context { ref: android.activity_object(ctx) }
 }
 
 function manager(e: jni.Env, obj: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
@@ -94,7 +94,7 @@ function manager(e: jni.Env, obj: bindings.Context): Result[bindings.Notificatio
   if service.ref == 0 as usize {
     return Err(jni.JavaError { text: "notification service unavailable" });
   }
-  return Ok(bindings.NotificationManager { ref: service.ref });
+  Ok(bindings.NotificationManager { ref: service.ref })
 }
 
 function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Result[(), jni.JavaError] {
@@ -105,7 +105,7 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   let made = c.new(e, channel.id, jni.Object { ref: name.ref }, channel.importance)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
-  return m.create_notification_channel(e, service, made);
+  m.create_notification_channel(e, service, made)
 }
 
 pub function channel(ctx: usize, c: Channel): () {
@@ -120,14 +120,14 @@ pub function channel(ctx: usize, c: Channel): () {
 }
 
 function permission(ctx: usize): bool {
-  return android.sdk_version(ctx) < 33 || android.has_permission(ctx, PERMISSION);
+  android.sdk_version(ctx) < 33 || android.has_permission(ctx, PERMISSION)
 }
 
 function enabled(e: jni.Env, obj: bindings.Context): Result[bool, jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
-  return m.are_notifications_enabled(e, service);
+  m.are_notifications_enabled(e, service)
 }
 
 pub function allowed(ctx: usize): bool {
@@ -136,7 +136,7 @@ pub function allowed(ctx: usize): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return enabled(e, activity(ctx)).unwrap_or(false);
+  enabled(e, activity(ctx)).unwrap_or(false)
 }
 
 // Requests permission from Android 13 onwards. The answer comes with the next Resume.
@@ -167,7 +167,7 @@ function open_intent(e: jni.Env, obj: bindings.Context, action: string): Result[
   }
   let pending = bindings.pending_intent_class(e)?;
   defer pending.release(e);
-  return pending.get_activity(e, obj, 0, launch, PENDING_FLAGS);
+  pending.get_activity(e, obj, 0, launch, PENDING_FLAGS)
 }
 
 // FLAG_IMMUTABLE and FLAG_UPDATE_CURRENT of PendingIntent.
@@ -186,7 +186,7 @@ function add_buttons(e: jni.Env, obj: bindings.Context, c: bindings.Notification
     let label = jni.checked_string(e, b.label)?;
     c.add_action(e, builder, 0, jni.Object { ref: label.ref }, pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[(), jni.JavaError] {
@@ -202,7 +202,7 @@ function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder:
   c.set_style(e, builder, style.as_notification_style())?;
   c.set_ongoing(e, builder, n.ongoing)?;
   c.set_auto_cancel(e, builder, !n.ongoing)?;
-  return Ok(());
+  Ok(())
 }
 
 function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[bindings.Notification, jni.JavaError] {
@@ -221,7 +221,7 @@ function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[b
   if n.buttons.len() > 0 {
     add_buttons(e, obj, c, builder, n)?;
   }
-  return c.build(e, builder);
+  c.build(e, builder)
 }
 
 function publish(ctx: usize, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
@@ -235,7 +235,7 @@ function publish(ctx: usize, e: jni.Env, n: Note): Result[bool, jni.JavaError] {
   }
   let note = built(ctx, e, obj, n)?;
   m.notify(e, service, n.id, note)?;
-  return Ok(true);
+  Ok(true)
 }
 
 pub function post(ctx: usize, n: Note): bool {
@@ -244,14 +244,14 @@ pub function post(ctx: usize, n: Note): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return publish(ctx, e, n).unwrap_or(false);
+  publish(ctx, e, n).unwrap_or(false)
 }
 
 function remove(e: jni.Env, obj: bindings.Context, id: i32): Result[(), jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
-  return m.cancel(e, service, id);
+  m.cancel(e, service, id)
 }
 
 pub function cancel(ctx: usize, id: i32): () {

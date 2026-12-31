@@ -22,7 +22,7 @@ function scope_diff(want: checker.Scope, got: checker.Scope): string {
       return "binding `" + want.names[i] + "` is " + checker.type_debug(want.types[i]) + " under check_stmt and " + checker.type_debug(got.types[i]) + " under bind_stmt";
     }
   }
-  return "";
+  ""
 }
 
 function form_of(st: ast.Stmt): string {
@@ -108,7 +108,7 @@ function walk(body: ast.Stmt[], s: checker.Scope, where: string, acc: Walked): W
     out = Walked { diffs: found, compared: out.compared + 1, forms: seen };
     cur = want;
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -133,5 +133,5 @@ function main(): i32 {
   if acc.diffs.len() > 0 {
     return 1;
   }
-  return 0;
+  0
 }

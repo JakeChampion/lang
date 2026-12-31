@@ -3,7 +3,7 @@ import "std/i32";
 import "std/string";
 
 function is_blank(c: u8): bool {
-  return c == 32 || c == 9 || c == 10 || c == 13;
+  c == 32 || c == 9 || c == 10 || c == 13
 }
 
 function spaces(n: i32): string {
@@ -13,7 +13,7 @@ function spaces(n: i32): string {
     out += " ";
     i += 1;
   }
-  return out;
+  out
 }
 
 function words_of(text: string): string[] {
@@ -31,7 +31,7 @@ function words_of(text: string): string[] {
       out = out.append(slice_unchecked(text, start, at).to_owned());
     }
   }
-  return out;
+  out
 }
 
 function wrap(words: string[], width: i32): i32[] {
@@ -51,7 +51,7 @@ function wrap(words: string[], width: i32): i32[] {
     }
     i += 1;
   }
-  return breaks;
+  breaks
 }
 
 function justify_line(words: string[], from: i32, to: i32, width: i32, last: bool): string {
@@ -95,7 +95,7 @@ function justify_line(words: string[], from: i32, to: i32, width: i32, last: boo
     line = line + spaces(pad) + words[from + 1 + g];
     g += 1;
   }
-  return line;
+  line
 }
 
 function layout(text: string, width: i32): string[] {
@@ -114,7 +114,7 @@ function layout(text: string, width: i32): string[] {
     b += 1;
   }
   lines = lines.append(justify_line(words, start, words.len(), width, true));
-  return lines;
+  lines
 }
 
 function gaps_of(line: string): i32[] {
@@ -136,7 +136,7 @@ function gaps_of(line: string): i32[] {
       at += 1;
     }
   }
-  return out;
+  out
 }
 
 function join_words(ws: string[]): string {
@@ -149,11 +149,11 @@ function join_words(ws: string[]): string {
     out += ws[i];
     i += 1;
   }
-  return out;
+  out
 }
 
 function paragraphs(): string[] {
-  return [
+  [
     "the quick brown fox jumps over the lazy dog and keeps on running past the fence",
     "a b c d e f g h i j k l m n o p",
     "supercalifragilistic expialidocious antidisestablishmentarianism short",
@@ -161,11 +161,11 @@ function paragraphs(): string[] {
     "singleword",
     "  leading   and    trailing   whitespace  ",
     "tiny a bb ccc dddd eeeee ffffff ggggggg hhhhhhhh",
-  ];
+  ]
 }
 
 function widths(): i32[] {
-  return [8, 12, 20, 40];
+  [8, 12, 20, 40]
 }
 
 function test_every_full_line_is_exactly_the_width(): test.TestOutcome {
@@ -191,7 +191,7 @@ function test_every_full_line_is_exactly_the_width(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_gaps_on_a_line_differ_by_at_most_one(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_gaps_on_a_line_differ_by_at_most_one(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_wider_gaps_come_first(): test.TestOutcome {
@@ -262,7 +262,7 @@ function test_the_wider_gaps_come_first(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_words_survive_unchanged(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_the_words_survive_unchanged(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_last_line_is_not_stretched(): test.TestOutcome {
@@ -327,7 +327,7 @@ function test_the_last_line_is_not_stretched(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_lone_word_is_not_padded(): test.TestOutcome {
@@ -349,7 +349,7 @@ function test_a_lone_word_is_not_padded(): test.TestOutcome {
   if solo[0] != "singleword" {
     return test.fail("one word was rewritten to `" + solo[0] + "`");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_wrap_is_greedy(): test.TestOutcome {
@@ -387,7 +387,7 @@ function test_the_wrap_is_greedy(): test.TestOutcome {
     }
     wi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
@@ -417,7 +417,7 @@ function test_degenerate_inputs(): test.TestOutcome {
     return test.fail("width smaller than every word lost some: got "
       + got.len().to_string() + " of 3");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -454,5 +454,5 @@ function main(): i32 {
   t = t.it("a lone word is not padded", test_a_lone_word_is_not_padded);
   t = t.it("the wrap is greedy", test_the_wrap_is_greedy);
   t = t.it("degenerate inputs", test_degenerate_inputs);
-  return t.finish();
+  t.finish()
 }

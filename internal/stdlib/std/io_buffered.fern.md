@@ -88,7 +88,7 @@ pub struct BytesWriter { data: u8[] }
 
 pub function bytes_writer_new(): BytesWriter {
   let empty: u8[] = [];
-  return BytesWriter { data: empty };
+  BytesWriter { data: empty }
 }
 
 pub function (w: BytesWriter) write_string(s: string): BytesWriter {
@@ -99,7 +99,7 @@ pub function (w: BytesWriter) write_string(s: string): BytesWriter {
     data = data.append(bs[i]);
     i += 1;
   }
-  return BytesWriter { ...w, data: data };
+  BytesWriter { ...w, data: data }
 }
 
 pub function (w: BytesWriter) write_bytes(bs: u8[]): BytesWriter {
@@ -109,32 +109,32 @@ pub function (w: BytesWriter) write_bytes(bs: u8[]): BytesWriter {
     data = data.append(bs[i]);
     i += 1;
   }
-  return BytesWriter { ...w, data: data };
+  BytesWriter { ...w, data: data }
 }
 
 pub function (w: BytesWriter) write_byte(b: i32): BytesWriter {
-  return BytesWriter { ...w, data: w.data.append(b as u8) };
+  BytesWriter { ...w, data: w.data.append(b as u8) }
 }
 
 pub function (w: BytesWriter) len(): i32 {
-  return w.data.len();
+  w.data.len()
 }
 
 pub function (w: BytesWriter) is_empty(): bool {
-  return w.data.len() == 0;
+  w.data.len() == 0
 }
 
 pub function (w: BytesWriter) into_bytes(): u8[] {
-  return w.data;
+  w.data
 }
 
 pub function (w: BytesWriter) into_string(): Result[string, utf8.Utf8Error] {
-  return utf8.from_bytes(w.data);
+  utf8.from_bytes(w.data)
 }
 
 pub function (w: BytesWriter) reset(): BytesWriter {
   let empty: u8[] = [];
-  return BytesWriter { ...w, data: empty };
+  BytesWriter { ...w, data: empty }
 }
 ```
 
@@ -159,7 +159,7 @@ impl mem.Drop for BufBlock {
 <<5 pub function buf_writer_new(w: Writer, cap: i32): BufWriter>>=
 pub function buf_writer_new(w: Writer, cap: i32): BufWriter {
   let none: Option[IoError] = None;
-  return BufWriter { w: w, buf: BufBlock { h: buf_new(cap) }, cap: cap, err: cell_new(none) };
+  BufWriter { w: w, buf: BufBlock { h: buf_new(cap) }, cap: cap, err: cell_new(none) }
 }
 
 pub function (b: BufWriter) write_string(s: string): Result[BufWriter, IoError] {
@@ -170,7 +170,7 @@ pub function (b: BufWriter) write_string(s: string): Result[BufWriter, IoError] 
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_bytes(bytes: u8[]): Result[BufWriter, IoError] {
@@ -178,7 +178,7 @@ pub function (b: BufWriter) write_bytes(bytes: u8[]): Result[BufWriter, IoError]
     return __buf_writer_put_bytes(b, bytes);
   }
   buf_push_bytes_range(b.buf.h, bytes, 0, bytes.len());
-  return b.settle();
+  b.settle()
 }
 
 pub function (b: BufWriter) write_bytes_range(bytes: u8[], lo: i32, hi: i32): Result[BufWriter, IoError] {
@@ -186,22 +186,22 @@ pub function (b: BufWriter) write_bytes_range(bytes: u8[], lo: i32, hi: i32): Re
     return b.write_bytes(bytes);
   }
   buf_push_bytes_range(b.buf.h, bytes, lo, hi);
-  return b.settle();
+  b.settle()
 }
 
 pub function (b: BufWriter) write_bytes_mapped(bytes: u8[], table: u8[]): Result[BufWriter, IoError] {
   buf_push_bytes_mapped(b.buf.h, bytes, table);
-  return b.settle();
+  b.settle()
 }
 
 pub function (b: BufWriter) write_bytes_filtered(bytes: u8[], drop: u8[]): Result[BufWriter, IoError] {
   buf_push_bytes_filtered(b.buf.h, bytes, drop);
-  return b.settle();
+  b.settle()
 }
 
 pub function (b: BufWriter) write_bytes_expanded(bytes: u8[], table: u8[]): Result[BufWriter, IoError] {
   buf_push_bytes_expanded(b.buf.h, bytes, table);
-  return b.settle();
+  b.settle()
 }
 
 pub function (b: BufWriter) write_range(s: string, lo: i32, hi: i32): Result[BufWriter, IoError] {
@@ -209,7 +209,7 @@ pub function (b: BufWriter) write_range(s: string, lo: i32, hi: i32): Result[Buf
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_mapped(s: string, table: u8[]): Result[BufWriter, IoError] {
@@ -217,7 +217,7 @@ pub function (b: BufWriter) write_mapped(s: string, table: u8[]): Result[BufWrit
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_filtered(s: string, drop: u8[]): Result[BufWriter, IoError] {
@@ -225,7 +225,7 @@ pub function (b: BufWriter) write_filtered(s: string, drop: u8[]): Result[BufWri
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_expanded(s: string, table: u8[]): Result[BufWriter, IoError] {
@@ -233,7 +233,7 @@ pub function (b: BufWriter) write_expanded(s: string, table: u8[]): Result[BufWr
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_byte(byte: i32): Result[BufWriter, IoError] {
@@ -241,7 +241,7 @@ pub function (b: BufWriter) write_byte(byte: i32): Result[BufWriter, IoError] {
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_u64(n: u64): Result[BufWriter, IoError] {
@@ -249,7 +249,7 @@ pub function (b: BufWriter) write_u64(n: u64): Result[BufWriter, IoError] {
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) write_i64(n: i64): Result[BufWriter, IoError] {
@@ -257,7 +257,7 @@ pub function (b: BufWriter) write_i64(n: i64): Result[BufWriter, IoError] {
     let w = b.write_string("-")?;
     return w.write_u64(0 as u64 - n as u64);
   }
-  return b.write_u64(n as u64);
+  b.write_u64(n as u64)
 }
 
 pub(package) function buf_push_i64(h: usize, n: i64): () {
@@ -278,7 +278,7 @@ pub function (b: BufWriter) flush(): Result[BufWriter, IoError] {
   if buf_len(b.buf.h) == 0 {
     return __buf_writer_failed(b);
   }
-  return __buf_writer_put_bytes(b, buf_take_bytes(b.buf.h));
+  __buf_writer_put_bytes(b, buf_take_bytes(b.buf.h))
 }
 
 pub function (own b: BufWriter) close(): Result[(), IoError] {
@@ -292,30 +292,30 @@ pub function (own b: BufWriter) close(): Result[(), IoError] {
       return Err(e);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (own b: BufWriter) into_writer(): Writer {
-  return b.w;
+  b.w
 }
 
 pub function (b: BufWriter) error(): Option[IoError] {
-  return b.err.get();
+  b.err.get()
 }
 
 pub function (b: BufWriter) handle(): usize {
-  return b.buf.h;
+  b.buf.h
 }
 
 pub function (b: BufWriter) settle(): Result[BufWriter, IoError] {
   if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
-  return b.flush();
+  b.flush()
 }
 
 pub function (b: BufWriter) buffered(): i32 {
-  return buf_len(b.buf.h);
+  buf_len(b.buf.h)
 }
 ```
 
@@ -331,7 +331,7 @@ function __buf_writer_put(b: BufWriter, s: string): Result[BufWriter, IoError] {
     b.err.set(Some(e));
     return Err(e);
   }
-  return Ok(b);
+  Ok(b)
 }
 
 function __buf_writer_put_bytes(b: BufWriter, bytes: u8[]): Result[BufWriter, IoError] {
@@ -342,14 +342,14 @@ function __buf_writer_put_bytes(b: BufWriter, bytes: u8[]): Result[BufWriter, Io
     b.err.set(Some(e));
     return Err(e);
   }
-  return Ok(b);
+  Ok(b)
 }
 
 function __buf_writer_failed(b: BufWriter): Result[BufWriter, IoError] {
   if let Some(e) = b.err.get() {
     return Err(e);
   }
-  return Ok(b);
+  Ok(b)
 }
 ```
 
@@ -367,14 +367,14 @@ pub struct ByteLineReader { r: Reader, chunk: u8[], pos: i32, eof: bool, term: i
 ```fern
 <<9 pub function byte_line_reader_new(r: Reader, term: i32, chunk_size: i32): ByteLineReader>>=
 pub function byte_line_reader_new(r: Reader, term: i32, chunk_size: i32): ByteLineReader {
-  return ByteLineReader { r: r, chunk: [], pos: 0, eof: false, term: term, chunk_size: chunk_size, failed: None };
+  ByteLineReader { r: r, chunk: [], pos: 0, eof: false, term: term, chunk_size: chunk_size, failed: None }
 }
 
 function byte_line_end_of_input[T](s: ByteLineReader, last: T): Result[(T, ByteLineReader), IoError] {
   if let Some(e) = s.failed {
     return Err(e);
   }
-  return Ok((last, s));
+  Ok((last, s))
 }
 ```
 
@@ -386,7 +386,7 @@ function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[] {
   if lo == 0 && hi == chunk.len() {
     return chunk;
   }
-  return __bytes_into(__alloc_u8(hi - lo), 0, chunk, lo, hi - lo);
+  __bytes_into(__alloc_u8(hi - lo), 0, chunk, lo, hi - lo)
 }
 
 function byte_line_end(chunk: u8[], pos: i32, term: i32): i32 {
@@ -394,7 +394,7 @@ function byte_line_end(chunk: u8[], pos: i32, term: i32): i32 {
   if end < 0 {
     return chunk.len();
   }
-  return end;
+  end
 }
 ```
 
@@ -493,7 +493,7 @@ pub function (lr: ByteLineReader) next_chunk_bytes(): Result[(Option[u8[]], Byte
   if chunk.len() == 0 {
     return Ok((None, ByteLineReader { ...s, eof: true }));
   }
-  return Ok((Some(chunk), s));
+  Ok((Some(chunk), s))
 }
 ```
 
@@ -509,7 +509,7 @@ pub struct LineReader { raw: ByteLineReader }
 ```fern
 <<13 pub function line_reader_new(r: Reader, term: i32, chunk_size: i32): LineReader>>=
 pub function line_reader_new(r: Reader, term: i32, chunk_size: i32): LineReader {
-  return LineReader { raw: byte_line_reader_new(r, term, chunk_size) };
+  LineReader { raw: byte_line_reader_new(r, term, chunk_size) }
 }
 ```
 
@@ -540,7 +540,7 @@ function invalid_text(raw: ByteLineReader): IoError {
   if let Some(e) = raw.failed {
     return e;
   }
-  return InvalidUtf8("");
+  InvalidUtf8("")
 }
 ```
 
@@ -558,7 +558,7 @@ function text_scalar_width(lead: i32): i32 {
   if lead >= 240 && lead <= 244 {
     return 4;
   }
-  return 0;
+  0
 }
 
 function text_second_byte_valid(lead: i32, second: i32): bool {
@@ -601,7 +601,7 @@ function text_chunk_end(bytes: u8[]): i32 {
       return n;
     }
   }
-  return start;
+  start
 }
 ```
 

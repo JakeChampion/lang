@@ -66,7 +66,7 @@ const ID_COUNTER: usize = 512;
 
 // The Ethernet broadcast address.
 pub function broadcast(): u8[] {
-  return [255u8, 255u8, 255u8, 255u8, 255u8, 255u8];
+  [255u8, 255u8, 255u8, 255u8, 255u8, 255u8]
 }
 ```
 
@@ -75,27 +75,27 @@ pub function broadcast(): u8[] {
 ```fern
 <<byte helpers>>=
 function be16(data: u8[], at: i32): i32 {
-  return data[at] as i32 << 8 | data[at + 1] as i32;
+  data[at] as i32 << 8 | data[at + 1] as i32
 }
 
 function push_be16(data: u8[], v: i32): u8[] {
-  return data.append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  data.append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 
 function be32(data: u8[], at: i32): u32 {
-  return (be16(data, at) as i64 * 65536i64 + be16(data, at + 2) as i64) as u32;
+  (be16(data, at) as i64 * 65536i64 + be16(data, at + 2) as i64) as u32
 }
 
 function push_be32(data: u8[], v: u32): u8[] {
   let high = (v as i64 / 65536i64) as i32;
-  return push_be16(push_be16(data, high), (v as i64 % 65536i64) as i32);
+  push_be16(push_be16(data, high), (v as i64 % 65536i64) as i32)
 }
 
 function push_all(data: u8[], more: u8[]): u8[] {
   for b in more {
     data = data.append(b);
   }
-  return data;
+  data
 }
 
 function bytes(data: u8[], start: i32, end: i32): u8[] {
@@ -103,7 +103,7 @@ function bytes(data: u8[], start: i32, end: i32): u8[] {
   for i in start..end {
     out = out.append(data[i]);
   }
-  return out;
+  out
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -115,7 +115,7 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The ones' complement sum of the bytes from start to end, which IPv4 and
@@ -133,7 +133,7 @@ pub function checksum(data: u8[], start: i32, end: i32): i32 {
   while sum >> 16 != 0 {
     sum = (sum & 0xffff) + (sum >> 16);
   }
-  return sum ^ 0xffff;
+  sum ^ 0xffff
 }
 
 // The checksum of a UDP or TCP segment, which also covers the pseudo-header:
@@ -142,7 +142,7 @@ pub function transport_checksum(source: u8[], destination: u8[], proto: i32, seg
   let data = push_all(push_all([], source), destination);
   data = push_be16(push_be16(data, proto), segment.len());
   data = push_all(data, segment);
-  return checksum(data, 0, data.len());
+  checksum(data, 0, data.len())
 }
 ```
 
@@ -166,7 +166,7 @@ pub function open(net: virtio_net.Net, address: u8[], gateway: u8[], state: usiz
     raw.store_u64(state + i, 0 as u64);
     i += 8 as usize;
   }
-  return Interface { net: net, mac: net.mac, address: address, gateway: gateway, state: state };
+  Interface { net: net, mac: net.mac, address: address, gateway: gateway, state: state }
 }
 ```
 
@@ -177,12 +177,12 @@ pub function open(net: virtio_net.Net, address: u8[], gateway: u8[], state: usiz
 ```fern
 <<the ARP cache>>=
 function entry(i: Interface, n: i32): usize {
-  return i.state + n as usize * ARP_ENTRY_BYTES;
+  i.state + n as usize * ARP_ENTRY_BYTES
 }
 
 function entry_address(i: Interface, n: i32): u8[] {
   let e = entry(i, n);
-  return [raw.load_u8(e), raw.load_u8(e + 1 as usize), raw.load_u8(e + 2 as usize), raw.load_u8(e + 3 as usize)];
+  [raw.load_u8(e), raw.load_u8(e + 1 as usize), raw.load_u8(e + 2 as usize), raw.load_u8(e + 3 as usize)]
 }
 
 function entry_mac(i: Interface, n: i32): u8[] {
@@ -190,11 +190,11 @@ function entry_mac(i: Interface, n: i32): u8[] {
   for k in 4..10 {
     out = out.append(raw.load_u8(entry(i, n) + k as usize));
   }
-  return out;
+  out
 }
 
 function entry_live(i: Interface, n: i32): bool {
-  return raw.load_u8(entry(i, n) + 10 as usize) != 0 as u8;
+  raw.load_u8(entry(i, n) + 10 as usize) != 0 as u8
 }
 
 pub function (i: Interface) learn(address: u8[], mac: u8[]): () {
@@ -230,7 +230,7 @@ pub function (i: Interface) resolve(address: u8[]): Option[u8[]] {
       return Some(entry_mac(i, n));
     }
   }
-  return None;
+  None
 }
 
 function arp_frame(i: Interface, op: i32, target_mac: u8[], target: u8[]): u8[] {
@@ -248,11 +248,11 @@ function arp_frame(i: Interface, op: i32, target_mac: u8[], target: u8[]): u8[] 
   } else {
     f = push_all(f, target_mac);
   }
-  return push_all(f, target);
+  push_all(f, target)
 }
 
 pub function (i: Interface) request(address: u8[]): bool {
-  return i.net.send(arp_frame(i, 1, broadcast(), address));
+  i.net.send(arp_frame(i, 1, broadcast(), address))
 }
 ```
 
@@ -277,7 +277,7 @@ pub function (i: Interface) poll(): Option[Packet] {
   if kind == ETHER_IPV4 {
     return i.take_ipv4(frame);
   }
-  return None;
+  None
 }
 
 function (i: Interface) take_arp(frame: u8[]): () {
@@ -318,7 +318,7 @@ function (i: Interface) take_ipv4(frame: u8[]): Option[Packet] {
   if proto == PROTO_UDP {
     return take_udp(source, destination, segment);
   }
-  return None;
+  None
 }
 
 // Parses a UDP datagram. A checksum of zero means none, and a datagram with
@@ -335,7 +335,7 @@ function take_udp(source: u8[], destination: u8[], segment: u8[]): Option[Packet
   if be16(datagram, 6) != 0 && transport_checksum(source, destination, PROTO_UDP, datagram) != 0 {
     return None;
   }
-  return Some(Udp(Datagram { source: source, source_port: be16(datagram, 0), port: be16(datagram, 2), payload: bytes(datagram, 8, length) }));
+  Some(Udp(Datagram { source: source, source_port: be16(datagram, 0), port: be16(datagram, 2), payload: bytes(datagram, 8, length) }))
 }
 
 // Parses a TCP segment: the header, the maximum segment size option of a
@@ -352,7 +352,7 @@ function take_tcp(source: u8[], destination: u8[], segment: u8[]): Option[Packet
   if transport_checksum(source, destination, PROTO_TCP, segment) != 0 {
     return None;
   }
-  return Some(Tcp(conn.Segment { source: source, source_port: be16(segment, 0), destination: destination, port: be16(segment, 2), seq: be32(segment, 4), ack: be32(segment, 8), flags: segment[13] as i32 & 63, window: be16(segment, 14), mss: tcp_mss(segment, offset), payload: bytes(segment, offset, n) }));
+  Some(Tcp(conn.Segment { source: source, source_port: be16(segment, 0), destination: destination, port: be16(segment, 2), seq: be32(segment, 4), ack: be32(segment, 8), flags: segment[13] as i32 & 63, window: be16(segment, 14), mss: tcp_mss(segment, offset), payload: bytes(segment, offset, n) }))
 }
 
 // The maximum segment size option of a TCP header whose options end at
@@ -380,7 +380,7 @@ function tcp_mss(segment: u8[], offset: i32): i32 {
     }
     at += len;
   }
-  return 0;
+  0
 }
 ```
 
@@ -393,13 +393,13 @@ function tcp_mss(segment: u8[], offset: i32): i32 {
 function (i: Interface) next_id(): i32 {
   let id = raw.load_u16(i.state + ID_COUNTER) as i32;
   raw.store_u16(i.state + ID_COUNTER, (id + 1 & 0xffff) as u32);
-  return id;
+  id
 }
 
 // Whether an address is on the link: the first three bytes match the
 // interface's address.
 function (i: Interface) on_link(address: u8[]): bool {
-  return address[0] == i.address[0] && address[1] == i.address[1] && address[2] == i.address[2];
+  address[0] == i.address[0] && address[1] == i.address[1] && address[2] == i.address[2]
 }
 
 pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8[]): bool {
@@ -419,7 +419,7 @@ pub function (i: Interface) send_ipv4(destination: u8[], proto: i32, segment: u8
   ip = push_all(push_all(ip, i.address), destination);
   let c = checksum(ip, 0, 20);
   ip = ip.with(10, (c >> 8) as u8).with(11, (c & 255) as u8);
-  return i.net.send(push_all(push_all(f, ip), segment));
+  i.net.send(push_all(push_all(f, ip), segment))
 }
 
 // Puts the transport checksum into bytes `at` and `at + 1` of the segment. A
@@ -429,7 +429,7 @@ function (i: Interface) with_checksum(destination: u8[], proto: i32, segment: u8
   if c == 0 && proto == PROTO_UDP {
     c = 0xffff;
   }
-  return segment.with(at, (c >> 8) as u8).with(at + 1, (c & 255) as u8);
+  segment.with(at, (c >> 8) as u8).with(at + 1, (c & 255) as u8)
 }
 
 pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, source_port: i32, payload: u8[]): bool {
@@ -437,7 +437,7 @@ pub function (i: Interface) send_udp(destination: u8[], destination_port: i32, s
   udp = push_be16(push_be16(udp, source_port), destination_port);
   udp = push_be16(push_be16(udp, 8 + payload.len()), 0);
   udp = push_all(udp, payload);
-  return i.send_ipv4(destination, PROTO_UDP, i.with_checksum(destination, PROTO_UDP, udp, 6));
+  i.send_ipv4(destination, PROTO_UDP, i.with_checksum(destination, PROTO_UDP, udp, 6))
 }
 
 // Sends a TCP segment of std/tcp/conn, with the maximum segment size option
@@ -457,6 +457,6 @@ pub function (i: Interface) send_tcp(s: conn.Segment): bool {
     tcp = push_be16(push_all(tcp, [2u8, 4u8]), s.mss);
   }
   tcp = push_all(tcp, s.payload);
-  return i.send_ipv4(s.destination, PROTO_TCP, i.with_checksum(s.destination, PROTO_TCP, tcp, 16));
+  i.send_ipv4(s.destination, PROTO_TCP, i.with_checksum(s.destination, PROTO_TCP, tcp, 16))
 }
 ```

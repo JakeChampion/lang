@@ -4,11 +4,11 @@ function take(xs: i32[], n: i32): i32
   requires n < xs.len(), "n = " + n.to_string()
 {
   print("in the body");
-  return xs[n];
+  xs[n]
 }
 
 function main(): i32 {
   print(take([1, 2], 1));
   print(take([1, 2], 2));
-  return 0;
+  0
 }

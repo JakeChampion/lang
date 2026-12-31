@@ -15,15 +15,15 @@ pub function load(dir: string): api.Card[] {
       cards = cards.append(card);
     }
   }
-  return cards;
+  cards
 }
 
 pub function encode(cards: api.Card[]): string {
-  return json.encode(json.JArray(cards.map(api.cached_card)));
+  json.encode(json.JArray(cards.map(api.cached_card)))
 }
 
 pub function save(dir: string, data: string): bool {
-  return kv.empty(dir + "/yoto-library-index").set("cards", data).save().is_ok();
+  kv.empty(dir + "/yoto-library-index").set("cards", data).save().is_ok()
 }
 
 pub function clear(dir: string): () {

@@ -4,15 +4,15 @@ import "../../packages/pixels/pixels";
 pub struct Counters { opens: Cell[i32], reads: Cell[i32], backwards: Cell[i32] }
 
 pub function counters(): Counters {
-  return Counters { opens: cell_new(0), reads: cell_new(0), backwards: cell_new(0) };
+  Counters { opens: cell_new(0), reads: cell_new(0), backwards: cell_new(0) }
 }
 
 pub function pixel(x: i32, y: i32, format: pixels.Format, bias: u8): pixels.Pixel {
   let alpha = if pixels.channels(format) == 4 { ((x + y) * 30) as u8 } else { 255 };
-  return pixels.Pixel {
+  pixels.Pixel {
     r: (10 + x * 30 + y * 4 + bias as i32) as u8,
     g: (40 + x * 4 + y * 30) as u8, b: (100 + x + y) as u8, a: alpha,
-  };
+  }
 }
 
 pub function image(width: i32, height: i32, format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -22,7 +22,7 @@ pub function image(width: i32, height: i32, format: pixels.Format): Result[pixel
       image = pixels.write_pixel(image, x, y, pixel(x, y, format, 0))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeline.SourceAccess, mode: i32, bytes: u8[], counts: Counters): pipeline.ProviderSpec {
@@ -86,9 +86,9 @@ pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeli
         },
         _ => {}
       }
-      return Ok(pipeline.SourceRow { index: index, image: row });
+      Ok(pipeline.SourceRow { index: index, image: row })
     };
-    return Ok(pipeline.RowProvider { read: read });
+    Ok(pipeline.RowProvider { read: read })
   };
-  return pipeline.ProviderSpec { access: access, storage_bytes: 32, scratch_bytes: 16, samples_per_row: width, setup_samples: 8, open: open };
+  pipeline.ProviderSpec { access: access, storage_bytes: 32, scratch_bytes: 16, samples_per_row: width, setup_samples: 8, open: open }
 }

@@ -14,14 +14,14 @@ function worthwhile(f: ssa.SFunc): bool {
     }
     upper += b.insts.len();
   }
-  return upper <= f.nvals - f.nvals / 4;
+  upper <= f.nvals - f.nvals / 4
 }
 
 function renamed(ids: i32[], v: i32): i32 {
   if v < 0 {
     return v;
   }
-  return ids[v];
+  ids[v]
 }
 
 function term_value(term: ssa.STerm): i32 {
@@ -31,7 +31,7 @@ function term_value(term: ssa.STerm): i32 {
   if ssa.tests(term) {
     return term.cond;
   }
-  return -1;
+  -1
 }
 
 function term_ids(own ids: i32[], term: ssa.STerm): i32[] {
@@ -45,14 +45,14 @@ function term_ids(own ids: i32[], term: ssa.STerm): i32[] {
   if term.value >= 0 && term.value < ids.len() {
     ids = ids.with(term.value, 0);
   }
-  return ids;
+  ids
 }
 
 function renamed_field(ids: i32[], v: i32): i32 {
   if v < 0 || v >= ids.len() {
     return v;
   }
-  return ids[v];
+  ids[v]
 }
 
 function marked(f: ssa.SFunc): i32[] {
@@ -82,7 +82,7 @@ function marked(f: ssa.SFunc): i32[] {
       return [];
     }
   }
-  return ids;
+  ids
 }
 
 pub function compact(f: ssa.SFunc): Dense {
@@ -118,5 +118,5 @@ pub function compact(f: ssa.SFunc): Dense {
     }
     blocks = blocks.append(ssa.SBlock { id: b.id, insts: insts, term: term, preds: b.preds });
   }
-  return Dense { f: ssa.SFunc { name: f.name, nparams: f.nparams, nvals: original.len(), blocks: blocks, entry: f.entry, takes_env: f.takes_env }, original: original };
+  Dense { f: ssa.SFunc { name: f.name, nparams: f.nparams, nvals: original.len(), blocks: blocks, entry: f.entry, takes_env: f.takes_env }, original: original }
 }

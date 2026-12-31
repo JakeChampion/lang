@@ -14,11 +14,11 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function number(v: Option[i64]): string {
-  return v.map((n: i64) => n.to_string()).unwrap_or("-");
+  v.map((n: i64) => n.to_string()).unwrap_or("-")
 }
 
 // The row `i` of the log: the time, then the value of each channel.
@@ -32,7 +32,7 @@ function row(l: session.Log, i: i32): string {
     number(s.distance.map((v: u32) => v as i64)),
     number(s.temperature.map((v: i16) => v as i64)),
   ];
-  return cells.join(" ");
+  cells.join(" ")
 }
 
 function rows(l: session.Log): string {
@@ -40,7 +40,7 @@ function rows(l: session.Log): string {
   for i in 0..l.len() {
     out = out.append(row(l, i));
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 // Three rows of a ride: one with each value, and two with some values.
@@ -48,18 +48,18 @@ function ride(): session.Log {
   let l = session.new(1798797600000);
   l = session.add(l, session.Sample { time: 0, heart_rate: Some(120), cadence: Some(85), speed: Some(8333), distance: Some(0), temperature: Some(2090) });
   l = session.add(l, session.Sample { time: 1000, heart_rate: Some(122), cadence: None, speed: Some(8400), distance: Some(840), temperature: Some(-350) });
-  return session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None });
+  session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None })
 }
 
 function test_rows(): test.TestOutcome {
   let l = ride();
-  return all_of([
+  all_of([
     test.assert_eq(rows(l), "0 120 85 8333 0 2090\n1000 122 - 8400 840 -350\n2500 - 88 - 2100 -"),
     test.assert_eq(f"{l.len()} {l.size()} {l.duration()} {l.start}", "3 42 2500 1798797600000"),
     test.assert_eq(f"{session.new(5).len()} {session.new(5).size()} {session.new(5).duration()}", "0 0 0"),
     // The value of each channel is the value of the row.
     test.assert_eq([number(l.value(session.HeartRate, 1)), number(l.value(session.Cadence, 1)), number(l.value(session.Speed, 1)), number(l.value(session.Distance, 1)), number(l.value(session.Temperature, 1))].join(" "), "122 - 8400 840 -350"),
-  ]);
+  ])
 }
 
 // The time does not go back, and it stops at 49 days.
@@ -71,7 +71,7 @@ function test_time_limits(): test.TestOutcome {
   l = session.add(l, session.sample(5001));
   l = session.add(l, session.sample(0x100000000));
   l = session.add(l, session.sample(6000));
-  return test.assert_eq(rows(l).replace(" - - - - -", ""), "5000\n5000\n5000\n5001\n4294967295\n4294967295");
+  test.assert_eq(rows(l).replace(" - - - - -", ""), "5000\n5000\n5000\n5001\n4294967295\n4294967295")
 }
 
 // The largest number of a column is no value, and each number below it is
@@ -81,7 +81,7 @@ function test_limits_of_the_values(): test.TestOutcome {
   l = session.add(l, session.Sample { time: 0, heart_rate: Some(255), cadence: Some(255), speed: Some(65535), distance: Some(0xffffffff), temperature: Some(32767) });
   l = session.add(l, session.Sample { time: 1, heart_rate: Some(254), cadence: Some(254), speed: Some(65534), distance: Some(0xfffffffe), temperature: Some(32766) });
   l = session.add(l, session.Sample { time: 2, heart_rate: Some(0), cadence: Some(0), speed: Some(0), distance: Some(0), temperature: Some(-32768) });
-  return test.assert_eq(rows(l), "0 - - - - -\n1 254 254 65534 4294967294 32766\n2 0 0 0 0 -32768");
+  test.assert_eq(rows(l), "0 - - - - -\n1 254 254 65534 4294967294 32766\n2 0 0 0 0 -32768")
 }
 
 // Four hours with a row each second are 201600 bytes.
@@ -90,11 +90,11 @@ function test_long_session(): test.TestOutcome {
   for k in 0..14400 {
     l = session.add(l, session.Sample { ...session.sample(k as i64 * 1000), heart_rate: Some((100 + k % 80) as u8), distance: Some((k * 830) as u32) });
   }
-  return test.assert_eq(f"{l.len()} {l.size()} {l.duration()} " + row(l, 14399), "14400 201600 14399000 14399000 179 - - 11951170 -");
+  test.assert_eq(f"{l.len()} {l.size()} {l.duration()} " + row(l, 14399), "14400 201600 14399000 14399000 179 - - 11951170 -")
 }
 
 function column_text(c: session.Column): string {
-  return if c.count == 0 { "-" } else { f"{c.min}..{c.max}/{c.count}" };
+  if c.count == 0 { "-" } else { f"{c.min}..{c.max}/{c.count}" }
 }
 
 function chart(l: session.Log, c: session.Channel, from: i64, to: i64, columns: i32): string {
@@ -102,7 +102,7 @@ function chart(l: session.Log, c: session.Channel, from: i64, to: i64, columns: 
   for column in l.chart(c, from, to, columns) {
     out = out.append(column_text(column));
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // Heart rates at ten times, with one row that has none.
@@ -113,12 +113,12 @@ function beats(): session.Log {
   for k in 0..times.len() {
     l = session.add(l, session.Sample { ...session.sample(times[k]), heart_rate: Some(rates[k] as u8), temperature: Some((-rates[k] * 10) as i16) });
   }
-  return l;
+  l
 }
 
 function test_chart(): test.TestOutcome {
   let l = beats();
-  return all_of([
+  all_of([
     test.assert_eq(chart(l, session.HeartRate, 0, 2000, 4), "60..70/4 80..80/1 75..75/1 85..90/2"),
     test.assert_eq(chart(l, session.HeartRate, 0, 2001, 1), "60..100/9"),
     // The end of the range is not in the range.
@@ -136,7 +136,7 @@ function test_chart(): test.TestOutcome {
     test.assert_eq(chart(l, session.HeartRate, 2000, 2000, 4), ""),
     test.assert_eq(chart(l, session.HeartRate, 2000, 0, 4), ""),
     test.assert_eq(chart(session.new(0), session.HeartRate, 0, 1000, 2), "- -"),
-  ]);
+  ])
 }
 
 // The columns of a chart of a long session are the same as the columns
@@ -173,11 +173,11 @@ function test_chart_of_a_long_session(): test.TestOutcome {
     }
     slow = slow.append(column_text(session.Column { min: low, max: high, count: count }));
   }
-  return test.assert_eq(chart(l, session.Speed, from, to, columns), slow.join(" "));
+  test.assert_eq(chart(l, session.Speed, from, to, columns), slow.join(" "))
 }
 
 function range_text(r: Option[session.Range]): string {
-  return r.map((x: session.Range) => f"{x.min}..{x.max} mean {x.mean}").unwrap_or("-");
+  r.map((x: session.Range) => f"{x.min}..{x.max} mean {x.mean}").unwrap_or("-")
 }
 
 function summary_text(s: session.Summary): string {
@@ -191,7 +191,7 @@ function summary_text(s: session.Summary): string {
     "speed " + range_text(s.speed),
     "temperature " + range_text(s.temperature),
   ];
-  return cells.join(", ");
+  cells.join(", ")
 }
 
 function test_summary(): test.TestOutcome {
@@ -202,7 +202,7 @@ function test_summary(): test.TestOutcome {
   let slow = session.new(0);
   slow = session.add(slow, session.Sample { ...session.sample(0), speed: Some(1000), temperature: Some(-1) });
   slow = session.add(slow, session.Sample { ...session.sample(1000), speed: Some(2001), temperature: Some(-2) });
-  return all_of([
+  all_of([
     test.assert_eq(summary_text(l.summary()), "3 rows, 2500 ms, 2100 cm, 8400 mm/s, rate 120..122 mean 121, cadence 85..88 mean 87, speed 8333..8400 mean 8367, temperature -350..2090 mean 870"),
     test.assert_eq(summary_text(longer.summary()), "4 rows, 4000 ms, 2100 cm, 5250 mm/s, rate 120..122 mean 121, cadence 85..88 mean 87, speed 1..8400 mean 5578, temperature -350..2090 mean 870"),
     // With no distance, the mean speed is the mean of the speed values. A
@@ -211,7 +211,7 @@ function test_summary(): test.TestOutcome {
     test.assert_eq(summary_text(session.new(0).summary()), "0 rows, 0 ms, - cm, - mm/s, rate -, cadence -, speed -, temperature -"),
     // One row has a distance and no duration.
     test.assert_eq(summary_text(session.add(session.new(0), session.Sample { ...session.sample(0), distance: Some(100) }).summary()), "1 rows, 0 ms, 100 cm, - mm/s, rate -, cadence -, speed -, temperature -"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -223,5 +223,5 @@ function main(): i32 {
   r = r.it("a chart has the least and the largest value of each column", test_chart);
   r = r.it("the chart of a long session is correct", test_chart_of_a_long_session);
   r = r.it("the summary has the duration, the distance and the ranges", test_summary);
-  return r.finish();
+  r.finish()
 }

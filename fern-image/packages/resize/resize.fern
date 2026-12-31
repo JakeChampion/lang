@@ -9,7 +9,7 @@ pub struct BilinearAxis { first: i32, second: i32, weight: f64 }
 
 // The second neighbor contributes only for a fractional coordinate.
 pub function (axis: BilinearAxis) last_sample(): i32 {
-  return if axis.weight == 0.0 { axis.first } else { axis.second };
+  if axis.weight == 0.0 { axis.first } else { axis.second }
 }
 
 pub function nearest_index(index: i32, source_size: i32, output_size: i32): Result[i32, pixels.ImageError] {
@@ -19,12 +19,12 @@ pub function nearest_index(index: i32, source_size: i32, output_size: i32): Resu
   if index < 0 || index >= output_size {
     return Err(pixels.Bounds);
   }
-  return Ok(center_index(index, source_size, output_size));
+  Ok(center_index(index, source_size, output_size))
 }
 
 function center_index(index: i32, source_size: i32, output_size: i32): i32 {
   let numerator: i64 = (index as i64 * 2 + 1) * (source_size as i64);
-  return (numerator / (output_size as i64 * 2)) as i32;
+  (numerator / (output_size as i64 * 2)) as i32
 }
 
 pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height: i32): Result[Dimensions, pixels.ImageError] {
@@ -40,7 +40,7 @@ pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height:
     return Ok(Dimensions { width: max_width, height: if fitted < 1 { 1 } else { fitted } });
   }
   let fitted = ((w * mh + h / 2) / h) as i32;
-  return Ok(Dimensions { width: if fitted < 1 { 1 } else { fitted }, height: max_height });
+  Ok(Dimensions { width: if fitted < 1 { 1 } else { fitted }, height: max_height })
 }
 
 pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Result[BilinearAxis, pixels.ImageError] {
@@ -57,7 +57,7 @@ pub function bilinear_axis(index: i32, source_size: i32, output_size: i32): Resu
   let first = (position / denominator) as i32;
   let second = if first < source_size - 1 { first + 1 } else { first };
   let weight = (position % denominator) as f64 / (denominator as f64);
-  return Ok(BilinearAxis { first: first, second: second, weight: weight });
+  Ok(BilinearAxis { first: first, second: second, weight: weight })
 }
 
 function byte(value: f64): u8 {
@@ -67,11 +67,11 @@ function byte(value: f64): u8 {
   if value >= 1.0 {
     return 255;
   }
-  return (value * 255.0 + 0.5) as u8;
+  (value * 255.0 + 0.5) as u8
 }
 
 function mix(a: f64, b: f64, c: f64, d: f64, fx: f64, fy: f64): f64 {
-  return (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy;
+  (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (c * (1.0 - fx) + d * fx) * fy
 }
 
 function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64, alpha: f64, fx: f64, fy: f64): u8 {
@@ -81,22 +81,22 @@ function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64,
     color.srgb_byte_to_linear(c) * ca,
     color.srgb_byte_to_linear(d) * da, fx, fy,
   ) / alpha;
-  return color.linear_to_srgb_byte(linear);
+  color.linear_to_srgb_byte(linear)
 }
 
 function opaque_channel(a: u8, b: u8, c: u8, d: u8, fx: f64, fy: f64): u8 {
-  return color.linear_to_srgb_byte(mix(
+  color.linear_to_srgb_byte(mix(
     color.srgb_byte_to_linear(a), color.srgb_byte_to_linear(b),
     color.srgb_byte_to_linear(c), color.srgb_byte_to_linear(d), fx, fy,
-  ));
+  ))
 }
 
 function valid_weight(weight: f64): bool {
-  return weight >= 0.0 && weight <= 1.0;
+  weight >= 0.0 && weight <= 1.0
 }
 
 function endpoint(weight: f64): bool {
-  return weight == 0.0 || weight == 1.0;
+  weight == 0.0 || weight == 1.0
 }
 
 pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: pixels.Pixel, fx: f64, fy: f64): Result[pixels.Pixel, pixels.ImageError] {
@@ -124,11 +124,11 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
   if alpha == 0.0 {
     return Ok(color.rgba(0, 0, 0, 0));
   }
-  return Ok(pixels.Pixel {
+  Ok(pixels.Pixel {
     r: channel(a.r, b.r, c.r, d.r, aa, ba, ca, da, alpha, fx, fy),
     g: channel(a.g, b.g, c.g, d.g, aa, ba, ca, da, alpha, fx, fy),
     b: channel(a.b, b.b, c.b, d.b, aa, ba, ca, da, alpha, fx, fy), a: byte(alpha),
-  });
+  })
 }
 
 // Both layouts have been validated.
@@ -170,7 +170,7 @@ function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pix
       to += n;
     }
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }
 
 // Both layouts have been validated. Sample the original packed channels,
@@ -211,7 +211,7 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
       }
     }
   }
-  return pixels.Image { layout: layout, data: data };
+  pixels.Image { layout: layout, data: data }
 }
 
 pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filter, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
@@ -223,8 +223,8 @@ pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filte
     return Err(pixels.Overflow);
   };
   let layout = pixels.checked_layout(width, height, stride, source.layout.format, limits)?;
-  return match filter {
+  match filter {
     Nearest => Ok(nearest_image(source, layout)),
     Bilinear => bilinear_image(source, layout),
-  };
+  }
 }

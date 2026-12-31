@@ -25,7 +25,7 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 // A source binding that a pass split into parts: values[k] holds part k of
@@ -39,7 +39,7 @@ pub function piece_values(rows: DebugPieces[]): i32[] {
   for row in rows {
     out = util.append_all(out, row.values);
   }
-  return out;
+  out
 }
 
 pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
@@ -49,7 +49,7 @@ pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
     out = out.append(DebugPieces { ...row, values: values.slice(at, at + row.values.len()) });
     at += row.values.len();
   }
-  return out;
+  out
 }
 
 // The rows of `rows` that hold no value that `gone` marks.
@@ -64,14 +64,14 @@ pub function pieces_kept(rows: DebugPieces[], gone: bool[]): DebugPieces[] {
       out = out.append(row);
     }
   }
-  return out;
+  out
 }
 
 pub function finalizer_named(rows: Finalizer[], receiver: string): string {
   if let Some(i) = finalizer_index(rows, receiver) {
     return rows[i].symbol;
   }
-  return "";
+  ""
 }
 
 pub struct Func {
@@ -111,7 +111,7 @@ pub function with_dyn_types(own rows: DynType[], more: DynType[]): DynType[] {
       rows = rows.append(d);
     }
   }
-  return rows;
+  rows
 }
 
 pub function dyn_type_at(rows: DynType[], t: typeinfo.Type): i32 {
@@ -120,12 +120,12 @@ pub function dyn_type_at(rows: DynType[], t: typeinfo.Type): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function dyn_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   let at = dyn_type_at(f.dyns, t);
-  return if at < 0 { [] } else { f.dyns[at].concretes };
+  if at < 0 { [] } else { f.dyns[at].concretes }
 }
 
 // The function types of a function that have an environment with a child to
@@ -133,7 +133,7 @@ pub function dyn_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
 pub struct EnvDrops { known: bool, fn_types: typeinfo.Type[] }
 
 pub function no_env_drops(): EnvDrops {
-  return EnvDrops { known: false, fn_types: [] };
+  EnvDrops { known: false, fn_types: [] }
 }
 
 // A successful analysis checks field placement in both schema tables.
@@ -143,7 +143,7 @@ pub function checked_schema(f: Func, a: Analysis): Func {
   if !a.ok {
     return f;
   }
-  return Func { ...f, schema_checked: true };
+  Func { ...f, schema_checked: true }
 }
 
 pub struct Anchor { name: string, params: i32[] }
@@ -155,7 +155,7 @@ pub function has_finalizer(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     return finalizer_index(f.finalizers, u.name).is_some();
   }
-  return false;
+  false
 }
 
 pub function finalizer_of(f: Func, t: typeinfo.Type): string {
@@ -169,7 +169,7 @@ pub function finalizer_of(f: Func, t: typeinfo.Type): string {
   if n != "" {
     return finalizer_named(f.finalizers, n);
   }
-  return "";
+  ""
 }
 
 pub function anchored(anchors: Anchor[], name: string): bool {
@@ -178,7 +178,7 @@ pub function anchored(anchors: Anchor[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function anchor_params(anchors: Anchor[], name: string): i32[] {
@@ -187,7 +187,7 @@ pub function anchor_params(anchors: Anchor[], name: string): i32[] {
       return a.params;
     }
   }
-  return [];
+  []
 }
 
 pub struct EnvRow { fn_ty: typeinfo.Type, env_ty: typeinfo.Type }
@@ -205,7 +205,7 @@ pub function same_contract(a: Contract, b: Contract): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function contracts_of(list: Contract[]): Contracts {
@@ -217,11 +217,11 @@ pub function contracts_of(list: Contract[]): Contracts {
       envs = envs.append(c);
     }
   }
-  return Contracts { list: list, names: util.name_index(names), envs: envs };
+  Contracts { list: list, names: util.name_index(names), envs: envs }
 }
 
 pub function find_contract(table: Contracts, name: string): i32 {
-  return table.names.find(name);
+  table.names.find(name)
 }
 
 pub function find_contract_in(calls: Contract[], name: string): i32 {
@@ -230,14 +230,14 @@ pub function find_contract_in(calls: Contract[], name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The contracts of the functions that a body calls, with an index by name.
 pub struct Calls { list: Contract[], names: util.NameIndex }
 
 pub function no_calls(): Calls {
-  return Calls { list: [], names: util.name_index([]) };
+  Calls { list: [], names: util.name_index([]) }
 }
 
 pub function calls_of(list: Contract[]): Calls {
@@ -245,25 +245,25 @@ pub function calls_of(list: Contract[]): Calls {
   for c in list {
     names = names.append(c.name);
   }
-  return Calls { list: list, names: util.name_index(names) };
+  Calls { list: list, names: util.name_index(names) }
 }
 
 // The place of the first contract with the name, or -1.
 pub function (cs: Calls) find(name: string): i32 {
-  return cs.names.find(name);
+  cs.names.find(name)
 }
 
 pub function (cs: Calls) has(name: string): bool {
-  return cs.names.find(name) >= 0;
+  cs.names.find(name) >= 0
 }
 
 pub function (cs: Calls) added(c: Contract): Calls {
-  return Calls { list: cs.list.append(c), names: cs.names.added(c.name) };
+  Calls { list: cs.list.append(c), names: cs.names.added(c.name) }
 }
 
 // `cs` with `c` at the place `at`. `c` has the name of the contract there.
 pub function (cs: Calls) replaced(at: i32, c: Contract): Calls {
-  return Calls { list: cs.list.with(at, c), names: cs.names };
+  Calls { list: cs.list.with(at, c), names: cs.names }
 }
 
 // `cs` with `c`, unless a contract of `cs` has the name of `c`.
@@ -271,7 +271,7 @@ pub function (cs: Calls) with_contract(c: Contract): Calls {
   if cs.has(c.name) {
     return cs;
   }
-  return cs.added(c);
+  cs.added(c)
 }
 
 pub struct Analysis {
@@ -303,7 +303,7 @@ pub struct Lends { rows: util.NameIndex, reads: i32[][][] }
 
 pub function no_lends(): Lends {
   let none: string[] = [];
-  return Lends { rows: util.name_index(none), reads: [] };
+  Lends { rows: util.name_index(none), reads: [] }
 }
 
 // The slots that the call `ins` of f reads through its argument k. An
@@ -317,7 +317,7 @@ pub function lent_slots(f: Func, l: Lends, ins: ssa.SInst, k: i32): i32[] {
   if callee < 0 || callee >= l.reads.len() || k >= modes.len() || modes[k] != passing.Borrow || k >= l.reads[callee].len() {
     return [-1];
   }
-  return l.reads[callee][k];
+  l.reads[callee][k]
 }
 
 pub struct Anchored { start: i32[], at: i32[] }
@@ -353,17 +353,17 @@ pub function anchored_of(deps: i32[][], nvals: i32): Anchored {
       }
     }
   }
-  return Anchored { start: start, at: at };
+  Anchored { start: start, at: at }
 }
 
 pub struct Uses { start: i32[], kinds: i32[], block: i32[], at: i32[], slot: i32[] }
 
 pub function term_use(): i32 {
-  return -1000;
+  -1000
 }
 
 pub function use_count(u: Uses, v: i32): i32 {
-  return u.start[v + 1] - u.start[v];
+  u.start[v + 1] - u.start[v]
 }
 
 pub function uses_only(u: Uses, v: i32, allowed: i32[]): bool {
@@ -374,21 +374,21 @@ pub function uses_only(u: Uses, v: i32, allowed: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function read_after(u: Uses, bi: i32, pos: i32, v: i32): bool {
   // The uses of a value are in the order of the blocks and their
   // instructions, so the last use in the block tells the answer.
   let last = first_use_in(u, v, bi + 1) - 1;
-  return last >= u.start[v] && u.block[last] == bi && u.at[last] > pos;
+  last >= u.start[v] && u.block[last] == bi && u.at[last] > pos
 }
 
 pub function string_append(f: Func, ins: ssa.SInst): bool {
   if ins.kind_tag == append_range() {
     return true;
   }
-  return ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && is_string(f.values[ins.args[0]]);
+  ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && is_string(f.values[ins.args[0]])
 }
 
 pub struct ConcatFold { f: Func, changed: bool }
@@ -427,7 +427,7 @@ pub function folded_concats(f: Func): ConcatFold {
   if !folded {
     return ConcatFold { f: f, changed: false };
   }
-  return ConcatFold { f: Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: true };
+  ConcatFold { f: Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: true }
 }
 
 // Whether f joins two strings and holds a string constant.
@@ -446,7 +446,7 @@ function has_constant_concat(f: Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
@@ -455,9 +455,9 @@ function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
   }
   let a = ins.args[0];
   let b = ins.args[1];
-  return a >= 0 && b >= 0 && a < defs.len() && b < defs.len()
+  a >= 0 && b >= 0 && a < defs.len() && b < defs.len()
     && defs[a].kind_tag == ssa.CONST_STR && defs[b].kind_tag == ssa.CONST_STR
-    && is_string(f.values[a]) && is_string(f.values[b]) && is_string(f.values[ins.result]);
+    && is_string(f.values[a]) && is_string(f.values[b]) && is_string(f.values[ins.result])
 }
 
 // `s + ""`: a string append whose right operand is the empty literal. It does not grow s.
@@ -466,7 +466,7 @@ pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): bool {
     return false;
   }
   let tail = defs[ins.args[1]];
-  return tail.kind_tag == ssa.CONST_STR && tail.str == "";
+  tail.kind_tag == ssa.CONST_STR && tail.str == ""
 }
 
 // w, or a value anchored to it, is read after position pos of block bi.
@@ -481,7 +481,7 @@ pub function used_after(a: Analysis, bi: i32, pos: i32, w: i32): bool {
     }
     k += 1;
   }
-  return false;
+  false
 }
 
 pub function first_use_in(u: Uses, v: i32, bi: i32): i32 {
@@ -495,7 +495,7 @@ pub function first_use_in(u: Uses, v: i32, bi: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 function uses_of(f: Func): Uses {
@@ -550,39 +550,39 @@ function uses_of(f: Func): Uses {
     }
     bi += 1;
   }
-  return Uses { start: count, kinds: kinds, block: block, at: at, slot: slot };
+  Uses { start: count, kinds: kinds, block: block, at: at, slot: slot }
 }
 
 pub function param(): i32 {
-  return ssa.PARAM;
+  ssa.PARAM
 }
 
 pub function array_new(): i32 {
-  return ssa.SEM_ARRAY_NEW;
+  ssa.SEM_ARRAY_NEW
 }
 
 pub function bytes_new(): i32 {
-  return ssa.SEM_BYTES_NEW;
+  ssa.SEM_BYTES_NEW
 }
 
 pub function array_reserve(): i32 {
-  return ssa.SEM_ARRAY_RESERVE;
+  ssa.SEM_ARRAY_RESERVE
 }
 
 pub function array_zero(): i32 {
-  return ssa.SEM_ARRAY_ZERO;
+  ssa.SEM_ARRAY_ZERO
 }
 
 pub function tuple_new(): i32 {
-  return ssa.SEM_TUPLE_NEW;
+  ssa.SEM_TUPLE_NEW
 }
 
 pub function array_get(): i32 {
-  return ssa.SEM_ARRAY_GET;
+  ssa.SEM_ARRAY_GET
 }
 
 pub function check_only(): i32 {
-  return 2;
+  2
 }
 
 // The elements that the access reads or writes: 16 bytes for a lane value
@@ -595,55 +595,55 @@ pub function span_of(values: typeinfo.Type[], ins: ssa.SInst): i32 {
   if let typeinfo.TypeLanes(l) = values[v] {
     return 128 / l.width;
   }
-  return 1;
+  1
 }
 
 // A complete 16-byte span has a separate proof from a single array element.
 pub function lane_span_proven(): i32 {
-  return 3;
+  3
 }
 
 // A guard proves the index of a read below the length, and not its sign.
 pub function below_proven(): i32 {
-  return 4;
+  4
 }
 
 pub function tuple_get(): i32 {
-  return ssa.SEM_TUPLE_GET;
+  ssa.SEM_TUPLE_GET
 }
 
 pub function record_new(): i32 {
-  return ssa.SEM_RECORD_NEW;
+  ssa.SEM_RECORD_NEW
 }
 
 pub function update_base(ins: ssa.SInst): i32 {
   if ins.kind_tag == record_new() && ins.imm > 0 {
     return ins.imm - 1;
   }
-  return -1;
+  -1
 }
 
 pub function record_get(): i32 {
-  return ssa.SEM_RECORD_GET;
+  ssa.SEM_RECORD_GET
 }
 
 pub function call(): i32 {
-  return ssa.SEM_CALL;
+  ssa.SEM_CALL
 }
 
 // The call semunique places before a loop: the array itself when only this
 // frame holds it, else a copy.
 pub function unique_check_name(t: typeinfo.Type): string {
-  return "__sem_unique" + type_key(t);
+  "__sem_unique" + type_key(t)
 }
 
 pub function is_unique_check(name: string): bool {
-  return name.starts_with("__sem_unique$");
+  name.starts_with("__sem_unique$")
 }
 
 // A builtin that allocates an array of a length it is given.
 pub function sized_alloc(name: string): bool {
-  return util.has_str(SIZED_ALLOCS, name);
+  util.has_str(SIZED_ALLOCS, name)
 }
 
 // The allocation of an i32 array whose elements hold no set value. Only
@@ -654,18 +654,18 @@ pub const ALLOC_I32_UNINIT: string = "__alloc_i32_uninit";
 const SIZED_ALLOCS: string[] = ["__alloc_u8", "__alloc_u8_uninit", "__alloc_u16", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_f32", "__alloc_f64", "__alloc_bool", ALLOC_I32_UNINIT];
 
 pub function fresh_result_builtin(name: string): bool {
-  return is_unique_check(name) || util.has_str(FRESH_RESULT_BUILTINS, name);
+  is_unique_check(name) || util.has_str(FRESH_RESULT_BUILTINS, name)
 }
 
 // The take of capture t out of the environment of a `once` closure. The
 // result is owned, but not fresh: when the environment has more than one
 // reference, the capture gets a new reference and stays shared.
 pub function env_take_name(t: typeinfo.Type): string {
-  return "__sem_env_take$" + type_key(t);
+  "__sem_env_take$" + type_key(t)
 }
 
 pub function is_env_take(name: string): bool {
-  return name.starts_with("__sem_env_take$");
+  name.starts_with("__sem_env_take$")
 }
 
 const FRESH_RESULT_BUILTINS: string[] = [
@@ -678,7 +678,7 @@ const FRESH_RESULT_BUILTINS: string[] = [
 // A builtin that reads or writes its borrowed arguments in place and keeps no
 // reference to them, so the call adds no holder.
 pub function holds_no_argument(name: string): bool {
-  return name == "__arr_set_len" || name == "__str_bytes" || name == "__bytes_data" || name == "__ct_secret" || name == "__ct_public" || name == "string_from_bytes_range_unchecked";
+  name == "__arr_set_len" || name == "__str_bytes" || name == "__bytes_data" || name == "__ct_secret" || name == "__ct_public" || name == "string_from_bytes_range_unchecked"
 }
 
 // The positions of the array arguments a builtin reaches raw: the arrays it
@@ -700,229 +700,229 @@ pub function raw_array_args(name: string): i32[] {
   if name == "udp_recvmmsg" {
     return [1, 2, 3];
   }
-  return [];
+  []
 }
 
 pub function scalar_primitive(name: string): bool {
-  return name == "__mulhi_u64" || name == "__clz32" || name == "__ctz32" || name == "__popcount32" || name == "__clz64"
+  name == "__mulhi_u64" || name == "__clz32" || name == "__ctz32" || name == "__popcount32" || name == "__clz64"
     || name == "__ctz64" || name == "__popcount64" || name == "__sqrt_f64" || name == "__floor_f64" || name == "__ceil_f64"
-    || name == "__round_f64" || name == "__trunc_f64" || name == "__abs_f64" || name == "__fma_f64" || name == "__fma_f32";
+    || name == "__round_f64" || name == "__trunc_f64" || name == "__abs_f64" || name == "__fma_f64" || name == "__fma_f32"
 }
 
 pub function variant_new(): i32 {
-  return ssa.SEM_VARIANT_NEW;
+  ssa.SEM_VARIANT_NEW
 }
 
 pub function variant_is(): i32 {
-  return ssa.SEM_VARIANT_IS;
+  ssa.SEM_VARIANT_IS
 }
 
 pub function variant_get(): i32 {
-  return ssa.SEM_VARIANT_GET;
+  ssa.SEM_VARIANT_GET
 }
 
 pub function variant_up(): i32 {
-  return ssa.SEM_VARIANT_UP;
+  ssa.SEM_VARIANT_UP
 }
 
 pub function variant_as(): i32 {
-  return ssa.SEM_VARIANT_AS;
+  ssa.SEM_VARIANT_AS
 }
 
 pub function storage_bytes(): i32 {
-  return ssa.SEM_STORAGE_BYTES;
+  ssa.SEM_STORAGE_BYTES
 }
 
 pub function length(): i32 {
-  return ssa.SEM_LENGTH;
+  ssa.SEM_LENGTH
 }
 
 pub function append(): i32 {
-  return ssa.SEM_APPEND;
+  ssa.SEM_APPEND
 }
 
 pub function slice(): i32 {
-  return ssa.SEM_SLICE;
+  ssa.SEM_SLICE
 }
 
 pub function str_index(): i32 {
-  return ssa.SEM_STR_INDEX;
+  ssa.SEM_STR_INDEX
 }
 
 pub function cast(): i32 {
-  return ssa.SEM_CAST;
+  ssa.SEM_CAST
 }
 
 pub function str_as(): i32 {
-  return ssa.SEM_STR_AS;
+  ssa.SEM_STR_AS
 }
 
 pub function with(): i32 {
-  return ssa.SEM_WITH;
+  ssa.SEM_WITH
 }
 
 pub function closure_new(): i32 {
-  return ssa.SEM_CLOSURE_NEW;
+  ssa.SEM_CLOSURE_NEW
 }
 
 pub function call_value(): i32 {
-  return ssa.SEM_CALL_VALUE;
+  ssa.SEM_CALL_VALUE
 }
 
 pub function cell_new(): i32 {
-  return ssa.SEM_CELL_NEW;
+  ssa.SEM_CELL_NEW
 }
 
 pub function cell_get(): i32 {
-  return ssa.SEM_CELL_GET;
+  ssa.SEM_CELL_GET
 }
 
 pub function cell_set(): i32 {
-  return ssa.SEM_CELL_SET;
+  ssa.SEM_CELL_SET
 }
 
 pub function map_new(): i32 {
-  return ssa.SEM_MAP_NEW;
+  ssa.SEM_MAP_NEW
 }
 
 pub function map_insert(): i32 {
-  return ssa.SEM_MAP_INSERT;
+  ssa.SEM_MAP_INSERT
 }
 
 pub function map_has(): i32 {
-  return ssa.SEM_MAP_HAS;
+  ssa.SEM_MAP_HAS
 }
 
 pub function map_get_or(): i32 {
-  return ssa.SEM_MAP_GET_OR;
+  ssa.SEM_MAP_GET_OR
 }
 
 pub function map_len(): i32 {
-  return ssa.SEM_MAP_LEN;
+  ssa.SEM_MAP_LEN
 }
 
 pub function map_get(): i32 {
-  return ssa.SEM_MAP_GET;
+  ssa.SEM_MAP_GET
 }
 
 // `map_slot(m, k)`: the address of the value slot of the entry of `k` in `m`,
 // or 0 when `m` has no entry of `k`. The address is good while `m` lives.
 pub function map_slot(): i32 {
-  return ssa.SEM_MAP_SLOT;
+  ssa.SEM_MAP_SLOT
 }
 
 // `map_slot_get(m, slot)`: the value in a slot that `map_slot` gave for `m`,
 // or the zero of the value type when the slot is 0.
 pub function map_slot_get(): i32 {
-  return ssa.SEM_MAP_SLOT_GET;
+  ssa.SEM_MAP_SLOT_GET
 }
 
 pub function map_keys(): i32 {
-  return ssa.SEM_MAP_KEYS;
+  ssa.SEM_MAP_KEYS
 }
 
 pub function map_values(): i32 {
-  return ssa.SEM_MAP_VALUES;
+  ssa.SEM_MAP_VALUES
 }
 
 pub function map_delete(): i32 {
-  return ssa.SEM_MAP_DELETE;
+  ssa.SEM_MAP_DELETE
 }
 
 pub function map_cleared(): i32 {
-  return ssa.SEM_MAP_CLEARED;
+  ssa.SEM_MAP_CLEARED
 }
 
 pub function zero(): i32 {
-  return ssa.SEM_ZERO;
+  ssa.SEM_ZERO
 }
 
 pub function str_bytes(): i32 {
-  return ssa.SEM_STR_BYTES;
+  ssa.SEM_STR_BYTES
 }
 
 pub function arr_join(): i32 {
-  return ssa.SEM_ARR_JOIN;
+  ssa.SEM_ARR_JOIN
 }
 
 pub function arr_slice(): i32 {
-  return ssa.SEM_ARR_SLICE;
+  ssa.SEM_ARR_SLICE
 }
 
 pub function arr_concat(): i32 {
-  return ssa.SEM_ARR_CONCAT;
+  ssa.SEM_ARR_CONCAT
 }
 
 pub function truncate(): i32 {
-  return ssa.SEM_TRUNCATE;
+  ssa.SEM_TRUNCATE
 }
 
 // `xs.swap(i, j)`: the array with elements i and j exchanged. The elements
 // stay in the box, so no count changes. imm 1 says that both indices are in
 // range.
 pub function arr_swap(): i32 {
-  return ssa.SEM_ARR_SWAP;
+  ssa.SEM_ARR_SWAP
 }
 
 // An element that a frame local holds as one untyped word on every target.
 // The lowering of arr_swap keeps its two elements in such locals.
 pub function word_elem(t: typeinfo.Type): bool {
-  return !is_wide(t) && !is_float(t) && !typeinfo.is_lanes(t);
+  !is_wide(t) && !is_float(t) && !typeinfo.is_lanes(t)
 }
 
 pub function dyn_up(): i32 {
-  return ssa.SEM_DYN_UP;
+  ssa.SEM_DYN_UP
 }
 
 pub function dyn_box(): i32 {
-  return ssa.SEM_DYN_BOX;
+  ssa.SEM_DYN_BOX
 }
 
 pub function dyn_is(): i32 {
-  return ssa.SEM_DYN_IS;
+  ssa.SEM_DYN_IS
 }
 
 pub function dyn_as(): i32 {
-  return ssa.SEM_DYN_AS;
+  ssa.SEM_DYN_AS
 }
 
 pub function hole_at(): i32 {
-  return ssa.SEM_HOLE_AT;
+  ssa.SEM_HOLE_AT
 }
 
 pub function hole_fill(): i32 {
-  return ssa.SEM_HOLE_FILL;
+  ssa.SEM_HOLE_FILL
 }
 
 pub function array_lend(): i32 {
-  return ssa.SEM_ARRAY_LEND;
+  ssa.SEM_ARRAY_LEND
 }
 
 pub function str_byte_view(): i32 {
-  return ssa.SEM_STR_BYTE_VIEW;
+  ssa.SEM_STR_BYTE_VIEW
 }
 
 pub function append_range(): i32 {
-  return ssa.SEM_APPEND_RANGE;
+  ssa.SEM_APPEND_RANGE
 }
 
 pub function is_hole_op(kind: i32): bool {
-  return kind == hole_at() || kind == hole_fill();
+  kind == hole_at() || kind == hole_fill()
 }
 
 pub function refused_analysis(why: string): Analysis {
-  return failed(why);
+  failed(why)
 }
 
 function failed(why: string): Analysis {
-  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.failed(why), uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] };
+  Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.failed(why), uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] }
 }
 
 pub function is_i32(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32 && !i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 // param_value is the value of parameter index in f, or -1.
@@ -934,7 +934,7 @@ pub function param_value(f: Func, index: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // callee_modes is the parameter modes of the call's target, or none.
@@ -943,7 +943,7 @@ pub function callee_modes(f: Func, ins: ssa.SInst): passing.Mode[] {
   if at < 0 {
     return [];
   }
-  return f.calls.list[at].modes;
+  f.calls.list[at].modes
 }
 
 // Rows with an index by the key of `env_ty`, so a search compares only the
@@ -952,7 +952,7 @@ pub struct EnvRows { rows: EnvRow[], by_env: util.NameIndex }
 
 pub function no_env_rows(): EnvRows {
   let none: string[] = [];
-  return EnvRows { rows: [], by_env: util.name_index(none) };
+  EnvRows { rows: [], by_env: util.name_index(none) }
 }
 
 // The key of the index: the body of an environment, and the spelling of each
@@ -961,7 +961,7 @@ pub function env_key(env_ty: typeinfo.Type): string {
   if let typeinfo.TypeEnv(env) = env_ty {
     return env.body;
   }
-  return typeinfo.spelling(env_ty);
+  typeinfo.spelling(env_ty)
 }
 
 // `key` is `env_key(env_ty)`.
@@ -973,12 +973,12 @@ pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: t
     }
     i = e.by_env.next[i];
   }
-  return false;
+  false
 }
 
 // `key` is `env_key(row.env_ty)`.
 pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
-  return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
+  EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) }
 }
 
 // `e` with each row of `more` that it does not have. Two lists often start with
@@ -995,88 +995,88 @@ pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
       out = out.added_keyed(key, row);
     }
   }
-  return out;
+  out
 }
 
 pub function is_u8(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 8 && i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 pub function is_u16(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 16 && i.unsigned;
   }
-  return false;
+  false
 }
 
 pub function is_i16(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 16 && !i.unsigned;
   }
-  return false;
+  false
 }
 
 pub function is_u32(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32 && i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 pub function is_i64(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 64 && !i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 pub function is_u64(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 64 && i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 // A Socket is a 64-bit word: its descriptor number, and above it the close
 // count that the number had when the handle was made.
 pub function is_wide(t: typeinfo.Type): bool {
-  return is_i64(t) || is_u64(t) || semtypes.is_socket(t);
+  is_i64(t) || is_u64(t) || semtypes.is_socket(t)
 }
 
 pub function is_usize(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == typeinfo.width_ptr() && i.unsigned && !i.is_char;
   }
-  return false;
+  false
 }
 
 pub function is_unsigned_int(t: typeinfo.Type): bool {
-  return is_u8(t) || is_u16(t) || is_u32(t) || is_u64(t) || is_usize(t);
+  is_u8(t) || is_u16(t) || is_u32(t) || is_u64(t) || is_usize(t)
 }
 
 pub function is_f64(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(fl) = t {
     return fl.width == 64 && !fl.polymorphic;
   }
-  return false;
+  false
 }
 
 pub function is_f32(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(fl) = t {
     return fl.width == 32 && !fl.polymorphic;
   }
-  return false;
+  false
 }
 
 pub function is_float(t: typeinfo.Type): bool {
-  return is_f64(t) || is_f32(t);
+  is_f64(t) || is_f32(t)
 }
 
 pub function is_integer(t: typeinfo.Type): bool {
-  return is_i32(t) || is_u8(t) || is_u16(t) || is_i16(t) || is_u32(t) || is_i64(t) || is_u64(t) || is_usize(t);
+  is_i32(t) || is_u8(t) || is_u16(t) || is_i16(t) || is_u32(t) || is_i64(t) || is_u64(t) || is_usize(t)
 }
 
 pub function reference(t: typeinfo.Type): bool {
@@ -1117,14 +1117,14 @@ pub function reference(t: typeinfo.Type): bool {
 // A value of an enum whose variants hold no field is the index of its
 // variant, so it has no count to keep.
 pub function counted(f: Func, t: typeinfo.Type): bool {
-  return counted_in(f.enums, f.finalizers, t);
+  counted_in(f.enums, f.finalizers, t)
 }
 
 pub function immediate_enum(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     return static_enum(f.enums, f.finalizers, u, t);
   }
-  return false;
+  false
 }
 
 // A value of `Option[T]` whose `T` is a box that is never null is that box,
@@ -1136,13 +1136,13 @@ pub function niche_option(f: Func, t: typeinfo.Type): bool {
   }
   let some = f.enums.list[at].variants[0];
   let none = f.enums.list[at].variants[1];
-  return some.name == "Some" && none.name == "None" && some.fields.len() == 1 && none.fields.len() == 0
-    && never_null(f, some.fields[0].ty);
+  some.name == "Some" && none.name == "None" && some.fields.len() == 1 && none.fields.len() == 0
+    && never_null(f, some.fields[0].ty)
 }
 
 // The payload type of a `niche_option` type.
 pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
-  return f.enums.list[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty;
+  f.enums.list[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty
 }
 
 function never_null(f: Func, t: typeinfo.Type): bool {
@@ -1155,7 +1155,7 @@ function never_null(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(_) = t {
     return boxed_enum(f, t);
   }
-  return semrecords.find(f.records, t) >= 0;
+  semrecords.find(f.records, t) >= 0
 }
 
 // Each value of the enum is a box. An `Option` whose `None` is null is not
@@ -1168,7 +1168,7 @@ function boxed_enum(f: Func, t: typeinfo.Type): bool {
   if f.enums.list[at].layout == semrecords.BuiltinSum {
     return !niche_option(f, t);
   }
-  return f.enums.list[at].layout == semrecords.OwnVariants || f.enums.list[at].layout == semrecords.MemberStructs;
+  f.enums.list[at].layout == semrecords.OwnVariants || f.enums.list[at].layout == semrecords.MemberStructs
 }
 
 // A dyn value is a box that holds a tag. A value of an immediate enum has
@@ -1185,14 +1185,14 @@ pub function boxed_enum_dyns(f: Func): Func {
     }
     blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
   }
-  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }
 }
 
 pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     return !static_enum(enums, finalizers, u, t);
   }
-  return reference(t);
+  reference(t)
 }
 
 function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): bool {
@@ -1205,59 +1205,59 @@ function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typein
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function text_constant(t: typeinfo.Type): bool {
-  return is_wide(t) || is_u32(t);
+  is_wide(t) || is_u32(t)
 }
 
 pub function is_bool(t: typeinfo.Type): bool {
   if let typeinfo.TypeBool(_) = t {
     return true;
   }
-  return false;
+  false
 }
 
 // A u8 or a boolean, which an array holds in one byte.
 pub function is_byte_elem(t: typeinfo.Type): bool {
-  return is_u8(t) || is_bool(t);
+  is_u8(t) || is_bool(t)
 }
 
 pub function is_string(t: typeinfo.Type): bool {
   if let typeinfo.TypeString(s) = t {
     return s.tag == 0;
   }
-  return false;
+  false
 }
 
 pub function is_view(t: typeinfo.Type): bool {
   if let typeinfo.TypeString(s) = t {
     return s.tag == 1;
   }
-  return false;
+  false
 }
 
 pub function is_text(t: typeinfo.Type): bool {
-  return is_string(t) || is_view(t);
+  is_string(t) || is_view(t)
 }
 
 pub function is_char(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.is_char;
   }
-  return false;
+  false
 }
 
 pub function is_scalar(t: typeinfo.Type): bool {
-  return is_integer(t) || is_float(t) || is_bool(t) || is_char(t);
+  is_integer(t) || is_float(t) || is_bool(t) || is_char(t)
 }
 
 // owned_shape says ownership inference can count a parameter of type t: a
 // record, a variant, an owned array or a map, which a callee that keeps one
 // consumes, or a string, which a callee that grows one consumes.
 pub function owned_shape(t: typeinfo.Type): bool {
-  return typeinfo.is_owned_array(t) || is_map(t) || is_string(t) || box_shape(t);
+  typeinfo.is_owned_array(t) || is_map(t) || is_string(t) || box_shape(t)
 }
 
 // box_shape says t is a record or a variant that a frame can hold whole: not
@@ -1269,7 +1269,7 @@ pub function box_shape(t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(_) = t {
     return true;
   }
-  return typeinfo.is_record(t);
+  typeinfo.is_record(t)
 }
 
 pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool {
@@ -1358,7 +1358,7 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 function box_names(f: Func, t: typeinfo.Type): string[] {
@@ -1387,7 +1387,7 @@ function box_names(f: Func, t: typeinfo.Type): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function dyn_call_name(method: string, traits: string[], arms: string[]): string {
@@ -1407,11 +1407,11 @@ pub function dyn_call_name(method: string, traits: string[], arms: string[]): st
     }
     out += arms[i];
   }
-  return out;
+  out
 }
 
 pub function is_dyn_call(name: string): bool {
-  return name.len() > 4 && name[0] == b'd' && name[1] == b'y' && name[2] == b'n' && name[3] == b' ';
+  name.len() > 4 && name[0] == b'd' && name[1] == b'y' && name[2] == b'n' && name[3] == b' '
 }
 
 pub function dyn_call_arms(name: string): string[] {
@@ -1428,35 +1428,35 @@ pub function dyn_call_arms(name: string): string[] {
       start = k + 1;
     }
   }
-  return out;
+  out
 }
 
 pub function is_func(t: typeinfo.Type): bool {
   if let typeinfo.TypeFunc(_) = t {
     return true;
   }
-  return false;
+  false
 }
 
 pub function is_map(t: typeinfo.Type): bool {
   if let typeinfo.TypeMap(_) = t {
     return true;
   }
-  return false;
+  false
 }
 
 pub function map_key(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeMap(m) = t {
     return m.key;
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 pub function map_value(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeMap(m) = t {
     return m.value;
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 pub function is_supported_map(t: typeinfo.Type): bool {
@@ -1466,19 +1466,19 @@ pub function is_supported_map(t: typeinfo.Type): bool {
   if !is_text(map_key(t)) && !narrow_map_value(map_key(t)) && !wide_map_key(map_key(t)) && !keyed_map_key(map_key(t)) {
     return false;
   }
-  return narrow_map_value(map_value(t)) || wide_map_value(map_value(t)) || float_map_value(map_value(t)) || counted_map_value(map_value(t));
+  narrow_map_value(map_value(t)) || wide_map_value(map_value(t)) || float_map_value(map_value(t)) || counted_map_value(map_value(t))
 }
 
 pub function wide_map_value(v: typeinfo.Type): bool {
-  return is_integer(v) && is_wide(v) || semtypes.is_socket(v);
+  is_integer(v) && is_wide(v) || semtypes.is_socket(v)
 }
 
 pub function wide_map_key(k: typeinfo.Type): bool {
-  return is_integer(k) && is_wide(k);
+  is_integer(k) && is_wide(k)
 }
 
 pub function float_map_value(v: typeinfo.Type): bool {
-  return is_float(v);
+  is_float(v)
 }
 
 pub function keyed_map_key(k: typeinfo.Type): bool {
@@ -1491,7 +1491,7 @@ pub function keyed_map_key(k: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = k {
     return u.args.len() == 0;
   }
-  return structural_map_key(k);
+  structural_map_key(k)
 }
 
 pub function structural_map_key(k: typeinfo.Type): bool {
@@ -1506,7 +1506,7 @@ pub function structural_map_key(k: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = k {
     return structural_key_element(a.elem);
   }
-  return false;
+  false
 }
 
 function identifier_key(key: string): string {
@@ -1519,18 +1519,18 @@ function identifier_key(key: string): string {
       out += "_";
     }
   }
-  return out;
+  out
 }
 
 function structural_key_element(e: typeinfo.Type): bool {
-  return is_integer(e) || is_bool(e) || is_char(e) || is_string(e) || structural_map_key(e);
+  is_integer(e) || is_bool(e) || is_char(e) || is_string(e) || structural_map_key(e)
 }
 
 pub function keyed_map_key_fn(k: typeinfo.Type, which: string): string {
   if structural_map_key(k) {
     return util.mangled(keyed_map_key_name(k), which);
   }
-  return keyed_map_key_name(k) + "." + which;
+  keyed_map_key_name(k) + "." + which
 }
 
 pub function keyed_map_key_name(k: typeinfo.Type): string {
@@ -1543,42 +1543,42 @@ pub function keyed_map_key_name(k: typeinfo.Type): string {
   if structural_map_key(k) {
     return "__fern_key" + identifier_key(type_key(k));
   }
-  return "";
+  ""
 }
 
 pub function retained_column(elem: typeinfo.Type): bool {
-  return is_string(elem) || narrow_column(elem) || wide_map_value(elem) || float_map_value(elem) || keyed_map_key(elem) || counted_map_value(elem);
+  is_string(elem) || narrow_column(elem) || wide_map_value(elem) || float_map_value(elem) || keyed_map_key(elem) || counted_map_value(elem)
 }
 
 function narrow_column(t: typeinfo.Type): bool {
-  return semtypes.is_never(t) || is_bool(t) || is_char(t) || is_integer(t) && !is_wide(t);
+  semtypes.is_never(t) || is_bool(t) || is_char(t) || is_integer(t) && !is_wide(t)
 }
 
 // A Reader, a Writer and a Dir are descriptor numbers.
 pub function narrow_map_value(v: typeinfo.Type): bool {
-  return semtypes.is_never(v) || is_bool(v) || is_char(v) || is_integer(v) && !is_wide(v) || semtypes.is_fd_handle(v) && !is_wide(v);
+  semtypes.is_never(v) || is_bool(v) || is_char(v) || is_integer(v) && !is_wide(v) || semtypes.is_fd_handle(v) && !is_wide(v)
 }
 
 pub function counted_map_value(v: typeinfo.Type): bool {
-  return is_string(v) || is_string_array(v) || boxed_map_value(v);
+  is_string(v) || is_string_array(v) || boxed_map_value(v)
 }
 
 pub function is_string_array(v: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = v {
     return is_string(a.elem);
   }
-  return false;
+  false
 }
 
 pub function boxed_map_value(v: typeinfo.Type): bool {
-  return reference(v) && !is_string(v) && !is_string_array(v);
+  reference(v) && !is_string(v) && !is_string_array(v)
 }
 
 pub function func_params(t: typeinfo.Type): typeinfo.Type[] {
   if let typeinfo.TypeFunc(fn) = t {
     return fn.param_types;
   }
-  return [];
+  []
 }
 
 // A call of a `once` function consumes the function. Its body can take the
@@ -1587,21 +1587,21 @@ pub function func_once(t: typeinfo.Type): bool {
   if let typeinfo.TypeFunc(fn) = t {
     return fn.once;
   }
-  return false;
+  false
 }
 
 pub function func_param_own(t: typeinfo.Type, i: i32): bool {
   if let typeinfo.TypeFunc(fn) = t {
     return typeinfo.fn_own_at(fn, i);
   }
-  return false;
+  false
 }
 
 pub function func_result(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeFunc(fn) = t {
     return fn.ret_type;
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 pub function closure_env(c: Contract): bool {
@@ -1611,14 +1611,14 @@ pub function closure_env(c: Contract): bool {
   if let typeinfo.TypeArray(a) = c.params[0] {
     return semtypes.equal(a.elem, typeinfo.t_i32());
   }
-  return typeinfo.is_env(c.params[0]);
+  typeinfo.is_env(c.params[0])
 }
 
 pub function closure_captures(c: Contract): typeinfo.Type[] {
   if c.params.len() == 0 {
     return [];
   }
-  return semtypes.env_captures(c.params[0]);
+  semtypes.env_captures(c.params[0])
 }
 
 pub function closure_type(c: Contract): typeinfo.Type {
@@ -1629,21 +1629,21 @@ pub function closure_type(c: Contract): typeinfo.Type {
     owns = owns.append(consuming_mode(c.modes, i, c.params[i]));
   }
   let takes = c.params.len() > 0 && semtypes.env_takes(c.params[0]);
-  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: params, param_own: typeinfo.own_flags(owns, params), ret_own: false, ret_type: c.result, params_known: true, once: takes });
+  typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: params, param_own: typeinfo.own_flags(owns, params), ret_own: false, ret_type: c.result, params_known: true, once: takes })
 }
 
 function consuming_mode(modes: passing.Mode[], i: i32, t: typeinfo.Type): bool {
   if i >= modes.len() {
     return false;
   }
-  return modes[i] == passing.Counted && typeinfo.ownable(t);
+  modes[i] == passing.Counted && typeinfo.ownable(t)
 }
 
 function parameter_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.args.len() != 0 || ins.result != ins.imm || !semtypes.equal(result, f.params[ins.imm]) {
     return "parameter type or identity";
   }
-  return "";
+  ""
 }
 
 function copy_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1655,7 +1655,7 @@ function copy_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
       return "copy or phi type";
     }
   }
-  return "";
+  ""
 }
 
 function integer_constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
@@ -1680,19 +1680,19 @@ function integer_constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if !narrow_holds(result, ins.imm as i64) {
     return "integer constant range";
   }
-  return "";
+  ""
 }
 
 // Whether a type of fewer than 32 bits holds v. A wider type holds each i32.
 pub function narrow_holds(t: typeinfo.Type, v: i64): bool {
-  return !(is_u8(t) && (v < 0 || v > 255) || is_u16(t) && (v < 0 || v > 65535) || is_i16(t) && (v < -32768 || v > 32767));
+  !(is_u8(t) && (v < 0 || v > 255) || is_u16(t) && (v < 0 || v > 65535) || is_i16(t) && (v < -32768 || v > 32767))
 }
 
 function float_constant_error(ins: ssa.SInst): string {
   if ins.str == "" || ins.imm != 0 {
     return "float constant needs its literal text";
   }
-  return "";
+  ""
 }
 
 function constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
@@ -1711,7 +1711,7 @@ function constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if ins.kind_tag == ssa.CONST_STR && !is_text(result) {
     return "string constant type";
   }
-  return "";
+  ""
 }
 
 function array_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1726,7 +1726,7 @@ function array_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
     }
     return "";
   }
-  return "array construction type";
+  "array construction type"
 }
 
 function bytes_construction_error(ins: ssa.SInst, result: typeinfo.Type): string {
@@ -1738,7 +1738,7 @@ function bytes_construction_error(ins: ssa.SInst, result: typeinfo.Type): string
       return "";
     }
   }
-  return "constant byte array type";
+  "constant byte array type"
 }
 
 // A zeroed array of references holds no element until a fill kernel writes
@@ -1755,7 +1755,7 @@ function scalar_allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
       return "";
     }
   }
-  return "zeroed array allocation requires owned scalar or reference elements";
+  "zeroed array allocation requires owned scalar or reference elements"
 }
 
 // An owned array whose elements are each one pointer word, or a small value
@@ -1764,7 +1764,7 @@ pub function word_reference_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && word_reference(a.elem);
   }
-  return false;
+  false
 }
 
 function word_reference(t: typeinfo.Type): bool {
@@ -1783,7 +1783,7 @@ function word_reference(t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(_) = t {
     return true;
   }
-  return false;
+  false
 }
 
 // A reservation makes an empty array, so its elements can also be counted references.
@@ -1793,7 +1793,7 @@ function reserve_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
       return if ins.args.len() == 1 && is_i32(f.values[ins.args[0]]) { "" } else { "scalar array allocation count type" };
     }
   }
-  return scalar_allocation_error(ins, f, result);
+  scalar_allocation_error(ins, f, result)
 }
 
 function tuple_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1808,7 +1808,7 @@ function tuple_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
     }
     return "";
   }
-  return "tuple construction type";
+  "tuple construction type"
 }
 
 function array_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1824,7 +1824,7 @@ function array_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type):
     }
     return "";
   }
-  return "array container type";
+  "array container type"
 }
 
 function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type): bool {
@@ -1836,7 +1836,7 @@ function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type
       return e.width == 8 && e.unsigned;
     }
   }
-  return false;
+  false
 }
 
 pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): bool {
@@ -1845,7 +1845,7 @@ pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): bool {
       return l.kind == typeinfo.FloatLane && e.width == l.width;
     }
   }
-  return false;
+  false
 }
 
 function tuple_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1861,7 +1861,7 @@ function tuple_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type):
     }
     return "";
   }
-  return "tuple container type";
+  "tuple container type"
 }
 
 function record_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1885,7 +1885,7 @@ function record_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Typ
       return "record field type";
     }
   }
-  return "";
+  ""
 }
 
 function append_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1905,7 +1905,7 @@ function append_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     }
     return "";
   }
-  return "append container type";
+  "append container type"
 }
 
 function with_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1928,7 +1928,7 @@ function with_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     }
     return "";
   }
-  return "with container type";
+  "with container type"
 }
 
 function length_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1945,7 +1945,7 @@ function length_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if is_text(recv) {
     return "";
   }
-  return "length container type";
+  "length container type"
 }
 
 function record_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -1966,7 +1966,7 @@ function record_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
   if !semtypes.equal(fields[ins.imm].ty, result) {
     return "record projection type";
   }
-  return "";
+  ""
 }
 
 function variant_fields(f: Func, t: typeinfo.Type, name: string): semrecords.Field[] {
@@ -1978,7 +1978,7 @@ function variant_fields(f: Func, t: typeinfo.Type, name: string): semrecords.Fie
   if v < 0 {
     return [];
   }
-  return f.enums.list[at].variants[v].fields;
+  f.enums.list[at].variants[v].fields
 }
 
 function variant_known(f: Func, t: typeinfo.Type, name: string): string {
@@ -1989,7 +1989,7 @@ function variant_known(f: Func, t: typeinfo.Type, name: string): string {
   if semrecords.find_variant(f.enums.list[at], name) < 0 {
     return "unknown variant";
   }
-  return "";
+  ""
 }
 
 function variant_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2006,7 +2006,7 @@ function variant_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Ty
       return "variant field type";
     }
   }
-  return "";
+  ""
 }
 
 function variant_test_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2016,7 +2016,7 @@ function variant_test_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): str
   if !is_bool(result) {
     return "variant test type";
   }
-  return variant_known(f, f.values[ins.args[0]], ins.str);
+  variant_known(f, f.values[ins.args[0]], ins.str)
 }
 
 function variant_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2034,19 +2034,19 @@ function variant_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
   if !semtypes.equal(fields[ins.imm].ty, result) {
     return "variant projection type";
   }
-  return "";
+  ""
 }
 
 function member_layout(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums.list[at].layout == semrecords.MemberStructs;
+  at >= 0 && f.enums.list[at].layout == semrecords.MemberStructs
 }
 
 function member_named(t: typeinfo.Type, name: string): bool {
   if let typeinfo.TypeStruct(r) = t {
     return r.args.len() == 0 && r.name == name;
   }
-  return false;
+  false
 }
 
 function widening_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2066,7 +2066,7 @@ function widening_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
   if !member_named(f.values[ins.args[0]], ins.str) {
     return "variant widening type";
   }
-  return "";
+  ""
 }
 
 function dyn_widening_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2083,7 +2083,7 @@ function dyn_widening_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): str
   if let typeinfo.TypeUnion(_) = from {
     return "";
   }
-  return "dyn widening operand";
+  "dyn widening operand"
 }
 
 function dyn_test_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2096,7 +2096,7 @@ function dyn_test_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
   if !typeinfo.is_dyn(f.values[ins.args[0]]) {
     return "dyn test operand";
   }
-  return "";
+  ""
 }
 
 function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2125,12 +2125,12 @@ function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): st
   if dyn_scalar(result) && typeinfo.spelling(result) == ins.str {
     return "";
   }
-  return "dyn narrowing type";
+  "dyn narrowing type"
 }
 
 // A scalar in a dyn box: dyn_as reads it from the box.
 pub function dyn_scalar(t: typeinfo.Type): bool {
-  return is_integer(t) || is_bool(t) || is_float(t) || semtypes.is_fd_handle(t);
+  is_integer(t) || is_bool(t) || is_float(t) || semtypes.is_fd_handle(t)
 }
 
 function dyn_box_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2144,7 +2144,7 @@ function dyn_box_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !boxes_into_dyn(from) && !immediate_enum(f, from) || typeinfo.spelling(from) != ins.str {
     return "dyn box operand";
   }
-  return "";
+  ""
 }
 
 pub function boxes_into_dyn(t: typeinfo.Type): bool {
@@ -2157,7 +2157,7 @@ pub function boxes_into_dyn(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(_) = t {
     return true;
   }
-  return is_string(t) || semtypes.is_fd_handle(t);
+  is_string(t) || semtypes.is_fd_handle(t)
 }
 
 function narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2178,7 +2178,7 @@ function narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if !member_named(result, ins.str) {
     return "variant narrowing type";
   }
-  return "";
+  ""
 }
 
 function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2190,7 +2190,7 @@ function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !semrecords.lends_text(from, result, variants) && !semrecords.lends_text(result, from, variants) {
     return "string retag type";
   }
-  return "";
+  ""
 }
 
 function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
@@ -2198,7 +2198,7 @@ function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
   if at < 0 || f.enums.list[at].layout != semrecords.BuiltinSum {
     return [];
   }
-  return f.enums.list[at].variants;
+  f.enums.list[at].variants
 }
 
 function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2225,7 +2225,7 @@ function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
       return "closure capture type";
     }
   }
-  return "";
+  ""
 }
 
 function call_value_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2254,18 +2254,18 @@ function call_value_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if !semtypes.equal(func_result(sig), result) {
     return "indirect call result type";
   }
-  return "";
+  ""
 }
 
 pub function is_function_op(kind: i32): bool {
-  return kind == closure_new() || kind == call_value();
+  kind == closure_new() || kind == call_value()
 }
 
 function function_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == closure_new() {
     return closure_error(ins, f, result);
   }
-  return call_value_error(ins, f, result);
+  call_value_error(ins, f, result)
 }
 
 function variant_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2305,7 +2305,7 @@ function variant_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == variant_as() {
     return narrowing_error(ins, f, result);
   }
-  return variant_projection_error(ins, f, result);
+  variant_projection_error(ins, f, result)
 }
 
 function slice_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2318,7 +2318,7 @@ function slice_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !is_i32(f.values[ins.args[1]]) || !is_i32(f.values[ins.args[2]]) {
     return "slice bound type";
   }
-  return "";
+  ""
 }
 
 function append_range_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2331,7 +2331,7 @@ function append_range_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): str
   if !is_i32(f.values[ins.args[2]]) || !is_i32(f.values[ins.args[3]]) {
     return "append range bound type";
   }
-  return "";
+  ""
 }
 
 function truncate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2343,7 +2343,7 @@ function truncate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
       return "";
     }
   }
-  return "truncate type";
+  "truncate type"
 }
 
 function swap_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2355,14 +2355,14 @@ function swap_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
       return "";
     }
   }
-  return "swap type";
+  "swap type"
 }
 
 function arr_helper_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == arr_concat() {
     return arr_concat_error(ins, f, result);
   }
-  return arr_join_error(ins, f, result);
+  arr_join_error(ins, f, result)
 }
 
 // same_elements: `t` is an array or a view with the elements of array `arr`.
@@ -2372,7 +2372,7 @@ pub function same_elements(t: typeinfo.Type, arr: typeinfo.Type): bool {
       return semtypes.equal(a.elem, b.elem);
     }
   }
-  return false;
+  false
 }
 
 // A concat of four operands appends only b[from .. from + n] of its second.
@@ -2391,11 +2391,11 @@ function arr_concat_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
       return "";
     }
   }
-  return "array concat result";
+  "array concat result"
 }
 
 function concat_range_typed(ins: ssa.SInst, f: Func): bool {
-  return ins.args.len() == 2 || is_i32(f.values[ins.args[2]]) && is_i32(f.values[ins.args[3]]);
+  ins.args.len() == 2 || is_i32(f.values[ins.args[2]]) && is_i32(f.values[ins.args[3]])
 }
 
 function arr_slice_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2416,7 +2416,7 @@ function arr_slice_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if !is_i32(f.values[ins.args[1]]) || !is_i32(f.values[ins.args[2]]) {
     return "slice bound type";
   }
-  return "";
+  ""
 }
 
 function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2432,25 +2432,25 @@ function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if !is_i32(f.values[ins.args[1]]) {
     return "string index type";
   }
-  return "";
+  ""
 }
 
 function is_builtin_op(kind: i32): bool {
-  return kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
-    || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || kind == arr_swap() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
+  kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
+    || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || kind == arr_swap() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind)
 }
 
 pub function is_arr_helper_op(kind: i32): bool {
-  return kind == arr_join() || kind == arr_concat();
+  kind == arr_join() || kind == arr_concat()
 }
 
 pub function is_cell_op(kind: i32): bool {
-  return kind == cell_new() || kind == cell_get() || kind == cell_set();
+  kind == cell_new() || kind == cell_get() || kind == cell_set()
 }
 
 pub function is_map_op(kind: i32): bool {
-  return kind == map_new() || kind == map_insert() || kind == map_has() || kind == map_get_or() || kind == map_len() || kind == map_get()
-    || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared() || kind == map_slot() || kind == map_slot_get();
+  kind == map_new() || kind == map_insert() || kind == map_has() || kind == map_get_or() || kind == map_len() || kind == map_get()
+    || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared() || kind == map_slot() || kind == map_slot_get()
 }
 
 function str_bytes_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2465,7 +2465,7 @@ function str_bytes_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
       return "";
     }
   }
-  return "str bytes result";
+  "str bytes result"
 }
 
 function arr_join_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2483,7 +2483,7 @@ function arr_join_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
       return "";
     }
   }
-  return "array join receiver";
+  "array join receiver"
 }
 
 function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2530,7 +2530,7 @@ function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     return map_error(ins, f, result);
   }
 
-  return append_error(ins, f, result);
+  append_error(ins, f, result)
 }
 
 function cell_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2540,7 +2540,7 @@ function cell_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == cell_get() {
     return cell_read_error(ins, f, result);
   }
-  return cell_write_error(ins, f, result);
+  cell_write_error(ins, f, result)
 }
 
 function cell_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2553,7 +2553,7 @@ function cell_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
   if !semtypes.equal(typeinfo.cell_elem(result), f.values[ins.args[0]]) {
     return "cell element type";
   }
-  return "";
+  ""
 }
 
 function cell_read_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2567,7 +2567,7 @@ function cell_read_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if !semtypes.equal(typeinfo.cell_elem(cell), result) {
     return "cell element type";
   }
-  return "";
+  ""
 }
 
 function cell_write_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2584,7 +2584,7 @@ function cell_write_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if !typeinfo.is_void(result) {
     return "cell write result";
   }
-  return "";
+  ""
 }
 
 function map_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2621,7 +2621,7 @@ function map_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == map_cleared() {
     return map_cleared_error(ins, f, result);
   }
-  return map_get_or_error(ins, f, result);
+  map_get_or_error(ins, f, result)
 }
 
 function map_delete_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2635,7 +2635,7 @@ function map_delete_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if !semtypes.equal(m, result) {
     return "map delete result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+  map_operand_error(m, f.values[ins.args[1]], map_value(m))
 }
 
 function map_cleared_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2645,7 +2645,7 @@ function map_cleared_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): stri
   if !is_supported_map(result) {
     return "map cleared type";
   }
-  return "";
+  ""
 }
 
 function map_column_error(ins: ssa.SInst, f: Func, result: typeinfo.Type, keys: bool): string {
@@ -2666,7 +2666,7 @@ function map_column_error(ins: ssa.SInst, f: Func, result: typeinfo.Type, keys: 
   if !semtypes.equal(typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false }), result) {
     return "map column result";
   }
-  return "";
+  ""
 }
 
 function map_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2680,7 +2680,7 @@ function map_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !semtypes.equal(option_of(map_value(m)), result) {
     return "map get result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+  map_operand_error(m, f.values[ins.args[1]], map_value(m))
 }
 
 function map_slot_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2694,7 +2694,7 @@ function map_slot_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
   if !is_usize(result) {
     return "map slot result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+  map_operand_error(m, f.values[ins.args[1]], map_value(m))
 }
 
 function map_slot_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2711,11 +2711,11 @@ function map_slot_get_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): str
   if !semtypes.equal(map_value(m), result) {
     return "map slot read result";
   }
-  return "";
+  ""
 }
 
 pub function option_of(v: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [v] });
+  typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [v] })
 }
 
 function map_len_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2728,7 +2728,7 @@ function map_len_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !is_i32(result) {
     return "map len result";
   }
-  return "";
+  ""
 }
 
 function map_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2741,7 +2741,7 @@ function map_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type):
   if !is_i32(f.values[ins.args[0]]) {
     return "map capacity type";
   }
-  return "";
+  ""
 }
 
 function map_insert_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2755,7 +2755,7 @@ function map_insert_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if !semtypes.equal(m, result) {
     return "map insert result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], f.values[ins.args[2]]);
+  map_operand_error(m, f.values[ins.args[1]], f.values[ins.args[2]])
 }
 
 function map_has_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2769,7 +2769,7 @@ function map_has_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !is_bool(result) {
     return "map has result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], map_value(m));
+  map_operand_error(m, f.values[ins.args[1]], map_value(m))
 }
 
 function map_get_or_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2783,7 +2783,7 @@ function map_get_or_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if !semtypes.equal(map_value(m), result) {
     return "map get_or result";
   }
-  return map_operand_error(m, f.values[ins.args[1]], f.values[ins.args[2]]);
+  map_operand_error(m, f.values[ins.args[1]], f.values[ins.args[2]])
 }
 
 function map_operand_error(m: typeinfo.Type, key: typeinfo.Type, value: typeinfo.Type): string {
@@ -2793,27 +2793,27 @@ function map_operand_error(m: typeinfo.Type, key: typeinfo.Type, value: typeinfo
   if !semtypes.equal(map_value(m), value) {
     return "map value type";
   }
-  return "";
+  ""
 }
 
 function is_variant_op(kind: i32): bool {
-  return kind == variant_new() || kind == variant_is() || kind == variant_get()
+  kind == variant_new() || kind == variant_is() || kind == variant_get()
     || kind == variant_up() || kind == variant_as() || kind == str_as() || kind == array_lend() || kind == dyn_up() || kind == dyn_box()
-    || kind == dyn_is() || kind == dyn_as();
+    || kind == dyn_is() || kind == dyn_as()
 }
 
 function needs_guard(kind: i32): bool {
-  return kind == variant_get() || kind == variant_as() || kind == dyn_as();
+  kind == variant_get() || kind == variant_as() || kind == dyn_as()
 }
 
 pub struct Binding { ok: bool, why: string, names: string[], types: typeinfo.Type[] }
 
 pub function unbound(): Binding {
-  return Binding { ok: true, why: "", names: [], types: [] };
+  Binding { ok: true, why: "", names: [], types: [] }
 }
 
 function unbindable(why: string): Binding {
-  return Binding { ok: false, why: why, names: [], types: [] };
+  Binding { ok: false, why: why, names: [], types: [] }
 }
 
 function bound_at(b: Binding, name: string): i32 {
@@ -2822,7 +2822,7 @@ function bound_at(b: Binding, name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 pub function bind_type(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Binding {
@@ -2832,14 +2832,14 @@ pub function bind_type(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Bin
   if semtypes.erased(got) {
     return unbindable("type variable at a concrete parameter");
   }
-  return bind_within(b, want, got);
+  bind_within(b, want, got)
 }
 
 function variable_name(t: typeinfo.Type): string {
   if let typeinfo.TypeErased(e) = t {
     return e.name;
   }
-  return "";
+  ""
 }
 
 function bind_variable(b: Binding, name: string, got: typeinfo.Type): Binding {
@@ -2853,7 +2853,7 @@ function bind_variable(b: Binding, name: string, got: typeinfo.Type): Binding {
     }
     return b;
   }
-  return Binding { ...b, names: b.names.append(name), types: b.types.append(got) };
+  Binding { ...b, names: b.names.append(name), types: b.types.append(got) }
 }
 
 function bind_within(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Binding {
@@ -2881,11 +2881,11 @@ function bind_within(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Bindi
     }
     return mismatch();
   }
-  return bind_nominal(b, want, got);
+  bind_nominal(b, want, got)
 }
 
 function mismatch(): Binding {
-  return unbindable("call argument type");
+  unbindable("call argument type")
 }
 
 function bind_nominal(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Binding {
@@ -2916,7 +2916,7 @@ function bind_nominal(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Bind
   if !semtypes.equal(want, got) {
     return mismatch();
   }
-  return b;
+  b
 }
 
 function bind_callable(b: Binding, x: typeinfo.TypeFunc, y: typeinfo.TypeFunc): Binding {
@@ -2935,7 +2935,7 @@ function bind_callable(b: Binding, x: typeinfo.TypeFunc, y: typeinfo.TypeFunc): 
       return b;
     }
   }
-  return bind_type(b, x.ret_type, y.ret_type);
+  bind_type(b, x.ret_type, y.ret_type)
 }
 
 function bind_list(b: Binding, want: typeinfo.Type[], got: typeinfo.Type[]): Binding {
@@ -2948,7 +2948,7 @@ function bind_list(b: Binding, want: typeinfo.Type[], got: typeinfo.Type[]): Bin
       return b;
     }
   }
-  return b;
+  b
 }
 
 pub function substitute(t: typeinfo.Type, b: Binding): typeinfo.Type {
@@ -2981,7 +2981,7 @@ pub function substitute(t: typeinfo.Type, b: Binding): typeinfo.Type {
   if let typeinfo.TypeUnion(u) = t {
     return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: substitute_list(u.args, b) });
   }
-  return t;
+  t
 }
 
 function substitute_list(ts: typeinfo.Type[], b: Binding): typeinfo.Type[] {
@@ -2989,7 +2989,7 @@ function substitute_list(ts: typeinfo.Type[], b: Binding): typeinfo.Type[] {
   for t in ts {
     out = out.append(substitute(t, b));
   }
-  return out;
+  out
 }
 
 pub function contract_variables(c: Contract): string[] {
@@ -2997,7 +2997,7 @@ pub function contract_variables(c: Contract): string[] {
   for p in c.params {
     out = variables(p, out);
   }
-  return variables(c.result, out);
+  variables(c.result, out)
 }
 
 function variables(t: typeinfo.Type, out: string[]): string[] {
@@ -3031,14 +3031,14 @@ function variables(t: typeinfo.Type, out: string[]): string[] {
   if let typeinfo.TypeUnion(u) = t {
     return variables_of(u.args, out);
   }
-  return out;
+  out
 }
 
 function variables_of(ts: typeinfo.Type[], out: string[]): string[] {
   for t in ts {
     out = variables(t, out);
   }
-  return out;
+  out
 }
 
 pub function filled(b: Binding, from: Binding): Binding {
@@ -3048,7 +3048,7 @@ pub function filled(b: Binding, from: Binding): Binding {
       out = Binding { ...out, names: out.names.append(from.names[i]), types: out.types.append(from.types[i]) };
     }
   }
-  return out;
+  out
 }
 
 pub function binds_all(b: Binding, vars: string[]): bool {
@@ -3057,7 +3057,7 @@ pub function binds_all(b: Binding, vars: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function instance_name(key: string, b: Binding, vars: string[]): string {
@@ -3065,7 +3065,7 @@ pub function instance_name(key: string, b: Binding, vars: string[]): string {
   for v in vars {
     out = out + "$" + type_key(b.types[bound_at(b, v)]);
   }
-  return out;
+  out
 }
 
 // The variables that name an instance of c: those of its types, then each
@@ -3077,11 +3077,11 @@ pub function instance_variables(c: Contract, b: Binding): string[] {
       out = out.append(name);
     }
   }
-  return out;
+  out
 }
 
 pub function instantiate_contract(c: Contract, b: Binding, vars: string[]): Contract {
-  return instantiate_named(c, b, instance_name(c.name, b, vars));
+  instantiate_named(c, b, instance_name(c.name, b, vars))
 }
 
 pub function instantiate_named(c: Contract, b: Binding, name: string): Contract {
@@ -3099,96 +3099,96 @@ pub function instantiate_named(c: Contract, b: Binding, name: string): Contract 
       modes = modes.append(passing.Value);
     }
   }
-  return Contract { name: name, params: params, modes: modes, result: substitute(c.result, b) };
+  Contract { name: name, params: params, modes: modes, result: substitute(c.result, b) }
 }
 
 // The per-type deep copy helper that `__send_copy` calls: it builds a fresh
 // tree of boxes with the same contents, so a value can cross a worker
 // boundary. The lowering emits one per type that a function sends.
 pub function send_helper_name(t: typeinfo.Type): string {
-  return "__sem_send_" + type_key(t);
+  "__sem_send_" + type_key(t)
 }
 
 pub function is_send_helper(name: string): bool {
-  return name.starts_with("__sem_send_");
+  name.starts_with("__sem_send_")
 }
 
 // The copy of one part of a sent value, and the copy of a part that is not
 // shared. Each borrows the part and returns a fresh copy.
 pub function send_part_name(t: typeinfo.Type): string {
-  return "__sem_sendpart_" + type_key(t);
+  "__sem_sendpart_" + type_key(t)
 }
 
 pub function send_body_name(t: typeinfo.Type): string {
-  return "__sem_sendbody_" + type_key(t);
+  "__sem_sendbody_" + type_key(t)
 }
 
 pub function is_send_part(name: string): bool {
-  return name.starts_with("__sem_sendpart_") || name.starts_with("__sem_sendbody_");
+  name.starts_with("__sem_sendpart_") || name.starts_with("__sem_sendbody_")
 }
 
 // The table of boxes that one send has copied, so a box it reaches twice has
 // one copy. The table is a word that no count covers.
 pub function seen_new_name(): string {
-  return "__sem_seen_new";
+  "__sem_seen_new"
 }
 
 pub function seen_get_name(): string {
-  return "__sem_seen_get";
+  "__sem_seen_get"
 }
 
 pub function seen_put_name(): string {
-  return "__sem_seen_put";
+  "__sem_seen_put"
 }
 
 pub function seen_free_name(): string {
-  return "__sem_seen_free";
+  "__sem_seen_free"
 }
 
 pub function seen_insert_name(): string {
-  return "__sem_seen_insert";
+  "__sem_seen_insert"
 }
 
 pub function seen_grow_name(): string {
-  return "__sem_seen_grow";
+  "__sem_seen_grow"
 }
 
 // The per-type helper that `__send_adopt` calls: it returns the address it
 // is given as a value of the type, which the caller then owns.
 pub function adopt_helper_name(t: typeinfo.Type): string {
-  return "__sem_adopt_" + type_key(t);
+  "__sem_adopt_" + type_key(t)
 }
 
 pub function is_adopt_helper(name: string): bool {
-  return name.starts_with("__sem_adopt_");
+  name.starts_with("__sem_adopt_")
 }
 
 // The helper that lends a value of a recursive enum as the instance with
 // views: it takes from and gives to.
 pub function lend_helper_name(from: typeinfo.Type, to: typeinfo.Type): string {
-  return "__sem_lend_" + type_key(from) + "_as_" + type_key(to);
+  "__sem_lend_" + type_key(from) + "_as_" + type_key(to)
 }
 
 pub function is_lend_helper(name: string): bool {
-  return name.starts_with("__sem_lend_");
+  name.starts_with("__sem_lend_")
 }
 
 // The per-type helper that `__send_root` calls: it takes its value and
 // returns its word, so the address can be handed to another process.
 pub function release_helper_name(t: typeinfo.Type): string {
-  return "__sem_release_" + type_key(t);
+  "__sem_release_" + type_key(t)
 }
 
 pub function is_release_helper(name: string): bool {
-  return name.starts_with("__sem_release_");
+  name.starts_with("__sem_release_")
 }
 
 pub function root_helper_name(t: typeinfo.Type): string {
-  return "__sem_root_" + type_key(t);
+  "__sem_root_" + type_key(t)
 }
 
 pub function is_root_helper(name: string): bool {
-  return name.starts_with("__sem_root_");
+  name.starts_with("__sem_root_")
 }
 
 pub function type_key(t: typeinfo.Type): string {
@@ -3228,7 +3228,7 @@ pub function type_key(t: typeinfo.Type): string {
     }
     return "$own$" + h.resource;
   }
-  return leaf_key(t);
+  leaf_key(t)
 }
 
 // The parameters and the result of `fn` that are `own`, or nothing when none
@@ -3241,7 +3241,7 @@ function ownership_key(fn: typeinfo.TypeFunc): string {
     any = any || own_param;
     marks += if own_param { "1" } else { "0" };
   }
-  return if any { "o" + marks + (if fn.ret_own { "1" } else { "0" }) } else { "" };
+  if any { "o" + marks + (if fn.ret_own { "1" } else { "0" }) } else { "" }
 }
 
 pub function variant_key(t: typeinfo.Type, name: string): string {
@@ -3250,7 +3250,7 @@ pub function variant_key(t: typeinfo.Type, name: string): string {
       return type_key(t) + "$" + name;
     }
   }
-  return name;
+  name
 }
 
 function trait_set_key(traits: string): string {
@@ -3265,7 +3265,7 @@ function trait_set_key(traits: string): string {
       out = out + "_" + slice_unchecked(hex, b / 16, b / 16 + 1) + slice_unchecked(hex, b % 16, b % 16 + 1);
     }
   }
-  return out;
+  out
 }
 
 function key_args(name: string, args: typeinfo.Type[]): string {
@@ -3273,7 +3273,7 @@ function key_args(name: string, args: typeinfo.Type[]): string {
   for a in args {
     out = out + "$" + type_key(a);
   }
-  return out;
+  out
 }
 
 function leaf_key(t: typeinfo.Type): string {
@@ -3328,7 +3328,7 @@ function leaf_key(t: typeinfo.Type): string {
   if is_integer(t) {
     return "i32";
   }
-  return "bool";
+  "bool"
 }
 
 function call_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3354,7 +3354,7 @@ function call_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !call_capture_valid(f, ins) {
     return "call immediate";
   }
-  return "";
+  ""
 }
 
 function call_capture_valid(f: Func, ins: ssa.SInst): bool {
@@ -3374,7 +3374,7 @@ function call_capture_valid(f: Func, ins: ssa.SInst): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function pair_capture_valid(f: Func, base: i32, count: i32, wide: i32): bool {
@@ -3393,43 +3393,43 @@ function pair_capture_valid(f: Func, base: i32, count: i32, wide: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A paired call stores its words, one or two, in the values from base up,
 // and after them the 64-bit lane of each pair slot in wide's bits, the
 // lowest slot first.
 pub function pair_capture_imm(base: i32, count: i32, wide: i32): i32 {
-  return (base * 4 + wide) * 4 + count;
+  (base * 4 + wide) * 4 + count
 }
 
 pub function pair_capture_base(imm: i32): i32 {
-  return imm / 16;
+  imm / 16
 }
 
 pub function pair_capture_count(imm: i32): i32 {
-  return imm % 4;
+  imm % 4
 }
 
 pub function pair_capture_wide(imm: i32): i32 {
-  return imm / 4 % 4;
+  imm / 4 % 4
 }
 
 pub function pair_capture_lanes(wide: i32): i32 {
-  return (wide & 1) + (wide >> 1 & 1);
+  (wide & 1) + (wide >> 1 & 1)
 }
 
 pub function scalar_capture_base(imm: i32): i32 {
-  return -imm / 4;
+  -imm / 4
 }
 
 pub function scalar_capture_count(imm: i32): i32 {
-  return -imm % 4;
+  -imm % 4
 }
 
 function integer_op(op: ast.Operator): bool {
   let group = ast.group_of(op);
-  return group == ast.ArithmeticGroup || group == ast.BitGroup;
+  group == ast.ArithmeticGroup || group == ast.BitGroup
 }
 
 pub function binary_result(op: ast.Operator, left: typeinfo.Type, right: typeinfo.Type): typeinfo.Type {
@@ -3454,22 +3454,22 @@ pub function binary_result(op: ast.Operator, left: typeinfo.Type, right: typeinf
   if is_text(left) && is_text(right) {
     return string_result(op);
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 function address_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   if ast.is_saturating(op) || ast.is_checked(op) {
     return typeinfo.unchecked();
   }
-  return integer_result(op, t);
+  integer_result(op, t)
 }
 
 pub function checked_present(): i32 {
-  return ssa.SEM_CHECKED_PRESENT;
+  ssa.SEM_CHECKED_PRESENT
 }
 
 pub function checked_value(): i32 {
-  return ssa.SEM_CHECKED_VALUE;
+  ssa.SEM_CHECKED_VALUE
 }
 
 function checked_scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3491,7 +3491,7 @@ function checked_scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): s
   } else if !is_bool(f.values[ins.args[2]]) || !semtypes.equal(left, result) {
     return "checked payload result type";
   }
-  return "";
+  ""
 }
 
 function integer_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
@@ -3504,7 +3504,7 @@ function integer_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 function float_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
@@ -3514,7 +3514,7 @@ function float_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 function string_result(op: ast.Operator): typeinfo.Type {
@@ -3524,14 +3524,14 @@ function string_result(op: ast.Operator): typeinfo.Type {
   if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 function lanes_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   if ast.is_float_operator(op) {
     return t;
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 pub function unary_result(op: ast.UnaryOperator, operand: typeinfo.Type): typeinfo.Type {
@@ -3541,7 +3541,7 @@ pub function unary_result(op: ast.UnaryOperator, operand: typeinfo.Type): typein
   if op == ast.NotOp && is_bool(operand) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
-  return typeinfo.unchecked();
+  typeinfo.unchecked()
 }
 
 function binary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3555,25 +3555,25 @@ function binary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !semtypes.concrete(want, false) || !semtypes.equal(want, result) {
     return "binary operator contract";
   }
-  return "";
+  ""
 }
 
 function converts_as_integer(t: typeinfo.Type): bool {
-  return is_integer(t) || is_char(t);
+  is_integer(t) || is_char(t)
 }
 
 // A boolean is one bit of a word of 64 bits, which a packed field reads and
 // writes. The source has no such cast.
 function bit_of_word(from: typeinfo.Type, to: typeinfo.Type): bool {
-  return is_bool(from) && is_wide(to) || is_wide(from) && is_bool(to);
+  is_bool(from) && is_wide(to) || is_wide(from) && is_bool(to)
 }
 
 function reinterprets(from: typeinfo.Type, to: typeinfo.Type): bool {
-  return is_usize(from) && reference(to) || reference(from) && is_usize(to);
+  is_usize(from) && reference(to) || reference(from) && is_usize(to)
 }
 
 pub function cast_ascribes(to: typeinfo.Type): bool {
-  return !converts_as_integer(to) && !is_float(to);
+  !converts_as_integer(to) && !is_float(to)
 }
 
 pub function lends_handle(from: typeinfo.Type, to: typeinfo.Type): bool {
@@ -3582,14 +3582,14 @@ pub function lends_handle(from: typeinfo.Type, to: typeinfo.Type): bool {
       return th.borrowed && !fh.borrowed && th.resource == fh.resource;
     }
   }
-  return false;
+  false
 }
 
 function casts_descriptor(from: typeinfo.Type, to: typeinfo.Type): bool {
   if semtypes.is_socket(from) {
     return is_u64(to);
   }
-  return semtypes.is_fd_handle(from) && is_i32(to) || is_u64(from) && semtypes.is_socket(to);
+  semtypes.is_fd_handle(from) && is_i32(to) || is_u64(from) && semtypes.is_socket(to)
 }
 
 pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): bool {
@@ -3620,7 +3620,7 @@ pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): bool {
   if is_float(from) {
     return is_integer(to);
   }
-  return false;
+  false
 }
 
 function cast_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3633,7 +3633,7 @@ function cast_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !cast_admits(f.values[ins.args[0]], result) {
     return "cast operand type";
   }
-  return "";
+  ""
 }
 
 function unary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3647,22 +3647,22 @@ function unary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !semtypes.concrete(want, false) || !semtypes.equal(want, result) {
     return "unary operator contract";
   }
-  return "";
+  ""
 }
 
 // The mark in `imm` of an operation that takes a field out of a shared word,
 // or puts one in. The read of the field is one instruction for a count of
 // the size of a body.
 pub function field_step(): i32 {
-  return 1;
+  1
 }
 
 pub function is_field_step(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssa.BINARY || ins.kind_tag == cast()) && ins.imm == field_step();
+  (ins.kind_tag == ssa.BINARY || ins.kind_tag == cast()) && ins.imm == field_step()
 }
 
 pub function scalar_op(kind: i32): bool {
-  return kind == 9 || kind == 10 || kind == cast();
+  kind == 9 || kind == 10 || kind == cast()
 }
 
 function scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3672,12 +3672,12 @@ function scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.kind_tag == ssa.UNARY {
     return unary_error(ins, f, result);
   }
-  return cast_error(ins, f, result);
+  cast_error(ins, f, result)
 }
 
 function is_aggregate_op(kind: i32): bool {
-  return kind == array_new() || kind == bytes_new() || kind == array_reserve() || kind == array_zero() || kind == tuple_new() || kind == array_get()
-    || kind == tuple_get() || kind == record_new() || kind == record_get();
+  kind == array_new() || kind == bytes_new() || kind == array_reserve() || kind == array_zero() || kind == tuple_new() || kind == array_get()
+    || kind == tuple_get() || kind == record_new() || kind == record_get()
 }
 
 function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3706,7 +3706,7 @@ function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if kind == record_new() {
     return record_construction_error(ins, f, result);
   }
-  return record_projection_error(ins, f, result);
+  record_projection_error(ins, f, result)
 }
 
 function composite_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3732,7 +3732,7 @@ function composite_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if is_hole_op(kind) {
     return hole_error(ins, f, result);
   }
-  return "unsupported semantic operation";
+  "unsupported semantic operation"
 }
 
 function hole_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3745,7 +3745,7 @@ function hole_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if !is_usize(result) || !record_laid(f, f.values[ins.args[0]]) {
     return "hole address type";
   }
-  return "";
+  ""
 }
 
 function hole_fill_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3760,20 +3760,20 @@ function hole_fill_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
       return "hole fill index";
     }
   }
-  return "";
+  ""
 }
 
 function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): bool {
   if ins.args.len() == 4 && !semtypes.equal(f.values[ins.args[3]], i32_type()) {
     return false;
   }
-  return record_laid(f, result) && is_usize(f.values[ins.args[1]])
-    && semtypes.equal(f.values[ins.args[0]], result) && semtypes.equal(f.values[ins.args[2]], result);
+  record_laid(f, result) && is_usize(f.values[ins.args[1]])
+    && semtypes.equal(f.values[ins.args[0]], result) && semtypes.equal(f.values[ins.args[2]], result)
 }
 
 function record_laid(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums.list[at].layout == semrecords.OwnVariants;
+  at >= 0 && f.enums.list[at].layout == semrecords.OwnVariants
 }
 
 function holds_own_type(f: Func, t: typeinfo.Type, index: i32): bool {
@@ -3786,7 +3786,7 @@ function holds_own_type(f: Func, t: typeinfo.Type, index: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function zero_error(ins: ssa.SInst, result: typeinfo.Type): string {
@@ -3796,7 +3796,7 @@ function zero_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if !semtypes.concrete(result, true) {
     return "zero type";
   }
-  return "";
+  ""
 }
 
 function instruction_error(ins: ssa.SInst, f: Func): string {
@@ -3823,7 +3823,7 @@ function instruction_error(ins: ssa.SInst, f: Func): string {
   if kind == ssa.LINE {
     return line_error(ins, result);
   }
-  return composite_error(ins, f, result);
+  composite_error(ins, f, result)
 }
 
 function line_error(ins: ssa.SInst, result: typeinfo.Type): string {
@@ -3833,7 +3833,7 @@ function line_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if !typeinfo.is_void(result) {
     return "line mark type";
   }
-  return "";
+  ""
 }
 
 function func_shape_error(fn: typeinfo.TypeFunc): string {
@@ -3848,7 +3848,7 @@ function func_shape_error(fn: typeinfo.TypeFunc): string {
   if !typeinfo.is_void(fn.ret_type) && !signature_slot(fn.ret_type) {
     return "function signature slot";
   }
-  return "";
+  ""
 }
 
 function signature_slot(t: typeinfo.Type): bool {
@@ -3858,7 +3858,7 @@ function signature_slot(t: typeinfo.Type): bool {
   if nests_func(t) {
     return false;
   }
-  return semtypes.concrete(t, false);
+  semtypes.concrete(t, false)
 }
 
 pub function nests_func(t: typeinfo.Type): bool {
@@ -3875,11 +3875,11 @@ pub function nests_func(t: typeinfo.Type): bool {
   if let typeinfo.TypeMap(m) = t {
     return holds_func(m.key) || nests_func(m.value);
   }
-  return false;
+  false
 }
 
 function holds_func(t: typeinfo.Type): bool {
-  return is_func(t) || nests_func(t);
+  is_func(t) || nests_func(t)
 }
 
 function type_placement_error(t: typeinfo.Type): string {
@@ -3889,7 +3889,7 @@ function type_placement_error(t: typeinfo.Type): string {
   if nests_func(t) {
     return "function value is not an element";
   }
-  return "";
+  ""
 }
 
 function field_placement_error(f: Func): string {
@@ -3903,7 +3903,7 @@ function field_placement_error(f: Func): string {
       return "function value is not a field";
     }
   }
-  return "";
+  ""
 }
 
 function placement_error(f: Func): string {
@@ -3932,7 +3932,7 @@ function placement_error(f: Func): string {
   if f.schema_checked {
     return "";
   }
-  return field_placement_error(f);
+  field_placement_error(f)
 }
 
 function dimension_error(f: Func): string {
@@ -3942,11 +3942,11 @@ function dimension_error(f: Func): string {
   if f.graph.takes_env {
     return "closure contract not available";
   }
-  return "";
+  ""
 }
 
 function shape_error(f: Func): string {
-  return dimension_error(f);
+  dimension_error(f)
 }
 
 // The dominator tree of f, taken from a when its verifier checked the graph.
@@ -3954,7 +3954,7 @@ pub function dominators(f: Func, a: Analysis): ssadeps.Dom {
   if a.facts.checked {
     return a.facts.dom;
   }
-  return ssadeps.dominates(f.graph);
+  ssadeps.dominates(f.graph)
 }
 
 function schema_error(f: Func, g: ssadeps.Facts): string {
@@ -3982,7 +3982,7 @@ function schema_error(f: Func, g: ssadeps.Facts): string {
   if !ssadeps.verifying(g) || f.schema_checked {
     return "";
   }
-  return semrecords.verify(f.records, f.enums);
+  semrecords.verify(f.records, f.enums)
 }
 
 function contracts_error(calls: Calls): string {
@@ -4012,7 +4012,7 @@ function contracts_error(calls: Calls): string {
       return "unresolved call result type";
     }
   }
-  return "";
+  ""
 }
 
 function terminator_error(b: ssa.SBlock, f: Func): string {
@@ -4028,7 +4028,7 @@ function terminator_error(b: ssa.SBlock, f: Func): string {
   if b.term.kind_tag == ssa.BrIfTerm && !is_bool(f.values[b.term.cond]) {
     return "condition type";
   }
-  return "";
+  ""
 }
 
 function operations_error(f: Func, facts: ssadeps.Facts): string {
@@ -4051,7 +4051,7 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
   if seen_params != f.params.len() {
     return "missing parameter definition";
   }
-  return guard_error(f, facts);
+  guard_error(f, facts)
 }
 
 struct ViewSources { params: i32[], escapes: bool, pending: bool, seen: bool[], escape_kind: i32 }
@@ -4066,11 +4066,11 @@ function owned_escape_kind(kind: i32, t: typeinfo.Type): i32 {
   if holds_text(t) {
     return 2;
   }
-  return 1;
+  1
 }
 
 function holds_text(t: typeinfo.Type): bool {
-  return is_text(t) || typeinfo.any_child(t, holds_text);
+  is_text(t) || typeinfo.any_child(t, holds_text)
 }
 
 function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: string[], v: i32, kind: i32, acc: ViewSources): ViewSources {
@@ -4146,7 +4146,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
     }
     return out;
   }
-  return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
+  ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) }
 }
 
 pub struct ResultAnchor { escapes: bool, pending: bool, params: i32[], escape_kind: i32 }
@@ -4160,7 +4160,7 @@ pub function result_anchor(f: Func, anchors: Anchor[], names: string[]): ResultA
       acc = view_sources(f, defs, anchors, names, b.term.value, 0, acc);
     }
   }
-  return ResultAnchor { escapes: acc.escapes, pending: !acc.escapes && acc.pending, params: acc.params, escape_kind: acc.escape_kind };
+  ResultAnchor { escapes: acc.escapes, pending: !acc.escapes && acc.pending, params: acc.params, escape_kind: acc.escape_kind }
 }
 
 function sole_successor(f: Func, at: i32[], target: i32, from: i32): i32 {
@@ -4172,7 +4172,7 @@ function sole_successor(f: Func, at: i32[], target: i32, from: i32): i32 {
   if succ.preds.len() != 1 || succ.preds[0] != from {
     return -1;
   }
-  return i;
+  i
 }
 
 struct Known { held: string[], gone: string[] }
@@ -4196,11 +4196,11 @@ function settled(f: Func, value: i32, bi: i32, g: Guards): Known {
       gone = gone.append(test.str);
     }
   }
-  return Known { held: held, gone: gone };
+  Known { held: held, gone: gone }
 }
 
 function settled_ways(f: Func, value: i32, g: Guards): Known[] {
-  return flowed(f, value, g, g.at[f.graph.entry], Known { held: [], gone: [] });
+  flowed(f, value, g, g.at[f.graph.entry], Known { held: [], gone: [] })
 }
 
 // What holds of `value` in each block that the block at position `start`
@@ -4231,7 +4231,7 @@ function flowed(f: Func, value: i32, g: Guards, start: i32, seed: Known): Known[
       }
     }
   }
-  return known;
+  known
 }
 
 struct Met { any: bool, known: Known }
@@ -4252,7 +4252,7 @@ function met_at(f: Func, value: i32, g: Guards, known: Known[], seen: bool[], i:
       }
     }
   }
-  return met;
+  met
 }
 
 function edge_known(f: Func, value: i32, g: Guards, pi: i32, known: Known, target: i32): Known {
@@ -4268,7 +4268,7 @@ function edge_known(f: Func, value: i32, g: Guards, pi: i32, known: Known, targe
   if target == term.f && !util.has_str(known.gone, name) {
     return Known { ...known, gone: known.gone.append(name) };
   }
-  return known;
+  known
 }
 
 function value_test(g: Guards, term: ssa.STerm, value: i32): i32 {
@@ -4282,7 +4282,7 @@ function value_test(g: Guards, term: ssa.STerm, value: i32): i32 {
   if test.args[0] != value && twin_of(g, test.args[0]) != twin_of(g, value) {
     return -1;
   }
-  return term.cond;
+  term.cond
 }
 
 function common(a: string[], b: string[]): string[] {
@@ -4292,12 +4292,12 @@ function common(a: string[], b: string[]): string[] {
       out = out.append(n);
     }
   }
-  return out;
+  out
 }
 
 function same_known(a: Known, b: Known): bool {
-  return a.held.len() == b.held.len() && a.gone.len() == b.gone.len() && common(a.held, b.held).len() == a.held.len()
-    && common(a.gone, b.gone).len() == a.gone.len();
+  a.held.len() == b.held.len() && a.gone.len() == b.gone.len() && common(a.held, b.held).len() == a.held.len()
+    && common(a.gone, b.gone).len() == a.gone.len()
 }
 
 // tests holds the blocks that test the variant of a value, by the twin of the
@@ -4309,7 +4309,7 @@ function twins(defs: ssa.SInst[]): i32[] {
   for v in 0..defs.len() {
     t = twin_into(defs, t, v);
   }
-  return t.same;
+  t.same
 }
 
 // `heads` has the last read of each bucket, and `next` the read before each
@@ -4317,7 +4317,7 @@ function twins(defs: ssa.SInst[]): i32[] {
 struct Twins { same: i32[], heads: i32[], next: i32[] }
 
 function twin_bucket(d: ssa.SInst, parent: i32, buckets: i32): i32 {
-  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1;
+  (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1
 }
 
 function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
@@ -4338,13 +4338,13 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
     }
     k = t.next[k];
   }
-  return Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) };
+  Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) }
 }
 
 // Two indices are the same when they are one value, equal constants, or the
 // same arithmetic on such values.
 pub function same_index(defs: ssa.SInst[], x: i32, y: i32): bool {
-  return same_sum(defs, x, y, 0);
+  same_sum(defs, x, y, 0)
 }
 
 function same_sum(defs: ssa.SInst[], x: i32, y: i32, depth: i32): bool {
@@ -4362,7 +4362,7 @@ function same_sum(defs: ssa.SInst[], x: i32, y: i32, depth: i32): bool {
   if a.kind_tag == ssa.BINARY && a.op == b.op && a.ir_kind == b.ir_kind && a.args.len() == 2 && b.args.len() == 2 && depth < 4 {
     return same_sum(defs, a.args[0], b.args[0], depth + 1) && same_sum(defs, a.args[1], b.args[1], depth + 1);
   }
-  return a.kind_tag == ssa.CONST_INT;
+  a.kind_tag == ssa.CONST_INT
 }
 
 // A checked read and a proven read of one element read the same value.
@@ -4370,7 +4370,7 @@ function twin_imm(d: ssa.SInst): i32 {
   if d.kind_tag == array_get() && (d.imm == 1 || d.imm == below_proven()) {
     return 0;
   }
-  return d.imm;
+  d.imm
 }
 
 function twin_arity(kind: i32): i32 {
@@ -4380,14 +4380,14 @@ function twin_arity(kind: i32): i32 {
   if kind == array_get() {
     return 2;
   }
-  return 0;
+  0
 }
 
 function twin_of(g: Guards, v: i32): i32 {
   if v >= 0 && v < g.same.len() {
     return g.same[v];
   }
-  return v;
+  v
 }
 
 function guards_of(f: Func, facts: ssadeps.Facts): Guards {
@@ -4413,7 +4413,7 @@ function guards_of(f: Func, facts: ssadeps.Facts): Guards {
     return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: same };
   }
   let at = ssa.block_positions(f.graph);
-  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: same };
+  Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: same }
 }
 
 function has_guarded_projection(f: Func): bool {
@@ -4424,7 +4424,7 @@ function has_guarded_projection(f: Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
@@ -4438,7 +4438,7 @@ function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
     return true;
   }
   let joined = joined_ways(f, ins.args[0], g, 3);
-  return joined.len() > 0 && guarded_by(f, ins, joined[bi]);
+  joined.len() > 0 && guarded_by(f, ins, joined[bi])
 }
 
 // A block that dominates the block at `bi`, or that block, is entered only
@@ -4467,7 +4467,7 @@ function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
     }
     at = up;
   }
-  return false;
+  false
 }
 
 // A value read through a phi holds a variant when, on each edge into the
@@ -4513,7 +4513,7 @@ function joined_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
       met = Met { any: true, known: out };
     }
   }
-  return flowed(f, value, g, at, met.known);
+  flowed(f, value, g, at, met.known)
 }
 
 // The first phi in the reads that make `value`, or -1.
@@ -4534,7 +4534,7 @@ function read_phi(g: Guards, value: i32): i32 {
       return m;
     }
   }
-  return -1;
+  -1
 }
 
 // The edge from the block at position `pred` into the block at position
@@ -4574,7 +4574,7 @@ function incoming(e: Edge, value: i32): i32 {
       return u;
     }
   }
-  return -1;
+  -1
 }
 
 // The position of the block that defines each value, or -1.
@@ -4587,7 +4587,7 @@ function value_homes(f: Func, n: i32): i32[] {
       }
     }
   }
-  return homes;
+  homes
 }
 
 function known_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
@@ -4600,7 +4600,7 @@ function known_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
   for i in 0..ways.len() {
     out = out.append(Known { held: union_str(ways[i].held, joined[i].held), gone: union_str(ways[i].gone, joined[i].gone) });
   }
-  return out;
+  out
 }
 
 function union_str(a: string[], b: string[]): string[] {
@@ -4610,7 +4610,7 @@ function union_str(a: string[], b: string[]): string[] {
       out = out.append(n);
     }
   }
-  return out;
+  out
 }
 
 function guarded_by(f: Func, ins: ssa.SInst, known: Known): bool {
@@ -4643,7 +4643,7 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // facts is unchecked when the verifier is off, and then the graph maps are built here.
@@ -4662,33 +4662,33 @@ function guard_error(f: Func, facts: ssadeps.Facts): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function projects(kind: i32): bool {
-  return kind == ssa.COPY || kind == array_get() || kind == tuple_get() || kind == record_get()
+  kind == ssa.COPY || kind == array_get() || kind == tuple_get() || kind == record_get()
     || kind == variant_get() || kind == variant_up() || kind == variant_as()
-    || kind == slice() || kind == arr_slice() || kind == str_as() || kind == array_lend() || kind == str_byte_view() || kind == dyn_up() || kind == dyn_as();
+    || kind == slice() || kind == arr_slice() || kind == str_as() || kind == array_lend() || kind == str_byte_view() || kind == dyn_up() || kind == dyn_as()
 }
 
 function borrows_storage(ins: ssa.SInst, f: Func): bool {
   if ins.kind_tag != cast() {
     return false;
   }
-  return reference(f.values[ins.args[0]]) && is_usize(f.values[ins.result]);
+  reference(f.values[ins.args[0]]) && is_usize(f.values[ins.result])
 }
 
 // Whether a value of `t` that a function reads from a box needs the box to
 // stay. The index of a variant is a copy, so it does not.
 function borrows_box(f: Func, t: typeinfo.Type): bool {
-  return semtypes.needs_anchor(t) && !immediate_enum(f, t);
+  semtypes.needs_anchor(t) && !immediate_enum(f, t)
 }
 
 // These projections borrow stored values from an immutable container.
 // Their source retains the projected storage across a control-flow join.
 function stored_projection(kind: i32): bool {
-  return kind == ssa.COPY || kind == record_get() || kind == tuple_get() || kind == array_get()
-    || kind == variant_get() || kind == variant_up() || kind == variant_as();
+  kind == ssa.COPY || kind == record_get() || kind == tuple_get() || kind == array_get()
+    || kind == variant_get() || kind == variant_up() || kind == variant_as()
 }
 
 function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
@@ -4748,7 +4748,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
     }
     roots = union_into(roots, bytes_roots(f, defs, a, next));
   }
-  return roots;
+  roots
 }
 
 // A phi that walks down a borrowed parameter, as a loop does, has the roots
@@ -4768,7 +4768,7 @@ function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
       return [v];
     }
   }
-  return roots;
+  roots
 }
 
 function map_read_sources(d: ssa.SInst): i32[] {
@@ -4778,12 +4778,12 @@ function map_read_sources(d: ssa.SInst): i32[] {
   if (d.kind_tag == map_get() || d.kind_tag == map_values()) && d.args.len() > 0 {
     return [d.args[0]];
   }
-  return [];
+  []
 }
 
 // A reserved array holds no element, so it holds no view.
 function settled_viewless(d: ssa.SInst): bool {
-  return d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve();
+  d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve()
 }
 
 function union_into(own out: i32[], more: i32[]): i32[] {
@@ -4792,7 +4792,7 @@ function union_into(own out: i32[], more: i32[]): i32[] {
       out = out.append(m);
     }
   }
-  return out;
+  out
 }
 
 function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
@@ -4819,12 +4819,12 @@ function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function gathers_views(kind: i32): bool {
-  return kind == ssa.PHI || kind == tuple_new() || kind == record_new() || kind == variant_new() || kind == array_new()
-    || kind == append() || kind == with() || kind == map_new() || kind == map_insert() || kind == dyn_box();
+  kind == ssa.PHI || kind == tuple_new() || kind == record_new() || kind == variant_new() || kind == array_new()
+    || kind == append() || kind == with() || kind == map_new() || kind == map_insert() || kind == dyn_box()
 }
 
 function view_roots(f: Func, parents: i32[][]): i32[][] {
@@ -4847,7 +4847,7 @@ function view_roots(f: Func, parents: i32[][]): i32[][] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The value that holds the storage a raw address points into: the argument
@@ -4867,7 +4867,7 @@ function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 function borrow_parents(f: Func): i32[][] {
@@ -4911,7 +4911,7 @@ function borrow_parents(f: Func): i32[][] {
       }
     }
   }
-  return view_roots(f, parents);
+  view_roots(f, parents)
 }
 
 // The values that a view result of `ins` can view, when the call does not
@@ -4937,7 +4937,7 @@ function unnamed_view_sources(f: Func, ins: ssa.SInst): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Implicit drops can invoke user finalizers through contained values. Only a
@@ -4962,7 +4962,7 @@ function cell_read_has_drop_hazard(f: Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function any_cell_writer(rows: Finalizer[]): bool {
@@ -4971,11 +4971,11 @@ function any_cell_writer(rows: Finalizer[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function finalized_type(r: Finalizer): typeinfo.Type {
-  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: r.receiver, args: [] });
+  typeinfo.TypeStruct(typeinfo.TypeStruct { name: r.receiver, args: [] })
 }
 
 // mark_cell_writers sets writes on each finalizer whose drop can write a
@@ -4994,7 +4994,7 @@ pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: bool[], nam
     // The row of a `@secret` struct with no finalizer names no function, and its wipe writes no cell.
     out = out.append(Finalizer { ...r, writes: r.symbol != "" && row_writes(w, ix.find(r.symbol)) });
   }
-  return out;
+  out
 }
 
 // The functions that a finalizer drop can reach. Each has the rows that it
@@ -5003,14 +5003,14 @@ pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: bool[], nam
 struct Writers { members: i32[], slot: i32[], callees: i32[][], held: i32[][], writes: bool[] }
 
 function row_writes(w: Writers, at: i32): bool {
-  return at < 0 || w.writes[w.slot[at]];
+  at < 0 || w.writes[w.slot[at]]
 }
 
 function with_member(own w: Writers, at: i32): Writers {
   if at < 0 || w.slot[at] >= 0 {
     return w;
   }
-  return Writers { ...w, members: w.members.append(at), slot: w.slot.with(at, w.members.len()) };
+  Writers { ...w, members: w.members.append(at), slot: w.slot.with(at, w.members.len()) }
 }
 
 function writer_graph(rows: Finalizer[], funcs: Func[], ok: bool[], ix: util.NameIndex): Writers {
@@ -5027,7 +5027,7 @@ function writer_graph(rows: Finalizer[], funcs: Func[], ok: bool[], ix: util.Nam
     }
     done = upto;
   }
-  return w;
+  w
 }
 
 // with_edges adds the edges of row i, and each row they reach, to w.
@@ -5045,7 +5045,7 @@ function with_edges(own w: Writers, funcs: Func[], ok: bool[], ix: util.NameInde
   for r in drops {
     w = with_member(w, ix.find(rows[r].symbol));
   }
-  return Writers { ...w, callees: w.callees.append(next), held: w.held.append(drops), writes: w.writes.append(own_write) };
+  Writers { ...w, callees: w.callees.append(next), held: w.held.append(drops), writes: w.writes.append(own_write) }
 }
 
 function settled_writers(own w: Writers, rows: Finalizer[], ix: util.NameIndex): Writers {
@@ -5059,7 +5059,7 @@ function settled_writers(own w: Writers, rows: Finalizer[], ix: util.NameIndex):
       }
     }
   }
-  return w;
+  w
 }
 
 function writes_through(w: Writers, k: i32, rows: Finalizer[], ix: util.NameIndex): bool {
@@ -5073,7 +5073,7 @@ function writes_through(w: Writers, k: i32, rows: Finalizer[], ix: util.NameInde
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A body writes a cell itself through one of its instructions
@@ -5089,7 +5089,7 @@ function writes_cell_itself(funcs: Func[], ok: bool[], ix: util.NameIndex, i: i3
       }
     }
   }
-  return false;
+  false
 }
 
 // These instructions can write a cell: a cell write, an indirect call and a
@@ -5110,11 +5110,11 @@ function inst_writes_cell(f: Func, ins: ssa.SInst, ok: bool[], ix: util.NameInde
   if at >= 0 {
     return !ok[at];
   }
-  return passes_code(f, ins.args);
+  passes_code(f, ins.args)
 }
 
 function writing_kind(k: i32): bool {
-  return k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_slot() || k == map_delete();
+  k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_slot() || k == map_delete()
 }
 
 function unknown_arm(name: string, ok: bool[], ix: util.NameIndex): bool {
@@ -5124,7 +5124,7 @@ function unknown_arm(name: string, ok: bool[], ix: util.NameIndex): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function passes_code(f: Func, args: i32[]): bool {
@@ -5157,7 +5157,7 @@ function passes_code(f: Func, args: i32[]): bool {
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 // The rows of the functions that f calls by name, dyn arms included.
@@ -5180,7 +5180,7 @@ function called_rows(f: Func, ix: util.NameIndex): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The finalizers whose receiver a reference value of f can hold, so that a
@@ -5203,7 +5203,7 @@ function held_finalizers(f: Func, rows: Finalizer[]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // A cell read borrows only before explicit writes and calls, and without
@@ -5234,15 +5234,15 @@ pub function cell_borrows(f: Func): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function cell_borrowed(cells: bool[], v: i32): bool {
-  return v >= 0 && v < cells.len() && cells[v];
+  v >= 0 && v < cells.len() && cells[v]
 }
 
 function replaces_cell(kind: i32): bool {
-  return kind == call() || kind == call_value() || kind == cell_set();
+  kind == call() || kind == call_value() || kind == cell_set()
 }
 
 // The position of the first write or call in b after pos, or the block's
@@ -5253,7 +5253,7 @@ function hazard_after(b: ssa.SBlock, pos: i32): i32 {
       return q;
     }
   }
-  return b.insts.len();
+  b.insts.len()
 }
 
 // The read at (ri, rpos) and every projection off it. A projection of a
@@ -5272,7 +5272,7 @@ function projections_off(g: ssa.SFunc, v: i32): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The blocks a borrow may reach from the read's block: each is entered from
@@ -5295,7 +5295,7 @@ function quiet_region(g: ssa.SFunc, at: i32[], own limit: i32[], bi: i32): i32[]
     limit = limit.with(si, hazard_after(g.blocks[si], -1));
     limit = quiet_region(g, at, limit, si);
   }
-  return limit;
+  limit
 }
 
 function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): bool {
@@ -5334,7 +5334,7 @@ function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 struct Closure { ok: bool, dependencies: i32[][] }
@@ -5381,7 +5381,7 @@ function closure(parents: i32[][]): Closure {
     }
     v += 1;
   }
-  return Closure { ok: true, dependencies: derived };
+  Closure { ok: true, dependencies: derived }
 }
 
 function chain_of(ps: i32[], derived: i32[][]): i32[] {
@@ -5399,11 +5399,11 @@ function chain_of(ps: i32[], derived: i32[][]): i32[] {
     }
     out = union_into(out, derived[p]);
   }
-  return out;
+  out
 }
 
 function analyze_parents(f: Func, parents: i32[][], g: ssadeps.Facts): Analysis {
-  return analyze_uses(f, parents, g, uses_of(f));
+  analyze_uses(f, parents, g, uses_of(f))
 }
 
 function analyze_uses(f: Func, parents: i32[][], g: ssadeps.Facts, uses: Uses): Analysis {
@@ -5415,7 +5415,7 @@ function analyze_uses(f: Func, parents: i32[][], g: ssadeps.Facts, uses: Uses): 
   if !flow.ok {
     return failed(flow.why);
   }
-  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses, anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends(), lent: [], lent_parts: [], joined: [] };
+  Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses, anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends(), lent: [], lent_parts: [], joined: [] }
 }
 
 pub function called_names(f: Func): string[] {
@@ -5427,7 +5427,7 @@ pub function called_names(f: Func): string[] {
       }
     }
   }
-  return out.names;
+  out.names
 }
 
 pub function analyze(f: Func): Analysis {
@@ -5450,7 +5450,7 @@ pub function analyze(f: Func): Analysis {
   if why != "" {
     return failed(why);
   }
-  return analyze_parents(f, borrow_parents(f), g);
+  analyze_parents(f, borrow_parents(f), g)
 }
 
 // For each function of the module, by name, the parameter that its result is
@@ -5464,7 +5464,7 @@ pub struct Lenders { rows: util.NameIndex, params: i32[], slots: i32[][] }
 
 pub function no_lenders(): Lenders {
   let none: string[] = [];
-  return Lenders { rows: util.name_index(none), params: [], slots: [] };
+  Lenders { rows: util.name_index(none), params: [], slots: [] }
 }
 
 // The parameter that the function at row k lends its result from, or -1.
@@ -5472,7 +5472,7 @@ pub function lent_at(t: Lenders, k: i32): i32 {
   if k < 0 || k >= t.params.len() {
     return -1;
   }
-  return t.params[k];
+  t.params[k]
 }
 
 pub function lent_param(t: Lenders, name: string): i32 {
@@ -5480,7 +5480,7 @@ pub function lent_param(t: Lenders, name: string): i32 {
   if row < 0 || row >= t.params.len() {
     return -1;
   }
-  return t.params[row];
+  t.params[row]
 }
 
 // The argument that the call `ins` lends its result from, or -1.
@@ -5492,7 +5492,7 @@ pub function lent_arg(t: Lenders, ins: ssa.SInst): i32 {
   if k < 0 || k >= ins.args.len() {
     return -1;
   }
-  return ins.args[k];
+  ins.args[k]
 }
 
 // a with each result of a call that lends a part of that call's argument.
@@ -5523,7 +5523,7 @@ pub function with_lent_parents(f: Func, a: Analysis, t: Lenders): Analysis {
   if !changed {
     return Analysis { ...a, lent: lent, lent_parts: parts };
   }
-  return Analysis { ...analyze_uses(f, parents, a.facts, a.uses), lends: a.lends, lent: lent, lent_parts: parts, joined: a.joined };
+  Analysis { ...analyze_uses(f, parents, a.facts, a.uses), lends: a.lends, lent: lent, lent_parts: parts, joined: a.joined }
 }
 
 pub function lent_row_slots(t: Lenders, name: string): i32[] {
@@ -5531,13 +5531,13 @@ pub function lent_row_slots(t: Lenders, name: string): i32[] {
   if row < 0 || row >= t.slots.len() {
     return [-1];
   }
-  return t.slots[row];
+  t.slots[row]
 }
 
 // Whether the lent result p is a part of root that can be a part of root's
 // slot `slot`.
 pub function lent_part_of(a: Analysis, p: LentPart, root: i32, slot: i32): bool {
-  return lent_of(a, p.value) == root && (util.has_i32(p.slots, -1) || util.has_i32(p.slots, slot));
+  lent_of(a, p.value) == root && (util.has_i32(p.slots, -1) || util.has_i32(p.slots, slot))
 }
 
 // The argument that v is the lent result of, or -1.
@@ -5545,19 +5545,19 @@ pub function lent_of(a: Analysis, v: i32): i32 {
   if v < 0 || v >= a.lent.len() {
     return -1;
   }
-  return a.lent[v];
+  a.lent[v]
 }
 
 pub function view_copy(first: i32, v: i32): ssa.SInst[] {
-  return [
+  [
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_STR, result: first, args: [], imm: 0, str: "", counted: false },
     ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: first + 1, args: [v, first], imm: 0, str: "", counted: false },
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: str_as(), result: first + 2, args: [first + 1], imm: 0, str: "", counted: false },
-  ];
+  ]
 }
 
 pub function view_copy_types(): typeinfo.Type[] {
-  return [typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 1 })];
+  [typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 1 })]
 }
 
 pub struct MergeCopy { at: i32, edge: bool, consumer: i32, slot: i32, value: i32 }
@@ -5596,7 +5596,7 @@ pub function with_merge_copies(f: Func, copies: MergeCopy[]): Func {
     }
     blocks = blocks.append(ssa.SBlock { ...blk, insts: insts, preds: preds });
   }
-  return Func { ...f, values: s.values, calls: with_copy_contracts(f.calls, s.helpers), graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: s.values.len() } };
+  Func { ...f, values: s.values, calls: with_copy_contracts(f.calls, s.helpers), graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: s.values.len() } }
 }
 
 function moved_preds(g: ssa.SFunc, preds: i32[], last: i32[]): i32[] {
@@ -5614,7 +5614,7 @@ function moved_preds(g: ssa.SFunc, preds: i32[], last: i32[]): i32[] {
       out = out.append(p);
     }
   }
-  return out;
+  out
 }
 
 struct Made { s: CopySplice, made: i32[] }
@@ -5628,7 +5628,7 @@ function copies_at(f: Func, s: CopySplice, made: i32[], copies: MergeCopy[], at:
       made = made.with(ci, r.value);
     }
   }
-  return Made { s: s, made: made };
+  Made { s: s, made: made }
 }
 
 function with_copied_operands(ins: ssa.SInst, copies: MergeCopy[], made: i32[]): ssa.SInst {
@@ -5638,7 +5638,7 @@ function with_copied_operands(ins: ssa.SInst, copies: MergeCopy[], made: i32[]):
       ins = ssa.SInst { ...ins, args: ins.args.with(c.slot, made[ci]) };
     }
   }
-  return ins;
+  ins
 }
 
 struct CopySplice { values: typeinfo.Type[], done: ssa.SBlock[], id: i32, preds: i32[], insts: ssa.SInst[], next_block: i32, unfold: bool, helpers: typeinfo.Type[] }
@@ -5648,33 +5648,33 @@ struct Copied { s: CopySplice, value: i32 }
 function sp_emit(s: CopySplice, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Copied {
   let v = s.values.len();
   let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
-  return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, value: v };
+  Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, value: v }
 }
 
 function sp_emit_binary(s: CopySplice, t: typeinfo.Type, args: i32[], op: ast.Operator): Copied {
   let v = s.values.len();
-  return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ssa.semantic_binary(v, args, 0, op)) }, value: v };
+  Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ssa.semantic_binary(v, args, 0, op)) }, value: v }
 }
 
 function sp_close(s: CopySplice, term: ssa.STerm): CopySplice {
   let b = ssa.SBlock { id: s.id, insts: s.insts, term: term, preds: s.preds };
-  return CopySplice { ...s, done: s.done.append(b), insts: [] };
+  CopySplice { ...s, done: s.done.append(b), insts: [] }
 }
 
 function sp_open(s: CopySplice, id: i32, preds: i32[]): CopySplice {
-  return CopySplice { ...s, id: id, preds: preds, insts: [] };
+  CopySplice { ...s, id: id, preds: preds, insts: [] }
 }
 
 function sp_blocks(s: CopySplice, n: i32): CopySplice {
-  return CopySplice { ...s, next_block: s.next_block + n };
+  CopySplice { ...s, next_block: s.next_block + n }
 }
 
 function boolean_type(): typeinfo.Type {
-  return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
+  typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })
 }
 
 function i32_type(): typeinfo.Type {
-  return typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
+  typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false })
 }
 
 pub function holds_view(f: Func, t: typeinfo.Type): bool {
@@ -5716,7 +5716,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): bool {
   if typeinfo.is_dyn(t) {
     return dyn_holds_view(f, t);
   }
-  return false;
+  false
 }
 
 function copy_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
@@ -5755,7 +5755,7 @@ function copy_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string 
       return why;
     }
   }
-  return "";
+  ""
 }
 
 function all_copyable(f: Func, ts: typeinfo.Type[], open: typeinfo.Type[]): string {
@@ -5765,7 +5765,7 @@ function all_copyable(f: Func, ts: typeinfo.Type[], open: typeinfo.Type[]): stri
       return why;
     }
   }
-  return "";
+  ""
 }
 
 function enum_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
@@ -5781,14 +5781,14 @@ function enum_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string 
       }
     }
   }
-  return "";
+  ""
 }
 
 function map_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   if !is_supported_map(t) || !retained_column(map_key(t)) || !retained_column(map_value(t)) {
     return "a map " + typeinfo.spelling(t) + " has a column no snapshot owns";
   }
-  return all_copyable(f, [map_key(t), map_value(t)], open);
+  all_copyable(f, [map_key(t), map_value(t)], open)
 }
 
 function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
@@ -5801,12 +5801,12 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
       return why;
     }
   }
-  return "";
+  ""
 }
 
 function dyn_holds_view(f: Func, t: typeinfo.Type): bool {
   let at = dyn_type_at(f.dyns, t);
-  return at >= 0 && f.dyns[at].views;
+  at >= 0 && f.dyns[at].views
 }
 
 function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -5818,7 +5818,7 @@ function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function shape_name(f: Func, c: typeinfo.Type): string {
@@ -5833,7 +5833,7 @@ function shape_name(f: Func, c: typeinfo.Type): string {
       return u.name;
     }
   }
-  return "";
+  ""
 }
 
 function deep_copy(f: Func, s: CopySplice, v: i32): Copied {
@@ -5872,7 +5872,7 @@ function deep_copy(f: Func, s: CopySplice, v: i32): Copied {
   if let typeinfo.TypeStruct(_) = t {
     return copy_record(f, s, v, t);
   }
-  return copy_enum(f, s, v, t);
+  copy_enum(f, s, v, t)
 }
 
 function copy_record(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -5884,7 +5884,7 @@ function copy_record(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, record_new(), t, parts, 0, "");
+  sp_emit(s, record_new(), t, parts, 0, "")
 }
 
 function copy_tuple(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elements: typeinfo.Type[]): Copied {
@@ -5895,7 +5895,7 @@ function copy_tuple(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elements: 
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, tuple_new(), t, parts, 0, "");
+  sp_emit(s, tuple_new(), t, parts, 0, "")
 }
 
 function copy_array(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elem: typeinfo.Type): Copied {
@@ -5910,7 +5910,7 @@ function copy_array(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elem: type
   if semtypes.lends_array(owned, t) {
     return sp_emit(copied.s, array_lend(), t, [copied.value], 0, "");
   }
-  return copied;
+  copied
 }
 
 function copy_map(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -5926,7 +5926,7 @@ function copy_map(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   let x = sp_emit(ck.s, array_get(), vt, [vals.value, l.i], 0, "");
   let cx = deep_copy(f, x.s, x.value);
   let acc1 = sp_emit(cx.s, map_insert(), t, [l.acc, ck.value, cx.value], 0, "");
-  return loop_leave(l, acc1.s, acc1.value);
+  loop_leave(l, acc1.s, acc1.value)
 }
 
 struct CopyLoop { s: CopySplice, pre: i32, head: i32, exit: i32, head_at: i32, i: i32, acc: i32, cond: i32, zero: i32, one: i32, n: i32, acc0: i32 }
@@ -5942,7 +5942,7 @@ function loop_enter(s: CopySplice, n: i32, acc0: i32, t: typeinfo.Type): CopyLoo
   s = sp_close(s, ssa.t_br(head));
   let head_at = s.done.len();
   s = sp_open(s, head + 1, [head]);
-  return CopyLoop { s: s, pre: pre, head: head, exit: head + 2, head_at: head_at, i: i, acc: i + 1, cond: i + 2, zero: zero.value, one: one.value, n: n, acc0: acc0 };
+  CopyLoop { s: s, pre: pre, head: head, exit: head + 2, head_at: head_at, i: i, acc: i + 1, cond: i + 2, zero: zero.value, one: one.value, n: n, acc0: acc0 }
 }
 
 function loop_leave(l: CopyLoop, s: CopySplice, acc1: i32): Copied {
@@ -5957,7 +5957,7 @@ function loop_leave(l: CopyLoop, s: CopySplice, acc1: i32): Copied {
   ] };
   s = CopySplice { ...s, done: inserted(s.done, l.head_at, header) };
   s = sp_open(s, l.exit, [l.head]);
-  return Copied { s: s, value: l.acc };
+  Copied { s: s, value: l.acc }
 }
 
 function inserted(blocks: ssa.SBlock[], at: i32, b: ssa.SBlock): ssa.SBlock[] {
@@ -5971,7 +5971,7 @@ function inserted(blocks: ssa.SBlock[], at: i32, b: ssa.SBlock): ssa.SBlock[] {
   if at >= blocks.len() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -6002,7 +6002,7 @@ function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   s = sp_open(s, join, froms);
   let out = s.values.len();
   let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "", counted: false };
-  return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
+  Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out }
 }
 
 function rebuilt_variant(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, variant: semrecords.Variant): Copied {
@@ -6013,7 +6013,7 @@ function rebuilt_variant(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, varia
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, variant_new(), t, parts, 0, variant.name);
+  sp_emit(s, variant_new(), t, parts, 0, variant.name)
 }
 
 function copy_dyn(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -6041,11 +6041,11 @@ function copy_dyn(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   s = sp_open(sp_close(kept.s, ssa.t_br(join)), join, froms);
   let out = s.values.len();
   let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "", counted: false };
-  return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
+  Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out }
 }
 
 pub function copy_helper(t: typeinfo.Type): string {
-  return "__fern_copy_" + type_key(t);
+  "__fern_copy_" + type_key(t)
 }
 
 pub function copy_helpers_called(f: Func): typeinfo.Type[] {
@@ -6055,7 +6055,7 @@ pub function copy_helpers_called(f: Func): typeinfo.Type[] {
       out = out.append(c.params[0]);
     }
   }
-  return out;
+  out
 }
 
 pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
@@ -6064,11 +6064,11 @@ pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
   let c = deep_copy(f, s, 0);
   s = sp_close(c.s, ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
   let graph = ssa.SFunc { name: copy_helper(t), nparams: 1, nvals: s.values.len(), blocks: s.done, entry: 0, takes_env: false };
-  return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts(no_calls(), s.helpers), envs: [] };
+  Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts(no_calls(), s.helpers), envs: [] }
 }
 
 function calls_helper(f: Func, s: CopySplice, t: typeinfo.Type): bool {
-  return !s.unfold && holds_itself(f, t);
+  !s.unfold && holds_itself(f, t)
 }
 
 function helper_call(s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -6076,7 +6076,7 @@ function helper_call(s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   if !has_type(helpers, t) {
     helpers = helpers.append(t);
   }
-  return sp_emit(CopySplice { ...s, helpers: helpers }, call(), t, [v], 0, copy_helper(t));
+  sp_emit(CopySplice { ...s, helpers: helpers }, call(), t, [v], 0, copy_helper(t))
 }
 
 function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
@@ -6084,7 +6084,7 @@ function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
   for t in helpers {
     out = out.with_contract(Contract { name: copy_helper(t), params: [t], modes: [passing.Borrow], result: t });
   }
-  return out;
+  out
 }
 
 pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): bool {
@@ -6093,14 +6093,14 @@ pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function holds_itself(f: Func, t: typeinfo.Type): bool {
   if !holds_view(f, t) || is_view(t) {
     return false;
   }
-  return reaches(f, copy_parts(f, t), t, [t]);
+  reaches(f, copy_parts(f, t), t, [t])
 }
 
 function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: typeinfo.Type[]): bool {
@@ -6114,18 +6114,18 @@ function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: t
       }
     }
   }
-  return false;
+  false
 }
 
 // A value of type `outer` can hold a count of a box of type `target`. A closure can hold any box.
 pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): bool {
-  return holds_type(f, outer, target, false, []).found;
+  holds_type(f, outer, target, false, []).found
 }
 
 // A value of type outer can reach a cell or a closure, through which code that only borrows the value can
 // change what it holds.
 pub function may_reach_cell(f: Func, outer: typeinfo.Type): bool {
-  return holds_type(f, outer, outer, true, []).found;
+  holds_type(f, outer, outer, true, []).found
 }
 
 // `seen` holds each type that the walk has entered. A type that the walk entered once does not hold the target.
@@ -6151,7 +6151,7 @@ function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: bool
     }
     seen = h.seen;
   }
-  return Holds { found: false, seen: seen };
+  Holds { found: false, seen: seen }
 }
 
 // The types that a value of type t holds directly.
@@ -6180,7 +6180,7 @@ function held_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   if typeinfo.has_fields(t) {
     parts = parts.concat(typeinfo.children(t));
   }
-  return parts;
+  parts
 }
 
 function copy_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -6206,7 +6206,7 @@ function copy_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
       out = out.append(fl.ty);
     }
   }
-  return out;
+  out
 }
 
 function variant_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -6219,7 +6219,7 @@ function variant_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `lent` is the first value that takes a `[T]` view past the block of its
@@ -6242,7 +6242,7 @@ pub function merge_copies(f: Func): MergePlan {
       }
     }
   }
-  return plan;
+  plan
 }
 
 function has_view_phi(f: Func): bool {
@@ -6253,7 +6253,7 @@ function has_view_phi(f: Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function copies_slot(copies: MergeCopy[], consumer: i32, slot: i32): bool {
@@ -6262,7 +6262,7 @@ function copies_slot(copies: MergeCopy[], consumer: i32, slot: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 struct MergeScan { at: i32[], dom: ssadeps.Dom, home: i32[], none: bool[] }
@@ -6299,7 +6299,7 @@ function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consum
     }
     return with_copy(f, defs, m, consumer, slot, x, plan);
   }
-  return operand_copies(f, defs, m, join, x, next, plan);
+  operand_copies(f, defs, m, join, x, next, plan)
 }
 
 function holed(f: Func, x: i32): bool {
@@ -6310,7 +6310,7 @@ function holed(f: Func, x: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function operand_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consumer: i32, seen: bool[], own plan: MergePlan): MergePlan {
@@ -6318,21 +6318,21 @@ function operand_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, con
   for j in 0..args.len() {
     plan = held_copies(f, defs, m, join, consumer, j, args[j], seen, plan);
   }
-  return plan;
+  plan
 }
 
 function holds_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, x: i32, seen: bool[]): bool {
   if x < 0 || x >= defs.len() || seen[x] || !holds_view(f, f.values[x]) {
     return false;
   }
-  return !counted_view(f, defs, x, m.none) && roots_outlived(f, defs, m, x, join);
+  !counted_view(f, defs, x, m.none) && roots_outlived(f, defs, m, x, join)
 }
 
 function with_lent(own plan: MergePlan, consumer: i32): MergePlan {
   if plan.lent >= 0 {
     return plan;
   }
-  return MergePlan { ...plan, lent: consumer };
+  MergePlan { ...plan, lent: consumer }
 }
 
 // Whether a value of `t` holds a `[T]` view. `seen` has the types that the
@@ -6349,7 +6349,7 @@ function holds_array_view(f: Func, t: typeinfo.Type, seen: typeinfo.Type[]): boo
       return true;
     }
   }
-  return false;
+  false
 }
 
 function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot: i32, x: i32, own plan: MergePlan): MergePlan {
@@ -6369,7 +6369,7 @@ function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot
   if holds_array_view(f, f.values[x], []) {
     plan = with_lent(plan, consumer);
   }
-  return MergePlan { ...plan, copies: plan.copies.append(MergeCopy { at: at, edge: edge, consumer: consumer, slot: slot, value: x }) };
+  MergePlan { ...plan, copies: plan.copies.append(MergeCopy { at: at, edge: edge, consumer: consumer, slot: slot, value: x }) }
 }
 
 function roots_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, v: i32, bi: i32): bool {
@@ -6382,7 +6382,7 @@ function roots_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, v: i32, bi: i3
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A construction of a variant whose each payload is the read of that payload
@@ -6430,7 +6430,7 @@ pub function rebuilt_variants(own f: Func): Func {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: mapped_ret_term(map, b.term) });
   }
-  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }
 }
 
 // The value that the construction `ins` builds again, or -1.
@@ -6456,7 +6456,7 @@ function rebuilt_from(f: Func, defs: ssa.SInst[], ins: ssa.SInst): i32 {
   if !semtypes.equal(f.values[source], whole) {
     return -1;
   }
-  return source;
+  source
 }
 
 pub function tail_recursion(own f: Func, name: string): Func {
@@ -6482,7 +6482,7 @@ pub function tail_recursion(own f: Func, name: string): Func {
   if util.index_of_i32(kinds, self_tail()) < 0 && util.index_of_i32(kinds, cons_tail()) < 0 {
     return f;
   }
-  return spliced(f, kinds, nparams, sites, name);
+  spliced(f, kinds, nparams, sites, name)
 }
 
 // A join that holds one phi and returns it gets the result of a self call
@@ -6526,7 +6526,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
   if !changed {
     return f;
   }
-  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }
 }
 
 // The block ends in a call of `name` whose one use is the phi of `join`.
@@ -6535,7 +6535,7 @@ function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32,
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
-  return last.kind_tag == call() && last.str == name && last.args.len() == nparams && last.result == arg && arg >= 0 && arg < uses.len() && uses[arg] == 1;
+  last.kind_tag == call() && last.str == name && last.args.len() == nparams && last.result == arg && arg >= 0 && arg < uses.len() && uses[arg] == 1
 }
 
 function calls_itself(f: Func, name: string): bool {
@@ -6546,15 +6546,15 @@ function calls_itself(f: Func, name: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function self_tail(): i32 {
-  return 1;
+  1
 }
 
 function cons_tail(): i32 {
-  return 2;
+  2
 }
 
 function back_kinds(f: Func, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): i32[] {
@@ -6568,7 +6568,7 @@ function back_kinds(f: Func, name: string, nparams: i32, parents: i32[][], defs:
     }
     out = out.append(k);
   }
-  return out;
+  out
 }
 
 // The payload index of the hole of each block that ends in a cons tail, and -1 for each other block.
@@ -6581,7 +6581,7 @@ function site_holes(f: Func, kinds: i32[], name: string, nparams: i32, parents: 
       out = out.append(-1);
     }
   }
-  return out;
+  out
 }
 
 function distinct_holes(sites: i32[]): i32[] {
@@ -6591,7 +6591,7 @@ function distinct_holes(sites: i32[]): i32[] {
       out = out.append(at);
     }
   }
-  return out;
+  out
 }
 
 // The payload indexes a hole fill can store to. A fill with a fourth
@@ -6610,7 +6610,7 @@ pub function hole_indexes(ins: ssa.SInst): i32[] {
       n = n * 10 + (ins.str[i] as i32 - 48);
     }
   }
-  return out.append(n);
+  out.append(n)
 }
 
 function hole_list(holes: i32[]): string {
@@ -6621,7 +6621,7 @@ function hole_list(holes: i32[]): string {
     }
     out += util.i32_to_string(holes[k]);
   }
-  return out;
+  out
 }
 
 function without_cons(kinds: i32[]): i32[] {
@@ -6633,7 +6633,7 @@ function without_cons(kinds: i32[]): i32[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 function crosses_jump(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): bool {
@@ -6648,7 +6648,7 @@ function crosses_jump(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): boo
     return false;
   }
   let k = defs[a].kind_tag;
-  return k == variant_get() || k == record_get() || k == tuple_get() || k == array_get();
+  k == variant_get() || k == record_get() || k == tuple_get() || k == array_get()
 }
 
 // The op that makes a view of type t from a part of a view of that type:
@@ -6660,7 +6660,7 @@ function view_slice_kind(t: typeinfo.Type): i32 {
   if typeinfo.is_array_view(t) {
     return arr_slice();
   }
-  return 0;
+  0
 }
 
 function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): bool {
@@ -6673,7 +6673,7 @@ function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[])
       return false;
     }
   }
-  return true;
+  true
 }
 
 function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): bool {
@@ -6682,7 +6682,7 @@ function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): 
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): bool {
@@ -6699,7 +6699,7 @@ function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parent
   if b.term.value == last.result {
     return true;
   }
-  return b.term.value < 0 && typeinfo.is_void(f.result);
+  b.term.value < 0 && typeinfo.is_void(f.result)
 }
 
 // The position in b of the self call whose result a returned construction
@@ -6747,7 +6747,7 @@ function cons_call(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
     }
     held = ins.result;
   }
-  return at;
+  at
 }
 
 // The position in b of the construction that holds the result of the call at `at`.
@@ -6757,7 +6757,7 @@ function hole_box(b: ssa.SBlock, at: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function cons_hole(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): i32 {
@@ -6765,7 +6765,7 @@ function cons_hole(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
   if at < 0 {
     return -1;
   }
-  return util.index_of_i32(b.insts[hole_box(b, at)].args, b.insts[at].result);
+  util.index_of_i32(b.insts[hole_box(b, at)].args, b.insts[at].result)
 }
 
 pub function reorderable(ins: ssa.SInst): bool {
@@ -6773,8 +6773,8 @@ pub function reorderable(ins: ssa.SInst): bool {
   if k == ssa.BINARY {
     return ins.op != ast.DivOp && ins.op != ast.RemOp;
   }
-  return k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_STR || k == ssa.COPY || k == ssa.UNARY || k == zero() || k == cast()
-    || k == variant_get() || k == variant_is() || k == record_get() || k == tuple_get() || k == length();
+  k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_STR || k == ssa.COPY || k == ssa.UNARY || k == zero() || k == cast()
+    || k == variant_get() || k == variant_is() || k == record_get() || k == tuple_get() || k == length()
 }
 
 function fresh_block_id(f: Func): i32 {
@@ -6784,7 +6784,7 @@ function fresh_block_id(f: Func): i32 {
       top = b.id;
     }
   }
-  return top + 1;
+  top + 1
 }
 
 function phi_map(f: Func, nparams: i32): i32[] {
@@ -6796,14 +6796,14 @@ function phi_map(f: Func, nparams: i32): i32[] {
       map = map.append(v);
     }
   }
-  return map;
+  map
 }
 
 pub function mapped(map: i32[], v: i32): i32 {
   if v < 0 || v >= map.len() {
     return v;
   }
-  return map[v];
+  map[v]
 }
 
 pub function mapped_list(map: i32[], vs: i32[]): i32[] {
@@ -6811,7 +6811,7 @@ pub function mapped_list(map: i32[], vs: i32[]): i32[] {
   for v in vs {
     out = out.append(mapped(map, v));
   }
-  return out;
+  out
 }
 
 // `g` with each record update that read a value of `repl` reading what
@@ -6834,14 +6834,14 @@ pub function rebased(g: ssa.SFunc, repl: i32[]): ssa.SFunc {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
-  return ssa.SFunc { ...g, blocks: blocks };
+  ssa.SFunc { ...g, blocks: blocks }
 }
 
 // `g` with no trivial phi, and each record update that read one reading the
 // value that replaces it.
 pub function pruned_phis(g: ssa.SFunc): ssa.Formed {
   let pruned = ssa.prune_trivial_phis(g);
-  return ssa.Formed { f: rebased(pruned.f, pruned.repl), repl: pruned.repl };
+  ssa.Formed { f: rebased(pruned.f, pruned.repl), repl: pruned.repl }
 }
 
 pub function mapped_inst(map: i32[], ins: ssa.SInst): ssa.SInst {
@@ -6849,7 +6849,7 @@ pub function mapped_inst(map: i32[], ins: ssa.SInst): ssa.SInst {
   if base >= 0 {
     return ssa.SInst { ...ins, args: mapped_list(map, ins.args), imm: mapped(map, base) + 1 };
   }
-  return ssa.SInst { ...ins, args: mapped_list(map, ins.args) };
+  ssa.SInst { ...ins, args: mapped_list(map, ins.args) }
 }
 
 // The log2 of the bytes of an element of an owned array, or -1. The element
@@ -6872,31 +6872,31 @@ pub function elem_shift(t: typeinfo.Type): i32 {
       return 3;
     }
   }
-  return -1;
+  -1
 }
 
 // Whether `t` is the record of a `@secret` struct.
 pub function secret_record(t: typeinfo.Type, f: Func): bool {
   let at = semrecords.find(f.records, t);
-  return at >= 0 && f.records.list[at].secret;
+  at >= 0 && f.records.list[at].secret
 }
 
 pub function record_fields(t: typeinfo.Type, f: Func): semrecords.Field[] {
-  return f.records.list[semrecords.find(f.records, t)].fields;
+  f.records.list[semrecords.find(f.records, t)].fields
 }
 
 pub function is_byte_view(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return a.view && is_u8(a.elem);
   }
-  return false;
+  false
 }
 
 pub function is_byte_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && is_u8(a.elem);
   }
-  return false;
+  false
 }
 
 pub function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
@@ -6906,7 +6906,7 @@ pub function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
   if t.kind_tag == ssa.BrIfTerm {
     return ssa.STerm { ...t, cond: mapped(map, t.cond) };
   }
-  return t;
+  t
 }
 
 struct Splice { values: typeinfo.Type[], blocks: ssa.SBlock[], backs: i32[], rows: i32[][] }
@@ -6921,7 +6921,7 @@ function loop_chain(f: Func, nparams: i32, holes: i32[]): Chain {
   if holes.len() > 1 {
     return Chain { r: r, h: r + 1, r0: r + 2, h0: r + 3, i: r + 4, i0: r + 5, holes: holes };
   }
-  return Chain { r: r, h: r + 1, r0: r + 2, h0: r + 3, i: -1, i0: -1, holes: holes };
+  Chain { r: r, h: r + 1, r0: r + 2, h0: r + 3, i: -1, i0: -1, holes: holes }
 }
 
 function chain_values(own values: typeinfo.Type[], result: typeinfo.Type, ch: Chain): typeinfo.Type[] {
@@ -6931,7 +6931,7 @@ function chain_values(own values: typeinfo.Type[], result: typeinfo.Type, ch: Ch
   if ch.i >= 0 {
     values = values.append(i32_type()).append(i32_type());
   }
-  return values;
+  values
 }
 
 function chain_starts(own insts: ssa.SInst[], ch: Chain): ssa.SInst[] {
@@ -6942,18 +6942,18 @@ function chain_starts(own insts: ssa.SInst[], ch: Chain): ssa.SInst[] {
   if ch.i >= 0 {
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: ch.i0, args: [], imm: 0, str: "", counted: false });
   }
-  return insts;
+  insts
 }
 
 function fill(ch: Chain, result: i32, value: i32): ssa.SInst {
   if ch.i < 0 {
     return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value], imm: ch.holes[0], str: "", counted: false };
   }
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes), counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes), counted: false }
 }
 
 function address(): typeinfo.Type {
-  return typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false });
+  typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false })
 }
 
 function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: string): Func {
@@ -7003,7 +7003,7 @@ function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: st
     blocks = blocks.append(s.blocks[k]);
   }
   let graph = ssa.SFunc { ...f.graph, nvals: s.values.len(), blocks: blocks };
-  return Func { ...f, graph: graph, values: s.values };
+  Func { ...f, graph: graph, values: s.values }
 }
 
 function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): bool {
@@ -7018,11 +7018,11 @@ function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function branch_to(header: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: header, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: header, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function rewrite_block(own s: Splice, f: Func, b: ssa.SBlock, kind: i32, map: i32[], header: i32, hole: i32, ch: Chain): Splice {
@@ -7054,7 +7054,7 @@ function rewrite_block(own s: Splice, f: Func, b: ssa.SBlock, kind: i32, map: i3
     term = ssa.STerm { ...term, value: filled };
     s = Splice { ...s, values: s.values.append(f.result) };
   }
-  return Splice { ...s, blocks: s.blocks.append(ssa.SBlock { ...b, insts: insts, term: term }) };
+  Splice { ...s, blocks: s.blocks.append(ssa.SBlock { ...b, insts: insts, term: term }) }
 }
 
 function linked(own s: Splice, f: Func, b: ssa.SBlock, map: i32[], header: i32, hole: i32, ch: Chain): Splice {
@@ -7089,7 +7089,7 @@ function linked(own s: Splice, f: Func, b: ssa.SBlock, map: i32[], header: i32, 
     values = values.append(i32_type());
   }
   let block = ssa.SBlock { ...b, insts: insts, term: branch_to(header) };
-  return Splice { values: values, blocks: s.blocks.append(block), backs: s.backs.append(b.id), rows: s.rows.append(row) };
+  Splice { values: values, blocks: s.blocks.append(block), backs: s.backs.append(b.id), rows: s.rows.append(row) }
 }
 
 function repointed(preds: i32[], from: i32, to: i32): i32[] {
@@ -7101,7 +7101,7 @@ function repointed(preds: i32[], from: i32, to: i32): i32[] {
       out = out.append(p);
     }
   }
-  return out;
+  out
 }
 
 function kind_6(insts: ssa.SInst[]): ssa.SInst[] {
@@ -7111,7 +7111,7 @@ function kind_6(insts: ssa.SInst[]): ssa.SInst[] {
       out = out.append(ins);
     }
   }
-  return out;
+  out
 }
 
 function not_kind_6(insts: ssa.SInst[]): ssa.SInst[] {
@@ -7121,7 +7121,7 @@ function not_kind_6(insts: ssa.SInst[]): ssa.SInst[] {
       out = out.append(ins);
     }
   }
-  return out;
+  out
 }
 
 function rewritten(map: i32[], insts: ssa.SInst[]): ssa.SInst[] {
@@ -7129,7 +7129,7 @@ function rewritten(map: i32[], insts: ssa.SInst[]): ssa.SInst[] {
   for ins in insts {
     out = out.append(mapped_inst(map, ins));
   }
-  return out;
+  out
 }
 
 function phis(map: i32[], firsts: i32[], rows: i32[][], nparams: i32, ch: Chain, name: string): ssa.SInst[] {
@@ -7144,7 +7144,7 @@ function phis(map: i32[], firsts: i32[], rows: i32[][], nparams: i32, ch: Chain,
   if ch.i >= 0 {
     out = out.append(phi_over(ch.i, ch.i0, rows, nparams + 2));
   }
-  return out;
+  out
 }
 
 function phi_over(result: i32, first: i32, rows: i32[][], at: i32): ssa.SInst {
@@ -7152,12 +7152,12 @@ function phi_over(result: i32, first: i32, rows: i32[][], at: i32): ssa.SInst {
   for row in rows {
     ops = ops.append(row[at]);
   }
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: ops, imm: 0, str: "", counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: ops, imm: 0, str: "", counted: false }
 }
 
 // The renames of `swap` in f: `swap[v]` is the value that replaces v, or -1.
 pub function renamed_values(own f: Func, swap: i32[]): Func {
-  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), dbg_pieces: repieced(f.dbg_pieces, swapped_all(swap, piece_values(f.dbg_pieces))), source_positions: renamed_source(f.source_positions, swap) };
+  Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), dbg_pieces: repieced(f.dbg_pieces, swapped_all(swap, piece_values(f.dbg_pieces))), source_positions: renamed_source(f.source_positions, swap) }
 }
 
 pub function swapped(swap: i32[], v: i32): i32 {
@@ -7167,7 +7167,7 @@ pub function swapped(swap: i32[], v: i32): i32 {
     x = swap[x];
     steps += 1;
   }
-  return x;
+  x
 }
 
 pub function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
@@ -7187,7 +7187,7 @@ pub function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
     let t = b.term;
     out = out.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: swapped(swap, t.cond), value: swapped(swap, t.value) } });
   }
-  return out;
+  out
 }
 
 pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
@@ -7198,7 +7198,7 @@ pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
   if base >= 0 {
     return ssa.SInst { ...ins, args: swapped_all(swap, ins.args), imm: swapped(swap, base) + 1 };
   }
-  return ssa.SInst { ...ins, args: swapped_all(swap, ins.args) };
+  ssa.SInst { ...ins, args: swapped_all(swap, ins.args) }
 }
 
 function swaps_any(swap: i32[], args: i32[]): bool {
@@ -7207,11 +7207,11 @@ function swaps_any(swap: i32[], args: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function swaps_one(swap: i32[], v: i32): bool {
-  return v >= 0 && v < swap.len() && swap[v] >= 0;
+  v >= 0 && v < swap.len() && swap[v] >= 0
 }
 
 pub function block_swaps_any(swap: i32[], b: ssa.SBlock): bool {
@@ -7220,7 +7220,7 @@ pub function block_swaps_any(swap: i32[], b: ssa.SBlock): bool {
       return true;
     }
   }
-  return swaps_one(swap, b.term.cond) || swaps_one(swap, b.term.value);
+  swaps_one(swap, b.term.cond) || swaps_one(swap, b.term.value)
 }
 
 pub function swapped_all(swap: i32[], args: i32[]): i32[] {
@@ -7231,7 +7231,7 @@ pub function swapped_all(swap: i32[], args: i32[]): i32[] {
   for a in args {
     out = out.append(swapped(swap, a));
   }
-  return out;
+  out
 }
 
 pub function renamed_source(source: sourcepos.SourceInfo, swap: i32[]): sourcepos.SourceInfo {
@@ -7242,5 +7242,5 @@ pub function renamed_source(source: sourcepos.SourceInfo, swap: i32[]): sourcepo
   for i in 0..source.values.len() {
     map = map.append(swapped(swap, i));
   }
-  return sourcepos.renamed(source, map);
+  sourcepos.renamed(source, map)
 }

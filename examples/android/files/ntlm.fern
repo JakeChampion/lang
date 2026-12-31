@@ -15,11 +15,11 @@ const SIGNATURE: u8[] = [78, 84, 76, 77, 83, 83, 80, 0];
 const FLAGS: i64 = 0x20888215i64;
 
 pub function put16(out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8)
 }
 
 pub function put32(out: u8[], v: i64): u8[] {
-  return out.append((v & 255i64) as u8).append((v >> 8i64 & 255i64) as u8).append((v >> 16i64 & 255i64) as u8).append((v >> 24i64 & 255i64) as u8);
+  out.append((v & 255i64) as u8).append((v >> 8i64 & 255i64) as u8).append((v >> 16i64 & 255i64) as u8).append((v >> 24i64 & 255i64) as u8)
 }
 
 pub function put64(out: u8[], v: i64): u8[] {
@@ -27,31 +27,31 @@ pub function put64(out: u8[], v: i64): u8[] {
   for i in 0..8 {
     o = o.append((v >> (8 * i) as i64 & 255i64) as u8);
   }
-  return o;
+  o
 }
 
 pub function get16(bs: u8[], at: i32): i32 {
   if at < 0 || at + 2 > bs.len() {
     return 0;
   }
-  return bs[at] as i32 | bs[at + 1] as i32 << 8;
+  bs[at] as i32 | bs[at + 1] as i32 << 8
 }
 
 pub function get32(bs: u8[], at: i32): i64 {
   if at < 0 || at + 4 > bs.len() {
     return 0i64;
   }
-  return bs[at] as i64 | bs[at + 1] as i64 << 8i64 | bs[at + 2] as i64 << 16i64 | bs[at + 3] as i64 << 24i64;
+  bs[at] as i64 | bs[at + 1] as i64 << 8i64 | bs[at + 2] as i64 << 16i64 | bs[at + 3] as i64 << 24i64
 }
 
 pub function get64(bs: u8[], at: i32): i64 {
-  return get32(bs, at) | get32(bs, at + 4) << 32i64;
+  get32(bs, at) | get32(bs, at + 4) << 32i64
 }
 
 pub function part(bs: u8[], from: i32, to: i32): u8[] {
   let a = from.max(0).min(bs.len());
   let b = to.max(a).min(bs.len());
-  return bs.drop(a).take(b - a);
+  bs.drop(a).take(b - a)
 }
 
 pub function zeros(n: i32): u8[] {
@@ -59,7 +59,7 @@ pub function zeros(n: i32): u8[] {
   for i in 0..n {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // The text as UTF-16, least byte first, as each string of SMB is.
@@ -74,7 +74,7 @@ pub function utf16(s: string): u8[] {
       out = put16(out, cp);
     }
   }
-  return out;
+  out
 }
 
 // The text of UTF-16 bytes, least byte first.
@@ -93,7 +93,7 @@ pub function text16(bs: u8[]): string {
     }
     out += (u as char).to_string();
   }
-  return out;
+  out
 }
 
 // HMAC of RFC 2104 with MD5.
@@ -106,17 +106,17 @@ pub function hmac_md5(key: u8[], msg: u8[]): u8[] {
     inner = inner.append(b ^ 54u8);
     outer = outer.append(b ^ 92u8);
   }
-  return crypto.md5(outer.concat(crypto.md5(inner.concat(msg))));
+  crypto.md5(outer.concat(crypto.md5(inner.concat(msg))))
 }
 
 // The key of NTLMv2 for the user, from MS-NLMP 3.3.2.
 pub function v2_key(user: string, domain: string, password: string): u8[] {
-  return hmac_md5(md4.sum(utf16(password)), utf16(user.to_upper() + domain));
+  hmac_md5(md4.sum(utf16(password)), utf16(user.to_upper() + domain))
 }
 
 // The first message: it asks for the challenge of the server.
 pub function negotiate(): u8[] {
-  return put32(put32(SIGNATURE, 1i64), FLAGS).concat(zeros(16));
+  put32(put32(SIGNATURE, 1i64), FLAGS).concat(zeros(16))
 }
 
 // What the second message has: the challenge of the server, its target
@@ -143,7 +143,7 @@ pub function challenge(msg: u8[]): Option[Challenge] {
     }
     at += 4 + n;
   }
-  return Some(Challenge { nonce: part(msg, 24, 32), target: target, time: time });
+  Some(Challenge { nonce: part(msg, 24, 32), target: target, time: time })
 }
 
 // The third message and the key of the session.
@@ -151,7 +151,7 @@ pub struct Reply { message: u8[], key: u8[] }
 
 // A field of the third message: its length twice and its offset.
 function field(out: u8[], n: i32, at: i32): u8[] {
-  return put32(put16(put16(out, n), n), at as i64);
+  put32(put16(put16(out, n), n), at as i64)
 }
 
 // The answer to the challenge `c` for the user. `client` is 8 random
@@ -179,5 +179,5 @@ pub function authenticate(c: Challenge, user: string, domain: string, password: 
   head = field(head, 0, at);
   head = field(head, 0, at);
   head = put32(head, FLAGS);
-  return Reply { message: head.concat(lm).concat(nt).concat(domain16).concat(user16), key: hmac_md5(key, proof) };
+  Reply { message: head.concat(lm).concat(nt).concat(domain16).concat(user16), key: hmac_md5(key, proof) }
 }

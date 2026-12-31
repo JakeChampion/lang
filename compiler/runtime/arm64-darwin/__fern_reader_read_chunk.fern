@@ -21,5 +21,5 @@ function __fern_reader_read_chunk(fd: i32, n: i32): Result[string, IoError] {
   let q = __raw_alloc(r);
   __memcpy(q, p, r);
   let full = __raw_string(p, n);
-  return Ok(__raw_string(q, r));
+  Ok(__raw_string(q, r))
 }

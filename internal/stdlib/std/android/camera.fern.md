@@ -297,14 +297,14 @@ pub function event(c: Camera, e: android.Event): Option[Frame] {
       return newest(c);
     }
   }
-  return None;
+  None
 }
 
 // The newest frame of `c`, or None when `c` has no frame that the app did
 // not read.
 pub function newest(c: Camera): Option[Frame] {
   drain(c.pipe);
-  return latest(c);
+  latest(c)
 }
 
 function drain(fd: i32): () {
@@ -376,7 +376,7 @@ function plane(image: usize, index: i32, w: i32, h: i32): u8[] {
 }
 
 function clamped(v: i32): u8 {
-  return v.max(0).min(255) as u8;
+  v.max(0).min(255) as u8
 }
 
 // The frame as red, green, blue and alpha, with the colours of BT.601.
@@ -398,7 +398,7 @@ pub function (f: Frame) rgba(): draw.Image {
       px = px.append(255u8);
     }
   }
-  return draw.Image { width: f.width, height: f.height, pixels: px };
+  draw.Image { width: f.width, height: f.height, pixels: px }
 }
 ```
 
@@ -407,7 +407,7 @@ pub function (f: Frame) rgba(): draw.Image {
 ```fern
 <<the camera>>=
 pub function allowed(ctx: usize): bool {
-  return android.has_permission(ctx, PERMISSION);
+  android.has_permission(ctx, PERMISSION)
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
@@ -509,11 +509,11 @@ function sizes_of(manager: usize, id: usize): i32[] {
     }
     c_metadata_free(meta);
   }
-  return out;
+  out
 }
 
 function no_lens(): Lens {
-  return Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 };
+  Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 }
 }
 
 // True when the entry `tag` of `meta` has the byte `want`.
@@ -526,7 +526,7 @@ function has_byte(meta: usize, tag: u32, want: u8): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // True when the camera of `meta` takes a region for the focus.
@@ -578,7 +578,7 @@ function find(manager: usize, list: usize, facing: i32): usize {
       }
     }
   }
-  return 0 as usize;
+  0 as usize
 }
 
 // What `read` gives for the manager and the ID of the first camera that
@@ -601,7 +601,7 @@ function of_camera[T](facing: i32, none: T, read: (usize, usize) => T): T {
     }
     c_manager_delete(manager);
   }
-  return out;
+  out
 }
 
 // The sizes of the YUV frames of the first camera that looks in the
@@ -616,25 +616,25 @@ pub function sizes(facing: i32): (i32, i32)[] {
     out = out.append((flat[i], flat[i + 1]));
     i += 2;
   }
-  return out;
+  out
 }
 
 // The clockwise turn in degrees that shows a frame of the first camera that
 // looks in the direction `facing` upright, on a phone in its usual
 // position. It is 0 when the phone has no such camera.
 pub function orientation(facing: i32): i32 {
-  return of_camera(facing, 0, (manager: usize, id: usize): i32 => turn_of(manager, id));
+  of_camera(facing, 0, (manager: usize, id: usize): i32 => turn_of(manager, id))
 }
 
 // What the lens and the sensor of the first camera that looks in the
 // direction `facing` can do. A phone with no such camera gives a lens with
 // no torch, no focus and no zoom.
 pub function lens(facing: i32): Lens {
-  return of_camera(facing, no_lens(), (manager: usize, id: usize): Lens => lens_of(manager, id));
+  of_camera(facing, no_lens(), (manager: usize, id: usize): Lens => lens_of(manager, id))
 }
 
 pub function has(facing: i32): bool {
-  return sizes(facing).len() > 0;
+  sizes(facing).len() > 0
 }
 
 // The block for the callbacks, and the callback structs of the reader, the
@@ -839,7 +839,7 @@ pub function torch(c: Camera, on: bool): bool {
   if !c.lens.torch {
     return false;
   }
-  return set_byte(c, FLASH_MODE, if on { FLASH_TORCH } else { 0u8 }) && given(c, true);
+  set_byte(c, FLASH_MODE, if on { FLASH_TORCH } else { 0u8 }) && given(c, true)
 }
 
 // The part of the sensor of `l` that the zoom `ratio` shows: its left
@@ -848,7 +848,7 @@ function crop_of(l: Lens, ratio: f64): i32[] {
   let z = ratio.max(1.0).min(l.zoom);
   let w = (l.width as f64 / z) as i32;
   let h = (l.height as f64 / z) as i32;
-  return [(l.width - w) / 2, (l.height - h) / 2, w, h];
+  [(l.width - w) / 2, (l.height - h) / 2, w, h]
 }
 
 // Sets the zoom of `c`. With 1.0 a frame shows all that the camera sees.
@@ -859,7 +859,7 @@ pub function zoom(c: Camera, ratio: f64): bool {
   if c.lens.zoom <= 1.0 {
     return false;
   }
-  return set_numbers(c, CROP_REGION, crop_of(c.lens, ratio)) && given(c, true);
+  set_numbers(c, CROP_REGION, crop_of(c.lens, ratio)) && given(c, true)
 }
 
 // The crop of the sensor in the request of `c`. It is all the sensor when
@@ -877,7 +877,7 @@ function crop_now(c: Camera): i32[] {
     }
     __free(entry, 24);
   }
-  return crop;
+  crop
 }
 
 // The region of the sensor around the point (x, y) of a frame of `fw` by
@@ -892,7 +892,7 @@ function region_of(crop: [i32], fw: i32, fh: i32, x: f64, y: f64): i32[] {
   let cx = left + x.max(0.0).min(1.0) * w;
   let cy = top + y.max(0.0).min(1.0) * h;
   let half = w.min(h) / 16.0;
-  return [(cx - half).max(left) as i32, (cy - half).max(top) as i32, (cx + half).min(left + w) as i32, (cy + half).min(top + h) as i32, WEIGHT];
+  [(cx - half).max(left) as i32, (cy - half).max(top) as i32, (cx + half).min(left + w) as i32, (cy + half).min(top + h) as i32, WEIGHT]
 }
 
 // Makes the point (x, y) of the frames of `c` sharp. (0.0, 0.0) is the
@@ -906,7 +906,7 @@ pub function focus(c: Camera, x: f64, y: f64): bool {
   let ready = set_byte(c, AF_MODE, AF_AUTO) && set_numbers(c, AF_REGIONS, region) && set_byte(c, AF_TRIGGER, TRIGGER_IDLE) && given(c, true);
   let started = ready && set_byte(c, AF_TRIGGER, TRIGGER_START) && given(c, false);
   let idle = set_byte(c, AF_TRIGGER, TRIGGER_IDLE);
-  return started && idle;
+  started && idle
 }
 
 // Gives the focus back to the camera. A camera that is steady then keeps
@@ -918,6 +918,6 @@ pub function refocus(c: Camera): bool {
   let cancelled = set_byte(c, AF_TRIGGER, TRIGGER_CANCEL) && given(c, false);
   let idle = set_byte(c, AF_TRIGGER, TRIGGER_IDLE);
   let mode = if c.lens.steady { AF_CONTINUOUS_PICTURE } else { AF_AUTO };
-  return cancelled && idle && set_byte(c, AF_MODE, mode) && set_numbers(c, AF_REGIONS, [0, 0, 0, 0, 0]) && given(c, true);
+  cancelled && idle && set_byte(c, AF_MODE, mode) && set_numbers(c, AF_REGIONS, [0, 0, 0, 0, 0]) && given(c, true)
 }
 ```

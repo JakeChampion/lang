@@ -5,11 +5,11 @@ import "std/utf8";
 
 // KELVIN SIGN and LATIN SMALL LETTER LONG S, which fold to `k` and `s`.
 function kelvin(): string {
-  return utf8.encode(8490 as char);
+  utf8.encode(8490 as char)
 }
 
 function long_s(): string {
-  return utf8.encode(383 as char);
+  utf8.encode(383 as char)
 }
 
 // The matches of `pattern` in `text`, joined with "|", or "error" when the
@@ -22,7 +22,7 @@ function all(pattern: string, text: string): string {
   for m in re.find_all(text) {
     parts = parts.append(slice_unchecked(text, m.start, m.end) + "");
   }
-  return parts.join("|");
+  parts.join("|")
 }
 
 // The byte spans of the matches, as "start-end" joined with ",".
@@ -34,7 +34,7 @@ function spans(pattern: string, text: string): string {
   for m in re.find_all(text) {
     parts = parts.append(m.start.to_string() + "-" + m.end.to_string());
   }
-  return parts.join(",");
+  parts.join(",")
 }
 
 // Whether `pattern` matches `text`, as "y" or "n".
@@ -42,50 +42,50 @@ function yn(pattern: string, text: string): string {
   let Ok(re) = regex.compile(pattern) else {
     return "error";
   };
-  return if re.is_match(text) { "y" } else { "n" };
+  if re.is_match(text) { "y" } else { "n" }
 }
 
 function test_dot_is_a_character(): test.TestOutcome {
   let got = [all(".", "aé€😀"), all("^.$", "é"), all("^.$", "ab"), all(".", "\n"), all("(?s).", "\n")];
-  return test.assert_eq(got.join(" / "), "a|é|€|😀 / é /  /  / \n");
+  test.assert_eq(got.join(" / "), "a|é|€|😀 / é /  /  / \n")
 }
 
 function test_dot_skips_invalid_bytes(): test.TestOutcome {
   let text = unsafe { string_from_bytes_unchecked([97u8, 255u8, 98u8, 195u8]) };
-  return test.assert_eq(spans(".", text), "0-1,2-3");
+  test.assert_eq(spans(".", text), "0-1,2-3")
 }
 
 function test_word_class_is_unicode(): test.TestOutcome {
   let got = [all("\\w+", "naïve café, Straße-Ωμέγα"), all("\\w", "-€ "), all("\\W+", "a-€b")];
-  return test.assert_eq(got.join(" / "), "naïve|café|Straße|Ωμέγα /  / -€");
+  test.assert_eq(got.join(" / "), "naïve|café|Straße|Ωμέγα /  / -€")
 }
 
 function test_digit_and_space_are_unicode(): test.TestOutcome {
   let got = [all("\\d+", "x٣٤y12"), all("\\d", "x"), all("\\s", "a\u{3000}b c"), all("\\s", "_"), all("\\S+", "a\u{00A0}b")];
-  return test.assert_eq(got.join(" / "), "٣٤|12 /  / \u{3000}|  /  / a|b");
+  test.assert_eq(got.join(" / "), "٣٤|12 /  / \u{3000}|  /  / a|b")
 }
 
 function test_word_boundary_is_unicode(): test.TestOutcome {
   let got = [yn("\\bcafé\\b", "un café."), yn("\\bcaf\\b", "café"), yn("\\bfoo", "éfoo"), yn("\\bfoo", "-foo"), yn("é\\B", "éa")];
-  return test.assert_eq(got.join(""), "ynnyy");
+  test.assert_eq(got.join(""), "ynnyy")
 }
 
 function test_word_boundary_after_long_ascii(): test.TestOutcome {
   let pad = "x ".repeat(5000);
   let got = [yn("\\bfoo\\b", pad + "éfoo"), yn("\\bfoo\\b", pad + "foo"), yn("\\bfoo\\b", pad + "fooñ"), all("\\b\\w+\\b", pad + "ñu")];
-  return test.assert_eq(got.join(" / "), "n / y / n / " + "x|".repeat(5000) + "ñu");
+  test.assert_eq(got.join(" / "), "n / y / n / " + "x|".repeat(5000) + "ñu")
 }
 
 function test_case_folding_is_unicode(): test.TestOutcome {
   let k = kelvin();
   let got = [all("(?i)k", "K k " + k + " x"), all("(?i)" + k, "kK"), all("(?i)σ", "Σσς"), all("(?i)é", "ÉéE"), all("(?i)ß", "ẞßs")];
-  return test.assert_eq(got.join(" / "), "K|k|" + k + " / k|K / Σ|σ|ς / É|é / ẞ|ß");
+  test.assert_eq(got.join(" / "), "K|k|" + k + " / k|K / Σ|σ|ς / É|é / ẞ|ß")
 }
 
 function test_case_folding_of_classes(): test.TestOutcome {
   let ks = kelvin() + long_s();
   let got = [all("(?i)[a-z]+", "ABC" + ks), all("(?i)[à-ö]+", "ÀÉ×"), all("(?i)\\p{Ll}", "Ab"), all("(?i)[^k]", kelvin() + "x")];
-  return test.assert_eq(got.join(" / "), "ABC" + ks + " / ÀÉ / A|b / x");
+  test.assert_eq(got.join(" / "), "ABC" + ks + " / ÀÉ / A|b / x")
 }
 
 function test_case_folded_prefix(): test.TestOutcome {
@@ -93,17 +93,17 @@ function test_case_folded_prefix(): test.TestOutcome {
     yn("(?i)sherlock", "a SHERLOCK"), yn("(?i)sherlock", long_s() + "herlock"), yn("(?i)sherlock", "sherloc" + kelvin()),
     yn("(?i)sherlock", "sherlocx"), yn("(?i)holmes", "HOLME" + long_s()),
   ];
-  return test.assert_eq(got.join(""), "yyyny");
+  test.assert_eq(got.join(""), "yyyny")
 }
 
 function test_property_classes(): test.TestOutcome {
   let got = [all("\\p{Greek}+", "abc αβγ def"), all("\\P{Greek}+", "αxβ"), all("\\p{Lu}", "aBç"), all("\\pL+", "a1b"), all("\\p{sc=Cyrillic}+", "мир x"), all("\\p{Han}", "x漢")];
-  return test.assert_eq(got.join(" / "), "αβγ / x / B / a|b / мир / 漢");
+  test.assert_eq(got.join(" / "), "αβγ / x / B / a|b / мир / 漢")
 }
 
 function test_property_names(): test.TestOutcome {
   let got = [all("\\p{Uppercase Letter}", "aB"), all("\\p{gc=lu}", "aB"), all("\\p{White_Space}", "a b"), all("\\p{sc!=Greek}", "αb"), all("\\p{NoSuchThing}", "a"), all("(?-u)\\p{L}", "a")];
-  return test.assert_eq(got.join(" / "), "B / B /   / α / error / error");
+  test.assert_eq(got.join(" / "), "B / B /   / α / error / error")
 }
 
 // Scripts take their short names, the emoji properties are there, and a
@@ -116,31 +116,31 @@ function test_property_aliases(): test.TestOutcome {
     all("\\p{IDS}+", "ⸯα℘1"), all("\\p{ID_Continue}+", "ⸯ_9·α"),
     all("\\p{XIDS}+", "ͺαำ"), all("\\p{XIDC}+", "ͺαำ9"), all("\\p{Bidi_M}+", "x(∫)"),
   ];
-  return test.assert_eq(got.join(" / "), "αβ / д / α / 😀 / 😀 / © /   / 1 / α / α℘ / _9·α / α / αำ9 / (∫)");
+  test.assert_eq(got.join(" / "), "αβ / д / α / 😀 / 😀 / © /   / 1 / α / α℘ / _9·α / α / αำ9 / (∫)")
 }
 
 function test_derived_grapheme_properties(): test.TestOutcome {
   let text = "À🏽्\u{200D}";
   let got = [all("\\p{Gr_Base}", text), all("\\p{Grapheme_Extend}", text), all("\\p{GrLink}", text), all("\\P{DI}+", text)];
-  return test.assert_eq(got.join(" / "), "A|🏽 / ̀|् / ् / À🏽्");
+  test.assert_eq(got.join(" / "), "A|🏽 / ̀|् / ् / À🏽्")
 }
 
 function test_unicode_age(): test.TestOutcome {
   let text = "A€😀🫨";
   let got = [all("\\p{Age=1.1}+", text), all("\\p{age:v2_1}+", text), all("\\p{age!=6.1}+", text), all("\\P{age=V6_1}+", text), all("\\p{age=15.0}+", text), all("\\p{age=NA}", text)];
-  return test.assert_eq(got.join(" / "), "A / A€ / A€😀 / 🫨 / A€😀🫨 / error");
+  test.assert_eq(got.join(" / "), "A / A€ / A€😀 / 🫨 / A€😀🫨 / error")
 }
 
 function test_script_extensions(): test.TestOutcome {
   let text = "あーア!";
   let got = [all("\\p{scx=Hira}+", text), all("\\p{Script_Extensions:Katakana}+", text), all("\\p{sc=Common}+", text), all("\\p{scx!=Zyyy}+", text), all("\\P{scx=Hira}+", text)];
-  return test.assert_eq(got.join(" / "), "あー / ーア / ー|! / ! / ア!");
+  test.assert_eq(got.join(" / "), "あー / ーア / ー|! / ! / ア!")
 }
 
 function test_case_change_properties(): test.TestOutcome {
   let text = "AaßǅﬃςᎠᎰ1";
   let got = [all("\\p{CWCF}+", text), all("\\p{Changes_When_Casemapped}+", text), all("\\p{CWL}+", text), all("\\p{CWT}+", text), all("\\p{CWU}+", text)];
-  return test.assert_eq(got.join(" / "), "A|ßǅﬃς / AaßǅﬃςᎠᎰ / A|ǅ|ᎠᎰ / aß|ﬃς / aßǅﬃς");
+  test.assert_eq(got.join(" / "), "A|ßǅﬃς / AaßǅﬃςᎠᎰ / A|ǅ|ᎠᎰ / aß|ﬃς / aßǅﬃς")
 }
 
 // A class of Grapheme_Cluster_Break or Word_Break needs the name of its
@@ -154,13 +154,13 @@ function test_break_classes(): test.TestOutcome {
     all("\\p{wb!=nu}+", "a12b3"), all("\\P{Word_Break=ALetter}+", "ab, cd"), all("\\p{wb=mid num let}", "a.b"),
     all("[\\p{wb=ka}\\p{wb=dq}]+", "a\"ア\"b"), all("(?i)\\p{wb=sq}", "a'b"),
   ];
-  return test.assert_eq(got.join(" / "), "🇬🇧 / \u{0600} / 가 / \t / \u{200C} / _ / \u{200C} / ab|cd / א / 12|3 / ,  / . / \"ア\" / '");
+  test.assert_eq(got.join(" / "), "🇬🇧 / \u{0600} / 가 / \t / \u{200C} / _ / \u{200C} / ab|cd / א / 12|3 / ,  / . / \"ア\" / '")
 }
 
 function test_sentence_break_classes(): test.TestOutcome {
   let text = "Aα9.!,";
   let got = [all("\\p{sb=AT}", text), all("\\p{Sentence_Break:STerm}", text), all("\\p{sb!=sc}", text), all("\\P{sb=Lower}+", text), all("\\p{sb=LE}", "A漢")];
-  return test.assert_eq(got.join(" / "), ". / ! / , / A|9.!, / 漢");
+  test.assert_eq(got.join(" / "), ". / ! / , / A|9.!, / 漢")
 }
 
 function test_break_class_errors(): test.TestOutcome {
@@ -169,21 +169,21 @@ function test_break_class_errors(): test.TestOutcome {
     reported("\\p{gcb=le}"), reported("\\p{ALetter}"),
   ];
   let value = "error: Unicode property value not found";
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "regex parse error:\n    \\p{gcb=Other}\n    ^^^^^^^^^^^^^\n" + value,
     "regex parse error:\n    \\p{wb=xx}\n    ^^^^^^^^^\n" + value,
     "regex parse error:\n    \\p{gcb=eb}\n    ^^^^^^^^^^\n" + value,
     "regex parse error:\n    \\p{wb=gaz}\n    ^^^^^^^^^^\n" + value,
     "regex parse error:\n    \\p{gcb=le}\n    ^^^^^^^^^^\n" + value,
     "regex parse error:\n    \\p{ALetter}\n    ^^^^^^^^^^^\nerror: Unicode property not found",
-  ]);
+  ])
 }
 
 // White space in a count, a `--` after an item of a set, `\\b{2}` and the
 // digits of `\\x{...}` under `(?x)`, as regex-syntax reads them.
 function test_spaces_and_repetitions(): test.TestOutcome {
   let got = [all("a{ 1 , 2 }", "aaa"), all("(?x)a{ 2 }", "aaa"), all("[a--b]", "ab"), all("\\b{2}x", "x"), all("(?x)\\x{ 4 1 }", "A")];
-  return test.assert_eq(got.join(" / "), "aa|a / aa / a / x / A");
+  test.assert_eq(got.join(" / "), "aa|a / aa / a / x / A")
 }
 
 // The error of a pattern, as regex-syntax writes it, or "ok".
@@ -196,7 +196,7 @@ function reported(pattern: string): string {
       return "ok";
     }
   }
-  return "";
+  ""
 }
 
 function test_syntax_errors(): test.TestOutcome {
@@ -206,7 +206,7 @@ function test_syntax_errors(): test.TestOutcome {
     reported("é{2,1}"), reported("\\p{Grek}"), match regex.check("(?-u)\\pL", true) { Some(e) => e.message, None => "ok" },
     match regex.check("\\pL", false) { Some(e) => e.message, None => "ok" },
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "regex parse error:\n    *\n    ^\nerror: repetition operator missing expression",
     "regex parse error:\n    a{2,1}\n     ^^^^^\nerror: invalid repetition count range, the start must be <= the end",
     "regex parse error:\n    (?P<n>a)(?P<n>b)\n        ^       ^\nerror: duplicate capture group name",
@@ -219,52 +219,52 @@ function test_syntax_errors(): test.TestOutcome {
     "regex parse error:\n    (?<=a)\n    ^^^^\nerror: look-around, including look-ahead and look-behind, is not supported",
     "regex parse error:\n    é{2,1}\n     ^^^^^\nerror: invalid repetition count range, the start must be <= the end",
     "ok", "Unicode not allowed here", "Unicode not allowed here",
-  ]);
+  ])
 }
 
 function test_class_operations(): test.TestOutcome {
   let got = [all("[\\w&&\\p{Greek}]+", "aαβ1"), all("[a-z--aeiou]+", "hello"), all("[\\d~~[0-4]]+", "0597"), all("[[:alpha:]]+", "ab1é"), all("[[:^digit:]]", "1a")];
-  return test.assert_eq(got.join(" / "), "αβ / h|ll / 597 / ab / a");
+  test.assert_eq(got.join(" / "), "αβ / h|ll / 597 / ab / a")
 }
 
 function test_escapes(): test.TestOutcome {
   let got = [all("\\x{3B1}", "aα"), all("\\u03B1", "α"), all("\\U0001F600", "😀"), all("\\x41", "A"), all("\\y", "y"), all("\\/\\:", "/:")];
-  return test.assert_eq(got.join(" / "), "α / α / 😀 / A / error / /:");
+  test.assert_eq(got.join(" / "), "α / α / 😀 / A / error / /:")
 }
 
 function test_inline_flags_as_toggles(): test.TestOutcome {
   let got = [yn("a(?i)b", "aB"), yn("a(?i)b", "AB"), yn("(?i)a(?-i)b", "Ab"), yn("(?i)a(?-i)b", "AB"), yn("a(?i)b|c", "C")];
-  return test.assert_eq(got.join(""), "ynyny");
+  test.assert_eq(got.join(""), "ynyny")
 }
 
 function test_inline_flags_as_groups(): test.TestOutcome {
   let got = [yn("(?i:a)b", "Ab"), yn("(?i:a)b", "AB"), yn("(?is:A.)", "a\n"), yn("(?-s:a.)", "a\n"), yn("(?i)(?:x|(?-i:y))", "X"), yn("(?i)(?:x|(?-i:y))", "Y")];
-  return test.assert_eq(got.join(""), "ynynyn");
+  test.assert_eq(got.join(""), "ynynyn")
 }
 
 function test_multi_line_flag(): test.TestOutcome {
   let got = [all("(?m)^\\w+", "ab\ncd"), all("^\\w+", "ab\ncd"), all("(?m)\\w+$", "ab\ncd"), all("\\w+$", "ab\ncd"), all("(?mR)^\\w+$", "ab\r\ncd\r\n")];
-  return test.assert_eq(got.join(" / "), "ab|cd / ab / ab|cd / cd / ab|cd");
+  test.assert_eq(got.join(" / "), "ab|cd / ab / ab|cd / cd / ab|cd")
 }
 
 function test_extended_flag(): test.TestOutcome {
   let got = [yn("(?x) a b # c", "ab"), yn("(?x) a b # c", "a b"), yn("(?x)a\\ b", "a b"), yn("(?x)[a b]", " ")];
-  return test.assert_eq(got.join(""), "ynyn");
+  test.assert_eq(got.join(""), "ynyn")
 }
 
 function test_bad_flags(): test.TestOutcome {
   let got = [all("(?q)a", "a"), all("(?)a", "a"), all("(?i-)a", "a"), all("(?=a)", "a")];
-  return test.assert_eq(got.join(" "), "error error error error");
+  test.assert_eq(got.join(" "), "error error error error")
 }
 
 function test_lazy_repetition(): test.TestOutcome {
   let got = [all("a+?", "aaa"), spans("a*?", "aa"), all("a{2,3}?", "aaaaa"), all("<.+?>", "<a><b>"), all("<.+>", "<a><b>"), all("a??b", "ab")];
-  return test.assert_eq(got.join(" / "), "a|a|a / 0-0,1-1,2-2 / aa|aa / <a>|<b> / <a><b> / ab");
+  test.assert_eq(got.join(" / "), "a|a|a / 0-0,1-1,2-2 / aa|aa / <a>|<b> / <a><b> / ab")
 }
 
 function test_swap_greed_flag(): test.TestOutcome {
   let got = [all("(?U)a+", "aaa"), all("(?U)a+?", "aaa"), all("(?U)\\w{1,2}", "abc")];
-  return test.assert_eq(got.join(" / "), "a|a|a / aaa / a|b|c");
+  test.assert_eq(got.join(" / "), "a|a|a / aaa / a|b|c")
 }
 
 function test_lazy_captures(): test.TestOutcome {
@@ -280,18 +280,18 @@ function test_lazy_captures(): test.TestOutcome {
   let Ok(Some(num)) = c.group(2) else {
     return test.fail("no group 2");
   };
-  return test.assert_eq(word + "," + num, "ab,12");
+  test.assert_eq(word + "," + num, "ab,12")
 }
 
 function test_bytes_flag(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([97u8, 255u8, 98u8]) };
   let got = [spans("(?-u).", "é"), spans("(?-u)\\w", "é"), spans("(?-u)\\xFF", raw), spans("(?-u:\\b)a", "éa"), spans("\\ba", "éa"), spans("(?-u)[^a]", "é")];
-  return test.assert_eq(got.join(" / "), "0-1,1-2 /  / 1-2 / 2-3 /  / 0-1,1-2");
+  test.assert_eq(got.join(" / "), "0-1,1-2 /  / 1-2 / 2-3 /  / 0-1,1-2")
 }
 
 function test_bytes_flag_scope(): test.TestOutcome {
   let got = [spans("(?-u:.)é", "éé"), spans("(?-u)(?u:.)", "é"), spans("(?i-u)k", kelvin() + "K")];
-  return test.assert_eq(got.join(" / "), "1-4 / 0-2 / 3-4");
+  test.assert_eq(got.join(" / "), "1-4 / 0-2 / 3-4")
 }
 
 function test_unicode_captures(): test.TestOutcome {
@@ -307,7 +307,7 @@ function test_unicode_captures(): test.TestOutcome {
   let Ok(Some(host)) = c.group_named("host") else {
     return test.fail("no host");
   };
-  return test.assert_eq(user + " " + host, "jürgen straße");
+  test.assert_eq(user + " " + host, "jürgen straße")
 }
 
 // The leftmost-first match of `[ab]*a[ab]{17}` in a long text of `a` and
@@ -337,7 +337,7 @@ function test_dfa_table_limit(): test.TestOutcome {
     Some(n) => n.start == m.start && n.end == m.end,
     None => false,
   };
-  return test.assert_eq(m.start.to_string() + "-" + m.end.to_string() + " " + same.to_string(), "0-" + (last + 18).to_string() + " true");
+  test.assert_eq(m.start.to_string() + "-" + m.end.to_string() + " " + same.to_string(), "0-" + (last + 18).to_string() + " true")
 }
 
 // The expansion of `tmpl` with the captures of `pattern` on `text`.
@@ -348,7 +348,7 @@ function expanded(pattern: string, text: string, tmpl: string): string {
   let Some(c) = re.captures(text) else {
     return "none";
   };
-  return unsafe { string_from_bytes_unchecked(c.expand_bytes(tmpl)) };
+  unsafe { string_from_bytes_unchecked(c.expand_bytes(tmpl)) }
 }
 
 function test_templates(): test.TestOutcome {
@@ -357,7 +357,7 @@ function test_templates(): test.TestOutcome {
     expanded(p, "ab-12", "$1|$2|${w}|${2}|$$|$"), expanded(p, "ab-12", "$1a|$w0|${nope}|$9|$-"),
     expanded(p, "ab-12", "${w"), expanded("(a)?b", "b", "[$1]"),
   ];
-  return test.assert_eq(got.join(" / "), "ab|12|ab|12|$|$ / ||||$- / ${w / []");
+  test.assert_eq(got.join(" / "), "ab|12|ab|12|$|$ / ||||$- / ${w / []")
 }
 
 function test_captures_at(): test.TestOutcome {
@@ -383,7 +383,7 @@ function test_captures_at(): test.TestOutcome {
     Some(_) => "some",
     None => "none",
   };
-  return test.assert_eq(parts.join(",") + " " + none, "o,t none");
+  test.assert_eq(parts.join(",") + " " + none, "o,t none")
 }
 
 // Each pattern, with 1 when a match can hold a line feed, else 0, and the same
@@ -399,7 +399,7 @@ function test_can_match_byte(): test.TestOutcome {
     let cr = if re.can_match_byte(13u8) { "1" } else { "0" };
     out = out.append(lf + cr);
   }
-  return test.assert_eq(out.join(" "), "00 10 00 10 10 11 01 11 11 11 11 00 11");
+  test.assert_eq(out.join(" "), "00 10 00 10 10 11 01 11 11 11 11 00 11")
 }
 
 // The spans of each match of `re` in `text`, and its count.
@@ -408,7 +408,7 @@ function spans_of(re: regex.Regex, text: string): string {
   for m in re.find_all(text) {
     out = out.append(m.start.to_string() + "-" + m.end.to_string());
   }
-  return out.join(",") + " n=" + re.count(text).to_string();
+  out.join(",") + " n=" + re.count(text).to_string()
 }
 
 // A small program gets a full table. `(?:#[ab]*a[ab]{17})?` matches only
@@ -433,7 +433,7 @@ function test_full_and_lazy_tables(): test.TestOutcome {
     }
     out = out.append(a);
   }
-  return test.assert_eq(out.join(" | "), "0-3,4-7,13-15 n=3 | 4-6,13-15 n=2 | 0-3,4-8,9-12,13-16,17-20,21-23 n=6 | 22-23 n=1");
+  test.assert_eq(out.join(" | "), "0-3,4-7,13-15 n=3 | 4-6,13-15 n=2 | 0-3,4-8,9-12,13-16,17-20,21-23 n=6 | 22-23 n=1")
 }
 
 // `\d` of Unicode gives many columns. The instructions times the columns are
@@ -445,7 +445,7 @@ function test_many_columns_stay_lazy(): test.TestOutcome {
   if re.full.len() != 0 || re.rfull.len() != 0 {
     return test.fail("a full table for many columns");
   }
-  return test.assert_eq(spans_of(re, "x123y x45y x6y x١٢y"), "0-5,6-10,15-21 n=3");
+  test.assert_eq(spans_of(re, "x123y x45y x6y x١٢y"), "0-5,6-10,15-21 n=3")
 }
 
 function test_syntax_literals(): test.TestOutcome {
@@ -455,7 +455,7 @@ function test_syntax_literals(): test.TestOutcome {
   if let Some(e) = err {
     return test.fail(e.report());
   }
-  return test.assert_eq_array(seen.get(), [233, 45, 97, 99, 65]);
+  test.assert_eq_array(seen.get(), [233, 45, 97, 99, 65])
 }
 
 function main(): i32 {
@@ -501,5 +501,5 @@ function main(): i32 {
   r = r.it("spaces and repetitions", test_spaces_and_repetitions);
   r = r.it("decoded syntax literals", test_syntax_literals);
   r = r.it("syntax errors", test_syntax_errors);
-  return r.finish();
+  r.finish()
 }

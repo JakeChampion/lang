@@ -21,11 +21,11 @@ const OPEN_NANOS: i64 = 5000000000i64;
 
 // The text of `input` for a host that gives no events to a system.
 pub function describe(input: host.Input): string {
-  return match input {
+  match input {
     host.Key(k) => "key " + k.usage.to_string() + (if k.down { " down" } else { " up" }),
     host.Pointer(p) => "pointer " + p.kind.to_string() + " button " + p.button.to_string() + " at " + p.x.to_string() + " " + p.y.to_string(),
     host.Text(t) => "text " + t.len().to_string(),
-  };
+  }
 }
 
 // Runs one session to its end. The result is the key of the client when
@@ -66,7 +66,7 @@ function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i3
   }
   print("ended " + shown.to_string() + " pictures");
   e.close();
-  return (pin, latest);
+  (pin, latest)
 }
 
 // What the host program needs to start. `key` is the private key of the
@@ -162,5 +162,5 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
     discovery.close(b);
   }
   let closed = net.close(listener);
-  return 0;
+  0
 }

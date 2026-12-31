@@ -30,7 +30,7 @@ pub struct Machine { g: state.Gba, title: string }
 // The byte at `a` of the memory of the machine or of its ROM, or 0.
 pub function peek(m: Machine, a: i32): i32 {
   let at = bus.plain(m.g, a);
-  return if at < 0 { 0 } else { state.byte(m.g, at) };
+  if at < 0 { 0 } else { state.byte(m.g, at) }
 }
 
 pub function poke(m: Machine, a: i32, v: i32): () {
@@ -46,7 +46,7 @@ pub function patched(m: Machine, a: i32, v: i32): i32[] {
   }
   let old = state.byte(m.g, at);
   state.set_byte(m.g, at, v);
-  return [at, old];
+  [at, old]
 }
 
 pub function unpatched(m: Machine, at: i32, old: i32): () {
@@ -61,7 +61,7 @@ const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -39024
 // The ROM `rom` has the header of a cartridge of this console, or it starts
 // with the jump over an empty header.
 pub function fits(rom: [u8]): bool {
-  return rom.len() >= 0xC0 && (rom[0xB2] == 0x96 || rom[0x01] == 0 && rom[0x02] == 0 && rom[0x03] == 0xEA);
+  rom.len() >= 0xC0 && (rom[0xB2] == 0x96 || rom[0x01] == 0 && rom[0x02] == 0 && rom[0x03] == 0xEA)
 }
 
 // The title in the header of the ROM `rom`.
@@ -73,7 +73,7 @@ pub function title(rom: [u8]): string {
       out = out.append(rom[k]);
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) }.trim();
+  (unsafe { string_from_bytes_unchecked(out) }.trim())
 }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
@@ -95,7 +95,7 @@ pub function load(rom: [u8], rate: i32): Machine {
   rtc.start(g);
   audio.start(g, rate);
   devices.sync(g);
-  return Machine { g: g, title: title(rom) };
+  Machine { g: g, title: title(rom) }
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
@@ -126,7 +126,7 @@ function interrupts(g: state.Gba): () {
 // The cycles to the next change of a timer or of the display, 1 at least.
 function to_change(g: state.Gba): i32 {
   let cycles = state.get(g, state.UNTIL) - state.get(g, state.LAG);
-  return if cycles < 1 { 1 } else { cycles };
+  if cycles < 1 { 1 } else { cycles }
 }
 
 // The time of a call of the system passes, to the next change at most.
@@ -141,7 +141,7 @@ function paid(g: state.Gba): i32 {
     cycles = owed;
   }
   state.set(g, state.OWED, owed - cycles);
-  return cycles;
+  cycles
 }
 
 // The next thing that the machine does: the copies that wait, the wait
@@ -159,7 +159,7 @@ function step(g: state.Gba): i32 {
   if cycles == 0 {
     cycles = paid(g);
   }
-  return if cycles == 0 { cpu.step(g) } else { cycles };
+  if cycles == 0 { cpu.step(g) } else { cycles }
 }
 
 // The machine runs for `cycles` cycles of the clock at least. The result is
@@ -176,7 +176,7 @@ pub function run(m: Machine, cycles: i32): i32 {
     }
     interrupts(g);
   }
-  return spent;
+  spent
 }
 
 // A cable joins the two machines.
@@ -219,30 +219,30 @@ pub function time(m: Machine, now: i64): () {
 
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
-  return state.get(m.g, state.FRAMES);
+  state.get(m.g, state.FRAMES)
 }
 
 // The colour of the pixel at `x` and `y` of the last whole picture: 5
 // bits each of red, green and blue from the bit 0.
 pub function pixel(m: Machine, x: i32, y: i32): i32 {
-  return state.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2) & 0x7FFF;
+  state.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2) & 0x7FFF
 }
 
 // The frames of sound that wait, left then right.
 pub function sound(m: Machine): i32[] {
-  return audio.drain(m.g);
+  audio.drain(m.g)
 }
 
 // The program changed the memory of the cartridge after the last call of
 // `saved`.
 pub function unsaved(m: Machine): bool {
-  return save.dirty(m.g);
+  save.dirty(m.g)
 }
 
 // The memory of the cartridge, for a file.
 pub function saved(m: Machine): u8[] {
   save.kept(m.g);
-  return state.take(m.g, state.SAVE, save.bytes(m.g));
+  state.take(m.g, state.SAVE, save.bytes(m.g))
 }
 
 // Puts the bytes of a file in the memory of the cartridge. The result is
@@ -252,7 +252,7 @@ pub function restore(m: Machine, bytes: [u8]): bool {
     return false;
   }
   state.put(m.g, state.SAVE, bytes);
-  return true;
+  true
 }
 
 const FORM_NOW: i32 = 0x46410001;
@@ -264,7 +264,7 @@ pub function kept(m: Machine): () {
 
 // The checksum of the memory that a program works with.
 pub function sum(m: Machine): u32 {
-  return crc32.of(state.take(m.g, state.EWRAM, state.IWRAM + 0x8000 - state.EWRAM));
+  crc32.of(state.take(m.g, state.EWRAM, state.IWRAM + 0x8000 - state.EWRAM))
 }
 
 // The whole state of the machine, without the ROM: the block to the ROM,
@@ -296,10 +296,10 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   audio.resume(m.g, block, bytes[state.ROM:bytes.len()]);
   save.changed(m.g);
   part(m);
-  return true;
+  true
 }
 
 // The word `k` of the bytes `bytes`.
 function word_of(bytes: [u8], k: i32): i32 {
-  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+  bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24
 }

@@ -14,7 +14,7 @@ pub struct Address { mcu: i32, unit: i32, component: i32, x: i32, y: i32, width:
 pub struct Fold[S] { value: S, plan: Plan }
 
 function valid(item: Sampling): bool {
-  return item.horizontal >= 1 && item.horizontal <= 4 && item.vertical >= 1 && item.vertical <= 4;
+  item.horizontal >= 1 && item.horizontal <= 4 && item.vertical >= 1 && item.vertical <= 4
 }
 
 function factors(sampling: [Sampling]): Result[(i32, i32, i32), OrderError] {
@@ -35,7 +35,7 @@ function factors(sampling: [Sampling]): Result[(i32, i32, i32), OrderError] {
   if sampling.len() > 1 && units > 10 {
     return Err(OrderError.Sampling);
   }
-  return Ok((horizontal, vertical, if sampling.len() == 1 { 1 } else { units }));
+  Ok((horizontal, vertical, if sampling.len() == 1 { 1 } else { units }))
 }
 
 pub function inspect(width: i32, height: i32, sampling: [Sampling], max_blocks: i32): Result[Plan, OrderError] {
@@ -51,7 +51,7 @@ pub function inspect(width: i32, height: i32, sampling: [Sampling], max_blocks: 
   if max_blocks < 0 || blocks > max_blocks as i64 {
     return Err(OrderError.Limit);
   }
-  return Ok(Plan { columns: columns, rows: rows, mcus: columns * rows, units: units, blocks: blocks as i32, max_horizontal: horizontal, max_vertical: vertical });
+  Ok(Plan { columns: columns, rows: rows, mcus: columns * rows, units: units, blocks: blocks as i32, max_horizontal: horizontal, max_vertical: vertical })
 }
 
 function visit[S, E](width: i32, height: i32, item: Sampling, plan: Plan, mcu: i32, component: i32, first: i32, interleaved: bool, cancelled: () => bool, value: S, consume: (S, Address) => Result[S, E]): Result[S, FoldError[E]] {
@@ -70,7 +70,7 @@ function visit[S, E](width: i32, height: i32, item: Sampling, plan: Plan, mcu: i
       value = match consume(value, address) { Ok(v) => v, Err(e) => { return Err(Consumer(e)); } };
     }
   }
-  return Ok(value);
+  Ok(value)
 }
 
 // The complete frame forms one scan. Component order follows its frame header.
@@ -91,5 +91,5 @@ pub function fold_blocks[S, E](width: i32, height: i32, sampling: [Sampling], ma
   if cancelled() {
     return Err(Order(OrderError.Cancelled));
   }
-  return Ok(Fold[S] { value: value, plan: plan });
+  Ok(Fold[S] { value: value, plan: plan })
 }

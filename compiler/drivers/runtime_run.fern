@@ -1,5 +1,5 @@
 import "../fern";
 
 function main(): i32 {
-  return fern.run_runtime(args());
+  fern.run_runtime(args())
 }

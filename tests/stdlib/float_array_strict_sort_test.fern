@@ -3,13 +3,13 @@ import "std/test";
 function test_f64_array_pass(): test.TestOutcome {
   let actual: f64[] = [1.0, 2.5, 3.7];
   let expected: f64[] = [1.0, 2.5, 3.7];
-  return test.assert_eq_f64_array_near(actual, expected, 0.0001);
+  test.assert_eq_f64_array_near(actual, expected, 0.0001)
 }
 
 function test_f64_array_within_tolerance(): test.TestOutcome {
   let actual: f64[] = [1.0 + 0.0001, 2.5, 3.7 - 0.0001];
   let expected: f64[] = [1.0, 2.5, 3.7];
-  return test.assert_eq_f64_array_near(actual, expected, 0.001);
+  test.assert_eq_f64_array_near(actual, expected, 0.001)
 }
 
 function test_f64_array_outside_tolerance(): test.TestOutcome {
@@ -65,15 +65,15 @@ function test_f64_array_nan_fails(): test.TestOutcome {
 function test_f32_array_pass(): test.TestOutcome {
   let actual: f32[] = [1.0 as f32, 2.0 as f32];
   let expected: f32[] = [1.0 as f32, 2.0 as f32];
-  return test.assert_eq_f32_array_near(actual, expected, 0.0001 as f32);
+  test.assert_eq_f32_array_near(actual, expected, 0.0001 as f32)
 }
 
 function test_sorted_desc_i32_pass(): test.TestOutcome {
-  return test.assert_sorted_desc([9, 5, 3, 1]);
+  test.assert_sorted_desc([9, 5, 3, 1])
 }
 
 function test_sorted_desc_i32_equal_runs_ok(): test.TestOutcome {
-  return test.assert_sorted_desc([5, 5, 3, 3, 1]);
+  test.assert_sorted_desc([5, 5, 3, 3, 1])
 }
 
 function test_sorted_desc_i32_fails_on_inversion(): test.TestOutcome {
@@ -91,11 +91,11 @@ function test_sorted_desc_i32_fails_on_inversion(): test.TestOutcome {
 }
 
 function test_sorted_desc_string_pass(): test.TestOutcome {
-  return test.assert_sorted_desc(["gamma", "beta", "alpha"]);
+  test.assert_sorted_desc(["gamma", "beta", "alpha"])
 }
 
 function test_strict_asc_i32_pass(): test.TestOutcome {
-  return test.assert_strictly_sorted_asc([1, 2, 3, 5, 8]);
+  test.assert_strictly_sorted_asc([1, 2, 3, 5, 8])
 }
 
 function test_strict_asc_i32_fails_on_dupe(): test.TestOutcome {
@@ -114,11 +114,11 @@ function test_strict_asc_i32_fails_on_dupe(): test.TestOutcome {
 
 function test_strict_asc_i32_empty_vacuous(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_strictly_sorted_asc(empty);
+  test.assert_strictly_sorted_asc(empty)
 }
 
 function test_strict_asc_string_pass(): test.TestOutcome {
-  return test.assert_strictly_sorted_asc(["alpha", "beta", "gamma"]);
+  test.assert_strictly_sorted_asc(["alpha", "beta", "gamma"])
 }
 
 function test_strict_asc_string_fails_on_dupe(): test.TestOutcome {
@@ -149,5 +149,5 @@ function main(): i32 {
   r = r.it("strict_asc_i32 empty vacuous", test_strict_asc_i32_empty_vacuous);
   r = r.it("strict_asc_string pass", test_strict_asc_string_pass);
   r = r.it("strict_asc_string rejects equal", test_strict_asc_string_fails_on_dupe);
-  return r.finish();
+  r.finish()
 }

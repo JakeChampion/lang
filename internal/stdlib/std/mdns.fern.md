@@ -113,7 +113,7 @@ pub function (e: MdnsError) message(): string {
 }
 
 pub function (e: MdnsError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -139,12 +139,12 @@ const CLASS_ANY: i32 = 255;
 const TYPES_NAME: string = "_services._dns-sd._udp.local";
 
 pub function group_v4(): net.SocketAddr {
-  return net.socket_addr(net.ipv4(224, 0, 0, 251), PORT);
+  net.socket_addr(net.ipv4(224, 0, 0, 251), PORT)
 }
 
 pub function group_v6(): net.SocketAddr {
   let b: u8[] = [255u8, 2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 251u8];
-  return net.socket_addr(net.ipv6(b).unwrap_or(net.ipv6_unspecified()), PORT);
+  net.socket_addr(net.ipv6(b).unwrap_or(net.ipv6_unspecified()), PORT)
 }
 
 pub struct Service {
@@ -158,14 +158,14 @@ pub struct Service {
 
 // The name of a service type in the domain `local`: `_remote._tcp.local`.
 pub function type_name(kind: string): string {
-  return kind + ".local";
+  kind + ".local"
 }
 
 // The name of the instance. The instance is one label, so its dots and its
 // spaces are escapes in the name.
 pub function (s: Service) name(): string {
   let label: u8[] = [];
-  return dns.name_from_labels([label.concat(s.instance.as_bytes())]) + "." + type_name(s.kind);
+  dns.name_from_labels([label.concat(s.instance.as_bytes())]) + "." + type_name(s.kind)
 }
 
 // The value of the TXT string `key=value`. The comparison of the key ignores
@@ -176,14 +176,14 @@ pub function txt_value(txt: u8[][], key: string): Option[u8[]] {
       return Some(entry.drop(min_len(entry.len(), key.len() + 1)));
     }
   }
-  return None;
+  None
 }
 
 function min_len(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function has_key(entry: u8[], key: string): bool {
@@ -200,14 +200,14 @@ function has_key(entry: u8[], key: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function lower(b: u8): u8 {
   if b >= 65u8 && b <= 90u8 {
     return b + 32u8;
   }
-  return b;
+  b
 }
 ```
 
@@ -218,20 +218,20 @@ A record that only one host can hold has the cache-flush bit: SRV, TXT and the a
 ```fern
 <<records>>=
 function unique_class(): i32 {
-  return dns.CLASS_IN | dns.MDNS_CLASS_BIT;
+  dns.CLASS_IN | dns.MDNS_CLASS_BIT
 }
 
 function ptr_record(s: Service, ttl: i32): dns.Record {
-  return dns.Record { name: type_name(s.kind), rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(s.name()) };
+  dns.Record { name: type_name(s.kind), rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(s.name()) }
 }
 
 function type_record(s: Service, ttl: i32): dns.Record {
-  return dns.Record { name: TYPES_NAME, rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(type_name(s.kind)) };
+  dns.Record { name: TYPES_NAME, rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(type_name(s.kind)) }
 }
 
 function srv_record(s: Service, ttl: i32): dns.Record {
   let srv = dns.Srv { priority: 0, weight: 0, port: s.port, target: s.host };
-  return dns.Record { name: s.name(), rtype: dns.TYPE_SRV, rclass: unique_class(), ttl: ttl, data: SRV(srv) };
+  dns.Record { name: s.name(), rtype: dns.TYPE_SRV, rclass: unique_class(), ttl: ttl, data: SRV(srv) }
 }
 
 // A service with no TXT string has one empty string (RFC 6763, section 6.1).
@@ -241,7 +241,7 @@ function txt_record(s: Service, ttl: i32): dns.Record {
     let empty: u8[] = [];
     strings = [empty];
   }
-  return dns.Record { name: s.name(), rtype: dns.TYPE_TXT, rclass: unique_class(), ttl: ttl, data: TXT(strings) };
+  dns.Record { name: s.name(), rtype: dns.TYPE_TXT, rclass: unique_class(), ttl: ttl, data: TXT(strings) }
 }
 
 // The address records of the host with the type `rtype`, after `out`.
@@ -254,11 +254,11 @@ function address_records(out: dns.Record[], s: Service, rtype: i32, ttl: i32): d
       rs = rs.append(dns.Record { name: s.host, rtype: rtype, rclass: unique_class(), ttl: ttl, data: AAAA(ip) });
     }
   }
-  return rs;
+  rs
 }
 
 function is_in(rclass: i32): bool {
-  return dns.mdns_class(rclass) == dns.CLASS_IN;
+  dns.mdns_class(rclass) == dns.CLASS_IN
 }
 ```
 
@@ -269,39 +269,39 @@ A multicast DNS message has the identifier 0. A query does not ask for recursion
 ```fern
 <<messages>>=
 function response(answers: dns.Record[], additional: dns.Record[]): dns.Message {
-  return dns.Message {
+  dns.Message {
     id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
     recursion_desired: false, recursion_available: false, rcode: 0,
     questions: [], answers: answers, authority: [], additional: additional,
-  };
+  }
 }
 
 // The query for each instance of the service type `kind`.
 pub function browse_query(kind: string): dns.Message {
   let q = dns.Question { name: type_name(kind), qtype: dns.TYPE_PTR, qclass: dns.CLASS_IN };
-  return dns.Message {
+  dns.Message {
     id: 0, response: false, opcode: 0, authoritative: false, truncated: false,
     recursion_desired: false, recursion_available: false, rcode: 0,
     questions: [q], answers: [], authority: [], additional: [],
-  };
+  }
 }
 
 function all_records(s: Service, host_ttl: i32, other_ttl: i32): dns.Message {
   let answers = [ptr_record(s, other_ttl), srv_record(s, host_ttl), txt_record(s, other_ttl)];
   answers = address_records(answers, s, dns.TYPE_A, host_ttl);
-  return response(address_records(answers, s, dns.TYPE_AAAA, host_ttl), []);
+  response(address_records(answers, s, dns.TYPE_AAAA, host_ttl), [])
 }
 
 // The response that tells the link about the service. It is not an answer to
 // a query.
 pub function announcement(s: Service): dns.Message {
-  return all_records(s, TTL_HOST, TTL_OTHER);
+  all_records(s, TTL_HOST, TTL_OTHER)
 }
 
 // The response that tells the link that the service stopped: each record of
 // the announcement, with the TTL 0.
 pub function goodbye(s: Service): dns.Message {
-  return all_records(s, 0, 0);
+  all_records(s, 0, 0)
 }
 ```
 
@@ -318,7 +318,7 @@ function asks(q: dns.Question, name: string, rtype: i32): bool {
   if class != dns.CLASS_IN && class != CLASS_ANY {
     return false;
   }
-  return (q.qtype == rtype || q.qtype == dns.TYPE_ANY) && dns.names_equal(q.name, name);
+  (q.qtype == rtype || q.qtype == dns.TYPE_ANY) && dns.names_equal(q.name, name)
 }
 
 function wanted_by(s: Service, q: dns.Message): Wanted {
@@ -334,7 +334,7 @@ function wanted_by(s: Service, q: dns.Message): Wanted {
       aaaa: w.aaaa || asks(question, s.host, dns.TYPE_AAAA),
     };
   }
-  return w;
+  w
 }
 
 // The query already holds the PTR record of the service, with half of its
@@ -354,7 +354,7 @@ function knows_ptr(s: Service, q: dns.Message): bool {
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 // The response of the service to the query `q`, for the group. None when the
@@ -396,7 +396,7 @@ pub function response_to(s: Service, q: dns.Message): Option[dns.Message] {
   if answers.len() == 0 {
     return None;
   }
-  return Some(response(answers, additional));
+  Some(response(answers, additional))
 }
 
 function legacy_records(rs: dns.Record[]): dns.Record[] {
@@ -408,7 +408,7 @@ function legacy_records(rs: dns.Record[]): dns.Record[] {
     }
     out = out.append(dns.Record { ...r, rclass: dns.mdns_class(r.rclass), ttl: ttl });
   }
-  return out;
+  out
 }
 
 // The form of the response `r` for a querier that is not on the port of the
@@ -420,10 +420,10 @@ pub function legacy_response(q: dns.Message, r: dns.Message): dns.Message {
   for question in q.questions {
     questions = questions.append(dns.Question { ...question, qclass: dns.mdns_class(question.qclass) });
   }
-  return dns.Message {
+  dns.Message {
     ...r, id: q.id, questions: questions,
     answers: legacy_records(r.answers), additional: legacy_records(r.additional),
-  };
+  }
 }
 ```
 
@@ -453,7 +453,7 @@ pub function sightings(m: dns.Message, kind: string): Sighting[] {
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 function instance_of(target: string): string {
@@ -465,7 +465,7 @@ function instance_of(target: string): string {
     },
     Err(_) => {}
   }
-  return target;
+  target
 }
 
 function described(records: dns.Record[], kind: string, target: string): Service {
@@ -502,7 +502,7 @@ function described(records: dns.Record[], kind: string, target: string): Service
       _ => {}
     }
   }
-  return Service { instance: instance_of(target), kind: kind, host: host, port: port, txt: txt, addrs: addrs };
+  Service { instance: instance_of(target), kind: kind, host: host, port: port, txt: txt, addrs: addrs }
 }
 ```
 
@@ -545,7 +545,7 @@ function configure(sock: Socket, group: net.IpAddr, iface: i32): Result[(), net.
   if iface != 0 {
     net.set_multicast_interface(sock, iface)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function send(sock: Socket, m: dns.Message, to: net.SocketAddr): Result[(), MdnsError] {
@@ -569,7 +569,7 @@ pub function send(sock: Socket, m: dns.Message, to: net.SocketAddr): Result[(), 
 pub struct Received { message: dns.Message, from: net.SocketAddr }
 
 function now_ms(): i64 {
-  return monotonic_ns() / 1000000i64;
+  monotonic_ns() / 1000000i64
 }
 
 function readable_before(sock: Socket, deadline_ms: i64): bool {
@@ -577,7 +577,7 @@ function readable_before(sock: Socket, deadline_ms: i64): bool {
   if let Woke(i) = async.wait_any(set, Some(time.instant_from_nanos(deadline_ms * 1000000i64))) {
     return true;
   }
-  return false;
+  false
 }
 
 // Waits until `deadline_ms` on the monotonic clock for one message. A
@@ -609,7 +609,7 @@ function receive_before(sock: Socket, deadline_ms: i64): Result[Option[Received]
 // Waits for one message, for `timeout` at most. None when no message came.
 // The socket must not block: `open` gives such a socket.
 pub function receive(sock: Socket, timeout: time.Duration): Result[Option[Received], MdnsError] {
-  return receive_before(sock, now_ms() + timeout.as_millis());
+  receive_before(sock, now_ms() + timeout.as_millis())
 }
 ```
 
@@ -620,12 +620,12 @@ pub function receive(sock: Socket, timeout: time.Duration): Result[Option[Receiv
 // Tells the group about the service. RFC 6762, section 8.3, asks for two
 // announcements, one second apart.
 pub function announce(sock: Socket, s: Service, group: net.SocketAddr): Result[(), MdnsError] {
-  return send(sock, announcement(s), group);
+  send(sock, announcement(s), group)
 }
 
 // Tells the group that the service stopped.
 pub function withdraw(sock: Socket, s: Service, group: net.SocketAddr): Result[(), MdnsError] {
-  return send(sock, goodbye(s), group);
+  send(sock, goodbye(s), group)
 }
 
 function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline_ms: i64): Result[bool, MdnsError] {
@@ -650,7 +650,7 @@ function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline
 // Waits for the next query that the service answers, for `timeout` at most,
 // and sends the response. False when no such query came.
 pub function answer_next(sock: Socket, s: Service, group: net.SocketAddr, timeout: time.Duration): Result[bool, MdnsError] {
-  return answer_before(sock, s, group, now_ms() + timeout.as_millis());
+  answer_before(sock, s, group, now_ms() + timeout.as_millis())
 }
 
 // Answers the queries for the service until `timeout` ends. Gives the number
@@ -661,7 +661,7 @@ pub function serve(sock: Socket, s: Service, group: net.SocketAddr, timeout: tim
   while answer_before(sock, s, group, deadline)? {
     sent += 1;
   }
-  return Ok(sent);
+  Ok(sent)
 }
 ```
 
@@ -679,7 +679,7 @@ function noted(seen: Sighting[], next: Sighting): Sighting[] {
     }
     i += 1;
   }
-  return seen.append(next);
+  seen.append(next)
 }
 
 // Reads the responses that come before `timeout` ends, and gives each
@@ -718,6 +718,6 @@ function asked(sock: Socket, kind: string, timeout: time.Duration): Result[Sight
     return Err(NetFailed(e));
   }
   send(sock, browse_query(kind), group_v4())?;
-  return collect(sock, kind, timeout);
+  collect(sock, kind, timeout)
 }
 ```

@@ -55,11 +55,11 @@ pub function prefix(ref: Reference, real: f64, imaginary: f64, limit: i32): Star
   if !(zr * zr + zi * zi < 65536.0) {
     return Start { real: 0.0, imaginary: 0.0, steps: 0, work: 0 };
   }
-  return Start { real: zr, imaginary: zi, steps: n, work: work };
+  Start { real: zr, imaginary: zi, steps: n, work: work }
 }
 
 function norm(real: f64, imaginary: f64): f64 {
-  return (real * real + imaginary * imaginary).sqrt();
+  (real * real + imaginary * imaginary).sqrt()
 }
 
 pub function reference(real: f64, imaginary: f64, delta_max: f64, limit: i32, epsilon: f64): Reference {
@@ -108,7 +108,7 @@ pub function reference(real: f64, imaginary: f64, delta_max: f64, limit: i32, ep
     level = next;
   }
   let model = series.build(zr, zi, delta_max, epsilon);
-  return Reference { real: real, imaginary: imaginary, zr: zr, zi: zi, levels: levels, series: model };
+  Reference { real: real, imaginary: imaginary, zr: zr, zi: zi, levels: levels, series: model }
 }
 
 function merge(x: Step, y: Step, delta_max: f64): Step {
@@ -123,14 +123,14 @@ function merge(x: Step, y: Step, delta_max: f64): Step {
       radius = 0.0;
     }
   }
-  return Step {
+  Step {
     length: x.length + y.length,
     ar: y.ar * x.ar - y.ai * x.ai,
     ai: y.ar * x.ai + y.ai * x.ar,
     br: y.ar * x.br - y.ai * x.bi + y.br,
     bi: y.ar * x.bi + y.ai * x.br + y.bi,
     radius: radius,
-  };
+  }
 }
 
 function lookup(ref: Reference, at: i32, remaining: i32, delta: f64): Option[Step] {
@@ -151,5 +151,5 @@ function lookup(ref: Reference, at: i32, remaining: i32, delta: f64): Option[Ste
     }
     level -= 1;
   }
-  return None;
+  None
 }

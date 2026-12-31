@@ -64,7 +64,7 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	const answered = "more = answered.1;"
 	const burstCall = "let burst = __serve_burst(drv, lent, conns, flights, at, ev.2, handler, start, opts, stop, clk);"
 	const burstSignature = "stop: __Stop, clk: __Clock): (__Conns, __Flights) {"
-	const burstReturn = "return (conns, flights);"
+	const burstReturn = "\n  (conns, flights)\n}"
 	if strings.Count(body, "while true") != 1 || strings.Count(burst, answered) != 1 ||
 		strings.Count(body, burstCall) != 1 || strings.Count(body, "flights = burst.1;") != 1 ||
 		strings.Count(burst, burstSignature) != 1 || strings.Count(burst, burstReturn) != 1 {
@@ -87,11 +87,11 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
   __exporter_close(drv, ex);
   drv.close();
   buf_free(conns.out);
-  return Ok(0);
+  Ok(0)
 ` + body[closing+1:]
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
-	burst = strings.Replace(burst, burstReturn, "return (conns, flights, completed);", 1)
+	burst = strings.Replace(burst, burstReturn, "\n  (conns, flights, completed)\n}", 1)
 	return src[:start] + body + burst + src[end:] + UdpCalls + `
 function census_udp_bind(ip: u8[], port: i32, shared: bool): Socket {
     return udp_open(net.udp_socket_with(udp_address(ip, port), shared));

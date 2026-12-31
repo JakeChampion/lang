@@ -83,15 +83,15 @@ impl error.Error for DesError {}
 impl cmp.Display for DesError {}
 
 pub function (e: DesError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: DesError) message(): string {
-  return match e {
+  match e {
     KeyLength(n) => "des: the key is " + n.to_string() + " bytes, want 8 or 24",
     IvLength(n) => "des: the initialization vector is " + n.to_string() + " bytes, want 8",
     DataLength(n) => "des: the data is " + n.to_string() + " bytes, not a multiple of 8",
-  };
+  }
 }
 ```
 
@@ -156,7 +156,7 @@ function __permute(x: u64, table: [i32], width: i32): u64 {
   for p in table {
     out = out << 1u64 | x >> (width - p) as u64 & 1u64;
   }
-  return out;
+  out
 }
 ```
 
@@ -179,18 +179,18 @@ function __load(b: [u8], at: i32): u64 {
   for i in 0..8 {
     v = v << 8u64 | b[at + i] as u64;
   }
-  return v;
+  v
 }
 
 function __store(own out: u8[], at: i32, v: u64): u8[] {
   for i in 0..8 {
     out = out.with(at + i, (v >> (56 - 8 * i) as u64 & 255u64) as u8);
   }
-  return out;
+  out
 }
 
 function __rotl28(x: u64, n: i32): u64 {
-  return (x << n as u64 | x >> (28 - n) as u64) & 0x0fffffffu64;
+  (x << n as u64 | x >> (28 - n) as u64) & 0x0fffffffu64
 }
 
 function __schedule(key: [u8], at: i32): Cipher {
@@ -203,14 +203,14 @@ function __schedule(key: [u8], at: i32): Cipher {
     d = __rotl28(d, s);
     keys = keys.append(__permute(c << 28u64 | d, PC2, 56));
   }
-  return Cipher { keys: keys };
+  Cipher { keys: keys }
 }
 
 pub function cipher(key: [u8]): Result[Cipher, DesError] {
   if key.len() != 8 {
     return Err(KeyLength(key.len()));
   }
-  return Ok(__schedule(key, 0));
+  Ok(__schedule(key, 0))
 }
 ```
 
@@ -229,7 +229,7 @@ function __sbox(box: i32, v: u64): u64 {
     let hit = 0u64 - ((v ^ k as u64) - 1u64 >> 63u64);
     out |= SBOXES[64 * box + 16 * row + col] as u64 & hit;
   }
-  return out;
+  out
 }
 
 function __f(r: u64, k: u64): u64 {
@@ -238,7 +238,7 @@ function __f(r: u64, k: u64): u64 {
   for box in 0..8 {
     s = s << 4u64 | __sbox(box, x >> (42 - 6 * box) as u64 & 63u64);
   }
-  return __permute(s, P, 32);
+  __permute(s, P, 32)
 }
 
 function __crypt(c: Cipher, block: u64, decrypt: bool): u64 {
@@ -251,15 +251,15 @@ function __crypt(c: Cipher, block: u64, decrypt: bool): u64 {
     l = r;
     r = next;
   }
-  return __permute(r << 32u64 | l, FP, 64);
+  __permute(r << 32u64 | l, FP, 64)
 }
 
 pub function (c: Cipher) encrypt_block(block: [u8]): u8[] {
-  return __store(__alloc_u8(8), 0, __crypt(c, __load(block, 0), false));
+  __store(__alloc_u8(8), 0, __crypt(c, __load(block, 0), false))
 }
 
 pub function (c: Cipher) decrypt_block(block: [u8]): u8[] {
-  return __store(__alloc_u8(8), 0, __crypt(c, __load(block, 0), true));
+  __store(__alloc_u8(8), 0, __crypt(c, __load(block, 0), true))
 }
 ```
 
@@ -276,7 +276,7 @@ function __ciphers(key: [u8]): Result[Cipher[], DesError] {
   if key.len() == 24 {
     return Ok([__schedule(key, 0), __schedule(key, 8), __schedule(key, 16)]);
   }
-  return Err(KeyLength(key.len()));
+  Err(KeyLength(key.len()))
 }
 
 function __checked(key: [u8], iv: [u8], data: [u8]): Result[Cipher[], DesError] {
@@ -286,21 +286,21 @@ function __checked(key: [u8], iv: [u8], data: [u8]): Result[Cipher[], DesError] 
   if data.len() % 8 != 0 {
     return Err(DataLength(data.len()));
   }
-  return __ciphers(key);
+  __ciphers(key)
 }
 
 function __encrypt_with(cs: [Cipher], x: u64): u64 {
   if cs.len() == 1 {
     return __crypt(cs[0], x, false);
   }
-  return __crypt(cs[2], __crypt(cs[1], __crypt(cs[0], x, false), true), false);
+  __crypt(cs[2], __crypt(cs[1], __crypt(cs[0], x, false), true), false)
 }
 
 function __decrypt_with(cs: [Cipher], x: u64): u64 {
   if cs.len() == 1 {
     return __crypt(cs[0], x, true);
   }
-  return __crypt(cs[0], __crypt(cs[1], __crypt(cs[2], x, true), false), true);
+  __crypt(cs[0], __crypt(cs[1], __crypt(cs[2], x, true), false), true)
 }
 
 pub function cbc_encrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError] {
@@ -313,7 +313,7 @@ pub function cbc_encrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError
     out = __store(out, at, prev);
     at += 8;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function cbc_decrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError] {
@@ -327,6 +327,6 @@ pub function cbc_decrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError
     prev = c;
     at += 8;
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

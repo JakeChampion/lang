@@ -82,7 +82,7 @@ pub function join(parts: string[]): string {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 pub function parent(p: string): Option[string] {
@@ -106,7 +106,7 @@ pub function parent(p: string): Option[string] {
   if i == 0 {
     return Some("/");
   }
-  return Some(slice_unchecked(p, 0, i) + "");
+  Some(slice_unchecked(p, 0, i) + "")
 }
 
 pub function file_name(p: string): Option[string] {
@@ -121,7 +121,7 @@ pub function file_name(p: string): Option[string] {
   while i >= 0 && p[i] != 47 {
     i -= 1;
   }
-  return Some(slice_unchecked(p, i + 1, end) + "");
+  Some(slice_unchecked(p, i + 1, end) + "")
 }
 
 // The index of the dot that starts the extension of a file name, or -1.
@@ -134,7 +134,7 @@ function __ext_dot(name: string): i32 {
   if i <= 0 {
     return -1;
   }
-  return i;
+  i
 }
 
 pub function extension(p: string): Option[string] {
@@ -145,7 +145,7 @@ pub function extension(p: string): Option[string] {
   if dot < 0 {
     return None;
   }
-  return Some(slice_unchecked(name, dot + 1, name.len()) + "");
+  Some(slice_unchecked(name, dot + 1, name.len()) + "")
 }
 ```
 
@@ -200,11 +200,11 @@ pub function clean(p: string): string {
   if joined.len() == 0 {
     return ".";
   }
-  return joined;
+  joined
 }
 
 pub function is_absolute(p: string): bool {
-  return p.len() > 0 && p[0] == 47;
+  p.len() > 0 && p[0] == 47
 }
 
 pub function stem(p: string): Option[string] {
@@ -215,7 +215,7 @@ pub function stem(p: string): Option[string] {
   if dot < 0 {
     return Some(name);
   }
-  return Some(slice_unchecked(name, 0, dot) + "");
+  Some(slice_unchecked(name, 0, dot) + "")
 }
 
 pub function with_extension(p: string, ext: string): string {
@@ -247,6 +247,6 @@ pub function with_extension(p: string, ext: string): string {
   if ext.len() == 0 {
     return base;
   }
-  return base + "." + ext;
+  base + "." + ext
 }
 ```

@@ -14,7 +14,7 @@ function initial(ids: i32[]): State {
   for index in 0..ids.len() {
     values = values.append(Value { kind: -1, scalar: 0 });
   }
-  return State { ids: ids, values: values, called: false, error: "" };
+  State { ids: ids, values: values, called: false, error: "" }
 }
 
 function call(s: State, op: ssa.SInst, block: i32, site: incoming.Site): State {
@@ -27,7 +27,7 @@ function call(s: State, op: ssa.SInst, block: i32, site: incoming.Site): State {
   if op.str != site.consumer || op.args[0] != site.argument || op.args[1] != site.incoming || site.parameter != 0 || site.words != 2 {
     return State { ...s, error: "continuation call site mismatch" };
   }
-  return State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), Value { kind: 1, scalar: 0 }), called: true };
+  State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), Value { kind: 1, scalar: 0 }), called: true }
 }
 
 function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBlock, predecessor: State, site: incoming.Site): State {
@@ -48,14 +48,14 @@ function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBloc
   if s.called && value.kind < 0 {
     return State { ...s, error: "spent reference in wrapper continuation" };
   }
-  return State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) };
+  State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) }
 }
 
 function returned(s: State, value: i32): string {
   if !s.called || s.values[util.index_of_i32(s.ids, value)].kind != 1 {
     return "continuation must return owned consumer result";
   }
-  return "";
+  ""
 }
 
 function input_case(f: ssa.SFunc, checked: graph.Graph, site: incoming.Site): string {
@@ -105,7 +105,7 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, site: incoming.Site): st
       destinations = destinations.with(index, destination);
     }
   }
-  return "wrapper continuation return missing";
+  "wrapper continuation return missing"
 }
 
 pub function check(wrapper: ssa.SFunc, producers: ssa.SFunc[], consumer: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, old_shape: string, new_shape: string, fields: reuse.ScalarField[], assertions: ssa.SFunc[]): helper.Proof {
@@ -127,5 +127,5 @@ pub function check(wrapper: ssa.SFunc, producers: ssa.SFunc[], consumer: ssa.SFu
       return helper.Proof { ok: false, function_name: wrapper.name, message: error };
     }
   }
-  return helper.Proof { ok: true, function_name: wrapper.name, message: "proved checked storage wrapper continuation" };
+  helper.Proof { ok: true, function_name: wrapper.name, message: "proved checked storage wrapper continuation" }
 }

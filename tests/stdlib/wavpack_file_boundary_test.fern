@@ -13,7 +13,7 @@ function fixture(): Result[u8[], string] {
       return ref.unpack(vector.encoded);
     }
   }
-  return Err("missing fixture");
+  Err("missing fixture")
 }
 
 function every_seek(): test.TestOutcome {
@@ -26,7 +26,7 @@ function every_seek(): test.TestOutcome {
       return match wavpack_file_check.run(vector, positions) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
     }
   }
-  return test.fail("missing fixture");
+  test.fail("missing fixture")
 }
 
 function entry_budget(): test.TestOutcome {
@@ -40,7 +40,7 @@ function entry_budget(): test.TestOutcome {
   if let Ok(_) = file.create(file.Limits { ...value, max_entries: 0 }) {
     return test.fail("accepted zero entries");
   }
-  return test.pass();
+  test.pass()
 }
 
 function index_ranges(): test.TestOutcome {
@@ -64,7 +64,7 @@ function index_ranges(): test.TestOutcome {
     offset += entries[i].bytes as i64;
     position += entries[i].frames as i64;
   }
-  return test.assert_true(offset == bytes.len() as i64 && position == 35i64);
+  test.assert_true(offset == bytes.len() as i64 && position == 35i64)
 }
 
 function read_error(index: file.Index, bytes: u8[]): Result[(), source.ReadError] {
@@ -95,7 +95,7 @@ function corrupt_group(): test.TestOutcome {
     return test.fail("inspect");
   };
   let at = index.entries()[0].bytes - 1;
-  return match read_error(index, bytes.with(at, bytes[at] ^ 1u8)) { Err(source.ReadAudio(pcm.Checksum)) => test.pass(), _ => test.fail("corrupt group produced PCM") };
+  match read_error(index, bytes.with(at, bytes[at] ^ 1u8)) { Err(source.ReadAudio(pcm.Checksum)) => test.pass(), _ => test.fail("corrupt group produced PCM") }
 }
 
 function truncated_group(): test.TestOutcome {
@@ -109,7 +109,7 @@ function truncated_group(): test.TestOutcome {
   for byte in bytes[:index.entries()[0].bytes - 1] {
     short = short.append(byte);
   }
-  return match read_error(index, short) { Err(source.ReadAudio(pcm.Truncated)) => test.pass(), _ => test.fail("short group produced PCM") };
+  match read_error(index, short) { Err(source.ReadAudio(pcm.Truncated)) => test.pass(), _ => test.fail("short group produced PCM") }
 }
 
 function bad_seek(): test.TestOutcome {
@@ -125,7 +125,7 @@ function bad_seek(): test.TestOutcome {
     return test.fail("wrong seek position");
   }
   let failed = (_: i64): Result[i64, IoError] => Err(IoError.Interrupted);
-  return match file.reader(index).step_into_with(failed, never_read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("seek I/O error category") };
+  match file.reader(index).step_into_with(failed, never_read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("seek I/O error category") }
 }
 
 function main(): i32 {
@@ -136,5 +136,5 @@ function main(): i32 {
   runner = runner.it("checksum before PCM", corrupt_group);
   runner = runner.it("truncated group before PCM", truncated_group);
   runner = runner.it("seek position and I/O failures", bad_seek);
-  return runner.finish();
+  runner.finish()
 }

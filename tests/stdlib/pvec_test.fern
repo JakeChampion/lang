@@ -8,7 +8,7 @@ function test_new_is_empty(): test.TestOutcome {
   if !v.is_empty() || v.len() != 0 {
     return test.fail("empty vector has elements");
   }
-  return test.assert_true(v.get(0).is_none() && v.first().is_none() && v.last().is_none() && v.is_valid());
+  test.assert_true(v.get(0).is_none() && v.first().is_none() && v.last().is_none() && v.is_valid())
 }
 
 function test_append_get(): test.TestOutcome {
@@ -34,7 +34,7 @@ function test_append_get(): test.TestOutcome {
   if v.get(3000).is_some() || v.get(-1).is_some() {
     return test.fail("out of range");
   }
-  return test.assert_true(v.first().unwrap_or(-1) == 0 && v.last().unwrap_or(-1) == 2999);
+  test.assert_true(v.first().unwrap_or(-1) == 0 && v.last().unwrap_or(-1) == 2999)
 }
 
 function test_with_is_persistent(): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_with_is_persistent(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.assert_eq(v.with(5000, 1).len(), 1500);
+  test.assert_eq(v.with(5000, 1).len(), 1500)
 }
 
 function drop_last(v: pvec.PVec[i32]): pvec.PVec[i32] {
@@ -116,7 +116,7 @@ function test_pop(): test.TestOutcome {
     return test.fail("pop on empty");
   }
   v = v.append(7);
-  return test.assert_true(v.len() == 1 && v.get_or(0, -1) == 7 && v.is_valid());
+  test.assert_true(v.len() == 1 && v.get_or(0, -1) == 7 && v.is_valid())
 }
 
 function test_pop_then_append(): test.TestOutcome {
@@ -139,7 +139,7 @@ function test_pop_then_append(): test.TestOutcome {
     v = v.append(i);
     i += 1;
   }
-  return test.assert_true(v.len() == 113 && v.is_valid() && v.get_or(112, -1) == 99 && v.get_or(12, -1) == 9);
+  test.assert_true(v.len() == 113 && v.is_valid() && v.get_or(112, -1) == 99 && v.get_or(12, -1) == 9)
 }
 
 function test_to_array_fold(): test.TestOutcome {
@@ -161,7 +161,7 @@ function test_to_array_fold(): test.TestOutcome {
     i += 1;
   }
   let sum: i32 = v.fold(0, (a: i32, x: i32) => a + x);
-  return test.assert_eq(sum, 3123750);
+  test.assert_eq(sum, 3123750)
 }
 
 function test_map_filter(): test.TestOutcome {
@@ -174,7 +174,7 @@ function test_map_filter(): test.TestOutcome {
   if f.len() != 3 || f.get_or(2, -1) != 5 {
     return test.fail("filter");
   }
-  return test.assert_eq(v.len(), 5);
+  test.assert_eq(v.len(), 5)
 }
 
 function test_slice_concat(): test.TestOutcome {
@@ -195,7 +195,7 @@ function test_slice_concat(): test.TestOutcome {
   if c.len() != 7 || c.get_or(5, -1) != 0 || c.get_or(6, -1) != 1 || !c.is_valid() {
     return test.fail("concat");
   }
-  return test.assert_eq(v.len(), 100);
+  test.assert_eq(v.len(), 100)
 }
 
 function test_strings(): test.TestOutcome {
@@ -210,7 +210,7 @@ function test_strings(): test.TestOutcome {
   if snap.get_or(3, "") != "s3" || v.get_or(3, "") != "changed" || v.get_or(69, "") != "s69" {
     return test.fail("string with");
   }
-  return test.assert_true(v.is_valid() && snap.is_valid());
+  test.assert_true(v.is_valid() && snap.is_valid())
 }
 
 function test_for_each(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_for_each(): test.TestOutcome {
     seen = seen * 10 + x;
   }
   v.for_each(visit);
-  return test.assert_eq(seen, 312);
+  test.assert_eq(seen, 312)
 }
 
 function main(): i32 {
@@ -235,5 +235,5 @@ function main(): i32 {
   r = r.it("slice + concat", test_slice_concat);
   r = r.it("strings", test_strings);
   r = r.it("for_each", test_for_each);
-  return r.finish();
+  r.finish()
 }

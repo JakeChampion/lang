@@ -15,7 +15,7 @@ function nominal(t: typeinfo.Type, name: string): bool {
   if let typeinfo.TypeStruct(s) = t {
     return s.name == name && s.args.len() == 0;
   }
-  return false;
+  false
 }
 
 function row(sub: ircore.Sub, name: string): ssasem.Contract {
@@ -26,7 +26,7 @@ function row(sub: ircore.Sub, name: string): ssasem.Contract {
     }
   }
   require(found.len() == 1, 1);
-  return found[0];
+  found[0]
 }
 
 function check(sub: ircore.Sub): () {
@@ -72,5 +72,5 @@ function main(): i32 {
     require(driven.sub.contracts.len() > 1 && changed.contracts.len() == 1 && changed.contracts[0] == "not a typed signature", 16);
   }
   print("selected physical contracts: exact typed ABI preserved");
-  return 0;
+  0
 }

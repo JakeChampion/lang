@@ -10,7 +10,7 @@ function before_units(text: string, n: i32): string {
   while transcript.units(text.split_at(at).1) < n || at < text.len() && text[at] >= 128u8 && text[at] < 192u8 {
     at -= 1;
   }
-  return text.split_at(at).0.to_owned();
+  text.split_at(at).0.to_owned()
 }
 
 function applied(e: Editor, edits: transcript.Edit[]): Editor {
@@ -24,15 +24,15 @@ function applied(e: Editor, edits: transcript.Edit[]): Editor {
       transcript.Replace(n, live, s, composed) => Editor { before: before_units(out.before, n) + s, composing: if live == transcript.units(out.composing) { composed } else { "?" }, log: out.log + "replace;" },
     };
   }
-  return out;
+  out
 }
 
 function editor(before: string): Editor {
-  return Editor { before: before, composing: "", log: "" };
+  Editor { before: before, composing: "", log: "" }
 }
 
 function shown(e: Editor): string {
-  return e.before + "[" + e.composing + "]";
+  e.before + "[" + e.composing + "]"
 }
 
 function test_partials_replace(): test.TestOutcome {
@@ -43,7 +43,7 @@ function test_partials_replace(): test.TestOutcome {
     t = next;
     e = applied(e, edits);
   }
-  return test.assert_eq(shown(e) + " " + e.log, "[Hello their] compose;compose;compose;");
+  test.assert_eq(shown(e) + " " + e.log, "[Hello their] compose;compose;compose;")
 }
 
 function test_final_commits_once(): test.TestOutcome {
@@ -53,7 +53,7 @@ function test_final_commits_once(): test.TestOutcome {
   let (t3, c) = t2.final("hello there.");
   let (_, d) = t3.partial("again");
   e = applied(applied(applied(applied(e, a), b), c), d);
-  return test.assert_eq(shown(e) + " " + e.log + " " + t3.listening.to_string(), "Hello there.[] compose;commit; false");
+  test.assert_eq(shown(e) + " " + e.log + " " + t3.listening.to_string(), "Hello there.[] compose;commit; false")
 }
 
 function test_space_and_capital(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_space_and_capital(): test.TestOutcome {
     let (_, edits) = transcript.begin(before, false).final(" tomorrow ");
     out = out + shown(applied(editor(before), edits)) + "|";
   }
-  return test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\nTomorrow[]|a  tomorrow[]|");
+  test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\nTomorrow[]|a  tomorrow[]|")
 }
 
 // Words that do not start a sentence get a small first letter. The word
@@ -75,7 +75,7 @@ function test_small_letter(): test.TestOutcome {
   }
   let (_, first) = transcript.begin("Done. ", false).final("And so");
   out = out.append(shown(applied(editor(""), first)));
-  return test.assert_eq(out.join("|"), " and so it goes.[]| I think so[]| I'm here[]| NASA said[]| and so[]|And so[]");
+  test.assert_eq(out.join("|"), " and so it goes.[]| I think so[]| I'm here[]| NASA said[]| and so[]|And so[]")
 }
 
 function test_utterances_follow(): test.TestOutcome {
@@ -85,7 +85,7 @@ function test_utterances_follow(): test.TestOutcome {
   let (t2, b) = t1.partial("and");
   let (t3, c) = t2.final("and bread");
   e = applied(applied(applied(e, a), b), c);
-  return test.assert_eq(shown(e) + " " + t3.listening.to_string(), "Note: buy milk. And bread[] true");
+  test.assert_eq(shown(e) + " " + t3.listening.to_string(), "Note: buy milk. And bread[] true")
 }
 
 function test_cancel_discards(): test.TestOutcome {
@@ -95,14 +95,14 @@ function test_cancel_discards(): test.TestOutcome {
   let (_, c) = t2.final("thank you for");
   e = applied(applied(applied(e, a), b), c);
   let (_, none) = transcript.begin("", false).cancel();
-  return test.assert_eq(shown(e) + " " + e.log + " " + none.len().to_string(), "Dear Sam,[] compose;clear; 0");
+  test.assert_eq(shown(e) + " " + e.log + " " + none.len().to_string(), "Dear Sam,[] compose;clear; 0")
 }
 
 function test_stop_holds_partials(): test.TestOutcome {
   let (t1, a) = transcript.begin("", false).partial("one");
   let (t2, b) = t1.stop().partial("one two");
   let e = applied(applied(editor(""), a), b);
-  return test.assert_eq(shown(e) + " " + t2.closing.to_string(), "[One] true");
+  test.assert_eq(shown(e) + " " + t2.closing.to_string(), "[One] true")
 }
 
 function test_empty_results(): test.TestOutcome {
@@ -112,7 +112,7 @@ function test_empty_results(): test.TestOutcome {
   let (t4, d) = t3.partial("word");
   let (_, f) = t4.final("");
   let e = applied(applied(applied(applied(applied(editor("x"), a), b), c), d), f);
-  return test.assert_eq(shown(e) + " " + e.log, "x[] compose;clear;compose;clear;");
+  test.assert_eq(shown(e) + " " + e.log, "x[] compose;clear;compose;clear;")
 }
 
 function test_failure_keeps(): test.TestOutcome {
@@ -120,20 +120,20 @@ function test_failure_keeps(): test.TestOutcome {
   let (t2, b) = t1.failed();
   let e = applied(applied(editor(""), a), b);
   let (_, none) = transcript.begin("", false).failed();
-  return test.assert_eq(shown(e) + " " + t2.listening.to_string() + " " + none.len().to_string(), "Half a sentence[] false 0");
+  test.assert_eq(shown(e) + " " + t2.listening.to_string() + " " + none.len().to_string(), "Half a sentence[] false 0")
 }
 
 function test_lost_focus(): test.TestOutcome {
   let (t1, _) = transcript.begin("", false).partial("to the old field");
   let t2 = t1.lost();
   let (_, edits) = t2.final("to the old field");
-  return test.assert_eq(t2.listening.to_string() + " " + edits.len().to_string(), "false 0");
+  test.assert_eq(t2.listening.to_string() + " " + edits.len().to_string(), "false 0")
 }
 
 // The editor and the dictation after the check `text`.
 function fixed(e: Editor, t: transcript.Transcript, text: string): (Editor, transcript.Transcript) {
   let (next, edits) = t.checked(text);
-  return (applied(e, edits), next);
+  (applied(e, edits), next)
 }
 
 // A check changes its own final result only, with the words after it and
@@ -149,7 +149,7 @@ function test_checks(): test.TestOutcome {
   let (e2, t6) = fixed(applied(e1, d), t5, "Your café is asking.");
   let (e3, t7) = fixed(e2, t6, "And so on.");
   let got = [shown(e1), shown(e3), t6.listening.to_string(), t7.spans.len().to_string(), (t7.tail == e3.before).to_string()];
-  return test.assert_eq(got.join("|"), "Hi. The king has fled in disgrace. Your café is a sking.[ And so]|Hi. The king has fled in disgrace. Your café is asking. And so on.[]|false|0|true");
+  test.assert_eq(got.join("|"), "Hi. The king has fled in disgrace. Your café is a sking.[ And so]|Hi. The king has fled in disgrace. Your café is asking. And so on.[]|false|0|true")
 }
 
 // A check with other words, a command, or the same words changes nothing.
@@ -167,7 +167,7 @@ function test_no_check(): test.TestOutcome {
   out = out.concat([gone.spans.len().to_string() + edits.len().to_string() + two.spans.len().to_string() + "[" + two.tail + "]"]);
   let (idle, still) = transcript.idle().checked("a");
   out = out.append(still.len().to_string());
-  return test.assert_eq(out.join("|"), "0 Send it now|0 Send it now|0 Send it now|0 Send it now|1 SEND IT, NOW|1 Send it cow|200[]|0");
+  test.assert_eq(out.join("|"), "0 Send it now|0 Send it now|0 Send it now|0 Send it now|1 SEND IT, NOW|1 Send it cow|200[]|0")
 }
 
 // The text before the cursor must have the words. The editor gives 64
@@ -175,7 +175,7 @@ function test_no_check(): test.TestOutcome {
 function test_shows(): test.TestOutcome {
   let long = "0123456789".repeat(9);
   let got = [transcript.shows("so it is", "it is"), transcript.shows("it is x", "it is"), transcript.shows(long.split_at(26).1, long), transcript.shows(long.split_at(30).1, long), transcript.shows("", "it"), transcript.shows("�" + long.split_at(27).1, long), transcript.shows("x" + long.split_at(31).1, long)];
-  return test.assert_eq(got.map((g: bool): string => g.to_string()).join(" "), "true false true false false true false");
+  test.assert_eq(got.map((g: bool): string => g.to_string()).join(" "), "true false true false false true false")
 }
 
 function main(): i32 {
@@ -193,5 +193,5 @@ function main(): i32 {
   r = r.it("a second recognizer corrects the final results", test_checks);
   r = r.it("a check that changes nothing", test_no_check);
   r = r.it("the text before the cursor has the words", test_shows);
-  return r.finish();
+  r.finish()
 }

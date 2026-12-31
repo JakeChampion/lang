@@ -1,12 +1,12 @@
 function step(acc: i64, i: i64): i64 {
-  return acc + i * 3i64 - 1i64;
+  acc + i * 3i64 - 1i64
 }
 
 function fib(n: i32): i32 {
   if n < 2 {
     return n;
   }
-  return fib(n - 1) + fib(n - 2);
+  fib(n - 1) + fib(n - 2)
 }
 
 function main(): i32 {
@@ -14,5 +14,5 @@ function main(): i32 {
   for i in 0i64..1000000i64 {
     acc = step(acc, i);
   }
-  return ((acc + fib(24) as i64) % 97i64) as i32;
+  ((acc + fib(24) as i64) % 97i64) as i32
 }

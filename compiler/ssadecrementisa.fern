@@ -11,7 +11,7 @@ pub struct Program { ops: Op[], register_entry: i32, unguarded_entry: i32, error
 struct Address { base: i32, offset: i32 }
 
 function empty(kind: i32): Op {
-  return Op { kind: kind, width: 0, source: -1, destination: -1, base: -1, offset: 0, immediate: 0, condition: "", target: -1 };
+  Op { kind: kind, width: 0, source: -1, destination: -1, base: -1, offset: 0, immediate: 0, condition: "", target: -1 }
 }
 
 function address(s: string): Address {
@@ -30,7 +30,7 @@ function address(s: string): Address {
   if reg < 0 || displacement != "" && !util.is_decimal_i32(displacement) {
     return Address { base: -1, offset: 0 };
   }
-  return Address { base: reg, offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } };
+  Address { base: reg, offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } }
 }
 
 function move(name: string, a: string, b: string): Op {
@@ -51,7 +51,7 @@ function move(name: string, a: string, b: string): Op {
   if src >= 0 && to.base >= 0 {
     return Op { ...empty(4), width: width, source: src, base: to.base, offset: to.offset };
   }
-  return empty(0);
+  empty(0)
 }
 
 function pointer_flags(name: string, a: string, b: string): Op {
@@ -61,7 +61,7 @@ function pointer_flags(name: string, a: string, b: string): Op {
   if name == "cmpq" && (a == "$0x10000" || a == "$65536") && registers.reg(b, false, 64) >= 0 {
     return Op { ...empty(8), width: 64, source: registers.reg(b, false, 64), immediate: 65536 };
   }
-  return empty(0);
+  empty(0)
 }
 
 function flags(name: string, a: string, b: string): Op {
@@ -81,7 +81,7 @@ function flags(name: string, a: string, b: string): Op {
       return Op { ...empty(7), width: 32, source: reg, immediate: util.digits_to_i32(literal) };
     }
   }
-  return pointer_flags(name, a, b);
+  pointer_flags(name, a, b)
 }
 
 function branch(name: string): bool {
@@ -90,7 +90,7 @@ function branch(name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function split_at(line: string): Option[i32] {
@@ -99,11 +99,11 @@ function split_at(line: string): Option[i32] {
       return Some(at);
     }
   }
-  return None;
+  None
 }
 
 function label(line: string): string {
-  return if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" };
+  if line.ends_with(":") { slice_unchecked(line, 0, line.len() - 1).to_owned() } else { "" }
 }
 
 function decode(line: string, labels: names.Names): Op {
@@ -131,11 +131,11 @@ function decode(line: string, labels: names.Names): Op {
   let a = args[0].trim();
   let b = args[1].trim();
   let moved = move(name, a, b);
-  return if moved.kind > 0 { moved } else { flags(name, a, b) };
+  if moved.kind > 0 { moved } else { flags(name, a, b) }
 }
 
 function failure(error: string): Program {
-  return Program { ops: [], register_entry: -1, unguarded_entry: -1, error: error };
+  Program { ops: [], register_entry: -1, unguarded_entry: -1, error: error }
 }
 
 pub function program(output: string, entry: string): Program {
@@ -156,5 +156,5 @@ pub function program(output: string, entry: string): Program {
     }
     ops = ops.append(op);
   }
-  return Program { ops: ops, register_entry: body.register_entry, unguarded_entry: body.unguarded_entry, error: "" };
+  Program { ops: ops, register_entry: body.register_entry, unguarded_entry: body.unguarded_entry, error: "" }
 }

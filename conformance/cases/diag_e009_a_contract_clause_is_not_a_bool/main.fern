@@ -1,9 +1,9 @@
 function f(n: i32): i32
   requires n
 {
-  return n;
+  n
 }
 
 function main(): i32 {
-  return f(1);
+  f(1)
 }

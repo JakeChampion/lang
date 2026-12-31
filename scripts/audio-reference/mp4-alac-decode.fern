@@ -24,5 +24,5 @@ function main(): i32 {
   print("channels=" + audio.format.channels.to_string());
   print("rate=" + audio.format.sample_rate.to_string());
   print("frames=" + audio.frames.to_string());
-  return 0;
+  0
 }

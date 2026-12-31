@@ -18,20 +18,20 @@ const CURVE_TYPE: i64 = 1668641398;
 const PARAMETRIC_TYPE: i64 = 1885434465;
 
 pub function default_curve_limits(): CurveLimits {
-  return CurveLimits { max_bytes: 1048576, max_samples: 4096 };
+  CurveLimits { max_bytes: 1048576, max_samples: 4096 }
 }
 
 function get16(input: [u8], at: i32): i32 {
-  return input[at] as i32 << 8 | input[at + 1] as i32;
+  input[at] as i32 << 8 | input[at + 1] as i32
 }
 
 function get32(input: [u8], at: i32): i64 {
-  return input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64;
+  input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64
 }
 
 function signed(input: [u8], at: i32): i32 {
   let value = get32(input, at);
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function prefix(input: [u8], signature: i64): Result[(), TagError] {
@@ -41,7 +41,7 @@ function prefix(input: [u8], signature: i64): Result[(), TagError] {
   if get32(input, 4) != 0i64 {
     return Err(TagError.Reserved);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Values remain signed integer numerators with denominator 65,536.
@@ -57,11 +57,11 @@ pub function read_xyz_triplet(input: [u8], cancelled: () => bool): Result[XyzNum
   if cancelled() {
     return Err(TagError.Cancelled);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 function parameters(function_type: i32): Result[i32, TagError] {
-  return match function_type { 0 => Ok(1), 1 => Ok(3), 2 => Ok(4), 3 => Ok(5), 4 => Ok(7), _ => Err(TagError.Function) };
+  match function_type { 0 => Ok(1), 1 => Ok(3), 2 => Ok(4), 3 => Ok(5), 4 => Ok(7), _ => Err(TagError.Function) }
 }
 
 // This reader preserves wire values. It does not authorize curve evaluation.
@@ -129,5 +129,5 @@ pub function read_curve(input: [u8], limits: CurveLimits, cancelled: () => bool)
   if cancelled() {
     return Err(TagError.Cancelled);
   }
-  return Ok(CurveData.Parametric(ParametricData { function_type: function_type, coefficients: coefficients }));
+  Ok(CurveData.Parametric(ParametricData { function_type: function_type, coefficients: coefficients }))
 }

@@ -4,11 +4,11 @@ import "std/encoding";
 import "std/utf8";
 
 pub function windows(name: string): bool {
-  return name == "cp932" || name == "ms932" || name == "windows-31j" || name == "sjis-open" || name == "sjis-win";
+  name == "cp932" || name == "ms932" || name == "windows-31j" || name == "sjis-open" || name == "sjis-win"
 }
 
 pub function recognizes(name: string): bool {
-  return name == "shift-jis" || name == "shift_jis" || name == "sjis" || name == "ms_kanji" || name == "csshiftjis" || windows(name);
+  name == "shift-jis" || name == "shift_jis" || name == "sjis" || name == "ms_kanji" || name == "csshiftjis" || windows(name)
 }
 
 // The shared JIS index uses Windows mappings for six symbols and includes
@@ -23,7 +23,7 @@ function character(index: i32[], pointer: i32, cp932: bool): i32 {
   if pointer >= 7808 || pointer >= 1128 && pointer < 1410 {
     return -1;
   }
-  return match pointer {
+  match pointer {
     32 => 0x301c,
     33 => 0x2016,
     60 => 0x2212,
@@ -31,7 +31,7 @@ function character(index: i32[], pointer: i32, cp932: bool): i32 {
     81 => 0xa3,
     137 => 0xac,
     _ => index[pointer],
-  };
+  }
 }
 
 function double_pointer(lead: i32, trail: i32): i32 {
@@ -39,7 +39,7 @@ function double_pointer(lead: i32, trail: i32): i32 {
     return -1;
   }
   let row = lead - (if lead < 160 { 129 } else { 193 });
-  return row * 188 + trail - (if trail < 127 { 64 } else { 65 });
+  row * 188 + trail - (if trail < 127 { 64 } else { 65 })
 }
 
 pub function decode(bytes: u8[], cp932: bool): Option[u8[]] {
@@ -75,7 +75,7 @@ pub function decode(bytes: u8[], cp932: bool): Option[u8[]] {
     }
     chars = chars.append(cp as char);
   }
-  return Some(utf8.encode_all(chars).bytes());
+  Some(utf8.encode_all(chars).bytes())
 }
 
 function reverse_index(cp932: bool): Map[i32, i32] {
@@ -95,7 +95,7 @@ function reverse_index(cp932: bool): Map[i32, i32] {
   if cp932 {
     return reverse.insert(0xa2, 80).insert(0xa3, 81).insert(0xac, 137).insert(0x2014, 28).insert(0x2016, 33).insert(0x2212, 60).insert(0x301c, 32);
   }
-  return reverse.insert(0xffe0, 80).insert(0xffe1, 81).insert(0xffe2, 137);
+  reverse.insert(0xffe0, 80).insert(0xffe1, 81).insert(0xffe2, 137)
 }
 
 pub function encode(bytes: u8[], cp932: bool): Option[u8[]] {
@@ -124,5 +124,5 @@ pub function encode(bytes: u8[], cp932: bool): Option[u8[]] {
       out = out.append((trail + (if trail < 63 { 64 } else { 65 })) as u8);
     }
   }
-  return Some(out);
+  Some(out)
 }

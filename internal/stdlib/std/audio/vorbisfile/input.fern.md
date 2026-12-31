@@ -27,7 +27,7 @@ pub opaque struct Input { codec: vorbisfile.Decoder, buffer: source.Buffer, drai
 pub function create(limits: vorbisfile.Limits, chunk_size: i32): Result[Input, source.ReadError] {
   let buffer = source.create(source.Limits { chunk_size: chunk_size, max_buffer_bytes: chunk_size })?;
   let codec = match vorbisfile.decoder(limits) { Ok(value) => value, Err(e) => { return Err(source.ReadAudio(e)); } };
-  return Ok(Input { codec: codec, buffer: buffer, drain: false, done: false });
+  Ok(Input { codec: codec, buffer: buffer, drain: false, done: false })
 }
 
 pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -44,7 +44,7 @@ pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]):
   let (next, used, event) = match codec.feed(input) { Ok(value) => value, Err(e) => { return Err(source.ReadAudio(e)); } };
   buffer = buffer.advance(used)?;
   let updated = Input { codec: next, buffer: buffer, drain: !drain, done: false };
-  return answer(updated, event);
+  answer(updated, event)
 }
 
 function answer(own state: Input, own event: Option[vorbisfile.Event]): Result[(Input, ReadEvent), source.ReadError] {
@@ -57,11 +57,11 @@ function answer(own state: Input, own event: Option[vorbisfile.Event]): Result[(
     }
     return Ok((Input { ...state, done: true }, Finished));
   }
-  return Ok((state, Pending));
+  Ok((state, Pending))
 }
 
 pub function (own state: Input) step(reader: Reader): Result[(Input, ReadEvent), source.ReadError] {
-  return state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]): Result[(Input, Option[vorbisfile.Event]), source.ReadError] {
@@ -81,6 +81,6 @@ pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]):
 }
 
 pub function (own state: Input) next(reader: Reader): Result[(Input, Option[vorbisfile.Event]), source.ReadError] {
-  return state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

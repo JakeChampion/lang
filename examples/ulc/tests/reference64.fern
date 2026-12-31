@@ -28,7 +28,7 @@ function decode(path: string): Result[audio.Audio, string] {
       at += 1;
     }
   }
-  return Ok(audio.Audio { rate: h.rate, channels: h.channels, samples: output });
+  Ok(audio.Audio { rate: h.rate, channels: h.channels, samples: output })
 }
 
 function run(): Result[(), string] {
@@ -37,7 +37,7 @@ function run(): Result[(), string] {
     return Err("usage: reference64 INPUT.ulc OUTPUT.wav");
   }
   let bytes = audio.write_wav(decode(argv[1])?, 32)?;
-  return write_file_bytes(argv[2], bytes).map_err((e: IoError): string => e.message());
+  write_file_bytes(argv[2], bytes).map_err((e: IoError): string => e.message())
 }
 
 function main(): i32 {

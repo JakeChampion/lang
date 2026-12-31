@@ -10,15 +10,15 @@ function tone(ms: i32, amp: i32): i32[] {
   for k in 0..RATE / 1000 * ms {
     out = out.append(if k / 40 % 2 == 0 { amp } else { -amp });
   }
-  return out;
+  out
 }
 
 function name_of(e: endpoint.Event): string {
-  return match e {
+  match e {
     endpoint.Started => "started",
     endpoint.Ended => "ended",
     endpoint.Silent => "silent",
-  };
+  }
 }
 
 // Feeds each part of `parts`, which has a time in ms and an amplitude, in
@@ -41,43 +41,43 @@ function run(parts: i32[][], block: i32, timed: bool): string {
       from = to;
     }
   }
-  return out;
+  out
 }
 
 function test_speech_then_quiet(): test.TestOutcome {
-  return test.assert_eq(run([[500, 20], [1000, 3000], [3000, 20]], 320, true), "started@560 ended@3300 ");
+  test.assert_eq(run([[500, 20], [1000, 3000], [3000, 20]], 320, true), "started@560 ended@3300 ")
 }
 
 function test_pause_is_not_the_end(): test.TestOutcome {
-  return test.assert_eq(run([[200, 20], [600, 3000], [1500, 20], [600, 3000], [2500, 20]], 320, true), "started@260 ended@4700 ");
+  test.assert_eq(run([[200, 20], [600, 3000], [1500, 20], [600, 3000], [2500, 20]], 320, true), "started@260 ended@4700 ")
 }
 
 function test_no_speech(): test.TestOutcome {
-  return test.assert_eq(run([[9000, 20]], 320, true), "silent@8000 ");
+  test.assert_eq(run([[9000, 20]], 320, true), "silent@8000 ")
 }
 
 function test_click_is_not_speech(): test.TestOutcome {
-  return test.assert_eq(run([[1000, 20], [40, 9000], [8000, 20]], 320, true), "silent@8000 ");
+  test.assert_eq(run([[1000, 20], [40, 9000], [8000, 20]], 320, true), "silent@8000 ")
 }
 
 // Steady noise raises the floor, and speech must then be louder than it.
 function test_noise_is_not_speech(): test.TestOutcome {
-  return test.assert_eq(run([[9000, 400]], 320, true), "silent@8000 ");
+  test.assert_eq(run([[9000, 400]], 320, true), "silent@8000 ")
 }
 
 function test_speech_over_noise(): test.TestOutcome {
-  return test.assert_eq(run([[3000, 400], [800, 6000], [2500, 400]], 320, true), "started@3060 ended@5600 ");
+  test.assert_eq(run([[3000, 400], [800, 6000], [2500, 400]], 320, true), "started@3060 ended@5600 ")
 }
 
 function test_loud_sound_that_stays(): test.TestOutcome {
   let out = run([[500, 20], [30000, 3000]], 320, false);
-  return test.assert_eq(out, "started ended ");
+  test.assert_eq(out, "started ended ")
 }
 
 // The size of the blocks from the microphone does not change the result.
 function test_block_size(): test.TestOutcome {
   let parts = [[500, 20], [1000, 3000], [3000, 20]];
-  return test.assert_eq(run(parts, 77, false) + "| " + run(parts, 4801, false), "started ended | started ended ");
+  test.assert_eq(run(parts, 77, false) + "| " + run(parts, 4801, false), "started ended | started ended ")
 }
 
 // The detector counts the time of the loud frames.
@@ -89,7 +89,7 @@ function test_loud_time(): test.TestOutcome {
     e = next;
     got = got.append(e.loud_ms.to_string() + "/" + e.quiet_ms.to_string());
   }
-  return test.assert_eq(got.join(" "), "0/400 500/0 500/300 700/0");
+  test.assert_eq(got.join(" "), "0/400 500/0 500/300 700/0")
 }
 
 function test_level_and_done(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_level_and_done(): test.TestOutcome {
   let (loud, _) = quiet.feed(tone(200, 12000));
   let (done, _) = loud.feed(tone(2000, 20));
   let (after, events) = done.feed(tone(1000, 12000));
-  return test.assert_eq(quiet.level.to_string() + " " + (loud.level > 5).to_string() + " " + done.done.to_string() + " " + events.len().to_string() + " " + after.rest.len().to_string(), "0 true true 0 0");
+  test.assert_eq(quiet.level.to_string() + " " + (loud.level > 5).to_string() + " " + done.done.to_string() + " " + events.len().to_string() + " " + after.rest.len().to_string(), "0 true true 0 0")
 }
 
 function main(): i32 {
@@ -113,5 +113,5 @@ function main(): i32 {
   r = r.it("the block size does not change the result", test_block_size);
   r = r.it("the time of the loud frames, and the time since the last one", test_loud_time);
   r = r.it("the level follows the loudness, and the detector stops", test_level_and_done);
-  return r.finish();
+  r.finish()
 }

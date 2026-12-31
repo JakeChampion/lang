@@ -3,7 +3,7 @@ import "../packages/codecs/icc/envelope";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function copy(input: [u8]): u8[] {
@@ -11,7 +11,7 @@ function copy(input: [u8]): u8[] {
   for value in input {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function blank(count: i32): u8[] {
@@ -19,7 +19,7 @@ function blank(count: i32): u8[] {
   for index in 0..count {
     output = output.with(index, 0);
   }
-  return output;
+  output
 }
 
 function payload(sequence: i32, total: i32, data: [u8]): icc_app2.Payload {
@@ -27,7 +27,7 @@ function payload(sequence: i32, total: i32, data: [u8]): icc_app2.Payload {
   for value in data {
     bytes = bytes.append(value);
   }
-  return icc_app2.Payload { bytes: bytes };
+  icc_app2.Payload { bytes: bytes }
 }
 
 function equal(actual: [u8], expected: [u8]): bool {
@@ -39,20 +39,20 @@ function equal(actual: [u8], expected: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function assembled(input: icc_app2.Payload[], expected: [u8], limits: icc_app2.AssemblyLimits): bool {
-  return match icc_app2.assemble(input[:], limits, never) { Ok(Some(bytes)) => equal(bytes[:], expected), _ => false };
+  match icc_app2.assemble(input[:], limits, never) { Ok(Some(bytes)) => equal(bytes[:], expected), _ => false }
 }
 
 function error(input: icc_app2.Payload[], expected: icc_app2.App2Error, limits: icc_app2.AssemblyLimits): bool {
   let polls = cell_new(0);
   let result = icc_app2.assemble(input[:], limits, (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   });
-  return polls.get() == 0 && match result { Err(value) => value == expected, _ => false };
+  polls.get() == 0 && match result { Err(value) => value == expected, _ => false }
 }
 
 function absence_and_empty(): test.TestOutcome {
@@ -60,8 +60,8 @@ function absence_and_empty(): test.TestOutcome {
   if match icc_app2.assemble(none[:], icc_app2.default_limits(), never) { Ok(None()) => false, _ => true } {
     return test.fail("absence remains distinct from empty profile bytes");
   }
-  return test.assert_true(assembled([payload(1, 1, [])], [], icc_app2.default_limits())
-    && assembled([payload(2, 3, []), payload(3, 3, []), payload(1, 3, [])], [], icc_app2.default_limits()));
+  test.assert_true(assembled([payload(1, 1, [])], [], icc_app2.default_limits())
+    && assembled([payload(2, 3, []), payload(3, 3, []), payload(1, 3, [])], [], icc_app2.default_limits()))
 }
 
 function sequence_order(): test.TestOutcome {
@@ -73,7 +73,7 @@ function sequence_order(): test.TestOutcome {
       return test.fail("sequence order, empty fragments, and every concatenated byte");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function framing(): test.TestOutcome {
@@ -88,7 +88,7 @@ function framing(): test.TestOutcome {
       return test.fail("every identifier byte including its terminator");
     }
   }
-  return test.assert_true(error([icc_app2.Payload { bytes: __alloc_u8(65534) }], icc_app2.App2Error.Length, icc_app2.default_limits()));
+  test.assert_true(error([icc_app2.Payload { bytes: __alloc_u8(65534) }], icc_app2.App2Error.Length, icc_app2.default_limits()))
 }
 
 function coherence(): test.TestOutcome {
@@ -105,7 +105,7 @@ function coherence(): test.TestOutcome {
     }
   }
   let bad = payload(2, 2, [7 as u8]);
-  return test.assert_true(error([payload(1, 2, [1 as u8]), icc_app2.Payload { bytes: bad.bytes.with(11, 1) }], icc_app2.App2Error.Identifier, icc_app2.default_limits()));
+  test.assert_true(error([payload(1, 2, [1 as u8]), icc_app2.Payload { bytes: bad.bytes.with(11, 1) }], icc_app2.App2Error.Identifier, icc_app2.default_limits()))
 }
 
 function limits(): test.TestOutcome {
@@ -129,9 +129,9 @@ function limits(): test.TestOutcome {
     return test.fail("maximum individual marker payload");
   }
   let empty: icc_app2.Payload[] = [];
-  return test.assert_true(error(empty, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 0, max_chunks: 1 })
+  test.assert_true(error(empty, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 0, max_chunks: 1 })
     && error(empty, icc_app2.App2Error.Limit, icc_app2.AssemblyLimits { max_profile_bytes: 1, max_chunks: -1 })
-    && error([payload(1, 33, [])], icc_app2.App2Error.Limit, icc_app2.default_limits()));
+    && error([payload(1, 33, [])], icc_app2.App2Error.Limit, icc_app2.default_limits()))
 }
 
 function cancellation(): test.TestOutcome {
@@ -142,7 +142,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != total || match result { Err(_) => true, _ => false } {
       return test.fail("exact absent/empty/copied-byte poll counts");
@@ -151,14 +151,14 @@ function cancellation(): test.TestOutcome {
       let count = cell_new(0);
       let result = icc_app2.assemble(input[:], icc_app2.default_limits(), (): bool => {
         count.set(count.get() + 1);
-        return count.get() == stop;
+        count.get() == stop
       });
       if count.get() != stop || match result { Err(icc_app2.App2Error.Cancelled) => false, _ => true } {
         return test.fail("every unit poll including partial private output cleanup");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -167,15 +167,15 @@ function ownership(): test.TestOutcome {
   let output = match icc_app2.assemble(parts[:], icc_app2.default_limits(), (): bool => {
     let values = shared.get();
     shared.set(values.with(0, icc_app2.Payload { bytes: values[0].bytes.with(12, 1).with(14, 99) }));
-    return false;
+    false
   }) { Ok(Some(v)) => v, _ => { return test.fail("COW across outer and inner payload aliases"); } };
   if !equal(output[:], [1 as u8, 2 as u8, 3 as u8, 4 as u8]) || parts[0].bytes[12] != 2 || shared.get()[0].bytes[14] != 99 {
     return test.fail("callbacks cannot change borrowed sequence or data bytes");
   }
   let retained = cell_new(output);
   retained.set(retained.get().with(0, 99));
-  return test.assert_true(output[0] == 1 && retained.get()[0] == 99
-    && assembled(parts, [1 as u8, 2 as u8, 3 as u8, 4 as u8], icc_app2.default_limits()));
+  test.assert_true(output[0] == 1 && retained.get()[0] == 99
+    && assembled(parts, [1 as u8, 2 as u8, 3 as u8, 4 as u8], icc_app2.default_limits()))
 }
 
 function profile_separation(): test.TestOutcome {
@@ -188,7 +188,7 @@ function profile_separation(): test.TestOutcome {
     return test.fail("assembly and explicit structural inspection remain separate");
   }
   let empty = match icc_app2.assemble([payload(1, 1, [])], icc_app2.default_limits(), never) { Ok(Some(v)) => v, _ => { return test.fail("complete empty assembly"); } };
-  return test.assert_true(match envelope.inspect(empty[:], envelope.default_limits(), never) { Err(envelope.IccError.Truncated) => true, _ => false });
+  test.assert_true(match envelope.inspect(empty[:], envelope.default_limits(), never) { Err(envelope.IccError.Truncated) => true, _ => false })
 }
 
 function main(): i32 {
@@ -201,5 +201,5 @@ function main(): i32 {
   runner = runner.it("every cooperative allocation/copy/success poll", cancellation);
   runner = runner.it("input COW, retained output, and fresh calls", ownership);
   runner = runner.it("profile assembly does not imply structural validity", profile_separation);
-  return runner.finish();
+  runner.finish()
 }

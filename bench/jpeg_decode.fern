@@ -11,7 +11,7 @@ function picture(w: i32, h: i32): u8[] {
       px = px.with(k, ((x + y) / 4 + (s >> 27)) as u8).with(k + 1, (x / 2 ^ y / 3) as u8).with(k + 2, (y / 2 + (s >> 28)) as u8);
     }
   }
-  return px;
+  px
 }
 
 function main(): i32 {
@@ -28,5 +28,5 @@ function main(): i32 {
     };
     acc = acc * 31 + img.pixels[r * 1001 + 7] as i32 + img.pixels[img.pixels.len() - 2 - r] as i32;
   }
-  return (acc & 2147483647) % 97;
+  (acc & 2147483647) % 97
 }

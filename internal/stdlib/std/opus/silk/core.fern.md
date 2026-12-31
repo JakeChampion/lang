@@ -32,29 +32,29 @@ pub struct State {
 }
 
 pub function state(): State {
-  return State {
+  State {
     rate: 0, previous_gain: 65536, lpc: pcm.zeros(16), history: pcm.zeros(480),
     pitch_buffer: pcm.zeros(320), pitch_q15: pcm.zeros(640), residual: pcm.zeros(80),
     lpc_scratch: pcm.zeros(96), output: pcm.zeros(320),
-  };
+  }
 }
 
 function clear(own values: i32[]): i32[] {
   for i in 0..values.len() {
     values = values.with(i, 0);
   }
-  return values;
+  values
 }
 
 pub function reset(own previous: State): State {
-  return State { ...previous, lpc: clear(previous.lpc), history: clear(previous.history) };
+  State { ...previous, lpc: clear(previous.lpc), history: clear(previous.history) }
 }
 
 function prepare(own previous: State, rate: i32): State {
   if previous.rate != 0 && previous.rate != rate {
     return reset(previous);
   }
-  return previous;
+  previous
 }
 
 function valid_pitch(control: entropy.Control, rate: i32, duration: i32): bool {
@@ -66,7 +66,7 @@ function valid_pitch(control: entropy.Control, rate: i32, duration: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid_signal(control: entropy.Control, rate: i32, duration: i32): bool {
@@ -76,7 +76,7 @@ function valid_signal(control: entropy.Control, rate: i32, duration: i32): bool 
   if control.signal != 3 {
     return false;
   }
-  return valid_pitch(control, rate, duration);
+  valid_pitch(control, rate, duration)
 }
 
 function valid_control(control: entropy.Control, rate: i32, duration: i32): bool {
@@ -95,12 +95,12 @@ function valid_control(control: entropy.Control, rate: i32, duration: i32): bool
       return false;
     }
   }
-  return valid_signal(control, rate, duration);
+  valid_signal(control, rate, duration)
 }
 
 function valid_state(previous: State): bool {
-  return previous.lpc.len() == 16 && previous.history.len() == 480 && previous.pitch_buffer.len() == 320
-    && previous.pitch_q15.len() == 640 && previous.residual.len() == 80 && previous.lpc_scratch.len() == 96 && previous.output.len() == 320;
+  previous.lpc.len() == 16 && previous.history.len() == 480 && previous.pitch_buffer.len() == 320
+    && previous.pitch_q15.len() == 640 && previous.residual.len() == 80 && previous.lpc_scratch.len() == 96 && previous.output.len() == 320
 }
 
 pub function analysis_filter(own output: i32[], input: [i32], coefficients: [i32], start: i32, offset: i32, length: i32): i32[] {
@@ -116,7 +116,7 @@ pub function analysis_filter(own output: i32[], input: [i32], coefficients: [i32
   for i in 0..order {
     output = output.with(start + i, 0);
   }
-  return output;
+  output
 }
 
 function rewhite(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32[], output: [i32], coefficients: [i32], lag: i32, subframe: i32, length: i32, buffer_at: i32, gain: i32, scale: i32): (i32[], i32[], i32[]) {
@@ -135,7 +135,7 @@ function rewhite(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32
   for i in 0..lag + 2 {
     pitch_q15 = pitch_q15.with(buffer_at - i - 1, math.smulwb(inverse, pitch_buffer[memory - i - 1]));
   }
-  return (history, pitch_buffer, pitch_q15);
+  (history, pitch_buffer, pitch_q15)
 }
 
 function voiced_residual(own residual: i32[], own pitch: i32[], excitation: [i32], filters: [i32], subframe: i32, length: i32, lag: i32, buffer_at: i32): (i32[], i32[]) {
@@ -149,7 +149,7 @@ function voiced_residual(own residual: i32[], own pitch: i32[], excitation: [i32
     residual = residual.with(i, value);
     pitch = pitch.with(buffer_at + i, value << 1);
   }
-  return (residual, pitch);
+  (residual, pitch)
 }
 
 function synthesize(own output: i32[], own scratch: i32[], residual: [i32], coefficients: [i32], gain: i32, subframe: i32, length: i32): (i32[], i32[]) {
@@ -166,7 +166,7 @@ function synthesize(own output: i32[], own scratch: i32[], residual: [i32], coef
   for i in 0..16 {
     scratch = scratch.with(i, scratch[length + i]);
   }
-  return (output, scratch);
+  (output, scratch)
 }
 
 function adjust_gain(own scratch: i32[], previous: i32, gain: i32): (i32[], i32) {
@@ -177,7 +177,7 @@ function adjust_gain(own scratch: i32[], previous: i32, gain: i32): (i32[], i32)
   for i in 0..16 {
     scratch = scratch.with(i, math.smulww(adjustment, scratch[i]));
   }
-  return (scratch, adjustment);
+  (scratch, adjustment)
 }
 
 function long_term(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i32[], own residual: i32[], output: [i32], coefficients: [i32], control: entropy.Control, filters: [i32], lag: i32, subframe: i32, length: i32, buffer_at: i32, adjustment: i32): (i32[], i32[], i32[], i32[]) {
@@ -193,7 +193,7 @@ function long_term(own history: i32[], own pitch_buffer: i32[], own pitch_q15: i
     }
   }
   let (r, q) = voiced_residual(residual, pitch_q15, control.excitation, filters, subframe, length, lag, buffer_at);
-  return (history, pitch_buffer, q, r);
+  (history, pitch_buffer, q, r)
 }
 
 pub function retain(own history: i32[], output: [i32], frames: i32, memory: i32): i32[] {
@@ -204,7 +204,7 @@ pub function retain(own history: i32[], output: [i32], frames: i32, memory: i32)
   for i in 0..frames {
     history = history.with(retained + i, output[i]);
   }
-  return history;
+  history
 }
 
 const RECOVERY_LTP: i32[] = [0, 0, 32, 0, 0, 0, 0, 32, 0, 0, 0, 0, 32, 0, 0, 0, 0, 32, 0, 0];
@@ -216,15 +216,15 @@ function recovery_pitch(control: entropy.Control, subframe: i32, recovery_lag: i
   if recovery_lag > 0 && subframe < 2 {
     return (recovery_lag, RECOVERY_LTP);
   }
-  return (0, []);
+  (0, [])
 }
 
 function valid_recovery_lag(lag: i32, rate: i32): bool {
-  return lag == 0 || lag >= rate * 2 && lag <= rate * 18;
+  lag == 0 || lag >= rate * 2 && lag <= rate * 18
 }
 
 function valid_request(previous: State, control: entropy.Control, rate: i32, duration: i32, recovery_lag: i32): bool {
-  return valid_control(control, rate, duration) && valid_state(previous) && valid_recovery_lag(recovery_lag, rate);
+  valid_control(control, rate, duration) && valid_state(previous) && valid_recovery_lag(recovery_lag, rate)
 }
 
 pub function decode_with_recovery(own previous: State, control: entropy.Control, rate: i32, duration: i32, recovery_lag: i32): Result[(State, i32[]), pcm.AudioError] {
@@ -279,10 +279,10 @@ pub function decode_with_recovery(own previous: State, control: entropy.Control,
     rate: rate, previous_gain: previous_gain, lpc: lpc_history, history: history,
     pitch_buffer: pitch_buffer, pitch_q15: pitch_q15, residual: residual, lpc_scratch: scratch, output: output,
   };
-  return Ok((state, output));
+  Ok((state, output))
 }
 
 pub function decode(own previous: State, control: entropy.Control, rate: i32, duration: i32): Result[(State, i32[]), pcm.AudioError] {
-  return decode_with_recovery(previous, control, rate, duration, 0);
+  decode_with_recovery(previous, control, rate, duration, 0)
 }
 ```

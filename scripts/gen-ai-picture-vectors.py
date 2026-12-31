@@ -64,12 +64,12 @@ def model_parts(rng):
     with torch.no_grad():
         seen = model.model.vision_model(pixel_values=pixels[None]).last_hidden_state
         rows = model.model.connector(seen)
-    print("// The config.json file of the model.\npub function config(): string {\n  return " + quoted(json.dumps(config, separators=(",", ":"))) + ";\n}\n")
+    print("// The config.json file of the model.\npub function config(): string {\n  " + quoted(json.dumps(config, separators=(",", ":"))) + "\n}\n")
     state = {k: v.contiguous() for k, v in model.state_dict().items()}
-    print("// The safetensors file of the model, in hexadecimal.\npub function weights(): string {\n  return \"" + save(state).hex() + "\";\n}\n")
-    print("// A picture of 16 by 16 pixels, three bytes for each pixel, in hexadecimal.\npub function picture(): string {\n  return \"" + rgb.tobytes().hex() + "\";\n}\n")
-    print("// The rows of the encoder for the picture.\npub function seen(): f32[] {\n  return " + floats(seen.flatten().tolist()) + ";\n}\n")
-    print("// The rows of the connector for the picture.\npub function rows(): f32[] {\n  return " + floats(rows.flatten().tolist()) + ";\n}\n")
+    print("// The safetensors file of the model, in hexadecimal.\npub function weights(): string {\n  \"" + save(state).hex() + "\"\n}\n")
+    print("// A picture of 16 by 16 pixels, three bytes for each pixel, in hexadecimal.\npub function picture(): string {\n  \"" + rgb.tobytes().hex() + "\"\n}\n")
+    print("// The rows of the encoder for the picture.\npub function seen(): f32[] {\n  " + floats(seen.flatten().tolist()) + "\n}\n")
+    print("// The rows of the connector for the picture.\npub function rows(): f32[] {\n  " + floats(rows.flatten().tolist()) + "\n}\n")
     # The token with the largest score at each step, up to STEPS steps. The
     # script refuses a step where the two largest scores are near.
     tokens = list(TOKENS)
@@ -86,14 +86,14 @@ def model_parts(rng):
                 break
             tokens.append(int(torch.argmax(row)))
     assert len(tokens) >= len(TOKENS) + 6, "the fixture has too few steps"
-    print(f"// The tokens of a question, with one mark for each row of the picture.\npub function tokens(): i32[] {{\n  return {TOKENS};\n}}\n")
-    print("// The scores after the tokens.\npub function scores(): f32[] {\n  return " + floats(first.tolist()) + ";\n}\n")
-    print(f"// The tokens with the largest score, one for each step.\npub function greedy(): i32[] {{\n  return {tokens[len(TOKENS):]};\n}}\n")
+    print(f"// The tokens of a question, with one mark for each row of the picture.\npub function tokens(): i32[] {{\n  {TOKENS}\n}}\n")
+    print("// The scores after the tokens.\npub function scores(): f32[] {\n  " + floats(first.tolist()) + "\n}\n")
+    print(f"// The tokens with the largest score, one for each step.\npub function greedy(): i32[] {{\n  {tokens[len(TOKENS):]}\n}}\n")
 
 
 def sizes(rng):
     print("// A picture of `width` by `height` pixels, and the square of `side`\n// pixels that Pillow makes from it with its Lanczos filter. The two\n// pictures are in hexadecimal.\npub struct Sized { width: i32, height: i32, side: i32, from: string, to: string }\n")
-    print("pub function sized(): Sized[] {\n  return [")
+    print("pub function sized(): Sized[] {\n  [")
     for width, height, side in SIZES:
         # A smooth picture with noise, as a photograph is.
         y, x = np.mgrid[0:height, 0:width]
@@ -101,7 +101,7 @@ def sizes(rng):
         rgb = np.clip(base + rng.normal(0, 40, size=base.shape), 0, 255).astype(np.uint8)
         to = np.asarray(Image.fromarray(rgb, "RGB").resize((side, side), Image.LANCZOS))
         print(f"    Sized {{ width: {width}, height: {height}, side: {side}, from: \"{rgb.tobytes().hex()}\", to: \"{to.tobytes().hex()}\" }},")
-    print("  ];\n}")
+    print("  ]\n}")
 
 
 def main():

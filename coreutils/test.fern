@@ -1,5 +1,5 @@
 import "./lib/cond";
 
 pub function main(): i32 {
-  return cond.run(false, "test", "");
+  cond.run(false, "test", "")
 }

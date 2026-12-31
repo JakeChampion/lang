@@ -22,5 +22,5 @@ function __fern_string_from_bytes_u8(a: usize): string {
   let p = __raw_alloc(n);
   __memcpy(p, a + 8, n);
   __fern_rc_dec(a);
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

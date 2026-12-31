@@ -89,21 +89,21 @@ const LAPLACE_NMIN: i32 = 16;
 
 function laplace_freq1(fs0: i32, decay: i32): i32 {
   let ft = 32768 - LAPLACE_MINP * 2 * LAPLACE_NMIN - fs0;
-  return ft * (16384 - decay) >> 15;
+  ft * (16384 - decay) >> 15
 }
 
 function min(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function max(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 // Codes `value` and gives the value that was coded.
@@ -140,7 +140,7 @@ pub function laplace_encode(own e: range.Encoder, value: i32, fs0: i32, decay: i
       }
     }
   }
-  return (e.encode_bin(fl, fl + fs, 15), out);
+  (e.encode_bin(fl, fl + fs, 15), out)
 }
 
 pub function laplace_decode(own d: range.Decoder, fs0: i32, decay: i32): (range.Decoder, i32) {
@@ -170,7 +170,7 @@ pub function laplace_decode(own d: range.Decoder, fs0: i32, decay: i32): (range.
       fl += fs;
     }
   }
-  return (d1.update(fl, min(fl + fs, 32768), 32768), val);
+  (d1.update(fl, min(fl + fs, 32768), 32768), val)
 }
 ```
 
@@ -192,7 +192,7 @@ function fmax(a: f32, b: f32): f32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function model_at(lm: i32, intra: bool, i: i32): i32 {
@@ -200,21 +200,21 @@ function model_at(lm: i32, intra: bool, i: i32): i32 {
   if intra {
     k = 1;
   }
-  return (lm * 2 + k) * 42 + 2 * min(i, 20);
+  (lm * 2 + k) * 42 + 2 * min(i, 20)
 }
 
 function coef_of(lm: i32, intra: bool): f32 {
   if intra {
     return 0.0f32;
   }
-  return PRED_COEF[lm];
+  PRED_COEF[lm]
 }
 
 function beta_of(lm: i32, intra: bool): f32 {
   if intra {
     return BETA_INTRA;
   }
-  return BETA_COEF[lm];
+  BETA_COEF[lm]
 }
 
 // Decodes the coarse energies of the bands from `start` to `end`.
@@ -251,7 +251,7 @@ pub function unquant_coarse_energy(own d: range.Decoder, start: i32, end: i32, o
       prev = prev.with(c, prev[c] + q - beta * q);
     }
   }
-  return (d, old);
+  (d, old)
 }
 
 struct Pass { e: range.Encoder, old: f32[], error: f32[], badness: i32 }
@@ -265,14 +265,14 @@ function target(f: f32, x: f32, decay_bound: f32): i32 {
       qi = 0;
     }
   }
-  return qi;
+  qi
 }
 
 function abs(x: i32): i32 {
   if x < 0 {
     return -x;
   }
-  return x;
+  x
 }
 
 // `qi` limited for the bits that are left: with few bits, a band after the
@@ -289,7 +289,7 @@ function limit(qi0: i32, bits_left: i32, not_first: bool, lfe_band: bool): i32 {
   if lfe_band {
     qi = min(qi, 0);
   }
-  return qi;
+  qi
 }
 
 // Codes `qi` with the bits that are left, and gives the value that was coded.
@@ -309,7 +309,7 @@ function code_coarse(own e: range.Encoder, qi0: i32, left: i32, at: i32): (range
     let qi = min(0, qi0);
     return (e.bit_logp(qi != 0, 1), qi);
   }
-  return (e, -1);
+  (e, -1)
 }
 
 function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], old0: f32[], error0: f32[], budget: i32, tell0: i32, channels: i32, lm: i32, intra: bool, max_decay: f32, lfe: bool): Pass {
@@ -346,7 +346,7 @@ function coarse_pass(own e0: range.Encoder, start: i32, end: i32, bands: [f32], 
   if lfe {
     badness = 0;
   }
-  return Pass { e: e, old: old, error: error, badness: badness };
+  Pass { e: e, old: old, error: error, badness: badness }
 }
 
 // The distance between the energies of a frame and those of the last frame,
@@ -363,7 +363,7 @@ function loss_distortion(bands: [f32], old: [f32], start: i32, end: i32, channel
   if 200.0f32 < dist {
     return 200.0f32;
   }
-  return dist;
+  dist
 }
 
 pub struct Coarse { e: range.Encoder, old: f32[], error: f32[], delayed_intra: f32 }
@@ -374,7 +374,7 @@ pub struct CoarseRequest { start: i32, end: i32, eff_end: i32, budget: i32, chan
 // caller asks for it, or when the last frames drifted and the frame has room.
 function start_intra(r: CoarseRequest): bool {
   let width = r.end - r.start;
-  return r.force_intra || !r.two_pass && r.delayed_intra > (2 * r.channels * width) as f32 && r.available_bytes > width * r.channels;
+  r.force_intra || !r.two_pass && r.delayed_intra > (2 * r.channels * width) as f32 && r.available_bytes > width * r.channels
 }
 
 // How far the energy of a band can fall in one frame.
@@ -386,13 +386,13 @@ function max_decay_of(r: CoarseRequest): f32 {
   if r.end - r.start > 10 && room < 16.0f32 {
     return room;
   }
-  return 16.0f32;
+  16.0f32
 }
 
 // Whether the intra pass is better: it moved the energies less, or the same
 // with fewer bits, after the bias for packet loss.
 function intra_wins(first: Pass, second: Pass, intra_bias: i32, tell_intra: i32): bool {
-  return first.badness < second.badness || first.badness == second.badness && second.e.tell_frac() + intra_bias > tell_intra;
+  first.badness < second.badness || first.badness == second.badness && second.e.tell_frac() + intra_bias > tell_intra
 }
 
 // Codes the coarse energies of `bands`, and gives the coded energies, the error
@@ -422,7 +422,7 @@ pub function quant_coarse_energy(e: range.Encoder, r: CoarseRequest, bands: [f32
   if !intra {
     delayed = PRED_COEF[r.lm] * PRED_COEF[r.lm] * r.delayed_intra + new_distortion;
   }
-  return Coarse { e: chosen.e, old: chosen.old, error: chosen.error, delayed_intra: delayed };
+  Coarse { e: chosen.e, old: chosen.old, error: chosen.error, delayed_intra: delayed }
 }
 ```
 
@@ -433,11 +433,11 @@ A fine step of `n` bits splits the error into 2 to the power `n` parts, and code
 ```fern
 <<fine>>=
 function fine_offset(q2: i32, bits: i32): f32 {
-  return (q2 as f32 + 0.5f32) * ((1 << 14 - bits) as f32) * (1.0f32 / 16384.0f32) - 0.5f32;
+  (q2 as f32 + 0.5f32) * ((1 << 14 - bits) as f32) * (1.0f32 / 16384.0f32) - 0.5f32
 }
 
 function final_offset(q2: i32, bits: i32): f32 {
-  return (q2 as f32 - 0.5f32) * ((1 << 14 - bits - 1) as f32) * (1.0f32 / 16384.0f32);
+  (q2 as f32 - 0.5f32) * ((1 << 14 - bits - 1) as f32) * (1.0f32 / 16384.0f32)
 }
 
 pub function unquant_fine_energy(own d: range.Decoder, start: i32, end: i32, own old: f32[], fine_quant: [i32], channels: i32): (range.Decoder, f32[]) {
@@ -451,7 +451,7 @@ pub function unquant_fine_energy(own d: range.Decoder, start: i32, end: i32, own
       }
     }
   }
-  return (d, old);
+  (d, old)
 }
 
 pub function unquant_energy_finalise(own d: range.Decoder, start: i32, end: i32, own old: f32[], fine_quant: [i32], fine_priority: [i32], bits_left0: i32, channels: i32): (range.Decoder, f32[]) {
@@ -471,7 +471,7 @@ pub function unquant_energy_finalise(own d: range.Decoder, start: i32, end: i32,
       i += 1;
     }
   }
-  return (d, old);
+  (d, old)
 }
 
 pub struct Fine { e: range.Encoder, old: f32[], error: f32[] }
@@ -492,7 +492,7 @@ pub function quant_fine_energy(own e: range.Encoder, start: i32, end: i32, own o
       }
     }
   }
-  return Fine { e: e, old: old, error: error };
+  Fine { e: e, old: old, error: error }
 }
 
 pub function quant_energy_finalise(own e: range.Encoder, start: i32, end: i32, own old: f32[], own error: f32[], fine_quant: [i32], fine_priority: [i32], bits_left0: i32, channels: i32): Fine {
@@ -517,7 +517,7 @@ pub function quant_energy_finalise(own e: range.Encoder, start: i32, end: i32, o
       i += 1;
     }
   }
-  return Fine { e: e, old: old, error: error };
+  Fine { e: e, old: old, error: error }
 }
 ```
 
@@ -528,7 +528,7 @@ pub function quant_energy_finalise(own e: range.Encoder, start: i32, end: i32, o
 ```fern
 <<amplitudes>>=
 pub function celt_log2(x: f32): f32 {
-  return (1.442695040888963387 * (x as f64).log()) as f32;
+  (1.442695040888963387 * (x as f64).log()) as f32
 }
 
 // The energy of each band, from its amplitude in `band_e`, less the mean
@@ -546,6 +546,6 @@ pub function amp2log2(band_e: [f32], eff_end: i32, end: i32, channels: i32): f32
       }
     }
   }
-  return out;
+  out
 }
 ```

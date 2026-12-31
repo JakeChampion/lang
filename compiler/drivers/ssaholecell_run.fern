@@ -3,31 +3,31 @@ import "../ssaholecell";
 import "../util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, str);
+  ssa.lifted_inst(kind, result, args, imm, str)
 }
 
 function zero(result: i32): ssa.SInst {
-  return inst(ssa.CONST_INT, result, [], 0, "");
+  inst(ssa.CONST_INT, result, [], 0, "")
 }
 
 function call(result: i32, name: string, args: i32[]): ssa.SInst {
-  return inst(ssa.CALL, result, args, 0, name);
+  inst(ssa.CALL, result, args, 0, name)
 }
 
 function phi(result: i32, args: i32[]): ssa.SInst {
-  return inst(ssa.PHI, result, args, 0, "");
+  inst(ssa.PHI, result, args, 0, "")
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] }
 }
 
 function back(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }
 }
 
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
-  return ssa.SBlock { id: id, insts: insts, term: term, preds: preds };
+  ssa.SBlock { id: id, insts: insts, term: term, preds: preds }
 }
 
 // The blocks of a fill of the hole `h` with the value `v`, from block `at`:
@@ -35,15 +35,15 @@ function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.
 // both jump to `join`. `v0` is the first of the two values the test needs.
 function fill_test(at: i32, preds: i32[], before: ssa.SInst[], h: i32, v0: i32): ssa.SBlock {
   let insts = before.append(zero(v0)).append(inst(ssa.BINARY, v0 + 1, [h, v0], 64, "eq"));
-  return block(at, preds, insts, branch(v0 + 1, at + 1, at + 2));
+  block(at, preds, insts, branch(v0 + 1, at + 1, at + 2))
 }
 
 function null_side(at: i32, join: i32): ssa.SBlock {
-  return block(at + 1, [at], [], ssa.t_br(join));
+  block(at + 1, [at], [], ssa.t_br(join))
 }
 
 function store_side(at: i32, join: i32, h: i32, v: i32, result: i32): ssa.SBlock {
-  return block(at + 2, [at], [inst(ssa.ST_AT, result, [h, v], 8, "")], ssa.t_br(join));
+  block(at + 2, [at], [inst(ssa.ST_AT, result, [h, v], 8, "")], ssa.t_br(join))
 }
 
 // A loop that fills its hole at each turn, and one more time before it
@@ -67,7 +67,7 @@ function loop_of(leak: bool, early: bool): ssa.SFunc {
   blocks = blocks.append(fill_test(6, [1], [call(11, "last", [])], 3, 12));
   blocks = blocks.append(null_side(6, 9)).append(store_side(6, 9, 3, 11, 14));
   blocks = blocks.append(block(9, [7, 8], [phi(15, [11, 4])], back(15)));
-  return ssa.SFunc { name: "hole", nparams: 1, nvals: 17, blocks: blocks, entry: 0, takes_env: false };
+  ssa.SFunc { name: "hole", nparams: 1, nvals: 17, blocks: blocks, entry: 0, takes_env: false }
 }
 
 function find(f: ssa.SFunc, id: i32): ssa.SBlock {
@@ -76,7 +76,7 @@ function find(f: ssa.SFunc, id: i32): ssa.SBlock {
       return b;
     }
   }
-  return block(-1, [], [], back(-1));
+  block(-1, [], [], back(-1))
 }
 
 function def(f: ssa.SFunc, v: i32): ssa.SInst {
@@ -87,7 +87,7 @@ function def(f: ssa.SFunc, v: i32): ssa.SInst {
       }
     }
   }
-  return inst(ssa.NONE, -1, [], 0, "");
+  inst(ssa.NONE, -1, [], 0, "")
 }
 
 function count(f: ssa.SFunc, kind: i32): i32 {
@@ -99,14 +99,14 @@ function count(f: ssa.SFunc, kind: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 function last(b: ssa.SBlock): ssa.SInst {
   if b.insts.len() == 0 {
     return inst(ssa.NONE, -1, [], 0, "");
   }
-  return b.insts[b.insts.len() - 1];
+  b.insts[b.insts.len() - 1]
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
@@ -114,7 +114,7 @@ function check(cond: bool, what: string, failures: i32): i32 {
     return failures;
   }
   eprint("FAIL: " + what);
-  return failures + 1;
+  failures + 1
 }
 
 // A loop with a fill at each turn and before its return.
@@ -132,7 +132,7 @@ function filled(failures0: i32): i32 {
   failures = check(stores && find(a, 2).term.kind_tag == ssa.BrTerm && find(a, 2).term.target == 5, "the test block stores to the hole and jumps to the join", failures);
   let same_cell = def(a, read.args[0]).kind_tag == ssa.FRAME_CELL && ssa.cell_number(def(a, read.args[0])) == ssa.cell_number(start);
   failures = check(read.kind_tag == ssa.LD_AT && read.imm == 8 && same_cell, "the return reads the cell", failures);
-  return check(count(a, ssa.PHI) == 1 && count(a, ssa.ST_AT) == 2, "the phis of the result are gone, and no store sets the cell to null", failures);
+  check(count(a, ssa.PHI) == 1 && count(a, ssa.ST_AT) == 2, "the phis of the result are gone, and no store sets the cell to null", failures)
 }
 
 // A return with no fill before it.
@@ -140,7 +140,7 @@ function early(failures: i32): i32 {
   let c = ssaholecell.cells(loop_of(false, true));
   let init = last(find(c, 0));
   let nulls = init.kind_tag == ssa.ST_AT && init.imm == 8 && def(c, init.args[0]).kind_tag == ssa.FRAME_CELL && def(c, init.args[1]).kind_tag == ssa.CONST_INT;
-  return check(count(c, ssa.FRAME_CELL) == 2 && nulls, "a return with no fill before it reads a cell that starts null", failures);
+  check(count(c, ssa.FRAME_CELL) == 2 && nulls, "a return with no fill before it reads a cell that starts null", failures)
 }
 
 function main(): i32 {
@@ -149,5 +149,5 @@ function main(): i32 {
   failures = check(count(b, ssa.FRAME_CELL) == 0 && count(b, ssa.BINARY) == 2, "a result that a call reads keeps the loop as it is", failures);
   failures = early(failures);
   print("failures=" + util.i32_to_string(failures));
-  return 0;
+  0
 }
