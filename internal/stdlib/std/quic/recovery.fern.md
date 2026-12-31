@@ -122,11 +122,11 @@ pub struct Recovery {
   peer_validated: bool,
   // What the last on_ack or on_timeout found, until outcome_taken: the
   // packets newly acknowledged and those declared lost, the space to probe,
-  // and the error code of an ACK of a packet never sent or 0.
+  // and whether the ACK was of a packet never sent.
   acked: Sent[],
   lost: Sent[],
   probe: Option[PacketSpace],
-  refused: i64,
+  refused: bool,
 }
 ```
 
@@ -144,7 +144,7 @@ pub function new(max_datagram: i32, server: bool): Recovery {
   if window > 10 * md {
     window = 10 * md;
   }
-  Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: 0 as i64 }
+  Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: false }
 }
 
 pub function (r: Recovery) with_max_ack_delay(d: time.Duration): Recovery {
@@ -203,10 +203,10 @@ pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay
 function (r: Recovery) __on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: i64, now: i64, largest_sent: i64): Recovery {
   let largest = ack.ranges[0].high;
   if largest > largest_sent {
-    return Recovery { ...r, acked: [], lost: [], probe: None, refused: frames.PROTOCOL_VIOLATION };
+    return Recovery { ...r, acked: [], lost: [], probe: None, refused: true };
   }
   let acked = __acked_of(r.spaces[space.index()].sent, ack);
-  let cur = Recovery { ...r, spaces: r.spaces.with(space.index(), r.spaces[space.index()].__after_ack(ack, largest, acked.len() > 0)), acked: acked, lost: [], probe: None, refused: 0 as i64 };
+  let cur = Recovery { ...r, spaces: r.spaces.with(space.index(), r.spaces[space.index()].__after_ack(ack, largest, acked.len() > 0)), acked: acked, lost: [], probe: None, refused: false };
   if acked.len() == 0 {
     return cur;
   }
@@ -243,7 +243,7 @@ pub function (r: Recovery) largest_acked(space: PacketSpace): i64 {
 }
 
 pub function (r: Recovery) outcome_taken(): Recovery {
-  Recovery { ...r, acked: [], lost: [], probe: None, refused: 0 as i64 }
+  Recovery { ...r, acked: [], lost: [], probe: None, refused: false }
 }
 
 function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space {

@@ -67,13 +67,13 @@ function deliver(to: h3.Session, a: h3.Action, trickle: bool): h3.Session {
 function acted(who: string, a: h3.Action): string {
   match a {
     h3.Abort(id, code) => {
-      return who + " aborts " + id.to_string() + " " + code.to_string() + "; ";
+      return who + " aborts " + id.to_string() + " " + code.code().to_string() + "; ";
     },
     h3.Stop(id, code) => {
-      return who + " stops " + id.to_string() + " " + code.to_string() + "; ";
+      return who + " stops " + id.to_string() + " " + code.code().to_string() + "; ";
     },
     h3.CloseConnection(code, why) => {
-      return who + " closes " + code.to_string() + " " + why + "; ";
+      return who + " closes " + code.code().to_string() + " " + why + "; ";
     },
     _ => {
       return "";
@@ -104,7 +104,7 @@ function event_text(e: h3.Event): string {
       return "end " + id.to_string();
     },
     h3.StreamAborted(id, code) => {
-      return "aborted " + id.to_string() + " " + code.to_string();
+      return "aborted " + id.to_string() + " " + code.code().to_string();
     },
     h3.GoawayReceived(id) => {
       return "goaway " + id.to_string();
@@ -330,10 +330,10 @@ function closes(s: h3.Session): string {
   for a in acts {
     match a {
       h3.CloseConnection(code, why) => {
-        return code.to_string() + " " + why + "; ";
+        return code.code().to_string() + " " + why + "; ";
       },
       h3.Stop(id, code) => {
-        return "stop " + id.to_string() + " " + code.to_string() + "; ";
+        return "stop " + id.to_string() + " " + code.code().to_string() + "; ";
       },
       _ => {}
     }
@@ -417,7 +417,7 @@ function test_finished_uni_streams_are_forgotten(): test.TestOutcome {
   // A stream that stays open has a record until it ends or is reset.
   let open = cur.on_stream(402 as i64, [33u8], false).on_stream(406 as i64, [33u8], false).on_stream(410 as i64, [], false);
   let held = open.unis.len() - before;
-  let closed = open.on_stream(402 as i64, [9u8], true).on_reset(406 as i64, 0 as i64).on_stream(410 as i64, [], true);
+  let closed = open.on_stream(402 as i64, [9u8], true).on_reset(406 as i64, h3.Unlisted(0)).on_stream(410 as i64, [], true);
   test.assert_eq(stops.to_string() + " " + ended.to_string() + " " + held.to_string() + " " + (closed.unis.len() - before).to_string() + " " + closes(closed.taken()), "50 0 3 0 open; ")
 }
 
@@ -477,6 +477,21 @@ function int_text(n: i32): string {
   n.to_string()
 }
 
+// Each number of an error gives an error that has the same number.
+function test_error_codes(): test.TestOutcome {
+  let unlisted = 0;
+  for n in 250..520 {
+    let e = h3.error_code(n as i64);
+    if e.code() != n as i64 {
+      return test.Fail(f"error {n} has the code {e.code()}");
+    }
+    if e == h3.Unlisted(n as i64) {
+      unlisted += 1;
+    }
+  }
+  test.assert_eq(unlisted, 250)
+}
+
 function main(): i32 {
   let r = test.new("std/http/h3");
   r = r.it("a request and its response", test_request_response);
@@ -493,6 +508,7 @@ function main(): i32 {
   r = r.it("a SETTINGS frame has a limit on its settings", test_settings_limit);
   r = r.it("a unidirectional stream that ended is forgotten", test_finished_uni_streams_are_forgotten);
   r = r.it("a stream is not taken for the request sharing its slot", test_slot_sharing);
+  r = r.it("each error keeps its number", test_error_codes);
   r.finish()
 }
 

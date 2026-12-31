@@ -145,7 +145,7 @@ function test_refusal_and_discard(): test.TestOutcome {
   let bad = refused.refused.to_string() + " " + pns(refused.acked) + "/" + refused.outcome_taken().refused.to_string();
   let in_flight = r.in_flight().to_string() + " " + r.window().to_string();
   let d = r.discard(recovery.ApplicationSpace);
-  test.assert_eq(bad + " | " + in_flight + " | " + d.in_flight().to_string() + " " + d.window().to_string(), "10 /0 | true 9600 | false 12000")
+  test.assert_eq(bad + " | " + in_flight + " | " + d.in_flight().to_string() + " " + d.window().to_string(), "true /false | true 9600 | false 12000")
 }
 
 function main(): i32 {

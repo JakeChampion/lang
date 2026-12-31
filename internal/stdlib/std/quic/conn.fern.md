@@ -69,7 +69,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 pub function (c: Conn) written(id: i64, data: u8[], fin: bool): Conn>>
 
-<<18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn>>
+<<18 function (c: Conn) __fail(code: frames.TransportError, frame_type: i64, reason: string, now: i64): Conn>>
 
 <<19 pub function (c: Conn) tick(now: time.Instant): Conn>>
 
@@ -257,7 +257,7 @@ pub function (c: Config) with_early_data(): Config {
 
 ```fern
 <<5 pub struct Close>>=
-pub struct Close { code: i64, frame_type: i64, reason: string, app: bool, remote: bool }
+pub struct Close { code: frames.CloseCode, frame_type: i64, reason: string, remote: bool }
 
 pub enum Event { Connected, Closed(Close) }
 
@@ -593,7 +593,7 @@ pub function validated(key: [u8], first: packet.Header, path: [u8], now: time.Ti
 // `validated` refused its token (RFC 9000 section 8.1.3), sealed with the
 // Initial keys of the connection ID it names, so the server keeps no state.
 pub function invalid_token(first: packet.Header): u8[] {
-  let why = frames.ConnectionClose { code: frames.INVALID_TOKEN, frame_type: 0 as i64, reason: "the token is not one this server issued", app: false };
+  let why = frames.ConnectionClose { code: frames.TransportClose(frames.InvalidToken), frame_type: 0 as i64, reason: "the token is not one this server issued" };
   packet.seal_long(packet.Long { kind: packet.Initial, dcid: first.scid, scid: first.dcid, token: [], pn: 0 as i64, pn_len: 1 }, frames.encode(frames.ConnectionCloseFrame(why)), packet.initial_keys(first.dcid, false))
 }
 ```
@@ -906,28 +906,28 @@ pub function (c: Conn) buffered(id: i64): i64 {
   c.streams.buffered(id)
 }
 
-pub function (c: Conn) close(code: i64, reason: string, app: bool, now: time.Instant): Conn {
-  c.__close(code, reason, app, time.instant_nanos(now))
+pub function (c: Conn) close(code: frames.CloseCode, reason: string, now: time.Instant): Conn {
+  c.__close(code, reason, time.instant_nanos(now))
 }
 
-function (c: Conn) __close(code: i64, reason: string, app: bool, now: i64): Conn {
+function (c: Conn) __close(code: frames.CloseCode, reason: string, now: i64): Conn {
   if c.state.ending() {
     return c;
   }
-  let why = Close { code: code, frame_type: 0 as i64, reason: reason, app: app, remote: false };
+  let why = Close { code: code, frame_type: 0 as i64, reason: reason, remote: false };
   Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), events: c.events.append(Closed(why)) }
 }
 ```
 
-### `18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn`
+### `18 function (c: Conn) __fail(code: frames.TransportError, frame_type: i64, reason: string, now: i64): Conn`
 
 ```fern
-<<18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn>>=
-function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn {
+<<18 function (c: Conn) __fail(code: frames.TransportError, frame_type: i64, reason: string, now: i64): Conn>>=
+function (c: Conn) __fail(code: frames.TransportError, frame_type: i64, reason: string, now: i64): Conn {
   if c.state.ending() {
     return c;
   }
-  let why = Close { code: code, frame_type: frame_type, reason: reason, app: false, remote: false };
+  let why = Close { code: frames.TransportClose(code), frame_type: frame_type, reason: reason, remote: false };
   Conn { ...c, state: Closing, close: Some(why), close_pending: true, close_until: now + 3 * c.recovery.pto_ns(recovery.ApplicationSpace), events: c.events.append(Closed(why)) }
 }
 
@@ -968,7 +968,7 @@ function (c: Conn) __tick(now: i64): Conn {
     return c;
   }
   if c.idle_until > 0 && now >= c.idle_until {
-    let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "idle timeout", app: false, remote: false };
+    let why = Close { code: frames.TransportClose(frames.NoError), frame_type: 0 as i64, reason: "idle timeout", remote: false };
     return Conn { ...c, state: Ended, close: Some(why), events: c.events.append(Closed(why)) };
   }
   let cur = c.__probe_timed_out(now);
@@ -1083,17 +1083,17 @@ function (c: Conn) __previous_kept(now: i64): bool {
 
 function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i64): Conn {
   if generation == 2 {
-    return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "key update before next keys are available", now);
+    return c.__fail(frames.KeyUpdateError, 0 as i64, "key update before next keys are available", now);
   }
   if generation == 1 {
     if !c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.ApplicationSpace.index()].largest_recv {
-      return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "premature or nonmonotonic key update", now);
+      return c.__fail(frames.KeyUpdateError, 0 as i64, "premature or nonmonotonic key update", now);
     }
     let Some(send) = c.key_next_send else {
-      return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "send keys unavailable", now);
+      return c.__fail(frames.KeyUpdateError, 0 as i64, "send keys unavailable", now);
     };
     let Some(recv) = c.key_next_recv else {
-      return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "receive keys unavailable", now);
+      return c.__fail(frames.KeyUpdateError, 0 as i64, "receive keys unavailable", now);
     };
     return c.__promote_keys(send, recv, o.pn, now, true);
   }
@@ -1106,7 +1106,7 @@ function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i
 function (c: Conn) __key_current(pn: i64, now: i64): Conn {
   if c.key_awaiting_peer || pn < c.key_first_recv {
     if pn <= c.key_previous_max {
-      return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "new keys used below an old-phase packet number", now);
+      return c.__fail(frames.KeyUpdateError, 0 as i64, "new keys used below an old-phase packet number", now);
     }
     let discard = c.key_discard_at;
     if c.key_awaiting_peer {
@@ -1242,7 +1242,7 @@ function (c: Conn) __version_negotiation(h: packet.Header, now: i64): Conn {
   if c.server || c.peer_seen || c.retried() || !__same(h.dcid, c.scid) || !__same(h.scid, c.odcid) || h.versions.contains(packet.VERSION_1) {
     return c;
   }
-  let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "no version in common", app: false, remote: true };
+  let why = Close { code: frames.TransportClose(frames.NoError), frame_type: 0 as i64, reason: "no version in common", remote: true };
   Conn { ...c, state: Ended, close: Some(why), events: c.events.append(Closed(why)) }
 }
 
@@ -1336,7 +1336,7 @@ function (c: Conn) __opening_failed(datagram: [u8], h: packet.Header, keys: pack
   }
   let cur = Conn { ...c, failed_auth: failed };
   if failed >= limit {
-    return cur.__fail(frames.AEAD_LIMIT_REACHED, 0 as i64, "packet authentication limit reached", now);
+    return cur.__fail(frames.AeadLimitReached, 0 as i64, "packet authentication limit reached", now);
   }
   cur.__maybe_reset(datagram, h, now)
 }
@@ -1378,7 +1378,7 @@ function (c: Conn) __maybe_reset(datagram: [u8], h: packet.Header, now: i64): Co
   }
   for k in c.remote_cids {
     if k.token.len() == 16 && __same(datagram[n - 16:n], k.token) {
-      return c.__drain(Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "stateless reset", app: false, remote: true }, now);
+      return c.__drain(Close { code: frames.TransportClose(frames.NoError), frame_type: 0 as i64, reason: "stateless reset", remote: true }, now);
     }
   }
   c
@@ -1386,7 +1386,7 @@ function (c: Conn) __maybe_reset(datagram: [u8], h: packet.Header, now: i64): Co
 
 function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: recovery.PacketSpace, kind: frames.PacketType, now: i64): Conn {
   if !o.reserved_ok {
-    return c.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "reserved bits set", now);
+    return c.__fail(frames.ProtocolViolation, 0 as i64, "reserved bits set", now);
   }
   if __has(c.spaces[space.index()].ranges, o.pn) {
     return c;
@@ -1396,7 +1396,7 @@ function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: recovery.
     cur = Conn { ...cur, validated: true }.__discard(recovery.InitialSpace);
   }
   if o.payload.len() == 0 {
-    return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a packet with no frames", now);
+    return cur.__fail(frames.ProtocolViolation, 0 as i64, "a packet with no frames", now);
   }
   cur = Conn { ...cur, reader: cur.reader.started(o.payload), on_dcid: h.dcid }.__frames(o.payload, space, kind, now);
   let eliciting = cur.reader.elicited;
@@ -1481,7 +1481,7 @@ function (c: Conn) __frames(payload: u8[], space: recovery.PacketSpace, kind: fr
       return cur.__fail(e.code, e.frame_type, e.reason, now);
     }
     if !cur.reader.permitted(kind) {
-      return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a frame not allowed in this packet type", now);
+      return cur.__fail(frames.ProtocolViolation, 0 as i64, "a frame not allowed in this packet type", now);
     }
     if kind == frames.ZeroRttPacket && cur.reader.is_stream() && !cur.early_stream(cur.reader.stream) {
       cur = Conn { ...cur, early_streams: cur.early_streams.append(cur.reader.stream) };
@@ -1522,7 +1522,7 @@ function (c: Conn) __frame(f: frames.Frame, space: recovery.PacketSpace, now: i6
       return c.__handshake_done(now);
     },
     frames.ConnectionCloseFrame(cc) => {
-      return c.__drain(Close { code: cc.code, frame_type: cc.frame_type, reason: cc.reason, app: cc.app, remote: true }, now);
+      return c.__drain(Close { code: cc.code, frame_type: cc.frame_type, reason: cc.reason, remote: true }, now);
     },
     frames.PathChallenge(data) => {
       return Conn { ...c, pending: __without_path_response(c.pending).append(frames.PathResponse(data)) };
@@ -1543,7 +1543,7 @@ function (c: Conn) __frame_rest(f: frames.Frame, now: i64): Conn {
   match f {
     frames.NewToken(_) => {
       if c.server {
-        return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_TOKEN, "a client sent NEW_TOKEN", now);
+        return c.__fail(frames.ProtocolViolation, frames.NEW_TOKEN, "a client sent NEW_TOKEN", now);
       }
       return c;
     },
@@ -1563,14 +1563,14 @@ function (c: Conn) __frame_rest(f: frames.Frame, now: i64): Conn {
 // retires it, and issues another in its place.
 function (c: Conn) __retired_by_peer(seq: i64, now: i64): Conn {
   if seq >= c.local_next {
-    return c.__fail(frames.PROTOCOL_VIOLATION, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID for a sequence number never issued", now);
+    return c.__fail(frames.ProtocolViolation, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID for a sequence number never issued", now);
   }
   let k = __cid_index(c.local_cids, seq);
   if k < 0 {
     return c;
   }
   if __same(c.local_cids[k].id, c.on_dcid) {
-    return c.__fail(frames.PROTOCOL_VIOLATION, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID names the connection ID it arrived on", now);
+    return c.__fail(frames.ProtocolViolation, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID names the connection ID it arrived on", now);
   }
   Conn { ...c, local_cids: __cids_minus(c.local_cids, seq), cids_version: c.cids_version + 1 }.__cids_offered()
 }
@@ -1611,18 +1611,18 @@ function __derived(c: Conn, label: u8, seq: i64, n: i32): u8[] {
 // section 19.15).
 function (c: Conn) __cid_offered(n: frames.NewConnectionId, now: i64): Conn {
   if c.dcid.len() == 0 {
-    return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID from a peer with a zero-length connection ID", now);
+    return c.__fail(frames.ProtocolViolation, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID from a peer with a zero-length connection ID", now);
   }
   let k = __cid_index(c.remote_cids, n.sequence);
   if k >= 0 {
     if __same(c.remote_cids[k].id, n.id) && __same(c.remote_cids[k].token, n.reset_token) {
       return c.__retire_prior(n.retire_prior_to).__retires_limited(now);
     }
-    return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a sequence number with another connection ID", now);
+    return c.__fail(frames.ProtocolViolation, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a sequence number with another connection ID", now);
   }
   for known in c.remote_cids {
     if __same(known.id, n.id) {
-      return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a connection ID under another sequence number", now);
+      return c.__fail(frames.ProtocolViolation, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a connection ID under another sequence number", now);
     }
   }
   if n.sequence < c.retire_prior {
@@ -1630,7 +1630,7 @@ function (c: Conn) __cid_offered(n: frames.NewConnectionId, now: i64): Conn {
   }
   let cur = Conn { ...c, remote_cids: c.remote_cids.append(Cid { seq: n.sequence, id: n.id, token: n.reset_token }) }.__retire_prior(n.retire_prior_to);
   if cur.remote_cids.len() as i64 > cur.config.params.active_connection_id_limit {
-    return cur.__fail(frames.CONNECTION_ID_LIMIT_ERROR, frames.NEW_CONNECTION_ID, "more connection IDs than active_connection_id_limit allows", now);
+    return cur.__fail(frames.ConnectionIdLimitError, frames.NEW_CONNECTION_ID, "more connection IDs than active_connection_id_limit allows", now);
   }
   cur.__retires_limited(now)
 }
@@ -1649,7 +1649,7 @@ function (c: Conn) __retires_limited(now: i64): Conn {
     }
   }
   if waiting > 2 * c.config.params.active_connection_id_limit {
-    return c.__fail(frames.CONNECTION_ID_LIMIT_ERROR, frames.NEW_CONNECTION_ID, "more connection IDs to retire than this side holds", now);
+    return c.__fail(frames.ConnectionIdLimitError, frames.NEW_CONNECTION_ID, "more connection IDs to retire than this side holds", now);
   }
   c
 }
@@ -1764,9 +1764,8 @@ function (c: Conn) __ack(a: frames.Ack, space: recovery.PacketSpace, now: i64): 
   let delay = (a.delay << exponent) * 1000;
   let before = c.recovery.largest_acked(space);
   let cur = Conn { ...c, recovery: c.recovery.on_ack(space, a, time.duration_nanos(delay), time.instant_from_nanos(now), c.spaces[space.index()].next_pn - 1) };
-  let refused = cur.recovery.refused;
-  if refused != 0 {
-    return Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__fail(refused, frames.ACK, "an ACK of a packet never sent", now);
+  if cur.recovery.refused {
+    return Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__fail(frames.ProtocolViolation, frames.ACK, "an ACK of a packet never sent", now);
   }
   let acked = cur.recovery.acked;
   if a.ranges[0].high > before {
@@ -1886,7 +1885,7 @@ function (c: Conn) __again(f: frames.Frame): Conn {
 
 function (c: Conn) __handshake_done(now: i64): Conn {
   if c.server {
-    return c.__fail(frames.PROTOCOL_VIOLATION, frames.HANDSHAKE_DONE, "a client sent HANDSHAKE_DONE", now);
+    return c.__fail(frames.ProtocolViolation, frames.HANDSHAKE_DONE, "a client sent HANDSHAKE_DONE", now);
   }
   Conn { ...c, recovery: c.recovery.confirmed() }.__discard(recovery.HandshakeSpace)
 }
@@ -1907,11 +1906,11 @@ function (c: Conn) __discard(space: recovery.PacketSpace): Conn {
 function (c: Conn) __crypto(space: recovery.PacketSpace, offset: i64, data: u8[], now: i64): Conn {
   let s = c.spaces[space.index()];
   if offset + data.len() as i64 - s.crypto_in.delivered() > MAX_CRYPTO_HELD {
-    return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "CRYPTO data past what this side holds out of order", now);
+    return c.__fail(frames.CryptoBufferExceeded, frames.CRYPTO, "CRYPTO data past what this side holds out of order", now);
   }
   let added = s.crypto_in.add(offset, data);
   if added.overrun {
-    return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "more ranges of CRYPTO data out of order than this side holds", now);
+    return c.__fail(frames.CryptoBufferExceeded, frames.CRYPTO, "more ranges of CRYPTO data out of order than this side holds", now);
   }
   let (r, bytes) = added.take();
   let cur = Conn { ...c, spaces: c.spaces.with(space.index(), Space { ...s, crypto_in: r }) };
@@ -1956,7 +1955,7 @@ function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64):
 // A QUIC handshake has no alert records, so each error of the peer has an alert (RFC 9001 section 4.8).
 function (c: Conn) __handshake_failed(e: handshake.HandshakeError, now: i64): Conn {
   let a = e.alert().unwrap_or(alert.InternalError);
-  c.__fail(frames.CRYPTO_ERROR + a.code() as i64, frames.CRYPTO, e.message(), now)
+  c.__fail(frames.CryptoError(a), frames.CRYPTO, e.message(), now)
 }
 
 function (c: Conn) __client_step(client: ClientHandshake, r: Result[handshake.ClientStep, handshake.HandshakeError], now: i64): Conn {
@@ -2166,14 +2165,14 @@ function (c: Conn) __server_question(t: handshake.Server, e: handshake.Event, no
   match e {
     handshake.SignNeeded(sg) => {
       let Some(id) = c.config.identity else {
-        return c.__fail(frames.INTERNAL_ERROR, frames.CRYPTO, "no identity to sign with", now);
+        return c.__fail(frames.InternalError, frames.CRYPTO, "no identity to sign with", now);
       };
       match id.key.sign(sg.scheme, sg.signed) {
         Ok(sig) => {
           return c.__server_step(t.signature(sig), now);
         },
         Err(err) => {
-          return c.__fail(frames.INTERNAL_ERROR, frames.CRYPTO, err.message(), now);
+          return c.__fail(frames.InternalError, frames.CRYPTO, err.message(), now);
         }
       }
     },
@@ -2271,7 +2270,7 @@ function (c: Conn) __peer_transport_params(): Result[params.Params, frames.Frame
 }
 
 function __param_error(reason: string): frames.FrameError {
-  frames.FrameError { code: frames.TRANSPORT_PARAMETER_ERROR, frame_type: 0 as i64, reason: reason }
+  frames.FrameError { code: frames.TransportParameterError, frame_type: 0 as i64, reason: reason }
 }
 ```
 
@@ -2378,10 +2377,10 @@ function (c: Conn) __aead_guard(now: i64): Conn {
           if let Ok(updated) = cur.__update_keys(now) {
             cur = updated;
           } else {
-            return cur.__fail(frames.AEAD_LIMIT_REACHED, 0 as i64, "packet encryption limit reached", now);
+            return cur.__fail(frames.AeadLimitReached, 0 as i64, "packet encryption limit reached", now);
           }
         } else {
-          return cur.__fail(frames.AEAD_LIMIT_REACHED, 0 as i64, "packet encryption limit reached", now);
+          return cur.__fail(frames.AeadLimitReached, 0 as i64, "packet encryption limit reached", now);
         }
       }
     }
@@ -2755,10 +2754,10 @@ function (c: Conn) __close_datagram(): Conn {
 }
 
 function __close_frame(why: Close, space: recovery.PacketSpace): frames.ConnectionClose {
-  if why.app && space != recovery.ApplicationSpace {
-    return frames.ConnectionClose { code: frames.APPLICATION_ERROR, frame_type: 0 as i64, reason: "", app: false };
+  if why.code.from_app() && space != recovery.ApplicationSpace {
+    return frames.ConnectionClose { code: frames.TransportClose(frames.ApplicationError), frame_type: 0 as i64, reason: "" };
   }
-  frames.ConnectionClose { code: why.code, frame_type: why.frame_type, reason: why.reason, app: why.app }
+  frames.ConnectionClose { code: why.code, frame_type: why.frame_type, reason: why.reason }
 }
 ```
 
