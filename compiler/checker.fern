@@ -6529,7 +6529,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
             has_empty = true;
           }
         } else if bound {
-          rt = if tier == INT_LITERAL_TIER { wider_literal(rt, kt) } else { joined_return_argument(rt, kt) };
+          rt = if tier == INT_LITERAL_TIER { wider_literal(joined_open_parts(rt, kt), kt) } else { joined_return_argument(rt, kt) };
         } else {
           rt = kt;
           bound = true;
@@ -6540,7 +6540,7 @@ function ret_typevar_arg_type(sig: FuncSig, c: ast.ExprCall, s: Scope, walk: Arg
   if !bound && has_empty && !call_binds_elsewhere(sig, c, s) {
     return (empty, true);
   }
-  if bound && wi0 >= 0 && holds_unbound_argument(rt) {
+  if bound && wi0 >= 0 && (holds_unbound_argument(rt) || holds_open_enum(rt, s)) {
     // The other arguments give each part that these leave open, as the
     // error type of `Ok(1 as u8)` beside `[Err(5)]`.
     let (filled, fits) = fill_open_enum(rt, walk.types[wi0]);
@@ -6564,13 +6564,23 @@ function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk,
   return false;
 }
 
+// joined_open_parts is the join of the tuples or arrays a and b when one of
+// them has an open part that the other can give. In each other case it is a.
+function joined_open_parts(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b)) {
+    let joined = join_payload_types(a, b);
+    return if is_unknown(joined) { a } else { joined };
+  }
+  return a;
+}
+
 function joined_return_argument(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeUnion(au) = a {
     if let typeinfo.TypeUnion(bu) = b {
       return join_enum_arguments(au, bu);
     }
   }
-  return wider_int(a, b);
+  return wider_int(joined_open_parts(a, b), b);
 }
 
 function call_binds_elsewhere(sig: FuncSig, c: ast.ExprCall, s: Scope): bool {
@@ -12224,11 +12234,8 @@ function gc_bind_param(r: typeref.TypeRef, at: typeinfo.Type, tparams: string[],
           ts = ts.with(index, joined);
         }
       }
-    } else if (typeinfo.is_tuple(at) || typeinfo.is_array(at)) && (holds_joinable_part(ts[index]) || holds_joinable_part(at)) {
-      let joined = join_payload_types(ts[index], at);
-      if !is_unknown(joined) {
-        ts = ts.with(index, joined);
-      }
+    } else {
+      ts = ts.with(index, joined_open_parts(ts[index], at));
     }
   }
   return (ns, ts);
@@ -24598,7 +24605,7 @@ function bindings_from_result(sig: FuncSig, outer: typeinfo.Type, s: Scope, bn: 
       if at < 0 {
         bn = bn.append(dn[k]);
         bt = bt.append(dt[k]);
-      } else if type_contains_unknown(bt[at]) {
+      } else if type_contains_unknown(bt[at]) || holds_unbound_argument(bt[at]) || holds_open_enum(bt[at], s) {
         bt = bt.with(at, dt[k]);
       }
     }
@@ -51237,6 +51244,13 @@ function spelled_type_args(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): str
   return out;
 }
 
+// open_type_argument is true when a type argument of the call c has an unbound
+// part, or an enum that has no arguments. Such a type argument holds until a
+// destination gives it.
+function open_type_argument(c: ast.ExprCall, s: Scope): bool {
+  return c.type_args.any((t: string) => spells_unbound(t) || holds_open_enum(spelled_type(s, t), s));
+}
+
 // stamped_at_dest is the value e of the type dest. A generic call in e that
 // leaves a type parameter open gets the type arguments that dest gives it:
 // the call itself, a part of an array, tuple or struct literal, a payload
@@ -51296,18 +51310,9 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
     }
   }
-  // A type argument with an unbound part holds until a destination gives it.
-  if c.type_args.any(spells_unbound) {
-    let open = ast.ExprCall(ast.ExprCall { ...c, type_args: [] });
-    let given = stamped_at_dest(open, dest, s);
-    if let ast.ExprCall(gc) = given {
-      if gc.type_args.len() > 0 {
-        return given;
-      }
-    }
-    return e;
-  }
-  if !held_open_call_type(e, s).1 {
+  if open_type_argument(c, s) {
+    c = ast.ExprCall { ...c, type_args: [] };
+  } else if !held_open_call_type(e, s).1 {
     return e;
   }
   let Some(sig) = free_generic_sig(c, s) else {
@@ -51323,7 +51328,8 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   let args: ast.Expr[] = [];
   for i in 0..c.args.len() {
     let arg = c.args[i];
-    if i < sig.param_type_names.len() && open_argument(arg, s) {
+    let open = if let ast.ExprCall(ac) = arg { open_type_argument(ac, s) } else { false };
+    if i < sig.param_type_names.len() && (open || open_argument(arg, s)) {
       arg = stamped_at_dest(arg, type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names()), s);
     }
     args = args.append(arg);
@@ -51337,7 +51343,8 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
   let ast.ExprFieldAccess(fa) = c.callee else {
     return false;
   };
-  return open_call(check_expr(fa.obj, s)) || open_call_type(fa.obj, s).1 || direct_open_call(fa.obj, s);
+  let at = check_expr(fa.obj, s);
+  return open_call(at) || holds_open_enum(at, s) || open_call_type(fa.obj, s).1 || direct_open_call(fa.obj, s);
 }
 
 // generic_call_value is true when e, a part of e or a value that the value
