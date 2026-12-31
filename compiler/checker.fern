@@ -10802,7 +10802,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
     }
     // An element before this one that reads an integer literal local at a
     // float of this one gets the E043, and the array takes this type.
-    if same_struct(first, et) && !type_eq(first, et) && mix_float_clash(a, i, et, first, s).1 {
+    if same_struct(first, et) && !type_eq(first, et) && mix_float_clash(a, types, i, et, first, s).1 {
       first = et;
       first_lit = 0;
       first_expr = a.elements[i];
@@ -23580,7 +23580,7 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
       anchor = ty;
       anchor_expr = element;
     } else if !array_mix_settles(element, ty, anchor, s) {
-      let (clash, moves) = mix_float_clash(a, k, ty, anchor, s);
+      let (clash, moves) = mix_float_clash(a, types, k, ty, anchor, s);
       if moves {
         anchor = ty;
         anchor_expr = element;
@@ -23667,7 +23667,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         } else if is_unknown(joined) {
           // A tuple whose literals take the type of the anchor joins it. The
           // range check of the literals reports a literal that does not fit.
-          let (clash, moves) = mix_float_clash(a, k, etk, anchor, s);
+          let (clash, moves) = mix_float_clash(a, types, k, etk, anchor, s);
           if clash.len() > 0 {
             out = util.append_diags(out, clash);
             if moves {
@@ -23677,7 +23677,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
           } else if !typeinfo.is_tuple(etk) || !literal_parts_take(a.elements[k], etk, anchor, s) {
             // Beside an integer literal local, a literal keeps the float type of the destination.
             let got = if !type_contains_unknown(bound) && untyped_number_value(a.elements[k], s) && literal_parts_take(a.elements[k], etk, bound, s) { bound } else if !gives && is_integer(anchor) { etk } else { literal_written_type(a.elements[k], etk) };
-            let want = if typeinfo.is_tuple(anchor) && type_eq(anchor, first) { anchor_label(a, k, a.elements[0], anchor, settle, s) } else { type_label(anchor) };
+            let want = if typeinfo.is_tuple(anchor) && type_eq(anchor, first) { anchor_label(a, types, k, a.elements[0], anchor, settle, s) } else { type_label(anchor) };
             out = out.append(dg_at("E034", "array element: expected " + want + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
@@ -24208,12 +24208,12 @@ function vb_parts_take(body: ast.Stmt[], from: typeinfo.Type, to: typeinfo.Type,
 // parts of the element type settle of the destination, when each of those
 // elements that has the type anchor can take that type. The label follows
 // element lead.
-function anchor_label(a: ast.ExprArray, k: i32, lead: ast.Expr, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope): string {
+function anchor_label(a: ast.ExprArray, types: typeinfo.Type[], k: i32, lead: ast.Expr, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope): string {
   if type_contains_unknown(settle) {
     return type_label(anchor);
   }
   for i in 0..k {
-    let t = check_expr(a.elements[i], s);
+    let t = types[i];
     if type_eq(t, anchor) && !literal_parts_take(a.elements[i], t, settle, s) {
       return type_label(anchor);
     }
@@ -24222,20 +24222,21 @@ function anchor_label(a: ast.ExprArray, k: i32, lead: ast.Expr, anchor: typeinfo
 }
 
 function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let types = element_types(a, s);
   let anchor_e = a.elements[0];
   for k in 1..a.elements.len() {
     let element = a.elements[k];
-    let ty = check_expr(element, s);
+    let ty = types[k];
     if !type_contains_unknown(ty) && (!type_eq(ty, anchor) || !type_assignable(ty, anchor, s.unions.unions)) && !array_mix_settles(element, ty, anchor, s) {
-      let (clash, moves) = mix_float_clash(a, k, ty, anchor, s);
-      if prior_elements_settle(a, k, ty, s) || moves {
+      let (clash, moves) = mix_float_clash(a, types, k, ty, anchor, s);
+      if prior_elements_settle(a, types, k, ty, s) || moves {
         out = util.append_diags(out, clash);
         anchor = ty;
         anchor_e = element;
       } else if clash.len() > 0 {
         out = util.append_diags(out, clash);
       } else {
-        out = out.append(dg_at("E034", "array element: expected " + anchor_label(a, k, anchor_e, anchor, settle, s) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
+        out = out.append(dg_at("E034", "array element: expected " + anchor_label(a, types, k, anchor_e, anchor, settle, s) + ", got " + type_label(ty), expr_line(element), expr_col(element)));
       }
     }
   }
@@ -24243,9 +24244,9 @@ function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.T
 }
 
 // prior_elements_settle is true when each element before index k can take the type want.
-function prior_elements_settle(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): bool {
+function prior_elements_settle(a: ast.ExprArray, types: typeinfo.Type[], k: i32, want: typeinfo.Type, s: Scope): bool {
   for i in 0..k {
-    if !array_mix_settles(a.elements[i], check_expr(a.elements[i], s), want, s) {
+    if !array_mix_settles(a.elements[i], types[i], want, s) {
       return false;
     }
   }
@@ -24255,10 +24256,10 @@ function prior_elements_settle(a: ast.ExprArray, k: i32, want: typeinfo.Type, s:
 // prior_elements_clash gives the E043 of each element before index k that
 // reads an integer literal local where want has a float. It gives nothing when
 // another of those elements does not take the type want.
-function prior_elements_clash(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): util.Diag[] {
+function prior_elements_clash(a: ast.ExprArray, types: typeinfo.Type[], k: i32, want: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
   for i in 0..k {
-    let have = check_expr(a.elements[i], s);
+    let have = types[i];
     let clash = local_float_clash(a.elements[i], have, want, s);
     if clash.len() == 0 && !array_mix_settles(a.elements[i], have, want, s) {
       return [];
@@ -24271,8 +24272,8 @@ function prior_elements_clash(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: 
 // mix_float_clash gives the E043 of the elements of a that read an integer
 // literal local where element k of the type etk, or the anchor, has a float.
 // The second result is true when the elements before k take the type etk.
-function mix_float_clash(a: ast.ExprArray, k: i32, etk: typeinfo.Type, anchor: typeinfo.Type, s: Scope): (util.Diag[], bool) {
-  let prior = prior_elements_clash(a, k, etk, s);
+function mix_float_clash(a: ast.ExprArray, types: typeinfo.Type[], k: i32, etk: typeinfo.Type, anchor: typeinfo.Type, s: Scope): (util.Diag[], bool) {
+  let prior = prior_elements_clash(a, types, k, etk, s);
   if prior.len() > 0 {
     return (prior, true);
   }
@@ -24318,13 +24319,10 @@ function holds_struct(t: typeinfo.Type): bool {
 // holds a struct and an element type holds an enum argument that no element part binds. The elements
 // join as the arms of a `match` do: the known parts of two elements must agree.
 function open_struct_mix(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Diag[] {
-  let types: typeinfo.Type[] = [];
-  for element in a.elements {
-    types = types.append(check_expr(element, s));
-  }
+  let types = element_types(a, s);
   let before = out.len();
   for k in 1..a.elements.len() {
-    out = util.append_diags(out, mix_float_clash(a, k, types[k], types[0], s).0);
+    out = util.append_diags(out, mix_float_clash(a, types, k, types[k], types[0], s).0);
   }
   if out.len() > before {
     return out;
@@ -24340,12 +24338,13 @@ function open_struct_mix(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 }
 
 function struct_instance_mix(a: ast.ExprArray, first: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let types = element_types(a, s);
   let anchor = first;
   for k in 1..a.elements.len() {
-    let etk = check_expr(a.elements[k], s);
+    let etk = types[k];
     if concrete_instance(etk) && struct_name_of(etk) == struct_name_of(anchor) && typeinfo.spelling(etk) != typeinfo.spelling(anchor) {
-      let (clash, moves) = mix_float_clash(a, k, etk, anchor, s);
-      if prior_elements_settle(a, k, etk, s) {
+      let (clash, moves) = mix_float_clash(a, types, k, etk, anchor, s);
+      if prior_elements_settle(a, types, k, etk, s) {
         anchor = etk;
       } else if clash.len() > 0 {
         out = util.append_diags(out, clash);
