@@ -33,15 +33,15 @@ func TestSelfHostGenericEnumTupleKey(t *testing.T) {
 		want       []string
 	}{
 		{"annotated", `function main(): i32 { let o: Opt[(i32, i32)] = Sm((3, 4)); match (o) { Sm(p) => { return p.0; }, Nn => { return 0; } } }`,
-			[]string{"Opt|", "Opt__tup_i32_i32|Opt[(i32,i32)]"}},
+			[]string{"Opt|", "Opt__tup__i32__i32__put|Opt[(i32,i32)]"}},
 		{"inferred", `function main(): i32 { let o = Sm((3, 4)); match (o) { Sm(p) => { return p.1; }, Nn => { return 0; } } }`,
-			[]string{"Opt|", "Opt__tup_i32_i32|Opt[(i32,i32)]"}},
+			[]string{"Opt|", "Opt__tup__i32__i32__put|Opt[(i32,i32)]"}},
 		{"nested-and-array", `function main(): i32 { let o: Opt[(i32[], (i32, string))] = Nn; match (o) { Sm(p) => { return 1; }, Nn => { return 0; } } }`,
-			[]string{"Opt|", "Opt__tup_i32_arr_tup_i32_string|Opt[(i32[],(i32,string))]"}},
+			[]string{"Opt|", "Opt__tup__arr__i32__tup__i32__string__put__put|Opt[(i32[],(i32,string))]"}},
 		{"simple-and-tuple", `function main(): i32 { let a: Opt[i32] = Sm(3); let b: Opt[(i32, i32)] = Nn; match (a) { Sm(n) => { return n; }, Nn => { return 0; } } }`,
-			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup_i32_i32|Opt[(i32,i32)]"}},
+			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup__i32__i32__put|Opt[(i32,i32)]"}},
 		{"tuple-of-a-generic-enum", `function main(): i32 { let o: Opt[(Opt[i32], i32)] = Nn; match (o) { Sm(p) => { return 1; }, Nn => { return 0; } } }`,
-			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup_Opt__i32_i32|Opt[(Opt[i32],i32)]"}},
+			[]string{"Opt|", "Opt__i32|Opt[i32]", "Opt__tup__Opt__i32__i32__put|Opt[(Opt[i32],i32)]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := strings.ReplaceAll(string(runCapture(t, gcc, runner, driver, []byte(decl+tc.body))), " ", "")

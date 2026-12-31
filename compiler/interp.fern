@@ -5,6 +5,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./typeinfer";
 import "./builtinenums";
 import "./astbuild";
 import "./assocproj";
@@ -269,7 +270,7 @@ function box_i64(n: i64): Value {
 
 function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if typeref.spelling_is_view(type_name) {
-    return v_view_of(heap, [], parser.array_method_element(type_name));
+    return v_view_of(heap, [], typeinfer.array_method_element(type_name));
   }
   if type_name.ends_with("[]") {
     return v_arr_of(heap, [], slice_unchecked(type_name, 0, type_name.len() - 2).to_owned());
@@ -8490,7 +8491,7 @@ function impl_pattern_covers(funcs: Funcs, fd: ast.FuncDecl, type_name: string):
       args = args.append(arg);
     }
   }
-  return typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(fd.receiver_type, vars, args))) == typeref.render_type_ref(actual);
+  typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(fd.receiver_type, vars, args))) == typeref.render_type_ref(actual)
 }
 
 function applied_type_in(t: string, base: string, types: TypeTable): string {
