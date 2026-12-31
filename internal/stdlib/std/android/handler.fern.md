@@ -87,7 +87,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
     return false;
   };
   defer messages.release(e);
-  let Ok(msg) = handlers.obtain_message(e, bindings.Handler { ref: h.held.ref }, what, arg, 0, jni.Object { ref: obj }) else {
+  let Ok(msg) = handlers.obtain_message(e, unsafe { bindings.handler_from_raw(h.held.raw()) }, what, arg, 0, unsafe { jni.object_from_raw(obj) }) else {
     return false;
   };
   defer jni.delete_local_ref(e, msg.local());
@@ -106,9 +106,9 @@ pub function (h: Handler) close(e: jni.Env): () {
 function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Handler, jni.JavaError] {
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
-  let made = handlers.new(e, looper, jni.Object { ref: callback })?;
+  let made = handlers.new(e, looper, unsafe { jni.object_from_raw(callback) })?;
   defer jni.delete_local_ref(e, made.local());
-  let held = jni.new_global_ref(e, made.ref);
+  let held = jni.new_global_ref(e, made.raw());
   if held.is_null() {
     jni.check(e)?;
     return Err(jni.JavaError { text: "handler reference is null" });
@@ -138,7 +138,7 @@ function quit(e: jni.Env, h: Handler): Result[(), jni.JavaError] {
   defer handlers.release(e);
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
-  let looper = handlers.get_looper(e, bindings.Handler { ref: h.held.ref })?;
+  let looper = handlers.get_looper(e, unsafe { bindings.handler_from_raw(h.held.raw()) })?;
   defer jni.delete_local_ref(e, looper.local());
   loopers.quit_safely(e, looper)
 }
@@ -167,7 +167,7 @@ pub struct Command { what: i32, arg: i32, obj: jni.Local }
 pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
   let messages = bindings.message_class(e)?;
   defer messages.release(e);
-  let m = bindings.Message { ref: msg };
+  let m = unsafe { bindings.message_from_raw(msg) };
   let what = messages.what(e, m)?;
   let arg = messages.arg1(e, m)?;
   let obj = messages.obj(e, m)?;

@@ -3,18 +3,27 @@ import "std/jni";
 import "std/option";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -51,26 +60,35 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -96,7 +114,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -104,18 +122,27 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -142,22 +169,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.view.View.
-pub struct View { ref: usize }
+pub opaque struct View { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function view_from_raw(ref: usize): View {
+  View { ref: ref }
+}
+
+pub function (x: View) raw(): usize {
+  x.ref
+}
 
 pub function (x: View) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: View) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: View) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const VIEW_GONE: i32 = 8;
@@ -191,8 +227,8 @@ pub function (c: ViewClass) release(e: jni.Env): () {
 // android.view.View.<init>(Landroid/content/Context;)V
 pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(View { ref: got })
@@ -228,18 +264,27 @@ pub function (c: ViewClass) set_visibility(e: jni.Env, self: View, a0: i32): Res
 }
 
 // A android.view.ViewGroup.LayoutParams.
-pub struct ViewGroup_LayoutParams { ref: usize }
+pub opaque struct ViewGroup_LayoutParams { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function view_group_layout_params_from_raw(ref: usize): ViewGroup_LayoutParams {
+  ViewGroup_LayoutParams { ref: ref }
+}
+
+pub function (x: ViewGroup_LayoutParams) raw(): usize {
+  x.ref
+}
 
 pub function (x: ViewGroup_LayoutParams) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ViewGroup_LayoutParams) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ViewGroup_LayoutParams) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const VIEW_GROUP_LAYOUT_PARAMS_MATCH_PARENT: i32 = -1;
@@ -260,18 +305,27 @@ pub function (c: ViewGroup_LayoutParamsClass) release(e: jni.Env): () {
 }
 
 // A android.view.ViewManager.
-pub struct ViewManager { ref: usize }
+pub opaque struct ViewManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function view_manager_from_raw(ref: usize): ViewManager {
+  ViewManager { ref: ref }
+}
+
+pub function (x: ViewManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: ViewManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ViewManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ViewManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.view.ViewManager and the IDs of its members.
@@ -297,8 +351,8 @@ pub function (c: ViewManagerClass) release(e: jni.Env): () {
 // android.view.ViewManager.addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 pub function (c: ViewManagerClass) add_view(e: jni.Env, self: ViewManager, a0: View, a1: ViewGroup_LayoutParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_add_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -308,7 +362,7 @@ pub function (c: ViewManagerClass) add_view(e: jni.Env, self: ViewManager, a0: V
 // android.view.ViewManager.removeView(Landroid/view/View;)V
 pub function (c: ViewManagerClass) remove_view(e: jni.Env, self: ViewManager, a0: View): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_remove_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -316,18 +370,27 @@ pub function (c: ViewManagerClass) remove_view(e: jni.Env, self: ViewManager, a0
 }
 
 // A android.view.WindowManager.LayoutParams.
-pub struct WindowManager_LayoutParams { ref: usize }
+pub opaque struct WindowManager_LayoutParams { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function window_manager_layout_params_from_raw(ref: usize): WindowManager_LayoutParams {
+  WindowManager_LayoutParams { ref: ref }
+}
+
+pub function (x: WindowManager_LayoutParams) raw(): usize {
+  x.ref
+}
 
 pub function (x: WindowManager_LayoutParams) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WindowManager_LayoutParams) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WindowManager_LayoutParams) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: WindowManager_LayoutParams) as_view_group_layout_params(): ViewGroup_LayoutParams {
@@ -376,7 +439,7 @@ pub function (c: WindowManager_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
   jni.jvalue_set_int(args, 4, a4 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(WindowManager_LayoutParams { ref: got })

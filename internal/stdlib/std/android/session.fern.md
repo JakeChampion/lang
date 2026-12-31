@@ -134,7 +134,7 @@ function end_frame(e: jni.Env): () {
 }
 
 function session_of(s: Session): bindings.MediaSession {
-  bindings.MediaSession { ref: s.obj.ref }
+  unsafe { bindings.media_session_from_raw(s.obj.raw()) }
 }
 
 // Gives `session` one callback of the class `class`, on a handler of the
@@ -145,9 +145,9 @@ function attach(e: jni.Env, c: bindings.Classes, activity: bindings.Context, ses
   let callback = c.class.new_instance(e, loaded)?;
   let looper = c.looper.get_main_looper(e)?;
   let handler = c.handler.new(e, looper)?;
-  c.media_session.set_callback(e, session, bindings.MediaSession_Callback { ref: callback.ref }, handler)?;
+  c.media_session.set_callback(e, session, unsafe { bindings.media_session_callback_from_raw(callback.raw()) }, handler)?;
   c.media_session.set_active(e, session, true)?;
-  Ok(Session { obj: jni.new_global_ref(e, session.ref), callback: jni.new_global_ref(e, callback.ref) })
+  Ok(Session { obj: jni.new_global_ref(e, session.raw()), callback: jni.new_global_ref(e, callback.raw()) })
 }
 
 // An active session with the name `tag` and one callback of `class`, the
@@ -163,7 +163,7 @@ pub function new(ctx: usize, class: string, tag: string): Option[Session] {
     return None;
   };
   defer c.release(e);
-  let activity = bindings.Context { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
   let Ok(session) = c.media_session.new(e, activity, tag) else {
     return None;
   };
@@ -207,9 +207,9 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
   if array.is_null() {
     return Ok(());
   }
-  jni.set_int_array_region(e, array.ref, 0, colors);
+  jni.set_int_array_region(e, array.raw(), 0, colors);
   let config = c.bitmap_config.argb_8888(e)?;
-  let picture = c.bitmap.create_bitmap(e, jni.Object { ref: array.ref }, small.width, small.height, config)?;
+  let picture = c.bitmap.create_bitmap(e, unsafe { jni.object_from_raw(array.raw()) }, small.width, small.height, config)?;
   if picture.is_null() {
     return Ok(());
   }
@@ -302,16 +302,16 @@ pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i6
 pub function token(ctx: usize, s: Session): jni.Global {
   let e = android.env(ctx);
   let Ok(sessions) = bindings.media_session_class(e) else {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   };
   defer sessions.release(e);
   let Ok(local) = sessions.get_session_token(e, session_of(s)) else {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   };
   if local.is_null() {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   }
-  let global = jni.new_global_ref(e, local.ref);
+  let global = jni.new_global_ref(e, local.raw());
   let _ = jni.delete_local_ref(e, local.local());
   global
 }

@@ -721,7 +721,7 @@ pub function closed(dev: Device, own m: tune.Model): tune.Model {
     dev.sleep(m.awake);
   }
   dev.quit(tune.now_title(m));
-  tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } }
+  tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: unsafe { jni.global_from_raw(0 as usize) }, wifi: unsafe { jni.global_from_raw(0 as usize) } } }
 }
 
 // The player after the device did each thing that the state wants.
@@ -762,7 +762,7 @@ function shown(dev: Device, own m: tune.Model): tune.Model {
     awake = dev.wake();
   } else if !m.playing && !awake.wake.is_null() {
     dev.sleep(awake);
-    awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
+    awake = tune.Awake { wake: unsafe { jni.global_from_raw(0 as usize) }, wifi: unsafe { jni.global_from_raw(0 as usize) } };
   }
   tune.Model { ...m, told: key, awake: awake }
 }

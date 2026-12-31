@@ -83,7 +83,7 @@ pub function event(ctx: usize, e: android.Event): Option[Event] {
     return None;
   }
   let env = android.env(ctx);
-  let view = jni.Global { ref: arg };
+  let view = unsafe { jni.global_from_raw(arg) };
   match receiver(ctx, env) {
     Ok(h) => {
       return Some(Ready(Overlay { view: view, commands: h }));
@@ -125,8 +125,8 @@ function added(e: jni.Env, c: bindings.Classes, service: bindings.Context): Resu
   let view = c.view.new(e, service)?;
   c.view.set_visibility(e, view, bindings.VIEW_GONE)?;
   let windows = c.context.get_system_service(e, service, WINDOW)?;
-  c.view_manager.add_view(e, bindings.ViewManager { ref: windows.ref }, view, bindings.ViewGroup_LayoutParams { ref: layout(e, c)?.ref })?;
-  let held = jni.new_global_ref(e, view.ref);
+  c.view_manager.add_view(e, unsafe { bindings.view_manager_from_raw(windows.raw()) }, view, unsafe { bindings.view_group_layout_params_from_raw(layout(e, c)?.raw()) })?;
+  let held = jni.new_global_ref(e, view.raw());
   if held.is_null() {
     removed(e, c, view)?;
     return Err(jni.JavaError { text: "view reference is null" });
@@ -136,7 +136,7 @@ function added(e: jni.Env, c: bindings.Classes, service: bindings.Context): Resu
 
 function removed(e: jni.Env, c: bindings.Classes, view: bindings.View): Result[(), jni.JavaError] {
   let windows = c.context.get_system_service(e, c.view.get_context(e, view)?, WINDOW)?;
-  c.view_manager.remove_view(e, bindings.ViewManager { ref: windows.ref }, view)
+  c.view_manager.remove_view(e, unsafe { bindings.view_manager_from_raw(windows.raw()) }, view)
 }
 
 // The onServiceConnected of the service. `thread_main` is the entry of the
@@ -151,11 +151,11 @@ pub function connected(e: jni.Env, service: usize, thread_main: usize): () {
     return;
   };
   defer c.release(e);
-  match added(e, c, bindings.Context { ref: service }) {
+  match added(e, c, unsafe { bindings.context_from_raw(service) }) {
     Ok(view) => {
       android.start_alone(e, service, thread_main, android.HOLDER_OVERLAY);
-      if !android.tell(e, READY, view.ref) {
-        let _ = removed(e, c, bindings.View { ref: view.ref });
+      if !android.tell(e, READY, view.raw()) {
+        let _ = removed(e, c, unsafe { bindings.view_from_raw(view.raw()) });
         jni.delete_global_ref(e, view);
       }
     },
@@ -195,7 +195,7 @@ function receiver(ctx: usize, e: jni.Env): Result[handler.Handler, jni.JavaError
     return Err(jni.JavaError { text: "no local frame" });
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  made(e, bindings.Context { ref: android.activity_object(ctx) })
+  made(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })
 }
 
 function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jni.JavaError] {
@@ -203,20 +203,20 @@ function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jn
   defer c.release(e);
   let loader = c.context.get_class_loader(e, context)?;
   let callback = c.class.new_instance(e, c.class_loader.load_class(e, loader, "dev.fern.android.Overlay")?)?;
-  handler.new(e, callback.ref)
+  handler.new(e, callback.raw())
 }
 
 // Makes the overlay `o` show `color`, which is 0xAARRGGBB. An alpha of 0
 // hides the window. It is false when the command did not go.
 pub function show(ctx: usize, o: Overlay, color: i32): bool {
-  o.commands.send(android.env(ctx), PAINT, color, o.view.ref)
+  o.commands.send(android.env(ctx), PAINT, color, o.view.raw())
 }
 
 // Removes the window of `o` and deletes its references. Do not use `o`
 // after this call.
 pub function close(ctx: usize, o: Overlay): () {
   let e = android.env(ctx);
-  let sent = o.commands.send(e, REMOVE, 0, o.view.ref);
+  let sent = o.commands.send(e, REMOVE, 0, o.view.raw());
   o.commands.close(e);
   jni.delete_global_ref(e, o.view);
 }
@@ -228,7 +228,7 @@ pub function close(ctx: usize, o: Overlay): () {
 <<the main thread>>=
 function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
-  let view = bindings.View { ref: m.obj.ref };
+  let view = unsafe { bindings.view_from_raw(m.obj.raw()) };
   let c = bindings.classes(e)?;
   defer c.release(e);
   if m.what == REMOVE {

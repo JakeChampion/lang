@@ -65,7 +65,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  Ok(bindings.BroadcastReceiver { ref: instance.ref })
+  Ok(unsafe { bindings.broadcast_receiver_from_raw(instance.raw()) })
 }
 
 // Registers one receiver of the app's @jni class. A successful registration
@@ -80,7 +80,7 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
     return None;
   };
   defer c.release(e);
-  let activity = bindings.Context { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
   let Ok(context) = c.context.get_application_context(e, activity) else {
     return None;
   };
@@ -93,12 +93,12 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
   let Ok(filter) = c.intent_filter.new(e, ACTION) else {
     return None;
   };
-  let app = jni.new_global_ref(e, context.ref);
+  let app = jni.new_global_ref(e, context.raw());
   if app.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let kept = jni.new_global_ref(e, receiver.ref);
+  let kept = jni.new_global_ref(e, receiver.raw());
   if kept.is_null() {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, app);
@@ -125,7 +125,7 @@ pub function stop(ctx: usize, n: Noisy): () {
     return;
   };
   defer c.release(e);
-  let removed = c.unregister_receiver(e, bindings.Context { ref: n.context.ref }, bindings.BroadcastReceiver { ref: n.receiver.ref });
+  let removed = c.unregister_receiver(e, unsafe { bindings.context_from_raw(n.context.raw()) }, unsafe { bindings.broadcast_receiver_from_raw(n.receiver.raw()) });
 }
 
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are

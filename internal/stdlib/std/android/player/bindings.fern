@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -44,18 +53,27 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -81,7 +99,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -89,18 +107,27 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -127,22 +154,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.net.Uri.
-pub struct Uri { ref: usize }
+pub opaque struct Uri { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function uri_from_raw(ref: usize): Uri {
+  Uri { ref: ref }
+}
+
+pub function (x: Uri) raw(): usize {
+  x.ref
+}
 
 pub function (x: Uri) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Uri) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Uri) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.Uri and the IDs of its members.
@@ -168,7 +204,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -176,18 +212,27 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 }
 
 // A android.media.AudioAttributes.
-pub struct AudioAttributes { ref: usize }
+pub opaque struct AudioAttributes { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_attributes_from_raw(ref: usize): AudioAttributes {
+  AudioAttributes { ref: ref }
+}
+
+pub function (x: AudioAttributes) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioAttributes) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioAttributes) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const AUDIO_ATTRIBUTES_CONTENT_TYPE_MOVIE: i32 = 3;
@@ -210,18 +255,27 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): () {
 }
 
 // A android.media.AudioAttributes.Builder.
-pub struct AudioAttributes_Builder { ref: usize }
+pub opaque struct AudioAttributes_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_attributes_builder_from_raw(ref: usize): AudioAttributes_Builder {
+  AudioAttributes_Builder { ref: ref }
+}
+
+pub function (x: AudioAttributes_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioAttributes_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioAttributes_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
@@ -251,7 +305,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })
@@ -287,18 +341,27 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
 }
 
 // A android.media.PlaybackParams.
-pub struct PlaybackParams { ref: usize }
+pub opaque struct PlaybackParams { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function playback_params_from_raw(ref: usize): PlaybackParams {
+  PlaybackParams { ref: ref }
+}
+
+pub function (x: PlaybackParams) raw(): usize {
+  x.ref
+}
 
 pub function (x: PlaybackParams) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: PlaybackParams) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: PlaybackParams) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.PlaybackParams and the IDs of its members.
@@ -324,7 +387,7 @@ pub function (c: PlaybackParamsClass) release(e: jni.Env): () {
 // android.media.PlaybackParams.<init>()V
 pub function (c: PlaybackParamsClass) new(e: jni.Env): Result[PlaybackParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(PlaybackParams { ref: got })
@@ -341,18 +404,27 @@ pub function (c: PlaybackParamsClass) set_speed(e: jni.Env, self: PlaybackParams
 }
 
 // A android.media.MediaTimestamp.
-pub struct MediaTimestamp { ref: usize }
+pub opaque struct MediaTimestamp { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_timestamp_from_raw(ref: usize): MediaTimestamp {
+  MediaTimestamp { ref: ref }
+}
+
+pub function (x: MediaTimestamp) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaTimestamp) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaTimestamp) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaTimestamp) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaTimestamp and the IDs of its members.
@@ -394,18 +466,27 @@ pub function (c: MediaTimestampClass) get_anchor_sytem_nano_time(e: jni.Env, sel
 }
 
 // A android.media.MediaPlayer.TrackInfo.
-pub struct MediaPlayer_TrackInfo { ref: usize }
+pub opaque struct MediaPlayer_TrackInfo { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_track_info_from_raw(ref: usize): MediaPlayer_TrackInfo {
+  MediaPlayer_TrackInfo { ref: ref }
+}
+
+pub function (x: MediaPlayer_TrackInfo) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_TrackInfo) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_TrackInfo) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_TrackInfo) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO: i32 = 2;
@@ -438,18 +519,27 @@ pub function (c: MediaPlayer_TrackInfoClass) get_track_type(e: jni.Env, self: Me
 }
 
 // A android.media.MediaPlayer.OnPreparedListener.
-pub struct MediaPlayer_OnPreparedListener { ref: usize }
+pub opaque struct MediaPlayer_OnPreparedListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_on_prepared_listener_from_raw(ref: usize): MediaPlayer_OnPreparedListener {
+  MediaPlayer_OnPreparedListener { ref: ref }
+}
+
+pub function (x: MediaPlayer_OnPreparedListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_OnPreparedListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_OnPreparedListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_OnPreparedListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaPlayer.OnPreparedListener and the IDs of its members.
@@ -468,18 +558,27 @@ pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: jni.Env): () {
 }
 
 // A android.media.MediaPlayer.OnCompletionListener.
-pub struct MediaPlayer_OnCompletionListener { ref: usize }
+pub opaque struct MediaPlayer_OnCompletionListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_on_completion_listener_from_raw(ref: usize): MediaPlayer_OnCompletionListener {
+  MediaPlayer_OnCompletionListener { ref: ref }
+}
+
+pub function (x: MediaPlayer_OnCompletionListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_OnCompletionListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_OnCompletionListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_OnCompletionListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaPlayer.OnCompletionListener and the IDs of its members.
@@ -498,18 +597,27 @@ pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: jni.Env): () 
 }
 
 // A android.media.MediaPlayer.OnErrorListener.
-pub struct MediaPlayer_OnErrorListener { ref: usize }
+pub opaque struct MediaPlayer_OnErrorListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_on_error_listener_from_raw(ref: usize): MediaPlayer_OnErrorListener {
+  MediaPlayer_OnErrorListener { ref: ref }
+}
+
+pub function (x: MediaPlayer_OnErrorListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_OnErrorListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_OnErrorListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_OnErrorListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaPlayer.OnErrorListener and the IDs of its members.
@@ -528,18 +636,27 @@ pub function (c: MediaPlayer_OnErrorListenerClass) release(e: jni.Env): () {
 }
 
 // A android.media.MediaPlayer.OnInfoListener.
-pub struct MediaPlayer_OnInfoListener { ref: usize }
+pub opaque struct MediaPlayer_OnInfoListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_on_info_listener_from_raw(ref: usize): MediaPlayer_OnInfoListener {
+  MediaPlayer_OnInfoListener { ref: ref }
+}
+
+pub function (x: MediaPlayer_OnInfoListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_OnInfoListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_OnInfoListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_OnInfoListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaPlayer.OnInfoListener and the IDs of its members.
@@ -558,18 +675,27 @@ pub function (c: MediaPlayer_OnInfoListenerClass) release(e: jni.Env): () {
 }
 
 // A android.media.MediaPlayer.OnSeekCompleteListener.
-pub struct MediaPlayer_OnSeekCompleteListener { ref: usize }
+pub opaque struct MediaPlayer_OnSeekCompleteListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_on_seek_complete_listener_from_raw(ref: usize): MediaPlayer_OnSeekCompleteListener {
+  MediaPlayer_OnSeekCompleteListener { ref: ref }
+}
+
+pub function (x: MediaPlayer_OnSeekCompleteListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer_OnSeekCompleteListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer_OnSeekCompleteListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer_OnSeekCompleteListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaPlayer.OnSeekCompleteListener and the IDs of its members.
@@ -588,18 +714,27 @@ pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: jni.Env): (
 }
 
 // A android.graphics.SurfaceTexture.
-pub struct SurfaceTexture { ref: usize }
+pub opaque struct SurfaceTexture { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function surface_texture_from_raw(ref: usize): SurfaceTexture {
+  SurfaceTexture { ref: ref }
+}
+
+pub function (x: SurfaceTexture) raw(): usize {
+  x.ref
+}
 
 pub function (x: SurfaceTexture) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: SurfaceTexture) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: SurfaceTexture) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.graphics.SurfaceTexture and the IDs of its members.
@@ -632,7 +767,7 @@ pub function (c: SurfaceTextureClass) release(e: jni.Env): () {
 pub function (c: SurfaceTextureClass) new(e: jni.Env, a0: i32): Result[SurfaceTexture, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(SurfaceTexture { ref: got })
@@ -650,7 +785,7 @@ pub function (c: SurfaceTextureClass) get_timestamp(e: jni.Env, self: SurfaceTex
 // android.graphics.SurfaceTexture.getTransformMatrix([F)V
 pub function (c: SurfaceTextureClass) get_transform_matrix(e: jni.Env, self: SurfaceTexture, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_get_transform_matrix, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -676,18 +811,27 @@ pub function (c: SurfaceTextureClass) update_tex_image(e: jni.Env, self: Surface
 }
 
 // A android.view.Surface.
-pub struct Surface { ref: usize }
+pub opaque struct Surface { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function surface_from_raw(ref: usize): Surface {
+  Surface { ref: ref }
+}
+
+pub function (x: Surface) raw(): usize {
+  x.ref
+}
 
 pub function (x: Surface) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Surface) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Surface) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.view.Surface and the IDs of its members.
@@ -713,8 +857,8 @@ pub function (c: SurfaceClass) release(e: jni.Env): () {
 // android.view.Surface.<init>(Landroid/graphics/SurfaceTexture;)V
 pub function (c: SurfaceClass) new(e: jni.Env, a0: SurfaceTexture): Result[Surface, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Surface { ref: got })
@@ -730,18 +874,27 @@ pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[(), j
 }
 
 // A android.media.MediaPlayer.
-pub struct MediaPlayer { ref: usize }
+pub opaque struct MediaPlayer { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_player_from_raw(ref: usize): MediaPlayer {
+  MediaPlayer { ref: ref }
+}
+
+pub function (x: MediaPlayer) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaPlayer) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaPlayer) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaPlayer) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const MEDIA_PLAYER_SEEK_CLOSEST: i32 = 3;
@@ -823,7 +976,7 @@ pub function (c: MediaPlayerClass) release(e: jni.Env): () {
 // android.media.MediaPlayer.<init>()V
 pub function (c: MediaPlayerClass) new(e: jni.Env): Result[MediaPlayer, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(MediaPlayer { ref: got })
@@ -881,7 +1034,7 @@ pub function (c: MediaPlayerClass) get_track_info(e: jni.Env, self: MediaPlayer)
   let got = jni.invoke(e, 0, self.ref, c.id_get_track_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.media.MediaPlayer.getVideoHeight()I
@@ -971,7 +1124,7 @@ pub function (c: MediaPlayerClass) select_track(e: jni.Env, self: MediaPlayer, a
 // android.media.MediaPlayer.setAudioAttributes(Landroid/media/AudioAttributes;)V
 pub function (c: MediaPlayerClass) set_audio_attributes(e: jni.Env, self: MediaPlayer, a0: AudioAttributes): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_audio_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -981,8 +1134,8 @@ pub function (c: MediaPlayerClass) set_audio_attributes(e: jni.Env, self: MediaP
 // android.media.MediaPlayer.setDataSource(Landroid/content/Context;Landroid/net/Uri;)V
 pub function (c: MediaPlayerClass) set_data_source(e: jni.Env, self: MediaPlayer, a0: Context, a1: Uri): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_set_data_source, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -992,7 +1145,7 @@ pub function (c: MediaPlayerClass) set_data_source(e: jni.Env, self: MediaPlayer
 // android.media.MediaPlayer.setNextMediaPlayer(Landroid/media/MediaPlayer;)V
 pub function (c: MediaPlayerClass) set_next_media_player(e: jni.Env, self: MediaPlayer, a0: MediaPlayer): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_next_media_player, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1002,7 +1155,7 @@ pub function (c: MediaPlayerClass) set_next_media_player(e: jni.Env, self: Media
 // android.media.MediaPlayer.setOnCompletionListener(Landroid/media/MediaPlayer$OnCompletionListener;)V
 pub function (c: MediaPlayerClass) set_on_completion_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnCompletionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_on_completion_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1012,7 +1165,7 @@ pub function (c: MediaPlayerClass) set_on_completion_listener(e: jni.Env, self: 
 // android.media.MediaPlayer.setOnErrorListener(Landroid/media/MediaPlayer$OnErrorListener;)V
 pub function (c: MediaPlayerClass) set_on_error_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnErrorListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_on_error_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1022,7 +1175,7 @@ pub function (c: MediaPlayerClass) set_on_error_listener(e: jni.Env, self: Media
 // android.media.MediaPlayer.setOnInfoListener(Landroid/media/MediaPlayer$OnInfoListener;)V
 pub function (c: MediaPlayerClass) set_on_info_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnInfoListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_on_info_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1032,7 +1185,7 @@ pub function (c: MediaPlayerClass) set_on_info_listener(e: jni.Env, self: MediaP
 // android.media.MediaPlayer.setOnPreparedListener(Landroid/media/MediaPlayer$OnPreparedListener;)V
 pub function (c: MediaPlayerClass) set_on_prepared_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnPreparedListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_on_prepared_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1042,7 +1195,7 @@ pub function (c: MediaPlayerClass) set_on_prepared_listener(e: jni.Env, self: Me
 // android.media.MediaPlayer.setOnSeekCompleteListener(Landroid/media/MediaPlayer$OnSeekCompleteListener;)V
 pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: jni.Env, self: MediaPlayer, a0: MediaPlayer_OnSeekCompleteListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_on_seek_complete_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1052,7 +1205,7 @@ pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: jni.Env, sel
 // android.media.MediaPlayer.setPlaybackParams(Landroid/media/PlaybackParams;)V
 pub function (c: MediaPlayerClass) set_playback_params(e: jni.Env, self: MediaPlayer, a0: PlaybackParams): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_playback_params, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1062,7 +1215,7 @@ pub function (c: MediaPlayerClass) set_playback_params(e: jni.Env, self: MediaPl
 // android.media.MediaPlayer.setSurface(Landroid/view/Surface;)V
 pub function (c: MediaPlayerClass) set_surface(e: jni.Env, self: MediaPlayer, a0: Surface): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_surface, args);
   jni.free_buffer(args);
   jni.check(e)?;

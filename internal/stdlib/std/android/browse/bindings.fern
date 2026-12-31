@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.service.media.MediaBrowserService.
-pub struct MediaBrowserService { ref: usize }
+pub opaque struct MediaBrowserService { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_browser_service_from_raw(ref: usize): MediaBrowserService {
+  MediaBrowserService { ref: ref }
+}
+
+pub function (x: MediaBrowserService) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaBrowserService) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaBrowserService) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.service.media.MediaBrowserService and the IDs of its members.
@@ -37,7 +46,7 @@ pub function (c: MediaBrowserServiceClass) release(e: jni.Env): () {
 // android.service.media.MediaBrowserService.setSessionToken(Landroid/media/session/MediaSession$Token;)V
 pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: MediaBrowserService, a0: MediaSession_Token): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_session_token, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -45,18 +54,27 @@ pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: M
 }
 
 // A android.service.media.MediaBrowserService.BrowserRoot.
-pub struct MediaBrowserService_BrowserRoot { ref: usize }
+pub opaque struct MediaBrowserService_BrowserRoot { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_browser_service_browser_root_from_raw(ref: usize): MediaBrowserService_BrowserRoot {
+  MediaBrowserService_BrowserRoot { ref: ref }
+}
+
+pub function (x: MediaBrowserService_BrowserRoot) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaBrowserService_BrowserRoot) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService_BrowserRoot) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaBrowserService_BrowserRoot) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.service.media.MediaBrowserService.BrowserRoot and the IDs of its members.
@@ -82,27 +100,36 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(MediaBrowserService_BrowserRoot { ref: got })
 }
 
 // A android.service.media.MediaBrowserService.Result.
-pub struct MediaBrowserService_Result { ref: usize }
+pub opaque struct MediaBrowserService_Result { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_browser_service_result_from_raw(ref: usize): MediaBrowserService_Result {
+  MediaBrowserService_Result { ref: ref }
+}
+
+pub function (x: MediaBrowserService_Result) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaBrowserService_Result) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService_Result) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaBrowserService_Result) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.service.media.MediaBrowserService.Result and the IDs of its members.
@@ -137,7 +164,7 @@ pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: Media
 // android.service.media.MediaBrowserService.Result.sendResult(Ljava/lang/Object;)V
 pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: MediaBrowserService_Result, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_send_result, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -145,18 +172,27 @@ pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: 
 }
 
 // A android.media.session.MediaSession.Token.
-pub struct MediaSession_Token { ref: usize }
+pub opaque struct MediaSession_Token { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_session_token_from_raw(ref: usize): MediaSession_Token {
+  MediaSession_Token { ref: ref }
+}
+
+pub function (x: MediaSession_Token) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaSession_Token) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaSession_Token) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaSession_Token) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.session.MediaSession.Token and the IDs of its members.
@@ -175,18 +211,27 @@ pub function (c: MediaSession_TokenClass) release(e: jni.Env): () {
 }
 
 // A android.media.browse.MediaBrowser.MediaItem.
-pub struct MediaBrowser_MediaItem { ref: usize }
+pub opaque struct MediaBrowser_MediaItem { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_browser_media_item_from_raw(ref: usize): MediaBrowser_MediaItem {
+  MediaBrowser_MediaItem { ref: ref }
+}
+
+pub function (x: MediaBrowser_MediaItem) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaBrowser_MediaItem) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowser_MediaItem) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaBrowser_MediaItem) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.browse.MediaBrowser.MediaItem and the IDs of its members.
@@ -210,27 +255,36 @@ pub function (c: MediaBrowser_MediaItemClass) release(e: jni.Env): () {
 // android.media.browse.MediaBrowser.MediaItem.<init>(Landroid/media/MediaDescription;I)V
 pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescription, a1: i32): Result[MediaBrowser_MediaItem, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(MediaBrowser_MediaItem { ref: got })
 }
 
 // A android.media.MediaDescription.
-pub struct MediaDescription { ref: usize }
+pub opaque struct MediaDescription { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_description_from_raw(ref: usize): MediaDescription {
+  MediaDescription { ref: ref }
+}
+
+pub function (x: MediaDescription) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaDescription) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaDescription) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaDescription) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaDescription and the IDs of its members.
@@ -249,18 +303,27 @@ pub function (c: MediaDescriptionClass) release(e: jni.Env): () {
 }
 
 // A android.media.MediaDescription.Builder.
-pub struct MediaDescription_Builder { ref: usize }
+pub opaque struct MediaDescription_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function media_description_builder_from_raw(ref: usize): MediaDescription_Builder {
+  MediaDescription_Builder { ref: ref }
+}
+
+pub function (x: MediaDescription_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: MediaDescription_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MediaDescription_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MediaDescription_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.MediaDescription.Builder and the IDs of its members.
@@ -292,7 +355,7 @@ pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): () {
 // android.media.MediaDescription.Builder.<init>()V
 pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(MediaDescription_Builder { ref: got })
@@ -312,7 +375,7 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_media_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -322,7 +385,7 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
 // android.media.MediaDescription.Builder.setSubtitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
 pub function (c: MediaDescription_BuilderClass) set_subtitle(e: jni.Env, self: MediaDescription_Builder, a0: jni.Object): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_subtitle, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -332,7 +395,7 @@ pub function (c: MediaDescription_BuilderClass) set_subtitle(e: jni.Env, self: M
 // android.media.MediaDescription.Builder.setTitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
 pub function (c: MediaDescription_BuilderClass) set_title(e: jni.Env, self: MediaDescription_Builder, a0: jni.Object): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_title, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -340,18 +403,27 @@ pub function (c: MediaDescription_BuilderClass) set_title(e: jni.Env, self: Medi
 }
 
 // A java.util.ArrayList.
-pub struct ArrayList { ref: usize }
+pub opaque struct ArrayList { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function array_list_from_raw(ref: usize): ArrayList {
+  ArrayList { ref: ref }
+}
+
+pub function (x: ArrayList) raw(): usize {
+  x.ref
+}
 
 pub function (x: ArrayList) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ArrayList) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ArrayList) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.util.ArrayList and the IDs of its members.
@@ -377,7 +449,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
@@ -386,7 +458,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
 pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
   jni.free_buffer(args);
   jni.check(e)?;

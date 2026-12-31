@@ -217,8 +217,8 @@ function rest(ctx: usize, w: Work): () {
     w.running.set(false);
     log.info("ask: the service stopped");
   }
-  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: jni.Global { ref: 0 as usize } });
-  w.lock.set(jni.Global { ref: 0 as usize });
+  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: unsafe { jni.global_from_raw(0 as usize) } });
+  w.lock.set(unsafe { jni.global_from_raw(0 as usize) });
 }
 
 // The model starts the work for an answer, or the work ended. During the
@@ -461,7 +461,7 @@ function app_main(ctx: usize): usize {
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);
-  let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false), day: cell_new(None) };
+  let work = Work { running: cell_new(false), lock: cell_new(unsafe { jni.global_from_raw(0 as usize) }), asked: cell_new(false), away: cell_new(false), day: cell_new(None) };
   notify.channel(ctx, notify.Channel { id: DAYS, name: "Summary of the day", importance: notify.Default });
   notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.Default });
   let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);

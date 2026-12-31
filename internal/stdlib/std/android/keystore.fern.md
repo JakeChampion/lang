@@ -76,13 +76,13 @@ function close(e: jni.Env, c: bindings.Classes): () {
 
 function loaded(e: jni.Env, c: bindings.Classes): Result[bindings.KeyStore, jni.JavaError] {
   let store = c.key_store.get_instance(e, PROVIDER)?;
-  c.key_store.load(e, store, jni.Object { ref: 0 as usize })?;
+  c.key_store.load(e, store, unsafe { jni.object_from_raw(0 as usize) })?;
   Ok(store)
 }
 
 function lookup(e: jni.Env, c: bindings.Classes, alias: string): Result[jni.Object, jni.JavaError] {
   let store = loaded(e, c)?;
-  c.key_store.get_key(e, store, alias, jni.Object { ref: 0 as usize })
+  c.key_store.get_key(e, store, alias, unsafe { jni.object_from_raw(0 as usize) })
 }
 ```
 
@@ -134,10 +134,10 @@ function key_parameters(e: jni.Env, c: bindings.Classes, alias: string, options:
   spec.set_key_size(e, builder, 256)?;
   let modes = jni.string_array(e, ["GCM"]);
   jni.check(e)?;
-  spec.set_block_modes(e, builder, jni.Object { ref: modes.ref })?;
+  spec.set_block_modes(e, builder, unsafe { jni.object_from_raw(modes.raw()) })?;
   let padding = jni.string_array(e, ["NoPadding"]);
   jni.check(e)?;
-  spec.set_encryption_paddings(e, builder, jni.Object { ref: padding.ref })?;
+  spec.set_encryption_paddings(e, builder, unsafe { jni.object_from_raw(padding.raw()) })?;
   restricted(e, c, builder, options)
 }
 
@@ -157,7 +157,7 @@ function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenPar
 
 // MonitorEnter on the shared Java class serializes lookup with generation and deletion.
 function lock(e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] {
-  if jni.call1(e, 217, c.key_store.class.ref) as i32 != 0 {
+  if jni.call1(e, 217, c.key_store.class.raw()) as i32 != 0 {
     jni.check(e)?;
     return Err(failure("cannot lock key creation"));
   }
@@ -165,7 +165,7 @@ function lock(e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] {
 }
 
 function unlock(e: jni.Env, class: jni.Class): () {
-  jni.call1(e, 218, class.ref);
+  jni.call1(e, 218, class.raw());
 }
 ```
 
@@ -178,20 +178,20 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
   jni.check(e)?;
   // SetByteArrayRegion copies synchronously from the borrowed Fern bytes.
   unsafe {
-    jni.call4(e, 208, array.ref, 0 as usize, bytes.len() as usize, __bytes_data(bytes));
+    jni.call4(e, 208, array.raw(), 0 as usize, bytes.len() as usize, __bytes_data(bytes));
   }
   jni.check(e)?;
-  Ok(jni.Object { ref: array.ref })
+  Ok(unsafe { jni.object_from_raw(array.raw()) })
 }
 
 function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.JavaError] {
-  if array.is_null() || jni.get_array_length(e, array.ref) != size {
+  if array.is_null() || jni.get_array_length(e, array.raw()) != size {
     return Err(failure("unexpected provider output length"));
   }
   let out = __alloc_u8(size);
   // GetByteArrayRegion copies directly into this fresh, unshared array.
   unsafe {
-    jni.call4(e, 200, array.ref, 0 as usize, size as usize, __bytes_data(out));
+    jni.call4(e, 200, array.raw(), 0 as usize, size as usize, __bytes_data(out));
   }
   if let Err(err) = jni.check(e) {
     crypto.erase(out);
@@ -204,7 +204,7 @@ function array_bytes(e: jni.Env, array: jni.Object, limit: i32): Result[u8[], jn
   if array.is_null() {
     return Err(failure("missing provider output"));
   }
-  let size = jni.get_array_length(e, array.ref);
+  let size = jni.get_array_length(e, array.raw());
   if size < 1 || size > limit {
     return Err(failure("unexpected provider output length"));
   }
@@ -352,7 +352,7 @@ function signing_parameters(e: jni.Env, c: bindings.Classes, alias: string, chal
   spec.set_key_size(e, builder, 256)?;
   let digests = jni.string_array(e, ["SHA-256"]);
   jni.check(e)?;
-  spec.set_digests(e, builder, jni.Object { ref: digests.ref })?;
+  spec.set_digests(e, builder, unsafe { jni.object_from_raw(digests.raw()) })?;
   let nonce = java_bytes(e, challenge)?;
   spec.set_attestation_challenge(e, builder, nonce)?;
   restricted(e, c, builder, options)
@@ -371,7 +371,7 @@ function attested(e: jni.Env, c: bindings.Classes, alias: string): Result[Signin
   if certs.is_null() {
     return Err(failure("missing key"));
   }
-  let n = jni.get_array_length(e, certs.ref);
+  let n = jni.get_array_length(e, certs.raw());
   if n < 1 || n > MAX_CHAIN {
     return Err(failure("unexpected certificate chain length"));
   }
@@ -386,10 +386,10 @@ function attested(e: jni.Env, c: bindings.Classes, alias: string): Result[Signin
 }
 
 function encoded(e: jni.Env, c: bindings.Classes, certs: jni.Object, i: i32): Result[u8[], jni.JavaError] {
-  let cert = jni.get_object_array_element(e, certs.ref, i);
+  let cert = jni.get_object_array_element(e, certs.raw(), i);
   jni.check(e)?;
   defer jni.delete_local_ref(e, cert);
-  let der = c.certificate.get_encoded(e, bindings.Certificate { ref: cert.ref })?;
+  let der = c.certificate.get_encoded(e, unsafe { bindings.certificate_from_raw(cert.raw()) })?;
   defer jni.delete_local_ref(e, der.local());
   array_bytes(e, der, MAX_CERTIFICATE)
 }

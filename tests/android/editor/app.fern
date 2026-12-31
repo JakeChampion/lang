@@ -13,9 +13,9 @@ pub function on_start(env: jni.Env, thiz: usize): () {
   let class = jni.find_class(env, "android/app/NativeActivity");
   let done: usize = jni.call_nonvirtual_void_method_a(env, thiz, class.borrow(), jni.get_method_id(env, class.borrow(), "onStart", "()V"), 0 as usize);
   let window = jni.call_object(env, thiz, "getWindow", "()Landroid/view/Window;", []);
-  let drawn = jni.call_void(env, window.ref, "takeSurface", "(Landroid/view/SurfaceHolder$Callback2;)V", [0 as usize]);
-  let read = jni.call_void(env, window.ref, "takeInputQueue", "(Landroid/view/InputQueue$Callback;)V", [0 as usize]);
-  if let Err(why) = show_field(env, bindings.Activity { ref: thiz }) {
+  let drawn = jni.call_void(env, window.raw(), "takeSurface", "(Landroid/view/SurfaceHolder$Callback2;)V", [0 as usize]);
+  let read = jni.call_void(env, window.raw(), "takeInputQueue", "(Landroid/view/InputQueue$Callback;)V", [0 as usize]);
+  if let Err(why) = show_field(env, unsafe { bindings.activity_from_raw(thiz) }) {
     log.error("editortest: " + why.text);
   }
 }
@@ -30,7 +30,7 @@ function show_field(e: jni.Env, activity: bindings.Activity): Result[(), jni.Jav
   defer params.release(e);
   let activities = bindings.activity_class(e)?;
   defer activities.release(e);
-  let field = bindings.View { ref: edits.new(e, bindings.Context { ref: activity.ref })?.ref };
+  let field = unsafe { bindings.view_from_raw(edits.new(e, unsafe { bindings.context_from_raw(activity.raw()) })?.raw()) };
   // MATCH_PARENT is -1.
   activities.add_content_view(e, activity, field, params.new(e, -1, -1)?)?;
   let focused = views.request_focus(e, field)?;

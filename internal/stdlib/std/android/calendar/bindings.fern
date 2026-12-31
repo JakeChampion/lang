@@ -3,18 +3,27 @@ import "std/jni";
 import "std/option";
 
 // A android.content.ContentResolver.
-pub struct ContentResolver { ref: usize }
+pub opaque struct ContentResolver { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function content_resolver_from_raw(ref: usize): ContentResolver {
+  ContentResolver { ref: ref }
+}
+
+pub function (x: ContentResolver) raw(): usize {
+  x.ref
+}
 
 pub function (x: ContentResolver) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ContentResolver) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ContentResolver) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -37,22 +46,22 @@ pub function (c: ContentResolverClass) release(e: jni.Env): () {
 
 // android.content.ContentResolver.query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
 pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, a0: Uri, a1: jni.Object, a2: Option[string], a3: jni.Object, a4: Option[string]): Result[Cursor, jni.JavaError] {
-  let s2 = jni.Local { ref: 0 as usize };
+  let s2 = unsafe { jni.local_from_raw(0 as usize) };
   if let Some(t2) = a2 {
     s2 = jni.checked_string(e, t2)?;
   }
   defer jni.delete_local_ref(e, s2);
-  let s4 = jni.Local { ref: 0 as usize };
+  let s4 = unsafe { jni.local_from_raw(0 as usize) };
   if let Some(t4) = a4 {
     s4 = jni.checked_string(e, t4)?;
   }
   defer jni.delete_local_ref(e, s4);
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, s2.ref);
-  jni.jvalue_set_int(args, 3, a3.ref);
-  jni.jvalue_set_int(args, 4, s4.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, s2.raw());
+  jni.jvalue_set_int(args, 3, a3.raw());
+  jni.jvalue_set_int(args, 4, s4.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -60,18 +69,27 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
 }
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -102,18 +120,27 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 }
 
 // A android.database.Cursor.
-pub struct Cursor { ref: usize }
+pub opaque struct Cursor { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function cursor_from_raw(ref: usize): Cursor {
+  Cursor { ref: ref }
+}
+
+pub function (x: Cursor) raw(): usize {
+  x.ref
+}
 
 pub function (x: Cursor) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Cursor) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Cursor) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -167,7 +194,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -181,18 +208,27 @@ pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[boo
 }
 
 // A android.net.Uri.
-pub struct Uri { ref: usize }
+pub opaque struct Uri { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function uri_from_raw(ref: usize): Uri {
+  Uri { ref: ref }
+}
+
+pub function (x: Uri) raw(): usize {
+  x.ref
+}
 
 pub function (x: Uri) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Uri) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Uri) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.Uri and the IDs of its members.
@@ -218,7 +254,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;

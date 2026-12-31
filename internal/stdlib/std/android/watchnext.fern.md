@@ -295,7 +295,7 @@ function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
     jni.pop_local_frame(e, 0 as usize);
     return None;
   };
-  let app = bindings.Context { ref: android.activity_object(ctx) };
+  let app = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
   let Ok(resolver) = c.context.get_content_resolver(e, app) else {
     c.release(e);
     jni.pop_local_frame(e, 0 as usize);
@@ -338,7 +338,7 @@ function delete_uri(e: jni.Env, tv: Tv, address: string): bool {
     return false;
   };
   defer jni.delete_local_ref(e, uri.local());
-  tv.c.content_resolver.delete(e, tv.resolver, uri, None, jni.Object { ref: 0 as usize }).is_ok()
+  tv.c.content_resolver.delete(e, tv.resolver, uri, None, unsafe { jni.object_from_raw(0 as usize) }).is_ok()
 }
 
 // Match the app's own Watch Next rows by their internal ID, then delete
@@ -367,7 +367,7 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, jni.Object { ref: columns.ref }, None, jni.Object { ref: 0 as usize }, None) else {
+  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, unsafe { jni.object_from_raw(columns.raw()) }, None, unsafe { jni.object_from_raw(0 as usize) }, None) else {
     return None;
   };
   if cursor.is_null() {

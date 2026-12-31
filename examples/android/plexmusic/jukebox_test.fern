@@ -402,7 +402,7 @@ function device(r: Rig): player.Device {
     answer: (id: i32, items: jukebox.Shown[]): () => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if i.playable { "!" } else { "" })).join(","))),
     wake: (radio: bool): tune.Awake => {
       r.wakes.set(r.wakes.get().append(if radio { "radio" } else { "cpu" }));
-      tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: if radio { 1 as usize } else { 0 as usize } } }
+      tune.Awake { wake: unsafe { jni.global_from_raw(1 as usize) }, wifi: unsafe { jni.global_from_raw(if radio { 1 as usize } else { 0 as usize }) } }
     },
     sleep: (a: tune.Awake): () => r.wakes.set(r.wakes.get().append("sleep")),
     size: (path: string): i64 => file_len(path),

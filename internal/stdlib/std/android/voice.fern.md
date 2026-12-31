@@ -233,8 +233,8 @@ function made(e: jni.Env, activity: bindings.Context): Result[Voice, jni.JavaErr
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, CLASS)?;
   let listener = c.class.new_instance(e, class)?;
-  let commands = handler.new(e, listener.ref)?;
-  let kept = jni.new_global_ref(e, listener.ref);
+  let commands = handler.new(e, listener.raw())?;
+  let kept = jni.new_global_ref(e, listener.raw());
   if kept.is_null() {
     commands.close(e);
     jni.check(e)?;
@@ -259,7 +259,7 @@ pub function new(ctx: usize): Option[Voice] {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let activity = android.activity_object(ctx);
-  let Ok(v) = made(e, bindings.Context { ref: activity }) else {
+  let Ok(v) = made(e, unsafe { bindings.context_from_raw(activity) }) else {
     return None;
   };
   if !v.handler.send(e, CREATE, 0, activity) {
@@ -290,7 +290,7 @@ function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): b
   if jni.check(e).is_err() || text.is_null() {
     return false;
   }
-  v.handler.send(e, what, bits, text.ref)
+  v.handler.send(e, what, bits, text.raw())
 }
 
 // Speaks `text` in the language of the voice, in the place of the text
@@ -367,27 +367,27 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
 
 function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
-  let box = bindings.AtomicReference { ref: listener };
+  let box = unsafe { bindings.atomic_reference_from_raw(listener) };
   if m.what == CREATE {
-    return create(e, c, box, bindings.Context { ref: m.obj.ref });
+    return create(e, c, box, unsafe { bindings.context_from_raw(m.obj.raw()) });
   }
   let held = c.atomic_reference.get(e, box)?;
-  if held.ref == 0 as usize {
+  if held.raw() == 0 as usize {
     return Ok(());
   }
-  let t = bindings.TextToSpeech { ref: held.ref };
+  let t = unsafe { bindings.text_to_speech_from_raw(held.raw()) };
   if m.what == SAY {
-    return speak(e, c, t, m.obj.ref, m.arg);
+    return speak(e, c, t, m.obj.raw(), m.arg);
   }
   if m.what == STOP {
     let stopped = c.text_to_speech.stop(e, t)?;
     return Ok(());
   }
   if m.what == LANGUAGE {
-    return language(e, c, t, m.obj.ref);
+    return language(e, c, t, m.obj.raw());
   }
   if m.what == RELEASE {
-    c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
+    c.atomic_reference.set(e, box, unsafe { jni.object_from_raw(0 as usize) })?;
     return c.text_to_speech.shutdown(e, t);
   }
   Ok(())
@@ -399,8 +399,8 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, END_CLASS)?;
   let end = c.class.new_instance(e, class)?;
-  let t = c.text_to_speech.new(e, activity, bindings.TextToSpeech_OnInitListener { ref: box.ref })?;
-  if let Err(err) = c.text_to_speech.set_on_utterance_progress_listener(e, t, bindings.UtteranceProgressListener { ref: end.ref }) {
+  let t = c.text_to_speech.new(e, activity, unsafe { bindings.text_to_speech_on_init_listener_from_raw(box.raw()) })?;
+  if let Err(err) = c.text_to_speech.set_on_utterance_progress_listener(e, t, unsafe { bindings.utterance_progress_listener_from_raw(end.raw()) }) {
     let gone = c.text_to_speech.shutdown(e, t);
     return Err(err);
   }
@@ -412,7 +412,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
 function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: usize, bits: i32): Result[(), jni.JavaError] {
   let mode = if (bits & FIRST) != 0 { QUEUE_FLUSH } else { QUEUE_ADD };
   let id = if (bits & LAST) != 0 { LAST_ID } else { PART_ID };
-  let took = c.text_to_speech.speak(e, t, jni.Object { ref: text }, mode, bindings.Bundle { ref: 0 as usize }, id)?;
+  let took = c.text_to_speech.speak(e, t, unsafe { jni.object_from_raw(text) }, mode, unsafe { bindings.bundle_from_raw(0 as usize) }, id)?;
   if took != 0 {
     let sent = android.tell(e, ENDED, took as usize);
   }

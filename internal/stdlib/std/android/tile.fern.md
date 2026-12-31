@@ -96,7 +96,7 @@ pub function event(e: android.Event): Option[Event] {
     return Some(Removed);
   }
   if kind == LISTENING {
-    return Some(Listening(Tile { held: jni.Global { ref: arg } }));
+    return Some(Listening(Tile { held: unsafe { jni.global_from_raw(arg) } }));
   }
   if kind == STOPPED {
     return Some(Stopped);
@@ -188,20 +188,20 @@ pub function removed(e: jni.Env, service: usize, thread_main: usize): () {
 // A global reference to the tile of the service, or 0.
 function tile_of(e: jni.Env, service: usize): jni.Global {
   if !begin(e) {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   }
   defer end(e);
   let Ok(c) = bindings.tile_service_class(e) else {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   };
   defer c.release(e);
-  let Ok(t) = c.get_qs_tile(e, bindings.TileService { ref: service }) else {
-    return jni.Global { ref: 0 as usize };
+  let Ok(t) = c.get_qs_tile(e, unsafe { bindings.tile_service_from_raw(service) }) else {
+    return unsafe { jni.global_from_raw(0 as usize) };
   };
   if t.is_null() {
-    return jni.Global { ref: 0 as usize };
+    return unsafe { jni.global_from_raw(0 as usize) };
   }
-  jni.new_global_ref(e, t.ref)
+  jni.new_global_ref(e, t.raw())
 }
 
 // The onStartListening of the service: Android shows the tile.
@@ -214,7 +214,7 @@ pub function listening(e: jni.Env, service: usize, thread_main: usize): () {
     log.warn("tile: the service has no tile");
     return;
   }
-  if !android.tell(e, LISTENING, held.ref) {
+  if !android.tell(e, LISTENING, held.raw()) {
     jni.delete_global_ref(e, held);
   }
 }
@@ -287,7 +287,7 @@ pub function open(e: jni.Env, service: usize, action: string): bool {
     return false;
   };
   defer c.release(e);
-  match opened(e, c, bindings.TileService { ref: service }, action) {
+  match opened(e, c, unsafe { bindings.tile_service_from_raw(service) }, action) {
     Ok(done) => {
       return done;
     },
@@ -326,13 +326,13 @@ pub function show(ctx: usize, t: Tile, look: Look): bool {
 // A Java string of `text`, or the Java null for "".
 function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaError] {
   if text.len() == 0 {
-    return Ok(jni.Object { ref: 0 as usize });
+    return Ok(unsafe { jni.object_from_raw(0 as usize) });
   }
-  Ok(jni.Object { ref: jni.checked_string(e, text)?.ref })
+  Ok(unsafe { jni.object_from_raw(jni.checked_string(e, text)?.raw()) })
 }
 
 function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[(), jni.JavaError] {
-  let tile = bindings.Tile { ref: t.held.ref };
+  let tile = unsafe { bindings.tile_from_raw(t.held.raw()) };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;
   if c.has_set_subtitle() {

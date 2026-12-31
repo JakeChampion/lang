@@ -234,7 +234,7 @@ function open_browser(ctx: usize, address: string): bool {
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, address);
-  let args = jni.jvalues([text.ref]);
+  let args = jni.jvalues([text.raw()]);
   let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
@@ -245,7 +245,7 @@ function open_browser(ctx: usize, address: string): bool {
   let intent_class = jni.find_class(e, "android/content/Intent");
   let ctor = jni.get_method_id(e, intent_class.borrow(), "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
   let action = jni.new_string(e, "android.intent.action.VIEW");
-  let init = jni.jvalues([action.ref, uri.ref]);
+  let init = jni.jvalues([action.raw(), uri.raw()]);
   let intent = jni.new_object_a(e, intent_class.borrow(), ctor, init);
   jni.free_buffer(init);
   let action_ref = jni.delete_local_ref(e, action);
@@ -254,7 +254,7 @@ function open_browser(ctx: usize, address: string): bool {
   if jni.check(e).is_err() || intent.is_null() {
     return false;
   }
-  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.ref]);
+  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.raw()]);
   let intent_ref = jni.delete_local_ref(e, intent);
   ok
 }
@@ -503,7 +503,7 @@ function app_main(ctx: usize): usize {
   let saved = session.load(dir, env);
   let catalog = offline.load(dir, download.dir(ctx));
   let session_ref = media_session.new(ctx, "dev.fern.storydeck.MediaControls", "Story Deck");
-  let token = if let Some(ref) = session_ref { media_session.token(ctx, ref) } else { jni.Global { ref: 0 as usize } };
+  let token = if let Some(ref) = session_ref { media_session.token(ctx, ref) } else { unsafe { jni.global_from_raw(0 as usize) } };
   let unlocked: Option[service.Awake] = None;
   let media = Media { session: session_ref, token: token, focus: focus.music(ctx, "dev.fern.storydeck.AudioFocus"), last: cell_new(""), metadata: cell_new(""), showing: cell_new(false), awake: cell_new(unlocked) };
   let visible = cell_new(catalog);
@@ -563,7 +563,7 @@ function app_main(ctx: usize): usize {
       if kind == native_tools.SCANNED {
         let e = android.env(ctx);
         let address = jni.string_of(e, ref);
-        jni.delete_global_ref(e, jni.Global { ref: ref });
+        jni.delete_global_ref(e, unsafe { jni.global_from_raw(ref) });
         return Some(deck.ReadPhysicalTag(address));
       }
       if kind == audio_picker.SELECTED {
@@ -578,7 +578,7 @@ function app_main(ctx: usize): usize {
           }
           return Some(deck.AudioImported(id, [], "Could not start the audio import. Try again."));
         }
-        jni.delete_global_ref(android.env(ctx), jni.Global { ref: ref });
+        jni.delete_global_ref(android.env(ctx), unsafe { jni.global_from_raw(ref) });
         return None;
       }
       if kind == audio_picker.COPIED {

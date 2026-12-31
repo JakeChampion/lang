@@ -58,7 +58,7 @@ function text_field(e: jni.Env, obj: usize, class: jni.Class, name: string): str
   if jni.check(e).is_err() {
     return "";
   }
-  jni.string_of(e, value.ref)
+  jni.string_of(e, value.raw())
 }
 
 // One app from its ApplicationInfo.
@@ -70,18 +70,18 @@ function app_of(e: jni.Env, manager: usize, info: usize): App {
   let splits: string[] = [];
   let parts = jni.get_object_field(e, info, jni.get_field_id(e, class.borrow(), "splitSourceDirs", "[Ljava/lang/String;"));
   if jni.check(e).is_ok() && !parts.is_null() {
-    for i in 0..jni.get_array_length(e, parts.ref) {
-      let part = jni.get_object_array_element(e, parts.ref, i);
-      splits = splits.append(jni.string_of(e, part.ref));
+    for i in 0..jni.get_array_length(e, parts.raw()) {
+      let part = jni.get_object_array_element(e, parts.raw(), i);
+      splits = splits.append(jni.string_of(e, part.raw()));
       let freed = jni.delete_local_ref(e, part);
     }
   }
   let named = jni.call_object(e, manager, "getApplicationLabel", "(Landroid/content/pm/ApplicationInfo;)Ljava/lang/CharSequence;", [info]);
-  let label = if jni.check(e).is_ok() && !named.is_null() { jni.string_of(e, jni.call_object(e, named.ref, "toString", "()Ljava/lang/String;", []).ref) } else { "" };
+  let label = if jni.check(e).is_ok() && !named.is_null() { jni.string_of(e, jni.call_object(e, named.raw(), "toString", "()Ljava/lang/String;", []).raw()) } else { "" };
   let version = "";
-  let about = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package).ref, 0 as usize]);
+  let about = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package).raw(), 0 as usize]);
   if jni.check(e).is_ok() && !about.is_null() {
-    version = text_field(e, about.ref, jni.get_object_class(e, about.ref).borrow(), "versionName");
+    version = text_field(e, about.raw(), jni.get_object_class(e, about.raw()).borrow(), "versionName");
   }
   let size = size_of(path);
   for s in splits {
@@ -100,19 +100,19 @@ pub function list(ctx: usize): App[] {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let manager = jni.call_object(e, android.activity_object(ctx), "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
-  let all = jni.call_object(e, manager.ref, "getInstalledApplications", "(I)Ljava/util/List;", [0 as usize]);
+  let all = jni.call_object(e, manager.raw(), "getInstalledApplications", "(I)Ljava/util/List;", [0 as usize]);
   if jni.check(e).is_err() || all.is_null() {
     return out;
   }
-  let class = jni.get_object_class(e, all.ref);
-  let count = jni.call_int_method_a(e, all.ref, jni.get_method_id(e, class.borrow(), "size", "()I"), 0 as usize);
+  let class = jni.get_object_class(e, all.raw());
+  let count = jni.call_int_method_a(e, all.raw(), jni.get_method_id(e, class.borrow(), "size", "()I"), 0 as usize);
   for i in 0..count {
     if !jni.push_local_frame(e, 32) {
       return out;
     }
-    let info = jni.call_object(e, all.ref, "get", "(I)Ljava/lang/Object;", [i as usize]);
+    let info = jni.call_object(e, all.raw(), "get", "(I)Ljava/lang/Object;", [i as usize]);
     if jni.check(e).is_ok() && !info.is_null() {
-      out = out.append(app_of(e, manager.ref, info.ref));
+      out = out.append(app_of(e, manager.raw(), info.raw()));
     }
     let popped = jni.pop_local_frame(e, 0 as usize);
   }
@@ -123,16 +123,16 @@ pub function list(ctx: usize): App[] {
 function intent_for(e: jni.Env, action: string, package: string): jni.Local {
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
-  let text = jni.jvalues([jni.new_string(e, "package:" + package).ref]);
+  let text = jni.jvalues([jni.new_string(e, "package:" + package).raw()]);
   let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, text);
   jni.free_buffer(text);
   let class = jni.find_class(e, "android/content/Intent");
   let ctor = jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
-  let init = jni.jvalues([jni.new_string(e, action).ref, uri.ref]);
+  let init = jni.jvalues([jni.new_string(e, action).raw(), uri.raw()]);
   let intent = jni.new_object_a(e, class.borrow(), ctor, init);
   jni.free_buffer(init);
   if jni.check(e).is_err() {
-    return jni.Local { ref: 0 as usize };
+    return unsafe { jni.local_from_raw(0 as usize) };
   }
   intent
 }
@@ -145,10 +145,10 @@ pub function act(ctx: usize, command: i32, package: string): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  let intent = jni.Local { ref: 0 as usize };
+  let intent = unsafe { jni.local_from_raw(0 as usize) };
   if command == OPEN {
     let manager = jni.call_object(e, android.activity_object(ctx), "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
-    intent = jni.call_object(e, manager.ref, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;", [jni.new_string(e, package).ref]);
+    intent = jni.call_object(e, manager.raw(), "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;", [jni.new_string(e, package).raw()]);
   } else if command == INFO {
     intent = intent_for(e, "android.settings.APPLICATION_DETAILS_SETTINGS", package);
   } else if command == REMOVE {
@@ -157,6 +157,6 @@ pub function act(ctx: usize, command: i32, package: string): bool {
   if jni.check(e).is_err() || intent.is_null() {
     return false;
   }
-  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.ref]);
+  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.raw()]);
   jni.check(e).is_ok() && went
 }
