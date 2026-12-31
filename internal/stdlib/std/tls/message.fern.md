@@ -74,6 +74,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 1>>=
 // This module reads and writes TLS records and handshake messages.
+import "std/tls/sigscheme";
 import "std/utf8";
 import "core/error";
 import "core/cmp";
@@ -213,7 +214,7 @@ pub struct CertificateEntry { data: u8[], extensions: Extension[] }
 
 pub struct Certificate { context: u8[], entries: CertificateEntry[] }
 
-pub struct CertificateVerify { scheme: i32, signature: u8[] }
+pub struct CertificateVerify { scheme: sigscheme.SignatureScheme, signature: u8[] }
 
 pub enum Message {
   ClientHelloMsg(ClientHello),
@@ -405,7 +406,7 @@ function __body(m: Message): u8[] {
       return __certificate_body(c);
     },
     CertificateVerifyMsg(v) => {
-      return __vec16(__u16([], v.scheme), v.signature);
+      return __vec16(__u16([], v.scheme.code()), v.signature);
     },
     Finished(v) => {
       return __bytes([], v);
@@ -621,7 +622,7 @@ function __certificate_verify(b: [u8]): Result[Message, MsgError] {
   if sig.to != b.len() {
     return Err(__decode_error("CertificateVerify"));
   }
-  Ok(CertificateVerifyMsg(CertificateVerify { scheme: __get16(b, 0), signature: __copy(b, sig.from, sig.to) }))
+  Ok(CertificateVerifyMsg(CertificateVerify { scheme: sigscheme.from_code(__get16(b, 0)), signature: __copy(b, sig.from, sig.to) }))
 }
 
 function __key_update(b: [u8]): Result[Message, MsgError] {
@@ -835,13 +836,13 @@ pub function supported_groups(d: [u8]): Result[i32[], MsgError] {
   __read_u16s(d[s.from:s.to], "supported_groups")
 }
 
-pub function ext_signature_algorithms(schemes: i32[]): Extension {
-  Extension { kind: EXT_SIGNATURE_ALGORITHMS, data: __vec16([], __u16s(schemes)) }
+pub function ext_signature_algorithms(schemes: sigscheme.SignatureScheme[]): Extension {
+  Extension { kind: EXT_SIGNATURE_ALGORITHMS, data: __vec16([], __u16s(schemes.map((s: sigscheme.SignatureScheme): i32 => s.code()))) }
 }
 
-pub function signature_algorithms(d: [u8]): Result[i32[], MsgError] {
+pub function signature_algorithms(d: [u8]): Result[sigscheme.SignatureScheme[], MsgError] {
   let s = __whole(d, 2, 2, 65534, "signature_algorithms")?;
-  __read_u16s(d[s.from:s.to], "signature_algorithms")
+  Ok(__read_u16s(d[s.from:s.to], "signature_algorithms")?.map(sigscheme.from_code))
 }
 ```
 

@@ -1,4 +1,5 @@
 import "core/cmp";
+import "std/tls/sigscheme";
 import "std/base64";
 import "std/bidi";
 import "std/brotli";
@@ -406,7 +407,7 @@ function tally_text(t: Tally): string {
 // signature gets a signature of zeros, so a hostile ClientHello can reach the
 // next state.
 function tls_server_summary(raw: u8[]): string {
-  let config = handshake.server_config([filled(3, 32)], [0x0807]);
+  let config = handshake.server_config([filled(3, 32)], [sigscheme.Ed25519]);
   let s: handshake.Server = match handshake.server_new(config, filled(2, handshake.server_entropy(config))) {
     Ok(v) => v,
     Err(e) => {

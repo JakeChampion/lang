@@ -552,6 +552,7 @@ var stdlibModuleReach = map[string]string{
 	"std/tls/ocsp":                            "env,fs,log,mmio,mmsg,multicast,now,pollable,privileged,reactor,tcp,unix,uring,userid,vsock",
 	"std/tls/pem":                             "",
 	"std/tls/record":                          "random",
+	"std/tls/sigscheme":                       "",
 	"std/tls/server":                          "env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/tls/tls12":                           "random",
 	"std/tls/verify":                          "env,fs,log,mmio,mmsg,multicast,now,pollable,privileged,reactor,tcp,unix,uring,userid,vsock",

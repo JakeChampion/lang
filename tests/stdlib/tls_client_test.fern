@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -74,7 +75,7 @@ function connect(cfg: client.Config, alpn: string[], forge: bool): Result[Pair, 
 }
 
 function connect_at(cfg: client.Config, alpn: string[], forge: bool, now: i64): Result[Pair, tls.TlsError] {
-  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807]), alpn: alpn };
+  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(LEAF))], [sigscheme.Ed25519]), alpn: alpn };
   connect_to(cfg, sc, forge, now)
 }
 
@@ -292,7 +293,7 @@ function test_untrusted(): test.TestOutcome {
 
 function refusal_alert(): Result[string, tls.TlsError] {
   let start = begin(client.config("tls.example", roots(OTHER_ROOT)), WALL_MS)?;
-  let sc = handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807]);
+  let sc = handshake.server_config([__codec_bytes(hex.decode(LEAF))], [sigscheme.Ed25519]);
   let s1 = srv(srv(handshake.server_new(sc, rand.bytes(handshake.server_entropy(sc))))?.read(start.output))?;
   let sig: u8[] = [];
   match signed_with(leaf_seed(), signing(s1.events)) {
@@ -474,7 +475,7 @@ function issued_at(p: Pair, lifetime: u32, wire_identity: u8[], now: i64): Resul
 
 function connect_resumed(cfg: client.Config, psk: u8[]): Result[Pair, tls.TlsError] {
   let start = begin(cfg, WALL_MS)?;
-  let server = srv(handshake.server_new(handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807]), rand.bytes(handshake.server_entropy(handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807])))))?;
+  let server = srv(handshake.server_new(handshake.server_config([__codec_bytes(hex.decode(LEAF))], [sigscheme.Ed25519]), rand.bytes(handshake.server_entropy(handshake.server_config([__codec_bytes(hex.decode(LEAF))], [sigscheme.Ed25519])))))?;
   let s1 = srv(server.read(start.output))?;
   if !has_resume(s1.events) {
     return Err(tls.HandshakeFailed(handshake.Misuse("no ticket offered")));
@@ -579,7 +580,7 @@ function test_resumption(): test.TestOutcome {
   test.fail("unreachable")
 }
 
-function client_shown(events: handshake.Event[]): Option[handshake.Verification] {
+function client_shown(events: handshake.Event[]): Option[Option[handshake.Verification]] {
   for e in events {
     match e {
       handshake.VerifyClient(v) => {
@@ -593,7 +594,7 @@ function client_shown(events: handshake.Event[]): Option[handshake.Verification]
 
 function connect_asked(cfg: client.Config): Result[string, tls.TlsError] {
   let start = begin(cfg, WALL_MS)?;
-  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807]), request_client_certificate: true };
+  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(LEAF))], [sigscheme.Ed25519]), request_client_certificate: true };
   let s1 = srv(srv(handshake.server_new(sc, rand.bytes(handshake.server_entropy(sc))))?.read(start.output))?;
   let sig: u8[] = [];
   match signed_with(leaf_seed(), signing(s1.events)) {
@@ -609,18 +610,19 @@ function connect_asked(cfg: client.Config): Result[string, tls.TlsError] {
   let s3 = srv(s2.server.read(c1.output))?;
   let shown = "not shown";
   match client_shown(s3.events) {
-    Some(v) => {
+    Some(None()) => {
+      shown = "chain 0";
+    },
+    Some(Some(v)) => {
       shown = "chain " + v.chain.len().to_string();
-      if v.chain.len() > 0 {
-        match verify.client(v.chain, roots(IDENTITY_ROOT), time.timestamp_from_unix(1700000000)) {
-          Ok(leaf) => {
-            if verify.signed(leaf, v.scheme, v.signed, v.signature) {
-              shown += " verified";
-            }
-          },
-          Err(e) => {
-            shown = shown + " " + e.message();
+      match verify.client(v.chain, roots(IDENTITY_ROOT), time.timestamp_from_unix(1700000000)) {
+        Ok(leaf) => {
+          if verify.signed(leaf, v.scheme, v.signed, v.signature) {
+            shown += " verified";
           }
+        },
+        Err(e) => {
+          shown = shown + " " + e.message();
         }
       }
     },
@@ -698,7 +700,7 @@ function test_header_refused_before_its_record(): test.TestOutcome {
 // leaf and staples response.
 function stapled_outcome(p: ocsp.Policy, leaf: string, response: string, now: i64): string {
   let cfg = client.config("tls.example", roots(OCSP_ROOT)).with_revocation(p);
-  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(leaf))], [0x0807]), ocsp_response: __codec_bytes(hex.decode(response)) };
+  let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(leaf))], [sigscheme.Ed25519]), ocsp_response: __codec_bytes(hex.decode(response)) };
   match connect_to(cfg, sc, false, now) {
     Ok(_) => {
       return "connected";
@@ -739,7 +741,7 @@ function test_revocation_alert(): test.TestOutcome {
   for pair in [(OCSP_REVOKED_LEAF, OCSP_REVOKED), (OCSP_REVOKED_LEAF, OCSP_GOOD)] {
     let (leaf, response) = pair;
     let cfg = client.config("tls.example", roots(OCSP_ROOT)).with_revocation(ocsp.CheckStapled);
-    let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(leaf))], [0x0807]), ocsp_response: __codec_bytes(hex.decode(response)) };
+    let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(leaf))], [sigscheme.Ed25519]), ocsp_response: __codec_bytes(hex.decode(response)) };
     got = got + alert_of(cfg, sc).to_string() + " ";
   }
   test.assert_eq(got, "44 113 ")

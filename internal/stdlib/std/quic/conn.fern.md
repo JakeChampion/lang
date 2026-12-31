@@ -130,6 +130,7 @@ import "std/tls/keyschedule";
 import "std/tls/identity";
 import "std/tls/message";
 import "std/tls/server" as tlsserver;
+import "std/tls/sigscheme";
 import "std/tls/verify";
 import "std/tls/x509";
 import "std/array";
@@ -415,7 +416,7 @@ function __tls_client_config(c: Config, scid: [u8], params_bytes: u8[]): handsha
   handshake.ClientConfig { ...handshake.client_config(c.server_name), alpn: c.alpn, shares: 2, quic: true, extensions: [ext] }
 }
 
-function __tls_server_config(c: Config, chain: u8[][], schemes: i32[], params_bytes: u8[]): handshake.ServerConfig {
+function __tls_server_config(c: Config, chain: u8[][], schemes: sigscheme.SignatureScheme[], params_bytes: u8[]): handshake.ServerConfig {
   let ext = message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: params_bytes };
   handshake.ServerConfig { ...handshake.server_config(chain, schemes), alpn: c.alpn, quic: true, extensions: [ext], early_data: c.early_data }
 }
