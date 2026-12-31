@@ -1,0 +1,27 @@
+// The literals of an open local take the width of a number beside a nested
+// `unwrap_or`.
+import "std/option";
+
+function main(): i32 {
+  let a = Some(Some(3));
+  print(a.unwrap_or(None).unwrap_or(1) + 5000000000);
+  let b = Some(Some(4));
+  let total = 5000000000 + b.unwrap_or(None).unwrap_or(1);
+  print(total);
+  print(b.is_some());
+  let c = Some(Some(Some(5)));
+  print(c.unwrap_or(None).unwrap_or(None).unwrap_or(1) + 5000000000);
+  let d = Some(Some(6));
+  let small: u8 = d.unwrap_or(None).unwrap_or(1);
+  print(small);
+  let e = Some(Some(7));
+  match e.unwrap_or(None) {
+    Some(x) => {
+      print(x + 5000000000);
+    },
+    None => {
+      print(0);
+    }
+  }
+  0
+}

@@ -61258,7 +61258,7 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let whole = sig.param_type_names[k] == tp;
     if whole || lit_part_param(sig, k, tp) {
-      let open = whole && lit_composite_place(c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
+      let open = whole && lit_composite_place(c.args[k], s) || !whole && lit_variant_part_place(sig, k, tp, c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
       found = found || open;
       places = places && whole && open;
     }
@@ -61269,6 +61269,16 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   let t = check_expr(e, s);
   // Two locals have different groups, so their join has no type here.
   lit_open_number_type(t) || places && is_unknown(t)
+}
+
+// lit_variant_part_place is true for an open composite local whose type gives
+// tp a composite, such as `o` after `let o = Some(Some(3));` for `o: Option[T]`.
+function lit_variant_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
+  if !lit_composite_place(e, s) {
+    return false;
+  }
+  let (held, parts) = lit_ref_part_types(sig_param_ref(sig, k), lit_place_type(e, s), tp, []);
+  held && parts.len() == 1 && lit_id(parts[0]) < 0 && lit_marked(parts[0])
 }
 
 // lit_composite_place is true for a composite local with an open number part.
