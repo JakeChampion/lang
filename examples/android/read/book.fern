@@ -342,8 +342,22 @@ function pictures_of(b: epub.Book, path: string, fonts: page.Fonts, d: xml.Docum
   return out;
 }
 
+// A width in CSS pixels that no column has.
+const WIDE: f64 = 65536.0;
+
+// The size of each picture of `ps` for the layout of a page. A drawing
+// that has only the ratio of its sides is wider than the column. The
+// layout then gives it the width of the column.
 function natural(ps: Picture[]): page.Size[] {
-  return ps.map((p: Picture): page.Size => page.Size { width: p.width as f64, height: p.height as f64 });
+  return ps.map((p: Picture): page.Size => {
+    let (w, h) = (p.width as f64, p.height as f64);
+    if let Some(f) = p.figure {
+      if f.drawing.stretches {
+        return page.Size { width: WIDE, height: WIDE * f.drawing.height / f.drawing.width };
+      }
+    }
+    return page.Size { width: w, height: h };
+  });
 }
 
 // A document of the spine before it is on pages: the name of its file,
