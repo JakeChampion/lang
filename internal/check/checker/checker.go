@@ -18277,8 +18277,21 @@ func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	before := maps.Clone(sub)
 	refineParamSubFromDest(fn.ReturnType, dst, sub)
 	c.keepIntegerLocalParts(fn, call, before, sub)
+	given := make(map[string]ast.Type, len(fn.TypeParams))
+	refineParamSubFromDest(fn.ReturnType, dst, given)
 	for i, tp := range fn.TypeParams {
 		if v, ok := sub[tp]; ok {
+			// An open integer is equal to i32, so the destination settles the
+			// composite here. Its literals must fit.
+			if d := given[tp]; d != nil && isCompositeType(d) && ast.Equal(v, d) && holdsPolymorphicNumeric(v) && !holdsPolymorphicNumeric(d) {
+				c.settleCompositeTypeArg(fn, call, tp, d)
+				for j, p := range fn.Params {
+					if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp && j < len(call.Args) {
+						c.refineCallTypeArgsFromDest(call.Args[j], d)
+					}
+				}
+				v = d
+			}
 			call.TypeArgs[i] = v
 		}
 	}
