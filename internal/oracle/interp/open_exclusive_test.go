@@ -9,15 +9,16 @@ import (
 func TestOpenExclusiveRefusesAnExistingName(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "probe.txt")
-	src := `function main(): i32 {
-    match (open_exclusive("` + path + `")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.new_writer("` + path + `")) {
         Ok(w) => {
             match (w.write("new")) { Err(e) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(e) => { return 2; }, Ok(_) => {} }
         },
         Err(e) => { return 3; }
     }
-    match (open_exclusive("` + path + `")) {
+    match (filesystem.new_writer("` + path + `")) {
         Ok(w2) => { return 4; },
         Err(e2) => {
             match (e2) {
@@ -44,8 +45,9 @@ func TestOpenExclusiveRefusesAnExistingName(t *testing.T) {
 func TestOpenExclusiveIsNotReadableByGroupOrOther(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "private.txt")
-	src := `function main(): i32 {
-    match (open_exclusive("` + path + `")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.new_writer("` + path + `")) {
         Ok(w) => {
             match (w.close()) { Err(e) => { return 1; }, Ok(_) => {} }
             return 0;

@@ -58,7 +58,7 @@ function ranges(reader: Reader): test.TestOutcome {
 
 function file_ranges(): test.TestOutcome {
   let path = "fern-linear-" + hex.encode(rand.bytes(8));
-  let Ok(writer) = open_exclusive(path) else {
+  let Ok(writer) = filesystem.new_writer(path) else {
     return test.fail("create fixture");
   };
   defer { let _ = filesystem.remove(path); }
@@ -130,7 +130,7 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
     }
   }
   let path = "fern-linear-" + hex.encode(rand.bytes(8));
-  let Ok(writer) = open_exclusive(path) else {
+  let Ok(writer) = filesystem.new_writer(path) else {
     return Err("create fixture");
   };
   defer { let _ = filesystem.remove(path); }
@@ -183,7 +183,7 @@ function aiff_fixture(compressed: bool, frames: u8, aligned: bool): u8[] {
 function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOutcome {
   let bytes = aiff_fixture(compressed, frames, aligned);
   let path = "fern-aiff-" + hex.encode(rand.bytes(8));
-  let Ok(writer) = open_exclusive(path) else {
+  let Ok(writer) = filesystem.new_writer(path) else {
     return test.fail("create AIFF");
   };
   defer { let _ = filesystem.remove(path); }

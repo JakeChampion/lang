@@ -8,7 +8,8 @@ import (
 )
 
 func selfHostSemFileHandleSource(base string) string {
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     match (open_writer(%[1]q + "/w.txt")) {
         Err(_) => { return 10; },
         Ok(w) => {
@@ -16,25 +17,25 @@ func selfHostSemFileHandleSource(base string) string {
             match (w.close()) { Err(_) => { return 12; }, Ok(_) => {} }
         }
     }
-    match (open_appender(%[1]q + "/w.txt")) {
+    match (filesystem.appender(%[1]q + "/w.txt")) {
         Err(_) => { return 20; },
         Ok(w) => {
             match (w.write("second\n")) { Err(_) => { return 21; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 22; }, Ok(_) => {} }
         }
     }
-    match (open_exclusive(%[1]q + "/x.txt")) {
+    match (filesystem.new_writer(%[1]q + "/x.txt")) {
         Err(_) => { return 30; },
         Ok(w) => {
             match (w.write("only\n")) { Err(_) => { return 31; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 32; }, Ok(_) => {} }
         }
     }
-    match (open_exclusive(%[1]q + "/x.txt")) {
+    match (filesystem.new_writer(%[1]q + "/x.txt")) {
         Ok(_) => { return 33; },
         Err(_) => {}
     }
-    match (open_writer_with(%[1]q + "/f.txt", 1)) {
+    match (filesystem.writer_with(%[1]q + "/f.txt", 1)) {
         Err(_) => { return 40; },
         Ok(w) => {
             match (w.write("flagged\n")) { Err(_) => { return 41; }, Ok(_) => {} }
@@ -51,7 +52,7 @@ func selfHostSemFileHandleSource(base string) string {
             match (r.close()) { Err(_) => { return 53; }, Ok(_) => {} }
         }
     }
-    match (open_reader_with(%[1]q + "/f.txt", 0)) {
+    match (filesystem.reader_with(%[1]q + "/f.txt", 0)) {
         Err(_) => { return 60; },
         Ok(r) => {
             match (r.read_chunk(4096)) {

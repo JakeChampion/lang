@@ -325,7 +325,7 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
   // Each writer finishes its own compressed stream before publishing it.
   for _ in 0..64 {
     let temp = dir + "/tmp_obj_" + hex.encode(rand.bytes(8));
-    let writer = match open_writer_with(temp, 5) {
+    let writer = match filesystem.writer_with(temp, 5) {
       Ok(w) => w,
       Err(AlreadyExists(_)) => { continue; },
       Err(e) => { return Err("unable to write " + temp + ": " + e.message()); },
