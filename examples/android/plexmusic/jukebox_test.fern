@@ -625,7 +625,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
     part: (path: string, at: i64, n: i32): u8[] => {
       if armed.get() && path.ends_with(".part") {
         armed.set(false);
-        let renamed = rename(path, dir + "/302.wav");
+        let renamed = filesystem.replace(path, dir + "/302.wav");
       }
       part(path, at, n)
     },

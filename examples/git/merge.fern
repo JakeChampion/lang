@@ -5,6 +5,7 @@
 // The merge holds its blobs and its trees in the store and writes no file.
 // A conflict leaves a file with conflict markers in the tree, and a
 // message for its path.
+import "std/filesystem";
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/linediff";
@@ -1652,7 +1653,7 @@ function module_config(parent: refs.Repo): config.Config {
   if staged && ix.entries[pos].stage != 0 {
     return config.empty();
   }
-  if let Ok(st) = lstat(file) {
+  if let Ok(st) = filesystem.link_metadata(file) {
     return if (st.mode & 61440) == 32768 { config.read(file, file) } else { config.empty() };
   }
   let db = parent.store();
@@ -2188,7 +2189,7 @@ function directory_rename_of(st: State, m: Rename, dir_renames: Map[string, stri
   }
   let sources = c.sources.join(", ");
   if in_way {
-    let now = message(st, new_path, "CONFLICT (implicit dir rename): Existing file/dir at " + new_path + " in the way of implicit directory rename(s) putting the following path(s) there: " + sources + ".");
+    let now = message(st, new_path, "CONFLICT (implicit dir rename): Existing file/dir at " + new_path + " in the way of implicit directory filesystem.replace(s) putting the following path(s) there: " + sources + ".");
     return (now, collisions.insert(new_path, Collision { ...c, reported: true }), "");
   }
   if c.sources.len() > 1 {

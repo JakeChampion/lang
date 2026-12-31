@@ -2458,11 +2458,11 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
   }
   if p.o.suffix.len() > 0 && p.o.suffix != "*" {
     let backup = backup_name(e.target, p.o.suffix);
-    if let Err(err) = rename(e.target, backup) {
+    if let Err(err) = filesystem.replace(e.target, backup) {
       fail(r, "cannot rename " + e.target + ": " + gnu.io_error_text(err));
     }
   }
-  if let Err(err) = rename(e.tmp, e.target) {
+  if let Err(err) = filesystem.replace(e.tmp, e.target) {
     fail(r, "cannot rename " + e.tmp + ": " + gnu.io_error_text(err));
   }
   let idle = Out { ...r.outs[OUT_STDOUT], name: "", kind: KIND_FILE };

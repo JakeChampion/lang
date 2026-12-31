@@ -1,0 +1,31 @@
+// A view type can be the explicit type argument of a call.
+struct Point { x: i32 }
+
+struct Counter { n: i32 }
+
+function (c: Counter) of[T](x: T): T {
+  return x;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let xs: i32[] = [1, 2];
+  let v: [i32] = xs;
+  print(id[[i32]](v).len());
+  let ps: Point[] = [Point { x: 7 }];
+  let pv: [Point] = ps;
+  print(id[[Point]](pv)[0].x);
+  let grid: i32[][] = [[1], [2, 3]];
+  let gv: [i32[]] = grid;
+  print(id[[i32[]]](gv)[1].len());
+  let c = Counter { n: 0 };
+  print(c.of[[Point]](pv).len());
+  print(c.of[[i32]](v)[1]);
+  // An index by an element of an array literal stays an index.
+  let m = [[10, 20], [30, 40]];
+  print(m[[1, 0][0]][1]);
+  return 0;
+}

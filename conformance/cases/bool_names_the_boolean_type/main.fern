@@ -1,4 +1,4 @@
-// `bool` and `boolean` name one type, in every type position.
+// `bool` names the boolean type, in every type position.
 struct Flag { on: bool, name: string }
 
 struct Probe { n: i32 }
@@ -7,7 +7,7 @@ function (p: Probe) bool(): bool {
     return p.n > 0;
 }
 
-function negate(x: bool): boolean {
+function negate(x: bool): bool {
     return !x;
 }
 
@@ -18,7 +18,7 @@ function first(xs: bool[]): Option[bool] {
     return Some(xs[0]);
 }
 
-function apply(f: (bool) => bool, x: boolean): bool {
+function apply(f: (bool) => bool, x: bool): bool {
     return f(x);
 }
 
@@ -26,7 +26,7 @@ function identity[T](x: T): T {
     return x;
 }
 
-function explicit_arguments(x: boolean): bool {
+function explicit_arguments(x: bool): bool {
     let direct = identity[bool](x);
     return match (identity[Option[bool]](Some(direct))) {
         Some(v) => v,
@@ -53,7 +53,7 @@ function typed_and_indexed(): bool {
 
 function main(): i32 {
     let f = Flag { on: true, name: "a" };
-    let b: boolean = negate(f.on);
+    let b: bool = negate(f.on);
     let pair: (bool, i32) = (b, 1);
     let picked = match (first([true, false])) {
         Some(v) => v,

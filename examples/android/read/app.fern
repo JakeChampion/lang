@@ -16,7 +16,6 @@ import "std/android/text";
 import "std/android/voice";
 import "std/clock";
 import "std/epub/page";
-import "std/hyphen/en_us";
 import "std/io";
 import "std/jni";
 import "std/log";
@@ -83,7 +82,7 @@ function book_fonts(ctx: usize): page.Fonts {
       out = out.add(family, fs.weights[k], fs.slanted[k], fs.faces[k]);
     }
   }
-  out.hyphenated("en", en_us.patterns())
+  out
 }
 
 // The bytes of the file of the descriptor `fd`. The list is empty for a

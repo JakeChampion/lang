@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
+	"github.com/jakechampion/lang/internal/syntax/ast"
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
@@ -23,6 +25,21 @@ func evalProgram(t *testing.T, src string) (Value, *Interp) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
+	return evalChecked(t, prog)
+}
+
+func evalImporting(t *testing.T, src string) Value {
+	t.Helper()
+	prog, _, err := modload.LoadSource(src)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	v, _ := evalChecked(t, prog)
+	return v
+}
+
+func evalChecked(t *testing.T, prog *ast.Program) (Value, *Interp) {
+	t.Helper()
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)
 	}

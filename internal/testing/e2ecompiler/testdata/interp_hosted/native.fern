@@ -65,7 +65,7 @@ function main(): i32 {
   perm("chmod_at stat", stat(d + "/run.sh"));
   done("chown_at", filemode.set_owner(d + "/run.sh", identity.effective_user() as i32, identity.effective_group() as i32, true));
   done("mknod fifo", filesystem.make_node(d + "/fifo", 4516, 0, 0));
-  perm("fifo stat", lstat(d + "/fifo"));
+  perm("fifo stat", filesystem.link_metadata(d + "/fifo"));
   filesystem.flush();
   print("sync: ok");
   done("rename_noreplace new", filesystem.rename_new(d + "/fifo", d + "/fifo2"));

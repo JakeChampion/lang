@@ -49,7 +49,7 @@ function install(tmp: string, dir: string): string {
     },
     Err(_) => {}
   }
-  match rename(src, dir) {
+  match filesystem.replace(src, dir) {
     Ok(_) => {
       return "";
     },
