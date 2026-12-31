@@ -30,7 +30,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, buttons, crashes, dump, fail, finish, logcat, root, save_log, screen, wait_for  # noqa: E402
+from emulator import adb, crashes, fail, finish, logcat, root, save_log, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.dim"
 SERVICE = PACKAGE + "/" + PACKAGE + ".Screen"
@@ -122,21 +122,41 @@ def reaches(out, name, want, seconds=8):
         time.sleep(1)
 
 
-def press(out, label):
-    """Taps the button `label` of the notification."""
+def note_buttons(frame):
+    """The middles of the three buttons of the notification. They are the one
+    row of the screen with three words in the accent colour. UI Automator
+    cannot find them: it stops each accessibility service while it runs, and
+    then the app has no notification."""
+    width, height, pixels = frame
+    for y in range(height // 4, height):
+        words = []
+        for x in range(width):
+            at = (y * width + x) * 4
+            green, blue = pixels[at + 1], pixels[at + 2]
+            if blue > 40 and green < 0.8 * blue:
+                if words and x - words[-1][1] <= width // 18:
+                    words[-1][1] = x
+                else:
+                    words.append([x, x])
+        if len(words) == 3 and all(right - left > width // 16 for left, right in words):
+            return [((left + right) // 2, y + 4) for left, right in words]
+    return []
+
+
+def press(out, button):
+    """Taps a button of the notification: 0 for Darker, 1 for Lighter and 2
+    for Turn off."""
     adb("shell", "cmd", "statusbar", "expand-notifications")
     found = []
-    for _ in range(6):
+    deadline = time.time() + 10
+    while not found and time.time() < deadline:
         time.sleep(1.5)
-        names = buttons(dump(out, "notices"))
-        found = [(x, y) for name, x, y in names if name.lower() == label.lower()]
-        if found:
-            break
+        found = note_buttons(screen(out, f"notices-{button}"))
     if found:
-        adb("shell", "input", "tap", str(found[0][0]), str(found[0][1]))
+        adb("shell", "input", "tap", *map(str, found[button]))
     else:
-        screen(out, "notices")
-        fail(f"no {label} button in the notifications: " + " | ".join(name for name, _, _ in names)[:600])
+        fail("the notification does not show its three buttons")
+    time.sleep(1)
     adb("shell", "cmd", "statusbar", "collapse")
     time.sleep(1)
 
@@ -144,11 +164,11 @@ def press(out, label):
 def check_notification(out, light, dark):
     begin(on="true", dark="40")
     reaches(out, "notification", dark)
-    press(out, "Darker")
+    press(out, 0)
     reaches(out, "darker", light * 0.5)
-    press(out, "Lighter")
+    press(out, 1)
     reaches(out, "lighter", dark)
-    press(out, "Turn off")
+    press(out, 2)
     reaches(out, "turned-off", light)
 
 
