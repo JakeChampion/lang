@@ -1,6 +1,7 @@
 // The photo gallery with no Java code of its own. NativeActivity loads this
 // library and calls ANativeActivity_onCreate, and std/android/ui/app runs
 // the program of gallery.fern with the device below.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/image";
@@ -34,7 +35,7 @@ function whole(ctx: usize, i: photos.Item, most: i32): Option[draw.Image] {
   if i.is_video() {
     return photos.thumbnail(ctx, i, VIDEO_SIDE, VIDEO_SIDE);
   }
-  let bytes = read_file_bytes(i.path).unwrap_or([]);
+  let bytes = filesystem.read_bytes(i.path).unwrap_or([]);
   let (w, h) = image.size(bytes).unwrap_or((0, 0));
   while w as i64 * (h as i64) > most as i64 {
     w /= 2;
