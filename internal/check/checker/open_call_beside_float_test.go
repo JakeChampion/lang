@@ -59,3 +59,24 @@ function half(x: f32): f32 { return x / 2.0; }
 		}
 	}
 }
+
+// An integer parameter of the outer call settles the inner call, so only the
+// float literal has a fault.
+func TestCallUnderAnIntegerParameterKeepsItsIntegerLiterals(t *testing.T) {
+	const prelude = `function idt[T](a: T): T { return a; }
+function pr[T](a: T, b: T): T { return b; }
+`
+	for _, c := range []struct{ body, want, not string }{
+		{`let f: u8 = idt(pr(1, 2.5));`, `argument 2 to "pr": expected u8, got f64`, `argument 1 to "pr"`},
+		{`let f: u8 = pr(1, pr(2.5, 1));`, `argument 1 to "pr": expected u8, got f64`, `argument 2 to "pr"`},
+	} {
+		err := checkSource(t, prelude+"function main(): i32 { "+c.body+" return 0; }")
+		if err == nil {
+			t.Errorf("%s: accepted", c.body)
+			continue
+		}
+		if !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), c.not) {
+			t.Errorf("%s: got %v, want only %q", c.body, err, c.want)
+		}
+	}
+}
