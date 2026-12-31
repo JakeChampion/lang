@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
 	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -147,9 +148,11 @@ func TestWASMClockSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatal(err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		if vs := platforms.Enforce(prog, target); len(vs) != 0 {
 			t.Errorf("%s refused %q on %q; it has a clock to answer for", target, vs[0].Builtin, vs[0].Capability)
