@@ -12,7 +12,6 @@ function region(block: usize): frames.Frames {
     let Some(f) = frames.new(block + 1 as usize, REGION_BYTES - 1 as usize) else {
       eprint("no frames\n");
       exit(98);
-      return frames.Frames { base: 0 as usize };
     };
     return f;
   }
@@ -20,7 +19,7 @@ function region(block: usize): frames.Frames {
 
 function test_counts(block: usize): test.TestOutcome {
   let f = region(block);
-  if f.base % frames.FRAME_BYTES != 0 as usize {
+  if f.base() % frames.FRAME_BYTES != 0 as usize {
     return test.fail("base is not frame aligned");
   }
   if f.count() != 64 as usize {
@@ -39,7 +38,7 @@ function test_exhaust(block: usize): test.TestOutcome {
     let Some(frame) = f.alloc() else {
       break;
     };
-    if frame % frames.FRAME_BYTES != 0 as usize || frame < f.base || frame >= f.end() || frame <= last {
+    if frame % frames.FRAME_BYTES != 0 as usize || frame < f.base() || frame >= f.end() || frame <= last {
       return test.fail("frame " + (frame as i64).to_string() + " is misplaced");
     }
     last = frame;
@@ -114,18 +113,18 @@ function test_runs(block: usize): test.TestOutcome {
 function test_reserve(block: usize): test.TestOutcome {
   let f = region(block);
   let page = frames.FRAME_BYTES;
-  let marked = f.reserve(f.base + 10 as usize * page - 100 as usize, 3 as usize * page);
+  let marked = f.reserve(f.base() + 10 as usize * page - 100 as usize, 3 as usize * page);
   if marked != 4 as usize || f.free_count() != 59 as usize {
     return test.fail("reserve marked " + (marked as i64).to_string() + ", want frames 9 to 12");
   }
-  if f.reserve(f.base + 9 as usize * page, page) != 0 as usize || f.reserve(f.end(), page) != 0 as usize {
+  if f.reserve(f.base() + 9 as usize * page, page) != 0 as usize || f.reserve(f.end(), page) != 0 as usize {
     return test.fail("reserve marked a frame twice or past the region");
   }
   while true {
     let Some(frame) = f.alloc() else {
       break;
     };
-    let index = (frame - f.base) / page;
+    let index = (frame - f.base()) / page;
     if index >= 9 as usize && index <= 12 as usize {
       return test.fail("alloc gave a reserved frame");
     }

@@ -46,6 +46,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<dependencies 2>>=
 import "std/async";
 import "std/time";
+import "std/tls/alert";
 import "std/tls/handshake";
 ```
 
@@ -187,8 +188,9 @@ pub function framed(t: i32, content: [u8]): u8[] {
   out
 }
 
-pub function alert(sock: Socket, code: i32): () {
-  let body = [2 as u8, code as u8];
+/// Sends the fatal alert `a` to the peer.
+pub function send_alert(sock: Socket, a: alert.Alert): () {
+  let body = [2 as u8, a.code() as u8];
   __ktls(sock, 4, 21, body);
 }
 ```

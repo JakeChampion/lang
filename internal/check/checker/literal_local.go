@@ -2539,11 +2539,14 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 	return open
 }
 
-// settlesOpenPart is true when want has a settled float where have has an
-// open float. ast.Equal does not see it: an open float is f64.
+// settlesOpenPart is true when want has a settled number where have has an
+// open number. ast.Equal does not see it: an open float is f64, and an open
+// integer is i32.
 func settlesOpenPart(have, want ast.Type) bool {
 	switch h := have.(type) {
 	case ast.FloatType:
+		return h.Polymorphic && !isPolymorphicNumeric(want)
+	case ast.NumberType:
 		return h.Polymorphic && !isPolymorphicNumeric(want)
 	case ast.ArrayType:
 		w, ok := want.(ast.ArrayType)
@@ -2763,6 +2766,10 @@ func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
 		return numberPartPathsAll(h.Args, w.Args, path)
 	case ast.EnumType:
 		w, ok := want.(ast.EnumType)
+		if ok && w.Name == h.Name && len(h.Args) == 0 {
+			// No value gives the type arguments of an open enum, so want gives them.
+			return nil, true
+		}
 		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
 			return nil, false
 		}

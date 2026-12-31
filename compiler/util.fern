@@ -270,13 +270,16 @@ pub function (ix: LastIndex) with_last_position(list: i64[]): LastIndex {
   ix
 }
 
+// The last entry of the chain that holds each entry at the source position
+// `at`, or -1. The entries before it follow in `prior`.
+pub function (ix: LastIndex) position_head(at: i64): i32 {
+  if ix.on() { ix.heads[position_hash(at) & ix.heads.len() - 1] } else { -1 }
+}
+
 // The last place of the source position `at` in `list`, the list that `ix`
 // is the index of, or -1.
 pub function (ix: LastIndex) find_position(list: i64[], at: i64): i32 {
-  if !ix.on() {
-    return -1;
-  }
-  let k = ix.heads[position_hash(at) & ix.heads.len() - 1];
+  let k = ix.position_head(at);
   while k >= 0 && list[k] != at {
     k = ix.prior[k];
   }

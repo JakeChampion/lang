@@ -84,6 +84,7 @@ import "core/cmp";
 
 ```fern
 <<3 pub enum ContentType>>=
+@derive(cmp.Eq)
 pub enum ContentType {
   ChangeCipherSpec,
   Alert,

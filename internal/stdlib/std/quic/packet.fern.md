@@ -54,7 +54,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<19 pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[]>>
 
-<<20 function __be32(buf: [u8], at: i32): i64>>
+<<20 function __put_pn(own out: u8[], pn: i64, n: i32): u8[]>>
 ```
 
 ### `module introduction`
@@ -73,6 +73,7 @@ import "std/tls/keyschedule";
 import "std/crypto/aes_gcm";
 import "std/crypto/chacha20poly1305";
 import "std/array";
+import "std/binary";
 import "std/i64";
 import "std/u32";
 import "core/error";
@@ -283,7 +284,7 @@ pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header,
   if at + 5 > datagram.len() {
     return Err(PacketCutShort("version"));
   }
-  let version = __be32(datagram, at + 1);
+  let version = binary.u32_be_at(datagram, at + 1) as i64;
   let max = MAX_CID_LEN;
   if version != VERSION_1 {
     max = 255;
@@ -340,7 +341,7 @@ function __version_negotiation(h: Header, datagram: [u8], at: i32): Result[Heade
   let versions: i64[] = [];
   let p = at;
   while p < datagram.len() {
-    versions = versions.append(__be32(datagram, p));
+    versions = versions.append(binary.u32_be_at(datagram, p) as i64);
     p += 4;
   }
   Ok(Header { ...h, kind: VersionNegotiation, versions: versions, pn_at: datagram.len() })
@@ -590,7 +591,7 @@ pub function seal_long(l: Long, payload: [u8], k: Keys): u8[] {
   }
   let head = __empty(32 + l.dcid.len() + l.scid.len() + l.token.len() + blen + TAG_LEN);
   head = head.append((192 | kind << 4 | l.pn_len - 1) as u8);
-  head = __put_be32(head, VERSION_1);
+  head = binary.append_u32_be(head, VERSION_1 as u32);
   head = head.append(l.dcid.len() as u8).concat(l.dcid).append(l.scid.len() as u8).concat(l.scid);
   if kind == 0 {
     head = frames.put_varint(head, l.token.len() as i64).concat(l.token);
@@ -660,9 +661,9 @@ function __protect(own packet: u8[], pn_at: i32, pn: i64, n: i32, payload: [u8],
 <<17 pub function version_negotiation(h: Header): u8[]>>=
 pub function version_negotiation(h: Header): u8[] {
   let out = __empty(64).append(192 as u8);
-  out = __put_be32(out, 0 as i64);
+  out = binary.append_u32_be(out, 0);
   out = out.append(h.scid.len() as u8).concat(h.scid).append(h.dcid.len() as u8).concat(h.dcid);
-  __put_be32(out, VERSION_1)
+  binary.append_u32_be(out, VERSION_1 as u32)
 }
 ```
 
@@ -700,7 +701,7 @@ function __retry_tag(unprotected: [u8], odcid: [u8]): u8[] {
 <<19 pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[]>>=
 pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[] {
   let out = __empty(64).append(255 as u8);
-  out = __put_be32(out, VERSION_1);
+  out = binary.append_u32_be(out, VERSION_1 as u32);
   out = out.append(dcid.len() as u8).concat(__copy(dcid)).append(scid.len() as u8).concat(__copy(scid)).concat(__copy(token));
   out.concat(__retry_tag(out, odcid))
 }
@@ -721,18 +722,10 @@ pub function retry_valid(packet: [u8], odcid: [u8]): bool {
 }
 ```
 
-### `20 function __be32(buf: [u8], at: i32): i64`
+### `20 function __put_pn(own out: u8[], pn: i64, n: i32): u8[]`
 
 ```fern
-<<20 function __be32(buf: [u8], at: i32): i64>>=
-function __be32(buf: [u8], at: i32): i64 {
-  buf[at] as i64 << 24 | buf[at + 1] as i64 << 16 | buf[at + 2] as i64 << 8 | buf[at + 3] as i64
-}
-
-function __put_be32(own out: u8[], v: i64): u8[] {
-  out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8)
-}
-
+<<20 function __put_pn(own out: u8[], pn: i64, n: i32): u8[]>>=
 function __put_pn(own out: u8[], pn: i64, n: i32): u8[] {
   let i = n;
   while i > 0 {
