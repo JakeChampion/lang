@@ -1,7 +1,6 @@
 import "./assocproj";
 import "./ast";
 import "./astwalk";
-import "./derive";
 import "./typeref";
 import "./typevars";
 import "./util";
@@ -27,30 +26,6 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) });
     },
     ast.ExprCall(c) => {
-      match c.callee {
-        ast.ExprFieldAccess(cfa) => {
-          match cfa.obj {
-            ast.ExprIdent(oid) => {
-              if c.args.len() == 0 {
-                let pk = typeref.tp_index(oid.name, tparams);
-                if pk >= 0 {
-                  if cfa.field == "default" && derive.dv_is_scalar(cts[pk]) {
-                    return derive.dv_default_expr(cts[pk]);
-                  }
-                  if cfa.field == "zero" && derive.dv_is_num_scalar(cts[pk]) {
-                    return derive.dv_num_identity_expr(cts[pk], false);
-                  }
-                  if cfa.field == "one" && derive.dv_is_num_scalar(cts[pk]) {
-                    return derive.dv_num_identity_expr(cts[pk], true);
-                  }
-                }
-              }
-            },
-            _ => {}
-          }
-        },
-        _ => {}
-      }
       let na: ast.Expr[] = [];
       for ci in 0..c.args.len() {
         na = na.append(subst_expr(c.args[ci], tparams, cts));

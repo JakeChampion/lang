@@ -1,0 +1,59 @@
+// The sounds of Fern 2048, on the host.
+import "std/test";
+import "../tone";
+import "./board";
+import "./sound";
+
+function test_pick(): test.TestOutcome {
+  let slide = board.S_SLIDE;
+  test.assert_eq(f"{sound.pick(0)} {sound.pick(slide)} {sound.pick(slide | board.S_MERGE)} {sound.pick(slide | board.S_MERGE | board.S_WON)} {sound.pick(slide | board.S_OVER)}", "0 1 2 4 8")
+}
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    if v.abs() > most {
+      most = v.abs();
+    }
+  }
+  most
+}
+
+function test_each_sound(): test.TestOutcome {
+  // Each sound is 160 ms or less, is not silence, is not too loud, and
+  // ends near nothing.
+  let bad = "";
+  for s in [board.S_SLIDE, board.S_MERGE, board.S_WON, board.S_OVER] {
+    let v = sound.samples(s, 3, 48000);
+    if v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1].abs() > 50 {
+      bad += " " + s.to_string();
+    }
+  }
+  test.assert_eq(bad, "")
+}
+
+// The count of the times that the samples go from below 0 to 0 or above.
+function crossings(samples: [i32]): i32 {
+  let n = 0;
+  for k in 1..samples.len() {
+    if samples[k - 1] < 0 && samples[k] >= 0 {
+      n += 1;
+    }
+  }
+  n
+}
+
+function test_merge_pitch(): test.TestOutcome {
+  // A merge of 6 powers more sounds one octave above.
+  let low = crossings(sound.samples(board.S_MERGE, 5, 48000));
+  let high = crossings(sound.samples(board.S_MERGE, 11, 48000));
+  test.assert_eq(f"{(high - low * 2).abs() <= 1} {sound.samples(64, 1, 48000).len()}", "true 0")
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 sound");
+  r = r.it("the sound of a move", test_pick);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("the pitch of a merge", test_merge_pitch);
+  r.finish()
+}

@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern 2048.
+[package]
+name = "twenty48"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.twenty48"
+label = "Fern 2048"
+icon = "icon.png"
+min_sdk = 26

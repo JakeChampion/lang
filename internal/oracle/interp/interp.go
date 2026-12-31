@@ -228,10 +228,12 @@ type Float struct {
 	Width int
 }
 
-// DynBox is a dyn value whose own form does not name its type.
+// DynBox is a dyn value whose own form does not name its type. Type is the
+// type of V, which binds the type parameters of a generic impl.
 type DynBox struct {
 	V        Value
 	TypeName string
+	Type     ast.Type
 }
 
 func (d DynBox) String() string { return d.V.String() }
@@ -6457,7 +6459,11 @@ func (i *Interp) Register(fn *ast.FuncDecl) {
 		delete(i.Builtins, fn.Name)
 	}
 	if fn.ImplTrait != "" && fn.MethodRecv != "" && fn.MethodSimpleName != "" {
-		i.traitMethods[fn.ImplTrait+"."+fn.MethodRecv+"."+fn.MethodSimpleName] = fn.Name
+		key := fn.ImplTrait + "." + fn.MethodRecv + "." + fn.MethodSimpleName
+		// A generic method serves each receiver, and an instance serves one.
+		if prev := i.Funcs[i.traitMethods[key]]; prev == nil || len(prev.TypeParams) == 0 {
+			i.traitMethods[key] = fn.Name
+		}
 		if fn.MethodSimpleName == "eq" && checker.SimpleTraitName(fn.ImplTrait) == "Eq" {
 			i.keyEqs[fn.MethodRecv] = fn.Name
 		}
@@ -6514,6 +6520,9 @@ func (i *Interp) CallByName(name string, args []Value) (Value, error) {
 type env struct {
 	parent *env
 	vars   []local
+	// types has the type of each type parameter of a generic function that is
+	// not made into an instance.
+	types map[string]ast.Type
 }
 
 type local struct {
@@ -6550,8 +6559,18 @@ func (b *binding) String() string { return b.value.String() }
 
 func newEnv(parent *env) *env { return &env{parent: parent} }
 
+func (e *env) typeArgs() map[string]ast.Type {
+	for cur := e; cur != nil; cur = cur.parent {
+		if cur.types != nil {
+			return cur.types
+		}
+	}
+	return nil
+}
+
 func (e *env) capture(names []ast.Param) *env {
 	out := newEnv(nil)
+	out.types = e.typeArgs()
 	if names != nil {
 		for _, param := range names {
 			if slot, ok := e.captureCell(param.Name); ok {
@@ -6702,6 +6721,11 @@ type result struct {
 }
 
 func (i *Interp) callFunc(fn *ast.FuncDecl, args []Value) (Value, error) {
+	return i.callGeneric(fn, nil, args)
+}
+
+// callGeneric calls fn with the types of its type parameters.
+func (i *Interp) callGeneric(fn *ast.FuncDecl, types map[string]ast.Type, args []Value) (Value, error) {
 	if len(args) != len(fn.Params) {
 		return nil, fmt.Errorf("%s: expected %d args, got %d", fn.Name, len(fn.Params), len(args))
 	}
@@ -6719,7 +6743,9 @@ func (i *Interp) callFunc(fn *ast.FuncDecl, args []Value) (Value, error) {
 		}
 	}
 	i.analyse(fn)
-	return i.runBody(newEnv(nil), fn, args)
+	e := newEnv(nil)
+	e.types = types
+	return i.runBody(e, fn, args)
 }
 
 // runBody runs the body of fn with args bound in e, the new scope of the call.
@@ -7616,16 +7642,25 @@ func (i *Interp) evalExpr(e ast.Expr, env *env) (Value, error) {
 	if !ok || dc.Concrete == "i32" {
 		return i.evalBare(e, env)
 	}
+	if dc.Concrete == "" {
+		dc.Type = checker.BindTypeParams(dc.Type, env.typeArgs())
+		dc.Concrete, _ = ast.ReceiverNamespace(dc.Type)
+	}
 	v, err := i.evalBare(e, env)
 	if err != nil {
 		return nil, err
 	}
 	switch v.(type) {
 	case Number, Array, Void, *Map, *Cell:
-		arrOwn(v)
-		return DynBox{V: v, TypeName: dc.Concrete}, nil
+	case *Enum:
+		if et, ok := dc.Type.(ast.EnumType); !ok || len(et.Args) == 0 {
+			return v, nil
+		}
+	default:
+		return v, nil
 	}
-	return v, nil
+	arrOwn(v)
+	return DynBox{V: v, TypeName: dc.Concrete, Type: checker.BindTypeParams(dc.Type, env.typeArgs())}, nil
 }
 
 // evalConstIndex reads one element of a const array that constfold
@@ -8296,10 +8331,10 @@ func (i *Interp) evalVariantLit(x *ast.StructLit, env *env) (Value, error) {
 }
 
 func (i *Interp) evalCall(c *ast.Call, env *env) (Value, error) {
-	if c.DynTrait == "" {
+	fa, ok := c.Callee.(*ast.FieldAccess)
+	if c.DynTrait == "" && !(ok && isBoundCall(c)) {
 		return i.evalCallOn(c, nil, env)
 	}
-	fa, ok := c.Callee.(*ast.FieldAccess)
 	if !ok {
 		return nil, fmt.Errorf("interp: dyn %s call without a field-access callee", c.DynTrait)
 	}
@@ -8307,15 +8342,52 @@ func (i *Interp) evalCall(c *ast.Call, env *env) (Value, error) {
 	if err != nil {
 		return nil, err
 	}
+	if isBoundCall(c) {
+		if _, boxed := receiver.(DynBox); !boxed {
+			t := checker.BindTypeParams(c.Method.Receiver, env.typeArgs())
+			if tn, ok := ast.ReceiverNamespace(t); ok {
+				receiver = DynBox{V: receiver, TypeName: tn, Type: t}
+			}
+		}
+	}
 	arrOwn(receiver)
 	defer arrDisown(receiver)
 	return i.evalCallOn(c, receiver, env)
 }
 
+// isBoundCall reports that c calls a method that a bound gives to a type
+// parameter.
+func isBoundCall(c *ast.Call) bool {
+	if c.DynTrait != "" || c.Method == nil {
+		return false
+	}
+	_, ok := c.Method.Receiver.(ast.ParamType)
+	return ok
+}
+
+// receiverTypes gives the type parameters of fn, a method of a generic impl,
+// the types that they have for the receiver type recv.
+func receiverTypes(fn *ast.FuncDecl, recv ast.Type) map[string]ast.Type {
+	if recv == nil || len(fn.TypeParams) == 0 || len(fn.Params) == 0 {
+		return nil
+	}
+	params := make(map[string]bool, len(fn.TypeParams))
+	for _, tp := range fn.TypeParams {
+		params[tp] = true
+	}
+	types := map[string]ast.Type{}
+	checker.UnifyImplType(fn.Params[0].Type, recv, params, types)
+	return types
+}
+
 // evalCallOn makes the call c. receiver is the receiver of a dyn call.
 func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error) {
 	var callee Value
-	if c.DynTrait != "" {
+	trait := c.DynTrait
+	if receiver != nil && trait == "" {
+		trait = c.Method.OwnerTrait
+	}
+	if trait != "" {
 		// The receiver decides the callee after the arguments.
 	} else if id, named := c.Callee.(*ast.Ident); named {
 		if !id.Builtin {
@@ -8381,17 +8453,17 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	if srcView != nil {
 		return builtinRawMemcpyFromView(i, args)
 	}
-	if c.DynTrait != "" {
+	if trait != "" {
 		fa, ok := c.Callee.(*ast.FieldAccess)
 		if !ok {
-			return nil, fmt.Errorf("interp: dyn %s call without a field-access callee", c.DynTrait)
+			return nil, fmt.Errorf("interp: dyn %s call without a field-access callee", trait)
 		}
 		recv := receiver
 		tn, ok := valueTypeName(recv)
 		if !ok {
-			return nil, fmt.Errorf("interp: cannot dispatch dyn %s.%s on a %T value", c.DynTrait, fa.Field, recv)
+			return nil, fmt.Errorf("interp: cannot dispatch dyn %s.%s on a %T value", trait, fa.Field, recv)
 		}
-		mangled, ok := i.traitMethods[c.DynTrait+"."+tn+"."+fa.Field]
+		mangled, ok := i.traitMethods[trait+"."+tn+"."+fa.Field]
 		if !ok {
 			mangled = "__method_" + tn + "_" + fa.Field
 		}
@@ -8400,9 +8472,13 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 			return b.Fn(i, callArgs)
 		}
 		if fn, ok := i.Funcs[mangled]; ok {
-			return i.callFunc(fn, callArgs)
+			var types map[string]ast.Type
+			if box, ok := recv.(DynBox); ok {
+				types = receiverTypes(fn, box.Type)
+			}
+			return i.callGeneric(fn, types, callArgs)
 		}
-		return nil, fmt.Errorf("interp: no impl of %s.%s for runtime type %s", c.DynTrait, fa.Field, tn)
+		return nil, fmt.Errorf("interp: no impl of %s.%s for runtime type %s", trait, fa.Field, tn)
 	}
 	if id, ok := c.Callee.(*ast.Ident); ok {
 		if ed, idx, ok := i.findVariantOn(id.Name, id.EnumName); ok {
@@ -8433,7 +8509,11 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 		}
 
 		if fn, ok := i.Funcs[id.Name]; ok {
-			return i.callFunc(fn, args)
+			var types map[string]ast.Type
+			if c.Method != nil && len(fn.TypeParams) > 0 {
+				types = receiverTypes(fn, checker.BindTypeParams(c.Method.Receiver, env.typeArgs()))
+			}
+			return i.callGeneric(fn, types, args)
 		}
 		return nil, fmt.Errorf("undefined function %q", id.Name)
 	}

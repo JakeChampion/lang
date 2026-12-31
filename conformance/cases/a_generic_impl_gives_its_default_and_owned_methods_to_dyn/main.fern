@@ -1,0 +1,74 @@
+// A dyn value of a generic impl has the default methods and the methods that consume an operand.
+
+trait Base {
+  function (self: Self) id(): i32;
+  function (self: Self) twice(): i32 {
+    self.id() * 2
+  }
+}
+
+trait Sink[T] {
+  function (self: Self) take(own v: T): T;
+}
+
+impl[T] Base for T[] {
+  function (self: T[]) id(): i32 {
+    self.len()
+  }
+}
+
+impl[T] Base for Option[T] {
+  function (self: Option[T]) id(): i32 {
+    match self { Some(_) => 1, None => 0 }
+  }
+  function (self: Option[T]) twice(): i32 {
+    50
+  }
+}
+
+impl[A, B] Sink[string[]] for (A, B) {
+  function (self: (A, B)) take(own v: string[]): string[] {
+    v.append("t")
+  }
+}
+
+impl[T] Sink[string[]] for Option[T] {
+  function (self: Option[T]) take(own v: string[]): string[] {
+    v.append("o")
+  }
+}
+
+function name(x: str): str {
+  x
+}
+
+struct H { items: dyn Base[] }
+
+function pick(b: bool): dyn Base {
+  if b {
+    return [1, 2];
+  }
+  Some("a" + "b")
+}
+
+function main(): i32 {
+  let ds: dyn Sink[string[]][] = [(1, "x"), Some(2)];
+  let acc: string[] = ["s" + "t"];
+  for d in ds {
+    acc = d.take(acc);
+  }
+  for a in acc {
+    print(a);
+  }
+  let h = H { items: [[1], ["a" + "b", "c"], pick(true), pick(false), Some([1])] };
+  for it in h.items {
+    print(it.id().to_string() + " " + it.twice().to_string());
+  }
+  let f = (d: dyn Base): i32 => d.twice();
+  print(f([1, 2, 3]).to_string());
+  let m: Option[dyn Base] = Some([1.5]);
+  if let Some(q) = m {
+    print(q.id().to_string());
+  }
+  0
+}

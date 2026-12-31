@@ -10,6 +10,16 @@ import "std/deflate/zlib" as zd;
 import "./layout";
 import "./zopfli";
 
+// The number of the strategy in zlib.
+function strategy_digit(s: zd.Strategy): string {
+  match s {
+    zd.Default => "0",
+    zd.Filtered => "1",
+    zd.HuffmanOnly => "2",
+    zd.Rle => "3",
+  }
+}
+
 // The options that a parse sets, in a short form.
 // One branch for each option that the tests read.
 // fern-lint: allow cyclomatic-complexity
@@ -17,10 +27,10 @@ function describe(p: gz.Parsed): string {
   match p {
     gz.Run(o) => {
       let flags = "";
-      if o.decode == 1 {
+      if o.task == gz.Decompress {
         flags += "d";
       }
-      if o.decode == 2 {
+      if o.task == gz.Test {
         flags += "t";
       }
       if o.pipeout {
@@ -51,7 +61,7 @@ function describe(p: gz.Parsed): string {
         Some(c) => " C=" + c,
         None => "",
       };
-      return flags + " " + o.level.to_string() + " s" + o.strategy.to_string() + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
+      return flags + " " + o.level.to_string() + " s" + strategy_digit(o.strategy) + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
     },
     gz.Abort(why, verbosity) => {
       return "abort(" + verbosity.to_string() + "): " + why;
@@ -291,16 +301,16 @@ function small(): u8[] {
 }
 
 // One deflate stream over all of `data` with a single call, as zlib.
-function one_call(data: u8[], level: i32, strategy: i32): string {
+function one_call(data: u8[], level: i32, strategy: zd.Strategy): string {
   let z = zd.input(zd.start(zd.new(), level, strategy), data, 0, data.len());
-  z = zd.deflate(zd.Z { ...z, avail: 1000000 }, zd.FINISH);
+  z = zd.deflate(zd.Z { ...z, avail: 1000000 }, zd.Finish);
   let (_, out) = zd.take(z);
   out.len().to_string() + " " + crc32.of(out).to_string()
 }
 
 function test_zlib(): test.TestOutcome {
   let data = small();
-  let got = [one_call(data, 0, 0), one_call(data, 1, 0), one_call(data, 4, 0), one_call(data, 6, 0), one_call(data, 9, 0), one_call(data, 6, 2), one_call(data, 6, 3)];
+  let got = [one_call(data, 0, zd.Default), one_call(data, 1, zd.Default), one_call(data, 4, zd.Default), one_call(data, 6, zd.Default), one_call(data, 9, zd.Default), one_call(data, 6, zd.HuffmanOnly), one_call(data, 6, zd.Rle)];
   test.assert_eq_array(got, ["1909 1749224895", "335 2570042756", "333 1343962562", "332 1443887543", "332 1443887543", "1735 2049622567", "1735 2049622567"])
 }
 
@@ -315,7 +325,7 @@ function large(): u8[] {
   out
 }
 
-function settings(level: i32, strategy: i32, block: i32, rsync: bool, setdict: bool): layout.Settings {
+function settings(level: i32, strategy: zd.Strategy, block: i32, rsync: bool, setdict: bool): layout.Settings {
   let zopts = zopfli.Options { iterations: 15, blocksplitting: true, maxblocks: 15 };
   layout.Settings { level: level, strategy: strategy, block: block * 1024, rsync: rsync, setdict: setdict, zopts: zopts }
 }
@@ -326,12 +336,12 @@ function summary(out: u8[]): string {
 
 function test_layout(): test.TestOutcome {
   let data = large();
-  let s6 = settings(6, 0, 128, false, true);
-  let rs = settings(6, 0, 128, true, true);
-  let ind = settings(6, 0, 128, false, false);
-  let fast = settings(1, 0, 128, false, true);
-  let b32 = settings(6, 0, 32, false, true);
-  let stored = settings(0, 0, 128, false, true);
+  let s6 = settings(6, zd.Default, 128, false, true);
+  let rs = settings(6, zd.Default, 128, true, true);
+  let ind = settings(6, zd.Default, 128, false, false);
+  let fast = settings(1, zd.Default, 128, false, true);
+  let b32 = settings(6, zd.Default, 32, false, true);
+  let stored = settings(0, zd.Default, 128, false, true);
   let got = [
     summary(layout.single(s6, data)),
     summary(layout.parallel(s6, data, layout.jobs(s6, data), 3)),
@@ -381,7 +391,7 @@ function zopfli_summary(o: zopfli.Options, data: u8[], instart: i32, final: bool
 // the cost window after a prefix of one-byte and multi-byte transitions.
 function test_optimal_window(): test.TestOutcome {
   let got: string[] = [];
-  let z = settings(11, 0, 128, false, true);
+  let z = settings(11, zd.Default, 128, false, true);
   for n in [511, 512, 513, 1025, 4097] {
     let data = __alloc_u8(n);
     for j in 0..n {
@@ -407,7 +417,7 @@ function test_optimal_distances(): test.TestOutcome {
     tail = tail.with(i, 255u8);
   }
   let got: string[] = [];
-  let z = settings(11, 0, 128, false, true);
+  let z = settings(11, zd.Default, 128, false, true);
   for distance in [257, 16385, 32767] {
     let data = array.slice(prefix, 0, distance).concat(match_bytes).concat(match_bytes).concat(match_bytes).concat(tail);
     got = got.append(summary(layout.single(z, data)));
@@ -432,7 +442,7 @@ function test_split_histograms(): test.TestOutcome {
       data = data.append(region as u8);
     }
   }
-  let z = settings(11, 0, 128, false, true);
+  let z = settings(11, zd.Default, 128, false, true);
   test.assert_eq(summary(layout.single(z, data)), "12559 939220461")
 }
 
@@ -440,9 +450,9 @@ function test_split_histograms(): test.TestOutcome {
 // wrap, and another long run. Compare serial and 32 KiB block layouts.
 function test_match_chain_wrap(): test.TestOutcome {
   let data = __alloc_u8(131073).with(65536, 113u8);
-  let serial = settings(11, 0, 128, false, true);
-  let carry = settings(11, 0, 32, false, true);
-  let independent = settings(11, 0, 32, false, false);
+  let serial = settings(11, zd.Default, 128, false, true);
+  let carry = settings(11, zd.Default, 32, false, true);
+  let independent = settings(11, zd.Default, 32, false, false);
   test.assert_eq_array(
     [
       summary(layout.single(serial, data)),
@@ -461,9 +471,9 @@ function test_zopfli(): test.TestOutcome {
   let o = zopfli.Options { iterations: 15, blocksplitting: true, maxblocks: 15 };
   let few = zopfli.Options { iterations: 5, blocksplitting: true, maxblocks: 3 };
   let (small, bits) = zopfli.deflate_part(o, hello, 0, hello.len(), true);
-  let z = settings(11, 0, 32, false, true);
-  let zr = settings(11, 0, 32, true, true);
-  let zi = settings(11, 0, 32, false, false);
+  let z = settings(11, zd.Default, 32, false, true);
+  let zr = settings(11, zd.Default, 32, true, true);
+  let zi = settings(11, zd.Default, 32, false, false);
   let got = [
     hex.encode(small) + " " + bits.to_string(),
     zopfli_summary(o, data, 0, true),

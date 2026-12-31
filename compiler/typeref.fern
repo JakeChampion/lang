@@ -517,7 +517,7 @@ pub function tp_index(name: string, tparams: string[]): i32 {
 // The array of `elem`, the opposite of `elem_spelling`. A function type
 // needs parentheses, or the array would be its result.
 pub function array_of_spelling(elem: string): string {
-  if parse_type_ref(elem).is_fn {
+  if util.contains(elem, "=>") && parse_type_ref(elem).is_fn {
     return "(" + elem + ")[]";
   }
   elem + "[]"
@@ -782,6 +782,17 @@ function erase_str_names(ty: string): string {
     return ty;
   }
   out + slice_unchecked(ty, start, ty.len())
+}
+
+pub function receiver_namespace(receiver: string): string {
+  let r = parse_type_ref(receiver);
+  if r.array_depth > 0 {
+    return "Array";
+  }
+  if r.is_view {
+    return "slice";
+  }
+  receiver_base(receiver)
 }
 
 pub function receiver_base(receiver: string): string {

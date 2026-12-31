@@ -1894,10 +1894,8 @@ function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): st
     }
     return "dyn narrowing type";
   }
-  if let typeinfo.TypeStruct(r) = result {
-    if r.args.len() == 0 && r.name == ins.str {
-      return "";
-    }
+  if typeinfo.is_record(result) && type_key(result) == ins.str {
+    return "";
   }
   if let typeinfo.TypeUnion(u) = result {
     if u.name == ins.str {
@@ -5606,10 +5604,8 @@ function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
 }
 
 function shape_name(f: Func, c: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(r) = c {
-    if r.args.len() == 0 {
-      return r.name;
-    }
+  if let typeinfo.TypeStruct(_) = c {
+    return type_key(c);
   }
   if let typeinfo.TypeUnion(u) = c {
     let at = semrecords.find_enum(f.enums, c);

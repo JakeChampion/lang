@@ -1,0 +1,89 @@
+// A function type is the type argument of a generic struct or enum. The value
+// can be a local function, an element of an array or a captured variable.
+
+import "core/map";
+
+struct Box[T] {
+  v: T,
+}
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+enum Slot[T] {
+  Full(T),
+  Empty,
+}
+
+function from_box(b: Box[() => i32]): () => i32 {
+  (): i32 => {
+    let f = b.v;
+    f()
+  }
+}
+
+function from_slot(s: Slot[() => i32]): () => i32 {
+  (): i32 => {
+    match s {
+      Full(f) => {
+        return f();
+      },
+      Empty => {
+        return 0;
+      }
+    }
+  }
+}
+
+function from_maker(make: () => Box[(i32, string) => string]): () => string {
+  (): string => make().v(2, "z")
+}
+
+function from_pairs(ps: (Box[() => i32], i32)[]): () => i32 {
+  (): i32 => {
+    let (b, n) = ps[0];
+    b.v() + n
+  }
+}
+
+function boxed(f: () => i32): i32 {
+  let b = Box { v: f };
+  b.v()
+}
+
+function main(): i32 {
+  let one = (): i32 => 1;
+  let k = 4;
+  let plus = (n: i32): i32 => n + k;
+  let join = (n: i32, s: string): string => s + n.to_string();
+  print(from_box(Box { v: one })().to_string());
+  print(from_slot(Full(one))().to_string());
+  print(from_maker((): Box[(i32, string) => string] => Box { v: join })());
+  print(from_pairs([(Box { v: one }, 5)])().to_string());
+  print(boxed((): i32 => plus(3)).to_string());
+
+  let b = Box { v: plus };
+  print(b.v(1).to_string());
+  let nested = Box { v: Box { v: one } };
+  print(nested.v.v().to_string());
+  let p = Pair { a: Full(plus), b: [one] };
+  if let Full(f) = p.a {
+    print(f(2).to_string());
+  }
+  print(p.b[0]().to_string());
+
+  let fs = [(): i32 => 7, one];
+  let first = Box { v: fs[0] };
+  let all = Box { v: fs };
+  print((first.v() + all.v[1]()).to_string());
+  for f in fs {
+    let each = Box { v: f };
+    print(each.v().to_string());
+  }
+  let m: Map[string, () => i32] = Map { "a": one };
+  let values = Box { v: m.values() };
+  print(values.v[0]().to_string());
+  0
+}
