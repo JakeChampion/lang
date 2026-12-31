@@ -161,6 +161,15 @@ class EmulatorTest(unittest.TestCase):
             emulator.finish()
 
 
+class MediaIdTest(unittest.TestCase):
+    def test_one_row(self):
+        self.assertEqual(emulator.media_id("Row: 0 _id=57\n"), "57")
+
+    def test_no_row_and_two_rows(self):
+        self.assertIsNone(emulator.media_id("No result found.\n"))
+        self.assertIsNone(emulator.media_id("Row: 0 _id=57\nRow: 1 _id=58\n"))
+
+
 class TouchedPackageTest(unittest.TestCase):
     BAR = "      0: name='a1 StatusBar', id=1, displayId=0, inputConfig=NOT_FOCUSABLE, alpha=1.00\n"
     PICKER = "      1: name='b2 com.android.documentsui/com.android.documentsui.picker.PickActivity', id=2, displayId=0, inputConfig=%s, alpha=1.00\n"
