@@ -49,9 +49,10 @@ import "std/platform";
 import "std/serve";
 
 function users_show(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  use req <- accesslog.logged(req, plat);
-  let id: string = params.param("id")?;
-  return Ok(http.ok("user " + id));
+  accesslog.logged(req, plat, (req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => {
+    let id: string = params.param("id")?;
+    return Ok(http.ok("user " + id));
+  })
 }
 
 function main(): i32 {

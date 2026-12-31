@@ -252,7 +252,7 @@ function main(): i32 {
 	{"braceless-for-refused", "function main(): i32 { let s = 0; for i in 0..5 s = s + i; return s; }", 254},
 	{"chained-assign-2", "function main(): i32 { let x = 0; let y = 0; x = y = 20; return x + y; }", 40},
 	{"chained-assign-3", "function main(): i32 { let x = 0; let y = 0; let z = 0; x = y = z = 14; return x + y + z; }", 42},
-	{"use-monadic-bind", "function apply(n: i32, cb: (i32) => i32): i32 { return cb(n); } function main(): i32 { use r <- apply(41); return r + 1; }", 42},
+	{"callback-bind", "function apply(n: i32, cb: (i32) => i32): i32 { return cb(n); } function main(): i32 { return apply(41, (r: i32) => { return r + 1; }); }", 42},
 	{"cast-u8-wrap", "function main(): i32 { let x = 255; return ((x + 1) as u8) as i32; }", 0},
 	{"cast-u8-inrange", "function main(): i32 { let x = 200; return (x as u8) as i32; }", 200},
 

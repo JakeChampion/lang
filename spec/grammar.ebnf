@@ -184,7 +184,7 @@ Stmt        = Block
             | ForStmt
             | MatchStmt
             | LetStmt
-            | UseStmt
+            | ConstDecl
             | ReturnStmt
             | BreakStmt
             | ContinueStmt
@@ -264,9 +264,6 @@ QualifiedPatternName
 LetNoSemi   = 'let' BindPattern '=' Expr
             | 'let' IDENT [ ':' Type ] '=' Expr
             ;
-
-# Callback-flattening bind. `<-` lexes as two punctuation tokens.
-UseStmt     = 'use' IDENT [ ':' Type ] '<' '-' Expr ';' ;
 
 ReturnStmt  = 'return' [ Expr ] ';' ;
 BreakStmt   = 'break' [ IDENT ] ';' ;
@@ -494,5 +491,5 @@ ArrayLit    = '[' [ Expr { ',' Expr } [ ',' ] ] ']' ;
 MapLit      = 'Map' '{' [ MapEntry { ',' MapEntry } [ ',' ] ] '}' ;
 MapEntry    = Expr ':' Expr ;
 StructLit   = QualName [ TypeArgs ] '{' [ LitField { ',' LitField } [ ',' ] ] '}' ;
-LitField    = '...' Expr | IDENT ':' Expr ;
+LitField    = ( '..' | '...' ) Expr | IDENT ':' Expr ;
 Name        = QualName | '_' ;

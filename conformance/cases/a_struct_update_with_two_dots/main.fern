@@ -1,0 +1,14 @@
+struct P { x: i32, y: i32, name: string }
+
+function moved(p: P, by: i32): P {
+  P { ..p, x: p.x + by }
+}
+
+function main(): i32 {
+  let p = moved(P { x: 1, y: 2, name: "a" }, 10);
+  let q = P { ..moved(p, 1) };
+  let r = match q {
+    P { x, .. } => P { ..q, y: x },
+  };
+  r.x + r.y + r.name.len()
+}

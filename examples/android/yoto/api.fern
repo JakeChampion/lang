@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/f64";
 import "std/fetch";
 import "std/base64";
@@ -773,7 +774,7 @@ function myo_transcode(token: string, upload: string): Result[json.JsonValue, Fa
 }
 
 function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue, Failure] {
-  let Ok(info) = stat(audio.path) else {
+  let Ok(info) = filesystem.metadata(audio.path) else {
     return Err(failure("Could not read " + audio.title + "."));
   };
   if info.size <= 0i64 || info.size > MAX_CHAPTER_BYTES {

@@ -670,34 +670,6 @@ function main(): i32 { let d: dyn Named = Sq { s: 3 }; return doubled(d); }`
 	}
 }
 
-func TestUseCallbackReturnsWhatTheSlotReturns(t *testing.T) {
-	src := `trait Shape { function (self: Self) area(): i32; }
-struct Sq { s: i32 }
-impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
-function mk(n: i32, k: (i32) => dyn Shape): i32 { return k(n).area(); }
-function a(): i32 {
-    use v <- mk(3);
-    return Sq { s: v };
-}
-function main(): i32 { return a(); }`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("expected no error, got: %v", err)
-	}
-	wrong := `function mk(n: i32, k: (i32) => string): i32 { return k(n).len(); }
-function a(): i32 {
-    use v <- mk(3);
-    return v + 1;
-}
-function main(): i32 { return a(); }`
-	err := checkSource(t, wrong)
-	if err == nil {
-		t.Fatalf("want E002 for an i32 returned where the slot returns string, got none")
-	}
-	if code := firstErrCode(err); code != "E002" {
-		t.Errorf("code = %q, want E002: %v", code, err)
-	}
-}
-
 func TestBinaryOperandErrorNoCascade(t *testing.T) {
 	check := func(src string) (errCount, nilFmt int) {
 		err := checkSource(t, src)
@@ -2732,22 +2704,6 @@ function main(): i32 { empty(); return 0; }`
 	}
 }
 
-func TestUseWithoutAnnotationDoesNotPanicFormatting(t *testing.T) {
-	src := `function withResource(cb: () => i32): i32 { return cb(); }
-function g(): i32 { use x <- withResource(); return 0; }
-function main(): i32 { return g(); }`
-	err := checkSource(t, src)
-	if err == nil {
-		t.Fatal("expected a `use` inference error, got nil")
-	}
-	if strings.Contains(err.Error(), "PANIC") {
-		t.Errorf("diagnostic formatting panicked: %q", err.Error())
-	}
-	if !strings.Contains(err.Error(), "use:") {
-		t.Errorf("error %q does not look like the expected E032 use diagnostic", err.Error())
-	}
-}
-
 func TestUnimportedStdlibMethodIsRejected(t *testing.T) {
 	err := checkSource(t, `function main(): i32 {
     let xs: string[] = "a,b,c".split(",");
@@ -4675,52 +4631,6 @@ func TestGenericEnumArityChecked(t *testing.T) {
 		}`
 	if err := checkSource(t, src); err == nil {
 		t.Error("expected arity error: Pair has 2 type params, 1 supplied")
-	}
-}
-
-func TestUseInfersBindingTypeFromGenericCallee(t *testing.T) {
-	src := `function each[T](items: T[], cb: (T) => i32): i32 {
-    return cb(items[0]);
-}
-function main(): i32 {
-    let nums: i32[] = [10, 20, 30];
-    use n <- each(nums);
-    return n + 1;
-}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("expected generic-callee inference to succeed, got: %v", err)
-	}
-}
-
-func TestUseInfersFromEnumPayloadGeneric(t *testing.T) {
-	src := `function try_opt[T](opt: Option[T], cb: (T) => i32): i32 {
-    if let Some(v) = opt { return cb(v); }
-    return 0;
-}
-function main(): i32 {
-    let x: Option[i32] = Some(7);
-    use n <- try_opt(x);
-    return n + 1;
-}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("expected Option[T] inference to succeed, got: %v", err)
-	}
-}
-
-func TestUseRejectsUninferableGenericCallee(t *testing.T) {
-	src := `function mystery[T](cb: (T) => i32): i32 {
-    return 0;
-}
-function main(): i32 {
-    use n <- mystery();
-    return n;
-}`
-	err := checkSource(t, src)
-	if err == nil {
-		t.Fatal("expected error for uninferable T")
-	}
-	if !strings.Contains(err.Error(), "could not infer") {
-		t.Errorf("expected 'could not infer' error, got: %v", err)
 	}
 }
 
@@ -8830,35 +8740,6 @@ function inc(x: i32): i32 { return x + 1; }
 	if err := checkSource(t, plainID+`function apply(v: i32, id: (i32) => i32): i32 { return id(v); }
 function main(): i32 { return apply(7, inc); }`); err != nil {
 		t.Errorf("non-generic control regressed: %v", err)
-	}
-}
-
-func TestCheckValueBindingShadowsUseClauseCallee(t *testing.T) {
-	const mods = `function withRes(cb: (i32) => i32): i32 { return cb(4); }
-function taker(f: (string) => i32): i32 { return f("hi"); }
-`
-	if err := checkSource(t, mods+`function g(): i32 {
-	let withRes = taker;
-	use x <- withRes();
-	if (x == "hi") { return 21; }
-	return 0;
-}
-function main(): i32 { return g(); }`); err != nil {
-		t.Errorf("a `use` source call must resolve to the shadowing binding: %v", err)
-	}
-
-	if err := checkSource(t, mods+`function run(withRes: ((string) => i32) => i32): i32 {
-	use x <- withRes();
-	if (x == "hi") { return 21; }
-	return 0;
-}
-function main(): i32 { return run(taker); }`); err != nil {
-		t.Errorf("a fn-typed param must shadow the `use` source callee: %v", err)
-	}
-
-	if err := checkSource(t, mods+`function g(): i32 { use x <- withRes(); return x + 1; }
-function main(): i32 { return g(); }`); err != nil {
-		t.Errorf("unshadowed `use` regressed: %v", err)
 	}
 }
 

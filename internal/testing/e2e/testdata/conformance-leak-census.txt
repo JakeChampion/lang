@@ -57,6 +57,7 @@ a_composite_part_that_a_step_adds_follows_the_use 0
 a_composite_payload_binding_follows_its_enum_local   0
 a_concrete_receiver_fits_its_own_instance            0
 a_const_can_hold_enum_variants                       0
+a_const_in_a_body                                    0
 a_const_in_a_tuple_or_payload_pattern_matches_its_value 0
 a_constructor_branch_takes_the_width_of_a_wide_literal 0
 a_constructor_payload_in_a_value_branch_settles_at_its_first_use 0
@@ -299,6 +300,7 @@ a_struct_pattern_is_a_tuple_element 0
 a_struct_pattern_matches_an_instance_of_a_generic_struct 0
 a_struct_payload_follows_its_enum_local              0
 a_struct_update_follows_its_base                     0
+a_struct_update_with_two_dots                        0
 a_three_trait_bound_in_an_imported_module            0
 a_trailing_statement_is_not_a_value                  0
 a_trait_function_with_no_receiver_on_an_array_or_a_tuple 0
@@ -1982,10 +1984,6 @@ unsafe_block_holds_a_match_in_an_arm                 0
 unsafe_value_block                                   0
 url_codec                                            0
 url_roundtrip                                        0
-use_callback_bind                                    0
-use_callback_result                                  0
-use_callback_tail                                    0
-use_callback_widens                                  0
 user_enum_mixed                                      0
 user_enum_payloaded_then_payloadless                 0
 user_enum_payloadless                                0

@@ -809,7 +809,7 @@ function test_folder_server(): test.TestOutcome {
   };
   let reads = ask("GET", "/tok/in.txt", false) + " " + ask("GET", "/tok/../secret.txt", false) + " " + ask("GET", "/tok/sub/../../secret.txt", false) + " " + ask("GET", "/tok/sub/%2e%2e/%2e%2e/secret.txt", false) + " " + ask("GET", "/other/in.txt", false);
   let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
-  let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + stat(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
+  let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + filesystem.metadata(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
   let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
   let removed = remove_dir_all(dir);
   all([
@@ -835,7 +835,7 @@ function test_folder_server_dav(): test.TestOutcome {
   let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
   let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
   let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
-  let kept = stat(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
+  let kept = filesystem.metadata(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
   let removed = remove_dir_all(dir);
   all([
     test.assert_eq(made, true),

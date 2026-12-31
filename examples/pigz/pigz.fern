@@ -1268,7 +1268,7 @@ function finish(r0: Run, src: Source, h: gz.Header, outf: string): Result[Run, g
 // copymeta(): the mode, the owner and the times of a regular file `from`,
 // on `to`, as well as the system allows.
 function copymeta(from: string, to: string): () {
-  let Ok(st) = stat(from) else {
+  let Ok(st) = filesystem.metadata(from) else {
     return;
   };
   if (st.mode & S_IFMT) != S_IFREG {

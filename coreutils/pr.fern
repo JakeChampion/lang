@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/string";
 import "std/io_buffered";
@@ -1050,7 +1051,7 @@ function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, i
   }
   let mt = 0 as i64;
   let ns = 0 as i64;
-  match stat(name) {
+  match filesystem.metadata(name) {
     Ok(st) => {
       mt = st.mtime;
       ns = st.mtime_nsec;

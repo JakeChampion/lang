@@ -318,7 +318,7 @@ A local cell that borrows its content now cannot leave the function (`lu_cell_es
 A cell borrows when `cell_new`, `set` or `replace` gave it a value that is not given for good (`lu_content_given`).
 A value is given for good when it is owned or comes from the content of the same cell.
 Each read of such a cell is an `E109`, but not the receiver of `get`, `set` or `replace`.
-A lambda that reads the cell is an `E109`, and the continuation of a `use` is a lambda.
+A lambda that reads the cell is an `E109`.
 A `cell_new` that no local and no result gets needs a value that is given for good.
 A result has the loans of the parameters, so a cell from a call that borrows is a cell that borrows.
 

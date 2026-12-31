@@ -104,7 +104,7 @@ function snapshot(dir: string): Entry[] {
     Ok(names) => {
       for i in 0..names.len() {
         let path = dir + "/" + names[i];
-        match stat(path) {
+        match filesystem.metadata(path) {
           Err(e) => {},
           Ok(st) => {
             if !st.is_dir {

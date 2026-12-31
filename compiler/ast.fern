@@ -54,7 +54,7 @@ pub function range_call_name(iter: Expr): string {
   ""
 }
 
-pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
+pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
 
@@ -955,7 +955,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
   v.destr.binds.len() > 0
@@ -1212,8 +1212,6 @@ pub const ORIGIN_ARR_COMP: string = "arr_comp";
 pub const ORIGIN_MAP_COMP: string = "map_comp";
 
 pub const ORIGIN_IIFE_SCOPED: string = "iife_scoped";
-
-pub const ORIGIN_USE: string = "use";
 
 pub function is_value_block(c: ExprCall): bool {
   if c.args.len() != 0 {

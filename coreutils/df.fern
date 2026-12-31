@@ -575,7 +575,7 @@ function list_all(c: Conf): Row[] {
     }
     let key = 0 as i64;
     let known = false;
-    match stat(m.target) {
+    match filesystem.metadata(m.target) {
       Ok(st) => {
         key = st.dev;
         known = true;
@@ -686,7 +686,7 @@ function prefer_operand_mount(mounts: MountEntry[], best: i32, m: MountEntry): b
 }
 
 function mount_has_device(m: MountEntry, devno: i64): bool {
-  match stat(m.target) {
+  match filesystem.metadata(m.target) {
     Ok(st) => {
       return st.dev == devno;
     },
@@ -761,7 +761,7 @@ function list_operands(c: Conf, names: string[]): (Row[], bool) {
     let mode = 0 as u32;
     let devno = 0 as i64;
     let have = false;
-    match stat(name) {
+    match filesystem.metadata(name) {
       Ok(st) => {
         mode = st.mode;
         devno = st.dev;

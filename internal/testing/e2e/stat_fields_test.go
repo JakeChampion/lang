@@ -43,8 +43,9 @@ func statFieldsNativeSource(t *testing.T, file, link, other string, euid, egid i
 	bt, btn := hostBirth(t, file)
 	dev, _ := hostDevs(t, file)
 	_, nullRdev := hostDevs(t, "/dev/null")
-	return fmt.Sprintf(`function st(p: string): FileStat {
-    match (stat(p)) {
+	return fmt.Sprintf(`import "std/filesystem";
+function st(p: string): FileStat {
+    match (filesystem.metadata(p)) {
         Ok(s) => { return s; },
         Err(e) => { return FileStat { is_file: false, is_dir: false, size: 0 as i64,
             mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32,
@@ -162,8 +163,9 @@ func TestInterpStatFields(t *testing.T) {
 }
 
 func statFieldsWasmSource() string {
-	return fmt.Sprintf(`function main(): i32 {
-    match (stat("probe.txt")) {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.metadata("probe.txt")) {
         Ok(f) => {
             if (!f.is_file) { return 1; }
             if (f.size != (5 as i64)) { return 2; }

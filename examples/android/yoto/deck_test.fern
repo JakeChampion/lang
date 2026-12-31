@@ -1879,7 +1879,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   let duplicate = api.LocalAudio { ...source, path: copy, title: "Second", temporary: true };
   let stale = api.LocalAudio { ...duplicate, path: late };
   model = deck.update(model, deck.AudioImported(canceled, [stale], ""));
-  if stat(late).is_ok() || !model.tools_page.importing {
+  if filesystem.metadata(late).is_ok() || !model.tools_page.importing {
     return test.fail("discard stale imports and keep the current request active");
   }
   model = deck.update(model, deck.AudioImported(active, [source, duplicate], ""));
@@ -1888,7 +1888,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
     return test.fail("add two chapters in order to the current playlist");
   }
   model = deck.update(deck.update(model, deck.DropChapter(1)), deck.DropChapter(0));
-  test.assert_eq(stat(copy).is_err() && stat(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true)
+  test.assert_eq(filesystem.metadata(copy).is_err() && filesystem.metadata(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true)
 }
 
 function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {

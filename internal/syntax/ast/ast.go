@@ -1757,6 +1757,7 @@ type Var struct {
 	Type         Type
 	Init         Expr
 	WasAnnotated bool
+	Const        bool
 }
 
 type Destructure struct {
@@ -2247,7 +2248,6 @@ type FuncDecl struct {
 	InlineHint               InlineHint
 	IsSynthesisedHandlerMain bool
 	Captures                 []Param
-	UseSource                *Call
 	SourceModule             string
 	SourceFile               string
 	DeclName                 string

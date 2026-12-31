@@ -16,11 +16,7 @@ function maybe_plus2(n: i32, cb: (i32) => Option[i32]): Option[i32] {
 }
 
 function chain(start: i32): Option[i32] {
-  use a <- maybe_double(start);
-  use b <- maybe_double(a);
-  use c <- maybe_double(b);
-  use d <- maybe_plus2(c);
-  Some(d)
+  maybe_double(start, (a: i32) => maybe_double(a, (b: i32) => maybe_double(b, (c: i32) => maybe_plus2(c, (d: i32) => Some(d)))))
 }
 
 function main(): i32 {

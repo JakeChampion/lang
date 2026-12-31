@@ -72,7 +72,8 @@ function token_text(toks: lexer.Token[], i: i32): string {
 // Whether the brace at `i` opens the fields of a struct literal: a spread, or
 // a name and a colon. A label also has a colon, and a loop follows it.
 function opens_literal(toks: lexer.Token[], i: i32): bool {
-  if token_text(toks, i + 1) == "..." {
+  let first = token_text(toks, i + 1);
+  if first == "..." || first == ".." && token_text(toks, i + 2) != "}" {
     return true;
   }
   let next = token_text(toks, i + 3);

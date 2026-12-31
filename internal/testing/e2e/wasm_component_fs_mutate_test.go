@@ -95,8 +95,9 @@ func TestCmdLangComponentStatOnly(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	srcPath := filepath.Join(dir, "st.fern")
-	src := []byte(`function main(): i32 {
-    match (stat("s.txt")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.metadata("s.txt")) {
         Err(e) => { return 1; },
         Ok(fs) => {
             if (!fs.is_file) { return 1; }
@@ -104,11 +105,11 @@ func TestCmdLangComponentStatOnly(t *testing.T) {
             if (fs.size != 5) { return 1; }
         }
     }
-    match (stat("sub")) {
+    match (filesystem.metadata("sub")) {
         Err(e) => { return 1; },
         Ok(fs) => { if (fs.is_file) { return 1; } if (!fs.is_dir) { return 1; } }
     }
-    match (stat("nope")) { Ok(fs) => { return 1; }, Err(e) => {} }
+    match (filesystem.metadata("nope")) { Ok(fs) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {
@@ -217,7 +218,7 @@ function main(): i32 {
         Ok(names) => { if (names.len() != 1) { return 1; } }
     }
     match (remove_dir_all(d)) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (stat(d)) { Ok(fs) => { return 1; }, Err(e) => {} }
+    match (filesystem.metadata(d)) { Ok(fs) => { return 1; }, Err(e) => {} }
     match (remove_dir_all(d)) { Err(e) => { return 1; }, Ok(_) => {} }
     return 0;
 }`)

@@ -386,7 +386,7 @@ function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
   if u.server < 0 || u.server >= saved.len() {
     return Err("The server of the file is not saved.");
   }
-  let size = match stat(u.copy) {
+  let size = match filesystem.metadata(u.copy) {
     Ok(st) => st.size,
     Err(_) => {
       return Err("The file is not in the cache.");
