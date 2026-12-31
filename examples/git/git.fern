@@ -1109,7 +1109,7 @@ function listing_packs(s: store.Store, loose: [string]): i32[] {
   let times: i64[] = [];
   let order: i32[] = [];
   for i in 0..s.packs.len() {
-    let time = match stat(s.packs[i].path) { Ok(st) => st.mtime, Err(_) => 0i64 };
+    let time = match filesystem.metadata(s.packs[i].path) { Ok(st) => st.mtime, Err(_) => 0i64 };
     times = times.append(time);
     if !s.multi_packs.contains(i) {
       order = order.append(i);
@@ -1669,7 +1669,7 @@ function path_exists(r: refs.Repo, arg: string): bool {
     }
     path = objects.part(arg, 2, arg.len());
   }
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(_) => true,
     Err(_) => false,
   }
@@ -5494,7 +5494,7 @@ function commit_graph(r: refs.Repo, s: store.Store): commitgraph.Graph {
   if !r.config.flag("core.commitgraph", true) || s.shallow_info().present {
     return commitgraph.none();
   }
-  if let Ok(_) = stat(r.common + "/info/grafts") {
+  if let Ok(_) = filesystem.metadata(r.common + "/info/grafts") {
     return commitgraph.none();
   }
   for e in refs.all_refs(r) {
@@ -6343,7 +6343,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
     let Ok(pack_path) = derived(checked_name, "idx", "pack") else {
       return fatal("Cannot open existing pack file '" + checked_name + "'");
     };
-    if let Err(_) = stat(pack_path) {
+    if let Err(_) = filesystem.metadata(pack_path) {
       return fatal("Cannot open existing pack file '" + checked_name + "'");
     }
     let Ok(old) = read_file_bytes(checked_name) else {

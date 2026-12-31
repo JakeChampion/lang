@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/json";
 import "std/kv";
 import "std/string";
@@ -321,7 +322,7 @@ pub function check_trip(catalog: offline.Catalog, items: Item[]): Trip[] {
       expected = entry.tracks.len();
       for i in 0..entry.tracks.len() {
         let path = catalog.dir + "/" + entry.tracks[i].name;
-        if let Ok(info) = stat(path) {
+        if let Ok(info) = filesystem.metadata(path) {
           bytes += info.size.max(0i64);
           if entry.ready && readable(path) {
             present += 1;

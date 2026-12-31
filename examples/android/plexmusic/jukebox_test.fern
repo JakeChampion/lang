@@ -55,7 +55,7 @@ function test_fonts(): text.Fonts {
 // --- the server
 
 function file_len(path: string): i64 {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       return s.size as i64;
     },

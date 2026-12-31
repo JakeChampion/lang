@@ -8,12 +8,13 @@ import (
 )
 
 func TestWASMFilesystemPreopenLookupIsCached(t *testing.T) {
-	src := `import "std/i32";
+	src := `import "std/filesystem";
+import "std/i32";
 function main(): i32 {
     let i: i32 = 0;
     let n: i32 = 0;
     while (i < 1000000) {
-        match (stat("probe.txt")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
+        match (filesystem.metadata("probe.txt")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
         i = i + 1;
     }
     if (n != 1000000) { write("FAIL count " + n.to_string()); return 1; }

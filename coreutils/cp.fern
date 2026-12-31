@@ -426,7 +426,7 @@ function from_environment(s: Scan): copy.Cfg {
 }
 
 function require_directory(what: string, dir: string): () {
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Err(e) => {
       gnu.error(what + " " + gnu.quotea(dir) + ": " + gnu.io_error_text(e));
       exit(1);
@@ -519,7 +519,7 @@ pub function main(): i32 {
 }
 
 function is_directory(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return st.is_dir;
     },
@@ -568,7 +568,7 @@ function make_parent(cfg: copy.Cfg, st0: copy.State, src: string, dest: string):
     return st;
   }
   let perm = 493;
-  match stat(src) {
+  match filesystem.metadata(src) {
     Ok(info) => {
       perm = (info.mode % 4096) as i32;
     },

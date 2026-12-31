@@ -1289,7 +1289,7 @@ function mono_stmt(st: ast.Stmt, env: typeinfer.MEnv, funcs: monofns.MFns, ins: 
       if ty.len() == 0 {
         ty = typeinfer.mono_infer(v.init, env, funcs);
       }
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: typeinfer.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: typeinfer.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
     },
     ast.StmtReturn(r) => {
       let rv = mono_call_expected(r.value, ret_ty, env, funcs, ins);
@@ -1424,7 +1424,7 @@ function clone_bg(fd: ast.FuncDecl, key: string, impls: ast.ImplInfo[], reqs: as
 }
 
 function bound_rewritten(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
-  let ctx = parser.bound_use(fd, cts, reqs, funcs);
+  let ctx = typeinfer.bound_use(fd, cts, reqs, funcs);
   if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
     return fd.body;
   }
@@ -2722,7 +2722,7 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: typeinfer.MEnv, gstruc
   for cap in lm.captures {
     caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, struct_clone) });
   }
-  RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_sig: lrr.sig, body: bodyr.rstmts, use_infer: false, captures: caps }), rins: pcur }
+  RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_sig: lrr.sig, body: bodyr.rstmts, captures: caps }), rins: pcur }
 }
 
 // member_lit_dest is the type of a literal of the struct `name` whose
@@ -3295,7 +3295,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -4908,7 +4908,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
         vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
       }
       let ninit = retype_enum_assoc(iv.rexpr, nslot.ty, enums, funcs);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
     },
     ast.StmtReturn(r) => {
       let rv = me_expr(r.value, ret_ty, env, enums, structs, funcs, ins);

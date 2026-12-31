@@ -62,9 +62,10 @@ impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }
     }
     return n;
 }`, 0},
-		{"builtin-struct-field", `function isdir(p: string): bool {
+		{"builtin-struct-field", `import "std/filesystem";
+function isdir(p: string): bool {
     let d: bool = false;
-    match (stat(p)) { Ok(st) => { d = st.is_dir; }, Err(e) => { } }
+    match (filesystem.metadata(p)) { Ok(st) => { d = st.is_dir; }, Err(e) => { } }
     return d;
 }
 function main(): i32 { if (isdir(".")) { return 0; } return ((x: i32): i32 => { return x * 2; })(4); }`, 0},

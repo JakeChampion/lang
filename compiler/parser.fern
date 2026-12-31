@@ -513,7 +513,7 @@ function maybe_desugar_array_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ast.ArrayCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, origin: ast.ArrayCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -590,7 +590,7 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ast.MapCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, origin: ast.MapCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -1804,7 +1804,8 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
   let fcols: i32[] = [];
   let fvals: ast.Expr[] = [];
   let update: Option[ast.Expr] = None;
-  if p.peek_punct() == "..." {
+  // Both spellings are permitted until the pinned stage0 reads `..`.
+  if p.peek_punct() == ".." || p.peek_punct() == "..." {
     p = p.advance();
     let (base, br_p) = parse_expr(p);
     p = br_p;
@@ -3409,7 +3410,7 @@ function branch_stmt_start(p: Par): bool {
   }
   if kw == "while" || kw == "loop" || kw == "for" || kw == "break"
     || kw == "continue" || kw == "return" || kw == "defer"
-    || kw == "errdefer" || kw == "let"
+    || kw == "errdefer" || kw == "let" || kw == "const"
     || kw == "function" {
     return true;
   }
@@ -4457,71 +4458,9 @@ function parse_lambda_body(p: Par, void_branches: bool): (ast.Stmt[], Par) {
   (lb_body, p)
 }
 
-// parse_use_stmt reads a `use` and the statements after it, which are the body
-// of its callback. That body ends as the block around it does.
-function parse_use_stmt(p: Par, body: ast.Stmt[], tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
-  let ustart = p.pos;
-  let uline = p.peek_line();
-  let ucol = p.peek_col();
-  p = p.advance();
-  let ubad: ast.Stmt[] = [];
-  let uname = p.peek_ident();
-  if uname.len() > 0 {
-    p = p.advance();
-  } else {
-    ubad = [s_unknown(p, parse_fault("expected a name, got " + tok_desc(p.peek())))];
-  }
-  let utype = "";
-  if p.peek_punct() == ":" {
-    p = p.advance();
-    let (utn_name, utn_p) = parse_type_name(p);
-    p = utn_p;
-    utype = utn_name;
-  }
-  if p.peek_punct() == "<" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"<\", got " + tok_desc(p.peek())))];
-  }
-  if p.peek_punct() == "-" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"-\", got " + tok_desc(p.peek())))];
-  }
-  if ubad.len() > 0 {
-    let (after_body, after_p) = parse_block_body(sync_to_stmt(p, ustart, true), false);
-    let all = body.append(ubad[0]);
-    for st in after_body {
-      all = all.append(st);
-    }
-    return (all, after_p);
-  }
-  let (usrc_expr, usrc_p) = parse_expr(p);
-  p = usrc_p;
-  p = p.end_of(usrc_expr);
-  let (rest_body, rest_p) = parse_block_body_mode(p, tail_value, discard_tail, void_branches);
-  p = rest_p;
-  let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 };
-  let cbparams: ast.ParamDecl[] = [cbparam];
-  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ast.UseLambda, line: uline, col: ucol, captures: [], captures_known: false, ret_sig: None, once: false });
-  match usrc_expr {
-    ast.ExprCall(c) => {
-      let newargs = c.args.append(cb);
-      body = body.append(astbuild.s_return_at(ast.ExprCall(ast.ExprCall { ...c, args: newargs }), uline, ucol));
-    },
-    _ => {
-      body = body.append(s_unknown_at(parse_fault("use expression must be a function call (so the callback can be appended as the last arg)"), uline, ucol));
-    }
-  }
-  return (body, p);
-}
-
 function parse_block_body_nested(p: Par, tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   let body: ast.Stmt[] = [];
   while p.peek_punct() != "}" && !p.at_end() {
-    if p.peek_keyword() == "use" {
-      return parse_use_stmt(p, body, tail_value, discard_tail, void_branches);
-    }
     if (discard_tail || void_branches) && (p.peek_keyword() == "if" || p.peek_keyword() == "match") {
       let (stmt, next) = parse_stmt(p);
       if next.type_errs.len() == p.type_errs.len() && !stmts_have_parse_error([stmt]) {
@@ -6040,7 +5979,7 @@ function parse_let_pattern(p: Par, start: Par, qualified_record: bool, vline: i3
 
 const TUPLE_OF_NAMES_ELSE: string = "a tuple of names always binds, so it takes no `else`; a pattern that can miss goes in an element, e.g. `let (a, Some(b)) = …`";
 
-function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt, Par) {
+function parse_let_value(p: Par, name: string, is_const: bool, vline: i32, vcol: i32): (ast.Stmt, Par) {
   let type_name = "";
   let v_sig: Option[typeref.FnSig] = None;
   if p.peek_punct() == ":" {
@@ -6069,7 +6008,19 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
   }
   let id = p.decl_count + 1;
   p = Par { ...p, decl_count: id };
-  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), header: false, lit_until: [] }), p)
+  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [] }), p)
+}
+
+// `const NAME = value;` in a body. A const takes one name and not a pattern.
+function parse_const_stmt(p: Par): (ast.Stmt, Par) {
+  let line = p.peek_line();
+  let col = p.peek_col();
+  p = p.advance();
+  let name = p.peek_ident();
+  if name.len() == 0 {
+    return (unreported(p, missing_fault("identifier")), p);
+  }
+  parse_let_value(p.advance(), name, true, line, col)
 }
 
 function parse_let_stmt(p: Par): (ast.Stmt, Par) {
@@ -6160,7 +6111,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
   if p.peek_punct() == "(" || p.peek_punct() == "@" || p.peek_punct() == "|" || p.peek_punct() == "." {
     return parse_let_pattern(p, le_pat_start, qualified_record, vline, vcol);
   }
-  parse_let_value(p, name, vline, vcol)
+  parse_let_value(p, name, false, vline, vcol)
 }
 
 struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], else_chained: bool }
@@ -6664,6 +6615,9 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
   }
   if kw == "let" {
     return parse_let_stmt(p);
+  }
+  if kw == "const" {
+    return parse_const_stmt(p);
   }
   if kw == "return" {
     return parse_return_stmt(p);
@@ -8895,68 +8849,6 @@ pub function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl
   typeinfer.variant_fields_of(sty, enums[ei], structs[vi], field_names)
 }
 
-pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): typeinfer.BoundUse {
-  let ord: string[] = [];
-  let eq: string[] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    if bound_supplies(reqs, fd.bound_traits[k], "cmp") && !native_order_agrees(cts[k]) {
-      ord = ord.append(fd.type_params[k]);
-    }
-    if bound_supplies(reqs, fd.bound_traits[k], "eq") && !native_eq_agrees(cts[k]) {
-      eq = eq.append(fd.type_params[k]);
-    }
-    k += 1;
-  }
-  let (routed, bases, traits) = bound_routes(fd, cts, funcs);
-  typeinfer.BoundUse { env: typeinfer.env_from_decl(fd), funcs: monofns.MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false }
-}
-
-pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
-  let ctx = typeinfer.BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
-  if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
-    return fd.body;
-  }
-  let (out, after) = typeinfer.bc_body(fd.body, ctx);
-  out
-}
-
-function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (string[], string[], string[][]) {
-  let routed: string[] = [];
-  let bases: string[] = [];
-  let traits: string[][] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    let base = util.base_type_name(cts[k]);
-    if fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base) {
-      routed = routed.append(fd.type_params[k]);
-      bases = bases.append(base);
-      traits = traits.append(typeref.split_plus_bounds(fd.bound_traits[k]));
-    }
-    k += 1;
-  }
-  (routed, bases, traits)
-}
-
-function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
-  for entry in typeref.split_plus_bounds(bound) {
-    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
-      if util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method) {
-        return true;
-      }
-    }
-  }
-  false
-}
-
-function native_order_agrees(t: string): bool {
-  util.has_str(["i32", "i64", "u32", "u64", "u8", "u16", "i16", "usize", "f32", "f64", "string"], t)
-}
-
-function native_eq_agrees(t: string): bool {
-  native_order_agrees(t) || t == "bool" || t == "char"
-}
-
 // The type variable that the fold of a generic array or slice method leads
 // with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
 // innermost element is not a bare type variable.
@@ -9170,7 +9062,7 @@ pub function mkclo_body(name: string): string {
 }
 
 pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
-  origin == ast.WrittenLambda || origin == ast.NestedFnLambda || origin == ast.UseLambda
+  origin == ast.WrittenLambda || origin == ast.NestedFnLambda
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {

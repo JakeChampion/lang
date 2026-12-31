@@ -18,7 +18,7 @@ function kind(p: string): i32 {
     return 9;
 }
 function skind(p: string): i32 {
-    match (stat(p)) {
+    match (filesystem.metadata(p)) {
         Ok(s) => { if (s.is_dir) { return 1; } if (s.is_file) { return 2; } return 0; },
         Err(e) => { return 9; },
     }

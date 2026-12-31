@@ -375,7 +375,7 @@ function test_take_file(): test.TestOutcome {
   let good = two_files();
   let wrote = write_file(from + "/a", "abc").is_ok() && write_file(from + "/b", "PQR").is_ok() && write_file(from + "/c", "other").is_ok();
   let other = taken(from + "/c", to, good);
-  let left = stat(to + "/import.part").is_ok();
+  let left = filesystem.metadata(to + "/import.part").is_ok();
   let first = taken(from + "/a", to, good);
   let half = engine.installed(to, good);
   let second = taken(from + "/b", to, good);
@@ -421,13 +421,13 @@ function copied(): Result[string, string] {
   let Some(path) = engine.half_weights(dir) else {
     return Err("no copy");
   };
-  let Ok(first) = stat(path) else {
+  let Ok(first) = filesystem.metadata(path) else {
     return Err("the copy is not there");
   };
   let Some(_) = engine.half_weights(dir) else {
     return Err("no second copy");
   };
-  let Ok(second) = stat(path) else {
+  let Ok(second) = filesystem.metadata(path) else {
     return Err("the second copy is not there");
   };
   let whole = model.load(small(), dir + "/" + engine.WEIGHTS)?;

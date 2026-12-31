@@ -138,7 +138,7 @@ function test_open_writer_with_private_bit(): test.TestOutcome {
   };
   let closed = w.close();
   let mode = 0u32;
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       mode = st.mode & 511u32;
     },

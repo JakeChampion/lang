@@ -4606,7 +4606,7 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
     "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
     "temp_dir" => string_result_value(filesystem.make_temporary_directory(path)),
-    "stat" => stat_result_value(stat(path)),
+    "stat" => stat_result_value(filesystem.metadata(path)),
     "lstat" => stat_result_value(filesystem.link_metadata(path)),
     _ => call_host_fs_list(heap, name, path),
   }

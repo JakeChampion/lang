@@ -837,7 +837,7 @@ function offered(s: worker.Share, items: walk.Item[], from: i32, to: i32): i32 {
         break;
       }
       part = if part == "" { it.path } else { part + "\x00" + it.path };
-      bytes += match stat(it.path) {
+      bytes += match filesystem.metadata(it.path) {
         Ok(st) => st.size,
         Err(_) => 0i64,
       };
@@ -1000,7 +1000,7 @@ function stdin_readable(): bool {
 }
 
 function is_file(path: string): bool {
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return false;
   };
   st.is_file
@@ -1098,7 +1098,7 @@ function note_now(ctx: Ctx, text: string): () {
 
 // The stat time that --sort and --sortr order by, or None.
 function time_of(path: string, kind: string): Option[time.Timestamp] {
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return None;
   };
   match kind {

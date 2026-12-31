@@ -60,7 +60,7 @@ source plus expected output and any implementation can be run against it
 `fern -check`). So a diagnostic rule with only Go-side coverage is a rule
 the compiler is never checked against.
 
-**98 of 118** codes are pinned by a conformance case. The table
+**98 of 117** codes are pinned by a conformance case. The table
 below is verified against reality by `TestDiagnosticsIndexIsAccurate`:
 a code with no explanation, an explanation with no row, a claimed case
 that does not exist or does not actually emit the code, and a `—` on a
@@ -111,7 +111,6 @@ language does not have. It is deleted.
 | `E029` | Variant pattern qualifier mismatch | `diag_e029` |
 | `E030` | `match` is not exhaustive | `err_nonexhaustive_match` |
 | `E031` | Match arms have incompatible types | `diag_e031` |
-| `E032` | `use` clause inference error | — |
 | `E033` | Unsupported cast | `diag_e033` |
 | `E034` | Array / indexing error | `diag_e034` |
 | `E035` | Literal pattern error in match | `tuple_match_err_arity` |
@@ -168,7 +167,7 @@ language does not have. It is deleted.
 | `E088` | a `fern.toml` the loader refuses | — |
 | `E089` | a const argument is not an integer literal or a const parameter | `diag_e089` |
 | `E090` | an argument has the wrong kind for its parameter | `diag_e090` |
-| `E091` | an assignment to a const, a const parameter, or the index of a range `for` | `diag_e091` |
+| `E091` | an assignment to a const of the module or of a body, a const parameter, or the index of a range `for` | `diag_e091` |
 | `E092` | a literate document does not tangle | — |
 | `E093` | a `const` initializer is not a constant expression | `const_initialiser_not_a_constant` |
 | `E094` | an embedded asset the compiler cannot resolve | — |

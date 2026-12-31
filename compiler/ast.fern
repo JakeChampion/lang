@@ -53,7 +53,7 @@ pub function range_call_name(iter: Expr): string {
   ""
 }
 
-pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: LambdaOrigin, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_sig: Option[typeref.FnSig], once: bool }
+pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], origin: LambdaOrigin, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_sig: Option[typeref.FnSig], once: bool }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
 
@@ -119,7 +119,6 @@ pub enum Expr {
 pub enum LambdaOrigin {
   WrittenLambda,
   NestedFnLambda,
-  UseLambda,
   BlockLambda,
   MatchLambda,
   IfLambda,
@@ -986,7 +985,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
   v.destr.binds.len() > 0
@@ -1258,7 +1257,7 @@ pub function is_value_block(c: ExprCall): bool {
 pub function is_value_block_origin(origin: LambdaOrigin): bool {
   match origin {
     BlockLambda | MatchLambda | IfLambda | ArrayCompLambda | MapCompLambda => true,
-    WrittenLambda | NestedFnLambda | UseLambda | ScopedLambda => false,
+    WrittenLambda | NestedFnLambda | ScopedLambda => false,
   }
 }
 

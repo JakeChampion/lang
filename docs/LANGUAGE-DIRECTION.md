@@ -632,18 +632,9 @@ Deferred to a follow-up:
   match falls through to the next arm. Conservative
   exhaustiveness: a guarded arm doesn't count as covering the
   variant, so a fallback arm (or `_`) is required.
-- `use` syntax (Gleam-style) — **shipped**. `use IDENT [: TYPE]
-  <- EXPR;` desugars at parse time to a synthesised local
-  callback function whose body is the rest of the enclosing
-  block; EXPR is rewritten to call with the callback appended
-  as the last arg. Chains nest naturally so flat `use a <- ...;
-  use b <- ...; return ...;` produces the expected closure
-  tree without manual indentation. The type annotation is
-  optional — when omitted, the checker reads the receiving
-  function's callback-parameter signature (`fn(callback:
-  (T) => U)` ⇒ binding has type `T`) and stamps the synthesised
-  FuncDecl. Generic-callee inference is still TODO; for those
-  callees the explicit `: TYPE` is still needed.
+- `use` syntax (Gleam-style) — **removed** (#14401). `use x <- f(a);`
+  gave the rest of the block to `f` as a callback. A lambda does the
+  same job, so the language has one form for it.
 - **Enum methods (shipped).** `function (self: Option[i32])
   unwrap_or(fallback: i32): i32 { … }` defines a method on the
   enum type. Same hoisting + call-site rewriting as struct
@@ -824,7 +815,7 @@ to smallest. Status pending unless marked.
 
   `examples/wasm/word_freq.fern`'s `swap_pairs` is now an
   inline closure inside `sort_pairs` that captures `keys` and
-  `counts` directly. `use_chain.fern` and `url_router.fern`
+  `counts` directly. `callback_chain.fern` and `url_router.fern`
   unblock too (no longer scalar-only).
 
   **Wide captures (i64, u64, f64) — shipped.** The env-block
@@ -1162,9 +1153,8 @@ tests.
   is no longer blocked on type-system work — pending now on
   someone hitting the friction in a real example.
 - **Error effects in function signatures** (MoonBit's `raise`).
-  `use` shipped + postfix `?` is in (see "use" + "Postfix `?`"
-  notes in PR 6). Combined they cover the ergonomic case
-  effect-rows would address. Effect rows would still be
+  Postfix `?` is in (see the notes in PR 6). It covers the
+  ergonomic case effect-rows would address. Effect rows would still be
   cleaner type-wise (no `Result[T, E]` wrapping noise on the
   caller), but the practical gap is small. Deprioritised.
 - **`comptime` as a unified generic / const-fold mechanism**
@@ -1502,9 +1492,9 @@ pure function can't suspend."
   have — `let s = http_get(url);` doesn't require `.now`
   / `.map`. Effect tracking should ride on top of the
   existing imperative-looking syntax, not introduce a
-  separate `direct { }` block. Gleam's `use` rewrite +
-  Kyo's auto-widen give us the right semantic shape
-  without a parallel surface syntax.
+  separate `direct { }` block. Kyo's auto-widen gives us
+  the right semantic shape without a parallel surface
+  syntax.
 - *Effects as documented capability, not category-theory.*
   Kyo explicitly avoids "cryptic operators and unnecessary
   category theory." Same posture — the user-facing story
@@ -1532,7 +1522,7 @@ pure function can't suspend."
 - *No macros.* Kyo leans on Scala 3 macros for direct
   style. Our parser already accepts imperative syntax;
   desugar happens at the AST → IR boundary
-  (`closureconv`, the `?` operator, `use`-style CPS).
+  (`closureconv`, the `?` operator).
   Effect tracking is a checker-side annotation pass,
   not a syntactic transformation.
 
@@ -1579,7 +1569,7 @@ inferred per-function effect SET was built, measured and
 dropped; what landed is the analysis and `fern -effects`,
 with no new syntax. Two of the four effects sketched
 above did not survive either — `throws[E]` is covered by
-`use` + `?` (deprioritised below), and `suspend` would
+`?` (deprioritised below), and `suspend` would
 re-introduce the function colouring the concurrency
 decision rejects. What is left is the capability axis,
 and it is a set rather than a row: scoped, duplicable

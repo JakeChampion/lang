@@ -887,7 +887,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
   let out = e;
   let path = ent_path(e);
   if follow {
-    match stat(path) {
+    match filesystem.metadata(path) {
       Ok(s) => {
         return (Ent { ...out, st: s, stated: true, followed: true }, true, "");
       },
@@ -908,7 +908,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
     return (out, true, "");
   }
   if cmdline && (c.deref == deref_cmd_dir() || c.deref == deref_cmd()) {
-    match stat(path) {
+    match filesystem.metadata(path) {
       Ok(s) => {
         if filetype.is_dir(s.mode) {
           return (Ent { ...out, st: s, followed: true }, true, "");
@@ -926,7 +926,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
     }
   }
   if needs_link_mode(c) {
-    match stat(path) {
+    match filesystem.metadata(path) {
       Ok(s) => {
         out = Ent { ...out, link_mode: s.mode, link_ok: true };
       },

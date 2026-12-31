@@ -337,7 +337,7 @@ pub function link_slash_refusal(src: string, dest: string, follow: bool): Option
   }
   let r = filesystem.link_metadata(src);
   if follow {
-    r = stat(src);
+    r = filesystem.metadata(src);
   }
   match r {
     Err(e) => {

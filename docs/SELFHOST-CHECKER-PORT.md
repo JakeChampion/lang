@@ -1193,15 +1193,6 @@ picks them up with the right prerequisite, not as a lone checker tweak:
   defensively in `stmts_call_diags` but effectively **unreachable**: an
   enum-typed scrutinee always resolves to a registered union sig, so the
   "enum decl missing" branch can't fire. No corpus case possible.
-- **E032** (`use` binding-type inference failure) — the self-host parser
-  has no `use` support; porting it means replicating the whole desugar
-  (rest-of-block → a synthesised callback closure appended as the source
-  call's last arg). E032 is also never isolable — in every real failure
-  case it co-fires with E004 (the desugar makes a malformed-arity call),
-  E001 (unknown callee) or E038 (callback arg type) — so a differential
-  case can't pin it alone. (Probing this surfaced + fixed a Go-checker
-  nil-pointer panic formatting the un-inferred callback type for E038 —
-  see `ast.FuncType.String` and `TestUseWithoutAnnotationDoesNotPanicFormatting`.)
 - **E044** (closure captures a void-typed var) — fires only on an
   unrepresentable capture type. A captured generic parameter is concrete
   once the function is instantiated, so both compilers accept it
@@ -1320,14 +1311,6 @@ slice:
   `e065_diags` reads it off `FuncDecl.ret_type` / `StmtVar.type_name` and
   mirrors the native chase: local owned `string` = backing storage, local
   `str` binding = view of its init, params/literals safe.
-- **E032** — the `use` desugar marks its synthesised callback
-  (`ExprLambda.use_infer`) when the binding is un-annotated;
-  `e032_stmts` ports inferUseParam's non-identifier-source /
-  no-signature / last-param-not-a-function arms. The
-  callback-takes-no-arguments arity arm is NOT decidable (a
-  function-type param coarses to the arity-less `"fn"` tag) and the
-  generic-unification arm needs unification the self-host doesn't model —
-  both stay native-only and out of the corpus.
 
 Corpus cases: `e023-*`, `e044-*`, `e053-*`, `e065-*`, `e032-*` in
 TestSelfHostCheckerCodesX86_64. E039 turned out to be a dead catalogue
@@ -1815,26 +1798,9 @@ a literal and a call picking different declarations by their form, a
 struct-update literal, and a struct passed to a function. It runs on native,
 interp and wasm and through the self-host on all three of its legs.
 
-## 2026-10-18 — a `use` callback returns what its callee's callback slot returns
+## 2026-10-18 — a trait object as a type argument, and a function value with parameters
 
-`use NAME <- CALL;` left the desugared callback's return type to inference
-from its returns, so a `?` in the rest of the block clashed with a later
-`return Ok(..)` (E002: `Result[i32, E]` against `Result[HttpResponse,
-unknown]`) and a block ending in `Ok(..)` alone lowered as
-`Result[HttpResponse, unknown]`, which the typed lowering refused at the
-call. Native stamped the callback with the ENCLOSING function's return
-type, which agrees with the slot's for every middleware-shaped callee and
-not otherwise. Both front ends now type it from the callback slot's result:
-`use_typed` through `use_ret_typed`, under the same generic bindings as its
-parameter, and Go's `inferUseParam` through `useCallbackSlot`, each leaving
-it to the enclosing function's only when the slot's result names a type
-parameter nothing bound. `conformance/cases/use_callback_result` pins the
-middleware shape and `use_callback_widens` the one where the two rules
-differ (a slot returning `dyn Shape` inside a function returning `i32`);
-`tests/stdlib/http_router_test.fern`'s middleware chain is the shape that
-found it.
-
-Two neighbours found on the way, both fixed with their own cases: the Go
+The Go
 checker refused a `dyn Trait` type argument against a `T: Trait` bound
 (E021), though a trait object implements the traits it spans
 (`dyn_bound_satisfied`), and the self-host's `impl_trait_args` read no
@@ -1846,40 +1812,3 @@ the self-host monomorphiser's `pk_is_fn_spelling` rejected every function
 spelling with more than one parameter as a tuple, so a generic call whose
 argument was a call through such a value kept the template's name and the
 lowering found no contract for it (`generic_call_through_fn_value`).
-
-## 2026-09-22 — a `use` binding is typed from its callee (#9550's `$wrap0` leaf)
-
-`use NAME <- CALL;` desugars in the parser to CALL with the rest of the block
-appended as a callback lambda, and when the author writes no `: TYPE` the
-lambda's parameter carries none. Native fills it in `inferUseParam`: the
-callee's trailing parameter is the callback slot, and its first parameter is
-NAME's type. The self-host only *verified* that the inference had a signature
-to read (E032) and left the parameter untyped, so:
-
-- the checker typed NAME as unknown, and `let s: string = n;` under a `use`
-  passed where native reports E003;
-- the closure lift copied the untyped parameter into the `$wrapN` trampoline,
-  whose body then returned a value of no type, and semsource refused the
-  declaration with `unresolved result type: inferred from the first returned
-  value`. `conformance/cases/use_callback_bind` and `arrow_lambda_block_body`
-  were the two #9550 cases blocked on it.
-
-The value-block retype pass (`retype_value_blocks`, #8657) already ran ahead
-of both `check_module` and `annotate_module` with a scoped walk, which is the
-shape the stamp needs — the callee may be a fn-typed local (`let t = taker;
-use x <- t();`), which shadows a module function of the same name (#6302). It
-is now `pretype_module`, with two rules: a value-block local gets the type its
-arms assign, and an unannotated `use` binding gets the type its callee's
-callback slot spells (`use_binding_type`, value binding first, then the module
-signature). A type with no declaration spelling — a type parameter of a
-generic callee, which erases here — leaves the binding as written, so the
-E032 walk still sees and reports what it always did.
-
-### Gate
-
-`TestSelfHostCheckerCodesX86_64` gains three E003 rows (a mistyped read of the
-binding through a module callee, through a fn-typed local, and inside a
-lambda's block body); `TestSelfHostSemanticProduction` gains three rows that
-produce whole (an `i32` binding, a `string` binding read through a method, and
-a `use` inside an arrow lambda). Both blocked conformance cases now produce
-every declaration and answer 42 and 0 on the semantic path.

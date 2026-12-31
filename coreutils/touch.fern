@@ -274,7 +274,7 @@ pub function main(): i32 {
         }
       }
     } else {
-      match stat(ref_file) {
+      match filesystem.metadata(ref_file) {
         Ok(st) => {
           got = true;
           st_a = st.atime;

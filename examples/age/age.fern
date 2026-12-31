@@ -1393,9 +1393,9 @@ function same_file_refusal(o: cli.Opts, input: string): Option[cli.Fatal] {
     in_use = in_use.append(input);
   }
   let out = abs_path(o.output);
-  let out_stat = stat(o.output);
+  let out_stat = filesystem.metadata(o.output);
   for f in in_use {
-    let same = abs_path(f) == out || match (out_stat, stat(f)) {
+    let same = abs_path(f) == out || match (out_stat, filesystem.metadata(f)) {
       (Ok(a), Ok(b)) => a.dev == b.dev && a.ino == b.ino,
       _ => false,
     };

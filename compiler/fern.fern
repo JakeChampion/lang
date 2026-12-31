@@ -3316,14 +3316,14 @@ function output_source(out_path: string, files: string[]): string {
   if out_path.len() == 0 {
     return "";
   }
-  let Ok(out) = stat(out_path) else {
+  let Ok(out) = filesystem.metadata(out_path) else {
     return "";
   };
   for f in files {
     if util.clean_path(f) == util.clean_path(out_path) {
       return f;
     }
-    if let Ok(src) = stat(f) {
+    if let Ok(src) = filesystem.metadata(f) {
       if out.ino != 0i64 && src.ino == out.ino && src.dev == out.dev {
         return f;
       }
@@ -3342,7 +3342,7 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
   }
   if let Ok(link) = filesystem.link_metadata(out_path) {
     if !link.is_file {
-      if let Ok(st) = stat(out_path) {
+      if let Ok(st) = filesystem.metadata(out_path) {
         if !st.is_file {
           return write_file_bytes(out_path, image);
         }

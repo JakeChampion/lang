@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/workdir";
 import "./lib/gnu";
@@ -61,9 +62,9 @@ function logical_cwd(): Option[string] {
   if has_dot_component(wd) {
     return None;
   }
-  match stat(wd) {
+  match filesystem.metadata(wd) {
     Ok(named) => {
-      match stat(".") {
+      match filesystem.metadata(".") {
         Ok(here) => {
           if named.dev == here.dev && named.ino == here.ino {
             return Some(wd);
