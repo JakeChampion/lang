@@ -1253,15 +1253,15 @@ function listed(own r: Run): Run {
 // The button above the table of contents sets a bookmark for the open
 // page. The page then has a ribbon in the rows 0 to 29 of the window,
 // with its right edge at the column 676. The app saves the bookmark
-// with the first words of the page, and the record of a different book
-// stays in the saved text.
+// with the first words of the page, from the start of the word that the
+// page begins in. The record of a different book stays in the saved text.
 //
 // The bookmark is a row above the table of contents, and a touch of the
 // row goes to its page. The same button removes the bookmark.
 function test_bookmarks(): test.TestOutcome {
   let ink = paint.day().ink;
   let other = saved_at(100, 2, "urn:another:book") + "mark 1 0 0 x\n";
-  let label = "the log was not a place for thoughts, and the inspector read...";
+  let label = "because the log was not a place for thoughts, and the inspec...";
   let r = listed(tap(shown(sample.book(), other), 650, 600));
   let button = 0;
   for x in 368..720 {
@@ -1286,7 +1286,7 @@ function test_bookmarks(): test.TestOutcome {
   done(r, [
     test.assert_eq(plain, "true true"),
     test.assert_eq(set, "0:1/3 true false true"),
-    test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 839\nmark 0 4 839 " + label + "\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
+    test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 833\nmark 0 4 833 " + label + "\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
     test.assert_eq(next, "0:2/3 false false"),
     test.assert_starts_with(rows, "Contents|Add a bookmark for this page*|Bookmark: " + label + "*|The keeper*|The storm*|"),
     test.assert_ends_with(places, " entry 360,256 step 96"),
@@ -1294,7 +1294,7 @@ function test_bookmarks(): test.TestOutcome {
     test.assert_eq(back, "0:1/3 true"),
     test.assert_true(held),
     test.assert_eq(removed, "0:1/3 false"),
-    test.assert_eq(r.saved.get(), "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 839\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
+    test.assert_eq(r.saved.get(), "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 833\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
   ])
 }
 
@@ -1392,7 +1392,7 @@ function test_select(): test.TestOutcome {
     test.assert_eq(bar, "0:0/3 true false true"),
     test.assert_eq(after, "true 0 0:0/3"),
     test.assert_eq(one, "copy " + words),
-    test.assert_ends_with(copies(r), "Only the sea did not agree with them.\nThe tide came"),
+    test.assert_ends_with(copies(r), "Only the sea did not agree with them.\nThe tide came to"),
   ])
 }
 
@@ -1424,7 +1424,7 @@ function test_highlight(): test.TestOutcome {
     test.assert_eq(lit, "true true true"),
     test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 0 0\nlight 0 2 127 2 238 " + words + "\n"),
     test.assert_true(kept),
-    test.assert_contains(rows, "|Bookmark: the log was not a place for thoughts, and the inspector read...*|Highlight: " + words + "*|The keeper*|"),
+    test.assert_contains(rows, "|Bookmark: because the log was not a place for thoughts, and the inspec...*|Highlight: " + words + "*|The keeper*|"),
     test.assert_ends_with(places, " entry 360,352 step 96"),
     test.assert_true(sign),
     test.assert_eq(back, "0:0/3"),
