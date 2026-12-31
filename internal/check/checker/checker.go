@@ -19604,9 +19604,7 @@ func (c *checker) wholeWithReads(have ast.Type, reads []ast.Expr, want ast.Type)
 				part = at.Elem
 			}
 		case *ast.FieldAccess:
-			if tt, ok := have.(ast.TupleType); ok {
-				part = c.declaredFieldType(tt, x.Field)
-			}
+			part = c.declaredFieldType(have, x.Field)
 		}
 		if part == nil {
 			return nil
