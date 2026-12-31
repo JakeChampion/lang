@@ -1229,6 +1229,145 @@ function test_lane_view_loads(): test.TestOutcome {
   return test.assert_eq(bad.join(", "), "");
 }
 
+// The element forms move the numbers that an index gives, at each index,
+// and change no other number.
+function elements_u16x8(): bool {
+  let xs: u16[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as u16);
+  }
+  let part: [u16] = xs[3:19];
+  for at in 0..9 {
+    let into: u16[] = [];
+    for k in 0..20 {
+      into = into.append(k as u16);
+    }
+    let got = simd.with_elems_u16x8(into, at + 1, simd.load_elems_u16x8(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 8 { part[k - 1] } else { k as u16 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function elements_i16x8(): bool {
+  let xs: i16[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as i16);
+  }
+  let part: [i16] = xs[3:19];
+  for at in 0..9 {
+    let into: i16[] = [];
+    for k in 0..20 {
+      into = into.append(k as i16);
+    }
+    let got = simd.with_elems_i16x8(into, at + 1, simd.load_elems_i16x8(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 8 { part[k - 1] } else { k as i16 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function elements_u32x4(): bool {
+  let xs: u32[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as u32);
+  }
+  let part: [u32] = xs[3:19];
+  for at in 0..13 {
+    let into: u32[] = [];
+    for k in 0..20 {
+      into = into.append(k as u32);
+    }
+    let got = simd.with_elems_u32x4(into, at + 1, simd.load_elems_u32x4(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 4 { part[k - 1] } else { k as u32 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function elements_i32x4(): bool {
+  let xs: i32[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as i32);
+  }
+  let part: [i32] = xs[3:19];
+  for at in 0..13 {
+    let into: i32[] = [];
+    for k in 0..20 {
+      into = into.append(k as i32);
+    }
+    let got = simd.with_elems_i32x4(into, at + 1, simd.load_elems_i32x4(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 4 { part[k - 1] } else { k as i32 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function elements_u64x2(): bool {
+  let xs: u64[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as u64);
+  }
+  let part: [u64] = xs[3:19];
+  for at in 0..15 {
+    let into: u64[] = [];
+    for k in 0..20 {
+      into = into.append(k as u64);
+    }
+    let got = simd.with_elems_u64x2(into, at + 1, simd.load_elems_u64x2(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 2 { part[k - 1] } else { k as u64 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function elements_i64x2(): bool {
+  let xs: i64[] = [];
+  for k in 0..20 {
+    xs = xs.append((k as i64 * 7046029254386353131i64) as i64);
+  }
+  let part: [i64] = xs[3:19];
+  for at in 0..15 {
+    let into: i64[] = [];
+    for k in 0..20 {
+      into = into.append(k as i64);
+    }
+    let got = simd.with_elems_i64x2(into, at + 1, simd.load_elems_i64x2(part, at));
+    for k in 0..20 {
+      let want = if k > at && k <= at + 2 { part[k - 1] } else { k as i64 };
+      if got[k] != want {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function test_lane_elements(): test.TestOutcome {
+  let good = [elements_u16x8(), elements_i16x8(), elements_u32x4(), elements_i32x4(), elements_u64x2(), elements_i64x2()];
+  return test.assert_eq(good.filter((g: bool): bool => g).len(), 6);
+}
+
 // The 16 bytes at `p` as an array.
 function raw_bytes(p: usize): u8[] {
   let out: u8[] = [];
@@ -1572,6 +1711,7 @@ function main(): i32 {
   r = r.it("lane shapes against the scalar", test_lane_shapes_against_the_scalar);
   r = r.it("lane swizzle", test_lane_swizzle);
   r = r.it("lane view loads", test_lane_view_loads);
+  r = r.it("lane elements", test_lane_elements);
   r = r.it("lane shuffle", test_lane_shuffle);
   r = r.it("lane raw memory", test_lane_raw_memory);
   r = r.it("long lanes against the scalar", test_long_lanes_against_the_scalar);

@@ -128,6 +128,15 @@ function main(): i32 { let xs: f32[] = [1.0, 2.0, 3.0, 4.0, 5.0]; print(put(xs, 
 		{"lane_write_group_past_end", `import "std/i32";
 function put(xs: f32[], i: i32): f32[] { return __f32x4_with(xs, i, __f32x4_splat(1.0)); }
 function main(): i32 { let xs: f32[] = [1.0, 2.0, 3.0, 4.0, 5.0]; print(put(xs, 2).len().to_string()); return 0; }`},
+		{"integer_lane_read_elements_past_end", `import "std/i32";
+function at(xs: [u16], i: i32): u16x8 { return __u16x8_load_elems(xs, i); }
+function main(): i32 { let xs: u16[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]; print(__u16x8_lane(at(xs, 2), 0).to_string()); return 0; }`},
+		{"integer_lane_write_elements_past_end", `import "std/i32";
+function put(xs: i32[], i: i32): i32[] { return __i32x4_with_elems(xs, i, __i32x4_splat(1)); }
+function main(): i32 { let xs: i32[] = [1, 2, 3, 4, 5]; print(put(xs, 2).len().to_string()); return 0; }`},
+		{"integer_lane_write_elements_negative", `import "std/i32";
+function put(xs: i64[], i: i32): i64[] { return __i64x2_with_elems(xs, i, __i64x2_splat(1)); }
+function main(): i32 { let xs: i64[] = [1, 2, 3, 4, 5]; print(put(xs, 0 - 1).len().to_string()); return 0; }`},
 	}
 	for _, c := range oob {
 		t.Run(c.name, func(t *testing.T) { assertAborts(t, c.src) })

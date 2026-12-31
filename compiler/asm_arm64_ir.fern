@@ -3086,7 +3086,7 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
     s = ssa_cmp_rr(s, "x16", "x6");
     s = ssa_trap_guard(san_outside(s, arm64_native.IfLo, a), arm64_native.IfLo, "__fern_oob_abort");
   }
-  s = s.write("    add x17, " + a + ", " + b + ", lsl #" + util.i32_to_string(if ins.imm == 64 { 3 } else { 2 }) + "\n");
+  s = s.write("    add x17, " + a + ", " + b + ", lsl #" + util.i32_to_string(ssa.lane_index_shift(ins.imm)) + "\n");
   s = san_span(s, if set { "wr" } else { "rd" }, "x17", 8, 16);
   if set {
     s = ssa_fread(reg_of, ins.args[2], "d1", s);

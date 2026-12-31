@@ -1095,6 +1095,10 @@ The 16 bytes must be inside the array, or the program stops.
 A function that takes `[u8]` uses it, and a caller gives that function an array with no copy.
 Each integer lane type has the two loads.
 
+A lane type of 16, 32 or 64 bits also reads and writes an array of its own numbers.
+`load_elems_i32x4` reads 4 numbers of a `[i32]`, and `with_elems_i32x4` writes 4 numbers into an `i32[]`.
+The offset is then an index in the array, not a count of bytes.
+
 The builtin `__u8x16_lane(v, k)` reads one lane. Its index `k` is an integer literal from 0 to 15.
 The builtin `__u8x16_of` makes a value from 16 bytes.
 
@@ -1333,6 +1337,16 @@ pub function with_u16x8(own bytes: u8[], offset: i32, value: u16x8): u8[] {
   return __u16x8_with(bytes, offset, value);
 }
 
+// The 8 elements of the view `values` from `offset`.
+pub function load_elems_u16x8(values: [u16], offset: i32): u16x8 {
+  return __u16x8_load_elems(values, offset);
+}
+
+// `values` with the 8 elements of `value` from `offset`.
+pub function with_elems_u16x8(own values: u16[], offset: i32, value: u16x8): u16[] {
+  return __u16x8_with_elems(values, offset, value);
+}
+
 // The sum of each pair of lanes, held to the limits of a lane.
 pub function add_sat_u16x8(a: u16x8, b: u16x8): u16x8 {
   return __u16x8_add_sat(a, b);
@@ -1427,6 +1441,16 @@ pub function load_view_i16x8(bytes: [u8], offset: i32): i16x8 {
 // `bytes` with the 16 bytes of `value` from `offset`.
 pub function with_i16x8(own bytes: u8[], offset: i32, value: i16x8): u8[] {
   return __i16x8_with(bytes, offset, value);
+}
+
+// The 8 elements of the view `values` from `offset`.
+pub function load_elems_i16x8(values: [i16], offset: i32): i16x8 {
+  return __i16x8_load_elems(values, offset);
+}
+
+// `values` with the 8 elements of `value` from `offset`.
+pub function with_elems_i16x8(own values: i16[], offset: i32, value: i16x8): i16[] {
+  return __i16x8_with_elems(values, offset, value);
 }
 
 // The sum of each pair of lanes, held to the limits of a lane.
@@ -1525,6 +1549,16 @@ pub function with_u32x4(own bytes: u8[], offset: i32, value: u32x4): u8[] {
   return __u32x4_with(bytes, offset, value);
 }
 
+// The 4 elements of the view `values` from `offset`.
+pub function load_elems_u32x4(values: [u32], offset: i32): u32x4 {
+  return __u32x4_load_elems(values, offset);
+}
+
+// `values` with the 4 elements of `value` from `offset`.
+pub function with_elems_u32x4(own values: u32[], offset: i32, value: u32x4): u32[] {
+  return __u32x4_with_elems(values, offset, value);
+}
+
 // The smaller number of each pair of lanes.
 pub function min_u32x4(a: u32x4, b: u32x4): u32x4 {
   return __u32x4_min(a, b);
@@ -1604,6 +1638,16 @@ pub function load_view_i32x4(bytes: [u8], offset: i32): i32x4 {
 // `bytes` with the 16 bytes of `value` from `offset`.
 pub function with_i32x4(own bytes: u8[], offset: i32, value: i32x4): u8[] {
   return __i32x4_with(bytes, offset, value);
+}
+
+// The 4 elements of the view `values` from `offset`.
+pub function load_elems_i32x4(values: [i32], offset: i32): i32x4 {
+  return __i32x4_load_elems(values, offset);
+}
+
+// `values` with the 4 elements of `value` from `offset`.
+pub function with_elems_i32x4(own values: i32[], offset: i32, value: i32x4): i32[] {
+  return __i32x4_with_elems(values, offset, value);
 }
 
 // Each lane with no sign. The smallest number of a lane stays.
@@ -1712,6 +1756,16 @@ pub function with_u64x2(own bytes: u8[], offset: i32, value: u64x2): u8[] {
   return __u64x2_with(bytes, offset, value);
 }
 
+// The 2 elements of the view `values` from `offset`.
+pub function load_elems_u64x2(values: [u64], offset: i32): u64x2 {
+  return __u64x2_load_elems(values, offset);
+}
+
+// `values` with the 2 elements of `value` from `offset`.
+pub function with_elems_u64x2(own values: u64[], offset: i32, value: u64x2): u64[] {
+  return __u64x2_with_elems(values, offset, value);
+}
+
 // A lane of ones where the lanes are equal, and a lane of zeros where they are not.
 pub function eq_u64x2(a: u64x2, b: u64x2): u64x2 {
   return __u64x2_eq(a, b);
@@ -1781,6 +1835,16 @@ pub function load_view_i64x2(bytes: [u8], offset: i32): i64x2 {
 // `bytes` with the 16 bytes of `value` from `offset`.
 pub function with_i64x2(own bytes: u8[], offset: i32, value: i64x2): u8[] {
   return __i64x2_with(bytes, offset, value);
+}
+
+// The 2 elements of the view `values` from `offset`.
+pub function load_elems_i64x2(values: [i64], offset: i32): i64x2 {
+  return __i64x2_load_elems(values, offset);
+}
+
+// `values` with the 2 elements of `value` from `offset`.
+pub function with_elems_i64x2(own values: i64[], offset: i32, value: i64x2): i64[] {
+  return __i64x2_with_elems(values, offset, value);
 }
 
 // A lane of ones where the lanes are equal, and a lane of zeros where they are not.

@@ -184,5 +184,5 @@ function pure_lane_call(ins: ssa.SInst): bool {
     return false;
   }
   let verb = typeinfo.lane_builtin_verb(ins.str);
-  return verb != "" && verb != "with" && verb != "load" && verb != "store" && verb != "with_bytes" && verb != "load_bytes" && verb != "load_view" && verb != "load_ptr" && verb != "load_f32_ptr";
+  return verb != "" && verb != "store" && verb != "load_ptr" && verb != "load_f32_ptr" && !typeinfo.is_lane_array_read(verb) && !typeinfo.is_lane_array_write(verb);
 }

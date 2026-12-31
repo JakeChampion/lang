@@ -4420,7 +4420,7 @@ function exiting(name: string, v: Value): Value {
 
 function lane_memory_call(name: string, c: ast.ExprCall): bool {
   let verb = typeinfo.lane_builtin_verb(name);
-  return (verb == "load" || verb == "load_bytes" || verb == "load_view") && c.args.len() == 2 || (verb == "with" || verb == "with_bytes") && c.args.len() == 3;
+  return typeinfo.is_lane_array_read(verb) && c.args.len() == 2 || typeinfo.is_lane_array_write(verb) && c.args.len() == 3;
 }
 
 function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
@@ -4431,7 +4431,7 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
   }
   let verb = typeinfo.lane_builtin_verb(name);
   // An array is a view of its elements also.
-  let viewed = verb == "load_view" && semtypes.equal(typeinfo.array_elem(xs.s.values[xs.id]), typeinfo.array_elem(arr));
+  let viewed = typeinfo.is_array_view(arr) && semtypes.equal(typeinfo.array_elem(xs.s.values[xs.id]), typeinfo.array_elem(arr));
   if !semtypes.equal(xs.s.values[xs.id], arr) && !viewed {
     return refused(xs.s, "lane array type");
   }
@@ -4439,9 +4439,8 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
   if !at.s.ok || !is_i32(at.s.values[at.id]) {
     return refused(at.s, "lane index type");
   }
-  // An integer lane type reads and writes 16 bytes of the array.
-  let marker = if verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane { "lane_bytes" } else { "" };
-  if verb == "load" || verb == "load_bytes" || verb == "load_view" {
+  let marker = if typeinfo.is_lane_of_elements(name) { "" } else { "lane_bytes" };
+  if typeinfo.is_lane_array_read(verb) {
     return define(at.s, ssasem.array_get(), [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
   }
   let lt = typeinfo.lane_builtin_params(name)[2];
@@ -9424,10 +9423,10 @@ function lane_contracts(): ssasem.Contract[] {
 }
 
 function lane_param_mode(name: string, at: i32): passing.Mode {
-  if at == 0 && (typeinfo.lane_builtin_verb(name) == "with" || typeinfo.lane_builtin_verb(name) == "with_bytes") {
+  if at == 0 && typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name)) {
     return passing.Counted;
   }
-  if at == 0 && util.has_str(["load", "load_bytes", "load_view"], typeinfo.lane_builtin_verb(name)) {
+  if at == 0 && typeinfo.is_lane_array_read(typeinfo.lane_builtin_verb(name)) {
     return passing.Borrow;
   }
   return passing.Value;

@@ -1897,6 +1897,12 @@ pub function unchecked_lane_load(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ins.result >= 0 && (ins.str == ":unchecked" || ins.str == ":unchecked:bytes");
 }
 
+// The shift from the index of a lane load of the elements of an array to
+// its offset in bytes.
+pub function lane_index_shift(width: i32): i32 {
+  return if width == 64 { 3 } else if width == 32 { 2 } else { 1 };
+}
+
 // The largest distance of a shared lane load. The unscaled load of arm64
 // takes an offset to 255, and the lanes are 8 bytes after the address.
 const LANE_REACH: i64 = 240i64;
