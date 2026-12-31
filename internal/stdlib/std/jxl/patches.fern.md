@@ -18,6 +18,7 @@ A `Patch` is a rectangle of an earlier frame, and each patch has a list of place
 import "core/cmp";
 import "std/i32";
 import "std/i64";
+import "std/jxl/canvas";
 import "std/jxl/entropy";
 import "std/jxl/header";
 import "std/jxl/layer";
@@ -79,7 +80,7 @@ function read_patch(own s: entropy.In, data: [u8], codes: entropy.Codes): (Patch
 }
 
 function is_good(p: Patch, slots: [layer.Layer]): bool {
-  p.source >= 0 && p.source < slots.len() && slots[p.source].raw && inside(p.x, p.w, slots[p.source].w) && inside(p.y, p.h, slots[p.source].h)
+  p.source >= 0 && p.source < slots.len() && slots[p.source].raw && inside(p.x, p.w, slots[p.source].v.w) && inside(p.y, p.h, slots[p.source].v.h)
 }
 
 // The places of a patch. Each place after the first is relative to the last.
@@ -144,12 +145,13 @@ A mix uses the alpha from before the patch, so the rows of alpha are copied befo
 
 ```fern
 <<drawing>>=
-struct Rect { x: i32, y: i32, w: i32, h: i32, stride: i32 }
+// A rectangle in a plane. `at` is the place of its first sample.
+struct Rect { at: i32, w: i32, h: i32, stride: i32 }
 
 function rows_of(px: [f32], r: Rect): f32[] {
   let out = __alloc_f32(r.w * r.h);
   for y in 0..r.h {
-    let at = (r.y + y) * r.stride + r.x;
+    let at = r.at + y * r.stride;
     for x in 0..r.w {
       out = out.with(y * r.w + x, px[at + x]);
     }
@@ -161,7 +163,7 @@ const KINDS: i32[] = [0, 0, 1, 4, 2, 2, 3, 3];
 
 function mixed(own px: f32[], r: Rect, way: layer.Way, below: bool, over: [f32], a: [f32], under_a: [f32]): f32[] {
   for y in 0..r.h {
-    let at = (r.y + y) * r.stride + r.x;
+    let at = r.at + y * r.stride;
     for x in 0..r.w {
       let i = y * r.w + x;
       let old = px[at + x];
@@ -174,7 +176,7 @@ function mixed(own px: f32[], r: Rect, way: layer.Way, below: bool, over: [f32],
 
 function added(own px: f32[], r: Rect, over: [f32]): f32[] {
   for y in 0..r.h {
-    let at = (r.y + y) * r.stride + r.x;
+    let at = r.at + y * r.stride;
     for x in 0..r.w {
       px = px.with(at + x, px[at + x] + over[y * r.w + x]);
     }
@@ -189,42 +191,43 @@ function plain_mode(m: Mode, p: header.Picture): Mode {
   Mode { ...m, mode: if m.mode >= 6 { 2 } else { 1 } }
 }
 
-function draw_spot(own l: layer.Layer, p: header.Picture, q: Patch, s: Spot, from: layer.Layer): layer.Layer {
-  let to = Rect { x: s.x, y: s.y, w: q.w, h: q.h, stride: l.w };
-  let source = Rect { x: q.x, y: q.y, w: q.w, h: q.h, stride: from.w };
-  let planes = l.planes;
-  let alphas: f32[][] = [];
-  for m in s.modes {
-    alphas = alphas.append(if m.mode >= 4 && 3 + m.alpha < planes.len() { rows_of(planes[3 + m.alpha], to) } else { [] });
-  }
-  for c in 0..planes.len() {
-    let k = (c - 2).max(0);
-    let m = plain_mode(s.modes[k], p);
-    if m.mode == 0 || planes[c].len() != l.w * l.h || from.planes[c].len() != from.w * from.h {
-      continue;
-    }
-    let over = rows_of(from.planes[c], source);
-    let px = planes[c];
-    planes = planes.with(c, []);
-    if m.mode == 2 {
-      px = added(px, to, over);
-    } else {
-      let way = layer.Way { kind: KINDS[m.mode], clamp: m.clamp, alpha: c == 3 + m.alpha, premultiplied: m.mode >= 4 && p.extras[m.alpha].premultiplied };
-      let a = if m.mode >= 4 { rows_of(from.planes[3 + m.alpha], source) } else { over };
-      let under_a = if m.mode >= 4 { alphas[k] } else { over };
-      px = mixed(px, to, way, m.mode == 5 || m.mode == 7, over, a, under_a);
-    }
-    planes = planes.with(c, px);
-  }
-  layer.Layer { ...l, planes: planes }
+function rect(v: canvas.Canvas, c: i32, x: i32, y: i32, q: Patch): Rect {
+  Rect { at: canvas.at(v, c, y) + x, w: q.w, h: q.h, stride: v.stride }
 }
 
-pub function draw(own l: layer.Layer, p: header.Picture, list: [Patch], slots: [layer.Layer]): layer.Layer {
+function draw_spot(own v: canvas.Canvas, p: header.Picture, q: Patch, s: Spot, from: canvas.Canvas): canvas.Canvas {
+  let px = v.px;
+  v = canvas.Canvas { ...v, px: [] };
+  let alphas: f32[][] = [];
+  for m in s.modes {
+    alphas = alphas.append(if m.mode >= 4 && 3 + m.alpha < v.count { rows_of(px, rect(v, 3 + m.alpha, s.x, s.y, q)) } else { [] });
+  }
+  for c in 0..v.count.min(from.count) {
+    let k = (c - 2).max(0);
+    let m = plain_mode(s.modes[k], p);
+    if m.mode == 0 {
+      continue;
+    }
+    let to = rect(v, c, s.x, s.y, q);
+    let over = rows_of(from.px, rect(from, c, q.x, q.y, q));
+    if m.mode == 2 {
+      px = added(px, to, over);
+      continue;
+    }
+    let way = layer.Way { kind: KINDS[m.mode], clamp: m.clamp, alpha: c == 3 + m.alpha, premultiplied: m.mode >= 4 && p.extras[m.alpha].premultiplied };
+    let a = if m.mode >= 4 { rows_of(from.px, rect(from, 3 + m.alpha, q.x, q.y, q)) } else { over };
+    let under_a = if m.mode >= 4 { alphas[k] } else { over };
+    px = mixed(px, to, way, m.mode == 5 || m.mode == 7, over, a, under_a);
+  }
+  canvas.Canvas { ...v, px: px }
+}
+
+pub function draw(own v: canvas.Canvas, p: header.Picture, list: [Patch], slots: [layer.Layer]): canvas.Canvas {
   for q in list {
     for s in q.spots {
-      l = draw_spot(l, p, q, s, slots[q.source]);
+      v = draw_spot(v, p, q, s, slots[q.source].v);
     }
   }
-  l
+  v
 }
 ```

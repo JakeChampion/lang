@@ -4,13 +4,19 @@ This module holds the colors of a frame while the decoder makes them, and has th
 
 ## Model
 
-A `Canvas` has three planes in one array: X, Y and B, or Cb, Y and Cr. Each row has eight samples of space before it and after it. The filters fill this space with a mirror of the row, so the loops need no special case at the sides.
+A `Canvas` has all the planes of a frame in one array. First come the three planes of colors: X, Y and B, or Cb, Y and Cr, or red, green and blue. One plane for each extra channel follows. The samples are 32-bit floats, and 1.0 is the largest value of an integer sample.
 
-After the rows of a plane there are four more rows. A filter works in place, and keeps the last rows from before the change there.
+Each row has eight samples of space before it and after it. The filters fill this space with a mirror of the row, so the loops need no special case at the sides.
+
+After the rows of a plane there are four more rows for each filter. A filter works in place, and keeps its last rows from before the change there.
+
+The filters go down the canvas together. Each one is some rows behind the one before it, so the rows stay in the cache of the processor. `Filters` tells which filters a frame has.
 
 ## Contracts
 
 `at` gives the place of the first sample of a row. The samples after the width of the frame have no meaning.
+
+`step` does one row of each filter. The caller calls it for each row from 0 to the height plus `behind`, and row `y - behind` is then ready.
 
 ## Module assembly
 
@@ -41,22 +47,24 @@ import "std/jxl/header";
 
 ```fern
 <<canvas>>=
-pub struct Canvas { px: f32[], w: i32, h: i32, stride: i32, rows: i32 }
+pub struct Canvas { px: f32[], w: i32, h: i32, stride: i32, rows: i32, count: i32 }
 
-// `across` and `down` count blocks of 8 samples.
-pub function canvas(w: i32, h: i32, across: i32, down: i32): Canvas {
+const SPARE: i32 = 16;
+
+// `across` and `down` count blocks of 8 samples, and `count` counts planes.
+pub function canvas(w: i32, h: i32, across: i32, down: i32, count: i32): Canvas {
   let stride = 8 * across + 16;
   let rows = 8 * down;
-  Canvas { px: __alloc_f32(3 * stride * (rows + 4)), w: w, h: h, stride: stride, rows: rows }
+  Canvas { px: __alloc_f32(count * stride * (rows + SPARE)), w: w, h: h, stride: stride, rows: rows, count: count }
 }
 
 pub function no_canvas(): Canvas {
-  Canvas { px: [], w: 0, h: 0, stride: 0, rows: 0 }
+  Canvas { px: [], w: 0, h: 0, stride: 0, rows: 0, count: 0 }
 }
 
 // The place of the first sample of row `y` in plane `c`.
 pub function at(v: Canvas, c: i32, y: i32): i32 {
-  (c * (v.rows + 4) + y) * v.stride + 8
+  (c * (v.rows + SPARE) + y) * v.stride + 8
 }
 ```
 
@@ -151,11 +159,11 @@ function saved(own px: f32[], from: i32, to: i32, w: i32): f32[] {
   px
 }
 
-// The place in plane 0 of row `k` while a filter changes row `y`. The rows to
-// `y` are among the four saved rows.
-function source(v: Canvas, k: i32, y: i32): i32 {
+// The place in plane 0 of row `k` while filter `n` changes row `y`. The rows
+// to `y` are among the four saved rows of the filter.
+function source(v: Canvas, k: i32, y: i32, n: i32): i32 {
   let row = mirrored(k, v.h);
-  (if row <= y { v.rows + (row & 3) } else { row }) * v.stride + 8
+  (if row <= y { v.rows + 4 * n + (row & 3) } else { row }) * v.stride + 8
 }
 ```
 
@@ -180,19 +188,19 @@ function smooth_row(own px: f32[], up: i32, mid: i32, low: i32, to: i32, w: i32,
   px
 }
 
-function smoothed(own v: Canvas, f: header.Filter): Canvas {
-  let px = v.px;
-  v = Canvas { ...v, px: [] };
+// Row `y` of the filter, which is always the first one.
+function smoothed(own px: f32[], v: Canvas, y: i32, f: header.Filter): f32[] {
+  let up = source(v, y - 1, y, 0);
+  let mid = source(v, y, y, 0);
+  let low = source(v, y + 1, y, 0);
   for c in 0..3 {
-    let plane = c * (v.rows + 4) * v.stride;
-    for y in 0..v.h {
-      let row = plane + y * v.stride + 8;
-      px = saved(px, row, plane + source(v, y, y), v.w);
-      px = smooth_row(px, plane + source(v, y - 1, y), plane + source(v, y, y), plane + source(v, y + 1, y), row, v.w, f.smoothing[2 * c], f.smoothing[2 * c + 1]);
-      px = sides(px, row, v.w);
-    }
+    let plane = c * (v.rows + SPARE) * v.stride;
+    let row = plane + y * v.stride + 8;
+    px = saved(px, row, plane + mid, v.w);
+    px = smooth_row(px, plane + up, plane + mid, plane + low, row, v.w, f.smoothing[2 * c], f.smoothing[2 * c + 1]);
+    px = sides(px, row, v.w);
   }
-  Canvas { ...v, px: px }
+  px
 }
 ```
 
@@ -382,64 +390,103 @@ function weak_row(own px: f32[], r: Rows, edges: [f32], first: i32, f: header.Fi
 
 ```fern
 <<filters>>=
-// One filter for edges: 0 is strong, 1 is usual and 2 is weak.
-function edge_filter(own v: Canvas, kind: i32, edges: [f32], across: i32, f: header.Filter): Canvas {
-  let px = v.px;
-  v = Canvas { ...v, px: [] };
-  let plane = (v.rows + 4) * v.stride;
-  for y in 0..v.h {
-    let row = y * v.stride + 8;
-    for c in 0..3 {
-      px = saved(px, c * plane + row, c * plane + source(v, y, y), v.w);
-    }
-    let r = Rows {
-      a: source(v, y - 2, y), b: source(v, y - 1, y), c: source(v, y, y), d: source(v, y + 1, y), e: source(v, y + 2, y),
-      to: row, plane: plane, w: v.w, outer: (y & 7) == 0 || (y & 7) == 7,
-    };
-    let first = (y >> 3) * across;
-    if kind == 0 {
-      px = strong_row(px, r, [source(v, y - 3, y), r.a, r.b, r.c, r.d, r.e, source(v, y + 3, y)], edges, first, f);
-    } else if kind == 1 {
-      px = edge_row(px, r, edges, first, f);
-    } else {
-      px = weak_row(px, r, edges, first, f);
-    }
-    for c in 0..3 {
-      px = sides(px, c * plane + row, v.w);
-    }
-  }
-  Canvas { ...v, px: px }
-}
+const SMOOTH: i32 = 0;
 
-function with_sides(own v: Canvas): Canvas {
-  let px = v.px;
-  v = Canvas { ...v, px: [] };
-  for c in 0..3 {
-    for y in 0..v.h {
-      px = sides(px, at(v, c, y), v.w);
-    }
-  }
-  Canvas { ...v, px: px }
-}
+const STRONG: i32 = 1;
 
-// Does the filters of a frame. `edges` has a number for each 8 by 8 square.
-pub function filtered(own v: Canvas, f: header.Filter, edges: [f32], across: i32): Canvas {
-  if !f.smooth && f.edges == 0 {
-    return v;
-  }
-  v = with_sides(v);
+const USUAL: i32 = 2;
+
+const WEAK: i32 = 3;
+
+// `lags` has how many rows each filter is behind the last row with sides.
+// `edges` has a number for each 8 by 8 square.
+pub struct Filters { kinds: i32[], lags: i32[], filter: header.Filter, edges: f32[], across: i32 }
+
+pub function filters(f: header.Filter, edges: f32[], across: i32): Filters {
+  let kinds: i32[] = [];
   if f.smooth {
-    v = smoothed(v, f);
+    kinds = kinds.append(SMOOTH);
   }
   if f.edges >= 3 {
-    v = edge_filter(v, 0, edges, across, f);
+    kinds = kinds.append(STRONG);
   }
   if f.edges >= 1 {
-    v = edge_filter(v, 1, edges, across, f);
+    kinds = kinds.append(USUAL);
   }
   if f.edges >= 2 {
-    v = edge_filter(v, 2, edges, across, f);
+    kinds = kinds.append(WEAK);
   }
-  v
+  let reach: i32[] = [1, 3, 2, 1];
+  let lags: i32[] = [];
+  let lag = 0;
+  for k in kinds {
+    lag += reach[k];
+    lags = lags.append(lag);
+  }
+  Filters { kinds: kinds, lags: lags, filter: f, edges: edges, across: across }
+}
+
+pub function no_filters(): Filters {
+  filters(header.Filter { ...header.default_filter(), smooth: false, edges: 0 }, [], 0)
+}
+
+pub function behind(f: Filters): i32 {
+  let n = f.lags.len();
+  if n == 0 { 0 } else { f.lags[n - 1] }
+}
+
+// Row `y` of filter `n`, which is one of the three filters of edges.
+function edge_filter(own px: f32[], v: Canvas, f: Filters, n: i32, y: i32): f32[] {
+  let plane = (v.rows + SPARE) * v.stride;
+  let row = y * v.stride + 8;
+  let r = Rows {
+    a: source(v, y - 2, y, n), b: source(v, y - 1, y, n), c: source(v, y, y, n), d: source(v, y + 1, y, n), e: source(v, y + 2, y, n),
+    to: row, plane: plane, w: v.w, outer: (y & 7) == 0 || (y & 7) == 7,
+  };
+  for c in 0..3 {
+    px = saved(px, c * plane + row, c * plane + r.c, v.w);
+  }
+  let first = (y >> 3) * f.across;
+  let kind = f.kinds[n];
+  if kind == STRONG {
+    px = strong_row(px, r, [source(v, y - 3, y, n), r.a, r.b, r.c, r.d, r.e, source(v, y + 3, y, n)], f.edges, first, f.filter);
+  } else if kind == USUAL {
+    px = edge_row(px, r, f.edges, first, f.filter);
+  } else {
+    px = weak_row(px, r, f.edges, first, f.filter);
+  }
+  for c in 0..3 {
+    px = sides(px, c * plane + row, v.w);
+  }
+  px
+}
+
+// `shape` is the canvas of `px` without its samples.
+pub function step(own px: f32[], shape: Canvas, f: Filters, y: i32): f32[] {
+  if f.kinds.len() > 0 && y < shape.h {
+    for c in 0..3 {
+      px = sides(px, at(shape, c, y), shape.w);
+    }
+  }
+  for n in 0..f.kinds.len() {
+    let row = y - f.lags[n];
+    if row < 0 || row >= shape.h {
+      continue;
+    }
+    px = if f.kinds[n] == SMOOTH { smoothed(px, shape, row, f.filter) } else { edge_filter(px, shape, f, n, row) };
+  }
+  px
+}
+
+// Does all the filters on all the rows.
+pub function filtered(own v: Canvas, f: Filters): Canvas {
+  let px = v.px;
+  v = Canvas { ...v, px: [] };
+  if f.kinds.len() > 0 {
+    for y in 0..v.h + behind(f) {
+      px = step(px, v, f, y);
+    }
+  }
+  Canvas { ...v, px: px }
 }
 ```

@@ -928,7 +928,7 @@ pub const NO_SMOOTHING: i32 = 128;
 
 const REPLACE: Blend = Blend { mode: 0, alpha: 0, clamp: false, source: 0 };
 
-function default_filter(): Filter {
+pub function default_filter(): Filter {
   Filter {
     smooth: true,
     smoothing: [0.115169525f32, 0.061248592f32, 0.115169525f32, 0.061248592f32, 0.115169525f32, 0.061248592f32],

@@ -20,9 +20,12 @@ The decoder turns the picture as the file tells it to. `size_of` gives the size 
 <<*>>=
 // The decoder of JPEG XL.
 import "core/cmp";
+import "std/array";
 import "std/f32";
 import "std/i32";
 import "std/i64";
+import "std/jxl/canvas";
+import "std/jxl/color";
 import "std/jxl/entropy";
 import "std/jxl/frame";
 import "std/jxl/header";
@@ -35,11 +38,7 @@ import "std/jxl/modular";
 
 <<integer pictures>>
 
-<<colors>>
-
 <<layers>>
-
-<<pixels>>
 
 <<turns>>
 
@@ -191,67 +190,6 @@ function plain_pixels(m: modular.Image, p: header.Picture): u8[] {
 }
 ```
 
-### `colors`
-
-```fern
-<<colors>>=
-// The curve of sRGB, from light to a sample.
-function shown(v: f32): f32 {
-  if v <= 0.0031308f32 { v * 12.92f32 } else { 1.055f32 * v.pow(0.41666666f32) - 0.055f32 }
-}
-
-// From XYB to sRGB.
-function from_xyb(own l: layer.Layer, o: header.Opsin, nits: f32): layer.Layer {
-  let px = l.planes[0];
-  let py = l.planes[1];
-  let pb = l.planes[2];
-  let n = py.len();
-  let m: f32[] = [];
-  for v in o.matrix {
-    m = m.append(v * 255.0f32 / nits);
-  }
-  let roots: f32[] = [];
-  for v in o.bias {
-    roots = roots.append(if v < 0.0f32 { 0.0f32 - (0.0f32 - v).pow(0.33333334f32) } else { v.pow(0.33333334f32) });
-  }
-  let r = __alloc_f32(n);
-  let g = __alloc_f32(n);
-  let b = __alloc_f32(n);
-  for i in 0..n {
-    let p = py[i] + px[i] - roots[0];
-    let q = py[i] - px[i] - roots[1];
-    let s = pb[i] - roots[2];
-    let u = p * p * p + o.bias[0];
-    let v = q * q * q + o.bias[1];
-    let w = s * s * s + o.bias[2];
-    r = r.with(i, shown(m[0] * u + m[1] * v + m[2] * w));
-    g = g.with(i, shown(m[3] * u + m[4] * v + m[5] * w));
-    b = b.with(i, shown(m[6] * u + m[7] * v + m[8] * w));
-  }
-  layer.Layer { ...l, planes: l.planes.with(0, r).with(1, g).with(2, b) }
-}
-
-// From Cb, Y and Cr to red, green and blue.
-function from_ycc(own l: layer.Layer): layer.Layer {
-  let px = l.planes[0];
-  let py = l.planes[1];
-  let pb = l.planes[2];
-  let n = py.len();
-  let r = __alloc_f32(n);
-  let g = __alloc_f32(n);
-  let b = __alloc_f32(n);
-  for i in 0..n {
-    let y = py[i] + 0.5019608f32;
-    let cb = px[i];
-    let cr = pb[i];
-    r = r.with(i, y + 1.402f32 * cr);
-    g = g.with(i, y - 0.34413629f32 * cb - 0.71413629f32 * cr);
-    b = b.with(i, y + 1.772f32 * cb);
-  }
-  layer.Layer { ...l, planes: l.planes.with(0, r).with(1, g).with(2, b) }
-}
-```
-
 ### `layers`
 
 A frame can cover a part of the picture, and can mix with an earlier frame. `mixed` gives the whole picture.
@@ -269,26 +207,40 @@ function overlap(p: header.Picture, f: header.Frame): Overlap {
   Overlap { x: x, y: y, w: w.max(0i64) as i32, h: h.max(0i64) as i32, from_x: x - f.x, from_y: y - f.y }
 }
 
-function mixed_plane(way: layer.Way, p: header.Picture, f: header.Frame, below: [f32], over: [f32], below_a: [f32], over_a: [f32]): f32[] {
+// Mixes plane `c` of a frame with the canvas `out`, which has the frame below.
+function mixed_plane(own out: canvas.Canvas, c: i32, way: layer.Way, alpha: i32, p: header.Picture, f: header.Frame, over: canvas.Canvas, below: canvas.Canvas): canvas.Canvas {
   let o = overlap(p, f);
-  let out = __alloc_f32(p.w * p.h);
-  for i in 0..below.len() {
-    out = out.with(i, below[i]);
-  }
+  let px = out.px;
+  out = canvas.Canvas { ...out, px: [] };
   for y in 0..o.h {
-    let i = (o.y + y) * p.w + o.x;
-    let j = (o.from_y + y) * f.w + o.from_x;
+    let i = canvas.at(out, c, o.y + y) + o.x;
+    let j = canvas.at(over, c, o.from_y + y) + o.from_x;
+    let k = canvas.at(over, alpha.min(over.count - 1), o.from_y + y) + o.from_x;
+    let m = canvas.at(below, alpha, o.y + y) + o.x;
     for x in 0..o.w {
-      let a = if over_a.len() > 0 { over_a[j + x] } else { 1.0f32 };
-      let under_a = if below_a.len() > 0 { below_a[i + x] } else { 0.0f32 };
-      out = out.with(i + x, layer.mix(way, out[i + x], over[j + x], a, under_a));
+      let a = if alpha < over.count { over.px[k + x] } else { 1.0f32 };
+      let under_a = if alpha < below.count { below.px[m + x] } else { 0.0f32 };
+      px = px.with(i + x, layer.mix(way, px[i + x], over.px[j + x], a, under_a));
     }
   }
-  out
+  canvas.Canvas { ...out, px: px }
 }
 
-function plane_of(l: layer.Layer, c: i32): f32[] {
-  if c < l.planes.len() { l.planes[c] } else { [] }
+// Copies plane `c` of the frame below.
+function with_plane(own out: canvas.Canvas, c: i32, below: canvas.Canvas): canvas.Canvas {
+  if c >= below.count {
+    return out;
+  }
+  let px = out.px;
+  out = canvas.Canvas { ...out, px: [] };
+  for y in 0..out.h {
+    let to = canvas.at(out, c, y);
+    let from = canvas.at(below, c, y);
+    for x in 0..out.w {
+      px = px.with(to + x, below.px[from + x]);
+    }
+  }
+  canvas.Canvas { ...out, px: px }
 }
 
 function replaces_all(p: header.Picture, f: header.Frame): bool {
@@ -303,47 +255,23 @@ function replaces_all(p: header.Picture, f: header.Frame): bool {
   true
 }
 
-function mixed(own l: layer.Layer, p: header.Picture, f: header.Frame, slots: [layer.Layer]): layer.Layer {
-  if replaces_all(p, f) {
-    return l;
-  }
-  let planes: f32[][] = [];
-  for c in 0..3 + p.extras.len() {
+// The whole picture after the frame `v`. It is `None` when the frame below
+// does not have the size of the picture.
+function mixed(v: canvas.Canvas, p: header.Picture, f: header.Frame, slots: [layer.Layer]): Option[canvas.Canvas] {
+  let n = p.extras.len();
+  let out = canvas.canvas(p.w, p.h, header.over(p.w, 8), header.over(p.h, 8), 3 + n);
+  for c in 0..3 + n {
     let b = if c < 3 { f.blend } else { f.extra_blends[c - 3] };
     let below = slots[b.source];
-    let a = 3 + b.alpha;
-    let kind = if p.extras.len() == 0 && b.mode == 2 { 0 } else if p.extras.len() == 0 && b.mode == 3 { 1 } else { b.mode };
-    let way = layer.Way { kind: kind, clamp: b.clamp, alpha: a == c, premultiplied: b.alpha < p.extras.len() && p.extras[b.alpha].premultiplied };
-    planes = planes.append(mixed_plane(way, p, f, plane_of(below, c), l.planes[c], plane_of(below, a), plane_of(l, a)));
-  }
-  layer.Layer { w: p.w, h: p.h, raw: false, planes: planes }
-}
-```
-
-### `pixels`
-
-```fern
-<<pixels>>=
-function byte(v: f32): u8 {
-  (v.max(0.0f32).min(1.0f32) * 255.0f32 + 0.5f32) as i32 as u8
-}
-
-function pixels_of(l: layer.Layer, p: header.Picture): u8[] {
-  let n = p.w * p.h;
-  let a = p.alpha();
-  let px = l.planes[0];
-  let py = l.planes[1];
-  let pb = l.planes[2];
-  let out = opaque(n);
-  for i in 0..n {
-    out = out.with(4 * i, byte(px[i])).with(4 * i + 1, byte(py[i])).with(4 * i + 2, byte(pb[i]));
-  }
-  if a >= 0 {
-    for i in 0..n {
-      out = out.with(4 * i + 3, byte(l.planes[3 + a][i]));
+    if below.v.count > 0 && (below.raw || below.v.w != p.w || below.v.h != p.h) {
+      return None;
     }
+    let a = 3 + b.alpha;
+    let kind = if n == 0 && b.mode == 2 { 0 } else if n == 0 && b.mode == 3 { 1 } else { b.mode };
+    let way = layer.Way { kind: kind, clamp: b.clamp, alpha: a == c, premultiplied: b.alpha < n && p.extras[b.alpha].premultiplied };
+    out = mixed_plane(with_plane(out, c, below.v), c, way, a, p, f, v, below.v);
   }
-  out
+  Some(out)
 }
 ```
 
@@ -463,8 +391,9 @@ function frame_at(data: [u8], at: i32, p: header.Picture): Option[(header.Frame,
 
 function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pixels: i64): Result[Image, DecodeError] {
   let at = from;
-  let none: layer.Layer[] = [layer.no_layer(), layer.no_layer(), layer.no_layer(), layer.no_layer()];
-  let before = frame.Before { lows: none, slots: none, number: 0 };
+  let none = canvas.no_canvas();
+  let empty = layer.no_layer();
+  let before = frame.Before { lows: [none, none, none, none], slots: [empty, empty, empty, empty], number: 0 };
   let left = WORK * max_pixels.min(500000000i64);
   loop {
     let Some((f, all)) = frame_at(data, at, p) else { return Err(Damaged); };
@@ -479,24 +408,36 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
     }
     let shown = f.last || f.duration > 0;
     before = frame.Before { ...before, number: if shown { 65536 } else { before.number + 1 & 65535 } };
-    let Some(l) = frame.decode(data, p, f, all, before) else { return Err(Damaged); };
+    let Some((v, todo)) = frame.decode(data, p, f, all, before) else { return Err(Damaged); };
+    let first = if p.xyb { [color.from_xyb(p)] } else if f.ycc { [color.from_ycc()] } else { [] };
+    let other = !p.xyb && (p.colors.profile || !is_srgb(p.colors));
+    let next = if other { [color.from_space(p, profile)] } else { [] };
+    if shown && replaces_all(p, f) {
+      return Ok(turned(Image { width: p.w, height: p.h, pixels: color.pixels(v, todo, first.concat(next), p) }, p.turn));
+    }
+    v = canvas.filtered(v, todo);
     if f.kind == 1 {
-      before = frame.Before { ...before, lows: before.lows.with(f.level - 1, l) };
+      before = frame.Before { ...before, lows: before.lows.with(f.level - 1, v) };
       continue;
     }
     if f.kept() && f.early {
-      before = frame.Before { ...before, slots: before.slots.with(f.slot, layer.Layer { ...l, raw: true }) };
+      before = frame.Before { ...before, slots: before.slots.with(f.slot, layer.Layer { v: v, raw: true }) };
     }
     if f.kind == 2 && f.early {
       continue;
     }
-    let colored = if p.xyb { from_xyb(l, p.opsin, p.nits) } else if f.ycc { from_ycc(l) } else { l };
-    let whole = mixed(colored, p, f, before.slots);
+    for by in first {
+      v = color.change(v, by);
+    }
+    if !replaces_all(p, f) {
+      let Some(whole) = mixed(v, p, f, before.slots) else { return Err(Damaged); };
+      v = whole;
+    }
     if shown {
-      return Ok(turned(Image { width: p.w, height: p.h, pixels: pixels_of(whole, p) }, p.turn));
+      return Ok(turned(Image { width: p.w, height: p.h, pixels: color.pixels(v, canvas.no_filters(), next, p) }, p.turn));
     }
     if f.kept() && !f.early {
-      before = frame.Before { ...before, slots: before.slots.with(f.slot, whole) };
+      before = frame.Before { ...before, slots: before.slots.with(f.slot, layer.Layer { v: v, raw: false }) };
     }
   }
 }

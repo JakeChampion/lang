@@ -725,7 +725,7 @@ pub struct Work { canvas: canvas.Canvas, coefficients: i32[], t: f32[], luma: f3
 // The numbers that make floats from the coefficients of each channel.
 struct Scales { by: f32[], ones: f32[], rest: f32 }
 
-pub function work(f: header.Frame, z: header.Sizes, q: Squares): Work {
+pub function work(f: header.Frame, z: header.Sizes, q: Squares, count: i32): Work {
   let largest = 64;
   for k in 0..27 {
     if (q.used >> k & 1) == 1 {
@@ -733,7 +733,7 @@ pub function work(f: header.Frame, z: header.Sizes, q: Squares): Work {
     }
   }
   let kept = if f.passes > 1 { 65536 } else { largest };
-  Work { canvas: canvas.canvas(z.w, z.h, z.across, z.down), coefficients: __alloc_i32(3 * kept), t: __alloc_f32(transform.room(largest)), luma: __alloc_f32(largest) }
+  Work { canvas: canvas.canvas(z.w, z.h, z.across, z.down, count), coefficients: __alloc_i32(3 * kept), t: __alloc_f32(transform.room(largest)), luma: __alloc_f32(largest) }
 }
 
 function power(by: f32, n: i32): f32 {

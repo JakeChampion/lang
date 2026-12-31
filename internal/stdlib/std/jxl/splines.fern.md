@@ -21,9 +21,9 @@ import "core/cmp";
 import "std/f32";
 import "std/i32";
 import "std/i64";
+import "std/jxl/canvas";
 import "std/jxl/entropy";
 import "std/jxl/header";
-import "std/jxl/layer";
 
 <<splines>>
 
@@ -306,44 +306,37 @@ function bell(v: f32x4): f32x4 {
 
 ```fern
 <<drawing>>=
-struct Planes { x: f32[], y: f32[], b: f32[], four: f32[] }
-
-function draw_row(own p: Planes, d: Dot, at: i32, x0: i32, x1: i32, dy: f32): Planes {
+// Draws the samples of a row from `x0` to `x1`. `at` is the place of the row
+// in the first plane, and `plane` is the size of a plane.
+function draw_row(own px: f32[], d: Dot, at: i32, plane: i32, x0: i32, x1: i32, dy: f32): f32[] {
   let half = __f32x4_splat(0.5f32);
   let part = __f32x4_splat(0.35355339f32);
   let by = __f32x4_splat(1.0f32 / d.width);
-  let px = p.x;
-  let py = p.y;
-  let pb = p.b;
-  let four = p.four;
-  p = Planes { x: [], y: [], b: [], four: [] };
   let x = x0;
   while x < x1 {
     let dx = __f32x4_of(x as f32, (x + 1) as f32, (x + 2) as f32, (x + 3) as f32) - __f32x4_splat(d.x);
     let away = __f32x4_sqrt(dx * dx + __f32x4_splat(dy * dy)) * half;
     let v = bell((away + part) * by) - bell((away - part) * by);
-    four = __f32x4_with(four, 0, v * v * __f32x4_splat(d.strength));
-    for i in 0..4.min(x1 - x) {
-      let k = at + x + i;
-      let f = four[i];
-      px = px.with(k, px[k] + d.color[0] * f);
-      py = py.with(k, py[k] + d.color[1] * f);
-      pb = pb.with(k, pb[k] + d.color[2] * f);
+    let force = v * v * __f32x4_splat(d.strength);
+    for c in 0..3 {
+      let k = at + c * plane + x;
+      px = __f32x4_with(px, k, __f32x4_mul_add(force, __f32x4_splat(d.color[c]), __f32x4_load(px, k)));
     }
     x += 4;
   }
-  Planes { x: px, y: py, b: pb, four: four }
+  px
 }
 
-function draw_dot(own p: Planes, d: Dot, w: i32, h: i32): Planes {
+function draw_dot(own px: f32[], shape: canvas.Canvas, d: Dot): f32[] {
   let x0 = ((d.x - d.reach + 0.5f32) as i32).max(0);
-  let x1 = ((d.x + d.reach + 1.5f32) as i32).min(w);
+  let x1 = ((d.x + d.reach + 1.5f32) as i32).min(shape.w);
   let y0 = ((d.y - d.reach + 0.5f32) as i32).max(0);
-  let y1 = ((d.y + d.reach + 1.5f32) as i32).min(h);
+  let y1 = ((d.y + d.reach + 1.5f32) as i32).min(shape.h);
+  let plane = canvas.at(shape, 1, 0) - canvas.at(shape, 0, 0);
   for y in y0..y1 {
-    p = draw_row(p, d, y * w, x0, x1, y as f32 - d.y);
+    px = draw_row(px, d, canvas.at(shape, 0, y), plane, x0, x1, y as f32 - d.y);
   }
-  p
+  px
 }
 
 // The number of samples that a dot can cover.
@@ -352,12 +345,12 @@ function cost(d: Dot): i64 {
   if side >= 32768.0f32 { 1099511627776i64 } else { (side * side) as i64 }
 }
 
-function draw_spline(own p: Planes, s: Spline, w: i32, h: i32, left: i64): Option[(Planes, i64)] {
+function draw_spline(own px: f32[], shape: canvas.Canvas, s: Spline, left: i64): Option[(f32[], i64)] {
   let Some(line) = dots(curve(s), left) else { return None; };
   let n = line.xs.len();
   let long = (n - 2) as f32 + line.rest;
   if long <= 0.0f32 {
-    return Some((p, left));
+    return Some((px, left));
   }
   for i in 0..n {
     let at = (i as f32 / long).min(1.0f32);
@@ -367,14 +360,14 @@ function draw_spline(own p: Planes, s: Spline, w: i32, h: i32, left: i64): Optio
         if left <= 0i64 {
           return None;
         }
-        p = draw_dot(p, d, w, h);
+        px = draw_dot(px, shape, d);
       },
       None => {
         left -= 4i64;
       },
     }
   }
-  Some((p, left))
+  Some((px, left))
 }
 
 // Adds the parts of Y to X and B.
@@ -391,16 +384,15 @@ function tinted(own s: Spline, x_part: f32, b_part: f32): Spline {
 }
 
 // `x_part` and `b_part` are the parts of Y in X and B.
-pub function draw(own l: layer.Layer, list: [Spline], x_part: f32, b_part: f32): Option[layer.Layer] {
-  let all = l.planes;
-  let p = Planes { x: all[0], y: all[1], b: all[2], four: __alloc_f32(4) };
-  all = all.with(0, []).with(1, []).with(2, []);
-  let left = (16i64 * l.w as i64 * l.h as i64 + 65536i64).min(1073741824i64);
+pub function draw(own v: canvas.Canvas, list: [Spline], x_part: f32, b_part: f32): Option[canvas.Canvas] {
+  let px = v.px;
+  v = canvas.Canvas { ...v, px: [] };
+  let left = (16i64 * v.w as i64 * v.h as i64 + 65536i64).min(1073741824i64);
   for s in list {
-    let Some((next, rest)) = draw_spline(p, tinted(s, x_part, b_part), l.w, l.h, left) else { return None; };
-    p = next;
+    let Some((next, rest)) = draw_spline(px, v, tinted(s, x_part, b_part), left) else { return None; };
+    px = next;
     left = rest;
   }
-  Some(layer.Layer { ...l, planes: all.with(0, p.x).with(1, p.y).with(2, p.b) })
+  Some(canvas.Canvas { ...v, px: px })
 }
 ```

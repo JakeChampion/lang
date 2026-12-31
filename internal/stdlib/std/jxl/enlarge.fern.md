@@ -10,7 +10,7 @@ The weights have symmetry, so a file has only one part of them.
 
 ## Contracts
 
-`plane` gives a plane of the size that the caller asks for, which can be less than the full multiple.
+`plane` fills a plane of the size that the caller gives, which can be less than the full multiple.
 
 ## Module assembly
 
@@ -70,10 +70,14 @@ function mirrored(i: i32, n: i32): i32 {
   k
 }
 
+// A plane in an array. `at` is the place of its first sample.
+pub struct Plane { at: i32, stride: i32, w: i32, h: i32 }
+
 // The five rows around row `y`, with two samples of space at each side.
-function around(own five: f32[], px: [f32], w: i32, h: i32, y: i32, stride: i32): f32[] {
+function around(own five: f32[], px: [f32], p: Plane, y: i32, stride: i32): f32[] {
+  let w = p.w;
   for k in 0..5 {
-    let at = mirrored(y + k - 2, h) * w;
+    let at = p.at + mirrored(y + k - 2, p.h) * p.stride;
     for x in 0..w {
       five = five.with(k * stride + 2 + x, px[at + x]);
     }
@@ -129,7 +133,9 @@ function put(own out: f32[], at: i32, step: i32, n: i32, v: f32x4): f32[] {
   out
 }
 
-pub function plane(px: [f32], w: i32, h: i32, p: header.Picture, up: i32, out_w: i32, out_h: i32): f32[] {
+// Writes the plane `a` of `px` to the plane `b` of `out`.
+pub function plane(own out: f32[], b: Plane, px: [f32], a: Plane, p: header.Picture, up: i32): f32[] {
+  let w = a.w;
   let from = table(p, up);
   let by: f32[][] = [];
   for oy in 0..up {
@@ -142,9 +148,8 @@ pub function plane(px: [f32], w: i32, h: i32, p: header.Picture, up: i32, out_w:
   let stride = (w + 3 & -4) + 4;
   let five = __alloc_f32(5 * stride);
   let rows = __alloc_f32(up * wide);
-  let out = __alloc_f32(out_w * out_h);
-  for y in 0..h {
-    five = around(five, px, w, h, y, stride);
+  for y in 0..a.h {
+    five = around(five, px, a, y, stride);
     let x = 0;
     while x < w {
       let low = least(five, x, stride);
@@ -155,9 +160,9 @@ pub function plane(px: [f32], w: i32, h: i32, p: header.Picture, up: i32, out_w:
       }
       x += 4;
     }
-    for oy in 0..up.min(out_h - y * up) {
-      let to = (y * up + oy) * out_w;
-      for i in 0..out_w {
+    for oy in 0..up.min(b.h - y * up) {
+      let to = b.at + (y * up + oy) * b.stride;
+      for i in 0..b.w {
         out = out.with(to + i, rows[oy * wide + i]);
       }
     }

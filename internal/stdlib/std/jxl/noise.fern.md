@@ -19,8 +19,8 @@ The strength is a table of eight points on the brightness of the red and the gre
 // The noise of JPEG XL.
 import "std/f32";
 import "std/i32";
+import "std/jxl/canvas";
 import "std/jxl/entropy";
-import "std/jxl/layer";
 
 <<strength>>
 
@@ -180,24 +180,26 @@ function planes(w: i32, h: i32, side: i32, number: i32): f32[][] {
 
 // `number` is the number of the frame. The top half counts the shown frames,
 // and the low half the hidden frames after them. `side` is the width of a group, and `x_part` and `b_part` are the parts of Y in X and B.
-pub function add(own l: layer.Layer, table: [f32], side: i32, number: i32, x_part: f32, b_part: f32): layer.Layer {
-  let from = planes(l.w, l.h, side, number);
-  let all = l.planes;
-  let px = all[0];
-  let py = all[1];
-  let pb = all[2];
-  all = all.with(0, []).with(1, []).with(2, []);
-  for i in 0..l.w * l.h {
-    let x = px[i];
-    let y = py[i];
-    let both = 0.9921875f32 * from[2][i];
-    let red = 0.22f32 * strength(table, (y + x) * 0.5f32) * (0.0078125f32 * from[0][i] + both);
-    let green = 0.22f32 * strength(table, (y - x) * 0.5f32) * (0.0078125f32 * from[1][i] + both);
-    let sum = red + green;
-    px = px.with(i, x + x_part * sum + (red - green));
-    py = py.with(i, y + sum);
-    pb = pb.with(i, pb[i] + b_part * sum);
+pub function add(own v: canvas.Canvas, table: [f32], side: i32, number: i32, x_part: f32, b_part: f32): canvas.Canvas {
+  let from = planes(v.w, v.h, side, number);
+  let px = v.px;
+  v = canvas.Canvas { ...v, px: [] };
+  for row in 0..v.h {
+    let ax = canvas.at(v, 0, row);
+    let ay = canvas.at(v, 1, row);
+    let ab = canvas.at(v, 2, row);
+    for k in 0..v.w {
+      let i = row * v.w + k;
+      let x = px[ax + k];
+      let y = px[ay + k];
+      let b = px[ab + k];
+      let both = 0.9921875f32 * from[2][i];
+      let red = 0.22f32 * strength(table, (y + x) * 0.5f32) * (0.0078125f32 * from[0][i] + both);
+      let green = 0.22f32 * strength(table, (y - x) * 0.5f32) * (0.0078125f32 * from[1][i] + both);
+      let sum = red + green;
+      px = px.with(ax + k, x + x_part * sum + (red - green)).with(ay + k, y + sum).with(ab + k, b + b_part * sum);
+    }
   }
-  layer.Layer { ...l, planes: all.with(0, px).with(1, py).with(2, pb) }
+  canvas.Canvas { ...v, px: px }
 }
 ```

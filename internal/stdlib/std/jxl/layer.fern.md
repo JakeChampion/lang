@@ -1,16 +1,16 @@
 # The layers of JPEG XL
 
-This module has the planes of samples that a frame gives, and the ways to mix two of them. `std/jxl/patches` and `std/jxl/decode` use it.
+This module has the frames that a decoder keeps, and the ways to mix two of them. `std/jxl/patches` and `std/jxl/decode` use it.
 
 ## Model
 
-A `Layer` has three planes of colors and then one plane for each extra channel. The samples are 32-bit floats, and 1.0 is the largest value of an integer sample. The planes of colors are X, Y and B, or Cb, Y and Cr, or red, green and blue.
+A `Layer` has the samples of a frame on a canvas. A mix has a kind, and it can use the alpha of the two samples.
 
 ## Contracts
 
 `raw` is true for a frame that is kept from before the change of colors. A patch can come from such a frame only.
 
-An empty plane has the value 0 everywhere.
+A layer with no planes has the value 0 everywhere.
 
 ## Module assembly
 
@@ -18,6 +18,7 @@ An empty plane has the value 0 everywhere.
 <<*>>=
 // The layers of JPEG XL.
 import "std/f32";
+import "std/jxl/canvas";
 
 <<layers>>
 
@@ -28,10 +29,10 @@ import "std/f32";
 
 ```fern
 <<layers>>=
-pub struct Layer { w: i32, h: i32, raw: bool, planes: f32[][] }
+pub struct Layer { v: canvas.Canvas, raw: bool }
 
 pub function no_layer(): Layer {
-  Layer { w: 0, h: 0, raw: false, planes: [] }
+  Layer { v: canvas.no_canvas(), raw: false }
 }
 ```
 
