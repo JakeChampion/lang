@@ -23,9 +23,11 @@ import "../zoom";
 import "./days";
 import "./edit";
 import "./picture";
+import "./store";
 
 // What the program asks of the phone. `small` gives a picture of at most
 // some pixels each way, and `whole` gives one with at most some pixels.
+// `cache` is the directory of the small pictures, or "" for none.
 pub struct Device {
   access: () => photos.Access,
   ask: () => (),
@@ -38,6 +40,7 @@ pub struct Device {
   show: (photos.Item) => bool,
   trash: (photos.Item[]) => bool,
   save: (string, u8[]) => bool,
+  cache: string,
   today: () => i32,
   zone: tz.Zone,
 }
@@ -151,6 +154,7 @@ pub enum Msg {
   Frame(ui.Finger[], f64, f64),
   Save,
   MadeCopy(photos.Item, u8[]),
+  Trimmed,
 }
 
 pub function start(): Model {
@@ -531,7 +535,7 @@ function asked(m: Model, want: Want): Model {
 // fern-lint: allow cyclomatic-complexity
 function acted(m: Model, msg: Msg): Model {
   match msg {
-    Tick => m,
+    Tick | Trimmed => m,
     Resumed => Model { ...m, look: true },
     Cells(cols, side) => arranged(Model { ...m, cols: cols, side: side, small: if side == m.side { m.small } else { [] } }),
     Range(from, to) => Model { ...m, from: from, to: to },
@@ -672,11 +676,21 @@ function file_of(i: photos.Item): u8[] {
   filesystem.read_bytes(i.path).unwrap_or([])
 }
 
-pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
+// The work for other processes after `msg`. `cache` is the directory of the
+// small pictures.
+pub function jobs(cache: string, m: Model, msg: Msg): own worker.Worker[Msg][] {
   let out: worker.Worker[Msg][] = [];
   let side = m.side;
   for batch in m.start {
-    out = out.append(worker.spawn((): Msg => Made(batch, batch.map((i: photos.Item): Option[draw.Image] => picture.square(file_of(i), side)))));
+    out = out.append(worker.spawn((): Msg => Made(batch, batch.map((i: photos.Item): Option[draw.Image] => store.small(cache, i, side, (): u8[] => file_of(i))))));
+  }
+  if let Cells(_, _) = msg {
+    if cache != "" {
+      out = out.append(worker.spawn((): Msg => {
+        store.trim(cache, store.MOST);
+        Trimmed
+      }));
+    }
   }
   if let Some(item) = m.whole_start {
     out = out.append(worker.spawn((): Msg => MadeWhole(item, picture.whole(file_of(item), MOST_PIXELS))));
@@ -985,5 +999,5 @@ pub function program(d: Device): ui.Program[Model, Msg] {
     android.Resume => Some(Resumed),
     _ => None,
   };
-  ui.program(view, update).with_jobs(jobs).with_effects((own m: Model): own Model => effects(m, d)).with_tick(wait, Tick).with_back(back).with_visible(visible).with_system(system).with_theme(look_ui.theme)
+  ui.program(view, update).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => jobs(d.cache, m, msg)).with_effects((own m: Model): own Model => effects(m, d)).with_tick(wait, Tick).with_back(back).with_visible(visible).with_system(system).with_theme(look_ui.theme)
 }

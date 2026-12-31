@@ -81,6 +81,7 @@ function device(ctx: usize, reading: Cell[Option[photos.Reader]]): gallery.Devic
     show: (i: photos.Item): bool => photos.show(ctx, i),
     trash: (items: photos.Item[]): bool => photos.trash(ctx, items),
     save: (name: string, file: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, "image/jpeg", gallery.FOLDER, file),
+    cache: android.cache_dir(ctx) + "/small",
     today: (): i32 => days.day_of(clock.unix_millis(), zone),
     zone: zone,
   }

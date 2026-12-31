@@ -2,6 +2,8 @@
 // phone of the tests has real JPEG and PNG files in a temporary directory.
 // With PHOTOS_UI_PNG set to a directory, the tests write the screens there
 // as PNG files.
+import "std/clock";
+import "core/cmp";
 import "std/base64";
 import "core/iter";
 import "std/android";
@@ -28,6 +30,7 @@ import "./edit";
 import "./gallery";
 import "./icon";
 import "./picture";
+import "./store";
 
 // 2026-12-31 as a day number, and its first millisecond.
 const TODAY: i32 = 20818;
@@ -75,7 +78,7 @@ function jpeg_of(img: draw.Image): u8[] {
 
 // The phone of the tests: its photos, its access, the number of its last
 // change, and what the program asked for.
-struct Phone { items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]], file: Cell[u8[]] }
+struct Phone { dir: string, items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]], file: Cell[u8[]] }
 
 function item(id: i64, path: string, mime: string, taken: i64, video: bool): photos.Item {
   photos.Item { id: id, kind: if video { photos.Video } else { photos.Photo }, path: path, mime: mime, taken: taken, width: 320, height: 240, size: 2400000i64, length: if video { 75000i64 } else { 0i64 } }
@@ -101,7 +104,7 @@ function phone(): Phone {
   out = out.append(item(50i64, shot, "image/png", start - DAY_MS + 30000000i64, false));
   out = out.append(item(51i64, dir + "/VID_1.mp4", "video/mp4", start + 39000000i64, true));
   out = out.append(item(52i64, dir + "/other/a.heic", "image/heic", start - DAY_MS + 20000000i64, false));
-  Phone { items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]), file: cell_new([]) }
+  Phone { dir: dir, items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]), file: cell_new([]) }
 }
 
 function called(p: Phone, what: string, items: photos.Item[]): bool {
@@ -142,6 +145,7 @@ function device(p: Phone): gallery.Device {
       p.file.set(file);
       ok
     },
+    cache: p.dir + "/small",
     today: (): i32 => TODAY,
     zone: tz.utc_zone(),
   }
@@ -189,6 +193,56 @@ function test_small_pictures(): test.TestOutcome {
   let m = started(p).shell.app;
   let sizes = m.small.all((s: gallery.Shot): bool => s.image.width == m.side && s.image.height == m.side);
   test.assert_eq(sizes.to_string() + " " + m.side.to_string() + " " + p.calls.get().join(" "), "true 356 small 51 small 52")
+}
+
+// True when the app asked Android for the small picture of the photo `id`.
+function called_for(p: Phone, id: i32): bool {
+  p.calls.get().contains(f"small {id}")
+}
+
+// The next start of the app reads the small pictures of its cache. The
+// photo files are gone here, so the pictures have no other source.
+function test_cache(): test.TestOutcome {
+  let p = phone();
+  let first = started(p).shell.app;
+  let kept = filesystem.entries(p.dir + "/small").unwrap_or([]).len();
+  for i in p.items.get() {
+    if !i.is_video() {
+      let gone = filesystem.remove(i.path);
+    }
+  }
+  let next = started(p).shell.app;
+  let same = next.small.all((s: gallery.Shot): bool => s.image.width == next.side);
+  // A photo that changed does not use the old picture. Its file is gone, so
+  // the app asks Android.
+  let before = called_for(p, 100);
+  p.items.set(p.items.get().map((i: photos.Item): photos.Item => photos.Item { ...i, size: i.size + 1i64 }));
+  let changed = started(p);
+  test.assert_eq(f"{kept} {first.small.len()} {next.small.len()} {same} {before} {called_for(p, 100)}", "13 15 15 true false true")
+}
+
+// A damaged picture of the cache gives a new one, and the oldest files go
+// when the cache is too large.
+function test_cache_limits(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-small").unwrap_or(".");
+  let i = item(7i64, "", "image/jpeg", 5i64, false);
+  let file = jpeg_of(scenery(320, 240, 1));
+  let made = store.small(dir, i, 60, (): u8[] => file).is_some();
+  let path = dir + "/" + filesystem.entries(dir).unwrap_or([]).join("");
+  let whole = filesystem.read_bytes(path).unwrap_or([]);
+  let cut = write_file_bytes(path, whole.take(whole.len() / 2));
+  let again = store.small(dir, i, 60, (): u8[] => file).is_some();
+  let mended = filesystem.read_bytes(path).unwrap_or([]).len() == whole.len();
+  let none = store.small(dir, photos.Item { ...i, id: 8i64 }, 60, (): u8[] => []).is_none();
+  for k in 0..8 {
+    let saved = write_file_bytes(f"{dir}/{k}", __alloc_u8(1000));
+    clock.sleep_millis(5);
+  }
+  store.trim(dir, 100000i64);
+  let all = filesystem.entries(dir).unwrap_or([]).len();
+  store.trim(dir, 6000i64);
+  let left = filesystem.entries(dir).unwrap_or([]);
+  test.assert_eq(f"{made} {again} {mended} {none} {all} {cmp.sort(left).join(",")}", "true true true true 9 4,5,6,7")
 }
 
 // The picture of the file with orientation 6 has its top on the right of
@@ -457,6 +511,8 @@ function main(): i32 {
   let r = test.new("examples/android/photos");
   r = r.it("the photos show by day", test_days);
   r = r.it("each photo gets a small picture", test_small_pictures);
+  r = r.it("the next start reads the small pictures of the cache", test_cache);
+  r = r.it("the cache keeps to its limits", test_cache_limits);
   r = r.it("a photo of a turned camera has its top up", test_a_turned_photo);
   r = r.it("a picture keeps to its limits", test_the_limits);
   r = r.it("a tap shows one photo, and a finger across the next", test_one_photo);

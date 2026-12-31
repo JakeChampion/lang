@@ -62,6 +62,12 @@ EXIF data.
 
 ## Memory
 
+The directory for the cache of the app keeps the small pictures as JPEG files
+(`store.fern`). So the next start of the app does not decode the photos again.
+The name of a file has the number, the size and the date of the photo. A photo
+that changed gets a new picture. When the files have more than 256 MB, a worker
+removes the oldest ones.
+
 The program keeps at most 96 MB of small pictures. The oldest ones go first,
 but not those that show. A row of the grid has only two numbers, and the list
 builds only the rows that show.
@@ -73,6 +79,7 @@ builds only the rows that show.
   A `Device` gives the functions that need the phone.
 - `days.fern` divides the photos into days and rows.
 - `picture.fern` decodes a file, with its top up.
+- `store.fern` keeps the small pictures as files.
 - `edit.fern` has the edit, its pixels, and the frame of the cut.
 - `../zoom.fern` has the view that two fingers change. The Files app uses it
   too.
