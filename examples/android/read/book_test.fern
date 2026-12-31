@@ -10,6 +10,7 @@ import "std/test";
 import "std/truetype";
 import "std/webp";
 import "std/zip";
+import "../../../tests/stdlib/truetype_var_vectors";
 import "./book";
 import "./doc";
 import "./sample";
@@ -350,7 +351,7 @@ function test_faults(): test.TestOutcome {
     test.assert_true(centred(b.chapter.shaped.source.blocks[0].align)),
     test.assert_true(none.is_err()),
     test.assert_true(book.open([1u8, 2u8, 3u8], fonts(), PHONE).is_err()),
-    test.assert_true(book.chapter(b.book, 5, fonts(), PHONE).is_err()),
+    test.assert_true(book.chapter(b.book, 5, b.library, PHONE).is_err()),
   ])
 }
 
@@ -406,7 +407,7 @@ function block(bytes: u8[]): string {
 // The languages of the patterns that the app has for the first document
 // of the book `bytes`.
 function tags(bytes: u8[]): string {
-  match book.open(bytes, fonts(), PHONE) { Ok(r) => r.fonts.languages.join(" "), Err(e) => e }
+  match book.open(bytes, fonts(), PHONE) { Ok(r) => r.chapter.fonts.languages.join(" "), Err(e) => e }
 }
 
 // The app breaks a word of the text at a hyphen, and not a word of a
@@ -486,8 +487,8 @@ const INLINE: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><styl
 // with its weight and with "i" for an italic font.
 function faces_after(r: book.Reading, skip: i32): string {
   let out = "";
-  for k in skip..r.fonts.families.len() {
-    out += r.fonts.families[k] + " " + r.fonts.weights[k].to_string() + (if r.fonts.italics[k] { "i" } else { "" }) + "|";
+  for k in skip..r.chapter.fonts.families.len() {
+    out += r.chapter.fonts.families[k] + " " + r.chapter.fonts.weights[k].to_string() + (if r.chapter.fonts.italics[k] { "i" } else { "" }) + "|";
   }
   out
 }
@@ -527,9 +528,32 @@ function test_fonts(): test.TestOutcome {
     test.assert_eq(rows.row(0).width, rows.row(1).width),
     test.assert_gt(rows.row(0).width, fallback),
     test.assert_eq(widths(plain), f"{fallback} {rows.row(1).width} {fallback}"),
-    test.assert_eq(faces_after(next, base), "book face 400|plain face 700|here face 400i|"),
-    test.assert_eq(faces_after(next.previous(), base), "book face 400|plain face 700|here face 400i|"),
+    test.assert_eq(faces_after(next, base), "book face 400|here face 400i|"),
+    test.assert_eq(faces_after(next.previous(), base), "book face 400|plain face 700|"),
+    test.assert_eq(next.previous().library.keys.len(), 5),
     test.assert_eq(widths(next.previous().resized(book.View { width: 300.0, height: 640.0 })), w),
+  ])
+}
+
+const PARTS: string = "@font-face { font-family: Parts; src: url(../fonts/b.ttf); unicode-range: U+61-6D } @font-face { font-family: Parts; src: url(../fonts/r.ttf); unicode-range: U+0-60, U+6E-7F }"
+  + "@font-face { font-family: Whole; font-weight: 100 900; src: url(../fonts/v.ttf) } p { margin: 0; font-family: Parts } .b { font-family: Whole } .c { font-family: Whole; font-weight: 700 }";
+
+const PART_TEXT: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><link rel=\"stylesheet\" href=\"css/book.css\"/></head><body><p>abcabcxyzxyz</p><p class=\"b\">AAAAAAAA</p><p class=\"c\">AAAAAAAA</p><p style=\"font-weight:700;font-family:Roboto\">abcabc</p><p style=\"font-family:Roboto\">xyzxyz</p></body></html>";
+
+// A family can have one font file for each part of the characters, with
+// `unicode-range`. One font file can have all the weights of a family.
+function test_font_parts(): test.TestOutcome {
+  let bold = read_file_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
+  let regular = read_file_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([]);
+  let more = [file("css/book.css", PARTS), zip.File { name: "fonts/b.ttf", data: bold }, zip.File { name: "fonts/r.ttf", data: regular }, zip.File { name: "fonts/v.ttf", data: truetype_var_vectors.variable() }];
+  let Ok(r) = book.open(packed_with(ENGLISH, PART_TEXT, INLINE, more), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let p = r.chapter.pages;
+  all_of([
+    test.assert_eq(faces_after(r, fonts().families.len()), "parts 400|parts 400|whole 400|whole 700|"),
+    test.assert_true((p.row(0).width - p.row(3).width - p.row(4).width).abs() <= 2),
+    test.assert_gt(p.row(2).width, p.row(1).width + 64),
   ])
 }
 
@@ -799,6 +823,7 @@ function main(): i32 {
   r = r.it("the passages of a page", test_passages);
   r = r.it("a vertical page", test_vertical);
   r = r.it("the fonts of a book", test_fonts);
+  r = r.it("a font for a part of the characters or for some weights", test_font_parts);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("a WebP picture", test_webp);
