@@ -23405,6 +23405,10 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
 }
 
 function cast_target_diags(target: string, u: ast.ExprUnary, s: Scope): util.Diag[] {
+  // A trait name can only make a type known, so most targets need no trait list.
+  if e064_unknown_name(target, s.type_names(), [], s.tparams).len() == 0 {
+    return [];
+  }
   let traits: string[] = [];
   for req in s.trait_reqs {
     traits = traits.append(req.trait_name);
@@ -27810,12 +27814,12 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
   out
 }
 
-function ambiguous_variants(ut: UnionTable): string[] {
-  let out: string[] = [];
+function ambiguous_variants(ut: UnionTable): util.NameIndex {
+  let out = util.name_index([]);
   for e in 0..ut.bnames.len() {
     let name = ut.bnames[e];
-    if !util.has_str(out, name) && (builtinenums.builtin_enum_of(name).len() > 0 || second_enum_declares(ut, e)) {
-      out = out.append(name);
+    if !out.has(name) && (builtinenums.builtin_enum_of(name).len() > 0 || second_enum_declares(ut, e)) {
+      out = util.grown(out, name);
     }
   }
   out
@@ -27832,7 +27836,7 @@ function second_enum_declares(ut: UnionTable, e: i32): bool {
   false
 }
 
-function vref_expr(e: ast.Expr, s: Scope, ambig: string[]): util.Diag[] {
+function vref_expr(e: ast.Expr, s: Scope, ambig: util.NameIndex): util.Diag[] {
   function at(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match n {
       ast.ExprIdent(id) => {
@@ -27840,7 +27844,7 @@ function vref_expr(e: ast.Expr, s: Scope, ambig: string[]): util.Diag[] {
         if bare == id.name {
           bare = variant_bare_name(id.name);
         }
-        if util.has_str(ambig, bare) && !s.known(id.name) && !s.has_sig(id.name) && s.variant_ambiguous(id.name) {
+        if ambig.has(bare) && !s.known(id.name) && !s.has_sig(id.name) && s.variant_ambiguous(id.name) {
           return acc.append(dg_at("E036", "variant \"" + bare + "\" is declared in multiple enums — qualify the reference", id.line, id.col));
         }
         return acc;
@@ -27869,7 +27873,7 @@ function vref_expr(e: ast.Expr, s: Scope, ambig: string[]): util.Diag[] {
   astwalk.fold_expr_pruned(e, no_diags(), at, not_into_type_or_lambda)
 }
 
-function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: string[]): util.Diag[] {
+function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   let cur = s;
   for st in stmts {
@@ -28392,7 +28396,7 @@ function const_literal(e: ast.Expr): bool {
 // What the initializer of a const can name: the consts before it, and the
 // variants with no payload. A const that is not `typed` can name no variant:
 // its value takes the place of each read, where a local can hide the variant.
-struct ConstNames { earlier: string[], mod: ast.Module, typed: bool }
+struct ConstNames { earlier: util.NameIndex, mod: ast.Module, typed: bool }
 
 function const_variant_err(name: string, names: ConstNames): string {
   if names.typed {
@@ -28457,7 +28461,7 @@ function const_expr_err(e: ast.Expr, names: ConstNames): string {
   }
   match e {
     ast.ExprIdent(id) => {
-      if util.has_str(names.earlier, id.name) {
+      if names.earlier.has(id.name) {
         return "";
       }
       if unit_variant(names.mod, "", id.name) {
@@ -28566,8 +28570,8 @@ function const_ready(fd: ast.FuncDecl, names: string[], modules: string[], done:
 // A const with a declared type folds in that type. A const with no declared
 // type folds in 64 bits with no step check, and its value must fit the type
 // that the parser settled for its reads.
-function folded_const(mod: ast.Module, fd: ast.FuncDecl, e: ast.Expr, names: string[], values: consteval.Value[]): consteval.Value {
-  if util.has_str(mod.substituted_consts, fd.name) {
+function folded_const(fd: ast.FuncDecl, typed: bool, e: ast.Expr, names: string[], values: consteval.Value[]): consteval.Value {
+  if !typed {
     return consteval.settle_folded(consteval.evaluate(e, typeref.parse_type_ref(""), names, values), fd.ret_type);
   }
   consteval.settle(consteval.evaluate(e, typeref.parse_type_ref(fd.ret_type), names, values), fd.ret_type)
@@ -28575,29 +28579,34 @@ function folded_const(mod: ast.Module, fd: ast.FuncDecl, e: ast.Expr, names: str
 
 function const_init(mod: ast.Module): ConstInit {
   let out = ConstInit { diags: [], deferred: [], messages: [] };
-  let earlier: string[] = [];
+  let earlier = util.name_index([]);
+  let substituted = util.name_index(mod.substituted_consts);
+  let evaluated = util.name_index([]);
   let evaluated_names: string[] = [];
   let values: consteval.Value[] = [];
   for fd in const_fold_order(mod) {
     if fd.is_const && fd.receiver_type.len() == 0 {
       for stmt in fd.body {
         if let ast.StmtReturn(r) = stmt {
-          let pre = const_pre_diags(fd, r.value, ConstNames { earlier: earlier, mod: mod, typed: !util.has_str(mod.substituted_consts, fd.name) });
+          let typed = !substituted.has(fd.name);
+          let pre = const_pre_diags(fd, r.value, ConstNames { earlier: earlier, mod: mod, typed: typed });
           if pre.len() > 0 {
             out = ConstInit { ...out, diags: util.append_diags(out.diags, pre) };
             continue;
           }
           for name in astwalk.collect_idents_expr(r.value, []) {
-            if !util.has_str(earlier, name) && !util.has_str(evaluated_names, name) {
+            if !earlier.has(name) && !evaluated.has(name) {
+              evaluated = util.grown(evaluated, name);
               evaluated_names = evaluated_names.append(name);
               values = values.append(consteval.variant());
             }
           }
-          let value = folded_const(mod, fd, r.value, evaluated_names, values);
+          let value = folded_const(fd, typed, r.value, evaluated_names, values);
           if value.definite {
             out = ConstInit { ...out, diags: out.diags.append(dg_at(consteval.error_code(value), "const " + fd.name + ": " + value.error, fd.line, fd.col)) };
             continue;
           }
+          evaluated = util.grown(evaluated, fd.name);
           evaluated_names = evaluated_names.append(fd.name);
           values = values.append(consteval.held(value));
           if value.error.len() > 0 && !consteval.reads_deferred(value) {
@@ -28605,7 +28614,7 @@ function const_init(mod: ast.Module): ConstInit {
           }
         }
       }
-      earlier = earlier.append(fd.name);
+      earlier = util.grown(earlier, fd.name);
     }
   }
   out
@@ -38391,23 +38400,22 @@ function (s: Scope) no_return_builtins(): util.NameIndex {
 // function whose body never returns. Such a body ends on every path in a call
 // to one of these names, or in a loop that never breaks.
 function lu_no_return_funcs(mod: ast.Module): util.NameIndex {
-  let out = builtin_no_return(declares_exit(mod));
+  let out = util.name_index(builtin_no_return(declares_exit(mod)));
   let changed = true;
   while changed {
     changed = false;
-    let idx = util.name_index(out);
     for fn in mod.funcs {
-      if fn.receiver_name.len() > 0 || idx.has(fn.name) || util.has_str(out, fn.name) {
+      if fn.receiver_name.len() > 0 || out.has(fn.name) {
         continue;
       }
       // A local can take the name of a function. Only the resolved body tells.
-      if lu_stmts_exit(fn.body, idx) && lu_stmts_exit(lexical.resolve_func(fn).func.body, idx) {
-        out = out.append(fn.name);
+      if lu_stmts_exit(fn.body, out) && lu_stmts_exit(lexical.resolve_func(fn).func.body, out) {
+        out = util.grown(out, fn.name);
         changed = true;
       }
     }
   }
-  util.name_index(out)
+  out
 }
 
 function lu_stmts_exit(stmts: ast.Stmt[], noret: util.NameIndex): bool {
@@ -50549,7 +50557,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     for annot in annots[i] {
       function_diags = util.append_diags(function_diags, type_arity_diag(annot.type_name, mod.structs, mod.enums));
     }
-    if ambig.len() > 0 {
+    if ambig.names.len() > 0 {
       function_diags = util.append_diags(function_diags, vref_stmts(dbody, dsc, ambig));
     }
     function_diags = util.append_diags(function_diags, deferred_const_diags(mod.funcs[i], const_inits, function_diags));
