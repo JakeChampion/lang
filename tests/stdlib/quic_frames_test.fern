@@ -284,6 +284,11 @@ function test_error_codes(): test.TestOutcome {
   test.assert_eq(frames.transport_error(599).code().to_string() + " " + frames.ApplicationClose(10).from_app().to_string(), "599 true")
 }
 
+function test_error_words(): test.TestOutcome {
+  let got = [3i64, 9i64, 298i64, 4000i64].map((n: i64): string => frames.transport_error(n).to_string());
+  test.assert_eq(got.join("; "), "quic: flow control error; quic: connection ID limit error; quic: TLS alert 42; quic: error 4000")
+}
+
 function main(): i32 {
   let r = test.new("std/quic/frames");
   r = r.it("variable-length integers (RFC 9000 A.1)", test_varints);
@@ -294,6 +299,7 @@ function main(): i32 {
   r = r.it("malformed frames", test_malformed);
   r = r.it("which packets carry which frames", test_permitted);
   r = r.it("each error keeps its number", test_error_codes);
+  r = r.it("each error has a text", test_error_words);
   r.finish()
 }
 
