@@ -138,7 +138,8 @@ The app does more for one file:
   other file as text.
 
 - Two fingers on a picture make it larger, to 8 times, and one finger
-  then moves it (`zoom.fern`). One finger across a picture at its usual
+  then moves it (`zoom.fern`). The GPU scales the part that shows, from
+  one texture of the picture. One finger across a picture at its usual
   size goes to the next picture of the folder or to the one before.
   **Previous** and **Next** do the same.
 - **Edit** on the text of a file opens an editor, and **Save** writes the
