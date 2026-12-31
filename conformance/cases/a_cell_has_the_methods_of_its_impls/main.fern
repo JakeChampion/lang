@@ -1,0 +1,20 @@
+// A cell has the methods of its impls next to get, set and replace.
+
+trait C {
+  function (self: Self) g(): i32;
+}
+
+impl C for Cell[i32] {
+  function (self: Cell[i32]) g(): i32 {
+    self.get()
+  }
+}
+
+function main(): i32 {
+  let c = cell_new(5);
+  print(c.g().to_string());
+  let b: dyn C = c;
+  c.set(6);
+  print(b.g().to_string());
+  0
+}

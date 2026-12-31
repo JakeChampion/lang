@@ -2565,9 +2565,9 @@ pub function zlib_compress(input: u8[], level: i32): u8[] {
 pub function zlib_compress_in(input: u8[], level_in: i32, room: i32): u8[] {
   let level = if level_in < 0 { 6 } else { cmp.min(level_in, 9) };
   let space = cmp.max(room, 1);
-  let z = zlib.input(zlib.start(zlib.zlib(zlib.new()), level, zlib.DEFAULT_STRATEGY), input, 0, input.len());
+  let z = zlib.input(zlib.start(zlib.zlib(zlib.new()), level, zlib.Default), input, 0, input.len());
   while !zlib.done(z) {
-    z = zlib.deflate(zlib.Z { ...z, avail: space }, zlib.FINISH);
+    z = zlib.deflate(zlib.Z { ...z, avail: space }, zlib.Finish);
   }
   let (_, out) = zlib.take(z);
   out

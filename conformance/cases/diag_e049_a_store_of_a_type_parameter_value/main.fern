@@ -1,0 +1,38 @@
+// A value of a type that has a type parameter in it can hold a closure, so a
+// store of it into a captured variable is refused in each form of the variable.
+
+struct Box[T] {
+  v: T,
+}
+
+function value[T](init: T, mk: (() => T) => T): T {
+  let x = init;
+  let f = (): T => x;
+  x = mk(f);
+  f()
+}
+
+function array[T](init: T[], next: T[]): i32 {
+  let x: T[] = init;
+  let f = (): i32 => x.len();
+  x = next;
+  f()
+}
+
+function record[T](init: Box[T], next: Box[T]): Box[T] {
+  let x = init;
+  let f = (): Box[T] => x;
+  x = next;
+  f()
+}
+
+function (b: Box[T]) method(next: T[]): i32 {
+  let x = next;
+  let f = (): i32 => x.len();
+  x = [b.v];
+  f()
+}
+
+function main(): i32 {
+  0
+}

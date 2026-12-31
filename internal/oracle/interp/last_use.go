@@ -199,7 +199,8 @@ type usePath struct{ name, field string }
 // run of st reads it once and no later run reads it before a write. A return
 // ends every scope. An assignment writes its target, so one read of the old
 // value is its last, except the root of an update chain, which assignIdent
-// moves before the chain runs.
+// moves before the chain runs. A break or a continue can leave st after the
+// read, so no run may read the path after that jump.
 func (w *lastUseWalk) simple(st ast.Stmt) {
 	var target *ast.Ident
 	var value ast.Expr
@@ -235,12 +236,13 @@ func (w *lastUseWalk) simple(st ast.Stmt) {
 	for _, name := range declaredNames(st) {
 		declares[name] = true
 	}
+	left := jumpsOf(st)
 	qualifies := func(p usePath) bool {
-		if declares[p.name] || w.captured[p.name] || w.declLevel(p.name) < 0 {
+		if declares[p.name] || w.captured[p.name] || w.declLevel(p.name) < 0 || !w.deadAtJumps(p, left) {
 			return false
 		}
 		if target != nil && p.name == target.Name {
-			return !compound && p.field == "" && reads(value, p) == 1 && !updateChain(value, p.name, func(*ast.Call) bool { return false })
+			return !compound && reads(value, p) == 1 && !updateChain(value, p.name, func(*ast.Call) bool { return false })
 		}
 		return reads(st, p) == 1 && (returns || w.deadAfter(p))
 	}
@@ -258,6 +260,17 @@ func (w *lastUseWalk) simple(st ast.Stmt) {
 			}
 		}
 	}
+}
+
+// deadAtJumps reports whether no run reads p after a jump of left leaves the
+// statement that the walk is in.
+func (w *lastUseWalk) deadAtJumps(p usePath, left jumpSet) bool {
+	loop := w.loopLevel(len(w.frames) - 1)
+	if left == (jumpSet{}) || w.declLevel(p.name) >= loop {
+		return true
+	}
+	return !left.labelled && !(left.continues && uses(w.frames[loop].owner, p)) &&
+		!(left.breaks && !w.deadFrom(p, loop-1))
 }
 
 // declLevel is the index of the innermost frame that declares name, or -1.
@@ -285,8 +298,13 @@ func (w *lastUseWalk) loopLevel(lvl int) int {
 // deadAfter reports whether no run reads p after the statement that the walk
 // is in, before it writes the local of p or leaves the scope of the local.
 func (w *lastUseWalk) deadAfter(p usePath) bool {
+	return w.deadFrom(p, len(w.frames)-1)
+}
+
+// deadFrom is deadAfter for the statement that the frame at level is in.
+func (w *lastUseWalk) deadFrom(p usePath, level int) bool {
 	decl := w.declLevel(p.name)
-	for lvl := len(w.frames) - 1; lvl >= 0; lvl-- {
+	for lvl := level; lvl >= 0; lvl-- {
 		f := w.frames[lvl]
 		// A break or a continue leaves the scope of the local when the
 		// body of the loop that it leaves declares the local.
@@ -294,7 +312,7 @@ func (w *lastUseWalk) deadAfter(p usePath) bool {
 		for _, t := range f.stmts[f.at+1:] {
 			if mentions(t, p.name) {
 				if writes(t, p.name) {
-					return true
+					return jumpEnds || !jumps(t)
 				}
 				if uses(t, p) {
 					return false
@@ -420,17 +438,25 @@ func writes(t ast.Stmt, name string) bool {
 
 // jumps reports whether t holds a break or a continue that leaves the loop
 // around t.
-func jumps(t ast.Stmt) bool {
-	found := false
+func jumps(t ast.Stmt) bool { return jumpsOf(t) != (jumpSet{}) }
+
+// A jumpSet tells which jumps leave a statement. A jump with a label can leave
+// more than the loop around the statement.
+type jumpSet struct{ breaks, continues, labelled bool }
+
+func jumpsOf(t ast.Stmt) jumpSet {
+	var found jumpSet
 	var visit func(n ast.Node, inLoop bool) bool
 	visit = func(n ast.Node, inLoop bool) bool {
 		switch x := n.(type) {
 		case *ast.Lambda, *ast.FuncDecl:
 			return false
 		case *ast.Break:
-			found = found || !inLoop || x.Label != ""
+			found.breaks = found.breaks || !inLoop
+			found.labelled = found.labelled || x.Label != ""
 		case *ast.Continue:
-			found = found || !inLoop || x.Label != ""
+			found.continues = found.continues || !inLoop
+			found.labelled = found.labelled || x.Label != ""
 		case *ast.While, *ast.For, *ast.Loop:
 			if !inLoop {
 				ast.Walk(n, func(m ast.Node) bool {
@@ -442,7 +468,7 @@ func jumps(t ast.Stmt) bool {
 				return false
 			}
 		}
-		return !found
+		return true
 	}
 	ast.Walk(t, func(n ast.Node) bool { return visit(n, false) })
 	return found

@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./closurenames";
 import "./typeinfer";
 import "./monofns";
 import "./typesubst";
@@ -628,6 +629,8 @@ function is_map_ref(r: typeref.TypeRef): bool {
 function is_wide_map_ref(r: typeref.TypeRef): bool {
   r.base == "Map" && r.args.len() > 2
 }
+
+pub const CELL_METHODS: string[] = ["get", "replace", "set"];
 
 function cell_method_type(recv: typeinfo.Type, name: string, argc: i32): typeinfo.Type {
   if !typeinfo.is_cell(recv) {
@@ -3125,44 +3128,102 @@ function trait_req_visible(tr: ast.TraitReq, from: string): bool {
   tr.module.len() == 0 || tr.module == from || util.has_str(tr.visible_from, from)
 }
 
-function ambiguous_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Scope): util.Diag[] {
-  let out: util.Diag[] = [];
+// A trait that gives a method or an associated function to a type, and its
+// text in a diagnostic.
+struct Provider { trait_name: string, shown: string }
+
+function provider(trait_name: string, file: string, line: i32, col: i32): Provider {
+  Provider { trait_name: trait_name, shown: "trait " + util.demangle(trait_name) + " (declared at " + file + util.i32_to_string(util.pos_line(line)) + ":" + util.i32_to_string(col) + ")" }
+}
+
+function ambiguous_call_diags(fa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope): util.Diag[] {
   if util.index_of_sub(fa.field, ".") >= 0 {
-    return out;
+    return [];
   }
-  let cands = s.trait_providers(fa.field, recv_type);
-  if cands.len() < 2 {
-    return out;
+  let ns = provider_namespace(member_type(recv), fa.field);
+  if ns.len() == 0 {
+    return [];
   }
-  if s.default_trait.len() > 0 && recv_type == s.default_recv {
-    for m in cands {
-      if last_name_segment(m.impl_trait) == s.default_trait {
-        return out;
+  let declared = if ns == "Array" || ns == "slice" { s.array_trait_providers(fa.field, ns == "slice") } else { s.trait_providers(fa.field, ns) };
+  ambiguity_diags(fa, ns, declared.map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
+}
+
+// The namespace of the declared methods of t, or "" when the compiler gives
+// the method to t itself.
+function provider_namespace(t: typeinfo.Type, field: string): string {
+  match t {
+    typeinfo.TypeStruct(st) => {
+      return if typeinfo.is_cell(t) && CELL_METHODS.contains(field) { "" } else { st.name };
+    },
+    typeinfo.TypeUnion(un) => {
+      return un.name;
+    },
+    typeinfo.TypeTuple(tup) => {
+      return typeref.tuple_arity_namespace(tup.elements.len());
+    },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
+    },
+    typeinfo.TypeBool(_) => {
+      return "bool";
+    },
+    typeinfo.TypeArray(a) => {
+      if array_builtin_arity(field, a.view) >= 0 {
+        return "";
       }
+      return if a.view { "slice" } else { "Array" };
+    },
+    _ => {
+      return method_namespace_of(t);
     }
   }
-  let best: MethodSig[] = [];
-  for m in cands {
-    if trait_visible_from(s, m.impl_trait, s.fn_module) {
-      best = best.append(m);
+}
+
+function (s: Scope) array_trait_providers(name: string, view: bool): MethodSig[] {
+  s.methods.simple.entries(name).map((i: i32): MethodSig => s.methods.methods[i]).filter((m: MethodSig): bool => m.impl_trait.len() > 0 && array_receiver_matches(m.receiver_type, view))
+}
+
+// E074 for an associated function `Type.f` that two traits give to the type.
+function ambiguous_assoc_diags(fa: ast.ExprFieldAccess, s: Scope): util.Diag[] {
+  let ast.ExprIdent(id) = fa.obj else {
+    return [];
+  };
+  if util.index_of_sub(fa.field, ".") >= 0 || util.has_str(s.tparams, id.name) {
+    return [];
+  }
+  let ns = assoc_namespace(id.name);
+  let cands: Provider[] = [];
+  for imp in s.impls.list {
+    // An entry of assoc_func_impls has its trait in trait_spelling, and in module the text of its file.
+    if imp.trait_name.len() == 0 && imp.trait_spelling.len() > 0 && last_name_segment(imp.method_names[0]) == fa.field && assoc_namespace(imp.impl_type) == ns {
+      cands = cands.append(provider(imp.trait_spelling, imp.module, imp.line, imp.col));
     }
   }
+  // The argument selects between the impls of one trait.
+  if !cands.any((p: Provider): bool => p.trait_name != cands[0].trait_name) {
+    return [];
+  }
+  ambiguity_diags(fa, method_namespace(id.name), cands, s)
+}
+
+// An instance has none: its template has the diagnostic of a written type, and
+// the bound of a type parameter selects the trait.
+function ambiguity_diags(fa: ast.ExprFieldAccess, recv_type: string, cands: Provider[], s: Scope): util.Diag[] {
+  if s.instance || cands.len() < 2 {
+    return [];
+  }
+  if s.default_trait.len() > 0 && recv_type == s.default_recv && cands.any((p: Provider): bool => last_name_segment(p.trait_name) == s.default_trait) {
+    return [];
+  }
+  let best = cands.filter((p: Provider): bool => trait_visible_from(s, p.trait_name, s.fn_module));
   if best.len() == 0 {
     best = cands;
   }
   if best.len() < 2 {
-    return out;
+    return [];
   }
-  best = util.sorted_by(best, method_provider_after);
-  let providers = "";
-  for m in best {
-    if providers.len() > 0 {
-      providers += " and ";
-    }
-    providers += sig_provider(m);
-  }
-  let msg = "ambiguous method \"" + fa.field + "\" on " + util.demangle(recv_type) + ": provided by " + providers;
-  out.append(dg_at("E074", msg, fa.line, fa.col))
+  let providers = util.sorted_by(best, (a: Provider, b: Provider): bool => a.trait_name > b.trait_name).map((p: Provider): string => p.shown).join(" and ");
+  [dg_at("E074", "ambiguous method \"" + fa.field + "\" on " + util.demangle(recv_type) + ": provided by " + providers, fa.line, fa.col + 1)]
 }
 
 function finalizer_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Scope): util.Diag[] {
@@ -3177,14 +3238,6 @@ function finalizer_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Sco
     }
   }
   out
-}
-
-function method_provider_after(a: MethodSig, b: MethodSig): bool {
-  a.impl_trait > b.impl_trait
-}
-
-function sig_provider(m: MethodSig): string {
-  "trait " + util.demangle(m.impl_trait) + " (declared at " + m.file + util.i32_to_string(util.pos_line(m.line)) + ":" + util.i32_to_string(m.col) + ")"
 }
 
 function decl_file_label(fd: ast.FuncDecl): string {
@@ -3911,7 +3964,7 @@ function assoc_receiver_matches(sig: FuncSig, owner: string): bool {
 }
 
 function method_namespace(ty: string): string {
-  receiver_namespace(parser.receiver_namespace(ty))
+  receiver_namespace(typeref.receiver_namespace(ty))
 }
 
 // assoc_namespace is the one name that the associated functions of ty are
@@ -4039,33 +4092,22 @@ function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string
   false
 }
 
-// A generic impl for a tuple or an array makes no `dyn` value.
-function impl_boxes(imp: ast.ImplInfo, from: typeinfo.Type): bool {
-  if imp.all_type_params.len() == 0 {
-    return true;
-  }
-  if let typeinfo.TypeTuple(_) = from {
-    return false;
-  }
-  !typeinfo.is_array(from)
-}
-
-function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr: string): bool {
+function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tr: string): bool {
   let key = util.base_type_name(tr);
   let implemented = false;
-  let base = typeref.receiver_base(tyname);
+  let base = typeref.receiver_base(type_label(from));
   let at = s.impls.by_recv.chain(base);
   while at >= 0 {
     let imp = s.impls.list[at];
     if s.impls.by_recv.names[at] == base && dyntraits.impl_trait_key(imp) == key {
-      if impl_boxes(imp, from) && impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
+      if impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
         return true;
       }
       implemented = true;
     }
     at = s.impls.by_recv.next[at];
   }
-  !implemented && derives_instance(s, from, tyname, typeref.derive_simple_name(key))
+  !implemented && derives_instance(s, from, base, typeref.derive_simple_name(key))
 }
 
 // impl_pins reports whether the implementation gives the trait, for the type
@@ -4538,7 +4580,7 @@ function impl_bounds_hold(s: Scope, imp: ast.ImplInfo, t: typeinfo.Type): bool {
 }
 
 function impl_receiver(imp: ast.ImplInfo): string {
-  receiver_namespace(parser.receiver_namespace(imp.impl_type))
+  receiver_namespace(typeref.receiver_namespace(imp.impl_type))
 }
 
 function impl_type_name(t: typeinfo.Type): string {
@@ -4749,6 +4791,14 @@ function (s: Scope) array_recv_method(field: string, view: bool): Option[MethodS
       return Some(method);
     }
     i = s.methods.names.next[i];
+  }
+  let (tname, simple) = trait_spelling(field);
+  if tname.len() > 0 {
+    for method in s.array_trait_providers(simple, view) {
+      if last_name_segment(method.impl_trait) == tname {
+        return Some(method);
+      }
+    }
   }
   None
 }
@@ -5545,21 +5595,29 @@ function inherent_tie_diags(fa: ast.ExprFieldAccess, recv_type: string, view: i3
 }
 
 function (s: Scope) trait_spelled_method(name: string, recv_type: string): i32 {
-  let dot = name.len() - 1;
-  while dot >= 0 && name[dot] != b'.' {
-    dot -= 1;
-  }
-  if dot <= 0 {
+  let (tname, simple) = trait_spelling(name);
+  if tname.len() == 0 {
     return -1;
   }
-  let tname = last_name_segment(slice_unchecked(name, 0, dot).to_owned());
-  let simple = slice_unchecked(name, dot + 1, name.len()).to_owned();
   for i in s.methods.taking(simple, recv_type) {
     if last_name_segment(s.methods.methods[i].impl_trait) == tname {
       return i;
     }
   }
   -1
+}
+
+// The trait and the method of the spelling `Trait.method`. Both are "" for a
+// name with no trait.
+function trait_spelling(name: string): (string, string) {
+  let dot = name.len() - 1;
+  while dot >= 0 && name[dot] != b'.' {
+    dot -= 1;
+  }
+  if dot <= 0 {
+    return ("", "");
+  }
+  (last_name_segment(slice_unchecked(name, 0, dot).to_owned()), slice_unchecked(name, dot + 1, name.len()).to_owned())
 }
 
 function (s: Scope) has_method(name: string, recv_type: string): bool {
@@ -5736,7 +5794,7 @@ function preregistered_methods(ns: string): string[] {
     "slice" => ["len"],
     "string" => ["as_bytes", "len"],
     "Map" => ["cleared", "contains", "get", "get_or", "insert", "keys", "len", "remove", "values"],
-    "Cell" => ["get", "replace", "set"],
+    "Cell" => CELL_METHODS,
     _ => [],
   }
 }
@@ -6183,15 +6241,11 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if typeinfo.is_array_view(from) || typeinfo.is_array(from) && holds_open_part(from) || holds_open_enum(from, s) {
     return false;
   }
-  let tn = type_label(from);
-  if !typeinfo.is_array(from) {
-    tn = util.base_type_name(tn);
-  }
-  if tn.len() == 0 {
+  if type_label(from).len() == 0 {
     return true;
   }
   for tr in dyntraits.dyn_trait_set("dyn " + traits) {
-    if !conforms_to_dyn_trait(s, from, tn, tr) {
+    if !conforms_to_dyn_trait(s, from, tr) {
       return false;
     }
   }
@@ -6826,7 +6880,7 @@ function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
     return bf.ret_type;
   }
-  let body = parser.mkclo_body(name);
+  let body = closurenames.mkclo_body(name);
   let at: i32 = -1;
   if body.len() > 0 {
     at = s.sig_at(body);
@@ -9062,8 +9116,8 @@ function empty_array_positions(spellings: string[], values: ast.Expr[], tp: stri
 
 function binds_nothing(e: ast.Expr, s: Scope): bool {
   match e {
-    ast.ExprArray(arr) => {
-      return arr.elements.len() == 0;
+    ast.ExprArray(_) => {
+      return empty_array_literal(e);
     },
     ast.ExprIdent(id) => {
       return !s.is_bound(id.name) && generic_unit_variant(id.name, s);
@@ -9552,10 +9606,8 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
       let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
-      if let ast.ExprArray(ea) = sl.field_values[i] {
-        if ea.elements.len() == 0 {
-          binds = false;
-        }
+      if empty_array_literal(sl.field_values[i]) {
+        binds = false;
       }
       if binds {
         let ref = typeref.parse_type_ref(ssig.field_type_names[fi]);
@@ -12597,7 +12649,7 @@ function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, 
   let fresh = new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs);
   let s = Scope { ...fresh, fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance, id: fresh.next_id() };
   if fd.impl_trait.len() > 0 && typeinfer.is_inherited_default(impls.list, trait_reqs, fd) {
-    s = Scope { ...s, default_trait: fd.impl_trait, default_recv: util.base_type_name(fd.receiver_type), id: s.next_id() };
+    s = Scope { ...s, default_trait: fd.impl_trait, default_recv: method_namespace(fd.receiver_type), id: s.next_id() };
   }
   let tps = func_scope_tparams(fd);
   let declared_from = tps.len();
@@ -13303,7 +13355,7 @@ function view_recv_key(obj: ast.Expr, s: Scope): string {
 // The key of the view summary of `fd`. A method of an array has the key that
 // `view_recv_key` gives to the type of its receiver.
 function view_decl_key(fd: ast.FuncDecl): string {
-  if fd.receiver_type.len() > 0 && parser.receiver_namespace(fd.receiver_type) == "Array" {
+  if fd.receiver_type.len() > 0 && typeref.receiver_namespace(fd.receiver_type) == "Array" {
     return "Array." + fd.name;
   }
   ast.decl_key(fd)
@@ -20135,9 +20187,18 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   }
 }
 
+// empty_array_takes is true when the empty array literal a can have the element
+// type elem. The array of an empty embed bundle takes only its own type.
+function empty_array_takes(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): bool {
+  !a.typed || type_eq(s.resolve_type(a.elem_ty), elem)
+}
+
 function array_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool {
   match e {
     ast.ExprArray(arr) => {
+      if arr.elements.len() == 0 {
+        return empty_array_takes(arr, elem, s);
+      }
       for element in arr.elements {
         if !array_element_settles(element, elem, s) || !dyn_conforms(check_expr(element, s), elem, s) {
           return false;
@@ -20233,9 +20294,11 @@ function open_elements(els: ast.Expr[]): bool {
   open_elements(inner)
 }
 
+// empty_array_literal is true for an empty array literal that can have each
+// element type. The empty array of `__fern_assets()` has one type.
 function empty_array_literal(e: ast.Expr): bool {
   if let ast.ExprArray(arr) = e {
-    return arr.elements.len() == 0;
+    return arr.elements.len() == 0 && !arr.typed;
   }
   false
 }
@@ -21208,12 +21271,14 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
   assoc_miss()
 }
 
-function assoc_func_impls(impls: ast.ImplInfo[], funcs: ast.FuncDecl[]): ast.ImplInfo[] {
+function assoc_func_impls(impls: ast.ImplInfo[], funcs: ast.FuncDecl[], entry_file: string): ast.ImplInfo[] {
   let out = impls;
+  let entry = if entry_file.len() > 0 { entry_file + ":" } else { "" };
   for fd in funcs {
     if fd.receiver_name.len() == 0 && fd.receiver_type.len() > 0 {
       let noargs: string[] = [];
-      out = out.append(ast.ImplInfo { trait_name: "", impl_type: if monofns.is_structural(fd.receiver_type) { fd.receiver_type } else { util.base_type_name(fd.receiver_type) }, type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: "", trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: "", line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
+      let label = decl_file_label(fd);
+      out = out.append(ast.ImplInfo { trait_name: "", impl_type: if monofns.is_structural(fd.receiver_type) { fd.receiver_type } else { util.base_type_name(fd.receiver_type) }, type_params: noargs, all_type_params: noargs, bounds: noargs, method_names: [fd.name], trait_spelling: fd.impl_trait, trait_ref: "", assoc_names: noargs, assoc_values: noargs, trait_module: "", module: if label.len() > 0 { label } else { entry }, line: fd.line, col: fd.col, trait_line: fd.line, trait_col: fd.col });
     }
   }
   out
@@ -21543,7 +21608,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     want = 1;
   }
   if want < 0 {
-    return [access_fix(s.handle_member_diag("Cell", mfa.field, recv, mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
+    return [access_fix(s.handle_member_diag("Cell", mfa.field, recv, mfa.line, mfa.col), mfa, CELL_METHODS)];
   }
   if c.args.len() != want {
     return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];
@@ -21989,6 +22054,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         if acr.len() > 0 {
           return util.append_diags(out, acr);
         }
+        out = util.append_diags(out, ambiguous_assoc_diags(mfa, s));
         for arg in c.args {
           out = util.append_diags(out, call_diags(arg, s));
         }
@@ -22283,6 +22349,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       return util.append_diags(out, fault);
     }
   }
+  out = util.append_diags(out, ambiguous_call_diags(mfa, recv, s));
   match member_type(recv) {
     typeinfo.TypeTuple(tup) => {
       if tuple_element_field(recv, mfa.field) {
@@ -22412,10 +22479,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = util.append_diags(out, dyn_call_diags(c, mfa, d.traits, s));
     },
     typeinfo.TypeStruct(sn) => {
-      if typeinfo.is_cell(recv) {
+      if typeinfo.is_cell(recv) && (CELL_METHODS.contains(mfa.field) || s.scoped_method(mfa.field, sn.name).is_none()) {
         out = util.append_diags(out, cell_call_diags(c, mfa, recv, s));
       } else {
-        out = util.append_diags(out, ambiguous_call_diags(mfa, sn.name, s));
         out = util.append_diags(out, inherent_tie_diags(mfa, sn.name, -1, s));
         out = util.append_diags(out, finalizer_call_diags(mfa, sn.name, s));
         if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, sn.name) {
@@ -22457,7 +22523,6 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       }
     },
     typeinfo.TypeUnion(un) => {
-      out = util.append_diags(out, ambiguous_call_diags(mfa, un.name, s));
       out = util.append_diags(out, inherent_tie_diags(mfa, un.name, -1, s));
       out = util.append_diags(out, finalizer_call_diags(mfa, un.name, s));
       if let Some(declared) = s.named_receiver_mismatch(mfa.obj, recv, mfa.field, un.name) {
@@ -23132,13 +23197,12 @@ function try_residual_diags(s: Scope, src: typeinfo.Type, u: ast.ExprUnary): uti
 
 function unimplemented_traits(s: Scope, src: typeinfo.Type, traits: string): string {
   let set = dyntraits.dyn_trait_set("dyn " + traits);
-  if typeinfo.is_owned_array(src) || typeinfo.is_array_view(src) || typeinfo.is_dyn(src) {
+  if typeinfo.is_array_view(src) || typeinfo.is_dyn(src) {
     return set[0];
   }
-  let tn = util.base_type_name(type_label(src));
   let missing = "";
   for tr in set {
-    if !conforms_to_dyn_trait(s, src, tn, tr) {
+    if !conforms_to_dyn_trait(s, src, tr) {
       if missing.len() > 0 {
         missing += " + ";
       }
@@ -23777,7 +23841,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if let ast.ExprArray(ae) = e {
     if let typeinfo.TypeArray(fa) = from {
       if let typeinfo.TypeArray(ta) = to {
-        if fa.view != ta.view {
+        if fa.view != ta.view || ae.elements.len() == 0 && !empty_array_takes(ae, ta.elem, s) {
           return false;
         }
         for element in ae.elements {
@@ -24110,6 +24174,9 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
       return true;
     }
     if let typeinfo.TypeArray(w) = want {
+      if a.elements.len() == 0 {
+        return empty_array_takes(a, w.elem, s);
+      }
       for child in a.elements {
         if !array_mix_settles(child, check_expr(child, s), w.elem, s) {
           return false;
@@ -28452,7 +28519,7 @@ function impl_declared_before(mod: ast.Module, keys: util.NameIndex, ii: i32): b
 function impl_keys(impls: ast.ImplInfo[]): util.NameIndex {
   let keys: string[] = [];
   for im in impls {
-    keys = keys.append(im.trait_module + " " + im.trait_name + typeref.trait_ref_args(im.trait_ref) + " " + parser.receiver_namespace(im.impl_type));
+    keys = keys.append(im.trait_module + " " + im.trait_name + typeref.trait_ref_args(im.trait_ref) + " " + typeref.receiver_namespace(im.impl_type));
   }
   util.name_index(keys)
 }
@@ -28483,11 +28550,11 @@ function redeclares_preregistered(f2: ast.FuncDecl): bool {
   if f2.receiver_type.len() == 0 {
     return false;
   }
-  util.has_str(preregistered_methods(parser.receiver_namespace(f2.receiver_type)), f2.name)
+  util.has_str(preregistered_methods(typeref.receiver_namespace(f2.receiver_type)), f2.name)
 }
 
 function decl_key(fd: ast.FuncDecl): string {
-  if parser.receiver_namespace(fd.receiver_type) == "Map" && fd.name == "__iterator" {
+  if typeref.receiver_namespace(fd.receiver_type) == "Map" && fd.name == "__iterator" {
     return "iter";
   }
   if fd.receiver_type.len() == 0 {
@@ -28501,7 +28568,7 @@ function redecl_key(fd: ast.FuncDecl): string {
   if fd.receiver_type.len() == 0 {
     return fd.name;
   }
-  decl_key(fd) + " " + parser.receiver_namespace(fd.receiver_type)
+  decl_key(fd) + " " + typeref.receiver_namespace(fd.receiver_type)
 }
 
 function same_method_decl(pe: ast.FuncDecl, f2: ast.FuncDecl): bool {
@@ -28511,12 +28578,12 @@ function same_method_decl(pe: ast.FuncDecl, f2: ast.FuncDecl): bool {
   if pe.impl_trait.len() == 0 && f2.impl_trait.len() == 0 && pe.module != f2.module && !iteration_protocol(pe) && !iteration_protocol(f2) {
     return false;
   }
-  pe.impl_trait == f2.impl_trait && pe.impl_args == f2.impl_args && parser.receiver_namespace(pe.receiver_type) == parser.receiver_namespace(f2.receiver_type)
+  pe.impl_trait == f2.impl_trait && pe.impl_args == f2.impl_args && typeref.receiver_namespace(pe.receiver_type) == typeref.receiver_namespace(f2.receiver_type)
 }
 
 // Map's iteration protocol method stays one per program, like a built-in method.
 function iteration_protocol(fd: ast.FuncDecl): bool {
-  parser.receiver_namespace(fd.receiver_type) == "Map" && last_name_segment(fd.name) == "__iterator"
+  typeref.receiver_namespace(fd.receiver_type) == "Map" && last_name_segment(fd.name) == "__iterator"
 }
 
 function method_ambiguity_diags(mod: ast.Module): util.Diag[] {
@@ -28535,7 +28602,7 @@ function method_ambiguity_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for fi in order {
     let fd = mod.funcs[fi];
-    let key = parser.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
+    let key = typeref.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
     let k = keys.find(key);
     if k < 0 {
       k = inherent.len();
@@ -28571,7 +28638,7 @@ function ambiguous_method_diag(mod: ast.Module, pending: ast.FuncDecl, other: as
   if pending.stdlib.len() > 0 && other.stdlib.len() == 0 {
     at = other;
   }
-  let typ = util.demangle(parser.receiver_namespace(pending.receiver_type));
+  let typ = util.demangle(typeref.receiver_namespace(pending.receiver_type));
   let msg = "ambiguous method \"" + last_name_segment(pending.name) + "\" on " + typ + ": provided by " + method_provider(mod, pending) + " and " + method_provider(mod, other);
   dg_at("E074", msg, at.line, at.col)
 }
@@ -28591,9 +28658,9 @@ function method_provider(mod: ast.Module, fd: ast.FuncDecl): string {
 }
 
 function impl_trait_spelling(mod: ast.Module, fd: ast.FuncDecl): string {
-  let base = parser.receiver_namespace(fd.receiver_type);
+  let base = typeref.receiver_namespace(fd.receiver_type);
   for im in mod.impls {
-    if im.trait_name == fd.impl_trait && im.trait_module.len() > 0 && parser.receiver_namespace(im.impl_type) == base {
+    if im.trait_name == fd.impl_trait && im.trait_module.len() > 0 && typeref.receiver_namespace(im.impl_type) == base {
       return im.trait_module + "." + fd.impl_trait;
     }
   }
@@ -28806,7 +28873,7 @@ function collect_decl_diags(mod: ast.Module): util.Diag[] {
         out = out.append(dg_at("E006", "function \"" + f2.name + "\" redeclared", f2.line, f2.col));
       } else {
         let kind = if f2.receiver_name.len() == 0 { "associated function" } else { "method" };
-        out = out.append(dg_at("E006", kind + " \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
+        out = out.append(dg_at("E006", kind + " \"" + decl_key(f2) + "\" on " + typeref.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
       }
     }
     if !receiver_type_ok(f2.receiver_type, types) {
@@ -36946,7 +37013,7 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: bool, label: strin
 // loop, or a call that does not return. A return in a lambda leaves only the
 // lambda.
 function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): bool {
-  astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: bool): bool => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: bool): bool => found, not_lambda)
+  astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: bool): bool => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: bool): bool => found, not_lambda) || lu_jumps_anywhere(st)
 }
 
 function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): bool {
@@ -37329,6 +37396,23 @@ function lu_jumps(st: ast.Stmt): LuJumps {
   lu_jump_walk(st, false, inner, LuJumps { breaks: [], continues: [] })
 }
 
+// The jumps that leave `st` from the value blocks in its expressions, at any
+// depth. `nested` says that a loop inside the statement holds `st`.
+function lu_value_jumps(st: ast.Stmt, nested: bool, own j: LuJumps): LuJumps {
+  for body in lu_value_bodies(st) {
+    j = lu_jump_walk_all(body, nested, lu_loop_labels_all(body, []), j);
+    for inner in body {
+      j = lu_value_jumps(inner, nested, j);
+    }
+  }
+  for body in lu_bodies(st) {
+    for inner in body {
+      j = lu_value_jumps(inner, nested || lu_is_loop_stmt(st), j);
+    }
+  }
+  j
+}
+
 function lu_jump_walk(st: ast.Stmt, nested: bool, inner: string[], own j: LuJumps): LuJumps {
   match st {
     ast.StmtBreak(b) => {
@@ -37584,7 +37668,7 @@ function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): LuPat
     if lu_reach_reads_stmt(reach, st, name) {
       return PathLive;
     }
-    if lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field) {
+    if lu_reach_jumps_live(reach, st, name) {
       return PathLive;
     }
     let one: ast.Stmt[] = [st];
@@ -37947,8 +38031,9 @@ function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex, exit_bound: b
   false
 }
 
-// A whole assignment to name settles unless its value reads the taken value.
-// The value is read before the store. Another statement continues.
+// A whole assignment to name settles unless its value reads the taken value, or
+// jumps to a read of it. The value runs before the store. Another statement
+// continues.
 function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   let ast.StmtAssign(a) = st else {
     return PathContinues;
@@ -37956,10 +38041,17 @@ function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   if a.target != name {
     return PathContinues;
   }
-  if lu_reach_reads_expr(reach, a.value, name) {
+  if lu_reach_reads_expr(reach, a.value, name) || lu_reach_jumps_live(reach, st, name) {
     return PathLive;
   }
   PathSettled
+}
+
+// A break or a continue in the statement, inside an expression too, reaches a
+// read of the taken value.
+function lu_reach_jumps_live(reach: LuReach, st: ast.Stmt, name: string): bool {
+  let jumps = lu_value_jumps(st, false, lu_jumps(st));
+  lu_jumps_live(reach.noret, reach.frames, reach.level, jumps, name, reach.scope, reach.field)
 }
 
 function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): bool {
@@ -38053,6 +38145,23 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
   lu_dies_at(fx, call, aid, outer, has_outer, site, false)
 }
 
+// A break or a continue in a value block of the statement reaches a read of
+// the name, or of `field` of it when that is not empty. The interpreter then leaves the value in its slot, because it
+// moves the value before the block runs.
+function lu_left_live(fx: LuFn, site: LuSite, name: string, field: string): bool {
+  if site.frames.len() == 0 {
+    return false;
+  }
+  let level = site.frames.len() - 1;
+  let jumps = lu_value_jumps(site.frames[level].stmts[site.frames[level].idx], false, LuJumps { breaks: [], continues: [] });
+  if jumps.breaks.len() + jumps.continues.len() == 0 {
+    return false;
+  }
+  let life = lu_binding_life(site, name);
+  let scope = if life.scope >= 0 { life.scope } else { lu_binding_level(site.frames, name) };
+  lu_jumps_live(fx.noret, site.frames, level, jumps, name, scope, field)
+}
+
 // With `reread`, the call can mention the name again: the use is still its
 // last one, but the call itself reads it more than one time. The interpreter
 // moves a name at its key, so only the "~" key of lu_reread_receiver permits
@@ -38070,7 +38179,7 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   if site.in_defer {
     return !site.in_loop && once && !util.has_str(fx.facts.captured, name) && lu_decl_count(fx, name) == 1 && (lu_fresh_init(fx, name) || lu_unpack_init(fx, name));
   }
-  if lu_escapes_at(fx, name, aid) {
+  if lu_escapes_at(fx, name, aid) || fx.interp && lu_left_live(fx, site, name, "") {
     return false;
   }
   if lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid) {
@@ -38629,7 +38738,7 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
   if site.in_defer {
     return true;
   }
-  if lu_deferred_mentions(fx, q.name, fa.field) {
+  if lu_deferred_mentions(fx, q.name, fa.field) || fx.interp && lu_left_live(fx, site, q.name, fa.field) {
     return false;
   }
   let base = lu_literal_base(site.stmts[site.idx], q.name, fa.field, call);
@@ -39144,11 +39253,11 @@ function lu_rebound_after(site: LuSite, name: string): bool {
   for j in site.idx + 1..site.stmts.len() {
     if let ast.StmtAssign(a) = site.stmts[j] {
       if a.target == name {
-        if astwalk.count_ident_expr(a.value, name) != 0 {
+        if astwalk.count_ident_expr(a.value, name) != 0 || lu_jumps_anywhere(site.stmts[j]) {
           return false;
         }
         for k in site.idx + 1..j {
-          if !lu_straight(site.stmts[k]) || lu_mentions(site.stmts[k], name) != 0 {
+          if !lu_straight(site.stmts[k]) || lu_jumps_anywhere(site.stmts[k]) || lu_mentions(site.stmts[k], name) != 0 {
             return false;
           }
         }
@@ -45644,13 +45753,9 @@ function e049_for_scope(fr: ast.StmtFor, typed: Option[Scope]): Option[Scope] {
 
 // The spelling of the inferred type of v when the type is a reference type.
 function e049_inferred_ref_ty(v: ast.StmtVar, s: Scope): string {
-  let t = var_bind_type(v, s);
+  let t = named_tparams(var_bind_type(v, s));
   if is_unknown(t) || typeinfo.is_void(t) {
     return "";
-  }
-  // A type parameter can stand for a reference type.
-  if let typeinfo.TypeErased(tp) = t {
-    return tp.name;
   }
   let sp = typeinfo.spelling(t);
   if sp != "string" && sp != "str" && typeinfo.is_primitive_type_name(sp) {
@@ -45895,7 +46000,7 @@ function e049_body_stores(fn: ast.FuncDecl, mod: ast.Module, env: ModuleEnv): ut
     locals = e049_scope(fn.body, Some(sc));
   }
   let vars = e049_lambda_var_types(fn.body, locals);
-  e049_store_walk(fn.body, sc, vars, util.name_index(captured), fn.type_params, mod, [])
+  e049_store_walk(fn.body, sc, vars, util.name_index(captured), sc.tparams, mod, [])
 }
 
 function e049_lambda_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
@@ -46037,7 +46142,7 @@ function e049_store_walk(stmts: ast.Stmt[], sc: Scope, vars: NameTy[], captured:
 }
 
 function e049_value_type(v: ast.Expr, sc: Scope, declared: string): string {
-  let vt = check_expr(v, sc);
+  let vt = named_tparams(check_expr(v, sc));
   if is_unknown(vt) {
     return declared;
   }
@@ -46775,6 +46880,9 @@ function named_tparams(t: typeinfo.Type): typeinfo.Type {
       if v.declared && v.name.len() > 0 {
         return t_struct(v.name);
       }
+    },
+    typeinfo.TypeErased(e) => {
+      return t_struct(e.name);
     },
     typeinfo.TypeArray(a) => {
       return typeinfo.TypeArray(typeinfo.TypeArray { elem: named_tparams(a.elem), view: a.view });
@@ -47838,7 +47946,7 @@ function e021_receivers(mod: ast.Module): util.NameIndex {
   let names: string[] = [];
   for f in mod.funcs {
     if f.receiver_type.len() > 0 {
-      names = names.append(parser.receiver_namespace(f.receiver_type));
+      names = names.append(typeref.receiver_namespace(f.receiver_type));
     } else {
       names = names.append("");
     }
@@ -48000,32 +48108,96 @@ function e021_has_impl(mod: ast.Module, trait_name: string, impl_type: string): 
   false
 }
 
-function e021_supertrait_impl(mod: ast.Module, spelling: string, self: string): bool {
-  let idx = dynsigs.trait_index(util.base_type_name(spelling), mod.trait_reqs);
+// Whether the impls give the trait `want` to the type `self`. A type parameter
+// of `im` has the traits of its bounds and their supertraits. An impl gives its
+// trait to each type that its own type and its bounds cover.
+function e021_implements(mod: ast.Module, impls: ast.ImplInfo[], im: ast.ImplInfo, want: string, self: string): bool {
+  let idx = dynsigs.trait_index(util.base_type_name(want), mod.trait_reqs);
   if idx < 0 {
     return false;
   }
+  let param = util.index_of_str(im.type_params, self);
+  if param >= 0 {
+    return param < im.bounds.len() && typeref.split_plus_bounds(im.bounds[param]).any((b: string): bool => e021_reaches(mod.trait_reqs, b, want, idx, self, 0));
+  }
   let req = mod.trait_reqs[idx];
-  let want = typeref.parse_type_ref(spelling);
-  for imp in mod.impls {
-    if imp.trait_name != req.trait_name || imp.trait_module != req.module || imp.impl_type != self {
-      continue;
-    }
-    let got = typeref.parse_type_ref(imp.trait_ref);
-    if got.args.len() != want.args.len() {
-      continue;
-    }
-    let same = true;
-    for i in 0..want.args.len() {
-      if typeref.render_type_ref(got.args[i]) != typeref.render_type_ref(want.args[i]) {
-        same = false;
-      }
-    }
-    if same {
+  for imp in impls {
+    if imp.trait_name == req.trait_name && imp.trait_module == req.module && e021_covers(mod, impls, im, imp, want, self) {
       return true;
     }
   }
   false
+}
+
+// Whether the trait `have`, or a trait above it, is `want` with the same
+// arguments. `idx` is the index of `want`.
+function e021_reaches(reqs: ast.TraitReq[], have: string, want: string, idx: i32, self: string, depth: i32): bool {
+  let at = dynsigs.trait_index(util.base_type_name(have), reqs);
+  if at < 0 || depth > reqs.len() {
+    return false;
+  }
+  if at == idx && same_trait_args(have, want) {
+    return true;
+  }
+  let args = typeref.parse_type_ref(have).args.map((a: typeref.TypeRef): string => typeref.render_type_ref(a));
+  if args.len() != reqs[at].type_params.len() {
+    return false;
+  }
+  for parent in reqs[at].supertraits {
+    if e021_reaches(reqs, typesubst.subst_self(typeref.subst_ty(parent, reqs[at].type_params, args), self), want, idx, self, depth + 1) {
+      return true;
+    }
+  }
+  false
+}
+
+function same_trait_args(a: string, b: string): bool {
+  let (xs, ys) = (typeref.parse_type_ref(a).args, typeref.parse_type_ref(b).args);
+  if xs.len() != ys.len() {
+    return false;
+  }
+  for i in 0..xs.len() {
+    if typeref.render_type_ref(xs[i]) != typeref.render_type_ref(ys[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+function e021_covers(mod: ast.Module, impls: ast.ImplInfo[], im: ast.ImplInfo, imp: ast.ImplInfo, want: string, self: string): bool {
+  let subject = typeref.parse_type_ref(self);
+  let pattern = typeref.parse_type_ref(imp.impl_type);
+  // A derive on a generic type names the bare type.
+  if imp.trait_ref.len() == 0 && imp.all_type_params.len() > 0 && imp.impl_type == subject.base && subject.array_depth == 0 {
+    return !subject.args.any((a: typeref.TypeRef): bool => !e021_implements(mod, impls, im, want, typeref.render_type_ref(a)));
+  }
+  // `impl Eq for T[]` takes i32[][] with T = i32[].
+  if pattern.array_depth > 0 && subject.array_depth >= pattern.array_depth {
+    subject = typeref.TypeRef { ...subject, array_depth: subject.array_depth - pattern.array_depth };
+    pattern = typeref.TypeRef { ...pattern, array_depth: 0 };
+  }
+  // With no names, ref_bind binds each type variable.
+  let (names, types) = typeinfer.ref_bind(pattern, subject, imp.all_type_params.append(""), [], []);
+  let shown = typeref.render_type_ref(subject);
+  let text = ["str", "string"];
+  if typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(typeref.render_type_ref(pattern), names, types))) != shown && !(text.contains(imp.impl_type) && text.contains(self)) {
+    return false;
+  }
+  if !same_trait_args(typeref.subst_ty(imp.trait_ref, names, types), want) {
+    return false;
+  }
+  for i in 0..imp.type_params.len() {
+    let at = util.index_of_str(names, imp.type_params[i]);
+    if at < 0 || i >= imp.bounds.len() {
+      continue;
+    }
+    for entry in typeref.split_plus_bounds(imp.bounds[i]) {
+      if !e021_implements(mod, impls, im, typeref.subst_ty(entry, names, types), types[at]) {
+        return false;
+      }
+    }
+  }
+  true
 }
 
 // The trait of an impl takes one argument for each of its type and const
@@ -48083,6 +48255,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
   }
   let own_vec = parser.declares_vec(mod.structs, mod.enums, mod.trait_decls);
   let declared = impl_keys(mod.impls);
+  let impls = dyntraits.impls_with_derives(mod);
   for ii in 0..mod.impls.len() {
     let im = mod.impls[ii];
     if !e021_source_qualifier_visible(mod, im.module, im.trait_spelling) {
@@ -48104,7 +48277,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
       continue;
     }
     if impl_declared_before(mod, declared, ii) && impl_trait_declared(mod.trait_reqs, im) {
-      out = out.append(dg_at("E006", "duplicate impl: " + qualified_trait(im.trait_module, im.trait_name) + " is already implemented for " + parser.receiver_namespace(im.impl_type), im.line, im.col));
+      out = out.append(dg_at("E006", "duplicate impl: " + qualified_trait(im.trait_module, im.trait_name) + " is already implemented for " + typeref.receiver_namespace(im.impl_type), im.line, im.col));
       continue;
     }
     let known = false;
@@ -48114,12 +48287,12 @@ function e021_diags(mod: ast.Module): util.Diag[] {
         let sup = trait_req.supertraits;
         for parent in sup {
           let elem = e021_req_spelling(parent, im, trait_req.type_params, mod.impls);
-          if !e021_supertrait_impl(mod, elem, im.impl_type) {
+          if !e021_implements(mod, impls, im, elem, im.impl_type) {
             out = out.append(dg_at("E021", "impl " + im.trait_name + " for " + im.impl_type + " also requires `impl " + elem + " for " + im.impl_type + "` (supertrait of " + im.trait_name + ")", im.line, im.col));
           }
         }
         let im_base = util.base_type_name(im.impl_type);
-        let im_space = parser.receiver_namespace(im.impl_type);
+        let im_space = typeref.receiver_namespace(im.impl_type);
         for at_req in trait_req.assoc_types {
           if !name_in(at_req, im.assoc_names) {
             out = out.append(dg_at("E021", "impl of " + im.trait_name + " for " + im_base + " must bind associated type \"" + at_req + "\" (`type " + at_req + " = …;`)", im.line, im.col));
@@ -48214,7 +48387,7 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
     return false;
   }
   for req in reqs {
-    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "", "") < 0 {
+    if e021_recv_method_idx(mod, recv, typeref.receiver_namespace(fty), req, "", "") < 0 {
       return false;
     }
   }
@@ -49066,7 +49239,7 @@ function template_name(fd: ast.FuncDecl): string {
 }
 
 function method_template_name(receiver_type: string, method: string): string {
-  typeinfer.smm_name(parser.receiver_namespace(receiver_type), method)
+  typeinfer.smm_name(typeref.receiver_namespace(receiver_type), method)
 }
 
 function method_template(fd: ast.FuncDecl, vars: string[]): ast.FuncDecl {
@@ -49575,7 +49748,7 @@ function refused_diag(mod: ast.Module, refused: string[]): util.Diag {
       line = fd.line;
       col = fd.col;
       if fd.receiver_name.len() > 0 {
-        site = parser.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
+        site = typeref.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
       }
       break;
     }
@@ -50163,7 +50336,7 @@ function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
     unions: union_table(unions),
     methods: method_table(methods),
     imports: module_imports(mod),
-    impls: impl_table(assoc_func_impls(mod.impls, mod.funcs)),
+    impls: impl_table(assoc_func_impls(mod.impls, mod.funcs, entry_file)),
     trait_reqs: mod.trait_reqs,
   }
 }
@@ -53104,7 +53277,7 @@ function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope
 function vb_empty_arrays_fit(e: ast.Expr, want: typeinfo.Type): bool {
   if let ast.ExprArray(array) = e {
     if let typeinfo.TypeArray(target) = want {
-      if target.view {
+      if target.view || array.elements.len() == 0 && !empty_array_literal(e) {
         return false;
       }
       for item in array.elements {
