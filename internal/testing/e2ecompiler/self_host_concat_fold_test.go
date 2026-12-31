@@ -58,7 +58,7 @@ func TestSelfHostConcatFold(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := loweredDumpOf(t, h, src, "probe")
-	if !strings.Contains(before, "k5 [] imm=0 tag\t") {
+	if !strings.Contains(before, "const_str [] imm=0 tag\t") {
 		t.Fatalf("probe does not hold the spliced body of prefix, so the fold has nothing to do:\n%s", before)
 	}
 	if after := semanticDumpOf(t, h, src, "probe"); strings.Contains(after, "binary + ") {

@@ -1,0 +1,26 @@
+trait Into[T] {
+  function (self: Self) into(): T;
+}
+
+struct N {
+  n: i32,
+}
+
+impl Into[i32] for N {
+  function (self: Self) into(): i32 {
+    return self.n;
+  }
+}
+
+impl Into[string] for N {
+  function (self: Self) into(): string {
+    return "n";
+  }
+}
+
+function main(): i32 {
+  let n = N { n: 1 };
+  // The call has no argument that selects one impl.
+  let a: i32 = n.into();
+  return a;
+}

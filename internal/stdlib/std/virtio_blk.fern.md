@@ -76,7 +76,7 @@ const HEADER_PAGE: usize = 4096;
 pub struct Block { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer, sectors: u64, read_only: bool, can_flush: bool }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Block] {
-  if dev.id != virtio.ID_BLOCK {
+  if dev.id() != virtio.ID_BLOCK {
     return None;
   }
   let Some(features) = dev.negotiate(FEATURE_RO | FEATURE_FLUSH, virtio.FEATURE_VERSION_1_HIGH) else {
@@ -88,7 +88,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
   let Some(q) = dev.queue(0, 4, f, tables) else {
     return None;
   };
-  if q.size < 3 {
+  if q.size() < 3 {
     return None;
   }
   let Some(buf) = dma.alloc(f, tables, HEADER_PAGE + CHUNK_BYTES) else {
@@ -119,13 +119,13 @@ function (b: Block) fits(sector: u64, count: u64): bool {
 // Sends one request of kind with len data bytes at the start of the chunk, and
 // waits for the device. True when the device reports success.
 function (b: Block) request(kind: u32, sector: u64, len: usize): bool {
-  let h = b.buf.virtual;
+  let h = b.buf.virtual();
   raw.store_u32(h, kind);
   raw.store_u32(h + 4 as usize, 0 as u32);
   raw.store_u64(h + 8 as usize, sector);
   raw.store_u8(h + 16 as usize, 0xff as u8);
   b.buf.sync();
-  let p = b.buf.physical;
+  let p = b.buf.physical();
   b.q.set(0, p, 16, virtio.DESC_NEXT, 1);
   if len == 0 as usize {
     b.q.set(1, p + 16 as usize, 1, virtio.DESC_WRITE, 0);
@@ -152,7 +152,7 @@ pub function (b: Block) read(sector: u64, count: i32): Option[u8[]] {
   let out: u8[] = [];
   let at = sector;
   let left = count as usize * SECTOR_BYTES;
-  let data = b.buf.virtual + HEADER_PAGE;
+  let data = b.buf.virtual() + HEADER_PAGE;
   while left > 0 as usize {
     let n = left;
     if n > CHUNK_BYTES {
@@ -180,7 +180,7 @@ pub function (b: Block) write(sector: u64, data: u8[]): bool {
   }
   let at = sector;
   let done = 0 as usize;
-  let chunk = b.buf.virtual + HEADER_PAGE;
+  let chunk = b.buf.virtual() + HEADER_PAGE;
   while done < len {
     let n = len - done;
     if n > CHUNK_BYTES {

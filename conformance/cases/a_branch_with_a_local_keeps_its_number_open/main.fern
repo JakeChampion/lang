@@ -1,0 +1,39 @@
+// The number that a branch gives from a local of its own takes the width of a
+// literal in another argument.
+function two[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  let r1 = two(if c {
+    let q = 3;
+    q
+  } else {
+    2
+  }, 5000000000);
+  print(r1);
+  let r2 = two(if c {
+    let q = 3;
+    q + 1
+  } else {
+    2
+  }, 5000000001);
+  print(r2);
+  let r3 = two(if c {
+    let q = [3];
+    q[0]
+  } else {
+    2
+  }, 5000000002);
+  print(r3);
+  let t = (1.5, 2);
+  let r4 = two(if c {
+    let t = (3, 4);
+    t.0
+  } else {
+    t.1
+  }, 5000000003);
+  print(r4);
+  0
+}

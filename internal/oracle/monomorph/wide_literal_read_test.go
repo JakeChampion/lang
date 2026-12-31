@@ -1,7 +1,6 @@
 package monomorph_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
@@ -15,7 +14,8 @@ func TestReadOfAWideLiteralCallKeepsItsOwnInstance(t *testing.T) {
 	const fns = "enum Opt[T] { Has(T), No }\n" +
 		"function (self: Opt[T]) or(d: T): T { match self { Has(v) => v, No => d } }\n" +
 		"function ident[T](x: T): T { return x; }\n" +
-		"function no_of[T](): Opt[T] { No }\n"
+		"function no_of[T](): Opt[T] { No }\n" +
+		"function wide(x: u64): () {}\n"
 	const narrowArray = " let z = [3i32]; let q = ident(z);"
 	const narrowTuple = " let z: (i32, i32) = (3, 1); let q = ident(z);"
 	for _, tc := range []struct{ name, body string }{
@@ -29,6 +29,7 @@ func TestReadOfAWideLiteralCallKeepsItsOwnInstance(t *testing.T) {
 		{"tuple part method", "let s = ident((5000000000, 1)).0.to_string();" + narrowTuple},
 		{"element of an element", "let s = ident([[5000000000]])[0][0] + 1; let z = [[3i32]]; let q = ident(z);"},
 		{"part of a part", "let s = ident(((5000000000, 1), 2)).0.0; let z: ((i32, i32), i32) = ((3, 1), 2); let q = ident(z);"},
+		{"method result to a wider parameter", "wide(ident(Has(5000000000)).or(1)); let q = ident(no_of[i32]());"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prog, err := parser.Parse(fns + "function main(): () { " + tc.body + " }\n")
@@ -43,22 +44,5 @@ func TestReadOfAWideLiteralCallKeepsItsOwnInstance(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-	}
-}
-
-// The method call on a generic call widens the type argument of that call,
-// so a destination of another type refuses the result.
-func TestMethodOnAWideLiteralCallGivesI64(t *testing.T) {
-	const src = "enum Opt[T] { Has(T), No }\n" +
-		"function (self: Opt[T]) or(d: T): T { match self { Has(v) => v, No => d } }\n" +
-		"function ident[T](x: T): T { return x; }\n" +
-		"function main(): () { let x: u64 = ident(Has(5000000000)).or(1); }\n"
-	prog, err := parser.Parse(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = checker.Check(prog)
-	if err == nil || !strings.Contains(err.Error(), "expected u64, got i64") {
-		t.Fatalf("want a refusal of u64 from i64, got: %v", err)
 	}
 }

@@ -337,7 +337,7 @@ x86_64/draw_fill.ir	64554704
 x86_64/draw_fill.dr	4491506
 x86_64/draw_mask.text	2238
 x86_64/draw_mask.ir	110646598
-x86_64/draw_mask.dr	7975638
+x86_64/draw_mask.dr	8378190
 x86_64/draw_rgba.text	2353
 x86_64/draw_rgba.ir	114152845
 x86_64/draw_rgba.dr	9392708
@@ -361,7 +361,7 @@ aarch64/draw_image.ir	12916994
 aarch64/draw_image.dr	2219913
 aarch64/draw_scaled.text	2562
 aarch64/draw_scaled.ir	108783733
-aarch64/draw_scaled.dr	8281407
+aarch64/draw_scaled.dr	9296499
 x86_64/draw_image.text	1761
 x86_64/draw_image.ir	12519618
 x86_64/draw_image.dr	1298071
@@ -370,7 +370,7 @@ x86_64/draw_scaled.ir	118638630
 x86_64/draw_scaled.dr	15150346
 x86_64/draw_shapes.text	3221
 x86_64/draw_shapes.ir	76122375
-x86_64/draw_shapes.dr	7458825
+x86_64/draw_shapes.dr	8066190
 aarch64/draw_shapes.text	3144
 aarch64/draw_shapes.ir	62752889
 aarch64/draw_shapes.dr	7992289

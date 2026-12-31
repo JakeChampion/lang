@@ -15,7 +15,6 @@ function region(block: usize): frames.Frames {
     let Some(f) = frames.new(block + 1 as usize, REGION_BYTES - 1 as usize) else {
       eprint("no frames\n");
       exit(98);
-      return frames.Frames { base: 0 as usize };
     };
     return f;
   }
@@ -47,9 +46,9 @@ function test_block(block: usize): test.TestOutcome {
     return test.fail("map_normal refused a block");
   }
   // 0x40000000 is entry 0 of level 0, entry 1 of level 1, entry 0 of level 2.
-  let l1 = table_of(entry(t.root, 0 as usize));
+  let l1 = table_of(entry(t.root(), 0 as usize));
   let l2 = table_of(entry(l1, 1 as usize));
-  if l1 == 0 as usize || l2 == 0 as usize || (entry(t.root, 0 as usize) & 3i64) != 3i64 || (entry(l1, 1 as usize) & 3i64) != 3i64 {
+  if l1 == 0 as usize || l2 == 0 as usize || (entry(t.root(), 0 as usize) & 3i64) != 3i64 || (entry(l1, 1 as usize) & 3i64) != 3i64 {
     return test.fail("the walk to level 2 has no table entries");
   }
   let block = entry(l2, 0 as usize);
@@ -74,7 +73,7 @@ function test_page(block: usize): test.TestOutcome {
   if !t.map_device(0x09000000 as usize, pagetable.PAGE_BYTES) {
     return test.fail("map_device refused a page");
   }
-  let l1 = table_of(entry(t.root, 0 as usize));
+  let l1 = table_of(entry(t.root(), 0 as usize));
   let l2 = table_of(entry(l1, 0 as usize));
   // 0x09000000 is entry 72 of level 2 and entry 0 of level 3.
   let l3 = table_of(entry(l2, 72 as usize));
@@ -133,7 +132,7 @@ function test_split(block: usize): test.TestOutcome {
   if 63 as usize - f.free_count() != used + 1 as usize {
     return test.fail("the split did not take exactly one frame");
   }
-  let l1 = table_of(entry(t.root, 0 as usize));
+  let l1 = table_of(entry(t.root(), 0 as usize));
   let l2 = table_of(entry(l1, 1 as usize));
   let l2e = entry(l2, 0 as usize);
   if target_arch() == "arm64" && (l2e & 3i64) != 3i64 {
