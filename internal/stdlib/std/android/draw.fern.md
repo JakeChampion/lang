@@ -10,7 +10,7 @@ A color is a pixel word with an alpha from 0, for none, to 255, for opaque: `rgb
 
 Over transparent pixels, a shape gives premultiplied pixels: each channel holds its value times the alpha. So a frame from `offscreen` that starts transparent holds a premultiplied image, which a GPU can draw over other pixels. `store` writes pixel words as they are, so it can make transparent pixels, for example the corners of an icon.
 
-An `Image` holds 4 bytes for each pixel, red, green, blue and alpha, row by row with no stride. `std/android/image` decodes one, and `image` copies a part of it into a frame. `cover_size` gives the size of an image scaled to fill a box with its shape kept. The box then shows the middle of the image. `clip_corners` rounds the corners of an opaque image on a flat background.
+An `Image` holds 4 bytes for each pixel, red, green, blue and alpha, row by row with no stride. `std/android/image` decodes one, and `image` copies a part of it into a frame. `cover_size` gives the size of an image scaled to fill a box with its shape kept. The box then shows the middle of the image. `upright` turns the image of a camera whose file has an EXIF orientation. `clip_corners` rounds the corners of an opaque image on a flat background.
 
 `Lch` is a color in the OKLCH space: a lightness from 0 to 1, a chroma, and a hue. Equal steps of lightness look equal, so a theme can make its colors from one hue. `lch_of` and `color_of` change a pixel word to it and back. `key_color` gives the color that an image shows most, for example the color of an album cover.
 
@@ -645,6 +645,16 @@ function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius
 // alpha for each pixel.
 pub struct Image { width: i32, height: i32, pixels: u8[] }
 
+// The image of w by h pixels of `argb`, which has one color for each pixel
+// as Android gives it: alpha in the high byte, then red, green and blue.
+pub function image_of_argb(w: i32, h: i32, argb: [i32]): Image {
+  let pixels: u8[] = [];
+  for v in argb {
+    pixels = pixels.append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8).append((v >> 24 & 255) as u8);
+  }
+  Image { width: w, height: h, pixels: pixels }
+}
+
 // The pixel word of pixel x, y of `img`, or 0 outside it.
 pub function (img: Image) pixel(x: i32, y: i32): i32 {
   if x < 0 || y < 0 || x >= img.width || y >= img.height {
@@ -670,6 +680,64 @@ pub function (img: Image) part(x: i32, y: i32, w: i32, h: i32): Image {
     pixels = pixels.concat(img.pixels[from:from + wide * 4]);
   }
   Image { width: wide, height: high, pixels: pixels }
+}
+
+// The pixels of `img` with its top up, for a file whose EXIF orientation is
+// `orientation`, a number from 1 to 8. From 5, the result has the width and
+// the height the other way round. A different number changes nothing.
+pub function (img: Image) upright(orientation: i32): Image {
+  if orientation < 2 || orientation > 8 || img.width <= 0 || img.height <= 0 || img.pixels.len() < img.width * img.height * 4 {
+    return img;
+  }
+  let turns = orientation >= 5;
+  let w = if turns { img.height } else { img.width };
+  let h = if turns { img.width } else { img.height };
+  // The pixel of `img` for the first pixel of the result, and the steps to
+  // the pixels for the next column and for the next row.
+  let first = first_of(orientation, img.width, img.height);
+  let (across, down) = steps_of(orientation, img.width);
+  let n = w * h * 4;
+  let out = __alloc_u8(n);
+  unsafe {
+    let from = __alloc(n);
+    let to = __alloc(n);
+    __memcpy(from, __bytes_data(img.pixels), n);
+    for y in 0..h {
+      for x in 0..w {
+        let word = __load_i32(from + ((first + x * across + y * down) * 4) as usize);
+        __store_i32(to + ((y * w + x) * 4) as usize, word);
+      }
+    }
+    __memcpy(__bytes_data(out), to, n);
+    __free(from, n);
+    __free(to, n);
+  }
+  Image { width: w, height: h, pixels: out }
+}
+
+// The place in an image of w by h of the pixel at the top left of its
+// upright picture.
+function first_of(orientation: i32, w: i32, h: i32): i32 {
+  match orientation {
+    2 | 8 => w - 1,
+    3 | 7 => w * h - 1,
+    4 | 6 => w * (h - 1),
+    _ => 0,
+  }
+}
+
+// How far apart the pixels of two columns and of two rows of an upright
+// picture are, in an image with rows of w pixels.
+function steps_of(orientation: i32, w: i32): (i32, i32) {
+  match orientation {
+    2 => (-1, w),
+    3 => (-1, -w),
+    4 => (1, -w),
+    5 => (w, 1),
+    6 => (-w, 1),
+    7 => (-w, -1),
+    _ => (w, -1),
+  }
 }
 
 // `img` at w by h pixels. Each pixel takes the four pixels of `img` nearest
