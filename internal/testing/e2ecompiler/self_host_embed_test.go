@@ -229,6 +229,7 @@ func TestSelfHostEmbedMatchesNative(t *testing.T) {
 		{"assets-sorted", assets, "function main(): i32 {\n    let first: string = \"\";\n    for a in __fern_assets_bytes() { if (first.len() == 0) { first = a.0; } }\n    if (first == \"a.txt\") { return 7; }\n    return 9;\n}\n", 7},
 		{"assets-text", filepath.Join(assets, "sub"), "function main(): i32 {\n    let n: i32 = 0;\n    for a in __fern_assets() { n = n + a.0.len() + a.1.len(); }\n    return n;\n}\n", 7},
 		{"assets-empty-bundle", empty, "function main(): i32 {\n    let n: i32 = 0;\n    for a in __fern_assets() { n = n + 1; }\n    return n;\n}\n", 0},
+		{"assets-empty-bundle-in-a-local", empty, "function main(): i32 {\n    let all = __fern_assets();\n    let bytes = __fern_assets_bytes();\n    let pair = (__fern_assets(), 3);\n    return all.len() + bytes.len() + pair.1 + __fern_assets().len();\n}\n", 3},
 		{"symlinked-entry-is-not-an-asset", assets, "function main(): i32 {\n    return __fern_asset(\"escape.txt\").len();\n}\n", -1},
 		{"assets-follow-symlinked-root", "SYMLINKED_ROOT", "function main(): i32 {\n    let n: i32 = 0;\n    for a in __fern_assets_bytes() { n = n + a.0.len() + a.1.len(); }\n    return n;\n}\n", 40},
 		{"asset-binary", assets, "function main(): i32 {\n    let b: u8[] = __fern_asset_bytes(\"blob.bin\");\n    if (b.len() != 5) { return 1; }\n    if (b[0] != 65u8 || b[1] != 0u8 || b[2] != 66u8) { return 2; }\n    if (b[3] != 255u8 || b[4] != 67u8) { return 3; }\n    return 0;\n}\n", 0},
