@@ -18,7 +18,7 @@ function office(): mdns.Service {
   }
 }
 
-function question(name: string, qtype: i32): dns.Message {
+function question(name: string, qtype: dns.RecordType): dns.Message {
   let q = mdns.browse_query(KIND);
   dns.Message { ...q, questions: [dns.Question { name: name, qtype: qtype, qclass: dns.CLASS_IN }] }
 }
@@ -97,7 +97,7 @@ function test_browse_query(): test.TestOutcome {
   if !wire.take(6).eq([0u8, 0u8, 0u8, 0u8, 0u8, 1u8]) {
     return test.fail("the header of the query");
   }
-  test.assert_eq(f"{q.questions[0].name} {q.questions[0].qtype}", "_remote._tcp.local 12")
+  test.assert_eq(f"{q.questions[0].name} {q.questions[0].qtype.code()}", "_remote._tcp.local 12")
 }
 
 function test_announcement(): test.TestOutcome {
@@ -120,13 +120,13 @@ function test_responses(): test.TestOutcome {
   let s = office();
   let got: string[] = [];
   got = got.append(shape(mdns.response_to(s, mdns.browse_query(KIND))));
-  got = got.append(shape(mdns.response_to(s, question("_REMOTE._tcp.LOCAL.", dns.TYPE_ANY))));
-  got = got.append(shape(mdns.response_to(s, question("_services._dns-sd._udp.local", dns.TYPE_PTR))));
-  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_SRV))));
-  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_TXT))));
-  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TYPE_ANY))));
-  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_AAAA))));
-  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_ANY))));
+  got = got.append(shape(mdns.response_to(s, question("_REMOTE._tcp.LOCAL.", dns.TypeAny))));
+  got = got.append(shape(mdns.response_to(s, question("_services._dns-sd._udp.local", dns.TypePtr))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TypeSrv))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TypeTxt))));
+  got = got.append(shape(mdns.response_to(s, question(s.name(), dns.TypeAny))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TypeAaaa))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TypeAny))));
   let want: string[] = [
     "PTR 4500 | SRV! 120, TXT! 4500, A! 120, AAAA! 120",
     "PTR 4500 | SRV! 120, TXT! 4500, A! 120, AAAA! 120",
@@ -144,8 +144,8 @@ function test_no_response(): test.TestOutcome {
   let s = office();
   let got: string[] = [];
   got = got.append(shape(mdns.response_to(s, mdns.browse_query("_other._tcp"))));
-  got = got.append(shape(mdns.response_to(s, question("Other._remote._tcp.local", dns.TYPE_SRV))));
-  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TYPE_PTR))));
+  got = got.append(shape(mdns.response_to(s, question("Other._remote._tcp.local", dns.TypeSrv))));
+  got = got.append(shape(mdns.response_to(s, question("office.local", dns.TypePtr))));
   got = got.append(shape(mdns.response_to(s, mdns.announcement(s))));
   let chaos = mdns.browse_query(KIND);
   chaos = dns.Message { ...chaos, questions: [dns.Question { ...chaos.questions[0], qclass: 3 }] };
@@ -169,7 +169,7 @@ function test_question_class(): test.TestOutcome {
 
 function known(s: mdns.Service, target: string, ttl: i32): dns.Message {
   let q = mdns.browse_query(KIND);
-  let ptr = dns.Record { name: mdns.type_name(KIND), rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(target) };
+  let ptr = dns.Record { name: mdns.type_name(KIND), rtype: dns.TypePtr, rclass: dns.CLASS_IN, ttl: ttl, data: PTR(target) };
   dns.Message { ...q, answers: [ptr] }
 }
 
