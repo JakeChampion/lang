@@ -42,7 +42,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 function __rsa(n: u8[], e: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, VerifyError]>>
 
-<<14 pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool>>
+<<14 pub function scheme_fits(cert: x509.Certificate, scheme: sigscheme.SignatureScheme): bool>>
 
 <<15 function __usable(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyError]>>
 
@@ -76,6 +76,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/array";
 import "std/crypto";
 import "std/crypto/ed25519";
 import "std/crypto/ecdsa";
@@ -84,9 +85,11 @@ import "std/crypto/rsa";
 import "std/hex";
 import "std/identity";
 import "std/net";
+import "std/result";
 import "std/string";
 import "std/utf8";
 import "std/tls/pem";
+import "std/tls/sigscheme";
 import "std/tls/x509";
 import "core/error";
 import "core/cmp";
@@ -498,15 +501,15 @@ function __rsa_check(key: rsa.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u
   Err(UnsupportedAlgorithm(name + " under an RSA key"))
 }
 
-function __scheme_curve(key: x509.PublicKey, scheme: i32): bool {
+function __scheme_curve(key: x509.PublicKey, scheme: sigscheme.SignatureScheme): bool {
   match key {
     x509.EcKey(curve, _) => {
       match curve {
         ecdsa.P256 => {
-          return scheme == 0x0403;
+          return scheme == sigscheme.EcdsaSha256;
         },
         ecdsa.P384 => {
-          return scheme == 0x0503;
+          return scheme == sigscheme.EcdsaSha384;
         }
       }
     },
@@ -538,20 +541,20 @@ function __ecdsa(curve: ecdsa.Curve, point: u8[], alg: x509.Algorithm, msg: [u8]
 }
 ```
 
-### `14 pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool`
+### `14 pub function scheme_fits(cert: x509.Certificate, scheme: sigscheme.SignatureScheme): bool`
 
 ```fern
-<<14 pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool>>=
-pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool {
+<<14 pub function scheme_fits(cert: x509.Certificate, scheme: sigscheme.SignatureScheme): bool>>=
+pub function scheme_fits(cert: x509.Certificate, scheme: sigscheme.SignatureScheme): bool {
   match cert.key {
     x509.EcKey(curve, _) => {
       return __scheme_curve(cert.key, scheme);
     },
     x509.Ed25519Key(_) => {
-      return scheme == 0x0807;
+      return scheme == sigscheme.Ed25519;
     },
     x509.RsaKey(_, _) => {
-      return scheme == 0x0804 || scheme == 0x0805 || scheme == 0x0806;
+      return scheme == sigscheme.RsaPssSha256 || scheme == sigscheme.RsaPssSha384 || scheme == sigscheme.RsaPssSha512;
     },
     x509.OtherKey(_) => {
       return false;
@@ -559,88 +562,48 @@ pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool {
   }
 }
 
-pub function signed(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]): bool {
+pub function signed(cert: x509.Certificate, scheme: sigscheme.SignatureScheme, data: [u8], sig: [u8]): bool {
   if !scheme_fits(cert, scheme) {
     return false;
   }
-  let alg = x509.OtherAlgorithm("");
-  if scheme == 0x0403 || scheme == 0x0503 {
-    alg = x509.EcdsaSha256;
-    if scheme == 0x0503 {
-      alg = x509.EcdsaSha384;
-    }
-  } else if scheme == 0x0804 {
-    alg = x509.RsaPssSha256;
-  } else if scheme == 0x0805 {
-    alg = x509.RsaPssSha384;
-  } else if scheme == 0x0806 {
-    alg = x509.RsaPssSha512;
-  } else if scheme == 0x0807 {
-    alg = x509.Ed25519;
-  }
-  match signature_ok(cert.key, alg, data, sig) {
-    Ok(ok) => {
-      return ok;
-    },
-    Err(e) => {
-      return false;
-    }
+  __scheme_signature_ok(cert.key, scheme, data, sig)
+}
+
+function __scheme_signature_ok(key: x509.PublicKey, scheme: sigscheme.SignatureScheme, data: [u8], sig: [u8]): bool {
+  let Some(alg) = __scheme_algorithm(scheme) else {
+    return false;
+  };
+  signature_ok(key, alg, data, sig).unwrap_or(false)
+}
+
+// A table with one row for each scheme.
+// fern-lint: allow cyclomatic-complexity
+function __scheme_algorithm(scheme: sigscheme.SignatureScheme): Option[x509.Algorithm] {
+  match scheme {
+    sigscheme.RsaPkcs1Sha256 => Some(x509.RsaPkcs1Sha256),
+    sigscheme.RsaPkcs1Sha384 => Some(x509.RsaPkcs1Sha384),
+    sigscheme.RsaPkcs1Sha512 => Some(x509.RsaPkcs1Sha512),
+    sigscheme.EcdsaSha256 => Some(x509.EcdsaSha256),
+    sigscheme.EcdsaSha384 => Some(x509.EcdsaSha384),
+    sigscheme.EcdsaSha512 => Some(x509.EcdsaSha512),
+    sigscheme.RsaPssSha256 => Some(x509.RsaPssSha256),
+    sigscheme.RsaPssSha384 => Some(x509.RsaPssSha384),
+    sigscheme.RsaPssSha512 => Some(x509.RsaPssSha512),
+    sigscheme.Ed25519 => Some(x509.Ed25519),
+    sigscheme.Unlisted(_) => None,
   }
 }
 
 // The TLS 1.2 form of signed, for a ServerKeyExchange (RFC 5246 §7.4.1.4.1, RFC 8422 §5.4). An RSA key also takes
 // PKCS #1 v1.5, and an ECDSA scheme names only the hash, so it fits a key on any curve.
-// The TLS 1.2 signature scheme table dispatches by certificate key type.
-// fern-lint: allow cyclomatic-complexity
-pub function signed12(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]): bool {
-  let alg = x509.OtherAlgorithm("");
-  match cert.key {
-    x509.RsaKey(_, _) => {
-      if scheme == 0x0401 {
-        alg = x509.RsaPkcs1Sha256;
-      } else if scheme == 0x0501 {
-        alg = x509.RsaPkcs1Sha384;
-      } else if scheme == 0x0601 {
-        alg = x509.RsaPkcs1Sha512;
-      } else if scheme == 0x0804 {
-        alg = x509.RsaPssSha256;
-      } else if scheme == 0x0805 {
-        alg = x509.RsaPssSha384;
-      } else if scheme == 0x0806 {
-        alg = x509.RsaPssSha512;
-      } else {
-        return false;
-      }
-    },
-    x509.EcKey(_, _) => {
-      if scheme == 0x0403 {
-        alg = x509.EcdsaSha256;
-      } else if scheme == 0x0503 {
-        alg = x509.EcdsaSha384;
-      } else if scheme == 0x0603 {
-        alg = x509.EcdsaSha512;
-      } else {
-        return false;
-      }
-    },
-    x509.Ed25519Key(_) => {
-      if scheme != 0x0807 {
-        return false;
-      }
-      alg = x509.Ed25519;
-    },
-    x509.OtherKey(_) => {
-      return false;
-    }
-  }
-  match signature_ok(cert.key, alg, data, sig) {
-    Ok(ok) => {
-      return ok;
-    },
-    Err(e) => {
-      return false;
-    }
-  }
+pub function signed12(cert: x509.Certificate, scheme: sigscheme.SignatureScheme, data: [u8], sig: [u8]): bool {
+  let fits = match cert.key {
+    x509.RsaKey(_, _) => [sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512].contains(scheme),
+    x509.EcKey(_, _) => [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512].contains(scheme),
+    x509.Ed25519Key(_) => scheme == sigscheme.Ed25519,
+    x509.OtherKey(_) => false,
+  };
+  fits && __scheme_signature_ok(cert.key, scheme, data, sig)
 }
 ```
 

@@ -228,6 +228,122 @@ function test_16_bit_fields(): test.TestOutcome {
   test.assert_eq(a, Sample { ticks: 40000, drift: -32768 })
 }
 
+struct Plain { n: i32 }
+
+impl cmp.Hash for Plain {
+  function (self: Plain) hash(): i32 {
+    self.n
+  }
+}
+
+function plain(n: i32): Plain {
+  Plain { n: n }
+}
+
+function seeded[T: cmp.Hash](x: T, seed: i32): i32 {
+  x.hash_seeded(seed)
+}
+
+function test_hash_seeded_scalars(): test.TestOutcome {
+  if "abc".hash_seeded(7) != seeded("abc", 7) || "abc".hash_seeded(7) == "abc".hash_seeded(8) || "abc".hash_seeded(7) == "abd".hash_seeded(7) {
+    return test.fail("string hash_seeded");
+  }
+  if 5.hash_seeded(7) != seeded(5, 7) || 5.hash_seeded(7) == 5.hash_seeded(8) || 5.hash_seeded(7) == 6.hash_seeded(7) {
+    return test.fail("i32 hash_seeded");
+  }
+  let wide: i64 = 4294967297;
+  let one: i64 = 1;
+  if wide.hash_seeded(7) != seeded(wide, 7) || wide.hash_seeded(7) == one.hash_seeded(7) || wide.hash_seeded(7) == wide.hash_seeded(8) {
+    return test.fail("i64 hash_seeded");
+  }
+  let zero = 0.0;
+  let nan = zero / zero;
+  if zero.hash_seeded(7) != (0.0 - zero).hash_seeded(7) || nan.hash_seeded(7) != (0.0 - nan).hash_seeded(7) || 1.5.hash_seeded(7) == 2.5.hash_seeded(7) {
+    return test.fail("f64 hash_seeded follows Eq");
+  }
+  if true.hash_seeded(7) == false.hash_seeded(7) || 'a'.hash_seeded(7) == 'b'.hash_seeded(7) || 9u8.hash_seeded(7) != seeded(9u8, 7) {
+    return test.fail("bool, char and u8 hash_seeded");
+  }
+  test.pass()
+}
+
+function test_hash_seeded_default(): test.TestOutcome {
+  let a = plain(3);
+  if a.hash_seeded(7) != plain(3).hash_seeded(7) || a.hash_seeded(7) == a.hash_seeded(8) || a.hash_seeded(7) == plain(4).hash_seeded(7) {
+    return test.fail("the default hash_seeded mixes the seed into hash()");
+  }
+  test.assert_true(seeded(a, 7) == a.hash_seeded(7))
+}
+
+function test_hash_seeded_composites(): test.TestOutcome {
+  if (1, "a").hash_seeded(7) != seeded((1, "a"), 7) || (1, "a").hash_seeded(7) == (1, "b").hash_seeded(7) || ("a", "b").hash_seeded(7) == ("b", "a").hash_seeded(7) {
+    return test.fail("pair hash_seeded");
+  }
+  if (1, 2, "a").hash_seeded(7) == (2, 1, "a").hash_seeded(7) || (1, 2, 3, "a").hash_seeded(7) == (1, 2, 3, "b").hash_seeded(7) {
+    return test.fail("triple and quad hash_seeded");
+  }
+  let some: Option[string] = Some("a");
+  let none: Option[string] = None;
+  if some.hash_seeded(7) != seeded(some, 7) || some.hash_seeded(7) == none.hash_seeded(7) || some.hash_seeded(7) == Some("b").hash_seeded(7) {
+    return test.fail("Option hash_seeded");
+  }
+  let ok: Result[string, string] = Ok("a");
+  let err: Result[string, string] = Err("a");
+  if ok.hash_seeded(7) != seeded(ok, 7) || ok.hash_seeded(7) == err.hash_seeded(7) {
+    return test.fail("Result hash_seeded");
+  }
+  let empty: string[] = [];
+  if ["a", "b"].hash_seeded(7) != seeded(["a", "b"], 7) || ["a", "b"].hash_seeded(7) == ["b", "a"].hash_seeded(7) || [""].hash_seeded(7) == empty.hash_seeded(7) {
+    return test.fail("array hash_seeded");
+  }
+  test.pass()
+}
+
+function test_hash_seeded_containers(): test.TestOutcome {
+  if pset.of(["a", "b"]).hash_seeded(7) != pset.of(["b", "a"]).hash_seeded(7) || pset.of(["a"]).hash_seeded(7) == pset.of(["b"]).hash_seeded(7) {
+    return test.fail("PSet hash_seeded");
+  }
+  if ordset.of(["a", "b"]).hash_seeded(7) != ordset.of(["b", "a"]).hash_seeded(7) || ordset.of(["a"]).hash_seeded(7) == ordset.of(["b"]).hash_seeded(7) {
+    return test.fail("OrdSet hash_seeded");
+  }
+  let p: pmap.PMap[string, string] = pmap.new();
+  if p.insert("a", "x").insert("b", "y").hash_seeded(7) != p.insert("b", "y").insert("a", "x").hash_seeded(7) || p.insert("a", "x").hash_seeded(7) == p.insert("a", "y").hash_seeded(7) {
+    return test.fail("PMap hash_seeded");
+  }
+  let o: ordmap.OrdMap[string, string] = ordmap.new();
+  if o.insert("a", "x").insert("b", "y").hash_seeded(7) != o.insert("b", "y").insert("a", "x").hash_seeded(7) || o.insert("a", "x").hash_seeded(7) == o.insert("a", "y").hash_seeded(7) {
+    return test.fail("OrdMap hash_seeded");
+  }
+  let v: pvec.PVec[string] = pvec.new();
+  if v.append("a").append("b").hash_seeded(7) != v.append("a").append("b").hash_seeded(7) || v.append("a").append("b").hash_seeded(7) == v.append("b").append("a").hash_seeded(7) {
+    return test.fail("PVec hash_seeded");
+  }
+  if ndarray.from_flat(["a", "b"], [2]).hash_seeded(7) != ndarray.from_flat(["a", "b"], [2]).hash_seeded(7) || ndarray.from_flat(["a", "b"], [2]).hash_seeded(7) == ndarray.from_flat(["a", "b"], [1, 2]).hash_seeded(7) {
+    return test.fail("NdArray hash_seeded");
+  }
+  match (json.parse("{\"a\": [1, \"1\"], \"b\": null}"), json.parse("{\"b\": null, \"a\": [1, \"1\"]}"), json.parse("{\"a\": [\"1\", 1], \"b\": null}")) {
+    (Ok(x), Ok(y), Ok(z)) => {
+      if x.hash_seeded(7) != y.hash_seeded(7) || x.hash_seeded(7) == z.hash_seeded(7) {
+        return test.fail("JsonValue hash_seeded");
+      }
+    },
+    _ => {
+      return test.fail("the JSON texts of this test must parse");
+    }
+  }
+  match (semver.parse("1.2.3-rc.1"), semver.parse("1.2.3-rc.1+build"), semver.parse("1.3.2-rc.1")) {
+    (Ok(x), Ok(y), Ok(z)) => {
+      if x.hash_seeded(7) != y.hash_seeded(7) || x.hash_seeded(7) == z.hash_seeded(7) {
+        return test.fail("SemVer hash_seeded");
+      }
+    },
+    _ => {
+      return test.fail("the versions of this test must parse");
+    }
+  }
+  test.pass()
+}
+
 function main(): i32 {
   let r = test.new("cmp traits on stdlib types");
   r = r.it("SemVer Eq, Ord and Hash", test_semver);
@@ -251,5 +367,9 @@ function main(): i32 {
   r = r.it("u16 Eq, Ord, Hash, Display and Debug", test_u16);
   r = r.it("i16 Eq, Ord, Hash, Display and Debug", test_i16);
   r = r.it("a struct with 16-bit fields derives Eq and Display", test_16_bit_fields);
+  r = r.it("hash_seeded of strings and numbers", test_hash_seeded_scalars);
+  r = r.it("the default hash_seeded", test_hash_seeded_default);
+  r = r.it("hash_seeded of tuples, arrays, Option and Result", test_hash_seeded_composites);
+  r = r.it("hash_seeded of the containers", test_hash_seeded_containers);
   r.finish()
 }

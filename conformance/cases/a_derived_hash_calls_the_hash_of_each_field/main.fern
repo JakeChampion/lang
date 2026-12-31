@@ -1,0 +1,31 @@
+import "core/cmp";
+
+@derive(cmp.Hash)
+struct Named { name: string, n: i32 }
+
+@derive(cmp.Hash)
+struct One { name: string }
+
+@derive(cmp.Hash)
+struct Flags { ok: bool, small: u8, wide: i64 }
+
+@derive(cmp.Hash)
+enum Tag { Empty, Word(string), Pair(i32, bool) }
+
+function named(name: string): Named {
+  Named { name: name, n: 1 }
+}
+
+function main(): i32 {
+  // "Aa" and "BB" have the same value in a sum that multiplies by 31.
+  print(named("Aa").hash() == named("BB").hash());
+  print(Word("Aa").hash() == Word("BB").hash());
+  print(One { name: "Aa" }.hash() == 17 * 31 + "Aa".hash());
+  let f = Flags { ok: true, small: 7 as u8, wide: 5000000000 };
+  let small: u8 = 7 as u8;
+  let wide: i64 = 5000000000;
+  print(f.hash() == ((17 * 31 + true.hash()) * 31 + small.hash()) * 31 + wide.hash());
+  print(Empty.hash());
+  print(Pair(3, false).hash() == (19 * 31 + 3.hash()) * 31 + false.hash());
+  0
+}

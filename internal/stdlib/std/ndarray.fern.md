@@ -1237,6 +1237,10 @@ impl[T: cmp.Hash] cmp.Hash for NdArray[T] {
     }
     self.fold_all(h, (acc: i32, x: T) => acc * 31 + x.hash())
   }
+
+  function (self: NdArray[T]) hash_seeded(seed: i32): i32 {
+    self.fold_all(self.shape.hash_seeded(seed), (acc: i32, x: T) => x.hash_seeded(acc))
+  }
 }
 
 // The text nests one bracket pair for each axis, so a 2 by 2 array gives [[1, 2], [3, 4]].

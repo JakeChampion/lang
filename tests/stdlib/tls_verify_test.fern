@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "core/int";
 import "std/crypto";
@@ -399,10 +400,10 @@ function test_p384(): test.TestOutcome {
   match x509.parse(__codec_bytes(hex.decode(P384_LEAF))) {
     Ok(c) => {
       let signed = "fern p384 certificate verify".bytes();
-      if !verify.signed(c, 0x0503, signed, __codec_bytes(hex.decode(P384_SIG))) {
+      if !verify.signed(c, sigscheme.EcdsaSha384, signed, __codec_bytes(hex.decode(P384_SIG))) {
         return test.fail("ecdsa_secp384r1_sha384");
       }
-      return test.assert_true(!verify.signed(c, 0x0403, signed, __codec_bytes(hex.decode(P384_SIG))));
+      return test.assert_true(!verify.signed(c, sigscheme.EcdsaSha256, signed, __codec_bytes(hex.decode(P384_SIG))));
     },
     Err(e) => {
       return test.fail(e.message());
@@ -415,10 +416,10 @@ function test_certificate_verify(): test.TestOutcome {
   match x509.parse(rfc8448_certificate()) {
     Ok(c) => {
       let sig = trace_signature();
-      if !verify.signed(c, 0x0804, trace_signed(), sig) {
+      if !verify.signed(c, sigscheme.RsaPssSha256, trace_signed(), sig) {
         return test.fail("the trace's signature");
       }
-      if verify.signed(c, 0x0403, trace_signed(), sig) || verify.signed(c, 0x0804, trace_signed().with(70, 0 as u8), sig) {
+      if verify.signed(c, sigscheme.EcdsaSha256, trace_signed(), sig) || verify.signed(c, sigscheme.RsaPssSha256, trace_signed().with(70, 0 as u8), sig) {
         return test.fail("a wrong scheme or content accepted");
       }
       match verify.signature_ok(c.key, c.algorithm, c.tbs, c.signature) {

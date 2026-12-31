@@ -49,6 +49,7 @@ import "std/crypto/chacha20poly1305";
 import "std/tls/keyschedule";
 import "std/tls/message";
 import "std/tls/record";
+import "std/tls/sigscheme";
 ```
 
 ### `suites`
@@ -61,13 +62,6 @@ pub const VERSION: i32 = 0x0303;
 
 // ECDHE_ECDSA and ECDHE_RSA with AES-128-GCM, AES-256-GCM and ChaCha20-Poly1305.
 pub const SUITES: i32[] = [0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8];
-
-// RFC 8422 ec_point_formats, RFC 7627 extended_master_secret and RFC 5746 renegotiation_info.
-pub const EXT_EC_POINT_FORMATS: i32 = 11;
-
-pub const EXT_EXTENDED_MASTER_SECRET: i32 = 23;
-
-pub const EXT_RENEGOTIATION_INFO: i32 = 0xff01;
 
 // The TLS 1.3 suite with the AEAD and the hash of a TLS 1.2 suite, or None for a suite this module does not take.
 pub function suite(code: i32): Option[keyschedule.CipherSuite] {
@@ -85,17 +79,17 @@ pub function suite(code: i32): Option[keyschedule.CipherSuite] {
 
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
-pub function allows_signature(code: i32, scheme: i32): bool {
+pub function allows_signature(code: i32, scheme: sigscheme.SignatureScheme): bool {
   match code {
-    0xc02f | 0xc030 | 0xcca8 => [0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806].contains(scheme),
-    0xc02b | 0xc02c | 0xcca9 => [0x0403, 0x0503, 0x0603, 0x0807].contains(scheme),
+    0xc02f | 0xc030 | 0xcca8 => [sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512].contains(scheme),
+    0xc02b | 0xc02c | 0xcca9 => [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Ed25519].contains(scheme),
     _ => false,
   }
 }
 
 // The extensions that offer TLS 1.2: uncompressed points, the extended master secret and an empty renegotiation_info.
 pub function hello_extensions(): message.Extension[] {
-  [message.Extension { kind: EXT_EC_POINT_FORMATS, data: [1 as u8, 0 as u8] }, message.Extension { kind: EXT_EXTENDED_MASTER_SECRET, data: [] }, message.Extension { kind: EXT_RENEGOTIATION_INFO, data: [0 as u8] }]
+  [message.Extension { kind: message.ExtEcPointFormats, data: [1 as u8, 0 as u8] }, message.Extension { kind: message.ExtExtendedMasterSecret, data: [] }, message.Extension { kind: message.ExtRenegotiationInfo, data: [0 as u8] }]
 }
 
 // True when the last 8 bytes of a TLS 1.2 server random are the sentinel of a server that speaks TLS 1.3 (RFC 8446 §4.1.3).
@@ -309,7 +303,7 @@ Each parser takes a whole handshake message: the type, the 3-byte length and the
 ```fern
 <<messages>>=
 // The ECDHE parameters and their signature. params is the part that the signature covers after the two randoms.
-pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: i32, signature: u8[] }
+pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: sigscheme.SignatureScheme, signature: u8[] }
 
 function __u16(b: [u8], at: i32): i32 {
   b[at] as i32 << 8 | b[at + 1] as i32
@@ -372,7 +366,7 @@ pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
   if end + 4 + sig_len != b.len() || sig_len == 0 {
     return Err(message.DecodeError("signature"));
   }
-  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: __u16(b, end), signature: __bytes_owned(b[end + 4:b.len()]) })
+  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: sigscheme.from_code(__u16(b, end)), signature: __bytes_owned(b[end + 4:b.len()]) })
 }
 
 // The 12 bytes of verify_data of a Finished message.
@@ -390,20 +384,20 @@ pub function empty(raw: [u8]): bool {
 }
 
 // A whole handshake message of type kind with body.
-pub function handshake_message(kind: i32, body: [u8]): u8[] {
+pub function handshake_message(kind: message.HandshakeKind, body: [u8]): u8[] {
   let n = body.len();
-  [kind as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body))
+  [kind.code() as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body))
 }
 
 // A ClientKeyExchange with the client's ECDHE public point.
 pub function client_key_exchange(public: [u8]): u8[] {
-  handshake_message(message.CLIENT_KEY_EXCHANGE, [public.len() as u8].concat(__bytes_owned(public)))
+  handshake_message(message.KindClientKeyExchange, [public.len() as u8].concat(__bytes_owned(public)))
 }
 
 // The signature schemes of a CertificateRequest: its certificate types, its
 // supported_signature_algorithms and its certificate authorities, as RFC
 // 5246 section 7.4.4 gives them.
-pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
+pub function request_schemes(raw: [u8]): Result[sigscheme.SignatureScheme[], message.MsgError] {
   let b = __body(raw, "certificate_request")?;
   let types = if b.len() > 0 { b[0] as i32 } else { 0 };
   let at = 1 + types;
@@ -417,9 +411,9 @@ pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
   if at + 4 + n + __u16(b, at + 2 + n) != b.len() {
     return Err(message.DecodeError("certificate_authorities"));
   }
-  let out: i32[] = [];
+  let out: sigscheme.SignatureScheme[] = [];
   for k in 0..n / 2 {
-    out = out.append(__u16(b, at + 2 + 2 * k));
+    out = out.append(sigscheme.from_code(__u16(b, at + 2 + 2 * k)));
   }
   Ok(out)
 }
@@ -430,14 +424,15 @@ pub function certificate(chain: u8[][]): u8[] {
   for d in chain {
     list = list.concat(__u24_bytes(d.len())).concat(d);
   }
-  handshake_message(message.CERTIFICATE, __u24_bytes(list.len()).concat(list))
+  handshake_message(message.KindCertificate, __u24_bytes(list.len()).concat(list))
 }
 
 // A CertificateVerify message: the signature scheme and the signature over
 // the handshake messages before it.
-pub function certificate_verify(scheme: i32, signature: [u8]): u8[] {
+pub function certificate_verify(scheme: sigscheme.SignatureScheme, signature: [u8]): u8[] {
   let n = signature.len();
-  handshake_message(message.CERTIFICATE_VERIFY, [(scheme >> 8) as u8, (scheme & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
+  let code = scheme.code();
+  handshake_message(message.KindCertificateVerify, [(code >> 8) as u8, (code & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
 }
 
 function __u24_bytes(n: i32): u8[] {

@@ -22,6 +22,9 @@
 # exact — the seed is consulted for string keys only — and is deliberately
 # left on the default so the two together show which half of a map regression
 # moved.
+# `std/pmap` uses the same seed for each key type, so `pmap_insert.ir` and
+# `pmap_insert.dr` have a spread also: 0.467% and 0.487% over 15 runs of one
+# binary. They have the 2% of `map_string`.
 #
 # Everything else uses the 1% default, which flags a change of one part in a
 # hundred. That is a significance threshold and not a noise floor: for those
@@ -75,8 +78,8 @@ x86_64/map_string.text	6697
 x86_64/map_string.ir	42201494	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62112979
-x86_64/pmap_insert.text	4013
-x86_64/pmap_insert.ir	46526100
+x86_64/pmap_insert.text	4110
+x86_64/pmap_insert.ir	46108232 2
 x86_64/pvec_with.text	3440
 x86_64/pvec_with.ir	38546309
 x86_64/record_update.ir	31137597
@@ -103,9 +106,9 @@ x86_64/struct_drop.text	2800
 x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1215
 x86_64/tokenize.ir	27500112
-x86_64/utf8_ingest_unchecked.text	9782
+x86_64/utf8_ingest_unchecked.text	9755
 x86_64/utf8_ingest_unchecked.ir	1446537
-x86_64/utf8_ingest_validated.text	10447
+x86_64/utf8_ingest_validated.text	10420
 x86_64/utf8_ingest_validated.ir	2888941
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -154,8 +157,8 @@ aarch64/map_string.text	6634
 aarch64/map_string.ir	39348358	2
 aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
-aarch64/pmap_insert.text	4266
-aarch64/pmap_insert.ir	49487265
+aarch64/pmap_insert.text	4360
+aarch64/pmap_insert.ir	48962852
 aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	37811732
 aarch64/record_update.text	1431
@@ -182,9 +185,9 @@ aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1479
 aarch64/tokenize.ir	27840123
-aarch64/utf8_ingest_unchecked.text	10169
+aarch64/utf8_ingest_unchecked.text	10146
 aarch64/utf8_ingest_unchecked.ir	1620470
-aarch64/utf8_ingest_validated.text	10982
+aarch64/utf8_ingest_validated.text	10898
 aarch64/utf8_ingest_validated.ir	3565131
 x86_64/perceus_cfold.text	2330
 x86_64/perceus_cfold.ir	34567730
@@ -262,7 +265,7 @@ aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
 aarch64/perceus_rbtree.dr	6196606
 aarch64/perceus_rbtree_ck.dr	7236963
-aarch64/pmap_insert.dr	10011699
+aarch64/pmap_insert.dr	10265909
 aarch64/pvec_with.dr	9836275
 aarch64/record_update.dr	1639642
 aarch64/sort_inplace.dr	4365027
@@ -308,7 +311,7 @@ x86_64/perceus_deriv.dr	14395318
 x86_64/perceus_nqueens.dr	9744208
 x86_64/perceus_rbtree.dr	5775805
 x86_64/perceus_rbtree_ck.dr	7628323
-x86_64/pmap_insert.dr	10920316
+x86_64/pmap_insert.dr	11278716 2
 x86_64/pvec_with.dr	10176286
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5742534

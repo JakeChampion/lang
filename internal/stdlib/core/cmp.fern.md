@@ -130,6 +130,15 @@ pub trait Ord {
 
 pub trait Hash {
   function (self: Self) hash(): i32;
+
+  // A hash that depends on seed. Equal values give equal results for one seed.
+  // A hashed container passes a seed that is not known outside the process, so
+  // that no person can select keys that share a hash. This default cannot
+  // separate two values with one hash(). A type that holds a string, a wide
+  // number or a value of such a type passes the seed to each part.
+  function (self: Self) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self.hash(), seed)
+  }
 }
 
 pub trait Default {
@@ -384,6 +393,13 @@ impl[T: Hash] Hash for Option[T] {
     }
     __hash_mix_i32(0)
   }
+
+  function (self: Option[T]) hash_seeded(seed: i32): i32 {
+    if let Some(a) = self {
+      return a.hash_seeded(__hash_seed_i32(1, seed));
+    }
+    __hash_seed_i32(0, seed)
+  }
 }
 
 impl[T: Eq, E: Eq] Eq for Result[T, E] {
@@ -443,6 +459,17 @@ impl[T: Hash, E: Hash] Hash for Result[T, E] {
       }
     }
   }
+
+  function (self: Result[T, E]) hash_seeded(seed: i32): i32 {
+    match self {
+      Ok(a) => {
+        return a.hash_seeded(__hash_seed_i32(0, seed));
+      },
+      Err(e) => {
+        return e.hash_seeded(__hash_seed_i32(1, seed));
+      }
+    }
+  }
 }
 
 // ---- Arrays and tuples ------------------------------------------
@@ -487,6 +514,14 @@ impl[T: Hash] Hash for T[] {
     }
     __hash_mix_i32(h)
   }
+
+  function (self: T[]) hash_seeded(seed: i32): i32 {
+    let h = __hash_seed_i32(self.len(), seed);
+    for x in self {
+      h = x.hash_seeded(h);
+    }
+    h
+  }
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
@@ -508,6 +543,10 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
 impl[A: Hash, B: Hash] Hash for (A, B) {
   function (self: (A, B)) hash(): i32 {
     __hash_mix_i32(self.0.hash() * 31 + self.1.hash())
+  }
+
+  function (self: (A, B)) hash_seeded(seed: i32): i32 {
+    self.1.hash_seeded(self.0.hash_seeded(seed))
   }
 }
 
@@ -534,6 +573,10 @@ impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
 impl[A: Hash, B: Hash, C: Hash] Hash for (A, B, C) {
   function (self: (A, B, C)) hash(): i32 {
     __hash_mix_i32((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash())
+  }
+
+  function (self: (A, B, C)) hash_seeded(seed: i32): i32 {
+    self.2.hash_seeded(self.1.hash_seeded(self.0.hash_seeded(seed)))
   }
 }
 
@@ -564,6 +607,10 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
 impl[A: Hash, B: Hash, C: Hash, D: Hash] Hash for (A, B, C, D) {
   function (self: (A, B, C, D)) hash(): i32 {
     __hash_mix_i32(((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash()) * 31 + self.3.hash())
+  }
+
+  function (self: (A, B, C, D)) hash_seeded(seed: i32): i32 {
+    self.3.hash_seeded(self.2.hash_seeded(self.1.hash_seeded(self.0.hash_seeded(seed))))
   }
 }
 ```
@@ -819,6 +866,66 @@ pub(package) function __hash_mix_i64(x: i64): i32 {
   h = (h ^ h >> 32 as u64) * k;
   (h >> 32 as u64) as i32
 }
+
+// The seed is one half of the 64-bit state and `x` is the other half.
+pub(package) function __hash_seed_i32(x: i32, seed: i32): i32 {
+  __hash_mix_i64(((seed as u32) as u64 << 32 as u64 | (x as u32) as u64) as i64)
+}
+
+// The first product spreads the seed over the 64 bits before `x` goes in.
+pub(package) function __hash_seed_i64(x: i64, seed: i32): i32 {
+  let k = 0x9e3779b97f4a7c15 as u64;
+  let s = ((seed as u32) as u64 | 1 as u64 << 32 as u64) * k;
+  __hash_mix_i64((x as u64 ^ (s ^ s >> 29 as u64)) as i64)
+}
+
+// Each 4-byte word goes into a 64-bit product, and the high half of the
+// product comes down into the low half before the next word. A change in one
+// word then makes a change of the state that depends on the seed, so no two
+// keys have the same hash for each seed. The length is in the first state,
+// so the last 1 to 3 bytes go in as one word.
+pub(package) function __hash_str(s: string, seed: i32): i32 {
+  let n = s.len();
+  let k = 0x9e3779b97f4a7c15 as u64;
+  let h = (2166136261 as u32 ^ seed as u32) as u64 | n as u64 << 32 as u64;
+  let i = 0;
+  while i + 8 <= n {
+    let a: u32 = s[i] as u32
+      | s[i + 1] as u32 << 8 as u32
+      | s[i + 2] as u32 << 16 as u32
+      | s[i + 3] as u32 << 24 as u32;
+    let b: u32 = s[i + 4] as u32
+      | s[i + 5] as u32 << 8 as u32
+      | s[i + 6] as u32 << 16 as u32
+      | s[i + 7] as u32 << 24 as u32;
+    h = (h ^ a as u64) * k;
+    h ^= h >> 32 as u64;
+    h = (h ^ b as u64) * k;
+    h ^= h >> 32 as u64;
+    i += 8;
+  }
+  if i + 4 <= n {
+    let w: u32 = s[i] as u32
+      | s[i + 1] as u32 << 8 as u32
+      | s[i + 2] as u32 << 16 as u32
+      | s[i + 3] as u32 << 24 as u32;
+    h = (h ^ w as u64) * k;
+    h ^= h >> 32 as u64;
+    i += 4;
+  }
+  if i < n {
+    let w = s[i] as u32;
+    if i + 1 < n {
+      w |= s[i + 1] as u32 << 8 as u32;
+    }
+    if i + 2 < n {
+      w |= s[i + 2] as u32 << 16 as u32;
+    }
+    h = (h ^ w as u64) * k;
+    h ^= h >> 32 as u64;
+  }
+  (h as u32) as i32
+}
 ```
 ### `7 impl Hash for i32`
 
@@ -828,11 +935,19 @@ impl Hash for i32 {
   function (self: i32) hash(): i32 {
     __hash_mix_i32(self)
   }
+
+  function (self: i32) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self, seed)
+  }
 }
 
 impl Hash for u8 {
   function (self: u8) hash(): i32 {
     __hash_mix_i32(self as i32)
+  }
+
+  function (self: u8) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self as i32, seed)
   }
 }
 
@@ -840,11 +955,19 @@ impl Hash for u16 {
   function (self: u16) hash(): i32 {
     __hash_mix_i32(self as i32)
   }
+
+  function (self: u16) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self as i32, seed)
+  }
 }
 
 impl Hash for i16 {
   function (self: i16) hash(): i32 {
     __hash_mix_i32(self as i32)
+  }
+
+  function (self: i16) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self as i32, seed)
   }
 }
 
@@ -852,11 +975,19 @@ impl Hash for u32 {
   function (self: u32) hash(): i32 {
     __hash_mix_i32(self as i32)
   }
+
+  function (self: u32) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self as i32, seed)
+  }
 }
 
 impl Hash for char {
   function (self: char) hash(): i32 {
     __hash_mix_i32(self as i32)
+  }
+
+  function (self: char) hash_seeded(seed: i32): i32 {
+    __hash_seed_i32(self as i32, seed)
   }
 }
 
@@ -864,11 +995,19 @@ impl Hash for i64 {
   function (self: i64) hash(): i32 {
     __hash_mix_i64(self)
   }
+
+  function (self: i64) hash_seeded(seed: i32): i32 {
+    __hash_seed_i64(self, seed)
+  }
 }
 
 impl Hash for u64 {
   function (self: u64) hash(): i32 {
     __hash_mix_i64(self as i64)
+  }
+
+  function (self: u64) hash_seeded(seed: i32): i32 {
+    __hash_seed_i64(self as i64, seed)
   }
 }
 
@@ -882,6 +1021,16 @@ impl Hash for f64 {
       return __hash_mix_i32(0x7ff80000);
     }
     __hash_mix_i64(f64_bits(self))
+  }
+
+  function (self: f64) hash_seeded(seed: i32): i32 {
+    if self == 0.0 {
+      return __hash_seed_i32(0, seed);
+    }
+    if self != self {
+      return __hash_seed_i32(0x7ff80000, seed);
+    }
+    __hash_seed_i64(f64_bits(self), seed)
   }
 }
 
@@ -900,6 +1049,10 @@ impl Hash for f32 {
 impl Hash for usize {
   function (self: usize) hash(): i32 {
     __hash_mix_i64(self as i64)
+  }
+
+  function (self: usize) hash_seeded(seed: i32): i32 {
+    __hash_seed_i64(self as i64, seed)
   }
 }
 
@@ -920,6 +1073,10 @@ impl Hash for string {
       h = (h ^ self[i] as u32) * 16777619u32;
     }
     h as i32
+  }
+
+  function (self: string) hash_seeded(seed: i32): i32 {
+    __hash_str(self, seed)
   }
 }
 

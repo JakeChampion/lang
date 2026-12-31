@@ -264,7 +264,7 @@ function __json_index_new(n: i32): i32[] {
 
 function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32): i32 {
   let mask = index.len() - 1;
-  let h = __map_str_hash(key, seed) & mask;
+  let h = cmp.__hash_str(key, seed) & mask;
   while true {
     let at = index[h];
     if at == 0 || keys[at - 1] == key {
@@ -2843,12 +2843,40 @@ impl cmp.Hash for JsonValue {
       }
     }
   }
+
+  // The first part gives the variant, so `1` and `"1"` have different results.
+  function (self: JsonValue) hash_seeded(seed: i32): i32 {
+    match self {
+      JNull => {
+        return cmp.__hash_seed_i32(1, seed);
+      },
+      JBool(b) => {
+        return b.hash_seeded(cmp.__hash_seed_i32(2, seed));
+      },
+      JNumber(s) => {
+        return s.hash_seeded(cmp.__hash_seed_i32(3, seed));
+      },
+      JString(s) => {
+        return s.hash_seeded(cmp.__hash_seed_i32(4, seed));
+      },
+      JArray(xs) => {
+        return xs.hash_seeded(cmp.__hash_seed_i32(5, seed));
+      },
+      JObject(o) => {
+        return o.hash_seeded(cmp.__hash_seed_i32(6, seed));
+      }
+    }
+  }
 }
 
 // The sum does not depend on the order of the members, so equal objects give equal hashes.
 impl cmp.Hash for JsonObject {
   function (self: JsonObject) hash(): i32 {
     self.fold(13, (h: i32, k: string, v: JsonValue) => h + (k.hash() * 31 + v.hash()))
+  }
+
+  function (self: JsonObject) hash_seeded(seed: i32): i32 {
+    self.fold(seed, (h: i32, k: string, v: JsonValue) => h + v.hash_seeded(k.hash_seeded(seed)))
   }
 }
 

@@ -459,7 +459,7 @@ function __resumable(config: Config, found: Option[handshake.Resumed], now: i64)
   Some(r)
 }
 
-function __client_trusted(config: Config, v: handshake.Verification, now: i64): Result[(), tls.TlsError] {
+function __client_trusted(config: Config, sent: Option[handshake.Verification], now: i64): Result[(), tls.TlsError] {
   let roots = verify.no_roots();
   match config.client_roots {
     Some(r) => {
@@ -469,9 +469,9 @@ function __client_trusted(config: Config, v: handshake.Verification, now: i64): 
       return Ok(());
     }
   }
-  if v.chain.len() == 0 {
+  let Some(v) = sent else {
     return Err(tls.CertificateMissing);
-  }
+  };
   match verify.client(v.chain, roots, time.timestamp_from_unix(now / 1000)) {
     Ok(leaf) => {
       if !verify.scheme_fits(leaf, v.scheme) {

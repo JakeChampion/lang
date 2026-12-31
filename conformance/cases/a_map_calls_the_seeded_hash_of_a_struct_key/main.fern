@@ -1,0 +1,29 @@
+import "core/cmp";
+import "core/map";
+
+struct K { s: string }
+
+impl cmp.Eq for K {
+  function (self: K) eq(o: K): bool {
+    self.s == o.s
+  }
+}
+
+impl cmp.Hash for K {
+  function (self: K) hash(): i32 {
+    print("the map called hash()");
+    1
+  }
+  function (self: K) hash_seeded(seed: i32): i32 {
+    self.s.hash_seeded(seed)
+  }
+}
+
+function main(): i32 {
+  let m: Map[K, i32] = map_new(4);
+  m = m.insert(K { s: "a" }, 1);
+  m = m.insert(K { s: "b" }, 2);
+  print(m.get_or(K { s: "b" }, -1));
+  print(m.contains(K { s: "c" }));
+  0
+}

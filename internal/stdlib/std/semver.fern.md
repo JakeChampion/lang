@@ -358,6 +358,10 @@ impl cmp.Hash for SemVer {
     h = h * 31 + self.patch;
     h * 31 + self.prerelease.hash()
   }
+
+  function (self: SemVer) hash_seeded(seed: i32): i32 {
+    self.prerelease.hash_seeded((self.major, self.minor, self.patch).hash_seeded(seed))
+  }
 }
 
 impl cmp.Display for SemVer {}

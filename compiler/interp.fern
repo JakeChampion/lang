@@ -9595,6 +9595,14 @@ function params_take_values(fd: ast.FuncDecl, args: Value[]): bool {
   true
 }
 
+// The method name `called` without the qualifier of trait_args_qualifier. A
+// `$` after the qualifier is a part of the name.
+function without_trait_args(called: string): string {
+  let simple = typeref.derive_simple_name(called);
+  let mark = util.index_of_sub(called, "$");
+  if mark >= 0 && mark < called.len() - simple.len() { simple } else { called }
+}
+
 function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, called: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let recv_type = dispatch_type_name(recv);
   if recv_type.len() == 0 {
@@ -9602,7 +9610,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
   }
   // The checker names the impl in the call when the arguments select an impl
   // after the first of one trait. Each such method has its simple name here.
-  let name = if util.index_of_sub(called, "$") >= 0 { typeref.derive_simple_name(called) } else { called };
+  let name = without_trait_args(called);
   let at = static_union_method(funcs, name, recv, recv_type, recv_static, owners);
   if at < 0 {
     at = method_target(funcs, name, recv, recv_type, owners);
@@ -13422,7 +13430,7 @@ function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult 
     subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   }
   let base = env.depth;
-  let step = eval_stmt(parser.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });
+  let step = eval_stmt(rangeloops.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });
   StepResult { env: trim_env(step.env, base), ret: step.ret, sig: step.sig }
 }
 

@@ -17,6 +17,70 @@ struct Outer { a: Inner, tag: string }
 @derive(cmp.Eq, cmp.Display, cmp.Ord, cmp.Hash, json.Json)
 enum Shape { Circle(i32), Square(i32), Empty }
 
+@derive(cmp.Eq, cmp.Hash)
+struct Named { name: string, wide: i64 }
+
+@derive(cmp.Eq, cmp.Hash)
+enum Tag { Plain, Other, Text(string), Pair(i32, Named) }
+
+@derive(cmp.Eq, cmp.Hash)
+struct Boxed[T] { v: T, rest: T[] }
+
+function named(name: string, wide: i64): Named {
+  Named { name: name, wide: wide }
+}
+
+function boxed(v: string, rest: string[]): Boxed[string] {
+  Boxed { v: v, rest: rest }
+}
+
+function seeded[T: cmp.Hash](x: T, seed: i32): i32 {
+  x.hash_seeded(seed)
+}
+
+// "Aa" and "BB" have one value in a hash that adds each byte to 31 times the state.
+function test_hash_seeded_struct(): test.TestOutcome {
+  let a = named("Aa", 1);
+  if a.hash_seeded(7) != named("Aa", 1).hash_seeded(7) || a.hash_seeded(7) != seeded(a, 7) {
+    return test.fail("equal structs give equal results for one seed");
+  }
+  if a.hash_seeded(7) == a.hash_seeded(8) {
+    return test.fail("the seed changes the result");
+  }
+  if a.hash_seeded(7) == named("BB", 1).hash_seeded(7) || a.hash_seeded(7) == named("Aa", 4294967297).hash_seeded(7) {
+    return test.fail("each field takes the seed");
+  }
+  test.pass()
+}
+
+function test_hash_seeded_enum(): test.TestOutcome {
+  if Tag.Plain.hash_seeded(7) == Tag.Other.hash_seeded(7) || Tag.Plain.hash_seeded(7) != seeded(Tag.Plain, 7) {
+    return test.fail("variants with no payload");
+  }
+  if Text("Aa").hash_seeded(7) == Text("BB").hash_seeded(7) || Text("Aa").hash_seeded(7) != Text("Aa").hash_seeded(7) {
+    return test.fail("a text payload takes the seed");
+  }
+  let n = named("n", 2);
+  if Pair(1, n).hash_seeded(7) != seeded(Pair(1, n), 7) || Pair(1, n).hash_seeded(7) == Pair(2, n).hash_seeded(7) {
+    return test.fail("a payload of two parts");
+  }
+  test.pass()
+}
+
+function test_hash_seeded_generic(): test.TestOutcome {
+  let a = boxed("s", ["a", "b"]);
+  if a.hash_seeded(7) != seeded(boxed("s", ["a", "b"]), 7) || a.hash_seeded(7) == boxed("s", ["b", "a"]).hash_seeded(7) {
+    return test.fail("a generic struct");
+  }
+  test.pass()
+}
+
+// A derive gives the methods that the trait has a body for.
+function test_trait_default_on_a_derive(): test.TestOutcome {
+  let p = Point { x: 3, y: 7 };
+  test.assert_true(p.cmp_prefix(0) == 0u64 && p.cmp_shared(p) == 0 && Circle(5).cmp_prefix(0) == 0u64)
+}
+
 function test_eq_reflexive(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let b = Point { x: 3, y: 7 };
@@ -206,5 +270,9 @@ function main(): i32 {
   r = r.it("json array struct", test_json_array_struct);
   r = r.it("json array scalar", test_json_array_scalar);
   r = r.it("default usize", test_default_usize);
+  r = r.it("hash_seeded of a struct", test_hash_seeded_struct);
+  r = r.it("hash_seeded of an enum", test_hash_seeded_enum);
+  r = r.it("hash_seeded of a generic struct", test_hash_seeded_generic);
+  r = r.it("a trait default on a derive", test_trait_default_on_a_derive);
   r.finish()
 }

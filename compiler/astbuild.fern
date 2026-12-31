@@ -283,3 +283,34 @@ pub function variant_payload_name(index: i32): string {
 pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
   ast.StructFieldDecl { name: name, type_name: type_name, sig: None, line: 0, col: 0 }
 }
+
+// st, marked as a binding that the header of its block makes.
+pub function as_header(st: ast.Stmt): ast.Stmt {
+  if let ast.StmtVar(v) = st {
+    return ast.StmtVar(ast.StmtVar { ...v, header: true });
+  }
+  st
+}
+
+pub function record_pattern(record: string, binds: string[], fields: string[], at: string, rest_written: bool): ast.Destr {
+  ast.Destr { ...ast.tuple_destr(binds), fields: fields, record: record, at: at, rest_written: rest_written }
+}
+
+pub function without_last(body: ast.Stmt[]): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  let i = 0;
+  while i + 1 < body.len() {
+    out = out.append(body[i]);
+    i += 1;
+  }
+  out
+}
+
+pub function prepend_stmt(s: ast.Stmt, body: ast.Stmt[]): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  out = out.append(s);
+  for i in 0..body.len() {
+    out = out.append(body[i]);
+  }
+  out
+}

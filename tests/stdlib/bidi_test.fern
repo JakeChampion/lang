@@ -173,6 +173,14 @@ function ascii_classes(): test.TestOutcome {
   test.assert_eq(same, true)
 }
 
+// A line of a plain ASCII text is the same characters of the text.
+function plain_ascii(): test.TestOutcome {
+  let s = "ab (c)\t1\n~";
+  let r = bidi.resolve(s, bidi.Auto);
+  let flags = [bidi.plain_ascii(s), bidi.plain_ascii(""), bidi.plain_ascii("a\x01"), bidi.plain_ascii("a\x7f"), bidi.plain_ascii("é"), bidi.plain_ascii("א")];
+  test.assert_eq(flags.map((b: bool): string => b.to_string()).join(" ") + " " + (r.line(0, 8) == s.slice_snap(0, 8)).to_string() + " " + r.paragraph_level_at(9).to_string(), "true true false false false false true 0")
+}
+
 function mirrors(): test.TestOutcome {
   let got = [bidi.mirrored('(') as i32, bidi.mirrored(']') as i32, bidi.mirrored('a') as i32, bidi.mirrored('\u{226E}') as i32];
   test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "41 91 97 8815")
@@ -186,6 +194,7 @@ function main(): i32 {
   r = r.it("resolve gives each line of each paragraph", lines);
   r = r.it("a text with no character from right to left keeps its order", plain);
   r = r.it("classes_of gives the class of each ASCII character", ascii_classes);
+  r = r.it("plain_ascii is true for a text that is shown as it is written", plain_ascii);
   r = r.it("mirrored gives the mirror glyph", mirrors);
   r.finish()
 }

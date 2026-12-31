@@ -3321,8 +3321,9 @@ func (c *checker) buildsFromLitLocal(e ast.Expr) bool {
 
 // followLitArgs gives the generic call n each type argument that the literal
 // part of an argument binds, once a use fixes that part. The argument reads a
-// literal composite local, as `p` in `keep(p, "s")`. The receiver of a method
-// call follows with followLitReceiver.
+// literal composite local, as `p` in `keep(p, "s")`. The other arguments of
+// that type argument then settle to it. A tuple receiver follows here, and any
+// other receiver of a method call with followLitReceiver.
 func (c *checker) followLitArgs(n *ast.Call, fn *ast.FuncDecl, recvIsArg0 bool, sub map[string]ast.Type) {
 	if len(n.TypeArgs) != len(fn.TypeParams) {
 		return
@@ -3332,10 +3333,13 @@ func (c *checker) followLitArgs(n *ast.Call, fn *ast.FuncDecl, recvIsArg0 bool, 
 		open[k] = holdsPolymorphicNumeric(sub[tp])
 	}
 	for i, arg := range n.Args {
-		if recvIsArg0 && i == 0 || i >= len(fn.Params) || !containsParamType(fn.Params[i].Type) {
+		if i >= len(fn.Params) || !containsParamType(fn.Params[i].Type) {
 			continue
 		}
 		param := fn.Params[i].Type
+		if recvIsArg0 && i == 0 && !isTuple(param) {
+			continue
+		}
 		now := c.followLitPlace(arg, func(t ast.Type) {
 			got := map[string]ast.Type{}
 			if !c.unifyType(param, t, got) {
@@ -3345,6 +3349,7 @@ func (c *checker) followLitArgs(n *ast.Call, fn *ast.FuncDecl, recvIsArg0 bool, 
 				if a, ok := got[tp]; ok && open[k] && !holdsPolymorphicNumeric(a) {
 					n.TypeArgs[k] = a
 					open[k] = false
+					c.settleOtherArgs(fn, n, i, tp, a)
 				}
 			}
 		})
@@ -3418,7 +3423,8 @@ func (c *checker) followLitPlace(e ast.Expr, retargetTo func(ast.Type)) ast.Type
 
 // retargetReceiver gives the method call recv as its receiver. Each argument
 // of recv goes to the type parameter that the receiver names. A type
-// parameter of the method itself keeps its type argument.
+// parameter of the method itself keeps its type argument. The other arguments
+// of a type parameter settle with it.
 func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Type) {
 	call.Method.Receiver = recv
 	var fn *ast.FuncDecl
@@ -3437,7 +3443,24 @@ func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Typ
 			}
 		}
 	}
+	was := call.TypeArgs
 	call.TypeArgs = typeArgs
+	for k, tp := range fn.TypeParams {
+		// A type argument that only float literals gave has the default f64 already.
+		if !holdsPolymorphicNumeric(typeArgs[k]) && (holdsPolymorphicNumeric(was[k]) || !ast.Equal(was[k], typeArgs[k])) {
+			c.settleOtherArgs(fn, call, 0, tp, typeArgs[k])
+		}
+	}
+}
+
+// settleOtherArgs gives each argument of call, except argument i, the type
+// want at the places of the type parameter tp.
+func (c *checker) settleOtherArgs(fn *ast.FuncDecl, call *ast.Call, i int, tp string, want ast.Type) {
+	for j, p := range fn.Params {
+		if j != i && j < len(call.Args) && typeMentionsParam(p.Type, tp) {
+			c.settleParamParts(fn, call, j, tp, want)
+		}
+	}
 }
 
 // decideLitReceiver gives an open literal receiver the type that a typed
