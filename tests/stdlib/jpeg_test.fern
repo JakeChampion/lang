@@ -707,6 +707,53 @@ function test_size_of(): test.TestOutcome {
   test.assert_eq(wrong + got.join(" "), "16x16 16x16 none none none none none none none")
 }
 
+function be16(n: i32): u8[] {
+  [(n >> 8) as u8, (n & 255) as u8]
+}
+
+function of_text(s: string): u8[] {
+  let out: u8[] = [];
+  out.concat(s.as_bytes())
+}
+
+function marked(marker: i32, data: u8[]): u8[] {
+  [255u8, marker as u8].concat(be16(data.len() + 2)).concat(data)
+}
+
+// An EXIF segment with a date tag, the orientation 6, and a second directory
+// at the offset 38 after the first one.
+function exif_segment(little: bool): u8[] {
+  let two = (n: i32): u8[] => if little { be16(n >> 8 | (n & 255) << 8) } else { be16(n) };
+  let four = (n: i32): u8[] => if little { two(n).concat(two(0)) } else { two(0).concat(two(n)) };
+  let head = of_text("Exif").concat([0u8, 0u8]).concat(of_text(if little { "II" } else { "MM" })).concat(two(42)).concat(four(8));
+  let date = two(0x0132).concat(two(2)).concat(four(4)).concat([50u8, 48u8, 50u8, 54u8]);
+  let turn = two(0x0112).concat(two(3)).concat(four(1)).concat(two(6)).concat(two(0));
+  marked(225, head.concat(two(2)).concat(date).concat(turn).concat(four(38)).concat(two(0)).concat(four(0)))
+}
+
+// The details of a photo go to a file that a program made from its pixels:
+// the date and the colour profile, but not the turn and the small picture.
+function test_with_details(): test.TestOutcome {
+  let plain = jpeg.encode_rgb8(8, 8, __alloc_u8(192), jpeg.options()).unwrap_or([]);
+  let icc = marked(226, of_text("ICC_PROFILE").concat([0u8, 1u8, 1u8, 7u8, 8u8, 9u8]));
+  for little in [true, false] {
+    let exif = exif_segment(little);
+    let photo = plain.take(2).concat(marked(224, of_text("JFIF"))).concat(exif).concat(marked(254, of_text("a comment"))).concat(icc).concat(plain.drop(2));
+    if jpeg.orientation(photo) != 6 {
+      return test.fail("the photo has the orientation " + jpeg.orientation(photo).to_string());
+    }
+    let got = jpeg.with_details(plain, photo);
+    let want = exif.with(if little { 40 } else { 41 }, 1u8).with(if little { 44 } else { 47 }, 0u8);
+    if got != plain.take(2).concat(want).concat(icc).concat(plain.drop(2)) {
+      return test.fail("the segments are wrong");
+    }
+    if jpeg.orientation(got) != 1 || jpeg.decode_image(got).is_err() {
+      return test.fail("the file is not an upright picture");
+    }
+  }
+  test.assert_true(jpeg.with_details(plain, plain) == plain)
+}
+
 function main(): i32 {
   let r = test.new("std/jpeg");
   r = r.it("baseline 4:4:4", test_baseline_444);
@@ -743,5 +790,6 @@ function main(): i32 {
   r = r.it("encode quality", test_encode_quality);
   r = r.it("encode errors", test_encode_errors);
   r = r.it("encode frame", test_encode_frame);
+  r = r.it("the details of a photo in the file of an edit", test_with_details);
   r.finish()
 }
