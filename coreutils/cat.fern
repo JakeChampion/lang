@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -429,7 +430,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
   let stdin_input = path == "-";
   let r = stdin();
   if !stdin_input {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(fd) => {
         r = fd;
       },

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1140,7 +1141,7 @@ function open_input(path: string, which: i32): In {
   if path == "-" {
     return In { r: stdin(), is_stdin: true, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(f) => {
       return In { r: f, is_stdin: false, buf: [], pos: 0, eof: false, name: name, no: 0 as u64, hasprev: false, warned: false, which: which, have: false, line: blank_line(), msg: [] };
     },

@@ -460,9 +460,9 @@ function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): bool {
 }
 
 function same_bytes(a: string, b: string): bool {
-  match open_reader(a) {
+  match filesystem.reader(a) {
     Ok(ra) => {
-      match open_reader(b) {
+      match filesystem.reader(b) {
         Ok(rb) => {
           let same = compare_streams(ra, rb);
           let _ = ra.close();

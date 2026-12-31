@@ -4900,10 +4900,11 @@ func TestWASMStdStreams(t *testing.T) {
 }
 
 func TestWASMStreamingRoundtrip(t *testing.T) {
-	src := `import "std/io";
+	src := `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-		match (open_writer("out.txt")) {
+		match (filesystem.writer("out.txt")) {
 			Ok(w) => {
 				match (w.write("line 1\n")) { Err(_) => { return 1; }, Ok(_) => {} }
 				match (w.write("line 2\n")) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -4911,7 +4912,7 @@ function main(): i32 {
 			},
 			Err(_) => { return 4; }
 		}
-		match (open_reader("out.txt")) {
+		match (filesystem.reader("out.txt")) {
 			Ok(r) => {
 				match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 5; } }
 				match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 6; } }
@@ -4930,15 +4931,16 @@ function main(): i32 {
 }
 
 func TestWASMReaderReadChunk(t *testing.T) {
-	src := `function main(): i32 {
-		match (open_writer("rc.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.writer("rc.txt")) {
 			Ok(w) => {
 				match (w.write("hello world")) { Err(_) => { return 1; }, Ok(_) => {} }
 				match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
 			},
 			Err(_) => { return 3; }
 		}
-		match (open_reader("rc.txt")) {
+		match (filesystem.reader("rc.txt")) {
 			Ok(r) => {
 				match (r.read_chunk(5)) {
 					Ok(s) => { write(s); write(":"); },
@@ -4966,7 +4968,7 @@ func TestWASMReaderReadChunk(t *testing.T) {
 func TestWASMOpenAppender(t *testing.T) {
 	src := `import "std/filesystem";
 function main(): i32 {
-		match (open_writer("ap.txt")) {
+		match (filesystem.writer("ap.txt")) {
 			Ok(w) => {
 				match (w.write("first")) { Err(_) => { return 1; }, Ok(_) => {} }
 				match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -8932,10 +8934,11 @@ func TestCmdLangComponentWrapCliWithOpenReader(t *testing.T) {
 		}
 		return compPath
 	}
-	rl := build("orl", `import "std/io";
+	rl := build("orl", `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-    match (open_reader("data.txt")) {
+    match (filesystem.reader("data.txt")) {
         Ok(r) => {
             match (io.read_line(r)) {
                 Ok(Some(line)) => { if (line.len() == 6) { return 0; } return 2; },
@@ -8950,8 +8953,9 @@ function main(): i32 {
 	if err := exec.Command("wasmtime", "run", "--dir", dir, rl).Run(); err != nil {
 		t.Errorf("open_reader.read_line: wasmtime run failed (want exit 0): %v", err)
 	}
-	rc := build("orc", `function main(): i32 {
-    match (open_reader("data.txt")) {
+	rc := build("orc", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.reader("data.txt")) {
         Ok(r) => {
             match (r.read_chunk(4)) {
                 Ok(chunk) => { if (chunk.len() == 4) { return 0; } return 2; },
@@ -8966,8 +8970,9 @@ function main(): i32 {
 	if err := exec.Command("wasmtime", "run", "--dir", dir, rc).Run(); err != nil {
 		t.Errorf("open_reader.read_chunk: wasmtime run failed (want exit 0): %v", err)
 	}
-	miss := build("ormiss", `function main(): i32 {
-    match (open_reader("nope.txt")) {
+	miss := build("ormiss", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.reader("nope.txt")) {
         Ok(r) => { match (r.read_chunk(4)) { Ok(_) => { return 7; }, Err(_) => { return 8; } } return 4; },
         Err(e) => { return 1; }
     }
@@ -9044,8 +9049,9 @@ func TestCmdLangComponentWrapCliWithOpenWriter(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "ow.fern")
-	src := []byte(`function main(): i32 {
-    match (open_writer("out.txt")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("out.txt")) {
         Ok(w) => {
             match (w.write("hello world\n")) {
                 Err(e) => { return 2; },
@@ -9110,15 +9116,17 @@ func TestCmdLangComponentWrapCliBareOpen(t *testing.T) {
 			t.Errorf("%s: wasmtime run failed (want exit 0): %v", name, err)
 		}
 	}
-	run("bareread", `function main(): i32 {
-    match (open_reader("data.txt")) {
+	run("bareread", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.reader("data.txt")) {
         Ok(r) => { return 0; },
         Err(e) => { return 1; }
     }
     return 5;
 }`)
-	run("barewrite", `function main(): i32 {
-    match (open_writer("bw_out.txt")) {
+	run("barewrite", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("bw_out.txt")) {
         Ok(w) => { return 0; },
         Err(e) => { return 1; }
     }

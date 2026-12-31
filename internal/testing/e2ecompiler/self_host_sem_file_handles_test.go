@@ -10,7 +10,7 @@ import (
 func selfHostSemFileHandleSource(base string) string {
 	return fmt.Sprintf(`import "std/filesystem";
 function main(): i32 {
-    match (open_writer(%[1]q + "/w.txt")) {
+    match (filesystem.writer(%[1]q + "/w.txt")) {
         Err(_) => { return 10; },
         Ok(w) => {
             match (w.write("first\n")) { Err(_) => { return 11; }, Ok(_) => {} }
@@ -42,7 +42,7 @@ function main(): i32 {
             match (w.close()) { Err(_) => { return 42; }, Ok(_) => {} }
         }
     }
-    match (open_reader(%[1]q + "/w.txt")) {
+    match (filesystem.reader(%[1]q + "/w.txt")) {
         Err(_) => { return 50; },
         Ok(r) => {
             match (r.read_chunk(4096)) {
@@ -62,7 +62,7 @@ function main(): i32 {
             match (r.close()) { Err(_) => { return 63; }, Ok(_) => {} }
         }
     }
-    match (open_reader(%[1]q + "/nope.txt")) {
+    match (filesystem.reader(%[1]q + "/nope.txt")) {
         Ok(_) => { return 70; },
         Err(_) => {}
     }

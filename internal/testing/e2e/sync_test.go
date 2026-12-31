@@ -22,7 +22,7 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
 	}
 	syncfsOnFile := `match (w.syncfs()) { Ok(_) => {}, Err(_) => { return 12; } }`
 	chardevBlock := `
-    match (open_reader("/dev/zero")) {
+    match (filesystem.reader("/dev/zero")) {
         Ok(f) => {
             match (f.fsync())     { Ok(_) => { return 31; }, Err(_) => {} }
             match (f.fdatasync()) { Ok(_) => { return 32; }, Err(_) => {} }
@@ -47,9 +47,10 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
 		closedReader = `let _ = r.close();`
 	}
 
-	return fmt.Sprintf(`%[8]sfunction main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+%[8]sfunction main(): i32 {
     // A Writer flushed through every method, then read back by the Go side.
-    match (open_writer(%[1]q)) {
+    match (filesystem.writer(%[1]q)) {
         Ok(w) => {
             match (w.write("durable\n")) { Ok(_) => {}, Err(_) => { return 10; } }
             match (w.fsync())     { Ok(_) => {}, Err(_) => { return 11; } }
@@ -62,7 +63,7 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
 
     // The same three on a Reader: one op each, two method names, so a
     // backend that wired only the Writer half is caught here.
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Ok(r) => {
             match (r.fsync())     { Ok(_) => {}, Err(_) => { return 20; } }
             match (r.fdatasync()) { Ok(_) => {}, Err(_) => { return 21; } }

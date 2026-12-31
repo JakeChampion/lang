@@ -11,7 +11,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const readDirProg = `function msg(e: IoError): string {
+const readDirProg = `import "std/filesystem";
+function msg(e: IoError): string {
     match (e) {
         Other(_, m, _) => { return m; },
         _ => { return "another variant"; }
@@ -22,7 +23,7 @@ const readDirProg = `function msg(e: IoError): string {
 function main(): i32 {
     match (read_file("d")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + msg(e)); } }
     match (read_file_bytes("d")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + msg(e)); } }
-    match (open_reader("d")) {
+    match (filesystem.reader("d")) {
         Ok(r) => {
             match (r.read_chunk(16)) { Ok(_) => { print("read_chunk ok"); }, Err(e) => { print("read_chunk " + msg(e)); } }
             match (r.read_chunk_bytes(16)) { Ok(_) => { print("read_chunk_bytes ok"); }, Err(e) => { print("read_chunk_bytes " + msg(e)); } }

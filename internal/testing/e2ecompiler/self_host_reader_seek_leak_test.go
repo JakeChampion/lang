@@ -14,8 +14,9 @@ func TestSelfHostWasmReaderSeekReleasesScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := filepath.Join(dir, "main.fern")
-	const program = `function main(): i32 {
-  match (open_reader("input")) {
+	const program = `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.reader("input")) {
     Ok(r) => {
       let i: i32 = 0;
       while (i < 100) {

@@ -693,7 +693,7 @@ struct Slurp { bytes: u8[], ok: bool, err: Option[IoError] }
 function slurp(path: string): Slurp {
   let r = stdin();
   if path != "-" {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(f) => {
         r = f;
       },
@@ -1032,7 +1032,7 @@ pub function main(): i32 {
       gnu.try_help(1);
     }
     if files0 != "-" {
-      match open_reader(files0) {
+      match filesystem.reader(files0) {
         Ok(r) => {
           source = r;
         },

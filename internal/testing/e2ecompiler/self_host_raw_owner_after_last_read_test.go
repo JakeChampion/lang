@@ -24,7 +24,7 @@ func rawOwnerProbeSrc(work string, groups int) string {
 	}
 	for n := 1; n <= 40; n++ {
 		p := work + "/" + strings.Repeat("m", n)
-		for _, call := range []string{"read_file", "open_reader", "filesystem.remove"} {
+		for _, call := range []string{"read_file", "filesystem.reader", "filesystem.remove"} {
 			fmt.Fprintf(&sb, `    match (%[3]s("%[1]s")) { Ok(_) => { return 11; }, Err(e) => { match (e) { NotFound(p) => { if (p != "%[1]s") { eprint("%[3]s %[2]d: " + p + "\n"); bad = bad + 1; } }, _ => { return 12; } } } }
 `, p, n, call)
 		}

@@ -3,6 +3,7 @@
 // a Signature Version 4, which proves the secret key and does not send
 // it. The address of a bucket is its name as the first part of the path.
 // A folder is each key that starts with its name and a slash.
+import "std/filesystem";
 import "core/cmp";
 import "std/array";
 import "std/clock";
@@ -271,7 +272,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(),
 // Sends the file `local` of the phone as the file `path`, without reading
 // all of it into memory. The signature does not cover the bytes.
 pub function put_file(s: Server, path: string, local: string): Result[(), string] {
-  let Ok(r) = open_reader(local) else {
+  let Ok(r) = filesystem.reader(local) else {
     return Err("The file on the phone cannot be read.");
   };
   let _ = r.close();

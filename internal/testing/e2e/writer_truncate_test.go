@@ -28,7 +28,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
 	}
 	shut := ""
 	if closed {
-		shut = `    match (open_writer(` + at("closed.txt") + `)) {
+		shut = `    match (filesystem.writer(` + at("closed.txt") + `)) {
         Ok(w) => {
             match (w.write("abc")) { Err(e) => { return 13; }, Ok(_) => {} }
             unsafe { let _ = w.close_unchecked(); }
@@ -41,7 +41,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
 	return `import "std/filemode";
 import "std/filesystem";
 function main(): i32 {
-    match (open_writer(` + at("grow.txt") + `)) {
+    match (filesystem.writer(` + at("grow.txt") + `)) {
         Ok(w) => {
             match (w.write("hello world")) { Err(e) => { return 2; }, Ok(_) => {} }
             match (w.truncate(5 as i64)) { Err(e) => { return 3; }, Ok(_) => {} }
@@ -50,7 +50,7 @@ function main(): i32 {
         },
         Err(e) => { return 6; }
     }
-    match (open_writer(` + at("neg.txt") + `)) {
+    match (filesystem.writer(` + at("neg.txt") + `)) {
         Ok(w) => {
             match (w.truncate((0 as i64) - (1 as i64))) {
                 Err(e) => { },

@@ -10,10 +10,11 @@ import (
 )
 
 func writeSomeSource(path string) string {
-	return fmt.Sprintf(`import "std/i64";
+	return fmt.Sprintf(`import "std/filesystem";
+import "std/i64";
 
 function main(): i32 {
-    match (open_writer(%[1]q)) {
+    match (filesystem.writer(%[1]q)) {
         Err(_) => { return 1; },
         Ok(w) => {
             match (w.write_some("hello world")) {

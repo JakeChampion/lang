@@ -1551,7 +1551,7 @@ func TestX86_64ReaderWriter(t *testing.T) {
 	}{
 		{"open_writer_then_append_then_read", `import "std/filesystem";
 function main(): i32 {
-    match (open_writer("ap.txt")) {
+    match (filesystem.writer("ap.txt")) {
         Ok(w) => {
             match (w.write("first")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -1571,9 +1571,10 @@ function main(): i32 {
     }
     return 0 - 1;
 }`, "first-second", 0},
-		{"open_reader_sso_path", `import "std/string";
+		{"open_reader_sso_path", `import "std/filesystem";
+import "std/string";
 function main(): i32 {
-    match (open_writer("sso.txt")) {
+    match (filesystem.writer("sso.txt")) {
         Ok(w) => {
             match (w.write("hi")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -1581,7 +1582,7 @@ function main(): i32 {
         Err(_) => { return 3; }
     }
     let p: string = slice_unchecked("x=sso.txt", 2, 9) + "";
-    match (open_reader(p)) {
+    match (filesystem.reader(p)) {
         Ok(r) => {
             match (r.read_chunk(8)) {
                 Ok(s) => { write(s); let _ = r.close(); return 0; },
@@ -1592,15 +1593,16 @@ function main(): i32 {
     }
     return 0 - 1;
 }`, "hi", 0},
-		{"reader_read_chunk", `function main(): i32 {
-    match (open_writer("rc.txt")) {
+		{"reader_read_chunk", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("rc.txt")) {
         Ok(w) => {
             match (w.write("hello world")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
         },
         Err(_) => { return 3; }
     }
-    match (open_reader("rc.txt")) {
+    match (filesystem.reader("rc.txt")) {
         Ok(r) => {
             match (r.read_chunk(5)) { Ok(s) => { write(s); write(":"); }, Err(_) => { return 4; } }
             match (r.read_chunk(20)) { Ok(s) => { write(s); }, Err(_) => { return 5; } }
@@ -1610,10 +1612,11 @@ function main(): i32 {
     }
     return 0 - 1;
 }`, "hello: world", 0},
-		{"streaming_roundtrip_lines", `import "std/io";
+		{"streaming_roundtrip_lines", `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-    match (open_writer("rt.txt")) {
+    match (filesystem.writer("rt.txt")) {
         Ok(w) => {
             match (w.write("line 1\n")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.write("line 2\n")) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -1621,7 +1624,7 @@ function main(): i32 {
         },
         Err(_) => { return 4; }
     }
-    match (open_reader("rt.txt")) {
+    match (filesystem.reader("rt.txt")) {
         Ok(r) => {
             match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 5; } }
             match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 6; } }

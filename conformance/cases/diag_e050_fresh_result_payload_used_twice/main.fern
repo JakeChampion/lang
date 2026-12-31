@@ -1,6 +1,7 @@
 // An owned payload that can hold a handle moves once. The second move is E050.
+import "std/filesystem";
 function main(): i32 {
-    match (open_reader("conformance.txt")) {
+    match (filesystem.reader("conformance.txt")) {
         Ok(r) => {
             let _ = r.close();
             let _ = r.close();

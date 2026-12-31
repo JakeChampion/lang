@@ -359,7 +359,7 @@ function valid_head(head: string): bool {
   if !st.is_file {
     return false;
   }
-  let Ok(reader) = open_reader(head) else {
+  let Ok(reader) = filesystem.reader(head) else {
     return false;
   };
   let chunk = reader.read_chunk_bytes(255);

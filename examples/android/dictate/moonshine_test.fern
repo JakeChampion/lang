@@ -356,7 +356,7 @@ function test_install(): test.TestOutcome {
 }
 
 function taken(from: string, to: string, want: install.Manifest): string {
-  let Ok(r) = open_reader(from) else {
+  let Ok(r) = filesystem.reader(from) else {
     return "no reader";
   };
   let out = match engine.take_file(r, to, want) {

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -155,7 +156,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
               have_reader = true;
             } else {
               let opened = false;
-              match open_reader(name) {
+              match filesystem.reader(name) {
                 Ok(f) => {
                   r = f;
                   opened = true;

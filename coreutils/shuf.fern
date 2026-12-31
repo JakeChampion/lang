@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/u64";
 import "std/io_buffered";
@@ -76,7 +77,7 @@ function rand_closed(): Rand {
 }
 
 function rand_open(name: string): Rand {
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => {
       return Rand { ...rand_closed(), r: r, name: name, open: true };
     },
@@ -357,7 +358,7 @@ function open_input(path: string): Reader {
   if path == "-" {
     return stdin();
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return r;
     },
@@ -453,7 +454,7 @@ function open_output(file: string, have: bool): io_buffered.BufWriter {
   if !have {
     return gnu.out_new();
   }
-  match open_writer(file) {
+  match filesystem.writer(file) {
     Ok(w) => {
       return io_buffered.buf_writer_new(w, gnu.block_bytes());
     },

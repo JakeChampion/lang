@@ -128,7 +128,8 @@ function main(): i32 {
 }
 
 func TestArm64StrcatInlinePathArgs(t *testing.T) {
-	_, code, _ := compileArm64InDir(t, `function pick(i: i32): string { if (i == 0) { return "r"; } return "w"; }
+	_, code, _ := compileArm64InDir(t, `import "std/filesystem";
+function pick(i: i32): string { if (i == 0) { return "r"; } return "w"; }
 function main(): i32 {
     match (read_file(pick(0) + ".txt")) {
         Ok(s) => { if (s != "hello") { return 1; } },
@@ -146,7 +147,7 @@ function main(): i32 {
         Ok(s) => { if (s != "wrote") { return 6; } },
         Err(_) => { return 7; }
     }
-    match (open_reader(pick(0) + ".txt")) {
+    match (filesystem.reader(pick(0) + ".txt")) {
         Ok(_) => {},
         Err(_) => { return 8; }
     }

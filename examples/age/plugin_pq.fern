@@ -2,6 +2,7 @@
 // recipients (age1pq1...) and identities, for a client of age that does not
 // have them. With -identity, it converts native hybrid identities to plugin
 // identities. A port of age's extra/age-plugin-pq.
+import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
 import "std/rand";
@@ -141,7 +142,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
   let input = if name == "" || name == "-" {
     stdin()
   } else {
-    match open_reader(name) {
+    match filesystem.reader(name) {
       Ok(r) => r,
       Err(e) => {
         return fail(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}");

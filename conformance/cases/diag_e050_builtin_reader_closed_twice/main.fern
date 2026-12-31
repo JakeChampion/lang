@@ -2,10 +2,11 @@
 // The built-in close consumes its Reader, so a second close of the same
 // Reader is refused at compile time.
 
+import "std/filesystem";
 import "std/i32";
 
 function main(): i32 {
-  match (open_reader("/dev/null")) {
+  match (filesystem.reader("/dev/null")) {
     Err(_) => {
       return 1;
     },

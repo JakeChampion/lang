@@ -1,5 +1,6 @@
 // The command lines of find's -exec family and of xargs: how many
 // arguments fit in one, how to run one, and how to ask before it runs.
+import "std/filesystem";
 import "std/string";
 import "std/errno";
 import "../../coreutils/lib/gnu";
@@ -324,7 +325,7 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
 // xargs reports it from the child and then fails an assertion there, so
 // the child dies of SIGABRT.
 function reopen_tty(): () {
-  match open_reader("/dev/tty") {
+  match filesystem.reader("/dev/tty") {
     Ok(tty) => {
       let _ = tty.dup_onto(0);
     },
@@ -355,7 +356,7 @@ function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew:
     let rd = stdin();
     let _ = rd.close();
   } else if stdin_mode == STDIN_NULL {
-    if let Ok(null) = open_reader("/dev/null") {
+    if let Ok(null) = filesystem.reader("/dev/null") {
       let _ = null.dup_onto(0);
     }
   } else if stdin_mode == STDIN_TTY {

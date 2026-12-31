@@ -62,11 +62,11 @@ function test_terminating_signal(): test.TestOutcome {
 }
 
 function test_reader_lifetime(): test.TestOutcome {
-  let Ok(source) = open_reader("/dev/null") else {
+  let Ok(source) = filesystem.reader("/dev/null") else {
     return test.fail("open input");
   };
   defer source.close();
-  let Ok(probe) = open_reader("/dev/null") else {
+  let Ok(probe) = filesystem.reader("/dev/null") else {
     return test.fail("first probe");
   };
   let available = probe.fd;
@@ -77,7 +77,7 @@ function test_reader_lifetime(): test.TestOutcome {
   let Ok(out) = process.run_with_reader("/bin/cat", [], source) else {
     return test.fail("reuse input after failed exec");
   };
-  let Ok(next) = open_reader("/dev/null") else {
+  let Ok(next) = filesystem.reader("/dev/null") else {
     return test.fail("last probe");
   };
   defer next.close();
@@ -115,7 +115,7 @@ function test_spawn_exchange(): test.TestOutcome {
 
 // A program that does not start is an error, and leaves no descriptor open.
 function test_spawn_errors_and_descriptors(): test.TestOutcome {
-  let Ok(probe) = open_reader("/dev/null") else {
+  let Ok(probe) = filesystem.reader("/dev/null") else {
     return test.fail("first probe");
   };
   let available = probe.fd;
@@ -131,7 +131,7 @@ function test_spawn_errors_and_descriptors(): test.TestOutcome {
   let _ = c.stdin.write("x");
   let echoed = read_reply(c, 1);
   let (status, _) = process.finish(c);
-  let Ok(next) = open_reader("/dev/null") else {
+  let Ok(next) = filesystem.reader("/dev/null") else {
     return test.fail("last probe");
   };
   defer next.close();

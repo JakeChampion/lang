@@ -19,9 +19,9 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ name, call string }{
-		{"open", `open_reader(p)`},
+		{"open", `filesystem.reader(p)`},
 		{"open with", `filesystem.reader_with(p, 0)`},
-		{"write open", `open_writer(p)`},
+		{"write open", `filesystem.writer(p)`},
 		{"write open with", `filesystem.writer_with(p, 0)`},
 		{"read text", `read_file(p)`},
 		{"read bytes", `read_file_bytes(p)`},

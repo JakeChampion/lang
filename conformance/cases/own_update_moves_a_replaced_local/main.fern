@@ -24,7 +24,7 @@ function size(own m: Map[i32, Writer]): i32 {
 }
 
 function opened(path: string): Writer {
-  match (open_writer(path)) {
+  match (filesystem.writer(path)) {
     Ok(w) => {
       return w;
     },
@@ -48,9 +48,9 @@ function shut(own w: Writer): i32 {
 // The update assigns its receiver.
 function assigned(dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(dir + "/a.txt")?;
+  let w = filesystem.writer(dir + "/a.txt")?;
   ws = ws.append(w);
-  w = open_writer(dir + "/b.txt")?;
+  w = filesystem.writer(dir + "/b.txt")?;
   w.close()?;
   let held = ws.len();
   return Ok(held + close_all(ws));
@@ -70,9 +70,9 @@ function assigned_plain(dir: string): i32 {
 // The update initializes a new local.
 function declared(dir: string): Result[i32, IoError] {
   let none: Writer[] = [];
-  let w = open_writer(dir + "/e.txt")?;
+  let w = filesystem.writer(dir + "/e.txt")?;
   let more = none.append(w);
-  w = open_writer(dir + "/f.txt")?;
+  w = filesystem.writer(dir + "/f.txt")?;
   w.close()?;
   let held = more.len();
   return Ok(held + close_all(more));
@@ -92,11 +92,11 @@ function declared_plain(dir: string): i32 {
 // after the loop ends the last value, which no array holds.
 function looped(dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(dir + "/i0.txt")?;
+  let w = filesystem.writer(dir + "/i0.txt")?;
   let i = 1;
   while (i < 3) {
     ws = ws.append(w);
-    w = open_writer(dir + "/i" + i.to_string() + ".txt")?;
+    w = filesystem.writer(dir + "/i" + i.to_string() + ".txt")?;
     i += 1;
   }
   w.close()?;
@@ -120,9 +120,9 @@ function looped_plain(dir: string): i32 {
 
 function in_map(dir: string): Result[i32, IoError] {
   let m: Map[i32, Writer] = map_new(2);
-  let w = open_writer(dir + "/k.txt")?;
+  let w = filesystem.writer(dir + "/k.txt")?;
   m = m.insert(1, w);
-  w = open_writer(dir + "/l.txt")?;
+  w = filesystem.writer(dir + "/l.txt")?;
   w.close()?;
   let held = m.len();
   return Ok(held + size(m));

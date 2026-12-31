@@ -33,20 +33,20 @@ function take_all(own c: Cell[Writer[]]): Writer[] {
 }
 
 function content_of_a_new_value(dir: string): Result[i32, IoError] {
-  let c = cell_new(open_writer(dir + "/a.txt")?);
-  let old = c.replace(open_writer(dir + "/b.txt")?);
+  let c = cell_new(filesystem.writer(dir + "/a.txt")?);
+  let old = c.replace(filesystem.writer(dir + "/b.txt")?);
   return Ok(shut(old) + shut(take(c)));
 }
 
 function content_of_a_local(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/c.txt")?;
+  let w = filesystem.writer(dir + "/c.txt")?;
   let c = cell_new(w);
-  let old = c.replace(open_writer(dir + "/d.txt")?);
+  let old = c.replace(filesystem.writer(dir + "/d.txt")?);
   return Ok(shut(old) + shut(take(c)));
 }
 
 function option_content(dir: string): Result[i32, IoError] {
-  let c = cell_new(Some(open_writer(dir + "/e.txt")?));
+  let c = cell_new(Some(filesystem.writer(dir + "/e.txt")?));
   let n = 0;
   if let Some(w) = c.replace(None) {
     n = shut(w);
@@ -56,8 +56,8 @@ function option_content(dir: string): Result[i32, IoError] {
 
 function array_content(dir: string): Result[i32, IoError] {
   let held: Cell[Writer[]] = cell_new([]);
-  held.set(held.get().append(open_writer(dir + "/f.txt")?));
-  let w = open_writer(dir + "/g.txt")?;
+  held.set(held.get().append(filesystem.writer(dir + "/f.txt")?));
+  let w = filesystem.writer(dir + "/g.txt")?;
   held.set(held.get().append(w));
   for x in held.get() {
     x.write("held\n")?;
@@ -70,31 +70,31 @@ function array_content(dir: string): Result[i32, IoError] {
 }
 
 function stored_by_replace(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/h.txt")?;
-  let c = cell_new(open_writer(dir + "/i.txt")?);
+  let w = filesystem.writer(dir + "/h.txt")?;
+  let c = cell_new(filesystem.writer(dir + "/i.txt")?);
   let first = c.replace(w);
   let n = shut(first);
-  let second = c.replace(open_writer(dir + "/j.txt")?);
+  let second = c.replace(filesystem.writer(dir + "/j.txt")?);
   return Ok(n + shut(second) + shut(take(c)));
 }
 
 function snapshot_read_before_the_call(dir: string): Result[i32, IoError] {
-  let c = cell_new(open_writer(dir + "/k.txt")?);
+  let c = cell_new(filesystem.writer(dir + "/k.txt")?);
   let snap = c.get();
   snap.write("snapshot\n")?;
-  let old = c.replace(open_writer(dir + "/l.txt")?);
+  let old = c.replace(filesystem.writer(dir + "/l.txt")?);
   return Ok(shut(old) + shut(take(c)));
 }
 
 function cell_of_an_array_of_a_local(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/m.txt")?;
+  let w = filesystem.writer(dir + "/m.txt")?;
   let c = cell_new([w]);
   return Ok(shut_all(take_all(c)));
 }
 
 function assigned_at_the_last_read(dir: string): Result[i32, IoError] {
-  let a = open_writer(dir + "/n.txt")?;
-  let x = open_writer(dir + "/o.txt")?;
+  let a = filesystem.writer(dir + "/n.txt")?;
+  let x = filesystem.writer(dir + "/o.txt")?;
   let n = shut(x);
   x = a;
   return Ok(n + shut(x));

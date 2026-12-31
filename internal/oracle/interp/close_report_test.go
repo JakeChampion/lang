@@ -31,7 +31,8 @@ function main(): i32 {
 
 func TestCloseFileTwiceReportsBadFd(t *testing.T) {
 	dir := t.TempDir()
-	src := `function code_of(o: Result[(), IoError]): i32 {
+	src := `import "std/filesystem";
+function code_of(o: Result[(), IoError]): i32 {
     match (o) {
         Err(e) => {
             match (e) {
@@ -43,7 +44,7 @@ func TestCloseFileTwiceReportsBadFd(t *testing.T) {
     }
 }
 function main(): i32 {
-    match (open_writer("` + dir + `/probe.txt")) {
+    match (filesystem.writer("` + dir + `/probe.txt")) {
         Ok(w) => {
             let first: i32 = 0;
             unsafe {

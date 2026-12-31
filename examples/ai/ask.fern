@@ -9,6 +9,7 @@
 // tokenizer.json, and model.safetensors or model.gguf. README.md tells
 // where they come from.
 
+import "std/filesystem";
 import "core/error";
 import "std/ai/chat";
 import "std/ai/decoder";
@@ -93,7 +94,7 @@ function millis(from: i64, to: i64): i64 {
 
 // The SHA-256 of the file at `path`, in hexadecimal.
 function digest(path: string): Result[string, string] {
-  let Ok(r) = open_reader(path) else {
+  let Ok(r) = filesystem.reader(path) else {
     return Err("cannot open " + path);
   };
   let h = crypto.sha256_new();
