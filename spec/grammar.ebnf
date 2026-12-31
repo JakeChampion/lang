@@ -491,5 +491,5 @@ ArrayLit    = '[' [ Expr { ',' Expr } [ ',' ] ] ']' ;
 MapLit      = 'Map' '{' [ MapEntry { ',' MapEntry } [ ',' ] ] '}' ;
 MapEntry    = Expr ':' Expr ;
 StructLit   = QualName [ TypeArgs ] '{' [ LitField { ',' LitField } [ ',' ] ] '}' ;
-LitField    = '...' Expr | IDENT ':' Expr ;
+LitField    = ( '..' | '...' ) Expr | IDENT ':' Expr ;
 Name        = QualName | '_' ;

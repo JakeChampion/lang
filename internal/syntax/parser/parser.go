@@ -5680,7 +5680,9 @@ func (p *parser) parseStructLit(pos ast.Position, typeName string, typeArgs []as
 	}
 	var fields []ast.FieldInit
 	var base ast.Expr
-	if _, ok := p.accept(lexer.Punct, "..."); ok {
+	// Both spellings are permitted until the pinned stage0 reads `..`.
+	if p.match(lexer.Punct, "..") || p.match(lexer.Punct, "...") {
+		p.advance()
 		b, err := p.parseExpr()
 		if err != nil {
 			return nil, err

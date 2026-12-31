@@ -1814,7 +1814,8 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
   let fvals: ast.Expr[] = [];
   let has_base = false;
   let base = astbuild.e_unknown("no-base");
-  if p.peek_punct() == "..." {
+  // Both spellings are permitted until the pinned stage0 reads `..`.
+  if p.peek_punct() == ".." || p.peek_punct() == "..." {
     p = p.advance();
     let (br_expr, br_p) = parse_expr(p);
     p = br_p;
