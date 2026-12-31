@@ -326,9 +326,9 @@ function module_sights(entry: ast.Module, imports: LoadedModule[], g: ImportGrap
   let out: ast.ModuleSight[] = [];
   for i in 0..imports.len() {
     let reaches = prefixes_at(import_closure(imports[i].mod, g, ids, pfxs), pfxs);
-    out = out.append(ast.ModuleSight { module: pfxs[i], imports: parser.import_paths(imports[i].mod), qualifiers: mod_names(imports[i].mod), direct: import_prefixes(imports[i].mod, ids, pfxs), reaches: reaches, reexport_keys: rx.keys, reexport_targets: rx.targets, package: "" });
+    out = out.append(ast.ModuleSight { module: pfxs[i], imports: ast.import_paths(imports[i].mod), qualifiers: mod_names(imports[i].mod), direct: import_prefixes(imports[i].mod, ids, pfxs), reaches: reaches, reexport_keys: rx.keys, reexport_targets: rx.targets, package: "" });
   }
-  out.append(ast.ModuleSight { module: "", imports: parser.import_paths(entry), qualifiers: mod_names(entry), direct: import_prefixes(entry, ids, pfxs), reaches: prefixes_at(import_closure(entry, g, ids, pfxs), pfxs), reexport_keys: rx.keys, reexport_targets: rx.targets, package: "" })
+  out.append(ast.ModuleSight { module: "", imports: ast.import_paths(entry), qualifiers: mod_names(entry), direct: import_prefixes(entry, ids, pfxs), reaches: prefixes_at(import_closure(entry, g, ids, pfxs), pfxs), reexport_keys: rx.keys, reexport_targets: rx.targets, package: "" })
 }
 
 function with_enum_viewers(mod: ast.Module, viewers: string[]): ast.Module {
@@ -775,7 +775,7 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
     }
     return fout;
   }
-  if !tref.is_tuple && !tref.is_fn && tref.args.len() == 0 && parser.dyn_trait_set(tref.base).len() > 0 {
+  if !tref.is_tuple && !tref.is_fn && tref.args.len() == 0 && dyntraits.dyn_trait_set(tref.base).len() > 0 {
     let dout = canon_dyn(tref.base, ctx);
     for dd in 0..tref.array_depth {
       dout += "[]";
@@ -853,7 +853,7 @@ function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
 // imported module m. The parser cannot tell such a name from a variant.
 function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): bool {
   let dot = util.index_of_byte(pv.type_name, b'.', 0);
-  if dot <= 0 || !parser.is_name_pattern(pv) {
+  if dot <= 0 || !ast.is_name_pattern(pv) {
     return false;
   }
   let qualifier = slice_unchecked(pv.type_name, 0, dot).to_owned();
@@ -1231,7 +1231,7 @@ function trait_module_of(im: ast.ImplInfo, ctx: RewriteCtx): string {
 function canon_dyn(set: string, ctx: RewriteCtx): string {
   let out = "dyn ";
   let first = true;
-  for tr in parser.dyn_trait_set(set) {
+  for tr in dyntraits.dyn_trait_set(set) {
     if !first {
       out += " + ";
     }
@@ -1547,7 +1547,7 @@ function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDef
   let funcs = mod.funcs;
   for im in mod.impls {
     if im.trait_name.len() > 0 && im.trait_module != own {
-      let key = parser.impl_trait_key(im);
+      let key = dyntraits.impl_trait_key(im);
       for d in defaults {
         if d.key == key && util.index_of_str(im.method_names, d.method.name) < 0 {
           funcs = funcs.append(ast.FuncDecl { ...implmethods.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });

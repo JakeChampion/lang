@@ -1,6 +1,5 @@
 import "./sourcepos";
 import "./lexer";
-import "./parser";
 import "./ast";
 import "./aborts";
 import "./asmcore";
@@ -14972,7 +14971,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
 }
 
 function emit_function_via_ir_pre(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, fd: ast.FuncDecl, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
-  emit_function_via_ir_named(r, selected, pre, parser.decl_key(fd), false, s, vgate)
+  emit_function_via_ir_named(r, selected, pre, ast.decl_key(fd), false, s, vgate)
 }
 
 function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, weak: bool, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
@@ -15665,7 +15664,7 @@ function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asm
       continue;
     }
     if work.globl_defs {
-      let label = "__fn_" + asmcore.sanitize_label(parser.decl_key(work.funcs[fi]));
+      let label = "__fn_" + asmcore.sanitize_label(ast.decl_key(work.funcs[fi]));
       s = s.write(".globl " + label + "\n.globl " + label + ".r\n");
     }
     s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, work.vgate);

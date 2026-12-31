@@ -3393,7 +3393,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
 
 function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let receiver = s.values[recv];
-  let traits = parser.dyn_trait_set(typeinfo.spelling(receiver));
+  let traits = dyntraits.dyn_trait_set(typeinfo.spelling(receiver));
   let arms = dyn_arms(s.funcs, s.impls, fa.field, traits);
   if arms.len() == 0 && !any_implementer(s.impls, traits) {
     let ty = checked(ast.ExprCall(c), s);
@@ -6629,7 +6629,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   let derived: string[] = [];
   for fd in funcs {
     if fd.line == 0 && fd.name == "eq" && fd.impl_trait == "Eq" && !generic_decl(fd) {
-      derived = derived.append(parser.decl_key(fd));
+      derived = derived.append(ast.decl_key(fd));
     }
   }
   let none: string[] = [];
@@ -6673,7 +6673,7 @@ function declared_dyn_implementers(mod: ast.Module, impls: Impls): string[] {
   }
   let out: string[] = [];
   for set in sets {
-    out = util.append_all(out, trait_set_implementers(parser.dyn_trait_set(set), impls).names);
+    out = util.append_all(out, trait_set_implementers(dyntraits.dyn_trait_set(set), impls).names);
   }
   out
 }
@@ -8138,7 +8138,7 @@ function note_dyn_enums(s: State): () {
 }
 
 function dyn_impl_names(t: typeinfo.Type, impls: Impls): util.NameIndex {
-  trait_set_implementers(parser.dyn_trait_set(typeinfo.spelling(t)), impls)
+  trait_set_implementers(dyntraits.dyn_trait_set(typeinfo.spelling(t)), impls)
 }
 
 // The names that implement each trait of `traits`, in the order of their
@@ -8164,7 +8164,7 @@ function found_implementers(traits: string[], impls: ast.ImplInfo[]): string[] {
   let seen = util.name_index(none);
   for imp in impls {
     let n = typeref.receiver_base(imp.impl_type);
-    if parser.impl_trait_key(imp) == util.base_type_name(traits[0]) && !seen.has(n) {
+    if dyntraits.impl_trait_key(imp) == util.base_type_name(traits[0]) && !seen.has(n) {
       seen = util.grown(seen, n);
       out = out.append(n);
     }
@@ -8221,7 +8221,7 @@ function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if parser.drop_provider(fd) && !generic_decl(fd) {
-      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: parser.decl_key(fd), writes: true });
+      out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
     }
   }
   for sd in mod.structs {
@@ -8245,7 +8245,7 @@ function shadowed_builtins(mod: ast.Module, builtins: Builtins): string[] {
     if fd.receiver_type.len() == 0 {
       keys = keys.append(fd.name);
     } else if !std_string && typeref.receiver_base(fd.receiver_type) == "string" {
-      keys = keys.append(parser.decl_key(fd));
+      keys = keys.append(ast.decl_key(fd));
     }
   }
   let declared = util.name_index(keys);
@@ -8265,7 +8265,7 @@ function any_implementer(impls: Impls, traits: string[]): bool {
 }
 
 function implements_trait(imp: ast.ImplInfo, tr: string): bool {
-  if parser.impl_trait_key(imp) != util.base_type_name(tr) {
+  if dyntraits.impl_trait_key(imp) != util.base_type_name(tr) {
     return false;
   }
   let positional: string[] = [];
@@ -8353,7 +8353,7 @@ struct Made { p: Produced, memo: SchemaMemo }
 // bare name of the method, and an instance has its own name.
 function self_call_name(fd: ast.FuncDecl, name: string): string {
   if name == fd.name {
-    return parser.decl_key(fd);
+    return ast.decl_key(fd);
   }
   name
 }
@@ -8433,7 +8433,7 @@ function build(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contrac
   let body = lenelide.elide_len_bounded_body(fd.body);
   s = learn_body(fd, body, s);
   s = prebind(parameters(fd, s));
-  if s.ok && s.values.len() == 2 && word_equality(s, parser.decl_key(fd), s.values[0]) {
+  if s.ok && s.values.len() == 2 && word_equality(s, ast.decl_key(fd), s.values[0]) {
     let same = same_variant(s, 0, 1, ast.EqOp);
     return complete(fd, terminate(same.s, ssa.t_ret(same.id)), name, memo, finalizers, envs);
   }
@@ -8474,7 +8474,7 @@ function contract(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Cont
   for at in 0..names.len() {
     let ty = settled(resolved(checker.scope_type(scope, names[at]), generic, ssasem.unbound(), scope));
     if at == 0 && is_closure_body(fd) {
-      ty = env_type(fd, scope, generic, ssasem.unbound(), parser.decl_key(fd));
+      ty = env_type(fd, scope, generic, ssasem.unbound(), ast.decl_key(fd));
     }
     if !semtypes.shaped(ty, true) {
       return none;
@@ -8482,7 +8482,7 @@ function contract(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Cont
     params = params.append(ty);
     modes = modes.append(decl_param_mode(fd, at, ty));
   }
-  ssasem.Contract { name: parser.decl_key(fd), params: params, modes: modes, result: result }
+  ssasem.Contract { name: ast.decl_key(fd), params: params, modes: modes, result: result }
 }
 
 function method_name_of(key: string): string {
@@ -8841,7 +8841,7 @@ function body_of(fd: ast.FuncDecl): FlowBody {
   for b in binds {
     values = values.append(b.name);
   }
-  FlowBody { key: parser.decl_key(fd), names: names, binds: binds, outs: outs, calls: calls, receiver: has_receiver(fd), values: util.name_index(values) }
+  FlowBody { key: ast.decl_key(fd), names: names, binds: binds, outs: outs, calls: calls, receiver: has_receiver(fd), values: util.name_index(values) }
 }
 
 // The parameters that a call of the body stores.
@@ -9019,7 +9019,7 @@ function contracts(mod: ast.Module, scopes: checker.Scope[], builtins: Builtins)
   let out: ssasem.Contract[] = [];
   let keys: string[] = [];
   for fd in mod.funcs {
-    keys = keys.append(parser.decl_key(fd));
+    keys = keys.append(ast.decl_key(fd));
   }
   let shared = shared_keys(keys);
   let grown = true;
@@ -10797,7 +10797,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   let i = 0;
   while i < mod.funcs.len() {
     let fd = mod.funcs[i];
-    let p = template_entry(parser.decl_key(fd), false, "uninstantiated generic", true);
+    let p = template_entry(ast.decl_key(fd), false, "uninstantiated generic", true);
     if !generic_decl(fd) {
       let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout, envs);
       p = if direct.has(fd.name) { unlocked_c_calls(made.p) } else { made.p };
@@ -10805,7 +10805,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     pending = queue(pending, p.requests);
     decls = decls.append(p);
-    names = names.append(parser.decl_key(fd));
+    names = names.append(ast.decl_key(fd));
     i += 1;
   }
   let decl_index = util.name_index(names);
@@ -10941,7 +10941,7 @@ pub function view_escape_diags(mod: ast.Module, built: Built): util.Diag[] {
   while i < mod.funcs.len() {
     kinds = kinds.append(built.decls[i].view_escape);
     stored = stored.append(built.decls[i].view_store);
-    names = names.append(parser.decl_key(mod.funcs[i]));
+    names = names.append(ast.decl_key(mod.funcs[i]));
     i += 1;
   }
   let decl_index = util.name_index(names);
@@ -11580,7 +11580,7 @@ function decl_of(p: Produced, i: i32, ndecls: i32, keys: util.NameIndex): i32 {
 function decl_keys(decls: ast.FuncDecl[]): util.NameIndex {
   let out: string[] = [];
   for fd in decls {
-    out = out.append(parser.decl_key(fd));
+    out = out.append(ast.decl_key(fd));
   }
   util.name_index(out)
 }
@@ -11663,7 +11663,7 @@ function specialize_calls(all: Produced[], names: string[], table: ssasem.Contra
       let root = sp.from[i];
       let key = all[root].key;
       if root < mod.funcs.len() {
-        key = parser.decl_key(mod.funcs[root]);
+        key = ast.decl_key(mod.funcs[root]);
       }
       out = out.append(Produced { ...all[root], func: made[i], modes: sp.modes[i], key: key, requests: [], analysis: None });
     }
@@ -11877,7 +11877,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, s
 function stdlib_names(all: Produced[], names: string[], decls: ast.FuncDecl[], library: string): string[] {
   let keys: string[] = [];
   for fd in decls {
-    keys = keys.append(parser.decl_key(fd));
+    keys = keys.append(ast.decl_key(fd));
   }
   let index = util.name_index(keys);
   let trusted: string[] = [];
@@ -11897,7 +11897,7 @@ function ndarray_open(all: Produced[], names: string[], mod: ast.Module, funcs: 
   let roots: string[] = ["main"];
   for fd in mod.funcs {
     if fd.receiver_type != "" {
-      roots = roots.append(parser.decl_key(fd));
+      roots = roots.append(ast.decl_key(fd));
     }
   }
   for ex in mod.exports {
@@ -11937,7 +11937,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
       continue;
     }
     if parser.dyn_arm_matches(fd, traits, method) {
-      out = out.append(parser.decl_key(fd));
+      out = out.append(ast.decl_key(fd));
     }
   }
   out

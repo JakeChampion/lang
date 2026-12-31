@@ -8667,14 +8667,6 @@ pub function builtin_enum_of(name: string): string {
   ""
 }
 
-pub function import_paths(mod: ast.Module): string[] {
-  let out: string[] = [];
-  for im in mod.imports {
-    out = out.append(im.path);
-  }
-  out
-}
-
 pub function std_qualifier(mod: ast.Module, name: string): string {
   module_qualifier(mod, "std/" + name)
 }
@@ -8916,14 +8908,6 @@ pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
   origin == ast.WrittenLambda || origin == ast.NestedFnLambda
 }
 
-pub function param_names(params: ast.ParamDecl[]): string[] {
-  let out: string[] = [];
-  for p in params {
-    out = out.append(p.name);
-  }
-  out
-}
-
 pub function resource_collision(mod: ast.Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
@@ -8980,11 +8964,6 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
   let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
   let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
   astbuild.s_block([astbuild.s_var(it, "", subject), walk])
-}
-
-// A pattern that is a name and no more: it has no payload and no fields.
-pub function is_name_pattern(pv: ast.PatVariant): bool {
-  pv.binding.len() == 0 && !pv.record_syntax && pv.lit_cond.is_none() && pv.elems.len() == 0
 }
 
 pub function is_named_marker(e: ast.Expr): bool {
@@ -9095,13 +9074,6 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
   }
 }
 
-pub function decl_key(fd: ast.FuncDecl): string {
-  if fd.receiver_type.len() == 0 {
-    return fd.name;
-  }
-  typeref.receiver_base(fd.receiver_type) + "." + fd.name
-}
-
 pub function receiver_namespace(receiver: string): string {
   let r = typeref.parse_type_ref(receiver);
   if r.array_depth > 0 {
@@ -9179,13 +9151,6 @@ pub function trait_decl_names(traits: ast.TraitDecl[]): string[] {
 
 pub struct TraitDefault { trait_name: string, trait_params: string[], trait_consts: string[], method: ast.FuncDecl }
 
-pub function impl_trait_key(im: ast.ImplInfo): string {
-  if im.trait_module.len() == 0 {
-    return im.trait_name;
-  }
-  im.trait_module + "." + im.trait_name
-}
-
 struct MethodClaim { fn: ast.FuncDecl, keys: util.NameIndex, traits: string[] }
 
 function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.NameIndex, own traits: string[]): MethodClaim {
@@ -9209,20 +9174,6 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.Name
   }
   let renamed_fd = ast.FuncDecl { ...fd, name: renamed };
   MethodClaim { fn: renamed_fd, keys: util.grown(keys, rkey), traits: traits.append(tname) }
-}
-
-pub function dyn_trait_set(ty: string): string[] {
-  let out: string[] = [];
-  if ty.len() <= 4 || !ty.starts_with("dyn ") {
-    return out;
-  }
-  for piece in typeref.split_plus_bounds(slice_unchecked(ty, 4, ty.len()).to_owned()) {
-    let part = piece.trim();
-    if part.len() > 0 {
-      out = out.append(part);
-    }
-  }
-  out
 }
 
 pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): bool {

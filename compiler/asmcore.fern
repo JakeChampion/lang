@@ -484,7 +484,7 @@ pub function unit_labels(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
   let out: string[] = [];
   for fi in lo..hi {
     if cache.len() == 0 || !cache[fi].superseded {
-      out = out.append(sanitize_label(parser.decl_key(mod.funcs[fi])));
+      out = out.append(sanitize_label(ast.decl_key(mod.funcs[fi])));
     }
   }
   for xi in mod.funcs.len()..cache.len() {
@@ -510,7 +510,7 @@ pub function unit_float_abi(mod: ast.Module, lo: i32, hi: i32, cache: irtables.L
     if inside && !cache[fi].superseded && cache[fi].ok {
       let name = cache[fi].name;
       if fi < mod.funcs.len() {
-        name = parser.decl_key(mod.funcs[fi]);
+        name = ast.decl_key(mod.funcs[fi]);
       }
       let mask = float_mask_of(cache[fi]);
       if mask != "" {
@@ -596,7 +596,7 @@ pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
     if inside && !cache[fi].superseded && cache[fi].ok && cache[fi].ops.len() <= 160 {
       let name = cache[fi].name;
       if fi < mod.funcs.len() {
-        name = parser.decl_key(mod.funcs[fi]);
+        name = ast.decl_key(mod.funcs[fi]);
       }
       if let Ok(lifted) = ssa_lift.lift_with_lanes(name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
         let f = ssa.form(lifted.func);

@@ -569,7 +569,7 @@ function t_union_g(name: string, args: typeinfo.Type[]): typeinfo.Type {
 
 function canon_trait_set(traits: string): string {
   let names: string[] = [];
-  for n in parser.dyn_trait_set("dyn " + traits) {
+  for n in dyntraits.dyn_trait_set("dyn " + traits) {
     names = push_str_unique_sorted(names, n);
   }
   let out = "";
@@ -4050,7 +4050,7 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
   let at = s.impls.by_recv.chain(base);
   while at >= 0 {
     let imp = s.impls.list[at];
-    if s.impls.by_recv.names[at] == base && parser.impl_trait_key(imp) == key {
+    if s.impls.by_recv.names[at] == base && dyntraits.impl_trait_key(imp) == key {
       if impl_boxes(imp, from) && impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
         return true;
       }
@@ -4474,7 +4474,7 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
   }
   if let typeinfo.TypeDyn(d) = t {
     let want = typeref.derive_simple_name(base);
-    for tr in parser.dyn_trait_set("dyn " + d.traits) {
+    for tr in dyntraits.dyn_trait_set("dyn " + d.traits) {
       if typeref.derive_simple_name(util.base_type_name(tr)) == want {
         return true;
       }
@@ -4677,7 +4677,7 @@ function bound_import_unloaded(base: string, imports: string[], reqs: ast.TraitR
 
 function bound_decl_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
-  let imports = parser.import_paths(mod);
+  let imports = ast.import_paths(mod);
   for fd in mod.funcs {
     let i = 0;
     while i < fd.type_params.len() && i < fd.bound_traits.len() {
@@ -6183,7 +6183,7 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if tn.len() == 0 {
     return true;
   }
-  for tr in parser.dyn_trait_set("dyn " + traits) {
+  for tr in dyntraits.dyn_trait_set("dyn " + traits) {
     if !conforms_to_dyn_trait(s, from, tn, tr) {
       return false;
     }
@@ -9373,7 +9373,7 @@ function impl_trait_args(bound: typeref.TypeRef, module: string, at: typeinfo.Ty
 function dyn_trait_args(bound: typeref.TypeRef, traits: string, s: Scope): typeinfo.Type[] {
   let none: typeinfo.Type[] = [];
   let want = typeref.derive_simple_name(bound.base);
-  for tr in parser.dyn_trait_set("dyn " + traits) {
+  for tr in dyntraits.dyn_trait_set("dyn " + traits) {
     let ref = typeref.parse_type_ref(tr);
     if typeref.derive_simple_name(ref.base) == want {
       let out: typeinfo.Type[] = [];
@@ -12202,7 +12202,7 @@ function vec_bounds(r: typeref.TypeRef, tps: string[], s: Scope): string {
     let have: string[] = [];
     for im in s.impls.list {
       if im.impl_type == lanes && im.type_params.len() == 0 {
-        have = have.append(parser.impl_trait_key(im));
+        have = have.append(dyntraits.impl_trait_key(im));
       }
     }
     if first {
@@ -12260,8 +12260,8 @@ function gc_is_typevar_name(n: string, tparams: string[], tn: TypeNames): bool {
 function gc_bind_dyn(r: typeref.TypeRef, traits: string, tparams: string[], tn: TypeNames, names: string[], types: typeinfo.Type[]): (string[], typeinfo.Type[]) {
   let ns = names;
   let ts = types;
-  let actual = parser.dyn_trait_set("dyn " + traits);
-  for want in parser.dyn_trait_set(typeref.render_type_ref(r)) {
+  let actual = dyntraits.dyn_trait_set("dyn " + traits);
+  for want in dyntraits.dyn_trait_set(typeref.render_type_ref(r)) {
     let wr = typeref.parse_type_ref(want);
     for got in actual {
       let gr = typeref.parse_type_ref(got);
@@ -13164,7 +13164,7 @@ function view_decl_key(fd: ast.FuncDecl): string {
   if fd.receiver_type.len() > 0 && parser.receiver_namespace(fd.receiver_type) == "Array" {
     return "Array." + fd.name;
   }
-  parser.decl_key(fd)
+  ast.decl_key(fd)
 }
 
 function view_callee(c: ast.ExprCall, s: Scope): ViewCallee {
@@ -15812,7 +15812,7 @@ function qualified_sig_name(fa: ast.ExprFieldAccess, s: Scope): string {
 }
 
 function dyn_method_unsafe(traits: string, name: string, s: Scope): bool {
-  for tr in parser.dyn_trait_set("dyn " + traits) {
+  for tr in dyntraits.dyn_trait_set("dyn " + traits) {
     let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
       if let Some(m) = dynsigs.trait_method(s.trait_reqs[idx], name) {
@@ -20683,7 +20683,7 @@ function trait_assoc_req(reqs: ast.TraitReq[], tr: string, field: string, seen: 
 }
 
 function dyn_method(traits: string, name: string, s: Scope): Option[ast.FuncDecl] {
-  for tr in parser.dyn_trait_set("dyn " + traits) {
+  for tr in dyntraits.dyn_trait_set("dyn " + traits) {
     let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
       match dynsigs.trait_method(s.trait_reqs[idx], name) {
@@ -20708,7 +20708,7 @@ function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type 
 }
 
 function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinfo.Type {
-  for tr in parser.dyn_trait_set("dyn " + traits) {
+  for tr in dyntraits.dyn_trait_set("dyn " + traits) {
     let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
       match dynsigs.trait_method(s.trait_reqs[idx], name) {
@@ -22903,7 +22903,7 @@ function try_residual_diags(s: Scope, src: typeinfo.Type, u: ast.ExprUnary): uti
 }
 
 function unimplemented_traits(s: Scope, src: typeinfo.Type, traits: string): string {
-  let set = parser.dyn_trait_set("dyn " + traits);
+  let set = dyntraits.dyn_trait_set("dyn " + traits);
   if typeinfo.is_owned_array(src) || typeinfo.is_array_view(src) || typeinfo.is_dyn(src) {
     return set[0];
   }
@@ -25976,7 +25976,7 @@ function implements_iterator(t: typeinfo.Type, s: Scope): bool {
   }
   let base = util.base_type_name(type_label(t));
   for imp in s.impls.list {
-    if parser.impl_trait_key(imp) == CORE_ITERATOR && util.base_type_name(imp.impl_type) == base {
+    if dyntraits.impl_trait_key(imp) == CORE_ITERATOR && util.base_type_name(imp.impl_type) == base {
       return true;
     }
   }
@@ -26837,7 +26837,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
             out = out.append(dg_at("E035", kind + " pattern names " + util.demangle(epv.type_name) + ", but the part it matches has type " + type_label(mst), arm.line, arm.col));
           } else if epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 {
             let expected: string = if is_primitive_type(mst) { "literal patterns, a binding name, or `_`" } else { "literal patterns or `_`" };
-            let named: string = if epv.bare_name || !parser.is_name_pattern(epv) { "" } else { "`" + util.demangle(epv.type_name) + "` names no constant: " };
+            let named: string = if epv.bare_name || !ast.is_name_pattern(epv) { "" } else { "`" + util.demangle(epv.type_name) + "` names no constant: " };
             out = out.append(dg_at("E035", named + "match on non-enum value `" + type_label(mst) + "` only accepts " + expected, arm.line, arm.col));
           }
         },
@@ -42315,7 +42315,7 @@ function ow_type_namespaces(t: typeinfo.Type, s: Scope): string[] {
     },
     typeinfo.TypeDyn(d) => {
       let out: string[] = [];
-      for n in parser.dyn_trait_set("dyn " + d.traits) {
+      for n in dyntraits.dyn_trait_set("dyn " + d.traits) {
         out = out.append("dyn " + n);
       }
       return out;
@@ -42455,7 +42455,7 @@ function ow_decls(mod: ast.Module, snames: util.NameIndex): OwnDecls {
   let impl_keys: string[] = [];
   let impl_modules: string[] = [];
   for im in mod.impls {
-    impl_keys = impl_keys.append(parser.impl_trait_key(im) + " " + util.base_type_name(im.impl_type));
+    impl_keys = impl_keys.append(dyntraits.impl_trait_key(im) + " " + util.base_type_name(im.impl_type));
     impl_modules = impl_modules.append(im.module);
   }
   let impl_index = util.name_index(impl_keys);
@@ -43886,7 +43886,7 @@ function ow_dyn_parts(tn: string, dx: OwnDecls, impls: ast.ImplInfo[], open: str
     return acc;
   }
   acc = OwKinds { ...acc, visited: acc.visited.append(tn) };
-  for tr in parser.dyn_trait_set(tn) {
+  for tr in dyntraits.dyn_trait_set(tn) {
     let want = typeref.derive_simple_name(util.base_type_name(tr));
     for sd in dx.structs {
       for derived in sd.derives {
@@ -48397,7 +48397,7 @@ function e021_object_safety_diags(mod: ast.Module, focus: util.NameIndex): util.
 function e021_unknown_dyn_trait_diags(mod: ast.Module, focus: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   let seen: string[] = [];
-  let imports = parser.import_paths(mod);
+  let imports = ast.import_paths(mod);
   for fn in mod.funcs {
     if !in_focus(focus, fn) {
       continue;
@@ -48539,7 +48539,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, ac
                   return out.append(dg_at("E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got " + tgt, u.line, u.col));
                 }
                 if e060_decl_is_plain_struct(mod, tgt) || e060_decl_is_enum(mod, tgt) {
-                  let trs = parser.dyn_trait_set("dyn " + set);
+                  let trs = dyntraits.dyn_trait_set("dyn " + set);
                   let all_known = true;
                   let missing = "";
                   for tr in trs {
@@ -48570,7 +48570,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, ac
               ast.ExprIdent(rid) => {
                 let rset = e060_set_of_name(dyns, rid.name);
                 if rset.len() > 0 {
-                  let rtrs = parser.dyn_trait_set("dyn " + rset);
+                  let rtrs = dyntraits.dyn_trait_set("dyn " + rset);
                   let declaring = "";
                   let n_decl = 0;
                   for rtr in rtrs {
@@ -50426,7 +50426,7 @@ function module_imports(mod: ast.Module): Imports {
     keys = mod.sights[0].reexport_keys;
     targets = mod.sights[0].reexport_targets;
   }
-  Imports { paths: parser.import_paths(mod), unloaded: unloaded_qualifiers(mod), sights: mod.sights, reexports: util.name_index(keys), reexport_targets: targets }
+  Imports { paths: ast.import_paths(mod), unloaded: unloaded_qualifiers(mod), sights: mod.sights, reexports: util.name_index(keys), reexport_targets: targets }
 }
 
 function unloaded_qualifiers(mod: ast.Module): string[] {

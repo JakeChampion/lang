@@ -5,6 +5,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./dyntraits";
 import "./typeinfer";
 import "./builtinenums";
 import "./astbuild";
@@ -8875,7 +8876,7 @@ function runtime_receiver_name(spelling: string): string {
 }
 
 function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Funcs): string {
-  let traits = parser.dyn_trait_set(decl_ty);
+  let traits = dyntraits.dyn_trait_set(decl_ty);
   if traits.len() == 0 {
     return name;
   }
