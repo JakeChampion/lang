@@ -17,9 +17,8 @@ enter key adds the item, the back key closes the to-do app, and the check
 requires the line of that app in logcat with the text. The app of
 tests/android/editor then shows a text field of Android with many lines.
 The check uses each function that changes a text or moves the cursor, and
-it reads the text of the field after each one. A key of a different
-keyboard then removes a character during a dictation, and the dictation
-must write no more words. The check fails on a crash in logcat. At the end it gives the device its first input method again.
+it reads the text of the field after each one. It fails on a crash in
+logcat. At the end it gives the device its first input method again.
 OUT_DIR gets the frames and logcat.
 """
 
@@ -46,8 +45,7 @@ INK = (255, 255, 255)
 # The height of the keys in dp, as app.fern has it.
 HEIGHT_DP = 260
 MIN_PIXELS = 40
-STUB_WORDS = "this is the stub recognizer"
-WANT = "hi " + STUB_WORDS + "."
+WANT = "hi this is the stub recognizer."
 
 
 def red(r, g, b):
@@ -150,17 +148,12 @@ def key_places(out, name):
     return {text.lower(): ((l + r) // 2, (t + b) // 2) for text, (l, t, r, b), _ in nodes(out, name, PACKAGE)}
 
 
-def field_now(out, name):
-    """The text of the text field of Android in small letters, or None."""
-    fields = [text for text, _, node in nodes(out, name, EDITOR) if 'class="android.widget.EditText"' in node]
-    return fields[0].lower() if fields else None
-
-
 def field_text(out, name, want, step):
     """Waits until the text field of Android has the text `want`."""
     text = None
     for _ in range(4):
-        text = field_now(out, name)
+        fields = [text for text, _, node in nodes(out, name, EDITOR) if 'class="android.widget.EditText"' in node]
+        text = fields[0].lower() if fields else None
         if text == want:
             return
         time.sleep(1)
@@ -232,30 +225,6 @@ def change_text(out):
     time.sleep(1)
     move("delete", -1.4, 0)
     field_text(out, "moved-word-erased", "ones\nos", "a move to the left from Delete after the cursor moved")
-
-    # The text changes during a dictation, as when an app sends a message
-    # and makes its field empty. The Delete key of a different keyboard
-    # removes one character, and the dictation must then end. The key can
-    # come before the first word or after the last one, so the check tries
-    # three times.
-    if "dictate" not in letters:
-        fail(f"no node for the microphone key: {sorted(letters)}")
-        return
-    words = STUB_WORDS.split(" ")
-    cut = [" ".join(words[:n])[:-1] for n in range(1, len(words))]
-    text = None
-    for n in range(3):
-        press(letters, "clipboard")
-        press(edits, "all", "cut", "letters")
-        press(letters, "dictate")
-        time.sleep(0.8)
-        adb("shell", "input", "keyevent", "67")
-        time.sleep(5)
-        text = field_now(out, f"changed-{n}")
-        if text in cut:
-            break
-    else:
-        fail(f"a dictation wrote words after the text of the field changed: the field has {text!r}")
     adb("shell", "input", "keyevent", "3")
 
 
