@@ -10672,10 +10672,20 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     }
     return t_array(t_unknown(EMPTY_ARRAY_ELEMENT));
   }
+  joined_array_type(a, element_types(a, s), s)
+}
+
+function element_types(a: ast.ExprArray, s: Scope): typeinfo.Type[] {
   let types: typeinfo.Type[] = [];
   for element in a.elements {
     types = types.append(check_expr(element, s));
   }
+  types
+}
+
+// joined_array_type is the type of the array literal a, whose elements have
+// the given types. There is one element or more.
+function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): typeinfo.Type {
   let first = types[0];
   if fault_part(first) {
     return first;
@@ -10730,9 +10740,9 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       let filled = join_result_types(first, et);
       let joins = union_type(filled);
       if !joins {
-        filled = prior_elements_take(a, i, et, s);
+        filled = prior_elements_take(a, types, i, et, s);
       }
-      if !elements_take_floats(a, i, first, if union_type(filled) { filled } else { et }, s) {
+      if !elements_take_floats(a, types, i, first, if union_type(filled) { filled } else { et }, s) {
         continue;
       }
       if union_type(filled) {
@@ -10754,7 +10764,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = joined.e;
       continue;
     }
-    let taken = composite_literal_join(a, i, first, et, prefix, s);
+    let taken = composite_literal_join(a, types, i, first, et, prefix, s);
     if !is_unknown(taken.t) {
       prefix = taken;
       first = taken.t;
@@ -10762,7 +10772,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
-    if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, i, et, s) {
+    if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, types, i, et, s) {
       first = et;
       first_lit = 0;
       first_expr = a.elements[i];
@@ -22677,6 +22687,30 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
   out
 }
 
+// compared_literal_type is the type at which two composite literals compare:
+// the type that they have beside each other in an array, as `Option[i64]` for
+// `Some(2) == Some(5000000000)`. It is unknown when they have one type, or
+// when an operand is not a literal that takes the type of the other.
+pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
+  let none = t_unknown("no compared literal type");
+  if !ast.is_comparison(b.op) || type_eq(lt, rt) || !is_composite_type(lt) || !is_composite_type(rt) {
+    return none;
+  }
+  if int_part_meets_open_float(lt, rt) || !settles_to(b.left, rt, s) || !settles_to(b.right, lt, s) {
+    return none;
+  }
+  let ast.ExprArray(pair) = astbuild.e_array_at([b.left, b.right], b.line, b.col) else {
+    return none;
+  };
+  if let typeinfo.TypeArray(both) = joined_array_type(pair, [lt, rt], s) {
+    let elem = settled_literal_parts(both.elem);
+    if settled_type(elem) && !holds_open_enum(elem, s) {
+      return elem;
+    }
+  }
+  none
+}
+
 // Reports that the operand e of the operator b, a literal of the composite
 // type t, takes the type `other` of the other operand.
 function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
@@ -22684,8 +22718,13 @@ function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: t
 }
 
 // literal_operands is the types lt and rt of the operands of b, where a
-// composite literal takes the type of the other operand.
+// composite literal takes the type of the other operand, and two composite
+// literals take their compared_literal_type.
 function literal_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
+  let both = compared_literal_type(b, lt, rt, s);
+  if !is_unknown(both) {
+    return (both, both);
+  }
   if literal_fits(b, b.left, lt, rt, s) {
     return (rt, rt);
   }
@@ -22697,12 +22736,6 @@ function literal_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Typ
 
 function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
-  if literal_fits(b, b.left, lt, rt, s) {
-    return int_dest_range_diags(b.left, rt, s);
-  }
-  if literal_fits(b, b.right, rt, lt, s) {
-    return int_dest_range_diags(b.right, lt, s);
-  }
   if !is_integer(lt) || !is_integer(rt) {
     return out;
   }
@@ -22889,6 +22922,12 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let out = util.append_diags(ldiags, rdiags);
   out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
   let (olt, ort) = literal_operands(b, blt, brt, s);
+  if !type_eq(blt, olt) {
+    out = util.append_diags(out, int_dest_range_diags(b.left, olt, s));
+  }
+  if !type_eq(brt, ort) {
+    out = util.append_diags(out, int_dest_range_diags(b.right, ort, s));
+  }
   blt = olt;
   brt = ort;
   out = util.append_diags(out, tvar_operator_diags(b, blt, brt, s));
@@ -23519,20 +23558,21 @@ function empty_array_at_view(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 // join, and reports each element that does not join with the elements before it.
 function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let anchor_expr = a.elements[0];
+  let types = element_types(a, s);
   for k in 1..a.elements.len() {
     let element = a.elements[k];
-    let ty = check_expr(element, s);
+    let ty = types[k];
     if type_contains_unknown(ty) {
       continue;
     }
     let joined = join_result_types(anchor, ty);
     if !union_type(joined) {
-      joined = prior_elements_take(a, k, ty, s);
+      joined = prior_elements_take(a, types, k, ty, s);
     }
-    if !elements_take_floats(a, k, anchor, joined, s) {
+    if !elements_take_floats(a, types, k, anchor, joined, s) {
       joined = t_unknown("an integer element does not become a float");
     }
-    let keeps_integers = !elements_take_floats(a, k, anchor, ty, s);
+    let keeps_integers = !elements_take_floats(a, types, k, anchor, ty, s);
     if union_type(joined) {
       anchor = joined;
     } else if !keeps_integers && generic_lit_yields(anchor_expr, anchor, ty, s, true) {
@@ -23558,10 +23598,10 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
 // float where one of them has an integer that is not a literal in the element.
 // anchor is the type of the elements before k. When it has each float of join,
 // element k is the only one to examine.
-function elements_take_floats(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, join: typeinfo.Type, s: Scope): bool {
+function elements_take_floats(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, join: typeinfo.Type, s: Scope): bool {
   let (first, end) = if int_part_beside_float(anchor, join) { (0, a.elements.len()) } else { (k, k + 1) };
   for i in first..end {
-    let have = check_expr(a.elements[i], s);
+    let have = types[i];
     if int_part_beside_float(have, join) && !literal_parts_take(a.elements[i], have, join, s) {
       return false;
     }
@@ -23572,10 +23612,10 @@ function elements_take_floats(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, j
 // prior_elements_take is the type of element k, with its open parts filled
 // from the elements before it, when each of those elements joins with it or
 // settles to it. Otherwise it is an unknown type.
-function prior_elements_take(a: ast.ExprArray, k: i32, ty: typeinfo.Type, s: Scope): typeinfo.Type {
+function prior_elements_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, ty: typeinfo.Type, s: Scope): typeinfo.Type {
   let out = ty;
   for i in 0..k {
-    let ti = check_expr(a.elements[i], s);
+    let ti = types[i];
     let joined = join_result_types(out, ti);
     if union_type(joined) {
       out = joined;
@@ -23599,9 +23639,10 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
     anchor = settle;
   }
   let prefix = no_joined_prefix();
+  let types = element_types(a, s);
   let k = 1;
   while k < a.elements.len() {
-    let etk = check_expr(a.elements[k], s);
+    let etk = types[k];
     let scalar = scalar_numeric_join(anchor, etk);
     if !is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives) == 0 {
       anchor = scalar;
@@ -23617,9 +23658,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         anchor = etk;
         anchor_lit = lit;
       } else {
-        let taken = composite_literal_join(a, k, anchor, etk, prefix, s);
+        let taken = composite_literal_join(a, types, k, anchor, etk, prefix, s);
         let joined = taken.t;
-        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, k, etk, s) {
+        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, types, k, etk, s) {
           anchor = etk;
           anchor_lit = 0;
         } else if is_unknown(joined) {
@@ -23653,9 +23694,9 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
 // prior_literals_take is true when each element before index k can take the
 // type want by a change of its number literals only. An open value takes any
 // type here.
-function prior_literals_take(a: ast.ExprArray, k: i32, want: typeinfo.Type, s: Scope): bool {
+function prior_literals_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, want: typeinfo.Type, s: Scope): bool {
   for i in 0..k {
-    let t = check_expr(a.elements[i], s);
+    let t = types[i];
     if !holds_fault_or_open_part(t) && !literal_parts_take(a.elements[i], t, want, s) {
       return false;
     }
@@ -23682,7 +23723,7 @@ function no_joined_prefix(): JoinedPrefix {
 // composite_literal_join is the tuple or struct type that element k and each
 // element before it can take, or an unknown type. It does not examine again
 // the elements that done gives for the same type.
-function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
+function composite_literal_join(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
   if !(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk) {
     return JoinedPrefix { t: t_unknown("not two tuples or structs"), count: 0 };
   }
@@ -23708,7 +23749,7 @@ function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type,
     if holds_literal_call(part, s) {
       part = literal_call_read(part, s);
     }
-    if !literal_parts_take(part, check_expr(a.elements[i], s), joined.t, s) {
+    if !literal_parts_take(part, types[i], joined.t, s) {
       return JoinedPrefix { t: t_unknown("no shared tuple type"), count: 0 };
     }
   }
@@ -51617,7 +51658,8 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let (olt, ort) = literal_operands(b, lt, rt, s);
       if !type_eq(lt, olt) {
         left = settle_at(left, olt, s);
-      } else if !type_eq(rt, ort) {
+      }
+      if !type_eq(rt, ort) {
         right = settle_at(right, ort, s);
       }
       lt = olt;
@@ -63084,7 +63126,7 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 function settled_literal(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeI32(i) = t {
     if i.polymorphic {
-      return typeinfo.t_i32();
+      return typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: false });
     }
   }
   if let typeinfo.TypeFloat(f) = t {
