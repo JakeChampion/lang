@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./matchdesugar";
 import "./closurenames";
 import "./typeinfer";
 import "./monofns";
@@ -18453,7 +18454,7 @@ function block_leaves(stmts: ast.Stmt[], jumps: bool, exit_bound: bool, noret: u
       return match_leaves(m, jumps, bound, noret);
     },
     ast.StmtUnknown(_) => {
-      return parser.is_missing_tail(last) && block_leaves(parser.without_last(stmts), jumps, exit_bound, noret);
+      return parser.is_missing_tail(last) && block_leaves(astbuild.without_last(stmts), jumps, exit_bound, noret);
     },
     _ => {
       return false;
@@ -19271,7 +19272,7 @@ function tuple_unreachable_diags(arms: ast.TupArm[]): util.Diag[] {
     if covered {
       out = out.append(dg_at("E026", "arm is unreachable — a preceding arm matches every value", a.line, a.col));
     }
-    if a.guard.is_none() && (a.is_wild || parser.tuple_elems_irrefutable(a.elems)) {
+    if a.guard.is_none() && (a.is_wild || matchdesugar.tuple_elems_irrefutable(a.elems)) {
       covered = true;
     }
   }
@@ -19313,7 +19314,7 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
     return false;
   };
   if p.type_name.len() == 0 {
-    return p.elems.len() > 0 && parser.tuple_elems_irrefutable(p.elems);
+    return p.elems.len() > 0 && matchdesugar.tuple_elems_irrefutable(p.elems);
   }
   if !ast.is_record_pattern(p) || p.lit_cond.is_some() {
     return false;
@@ -19325,7 +19326,7 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
     return false;
   }
   for sub in p.nested {
-    if parser.pattern_needs_probe(sub) && !sub_pattern_binds_only(sub, s) {
+    if matchdesugar.pattern_needs_probe(sub) && !sub_pattern_binds_only(sub, s) {
       return false;
     }
   }
@@ -44168,7 +44169,7 @@ function ow_without_names(names: string[], drop: string[]): string[] {
 
 function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
   // An arm with no value at its end leaves, or it is E061.
-  if parser.branch_exits_early(arm) || arm.len() > 0 && parser.is_missing_tail(arm[arm.len() - 1]) {
+  if matchdesugar.branch_exits_early(arm) || arm.len() > 0 && parser.is_missing_tail(arm[arm.len() - 1]) {
     return false;
   }
   if arm.len() != 1 {
@@ -50807,7 +50808,7 @@ function arms_all_exit(st: ast.Stmt): bool {
 }
 
 function arm_exits(body: ast.Stmt[]): bool {
-  parser.branch_exits_early(body) || body.len() > 0 && arms_all_exit(body[body.len() - 1])
+  matchdesugar.branch_exits_early(body) || body.len() > 0 && arms_all_exit(body[body.len() - 1])
 }
 
 // An earlier return exits the function and does not determine the block type.
@@ -50822,7 +50823,7 @@ function value_block_tail_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope):
     }
     return t_unknown("missing block value");
   }
-  if parser.branch_exits_early(body) || arms_all_exit(body[body.len() - 1]) {
+  if matchdesugar.branch_exits_early(body) || arms_all_exit(body[body.len() - 1]) {
     return typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
   }
   if let ast.StmtReturn(r) = body[body.len() - 1] {
@@ -51688,6 +51689,10 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   }
   if is_float(t) {
     return settle_float_part(e, t);
+  }
+  // A literal at i32 stays open, so a later use can still give it a width.
+  if is_integer(t) && !type_eq(t, typeinfo.t_i32()) && int_literal_tree(e) {
+    return settle_int_side(e, t, s);
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
@@ -54407,7 +54412,7 @@ function pretype_tuple_if(f: ast.StmtIf, s: Scope): ast.StmtIf {
         }
       }
       if wrong {
-        if let ast.StmtIf(rebuilt) = parser.build_tuple_match_sized(f.sugar.scrut, f.sugar.tup, tuple.elements.len(), f.sugar.line, f.sugar.col) {
+        if let ast.StmtIf(rebuilt) = matchdesugar.build_tuple_match_sized(f.sugar.scrut, f.sugar.tup, tuple.elements.len(), f.sugar.line, f.sugar.col) {
           ready = rebuilt;
         }
       }
@@ -54419,7 +54424,7 @@ function pretype_tuple_if(f: ast.StmtIf, s: Scope): ast.StmtIf {
 function pretype_if(st: ast.Stmt, f: ast.StmtIf, s: Scope): ast.Stmt {
   if let Some(m) = struct_record_source(st) {
     if struct_record_match(m, s) {
-      return pretype_stmt(parser.lower_struct_record_match(m, ""), s);
+      return pretype_stmt(matchdesugar.lower_struct_record_match(m, ""), s);
     }
   }
   let ready = pretype_tuple_if(f, s);
@@ -54428,7 +54433,7 @@ function pretype_if(st: ast.Stmt, f: ast.StmtIf, s: Scope): ast.Stmt {
 
 function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
   if struct_record_match(m, s) {
-    return pretype_stmt(parser.lower_struct_record_match(m, ""), s);
+    return pretype_stmt(matchdesugar.lower_struct_record_match(m, ""), s);
   }
   let narms: ast.MatchArm[] = [];
   let whole = check_expr(m.scrutinee, s);
@@ -54666,7 +54671,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
   if lm.body.len() == 1 {
     if let Some(m) = struct_record_source(lm.body[0]) {
       if struct_record_match(m, s) {
-        return parser.struct_record_value_body(m);
+        return matchdesugar.struct_record_value_body(m);
       }
     }
   }
@@ -54674,7 +54679,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
   if value.len() > 0 {
     if let Some(m) = struct_record_source(lm.body[1]) {
       if struct_record_match(m, s) {
-        return lm.body.with(1, parser.lower_struct_record_match(m, value));
+        return lm.body.with(1, matchdesugar.lower_struct_record_match(m, value));
       }
     }
   }

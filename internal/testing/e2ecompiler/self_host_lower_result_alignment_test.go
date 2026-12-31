@@ -96,7 +96,7 @@ function main(): i32 {
 
 func TestSelfHostLowerResultAlignmentContracts(t *testing.T) {
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "irtables.fern")
+	copySelfHostDriver(t, dir, "irtables.fern", "parser.fern", "lexer.fern")
 	writeResolveProject(t, dir, map[string]string{"lower_result_alignment.fern": lowerResultAlignmentProg})
 	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, e2eharness.TargetWasm32Wasi} {
 		t.Run(target, func(t *testing.T) {

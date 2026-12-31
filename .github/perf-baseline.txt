@@ -158,7 +158,7 @@ aarch64/map_string.ir	39348358	2
 aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
 aarch64/pmap_insert.text	4360
-aarch64/pmap_insert.ir	49487265
+aarch64/pmap_insert.ir	48962852
 aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	37811732
 aarch64/record_update.text	1431
@@ -265,7 +265,7 @@ aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
 aarch64/perceus_rbtree.dr	6196606
 aarch64/perceus_rbtree_ck.dr	7236963
-aarch64/pmap_insert.dr	10011699
+aarch64/pmap_insert.dr	10265909
 aarch64/pvec_with.dr	9836275
 aarch64/record_update.dr	1639642
 aarch64/sort_inplace.dr	4365027

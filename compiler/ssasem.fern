@@ -1317,6 +1317,16 @@ pub function keyed_map_key_fn(k: typeinfo.Type, which: string): string {
   keyed_map_key_name(k) + "." + which
 }
 
+// Each function that a keyed map can call for its key. A nominal key has
+// `hash_seeded` only when its `Hash` trait is the one of core/cmp.
+pub function keyed_map_key_fns(k: typeinfo.Type): string[] {
+  let out = [keyed_map_key_fn(k, "eq"), keyed_map_key_fn(k, "hash")];
+  if !structural_map_key(k) {
+    out = out.append(keyed_map_key_fn(k, "hash_seeded"));
+  }
+  out
+}
+
 pub function keyed_map_key_name(k: typeinfo.Type): string {
   if let typeinfo.TypeStruct(r) = k {
     return r.name;

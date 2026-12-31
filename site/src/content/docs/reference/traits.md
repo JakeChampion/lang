@@ -392,8 +392,8 @@ The built-in primitives already implement them, so generic code bounded
 on `cmp.*` works for `i32`, `string`, and friends out of the box.
 
 `Hash` has a second method, `hash_seeded(self, seed: i32): i32`. A hashed
-container such as [`std/pmap`](../../stdlib/pmap/) calls it with a seed that
-the process draws at random, so a person outside the process cannot select
+container such as the built-in `Map` or [`std/pmap`](../../stdlib/pmap/)
+calls it with a seed that the process draws at random, so a person outside the process cannot select
 keys that share a hash. `hash()` gives the same value in each run, and
 `hash_seeded` does not. The trait has a default body for `hash_seeded` that
 mixes the seed into `hash()`. That default cannot separate two values that

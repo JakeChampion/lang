@@ -6498,7 +6498,9 @@ type checker struct {
 	openCallLet       *ast.Call
 	// openArgDepth counts the arguments being checked whose generic parameter
 	// is not yet bound. A hint there can still get its type from that call.
-	openArgDepth  int
+	openArgDepth int
+	// intArgCalls holds each call that is the argument of an integer parameter.
+	intArgCalls   map[*ast.Call]bool
 	openStructLet *ast.StructLit
 	// openArgLit is the struct literal argument of a generic call at a bare
 	// type parameter. Another argument can give the element type of an
@@ -16602,6 +16604,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					pt := c.argHint(ft.Params[i], genericFn, argSub)
 					call, isCall := n.Args[i].(*ast.Call)
 					_, isParam := pt.(ast.ParamType)
+					if isCall && isInteger(pt) {
+						if c.intArgCalls == nil {
+							c.intArgCalls = map[*ast.Call]bool{}
+						}
+						c.intArgCalls[call] = true
+					}
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
@@ -16855,7 +16863,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.settleNumeric(n.Args[i], want)
 						// No destination, outer call or later use settles this call, so an
 						// integer literal part of a composite takes the float now.
-						if c.givesNoWidth(callExpected) && c.openArgDepth == 0 && !c.mayStayOpen(n) && holdsUntypedFloat(want) {
+						if c.givesNoWidth(callExpected) && c.openArgDepth == 0 && !c.intArgCalls[n] && !c.mayStayOpen(n) && holdsUntypedFloat(want) {
 							c.promoteIntLiterals(n.Args[i], want)
 						}
 					}
