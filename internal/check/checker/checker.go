@@ -17481,13 +17481,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			seen[f.Name] = true
 			fieldExpected := substituteType(expected, sub)
-			c.setElemHintFor(f.Value, fieldExpected)
+			_, unbound := paramTypeNotIn(expected, boundParams(sub))
+			c.elemHint = nil
+			if !unbound {
+				c.setElemHintFor(f.Value, fieldExpected)
+			}
 			savedExpected := c.expectedType
 			c.expectedType = fieldExpected
-			if _, lit := f.Value.(*ast.StructLit); lit && sub != nil {
-				if _, unbound := paramTypeNotIn(expected, boundParams(sub)); unbound {
-					c.expectedType = nil
-				}
+			if _, lit := f.Value.(*ast.StructLit); lit && unbound {
+				c.expectedType = nil
 			}
 			c.keepLitFuncValueFor(f.Value, fieldExpected)
 			if inner, nested := f.Value.(*ast.StructLit); nested && openLet {

@@ -1027,6 +1027,42 @@ function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: mono
   ed.name + "[" + typeref.subst_ty_join(parts, ", ", [], []) + "]"
 }
 
+// joined_ctor_type is the instance that the constructor calls of one generic
+// enum give together, such as `Result[i32, string]` for `Ok(1)` and `Err("a")`.
+// It is "" when they leave a type parameter open.
+function joined_ctor_type(values: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
+  let name = "";
+  let tparams: string[] = [];
+  let binds = MEnv { mnames: [], mtypes: [] };
+  for v in values {
+    let ast.ExprCall(c) = v else {
+      continue;
+    };
+    let vname = ctor_variant_name(c.callee, env, funcs);
+    if vname.len() == 0 {
+      return "";
+    }
+    let own = MEnv { mnames: [], mtypes: [] };
+    let owner = genum_owner_of_ctor(funcs, c.callee, vname);
+    if owner >= 0 {
+      let ed = funcs.enums[owner];
+      name = ed.name;
+      tparams = ed.type_params;
+      own = me_variant_binds(ed, vname, c.args, env, funcs.structs, funcs);
+    } else if (vname == "Ok" || vname == "Err") && c.args.len() == 1 {
+      name = "Result";
+      tparams = reserved.reserved_enum_tparams(name);
+      own = own.ebind(tparams[if vname == "Ok" { 0 } else { 1 }], mono_infer(c.args[0], env, funcs));
+    }
+    for k in 0..own.mnames.len() {
+      if own.mtypes[k].len() > 0 && binds.elook(own.mnames[k]).len() == 0 {
+        binds = binds.ebind(own.mnames[k], own.mtypes[k]);
+      }
+    }
+  }
+  if name.len() == 0 { "" } else { bound_spelling(name, tparams, binds) }
+}
+
 // open_variant_type is the generic enum without arguments, such as `Op`, when
 // e is a unit variant of it, such as `Op.No`. Nothing binds the type parameters
 // of such a part, so the part takes no instance. Otherwise it is "".
@@ -1160,14 +1196,20 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         return "";
       }
       let et = mono_infer(a.elements[0], env, funcs);
-      if et.len() == 0 {
-        return "";
-      }
       for later in 1..a.elements.len() {
-        if !has_open_part(et, funcs.enums) {
+        if et.len() == 0 {
+          et = mono_infer(a.elements[later], env, funcs);
+        } else if has_open_part(et, funcs.enums) {
+          et = settle_open_parts(et, mono_infer(a.elements[later], env, funcs), funcs.enums);
+        } else {
           break;
         }
-        et = settle_open_parts(et, mono_infer(a.elements[later], env, funcs), funcs.enums);
+      }
+      if et.len() == 0 {
+        et = joined_ctor_type(a.elements, env, funcs);
+      }
+      if et.len() == 0 {
+        return "";
       }
       if number_literal_tree(a.elements[0]) {
         for el in a.elements {

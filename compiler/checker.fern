@@ -9742,11 +9742,11 @@ function lit_open_param(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.T
 }
 
 // open_unit_value is true for a value that leaves the type arguments of its
-// enum open: a unit variant such as `Opt.None`, or a local or a struct that
-// holds one.
+// enum open: a unit variant such as `Opt.None`, a local or a struct that
+// holds one, or an array literal with such values only.
 function open_unit_value(v: ast.Expr, s: Scope): bool {
-  if let ast.ExprArray(_) = v {
-    return false;
+  if let ast.ExprArray(arr) = v {
+    return arr.elements.len() > 0 && arr.elements.all((el: ast.Expr): bool => binds_nothing(el, s) || open_unit_value(el, s));
   }
   if let ast.ExprLambda(_) = v {
     return false;
@@ -9754,8 +9754,6 @@ function open_unit_value(v: ast.Expr, s: Scope): bool {
   binds_nothing(v, s) || holds_open_enum(check_expr(v, s), s)
 }
 
-// nested_lit_names is true when a field that names tp holds a struct literal.
-// That literal reports the type parameter that it leaves open.
 // open_call_fields is true when each field of sl whose type names tp is a
 // call that leaves its type parameter open, such as `mk()` in
 // `Box { v: mk() }` (#20700).
@@ -9772,15 +9770,23 @@ function open_call_fields(sl: ast.ExprStructLit, spellings: string[], tp: string
   named
 }
 
+// nested_lit_names is true when a field that names tp holds a struct literal,
+// in an array literal too. That literal reports the type parameter that it
+// leaves open.
 function nested_lit_names(spellings: string[], values: ast.Expr[], tp: string): bool {
   for k in 0..spellings.len().min(values.len()) {
-    if let ast.ExprStructLit(_) = values[k] {
-      if spellings[k].len() > 0 && type_ref_names_any(typeref.parse_type_ref(spellings[k]), [tp]) {
-        return true;
-      }
+    if holds_struct_lit(values[k]) && spellings[k].len() > 0 && type_ref_names_any(typeref.parse_type_ref(spellings[k]), [tp]) {
+      return true;
     }
   }
   false
+}
+
+function holds_struct_lit(v: ast.Expr): bool {
+  if let ast.ExprArray(a) = v {
+    return a.elements.any(holds_struct_lit);
+  }
+  is_struct_lit(v)
 }
 
 // lit_unbound_param is true when no field of the literal sl binds a type
