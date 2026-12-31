@@ -8965,7 +8965,7 @@ func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.T
 	}
 	if dt, ok := dst.(ast.DynTraitType); ok {
 		if _, isDyn := srcType.(ast.DynTraitType); !isDyn {
-			if tn, ok := methodTypeName(srcType); ok && c.canBoxInto(dt, srcType) {
+			if tn, ok := c.dynTypeName(dt, srcType); ok && c.canBoxInto(dt, srcType) {
 				if c.info.DynCoercions == nil {
 					c.info.DynCoercions = map[ast.Expr]DynCoercion{}
 				}
@@ -9078,10 +9078,26 @@ func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast
 	return true
 }
 
+// dynTypeName is the namespace whose impls make a value of type t a dt. A
+// generic impl for a tuple or an array makes no such value.
+func (c *checker) dynTypeName(dt ast.DynTraitType, t ast.Type) (string, bool) {
+	switch t.(type) {
+	case ast.TupleType, ast.ArrayType:
+		tn, _ := receiverNamespace(t)
+		for _, tr := range dt.Traits {
+			if impl := c.info.ImplDecls[tr][tn]; impl == nil || len(impl.TypeParams) > 0 {
+				return "", false
+			}
+		}
+		return tn, true
+	}
+	return methodTypeName(t)
+}
+
 func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 	param, isParam := src.(ast.ParamType)
 	if !isParam {
-		tn, ok := methodTypeName(src)
+		tn, ok := c.dynTypeName(dt, src)
 		return ok && c.implementsAllDynTraits(dt, tn, src)
 	}
 	decl := c.typeParamDecl(param.Name)
@@ -9113,7 +9129,7 @@ func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 }
 
 func (c *checker) missingDynTraits(dt ast.DynTraitType, src ast.Type) string {
-	if _, ok := methodTypeName(src); !ok {
+	if _, ok := c.dynTypeName(dt, src); !ok {
 		if _, param := src.(ast.ParamType); !param {
 			return demangle(dt.Trait0())
 		}
@@ -16850,6 +16866,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			} else {
 				lt, rt = c.settleComparedArrayLiteral(n, lt, rt)
 			}
+			if lt != nil && rt != nil && c.holdsOpenPart(lt) && c.holdsOpenPart(rt) {
+				c.errfCode(n.P, "E041", "cannot compare %s with %s: neither side of %q gives a complete type", lt, rt, n.Op)
+				return ast.BoolType{}
+			}
 			if lt != nil && rt != nil && !ast.Equal(lt, rt) && !(isStringLike(lt) && isStringLike(rt)) {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
@@ -18296,6 +18316,19 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 // fillOpenOperand checks the operand e again at the type of the other operand
 // when its own type t leaves a type argument open, as `None` in `None == o`.
 func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.Type {
+	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) {
+		// The numbers in the literal take the widths of the other operand.
+		c.expectedType = other
+		c.setElemHintFor(e, other)
+		took := c.checkExpr(e, s)
+		c.expectedType = nil
+		c.elemHint = nil
+		c.settleNumeric(e, other)
+		if took = c.postSettleType(e, took); took != nil {
+			return took
+		}
+		return t
+	}
 	if isUnbound(t) || !c.holdsOpenPart(t) || c.holdsOpenPart(other) {
 		return t
 	}
@@ -18313,6 +18346,51 @@ func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.T
 	c.elemHint = nil
 	c.refineCallTypeArgsFromDest(e, other)
 	return other
+}
+
+// composedLiteral reports a tuple, a struct, an array or a variant written in place.
+func composedLiteral(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.TupleLit, *ast.StructLit, *ast.ArrayLit:
+		return true
+	case *ast.Call:
+		return x.IsVariantCall
+	}
+	return false
+}
+
+// sameButNumbers reports whether a and b differ only in the types of numbers.
+func sameButNumbers(a, b ast.Type) bool {
+	if (isInteger(a) || isFloat(a)) && (isInteger(b) || isFloat(b)) {
+		return true
+	}
+	xs, ys := []ast.Type(nil), []ast.Type(nil)
+	switch x := a.(type) {
+	case ast.TupleType:
+		y, ok := b.(ast.TupleType)
+		if !ok {
+			return false
+		}
+		xs, ys = x.Elems, y.Elems
+	case ast.StructType:
+		y, ok := b.(ast.StructType)
+		if !ok || x.Name != y.Name {
+			return false
+		}
+		xs, ys = x.Args, y.Args
+	case ast.EnumType:
+		y, ok := b.(ast.EnumType)
+		if !ok || x.Name != y.Name {
+			return false
+		}
+		xs, ys = x.Args, y.Args
+	case ast.ArrayType:
+		y, ok := b.(ast.ArrayType)
+		return ok && sameButNumbers(x.Elem, y.Elem)
+	default:
+		return ast.Equal(a, b)
+	}
+	return slices.EqualFunc(xs, ys, sameButNumbers)
 }
 
 func (c *checker) holdsOpenPart(t ast.Type) bool {

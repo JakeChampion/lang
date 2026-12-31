@@ -6592,14 +6592,14 @@ function converted_residual(r: Value, env: Env): Value {
   let target = typeref.render_type_ref(ret.args[1]);
   let e = sv.field_values[0];
   let source = value_base_name(e);
-  let to = checker.receiver_namespace(util.base_type_name(target));
+  let to = checker.receiver_namespace(typeref.receiver_base(target));
   if checker.receiver_namespace(source) == to {
     return r;
   }
   let at = env.funcs.first_named("from");
   while at >= 0 {
     let fd = env.funcs.decls[at];
-    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
+    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(typeref.receiver_base(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
       let converted = call_assoc_at(env.heap, at, target, "from", [e], [], target, env.funcs, env.owners, env.type_decls);
       if is_err(converted) {
         return converted;
