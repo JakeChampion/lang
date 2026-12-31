@@ -335,7 +335,7 @@ pub function dependency_dir(m: fern_toml.Manifest, dir: string, name: string): O
   }
 }
 
-pub function manifest_dir(dir: string): string {
+function manifest_dir(dir: string): string {
   match find_manifest(dir) {
     Some(d) => {
       return d;
@@ -378,7 +378,7 @@ function load_lib(ov: Overlay, depdir: string): Resolved {
   res_read(ov, depdir, util.without_fern_ext(deplib))
 }
 
-pub function up_dir(dir: string): Option[string] {
+function up_dir(dir: string): Option[string] {
   if dir == "/" {
     return None;
   }
@@ -515,7 +515,7 @@ function locked_entry_dir(entry: fern_toml.LockEntry, dir: string): Result[strin
   Err("dependency \"" + entry.name + "\"@" + entry.version + " (" + entry.hash + ") is not in the package store — run `fern -fetch " + dir + "fern.toml`")
 }
 
-pub function store_root(): string {
+function store_root(): string {
   let base = util.cache_base();
   if base.len() == 0 {
     return "";
@@ -745,7 +745,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
     if r.shown == "stdlib://" + rel_path(path) + ".fern" || r.shown == base + rel_path(path) + ".fern" {
       origin = path;
     }
-    let m = parser.with_stdlib_origin(parser.parse_module(lexer.tokenize_from(r.src, util.line_base(files.len()) + 1)), origin);
+    let m = with_stdlib_origin(parser.parse_module(lexer.tokenize_from(r.src, util.line_base(files.len()) + 1)), origin);
     let mdir = dir;
     if !r.shown.starts_with("stdlib://") {
       mdir = dirname(util.clean_path(r.shown));
@@ -898,7 +898,7 @@ function import_part_ns(parts: flatten.PerModule[], imp: ast.Import): string {
   ""
 }
 
-pub function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string[] {
+function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string[] {
   let seen: string[] = [];
   let grew = true;
   while grew {
@@ -1006,7 +1006,7 @@ pub function fact_sig_hashes(infmods: ast.Module[], fh: FactHashes): string[] {
   out
 }
 
-pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
+function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
   if src_hash == "?" {
     return "";
   }
@@ -1033,4 +1033,16 @@ pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: ast.Modu
     return "";
   }
   key + "|r" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "|f" + fh.global + ":" + fh.per_mod[idx]
+}
+
+pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
+  if !util.is_stdlib_path(path) {
+    return mod;
+  }
+  path = util.without_fern_ext(path);
+  let funcs: ast.FuncDecl[] = [];
+  for f in mod.funcs {
+    funcs = funcs.append(ast.FuncDecl { ...f, stdlib: path });
+  }
+  ast.Module { ...mod, funcs: funcs }
 }

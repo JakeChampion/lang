@@ -237,7 +237,7 @@ struct HlScope { names: string[], env: typeinfer.MEnv, fns: monofns.MFns, owner:
 
 function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
   let names = hl_append_str(hl_append_str(sc.names, ast.param_names(lam.params)), hl_collect_var_names(lam.body));
-  let pe = parser.me_env_from_params(lam.params);
+  let pe = typeinfer.me_env_from_params(lam.params);
   let env = typeinfer.MEnv { mnames: hl_append_str(sc.env.mnames, pe.mnames), mtypes: hl_append_str(sc.env.mtypes, pe.mtypes) };
   HlScope { ...sc, names: names, env: env }
 }
@@ -435,7 +435,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
     }
     let inner_encl = ast.param_names(new_params);
     inner_encl = hl_append_str(inner_encl, hl_collect_var_names(lam.body));
-    let inner = HlScope { ...sc, names: inner_encl, env: parser.me_env_from_params(new_params), owner: names[m] };
+    let inner = HlScope { ...sc, names: inner_encl, env: typeinfer.me_env_from_params(new_params), owner: names[m] };
     let (lifted_body, ir_hoisted) = hl_rewrite(lam.body, inner, acc);
     acc = ir_hoisted;
     for y in 0..members.len() {
@@ -633,7 +633,7 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     fn = box_captures(fn);
     let encl = ast.param_names(fn.params);
     encl = hl_append_str(encl, hl_collect_var_names(fn.body));
-    let env = parser.me_env_from_params(fn.params);
+    let env = typeinfer.me_env_from_params(fn.params);
     if fn.receiver_name.len() > 0 {
       env = env.ebind(fn.receiver_name, fn.receiver_type);
       encl = encl.append(fn.receiver_name);

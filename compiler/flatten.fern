@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./defaultargs";
 import "./typeinfer";
 import "./implmethods";
 import "./consttable";
@@ -400,7 +401,7 @@ pub function handler_serve_diags(entry: ast.Module, target: platforms.Target): u
   let Some(hi) = top_fn_index(entry, "handle") else {
     return [];
   };
-  if parser.std_qualifier(entry, "serve").len() > 0 || top_fn_index(entry, "serve__config").is_some() {
+  if ast.std_qualifier(entry, "serve").len() > 0 || top_fn_index(entry, "serve__config").is_some() {
     return [];
   }
   [util.Diag { code: "E001", message: "a top-level `handle` requires `std/serve`: add `import \"std/serve\";`", line: entry.funcs[hi].line, col: entry.funcs[hi].col, length: 0, related: [], fix: None }]
@@ -422,14 +423,14 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
   let init_index = top_fn_index(entry, "init");
   let init_kind = 0;
   let init_args: ast.Expr[] = [];
-  let qual = parser.std_qualifier(entry, "serve");
+  let qual = ast.std_qualifier(entry, "serve");
   if let Some(ii) = init_index {
     init_kind = parser.init_return_kind(entry.funcs[ii].ret_type, qual);
     if entry.funcs[ii].params.len() > 1 {
       return entry;
     }
     if entry.funcs[ii].params.len() == 1 {
-      if !parser.is_platform_param(entry.funcs[ii], 0, parser.std_qualifier(entry, "platform")) {
+      if !ast.is_platform_param(entry.funcs[ii], 0, ast.std_qualifier(entry, "platform")) {
         return entry;
       }
       let plat: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "__init_platform"), args: [], line: 0, col: 0, type_args: [], ty: "" });
@@ -914,7 +915,7 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   let ast.ExprIdent(id) = fa.obj else {
     return None;
   };
-  if c.args.len() == 0 || parser.is_named_marker(c.args[0]) || ctx.locals.has(id.name) || !is_in(id.name, ctx.modnames) {
+  if c.args.len() == 0 || defaultargs.is_named_marker(c.args[0]) || ctx.locals.has(id.name) || !is_in(id.name, ctx.modnames) {
     return None;
   }
   if !ctx.paths.methods.has(util.mangled(resolve_prefix(id.name, ctx), fa.field)) {

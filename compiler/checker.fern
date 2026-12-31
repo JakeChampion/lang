@@ -7731,7 +7731,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
   if !is_method && name == "share_unchecked" && c.args.len() == 1 {
     return check_expr(c.args[0], s);
   }
-  if !is_method && parser.is_send_builtin(name) && c.args.len() == 1 {
+  if !is_method && is_send_builtin(name) && c.args.len() == 1 {
     return send_builtin_type(name, c, s);
   }
   if !is_method && (name == "print" || name == "eprint") && c.args.len() == 1 {
@@ -28260,10 +28260,10 @@ function handler_state_diags(mod: ast.Module): util.Diag[] {
   let returns_state = false;
   if init_idx >= 0 {
     let init_fd = mod.funcs[init_idx];
-    if init_fd.params.len() > 1 || init_fd.params.len() == 1 && !parser.is_platform_param(init_fd, 0, parser.std_qualifier(mod, "platform")) {
+    if init_fd.params.len() > 1 || init_fd.params.len() == 1 && !ast.is_platform_param(init_fd, 0, ast.std_qualifier(mod, "platform")) {
       return [dg_at("E075", "`init` takes " + util.i32_to_string(init_fd.params.len()) + " parameters; it takes none, or the platform alone", init_fd.line, init_fd.col)];
     }
-    let kind = parser.init_return_kind(init_fd.ret_type, parser.std_qualifier(mod, "serve"));
+    let kind = parser.init_return_kind(init_fd.ret_type, ast.std_qualifier(mod, "serve"));
     returns_state = kind == 1 || kind == 3;
   }
   let handle = mod.funcs[handle_idx];
@@ -28824,7 +28824,7 @@ function collect_decl_diags(mod: ast.Module): util.Diag[] {
   let array_symbols: string[] = [];
   for fd in mod.funcs {
     decl_names = decl_names.append(redecl_key(fd));
-    let symbol = parser.array_method_symbol(fd);
+    let symbol = typeinfer.array_method_symbol(fd);
     if symbol.len() > 0 {
       array_symbols = array_symbols.append(symbol);
     }
@@ -68927,4 +68927,9 @@ function is_tuple_elem_local(name: string): bool {
 
 function const_arg_fits(spelling: string): bool {
   spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647
+}
+
+// The three send builtins take one argument and type it from the site.
+pub function is_send_builtin(name: string): bool {
+  name == "__send_copy" || name == "__send_adopt" || name == "__send_root" || name == "__send_release"
 }
