@@ -2633,7 +2633,7 @@ const MEMO_LIMIT: i32 = 4096;
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral, AskReadSettles }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2647,6 +2647,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskOpenShape => 7,
     AskLiteralBound => 8,
     AskNoLiteral => 9,
+    AskReadSettles => 10,
   }
 }
 
@@ -9818,11 +9819,23 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   args
 }
 
+// integer_local_field is local_literal_composite for a field value, which can
+// also be a local that holds such a composite, such as `v` after `let v = [1]`.
+function integer_local_field(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprIdent(id) = e {
+    let Some(held) = s.lit_values.find(id.name) else {
+      return false;
+    };
+    return composite_parts(held.init).len() > 0 && !holds_float_type(s.lookup(id.name));
+  }
+  local_literal_composite(e, s)
+}
+
 // field_tier is literal_tier for a field of a struct literal that has a later
 // field of the type beside. A composite that holds an integer literal local is
 // an integer literal beside a float.
 function field_tier(e: ast.Expr, beside: typeinfo.Type, s: Scope): i32 {
-  if holds_float_type(beside) && local_literal_composite(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
+  if holds_float_type(beside) && integer_local_field(e, s) { INT_LITERAL_TIER } else { literal_tier(e, s) }
 }
 
 // composite_fields_join is the type that the tuples or structs in the fields
@@ -9839,9 +9852,15 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
     }
   }
   let mixed = types.any((t: typeinfo.Type) => !type_eq(t, types[0]));
-  // An integer literal local in a field does not become a float.
-  if !mixed || values.any((v: ast.Expr) => local_literal_composite(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => typeinfo.is_tuple(t) && typeinfo.is_tuple(types[0]) || same_struct(t, types[0])) {
+  if !mixed || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => typeinfo.is_tuple(t) && typeinfo.is_tuple(types[0]) || same_struct(t, types[0])) {
     return t_unknown("the fields do not join");
+  }
+  // An integer literal local in a field does not become a float.
+  for i in 0..values.len() {
+    let have = settled_literal_parts(types[i]);
+    if integer_local_field(values[i], s) && types.any((t: typeinfo.Type) => floats_over_ints(have, settled_literal_parts(t))) {
+      return t_unknown("the fields do not join");
+    }
   }
   let ast.ExprArray(fields) = astbuild.e_array_at(values, sl.line, sl.col) else {
     return t_unknown("the fields do not join");
@@ -17355,6 +17374,19 @@ function reads_int_local(e: ast.Expr, s: Scope): bool {
   unsettled_tree(e, util.name_index(names)) && !unsettled_tree(e, util.name_index([]))
 }
 
+// variant_payload_parts gives the payloads of the constructor call c whose
+// types are type arguments of the enum to, each with its type there.
+function variant_payload_parts(c: ast.ExprCall, to: typeinfo.TypeUnion, s: Scope): VbStore[] {
+  let parts: VbStore[] = [];
+  for k in 0..c.args.len() {
+    let slot = ctor_payload_slot(s, to.name, ctor_variant_name(c), k);
+    if slot >= 0 && slot < to.args.len() {
+      parts = parts.append(VbStore { e: c.args[k], t: to.args[slot] });
+    }
+  }
+  parts
+}
+
 // local_float_clash gives the E043 of each field of a struct literal in e
 // that reads an integer literal local where the sibling type `to` has a float.
 // It gives nothing when another part of e does not yield to `to`.
@@ -17369,12 +17401,7 @@ function local_float_clash(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, 
       if ast.is_value_block(c) || !constructor_destination(c, to, s) {
         return none;
       }
-      for k in 0..c.args.len() {
-        let slot = ctor_payload_slot(s, tu.name, ctor_variant_name(c), k);
-        if slot >= 0 && slot < tu.args.len() {
-          parts = parts.append(VbStore { e: c.args[k], t: tu.args[slot] });
-        }
-      }
+      parts = variant_payload_parts(c, tu, s);
     }
   } else {
     parts = ctor_payload_parts(e, to);
@@ -20087,8 +20114,6 @@ function local_literal_composite(e: ast.Expr, s: Scope): bool {
   parts.any(local) && parts.all((part: ast.Expr): bool => local(part) || int_literal_side(part, s) || literal_only(part))
 }
 
-// composite_parts has the parts of a tuple, array or struct literal whose
-// type no source writes. It is empty for each other value.
 // local_literal_value is true for a value block, or a read of a composite
 // literal, that yields integer literals and reads of integer literal locals.
 // A local alone, such as `x + 1`, is not one.
@@ -20105,6 +20130,8 @@ function local_literal_value(e: ast.Expr, s: Scope): bool {
   lit_field_or_index(v) && reads_local_part(v, s)
 }
 
+// composite_parts has the parts of a tuple, array or struct literal whose
+// type no source writes. It is empty for each other value.
 function composite_parts(e: ast.Expr): ast.Expr[] {
   if let ast.ExprTuple(t) = e {
     return t.elements;
@@ -25899,7 +25926,18 @@ function lit_read_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 
 function lit_read_composite(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   let (read, obj, obj_want) = lit_read_base(e, want, s);
-  read && (settles_to(obj, obj_want, s) && struct_lit_fields_settle(obj, obj_want, s) || lit_read_composite(obj, obj_want, s))
+  if !read {
+    return false;
+  }
+  // The memo makes the time of a nest of reads not exponential in its depth.
+  let key = ast.ExprCall { callee: e, args: [], line: ast.expr_line(e), col: ast.expr_col(e), type_args: [], ty: "" };
+  let (known, _, kept, _) = memo_read(s, AskReadSettles, key, want);
+  if known {
+    return kept;
+  }
+  let settles = settles_to(obj, obj_want, s) && struct_lit_fields_settle(obj, obj_want, s) || lit_read_composite(obj, obj_want, s);
+  memo_keep(s, AskReadSettles, key, want, want, settles, false);
+  settles
 }
 
 // struct_lit_fields_settle is false when e is, or holds in an array or a
@@ -66696,6 +66734,7 @@ function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (t
     if es.len() == 0 {
       continue;
     }
+    let start = lit_values_first(es, out);
     let (first, next, found) = lit_composite_local(es[0], s, out);
     out = next;
     let int_local = lit_int_local(first, out);
@@ -66712,7 +66751,11 @@ function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (t
         float = true;
         float_part = ty;
       }
-      out = lit_type_link(first, ty, more);
+      let (linked, joined) = lit_link_values(first, ty, start, more);
+      if lit_id(first) < 0 && !joined {
+        return (whole, st, false);
+      }
+      out = linked;
       first = lit_bound_args(first, ty);
       found = found || f2;
     }
@@ -67623,6 +67666,10 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
     } else if sig.type_params.len() > 0 {
       dest = [];
       largs = spread_struct_args(sl, sig, struct_lit_args(sl, sig, s), s);
+      let whole: ast.Expr[] = [ast.ExprStructLit(sl)];
+      for tp in sig.type_params {
+        out = lit_field_join(struct_param_exprs(sig, tp, whole, s), s, out);
+      }
     }
   }
   for i in 0..sl.field_values.len() {
@@ -67647,6 +67694,73 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
     out = lit_expr(base, s, out);
   }
   out
+}
+
+// lit_field_join gives the literal locals in the values es, which bind one
+// type parameter, the types at their places in the typed values.
+function lit_field_join(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  if !es.any((e: ast.Expr): bool => reads_lit_marker(e, s, st)) {
+    return st;
+  }
+  for i in 0..es.len() {
+    if holds_typed_part(es[i], s) {
+      let want = check_expr(es[i], s);
+      for j in 0..es.len() {
+        if j != i {
+          st = lit_part_join(es[j], want, s, st);
+        }
+      }
+    }
+  }
+  st
+}
+
+// reads_lit_marker is true when a part of the literal e, at any depth, reads
+// an open literal local.
+function reads_lit_marker(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let parts = composite_parts(e);
+  if parts.len() > 0 {
+    return parts.any((part: ast.Expr): bool => reads_lit_marker(part, s, st));
+  }
+  holds_lit_marker(check_expr(e, s)) || lit_tree_at(e, s, st).1.len() > 0
+}
+
+// lit_part_join gives each literal local in the value e the type at its place
+// in want. The literals beside it stay open.
+function lit_part_join(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if !reads_lit_marker(e, s, st) {
+    return st;
+  }
+  if let ast.ExprStructLit(sl) = e {
+    if let typeinfo.TypeStruct(ws) = want {
+      if let Some(sig) = s.literal_struct(sl) {
+        for i in 0..sl.field_names.len() {
+          let fi = util.index_of_str(sig.field_names, sl.field_names[i]);
+          if fi >= 0 {
+            st = lit_part_join(sl.field_values[i], lit_field_type(sig, fi, ws.args, s), s, st);
+          }
+        }
+      }
+    }
+    return st;
+  }
+  let parts = ctor_payload_parts(e, want);
+  if let ast.ExprCall(c) = e {
+    // The leaves of a value block have a scope of their own.
+    parts = [];
+    if let typeinfo.TypeUnion(wu) = want {
+      if variant_value(e) {
+        parts = variant_payload_parts(c, wu, s);
+      }
+    }
+  }
+  if parts.len() > 0 {
+    for part in parts {
+      st = lit_part_join(part.e, part.t, s, st);
+    }
+    return st;
+  }
+  if settled_type(want) { lit_join_demand(e, want, s, st) } else { st }
 }
 
 // lit_walk_read walks the value that a field or an index reads. Its
