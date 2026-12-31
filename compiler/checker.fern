@@ -56540,7 +56540,12 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
   if !found {
     return (none, st, false, no_names, no_types);
   }
-  (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true, bn, bt)
+  let result = type_from_ref_subst(ret, bn, bt, s.type_names());
+  // A call over a type limit has no literal local: check_expr has the E106.
+  if type_too_large(bounded_type(result)) {
+    return (none, st, false, no_names, no_types);
+  }
+  (result, out, true, bn, bt)
 }
 
 // lit_whole_bind is the marked type of the arguments of c that bind tp as a

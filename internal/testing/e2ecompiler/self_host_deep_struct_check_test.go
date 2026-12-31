@@ -111,3 +111,27 @@ func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
 		})
 	}
 }
+
+// The literal pass gives a call the type limits of its type. Each call here
+// has a result of two times the size of its argument. Depth 17 took 1.5
+// seconds, and each level more took twice the time and the memory.
+func TestSelfHostCheckOfNestedDoublingCallsIsFast(t *testing.T) {
+	const depth = 22
+	nest := strings.Repeat("dup(", depth) + "1" + strings.Repeat(")", depth)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	body := "function dup[T](x: T): (T, T) { (x, x) }\nfunction main(): i32 {\n  let x = " + nest + ";\n  0\n}\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	start := time.Now()
+	out, _ := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the check took %v", took)
+	}
+	// The eleventh call from the literal is the first one over the limit.
+	want := ":3:54: error[E106]: type has more than 4096 parts"
+	if !strings.Contains(string(out), want) {
+		t.Errorf("want %q, got:\n%s", want, out)
+	}
+}
