@@ -30,10 +30,13 @@ The decoders of JPEG, JPEG XL, PNG, WebP and GIF are in the standard library, in
 Fern. A worker of `std/worker` reads a file and makes its small picture, so
 the grid moves while the pictures arrive. A JPEG decodes at one half, one
 quarter or one eighth of its size, and the app turns it to its EXIF
-orientation. A JPEG XL file with losses has the means of its blocks of 8 by 8
+orientation.
+
+A JPEG XL file with losses has the means of its blocks of 8 by 8
 pixels, and most small pictures come from these. A JPEG XL file with more
-than 20 million pixels shows only its means on the whole screen. Its photos
-show only on a phone whose MediaStore knows the type `image/jxl`.
+than 20 million pixels shows only its means on the whole screen. The list
+of the app comes from the MediaStore of the phone. So a JPEG XL file shows only
+if the MediaStore knows the type `image/jxl`.
 
 A worker cannot call Android. Thus the program asks Android for the pictures
 of the other formats on the loop thread, one for each turn of the loop. HEIC

@@ -434,7 +434,7 @@ function test_jpeg_xl(): test.TestOutcome {
     None => "none",
   };
   let got = [of(picture.square(file, 6), 5, 0), of(picture.square(file, 40), 1, 38), of(picture.whole(file, 10000), 60, 2), of(picture.whole(file.take(60), 10000), 0, 0)];
-  test.assert_eq(got.join(", "), "")
+  test.assert_eq(got.join(", "), "6x6 3 0, 40x40 0 3, 64x48 3 0, none")
 }
 
 // With PHOTOS_ICON set to a path, the test writes the icon there as a PNG

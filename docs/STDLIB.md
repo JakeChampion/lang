@@ -259,6 +259,7 @@ It reads lossless and lossy pictures, JPEG files in JPEG XL, layers, patches, sp
 It changes the colours of a different space, or of a profile with a matrix, to sRGB. A picture with a high range of brightness keeps its usual colours, and only its bright light gets darker.
 
 Of an animation, it gives the first picture. `size_of(file)` gives the size from the start of the file.
+`decode_small(file, max_pixels)` reads only the means of the blocks of 8 by 8 pixels, when the file has them, for a small picture.
 `encode_rgb8` and `encode_rgba8` write a lossless file.
 
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
