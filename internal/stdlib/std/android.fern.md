@@ -299,7 +299,18 @@ An app adds a descriptor of its own with `watch`, such as a socket that does not
 
 ```fern
 <<events>>=
-pub struct Window { ptr: usize }
+pub opaque struct Window { ptr: usize }
+
+// A `Window` from the ANativeWindow pointer `ptr`. The caller makes sure
+// that `ptr` is a live ANativeWindow, or 0.
+pub unsafe function window_from_raw(ptr: usize): Window {
+  Window { ptr: ptr }
+}
+
+// The ANativeWindow pointer, for a call of the system.
+pub function (w: Window) raw(): usize {
+  w.ptr
+}
 
 pub enum Event {
   Start,

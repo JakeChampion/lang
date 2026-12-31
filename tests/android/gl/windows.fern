@@ -37,7 +37,7 @@ function mock_framebuffers(): i32;
 function mock_viewport(): i32;
 
 function window(width: i32): android.Window {
-  android.Window { ptr: width as usize }
+  unsafe { android.window_from_raw(width as usize) }
 }
 
 // One frame of `c` goes to its surface, with the viewport of its size.

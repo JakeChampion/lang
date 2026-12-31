@@ -138,7 +138,7 @@ pub function attached(at: Cell[Screen], window: usize): Option[Gpu] {
     return s.gpu;
   }
   closed(at);
-  let Some(c) = gl.open(android.Window { ptr: window }) else {
+  let Some(c) = gl.open(unsafe { android.window_from_raw(window) }) else {
     log.warn("remote: no OpenGL ES 2, so the app draws with the CPU");
     at.set(Screen { gpu: None, window: 0 as usize, off: true });
     return None;

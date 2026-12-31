@@ -374,13 +374,13 @@ function step(own s: App, e: android.Event): App {
 function event(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowResized(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
@@ -673,7 +673,7 @@ function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  let w: android.Window = android.Window { ptr: s.window };
+  let w: android.Window = unsafe { android.window_from_raw(s.window) };
   (w.width(), w.height())
 }
 
@@ -1366,7 +1366,7 @@ function draw(s: App): App {
   if key == s.drawn {
     return s;
   }
-  let w: android.Window = android.Window { ptr: s.window };
+  let w: android.Window = unsafe { android.window_from_raw(s.window) };
   let f: android.Frame = w.lock();
   if f.width == 0 {
     return s;

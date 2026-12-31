@@ -491,15 +491,15 @@ pub function open_offscreen(width: i32, height: i32): Option[Canvas] {
 // the window takes no surface, the canvas comes back detached.
 pub function (c: Canvas) attach(w: android.Window): Canvas {
   let off = c.detach();
-  let set = c_window_set_geometry(w.ptr, 0, 0, visual_format(off.display, off.config));
-  let surface = egl_create_surface(off.display, off.config, w.ptr, 0 as usize);
+  let set = c_window_set_geometry(w.raw(), 0, 0, visual_format(off.display, off.config));
+  let surface = egl_create_surface(off.display, off.config, w.raw(), 0 as usize);
   let on = off.bind(surface, w.width(), w.height());
   if on.attached() {
     let interval = egl_swap_interval(on.display, 1);
     if on.frame_times != 0 as usize {
       let timed = egl_surface_attrib(on.display, on.surface, EGL_TIMESTAMPS_ANDROID, 1);
     }
-    return Canvas { ...on, window: w.ptr };
+    return Canvas { ...on, window: w.raw() };
   }
   on
 }

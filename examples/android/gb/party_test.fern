@@ -102,7 +102,7 @@ function tap_row(own s: control.App, k: i32): control.App {
 // two persons.
 function phone(l: Log, name: string): control.App {
   let s = at(control.new(fake(l, name), "/data"), android.Start);
-  s = at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  s = at(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   s = at(tap_row(s, 1), android.Vsync(1i64));
   s = at(at(s, android.Key(4, 0)), android.Key(4, 1));
   tap_row(s, 2)

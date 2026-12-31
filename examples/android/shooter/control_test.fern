@@ -78,7 +78,7 @@ function at(s: control.App, e: android.Event): control.App {
 // The app after its window shows.
 function shown(f: draw.Frame, l: Log): control.App {
   let s = at(control.new(fake(f, l), "/data"), android.Start);
-  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
+  at(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 function tap(s: control.App, x: i32, y: i32): control.App {
@@ -286,7 +286,7 @@ function test_no_window(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("");
-  let s = at(in_play(f, l), android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let s = at(in_play(f, l), android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let posted = l.posted.get();
   let asked = l.asked.get();
   let t = drag(frames(s, 20, 3), 300, 900, 100, 0);

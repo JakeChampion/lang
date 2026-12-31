@@ -35,12 +35,12 @@ function write_text(path: string, text: string): () {
 }
 
 function window_size(window: usize): (i32, i32) {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   w.lock()
 }
 

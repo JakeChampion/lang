@@ -173,7 +173,7 @@ function at(s: control.App, e: android.Event): control.App {
 // The app after its window shows.
 function shown(f: draw.Frame, l: Log): control.App {
   let s = at(control.new(fake(f, l), "/data"), android.Start);
-  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
+  at(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 function tap(s: control.App, x: i32, y: i32): control.App {
@@ -783,7 +783,7 @@ function test_wide_window(): test.TestOutcome {
   got += s.page.to_string() + " ";
   // The window turns: the page stays.
   l.wide.set(false);
-  s = at(s, android.WindowResized(android.Window { ptr: 1 as usize }));
+  s = at(s, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }));
   defer free_machine(s);
   test.assert_eq(got + tap_on(s, ui.main_button(W, H)).page.to_string(), "1 16 true 2 0")
 }
@@ -892,7 +892,7 @@ function test_battery_on_stop(): test.TestOutcome {
   defer free_machine(s);
   s = at(at(s, android.Pause), android.Stop);
   let before = l.posted.get();
-  s = at(s, android.WindowRedraw(android.Window { ptr: 1 as usize }));
+  s = at(s, android.WindowRedraw(unsafe { android.window_from_raw(1 as usize) }));
   test.assert_eq(file(l, "/data/SAVER.sav").len().to_string() + " " + s.shown.to_string() + " " + (l.posted.get() - before).to_string() + " " + s.touched.to_string(), "8192 false 0 0")
 }
 
@@ -1247,7 +1247,7 @@ function test_given(): test.TestOutcome {
   let l = new_log();
   let s = at(control.new(fake(f, l), "/data"), android.Start);
   s = at(control.imported(control.App { ...s, dirty: true }, "My Game (v2.1).gba", saving_rom()), android.Tick);
-  s = frames(at(s, android.WindowCreated(android.Window { ptr: 1 as usize })), 0, 3);
+  s = frames(at(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), 0, 3);
   let got = s.page.to_string() + " " + s.name + " " + (l.posted.get() > 0).to_string() + " ";
   s = at(control.refused(control.App { ...s, dirty: true }, "No."), android.Tick);
   defer free_machine(s);

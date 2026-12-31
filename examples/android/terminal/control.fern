@@ -424,10 +424,10 @@ function input_step(own a: App, e: android.Event): App {
 pub function step(own a: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
-      return drawn(laid_out(App { ...a, window: w.ptr }));
+      return drawn(laid_out(App { ...a, window: w.raw() }));
     },
     android.WindowResized(w) => {
-      return drawn(laid_out(App { ...a, window: w.ptr }));
+      return drawn(laid_out(App { ...a, window: w.raw() }));
     },
     android.WindowRedraw(_) => {
       return drawn(a);

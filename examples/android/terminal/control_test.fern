@@ -117,7 +117,7 @@ function started(script: string): Run {
   let pressed = cell_new(Pressed { meta: 0, typed: 0 });
   let window = cell_new(Size { w: W, h: H });
   let app = control.new(fake(log, f, script, pressed, window), painter());
-  Run { app: control.step(app, android.WindowCreated(android.Window { ptr: 1 as usize })), log: log, frame: f, pressed: pressed, window: window }
+  Run { app: control.step(app, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log: log, frame: f, pressed: pressed, window: window }
 }
 
 function after(own r: Run, e: android.Event): Run {
@@ -509,7 +509,7 @@ function test_a_key_with_ctrl(): test.TestOutcome {
 function test_a_window_of_a_new_size(): test.TestOutcome {
   let r = started("read x; sleep 30");
   r.window.set(Size { w: W / 2, h: H / 2 });
-  r = after(r, android.WindowResized(android.Window { ptr: 1 as usize }));
+  r = after(r, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }));
   let (rows, cols) = r.app.painter.size(W / 2, H / 2);
   let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
   let picture = if let Some(f) = r.app.picture { (f.width, f.height) } else { (0, 0) };
@@ -527,7 +527,7 @@ function test_a_window_of_a_new_size(): test.TestOutcome {
 function test_a_redraw(): test.TestOutcome {
   let r = started("read x; sleep 30");
   let before = count(r.log, "post");
-  r = after(r, android.WindowRedraw(android.Window { ptr: 1 as usize }));
+  r = after(r, android.WindowRedraw(unsafe { android.window_from_raw(1 as usize) }));
   let shown = count(r.log, "post");
   let status = closed(r, "redraw");
   all_of([same("one more frame", shown, before + 1), same("the status", status, 129)])
@@ -537,7 +537,7 @@ function test_a_redraw(): test.TestOutcome {
 // that the program wrote in that time.
 function test_a_window_that_is_gone(): test.TestOutcome {
   let r = started("read x; echo 12345; read y; sleep 30");
-  r = after(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  r = after(r, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let before = count(r.log, "post");
   let frames = count(r.log, "frame");
   r = key(r, keys.ENTER, 0, 0);
@@ -545,7 +545,7 @@ function test_a_window_that_is_gone(): test.TestOutcome {
   let asked = count(r.log, "frame");
   r = after(r, android.Vsync(0i64));
   let gone = count(r.log, "post");
-  r = after(r, android.WindowCreated(android.Window { ptr: 2 as usize }));
+  r = after(r, android.WindowCreated(unsafe { android.window_from_raw(2 as usize) }));
   let again = count(r.log, "post");
   let ch = r.app.painter.m.ch;
   let text = ink(r, 0, ch, W, ch);
@@ -586,7 +586,7 @@ function test_a_program_that_does_not_start(): test.TestOutcome {
     ...fake(log, f, "", pressed, window),
     open: (rows: i32, cols: i32): Result[session.Session, IoError] => session.open("/no/such/program", [], rows, cols, 100),
   };
-  let app = control.step(control.new(dev, painter()), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let app = control.step(control.new(dev, painter()), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   let r = Run { app: app, log: log, frame: f, pressed: pressed, window: window };
   let finished = count(r.log, "finish");
   let status = closed(r, "none");

@@ -41,13 +41,13 @@ function step(s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
       log.info("stopwatch: window " + w.width().to_string() + "x" + w.height().to_string());
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowResized(w) => {
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
@@ -89,7 +89,7 @@ function draw(s: App): App {
   if s.window == 0 as usize {
     return s;
   }
-  let w: android.Window = android.Window { ptr: s.window };
+  let w: android.Window = unsafe { android.window_from_raw(s.window) };
   let f: android.Frame = w.lock();
   if f.width == 0 {
     return s;

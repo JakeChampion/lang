@@ -102,15 +102,15 @@ function event(own s: App, e: android.Event): App {
       return stopped(s);
     },
     android.WindowCreated(w) => {
-      log_window(s, w.ptr);
-      return placed(App { ...s, window: w.ptr, drawn: "" });
+      log_window(s, w.raw());
+      return placed(App { ...s, window: w.raw(), drawn: "" });
     },
     android.WindowResized(w) => {
-      log_window(s, w.ptr);
-      return placed(App { ...s, window: w.ptr, drawn: "" });
+      log_window(s, w.raw());
+      return placed(App { ...s, window: w.raw(), drawn: "" });
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, drawn: "" };
+      return App { ...s, window: w.raw(), drawn: "" };
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };

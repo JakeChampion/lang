@@ -141,13 +141,13 @@ function loaded(own s: App): App {
 function window_event(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
-      return fitted(App { ...s, window: w.ptr });
+      return fitted(App { ...s, window: w.raw() });
     },
     android.WindowResized(w) => {
-      return fitted(App { ...s, window: w.ptr });
+      return fitted(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, dirty: true };
+      return App { ...s, window: w.raw(), dirty: true };
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };

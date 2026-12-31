@@ -455,7 +455,7 @@ function settle(own s: control.App, log: Log, now: i64, f: draw.Frame): control.
 // The app after its window shows at time 0, with no files and no extras.
 function shown(log: Log, f: draw.Frame, server: string, token: string): control.App {
   let s = at(control.new(fake(log, 0i64, f), "/data", server, token, ""), log, 0i64, f, android.Start);
-  settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f)
+  settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f)
 }
 
 function centre(n: scene.Node): (i32, i32) {
@@ -690,7 +690,7 @@ function test_music_media_controls(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "601"), log, 0i64, f, android.Start);
-  let t = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let t = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let ready = settle(at(t, log, 100i64, f, android.Posted(19, 0 as usize)), log, 100i64, f);
   if !has_call(log, "play https://up.example:32400/library/parts/61/file.m4a") || !has_call(log, "media Song by Band on Album playing=true") {
     return test.fail("the track did not reach the media controls: " + log.calls.get().join(" | "));
@@ -1327,7 +1327,7 @@ function test_artist_plays_all(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "702"), log, 0i64, f, android.Start);
-  let artist = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let artist = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   if !has_url(log, "/library/metadata/702/allLeaves") || last_part(log) != "71" || artist.play.queue.len() != 2 || artist.error != "" {
     return test.fail("the artist did not play all of its tracks: " + artist.error + " " + log.calls.get().join(" | "));
   }
@@ -1342,7 +1342,7 @@ function test_back_keeps_music(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "701"), log, 0i64, f, android.Start);
-  let album = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let album = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let one = settle(at(tap(album, log, 100i64, f, "play"), log, 150i64, f, android.Posted(19, 0 as usize)), log, 150i64, f);
   let stops = count_calls(log, "stop");
   let away = settle(at(at(one, log, 200i64, f, android.Key(4, 0)), log, 200i64, f, android.Key(4, 1)), log, 200i64, f);
@@ -1372,7 +1372,7 @@ function test_album_queue_repeat_and_sleep(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "701"), log, 0i64, f, android.Start);
-  let album = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let album = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let one = settle(at(tap(album, log, 100i64, f, "play"), log, 150i64, f, android.Posted(19, 0 as usize)), log, 150i64, f);
   if last_part(log) != "71" || one.play.queue.len() != 2 {
     return test.fail("the album did not start at its first track: " + log.calls.get().join(" | "));
@@ -1772,7 +1772,7 @@ function test_gapless_album(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "701"), log, 0i64, f, android.Start);
-  let album = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let album = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let one = settle(at(tap(album, log, 100i64, f, "play"), log, 150i64, f, android.Posted(19, 0 as usize)), log, 150i64, f);
   if log.calls.get().filter((c: string): bool => c.starts_with("next ") && c.contains("/library/parts/72/")).len() != 1 || one.play.next.key != "712" {
     return test.fail("the second player did not prepare the next track: " + log.calls.get().join(" | "));
@@ -2200,7 +2200,7 @@ function test_language_picks_the_tracks(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "504"), log, 0i64, f, android.Start);
-  let t = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let t = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let ready = settle(at(t, log, 100i64, f, android.Posted(19, 0 as usize)), log, 100i64, f);
   if !has_call(log, "play https://up.example:32400/library/parts/14/file.mkv") || has_url(log, "PUT ") {
     return test.fail("the file did not play as it is: " + log.urls.get().join(" | "));
@@ -2229,7 +2229,7 @@ function test_language_holds_a_transcode(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "504"), log, 0i64, f, android.Start);
-  let t = at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let t = at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   let waited = false;
   for i in 0..30 {
     t = at(t, log, 0i64, f, android.Tick);
@@ -2279,7 +2279,7 @@ function test_image_subtitles(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "505"), log, 0i64, f, android.Start);
-  let t = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let t = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let ready = settle(at(t, log, 100i64, f, android.Posted(19, 0 as usize)), log, 100i64, f);
   if !has_call(log, "play https://up.example:32400/library/parts/15/file.mkv") || !has_call(log, "text 0") {
     return test.fail("the file did not play as it is with its PGS track: " + log.calls.get().join(" | "));
@@ -2300,7 +2300,7 @@ function test_subtitle_delay(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "504"), log, 0i64, f, android.Start);
-  let t = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let t = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   let ready = settle(at(t, log, 100i64, f, android.Posted(19, 0 as usize)), log, 100i64, f);
   let sheet = tap(tap(ready, log, 200i64, f, "overlay"), log, 300i64, f, "tracks");
   if !says(sheet, "Delay +0.0 s") {
@@ -2407,7 +2407,7 @@ function test_link_plays_an_item(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let s = at(control.new(fake(log, 0i64, f), "/data", "https://up.example:32400", "srv", "501"), log, 0i64, f, android.Start);
-  let t = settle(at(s, log, 0i64, f, android.WindowCreated(android.Window { ptr: 1 as usize })), log, 0i64, f);
+  let t = settle(at(s, log, 0i64, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), log, 0i64, f);
   if !has_call(log, "play https://up.example:32400/library/parts/11/file.mp4") {
     return test.fail("the link did not play the item: " + log.calls.get().join(" | "));
   }
