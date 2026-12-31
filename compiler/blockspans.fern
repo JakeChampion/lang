@@ -4,10 +4,14 @@ import "./lexer";
 // and col.
 pub struct MatchSpan { line: i32, col: i32, close: i32 }
 
+// close is the line of the `)` that closes the parameter list of the
+// `function` at line and col.
+pub struct ParamSpan { line: i32, col: i32, close: i32 }
+
 // else_of[i] is the span whose `}` comes just before `else` and span i, or -1.
 // heads and commas give the column of the first token and of the first comma
-// on each line, or 0.
-pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[], matches: MatchSpan[] }
+// on each line, or 0. params is in the order of the source.
+pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[], matches: MatchSpan[], params: ParamSpan[] }
 
 // A construct whose "{" comes later. at is its token, and nest is the number
 // of open brackets and braces around it. An if is there only in the head of
@@ -153,7 +157,53 @@ pub function block_spans(toks: lexer.Token[]): BlockSpans {
     }
   }
   let (heads, commas) = line_columns(toks);
-  BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches }
+  BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches, params: param_spans(toks) }
+}
+
+function param_spans(toks: lexer.Token[]): ParamSpan[] {
+  let out: ParamSpan[] = [];
+  for i in 0..toks.len() {
+    if keyword_name(toks[i]) == "function" {
+      let close = bracket_close(toks, param_list_open(toks, i + 1));
+      if close > 0 {
+        let (line, col) = token_place(toks[i]);
+        out = out.append(ParamSpan { line: line, col: col, close: token_line(toks[close]) });
+      }
+    }
+  }
+  out
+}
+
+// The index of the `(` that opens the parameter list of the function whose
+// head continues at token `i`, or 0. A receiver in parentheses, the name and
+// the type parameters come before the list.
+function param_list_open(toks: lexer.Token[], i: i32): i32 {
+  let name = if token_text(toks, i) == "(" { bracket_close(toks, i) + 1 } else { i };
+  let after = name + 1;
+  let open = if token_text(toks, after) == "[" { bracket_close(toks, after) + 1 } else { after };
+  if token_text(toks, open) == "(" { open } else { 0 }
+}
+
+// The index of the bracket that closes the bracket at token `open`, or 0.
+function bracket_close(toks: lexer.Token[], open: i32): i32 {
+  if open <= 0 {
+    return 0;
+  }
+  let nest = 0;
+  for i in open..toks.len() {
+    nest += bracket_step(token_text(toks, i));
+    if nest == 0 {
+      return i;
+    }
+  }
+  0
+}
+
+function bracket_step(text: string): i32 {
+  if text == "(" || text == "[" || text == "{" {
+    return 1;
+  }
+  if text == ")" || text == "]" || text == "}" { -1 } else { 0 }
 }
 
 function line_columns(toks: lexer.Token[]): (i32[], i32[]) {

@@ -45,6 +45,7 @@ a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
 a_called_lambda_makes_an_enum_value                  0
 a_cast_follows_its_float_literal_local               0
 a_cell_has_the_methods_of_its_impls 0
+a_cell_holds_an_array_of_each_number_type            0
 a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
@@ -614,6 +615,7 @@ boolean_logic                                        0
 boolean_scalar_dispatch                              0
 borrowed_local_loans                                 0
 both_arms_read_p                                     0
+bound_finds_each_impl_of_one_trait                   0
 bound_generic_parameter_takes_a_string_literal       0
 bounded_array_method_extra_type_param                0
 break_continue                                       0
@@ -1195,6 +1197,7 @@ match_some                                           0
 match_struct_pattern                                 0
 match_taken_payload_is_a_fresh_local                 0
 match_wildcard                                       0
+method_call_selects_the_impl_by_its_arguments        0
 method_callback_captured_argument                    0
 method_from_nearest_module                           0
 method_type_arg_names_the_method                     0

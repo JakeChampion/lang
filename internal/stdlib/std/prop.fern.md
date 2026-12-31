@@ -130,8 +130,7 @@ function (s: Source) random_up_to(max: u64): u64 {
 
 /// The next choice: a number from 0 to `max`. Zero must give the simplest value.
 pub function (s: Source) choose(max: u64): u64 {
-  let taken = s.taken.get();
-  let at = taken.len();
+  let at = s.taken.get().len();
   if at >= MAX_CHOICES {
     s.refused.set(true);
     return 0 as u64;
@@ -140,7 +139,7 @@ pub function (s: Source) choose(max: u64): u64 {
     Some(choices) => if at < choices.len() { choices[at].min(max) } else { 0 as u64 },
     None => s.random_up_to(max),
   };
-  s.taken.set(taken.append(word));
+  s.taken.set(s.taken.get().append(word));
   word
 }
 

@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/string";
 import "./ast";
+import "./astbuild";
 import "./astwalk";
 import "./util";
 import "core/cmp";
@@ -206,10 +207,10 @@ const ASSET_ALL_BYTES: string = "__fern_assets_bytes";
 
 pub struct Folded { module: ast.Module, errs: util.Diag[] }
 
-struct FoldAcc { assets: Assets, errs: util.Diag[] }
+struct FoldAcc { assets: Assets, errs: util.Diag[], in_const: bool }
 
 pub function fold_assets(mod: ast.Module, assets: Assets): Folded {
-  let acc = FoldAcc { assets: assets, errs: [] };
+  let acc = FoldAcc { assets: assets, errs: [], in_const: false };
   let named = util.name_index([ASSET_ALL, ASSET_ALL_BYTES, ASSET_ONE, ASSET_ONE_BYTES]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
@@ -217,7 +218,7 @@ pub function fold_assets(mod: ast.Module, assets: Assets): Folded {
       funcs = funcs.append(fd);
       continue;
     }
-    let (body, a2) = astwalk.map_stmts_where(fd.body, acc, fa_keep_stmt, fa_expr, ast.is_call);
+    let (body, a2) = astwalk.map_stmts_where(fd.body, FoldAcc { ...acc, in_const: fd.is_const }, fa_keep_stmt, fa_expr, ast.is_call);
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
@@ -345,5 +346,14 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
   if is_bytes_form(name) {
     elem_ty = "(string, u8[])";
   }
-  (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [], typed: true }), a, true)
+  let all = ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [], typed: true });
+  if elems.len() > 0 || a.in_const {
+    return (all, a, true);
+  }
+  // An array literal with no element takes the element type of its
+  // destination. A local with the declared type does not. The initializer of
+  // a const can hold no block, so the checker reads `typed` there.
+  let body = [astbuild.s_var_at("assets", elem_ty + "[]", all, c.line, c.col), astbuild.s_return_at(astbuild.e_ident_at("assets", c.line, c.col), c.line, c.col)];
+  let block = astbuild.e_lambda_at([], "", body, ast.BlockLambda, c.line, c.col, None, false);
+  (astbuild.e_call_at(block, [], c.line, c.col), a, true)
 }

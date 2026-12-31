@@ -472,15 +472,15 @@ function has_error(fs: Finding[]): bool {
   false
 }
 
-pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool }
+pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool, sources: Cell[SourceText[]] }
 
 pub function plain_style(): DiagStyle {
-  DiagStyle { color: false, ascii: true, terse: false, json: false }
+  DiagStyle { color: false, ascii: true, terse: false, json: false, sources: cell_new([]) }
 }
 
 function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle {
   if format != "full" {
-    return DiagStyle { color: false, ascii: true, terse: true, json: format == "json" };
+    return DiagStyle { color: false, ascii: true, terse: true, json: format == "json", sources: cell_new([]) };
   }
   let color = mode == "always";
   if mode == "auto" {
@@ -509,7 +509,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
       }
     }
   }
-  DiagStyle { color: color, ascii: ascii, terse: false, json: false }
+  DiagStyle { color: color, ascii: ascii, terse: false, json: false, sources: cell_new([]) }
 }
 
 function diag_format_from_env(): string {
@@ -569,29 +569,43 @@ function paint(st: DiagStyle, sgr: string, text: string): string {
   "\x1b[" + sgr + "m" + text + "\x1b[0m"
 }
 
-function source_line(path: string, n: i32): string {
+// SourceText is a source file that a diagnostic quotes, with the offset of the
+// start of each line. The text is empty when the file cannot be read.
+struct SourceText { path: string, src: string, starts: i32[] }
+
+function read_source_text(path: string): SourceText {
+  let src = read_file(path).unwrap_or("");
+  let starts = [0];
+  for i in 0..src.len() {
+    if src[i] == b'\n' {
+      starts = starts.append(i + 1);
+    }
+  }
+  SourceText { path: path, src: src, starts: starts }
+}
+
+// source_text reads the file at path one time for all the diagnostics of st.
+function source_text(st: DiagStyle, path: string): SourceText {
+  for text in st.sources.get() {
+    if text.path == path {
+      return text;
+    }
+  }
+  let text = read_source_text(path);
+  st.sources.set(st.sources.get().append(text));
+  text
+}
+
+function source_line(st: DiagStyle, path: string, n: i32): string {
   if path.len() == 0 || path == "<stdin>" || n <= 0 {
     return "";
   }
-  match read_file(path) {
-    Ok(src) => {
-      let cur = 1;
-      let start = 0;
-      for i in 0..=src.len() {
-        if i == src.len() || src[i] == b'\n' {
-          if cur == n {
-            return slice_unchecked(src, start, i).replace("\t", " ");
-          }
-          cur += 1;
-          start = i + 1;
-        }
-      }
-      return "";
-    },
-    Err(_) => {
-      return "";
-    }
+  let text = source_text(st, path);
+  if n > text.starts.len() {
+    return "";
   }
+  let end = if n < text.starts.len() { text.starts[n] - 1 } else { text.src.len() };
+  slice_unchecked(text.src, text.starts[n - 1], end).replace("\t", " ")
 }
 
 function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32): string {
@@ -599,7 +613,7 @@ function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, 
 }
 
 function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32, related: bool): string {
-  let text = source_line(path, line);
+  let text = source_line(st, path, line);
   if text.len() == 0 {
     return "";
   }
@@ -923,7 +937,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: pl
 
 pub function native_import_refusal(m: ast.Module, target: platforms.Target): string {
   for f in m.funcs {
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       let bad = c_import_refusal(f, m.structs, target);
       if bad.len() > 0 {
         return bad;
@@ -945,14 +959,14 @@ function reached_native_refusal(m: ast.Module, target: platforms.Target, shared:
     if is_callback(f) && !is_native_target(target) {
       return "@callback " + f.name + ": a callback needs a native target";
     }
-    if parser.is_c_library(f.import_iface) && !is_native_target(target) {
+    if platforms.is_c_library(f.import_iface) && !is_native_target(target) {
       return "@import " + f.name + ": -target " + platforms.name(target) + " cannot load the C library " + f.import_iface;
     }
     let other = !is_callback(f) && platforms.isa(target) != platforms.Wasm32Isa && f.import_iface.len() > 0;
-    if other && (!parser.is_c_library(f.import_iface) || darwin != parser.is_darwin_library(f.import_iface)) {
+    if other && (!platforms.is_c_library(f.import_iface) || darwin != platforms.is_darwin_library(f.import_iface)) {
       return "@import " + f.name + ": -target " + platforms.name(target) + " cannot import " + f.import_wit + " from " + f.import_iface + "; " + c_library_names(target);
     }
-    if parser.is_c_library(f.import_iface) && !shared && !darwin {
+    if platforms.is_c_library(f.import_iface) && !shared && !darwin {
       return "@import " + f.name + ": an executable for -target " + platforms.name(target) + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
     }
   }
@@ -1120,7 +1134,7 @@ function import_entries(merged: ast.Module, target: platforms.Target): string {
     if is_callback(f) {
       out += callback_entry(f, arm64);
     }
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       let got = got_label(f.name);
       let slot = "0";
       if target == platforms.Arm64DarwinTarget {
@@ -1143,7 +1157,7 @@ function import_entries(merged: ast.Module, target: platforms.Target): string {
 function so_imports(merged: ast.Module): elf.SoImports {
   let imp = elf.no_so_imports();
   for f in merged.funcs {
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       imp = elf.SoImports { libs: imp.libs.append(f.import_iface), syms: imp.syms.append(f.import_wit), slots: imp.slots.append(0), data: imp.data.append(f.import_form.data), weak: imp.weak.append(f.import_form.weak) };
     }
   }
@@ -1155,7 +1169,7 @@ function so_imports(merged: ast.Module): elf.SoImports {
 function darwin_imports(merged: ast.Module): arm64_native.MachoImports {
   let imp = arm64_native.macho_no_imports();
   for f in merged.funcs {
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       let ord = imp.dylibs.len();
       for k in 0..imp.dylibs.len() {
         if imp.dylibs[k] == f.import_iface {
@@ -1182,7 +1196,7 @@ function shared_environ_import(imp: elf.SoImports, slot: i32, target: platforms.
 function import_stub_names(merged: ast.Module): string[] {
   let out: string[] = [];
   for f in merged.funcs {
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       out = out.append(f.name);
     }
   }
@@ -1232,7 +1246,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
 
 function has_c_imports(m: ast.Module): bool {
   for f in m.funcs {
-    if parser.is_c_library(f.import_iface) {
+    if platforms.is_c_library(f.import_iface) {
       return true;
     }
   }
@@ -1250,7 +1264,7 @@ pub function native_imports(m: ast.Module, target: platforms.Target, shared: boo
   let to: string[] = [];
   for k in 0..m.funcs.len() {
     let f = m.funcs[k];
-    if !parser.is_c_library(f.import_iface) {
+    if !platforms.is_c_library(f.import_iface) {
       funcs = funcs.append(f);
     } else {
       let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target)));
@@ -4550,7 +4564,7 @@ function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: pl
       if root.len() > 0 && rm.shown == mpath {
         origin = ipath;
       }
-      let m = parser.with_stdlib_origin(parser.parse_module(lexer.tokenize_from(rm.src, util.line_base(files.len()) + 1)), origin);
+      let m = modloader.with_stdlib_origin(parser.parse_module(lexer.tokenize_from(rm.src, util.line_base(files.len()) + 1)), origin);
       let shown = display_path(rm.shown, root);
       if rm.map.doc.len() > 0 {
         shown = display_path(rm.map.doc, root);
@@ -4956,7 +4970,7 @@ function run_doctests(path: string, root: string, target: platforms.Target, embe
 }
 
 function run_doctest(path: string, tc: literate.Doctest, root: string, target: platforms.Target, embed_dir: string): string {
-  let st = DiagStyle { color: false, ascii: false, terse: false, json: false };
+  let st = DiagStyle { color: false, ascii: false, terse: false, json: false, sources: cell_new([]) };
   let srcs = Sources { paths: [path], srcs: [tc.code], maps: [util.LineMap { doc: path, lits: tc.lits, shifts: tc.shifts }], open: modloader.no_buffers() };
   let ld = load_checked(srcs, root, target, embed_dir);
   let fs = ld.refused;

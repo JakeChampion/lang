@@ -741,3 +741,19 @@ pub function violation_message(v: Violation): string {
   }
   msg
 }
+
+// A C library that @import names: a shared object of an ELF target, or a
+// dylib or a framework of arm64-darwin.
+pub function is_c_library(iface: string): bool {
+  is_elf_library(iface) || is_darwin_library(iface)
+}
+
+// A shared object of an ELF target, such as libc.so.6.
+function is_elf_library(iface: string): bool {
+  !iface.contains(":") && (iface.ends_with(".so") || iface.contains(".so."))
+}
+
+// A dylib or a framework of arm64-darwin, by its absolute install name.
+pub function is_darwin_library(iface: string): bool {
+  iface.starts_with("/") && (iface.ends_with(".dylib") || iface.contains(".framework/"))
+}
