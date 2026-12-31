@@ -1,0 +1,119 @@
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function half32(x: f32): f32 {
+  x / 2.0
+}
+
+function above(n: i32, low: i32): bool {
+  n > low
+}
+
+function form1(on: bool): i32 {
+  let a = Two { a: (5000000000, 1), b: (2.5, 1) };
+  if a.b.0 / 2.0 == 1.25 && a.a.0 / 2.0 == 2500000000.0 { 1 } else { 0 }
+}
+
+function form2(on: bool): i32 {
+  let a = Two { a: (2, 2.5), b: (2.5, 1) };
+  if a.a.0 / 4.0 == 0.5 && a.b.1 / 4.0 == 0.25 { 1 } else { 0 }
+}
+
+function form3(on: bool): i32 {
+  let q: i64 = 1;
+  let a = Two { a: (q, 2), b: (3, 2.5) };
+  if a.a.1 / 4.0 == 0.5 && a.b.0 + 5000000000 == 5000000003 { 1 } else { 0 }
+}
+
+function form4(on: bool): i32 {
+  let a = Two { a: ([1, 2], 2.5), b: ([2.5], 1) };
+  if a.a.0[0] / 4.0 == 0.25 { 1 } else { 0 }
+}
+
+function form5(on: bool): i32 {
+  let a = Two { a: [5000000000], b: [2.5] };
+  if a.b[0] / 2.0 == 1.25 { 1 } else { 0 }
+}
+
+function form6(on: bool): i32 {
+  let a = Two { a: [2.5, 3][0], b: 4 };
+  let f: f32 = a.b;
+  if half32(f) == 2.0 { 1 } else { 0 }
+}
+
+function form7(on: bool): i32 {
+  let a = [if on { 1 } else { 2.5 }, 1.5];
+  let f: f32 = a[0];
+  if half32(f) == 0.5 { 1 } else { 0 }
+}
+
+function form8(on: bool): i32 {
+  let a = (if on { 1 } else { 2.5 }, 1);
+  let f: f32 = a.0;
+  if half32(f) == 0.5 { 1 } else { 0 }
+}
+
+function form9(on: bool): i32 {
+  let x: f32 = 0.5;
+  let a = [if on { [1, 2][0] } else { 2.5 }, x];
+  if half32(a[0]) == 0.5 { 1 } else { 0 }
+}
+
+function form10(on: bool): i32 {
+  let a: Two[f64] = Two { a: 5000000000, b: 2 };
+  if a.b / 4.0 == 0.5 { 1 } else { 0 }
+}
+
+function form11(on: bool): i32 {
+  let a: Two[u64] = Two { a: 5000000000, b: 2 };
+  if a.a + a.b == 5000000002 { 1 } else { 0 }
+}
+
+function form12(on: bool): i32 {
+  let a: Two[Two[f64]] = Two { a: Two { a: 5000000000, b: 2 }, b: Two { a: 1, b: 2 } };
+  if a.a.b / 4.0 == 0.5 { 1 } else { 0 }
+}
+
+function form13(on: bool): i32 {
+  let a = [Two { a: 5000000000, b: 2 }, Two { a: 2.5, b: 2 }];
+  if a[0].b / 4.0 == 0.5 { 1 } else { 0 }
+}
+
+function form14(on: bool): i32 {
+  let a = [Two { a: 2.5, b: 2 }, Two { a: 5000000000, b: 2 }][1];
+  if a.b / 4.0 == 0.5 { 1 } else { 0 }
+}
+
+function form15(on: bool): i32 {
+  let a = if on { Two { a: 5000000000, b: 2 } } else { Two { a: 2.5, b: 2 } };
+  if a.b / 4.0 == 0.5 { 1 } else { 0 }
+}
+
+function form16(on: bool): i32 {
+  let z: f64 = -[2, 3][0];
+  if z / 4.0 == -0.5 { 1 } else { 0 }
+}
+
+function main(): i32 {
+  let on = above(2, 1);
+  let ok = 0;
+  ok += form1(on);
+  ok += form2(on);
+  ok += form3(on);
+  ok += form4(on);
+  ok += form5(on);
+  ok += form6(on);
+  ok += form7(on);
+  ok += form8(on);
+  ok += form9(on);
+  ok += form10(on);
+  ok += form11(on);
+  ok += form12(on);
+  ok += form13(on);
+  ok += form14(on);
+  ok += form15(on);
+  ok += form16(on);
+  ok + 26
+}

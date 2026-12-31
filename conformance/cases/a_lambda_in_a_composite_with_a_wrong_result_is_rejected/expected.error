@@ -1,0 +1,3 @@
+main.fern:2:43: error[E002]: return value: expected i64, got string
+main.fern:3:36: error[E002]: return value: expected i64, got bool
+main.fern:4:41: error[E002]: return value: expected i64, got f64

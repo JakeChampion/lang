@@ -1,0 +1,337 @@
+// The display of the Mega Drive console: its ports, its memories, the copies
+// that it makes, and the time of its lines. rows.fern draws a line.
+import "../block";
+import "./rows";
+import "./state";
+
+// The bits of an operation in the control port: a write, and a copy.
+const WRITE: i32 = 1;
+
+const COPIES: i32 = 0x20;
+
+// The bits of the status: a copy runs, the sprites touched, there were too
+// many sprites, and the frame interrupt came.
+const TOUCHED: i32 = 0x20;
+
+const MANY: i32 = 0x40;
+
+const CAME: i32 = 0x80;
+
+// The steps of the clock of the console in one line, and in one cycle of
+// the main processor.
+const LINE_STEPS: i32 = 3420;
+
+function reg(g: block.Block, n: i32): i32 {
+  block.get(g, state.VR + n)
+}
+
+pub function start(g: block.Block): () {
+  rows.colors(g);
+  block.set(g, state.SHOWN_W, 256);
+  block.set(g, state.SHOWN_H, 224);
+  block.set(g, state.VR + 15, 2);
+}
+
+// The lines of a picture that the console draws, and all its lines.
+function height(g: block.Block): i32 {
+  if (reg(g, 1) & 8) != 0 { 240 } else { 224 }
+}
+
+function lines(g: block.Block): i32 {
+  if block.get(g, state.SLOW) != 0 { 313 } else { 262 }
+}
+
+// The display is off, or it is between two pictures. A copy is then fast.
+function idle(g: block.Block): bool {
+  (reg(g, 1) & 0x40) == 0 || block.get(g, state.LINE) >= height(g)
+}
+
+// Tells the processor the level of the interrupt that waits.
+function ask(g: block.Block): () {
+  let level = 0;
+  if block.get(g, state.FRAME_IRQ) != 0 && (reg(g, 1) & 0x20) != 0 {
+    level = 6;
+  } else if block.get(g, state.LINE_IRQ) != 0 && (reg(g, 0) & 0x10) != 0 {
+    level = 4;
+  }
+  block.set(g, state.LEVEL, level);
+}
+
+// The processor accepted the interrupt of the level `level`.
+pub function accepted(g: block.Block, level: i32): () {
+  if level == 6 {
+    block.set(g, state.FRAME_IRQ, 0);
+    block.set(g, state.STATUS, block.get(g, state.STATUS) & ~CAME);
+  } else {
+    block.set(g, state.LINE_IRQ, 0);
+  }
+  ask(g);
+}
+
+// The steps of the clock from the start of the line.
+function passed(g: block.Block): i32 {
+  let n = (block.get(g, state.CYCLES) - block.get(g, state.LINE_AT)) * 7;
+  if n >= LINE_STEPS { LINE_STEPS - 1 } else { n }
+}
+
+pub function status(g: block.Block): i32 {
+  block.set(g, state.SECOND, 0);
+  let kept = block.get(g, state.STATUS);
+  block.set(g, state.STATUS, kept & CAME);
+  let n = passed(g);
+  let v = 0x3600 | kept | block.get(g, state.SLOW) | block.get(g, state.ODD) << 4;
+  if idle(g) {
+    v |= 8;
+  }
+  if n > 240 && n < 860 {
+    v |= 4;
+  }
+  if block.get(g, state.BUSY) - block.get(g, state.CYCLES) > 0 {
+    v |= 2;
+  }
+  v
+}
+
+// The counter of the dots, `n` steps from the start of a line. It jumps over
+// some numbers between two lines.
+function dot_of(n: i32, wide: bool): i32 {
+  if wide {
+    let k = n * 211 / LINE_STEPS;
+    return if k < 18 { 0xA5 + k } else if k < 46 { 0xD2 + k } else { k - 46 };
+  }
+  let k = n * 171 / LINE_STEPS;
+  if k < 15 { 0x85 + k } else if k < 38 { 0xDA + k } else { k - 38 }
+}
+
+// The two counters of the place in the picture: the line in the high byte.
+pub function counters(g: block.Block): i32 {
+  let line = block.get(g, state.LINE);
+  if block.get(g, state.SLOW) == 0 {
+    if line > 0xEA {
+      line -= 6;
+    }
+  } else if line > (if height(g) == 240 { 0x10A } else { 0x102 }) {
+    line -= 57;
+  }
+  if (reg(g, 12) & 6) == 6 {
+    line = line << 1 & 0xFE | line >> 7 & 1;
+  }
+  (line & 255) << 8 | dot_of(passed(g), (reg(g, 12) & 1) != 0) & 255
+}
+
+// Writes `v` where the operation tells, and goes to the next address.
+function put(g: block.Block, v: i32): () {
+  let at = block.get(g, state.AT);
+  match block.get(g, state.CODE) & 15 {
+    1 => {
+      block.set_big(g, state.VRAM + (at & 0xFFFE), if (at & 1) == 0 { v } else { v << 8 | v >> 8 & 255 });
+    },
+    3 => {
+      rows.color(g, at >> 1 & 63, v);
+    },
+    5 => {
+      if (at >> 1 & 63) < 40 {
+        block.set_half(g, state.VSRAM + (at & 0x7E), v & 0x7FF);
+      }
+    },
+    _ => {}
+  }
+  block.set(g, state.AT, at + reg(g, 15) & 0xFFFF);
+}
+
+// The count of the steps of a copy. A count of 0 is the longest one.
+function length(g: block.Block): i32 {
+  let n = reg(g, 19) | reg(g, 20) << 8;
+  block.set(g, state.VR + 19, 0);
+  block.set(g, state.VR + 20, 0);
+  if n == 0 { 0x10000 } else { n }
+}
+
+// The cycles for `n` steps with `slow` steps a line in a picture and
+// `fast` steps a line out of it.
+function copy_time(g: block.Block, n: i32, slow: i32, fast: i32): i32 {
+  n * 488 / (if idle(g) { fast } else { slow })
+}
+
+// The display is busy for `cycles` cycles, and the program goes on.
+function busy(g: block.Block, cycles: i32): () {
+  block.set(g, state.BUSY, block.get(g, state.CYCLES) + cycles);
+}
+
+// Copies words from the memory of the program. The program waits.
+function from_program(g: block.Block): () {
+  let n = length(g);
+  let high = (reg(g, 23) & 0x7F) << 17;
+  let low = (reg(g, 21) | reg(g, 22) << 8) << 1;
+  for _ in 0..n {
+    let page = block.get(g, state.PAGES + ((high | low) >> 16));
+    put(g, if page < 0 { 0 } else { block.big(g, page + (low & 0xFFFF)) });
+    low = low + 2 & 0x1FFFF;
+  }
+  block.set(g, state.VR + 21, low >> 1 & 255);
+  block.set(g, state.VR + 22, low >> 9 & 255);
+  let words = if (block.get(g, state.CODE) & 15) == 1 { n * 2 } else { n };
+  let wide = (reg(g, 12) & 1) != 0;
+  let cycles = copy_time(g, words, if wide { 18 } else { 16 }, if wide { 205 } else { 167 });
+  block.set(g, state.CYCLES, block.get(g, state.CYCLES) + cycles);
+}
+
+// Copies bytes from one place of the memory of the display to a different
+// one.
+function inside(g: block.Block): () {
+  let n = length(g);
+  let from = reg(g, 21) | reg(g, 22) << 8;
+  for _ in 0..n {
+    let at = block.get(g, state.AT);
+    block.set_byte(g, state.VRAM + (at ^ 1), block.byte(g, state.VRAM + (from ^ 1)));
+    from = from + 1 & 0xFFFF;
+    block.set(g, state.AT, at + reg(g, 15) & 0xFFFF);
+  }
+  busy(g, copy_time(g, n, 9, 102));
+}
+
+// Fills the memory with the high byte of the word that the program wrote.
+function fill(g: block.Block, v: i32): () {
+  let n = length(g);
+  block.set(g, state.FILLS, 0);
+  if (block.get(g, state.CODE) & 15) == 1 {
+    for _ in 0..n {
+      let at = block.get(g, state.AT);
+      block.set_byte(g, state.VRAM + (at ^ 1), v >> 8);
+      block.set(g, state.AT, at + reg(g, 15) & 0xFFFF);
+    }
+  } else {
+    for _ in 0..n {
+      put(g, v);
+    }
+  }
+  busy(g, copy_time(g, n, 17, 204));
+}
+
+pub function set_data(g: block.Block, v: i32): () {
+  block.set(g, state.SECOND, 0);
+  put(g, v & 0xFFFF);
+  if block.get(g, state.FILLS) != 0 {
+    fill(g, v);
+  }
+}
+
+pub function data(g: block.Block): i32 {
+  block.set(g, state.SECOND, 0);
+  let at = block.get(g, state.AT);
+  let v = match block.get(g, state.CODE) & 15 {
+    0 => block.big(g, state.VRAM + (at & 0xFFFE)),
+    4 => if (at >> 1 & 63) < 40 { block.half(g, state.VSRAM + (at & 0x7E)) } else { 0 },
+    8 => block.half(g, state.CRAM + (at & 0x7E)),
+    _ => 0,
+  };
+  block.set(g, state.AT, at + reg(g, 15) & 0xFFFF);
+  v
+}
+
+function set_reg(g: block.Block, n: i32, v: i32): () {
+  if n < 24 && (n < 11 || (reg(g, 1) & 4) != 0) {
+    block.set(g, state.VR + n, v);
+    if n < 2 {
+      ask(g);
+    }
+  }
+}
+
+// The program writes a register, or one half of an operation and its address.
+pub function control(g: block.Block, v: i32): () {
+  let at = block.get(g, state.AT);
+  let code = block.get(g, state.CODE);
+  if block.get(g, state.SECOND) == 0 {
+    block.set(g, state.AT, at & 0xC000 | v & 0x3FFF);
+    block.set(g, state.CODE, code & 0x3C | v >> 14 & 3);
+    if (v & 0xC000) == 0x8000 {
+      set_reg(g, v >> 8 & 31, v & 255);
+    } else {
+      block.set(g, state.SECOND, 1);
+    }
+    return;
+  }
+  block.set(g, state.SECOND, 0);
+  block.set(g, state.AT, at & 0x3FFF | (v & 3) << 14);
+  code = code & 3 | v >> 2 & 0x3C;
+  if (reg(g, 1) & 0x10) == 0 {
+    code &= ~COPIES;
+  }
+  block.set(g, state.CODE, code);
+  if (code & COPIES) != 0 {
+    match reg(g, 23) >> 6 {
+      2 => {
+        block.set(g, state.FILLS, 1);
+      },
+      3 => {
+        inside(g);
+      },
+      _ => {
+        from_program(g);
+      }
+    }
+  }
+}
+
+// The picture is whole.
+function shown(g: block.Block): () {
+  block.copy(g, state.FRONT, state.BACK, state.LCD_W * state.LCD_H * 2);
+  block.set(g, state.SHOWN_W, if (reg(g, 12) & 1) != 0 { 320 } else { 256 });
+  block.set(g, state.SHOWN_H, height(g));
+  block.set(g, state.FRAMES, block.get(g, state.FRAMES) + 1);
+}
+
+// The part of a line before its pixels ends. A line thus has the colours and
+// the scroll that its interrupt gives it. The interrupt of the frame comes at
+// this time also: a program that waits for the end of the picture sees it
+// first.
+pub function late(g: block.Block): () {
+  if block.get(g, state.SOON) == 0 {
+    return;
+  }
+  block.set(g, state.SOON, 0);
+  let line = block.get(g, state.LINE);
+  let high = height(g);
+  if line < high {
+    let found = rows.draw(g, line);
+    block.set(g, state.STATUS, block.get(g, state.STATUS) | found);
+  } else if line == high {
+    block.set(g, state.FRAME_IRQ, 1);
+    block.set(g, state.STATUS, block.get(g, state.STATUS) | CAME);
+    ask(g);
+  }
+}
+
+// The counter of the line interrupt goes down in the lines of the picture.
+function count(g: block.Block, line: i32, high: i32): () {
+  let left = block.get(g, state.COUNT);
+  if line > high {
+    block.set(g, state.COUNT, reg(g, 10));
+  } else if left == 0 {
+    block.set(g, state.COUNT, reg(g, 10));
+    block.set(g, state.LINE_IRQ, 1);
+  } else {
+    block.set(g, state.COUNT, left - 1);
+  }
+}
+
+// The next line starts. The result tells that a picture ended.
+pub function next(g: block.Block): bool {
+  let line = block.get(g, state.LINE) + 1;
+  if line >= lines(g) {
+    line = 0;
+    block.set(g, state.ODD, if (reg(g, 12) & 2) != 0 { 1 - block.get(g, state.ODD) } else { 0 });
+  }
+  block.set(g, state.LINE, line);
+  let high = height(g);
+  count(g, line, high);
+  block.set(g, state.SOON, 1);
+  if line < high {
+    rows.scroll(g, line);
+  } else if line == high {
+    shown(g);
+  }
+  ask(g);
+  line == high
+}

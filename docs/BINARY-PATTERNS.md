@@ -59,7 +59,7 @@ The numbers are instructions for each decode on x86-64, with the call and one us
 
 The compiler already changes the shifts of adjacent bytes into one load. A bit pattern lowers to the same shifts, so the first row is its limit. The direct readers are at that limit.
 
-The guard of the QUIC decoder is `d.len() < 6 || at > d.len() - 6`. The form `at + 6 > d.len()` keeps bounds checks, because the sum can wrap to a negative number ([ARRAY-BOUNDS.md](ARRAY-BOUNDS.md)).
+The guard of the QUIC decoder is `d.len() < 6 || at > d.len() - 6`. The form `at + 6 > d.len()` keeps one bounds check, because the sum can wrap to a negative number ([ARRAY-BOUNDS.md](ARRAY-BOUNDS.md)). With that form, the first two rows are 59.
 
 ## The decision
 

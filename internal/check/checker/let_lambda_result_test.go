@@ -23,7 +23,12 @@ func TestLetFunctionTypeGivesLambdaResult(t *testing.T) {
 		{"nested lambda", `let f: (i32) => (i32) => i64 = (x: i32) => (y: i32) => y;`, ""},
 		{"missing return", `let f: (i32) => i64 = (x: i32) => { print("a"); };`, "E052"},
 		{"written result is kept", `let f: (i32) => i64 = (x: i32): i32 => x;`, "E003"},
-		{"array element is not stamped", `let fs: ((i32) => i64)[] = [(x: i32) => x];`, "E003"},
+		{"array element", `let fs: ((i32) => i64)[] = [(x: i32) => x];`, ""},
+		{"tuple part", `let p: ((i32) => i64, i32) = ((x: i32) => x, 1);`, ""},
+		{"payload of Some", `let o: Option[(i32) => i64] = Some((x: i32) => x);`, ""},
+		{"nested parts", `let d: (((i32) => i64)[], Option[() => i64]) = ([(x: i32) => x], Some(() => 1));`, ""},
+		{"refused array element", `let fs: ((i32) => i64)[] = [(x: i32) => "a"];`, "E002"},
+		{"written result of an element is kept", `let fs: ((i32) => i64)[] = [(x: i32): i32 => x];`, "E003"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := checkSource(t, "function main(): i32 {\n  "+tc.body+"\n  return 0;\n}\n")
