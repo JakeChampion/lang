@@ -16604,6 +16604,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
+				if isCompositeType(at) {
+					// A literal that i32 does not hold decides its part of the receiver.
+					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
+						at = w
+					}
+				}
 				if decided := c.decideLitReceiver(n, genericFn, declaredFt, ft, i, at, sub); decided != nil {
 					ft = decided
 				}
@@ -20206,7 +20212,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		return c.postSettleType(x.Operand, prior)
 	case *ast.ArrayLit:
 		if x.ElemType != nil && !c.failedExprs[x] {
-			return ast.ArrayType{Elem: x.ElemType}
+			return ast.ArrayType{Elem: c.settledElemType(x)}
 		}
 	case *ast.TupleLit:
 		if tt, ok := prior.(ast.TupleType); ok && len(tt.Elems) == len(x.Elems) {
