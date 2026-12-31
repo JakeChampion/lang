@@ -171,7 +171,7 @@ func TestSelfHostWasmComponentDropCache(t *testing.T) {
         Ok(w) => {
             match (w.write("cached\n")) { Ok(_) => {}, Err(_) => { return 1; } }
             match (w.drop_cache(0i64, 0i64)) { Ok(_) => {}, Err(_) => { return 1; } }
-            w.close();
+            let _ = w.close();
         },
         Err(_) => { return 1; }
     }

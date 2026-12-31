@@ -1334,7 +1334,7 @@ function run_stdin(o: Opts, out0: Out): Out {
     match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
         if chunk.len() == 0 {
-          r.close();
+          let _ = r.close();
           return finish_stdin(carry, term, headers_left > 0 as u64, o, out);
         }
         let i = 0;
@@ -1357,7 +1357,7 @@ function run_stdin(o: Opts, out0: Out): Out {
             out = one_line(record, 0, record.len(), true, term, header, o, out);
           }
           if out.stopped {
-            r.close();
+            let _ = r.close();
             return out;
           }
           i = end + 1;
@@ -1370,7 +1370,7 @@ function run_stdin(o: Opts, out0: Out): Out {
         }
       },
       Err(e) => {
-        r.close();
+        let _ = r.close();
         out = finish_stdin(carry, term, headers_left > 0 as u64, o, out);
         return Out { w: gnu.error_out(out.w, "error reading input: " + gnu.io_error_text(e)), status: 1, failed: true, stopped: true };
       }

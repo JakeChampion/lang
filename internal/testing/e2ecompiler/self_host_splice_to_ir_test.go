@@ -63,12 +63,12 @@ function main(): i32 {
                 Err(_) => { return 12; },
                 Ok(w) => {
                     let how: i32 = copy(r, w);
-                    w.close();
+                    let _ = w.close();
                     if (how < 0) { return 13; }
                     if (how != %[3]d) { return 14; }
                 }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (read_file(%[2]q)) {
@@ -90,14 +90,14 @@ function main(): i32 {
                             }
                         }
                     }
-                    a.close();
+                    let _ = a.close();
                 }
             }
             match (r2.read_chunk(6)) {
                 Ok(c) => { if (c != "splice") { return 24; } },
                 Err(_) => { return 25; }
             }
-            r2.close();
+            let _ = r2.close();
         }
     }
     return 0;

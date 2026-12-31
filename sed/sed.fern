@@ -178,7 +178,7 @@ function help_text(): string {
 
 function usage(status: i32): () {
   let w = if status == 0 { stdout() } else { stderr() };
-  w.write(help_text());
+  let _ = w.write(help_text());
   exit(status);
 }
 
@@ -226,7 +226,7 @@ function say(msg: u8[]): () {
   buf_push_byte(h, 10);
   let b = buf_take_bytes(h);
   buf_free(h);
-  stderr().write_bytes(b);
+  let _ = stderr().write_bytes(b);
 }
 
 function panic(msg: string): () {
@@ -2148,7 +2148,7 @@ function close_outputs(r: Run): () {
     if r.outs[k].kind == KIND_FILE {
       buf_free(r.outs[k].h);
       unsafe {
-        r.outs[k].w.close_unchecked();
+        let _ = r.outs[k].w.close_unchecked();
       }
     }
   }
@@ -2437,7 +2437,7 @@ function close_input(p: Prog, own r: Run): Run {
   }
   if r.inp.name != "-" || p.o.in_place {
     unsafe {
-      r.inp.r.close_unchecked();
+      let _ = r.inp.r.close_unchecked();
     }
   }
   if let Some(e) = r.inp.edit {
@@ -2450,11 +2450,11 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
   flush_out(r, OUT_EDIT);
   buf_free(r.outs[OUT_EDIT].h);
   unsafe {
-    r.outs[OUT_EDIT].w.close_unchecked();
+    let _ = r.outs[OUT_EDIT].w.close_unchecked();
   }
   if target_os() != "wasi" {
-    filemode.set_owner(e.tmp, e.st.uid as i32, e.st.gid as i32, false);
-    filemode.set(e.tmp, (e.st.mode & 4095) as i32);
+    let _ = filemode.set_owner(e.tmp, e.st.uid as i32, e.st.gid as i32, false);
+    let _ = filemode.set(e.tmp, (e.st.mode & 4095) as i32);
   }
   if p.o.suffix.len() > 0 && p.o.suffix != "*" {
     let backup = backup_name(e.target, p.o.suffix);
@@ -3077,14 +3077,14 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
   };
   let pid = process.fork();
   if pid == 0 {
-    pp.r.close();
-    pp.w.dup_onto(1);
+    let _ = pp.r.close();
+    let _ = pp.w.dup_onto(1);
     process.exec_as("/bin/sh", ["sh", "-c", text], process.environment());
     exit(127);
   }
-  pp.w.close();
+  let _ = pp.w.close();
   let out = read_all(pp.r, "pipe");
-  pp.r.close();
+  let _ = pp.r.close();
   process.wait_status(pid);
   return out;
 }

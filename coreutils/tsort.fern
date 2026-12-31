@@ -116,7 +116,7 @@ function error_name(name: Name): () {
   buf_push(b, gnu.prog() + ": ");
   buf_push_bytes_range(b, name.data, name.lo, name.hi);
   buf_push_byte(b, 10);
-  stderr().write_bytes(buf_take_bytes(b));
+  let _ = stderr().write_bytes(buf_take_bytes(b));
   buf_free(b);
 }
 

@@ -18,7 +18,7 @@ function inner(c: Cell[i32]): Result[i32, string] {
 }
 function main(): i32 {
     let c: Cell[i32] = cell_new(0);
-    inner(c);
+    let _ = inner(c);
     return c.get();
 }`, 42},
 		{"option_none_path_runs_defer", `function maybe(): Option[string] {
@@ -45,7 +45,7 @@ function inner(c: Cell[i32]): Result[i32, string] {
 }
 function main(): i32 {
     let c: Cell[i32] = cell_new(0);
-    inner(c);
+    let _ = inner(c);
     return c.get();
 }`, 10},
 	}

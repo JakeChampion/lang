@@ -18,7 +18,7 @@ func handleOpRegisterCallSource(dir string) string {
             match (w.truncate(0i64 - 1i64)) { Ok(_) => { return 4; }, Err(_) => {} }
             match (w.set_nonblocking(true)) { Ok(_) => {}, Err(_) => { return 5; } }
             match (w.set_nonblocking(false)) { Ok(_) => {}, Err(_) => { return 6; } }
-            w.close();
+            let _ = w.close();
         }
     }
     match (open_reader(%[1]q)) {
@@ -34,10 +34,10 @@ func handleOpRegisterCallSource(dir string) string {
                 Ok(w) => {
                     match (r.copy_range_to(w, 2)) { Ok(n) => { if (n > 2i64) { return 12; } }, Err(_) => {} }
                     match (r.splice_to(w, 2)) { Ok(n) => { if (n > 2i64) { return 13; } }, Err(_) => {} }
-                    w.close();
+                    let _ = w.close();
                 }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (reader_from_fd(0)) {
@@ -61,10 +61,10 @@ func handleOpRegisterCallSource(dir string) string {
     if (names.len() < 2 || names.len() != raw.len() || names.len() != inodes.len() || names.len() != raw_inodes.len()) { return 27; }
     let Ok(w) = child.open_writer("written") else { return 28; };
     match (w.write("ok")) { Ok(_) => {}, Err(_) => { return 29; } }
-    w.close();
+    let _ = w.close();
     let Ok(r) = child.open_reader("written") else { return 30; };
     match (r.read_chunk(2)) { Ok(text) => { if (text != "ok") { return 31; } }, Err(_) => { return 32; } }
-    r.close();
+    let _ = r.close();
     match (child.remove_dir("written")) { Ok(_) => { return 33; }, Err(_) => {} }
     match (child.remove_file("written")) { Ok(_) => {}, Err(_) => { return 34; } }
     return 0;

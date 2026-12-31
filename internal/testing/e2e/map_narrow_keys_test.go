@@ -48,7 +48,7 @@ function check(): i32 {
     return 0;
 }
 function main(): i32 {
-    stdout().write("check=" + check().to_string() + "\n");
+    let _ = stdout().write("check=" + check().to_string() + "\n");
     return 0;
 }`
 

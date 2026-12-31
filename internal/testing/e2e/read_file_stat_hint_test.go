@@ -24,13 +24,13 @@ function drain(path: string): string {
                 match (r.read_chunk(4096)) {
                     Ok(piece) => {
                         if (piece.len() == 0) {
-                            r.close();
+                            let _ = r.close();
                             return chunks.join("");
                         }
                         chunks = chunks.append(piece);
                     },
                     Err(_) => {
-                        r.close();
+                        let _ = r.close();
                         return chunks.join("");
                     }
                 }

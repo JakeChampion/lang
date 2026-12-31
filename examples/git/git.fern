@@ -6110,11 +6110,11 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
     let closed = writer.close();
     let result = match wrote { Ok(_) => closed, Err(e) => Err(e) };
     if let Err(e) = result {
-      remove_file(temp);
+      let _ = remove_file(temp);
       return Err("unable to write '" + path + "': " + why(e));
     }
     if let Err(e) = filemode.set_at(temp, mode, true) {
-      remove_file(temp);
+      let _ = remove_file(temp);
       return Err("unable to chmod '" + path + "': " + why(e));
     }
     return Ok(temp);
@@ -6126,7 +6126,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
 function replace_index(path: string, bytes: u8[]): Result[(), string] {
   let temp = stage_pack_file(path, "idx", 0o444, bytes)?;
   if let Err(e) = rename(temp, path) {
-    remove_file(temp);
+    let _ = remove_file(temp);
     return Err("unable to create '" + path + "': " + why(e));
   }
   return Ok(());
@@ -6957,7 +6957,7 @@ function open_standard_streams(): Result[(), IoError] {
     if errno.of(e) == errno.EBADF {
       let source = open_reader("/dev/null")?;
       let result = source.dup_onto(0);
-      source.close();
+      let _ = source.close();
       result?;
     }
   }
@@ -6967,7 +6967,7 @@ function open_standard_streams(): Result[(), IoError] {
       if errno.of(e) == errno.EBADF {
         let sink = open_writer_with("/dev/null", 0)?;
         let result = sink.dup_onto(fd);
-        sink.close();
+        let _ = sink.close();
         result?;
       }
     }

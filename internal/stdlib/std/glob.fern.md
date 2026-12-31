@@ -63,6 +63,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "std/array";
+import "std/option";
 import "std/u8";
 import "std/utf8";
 ```
@@ -235,69 +236,30 @@ impl cmp.Display for GlobError {}
 // the glob with one choice for each `{a,b}` group.
 pub struct Glob { variants: GlobVariant[], classes: u8[], fold: bool, sep: bool }
 
-// One variant: a literal test, or the states of an automaton.
-struct GlobVariant { kind: i32, lit: string, states: u8[], args: i32[] }
+// One variant: a literal test, or the states of an automaton. The literals are
+// a whole path, a base name, the end of a base name, and the end of a path
+// that has no `/`.
+enum GlobVariant { Exact(string), Basename(string), BasenameSuffix(string), NameSuffix(string), States(Automaton) }
 
-// One token of a parsed glob. `arg` is the byte of a literal, the index of
-// a class, or the index of a `{a,b}` group.
-struct GlobTok { kind: i32, arg: i32 }
+// One token of a parsed glob. `Class` has the index of a class, and `Group`
+// the index of a `{a,b}` group. `Prefix` is `**/` at the start, `Suffix` is
+// `/**` at the end, and `Middle` is `/**/`.
+@derive(cmp.Eq)
+enum GlobTok { Byte(u8), AnyByte, Class(i32), Star, Prefix, Suffix, Middle, Group(i32) }
+
+// One state of an automaton. A recursive token has two states, and its loop
+// comes right after its start.
+@derive(cmp.Eq)
+enum GlobState { TakeByte, TakeAny, TakeClass, StarLoop, PrefixStart, PrefixLoop, SuffixStart, SuffixLoop, MiddleStart, MiddleLoop, Everything, End }
+
+// `args[i]` is the byte of a `TakeByte` at `states[i]`, or the index of the
+// class of a `TakeClass`. The states have no payload, so that an array of them
+// has no block for each state.
+struct Automaton { states: GlobState[], args: i32[] }
 
 // The parse state: the token lists (the glob, then each open alternative),
 // the closed groups, the class tables, and the offset of the next byte.
 struct GlobParse { stack: GlobTok[][], groups: GlobTok[][][], classes: u8[], at: i32 }
-
-const GLOB_LIT: i32 = 0;
-
-const GLOB_ANY: i32 = 1;
-
-const GLOB_CLASS: i32 = 2;
-
-const GLOB_STAR: i32 = 3;
-
-// `**/` at the start, `/**` at the end, and `/**/` in the middle.
-const GLOB_PREFIX: i32 = 4;
-
-const GLOB_SUFFIX: i32 = 5;
-
-const GLOB_MIDDLE: i32 = 6;
-
-const GLOB_GROUP: i32 = 7;
-
-const VARIANT_EXACT: i32 = 0;
-
-const VARIANT_BASENAME: i32 = 1;
-
-const VARIANT_BASENAME_SUFFIX: i32 = 2;
-
-const VARIANT_NAME_SUFFIX: i32 = 3;
-
-const VARIANT_STATES: i32 = 4;
-
-// The states of the automaton. The second state of a two-state token comes
-// right after its first state.
-const STATE_LIT: u8 = 0;
-
-const STATE_ANY: u8 = 1;
-
-const STATE_CLASS: u8 = 2;
-
-const STATE_STAR: u8 = 3;
-
-const STATE_PREFIX: u8 = 4;
-
-const STATE_PREFIX_LOOP: u8 = 5;
-
-const STATE_SUFFIX: u8 = 6;
-
-const STATE_SUFFIX_LOOP: u8 = 7;
-
-const STATE_MIDDLE: u8 = 8;
-
-const STATE_MIDDLE_LOOP: u8 = 9;
-
-const STATE_ALL: u8 = 10;
-
-const STATE_END: u8 = 11;
 
 function __glob_err(pattern: string, reason: string): GlobError {
   return GlobError { glob: pattern, reason: reason };
@@ -307,71 +269,77 @@ function __glob_top(p: GlobParse): GlobTok[] {
   return p.stack[p.stack.len() - 1];
 }
 
-function __glob_push(p: GlobParse, kind: i32, arg: i32): GlobParse {
+// `p` with `tok` at the end of the last token list, after the `n` bytes that
+// the token has in the glob.
+function __glob_push(own p: GlobParse, tok: GlobTok, n: i32): GlobParse {
   let k = p.stack.len() - 1;
-  return GlobParse { ...p, stack: p.stack.with(k, p.stack[k].append(GlobTok { kind: kind, arg: arg })) };
+  return GlobParse { ...p, stack: p.stack.with(k, p.stack[k].append(tok)), at: p.at + n };
 }
 
-function __glob_stars(p: GlobParse, at: i32): GlobParse {
-  return GlobParse { ...__glob_push(__glob_push(p, GLOB_STAR, 0), GLOB_STAR, 0), at: at };
+function __glob_stars(own p: GlobParse): GlobParse {
+  return __glob_push(__glob_push(p, Star, 1), Star, 1);
 }
 
 // `**` at `p.at`. As in the globset crate, `**` is recursive only as a whole
 // path component. Elsewhere it is two `*`.
-function __glob_double_star(p: GlobParse, pattern: string): GlobParse {
+function __glob_double_star(own p: GlobParse, pattern: string): GlobParse {
   let after = p.at + 2;
-  let peek = if after < pattern.len() { pattern[after] as i32 } else { -1 };
+  let peek = if after < pattern.len() { Some(pattern[after]) } else { None };
   if __glob_top(p).len() == 0 {
-    return __glob_leading_stars(p, peek, after);
+    return __glob_leading_stars(p, peek);
   }
-  let prev = if p.at > 0 { pattern[p.at - 1] as i32 } else { -1 };
   let grouped = p.stack.len() >= 2;
-  if !__glob_after_component(prev, grouped) {
-    return __glob_stars(p, after);
+  if p.at == 0 || !__glob_after_component(pattern[p.at - 1], grouped) {
+    return __glob_stars(p);
   }
   let suffix = __glob_before_end(peek, grouped);
-  if !suffix && peek != 47 {
-    return __glob_stars(p, after);
+  if !suffix && peek != Some(b'/') {
+    return __glob_stars(p);
   }
-  let next = if peek == 47 { after + 1 } else { after };
-  return GlobParse { ...__glob_recursive_token(p, suffix), at: next };
+  let n = if peek == Some(b'/') { 3 } else { 2 };
+  return __glob_recursive_token(p, suffix, n);
 }
 
 // Whether `**` follows a `/`, or a `{` or a `,` of a group.
-function __glob_after_component(prev: i32, grouped: bool): bool {
-  return prev == 47 || grouped && (prev == 44 || prev == 123);
+function __glob_after_component(prev: u8, grouped: bool): bool {
+  return prev == b'/' || grouped && (prev == b',' || prev == b'{');
 }
 
 // Whether `**` ends the glob, or a choice of a group.
-function __glob_before_end(peek: i32, grouped: bool): bool {
-  return peek < 0 || grouped && (peek == 44 || peek == 125);
+function __glob_before_end(peek: Option[u8], grouped: bool): bool {
+  return match peek {
+    None => true,
+    Some(b) => grouped && (b == b',' || b == b'}'),
+  };
 }
 
 // `**` at the start of the glob or of a choice: a recursive prefix when a
 // `/` or the end follows it.
-function __glob_leading_stars(p: GlobParse, peek: i32, after: i32): GlobParse {
-  if peek >= 0 && peek != 47 {
-    return __glob_stars(p, after);
-  }
-  let skip = if peek == 47 { 1 } else { 0 };
-  return GlobParse { ...__glob_push(p, GLOB_PREFIX, 0), at: after + skip };
+function __glob_leading_stars(own p: GlobParse, peek: Option[u8]): GlobParse {
+  return match peek {
+    None => __glob_push(p, Prefix, 2),
+    Some(b'/') => __glob_push(p, Prefix, 3),
+    Some(_) => __glob_stars(p),
+  };
 }
 
 // The `/` token before `**` becomes a recursive suffix or a recursive
 // middle. A recursive token before it stays.
-function __glob_recursive_token(p: GlobParse, suffix: bool): GlobParse {
+function __glob_recursive_token(own p: GlobParse, suffix: bool, n: i32): GlobParse {
   let top = __glob_top(p);
-  let last = top[top.len() - 1].kind;
+  let last = top[top.len() - 1];
   let q = GlobParse { ...p, stack: p.stack.with(p.stack.len() - 1, top.take(top.len() - 1)) };
-  let kind = if last == GLOB_PREFIX || last == GLOB_SUFFIX { last } else if suffix { GLOB_SUFFIX } else { GLOB_MIDDLE };
-  return __glob_push(q, kind, 0);
+  return __glob_push(q, match last {
+    Prefix | Suffix => last,
+    _ => if suffix { Suffix } else { Middle },
+  }, n);
 }
 
-function __glob_star_at(p: GlobParse, pattern: string): GlobParse {
+function __glob_star_at(own p: GlobParse, pattern: string): GlobParse {
   if p.at + 1 < pattern.len() && pattern[p.at + 1] == b'*' {
     return __glob_double_star(p, pattern);
   }
-  return GlobParse { ...__glob_push(p, GLOB_STAR, 0), at: p.at + 1 };
+  return __glob_push(p, Star, 1);
 }
 
 function __glob_char_end(pattern: string, at: i32): i32 {
@@ -387,40 +355,42 @@ function __glob_char_end(pattern: string, at: i32): i32 {
 // Globset orders the endpoints as characters, then emits a byte regex.
 // For a multi-byte endpoint only its byte next to the dash participates
 // in the byte range. Its other bytes are single class members.
-function __glob_add_range(ranges: i32[], pattern: string, lo: i32, hi: i32): i32[] {
+function __glob_add_range(ranges: (u8, u8)[], pattern: string, lo: i32, hi: i32): (u8, u8)[] {
   let last = __glob_char_end(pattern, lo) - 1;
   for i in lo..last {
-    let b = pattern[i] as i32;
-    ranges = ranges.append(b).append(b);
+    ranges = ranges.append((pattern[i], pattern[i]));
   }
   if hi == lo {
-    return ranges.append(pattern[last] as i32).append(pattern[last] as i32);
+    return ranges.append((pattern[last], pattern[last]));
   }
-  ranges = ranges.append(pattern[last] as i32).append(pattern[hi] as i32);
+  ranges = ranges.append((pattern[last], pattern[hi]));
   for i in hi + 1..__glob_char_end(pattern, hi) {
-    let b = pattern[i] as i32;
-    ranges = ranges.append(b).append(b);
+    ranges = ranges.append((pattern[i], pattern[i]));
   }
   return ranges;
 }
 
-// The ranges of the class that starts at `[` at `start`, two bounds for each
-// range, and the offset after the `]`. As in the globset crate, a `]` or a
+// The ranges of the class that starts at `[` at `start`, the two bounds of
+// each, and the offset after the `]`. As in the globset crate, a `]` or a
 // `-` first is a literal, and so is a `-` last.
-function __glob_ranges(pattern: string, start: i32): Result[(i32[], i32), GlobError] {
+function __glob_ranges(pattern: string, start: i32): Result[((u8, u8)[], i32), GlobError] {
   let at = start;
-  let ranges: i32[] = [];
-  let lo = -1;
-  let hi = -1;
+  let ranges: (u8, u8)[] = [];
+  // The offsets of the two bounds of the last range.
+  let open: Option[(i32, i32)] = None;
   let in_range = false;
   while at < pattern.len() {
     let pos = at;
     let c = pattern[pos];
     at = __glob_char_end(pattern, pos);
-    if c == b']' && lo >= 0 {
+    let Some((lo, hi)) = open else {
+      open = Some((pos, pos));
+      continue;
+    };
+    if c == b']' {
       ranges = __glob_add_range(ranges, pattern, lo, hi);
       if in_range {
-        ranges = ranges.append(45).append(45);
+        ranges = ranges.append((b'-', b'-'));
       }
       return Ok((ranges, at));
     }
@@ -430,23 +400,20 @@ function __glob_ranges(pattern: string, start: i32): Result[(i32[], i32), GlobEr
       if upper < lower {
         return Err(__glob_err(pattern, f"invalid range; '{lower}' > '{upper}'"));
       }
-      hi = if lower == upper { lo } else { pos };
+      open = Some((lo, if lower == upper { lo } else { pos }));
       in_range = false;
-    } else if c == b'-' && lo >= 0 {
+    } else if c == b'-' {
       in_range = true;
     } else {
-      if lo >= 0 {
-        ranges = __glob_add_range(ranges, pattern, lo, hi);
-      }
-      lo = pos;
-      hi = pos;
+      ranges = __glob_add_range(ranges, pattern, lo, hi);
+      open = Some((pos, pos));
     }
   }
   return Err(__glob_err(pattern, "unclosed character class; missing ']'"));
 }
 
 // A class from the `[` at `p.at`, added as a table of 256 bytes.
-function __glob_class_at(p: GlobParse, pattern: string, fold: bool): Result[GlobParse, GlobError] {
+function __glob_class_at(own p: GlobParse, pattern: string, fold: bool): Result[GlobParse, GlobError] {
   let at = p.at + 1;
   let negated = at < pattern.len() && (pattern[at] == b'!' || pattern[at] == b'^');
   if negated {
@@ -460,24 +427,21 @@ function __glob_class_at(p: GlobParse, pattern: string, fold: bool): Result[Glob
       table = table.with(b, 1);
     }
   }
-  let k = 0;
-  while k < ranges.len() {
-    for b in ranges[k]..ranges[k + 1] + 1 {
+  for (lo, hi) in ranges {
+    for b in lo as i32..hi as i32 + 1 {
       table = table.with(b, in_class);
       if fold {
         let byte = b as u8;
         table = table.with(byte.to_ascii_lower() as i32, in_class).with(byte.to_ascii_upper() as i32, in_class);
       }
     }
-    k += 2;
   }
   let index = p.classes.len() / 256;
-  let q = GlobParse { ...p, classes: p.classes.concat(table), at: next };
-  return Ok(__glob_push(q, GLOB_CLASS, index));
+  return Ok(__glob_push(GlobParse { ...p, classes: p.classes.concat(table), at: next }, Class(index), 0));
 }
 
 // A `}`: the open alternatives become one group.
-function __glob_close_group(p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
+function __glob_close_group(own p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
   if p.stack.len() <= 1 {
     return Err(__glob_err(pattern, "unopened alternate group; use '[}]' to match an unopened alternate group"));
   }
@@ -487,21 +451,22 @@ function __glob_close_group(p: GlobParse, pattern: string): Result[GlobParse, Gl
       alts = alts.append(p.stack[k]);
     }
   }
-  let q = GlobParse { ...p, stack: [p.stack[0]], groups: p.groups.append(alts), at: p.at + 1 };
-  return Ok(__glob_push(q, GLOB_GROUP, p.groups.len()));
+  let index = p.groups.len();
+  return Ok(__glob_push(GlobParse { ...p, stack: [p.stack[0]], groups: p.groups.append(alts) }, Group(index), 1));
 }
 
-function __glob_escape_at(p: GlobParse, pattern: string, opts: GlobOptions): Result[GlobParse, GlobError] {
+function __glob_escape_at(own p: GlobParse, pattern: string, opts: GlobOptions): Result[GlobParse, GlobError] {
   if !opts.backslash_escape {
-    return Ok(GlobParse { ...__glob_push(p, GLOB_LIT, 92), at: p.at + 1 });
+    return Ok(__glob_push(p, Byte(b'\\'), 1));
   }
   if p.at + 1 >= pattern.len() {
     return Err(__glob_err(pattern, "dangling '\\'"));
   }
-  return Ok(GlobParse { ...__glob_push(p, GLOB_LIT, pattern[p.at + 1] as i32), at: p.at + 2 });
+  let escaped = pattern[p.at + 1];
+  return Ok(__glob_push(p, Byte(escaped), 2));
 }
 
-function __glob_open(p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
+function __glob_open(own p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
   if p.stack.len() > 1 {
     return Err(__glob_err(pattern, "nested alternate groups are not allowed"));
   }
@@ -509,26 +474,26 @@ function __glob_open(p: GlobParse, pattern: string): Result[GlobParse, GlobError
   return Ok(GlobParse { ...p, stack: p.stack.append(empty), at: p.at + 1 });
 }
 
-function __glob_comma(p: GlobParse): GlobParse {
+function __glob_comma(own p: GlobParse): GlobParse {
   if p.stack.len() <= 1 {
-    return GlobParse { ...__glob_push(p, GLOB_LIT, 44), at: p.at + 1 };
+    return __glob_push(p, Byte(b','), 1);
   }
   let empty: GlobTok[] = [];
   return GlobParse { ...p, stack: p.stack.append(empty), at: p.at + 1 };
 }
 
 // One step of the parse at `p.at`.
-function __glob_step(p: GlobParse, pattern: string, opts: GlobOptions): Result[GlobParse, GlobError] {
+function __glob_step(own p: GlobParse, pattern: string, opts: GlobOptions): Result[GlobParse, GlobError] {
   let c = pattern[p.at];
   return match c {
-    b'?' => Ok(GlobParse { ...__glob_push(p, GLOB_ANY, 0), at: p.at + 1 }),
+    b'?' => Ok(__glob_push(p, AnyByte, 1)),
     b'*' => Ok(__glob_star_at(p, pattern)),
     b'[' => __glob_class_at(p, pattern, opts.case_insensitive),
     b'{' => __glob_open(p, pattern),
     b'}' => __glob_close_group(p, pattern),
     b',' => Ok(__glob_comma(p)),
     b'\\' => __glob_escape_at(p, pattern, opts),
-    _ => Ok(GlobParse { ...__glob_push(p, GLOB_LIT, c as i32), at: p.at + 1 }),
+    _ => Ok(__glob_push(p, Byte(c), 1)),
   };
 }
 
@@ -541,8 +506,8 @@ const GLOB_MAX_VARIANTS: i32 = 4096;
 function __glob_variant_count(tokens: GlobTok[], groups: GlobTok[][][]): Option[i32] {
   let n = 1;
   for t in tokens {
-    if t.kind == GLOB_GROUP && groups[t.arg].len() > 0 {
-      n *= groups[t.arg].len();
+    if let Group(k) = t {
+      n *= groups[k].len().max(1);
       if n > GLOB_MAX_VARIANTS {
         return None;
       }
@@ -559,10 +524,12 @@ function __glob_variants(tokens: GlobTok[], groups: GlobTok[][][], count: i32): 
     let v: GlobTok[] = [];
     let stride = count;
     for t in tokens {
-      if t.kind != GLOB_GROUP {
+      let Group(k) = t else {
         v = v.append(t);
-      } else if groups[t.arg].len() > 0 {
-        let alts = groups[t.arg];
+        continue;
+      };
+      let alts = groups[k];
+      if alts.len() > 0 {
         stride /= alts.len();
         for a in alts[i / stride % alts.len()] {
           v = v.append(a);
@@ -579,78 +546,90 @@ function __glob_variants(tokens: GlobTok[], groups: GlobTok[][][], count: i32): 
 function __glob_literal(tokens: GlobTok[], from: i32, name: bool): Option[string] {
   let bytes = __alloc_u8(tokens.len() - from);
   for k in from..tokens.len() {
-    let t = tokens[k];
-    if t.kind != GLOB_LIT || name && t.arg == 47 {
+    let Byte(b) = tokens[k] else {
+      return None;
+    };
+    if name && b == b'/' {
       return None;
     }
-    bytes = bytes.with(k - from, t.arg as u8);
+    bytes = bytes.with(k - from, b);
   }
   // The bytes are those of the pattern, less the ASCII escapes.
   return Some(unsafe { string_from_bytes_unchecked(bytes) });
-}
-
-function __glob_lit_variant(kind: i32, lit: string): GlobVariant {
-  return GlobVariant { kind: kind, lit: lit, states: [], args: [] };
 }
 
 // The fastest test for one variant. The literal forms are those of the
 // globset crate: a whole path, a base name, and a suffix of a base name.
 function __glob_variant(tokens: GlobTok[], sep: bool): GlobVariant {
   if let Some(lit) = __glob_literal(tokens, 0, false) {
-    return __glob_lit_variant(VARIANT_EXACT, lit);
+    return Exact(lit);
   }
-  let (kind, skip) = __glob_form(tokens, sep);
-  if kind >= 0 && tokens.len() > skip {
-    if let Some(lit) = __glob_literal(tokens, skip, true) {
-      return __glob_lit_variant(kind, lit);
-    }
-  }
-  return __glob_states(tokens);
-}
-
-// The literal form that the tokens can have, and the count of tokens
-// before the literal, or -1: `**/lit`, `**/*lit`, or `*lit`.
-function __glob_form(tokens: GlobTok[], sep: bool): (i32, i32) {
-  let first = if tokens.len() > 0 { tokens[0].kind } else { -1 };
-  let second = if tokens.len() > 1 { tokens[1].kind } else { -1 };
-  if first == GLOB_PREFIX && second == GLOB_STAR && sep {
-    return (VARIANT_BASENAME_SUFFIX, 2);
-  }
-  if first == GLOB_PREFIX {
-    return (VARIANT_BASENAME, 1);
-  }
-  if first == GLOB_STAR && sep {
-    return (VARIANT_NAME_SUFFIX, 1);
-  }
-  return (-1, 0);
-}
-
-function __glob_state_kind(kind: i32): u8 {
-  return match kind {
-    GLOB_LIT => STATE_LIT,
-    GLOB_ANY => STATE_ANY,
-    GLOB_CLASS => STATE_CLASS,
-    GLOB_STAR => STATE_STAR,
-    GLOB_PREFIX => STATE_PREFIX,
-    GLOB_SUFFIX => STATE_SUFFIX,
-    _ => STATE_MIDDLE,
+  return match __glob_name_form(tokens, sep) {
+    Some(v) => v,
+    None => States(__glob_states(tokens)),
   };
 }
 
+// The variant of `**/lit`, `**/*lit` or `*lit`, or None for other tokens.
+function __glob_name_form(tokens: GlobTok[], sep: bool): Option[GlobVariant] {
+  if tokens.len() < 2 || tokens[0] != Prefix && !(tokens[0] == Star && sep) {
+    return None;
+  }
+  if tokens[0] == Star {
+    return __glob_name(tokens, 1).map((lit: string): GlobVariant => NameSuffix(lit));
+  }
+  if tokens[1] == Star && sep {
+    return __glob_name(tokens, 2).map((lit: string): GlobVariant => BasenameSuffix(lit));
+  }
+  return __glob_name(tokens, 1).map((lit: string): GlobVariant => Basename(lit));
+}
+
+// The literal of `tokens` from `from`, of one byte or more and with no `/`.
+function __glob_name(tokens: GlobTok[], from: i32): Option[string] {
+  return if tokens.len() > from { __glob_literal(tokens, from, true) } else { None };
+}
+
 // The automaton of one variant. A recursive token takes two states.
-function __glob_states(tokens: GlobTok[]): GlobVariant {
-  let states: u8[] = [];
+function __glob_states(tokens: GlobTok[]): Automaton {
+  let states: GlobState[] = [];
   let args: i32[] = [];
   for t in tokens {
-    let s = __glob_state_kind(t.kind);
-    states = states.append(s);
-    args = args.append(t.arg);
-    if s == STATE_PREFIX || s == STATE_SUFFIX || s == STATE_MIDDLE {
-      states = states.append(s + 1);
+    let Some((state, arg)) = __glob_state(t) else {
+      continue;
+    };
+    states = states.append(state);
+    args = args.append(arg);
+    if let Some(next) = __glob_loop(state) {
+      states = states.append(next);
       args = args.append(0);
     }
   }
-  return GlobVariant { kind: VARIANT_STATES, lit: "", states: states.append(STATE_END), args: args.append(0) };
+  return Automaton { states: states.append(End), args: args.append(0) };
+}
+
+// The first state of a token, and its `args` value, or None for a group.
+// __glob_variants leaves no group.
+function __glob_state(t: GlobTok): Option[(GlobState, i32)] {
+  return match t {
+    Byte(b) => Some((TakeByte, b as i32)),
+    AnyByte => Some((TakeAny, 0)),
+    Class(k) => Some((TakeClass, k)),
+    Star => Some((StarLoop, 0)),
+    Prefix => Some((PrefixStart, 0)),
+    Suffix => Some((SuffixStart, 0)),
+    Middle => Some((MiddleStart, 0)),
+    Group(_) => None,
+  };
+}
+
+// The state after the start of a recursive token.
+function __glob_loop(s: GlobState): Option[GlobState] {
+  return match s {
+    PrefixStart => Some(PrefixLoop),
+    SuffixStart => Some(SuffixLoop),
+    MiddleStart => Some(MiddleLoop),
+    _ => None,
+  };
 }
 
 // Compiles `pattern` with the syntax of the globset crate: `?`, `*`, `**`,
@@ -667,9 +646,8 @@ pub function compile(pattern: string, opts: GlobOptions): Result[Glob, GlobError
   // Only a whole recursive prefix matches every path. A prefix left by
   // expanding braces still ends at a component boundary.
   let tokens = p.stack[0];
-  if tokens.len() == 1 && tokens[0].kind == GLOB_PREFIX {
-    let all = GlobVariant { kind: VARIANT_STATES, lit: "", states: [STATE_ALL, STATE_END], args: [0, 0] };
-    return Ok(Glob { variants: [all], classes: p.classes, fold: opts.case_insensitive, sep: opts.literal_separator });
+  if tokens.len() == 1 && tokens[0] == Prefix {
+    return Ok(Glob { variants: [States(Automaton { states: [Everything, End], args: [0, 0] })], classes: p.classes, fold: opts.case_insensitive, sep: opts.literal_separator });
   }
   let Some(count) = __glob_variant_count(tokens, p.groups) else {
     return Err(__glob_err(pattern, f"more than {GLOB_MAX_VARIANTS} alternates"));
@@ -710,92 +688,81 @@ function __glob_member(g: Glob, class: i32, b: u8): bool {
   return g.classes[class * 256 + b as i32] == 1;
 }
 
-// Whether one byte `b` lets state `i` of a single-state token advance.
-function __glob_takes(g: Glob, v: GlobVariant, i: i32, b: u8): bool {
-  let s = v.states[i];
-  if s == STATE_LIT {
-    return __glob_eq(b, v.args[i] as u8, g.fold);
-  }
-  if s == STATE_CLASS {
-    return __glob_member(g, v.args[i], b);
-  }
-  if g.sep {
-    return b != b'/';
-  }
-  return b != b'\n';
+// Whether `?` and `*` take the byte `b`.
+function __glob_wild(g: Glob, b: u8): bool {
+  return b != (if g.sep { b'/' } else { b'\n' });
 }
 
 // The states after byte `b` from the states in `cur`, into `next`.
-function __glob_step_states(g: Glob, v: GlobVariant, cur: u8[], own next: u8[], b: u8): u8[] {
-  for i in 0..v.states.len() {
+function __glob_step_states(g: Glob, a: Automaton, cur: u8[], own next: u8[], b: u8): u8[] {
+  for i in 0..a.states.len() {
     if cur[i] == 0 {
       continue;
     }
-    let rel = __glob_rel(g, v, i, b);
+    let rel = __glob_rel(g, a, i, b);
     for k in 0..3 {
       if (rel >> k & 1) == 1 {
         next = next.with(i + k, 1);
       }
     }
   }
-  return __glob_closure(v, next);
+  return __glob_closure(a, next);
+}
+
+// The move of a `.*`, which does not match a newline, as in the regular
+// expressions of the globset crate.
+function __glob_not_newline(b: u8): i32 {
+  return if b == b'\n' { 0 } else { 1 };
 }
 
 // The states that state `i` reaches on byte `b`, as three bits: state i,
-// state i + 1 and state i + 2.
-function __glob_rel(g: Glob, v: GlobVariant, i: i32, b: u8): i32 {
-  let s = v.states[i];
-  if s > STATE_STAR {
-    return __glob_rel_recursive(s, b);
-  }
-  if !__glob_takes(g, v, i, b) {
-    return 0;
-  }
-  return if s == STATE_STAR { 1 } else { 2 };
-}
-
-// The moves of the states of `**/`, `/**` and `/**/`. Their `.*` parts do
-// not match a newline, as in the regular expressions of the globset crate.
-function __glob_rel_recursive(s: u8, b: u8): i32 {
-  if b == b'/' {
-    return __glob_rel_slash(s);
-  }
-  if b == b'\n' {
-    return 0;
-  }
-  return match s {
-    STATE_PREFIX => 2,
-    STATE_PREFIX_LOOP | STATE_SUFFIX_LOOP | STATE_MIDDLE_LOOP | STATE_ALL => 1,
-    _ => 0,
+// state i + 1 and state i + 2. A scan is in one of the first three kinds of
+// state for most bytes.
+@inline
+function __glob_rel(g: Glob, a: Automaton, i: i32, b: u8): i32 {
+  return match a.states[i] {
+    TakeByte => if __glob_eq(b, a.args[i] as u8, g.fold) { 2 } else { 0 },
+    StarLoop => if __glob_wild(g, b) { 1 } else { 0 },
+    PrefixLoop | MiddleLoop => if b == b'/' { 3 } else { __glob_not_newline(b) },
+    _ => __glob_rel_other(g, a, i, b),
   };
 }
 
-// The moves of the states of `**/`, `/**` and `/**/` on a `/`.
-function __glob_rel_slash(s: u8): i32 {
+// __glob_rel for the other states.
+function __glob_rel_other(g: Glob, a: Automaton, i: i32, b: u8): i32 {
+  let s = a.states[i];
   return match s {
-    STATE_PREFIX | STATE_MIDDLE => 6,
-    STATE_SUFFIX => 2,
-    STATE_PREFIX_LOOP | STATE_MIDDLE_LOOP => 3,
-    STATE_SUFFIX_LOOP | STATE_ALL => 1,
+    SuffixLoop | Everything => __glob_not_newline(b),
+    TakeClass => if __glob_member(g, a.args[i], b) { 2 } else { 0 },
+    TakeAny => if __glob_wild(g, b) { 2 } else { 0 },
+    _ => if b == b'/' { __glob_start_slash(s) } else if s == PrefixStart { 2 * __glob_not_newline(b) } else { 0 },
+  };
+}
+
+// The moves of the start of a recursive token on a `/`.
+function __glob_start_slash(s: GlobState): i32 {
+  return match s {
+    PrefixStart | MiddleStart => 6,
+    SuffixStart => 2,
     _ => 0,
   };
 }
 
 // The state that state `s` at offset 0 reaches with no byte: 1, 2, or 0
 // for none.
-function __glob_eps(s: u8): i32 {
+function __glob_eps(s: GlobState): i32 {
   return match s {
-    STATE_STAR | STATE_SUFFIX_LOOP | STATE_ALL => 1,
-    STATE_PREFIX => 2,
+    StarLoop | SuffixLoop | Everything => 1,
+    PrefixStart => 2,
     _ => 0,
   };
 }
 
 // Adds the states that a state reaches with no byte. Each such move goes
 // forward, so one pass in order is enough.
-function __glob_closure(v: GlobVariant, own set: u8[]): u8[] {
-  for i in 0..v.states.len() {
-    let to = __glob_eps(v.states[i]);
+function __glob_closure(a: Automaton, own set: u8[]): u8[] {
+  for i in 0..a.states.len() {
+    let to = __glob_eps(a.states[i]);
     if set[i] == 1 && to > 0 {
       set = set.with(i + to, 1);
     }
@@ -805,15 +772,15 @@ function __glob_closure(v: GlobVariant, own set: u8[]): u8[] {
 
 // The automaton with one byte for each state. It serves an automaton of
 // more than 64 states.
-function __glob_run(g: Glob, v: GlobVariant, text: string): bool {
-  let n = v.states.len();
+function __glob_run(g: Glob, a: Automaton, text: string): bool {
+  let n = a.states.len();
   if n <= 64 {
-    return __glob_run_bits(g, v, text);
+    return __glob_run_bits(g, a, text);
   }
-  let cur = __glob_closure(v, __alloc_u8(n).with(0, 1));
+  let cur = __glob_closure(a, __alloc_u8(n).with(0, 1));
   let next = __alloc_u8(n);
   for k in 0..text.len() {
-    next = __glob_step_states(g, v, cur, next, text[k]);
+    next = __glob_step_states(g, a, cur, next, text[k]);
     if !__glob_any_u8(next) {
       return false;
     }
@@ -838,8 +805,8 @@ function __glob_any_u8(set: u8[]): bool {
 
 // The automaton with one bit of a u64 for each state. It allocates nothing,
 // and it stops at the first byte that leaves no state.
-function __glob_run_bits(g: Glob, v: GlobVariant, text: string): bool {
-  let cur = __glob_close_bits(v, 1u64);
+function __glob_run_bits(g: Glob, a: Automaton, text: string): bool {
+  let cur = __glob_close_bits(a, 1u64);
   for k in 0..text.len() {
     let b = text[k];
     let next = 0u64;
@@ -847,25 +814,25 @@ function __glob_run_bits(g: Glob, v: GlobVariant, text: string): bool {
     while rest != 0u64 {
       let i = __ctz64(rest);
       rest &= rest - 1u64;
-      next |= __glob_rel(g, v, i, b) as u64 << i as u64;
+      next |= __glob_rel(g, a, i, b) as u64 << i as u64;
     }
     if next == 0u64 {
       return false;
     }
-    cur = __glob_close_bits(v, next);
+    cur = __glob_close_bits(a, next);
   }
-  return (cur >> (v.states.len() - 1) as u64 & 1u64) == 1u64;
+  return (cur >> (a.states.len() - 1) as u64 & 1u64) == 1u64;
 }
 
 // Adds the states that a state reaches with no byte. Each such move goes
 // forward, so the loop takes each state once.
-function __glob_close_bits(v: GlobVariant, set0: u64): u64 {
+function __glob_close_bits(a: Automaton, set0: u64): u64 {
   let set = set0;
   let rest = set0;
   while rest != 0u64 {
     let i = __ctz64(rest);
     rest &= rest - 1u64;
-    let to = __glob_eps(v.states[i]);
+    let to = __glob_eps(a.states[i]);
     let bit = 1u64 << (i + to) as u64;
     if to > 0 && (set & bit) == 0u64 {
       set |= bit;
@@ -876,12 +843,12 @@ function __glob_close_bits(v: GlobVariant, set0: u64): u64 {
 }
 
 function __glob_variant_matches(g: Glob, v: GlobVariant, text: string): bool {
-  return match v.kind {
-    VARIANT_EXACT => text.len() == v.lit.len() && __glob_ends(text, 0, v.lit, g.fold),
-    VARIANT_BASENAME => text.len() - __glob_base(text) == v.lit.len() && __glob_ends(text, 0, v.lit, g.fold),
-    VARIANT_BASENAME_SUFFIX => __glob_ends(text, __glob_base(text), v.lit, g.fold),
-    VARIANT_NAME_SUFFIX => __memchr(text, 47, 0) < 0 && __glob_ends(text, 0, v.lit, g.fold),
-    _ => __glob_run(g, v, text),
+  return match v {
+    Exact(lit) => text.len() == lit.len() && __glob_ends(text, 0, lit, g.fold),
+    Basename(lit) => text.len() - __glob_base(text) == lit.len() && __glob_ends(text, 0, lit, g.fold),
+    BasenameSuffix(lit) => __glob_ends(text, __glob_base(text), lit, g.fold),
+    NameSuffix(lit) => __memchr(text, 47, 0) < 0 && __glob_ends(text, 0, lit, g.fold),
+    States(a) => __glob_run(g, a, text),
   };
 }
 

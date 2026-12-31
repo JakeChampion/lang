@@ -12,8 +12,8 @@ import (
 
 const signalDispositionSrc = `import "std/signal";
 function main(): i32 {
-    if (args().len() == 2) { signal.ignore(13); }
-    if (args().len() == 3) { signal.ignore(13); signal.default(13); }
+    if (args().len() == 2) { let _ = signal.ignore(13); }
+    if (args().len() == 3) { let _ = signal.ignore(13); let _ = signal.default(13); }
     let i: i32 = 0;
     while (i < 200000) {
         print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
@@ -66,9 +66,9 @@ func TestWASMSignalDispositionIsANoOp(t *testing.T) {
 	src := `import "std/signal";
 function main(): i32 {
     let n: i32 = 40;
-    signal.ignore(13);
+    let _ = signal.ignore(13);
     n = n + 1;
-    signal.default(2);
+    let _ = signal.default(2);
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -85,7 +85,7 @@ func TestInterpSignalDispositionOutOfRangeDoesNotHang(t *testing.T) {
 	for _, sig := range []string{"0 - 1", "0", "65", "99", "1000000"} {
 		for _, fn := range []string{"signal.ignore", "signal.default"} {
 			src := filepath.Join(dir, "prog.fern")
-			body := "import \"std/signal\";\nfunction main(): i32 { " + fn + "(" + sig + "); return 7; }\n"
+			body := "import \"std/signal\";\nfunction main(): i32 { let _ = " + fn + "(" + sig + "); return 7; }\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatalf("write prog.fern: %v", err)
 			}

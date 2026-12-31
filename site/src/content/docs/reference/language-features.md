@@ -685,6 +685,34 @@ function main(): i32 {
 An `own` parameter is the declared sink. A parameter without `own` passes
 the obligation on, so the callee must discharge it in turn.
 
+### A `Result` must be used
+
+A call that is a whole statement cannot drop a `Result` (`E111`). The
+error would be lost, and the program would continue as if the call was
+successful. Handle the result with `match` or `?`, or bind it to `_` to
+discard it where the source shows it.
+
+```fern
+function save(path: string): Result[i32, string] {
+    if path.len() == 0 {
+        return Err("no path");
+    }
+    return Ok(1);
+}
+
+function main(): i32 {
+    // save("");            // E111
+    let _ = save("");       // an explicit discard
+    return match save("notes.txt") {
+        Ok(_) => 0,
+        Err(_) => 1,
+    };
+}
+```
+
+The call of a `defer` or an `errdefer` can drop its `Result`, because a
+deferred call has no caller to give the error to.
+
 ## Assertions and stubs — `assert` and `todo`
 
 Both are recognised in statement position only, so neither name is

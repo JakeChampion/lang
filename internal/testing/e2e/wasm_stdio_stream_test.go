@@ -127,7 +127,7 @@ const failedWriteSource = `function main(): i32 {
             Err(_) => { return 1; },
             Ok(w) => {
                 match (w.write("x")) { Ok(_) => { return 2; }, Err(_) => {} }
-                w.close();
+                let _ = w.close();
             }
         }
         i = i + 1;
@@ -138,7 +138,7 @@ const failedWriteSource = `function main(): i32 {
             Err(_) => { return 3; },
             Ok(w) => {
                 match (w.write_some("x")) { Ok(_) => { return 4; }, Err(_) => {} }
-                w.close();
+                let _ = w.close();
             }
         }
         i = i + 1;
@@ -156,7 +156,7 @@ function main(): i32 {
             Err(_) => { return 1; },
             Ok(r) => {
                 match (io.read_line(r)) { Ok(_) => { return 2; }, Err(_) => {} }
-                r.close();
+                let _ = r.close();
             }
         }
         i = i + 1;

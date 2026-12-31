@@ -334,18 +334,18 @@ function serve_conn(first: server.Connection): string {
               c = next;
             },
             Err(e) => {
-              c.close();
+              let _ = c.close();
               return report + " " + word + " " + e;
             }
           }
           report = report + " " + word;
         }
         if (got.ended) {
-          c.close();
+          let _ = c.close();
           return report + " closed";
         }
         if (got.data.len() == 0) {
-          c.close();
+          let _ = c.close();
           return report + " timed out";
         }
       },
@@ -474,7 +474,7 @@ function talk(first: client.Connection): Result[string, string] {
     }
   }
   report = report + " tickets " + c.tickets.len().to_string();
-  c.close();
+  let _ = c.close();
   return Ok(report);
 }
 

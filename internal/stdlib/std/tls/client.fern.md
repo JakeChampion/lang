@@ -969,7 +969,7 @@ function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.
       return Ok(step);
     },
     Err(f) => {
-      __send_out(sock, s, f.alert);
+      let _ = __send_out(sock, s, f.alert);
       return Err(f.error);
     }
   }

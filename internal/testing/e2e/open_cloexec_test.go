@@ -16,7 +16,7 @@ const openCloexecSource = `import "std/filesystem";
 import "std/process";
 
 function main(): i32 {
-    stdin().close();
+    let _ = stdin().close();
     let Ok(r) = open_reader("/dev/null") else { return 10; };
     if (r.fd < 3) {
         return 11;
@@ -35,9 +35,9 @@ function main(): i32 {
         exit(16);
     }
     let code: i32 = process.wait_code(pid);
-    r.close();
-    e.close();
-    d.close();
+    let _ = r.close();
+    let _ = e.close();
+    let _ = d.close();
     return code;
 }
 `

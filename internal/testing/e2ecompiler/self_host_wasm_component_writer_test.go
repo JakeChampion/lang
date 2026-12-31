@@ -24,16 +24,16 @@ func TestSelfHostWasmComponentWriter(t *testing.T) {
 `},
 		{"stderr", `function main(): i32 {
     let w: Writer = stderr();
-    w.write("err\n");
+    let _ = w.write("err\n");
     return 7;
 }
 `},
 		{"mixed", `function main(): i32 {
     let w: Writer = stdout();
-    w.write("one\n");
+    let _ = w.write("one\n");
     print("two");
     let e: Writer = stderr();
-    e.write("three\n");
+    let _ = e.write("three\n");
     return 0;
 }
 `},

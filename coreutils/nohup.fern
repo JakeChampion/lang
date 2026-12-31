@@ -54,7 +54,7 @@ function redirect(own w: Writer, fd: i32, what: string): () {
       exit(internal_failure());
     }
   }
-  w.close();
+  let _ = w.close();
 }
 
 function ignore_input(): () {

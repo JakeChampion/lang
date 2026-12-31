@@ -501,11 +501,11 @@ function sink_write(own k: Sink, b: [u8]): Sink {
 function install(temp: string, path: string): Option[string] {
   let mask = filemode.mask();
   if let Err(e) = filemode.set(temp, 438 & ~mask) {
-    remove_file(temp);
+    let _ = remove_file(temp);
     return Some(f"chmod {temp}: {text.errno_text(e)}");
   }
   if let Err(e) = rename(temp, path) {
-    remove_file(temp);
+    let _ = remove_file(temp);
     return Some(f"rename {temp} {path}: {text.errno_text(e)}");
   }
   return None;
@@ -521,7 +521,7 @@ function sink_close(own k: Sink): Option[string] {
   };
   if let Err(e) = closed {
     if temp != "" {
-      remove_file(temp);
+      let _ = remove_file(temp);
     }
     return Some(f"failed to close output file {q(path)}: {text.errno_text(e)}");
   }
@@ -562,12 +562,12 @@ function sink_abort(own k: Sink): () {
   let temp = k.temp;
   match k.w {
     Some(w) => {
-      w.close();
+      let _ = w.close();
     },
     None => {}
   }
   if temp != "" {
-    remove_file(temp);
+    let _ = remove_file(temp);
   }
 }
 
