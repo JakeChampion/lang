@@ -159,14 +159,17 @@ pub function read_u32_be(input: [u8], offset: i32): Result[u32, DecodeError] {
   if offset < 0 || input.len() < 4 || offset > input.len() - 4 {
     return Err(OutOfBounds);
   }
-  Ok(u32_be_at(input, offset))
+  Ok(input[offset] as u32 << 24 | input[offset + 1] as u32 << 16
+    | input[offset + 2] as u32 << 8 | input[offset + 3] as u32)
 }
 
 pub function read_u64_be(input: [u8], offset: i32): Result[u64, DecodeError] {
   if offset < 0 || input.len() < 8 || offset > input.len() - 8 {
     return Err(OutOfBounds);
   }
-  Ok(u64_be_at(input, offset))
+  let high: u32 = read_u32_be(input, offset)?;
+  let low: u32 = read_u32_be(input, offset + 4)?;
+  Ok(high as u64 << 32 | low as u64)
 }
 
 pub function append_u32_le(own output: u8[], value: u32): u8[] {
@@ -185,14 +188,17 @@ pub function read_u32_le(input: [u8], offset: i32): Result[u32, DecodeError] {
   if offset < 0 || input.len() < 4 || offset > input.len() - 4 {
     return Err(OutOfBounds);
   }
-  Ok(u32_le_at(input, offset))
+  Ok(input[offset + 3] as u32 << 24 | input[offset + 2] as u32 << 16
+    | input[offset + 1] as u32 << 8 | input[offset] as u32)
 }
 
 pub function read_u64_le(input: [u8], offset: i32): Result[u64, DecodeError] {
   if offset < 0 || input.len() < 8 || offset > input.len() - 8 {
     return Err(OutOfBounds);
   }
-  Ok(u64_le_at(input, offset))
+  let low: u32 = read_u32_le(input, offset)?;
+  let high: u32 = read_u32_le(input, offset + 4)?;
+  Ok(high as u64 << 32 | low as u64)
 }
 
 pub function append_u16_be(own output: u8[], value: u16): u8[] {
@@ -204,7 +210,7 @@ pub function read_u16_be(input: [u8], offset: i32): Result[u16, DecodeError] {
   if offset < 0 || input.len() < 2 || offset > input.len() - 2 {
     return Err(OutOfBounds);
   }
-  Ok(u16_be_at(input, offset))
+  Ok(input[offset] as u16 << 8 | input[offset + 1] as u16)
 }
 
 pub function append_u16_le(own output: u8[], value: u16): u8[] {
@@ -216,6 +222,6 @@ pub function read_u16_le(input: [u8], offset: i32): Result[u16, DecodeError] {
   if offset < 0 || input.len() < 2 || offset > input.len() - 2 {
     return Err(OutOfBounds);
   }
-  Ok(u16_le_at(input, offset))
+  Ok(input[offset + 1] as u16 << 8 | input[offset] as u16)
 }
 ```
