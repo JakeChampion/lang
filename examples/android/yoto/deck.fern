@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/filesystem";
 import "./tools_panel" as panel_tools;
 import "std/android";
@@ -1305,16 +1306,15 @@ function enlarged_icon(image: draw.Image, side: i32): draw.Image {
   let crop = image.width.min(image.height);
   let left = (image.width - crop) / 2;
   let top = (image.height - crop) / 2;
-  let pixels = buf_new(side * side * 4);
+  let pixels = builder.new(side * side * 4);
   for y in 0..side {
     let row = (top + y * crop / side) * image.width;
     for x in 0..side {
       let offset = (row + left + x * crop / side) * 4;
-      buf_push_bytes_range(pixels, image.pixels, offset, offset + 4);
+      pixels.push_bytes_range(image.pixels, offset, offset + 4);
     }
   }
-  let bytes = buf_take_bytes(pixels);
-  buf_free(pixels);
+  let bytes = pixels.take_bytes();
   draw.Image { width: side, height: side, pixels: bytes }
 }
 
