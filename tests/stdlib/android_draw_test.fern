@@ -129,12 +129,14 @@ function test_alpha_shapes(): test.TestOutcome {
 function test_store_words(): test.TestOutcome {
   let f = draw.offscreen(2, 2);
   defer draw.release(f);
+  let before = draw.rgb(1, 2, 3);
+  f.fill(0, 0, 2, 2, before);
   let short = f.store_words([1u32, 2u32, 3u32]);
-  let empty = f.pixel(0, 0);
+  let kept = f.pixel(0, 0) == before;
   let ok = f.store_words([0x102030u32, 0xFF0000u32, 0xFF00FF00u32, 255u32]);
   let want = [draw.rgb(16, 32, 48), draw.rgb(255, 0, 0), draw.rgb(0, 255, 0), draw.rgb(0, 0, 255)];
   let got = [f.pixel(0, 0), f.pixel(1, 0), f.pixel(0, 1), f.pixel(1, 1)];
-  test.assert_eq(f"{short} {empty} {ok} {got == want}", "false 0 true true")
+  test.assert_eq(f"{short} {kept} {ok} {got == want}", "false true true true")
 }
 
 // `store` writes the pixel word with no blend, and clips to the frame.
