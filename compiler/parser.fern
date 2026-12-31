@@ -49,26 +49,6 @@ pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
   true
 }
 
-// How near module decl is to module from: 0 for the same module, 1 for a
-// direct import, 2 for the rest of the import closure, 3 when not visible.
-pub function module_rank(sights: ast.ModuleSight[], from: string, decl: string): i32 {
-  if from == decl {
-    return 0;
-  }
-  for sg in sights {
-    if sg.module == from {
-      if util.has_str(sg.direct, decl) {
-        return 1;
-      }
-      if util.has_str(sg.reaches, decl) {
-        return 2;
-      }
-      return 3;
-    }
-  }
-  2
-}
-
 pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
   if !util.is_stdlib_path(path) {
     return mod;
@@ -5148,35 +5128,9 @@ function record_slot_literal(cond: ast.Expr, slot: string): Option[ast.Expr] {
   None
 }
 
-pub function struct_record_source(st: ast.Stmt): Option[ast.StmtMatch] {
-  if let ast.StmtMatch(m) = st {
-    return Some(m);
-  }
-  if let ast.StmtIf(f) = st {
-    let sg = f.sugar;
-    if sg.arms.len() > 0 {
-      return Some(ast.StmtMatch { scrutinee: sg.scrut, arms: sg.arms, sugar: [], line: sg.line, col: sg.col, origin: sg.origin, else_chained: sg.else_chained, arms_open: sg.arms_open });
-    }
-  }
-  None
-}
-
 pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
   let value = "__sm" + dl_itoa(m.line) + "_" + dl_itoa(m.col) + "_r";
   [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))]
-}
-
-pub function struct_record_head(arms: ast.MatchArm[]): string {
-  let name = "";
-  for arm in arms {
-    if let ast.PatVariant(pv) = arm.pattern {
-      if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
-        return "";
-      }
-      name = pv.type_name;
-    }
-  }
-  name
 }
 
 // The tests of the literal payloads of a nested pattern, at the position of
@@ -5704,36 +5658,6 @@ function arms_have_written_form(written: ast.MatchArm[]): bool {
       ast.PatLiteral(_) => {
         return true;
       }
-    }
-  }
-  false
-}
-
-function mentions_name(e: ast.Expr, name: string, hit: bool): bool {
-  if hit {
-    return true;
-  }
-  match e {
-    ast.ExprIdent(id) => {
-      return id.name == name;
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-pub function stmt_mentions(st: ast.Stmt, name: string): bool {
-  function visit(n: ast.Expr, own a: bool): bool {
-    mentions_name(n, name, a)
-  }
-  astwalk.fold_stmt(st, false, visit)
-}
-
-pub function stmts_mention(stmts: ast.Stmt[], name: string): bool {
-  for st in stmts {
-    if stmt_mentions(st, name) {
-      return true;
     }
   }
   false
@@ -8822,33 +8746,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], trai
   false
 }
 
-pub function type_list_vars(tys: string[], acc: string[]): string[] {
-  let out = acc;
-  for t in tys {
-    out = typeref.type_str_vars(t, out);
-  }
-  out
-}
-
-pub function me_map_args(rty: string): string[] {
-  let r = typeref.parse_type_ref(rty);
-  if r.base != "Map" || r.args.len() != 2 || r.array_depth != 0 {
-    return [];
-  }
-  [typeref.render_type_ref(r.args[0]), typeref.render_type_ref(r.args[1])]
-}
-
-pub function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
-  let ei = typeinfer.variant_owner(sty, enums);
-  if ei < 0 {
-    return [];
-  }
-  let Some(vi) = typeinfer.variant_struct_index(structs, typeinfer.pat_variant_bare(vname), enums[ei].name) else {
-    return [];
-  };
-  typeinfer.variant_fields_of(sty, enums[ei], structs[vi], field_names)
-}
-
 // The type variable that the fold of a generic array or slice method leads
 // with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
 // innermost element is not a bare type variable.
@@ -8930,10 +8827,6 @@ pub function declared_bound(fd: ast.FuncDecl, name: string): string {
   fd.bound_traits[at]
 }
 
-pub function is_free_bg_template(fd: ast.FuncDecl): bool {
-  monofns.is_bg_template(fd) && fd.receiver_type.len() == 0
-}
-
 pub function array_element_expected(e: ast.Expr, expected: string): string {
   if expected.len() > 0 && expected[0] == b'(' && typeref.parse_type_ref(expected).is_tuple {
     if let ast.ExprCall(c) = e {
@@ -8943,11 +8836,6 @@ pub function array_element_expected(e: ast.Expr, expected: string): string {
     }
   }
   expected
-}
-
-// The functions of fd, which is in hand.
-pub function mfns_in(funcs: monofns.MFns, fd: ast.FuncDecl): monofns.MFns {
-  monofns.MFns { ...funcs, from: Some(fd.module) }
 }
 
 pub function me_ref_spelling(t: typeref.TypeRef): string {
@@ -8966,28 +8854,6 @@ pub function me_env_from_params(params: ast.ParamDecl[]): typeinfer.MEnv {
   e
 }
 
-// me_field_type_of for the structs of `funcs`.
-pub function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string): string {
-  let base = typeinfer.strip_struct_base(sname);
-  let i = funcs.snames.chain(base);
-  while i >= 0 {
-    if funcs.structs[i].name == base {
-      let sd = funcs.structs[i];
-      for f in sd.fields {
-        if f.name == fname {
-          let targs = typeref.type_args_of(sname);
-          if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
-            return typeref.subst_ty(typeinfer.field_spelling(f), sd.type_params, targs);
-          }
-          return typeinfer.field_spelling(f);
-        }
-      }
-    }
-    i = funcs.snames.next[i];
-  }
-  ""
-}
-
 function dl_itoa(n: i32): string {
   if n == 0 {
     return "0";
@@ -9001,21 +8867,6 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   s
-}
-
-// True for the local that holds the subject of a match with nested patterns.
-pub function is_nested_match_subject(name: string): bool {
-  name.starts_with("__na") && name.ends_with("_s")
-}
-
-// True for the local that holds the subject of a match on a struct pattern.
-pub function is_struct_match_subject(name: string): bool {
-  name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v")
-}
-
-// True for the local that holds one element of the subject of a tuple match.
-pub function is_tuple_elem_local(name: string): bool {
-  name.starts_with("__tm") && name.contains("_e")
 }
 
 // The three send builtins take one argument and type it from the site.
@@ -9176,10 +9027,6 @@ pub function named_marker_value(e: ast.Expr): ast.Expr {
   }
 }
 
-pub function const_arg_fits(spelling: string): bool {
-  spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647
-}
-
 // A `once` function type keeps its whole spelling and has no signature.
 function let_fn_result(type_name: string, sig: Option[typeref.FnSig]): string {
   if sig.is_some() || typeref.once_fn_body(type_name).len() == 0 {
@@ -9264,23 +9111,6 @@ pub function receiver_namespace(receiver: string): string {
     return "slice";
   }
   typeref.receiver_base(receiver)
-}
-
-pub function spells_view(ty: string): bool {
-  let i = 0;
-  let n = ty.len();
-  while i < n {
-    let b = ty[i];
-    if b == b'[' && typeref.view_opens_at(ty, i) {
-      return true;
-    }
-    if b == b's' && i + 2 < n && ty[i + 1] == b't' && ty[i + 2] == b'r'
-      && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32)) && (i + 3 == n || !typeref.ident_byte(ty[i + 3] as i32)) {
-      return true;
-    }
-    i += 1;
-  }
-  false
 }
 
 pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
@@ -9399,17 +9229,6 @@ pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string)
   fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, traits, method)
 }
 
-pub function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string): string {
-  trait_provider_name(funcs, recv_type, traits, method, true)
-}
-
-function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
-  let Some(at) = typeinfer.trait_provider_index(funcs, recv_type, traits, method, receiver) else {
-    return method;
-  };
-  funcs[at].name
-}
-
 // The function is the `drop` of its receiver type.
 pub function drop_provider(fd: ast.FuncDecl): bool {
   let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
@@ -9426,22 +9245,6 @@ pub function derive_spelling(d: string): string {
     return slice_unchecked(d, UNSEEN_DERIVE.len(), d.len()).to_owned();
   }
   d
-}
-
-// Whether `mod` imports the qualifier of the derive `d`. A derive with no
-// qualifier needs no import.
-pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
-  let name = typeref.derive_simple_name(d);
-  if name.len() == d.len() {
-    return true;
-  }
-  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
-  for imported in mod.imports {
-    if ast.import_qualifier(imported) == qualifier {
-      return true;
-    }
-  }
-  false
 }
 
 function derive_kinds(derives: string[]): string[] {

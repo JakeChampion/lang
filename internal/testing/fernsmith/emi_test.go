@@ -138,14 +138,6 @@ func emiExit(t *testing.T, src string) int {
 	return code
 }
 
-func seqSeeds(n uint64) []uint64 {
-	out := make([]uint64, n)
-	for i := range out {
-		out[i] = uint64(i)
-	}
-	return out
-}
-
 func TestEMIKeepsLocalFunctionInScope(t *testing.T) {
 	const src = `function value(): i32 { return 1; }
 function main(): i32 {

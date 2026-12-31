@@ -1136,7 +1136,7 @@ function unwrap_try(v: Value): Value {
 // names.
 pub struct TypeDecls { decls: ast.StructDecl[], names: util.NameIndex }
 
-pub function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
+function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
   let all = builtinenums.inject_builtin_enums(structs);
   all = add_variant_decl(all, "Some", 1, "Option");
   all = add_variant_decl(all, "None", 0, "Option");
@@ -7382,7 +7382,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             let written = env.static_type_of(fa.obj);
             let bounds = env.bounds_of(written);
             if bounds.len() > 0 {
-              name = parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
+              name = dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
             }
             recv_static = bound_type_spelling(written, env);
             name = dyn_method_name(name, recv_static, recv, env.funcs);
@@ -8879,7 +8879,7 @@ function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Func
   if traits.len() == 0 {
     return name;
   }
-  parser.dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name)
+  dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name)
 }
 
 function dispatch_type_name(v: Value): string {
@@ -13916,3 +13916,14 @@ const BUILTIN_GROUP_SCAN_SET_BYTES_NAMES: string[] = ["__scan_set_bytes", "__cou
 const BUILTIN_GROUP_SCALE_F64_NAMES: string[] = ["__scale_f64", "__scan_set", "__scan_masks", "__scan_masks_bytes", "__bsd_sum", "__str_hash", "__count_runs", "__memchr", "__count_byte", "__sum_bytes"];
 
 const BUILTIN_GROUP_RMEMCHR_NAMES: string[] = ["__rmemchr", "__crc32_cksum", "__mismatch", "__ascii_run", "__arr_set_len", "cell_new", "f64_bits", "f64_from_bits", "f32_bits"];
+
+function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string): string {
+  trait_provider_name(funcs, recv_type, traits, method, true)
+}
+
+function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
+  let Some(at) = typeinfer.trait_provider_index(funcs, recv_type, traits, method, receiver) else {
+    return method;
+  };
+  funcs[at].name
+}

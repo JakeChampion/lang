@@ -5472,7 +5472,7 @@ function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32
   let best = 3;
   let out: MethodSig[] = [];
   for m in cands {
-    let rank = parser.module_rank(s.imports.sights, s.fn_module, m.module);
+    let rank = module_rank(s.imports.sights, s.fn_module, m.module);
     if rank < best {
       best = rank;
       out = none;
@@ -12423,7 +12423,7 @@ function const_arg_diags(sig: FuncSig, c: ast.ExprCall, s: Scope): util.Diag[] {
     let tp = sig.all_type_params[i];
     let arg = c.type_args[i];
     let is_const = sig_tparam_is_const(sig, tp);
-    if is_const && typeref.is_const_arg(arg) && !parser.const_arg_fits(arg) {
+    if is_const && typeref.is_const_arg(arg) && !const_arg_fits(arg) {
       out = out.append(dg_at("E089", "the const argument for " + tp + " must fit in i32", c.line, c.col));
     } else if is_const && !typeref.is_const_arg(arg) && !s.is_const_param(arg) {
       if arg.len() == 0 || s.is_bound(arg) {
@@ -14884,7 +14884,7 @@ function mc_walk_body(stmts: ast.Stmt[], s: Scope, ret: string, structs: ast.Str
         // A match on a struct pattern consumes its subject. The local that
         // holds the subject, and the destructure of its fields, are not
         // bindings of the program.
-        let tn = if v.name.len() == 0 || parser.is_struct_match_subject(v.name) { "" } else { mc_var_type_name(v, cur, structs, enums) };
+        let tn = if v.name.len() == 0 || is_struct_match_subject(v.name) { "" } else { mc_var_type_name(v, cur, structs, enums) };
         if tn.len() > 0 {
           out = util.append_diags(out, mc_check_binding(stmts, i + 1, v.name, tn, v.line, v.col, structs, enums, noret));
         }
@@ -15713,7 +15713,7 @@ function stdlib_only_note(acc: UnsafeWalk, name: string, line: i32, col: i32): U
 // The unsafe built-in methods. Each close_unchecked closes a handle through a
 // borrow, and lowers as close. internal/check/checker's UnsafeBuiltinMethods
 // holds the same set.
-pub function unsafe_builtin_methods(): string[] {
+function unsafe_builtin_methods(): string[] {
   ["__method_Reader_close_unchecked", "__method_Writer_close_unchecked", "__method_Dir_close_unchecked"]
 }
 
@@ -23994,7 +23994,7 @@ function call_diags_slice(s2: ast.ExprSlice, s: Scope, out: util.Diag[]): util.D
 // match. The pattern has the E043 of a field that the struct does not have.
 function reads_match_subject(fa: ast.ExprFieldAccess): bool {
   if let ast.ExprIdent(subject) = fa.obj {
-    return parser.is_struct_match_subject(subject.name);
+    return is_struct_match_subject(subject.name);
   }
   false
 }
@@ -27321,7 +27321,7 @@ function value_diags(e: ast.Expr, s: Scope): util.Diag[] {
 // rules of the pattern report a fault of that destructure.
 function destructures_tuple_elem(v: ast.StmtVar): bool {
   if let ast.ExprIdent(id) = v.init {
-    return parser.is_tuple_elem_local(id.name);
+    return is_tuple_elem_local(id.name);
   }
   false
 }
@@ -27429,7 +27429,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
 // typed is the prepared module with each function annotated, when the check found no error.
 pub struct ModuleTypes { sigs: FuncSig[], all_well_typed: bool, diags: util.Diag[], typed: ast.Module }
 
-pub function is_build_gate_code(code: string): bool {
+function is_build_gate_code(code: string): bool {
   util.is_diagnostic_code(code)
 }
 
@@ -27437,7 +27437,7 @@ pub function build_gate_diags(mod: ast.Module): util.Diag[] {
   build_gate_diags_with_file(mod, "")
 }
 
-pub function build_gate_diags_with_file(mod: ast.Module, entry_file: string): util.Diag[] {
+function build_gate_diags_with_file(mod: ast.Module, entry_file: string): util.Diag[] {
   build_gate_with_file(mod, entry_file).diags
 }
 
@@ -27462,11 +27462,11 @@ pub function build_runtime_gate_diags(mod: ast.Module): util.Diag[] {
   build_runtime_gate_diags_with_file(mod, "")
 }
 
-pub function build_runtime_gate_diags_with_file(mod: ast.Module, entry_file: string): util.Diag[] {
+function build_runtime_gate_diags_with_file(mod: ast.Module, entry_file: string): util.Diag[] {
   build_runtime_gate_with_file(mod, entry_file).diags
 }
 
-pub function build_runtime_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
+function build_runtime_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
   gated(mod, entry_file, true, [])
 }
 
@@ -27479,7 +27479,7 @@ function gated(mod: ast.Module, entry_file: string, raw_floor: bool, unread: boo
   GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed }
 }
 
-pub function filter_build_gate(diags: util.Diag[]): util.Diag[] {
+function filter_build_gate(diags: util.Diag[]): util.Diag[] {
   let out: util.Diag[] = [];
   for diag in diags {
     if is_build_gate_code(diag.code) {
@@ -45564,7 +45564,7 @@ function e049_find(stmts: ast.Stmt[], enclosing: NameTy[][]): util.Diag[] {
   out
 }
 
-pub function e049_diags(mod: ast.Module, env: ModuleEnv, focus: util.NameIndex): util.Diag[] {
+function e049_diags(mod: ast.Module, env: ModuleEnv, focus: util.NameIndex): util.Diag[] {
   let out: util.Diag[] = [];
   for fn in mod.funcs {
     if !in_focus(focus, fn) {
@@ -46276,7 +46276,7 @@ function const_kind_ref_diags(r: typeref.TypeRef, owners: ConstOwner[], consts: 
         let leaf = a.args.len() == 0 && a.array_depth == 0 && !a.is_tuple;
         let integer = leaf && typeref.is_const_arg(a.base);
         if util.has_str(o.const_params, tp) {
-          if integer && !parser.const_arg_fits(a.base) {
+          if integer && !const_arg_fits(a.base) {
             out = out.append(dg_at("E089", "the const argument for " + tp + " must fit in i32", line, col));
           } else if !integer && !(leaf && util.has_str(consts, a.base)) {
             out = out.append(dg_at("E090", "const parameter " + tp + " takes an integer, not the type " + typeref.render_type_ref(a), line, col));
@@ -53345,7 +53345,7 @@ function pretype_tuple_if(f: ast.StmtIf, s: Scope): ast.StmtIf {
 }
 
 function pretype_if(st: ast.Stmt, f: ast.StmtIf, s: Scope): ast.Stmt {
-  if let Some(m) = parser.struct_record_source(st) {
+  if let Some(m) = struct_record_source(st) {
     if struct_record_match(m, s) {
       return pretype_stmt(parser.lower_struct_record_match(m, ""), s);
     }
@@ -53568,7 +53568,7 @@ function needs_pretype_or_rescope(stmts: ast.Stmt[], coll: string[]): bool {
 }
 
 function struct_record_match(m: ast.StmtMatch, s: Scope): bool {
-  let head = parser.struct_record_head(m.arms);
+  let head = struct_record_head(m.arms);
   if head.len() == 0 {
     return false;
   }
@@ -53591,7 +53591,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
     return lm.body;
   }
   if lm.body.len() == 1 {
-    if let Some(m) = parser.struct_record_source(lm.body[0]) {
+    if let Some(m) = struct_record_source(lm.body[0]) {
       if struct_record_match(m, s) {
         return parser.struct_record_value_body(m);
       }
@@ -53599,7 +53599,7 @@ function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
   }
   let value = vb_local_name(lm.body);
   if value.len() > 0 {
-    if let Some(m) = parser.struct_record_source(lm.body[1]) {
+    if let Some(m) = struct_record_source(lm.body[1]) {
       if struct_record_match(m, s) {
         return lm.body.with(1, parser.lower_struct_record_match(m, value));
       }
@@ -53621,7 +53621,7 @@ function pretype_needed_stmt(st: ast.Stmt, own found: bool): bool {
 // The bodies a rewrite pass changes: hits.funcs[k] for mod.funcs[k].
 struct BodyHits { funcs: bool[], any: bool }
 
-pub function pretype_module(mod: ast.Module): ast.Module {
+function pretype_module(mod: ast.Module): ast.Module {
   let hits = pretype_hits(mod, whole_focus(mod));
   if !hits.any {
     return mod;
@@ -65932,7 +65932,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
       }
-      if parser.is_nested_match_subject(v.name) && struct_lit_without_base(v.init) {
+      if is_nested_match_subject(v.name) && struct_lit_without_base(v.init) {
         let (held, next) = lit_scrutinee(v.init, s, st);
         if lit_marked(held) {
           return (s.bind(v.name, held), next.with_place(lit_var_site(v), held));
@@ -67304,7 +67304,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
 // pass after this one lowers those arms, and not the arms that the parser
 // lowered from them.
 function lit_lowers_written(written: ast.MatchArm[], rw: LitRewrite): bool {
-  let head = parser.struct_record_head(written);
+  let head = struct_record_head(written);
   if head.len() == 0 {
     return false;
   }
@@ -67923,7 +67923,7 @@ function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (
   (out, st.width_types)
 }
 
-pub function settle_literal_locals(mod: ast.Module): ast.Module {
+function settle_literal_locals(mod: ast.Module): ast.Module {
   let hits = lit_settle_hits(mod, whole_focus(mod));
   if !hits.any {
     return mod;
@@ -68059,4 +68059,69 @@ function scalar_value_widens(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 
 function scalar_arms_settled(a: VbStore, b: VbStore): bool {
   !arm_unsettled(a) && !arm_unsettled(b)
+}
+
+// How near module decl is to module from: 0 for the same module, 1 for a
+// direct import, 2 for the rest of the import closure, 3 when not visible.
+function module_rank(sights: ast.ModuleSight[], from: string, decl: string): i32 {
+  if from == decl {
+    return 0;
+  }
+  for sg in sights {
+    if sg.module == from {
+      if util.has_str(sg.direct, decl) {
+        return 1;
+      }
+      if util.has_str(sg.reaches, decl) {
+        return 2;
+      }
+      return 3;
+    }
+  }
+  2
+}
+
+function struct_record_source(st: ast.Stmt): Option[ast.StmtMatch] {
+  if let ast.StmtMatch(m) = st {
+    return Some(m);
+  }
+  if let ast.StmtIf(f) = st {
+    let sg = f.sugar;
+    if sg.arms.len() > 0 {
+      return Some(ast.StmtMatch { scrutinee: sg.scrut, arms: sg.arms, sugar: [], line: sg.line, col: sg.col, origin: sg.origin, else_chained: sg.else_chained, arms_open: sg.arms_open });
+    }
+  }
+  None
+}
+
+function struct_record_head(arms: ast.MatchArm[]): string {
+  let name = "";
+  for arm in arms {
+    if let ast.PatVariant(pv) = arm.pattern {
+      if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
+        return "";
+      }
+      name = pv.type_name;
+    }
+  }
+  name
+}
+
+// True for the local that holds the subject of a match with nested patterns.
+function is_nested_match_subject(name: string): bool {
+  name.starts_with("__na") && name.ends_with("_s")
+}
+
+// True for the local that holds the subject of a match on a struct pattern.
+function is_struct_match_subject(name: string): bool {
+  name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v")
+}
+
+// True for the local that holds one element of the subject of a tuple match.
+function is_tuple_elem_local(name: string): bool {
+  name.starts_with("__tm") && name.contains("_e")
+}
+
+function const_arg_fits(spelling: string): bool {
+  spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647
 }
