@@ -5097,7 +5097,7 @@ function ssa_low_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   s = ssa_load(reg_of, ins.args[1], n, s);
   let d = ssa_dst(reg_of, ins.result);
   s = s.write("    mov x4, #-1\n    lsl x4, x4, " + n + "\n    bic " + d + ", " + x + ", x4\n");
-  ssa_store(reg_of, ins.result, d, s)
+  ssa_store(reg_of, ins.result, d, asmcore.ssa_x0_forget(s))
 }
 
 // The add or the subtract of an instruction that reads the carry of the
