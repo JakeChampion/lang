@@ -1,0 +1,47 @@
+// A typed part of one side of a comparison, or of one argument of a generic
+// call, gives its type to the open part of a composite local on the other. A
+// literal part gives no type.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Box[T] { v: T }
+
+function same[T: cmp.Eq](a: T, b: T): bool {
+  a == b
+}
+
+function pair(): (bool, i64) {
+  (true, 9)
+}
+
+function main(): i32 {
+  let yes = true;
+  let y: i64 = 7;
+  let a = (yes, 2);
+  print(a == (true, y));
+  let b = (yes, 7);
+  print((true, y) == b);
+  let c = (yes, 9);
+  print(c == pair());
+  let d = (yes, 2);
+  print(d < (true, y + 1));
+  let e = (yes, 7);
+  print(same(e, (true, y)));
+  let f = (yes, 7);
+  print(f.eq((true, y)));
+  let g = [7];
+  print(g == [y]);
+  let h = Some(7);
+  print(h == Some(y));
+  let i = Box { v: 7 };
+  print(i == Box { v: y });
+  let j = ((yes, 7), 3);
+  print(j == ((true, y), 3));
+  let k: u8 = j.1;
+  print(k);
+  let l = (yes, y);
+  let m = (yes, 3);
+  print(m == l);
+  print(m.1 + 5000000000);
+  0
+}

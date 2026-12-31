@@ -489,6 +489,7 @@ an_integer_part_reads_as_a_float_in_a_float_branch 0
 an_io_error_pattern_beside_std_net                   0
 an_open_call_beside_a_float_in_an_outer_call_is_a_float 0
 an_open_composite_local_joins_a_wide_literal        0
+an_open_composite_local_takes_a_typed_part           0
 an_open_composite_local_takes_the_type_of_the_other_operand 0
 an_open_literal_in_a_branch_value_takes_the_type_of_the_other_branch 0
 an_open_struct_local_takes_the_width_of_a_literal   0
@@ -2002,6 +2003,7 @@ tuple_variant_payload_subpattern                     0
 two_composite_literals_compare_at_the_wider_type     0
 two_i64_literals                                     0
 two_nones_share_sentinel                             0
+two_open_composite_locals_take_one_type              0
 two_traits_give_one_type_a_method_of_one_name        0
 two_traits_can_give_one_type_a_method_of_one_name    0
 type_args_trailing_comma                             0

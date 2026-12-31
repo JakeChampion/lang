@@ -61125,7 +61125,92 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
   if lo && ro && (open_wide(b.left, s) || open_wide(b.right, s)) {
     rst = demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, rst));
   }
+  if ast.is_comparison(b.op) {
+    rst = lit_link_sides(b.left, b.right, s, rst);
+  }
   lit_operand(b.right, s, lit_operand(b.left, s, rst))
+}
+
+// lit_link_sides links the open number parts of two values that take one
+// type, such as `t` and `w` in `t == w`. A typed part of one value gives its
+// type to the open part of a local in the other. An integer part of a local
+// does not become a float.
+function lit_link_sides(a: ast.Expr, b: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let at = lit_struct_marked(lit_place_type(a, s));
+  let bt = lit_struct_marked(lit_place_type(b, s));
+  if !lit_marked(at) && !lit_marked(bt) {
+    return st;
+  }
+  if is_unknown(at) {
+    return lit_typed_parts(bt, a, s, st);
+  }
+  if is_unknown(bt) {
+    return lit_typed_parts(at, b, s, st);
+  }
+  let (linked, joined) = lit_link_values(at, bt, st.parent.len(), st);
+  if joined { linked } else { st }
+}
+
+// lit_typed_parts gives each open number part of the type have the type of the
+// same part of e. A part of e that is a literal gives none.
+function lit_typed_parts(have: typeinfo.Type, e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if !lit_marked(have) {
+    return st;
+  }
+  if let typeinfo.TypeTuple(h) = have {
+    if let ast.ExprTuple(t) = e {
+      if h.elements.len() == t.elements.len() {
+        for i in 0..h.elements.len() {
+          st = lit_typed_parts(h.elements[i], t.elements[i], s, st);
+        }
+      }
+      return st;
+    }
+  }
+  if let typeinfo.TypeArray(h) = have {
+    if let ast.ExprArray(a) = e {
+      for element in a.elements {
+        st = lit_typed_parts(h.elem, element, s, st);
+      }
+      return st;
+    }
+  }
+  if untyped_number_value(e, s) {
+    return st;
+  }
+  let (linked, joined) = lit_link_values(have, check_expr(e, s), st.parent.len(), st);
+  if joined { linked } else { st }
+}
+
+// lit_link_call_places links the values that c gives to parameters of one
+// generic type, when one is an open place, such as `t` in `same(t, w)` or
+// `t.eq(w)`.
+function lit_link_call_places(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let open = c.args.any((arg: ast.Expr) => lit_open_composite_place(arg, s, st));
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    open = open || lit_open_composite_place(fa.obj, s, st);
+  }
+  if !open {
+    return st;
+  }
+  let view = gcall_view(c, s);
+  let Some(sig) = gcall_view_sig(view, s) else {
+    return st;
+  };
+  let n = view.args.len();
+  if n != sig.param_type_names.len() {
+    return st;
+  }
+  for i in 0..n {
+    if type_ref_names_any(sig_param_ref(sig, i), sig.all_type_params) {
+      for j in i + 1..n {
+        if sig.param_type_names[j] == sig.param_type_names[i] {
+          st = lit_link_sides(view.args[i], view.args[j], s, st);
+        }
+      }
+    }
+  }
+  st
 }
 
 // lit_operand is lit_expr for an operand of an operator that opened the calls
@@ -61540,7 +61625,7 @@ function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   None
 }
 
-// gcall_method is the method that fa names on an array or on a generic
+// gcall_method is the method that fa names on an array, a tuple or a generic
 // struct or enum, or the generic method that fa names on another struct or
 // enum.
 function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
@@ -61572,6 +61657,9 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
       if tu.args.len() > 0 {
         name = tu.name;
       }
+    }
+    if let typeinfo.TypeTuple(tt) = t {
+      name = typeref.tuple_arity_namespace(tt.elements.len());
     }
   }
   if name.len() == 0 && !takes_no_type_args(t, s) {
@@ -63512,7 +63600,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   } else if any_ctor_literal(c.args, ks) || any_literal_block(c.args, ks) || c.args.any(lit_holds_composite) {
     gwants = gcall_arg_wants(c, ks, out);
   }
-  out = lit_settled_whole_args(c, s, out);
+  out = lit_settled_whole_args(c, s, lit_link_call_places(c, s, out));
   for i in 0..c.args.len() {
     let (blocked, linked) = lit_block_arg(c, i, s, out);
     if !linked {
