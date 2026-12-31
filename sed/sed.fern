@@ -173,7 +173,7 @@ function help_text(): string {
   out += "\n";
   out += "Without -e or -f, the first operand is the script. The other operands are\n";
   out += "the input files. Without input files, sed reads standard input.\n";
-  return out;
+  out
 }
 
 function usage(status: i32): () {
@@ -238,7 +238,7 @@ function loc_text(l: Loc, pos: i32): string {
   if l.is_file {
     return f"file {l.fname} line {l.line}";
   }
-  return f"-e expression #{l.expr}, char {pos}";
+  f"-e expression #{l.expr}, char {pos}"
 }
 
 function bad_prog(c: Comp, msg: string): () {
@@ -262,7 +262,7 @@ function bad_command(c: Comp, ch: i32): () {
 
 function comp_new(o: Opts): Comp {
   let loc = Loc { is_file: false, fname: "", line: 0, expr: 0 };
-  return Comp { o: o, src: [], pos: 0, ch: EOF, loc: loc, nexpr: 0, first: true, cmds: [], rxs: [], subs: [], wfiles: [], rnames: [], blocks: [], block_locs: [], pending: -1, pend: [], quiet: false };
+  Comp { o: o, src: [], pos: 0, ch: EOF, loc: loc, nexpr: 0, first: true, cmds: [], rxs: [], subs: [], wfiles: [], rnames: [], blocks: [], block_locs: [], pending: -1, pend: [], quiet: false }
 }
 
 function inchar(c: Comp): Comp {
@@ -273,7 +273,7 @@ function inchar(c: Comp): Comp {
   if ch == 10 {
     return Comp { ...c, pos: c.pos + 1, ch: ch, loc: Loc { ...c.loc, line: c.loc.line + 1 } };
   }
-  return Comp { ...c, pos: c.pos + 1, ch: ch };
+  Comp { ...c, pos: c.pos + 1, ch: ch }
 }
 
 // savchar puts back the character that inchar gave last.
@@ -284,19 +284,19 @@ function savchar(c: Comp): Comp {
   if c.ch == 10 {
     return Comp { ...c, pos: c.pos - 1, loc: Loc { ...c.loc, line: c.loc.line - 1 } };
   }
-  return Comp { ...c, pos: c.pos - 1 };
+  Comp { ...c, pos: c.pos - 1 }
 }
 
 function is_blank(ch: i32): bool {
-  return ch == 32 || ch == 9;
+  ch == 32 || ch == 9
 }
 
 function is_space(ch: i32): bool {
-  return ch == 32 || ch >= 9 && ch <= 13;
+  ch == 32 || ch >= 9 && ch <= 13
 }
 
 function is_digit(ch: i32): bool {
-  return ch >= 48 && ch <= 57;
+  ch >= 48 && ch <= 57
 }
 
 function in_nonblank(c0: Comp): Comp {
@@ -304,7 +304,7 @@ function in_nonblank(c0: Comp): Comp {
   while is_blank(c.ch) {
     c = inchar(c);
   }
-  return c;
+  c
 }
 
 // in_integer reads the digits that start with `first`, the current character.
@@ -317,7 +317,7 @@ function in_integer(c0: Comp, first: i32): (Comp, u64) {
     c = inchar(c);
     ch = c.ch;
   }
-  return (savchar(c), n);
+  (savchar(c), n)
 }
 
 function read_end_of_cmd(c0: Comp): Comp {
@@ -328,7 +328,7 @@ function read_end_of_cmd(c0: Comp): Comp {
   if c.ch != EOF && c.ch != 10 && c.ch != 59 {
     bad_prog(c, "extra characters after command");
   }
-  return c;
+  c
 }
 
 // GNU consumes the complete token but stores its name as a C string.
@@ -336,7 +336,7 @@ function take_script_name(h: usize): string {
   let bytes = buf_take_bytes(h);
   buf_free(h);
   let nul = __memchr_bytes(bytes, 0u8, 0);
-  return unsafe { string_from_bytes_unchecked(if nul < 0 { bytes } else { bytes.truncate(nul) }) };
+  unsafe { string_from_bytes_unchecked(if nul < 0 { bytes } else { bytes.truncate(nul) }) }
 }
 
 function read_filename(c0: Comp): (Comp, string) {
@@ -346,7 +346,7 @@ function read_filename(c0: Comp): (Comp, string) {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
-  return (c, take_script_name(h));
+  (c, take_script_name(h))
 }
 
 function read_label(c0: Comp): (Comp, string) {
@@ -356,7 +356,7 @@ function read_label(c0: Comp): (Comp, string) {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
-  return (savchar(c), take_script_name(h));
+  (savchar(c), take_script_name(h))
 }
 
 // glibc accepts the historical five-byte and six-byte encodings.
@@ -376,13 +376,13 @@ function script_char_width(lead: i32): i32 {
   if target_os() != "linux" || lead > 0xfd {
     return 1;
   }
-  return if lead < 0xf8 { 4 } else if lead < 0xfc { 5 } else { 6 };
+  if lead < 0xf8 { 4 } else if lead < 0xfc { 5 } else { 6 }
 }
 
 // A prefix can still be incomplete when the script ends. glibc checks for
 // overlong encodings and surrogates when the final byte arrives.
 function script_second_byte_ok(lead: i32, second: i32): bool {
-  return match lead {
+  match lead {
     0xe0 => second >= 0xa0,
     0xed => second < 0xa0,
     0xf0 => second >= 0x90,
@@ -390,7 +390,7 @@ function script_second_byte_ok(lead: i32, second: i32): bool {
     0xf8 => second >= 0x88,
     0xfc => second >= 0x84,
     _ => true,
-  };
+  }
 }
 
 // Return the end of the bytes that the reader must copy literally. A lead
@@ -407,7 +407,7 @@ function script_char_end(src: u8[], at: i32, width: i32): i32 {
     }
     hi += 1;
   }
-  return hi;
+  hi
 }
 
 // GNU sed tests the first delimiter byte by itself. In a UTF-8 locale,
@@ -470,7 +470,7 @@ function match_slash(c0: Comp, slash: i32, regex: bool): (Comp, u8[], bool) {
   }
   let text = buf_take_bytes(h);
   buf_free(h);
-  return (c, text, found);
+  (c, text, found)
 }
 
 // copy_bracket copies a bracket expression after its [. It stops after the
@@ -502,7 +502,7 @@ function copy_bracket(c0: Comp, h: usize): Comp {
       c = inchar(c);
     }
   }
-  return c;
+  c
 }
 
 // copy_class copies a [:class:], [.symbol.] or [=equivalence=] through its
@@ -521,7 +521,7 @@ function copy_class(c0: Comp, h: usize, kind: i32): Comp {
     }
     prev = c.ch;
   }
-  return c;
+  c
 }
 
 // ---------------------------------------------------------------------------
@@ -537,7 +537,7 @@ function hex_value(ch: i32): i32 {
   if ch >= 65 && ch <= 70 {
     return ch - 55;
   }
-  return 99;
+  99
 }
 
 // convert_number reads up to `digits` digits of `base` after t[at]. It gives
@@ -552,21 +552,21 @@ function convert_number(t: u8[], at: i32, base: i32, digits: i32): (i32, i32) {
   if k == at {
     return (-1, at);
   }
-  return (v & 255, k);
+  (v & 255, k)
 }
 
 function upper_byte(ch: i32): i32 {
   if ch >= 97 && ch <= 122 {
     return ch - 32;
   }
-  return ch;
+  ch
 }
 
 function lower_byte(ch: i32): i32 {
   if ch >= 65 && ch <= 90 {
     return ch + 32;
   }
-  return ch;
+  ch
 }
 
 // escape_at converts the escape whose letter is t[at], after a backslash. It
@@ -610,7 +610,7 @@ function escape_at(c: Comp, t: u8[], at: i32): (i32, i32) {
     }
     return (upper_byte(x) ^ 64, at + 2);
   }
-  return (-1, at);
+  (-1, at)
 }
 
 // bracket_state follows the bracket expressions of a regex for the byte
@@ -630,7 +630,7 @@ function bracket_state(state: i32, t: u8[], i: i32): i32 {
   if ch == 93 && state > 0 && t[i - 1] as i32 == state && t[i - 2] as i32 != state {
     return -1;
   }
-  return state;
+  state
 }
 
 // normalize converts the escapes of a text. A produced backslash or & in a
@@ -680,21 +680,21 @@ function normalize(c: Comp, t: u8[], mode: i32): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
 // Compiling the script
 
 function no_addr(): Addr {
-  return Addr { kind: A_NONE, n: 0, step: 0, rx: -1 };
+  Addr { kind: A_NONE, n: 0, step: 0, rx: -1 }
 }
 
 function make_rx(text: u8[], syntax: bre.Syntax, nosub: bool): Rx {
   let re = bre.bre_compile_bytes_syntax(text, syntax);
   let multi = syntax.multiline;
   let dfa = if multi && re.buf_anchor && !re.no_dfa { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
-  return Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] };
+  Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] }
 }
 
 function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, subst: bool): (Comp, i32) {
@@ -721,7 +721,7 @@ function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, sub
       panic("character class syntax is [[:space:]], not [:space:]");
     }
   }
-  return (Comp { ...c, rxs: c.rxs.append(rx) }, idx);
+  (Comp { ...c, rxs: c.rxs.append(rx) }, idx)
 }
 
 function compile_address(c0: Comp, ch: i32): (Comp, Addr, bool) {
@@ -779,15 +779,15 @@ function compile_address(c0: Comp, ch: i32): (Comp, Addr, bool) {
   if ch == 36 {
     return (c, Addr { kind: A_LAST, n: 0, step: 0, rx: -1 }, true);
   }
-  return (c, no_addr(), false);
+  (c, no_addr(), false)
 }
 
 function new_cmd(a1: Addr, a2: Addr, bang: bool, op: i32): Cmd {
-  return Cmd { a1: a1, a2: a2, bang: bang, op: op as u8, text: [], name: "", num: -1, jump: -1, sub: -1, out: -1, table: [], ymap: [] };
+  Cmd { a1: a1, a2: a2, bang: bang, op: op as u8, text: [], name: "", num: -1, jump: -1, sub: -1, out: -1, table: [], ymap: [] }
 }
 
 function push_cmd(c: Comp, cmd: Cmd): Comp {
-  return Comp { ...c, cmds: c.cmds.append(cmd) };
+  Comp { ...c, cmds: c.cmds.append(cmd) }
 }
 
 // compile_chunk compiles one -e expression or one -f file.
@@ -806,7 +806,7 @@ function compile_chunk(c0: Comp): Comp {
     }
     c = compile_command(c);
   }
-  return Comp { ...c, first: false };
+  Comp { ...c, first: false }
 }
 
 function compile_command(c0: Comp): Comp {
@@ -853,7 +853,7 @@ function compile_command(c0: Comp): Comp {
     }
   }
   let cmd = new_cmd(a1, a2, bang, ch);
-  return compile_op(c, cmd, ch);
+  compile_op(c, cmd, ch)
 }
 
 // One arm for each command of sed.
@@ -914,7 +914,7 @@ function compile_op(c0: Comp, cmd: Cmd, ch: i32): Comp {
     return compile_translate(c, cmd);
   }
   bad_command(c, ch);
-  return c;
+  c
 }
 
 function compile_comment(c0: Comp, cmd: Cmd): Comp {
@@ -929,7 +929,7 @@ function compile_comment(c0: Comp, cmd: Cmd): Comp {
   while c.ch != EOF && c.ch != 10 {
     c = inchar(c);
   }
-  return c;
+  c
 }
 
 // GNU sed compares the requested version with its release using strverscmp.
@@ -969,7 +969,7 @@ function requires_newer_sed(request: string): bool {
       i += 1;
     }
   }
-  return i < request.len();
+  i < request.len()
 }
 
 function compile_version(c0: Comp): Comp {
@@ -979,7 +979,7 @@ function compile_version(c0: Comp): Comp {
     c = inchar(c);
     bad_prog(savchar(c), "expected newer version of sed");
   }
-  return Comp { ...c, o: Opts { ...c.o, posix: POSIX_EXTENDED } };
+  Comp { ...c, o: Opts { ...c.o, posix: POSIX_EXTENDED } }
 }
 
 function compile_close(c0: Comp, cmd: Cmd): Comp {
@@ -996,7 +996,7 @@ function compile_close(c0: Comp, cmd: Cmd): Comp {
   let cmds = c.cmds.with(open, Cmd { ...c.cmds[open], jump: at });
   let blocks = c.blocks.take(c.blocks.len() - 1);
   let locs = c.block_locs.take(c.block_locs.len() - 1);
-  return push_cmd(Comp { ...c, cmds: cmds, blocks: blocks, block_locs: locs }, cmd);
+  push_cmd(Comp { ...c, cmds: cmds, blocks: blocks, block_locs: locs }, cmd)
 }
 
 function compile_label(c0: Comp, cmd: Cmd): Comp {
@@ -1009,7 +1009,7 @@ function compile_label(c0: Comp, cmd: Cmd): Comp {
   if lr.1.len() == 0 {
     bad_prog(c, "\":\" lacks a label");
   }
-  return push_cmd(c, Cmd { ...cmd, name: lr.1 });
+  push_cmd(c, Cmd { ...cmd, name: lr.1 })
 }
 
 // compile_text reads the text of a, i and c. A backslash may come first;
@@ -1031,7 +1031,7 @@ function compile_text(c0: Comp, cmd: Cmd): Comp {
   }
   let at = c.cmds.len();
   c = push_cmd(c, cmd);
-  return read_text(c, at, lead);
+  read_text(c, at, lead)
 }
 
 function compile_exec(c0: Comp, cmd: Cmd): Comp {
@@ -1052,7 +1052,7 @@ function compile_exec(c0: Comp, cmd: Cmd): Comp {
   }
   let at = c.cmds.len();
   c = push_cmd(c, cmd);
-  return read_text(c, at, lead);
+  read_text(c, at, lead)
 }
 
 // read_text reads a text up to an unescaped newline. A text that ends in a
@@ -1092,7 +1092,7 @@ function read_text(c0: Comp, at: i32, lead: i32): Comp {
   let raw = buf_take_bytes(h);
   buf_free(h);
   let text = normalize(c, raw, TEXT_BUFFER);
-  return Comp { ...set_text(c, text), pending: -1, pend: [] };
+  Comp { ...set_text(c, text), pending: -1, pend: [] }
 }
 
 // A text that ends in a backslash goes on in the next part of the script.
@@ -1101,12 +1101,12 @@ function text_goes_on(c: Comp): Comp {
   if c.o.posix == POSIX_BASIC {
     bad_prog(c, "incomplete command");
   }
-  return c;
+  c
 }
 
 function set_text(c: Comp, text: u8[]): Comp {
   let at = c.pending;
-  return Comp { ...c, cmds: c.cmds.with(at, Cmd { ...c.cmds[at], text: text }) };
+  Comp { ...c, cmds: c.cmds.with(at, Cmd { ...c.cmds[at], text: text }) }
 }
 
 function compile_int_arg(c0: Comp, cmd: Cmd, ch: i32): Comp {
@@ -1123,7 +1123,7 @@ function compile_int_arg(c0: Comp, cmd: Cmd, ch: i32): Comp {
   } else {
     c = savchar(c);
   }
-  return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, num: num });
+  push_cmd(read_end_of_cmd(c), Cmd { ...cmd, num: num })
 }
 
 function compile_read(c0: Comp, cmd: Cmd): Comp {
@@ -1136,7 +1136,7 @@ function compile_read(c0: Comp, cmd: Cmd): Comp {
   if fr.1.len() == 0 {
     bad_prog(c, "missing filename in r/R/w/W commands");
   }
-  return push_cmd(c, Cmd { ...cmd, name: fr.1 });
+  push_cmd(c, Cmd { ...cmd, name: fr.1 })
 }
 
 function compile_read_line(c0: Comp, cmd: Cmd): Comp {
@@ -1155,7 +1155,7 @@ function compile_read_line(c0: Comp, cmd: Cmd): Comp {
     }
   }
   let k = c.rnames.len();
-  return push_cmd(Comp { ...c, rnames: c.rnames.append(fr.1) }, Cmd { ...cmd, name: fr.1, out: k });
+  push_cmd(Comp { ...c, rnames: c.rnames.append(fr.1) }, Cmd { ...cmd, name: fr.1, out: k })
 }
 
 // open_wfile reads the name of a w file and opens it now, as GNU sed does.
@@ -1220,7 +1220,7 @@ function compile_subst(c0: Comp, cmd: Cmd): Comp {
   }
   let at = c.subs.len();
   c = Comp { ...c, subs: c.subs.append(Sub { ...sub, rx: rr.1 }) };
-  return push_cmd(c, Cmd { ...cmd, sub: at });
+  push_cmd(c, Cmd { ...cmd, sub: at })
 }
 
 // subst_flags reads the flags of s. It gives the I and M flags apart, which
@@ -1282,7 +1282,7 @@ function subst_flags(c0: Comp, sub0: Sub): (Comp, Sub, bool, bool) {
       bad_prog(c, "unknown option to `s'");
     }
   }
-  return (c, sub, icase, multi);
+  (c, sub, icase, multi)
 }
 
 // parse_replacement splits a replacement into literal text, group references
@@ -1332,25 +1332,25 @@ function parse_replacement(c: Comp, t: u8[]): (ROp[], i32, bool) {
   }
   ops = flush_text(ops, h);
   buf_free(h);
-  return (ops, max, cased);
+  (ops, max, cased)
 }
 
 function case_mode(e: i32): i32 {
-  return match e {
+  match e {
     85 => CASE_UPPER,
     76 => CASE_LOWER,
     69 => CASE_ASIS,
     117 => CASE_UPPER_FIRST,
     108 => CASE_LOWER_FIRST,
     _ => -1,
-  };
+  }
 }
 
 function flush_text(ops: ROp[], h: usize): ROp[] {
   if buf_len(h) == 0 {
     return ops;
   }
-  return ops.append(ROp { kind: R_TEXT, text: buf_take_bytes(h), n: 0 });
+  ops.append(ROp { kind: R_TEXT, text: buf_take_bytes(h), n: 0 })
 }
 
 // y_text converts the escapes of one half of y: \\ is a backslash, \n a
@@ -1376,7 +1376,7 @@ function y_text(c: Comp, t: u8[]): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 function compile_translate(c0: Comp, cmd: Cmd): Comp {
@@ -1411,7 +1411,7 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
     let i = if c.o.utf8 { src.len() - 1 - k } else { k };
     table = table.with(src[i] as i32, dst[i]);
   }
-  return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table });
+  push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table })
 }
 
 // In a UTF-8 locale y maps characters, and the first pair of a character
@@ -1438,7 +1438,7 @@ function compile_translate_utf8(c: Comp, cmd: Cmd, src: u8[][], dst: u8[][]): Co
       k -= 1;
     }
   }
-  return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table, ymap: pairs });
+  push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table, ymap: pairs })
 }
 
 // chars_of splits UTF-8 text into its characters. A byte that starts no
@@ -1451,7 +1451,7 @@ function chars_of(t: u8[]): u8[][] {
     out = out.append(__bytes_range(t, k, k + n));
     k += n;
   }
-  return out;
+  out
 }
 
 function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
@@ -1478,7 +1478,7 @@ function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
   if start < ps.len() {
     buf_push_bytes_range(h, ps, start, ps.len());
   }
-  return buf_take_bytes(h);
+  buf_take_bytes(h)
 }
 
 // A pair of y matches a character of the text when its first n bytes are
@@ -1493,7 +1493,7 @@ function same_bytes(a: u8[], t: u8[], at: i32, n: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The script after every chunk: the program the run executes.
@@ -1520,7 +1520,7 @@ function late_null_data(rx: Rx): Rx {
   if lone {
     return early;
   }
-  return Rx { ...rx, dfa: if rx.re.no_dfa { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] };
+  Rx { ...rx, dfa: if rx.re.no_dfa { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] }
 }
 
 function finish_program(c0: Comp): Prog {
@@ -1569,13 +1569,13 @@ function finish_program(c0: Comp): Prog {
     return p;
   }
   let dbg = Debug { cmds: p.cmds.map((cmd: Cmd) => debug_command(p, cmd)), level: cell_new(0), ran: cell_new(falses(cmds.len())) };
-  return Prog { ...p, dbg: dbg };
+  Prog { ...p, dbg: dbg }
 }
 
 function compile_string(c0: Comp, text: u8[]): Comp {
   let n = c0.nexpr + 1;
   let c = Comp { ...c0, src: text, pos: 0, ch: EOF, nexpr: n, loc: Loc { is_file: false, fname: "", line: 1, expr: n } };
-  return compile_chunk(c);
+  compile_chunk(c)
 }
 
 function compile_file(c0: Comp, name: string): Comp {
@@ -1593,7 +1593,7 @@ function compile_file(c0: Comp, name: string): Comp {
     }
   }
   let c = Comp { ...c0, src: text, pos: 0, ch: EOF, loc: Loc { is_file: true, fname: name, line: 1, expr: c0.nexpr } };
-  return compile_chunk(c);
+  compile_chunk(c)
 }
 
 function read_all(r: Reader, name: string): u8[] {
@@ -1613,7 +1613,7 @@ function read_all(r: Reader, name: string): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
@@ -1655,7 +1655,7 @@ function initial_ranges(p: Prog): i32[] {
     let st = if cmd.a1.kind == A_LINE && cmd.a1.n == 0 { RANGE_ACTIVE } else { RANGE_INACTIVE };
     out = out.append(st);
   }
-  return out;
+  out
 }
 
 function zeros_u64(n: i32): u64[] {
@@ -1663,7 +1663,7 @@ function zeros_u64(n: i32): u64[] {
   for _ in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 function make_outs(p: Prog, inputs: i32): Out[] {
@@ -1684,7 +1684,7 @@ function make_outs(p: Prog, inputs: i32): Out[] {
       outs = outs.append(Out { name: f.name, w: f.w, h: buf_new(4096), kind: KIND_FILE, limit: none, model: spare });
     }
   }
-  return outs;
+  outs
 }
 
 // The size of the buffer of glibc's stdio for standard output: the block
@@ -1695,7 +1695,7 @@ function stdio_block(): i64 {
       return st.blksize;
     }
   }
-  return 8192i64;
+  8192i64
 }
 
 // Whether standard output writes at each write of GNU sed. The port keeps
@@ -1721,7 +1721,7 @@ function exact_output(p: Prog, inputs: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function make_rfiles(p: Prog): RFile[] {
@@ -1740,7 +1740,7 @@ function make_rfiles(p: Prog): RFile[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function falses(n: i32): bool[] {
@@ -1748,7 +1748,7 @@ function falses(n: i32): bool[] {
   for _ in 0..n {
     out = out.append(false);
   }
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
@@ -1877,7 +1877,7 @@ function std_step(own g: Gm, held: i64, n: i64, how: i32): Gm {
   if gw == g.gw {
     return Gm { ...g, alloc: true };
   }
-  return Gm { ...g, alloc: true, gw: gw, ends: g.ends.append(gw), lens: g.lens.append(n), checks: g.checks.append(how == CALL_CHECKED) };
+  Gm { ...g, alloc: true, gw: gw, ends: g.ends.append(gw), lens: g.lens.append(n), checks: g.checks.append(how == CALL_CHECKED) }
 }
 
 function std_slow(r: Run, i: i32, n: i32, how: i32): () {
@@ -1957,7 +1957,7 @@ function std_write(r: Run, i: i32, all: bool): i32 {
   }
   o.model.set(Gm { ...g, base: from, gw: from, ends: [], lens: [], checks: [] });
   o.limit.set(g.bs);
-  return if keep > 0 { keep } else { 0 };
+  if keep > 0 { keep } else { 0 }
 }
 
 function std_wrote(o: Out, own g: Gm, n: i64): () {
@@ -2018,7 +2018,7 @@ function missing_newline(p: Prog, own r: Run, i: i32): Run {
   }
   put_byte(r, i, p.delim);
   noted(r, i, 1, true);
-  return Run { ...r, missing: r.missing.with(i, false) };
+  Run { ...r, missing: r.missing.with(i, false) }
 }
 
 function output_pattern(p: Prog, own r0: Run, i: i32, text: u8[], lo: i32, hi: i32, chomped: bool): Run {
@@ -2030,7 +2030,7 @@ function output_pattern(p: Prog, own r0: Run, i: i32, text: u8[], lo: i32, hi: i
     r = Run { ...r, missing: r.missing.with(i, true) };
   }
   settle_op(p, r, i, hi - lo, if chomped { 1 } else { 0 });
-  return r;
+  r
 }
 
 // output_ps writes the pattern space, as p and the end of a cycle do. Only
@@ -2055,7 +2055,7 @@ function output_ps(p: Prog, own r0: Run, i: i32): Run {
     buf_push_byte(r.outs[i].h, p.delim);
   }
   settle_op(p, r, i, n, 1);
-  return r;
+  r
 }
 
 // output_unchecked writes text as GNU sed writes = and F: with fprintf,
@@ -2065,14 +2065,14 @@ function output_unchecked(p: Prog, own r0: Run, i: i32, text: u8[]): Run {
   buf_push_bytes_range(r.outs[i].h, text, 0, text.len());
   noted(r, i, text.len(), false);
   settle(p, r, i);
-  return r;
+  r
 }
 
 function output_raw(p: Prog, own r0: Run, i: i32, text: u8[]): Run {
   let r = missing_newline(p, r0, i);
   put(r, i, text, 0, text.len());
   settle_op(p, r, i, text.len(), 0);
-  return r;
+  r
 }
 
 // output_text writes the text of i or c. Its last character, the newline
@@ -2082,7 +2082,7 @@ function output_text(p: Prog, own r: Run, text: u8[]): Run {
     return r;
   }
   let cur = r.cur;
-  return output_pattern(p, r, cur, text, 0, text.len() - 1, true);
+  output_pattern(p, r, cur, text, 0, text.len() - 1, true)
 }
 
 // output_first writes the pattern space up to its first newline, as P and W
@@ -2093,7 +2093,7 @@ function output_first(p: Prog, own r: Run, i: i32): Run {
     return output_ps(p, r, i);
   }
   let ps = r.ps;
-  return output_pattern(p, r, i, ps, 0, k, true);
+  output_pattern(p, r, i, ps, 0, k, true)
 }
 
 function dump_append(p: Prog, own r0: Run): Run {
@@ -2121,7 +2121,7 @@ function dump_append(p: Prog, own r0: Run): Run {
     }
   }
   settle(p, r, r.cur);
-  return r;
+  r
 }
 
 function read_appended(name: string): u8[] {
@@ -2135,7 +2135,7 @@ function read_appended(name: string): u8[] {
     Err(_) => {}
   }
   let none: u8[] = [];
-  return none;
+  none
 }
 
 // close_outputs closes the w files and frees each buffer once: the idle
@@ -2200,7 +2200,7 @@ function runtime_error(p: Prog, r: Run, msg: string): () {
 // Input
 
 function no_edit(): Option[Edit] {
-  return None;
+  None
 }
 
 function read_chunk(p: Prog, r: Run): u8[] {
@@ -2214,7 +2214,7 @@ function read_chunk(p: Prog, r: Run): u8[] {
     }
   }
   let none: u8[] = [];
-  return none;
+  none
 }
 
 // read_long_line reads a line that goes on past the input buffer. It sets
@@ -2241,7 +2241,7 @@ function read_long_line(p: Prog, own r0: Run): Run {
   let line = buf_take_bytes(h);
   buf_free(h);
   let found = line.len() > 0;
-  return Run { ...r, ibuf: [], ipos: 0, ps: line, chomped: false, got: found };
+  Run { ...r, ibuf: [], ipos: 0, ps: line, chomped: false, got: found }
 }
 
 // has_data tells whether the open input has another byte, and reads ahead
@@ -2260,7 +2260,7 @@ function has_data(p: Prog, own r: Run): (Run, bool) {
   if chunk.len() == 0 {
     return (Run { ...r, ieof: true, ibuf: [], ipos: 0 }, false);
   }
-  return (Run { ...r, ibuf: chunk, ipos: 0 }, true);
+  (Run { ...r, ibuf: chunk, ipos: 0 }, true)
 }
 
 // at_eof tells whether the line just read is the last one. Without -s it
@@ -2283,7 +2283,7 @@ function at_eof(p: Prog, own r0: Run): (Run, bool) {
       return (r, false);
     }
   }
-  return (r, true);
+  (r, true)
 }
 
 function reset_file_state(p: Prog, own r: Run): Run {
@@ -2300,7 +2300,7 @@ function reset_file_state(p: Prog, own r: Run): Run {
     }
   }
   // GNU empties the hold space but keeps its line-terminator state.
-  return Run { ...r, line: 0, hold: [], rfiles: files, ranges: initial_ranges(p) };
+  Run { ...r, line: 0, hold: [], rfiles: files, ranges: initial_ranges(p) }
 }
 
 function open_next(p: Prog, own r: Run): Run {
@@ -2353,7 +2353,7 @@ function follow_links(r: Run, name: string): string {
       }
     }
   }
-  return path;
+  path
 }
 
 // dir_part gives the directory of a path with its slash, or "".
@@ -2365,7 +2365,7 @@ function dir_part(path: string): string {
   if k < 0 {
     return "";
   }
-  return slice_unchecked(path, 0, k + 1) + "";
+  slice_unchecked(path, 0, k + 1) + ""
 }
 
 function start_edit(p: Prog, own r: Run, path: string): Run {
@@ -2383,7 +2383,7 @@ function start_edit(p: Prog, own r: Run, path: string): Run {
   let made = make_temp(r, if dir == "" { "./" } else { dir });
   let out = Out { ...r.outs[OUT_EDIT], name: made.0, w: made.1, h: buf_new(CHUNK), kind: KIND_FILE };
   let edit = Edit { target: path, tmp: made.0, st: st };
-  return Run { ...r, inp: Inp { ...r.inp, edit: Some(edit) }, outs: r.outs.with(OUT_EDIT, out), cur: OUT_EDIT, missing: r.missing.with(OUT_EDIT, false) };
+  Run { ...r, inp: Inp { ...r.inp, edit: Some(edit) }, outs: r.outs.with(OUT_EDIT, out), cur: OUT_EDIT, missing: r.missing.with(OUT_EDIT, false) }
 }
 
 function make_temp(r: Run, dir: string): (string, Writer) {
@@ -2408,7 +2408,7 @@ function make_temp(r: Run, dir: string): (string, Writer) {
     }
   }
   fail(r, "couldn't open temporary file " + last + ": File exists");
-  return (last, stdout());
+  (last, stdout())
 }
 
 // backup_name gives the name of the backup of `target`: each * of the
@@ -2426,7 +2426,7 @@ function backup_name(target: string, suffix: string): string {
       name += slice_unchecked(suffix, k, k + 1);
     }
   }
-  return name;
+  name
 }
 
 // The run state holds the handles, so they close through a borrow, and the
@@ -2443,7 +2443,7 @@ function close_input(p: Prog, own r: Run): Run {
   if let Some(e) = r.inp.edit {
     return finish_edit(p, Run { ...r, inp: Inp { ...r.inp, open: false }, ibuf: [], ipos: 0 }, e);
   }
-  return Run { ...r, inp: Inp { ...r.inp, open: false }, ibuf: [], ipos: 0 };
+  Run { ...r, inp: Inp { ...r.inp, open: false }, ibuf: [], ipos: 0 }
 }
 
 function finish_edit(p: Prog, own r: Run, e: Edit): Run {
@@ -2466,7 +2466,7 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
     fail(r, "cannot rename " + e.tmp + ": " + gnu.io_error_text(err));
   }
   let idle = Out { ...r.outs[OUT_STDOUT], name: "", kind: KIND_FILE };
-  return Run { ...r, cur: OUT_STDOUT, outs: r.outs.with(OUT_EDIT, idle), inp: Inp { ...r.inp, edit: no_edit() } };
+  Run { ...r, cur: OUT_STDOUT, outs: r.outs.with(OUT_EDIT, idle), inp: Inp { ...r.inp, edit: no_edit() } }
 }
 
 // read_pattern_space empties the append queue, then reads the next line into
@@ -2482,7 +2482,7 @@ function read_pattern_space(p: Prog, own r0: Run, append: bool): Run {
       return Run { ...r, ipos: k + 1, ps: __bytes_range(r.ibuf, r.ipos, k), chomped: true, line: r.line + 1, got: true, replaced: false };
     }
   }
-  return read_next_line(p, r, append);
+  read_next_line(p, r, append)
 }
 
 // read_next_line reads a line that the fast path of read_pattern_space does
@@ -2513,7 +2513,7 @@ function read_next_line(p: Prog, own r0: Run, append: bool): Run {
     }
     r = open_next(p, r);
   }
-  return r;
+  r
 }
 
 function join(a: u8[], delim: i32, b: u8[]): u8[] {
@@ -2523,7 +2523,7 @@ function join(a: u8[], delim: i32, b: u8[]): u8[] {
   buf_push_bytes_range(h, b, 0, b.len());
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
@@ -2540,13 +2540,13 @@ function part_at(ps: u8[], lo: i32): Part {
   if lo == 0 {
     return Part { lo: 0, hi: hi, text: ps };
   }
-  return Part { lo: lo, hi: hi, text: ps.slice(lo, hi) };
+  Part { lo: lo, hi: hi, text: ps.slice(lo, hi) }
 }
 
 // by_parts tells if the regex that resolve_rx gave matches one part at a
 // time.
 function by_parts(p: Prog, r: Run): bool {
-  return p.o.zero && p.rxs[r.last_rx].multi;
+  p.o.zero && p.rxs[r.last_rx].multi
 }
 
 // For a regex with the M flag, GNU sed first runs its dfa on the pattern
@@ -2559,7 +2559,7 @@ function whole_test(rx: Rx, ps: u8[], address: bool): (bool, bool) {
   }
   let dfa = if rx.dfa.len() > 0 { rx.dfa[0] } else { rx.re };
   let found = dfa.search_range_bytes(ps, 0, ps.len());
-  return (!found || address && !rx.re.no_dfa, found);
+  (!found || address && !rx.re.no_dfa, found)
 }
 
 // An s command asks for the groups of a match also without a reference: then
@@ -2578,7 +2578,7 @@ function part_match(re: bre.Bre, part: Part, from: i32, regs: bool, groups: bool
     return m;
   }
   let moved = (x: i32) => if x < 0 { x } else { x + lo };
-  return bre.BreMatch { matched: true, end: m.end + lo, starts: m.starts.map(moved), ends: m.ends.map(moved) };
+  bre.BreMatch { matched: true, end: m.end + lo, starts: m.starts.map(moved), ends: m.ends.map(moved) }
 }
 
 // part_search gives the leftmost match that starts at or after `start`, in
@@ -2594,7 +2594,7 @@ function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: bool, gr
     part = part_at(ps, part.hi + 1);
     from = 0;
   }
-  return (part, no_groups());
+  (part, no_groups())
 }
 
 // live_rx gives the regex that resolve_rx gave, as it is compiled now.
@@ -2602,14 +2602,14 @@ function live_rx(p: Prog, r: Run): Rx {
   if p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx] {
     return p.rxs[r.last_rx].resub[0];
   }
-  return p.rxs[r.last_rx];
+  p.rxs[r.last_rx]
 }
 
 function live_re(p: Prog, r: Run): bre.Bre {
   if p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx] {
     return p.rxs[r.last_rx].resub[0].re;
   }
-  return p.rxs[r.last_rx].re;
+  p.rxs[r.last_rx].re
 }
 
 function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
@@ -2624,7 +2624,7 @@ function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
     runtime_error(p, r, "no previous regular expression");
   }
   let re = live_re(p, r);
-  return (r, re);
+  (r, re)
 }
 
 function match_one(p: Prog, own r: Run, a: Addr): (Run, bool) {
@@ -2654,16 +2654,16 @@ function match_one(p: Prog, own r: Run, a: Addr): (Run, bool) {
     let hit = r.line >= a.n && (r.line - a.n) % a.step == 0;
     return (r, hit);
   }
-  return (r, true);
+  (r, true)
 }
 
 function set_range(own r: Run, idx: i32, st: i32, end: u64): Run {
-  return Run { ...r, ranges: r.ranges.with(idx, st), rend: r.rend.with(idx, end) };
+  Run { ...r, ranges: r.ranges.with(idx, st), rend: r.rend.with(idx, end) }
 }
 
 function close_range(own r: Run, idx: i32, cmd: Cmd): Run {
   let st = if cmd.a1.kind == A_LINE { RANGE_CLOSED } else { RANGE_INACTIVE };
-  return Run { ...r, ranges: r.ranges.with(idx, st) };
+  Run { ...r, ranges: r.ranges.with(idx, st) }
 }
 
 function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
@@ -2677,7 +2677,7 @@ function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
   if st == RANGE_CLOSED {
     return (r, false);
   }
-  return start_range(p, r, idx, cmd);
+  start_range(p, r, idx, cmd)
 }
 
 // in_range tests a line inside an active range. A line past a second line
@@ -2706,7 +2706,7 @@ function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
   if m.1 {
     return (close_range(m.0, idx, cmd), true);
   }
-  return (m.0, true);
+  (m.0, true)
 }
 
 // start_range tests the first address of an inactive range. A line number
@@ -2750,7 +2750,7 @@ function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, bool) {
     }
     r = e.0;
   }
-  return (set_range(r, idx, RANGE_ACTIVE, 0), true);
+  (set_range(r, idx, RANGE_ACTIVE, 0), true)
 }
 
 // ---------------------------------------------------------------------------
@@ -2780,7 +2780,7 @@ function run_script(p: Prog, own r0: Run): Run {
     }
     pc = next;
   }
-  return Run { ...r, end: END_CYCLE };
+  Run { ...r, end: END_CYCLE }
 }
 
 // run_script_traced is run_script with the trace of --debug.
@@ -2811,7 +2811,7 @@ function run_script_traced(p: Prog, own r0: Run): Run {
     pc = next;
   }
   trace_text(p, r, "END-OF-CYCLE:\n");
-  return Run { ...r, end: END_CYCLE };
+  Run { ...r, end: END_CYCLE }
 }
 
 // One arm for each command of sed.
@@ -2819,7 +2819,7 @@ function run_script_traced(p: Prog, own r0: Run): Run {
 function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
   let next = pc + 1;
   let cur = r.cur;
-  return match cmd.op {
+  match cmd.op {
     b'{' | b'}' | b':' => (r, next),
     b'=' => {
       let text = (f"{r.line}" + delim_text(p)).bytes();
@@ -2858,26 +2858,26 @@ function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
     b'y' => (Run { ...r, ps: if cmd.table.len() > 0 || !p.o.utf8 { translate(p.translation, r.ps, cmd.table) } else { translate_chars(p.translation, r.ps, cmd.ymap) } }, next),
     b'z' => (Run { ...r, ps: [] }, next),
     _ => (r, next),
-  };
+  }
 }
 
 function delim_text(p: Prog): string {
   if p.delim == 0 {
     return "\x00";
   }
-  return "\n";
+  "\n"
 }
 
 function exit_code(cmd: Cmd): i32 {
   if cmd.num == -1 {
     return 0;
   }
-  return cmd.num;
+  cmd.num
 }
 
 function translate(h: usize, ps: u8[], table: u8[]): u8[] {
   buf_push_bytes_mapped(h, ps, table);
-  return buf_take_bytes(h);
+  buf_take_bytes(h)
 }
 
 // c writes its text at the end of a range, and on every line without one.
@@ -2886,7 +2886,7 @@ function exec_change(p: Prog, own r0: Run, pc: i32, cmd: Cmd): Run {
   if cmd.a2.kind == A_NONE || r.ranges[pc] != RANGE_ACTIVE {
     r = output_text(p, r, cmd.text);
   }
-  return Run { ...r, end: END_DELETE };
+  Run { ...r, end: END_DELETE }
 }
 
 function exec_delete_first(p: Prog, own r: Run): Run {
@@ -2894,7 +2894,7 @@ function exec_delete_first(p: Prog, own r: Run): Run {
   if k < 0 {
     return Run { ...r, end: END_DELETE };
   }
-  return Run { ...r, ps: __bytes_range(r.ps, k + 1, r.ps.len()), end: END_RESTART };
+  Run { ...r, ps: __bytes_range(r.ps, k + 1, r.ps.len()), end: END_RESTART }
 }
 
 // At the end of the input, n writes the pattern space itself, and the cycle
@@ -2917,7 +2917,7 @@ function exec_next(p: Prog, own r0: Run): Run {
   if !r.got {
     return Run { ...r, end: END_DELETE };
   }
-  return r;
+  r
 }
 
 function exec_append_next(p: Prog, own r0: Run): Run {
@@ -2933,7 +2933,7 @@ function exec_append_next(p: Prog, own r0: Run): Run {
   if !r.got {
     return Run { ...r, end: END_CYCLE };
   }
-  return r;
+  r
 }
 
 // rfile_line takes the next line of an R file, with its delimiter.
@@ -2978,7 +2978,7 @@ function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], boo
   }
   let line = buf_take_bytes(h);
   buf_free(h);
-  return (f, line, line.len() > 0);
+  (f, line, line.len() > 0)
 }
 
 function exec_read_line(p: Prog, own r: Run, cmd: Cmd): Run {
@@ -2987,7 +2987,7 @@ function exec_read_line(p: Prog, own r: Run, cmd: Cmd): Run {
   if !lr.2 {
     return Run { ...r, rfiles: rfiles };
   }
-  return Run { ...r, rfiles: rfiles, apps: r.apps.append(App { file: false, data: lr.1, name: "" }) };
+  Run { ...r, rfiles: rfiles, apps: r.apps.append(App { file: false, data: lr.1, name: "" }) }
 }
 
 // list writes the pattern space unambiguously, as l does.
@@ -3022,26 +3022,26 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
   put_byte(r, cur, p.delim);
   noted(r, cur, 1, true);
   settle(p, r, cur);
-  return r;
+  r
 }
 
 function list_width(b: u8): i32 {
   if b >= 32 && b < 127 && b != 92 {
     return 1;
   }
-  return if b == 92 || b >= 7 && b <= 13 { 2 } else { 4 };
+  if b == 92 || b >= 7 && b <= 13 { 2 } else { 4 }
 }
 
 function list_letter(b: u8): i32 {
   if b == 92 {
     return 92;
   }
-  return "abtnvfr"[b as i32 - 7] as i32;
+  "abtnvfr"[b as i32 - 7] as i32
 }
 
 // A C char is unsigned on arm64 Linux and Android, and signed on the other targets.
 function char_is_signed(): bool {
-  return target_arch() != "arm64" || target_os() == "darwin";
+  target_arch() != "arm64" || target_os() == "darwin"
 }
 
 function push_octal3(h: usize, n: i32): () {
@@ -3086,7 +3086,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
   let out = read_all(pp.r, "pipe");
   let _ = pp.r.close();
   process.wait_status(pid);
-  return out;
+  out
 }
 
 function exec_command(p: Prog, own r: Run, cmd: Cmd): Run {
@@ -3096,14 +3096,14 @@ function exec_command(p: Prog, own r: Run, cmd: Cmd): Run {
   }
   let out = shell(p, r, cmd.text);
   let cur = r.cur;
-  return output_raw(p, r, cur, out);
+  output_raw(p, r, cur, out)
 }
 
 function chop(p: Prog, out: u8[]): u8[] {
   if out.len() > 0 && out[out.len() - 1] as i32 == p.delim {
     return __bytes_range(out, 0, out.len() - 1);
   }
-  return out;
+  out
 }
 
 // ---------------------------------------------------------------------------
@@ -3137,21 +3137,21 @@ function push_cased(h: usize, t: u8[], lo: i32, hi: i32, cs: Cased): Cased {
     buf_push_byte(h, b);
     k += 1;
   }
-  return Cased { ...cs, once: CASE_ASIS };
+  Cased { ...cs, once: CASE_ASIS }
 }
 
 function upper_char(b: i32): i32 {
   if b >= 128 {
     return high_byte_case(b);
   }
-  return upper_byte(b);
+  upper_byte(b)
 }
 
 function lower_char(b: i32): i32 {
   if b >= 128 {
     return high_byte_case(b);
   }
-  return lower_byte(b);
+  lower_byte(b)
 }
 
 // In the C locale of glibc a byte above 127 is not a character. GNU sed
@@ -3161,14 +3161,14 @@ function high_byte_case(b: i32): i32 {
   if target_os() == "darwin" {
     return b;
   }
-  return 255;
+  255
 }
 
 function apply_case(cs: Cased, n: i32): Cased {
   if n == CASE_UPPER_FIRST || n == CASE_LOWER_FIRST {
     return Cased { ...cs, once: n };
   }
-  return Cased { mode: n, once: CASE_ASIS };
+  Cased { mode: n, once: CASE_ASIS }
 }
 
 // push_text_utf8 adds text in the case of `cs`, a character at a time. A
@@ -3197,7 +3197,7 @@ function push_text_utf8(h: usize, t: u8[], lo: i32, hi: i32, cs0: Cased): Cased 
     cs = Cased { ...cs, once: CASE_ASIS };
     k += d.1;
   }
-  return cs;
+  cs
 }
 
 // In a UTF-8 locale each piece of a replacement changes its case a
@@ -3241,7 +3241,7 @@ function append_replacement(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i
 // no_groups stands for the groups of a match whose replacement uses none.
 function no_groups(): bre.BreMatch {
   let none: i32[] = [];
-  return bre.BreMatch { matched: false, end: 0, starts: none, ends: none };
+  bre.BreMatch { matched: false, end: 0, starts: none, ends: none }
 }
 
 function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
@@ -3338,7 +3338,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let out = buf_take_bytes(h);
   buf_free(h);
   r = Run { ...r, ps: out, replaced: true };
-  return after_subst(p, r, sub);
+  after_subst(p, r, sub)
 }
 
 // after_subst runs the p, e and w flags of a substitution that replaced.
@@ -3358,7 +3358,7 @@ function after_subst(p: Prog, own r0: Run, sub: Sub): Run {
   if sub.out >= 0 {
     r = output_ps(p, r, sub.out + 3);
   }
-  return r;
+  r
 }
 
 // ---------------------------------------------------------------------------
@@ -3475,7 +3475,7 @@ function debug_piece(h: usize, last: i32, kind: i32, t: u8[], lo: i32, hi: i32, 
   } else if group > 0 {
     buf_push(h, f"\\{group}");
   }
-  return kind;
+  kind
 }
 
 // debug_replacement writes a replacement as GNU sed prints it: in the pieces
@@ -3605,7 +3605,7 @@ function debug_command(p: Prog, cmd: Cmd): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // debug_translation writes the table of y in the order of the bytes, with
@@ -3664,7 +3664,7 @@ function debug_program(p: Prog): u8[] {
   }
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // The trace goes to standard output past the missing newline of the output,
@@ -3784,7 +3784,7 @@ function end_cycle(p: Prog, own r: Run): Run {
     return r;
   }
   let cur = r.cur;
-  return output_ps(p, r, cur);
+  output_ps(p, r, cur)
 }
 
 function process(p: Prog, own r0: Run): Run {
@@ -3819,18 +3819,18 @@ function process(p: Prog, own r0: Run): Run {
       flush_out(r, OUT_STDOUT);
     }
   }
-  return r;
+  r
 }
 
 function options(): gnu.Opt[] {
-  return [
+  [
     gnu.flag("b", "binary", OPT_BINARY), gnu.flag("r", "regexp-extended", OPT_EXTENDED), gnu.flag("", "debug", OPT_DEBUG),
     gnu.optional("i", "in-place", OPT_IN_PLACE), gnu.valued("e", "expression", OPT_EXPRESSION), gnu.valued("f", "file", OPT_FILE),
     gnu.valued("l", "line-length", OPT_LINE_LENGTH), gnu.flag("z", "null-data", OPT_NULL_DATA), gnu.flag("", "zero-terminated", OPT_NULL_DATA),
     gnu.flag("n", "quiet", OPT_QUIET), gnu.flag("", "posix", OPT_POSIX), gnu.flag("", "silent", OPT_QUIET), gnu.flag("", "sandbox", OPT_SANDBOX),
     gnu.flag("s", "separate", OPT_SEPARATE), gnu.flag("u", "unbuffered", OPT_UNBUFFERED), gnu.flag("E", "", OPT_EXTENDED),
     gnu.flag("", "follow-symlinks", OPT_FOLLOW), gnu.valued("V", "", OPT_USAGE),
-  ];
+  ]
 }
 
 // atoi reads an optional sign and digits after blanks, as atoi does.
@@ -3858,14 +3858,14 @@ function atoi(s: string): i32 {
     n = next;
     i += 1;
   }
-  return n as i32;
+  n as i32
 }
 
 // One arm for each option of sed.
 // fern-lint: allow cyclomatic-complexity
 function apply_option(c: Comp, m: gnu.OptMatch): Comp {
   let o = c.o;
-  return match m.id {
+  match m.id {
     OPT_EXPRESSION => compile_string(c, m.value.bytes()),
     OPT_FILE => compile_file(c, m.value),
     OPT_QUIET => Comp { ...c, o: Opts { ...o, quiet: true } },
@@ -3884,7 +3884,7 @@ function apply_option(c: Comp, m: gnu.OptMatch): Comp {
       c
     },
     _ => c,
-  };
+  }
 }
 
 function main(): i32 {
@@ -3943,5 +3943,5 @@ function main(): i32 {
   if r.bad {
     return EXIT_BAD_INPUT;
   }
-  return r.code;
+  r.code
 }

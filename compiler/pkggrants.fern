@@ -43,7 +43,7 @@ pub function with_manifest(own mans: ManifestAt[], dir: string, man: fern_toml.M
       return mans;
     }
   }
-  return mans.append(ManifestAt { dir: key, man: man });
+  mans.append(ManifestAt { dir: key, man: man })
 }
 
 function union_grant(own held: Holding[], dir: string, grants: string[]): Holding[] {
@@ -63,7 +63,7 @@ function union_grant(own held: Holding[], dir: string, grants: string[]): Holdin
       merged = merged.append(cap);
     }
   }
-  return held.with(at, Holding { dir: dir, grants: merged });
+  held.with(at, Holding { dir: dir, grants: merged })
 }
 
 struct GrantEdge { from: string, to: string, grants: string[] }
@@ -74,7 +74,7 @@ function holding_index(held: Holding[], dir: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function grant_edges(mans: ManifestAt[]): GrantEdge[] {
@@ -92,7 +92,7 @@ function grant_edges(mans: ManifestAt[]): GrantEdge[] {
       }
     }
   }
-  return edges;
+  edges
 }
 
 function empty_holdings(edges: GrantEdge[]): Holding[] {
@@ -100,7 +100,7 @@ function empty_holdings(edges: GrantEdge[]): Holding[] {
   for edge in edges {
     held = union_grant(held, edge.to, []);
   }
-  return held;
+  held
 }
 
 function holdings(mans: ManifestAt[], root_dir: string): Holding[] {
@@ -128,7 +128,7 @@ function holdings(mans: ManifestAt[], root_dir: string): Holding[] {
       }
     }
   }
-  return held;
+  held
 }
 
 function sorted_unique(input: string[]): string[] {
@@ -153,7 +153,7 @@ function sorted_unique(input: string[]): string[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 // Refusal is a dependency entry granting more than its package holds, at
@@ -170,7 +170,7 @@ function violations(m: ManifestAt, held: string[], own out: Refusal[]): Refusal[
       }
     }
   }
-  return out;
+  out
 }
 
 function attenuation_refusals(mans: ManifestAt[], held: Holding[], root_dir: string): Refusal[] {
@@ -189,7 +189,7 @@ function attenuation_refusals(mans: ManifestAt[], held: Holding[], root_dir: str
       }
     }
   }
-  return out;
+  out
 }
 
 pub struct ModuleAt { dir: string, owner_dir: string, name: string, stdlib: bool }
@@ -197,7 +197,7 @@ pub struct ModuleAt { dir: string, owner_dir: string, name: string, stdlib: bool
 pub struct Checked { pkgs: caps.Pkg[], refused: Refusal[] }
 
 function within(dir: string, parent: string): bool {
-  return dir == parent || dir.len() > parent.len() && dir.starts_with(parent) && dir[parent.len()] == b'/';
+  dir == parent || dir.len() > parent.len() && dir.starts_with(parent) && dir[parent.len()] == b'/'
 }
 
 pub function checked(mans: ManifestAt[], root: caps.Pkg, modules: ModuleAt[], prefixes: string[]): Checked {
@@ -209,7 +209,7 @@ pub function checked(mans: ManifestAt[], root: caps.Pkg, modules: ModuleAt[], pr
       pkgs = pkgs.append(module_package(m, prefixes[i], root, held));
     }
   }
-  return Checked { pkgs: pkgs, refused: attenuation_refusals(mans, held, root.dir) };
+  Checked { pkgs: pkgs, refused: attenuation_refusals(mans, held, root.dir) }
 }
 
 function module_package(m: ModuleAt, prefix: string, root: caps.Pkg, held: Holding[]): caps.Pkg {
@@ -223,5 +223,5 @@ function module_package(m: ModuleAt, prefix: string, root: caps.Pkg, held: Holdi
   }
   let at = holding_index(held, dir);
   let grants: string[] = match at { Some(i) => held[i].grants, None => [] };
-  return caps.Pkg { module: prefix, dir: dir, name: name, root: dir == root.dir, governed: at.is_some(), grants: grants };
+  caps.Pkg { module: prefix, dir: dir, name: name, root: dir == root.dir, governed: at.is_some(), grants: grants }
 }

@@ -90,19 +90,19 @@ pub struct St {
 }
 
 pub function env(): Env {
-  return Env { names: [], values: [], funcs: [] };
+  Env { names: [], values: [], funcs: [] }
 }
 
 pub function state(io: stream.Source): own St {
-  return St { sig: OK, err: json.JNull, esc: 0, inner: 0, brk: 0, code: 0, labels: 0, items: [], found: [], v: json.JNull, stack: [], out: "", last: 0, io: io, calls: 0, next: [], links: 0 };
+  St { sig: OK, err: json.JNull, esc: 0, inner: 0, brk: 0, code: 0, labels: 0, items: [], found: [], v: json.JNull, stack: [], out: "", last: 0, io: io, calls: 0, next: [], links: 0 }
 }
 
 pub function (e: Env) with(name: string, value: json.JsonValue): Env {
-  return Env { names: e.names.append(name), values: e.values.append(value), funcs: e.funcs };
+  Env { names: e.names.append(name), values: e.values.append(value), funcs: e.funcs }
 }
 
 function (e: Env) define(f: Func): Env {
-  return Env { names: e.names, values: e.values, funcs: e.funcs.append(f) };
+  Env { names: e.names, values: e.values, funcs: e.funcs.append(f) }
 }
 
 // The last function of `e` with this name and this number of parameters.
@@ -114,23 +114,23 @@ function (e: Env) find(name: string, count: i32): Func[] {
     }
     i -= 1;
   }
-  return [];
+  []
 }
 
 function ok(values: json.JsonValue[]): Outputs {
-  return Outputs { values: values, error: [] };
+  Outputs { values: values, error: [] }
 }
 
 function one(v: json.JsonValue): Outputs {
-  return ok([v]);
+  ok([v])
 }
 
 function raise(v: json.JsonValue): Outputs {
-  return Outputs { values: [], error: [v] };
+  Outputs { values: [], error: [v] }
 }
 
 function fail(message: string): Outputs {
-  return raise(json.JString(message));
+  raise(json.JString(message))
 }
 
 // The error after "jq: error (at ...)", or "" when there is none.
@@ -138,7 +138,7 @@ pub function (o: Outputs) message(): string {
   if o.error.len() == 0 {
     return "";
   }
-  return error_text(o.error[0]);
+  error_text(o.error[0])
 }
 
 // The text after "jq: error (at ...)" for the error value `v`.
@@ -146,27 +146,27 @@ pub function error_text(v: json.JsonValue): string {
   if let json.JString(s) = v {
     return ": " + s;
   }
-  return " (not a string): " + output.compact(v);
+  " (not a string): " + output.compact(v)
 }
 
 function (o: Outputs) failed(): bool {
-  return o.error.len() > 0;
+  o.error.len() > 0
 }
 
 // The state with the error `v`.
 function raised(own st: St, v: json.JsonValue): own St {
-  return St { ...st, sig: ERROR, err: v };
+  St { ...st, sig: ERROR, err: v }
 }
 
 function failed_with(own st: St, message: string): own St {
-  return raised(st, json.JString(message));
+  raised(st, json.JString(message))
 }
 
 // The state that stops the calls in progress. The nearest `drive` runs `step`
 // with the machine stack of that `drive`, so the depth of a function that
 // calls itself is not limited by the machine stack.
 function bounce(own st: St, step: (own St) => own St): own St {
-  return St { ...st, sig: BOUNCE, next: [step] };
+  St { ...st, sig: BOUNCE, next: [step] }
 }
 
 // Keep the bounced step with its suspended continuations. When an error
@@ -203,17 +203,17 @@ function drive(own st: St): own St {
       s = finish(s);
     }
   }
-  return St { ...s, calls: calls };
+  St { ...s, calls: calls }
 }
 
 // A sink that bounces before it gives its value to `k`, so the sinks before
 // it do not stay on the machine stack.
 function landing(k: (json.JsonValue, own St) => own St): (json.JsonValue, own St) => own St {
-  return (v: json.JsonValue, own s: St): own St => bounce(s, (own t: St): own St => k(v, t));
+  (v: json.JsonValue, own s: St): own St => bounce(s, (own t: St): own St => k(v, t))
 }
 
 function path_landing(k: (PathItem, own St) => own St): (PathItem, own St) => own St {
-  return (it: PathItem, own s: St): own St => bounce(s, (own t: St): own St => k(it, t));
+  (it: PathItem, own s: St): own St => bounce(s, (own t: St): own St => k(it, t))
 }
 
 // The sink for the body of a call that is not the last step of its body.
@@ -223,25 +223,25 @@ function linked(k: (json.JsonValue, own St) => own St, own st: St): ((json.JsonV
   if st.links >= BOUNCE_EVERY {
     return (landing(k), St { ...st, links: 0 });
   }
-  return (k, St { ...st, links: st.links + 1 });
+  (k, St { ...st, links: st.links + 1 })
 }
 
 function path_linked(k: (PathItem, own St) => own St, own st: St): ((PathItem, own St) => own St, St) {
   if st.links >= BOUNCE_EVERY {
     return (path_landing(k), St { ...st, links: 0 });
   }
-  return (k, St { ...st, links: st.links + 1 });
+  (k, St { ...st, links: st.links + 1 })
 }
 
 // The outputs of `f` on `input` to `k`, and the state when `f` stops.
 pub function evaluate(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return drive(run(f, input, e, k, st));
+  drive(run(f, input, e, k, st))
 }
 
 // Each value of `o` to `k`, and then the error of `o`. The last value is the
 // last call when there is no error.
 function give(o: Outputs, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return give_from(o, 0, k, st);
+  give_from(o, 0, k, st)
 }
 
 function give_from(o: Outputs, at: i32, k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -259,7 +259,7 @@ function give_from(o: Outputs, at: i32, k: (json.JsonValue, own St) => own St, o
   if s.sig == OK && o.error.len() > 0 {
     return raised(s, o.error[0]);
   }
-  return s;
+  s
 }
 
 // The outputs of `f` on `input` in an array, and the error that stopped it.
@@ -269,11 +269,11 @@ pub function outputs(f: filter.Ast, input: json.JsonValue, e: Env): Outputs {
   if s.sig == ERROR {
     return Outputs { values: s.items, error: [s.err] };
   }
-  return ok(s.items);
+  ok(s.items)
 }
 
 function append_item(v: json.JsonValue, own s: St): own St {
-  return St { ...s, items: s.items.append(v) };
+  St { ...s, items: s.items.append(v) }
 }
 
 // The outputs of `f` in an array. `k` takes the array, unless `f` stopped.
@@ -284,7 +284,7 @@ function run_collect(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.Json
     let finish = (own t: St): own St => finish_collect(saved, k, t);
     return St { ...s, next: s.next.append(finish) };
   }
-  return finish_collect(saved, k, s);
+  finish_collect(saved, k, s)
 }
 
 function finish_collect(saved: json.JsonValue[], k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -293,19 +293,19 @@ function finish_collect(saved: json.JsonValue[], k: (json.JsonValue, own St) => 
   if t.sig != OK {
     return t;
   }
-  return k(json.JArray(items), t);
+  k(json.JArray(items), t)
 }
 
 // The outputs of `f` in the array `items` of the state. The caller puts
 // back its own `items`.
 function collected(f: filter.Ast, input: json.JsonValue, e: Env, own st: St): own St {
-  return run(f, input, e, append_item, St { ...st, items: [] });
+  run(f, input, e, append_item, St { ...st, items: [] })
 }
 
 // A sink that gives the outputs of a `try` body to `k`. An error of `k` is
 // not an error of the body.
 function escaping(k: (json.JsonValue, own St) => own St): (json.JsonValue, own St) => own St {
-  return (v: json.JsonValue, own s: St): own St => escape_signal(k(v, s));
+  (v: json.JsonValue, own s: St): own St => escape_signal(k(v, s))
 }
 
 function escape_signal(own s: St): own St {
@@ -318,7 +318,7 @@ function escape_signal(own s: St): own St {
   if s.sig == ESCAPED {
     return St { ...s, esc: s.esc + 1 };
   }
-  return s;
+  s
 }
 
 function finish_try(own s: St): own St {
@@ -328,7 +328,7 @@ function finish_try(own s: St): own St {
   if caught(s) {
     return St { ...s, sig: OK, err: json.JNull };
   }
-  return unescaped(s);
+  unescaped(s)
 }
 
 function finish_catch(own s: St, handler: (json.JsonValue, own St) => own St): own St {
@@ -339,13 +339,13 @@ function finish_catch(own s: St, handler: (json.JsonValue, own St) => own St): o
     let err = caught_value(s);
     return handler(err, St { ...s, sig: OK, err: json.JNull });
   }
-  return unescaped(s);
+  unescaped(s)
 }
 
 // Whether a `try` body stopped on its own error or `break`. jq raises a
 // `break` as the error `{"__jq": N}`, so a `try` around it catches it.
 function caught(s: St): bool {
-  return s.sig == ERROR || s.sig == BREAK;
+  s.sig == ERROR || s.sig == BREAK
 }
 
 // The value of the error that a `try` body stopped on.
@@ -353,7 +353,7 @@ function caught_value(s: St): json.JsonValue {
   if s.sig == BREAK {
     return json.JObject(json.object().insert("__jq", whole(s.brk)));
   }
-  return s.err;
+  s.err
 }
 
 // The state after a `try` body: an error of the sink goes on.
@@ -364,15 +364,15 @@ function unescaped(own s: St): own St {
   if s.esc == 1 {
     return St { ...s, sig: s.inner, esc: 0 };
   }
-  return St { ...s, esc: s.esc - 1 };
+  St { ...s, esc: s.esc - 1 }
 }
 
 pub function truthy(v: json.JsonValue): bool {
-  return match v {
+  match v {
     json.JNull => false,
     json.JBool(b) => b,
     _ => true,
-  };
+  }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -506,7 +506,7 @@ function run(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, o
 // array, and the order of the outputs, the errors and the effects is that
 // of jq. A call of a parameter can give more outputs.
 function single(f: filter.Ast, e: Env): bool {
-  return match f {
+  match f {
     filter.Identity => true,
     filter.Literal(_) => true,
     filter.Var(_) => true,
@@ -527,11 +527,11 @@ function single(f: filter.Ast, e: Env): bool {
     filter.Call(name, args, _) => single_call(name, args, e),
     filter.Def(name, params, body, rest) => single(rest, e.define(defined(name, params, body, e))),
     _ => single_pair(f, e),
-  };
+  }
 }
 
 function single_pair(f: filter.Ast, e: Env): bool {
-  return match f {
+  match f {
     filter.Pipe(a, b) => single(a, e) && single(b, e),
     filter.Arith(_, a, b) => single(a, e) && single(b, e),
     filter.Compare(_, a, b) => single(a, e) && single(b, e),
@@ -542,7 +542,7 @@ function single_pair(f: filter.Ast, e: Env): bool {
     filter.Bind(source, _, body) => single(source, e) && single(body, e),
     filter.If(cond, yes, no) => single(cond, e) && single(yes, e) && single(no, e),
     _ => false,
-  };
+  }
 }
 
 function all_single(fs: filter.Ast[], e: Env): bool {
@@ -551,7 +551,7 @@ function all_single(fs: filter.Ast[], e: Env): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The built-in functions that can give more than one output.
@@ -574,7 +574,7 @@ function single_call(name: string, args: filter.Ast[], e: Env): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The function of `def name(params): body` in `e`. Its calls to itself count
@@ -586,12 +586,12 @@ function defined(name: string, params: string[], body: filter.Ast, e: Env): Func
     let x = filter.param_name(p);
     inner = inner.define(Func { name: x, own_name: x, params: [], body: filter.Identity, scope: [e], argument: true, single: false });
   }
-  return Func { ...f, single: single(body, inner) };
+  Func { ...f, single: single(body, inner) }
 }
 
 // Each value of `vs` to `k`. The last value is the last call.
 function give_all(vs: json.JsonValue[], k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return give(ok(vs), k, st);
+  give(ok(vs), k, st)
 }
 
 // The outputs of `f` to `k`. When `f` is single, its outputs come first in
@@ -618,7 +618,7 @@ function each_of(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValu
   if c.sig == BOUNCE {
     return St { ...c, next: c.next.append((own t: St): own St => finish_each(saved, k, t)) };
   }
-  return finish_each(saved, k, c);
+  finish_each(saved, k, c)
 }
 
 function finish_each(saved: json.JsonValue[], k: (json.JsonValue, own St) => own St, own c: St): own St {
@@ -630,7 +630,7 @@ function finish_each(saved: json.JsonValue[], k: (json.JsonValue, own St) => own
   if vs.len() == 1 {
     return k(vs[0], s);
   }
-  return give_all(vs, k, s);
+  give_all(vs, k, s)
 }
 
 // The outputs of `if cond then yes else no end` when `cond` is single. The
@@ -643,7 +643,7 @@ function run_branch(cond: filter.Ast, yes: filter.Ast, no: filter.Ast, input: js
     let finish = (own t: St): own St => finish_branch(yes, no, input, e, k, saved, t);
     return St { ...c, next: c.next.append(finish) };
   }
-  return finish_branch(yes, no, input, e, k, saved, c);
+  finish_branch(yes, no, input, e, k, saved, c)
 }
 
 function finish_branch(yes: filter.Ast, no: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, saved: json.JsonValue[], own c: St): own St {
@@ -653,7 +653,7 @@ function finish_branch(yes: filter.Ast, no: filter.Ast, input: json.JsonValue, e
   if s.sig != OK || !given {
     return s;
   }
-  return run(if taken { yes } else { no }, input, e, k, s);
+  run(if taken { yes } else { no }, input, e, k, s)
 }
 
 // The state after the body of the label `id`: its own `break` ends it.
@@ -664,24 +664,24 @@ function ended(id: i32, own s: St): own St {
   if s.sig == BREAK && s.brk == id {
     return St { ...s, sig: OK };
   }
-  return s;
+  s
 }
 
 function broken(own s: St, id: i32): own St {
-  return St { ...s, sig: BREAK, brk: id };
+  St { ...s, sig: BREAK, brk: id }
 }
 
 function label_id(v: json.JsonValue): i32 {
   if let json.JNumber(t) = v {
     return number.value(t) as i32;
   }
-  return -1;
+  -1
 }
 
 // A new label number, and the state that has used it.
 function new_label(own st: St): (i32, St) {
   let id = st.labels;
-  return (id, St { ...st, labels: id + 1 });
+  (id, St { ...st, labels: id + 1 })
 }
 
 // An attribute of jq. When it is not set, as in `--run-tests`, it gives no
@@ -691,12 +691,12 @@ function attribute(e: Env, name: string, k: (json.JsonValue, own St) => own St, 
   if found.values.len() == 0 {
     return st;
   }
-  return k(found.values[0], st);
+  k(found.values[0], st)
 }
 
 // True in `--run-tests`, which writes no messages.
 function quiet(e: Env): bool {
-  return e.names.contains("*quiet");
+  e.names.contains("*quiet")
 }
 
 function lookup(e: Env, name: string): Outputs {
@@ -707,7 +707,7 @@ function lookup(e: Env, name: string): Outputs {
     }
     i -= 1;
   }
-  return fail("$" + name + " is not defined");
+  fail("$" + name + " is not defined")
 }
 
 // The items of `v` to `k`. With `guard`, a value that is not an array or an
@@ -730,18 +730,18 @@ function iterate_to(v: json.JsonValue, guard: bool, k: (json.JsonValue, own St) 
 }
 
 function iterate(v: json.JsonValue): Outputs {
-  return match v {
+  match v {
     json.JArray(items) => ok(items),
     json.JObject(o) => ok(o.values()),
     _ => fail("Cannot iterate over " + output.type_name(v) + " (" + output.shown(v) + ")"),
-  };
+  }
 }
 
 function negate(v: json.JsonValue): Outputs {
   if let json.JNumber(t) = v {
     return one(json.JNumber(number.format(-number.value(t))));
   }
-  return fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be negated");
+  fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be negated")
 }
 
 // The step `step` with a `?`: an error of the step itself gives no output.
@@ -769,7 +769,7 @@ function step_to(o: Outputs, guard: bool, k: (json.JsonValue, own St) => own St,
   if o.failed() && guard {
     return st;
   }
-  return give(o, k, st);
+  give(o, k, st)
 }
 
 // jq takes each key, and then each target.
@@ -780,19 +780,19 @@ function run_index(target: filter.Ast, key: filter.Ast, input: json.JsonValue, e
     }
     return run(target, input, e, (t: json.JsonValue, own s: St): own St => step_to(index(t, kv), guard, k, s), st);
   }
-  return run(key, input, e, (kv: json.JsonValue, own s: St): own St => run(target, input, e, (t: json.JsonValue, own s2: St): own St => step_to(index(t, kv), guard, k, s2), s), st);
+  run(key, input, e, (kv: json.JsonValue, own s: St): own St => run(target, input, e, (t: json.JsonValue, own s2: St): own St => step_to(index(t, kv), guard, k, s2), s), st)
 }
 
 // jq takes each end, then each start, then each target.
 function run_slice(target: filter.Ast, from: filter.Ast, to: filter.Ast, input: json.JsonValue, e: Env, guard: bool, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return run(to, input, e, (t: json.JsonValue, own s: St): own St => run(from, input, e, (fv: json.JsonValue, own s2: St): own St => run(target, input, e, (x: json.JsonValue, own s3: St): own St => step_to(slice(x, fv, t), guard, k, s3), s2), s), st);
+  run(to, input, e, (t: json.JsonValue, own s: St): own St => run(from, input, e, (fv: json.JsonValue, own s2: St): own St => run(target, input, e, (x: json.JsonValue, own s3: St): own St => step_to(slice(x, fv, t), guard, k, s3), s2), s), st)
 }
 
 function build_object(keys: filter.Ast[], values: filter.Ast[], at: i32, names: string[], items: json.JsonValue[], input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   if at == keys.len() {
     return k(json.JObject(object_of(names, items)), st);
   }
-  return run(keys[at], input, e, (kv: json.JsonValue, own s: St): own St => object_entry(keys, values, at, names, items, kv, input, e, k, s), st);
+  run(keys[at], input, e, (kv: json.JsonValue, own s: St): own St => object_entry(keys, values, at, names, items, kv, input, e, k, s), st)
 }
 
 // The values of an entry come first in an array when they are single, as the
@@ -807,7 +807,7 @@ function object_entry(keys: filter.Ast[], values: filter.Ast[], at: i32, names: 
   if (at + 1) % BOUNCE_EVERY == 0 {
     return each_of(values[at], input, e, landing(next), st);
   }
-  return each_of(values[at], input, e, next, st);
+  each_of(values[at], input, e, next, st)
 }
 
 // jq takes each right value, and then each left value. A single right value
@@ -818,20 +818,20 @@ function run_binary(op: string, a: filter.Ast, b: filter.Ast, input: json.JsonVa
   if let filter.Literal(r) = b {
     return run(a, input, e, (l: json.JsonValue, own s: St): own St => give(binary(op, l, r), k, s), st);
   }
-  return each_of(b, input, e, (r: json.JsonValue, own s: St): own St => run(a, input, e, (l: json.JsonValue, own s2: St): own St => give(binary(op, l, r), k, s2), s), st);
+  each_of(b, input, e, (r: json.JsonValue, own s: St): own St => run(a, input, e, (l: json.JsonValue, own s2: St): own St => give(binary(op, l, r), k, s2), s), st)
 }
 
 // `a and b` is false for a false left value and takes each right value
 // otherwise. `a or b` is true for a true left value.
 function run_logic(is_or: bool, a: filter.Ast, b: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return run(a, input, e, (l: json.JsonValue, own s: St): own St => logic_right(is_or, l, b, input, e, k, s), st);
+  run(a, input, e, (l: json.JsonValue, own s: St): own St => logic_right(is_or, l, b, input, e, k, s), st)
 }
 
 function logic_right(is_or: bool, l: json.JsonValue, b: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   if truthy(l) == is_or {
     return k(json.JBool(is_or), st);
   }
-  return run(b, input, e, (r: json.JsonValue, own s: St): own St => k(json.JBool(truthy(r)), s), st);
+  run(b, input, e, (r: json.JsonValue, own s: St): own St => k(json.JBool(truthy(r)), s), st)
 }
 
 // `a // b` gives the values of `a` that are not false or null, and the values
@@ -839,7 +839,7 @@ function logic_right(is_or: bool, l: json.JsonValue, b: filter.Ast, input: json.
 function run_alt(a: filter.Ast, b: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let depth = st.stack.len();
   let s = run(a, input, e, (v: json.JsonValue, own s1: St): own St => alt_out(v, depth, k, s1), St { ...st, stack: st.stack.append(json.JBool(false)) });
-  return finish_alt(depth, (own t: St): own St => run(b, input, e, k, t), s);
+  finish_alt(depth, (own t: St): own St => run(b, input, e, k, t), s)
 }
 
 function finish_alt(depth: i32, fallback: (own St) => own St, own s: St): own St {
@@ -851,14 +851,14 @@ function finish_alt(depth: i32, fallback: (own St) => own St, own s: St): own St
   if t.sig != OK || gave {
     return t;
   }
-  return fallback(t);
+  fallback(t)
 }
 
 function alt_out(v: json.JsonValue, depth: i32, k: (json.JsonValue, own St) => own St, own s: St): own St {
   if !truthy(v) {
     return s;
   }
-  return k(v, St { ...s, stack: s.stack.with(depth, json.JBool(true)) });
+  k(v, St { ...s, stack: s.stack.with(depth, json.JBool(true)) })
 }
 
 // The state after an update is its last output, or null when it has none.
@@ -866,7 +866,7 @@ function alt_out(v: json.JsonValue, depth: i32, k: (json.JsonValue, own St) => o
 function reduce_from(source: filter.Ast, name: string, update: filter.Ast, first: json.JsonValue, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let saved = st.v;
   let s = run(source, input, e, (x: json.JsonValue, own s1: St): own St => reduce_step(update, name, x, e, s1), St { ...st, v: first });
-  return finish_reduce(saved, k, s);
+  finish_reduce(saved, k, s)
 }
 
 function finish_reduce(saved: json.JsonValue, k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -878,16 +878,16 @@ function finish_reduce(saved: json.JsonValue, k: (json.JsonValue, own St) => own
   if t.sig != OK {
     return t;
   }
-  return k(acc, t);
+  k(acc, t)
 }
 
 function reduce_step(update: filter.Ast, name: string, x: json.JsonValue, e: Env, own s: St): own St {
   let acc = s.v;
-  return run(update, acc, e.with(name, x), set_v, St { ...s, v: json.JNull });
+  run(update, acc, e.with(name, x), set_v, St { ...s, v: json.JNull })
 }
 
 function set_v(v: json.JsonValue, own s: St): own St {
-  return St { ...s, v: v };
+  St { ...s, v: v }
 }
 
 // A `foreach` keeps its state on the stack, and gives the extract of each
@@ -895,20 +895,20 @@ function set_v(v: json.JsonValue, own s: St): own St {
 function foreach_from(source: filter.Ast, name: string, update: filter.Ast, extract: filter.Ast, first: json.JsonValue, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let depth = st.stack.len();
   let s = run(source, input, e, (x: json.JsonValue, own s1: St): own St => foreach_step(update, extract, name, x, depth, e, k, s1), St { ...st, stack: st.stack.append(first) });
-  return finish_foreach(depth, s);
+  finish_foreach(depth, s)
 }
 
 function finish_foreach(depth: i32, own s: St): own St {
   if s.sig == BOUNCE {
     return St { ...s, next: s.next.append((own t: St): own St => finish_foreach(depth, t)) };
   }
-  return St { ...s, stack: s.stack.truncate(depth) };
+  St { ...s, stack: s.stack.truncate(depth) }
 }
 
 function foreach_step(update: filter.Ast, extract: filter.Ast, name: string, x: json.JsonValue, depth: i32, e: Env, k: (json.JsonValue, own St) => own St, own s: St): own St {
   let acc = s.stack[depth];
   let scope = e.with(name, x);
-  return run(update, acc, scope, (u: json.JsonValue, own s1: St): own St => run(extract, u, scope, k, St { ...s1, stack: s1.stack.with(depth, u) }), St { ...s, stack: s.stack.with(depth, json.JNull) });
+  run(update, acc, scope, (u: json.JsonValue, own s1: St): own St => run(extract, u, scope, k, St { ...s1, stack: s1.stack.with(depth, u) }), St { ...s, stack: s.stack.with(depth, json.JNull) })
 }
 
 // ---- Functions ----
@@ -920,7 +920,7 @@ function call(name: string, args: filter.Ast[], input: json.JsonValue, e: Env, k
   if args.len() == 1 {
     return call1(name, args[0], input, e, k, st);
   }
-  return call_many(name, args, input, e, k, st);
+  call_many(name, args, input, e, k, st)
 }
 
 // The functions with no arguments that need the run: generators, input and
@@ -1124,7 +1124,7 @@ function entries_to(v: json.JsonValue, k: (json.JsonValue, own St) => own St, ow
   if o.failed() {
     return raised(st, o.error[0]);
   }
-  return give(o, k, St { ...st, labels: st.labels + 1 });
+  give(o, k, St { ...st, labels: st.labels + 1 })
 }
 
 // The state after an output of `first`: the output ends the label `id`.
@@ -1135,21 +1135,21 @@ function then_break(own s: St, id: i32): own St {
   if s.sig != OK {
     return s;
   }
-  return broken(s, id);
+  broken(s, id)
 }
 
 // `last(f)` is `reduce f as $x (null; $x)`.
 function last_of(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let saved = st.v;
   let s = run(f, input, e, set_v, St { ...st, v: json.JNull });
-  return finish_reduce(saved, k, s);
+  finish_reduce(saved, k, s)
 }
 
 // `isempty(g)` is `first((g | false), true)`.
 function is_empty(g: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let (id, s) = new_label(st);
   let t = run(g, input, e, (v: json.JsonValue, own s1: St): own St => broken(s1, id), s);
-  return finish_quantifier(false, id, k, t);
+  finish_quantifier(false, id, k, t)
 }
 
 // `any(g; c)` and `all(g; c)`: the first output of `c` that decides the answer
@@ -1157,7 +1157,7 @@ function is_empty(g: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonVal
 function quantify(is_any: bool, g: filter.Ast, cond: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   let (id, s) = new_label(st);
   let t = run(g, input, e, (v: json.JsonValue, own s1: St): own St => run(cond, v, e, (c: json.JsonValue, own s2: St): own St => if truthy(c) == is_any { broken(s2, id) } else { s2 }, s1), s);
-  return finish_quantifier(is_any, id, k, t);
+  finish_quantifier(is_any, id, k, t)
 }
 
 function finish_quantifier(decided: bool, id: i32, k: (json.JsonValue, own St) => own St, own t: St): own St {
@@ -1170,7 +1170,7 @@ function finish_quantifier(decided: bool, id: i32, k: (json.JsonValue, own St) =
   if t.sig != OK {
     return t;
   }
-  return k(json.JBool(!decided), t);
+  k(json.JBool(!decided), t)
 }
 
 // `v`, and then the same for each output of `f` on `v`. With a condition,
@@ -1179,7 +1179,7 @@ function recurse_to(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: En
   if st.calls >= BOUNCE_EVERY {
     return bounce(st, (own s: St): own St => recurse_to(v, f, conds, e, k, s));
   }
-  return recurse_children(v, f, conds, e, k, k(v, St { ...st, calls: st.calls + 1 }));
+  recurse_children(v, f, conds, e, k, k(v, St { ...st, calls: st.calls + 1 }))
 }
 
 function recurse_children(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: Env, k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -1192,7 +1192,7 @@ function recurse_children(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[],
   if conds.len() == 0 {
     return run(f, v, e, (x: json.JsonValue, own s1: St): own St => recurse_to(x, f, conds, e, k, s1), s);
   }
-  return run(f, v, e, (x: json.JsonValue, own s1: St): own St => run(conds[0], x, e, (c: json.JsonValue, own s2: St): own St => if truthy(c) { recurse_to(x, f, conds, e, k, s2) } else { s2 }, s1), s);
+  run(f, v, e, (x: json.JsonValue, own s1: St): own St => run(conds[0], x, e, (c: json.JsonValue, own s2: St): own St => if truthy(c) { recurse_to(x, f, conds, e, k, s2) } else { s2 }, s1), s)
 }
 
 // `recurse` with no argument: `v`, and then each value inside it.
@@ -1204,14 +1204,14 @@ function recurse_all(v: json.JsonValue, k: (json.JsonValue, own St) => own St, o
   if st.calls >= BOUNCE_EVERY {
     return bounce(st, (own s: St): own St => recurse_all(v, k, s));
   }
-  return recurse_items(children, k, k(v, St { ...st, calls: st.calls + 1 }));
+  recurse_items(children, k, k(v, St { ...st, calls: st.calls + 1 }))
 }
 
 function recurse_items(children: json.JsonValue[], k: (json.JsonValue, own St) => own St, own s: St): own St {
   if s.sig == BOUNCE {
     return St { ...s, next: s.next.append((own t: St): own St => recurse_items(children, k, t)) };
   }
-  return give(ok(children), (v: json.JsonValue, own t: St): own St => recurse_all(v, k, t), s);
+  give(ok(children), (v: json.JsonValue, own t: St): own St => recurse_all(v, k, t), s)
 }
 
 // `paths`: the path to each value inside `v`, as `path(..)` gives it with
@@ -1243,7 +1243,7 @@ function path_children(names: string[], values: json.JsonValue[], i: i32, at: js
       return St { ...s, next: s.next.append((own t: St): own St => path_children(names, values, i, at, k, t)) };
     }
   }
-  return s;
+  s
 }
 
 function path_descendants(v: json.JsonValue, p: json.JsonValue[], k: (json.JsonValue, json.JsonValue, own St) => own St, own s: St): own St {
@@ -1253,12 +1253,12 @@ function path_descendants(v: json.JsonValue, p: json.JsonValue[], k: (json.JsonV
   if s.sig != OK {
     return s;
   }
-  return paths_to(v, p, k, s);
+  paths_to(v, p, k, s)
 }
 
 // `paths(f)` tests the value already reached by the traversal.
 function paths_select(p: json.JsonValue, v: json.JsonValue, f: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return run(f, v, e, (c: json.JsonValue, own s: St): own St => if truthy(c) { k(p, s) } else { s }, st);
+  run(f, v, e, (c: json.JsonValue, own s: St): own St => if truthy(c) { k(p, s) } else { s }, st)
 }
 
 // jq 1.7: `def _repeat: f, _repeat`, so `f` runs again on the same input
@@ -1271,7 +1271,7 @@ function repeat_to(v: json.JsonValue, f: filter.Ast, e: Env, k: (json.JsonValue,
       return St { ...s, next: s.next.append((own t: St): own St => repeat_to(v, f, e, k, t)) };
     }
   }
-  return s;
+  s
 }
 
 // jq 1.7: `def _while: if cond then ., (update | _while) else empty end`.
@@ -1279,14 +1279,14 @@ function while_to(v: json.JsonValue, cond: filter.Ast, update: filter.Ast, e: En
   if st.calls >= BOUNCE_EVERY {
     return bounce(st, (own s: St): own St => while_to(v, cond, update, e, k, s));
   }
-  return run(cond, v, e, (c: json.JsonValue, own s: St): own St => while_body(v, c, cond, update, e, k, s), St { ...st, calls: st.calls + 1 });
+  run(cond, v, e, (c: json.JsonValue, own s: St): own St => while_body(v, c, cond, update, e, k, s), St { ...st, calls: st.calls + 1 })
 }
 
 function while_body(v: json.JsonValue, c: json.JsonValue, cond: filter.Ast, update: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   if !truthy(c) {
     return st;
   }
-  return while_update(v, cond, update, e, k, k(v, st));
+  while_update(v, cond, update, e, k, k(v, st))
 }
 
 // Yield the current value before evaluating its update. A downstream
@@ -1298,7 +1298,7 @@ function while_update(v: json.JsonValue, cond: filter.Ast, update: filter.Ast, e
   if s.sig != OK {
     return s;
   }
-  return run(update, v, e, (n: json.JsonValue, own s1: St): own St => while_to(n, cond, update, e, k, s1), s);
+  run(update, v, e, (n: json.JsonValue, own s1: St): own St => while_to(n, cond, update, e, k, s1), s)
 }
 
 // jq 1.7: `def _until: if cond then . else (next | _until) end`.
@@ -1308,14 +1308,14 @@ function until_to(v: json.JsonValue, cond: filter.Ast, next: filter.Ast, e: Env,
   if st.calls >= BOUNCE_EVERY {
     return bounce(st, (own s: St): own St => until_to(v, cond, next, e, k, s));
   }
-  return run(cond, v, e, (c: json.JsonValue, own s: St): own St => until_branch(v, c, cond, next, e, k, s), St { ...st, calls: st.calls + 1 });
+  run(cond, v, e, (c: json.JsonValue, own s: St): own St => until_branch(v, c, cond, next, e, k, s), St { ...st, calls: st.calls + 1 })
 }
 
 function until_branch(v: json.JsonValue, c: json.JsonValue, cond: filter.Ast, next: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
   if truthy(c) {
     return k(v, st);
   }
-  return run(next, v, e, (n: json.JsonValue, own s: St): own St => until_to(n, cond, next, e, k, s), st);
+  run(next, v, e, (n: json.JsonValue, own s: St): own St => until_to(n, cond, next, e, k, s), st)
 }
 
 // jq takes each start, then each end, then each step.
@@ -1323,7 +1323,7 @@ function range_from(f: json.JsonValue, args: filter.Ast[], input: json.JsonValue
   if args.len() == 2 {
     return run(args[1], input, e, (t: json.JsonValue, own s: St): own St => count_to(f, t, k, s), st);
   }
-  return run(args[1], input, e, (t: json.JsonValue, own s: St): own St => run(args[2], input, e, (b: json.JsonValue, own s2: St): own St => steps_to(f, t, b, k, s2), s), st);
+  run(args[1], input, e, (t: json.JsonValue, own s: St): own St => run(args[2], input, e, (b: json.JsonValue, own s2: St): own St => steps_to(f, t, b, k, s2), s), st)
 }
 
 function count_to(from: json.JsonValue, upto: json.JsonValue, k: (json.JsonValue, own St) => own St, own st: St): own St {
@@ -1333,7 +1333,7 @@ function count_to(from: json.JsonValue, upto: json.JsonValue, k: (json.JsonValue
   let json.JNumber(t) = upto else {
     return failed_with(st, "Range bounds must be numeric");
   };
-  return count_from(number.value(f), number.value(t), k, st);
+  count_from(number.value(f), number.value(t), k, st)
 }
 
 function count_from(start: f64, end: f64, k: (json.JsonValue, own St) => own St, own st: St): own St {
@@ -1347,7 +1347,7 @@ function count_from(start: f64, end: f64, k: (json.JsonValue, own St) => own St,
       return St { ...s, next: s.next.append((own t: St): own St => count_from(next, end, k, t)) };
     }
   }
-  return s;
+  s
 }
 
 // `range(from; upto; by)` compares and adds as `<`, `>` and `+` do, so a
@@ -1357,7 +1357,7 @@ function steps_to(from: json.JsonValue, upto: json.JsonValue, by: json.JsonValue
   if direction == 0 {
     return st;
   }
-  return step_from(from, upto, by, direction, false, k, st);
+  step_from(from, upto, by, direction, false, k, st)
 }
 
 // A suspended sink resumes after its value. Add the step only when the
@@ -1383,7 +1383,7 @@ function step_from(from: json.JsonValue, upto: json.JsonValue, by: json.JsonValu
     }
     advance = true;
   }
-  return s;
+  s
 }
 
 // jq 1.7 counts down from `n` with `-`, and stops at 0 or less. A negative
@@ -1399,7 +1399,7 @@ function limit_to(n: json.JsonValue, f: filter.Ast, input: json.JsonValue, e: En
   let (id, s) = new_label(st);
   let depth = s.stack.len();
   let t = run(f, input, e, (v: json.JsonValue, own s1: St): own St => limit_out(v, id, depth, k, s1), St { ...s, stack: s.stack.append(n) });
-  return finish_counted(id, depth, t);
+  finish_counted(id, depth, t)
 }
 
 // Restore the count's stack slot after the generator and its sinks finish.
@@ -1407,7 +1407,7 @@ function finish_counted(id: i32, depth: i32, own s: St): own St {
   if s.sig == BOUNCE {
     return St { ...s, next: s.next.append((own t: St): own St => finish_counted(id, depth, t)) };
   }
-  return ended(id, St { ...s, stack: s.stack.truncate(depth) });
+  ended(id, St { ...s, stack: s.stack.truncate(depth) })
 }
 
 function limit_out(v: json.JsonValue, id: i32, depth: i32, k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -1420,7 +1420,7 @@ function limit_out(v: json.JsonValue, id: i32, depth: i32, k: (json.JsonValue, o
   if order(left, whole(0)) <= 0 {
     return then_break(t, id);
   }
-  return t;
+  t
 }
 
 // `nth(n; f)` counts down from `n + 1` with `-`, as jq 1.7 does, and gives
@@ -1436,7 +1436,7 @@ function nth_to(n: json.JsonValue, f: filter.Ast, input: json.JsonValue, e: Env,
   let (id, s) = new_label(st);
   let depth = s.stack.len();
   let t = run(f, input, e, (v: json.JsonValue, own s1: St): own St => nth_out(v, id, depth, k, s1), St { ...s, stack: s.stack.append(start.values[0]) });
-  return finish_counted(id, depth, t);
+  finish_counted(id, depth, t)
 }
 
 function nth_out(v: json.JsonValue, id: i32, depth: i32, k: (json.JsonValue, own St) => own St, own s: St): own St {
@@ -1449,7 +1449,7 @@ function nth_out(v: json.JsonValue, id: i32, depth: i32, k: (json.JsonValue, own
   if order(left, whole(0)) > 0 {
     return t;
   }
-  return then_break(k(v, t), id);
+  then_break(k(v, t), id)
 }
 
 // A field lookup gives exactly one value or an error. Its keys compare
@@ -1467,7 +1467,7 @@ function field_key(f: filter.Ast): Option[json.JsonValue] {
   let json.JString(_) = value else {
     return None;
   };
-  return Some(value);
+  Some(value)
 }
 
 // `sort_by`, `group_by`, `unique_by`, `min_by` and `max_by`. The key of an
@@ -1491,7 +1491,7 @@ function keyed(what: string, f: filter.Ast, input: json.JsonValue, e: Env, k: (j
     return raised(st, items.error[0]);
   }
   let saved = st.items;
-  return keyed_items(what, f, input, items.values, 0, [], e, k, saved, st);
+  keyed_items(what, f, input, items.values, 0, [], e, k, saved, st)
 }
 
 function keyed_items(what: string, f: filter.Ast, input: json.JsonValue, items: json.JsonValue[], at: i32, ks: json.JsonValue[], e: Env, k: (json.JsonValue, own St) => own St, saved: json.JsonValue[], own s: St): own St {
@@ -1508,7 +1508,7 @@ function keyed_items(what: string, f: filter.Ast, input: json.JsonValue, items: 
       return St { ...s, next: s.next.append((own t: St): own St => keyed_items(what, f, input, items, at, ks, e, k, saved, t)) };
     }
   }
-  return St { ...s, items: saved };
+  St { ...s, items: saved }
 }
 
 function walk(v: json.JsonValue, f: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
@@ -1540,7 +1540,7 @@ function walk_items(values: json.JsonValue[], at: i32, f: filter.Ast, e: Env, k:
   if s.sig != OK {
     return St { ...s, items: saved };
   }
-  return run(f, json.JArray(s.items), e, k, St { ...s, items: saved });
+  run(f, json.JArray(s.items), e, k, St { ...s, items: saved })
 }
 
 // An object update takes the first output for each field, deleting the field
@@ -1560,7 +1560,7 @@ function walk_fields(names: string[], values: json.JsonValue[], at: i32, fields:
       return St { ...s, next: s.next.append((own t: St): own St => walk_fields(names, values, at, fields, f, e, k, saved, t)) };
     }
   }
-  return St { ...s, items: saved };
+  St { ...s, items: saved }
 }
 
 // `halt_error` writes a string as it is and any other value as JSON with a
@@ -1579,7 +1579,7 @@ function halt_with(v: json.JsonValue, code: json.JsonValue, silent: bool, own st
   } else {
     eprint(output.compact(v));
   }
-  return St { ...st, sig: HALT, code: number.value(t) as i32 };
+  St { ...st, sig: HALT, code: number.value(t) as i32 }
 }
 
 function eprint_raw(s: string): () {
@@ -1596,7 +1596,7 @@ function read_input(k: (json.JsonValue, own St) => own St, own st: St): own St {
   if next.kind == stream.FAILED {
     return failed_with(s, next.message);
   }
-  return failed_with(s, "break");
+  failed_with(s, "break")
 }
 
 function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St {
@@ -1615,14 +1615,14 @@ function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St 
       return s;
     }
   }
-  return s;
+  s
 }
 
 // ---- Functions of values ----
 
 // The functions of the input alone.
 function value0(name: string, v: json.JsonValue): Outputs {
-  return match name {
+  match name {
     "not" => one(json.JBool(!truthy(v))),
     "type" => one(json.JString(output.type_name(v))),
     "length" => length(v),
@@ -1643,11 +1643,11 @@ function value0(name: string, v: json.JsonValue): Outputs {
     "first" => index(v, whole(0)),
     "last" => index(v, whole(-1)),
     _ => value0_text(name, v),
-  };
+  }
 }
 
 function value0_text(name: string, v: json.JsonValue): Outputs {
-  return match name {
+  match name {
     "ascii_downcase" => ascii_case(v, false),
     "ascii_upcase" => ascii_case(v, true),
     "explode" => explode(v),
@@ -1667,7 +1667,7 @@ function value0_text(name: string, v: json.JsonValue): Outputs {
     "isinfinite" => one(json.JBool(number_is(name, v))),
     "isnormal" => one(json.JBool(number_is(name, v))),
     _ => value0_number(name, v),
-  };
+  }
 }
 
 function value0_number(name: string, v: json.JsonValue): Outputs {
@@ -1693,12 +1693,12 @@ function value0_number(name: string, v: json.JsonValue): Outputs {
     return split_number(name, x);
   }
 
-  return one(computed(math1(name, x)));
+  one(computed(math1(name, x)))
 }
 
 // The functions of the input and one argument value.
 function value1(name: string, v: json.JsonValue, a: json.JsonValue): Outputs {
-  return match name {
+  match name {
     "has" => has(v, a),
     "contains" => contains_checked(v, a),
     "inside" => contains_checked(a, v),
@@ -1721,7 +1721,7 @@ function value1(name: string, v: json.JsonValue, a: json.JsonValue): Outputs {
     "endswith" => text_function(name, v, a),
     "split" => text_function(name, v, a),
     _ => fail(name + "/1 is not defined"),
-  };
+  }
 }
 
 // The functions of the input and two argument values.
@@ -1734,7 +1734,7 @@ function value2(name: string, v: json.JsonValue, a: json.JsonValue, b: json.Json
   if bad_b.failed() {
     return bad_b;
   }
-  return one(computed(math2(name, x, y)));
+  one(computed(math2(name, x, y)))
 }
 
 function value3(name: string, v: json.JsonValue, a: json.JsonValue, b: json.JsonValue, c: json.JsonValue): Outputs {
@@ -1750,7 +1750,7 @@ function value3(name: string, v: json.JsonValue, a: json.JsonValue, b: json.Json
   if bad_c.failed() {
     return bad_c;
   }
-  return one(computed(x.fma(y, z)));
+  one(computed(x.fma(y, z)))
 }
 
 // The environment of the process as an object.
@@ -1765,28 +1765,28 @@ pub function environment(): json.JsonValue {
       o = o.insert(slice_unchecked(entry, 0, at).to_owned(), json.JString(slice_unchecked(entry, at + 1, entry.len()).to_owned()));
     }
   }
-  return json.JObject(o);
+  json.JObject(o)
 }
 
 function getpath_value(v: json.JsonValue, p: json.JsonValue): Outputs {
   let json.JArray(keys) = p else {
     return fail("Path must be specified as an array");
   };
-  return getpath(v, keys, 0);
+  getpath(v, keys, 0)
 }
 
 function setpath_value(v: json.JsonValue, p: json.JsonValue, x: json.JsonValue): Outputs {
   let json.JArray(keys) = p else {
     return fail("Path must be specified as an array");
   };
-  return setpath(v, keys, x);
+  setpath(v, keys, x)
 }
 
 function flatten_checked(v: json.JsonValue, depth: json.JsonValue): Outputs {
   if order(depth, whole(0)) < 0 {
     return fail("flatten depth must not be negative");
   }
-  return flatten(v, depth);
+  flatten(v, depth)
 }
 
 // `any` and `all` with no argument: the first item that decides stops.
@@ -1800,7 +1800,7 @@ function any_all(v: json.JsonValue, is_any: bool): Outputs {
       return one(json.JBool(is_any));
     }
   }
-  return one(json.JBool(!is_any));
+  one(json.JBool(!is_any))
 }
 
 function unique(v: json.JsonValue): Outputs {
@@ -1812,7 +1812,7 @@ function unique(v: json.JsonValue): Outputs {
   for x in items.values {
     ks = ks.append(json.JArray([x]));
   }
-  return by("unique", v, items.values, ks);
+  by("unique", v, items.values, ks)
 }
 
 // `sort_by`, `group_by`, `unique_by`, `min_by` and `max_by` of the items with
@@ -1828,7 +1828,7 @@ function by(what: string, input: json.JsonValue, items: json.JsonValue[], ks: js
   if what == "min" || what == "max" {
     return one(extreme_by(items, ks, what == "min"));
   }
-  return one(json.JArray(grouped(what, items, ks, sorted_indices(ks))));
+  one(json.JArray(grouped(what, items, ks, sorted_indices(ks))))
 }
 
 function strftime_value(name: string, v: json.JsonValue, f: json.JsonValue): Outputs {
@@ -1843,7 +1843,7 @@ function strftime_value(name: string, v: json.JsonValue, f: json.JsonValue): Out
   if made.len() == 0 {
     return fail(name + "/1: unknown system failure");
   }
-  return one(json.JString(made));
+  one(json.JString(made))
 }
 
 function strptime_value(v: json.JsonValue, f: json.JsonValue): Outputs {
@@ -1857,7 +1857,7 @@ function strptime_value(v: json.JsonValue, f: json.JsonValue): Outputs {
   if !matched {
     return fail("date " + output.compact(v) + " does not match format " + output.compact(f));
   }
-  return one(tm_value(t, t.sec as f64));
+  one(tm_value(t, t.sec as f64))
 }
 
 // `format(name)` is `@name`.
@@ -1865,7 +1865,7 @@ function format_value(v: json.JsonValue, f: json.JsonValue): Outputs {
   let json.JString(name) = f else {
     return fail(output.type_name(f) + " (" + output.shown(f) + ") is not a valid format");
   };
-  return format(name, v);
+  format(name, v)
 }
 
 // ---- Paths ----
@@ -1876,7 +1876,7 @@ function format_value(v: json.JsonValue, f: json.JsonValue): Outputs {
 pub struct PathItem { path: json.JsonValue[], tracked: json.JsonValue, value: json.JsonValue, attached: bool }
 
 function root(v: json.JsonValue): PathItem {
-  return PathItem { path: [], tracked: v, value: v, attached: true };
+  PathItem { path: [], tracked: v, value: v, attached: true }
 }
 
 // The value as jq shows it in a message about a path: cut to 26 bytes and
@@ -1886,11 +1886,11 @@ function shown_long(v: json.JsonValue): string {
   if s.len() > 29 {
     return slice_unchecked(s, 0, 26).to_owned() + "...";
   }
-  return s;
+  s
 }
 
 function on_path(it: PathItem, key: json.JsonValue, v: json.JsonValue): PathItem {
-  return PathItem { path: it.path.append(key), tracked: v, value: v, attached: true };
+  PathItem { path: it.path.append(key), tracked: v, value: v, attached: true }
 }
 
 // A value that no path step gave. jq holds it to be the tracked value when it
@@ -1901,7 +1901,7 @@ function off_path(it: PathItem, v: json.JsonValue, through_variable: bool): Path
     json.JBool(_) => true,
     _ => through_variable,
   };
-  return PathItem { path: it.path, tracked: it.tracked, value: v, attached: simple && order(v, it.tracked) == 0 };
+  PathItem { path: it.path, tracked: it.tracked, value: v, attached: simple && order(v, it.tracked) == 0 }
 }
 
 // The path of an output of `path(f)`.
@@ -1909,11 +1909,11 @@ function path_out(it: PathItem, k: (json.JsonValue, own St) => own St, own st: S
   if !it.attached {
     return failed_with(st, "Invalid path expression with result " + shown_long(it.value));
   }
-  return k(json.JArray(it.path), st);
+  k(json.JArray(it.path), st)
 }
 
 function append_found(it: PathItem, own s: St): own St {
-  return St { ...s, found: s.found.append(it) };
+  St { ...s, found: s.found.append(it) }
 }
 
 // Collect all selected paths before any deletion or assignment takes effect.
@@ -1921,7 +1921,7 @@ function paths_found(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.Json
   let items = st.items;
   let found = st.found;
   let s = run_paths(f, root(input), e, append_found, St { ...st, found: [] });
-  return finish_found(items, found, k, s);
+  finish_found(items, found, k, s)
 }
 
 function finish_found(items: json.JsonValue[], found: PathItem[], k: (json.JsonValue[], own St) => own St, own s: St): own St {
@@ -1940,11 +1940,11 @@ function finish_found(items: json.JsonValue[], found: PathItem[], k: (json.JsonV
     }
     paths = paths.append(json.JArray(it.path));
   }
-  return k(paths, s);
+  k(paths, s)
 }
 
 function pescaping(k: (PathItem, own St) => own St): (PathItem, own St) => own St {
-  return (it: PathItem, own s: St): own St => escape_signal(k(it, s));
+  (it: PathItem, own s: St): own St => escape_signal(k(it, s))
 }
 
 function run_paths(f: filter.Ast, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
@@ -2036,7 +2036,7 @@ function paths_more(f: filter.Ast, it: PathItem, e: Env, k: (PathItem, own St) =
 
 // A filter that makes no path step: each output is off the path.
 function paths_plain(f: filter.Ast, it: PathItem, e: Env, through_variable: bool, k: (PathItem, own St) => own St, own st: St): own St {
-  return run(f, it.value, e, (v: json.JsonValue, own s: St): own St => k(off_path(it, v, through_variable), s), st);
+  run(f, it.value, e, (v: json.JsonValue, own s: St): own St => k(off_path(it, v, through_variable), s), st)
 }
 
 function paths_guarded(step: filter.Ast, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
@@ -2085,7 +2085,7 @@ function path_iterate_items(it: PathItem, names: string[], values: json.JsonValu
       return St { ...s, next: s.next.append((own t: St): own St => path_iterate_items(it, names, values, i, k, t)) };
     }
   }
-  return s;
+  s
 }
 
 // One step from `it` with the key `kv`. The value comes from `index`.
@@ -2100,15 +2100,15 @@ function path_step(it: PathItem, kv: json.JsonValue, guard: bool, k: (PathItem, 
     }
     return raised(st, v.error[0]);
   }
-  return k(on_path(it, kv, v.values[0]), st);
+  k(on_path(it, kv, v.values[0]), st)
 }
 
 function paths_index(target: filter.Ast, key: filter.Ast, it: PathItem, e: Env, guard: bool, k: (PathItem, own St) => own St, own st: St): own St {
-  return run(key, it.value, e, (kv: json.JsonValue, own s: St): own St => run_paths(target, it, e, (t: PathItem, own s2: St): own St => path_step(t, kv, guard, k, s2), s), st);
+  run(key, it.value, e, (kv: json.JsonValue, own s: St): own St => run_paths(target, it, e, (t: PathItem, own s2: St): own St => path_step(t, kv, guard, k, s2), s), st)
 }
 
 function paths_slice(target: filter.Ast, from: filter.Ast, to: filter.Ast, it: PathItem, e: Env, guard: bool, k: (PathItem, own St) => own St, own st: St): own St {
-  return run(to, it.value, e, (t: json.JsonValue, own s: St): own St => run(from, it.value, e, (fv: json.JsonValue, own s2: St): own St => run_paths(target, it, e, (x: PathItem, own s3: St): own St => path_step(x, json.JObject(json.object_of(["start", "end"], [fv, t])), guard, k, s3), s2), s), st);
+  run(to, it.value, e, (t: json.JsonValue, own s: St): own St => run(from, it.value, e, (fv: json.JsonValue, own s2: St): own St => run_paths(target, it, e, (x: PathItem, own s3: St): own St => path_step(x, json.JObject(json.object_of(["start", "end"], [fv, t])), guard, k, s3), s2), s), st)
 }
 
 // The source and update of a reduce run on a branch that backtracks.
@@ -2116,7 +2116,7 @@ function paths_slice(target: filter.Ast, from: filter.Ast, to: filter.Ast, it: P
 function paths_reduce(source: filter.Ast, name: string, update: filter.Ast, first: PathItem, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
   let saved = st.found;
   let s = run_paths(source, off_path(first, it.value, true), e, (x: PathItem, own t: St): own St => paths_reduce_step(update, name, x, e, t), St { ...st, found: [first] });
-  return finish_path_reduce(first, saved, k, s);
+  finish_path_reduce(first, saved, k, s)
 }
 
 function finish_path_reduce(first: PathItem, saved: PathItem[], k: (PathItem, own St) => own St, own s: St): own St {
@@ -2126,25 +2126,25 @@ function finish_path_reduce(first: PathItem, saved: PathItem[], k: (PathItem, ow
   if s.sig != OK {
     return St { ...s, found: saved };
   }
-  return k(rebase_path(first, s.found[0]), St { ...s, found: saved });
+  k(rebase_path(first, s.found[0]), St { ...s, found: saved })
 }
 
 function rebase_path(to: PathItem, from: PathItem): PathItem {
   if order(json.JArray(to.path), json.JArray(from.path)) == 0 {
     return from;
   }
-  return off_path(to, from.value, true);
+  off_path(to, from.value, true)
 }
 
 function paths_reduce_step(update: filter.Ast, name: string, x: PathItem, e: Env, own s: St): own St {
   let acc = s.found[0];
-  return run_paths(update, rebase_path(x, acc), e.with(name, x.value), (u: PathItem, own t: St): own St => St { ...t, found: [u] }, St { ...s, found: [off_path(x, json.JNull, true)] });
+  run_paths(update, rebase_path(x, acc), e.with(name, x.value), (u: PathItem, own t: St): own St => St { ...t, found: [u] }, St { ...s, found: [off_path(x, json.JNull, true)] })
 }
 
 function paths_alt(a: filter.Ast, b: filter.Ast, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
   let depth = st.stack.len();
   let s = run_paths(a, it, e, (x: PathItem, own s1: St): own St => if truthy(x.value) { k(x, St { ...s1, stack: s1.stack.with(depth, json.JBool(true)) }) } else { s1 }, St { ...st, stack: st.stack.append(json.JBool(false)) });
-  return finish_alt(depth, (own t: St): own St => run_paths(b, it, e, k, t), s);
+  finish_alt(depth, (own t: St): own St => run_paths(b, it, e, k, t), s)
 }
 
 // The initializer, source and update each see the path left by the previous
@@ -2153,13 +2153,13 @@ function paths_alt(a: filter.Ast, b: filter.Ast, it: PathItem, e: Env, k: (PathI
 function paths_foreach(source: filter.Ast, name: string, update: filter.Ast, extract: filter.Ast, first: PathItem, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
   let depth = st.stack.len();
   let s = run_paths(source, off_path(first, it.value, true), e, (x: PathItem, own s1: St): own St => paths_foreach_step(update, extract, name, x.value, depth, x, e, k, s1), St { ...st, stack: st.stack.append(first.value) });
-  return finish_foreach(depth, s);
+  finish_foreach(depth, s)
 }
 
 function paths_foreach_step(update: filter.Ast, extract: filter.Ast, name: string, x: json.JsonValue, depth: i32, it: PathItem, e: Env, k: (PathItem, own St) => own St, own s: St): own St {
   let acc = s.stack[depth];
   let scope = e.with(name, x);
-  return run_paths(update, off_path(it, acc, true), scope, (u: PathItem, own s1: St): own St => run_paths(extract, u, scope, k, St { ...s1, stack: s1.stack.with(depth, u.value) }), St { ...s, stack: s.stack.with(depth, json.JNull) });
+  run_paths(update, off_path(it, acc, true), scope, (u: PathItem, own s1: St): own St => run_paths(extract, u, scope, k, St { ...s1, stack: s1.stack.with(depth, u.value) }), St { ...s, stack: s.stack.with(depth, json.JNull) })
 }
 
 // The functions that keep a path. Each other function gives values that are
@@ -2216,14 +2216,14 @@ function paths_other(name: string, args: filter.Ast[], it: PathItem, e: Env, k: 
     }
     return st;
   }
-  return paths_plain(filter.Call(name, args, false), it, e, false, k, st);
+  paths_plain(filter.Call(name, args, false), it, e, false, k, st)
 }
 
 function paths_recurse(it: PathItem, f: filter.Ast, conds: filter.Ast[], e: Env, k: (PathItem, own St) => own St, own st: St): own St {
   if st.calls >= BOUNCE_EVERY {
     return bounce(st, (own s: St): own St => paths_recurse(it, f, conds, e, k, s));
   }
-  return paths_recurse_children(it, f, conds, e, k, k(it, St { ...st, calls: st.calls + 1 }));
+  paths_recurse_children(it, f, conds, e, k, k(it, St { ...st, calls: st.calls + 1 }))
 }
 
 function paths_recurse_children(it: PathItem, f: filter.Ast, conds: filter.Ast[], e: Env, k: (PathItem, own St) => own St, own s: St): own St {
@@ -2236,7 +2236,7 @@ function paths_recurse_children(it: PathItem, f: filter.Ast, conds: filter.Ast[]
   if conds.len() == 0 {
     return run_paths(f, it, e, (x: PathItem, own s1: St): own St => paths_recurse(x, f, conds, e, k, s1), s);
   }
-  return run_paths(f, it, e, (x: PathItem, own s1: St): own St => run(conds[0], x.value, e, (c: json.JsonValue, own s2: St): own St => if truthy(c) { paths_recurse(x, f, conds, e, k, s2) } else { s2 }, s1), s);
+  run_paths(f, it, e, (x: PathItem, own s1: St): own St => run(conds[0], x.value, e, (c: json.JsonValue, own s2: St): own St => if truthy(c) { paths_recurse(x, f, conds, e, k, s2) } else { s2 }, s1), s)
 }
 
 function paths_limit(n: json.JsonValue, f: filter.Ast, it: PathItem, e: Env, k: (PathItem, own St) => own St, own st: St): own St {
@@ -2250,7 +2250,7 @@ function paths_limit(n: json.JsonValue, f: filter.Ast, it: PathItem, e: Env, k: 
   let (id, s) = new_label(st);
   let depth = s.stack.len();
   let t = run_paths(f, it, e, (x: PathItem, own s1: St): own St => paths_limit_out(x, id, depth, k, s1), St { ...s, stack: s.stack.append(n) });
-  return finish_counted(id, depth, t);
+  finish_counted(id, depth, t)
 }
 
 function paths_limit_out(x: PathItem, id: i32, depth: i32, k: (PathItem, own St) => own St, own s: St): own St {
@@ -2263,7 +2263,7 @@ function paths_limit_out(x: PathItem, id: i32, depth: i32, k: (PathItem, own St)
   if order(left, whole(0)) <= 0 {
     return then_break(t, id);
   }
-  return t;
+  t
 }
 
 function paths_getpath(p: json.JsonValue, it: PathItem, k: (PathItem, own St) => own St, own st: St): own St {
@@ -2274,13 +2274,13 @@ function paths_getpath(p: json.JsonValue, it: PathItem, k: (PathItem, own St) =>
   if v.failed() {
     return raised(st, v.error[0]);
   }
-  return k(PathItem { path: it.path.concat(keys), tracked: v.values[0], value: v.values[0], attached: it.attached }, st);
+  k(PathItem { path: it.path.concat(keys), tracked: v.values[0], value: v.values[0], attached: it.attached }, st)
 }
 
 // ---- Deletes and updates ----
 
 function run_del(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return paths_found(f, input, e, (ps: json.JsonValue[], own s: St): own St => give(delpaths(input, json.JArray(ps)), k, s), st);
+  paths_found(f, input, e, (ps: json.JsonValue[], own s: St): own St => give(delpaths(input, json.JArray(ps)), k, s), st)
 }
 
 // `target = value` sets each path of `target` to each output of `value`.
@@ -2290,13 +2290,13 @@ function run_update(op: string, target: filter.Ast, value: filter.Ast, input: js
   if op == "|=" {
     return modify(op, target, value, json.JNull, input, e, k, st);
   }
-  return run(value, input, e, (x: json.JsonValue, own s: St): own St => modify(op, target, value, x, input, e, k, s), st);
+  run(value, input, e, (x: json.JsonValue, own s: St): own St => modify(op, target, value, x, input, e, k, s), st)
 }
 
 // The value of an update. `|=` takes the first output of the filter, and no
 // output deletes the path.
 function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  return paths_found(target, input, e, (ps: json.JsonValue[], own s: St): own St => modify_from(op, f, x, e, k, s.items, ps, 0, input, [], false, s), st);
+  paths_found(target, input, e, (ps: json.JsonValue[], own s: St): own St => modify_from(op, f, x, e, k, s.items, ps, 0, input, [], false, s), st)
 }
 
 // When the first output of |= suspends, resume at the same path with that
@@ -2351,20 +2351,20 @@ function modify_from(op: string, f: filter.Ast, x: json.JsonValue, e: Env, k: (j
     }
     out = next.values[0];
   }
-  return give(delpaths(out, json.JArray(gone)), k, St { ...s, items: saved });
+  give(delpaths(out, json.JArray(gone)), k, St { ...s, items: saved })
 }
 
 // The first output of `f` on `v`, alone in `items`.
 function first_output(f: filter.Ast, v: json.JsonValue, e: Env, own st: St): own St {
   let (id, s) = new_label(st);
-  return ended(id, run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] }));
+  ended(id, run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] }))
 }
 
 function updated(op: string, x: json.JsonValue, v: json.JsonValue): Outputs {
   if op == "//" {
     return if truthy(v) { one(v) } else { one(x) };
   }
-  return binary(op, v, x);
+  binary(op, v, x)
 }
 
 // ---- Functions of a `def` ----
@@ -2376,13 +2376,13 @@ function callee_scope(f: Func): Env {
   if f.argument {
     return scope;
   }
-  return scope.define(Func { ...f, name: f.own_name });
+  scope.define(Func { ...f, name: f.own_name })
 }
 
 // A simple argument like $n-1 only reads variables and the current input.
 // Keeping its caller's functions would link every recursive call to the last.
 function needs_functions(arg: filter.Ast): bool {
-  return match arg {
+  match arg {
     filter.Identity => false,
     filter.Literal(_) => false,
     filter.Var(_) => false,
@@ -2390,12 +2390,12 @@ function needs_functions(arg: filter.Ast): bool {
     filter.Arith(_, a, b) => needs_functions(a) || needs_functions(b),
     filter.Compare(_, a, b) => needs_functions(a) || needs_functions(b),
     _ => true,
-  };
+  }
 }
 
 function argument(name: string, body: filter.Ast, e: Env): Func {
   let scope = if needs_functions(body) { e } else { Env { ...e, funcs: [] } };
-  return Func { name: name, own_name: name, params: [], body: body, scope: [scope], argument: true, single: false };
+  Func { name: name, own_name: name, params: [], body: body, scope: [scope], argument: true, single: false }
 }
 
 // The outputs of the body of `f` with its parameters from `at` bound in
@@ -2414,7 +2414,7 @@ function call_defined(f: Func, args: filter.Ast[], at: i32, input: json.JsonValu
   if name == f.params[at] {
     return call_defined(f, args, at + 1, input, e, bound, k, st);
   }
-  return each_of(args[at], input, e, (v: json.JsonValue, own s: St): own St => call_defined(f, args, at + 1, input, e, bound.with(name, v), k, s), st);
+  each_of(args[at], input, e, (v: json.JsonValue, own s: St): own St => call_defined(f, args, at + 1, input, e, bound.with(name, v), k, s), st)
 }
 
 function paths_defined(f: Func, args: filter.Ast[], at: i32, it: PathItem, e: Env, scope: Env, k: (PathItem, own St) => own St, own st: St): own St {
@@ -2429,7 +2429,7 @@ function paths_defined(f: Func, args: filter.Ast[], at: i32, it: PathItem, e: En
   if name == f.params[at] {
     return paths_defined(f, args, at + 1, it, e, bound, k, st);
   }
-  return run(args[at], it.value, e, (v: json.JsonValue, own s: St): own St => paths_defined(f, args, at + 1, it, e, bound.with(name, v), k, s), st);
+  run(args[at], it.value, e, (v: json.JsonValue, own s: St): own St => paths_defined(f, args, at + 1, it, e, bound.with(name, v), k, s), st)
 }
 
 // ---- String interpolation ----
@@ -2441,7 +2441,7 @@ function interpolate(name: string, texts: string[], parts: filter.Ast[], at: i32
   if at < 0 {
     return k(json.JString(tail), st);
   }
-  return run(parts[at], input, e, (v: json.JsonValue, own s: St): own St => interpolate_part(name, texts, parts, at, tail, v, input, e, k, s), st);
+  run(parts[at], input, e, (v: json.JsonValue, own s: St): own St => interpolate_part(name, texts, parts, at, tail, v, input, e, k, s), st)
 }
 
 function interpolate_part(name: string, texts: string[], parts: filter.Ast[], at: i32, tail: string, v: json.JsonValue, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
@@ -2452,14 +2452,14 @@ function interpolate_part(name: string, texts: string[], parts: filter.Ast[], at
   let json.JString(piece) = f.values[0] else {
     return st;
   };
-  return interpolate(name, texts, parts, at - 1, texts[at] + piece + tail, input, e, k, st);
+  interpolate(name, texts, parts, at - 1, texts[at] + piece + tail, input, e, k, st)
 }
 
 // ---- Numbers ----
 
 // A math function of one number.
 function math1(name: string, x: f64): f64 {
-  return match name {
+  match name {
     "floor" => x.floor(),
     "ceil" => x.ceil(),
     "round" => x.round(),
@@ -2477,11 +2477,11 @@ function math1(name: string, x: f64): f64 {
     "logb" => x.logb(),
     "significand" => x.significand(),
     _ => circular(name, x),
-  };
+  }
 }
 
 function circular(name: string, x: f64): f64 {
-  return match name {
+  match name {
     "sin" => x.sin(),
     "cos" => x.cos(),
     "tan" => x.tan(),
@@ -2498,11 +2498,11 @@ function circular(name: string, x: f64): f64 {
     "log1p" => x.log1p(),
     "expm1" => x.expm1(),
     _ => special(name, x),
-  };
+  }
 }
 
 function special(name: string, x: f64): f64 {
-  return match name {
+  match name {
     "erf" => x.erf(),
     "erfc" => x.erfc(),
     "gamma" => x.lgamma(),
@@ -2512,7 +2512,7 @@ function special(name: string, x: f64): f64 {
     "j1" => x.j1(),
     "y0" => x.y0(),
     _ => x.y1(),
-  };
+  }
 }
 
 // The int of C for a double: the whole part, held to the range of an i32.
@@ -2520,12 +2520,12 @@ function c_int(x: f64): i32 {
   if x != x || x >= 2147483648.0 || x < -2147483648.0 {
     return -2147483647 - 1;
   }
-  return x as i32;
+  x as i32
 }
 
 // A math function of two numbers.
 function math2(name: string, x: f64, y: f64): f64 {
-  return match name {
+  match name {
     "pow" => x.pow(y),
     "atan2" => x.atan2(y),
     "fmod" => x.fmod(y),
@@ -2543,7 +2543,7 @@ function math2(name: string, x: f64, y: f64): f64 {
     "scalb" => if y == y.trunc() || y != y { x.scalbn(c_int(y)) } else { 0.0 / 0.0 },
     "jn" => y.jn(c_int(x)),
     _ => y.yn(c_int(x)),
-  };
+  }
 }
 
 // `frexp`, `modf` and `lgamma_r`, which give two numbers.
@@ -2557,7 +2557,7 @@ function split_number(name: string, x: f64): Outputs {
     return one(json.JArray([computed(f), computed(w)]));
   }
   let (v, sign) = x.lgamma_r();
-  return one(json.JArray([computed(v), whole(sign)]));
+  one(json.JArray([computed(v), whole(sign)]))
 }
 
 // ---- Programs and modules ----
@@ -2593,7 +2593,7 @@ function with_deps(e: Env, deps: modules.Dep[], own: Func[][]): Env {
       }
     }
   }
-  return out;
+  out
 }
 
 // The environment of the program of `c`: the variables of `e`, the functions
@@ -2612,7 +2612,7 @@ pub function load(c: modules.Compiled, e: Env): Env {
     }
     own = own.append(mine);
   }
-  return with_deps(define_all(e, filter.prelude()), c.deps, own);
+  with_deps(define_all(e, filter.prelude()), c.deps, own)
 }
 
 // `modulemeta` of the module that the input names.
@@ -2638,10 +2638,10 @@ function module_meta(input: json.JsonValue, e: Env): Outputs {
       origin = s;
     }
   }
-  return match modules.meta(name, search, origin) {
+  match modules.meta(name, search, origin) {
     Ok(v) => one(v),
     Err(message) => fail(message),
-  };
+  }
 }
 
 // ---- Values ----
@@ -2651,14 +2651,14 @@ function slice_of(v: json.JsonValue, o: json.JsonObject): Outputs {
   if !o.contains("start") || !o.contains("end") {
     return fail("Array/string slice indices must be integers");
   }
-  return slice(v, o.get_or("start", json.JNull), o.get_or("end", json.JNull));
+  slice(v, o.get_or("start", json.JNull), o.get_or("end", json.JNull))
 }
 
 function index_error(v: json.JsonValue, k: json.JsonValue): Outputs {
   if let json.JString(s) = k {
     return fail("Cannot index " + output.type_name(v) + " with string \"" + s + "\"");
   }
-  return fail("Cannot index " + output.type_name(v) + " with " + output.type_name(k));
+  fail("Cannot index " + output.type_name(v) + " with " + output.type_name(k))
 }
 
 pub function index(v: json.JsonValue, k: json.JsonValue): Outputs {
@@ -2725,7 +2725,7 @@ function floor_index(x: f64): i32 {
   if i as f64 > x {
     i -= 1;
   }
-  return i;
+  i
 }
 
 function ceil_index(x: f64): i32 {
@@ -2733,7 +2733,7 @@ function ceil_index(x: f64): i32 {
   if i as f64 < x && i < 2147483647 {
     i += 1;
   }
-  return i;
+  i
 }
 
 struct Bounds { start: i32, end: i32, error: string }
@@ -2767,7 +2767,7 @@ function bound(b: json.JsonValue, fallback: i32, len: i32, up: bool): (i32, stri
   if i > len {
     i = len;
   }
-  return (i, "");
+  (i, "")
 }
 
 function bounds(f: json.JsonValue, t: json.JsonValue, len: i32): Bounds {
@@ -2779,7 +2779,7 @@ function bounds(f: json.JsonValue, t: json.JsonValue, len: i32): Bounds {
   if end < start {
     end = start;
   }
-  return Bounds { start: start, end: end, error: "" };
+  Bounds { start: start, end: end, error: "" }
 }
 
 pub function slice(v: json.JsonValue, f: json.JsonValue, t: json.JsonValue): Outputs {
@@ -2820,7 +2820,7 @@ function char_starts(s: string): i32[] {
       out = out.append(i);
     }
   }
-  return out.append(s.len());
+  out.append(s.len())
 }
 
 // A later entry with the same name replaces the value and keeps the place.
@@ -2829,40 +2829,40 @@ function object_of(names: string[], items: json.JsonValue[]): json.JsonObject {
   for i in 0..names.len() {
     o = o.insert(names[i], items[i]);
   }
-  return o;
+  o
 }
 
 function binary(op: string, l: json.JsonValue, r: json.JsonValue): Outputs {
-  return match op {
+  match op {
     "+" => add(l, r),
     "-" => subtract(l, r),
     "*" => multiply(l, r),
     "/" => divide(l, r),
     "%" => remainder(l, r),
     _ => one(json.JBool(compare_holds(op, order(l, r)))),
-  };
+  }
 }
 
 function compare_holds(op: string, c: i32): bool {
-  return match op {
+  match op {
     "==" => c == 0,
     "!=" => c != 0,
     "<" => c < 0,
     "<=" => c <= 0,
     ">" => c > 0,
     _ => c >= 0,
-  };
+  }
 }
 
 function rank(v: json.JsonValue): i32 {
-  return match v {
+  match v {
     json.JNull => 0,
     json.JBool(b) => if b { 2 } else { 1 },
     json.JNumber(_) => 3,
     json.JString(_) => 4,
     json.JArray(_) => 5,
     json.JObject(_) => 6,
-  };
+  }
 }
 
 function sign(c: i32): i32 {
@@ -2872,7 +2872,7 @@ function sign(c: i32): i32 {
   if c > 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function compare_text(a: string, b: string): i32 {
@@ -2888,7 +2888,7 @@ function compare_text(a: string, b: string): i32 {
       return 1;
     }
   }
-  return sign(a.len() - b.len());
+  sign(a.len() - b.len())
 }
 
 function sorted(names: string[]): string[] {
@@ -2901,7 +2901,7 @@ function sorted(names: string[]): string[] {
       j -= 1;
     }
   }
-  return out;
+  out
 }
 
 function compare_names(a: string[], b: string[]): i32 {
@@ -2915,7 +2915,7 @@ function compare_names(a: string[], b: string[]): i32 {
       return c;
     }
   }
-  return sign(a.len() - b.len());
+  sign(a.len() - b.len())
 }
 
 function order_scalars(a: json.JsonValue, b: json.JsonValue): i32 {
@@ -3032,11 +3032,11 @@ pub function order(a: json.JsonValue, b: json.JsonValue): i32 {
 }
 
 function computed(x: f64): json.JsonValue {
-  return json.JNumber(number.format(x));
+  json.JNumber(number.format(x))
 }
 
 function cannot(l: json.JsonValue, r: json.JsonValue, what: string): Outputs {
-  return fail(output.type_name(l) + " (" + output.shown(l) + ") and " + output.type_name(r) + " (" + output.shown(r) + ") cannot be " + what);
+  fail(output.type_name(l) + " (" + output.shown(l) + ") and " + output.type_name(r) + " (" + output.shown(r) + ") cannot be " + what)
 }
 
 function add(l: json.JsonValue, r: json.JsonValue): Outputs {
@@ -3073,7 +3073,7 @@ function add(l: json.JsonValue, r: json.JsonValue): Outputs {
     },
     _ => {}
   }
-  return cannot(l, r, "added");
+  cannot(l, r, "added")
 }
 
 function subtract(l: json.JsonValue, r: json.JsonValue): Outputs {
@@ -3096,7 +3096,7 @@ function subtract(l: json.JsonValue, r: json.JsonValue): Outputs {
     },
     _ => {}
   }
-  return cannot(l, r, "subtracted");
+  cannot(l, r, "subtracted")
 }
 
 function holds(items: json.JsonValue[], v: json.JsonValue): bool {
@@ -3105,7 +3105,7 @@ function holds(items: json.JsonValue[], v: json.JsonValue): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function multiply(l: json.JsonValue, r: json.JsonValue): Outputs {
@@ -3130,7 +3130,7 @@ function multiply(l: json.JsonValue, r: json.JsonValue): Outputs {
     },
     _ => {}
   }
-  return cannot(l, r, "multiplied");
+  cannot(l, r, "multiplied")
 }
 
 // `t` the whole number of times of `n`. A negative `n` gives null.
@@ -3141,7 +3141,7 @@ function repeat(t: string, n: f64): Outputs {
   if n * (t.len() as f64) >= 2147483647.0 {
     return fail("Repeat string result too long");
   }
-  return one(json.JString(t.repeat(n as i32)));
+  one(json.JString(t.repeat(n as i32)))
 }
 
 // One level of a merge: the entries of `b` from `next` go on `out`, and the
@@ -3197,7 +3197,7 @@ function divide(l: json.JsonValue, r: json.JsonValue): Outputs {
     },
     _ => {}
   }
-  return cannot(l, r, "divided");
+  cannot(l, r, "divided")
 }
 
 // The parts of `s` between each `sep`. An empty `sep` gives each code point.
@@ -3216,7 +3216,7 @@ function split(s: string, sep: string): json.JsonValue[] {
   for part in s.split(sep) {
     out = out.append(json.JString(part));
   }
-  return out;
+  out
 }
 
 // jq takes the remainder of the whole parts. The sign is that of the left.
@@ -3240,15 +3240,15 @@ function remainder(l: json.JsonValue, r: json.JsonValue): Outputs {
   if a < 0.0 {
     return one(computed(-m));
   }
-  return one(computed(m));
+  one(computed(m))
 }
 
 function whole(n: i32): json.JsonValue {
-  return json.JNumber(number.integer(n as i64));
+  json.JNumber(number.integer(n as i64))
 }
 
 function length(v: json.JsonValue): Outputs {
-  return match v {
+  match v {
     json.JNull => one(whole(0)),
     json.JNumber(t) => {
       let x = number.value(t);
@@ -3258,7 +3258,7 @@ function length(v: json.JsonValue): Outputs {
     json.JArray(items) => one(whole(items.len())),
     json.JObject(o) => one(whole(o.len())),
     _ => fail(output.type_name(v) + " (" + output.shown(v) + ") has no length"),
-  };
+  }
 }
 
 function keys(v: json.JsonValue, in_order: bool): Outputs {
@@ -3282,7 +3282,7 @@ function keys(v: json.JsonValue, in_order: bool): Outputs {
       return fail(output.type_name(v) + " (" + output.shown(v) + ") has no keys");
     }
   }
-  return one(json.JArray(out));
+  one(json.JArray(out))
 }
 
 function has(v: json.JsonValue, k: json.JsonValue): Outputs {
@@ -3298,7 +3298,7 @@ function has(v: json.JsonValue, k: json.JsonValue): Outputs {
       return one(json.JBool(items.len() > 0 && x > -1.0 && x < items.len() as f64));
     }
   }
-  return fail("Cannot check whether " + output.type_name(v) + " has a " + output.type_name(k) + " key");
+  fail("Cannot check whether " + output.type_name(v) + " has a " + output.type_name(k) + " key")
 }
 
 function sum(o: Outputs): Outputs {
@@ -3313,7 +3313,7 @@ function sum(o: Outputs): Outputs {
     }
     total = next.values[0];
   }
-  return one(total);
+  one(total)
 }
 
 function to_entries(v: json.JsonValue): Outputs {
@@ -3329,7 +3329,7 @@ function to_entries(v: json.JsonValue): Outputs {
     let item = index(v, k);
     out = out.append(json.JObject(json.object_of(["key", "value"], [k, item.values[0]])));
   }
-  return one(json.JArray(out));
+  one(json.JArray(out))
 }
 
 // The first of the fields `names` of `v` that is not false or null, or null.
@@ -3340,7 +3340,7 @@ function first_field(v: json.JsonValue, names: string[]): Outputs {
       return o;
     }
   }
-  return one(json.JNull);
+  one(json.JNull)
 }
 
 // jq 1.7: `map({(.key // .Key // .name // .Name): (if has("value") then
@@ -3366,14 +3366,14 @@ function from_entries(v: json.JsonValue): Outputs {
     let field = if truthy(present.values[0]) { "value" } else { "Value" };
     o = o.insert(name, index(x, json.JString(field)).values[0]);
   }
-  return one(json.JObject(o));
+  one(json.JObject(o))
 }
 
 function to_string(v: json.JsonValue): json.JsonValue {
   if let json.JString(_) = v {
     return v;
   }
-  return json.JString(output.compact(v));
+  json.JString(output.compact(v))
 }
 
 // `values`, `nulls`, `scalars` and the other selectors by type.
@@ -3394,7 +3394,7 @@ function of_type(name: string, v: json.JsonValue): Outputs {
   if keep {
     return one(v);
   }
-  return ok([]);
+  ok([])
 }
 
 // The items in the order of jq, with equal items in their order.
@@ -3403,14 +3403,14 @@ function sorted_values(items: json.JsonValue[]): json.JsonValue[] {
   for p in sorted_indices(items) {
     out = out.append(items[p]);
   }
-  return out;
+  out
 }
 
 function sort(v: json.JsonValue): Outputs {
   if let json.JArray(items) = v {
     return one(json.JArray(sorted_values(items)));
   }
-  return fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be sorted, as it is not an array");
+  fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be sorted, as it is not an array")
 }
 
 // jq 1.7: `[.[length - 1 - range(0; length)]]`.
@@ -3431,7 +3431,7 @@ function reverse(v: json.JsonValue): Outputs {
   if order(n.values[0], whole(0)) == 0 {
     return one(json.JArray(out));
   }
-  return fail("Cannot index " + output.type_name(v) + " with number");
+  fail("Cannot index " + output.type_name(v) + " with number")
 }
 
 // Of equal values, `min` gives the first and `max` gives the last.
@@ -3450,7 +3450,7 @@ function extreme(v: json.JsonValue, least: bool): Outputs {
       best = items[i];
     }
   }
-  return one(best);
+  one(best)
 }
 
 // jq 1.7 adds the parts with `+`: a boolean or a number as its text, null as
@@ -3485,7 +3485,7 @@ function join(v: json.JsonValue, sep: json.JsonValue): Outputs {
   if truthy(text) {
     return one(text);
   }
-  return one(json.JString(""));
+  one(json.JString(""))
 }
 
 struct FlattenFrame { items: json.JsonValue[], next: i32, depth: json.JsonValue }
@@ -3545,7 +3545,7 @@ function extreme_by(items: json.JsonValue[], ks: json.JsonValue[], least: bool):
       best = i;
     }
   }
-  return items[best];
+  items[best]
 }
 
 // The items in the order `places` of their keys `ks`: each item for
@@ -3577,7 +3577,7 @@ function grouped(what: string, items: json.JsonValue[], ks: json.JsonValue[], pl
   if what == "group" && group.len() > 0 {
     out = out.append(json.JArray(group));
   }
-  return out;
+  out
 }
 
 // The places of `ks` in the order of jq, with equal keys in their order: a
@@ -3621,7 +3621,7 @@ function sorted_indices(ks: json.JsonValue[]): i32[] {
     b = swap;
     width *= 2;
   }
-  return a;
+  a
 }
 
 function ascii_case(v: json.JsonValue, upper: bool): Outputs {
@@ -3631,7 +3631,7 @@ function ascii_case(v: json.JsonValue, upper: bool): Outputs {
   if upper {
     return one(json.JString(s.to_ascii_upper()));
   }
-  return one(json.JString(s.to_ascii_lower()));
+  one(json.JString(s.to_ascii_lower()))
 }
 
 function explode(v: json.JsonValue): Outputs {
@@ -3647,7 +3647,7 @@ function explode(v: json.JsonValue): Outputs {
     out = out.append(whole(cp));
     i += size;
   }
-  return one(json.JArray(out));
+  one(json.JArray(out))
 }
 
 function implode(v: json.JsonValue): Outputs {
@@ -3665,7 +3665,7 @@ function implode(v: json.JsonValue): Outputs {
     }
     s += reader.codepoint_text(floor_index(cp));
   }
-  return one(json.JString(s));
+  one(json.JString(s))
 }
 
 // The one value of the JSON text `v`, read as jq reads its input.
@@ -3683,7 +3683,7 @@ function from_json(v: json.JsonValue): Outputs {
   if bad.len() > 0 {
     return fail(bad + " (while parsing '" + reader.c_string(s) + "')");
   }
-  return one(r.values[0].value);
+  one(r.values[0].value)
 }
 
 function to_number(v: json.JsonValue): Outputs {
@@ -3700,14 +3700,14 @@ function to_number(v: json.JsonValue): Outputs {
   if let json.JNumber(_) = parsed.values[0] {
     return parsed;
   }
-  return fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be parsed as a number");
+  fail(output.type_name(v) + " (" + output.shown(v) + ") cannot be parsed as a number")
 }
 
 function byte_length(v: json.JsonValue): Outputs {
   if let json.JString(s) = v {
     return one(whole(s.len()));
   }
-  return fail(output.type_name(v) + " (" + output.shown(v) + ") only strings have UTF-8 byte length");
+  fail(output.type_name(v) + " (" + output.shown(v) + ") only strings have UTF-8 byte length")
 }
 
 function text_function(name: string, v: json.JsonValue, a: json.JsonValue): Outputs {
@@ -3718,27 +3718,27 @@ function text_function(name: string, v: json.JsonValue, a: json.JsonValue): Outp
   let json.JString(t) = a else {
     return if trims { one(v) } else { fail(text_error(name)) };
   };
-  return match name {
+  match name {
     "startswith" => one(json.JBool(s.starts_with(t))),
     "endswith" => one(json.JBool(s.ends_with(t))),
     "split" => one(json.JArray(split(s, t))),
     "ltrimstr" => if s.starts_with(t) { one(json.JString(slice_unchecked(s, t.len(), s.len()).to_owned())) } else { one(v) },
     _ => if s.ends_with(t) { one(json.JString(slice_unchecked(s, 0, s.len() - t.len()).to_owned())) } else { one(v) },
-  };
+  }
 }
 
 function text_error(name: string): string {
   if name == "split" {
     return "split input and separator must be strings";
   }
-  return name + "() requires string inputs";
+  name + "() requires string inputs"
 }
 
 function contains_checked(a: json.JsonValue, b: json.JsonValue): Outputs {
   if rank(a) != rank(b) {
     return fail(output.type_name(a) + " (" + output.shown(a) + ") and " + output.type_name(b) + " (" + output.shown(b) + ") cannot have their containment checked");
   }
-  return one(json.JBool(contains(a, b)));
+  one(json.JBool(contains(a, b)))
 }
 
 enum Containment {
@@ -3805,7 +3805,7 @@ function contains(a: json.JsonValue, b: json.JsonValue): bool {
       }
     }
   }
-  return matched;
+  matched
 }
 
 // Each place in `items` at which `part` starts.
@@ -3825,7 +3825,7 @@ function positions(items: json.JsonValue[], part: json.JsonValue[]): json.JsonVa
       out = out.append(whole(i));
     }
   }
-  return out;
+  out
 }
 
 // jq 1.7 gives the byte offsets in a string.
@@ -3849,7 +3849,7 @@ function indices(v: json.JsonValue, a: json.JsonValue): Outputs {
       return one(json.JArray(out));
     }
   }
-  return index(v, a);
+  index(v, a)
 }
 
 // jq 1.7: `indices($i) | .[0]`, and `.[-1:][0]` for the last.
@@ -3865,7 +3865,7 @@ function index_of(v: json.JsonValue, a: json.JsonValue, from_end: bool): Outputs
   if tail.failed() {
     return tail;
   }
-  return index(tail.values[0], whole(0));
+  index(tail.values[0], whole(0))
 }
 
 // A value that is not a number is not NaN, not infinite and not normal.
@@ -3881,14 +3881,14 @@ function number_is(name: string, v: json.JsonValue): bool {
   if name == "isinfinite" {
     return size > 1.7976931348623157e308;
   }
-  return size >= 2.2250738585072014e-308 && size <= 1.7976931348623157e308;
+  size >= 2.2250738585072014e-308 && size <= 1.7976931348623157e308
 }
 
 function number_of(v: json.JsonValue): (f64, Outputs) {
   if let json.JNumber(t) = v {
     return (number.value(t), ok([]));
   }
-  return (0.0, fail(output.type_name(v) + " (" + output.shown(v) + ") number required"));
+  (0.0, fail(output.type_name(v) + " (" + output.shown(v) + ") number required"))
 }
 
 function texts(names: string[]): json.JsonValue[] {
@@ -3896,7 +3896,7 @@ function texts(names: string[]): json.JsonValue[] {
   for name in names {
     out = out.append(json.JString(name));
   }
-  return out;
+  out
 }
 
 function tm_value(t: dates.Tm, seconds: f64): json.JsonValue {
@@ -3906,7 +3906,7 @@ function tm_value(t: dates.Tm, seconds: f64): json.JsonValue {
   }
   parts = parts.append(computed(seconds));
   parts = parts.append(json.JNumber(number.integer(t.wday)));
-  return json.JArray(parts.append(json.JNumber(number.integer(t.yday))));
+  json.JArray(parts.append(json.JNumber(number.integer(t.yday))))
 }
 
 // `gmtime` and `localtime`. The seconds keep the fraction of the input.
@@ -3919,7 +3919,7 @@ function broken_down(name: string, input: json.JsonValue): Outputs {
     return fail("error converting number of seconds since epoch to datetime");
   }
   let t = dates.gmtime(x.trunc() as i64);
-  return one(tm_value(t, t.sec as f64 + (x - x.floor())));
+  one(tm_value(t, t.sec as f64 + (x - x.floor())))
 }
 
 // The time of an array of 8 numbers. jq cuts each number to an integer.
@@ -3933,7 +3933,7 @@ function tm_of(items: json.JsonValue[]): dates.Tm[] {
   if items.len() < 8 || ns.len() != items.len() {
     return [];
   }
-  return [dates.Tm { year: ns[0], mon: ns[1], mday: ns[2], hour: ns[3], min: ns[4], sec: ns[5], wday: ns[6], yday: ns[7] }];
+  [dates.Tm { year: ns[0], mon: ns[1], mday: ns[2], hour: ns[3], min: ns[4], sec: ns[5], wday: ns[6], yday: ns[7] }]
 }
 
 function make_time(input: json.JsonValue): Outputs {
@@ -3951,7 +3951,7 @@ function make_time(input: json.JsonValue): Outputs {
   if seconds == -2 {
     return fail("mktime not supported on this platform");
   }
-  return one(json.JNumber(number.integer(seconds)));
+  one(json.JNumber(number.integer(seconds)))
 }
 
 // The time of the input of `strftime`: an array, or a number of seconds.
@@ -3979,11 +3979,11 @@ function text_of(v: json.JsonValue): string {
   if let json.JString(s) = v {
     return s;
   }
-  return output.compact(v);
+  output.compact(v)
 }
 
 function format(name: string, v: json.JsonValue): Outputs {
-  return match name {
+  match name {
     "text" => one(json.JString(text_of(v))),
     "json" => one(json.JString(output.compact(v))),
     "html" => one(json.JString(escaped(text_of(v), "html"))),
@@ -3994,7 +3994,7 @@ function format(name: string, v: json.JsonValue): Outputs {
     "base64" => one(json.JString(base64.encode(text_of(v).bytes()))),
     "base64d" => base64_decoded(text_of(v)),
     _ => fail(name + " is not a valid format"),
-  };
+  }
 }
 
 // The text of one byte in the format `name`, or "" when the byte stays. jq
@@ -4019,13 +4019,13 @@ function escape_of(b: u8, name: string): string {
   if name == "sh" {
     return if b == b'\'' { "'\\''" } else { "" };
   }
-  return match b {
+  match b {
     b'\t' => "\\t",
     b'\n' => "\\n",
     b'\r' => "\\r",
     b'\\' => "\\\\",
     _ => "",
-  };
+  }
 }
 
 function escaped(s: string, name: string): string {
@@ -4038,7 +4038,7 @@ function escaped(s: string, name: string): string {
       from = i + 1;
     }
   }
-  return out + slice_unchecked(s, from, s.len()).to_owned();
+  out + slice_unchecked(s, from, s.len()).to_owned()
 }
 
 // Each byte but a letter, a digit and `-_.~` as a percent sign and two hex
@@ -4056,7 +4056,7 @@ function uri(s: string): string {
       from = i + 1;
     }
   }
-  return out + slice_unchecked(s, from, s.len()).to_owned();
+  out + slice_unchecked(s, from, s.len()).to_owned()
 }
 
 // A row of `@csv` or of `@tsv`. null and NaN are empty fields.
@@ -4092,7 +4092,7 @@ function row(name: string, v: json.JsonValue): Outputs {
   if name == "csv" {
     return one(json.JString(fields.join(",")));
   }
-  return one(json.JString(fields.join("\t")));
+  one(json.JString(fields.join("\t")))
 }
 
 // The words of a shell command: each string in single quotes.
@@ -4118,7 +4118,7 @@ function shell(v: json.JsonValue): Outputs {
       }
     }
   }
-  return one(json.JString(words.join(" ")));
+  one(json.JString(words.join(" ")))
 }
 
 function base64_digit(b: u8): i32 {
@@ -4137,7 +4137,7 @@ function base64_digit(b: u8): i32 {
   if b == b'/' {
     return 63;
   }
-  return -1;
+  -1
 }
 
 // jq reads to the first `=`, and gives U+FFFD for bytes that are not UTF-8.
@@ -4173,7 +4173,7 @@ function base64_decoded(s: string): Outputs {
   if utf8.is_valid(text) {
     return one(json.JString(text));
   }
-  return one(json.JString(reader.repaired(text)));
+  one(json.JString(reader.repaired(text)))
 }
 
 function getpath(v: json.JsonValue, keys: json.JsonValue[], at: i32): Outputs {
@@ -4187,7 +4187,7 @@ function getpath(v: json.JsonValue, keys: json.JsonValue[], at: i32): Outputs {
   if child.failed() {
     return child;
   }
-  return getpath(child.values[0], keys, at + 1);
+  getpath(child.values[0], keys, at + 1)
 }
 
 // Descend through the path, then rebuild its containers from the leaf up.
@@ -4221,7 +4221,7 @@ function setpath(v: json.JsonValue, keys: json.JsonValue[], x: json.JsonValue): 
       return out;
     }
   }
-  return out;
+  out
 }
 
 function set(v: json.JsonValue, k: json.JsonValue, x: json.JsonValue): Outputs {
@@ -4257,7 +4257,7 @@ function set(v: json.JsonValue, k: json.JsonValue, x: json.JsonValue): Outputs {
     },
     _ => {}
   }
-  return index_error(v, k);
+  index_error(v, k)
 }
 
 function set_item(items: json.JsonValue[], at: f64, x: json.JsonValue): Outputs {
@@ -4278,7 +4278,7 @@ function set_item(items: json.JsonValue[], at: f64, x: json.JsonValue): Outputs 
   while out.len() <= i {
     out = out.append(json.JNull);
   }
-  return one(json.JArray(out.with(i, x)));
+  one(json.JArray(out.with(i, x)))
 }
 
 function set_slice(items: json.JsonValue[], o: json.JsonObject, x: json.JsonValue): Outputs {
@@ -4297,7 +4297,7 @@ function set_slice(items: json.JsonValue[], o: json.JsonObject, x: json.JsonValu
   for i in b.end..items.len() {
     out = out.append(items[i]);
   }
-  return one(json.JArray(out));
+  one(json.JArray(out))
 }
 
 // The bounds of the path element `{"start": a, "end": b}` in an array of
@@ -4306,7 +4306,7 @@ function slice_bounds(o: json.JsonObject, len: i32): Bounds {
   if !o.contains("start") || !o.contains("end") {
     return Bounds { start: 0, end: 0, error: "Array/string slice indices must be integers" };
   }
-  return bounds(o.get_or("start", json.JNull), o.get_or("end", json.JNull), len);
+  bounds(o.get_or("start", json.JNull), o.get_or("end", json.JNull), len)
 }
 
 // `v` with no value at each path of `paths`.
@@ -4324,7 +4324,7 @@ function delpaths(v: json.JsonValue, paths: json.JsonValue): Outputs {
     }
     sorted_paths = sorted_paths.append(keys);
   }
-  return delete_paths(v, sorted_paths);
+  delete_paths(v, sorted_paths)
 }
 
 // A suspended parent resumes at next after its child group has been edited.
@@ -4455,7 +4455,7 @@ function delete_items(items: json.JsonValue[], keys: json.JsonValue[]): Outputs 
       out = out.append(items[i]);
     }
   }
-  return one(json.JArray(out));
+  one(json.JArray(out))
 }
 
 // ---- Regular expressions ----
@@ -4514,7 +4514,7 @@ function match_impl(input: json.JsonValue, re: json.JsonValue, flags: json.JsonV
   if testing {
     return one(json.JBool(false));
   }
-  return one(json.JArray(found));
+  one(json.JArray(found))
 }
 
 // The number of code points of `s` before the byte `at`, as jq counts them.
@@ -4534,14 +4534,14 @@ function code_index(s: string, at: i32): i32 {
     }
     n += 1;
   }
-  return n;
+  n
 }
 
 function name_of(names: string[], g: i32): json.JsonValue {
   if g < names.len() && names[g].len() > 0 {
     return json.JString(names[g]);
   }
-  return json.JNull;
+  json.JNull
 }
 
 // One match as jq gives it. An empty match gives each group as an empty
@@ -4564,7 +4564,7 @@ function match_value(s: string, m: regex.Found, names: string[]): json.JsonValue
   }
   let o = json.object().insert("offset", offset).insert("length", whole(code_index(s, to) - code_index(s, from)));
   o = o.insert("string", json.JString(slice_unchecked(s, from, to).to_owned()));
-  return json.JObject(o.insert("captures", json.JArray(caps)));
+  json.JObject(o.insert("captures", json.JArray(caps)))
 }
 
 function capture_value(s: string, from: i32, to: i32, name: json.JsonValue): json.JsonValue {
@@ -4578,7 +4578,7 @@ function capture_value(s: string, from: i32, to: i32, name: json.JsonValue): jso
   }
   let o = json.object().insert("offset", whole(code_index(s, from))).insert("length", whole(code_index(s, to) - code_index(s, from)));
   o = o.insert("string", json.JString(slice_unchecked(s, from, to).to_owned()));
-  return json.JObject(o.insert("name", name));
+  json.JObject(o.insert("name", name))
 }
 
 // ---- Streams ----
@@ -4587,7 +4587,7 @@ function capture_value(s: string, from: i32, to: i32, name: json.JsonValue): jso
 // for each scalar and empty container, and `[path]` after the last item of
 // each container that is not empty.
 pub function stream_events(v: json.JsonValue): json.JsonValue[] {
-  return events_of(v, [], []);
+  events_of(v, [], [])
 }
 
 function events_of(v: json.JsonValue, at: json.JsonValue[], own out: json.JsonValue[]): json.JsonValue[] {

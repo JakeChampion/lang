@@ -25,7 +25,7 @@ pub function run(shard: i32): test.TestOutcome {
     }
     visited += 1;
   }
-  return test.assert_true(visited > 0);
+  test.assert_true(visited > 0)
 }
 
 function bounded(frame: mp2.Frame, count: i32, limit: i32): bool {
@@ -37,7 +37,7 @@ function bounded(frame: mp2.Frame, count: i32, limit: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function decoded_bounds(decoded: mp2.Decoded, limits: pcm.Limits): bool {
@@ -49,7 +49,7 @@ function decoded_bounds(decoded: mp2.Decoded, limits: pcm.Limits): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Flip seeded bits of each stream of the shard, then decode the clean stream with the same decoder and workspace.
@@ -101,5 +101,5 @@ pub function mutations(shard: i32): test.TestOutcome {
     }
     visited += 1;
   }
-  return test.assert_true(visited > 0);
+  test.assert_true(visited > 0)
 }

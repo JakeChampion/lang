@@ -80,5 +80,5 @@ function __fern_proc_exec_as(path: string, argv: string[], envp: string[]): i32 
   let ev_own = __raw_string(ev, (en + 1) * 8);
   let argv_own = __raw_string(ab, atotal);
   let envp_own = __raw_string(eb, etotal);
-  return rc;
+  rc
 }

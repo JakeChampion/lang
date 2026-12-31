@@ -54,7 +54,7 @@ and no "deferred value" surface object (`docs/WASI-PREVIEW3-ASYNC-PLAN.md`).
 
   async function handle(): i32 {
       let bytes: u8[] = body();   // colorless: reads the whole stream into u8[]
-      return bytes.len();
+      bytes.len()
   }
   ```
 

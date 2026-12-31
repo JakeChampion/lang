@@ -7,11 +7,11 @@ function network(bytes: [u8], at: i32, width: i32): u64 {
   for i in 0..width {
     value = value * 256u64 + bytes[at + i] as u64;
   }
-  return value;
+  value
 }
 
 function error_name(error: sample_bytes.SampleError): string {
-  return match error { sample_bytes.Width => "Width", sample_bytes.Bounds => "Bounds", sample_bytes.Value => "Value" };
+  match error { sample_bytes.Width => "Width", sample_bytes.Bounds => "Bounds", sample_bytes.Value => "Value" }
 }
 
 function emit(path: string): i32 {
@@ -59,7 +59,7 @@ function emit(path: string): i32 {
   if let Err(_) = write_file_bytes(path + ".raw", output) {
     return 7;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -67,5 +67,5 @@ function main(): i32 {
   if paths.len() != 2 {
     return 1;
   }
-  return emit(paths[1]);
+  emit(paths[1])
 }

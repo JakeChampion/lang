@@ -51,5 +51,5 @@ function __fern_dir_entries(fd: i32): Result[string[], IoError] {
   if bad < 0 {
     return Err(__fern_io_error(-bad, ""));
   }
-  return Ok(names);
+  Ok(names)
 }

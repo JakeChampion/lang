@@ -20,5 +20,5 @@ function __fern_getgroups(): i64[] {
     i += 1;
   }
   let buf_own = __raw_string(buf, n * 4);
-  return out;
+  out
 }

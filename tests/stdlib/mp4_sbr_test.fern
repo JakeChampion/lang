@@ -24,7 +24,7 @@ function expected(stereo: bool): Result[u8[], string] {
       return ref.unpack(v.pcm);
     }
   }
-  return Err("missing stereo reference");
+  Err("missing stereo reference")
 }
 
 function reference(samples: [f32], m: Movie): Result[(), string] {
@@ -40,7 +40,7 @@ function reference(samples: [f32], m: Movie): Result[(), string] {
   if squared > samples.len() as f32 * 0.00000001f32 {
     return Err("FFmpeg RMS tolerance");
   }
-  return Ok(());
+  Ok(())
 }
 
 function drain(own initial: cursor.Cursor, input: memory.Source, want: mp4.Decoded, target: i64): Result[cursor.Cursor, string] {
@@ -74,7 +74,7 @@ function drain(own initial: cursor.Cursor, input: memory.Source, want: mp4.Decod
       }
     }
   }
-  return Err("cursor did not finish");
+  Err("cursor did not finish")
 }
 
 // The complete view and the file index both keep the unchanged AudioSpecificConfig.
@@ -86,7 +86,7 @@ function specific_configs(encoded: string, specific: u8[]): Result[(), string] {
   if index.tracks[0].specific_configs != [specific] || indexed.tracks[0].specific_configs != [specific] {
     return Err("AudioSpecificConfig bytes");
   }
-  return Ok(());
+  Ok(())
 }
 
 function movie(m: Movie): Result[(), string] {
@@ -116,7 +116,7 @@ function movie(m: Movie): Result[(), string] {
   for target in [0, frames - 1, 2048 - m.skip, 2047 - m.skip, 2049 - m.skip, frames] {
     state = drain(state, input, want, target as i64)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function explicit(): test.TestOutcome {
@@ -126,7 +126,7 @@ function explicit(): test.TestOutcome {
   if let Err(message) = specific_configs(mp4_sbr_vectors.EXPLICIT, [43u8, 17u8, 136u8, 0u8]) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function trimmed(): test.TestOutcome {
@@ -136,7 +136,7 @@ function trimmed(): test.TestOutcome {
   if let Err(message) = specific_configs(mp4_sbr_vectors.SYNC_EXTENSION, [19u8, 16u8, 86u8, 229u8, 152u8]) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function parametric(): test.TestOutcome {
@@ -146,7 +146,7 @@ function parametric(): test.TestOutcome {
   if let Err(message) = movie(Movie { encoded: mp4_sbr_vectors.STEREO_SYNC_EXTENSION, stereo: true, rate: 44100, skip: 510, frames: 7332 }) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 // Both readers refuse a track whose packets hold a tool that `lc`, its changed configuration, does not declare.
@@ -187,15 +187,15 @@ function undeclared_tool(encoded: string, stereo: bool): test.TestOutcome {
       }
     }
   }
-  return test.fail("implicit tool cursor did not finish");
+  test.fail("implicit tool cursor did not finish")
 }
 
 function implicit(): test.TestOutcome {
-  return undeclared_tool(mp4_sbr_vectors.EXPLICIT, false);
+  undeclared_tool(mp4_sbr_vectors.EXPLICIT, false)
 }
 
 function implicit_stereo(): test.TestOutcome {
-  return undeclared_tool(mp4_sbr_vectors.STEREO_EXPLICIT, true);
+  undeclared_tool(mp4_sbr_vectors.STEREO_EXPLICIT, true)
 }
 
 function main(): i32 {
@@ -205,5 +205,5 @@ function main(): i32 {
   runner = runner.it("reject undeclared SBR before emitting samples", implicit);
   runner = runner.it("parametric stereo from object type 29 and from a sync extension", parametric);
   runner = runner.it("reject undeclared parametric stereo before emitting samples", implicit_stereo);
-  return runner.finish();
+  runner.finish()
 }

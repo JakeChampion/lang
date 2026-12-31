@@ -6,11 +6,11 @@ import "std/f64";
 
 pub function unpack(encoded: string): Result[u8[], string] {
   let packed = match base64.decode(encoded) { Ok(value) => value, Err(_) => { return Err("base64 reference"); } };
-  return match deflate.zlib_decode(packed, 262144) { Ok(value) => Ok(value), Err(_) => Err("compressed reference") };
+  match deflate.zlib_decode(packed, 262144) { Ok(value) => Ok(value), Err(_) => Err("compressed reference") }
 }
 
 pub function word(bytes: [u8], at: i32): i32 {
-  return wire.le(bytes, at, 4) as i32;
+  wire.le(bytes, at, 4) as i32
 }
 
 pub function floats(bytes: [u8], at: i32, count: i32): f32[] {
@@ -18,7 +18,7 @@ pub function floats(bytes: [u8], at: i32, count: i32): f32[] {
   for i in 0..count {
     values = values.append(f32_from_bits(word(bytes, at + 4 * i)));
   }
-  return values;
+  values
 }
 
 pub function compare(values: [f32], count: i32, bytes: [u8], at: i32): bool {
@@ -29,5 +29,5 @@ pub function compare(values: [f32], count: i32, bytes: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }

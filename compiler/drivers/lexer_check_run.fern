@@ -289,7 +289,7 @@ function test_scientific(): test.TestOutcome {
       return test.fail("unexpected variant of toks[4]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bare_e(): test.TestOutcome {
@@ -327,7 +327,7 @@ function test_bare_e(): test.TestOutcome {
       return test.fail("unexpected variant of toks[2]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_chained_tuple(): test.TestOutcome {
@@ -391,7 +391,7 @@ function test_chained_tuple(): test.TestOutcome {
       return test.fail("unexpected variant of toks[4]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_float_after_nondot(): test.TestOutcome {
@@ -410,7 +410,7 @@ function test_float_after_nondot(): test.TestOutcome {
   if floats != 1 {
     return test.fail("floats != 1");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_suffix_errors(): test.TestOutcome {
@@ -435,7 +435,7 @@ function test_suffix_errors(): test.TestOutcome {
   if lexer.has_error(lexer.tokenize("1.5f64")) {
     return test.fail("lexer.has_error(lexer.tokenize(\"1.5f64\"))");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hex_needs_digits(): test.TestOutcome {
@@ -445,7 +445,7 @@ function test_hex_needs_digits(): test.TestOutcome {
   if lexer.has_error(lexer.tokenize("0x1")) {
     return test.fail("lexer.has_error(lexer.tokenize(\"0x1\"))");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_string_errors(): test.TestOutcome {
@@ -461,7 +461,7 @@ function test_string_errors(): test.TestOutcome {
   if lexer.has_error(lexer.tokenize("\"ok\"")) {
     return test.fail("lexer.has_error(lexer.tokenize(\"\\\"ok\\\"\"))");
   }
-  return test.pass();
+  test.pass()
 }
 
 function lex_error_is(src: string, msg: string, code: string): bool {
@@ -469,7 +469,7 @@ function lex_error_is(src: string, msg: string, code: string): bool {
   if let lexer.TokError(e) = toks[toks.len() - 1] {
     return e.msg == msg && e.code == code;
   }
-  return false;
+  false
 }
 
 function test_unknown_char(): test.TestOutcome {
@@ -546,7 +546,7 @@ function test_unknown_char(): test.TestOutcome {
   if !lex_error_is("'\\q'", "unknown escape \\q in character literal", "P001") {
     return test.fail("!lex_error_is(\"'\\\\q'\", \"unknown escape \\\\q in character literal\", \"P001\")");
   }
-  return test.pass();
+  test.pass()
 }
 
 function string_is(src: string, want: string): bool {
@@ -557,7 +557,7 @@ function string_is(src: string, want: string): bool {
   if let lexer.TokString(x) = t[0] {
     return x.value == want;
   }
-  return false;
+  false
 }
 
 function test_string_escapes(): test.TestOutcome {
@@ -589,7 +589,7 @@ function test_string_escapes(): test.TestOutcome {
   } else {
     return test.fail("ft[0] is not an f-string token");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_quoted(src: string, want_text: string, want_suffix: string): bool {
@@ -716,7 +716,7 @@ function test_quoted_literals(): test.TestOutcome {
       return test.fail("unexpected variant of idt[1]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_part(p: lexer.FStringPart, want_expr: bool, want_text: string, want_line: i32, want_col: i32): bool {
@@ -729,7 +729,7 @@ function check_part(p: lexer.FStringPart, want_expr: bool, want_text: string, wa
   if want_expr {
     return p.expr == want_text;
   }
-  return p.lit == want_text;
+  p.lit == want_text
 }
 
 function test_fstring(): test.TestOutcome {
@@ -855,7 +855,7 @@ function test_fstring(): test.TestOutcome {
   if !lexer.has_error(lexer.tokenize("f\"empty{}\"")) {
     return test.fail("!lexer.has_error(lexer.tokenize(\"f\\\"empty{}\\\"\"))");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_fstring_positions(): test.TestOutcome {
@@ -907,11 +907,11 @@ function test_fstring_positions(): test.TestOutcome {
       return test.fail("unexpected variant of sub[1]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_comment(c: lexer.Comment, line: i32, col: i32, text: string): bool {
-  return c.line == line && c.col == col && c.text == text;
+  c.line == line && c.col == col && c.text == text
 }
 
 function test_comments(): test.TestOutcome {
@@ -942,7 +942,7 @@ function test_comments(): test.TestOutcome {
   if tail.comments.len() != 1 || !check_comment(tail.comments[0], 1, 17, " tail") {
     return test.fail("tail.comments.len() != 1 || !check_comment(tail.comments[0], 1, 17, \" tail\")");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_multibyte(): test.TestOutcome {
@@ -1021,7 +1021,7 @@ function test_multibyte(): test.TestOutcome {
       return test.fail("unexpected variant of t2[2]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_radix_digits(): test.TestOutcome {
@@ -1036,7 +1036,7 @@ function test_radix_digits(): test.TestOutcome {
       return test.fail(literals[i]);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_numeric_flags(): test.TestOutcome {
@@ -1061,7 +1061,7 @@ function test_numeric_flags(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_string_scan_boundaries(): test.TestOutcome {
@@ -1102,7 +1102,7 @@ function test_string_scan_boundaries(): test.TestOutcome {
     text += "x";
     prefix += " ";
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_source_decoding(): test.TestOutcome {
@@ -1126,7 +1126,7 @@ function test_source_decoding(): test.TestOutcome {
       return test.fail("unexpected variant of lexer.decode_source([195 as u8, 169 as u8])");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -1151,5 +1151,5 @@ function main(): i32 {
   r = r.it("comments", test_comments);
   r = r.it("multibyte", test_multibyte);
   r = r.it("source decoding", test_source_decoding);
-  return r.finish();
+  r.finish()
 }

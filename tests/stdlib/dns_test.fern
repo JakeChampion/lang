@@ -13,11 +13,11 @@ function bytes(xs: i32[]): u8[] {
     out = out.append(xs[i] as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function joined(ss: string[]): string {
-  return ss.join(" ");
+  ss.join(" ")
 }
 
 function ips(xs: net.IpAddr[]): string {
@@ -27,7 +27,7 @@ function ips(xs: net.IpAddr[]): string {
     out = out.append(xs[i].to_string());
     i += 1;
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function encoded(m: dns.Message): u8[] {
@@ -96,7 +96,7 @@ function test_encode_name(): test.TestOutcome {
     },
     Err(_) => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_query_on_the_wire(): test.TestOutcome {
@@ -113,7 +113,7 @@ function test_query_on_the_wire(): test.TestOutcome {
   if encoded(dns.query(1, "a..b", dns.TYPE_A)).len() != 0 {
     return test.fail("an empty label refuses the whole message");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_edns_opt_record(): test.TestOutcome {
@@ -146,7 +146,7 @@ function reply(rcode: i32, id: i32): u8[] {
   m = m.concat([2, 118, 109, 7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0, 0, 1, 0, 1]);
   m = m.concat([192, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 6, 3, 119, 119, 119, 192, 15]);
   m = m.concat([192, 44, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34]);
-  return bytes(m);
+  bytes(m)
 }
 
 function test_decode_reply(): test.TestOutcome {
@@ -239,7 +239,7 @@ function test_decode_rejects(): test.TestOutcome {
       return test.fail("a query decodes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_binary_labels(): test.TestOutcome {
@@ -250,7 +250,7 @@ function test_binary_labels(): test.TestOutcome {
   if message.questions[0].name != "\\255m" || encoded(message) != wire {
     return test.fail("decimal escapes preserve binary labels");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_round_trip(): test.TestOutcome {
@@ -410,7 +410,7 @@ function test_answers_question(): test.TestOutcome {
 }
 
 function hosts_fixture(): string {
-  return "# a hosts file\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n10.0.0.5 Vm.Corp.Example vm  # the machine\n10.0.0.6 vm\nnot-an-address vm\n10.0.0.7\n";
+  "# a hosts file\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n10.0.0.5 Vm.Corp.Example vm  # the machine\n10.0.0.6 vm\nnot-an-address vm\n10.0.0.7\n"
 }
 
 function test_hosts_parse(): test.TestOutcome {
@@ -424,7 +424,7 @@ function test_hosts_parse(): test.TestOutcome {
   if es[2].names.len() != 2 || es[2].names[0] != "Vm.Corp.Example" {
     return test.fail("the comment is cut, the canonical name kept as written");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hosts_lookup(): test.TestOutcome {
@@ -441,7 +441,7 @@ function test_hosts_lookup(): test.TestOutcome {
   if dns.hosts_lookup(es, "nowhere").len() != 0 || dns.hosts_lookup(es, "vm.corp").len() != 0 {
     return test.fail("a miss is empty, and a name is whole");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hosts_canonical(): test.TestOutcome {
@@ -472,11 +472,11 @@ function test_hosts_canonical(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function resolv_fixture(): string {
-  return "# generated\nnameserver 10.0.0.53 ; primary\nnameserver fe80::1%eth0\nnameserver 2001:db8::53\nnameserver 10.0.0.54\nsearch corp.example lab.example.\noptions ndots:2 timeout:3 attempts:4 rotate edns0\n";
+  "# generated\nnameserver 10.0.0.53 ; primary\nnameserver fe80::1%eth0\nnameserver 2001:db8::53\nnameserver 10.0.0.54\nsearch corp.example lab.example.\noptions ndots:2 timeout:3 attempts:4 rotate edns0\n"
 }
 
 function test_resolv_conf_fixture(): test.TestOutcome {
@@ -493,7 +493,7 @@ function test_resolv_conf_fixture(): test.TestOutcome {
   if rc.ndots != 2 || rc.timeout.as_millis() != 3000 as i64 || rc.attempts != 4 || !rc.rotate {
     return test.fail("the options line");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_resolv_conf_defaults(): test.TestOutcome {
@@ -511,7 +511,7 @@ function test_resolv_conf_defaults(): test.TestOutcome {
   if bare.search.len() != 0 {
     return test.fail("a hostname without a domain gives no search list");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_resolv_conf_caps(): test.TestOutcome {
@@ -530,11 +530,11 @@ function test_resolv_conf_caps(): test.TestOutcome {
   if many.nameservers.len() != 3 {
     return test.fail("at most three nameservers");
   }
-  return test.pass();
+  test.pass()
 }
 
 function conf_with(search: string[], ndots: i32): dns.ResolvConf {
-  return dns.ResolvConf { ...dns.resolv_defaults("vm"), search: search, ndots: ndots };
+  dns.ResolvConf { ...dns.resolv_defaults("vm"), search: search, ndots: ndots }
 }
 
 function test_search_candidates(): test.TestOutcome {
@@ -554,7 +554,7 @@ function test_search_candidates(): test.TestOutcome {
   if joined(dns.search_candidates("vm", conf_with([], 1))) != "vm" {
     return test.fail("no search list");
   }
-  return test.pass();
+  test.pass()
 }
 
 function scripted(qname: string): Result[dns.Answer, dns.DnsError] {
@@ -571,15 +571,15 @@ function scripted(qname: string): Result[dns.Answer, dns.DnsError] {
   if qname == "refused" {
     return Err(Refused);
   }
-  return Err(NoSuchName);
+  Err(NoSuchName)
 }
 
 function lead(as_is: string, suffixes: string[]): Result[dns.Answer, dns.DnsError] {
-  return dns.search_with(dns.SearchPlan { as_is: as_is, suffixes: suffixes, leads: true }, (q: string): Result[dns.Answer, dns.DnsError] => scripted(q));
+  dns.search_with(dns.SearchPlan { as_is: as_is, suffixes: suffixes, leads: true }, (q: string): Result[dns.Answer, dns.DnsError] => scripted(q))
 }
 
 function trail(as_is: string, suffixes: string[]): Result[dns.Answer, dns.DnsError] {
-  return dns.search_with(dns.SearchPlan { as_is: as_is, suffixes: suffixes, leads: false }, (q: string): Result[dns.Answer, dns.DnsError] => scripted(q));
+  dns.search_with(dns.SearchPlan { as_is: as_is, suffixes: suffixes, leads: false }, (q: string): Result[dns.Answer, dns.DnsError] => scripted(q))
 }
 
 function outcome(r: Result[dns.Answer, dns.DnsError]): string {
@@ -594,19 +594,19 @@ function outcome(r: Result[dns.Answer, dns.DnsError]): string {
 }
 
 function servfail(): string {
-  return "Name server failed";
+  "Name server failed"
 }
 
 function noreply(): string {
-  return "Temporary failure in name resolution";
+  "Temporary failure in name resolution"
 }
 
 function refused(): string {
-  return "Name server refused the query";
+  "Name server refused the query"
 }
 
 function nosuchname(): string {
-  return "Name or service not known";
+  "Name or service not known"
 }
 
 function test_search_servfail_continues(): test.TestOutcome {
@@ -616,7 +616,7 @@ function test_search_servfail_continues(): test.TestOutcome {
   if outcome(trail("nx", ["servfail", "nx2"])) != servfail() {
     return test.fail("a recorded SERVFAIL is reported over the misses");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_timeout_ends_the_suffixes(): test.TestOutcome {
@@ -629,7 +629,7 @@ function test_search_timeout_ends_the_suffixes(): test.TestOutcome {
   if outcome(trail("timeout", ["timeout"])) != noreply() {
     return test.fail("an as-is name that also times out is the silence");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_leading_as_is_has_no_retry(): test.TestOutcome {
@@ -642,7 +642,7 @@ function test_search_leading_as_is_has_no_retry(): test.TestOutcome {
   if outcome(lead("timeout", ["nx", "nx2"])) != noreply() {
     return test.fail("a timed-out as-is name reports the silence however the suffixes went");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_leading_as_is_failure_still_tries_suffixes(): test.TestOutcome {
@@ -652,7 +652,7 @@ function test_search_leading_as_is_failure_still_tries_suffixes(): test.TestOutc
   if outcome(lead("nx", ["ok1"])) != "ok1" {
     return test.fail("an NXDOMAIN as-is name must not stop the suffixes");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_refused_suffix_stops_everything(): test.TestOutcome {
@@ -665,7 +665,7 @@ function test_search_refused_suffix_stops_everything(): test.TestOutcome {
   if outcome(lead("refused", ["nx"])) != refused() {
     return test.fail("a refused as-is query is reported once the suffixes miss");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_search_all_nxdomain(): test.TestOutcome {
@@ -678,7 +678,7 @@ function test_search_all_nxdomain(): test.TestOutcome {
   if outcome(lead("nx", [])) != nosuchname() {
     return test.fail("a trailing-dot plan is one query and its failure");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_lookup_records_with_walks_the_plan(): test.TestOutcome {
@@ -697,7 +697,7 @@ function suffix_of(q: string): string {
   let Some(dot) = q.index_of(".") else {
     return q;
   };
-  return slice_unchecked(q, dot + 1, q.len()) + "";
+  slice_unchecked(q, dot + 1, q.len()) + ""
 }
 
 function has_loopback(xs: net.IpAddr[]): bool {
@@ -708,7 +708,7 @@ function has_loopback(xs: net.IpAddr[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function addr(s: string): net.IpAddr {
@@ -729,7 +729,7 @@ function addrs(ss: string[]): net.IpAddr[] {
     out = out.append(addr(ss[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 function sources(ss: string[]): Option[net.IpAddr][] {
@@ -743,7 +743,7 @@ function sources(ss: string[]): Option[net.IpAddr][] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function shown(ips: net.IpAddr[]): string {
@@ -753,12 +753,12 @@ function shown(ips: net.IpAddr[]): string {
     out = out.append(ips[i].to_string());
     i += 1;
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function policy_is(s: string, precedence: i32, label: i32): bool {
   let p = dns.policy_of(addr(s));
-  return p.precedence == precedence && p.label == label;
+  p.precedence == precedence && p.label == label
 }
 
 function test_policy_table(): test.TestOutcome {
@@ -777,11 +777,11 @@ function test_policy_table(): test.TestOutcome {
   if !policy_is("fec0::1", 1, 11) || !policy_is("3ffe::1", 1, 12) {
     return test.fail("site-local is 1/11, 6bone 1/12");
   }
-  return test.pass();
+  test.pass()
 }
 
 function scope_is(s: string, scope: i32): bool {
-  return dns.scope_of(addr(s)) == scope;
+  dns.scope_of(addr(s)) == scope
 }
 
 function test_scope_of(): test.TestOutcome {
@@ -794,7 +794,7 @@ function test_scope_of(): test.TestOutcome {
   if !scope_is("2001:db8::1", 14) || !scope_is("8.8.8.8", 14) {
     return test.fail("everything else is global");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_common_prefix(): test.TestOutcome {
@@ -807,7 +807,7 @@ function test_common_prefix(): test.TestOutcome {
   if dns.common_prefix_len(addr("10.0.0.1"), addr("10.0.0.2")) != 0 {
     return test.fail("rule 9 reads only IPv6");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_order_rules(): test.TestOutcome {
@@ -831,7 +831,7 @@ function test_order_rules(): test.TestOutcome {
   if shown(longest) != "2001:db8:1::1 2001:db8:2::1" {
     return test.fail("rule 9: the longest prefix in common with the source");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_order_unusable_and_stable(): test.TestOutcome {
@@ -844,11 +844,11 @@ function test_order_unusable_and_stable(): test.TestOutcome {
     return test.fail("rule 10: what the rules leave tied keeps the server's order");
   }
   let none = dns.order_addresses(addrs([]), sources([]));
-  return test.assert_eq(none.len(), 0);
+  test.assert_eq(none.len(), 0)
 }
 
 function answer_of(name: string, data: dns.RData, rtype: i32): Result[dns.Answer, dns.DnsError] {
-  return Ok(dns.Answer { canonical: name, records: [dns.Record { name: name, rtype: rtype, rclass: dns.CLASS_IN, ttl: 60, data: data }] });
+  Ok(dns.Answer { canonical: name, records: [dns.Record { name: name, rtype: rtype, rclass: dns.CLASS_IN, ttl: 60, data: data }] })
 }
 
 function pair_fails_with(a: Result[dns.Answer, dns.DnsError], aaaa: Result[dns.Answer, dns.DnsError], want: dns.DnsError): bool {
@@ -860,7 +860,7 @@ function pair_fails_with(a: Result[dns.Answer, dns.DnsError], aaaa: Result[dns.A
       return e.message() == want.message();
     }
   }
-  return false;
+  false
 }
 
 function test_combine_pair(): test.TestOutcome {
@@ -895,7 +895,7 @@ function test_combine_pair(): test.TestOutcome {
   if !pair_fails_with(Err(NoData), Err(NoReply), NoReply) || !pair_fails_with(Err(NoReply), Err(NoSuchName), NoReply) {
     return test.fail("a failure that ends the search wins over one that passes a name over");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_interleave_families(): test.TestOutcome {
@@ -908,7 +908,7 @@ function test_interleave_families(): test.TestOutcome {
     return test.fail("an IPv4 address first leads with IPv4");
   }
   let none = dns.interleave_families(addrs([]));
-  return test.assert_eq(none.len(), 0);
+  test.assert_eq(none.len(), 0)
 }
 
 function test_dial_options(): test.TestOutcome {
@@ -916,7 +916,7 @@ function test_dial_options(): test.TestOutcome {
   if o.fallback.as_millis() != 300 as i64 || o.timeout.as_millis() != 10000 as i64 {
     return test.fail("300 ms between attempts, ten seconds in all");
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefix_is(aaaa: string, want: string, bits: i32): bool {
@@ -935,7 +935,7 @@ function prefix_is(aaaa: string, want: string, bits: i32): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_nat64_prefix_of(): test.TestOutcome {
@@ -963,7 +963,7 @@ function test_nat64_prefix_of(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_synthesize(): test.TestOutcome {
@@ -992,7 +992,7 @@ function test_live_hosts_file(): test.TestOutcome {
   if !has_loopback(dns.hosts_lookup(dns.system_hosts(), "localhost")) {
     return test.fail("this machine's /etc/hosts maps localhost to a loopback address");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_live_resolve(): test.TestOutcome {
@@ -1060,11 +1060,11 @@ function test_live_resolver(): test.TestOutcome {
   let again = copy.source(home);
   let same = first.is_some() == again.is_some();
   let kept = probed > 0 && names.seen.get().routes.len() == probed;
-  return test.assert_eq(kept.to_string() + " " + same.to_string() + " " + names.conf().ndots.to_string(), "true true " + dns.system_conf().ndots.to_string());
+  test.assert_eq(kept.to_string() + " " + same.to_string() + " " + names.conf().ndots.to_string(), "true true " + dns.system_conf().ndots.to_string())
 }
 
 function word(n: i32): i32[] {
-  return [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255];
+  [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255]
 }
 
 // One record of a netd getaddrinfo reply: the fields, the sockaddr and the
@@ -1075,7 +1075,7 @@ function netd_record(family: i32, sockaddr: i32[], name: string): i32[] {
   for b in name.as_bytes() {
     out = out.append(b as i32);
   }
-  return out;
+  out
 }
 
 function netd_answer(r: dns.NetdReply): string {
@@ -1094,7 +1094,7 @@ function netd_answer(r: dns.NetdReply): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_netd_request(): test.TestOutcome {
@@ -1103,7 +1103,7 @@ function test_netd_request(): test.TestOutcome {
     line = unsafe { string_from_bytes_unchecked(b.take(b.len() - 1)) } + " NUL " + (b[b.len() - 1] == 0u8).to_string();
   }
   let refused = dns.netd_request("a b").is_some().to_string() + " " + dns.netd_request("").is_some().to_string() + " " + dns.netd_request("a\nb").is_some().to_string();
-  return test.assert_eq(line + ", " + refused, "getaddrinfo example.com ^ 1024 0 1 0 0 NUL true, false false false");
+  test.assert_eq(line + ", " + refused, "getaddrinfo example.com ^ 1024 0 1 0 0 NUL true, false false false")
 }
 
 function test_netd_reply(): test.TestOutcome {
@@ -1120,15 +1120,15 @@ function test_netd_reply(): test.TestOutcome {
   let empty = netd_answer(dns.netd_reply(bytes([50, 50, 50, 0].concat(word(0)))));
   let foreign = netd_answer(dns.netd_reply(bytes([53, 48, 48, 0])));
   let got = netd_answer(dns.netd_reply(whole)) + ", " + (more == whole.len()).to_string() + ", " + failed + ", " + empty + ", " + foreign;
-  return test.assert_eq(got, "127.0.0.1 ::1, true, " + dns.NoSuchName.message() + ", " + dns.NoData.message() + ", " + dns.Malformed.message());
+  test.assert_eq(got, "127.0.0.1 ::1, true, " + dns.NoSuchName.message() + ", " + dns.NoData.message() + ", " + dns.Malformed.message())
 }
 
 function response_with(answers: dns.Record[]): dns.Message {
-  return dns.Message {
+  dns.Message {
     id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
     recursion_desired: false, recursion_available: false, rcode: 0,
     questions: [], answers: answers, authority: [], additional: [],
-  };
+  }
 }
 
 function srv_text(d: dns.RData): string {
@@ -1167,7 +1167,7 @@ function test_srv_txt_round_trip(): test.TestOutcome {
     return test.fail("the message decodes");
   };
   let got = srv_text(back.answers[0].data) + ", " + txt_text(back.answers[1].data);
-  return test.assert_eq(got, "SRV 1 2 65535 host.local, TXT 3 0 1");
+  test.assert_eq(got, "SRV 1 2 65535 host.local, TXT 3 0 1")
 }
 
 // The SRV target is a pointer to the owner name at offset 12. The first TXT
@@ -1196,7 +1196,7 @@ function test_srv_txt_decode(): test.TestOutcome {
   }
   // The target name ends one byte after the data of the record.
   let over = bytes([0, 0, 132, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 104, 0, 0, 33, 0, 1, 0, 0, 0, 120, 0, 8, 0, 0, 0, 0, 31, 144, 1, 104, 0]);
-  return test.assert_true(dns.decode(over).is_err());
+  test.assert_true(dns.decode(over).is_err())
 }
 
 // In multicast DNS the top bit of the class is the cache-flush bit. decode
@@ -1219,7 +1219,7 @@ function test_decode_mdns(): test.TestOutcome {
     _ => "not PTR",
   };
   let got = f"raw {plain_is_raw}, target {target}, class {multicast.answers[0].rclass}";
-  return test.assert_eq(got, "raw true, target a._x._tcp.local, class 32769");
+  test.assert_eq(got, "raw true, target a._x._tcp.local, class 32769")
 }
 
 function test_name_labels(): test.TestOutcome {
@@ -1232,7 +1232,7 @@ function test_name_labels(): test.TestOutcome {
   if dns.name_labels(".").unwrap_or([bytes([1])]).len() != 0 || dns.name_labels("a..b").is_ok() {
     return test.fail("the root has no label, and an empty label is refused");
   }
-  return test.assert_eq(dns.name_from_labels(labels), "My\\032Mac\\.1._x._tcp.local");
+  test.assert_eq(dns.name_from_labels(labels), "My\\032Mac\\.1._x._tcp.local")
 }
 
 function main(): i32 {
@@ -1282,5 +1282,5 @@ function main(): i32 {
   r = r.it("netd: the reply, whole and in parts", test_netd_reply);
   r = r.skip_if(no_hosts, "live: resolve localhost and a literal", "the host has no /etc/hosts", test_live_resolve);
   r = r.skip_if(no_hosts, "live: a resolver keeps what it read", "the host has no /etc/hosts", test_live_resolver);
-  return r.finish();
+  r.finish()
 }

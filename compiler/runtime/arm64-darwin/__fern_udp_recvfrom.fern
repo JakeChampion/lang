@@ -40,5 +40,5 @@ function __fern_udp_recvfrom(fd: i32, buf: i32[], from: i32[]): i32 {
     __raw_store_ptr(f, 18 + 1, __raw_load8(sa, 3) as usize);
   }
   let p_own: string = __raw_string(p, max + 1);
-  return n;
+  n
 }

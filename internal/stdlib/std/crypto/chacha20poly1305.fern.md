@@ -85,18 +85,18 @@ pub function (own k: Key) erase(): () {
 ```fern
 <<4 function __le32(b: [u8], at: i32): u32>>=
 function __le32(b: [u8], at: i32): u32 {
-  return b[at] as u32 | b[at + 1] as u32 << 8 | b[at + 2] as u32 << 16 | b[at + 3] as u32 << 24;
+  b[at] as u32 | b[at + 1] as u32 << 8 | b[at + 2] as u32 << 16 | b[at + 3] as u32 << 24
 }
 
 function __put_le32(own d: u8[], at: i32, v: u32): u8[] {
-  return d.with(at, (v & 255) as u8).with(at + 1, (v >> 8 & 255) as u8).with(at + 2, (v >> 16 & 255) as u8).with(at + 3, (v >> 24 & 255) as u8);
+  d.with(at, (v & 255) as u8).with(at + 1, (v >> 8 & 255) as u8).with(at + 2, (v >> 16 & 255) as u8).with(at + 3, (v >> 24 & 255) as u8)
 }
 
 pub function key(bytes: [u8]): Result[Key, aead.AeadError] {
   if bytes.len() != 32 {
     return Err(aead.KeyLength(bytes.len()));
   }
-  return Ok(Key { k: __bytes_owned(bytes) });
+  Ok(Key { k: __bytes_owned(bytes) })
 }
 ```
 
@@ -115,7 +115,7 @@ function __counter_block(iv: [u8], seq: u64, counter: u32): Result[u8[], aead.Ae
     let shift = (56 - 8 * i) as u64;
     b = b.with(8 + i, b[8 + i] ^ (seq >> shift & 255 as u64) as u8);
   }
-  return Ok(b);
+  Ok(b)
 }
 ```
 
@@ -130,7 +130,7 @@ pub function (k: Key) chacha20_xor(nonce: [u8], counter: u32, data: [u8]): Resul
   if counter as i64 + blocks > 4294967296 {
     return Err(aead.CounterRange);
   }
-  return Ok(__chacha20_xor_into(k.k, ctr, __bytes_owned(data), 0, data.len()));
+  Ok(__chacha20_xor_into(k.k, ctr, __bytes_owned(data), 0, data.len()))
 }
 ```
 
@@ -139,23 +139,23 @@ pub function (k: Key) chacha20_xor(nonce: [u8], counter: u32, data: [u8]): Resul
 ```fern
 <<7 function __poly_new(key: [u8]): u8[]>>=
 function __le64(b: [u8], at: i32): u64 {
-  return b[at] as u64 | b[at + 1] as u64 << 8 | b[at + 2] as u64 << 16 | b[at + 3] as u64 << 24 | b[at + 4] as u64 << 32 | b[at + 5] as u64 << 40
-    | b[at + 6] as u64 << 48 | b[at + 7] as u64 << 56;
+  b[at] as u64 | b[at + 1] as u64 << 8 | b[at + 2] as u64 << 16 | b[at + 3] as u64 << 24 | b[at + 4] as u64 << 32 | b[at + 5] as u64 << 40
+    | b[at + 6] as u64 << 48 | b[at + 7] as u64 << 56
 }
 
 function __put_le64(own d: u8[], at: i32, v: u64): u8[] {
-  return __put_le32(__put_le32(d, at, (v & 0xffffffff as u64) as u32), at + 4, (v >> 32) as u32);
+  __put_le32(__put_le32(d, at, (v & 0xffffffff as u64) as u32), at + 4, (v >> 32) as u32)
 }
 
 // The carry out of the 64-bit sum s = a + b, with no branch.
 function __carry(a: u64, b: u64, s: u64): u64 {
-  return (a & b | (a | b) & ~s) >> 63;
+  (a & b | (a | b) & ~s) >> 63
 }
 
 // The state of the kernel __poly1305_blocks: h (24 bytes, zero) and then r, the first 16 bytes of the key. The
 // kernel clamps r as it reads it.
 function __poly_new(key: [u8]): u8[] {
-  return __bytes_into(__alloc_u8(40), 24, key, 0, 16);
+  __bytes_into(__alloc_u8(40), 24, key, 0, 16)
 }
 ```
 
@@ -170,7 +170,7 @@ function __poly_finish(own st: u8[], s: [u8]): u8[] {
   let t0 = h0 + s0;
   let t1 = __le64(st, 8) + __le64(s, 8) + __carry(h0, s0, t0);
   crypto.erase(st);
-  return __put_le64(__put_le64(__alloc_u8(16), 0, t0), 8, t1);
+  __put_le64(__put_le64(__alloc_u8(16), 0, t0), 8, t1)
 }
 ```
 
@@ -184,7 +184,7 @@ pub function poly1305(key: [u8], msg: [u8]): Result[u8[], aead.AeadError] {
     return Err(aead.KeyLength(key.len()));
   }
   let st = __poly1305_blocks(__poly_new(key), msg, 0, msg.len());
-  return Ok(__poly_finish(st, key[16:32]));
+  Ok(__poly_finish(st, key[16:32]))
 }
 ```
 
@@ -226,7 +226,7 @@ pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
   if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
-  return Ok(__chacha20_poly1305_seal_into(k.k, ctr, buf, aad_at, aad_n, at, n));
+  Ok(__chacha20_poly1305_seal_into(k.k, ctr, buf, aad_at, aad_n, at, n))
 }
 
 // Opens buf[at:at + n] in place, the tag at buf[at + n:at + n + 16]. The kernel decrypts and checks the tag in
@@ -242,7 +242,7 @@ pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i
     crypto.erase(buf);
     return Err(aead.Forged);
   }
-  return Ok(buf);
+  Ok(buf)
 }
 ```
 
@@ -262,41 +262,41 @@ function __hchacha20(k: Key, input: u8[]): Key {
     subkey = __put_le32(subkey, 16 + at, __le32(block, 48 + at) - __le32(input, at));
   }
   crypto.erase(block);
-  return Key { k: subkey };
+  Key { k: subkey }
 }
 
 function __xparameters(k: Key, nonce: [u8]): Result[(Key, u8[]), aead.AeadError] {
   if nonce.len() != 24 {
     return Err(aead.ExtendedNonceLength(nonce.len()));
   }
-  return Ok((__hchacha20(k, __bytes_owned(nonce[0:16])), __bytes_into(__alloc_u8(12), 4, nonce, 16, 8)));
+  Ok((__hchacha20(k, __bytes_owned(nonce[0:16])), __bytes_into(__alloc_u8(12), 4, nonce, 16, 8)))
 }
 
 pub function (k: Key) seal_xchacha(nonce: [u8], plaintext: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   let (subkey, iv) = __xparameters(k, nonce)?;
   let sealed = subkey.seal(iv, plaintext, aad);
   crypto.erase(subkey.k);
-  return sealed;
+  sealed
 }
 
 pub function (k: Key) open_xchacha(nonce: [u8], sealed: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   let (subkey, iv) = __xparameters(k, nonce)?;
   let opened = subkey.open(iv, sealed, aad);
   crypto.erase(subkey.k);
-  return opened;
+  opened
 }
 
 pub function (k: Key) seal_random(plaintext: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   let nonce = rand.bytes(24);
   let sealed = k.seal_xchacha(nonce, plaintext, aad)?;
-  return Ok(nonce.concat(sealed));
+  Ok(nonce.concat(sealed))
 }
 
 pub function (k: Key) open_prefixed(message: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   if message.len() < 24 + 16 {
     return Err(aead.Forged);
   }
-  return k.open_xchacha(message[0:24], message[24:], aad);
+  k.open_xchacha(message[0:24], message[24:], aad)
 }
 ```
 

@@ -116,7 +116,7 @@ function layout(e: jni.Env, c: bindings.Classes): Result[bindings.WindowManager_
     k.set_fit_insets_types(e, p, 0)?;
     k.set_layout_in_display_cutout_mode(e, p, bindings.WINDOW_MANAGER_LAYOUT_PARAMS_LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS)?;
   }
-  return Ok(p);
+  Ok(p)
 }
 
 // A global reference to the view of a new window of `service`, which shows
@@ -131,12 +131,12 @@ function added(e: jni.Env, c: bindings.Classes, service: bindings.Context): Resu
     removed(e, c, view)?;
     return Err(jni.JavaError { text: "view reference is null" });
   }
-  return Ok(held);
+  Ok(held)
 }
 
 function removed(e: jni.Env, c: bindings.Classes, view: bindings.View): Result[(), jni.JavaError] {
   let windows = c.context.get_system_service(e, c.view.get_context(e, view)?, WINDOW)?;
-  return c.view_manager.remove_view(e, bindings.ViewManager { ref: windows.ref }, view);
+  c.view_manager.remove_view(e, bindings.ViewManager { ref: windows.ref }, view)
 }
 
 // The onServiceConnected of the service. `thread_main` is the entry of the
@@ -195,7 +195,7 @@ function receiver(ctx: usize, e: jni.Env): Result[handler.Handler, jni.JavaError
     return Err(jni.JavaError { text: "no local frame" });
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return made(e, bindings.Context { ref: android.activity_object(ctx) });
+  made(e, bindings.Context { ref: android.activity_object(ctx) })
 }
 
 function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jni.JavaError] {
@@ -203,13 +203,13 @@ function made(e: jni.Env, context: bindings.Context): Result[handler.Handler, jn
   defer c.release(e);
   let loader = c.context.get_class_loader(e, context)?;
   let callback = c.class.new_instance(e, c.class_loader.load_class(e, loader, "dev.fern.android.Overlay")?)?;
-  return handler.new(e, callback.ref);
+  handler.new(e, callback.ref)
 }
 
 // Makes the overlay `o` show `color`, which is 0xAARRGGBB. An alpha of 0
 // hides the window. It is false when the command did not go.
 pub function show(ctx: usize, o: Overlay, color: i32): bool {
-  return o.commands.send(android.env(ctx), PAINT, color, o.view.ref);
+  o.commands.send(android.env(ctx), PAINT, color, o.view.ref)
 }
 
 // Removes the window of `o` and deletes its references. Do not use `o`
@@ -238,7 +238,7 @@ function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
     return c.view.set_visibility(e, view, bindings.VIEW_GONE);
   }
   c.view.set_background_color(e, view, m.arg)?;
-  return c.view.set_visibility(e, view, bindings.VIEW_VISIBLE);
+  c.view.set_visibility(e, view, bindings.VIEW_VISIBLE)
 }
 
 // The handleMessage of the callback, on the main thread. It gives 1, as the
@@ -252,6 +252,6 @@ pub function handled(e: jni.Env, callback: usize, msg: usize): u8 {
   if let Err(err) = obeyed(e, msg) {
     log.warn("overlay: " + err.message());
   }
-  return 1u8;
+  1u8
 }
 ```

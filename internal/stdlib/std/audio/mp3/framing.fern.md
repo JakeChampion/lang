@@ -28,35 +28,35 @@ pub enum Probe { Found(i32), Need(Search, i32), Pending(Search) }
 
 pub function begin(h: header.Header): Search {
   let version = if h.version == 1 { 3 } else if h.version == 2 { 2 } else { 0 };
-  return layered(1, version, h.rate_index % 3, h.channels == 1, h.padding, h.crc, header.side_bytes(h));
+  layered(1, version, h.rate_index % 3, h.channels == 1, h.padding, h.crc, header.side_bytes(h))
 }
 
 // `layer` and `version` are the two-bit header fields. `side` counts the bytes every frame holds after its header and CRC.
 pub function layered(layer: i32, version: i32, rate_index: i32, mono: bool, padding: i32, crc: bool, side: i32): Search {
   let slot = if layer == 3 { 4 } else { 1 };
   let first = 4 + side + (if crc { 2 } else { 0 });
-  return Search { next: first, first: first, signature: 224 | version << 3 | layer << 1, rate: rate_index << 2, mono: mono, padding: padding * slot, slot: slot, side: side, eof: false };
+  Search { next: first, first: first, signature: 224 | version << 3 | layer << 1, rate: rate_index << 2, mono: mono, padding: padding * slot, slot: slot, side: side, eof: false }
 }
 
 function compatible(input: [u8], at: i32, state: Search): bool {
-  return at >= 0 && at <= input.len() - 4 && input[at] == 255 && (input[at + 1] as i32 & 254) == state.signature && (input[at + 2] as i32 & 252) == state.rate && (input[at + 3] & 3u8) != 2u8 && input[at + 3] as i32 >> 6 == 3 == state.mono;
+  at >= 0 && at <= input.len() - 4 && input[at] == 255 && (input[at + 1] as i32 & 254) == state.signature && (input[at + 2] as i32 & 252) == state.rate && (input[at + 3] & 3u8) != 2u8 && input[at + 3] as i32 >> 6 == 3 == state.mono
 }
 
 function progress(state: Search, next: i32): Search {
-  return if next == state.next { state } else { Search { ...state, next: next } };
+  if next == state.next { state } else { Search { ...state, next: next } }
 }
 
 function ceiling(maximum: i32): i32 {
-  return if maximum > 1073741820 { 1073741820 } else { maximum };
+  if maximum > 1073741820 { 1073741820 } else { maximum }
 }
 
 function valid_search(state: Search, eof: bool): bool {
-  return state.first >= 4 && state.next >= state.first && (state.slot == 1 || state.slot == 4) && (state.padding == 0 || state.padding == state.slot) && (!state.eof || eof);
+  state.first >= 4 && state.next >= state.first && (state.slot == 1 || state.slot == 4) && (state.padding == 0 || state.padding == state.slot) && (!state.eof || eof)
 }
 
 function at_eof(state: Search, eof: bool): Search {
   // Physical EOF can identify trailing metadata and shorten the audio view.
-  return if eof && !state.eof { Search { ...state, next: state.first, eof: true } } else { state };
+  if eof && !state.eof { Search { ...state, next: state.first, eof: true } } else { state }
 }
 
 function following(input: [u8], state: Search, next: i32, eof: bool): Option[Probe] {
@@ -81,7 +81,7 @@ function following(input: [u8], state: Search, next: i32, eof: bool): Option[Pro
   } else if compatible(input, third, state) {
     return Some(Found(base));
   }
-  return None;
+  None
 }
 
 pub function probe(input: [u8], state: Search, maximum: i32, eof: bool): Result[Probe, pcm.AudioError] {
@@ -108,7 +108,7 @@ pub function probe(input: [u8], state: Search, maximum: i32, eof: bool): Result[
     }
     next += 1;
   }
-  return Ok(Pending(progress(search, next)));
+  Ok(Pending(progress(search, next)))
 }
 
 pub function sized(h: header.Header, base: i32, maximum: i32): Result[header.Header, pcm.AudioError] {
@@ -122,7 +122,7 @@ pub function sized(h: header.Header, base: i32, maximum: i32): Result[header.Hea
   if bytes < 4 + header.side_bytes(h) + (if h.crc { 2 } else { 0 }) {
     return Err(pcm.Header);
   }
-  return Ok(header.Header { ...h, bytes: bytes });
+  Ok(header.Header { ...h, bytes: bytes })
 }
 
 pub function resolve(input: [u8], at: i32, h: header.Header, base: i32, maximum: i32): Result[header.Header, pcm.AudioError] {
@@ -135,7 +135,7 @@ pub function resolve(input: [u8], at: i32, h: header.Header, base: i32, maximum:
   if at < 0 || at > input.len() - 4 {
     return Err(pcm.Truncated);
   }
-  return sized(h, discover(input[at:], begin(h), maximum)?, maximum);
+  sized(h, discover(input[at:], begin(h), maximum)?, maximum)
 }
 
 // Find the unpadded extent of the frame at the start of a complete input.
@@ -156,6 +156,6 @@ pub function discover(input: [u8], search: Search, maximum: i32): Result[i32, pc
 }
 
 pub function extent(h: header.Header, previous: i32): i32 {
-  return if h.bitrate == 0 { h.bytes - h.padding } else { previous };
+  if h.bitrate == 0 { h.bytes - h.padding } else { previous }
 }
 ```

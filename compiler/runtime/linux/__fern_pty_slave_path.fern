@@ -24,5 +24,5 @@ function __fern_pty_slave_path(n: i32): string {
     v /= 10;
     pos -= 1;
   }
-  return __raw_string(buf, total);
+  __raw_string(buf, total)
 }

@@ -17,5 +17,5 @@ function __fern_ring_emit(blk: usize, b: usize, cap: i32): i32 {
     }
   }
   __store_i32(blk + 184, kept);
-  return n;
+  n
 }

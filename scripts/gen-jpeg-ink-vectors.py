@@ -111,13 +111,13 @@ def main():
         out.write('// red, the green and the blue that Pillow gives for each pixel. Each\n')
         out.write('// level of the decoder can differ from them by `slack`.\n')
         out.write('pub struct Ink { name: string, file: string, levels: string, colours: string, slack: i32 }\n\n')
-        out.write('pub function inks(): Ink[] {\n  return [\n')
+        out.write('pub function inks(): Ink[] {\n  [\n')
         out.write(''.join('    %s,\n' % line for line in lines))
-        out.write('  ];\n}\n\n')
+        out.write('  ]\n}\n\n')
         out.write('// The first file of `inks`, with the 8 by 8 pixels of a decode at half\n')
         out.write('// of the size.\n')
         out.write('pub function half(): Ink {\n')
-        out.write('  return %s;\n}\n' % vector('CMYK at half of the size', plain, 0, True))
+        out.write('  %s\n}\n' % vector('CMYK at half of the size', plain, 0, True))
 
 
 main()

@@ -12,7 +12,7 @@ import "std/process";
 
 // WASI filesystem imports take component-model strings, which must be UTF-8.
 pub function unsupported_path_bytes(path: string): bool {
-  return target_os() == "wasi" && !utf8.is_valid(path);
+  target_os() == "wasi" && !utf8.is_valid(path)
 }
 
 pub function push_signed_decimal(h: usize, n: i64): () {
@@ -25,7 +25,7 @@ pub function push_signed_decimal(h: usize, n: i64): () {
 }
 
 pub function decimal_pairs(): string {
-  return "0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849505152535455565758596061626364656667686970717273747576777879808182838485868788899091929394959697989900";
+  "0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849505152535455565758596061626364656667686970717273747576777879808182838485868788899091929394959697989900"
 }
 
 pub function decimal_len(n: u64): i32 {
@@ -38,7 +38,7 @@ pub function decimal_len(n: u64): i32 {
     }
     p *= 10 as u64;
   }
-  return d;
+  d
 }
 
 function invocation_name(): string {
@@ -46,7 +46,7 @@ function invocation_name(): string {
   if argv.len() == 0 {
     return "";
   }
-  return argv[0];
+  argv[0]
 }
 
 // gnulib set_program_name hides the temporary executable created by libtool.
@@ -59,11 +59,11 @@ pub function prog(): string {
     return name;
   }
   let base = slice_unchecked(name, slash + 1, name.len());
-  return base.strip_prefix("lt-").unwrap_or(base);
+  base.strip_prefix("lt-").unwrap_or(base)
 }
 
 pub function version(): string {
-  return "0.1";
+  "0.1"
 }
 
 pub function error(msg: string): () {
@@ -85,10 +85,10 @@ pub function open_std_streams(status: i32): () {
 }
 
 function is_closed(st: Result[FileStat, IoError]): bool {
-  return match st {
+  match st {
     Ok(_) => false,
     Err(e) => errno.of(e) == errno.EBADF,
-  };
+  }
 }
 
 // Opens `fd` for the direction that its stream does not use.
@@ -105,7 +105,7 @@ function open_contrary(fd: i32): Result[i32, IoError] {
   };
   let _ = w.dup_onto(fd);
   let _ = w.close();
-  return Ok(fd);
+  Ok(fd)
 }
 
 // Like GNU error(), these flush stdout first and ignore a failure there: the
@@ -115,7 +115,7 @@ pub function error_out(o: io_buffered.BufWriter, msg: string): io_buffered.BufWr
     let _ = o.flush();
   }
   error(msg);
-  return o;
+  o
 }
 
 pub function error_out_bytes(o: io_buffered.BufWriter, msg: u8[]): io_buffered.BufWriter {
@@ -131,7 +131,7 @@ pub function error_out_bytes(o: io_buffered.BufWriter, msg: u8[]): io_buffered.B
   buf_free(h);
   let diagnostic = stderr();
   let _ = diagnostic.write_bytes(bytes);
-  return o;
+  o
 }
 
 function stdout_open(): bool {
@@ -174,7 +174,7 @@ pub function try_help(status: i32): () {
 }
 
 pub function try_help_message(): string {
-  return "Try '" + prog() + " --help' for more information.";
+  "Try '" + prog() + " --help' for more information."
 }
 
 // diffutils prefixes the hint with the program name, as it does each error.
@@ -193,7 +193,7 @@ pub function die_usage(msg: string, status: i32): () {
 }
 
 pub function argmatch(v: string, names: string[], option: string): i32 {
-  return argmatch_valued(v, names, one_value_each(names.len()), option);
+  argmatch_valued(v, names, one_value_each(names.len()), option)
 }
 
 pub function argmatch_valued(v: string, names: string[], values: i32[], option: string): i32 {
@@ -205,7 +205,7 @@ pub function argmatch_valued(v: string, names: string[], values: i32[], option: 
   if found == -2 {
     what = "ambiguous";
   }
-  return argmatch_die(v, names, values, option, what);
+  argmatch_die(v, names, values, option, what)
 }
 
 pub function argmatch_find(v: string, names: string[], values: i32[]): i32 {
@@ -231,7 +231,7 @@ pub function argmatch_find(v: string, names: string[], values: i32[]): i32 {
   if found >= 0 {
     return values[found];
   }
-  return -1;
+  -1
 }
 
 pub function argmatch_exact(v: string, names: string[], option: string): i32 {
@@ -242,7 +242,7 @@ pub function argmatch_exact(v: string, names: string[], option: string): i32 {
     }
     i += 1;
   }
-  return argmatch_die(v, names, one_value_each(names.len()), option, "invalid");
+  argmatch_die(v, names, one_value_each(names.len()), option, "invalid")
 }
 
 function argmatch_die(v: string, names: string[], values: i32[], option: string, what: string): i32 {
@@ -260,7 +260,7 @@ function argmatch_die(v: string, names: string[], values: i32[], option: string,
     i = j;
   }
   try_help(1);
-  return 0;
+  0
 }
 
 function one_value_each(n: i32): i32[] {
@@ -270,32 +270,32 @@ function one_value_each(n: i32): i32[] {
     out = out.append(i);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function is_option(a: string): bool {
-  return a.len() >= 2 && a[0] as i32 == 45;
+  a.len() >= 2 && a[0] as i32 == 45
 }
 
 pub function erange_text(): string {
   if target_os() == "darwin" {
     return "Result too large";
   }
-  return "Numerical result out of range";
+  "Numerical result out of range"
 }
 
 pub function eoverflow_text(): string {
   if target_os() == "darwin" {
     return "Value too large to be stored in data type";
   }
-  return "Value too large for defined data type";
+  "Value too large for defined data type"
 }
 
 pub function eilseq_text(): string {
   if target_os() == "darwin" {
     return "Illegal byte sequence";
   }
-  return "Invalid or incomplete multibyte or wide character";
+  "Invalid or incomplete multibyte or wide character"
 }
 
 pub function io_error_text(e: IoError): string {
@@ -325,7 +325,7 @@ pub function io_error_text(e: IoError): string {
 }
 
 pub function is_broken_pipe(e: IoError): bool {
-  return errno.of(e) == errno.EPIPE;
+  errno.of(e) == errno.EPIPE
 }
 
 // On Darwin, the link and linkat of gnulib refuse a name that ends in a
@@ -349,11 +349,11 @@ pub function link_slash_refusal(src: string, dest: string, follow: bool): Option
       }
     }
   }
-  return Some(Other(src, errno.text(20), errno.ENOTDIR));
+  Some(Other(src, errno.text(20), errno.ENOTDIR))
 }
 
 function ends_in_slash(p: string): bool {
-  return p.len() > 0 && p[p.len() - 1] as i32 == 47;
+  p.len() > 0 && p[p.len() - 1] as i32 == 47
 }
 
 pub function write_out(s: string): () {
@@ -399,15 +399,15 @@ function suffix_power(c: i32): i32 {
   if c == 81 {
     return 10;
   }
-  return 0;
+  0
 }
 
 pub function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 pub function is_blank(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 pub function hex_value(c: i32): i32 {
@@ -420,7 +420,7 @@ pub function hex_value(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 
 // The base of a number at `i`, and the index of its first digit. A `0x` or
@@ -439,35 +439,35 @@ pub function number_base(s: string, i: i32, any_base: bool): (i32, i32) {
       return (2, i + 2);
     }
   }
-  return (8, i);
+  (8, i)
 }
 
 pub function parse_units(s: string): (u64, i32) {
-  return parse_count(s, true, false);
+  parse_count(s, true, false)
 }
 
 // The units of parse_units, and "m" for "M" also.
 pub function parse_units_m(s: string): (u64, i32) {
-  return parse_count(s, true, true);
+  parse_count(s, true, true)
 }
 
 pub function parse_number(s: string): (u64, i32) {
-  return parse_count(s, false, false);
+  parse_count(s, false, false)
 }
 
 function unit_power(c: i32, small_m: bool): i32 {
   if c == 109 && small_m {
     return 2;
   }
-  return suffix_power(c);
+  suffix_power(c)
 }
 
 pub function count_malformed(status: i32): bool {
-  return status == 1 || status == 4;
+  status == 1 || status == 4
 }
 
 pub function count_overflow(status: i32): bool {
-  return status == 2 || status == 3;
+  status == 2 || status == 3
 }
 
 // The multiplier of the size suffix at `i`, whether it is too large for a
@@ -502,7 +502,7 @@ pub function size_suffix(s: string, i: i32, small_m: bool): (u64, bool, i32) {
       }
     }
   }
-  return (mul, false, end);
+  (mul, false, end)
 }
 
 function parse_count(s: string, suffixes: bool, small_m: bool): (u64, i32) {
@@ -567,7 +567,7 @@ function parse_count(s: string, suffixes: bool, small_m: bool): (u64, i32) {
   if over {
     return (0 as u64, 3);
   }
-  return (v, 0);
+  (v, 0)
 }
 
 pub function posix2_version(): i64 {
@@ -587,7 +587,7 @@ pub function posix2_version(): i64 {
   if target_os() == "darwin" {
     return 200112 as i64;
   }
-  return 200809 as i64;
+  200809 as i64
 }
 
 function strtol_int(s: string): Option[i64] {
@@ -625,7 +625,7 @@ function strtol_int(s: string): Option[i64] {
     }
     return Some(2147483647 as i64);
   }
-  return Some(v);
+  Some(v)
 }
 
 pub function digit_option(argv: string[]): string {
@@ -643,25 +643,25 @@ pub function digit_option(argv: string[]): string {
     }
     i += 1;
   }
-  return "0";
+  "0"
 }
 
 pub struct Stream { w: io_buffered.BufWriter, first: bool, ok: bool }
 
 pub function stream_new(): Stream {
-  return Stream { w: out_new(), first: true, ok: true };
+  Stream { w: out_new(), first: true, ok: true }
 }
 
 pub function stream_put(o: Stream, s: string): Stream {
-  return stream_written(o, o.w.write_string(s));
+  stream_written(o, o.w.write_string(s))
 }
 
 pub function stream_put_bytes(o: Stream, bytes: u8[]): Stream {
-  return stream_written(o, o.w.write_bytes(bytes));
+  stream_written(o, o.w.write_bytes(bytes))
 }
 
 pub function stream_put_bytes_range(o: Stream, bytes: u8[], lo: i32, hi: i32): Stream {
-  return stream_written(o, o.w.write_bytes_range(bytes, lo, hi));
+  stream_written(o, o.w.write_bytes_range(bytes, lo, hi))
 }
 
 function stream_written(o: Stream, written: Result[io_buffered.BufWriter, IoError]): Stream {
@@ -674,11 +674,11 @@ function stream_written(o: Stream, written: Result[io_buffered.BufWriter, IoErro
       exit(1);
     }
   }
-  return o;
+  o
 }
 
 pub function stream_fail(o: Stream, msg: string): Stream {
-  return Stream { ...o, w: error_out(o.w, msg), ok: false };
+  Stream { ...o, w: error_out(o.w, msg), ok: false }
 }
 
 pub function stream_header(o: Stream, name: string): Stream {
@@ -686,11 +686,11 @@ pub function stream_header(o: Stream, name: string): Stream {
   if o.first {
     lead = "";
   }
-  return Stream { ...stream_put(o, lead + "==> " + quotef(name) + " <==\n"), first: false };
+  Stream { ...stream_put(o, lead + "==> " + quotef(name) + " <==\n"), first: false }
 }
 
 pub function stream_flush(o: Stream): Stream {
-  return Stream { ...o, w: flush(o.w) };
+  Stream { ...o, w: flush(o.w) }
 }
 
 pub function stream_finish(own o: Stream): () {
@@ -703,7 +703,7 @@ pub function stream_finish_with(own o: Stream, status: i32): () {
 }
 
 pub function quote(s: string): string {
-  return c_quote(s, 39, false, "", []);
+  c_quote(s, 39, false, "", [])
 }
 
 // Whether cp belongs to a sorted list of inclusive code-point ranges.
@@ -720,12 +720,12 @@ function in_class_ranges(cp: i32, ranges: [i32]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // GNU locale quoting for a UTF-8 locale, using the host libc's print class.
 pub function quote_utf8(s: string, printable: [i32]): string {
-  return locale_quote(s.as_bytes(), "", printable);
+  locale_quote(s.as_bytes(), "", printable)
 }
 
 // The locale styles of a UTF-8 locale, in curved quotes. A character of the
@@ -756,7 +756,7 @@ pub function locale_quote(s: [u8], extra: string, printable: [i32]): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(bs.concat("’".bytes())) };
+  unsafe { string_from_bytes_unchecked(bs.concat("’".bytes())) }
 }
 
 pub function quote_bytes(bytes: [u8]): string {
@@ -784,38 +784,38 @@ pub function quote_bytes(bytes: [u8]): string {
   buf_push_byte(out, 39);
   let text = buf_take(out);
   buf_free(out);
-  return text;
+  text
 }
 
 function filename_print(s: string): locale.Class {
-  return if s.is_ascii_only() { locale.no_class() } else { locale.prints() };
+  if s.is_ascii_only() { locale.no_class() } else { locale.prints() }
 }
 
 pub function quote_shell_escape(s: string): string {
   let cls = filename_print(s);
-  return shell_quote(s, true, true, "", cls.ranges, false, cls.glibc);
+  shell_quote(s, true, true, "", cls.ranges, false, cls.glibc)
 }
 
 pub function quotea(s: string): string {
   let cls = filename_print(s);
-  return shell_quote(s, false, true, "", cls.ranges, false, cls.glibc);
+  shell_quote(s, false, true, "", cls.ranges, false, cls.glibc)
 }
 
 pub function quotef(s: string): string {
   let cls = filename_print(s);
-  return shell_quote(s, true, true, ":", cls.ranges, false, cls.glibc);
+  shell_quote(s, true, true, ":", cls.ranges, false, cls.glibc)
 }
 
 pub function quoting_style_names(): string[] {
-  return ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "c-maybe", "escape", "locale", "clocale"];
+  ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "c-maybe", "escape", "locale", "clocale"]
 }
 
 pub function quoting_style_default(): i32 {
-  return 4;
+  4
 }
 
 pub function quoting_style_from_env(): i32 {
-  return quoting_style_from_env_with(quoting_style_default());
+  quoting_style_from_env_with(quoting_style_default())
 }
 
 pub function quoting_style_from_env_with(fallback: i32): i32 {
@@ -836,7 +836,7 @@ pub function quoting_style_from_env_with(fallback: i32): i32 {
 }
 
 pub function quote_style(s: string, style: i32): string {
-  return quote_style_with(s, style, "", []);
+  quote_style_with(s, style, "", [])
 }
 
 // `extra` holds the bytes that also get a quote or a backslash. In a UTF-8
@@ -861,14 +861,14 @@ pub function quote_style_with(s: string, style: i32, extra: string, printable: [
   if printable.len() > 0 {
     return locale_quote(s.as_bytes(), extra, printable);
   }
-  return c_quote(s, if style == 9 { 34 } else { 39 }, false, extra, []);
+  c_quote(s, if style == 9 { 34 } else { 39 }, false, extra, [])
 }
 
 // A shell style as findutils 4.9.0 writes it. `printable` holds the ranges
 // of the print class of a UTF-8 locale, and is empty in other locales. A
 // character of that class is not an escape.
 pub function quote_shell_findutils(s: string, style: i32, printable: [i32]): string {
-  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable, true, []);
+  shell_quote(s, style == 1 || style == 3, style >= 3, "", printable, true, [])
 }
 
 // The byte count of the printable multibyte character at `i`, or 0.
@@ -881,7 +881,7 @@ function printable_at(s: [u8], i: i32, printable: [i32]): i32 {
       return width;
     }
   }
-  return 0;
+  0
 }
 
 function shell_printable_at(s: string, i: i32, printable: [i32], table: u8[]): i32 {
@@ -895,7 +895,7 @@ function shell_printable_at(s: string, i: i32, printable: [i32], table: u8[]): i
       }
     }
   }
-  return 0;
+  0
 }
 
 function in_set(extra: string, b: i32): bool {
@@ -906,7 +906,7 @@ function in_set(extra: string, b: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 // When `elide` is true and the quotes are necessary, gnulib quotes `s`
@@ -946,7 +946,7 @@ function c_quote(s: string, q: i32, elide: bool, extra: string, printable: [i32]
   if q != 0 {
     bs = bs.append(q as u8);
   }
-  return unsafe { string_from_bytes_unchecked(bs) };
+  unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function c_needs_quotes(s: string, q: i32, extra: string, printable: [i32]): bool {
@@ -963,7 +963,7 @@ function c_needs_quotes(s: string, q: i32, extra: string, printable: [i32]): boo
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function append_c_escape(out: u8[], b: i32): u8[] {
@@ -974,7 +974,7 @@ function append_c_escape(out: u8[], b: i32): u8[] {
   }
   bs = bs.append((48 + b / 64) as u8);
   bs = bs.append((48 + b / 8 % 8) as u8);
-  return bs.append((48 + b % 8) as u8);
+  bs.append((48 + b % 8) as u8)
 }
 
 function c_escape_letter(b: i32): i32 {
@@ -999,18 +999,18 @@ function c_escape_letter(b: i32): i32 {
   if b == 11 {
     return 118;
   }
-  return 0;
+  0
 }
 
 function is_control_or_high(b: i32): bool {
-  return b < 32 || b >= 127;
+  b < 32 || b >= 127
 }
 
 function shell_special(b: i32, leading: bool): bool {
   if b == 126 || b == 35 {
     return leading;
   }
-  return b == 32 || b == 39 || b == 34 || b == 92 || b == 36 || b == 42 || b == 59 || b == 61 || b == 33 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 96 || b == 94;
+  b == 32 || b == 39 || b == 34 || b == 92 || b == 36 || b == 42 || b == 59 || b == 61 || b == 33 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 96 || b == 94
 }
 
 function shell_needs_quotes(s: string, escapes: bool, extra: string, printable: [i32], table: u8[]): bool {
@@ -1037,7 +1037,7 @@ function shell_needs_quotes(s: string, escapes: bool, extra: string, printable: 
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function double_quote_unsafe(b: i32, leading: bool): bool {
@@ -1047,7 +1047,7 @@ function double_quote_unsafe(b: i32, leading: bool): bool {
   if b == 126 || b == 35 {
     return !leading;
   }
-  return b == 34 || b == 92 || b == 36 || b == 96 || b == 33 || b == 42 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 59 || b == 61 || b == 94 || b == 123 || b == 125;
+  b == 34 || b == 92 || b == 36 || b == 96 || b == 33 || b == 42 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 59 || b == 61 || b == 94 || b == 123 || b == 125
 }
 
 // `stale` selects the gnulib of findutils 4.9.0. It writes a string that has
@@ -1083,7 +1083,7 @@ function shell_quote(s: string, elide: bool, escapes: bool, extra: string, print
     let (second, _) = shell_pass(s, escapes, printable, true, table);
     return second;
   }
-  return first;
+  first
 }
 
 // One pass of gnulib over a string in single quotes. `pending` says that a
@@ -1118,7 +1118,7 @@ function shell_pass(s: string, escapes: bool, printable: [i32], pending0: bool, 
     i += 1;
   }
   bs = bs.append(39 as u8);
-  return (unsafe { string_from_bytes_unchecked(bs) }, pending);
+  (unsafe { string_from_bytes_unchecked(bs) }, pending)
 }
 
 pub function env_entry(entry: string, style: i32): string {
@@ -1129,53 +1129,53 @@ pub function env_entry(entry: string, style: i32): string {
   if eq + 1 == entry.len() {
     return name + "=";
   }
-  return name + "=" + quote_style(slice_unchecked(entry, eq + 1, entry.len()) + "", style);
+  name + "=" + quote_style(slice_unchecked(entry, eq + 1, entry.len()) + "", style)
 }
 
 pub function block_bytes(): i32 {
-  return 4096;
+  4096
 }
 
 pub function out_new(): io_buffered.BufWriter {
-  return io_buffered.buf_writer_new(stdout(), block_bytes());
+  io_buffered.buf_writer_new(stdout(), block_bytes())
 }
 
 pub function out_with(cap: i32): io_buffered.BufWriter {
-  return io_buffered.buf_writer_new(stdout(), cap);
+  io_buffered.buf_writer_new(stdout(), cap)
 }
 
 pub function put(o: io_buffered.BufWriter, s: string): io_buffered.BufWriter {
-  return put_with(o, s, 1);
+  put_with(o, s, 1)
 }
 
 pub function put_bytes(o: io_buffered.BufWriter, bytes: u8[]): io_buffered.BufWriter {
-  return put_bytes_with(o, bytes, 1);
+  put_bytes_with(o, bytes, 1)
 }
 
 pub function put_bytes_with(o: io_buffered.BufWriter, bytes: u8[], status: i32): io_buffered.BufWriter {
-  return written_or_die(o.write_bytes(bytes), status);
+  written_or_die(o.write_bytes(bytes), status)
 }
 
 pub function put_with(o: io_buffered.BufWriter, s: string, status: i32): io_buffered.BufWriter {
-  return written_or_die(o.write_string(s), status);
+  written_or_die(o.write_string(s), status)
 }
 
 pub function check(written: Result[io_buffered.BufWriter, IoError]): io_buffered.BufWriter {
-  return written_or_die(written, 1);
+  written_or_die(written, 1)
 }
 
 // For bytes pushed straight into the writer's buffer, where no write runs.
 pub function check_kept(o: io_buffered.BufWriter): io_buffered.BufWriter {
   let kept: Result[io_buffered.BufWriter, IoError] = Ok(o);
-  return written_or_die(kept, 1);
+  written_or_die(kept, 1)
 }
 
 pub function settle(o: io_buffered.BufWriter): io_buffered.BufWriter {
-  return written_or_die(o.settle(), 1);
+  written_or_die(o.settle(), 1)
 }
 
 pub function flush(o: io_buffered.BufWriter): io_buffered.BufWriter {
-  return written_or_die(o.flush(), 1);
+  written_or_die(o.flush(), 1)
 }
 
 pub function finish(own o: io_buffered.BufWriter): () {
@@ -1219,7 +1219,7 @@ function kept_failure(written: Result[io_buffered.BufWriter, IoError]): Result[i
       return Err(e);
     }
   }
-  return written;
+  written
 }
 
 function written_or_die(written: Result[io_buffered.BufWriter, IoError], status: i32): io_buffered.BufWriter {
@@ -1232,13 +1232,13 @@ function written_or_die(written: Result[io_buffered.BufWriter, IoError], status:
       exit(status);
     }
   }
-  return out_new();
+  out_new()
 }
 
 pub struct Stdio { w: Writer, buf: u8[], cap: i32, alloc: bool, err: Option[IoError] }
 
 pub function stdio_new(): Stdio {
-  return stdio_for(stdout());
+  stdio_for(stdout())
 }
 
 pub function stdio_for(own w: Writer): Stdio {
@@ -1251,15 +1251,15 @@ pub function stdio_for(own w: Writer): Stdio {
     },
     Err(_) => {}
   }
-  return Stdio { w: w, buf: [], cap: cap, alloc: false, err: None };
+  Stdio { w: w, buf: [], cap: cap, alloc: false, err: None }
 }
 
 function bufsiz(): i32 {
-  return 8192;
+  8192
 }
 
 pub function (s: Stdio) fwrite(data: string): Stdio {
-  return xsputn(s, [], data, 0, data.len());
+  xsputn(s, [], data, 0, data.len())
 }
 
 // Keep short fields in the caller's reusable buffer. At a stream boundary,
@@ -1275,17 +1275,17 @@ pub function (s: Stdio) write_field(h: usize, text: string, lo: i32, hi: i32, se
   }
   s = xsputn(s, [], text, lo, hi).fwrite(sep);
   buf_push_bytes_range(h, s.buf, 0, s.buf.len());
-  return Stdio { ...s, buf: [] };
+  Stdio { ...s, buf: [] }
 }
 
 pub function (s: Stdio) finish_fields(h: usize): Stdio {
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Stdio { ...s, buf: bytes };
+  Stdio { ...s, buf: bytes }
 }
 
 pub function (s: Stdio) fwrite_bytes(data: u8[]): Stdio {
-  return xsputn(s, data, "", 0, data.len());
+  xsputn(s, data, "", 0, data.len())
 }
 
 pub function (s: Stdio) fwrite_bytes_range(data: u8[], lo0: i32, hi0: i32): Stdio {
@@ -1300,7 +1300,7 @@ pub function (s: Stdio) fwrite_bytes_range(data: u8[], lo0: i32, hi0: i32): Stdi
   if lo >= hi {
     return s;
   }
-  return xsputn(s, data, "", lo, hi);
+  xsputn(s, data, "", lo, hi)
 }
 
 function stdio_append_range(own pending: u8[], data: u8[], text: string, lo: i32, hi: i32): u8[] {
@@ -1334,7 +1334,7 @@ function stdio_append_range(own pending: u8[], data: u8[], text: string, lo: i32
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return bytes;
+  bytes
 }
 
 pub function (s: Stdio) fflush(): Stdio {
@@ -1342,13 +1342,13 @@ pub function (s: Stdio) fflush(): Stdio {
     return s;
   }
   let r = sys_write(s, s.buf);
-  return Stdio { ...r, buf: [] };
+  Stdio { ...r, buf: [] }
 }
 
 pub function (s: Stdio) report(msg: string): Stdio {
   let flushed = s.fflush();
   error(msg);
-  return flushed;
+  flushed
 }
 
 pub function (own s: Stdio) close_stdout(): () {
@@ -1455,7 +1455,7 @@ function xsputn(s0: Stdio, data: u8[], text: string, lo: i32, hi: i32): Stdio {
       s = Stdio { ...s, buf: stdio_append_range(s.buf, data, text, lo + pos, hi) };
     }
   }
-  return s;
+  s
 }
 
 function overflow(s0: Stdio): Stdio {
@@ -1464,7 +1464,7 @@ function overflow(s0: Stdio): Stdio {
     return s;
   }
   let r = sys_write(s, s.buf);
-  return Stdio { ...r, buf: [] };
+  Stdio { ...r, buf: [] }
 }
 
 function stdio_failed(s: Stdio): bool {
@@ -1500,7 +1500,7 @@ function long_parts(a: string): (string, bool) {
   if let Some(eq) = body.index_of("=") {
     return (slice_unchecked(body, 0, eq) + "", true);
   }
-  return (body + "", false);
+  (body + "", false)
 }
 
 function print_info(text: string, package: string, status: i32, fail_status: i32): () {
@@ -1524,30 +1524,30 @@ function print_version(name: string, package: string, status: i32, fail_status: 
 pub struct Opt { short: i32, long: string, short_arg: i32, arg: i32, id: i32 }
 
 pub function flag(short: string, long: string, id: i32): Opt {
-  return Opt { short: short_byte(short), long: long, short_arg: 0, arg: 0, id: id };
+  Opt { short: short_byte(short), long: long, short_arg: 0, arg: 0, id: id }
 }
 
 pub function valued(short: string, long: string, id: i32): Opt {
-  return Opt { short: short_byte(short), long: long, short_arg: 1, arg: 1, id: id };
+  Opt { short: short_byte(short), long: long, short_arg: 1, arg: 1, id: id }
 }
 
 pub function optional(short: string, long: string, id: i32): Opt {
-  return Opt { short: short_byte(short), long: long, short_arg: 2, arg: 2, id: id };
+  Opt { short: short_byte(short), long: long, short_arg: 2, arg: 2, id: id }
 }
 
 pub function optional_long(short: string, long: string, id: i32): Opt {
-  return Opt { short: short_byte(short), long: long, short_arg: 0, arg: 2, id: id };
+  Opt { short: short_byte(short), long: long, short_arg: 0, arg: 2, id: id }
 }
 
 pub function valued_optional_long(short: string, long: string, id: i32): Opt {
-  return Opt { short: short_byte(short), long: long, short_arg: 1, arg: 2, id: id };
+  Opt { short: short_byte(short), long: long, short_arg: 1, arg: 2, id: id }
 }
 
 function short_byte(short: string): i32 {
   if short.len() == 0 {
     return 0;
   }
-  return short[0] as i32;
+  short[0] as i32
 }
 
 pub struct OptMatch { id: i32, value: string, has_value: bool, long_form: bool }
@@ -1555,11 +1555,11 @@ pub struct OptMatch { id: i32, value: string, has_value: bool, long_form: bool }
 pub struct Getopt { argv: string[], opts: Opt[], name: string, help: string, status: i32, fail: i32, in_order: bool, report_operands: bool, i: i32, cluster: string, operands: string[], past_dashdash: bool, hint: string, package: string }
 
 pub function help_id(): i32 {
-  return -1;
+  -1
 }
 
 pub function version_id(): i32 {
-  return -2;
+  -2
 }
 
 pub function getopt_new(argv: string[], opts: Opt[], name: string, help_text: string, status: i32): Getopt {
@@ -1574,22 +1574,22 @@ pub function getopt_new(argv: string[], opts: Opt[], name: string, help_text: st
     None => {}
   }
   let empty: string[] = [];
-  return Getopt { argv: argv, opts: all, name: name, help: help_text, status: status, fail: status, in_order: in_order, report_operands: false, i: 1, cluster: "", operands: empty, past_dashdash: false, hint: "", package: "coreutils" };
+  Getopt { argv: argv, opts: all, name: name, help: help_text, status: status, fail: status, in_order: in_order, report_operands: false, i: 1, cluster: "", operands: empty, past_dashdash: false, hint: "", package: "coreutils" }
 }
 
 // The GNU package of the program: "coreutils", "diffutils" or "sed". It
 // names the package in the --version line and gives the form of the --help
 // hint.
 pub function (g: Getopt) in_package(name: string): Getopt {
-  return Getopt { ...g, package: name };
+  Getopt { ...g, package: name }
 }
 
 pub function (g: Getopt) exit_failure(status: i32): Getopt {
-  return Getopt { ...g, fail: status };
+  Getopt { ...g, fail: status }
 }
 
 pub function (g: Getopt) fault_hint(line: string): Getopt {
-  return Getopt { ...g, hint: line };
+  Getopt { ...g, hint: line }
 }
 
 // GNU sed writes its whole usage after a bad option, not the hint.
@@ -1606,15 +1606,15 @@ function die_fault(g: Getopt, msg: string): () {
 }
 
 pub function (g: Getopt) in_order(): Getopt {
-  return Getopt { ...g, in_order: true };
+  Getopt { ...g, in_order: true }
 }
 
 pub function operand_id(): i32 {
-  return -3;
+  -3
 }
 
 pub function (g: Getopt) return_in_order(): Getopt {
-  return Getopt { ...g, report_operands: true, in_order: false };
+  Getopt { ...g, report_operands: true, in_order: false }
 }
 
 pub function (g: Getopt) next(): (Option[OptMatch], Getopt) {
@@ -1644,11 +1644,11 @@ pub function (g: Getopt) next(): (Option[OptMatch], Getopt) {
     g = Getopt { ...g, cluster: slice_unchecked(a, 1, a.len()) + "" };
     return short_option(g);
   }
-  return (None, g);
+  (None, g)
 }
 
 pub function (g: Getopt) operands(): string[] {
-  return g.operands;
+  g.operands
 }
 
 pub function (g: Getopt) next_argv_order(): (i32, OptMatch, Getopt) {
@@ -1697,15 +1697,15 @@ pub function (g: Getopt) next_argv_order(): (i32, OptMatch, Getopt) {
       }
     }
   }
-  return (0, nil, s);
+  (0, nil, s)
 }
 
 pub function (g: Getopt) after_dashdash(): bool {
-  return g.past_dashdash;
+  g.past_dashdash
 }
 
 pub function (g: Getopt) index(): i32 {
-  return g.i;
+  g.i
 }
 
 // The value of glibc's optind before the next scan: the argument that holds
@@ -1714,7 +1714,7 @@ pub function (g: Getopt) scan_index(): i32 {
   if g.cluster.len() > 0 {
     return g.i - 1;
   }
-  return g.i;
+  g.i
 }
 
 pub function (g: Getopt) at_negative_number(): bool {
@@ -1726,22 +1726,22 @@ pub function (g: Getopt) at_negative_number(): bool {
     return false;
   }
   let b = a[1] as i32;
-  return b == 46 || b >= 48 && b <= 57;
+  b == 46 || b >= 48 && b <= 57
 }
 
 pub function (g: Getopt) peek(): Option[string] {
   if g.cluster.len() > 0 || g.i >= g.argv.len() {
     return None;
   }
-  return Some(g.argv[g.i]);
+  Some(g.argv[g.i])
 }
 
 pub function (g: Getopt) advance(): Getopt {
-  return Getopt { ...g, i: g.i + 1 };
+  Getopt { ...g, i: g.i + 1 }
 }
 
 pub function (g: Getopt) stop(): Getopt {
-  return take_rest(g);
+  take_rest(g)
 }
 
 function take_rest(g: Getopt): Getopt {
@@ -1751,7 +1751,7 @@ function take_rest(g: Getopt): Getopt {
     ops = ops.append(g.argv[i]);
     i += 1;
   }
-  return Getopt { ...g, i: i, operands: ops };
+  Getopt { ...g, i: i, operands: ops }
 }
 
 function short_option(g: Getopt): (Option[OptMatch], Getopt) {
@@ -1788,7 +1788,7 @@ function short_option(g: Getopt): (Option[OptMatch], Getopt) {
     return (Some(OptMatch { id: o.id, value: v, has_value: true, long_form: false }), Getopt { ...g, cluster: "", i: g.i + 1 });
   }
   die_fault(g, "option requires an argument -- '" + slice_unchecked(g.cluster, 0, 1) + "'");
-  return (None, g);
+  (None, g)
 }
 
 function long_option(g: Getopt, a: string): (Option[OptMatch], Getopt) {
@@ -1855,7 +1855,7 @@ function long_option(g: Getopt, a: string): (Option[OptMatch], Getopt) {
   if o.id == version_id() {
     print_version(g.name, g.package, 0, g.fail);
   }
-  return (Some(OptMatch { id: o.id, value: value, has_value: has, long_form: true }), s);
+  (Some(OptMatch { id: o.id, value: value, has_value: has, long_form: true }), s)
 }
 
 pub function parse_standard_options_only(argv: string[], name: string, help_text: string, status: i32): string[] {
@@ -1871,7 +1871,7 @@ pub function parse_standard_options_only(argv: string[], name: string, help_text
       }
     }
   }
-  return g.operands();
+  g.operands()
 }
 
 pub function sole_help_version(argv: string[], name: string, help_text: string, status: i32): () {
@@ -1891,7 +1891,7 @@ pub function sole_help_version_with(argv: string[], name: string, help_text: str
 }
 
 function is_slash(c: u8): bool {
-  return c as i32 == 47;
+  c as i32 == 47
 }
 
 // The last non-slash component, or one slash for a nonempty all-slash path.
@@ -1903,7 +1903,7 @@ pub function base_range(s: string): (i32, i32) {
   if end == 0 {
     return (0, s.len().min(1));
   }
-  return (__rmemchr(s, 47, end - 1) + 1, end);
+  (__rmemchr(s, 47, end - 1) + 1, end)
 }
 
 pub function base_name(s: string): string {
@@ -1916,7 +1916,7 @@ pub function base_name(s: string): string {
       return "/";
     }
   }
-  return slice_unchecked(s, start, end).to_owned();
+  slice_unchecked(s, start, end).to_owned()
 }
 
 // End of the directory prefix. Zero denotes the implicit current directory.
@@ -1929,7 +1929,7 @@ pub function dir_end(s: string): i32 {
   while i > 0 && is_slash(s[i - 1]) {
     i -= 1;
   }
-  return i.max(1);
+  i.max(1)
 }
 
 pub function dir_name(s: string): string {
@@ -1940,7 +1940,7 @@ pub function dir_name(s: string): string {
   if end == 1 && is_slash(s[0]) {
     return "/";
   }
-  return slice_unchecked(s, 0, end).to_owned();
+  slice_unchecked(s, 0, end).to_owned()
 }
 
 pub function join_path(dir: string, name: string): string {
@@ -1951,7 +1951,7 @@ pub function join_path(dir: string, name: string): string {
   if end == 1 && is_slash(dir[0]) {
     return "/" + name;
   }
-  return slice_unchecked(dir, 0, end) + "/" + name;
+  slice_unchecked(dir, 0, end) + "/" + name
 }
 
 function trimmed_path_end(s: string): i32 {
@@ -1959,12 +1959,12 @@ function trimmed_path_end(s: string): i32 {
   while end > 1 && is_slash(s[end - 1]) {
     end -= 1;
   }
-  return end;
+  end
 }
 
 pub function strip_slashes(s: string): string {
   let end = trimmed_path_end(s);
-  return if end == s.len() { s } else { slice_unchecked(s, 0, end).to_owned() };
+  if end == s.len() { s } else { slice_unchecked(s, 0, end).to_owned() }
 }
 
 function last_component_start(s: string): i32 {
@@ -1983,35 +1983,35 @@ function last_component_start(s: string): i32 {
     }
     i += 1;
   }
-  return last;
+  last
 }
 
 pub function backup_none(): i32 {
-  return 0;
+  0
 }
 
 pub function backup_simple(): i32 {
-  return 1;
+  1
 }
 
 pub function backup_existing(): i32 {
-  return 2;
+  2
 }
 
 pub function backup_numbered(): i32 {
-  return 3;
+  3
 }
 
 pub function backup_names(): string[] {
-  return ["none", "off", "simple", "never", "existing", "nil", "numbered", "t"];
+  ["none", "off", "simple", "never", "existing", "nil", "numbered", "t"]
 }
 
 pub function backup_values(): i32[] {
-  return [backup_none(), backup_none(), backup_simple(), backup_simple(), backup_existing(), backup_existing(), backup_numbered(), backup_numbered()];
+  [backup_none(), backup_none(), backup_simple(), backup_simple(), backup_existing(), backup_existing(), backup_numbered(), backup_numbered()]
 }
 
 pub function usable_suffix(s: string): bool {
-  return s.len() > 0 && last_component_start(s) == 0;
+  s.len() > 0 && last_component_start(s) == 0
 }
 
 // GNU backup versions are positive decimal strings without leading zeroes.
@@ -2038,7 +2038,7 @@ function highest_numbered(dir: string, name: string): string {
       }
     }
   }
-  return best;
+  best
 }
 
 function next_version(digits: string): string {
@@ -2052,7 +2052,7 @@ function next_version(digits: string): string {
     }
     next = next.with(i, b'0');
   }
-  return "1" + unsafe { string_from_bytes_unchecked(next) };
+  "1" + unsafe { string_from_bytes_unchecked(next) }
 }
 
 struct BackupName { path: string, numbered: bool, shortened: bool }
@@ -2087,11 +2087,11 @@ function backup_for(dest: string, control: i32, suffix: string): BackupName {
       }
     }
   }
-  return BackupName { path: dest + ending, numbered: numbered, shortened: false };
+  BackupName { path: dest + ending, numbered: numbered, shortened: false }
 }
 
 pub function backup_name(dest: string, control: i32, suffix: string): string {
-  return backup_for(dest, control, suffix).path;
+  backup_for(dest, control, suffix).path
 }
 
 // Filesystems without an exclusive rename use the same existence check
@@ -2118,7 +2118,7 @@ function numbered_rename(path: string, target: string): Result[(), IoError] {
       }
     }
   }
-  return rename(path, target);
+  rename(path, target)
 }
 
 // Move the old destination aside. A concurrently created numbered backup
@@ -2151,7 +2151,7 @@ pub function move_to_backup(path: string, dest: string, control: i32, suffix: st
 pub function prompt(msg: string): bool {
   let w = stderr();
   let _ = w.write(prog() + ": " + msg);
-  return yesno();
+  yesno()
 }
 
 pub function yesno(): bool {
@@ -2227,7 +2227,7 @@ pub function exec_command(cmd: string, argv: string[], envp: string[]): i32 {
   if denied {
     return errno.EACCES;
   }
-  return if target_os() == "darwin" { errno.ENOENT } else { err };
+  if target_os() == "darwin" { errno.ENOENT } else { err }
 }
 
 function exec_script(path: string, argv: string[], envp: string[]): i32 {
@@ -2237,7 +2237,7 @@ function exec_script(path: string, argv: string[], envp: string[]): i32 {
     shell_argv = shell_argv.append(argv[i]);
     i += 1;
   }
-  return 0 - process.exec_as("/bin/sh", shell_argv, envp);
+  0 - process.exec_as("/bin/sh", shell_argv, envp)
 }
 
 pub function env_value(envp: string[], name: string): (string, bool) {
@@ -2246,7 +2246,7 @@ pub function env_value(envp: string[], name: string): (string, bool) {
       return (slice_unchecked(entry, name.len() + 1, entry.len()) + "", true);
     }
   }
-  return ("", false);
+  ("", false)
 }
 
 function starts_with_name(entry: string, name: string): bool {
@@ -2257,5 +2257,5 @@ function starts_with_name(entry: string, name: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }

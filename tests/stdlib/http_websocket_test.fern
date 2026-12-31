@@ -11,14 +11,14 @@ import "std/utf8";
 
 function no_fault(): Cell[Option[StreamFault]] {
   let none: Option[StreamFault] = None;
-  return cell_new(none);
+  cell_new(none)
 }
 
 function handshake(path: string): HttpRequest {
   let r = http.request("GET", path);
   r = r.with_header("Upgrade", "websocket").with_header("Connection", "keep-alive, Upgrade");
   r = r.with_header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==").with_header("Sec-WebSocket-Version", "13");
-  return r;
+  r
 }
 
 function wired(req: HttpRequest, bytes: u8[], k: i32): (HttpRequest, Cell[u8[]]) {
@@ -36,27 +36,27 @@ function wired(req: HttpRequest, bytes: u8[], k: i32): (HttpRequest, Cell[u8[]])
         to = bytes.len();
       }
       at.set(to);
-      return Some(array.slice(bytes, from, to));
+      Some(array.slice(bytes, from, to))
     },
     fault: no_fault(),
     send: (b: u8[]): i32 => {
       out.set(out.get().concat(b));
-      return b.len();
+      b.len()
     },
   };
-  return (HttpRequest { ...req, body: stream.from_source(src) }, out);
+  (HttpRequest { ...req, body: stream.from_source(src) }, out)
 }
 
 function mask(): u8[] {
-  return [55 as u8, 250 as u8, 33 as u8, 61 as u8];
+  [55 as u8, 250 as u8, 33 as u8, 61 as u8]
 }
 
 function masked(fin: bool, opcode: i32, payload: u8[]): u8[] {
-  return websocket.frame(fin, opcode, payload, mask());
+  websocket.frame(fin, opcode, payload, mask())
 }
 
 function close_frame(code: i32, reason: string): u8[] {
-  return masked(true, 8, [(code >> 8) as u8, (code & 255) as u8].concat(reason.bytes()));
+  masked(true, 8, [(code >> 8) as u8, (code & 255) as u8].concat(reason.bytes()))
 }
 
 function hex(bs: u8[]): string {
@@ -65,7 +65,7 @@ function hex(bs: u8[]): string {
   for b in bs {
     out = out + digits.slice_snap(b as i32 >> 4, (b as i32 >> 4) + 1) + digits.slice_snap(b as i32 & 15, (b as i32 & 15) + 1);
   }
-  return out;
+  out
 }
 
 function echo(c: websocket.Conn, m: websocket.Message): () {
@@ -80,7 +80,7 @@ function echo(c: websocket.Conn, m: websocket.Message): () {
 }
 
 function session(bytes: u8[], k: i32, opts: websocket.Options, h: websocket.Handlers): u8[] {
-  return session_on(handshake("/ws"), bytes, k, opts, h);
+  session_on(handshake("/ws"), bytes, k, opts, h)
 }
 
 function session_on(req: HttpRequest, bytes: u8[], k: i32, opts: websocket.Options, h: websocket.Handlers): u8[] {
@@ -95,15 +95,15 @@ function session_on(req: HttpRequest, bytes: u8[], k: i32, opts: websocket.Optio
     }
   }
   let none: u8[] = [];
-  return none;
+  none
 }
 
 function echoed(bytes: u8[], k: i32): string {
-  return hex(session(bytes, k, websocket.options(), websocket.handlers(echo)));
+  hex(session(bytes, k, websocket.options(), websocket.handlers(echo)))
 }
 
 function test_accept_key(): test.TestOutcome {
-  return test.assert_eq(websocket.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+  test.assert_eq(websocket.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
 }
 
 function refusal(req: HttpRequest): string {
@@ -116,7 +116,7 @@ function refusal(req: HttpRequest): string {
       return resp.status.to_string() + " " + resp.headers.get("upgrade").unwrap_or("-") + " " + resp.headers.get("sec-websocket-version").unwrap_or("-");
     }
   }
-  return "";
+  ""
 }
 
 function test_refusals(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_refusals(): test.TestOutcome {
   let posted = refusal(HttpRequest { ...handshake("/ws"), method: "POST" });
   let version = refusal(handshake("/ws").with_header("Sec-WebSocket-Version", "8"));
   let key = refusal(handshake("/ws").with_header("Sec-WebSocket-Key", "notbase64"));
-  return test.assert_eq(plain + "|" + posted + "|" + version + "|" + key, "426 websocket 13|426 websocket 13|426 websocket 13|400 - -");
+  test.assert_eq(plain + "|" + posted + "|" + version + "|" + key, "426 websocket 13|426 websocket 13|426 websocket 13|400 - -")
 }
 
 function test_handshake_response(): test.TestOutcome {
@@ -141,22 +141,22 @@ function test_handshake_response(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_echo_text_and_close(): test.TestOutcome {
   let bytes = masked(true, 1, "Hello".bytes()).concat(close_frame(1000, "bye"));
-  return test.assert_eq(echoed(bytes, 3), "810548656c6c6f" + "880203e8");
+  test.assert_eq(echoed(bytes, 3), "810548656c6c6f" + "880203e8")
 }
 
 function test_echo_binary(): test.TestOutcome {
   let bytes = masked(true, 2, [1 as u8, 2 as u8, 255 as u8]).concat(close_frame(1001, ""));
-  return test.assert_eq(echoed(bytes, 1), "82030102ff" + "880203e9");
+  test.assert_eq(echoed(bytes, 1), "82030102ff" + "880203e9")
 }
 
 function test_fragments_and_ping(): test.TestOutcome {
   let bytes = masked(false, 1, "Hel".bytes()).concat(masked(true, 9, "p".bytes())).concat(masked(false, 0, "lo ".bytes())).concat(masked(true, 0, "world".bytes())).concat(close_frame(1000, ""));
-  return test.assert_eq(echoed(bytes, 5), "8a0170" + "810b48656c6c6f20776f726c64" + "880203e8");
+  test.assert_eq(echoed(bytes, 5), "8a0170" + "810b48656c6c6f20776f726c64" + "880203e8")
 }
 
 function test_large_message(): test.TestOutcome {
@@ -164,17 +164,17 @@ function test_large_message(): test.TestOutcome {
   let bytes = masked(true, 2, big).concat(close_frame(1000, ""));
   let out = session(bytes, 4096, websocket.Options { ...websocket.options(), max_message: 100000 }, websocket.handlers(echo));
   let head = hex(array.take(out, 10));
-  return test.assert_eq(head + " " + out.len().to_string(), "827f0000000000011170 70014");
+  test.assert_eq(head + " " + out.len().to_string(), "827f0000000000011170 70014")
 }
 
 function test_too_big(): test.TestOutcome {
   let bytes = masked(true, 2, "x".repeat(200).bytes());
   let out = session(bytes, 50, websocket.Options { ...websocket.options(), max_message: 100 }, websocket.handlers(echo));
-  return test.assert_eq(hex(out), "880203f1");
+  test.assert_eq(hex(out), "880203f1")
 }
 
 function violation(bytes: u8[]): string {
-  return hex(session(bytes, 7, websocket.options(), websocket.handlers(echo)));
+  hex(session(bytes, 7, websocket.options(), websocket.handlers(echo)))
 }
 
 function test_violations(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_violations(): test.TestOutcome {
   let lone_continuation = masked(true, 0, "a".bytes());
   let nested = masked(false, 1, "a".bytes()).concat(masked(true, 1, "b".bytes()));
   let got = violation(rsv) + "|" + violation(unmasked) + "|" + violation(opcode) + "|" + violation(long_ping) + "|" + violation(fragmented_ping) + "|" + violation(lone_continuation) + "|" + violation(nested);
-  return test.assert_eq(got, "880203ea|880203ea|880203ea|880203ea|880203ea|880203ea|880203ea");
+  test.assert_eq(got, "880203ea|880203ea|880203ea|880203ea|880203ea|880203ea|880203ea")
 }
 
 function test_utf8(): test.TestOutcome {
@@ -197,7 +197,7 @@ function test_utf8(): test.TestOutcome {
   let cut = masked(false, 1, [206 as u8]).concat(masked(true, 0, "a".bytes()));
   let early = masked(false, 1, [255 as u8]).concat(masked(true, 0, "a".bytes()));
   let good = violation(split.concat(close_frame(1000, "")));
-  return test.assert_eq(violation(bad) + "|" + good + "|" + violation(cut) + "|" + violation(early), "880203ef|8102ceba880203e8|880203ef|880203ef");
+  test.assert_eq(violation(bad) + "|" + good + "|" + violation(cut) + "|" + violation(early), "880203ef|8102ceba880203e8|880203ef|880203ef")
 }
 
 function test_close_frames(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_close_frames(): test.TestOutcome {
   let low = violation(close_frame(999, ""));
   let private = violation(close_frame(4000, "k"));
   let bad_reason = violation(close_frame(1000, "").concat([255 as u8]).with(1, (128 | 3) as u8));
-  return test.assert_eq(empty + "|" + one + "|" + reserved + "|" + low + "|" + private + "|" + bad_reason, "880203e8|880203ea|880203ea|880203ea|88020fa0|880203ef");
+  test.assert_eq(empty + "|" + one + "|" + reserved + "|" + low + "|" + private + "|" + bad_reason, "880203e8|880203ea|880203ea|880203ea|88020fa0|880203ef")
 }
 
 function test_handler_close_and_results(): test.TestOutcome {
@@ -233,7 +233,7 @@ function test_handler_close_and_results(): test.TestOutcome {
   };
   let bytes = masked(true, 1, "x".bytes()).concat(masked(true, 1, "ignored".bytes())).concat(close_frame(1000, "ok"));
   let out = hex(session(bytes, 9, websocket.options(), h));
-  return test.assert_eq(seen.get() + " " + out, "open /ws;dropped;close 1000 ok; " + "81036f6e65" + "880703e9676f696e67");
+  test.assert_eq(seen.get() + " " + out, "open /ws;dropped;close 1000 ok; " + "81036f6e65" + "880703e9676f696e67")
 }
 
 function test_backpressure(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_backpressure(): test.TestOutcome {
   let opts = websocket.Options { ...websocket.options(), backpressure: 100, max_backpressure: 150 };
   let bytes = masked(true, 1, "go".bytes()).concat(close_frame(1000, ""));
   let out = session(bytes, 9, opts, h);
-  return test.assert_eq(seen.get() + " " + out.len().to_string(), "sent,pressure,dropped,drained; 128");
+  test.assert_eq(seen.get() + " " + out.len().to_string(), "sent,pressure,dropped,drained; 128")
 }
 
 function test_ended_without_close(): test.TestOutcome {
@@ -278,22 +278,22 @@ function test_ended_without_close(): test.TestOutcome {
     close: (c: websocket.Conn, code: i32, reason: string): () => { seen.set(code.to_string()); },
   };
   let out = hex(session(masked(true, 1, "hi".bytes()), 2, websocket.options(), h));
-  return test.assert_eq(seen.get() + " " + out, "1006 81026869");
+  test.assert_eq(seen.get() + " " + out, "1006 81026869")
 }
 
 function compressed(fin: bool, opcode: i32, payload: u8[]): u8[] {
   let packed = deflate.deflate_flushed(payload, 15);
   let f = masked(fin, opcode, array.take(packed, packed.len() - 4));
-  return f.with(0, (f[0] as i32 | 64) as u8);
+  f.with(0, (f[0] as i32 | 64) as u8)
 }
 
 function compressing(): websocket.Options {
-  return websocket.Options { ...websocket.options(), compression: true };
+  websocket.Options { ...websocket.options(), compression: true }
 }
 
 function deflated(bytes: u8[], k: i32): u8[] {
   let req = handshake("/ws").with_header("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
-  return session_on(req, bytes, k, compressing(), websocket.handlers(echo));
+  session_on(req, bytes, k, compressing(), websocket.handlers(echo))
 }
 
 function negotiated(offer: string, opts: websocket.Options): string {
@@ -311,7 +311,7 @@ function negotiated(offer: string, opts: websocket.Options): string {
       return e.message();
     }
   }
-  return "unreachable";
+  "unreachable"
 }
 
 function test_deflate_negotiation(): test.TestOutcome {
@@ -326,7 +326,7 @@ function test_deflate_negotiation(): test.TestOutcome {
   got = got + "|" + negotiated("permessage-deflate; server_no_context_takeover=1", compressing());
   got = got + "|" + negotiated("permessage-deflate; server_max_window_bits=10; server_max_window_bits=12", compressing());
   got = got + "|" + negotiated("permessage-deflate; client_max_window_bits=12", compressing());
-  return test.assert_eq(got, taken + "15|-|-|" + taken + "10|-|-|-|-|-|" + taken + "15");
+  test.assert_eq(got, taken + "15|-|-|" + taken + "10|-|-|-|-|-|" + taken + "15")
 }
 
 function test_deflate_session(): test.TestOutcome {
@@ -337,7 +337,7 @@ function test_deflate_session(): test.TestOutcome {
   first = first.with(0, (first[0] as i32 | 64) as u8);
   let rest = masked(true, 0, array.slice(packed, 2, packed.len()));
   let bytes = compressed(true, 1, text.bytes()).concat(first).concat(rest).concat(close_frame(1000, ""));
-  return test.assert_eq(frames_of(deflated(bytes, 5)), "193:" + hex(text.bytes()) + "|194:010203|136:03e8|");
+  test.assert_eq(frames_of(deflated(bytes, 5)), "193:" + hex(text.bytes()) + "|194:010203|136:03e8|")
 }
 
 function test_deflate_context_takeover(): test.TestOutcome {
@@ -346,7 +346,7 @@ function test_deflate_context_takeover(): test.TestOutcome {
   let second = masked(true, 1, [66 as u8, 231 as u8, 43 as u8, 2 as u8, 0 as u8]);
   second = second.with(0, (second[0] as i32 | 64) as u8);
   let got = frames_of(deflated(first.concat(second).concat(close_frame(1000, "")), 5));
-  return test.assert_eq(got, "193:" + hex("context takeover, context takeover".bytes()) + "|193:" + hex("context takeover!".bytes()) + "|136:03e8|");
+  test.assert_eq(got, "193:" + hex("context takeover, context takeover".bytes()) + "|193:" + hex("context takeover!".bytes()) + "|136:03e8|")
 }
 
 function frames_of(got: u8[]): string {
@@ -370,7 +370,7 @@ function frames_of(got: u8[]): string {
     }
     at = at + 2 + n;
   }
-  return out;
+  out
 }
 
 function test_deflate_refusals(): test.TestOutcome {
@@ -383,7 +383,7 @@ function test_deflate_refusals(): test.TestOutcome {
   got = got + "|" + hex(deflated(garbage, 7));
   got = got + "|" + hex(deflated(not_text, 7));
   got = got + "|" + hex(deflated(continued, 7));
-  return test.assert_eq(got, "880203ea|880203ef|880203ef|880203ea");
+  test.assert_eq(got, "880203ea|880203ef|880203ef|880203ea")
 }
 
 function test_close_reason_boundary(): test.TestOutcome {
@@ -398,12 +398,12 @@ function test_close_reason_boundary(): test.TestOutcome {
   let bytes = masked(true, 1, "go".bytes());
   let out = hex(session(bytes, 9, websocket.options(), h));
   let body: u8[] = [(1000 >> 8) as u8, (1000 & 255) as u8].concat(array.take(rb, 122));
-  return test.assert_eq(out, "88" + __len_byte(body.len()) + hex(body));
+  test.assert_eq(out, "88" + __len_byte(body.len()) + hex(body))
 }
 
 function __len_byte(n: i32): string {
   let digits = "0123456789abcdef";
-  return digits.slice_snap(n >> 4, (n >> 4) + 1) + digits.slice_snap(n & 15, (n & 15) + 1);
+  digits.slice_snap(n >> 4, (n >> 4) + 1) + digits.slice_snap(n & 15, (n & 15) + 1)
 }
 
 function test_length_framing(): test.TestOutcome {
@@ -413,7 +413,7 @@ function test_length_framing(): test.TestOutcome {
   let small64: u8[] = [(1 as i32 | 128) as u8, (127 | 128) as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 200 as u8].concat(m);
   let msb64: u8[] = [(1 as i32 | 128) as u8, (127 | 128) as u8, 128 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 1 as u8].concat(m);
   let got = framing(nonmin16) + "|" + framing(nonmin64) + "|" + framing(small64) + "|" + framing(msb64);
-  return test.assert_eq(got, "880203ea|880203ea|880203ea|880203ea");
+  test.assert_eq(got, "880203ea|880203ea|880203ea|880203ea")
 }
 
 function xormask(payload: u8[], m: u8[]): u8[] {
@@ -423,11 +423,11 @@ function xormask(payload: u8[], m: u8[]): u8[] {
     out = out.append((payload[i] as i32 ^ m[i & 3] as i32) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function framing(bytes: u8[]): string {
-  return hex(session(bytes, 7, websocket.options(), websocket.handlers(echo)));
+  hex(session(bytes, 7, websocket.options(), websocket.handlers(echo)))
 }
 
 function main(): i32 {
@@ -452,5 +452,5 @@ function main(): i32 {
   r = r.it("refuses what a compressed connection cannot take", test_deflate_refusals);
   r = r.it("cuts a close reason to a whole code point", test_close_reason_boundary);
   r = r.it("closes 1002 on a non-minimal or MSB-set length", test_length_framing);
-  return r.finish();
+  r.finish()
 }

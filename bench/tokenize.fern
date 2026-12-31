@@ -8,7 +8,7 @@ function is_ident_byte(c: u8): bool {
   if c >= b'0' && c <= b'9' {
     return true;
   }
-  return c == b'_';
+  c == b'_'
 }
 
 function scan(src: string): i32 {
@@ -29,7 +29,7 @@ function scan(src: string): i32 {
       kw += 1;
     }
   }
-  return kw;
+  kw
 }
 
 function main(): i32 {
@@ -38,5 +38,5 @@ function main(): i32 {
   for _ in 0..10000 {
     total += scan(src) as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

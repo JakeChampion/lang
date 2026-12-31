@@ -133,7 +133,7 @@ function f(a: bool, b: bool, o: Option[i32]): i32 {
     },
     None => {}
   }
-  return n;
+  n
 }
 
 function g(): () {
@@ -143,7 +143,7 @@ function g(): () {
 	{"lambda-body-comments", `struct P { x: i32, y: i32 }
 
 function apply(f: (i32) => i32, v: i32): i32 {
-  return f(v);
+  f(v)
 }
 
 function main(): i32 {
@@ -157,8 +157,8 @@ function main(): i32 {
     print("x");
   };
   let k = (x: i32): i32 => {
-    // A return.
-    return x + 1;
+    // A tail.
+    x + 1
   };
   let t = (): () => {
     print("x");  // Trailing.
@@ -171,15 +171,15 @@ function main(): i32 {
   };
   let a = apply((x: i32): i32 => {
     // In an argument.
-    return x * 2;
+    x * 2
   }, 3);  // After the call.
   let n = (x: i32): i32 => apply((y: i32): i32 => {
     // Nested.
-    return y + x;
+    y + x
   }, x);
   let d = (P { x, y }: P): i32 => {
     // Destructured.
-    return x + y;
+    x + y
   };
   let s = (x: i32): i32 => x + 1;  // After a folded lambda.
   g();
@@ -187,13 +187,13 @@ function main(): i32 {
   t();
   e();
   o();
-  return k(0) + a + n(1) + d(P { x: 1, y: 2 }) + s(0);
+  k(0) + a + n(1) + d(P { x: 1, y: 2 }) + s(0)
 }
 `},
 	{"value-arm-block-comments", `enum E { A, B(i32), C }
 
 function f(n: i32): i32 {
-  return match n {
+  match n {
     1 => {
       // Before the value.
       n + 1
@@ -208,7 +208,7 @@ function f(n: i32): i32 {
     },
     6 => n + 6,  // After a bare arm.
     _ => 0,
-  };
+  }
 }
 
 function g(e: E): i32 {
@@ -223,11 +223,11 @@ function g(e: E): i32 {
     },
     _ => { 0 },
   };
-  return v;
+  v
 }
 
 function main(): i32 {
-  return f(1) + g(A);
+  f(1) + g(A)
 }
 `},
 	{"comment-after-the-value-of-a-block", `function f(n: i32): i32 {
@@ -241,7 +241,7 @@ function main(): i32 {
 }
 
 function g(n: i32): i32 {
-  return match n {
+  match n {
     1 => {
       let m = n;
       m + 1
@@ -258,7 +258,7 @@ function g(n: i32): i32 {
       // Two lines.
     },
     _ => 0,
-  };
+  }
 }
 
 function h(n: i32): i32 {
@@ -271,11 +271,11 @@ function h(n: i32): i32 {
     n + v
     // After the value of an unsafe block.
   };
-  return w;
+  w
 }
 
 function main(): i32 {
-  return f(1) + g(1) + h(1);
+  f(1) + g(1) + h(1)
 }
 `},
 	{"trait-and-impl-member-comments", `trait Shape {
@@ -352,7 +352,7 @@ function main(): i32 { return 0; }
 	{"statement-comments-unchanged", `function main(): i32 {
     let x: i32 = 7;  // Trailing comment.
     // leading comment
-    return x;
+    x
 }
 `},
 	{"const-and-trait-ordering", `const LIMIT: i32 = 10;
@@ -390,7 +390,7 @@ function f(e: E, s: string, t: (i32, i32)): i32 {
       return x;
     }  // after the last tuple arm
   }
-  return 2;
+  2
 }
 `},
 	{"comment-before-a-match-arm", `enum E { A, B(i32), C, D }
@@ -538,7 +538,7 @@ struct Q { x: i32 }
 enum E { One, Two }  // about E
 
 function main(): i32 {
-  return 0;
+  0
 }
 `
 	prog, err := parser.Parse(src)
@@ -561,17 +561,17 @@ function g(a: i32): i32 {
     let xs = [a,
       2];
   } // end if
-  return g(
+  g(
     a,
     2,
-  ); // after the call
+  )  // after the call
 }
 `
 	want := `function f(a: i32): i32 {
-  return f(
+  f(
     a,  // arg a
     2,
-  );
+  )
 }
 
 // end f
@@ -584,10 +584,10 @@ function g(a: i32): i32 {
     ];
   }
   // end if
-  return g(
+  g(
     a,
     2,
-  );  // after the call
+  )  // after the call
 }
 `
 	prog, err := parser.Parse(src)
@@ -607,7 +607,7 @@ function id[T](x: T): T { return x; }
 function two[T, U](x: T, y: U): T { return x; }
 
 function param(P { x }: P): i32 { // on the header
-  return x;
+  x
 }
 
 function pair((a, b): (i32, i32)): i32 { // on the header
@@ -625,27 +625,27 @@ function main(): i32 {
 	want := `struct P { x: i32 }
 
 function id[T](x: T): T {
-  return x;
+  x
 }
 
 function two[T, U](x: T, y: U): T {
-  return x;
+  x
 }
 
 function param(P { x }: P): i32 {  // on the header
-  return x;
+  x
 }
 
 function pair((a, b): (i32, i32)): i32 {  // on the header
   // above the statement
-  return a + b;  // on the statement
+  a + b  // on the statement
 }
 
 function main(): i32 {
   let a = id[i32](6);  // after one type argument
   let b = two[i32, i32](6, 7);  // after two type arguments
   let c = id[i32[]]([1]);  // after an array type argument
-  return id[i32](a) + b + c[0];  // after a call in a return
+  id[i32](a) + b + c[0]  // after a call in a return
 }
 `
 	prog, err := parser.Parse(src)
@@ -702,7 +702,7 @@ function second(): i32 { return 2; }
 
 // about first
 function first(): i32 {
-  return 1;
+  1
 }
 
 // about the late imports
@@ -711,7 +711,7 @@ import "./util" as u;
 
 // about second
 function second(): i32 {
-  return 2;
+  2
 }
 `
 	prog, err := parser.Parse(src)
@@ -749,7 +749,7 @@ function third(): i32 { return 3; }
 
 // about first
 function first(): i32 {
-  return 1;
+  1
 }
 
 // --- section two ---
@@ -767,7 +767,7 @@ const LIMIT: i32 = 3;
 
 @inline
 function third(): i32 {
-  return 3;
+  3
 }
 `
 	prog, err := parser.Parse(src)
@@ -785,7 +785,7 @@ func TestFormatKeepsCommentGapsBelowTopLevel(t *testing.T) {
 
   // doc of x
   let x: i32 = 1;
-  return x;
+  x
 }
 
 struct S {

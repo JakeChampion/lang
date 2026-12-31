@@ -5,26 +5,26 @@ import "std/string";
 struct Count { word: string, n: i32 }
 
 function is_lower(c: u8): bool {
-  return c >= 97 && c <= 122;
+  c >= 97 && c <= 122
 }
 
 function is_upper(c: u8): bool {
-  return c >= 65 && c <= 90;
+  c >= 65 && c <= 90
 }
 
 function is_digit(c: u8): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_word_byte(c: u8): bool {
-  return is_lower(c) || is_upper(c) || is_digit(c) || c == 39;
+  is_lower(c) || is_upper(c) || is_digit(c) || c == 39
 }
 
 function to_lower_byte(c: u8): u8 {
   if is_upper(c) {
     return (c as i32 + 32) as u8;
   }
-  return c;
+  c
 }
 
 function words_of(text: string): string[] {
@@ -43,7 +43,7 @@ function words_of(text: string): string[] {
       out = out.append(unsafe { string_from_bytes_unchecked(buf) });
     }
   }
-  return out;
+  out
 }
 
 function str_lt(a: string, b: string): bool {
@@ -58,14 +58,14 @@ function str_lt(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 function beats(a: Count, b: Count): bool {
   if a.n != b.n {
     return a.n > b.n;
   }
-  return str_lt(a.word, b.word);
+  str_lt(a.word, b.word)
 }
 
 function index_of_word(cs: Count[], w: string): i32 {
@@ -76,7 +76,7 @@ function index_of_word(cs: Count[], w: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function tally(text: string): Count[] {
@@ -92,7 +92,7 @@ function tally(text: string): Count[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function ranked(text: string): Count[] {
@@ -109,7 +109,7 @@ function ranked(text: string): Count[] {
     }
     i += 1;
   }
-  return cs;
+  cs
 }
 
 function top(text: string, n: i32): Count[] {
@@ -120,7 +120,7 @@ function top(text: string, n: i32): Count[] {
     out = out.append(all[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function count_of(text: string, w: string): i32 {
@@ -133,11 +133,11 @@ function count_of(text: string, w: string): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function texts(): string[] {
-  return [
+  [
     "the quick brown fox jumps over the lazy dog the end",
     "zebra yak xray walrus viper tiger snake rhino",
     "a a a b b c",
@@ -150,7 +150,7 @@ function texts(): string[] {
     "   ",
     "single",
     "aa aa aa bb bb cc dd ee ff gg hh ii jj kk ll mm",
-  ];
+  ]
 }
 
 function show(cs: Count[]): string {
@@ -163,7 +163,7 @@ function show(cs: Count[]): string {
     out = out + cs[i].word + ":" + cs[i].n.to_string();
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_the_ranking_obeys_the_tie_rule_throughout(): test.TestOutcome {
@@ -187,7 +187,7 @@ function test_the_ranking_obeys_the_tie_rule_throughout(): test.TestOutcome {
   if checked < 30 {
     return test.fail("only " + checked.to_string() + " adjacent pairs were checked");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_equal_counts_are_alphabetical(): test.TestOutcome {
@@ -211,7 +211,7 @@ function test_equal_counts_are_alphabetical(): test.TestOutcome {
     }
     j += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_top_n_is_a_prefix_of_the_full_ranking(): test.TestOutcome {
@@ -243,7 +243,7 @@ function test_top_n_is_a_prefix_of_the_full_ranking(): test.TestOutcome {
     }
     t += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_counts_match_a_rescan(): test.TestOutcome {
@@ -263,7 +263,7 @@ function test_the_counts_match_a_rescan(): test.TestOutcome {
     }
     t += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_word_appears_once_and_the_counts_sum(): test.TestOutcome {
@@ -292,7 +292,7 @@ function test_every_word_appears_once_and_the_counts_sum(): test.TestOutcome {
     }
     t += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_words_are_case_folded(): test.TestOutcome {
@@ -307,7 +307,7 @@ function test_words_are_case_folded(): test.TestOutcome {
   if cs[1].word != "cat" || cs[1].n != 3 {
     return test.fail("expected cat:3 second, got " + show(cs));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_word_boundary_rule(): test.TestOutcome {
@@ -332,7 +332,7 @@ function test_the_word_boundary_rule(): test.TestOutcome {
   if digits[0].word != "42" || digits[0].n != 3 {
     return test.fail("expected 42:3 first, got " + show(digits));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_input(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_empty_input(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -373,5 +373,5 @@ function main(): i32 {
   r = r.it("words are case folded", test_words_are_case_folded);
   r = r.it("the word boundary rule", test_the_word_boundary_rule);
   r = r.it("empty input", test_empty_input);
-  return r.finish();
+  r.finish()
 }

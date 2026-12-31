@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/sample_depth";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function valid(floating: bool, precision: u32, exponent: u32): bool {
@@ -11,7 +11,7 @@ function valid(floating: bool, precision: u32, exponent: u32): bool {
     return precision >= 1u32 && precision <= 31u32;
   }
   let mantissa = precision as i64 - exponent as i64 - 1i64;
-  return exponent >= 2u32 && exponent <= 8u32 && mantissa >= 2i64 && mantissa <= 23i64;
+  exponent >= 2u32 && exponent <= 8u32 && mantissa >= 2i64 && mantissa <= 23i64
 }
 
 function roundtrip(floating: bool, precision: u32, exponent: u32, offset: i32): bool {
@@ -32,7 +32,7 @@ function roundtrip(floating: bool, precision: u32, exponent: u32, offset: i32): 
       return false;
     }
   }
-  return true;
+  true
 }
 
 function integers(): test.TestOutcome {
@@ -43,7 +43,7 @@ function integers(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function floating(): test.TestOutcome {
@@ -58,7 +58,7 @@ function floating(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function golden(floating: bool, precision: u32, exponent: u32, raw: u64, length: i32): bool {
@@ -71,11 +71,11 @@ function golden(floating: bool, precision: u32, exponent: u32, raw: u64, length:
   let Ok(value) = bits.read(output.bytes, 0i64, length, output.bits) else {
     return false;
   };
-  return output.bits == length as i64 && value.value == raw;
+  output.bits == length as i64 && value.value == raw
 }
 
 function goldens(): test.TestOutcome {
-  return test.assert_true(golden(false, 8u32, 0u32, 0u64, 3) && golden(false, 10u32, 0u32, 2u64, 3) && golden(false, 12u32, 0u32, 4u64, 3) && golden(false, 31u32, 0u32, 246u64, 9) && golden(true, 16u32, 5u32, 35u64, 7) && golden(true, 24u32, 7u32, 53u64, 7) && golden(true, 32u32, 8u32, 57u64, 7));
+  test.assert_true(golden(false, 8u32, 0u32, 0u64, 3) && golden(false, 10u32, 0u32, 2u64, 3) && golden(false, 12u32, 0u32, 4u64, 3) && golden(false, 31u32, 0u32, 246u64, 9) && golden(true, 16u32, 5u32, 35u64, 7) && golden(true, 24u32, 7u32, 53u64, 7) && golden(true, 32u32, 8u32, 57u64, 7))
 }
 
 function raw_case(floating: bool, precision: u32, exponent: u32, selector: i32): bool {
@@ -87,11 +87,11 @@ function raw_case(floating: bool, precision: u32, exponent: u32, selector: i32):
   let Ok(output) = bits.pack(fields, 2, never) else {
     return false;
   };
-  return match sample_depth.read(output.bytes, 0i64, output.bits) {
+  match sample_depth.read(output.bytes, 0i64, output.bits) {
     Ok(value) => valid(floating, precision, exponent) && value.floating == floating && value.bits == precision && value.exponent == (if floating { exponent } else { 0u32 }) && value.next == output.bits,
     Err(sample_depth.Value) => !valid(floating, precision, exponent),
     _ => false,
-  };
+  }
 }
 
 function representations(): test.TestOutcome {
@@ -116,7 +116,7 @@ function representations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -129,7 +129,7 @@ function invalid(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounds(): test.TestOutcome {
@@ -138,7 +138,7 @@ function bounds(): test.TestOutcome {
       return test.fail("logical bounds before access");
     }
   }
-  return test.assert_true(match sample_depth.read([], 0i64, 0i64) { Err(sample_depth.Input(bits.Truncated)) => true, _ => false });
+  test.assert_true(match sample_depth.read([], 0i64, 0i64) { Err(sample_depth.Input(bits.Truncated)) => true, _ => false })
 }
 
 function main(): i32 {
@@ -149,5 +149,5 @@ function main(): i32 {
   suite = suite.it("all raw representations and semantic rejection", representations);
   suite = suite.it("invalid descriptors before output", invalid);
   suite = suite.it("closed bounds and empty input", bounds);
-  return suite.finish();
+  suite.finish()
 }

@@ -33,10 +33,10 @@ function b(s: string): u8[] {
 }
 
 function refusal[T](r: Result[T, noise.NoiseError]): string {
-  return match r {
+  match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
-  };
+  }
 }
 
 // The handshake of one peer of a vector.
@@ -54,7 +54,7 @@ function start(v: Vector, initiator: bool): Result[noise.Handshake, noise.NoiseE
   for psk in v.psks {
     c = c.with_psk(b(psk))?;
   }
-  return c.start();
+  c.start()
 }
 
 // Runs the handshake and the transport messages of a vector between two
@@ -151,7 +151,7 @@ function run(v: Vector): string {
     }
     m += 1;
   }
-  return "";
+  ""
 }
 
 function test_vectors(): test.TestOutcome {
@@ -167,7 +167,7 @@ function test_vectors(): test.TestOutcome {
   if count != 26 {
     return test.fail("the suite has " + count.to_string() + " vectors, want 26");
   }
-  return test.assert_eq_array(failed, []);
+  test.assert_eq_array(failed, [])
 }
 
 const NN: string = "Noise_NN_25519_ChaChaPoly_SHA256";
@@ -185,7 +185,7 @@ function test_names(): test.TestOutcome {
     refusal(noise.setup("Noise_NNpsk0+psk2_25519_ChaChaPoly_SHA256", true)),
     refusal(noise.setup("Noise_XXpsk3_25519_AESGCM_SHA256", false)),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "noise: the protocol name Noise_XN_25519_ChaChaPoly_SHA256 is not supported",
     "noise: the protocol name Noise_NN_448_ChaChaPoly_SHA256 is not supported",
     "noise: the protocol name Noise_NN_25519_ChaChaPoly_BLAKE2s is not supported",
@@ -194,7 +194,7 @@ function test_names(): test.TestOutcome {
     "noise: the protocol name Noise_NNpsk_25519_ChaChaPoly_SHA256 is not supported",
     "accepted",
     "accepted",
-  ]);
+  ])
 }
 
 function start_of(name: string, initiator: bool, s: string, rs: string, psks: i32): string {
@@ -221,7 +221,7 @@ function start_of(name: string, initiator: bool, s: string, rs: string, psks: i3
     c = next;
     n += 1;
   }
-  return refusal(c.start());
+  refusal(c.start())
 }
 
 function test_keys(): test.TestOutcome {
@@ -240,7 +240,7 @@ function test_keys(): test.TestOutcome {
     refusal(nn_setup().with_remote_static(b(KEY + "00"))),
     refusal(nn_setup().with_ephemeral(b("00"))),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "noise: the pattern needs the remote static public key",
     "noise: the pattern needs the static private key",
     "noise: the pattern needs the remote static public key",
@@ -254,13 +254,13 @@ function test_keys(): test.TestOutcome {
     "noise: the static private key is 0 bytes, want 32",
     "noise: the remote static public key is 33 bytes, want 32",
     "noise: the ephemeral private key is 1 bytes, want 32",
-  ]);
+  ])
 }
 
 // The vectors of the cacophony suite (haskell-cryptography/cacophony,
 // vectors/cacophony.txt) for each protocol that std/noise supports.
 function vectors(): Vector[] {
-  return [
+  [
     Vector {
       name: "Noise_NN_25519_AESGCM_SHA256",
       prologue: "4a6f686e2047616c74",
@@ -625,7 +625,7 @@ function vectors(): Vector[] {
       payloads: ["4c756477696720766f6e204d69736573", "4d757272617920526f746862617264", "462e20412e20486179656b", "4361726c204d656e676572", "4a65616e2d426170746973746520536179", "457567656e2042f6686d20766f6e2042617765726b"],
       ciphertexts: ["ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c79442ec9b09893d0f510791784c10cbc959f25b1766e0def6e301d14fbca1c7790ac829b8b3674f5f649a5f0e98479662cbfbf2b2c47cd4b09fcd266cd29d7cb675f1808849707847840f6d178ec4d3733aa", "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f1448088439a1b3cebf680b2c74217fcb5eba4ff58a9468cd90c4aca6194f57479b379a7", "a8fde7a0accec190cd306c5950d4fd8e04a205ec288aa747d8b347", "59caddd9984a3bbe24c4fb31a2bd455b7eba3fa0980674b1a3a5f9", "3b9bfebd210c22ba0cff9de79b4007d7a552fffbf92616881faa8a883e25b80258", "f37512df1043d564d7c46ac85c53d3b6a9a05724bc297e7142808f217561651217fe85b782"],
     },
-  ];
+  ]
 }
 
 function nn_setup(): noise.Setup {
@@ -638,7 +638,7 @@ function nn_setup(): noise.Setup {
       exit(97);
     }
   }
-  return nn_setup();
+  nn_setup()
 }
 
 function nn(initiator: bool): noise.Handshake {
@@ -657,7 +657,7 @@ function nn(initiator: bool): noise.Handshake {
       exit(96);
     }
   }
-  return nn(initiator);
+  nn(initiator)
 }
 
 // The two transports of an NN handshake with random ephemeral keys.
@@ -666,7 +666,7 @@ function pair(): Result[(noise.Transport, noise.Transport), noise.NoiseError] {
   let (_, r) = nn(false).read_message(m1)?;
   let (m2, r2) = r.write_message([])?;
   let (_, i2) = i.read_message(m2)?;
-  return Ok((i2.split()?, r2.split()?));
+  Ok((i2.split()?, r2.split()?))
 }
 
 function test_random_ephemeral(): test.TestOutcome {
@@ -688,7 +688,7 @@ function test_random_ephemeral(): test.TestOutcome {
   let Ok((reply, _)) = ti.read_message(back) else {
     return test.fail("read reply");
   };
-  return test.assert_eq_array([hex.encode(opened), hex.encode(reply)], [hex.encode("ping".as_bytes()), hex.encode("pong".as_bytes())]);
+  test.assert_eq_array([hex.encode(opened), hex.encode(reply)], [hex.encode("ping".as_bytes()), hex.encode("pong".as_bytes())])
 }
 
 function test_turns(): test.TestOutcome {
@@ -710,7 +710,7 @@ function test_turns(): test.TestOutcome {
   };
   let after = refusal(done.write_message([]));
   let turn = "noise: the message is out of turn";
-  return test.assert_eq_array([first, second, again, early, after], [turn, turn, turn, "noise: the handshake is not finished", turn]);
+  test.assert_eq_array([first, second, again, early, after], [turn, turn, turn, "noise: the handshake is not finished", turn])
 }
 
 function test_damaged_messages(): test.TestOutcome {
@@ -736,11 +736,11 @@ function test_damaged_messages(): test.TestOutcome {
     return test.fail("write 1 again");
   };
   let tag = refusal(i.read_message(m2[0:40]));
-  return test.assert_eq_array([forged, short, tag], [
+  test.assert_eq_array([forged, short, tag], [
     "noise: the message does not authenticate",
     "noise: the message is too short",
     "noise: the message is too short",
-  ]);
+  ])
 }
 
 function test_message_length(): test.TestOutcome {
@@ -756,14 +756,14 @@ function test_message_length(): test.TestOutcome {
     return test.fail("handshake 2");
   };
   let last = refusal(ti.write_message(__alloc_u8(65519)));
-  return test.assert_eq_array(handshake.append(send).append(receive).append(last), [
+  test.assert_eq_array(handshake.append(send).append(receive).append(last), [
     "noise: the message is 65536 bytes, the maximum is 65535",
     "accepted",
     "noise: the message is 65536 bytes, the maximum is 65535",
     "noise: the message is 65536 bytes, the maximum is 65535",
     "noise: the message is 65536 bytes, the maximum is 65535",
     "accepted",
-  ]);
+  ])
 }
 
 function test_rekey(): test.TestOutcome {
@@ -784,7 +784,7 @@ function test_rekey(): test.TestOutcome {
   let Ok((opened, _)) = tr2.rekey_recv().read_message(sealed2) else {
     return test.fail("read after rekey");
   };
-  return test.assert_eq_array([stale, hex.encode(opened)], ["noise: the message does not authenticate", hex.encode("after".as_bytes())]);
+  test.assert_eq_array([stale, hex.encode(opened)], ["noise: the message does not authenticate", hex.encode("after".as_bytes())])
 }
 
 function test_cipher_states(): test.TestOutcome {
@@ -798,7 +798,7 @@ function test_cipher_states(): test.TestOutcome {
   };
   let n = recv.nonce().to_string();
   let wrong_ad = refusal(recv.decrypt_with_ad([], sealed));
-  return test.assert_eq_array([wrong_ad, send.nonce().to_string(), n], ["noise: the message does not authenticate", "1", "0"]);
+  test.assert_eq_array([wrong_ad, send.nonce().to_string(), n], ["noise: the message does not authenticate", "1", "0"])
 }
 
 // XX gives each peer the static key of the other in the handshake.
@@ -833,11 +833,11 @@ function test_remote_static(): test.TestOutcome {
   let Ok((_, r)) = r.read_message(m3) else {
     return test.fail("r3");
   };
-  return test.assert_eq_array([before, learned, hex.encode(r.remote_static())], [
+  test.assert_eq_array([before, learned, hex.encode(r.remote_static())], [
     "",
     "31e0303fd6418d2f8c0e78b91f22e8caed0fbe48656dcf4767e4834f701b8f62",
     "6bc3822a2aa7f4e6981d6538692b3cdf3e6df9eea6ed269eb41d93c22757b75a",
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -852,5 +852,5 @@ function main(): i32 {
   r = r.it("rekey", test_rekey);
   r = r.it("cipher states with associated data", test_cipher_states);
   r = r.it("the remote static key of XX", test_remote_static);
-  return r.finish();
+  r.finish()
 }

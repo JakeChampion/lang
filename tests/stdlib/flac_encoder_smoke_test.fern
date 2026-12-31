@@ -28,7 +28,7 @@ function roundtrip(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -40,7 +40,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Push uneven chunks and compare the stream with one call of encode.
@@ -98,7 +98,7 @@ function writer_chunks(): test.TestOutcome {
   if unknown.len() > complete.len() {
     return test.fail("finish lost bytes");
   }
-  return test.pass();
+  test.pass()
 }
 
 function writer_errors(): test.TestOutcome {
@@ -132,7 +132,7 @@ function writer_errors(): test.TestOutcome {
   if let Err(pcm.Limit) = full.push(block, bytes) {} else {
     return test.fail("frame beyond the stream budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -140,5 +140,5 @@ function main(): i32 {
   runner = runner.it("fixed predictors, Rice partitions, stereo transforms, final short blocks, and MD5", roundtrip);
   runner = runner.it("a writer gives the bytes of encode for uneven chunks and keeps less than one block", writer_chunks);
   runner = runner.it("a writer refuses bad options, misaligned and out-of-range samples, and frames beyond its budget", writer_errors);
-  return runner.finish();
+  runner.finish()
 }

@@ -35,7 +35,7 @@ function pool_chunk(strings: string[], narrow: bool): u8[] {
   let start = 28 + offsets.len();
   let out = ntlm.put32(ntlm.put16(ntlm.put16([], 1), 28), (start + data.len()) as i64);
   out = ntlm.put32(ntlm.put32(ntlm.put32(out, strings.len() as i64), 0i64), if narrow { 256i64 } else { 0i64 });
-  return ntlm.put32(ntlm.put32(out, start as i64), 0i64).concat(offsets).concat(data);
+  ntlm.put32(ntlm.put32(out, start as i64), 0i64).concat(offsets).concat(data)
 }
 
 function start_tag(name: i32, attrs: Attr[]): u8[] {
@@ -48,7 +48,7 @@ function start_tag(name: i32, attrs: Attr[]): u8[] {
     out = ntlm.put32(out, if a.kind == 3 { a.data } else { NONE });
     out = ntlm.put32(ntlm.put16(out, 8).append(0u8).append(a.kind as u8), a.data);
   }
-  return out;
+  out
 }
 
 // The binary manifest of the package dev.fern.sample: version 2.5 with
@@ -67,11 +67,11 @@ pub function manifest(narrow: bool): u8[] {
   body = body.concat(start_tag(6, [Attr { name: 2, kind: 16, data: 30i64 }]));
   body = body.concat(start_tag(7, [Attr { name: 3, kind: 3, data: 10i64 }]));
   body = body.concat(start_tag(7, [Attr { name: 3, kind: 3, data: 11i64 }]));
-  return ntlm.put32(ntlm.put16(ntlm.put16([], 3), 8), (8 + body.len()) as i64).concat(body);
+  ntlm.put32(ntlm.put16(ntlm.put16([], 3), 8), (8 + body.len()) as i64).concat(body)
 }
 
 function sized(data: u8[]): u8[] {
-  return ntlm.put32([], data.len() as i64).concat(data);
+  ntlm.put32([], data.len() as i64).concat(data)
 }
 
 // The pair of a signing block for the scheme with the ID `scheme`, with
@@ -79,7 +79,7 @@ function sized(data: u8[]): u8[] {
 pub function sign_pair(scheme: i64, cert: u8[]): u8[] {
   let signed = sized([9u8, 9u8, 9u8]).concat(sized(sized(cert))).concat(sized([]));
   let value = sized(sized(sized(signed).concat(sized([])).concat(sized([]))));
-  return ntlm.put32(ntlm.put32(ntlm.put32([], (value.len() + 4) as i64), 0i64), scheme).concat(value);
+  ntlm.put32(ntlm.put32(ntlm.put32([], (value.len() + 4) as i64), 0i64), scheme).concat(value)
 }
 
 // The archive `apk` with a signing block of `pairs` before its central
@@ -90,7 +90,7 @@ pub function signed(apk: u8[], pairs: u8[]): u8[] {
   let size = ntlm.put32(ntlm.put32([], (pairs.len() + 24) as i64), 0i64);
   let block = size.concat(pairs).concat(size).concat("APK Sig Block 42".bytes());
   let tail = ntlm.part(apk, end, end + 16).concat(ntlm.put32([], (dir_at + block.len()) as i64)).concat(ntlm.part(apk, end + 20, apk.len()));
-  return ntlm.part(apk, 0, dir_at).concat(block).concat(ntlm.part(apk, dir_at, end)).concat(tail);
+  ntlm.part(apk, 0, dir_at).concat(block).concat(ntlm.part(apk, dir_at, end)).concat(tail)
 }
 
 // Writes the APK `name` in the folder `dir` of the phone. It is false
@@ -101,7 +101,7 @@ pub function write(dir: string, name: string): bool {
   let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
   let packed = pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
   let removed = remove_dir_all(parts);
-  return wrote && packed;
+  wrote && packed
 }
 
 // Writes a bundle to the file `name` of the folder `dir`: the APK of
@@ -116,5 +116,5 @@ pub function write_bundle(dir: string, name: string): bool {
     wrote = wrote && write_file(parts + "/" + part, part.repeat(300)).is_ok();
   }
   let items = names.map((n: string): smb.Entry => smb.Entry { name: n, dir: false, size: 0i64, modified: 0i64 }).append(smb.Entry { name: "Android", dir: true, size: 0i64, modified: 0i64 });
-  return wrote && pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
+  wrote && pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok()
 }

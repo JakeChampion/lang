@@ -36,7 +36,7 @@ pub function band(g: Granule, i: i32): i32 {
     return tables.G_SCF_LONG[g.row * 23 + i];
   }
   let short_index = i - g.long_bands + 9;
-  return if short_index < 40 { tables.G_SCF_SHORT[g.row * 40 + short_index] } else { 0 };
+  if short_index < 40 { tables.G_SCF_SHORT[g.row * 40 + short_index] } else { 0 }
 }
 
 function long_boundary(row: i32, count: i32): i32 {
@@ -46,7 +46,7 @@ function long_boundary(row: i32, count: i32): i32 {
       end += tables.G_SCF_LONG[row * 23 + i];
     }
   }
-  return end;
+  end
 }
 
 // Side information uses one bit cursor across version and block-type field variants.
@@ -149,7 +149,7 @@ pub function side_info(input: [u8], h: header.Header): Result[Side, pcm.AudioErr
   if b.bad || b.pos != b.limit {
     return Err(pcm.Header);
   }
-  return Ok(Side { begin: begin, granules: output });
+  Ok(Side { begin: begin, granules: output })
 }
 
 pub function zeros(n: i32): f32[] {
@@ -157,7 +157,7 @@ pub function zeros(n: i32): f32[] {
   for _ in 0..n {
     output = output.append(0.0f32);
   }
-  return output;
+  output
 }
 
 // An array of `n` zeros that reuses `values` when it has that length.
@@ -168,7 +168,7 @@ pub function cleared(own values: f32[], n: i32): f32[] {
   for i in 0..n {
     values = values.with(i, 0.0f32);
   }
-  return values;
+  values
 }
 
 pub function ldexp_q2(own value: f32, own exponent: i32): f32 {
@@ -263,7 +263,7 @@ pub function scales(input: [u8], b: bits.Bits, g: Granule, h: header.Header, own
   if b.bad {
     return Err(pcm.Truncated);
   }
-  return Ok(Scales { bits: b, scale: scale, positions: positions });
+  Ok(Scales { bits: b, scale: scale, positions: positions })
 }
 
 function pow43(own x: i32): f32 {
@@ -277,7 +277,7 @@ function pow43(own x: i32): f32 {
   }
   let sign = 2 * x & 64;
   let frac = ((x & 63) - sign) as f32 / (((x & ~63) + sign) as f32);
-  return tables.G_POW43[16 + (x + sign >> 6)] * (1.0f32 + frac * (4.0f32 / 3.0f32 + frac * (2.0f32 / 9.0f32))) * mult;
+  tables.G_POW43[16 + (x + sign >> 6)] * (1.0f32 + frac * (4.0f32 / 3.0f32 + frac * (2.0f32 / 9.0f32))) * mult
 }
 
 // Huffman traversal shares bit, band, and output cursors across variable-length symbols.
@@ -369,7 +369,7 @@ pub function huffman(input: [u8], own b: bits.Bits, g: Granule, scale: [f32], en
       return Err(pcm.Header);
     }
   }
-  return Ok((bits.Bits { ...b, pos: end }, output));
+  Ok((bits.Bits { ...b, pos: end }, output))
 }
 
 // Intensity and mid-side reconstruction share the spectral band traversal.
@@ -446,7 +446,7 @@ pub function stereo(own samples: f32[], own positions: i32[], g: Granule, right:
     }
     at += n;
   }
-  return (samples, positions);
+  (samples, positions)
 }
 
 pub function reorder(own samples: f32[], base: i32, g: Granule, first_band: i32): f32[] {
@@ -464,6 +464,6 @@ pub function reorder(own samples: f32[], base: i32, g: Granule, first_band: i32)
   for k in 0..scratch.len() {
     samples = samples.with(base + k, scratch[k]);
   }
-  return samples;
+  samples
 }
 ```

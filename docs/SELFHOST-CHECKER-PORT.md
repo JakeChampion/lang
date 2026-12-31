@@ -123,8 +123,8 @@ same code(s) the Go checker does — restricted to
 - **Slice 8 (done): non-boolean condition** (E008). `stmts_assign_diags`
   now also checks each `if` / `while` condition's type and emits E008 when
   it isn't boolean (using the same `type_eq` against `bool` the checker
-  uses). (Note: the self-host accepts `bool` as well as `bool` as a
-  type name; the Go checker only accepts `bool` — a separate, minor
+  uses). (Note: the self-host accepted `bool` as well as `boolean` as a
+  type name; the Go checker only accepted `boolean` — a separate, minor
   leniency, not one of the ported codes.)
 - **Slice 9 (done): break / continue outside a loop** (E011). `loop_diags`
   walks statements tracking an `in_loop` flag (set true in `while` / `for`
@@ -655,7 +655,7 @@ same code(s) the Go checker does — restricted to
   code, position, and message. Gated by new corpus (`missing-return`,
   `missing-return-one-armed-if`, `return-while-true-ok`,
   `return-if-else-ok`) and `check-position-missing-return`. (Corpus uses
-  `bool`, not the self-host-only `bool` alias, so the Go side doesn't
+  `boolean`, not the `bool` alias that only the self-host had, so the Go side doesn't
   add a stray E008.)
 - **Slice 55 (done): E021 — method receiver references an unknown type.**
   The first slice of the broad E021 family. The self-host grammar now

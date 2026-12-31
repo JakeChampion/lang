@@ -39,18 +39,18 @@ pub function marks(mod: ast.Module): ast.FuncMark[] {
       out = out.append(m);
     }
   }
-  return out;
+  out
 }
 
 // The exception slots of the arm64 vector table that a handler can take, for
 // the current exception level with SP_ELx.
 pub function arm64_slots(): string[] {
-  return ["sync", "irq", "fiq", "serror"];
+  ["sync", "irq", "fiq", "serror"]
 }
 
 // The x86-64 exceptions by their mnemonic, at vectors 0 to 21.
 function x86_exceptions(): string[] {
-  return ["de", "db", "nmi", "bp", "of", "br", "ud", "nm", "df", "", "ts", "np", "ss", "gp", "pf", "", "mf", "ac", "mc", "xm", "ve", "cp"];
+  ["de", "db", "nmi", "bp", "of", "br", "ud", "nm", "df", "", "ts", "np", "ss", "gp", "pf", "", "mf", "ac", "mc", "xm", "ve", "cp"]
 }
 
 // The IDT vector of an x86-64 slot: an exception mnemonic such as "bp", or a
@@ -72,24 +72,24 @@ pub function x86_vector(slot: string): i32 {
   if n < 32 || n > 255 {
     return -1;
   }
-  return n;
+  n
 }
 
 // The CPU pushes an error code for these x86-64 exceptions, and the trampoline
 // drops it before iretq.
 pub function x86_error_code(vector: i32): bool {
-  return vector == 8 || vector >= 10 && vector <= 14 || vector == 17 || vector == 21;
+  vector == 8 || vector >= 10 && vector <= 14 || vector == 17 || vector == 21
 }
 
 function slot_of(target: string, slot: string): bool {
   if target == "arm64-kernel" {
     return util.has_str(arm64_slots(), slot);
   }
-  return x86_vector(slot) >= 0;
+  x86_vector(slot) >= 0
 }
 
 function handler_text(m: ast.FuncMark): string {
-  return "`@interrupt` function \"" + util.mangled_name(m.func_name) + "\" ";
+  "`@interrupt` function \"" + util.mangled_name(m.func_name) + "\" "
 }
 
 // E103: a handler takes no parameters and returns void, and each slot has at
@@ -108,7 +108,7 @@ pub function interrupt_diags(mod: ast.Module): util.Diag[] {
     seen = seen.append(m.arg);
     out = util.append_diags(out, interrupt_shape(mod, m, what, module));
   }
-  return out;
+  out
 }
 
 // E103: only a kernel target has a vector table, and the slot must be one of
@@ -124,7 +124,7 @@ pub function interrupt_target_diags(mod: ast.Module, target: string): util.Diag[
       out = out.append(util.violation_diag("E103", handler_text(m) + "takes the slot \"" + m.arg + "\", which -target " + target + " does not have", module, m.line, m.col));
     }
   }
-  return out;
+  out
 }
 
 // E104: the hook takes no parameters and returns void, and a program has at
@@ -146,7 +146,7 @@ pub function early_diags(mod: ast.Module): util.Diag[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // E104: only a kernel target has a reset entry to call the hook.
@@ -158,7 +158,7 @@ pub function early_target_diags(mod: ast.Module, target: string): util.Diag[] {
   for m in parser.marked(mod, "early") {
     out = out.append(util.violation_diag("E104", early_text(m) + "needs a reset entry, and only -target arm64-kernel and -target x86-64-kernel have one", util.mangled_module(m.func_name), m.line, m.col));
   }
-  return out;
+  out
 }
 
 // E105: the entry takes one usize, the context id of the start, and returns
@@ -180,7 +180,7 @@ pub function secondary_diags(mod: ast.Module): util.Diag[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // E105: only -target arm64-kernel starts a second core.
@@ -192,27 +192,27 @@ pub function secondary_target_diags(mod: ast.Module, target: string): util.Diag[
   for m in parser.marked(mod, "secondary") {
     out = out.append(util.violation_diag("E105", secondary_text(m) + "needs the secondary entry of -target arm64-kernel", util.mangled_module(m.func_name), m.line, m.col));
   }
-  return out;
+  out
 }
 
 function secondary_text(m: ast.FuncMark): string {
-  return "`@secondary` function \"" + util.mangled_name(m.func_name) + "\" ";
+  "`@secondary` function \"" + util.mangled_name(m.func_name) + "\" "
 }
 
 function early_text(m: ast.FuncMark): string {
-  return "`@early` function \"" + util.mangled_name(m.func_name) + "\" ";
+  "`@early` function \"" + util.mangled_name(m.func_name) + "\" "
 }
 
 // Whether the mark is this function's: a method may share a name with a
 // marked free function, so the mark's position decides.
 function marks_function(fd: ast.FuncDecl, m: ast.FuncMark): bool {
-  return fd.name == m.func_name && fd.line == m.line && fd.col == m.col;
+  fd.name == m.func_name && fd.line == m.line && fd.col == m.col
 }
 
 // `fd` has a mark of the `@norc` rule. Such a function touches no heap, so
 // another thread can call it while the lock of the heap is held.
 pub function marked(mod: ast.Module, fd: ast.FuncDecl): bool {
-  return marked_by(marks(mod), fd);
+  marked_by(marks(mod), fd)
 }
 
 function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
@@ -221,7 +221,7 @@ function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function interrupt_shape(mod: ast.Module, m: ast.FuncMark, what: string, module: string): util.Diag[] {
@@ -231,7 +231,7 @@ function interrupt_shape(mod: ast.Module, m: ast.FuncMark, what: string, module:
       out = out.append(util.violation_diag("E103", what + "must take no parameters and return ()", module, m.line, m.col));
     }
   }
-  return out;
+  out
 }
 
 // The most scalars that a function returns in registers.
@@ -243,19 +243,19 @@ pub function scalar_tuple(ty: string): bool {
     return false;
   }
   let parts = ty.remove_prefix("(").remove_suffix(")").split(", ");
-  return parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all((part: string): bool => typeinfo.is_scalar_type_name(part));
+  parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all((part: string): bool => typeinfo.is_scalar_type_name(part))
 }
 
 // The intrinsics that a `@norc` function may call. Each takes and returns
 // scalars and touches no heap box.
 pub function intrinsics(): string[] {
-  return [
+  [
     "__load_u8", "__load_i32", "__load_i64", "__load_ptr", "__store_u8", "__store_i32", "__store_i64", "__store_ptr",
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64", "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64", "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64",
     "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64", "__mulhi_u64",
     "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits", "__abs_f64", "__sqrt_f64", "__floor_f64", "__ceil_f64", "__round_f64", "__trunc_f64", "__fma_f64", "__fma_f32",
-  ];
+  ]
 }
 
 // The functions whose bodies the rule reads: `out[k]` is true when the
@@ -266,7 +266,7 @@ pub function read(mod: ast.Module): bool[] {
   for fd in mod.funcs {
     out = out.append(marked_by(rule, fd));
   }
-  return out;
+  out
 }
 
 // Each function of `read(mod)` is annotated, so each identifier and call in
@@ -305,12 +305,12 @@ pub function diags(mod: ast.Module): util.Diag[] {
       }
     }
   }
-  return recursion_diags(bodies, out);
+  recursion_diags(bodies, out)
 }
 
 // The key of `fd` in the calls that a body makes.
 function function_key(fd: ast.FuncDecl): string {
-  return if fd.receiver_name.len() > 0 { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
+  if fd.receiver_name.len() > 0 { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name }
 }
 
 function tuple_functions(mod: ast.Module, rule: ast.FuncMark[]): string[] {
@@ -320,7 +320,7 @@ function tuple_functions(mod: ast.Module, rule: ast.FuncMark[]): string[] {
       out = out.append(function_key(fd));
     }
   }
-  return out;
+  out
 }
 
 struct Body { mark: ast.FuncMark, key: string, calls: string[] }
@@ -334,7 +334,7 @@ function reached(bodies: Body[], from: i32): i32[] {
       out = called_places(bodies, out[read], out);
     }
   }
-  return out;
+  out
 }
 
 function called_places(bodies: Body[], from: i32, own out: i32[]): own i32[] {
@@ -343,7 +343,7 @@ function called_places(bodies: Body[], from: i32, own out: i32[]): own i32[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 // E103: a handler that reaches a recursion has no bound for the stack that it
@@ -365,15 +365,15 @@ function recursion_diags(bodies: Body[], own out: util.Diag[]): util.Diag[] {
       out = out.append(util.violation_diag("E103", handler_text(m) + "reaches \"" + util.mangled_name(bodies[first].mark.func_name) + "\", which can call itself again before it returns, so the handler has no bound for its stack", util.mangled_module(m.func_name), m.line, m.col));
     }
   }
-  return out;
+  out
 }
 
 function earlier(a: ast.FuncMark, b: ast.FuncMark): bool {
-  return a.line < b.line || a.line == b.line && a.col < b.col;
+  a.line < b.line || a.line == b.line && a.col < b.col
 }
 
 function method_key(receiver: string, name: string): string {
-  return receiver + "." + name;
+  receiver + "." + name
 }
 
 // The type of the receiver of a method call. A number carries no type.
@@ -381,7 +381,7 @@ function receiver_type(e: ast.Expr): string {
   if let ast.ExprNumber(n) = e {
     return typeinfer.number_type_name(n);
   }
-  return ast.expr_ty(e);
+  ast.expr_ty(e)
 }
 
 // The key of each method of a scalar that has a mark of the rule. Two
@@ -401,7 +401,7 @@ function scalar_methods(mod: ast.Module, rule: ast.FuncMark[]): string[] {
       }
     }
   }
-  return with_mark.filter((key: string): bool => !util.has_str(no_mark, key));
+  with_mark.filter((key: string): bool => !util.has_str(no_mark, key))
 }
 
 // The mark of a body that the build gave a direct C import, whose call to C
@@ -420,11 +420,11 @@ pub function direct_c_import(fd: ast.FuncDecl): bool {
       return false;
     }
   }
-  return fd.ret_type == "()" || fd.ret_type == "" || typeinfo.is_scalar_type_name(fd.ret_type);
+  fd.ret_type == "()" || fd.ret_type == "" || typeinfo.is_scalar_type_name(fd.ret_type)
 }
 
 function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Found {
-  return Found { ...out, diags: out.diags.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col)) };
+  Found { ...out, diags: out.diags.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col)) }
 }
 
 function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Found): own Found {
@@ -441,14 +441,14 @@ function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Fou
   if fd.ret_type != "()" && !typeinfo.is_scalar_type_name(fd.ret_type) && !scalar_tuple(fd.ret_type) {
     out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
-  return check_block(fd.body, cx, out);
+  check_block(fd.body, cx, out)
 }
 
 function check_block(body: ast.Stmt[], cx: Ctx, own out: Found): own Found {
   for s in body {
     out = check_stmt(s, cx, out);
   }
-  return out;
+  out
 }
 
 function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
@@ -520,7 +520,7 @@ function check_for(f: ast.StmtFor, cx: Ctx, own out: Found): own Found {
     out = check_expr(c.args[0], cx, out);
     out = check_expr(c.args[1], cx, out);
   }
-  return check_block(f.body, cx, out);
+  check_block(f.body, cx, out)
 }
 
 // A `match` whose arms are literals and `_` is a chain of compares.
@@ -544,7 +544,7 @@ function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
     }
     out = check_block(arm.body, cx, out);
   }
-  return out;
+  out
 }
 
 function stmt_line(s: ast.Stmt): i32 {
@@ -607,7 +607,7 @@ function constant_table(e: ast.Expr, cx: Ctx): bool {
   if let ast.ExprIdent(id) = e {
     return util.has_str(cx.tables, id.name);
   }
-  return false;
+  false
 }
 
 // `e` stands where the results of a function are taken apart, passed on or
@@ -616,7 +616,7 @@ function check_results(e: ast.Expr, cx: Ctx, own out: Found): own Found {
   if let ast.ExprCall(c) = e {
     return check_call(c, cx, out);
   }
-  return check_expr(e, cx, out);
+  check_expr(e, cx, out)
 }
 
 function called_key(c: ast.ExprCall): string {
@@ -626,14 +626,14 @@ function called_key(c: ast.ExprCall): string {
   if let ast.ExprFieldAccess(fa) = c.callee {
     return method_key(receiver_type(fa.obj), fa.field);
   }
-  return "";
+  ""
 }
 
 function result_name(c: ast.ExprCall): string {
   if let ast.ExprFieldAccess(fa) = c.callee {
     return fa.field;
   }
-  return util.mangled_name(called_key(c));
+  util.mangled_name(called_key(c))
 }
 
 // The body of an `if` that gives a value. The parser makes such an `if` a
@@ -646,7 +646,7 @@ function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
       return Some(lm.body);
     }
   }
-  return None;
+  None
 }
 
 function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
@@ -674,14 +674,14 @@ function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
       return bad(cx, "may not call a function value", c.line, c.col, out);
     }
   }
-  return check_args(c, cx, out);
+  check_args(c, cx, out)
 }
 
 function check_args(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
   for i in register_args(c)..c.args.len() {
     out = check_expr(c.args[i], cx, out);
   }
-  return out;
+  out
 }
 
 // `fa` names a derived function of a struct, as in `Voice.c_load_pitch(v)`.
@@ -689,7 +689,7 @@ function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): bool {
   if let ast.ExprIdent(id) = fa.obj {
     return id.ty.len() == 0 && util.has_str(cx.layouts, method_key(id.name, fa.field));
   }
-  return false;
+  false
 }
 
 // The register of a system-register intrinsic is a literal that the
@@ -700,7 +700,7 @@ function register_args(c: ast.ExprCall): i32 {
       return 1;
     }
   }
-  return 0;
+  0
 }
 
 function form(e: ast.Expr): string {

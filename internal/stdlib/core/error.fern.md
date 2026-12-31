@@ -74,7 +74,7 @@ pub function (e: IoError) message(): string {
 }
 
 pub function (e: IoError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -113,7 +113,7 @@ pub function (f: StreamFault) message(): string {
 }
 
 pub function (f: StreamFault) to_string(): string {
-  return f.message();
+  f.message()
 }
 
 impl Error for StreamFault {}

@@ -7,7 +7,7 @@ function pow2(n: i32): f64 {
   if n < -1022 {
     return f64_from_bits(1 << (n + 1074) as i64);
   }
-  return f64_from_bits((n + 1023) as i64 << 52);
+  f64_from_bits((n + 1023) as i64 << 52)
 }
 
 function test_log2_powers(): test.TestOutcome {
@@ -17,7 +17,7 @@ function test_log2_powers(): test.TestOutcome {
       return test.fail("log2 of 2^" + n.to_string() + ": got " + got.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_log10_powers(): test.TestOutcome {
@@ -31,7 +31,7 @@ function test_log10_powers(): test.TestOutcome {
     }
     p *= 10.0;
   }
-  return test.pass();
+  test.pass()
 }
 
 // The results of the C library for values with no exact result.
@@ -43,7 +43,7 @@ function test_log2_values(): test.TestOutcome {
       return test.fail("log2 of " + x.to_string() + ": got " + x.log2().to_string() + ", want " + want.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_log10_values(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_log10_values(): test.TestOutcome {
       return test.fail("log10 of " + x.to_string() + ": got " + x.log10().to_string() + ", want " + want.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_special(): test.TestOutcome {
@@ -71,7 +71,7 @@ function test_special(): test.TestOutcome {
   if a == a || b == b || c == c {
     return test.fail("the log of a negative number or of NaN is not NaN");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_f32(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_f32(): test.TestOutcome {
   if (10000.0 as f32).log10() as f64 != 4.0 {
     return test.fail("log10 f32");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -92,5 +92,5 @@ function main(): i32 {
   r = r.it("log10 values", test_log10_values);
   r = r.it("zero, infinity, negative and NaN", test_special);
   r = r.it("f32", test_f32);
-  return r.finish();
+  r.finish()
 }

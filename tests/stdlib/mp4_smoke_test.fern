@@ -20,11 +20,11 @@ function independent(): test.TestOutcome {
   let Ok(value) = mp4.decode_track(input, index, 0, mp4.default_limits()) else {
     return test.fail("M4A decode");
   };
-  return test.assert_true(value.sample_rate == v.rate && value.channels == v.channels && value.frames == v.frames as i64 && value.samples.len() == v.frames * v.channels && ref.compare(value.samples, value.samples.len(), expected, 0));
+  test.assert_true(value.sample_rate == v.rate && value.channels == v.channels && value.frames == v.frames as i64 && value.samples.len() == v.frames * v.channels && ref.compare(value.samples, value.samples.len(), expected, 0))
 }
 
 function main(): i32 {
   let runner = test.new("Independent M4A interpreter smoke");
   runner = runner.it("sample tables and every trimmed sample against FFmpeg", independent);
-  return runner.finish();
+  runner.finish()
 }

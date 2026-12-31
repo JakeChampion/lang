@@ -206,6 +206,6 @@ pub function send(ring: usize, word: i64): bool {
     return false;
   }
   signal(ring);
-  return true;
+  true
 }
 ```

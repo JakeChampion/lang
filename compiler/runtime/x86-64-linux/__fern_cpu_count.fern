@@ -24,5 +24,5 @@ function __fern_cpu_count(): i32 {
     k += 1;
   }
   let buf_own = __raw_string(buf, 128);
-  return total;
+  total
 }

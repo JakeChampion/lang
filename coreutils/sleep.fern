@@ -16,7 +16,7 @@ function help_text(): string {
   out += "\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -45,5 +45,5 @@ pub function main(): i32 {
     gnu.try_help(1);
   }
   duration.sleep_seconds(f, total);
-  return 0;
+  0
 }

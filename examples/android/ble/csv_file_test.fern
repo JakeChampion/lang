@@ -12,14 +12,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ride(): session.Log {
   let l = session.new(1798797600000);
   l = session.add(l, session.Sample { time: 0, heart_rate: Some(120), cadence: Some(85), speed: Some(8333), distance: Some(0), temperature: Some(2090) });
   l = session.add(l, session.Sample { time: 1000, heart_rate: Some(122), cadence: None, speed: Some(8400), distance: Some(840), temperature: Some(-350) });
-  return session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None });
+  session.add(l, session.Sample { time: 2500, heart_rate: None, cadence: Some(88), speed: None, distance: Some(2100), temperature: None })
 }
 
 function test_file(): test.TestOutcome {
@@ -30,14 +30,14 @@ function test_file(): test.TestOutcome {
     "2027-01-01T10:00:02Z,2.500,,88,,21.00,",
     "",
   ];
-  return all_of([
+  all_of([
     test.assert_eq(csv_file.encode(ride()), want.join("\r\n")),
     test.assert_eq(csv_file.encode(session.new(0)), want[0] + "\r\n"),
-  ]);
+  ])
 }
 
 function test_decimal(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(csv_file.decimal(0, 3), "0.000"),
     test.assert_eq(csv_file.decimal(5, 3), "0.005"),
     test.assert_eq(csv_file.decimal(-5, 2), "-0.05"),
@@ -45,7 +45,7 @@ function test_decimal(): test.TestOutcome {
     test.assert_eq(csv_file.decimal(65534, 3), "65.534"),
     test.assert_eq(csv_file.decimal(4294967294, 2), "42949672.94"),
     test.assert_eq(csv_file.decimal(4294967295, 3), "4294967.295"),
-  ]);
+  ])
 }
 
 // The time of a record is the start of the session and the time of the
@@ -57,7 +57,7 @@ function test_time(): test.TestOutcome {
   l = session.add(l, session.sample(400));
   l = session.add(l, session.sample(86400400));
   let want = ["2027-01-01T23:59:59Z,0.000,,,,,", "2027-01-01T23:59:59Z,0.399,,,,,", "2027-01-02T00:00:00Z,0.400,,,,,", "2027-01-03T00:00:00Z,86400.400,,,,,", ""];
-  return test.assert_eq(csv_file.encode(l), csv.join(csv_file.HEADER) + "\r\n" + want.join("\r\n"));
+  test.assert_eq(csv_file.encode(l), csv.join(csv_file.HEADER) + "\r\n" + want.join("\r\n"))
 }
 
 // A CSV reader gives one record of seven fields for each row.
@@ -74,7 +74,7 @@ function test_reads_back(): test.TestOutcome {
       return test.fail(f"a record has {record.len()} fields");
     }
   }
-  return test.assert_eq(f"{records.len()} " + records[0].join("|") + " " + records[3600].join("|"), "3601 time|elapsed_s|heart_rate_bpm|cadence_rpm|speed_m_s|distance_m|temperature_c 1970-01-01T00:59:59Z|3599.000|179||3.599||");
+  test.assert_eq(f"{records.len()} " + records[0].join("|") + " " + records[3600].join("|"), "3601 time|elapsed_s|heart_rate_bpm|cadence_rpm|speed_m_s|distance_m|temperature_c 1970-01-01T00:59:59Z|3599.000|179||3.599||")
 }
 
 function main(): i32 {
@@ -83,5 +83,5 @@ function main(): i32 {
   r = r.it("a number has its decimal places", test_decimal);
   r = r.it("the time of a record is the time of the row", test_time);
   r = r.it("a CSV reader reads the file", test_reads_back);
-  return r.finish();
+  r.finish()
 }

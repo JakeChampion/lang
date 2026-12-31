@@ -11,5 +11,5 @@ function __fern_mount_devno(buf: usize, a: i32, b: i32): i64 {
     minor = minor * (10 as i64) + (__raw_load8(buf, i) - 48) as i64;
     i += 1;
   }
-  return minor & 255 as i64 | major << 8 as i64 | (minor & (-256) as i64) << 12 as i64;
+  minor & 255 as i64 | major << 8 as i64 | (minor & (-256) as i64) << 12 as i64
 }

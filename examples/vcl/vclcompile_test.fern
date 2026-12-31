@@ -6,40 +6,40 @@ import "./parser";
 import "./compile";
 
 function program(body: string): string {
-  return f"vcl 4.1;\nbackend origin {{ .host = \"127.0.0.1\"; }}\n{body}\n";
+  f"vcl 4.1;\nbackend origin {{ .host = \"127.0.0.1\"; }}\n{body}\n"
 }
 
 function gen(body: string): string {
   let decls = parser.parse(program(body)).decls;
-  return match compile.compile(decls, "./") { Ok(code) => code, Err(m) => "ERR:" + m };
+  match compile.compile(decls, "./") { Ok(code) => code, Err(m) => "ERR:" + m }
 }
 
 function gen_recv(stmts: string): string {
-  return gen(f"sub vcl_recv {{ {stmts} }}");
+  gen(f"sub vcl_recv {{ {stmts} }}")
 }
 
 function test_scalar_read_is_a_field_access(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = req.url; return (hash);"), "VString(t.req.url)");
+  test.assert_contains(gen_recv("set req.http.X = req.url; return (hash);"), "VString(t.req.url)")
 }
 
 function test_header_read_is_a_map_get(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = req.http.Host; return (hash);"), "t.req.headers.get(\"Host\")");
+  test.assert_contains(gen_recv("set req.http.X = req.http.Host; return (hash);"), "t.req.headers.get(\"Host\")")
 }
 
 function test_header_write_rebuilds_the_message(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = \"1\"; return (hash);"), "t.req.headers.set(\"X\", value.to_str(");
+  test.assert_contains(gen_recv("set req.http.X = \"1\"; return (hash);"), "t.req.headers.set(\"X\", value.to_str(")
 }
 
 function test_scalar_write_rebuilds_the_message(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.url = \"/z\"; return (hash);"), "runtime.Msg { ...t.req, url: value.to_str(");
+  test.assert_contains(gen_recv("set req.url = \"/z\"; return (hash);"), "runtime.Msg { ...t.req, url: value.to_str(")
 }
 
 function test_duration_write_targets_the_scalar(): test.TestOutcome {
-  return test.assert_contains(gen("sub vcl_backend_response { set beresp.ttl = 1h; return (deliver); }"), "runtime.Txn { ...t, beresp_ttl: vars.as_secs(");
+  test.assert_contains(gen("sub vcl_backend_response { set beresp.ttl = 1h; return (deliver); }"), "runtime.Txn { ...t, beresp_ttl: vars.as_secs(")
 }
 
 function test_unset_compiles_to_a_header_removal(): test.TestOutcome {
-  return test.assert_contains(gen_recv("unset req.http.Cookie; return (hash);"), "t.req.headers.unset(\"Cookie\")");
+  test.assert_contains(gen_recv("unset req.http.Cookie; return (hash);"), "t.req.headers.unset(\"Cookie\")")
 }
 
 function test_no_runtime_variable_lookup_remains(): test.TestOutcome {
@@ -50,20 +50,20 @@ function test_no_runtime_variable_lookup_remains(): test.TestOutcome {
   if out.contains("vars.assign") {
     return test.fail("generated code still dispatches writes by name");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_duration_literal_is_folded(): test.TestOutcome {
-  return test.assert_contains(gen("sub vcl_backend_response { set beresp.ttl = 1h; return (deliver); }"), "VDuration(3600");
+  test.assert_contains(gen("sub vcl_backend_response { set beresp.ttl = 1h; return (deliver); }"), "VDuration(3600")
 }
 
 function test_byte_literal_is_folded(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = \"\" + 256KB; return (hash);"), "VBytes(262144)");
+  test.assert_contains(gen_recv("set req.http.X = \"\" + 256KB; return (hash);"), "VBytes(262144)")
 }
 
 function test_acl_masks_are_folded(): test.TestOutcome {
   let out = gen("acl a { \"192.0.2.0\"/24; }\nsub vcl_recv { return (hash); }");
-  return test.assert_contains(out, "(ip & 4294967040) == 3221225984");
+  test.assert_contains(out, "(ip & 4294967040) == 3221225984")
 }
 
 function test_acl_keeps_longest_prefix_wins(): test.TestOutcome {
@@ -74,7 +74,7 @@ function test_acl_keeps_longest_prefix_wins(): test.TestOutcome {
   if !out.contains("32 > best") {
     return test.fail("missing the /32 specificity test");
   }
-  return test.assert_contains(out, "neg = true;");
+  test.assert_contains(out, "neg = true;")
 }
 
 function test_and_short_circuits_via_a_branch(): test.TestOutcome {
@@ -88,16 +88,16 @@ function test_and_short_circuits_via_a_branch(): test.TestOutcome {
   if call < gate {
     return test.fail("the right operand is evaluated before the gate");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_if_compiles_to_a_native_if(): test.TestOutcome {
-  return test.assert_contains(gen_recv("if (req.url == \"/a\") { return (pass); } return (hash);"), "if (value.to_bool(");
+  test.assert_contains(gen_recv("if (req.url == \"/a\") { return (pass); } return (hash);"), "if (value.to_bool(")
 }
 
 function test_elseif_chain_nests(): test.TestOutcome {
   let out = gen_recv("if (req.url == \"/a\") { return (pass); } elseif (req.url == \"/b\") { return (pipe); } return (hash);");
-  return test.assert_contains(out, "} else {");
+  test.assert_contains(out, "} else {")
 }
 
 function test_arithmetic_is_error_checked(): test.TestOutcome {
@@ -105,7 +105,7 @@ function test_arithmetic_is_error_checked(): test.TestOutcome {
   if !out.contains("value.arith(\"+\"") {
     return test.fail("expected a checked arith call");
   }
-  return test.assert_contains(out, "return eval.failed(t, m);");
+  test.assert_contains(out, "return eval.failed(t, m);")
 }
 
 function test_each_sub_becomes_a_function(): test.TestOutcome {
@@ -113,7 +113,7 @@ function test_each_sub_becomes_a_function(): test.TestOutcome {
   if !out.contains("function sub_vcl_recv(t0: runtime.Txn): eval.ExecOut {") {
     return test.fail("missing vcl_recv function");
   }
-  return test.assert_contains(out, "function sub_helper(t0: runtime.Txn): eval.ExecOut {");
+  test.assert_contains(out, "function sub_helper(t0: runtime.Txn): eval.ExecOut {")
 }
 
 function test_dispatcher_is_generated(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_dispatcher_is_generated(): test.TestOutcome {
   if !out.contains("function run_sub(name: string, t: runtime.Txn): eval.ExecOut {") {
     return test.fail("missing dispatcher");
   }
-  return test.assert_contains(out, "if (name == \"vcl_recv\") {");
+  test.assert_contains(out, "if (name == \"vcl_recv\") {")
 }
 
 function test_state_machine_is_shared_not_generated(): test.TestOutcome {
@@ -129,17 +129,17 @@ function test_state_machine_is_shared_not_generated(): test.TestOutcome {
   if out.contains("function builtin_recv") {
     return test.fail("the state machine was regenerated into the policy");
   }
-  return test.assert_contains(out, "machine.Driver { run_sub: run_sub");
+  test.assert_contains(out, "machine.Driver { run_sub: run_sub")
 }
 
 function test_backends_are_resolved_at_compile_time(): test.TestOutcome {
-  return test.assert_contains(gen_recv("return (hash);"), "machine.Backend { name: \"origin\", host: \"127.0.0.1\", port: 80 }");
+  test.assert_contains(gen_recv("return (hash);"), "machine.Backend { name: \"origin\", host: \"127.0.0.1\", port: 80 }")
 }
 
 function test_backend_port_is_carried_through(): test.TestOutcome {
   let src = "vcl 4.1;\nbackend origin { .host = \"10.0.0.9\"; .port = \"8080\"; }\n" + "sub vcl_recv { return (hash); }\n";
   let decls = parser.parse(src).decls;
-  return match compile.compile(decls, "./") { Err(m) => test.fail(m), Ok(code) => test.assert_contains(code, "host: \"10.0.0.9\", port: 8080") };
+  match compile.compile(decls, "./") { Err(m) => test.fail(m), Ok(code) => test.assert_contains(code, "host: \"10.0.0.9\", port: 8080") }
 }
 
 function test_call_handles_a_bare_return(): test.TestOutcome {
@@ -147,28 +147,28 @@ function test_call_handles_a_bare_return(): test.TestOutcome {
   if !out.contains("sub_early(t)") {
     return test.fail("missing the call");
   }
-  return test.assert_contains(out, ".name != \"none\"");
+  test.assert_contains(out, ".name != \"none\"")
 }
 
 function test_import_prefix_is_configurable(): test.TestOutcome {
   let decls = parser.parse(program("sub vcl_recv { return (hash); }")).decls;
-  return match compile.compile(decls, "../vcl/") { Err(m) => test.fail(m), Ok(code) => test.assert_contains(code, "import \"../vcl/runtime\";") };
+  match compile.compile(decls, "../vcl/") { Err(m) => test.fail(m), Ok(code) => test.assert_contains(code, "import \"../vcl/runtime\";") }
 }
 
 function test_new_is_refused(): test.TestOutcome {
-  return test.assert_contains(gen("sub vcl_init { new d = directors.round_robin(); }"), "ERR:in sub vcl_init: 'new d' needs VMOD objects");
+  test.assert_contains(gen("sub vcl_init { new d = directors.round_robin(); }"), "ERR:in sub vcl_init: 'new d' needs VMOD objects")
 }
 
 function test_inline_c_is_refused(): test.TestOutcome {
-  return test.assert_contains(gen_recv("C{ VRT_synth(ctx); }C return (hash);"), "ERR:in sub vcl_recv: inline C cannot be compiled");
+  test.assert_contains(gen_recv("C{ VRT_synth(ctx); }C return (hash);"), "ERR:in sub vcl_recv: inline C cannot be compiled")
 }
 
 function test_unknown_name_is_refused(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = nosuch; return (hash);"), "ERR:in sub vcl_recv: unknown name 'nosuch'");
+  test.assert_contains(gen_recv("set req.http.X = nosuch; return (hash);"), "ERR:in sub vcl_recv: unknown name 'nosuch'")
 }
 
 function test_string_literals_are_escaped(): test.TestOutcome {
-  return test.assert_contains(gen_recv("set req.http.X = {\"has \" quote\"}; return (hash);"), "\\\" quote");
+  test.assert_contains(gen_recv("set req.http.X = {\"has \" quote\"}; return (hash);"), "\\\" quote")
 }
 
 function main(): i32 {
@@ -199,5 +199,5 @@ function main(): i32 {
   r = r.it("inline c is refused", test_inline_c_is_refused);
   r = r.it("unknown name is refused", test_unknown_name_is_refused);
   r = r.it("string literals are escaped", test_string_literals_are_escaped);
-  return r.finish();
+  r.finish()
 }

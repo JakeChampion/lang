@@ -4,5 +4,5 @@ function __fern_proc_waitpid_status(pid: i32): i32 {
   if rc < 0 {
     return rc;
   }
-  return __load_i32(st);
+  __load_i32(st)
 }

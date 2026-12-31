@@ -10,7 +10,7 @@ function valid_suffix(c: i32, wide: bool): bool {
   if wide {
     return c == 107 || c == 75 || c == 109 || c == 77 || c == 71 || c == 84 || c == 80 || c == 69 || c == 90 || c == 89 || c == 82 || c == 81;
   }
-  return c == 101 || c == 69 || c == 103 || c == 71 || c == 107 || c == 75 || c == 109 || c == 77 || c == 112 || c == 80 || c == 116 || c == 84 || c == 121 || c == 89 || c == 122 || c == 90;
+  c == 101 || c == 69 || c == 103 || c == 71 || c == 107 || c == 75 || c == 109 || c == 77 || c == 112 || c == 80 || c == 116 || c == 84 || c == 121 || c == 89 || c == 122 || c == 90
 }
 
 function suffix_power(c: i32): i32 {
@@ -44,7 +44,7 @@ function suffix_power(c: i32): i32 {
   if c == 81 {
     return 10;
   }
-  return 0;
+  0
 }
 
 function power_letter(p: i32, base: u64): string {
@@ -75,25 +75,25 @@ function power_letter(p: i32, base: u64): string {
   if p == 7 {
     return "Z";
   }
-  return "Y";
+  "Y"
 }
 
 pub struct Num { value: u64, neg: bool, base: u64, with_b: bool, show_suffix: bool, grouping: bool, human: u64, status: i32 }
 
 pub function size_ok(): i32 {
-  return 0;
+  0
 }
 
 function size_invalid(): i32 {
-  return 1;
+  1
 }
 
 function size_bad_suffix(): i32 {
-  return 2;
+  2
 }
 
 function size_overflow(): i32 {
-  return 3;
+  3
 }
 
 function mul_checked(a: u64, b: u64): (u64, bool) {
@@ -104,7 +104,7 @@ function mul_checked(a: u64, b: u64): (u64, bool) {
   if p / b != a {
     return (0 as u64, true);
   }
-  return (p, false);
+  (p, false)
 }
 
 pub function hex_digit(c: i32): i32 {
@@ -117,7 +117,7 @@ pub function hex_digit(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 
 pub function scan_number(s: string, start: i32): (u64, i32, bool) {
@@ -151,7 +151,7 @@ pub function scan_number(s: string, start: i32): (u64, i32, bool) {
     v = v * (base as u64) + digit as u64;
     i += 1;
   }
-  return (v, i, over);
+  (v, i, over)
 }
 
 function scan_unit(s: string, i: i32, wide: bool): (u64, u64, i32) {
@@ -184,11 +184,11 @@ function scan_unit(s: string, i: i32, wide: bool): (u64, u64, i32) {
     m = r.0;
     k += 1;
   }
-  return (m, base, status);
+  (m, base, status)
 }
 
 function bad_num(status: i32, value: u64): Num {
-  return Num { value: value, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, status: status };
+  Num { value: value, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, status: status }
 }
 
 pub function parse_num(spec: string, wide: bool, words: bool, signed: bool): Num {
@@ -247,7 +247,7 @@ pub function parse_num(spec: string, wide: bool, words: bool, signed: bool): Num
   if after + 2 < s.len() && s[after + 1] as i32 == 105 && s[after + 2] as i32 == 66 {
     with_b = true;
   }
-  return Num { value: m.0, neg: neg, base: u.1, with_b: with_b, show_suffix: bare, grouping: grouping, human: 0 as u64, status: size_ok() };
+  Num { value: m.0, neg: neg, base: u.1, with_b: with_b, show_suffix: bare, grouping: grouping, human: 0 as u64, status: size_ok() }
 }
 
 pub function unit_text(divisor: u64, base: u64, with_b: bool): string {
@@ -267,19 +267,19 @@ pub function unit_text(divisor: u64, base: u64, with_b: bool): string {
     }
     out += "B";
   }
-  return out;
+  out
 }
 
 pub struct SizeLocale { numeric: locale.Numeric, widths: locale.Widths }
 
 pub function plain_size_locale(): SizeLocale {
-  return SizeLocale { numeric: locale.plain_numeric(), widths: locale.no_widths() };
+  SizeLocale { numeric: locale.plain_numeric(), widths: locale.no_widths() }
 }
 
 pub function size_locale(grouping: bool = false): SizeLocale {
   let numeric = locale.numeric(grouping);
   let wide = (numeric.point.len() > 1 || numeric.separator.len() > 1) && locale.wide();
-  return SizeLocale { numeric: numeric, widths: if wide { locale.widths() } else { locale.no_widths() } };
+  SizeLocale { numeric: numeric, widths: if wide { locale.widths() } else { locale.no_widths() } }
 }
 
 pub function size_columns(l: SizeLocale, s: string): i32 {
@@ -298,7 +298,7 @@ pub function size_columns(l: SizeLocale, s: string): i32 {
       }
     }
   }
-  return columns;
+  columns
 }
 
 pub function human(n: u64, base: u64, point_zero: bool, radix: string = "."): string {
@@ -335,25 +335,25 @@ pub function human(n: u64, base: u64, point_zero: bool, radix: string = "."): st
     }
     return "1" + radix + "0" + power_letter(exp + 1, base);
   }
-  return up.to_string() + power_letter(exp, base);
+  up.to_string() + power_letter(exp, base)
 }
 
 pub struct Unit { block_size: u64, base: u64, with_b: bool, show_suffix: bool, grouping: bool, human: u64, chosen: bool }
 
 pub function default_unit(): Unit {
-  return Unit { block_size: 1024 as u64, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: false };
+  Unit { block_size: 1024 as u64, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: false }
 }
 
 pub function unit_from(n: Num): Unit {
-  return Unit { block_size: n.value, base: n.base, with_b: n.with_b, show_suffix: n.show_suffix, grouping: n.grouping, human: n.human, chosen: true };
+  Unit { block_size: n.value, base: n.base, with_b: n.with_b, show_suffix: n.show_suffix, grouping: n.grouping, human: n.human, chosen: true }
 }
 
 pub function plain_unit(size: u64): Unit {
-  return Unit { block_size: size, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: true };
+  Unit { block_size: size, base: 1024 as u64, with_b: false, show_suffix: false, grouping: false, human: 0 as u64, chosen: true }
 }
 
 pub function human_unit(base: u64): Unit {
-  return Unit { block_size: 1 as u64, base: base, with_b: false, show_suffix: false, grouping: false, human: base, chosen: true };
+  Unit { block_size: 1 as u64, base: base, with_b: false, show_suffix: false, grouping: false, human: base, chosen: true }
 }
 
 pub function env_unit(names: string[]): Unit {
@@ -374,7 +374,7 @@ pub function env_unit(names: string[]): Unit {
     }
     i += 1;
   }
-  return posix_default();
+  posix_default()
 }
 
 pub function posix_default(): Unit {
@@ -384,7 +384,7 @@ pub function posix_default(): Unit {
     },
     None => {}
   }
-  return default_unit();
+  default_unit()
 }
 
 pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u64, radix: string = "."): string {
@@ -395,7 +395,7 @@ pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u6
   if n % block_size != 0 as u64 {
     q = q + 1 as u64;
   }
-  return q.to_string() + suffix;
+  q.to_string() + suffix
 }
 
 pub function die_size(status: i32, option: string, spec: string): () {
@@ -417,5 +417,5 @@ pub function option_name(m: gnu.OptMatch, long: string, short: string): string {
   if m.long_form {
     return long;
   }
-  return short;
+  short
 }

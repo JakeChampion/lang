@@ -17,7 +17,7 @@ import "./wire";
 import "./store";
 
 function fetch_failed(msg: string): machine.FetchOut {
-  return machine.FetchOut { status: 0, reason: "", headers: runtime.headers_new(), body: "", ttl: -1.0, ok: false, err: msg };
+  machine.FetchOut { status: 0, reason: "", headers: runtime.headers_new(), body: "", ttl: -1.0, ok: false, err: msg }
 }
 
 function real_fetch(b: machine.Backend, t: runtime.Txn): machine.FetchOut {
@@ -34,7 +34,7 @@ function real_fetch(b: machine.Backend, t: runtime.Txn): machine.FetchOut {
       ttl = secs;
     }
   }
-  return machine.FetchOut { status: resp.status as i64, reason: http.status_text(resp.status), headers: h, body: body, ttl: ttl, ok: true, err: "" };
+  machine.FetchOut { status: resp.status as i64, reason: http.status_text(resp.status), headers: h, body: body, ttl: ttl, ok: true, err: "" }
 }
 
 function client_ip_of(h: HeaderMap): string {
@@ -46,7 +46,7 @@ function client_ip_of(h: HeaderMap): string {
       return slice_unchecked(v, 0, comma).to_owned().trim().to_owned();
     }
   }
-  return v.trim().to_owned();
+  v.trim().to_owned()
 }
 
 function to_response(o: machine.Outcome): HttpResponse {
@@ -59,12 +59,12 @@ function to_response(o: machine.Outcome): HttpResponse {
   }
   let raw = o.txn.resp.status as i32;
   let status = if raw == 0 { 200 } else { raw };
-  return HttpResponse { status: status, body: BodyText(o.txn.resp.body), headers: h, trailers: headers.new(), background: None };
+  HttpResponse { status: status, body: BodyText(o.txn.resp.body), headers: h, trailers: headers.new(), background: None }
 }
 
 function error_response(o: machine.Outcome): HttpResponse {
   let h = headers.new().set("Content-Type", "text/plain");
-  return HttpResponse { status: 503, body: BodyText(f"VCL error: {o.err}\n"), headers: h, trailers: headers.new(), background: None };
+  HttpResponse { status: 503, body: BodyText(f"VCL error: {o.err}\n"), headers: h, trailers: headers.new(), background: None }
 }
 
 function report_diags(path: string, diags: diag.Diag[]): () {
@@ -92,9 +92,9 @@ function serve(decls: ast.Decl[], port: i32): i32 {
       return error_response(o);
     }
     cache.set(store.encode(o.cache));
-    return to_response(o);
+    to_response(o)
   };
-  return serve.exit_code(serve.run(port, serve.config(), handler));
+  serve.exit_code(serve.run(port, serve.config(), handler))
 }
 
 function main(): i32 {
@@ -127,5 +127,5 @@ function main(): i32 {
     return 1;
   }
   eprint(f"vclproxy: serving {path} on port {port}");
-  return serve(p.decls, port);
+  serve(p.decls, port)
 }

@@ -202,11 +202,11 @@ A callback thread sends an event to the loop as a kind and a text. A tab separat
 ```fern
 <<codec>>=
 function request_text(r: Request): string {
-  return r.address + "\t" + r.id.to_string() + "\t" + r.offset.to_string() + "\t" + r.service + "\t" + r.characteristic + "\t" + r.descriptor;
+  r.address + "\t" + r.id.to_string() + "\t" + r.offset.to_string() + "\t" + r.service + "\t" + r.characteristic + "\t" + r.descriptor
 }
 
 function flag(on: bool): string {
-  return if on { "1" } else { "0" };
+  if on { "1" } else { "0" }
 }
 
 // The kind and the text of the message that carries `ev` to the loop. It
@@ -252,14 +252,14 @@ function number(s: string): Option[i32] {
   let Ok(n) = s.parse[i32]() else {
     return None;
   };
-  return Some(n);
+  Some(n)
 }
 
 function bytes_of(s: string): Option[u8[]] {
   let Ok(b) = hex.decode(s) else {
     return None;
   };
-  return Some(b);
+  Some(b)
 }
 
 function flag_of(s: string): Option[bool] {
@@ -269,11 +269,11 @@ function flag_of(s: string): Option[bool] {
   if s == "0" {
     return Some(false);
   }
-  return None;
+  None
 }
 
 function request_of(f: string[]): Option[Request] {
-  return Some(Request { address: f[0], id: number(f[1])?, offset: number(f[2])?, service: f[3], characteristic: f[4], descriptor: f[5] });
+  Some(Request { address: f[0], id: number(f[1])?, offset: number(f[2])?, service: f[3], characteristic: f[4], descriptor: f[5] })
 }
 
 // An event with the address of a central and one number.
@@ -285,7 +285,7 @@ function central_event(kind: i32, f: string[]): Option[Event] {
   if kind == SENT {
     return Some(Sent(f[0], n));
   }
-  return Some(Mtu(f[0], n));
+  Some(Mtu(f[0], n))
 }
 
 // An event of a request of a central.
@@ -297,7 +297,7 @@ function request_event(kind: i32, f: string[]): Option[Event] {
   if kind == READ_REQUEST {
     return Some(ReadRequest(r));
   }
-  return Some(WriteRequest(r, bytes_of(f[6])?, flag_of(f[7])?, flag_of(f[8])?));
+  Some(WriteRequest(r, bytes_of(f[6])?, flag_of(f[7])?, flag_of(f[8])?))
 }
 
 // The number of fields in the text of each kind, from ADVERTISING to MTU.
@@ -328,7 +328,7 @@ pub function decode(kind: i32, text: string): Option[Event] {
   if kind >= READ_REQUEST && kind <= EXECUTE {
     return request_event(kind, f);
   }
-  return central_event(kind, f);
+  central_event(kind, f)
 }
 
 // Sends `ev` to the live loop. With no loop, the event is lost.
@@ -352,19 +352,19 @@ pub function permissions(sdk: i32): string[] {
   if sdk >= 31 {
     return ["android.permission.BLUETOOTH_ADVERTISE", "android.permission.BLUETOOTH_CONNECT"];
   }
-  return [];
+  []
 }
 
 function adapter_of(s: Server): bindings.BluetoothAdapter {
-  return bindings.BluetoothAdapter { ref: s.adapter.ref };
+  bindings.BluetoothAdapter { ref: s.adapter.ref }
 }
 
 function gatt_of(s: Server): bindings.BluetoothGattServer {
-  return bindings.BluetoothGattServer { ref: s.gatt.ref };
+  bindings.BluetoothGattServer { ref: s.gatt.ref }
 }
 
 function advert_callback(s: Server): bindings.AdvertiseCallback {
-  return bindings.AdvertiseCallback { ref: s.on_advert.ref };
+  bindings.AdvertiseCallback { ref: s.on_advert.ref }
 }
 
 // A new object of the class `name` of this module. The class has a public
@@ -373,7 +373,7 @@ function advert_callback(s: Server): bindings.AdvertiseCallback {
 function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[jni.Object, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
-  return c.class.new_instance(e, class);
+  c.class.new_instance(e, class)
 }
 
 // A global reference to each of `refs`, or None with none of them kept
@@ -391,7 +391,7 @@ function globals(e: jni.Env, refs: usize[]): Option[jni.Global[]] {
     }
     kept = kept.append(g);
   }
-  return Some(kept);
+  Some(kept)
 }
 
 function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Result[Option[Server], jni.JavaError] {
@@ -414,7 +414,7 @@ function opened(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Re
     c.bluetooth_gatt_server.close(e, gatt)?;
     return Ok(None);
   };
-  return Ok(Some(Server { adapter: kept[0], gatt: kept[1], on_gatt: kept[2], on_advert: kept[3] }));
+  Ok(Some(Server { adapter: kept[0], gatt: kept[1], on_gatt: kept[2], on_advert: kept[3] }))
 }
 
 // The GATT server of the phone. It is None when the phone has no
@@ -433,7 +433,7 @@ pub function open(ctx: usize): Option[Server] {
   let Ok(s) = opened(e, c, bindings.Context { ref: android.activity_object(ctx) }) else {
     return None;
   };
-  return s;
+  s
 }
 
 // Runs `run` with the classes of this module in a frame of local
@@ -451,7 +451,7 @@ function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[bool, 
   let Ok(accepted) = run(e, c) else {
     return false;
   };
-  return accepted;
+  accepted
 }
 
 // Stops the advertisement, closes the server and lets it go. Each central
@@ -460,7 +460,7 @@ pub function shut(ctx: usize, s: Server): () {
   stop_advertising(ctx, s);
   let closed = operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.bluetooth_gatt_server.close(e, gatt_of(s))?;
-    return Ok(true);
+    Ok(true)
   });
   let e = android.env(ctx);
   jni.delete_global_ref(e, s.on_advert);
@@ -485,7 +485,7 @@ function made(e: jni.Env, c: bindings.Classes, p: Part): Result[bindings.Bluetoo
     let descriptor = c.bluetooth_gatt_descriptor.new(e, c.uuid.from_string(e, CCCD)?, PERMISSION_READ | PERMISSION_WRITE)?;
     let added = c.bluetooth_gatt_characteristic.add_descriptor(e, ch, descriptor)?;
   }
-  return Ok(ch);
+  Ok(ch)
 }
 
 // Gives the server the service `service`. An `Added` event follows. It is
@@ -503,7 +503,7 @@ pub function add(ctx: usize, s: Server, service: Service): bool {
   let Ok(accepted) = added(e, c, s, service) else {
     return false;
   };
-  return accepted;
+  accepted
 }
 
 function added(e: jni.Env, c: bindings.Classes, s: Server, service: Service): Result[bool, jni.JavaError] {
@@ -511,7 +511,7 @@ function added(e: jni.Env, c: bindings.Classes, s: Server, service: Service): Re
   for p in service.parts {
     let done = c.bluetooth_gatt_service.add_characteristic(e, made_service, made(e, c, p)?)?;
   }
-  return c.bluetooth_gatt_server.add_service(e, gatt_of(s), made_service);
+  c.bluetooth_gatt_server.add_service(e, gatt_of(s), made_service)
 }
 ```
 
@@ -551,7 +551,7 @@ function settings(e: jni.Env, c: bindings.Classes, a: Advert): Result[bindings.A
   let connectable = c.advertise_settings_builder.set_connectable(e, builder, a.connectable)?;
   // No time limit: the advertisement goes on until `stop_advertising`.
   let forever = c.advertise_settings_builder.set_timeout(e, builder, 0)?;
-  return c.advertise_settings_builder.build(e, builder);
+  c.advertise_settings_builder.build(e, builder)
 }
 
 // The data of the advertisement: the UUID of each service.
@@ -561,14 +561,14 @@ function data(e: jni.Env, c: bindings.Classes, services: string[]): Result[bindi
   for uuid in services {
     let added = c.advertise_data_builder.add_service_uuid(e, builder, c.parcel_uuid.from_string(e, uuid)?)?;
   }
-  return c.advertise_data_builder.build(e, builder);
+  c.advertise_data_builder.build(e, builder)
 }
 
 // The scan response: the name of the phone when `name` is true.
 function response(e: jni.Env, c: bindings.Classes, name: bool): Result[bindings.AdvertiseData, jni.JavaError] {
   let builder = c.advertise_data_builder.new(e)?;
   let named = c.advertise_data_builder.set_include_device_name(e, builder, name)?;
-  return c.advertise_data_builder.build(e, builder);
+  c.advertise_data_builder.build(e, builder)
 }
 
 // Starts the advertisement `a`. An `Advertising` or an `AdvertiseFailed`
@@ -587,7 +587,7 @@ pub function advertise(ctx: usize, s: Server, a: Advert): bool {
   let Ok(started) = advertised(e, c, s, a) else {
     return false;
   };
-  return started;
+  started
 }
 
 function advertised(e: jni.Env, c: bindings.Classes, s: Server, a: Advert): Result[bool, jni.JavaError] {
@@ -596,7 +596,7 @@ function advertised(e: jni.Env, c: bindings.Classes, s: Server, a: Advert): Resu
     return Ok(false);
   }
   c.bluetooth_le_advertiser.start_advertising(e, advertiser, settings(e, c, a)?, data(e, c, a.services)?, response(e, c, a.name)?, advert_callback(s))?;
-  return Ok(true);
+  Ok(true)
 }
 
 // Stops the advertisement. It does nothing when the phone does not
@@ -608,7 +608,7 @@ pub function stop_advertising(ctx: usize, s: Server): () {
       return Ok(false);
     }
     c.bluetooth_le_advertiser.stop_advertising(e, advertiser, advert_callback(s))?;
-    return Ok(true);
+    Ok(true)
   });
 }
 ```
@@ -623,7 +623,7 @@ function java_bytes(e: jni.Env, value: [u8]): Result[jni.Object, jni.JavaError] 
   jni.check(e)?;
   jni.set_byte_array_region(e, array.ref, 0, value);
   jni.check(e)?;
-  return Ok(jni.Object { ref: array.ref });
+  Ok(jni.Object { ref: array.ref })
 }
 
 // Answers the request `id` of the central `address` with a status, and
@@ -643,12 +643,12 @@ pub function respond(ctx: usize, s: Server, address: string, id: i32, status: i3
   let Ok(sent) = responded(e, c, s, Request { address: address, id: id, offset: offset, service: "", characteristic: "", descriptor: "" }, status, value) else {
     return false;
   };
-  return sent;
+  sent
 }
 
 function responded(e: jni.Env, c: bindings.Classes, s: Server, r: Request, status: i32, value: [u8]): Result[bool, jni.JavaError] {
   let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(s), r.address)?;
-  return c.bluetooth_gatt_server.send_response(e, gatt_of(s), device, r.id, status, r.offset, java_bytes(e, value)?);
+  c.bluetooth_gatt_server.send_response(e, gatt_of(s), device, r.id, status, r.offset, java_bytes(e, value)?)
 }
 
 // The characteristic `uuid` of the service `service` of the server, or an
@@ -662,7 +662,7 @@ function characteristic(e: jni.Env, c: bindings.Classes, s: Server, service: str
   if ch.is_null() {
     return Err(jni.absent("characteristic " + uuid));
   }
-  return Ok(ch);
+  Ok(ch)
 }
 
 // Sends `value` to the central `address` as the new value of the
@@ -683,14 +683,14 @@ pub function notify(ctx: usize, s: Server, address: string, service: string, uui
   let Ok(sent) = notified(e, c, s, Request { address: address, id: 0, offset: 0, service: service, characteristic: uuid, descriptor: "" }, value, confirm) else {
     return false;
   };
-  return sent;
+  sent
 }
 
 function notified(e: jni.Env, c: bindings.Classes, s: Server, r: Request, value: [u8], confirm: bool): Result[bool, jni.JavaError] {
   let ch = characteristic(e, c, s, r.service, r.characteristic)?;
   let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(s), r.address)?;
   let set = c.bluetooth_gatt_characteristic.set_value(e, ch, java_bytes(e, value)?)?;
-  return c.bluetooth_gatt_server.notify_characteristic_changed(e, gatt_of(s), device, ch, confirm);
+  c.bluetooth_gatt_server.notify_characteristic_changed(e, gatt_of(s), device, ch, confirm)
 }
 
 // Ends the connection of the central `address`. A `Left` event follows.
@@ -698,7 +698,7 @@ pub function disconnect(ctx: usize, s: Server, address: string): () {
   let done = operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(s), address)?;
     c.bluetooth_gatt_server.cancel_connection(e, gatt_of(s), device)?;
-    return Ok(true);
+    Ok(true)
   });
 }
 ```
@@ -718,7 +718,7 @@ function names(e: jni.Env): Result[Names, jni.JavaError] {
   let characteristic = bindings.bluetooth_gatt_characteristic_class(e)?;
   let descriptor = bindings.bluetooth_gatt_descriptor_class(e)?;
   let uuid = bindings.uuid_class(e)?;
-  return Ok(Names { device: device, service: service, characteristic: characteristic, descriptor: descriptor, uuid: uuid });
+  Ok(Names { device: device, service: service, characteristic: characteristic, descriptor: descriptor, uuid: uuid })
 }
 
 function (n: Names) release(e: jni.Env): () {
@@ -730,7 +730,7 @@ function (n: Names) release(e: jni.Env): () {
 }
 
 function address_of(e: jni.Env, n: Names, device: usize): Result[string, jni.JavaError] {
-  return n.device.get_address(e, bindings.BluetoothDevice { ref: device });
+  n.device.get_address(e, bindings.BluetoothDevice { ref: device })
 }
 
 // The request `id` of `device` on the characteristic `ch`, and on its
@@ -739,14 +739,14 @@ function request(e: jni.Env, n: Names, device: usize, id: i32, offset: i32, ch: 
   let address = address_of(e, n, device)?;
   let service = n.uuid.to_string(e, n.service.get_uuid(e, n.characteristic.get_service(e, ch)?)?)?;
   let own = n.uuid.to_string(e, n.characteristic.get_uuid(e, ch)?)?;
-  return Ok(Request { address: address, id: id, offset: offset, service: service, characteristic: own, descriptor: descriptor });
+  Ok(Request { address: address, id: id, offset: offset, service: service, characteristic: own, descriptor: descriptor })
 }
 
 // The request `id` of `device` on the descriptor `descriptor`.
 function descriptor_request(e: jni.Env, n: Names, device: usize, id: i32, offset: i32, descriptor: usize): Result[Request, jni.JavaError] {
   let of = bindings.BluetoothGattDescriptor { ref: descriptor };
   let uuid = n.uuid.to_string(e, n.descriptor.get_uuid(e, of)?)?;
-  return request(e, n, device, id, offset, n.descriptor.get_characteristic(e, of)?, uuid);
+  request(e, n, device, id, offset, n.descriptor.get_characteristic(e, of)?, uuid)
 }
 
 // The bytes of the Java byte[] `array`, or no bytes for null.
@@ -754,7 +754,7 @@ function bytes_from(e: jni.Env, array: usize): u8[] {
   if array == 0 as usize {
     return [];
   }
-  return jni.byte_array_region(e, array, 0, jni.get_array_length(e, array));
+  jni.byte_array_region(e, array, 0, jni.get_array_length(e, array))
 }
 
 // Runs `read` with the classes of a server callback in a frame of local
@@ -784,7 +784,7 @@ pub function connection_changed(env: jni.Env, thiz: usize, device: usize, status
     if state == STATE_CONNECTED {
       return Ok(Joined(address));
     }
-    return Ok(Left(address, status));
+    Ok(Left(address, status))
   });
 }
 
@@ -802,7 +802,7 @@ pub function characteristic_read(env: jni.Env, thiz: usize, device: usize, id: i
 pub function characteristic_write(env: jni.Env, thiz: usize, device: usize, id: i32, ch: usize, prepared: u8, respond: u8, offset: i32, value: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let r = request(env, n, device, id, offset, bindings.BluetoothGattCharacteristic { ref: ch }, "")?;
-    return Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8));
+    Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8))
   });
 }
 
@@ -815,7 +815,7 @@ pub function descriptor_read(env: jni.Env, thiz: usize, device: usize, id: i32, 
 pub function descriptor_write(env: jni.Env, thiz: usize, device: usize, id: i32, descriptor: usize, prepared: u8, respond: u8, offset: i32, value: usize): () {
   report(env, (n: Names): Result[Event, jni.JavaError] => {
     let r = descriptor_request(env, n, device, id, offset, descriptor)?;
-    return Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8));
+    Ok(WriteRequest(r, bytes_from(env, value), respond != 0u8, prepared != 0u8))
   });
 }
 

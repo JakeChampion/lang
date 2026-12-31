@@ -12,7 +12,7 @@ function require(ok: bool): () {
 function change(s: string, from: string, to: string): string {
   let parts = s.split(from);
   require(parts.len() > 1);
-  return parts.join(to);
+  parts.join(to)
 }
 
 function check(s: string, entry: string, ok: bool): () {

@@ -44,7 +44,7 @@ pub(package) function encoded_len(c: i32): i32 {
   if c < 65536 {
     return 3;
   }
-  return 4;
+  4
 }
 
 // `sanitise(c)` — map a value that is negative, past U+10FFFF, or a
@@ -60,7 +60,7 @@ pub(package) function sanitise(c: i32): i32 {
   if c < 0 || c > 1114111 || c >= 55296 && c <= 57343 {
     return 65533;
   }
-  return c;
+  c
 }
 
 // `put(buf, pos, c)` — write the UTF-8 bytes of sanitised codepoint
@@ -89,7 +89,7 @@ pub(package) function put(buf_in: u8[], pos: i32, c: i32): u8[] {
     buf = buf.with(pos + 2, (128 | c >> 6 & 63) as u8);
     buf = buf.with(pos + 3, (128 | c & 63) as u8);
   }
-  return buf;
+  buf
 }
 
 // `from_codepoint(cp)` — the single-codepoint UTF-8 string for
@@ -155,7 +155,7 @@ pub(package) function from_codepoints(cps: char[]): string {
 
 // Maximal-subpart decoding shared by byte-safe text operations and UTF-8.
 pub(package) function is_cont(b: i32): bool {
-  return b >= 128 && b < 192;
+  b >= 128 && b < 192
 }
 
 pub(package) function expect(b0: i32): i32 {
@@ -174,7 +174,7 @@ pub(package) function expect(b0: i32): i32 {
   if b0 < 245 {
     return 4;
   }
-  return 0;
+  0
 }
 
 pub(package) function cont_lo(b0: i32): i32 {
@@ -184,7 +184,7 @@ pub(package) function cont_lo(b0: i32): i32 {
   if b0 == 240 {
     return 144;
   }
-  return 128;
+  128
 }
 
 pub(package) function cont_hi(b0: i32): i32 {
@@ -194,7 +194,7 @@ pub(package) function cont_hi(b0: i32): i32 {
   if b0 == 244 {
     return 143;
   }
-  return 191;
+  191
 }
 
 pub(package) function step(s: string, i: i32, n: i32): i32 {
@@ -220,7 +220,7 @@ pub(package) function step(s: string, i: i32, n: i32): i32 {
     }
     k += 1;
   }
-  return want;
+  want
 }
 
 pub(package) function prev_unit(s: string, end: i32): i32 {
@@ -231,7 +231,7 @@ pub(package) function prev_unit(s: string, end: i32): i32 {
   if start + step(s, start, end) == end {
     return start;
   }
-  return end - 1;
+  end - 1
 }
 
 pub(package) function decode_at(s: string, i: i32, step: i32): i32 {
@@ -248,6 +248,6 @@ pub(package) function decode_at(s: string, i: i32, step: i32): i32 {
   if step == 3 {
     return (b0 & 15) << 12 | (s[i + 1] as i32 & 63) << 6 | s[i + 2] as i32 & 63;
   }
-  return (b0 & 7) << 18 | (s[i + 1] as i32 & 63) << 12 | (s[i + 2] as i32 & 63) << 6 | s[i + 3] as i32 & 63;
+  (b0 & 7) << 18 | (s[i + 1] as i32 & 63) << 12 | (s[i + 2] as i32 & 63) << 6 | s[i + 3] as i32 & 63
 }
 ```

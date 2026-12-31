@@ -10,7 +10,7 @@ pub function pick(sounds: i32): i32 {
       return s;
     }
   }
-  return 0;
+  0
 }
 
 // The samples of the sound `s` at `rate` samples a second, with the
@@ -33,5 +33,5 @@ pub function samples(s: i32, m: i32, rate: i32): i32[] {
   if s == snake.S_OVER {
     return tone.samples(tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }, rate);
   }
-  return [];
+  []
 }

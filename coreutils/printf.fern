@@ -17,18 +17,18 @@ function load_ctype(own p: Pf): Pf {
   if p.utf8_locale.is_none() {
     return Pf { ...p, utf8_locale: Some(locale.utf8()) };
   }
-  return p;
+  p
 }
 
 function emit(own p: Pf, s: string): Pf {
   let _ = p.o.write_string(s);
-  return p;
+  p
 }
 
 function emit_byte(own p: Pf, b: i32): Pf {
   buf_push_byte(p.o.handle(), b);
   let _ = p.o.settle();
-  return p;
+  p
 }
 
 function emit_range(own p: Pf, s: string, lo: i32, hi: i32): Pf {
@@ -39,13 +39,13 @@ function emit_range(own p: Pf, s: string, lo: i32, hi: i32): Pf {
     return emit(p, s);
   }
   let _ = p.o.write_range(s, lo, hi);
-  return p;
+  p
 }
 
 function diag(own p: Pf, msg: string): Pf {
   let _ = p.o.flush();
   gnu.error(msg);
-  return p;
+  p
 }
 
 function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suffix: string): Pf {
@@ -61,7 +61,7 @@ function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suff
   buf_free(h);
   let w = stderr();
   let _ = w.write_bytes(bytes);
-  return p;
+  p
 }
 
 function close_stdout(own p: Pf, code: i32): () {
@@ -110,15 +110,15 @@ function help_text(): string {
   out += "\n";
   out += "Note that the shell usually has its own printf builtin, which is the one\n";
   out += "a command line reaches first.\n";
-  return out;
+  out
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function is_octal_digit(b: i32): bool {
-  return b >= 48 && b <= 55;
+  b >= 48 && b <= 55
 }
 
 function hex_digit(b: i32): i32 {
@@ -131,7 +131,7 @@ function hex_digit(b: i32): i32 {
   if b >= 65 && b <= 70 {
     return b - 55;
   }
-  return -1;
+  -1
 }
 
 function hex_char(v: i32, upper: bool): i32 {
@@ -141,18 +141,18 @@ function hex_char(v: i32, upper: bool): i32 {
   if upper {
     return 55 + v;
   }
-  return 87 + v;
+  87 + v
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function lower(b: i32): i32 {
   if b >= 65 && b <= 90 {
     return b + 32;
   }
-  return b;
+  b
 }
 
 function print_esc(own p: Pf, s: string, i: i32, octal_0: bool): (Pf, i32, bool) {
@@ -251,7 +251,7 @@ function print_esc(own p: Pf, s: string, i: i32, octal_0: bool): (Pf, i32, bool)
   if lit >= 0 {
     return (emit_byte(p, lit), j, false);
   }
-  return (emit_byte(emit_byte(p, 92), c), j, false);
+  (emit_byte(emit_byte(p, 92), c), j, false)
 }
 
 function hex_padded(v: i64, width: i32, upper: bool): string {
@@ -272,7 +272,7 @@ function hex_padded(v: i64, width: i32, upper: bool): string {
     out = out.append(digits[i]);
     i -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function print_b(own p: Pf, s: string): (Pf, bool) {
@@ -297,17 +297,17 @@ function print_b(own p: Pf, s: string): (Pf, bool) {
       return (q, true);
     }
   }
-  return (q, false);
+  (q, false)
 }
 
 struct IntParse { bits: u64, erange: bool, end: i32 }
 
 function u64_max(): u64 {
-  return 0 as u64 - 1 as u64;
+  0 as u64 - 1 as u64
 }
 
 function i64_min_mag(): u64 {
-  return 9223372036854775808 as u64;
+  9223372036854775808 as u64
 }
 
 function strtox(s: string, unsigned: bool): IntParse {
@@ -367,7 +367,7 @@ function strtox(s: string, unsigned: bool): IntParse {
   if neg && !(unsigned && erange) {
     bits = 0 as u64 - mag;
   }
-  return IntParse { bits: bits, erange: erange, end: i };
+  IntParse { bits: bits, erange: erange, end: i }
 }
 
 function char_constant(own p: Pf, s: string): (Pf, i32, i32) {
@@ -385,14 +385,14 @@ function char_constant(own p: Pf, s: string): (Pf, i32, i32) {
       }
     }
   }
-  return (p, s[1] as i32, 2);
+  (p, s[1] as i32, 2)
 }
 
 function warn_char_rest(own p: Pf, s: string, end: i32): Pf {
   if s.len() > end && !p.posix {
     return diag_range(p, "warning: ", s, end, s.len(), ": character(s) following character constant have been ignored");
   }
-  return p;
+  p
 }
 
 function verify_numeric(own p: Pf, s: string, erange: bool, end: i32, length: i32): Pf {
@@ -405,7 +405,7 @@ function verify_numeric(own p: Pf, s: string, erange: bool, end: i32, length: i3
   if end < length {
     return Pf { ...diag(p, diagnostic.quote(s) + ": value not completely converted"), status: 1 };
   }
-  return p;
+  p
 }
 
 function arg_int(own p: Pf, s: string, unsigned: bool): (Pf, u64) {
@@ -414,7 +414,7 @@ function arg_int(own p: Pf, s: string, unsigned: bool): (Pf, u64) {
     return (warn_char_rest(q, s, end), cc as u64);
   }
   let r = strtox(s, unsigned);
-  return (verify_numeric(q, s, r.erange, r.end, s.len()), r.bits);
+  (verify_numeric(q, s, r.erange, r.end, s.len()), r.bits)
 }
 
 function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
@@ -425,23 +425,23 @@ function arg_float(own p: Pf, s: string): (Pf, ld.LD) {
   }
   let number = if q.numeric.point != "." { s.replace(q.numeric.point, ".") } else { s };
   let r = q.ldbl.strtold(number);
-  return (verify_numeric(q, s, r.erange, r.end, number.len()), r.v);
+  (verify_numeric(q, s, r.erange, r.end, number.len()), r.v)
 }
 
 struct Spec { minus: bool, plus: bool, space: bool, hash: bool, zero: bool, grouped: bool, alt_digits: bool, width: i64, prec: i64, conv: i32 }
 
 function none(): i64 {
-  return 0 as i64 - 1 as i64;
+  0 as i64 - 1 as i64
 }
 
 struct Field { prefix: string, head: string, zeros: i64, tail: string }
 
 function signed(prefix: string, body: string): Field {
-  return Field { prefix: prefix, head: "", zeros: 0 as i64, tail: body };
+  Field { prefix: prefix, head: "", zeros: 0 as i64, tail: body }
 }
 
 function fill_block(): i32 {
-  return 65536;
+  65536
 }
 
 function stream_failed(p: Pf): bool {
@@ -462,7 +462,7 @@ function put_part(own p: Pf, was: bool, s: string): Pf {
   if !was && stream_failed(p) {
     return p;
   }
-  return emit(p, s);
+  emit(p, s)
 }
 
 function fill_part(own p: Pf, was: bool, ch: string, n: i64): Pf {
@@ -481,7 +481,7 @@ function fill_part(own p: Pf, was: bool, ch: string, n: i64): Pf {
   if left > 0 as i64 {
     return put_part(q, was, ch.repeat(left as i32));
   }
-  return q;
+  q
 }
 
 function pad(own p: Pf, spec: Spec, f: Field, zero_ok: bool, extra_bytes: i32 = 0): Pf {
@@ -512,7 +512,7 @@ function pad(own p: Pf, spec: Spec, f: Field, zero_ok: bool, extra_bytes: i32 = 
   }
   q = digits_part(q, was, spec, f.head);
   q = zeros_part(q, was, spec, f.zeros);
-  return digits_part(q, was, spec, f.tail);
+  digits_part(q, was, spec, f.tail)
 }
 
 function zeros_part(own p: Pf, was: bool, spec: Spec, n: i64): Pf {
@@ -524,7 +524,7 @@ function zeros_part(own p: Pf, was: bool, spec: Spec, n: i64): Pf {
       return fill_part(p, was, digits[0], n);
     }
   }
-  return fill_part(p, was, "0", n);
+  fill_part(p, was, "0", n)
 }
 
 function localized_digits(s: string, digits: string[]): string {
@@ -541,7 +541,7 @@ function localized_digits(s: string, digits: string[]): string {
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 function digits_part(own p: Pf, was: bool, spec: Spec, s: string): Pf {
@@ -550,7 +550,7 @@ function digits_part(own p: Pf, was: bool, spec: Spec, s: string): Pf {
       return put_part(p, was, localized_digits(s, digits));
     }
   }
-  return put_part(p, was, s);
+  put_part(p, was, s)
 }
 
 function pad_range(own p: Pf, spec: Spec, s: string, lo: i32, hi: i32): Pf {
@@ -574,7 +574,7 @@ function pad_range(own p: Pf, spec: Spec, s: string, lo: i32, hi: i32): Pf {
   if spec.minus {
     q = fill_part(q, was, " ", fill);
   }
-  return q;
+  q
 }
 
 function sign_prefix(spec: Spec, neg: bool): string {
@@ -587,7 +587,7 @@ function sign_prefix(spec: Spec, neg: bool): string {
   if spec.space {
     return " ";
   }
-  return "";
+  ""
 }
 
 function radix_digits(v: u64, base: u64, upper: bool): string {
@@ -606,11 +606,11 @@ function radix_digits(v: u64, base: u64, upper: bool): string {
     out = out.with(i, digits[digits.len() - 1 - i]);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function top_bit(): u64 {
-  return 9223372036854775808 as u64;
+  9223372036854775808 as u64
 }
 
 function fmt_int(own p: Pf, spec: Spec, bits: u64): Pf {
@@ -666,7 +666,7 @@ function fmt_int(own p: Pf, spec: Spec, bits: u64): Pf {
       }
     }
   }
-  return pad(p, Spec { ...spec, alt_digits: false }, Field { prefix: prefix, head: "", zeros: zeros, tail: digits }, spec.prec < 0 as i64);
+  pad(p, Spec { ...spec, alt_digits: false }, Field { prefix: prefix, head: "", zeros: zeros, tail: digits }, spec.prec < 0 as i64)
 }
 
 // Darwin groups precision zeros as integer digits. Build the groups that
@@ -714,7 +714,7 @@ function darwin_precision(own p: Pf, spec: Spec, prefix: string, digits: string)
   q = put_part(q, was, slice_unchecked(digits, 0, end).to_owned());
   q = fill_part(q, was, unit, repeat);
   q = put_part(q, was, tail);
-  return if spec.minus { fill_part(q, was, " ", padding) } else { q };
+  if spec.minus { fill_part(q, was, " ", padding) } else { q }
 }
 
 function fmt_float(own p: Pf, spec: Spec, v: ld.LD): Pf {
@@ -747,7 +747,7 @@ function fmt_float(own p: Pf, spec: Spec, v: ld.LD): Pf {
   if lc == 101 {
     return emit_body(p, spec, prefix, ld.sci(d, prec, spec.hash, upper, extra));
   }
-  return emit_body(p, spec, prefix, ld.general(d, prec, spec.hash, upper, extra));
+  emit_body(p, spec, prefix, ld.general(d, prec, spec.hash, upper, extra))
 }
 
 function emit_body(own p: Pf, spec: Spec, prefix: string, b: ld.Body): Pf {
@@ -756,7 +756,7 @@ function emit_body(own p: Pf, spec: Spec, prefix: string, b: ld.Body): Pf {
   }
   let head = if p.numeric.point == "." { b.head } else { b.head.replace(".", p.numeric.point) };
   let (shown, groups) = if spec.grouped { locale.grouped(head, p.numeric) } else { (head, 0) };
-  return pad(p, spec, Field { prefix: prefix, head: shown, zeros: b.zeros, tail: b.tail }, true, shown.len() - b.head.len() - groups);
+  pad(p, spec, Field { prefix: prefix, head: shown, zeros: b.zeros, tail: b.tail }, true, shown.len() - b.head.len() - groups)
 }
 
 function fmt_hex_float(own p: Pf, spec: Spec, v: ld.LD, prefix: string, upper: bool): Pf {
@@ -766,28 +766,28 @@ function fmt_hex_float(own p: Pf, spec: Spec, v: ld.LD, prefix: string, upper: b
     radix = "0X";
     b = ld.Body { ...b, head: b.head.to_upper(), tail: b.tail.to_upper() };
   }
-  return emit_body(p, spec, prefix + radix, b);
+  emit_body(p, spec, prefix + radix, b)
 }
 
 struct Args { argv: string[], base: i32, curr: i32, seq: i32, used: i32, direc: i32 }
 
 function args_new(argv: string[], base: i32): Args {
-  return Args { argv: argv, base: base, curr: 0 - 1, seq: 0 - 1, used: 0 - 1, direc: 0 - 1 };
+  Args { argv: argv, base: base, curr: 0 - 1, seq: 0 - 1, used: 0 - 1, direc: 0 - 1 }
 }
 
 function arg_count(a: Args): i32 {
-  return a.argv.len() - a.base;
+  a.argv.len() - a.base
 }
 
 function arg_present(a: Args): bool {
-  return a.curr >= 0 && a.curr < arg_count(a);
+  a.curr >= 0 && a.curr < arg_count(a)
 }
 
 function arg_text(a: Args): string {
   if !arg_present(a) {
     return "";
   }
-  return a.argv[a.base + a.curr];
+  a.argv[a.base + a.curr]
 }
 
 function args_consumed(a: Args): i32 {
@@ -795,7 +795,7 @@ function args_consumed(a: Args): i32 {
   if n > arg_count(a) {
     return arg_count(a);
   }
-  return n;
+  n
 }
 
 function index_arg(s: string, j: i32): (i32, i32) {
@@ -820,7 +820,7 @@ function index_arg(s: string, j: i32): (i32, i32) {
     }
     return (v as i32, k + 1);
   }
-  return (0, j);
+  (0, j)
 }
 
 function cursor(pos: i32, s: string, j: i32, a: Args): (i32, Args) {
@@ -852,19 +852,19 @@ function cursor(pos: i32, s: string, j: i32, a: Args): (i32, Args) {
       ac = Args { ...ac, used: arg };
     }
   }
-  return (nj, ac);
+  (nj, ac)
 }
 
 function flag_byte(b: i32): bool {
-  return b == 45 || b == 43 || b == 32 || b == 35 || b == 48 || b == 39 || b == 73;
+  b == 45 || b == 43 || b == 32 || b == 35 || b == 48 || b == 39 || b == 73
 }
 
 function length_modifier(b: i32): bool {
-  return b == 104 || b == 108 || b == 76 || b == 106 || b == 122 || b == 116;
+  b == 104 || b == 108 || b == 76 || b == 106 || b == 122 || b == 116
 }
 
 function is_conversion(b: i32): bool {
-  return b == 100 || b == 105 || b == 111 || b == 117 || b == 120 || b == 88 || b == 102 || b == 70 || b == 101 || b == 69 || b == 103 || b == 71 || b == 97 || b == 65 || b == 99 || b == 115;
+  b == 100 || b == 105 || b == 111 || b == 117 || b == 120 || b == 88 || b == 102 || b == 70 || b == 101 || b == 69 || b == 103 || b == 71 || b == 97 || b == 65 || b == 99 || b == 115
 }
 
 function read_number(s: string, i: i32): (i64, i32) {
@@ -876,7 +876,7 @@ function read_number(s: string, i: i32): (i64, i32) {
     }
     j += 1;
   }
-  return (v, j);
+  (v, j)
 }
 
 function bad_spec(own p: Pf, s: string, from: i32, to: i32): () {
@@ -897,7 +897,7 @@ function star_width(own p: Pf, a: Args): (Pf, i64) {
   if v > 2147483647 as i64 || v < 0 as i64 - 2147483648 as i64 {
     fatal(q, "invalid field width: " + diagnostic.quote(text));
   }
-  return (q, v);
+  (q, v)
 }
 
 function star_precision(own p: Pf, a: Args): (Pf, i64) {
@@ -913,7 +913,7 @@ function star_precision(own p: Pf, a: Args): (Pf, i64) {
   if v > 2147483647 as i64 {
     fatal(q, "invalid precision: " + diagnostic.quote(text));
   }
-  return (q, v);
+  (q, v)
 }
 
 function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, bool) {
@@ -1056,7 +1056,7 @@ function directive(own p: Pf, s: string, i: i32, a: Args): (Pf, i32, Args, bool)
     return (fmt_int(q, spec, 0 as u64), j + 1, args, false);
   }
   let ir: (Pf, u64) = arg_int(q, arg, unsigned);
-  return (fmt_int(ir.0, spec, ir.1), j + 1, args, false);
+  (fmt_int(ir.0, spec, ir.1), j + 1, args, false)
 }
 
 function print_formatted(own p: Pf, s: string, a: Args): (Pf, Args, bool) {
@@ -1092,7 +1092,7 @@ function print_formatted(own p: Pf, s: string, a: Args): (Pf, Args, bool) {
       return (q, args, true);
     }
   }
-  return (q, args, false);
+  (q, args, false)
 }
 
 pub function main(): i32 {
@@ -1138,5 +1138,5 @@ pub function main(): i32 {
     status = 0;
   }
   gnu.close_stdout(p.o, p.werr);
-  return status;
+  status
 }

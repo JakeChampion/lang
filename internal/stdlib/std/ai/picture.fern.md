@@ -173,7 +173,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -208,13 +208,13 @@ pub struct Config { hidden: i32, layers: i32, heads: i32, mlp: i32, image: i32, 
 
 // The number of squares on one side of a picture.
 pub function (c: Config) side(): i32 {
-  return c.image / c.patch;
+  c.image / c.patch
 }
 
 // The number of rows that a picture gives to the language model.
 pub function (c: Config) tokens(): i32 {
   let side = c.side() / c.shrink;
-  return side * side;
+  side * side
 }
 
 // The field `name` of `o` as a whole number of 1 or more.
@@ -228,7 +228,7 @@ pub function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   if n <= 0 {
     return Err(BadField(name));
   }
-  return Ok(n);
+  Ok(n)
 }
 
 // The field `name` must be the string `want`.
@@ -251,7 +251,7 @@ pub function part(o: json.JsonObject, name: string): Result[json.JsonObject, Err
   let Some(json.JObject(inner)) = o.get(name) else {
     return Err(BadField(name));
   };
-  return Ok(inner);
+  Ok(inner)
 }
 
 function eps_of(o: json.JsonObject): Result[f32, Error] {
@@ -264,7 +264,7 @@ function eps_of(o: json.JsonObject): Result[f32, Error] {
   if !(x > 0.0) {
     return Err(BadField("layer_norm_eps"));
   }
-  return Ok(x as f32);
+  Ok(x as f32)
 }
 
 // The sizes must agree: the heads divide the width, the squares cover the
@@ -279,7 +279,7 @@ function checked_sizes(c: Config): Result[Config, Error] {
   if c.side() % c.shrink != 0 {
     return Err(BadField("scale_factor"));
   }
-  return Ok(c);
+  Ok(c)
 }
 
 // The configuration of the `config.json` file `text` of a checkpoint
@@ -294,7 +294,7 @@ pub function config(text: string): Result[Config, Error] {
   if whole(v, "num_channels")? != 3 {
     return Err(Unsupported("num_channels", "that is not 3"));
   }
-  return checked_sizes(Config { hidden: whole(v, "hidden_size")?, layers: whole(v, "num_hidden_layers")?, heads: whole(v, "num_attention_heads")?, mlp: whole(v, "intermediate_size")?, image: whole(v, "image_size")?, patch: whole(v, "patch_size")?, eps: eps_of(v)?, shrink: whole(o, "scale_factor")?, out: whole(part(o, "text_config")?, "hidden_size")?, mark: whole(o, "image_token_id")? });
+  checked_sizes(Config { hidden: whole(v, "hidden_size")?, layers: whole(v, "num_hidden_layers")?, heads: whole(v, "num_attention_heads")?, mlp: whole(v, "intermediate_size")?, image: whole(v, "image_size")?, patch: whole(v, "patch_size")?, eps: eps_of(v)?, shrink: whole(o, "scale_factor")?, out: whole(part(o, "text_config")?, "hidden_size")?, mark: whole(o, "image_token_id")? })
 }
 
 // The configuration of the language model of the `config.json` file
@@ -338,7 +338,7 @@ pub function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32
   if !found.is_matrix(rows, cols) {
     return Err(WrongShape(name));
   }
-  return Ok(found);
+  Ok(found)
 }
 
 // The `count` values of the tensor `name` of `all`.
@@ -349,25 +349,25 @@ pub function vector(all: safetensors.Tensors, name: string, count: i32): Result[
   if !found.is_vector(count) {
     return Err(WrongShape(name));
   }
-  return Ok(found.data);
+  Ok(found.data)
 }
 
 // The matrix `at + "weight"` with the vector `at + "bias"`.
 pub function dense(all: safetensors.Tensors, at: string, rows: i32, cols: i32): Result[Dense, Error] {
-  return Ok(Dense { w: matrix(all, at + "weight", rows, cols)?, bias: vector(all, at + "bias", rows)? });
+  Ok(Dense { w: matrix(all, at + "weight", rows, cols)?, bias: vector(all, at + "bias", rows)? })
 }
 
 // The gain and the bias of the layer norm with the names from `at`. The
 // gain is a matrix of one row.
 pub function norm(all: safetensors.Tensors, at: string, count: i32): Result[Dense, Error] {
   let gain = vector(all, at + "weight", count)?;
-  return Ok(Dense { w: tensor.of([1, count], gain), bias: vector(all, at + "bias", count)? });
+  Ok(Dense { w: tensor.of([1, count], gain), bias: vector(all, at + "bias", count)? })
 }
 
 function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error] {
   let at = "model.vision_model.encoder.layers." + n.to_string() + ".";
   let h = c.hidden;
-  return Ok(Layer { norm_in: norm(all, at + "layer_norm1.", h)?, q: dense(all, at + "self_attn.q_proj.", h, h)?, k: dense(all, at + "self_attn.k_proj.", h, h)?, v: dense(all, at + "self_attn.v_proj.", h, h)?, o: dense(all, at + "self_attn.out_proj.", h, h)?, norm_mid: norm(all, at + "layer_norm2.", h)?, up: dense(all, at + "mlp.fc1.", c.mlp, h)?, down: dense(all, at + "mlp.fc2.", h, c.mlp)? });
+  Ok(Layer { norm_in: norm(all, at + "layer_norm1.", h)?, q: dense(all, at + "self_attn.q_proj.", h, h)?, k: dense(all, at + "self_attn.k_proj.", h, h)?, v: dense(all, at + "self_attn.v_proj.", h, h)?, o: dense(all, at + "self_attn.out_proj.", h, h)?, norm_mid: norm(all, at + "layer_norm2.", h)?, up: dense(all, at + "mlp.fc1.", c.mlp, h)?, down: dense(all, at + "mlp.fc2.", h, c.mlp)? })
 }
 
 // The matrix of the squares. The file has 4 sizes for it: the outputs,
@@ -381,7 +381,7 @@ function patch_of(c: Config, all: safetensors.Tensors): Result[Dense, Error] {
   if s.len() != 4 || s[0] != c.hidden || s[1] != 3 || s[2] != c.patch || s[3] != c.patch || found.data.len() != found.count() {
     return Err(WrongShape(name));
   }
-  return Ok(Dense { w: tensor.of([c.hidden, 3 * c.patch * c.patch], found.data), bias: vector(all, "model.vision_model.embeddings.patch_embedding.bias", c.hidden)? });
+  Ok(Dense { w: tensor.of([c.hidden, 3 * c.patch * c.patch], found.data), bias: vector(all, "model.vision_model.embeddings.patch_embedding.bias", c.hidden)? })
 }
 
 function places_of(c: Config, all: safetensors.Tensors): Result[f32[], Error] {
@@ -391,7 +391,7 @@ function places_of(c: Config, all: safetensors.Tensors): Result[f32[], Error] {
   for i in 0..count {
     out = out.with(i, found.at(i));
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The encoder of the configuration `c` with the tensors `all` of an
@@ -404,7 +404,7 @@ pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
     layers = layers.append(layer(c, all, n)?);
   }
   let group = c.hidden * c.shrink * c.shrink;
-  return Ok(Model { config: c, patch: patch, places: places, layers: layers, norm: norm(all, "model.vision_model.post_layernorm.", c.hidden)?, join: matrix(all, "model.connector.modality_projection.proj.weight", c.out, group)? });
+  Ok(Model { config: c, patch: patch, places: places, layers: layers, norm: norm(all, "model.vision_model.post_layernorm.", c.hidden)?, join: matrix(all, "model.connector.modality_projection.proj.weight", c.out, group)? })
 }
 ```
 
@@ -422,18 +422,18 @@ struct Taps { first: i32[], width: i32, weights: f32[] }
 pub enum Filter { Lanczos, Cubic }
 
 function (f: Filter) reach(): f64 {
-  return match f {
+  match f {
     Lanczos => 3.0,
     Cubic => 2.0,
-  };
+  }
 }
 
 // The weight of a pixel at the distance `x`.
 function (f: Filter) weight(x: f64): f64 {
-  return match f {
+  match f {
     Lanczos => lanczos(x),
     Cubic => cubic(x.abs()),
-  };
+  }
 }
 
 function cubic(d: f64): f64 {
@@ -443,7 +443,7 @@ function cubic(d: f64): f64 {
   if d < 2.0 {
     return ((-0.5 * d + 2.5) * d - 4.0) * d + 2.0;
   }
-  return 0.0;
+  0.0
 }
 
 // The Lanczos filter with 3 lobes at the distance `x`.
@@ -456,7 +456,7 @@ function lanczos(x: f64): f64 {
     return 0.0;
   }
   let a = d * 3.141592653589793;
-  return 3.0 * a.sin() * (a / 3.0).sin() / (a * a);
+  3.0 * a.sin() * (a / 3.0).sin() / (a * a)
 }
 
 // A smaller result reads more pixels for each of its pixels, so that it
@@ -481,7 +481,7 @@ function taps(from: i32, to: i32, f: Filter): Taps {
       weights = weights.with(i * width + x - low, (f.weight((x as f64 - center + 0.5) / wide) / sum) as f32);
     }
   }
-  return Taps { first: first, width: width, weights: weights };
+  Taps { first: first, width: width, weights: weights }
 }
 
 function byte_of(x: f32): u8 {
@@ -491,7 +491,7 @@ function byte_of(x: f32): u8 {
   if x >= 255.0f32 {
     return 255u8;
   }
-  return ((x + 0.5f32) as i32) as u8;
+  ((x + 0.5f32) as i32) as u8
 }
 
 // The picture `rgb` of `width` by `height` pixels with `to` pixels in
@@ -512,7 +512,7 @@ function across(rgb: [u8], width: i32, height: i32, to: i32, f: Filter): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The picture `rgb` of `width` by `height` pixels with `to` rows.
@@ -536,7 +536,7 @@ function down(rgb: [u8], width: i32, height: i32, to: i32, f: Filter): u8[] {
       out = out.with(i * width * 3 + x, byte_of(sums[x]));
     }
   }
-  return out;
+  out
 }
 
 // The picture `rgb` of `width` by `height` pixels with `wide` by `high`
@@ -549,19 +549,19 @@ pub function resized(width: i32, height: i32, rgb: [u8], wide: i32, high: i32, f
   if height == high {
     return Ok(narrow);
   }
-  return Ok(down(narrow, wide, height, high, f));
+  Ok(down(narrow, wide, height, high, f))
 }
 
 // The picture `rgb` of `width` by `height` pixels as a square of `side`
 // pixels on each side, which `rows` reads. The shape of the picture is not
 // kept: the encoder reads a square.
 pub function sized(width: i32, height: i32, rgb: [u8], side: i32): Result[u8[], Error] {
-  return resized(width, height, rgb, side, side, Lanczos);
+  resized(width, height, rgb, side, side, Lanczos)
 }
 
 function across_none(rgb: [u8]): u8[] {
   let out: u8[] = [];
-  return out.concat(rgb);
+  out.concat(rgb)
 }
 ```
 
@@ -580,7 +580,7 @@ function opaque(rgba: [u8], count: i32): u8[] {
   for i in 0..count {
     out = out.with(i * 3, rgba[i * 4]).with(i * 3 + 1, rgba[i * 4 + 1]).with(i * 3 + 2, rgba[i * 4 + 2]);
   }
-  return out;
+  out
 }
 
 // The column and the row of the pixel that goes to the column `x` and the
@@ -588,7 +588,7 @@ function opaque(rgba: [u8], count: i32): u8[] {
 // `right` is the largest column of the picture, and `low` is its largest
 // row.
 function origin(o: i32, x: i32, y: i32, right: i32, low: i32): (i32, i32) {
-  return match o {
+  match o {
     2 => (right - x, y),
     3 => (right - x, low - y),
     4 => (x, low - y),
@@ -597,7 +597,7 @@ function origin(o: i32, x: i32, y: i32, right: i32, low: i32): (i32, i32) {
     7 => (right - y, low - x),
     8 => (right - y, x),
     _ => (x, y),
-  };
+  }
 }
 
 // The picture `rgb` of `width` by `height` pixels, upright: `o` is the
@@ -620,7 +620,7 @@ pub function upright(rgb: [u8], width: i32, height: i32, o: i32): Result[u8[], E
       out = out.with(to, rgb[from]).with(to + 1, rgb[from + 1]).with(to + 2, rgb[from + 2]);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The pixels of a file, 3 bytes for each, and its EXIF orientation.
@@ -659,13 +659,13 @@ pub function shaped(data: [u8], size: (i32, i32) => (i32, i32), f: Filter): Resu
   let turns = p.orientation >= 5 && p.orientation <= 8;
   let (wide, high) = if turns { size(p.height, p.width) } else { size(p.width, p.height) };
   let (w, h) = if turns { (high, wide) } else { (wide, high) };
-  return Ok(Shaped { width: wide, height: high, rgb: upright(resized(p.width, p.height, p.rgb, w, h, f)?, w, h, p.orientation)? });
+  Ok(Shaped { width: wide, height: high, rgb: upright(resized(p.width, p.height, p.rgb, w, h, f)?, w, h, p.orientation)? })
 }
 
 // The picture of the PNG or JPEG file `data` as an upright square of
 // `side` pixels on each side, which `rows` reads.
 pub function square(data: [u8], side: i32): Result[u8[], Error] {
-  return Ok(shaped(data, (_: i32, _: i32): (i32, i32) => (side, side), Lanczos)?.rgb);
+  Ok(shaped(data, (_: i32, _: i32): (i32, i32) => (side, side), Lanczos)?.rgb)
 }
 
 // A small upright picture for a screen: 4 bytes for each pixel, red,
@@ -681,13 +681,13 @@ pub function preview(data: [u8], side: i32): Result[Preview, Error] {
   for i in 0..count {
     out = out.with(i * 4, p.rgb[i * 3]).with(i * 4 + 1, p.rgb[i * 3 + 1]).with(i * 4 + 2, p.rgb[i * 3 + 2]).with(i * 4 + 3, 255u8);
   }
-  return Ok(Preview { width: p.width, height: p.height, rgba: out });
+  Ok(Preview { width: p.width, height: p.height, rgba: out })
 }
 
 // `side` times `part` divided by `all`, and 1 at least.
 function part_of(side: i32, part: i32, all: i32): i32 {
   let n = (side as i64 * (part as i64) / (all as i64)) as i32;
-  return if n < 1 { 1 } else { n };
+  if n < 1 { 1 } else { n }
 }
 ```
 
@@ -718,7 +718,7 @@ function (c: Config) squares(rgb: [u8]): f32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The rows of the squares of the picture `rgb`, before the first block.
@@ -729,7 +729,7 @@ function (m: Model) placed(rgb: [u8]): Result[f32[], Error] {
   }
   let rows = c.side() * c.side();
   let x = checked(tensor.linear(c.squares(rgb), rows, m.patch.w, m.patch.bias))?;
-  return checked(tensor.add(x, m.places));
+  checked(tensor.add(x, m.places))
 }
 ```
 
@@ -739,7 +739,7 @@ function (m: Model) placed(rgb: [u8]): Result[f32[], Error] {
 <<blocks>>=
 // The rows `x` of `width` values after the layer norm `n`.
 pub function normed(x: [f32], width: i32, n: Dense, eps: f32): Result[f32[], Error] {
-  return checked(tensor.layer_norm(x, width, n.w.data, n.bias, eps));
+  checked(tensor.layer_norm(x, width, n.w.data, n.bias, eps))
 }
 
 // What the attention of the block `l` adds to the `rows` rows `x`. Each
@@ -754,7 +754,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.heads, dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.heads, dim);
   let mixed = checked(tensor.attend(q, c.heads, dim, keys, values, rows, rows, 0))?;
-  return checked(tensor.linear(mixed, rows, l.o.w, l.o.bias));
+  checked(tensor.linear(mixed, rows, l.o.w, l.o.bias))
 }
 
 // One block: the `rows` rows `x` after the attention and the MLP.
@@ -765,7 +765,7 @@ function (m: Model) block(l: Layer, own x: f32[], rows: i32): Result[f32[], Erro
   let b = normed(x, c.hidden, l.norm_mid, c.eps)?;
   let up = tensor.gelu_tanhs(checked(tensor.linear(b, rows, l.up.w, l.up.bias))?);
   let more = checked(tensor.linear(up, rows, l.down.w, l.down.bias))?;
-  return checked(tensor.add(x, more));
+  checked(tensor.add(x, more))
 }
 
 // The rows of the encoder for the picture `rgb`, after the last block and
@@ -777,7 +777,7 @@ pub function (m: Model) seen(rgb: [u8]): Result[f32[], Error] {
   for l in m.layers {
     x = m.block(l, x, rows)?;
   }
-  return normed(x, c.hidden, m.norm, c.eps);
+  normed(x, c.hidden, m.norm, c.eps)
 }
 ```
 
@@ -813,13 +813,13 @@ pub function (m: Model) joined(x: [f32]): Result[f32[], Error] {
     }
   }
   let none: f32[] = [];
-  return checked(tensor.linear(groups, small * small, m.join, none));
+  checked(tensor.linear(groups, small * small, m.join, none))
 }
 
 // The rows that the language model reads for the picture `rgb`:
 // `tokens()` rows of `out` values.
 pub function (m: Model) rows(rgb: [u8]): Result[f32[], Error] {
-  return m.joined(m.seen(rgb)?);
+  m.joined(m.seen(rgb)?)
 }
 ```
 
@@ -836,7 +836,7 @@ pub struct Turn { question: string, answer: string }
 
 // `text` with each `PLACE` as a word.
 pub function plain(text: string): string {
-  return text.replace(PLACE, "image");
+  text.replace(PLACE, "image")
 }
 
 // The text of a conversation about one picture: the turns `earlier`, then
@@ -847,7 +847,7 @@ pub function asked(earlier: [Turn], question: string): string {
   for i in 0..earlier.len() {
     out += "User:" + (if i == 0 { PLACE } else { " " }) + plain(earlier[i].question) + "<end_of_utterance>\nAssistant: " + plain(earlier[i].answer) + "<end_of_utterance>\n";
   }
-  return out + "User:" + (if earlier.len() == 0 { PLACE } else { " " }) + plain(question) + "<end_of_utterance>\nAssistant:";
+  out + "User:" + (if earlier.len() == 0 { PLACE } else { " " }) + plain(question) + "<end_of_utterance>\nAssistant:"
 }
 
 // The text `text` of `asked` for a picture of `count` rows: one mark for
@@ -857,13 +857,13 @@ pub function shown(text: string, count: i32): string {
   for _ in 0..count {
     marks = marks.append(PLACE);
   }
-  return text.replace(PLACE, "<fake_token_around_image><global-img>" + marks.join("") + "<fake_token_around_image>");
+  text.replace(PLACE, "<fake_token_around_image><global-img>" + marks.join("") + "<fake_token_around_image>")
 }
 
 // The text that asks `question` about one picture of `count` rows, with
 // the start of the answer. The text has one `<image>` mark for each row.
 pub function prompt(question: string, count: i32): string {
-  return shown(asked([], question), count);
+  shown(asked([], question), count)
 }
 
 // The embeddings of `tokens` for the language model `words`, with the rows
@@ -891,6 +891,6 @@ pub function mixed(words: decoder.Model, tokens: [i32], mark: i32, picture: [f32
   if used != picture.len() {
     return Err(BadMarks);
   }
-  return Ok(x);
+  Ok(x)
 }
 ```

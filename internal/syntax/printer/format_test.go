@@ -19,7 +19,7 @@ func formatSrc(t *testing.T, src string) string {
 
 func TestFormatSimpleFunction(t *testing.T) {
 	got := formatSrc(t, `function f(): i32 { return 42; }`)
-	want := "function f(): i32 {\n  return 42;\n}\n"
+	want := "function f(): i32 {\n  42\n}\n"
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -27,11 +27,11 @@ func TestFormatSimpleFunction(t *testing.T) {
 
 func TestFormatKeepsFunctionModifiers(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
-		{`fip function f(x: i32): i32 { return x; }`, "fip function f(x: i32): i32 {\n  return x;\n}\n"},
-		{`fbip function f(x: i32): i32 { return x; }`, "fbip function f(x: i32): i32 {\n  return x;\n}\n"},
-		{`pub fip(2) function f(x: i32): i32 { return x; }`, "pub fip(2) function f(x: i32): i32 {\n  return x;\n}\n"},
-		{`fbip(1) function f(x: i32): i32 { return x; }`, "fbip(1) function f(x: i32): i32 {\n  return x;\n}\n"},
-		{`async function f(): i32 { return 0; }`, "async function f(): i32 {\n  return 0;\n}\n"},
+		{`fip function f(x: i32): i32 { return x; }`, "fip function f(x: i32): i32 {\n  x\n}\n"},
+		{`fbip function f(x: i32): i32 { return x; }`, "fbip function f(x: i32): i32 {\n  x\n}\n"},
+		{`pub fip(2) function f(x: i32): i32 { return x; }`, "pub fip(2) function f(x: i32): i32 {\n  x\n}\n"},
+		{`fbip(1) function f(x: i32): i32 { return x; }`, "fbip(1) function f(x: i32): i32 {\n  x\n}\n"},
+		{`async function f(): i32 { return 0; }`, "async function f(): i32 {\n  0\n}\n"},
 	} {
 		if got := formatSrc(t, tc.in); got != tc.want {
 			t.Errorf("format(%q):\ngot  %q\nwant %q", tc.in, got, tc.want)
@@ -49,7 +49,7 @@ func TestFormatKeepsStreamType(t *testing.T) {
 
 func TestFormatConstParams(t *testing.T) {
 	in := "struct Ring[const N: i32, T] { items: T[] }\nfunction count[const N: i32, T](x: T): i32 { return N; }\nfunction main(): i32 { let r: Ring[0x4, i32] = Ring { items: [] }; return count[0x10, string](\"a\") + count[3, i32](1); }\n"
-	want := "struct Ring[const N: i32, T] { items: T[] }\n\nfunction count[const N: i32, T](x: T): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  let r: Ring[0x4, i32] = Ring { items: [] };\n  return count[0x10, string](\"a\") + count[3, i32](1);\n}\n"
+	want := "struct Ring[const N: i32, T] { items: T[] }\n\nfunction count[const N: i32, T](x: T): i32 {\n  N\n}\n\nfunction main(): i32 {\n  let r: Ring[0x4, i32] = Ring { items: [] };\n  count[0x10, string](\"a\") + count[3, i32](1)\n}\n"
 	if got := formatSrc(t, in); got != want {
 		t.Errorf("format:\ngot  %q\nwant %q", got, want)
 	}
@@ -125,7 +125,7 @@ function nested(box: Box): i32 {
       return h;
     }
   }
-  return 0;
+  0
 }
 `
 	got := formatSrc(t, src)
@@ -144,13 +144,13 @@ function chain(box: Box, n: i32): i32 {
   let r: i32 = if let Full(v) = box { v } else if let Half(h) = box { h } else if n > 1 { n } else { 0 };
   let s: i32 = if n > 1 { 1 } else if n > 0 { 2 } else { 3 };
   let w: i32 = if n > 1 { 1 } else if let Half(h) = box { h } else { 3 };
-  return r + s + w;
+  r + s + w
 }
 
 function nested(box: Box, n: i32): i32 {
   let t: i32 = if n > 1 { 1 } else { if n > 0 { 2 } else { 3 } };
   let u: i32 = if let Full(v) = box { v } else { if let Half(h) = box { h } else { 0 } };
-  return t + u;
+  t + u
 }
 `
 	got := formatSrc(t, src)
@@ -190,8 +190,8 @@ func TestFormatMinimalParens(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := formatSrc(t, "function f(a: bool, b: bool, c: bool): i32 { return "+tc.in+"; }")
-		if !strings.Contains(got, "return "+tc.want+";") {
-			t.Errorf("input %q → expected `return %s;` in:\n%s", tc.in, tc.want, got)
+		if !strings.Contains(got, "{\n  "+tc.want+"\n}") {
+			t.Errorf("input %q → expected `%s` in:\n%s", tc.in, tc.want, got)
 		}
 	}
 }
@@ -211,20 +211,20 @@ func TestFormatBitwiseComparisonGrouping(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := formatSrc(t, "function f(a: i32, b: i32, c: i32): i32 { return "+tc.in+"; }")
-		if !strings.Contains(got, "return "+tc.want+";") {
-			t.Errorf("input %q → expected `return %s;` in:\n%s", tc.in, tc.want, got)
+		if !strings.Contains(got, "{\n  "+tc.want+"\n}") {
+			t.Errorf("input %q → expected `%s` in:\n%s", tc.in, tc.want, got)
 		}
 	}
 }
 
 func TestFormatNegativeLiterals(t *testing.T) {
 	got := formatSrc(t, `function f(): i32 { return -7; }`)
-	if !strings.Contains(got, "return -7;") {
-		t.Errorf("expected `return -7;` in:\n%s", got)
+	if !strings.Contains(got, "{\n  -7\n}") {
+		t.Errorf("expected `-7` in:\n%s", got)
 	}
 	got = formatSrc(t, `function f(): f32 { return -1.5; }`)
-	if !strings.Contains(got, "return -1.5;") {
-		t.Errorf("expected `return -1.5;` in:\n%s", got)
+	if !strings.Contains(got, "{\n  -1.5\n}") {
+		t.Errorf("expected `-1.5` in:\n%s", got)
 	}
 }
 
@@ -276,8 +276,8 @@ func TestFormatForEachFormsKeepTheirSugar(t *testing.T) {
 		{"labelled-array", "each: for x in a {\n    break each;\n  }"},
 		{"nested", "for x in a {\n    for y in a {\n      t = t + x * y;\n    }\n  }"},
 	} {
-		src := "function lo(): i32 {\n  return 0;\n}\n\nfunction hi(): i32 {\n  return 4;\n}\n\nfunction f(a: i32[]): i32 {\n  let t: i32 = 0;\n  " +
-			tc.loop + "\n  return t;\n}\n"
+		src := "function lo(): i32 {\n  0\n}\n\nfunction hi(): i32 {\n  4\n}\n\nfunction f(a: i32[]): i32 {\n  let t: i32 = 0;\n  " +
+			tc.loop + "\n  t\n}\n"
 		if got := formatSrc(t, src); got != src {
 			t.Errorf("%s: formatted output differs from source\n--- got ---\n%s\n--- want ---\n%s", tc.name, got, src)
 		}
@@ -293,7 +293,7 @@ func TestFormatPatternForEachKeepsItsSugar(t *testing.T) {
 		{"labelled", "each: for (a, b, c) in xs {\n    break each;\n  }"},
 	} {
 		src := "function f(m: map[string, i32], xs: (i32, i32, i32)[], ys: ((i32, i32), i32)[]): i32 {\n  let t: i32 = 0;\n  " +
-			tc.loop + "\n  return t;\n}\n"
+			tc.loop + "\n  t\n}\n"
 		if got := formatSrc(t, src); got != src {
 			t.Errorf("%s: formatted output differs from source\n--- got ---\n%s\n--- want ---\n%s", tc.name, got, src)
 		}
@@ -319,7 +319,7 @@ func TestFormatKeepsOrPatternsInExpressionForm(t *testing.T) {
 
 function f(c: Col): i32 {
   let v: i32 = match c { Col.R | Col.G => 1, Col.B => 2 };
-  return v;
+  v
 }
 `
 	if got := formatSrc(t, src); got != src {
@@ -342,7 +342,7 @@ func TestFormatKeepsLoopLabels(t *testing.T) {
   spin: loop {
     break spin;
   }
-  return t;
+  t
 }
 `
 	if got := formatSrc(t, src); got != src {
@@ -355,11 +355,11 @@ func TestFormatIsIdempotent(t *testing.T) {
 function (p: Point) magnitude(): i32 { return p.x * p.x + p.y * p.y; }
 function factorial(n: i32, acc: i32): i32 {
 	if n == 0 { return acc; }
-	return factorial(n - 1, acc * n);
+	factorial(n - 1, acc * n)
 }
 function main(): i32 {
 	let origin = Point { x: 3, y: 4 };
-	return origin.magnitude() + factorial(5, 1);
+	origin.magnitude() + factorial(5, 1)
 }`
 	first := formatSrc(t, src)
 	second := formatSrc(t, first)
@@ -384,7 +384,7 @@ func TestFormatBlockExprBranchSpansLines(t *testing.T) {
 	src := `function f(c: bool): i32 {
   let x: i32 = if c { let s = 0; while s < 3 { s = s + 1; } s } else { 0 };
   let y: i32 = match c { true => { { let q = 4; } 5 }, false => 0 };
-  return x + y;
+  x + y
 }
 `
 	want := `function f(c: bool): i32 {
@@ -404,7 +404,7 @@ func TestFormatBlockExprBranchSpansLines(t *testing.T) {
     },
     false => 0,
   };
-  return x + y;
+  x + y
 }
 `
 	got := formatSrc(t, src)
@@ -454,7 +454,7 @@ function f(p: P): i32 { return p.x + p.y; }`,
 }
 
 func TestFormatSixteenBitIntegers(t *testing.T) {
-	src := "function f(a: u16, b: i16): u16[] {\n  let xs: i16[] = [b, -2i16];\n  return [a, 65535u16, xs.len() as u16];\n}\n"
+	src := "function f(a: u16, b: i16): u16[] {\n  let xs: i16[] = [b, -2i16];\n  [a, 65535u16, xs.len() as u16]\n}\n"
 	got := formatSrc(t, src)
 	if got != src {
 		t.Errorf("format changed the 16-bit types or suffixes:\n%s", got)
@@ -537,10 +537,10 @@ func TestFormatEndsWithNewline(t *testing.T) {
 func TestFormatPreservesLeadingComment(t *testing.T) {
 	src := `function main(): i32 {
   // why we return 42
-  return 42;
+  42
 }`
 	got := formatSrc(t, src)
-	if !strings.Contains(got, "  // why we return 42\n  return 42;") {
+	if !strings.Contains(got, "  // why we return 42\n  42\n") {
 		t.Errorf("expected leading comment preserved at statement indent:\n%s", got)
 	}
 }
@@ -846,7 +846,7 @@ func TestFormatErrDeferRoundTrip(t *testing.T) {
 		`function f(r: Reader): Result[i32, i32] {
 errdefer r.close();
 defer log();
-return Ok(0);
+Ok(0)
 }`,
 	}
 	for _, src := range srcs {
@@ -886,7 +886,7 @@ func TestFormatEnumAndMatchRoundTrip(t *testing.T) {
 	got := formatSrc(t, `pub enum Status { Ok, Err(string) }
 function f(s: Status): i32 {
 match s { Ok => { return 0; }, Err(msg) => { return msg.len(); } }
-return 0;
+0
 }`)
 	for _, want := range []string{
 		"pub enum Status { Ok, Err(string) }",
@@ -931,7 +931,7 @@ function main(): i32 {
 		A.Foo(x) => { return x; },
 		A.Bar => { return 0; }
 	}
-	return 0;
+	0
 }`)
 	for _, want := range []string{
 		"let a: A = A.Foo(11);",
@@ -957,7 +957,7 @@ function f(r: Result[i32, A], k: i32): i32 {
 	match r { Err(A.Bar()) => { return 1; }, _ => {} }
 	match (r, k) { (Err(A.Bar), 1) => { return 2; }, _ => {} }
 	match (A.Bar, k) { (A.Bar(), 1) => { return 3; }, (Bar(), 2) => { return 4; }, _ => {} }
-	return 0;
+	0
 }
 function main(): i32 { return f(Err(A.Bar), 1); }`)
 	for _, want := range []string{
@@ -999,14 +999,14 @@ function main(): i32 { return 0; }`)
 }
 
 func TestFormatPreservesBlankLines(t *testing.T) {
-	src := "function f(): i32 {\n\n  let x = 1;\n  let y = 2;\n\n\n  return x + y;\n}\n"
+	src := "function f(): i32 {\n\n  let x = 1;\n  let y = 2;\n\n\n  x + y\n}\n"
 	got := formatSrc(t, src)
 	want := strings.Join([]string{
 		"function f(): i32 {",
 		"  let x = 1;",
 		"  let y = 2;",
 		"",
-		"  return x + y;",
+		"  x + y",
 		"}",
 		"",
 	}, "\n")
@@ -1019,14 +1019,14 @@ func TestFormatPreservesBlankLines(t *testing.T) {
 }
 
 func TestFormatBlankLineAboveComment(t *testing.T) {
-	src := "function f(): i32 {\n  let x = 1;\n\n  // next group\n  return x;\n}\n"
+	src := "function f(): i32 {\n  let x = 1;\n\n  // next group\n  x\n}\n"
 	got := formatSrc(t, src)
 	want := strings.Join([]string{
 		"function f(): i32 {",
 		"  let x = 1;",
 		"",
 		"  // next group",
-		"  return x;",
+		"  x",
 		"}",
 		"",
 	}, "\n")
@@ -1286,14 +1286,14 @@ func TestFormatKeepsDiscardBindingAsUnderscore(t *testing.T) {
 
 func TestFormatKeepsHexLiteralBase(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
-		{"lowercase", "function f(): i32 { return 0xdead; }", "return 0xdead;"},
+		{"lowercase", "function f(): i32 { return 0xdead; }", "  0xdead\n"},
 		{"uppercase_digits", "function f(): u32 { return 0xFFFFFFFF as u32; }", "0xFFFFFFFF as u32"},
-		{"typed_suffix", "function f(): i64 { return 0xffi64; }", "return 0xffi64;"},
-		{"decimal_untouched", "function f(): i32 { return 4095; }", "return 4095;"},
-		{"separators", "function f(): i64 { return 4_294_967_297i64; }", "return 4_294_967_297i64;"},
-		{"hex_separators", "function f(): u32 { return 0xffff_0000u32; }", "return 0xffff_0000u32;"},
-		{"usize_suffix", "function f(): usize { return 8usize; }", "return 8usize;"},
-		{"float_separators", "function f(): f64 { return 1_000.5; }", "return 1_000.5;"},
+		{"typed_suffix", "function f(): i64 { return 0xffi64; }", "  0xffi64\n"},
+		{"decimal_untouched", "function f(): i32 { return 4095; }", "  4095\n"},
+		{"separators", "function f(): i64 { return 4_294_967_297i64; }", "  4_294_967_297i64\n"},
+		{"hex_separators", "function f(): u32 { return 0xffff_0000u32; }", "  0xffff_0000u32\n"},
+		{"usize_suffix", "function f(): usize { return 8usize; }", "  8usize\n"},
+		{"float_separators", "function f(): f64 { return 1_000.5; }", "  1_000.5\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := formatSrc(t, tc.src)
@@ -1440,7 +1440,7 @@ function f(p: P): i32 { return match p { P { x: a, y: b } => a + b }; }`, "P { x
 
 func TestFormatKeepsControlBytesEscaped(t *testing.T) {
 	got := formatSrc(t, "function f(): string { return \"a\\x00b\\x1f\\x7fc\"; }")
-	want := `return "a\x00b\x1f\x7fc";`
+	want := `  "a\x00b\x1f\x7fc"` + "\n"
 	if !strings.Contains(got, want) {
 		t.Fatalf("want %q in:\n%s", want, got)
 	}
@@ -1454,7 +1454,7 @@ func TestFormatKeepsControlBytesEscaped(t *testing.T) {
 
 func TestFormatKeepsControlBytesEscapedInFString(t *testing.T) {
 	got := formatSrc(t, "function f(s: string): string { return f\"a\\x00b\\x1f{s}\\x7fc\"; }")
-	want := `return f"a\x00b\x1f{s}\x7fc";`
+	want := `  f"a\x00b\x1f{s}\x7fc"` + "\n"
 	if !strings.Contains(got, want) {
 		t.Fatalf("want %q in:\n%s", want, got)
 	}
@@ -1468,8 +1468,8 @@ func TestFormatKeepsControlBytesEscapedInFString(t *testing.T) {
 
 func TestFormatWritesUnicodeEscapesAsCharacters(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
-		{"function f(): string { return \"\\u{7}\\u{e9}é\\u{1F600}\"; }", `return "\x07éé😀";`},
-		{"function f(s: string): string { return f\"\\u{e9}{s}\\u{7B}\"; }", `return f"é{s}{{";`},
+		{"function f(): string { return \"\\u{7}\\u{e9}é\\u{1F600}\"; }", `  "\x07éé😀"` + "\n"},
+		{"function f(s: string): string { return f\"\\u{e9}{s}\\u{7B}\"; }", `  f"é{s}{{"` + "\n"},
 	} {
 		got := formatSrc(t, tc.src)
 		if !strings.Contains(got, tc.want) {
@@ -1502,11 +1502,11 @@ function f(): i32 {
   let plain: i32[] = [1,
     2];
   let flat: i32[] = [1, 2];
-  return g(
+  g(
     xs[0],  // first
     // second
     t.a + s.b + plain[1] + flat[0],
-  );
+  )
 }
 `
 	want := `  let xs: i32[] = [
@@ -1530,11 +1530,11 @@ function f(): i32 {
     2,
   ];
   let flat: i32[] = [1, 2];
-  return g(
+  g(
     xs[0],  // first
     // second
     t.a + s.b + plain[1] + flat[0],
-  );
+  )
 `
 	got := formatSrc(t, src)
 	if !strings.Contains(got, want) {
@@ -1570,11 +1570,11 @@ func TestFormatKeepsBinaryLineBreaks(t *testing.T) {
     && b > 0 {
     return s.len() > t + u;
   }
-  return g(
+  g(
     a,
     a == 1
       || b == 2,
-  );
+  )
 `
 	got := formatSrc(t, src)
 	if !strings.Contains(got, want) {
@@ -1619,12 +1619,12 @@ function g(): i32 { return 1; }  // one
     x = x + i;
     // end of for
   }
-  return x;
+  x
   // end of f
 }
 
 function g(): i32 {  // one
-  return 1;
+  1
 }
 `
 	got := formatSrc(t, src)
@@ -1653,23 +1653,23 @@ func TestFormatKeepsAssertSugar(t *testing.T) {
 }
 
 func TestFormatKeepsUseSugar(t *testing.T) {
-	const prelude = "function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {\n  return cb(n + n);\n}\n\n"
+	const prelude = "function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {\n  cb(n + n)\n}\n\n"
 	cases := []struct{ name, src string }{
 		{"unannotated", prelude +
 			"function chain(start: i32): Option[i32] {\n" +
 			"  use a <- maybe_double(start);\n" +
-			"  return Some(a + 1);\n" +
+			"  Some(a + 1)\n" +
 			"}\n"},
 		{"annotated", prelude +
 			"function chain(start: i32): Option[i32] {\n" +
 			"  use a: i32 <- maybe_double(start);\n" +
-			"  return Some(a + 1);\n" +
+			"  Some(a + 1)\n" +
 			"}\n"},
 		{"nested-two-deep", prelude +
 			"function chain(start: i32): Option[i32] {\n" +
 			"  use a <- maybe_double(start);\n" +
 			"  use b: i32 <- maybe_double(a);\n" +
-			"  return Some(b + 1);\n" +
+			"  Some(b + 1)\n" +
 			"}\n"},
 		{"comments-and-blank-lines", prelude +
 			"function chain(start: i32): Option[i32] {\n" +
@@ -1678,15 +1678,15 @@ func TestFormatKeepsUseSugar(t *testing.T) {
 			"\n" +
 			"  let k: i32 = a * 2;\n" +
 			"  use b <- maybe_double(k);\n" +
-			"  return Some(b + 1);\n" +
+			"  Some(b + 1)\n" +
 			"}\n"},
 		{"in-lambda-body", prelude +
 			"function chain(start: i32): Option[i32] {\n" +
 			"  let f = (n: i32): Option[i32] => {\n" +
 			"    use a <- maybe_double(n);\n" +
-			"    return Some(a);\n" +
+			"    Some(a)\n" +
 			"  };\n" +
-			"  return f(start);\n" +
+			"  f(start)\n" +
 			"}\n"},
 	}
 	for _, tc := range cases {
@@ -1718,17 +1718,17 @@ struct Sq { s: i32 }
 
 impl Shape for Sq {
   function (self: Sq) area(): i32 {
-    return self.s * self.s;
+    self.s * self.s
   }
 
   // A square is named after its side.
   function (self: Sq) name(): string {
-    return "square";
+    "square"
   }
 }
 
 function main(): i32 {
-  return 0;
+  0
 }
 `
 	prog, err := parser.Parse(src)
@@ -1798,19 +1798,19 @@ func TestFormatBlankLineAboveALineOfStatements(t *testing.T) {
     let g = (x: i32) => { let y: i32 = x + 1; y * 2 };
 
     if a > 0 { let b = 2; let c = 3; return b + c; }
-    return f(a) + g(a);
+    f(a) + g(a)
 }
 
 trait T { function (self: Self) a(): i32; function (self: Self) b(): i32; }
 
 struct S { x: i32 }
 
-impl T for S { function (self: Self) a(): i32 { return 1; } function (self: Self) b(): i32 { return 2; } }
+impl T for S { function (self: Self) a(): i32 { 1 } function (self: Self) b(): i32 { 2 } }
 
 function h(o: Option[i32]): i32 {
     let a = 1;
 
-    let Some(v) = o else { return 0; }; let w = v + a; return w;
+    let Some(v) = o else { return 0; }; let w = v + a; w
 }
 
 function with_file(path: string, f: (i32) => i32): i32 { return f(1); }
@@ -1835,11 +1835,11 @@ function u2(): i32 {
   let f = (x: i32) => {
     let y: i32 = x + 1;
     let z: i32 = y + 1;
-    return z * 2;
+    z * 2
   };
   let g = (x: i32) => {
     let y: i32 = x + 1;
-    return y * 2;
+    y * 2
   };
 
   if a > 0 {
@@ -1847,7 +1847,7 @@ function u2(): i32 {
     let c = 3;
     return b + c;
   }
-  return f(a) + g(a);
+  f(a) + g(a)
 }
 
 trait T {
@@ -1859,10 +1859,10 @@ struct S { x: i32 }
 
 impl T for S {
   function (self: Self) a(): i32 {
-    return 1;
+    1
   }
   function (self: Self) b(): i32 {
-    return 2;
+    2
   }
 }
 
@@ -1873,11 +1873,11 @@ function h(o: Option[i32]): i32 {
     return 0;
   };
   let w = v + a;
-  return w;
+  w
 }
 
 function with_file(path: string, f: (i32) => i32): i32 {
-  return f(1);
+  f(1)
 }
 
 function u(): i32 {
@@ -1885,7 +1885,7 @@ function u(): i32 {
 
   use fd <- with_file("x");
   let b = fd + a;
-  return b;
+  b
 }
 
 function u2(): i32 {
@@ -1893,7 +1893,7 @@ function u2(): i32 {
 
   let b = fd;
 
-  return b;
+  b
 }
 `
 	prog, err := parser.Parse(src)

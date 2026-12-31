@@ -11,7 +11,7 @@ function values_as_jarray(values: string[]): json.JsonValue {
   for v in values {
     arr = arr.append(JString(v));
   }
-  return JArray(arr);
+  JArray(arr)
 }
 
 function describe(path: string, q: Map[string, string[]]): json.JsonValue {
@@ -24,7 +24,7 @@ function describe(path: string, q: Map[string, string[]]): json.JsonValue {
   if let Some(tags) = q.get("tag") {
     out = out.insert("tags", values_as_jarray(tags));
   }
-  return JObject(out);
+  JObject(out)
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
@@ -32,5 +32,5 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     return http.bad_request("bad URL\n");
   };
   let body = describe(u.path, url.query_parse(u.query)) |> json.encode;
-  return http.ok(body);
+  http.ok(body)
 }

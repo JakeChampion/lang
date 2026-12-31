@@ -10,7 +10,7 @@ struct Location { media: boxes.Box, codec: boxes.Box, entry: boxes.Box, parents:
 
 function nested(input: [u8], parent: boxes.Box, skip: i32): Result[boxes.Box[], pcm.AudioError] {
   let (_, values) = boxes.children(input, parent.data + skip, parent.end, boxes.Budget { boxes: 0, maximum: 100 })?;
-  return Ok(values);
+  Ok(values)
 }
 
 // Follow each level of this fixed fixture hierarchy with checked box reads.
@@ -26,7 +26,7 @@ function locate(input: [u8]): Result[Location, pcm.AudioError] {
   let descriptions = boxes.required(nested(input, table, 0)?, "stsd")?;
   let entry = boxes.required(nested(input, descriptions, 8)?, "alac")?;
   let codec = boxes.required(nested(input, entry, 28)?, "alac")?;
-  return Ok(Location { media: media, codec: codec, entry: entry, parents: [movie, track, mdia, minf, table, descriptions, entry] });
+  Ok(Location { media: media, codec: codec, entry: entry, parents: [movie, track, mdia, minf, table, descriptions, entry] })
 }
 
 function join(own first: u8[], rest: [u8]): u8[] {
@@ -34,7 +34,7 @@ function join(own first: u8[], rest: [u8]): u8[] {
     first = first.append(byte);
   }
 
-  return first;
+  first
 }
 
 function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
@@ -42,7 +42,7 @@ function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
   for i in 0..bytes {
     output = output.with(at + i, (value >> ((bytes - 1 - i) * 8) as u64) as u8);
   }
-  return output;
+  output
 }
 
 function inserted(input: [u8], at: i32, bytes: [u8], parents: [boxes.Box]): u8[] {
@@ -50,7 +50,7 @@ function inserted(input: [u8], at: i32, bytes: [u8], parents: [boxes.Box]): u8[]
   for parent in parents {
     output = field(output, parent.start, 4, wire.be(input, parent.start, 4) + bytes.len() as u64);
   }
-  return output;
+  output
 }
 
 function prefixes(): test.TestOutcome {
@@ -62,7 +62,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("incomplete prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function configurations(): test.TestOutcome {
@@ -82,7 +82,7 @@ function configurations(): test.TestOutcome {
   if let Err(pcm.Header) = alac.inspect(duplicate, alac.default_limits()) {} else {
     return test.fail("duplicate ALAC configuration");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Check exact stored-metadata and PCM budgets through both index and decode entry points.
@@ -124,11 +124,11 @@ function limits(): test.TestOutcome {
   } else {
     return test.fail("exact PCM scratch and input budgets");
   }
-  return test.pass();
+  test.pass()
 }
 
 function container_limits(defaults: alac.Limits, audio: pcm.Limits): alac.Limits {
-  return alac.Limits { ...defaults, audio: audio };
+  alac.Limits { ...defaults, audio: audio }
 }
 
 // Verify each layout and wrapping form with explicit positive and negative controls.
@@ -169,7 +169,7 @@ function layouts(): test.TestOutcome {
   } else {
     return test.fail("wave-wrapped ALAC configuration");
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_error(): test.TestOutcome {
@@ -186,11 +186,11 @@ function packet_error(): test.TestOutcome {
   if let Err(_) = alac.decode(changed, alac.default_limits()) {} else {
     return test.fail("malformed packet accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function boxed(name: string, input: [u8]): u8[] {
-  return join(join(wire.put_be([], (input.len() + 8) as u64, 4), name.as_bytes()), input);
+  join(join(wire.put_be([], (input.len() + 8) as u64, 4), name.as_bytes()), input)
 }
 
 function edited(input: [u8], where: Location, edits: [(i32, i32)]): Result[u8[], pcm.AudioError] {
@@ -205,7 +205,7 @@ function edited(input: [u8], where: Location, edits: [(i32, i32)]): Result[u8[],
   let mvhd = boxes.required(nested(input, movie, 0)?, "mvhd")?;
   let tkhd = boxes.required(nested(input, track, 0)?, "tkhd")?;
   let output = inserted(input, track.end, boxed("edts", boxed("elst", payload)), [movie, track]);
-  return Ok(field(field(output, mvhd.data + 16, 4, total as u64), tkhd.data + 20, 4, total as u64));
+  Ok(field(field(output, mvhd.data + 16, 4, total as u64), tkhd.data + 20, 4, total as u64))
 }
 
 // Check silence, repeated source ranges, output extent, and every sample together.
@@ -257,7 +257,7 @@ function edit_spans(): test.TestOutcome {
       return test.fail("edited integer PCM");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -268,5 +268,5 @@ function main(): i32 {
   runner = runner.it("Core Audio layouts and direct or wave-wrapped configuration", layouts);
   runner = runner.it("payload validation follows metadata inspection", packet_error);
   runner = runner.it("empty edits insert silence and repeated media spans retain exact samples", edit_spans);
-  return runner.finish();
+  runner.finish()
 }

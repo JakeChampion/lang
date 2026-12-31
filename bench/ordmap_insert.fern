@@ -14,5 +14,5 @@ function main(): i32 {
   for i in 0..4000 {
     total += m.get_or(i * 7, 0) as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

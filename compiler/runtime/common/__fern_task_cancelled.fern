@@ -5,5 +5,5 @@ function __fern_task_cancelled(): i32 {
     return 0;
   }
   let rec = __raw_load_ptr(st, 3);
-  return __raw_load_ptr(rec, 3) as i32;
+  __raw_load_ptr(rec, 3) as i32
 }

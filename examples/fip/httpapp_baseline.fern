@@ -7,15 +7,15 @@ import "std/string";
 import "std/clock";
 
 function max_counters(): i32 {
-  return 256;
+  256
 }
 
 function max_headers(): i32 {
-  return 8;
+  8
 }
 
 function max_body(): i32 {
-  return 240;
+  240
 }
 
 struct Tallies {
@@ -27,15 +27,15 @@ struct Tallies {
 }
 
 function body_literal(): i32 {
-  return 0;
+  0
 }
 
 function body_text(): i32 {
-  return 1;
+  1
 }
 
 function body_metrics(): i32 {
-  return 2;
+  2
 }
 
 struct Decision {
@@ -48,11 +48,11 @@ struct Decision {
 }
 
 function decision(status: i32): Decision {
-  return Decision { status: status, kind: body_literal(), text: "", key: "", create: false, bump: false };
+  Decision { status: status, kind: body_literal(), text: "", key: "", create: false, bump: false }
 }
 
 function literal_body(status: i32): string {
-  return match status { 200 => "ok", 404 => "not found", 405 => "method not allowed", 413 => "body too large", 431 => "too many headers", 503 => "counter table full", _ => "bad request" };
+  match status { 200 => "ok", 404 => "not found", 405 => "method not allowed", 413 => "body too large", 431 => "too many headers", 503 => "counter table full", _ => "bad request" }
 }
 
 function counter_id(path: string): i32 {
@@ -62,7 +62,7 @@ function counter_id(path: string): i32 {
   if id < 0 || id >= id_space() {
     return -1;
   }
-  return id;
+  id
 }
 
 function counter(counters: Map[string, i64], req: HttpRequest): Decision {
@@ -87,7 +87,7 @@ function counter(counters: Map[string, i64], req: HttpRequest): Decision {
   if counters.len() >= max_counters() {
     return decision(503);
   }
-  return Decision { status: 200, kind: body_text(), text: "1", key: key, create: true, bump: false };
+  Decision { status: 200, kind: body_text(), text: "1", key: key, create: true, bump: false }
 }
 
 function route(counters: Map[string, i64], req: HttpRequest): Decision {
@@ -119,16 +119,16 @@ function route(counters: Map[string, i64], req: HttpRequest): Decision {
   if req.path.starts_with("/counter/") {
     return counter(counters, req);
   }
-  return decision(404);
+  decision(404)
 }
 
 function create(own counters: Map[string, i64], d: Decision): Map[string, i64] {
-  return counters.insert(d.key, 1i64);
+  counters.insert(d.key, 1i64)
 }
 
 function bump(own counters: Map[string, i64], d: Decision): Map[string, i64] {
   let next = counters.get_or(d.key, 0i64) + 1i64;
-  return counters.insert(d.key, next);
+  counters.insert(d.key, next)
 }
 
 function update(own counters: Map[string, i64], d: Decision): Map[string, i64] {
@@ -138,7 +138,7 @@ function update(own counters: Map[string, i64], d: Decision): Map[string, i64] {
   if d.bump {
     return bump(counters, d);
   }
-  return counters;
+  counters
 }
 
 function tally(own t: Tallies, d: Decision): Tallies {
@@ -146,11 +146,11 @@ function tally(own t: Tallies, d: Decision): Tallies {
   let served = if d.status == 200 { t.served + 1i64 } else { t.served };
   let refused = if d.status == 200 { t.refused } else { t.refused + 1i64 };
   let full = if d.status == 503 { t.full + 1i64 } else { t.full };
-  return Tallies { total: total, seen: t.seen + 1i64, served: served, refused: refused, full: full };
+  Tallies { total: total, seen: t.seen + 1i64, served: served, refused: refused, full: full }
 }
 
 function metrics(t: Tallies, live: i32): string {
-  return f"requests {t.seen}\nserved {t.served}\nrefused {t.refused}\nfull {t.full}\ncounters {live}\ncounter_total {t.total}\n";
+  f"requests {t.seen}\nserved {t.served}\nrefused {t.refused}\nfull {t.full}\ncounters {live}\ncounter_total {t.total}\n"
 }
 
 function render(d: Decision, req: HttpRequest, t: Tallies, live: i32): HttpResponse {
@@ -159,27 +159,27 @@ function render(d: Decision, req: HttpRequest, t: Tallies, live: i32): HttpRespo
   if let Some(v) = req.headers.get("x-request-id") {
     resp = HttpResponse { ...resp, headers: resp.headers.set("X-Request-Id", v) };
   }
-  return resp;
+  resp
 }
 
 fip function cr(): u8 {
-  return b'\r';
+  b'\r'
 }
 
 fip function lf(): u8 {
-  return b'\n';
+  b'\n'
 }
 
 fip function sp(): u8 {
-  return b' ';
+  b' '
 }
 
 fip function max_wire(): i32 {
-  return 1024;
+  1024
 }
 
 fip function id_space(): i32 {
-  return 320;
+  320
 }
 
 fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
@@ -188,7 +188,7 @@ fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
     out = out.with(at + i, lit[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 fip function digits(n: i32): i32 {
@@ -198,7 +198,7 @@ fip function digits(n: i32): i32 {
     v /= 10;
     d += 1;
   }
-  return d;
+  d
 }
 
 fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
@@ -210,7 +210,7 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
     v /= 10;
     i -= 1;
   }
-  return out;
+  out
 }
 
 function zeros_u8(n: i32): u8[] {
@@ -218,33 +218,33 @@ function zeros_u8(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 fip function wire_len_at(): i32 {
-  return max_wire() - 4;
+  max_wire() - 4
 }
 
 fip function gen_body_len(n: i64): i32 {
   if n % 29i64 == 0i64 {
     return 300;
   }
-  return (n * 37i64 % 241i64) as i32;
+  (n * 37i64 % 241i64) as i32
 }
 
 fip function gen_byte(n: i64, j: i32): u8 {
-  return (((n + j as i64) % 26i64) as i32 + 97) as u8;
+  (((n + j as i64) % 26i64) as i32 + 97) as u8
 }
 
 fip function corruption(n: i64): i32 {
   if n % 17i64 != 0i64 {
     return -1;
   }
-  return (n / 17i64 % 6i64) as i32;
+  (n / 17i64 % 6i64) as i32
 }
 
 fip function extra_headers(n: i64): bool {
-  return n % 23i64 == 0i64;
+  n % 23i64 == 0i64
 }
 
 fip function mix64(n: i64): i64 {
@@ -255,11 +255,11 @@ fip function mix64(n: i64): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x;
+  x
 }
 
 fip function id_of(n: i64): i32 {
-  return (mix64(n) % (id_space() as i64)) as i32;
+  (mix64(n) % (id_space() as i64)) as i32
 }
 
 fip function method_for(n: i64, p: i32): i32 {
@@ -279,7 +279,7 @@ fip function method_for(n: i64, p: i32): i32 {
   if bucket < 19 {
     return 0;
   }
-  return 1;
+  1
 }
 
 fip function method_len(m: i32): i32 {
@@ -292,7 +292,7 @@ fip function method_len(m: i32): i32 {
   if m == 2 {
     return 3;
   }
-  return 6;
+  6
 }
 
 fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
@@ -305,11 +305,11 @@ fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
   if m == 2 {
     return put_str(w, at, "PUT");
   }
-  return put_str(w, at, "DELETE");
+  put_str(w, at, "DELETE")
 }
 
 fip function path_of(n: i64): i32 {
-  return (n % 5i64) as i32;
+  (n % 5i64) as i32
 }
 
 fip function path_len(p: i32, id: i32): i32 {
@@ -325,7 +325,7 @@ fip function path_len(p: i32, id: i32): i32 {
   if p == 3 {
     return 8;
   }
-  return 9 + digits(id);
+  9 + digits(id)
 }
 
 fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
@@ -344,22 +344,22 @@ fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
     return put_str(w, at, "/metrics");
   }
   w = put_str(w, at, "/missing/");
-  return put_int(w, at + 9, id);
+  put_int(w, at + 9, id)
 }
 
 fip function put_crlf(own w: u8[], at: i32): u8[] {
   w = w.with(at, cr());
-  return w.with(at + 1, lf());
+  w.with(at + 1, lf())
 }
 
 fip function length_line_len(cl: i32): i32 {
-  return 16 + digits(cl) + 2;
+  16 + digits(cl) + 2
 }
 
 fip function put_length(own w: u8[], at: i32, cl: i32): u8[] {
   w = put_str(w, at, "Content-Length: ");
   w = put_int(w, at + 16, cl);
-  return put_crlf(w, at + 16 + digits(cl));
+  put_crlf(w, at + 16 + digits(cl))
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -447,15 +447,15 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   w = w.with(wire_len_at(), (at % 256) as u8);
   w = w.with(wire_len_at() + 1, (at / 256 % 256) as u8);
   w = w.with(wire_len_at() + 2, 0 as u8);
-  return w.with(wire_len_at() + 3, 0 as u8);
+  w.with(wire_len_at() + 3, 0 as u8)
 }
 
 fip function wire_len_of(w: u8[]): i32 {
-  return w[wire_len_at()] as i32 + w[wire_len_at() + 1] as i32 * 256;
+  w[wire_len_at()] as i32 + w[wire_len_at() + 1] as i32 * 256
 }
 
 fip function out_len_of(o: u8[]): i32 {
-  return o[0] as i32 + o[1] as i32 * 256 + o[2] as i32 * 65536;
+  o[0] as i32 + o[1] as i32 * 256 + o[2] as i32 * 65536
 }
 
 fip function mix(d: i64, b: i32): i64 {
@@ -465,7 +465,7 @@ fip function mix(d: i64, b: i32): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x % 1000000007i64;
+  x % 1000000007i64
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -561,5 +561,5 @@ function main(): i32 {
     + f",\"requests_per_sec\":{requests * 1000000000i64 / elapsed_ns},\"round_p50_ns\":{rep.p50_ns()}"
     + f",\"round_p95_ns\":{rep.p95_ns()},\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()},\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

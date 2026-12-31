@@ -26,7 +26,7 @@ function filled[const N: i32](x: f64): f64[] {
   while out.len() < N {
     out = out.append(x);
   }
-  return out;
+  out
 }
 ```
 

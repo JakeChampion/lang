@@ -25,7 +25,7 @@ const COUNTED: i32 = 2;
 const BYTES: i32 = 3;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -33,7 +33,7 @@ function set(g: block.Block, word: i32, v: i32): () {
 }
 
 function port(g: block.Block, k: i32): i32 {
-  return get(g, state.S_IN + k);
+  get(g, state.S_IN + k)
 }
 
 // Clears the first bytes of the memory, and tells the main processor that
@@ -83,7 +83,7 @@ function byte_taken(g: block.Block): i32 {
     part(g);
     return PART_CYCLES;
   }
-  return LOOK_CYCLES;
+  LOOK_CYCLES
 }
 
 // One step of the start. The result is the cycles that it takes.
@@ -109,5 +109,5 @@ pub function step(g: block.Block): i32 {
       return byte_taken(g);
     }
   }
-  return LOOK_CYCLES;
+  LOOK_CYCLES
 }

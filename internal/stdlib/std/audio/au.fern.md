@@ -19,7 +19,7 @@ import "std/audio/pcm";
 import "std/audio/wire";
 
 function encoding(code: u64): Result[(linear.Kind, i32, i32), pcm.AudioError] {
-  return match code {
+  match code {
     1u64 => Ok((linear.MuLaw, 16, 8)),
     2u64 => Ok((linear.Signed, 8, 8)),
     3u64 => Ok((linear.Signed, 16, 16)),
@@ -29,7 +29,7 @@ function encoding(code: u64): Result[(linear.Kind, i32, i32), pcm.AudioError] {
     7u64 => Ok((linear.Float, 64, 64)),
     27u64 => Ok((linear.ALaw, 16, 8)),
     _ => Err(pcm.Unsupported),
-  };
+  }
 }
 
 function extent(input: [u8], file_bytes: i32): Result[(i32, i32), pcm.AudioError] {
@@ -45,11 +45,11 @@ function extent(input: [u8], file_bytes: i32): Result[(i32, i32), pcm.AudioError
   if declared != 4294967295u64 && declared != bytes as u64 {
     return Err(if declared > bytes as u64 { pcm.Truncated } else { pcm.Header });
   }
-  return Ok((offset as i32, bytes));
+  Ok((offset as i32, bytes))
 }
 
 pub function inspect(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
-  return inspect_header(input, input.len(), limits);
+  inspect_header(input, input.len(), limits)
 }
 
 pub function inspect_header(input: [u8], file_bytes: i32, limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
@@ -70,16 +70,16 @@ pub function inspect_header(input: [u8], file_bytes: i32, limits: pcm.Limits): R
     return Err(pcm.Header);
   }
   let format = linear.Format { sample_rate: rate as i32, channels: channels as i32, bits: bits, storage_bits: storage, little_endian: false, kind: kind };
-  return linear.create_extent(file_bytes, offset, bytes, format, limits);
+  linear.create_extent(file_bytes, offset, bytes, format, limits)
 }
 
 pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_integer(input, 0, index.information().frames, limits);
+  index.read_integer(input, 0, index.information().frames, limits)
 }
 
 pub function decode_float(input: [u8], limits: pcm.Limits): Result[linear.Floats, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_float(input, 0, index.information().frames, limits);
+  index.read_float(input, 0, index.information().frames, limits)
 }
 ```

@@ -311,11 +311,11 @@ def main():
              'pub struct Case { name: string, data: string, reduce: i32, bits: i32, signed: bool, want: string, most: i32, total: i32 }',
              '',
              'pub function cases(): Case[] {',
-             '  return [']
+             '  [']
     lines += [c.line() for c in streams()]
-    lines += ['  ];', '}', '', 'pub function files(): Case[] {', '  return [']
+    lines += ['  ]', '}', '', 'pub function files(): Case[] {', '  [']
     lines += [c.line() for c in files()]
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(OUT, 'w') as f:
         f.write('\n'.join(lines))
 

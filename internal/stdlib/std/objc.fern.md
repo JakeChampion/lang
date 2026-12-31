@@ -129,7 +129,7 @@ pub function load(path: string): bool {
   let p = cstr(path);
   let handle = c_dlopen(p, 2);
   free_cstr(p, path);
-  return handle != 0 as usize;
+  handle != 0 as usize
 }
 
 // The class with the name `name`, or 0 when the runtime has no such class.
@@ -137,7 +137,7 @@ pub function class_named(name: string): usize {
   let p = cstr(name);
   let cls = c_get_class(p);
   free_cstr(p, name);
-  return cls;
+  cls
 }
 
 // The selector with the name `name`.
@@ -145,7 +145,7 @@ pub function selector(name: string): usize {
   let p = cstr(name);
   let sel = c_selector(p);
   free_cstr(p, name);
-  return sel;
+  sel
 }
 ```
 
@@ -184,7 +184,7 @@ pub function send0_f64(obj: usize, sel: usize): f64;
 <<ownership>>=
 // Adds one owner to `obj`.
 pub function retain(obj: usize): usize {
-  return c_retain(obj);
+  c_retain(obj)
 }
 
 // Removes one owner from `obj`.
@@ -194,7 +194,7 @@ pub function release(obj: usize): () {
 
 // Starts an autorelease pool. Give the result to pool_pop.
 pub function pool_push(): usize {
-  return c_pool_push();
+  c_pool_push()
 }
 
 // Releases the objects of the pool `pool`.
@@ -205,7 +205,7 @@ pub function pool_pop(pool: usize): () {
 // A new object of the class `cls`, from `alloc` and `init`. The caller
 // owns it.
 pub function make(cls: usize): usize {
-  return send0(send0(cls, selector("alloc")), selector("init"));
+  send0(send0(cls, selector("alloc")), selector("init"))
 }
 ```
 
@@ -243,7 +243,7 @@ pub function text(ns: usize): string {
       i += 1 as usize;
     }
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // The description of the `NSError` at `err`, or "" when `err` is 0.
@@ -251,7 +251,7 @@ pub function error_text(err: usize): string {
   if err == 0 as usize {
     return "";
   }
-  return text(send0(err, selector("localizedDescription")));
+  text(send0(err, selector("localizedDescription")))
 }
 ```
 
@@ -266,7 +266,7 @@ pub function subclass(name: string, parent: usize): usize {
   let p = cstr(name);
   let cls = c_allocate_class(parent, p, 0 as usize);
   free_cstr(p, name);
-  return cls;
+  cls
 }
 
 // Gives the class `cls` a method for the selector `sel`. `code` is the
@@ -276,7 +276,7 @@ pub function add_method(cls: usize, sel: usize, code: usize, types: string): boo
   let p = cstr(types);
   let added = c_add_method(cls, sel, code, p);
   free_cstr(p, types);
-  return added as i32 != 0;
+  added as i32 != 0
 }
 
 // States that the class `cls` conforms to the protocol `protocol`. The
@@ -289,7 +289,7 @@ pub function add_protocol(cls: usize, protocol: string): bool {
   if found == 0 as usize {
     return false;
   }
-  return c_add_protocol(cls, found) as i32 != 0;
+  c_add_protocol(cls, found) as i32 != 0
 }
 
 // Completes the class `cls`. A program can then make objects of it.

@@ -15,7 +15,7 @@ function append_block(block: pcm.Block, whole: pcm.Block, at: i32, own bytes: u8
     }
     bytes = bytes.append((sample & 255) as u8).append((sample >> 8 & 255) as u8);
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function drain(own stream: audio_pcm.Stream, reader: Reader, whole: pcm.Block): Result[u8[], frame.VideoError] {
@@ -38,7 +38,7 @@ function drain(own stream: audio_pcm.Stream, reader: Reader, whole: pcm.Block): 
       }
     }
   }
-  return Err(frame.Limit);
+  Err(frame.Limit)
 }
 
 function seek_check(path: string, whole: pcm.Block): Result[(), frame.VideoError] {
@@ -46,13 +46,13 @@ function seek_check(path: string, whole: pcm.Block): Result[(), frame.VideoError
   let result = drain(stream, reader, whole);
   let _ = reader.close();
   let _ = result?;
-  return Ok(());
+  Ok(())
 }
 
 function compare(own stream: audio_pcm.Stream, reader: Reader, path: string): Result[(pcm.Block, u8[]), frame.VideoError] {
   let whole = audio_pcm.read(path)?;
   let bytes = drain(stream, reader, whole)?;
-  return Ok((whole, bytes));
+  Ok((whole, bytes))
 }
 
 function main(): i32 {
@@ -70,5 +70,5 @@ function main(): i32 {
   }
   print(whole.format.sample_rate.to_string() + " " + whole.format.channels.to_string() + " " + (whole.samples.len() / whole.format.channels).to_string());
   print(hex.encode(bytes));
-  return 0;
+  0
 }

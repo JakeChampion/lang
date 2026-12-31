@@ -6,19 +6,19 @@ import "std/option";
 pub struct Point { ref: usize }
 
 pub function (x: Point) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Point) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Point) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: Point) as_shape(): Shape {
-  return Shape { ref: x.ref };
+  Shape { ref: x.ref }
 }
 
 pub const POINT_ORIGIN: string = "0,0";
@@ -67,7 +67,7 @@ pub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_x = jni.get_field_id(e, class, "x", "I");
   jni.check_lookup(e, held)?;
-  return Ok(PointClass { class: held, id_new: id_new, id_new_int_string: id_new_int_string, id_area: id_area, id_half: id_half, id_letter: id_letter, id_low: id_low, id_match_: id_match_, id_middle: id_middle, id_parse: id_parse, id_parts: id_parts, id_release_: id_release_, id_set_int: id_set_int, id_set_string_long: id_set_string_long, id_label: id_label, id_made: id_made, id_outline: id_outline, id_weights: id_weights, id_x: id_x });
+  Ok(PointClass { class: held, id_new: id_new, id_new_int_string: id_new_int_string, id_area: id_area, id_half: id_half, id_letter: id_letter, id_low: id_low, id_match_: id_match_, id_middle: id_middle, id_parse: id_parse, id_parts: id_parts, id_release_: id_release_, id_set_int: id_set_int, id_set_string_long: id_set_string_long, id_label: id_label, id_made: id_made, id_outline: id_outline, id_weights: id_weights, id_x: id_x })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -81,7 +81,7 @@ pub function (c: PointClass) new(e: jni.Env): Result[Point, jni.JavaError] {
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Point { ref: got });
+  Ok(Point { ref: got })
 }
 
 // dev.fern.Point.<init>(ILjava/lang/String;)V
@@ -94,7 +94,7 @@ pub function (c: PointClass) new_int_string(e: jni.Env, a0: i32, a1: string): Re
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Point { ref: got });
+  Ok(Point { ref: got })
 }
 
 // dev.fern.Point.area()D
@@ -103,7 +103,7 @@ pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.Java
   let got = jni.call_double_method_a(e, self.ref, c.id_area, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // dev.fern.Point.half()F
@@ -112,7 +112,7 @@ pub function (c: PointClass) half(e: jni.Env, self: Point): Result[f32, jni.Java
   let got = jni.call_float_method_a(e, self.ref, c.id_half, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // dev.fern.Point.letter()C
@@ -121,7 +121,7 @@ pub function (c: PointClass) letter(e: jni.Env, self: Point): Result[i32, jni.Ja
   let got = jni.invoke(e, 3, self.ref, c.id_letter, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 65535 as usize) as i32);
+  Ok((got & 65535 as usize) as i32)
 }
 
 // dev.fern.Point.low()B
@@ -130,7 +130,7 @@ pub function (c: PointClass) low(e: jni.Env, self: Point): Result[i32, jni.JavaE
   let got = jni.invoke(e, 2, self.ref, c.id_low, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32 << 24 >> 24);
+  Ok(got as i32 << 24 >> 24)
 }
 
 // dev.fern.Point.match(Ldev/fern/Point;F)Z
@@ -141,7 +141,7 @@ pub function (c: PointClass) match_(e: jni.Env, self: Point, a0: Point, a1: f32)
   let got = jni.invoke(e, 1, self.ref, c.id_match_, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // dev.fern.Point.middle()S
@@ -150,7 +150,7 @@ pub function (c: PointClass) middle(e: jni.Env, self: Point): Result[i32, jni.Ja
   let got = jni.invoke(e, 4, self.ref, c.id_middle, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32 << 16 >> 16);
+  Ok(got as i32 << 16 >> 16)
 }
 
 // dev.fern.Point.parse(Ljava/lang/String;)Ldev/fern/Point;
@@ -162,7 +162,7 @@ pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.Ja
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Point { ref: got });
+  Ok(Point { ref: got })
 }
 
 // dev.fern.Point.parts(Ljava/lang/Object;)[Ldev/fern/Shape;
@@ -172,7 +172,7 @@ pub function (c: PointClass) parts(e: jni.Env, self: Point, a0: jni.Object): Res
   let got = jni.invoke(e, 0, self.ref, c.id_parts, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // dev.fern.Point.release()V
@@ -181,7 +181,7 @@ pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[(), jni.J
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // dev.fern.Point.set(I)V
@@ -191,7 +191,7 @@ pub function (c: PointClass) set_int(e: jni.Env, self: Point, a0: i32): Result[(
   jni.invoke(e, 9, self.ref, c.id_set_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // dev.fern.Point.set(Ljava/lang/String;J)V
@@ -204,7 +204,7 @@ pub function (c: PointClass) set_string_long(e: jni.Env, self: Point, a0: string
   jni.invoke(e, 9, self.ref, c.id_set_string_long, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // dev.fern.Point.label
@@ -213,77 +213,77 @@ pub function (c: PointClass) label(e: jni.Env, self: Point): Result[string, jni.
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 pub function (c: PointClass) set_label(e: jni.Env, self: Point, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_label, text.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // dev.fern.Point.made
 pub function (c: PointClass) made(e: jni.Env): Result[i64, jni.JavaError] {
   let got = jni.read_static_field(e, 6, c.class.borrow(), c.id_made);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 pub function (c: PointClass) set_made(e: jni.Env, value: i64): Result[(), jni.JavaError] {
   jni.write_static_field(e, 6, c.class.borrow(), c.id_made, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // dev.fern.Point.outline
 pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_outline);
   jni.check(e)?;
-  return Ok(Shape { ref: got });
+  Ok(Shape { ref: got })
 }
 
 pub function (c: PointClass) set_outline(e: jni.Env, self: Point, value: Shape): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_outline, value.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // dev.fern.Point.weights
 pub function (c: PointClass) weights(e: jni.Env, self: Point): Result[jni.Object, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_weights);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 pub function (c: PointClass) set_weights(e: jni.Env, self: Point, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_weights, value.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // dev.fern.Point.x
 pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_x);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: PointClass) set_x(e: jni.Env, self: Point, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_x, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // A dev.fern.Shape.
 pub struct Shape { ref: usize }
 
 pub function (x: Shape) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Shape) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Shape) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const SHAPE_SIDES: i32 = 4;
@@ -298,7 +298,7 @@ pub function shape_class(e: jni.Env): Result[ShapeClass, jni.JavaError] {
   let class = held.borrow();
   let id_area = jni.get_method_id(e, class, "area", "()D");
   jni.check_lookup(e, held)?;
-  return Ok(ShapeClass { class: held, id_area: id_area });
+  Ok(ShapeClass { class: held, id_area: id_area })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -312,22 +312,22 @@ pub function (c: ShapeClass) area(e: jni.Env, self: Shape): Result[f64, jni.Java
   let got = jni.call_double_method_a(e, self.ref, c.id_area, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // A dev.fern.Sample.
 pub struct Sample { ref: usize }
 
 pub function (x: Sample) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Sample) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Sample) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const SAMPLE_COUNT: i32 = -7;
@@ -351,7 +351,7 @@ pub function sample_class(e: jni.Env): Result[SampleClass, jni.JavaError] {
   let id_size = jni.optional_method_id(e, class, "size", "()I");
   let id_total = jni.get_static_method_id(e, class, "total", "([JD[Ljava/lang/Object;)J");
   jni.check_lookup(e, held)?;
-  return Ok(SampleClass { class: held, id_new: id_new, id_size: id_size, id_total: id_total });
+  Ok(SampleClass { class: held, id_new: id_new, id_size: id_size, id_total: id_total })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -372,12 +372,12 @@ pub function (c: SampleClass) new(e: jni.Env, a0: Option[string], a1: i32): Resu
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Sample { ref: got });
+  Ok(Sample { ref: got })
 }
 
 // False when the device does not have the member of `size`.
 pub function (c: SampleClass) has_size(): bool {
-  return c.id_size.is_some();
+  c.id_size.is_some()
 }
 
 // dev.fern.Sample.size()I
@@ -389,7 +389,7 @@ pub function (c: SampleClass) size(e: jni.Env, self: Sample): Result[i32, jni.Ja
   let got = jni.invoke(e, 5, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // dev.fern.Sample.total([JD[Ljava/lang/Object;)J
@@ -401,7 +401,7 @@ pub function (c: SampleClass) total(e: jni.Env, a0: jni.Object, a1: f64, a2: jni
   let got = jni.invoke_static(e, 6, c.class.borrow(), c.id_total, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // The struct of IDs of each class of this module.
@@ -414,7 +414,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -428,7 +428,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let shape = deleted_on_error(e, shape_class(e), made)?;
   made = made.append(shape.class);
   let sample = deleted_on_error(e, sample_class(e), made)?;
-  return Ok(Classes { point: point, shape: shape, sample: sample });
+  Ok(Classes { point: point, shape: shape, sample: sample })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

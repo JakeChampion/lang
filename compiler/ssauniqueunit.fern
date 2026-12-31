@@ -10,11 +10,11 @@ import "std/string";
 struct Unit { lines: string[], ok: bool }
 
 function refuse(name: string): helper.Proof {
-  return helper.Proof { ok: false, function_name: name, message: "unproved uniqueness final unit" };
+  helper.Proof { ok: false, function_name: name, message: "unproved uniqueness final unit" }
 }
 
 function empty_pools(): string {
-  return ".section .data\n.balign 8\n.Lfern_relanchor:\n.quad .Lfern_relanchor\n.section .data\n.balign 8\n.Lfern_sbox_begin:\n.Lfern_sbox_end:\n.balign 8\n.Lfern_cfn_begin:\n.Lfern_cfn_end:\n.balign 8\n.Lfern_cref_begin:\n.Lfern_cref_end:\n.text\n";
+  ".section .data\n.balign 8\n.Lfern_relanchor:\n.quad .Lfern_relanchor\n.section .data\n.balign 8\n.Lfern_sbox_begin:\n.Lfern_sbox_end:\n.balign 8\n.Lfern_cfn_begin:\n.Lfern_cfn_end:\n.balign 8\n.Lfern_cref_begin:\n.Lfern_cref_end:\n.text\n"
 }
 
 function pools_match(tail: string[], architecture: string): bool {
@@ -27,7 +27,7 @@ function pools_match(tail: string[], architecture: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function text_unit(output: string, architecture: string): Unit {
@@ -67,11 +67,11 @@ function text_unit(output: string, architecture: string): Unit {
   if !pools_match(tail, architecture) {
     return Unit { lines: [], ok: false };
   }
-  return Unit { lines: body, ok: true };
+  Unit { lines: body, ok: true }
 }
 
 pub function check_collection(output: string, architecture: string, functions: ssa.SFunc[]): helper.Proof {
-  return collection(output, architecture, functions, []);
+  collection(output, architecture, functions, [])
 }
 
 pub function check_selected_collection(output: string, architecture: string, rows: ssaprepare.Emitted[]): helper.Proof {
@@ -90,14 +90,14 @@ pub function check_selected_collection(output: string, architecture: string, row
   if names.index(labels).duplicate >= 0 {
     return refuse("");
   }
-  return collection(output, architecture, functions, rows);
+  collection(output, architecture, functions, rows)
 }
 
 function body_proof(body: string[], architecture: string, f: ssa.SFunc, rows: ssaprepare.Emitted[], position: i32): helper.Proof {
   if rows.len() > 0 {
     return caller.check_selected_lines(body, [rows[position]], f.name, architecture);
   }
-  return caller.check_lines(body, architecture, f);
+  caller.check_lines(body, architecture, f)
 }
 
 function collection(output: string, architecture: string, functions: ssa.SFunc[], rows: ssaprepare.Emitted[]): helper.Proof {
@@ -148,10 +148,10 @@ function collection(output: string, architecture: string, functions: ssa.SFunc[]
   if !proof.ok {
     return proof;
   }
-  return helper.Proof { ok: true, function_name: "", message: "" };
+  helper.Proof { ok: true, function_name: "", message: "" }
 }
 
 pub function check_unit(output: string, architecture: string, f: ssa.SFunc): helper.Proof {
   let proof = check_collection(output, architecture, [f]);
-  return helper.Proof { ...proof, function_name: f.name };
+  helper.Proof { ...proof, function_name: f.name }
 }

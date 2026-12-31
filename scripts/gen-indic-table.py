@@ -219,7 +219,7 @@ def main():
         "    at += RUNS[k + 1] - RUNS[k] + 1;",
         "    k += 2;",
         "  }",
-        "  return %d;" % default,
+        "  %d" % default,
         "}",
         "",
     ]

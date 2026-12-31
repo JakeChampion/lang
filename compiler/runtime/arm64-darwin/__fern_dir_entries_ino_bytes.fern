@@ -49,5 +49,5 @@ function __fern_dir_entries_ino_bytes(fd: i32): Result[DirEntryBytes[], IoError]
   if bad < 0 {
     return Err(__fern_io_error(-bad, ""));
   }
-  return Ok(names);
+  Ok(names)
 }

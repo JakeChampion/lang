@@ -5,15 +5,15 @@ import "std/binary";
 import "std/hex";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function name(error: entropy_writer.EncodeError): string {
-  return match error {
+  match error {
     entropy_writer.Shape => "Shape", entropy_writer.Table => "Table",
     entropy_writer.MissingSymbol => "MissingSymbol", entropy_writer.Coefficient => "Coefficient",
     entropy_writer.Limit => "Limit", entropy_writer.Cancelled => "Cancelled",
-  };
+  }
 }
 
 function produced(values: [i32], tables: frame_writer.Tables, options: frame_writer.Options): Result[u8[], frame_writer.FrameError] {
@@ -23,13 +23,13 @@ function produced(values: [i32], tables: frame_writer.Tables, options: frame_wri
       for i in 0..source.len() / 64 {
         consume(source[i * 64:i * 64 + 64])?;
       }
-      return Ok(());
+      Ok(())
     },
   );
-  return match result {
+  match result {
     Ok(v) => Ok(v), Err(frame_writer.FrameEncode(e)) => Err(e),
     Err(frame_writer.FrameSource(e)) => Err(frame_writer.Entropy(e)),
-  };
+  }
 }
 
 function equal(left: Result[u8[], frame_writer.FrameError], right: Result[u8[], frame_writer.FrameError]): bool {
@@ -117,7 +117,7 @@ function emit_case(path: string): i32 {
       print(path + " error " + match error { frame_writer.Entropy(e) => name(e), _ => "Frame" });
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -131,5 +131,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

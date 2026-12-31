@@ -103,7 +103,7 @@ pub function (ctx: Context) frame(presentation_ns: i64): Result[(), frame.VideoE
   if swap(ctx.display, ctx.surface) == 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (ctx: Context) close(): () {

@@ -18,7 +18,7 @@ const HALTCNT: i32 = 0x300;
 
 // The register of a timer at `a` is its count.
 function counts(a: i32): bool {
-  return a >= 0x100 && a < 0x110 && (a & 2) == 0;
+  a >= 0x100 && a < 0x110 && (a & 2) == 0
 }
 
 // The 16 bits of the register at 04000000 + `a`.
@@ -36,7 +36,7 @@ pub function read(g: state.Gba, a: i32): i32 {
     devices.sync(g);
     return timer.read(g, (a - 0x100) / 4);
   }
-  return state.io(g, a);
+  state.io(g, a)
 }
 
 // A write to a register of a copy. A copy that goes on keeps its

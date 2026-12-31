@@ -36,7 +36,7 @@ function reference_filters(): test.TestOutcome {
     }
     at += 3 * order + 2;
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function reference_gains(): test.TestOutcome {
@@ -53,14 +53,14 @@ function reference_gains(): test.TestOutcome {
     }
     at += order + 2;
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function invalid_filters(): test.TestOutcome {
   let bad_order = match predict.stabilize([], false) { Err(pcm.Header) => true, _ => false };
   let bad_range = match predict.to_lpc([32768, 1, 2, 3, 4, 5, 6, 7, 8, 9], false) { Err(pcm.Header) => true, _ => false };
   let bad_lpc = predict.inverse_gain([65536]);
-  return test.assert_true(bad_order && bad_range && bad_lpc == 0 && predict.inverse_gain([]) == 0);
+  test.assert_true(bad_order && bad_range && bad_lpc == 0 && predict.inverse_gain([]) == 0)
 }
 
 // Each case of the NLSF vectors holds 1 + 2 * order values.
@@ -83,13 +83,13 @@ function libopus_nlsf(): test.TestOutcome {
     at += 1 + 2 * order;
     cases += 1;
   }
-  return test.assert_eq(cases, 64);
+  test.assert_eq(cases, 64)
 }
 
 function invalid_nlsf_order(): test.TestOutcome {
   let narrow = match predict.to_nlsf([0, 0, 0, 0, 0, 0, 0, 0, 0, 0], true) { Err(pcm.Header) => true, _ => false };
   let empty = match predict.to_nlsf([], false) { Err(pcm.Header) => true, _ => false };
-  return test.assert_true(narrow && empty);
+  test.assert_true(narrow && empty)
 }
 
 function main(): i32 {
@@ -99,5 +99,5 @@ function main(): i32 {
   runner = runner.it("invalid filter shape and range", invalid_filters);
   runner = runner.it("LPC to NLSF matches libopus", libopus_nlsf);
   runner = runner.it("LPC to NLSF refuses a wrong order", invalid_nlsf_order);
-  return runner.finish();
+  runner.finish()
 }

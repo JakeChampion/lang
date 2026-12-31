@@ -33,7 +33,7 @@ function steps(files: smb.Entry[], from: string, to: string, have: string[]): st
     }
     out = out.append(store.Step { from: store.join(from, f.name), to: store.join(to, f.name), size: f.size, dir: false });
   }
-  return out;
+  out
 }
 
 // The plan for the trees `left` of the folder `a` and `right` of the
@@ -62,7 +62,7 @@ pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, bot
       same += 1;
     }
   }
-  return Plan { there: steps(there, a, b, right.dirs), back: steps(back, b, a, left.dirs), same: same, whole: left.whole && right.whole };
+  Plan { there: steps(there, a, b, right.dirs), back: steps(back, b, a, left.dirs), same: same, whole: left.whole && right.whole }
 }
 
 // Reads the two folders and makes their plan. A right folder that is not
@@ -70,7 +70,7 @@ pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, bot
 pub function read(pa: store.Place, a: string, pb: store.Place, b: string, both: bool): Result[Plan, string] {
   let left = usage.tree(pa, a)?;
   let right = usage.tree(pb, b)?;
-  return Ok(plan(left, a, right, b, both));
+  Ok(plan(left, a, right, b, both))
 }
 
 // The bytes that the steps copy.
@@ -79,5 +79,5 @@ pub function bytes(steps: store.Step[]): i64 {
   for s in steps {
     total += s.size;
   }
-  return total;
+  total
 }

@@ -25,7 +25,7 @@ impl error.Error for AudioError {}
 impl cmp.Display for AudioError {}
 
 pub function (e: AudioError) message(): string {
-  return match e {
+  match e {
     Header => "invalid audio header or frame",
     Truncated => "incomplete audio input",
     Unsupported => "unsupported audio format",
@@ -33,11 +33,11 @@ pub function (e: AudioError) message(): string {
     Sample => "sample is outside the declared bit depth",
     Checksum => "audio checksum mismatch",
     Buffer => "audio buffer is too small",
-  };
+  }
 }
 
 pub function (e: AudioError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 @derive(cmp.Eq, cmp.Debug)
@@ -48,20 +48,20 @@ pub struct Block { format: Format, samples: i32[] }
 pub struct Limits { max_input_bytes: i32, max_samples: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { max_input_bytes: 16777216, max_samples: 1048576 };
+  Limits { max_input_bytes: 16777216, max_samples: 1048576 }
 }
 
 pub function valid(format: Format): bool {
-  return format.sample_rate > 0 && format.sample_rate <= 16777215
+  format.sample_rate > 0 && format.sample_rate <= 16777215
     && format.channels > 0 && format.channels <= 8
-    && format.bits_per_sample > 0 && format.bits_per_sample <= 32;
+    && format.bits_per_sample > 0 && format.bits_per_sample <= 32
 }
 
 pub function check_input(input: [u8], limits: Limits): Result[(), AudioError] {
   if limits.max_input_bytes < 0 || limits.max_samples < 0 || input.len() > limits.max_input_bytes {
     return Err(Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function sample_count(frames: i32, channels: i32, limits: Limits): Result[i32, AudioError] {
@@ -74,7 +74,7 @@ pub function sample_count(frames: i32, channels: i32, limits: Limits): Result[i3
   if count > limits.max_samples {
     return Err(Limit);
   }
-  return Ok(count);
+  Ok(count)
 }
 
 pub function fits(sample: i32, bits: i32): bool {
@@ -82,7 +82,7 @@ pub function fits(sample: i32, bits: i32): bool {
     return false;
   }
   let bound = 1i64 << (bits - 1) as i64;
-  return sample as i64 >= -bound && sample as i64 < bound;
+  sample as i64 >= -bound && sample as i64 < bound
 }
 
 pub function validate(samples: [i32], format: Format, limits: Limits): Result[i32, AudioError] {
@@ -96,7 +96,7 @@ pub function validate(samples: [i32], format: Format, limits: Limits): Result[i3
       return Err(Sample);
     }
   }
-  return Ok(frames);
+  Ok(frames)
 }
 
 pub function zeros(n: i32): i32[] {
@@ -104,7 +104,7 @@ pub function zeros(n: i32): i32[] {
   for _ in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 pub function quantize(samples: [f32], format: Format, limits: Limits): Result[Block, AudioError] {
@@ -126,6 +126,6 @@ pub function quantize(samples: [f32], format: Format, limits: Limits): Result[Bl
     let result = if scaled >= scale - 1.0 { (scale - 1.0) as i32 } else if scaled <= -scale { (-scale) as i32 } else { (scaled + (if scaled < 0.0 { -0.5 } else { 0.5 })) as i32 };
     out = out.append(result);
   }
-  return Ok(Block { format: format, samples: out });
+  Ok(Block { format: format, samples: out })
 }
 ```

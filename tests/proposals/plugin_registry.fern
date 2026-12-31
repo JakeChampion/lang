@@ -9,17 +9,17 @@ struct Predicate { name: string, prio: i32, seq: i32, test: (string) => bool }
 struct Registry { transforms: Transform[], predicates: Predicate[], next_seq: i32 }
 
 function registry_new(): Registry {
-  return Registry { transforms: [], predicates: [], next_seq: 0 };
+  Registry { transforms: [], predicates: [], next_seq: 0 }
 }
 
 function add_transform(r: Registry, name: string, prio: i32, run: (string) => string): Registry {
   let t = Transform { name: name, prio: prio, seq: r.next_seq, run: run };
-  return Registry { ...r, transforms: r.transforms.append(t), next_seq: r.next_seq + 1 };
+  Registry { ...r, transforms: r.transforms.append(t), next_seq: r.next_seq + 1 }
 }
 
 function add_predicate(r: Registry, name: string, prio: i32, test: (string) => bool): Registry {
   let p = Predicate { name: name, prio: prio, seq: r.next_seq, test: test };
-  return Registry { ...r, predicates: r.predicates.append(p), next_seq: r.next_seq + 1 };
+  Registry { ...r, predicates: r.predicates.append(p), next_seq: r.next_seq + 1 }
 }
 
 function ordered_transforms(r: Registry): Transform[] {
@@ -45,7 +45,7 @@ function ordered_transforms(r: Registry): Transform[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 function run_transforms(r: Registry, input: string): string {
@@ -54,7 +54,7 @@ function run_transforms(r: Registry, input: string): string {
   for i in 0..ts.len() {
     s = ts[i].run(s);
   }
-  return s;
+  s
 }
 
 function transform_names(r: Registry): string[] {
@@ -63,7 +63,7 @@ function transform_names(r: Registry): string[] {
   for i in 0..ts.len() {
     out = out.append(ts[i].name);
   }
-  return out;
+  out
 }
 
 function all_accept(r: Registry, s: string): bool {
@@ -72,7 +72,7 @@ function all_accept(r: Registry, s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function remove_transform(r: Registry, name: string): Registry {
@@ -85,7 +85,7 @@ function remove_transform(r: Registry, name: string): Registry {
     }
     kept = kept.append(r.transforms[i]);
   }
-  return Registry { ...r, transforms: kept };
+  Registry { ...r, transforms: kept }
 }
 
 function join_with(xs: string[], sep: string): string {
@@ -96,7 +96,7 @@ function join_with(xs: string[], sep: string): string {
     }
     s += xs[i];
   }
-  return s;
+  s
 }
 
 function test_ties_break_by_registration(): test.TestOutcome {
@@ -119,7 +119,7 @@ function test_ties_break_by_registration(): test.TestOutcome {
   if run_transforms(r, "") != "!ABC" {
     return test.fail("composition after the insert: " + run_transforms(r, ""));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_order_is_the_composition_order(): test.TestOutcome {
@@ -135,7 +135,7 @@ function test_the_order_is_the_composition_order(): test.TestOutcome {
   if run_transforms(r2, "x") != "(x)!" {
     return test.fail("expected (x)!, got " + run_transforms(r2, "x"));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_closures_capture_their_own_iteration(): test.TestOutcome {
@@ -161,11 +161,11 @@ function test_closures_capture_their_own_iteration(): test.TestOutcome {
   if acc != "[0][1][2][3][4]" {
     return test.fail("an array of loop-built closures produced " + acc);
   }
-  return test.pass();
+  test.pass()
 }
 
 function suffixer(sfx: string): (string) => string {
-  return (s: string): string => s + sfx;
+  (s: string): string => s + sfx
 }
 
 function test_factories_do_not_share_captures(): test.TestOutcome {
@@ -186,7 +186,7 @@ function test_factories_do_not_share_captures(): test.TestOutcome {
   if run_transforms(r, "x") != "x-a-b" {
     return test.fail("factory closures in a registry: " + run_transforms(r, "x"));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_order_is_reproducible_and_snapshots_are_stable(): test.TestOutcome {
@@ -206,7 +206,7 @@ function test_the_order_is_reproducible_and_snapshots_are_stable(): test.TestOut
   if join_with(transform_names(later), ",") != join_with(transform_names(later), ",") {
     return test.fail("ordering is not reproducible");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_predicates_are_separate_and_conjunctive(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_predicates_are_separate_and_conjunctive(): test.TestOutcome {
   if !all_accept(fewer, "abc") {
     return test.fail("the predicates stopped working");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_removal_takes_exactly_one(): test.TestOutcome {
@@ -264,7 +264,7 @@ function test_removal_takes_exactly_one(): test.TestOutcome {
   if run_transforms(same, "") != "az" {
     return test.fail("removing an absent name changed the registry");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_empty_registry_is_the_identity(): test.TestOutcome {
@@ -278,7 +278,7 @@ function test_an_empty_registry_is_the_identity(): test.TestOutcome {
   if !all_accept(r, "anything") {
     return test.fail("an empty predicate set rejected a value");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -318,5 +318,5 @@ function main(): i32 {
   t = t.it("predicates are separate and conjunctive", test_predicates_are_separate_and_conjunctive);
   t = t.it("removal takes exactly one", test_removal_takes_exactly_one);
   t = t.it("an empty registry is the identity", test_an_empty_registry_is_the_identity);
-  return t.finish();
+  t.finish()
 }

@@ -2,15 +2,15 @@ import "../packages/codecs/jpeg/mcu_order" as order;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function collect(value: order.Address[], address: order.Address): Result[order.Address[], string] {
-  return Ok(value.append(address));
+  Ok(value.append(address))
 }
 
 function factors(h: i32, v: i32): order.Sampling {
-  return order.Sampling { horizontal: h, vertical: v };
+  order.Sampling { horizontal: h, vertical: v }
 }
 
 function literal_order(): test.TestOutcome {
@@ -37,7 +37,7 @@ function literal_order(): test.TestOutcome {
       return test.fail("component dimensions and dummy blocks");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function noninterleaved(): test.TestOutcome {
@@ -58,7 +58,7 @@ function noninterleaved(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function geometry(): test.TestOutcome {
@@ -80,16 +80,16 @@ function geometry(): test.TestOutcome {
   if boundary.columns != 2048 || boundary.rows != 4096 || boundary.blocks != 83886080 {
     return test.fail("wide count arithmetic");
   }
-  return test.assert_true(match order.inspect(65535, 65535, [factors(4, 1), factors(1, 2), factors(2, 2)], 83886079) {
+  test.assert_true(match order.inspect(65535, 65535, [factors(4, 1), factors(1, 2), factors(2, 2)], 83886079) {
     Err(order.Limit) => true, _ => false,
-  });
+  })
 }
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for size in [-2147483648, -1, 0, 65536, 2147483647] {
     if !match order.fold_blocks(size, 1, [], -1, cancel, [], collect) { Err(order.Order(order.Dimensions)) => true, _ => false }
@@ -115,7 +115,7 @@ function malformed(): test.TestOutcome {
       return test.fail("block admission");
     }
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function cancellation(): test.TestOutcome {
@@ -125,11 +125,11 @@ function cancellation(): test.TestOutcome {
     let consumed = cell_new(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     };
     let consume = (value: i32, address: order.Address): Result[i32, string] => {
       consumed.set(consumed.get() + 1);
-      return Ok(value + address.component);
+      Ok(value + address.component)
     };
     if !match order.fold_blocks(17, 9, sampling, 12, cancel, 0, consume) { Err(order.Order(order.Cancelled)) => true, _ => false } {
       return test.fail("every traversal cancellation checkpoint");
@@ -143,14 +143,14 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let consume = (value: i32, address: order.Address): Result[i32, string] => {
       calls.set(calls.get() + 1);
-      return if value == stop { Err("stop") } else { Ok(value + 1) };
+      if value == stop { Err("stop") } else { Ok(value + 1) }
     };
     if !match order.fold_blocks(17, 9, sampling, 12, never, 0, consume) { Err(order.Consumer(e)) => e == "stop", _ => false }
       || calls.get() != stop + 1 {
       return test.fail("immediate consumer error");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -160,5 +160,5 @@ function main(): i32 {
   suite = suite.it("nonintegral ratios and wide admission", geometry);
   suite = suite.it("malformed geometry precedes callbacks", malformed);
   suite = suite.it("cancellation and consumer errors stop traversal", cancellation);
-  return suite.finish();
+  suite.finish()
 }

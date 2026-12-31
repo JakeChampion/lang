@@ -20,11 +20,11 @@ const TOP: string = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 const MIXED: string = "0f1e2d3c4b5a69788796a5b4c3d2e1f01032547698badcfef0debc9a78563412";
 
 function el(h: string): fe.Fe {
-  return fe.from_bytes(__codec_bytes(hex.decode(h)));
+  fe.from_bytes(__codec_bytes(hex.decode(h)))
 }
 
 function out(a: fe.Fe): string {
-  return hex.encode(fe.to_bytes(a));
+  hex.encode(fe.to_bytes(a))
 }
 
 function test_mul(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_mul(): test.TestOutcome {
   if out(fe.mul(el(MIXED), el(MIXED))) != "f77f933ca1e735b2426b5cf65287a8cbc3c22aa7fc15de3f861a119a8fcb277e" {
     return test.fail("mul(MIXED, MIXED)");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_add(): test.TestOutcome {
@@ -416,7 +416,7 @@ function test_add(): test.TestOutcome {
   if out(fe.add(el(MIXED), el(MIXED))) != "1e3c5a7896b4d2f00e2d4b6987a5c3e12164a8ec3075b9fde1bd7935f1ac6824" {
     return test.fail("add(MIXED, MIXED)");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_sub(): test.TestOutcome {
@@ -612,7 +612,7 @@ function test_sub(): test.TestOutcome {
   if out(fe.sub(el(MIXED), el(MIXED))) != "0000000000000000000000000000000000000000000000000000000000000000" {
     return test.fail("sub(MIXED, MIXED)");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unary(): test.TestOutcome {
@@ -688,7 +688,7 @@ function test_unary(): test.TestOutcome {
   if out(fe.mul_small(el(MIXED), 121665u64)) != "047b3ffec185490dd194581ce0a3672b402546444444444414c49dbbbbbbbb3b" || out(fe.mul_small(el(MIXED), 4294967295u64)) != "d4b79777c6c3c3c3c3c3c3c3c3c3c3c3b2a08d7a78777777a7db1f6478888808" {
     return test.fail("mul_small of MIXED");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_select(): test.TestOutcome {
@@ -700,7 +700,7 @@ function test_select(): test.TestOutcome {
   if out(fe.cmov(el(ONE), el(MIXED), 1)) != MIXED {
     return test.fail("cmov taking b");
   }
-  return test.assert_eq(out(fe.cmov(el(ONE), el(MIXED), 0)), ONE);
+  test.assert_eq(out(fe.cmov(el(ONE), el(MIXED), 0)), ONE)
 }
 
 function main(): i32 {
@@ -710,7 +710,7 @@ function main(): i32 {
   r = r.it("sub", test_sub);
   r = r.it("sq, neg, invert, pow22523 and mul_small", test_unary);
   r = r.it("cswap and cmov", test_select);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

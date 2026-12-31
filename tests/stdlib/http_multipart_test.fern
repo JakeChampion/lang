@@ -7,20 +7,20 @@ import "std/string";
 
 function no_fault(): Cell[Option[StreamFault]] {
   let none: Option[StreamFault] = None;
-  return cell_new(none);
+  cell_new(none)
 }
 
 function sample(): multipart.Builder {
-  return sample_after(multipart.builder_with("xYzBoundary"));
+  sample_after(multipart.builder_with("xYzBoundary"))
 }
 
 function sample_after(b: multipart.Builder): multipart.Builder {
-  return b.field("name", "ann").field("note", "a\r\n--not a boundary\r\nb").file("photo", "me \"1\".png", "image/png", [0 as u8, 1 as u8, 2 as u8, 13 as u8, 10 as u8, 45 as u8, 45 as u8]).field("name", "bob");
+  b.field("name", "ann").field("note", "a\r\n--not a boundary\r\nb").file("photo", "me \"1\".png", "image/png", [0 as u8, 1 as u8, 2 as u8, 13 as u8, 10 as u8, 45 as u8, 45 as u8]).field("name", "bob")
 }
 
 function scripted(bytes: u8[], k: i32): BodySource {
   let at = cell_new(0);
-  return BodySource {
+  BodySource {
     next: (): Option[u8[]] => {
       let from = at.get();
       if from >= bytes.len() {
@@ -37,16 +37,16 @@ function scripted(bytes: u8[], k: i32): BodySource {
         out = out.append(bytes[i]);
         i += 1;
       }
-      return Some(out);
+      Some(out)
     },
     fault: no_fault(),
     send: (b: u8[]): i32 => -95,
-  };
+  }
 }
 
 function streamed(ct: string, bytes: u8[], k: i32): HttpRequest {
   let h = headers.new().set("content-type", ct);
-  return HttpRequest { method: "POST", path: "/upload", body: stream.from_source(scripted(bytes, k)), headers: h, trailers: headers.new() };
+  HttpRequest { method: "POST", path: "/upload", body: stream.from_source(scripted(bytes, k)), headers: h, trailers: headers.new() }
 }
 
 function buffered(ct: string, body: string): HttpRequest {
@@ -54,7 +54,7 @@ function buffered(ct: string, body: string): HttpRequest {
   if ct.len() > 0 {
     h = h.set("content-type", ct);
   }
-  return HttpRequest { method: "POST", path: "/upload", body: stream.from_string(body), headers: h, trailers: headers.new() };
+  HttpRequest { method: "POST", path: "/upload", body: stream.from_string(body), headers: h, trailers: headers.new() }
 }
 
 function show(bytes: u8[]): string {
@@ -62,7 +62,7 @@ function show(bytes: u8[]): string {
   for b in bytes {
     out = out + (b as i32).to_string() + ".";
   }
-  return out;
+  out
 }
 
 function dump(req: HttpRequest, limits: multipart.Limits): string {
@@ -75,7 +75,7 @@ function dump(req: HttpRequest, limits: multipart.Limits): string {
       return resp.status.to_string() + " " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function dump_result(req: HttpRequest, limits: multipart.Limits): Result[string, multipart.MultipartError] {
@@ -93,13 +93,13 @@ function dump_result(req: HttpRequest, limits: multipart.Limits): Result[string,
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 const EXPECTED: string = "name|||97.110.110.\nnote|||97.13.10.45.45.110.111.116.32.97.32.98.111.117.110.100.97.114.121.13.10.98.\nphoto|me %221%22.png|image/png|0.1.2.13.10.45.45.\nname|||98.111.98.\n";
 
 function test_whole_parts(): test.TestOutcome {
-  return test.assert_eq(dump(sample().request("POST", "/upload"), multipart.limits()), EXPECTED);
+  test.assert_eq(dump(sample().request("POST", "/upload"), multipart.limits()), EXPECTED)
 }
 
 function test_split_delimiter(): test.TestOutcome {
@@ -121,12 +121,12 @@ function test_split_delimiter(): test.TestOutcome {
     }
     j += 1;
   }
-  return test.assert_eq(got, "");
+  test.assert_eq(got, "")
 }
 
 function head_len(): i32 {
   let empty: u8[] = [];
-  return multipart.builder_with("xYzBoundary").file("pad", "pad.bin", "application/octet-stream", empty).body.len() - 2;
+  multipart.builder_with("xYzBoundary").file("pad", "pad.bin", "application/octet-stream", empty).body.len() - 2
 }
 
 function array_fill(n: i32, b: u8): u8[] {
@@ -136,7 +136,7 @@ function array_fill(n: i32, b: u8): u8[] {
     out = out.append(b);
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_pieces(): test.TestOutcome {
@@ -148,7 +148,7 @@ function test_pieces(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function pieces_result(req: HttpRequest): Result[string, multipart.MultipartError] {
@@ -213,18 +213,18 @@ function pieces_result(req: HttpRequest): Result[string, multipart.MultipartErro
     },
     NoMoreParts => {}
   }
-  return Ok(first + "|read " + reads.to_string() + " done|" + second + "|" + third + "|" + fourth);
+  Ok(first + "|read " + reads.to_string() + " done|" + second + "|" + third + "|" + fourth)
 }
 
 function test_preamble_and_padding(): test.TestOutcome {
   let body = "this is the preamble\r\n--B  \r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n--B\t\r\ncontent-disposition: form-data; name=b\r\nX-Extra: yes\r\n\r\n\r\n--B--\r\nepilogue";
-  return test.assert_eq(dump(buffered("multipart/form-data; boundary=B", body), multipart.limits()), "a|||49.\nb|||\n");
+  test.assert_eq(dump(buffered("multipart/form-data; boundary=B", body), multipart.limits()), "a|||49.\nb|||\n")
 }
 
 function test_refused(): test.TestOutcome {
   let l = multipart.limits();
   let got = dump(buffered("", ""), l) + "|" + dump(buffered("application/json", "{}"), l) + "|" + dump(buffered("multipart/form-data", "--B\r\n"), l) + "|" + dump(buffered("multipart/form-data; boundary=B", "nothing here"), l) + "|" + dump(buffered("multipart/form-data; boundary=B", "--B\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n"), l) + "|" + dump(buffered("multipart/form-data; boundary=B", "--Bx\r\n"), l) + "|" + dump(buffered("multipart/form-data; boundary=B", "--B\r\nnot a header\r\n\r\n1\r\n--B--\r\n"), l);
-  return test.assert_eq(got, "415 expected a Content-Type of multipart/form-data|415 expected multipart/form-data, got application/json|400 the Content-Type names no boundary|400 malformed multipart body: no boundary found|400 malformed multipart body: a part is not terminated|400 malformed multipart body: a boundary line does not end in CRLF|400 malformed multipart body: a part header has no name");
+  test.assert_eq(got, "415 expected a Content-Type of multipart/form-data|415 expected multipart/form-data, got application/json|400 the Content-Type names no boundary|400 malformed multipart body: no boundary found|400 malformed multipart body: a part is not terminated|400 malformed multipart body: a boundary line does not end in CRLF|400 malformed multipart body: a part header has no name")
 }
 
 function test_a_part_name_must_be_utf8(): test.TestOutcome {
@@ -248,7 +248,7 @@ function test_a_part_name_must_be_utf8(): test.TestOutcome {
       keyed = e.message();
     }
   }
-  return test.assert_eq(named + "|" + keyed, "400 the body did not arrive whole|the body did not arrive whole");
+  test.assert_eq(named + "|" + keyed, "400 the body did not arrive whole|the body did not arrive whole")
 }
 
 function test_caps(): test.TestOutcome {
@@ -260,11 +260,11 @@ function test_caps(): test.TestOutcome {
   let total = dump(b.request("POST", "/upload"), multipart.Limits { ...base, total_bytes: 100 });
   let head = dump(b.request("POST", "/upload"), multipart.Limits { ...base, header_bytes: 40 });
   let fits = dump(b.request("POST", "/upload"), multipart.Limits { parts: 4, part_bytes: 24, total_bytes: 1000, header_bytes: 120 });
-  return test.assert_eq(parts + "|" + part + "|" + total + "|" + head + "|" + (fits == EXPECTED).to_string(), "413 more than 3 parts|413 a part is past 6 bytes|413 the body is past 100 bytes|431 a part's headers are past 40 bytes|true");
+  test.assert_eq(parts + "|" + part + "|" + total + "|" + head + "|" + (fits == EXPECTED).to_string(), "413 more than 3 parts|413 a part is past 6 bytes|413 the body is past 100 bytes|431 a part's headers are past 40 bytes|true")
 }
 
 function test_fields(): test.TestOutcome {
-  return test.assert_eq(field_names(sample().request("POST", "/upload")), "ann,bob absent");
+  test.assert_eq(field_names(sample().request("POST", "/upload")), "ann,bob absent")
 }
 
 function field_names(req: HttpRequest): string {
@@ -290,7 +290,7 @@ function field_names(req: HttpRequest): string {
       return e.message();
     }
   }
-  return "unreachable";
+  "unreachable"
 }
 
 function test_quoted_params(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_quoted_params(): test.TestOutcome {
   let raw = dump(buffered("multipart/form-data; charset=utf-8; boundary=\"B;1\"", body), multipart.limits());
   let b = multipart.builder_with("B").file("x;y", "a;b\\c.txt", "text/plain", "1".bytes());
   let built = dump(b.request("POST", "/upload"), multipart.limits());
-  return test.assert_eq(raw + "|" + built, "a;b|c;\"d\\e.txt||49.\n|x;y|a;b\\c.txt|text/plain|49.\n");
+  test.assert_eq(raw + "|" + built, "a;b|c;\"d\\e.txt||49.\n|x;y|a;b\\c.txt|text/plain|49.\n")
 }
 
 function test_builder_output(): test.TestOutcome {
@@ -306,7 +306,7 @@ function test_builder_output(): test.TestOutcome {
   let want = "--B\r\nContent-Disposition: form-data; name=\"q%22x\"\r\n\r\n1\r\n--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--B--\r\n";
   let random = multipart.builder();
   let distinct = random.boundary != multipart.builder().boundary && random.boundary.len() == 32;
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(b.bytes()) } + "|" + b.content_type() + "|" + distinct.to_string(), want + "|multipart/form-data; boundary=B|true");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(b.bytes()) } + "|" + b.content_type() + "|" + distinct.to_string(), want + "|multipart/form-data; boundary=B|true")
 }
 
 function main(): i32 {
@@ -321,5 +321,5 @@ function main(): i32 {
   r = r.it("fields", test_fields);
   r = r.it("quoted parameters", test_quoted_params);
   r = r.it("the builder's output", test_builder_output);
-  return r.finish();
+  r.finish()
 }

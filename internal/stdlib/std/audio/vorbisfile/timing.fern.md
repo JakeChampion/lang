@@ -19,7 +19,7 @@ pub struct Timing { decoded: i64, page_end: i64, start: i64, initial: i64, seen:
 pub struct Range { start: i32, end: i32, position: i64, granule: i64 }
 
 pub function create(): Timing {
-  return Timing { decoded: 0i64, page_end: 0i64, start: 0i64, initial: 0i64, seen: false, last_granule: -1i64, trim_at: None };
+  Timing { decoded: 0i64, page_end: 0i64, start: 0i64, initial: 0i64, seen: false, last_granule: -1i64, trim_at: None }
 }
 
 // Validate page timestamps before returning any PCM from that page.
@@ -60,7 +60,7 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timin
     }
     trim = Some(limit);
   }
-  return Ok(Timing { decoded: t.decoded, page_end: end, start: start, initial: initial, seen: true, last_granule: granule, trim_at: trim });
+  Ok(Timing { decoded: t.decoded, page_end: end, start: start, initial: initial, seen: true, last_granule: granule, trim_at: trim })
 }
 
 pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioError] {
@@ -73,7 +73,7 @@ pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioE
   if end > t.page_end {
     return Err(pcm.Header);
   }
-  return Ok((Timing { ...t, decoded: end }, samples(t, end)?));
+  Ok((Timing { ...t, decoded: end }, samples(t, end)?))
 }
 
 function samples(t: Timing, end: i64): Result[Range, pcm.AudioError] {
@@ -87,7 +87,7 @@ function samples(t: Timing, end: i64): Result[Range, pcm.AudioError] {
     };
     range = Range { start: (first - t.decoded) as i32, end: (last - t.decoded) as i32, position: position, granule: granule };
   }
-  return Ok(range);
+  Ok(range)
 }
 
 pub function finish(t: Timing): Result[i64, pcm.AudioError] {
@@ -98,6 +98,6 @@ pub function finish(t: Timing): Result[i64, pcm.AudioError] {
   if end < t.start {
     return Err(pcm.Header);
   }
-  return Ok(end - t.start);
+  Ok(end - t.start)
 }
 ```

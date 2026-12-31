@@ -26,7 +26,7 @@ function timer_bit(g: mem.Gb): i32 {
     return 0;
   }
   let bits = [0x200, 0x08, 0x20, 0x80];
-  return mem.get(g, mem.DIV) & bits[tac & 3];
+  mem.get(g, mem.DIV) & bits[tac & 3]
 }
 
 // TIMA counts one. It starts again from TMA after 255, with an interrupt.
@@ -138,7 +138,7 @@ function work_bank(n: i32): i32 {
   if n == 0 {
     return 1;
   }
-  return n;
+  n
 }
 
 // A write of `v` to the register at FF00 + `a` that only the colour model
@@ -176,7 +176,7 @@ function color_read(g: mem.Gb, a: i32): i32 {
       return mem.io(g, a) | known[k * 2 + 1];
     }
   }
-  return 0xFF;
+  0xFF
 }
 
 // The register of the buttons: a button that is down reads as 0 in the
@@ -191,7 +191,7 @@ function buttons(g: mem.Gb): i32 {
   if (select & 0x20) == 0 {
     low &= ~(keys >> 4);
   }
-  return 0xC0 | select | low & 0x0F;
+  0xC0 | select | low & 0x0F
 }
 
 // The bits of the register at FF00 + `a` that a read gives as 1: those
@@ -204,7 +204,7 @@ function absent(a: i32): i32 {
   if a >= 0x4C && a < 0x80 {
     return 0xFF;
   }
-  return 0;
+  0
 }
 
 // The register at FF00 + `a`.
@@ -224,7 +224,7 @@ function io_read(g: mem.Gb, a: i32): i32 {
   if a >= 0x4C && a < 0x80 && mem.get(g, mem.COLOR) == 1 {
     return color_read(g, a);
   }
-  return mem.io(g, a) | absent(a);
+  mem.io(g, a) | absent(a)
 }
 
 // The offset in the block of the byte of the memory of the console at the
@@ -233,7 +233,7 @@ function work(g: mem.Gb, a: i32): i32 {
   if (a & 0x1000) == 0 {
     return mem.WRAM + (a & 0x0FFF);
   }
-  return mem.WRAM + mem.get(g, mem.WRAM_AT) + (a & 0x0FFF);
+  mem.WRAM + mem.get(g, mem.WRAM_AT) + (a & 0x0FFF)
 }
 
 // The offset in the block of the byte at `a` of the memory of the console or
@@ -250,7 +250,7 @@ pub function place(g: mem.Gb, a: i32, bank: i32): i32 {
     return if bank > 0 && (a & 0x1000) != 0 { mem.WRAM + work_bank(bank - 1 & 7) * 0x1000 + (a & 0x0FFF) } else { work(g, a) };
   }
   let size = mem.get(g, mem.RAM_BYTES);
-  return if bank > 0 && size > 0 { mem.ERAM + ((bank - 1) * 0x2000 + a - 0xA000) % size } else { cart.ram_at(g, a) };
+  if bank > 0 && size > 0 { mem.ERAM + ((bank - 1) * 0x2000 + a - 0xA000) % size } else { cart.ram_at(g, a) }
 }
 
 // The byte at the address `a`.
@@ -273,7 +273,7 @@ pub function read(g: mem.Gb, a: i32): i32 {
   if a < 0xFF00 {
     return 0xFF;
   }
-  return io_read(g, a - 0xFF00);
+  io_read(g, a - 0xFF00)
 }
 
 // A write to a register of the timer. A write that makes the bit of the

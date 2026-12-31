@@ -22,7 +22,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
@@ -37,19 +37,19 @@ function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
 }
 
 function opened(zoom: i32): Result[pdfbook.Reading, string] {
-  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: W, height: H, zoom: zoom }, -1);
+  pdfbook.open(fixture.file(), [], pdfbook.Room { width: W, height: H, zoom: zoom }, -1)
 }
 
 // The place of a reader: its page, the size of its picture, and the
 // pixel at the top left corner of the column.
 function place(r: pdfbook.Reading): string {
-  return f"{r.page} {r.picture.width}x{r.picture.height} {r.left},{r.top}";
+  f"{r.page} {r.picture.width}x{r.picture.height} {r.left},{r.top}"
 }
 
 // The red, the green and the blue of a pixel of a frame.
 function color(f: draw.Frame, x: i32, y: i32): string {
   let p = f.pixel(x, y);
-  return f"{p & 255},{p >> 8 & 255},{p >> 16 & 255}";
+  f"{p & 255},{p >> 8 & 255},{p >> 16 & 255}"
 }
 
 // A frame of the column and 10 pixels at each side, with the page of `r`.
@@ -57,7 +57,7 @@ function drawn(r: pdfbook.Reading): draw.Frame {
   let f = draw.offscreen(W + 20, H + 20);
   f.store(0, 0, W + 20, H + 20, draw.rgb(1, 2, 3));
   r.draw(f, 10, 10);
-  return f;
+  f
 }
 
 function test_open(): Result[test.TestOutcome, string] {
@@ -67,21 +67,21 @@ function test_open(): Result[test.TestOutcome, string] {
   // centre of its height. The frame around the column stays.
   let got = [color(f, 210, 59), color(f, 210, 60), color(f, 210, 300), color(f, 210, 500), color(f, 210, 659), color(f, 210, 660), color(f, 9, 300), color(f, 410, 300)];
   draw.release(f);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(r.title + "|" + r.id.starts_with("pdf ").to_string() + "|" + r.count().to_string(), "The fixture|true|4"),
     test.assert_eq(place(r), "0 400x600 0,0"),
     test.assert_eq(r.bounds().1.to_string() + " " + r.wide().to_string(), "50 false"),
     test.assert_eq(got.join(" "), "1,2,3 255,0,0 255,0,0 255,255,255 255,255,255 1,2,3 1,2,3 1,2,3"),
     test.assert_eq(r.passages.join("|"), "The first page. It has two lines."),
-  ]));
+  ]))
 }
 
 function line_text(l: pdfbook.Line): string {
-  return f"{l.passage}:{l.x},{l.y} {l.width}x{l.height}";
+  f"{l.passage}:{l.x},{l.y} {l.width}x{l.height}"
 }
 
 function lines_text(lines: pdfbook.Line[]): string {
-  return lines.map((l: pdfbook.Line): string => line_text(l)).join(" | ");
+  lines.map((l: pdfbook.Line): string => line_text(l)).join(" | ")
 }
 
 // The text of the first page is one passage of two lines, which are its
@@ -100,7 +100,7 @@ function test_lines(): Result[test.TestOutcome, string] {
   // lines start left of the column.
   let part = zoomed()?;
   let third = opened(100)?.at(2);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(lines_text(r.rects_of(0, 33)), "0:40,430 154x25 | 0:40,458 166x25"),
     test.assert_eq(lines_text(r.frames()), "0:40,430 166x53"),
     test.assert_eq(lines_text(r.rects_of(33, 33)) + "|" + lines_text(r.rects_of(16, 40)), "|0:40,458 166x25"),
@@ -111,14 +111,14 @@ function test_lines(): Result[test.TestOutcome, string] {
     test.assert_eq(third.passages.len().to_string() + lines_text(third.frames()), "0"),
     // The lines of a new room come with the new picture.
     test.assert_eq(lines_text(opened(100)?.resized(pdfbook.Room { width: W / 2, height: H, zoom: 100 }).frames()), "0:20,390 83x27"),
-  ]));
+  ]))
 }
 
 function at(r: pdfbook.Reading, x: i32, y: i32): string {
-  return match r.word_at(x, y) {
+  match r.word_at(x, y) {
     Some((from, to)) => r.text_of(from, to),
     None => "-",
-  };
+  }
 }
 
 // The worker gives the text of a page and the rectangle of each word.
@@ -133,7 +133,7 @@ function test_words(): Result[test.TestOutcome, string] {
   let r = opened(100)?;
   let big = zoomed()?;
   let third = opened(100)?.at(2);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(r.text, "The first page.\nIt has two lines."),
     test.assert_eq(r.words.len(), 9),
     test.assert_eq(at(r, 100, 440) + at(r, 129, 440) + at(r, 131, 440) + at(r, 190, 440) + at(r, 50, 470), "firstfirstpage.It"),
@@ -146,14 +146,14 @@ function test_words(): Result[test.TestOutcome, string] {
     test.assert_eq(r.sayings().map((s: pdfbook.Saying): string => f"{s.from}-{s.to} {s.text}").join("|"), "0-15 The first page.|16-33 It has two lines."),
     test.assert_eq(third.sayings().len(), 0),
     test.assert_eq(r.language, "en-GB"),
-  ]));
+  ]))
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 // The count of the pixels of the rows from `top` to `bottom` of the
@@ -165,7 +165,7 @@ function inked(r: pdfbook.Reading, top: i32, bottom: i32): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The text of the fixture is in Helvetica, and the file has no font
@@ -183,12 +183,12 @@ function test_spares(): Result[test.TestOutcome, string] {
   let above = inked(with, 300, 370);
   // The fonts stay for the next page.
   let second = with.next();
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_gt(line, 100),
     test.assert_eq(above, 0),
     test.assert_eq(inked(without, 300, 600), 0),
     test.assert_gt(inked(second, 80, 104), 100),
-  ]));
+  ]))
 }
 
 // The places of a reader after each of `turns`: `n` for the next page,
@@ -205,7 +205,7 @@ function walk(own r: pdfbook.Reading, turns: string): string {
     }
     out = out.append(place(r));
   }
-  return out.join("|");
+  out.join("|")
 }
 
 function test_turns(): Result[test.TestOutcome, string] {
@@ -218,18 +218,18 @@ function test_turns(): Result[test.TestOutcome, string] {
   let f = drawn(end);
   let blue = [color(f, 210, 509), color(f, 210, 510), color(f, 210, 709)];
   draw.release(f);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(forward, "1 400x600 0,0|2 400x1800 0,0|2 400x1800 0,630|2 400x1800 0,1100|3 400x300 0,0|3 400x300 0,0"),
     test.assert_eq(back, "2 400x1800 0,1100|2 400x1800 0,470|2 400x1800 0,0|1 400x600 0,0|0 400x600 0,0|0 400x600 0,0"),
     test.assert_eq(blue.join(" "), "255,255,255 0,0,255 0,0,255"),
     test.assert_eq(walk(opened(100)?, "3 4 -1 2 n 2"), "3 400x300 0,0|3 400x300 0,0|3 400x300 0,0|2 400x1800 0,0|2 400x1800 0,630|2 400x1800 0,0"),
-  ]));
+  ]))
 }
 
 // A reader at 200 percent, with the pixel (150, 500) of its picture at
 // the corner of the column.
 function zoomed(): Result[pdfbook.Reading, string] {
-  return Ok(opened(200)?.moved(150, 900));
+  Ok(opened(200)?.moved(150, 900))
 }
 
 function test_zoom(): Result[test.TestOutcome, string] {
@@ -246,13 +246,13 @@ function test_zoom(): Result[test.TestOutcome, string] {
   let smaller = zoomed()?.resized(pdfbook.Room { width: W, height: H, zoom: 100 });
   let same = zoomed()?.resized(pdfbook.Room { width: W, height: H, zoom: 200 });
   let half = zoomed()?.resized(pdfbook.Room { width: W / 2, height: H, zoom: 200 });
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(first, "0 800x1200 0,0 true"),
     test.assert_eq(place(moved) + "|" + place(opened(200)?.moved(-5, 9000)) + "|" + place(opened(200)?.moved(9000, -5)), "0 800x1200 150,500|0 800x1200 0,500|0 800x1200 400,0"),
     test.assert_eq(got.join(" "), "255,0,0 255,0,0 255,255,255 255,255,255 1,2,3"),
     test.assert_eq(place(smaller) + "|" + place(same) + "|" + place(half), "0 400x600 0,0|0 800x1200 150,500|0 400x600 75,0"),
     test.assert_eq(walk(zoomed()?, "n p"), "1 800x1200 150,0|0 800x1200 150,500"),
-  ]));
+  ]))
 }
 
 // The column of the tests of a large picture, in pixels.
@@ -264,14 +264,14 @@ const LOW: i32 = 600;
 // percent. The picture of the first page has 4200 by 6300 pixels, which
 // is more than the module can make. Its top half is red.
 function large(): Result[pdfbook.Reading, string] {
-  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: WIDE, height: LOW, zoom: 200 }, -1);
+  pdfbook.open(fixture.file(), [], pdfbook.Room { width: WIDE, height: LOW, zoom: 200 }, -1)
 }
 
 // The page of a reader, the size of the picture of that page, and the
 // size of the rectangle of that picture that the reader has. Then the
 // corner of that rectangle, and the pixel at the corner of the column.
 function frame(r: pdfbook.Reading): string {
-  return f"{r.page} {r.width}x{r.height} {r.picture.width}x{r.picture.height} {r.window.left},{r.window.top} {r.left},{r.top}";
+  f"{r.page} {r.width}x{r.height} {r.picture.width}x{r.picture.height} {r.window.left},{r.window.top} {r.left},{r.top}"
 }
 
 // The colours of the pixels of the rows `rows` of the column of `r`, at
@@ -285,7 +285,7 @@ function rows_of(r: pdfbook.Reading, rows: i32[]): string {
     out = out.append(color(f, 1000, row));
   }
   draw.release(f);
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The reader has a rectangle of a picture that the module cannot make
@@ -305,14 +305,14 @@ function test_window(): Result[test.TestOutcome, string] {
   let colors = frame(edge) + " " + rows_of(edge, [0, 249, 250, 599]);
   let link = edge.link_at(1000, 0) + "|" + large()?.moved(0, 4000).link_at(1000, 100);
   let end = edge.moved(9000, 9000);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(first, "0 4200x6300 4200x1800 0,0 0,0"),
     test.assert_eq(same, "0 4200x6300 4200x1800 0,0 1050,1000"),
     test.assert_eq(next, "0 4200x6300 4200x1800 0,700 0,1300 false 1 9"),
     test.assert_eq(colors, "0 4200x6300 4200x1800 0,2300 0,2900 255,0,0 255,0,0 255,255,255 255,255,255"),
     test.assert_eq(link, "|#page=4"),
     test.assert_eq(frame(end), "0 4200x6300 4200x1800 0,4500 2100,5700"),
-  ]));
+  ]))
 }
 
 // A turn to a page gives the rectangle of the place of that turn. The
@@ -328,13 +328,13 @@ function test_window_turns(): Result[test.TestOutcome, string] {
   let found = large()?.searched("second", 0);
   let place = f"{frame(found)} {found.missed} {found.found().len()}";
   let small = found.resized(pdfbook.Room { width: W, height: H, zoom: 100 });
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(down, "1 4200x6300 4200x1800 0,0 700,0"),
     test.assert_eq(back, "0 4200x6300 4200x1800 0,4500 700,5700"),
     test.assert_eq(frame(room), "0 4200x6300 4200x1800 0,2025 787,2625"),
     test.assert_eq(place, "1 4200x6300 4200x1800 0,0 0,648 false 1"),
     test.assert_eq(frame(small), "1 400x600 400x600 0,0 0,0"),
-  ]));
+  ]))
 }
 
 // A reader whose picture does not have each pixel that shows draws the
@@ -343,10 +343,10 @@ function test_window_late(): Result[test.TestOutcome, string] {
   let r = large()?;
   let late = pdfbook.Reading { ...r, top: 1500 };
   let away = pdfbook.Reading { ...large()?, top: 1800 };
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(rows_of(late, [0, 299, 300, 599]), "255,0,0 255,0,0 255,255,255 255,255,255"),
     test.assert_eq(rows_of(away, [0, 599]), "255,255,255 255,255,255"),
-  ]));
+  ]))
 }
 
 function test_fit(): Result[test.TestOutcome, string] {
@@ -357,11 +357,11 @@ function test_fit(): Result[test.TestOutcome, string] {
   let r = opened(100)?.at(3);
   let whole = opened(100)?.at(3).resized(pdfbook.Room { width: W, height: 250, zoom: 100 });
   let across = opened(100)?.at(3).resized(pdfbook.Room { width: W, height: 150, zoom: 100 });
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(place(r) + " " + r.bounds().1.to_string(), "3 400x300 0,0 200"),
     test.assert_eq(place(whole) + " " + whole.bounds().0.to_string(), "3 334x250 0,0 33"),
     test.assert_eq(place(across), "3 400x300 0,0"),
-  ]));
+  ]))
 }
 
 // A page whose unit is 2 points fits the column as a page of two times
@@ -370,10 +370,10 @@ function test_unit(): Result[test.TestOutcome, string] {
   let r = pdfbook.open(fixture.double(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1)?;
   let p = r.picture;
   let at = (x: i32) => f"{p.rgba[4 * x]},{p.rgba[4 * x + 1]},{p.rgba[4 * x + 2]}";
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(place(r), "0 400x600 0,0"),
     test.assert_eq(at(199) + " " + at(200), "255,255,255 0,0,255"),
-  ]));
+  ]))
 }
 
 // The picture of the first page is 400 by 600 pixels from the row 50 of
@@ -386,7 +386,7 @@ function test_links(): Result[test.TestOutcome, string] {
   // 316 of the column, and the second link ends at the row 372.
   let moved = zoomed()?;
   let last = opened(100)?.at(3);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(r.link_at(100, 440) + "|" + r.link_at(100, 470) + "|" + r.link_at(390, 640), "#page=4|https://example.com/pdf|javascript:run()"),
     test.assert_eq(r.link_at(100, 425) + "|" + r.link_at(39, 440) + "|" + r.link_at(240, 440) + "|" + r.link_at(100, 486), "|||"),
     test.assert_eq(r.link_at(100, 20) + "|" + r.link_at(-5, 440) + "|" + r.link_at(100, 5000), "||"),
@@ -394,7 +394,7 @@ function test_links(): Result[test.TestOutcome, string] {
     test.assert_eq(moved.link_at(10, 260) + "|" + moved.link_at(10, 330) + "|" + moved.link_at(10, 240) + "|" + moved.link_at(340, 260), "#page=4|https://example.com/pdf||"),
     test.assert_eq(last.link_at(100, 440), ""),
     test.assert_eq(f"{pdfbook.page_of("#page=4")} {pdfbook.page_of("#page=0")} {pdfbook.page_of("#page=x")} {pdfbook.page_of("https://example.com/#page=2")} {pdfbook.page_of("")}", "3 -1 -1 -1 -1"),
-  ]));
+  ]))
 }
 
 function test_outline(): Result[test.TestOutcome, string] {
@@ -408,11 +408,11 @@ function test_outline(): Result[test.TestOutcome, string] {
     r = r.at(k);
     entries = entries.append(r.entry().to_string());
   }
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(names.join(", "), "0 One 0, 0 Two 1, 1 Tall 2, 0 Web -1"),
     test.assert_eq(entries.join(" "), "0 1 2 2"),
     test.assert_eq(place(opened(100)?.at_entry(2)) + "|" + place(opened(100)?.at_entry(3)) + "|" + place(opened(100)?.at_entry(9)), "2 400x1800 0,0|0 400x600 0,0|0 400x600 0,0"),
-  ]));
+  ]))
 }
 
 // The count of the fills of the page with much work.
@@ -428,12 +428,12 @@ function test_voice(): Result[test.TestOutcome, string] {
   let (last, again) = third.spoken_next();
   let fourth = place(last) + " " + last.passages.join("|") + " " + again.to_string();
   let (end, more) = last.spoken_next();
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(first, "1 400x600 0,0 The second page. true"),
     test.assert_eq(then, "2 400x1800 0,0 0 true"),
     test.assert_eq(fourth, "3 400x300 0,0 The last page. true"),
     test.assert_eq(place(end) + " " + more.to_string(), "3 400x300 0,0 false"),
-  ]));
+  ]))
 }
 
 // The colour of the middle of the page of `r`.
@@ -441,7 +441,7 @@ function middle(r: pdfbook.Reading): string {
   let f = drawn(r);
   let got = color(f, 210, 300);
   draw.release(f);
-  return got;
+  got
 }
 
 // The picture and the text of a page come from a worker, so the reader
@@ -458,11 +458,11 @@ function test_slow(): Result[test.TestOutcome, string] {
   let gray = f"{place(back)} {back.busy()} {middle(back)} {back.passages.join("|")}";
   back.closed();
   let first = if worker.parallel() { "0 0x0 0,0 400x600 true 255,255,255 " } else { "0 400x600 0,0 400x600 false 128,128,128 The slow page." };
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(early, first),
     test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
     test.assert_eq(gray, "0 400x600 0,0 false 128,128,128 The slow page."),
-  ]));
+  ]))
 }
 
 // The reader goes on after its worker ended. The open page keeps what
@@ -475,16 +475,16 @@ function test_gone(): Result[test.TestOutcome, string] {
   let green = f"{place(second)} {second.busy()} {middle(second)} {second.passages.join("|")}";
   second.closed();
   let first = if worker.parallel() { "0 0x0 0,0 400x600 false false 255,255,255" } else { "0 400x600 0,0 400x600 false false 128,128,128" };
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(after, first),
     test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
-  ]));
+  ]))
 }
 
 // The place of a reader, whether its last search found no page, and the
 // places of its query that show.
 function hits(r: pdfbook.Reading): string {
-  return f"{place(r)} {r.missed} {lines_text(r.found())}";
+  f"{place(r)} {r.missed} {lines_text(r.found())}"
 }
 
 // A search goes to the first page whose text has the query, and that
@@ -506,7 +506,7 @@ function test_search(): Result[test.TestOutcome, string] {
   let start = back.searched("the", -1);
   let top = hits(start);
   let none = start.searched("the", -1);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(here, "0 400x600 0,0 false 0:133,430 54x25"),
     test.assert_eq(next, "1 400x600 0,0 false 0:172,130 54x25"),
     test.assert_eq(then, "3 400x300 0,0 false 0:66,240 27x13"),
@@ -514,7 +514,7 @@ function test_search(): Result[test.TestOutcome, string] {
     test.assert_eq(before, "1 400x600 0,0 false 0:40,130 61x25"),
     test.assert_eq(top, "0 400x600 0,0 false 0:40,430 42x25"),
     test.assert_eq(hits(none), "0 400x600 0,0 true 0:40,430 42x25"),
-  ]));
+  ]))
 }
 
 // The query of a search stays for the pages that the person turns to. A
@@ -529,13 +529,13 @@ function test_search_places(): Result[test.TestOutcome, string] {
   let clear = lines.searched("  ", 0);
   let no_page = opened(100)?.searched("zebra", 0);
   let far = opened(200)?.searched("lines.", 0);
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(turned, "1 400x600 0,0 false 0:172,130 54x25"),
     test.assert_eq(two, "0 400x600 0,0 false 0:133,430 61x25 | 0:40,458 14x25"),
     test.assert_eq(hits(clear) + "|" + clear.query, "0 400x600 0,0 false |"),
     test.assert_eq(hits(no_page) + " " + middle(no_page), "0 400x600 0,0 true  255,0,0"),
     test.assert_eq(place(far) + " " + far.found().len().to_string(), "0 800x1200 165,500 1"),
-  ]));
+  ]))
 }
 
 // A search goes on after its worker ended: that search found no page,
@@ -547,39 +547,39 @@ function test_search_gone(): Result[test.TestOutcome, string] {
   let second = left.searched("quick", 0).settled(-1);
   let found = f"{hits(second)} {second.busy()} {middle(second)}";
   second.closed();
-  return Ok(all_of([
+  Ok(all_of([
     test.assert_eq(after, "0 0 true false"),
     test.assert_eq(found, "1 400x600 0,0 false 0:88,130 57x25 false 0,255,0"),
-  ]));
+  ]))
 }
 
 // What `open_with` gives for the encrypted file and a password: the
 // text of the page, or why the file does not open.
 function unlocked(password: string): string {
-  return match pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password) {
+  match pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password) {
     Ok(r) => "text " + r.text,
     Err(pdfbook.Locked) => "locked",
     Err(pdfbook.Broken(why)) => why,
-  };
+  }
 }
 
 // An encrypted file opens with its user password and with its owner
 // password. With no password and with a wrong password it is locked.
 function test_password(): test.TestOutcome {
   let plain = pdfbook.open(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why);
-  return all_of([
+  all_of([
     test.assert_eq([unlocked(""), unlocked("User"), unlocked("user"), unlocked("owner")].join("|"), "locked|locked|text The page text|text The page text"),
     test.assert_eq(plain, "the file needs a password"),
-  ]);
+  ])
 }
 
 function test_refusals(): test.TestOutcome {
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
   let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
-  return all_of([
+  all_of([
     test.assert_eq(pdfbook.open("not a file".bytes(), [], room, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
     test.assert_eq(pdfbook.open(none.bytes(), [], room, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -605,5 +605,5 @@ function main(): i32 {
   r = r.it("files that the reader refuses", test_refusals);
   r = r.it("a file with a password", test_password);
   r = r.it("the fonts of the reader for a file with no font program", () => settled(test_spares()));
-  return r.finish();
+  r.finish()
 }

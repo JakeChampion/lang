@@ -28,7 +28,7 @@ pub function parse(value: string): Option[Hsv] {
       hue += 6.0;
     }
   }
-  return Some(Hsv { hue: hue / 6.0, saturation: if top > 0.0 { delta / top } else { 0.0 }, brightness: top / 255.0 });
+  Some(Hsv { hue: hue / 6.0, saturation: if top > 0.0 { delta / top } else { 0.0 }, brightness: top / 255.0 })
 }
 
 function channels(c: Hsv): (i32, i32, i32) {
@@ -37,21 +37,21 @@ function channels(c: Hsv): (i32, i32, i32) {
   let low = level - chroma;
   let h = c.hue * 6.0;
   let (r, g, b) = (low + chroma * ((h - 3.0).abs() - 1.0).min(1.0).max(0.0), low + chroma * (2.0 - (h - 2.0).abs()).min(1.0).max(0.0), low + chroma * (2.0 - (h - 4.0).abs()).min(1.0).max(0.0));
-  return (r.round() as i32, g.round() as i32, b.round() as i32);
+  (r.round() as i32, g.round() as i32, b.round() as i32)
 }
 
 pub function hex(c: Hsv): string {
   let (r, g, b) = channels(c);
-  return (r << 16 | g << 8 | b).to_rgb_hex();
+  (r << 16 | g << 8 | b).to_rgb_hex()
 }
 
 function pixel(c: Hsv): i32 {
   let (r, g, b) = channels(c);
-  return draw.rgb(r, g, b);
+  draw.rgb(r, g, b)
 }
 
 pub function swatch[M](c: Hsv): ui.El[M] {
-  return ui.box[M]().background(pixel(c)).rounded(10.0).border(ui.OUTLINE, 1.0);
+  ui.box[M]().background(pixel(c)).rounded(10.0).border(ui.OUTLINE, 1.0)
 }
 
 function gradient[M](name: string, part: f64, colour: (f64) => i32, slide: (f64) => M, density: f64): ui.El[M] {
@@ -73,17 +73,17 @@ function gradient[M](name: string, part: f64, colour: (f64) => i32, slide: (f64)
     frame.disc(thumb, center, (radius - 2).max(1), draw.rgb(255, 255, 255));
     frame.disc(thumb, center, (radius - 4).max(1), colour(part));
   });
-  return band.wide().height(48.0).on_slide(slide).described(name);
+  band.wide().height(48.0).on_slide(slide).described(name)
 }
 
 pub function controls[M](c: Hsv, select: (Hsv) => M, density: f64): ui.El[M][] {
-  return [
+  [
     swatch[M](c).wide().height(100.0).described("Colour preview"),
     ui.text[M]("Hue").weighted(600),
     gradient("Hue", c.hue, (p: f64): i32 => pixel(Hsv { hue: p, saturation: 1.0, brightness: 1.0 }), (p: f64): M => {
       let saturation = if c.saturation == 0.0 { 1.0 } else { c.saturation };
       let brightness = if c.brightness == 0.0 { 1.0 } else { c.brightness };
-      return select(Hsv { hue: p, saturation: saturation, brightness: brightness });
+      select(Hsv { hue: p, saturation: saturation, brightness: brightness })
     }, density),
     ui.text[M]("Saturation").weighted(600),
     gradient("Saturation", c.saturation, (p: f64): i32 => pixel(Hsv { ...c, saturation: p, brightness: 1.0 }), (p: f64): M => select(Hsv { ...c, saturation: p }), density),
@@ -94,5 +94,5 @@ pub function controls[M](c: Hsv, select: (Hsv) => M, density: f64): ui.El[M][] {
       ui.text_button("Warm white", select(Hsv { hue: 0.1, saturation: 0.47, brightness: 1.0 })),
       ui.text_button("White", select(Hsv { ...c, saturation: 0.0, brightness: 1.0 })),
     ]).spaced(4.0),
-  ];
+  ]
 }

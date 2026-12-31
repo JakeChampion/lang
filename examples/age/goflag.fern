@@ -31,7 +31,7 @@ function has(names: string[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Go's strconv.ParseBool.
@@ -42,7 +42,7 @@ function bool_value(v: string): Option[bool] {
   if has(FALSE_WORDS, v) {
     return Some(false);
   }
-  return None;
+  None
 }
 
 // The state of the parser after one argument: the flags, the index of the
@@ -62,7 +62,7 @@ function value_flag(flags: Flag[], args: string[], at: i32, name: string, given:
   if at >= args.len() {
     return Stopped(Bad("flag needs an argument: -" + name));
   }
-  return Went(Step { flags: flags.append(ValueFlag(name, args[at])), next: at + 1, ended: false });
+  Went(Step { flags: flags.append(ValueFlag(name, args[at])), next: at + 1, ended: false })
 }
 
 function bool_flag(names: Names, flags: Flag[], at: i32, name: string, given: Option[string]): Stepped {
@@ -79,15 +79,15 @@ function bool_flag(names: Names, flags: Flag[], at: i32, name: string, given: Op
   let Some(on) = v else {
     return Stopped(Bad(f"invalid boolean value {text.quote(given.unwrap_or("").as_bytes())} for -{name}: parse error"));
   };
-  return Went(Step { flags: flags.append(BoolFlag(name, on)), next: at, ended: false });
+  Went(Step { flags: flags.append(BoolFlag(name, on)), next: at, ended: false })
 }
 
 // The name of a flag and the value after its "=".
 function split_flag(flag: string): (string, Option[string]) {
-  return match flag.index_of("=") {
+  match flag.index_of("=") {
     Some(e) => (flag[0:e].unwrap_or("").to_owned(), Some(flag[e + 1:flag.len()].unwrap_or("").to_owned())),
     None => (flag, None),
-  };
+  }
 }
 
 // Go's flag.FlagSet.parseOne for args[at].
@@ -108,7 +108,7 @@ function parse_one(names: Names, flags: Flag[], args: string[], at: i32): Steppe
   if has(names.values, name) {
     return value_flag(flags, args, at + 1, name, given);
   }
-  return bool_flag(names, flags, at + 1, name, given);
+  bool_flag(names, flags, at + 1, name, given)
 }
 
 // Go's flag.Parse over the arguments after the program name. Parsing stops
@@ -130,5 +130,5 @@ pub function parse(names: Names, args: string[]): Parsed {
       }
     }
   }
-  return Run(flags, array.slice(args, i, args.len()));
+  Run(flags, array.slice(args, i, args.len()))
 }

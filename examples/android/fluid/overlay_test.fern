@@ -17,7 +17,7 @@ function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 pub function test_fonts(): text.Fonts {
@@ -25,26 +25,26 @@ pub function test_fonts(): text.Fonts {
   for w in overlay.weights() {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, overlay.weights(), (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, overlay.weights(), (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with a status
 // bar of 80 pixels and a navigation bar of 60 pixels.
 function phone(): overlay.Metrics {
-  return overlay.Metrics { width: 1080, height: 2400, top: 80, bottom: 60, scale: 2.75, font: 2.75 };
+  overlay.Metrics { width: 1080, height: 2400, top: 80, bottom: 60, scale: 2.75, font: 2.75 }
 }
 
 // The same phone on its side.
 function turned(): overlay.Metrics {
-  return overlay.Metrics { width: 2400, height: 1080, top: 80, bottom: 0, scale: 2.75, font: 2.75 };
+  overlay.Metrics { width: 2400, height: 1080, top: 80, bottom: 0, scale: 2.75, font: 2.75 }
 }
 
 function model(mt: overlay.Metrics): fluid.Model {
-  return fluid.new(config.defaults(), false, 1i64, 0i64).laid_out(overlay.layout(test_fonts(), mt)).with_report("120 fps", ["Display: 120 fps at 120 Hz, longest 9.1 ms", "Shown 25.0 ms after the frame starts", "Touch: each place at once, read 0.4 ms to 3.1 ms after", "GPU: 3.1 G texels and pixels a second, done 7.2 ms after the refresh", "Loop: the priority of a thread that draws"]);
+  fluid.new(config.defaults(), false, 1i64, 0i64).laid_out(overlay.layout(test_fonts(), mt)).with_report("120 fps", ["Display: 120 fps at 120 Hz, longest 9.1 ms", "Shown 25.0 ms after the frame starts", "Touch: each place at once, read 0.4 ms to 3.1 ms after", "GPU: 3.1 G texels and pixels a second, done 7.2 ms after the refresh", "Loop: the priority of a thread that draws"])
 }
 
 function inside(inner: fluid.Rect, outer: fluid.Rect): bool {
-  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h
 }
 
 // Draws the premultiplied frame `src` over the opaque frame `f`.
@@ -98,7 +98,7 @@ function screen(mt: overlay.Metrics, m: fluid.Model, now_ms: i64): draw.Frame {
     over(f, n, (mt.width - n.width) / 2, mt.height - mt.bottom - n.height - 55, 0, mt.height);
     draw.release(n);
   }
-  return f;
+  f
 }
 
 function saved(f: draw.Frame, name: string): () {
@@ -113,7 +113,7 @@ function test_button_is_in_the_top_right_corner(): test.TestOutcome {
   let l = overlay.layout(test_fonts(), mt);
   let b = l.button;
   saved(screen(mt, model(mt), 0i64), "overlay-1-button");
-  return test.assert_true(b.w == 121 && b.h == 121 && b.x + b.w == 1080 - 44 && b.y == 80 + 22 && l.exit.x + l.exit.w == b.x + b.w && l.exit.w == 154);
+  test.assert_true(b.w == 121 && b.h == 121 && b.x + b.w == 1080 - 44 && b.y == 80 + 22 && l.exit.x + l.exit.w == b.x + b.w && l.exit.w == 154)
 }
 
 function test_dialog_is_in_the_window(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_dialog_is_in_the_window(): test.TestOutcome {
   saved(screen(mt, m, 0i64), "overlay-2-dialog");
   saved(screen(mt, fluid.Model { ...m, scroll: l.content - l.list.h }, 0i64), "overlay-2-details");
   // The details of what the app measured are below the last row.
-  return test.assert_true(ok && last.y + last.h < l.content && m.open);
+  test.assert_true(ok && last.y + last.h < l.content && m.open)
 }
 
 function test_dialog_scrolls_on_a_low_window(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_dialog_scrolls_on_a_low_window(): test.TestOutcome {
   let y = (l.list.y + l.list.h - 10) as f64;
   m = m.touched(0, x, y, 0i64).touched(2, x, y - 150.0, 0i64).touched(2, x, y - 300.0, 0i64).touched(1, x, y - 300.0, 0i64);
   saved(screen(mt, m, 0i64), "overlay-3-scrolled");
-  return test.assert_true(inside(l.panel, free) && l.content > l.list.h && m.scroll == 300 && m.open && !m.cfg.paused);
+  test.assert_true(inside(l.panel, free) && l.content > l.list.h && m.scroll == 300 && m.open && !m.cfg.paused)
 }
 
 function test_kid_mode_shows_the_exit_and_the_note(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_kid_mode_shows_the_exit_and_the_note(): test.TestOutcome {
   let ok = testkit.near(ring.pixel(c + r, c), accent, 2) && !testkit.near(ring.pixel(c - r, c), accent, 60) && (ring.pixel(c, c) & 16777215) == (draw.rgb(230, 237, 242) & 16777215);
   draw.release(ring);
   saved(screen(mt, m2, 2500i64), "overlay-4-kid");
-  return test.assert_true(ok && part == 0.5 && m.note_at(100i64) == fluid.KID_NOTE && m.note_at(6000i64) == "");
+  test.assert_true(ok && part == 0.5 && m.note_at(100i64) == fluid.KID_NOTE && m.note_at(6000i64) == "")
 }
 
 function texts(items: android.AccessItem[]): string {
@@ -171,7 +171,7 @@ function texts(items: android.AccessItem[]): string {
     }
     out += it.id.to_string() + ":" + it.text.split(".")[0];
   }
-  return out;
+  out
 }
 
 function test_accessibility_items(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_accessibility_items(): test.TestOutcome {
   let closed = texts(overlay.items(m, 0i64));
   let open = texts(overlay.items(fluid.Model { ...m, open: true }, 0i64));
   let kid = texts(overlay.items(m.act(fluid.Kid, 0i64), 0i64));
-  return test.assert_eq(closed + " / " + open + " / " + kid, "0:An animated fluid simulation that swirls coloured dye where a finger drags|1:Controls / 3:Close controls|10:Pause|11:Add a splat burst|12:Save this frame|13:Kid mode|14:Full screen, off|15:Bloom, on|16:Sun rays, on|17:Colour cycling, on / 2:Leave kid mode|0:Kid mode: hold the corner button for 3 seconds to leave");
+  test.assert_eq(closed + " / " + open + " / " + kid, "0:An animated fluid simulation that swirls coloured dye where a finger drags|1:Controls / 3:Close controls|10:Pause|11:Add a splat burst|12:Save this frame|13:Kid mode|14:Full screen, off|15:Bloom, on|16:Sun rays, on|17:Colour cycling, on / 2:Leave kid mode|0:Kid mode: hold the corner button for 3 seconds to leave")
 }
 
 function main(): i32 {
@@ -190,5 +190,5 @@ function main(): i32 {
   r = r.it("the dialog scrolls on a window that is too low for it", test_dialog_scrolls_on_a_low_window);
   r = r.it("kid mode shows the exit button, the ring of the hold and the note", test_kid_mode_shows_the_exit_and_the_note);
   r = r.it("an accessibility service reads the controls", test_accessibility_items);
-  return r.finish();
+  r.finish()
 }

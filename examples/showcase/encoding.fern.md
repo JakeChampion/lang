@@ -32,7 +32,7 @@ pub function request(req: HttpRequest, original_header: string): HttpRequest {
       return HttpRequest { ...req, headers: req.headers.set("Accept-Encoding", value) };
     }
   }
-  return req;
+  req
 }
 ```
 

@@ -35,11 +35,11 @@ function bytes(h: string): u8[] {
       return [];
     }
   }
-  return [];
+  []
 }
 
 function digest(b: [u8]): string {
-  return hex.encode(crypto.sha3_256(b));
+  hex.encode(crypto.sha3_256(b))
 }
 
 // A signature, or a refusal when want is empty.
@@ -60,7 +60,7 @@ function signed(r: Result[u8[], mldsa.MlDsaError], want: string, id: i32): strin
       }
     }
   }
-  return "";
+  ""
 }
 
 function verified(ok: bool, want: bool, id: i32): string {
@@ -71,7 +71,7 @@ function verified(ok: bool, want: bool, id: i32): string {
   if !want && ok {
     return tc + "invalid signature accepted";
   }
-  return "";
+  ""
 }
 
 function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): string {
@@ -86,7 +86,7 @@ function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): str
       return tc + "mu refused: " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function keys(seed: string, pk: string, sk: string, id: i32): string {
@@ -106,7 +106,7 @@ function keys(seed: string, pk: string, sk: string, id: i32): string {
   if sk != "" && digest(k.private_key) != sk {
     return tc + "private key differs";
   }
-  return "";
+  ""
 }
 """
 
@@ -227,7 +227,7 @@ def suite_with_pre(name, header, groups, title):
             lines.append("  if r != \"\" {")
             lines.append("    return test.fail(r);")
             lines.append("  }")
-        lines.append("  return test.pass();")
+        lines.append("  test.pass()")
         lines.append("}")
         lines.append("")
         its.append((label, fn))
@@ -235,7 +235,7 @@ def suite_with_pre(name, header, groups, title):
     lines.append("  let r: test.TestRunner = test.new(" + s(title) + ");")
     for label, fn in its:
         lines.append("  r = r.it(" + s(label) + ", " + fn + ");")
-    lines.append("  return r.finish();")
+    lines.append("  r.finish()")
     lines.append("}")
     path = os.path.join(OUT, name)
     with open(path, "w") as f:

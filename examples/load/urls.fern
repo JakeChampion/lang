@@ -13,7 +13,7 @@ pub struct Source { kind: i32, one: options.Origin, list: options.Origin[], gen:
 // The pattern of --rand-regex-url. oha escapes each `.` of the URL, because
 // the host of most URLs has dots.
 pub function pattern(url: string): string {
-  return url.replace(".", "\\.");
+  url.replace(".", "\\.")
 }
 
 // The source of the URLs of the options. For --urls-from-file it reads the
@@ -51,12 +51,12 @@ pub function source(o: options.Options): Result[Source, string] {
   if list.len() == 0 {
     return Err(f"--urls-from-file {o.url} has no URL");
   }
-  return Ok(Source { ...base, list: list });
+  Ok(Source { ...base, list: list })
 }
 
 // Whether each request has the same URL.
 pub function (s: Source) fixed(): bool {
-  return s.kind == options.URL_ONE;
+  s.kind == options.URL_ONE
 }
 
 // The URL of a request, drawn with the state `state` of the generator of

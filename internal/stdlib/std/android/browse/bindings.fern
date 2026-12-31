@@ -5,15 +5,15 @@ import "std/jni";
 pub struct MediaBrowserService { ref: usize }
 
 pub function (x: MediaBrowserService) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaBrowserService) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.service.media.MediaBrowserService and the IDs of its members.
@@ -26,7 +26,7 @@ pub function media_browser_service_class(e: jni.Env): Result[MediaBrowserService
   let class = held.borrow();
   let id_set_session_token = jni.get_method_id(e, class, "setSessionToken", "(Landroid/media/session/MediaSession$Token;)V");
   jni.check_lookup(e, held)?;
-  return Ok(MediaBrowserServiceClass { class: held, id_set_session_token: id_set_session_token });
+  Ok(MediaBrowserServiceClass { class: held, id_set_session_token: id_set_session_token })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -41,22 +41,22 @@ pub function (c: MediaBrowserServiceClass) set_session_token(e: jni.Env, self: M
   jni.invoke(e, 9, self.ref, c.id_set_session_token, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.service.media.MediaBrowserService.BrowserRoot.
 pub struct MediaBrowserService_BrowserRoot { ref: usize }
 
 pub function (x: MediaBrowserService_BrowserRoot) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService_BrowserRoot) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaBrowserService_BrowserRoot) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.service.media.MediaBrowserService.BrowserRoot and the IDs of its members.
@@ -69,7 +69,7 @@ pub function media_browser_service_browser_root_class(e: jni.Env): Result[MediaB
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Landroid/os/Bundle;)V");
   jni.check_lookup(e, held)?;
-  return Ok(MediaBrowserService_BrowserRootClass { class: held, id_new: id_new });
+  Ok(MediaBrowserService_BrowserRootClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -87,22 +87,22 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaBrowserService_BrowserRoot { ref: got });
+  Ok(MediaBrowserService_BrowserRoot { ref: got })
 }
 
 // A android.service.media.MediaBrowserService.Result.
 pub struct MediaBrowserService_Result { ref: usize }
 
 pub function (x: MediaBrowserService_Result) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowserService_Result) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaBrowserService_Result) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.service.media.MediaBrowserService.Result and the IDs of its members.
@@ -117,7 +117,7 @@ pub function media_browser_service_result_class(e: jni.Env): Result[MediaBrowser
   jni.check_lookup(e, held)?;
   let id_send_result = jni.get_method_id(e, class, "sendResult", "(Ljava/lang/Object;)V");
   jni.check_lookup(e, held)?;
-  return Ok(MediaBrowserService_ResultClass { class: held, id_detach: id_detach, id_send_result: id_send_result });
+  Ok(MediaBrowserService_ResultClass { class: held, id_detach: id_detach, id_send_result: id_send_result })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -131,7 +131,7 @@ pub function (c: MediaBrowserService_ResultClass) detach(e: jni.Env, self: Media
   jni.invoke(e, 9, self.ref, c.id_detach, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.service.media.MediaBrowserService.Result.sendResult(Ljava/lang/Object;)V
@@ -141,22 +141,22 @@ pub function (c: MediaBrowserService_ResultClass) send_result(e: jni.Env, self: 
   jni.invoke(e, 9, self.ref, c.id_send_result, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.media.session.MediaSession.Token.
 pub struct MediaSession_Token { ref: usize }
 
 pub function (x: MediaSession_Token) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaSession_Token) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaSession_Token) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.session.MediaSession.Token and the IDs of its members.
@@ -166,7 +166,7 @@ pub struct MediaSession_TokenClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function media_session_token_class(e: jni.Env): Result[MediaSession_TokenClass, jni.JavaError] {
   let held = jni.global_class(e, "android/media/session/MediaSession$Token")?;
-  return Ok(MediaSession_TokenClass { class: held });
+  Ok(MediaSession_TokenClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -178,15 +178,15 @@ pub function (c: MediaSession_TokenClass) release(e: jni.Env): () {
 pub struct MediaBrowser_MediaItem { ref: usize }
 
 pub function (x: MediaBrowser_MediaItem) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaBrowser_MediaItem) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaBrowser_MediaItem) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.browse.MediaBrowser.MediaItem and the IDs of its members.
@@ -199,7 +199,7 @@ pub function media_browser_media_item_class(e: jni.Env): Result[MediaBrowser_Med
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/media/MediaDescription;I)V");
   jni.check_lookup(e, held)?;
-  return Ok(MediaBrowser_MediaItemClass { class: held, id_new: id_new });
+  Ok(MediaBrowser_MediaItemClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -215,22 +215,22 @@ pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescripti
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaBrowser_MediaItem { ref: got });
+  Ok(MediaBrowser_MediaItem { ref: got })
 }
 
 // A android.media.MediaDescription.
 pub struct MediaDescription { ref: usize }
 
 pub function (x: MediaDescription) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaDescription) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaDescription) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaDescription and the IDs of its members.
@@ -240,7 +240,7 @@ pub struct MediaDescriptionClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function media_description_class(e: jni.Env): Result[MediaDescriptionClass, jni.JavaError] {
   let held = jni.global_class(e, "android/media/MediaDescription")?;
-  return Ok(MediaDescriptionClass { class: held });
+  Ok(MediaDescriptionClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -252,15 +252,15 @@ pub function (c: MediaDescriptionClass) release(e: jni.Env): () {
 pub struct MediaDescription_Builder { ref: usize }
 
 pub function (x: MediaDescription_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaDescription_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaDescription_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.MediaDescription.Builder and the IDs of its members.
@@ -281,7 +281,7 @@ pub function media_description_builder_class(e: jni.Env): Result[MediaDescriptio
   jni.check_lookup(e, held)?;
   let id_set_title = jni.get_method_id(e, class, "setTitle", "(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(MediaDescription_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_media_id: id_set_media_id, id_set_subtitle: id_set_subtitle, id_set_title: id_set_title });
+  Ok(MediaDescription_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_media_id: id_set_media_id, id_set_subtitle: id_set_subtitle, id_set_title: id_set_title })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -295,7 +295,7 @@ pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDes
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaDescription_Builder { ref: got });
+  Ok(MediaDescription_Builder { ref: got })
 }
 
 // android.media.MediaDescription.Builder.build()Landroid/media/MediaDescription;
@@ -304,7 +304,7 @@ pub function (c: MediaDescription_BuilderClass) build(e: jni.Env, self: MediaDes
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaDescription { ref: got });
+  Ok(MediaDescription { ref: got })
 }
 
 // android.media.MediaDescription.Builder.setMediaId(Ljava/lang/String;)Landroid/media/MediaDescription$Builder;
@@ -316,7 +316,7 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
   let got = jni.invoke(e, 0, self.ref, c.id_set_media_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaDescription_Builder { ref: got });
+  Ok(MediaDescription_Builder { ref: got })
 }
 
 // android.media.MediaDescription.Builder.setSubtitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
@@ -326,7 +326,7 @@ pub function (c: MediaDescription_BuilderClass) set_subtitle(e: jni.Env, self: M
   let got = jni.invoke(e, 0, self.ref, c.id_set_subtitle, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaDescription_Builder { ref: got });
+  Ok(MediaDescription_Builder { ref: got })
 }
 
 // android.media.MediaDescription.Builder.setTitle(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;
@@ -336,22 +336,22 @@ pub function (c: MediaDescription_BuilderClass) set_title(e: jni.Env, self: Medi
   let got = jni.invoke(e, 0, self.ref, c.id_set_title, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaDescription_Builder { ref: got });
+  Ok(MediaDescription_Builder { ref: got })
 }
 
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
 pub function (x: ArrayList) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ArrayList) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ArrayList) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.ArrayList and the IDs of its members.
@@ -366,7 +366,7 @@ pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError]
   jni.check_lookup(e, held)?;
   let id_add = jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z");
   jni.check_lookup(e, held)?;
-  return Ok(ArrayListClass { class: held, id_new: id_new, id_add: id_add });
+  Ok(ArrayListClass { class: held, id_new: id_new, id_add: id_add })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -380,7 +380,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ArrayList { ref: got });
+  Ok(ArrayList { ref: got })
 }
 
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
@@ -390,7 +390,7 @@ pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // The struct of IDs of each class of this module.
@@ -403,7 +403,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -427,7 +427,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let media_description_builder = deleted_on_error(e, media_description_builder_class(e), made)?;
   made = made.append(media_description_builder.class);
   let array_list = deleted_on_error(e, array_list_class(e), made)?;
-  return Ok(Classes { media_browser_service: media_browser_service, media_browser_service_browser_root: media_browser_service_browser_root, media_browser_service_result: media_browser_service_result, media_session_token: media_session_token, media_browser_media_item: media_browser_media_item, media_description: media_description, media_description_builder: media_description_builder, array_list: array_list });
+  Ok(Classes { media_browser_service: media_browser_service, media_browser_service_browser_root: media_browser_service_browser_root, media_browser_service_result: media_browser_service_result, media_session_token: media_session_token, media_browser_media_item: media_browser_media_item, media_description: media_description, media_description_builder: media_description_builder, array_list: array_list })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

@@ -99,11 +99,11 @@ impl error.Error for ZipError {}
 impl cmp.Display for ZipError {}
 
 pub function (e: ZipError) message(): string {
-  return "zip: " + e.reason + " at byte " + e.offset.to_string();
+  "zip: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: ZipError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -126,7 +126,7 @@ pub struct Archive { entries: Entry[] }
 
 // True for an entry that is a directory.
 pub function (e: Entry) is_dir(): bool {
-  return e.name.ends_with("/");
+  e.name.ends_with("/")
 }
 
 // The first entry with the name `name`.
@@ -136,7 +136,7 @@ pub function (a: Archive) find(name: string): Option[Entry] {
       return Some(e);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -147,11 +147,11 @@ A ZIP archive holds each number with its low byte first.
 ```fern
 <<bytes>>=
 function le16(b: [u8], i: i32): i32 {
-  return b[i] as i32 | b[i + 1] as i32 << 8;
+  b[i] as i32 | b[i + 1] as i32 << 8
 }
 
 function le32(b: [u8], i: i32): u32 {
-  return le16(b, i) as u32 | le16(b, i + 2) as u32 << 16u32;
+  le16(b, i) as u32 | le16(b, i + 2) as u32 << 16u32
 }
 
 // The size or the offset at `i`. A value of 2 GiB or more is not a value
@@ -162,12 +162,12 @@ function size_at(b: [u8], i: i32): Result[i32, ZipError] {
   if v > 0x7fffffffu32 {
     return Err(ZipError { offset: i, reason: "the value is 2 GiB or more, or the archive is ZIP64" });
   }
-  return Ok(v as i32);
+  Ok(v as i32)
 }
 
 // True when the four bytes at `i` are "PK" and the bytes `c` and `d`.
 function signed(b: [u8], i: i32, c: i32, d: i32): bool {
-  return b[i] == 80 as u8 && b[i + 1] == 75 as u8 && b[i + 2] as i32 == c && b[i + 3] as i32 == d;
+  b[i] == 80 as u8 && b[i + 1] == 75 as u8 && b[i + 2] as i32 == c && b[i + 3] as i32 == d
 }
 
 // Checks that `b` has `n` bytes at `at`.
@@ -175,7 +175,7 @@ function need(b: [u8], at: i32, n: i32): Result[i32, ZipError] {
   if at < 0 || n < 0 || at > b.len() - n {
     return Err(ZipError { offset: at, reason: "the record ends past the bytes" });
   }
-  return Ok(at);
+  Ok(at)
 }
 ```
 
@@ -199,7 +199,7 @@ function end_record(b: [u8]): Result[i32, ZipError] {
     }
     i -= 1;
   }
-  return Err(ZipError { offset: 0, reason: "the archive has no central directory" });
+  Err(ZipError { offset: 0, reason: "the archive has no central directory" })
 }
 
 // The characters of the code page 437 from 128 to 255.
@@ -222,7 +222,7 @@ function name_of(b: [u8], flags: i32): Option[string] {
   for c in b {
     out = out.append(if c < 128u8 { c as char } else { page[c as i32 - 128] });
   }
-  return Some(utf8.encode_all(out));
+  Some(utf8.encode_all(out))
 }
 
 // The entry of the record at `p`, and the offset of the next record.
@@ -240,7 +240,7 @@ function record(b: [u8], p: i32): Result[(Entry, i32), ZipError] {
   let packed = size_at(b, p + 20)?;
   let size = size_at(b, p + 24)?;
   let header = size_at(b, p + 42)?;
-  return Ok((Entry { name: name, method: le16(b, p + 10), flags: le16(b, p + 8), crc: le32(b, p + 16), packed: packed, size: size, header: header }, next));
+  Ok((Entry { name: name, method: le16(b, p + 10), flags: le16(b, p + 8), crc: le32(b, p + 16), packed: packed, size: size, header: header }, next))
 }
 
 // The entries of the archive `bytes`.
@@ -257,7 +257,7 @@ pub function parse(bytes: [u8]): Result[Archive, ZipError] {
     entries = entries.append(e);
     p = next;
   }
-  return Ok(Archive { entries: entries });
+  Ok(Archive { entries: entries })
 }
 ```
 
@@ -275,7 +275,7 @@ function data_at(b: [u8], e: Entry): Result[i32, ZipError] {
   if !signed(b, h, 3, 4) {
     return Err(ZipError { offset: h, reason: "the local header has a bad signature" });
   }
-  return need(b, h + LOCAL_BYTES + le16(b, h + 26) + le16(b, h + 28), e.packed);
+  need(b, h + LOCAL_BYTES + le16(b, h + 26) + le16(b, h + 28), e.packed)
 }
 
 // The bytes of the file of `e` before the checksum is checked.
@@ -287,10 +287,10 @@ function unpacked(b: [u8], e: Entry, at: i32): Result[u8[], ZipError] {
   if e.method != DEFLATED {
     return Err(ZipError { offset: e.header, reason: "the compression method is not stored or DEFLATE" });
   }
-  return match deflate.inflate(b[at:at + e.packed], e.size) {
+  match deflate.inflate(b[at:at + e.packed], e.size) {
     Ok(got) => Ok(got.out),
     Err(err) => Err(ZipError { offset: at, reason: err.message() }),
-  };
+  }
 }
 
 // The bytes of the file of the entry `e` of the archive `bytes`.
@@ -306,7 +306,7 @@ pub function read(bytes: [u8], e: Entry): Result[u8[], ZipError] {
   if crc32.of(out) != e.crc {
     return Err(ZipError { offset: at, reason: "the checksum does not match the file" });
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -324,11 +324,11 @@ pub struct File { name: string, data: u8[] }
 const MOST_FILES: i32 = 65534;
 
 function put16(own out: u8[], v: i32): u8[] {
-  return out.append(v as u8).append((v >> 8) as u8);
+  out.append(v as u8).append((v >> 8) as u8)
 }
 
 function put32(own out: u8[], v: u32): u8[] {
-  return put16(put16(out, (v & 0xffffu32) as i32), (v >> 16u32) as i32);
+  put16(put16(out, (v & 0xffffu32) as i32), (v >> 16u32) as i32)
 }
 
 // One file as the archive has it. `data` is the bytes after compression.
@@ -341,7 +341,7 @@ function name_flags(name: string): i32 {
       return 0x800;
     }
   }
-  return 0;
+  0
 }
 
 // The file `f` for the offset `header`. DEFLATE is used only when it makes
@@ -358,7 +358,7 @@ function packed_file(f: File, header: i32): Packed {
     size: f.data.len(),
     header: header,
   };
-  return Packed { entry: e, data: if stored { f.data } else { small } };
+  Packed { entry: e, data: if stored { f.data } else { small } }
 }
 
 // `out` with the fields that a local header and a record of the central
@@ -368,7 +368,7 @@ function put_fields(own out: u8[], e: Entry): u8[] {
   out = put16(put16(put16(out, 20), e.flags), e.method);
   out = put16(put16(out, 0), 0x21);
   out = put32(put32(put32(out, e.crc), e.packed as u32), e.size as u32);
-  return put16(put16(out, e.name.len()), 0);
+  put16(put16(out, e.name.len()), 0)
 }
 
 // The record of the central directory for `e`. The attributes are those of
@@ -378,7 +378,7 @@ function put_record(own out: u8[], e: Entry): u8[] {
   out = put_fields(out, e);
   out = put16(put16(put16(out, 0), 0), 0);
   out = put32(out, if e.is_dir() { 0x41ed0010u32 } else { 0x81a40000u32 });
-  return put32(out, e.header as u32).concat(e.name.as_bytes());
+  put32(out, e.header as u32).concat(e.name.as_bytes())
 }
 
 // The sum of the bytes that the archive of `files` has at most.
@@ -387,7 +387,7 @@ function most_bytes(files: File[]): i64 {
   for f in files {
     total += 76i64 + 2i64 * (f.name.len() as i64) + f.data.len() as i64;
   }
-  return total;
+  total
 }
 
 // The bytes of an archive with the files `files`, in their order.
@@ -411,6 +411,6 @@ pub function write(files: File[]): Result[u8[], ZipError] {
   }
   let size = out.len() - directory;
   out = put16(put16(out.concat([80u8, 75u8, 5u8, 6u8, 0u8, 0u8, 0u8, 0u8]), entries.len()), entries.len());
-  return Ok(put16(put32(put32(out, size as u32), directory as u32), 0));
+  Ok(put16(put32(put32(out, size as u32), directory as u32), 0))
 }
 ```

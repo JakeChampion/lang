@@ -20,7 +20,7 @@ function scalar(real: f64, imaginary: f64, limit: i32): Escape {
     zi = 2.0 * zr * zi + imaginary;
     zr = rr - ii + real;
   }
-  return Escape { steps: limit, magnitude: -1.0 };
+  Escape { steps: limit, magnitude: -1.0 }
 }
 
 function test_refill(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_refill(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_prefix(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_prefix(): test.TestOutcome {
   if start.steps < 9 || start.work >= start.steps {
     return test.fail("linear blocks did not skip updates");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_invalid_tiles(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_invalid_tiles(): test.TestOutcome {
       return test.fail("invalid coordinate was accepted");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_output_paths(): test.TestOutcome {
@@ -132,14 +132,14 @@ function test_output_paths(): test.TestOutcome {
       return test.fail("direct lane-refill renderer failed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_cancelled_rows(): test.TestOutcome {
   let polls = cell_new(0);
   let stop = (): bool => {
     polls.set(polls.get() + 1);
-    return polls.get() >= 4;
+    polls.get() >= 4
   };
   match fractal.render_cancellable(42, 1931133968718, 2054079141036, stop) {
     Err(fractal.RenderError.Cancelled) => {},
@@ -147,7 +147,7 @@ function test_cancelled_rows(): test.TestOutcome {
       return test.fail("cancelled renderer produced a tile");
     }
   }
-  return test.assert_true(polls.get() == 4);
+  test.assert_true(polls.get() == 4)
 }
 
 function main(): i32 {
@@ -157,5 +157,5 @@ function main(): i32 {
   runner = runner.it("typed coordinate errors", test_invalid_tiles);
   runner = runner.it("default and direct output paths", test_output_paths);
   runner = runner.it("cancellation between rows", test_cancelled_rows);
-  return runner.finish();
+  runner.finish()
 }

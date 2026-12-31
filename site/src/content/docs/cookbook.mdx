@@ -62,7 +62,7 @@ same way whatever the operation is — even when success carries nothing.
 ```fern
 function save(path: string, body: string): Result[(), IoError] {
     write_file(path, body)?;
-    return Ok(());
+    Ok(())
 }
 
 function main(): i32 {
@@ -84,7 +84,7 @@ import "std/filesystem";
 function save_into(dir: string, name: string, body: string): Result[(), IoError] {
     filesystem.make_directories(dir)?;
     write_file(dir + "/" + name, body)?;
-    return Ok(());
+    Ok(())
 }
 ```
 
@@ -101,7 +101,7 @@ function main(): i32 {
         None    => {}
     }
     print(level);
-    return 0;
+    0
 }
 ```
 
@@ -402,7 +402,7 @@ function main(): i32 {
         return r.exit_code;
     }
     print(r.stdout);
-    return 0;
+    0
 }
 ```
 
@@ -426,7 +426,7 @@ function main(): i32 {
         },
         Err(e) => { print("fetch failed: " + e.message()); },
     }
-    return 0;
+    0
 }
 ```
 
@@ -459,7 +459,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if req.path == "/health" {
         return http.ok("ok");
     }
-    return http.not_found();
+    http.not_found()
 }
 ```
 

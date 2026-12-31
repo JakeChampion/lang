@@ -5,7 +5,7 @@ import "std/pty";
 import "std/string";
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 // The bytes that a child writes, up to `n` of them or the end of its
@@ -19,7 +19,7 @@ function read_reply(c: pty.Child, n: i32): string {
     }
     got = got.concat(chunk);
   }
-  return text(got);
+  text(got)
 }
 
 // All the bytes that a child writes.
@@ -32,7 +32,7 @@ function read_all(c: pty.Child): u8[] {
     }
     got = got.concat(chunk);
   }
-  return got;
+  got
 }
 
 // The output and the exit status of a program that runs to its end.
@@ -43,7 +43,7 @@ function ran(program: string, args: string[]): string {
   let out = text(read_all(c));
   let (status, signal) = pty.wait(c);
   pty.close(c);
-  return out + "|" + status.to_string() + "|" + signal.to_string();
+  out + "|" + status.to_string() + "|" + signal.to_string()
 }
 
 // The three standard descriptors of the child are a terminal, and the
@@ -51,7 +51,7 @@ function ran(program: string, args: string[]): string {
 // line feed.
 function test_child_sees_terminal(): test.TestOutcome {
   let got = ran("sh", ["-c", "test -t 0 && test -t 1 && test -t 2 && echo terminal"]);
-  return test.assert_eq(got, "terminal\r\n|0|0");
+  test.assert_eq(got, "terminal\r\n|0|0")
 }
 
 // The terminal echoes a line that the caller writes, and `cat` gets the
@@ -65,7 +65,7 @@ function test_echo(): test.TestOutcome {
   let _ = c.input.write_bytes([4 as u8]);
   let (status, signal) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([reply, status.to_string(), signal.to_string()], ["hello\r\nhello\r\n", "0", "0"]);
+  test.assert_eq_array([reply, status.to_string(), signal.to_string()], ["hello\r\nhello\r\n", "0", "0"])
 }
 
 // The child and the caller read the size that `spawn` set.
@@ -80,7 +80,7 @@ function test_window_size(): test.TestOutcome {
   let out = text(read_all(c));
   let (status, _) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([seen, out, status.to_string()], ["31 97", "31 97\r\n", "0"]);
+  test.assert_eq_array([seen, out, status.to_string()], ["31 97", "31 97\r\n", "0"])
 }
 
 // A change of the size gives SIGWINCH to the shell, and the shell reads
@@ -97,7 +97,7 @@ function test_resize_signals_child(): test.TestOutcome {
   let size = read_reply(c, 8);
   let (status, signal) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([ready, resized, size, status.to_string(), signal.to_string()], ["ready\r\n", "resized", "40 120\r\n", "0", "0"]);
+  test.assert_eq_array([ready, resized, size, status.to_string(), signal.to_string()], ["ready\r\n", "resized", "40 120\r\n", "0", "0"])
 }
 
 // `finish` closes the terminal first, so a child that still runs gets
@@ -107,7 +107,7 @@ function test_finish_hangs_up(): test.TestOutcome {
     return test.fail("spawn sleep");
   };
   let (status, signal) = pty.finish(c);
-  return test.assert_eq_array([status, signal], [129, 1]);
+  test.assert_eq_array([status, signal], [129, 1])
 }
 
 // `try_wait` gives no status while the child runs. After the child stops,
@@ -127,7 +127,7 @@ function test_try_wait(): test.TestOutcome {
     clock.sleep_millis(1i64);
   }
   pty.close(c);
-  return test.assert_eq_array([if running { 1 } else { 0 }, status], [1, 130]);
+  test.assert_eq_array([if running { 1 } else { 0 }, status], [1, 130])
 }
 
 // The interrupt key gives SIGINT to the foreground process group. Only a
@@ -139,12 +139,12 @@ function test_interrupt_key(): test.TestOutcome {
   let _ = c.input.write_bytes([3 as u8]);
   let (status, signal) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([status, signal], [130, 2]);
+  test.assert_eq_array([status, signal], [130, 2])
 }
 
 function test_status_and_signal(): test.TestOutcome {
   let got = [ran("sh", ["-c", "exit 7"]), ran("/bin/sh", ["-c", "kill -9 $$"])];
-  return test.assert_eq_array(got, ["|7|0", "|137|9"]);
+  test.assert_eq_array(got, ["|7|0", "|137|9"])
 }
 
 // The caller gets each byte of a large output: 20,000 lines, each with a
@@ -156,7 +156,7 @@ function test_large_output(): test.TestOutcome {
   let n = read_all(c).len();
   let (status, _) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([n, status], [228890, 0]);
+  test.assert_eq_array([n, status], [228890, 0])
 }
 
 // `start` runs the program on a pseudo-terminal that the caller opened and
@@ -173,7 +173,7 @@ function test_open_and_start(): test.TestOutcome {
   let out = text(read_all(c));
   let (status, _) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([terminals.to_string(), out, status.to_string()], ["true", "10 20\r\n", "0"]);
+  test.assert_eq_array([terminals.to_string(), out, status.to_string()], ["true", "10 20\r\n", "0"])
 }
 
 // A program that does not start is an error, and leaves no descriptor open.
@@ -206,7 +206,7 @@ function test_errors_and_descriptors(): test.TestOutcome {
     return test.fail("last probe");
   };
   defer next.close();
-  return test.assert_eq_array([missing, denied, unstarted, exited, next.fd.to_string()], ["not found", "denied", "not found", "|3|0", available.to_string()]);
+  test.assert_eq_array([missing, denied, unstarted, exited, next.fd.to_string()], ["not found", "denied", "not found", "|3|0", available.to_string()])
 }
 
 // The child gets the terminal as its standard input when the caller closed
@@ -221,7 +221,7 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
   let _ = c.input.write_bytes([4 as u8]);
   let (status, _) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([reply, status.to_string()], ["kept\r\nkept\r\n", "0"]);
+  test.assert_eq_array([reply, status.to_string()], ["kept\r\nkept\r\n", "0"])
 }
 
 // The child gets the entries of `env`, the other entries of the caller,
@@ -235,7 +235,7 @@ function test_spawn_in(): test.TestOutcome {
   let out = text(read_all(c));
   let (status, _) = pty.wait(c);
   pty.close(c);
-  return test.assert_eq_array([out, status.to_string()], [f"1-fern-test-{home}-path\r\n/\r\n", "0"]);
+  test.assert_eq_array([out, status.to_string()], [f"1-fern-test-{home}-path\r\n/\r\n", "0"])
 }
 
 // An empty directory is the directory of the caller. A directory that the
@@ -261,7 +261,7 @@ function test_spawn_in_directory(): test.TestOutcome {
     Err(Other(what, _, _)) => what,
     Err(_) => "another error",
   };
-  return test.assert_eq_array([here, status.to_string(), step], [same, "0", "chdir"]);
+  test.assert_eq_array([here, status.to_string(), step], [same, "0", "chdir"])
 }
 
 function main(): i32 {
@@ -280,5 +280,5 @@ function main(): i32 {
   r = r.it("open and start", test_open_and_start);
   r = r.it("errors and descriptors", test_errors_and_descriptors);
   r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
-  return r.finish();
+  r.finish()
 }

@@ -19,7 +19,7 @@ func TestGnulibTablesHoldTheirRanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := regexp.MustCompile(`(?s)pub function (\w+)\(\): i32\[\] \{\s*return \[(.*?)\];`)
+	list := regexp.MustCompile(`(?s)pub function (\w+)\(\): i32\[\] \{\s*\[(.*?)\]\n\}`)
 	ranges := map[string][]int{}
 	for _, m := range list.FindAllStringSubmatch(string(src), -1) {
 		for _, f := range strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {

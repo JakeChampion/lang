@@ -33,12 +33,12 @@ function started(rom: [u8]): nes.Machine {
 
 // A machine with a cartridge of 8 banks and the chip `chip`.
 function machine(chip: i32, code: string): nes.Machine {
-  return started(testrom.nes(chip, 0, 8, code, BACK));
+  started(testrom.nes(chip, 0, 8, code, BACK))
 }
 
 // The byte at `a` of the memory of the console.
 function memory(m: nes.Machine, a: i32): string {
-  return block.byte(m.g, state.RAM + a).to_string() + " ";
+  block.byte(m.g, state.RAM + a).to_string() + " "
 }
 
 function refused(rom: [u8]): string {
@@ -56,7 +56,7 @@ function test_header(): test.TestOutcome {
   let rom = testrom.nes(0, 0, 1, IDLE, BACK);
   let got = nes.fits(rom).to_string() + " " + nes.fits(demo.rom()).to_string() + " [" + refused(rom) + "] ";
   got += refused(rom.take(1000)) + " " + refused(testrom.nes(20, 0, 1, IDLE, BACK));
-  return test.assert_eq(got, "true false [] The file of this ROM is not whole. Fern GB does not have the chip 20 of this NES game.");
+  test.assert_eq(got, "true false [] The file of this ROM is not whole. Fern GB does not have the chip 20 of this NES game.")
 }
 
 // lda #5; clc; adc #$7F; sta $10; php; pla; sta $11; ldx #3; loop: asl
@@ -65,7 +65,7 @@ function test_processor(): test.TestOutcome {
   let m = machine(0, "A905 18 697F 8510 08 68 8511 A203 0610 CA D0FB 2612 A711 8613 C713 4C1AE0");
   defer nes.release(m);
   nes.run(m, 0.001);
-  return test.assert_eq(memory(m, 0x10) + memory(m, 0x11) + memory(m, 0x12) + memory(m, 0x13), "32 244 0 243 ");
+  test.assert_eq(memory(m, 0x10) + memory(m, 0x11) + memory(m, 0x12) + memory(m, 0x13), "32 244 0 243 ")
 }
 
 // lda $E0F0,x with X at 0 and then at 255: the second goes in the next
@@ -79,7 +79,7 @@ function test_time(): test.TestOutcome {
     cpu.step(m.g);
     got += (block.get(m.g, state.CYCLES) - from).to_string() + " ";
   }
-  return test.assert_eq(got, "2 4 5 2 5 5 5 3 ");
+  test.assert_eq(got, "2 4 5 2 5 5 5 3 ")
 }
 
 // lda #$80; sta $2000; stay. The interrupt: inc $20; rti
@@ -87,7 +87,7 @@ function test_picture_interrupt(): test.TestOutcome {
   let m = started(testrom.nes(0, 0, 1, "A980 8D0020 4C05E0", "E620 40"));
   defer nes.release(m);
   nes.run(m, 10.5 * PICTURE);
-  return test.assert_eq(nes.frames(m).to_string() + " " + memory(m, 0x20), "10 10 ");
+  test.assert_eq(nes.frames(m).to_string() + " " + memory(m, 0x20), "10 10 ")
 }
 
 // The console of 50 pictures a second.
@@ -95,7 +95,7 @@ function test_slow(): test.TestOutcome {
   let m = started(testrom.nes(0, 0, 1, IDLE, BACK).with(9, 1u8));
   defer nes.release(m);
   nes.run(m, 1.01);
-  return test.assert_eq(nes.frames(m).to_string(), "50");
+  test.assert_eq(nes.frames(m).to_string(), "50")
 }
 
 // Writes `bytes` in the memory of the display from `a`.
@@ -123,7 +123,7 @@ function drawn(m: nes.Machine): () {
 function pixel_at(m: nes.Machine, x: i32, y: i32): string {
   let p = nes.pixel(m, x, y) & 0x7FFF;
   let red = (p & 31) > 15 && (p >> 10 & 31) < 10;
-  return if p == 0 { "black " } else if p == 0x7FFF { "white " } else if red { "red " } else { p.to_string() + " " };
+  if p == 0 { "black " } else if p == 0x7FFF { "white " } else if red { "red " } else { p.to_string() + " " }
 }
 
 // The program puts the objects of the page 2 in the display, and shows
@@ -147,7 +147,7 @@ function test_picture(): test.TestOutcome {
   with_objects(m, [7, 2, 0, 16, 9, 2, 0x20, 16, 49, 2, 0x80, 100]);
   nes.run(m, 3.0 * PICTURE);
   let got = pixel_at(m, 15, 8) + pixel_at(m, 16, 8) + pixel_at(m, 16, 9) + pixel_at(m, 23, 10) + pixel_at(m, 24, 10);
-  return test.assert_eq(got + pixel_at(m, 100, 50) + pixel_at(m, 100, 57), "black red white white black black red ");
+  test.assert_eq(got + pixel_at(m, 100, 50) + pixel_at(m, 100, 57), "black red white white black black red ")
 }
 
 // The first object on the background sets the bit 6 of the status.
@@ -161,7 +161,7 @@ function test_hit(): test.TestOutcome {
   let away = bus.read(m.g, 0x2002) & 0x40;
   with_objects(m, [7, 1, 0, 18]);
   nes.run(m, 2.0 * PICTURE);
-  return test.assert_eq(away.to_string() + " " + (bus.read(m.g, 0x2002) & 0x40).to_string(), "0 64");
+  test.assert_eq(away.to_string() + " " + (bus.read(m.g, 0x2002) & 0x40).to_string(), "0 64")
 }
 
 // The program moves the background by 3 pixels.
@@ -174,7 +174,7 @@ function test_scroll(): test.TestOutcome {
   bus.write(m.g, 0x2005, 2);
   with_objects(m, []);
   nes.run(m, 3.0 * PICTURE);
-  return test.assert_eq(pixel_at(m, 12, 6) + pixel_at(m, 13, 6) + pixel_at(m, 20, 13) + pixel_at(m, 21, 13) + pixel_at(m, 13, 5), "black white white black black ");
+  test.assert_eq(pixel_at(m, 12, 6) + pixel_at(m, 13, 6) + pixel_at(m, 20, 13) + pixel_at(m, 21, 13) + pixel_at(m, 13, 5), "black white white black black ")
 }
 
 // A program reads the buttons of each pad one at a time.
@@ -192,7 +192,7 @@ function test_buttons(): test.TestOutcome {
   for k in 0..10 {
     got += (bus.read(m.g, 0x4017) & 1).to_string();
   }
-  return test.assert_eq(got, "1001000111 0100001011");
+  test.assert_eq(got, "1001000111 0100001011")
 }
 
 // The loudest level of the sound that waits.
@@ -201,7 +201,7 @@ function loudest(m: nes.Machine): i32 {
   for v in nes.sound(m) {
     most = if v > most { v } else { most };
   }
-  return most;
+  most
 }
 
 function test_sound(): test.TestOutcome {
@@ -216,7 +216,7 @@ function test_sound(): test.TestOutcome {
   nes.run(m, 2.0 * PICTURE);
   let n = nes.sound(m).len();
   nes.run(m, 2.0 * PICTURE);
-  return test.assert_eq((quiet < 100).to_string() + " " + (loudest(m) > 1000).to_string() + " " + (n > 3000 && n < 3300).to_string(), "true true true");
+  test.assert_eq((quiet < 100).to_string() + " " + (loudest(m) > 1000).to_string() + " " + (n > 3000 && n < 3300).to_string(), "true true true")
 }
 
 // The machine with the chip `chip` after the writes `pairs`, each an address
@@ -246,7 +246,7 @@ function tone(chip: i32, pairs: [i32]): string {
       rises += 1;
     }
   }
-  return (rises >= 34 && rises <= 36).to_string() + " " + (most > 1000).to_string() + ", ";
+  (rises >= 34 && rises <= 36).to_string() + " " + (most > 1000).to_string() + ", "
 }
 
 // Each chip with sound plays the same tone. The chip 4 has no sound.
@@ -266,7 +266,7 @@ function test_chip_sound(): test.TestOutcome {
     namco = namco.append(0x4800).append(v);
   }
   got += tone(19, namco) + tone(4, [0x9000, 0x7F, 0x9001, 0xFD, 0x9002, 0x80]);
-  return test.assert_eq(got, "true true, true true, true true, true true, true true, true true, false false, ");
+  test.assert_eq(got, "true true, true true, true true, true true, true true, true true, false false, ")
 }
 
 // The number of the bank of 8 KB at each of the four places of the
@@ -276,7 +276,7 @@ function banks(m: nes.Machine): string {
   for k in 4..8 {
     got += bus.read(m.g, k * 0x2000 + 0x1FF0).to_string() + " ";
   }
-  return got;
+  got
 }
 
 // Writes `v` in a register of the chip 1, one bit at a time.
@@ -295,14 +295,14 @@ function test_chip_1(): test.TestOutcome {
   got += banks(m);
   serial(m, 0x8000, 0x08);
   serial(m, 0xE000, 5);
-  return test.assert_eq(got + banks(m), "0 1 14 15 6 7 14 15 0 1 10 11 ");
+  test.assert_eq(got + banks(m), "0 1 14 15 6 7 14 15 0 1 10 11 ")
 }
 
 function test_chip_2(): test.TestOutcome {
   let m = machine(2, IDLE);
   defer nes.release(m);
   bus.write(m.g, 0x8000, 5);
-  return test.assert_eq(banks(m), "10 11 14 15 ");
+  test.assert_eq(banks(m), "10 11 14 15 ")
 }
 
 // The chip 4 loads its count of 20 on the line before the picture, and the
@@ -326,7 +326,7 @@ function test_chip_4(): test.TestOutcome {
   while block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9 {
     cpu.step(m.g);
   }
-  return test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "14 4 9 15 0 1 19");
+  test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "14 4 9 15 0 1 19")
 }
 
 // The chip 5: its banks of 8 KB, the product of two numbers, and the
@@ -341,7 +341,7 @@ function test_chip_5(): test.TestOutcome {
   while block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9 {
     cpu.step(m.g);
   }
-  return test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "3 6 1 15 20000 1 50");
+  test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "3 6 1 15 20000 1 50")
 }
 
 // The chip 69 asks for an interrupt after a count of cycles, and the chip
@@ -368,7 +368,7 @@ function test_cycle_counters(): test.TestOutcome {
     cpu.step(n.g);
   }
   let lines = (block.get(n.g, state.CYCLES) - from) * 3 / 341;
-  return test.assert_eq((passed > 1000 && passed < 1030).to_string() + " " + lines.to_string(), "true 10");
+  test.assert_eq((passed > 1000 && passed < 1030).to_string() + " " + lines.to_string(), "true 10")
 }
 
 // The memory of a cartridge with a battery goes in a file and comes back.
@@ -387,7 +387,7 @@ function test_battery(): test.TestOutcome {
   let plain = machine(1, IDLE);
   defer nes.release(plain);
   bus.write(plain.g, 0x6123, 77);
-  return test.assert_eq(got + nes.unsaved(plain).to_string() + " " + nes.restore(n, kept.take(100)).to_string(), "false true false 8192 true 77 false false");
+  test.assert_eq(got + nes.unsaved(plain).to_string() + " " + nes.restore(n, kept.take(100)).to_string(), "false true false 8192 true 77 false false")
 }
 
 // The machine goes back to a state and then does the same things again. It
@@ -405,7 +405,7 @@ function test_state(): test.TestOutcome {
   got += (memory(m, 0x10) == later).to_string() + " ";
   let other = machine(2, IDLE);
   defer nes.release(other);
-  return test.assert_eq(got + nes.resume(m, kept.take(1000)).to_string() + " " + nes.resume(other, kept).to_string(), "true true true true false false");
+  test.assert_eq(got + nes.resume(m, kept.take(1000)).to_string() + " " + nes.resume(other, kept).to_string(), "true true true true false false")
 }
 
 // A state of an old version of the app has no words of the sound of the
@@ -422,7 +422,7 @@ function test_old_state(): test.TestOutcome {
     bus.write(m.g, pair[0], pair[1]);
   }
   nes.run(m, 2.0 * PICTURE);
-  return test.assert_eq(resumed.to_string() + " " + (loudest(m) > 1000).to_string(), "true true");
+  test.assert_eq(resumed.to_string() + " " + (loudest(m) > 1000).to_string(), "true true")
 }
 
 function main(): i32 {
@@ -446,5 +446,5 @@ function main(): i32 {
   r = r.it("the memory of a cartridge", test_battery);
   r = r.it("a state of the machine", test_state);
   r = r.it("a state of an old version", test_old_state);
-  return r.finish();
+  r.finish()
 }

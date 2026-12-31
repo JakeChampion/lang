@@ -29,5 +29,5 @@ function main(): i32 {
   }
   let allocations = __heap_alloc_count() - before;
   print(total.to_string() + " " + allocations.to_string());
-  return 0;
+  0
 }

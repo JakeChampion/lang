@@ -32,7 +32,7 @@ function synchronize(own p: player.Player, channels: i32): player.Tick {
   if channels == 0 {
     return p.synchronize_audio(audio.Stream { ptr: 123 as usize, rate: 48000 }, origin);
   }
-  return p.synchronize_music(audio.Music { ptr: 123 as usize, rate: 48000, channels: channels }, origin);
+  p.synchronize_music(audio.Music { ptr: 123 as usize, rate: 48000, channels: channels }, origin)
 }
 
 function measure(own p: player.Player, channels: i32, unavailable: bool, rounds: i32): player.Player {
@@ -64,7 +64,7 @@ function measure(own p: player.Player, channels: i32, unavailable: bool, rounds:
     }
   }
   print("{\"channels\":" + channels.to_string() + ",\"unavailable\":" + (if unavailable { "true" } else { "false" }) + ",\"calls\":" + rounds.to_string() + ",\"wall_ns\":" + elapsed.to_string() + ",\"allocations\":" + count.to_string() + "}");
-  return p;
+  p
 }
 
 pub function main(): i32 {
@@ -85,5 +85,5 @@ pub function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

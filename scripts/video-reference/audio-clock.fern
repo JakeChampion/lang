@@ -29,5 +29,5 @@ function main(): i32 {
   };
   print(clock.media_us.to_string());
   print(clock.monotonic_ns.to_string());
-  return 0;
+  0
 }

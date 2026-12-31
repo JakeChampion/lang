@@ -7,12 +7,12 @@ import "mp3_vectors";
 import "flac_file_check" as io;
 
 function read_source(src: io.Source): (i32) => Result[u8[], IoError] {
-  return io.source_read(src, if src.bytes.len() > 65536 { 4096 } else { 17 });
+  io.source_read(src, if src.bytes.len() > 65536 { 4096 } else { 17 })
 }
 
 function bounded(builder: file.Builder): bool {
   let window = match builder.window { Some(value) => value.buffer.bytes.len() <= 160, None => true };
-  return window && builder.decoder.buffer.bytes.len() <= builder.limits.input.input.max_buffer_bytes && builder.trailer.first.len() <= 32 && builder.trailer.last.len() <= 160;
+  window && builder.decoder.buffer.bytes.len() <= builder.limits.input.input.max_buffer_bytes && builder.trailer.first.len() <= 32 && builder.trailer.last.len() <= 160
 }
 
 pub function index(src: io.Source, limits: file.Limits): Result[file.Index, string] {
@@ -57,7 +57,7 @@ pub function same(audio: seek.Audio, ref: mp3.Decoded, position: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function tail(own cursor: file.Cursor, src: io.Source, ref: mp3.Decoded, position: i64): Result[file.Cursor, string] {
@@ -113,7 +113,7 @@ pub function run(bytes: u8[], ref: mp3.Decoded): Result[(), string] {
     cursor = match cursor.seek(position) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = tail(cursor, src, ref, position)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function reference(v: mp3_vectors.Vector): Result[(), string] {
@@ -121,5 +121,5 @@ pub function reference(v: mp3_vectors.Vector): Result[(), string] {
     return Err("reference input");
   };
   let ref = match mp3.decode(bytes, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  return run(bytes, ref);
+  run(bytes, ref)
 }

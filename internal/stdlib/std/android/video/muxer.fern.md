@@ -92,7 +92,7 @@ pub function (muxer: Muxer) add_track(format: video.CodecFormat): Result[i32, fr
       MuxerState.c_store_tracks(muxer.state, track as i32 + 1);
     }
   }
-  return Ok(track as i32);
+  Ok(track as i32)
 }
 
 pub function (muxer: Muxer) orientation(degrees: i32): Result[(), frame.VideoError] {
@@ -105,7 +105,7 @@ pub function (muxer: Muxer) orientation(degrees: i32): Result[(), frame.VideoErr
   if c_orientation(muxer.handle, degrees) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (muxer: Muxer) start(): Result[(), frame.VideoError] {
@@ -118,14 +118,14 @@ pub function (muxer: Muxer) start(): Result[(), frame.VideoError] {
     }
     MuxerState.c_store_state(muxer.state, 1);
   }
-  return Ok(());
+  Ok(())
 }
 
 function valid_sample(track: i32, view: video.BufferView, presentation_time_us: i64, flags: u32): bool {
   if track < 0 || view.size < 0 || presentation_time_us < 0i64 || (flags & 4294967290u32) != 0u32 || view.size > 0 && view.data == 0 as usize {
     return false;
   }
-  return true;
+  true
 }
 
 pub function (muxer: Muxer) write_view(track: i32, view: video.BufferView, presentation_time_us: i64, flags: u32): Result[(), frame.VideoError] {
@@ -150,7 +150,7 @@ pub function (muxer: Muxer) write_view(track: i32, view: video.BufferView, prese
       return Err(frame.Platform);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (muxer: Muxer) stop(): Result[(), frame.VideoError] {
@@ -164,7 +164,7 @@ pub function (muxer: Muxer) stop(): Result[(), frame.VideoError] {
   if status != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (muxer: Muxer) close(): Result[(), frame.VideoError] {
@@ -177,6 +177,6 @@ pub function (muxer: Muxer) close(): Result[(), frame.VideoError] {
   if stopped != 0 || deleted != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 ```

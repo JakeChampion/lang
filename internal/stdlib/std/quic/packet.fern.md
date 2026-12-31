@@ -105,7 +105,7 @@ pub struct Opened { pn: i64, payload: u8[], key_phase: bool, spin: bool, reserve
 ```fern
 <<4 function __initial_salt(): u8[]>>=
 function __initial_salt(): u8[] {
-  return [56 as u8, 118 as u8, 44 as u8, 247 as u8, 245 as u8, 89 as u8, 52 as u8, 179 as u8, 77 as u8, 23 as u8, 154 as u8, 230 as u8, 164 as u8, 200 as u8, 12 as u8, 173 as u8, 204 as u8, 187 as u8, 127 as u8, 10 as u8];
+  [56 as u8, 118 as u8, 44 as u8, 247 as u8, 245 as u8, 89 as u8, 52 as u8, 179 as u8, 77 as u8, 23 as u8, 154 as u8, 230 as u8, 164 as u8, 200 as u8, 12 as u8, 173 as u8, 204 as u8, 187 as u8, 127 as u8, 10 as u8]
 }
 ```
 
@@ -118,7 +118,7 @@ function __protocol_label(h: keyschedule.Hash, secret: [u8], label: string, cont
   let Ok(bytes) = keyschedule.hkdf_expand_label(h, secret, label, context, length) else {
     exit(134);
   };
-  return bytes;
+  bytes
 }
 
 pub function keys(suite: keyschedule.CipherSuite, secret: [u8]): Keys {
@@ -133,7 +133,7 @@ pub function keys(suite: keyschedule.CipherSuite, secret: [u8]): Keys {
     }
   }
   let key = __protocol_label(h, secret, "quic key", [], n);
-  return Keys { suite: suite, secret: __copy(secret), key: key, iv: __protocol_label(h, secret, "quic iv", [], 12), hp: hp, hp_round_keys: rk, hp_chacha: __chacha(suite, hp), gcm: __gcm(suite, key), chacha: __chacha(suite, key) };
+  Keys { suite: suite, secret: __copy(secret), key: key, iv: __protocol_label(h, secret, "quic iv", [], 12), hp: hp, hp_round_keys: rk, hp_chacha: __chacha(suite, hp), gcm: __gcm(suite, key), chacha: __chacha(suite, key) }
 }
 ```
 
@@ -186,11 +186,11 @@ pub function initial_secret(dcid: [u8], client: bool): u8[] {
   if client {
     return __protocol_label(h, base, "client in", [], 32);
   }
-  return __protocol_label(h, base, "server in", [], 32);
+  __protocol_label(h, base, "server in", [], 32)
 }
 
 pub function initial_keys(dcid: [u8], client: bool): Keys {
-  return keys(keyschedule.Aes128GcmSha256, initial_secret(dcid, client));
+  keys(keyschedule.Aes128GcmSha256, initial_secret(dcid, client))
 }
 
 pub function (k: Keys) updated(): Keys {
@@ -198,7 +198,7 @@ pub function (k: Keys) updated(): Keys {
   let secret = __protocol_label(h, k.secret, "quic ku", [], h.size());
   let n = k.suite.aead().key_len();
   let key = __protocol_label(h, secret, "quic key", [], n);
-  return Keys { ...k, secret: secret, key: key, iv: __protocol_label(h, secret, "quic iv", [], 12), gcm: __gcm(k.suite, key), chacha: __chacha(k.suite, key) };
+  Keys { ...k, secret: secret, key: key, iv: __protocol_label(h, secret, "quic iv", [], 12), gcm: __gcm(k.suite, key), chacha: __chacha(k.suite, key) }
 }
 
 pub function pn_len(pn: i64, largest_acked: i64): i32 {
@@ -215,7 +215,7 @@ pub function pn_len(pn: i64, largest_acked: i64): i32 {
   if unacked < 8388608 {
     return 3;
   }
-  return 4;
+  4
 }
 
 pub function decode_pn(largest: i64, truncated: i64, bits: i32): i64 {
@@ -229,7 +229,7 @@ pub function decode_pn(largest: i64, truncated: i64, bits: i32): i64 {
   if candidate > expected + hwin && candidate >= win {
     return candidate - win;
   }
-  return candidate;
+  candidate
 }
 
 // Why a QUIC packet could not be parsed, unprotected or opened.
@@ -269,7 +269,7 @@ pub function (e: PacketError) message(): string {
 }
 
 pub function (e: PacketError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header, PacketError] {
@@ -300,7 +300,7 @@ pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header,
   if version != VERSION_1 {
     return Ok(h);
   }
-  return __long(h, datagram, b0, rest);
+  __long(h, datagram, b0, rest)
 }
 ```
 
@@ -319,7 +319,7 @@ function __cid_len(datagram: [u8], p: i32, max: i32, what: string): Result[i32, 
   if p + 1 + n > datagram.len() {
     return Err(PacketCutShort(what));
   }
-  return Ok(n);
+  Ok(n)
 }
 
 function __short(datagram: [u8], b0: i32, at: i32, dcid_len: i32): Result[Header, PacketError] {
@@ -329,7 +329,7 @@ function __short(datagram: [u8], b0: i32, at: i32, dcid_len: i32): Result[Header
   if dcid_len < 0 || at + 1 + dcid_len > datagram.len() {
     return Err(PacketCutShort("destination connection id"));
   }
-  return Ok(Header { kind: OneRtt, version: VERSION_1, dcid: __slice(datagram, at + 1, at + 1 + dcid_len), scid: [], token: [], tag: [], versions: [], at: at, pn_at: at + 1 + dcid_len, end: datagram.len() });
+  Ok(Header { kind: OneRtt, version: VERSION_1, dcid: __slice(datagram, at + 1, at + 1 + dcid_len), scid: [], token: [], tag: [], versions: [], at: at, pn_at: at + 1 + dcid_len, end: datagram.len() })
 }
 
 function __version_negotiation(h: Header, datagram: [u8], at: i32): Result[Header, PacketError] {
@@ -343,7 +343,7 @@ function __version_negotiation(h: Header, datagram: [u8], at: i32): Result[Heade
     versions = versions.append(__be32(datagram, p));
     p += 4;
   }
-  return Ok(Header { ...h, kind: VersionNegotiation, versions: versions, pn_at: datagram.len() });
+  Ok(Header { ...h, kind: VersionNegotiation, versions: versions, pn_at: datagram.len() })
 }
 
 function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, PacketError] {
@@ -380,7 +380,7 @@ function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, Pac
   if len > (datagram.len() - body) as i64 {
     return Err(PacketPastDatagram(len));
   }
-  return Ok(Header { ...h, kind: k, pn_at: body, end: body + len as i32 });
+  Ok(Header { ...h, kind: k, pn_at: body, end: body + len as i32 })
 }
 
 function __retry_header(h: Header, datagram: [u8], at: i32): Result[Header, PacketError] {
@@ -388,7 +388,7 @@ function __retry_header(h: Header, datagram: [u8], at: i32): Result[Header, Pack
   if rest < 1 {
     return Err(PacketRetryWithoutToken);
   }
-  return Ok(Header { ...h, kind: Retry, token: __slice(datagram, at, at + rest), tag: __slice(datagram, at + rest, datagram.len()), pn_at: datagram.len() });
+  Ok(Header { ...h, kind: Retry, token: __slice(datagram, at, at + rest), tag: __slice(datagram, at + rest, datagram.len()), pn_at: datagram.len() })
 }
 ```
 
@@ -540,7 +540,7 @@ pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result
   if long {
     reserved = 12;
   }
-  return Ok(Unprotected { header: header, body_at: h.pn_at + n, pn: pn, key_phase: (b0 & 4) != 0, spin: (b0 & 32) != 0, reserved_ok: (b0 & reserved) == 0 });
+  Ok(Unprotected { header: header, body_at: h.pn_at + n, pn: pn, key_phase: (b0 & 4) != 0, spin: (b0 & 32) != 0, reserved_ok: (b0 & reserved) == 0 })
 }
 
 pub function open_unprotected(datagram: [u8], h: Header, u: Unprotected, k: Keys): Result[Opened, PacketError] {
@@ -561,7 +561,7 @@ pub function open_unprotected(datagram: [u8], h: Header, u: Unprotected, k: Keys
 
 pub function open(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Opened, PacketError] {
   let u = unprotect(datagram, h, k, largest)?;
-  return open_unprotected(datagram, h, u, k);
+  open_unprotected(datagram, h, u, k)
 }
 ```
 
@@ -597,7 +597,7 @@ pub function seal_long(l: Long, payload: [u8], k: Keys): u8[] {
   }
   head = frames.put_varint(head, (l.pn_len + blen + 16) as i64);
   let pn_at = head.len();
-  return __protect(__put_pn(head, l.pn, l.pn_len), pn_at, l.pn, l.pn_len, payload, blen, k, 15);
+  __protect(__put_pn(head, l.pn, l.pn_len), pn_at, l.pn, l.pn_len, payload, blen, k, 15)
 }
 
 pub function seal_short(dcid: [u8], pn: i64, n: i32, key_phase: bool, spin: bool, payload: [u8], k: Keys): u8[] {
@@ -628,7 +628,7 @@ function __padded_len(len: i32, n: i32): i32 {
   if len + n < 4 {
     return 4 - n;
   }
-  return len;
+  len
 }
 
 // Seals the payload, padded to blen, behind the header in the header's own buffer, which has room for the
@@ -662,7 +662,7 @@ pub function version_negotiation(h: Header): u8[] {
   let out = __empty(64).append(192 as u8);
   out = __put_be32(out, 0 as i64);
   out = out.append(h.scid.len() as u8).concat(h.scid).append(h.dcid.len() as u8).concat(h.dcid);
-  return __put_be32(out, VERSION_1);
+  __put_be32(out, VERSION_1)
 }
 ```
 
@@ -671,11 +671,11 @@ pub function version_negotiation(h: Header): u8[] {
 ```fern
 <<18 function __retry_key(): u8[]>>=
 function __retry_key(): u8[] {
-  return [190 as u8, 12 as u8, 105 as u8, 11 as u8, 159 as u8, 102 as u8, 87 as u8, 90 as u8, 29 as u8, 118 as u8, 107 as u8, 84 as u8, 227 as u8, 104 as u8, 200 as u8, 78 as u8];
+  [190 as u8, 12 as u8, 105 as u8, 11 as u8, 159 as u8, 102 as u8, 87 as u8, 90 as u8, 29 as u8, 118 as u8, 107 as u8, 84 as u8, 227 as u8, 104 as u8, 200 as u8, 78 as u8]
 }
 
 function __retry_nonce(): u8[] {
-  return [70 as u8, 21 as u8, 153 as u8, 211 as u8, 93 as u8, 99 as u8, 43 as u8, 242 as u8, 35 as u8, 152 as u8, 37 as u8, 187 as u8];
+  [70 as u8, 21 as u8, 153 as u8, 211 as u8, 93 as u8, 99 as u8, 43 as u8, 242 as u8, 35 as u8, 152 as u8, 37 as u8, 187 as u8]
 }
 
 function __retry_tag(unprotected: [u8], odcid: [u8]): u8[] {
@@ -702,7 +702,7 @@ pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[] {
   let out = __empty(64).append(255 as u8);
   out = __put_be32(out, VERSION_1);
   out = out.append(dcid.len() as u8).concat(__copy(dcid)).append(scid.len() as u8).concat(__copy(scid)).concat(__copy(token));
-  return out.concat(__retry_tag(out, odcid));
+  out.concat(__retry_tag(out, odcid))
 }
 
 pub function retry_valid(packet: [u8], odcid: [u8]): bool {
@@ -717,7 +717,7 @@ pub function retry_valid(packet: [u8], odcid: [u8]): bool {
     diff |= want[i] as i32 ^ packet[at + i] as i32;
     i += 1;
   }
-  return want.len() == TAG_LEN && diff == 0;
+  want.len() == TAG_LEN && diff == 0
 }
 ```
 
@@ -726,11 +726,11 @@ pub function retry_valid(packet: [u8], odcid: [u8]): bool {
 ```fern
 <<20 function __be32(buf: [u8], at: i32): i64>>=
 function __be32(buf: [u8], at: i32): i64 {
-  return buf[at] as i64 << 24 | buf[at + 1] as i64 << 16 | buf[at + 2] as i64 << 8 | buf[at + 3] as i64;
+  buf[at] as i64 << 24 | buf[at + 1] as i64 << 16 | buf[at + 2] as i64 << 8 | buf[at + 3] as i64
 }
 
 function __put_be32(own out: u8[], v: i64): u8[] {
-  return out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 
 function __put_pn(own out: u8[], pn: i64, n: i32): u8[] {
@@ -739,7 +739,7 @@ function __put_pn(own out: u8[], pn: i64, n: i32): u8[] {
     i -= 1;
     out = out.append((pn >> (i * 8) as i64 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function __empty(room: i32): u8[] {
@@ -751,10 +751,10 @@ function __empty(room: i32): u8[] {
 }
 
 function __copy(b: [u8]): u8[] {
-  return __bytes_owned(b);
+  __bytes_owned(b)
 }
 
 function __slice(buf: [u8], from: i32, to: i32): u8[] {
-  return __bytes_range(buf, from, to);
+  __bytes_range(buf, from, to)
 }
 ```

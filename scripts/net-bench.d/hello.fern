@@ -43,14 +43,14 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
   if req.body_len() == 0 {
     return http.ok("hello");
   }
-  return match req.body_text() { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_len()} <not text>") };
+  match req.body_text() { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_len()} <not text>") }
 }
 
 function env_int(name: string, dflt: i32): i32 {
   let Some(p) = env(name) else {
     return dflt;
   };
-  return p.parse_radix[i32](10).unwrap_or(dflt);
+  p.parse_radix[i32](10).unwrap_or(dflt)
 }
 
 function identity_from(cert_path: string, key_path: string): Result[identity.Identity, string] {
@@ -60,7 +60,7 @@ function identity_from(cert_path: string, key_path: string): Result[identity.Ide
   let Ok(key) = read_file(key_path) else {
     return Err("cannot read " + key_path);
   };
-  return match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
+  match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) }
 }
 
 function secured(opts: serve.Config): Result[serve.Config, string] {
@@ -79,14 +79,14 @@ function secured(opts: serve.Config): Result[serve.Config, string] {
   if env("H3").is_some() {
     return Ok(tls.with_h3());
   }
-  return Ok(tls);
+  Ok(tls)
 }
 
 function client_roots(cfg: server.Config): Result[server.Config, string] {
   let Some(path) = env("TLS_CLIENT_CA") else {
     return Ok(cfg);
   };
-  return match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err(e.message()) };
+  match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err(e.message()) }
 }
 
 function main(): i32 {

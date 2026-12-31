@@ -23,7 +23,7 @@ pub function vec_impl_parts(v: VecImpl, own_vec: bool): VecImpl[] {
   if out.len() == 0 {
     return [v];
   }
-  return out;
+  out
 }
 
 // The parameters of the impl that `args` names, when the lane type whose
@@ -43,11 +43,11 @@ function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]
       values = values.append(parts[k]);
     }
   }
-  return names;
+  names
 }
 
 function names_param(a: typeref.TypeRef, tparams: string[]): bool {
-  return a.args.len() == 0 && a.array_depth == 0 && typeref.tp_index(a.base, tparams) >= 0;
+  a.args.len() == 0 && a.array_depth == 0 && typeref.tp_index(a.base, tparams) >= 0
 }
 
 function vec_binding_values(args: typeref.TypeRef[], names: string[], parts: string[]): string[] {
@@ -59,7 +59,7 @@ function vec_binding_values(args: typeref.TypeRef[], names: string[], parts: str
     }
     out = out.append(parts[k]);
   }
-  return out;
+  out
 }
 
 function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]): VecImpl {
@@ -69,7 +69,7 @@ function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]
   }
   let (tps, tbs) = without_params(v.info.type_params, v.info.bounds, names);
   let (all, _) = without_params(v.info.all_type_params, [], names);
-  return VecImpl { funcs: funcs, info: ast.ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } };
+  VecImpl { funcs: funcs, info: ast.ImplInfo { ...v.info, impl_type: lane, type_params: tps, bounds: tbs, all_type_params: all } }
 }
 
 function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
@@ -79,7 +79,7 @@ function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: 
   }
   let (tps, tbs) = without_params(fd.type_params, fd.bound_traits, names);
   let (all, _) = without_params(fd.all_type_params, [], names);
-  return ast.FuncDecl {
+  ast.FuncDecl {
     ...fd,
     receiver_type: lane,
     type_params: tps,
@@ -90,7 +90,7 @@ function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: 
     ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, names, cts),
     ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, names, cts),
     body: typesubst.const_reads(fd, typesubst.subst_stmts(fd.body, names, cts), names, cts),
-  };
+  }
 }
 
 // The parameters, and the bounds that line up with them, less `drop`.
@@ -105,5 +105,5 @@ function without_params(params: string[], bounds: string[], drop: string[]): (st
       }
     }
   }
-  return (ps, bs);
+  (ps, bs)
 }

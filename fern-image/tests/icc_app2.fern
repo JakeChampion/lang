@@ -3,11 +3,11 @@ import "std/i32";
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function error_name(error: icc_app2.App2Error): string {
-  return match error { icc_app2.App2Error.Limit => "Limit", icc_app2.App2Error.Length => "Length", icc_app2.App2Error.Identifier => "Identifier", icc_app2.App2Error.Sequence => "Sequence", icc_app2.App2Error.Count => "Count", icc_app2.App2Error.Duplicate => "Duplicate", icc_app2.App2Error.Missing => "Missing", icc_app2.App2Error.Cancelled => "Cancelled" };
+  match error { icc_app2.App2Error.Limit => "Limit", icc_app2.App2Error.Length => "Length", icc_app2.App2Error.Identifier => "Identifier", icc_app2.App2Error.Sequence => "Sequence", icc_app2.App2Error.Count => "Count", icc_app2.App2Error.Duplicate => "Duplicate", icc_app2.App2Error.Missing => "Missing", icc_app2.App2Error.Cancelled => "Cancelled" }
 }
 
 function emit(path: string): i32 {
@@ -48,7 +48,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = icc_app2.assemble(payloads[:], icc_app2.AssemblyLimits { max_profile_bytes: signed(input, 4), max_chunks: signed(input, 8) }, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Err(error) => {
@@ -73,7 +73,7 @@ function emit(path: string): i32 {
       print(f"app2 {path} some {polls.get()} {output.len()} {checked}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -87,5 +87,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

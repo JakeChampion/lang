@@ -34,7 +34,7 @@ pub const CHUNK: i32 = 16;
 fip function hash(x: i32, z: i32): i32 {
   let h = x as u32 * 374761393 + z as u32 * 668265263 + 1831565813;
   h = (h ^ h >> 13) * 1274126177;
-  return ((h ^ h >> 16) & 2147483647) as i32;
+  ((h ^ h >> 16) & 2147483647) as i32
 }
 
 fip function noise(x: i32, z: i32, scale: i32, range: i32): i32 {
@@ -44,14 +44,14 @@ fip function noise(x: i32, z: i32, scale: i32, range: i32): i32 {
   let dz = z % scale;
   let a = hash(gx, gz) % range * (scale - dx) + hash(gx + 1, gz) % range * dx;
   let b = hash(gx, gz + 1) % range * (scale - dx) + hash(gx + 1, gz + 1) % range * dx;
-  return (a * (scale - dz) + b * dz) / (scale * scale);
+  (a * (scale - dz) + b * dz) / (scale * scale)
 }
 
 function plaza(x: i32, z: i32, radius: i32): bool {
-  return (x - 256).abs() <= radius && (z - 256).abs() <= radius
+  (x - 256).abs() <= radius && (z - 256).abs() <= radius
     || (x - 96).abs() <= radius && (z - 96).abs() <= radius
     || (x - 416).abs() <= radius && (z - 96).abs() <= radius
-    || (x - 96).abs() <= radius && (z - 416).abs() <= radius;
+    || (x - 96).abs() <= radius && (z - 416).abs() <= radius
 }
 
 @export("fern:showcase/voxel", "height")
@@ -59,7 +59,7 @@ pub function height(x: i32, z: i32): i32 {
   if plaza(x, z, 14) {
     return 13;
   }
-  return 6 + noise(x, z, 32, 15) + noise(x, z, 8, 4);
+  6 + noise(x, z, 32, 15) + noise(x, z, 8, 4)
 }
 
 @export("fern:showcase/voxel", "terrain")
@@ -112,12 +112,12 @@ pub function terrain(x: i32, y: i32, z: i32): i32 {
   if dx <= 2 && dz <= 2 && dy <= 2 && dx + dz + dy <= 4 {
     return 6;
   }
-  return 0;
+  0
 }
 
 @export("fern:showcase/voxel", "solid")
 pub function solid(material: i32): i32 {
-  return if material > 0 && material != 11 { 1 } else { 0 };
+  if material > 0 && material != 11 { 1 } else { 0 }
 }
 ```
 
@@ -140,7 +140,7 @@ pub function vertical(velocity: f64, grounded: i32, jump: i32, flying: i32, up: 
   if grounded != 0 && jump != 0 {
     return 7.5;
   }
-  return (velocity - 22.0 * seconds.max(0.0).min(0.025)).max(-24.0);
+  (velocity - 22.0 * seconds.max(0.0).min(0.025)).max(-24.0)
 }
 
 @export("fern:showcase/voxel", "clip")
@@ -193,7 +193,7 @@ pub function clip(x: f64, y: f64, z: f64, delta: f64, axis: i32, low: i32, high:
       }
     }
   }
-  return match axis { 0 => nx.max(0.31).min(511.69), 1 => ny.max(1.0).min(45.9), _ => nz.max(0.31).min(511.69) };
+  match axis { 0 => nx.max(0.31).min(511.69), 1 => ny.max(1.0).min(45.9), _ => nz.max(0.31).min(511.69) }
 }
 ```
 
@@ -204,7 +204,7 @@ The browser calls exported functions directly. The command entry performs no wor
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

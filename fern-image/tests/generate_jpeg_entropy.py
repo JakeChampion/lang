@@ -117,7 +117,7 @@ def main():
                         "blocks": sum(len(c["blocks"]) for c in reference["components"]),
                         "oracle_stdout_sha256": hashlib.sha256(run.stdout).hexdigest()})
         if name in selected:
-            fixtures.append(f'pub function {selected[name]}(): u8[] {{ return bytes("{data.hex()}"); }}\n')
+            fixtures.append(f'pub function {selected[name]}(): u8[] {{\n  bytes("{data.hex()}")\n}}\n')
     if tool_hashes != {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in tools.items()}:
         raise ValueError("reference source or tool changed")
     manifest = {"reference_files_sha256": tool_hashes, "Pillow": PIL.__version__, "encoder": features.version_feature("libjpeg_turbo"),

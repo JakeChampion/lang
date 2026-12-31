@@ -17,23 +17,23 @@ struct Resource {
 }
 
 function status_ok(): i32 {
-  return 200;
+  200
 }
 
 function status_not_modified(): i32 {
-  return 304;
+  304
 }
 
 function status_precondition_failed(): i32 {
-  return 412;
+  412
 }
 
 function status_not_found(): i32 {
-  return 404;
+  404
 }
 
 function is_weak(tag: string): bool {
-  return tag.starts_with("W/");
+  tag.starts_with("W/")
 }
 
 function opaque_of(tag: string): string {
@@ -44,18 +44,18 @@ function opaque_of(tag: string): string {
   if t.len() >= 2 && t.starts_with("\"") && t.ends_with("\"") {
     return t.drop(1).take(t.len() - 2).to_owned();
   }
-  return t;
+  t
 }
 
 function weak_eq(a: string, b: string): bool {
-  return opaque_of(a) == opaque_of(b);
+  opaque_of(a) == opaque_of(b)
 }
 
 function strong_eq(a: string, b: string): bool {
   if is_weak(a) || is_weak(b) {
     return false;
   }
-  return opaque_of(a) == opaque_of(b);
+  opaque_of(a) == opaque_of(b)
 }
 
 function parse_tag_list(h: string): string[] {
@@ -67,7 +67,7 @@ function parse_tag_list(h: string): string[] {
       out = out.append(t);
     }
   }
-  return out;
+  out
 }
 
 function list_matches(h: string, etag: string, strong: bool): bool {
@@ -86,11 +86,11 @@ function list_matches(h: string, etag: string, strong: bool): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function is_safe(method: string): bool {
-  return method == "GET" || method == "HEAD";
+  method == "GET" || method == "HEAD"
 }
 
 function evaluate(req: Request, res: Resource): i32 {
@@ -123,7 +123,7 @@ function evaluate(req: Request, res: Resource): i32 {
       return status_not_modified();
     }
   }
-  return status_ok();
+  status_ok()
 }
 
 struct CacheControl {
@@ -134,7 +134,7 @@ struct CacheControl {
 }
 
 function cc_none(): CacheControl {
-  return CacheControl { no_store: false, no_cache: false, max_age: -1, s_maxage: -1 };
+  CacheControl { no_store: false, no_cache: false, max_age: -1, s_maxage: -1 }
 }
 
 function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: bool): i32 {
@@ -151,25 +151,25 @@ function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: b
     }
     return d;
   }
-  return 0;
+  0
 }
 
 function is_fresh(cc: CacheControl, expires: i32, date: i32, age: i32, shared: bool): bool {
   if cc.no_store || cc.no_cache {
     return false;
   }
-  return age < freshness_lifetime(cc, expires, date, shared);
+  age < freshness_lifetime(cc, expires, date, shared)
 }
 
 function req_get(): Request {
-  return Request {
+  Request {
     method: "GET", if_none_match: "", if_match: "",
     if_modified_since: -1, if_unmodified_since: -1,
-  };
+  }
 }
 
 function res_at(etag: string, modified: i32): Resource {
-  return Resource { etag: etag, last_modified: modified, exists: true };
+  Resource { etag: etag, last_modified: modified, exists: true }
 }
 
 function test_if_none_match_shadows_if_modified_since(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_if_none_match_shadows_if_modified_since(): test.TestOutcome {
   if evaluate(d, res) != status_ok() {
     return test.fail("the date alone should give 200");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_two_comparisons_differ_on_weak_tags(): test.TestOutcome {
@@ -234,7 +234,7 @@ function test_the_two_comparisons_differ_on_weak_tags(): test.TestOutcome {
     return test.fail("If-Match against a WEAK stored tag must fail, got "
       + evaluate(m3, weak_res).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_method_decides_304_versus_412(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_the_method_decides_304_versus_412(): test.TestOutcome {
         + evaluate(r3, res).to_string() + ", wanted 412");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_wildcard_is_about_existence(): test.TestOutcome {
@@ -295,7 +295,7 @@ function test_the_wildcard_is_about_existence(): test.TestOutcome {
     return test.fail("If-Match: * against a missing resource gave "
       + evaluate(c, gone).to_string() + ", wanted 404");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_tag_list_matches_any_member(): test.TestOutcome {
@@ -319,7 +319,7 @@ function test_a_tag_list_matches_any_member(): test.TestOutcome {
       return test.fail("list [" + misses[i] + "] wrongly matched \"c\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_if_match_shadows_if_unmodified_since(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_if_match_shadows_if_unmodified_since(): test.TestOutcome {
   if evaluate(d, res) != status_not_modified() {
     return test.fail("an equal timestamp should give 304");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_freshness_directives_have_a_fixed_order(): test.TestOutcome {
@@ -384,7 +384,7 @@ function test_freshness_directives_have_a_fixed_order(): test.TestOutcome {
   if !is_fresh(only_max, -1, -1, 29, false) {
     return test.fail("age just under the lifetime should be fresh");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_combination_is_decided(): test.TestOutcome {
@@ -428,7 +428,7 @@ function test_every_combination_is_decided(): test.TestOutcome {
   if !seen_ok || !seen_304 || !seen_412 {
     return test.fail("the sweep never reached one of the three statuses");
   }
-  return test.pass();
+  test.pass()
 }
 
 function describe(label: string, r: Request, res: Resource): () {
@@ -476,5 +476,5 @@ function main(): i32 {
   r = r.it("If-Match shadows If-Unmodified-Since", test_if_match_shadows_if_unmodified_since);
   r = r.it("freshness directives have a fixed order", test_freshness_directives_have_a_fixed_order);
   r = r.it("every combination is decided", test_every_combination_is_decided);
-  return r.finish();
+  r.finish()
 }

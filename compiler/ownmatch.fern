@@ -11,12 +11,12 @@ function tuple_pattern(a: ast.TupArm): ast.Pattern {
   if a.is_wild {
     return ast.PatWildcard;
   }
-  return ast.PatVariant(ast.PatVariant {
+  ast.PatVariant(ast.PatVariant {
     type_name: "", binding: "", extra_bindings: [], nested: [], at_binding: a.at_binding,
     field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false,
     tup_kinds: a.elem_kinds, tup_binds: a.binds, tup_lits: a.lits, tup_pats: a.elem_pats,
     record_syntax: false, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: false,
-  });
+  })
 }
 
 function struct_pattern(a: ast.StructArm): ast.Pattern {
@@ -33,12 +33,12 @@ function struct_pattern(a: ast.StructArm): ast.Pattern {
     binding = a.binds[0];
     extra = a.binds.drop(1);
   }
-  return ast.PatVariant(ast.PatVariant {
+  ast.PatVariant(ast.PatVariant {
     type_name: a.type_name, binding: binding, extra_bindings: extra, nested: nested, at_binding: a.at_binding,
     field_names: a.fields, lit_cond: astbuild.e_bool(true), has_lit_cond: false,
     tup_kinds: [], tup_binds: [], tup_lits: [], tup_pats: [],
     record_syntax: true, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: a.rest_written,
-  });
+  })
 }
 
 function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32, origin: string): ast.Stmt {
@@ -46,12 +46,12 @@ function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32
   for arm in arms {
     normalized = normalized.append(ast.MatchArm { ...arm, body: source(arm.body), guard: expression(arm.guard) });
   }
-  return ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 });
+  ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 })
 }
 
 function expression(value: ast.Expr): ast.Expr {
   let (result, _, _) = astwalk.map_expr_where(value, 0, visit, keep, astwalk.descend_all);
-  return result;
+  result
 }
 
 function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, bool) {
@@ -80,7 +80,7 @@ function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, bool) {
       return (match_source(sg.scrut, arms, sg.line, sg.col, sg.origin), count, true);
     }
   }
-  return (st, count, false);
+  (st, count, false)
 }
 
 // A value match with a nested pattern is a block of three statements: a
@@ -118,7 +118,7 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
     return None;
   }
   let body: ast.Stmt[] = [valued];
-  return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
+  Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }))
 }
 
 // The match with the value of each arm as its last statement, when the
@@ -149,18 +149,18 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
     }
     arms = arms.append(ast.MatchArm { ...arm, body: body.append(astbuild.s_return(a.value)) });
   }
-  return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
+  ast.StmtMatch(ast.StmtMatch { ...m, arms: arms })
 }
 
 function same_names(e: ast.Expr, own names: string[]): string[] {
-  return names;
+  names
 }
 
 function keep(e: ast.Expr, count: i32): (ast.Expr, i32, bool) {
   if let Some(block) = value_block(e) {
     return (block, count, true);
   }
-  return (e, count, false);
+  (e, count, false)
 }
 
 pub function source(body: ast.Stmt[]): ast.Stmt[] {
@@ -168,7 +168,7 @@ pub function source(body: ast.Stmt[]): ast.Stmt[] {
     return body;
   }
   let (result, _) = astwalk.map_stmts_where(body, 0, visit, keep, astwalk.descend_all);
-  return result;
+  result
 }
 
 // Some statement in body still holds the match it was written as.
@@ -178,7 +178,7 @@ pub function sugared(body: ast.Stmt[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function sugared_stmt(st: ast.Stmt, own found: bool): bool {
@@ -191,9 +191,9 @@ function sugared_stmt(st: ast.Stmt, own found: bool): bool {
   if let ast.StmtIf(f) = st {
     return f.sugar.arms.len() + f.sugar.tup.len() + f.sugar.strct.len() > 0;
   }
-  return false;
+  false
 }
 
 function no_sugar(e: ast.Expr, own found: bool): bool {
-  return found;
+  found
 }

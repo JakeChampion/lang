@@ -9,5 +9,5 @@ function main(): i32 {
   if is_status {
     return status;
   }
-  return 254;
+  254
 }

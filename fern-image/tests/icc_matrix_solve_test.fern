@@ -4,19 +4,19 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function xyz(x: f64, y: f64, z: f64): matrix_eval.XYZ {
-  return matrix_eval.XYZ { x: x, y: y, z: z };
+  matrix_eval.XYZ { x: x, y: y, z: z }
 }
 
 function eval(coefficients: i32[], input: matrix_eval.XYZ): Result[matrix_eval.LinearRGB, matrix_solve.SolveError] {
-  return matrix_solve.solve(coefficients[:], input, never);
+  matrix_solve.solve(coefficients[:], input, never)
 }
 
 function same(value: matrix_eval.LinearRGB, r: f64, g: f64, b: f64): bool {
-  return f64_bits(value.r) == f64_bits(r) && f64_bits(value.g) == f64_bits(g) && f64_bits(value.b) == f64_bits(b);
+  f64_bits(value.r) == f64_bits(r) && f64_bits(value.g) == f64_bits(g) && f64_bits(value.b) == f64_bits(b)
 }
 
 function projections(): test.TestOutcome {
@@ -28,7 +28,7 @@ function projections(): test.TestOutcome {
   if match eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], xyz(-0.0, 0.5, 1.0)) { Ok(out) => !same(out, 0.5, 1.0, -0.0), _ => true } {
     return test.fail("inverse permutation and negative zero");
   }
-  return test.assert_true(match eval([-65536, 0, 0, 0, -65536, 0, 0, 0, -65536], xyz(-0.0, 0.5, -0.75)) { Ok(out) => same(out, 0.0, -0.5, 0.75), _ => false });
+  test.assert_true(match eval([-65536, 0, 0, 0, -65536, 0, 0, 0, -65536], xyz(-0.0, 0.5, -0.75)) { Ok(out) => same(out, 0.0, -0.5, 0.75), _ => false })
 }
 
 function dyadic(): test.TestOutcome {
@@ -42,7 +42,7 @@ function dyadic(): test.TestOutcome {
       return test.fail("exact dyadic and near-singular controls remain unclipped");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
@@ -56,7 +56,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_solve.solve(coefficients[:], input, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("shape and singularity before callbacks");
@@ -68,7 +68,7 @@ function admission(): test.TestOutcome {
       let polls = cell_new(0);
       let result = matrix_solve.solve(coefficients[:], xyz(0.0, 0.0, 0.0), (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       if polls.get() != 0 || match result { Err(matrix_solve.SolveError.Unsupported) => false, _ => true } {
         return test.fail("every coefficient bound before callbacks");
@@ -80,7 +80,7 @@ function admission(): test.TestOutcome {
       let polls = cell_new(0);
       let result = matrix_solve.solve([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], input, (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       let expected = if value.is_finite() { matrix_solve.SolveError.Unsupported } else { matrix_solve.SolveError.Input };
       if polls.get() != 0 || match result { Err(actual) => actual != expected, _ => true } {
@@ -88,7 +88,7 @@ function admission(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -96,18 +96,18 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_solve.solve([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], xyz(0.25, 0.5, 0.75), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(matrix_solve.SolveError.Cancelled) => false, _ => true } {
       return test.fail("both solve cancellation polls");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 @noinline
 function naive(input: matrix_eval.XYZ): f64 {
-  return 3390595039232.0 / 1081779929801.0 * input.x - 92080766976.0 / 56935785779.0 * input.y - 530867060736.0 / 1081779929801.0 * input.z;
+  3390595039232.0 / 1081779929801.0 * input.x - 92080766976.0 / 56935785779.0 * input.y - 530867060736.0 / 1081779929801.0 * input.z
 }
 
 function numerical_cancellation(): test.TestOutcome {
@@ -118,7 +118,7 @@ function numerical_cancellation(): test.TestOutcome {
   if ordinary >= low && ordinary <= high {
     return test.fail("ordinary inverse and dot must lose the residual");
   }
-  return test.assert_true(match eval([28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787], input) { Ok(out) => out.r >= low && out.r <= high, _ => false });
+  test.assert_true(match eval([28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787], input) { Ok(out) => out.r >= low && out.r <= high, _ => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -128,12 +128,12 @@ function ownership(): test.TestOutcome {
   let result = matrix_solve.solve(coefficients[:], xyz(-0.0, 0.5, 1.0), (): bool => {
     polls.set(polls.get() + 1);
     shared.set(shared.get().with(4, -65536));
-    return false;
+    false
   });
   if polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match result { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true } {
     return test.fail("borrowed input COW and retained output");
   }
-  return test.assert_true(match eval(shared.get(), xyz(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
+  test.assert_true(match eval(shared.get(), xyz(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false })
 }
 
 pub function main(): i32 {
@@ -144,5 +144,5 @@ pub function main(): i32 {
   runner = runner.it("ICC inverse cooperative cancellation", cancellation);
   runner = runner.it("ICC inverse numerical cancellation control", numerical_cancellation);
   runner = runner.it("ICC inverse COW and fresh calls", ownership);
-  return runner.finish();
+  runner.finish()
 }

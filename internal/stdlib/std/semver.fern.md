@@ -76,7 +76,7 @@ impl cmp.Display for ParseError {}
 ```fern
 <<3 pub function (e: ParseError) message(): string>>=
 pub function (e: ParseError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 pub function (e: ParseError) to_string(): string {
@@ -99,7 +99,7 @@ pub function (e: ParseError) to_string(): string {
       reason = "invalid byte " + (byte as i32).to_string();
     }
   }
-  return "semver byte " + e.offset.to_string() + ": " + reason;
+  "semver byte " + e.offset.to_string() + ": " + reason
 }
 ```
 
@@ -108,7 +108,7 @@ pub function (e: ParseError) to_string(): string {
 ```fern
 <<4 function __sv_error(offset: i32, kind: ParseErrorKind): ParseError>>=
 function __sv_error(offset: i32, kind: ParseErrorKind): ParseError {
-  return ParseError { offset: offset, kind: kind };
+  ParseError { offset: offset, kind: kind }
 }
 ```
 
@@ -140,7 +140,7 @@ function __sv_all_digits(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __sv_num(s: string, offset: i32): Result[i32, ParseError] {
@@ -184,7 +184,7 @@ function __sv_identifiers(s: string, offset: i32, prerelease: bool): Result[bool
       }
     }
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __sv_slice(s: string, start: i32, end: i32): string {
@@ -194,7 +194,7 @@ function __sv_slice(s: string, start: i32, end: i32): string {
     b = b.append(s[i] as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function __sv_str_cmp(a: string, b: string): i32 {
@@ -218,7 +218,7 @@ function __sv_str_cmp(a: string, b: string): i32 {
   if a.len() > b.len() {
     return 1;
   }
-  return 0;
+  0
 }
 
 function __sv_significant_digits(s: string): string {
@@ -226,7 +226,7 @@ function __sv_significant_digits(s: string): string {
   while i < s.len() && s[i] == 48 {
     i += 1;
   }
-  return __sv_slice(s, i, s.len());
+  __sv_slice(s, i, s.len())
 }
 
 function __sv_cmp_numeric(x: string, y: string): i32 {
@@ -238,7 +238,7 @@ function __sv_cmp_numeric(x: string, y: string): i32 {
     }
     return 1;
   }
-  return __sv_str_cmp(xs, ys);
+  __sv_str_cmp(xs, ys)
 }
 
 function __sv_cmp_ident(x: string, y: string): i32 {
@@ -253,7 +253,7 @@ function __sv_cmp_ident(x: string, y: string): i32 {
   if !xn && yn {
     return 1;
   }
-  return __sv_str_cmp(x, y);
+  __sv_str_cmp(x, y)
 }
 ```
 
@@ -285,7 +285,7 @@ pub function parse(s: string): Result[SemVer, ParseError] {
   let major = __sv_num(parts[0], 0)?;
   let minor = __sv_num(parts[1], parts[0].len() + 1)?;
   let patch = __sv_num(parts[2], parts[0].len() + parts[1].len() + 2)?;
-  return Ok(SemVer { major: major, minor: minor, patch: patch, prerelease: pre, build: build });
+  Ok(SemVer { major: major, minor: minor, patch: patch, prerelease: pre, build: build })
 }
 
 impl cmp.Ord for SemVer {
@@ -339,13 +339,13 @@ impl cmp.Ord for SemVer {
     if ai.len() > bi.len() {
       return 1;
     }
-    return 0;
+    0
   }
 }
 
 impl cmp.Eq for SemVer {
   function (self: SemVer) eq(other: SemVer): bool {
-    return self.cmp(other) == 0;
+    self.cmp(other) == 0
   }
 }
 
@@ -356,7 +356,7 @@ impl cmp.Hash for SemVer {
     h = h * 31 + self.major;
     h = h * 31 + self.minor;
     h = h * 31 + self.patch;
-    return h * 31 + self.prerelease.hash();
+    h * 31 + self.prerelease.hash()
   }
 }
 
@@ -370,6 +370,6 @@ pub function (v: SemVer) to_string(): string {
   if v.build.len() > 0 {
     out = out + "+" + v.build;
   }
-  return out;
+  out
 }
 ```

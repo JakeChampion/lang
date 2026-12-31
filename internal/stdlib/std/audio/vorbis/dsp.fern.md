@@ -28,7 +28,7 @@ pub function zeros(count: i32): f32[] {
   for _ in 0..count {
     out = out.append(0.0f32);
   }
-  return out;
+  out
 }
 
 pub function create(exponent: i32): Result[Scratch, audio.AudioError] {
@@ -36,7 +36,7 @@ pub function create(exponent: i32): Result[Scratch, audio.AudioError] {
     return Err(audio.Header);
   }
   let n = 1 << exponent;
-  return Ok(Scratch { fft: zeros(n / 2), time: zeros(n) });
+  Ok(Scratch { fft: zeros(n / 2), time: zeros(n) })
 }
 
 pub function frames(current: i32, previous: i32): Result[i32, audio.AudioError] {
@@ -49,7 +49,7 @@ pub function frames(current: i32, previous: i32): Result[i32, audio.AudioError] 
   if previous < 6 || previous > 13 {
     return Err(audio.Header);
   }
-  return Ok(((1 << current) + (1 << previous)) / 4);
+  Ok(((1 << current) + (1 << previous)) / 4)
 }
 
 function reorder(own values: f32[], n: i32): f32[] {
@@ -68,7 +68,7 @@ function reorder(own values: f32[], n: i32): f32[] {
       values = values.with(2 * reverse, re).with(2 * reverse + 1, im);
     }
   }
-  return values;
+  values
 }
 
 function butterfly(own values: f32[], left: i32, right: i32, twiddle: i32): f32[] {
@@ -78,7 +78,7 @@ function butterfly(own values: f32[], left: i32, right: i32, twiddle: i32): f32[
   let im = values[right] * wi + values[right + 1] * wr;
   let ar = values[left];
   let ai = values[left + 1];
-  return values.with(left, ar + re).with(left + 1, ai + im).with(right, ar - re).with(right + 1, ai - im);
+  values.with(left, ar + re).with(left + 1, ai + im).with(right, ar - re).with(right + 1, ai - im)
 }
 
 function fft(own values: f32[], n: i32): f32[] {
@@ -96,7 +96,7 @@ function fft(own values: f32[], n: i32): f32[] {
     }
     width *= 2;
   }
-  return values;
+  values
 }
 
 function prepare(input: [f32], n: i32, twiddle: i32, own values: f32[]): f32[] {
@@ -107,7 +107,7 @@ function prepare(input: [f32], n: i32, twiddle: i32, own values: f32[]): f32[] {
     let odd = -input[n - 1 - 2 * i];
     values = values.with(2 * i, odd * wi - even * wr).with(2 * i + 1, odd * wr + even * wi);
   }
-  return values;
+  values
 }
 
 function expand(values: [f32], n: i32, twiddle: i32, own output: f32[]): f32[] {
@@ -126,7 +126,7 @@ function expand(values: [f32], n: i32, twiddle: i32, own output: f32[]): f32[] {
       output = output.with(forward, -re).with(half + reverse, re).with(n + forward, im).with(n + half + reverse, im);
     }
   }
-  return output;
+  output
 }
 
 pub function imdct(input: [f32], exponent: i32, own scratch: Scratch): Result[Scratch, audio.AudioError] {
@@ -142,7 +142,7 @@ pub function imdct(input: [f32], exponent: i32, own scratch: Scratch): Result[Sc
   let prepared = prepare(input, n, start, values);
   let transformed = fft(prepared, n / 2);
   let output = expand(transformed, n, start, time);
-  return Ok(Scratch { fft: transformed, time: output });
+  Ok(Scratch { fft: transformed, time: output })
 }
 
 function sample(time: [f32], delay: [f32], offset: i32, at: i32, current: i32, previous: i32): f32 {
@@ -164,7 +164,7 @@ function sample(time: [f32], delay: [f32], offset: i32, at: i32, current: i32, p
   if at >= old / 2 {
     return time[start + at];
   }
-  return delay[offset + at] * tables.WINDOW[window + old / 2 - 1 - at] + time[start + at] * tables.WINDOW[window + at];
+  delay[offset + at] * tables.WINDOW[window + old / 2 - 1 - at] + time[start + at] * tables.WINDOW[window + at]
 }
 
 // Check every overlap dimension and finite sample before reusable-buffer writes.
@@ -199,6 +199,6 @@ pub function synth(input: [f32], own work: Work, channel: i32, channels: i32, ma
   for i in 0..n / 2 {
     delay = delay.with(offset + i, transformed.time[n / 2 + i]);
   }
-  return Ok(Work { scratch: transformed, delay: delay, pcm: pcm });
+  Ok(Work { scratch: transformed, delay: delay, pcm: pcm })
 }
 ```

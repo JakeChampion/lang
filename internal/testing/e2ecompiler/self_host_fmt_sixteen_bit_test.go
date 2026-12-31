@@ -14,7 +14,7 @@ import (
 func TestSelfHostFmtSixteenBitIntegers(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const source = "function f(a:u16,b:i16):u16[]{let xs:i16[]=[b,-2i16,0x7fff];return [a,65535u16,xs.len() as u16];}\n"
-	const want = "function f(a: u16, b: i16): u16[] {\n  let xs: i16[] = [b, -2i16, 0x7fff];\n  return [a, 65535u16, xs.len() as u16];\n}\n"
+	const want = "function f(a: u16, b: i16): u16[] {\n  let xs: i16[] = [b, -2i16, 0x7fff];\n  [a, 65535u16, xs.len() as u16]\n}\n"
 	path := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)

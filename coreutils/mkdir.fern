@@ -9,23 +9,23 @@ import "./lib/selinux";
 import "./lib/fts";
 
 function opt_context(): i32 {
-  return 1;
+  1
 }
 
 function opt_mode(): i32 {
-  return 2;
+  2
 }
 
 function opt_parents(): i32 {
-  return 3;
+  3
 }
 
 function opt_verbose(): i32 {
-  return 4;
+  4
 }
 
 function opt_z(): i32 {
-  return 5;
+  5
 }
 
 function help_text(): string {
@@ -43,14 +43,14 @@ function help_text(): string {
   out += "                         or SMACK security context to CTX\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Plan { create: i32, finish: i32, bits: i32 }
 
 function plan_default(mask: i32): Plan {
   let m = mode.s_irwxugo() & mode.complement(mask);
-  return Plan { create: m, finish: m, bits: 0 };
+  Plan { create: m, finish: m, bits: 0 }
 }
 
 function plan_mode(c: mode.Changes, mask: i32): Plan {
@@ -61,18 +61,18 @@ function plan_mode(c: mode.Changes, mask: i32): Plan {
     return Plan { create: a.mode, finish: a.mode, bits: bits };
   }
   let held = a.mode & mode.complement(mode.w_group_other());
-  return Plan { create: held, finish: a.mode, bits: bits };
+  Plan { create: held, finish: a.mode, bits: bits }
 }
 
 function finish_mode(p: Plan, got: i32): Option[i32] {
   if ((got ^ p.finish) & p.bits) == 0 {
     return None;
   }
-  return Some(p.finish | got & mode.all_bits() & mode.complement(p.bits));
+  Some(p.finish | got & mode.all_bits() & mode.complement(p.bits))
 }
 
 function ancestor_mode(mask: i32): i32 {
-  return mode.s_irwxugo() & mode.complement(mask) | 192;
+  mode.s_irwxugo() & mode.complement(mask) | 192
 }
 
 struct Out { s: gnu.Stdio, ok: bool }
@@ -81,15 +81,15 @@ function announce(o: Out, verbose: bool, dir: string): Out {
   if !verbose {
     return o;
   }
-  return Out { ...o, s: o.s.fwrite(gnu.prog() + ": created directory " + gnu.quotea(dir) + "\n") };
+  Out { ...o, s: o.s.fwrite(gnu.prog() + ": created directory " + gnu.quotea(dir) + "\n") }
 }
 
 function report(o: Out, msg: string): Out {
-  return Out { s: o.s.report(msg), ok: false };
+  Out { s: o.s.report(msg), ok: false }
 }
 
 function cannot_create(o: Out, dir: string, text: string): Out {
-  return report(o, "cannot create directory " + gnu.quote(dir) + ": " + text);
+  report(o, "cannot create directory " + gnu.quote(dir) + ": " + text)
 }
 
 struct Cfg { plan: Plan, ancestor: i32, parents: bool, verbose: bool }
@@ -208,7 +208,7 @@ function make(o0: Out, cfg: Cfg, dir: string): Out {
       i += 1;
     }
   }
-  return make_final(o, cfg, dir);
+  make_final(o, cfg, dir)
 }
 
 struct Scan { mode_text: string, mode_given: bool, parents: bool, verbose: bool }
@@ -243,7 +243,7 @@ function scan_options(): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function security_context(named: bool): () {
@@ -290,5 +290,5 @@ pub function main(): i32 {
   if o.ok {
     return 0;
   }
-  return 1;
+  1
 }

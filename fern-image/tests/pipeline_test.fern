@@ -5,11 +5,11 @@ import "../packages/resize/resize";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function always_cancel(): bool {
-  return true;
+  true
 }
 
 function virtual_image(): Result[bool, pipeline.PipelineError] {
@@ -21,13 +21,13 @@ function virtual_image(): Result[bool, pipeline.PipelineError] {
   let scratch = pipeline.required_scratch(graph, limits)?;
   let row = pipeline.render_row(graph, 19999, limits, never_cancel)?;
   let p = match pixels.read_pixel(row, 499, 0) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-  return Ok(meta.width == 500 && meta.height == 20000 && scratch == 12000
+  Ok(meta.width == 500 && meta.height == 20000 && scratch == 12000
     && row.layout.height == 1 && row.data.len() == 2000
-    && p.r == 11 && p.g == 22 && p.b == 33 && p.a == 17);
+    && p.r == 11 && p.g == 22 && p.b == 33 && p.a == 17)
 }
 
 function virtual_rows(): test.TestOutcome {
-  return test.assert_true(match virtual_image() { Ok(v) => v, Err(_) => false });
+  test.assert_true(match virtual_image() { Ok(v) => v, Err(_) => false })
 }
 
 function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -38,7 +38,7 @@ function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageE
       image = pixels.write_pixel(image, x, y, color.rgba((x * 70) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function agrees(format: pixels.Format): bool {
@@ -70,11 +70,11 @@ function agrees(format: pixels.Format): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function eager_agreement(): test.TestOutcome {
-  return test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8));
+  test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8))
 }
 
 function materialized_rows(): test.TestOutcome {
@@ -95,7 +95,7 @@ function materialized_rows(): test.TestOutcome {
     let polls = cell_new(0);
     let Ok(row) = pipeline.render_row(graph, 1, limits, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     }) else {
       return test.fail("source row");
     };
@@ -113,7 +113,7 @@ function materialized_rows(): test.TestOutcome {
     polls.set(0);
     let Ok(resized) = pipeline.render_row(vertical, 3, limits, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     }) else {
       return test.fail("vertical row");
     };
@@ -129,7 +129,7 @@ function materialized_rows(): test.TestOutcome {
       polls.set(0);
       match pipeline.render_row(graph, 1, limits, (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       }) {
         Err(pipeline.Cancelled) => {},
         _ => {
@@ -138,12 +138,12 @@ function materialized_rows(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
   let analysis = match pipeline.requirements(graph, limits) { Ok(_) => false, Err(e) => e == error };
-  return analysis && match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(_) => false, Err(e) => e == error };
+  analysis && match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(_) => false, Err(e) => e == error }
 }
 
 function malformed_graphs(): test.TestOutcome {
@@ -153,9 +153,9 @@ function malformed_graphs(): test.TestOutcome {
   let empty = pipeline.Graph { nodes: [] };
   let cycle = pipeline.Graph { nodes: [forward] };
   let bad_dimensions = pipeline.Graph { nodes: [pipeline.Node { ...huge, width: 0 }] };
-  return test.assert_true(rejected(empty, limits, pipeline.InvalidGraph) && rejected(cycle, limits, pipeline.InvalidGraph)
+  test.assert_true(rejected(empty, limits, pipeline.InvalidGraph) && rejected(cycle, limits, pipeline.InvalidGraph)
     && rejected(pipeline.Graph { nodes: [huge] }, limits, pipeline.Budget)
-    && rejected(bad_dimensions, limits, pipeline.PipelineError.Dimensions));
+    && rejected(bad_dimensions, limits, pipeline.PipelineError.Dimensions))
 }
 
 function budgets(): test.TestOutcome {
@@ -164,11 +164,11 @@ function budgets(): test.TestOutcome {
     return test.fail("solid graph");
   };
   graph = match pipeline.nearest(graph, 500, 20000, limits) { Ok(v) => v, Err(_) => { return test.fail("nearest graph"); } };
-  return test.assert_true(rejected(graph, pipeline.Limits { ...limits, max_scratch_bytes: 11999 }, pipeline.Budget)
+  test.assert_true(rejected(graph, pipeline.Limits { ...limits, max_scratch_bytes: 11999 }, pipeline.Budget)
     && rejected(graph, pipeline.Limits { ...limits, max_row_bytes: 3999 }, pipeline.Budget)
     && rejected(graph, pipeline.Limits { ...limits, max_samples: 1499 }, pipeline.Budget)
     && rejected(graph, pipeline.Limits { ...limits, max_pixels: 9999999 }, pipeline.Budget)
-    && rejected(graph, pipeline.Limits { ...limits, max_nodes: 1 }, pipeline.InvalidGraph));
+    && rejected(graph, pipeline.Limits { ...limits, max_nodes: 1 }, pipeline.InvalidGraph))
 }
 
 function cancellation(): test.TestOutcome {
@@ -181,11 +181,11 @@ function cancellation(): test.TestOutcome {
   let calls = cell_new(0);
   let cancelled = (): bool => {
     calls.set(calls.get() + 1);
-    return calls.get() >= 9;
+    calls.get() >= 9
   };
   let during = match pipeline.render_row(graph, 0, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
   let after = match pipeline.render_row(graph, 0, limits, never_cancel) { Ok(v) => v.data.len() == 512, Err(_) => false };
-  return test.assert_true(before && during && calls.get() > 1 && after);
+  test.assert_true(before && during && calls.get() > 1 && after)
 }
 
 function invalid_sources(): test.TestOutcome {
@@ -199,7 +199,7 @@ function invalid_sources(): test.TestOutcome {
   let source = pipeline.Node { width: 1, height: 1, format: pixels.RGBA8, operation: pipeline.ImageSource(image) };
   let mismatch = pipeline.Node { width: 1, height: 1, format: pixels.RGB8, operation: pipeline.NearestSource(0) };
   let alpha = match pipeline.solid(1, 1, pixels.RGB8, color.rgba(1, 2, 3, 0), limits) { Err(e) => e == pipeline.Pixel(pixels.Alpha), Ok(_) => false };
-  return test.assert_true(storage && rejected(pipeline.Graph { nodes: [source, mismatch] }, limits, pipeline.InvalidGraph) && alpha);
+  test.assert_true(storage && rejected(pipeline.Graph { nodes: [source, mismatch] }, limits, pipeline.InvalidGraph) && alpha)
 }
 
 function maps(): test.TestOutcome {
@@ -207,7 +207,7 @@ function maps(): test.TestOutcome {
   let middle = match resize.nearest_index(0, 2147483647, 1) { Ok(n) => n == 1073741823, Err(_) => false };
   let bad = match resize.nearest_index(1, 1, 1) { Err(e) => e == pixels.Bounds, Ok(_) => false };
   let zero = match resize.nearest_index(0, 0, 1) { Err(e) => e == pixels.Dimensions, Ok(_) => false };
-  return test.assert_true(same && middle && bad && zero);
+  test.assert_true(same && middle && bad && zero)
 }
 
 function depth_and_bounds(): test.TestOutcome {
@@ -236,7 +236,7 @@ function depth_and_bounds(): test.TestOutcome {
   let Ok(updated) = pixels.read_pixel(changed, 0, 0) else {
     return test.fail("updated pixel");
   };
-  return test.assert_true(over && low && high && kept.r == 1 && kept.a == 4 && updated.r == 255);
+  test.assert_true(over && low && high && kept.r == 1 && kept.a == 4 && updated.r == 255)
 }
 
 function main(): i32 {
@@ -250,5 +250,5 @@ function main(): i32 {
   r = r.it("untrusted storage, formats, and alpha", invalid_sources);
   r = r.it("exact nearest mapping at i32 limits", maps);
   r = r.it("maximum depth, row bounds, and retained row isolation", depth_and_bounds);
-  return r.finish();
+  r.finish()
 }

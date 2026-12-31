@@ -3,15 +3,15 @@ import "./lib/gnu";
 import "./lib/bre";
 
 function opt_before(): i32 {
-  return 1;
+  1
 }
 
 function opt_regex(): i32 {
-  return 2;
+  2
 }
 
 function opt_separator(): i32 {
-  return 3;
+  3
 }
 
 function help_text(): string {
@@ -26,7 +26,7 @@ function help_text(): string {
   out += "  -s, --separator=STRING   use STRING as the separator instead of newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Settings { sep: u8[], before: bool, regex: bool, re: bre.Bre }
@@ -34,7 +34,7 @@ struct Settings { sep: u8[], before: bool, regex: bool, re: bre.Bre }
 struct Out { w: Writer, buf: usize, ok: bool }
 
 function write_size(): i32 {
-  return 8192;
+  8192
 }
 
 function write_out(o: Out, data: u8[]): () {
@@ -53,12 +53,12 @@ function join_prefix(front: u8[], back: u8[], end: i32): u8[] {
   }
   let result = __alloc_u8(front.len() + end);
   result = __bytes_into(result, 0, front, 0, front.len());
-  return __bytes_into(result, front.len(), back, 0, end);
+  __bytes_into(result, front.len(), back, 0, end)
 }
 
 function fail(o: Out, msg: string): Out {
   gnu.error(msg);
-  return Out { ...o, ok: false };
+  Out { ...o, ok: false }
 }
 
 function find_plain(s: Settings, w: u8[], bound: i32): i32 {
@@ -75,11 +75,11 @@ function find_plain(s: Settings, w: u8[], bound: i32): i32 {
     }
     k = j - 1;
   }
-  return -1;
+  -1
 }
 
 function initial_read_size(): i64 {
-  return 8192 as i64;
+  8192 as i64
 }
 
 struct Src { r: Reader, held: u8[], seekable: bool }
@@ -137,7 +137,7 @@ function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[]
     got = buf_take_bytes(h);
     buf_free(h);
   }
-  return (out, got, true);
+  (out, got, true)
 }
 
 function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): Out {
@@ -293,7 +293,7 @@ function hold_stream(r: Reader): Result[u8[], IoError] {
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function tac_file(path: string, o: Out, s: Settings): Out {
@@ -340,7 +340,7 @@ function tac_file(path: string, o: Out, s: Settings): Out {
       out = fail(out, gnu.quotef(path) + ": read error: " + gnu.io_error_text(e));
     }
   }
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -421,5 +421,5 @@ pub function main(): i32 {
   if !out.ok {
     return 1;
   }
-  return 0;
+  0
 }

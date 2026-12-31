@@ -12,7 +12,7 @@ import "./session";
 import "./source";
 
 function format(): frame.Format {
-  return frame.Format { width: 160, height: 100 };
+  frame.Format { width: 160, height: 100 }
 }
 
 struct Ends { client: endpoint.ClientEnd, host: endpoint.HostEnd, listener: Socket }
@@ -26,7 +26,7 @@ function ends(view_only: bool): Ends {
   };
   let c = endpoint.client_end(peer.client(w.client, session.PAIR, opening));
   let h = endpoint.host_end(peer.host(w.host, loopback.id(2), loopback.fill(100), []), format(), 24, 9 as u64, view_only);
-  return Ends { client: c, host: h, listener: w.listener };
+  Ends { client: c, host: h, listener: w.listener }
 }
 
 struct Round { client: endpoint.ClientEnd, host: endpoint.HostEnd, inputs: host.Input[] }
@@ -46,7 +46,7 @@ function pump(own c: endpoint.ClientEnd, own h: endpoint.HostEnd, pictures: i64,
     }
     clock.sleep_millis(2i64);
   }
-  return Round { client: c, host: h, inputs: got };
+  Round { client: c, host: h, inputs: got }
 }
 
 function names(list: [host.Input]): string {
@@ -59,15 +59,15 @@ function names(list: [host.Input]): string {
     }
       + " ";
   }
-  return out;
+  out
 }
 
 function key_down(usage: i32): u8[] {
-  return protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage as u32, modifiers: 0u8 }));
+  protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage as u32, modifiers: 0u8 }))
 }
 
 function button_down(which: i32): u8[] {
-  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: protocol.POINTER_DOWN, button: which, x: 10u16, y: 20u16, dx: 0, dy: 0 }));
+  protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: protocol.POINTER_DOWN, button: which, x: 10u16, y: 20u16, dx: 0, dy: 0 }))
 }
 
 // The host end sends no picture before the greeting of the client. After
@@ -92,7 +92,7 @@ function test_pictures(): test.TestOutcome {
   c.close();
   h.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "false 1 5 5 true");
+  test.assert_eq(got, "false 1 5 5 true")
 }
 
 // The client holds a key and a button down and then its connection ends.
@@ -119,7 +119,7 @@ function test_a_lost_client_releases_its_input(): test.TestOutcome {
   let got = sent_key.to_string() + " " + sent_button.to_string() + " " + names(pressed.inputs) + "| " + names(after) + "| " + late.len().to_string() + " " + h1.over().to_string();
   h1.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "true true key4down button1down | key4up button1up | 0 true");
+  test.assert_eq(got, "true true key4down button1down | key4up button1up | 0 true")
 }
 
 // A client end sends no input to a host that permits none.
@@ -131,7 +131,7 @@ function test_a_view_only_session(): test.TestOutcome {
   c.close();
   r.host.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "true false false");
+  test.assert_eq(got, "true false false")
 }
 
 // A client end sends no input before the greeting of the host.
@@ -141,7 +141,7 @@ function test_no_input_before_the_greeting(): test.TestOutcome {
   c.close();
   e.host.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(sent, false);
+  test.assert_eq(sent, false)
 }
 
 // The host end refuses a picture that does not have the format of the
@@ -156,7 +156,7 @@ function test_a_picture_of_the_wrong_size(): test.TestOutcome {
   step.client.close();
   step.host.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "false true 1 true");
+  test.assert_eq(got, "false true 1 true")
 }
 
 // A client end that stops is over at once, and the host end reads the
@@ -180,7 +180,7 @@ function test_a_client_that_stops(): test.TestOutcome {
   c1.close();
   h.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "true false true true");
+  test.assert_eq(got, "true false true true")
 }
 
 // A client that stops in the step that opens its session does not send
@@ -214,7 +214,7 @@ function test_a_client_that_stops_when_it_opens(): test.TestOutcome {
   stopped.close();
   h.close();
   let closed = net.close(e.listener);
-  return test.assert_eq(got, "true false true");
+  test.assert_eq(got, "true false true")
 }
 
 function main(): i32 {
@@ -226,5 +226,5 @@ function main(): i32 {
   r = r.it("a picture of the wrong size is refused", test_a_picture_of_the_wrong_size);
   r = r.it("a client that stops", test_a_client_that_stops);
   r = r.it("a client that stops when it opens", test_a_client_that_stops_when_it_opens);
-  return r.finish();
+  r.finish()
 }

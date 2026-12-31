@@ -11,22 +11,22 @@ import "./fixtures/jpeg_headers" as headers;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function append(output: u8[], input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function word(value: i32, big: bool): u8[] {
-  return if big { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] };
+  if big { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] }
 }
 
 function number(value: i32, big: bool): u8[] {
-  return if big { append(word(0, big), word(value, big)) } else { append(word(value, big), word(0, big)) };
+  if big { append(word(0, big), word(value, big)) } else { append(word(value, big), word(0, big)) }
 }
 
 // One TIFF directory. A value of 0 gives a directory without the orientation tag.
@@ -39,32 +39,32 @@ function payload(value: i32, big: bool): u8[] {
   }
   input = append(append(append(input, word(1, big)), word(274, big)), word(3, big));
   input = append(append(append(input, number(1, big)), word(value, big)), [165 as u8, 90 as u8]);
-  return append(input, number(0, big));
+  append(input, number(0, big))
 }
 
 function segment(marker: i32, data: [u8]): u8[] {
   let length = data.len() + 2;
-  return append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data);
+  append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data)
 }
 
 function insert(input: [u8], at: i32, data: [u8]): u8[] {
-  return append(append(append([], input[:at]), data), input[at:]);
+  append(append(append([], input[:at]), data), input[at:])
 }
 
 // The JFIF segment of each fixture ends at byte 20.
 function tagged(input: [u8], value: i32, big: bool): u8[] {
-  return insert(input, 20, segment(225, payload(value, big)));
+  insert(input, 20, segment(225, payload(value, big)))
 }
 
 function expected(value: i32): exif.Orientation {
-  return match value { 1 => exif.TopLeft, 2 => exif.TopRight, 3 => exif.BottomRight, 4 => exif.BottomLeft, 5 => exif.LeftTop, 6 => exif.RightTop, 7 => exif.RightBottom, _ => exif.LeftBottom };
+  match value { 1 => exif.TopLeft, 2 => exif.TopRight, 3 => exif.BottomRight, 4 => exif.BottomLeft, 5 => exif.LeftTop, 6 => exif.RightTop, 7 => exif.RightBottom, _ => exif.LeftBottom }
 }
 
 function same(actual: Option[exif.Orientation], wanted: Option[exif.Orientation]): bool {
-  return match actual {
+  match actual {
     Some(a) => match wanted { Some(w) => a == w, None => false },
     None => match wanted { Some(_) => false, None => true },
-  };
+  }
 }
 
 function equal(actual: [u8], wanted: [u8]): bool {
@@ -76,15 +76,15 @@ function equal(actual: [u8], wanted: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_layout(a: pixels.Layout, b: pixels.Layout): bool {
-  return a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes;
+  a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes
 }
 
 function profile_rejected(input: [u8], wanted: jfif.JfifError): bool {
-  return match jfif.inspect_exif(input, header.default_limits(), exif.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false };
+  match jfif.inspect_exif(input, header.default_limits(), exif.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false }
 }
 
 function orientations(): test.TestOutcome {
@@ -116,7 +116,7 @@ function orientations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function absence(): test.TestOutcome {
@@ -140,7 +140,7 @@ function absence(): test.TestOutcome {
       return test.fail("TopLeft keeps the stored rows and reports the declaration");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function strict_entry_points(): test.TestOutcome {
@@ -158,7 +158,7 @@ function strict_entry_points(): test.TestOutcome {
     return test.fail("strict JFIF reference decode");
   };
   let declared = match raw.exif { Some(info) => info.orientation, None => None };
-  return test.assert_true(same(declared, Some(exif.RightTop)) && raw.image.layout.width == 17 && equal(raw.image.data, stored.data));
+  test.assert_true(same(declared, Some(exif.RightTop)) && raw.image.layout.width == 17 && equal(raw.image.data, stored.data))
 }
 
 function metadata_policy(): test.TestOutcome {
@@ -201,7 +201,7 @@ function metadata_policy(): test.TestOutcome {
   if gray.info.color != jfif.Color.Gray {
     return test.fail("grayscale color");
   }
-  return test.assert_true(match oriented.decode(insert(headers.gray(), 20, exif_segment), chroma.Filter.Nearest, oriented.default_limits(), never) { Err(oriented.OrientedError.Decode(rgb.RgbError.Unsupported)) => true, _ => false });
+  test.assert_true(match oriented.decode(insert(headers.gray(), 20, exif_segment), chroma.Filter.Nearest, oriented.default_limits(), never) { Err(oriented.OrientedError.Decode(rgb.RgbError.Unsupported)) => true, _ => false })
 }
 
 function exif_errors(): test.TestOutcome {
@@ -225,7 +225,7 @@ function exif_errors(): test.TestOutcome {
     }
   }
   let limits = oriented.OrientedLimits { ...oriented.default_limits(), exif: exif.ExifLimits { ...exact, max_entries: 0 } };
-  return test.assert_true(match oriented.decode(input, chroma.Filter.Nearest, limits, never) { Err(oriented.OrientedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Exif(exif.ExifError.Limit)))) => true, _ => false });
+  test.assert_true(match oriented.decode(input, chroma.Filter.Nearest, limits, never) { Err(oriented.OrientedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Exif(exif.ExifError.Limit)))) => true, _ => false })
 }
 
 function limits(): test.TestOutcome {
@@ -261,19 +261,19 @@ function limits(): test.TestOutcome {
   let polls = cell_new(0);
   let early = oriented.decode(input, chroma.Filter.Nearest, less_orient, (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   });
   let planning = cell_new(0);
   let again = oriented.inspect(input, exact, (): bool => {
     planning.set(planning.get() + 1);
-    return false;
+    false
   });
   if polls.get() != planning.get() || match early { Ok(_) => true, Err(_) => false } || match again { Ok(v) => !same_layout(v.layout, base.layout), Err(_) => true } {
     return test.fail("orientation admission precedes the pixel decode");
   }
   let unmoved = oriented.OrientedLimits { ...less_orient, orient: orientation.OrientLimits { ...exact.orient, max_planned_bytes: 0 } };
-  return test.assert_true(match oriented.decode(tagged(plain, 1, true), chroma.Filter.Nearest, unmoved, never) { Ok(_) => true, Err(_) => false }
-    && match oriented.decode(plain, chroma.Filter.Nearest, unmoved, never) { Ok(_) => true, Err(_) => false });
+  test.assert_true(match oriented.decode(tagged(plain, 1, true), chroma.Filter.Nearest, unmoved, never) { Ok(_) => true, Err(_) => false }
+    && match oriented.decode(plain, chroma.Filter.Nearest, unmoved, never) { Ok(_) => true, Err(_) => false })
 }
 
 function layout_plans(): test.TestOutcome {
@@ -297,7 +297,7 @@ function layout_plans(): test.TestOutcome {
     return test.fail("declared layout bytes");
   }
   let none = orientation.OrientLimits { ...orientation.default_limits(), max_planned_bytes: 0 };
-  return test.assert_true(match orientation.plan(image.layout, exif.RightTop, none) { Err(orientation.OrientError.Limit) => true, _ => false });
+  test.assert_true(match orientation.plan(image.layout, exif.RightTop, none) { Err(orientation.OrientError.Limit) => true, _ => false })
 }
 
 function framing(): test.TestOutcome {
@@ -312,7 +312,7 @@ function framing(): test.TestOutcome {
       return test.fail("strict final EOI and exact consumption");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -320,14 +320,14 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(input);
   let first = match oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): bool => {
     shared.set(shared.get().with(0, 0));
-    return false;
+    false
   }) { Ok(v) => v.image, Err(_) => { return test.fail("callback source update"); } };
   let retained = first;
   first = pixels.Image { layout: first.layout, data: first.data.with(0, (first.data[0] as i32 ^ 255) as u8) };
   let Ok(again) = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), never) else {
     return test.fail("fresh oriented decode");
   };
-  return test.assert_true(equal(retained.data, again.image.data) && first.data[0] != retained.data[0] && shared.get()[0] == 0 && input[0] == 255);
+  test.assert_true(equal(retained.data, again.image.data) && first.data[0] != retained.data[0] && shared.get()[0] == 0 && input[0] == 255)
 }
 
 function cancellation(): test.TestOutcome {
@@ -335,7 +335,7 @@ function cancellation(): test.TestOutcome {
   let count = cell_new(0);
   let success = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): bool => {
     count.set(count.get() + 1);
-    return false;
+    false
   });
   if match success { Ok(_) => false, Err(_) => true } || count.get() < 60 {
     return test.fail("complete oriented decode poll coverage");
@@ -344,13 +344,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(oriented.OrientedError.Cancelled) => false, _ => true } {
       return test.fail("every oriented decode cancellation poll");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -365,5 +365,5 @@ function main(): i32 {
   runner = runner.it("all stream prefixes and final framing errors", framing);
   runner = runner.it("callback source updates and retained independent images", ownership);
   runner = runner.it("every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

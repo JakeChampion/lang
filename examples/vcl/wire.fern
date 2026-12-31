@@ -6,11 +6,11 @@ import "std/number_parse";
 import "./runtime";
 
 function hop_by_hop(): string[] {
-  return ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host", "content-length"];
+  ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host", "content-length"]
 }
 
 function is_hop_by_hop(name: string): bool {
-  return array.any(hop_by_hop(), (hop: string) => name.eq_ignore_ascii_case(hop));
+  array.any(hop_by_hop(), (hop: string) => name.eq_ignore_ascii_case(hop))
 }
 
 pub function request_of(m: runtime.Msg, base: string): fetch.Request {
@@ -23,7 +23,7 @@ pub function request_of(m: runtime.Msg, base: string): fetch.Request {
       req = req.with_header(n, m.headers.values[i]);
     }
   }
-  return req.with_text(m.body);
+  req.with_text(m.body)
 }
 
 pub function headers_of(h: HeaderMap): runtime.Headers {
@@ -31,7 +31,7 @@ pub function headers_of(h: HeaderMap): runtime.Headers {
   for i in 0..h.names.len() {
     out = out.set(h.names[i], h.values[i]);
   }
-  return out;
+  out
 }
 
 function leading_digits(s: string): string {
@@ -43,7 +43,7 @@ function leading_digits(s: string): string {
     }
     out += slice_unchecked(s, i, i + 1);
   }
-  return out;
+  out
 }
 
 pub function max_age(cc: string): Option[f64] {
@@ -58,5 +58,5 @@ pub function max_age(cc: string): Option[f64] {
   if digits.len() == 0 {
     return None;
   }
-  return match digits.parse[i32]() { Ok(n) => Some(n as f64), Err(_) => None };
+  match digits.parse[i32]() { Ok(n) => Some(n as f64), Err(_) => None }
 }

@@ -70,7 +70,7 @@ function decode(reader: Reader): Result[(), string] {
     cursor = match cursor.seek(position) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = tail(cursor, reader, expected, reference, position, index.max_packet_frames() * source.channels)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function read_file(path: string): Result[(), string] {
@@ -78,7 +78,7 @@ function read_file(path: string): Result[(), string] {
   let result = decode(reader);
   let closed = reader.close();
   result?;
-  return match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
+  match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) }
 }
 
 function main(): i32 {
@@ -86,5 +86,5 @@ function main(): i32 {
   if argv.len() != 2 {
     return 2;
   }
-  return match read_file(argv[1]) { Ok(_) => 0, Err(message) => { eprint(message); return 1; } };
+  match read_file(argv[1]) { Ok(_) => 0, Err(message) => { eprint(message); return 1; } }
 }

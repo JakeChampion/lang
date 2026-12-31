@@ -157,7 +157,7 @@ pub struct Items { kind: u8[], width: i32[], stretch: i32[], shrink: i32[] }
 
 // A paragraph with no items.
 pub function items(): Items {
-  return Items { kind: [], width: [], stretch: [], shrink: [] };
+  Items { kind: [], width: [], stretch: [], shrink: [] }
 }
 
 function with_item(own it: Items, kind: u8, width: i32, stretch: i32, shrink: i32): Items {
@@ -166,50 +166,50 @@ function with_item(own it: Items, kind: u8, width: i32, stretch: i32, shrink: i3
   let stretches = it.stretch;
   let shrinks = it.shrink;
   it = Items { kind: [], width: [], stretch: [], shrink: [] };
-  return Items { kind: kinds.append(kind), width: widths.append(width), stretch: stretches.append(stretch), shrink: shrinks.append(shrink) };
+  Items { kind: kinds.append(kind), width: widths.append(width), stretch: stretches.append(stretch), shrink: shrinks.append(shrink) }
 }
 
 // `it` with a box: a part that does not break and does not change its
 // width, such as a word or a part of a word.
 pub function (own it: Items) box(width: i32): Items {
-  return with_item(it, BOX, width, 0, 0);
+  with_item(it, BOX, width, 0, 0)
 }
 
 // `it` with glue: a space that can become `stretch` wider or `shrink`
 // narrower. A line can break at glue that follows a box.
 pub function (own it: Items) glue(width: i32, stretch: i32, shrink: i32): Items {
-  return with_item(it, GLUE, width, stretch, shrink);
+  with_item(it, GLUE, width, stretch, shrink)
 }
 
 // `it` with glue that stretches without a limit.
 pub function (own it: Items) fil(width: i32): Items {
-  return with_item(it, FIL, width, 0, 0);
+  with_item(it, FIL, width, 0, 0)
 }
 
 // `it` with a penalty: a place where a line can break at the cost `cost`.
 // A cost of `INFINITE` or more forbids the break, and a cost of the
 // negative value or less forces it.
 pub function (own it: Items) penalty(cost: i32): Items {
-  return with_item(it, PENALTY, 0, cost, 0);
+  with_item(it, PENALTY, 0, cost, 0)
 }
 
 // `it` with a place where a word can break, as the patterns of a language
 // give it. The line that ends there gets a hyphen of the width `width`. The
 // first pass does not break there.
 pub function (own it: Items) hyphen(width: i32, cost: i32): Items {
-  return with_item(it, HYPHEN, width, cost, 0);
+  with_item(it, HYPHEN, width, cost, 0)
 }
 
 // `it` with a break of a word that the text has: a soft hyphen, or the
 // place after the hyphen of a compound word, for which `width` is 0. Each
 // pass can break there.
 pub function (own it: Items) explicit_hyphen(width: i32, cost: i32): Items {
-  return with_item(it, EXPLICIT, width, cost, 0);
+  with_item(it, EXPLICIT, width, cost, 0)
 }
 
 // The count of the items.
 pub function (it: Items) len(): i32 {
-  return it.kind.len();
+  it.kind.len()
 }
 
 // `it` with the end of a paragraph, as TeX makes it: glue at the end goes,
@@ -223,7 +223,7 @@ pub function (own it: Items) finish(): Items {
   for i in 0..n - 1 {
     out = with_item(out, it.kind[i], it.width[i], it.stretch[i], it.shrink[i]);
   }
-  return out.penalty(INFINITE).fil(0);
+  out.penalty(INFINITE).fil(0)
 }
 ```
 
@@ -258,7 +258,7 @@ pub struct Options { pretolerance: i32, tolerance: i32, line_penalty: i32, doubl
 
 // The parameters of Plain TeX.
 pub function options(): Options {
-  return Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0, first_stretch: 0, active: 0 };
+  Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0, first_stretch: 0, active: 0 }
 }
 ```
 
@@ -303,7 +303,7 @@ struct Sums { width: i64[], stretch: i64[], shrink: i64[], fil: i32[], kept: i32
 // A break does not discard a box or a hyphen.
 @inline
 function is_kept(kind: u8): bool {
-  return kind == BOX || kind >= HYPHEN;
+  kind == BOX || kind >= HYPHEN
 }
 
 function next_kept(it: Items): i32[] {
@@ -319,7 +319,7 @@ function next_kept(it: Items): i32[] {
     out = out.with(i, next);
     i -= 1;
   }
-  return out;
+  out
 }
 
 function sums_of(it: Items): Sums {
@@ -338,7 +338,7 @@ function sums_of(it: Items): Sums {
     shrink = shrink.with(i + 1, shrink[i] + (if k == GLUE { it.shrink[i] as i64 } else { 0i64 }));
     fil = fil.with(i + 1, fil[i] + (if k == FIL { 1 } else { 0 }));
   }
-  return Sums { width: width, stretch: stretch, shrink: shrink, fil: fil, kept: next_kept(it), ordered: ordered };
+  Sums { width: width, stretch: stretch, shrink: shrink, fil: fil, kept: next_kept(it), ordered: ordered }
 }
 ```
 
@@ -353,7 +353,7 @@ function sums_of(it: Items): Sums {
 // The badness for the quotient `r` of `badness`, which is 1290 at the most.
 @inline
 function cubed(r: i64): i32 {
-  return (r * r * r + 0x20000i64 >> 18i64) as i32;
+  (r * r * r + 0x20000i64 >> 18i64) as i32
 }
 
 // The badness of a line that must stretch or shrink by `t` and can do so
@@ -382,7 +382,7 @@ function badness(t: i64, s: i64): i32 {
   if r > 1290i64 {
     return INF_BAD;
   }
-  return cubed(r);
+  cubed(r)
 }
 
 // The badness and the class of a line that is `shortfall` shorter than its
@@ -395,7 +395,7 @@ function stretched(shortfall: i64, stretch: i64, fil: i32): i32 {
     return INF_BAD << 2 | VERY_LOOSE;
   }
   let b = badness(shortfall, stretch);
-  return b << 2 | (if b > 99 { VERY_LOOSE } else if b > 12 { LOOSE } else { DECENT });
+  b << 2 | (if b > 99 { VERY_LOOSE } else if b > 12 { LOOSE } else { DECENT })
 }
 
 // Tells that a line with no glue without a limit, which is `shortfall`
@@ -404,13 +404,13 @@ function stretched(shortfall: i64, stretch: i64, fil: i32): i32 {
 // false, the badness can also be more than the threshold.
 @inline
 function too_loose(reach: i64, shortfall: i64, stretch: i64): bool {
-  return reach >= 0i64 && shortfall <= 7230584i64 && stretch <= 0x7fffffffi64 && shortfall * 297i64 >= reach * stretch;
+  reach >= 0i64 && shortfall <= 7230584i64 && stretch <= 0x7fffffffi64 && shortfall * 297i64 >= reach * stretch
 }
 
 // The same for a line that is `excess` longer than its place.
 function shrunk(excess: i64, shrink: i64): i32 {
   let b = if excess > shrink { INF_BAD + 1 } else { badness(excess, shrink) };
-  return b << 2 | (if b > 12 { TIGHT } else { DECENT });
+  b << 2 | (if b > 12 { TIGHT } else { DECENT })
 }
 ```
 
@@ -459,14 +459,14 @@ const TOO_LOOSE: i32 = -1;
 // The nodes at the start of a pass: one active node for the start of the
 // paragraph.
 function start_nodes(): Nodes {
-  return Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0, tail: 0, count: 1, least: [AWFUL, AWFUL, AWFUL, AWFUL], place: [0, 0, 0, 0] };
+  Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0, tail: 0, count: 1, least: [AWFUL, AWFUL, AWFUL, AWFUL], place: [0, 0, 0, 0] }
 }
 
 // The width of the line with the number `l`, from 1.
 @noinline
 function width_of(p: Pass, l: i32): i64 {
   let m = p.widths.len();
-  return p.widths[if l < m { l - 1 } else { m - 1 }] as i64;
+  p.widths[if l < m { l - 1 } else { m - 1 }] as i64
 }
 
 // The demerits of a line of the badness `b` that ends at a break of the
@@ -484,7 +484,7 @@ function demerits(o: Options, b: i32, pi: i32, both: bool, at_end: bool, apart: 
   if both {
     d += (if at_end { o.final_hyphen } else { o.double_hyphen }) as i64;
   }
-  return if apart { d + o.adjacent as i64 } else { d };
+  if apart { d + o.adjacent as i64 } else { d }
 }
 
 // The active list of `nd` without the node `r`, which is after `prev`.
@@ -497,7 +497,7 @@ function without(own nd: Nodes, prev: i32, r: i32): Nodes {
   }
   let next = nd.next;
   nd = Nodes { ...nd, next: [], tail: tail, count: nd.count - 1 };
-  return Nodes { ...nd, next: next.with(prev, after) };
+  Nodes { ...nd, next: next.with(prev, after) }
 }
 
 // `nd` with a new node for the break at `b`, in the active list after
@@ -519,7 +519,7 @@ function with_node(own nd: Nodes, b: i32, start: i32, fit: i32, total: i64, via:
   if prev != END {
     next = next.with(prev, made);
   }
-  return Nodes { ...nd, pos: pos.append(b), start: starts.append(start), line: lines.append(line), fit: fits.append(fit), total: totals.append(total), from: from.append(via), next: next.append(r), head: head };
+  Nodes { ...nd, pos: pos.append(b), start: starts.append(start), line: lines.append(line), fit: fits.append(fit), total: totals.append(total), from: from.append(via), next: next.append(r), head: head }
 }
 
 // `nd` with a new node for each class whose total is near the least total
@@ -541,7 +541,7 @@ function with_nodes(own nd: Nodes, p: Pass, b: i32, start: i32, flag: i32, minim
   }
   let least = nd.least;
   nd = Nodes { ...nd, least: [] };
-  return Nodes { ...nd, least: least.with(0, AWFUL).with(1, AWFUL).with(2, AWFUL).with(3, AWFUL) };
+  Nodes { ...nd, least: least.with(0, AWFUL).with(1, AWFUL).with(2, AWFUL).with(3, AWFUL) }
 }
 
 // `nd` with the total `d` for a line of the class `fit` from the node `r`.
@@ -550,7 +550,7 @@ function recorded(own nd: Nodes, fit: i32, d: i64, r: i32): Nodes {
   let least = nd.least;
   let place = nd.place;
   nd = Nodes { ...nd, least: [], place: [] };
-  return Nodes { ...nd, least: least.with(fit, d), place: place.with(fit, r) };
+  Nodes { ...nd, least: least.with(fit, d), place: place.with(fit, r) }
 }
 
 // The values of one break that do not change while the nodes are tried:
@@ -559,7 +559,7 @@ function recorded(own nd: Nodes, fit: i32, d: i64, r: i32): Nodes {
 struct Break { at: i32, cost: i32, flag: i32, start: i32, width: i64, stretch: i64, shrink: i64, fil: i32, at_end: bool }
 
 function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Break {
-  return Break { at: b, cost: if pi <= -INFINITE { EJECT } else { pi }, flag: flag, start: s.kept[if flag != 0 && b < s.kept.len() - 1 { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 };
+  Break { at: b, cost: if pi <= -INFINITE { EJECT } else { pi }, flag: flag, start: s.kept[if flag != 0 && b < s.kept.len() - 1 { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 }
 }
 
 // The badness and the class of the line from the item `from` to the break
@@ -577,7 +577,7 @@ function line_fit(s: Sums, k: Break, from: i32, width: i64, open: bool, reach: i
     }
     return stretched(shortfall, stretch, fil);
   }
-  return shrunk(-shortfall, k.shrink - s.shrink[from]);
+  shrunk(-shortfall, k.shrink - s.shrink[from])
 }
 
 // The total of demerits of the path that ends with a line of the badness
@@ -586,7 +586,7 @@ function line_fit(s: Sums, k: Break, from: i32, width: i64, open: bool, reach: i
 function total_of(nd: Nodes, o: Options, k: Break, r: i32, bad: i32, fit: i32): i64 {
   let before = nd.fit[r];
   let apart = fit - (before & 3) > 1 || (before & 3) - fit > 1;
-  return nd.total[r] + demerits(o, bad, k.cost, k.flag != 0 && before >= 4, k.at_end, apart);
+  nd.total[r] + demerits(o, bad, k.cost, k.flag != 0 && before >= 4, k.at_end, apart)
 }
 
 // `nd` after the break at the item `b` of the cost `pi`. `flag` is 4 for a
@@ -664,7 +664,7 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
     }
     r = after;
   }
-  return nd;
+  nd
 }
 
 // The cost of a break at the item `i`, or `INFINITE` when the pass `p`
@@ -678,7 +678,7 @@ function cost_at(it: Items, p: Pass, i: i32): i32 {
   if k <= FIL {
     return if i > 0 && is_kept(it.kind[i - 1]) { 0 } else { INFINITE };
   }
-  return it.stretch[i];
+  it.stretch[i]
 }
 
 // `nd` with `limit` active nodes at the most. The nodes with the largest
@@ -700,7 +700,7 @@ function narrowed(own nd: Nodes, limit: i32): Nodes {
     }
     nd = without(nd, before, worst);
   }
-  return nd;
+  nd
 }
 
 // The nodes of one pass over the items. The active list is empty when the
@@ -722,7 +722,7 @@ function pass_of(it: Items, s: Sums, p: Pass): Nodes {
       nd = narrowed(nd, p.o.active);
     }
   }
-  return try_break(nd, s, p, n, EJECT, 4, 0i64);
+  try_break(nd, s, p, n, EJECT, 4, 0i64)
 }
 ```
 
@@ -742,7 +742,7 @@ function best_of(nd: Nodes): i32 {
     }
     r = nd.next[r];
   }
-  return best;
+  best
 }
 
 // The line of the items from `from` to the break at `to`, for a place of
@@ -757,7 +757,7 @@ function line_of(it: Items, s: Sums, from: i32, to: i32, width: i64, extra: i64)
   let room = if shortfall > 0i64 { s.stretch[to] - s.stretch[from] } else { s.shrink[to] - s.shrink[from] };
   let bad = if shortfall > 0i64 { stretched(shortfall, room + extra, 0) >> 2 } else { shrunk(-shortfall, room) >> 2 };
   let ratio = if room <= 0i64 { 0.0 } else { shortfall as f64 / (room as f64) };
-  return Line { from: from, to: to, ratio: if ratio < -1.0 { -1.0 } else { ratio }, fill: 0, badness: bad };
+  Line { from: from, to: to, ratio: if ratio < -1.0 { -1.0 } else { ratio }, fill: 0, badness: bad }
 }
 
 // The lines of the path that ends at the node `best`.
@@ -776,7 +776,7 @@ function path_of(it: Items, s: Sums, p: Pass, nd: Nodes, best: i32): Line[] {
     out = out.append(line_of(it, s, nd.start[from], nd.pos[e], width_of(p, nd.line[from]), p.extra));
     k -= 1;
   }
-  return out;
+  out
 }
 
 // The least quotient of `badness` that gives a badness of more than
@@ -794,7 +794,7 @@ function reach_of(threshold: i32): i64 {
     }
     step >>= 1i64;
   }
-  return r;
+  r
 }
 
 // The count of the passes for `o`.
@@ -802,7 +802,7 @@ function passes(o: Options): i32 {
   if o.emergency_stretch <= 0 {
     return 2;
   }
-  return if o.first_stretch > 0 && o.first_stretch < o.emergency_stretch { 4 } else { 3 };
+  if o.first_stretch > 0 && o.first_stretch < o.emergency_stretch { 4 } else { 3 }
 }
 
 // The pass with the number `number`: 1 does not break at a hyphen, 2 does,
@@ -813,7 +813,7 @@ function pass_at(widths: i32[], o: Options, number: i32): Pass {
   let extra = if number >= 3 { stretch as i64 } else { 0i64 };
   let threshold = if number == 1 { o.pretolerance } else { o.tolerance };
   let most = if threshold > INF_BAD { INF_BAD } else { threshold };
-  return Pass { widths: widths, o: o, threshold: most, last: number == count, extra: extra, hyphens: number > 1, reach: reach_of(most) };
+  Pass { widths: widths, o: o, threshold: most, last: number == count, extra: extra, hyphens: number > 1, reach: reach_of(most) }
 }
 
 // The lines of the paragraph `it`. The line with the number `k` has the
@@ -839,11 +839,11 @@ pub function lines_shaped(it: Items, widths: i32[], o: Options): Paragraph {
     }
     number += 1;
   }
-  return Paragraph { lines: [], demerits: 0i64, pass: 0 };
+  Paragraph { lines: [], demerits: 0i64, pass: 0 }
 }
 
 // The lines of the paragraph `it` for lines of the width `width`.
 pub function lines(it: Items, width: i32, o: Options): Paragraph {
-  return lines_shaped(it, [width], o);
+  lines_shaped(it, [width], o)
 }
 ```

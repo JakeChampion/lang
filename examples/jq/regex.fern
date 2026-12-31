@@ -103,7 +103,7 @@ function codepoints(s: string): i32[] {
     out = out.append(cp);
     i += size;
   }
-  return out;
+  out
 }
 
 // The code point at the byte `i` of `s`, and its size. A byte that does not
@@ -122,7 +122,7 @@ function decode(s: string, i: i32): (i32, i32) {
   if b >= 0xf0 && i + 3 < s.len() {
     return ((b & 0x07) << 18 | (s[i + 1] as i32 & 0x3f) << 12 | (s[i + 2] as i32 & 0x3f) << 6 | s[i + 3] as i32 & 0x3f, 4);
   }
-  return (b, 1);
+  (b, 1)
 }
 
 // The start of the character before the byte `i`.
@@ -131,7 +131,7 @@ function prev_start(s: string, i: i32): i32 {
   while j > 0 && (s[j] & 0xc0 as u8) == 0x80 as u8 && i - j < 4 {
     j -= 1;
   }
-  return j;
+  j
 }
 
 // ---- Parser ----
@@ -174,21 +174,21 @@ pub function compile(pattern: string, flags: string): Result[Regex, string] {
   let c = Compiler { progs: [[]], sets: q.sets, marks: 0, names: q.names, refs: q.refs };
   let c2 = c.emit_node(0, tree);
   let main = c2.progs[0].append(Inst { op: I_MATCH, a: 0, b: 0, c: 0 });
-  return Ok(Regex { progs: c2.progs.with(0, main), sets: c2.sets, groups: q.groups, names: q.names, marks: c2.marks, longest: longest, not_empty: not_empty });
+  Ok(Regex { progs: c2.progs.with(0, main), sets: c2.sets, groups: q.groups, names: q.names, marks: c2.marks, longest: longest, not_empty: not_empty })
 }
 
 function (ps: Parser) failing(message: string): Parser {
   if ps.error.len() > 0 {
     return ps;
   }
-  return Parser { ...ps, error: message };
+  Parser { ...ps, error: message }
 }
 
 function (ps: Parser) peek(): i32 {
   if ps.at >= ps.p.len() {
     return -1;
   }
-  return ps.p[ps.at];
+  ps.p[ps.at]
 }
 
 function (ps: Parser) skip_extended(): Parser {
@@ -208,7 +208,7 @@ function (ps: Parser) skip_extended(): Parser {
       return q;
     }
   }
-  return q;
+  q
 }
 
 function parse_alt(ps: Parser): (Node, Parser) {
@@ -223,7 +223,7 @@ function parse_alt(ps: Parser): (Node, Parser) {
   if alts.len() == 1 {
     return (alts[0], q);
   }
-  return (NAlt(alts), q);
+  (NAlt(alts), q)
 }
 
 function parse_seq(ps: Parser): (Node, Parser) {
@@ -245,7 +245,7 @@ function parse_seq(ps: Parser): (Node, Parser) {
   if items.len() == 1 {
     return (items[0], q);
   }
-  return (NSeq(items), q);
+  (NSeq(items), q)
 }
 
 // `{n}`, `{n,}`, `{,m}` or `{n,m}` at the parser: the bounds and the offset
@@ -296,7 +296,7 @@ function repeat_braces(ps: Parser): (i32, i32, i32) {
   if lo < 0 {
     lo = 0;
   }
-  return (lo, hi, i + 1);
+  (lo, hi, i + 1)
 }
 
 function parse_repeats(atom: Node, ps: Parser): (Node, Parser) {
@@ -342,7 +342,7 @@ function parse_repeats(atom: Node, ps: Parser): (Node, Parser) {
     node = NRepeat(node, lo, hi, greedy, possessive);
     q = Parser { ...q, at: next }.skip_extended();
   }
-  return (node, q);
+  (node, q)
 }
 
 function parse_atom(ps: Parser): (Node, Parser) {
@@ -366,22 +366,22 @@ function parse_atom(ps: Parser): (Node, Parser) {
   if c == 92 {
     return parse_escape(q);
   }
-  return (NChar(c, ps.flags.icase), q);
+  (NChar(c, ps.flags.icase), q)
 }
 
 function (ps: Parser) with_set(s: Set): (i32, Parser) {
   let id = ps.sets.len();
-  return (id, Parser { ...ps, sets: ps.sets.append(s) });
+  (id, Parser { ...ps, sets: ps.sets.append(s) })
 }
 
 function set_node(ps: Parser, ranges: i32[], negated: bool): (Node, Parser) {
   let (id, q) = ps.with_set(Set { ranges: ranges, negated: negated, fold: ps.flags.icase });
-  return (NSet(id), q);
+  (NSet(id), q)
 }
 
 // The ranges of a class escape, or [] with `known` false.
 function class_ranges(c: i32): (i32[], bool, bool) {
-  return match c {
+  match c {
     100 => (prop("Nd"), false, true),
     68 => (prop("Nd"), true, true),
     119 => (unicode.word_ranges(), false, true),
@@ -389,14 +389,14 @@ function class_ranges(c: i32): (i32[], bool, bool) {
     115 => (prop("White_Space"), false, true),
     83 => (prop("White_Space"), true, true),
     _ => ([], false, false),
-  };
+  }
 }
 
 function prop(name: string): i32[] {
-  return match unicode.property_ranges(name) {
+  match unicode.property_ranges(name) {
     Some(r) => r,
     None => [],
-  };
+  }
 }
 
 function hex_value(c: i32): i32 {
@@ -409,7 +409,7 @@ function hex_value(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 
 // A code point escape after `\x` at the parser: `\x{H...}`, or `\xHH`, which
@@ -438,12 +438,12 @@ function escaped_codepoint(c: i32, ps: Parser): (i32, Parser) {
   if v >= 0x80 {
     return (-1, q.failing("too short multibyte code string"));
   }
-  return (v, q);
+  (v, q)
 }
 
 // A simple escape: its code point, or -1.
 function simple_escape(c: i32): i32 {
-  return match c {
+  match c {
     116 => 9,
     110 => 10,
     114 => 13,
@@ -452,7 +452,7 @@ function simple_escape(c: i32): i32 {
     97 => 7,
     101 => 27,
     _ => -1,
-  };
+  }
 }
 
 function parse_escape(ps: Parser): (Node, Parser) {
@@ -521,7 +521,7 @@ function parse_escape(ps: Parser): (Node, Parser) {
   if s >= 0 {
     return (NChar(s, ps.flags.icase), q);
   }
-  return (NChar(c, ps.flags.icase), q);
+  (NChar(c, ps.flags.icase), q)
 }
 
 // `{Name}`, `{^Name}` or one letter after `\p` or `\P`.
@@ -565,12 +565,12 @@ function text_of(p: i32[], from: i32, to: i32): string {
       out += utf8.encode(ch);
     }
   }
-  return out;
+  out
 }
 
 // The Unicode property of a POSIX class name of Oniguruma.
 function posix_name(name: string): string {
-  return match name.to_ascii_lower() {
+  match name.to_ascii_lower() {
     "alpha" => "Alphabetic",
     "upper" => "Uppercase",
     "lower" => "Lowercase",
@@ -579,7 +579,7 @@ function posix_name(name: string): string {
     "punct" => "P",
     "cntrl" => "Cc",
     _ => name,
-  };
+  }
 }
 
 function parse_named_ref(ps: Parser): (Node, Parser) {
@@ -603,14 +603,14 @@ function parse_named_ref(ps: Parser): (Node, Parser) {
     }
     return (NBackref([n], ps.flags.icase), q);
   }
-  return (NBackref([-1 - name_ref(q.refs, name)], ps.flags.icase), Parser { ...q, refs: with_ref(q.refs, name) });
+  (NBackref([-1 - name_ref(q.refs, name)], ps.flags.icase), Parser { ...q, refs: with_ref(q.refs, name) })
 }
 
 function with_ref(refs: string[], name: string): string[] {
   if refs.contains(name) {
     return refs;
   }
-  return refs.append(name);
+  refs.append(name)
 }
 
 function name_ref(refs: string[], name: string): i32 {
@@ -619,7 +619,7 @@ function name_ref(refs: string[], name: string): i32 {
       return i;
     }
   }
-  return refs.len();
+  refs.len()
 }
 
 function parse_group(ps: Parser): (Node, Parser) {
@@ -662,7 +662,7 @@ function parse_group(ps: Parser): (Node, Parser) {
     }
     return (NEmpty, Parser { ...r, at: i + 1 });
   }
-  return parse_flag_group(ps, q);
+  parse_flag_group(ps, q)
 }
 
 function close_group(n: Node, ps: Parser): (Node, Parser) {
@@ -672,11 +672,11 @@ function close_group(n: Node, ps: Parser): (Node, Parser) {
   if ps.peek() != 41 {
     return (n, ps.failing("end pattern with unmatched parenthesis"));
   }
-  return (n, Parser { ...ps, at: ps.at + 1 });
+  (n, Parser { ...ps, at: ps.at + 1 })
 }
 
 function is_name_char(c: i32): bool {
-  return c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95 || c >= 128;
+  c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95 || c >= 128
 }
 
 function parse_named_group(ps: Parser, start: i32): (Node, Parser) {
@@ -696,7 +696,7 @@ function parse_named_group(ps: Parser, start: i32): (Node, Parser) {
   }
   let index = ps.groups + 1;
   let (inner, q) = parse_alt(Parser { ...ps, at: i + 1, groups: index, names: ps.names.append(name) });
-  return close_group(NGroup(index, inner), Parser { ...q, flags: ps.flags });
+  close_group(NGroup(index, inner), Parser { ...q, flags: ps.flags })
 }
 
 // `(?imsx-imsx)` or `(?imsx-imsx:...)`.
@@ -746,7 +746,7 @@ function parse_class(ps: Parser): (Node, Parser) {
   if r.error.len() > 0 {
     return (NEmpty, r);
   }
-  return set_node(r, ranges, negated);
+  set_node(r, ranges, negated)
 }
 
 // The ranges of the items of a class up to its `]`, and the parser after it.
@@ -828,7 +828,7 @@ function complemented(s: Set): i32[] {
   if next <= 0x10ffff {
     out = out.append(next).append(0x10ffff);
   }
-  return out;
+  out
 }
 
 function sort_ranges(r: i32[]): i32[] {
@@ -843,7 +843,7 @@ function sort_ranges(r: i32[]): i32[] {
       j -= 1;
     }
   }
-  return out;
+  out
 }
 
 // One item of a class: a code point, or the ranges of an escape.
@@ -880,7 +880,7 @@ function class_atom(ps: Parser): (i32, bool, i32[], Parser) {
   if simple >= 0 {
     return (simple, false, [], r);
   }
-  return (e, false, [], r);
+  (e, false, [], r)
 }
 
 // `[:name:]` or `[:^name:]` in a class.
@@ -903,11 +903,11 @@ function posix_class(ps: Parser): (i32[], Parser) {
   if ranges.len() == 0 && name != "" {
     return ([], ps.failing("invalid POSIX bracket type"));
   }
-  return (complemented(Set { ranges: ranges, negated: negated, fold: false }), Parser { ...ps, at: i + 2 });
+  (complemented(Set { ranges: ranges, negated: negated, fold: false }), Parser { ...ps, at: i + 2 })
 }
 
 function posix_ranges(name: string): i32[] {
-  return match name {
+  match name {
     "alnum" => prop("Alphabetic").concat(prop("Nd")),
     "alpha" => prop("Alphabetic"),
     "ascii" => [0, 127],
@@ -923,7 +923,7 @@ function posix_ranges(name: string): i32[] {
     "graph" => complemented(Set { ranges: prop("White_Space").concat(prop("Cc")).concat(prop("Cn")), negated: true, fold: false }),
     "print" => complemented(Set { ranges: prop("Cc").concat(prop("Cn")), negated: true, fold: false }),
     _ => [],
-  };
+  }
 }
 
 // ---- Compiler ----
@@ -932,22 +932,22 @@ function posix_ranges(name: string): i32[] {
 struct Compiler { progs: Inst[][], sets: Set[], marks: i32, names: string[], refs: string[] }
 
 function (c: Compiler) emit(prog: i32, i: Inst): Compiler {
-  return Compiler { ...c, progs: c.progs.with(prog, c.progs[prog].append(i)) };
+  Compiler { ...c, progs: c.progs.with(prog, c.progs[prog].append(i)) }
 }
 
 function (c: Compiler) here(prog: i32): i32 {
-  return c.progs[prog].len();
+  c.progs[prog].len()
 }
 
 function (c: Compiler) patch(prog: i32, at: i32, i: Inst): Compiler {
-  return Compiler { ...c, progs: c.progs.with(prog, c.progs[prog].with(at, i)) };
+  Compiler { ...c, progs: c.progs.with(prog, c.progs[prog].with(at, i)) }
 }
 
 // A new program for the inside of a lookaround or an atomic group.
 function (c: Compiler) sub_program(n: Node): (i32, Compiler) {
   let id = c.progs.len();
   let d = Compiler { ...c, progs: c.progs.append([]) }.emit_node(id, n);
-  return (id, d.emit(id, Inst { op: I_MATCH, a: 0, b: 0, c: 0 }));
+  (id, d.emit(id, Inst { op: I_MATCH, a: 0, b: 0, c: 0 }))
 }
 
 function (c: Compiler) emit_node(prog: i32, n: Node): Compiler {
@@ -1015,7 +1015,7 @@ function (c: Compiler) last_group_named(ref: i32): i32 {
     }
     g -= 1;
   }
-  return 0;
+  0
 }
 
 function (c: Compiler) emit_alt(prog: i32, alts: Node[], at: i32): Compiler {
@@ -1028,7 +1028,7 @@ function (c: Compiler) emit_alt(prog: i32, alts: Node[], at: i32): Compiler {
   d = d.emit(prog, Inst { op: I_JMP, a: 0, b: 0, c: 0 });
   d = d.patch(prog, split, Inst { op: I_SPLIT, a: split + 1, b: d.here(prog), c: 0 });
   d = d.emit_alt(prog, alts, at + 1);
-  return d.patch(prog, jmp, Inst { op: I_JMP, a: d.here(prog), b: 0, c: 0 });
+  d.patch(prog, jmp, Inst { op: I_JMP, a: d.here(prog), b: 0, c: 0 })
 }
 
 // `inner{lo,hi}`: `lo` copies, then optional copies up to `hi`, or a loop.
@@ -1059,7 +1059,7 @@ function (c: Compiler) emit_repeat(prog: i32, inner: Node, lo: i32, hi: i32, gre
   for at in splits {
     d = d.patch(prog, at, if greedy { Inst { op: I_SPLIT, a: at + 1, b: out, c: 0 } } else { Inst { op: I_SPLIT, a: out, b: at + 1, c: 0 } });
   }
-  return d;
+  d
 }
 
 // ---- Machine ----
@@ -1072,7 +1072,7 @@ function is_word_at(s: string, i: i32): bool {
     return false;
   }
   let (cp, _) = decode(s, i);
-  return in_ranges(unicode.word_ranges(), cp);
+  in_ranges(unicode.word_ranges(), cp)
 }
 
 function in_ranges(r: i32[], cp: i32): bool {
@@ -1083,7 +1083,7 @@ function in_ranges(r: i32[], cp: i32): bool {
     }
     i += 2;
   }
-  return false;
+  false
 }
 
 function fold_eq(a: i32, b: i32): bool {
@@ -1097,7 +1097,7 @@ function fold_eq(a: i32, b: i32): bool {
     }
     c = unicode.simple_fold(c as char) as i32;
   }
-  return false;
+  false
 }
 
 function in_set(s: Set, cp: i32): bool {
@@ -1109,16 +1109,16 @@ function in_set(s: Set, cp: i32): bool {
       c = unicode.simple_fold(c as char) as i32;
     }
   }
-  return found != s.negated;
+  found != s.negated
 }
 
 function word_before(s: string, i: i32): bool {
-  return i > 0 && is_word_at(s, prev_start(s, i));
+  i > 0 && is_word_at(s, prev_start(s, i))
 }
 
 function assertion(kind: i32, s: string, i: i32, start: i32): bool {
   let n = s.len();
-  return match kind {
+  match kind {
     0 => i == 0,
     1 => i == n || i == n - 1 && s[i] == b'\n',
     2 => i == 0,
@@ -1129,7 +1129,7 @@ function assertion(kind: i32, s: string, i: i32, start: i32): bool {
     7 => i == start,
     8 => i == 0 || s[i - 1] == b'\n',
     _ => i == n || s[i] == b'\n',
-  };
+  }
 }
 
 // The end of a match of the program `prog` at `i`, with the slots and the
@@ -1273,7 +1273,7 @@ function exec(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, longe
       }
     }
   }
-  return (best, Run { slots: best_slots, marks: marks });
+  (best, Run { slots: best_slots, marks: marks })
 }
 
 // A match of the group `g` at `i`: the end after it, and whether it matched.
@@ -1297,7 +1297,7 @@ function backref(s: string, i: i32, slots: i32[], g: i32, icase: bool): (i32, bo
     a += xs;
     b += ys;
   }
-  return (b, true);
+  (b, true)
 }
 
 // A lookahead matches at `i`. A lookbehind matches when a match of its
@@ -1318,7 +1318,7 @@ function look(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, ahead
     }
     j = prev_start(s, j);
   }
-  return (false, r);
+  (false, r)
 }
 
 // The first match of `re` in `s` from the byte `from`, or None.
@@ -1355,7 +1355,7 @@ pub function search(re: Regex, s: string, from: i32): Option[Found] {
   if best >= 0 {
     return Some(best_found);
   }
-  return None;
+  None
 }
 
 function found_of(slots: i32[], groups: i32): Found {
@@ -1372,5 +1372,5 @@ function found_of(slots: i32[], groups: i32): Found {
       ends = ends.append(b);
     }
   }
-  return Found { starts: starts, ends: ends };
+  Found { starts: starts, ends: ends }
 }

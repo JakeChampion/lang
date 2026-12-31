@@ -47,7 +47,7 @@ func TestUnsafeIntrinsicsMatchSelfHost(t *testing.T) {
 		t.Fatalf("the unsafe builtin sets differ\nonly in internal/check/checker: %s\nonly in %s: %s",
 			strings.Join(onlyGo, ", "), path, strings.Join(onlySelfHost, ", "))
 	}
-	methods := regexp.MustCompile(`(?s)function unsafe_builtin_methods\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(string(b))
+	methods := regexp.MustCompile(`(?s)function unsafe_builtin_methods\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(string(b))
 	if methods == nil {
 		t.Fatalf("%s no longer defines unsafe_builtin_methods() as one array literal", path)
 	}

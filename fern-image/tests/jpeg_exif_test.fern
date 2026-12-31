@@ -2,18 +2,18 @@ import "../packages/codecs/jpeg/exif";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function append(output: u8[], input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function word(value: i32, big: bool): u8[] {
-  return if big { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] };
+  if big { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] }
 }
 
 function number(value: i64, big: bool): u8[] {
@@ -22,11 +22,11 @@ function number(value: i64, big: bool): u8[] {
     let shift = (if big { 3 - index } else { index }) * 8;
     bytes = bytes.append((value >> shift as i64 & 255i64) as u8);
   }
-  return bytes;
+  bytes
 }
 
 function field(tag: i32, kind: i32, count: i64, value: [u8], big: bool): u8[] {
-  return append(append(append(word(tag, big), word(kind, big)), number(count, big)), value);
+  append(append(append(word(tag, big), word(kind, big)), number(count, big)), value)
 }
 
 function make(fields: u8[][], big: bool): u8[] {
@@ -37,25 +37,25 @@ function make(fields: u8[][], big: bool): u8[] {
   for entry in fields {
     input = append(input, entry);
   }
-  return append(input, number(0i64, big));
+  append(input, number(0i64, big))
 }
 
 function oriented(value: i32, big: bool): u8[] {
-  return make([field(274, 3, 1i64, append(word(value, big), [165 as u8, 90 as u8]), big)], big);
+  make([field(274, 3, 1i64, append(word(value, big), [165 as u8, 90 as u8]), big)], big)
 }
 
 function expected(value: i32): exif.Orientation {
-  return match value { 1 => exif.TopLeft, 2 => exif.TopRight, 3 => exif.BottomRight, 4 => exif.BottomLeft, 5 => exif.LeftTop, 6 => exif.RightTop, 7 => exif.RightBottom, _ => exif.LeftBottom };
+  match value { 1 => exif.TopLeft, 2 => exif.TopRight, 3 => exif.BottomRight, 4 => exif.BottomLeft, 5 => exif.LeftTop, 6 => exif.RightTop, 7 => exif.RightBottom, _ => exif.LeftBottom }
 }
 
 function two_directories(): u8[] {
   let first = oriented(6, false).with(28, 26);
   let second = oriented(8, false);
-  return append(first, second[14:]);
+  append(first, second[14:])
 }
 
 function rejects(input: [u8], wanted: exif.ExifError): bool {
-  return match exif.inspect(input, exif.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false };
+  match exif.inspect(input, exif.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false }
 }
 
 function orientations(): test.TestOutcome {
@@ -70,7 +70,7 @@ function orientations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function primary_and_absence(): test.TestOutcome {
@@ -92,7 +92,7 @@ function primary_and_absence(): test.TestOutcome {
   let first = oriented(6, false).with(28, 8);
   let second = oriented(8, false);
   let reversed = append(append(append([], second[:14]), second[14:]), first[14:]).with(10, 26);
-  return test.assert_true(match exif.inspect(reversed, exif.default_limits(), never) { Ok(v) => v.directories == 2 && match v.orientation { Some(o) => o == exif.RightTop, None => false }, Err(_) => false });
+  test.assert_true(match exif.inspect(reversed, exif.default_limits(), never) { Ok(v) => v.directories == 2 && match v.orientation { Some(o) => o == exif.RightTop, None => false }, Err(_) => false })
 }
 
 function framing(): test.TestOutcome {
@@ -117,7 +117,7 @@ function framing(): test.TestOutcome {
       return test.fail("unsigned directory offset bounds");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function fields(): test.TestOutcome {
@@ -154,7 +154,7 @@ function fields(): test.TestOutcome {
       return test.fail("count times field width uses checked wide extent");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function value_extents_and_cycles(): test.TestOutcome {
@@ -181,7 +181,7 @@ function value_extents_and_cycles(): test.TestOutcome {
     return test.fail("overlapping empty tables without a cycle");
   }
   let nested = make([field(274, 3, 1i64, [1 as u8, 0 as u8, 0 as u8, 0 as u8], false), field(34665, 4, 1i64, number(4294967295i64, false), false)], false);
-  return test.assert_true(match exif.inspect(nested, exif.default_limits(), never) { Ok(v) => match v.orientation { Some(o) => o == exif.TopLeft, None => false }, Err(_) => false });
+  test.assert_true(match exif.inspect(nested, exif.default_limits(), never) { Ok(v) => match v.orientation { Some(o) => o == exif.TopLeft, None => false }, Err(_) => false })
 }
 
 function limits(): test.TestOutcome {
@@ -207,9 +207,9 @@ function limits(): test.TestOutcome {
   let polls = cell_new(0);
   let result = exif.inspect(oversized, exif.ExifLimits { max_bytes: 2147483647, max_entries: 1 }, (): bool => {
     polls.set(polls.get() + 1);
-    return true;
+    true
   });
-  return test.assert_true(polls.get() == 0 && match result { Err(exif.ExifError.Limit) => true, _ => false });
+  test.assert_true(polls.get() == 0 && match result { Err(exif.ExifError.Limit) => true, _ => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -217,9 +217,9 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(input);
   let result = exif.inspect(input, exif.default_limits(), (): bool => {
     shared.set(shared.get().with(24, 8));
-    return false;
+    false
   });
-  return test.assert_true(input[24] == 1 && shared.get()[24] == 8 && match result { Ok(v) => match v.orientation { Some(o) => o == exif.TopLeft, None => false }, Err(_) => false });
+  test.assert_true(input[24] == 1 && shared.get()[24] == 8 && match result { Ok(v) => match v.orientation { Some(o) => o == exif.TopLeft, None => false }, Err(_) => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -227,7 +227,7 @@ function cancellation(): test.TestOutcome {
     let count = cell_new(0);
     let success = exif.inspect(input, exif.default_limits(), (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     });
     if match success { Ok(_) => false, Err(_) => true } || count.get() < 3 {
       return test.fail("metadata poll coverage");
@@ -236,14 +236,14 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = exif.inspect(input, exif.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if polls.get() != stop || match result { Err(exif.ExifError.Cancelled) => false, _ => true } {
         return test.fail("every metadata cancellation poll");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -256,5 +256,5 @@ function main(): i32 {
   runner = runner.it("exact byte and total entry admission", limits);
   runner = runner.it("borrowed input updates preserve observed metadata", ownership);
   runner = runner.it("every cooperative metadata cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

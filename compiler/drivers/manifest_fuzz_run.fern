@@ -26,5 +26,5 @@ function main(): i32 {
   for field in fields {
     print(field);
   }
-  return 0;
+  0
 }

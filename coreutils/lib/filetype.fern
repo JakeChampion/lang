@@ -1,65 +1,65 @@
 pub function s_ifmt(): u32 {
-  return 0xf000 as u32;
+  0xf000 as u32
 }
 
 pub function s_ifreg(): u32 {
-  return 0x8000 as u32;
+  0x8000 as u32
 }
 
 pub function s_ifdir(): u32 {
-  return 0x4000 as u32;
+  0x4000 as u32
 }
 
 pub function s_iflnk(): u32 {
-  return 0xa000 as u32;
+  0xa000 as u32
 }
 
 pub function s_ifchr(): u32 {
-  return 0x2000 as u32;
+  0x2000 as u32
 }
 
 pub function s_ifblk(): u32 {
-  return 0x6000 as u32;
+  0x6000 as u32
 }
 
 pub function s_ififo(): u32 {
-  return 0x1000 as u32;
+  0x1000 as u32
 }
 
 pub function s_ifsock(): u32 {
-  return 0xc000 as u32;
+  0xc000 as u32
 }
 
 pub function kind(mode: u32): u32 {
-  return mode & s_ifmt();
+  mode & s_ifmt()
 }
 
 pub function is_reg(mode: u32): bool {
-  return kind(mode) == s_ifreg();
+  kind(mode) == s_ifreg()
 }
 
 pub function is_dir(mode: u32): bool {
-  return kind(mode) == s_ifdir();
+  kind(mode) == s_ifdir()
 }
 
 pub function is_link(mode: u32): bool {
-  return kind(mode) == s_iflnk();
+  kind(mode) == s_iflnk()
 }
 
 pub function is_chr(mode: u32): bool {
-  return kind(mode) == s_ifchr();
+  kind(mode) == s_ifchr()
 }
 
 pub function is_blk(mode: u32): bool {
-  return kind(mode) == s_ifblk();
+  kind(mode) == s_ifblk()
 }
 
 pub function is_fifo(mode: u32): bool {
-  return kind(mode) == s_ififo();
+  kind(mode) == s_ififo()
 }
 
 pub function is_sock(mode: u32): bool {
-  return kind(mode) == s_ifsock();
+  kind(mode) == s_ifsock()
 }
 
 pub function type_name(mode: u32, size: i64): string {
@@ -88,7 +88,7 @@ pub function type_name(mode: u32, size: i64): string {
   if t == s_ifsock() {
     return "socket";
   }
-  return "weird file";
+  "weird file"
 }
 
 pub function type_letter(mode: u32): string {
@@ -96,7 +96,7 @@ pub function type_letter(mode: u32): string {
   buf_push_byte(h, type_letter_byte(mode));
   let letter = buf_take(h);
   buf_free(h);
-  return letter;
+  letter
 }
 
 function type_letter_byte(mode: u32): i32 {
@@ -122,7 +122,7 @@ function type_letter_byte(mode: u32): i32 {
   if t == s_ifreg() {
     return 45;
   }
-  return 63;
+  63
 }
 
 // Each entry has three permission letters and a separating space.
@@ -143,5 +143,5 @@ pub function mode_string(mode: u32): string {
     type_letter_byte(mode) as u8, owner[u], owner[u + 1], owner[u + 2],
     group[g], group[g + 1], group[g + 2], other[o], other[o + 1], other[o + 2],
   ];
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }

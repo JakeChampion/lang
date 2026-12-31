@@ -41,7 +41,7 @@ function reference(v: aac_960_vectors.Vector): Result[(), string] {
   if sample != v.count {
     return Err(v.name + " sample count");
   }
-  return Ok(());
+  Ok(())
 }
 
 function rates(): test.TestOutcome {
@@ -52,7 +52,7 @@ function rates(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function tools(): test.TestOutcome {
@@ -63,7 +63,7 @@ function tools(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounds(): test.TestOutcome {
@@ -96,7 +96,7 @@ function bounds(): test.TestOutcome {
   if let Err(pcm.Buffer) = decoder.decode_packet_into(input[2:2 + size], dsp.zeros(959), pcm.default_limits()) {} else {
     return test.fail("a 959-sample buffer must not hold a 960-sample frame");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -104,5 +104,5 @@ function main(): i32 {
   runner = runner.it("960-sample access units at each sample rate and both window shapes against FFmpeg", rates);
   runner = runner.it("short windows, stereo tools, noise substitution and a 5.1 layout against FFmpeg", tools);
   runner = runner.it("960-sample configuration and output buffer bounds", bounds);
-  return runner.finish();
+  runner.finish()
 }

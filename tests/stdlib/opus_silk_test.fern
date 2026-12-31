@@ -22,7 +22,7 @@ function libopus_packet(): test.TestOutcome {
       return test.fail("libopus packet PCM");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function packets(): test.TestOutcome {
@@ -60,7 +60,7 @@ function packets(): test.TestOutcome {
     }
     at += count + 1;
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function invalid(): test.TestOutcome {
@@ -87,7 +87,7 @@ function invalid(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -95,5 +95,5 @@ function main(): i32 {
   runner = runner.it("pinned libopus packet and delay", libopus_packet);
   runner = runner.it("stereo, redundancy, frame durations, and rate changes", packets);
   runner = runner.it("invalid packet parameters and bounded short payloads", invalid);
-  return runner.finish();
+  runner.finish()
 }

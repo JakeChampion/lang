@@ -18,5 +18,5 @@ function __fern_u32_to_string(n: i32): string {
     v = v / (10 as i64);
     i = i - 1;
   }
-  return __raw_string(p, nd);
+  __raw_string(p, nd)
 }

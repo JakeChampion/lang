@@ -7,27 +7,27 @@ import "./lib/mode";
 import "./lib/selinux";
 
 function opt_context(): i32 {
-  return 1;
+  1
 }
 
 function opt_mode(): i32 {
-  return 2;
+  2
 }
 
 function opt_z(): i32 {
-  return 3;
+  3
 }
 
 function s_ififo(): i32 {
-  return 4096;
+  4096
 }
 
 function s_ifchr(): i32 {
-  return 8192;
+  8192
 }
 
 function s_ifblk(): i32 {
-  return 24576;
+  24576
 }
 
 function help_text(): string {
@@ -50,7 +50,7 @@ function help_text(): string {
   out += "  b      create a block (buffered) special file\n";
   out += "  c, u   create a character (unbuffered) special file\n";
   out += "  p      create a FIFO\n";
-  return out;
+  out
 }
 
 function security_context(named: bool): () {
@@ -89,7 +89,7 @@ function scan_options(): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function compile_mode(text: string): i32 {
@@ -108,7 +108,7 @@ function compile_mode(text: string): i32 {
       exit(1);
     }
   }
-  return 0;
+  0
 }
 
 function parse_dev(s: string, what: string): i32 {
@@ -155,7 +155,7 @@ function parse_dev(s: string, what: string): i32 {
     gnu.error("invalid " + what + " device number " + gnu.quote(s));
     exit(1);
   }
-  return to_i32(v);
+  to_i32(v)
 }
 
 function digit_value(c: i32): i32 {
@@ -168,18 +168,18 @@ function digit_value(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 
 function to_i32(v: u64): i32 {
   if v >= 2147483648 as u64 {
     return (v as i64 - 4294967296 as i64) as i32;
   }
-  return v as i32;
+  v as i32
 }
 
 function is_fifo_type(t: string): bool {
-  return t.len() > 0 && t[0] as i32 == 112;
+  t.len() > 0 && t[0] as i32 == 112
 }
 
 function node_type(t: string): i32 {
@@ -193,7 +193,7 @@ function node_type(t: string): i32 {
   if c == 99 || c == 117 {
     return s_ifchr();
   }
-  return -1;
+  -1
 }
 
 function die_with_note(note: string): () {
@@ -262,7 +262,7 @@ function is_nodev(major: i32, minor: i32): bool {
   if target_os() == "darwin" {
     return ((ma << 24 | mi) & 4294967295) == 4294967295;
   }
-  return ma == 4294967295 && mi == 4294967295;
+  ma == 4294967295 && mi == 4294967295
 }
 
 pub function main(): i32 {
@@ -290,5 +290,5 @@ pub function main(): i32 {
   if s.mode_given {
     set_mode(op[0], perm);
   }
-  return 0;
+  0
 }

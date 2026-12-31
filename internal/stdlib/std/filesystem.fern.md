@@ -35,7 +35,7 @@ A `Reader` and a `Writer` have methods that write the data of one file to the di
 // The facts of the file system that holds the file: its type, its size and
 // its limits.
 pub function info(path: string): Result[FsStat, IoError] {
-  return statfs(path);
+  statfs(path)
 }
 ```
 
@@ -45,7 +45,7 @@ pub function info(path: string): Result[FsStat, IoError] {
 <<all file systems>>=
 // The file systems that the process can see, each with its mount point.
 pub function mounted(): Result[MountEntry[], IoError] {
-  return mounts();
+  mounts()
 }
 
 // Writes the changed data of all file systems to the disk.
@@ -63,38 +63,38 @@ A rename in one step prevents a race. A program that first looks for the destina
 // Renames `from` to `to`. If `to` exists, the result is `AlreadyExists` and
 // nothing changes.
 pub function rename_new(from: string, to: string): Result[(), IoError] {
-  return rename_noreplace(from, to);
+  rename_noreplace(from, to)
 }
 
 // Each of the two names gets the file of the other name, in one step. The
 // two names must exist.
 pub function exchange(a: string, b: string): Result[(), IoError] {
-  return rename_exchange(a, b);
+  rename_exchange(a, b)
 }
 
 // Makes the directory `path`. `mode` has the permission bits, and the file
 // mode mask removes bits from it. The parent must exist, and a path that
 // exists is an error.
 pub function make_directory(path: string, mode: i32): Result[(), IoError] {
-  return create_dir(path, mode);
+  create_dir(path, mode)
 }
 
 // Makes the directory `path` and each parent that does not exist. A
 // directory that exists is not an error.
 pub function make_directories(path: string): Result[(), IoError] {
-  return create_dir_all(path);
+  create_dir_all(path)
 }
 
 // Removes the directory `path`, which must be empty.
 pub function remove_directory(path: string): Result[(), IoError] {
-  return remove_dir(path);
+  remove_dir(path)
 }
 
 // Makes a FIFO or a device at `path`. `mode` has the bits of the file type
 // and the permission bits, and the file mode mask removes bits from it. A
 // FIFO does not use `major` and `minor`.
 pub function make_node(path: string, mode: i32, major: i32, minor: i32): Result[(), IoError] {
-  return mknod(path, mode, major, minor);
+  mknod(path, mode, major, minor)
 }
 ```
 
@@ -109,28 +109,28 @@ A clone shares the data of its source on the disk until one of the two files cha
 // Makes `path` one more name for the file `target`. If `target` is a symbolic
 // link, the new name is for the link.
 pub function hard_link(target: string, path: string): Result[(), IoError] {
-  return create_link(target, path);
+  create_link(target, path)
 }
 
 // Makes a symbolic link at `path` that holds the text `target`.
 pub function symlink(target: string, path: string): Result[(), IoError] {
-  return create_symlink(target, path);
+  create_symlink(target, path)
 }
 
 // The text of the symbolic link at `path`. Text that is not UTF-8 gives
 // `InvalidUtf8`.
 pub function link_target(path: string): Result[string, IoError] {
-  return read_link(path);
+  read_link(path)
 }
 
 // The bytes of the symbolic link at `path`.
 pub function link_target_bytes(path: string): Result[u8[], IoError] {
-  return read_link_bytes(path);
+  read_link_bytes(path)
 }
 
 // Makes the new file `to` a clone of the file `from`.
 pub function clone(from: string, to: string): Result[(), IoError] {
-  return clone_file(from, to);
+  clone_file(from, to)
 }
 ```
 
@@ -141,20 +141,20 @@ pub function clone(from: string, to: string): Result[(), IoError] {
 // Sets the length of the file at `path`. A shorter length removes the end of
 // the file, and a longer length adds bytes of zero. The file must exist.
 pub function resize(path: string, length: i64): Result[(), IoError] {
-  return truncate(path, length);
+  truncate(path, length)
 }
 
 // Writes `text` to the file at `path`, and lets each user run the file. The
 // file mode mask removes bits from the mode.
 pub function write_program(path: string, text: string): Result[(), IoError] {
-  return write_file_exec(path, text);
+  write_file_exec(path, text)
 }
 
 // Opens the directory at `path`. Each method of a `Dir` starts from the open
 // directory, so a different entry at `path` does not change where it works.
 // The last part of `path` must not be a symbolic link.
 pub function directory(path: string): Result[Dir, IoError] {
-  return open_dir(path);
+  open_dir(path)
 }
 
 // The bytes of the file at `path` as text, with no copy where the system can
@@ -162,6 +162,6 @@ pub function directory(path: string): Result[Dir, IoError] {
 // change when the file changes. When the file gets shorter, a read after its
 // new end can stop the program.
 pub unsafe function map_unchecked(path: string): Result[string, IoError] {
-  return unsafe { map_file_unchecked(path) };
+  unsafe { map_file_unchecked(path) }
 }
 ```

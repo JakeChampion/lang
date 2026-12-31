@@ -3,5 +3,5 @@ function __fern_signal_send(pid: i32, sig: i32): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

@@ -37,13 +37,13 @@ const CLOCK: string = "The local time is 14:05 on " + DATE + ". The time zone is
 
 // The person of the case `c`, with the facts that the model knows.
 function person_of(c: score.Case): tools.Person {
-  return tools.Person { ...tools.nobody(), facts: c.known };
+  tools.Person { ...tools.nobody(), facts: c.known }
 }
 
 // The form `f` for the case `c`.
 function form_for(f: talk.Form, c: score.Case): talk.Form {
   let who = person_of(c);
-  return talk.Form { ...f.remembering(tools.memory_of(who)), context: tools.context(DATE, PLACE, who) };
+  talk.Form { ...f.remembering(tools.memory_of(who)), context: tools.context(DATE, PLACE, who) }
 }
 
 // Keeps the texts of the files of the directory `from` in `shelf`, as the
@@ -54,7 +54,7 @@ function shelve(shelf: string, from: string): bool {
     let text = read_file(path.join([from, name])).unwrap_or("");
     x = archive.put(shelf, x, folder.File { id: name, name: name, mime: "text/plain", size: text.len() as i64, changed: 1i64 }, text);
   }
-  return archive.words(x) > 0;
+  archive.words(x) > 0
 }
 
 // The text that the model reads for the use `u` in the case `c`. A
@@ -75,7 +75,7 @@ function result_of(dir: string, shelf: string, c: score.Case, u: tools.Use): str
   if c.results == "" {
     return websearch.FAILED;
   }
-  return read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED);
+  read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED)
 }
 
 // The question of the case `c`, with the part of a file that fits it.
@@ -83,14 +83,14 @@ function question_of(f: talk.Form, shelf: string, c: score.Case): string {
   if !f.files {
     return c.question;
   }
-  return match archive.found(shelf, c.question) {
+  match archive.found(shelf, c.question) {
     Some((name, text)) => talk.heard(c.question, talk.filed(name, text)),
     None => c.question,
-  };
+  }
 }
 
 function mark(ok: bool): string {
-  return if ok { "ok  " } else { "MISS" };
+  if ok { "ok  " } else { "MISS" }
 }
 
 // The number of the option `name`, or `otherwise` without the option.
@@ -99,7 +99,7 @@ function number(a: cli.CliArgs, name: string, otherwise: i32): Option[i32] {
   let Some(text) = a.value(name) else {
     return Some(otherwise);
   };
-  return text.parse[i32]().ok();
+  text.parse[i32]().ok()
 }
 
 function names(uses: tools.Use[]): string[] {
@@ -107,7 +107,7 @@ function names(uses: tools.Use[]): string[] {
   for u in uses {
     out = out.append(u.name);
   }
-  return out;
+  out
 }
 
 // The two scores: the questions with the correct function of `cases`,
@@ -128,7 +128,7 @@ function counted(n: Scores, c: score.Case, told: answer.Told): Scores {
   if agreed == Some(false) {
     print("  the answer: " + told.answer.replace("\n", " "));
   }
-  return Scores { chosen: n.chosen + (if right { 1 } else { 0 }), cases: n.cases + 1, agreed: n.agreed + (if agreed == Some(true) { 1 } else { 0 }), facts: n.facts + (if agreed.is_some() { 1 } else { 0 }) };
+  Scores { chosen: n.chosen + (if right { 1 } else { 0 }), cases: n.cases + 1, agreed: n.agreed + (if agreed == Some(true) { 1 } else { 0 }), facts: n.facts + (if agreed.is_some() { 1 } else { 0 }) }
 }
 
 // The scores of the model of `s` for the cases of the text `cases`, whose
@@ -151,7 +151,7 @@ function measured(own s: session.Session, f: talk.Form, dir: string, shelf: stri
       }
     }
   }
-  return (s, Ok(n));
+  (s, Ok(n))
 }
 
 // What the arguments ask for.
@@ -166,7 +166,7 @@ function asked(a: cli.CliArgs): Option[Asked] {
   let files = a.value("files").unwrap_or("").to_owned();
   let seed = a.value("seed").unwrap_or("0").parse[i64]().ok()?;
   let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed);
-  return Some(Asked { checkpoint: operands[0], cases: operands[1], files: files, form: f.with_files(files != ""), least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
+  Some(Asked { checkpoint: operands[0], cases: operands[1], files: files, form: f.with_files(files != ""), least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? })
 }
 
 function main(): i32 {
@@ -200,5 +200,5 @@ function main(): i32 {
   };
   print("function: " + n.chosen.to_string() + " of " + n.cases.to_string());
   print("answer: " + n.agreed.to_string() + " of " + n.facts.to_string());
-  return if n.chosen < q.least_function || n.agreed < q.least_answer { 1 } else { 0 };
+  if n.chosen < q.least_function || n.agreed < q.least_answer { 1 } else { 0 }
 }

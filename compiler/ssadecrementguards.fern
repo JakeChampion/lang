@@ -8,32 +8,32 @@ struct Word { low: Half, high: Half }
 struct State { regs: Word[], flags: flags.Flags, ok: bool }
 
 function half(kind: i32, identity: i32, high: bool): Half {
-  return Half { kind: kind, identity: identity, high: high };
+  Half { kind: kind, identity: identity, high: high }
 }
 
 function token(kind: i32, identity: i32): Word {
-  return Word { low: half(kind, identity, false), high: half(kind, identity, true) };
+  Word { low: half(kind, identity, false), high: half(kind, identity, true) }
 }
 
 function zero(): Half {
-  return half(6, 0, false);
+  half(6, 0, false)
 }
 
 function pointer(family: i32): Word {
   let w = token(2, family);
-  return if family == 2 { w } else { Word { ...w, high: zero() } };
+  if family == 2 { w } else { Word { ...w, high: zero() } }
 }
 
 function same_half(a: Half, b: Half): bool {
-  return a.kind == b.kind && a.identity == b.identity && a.high == b.high;
+  a.kind == b.kind && a.identity == b.identity && a.high == b.high
 }
 
 function same_word(a: Word, b: Word): bool {
-  return same_half(a.low, b.low) && same_half(a.high, b.high);
+  same_half(a.low, b.low) && same_half(a.high, b.high)
 }
 
 function unknown(): flags.Flags {
-  return flags.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 };
+  flags.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 }
 }
 
 function initial(family: i32, register_entry: bool): State {
@@ -44,15 +44,15 @@ function initial(family: i32, register_entry: bool): State {
   if register_entry {
     regs = regs.with(0, pointer(family));
   }
-  return State { regs: regs, flags: unknown(), ok: true };
+  State { regs: regs, flags: unknown(), ok: true }
 }
 
 function narrowed(w: Word, width: i32): Word {
-  return if width == 32 { Word { ...w, high: zero() } } else { w };
+  if width == 32 { Word { ...w, high: zero() } } else { w }
 }
 
 function write(s: State, reg: i32, w: Word): State {
-  return State { ...s, regs: s.regs.with(reg, w) };
+  State { ...s, regs: s.regs.with(reg, w) }
 }
 
 function load(s: State, family: i32, register_entry: bool, op: isa.Op): State {
@@ -64,7 +64,7 @@ function load(s: State, family: i32, register_entry: bool, op: isa.Op): State {
     let w = if op.offset == 0 { token(4, 0) } else { argument };
     return write(s, op.destination, narrowed(w, op.width));
   }
-  return load_high(s, argument, op);
+  load_high(s, argument, op)
 }
 
 function load_high(s: State, argument: Word, op: isa.Op): State {
@@ -72,7 +72,7 @@ function load_high(s: State, argument: Word, op: isa.Op): State {
     let w = if op.offset == 4 { token(4, 0) } else { argument };
     return write(s, op.destination, Word { low: w.high, high: zero() });
   }
-  return State { ...s, ok: false };
+  State { ...s, ok: false }
 }
 
 function test(s: State, op: isa.Op): State {
@@ -85,7 +85,7 @@ function test(s: State, op: isa.Op): State {
     eq = if low.identity == 0 { 1 } else { 0 };
   }
   let sign = if op.immediate < 128 { 0 } else { -1 };
-  return State { ...s, flags: flags.Flags { zero: eq, negative: sign, carry: 0, overflow: 0, signed_less: sign } };
+  State { ...s, flags: flags.Flags { zero: eq, negative: sign, carry: 0, overflow: 0, signed_less: sign } }
 }
 
 function compare(s: State, family: i32, op: isa.Op): State {
@@ -96,29 +96,29 @@ function compare(s: State, family: i32, op: isa.Op): State {
   let hi = 65534 + family;
   let less = if hi < op.immediate { 1 } else { if lo >= op.immediate { 0 } else { -1 } };
   let eq = if op.immediate < lo || op.immediate > hi || op.immediate % 2 != family { 0 } else { -1 };
-  return State { ...s, flags: flags.Flags { zero: eq, negative: less, carry: less, overflow: 0, signed_less: less } };
+  State { ...s, flags: flags.Flags { zero: eq, negative: less, carry: less, overflow: 0, signed_less: less } }
 }
 
 function step(s: State, family: i32, register_entry: bool, op: isa.Op): State {
-  return match op.kind {
+  match op.kind {
     1 => s,
     2 => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
     3 => load(s, family, register_entry, op),
     26 => test(s, op),
     16 => compare(s, family, op),
     _ => State { ...s, ok: false },
-  };
+  }
 }
 
 function invert(v: i32): i32 {
-  return if v < 0 { -1 } else { 1 - v };
+  if v < 0 { -1 } else { 1 - v }
 }
 
 function either(a: i32, b: i32): i32 {
   if a == 1 || b == 1 {
     return 1;
   }
-  return if a == 0 && b == 0 { 0 } else { -1 };
+  if a == 0 && b == 0 { 0 } else { -1 }
 }
 
 function branch(f: flags.Flags, name: string): i32 {
@@ -137,7 +137,7 @@ function branch(f: flags.Flags, name: string): i32 {
   if name == "jns" {
     return invert(f.negative);
   }
-  return ordered(f, name);
+  ordered(f, name)
 }
 
 function ordered(f: flags.Flags, name: string): i32 {
@@ -147,7 +147,7 @@ function ordered(f: flags.Flags, name: string): i32 {
   if name == "jae" || name == "jnb" || name == "jnc" {
     return invert(f.carry);
   }
-  return inclusive(f, name);
+  inclusive(f, name)
 }
 
 function inclusive(f: flags.Flags, name: string): i32 {
@@ -157,7 +157,7 @@ function inclusive(f: flags.Flags, name: string): i32 {
   if name == "ja" || name == "jnbe" {
     return invert(either(f.carry, f.zero));
   }
-  return signed_branch(f, name);
+  signed_branch(f, name)
 }
 
 function signed_branch(f: flags.Flags, name: string): i32 {
@@ -173,14 +173,14 @@ function signed_branch(f: flags.Flags, name: string): i32 {
   if name == "jg" || name == "jnle" {
     return invert(either(f.signed_less, f.zero));
   }
-  return overflow(f, name);
+  overflow(f, name)
 }
 
 function overflow(f: flags.Flags, name: string): i32 {
   if name == "jo" {
     return f.overflow;
   }
-  return if name == "jno" { invert(f.overflow) } else { -1 };
+  if name == "jno" { invert(f.overflow) } else { -1 }
 }
 
 function finished(s: State, family: i32): bool {
@@ -190,11 +190,11 @@ function finished(s: State, family: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function in_program(p: isa.ArrayProgram, pc: i32): bool {
-  return pc >= 0 && pc < p.ops.len();
+  pc >= 0 && pc < p.ops.len()
 }
 
 function path(p: isa.ArrayProgram, family: i32, register_entry: bool): bool {
@@ -227,7 +227,7 @@ function path(p: isa.ArrayProgram, family: i32, register_entry: bool): bool {
       pc += 1;
     }
   }
-  return false;
+  false
 }
 
 pub function check(output: string, string_entry: bool): bool {
@@ -240,5 +240,5 @@ pub function check(output: string, string_entry: bool): bool {
       return false;
     }
   }
-  return true;
+  true
 }

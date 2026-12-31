@@ -71,7 +71,7 @@ pub function (e: EncodeError) message(): string {
 }
 
 pub function (e: EncodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for EncodeError {}
@@ -88,7 +88,7 @@ The writer puts the first bit at the low end of each byte. A field of `n` bits h
 struct Bits { out: u8[], acc: i64, n: i32 }
 
 function bits(): Bits {
-  return Bits { out: [], acc: 0i64, n: 0 };
+  Bits { out: [], acc: 0i64, n: 0 }
 }
 
 function put(own b: Bits, count: i32, value: i32): Bits {
@@ -103,17 +103,17 @@ function put(own b: Bits, count: i32, value: i32): Bits {
     acc >>= 8i64;
     n -= 8;
   }
-  return Bits { out: out, acc: acc, n: n };
+  Bits { out: out, acc: acc, n: n }
 }
 
 // The bits up to the next byte, as zeros.
 function padded(own b: Bits): Bits {
   let rest = (8 - b.n) % 8;
-  return put(b, rest, 0);
+  put(b, rest, 0)
 }
 
 function bytes_of(own b: Bits): u8[] {
-  return padded(b).out;
+  padded(b).out
 }
 ```
 
@@ -129,7 +129,7 @@ function size_field(own b: Bits, v: i32): Bits {
   while v >= 1 << widths[k] && k < 3 {
     k += 1;
   }
-  return put(put(b, 2, k), widths[k], v);
+  put(put(b, 2, k), widths[k], v)
 }
 
 // The signature, the size header, the image metadata and the default
@@ -144,7 +144,7 @@ function headers(width: i32, height: i32, alpha: bool): Bits {
   b = put(b, 1, 1);
   b = if alpha { put(put(b, 2, 1), 1, 1) } else { put(b, 2, 0) };
   b = put(put(put(b, 1, 0), 1, 1), 2, 0);
-  return padded(put(b, 1, 1));
+  padded(put(b, 1, 1))
 }
 
 function frame_header(own b: Bits, alpha: bool): Bits {
@@ -156,7 +156,7 @@ function frame_header(own b: Bits, alpha: bool): Bits {
   b = put(b, extra, 0);
   b = put(put(b, 1, 1), 2, 0);
   b = put(put(put(b, 1, 0), 1, 0), 2, 0);
-  return put(put(b, 2, 0), 2, 0);
+  put(put(b, 2, 0), 2, 0)
 }
 
 // An entry of the table of contents: the size of a section in bytes.
@@ -167,7 +167,7 @@ function toc_entry(own b: Bits, size: i32): Bits {
   while k < 3 && size >= offsets[k + 1] {
     k += 1;
   }
-  return put(put(b, 2, k), widths[k], size - offsets[k]);
+  put(put(b, 2, k), widths[k], size - offsets[k])
 }
 ```
 
@@ -181,7 +181,7 @@ A code length is at most 15 bits. When the Huffman code is longer, the method of
 <<prefix codes>>=
 // The value `v` as a signed integer packed into an unsigned one.
 function packed(v: i32): i32 {
-  return if v >= 0 { 2 * v } else { -2 * v - 1 };
+  if v >= 0 { 2 * v } else { -2 * v - 1 }
 }
 
 function token(v: i32): i32 {
@@ -189,7 +189,7 @@ function token(v: i32): i32 {
   while v >> t > 0 {
     t += 1;
   }
-  return t;
+  t
 }
 
 function used_symbols(counts: [i64]): i32[] {
@@ -199,7 +199,7 @@ function used_symbols(counts: [i64]): i32[] {
       used = used.append(i);
     }
   }
-  return used;
+  used
 }
 
 // The count of codes of each length of a Huffman code for the counts of
@@ -230,7 +230,7 @@ function depths(counts: [i64], used: [i32]): i32[] {
     }
     count_of = count_of.with(d, count_of[d] + 1);
   }
-  return count_of;
+  count_of
 }
 
 function two_least(weight: [i64], live: [bool]): (i32, i32) {
@@ -244,7 +244,7 @@ function two_least(weight: [i64], live: [bool]): (i32, i32) {
       b = i;
     }
   }
-  return (a, b);
+  (a, b)
 }
 
 // The counts of each length with no code longer than `most`.
@@ -263,7 +263,7 @@ function limited(own count_of: i32[], most: i32): i32[] {
     }
     i -= 1;
   }
-  return count_of;
+  count_of
 }
 
 // The symbols `used`, the most frequent first.
@@ -276,7 +276,7 @@ function by_count(own order: i32[], counts: [i64]): i32[] {
       y -= 1;
     }
   }
-  return order;
+  order
 }
 
 // The code lengths of a Huffman code for the counts, none longer than
@@ -296,7 +296,7 @@ function code_lengths(counts: [i64], most: i32): i32[] {
       at += 1;
     }
   }
-  return lens;
+  lens
 }
 
 // The lengths, with two different values or more when the code is complex
@@ -313,7 +313,7 @@ function uneven(own lens: i32[]): i32[] {
   if !same || used <= 4 || used != lens.len() || lens[0] >= 15 {
     return lens;
   }
-  return lens.with(0, lens[0] - 1).with(1, lens[0] + 1).with(2, lens[0] + 1);
+  lens.with(0, lens[0] - 1).with(1, lens[0] + 1).with(2, lens[0] + 1)
 }
 
 function reversed(v: i32, n: i32): i32 {
@@ -321,7 +321,7 @@ function reversed(v: i32, n: i32): i32 {
   for i in 0..n {
     r = r << 1 | v >> i & 1;
   }
-  return r;
+  r
 }
 
 // The canonical codes of the lengths, by length and then by symbol, each
@@ -338,7 +338,7 @@ function canonical(lens: [i32]): i32[] {
     }
     code <<= 1;
   }
-  return codes;
+  codes
 }
 
 // An alphabet size: 1, or 1 + 2^n + an n-bit number.
@@ -347,11 +347,11 @@ function put_alphabet(own b: Bits, count: i32): Bits {
     return put(b, 1, 0);
   }
   let n = token(count - 1) - 1;
-  return put(put(put(b, 1, 1), 4, n), n, count - 1 - (1 << n));
+  put(put(put(b, 1, 1), 4, n), n, count - 1 - (1 << n))
 }
 
 function symbol_bits(alphabet: i32): i32 {
-  return token(alphabet - 1);
+  token(alphabet - 1)
 }
 
 // The prefix code of the lengths `lens`, for an alphabet of `lens.len()`
@@ -366,7 +366,7 @@ function put_prefix_code(own b: Bits, lens: [i32]): Bits {
   if used.len() <= 4 {
     return put_simple(b, lens, used, symbol_bits(lens.len()));
   }
-  return put_complex(b, lens, used[used.len() - 1]);
+  put_complex(b, lens, used[used.len() - 1])
 }
 
 // A simple code lists its symbols: the symbol of length 1 first, then the
@@ -384,12 +384,12 @@ function put_simple(own b: Bits, lens: [i32], used: [i32], width: i32): Bits {
   if used.len() == 4 {
     b = put(b, 1, if lens[used[0]] == 2 && lens[used[1]] == 2 { 0 } else { 1 });
   }
-  return b;
+  b
 }
 
 // The static code of a length of the code-length code.
 function put_clen(own b: Bits, v: i32): Bits {
-  return put(b, [2, 4, 3, 2, 2, 4][v], [0, 7, 3, 2, 1, 15][v]);
+  put(b, [2, 4, 3, 2, 2, 4][v], [0, 7, 3, 2, 1, 15][v])
 }
 
 function put_complex(own b: Bits, lens: [i32], last: i32): Bits {
@@ -413,7 +413,7 @@ function put_complex(own b: Bits, lens: [i32], last: i32): Bits {
   for s in 0..last + 1 {
     b = put(b, cl[lens[s]], codes[lens[s]]);
   }
-  return b;
+  b
 }
 
 // The lengths of the codes that the decoder builds: a simple code of one
@@ -431,7 +431,7 @@ function data_lengths(lens: [i32]): i32[] {
   for s in 0..lens.len() {
     out = out.with(s, if used == 1 { 0 } else { lens[s] });
   }
-  return out;
+  out
 }
 ```
 
@@ -446,19 +446,19 @@ The tree has its own stream: six contexts in one cluster, and a simple code of t
 function put_tree_value(own b: Bits, v: i32): Bits {
   let t = token(v);
   b = put(b, 2, [0, 2, 1, 3][t]);
-  return put(b, (t - 1).max(0), v - (1 << t - 1));
+  put(b, (t - 1).max(0), v - (1 << t - 1))
 }
 
 function put_leaf(own b: Bits): Bits {
   for v in [0, 5, 0, 0, 0] {
     b = put_tree_value(b, v);
   }
-  return b;
+  b
 }
 
 // A node that asks whether the channel is above `split`.
 function put_channel_node(own b: Bits, split: i32): Bits {
-  return put_tree_value(put_tree_value(b, 1), packed(split));
+  put_tree_value(put_tree_value(b, 1), packed(split))
 }
 
 function put_tree(own b: Bits, channels: i32): Bits {
@@ -477,12 +477,12 @@ function put_tree(own b: Bits, channels: i32): Bits {
   for k in 0..4 {
     b = put_leaf(b);
   }
-  return b;
+  b
 }
 
 // The context of the leaf of channel `c`.
 function context_of(c: i32, channels: i32): i32 {
-  return channels - 1 - c;
+  channels - 1 - c
 }
 ```
 
@@ -503,13 +503,13 @@ const COPY_SYMBOL: i32 = 224;
 const COPY_MIN: i32 = 7;
 
 function push(own s: Stream, ctx: i32, sym: i32, nbits: i32, extra: i32): Stream {
-  return Stream { ctx: s.ctx.append(ctx), sym: s.sym.append(sym), nbits: s.nbits.append(nbits), extra: s.extra.append(extra) };
+  Stream { ctx: s.ctx.append(ctx), sym: s.sym.append(sym), nbits: s.nbits.append(nbits), extra: s.extra.append(extra) }
 }
 
 // The value `r` as its token and extra bits.
 function push_value(own s: Stream, ctx: i32, r: i32): Stream {
   let t = token(r);
-  return push(s, ctx, t, (t - 1).max(0), if t == 0 { 0 } else { r - (1 << t - 1) });
+  push(s, ctx, t, (t - 1).max(0), if t == 0 { 0 } else { r - (1 << t - 1) })
 }
 
 // A run of the value before, with the context of each of its first
@@ -528,7 +528,7 @@ function push_run(own s: Stream, ctxs: [i32], value: i32, run: i32): Stream {
     return push(s, ctx, COPY_SYMBOL + v, 0, 0);
   }
   let n = token(v) - 1;
-  return push(s, ctx, COPY_SYMBOL + 12 + n, n, v - (1 << n));
+  push(s, ctx, COPY_SYMBOL + 12 + n, n, v - (1 << n))
 }
 
 function channels_of(px: [u8], n: i32, bpp: i32): i32[][] {
@@ -552,7 +552,7 @@ function channels_of(px: [u8], n: i32, bpp: i32): i32[][] {
   for i in 0..n {
     a = a.with(i, px[i * 4 + 3] as i32);
   }
-  return [y, co, cg, a];
+  [y, co, cg, a]
 }
 
 // The prediction of the sample at `at`, which is at x and y in its group.
@@ -560,7 +560,7 @@ function gradient(p: [i32], at: i32, x: i32, y: i32, width: i32): i32 {
   let left = if x > 0 { p[at - 1] } else if y > 0 { p[at - width] } else { 0 };
   let top = if y > 0 { p[at - width] } else { left };
   let corner = if x > 0 && y > 0 { p[at - width - 1] } else { left };
-  return (left + top - corner).max(left.min(top)).min(left.max(top));
+  (left + top - corner).max(left.min(top)).min(left.max(top))
 }
 
 // The symbols of each channel of a group. A run of the value before
@@ -591,7 +591,7 @@ function residuals(planes: [i32[]], width: i32, x0: i32, y0: i32, w: i32, h: i32
       }
     }
   }
-  return push_run(s, run_ctxs, last, run);
+  push_run(s, run_ctxs, last, run)
 }
 
 // The symbols of a group, with the code of the context of each. The
@@ -602,7 +602,7 @@ function put_stream(own b: Bits, s: Stream, lens: [i32[]], codes: [i32[]]): Bits
     let t = s.sym[i];
     b = put(put(b, lens[k][t], codes[k][t]), s.nbits[i], s.extra[i]);
   }
-  return b;
+  b
 }
 ```
 
@@ -617,11 +617,11 @@ The distance code has the one symbol 1, which is the special distance of the sam
 ```fern
 <<encoding>>=
 pub function encode_rgb8(width: i32, height: i32, pixels: [u8]): Result[u8[], EncodeError] {
-  return encode(width, height, pixels, 3);
+  encode(width, height, pixels, 3)
 }
 
 pub function encode_rgba8(width: i32, height: i32, pixels: [u8]): Result[u8[], EncodeError] {
-  return encode(width, height, pixels, 4);
+  encode(width, height, pixels, 4)
 }
 
 const GROUP: i32 = 256;
@@ -645,7 +645,7 @@ function groups_of(px: [u8], width: i32, height: i32, bpp: i32): Groups {
     }
     out = out.append(s);
   }
-  return Groups { streams: out, counts: counts };
+  Groups { streams: out, counts: counts }
 }
 
 // The symbols of a context: the values, and the copies from 224.
@@ -670,7 +670,7 @@ function context_lengths(counts: [i64], k: i32): i32[] {
   if !any {
     freq = freq.with(0, 1i64);
   }
-  return uneven(code_lengths(freq, 15));
+  uneven(code_lengths(freq, 15))
 }
 
 // The global data, and the lengths of the codes of the data of each
@@ -701,13 +701,13 @@ function global_data(counts: [i64], channels: i32): (Bits, i32[][]) {
   }
   b = put_prefix_code(b, [0, 1]);
   b = put(put(put(b, 1, 1), 1, 1), 2, 1);
-  return (put(put(put(b, 2, 0), 5, 0), 2, 0), data);
+  (put(put(put(b, 2, 0), 5, 0), 2, 0), data)
 }
 
 // The modular header of a group: the global tree, the default weighted
 // predictor and no transforms.
 function group_header(): Bits {
-  return put(put(put(bits(), 1, 1), 1, 1), 2, 0);
+  put(put(put(bits(), 1, 1), 1, 1), 2, 0)
 }
 
 function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], EncodeError] {
@@ -735,7 +735,7 @@ function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], Encod
       sections = sections.append(bytes_of(put_stream(group_header(), gs.streams[g], lens, codes)));
     }
   }
-  return Ok(assembled(width, height, bpp == 4, sections));
+  Ok(assembled(width, height, bpp == 4, sections))
 }
 
 // The headers, the table of contents and the sections.
@@ -750,6 +750,6 @@ function assembled(width: i32, height: i32, alpha: bool, sections: [u8[]]): u8[]
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 ```

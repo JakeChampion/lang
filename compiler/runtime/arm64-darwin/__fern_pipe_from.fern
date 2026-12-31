@@ -4,5 +4,5 @@ function __fern_pipe_from(rc: i32, r: i32, w: i32): Result[Pipe, IoError] {
   }
   __syscall3(92, r as i64, 2, 1);
   __syscall3(92, w as i64, 2, 1);
-  return Ok(Pipe { r: r, w: w });
+  Ok(Pipe { r: r, w: w })
 }

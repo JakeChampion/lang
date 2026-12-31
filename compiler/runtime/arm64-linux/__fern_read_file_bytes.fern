@@ -92,5 +92,5 @@ function __fern_read_file_bytes(path: string): Result[i32[], IoError] {
     j = j + 1;
   }
   let buf_own: string = __raw_string(buf, cap);
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

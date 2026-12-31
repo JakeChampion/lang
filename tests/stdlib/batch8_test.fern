@@ -6,33 +6,33 @@ function test_argv_basic(): test.TestOutcome {
   if a.len() < 1 {
     return test.fail("args() returned empty (expected at least argv[0])");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_map_len_string_string(): test.TestOutcome {
   let m: Map[string, string] = map_new(8);
   m = m.insert("a", "alpha");
   m = m.insert("b", "beta");
-  return test.assert_map_len(m, 2);
+  test.assert_map_len(m, 2)
 }
 
 function test_map_has_string_string(): test.TestOutcome {
   let m: Map[string, string] = map_new(4);
   m = m.insert("ok", "yes");
-  return test.assert_map_has(m, "ok", "yes");
+  test.assert_map_has(m, "ok", "yes")
 }
 
 function test_map_lacks_string_string(): test.TestOutcome {
   let m: Map[string, string] = map_new(4);
   m = m.insert("ok", "yes");
-  return test.assert_map_lacks(m, "missing");
+  test.assert_map_lacks(m, "missing")
 }
 
 function test_map_has_i32_i32(): test.TestOutcome {
   let m: Map[i32, i32] = map_new(4);
   m = m.insert(1, 100);
   m = m.insert(2, 200);
-  return test.assert_map_has(m, 1, 100);
+  test.assert_map_has(m, 1, 100)
 }
 
 function test_map_has_wrong_value_reports(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_map_has_wrong_value_reports(): test.TestOutcome {
       return test.fail("expected wrong-value to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_golden_bootstrap_and_compare(r: test.TestRunner): test.TestRunner {
@@ -68,7 +68,7 @@ function test_golden_bootstrap_and_compare(r: test.TestRunner): test.TestRunner 
     "strict missing fails",
     () => invert_pass_b8(test.assert_matches_golden_strict(dir + "/no-such.txt", "x")),
   );
-  return rr;
+  rr
 }
 
 function invert_pass_b8(result: test.TestOutcome): test.TestOutcome {
@@ -80,7 +80,7 @@ function invert_pass_b8(result: test.TestOutcome): test.TestOutcome {
       return test.fail("expected failure");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -96,5 +96,5 @@ function main(): i32 {
 
   r = test_golden_bootstrap_and_compare(r);
 
-  return r.finish();
+  r.finish()
 }

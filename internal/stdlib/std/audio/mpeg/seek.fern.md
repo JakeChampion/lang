@@ -18,7 +18,7 @@ function valid_extent(h: Frame, remaining: i32): Result[(), pcm.AudioError] {
   if h.bytes <= 0 || h.bytes > remaining || h.free < 0 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function initial_frame(input: [u8], size: i32, max_entries: i32, limits: pcm.Limits, inspect: ([u8], i32, pcm.Limits) => Result[Frame, pcm.AudioError]): Result[Frame, pcm.AudioError] {
@@ -31,12 +31,12 @@ function initial_frame(input: [u8], size: i32, max_entries: i32, limits: pcm.Lim
   let first = inspect(input, 0, limits)?;
   valid_extent(first, input.len())?;
   let _ = pcm.sample_count(size, first.channels, limits)?;
-  return Ok(first);
+  Ok(first)
 }
 
 pub function build(input: [u8], size: i32, max_entries: i32, limits: pcm.Limits, inspect: ([u8], i32, pcm.Limits) => Result[Frame, pcm.AudioError]): Result[Index, pcm.AudioError] {
   let file_bytes = input.len();
-  return with_audio(input, limits, (audio: [u8], start: i32): Result[Index, pcm.AudioError] => build_frames(audio, start, file_bytes, size, max_entries, limits, inspect));
+  with_audio(input, limits, (audio: [u8], start: i32): Result[Index, pcm.AudioError] => build_frames(audio, start, file_bytes, size, max_entries, limits, inspect))
 }
 
 // Recognize tags only outside complete frames. A TAG or APE footer signature
@@ -52,7 +52,7 @@ pub(package) function with_audio[T](input: [u8], limits: pcm.Limits, consume: ([
   if let Err(e) = result {
     return match consume(audio, start) { Ok(value) => Ok(value), Err(_) => Err(e) };
   }
-  return result;
+  result
 }
 
 function build_frames(input: [u8], start: i32, file_bytes: i32, size: i32, max_entries: i32, limits: pcm.Limits, inspect: ([u8], i32, pcm.Limits) => Result[Frame, pcm.AudioError]): Result[Index, pcm.AudioError] {
@@ -73,11 +73,11 @@ function build_frames(input: [u8], start: i32, file_bytes: i32, size: i32, max_e
     free = h.free;
     at += h.bytes;
   }
-  return Ok(Index { offsets: offsets, bytes: file_bytes, audio_end: start + at, rate: first.rate, channels: first.channels, free: free, size: size, limits: limits });
+  Ok(Index { offsets: offsets, bytes: file_bytes, audio_end: start + at, rate: first.rate, channels: first.channels, free: free, size: size, limits: limits })
 }
 
 pub function (index: Index) frames(): i64 {
-  return index.offsets.len() as i64 * (index.size as i64);
+  index.offsets.len() as i64 * (index.size as i64)
 }
 
 pub struct Range { count: i32, warmup: i32, first: i32, last: i32, skip: i32 }
@@ -94,11 +94,11 @@ pub function (index: Index) range(bytes: i32, position: i64, frames: i32, capaci
   let first = (position / size) as i32;
   let last = ((position + frames as i64 - 1i64) / size) as i32;
   // Fifteen prior slots of 32 samples suffice to restore the synthesis history.
-  return Ok(Range { count: count, warmup: (first - (480 + index.size - 1) / index.size).max(0), first: first, last: last, skip: (position % size) as i32 * index.channels });
+  Ok(Range { count: count, warmup: (first - (480 + index.size - 1) / index.size).max(0), first: first, last: last, skip: (position % size) as i32 * index.channels })
 }
 
 pub function (index: Index) end(n: i32): i32 {
-  return if n + 1 < index.offsets.len() { index.offsets[n + 1] } else { index.audio_end };
+  if n + 1 < index.offsets.len() { index.offsets[n + 1] } else { index.audio_end }
 }
 
 pub function (r: Range) copy(n: i32, samples: [f32], written: i32, own output: f32[]): (i32, f32[]) {
@@ -110,6 +110,6 @@ pub function (r: Range) copy(n: i32, samples: [f32], written: i32, own output: f
   for i in 0..take {
     output = output.with(written + i, samples[start + i]);
   }
-  return (written + take, output);
+  (written + take, output)
 }
 ```

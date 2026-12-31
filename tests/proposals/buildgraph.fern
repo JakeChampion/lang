@@ -14,7 +14,7 @@ function index_of(ns: Node[], name: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function contains(xs: string[], v: string): bool {
@@ -25,7 +25,7 @@ function contains(xs: string[], v: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function strings_equal(a: string[], b: string[]): bool {
@@ -39,7 +39,7 @@ function strings_equal(a: string[], b: string[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function same_set(a: string[], b: string[]): bool {
@@ -60,7 +60,7 @@ function same_set(a: string[], b: string[]): bool {
     }
     j += 1;
   }
-  return true;
+  true
 }
 
 function show(xs: string[]): string {
@@ -73,7 +73,7 @@ function show(xs: string[]): string {
     out += xs[i];
     i += 1;
   }
-  return out + "]";
+  out + "]"
 }
 
 function topo_order(ns: Node[]): Plan {
@@ -106,7 +106,7 @@ function topo_order(ns: Node[]): Plan {
   if order.len() < ns.len() {
     return Plan { order: none, rebuilt: none, cyclic: true };
   }
-  return Plan { order: order, rebuilt: none, cyclic: false };
+  Plan { order: order, rebuilt: none, cyclic: false }
 }
 
 function dfs_cyclic_from(ns: Node[], at: i32, colour: i32[]): bool {
@@ -128,7 +128,7 @@ function dfs_cyclic_from(ns: Node[], at: i32, colour: i32[]): bool {
     }
     d += 1;
   }
-  return false;
+  false
 }
 
 function dfs_cyclic(ns: Node[]): bool {
@@ -145,7 +145,7 @@ function dfs_cyclic(ns: Node[]): bool {
     }
     s += 1;
   }
-  return false;
+  false
 }
 
 function initially_stale(ns: Node[], at: i32): bool {
@@ -165,7 +165,7 @@ function initially_stale(ns: Node[], at: i32): bool {
     }
     d += 1;
   }
-  return false;
+  false
 }
 
 function rebuild_closure(ns: Node[]): string[] {
@@ -197,7 +197,7 @@ function rebuild_closure(ns: Node[]): string[] {
       j += 1;
     }
   }
-  return set;
+  set
 }
 
 struct Built { nodes: Node[], plan: Plan }
@@ -240,20 +240,20 @@ function build(ns: Node[]): Built {
     }
     k += 1;
   }
-  return Built { nodes: cur, plan: Plan {
+  Built { nodes: cur, plan: Plan {
     order: plan.order, rebuilt: rebuilt,
     cyclic: false,
-  } };
+  } }
 }
 
 function node(name: string, deps: string[], mtime: i32, exists: bool): Node {
-  return Node { name: name, deps: deps, mtime: mtime, exists: exists };
+  Node { name: name, deps: deps, mtime: mtime, exists: exists }
 }
 
 function no_deps(): string[] {
   let e: string[] = [];
 
-  return e;
+  e
 }
 
 function graphs(): Node[][] {
@@ -306,7 +306,7 @@ function graphs(): Node[][] {
     node("n4", ["n3"], 6, true),
   ]);
 
-  return out;
+  out
 }
 
 function cyclic_graphs(): Node[][] {
@@ -321,7 +321,7 @@ function cyclic_graphs(): Node[][] {
     node("ok", no_deps(), 1, true), node("a", ["b", "ok"], 1, true),
     node("b", ["a"], 1, true),
   ]);
-  return out;
+  out
 }
 
 function test_after_building_everything_is_up_to_date(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_after_building_everything_is_up_to_date(): test.TestOutcome {
     }
     g += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_exactly_the_necessary_targets_are_rebuilt(): test.TestOutcome {
@@ -363,7 +363,7 @@ function test_exactly_the_necessary_targets_are_rebuilt(): test.TestOutcome {
     }
     g += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_change_propagates_to_every_transitive_dependent(): test.TestOutcome {
@@ -386,7 +386,7 @@ function test_a_change_propagates_to_every_transitive_dependent(): test.TestOutc
   if !same_set(got2, ["n3", "n4"]) {
     return test.fail("touching n2 rebuilt " + show(got2) + ", want [n3,n4]");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_order_is_topological(): test.TestOutcome {
@@ -435,7 +435,7 @@ function test_the_order_is_topological(): test.TestOutcome {
     }
     g += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_second_build_is_a_no_op(): test.TestOutcome {
@@ -450,7 +450,7 @@ function test_a_second_build_is_a_no_op(): test.TestOutcome {
     }
     g += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_two_cycle_detectors_agree(): test.TestOutcome {
@@ -480,7 +480,7 @@ function test_the_two_cycle_detectors_agree(): test.TestOutcome {
     }
     j += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_missing_target_is_rebuilt(): test.TestOutcome {
@@ -496,7 +496,7 @@ function test_a_missing_target_is_rebuilt(): test.TestOutcome {
   if !b.nodes[at].exists {
     return test.fail("bin still does not exist");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_equal_timestamps_are_up_to_date(): test.TestOutcome {
@@ -514,7 +514,7 @@ function test_equal_timestamps_are_up_to_date(): test.TestOutcome {
     return test.fail("a one-tick-older target rebuilt " + show(b2.plan.rebuilt)
       + ", want [b,c]");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -545,5 +545,5 @@ function main(): i32 {
   r = r.it("the two cycle detectors agree", test_the_two_cycle_detectors_agree);
   r = r.it("a missing target is rebuilt", test_a_missing_target_is_rebuilt);
   r = r.it("equal timestamps are up to date", test_equal_timestamps_are_up_to_date);
-  return r.finish();
+  r.finish()
 }

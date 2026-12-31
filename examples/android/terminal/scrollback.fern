@@ -23,7 +23,7 @@ const WRAPPED: i32 = 0x40000000;
 const FIRST_WORDS: i32 = 1024;
 
 pub function new(limit: i32): Scrollback {
-  return Scrollback { limit: if limit < 0 { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
+  Scrollback { limit: if limit < 0 { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 }
 }
 
 function zeros(n: i32): i32[] {
@@ -31,35 +31,35 @@ function zeros(n: i32): i32[] {
   for _ in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 function copy(own to: i32[], at: i32, src: [i32], from: i32, n: i32): i32[] {
   for k in 0..n {
     to = to.with(at + k, src[from + k]);
   }
-  return to;
+  to
 }
 
 // The place of line `i` in the ring of the lines. Line 0 is the oldest.
 function (s: Scrollback) slot(i: i32): i32 {
-  return (s.first + i) % s.limit;
+  (s.first + i) % s.limit
 }
 
 // The number of cells of line `i`.
 pub function (s: Scrollback) len(i: i32): i32 {
-  return s.size[s.slot(i)] & ~WRAPPED;
+  s.size[s.slot(i)] & ~WRAPPED
 }
 
 // Line `i` continues on the next line: it left the screen with a character
 // in its last cell, and the next character went to the row below.
 pub function (s: Scrollback) wrapped(i: i32): bool {
-  return (s.size[s.slot(i)] & WRAPPED) != 0;
+  (s.size[s.slot(i)] & WRAPPED) != 0
 }
 
 // The place in `cells` of the first word of line `i`.
 pub function (s: Scrollback) at(i: i32): i32 {
-  return s.start[s.slot(i)];
+  s.start[s.slot(i)]
 }
 
 // The number of words that the lines use.
@@ -68,7 +68,7 @@ function (s: Scrollback) used(): i32 {
   for i in 0..s.count {
     n += s.len(i) * cell.WORDS;
   }
-  return n;
+  n
 }
 
 function (own s: Scrollback) drop_oldest(): Scrollback {
@@ -79,7 +79,7 @@ function (own s: Scrollback) drop_oldest(): Scrollback {
   if s.count == 1 {
     return Scrollback { ...s, first: first, count: 0, head: 0, high: 0 };
   }
-  return Scrollback { ...s, first: first, count: s.count - 1, high: if s.high > 0 { s.high - 1 } else { 0 } };
+  Scrollback { ...s, first: first, count: s.count - 1, high: if s.high > 0 { s.high - 1 } else { 0 } }
 }
 
 // Removes the newest line. The caller reads the line before this call.
@@ -91,7 +91,7 @@ pub function (own s: Scrollback) drop_newest(): Scrollback {
   // The newest line can be the last line of the part at the end of the
   // array. Then all the lines are in one part again.
   let high = if s.high == s.count { 0 } else { s.high };
-  return Scrollback { ...s, count: s.count - 1, head: at, high: high };
+  Scrollback { ...s, count: s.count - 1, head: at, high: high }
 }
 
 // Moves the lines to a larger array that has room for `more` words, in
@@ -111,7 +111,7 @@ function (own s: Scrollback) grown(more: i32): Scrollback {
     start = start.with(s.slot(i), head);
     head += n;
   }
-  return Scrollback { ...s, cells: next, start: start, head: head, high: 0 };
+  Scrollback { ...s, cells: next, start: start, head: head, high: 0 }
 }
 
 // Makes room for `n` words in one range, and gives the place of the range.
@@ -129,14 +129,14 @@ function (own s: Scrollback) room(n: i32): Scrollback {
   if s.head + n <= s.at(0) {
     return s;
   }
-  return s.grown(n);
+  s.grown(n)
 }
 
 function put(own xs: i32[], i: i32, v: i32): i32[] {
   if i < xs.len() {
     return xs.with(i, v);
   }
-  return xs.append(v);
+  xs.append(v)
 }
 
 // Adds a line: `n` cells of `src` from the word `from`. The oldest line
@@ -152,15 +152,15 @@ pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: bo
   s = s.room(words);
   let slot = s.slot(s.count);
   let size = if wrapped { n | WRAPPED } else { n };
-  return Scrollback { ...s, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words };
+  Scrollback { ...s, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words }
 }
 
 // Removes each line, and gives the memory back.
 pub function (own s: Scrollback) cleared(): Scrollback {
-  return Scrollback { ...s, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
+  Scrollback { ...s, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 }
 }
 
 // Word `k` of cell `x` of line `i`.
 pub function (s: Scrollback) word(i: i32, x: i32, k: i32): i32 {
-  return s.cells[s.at(i) + x * cell.WORDS + k];
+  s.cells[s.at(i) + x * cell.WORDS + k]
 }

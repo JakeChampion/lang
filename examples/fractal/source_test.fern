@@ -8,56 +8,56 @@ import "./server";
 
 function test_highlight(): test.TestOutcome {
   let html = source.highlight("pub fip function write(own value: u32): u32 { return 42; }");
-  return test.assert_true(
+  test.assert_true(
     html.contains("<span class=\"k\">fip</span>") && html.contains("<span class=\"k\">own</span>")
       && html.contains("<span class=\"t\">u32</span>") && html.contains("<span class=\"n\">42</span>"),
-  );
+  )
 }
 
 function test_imports(): test.TestOutcome {
   let html = source.highlight("  import \"./fractal\" as tiles; // use the renderer");
-  return test.assert_true(
+  test.assert_true(
     html.starts_with("  ") && html.contains("href=\"/_src/fractal.fern\"")
       && html.contains("<span class=\"s\">&quot;./fractal&quot;</span></a>")
       && html.contains("<span class=\"k\">as</span> tiles;") && html.contains("<span class=\"c\">// use the renderer</span>")
       && source.highlight("import\t\"std/binary\";").contains("/internal/stdlib/std/binary.fern.md\""),
-  );
+  )
 }
 
 function test_import_targets(): test.TestOutcome {
-  return test.assert_true(
+  test.assert_true(
     source.import_href("././source.fern").unwrap_or("") == "/_src/source.fern"
       && source.import_href("std/http").unwrap_or("") == "https://github.com/JakeChampion/lang/blob/main/internal/stdlib/std/http.fern.md"
       && source.import_href("../../compiler/weave").unwrap_or("") == "https://github.com/JakeChampion/lang/blob/main/compiler/weave.fern"
       && source.import_href("std/option").unwrap_or("").ends_with("/std/option.fern.md")
       && source.import_href("./missing").is_none() && source.import_href("../../../etc/passwd").is_none(),
-  );
+  )
 }
 
 function test_fake_imports(): test.TestOutcome {
-  return test.assert_true(
+  test.assert_true(
     !source.highlight("// import \"./fractal\";").contains("<a ")
       && !source.highlight("let text: string = \"import ./fractal\";").contains("<a ")
       && !source.highlight("import \"./fractal").contains("<a ")
       && !source.highlight("important \"./fractal\";").contains("<a "),
-  );
+  )
 }
 
 function test_escape_html(): test.TestOutcome {
   let html = source.render("<title>&", "// </code></pre><script>alert('x')</script>\nlet text: string = \"<&>\";\n");
-  return test.assert_true(
+  test.assert_true(
     !html.contains("<script>alert(") && html.contains("&lt;script&gt;alert(") && html.contains("&lt;title&gt;&amp;")
       && html.contains("&lt;&amp;&gt;"),
-  );
+  )
 }
 
 function test_line_links(): test.TestOutcome {
   let html = source.render("fractal.fern", "// first\n\nlet count: i32 = 3;\n");
-  return test.assert_true(
+  test.assert_true(
     html.contains("id=\"L1\"") && html.contains("id=\"L2\"") && html.contains("id=\"L3\"")
       && html.contains("href=\"#L3\"") && !html.contains("id=\"L4\"")
       && html.contains("aria-current=\"page\">fractal.fern"),
-  );
+  )
 }
 
 function test_routes(): test.TestOutcome {
@@ -67,22 +67,22 @@ function test_routes(): test.TestOutcome {
   let file = routes.handle(http.request("GET", "/_src/fractal.fern"), platform.host());
   let missing = routes.handle(http.request("GET", "/_src/missing.fern"), platform.host());
   let redirect = routes.handle(http.request("GET", "/_src"), platform.host());
-  return test.assert_true(
+  test.assert_true(
     index.status == 200 && index.body_text_lossy().contains("Application source")
       && file.status == 200 && file.body_text_lossy().contains("<span class=\"k\">const</span>")
       && file.headers.get("Content-Type").unwrap_or("") == "text/html; charset=utf-8"
       && file.headers.get("Cache-Control").unwrap_or("") == "no-cache"
       && missing.status == 404 && redirect.headers.get("Location").unwrap_or("") == "/_src/",
-  );
+  )
 }
 
 function test_unknown_paths(): test.TestOutcome {
   let pages: source.Page[] = [];
-  return test.assert_true(
+  test.assert_true(
     source.serve(pages, "../server.fern").status == 404
       && source.serve(pages, "/etc/passwd").status == 404
       && source.serve(pages, "server.fern\x00").status == 404,
-  );
+  )
 }
 
 function test_request_errors(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_request_errors(): test.TestOutcome {
       return test.fail("malformed tile route did not return 400");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_version_and_cancel(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_version_and_cancel(): test.TestOutcome {
   if routes.handle(invalid_token, platform.host()).status != 400 {
     return test.fail("malformed cancellation headers were ignored");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -164,5 +164,5 @@ function main(): i32 {
   runner = runner.it("unknown and traversal paths", test_unknown_paths);
   runner = runner.it("typed request errors and HTTP 400", test_request_errors);
   runner = runner.it("renderer cache versions and cancellation", test_version_and_cancel);
-  return runner.finish();
+  runner.finish()
 }

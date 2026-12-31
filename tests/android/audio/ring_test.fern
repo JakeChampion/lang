@@ -21,7 +21,7 @@ function expected(at: i32): i32[] {
   if at == 22050 {
     return [100, 100];
   }
-  return [200, 200];
+  [200, 200]
 }
 
 // The device takes 1000 frames, and `heard` counts those with sound. A
@@ -41,7 +41,7 @@ function take(heard: Cell[i32]): bool {
       heard.set(heard.get() + 1);
     }
   }
-  return correct;
+  correct
 }
 
 function plays_each_frame(): bool {
@@ -54,7 +54,7 @@ function plays_each_frame(): bool {
     }
   });
   m.close();
-  return report.started && report.line() == WANT && wrong.get() == 0 && heard.get() == 22052;
+  report.started && report.line() == WANT && wrong.get() == 0 && heard.get() == 22052
 }
 
 // A device that takes no sample: the player reports it and does not wait
@@ -64,12 +64,12 @@ function reports_a_stalled_device(): bool {
   let waits = cell_new(0);
   let report = ring.play(m, (): () => waits.set(waits.get() + 1));
   m.close();
-  return report.line() == "wrote 44100 samples, 4 before the flush, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
+  report.line() == "wrote 44100 samples, 4 before the flush, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300
 }
 
 function reports_a_stream_that_did_not_open(): bool {
   let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): () => {});
-  return !report.started && report.wrote == 0;
+  !report.started && report.wrote == 0
 }
 
 pub function main(): i32 {
@@ -82,5 +82,5 @@ pub function main(): i32 {
   if !reports_a_stream_that_did_not_open() {
     return 3;
   }
-  return 0;
+  0
 }

@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -30,7 +30,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_main_looper: id_get_main_looper, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_main_looper: id_get_main_looper, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -44,7 +44,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // android.content.Context.getMainLooper()Landroid/os/Looper;
@@ -53,7 +53,7 @@ pub function (c: ContextClass) get_main_looper(e: jni.Env, self: Context): Resul
   let got = jni.invoke(e, 0, self.ref, c.id_get_main_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -65,22 +65,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.location.LocationManager.
 pub struct LocationManager { ref: usize }
 
 pub function (x: LocationManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: LocationManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: LocationManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.location.LocationManager and the IDs of its members.
@@ -97,7 +97,7 @@ pub function location_manager_class(e: jni.Env): Result[LocationManagerClass, jn
   jni.check_lookup(e, held)?;
   let id_request_location_updates = jni.get_method_id(e, class, "requestLocationUpdates", "(Ljava/lang/String;JFLandroid/location/LocationListener;Landroid/os/Looper;)V");
   jni.check_lookup(e, held)?;
-  return Ok(LocationManagerClass { class: held, id_get_last_known_location: id_get_last_known_location, id_remove_updates: id_remove_updates, id_request_location_updates: id_request_location_updates });
+  Ok(LocationManagerClass { class: held, id_get_last_known_location: id_get_last_known_location, id_remove_updates: id_remove_updates, id_request_location_updates: id_request_location_updates })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -114,7 +114,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
   let got = jni.invoke(e, 0, self.ref, c.id_get_last_known_location, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Location { ref: got });
+  Ok(Location { ref: got })
 }
 
 // android.location.LocationManager.removeUpdates(Landroid/location/LocationListener;)V
@@ -124,7 +124,7 @@ pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: Location
   jni.invoke(e, 9, self.ref, c.id_remove_updates, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.location.LocationManager.requestLocationUpdates(Ljava/lang/String;JFLandroid/location/LocationListener;Landroid/os/Looper;)V
@@ -140,22 +140,22 @@ pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self
   jni.invoke(e, 9, self.ref, c.id_request_location_updates, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.location.LocationListener.
 pub struct LocationListener { ref: usize }
 
 pub function (x: LocationListener) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: LocationListener) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: LocationListener) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.location.LocationListener and the IDs of its members.
@@ -165,7 +165,7 @@ pub struct LocationListenerClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function location_listener_class(e: jni.Env): Result[LocationListenerClass, jni.JavaError] {
   let held = jni.global_class(e, "android/location/LocationListener")?;
-  return Ok(LocationListenerClass { class: held });
+  Ok(LocationListenerClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -177,15 +177,15 @@ pub function (c: LocationListenerClass) release(e: jni.Env): () {
 pub struct Location { ref: usize }
 
 pub function (x: Location) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Location) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Location) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.location.Location and the IDs of its members.
@@ -210,7 +210,7 @@ pub function location_class(e: jni.Env): Result[LocationClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_time = jni.get_method_id(e, class, "getTime", "()J");
   jni.check_lookup(e, held)?;
-  return Ok(LocationClass { class: held, id_get_accuracy: id_get_accuracy, id_get_altitude: id_get_altitude, id_get_bearing: id_get_bearing, id_get_latitude: id_get_latitude, id_get_longitude: id_get_longitude, id_get_speed: id_get_speed, id_get_time: id_get_time });
+  Ok(LocationClass { class: held, id_get_accuracy: id_get_accuracy, id_get_altitude: id_get_altitude, id_get_bearing: id_get_bearing, id_get_latitude: id_get_latitude, id_get_longitude: id_get_longitude, id_get_speed: id_get_speed, id_get_time: id_get_time })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -224,7 +224,7 @@ pub function (c: LocationClass) get_accuracy(e: jni.Env, self: Location): Result
   let got = jni.call_float_method_a(e, self.ref, c.id_get_accuracy, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getAltitude()D
@@ -233,7 +233,7 @@ pub function (c: LocationClass) get_altitude(e: jni.Env, self: Location): Result
   let got = jni.call_double_method_a(e, self.ref, c.id_get_altitude, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getBearing()F
@@ -242,7 +242,7 @@ pub function (c: LocationClass) get_bearing(e: jni.Env, self: Location): Result[
   let got = jni.call_float_method_a(e, self.ref, c.id_get_bearing, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getLatitude()D
@@ -251,7 +251,7 @@ pub function (c: LocationClass) get_latitude(e: jni.Env, self: Location): Result
   let got = jni.call_double_method_a(e, self.ref, c.id_get_latitude, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getLongitude()D
@@ -260,7 +260,7 @@ pub function (c: LocationClass) get_longitude(e: jni.Env, self: Location): Resul
   let got = jni.call_double_method_a(e, self.ref, c.id_get_longitude, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getSpeed()F
@@ -269,7 +269,7 @@ pub function (c: LocationClass) get_speed(e: jni.Env, self: Location): Result[f3
   let got = jni.call_float_method_a(e, self.ref, c.id_get_speed, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // android.location.Location.getTime()J
@@ -278,22 +278,22 @@ pub function (c: LocationClass) get_time(e: jni.Env, self: Location): Result[i64
   let got = jni.invoke(e, 6, self.ref, c.id_get_time, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -306,7 +306,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -320,22 +320,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -348,7 +348,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -365,7 +365,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -378,7 +378,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -398,7 +398,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let class = deleted_on_error(e, class_class(e), made)?;
   made = made.append(class.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
-  return Ok(Classes { context: context, location_manager: location_manager, location_listener: location_listener, location: location, class: class, class_loader: class_loader });
+  Ok(Classes { context: context, location_manager: location_manager, location_listener: location_listener, location: location, class: class, class_loader: class_loader })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

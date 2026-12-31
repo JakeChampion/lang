@@ -61,7 +61,7 @@ static int value(ucs4_t uc, int want) {
 static void ranges(const char *name, const char *what, int want) {
   int n = 0;
   printf("\n// The code points %s, as pairs of the first and the last of each\n// range.\n", what);
-  printf("pub function %s(): i32[] {\n  return [", name);
+  printf("pub function %s(): i32[] {\n  [", name);
   for (int cp = 0; cp < TOP; cp++) {
     if (value((ucs4_t)cp, want) != want) {
       continue;
@@ -74,7 +74,7 @@ static void ranges(const char *name, const char *what, int want) {
     n += 2;
     cp = hi;
   }
-  printf("\n  ];\n}\n");
+  printf("\n  ]\n}\n");
 }
 
 /* The Unicode version in the first lines of a generated table. */

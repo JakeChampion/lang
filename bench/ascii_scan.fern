@@ -9,7 +9,7 @@ function body(): string {
   for _ in 0..6 {
     s = s + s;
   }
-  return s;
+  s
 }
 
 function main(): i32 {
@@ -20,5 +20,5 @@ function main(): i32 {
       acc += 1;
     }
   }
-  return acc % 97;
+  acc % 97
 }

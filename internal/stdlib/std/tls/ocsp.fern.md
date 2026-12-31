@@ -53,7 +53,7 @@ pub enum OcspError {
 }
 
 pub function (e: OcspError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for OcspError {}
@@ -153,7 +153,7 @@ function __parts(b: [u8], e: der.Element, tag: i32, what: string): Result[der.El
   if e.tag != tag {
     return Err(Malformed(what));
   }
-  return __d(der.children(b, e));
+  __d(der.children(b, e))
 }
 
 // The one element inside an EXPLICIT tag.
@@ -162,7 +162,7 @@ function __explicit(b: [u8], e: der.Element, what: string): Result[der.Element, 
   if inner.next != e.to {
     return Err(Malformed(what));
   }
-  return Ok(inner);
+  Ok(inner)
 }
 
 // The ResponderID: the raw Name for byName, or the SHA-1 hash of the key for byKey.
@@ -198,7 +198,7 @@ pub function check(response: [u8], cert: x509.Certificate, issuer: x509.Certific
   if now.sec > until {
     return Err(Expired);
   }
-  return Ok(single.status);
+  Ok(single.status)
 }
 
 // check, and also an error for the statuses Revoked and Unknown.
@@ -235,7 +235,7 @@ pub function issuer_of(leaf: x509.Certificate, chain: u8[][], roots: verify.Root
       return Some(c);
     }
   }
-  return None;
+  None
 }
 
 function __basic(response: [u8]): Result[Basic, OcspError] {
@@ -251,7 +251,7 @@ function __basic(response: [u8]): Result[Basic, OcspError] {
   if parts.len() != 2 || parts[1].tag != der.context(0, true) {
     return Err(Malformed("responseBytes"));
   }
-  return __basic_body(__response_bytes(response, parts[1])?);
+  __basic_body(__response_bytes(response, parts[1])?)
 }
 
 // The DER BasicOCSPResponse inside the [0] responseBytes of an OCSPResponse.
@@ -264,7 +264,7 @@ function __response_bytes(response: [u8], e: der.Element): Result[u8[], OcspErro
   if kind != BASIC {
     return Err(NotBasic(kind));
   }
-  return Ok(der.bytes(response, rb[1]));
+  Ok(der.bytes(response, rb[1]))
 }
 
 function __basic_body(body: u8[]): Result[Basic, OcspError] {
@@ -280,7 +280,7 @@ function __basic_body(body: u8[]): Result[Basic, OcspError] {
     certs = __certs(body, parts[3])?;
   }
   let data = __response_data(body, parts[0])?;
-  return Ok(Basic { ...data, algorithm: algorithm, signature: signature, certs: certs });
+  Ok(Basic { ...data, algorithm: algorithm, signature: signature, certs: certs })
 }
 
 function __signature(body: [u8], e: der.Element): Result[u8[], OcspError] {
@@ -288,7 +288,7 @@ function __signature(body: [u8], e: der.Element): Result[u8[], OcspError] {
   if sig.unused != 0 {
     return Err(Malformed("signature"));
   }
-  return Ok(sig.bytes);
+  Ok(sig.bytes)
 }
 
 function __certs(body: [u8], e: der.Element): Result[x509.Certificate[], OcspError] {
@@ -299,7 +299,7 @@ function __certs(body: [u8], e: der.Element): Result[x509.Certificate[], OcspErr
   for c in __parts(body, __explicit(body, e, "certs")?, der.SEQUENCE, "certs")? {
     certs = certs.append(__x(x509.parse(der.whole(body, c)))?);
   }
-  return Ok(certs);
+  Ok(certs)
 }
 
 // The ResponseData of a BasicOCSPResponse, with no signature and no certificates.
@@ -314,7 +314,7 @@ function __response_data(body: u8[], e: der.Element): Result[Basic, OcspError] {
   if data.len() > at + 4 || data.len() == at + 4 && data[at + 3].tag != der.context(1, true) {
     return Err(Malformed("ResponseData"));
   }
-  return Ok(Basic { tbs: der.whole(body, e), responder: responder, singles: singles, body: body, algorithm: x509.Ed25519, signature: [], certs: [] });
+  Ok(Basic { tbs: der.whole(body, e), responder: responder, singles: singles, body: body, algorithm: x509.Ed25519, signature: [], certs: [] })
 }
 
 // The count of elements before the ResponderID: 1 with the version v1, else 0.
@@ -325,7 +325,7 @@ function __version(body: [u8], data: der.Element[]): Result[i32, OcspError] {
   if __d(der.small(body, __explicit(body, data[0], "version")?))? != 0 {
     return Err(Malformed("version"));
   }
-  return Ok(1);
+  Ok(1)
 }
 
 function __responder(b: [u8], e: der.Element): Result[Responder, OcspError] {
@@ -343,7 +343,7 @@ function __responder(b: [u8], e: der.Element): Result[Responder, OcspError] {
     }
     return Ok(Responder { by_name: false, id: der.bytes(b, hash) });
   }
-  return Err(Malformed("ResponderID"));
+  Err(Malformed("ResponderID"))
 }
 
 // The certificate whose key signed the response: the issuer, or a delegated
@@ -357,14 +357,14 @@ function __signer(basic: Basic, issuer: x509.Certificate, now: i64): Result[x509
       return Ok(c);
     }
   }
-  return Err(UnauthorizedResponder);
+  Err(UnauthorizedResponder)
 }
 
 function __names(r: Responder, c: x509.Certificate): Result[bool, OcspError] {
   if r.by_name {
     return Ok(__same(r.id, c.subject.raw));
   }
-  return Ok(__same(r.id, crypto.sha1(__key_bits(c)?)));
+  Ok(__same(r.id, crypto.sha1(__key_bits(c)?)))
 }
 
 function __delegated(c: x509.Certificate, issuer: x509.Certificate, now: i64): bool {
@@ -377,7 +377,7 @@ function __delegated(c: x509.Certificate, issuer: x509.Certificate, now: i64): b
   if c.key_usage >= 0 && (c.key_usage & x509.KU_DIGITAL_SIGNATURE) == 0 {
     return false;
   }
-  return verify.signature_ok(issuer.key, c.algorithm, c.tbs, c.signature).unwrap_or(false);
+  verify.signature_ok(issuer.key, c.algorithm, c.tbs, c.signature).unwrap_or(false)
 }
 
 // The subjectPublicKey bits of a certificate: what a key hash hashes.
@@ -386,7 +386,7 @@ function __key_bits(c: x509.Certificate): Result[u8[], OcspError] {
   if parts.len() != 2 {
     return Err(Malformed("SubjectPublicKeyInfo"));
   }
-  return Ok(__d(der.bit_string(c.spki, parts[1]))?.bytes);
+  Ok(__d(der.bit_string(c.spki, parts[1]))?.bytes)
 }
 
 function __single_for(basic: Basic, cert: x509.Certificate, issuer: x509.Certificate): Result[Single, OcspError] {
@@ -400,7 +400,7 @@ function __single_for(basic: Basic, cert: x509.Certificate, issuer: x509.Certifi
       return __single(b, parts);
     }
   }
-  return Err(NoResponse);
+  Err(NoResponse)
 }
 
 function __identifies(b: [u8], e: der.Element, cert: x509.Certificate, issuer: x509.Certificate): Result[bool, OcspError] {
@@ -411,7 +411,7 @@ function __identifies(b: [u8], e: der.Element, cert: x509.Certificate, issuer: x
   }
   let name_hash = __hash(oid, cert.issuer.raw)?;
   let key_hash = __hash(oid, __key_bits(issuer)?)?;
-  return Ok(__same(der.bytes(b, id[1]), name_hash) && __same(der.bytes(b, id[2]), key_hash));
+  Ok(__same(der.bytes(b, id[1]), name_hash) && __same(der.bytes(b, id[2]), key_hash))
 }
 
 function __cert_id(b: [u8], e: der.Element): Result[der.Element[], OcspError] {
@@ -419,7 +419,7 @@ function __cert_id(b: [u8], e: der.Element): Result[der.Element[], OcspError] {
   if id.len() != 4 || id[1].tag != der.OCTET_STRING || id[2].tag != der.OCTET_STRING || id[3].tag != der.INTEGER {
     return Err(Malformed("CertID"));
   }
-  return Ok(id);
+  Ok(id)
 }
 
 function __hash_oid(b: [u8], e: der.Element): Result[string, OcspError] {
@@ -427,7 +427,7 @@ function __hash_oid(b: [u8], e: der.Element): Result[string, OcspError] {
   if alg.len() == 0 || alg.len() > 2 {
     return Err(Malformed("CertID hashAlgorithm"));
   }
-  return __d(der.oid(b, alg[0]));
+  __d(der.oid(b, alg[0]))
 }
 
 function __hash(oid: string, data: [u8]): Result[u8[], OcspError] {
@@ -443,7 +443,7 @@ function __hash(oid: string, data: [u8]): Result[u8[], OcspError] {
   if oid == "2.16.840.1.101.3.4.2.3" {
     return Ok(crypto.sha512(data));
   }
-  return Err(UnsupportedHash(oid));
+  Err(UnsupportedHash(oid))
 }
 
 function __single(b: [u8], parts: der.Element[]): Result[Single, OcspError] {
@@ -455,7 +455,7 @@ function __single(b: [u8], parts: der.Element[]): Result[Single, OcspError] {
   if parts.len() > 3 && parts[3].tag == der.context(0, true) {
     single = Single { ...single, next_update: __next_update(b, parts[3])?, has_next: true };
   }
-  return __single_end(parts, single);
+  __single_end(parts, single)
 }
 
 // Only singleExtensions can follow nextUpdate, and nextUpdate is not before thisUpdate.
@@ -467,7 +467,7 @@ function __single_end(parts: der.Element[], single: Single): Result[Single, Ocsp
   if parts.len() > at + 1 || parts.len() == at + 1 && parts[at].tag != der.context(1, true) || single.has_next && single.next_update < single.this_update {
     return Err(Malformed("SingleResponse"));
   }
-  return Ok(single);
+  Ok(single)
 }
 
 function __next_update(b: [u8], e: der.Element): Result[i64, OcspError] {
@@ -475,7 +475,7 @@ function __next_update(b: [u8], e: der.Element): Result[i64, OcspError] {
   if next.tag != der.GENERALIZED_TIME {
     return Err(Malformed("nextUpdate"));
   }
-  return __d(der.time(b, next));
+  __d(der.time(b, next))
 }
 
 function __status(b: [u8], e: der.Element): Result[Status, OcspError] {
@@ -491,7 +491,7 @@ function __status(b: [u8], e: der.Element): Result[Status, OcspError] {
   if e.tag == der.context(2, false) {
     return Ok(Unknown);
   }
-  return Err(Malformed("CertStatus"));
+  Err(Malformed("CertStatus"))
 }
 
 function __revoked(b: [u8], e: der.Element): Result[Status, OcspError] {
@@ -499,7 +499,7 @@ function __revoked(b: [u8], e: der.Element): Result[Status, OcspError] {
   if info.len() == 0 || info.len() > 2 || info[0].tag != der.GENERALIZED_TIME {
     return Err(Malformed("RevokedInfo"));
   }
-  return Ok(Revoked(__d(der.time(b, info[0]))?));
+  Ok(Revoked(__d(der.time(b, info[0]))?))
 }
 
 function __has(v: string[], x: string): bool {
@@ -508,7 +508,7 @@ function __has(v: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __same(a: [u8], b: [u8]): bool {
@@ -522,6 +522,6 @@ function __same(a: [u8], b: [u8]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```

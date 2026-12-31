@@ -10,7 +10,7 @@ import "./request";
 pub enum OriginError { Base, Hosts, Status(i32), Location, Downgrade, Redirects, Fetch(fetch.FetchError) }
 
 pub function (e: OriginError) message(): string {
-  return match e {
+  match e {
     Base => "the origin base is not an https URL with a path that ends in /",
     Hosts => "an allow-list entry is not a host, a host:port or a *.domain",
     Status(code) => "the origin answered " + code.to_string(),
@@ -18,7 +18,7 @@ pub function (e: OriginError) message(): string {
     Downgrade => "a redirect leaves https",
     Redirects => "the origin redirects more times than the limit",
     Fetch(f) => f.message(),
-  };
+  }
 }
 
 // `timeouts.total` bounds the whole fetch, redirects included.
@@ -33,7 +33,7 @@ pub function default_bounds(): Bounds {
   let timeouts = fetch.Timeouts {
     connect: time.duration_seconds(5i64), inactivity: time.duration_seconds(10i64), total: time.duration_seconds(20i64),
   };
-  return Bounds { redirects: 3, timeouts: timeouts, input_bytes: 50 * 1024 * 1024 };
+  Bounds { redirects: 3, timeouts: timeouts, input_bytes: 50 * 1024 * 1024 }
 }
 
 // The base has no user, query or fragment, so the fetched URL is the base and
@@ -51,7 +51,7 @@ function check_base(base: string): Result[(), OriginError] {
   if !u.path.starts_with("/") || !u.path.ends_with("/") || url.remove_dot_segments(u.path) != u.path {
     return Err(OriginError.Base);
   }
-  return Ok(());
+  Ok(())
 }
 
 // An origin with no proxy, so the address checks apply to the origin itself.
@@ -61,20 +61,20 @@ pub function origin(base: string, hosts: string[], bounds: Bounds): Result[Origi
     return Err(OriginError.Hosts);
   };
   let policy = fetch.Policy { ...fetch.public_policy_via(fetch.proxies("", "", "")), allow: Some(allow) };
-  return Ok(Origin { base: base, policy: policy, bounds: bounds });
+  Ok(Origin { base: base, policy: policy, bounds: bounds })
 }
 
 // An origin whose certificates chain to `roots` in place of the system roots.
 pub function (o: Origin) trusting(roots: verify.Roots): Origin {
-  return Origin { ...o, policy: fetch.Policy { ...o.policy, roots: Some(roots) } };
+  Origin { ...o, policy: fetch.Policy { ...o.policy, roots: Some(roots) } }
 }
 
 pub function (o: Origin) url_of(r: request.Request): string {
-  return o.base + r.source;
+  o.base + r.source
 }
 
 function redirect(status: i32): bool {
-  return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+  status == 301 || status == 302 || status == 303 || status == 307 || status == 308
 }
 
 // The hop after a redirect from `from`. The next URL must stay on https, and
@@ -92,7 +92,7 @@ function next_hop(from: string, resp: HttpResponse): Result[string, OriginError]
   if u.scheme.to_ascii_lower() != "https" {
     return Err(OriginError.Downgrade);
   }
-  return Ok(next);
+  Ok(next)
 }
 
 // The request of one hop. Its total bound is the time that is left of the
@@ -104,7 +104,7 @@ function hop_request[T: fetch.Transport](tr: T, b: Bounds, target: string, start
   }
   let timeouts = fetch.Timeouts { ...b.timeouts, total: time.duration_nanos(left) };
   let limits = http.HttpLimits { ...http.limits(), body: b.input_bytes };
-  return Ok(fetch.get(target).with_redirects(0).with_timeouts(timeouts).with_limits(limits));
+  Ok(fetch.get(target).with_redirects(0).with_timeouts(timeouts).with_limits(limits))
 }
 
 // The source of a signed request. Each hop is a separate send, so this

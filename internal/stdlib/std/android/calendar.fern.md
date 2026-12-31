@@ -64,7 +64,7 @@ pub struct Event { title: string, place: string, begin: i64, end: i64, all_day: 
 
 // The app can read the calendar.
 pub function allowed(ctx: usize): bool {
-  return android.has_permission(ctx, PERMISSION);
+  android.has_permission(ctx, PERMISSION)
 }
 
 // Shows the dialog of the permission. The answer comes with the next
@@ -78,7 +78,7 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
   while out.len() < MOST && c.cursor.move_to_next(e, cursor)? {
     out = out.append(Event { title: c.cursor.get_string(e, cursor, 0)?, place: c.cursor.get_string(e, cursor, 1)?, begin: c.cursor.get_long(e, cursor, 2)?, end: c.cursor.get_long(e, cursor, 3)?, all_day: c.cursor.get_long(e, cursor, 4)? != 0i64 });
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): Result[Option[Event[]], jni.JavaError] {
@@ -95,7 +95,7 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize, from: i64, to: i64): 
   }
   let found = rows(e, c, cursor);
   c.cursor.close(e, cursor)?;
-  return Ok(Some(found?));
+  Ok(Some(found?))
 }
 
 // The events that occur between the times `from` and `to`.
@@ -112,6 +112,6 @@ pub function events(ctx: usize, from: i64, to: i64): Option[Event[]] {
     return None;
   };
   defer c.release(e);
-  return read(e, c, ctx, from, to).unwrap_or(None);
+  read(e, c, ctx, from, to).unwrap_or(None)
 }
 ```

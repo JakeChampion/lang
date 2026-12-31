@@ -32,7 +32,7 @@ func TestParseFullRangeSlice(t *testing.T) {
 }
 
 func TestFullRangeSliceRoundTrips(t *testing.T) {
-	src := "function main(): i32 {\n  let a: i32[] = [1, 2];\n  let s: [i32] = a[:];\n  return s.len();\n}\n"
+	src := "function main(): i32 {\n  let a: i32[] = [1, 2];\n  let s: [i32] = a[:];\n  s.len()\n}\n"
 	prog, err := Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)

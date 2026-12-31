@@ -1,14 +1,14 @@
 function weigh7(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32): i32 {
-  return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7;
+  a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7
 }
 
 function weigh9(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32): i32 {
-  return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9;
+  a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9
 }
 
 function weigh12(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i32, j: i32, k: i32, l: i32): i32 {
-  return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6
-    + g * 7 + h * 8 + i * 9 + j * 10 + k * 11 + l * 12;
+  a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6
+    + g * 7 + h * 8 + i * 9 + j * 10 + k * 11 + l * 12
 }
 
 function main(): i32 {
@@ -25,5 +25,5 @@ function main(): i32 {
   if twelve != 1014 {
     return 3;
   }
-  return 0;
+  0
 }

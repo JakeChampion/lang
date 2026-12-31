@@ -10,7 +10,7 @@ pub struct Read { value: u64, next: i64 }
 pub struct Packed { bytes: u8[], bits: i64 }
 
 function mask(width: i32): u64 {
-  return (1u64 << width as u64) - 1u64;
+  (1u64 << width as u64) - 1u64
 }
 
 pub function read(input: [u8], position: i64, width: i32, extent: i64): Result[Read, BitError] {
@@ -33,7 +33,7 @@ pub function read(input: [u8], position: i64, width: i32, extent: i64): Result[R
   for i in 0..count {
     value |= input[first + i] as u64 << (i * 8) as u64;
   }
-  return Ok(Read { value: value >> shift as u64 & mask(width), next: position + width as i64 });
+  Ok(Read { value: value >> shift as u64 & mask(width), next: position + width as i64 })
 }
 
 pub function align(input: [u8], position: i64, extent: i64): Result[i64, BitError] {
@@ -43,7 +43,7 @@ pub function align(input: [u8], position: i64, extent: i64): Result[i64, BitErro
   if padding.value != 0u64 {
     return Err(BitError.Padding);
   }
-  return Ok(padding.next);
+  Ok(padding.next)
 }
 
 function admit(fields: [Field], max_bytes: i32, cancelled: () => bool): Result[i64, BitError] {
@@ -66,7 +66,7 @@ function admit(fields: [Field], max_bytes: i32, cancelled: () => bool): Result[i
       return Err(BitError.Limit);
     }
   }
-  return Ok(bits);
+  Ok(bits)
 }
 
 function store(field: Field, position: i64, own output: u8[]): u8[] {
@@ -81,7 +81,7 @@ function store(field: Field, position: i64, own output: u8[]): u8[] {
     consumed += take;
     at += take as i64;
   }
-  return output;
+  output
 }
 
 pub function pack(fields: [Field], max_bytes: i32, cancelled: () => bool): Result[Packed, BitError] {
@@ -101,5 +101,5 @@ pub function pack(fields: [Field], max_bytes: i32, cancelled: () => bool): Resul
   if cancelled() {
     return Err(BitError.Cancelled);
   }
-  return Ok(Packed { bytes: output, bits: total });
+  Ok(Packed { bytes: output, bits: total })
 }

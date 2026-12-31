@@ -165,5 +165,5 @@ function __fern_tcp_socket_ctl(fd: i32, op: i32, arg: i32): i32 {
   if op == 4 {
     return __syscall3(48, fd as i64, arg as i64, 0) as i32;
   }
-  return -22;
+  -22
 }

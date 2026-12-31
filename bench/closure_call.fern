@@ -3,7 +3,7 @@ function apply_n(f: (i32) => i32, n: i32): i64 {
   for i in 0..n {
     total += f(i) as i64;
   }
-  return total;
+  total
 }
 
 function main(): i32 {
@@ -13,5 +13,5 @@ function main(): i32 {
     let bias = r;
     total += apply_n((x: i32) => x + bias, 400);
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

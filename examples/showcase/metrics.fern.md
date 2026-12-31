@@ -117,10 +117,10 @@ Handler time ends when a handler returns a response. It does not include the lif
 ```fern
 <<Record HTTP requests>>=
 pub function state(canvases: mosaic.State, games: rally.State, fractals: fractal.Stats, arena: gather.State, voxels: blockyard.State, studios: studio.State, lab_state: labs.State): State {
-  return State {
+  State {
     instance: fractals.instance, started: clock.unix_nanos(), requests: cell_new(0 as i64), client_errors: cell_new(0 as i64), server_errors: cell_new(0 as i64),
     recent: cell_new([] as Request[]), sampled: cell_new(0 as i64), ticks: cell_new(None as Option[i64]), memory: cell_new(None as Option[Memory]), canvases: canvases, games: games, fractal: fractals, arena: arena, voxels: voxels, studios: studios, labs: lab_state,
-  };
+  }
 }
 
 pub function record(state: State, req: HttpRequest, response: HttpResponse, started: i64): () {
@@ -158,7 +158,7 @@ pub function status_number(status: string, name: string, multiplier: i64): Optio
       return Some(value * multiplier);
     }
   }
-  return None;
+  None
 }
 
 // Linux exports user and system CPU time in USER_HZ units of 100 ticks/second.
@@ -173,7 +173,7 @@ pub function cpu_ticks(stat: string): Option[i64] {
   if user < 0 || system < 0 || user > 9223372036854775807 - system {
     return None;
   }
-  return Some(user + system);
+  Some(user + system)
 }
 ```
 
@@ -191,7 +191,7 @@ function file_number(primary: string, fallback: string): Option[i64] {
   if value < 0 || value > 1152921504606846976 {
     return None;
   }
-  return Some(value);
+  Some(value)
 }
 
 function measure(state: State): Memory {
@@ -220,7 +220,7 @@ function measure(state: State): Memory {
   state.ticks.set(ticks);
   state.sampled.set(now);
   state.memory.set(Some(memory));
-  return memory;
+  memory
 }
 ```
 
@@ -244,13 +244,13 @@ pub function snapshot(state: State): Snapshot {
     units += project.factory.consumed;
     refined += project.factory.refined;
   }
-  return Snapshot {
+  Snapshot {
     studio_connections: state.studios.live.listeners.get().len(), studio_projects: state.studios.projects.get().len(), factory_units: units, factory_refined: refined,
     instance: state.instance, at_ms: clock.unix_millis(), uptime_ms: (clock.unix_nanos() - state.started) / 1000000,
     requests: state.requests.get(), client_errors: state.client_errors.get(), server_errors: state.server_errors.get(),
     allocations_total: __heap_alloc_count(), arena_bytes: __heap_bump_bytes(), memory: measure(state), recent: state.recent.get(),
     arena_players: state.arena.count.get(), voxel_players: blockyard.participants(state.voxels), voxel_blocks: blockyard.edited_blocks(state.voxels), game_rooms: state.games.rooms.get().len(), canvas_rooms: state.canvases.rooms.get().len(), strokes: strokes, websocket_messages: state.labs.inputs.get() + state.studios.inputs.get() + state.games.messages.get() + state.arena.inputs.get() + blockyard.inputs(state.voxels), websocket_connections: peers, rendered_tiles: state.fractal.tiles.get(), active_renders: state.fractal.active.get(),
-  };
+  }
 }
 ```
 
@@ -262,7 +262,7 @@ The Prometheus endpoint exposes gauges only when measurements exist. Counters re
 ```fern
 <<Stream and export>>=
 pub function events(state: State): HttpResponse {
-  return sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
+  sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
     if index > 0 {
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1000))));
     }
@@ -270,15 +270,15 @@ pub function events(state: State): HttpResponse {
       return None;
     }
     let value = snapshot(state);
-    return Some(sse.event(value.to_json()).with_name("metrics").with_id(value.at_ms.to_string()).with_retry(time.duration_millis(1500)));
-  }).with_header("X-Accel-Buffering", "no");
+    Some(sse.event(value.to_json()).with_name("metrics").with_id(value.at_ms.to_string()).with_retry(time.duration_millis(1500)))
+  }).with_header("X-Accel-Buffering", "no")
 }
 
 function gauge(name: string, help: string, value: Option[i64]): string {
   let Some(number) = value else {
     return "";
   };
-  return f"# HELP {name} {help}\n# TYPE {name} gauge\n{name} {number}\n";
+  f"# HELP {name} {help}\n# TYPE {name} gauge\n{name} {number}\n"
 }
 
 pub function prometheus(state: State): HttpResponse {
@@ -297,7 +297,7 @@ pub function prometheus(state: State): HttpResponse {
     + gauge("fern_studio_projects", "Loaded shared studio projects", Some(value.studio_projects as i64))
     + gauge("fern_factory_delivered_units", "Ore-equivalent units delivered in current factory states", Some(value.factory_units))
     + gauge("fern_factory_refined_ingots", "Ingots produced in current factory states", Some(value.factory_refined));
-  return http.text(200, text).with_content_type("text/plain; version=0.0.4; charset=utf-8").with_header("Cache-Control", "no-store");
+  http.text(200, text).with_content_type("text/plain; version=0.0.4; charset=utf-8").with_header("Cache-Control", "no-store")
 }
 ```
 

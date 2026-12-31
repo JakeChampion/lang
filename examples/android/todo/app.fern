@@ -21,5 +21,5 @@ function app_main(ctx: usize): usize {
     texts = texts.append(it.text);
   }
   log.info("todo: closed with " + last.items.len().to_string() + " items, " + todo.left(last).to_string() + " left: " + texts.join(" | "));
-  return 0 as usize;
+  0 as usize
 }

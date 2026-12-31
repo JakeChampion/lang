@@ -46,7 +46,7 @@ pub function encode(kind: i32, from: i64, body: [u8]): u8[] {
   for b in body {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // The datagram `data` goes over the TCP connection of a Wi-Fi Direct group: a
@@ -57,7 +57,7 @@ pub function carries(data: [u8]): bool {
     return false;
   }
   let kind = data[1] as i32;
-  return kind == HANDSHAKE || kind == CONTROL || kind == IDENTITY;
+  kind == HANDSHAKE || kind == CONTROL || kind == IDENTITY
 }
 
 // The packet in the first `n` bytes of `b`.
@@ -73,7 +73,7 @@ pub function decode(b: [u8], n: i32): Option[Packet] {
   for k in 10..n {
     body = body.append(b[k]);
   }
-  return Some(Packet { kind: b[1] as i32, from: from, body: body });
+  Some(Packet { kind: b[1] as i32, from: from, body: body })
 }
 
 pub enum Phase {
@@ -104,11 +104,11 @@ pub struct Link {
 }
 
 pub function new(me: i64): Link {
-  return Link { me: me, peer: 0i64, phase: Searching, hs: None, keys: None, last_in: [], last_out: [], resend_at: 0i64, pair_until: 0i64, sas: "" };
+  Link { me: me, peer: 0i64, phase: Searching, hs: None, keys: None, last_in: [], last_out: [], resend_at: 0i64, pair_until: 0i64, sas: "" }
 }
 
 pub function initiator(l: Link): bool {
-  return l.me < l.peer;
+  l.me < l.peer
 }
 
 // The roles of a phone. Of two phones, the one with the lower ID is the
@@ -130,7 +130,7 @@ pub function role_id(role: i32, random: i64): i64 {
   if role == ROLE_FOLLOW {
     return low | 1i64 << 62i64;
   }
-  return low | 1i64 << 61i64;
+  low | 1i64 << 61i64
 }
 
 // What a packet means to the app.
@@ -174,7 +174,7 @@ pub function pair(l: Link, peer: i64, now: i64, own random_key: u8[], random_non
   if first {
     out = encode(HANDSHAKE, l.me, secure.first(h));
   }
-  return (Link { ...l, peer: peer, phase: Pairing, hs: Some(h), last_out: out, resend_at: now + RESEND_MS, pair_until: now + PAIR_TIMEOUT_MS }, [out]);
+  (Link { ...l, peer: peer, phase: Pairing, hs: Some(h), last_out: out, resend_at: now + RESEND_MS, pair_until: now + PAIR_TIMEOUT_MS }, [out])
 }
 
 // The key exchange did not finish in PAIR_TIMEOUT_MS.
@@ -182,7 +182,7 @@ pub function expired(l: Link, now: i64): bool {
   if let Pairing = l.phase {
     return now >= l.pair_until;
   }
-  return false;
+  false
 }
 
 // The last handshake message again, when the peer has not answered it.
@@ -248,7 +248,7 @@ function handshake(l: Link, body: u8[], now: i64): Step {
     },
     None => {}
   }
-  return Step { link: l, out: [], heard: Nothing };
+  Step { link: l, out: [], heard: Nothing }
 }
 
 // The meaning of packet `p`, and the datagrams to send to the peer.
@@ -287,7 +287,7 @@ pub function heard(l: Link, p: Packet, now: i64): Step {
       _ => {}
     }
   }
-  return Step { link: l, out: [], heard: Nothing };
+  Step { link: l, out: [], heard: Nothing }
 }
 
 // The users confirmed the string: the channel of the session.
@@ -315,5 +315,5 @@ pub function close(own l: Link): Link {
     },
     None => {}
   }
-  return Link { ...l, phase: Closed, hs: None, keys: None };
+  Link { ...l, phase: Closed, hs: None, keys: None }
 }

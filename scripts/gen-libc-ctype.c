@@ -158,7 +158,7 @@ int main(void) {
   printf("// range.\n");
   printf("// fern-lint: allow cyclomatic-complexity\n");
   printf("pub function class_ranges(name: string): i32[] {\n");
-  printf("  return match name {\n");
+  printf("  match name {\n");
   for (size_t c = 0; c < sizeof classes / sizeof classes[0]; c++) {
     wctype_t t = wctype(classes[c]);
     if (t == 0) {
@@ -191,7 +191,7 @@ int main(void) {
     free(rs.v);
   }
   printf("    _ => [],\n");
-  printf("  };\n");
+  printf("  }\n");
   printf("}\n");
   printf("\n");
   for (int upper = 1; upper >= 0; upper--) {
@@ -203,9 +203,9 @@ int main(void) {
       printf("// The runs of towlower, in the form of upper_runs.\n");
     }
     printf("function %s_runs(): i32[] {\n", upper ? "upper" : "lower");
-    printf("  return [\n");
+    printf("  [\n");
     lines(&r, "    ");
-    printf("  ];\n");
+    printf("  ]\n");
     printf("}\n");
     printf("\n");
     free(r.v);
@@ -228,9 +228,9 @@ int main(void) {
   }
   printf("// Each code point that towupper or towlower changes or gives, in order.\n");
   printf("pub function case_points(): i32[] {\n");
-  printf("  return [\n");
+  printf("  [\n");
   lines(&uniq, "    ");
-  printf("  ];\n");
+  printf("  ]\n");
   printf("}\n");
   printf("\n");
   printf("// The result of a mapping from its runs, by a binary search.\n"
@@ -251,7 +251,7 @@ int main(void) {
          "      return cp + runs[k + 3];\n"
          "    }\n"
          "  }\n"
-         "  return cp;\n"
+         "  cp\n"
          "}\n"
          "\n");
   printf("// %s's towupper in %s.\n", owner, locale);
@@ -259,7 +259,7 @@ int main(void) {
          "  if cp < 128 {\n"
          "    return if cp >= 97 && cp <= 122 { cp - 32 } else { cp };\n"
          "  }\n"
-         "  return mapped(upper_runs(), cp);\n"
+         "  mapped(upper_runs(), cp)\n"
          "}\n"
          "\n");
   printf("// %s's towlower in %s.\n", owner, locale);
@@ -267,7 +267,7 @@ int main(void) {
          "  if cp < 128 {\n"
          "    return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };\n"
          "  }\n"
-         "  return mapped(lower_runs(), cp);\n"
+         "  mapped(lower_runs(), cp)\n"
          "}\n");
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("cannot write the module", "");

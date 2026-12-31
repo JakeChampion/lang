@@ -61,7 +61,7 @@ function took(ctx: usize, what: string): () {
 function app_main(ctx: usize): usize {
   took(ctx, "start");
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(own s: App, e: android.Event): App {
@@ -81,5 +81,5 @@ function step(own s: App, e: android.Event): App {
       android.finish(s.ctx);
     }
   }
-  return s;
+  s
 }

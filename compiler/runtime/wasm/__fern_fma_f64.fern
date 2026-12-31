@@ -28,5 +28,5 @@ function __fern_fma_f64(x: f64, y: f64, z: f64): f64 {
   }
   let k = d - 64;
   let top = if k < 64 { hi >> k as u64 } else { 0 as u64 };
-  return __fern_fma_sum(top, __fern_fma_shr(hi, lo, k), mz, 0 as u64, ez - 64, x, y, z);
+  __fern_fma_sum(top, __fern_fma_shr(hi, lo, k), mz, 0 as u64, ez - 64, x, y, z)
 }

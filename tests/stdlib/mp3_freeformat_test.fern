@@ -8,7 +8,7 @@ function independent(): test.TestOutcome {
       return test.fail(v.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packets(): test.TestOutcome {
@@ -17,7 +17,7 @@ function packets(): test.TestOutcome {
       return test.fail(v.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sources(): test.TestOutcome {
@@ -28,7 +28,7 @@ function sources(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function seeks(): test.TestOutcome {
@@ -40,7 +40,7 @@ function seeks(): test.TestOutcome {
       return test.fail(v.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -49,5 +49,5 @@ function main(): i32 {
   runner = runner.it("discovery, isolated packets, output tails, and reset", packets);
   runner = runner.it("one-byte and irregular sources with bounded steps", sources);
   runner = runner.it("memory and file seeks across every frame boundary", seeks);
-  return runner.finish();
+  runner.finish()
 }

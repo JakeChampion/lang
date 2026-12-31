@@ -24,7 +24,7 @@ function specific_configs(v: mp4_vectors.Vector): Result[(), string] {
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function reference(v: mp4_vectors.Vector): Result[(), string] {
@@ -46,7 +46,7 @@ function reference(v: mp4_vectors.Vector): Result[(), string] {
       return Err(v.name + " sample " + i.to_string() + ": actual " + value.samples[i].to_string() + ", expected " + sample.to_string());
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function complete(): test.TestOutcome {
@@ -55,7 +55,7 @@ function complete(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function specific_bytes(): test.TestOutcome {
@@ -64,7 +64,7 @@ function specific_bytes(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // An MP4 file has no checksum, so a flipped bit can give a valid index.
@@ -110,7 +110,7 @@ function mutations(): test.TestOutcome {
   if indexed == 0 {
     return test.fail("no mutated file gave an index");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -118,5 +118,5 @@ function main(): i32 {
   runner = runner.it("packet tables, track clocks, and trimmed PCM against FFmpeg", complete);
   runner = runner.it("AudioSpecificConfig bytes parse to the configuration of each sample description", specific_bytes);
   runner = runner.it("seeded bit mutations keep each packet in the file", mutations);
-  return runner.finish();
+  runner.finish()
 }

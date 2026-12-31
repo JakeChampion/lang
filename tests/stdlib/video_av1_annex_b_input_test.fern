@@ -7,24 +7,24 @@ import "std/test";
 import "video_av1_annex_b_input_check" as check;
 
 function limits(): input.Limits {
-  return input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 31, max_buffer_bytes: 4096 } };
+  input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 31, max_buffer_bytes: 4096 } }
 }
 
 function fields(packet: input.Packet, offset: i64, text: string): bool {
-  return packet.offset == offset && hex.encode(packet.bytes) == text && packet.unit.next_offset == packet.bytes.len();
+  packet.offset == offset && hex.encode(packet.bytes) == text && packet.unit.next_offset == packet.bytes.len()
 }
 
 function source_bounds(summary: check.Summary): bool {
-  return summary.packets.len() == 3 && summary.offset == 27i64 && summary.largest <= 31;
+  summary.packets.len() == 3 && summary.offset == 27i64 && summary.largest <= 31
 }
 
 function packet_values(packets: input.Packet[]): bool {
-  return fields(packets[0], 0i64, "06050110027855") && fields(packets[1], 7i64, "0807021200037a0166") && fields(packets[2], 16i64, "0a05011002787703027888");
+  fields(packets[0], 0i64, "06050110027855") && fields(packets[1], 7i64, "0807021200037a0166") && fields(packets[2], 16i64, "0a05011002787703027888")
 }
 
 function retained_fields(packets: input.Packet[]): bool {
   let first = packets[0].unit.frames[0].units[1];
-  return first.offset == 6 && first.size == 1 && packets[0].bytes[first.offset] == 85u8 && packets[2].unit.frames.len() == 2 && packets[2].unit.frames[1].offset == 8;
+  first.offset == 6 && first.size == 1 && packets[0].bytes[first.offset] == 85u8 && packets[2].unit.frames.len() == 2 && packets[2].unit.frames[1].offset == 8
 }
 
 function reference(): test.TestOutcome {
@@ -46,7 +46,7 @@ function reference(): test.TestOutcome {
       return test.fail("retained scalar payload range");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function empty_and_prefetch(): test.TestOutcome {
@@ -63,14 +63,14 @@ function empty_and_prefetch(): test.TestOutcome {
   let Ok(summary) = check.collect(bytes, 0, configured) else {
     return test.fail("prefetched temporal unit");
   };
-  return test.assert_true(summary.packets.len() == 2 && summary.reads == 2 && summary.offset == 8i64);
+  test.assert_true(summary.packets.len() == 2 && summary.reads == 2 && summary.offset == 8i64)
 }
 
 function append(own bytes: u8[], more: [u8]): u8[] {
   for byte in more {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function widths(): test.TestOutcome {
@@ -90,7 +90,7 @@ function widths(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -104,7 +104,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -118,7 +118,7 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function constructor(): test.TestOutcome {
@@ -128,7 +128,7 @@ function constructor(): test.TestOutcome {
       return test.fail("constructor limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -148,7 +148,7 @@ function budgets(): test.TestOutcome {
   let Ok(result) = check.collect(tiny, 0, tight) else {
     return test.fail("inclusive small window");
   };
-  return test.assert_true(result.packets.len() == 1);
+  test.assert_true(result.packets.len() == 1)
 }
 
 function source_errors(): test.TestOutcome {
@@ -165,7 +165,7 @@ function source_errors(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = stream.step_with((_: i32): Result[u8[], IoError] => Ok([0u8, 0u8])) {} else {
     return test.fail("oversized source callback");
   }
-  return test.pass();
+  test.pass()
 }
 
 function early_bounds(): test.TestOutcome {
@@ -175,7 +175,7 @@ function early_bounds(): test.TestOutcome {
   };
   let result = stream.step_with((_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return Ok([255u8, 255u8, 255u8, 255u8, 15u8]);
+    Ok([255u8, 255u8, 255u8, 255u8, 15u8])
   });
   if let Err(input.ReadVideo(frame.Limit)) = result {} else {
     return test.fail("oversized body before allocation");
@@ -197,7 +197,7 @@ function early_bounds(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = check.collect(bytes, 0, small) {} else {
     return test.fail("partial header fills the window");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -211,5 +211,5 @@ function main(): i32 {
   r = r.it("packet, window, count, operation, and record budgets", budgets);
   r = r.it("I/O errors and oversized callbacks", source_errors);
   r = r.it("oversized lengths and offset arithmetic", early_bounds);
-  return r.finish();
+  r.finish()
 }

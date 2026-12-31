@@ -2,7 +2,7 @@ import "../packages/pipeline/pipeline";
 import "../packages/pixels/pixels";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -33,5 +33,5 @@ function main(): i32 {
     return 7;
   }
   print("Five sparse row requests passed");
-  return 0;
+  0
 }

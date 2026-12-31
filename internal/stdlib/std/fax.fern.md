@@ -85,14 +85,14 @@ import "std/option";
 pub enum FaxError { BadSize, BadCode, BadRun, Truncated, Unsupported, OutputLimit }
 
 pub function (e: FaxError) message(): string {
-  return match e {
+  match e {
     BadSize => "the row or the data are too large",
     BadCode => "a code is not valid",
     BadRun => "a run ends after the end of its row",
     Truncated => "the data end in a row",
     Unsupported => "the uncompressed mode is not supported",
     OutputLimit => "the output is larger than the limit",
-  };
+  }
 }
 
 impl error.Error for FaxError {}
@@ -100,7 +100,7 @@ impl error.Error for FaxError {}
 impl cmp.Display for FaxError {}
 
 pub function (e: FaxError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The scheme of the data: the one-dimensional scheme of Group 3, the
@@ -117,7 +117,7 @@ pub struct Options { scheme: Scheme, columns: i32, rows: i32, aligned: bool, bla
 // pixels: the rows end with the data, a row can start at each bit, and a
 // black pixel is a 0 bit.
 pub function options(scheme: Scheme, columns: i32): Options {
-  return Options { scheme: scheme, columns: columns, rows: 0, aligned: false, black_one: false };
+  Options { scheme: scheme, columns: columns, rows: 0, aligned: false, black_one: false }
 }
 
 // The rows before an error, and the error. `end` is the bit of the data
@@ -217,7 +217,7 @@ function with_code(own table: u16[], base: i32, bits: i32, code: i32, value: i32
   for i in from..from + (1 << bits - width) {
     table = table.with(i, entry);
   }
-  return table;
+  table
 }
 
 // `table` with the codes of the runs of one color, whose entries start at
@@ -232,7 +232,7 @@ function with_runs(own table: u16[], base: i32, ends: [i32], more: [i32]): u16[]
   for k in 0..13 {
     table = with_code(table, base, RUN_BITS, MORE[k], 92 + k);
   }
-  return table;
+  table
 }
 
 function codes(): Codes {
@@ -241,7 +241,7 @@ function codes(): Codes {
   for k in 0..MODES.len() {
     modes = with_code(modes, 0, MODE_BITS, MODES[k], k + 1);
   }
-  return Codes { runs: with_runs(runs, 1 << RUN_BITS, BLACK_END, BLACK_MORE), modes: modes };
+  Codes { runs: with_runs(runs, 1 << RUN_BITS, BLACK_END, BLACK_MORE), modes: modes }
 }
 ```
 
@@ -256,19 +256,19 @@ const PAD: i32 = 8;
 
 // A copy of `data` with `PAD` bytes of 0 after them.
 function padded(data: [u8]): u8[] {
-  return __bytes_into(__alloc_u8(data.len() + PAD), 0, data, 0, data.len());
+  __bytes_into(__alloc_u8(data.len() + PAD), 0, data, 0, data.len())
 }
 
 // The count of the bits of the data of the copy `d`.
 function end_of(d: [u8]): i32 {
-  return (d.len() - PAD) * 8;
+  (d.len() - PAD) * 8
 }
 
 // The `n` bits of `d` from the bit `pos`, for `n` to 17.
 function bits(d: [u8], pos: i32, n: i32): i32 {
   let i = pos >> 3;
   let word = d[i] as i32 << 16 | d[i + 1] as i32 << 8 | d[i + 2] as i32;
-  return word >> 24 - (pos & 7) - n & (1 << n) - 1;
+  word >> 24 - (pos & 7) - n & (1 << n) - 1
 }
 
 // The bit after the 0 bits from the bit `pos` of `d`, or the count of the
@@ -278,7 +278,7 @@ function after_zeros(d: [u8], pos: i32): i32 {
   while pos < end && bits(d, pos, 1) == 0 {
     pos += if (pos & 7) == 0 && d[pos >> 3] == 0u8 { 8 } else { 1 };
   }
-  return pos.min(end);
+  pos.min(end)
 }
 
 // The bit after an end-of-line code at the bit `pos` of `d`, and whether
@@ -292,7 +292,7 @@ function after_eol(d: [u8], pos: i32): (i32, bool) {
   if one >= end_of(d) {
     return (end_of(d), false);
   }
-  return (one + 1, true);
+  (one + 1, true)
 }
 ```
 
@@ -308,7 +308,7 @@ function after_eol(d: [u8], pos: i32): (i32, bool) {
 struct Row { runs: i32[], changes: i32, pos: i32, error: Option[FaxError] }
 
 function bad(own runs: i32[], pos: i32, e: FaxError): Row {
-  return Row { runs: runs, changes: 0, pos: pos, error: Some(e) };
+  Row { runs: runs, changes: 0, pos: pos, error: Some(e) }
 }
 
 // The row of `d` with the `n` changes `runs` and the bit `pos` after its
@@ -318,17 +318,17 @@ function good(d: [u8], own runs: i32[], n: i32, columns: i32, pos: i32): Row {
   if pos > end_of(d) {
     return bad(ended, pos, Truncated);
   }
-  return Row { runs: ended, changes: n, pos: pos, error: None };
+  Row { runs: ended, changes: n, pos: pos, error: None }
 }
 
 // The error for the bit `pos` of `d`, where no code starts.
 function no_code(d: [u8], pos: i32): FaxError {
-  return if pos + RUN_BITS > end_of(d) { Truncated } else { BadCode };
+  if pos + RUN_BITS > end_of(d) { Truncated } else { BadCode }
 }
 
 // The 32 bits of `d` from the byte `i`.
 function word_at(d: [u8], i: i32): i64 {
-  return d[i] as i64 << 24i64 | d[i + 1] as i64 << 16i64 | d[i + 2] as i64 << 8i64 | d[i + 3] as i64;
+  d[i] as i64 << 24i64 | d[i + 1] as i64 << 16i64 | d[i + 2] as i64 << 8i64 | d[i + 3] as i64
 }
 
 // The run of the codes at the start of the low `have` bits of `word`, and
@@ -356,7 +356,7 @@ function run_of(d: [u8], table: [u16], base: i32, word: i64, have: i32, next: i3
     }
     run += (entry >> 4) - 64 << 6;
   }
-  return (run, word, have, next);
+  (run, word, have, next)
 }
 
 // The one-dimensional row at the bit `start` of `d`, in the array `runs`.
@@ -390,13 +390,13 @@ function row_1d(d: [u8], table: [u16], own runs: i32[], columns: i32, start: i32
       last = a0;
     }
   }
-  return good(d, runs, n, columns, next * 8 - have);
+  good(d, runs, n, columns, next * 8 - have)
 }
 
 // The error of a mode of the kind `kind` that is not a mode of a row. The
 // bit `pos` is after its code.
 function no_mode(d: [u8], kind: i32, pos: i32): FaxError {
-  return if kind == EXTENSION { Unsupported } else { no_code(d, pos) };
+  if kind == EXTENSION { Unsupported } else { no_code(d, pos) }
 }
 
 // The two-dimensional row at the bit `start` of `d`, in the array `runs`.
@@ -482,7 +482,7 @@ function row_2d(d: [u8], modes: [u16], table: [u16], before: [i32], own runs: i3
       }
     }
   }
-  return good(d, runs, n, columns, next * 8 - have);
+  good(d, runs, n, columns, next * 8 - have)
 }
 ```
 
@@ -506,7 +506,7 @@ function painted(own out: u8[], base: i32, from: i32, to: i32, ink: u8): u8[] {
   for i in first + 1..last {
     out = out.with(i, ink);
   }
-  return out.with(last, out[last] ^ foot);
+  out.with(last, out[last] ^ foot)
 }
 
 // `out` with the black runs of the changes `runs` in the row whose bytes
@@ -517,7 +517,7 @@ function with_row(own out: u8[], base: i32, runs: [i32], columns: i32, ink: u8):
     out = painted(out, base, runs[k], runs[k + 1], ink);
     k += 2;
   }
-  return out;
+  out
 }
 
 // `out` with the row of the changes `runs` in the bytes from `base`. The
@@ -541,7 +541,7 @@ function with_dense_row(own out: u8[], base: i32, runs: [i32], columns: i32, pap
     return out;
   }
   let last = base + (columns >> 3);
-  return out.with(last, out[last] ^ (255 >> (columns & 7)) as u8);
+  out.with(last, out[last] ^ (255 >> (columns & 7)) as u8)
 }
 
 // `out` with space for `bytes` bytes. The new bytes are `paper`.
@@ -554,7 +554,7 @@ function grown(own out: u8[], bytes: i32, paper: u8): u8[] {
   for i in out.len()..size {
     next = next.with(i, paper);
   }
-  return next;
+  next
 }
 
 // The state of a decode: the rows, their count, the changes of the last
@@ -601,14 +601,14 @@ function (own s: State) next(d: [u8], c: Codes, o: Options, limit: i32): State {
   let paper = if o.black_one { 0u8 } else { 255u8 };
   let space = grown(s.out, (s.rows + 1) * width, paper);
   let out = if r.changes > width { with_dense_row(space, s.rows * width, r.runs, o.columns, paper) } else { with_row(space, s.rows * width, r.runs, o.columns, ~paper) };
-  return State { out: out, rows: s.rows + 1, before: r.runs, spare: s.before, pos: r.pos, done: false, error: None };
+  State { out: out, rows: s.rows + 1, before: r.runs, spare: s.before, pos: r.pos, done: false, error: None }
 }
 
 // An array of the changes of a white row of `columns` pixels, with space
 // for the changes of each row.
 function white(columns: i32): i32[] {
   let runs = __alloc_i32(columns + 4);
-  return runs.with(0, columns).with(1, columns).with(2, columns);
+  runs.with(0, columns).with(1, columns).with(2, columns)
 }
 
 // decode_with_limit gives the rows that `decode` gives, up to `limit`
@@ -624,13 +624,13 @@ pub function decode_with_limit(data: [u8], o: Options, limit: i32): Decoded {
   while !s.done && s.error.is_none() && (o.rows == 0 || s.rows < o.rows) {
     s = s.next(d, c, o, limit);
   }
-  return Decoded { rows: s.rows, out: s.out.truncate(s.rows * width), end: s.pos, error: s.error };
+  Decoded { rows: s.rows, out: s.out.truncate(s.rows * width), end: s.pos, error: s.error }
 }
 
 // decode gives the rows of the fax data `data` before the first error, and
 // the error.
 pub function decode(data: [u8], o: Options): Decoded {
-  return decode_with_limit(data, o, 2147483647);
+  decode_with_limit(data, o, 2147483647)
 }
 ```
 
@@ -655,7 +655,7 @@ function part_at(rows: [u8], i: i32, n: i32): i64 {
   for j in 0..n {
     word |= rows[i + j] as i64 << (24 - 8 * j) as i64;
   }
-  return word;
+  word
 }
 
 // The changes of the row of `rows` whose bytes start at `base`, in the
@@ -682,7 +682,7 @@ function changes_of(rows: [u8], base: i32, own runs: i32[], columns: i32): i32[]
     }
     i += 4;
   }
-  return runs.with(n, columns).with(n + 1, columns).with(n + 2, columns);
+  runs.with(n, columns).with(n + 1, columns).with(n + 2, columns)
 }
 
 // The output with the code `code`, which has a 1 bit before its first bit:
@@ -697,7 +697,7 @@ function put(own out: u8[], at: i32, acc: i64, have: i32, code: i32): (u8[], i32
   }
   let word = acc >> (have - 32) as i64;
   let next = out.with(at, (word >> 24i64 & 255i64) as u8).with(at + 1, (word >> 16i64 & 255i64) as u8).with(at + 2, (word >> 8i64 & 255i64) as u8).with(at + 3, (word & 255i64) as u8);
-  return (next, at + 4, acc, have - 32);
+  (next, at + 4, acc, have - 32)
 }
 
 // The output with the codes of a run of `run` pixels. `black` is 1 for a
@@ -720,14 +720,14 @@ function put_run(own out: u8[], at: i32, acc: i64, have: i32, run: i32, black: i
     acc = c;
     have = h;
   }
-  return put(out, at, acc, have, if black == 1 { BLACK_END[run & 63] } else { WHITE_END[run & 63] });
+  put(out, at, acc, have, if black == 1 { BLACK_END[run & 63] } else { WHITE_END[run & 63] })
 }
 
 // The index in `MODES` of the mode for the change `a1` of a row. `b1` and
 // `b2` are the next two changes of the row before.
 function mode_of(a1: i32, b1: i32, b2: i32): i32 {
   let near = a1 - b1;
-  return if b2 < a1 { 0 } else if near >= -3 && near <= 3 { 6 + near } else { 1 };
+  if b2 < a1 { 0 } else if near >= -3 && near <= 3 { 6 + near } else { 1 }
 }
 
 // The output with the codes of the row with the changes `row`. `before`
@@ -770,7 +770,7 @@ function with_codes(own out: u8[], at0: i32, acc0: i64, have0: i32, row: [i32], 
       b += 2;
     }
   }
-  return (out, at, acc, have);
+  (out, at, acc, have)
 }
 
 // The output with two end-of-line codes, and with the bits of `acc` that
@@ -783,7 +783,7 @@ function ended(own out: u8[], at0: i32, acc0: i64, have0: i32): u8[] {
   for j in 0..bytes {
     next = next.with(at + j, (word >> (24 - 8 * j) as i64 & 255i64) as u8);
   }
-  return next.truncate(at + bytes);
+  next.truncate(at + bytes)
 }
 
 // encode_group4 gives the fax data of `rows` in the scheme of Group 4. A
@@ -813,6 +813,6 @@ pub function encode_group4(rows: [u8], columns: i32): Result[u8[], FaxError] {
     before = row;
     row = last;
   }
-  return Ok(ended(out, at, acc, have));
+  Ok(ended(out, at, acc, have))
 }
 ```

@@ -10,28 +10,28 @@ pub struct Histogram { values: i64[], total: i64, min: i64, max: i64, sum: i64, 
 
 pub function new(): Histogram {
   let values: i64[] = [];
-  return Histogram { values: values, total: 0, min: 0, max: 0, sum: 0, sorted: true };
+  Histogram { values: values, total: 0, min: 0, max: 0, sum: 0, sorted: true }
 }
 
 pub function (h: Histogram) record(v: i64): Histogram {
   let min = if h.total == 0 || v < h.min { v } else { h.min };
   let max = if h.total == 0 || v > h.max { v } else { h.max };
   let sorted = h.sorted && (h.total == 0 || v >= h.max);
-  return Histogram { values: h.values.append(v), total: h.total + 1, min: min, max: max, sum: h.sum + v, sorted: sorted };
+  Histogram { values: h.values.append(v), total: h.total + 1, min: min, max: max, sum: h.sum + v, sorted: sorted }
 }
 
 pub function (h: Histogram) mean(): i64 {
   if h.total == 0 {
     return 0;
   }
-  return h.sum / h.total;
+  h.sum / h.total
 }
 
 // The value at `hundredths` of a percent, 9999 for 99.99%, as oha takes it:
 // the value at index floor(p / 100 * N) of the N values in order. It is -1
 // when that index is past the last value.
 pub function (h: Histogram) at(hundredths: i64): i64 {
-  return h.percentiles([hundredths])[0];
+  h.percentiles([hundredths])[0]
 }
 
 // The value at each of `hundredths`, as `at` gives it. A count of the values
@@ -93,7 +93,7 @@ pub function (h: Histogram) percentiles(hundredths: i64[]): i64[] {
     }
     out = out.append(picked[(before + offsets[k]) as i32]);
   }
-  return out;
+  out
 }
 
 // The buckets of `percentiles`: a bucket for each value below 2^SUB_BITS,
@@ -115,13 +115,13 @@ function bucket_of(v: i64): i32 {
   }
   let shift = 64 - v.leading_zeros() - SUB_BITS;
   let index = SUB + (shift - 1) * HALF + (v >> shift as i64) as i32 - HALF;
-  return if index >= BUCKETS { BUCKETS - 1 } else { index };
+  if index >= BUCKETS { BUCKETS - 1 } else { index }
 }
 
 // The index of the value at `hundredths` of a percent of `n` values in
 // order, computed in f64 as oha computes it.
 pub function index_at(hundredths: i64, n: i64): i64 {
-  return (hundredths as f64 / 100.0 / 100.0 * (n as f64)) as i64;
+  (hundredths as f64 / 100.0 / 100.0 * (n as f64)) as i64
 }
 
 // The histogram of the values of both `h` and `o`.
@@ -134,13 +134,13 @@ pub function (h: Histogram) merge(o: Histogram): Histogram {
   }
   let min = if o.min < h.min { o.min } else { h.min };
   let max = if o.max > h.max { o.max } else { h.max };
-  return Histogram { values: h.values.concat(o.values), total: h.total + o.total, min: min, max: max, sum: h.sum + o.sum, sorted: false };
+  Histogram { values: h.values.concat(o.values), total: h.total + o.total, min: min, max: max, sum: h.sum + o.sum, sorted: false }
 }
 
 // Nanoseconds in seconds, as Rust's Duration::as_secs_f64 computes them: the
 // whole seconds and the fraction, each rounded once.
 pub function secs_f64(ns: i64): f64 {
-  return (ns / 1000000000) as f64 + (ns % 1000000000) as f64 / 1000000000.0;
+  (ns / 1000000000) as f64 + (ns % 1000000000) as f64 / 1000000000.0
 }
 
 // The count of each of `bins` bins, as the histogram of oha computes them in
@@ -161,5 +161,5 @@ pub function (h: Histogram) bins(bins: i32): i64[] {
     let k = if at.is_nan() || at < 0.0 { 0 } else if at >= (bins - 1) as f64 { bins - 1 } else { at as i32 };
     out = out.with(k, out[k] + 1);
   }
-  return out;
+  out
 }

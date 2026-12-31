@@ -11,7 +11,7 @@ function ref_trim(s: string): string {
   while b > a && s[b - 1] == b' ' {
     b -= 1;
   }
-  return slice_unchecked(s, a, b).to_owned();
+  slice_unchecked(s, a, b).to_owned()
 }
 
 function ref_elem_tag(t: string, n: i32): string {
@@ -39,7 +39,7 @@ function ref_elem_tag(t: string, n: i32): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function show(s: string): string {
@@ -47,7 +47,7 @@ function show(s: string): string {
     return "<empty>";
   }
 
-  return s;
+  s
 }
 
 function main(): i32 {
@@ -74,5 +74,5 @@ function main(): i32 {
   }
   out = out + "mismatches=" + util.i32_to_string(bad) + "\n";
   write(out);
-  return bad;
+  bad
 }

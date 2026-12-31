@@ -103,60 +103,60 @@ pub struct MockFile { content: string, mtime: time.Timestamp }
 <<4 pub function new(): MockPlatform>>=
 pub function new(): MockPlatform {
   let none: MockCall[] = [];
-  return MockPlatform { sink: cell_new(none), envs: map_new(1), configs: map_new(1), secrets: map_new(1), wall: time.Timestamp { sec: 0, nsec: 0 }, mono: time.instant_from_nanos(0), random: 0, answers: map_new(1), files: map_new(1), dirs: map_new(1), peer: None, deadline: None, trace: None, cancelled: false };
+  MockPlatform { sink: cell_new(none), envs: map_new(1), configs: map_new(1), secrets: map_new(1), wall: time.Timestamp { sec: 0, nsec: 0 }, mono: time.instant_from_nanos(0), random: 0, answers: map_new(1), files: map_new(1), dirs: map_new(1), peer: None, deadline: None, trace: None, cancelled: false }
 }
 
 pub function (m: MockPlatform) with_env(name: string, value: string): MockPlatform {
-  return MockPlatform { ...m, envs: m.envs.insert(name, value) };
+  MockPlatform { ...m, envs: m.envs.insert(name, value) }
 }
 
 pub function (m: MockPlatform) with_config(name: string, value: string): MockPlatform {
-  return MockPlatform { ...m, configs: m.configs.insert(name, value) };
+  MockPlatform { ...m, configs: m.configs.insert(name, value) }
 }
 
 pub function (m: MockPlatform) with_secret(name: string, value: string): MockPlatform {
-  return MockPlatform { ...m, secrets: m.secrets.insert(name, value) };
+  MockPlatform { ...m, secrets: m.secrets.insert(name, value) }
 }
 
 pub function (m: MockPlatform) with_now(t: time.Timestamp): MockPlatform {
-  return MockPlatform { ...m, wall: t };
+  MockPlatform { ...m, wall: t }
 }
 
 pub function (m: MockPlatform) with_instant(at: time.Instant): MockPlatform {
-  return MockPlatform { ...m, mono: at };
+  MockPlatform { ...m, mono: at }
 }
 
 pub function (m: MockPlatform) with_random(v: i32): MockPlatform {
-  return MockPlatform { ...m, random: v };
+  MockPlatform { ...m, random: v }
 }
 
 // `outcome` answers each request with this method and URL.
 pub function (m: MockPlatform) with_http(method: string, url: string, outcome: Result[HttpResponse, fetch.FetchError]): MockPlatform {
-  return MockPlatform { ...m, answers: m.answers.insert(method + " " + url, outcome) };
+  MockPlatform { ...m, answers: m.answers.insert(method + " " + url, outcome) }
 }
 
 pub function (m: MockPlatform) with_file(path: string, content: string, mtime: time.Timestamp): MockPlatform {
-  return MockPlatform { ...m, files: m.files.insert(path, MockFile { content: content, mtime: mtime }) };
+  MockPlatform { ...m, files: m.files.insert(path, MockFile { content: content, mtime: mtime }) }
 }
 
 pub function (m: MockPlatform) with_dir(path: string): MockPlatform {
-  return MockPlatform { ...m, dirs: m.dirs.insert(path, true) };
+  MockPlatform { ...m, dirs: m.dirs.insert(path, true) }
 }
 
 pub function (m: MockPlatform) with_peer(addr: Option[net.SocketAddr]): MockPlatform {
-  return MockPlatform { ...m, peer: addr };
+  MockPlatform { ...m, peer: addr }
 }
 
 pub function (m: MockPlatform) with_deadline(at: time.Instant): MockPlatform {
-  return MockPlatform { ...m, deadline: Some(at) };
+  MockPlatform { ...m, deadline: Some(at) }
 }
 
 pub function (m: MockPlatform) with_trace(span: trace.Context): MockPlatform {
-  return MockPlatform { ...m, trace: Some(span) };
+  MockPlatform { ...m, trace: Some(span) }
 }
 
 pub function (m: MockPlatform) with_cancelled(cancelled: bool): MockPlatform {
-  return MockPlatform { ...m, cancelled: cancelled };
+  MockPlatform { ...m, cancelled: cancelled }
 }
 ```
 
@@ -171,32 +171,32 @@ impl platform.Platform for MockPlatform {
 
   function (self: MockPlatform) now(): time.Timestamp {
     self.record("now", "");
-    return self.wall;
+    self.wall
   }
 
   function (self: MockPlatform) instant(): time.Instant {
     self.record("instant", "");
-    return self.mono;
+    self.mono
   }
 
   function (self: MockPlatform) env(name: string): Option[string] {
     self.record("env", name);
-    return self.envs.get(name);
+    self.envs.get(name)
   }
 
   function (self: MockPlatform) config(name: string): Option[string] {
     self.record("config", name);
-    return self.configs.get(name);
+    self.configs.get(name)
   }
 
   function (self: MockPlatform) secret(name: string): Option[string] {
     self.record("secret", name);
-    return self.secrets.get(name);
+    self.secrets.get(name)
   }
 
   function (self: MockPlatform) next_i32(): i32 {
     self.record("next_i32", "");
-    return self.random;
+    self.random
   }
 
   function (self: MockPlatform) sleep(d: time.Duration): () {
@@ -217,7 +217,7 @@ impl platform.Platform for MockPlatform {
   }
 
   function (self: MockPlatform) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
-    return Ok(fetch.reply_of(self.http(req)?));
+    Ok(fetch.reply_of(self.http(req)?))
   }
 
   function (self: MockPlatform) stat(path: string): Result[FileStat, IoError] {
@@ -231,27 +231,27 @@ impl platform.Platform for MockPlatform {
     if self.dirs.contains(path) {
       return Ok(__file_stat(true, 0 as i64, time.Timestamp { sec: 0, nsec: 0 }));
     }
-    return Err(NotFound(path));
+    Err(NotFound(path))
   }
 
   function (self: MockPlatform) deadline(): Option[time.Instant] {
     self.record("deadline", "");
-    return self.deadline;
+    self.deadline
   }
 
   function (self: MockPlatform) trace(): Option[trace.Context] {
     self.record("trace", "");
-    return self.trace;
+    self.trace
   }
 
   function (self: MockPlatform) cancelled(): bool {
     self.record("cancelled", "");
-    return self.cancelled;
+    self.cancelled
   }
 
   function (self: MockPlatform) peer(): Option[net.SocketAddr] {
     self.record("peer", "");
-    return self.peer;
+    self.peer
   }
 }
 ```
@@ -265,11 +265,11 @@ pub function (m: MockPlatform) record(name: string, args: string): () {
 }
 
 pub function (m: MockPlatform) calls(): MockCall[] {
-  return m.sink.get();
+  m.sink.get()
 }
 
 pub function (m: MockPlatform) call_count(): i32 {
-  return m.sink.get().len();
+  m.sink.get().len()
 }
 
 // The configuration stays. Only the call log is cleared.
@@ -295,7 +295,7 @@ pub function (m: MockPlatform) find_call(name: string): Option[MockCall] {
       return Some(c);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -353,7 +353,7 @@ function __canned_range(content: string, offset: i64, len: i64): Option[u8[]] {
   if offset + len > content.len() as i64 {
     return None;
   }
-  return Some((slice_unchecked(content, offset as i32, (offset + len) as i32) + "").bytes());
+  Some((slice_unchecked(content, offset as i32, (offset + len) as i32) + "").bytes())
 }
 
 function __file_stat(is_dir: bool, size: i64, mtime: time.Timestamp): FileStat {
@@ -361,6 +361,6 @@ function __file_stat(is_dir: bool, size: i64, mtime: time.Timestamp): FileStat {
   let u = 0 as u32;
   let sec = mtime.sec;
   let nsec = mtime.nsec as i64;
-  return FileStat { is_file: !is_dir, is_dir: is_dir, size: size, mode: u, nlink: 1 as u32, uid: u, gid: u, dev: z, rdev: z, ino: z, blksize: z, blocks: z, atime: sec, atime_nsec: nsec, mtime: sec, mtime_nsec: nsec, ctime: sec, ctime_nsec: nsec, btime: sec, btime_nsec: nsec };
+  FileStat { is_file: !is_dir, is_dir: is_dir, size: size, mode: u, nlink: 1 as u32, uid: u, gid: u, dev: z, rdev: z, ino: z, blksize: z, blocks: z, atime: sec, atime_nsec: nsec, mtime: sec, mtime_nsec: nsec, ctime: sec, ctime_nsec: nsec, btime: sec, btime_nsec: nsec }
 }
 ```

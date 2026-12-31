@@ -23,19 +23,19 @@ function references(): test.TestOutcome {
       return test.fail(value.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function no_input(_: i32): Result[u8[], IoError] {
-  return Ok([]);
+  Ok([])
 }
 
 function failed(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function oversized(_: i32): Result[u8[], IoError] {
-  return Ok([0u8, 1u8]);
+  Ok([0u8, 1u8])
 }
 
 function errors(): test.TestOutcome {
@@ -62,7 +62,7 @@ function errors(): test.TestOutcome {
   if let Err(source.ReadSize) = large.step_with(oversized) {} else {
     return test.fail("source over-return");
   }
-  return test.pass();
+  test.pass()
 }
 
 function late_error(): test.TestOutcome {
@@ -72,7 +72,7 @@ function late_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if calls.get() == 1 { Ok(encoded) } else { Err(IoError.Interrupted) };
+    if calls.get() == 1 { Ok(encoded) } else { Err(IoError.Interrupted) }
   };
   let Ok(state) = input.create(vorbisfile.default_limits(), encoded.len()) else {
     return test.fail("create");
@@ -117,7 +117,7 @@ function truncation(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if calls.get() == 1 { Ok(partial) } else { Ok([]) };
+    if calls.get() == 1 { Ok(partial) } else { Ok([]) }
   };
   let Ok(state) = input.create(vorbisfile.default_limits(), encoded.len()) else {
     return test.fail("create");
@@ -143,5 +143,5 @@ function main(): i32 {
   runner = runner.it("invalid sizes, I/O failures, and source over-return", errors);
   runner = runner.it("pending output drains before the next source read", late_error);
   runner = runner.it("physical EOF validates the final page", truncation);
-  return runner.finish();
+  runner.finish()
 }

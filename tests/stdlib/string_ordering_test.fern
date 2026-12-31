@@ -2,88 +2,88 @@ import "std/test";
 import "core/cmp" as cmp;
 
 function test_first_diff_byte(): test.TestOutcome {
-  return test.assert_true("abc" < "abd");
+  test.assert_true("abc" < "abd")
 }
 
 function test_first_diff_byte_gt(): test.TestOutcome {
-  return test.assert_true("abd" > "abc");
+  test.assert_true("abd" > "abc")
 }
 
 function test_first_diff_byte_false(): test.TestOutcome {
-  return test.assert_false("abc" < "abb");
+  test.assert_false("abc" < "abb")
 }
 
 function test_prefix_sorts_first(): test.TestOutcome {
-  return test.assert_true("ab" < "abc");
+  test.assert_true("ab" < "abc")
 }
 
 function test_prefix_gt(): test.TestOutcome {
-  return test.assert_true("abc" > "ab");
+  test.assert_true("abc" > "ab")
 }
 
 function test_empty_sorts_first(): test.TestOutcome {
-  return test.assert_true("" < "a");
+  test.assert_true("" < "a")
 }
 
 function test_equal_not_lt(): test.TestOutcome {
-  return test.assert_false("abc" < "abc");
+  test.assert_false("abc" < "abc")
 }
 
 function test_equal_not_gt(): test.TestOutcome {
-  return test.assert_false("abc" > "abc");
+  test.assert_false("abc" > "abc")
 }
 
 function test_equal_le(): test.TestOutcome {
-  return test.assert_true("abc" <= "abc");
+  test.assert_true("abc" <= "abc")
 }
 
 function test_equal_ge(): test.TestOutcome {
-  return test.assert_true("abc" >= "abc");
+  test.assert_true("abc" >= "abc")
 }
 
 function test_empty_le_empty(): test.TestOutcome {
-  return test.assert_true("" <= "");
+  test.assert_true("" <= "")
 }
 
 function test_byte_order_case(): test.TestOutcome {
-  return test.assert_true("Z" < "a");
+  test.assert_true("Z" < "a")
 }
 
 function test_byte_order_digits(): test.TestOutcome {
-  return test.assert_true("1" < "A");
+  test.assert_true("1" < "A")
 }
 
 function test_vars(): test.TestOutcome {
   let a = "alpha";
   let b = "beta";
-  return test.assert_true(a < b && b > a && a <= a);
+  test.assert_true(a < b && b > a && a <= a)
 }
 
 function test_long_operands(): test.TestOutcome {
   let a = "the quick brown fox jumps over the lazy dog";
   let b = "the quick brown fox jumps over the lazy dogs";
-  return test.assert_true(a < b && b > a);
+  test.assert_true(a < b && b > a)
 }
 
 function test_computed_operand(): test.TestOutcome {
   let a = "ab";
-  return test.assert_true(a + "c" < "abd" && "abb" < a + "c");
+  test.assert_true(a + "c" < "abd" && "abb" < a + "c")
 }
 
 function test_ord_agrees_lt(): test.TestOutcome {
-  return test.assert_eq("abc".cmp("abd"), -1);
+  test.assert_eq("abc".cmp("abd"), -1)
 }
 
 function test_ord_agrees_gt(): test.TestOutcome {
-  return test.assert_eq("abd".cmp("abc"), 1);
+  test.assert_eq("abd".cmp("abc"), 1)
 }
 
 function test_ord_agrees_eq(): test.TestOutcome {
-  return test.assert_eq("abc".cmp("abc"), 0);
+  test.assert_eq("abc".cmp("abc"), 0)
 }
 
 function test_string_ord_agrees(): test.TestOutcome {
-  return test.assert_true("ab".cmp("abc") < 0 && "abc".cmp("ab") > 0);
+  test.assert_true("ab".cmp("abc") < 0 && "abc".cmp("ab") > 0)
 }
 
 function test_sort_matches_operator(): test.TestOutcome {
@@ -95,7 +95,7 @@ function test_sort_matches_operator(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.assert_true(s[0] == "Apple");
+  test.assert_true(s[0] == "Apple")
 }
 
 function main(): i32 {
@@ -121,5 +121,5 @@ function main(): i32 {
   r = r.it("Ord agrees, ==", test_ord_agrees_eq);
   r = r.it("Ord cmp agrees", test_string_ord_agrees);
   r = r.it("cmp.sort matches `<`", test_sort_matches_operator);
-  return r.finish();
+  r.finish()
 }

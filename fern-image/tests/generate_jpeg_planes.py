@@ -67,14 +67,14 @@ def main():
     args.bundle.parent.mkdir(parents=True, exist_ok=True)
     args.bundle.write_bytes(gzip.compress(json.dumps(document, separators=(",", ":")).encode(), mtime=0))
     if args.fern_fixtures:
-        text = 'import "std/hex";\n\nfunction bytes(text: string): u8[] {\n  return match (hex.decode(text)) { Ok(v) => v, Err(_) => [] };\n}\n\n'
+        text = 'import "std/hex";\n\nfunction bytes(text: string): u8[] {\n  match hex.decode(text) { Ok(v) => v, Err(_) => [] }\n}\n\n'
         for name in ["restart_gray", "restart_rgb444", "restart_rgb420", "arbitrary_identifiers", "fractional_sampling", "single_sampling"]:
-            encoded = re.search(r'pub function ' + name + r'\(\): u8\[\] \{\s*return bytes\("([0-9a-f]+)"\)', source_fixtures.read_text()).group(1)
+            encoded = re.search(r'pub function ' + name + r'\(\): u8\[\] \{\s*bytes\("([0-9a-f]+)"\)', source_fixtures.read_text()).group(1)
             reference = by_hash[sha(bytes.fromhex(encoded))]["reference"]
-            text += "pub function " + name + "(component: i32): u8[] {\n  return match (component) {\n"
+            text += "pub function " + name + "(component: i32): u8[] {\n  match component {\n"
             for i, component in enumerate(reference["planes"]):
                 text += f'    {i} => bytes("{bytes(component["pixels"]).hex()}"),\n'
-            text += "    _ => [],\n  };\n}\n\n"
+            text += "    _ => [],\n  }\n}\n\n"
         args.fern_fixtures.write_text(text)
     print(f"created {len(cases)} inputs and {sum(len(case['reference']['planes']) for case in cases)} component planes")
 

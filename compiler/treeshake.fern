@@ -19,7 +19,7 @@ function ts_op_method(op: ast.Operator): string {
   if ast.is_ordering(op) {
     return "cmp";
   }
-  return "";
+  ""
 }
 
 // The root of an operator. Qualified by the type of its operand, or bare
@@ -27,7 +27,7 @@ function ts_op_method(op: ast.Operator): string {
 // with the shape of an operator. Bare, it also reaches the free functions
 // of its name.
 function ts_op_root(method: string): string {
-  return "op " + method;
+  "op " + method
 }
 
 // `fd` can be the method of an operator: unary minus takes no argument, and
@@ -39,11 +39,11 @@ function ts_operator_shaped(fd: ast.FuncDecl): bool {
   if fd.name == "neg" {
     return fd.params.len() == 0;
   }
-  return fd.params.len() == 1;
+  fd.params.len() == 1
 }
 
 function ts_qualified_root(tag: string, method: string): string {
-  return canonical_tag(tag) + "|" + method;
+  canonical_tag(tag) + "|" + method
 }
 
 pub function canonical_tag(tag: string): string {
@@ -53,11 +53,11 @@ pub function canonical_tag(tag: string): string {
   if tag == "bool" {
     return "bool";
   }
-  return tag;
+  tag
 }
 
 function ts_free_root(name: string): string {
-  return "|" + name;
+  "|" + name
 }
 
 function ts_named_tag(tag: string): bool {
@@ -69,11 +69,11 @@ function ts_named_tag(tag: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function ts_routed_map_roots(): string[] {
-  return [
+  [
     "map_new_impl", "__map_insert_impl", "__map_put_impl", "__map_len_impl", "__map_has_impl", "__map_get_impl",
     "__map_get_or_impl", "__map_get_ref_impl", "__map_get_ref_keyed_impl", "__map_delete_impl", "__map_cow_inplace", "__map_i32_column",
     "__map_bool_column", "__map_drop_impl", "__map_string_column", "__map_box_column", "__map_key_of", "__map_lookup_val",
@@ -82,7 +82,7 @@ function ts_routed_map_roots(): string[] {
     "__map_put_keyed", "__map_has_keyed_impl", "__map_get_keyed_impl", "__map_get_or_keyed_impl",
     "__map_delete_keyed_impl", "__map_lookup_val_keyed", "__map_key_of_keyed", "__map_drop_keyed_impl",
     "__map_get_cell_keyed_impl", "__map_get_cell_f64_keyed_impl", "__map_slot_impl", "__map_slot_keyed_impl",
-  ];
+  ]
 }
 
 function ts_with_key_roots(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): util.NameIndex {
@@ -93,18 +93,18 @@ function ts_with_key_roots(mod: ast.Module, keys: string[][], rs: util.NameIndex
       rs = ts_with_root(rs, ts_qualified_root(base, fd.name));
     }
   }
-  return rs;
+  rs
 }
 
 function ts_key_method(fd: ast.FuncDecl): bool {
-  return fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && fd.name == "hash";
+  fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && fd.name == "hash"
 }
 
 function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
   if rs.has(root) {
     return rs;
   }
-  return rs.added(root);
+  rs.added(root)
 }
 
 function ts_nominal(mod: ast.Module, t: string): bool {
@@ -118,7 +118,7 @@ function ts_nominal(mod: ast.Module, t: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The lowering puts each `exit` through the gate of std/worker, so a use of
@@ -127,7 +127,7 @@ function ts_ident_roots(name: string, own acc: string[]): string[] {
   if name == "exit" {
     acc = acc.append(ts_free_root("worker__exit_status"));
   }
-  return acc.append(ts_free_root(name));
+  acc.append(ts_free_root(name))
 }
 
 function ts_name_of(e: ast.Expr, own acc: string[]): string[] {
@@ -229,12 +229,12 @@ function ts_called_method(fa: ast.ExprFieldAccess, arity: i32, own acc: string[]
   if ts_named_tag(ft) {
     return acc.append(ts_qualified_root(ft, m)).append(ts_any_root(m));
   }
-  return acc.append(m).append(ts_call_root(fa.field));
+  acc.append(m).append(ts_call_root(fa.field))
 }
 
 // The tag of every array receiver, whatever its element type.
 function ts_array_tag(): string {
-  return "[]";
+  "[]"
 }
 
 // The tag that qualifies the roots of a method on `receiver`. An array and a
@@ -243,21 +243,21 @@ function ts_recv_base(receiver: string): string {
   if typeinfer.array_method_element(receiver).len() > 0 {
     return ts_array_tag();
   }
-  return util.base_type_name(receiver);
+  util.base_type_name(receiver)
 }
 
 // The root of a method `name` called with `arity` arguments.
 function ts_arity_root(name: string, arity: i32): string {
-  return name + "/" + util.i32_to_string(arity);
+  name + "/" + util.i32_to_string(arity)
 }
 
 // The root of a free function `name` on an unresolved module receiver.
 function ts_call_root(name: string): string {
-  return "call " + name;
+  "call " + name
 }
 
 function ts_any_root(method: string): string {
-  return ts_qualified_root("*", method);
+  ts_qualified_root("*", method)
 }
 
 function ts_widened(names: string[], open: util.NameIndex, fd: ast.FuncDecl): string[] {
@@ -272,7 +272,7 @@ function ts_widened(names: string[], open: util.NameIndex, fd: ast.FuncDecl): st
       }
     }
   }
-  return out;
+  out
 }
 
 function ts_open_tags(mod: ast.Module): util.NameIndex {
@@ -289,7 +289,7 @@ function ts_open_tags(mod: ast.Module): util.NameIndex {
   for td in mod.trait_decls {
     names = names.append(td.name);
   }
-  return util.name_index(names);
+  util.name_index(names)
 }
 
 function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
@@ -310,7 +310,7 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
         }
       }
     }
-    return ts_name_of(e, names);
+    ts_name_of(e, names)
   }
   if fd.name == "inner" && util.base_type_name(fd.receiver_type) == "ndarray__NdArray" {
     acc = acc.append("ndarray__inner_kernel");
@@ -322,7 +322,7 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
   for i in 0..fd.body.len() {
     acc = astwalk.fold_stmt(fd.body[i], acc, name_of);
   }
-  return acc;
+  acc
 }
 
 function ts_interposed_method_name(name: string): string {
@@ -335,7 +335,7 @@ function ts_interposed_method_name(name: string): string {
   if last_dot < 0 {
     return "";
   }
-  return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
+  slice_unchecked(name, last_dot + 1, name.len()).to_owned()
 }
 
 function ts_recv_keys(fd: ast.FuncDecl): string[] {
@@ -382,7 +382,7 @@ function ts_recv_keys(fd: ast.FuncDecl): string[] {
   if util.has_str(fd.type_params, parser.array_method_var(fd.receiver_type)) {
     keys = keys.append(ts_any_root(ts_arity_root(name, fd.params.len()))).append(ts_any_root(name));
   }
-  return keys;
+  keys
 }
 
 // `fd` is kept by the root of a call by the name `called`, on a type
@@ -394,7 +394,7 @@ function ts_recv_keys_as(fd: ast.FuncDecl, base: string, called: string): string
   if fd.impl_trait.len() > 0 {
     return [ts_qualified_root(ts_impl_tag(fd.impl_trait), called), ts_qualified_root(base, called)];
   }
-  return [ts_qualified_root(base, called)];
+  [ts_qualified_root(base, called)]
 }
 
 pub struct BodyRefs { any: util.NameIndex, methods: util.NameIndex }
@@ -402,7 +402,7 @@ pub struct BodyRefs { any: util.NameIndex, methods: util.NameIndex }
 pub function body_refs(fd: ast.FuncDecl): BodyRefs {
   let lt = local_types(fd);
   function method_of(e: ast.Expr, own acc: string[]): string[] {
-    return method_name_of(e, lt, acc);
+    method_name_of(e, lt, acc)
   }
   let methods: string[] = [];
   let bare: string[] = [];
@@ -424,7 +424,7 @@ pub function body_refs(fd: ast.FuncDecl): BodyRefs {
   for fi in 0..free.len() {
     any = any.append(ts_free_root(free[fi]));
   }
-  return BodyRefs { any: util.name_index(any), methods: util.name_index(methods) };
+  BodyRefs { any: util.name_index(any), methods: util.name_index(methods) }
 }
 
 struct LocalTypes { names: util.NameIndex, types: string[] }
@@ -443,7 +443,7 @@ function lt_bind(own lt: LocalTypes, name: string, ty0: string): LocalTypes {
   if lt.types[k] == ty {
     return lt;
   }
-  return LocalTypes { names: lt.names, types: lt.types.with(k, "") };
+  LocalTypes { names: lt.names, types: lt.types.with(k, "") }
 }
 
 function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
@@ -464,7 +464,7 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
       lt = lt_bind(lt, name, "");
     }
   }
-  return lt;
+  lt
 }
 
 function local_types(fd: ast.FuncDecl): LocalTypes {
@@ -489,15 +489,15 @@ function local_types(fd: ast.FuncDecl): LocalTypes {
   for i in 0..fd.body.len() {
     lt = astwalk.fold_stmt_spine(fd.body[i], lt, lt_stmt);
   }
-  return lt;
+  lt
 }
 
 function ts_bound_type(bounds: string): string {
-  return "impl " + bounds;
+  "impl " + bounds
 }
 
 function ts_impl_tag(tr: string): string {
-  return "impl " + parser.trait_simple_name(tr);
+  "impl " + parser.trait_simple_name(tr)
 }
 
 function body_recv_tag(e: ast.Expr, lt: LocalTypes): string {
@@ -513,11 +513,11 @@ function body_recv_tag(e: ast.Expr, lt: LocalTypes): string {
       return lt.types[k];
     }
   }
-  return ast.receiver_tag(e);
+  ast.receiver_tag(e)
 }
 
 function builtin_len(tag: string, field: string): bool {
-  return field == "len" && (tag == "string" || tag == "str" || tag.ends_with("[]") || tag.starts_with("["));
+  field == "len" && (tag == "string" || tag == "str" || tag.ends_with("[]") || tag.starts_with("["))
 }
 
 function method_name_of(e: ast.Expr, lt: LocalTypes, own acc: string[]): string[] {
@@ -530,7 +530,7 @@ function method_name_of(e: ast.Expr, lt: LocalTypes, own acc: string[]): string[
     }
     return acc;
   }
-  return ts_method_name_of(e, acc);
+  ts_method_name_of(e, acc)
 }
 
 function typed_method_name_of(fa: ast.ExprFieldAccess, arity: i32, lt: LocalTypes, own acc: string[]): string[] {
@@ -554,7 +554,7 @@ function typed_method_name_of(fa: ast.ExprFieldAccess, arity: i32, lt: LocalType
       }
     }
   }
-  return ts_called_method(fa, arity, acc);
+  ts_called_method(fa, arity, acc)
 }
 
 pub function free_names(br: BodyRefs): string[] {
@@ -565,7 +565,7 @@ pub function free_names(br: BodyRefs): string[] {
       out = out.append(slice_unchecked(n, root.len(), n.len()).to_owned());
     }
   }
-  return out;
+  out
 }
 
 // The names that keep each function. A method reference of a body keeps the
@@ -597,7 +597,7 @@ pub function ref_index(funcs: ast.FuncDecl[]): RefIndex {
       any_rows = any_rows.append(fi);
     }
   }
-  return RefIndex { methods: util.name_index(methods), method_rows: method_rows, any: util.name_index(any), any_rows: any_rows };
+  RefIndex { methods: util.name_index(methods), method_rows: method_rows, any: util.name_index(any), any_rows: any_rows }
 }
 
 // The positions of the functions that `br` refers to, in ascending order.
@@ -609,7 +609,7 @@ pub function referenced(ix: RefIndex, br: BodyRefs): i32[] {
       out = out.append(fi);
     }
   }
-  return out;
+  out
 }
 
 function ts_rows_of(keys: util.NameIndex, rows: i32[], names: string[], own out: i32[]): i32[] {
@@ -622,14 +622,14 @@ function ts_rows_of(keys: util.NameIndex, rows: i32[], names: string[], own out:
       k = keys.next[k];
     }
   }
-  return out;
+  out
 }
 
 function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprIdent(_) = e {
     return acc;
   }
-  return ts_name_of(e, acc);
+  ts_name_of(e, acc)
 }
 
 function ts_any_held(refs: util.NameIndex, keys: string[]): bool {
@@ -638,7 +638,7 @@ function ts_any_held(refs: util.NameIndex, keys: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The kept keys of each function of `mod`.
@@ -647,7 +647,7 @@ function ts_all_kept_keys(mod: ast.Module): string[][] {
   for fd in mod.funcs {
     keys = keys.append(ts_kept_keys(fd));
   }
-  return keys;
+  keys
 }
 
 // ts_kept_keys are the names whose presence in the root set keeps `fd`.
@@ -670,7 +670,7 @@ function ts_kept_keys(fd: ast.FuncDecl): string[] {
       keys = keys.append(ts_qualified_root(shown, ts_arity_root("to_string", 0)));
     }
   }
-  return util.append_all(util.append_all(keys, ts_interposed_keys(fd)), ts_recv_keys(fd));
+  util.append_all(util.append_all(keys, ts_interposed_keys(fd)), ts_recv_keys(fd))
 }
 
 // `fd` has an interposed name, such as `P.B.scale` for the method `scale`
@@ -680,7 +680,7 @@ function ts_interposed_keys(fd: ast.FuncDecl): string[] {
   if im.len() == 0 {
     return [];
   }
-  return [im, ts_call_root(im), ts_arity_root(im, fd.params.len())];
+  [im, ts_call_root(im), ts_arity_root(im, fd.params.len())]
 }
 
 struct TsGrown { rs: util.NameIndex, pending: i32[] }
@@ -731,7 +731,7 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
       pending = pending.append(fi);
     }
   }
-  return TsGrown { rs: rs, pending: pending };
+  TsGrown { rs: rs, pending: pending }
 }
 
 // The types that each function names, read once per function.
@@ -742,14 +742,14 @@ function ts_no_named(n: i32): TsNamed {
   for _ in 0..n {
     types = types.append([]);
   }
-  return TsNamed { done: __alloc_bool(n), types: types };
+  TsNamed { done: __alloc_bool(n), types: types }
 }
 
 function ts_named_of(own m: TsNamed, mod: ast.Module, fi: i32): TsNamed {
   if m.done[fi] {
     return m;
   }
-  return TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) };
+  TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) }
 }
 
 struct TsReach { reaches: bool, named: TsNamed }
@@ -787,7 +787,7 @@ function ts_reaches_map(mod: ast.Module, keys: string[][], rs: util.NameIndex, o
       return TsReach { reaches: true, named: found.named };
     }
   }
-  return TsReach { reaches: false, named: found.named };
+  TsReach { reaches: false, named: found.named }
 }
 
 struct TsLive { live: util.NameIndex, named: TsNamed }
@@ -834,7 +834,7 @@ function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameInde
       }
     }
   }
-  return TsLive { live: live, named: named };
+  TsLive { live: live, named: named }
 }
 
 function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
@@ -854,7 +854,7 @@ function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
     }
     i = j;
   }
-  return names;
+  names
 }
 
 function ts_holds_map(st: ast.StructDecl): bool {
@@ -863,7 +863,7 @@ function ts_holds_map(st: ast.StructDecl): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function ts_mentions_map(types: string[]): bool {
@@ -872,7 +872,7 @@ function ts_mentions_map(types: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function ts_named_types(fd: ast.FuncDecl): string[] {
@@ -883,7 +883,7 @@ function ts_named_types(fd: ast.FuncDecl): string[] {
   for st in fd.body {
     types = astwalk.fold_stmt(st, types, ts_expr_types);
   }
-  return types;
+  types
 }
 
 function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
@@ -896,7 +896,7 @@ function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprStructLit(lit) = e {
     acc = acc.append(lit.type_name);
   }
-  return acc;
+  acc
 }
 
 // main, each `@interrupt` handler, which the vector table calls, the `@early`
@@ -909,12 +909,12 @@ pub function entry_roots(mod: ast.Module): string[] {
       roots = roots.append(m.func_name);
     }
   }
-  return roots;
+  roots
 }
 
 pub function treeshake(mod: ast.Module): ast.Module {
   let roots = entry_roots(mod);
-  return treeshake_roots(mod, roots);
+  treeshake_roots(mod, roots)
 }
 
 pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
@@ -925,7 +925,7 @@ pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
       kept = kept.append(mod.funcs[ki]);
     }
   }
-  return ast.Module { ...mod, funcs: kept };
+  ast.Module { ...mod, funcs: kept }
 }
 
 // The standard library functions with a body that no entry root and no
@@ -944,7 +944,7 @@ pub function unreached(mod: ast.Module): bool[] {
     let fd = mod.funcs[ki];
     out = out.append(!keep[ki] && fd.stdlib.len() > 0 && fd.body.len() > 0);
   }
-  return out;
+  out
 }
 
 // `mod` with no body in each function of `drop`.
@@ -954,13 +954,13 @@ pub function without_bodies(mod: ast.Module, drop: bool[]): ast.Module {
     let fd = mod.funcs[ki];
     funcs = funcs.append(if drop[ki] { ast.FuncDecl { ...fd, body: [] } } else { fd });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 // A derived function has no position of its own, so the key has the receiver
 // and the name too.
 function ts_source_key(fd: ast.FuncDecl): string {
-  return fd.stdlib + ":" + util.i32_to_string(fd.line) + ":" + util.i32_to_string(fd.col) + ":" + fd.receiver_type + ":" + fd.name;
+  fd.stdlib + ":" + util.i32_to_string(fd.line) + ":" + util.i32_to_string(fd.col) + ":" + fd.receiver_type + ":" + fd.name
 }
 
 // The source keys of the functions of `drop`.
@@ -971,7 +971,7 @@ pub function source_keys(mod: ast.Module, drop: bool[]): util.NameIndex {
       keys = keys.append(ts_source_key(mod.funcs[ki]));
     }
   }
-  return util.name_index(keys);
+  util.name_index(keys)
 }
 
 // The name of a function of `mod` that has one of the source keys of `keys`,
@@ -985,7 +985,7 @@ pub function first_at(mod: ast.Module, keys: util.NameIndex): string {
       return fd.name;
     }
   }
-  return "";
+  ""
 }
 
 function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
@@ -1031,5 +1031,5 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
   for k in keys {
     keep = keep.append(ts_any_held(rs, k));
   }
-  return keep;
+  keep
 }

@@ -3,7 +3,7 @@ import "std/f64";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function block(value: u8): u8[] {
@@ -11,11 +11,11 @@ function block(value: u8): u8[] {
   for i in 0..64 {
     bytes = bytes.append(value);
   }
-  return bytes;
+  bytes
 }
 
 function close(a: f64, b: f64): bool {
-  return (a - b).abs() <= 0.000001;
+  (a - b).abs() <= 0.000001
 }
 
 function constant_blocks(): test.TestOutcome {
@@ -32,7 +32,7 @@ function constant_blocks(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function direction(): test.TestOutcome {
@@ -60,7 +60,7 @@ function direction(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function impulses(): test.TestOutcome {
@@ -80,7 +80,7 @@ function impulses(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_shape(): test.TestOutcome {
@@ -92,14 +92,14 @@ function invalid_shape(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return true;
+      true
     };
     let rejected = match dct.forward(bytes, cancel) { Err(dct.DctError.Shape) => true, _ => false };
     if !rejected || calls.get() != 0 {
       return test.fail("shape before work");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -124,7 +124,7 @@ function ownership(): test.TestOutcome {
       return test.fail("input and output snapshots");
     }
   }
-  return test.assert_true(source[13] == 200 && retained[13] == 3 && a[0] == 99.0 && saved[0] != 99.0);
+  test.assert_true(source[13] == 200 && retained[13] == 3 && a[0] == 99.0 && saved[0] != 99.0)
 }
 
 function cancellation(): test.TestOutcome {
@@ -132,7 +132,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let counter = (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     };
     if let Err(_) = dct.forward(source, counter) {
       return test.fail("poll count");
@@ -144,14 +144,14 @@ function cancellation(): test.TestOutcome {
       let calls = cell_new(0);
       let cancel = (): bool => {
         calls.set(calls.get() + 1);
-        return calls.get() == stop;
+        calls.get() == stop
       };
       if !match dct.forward(source, cancel) { Err(dct.DctError.Cancelled) => true, _ => false } {
         return test.fail("every cancellation checkpoint");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -162,5 +162,5 @@ function main(): i32 {
   suite = suite.it("invalid shapes precede cancellation and reads", invalid_shape);
   suite = suite.it("borrowed windows and owned results preserve aliases", ownership);
   suite = suite.it("every checkpoint cancels both transform paths", cancellation);
-  return suite.finish();
+  suite.finish()
 }

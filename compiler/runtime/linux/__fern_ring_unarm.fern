@@ -7,5 +7,5 @@ function __fern_ring_unarm(blk: usize, ent: usize, fd: i32): i32 {
   }
   __raw_store8(ent, 1, 0);
   __raw_store8(ent, 2, __raw_load8(ent, 2) + 1 & 255);
-  return 0;
+  0
 }

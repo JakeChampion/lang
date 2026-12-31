@@ -17,15 +17,17 @@ var builtinUnitVariants = map[string]string{
 }
 
 // unitVariants resolves the variants with no payload that the initializer of a
-// const names. A const of the same module takes a bare name first.
+// const names. A const takes a bare name first, but an imported module does not
+// see the consts of the entry module.
 type unitVariants struct {
+	entry   string
 	consts  map[string]string
 	owners  map[string][]*ast.EnumDecl
 	structs map[string]*ast.StructDecl
 }
 
 func newUnitVariants(prog *ast.Program) *unitVariants {
-	u := &unitVariants{consts: map[string]string{}, owners: map[string][]*ast.EnumDecl{}, structs: map[string]*ast.StructDecl{}}
+	u := &unitVariants{entry: prog.EntryModule, consts: map[string]string{}, owners: map[string][]*ast.EnumDecl{}, structs: map[string]*ast.StructDecl{}}
 	for _, cd := range prog.Consts {
 		u.consts[cd.Name] = cd.SourceModule
 	}
@@ -50,7 +52,7 @@ func newUnitVariants(prog *ast.Program) *unitVariants {
 func (u *unitVariants) name(slot *ast.Expr, want ast.Type, module string) {
 	switch n := (*slot).(type) {
 	case *ast.Ident:
-		if home, isConst := u.consts[n.Name]; n.EnumName == "" && !(isConst && home == module) {
+		if n.EnumName == "" && !u.isConst(n.Name, module) {
 			n.EnumName = u.owner(n.Name, want, module)
 		}
 	case *ast.FieldAccess:
@@ -85,6 +87,13 @@ func (u *unitVariants) name(slot *ast.Expr, want ast.Type, module string) {
 			u.name(&n.Fields[i].Value, u.fieldType(n.TypeName, n.Fields[i].Name), module)
 		}
 	}
+}
+
+// isConst is true when the bare name in the given module reads a const.
+func (u *unitVariants) isConst(name, module string) bool {
+	declared, ok := u.consts[name]
+	imported := module != "" && module != u.entry
+	return ok && !(imported && u.entry != "" && declared == u.entry)
 }
 
 // owner is the enum that a bare variant belongs to: the enum that the position

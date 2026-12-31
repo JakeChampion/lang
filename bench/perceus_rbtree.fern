@@ -9,5 +9,5 @@ function main(): i32 {
     }
     sum += answer;
   }
-  return (sum % 97i64) as i32;
+  (sum % 97i64) as i32
 }

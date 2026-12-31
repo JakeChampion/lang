@@ -14,15 +14,15 @@ function req(fields: string[]): HttpRequest {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
-  return r;
+  r
 }
 
 function page(): string {
-  return "<p>the quick brown fox jumps over the lazy dog</p>\n".repeat(40);
+  "<p>the quick brown fox jumps over the lazy dog</p>\n".repeat(40)
 }
 
 function html(): HttpResponse {
-  return http.ok(page()).with_content_type("text/html; charset=utf-8");
+  http.ok(page()).with_content_type("text/html; charset=utf-8")
 }
 
 function field(r: HttpResponse, name: string): string {
@@ -34,7 +34,7 @@ function field(r: HttpResponse, name: string): string {
       return "-";
     }
   }
-  return "-";
+  "-"
 }
 
 function summary(r: HttpResponse): string {
@@ -74,19 +74,19 @@ function summary(r: HttpResponse): string {
   if text == page() {
     read = "same";
   }
-  return field(r, "Content-Encoding") + " " + field(r, "Vary") + " " + read;
+  field(r, "Content-Encoding") + " " + field(r, "Vary") + " " + read
 }
 
 function test_gzip_chosen(): test.TestOutcome {
   let r = compress.response(req(["Accept-Encoding", "gzip"]), html(), compress.options());
-  return test.assert_eq(summary(r) + " " + (r.body_len() < page().len()).to_string(), "gzip Accept-Encoding same true");
+  test.assert_eq(summary(r) + " " + (r.body_len() < page().len()).to_string(), "gzip Accept-Encoding same true")
 }
 
 function test_zstd(): test.TestOutcome {
   let o = compress.options();
   let both = summary(compress.response(req(["Accept-Encoding", "gzip, deflate, zstd"]), html(), o));
   let ranked = summary(compress.response(req(["Accept-Encoding", "zstd;q=0.5, gzip"]), html(), o));
-  return test.assert_eq(both + " | " + ranked, "zstd Accept-Encoding same | gzip Accept-Encoding same");
+  test.assert_eq(both + " | " + ranked, "zstd Accept-Encoding same | gzip Accept-Encoding same")
 }
 
 function test_brotli(): test.TestOutcome {
@@ -94,7 +94,7 @@ function test_brotli(): test.TestOutcome {
   let tie = summary(compress.response(req(["Accept-Encoding", "gzip, zstd, br"]), html(), o));
   let ranked = summary(compress.response(req(["Accept-Encoding", "br;q=0.2, gzip"]), html(), o));
   let refused = summary(compress.response(req(["Accept-Encoding", "br;q=0, gzip"]), html(), o));
-  return test.assert_eq(tie + " | " + ranked + " | " + refused, "br Accept-Encoding same | gzip Accept-Encoding same | gzip Accept-Encoding same");
+  test.assert_eq(tie + " | " + ranked + " | " + refused, "br Accept-Encoding same | gzip Accept-Encoding same | gzip Accept-Encoding same")
 }
 
 function test_identity(): test.TestOutcome {
@@ -103,17 +103,17 @@ function test_identity(): test.TestOutcome {
   let refused = summary(compress.response(req(["Accept-Encoding", "gzip;q=0"]), html(), o));
   let ranked = summary(compress.response(req(["Accept-Encoding", "identity, gzip;q=0.5"]), html(), o));
   let alias = summary(compress.response(req(["Accept-Encoding", "x-gzip"]), html(), o));
-  return test.assert_eq(none + " | " + refused + " | " + ranked + " | " + alias, "- Accept-Encoding same | - Accept-Encoding same | - Accept-Encoding same | gzip Accept-Encoding same");
+  test.assert_eq(none + " | " + refused + " | " + ranked + " | " + alias, "- Accept-Encoding same | - Accept-Encoding same | - Accept-Encoding same | gzip Accept-Encoding same")
 }
 
 function test_unwritten_coding(): test.TestOutcome {
   let o = compress.Options { ...compress.options(), codings: ["deflate", "gzip"] };
-  return test.assert_eq(summary(compress.response(req(["Accept-Encoding", "deflate, gzip"]), html(), o)), "gzip Accept-Encoding same");
+  test.assert_eq(summary(compress.response(req(["Accept-Encoding", "deflate, gzip"]), html(), o)), "gzip Accept-Encoding same")
 }
 
 function test_vary_kept(): test.TestOutcome {
   let r = compress.response(req(["Accept-Encoding", "gzip"]), html().with_header("Vary", "Cookie"), compress.options());
-  return test.assert_eq(field(r, "Vary"), "Cookie, Accept-Encoding");
+  test.assert_eq(field(r, "Vary"), "Cookie, Accept-Encoding")
 }
 
 function test_validators(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_validators(): test.TestOutcome {
   let a = req(["Accept-Encoding", "gzip"]);
   let strong = compress.response(a, html().with_header("ETag", "\"v1\"").with_header("Accept-Ranges", "bytes"), o);
   let weak = compress.response(a, html().with_header("ETag", "W/\"v1\""), o);
-  return test.assert_eq(field(strong, "ETag") + " " + field(strong, "Accept-Ranges") + " " + field(weak, "ETag"), "W/\"v1\" - W/\"v1\"");
+  test.assert_eq(field(strong, "ETag") + " " + field(strong, "Accept-Ranges") + " " + field(weak, "ETag"), "W/\"v1\" - W/\"v1\"")
 }
 
 function test_left_alone(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_left_alone(): test.TestOutcome {
     let r = compress.response(a, c, o);
     out = out + field(r, "Content-Encoding") + field(r, "Vary") + " ";
   }
-  return test.assert_eq(out, "-- -- -- br- -- -- -- -- ");
+  test.assert_eq(out, "-- -- -- br- -- -- -- -- ")
 }
 
 function test_incompressible(): test.TestOutcome {
@@ -154,13 +154,13 @@ function test_incompressible(): test.TestOutcome {
   }
   let resp = HttpResponse { ...http.ok(""), body: BodyBytes(noise) }.with_content_type("application/octet-stream+json");
   let r = compress.response(req(["Accept-Encoding", "gzip"]), resp, compress.options());
-  return test.assert_eq(field(r, "Content-Encoding") + " " + field(r, "Vary") + " " + r.body_len().to_string(), "- Accept-Encoding 4096");
+  test.assert_eq(field(r, "Content-Encoding") + " " + field(r, "Vary") + " " + r.body_len().to_string(), "- Accept-Encoding 4096")
 }
 
 function test_min_size(): test.TestOutcome {
   let o = compress.Options { ...compress.options(), min_size: 4096 };
   let r = compress.response(req(["Accept-Encoding", "gzip"]), html(), o);
-  return test.assert_eq(summary(r), "- - same");
+  test.assert_eq(summary(r), "- - same")
 }
 
 function test_compressible(): test.TestOutcome {
@@ -169,16 +169,16 @@ function test_compressible(): test.TestOutcome {
   for t in types {
     out += compress.compressible(t).to_string().slice_snap(0, 1);
   }
-  return test.assert_eq(out, "tttttttffff");
+  test.assert_eq(out, "tttttttffff")
 }
 
 function handler(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use req <- compress.compressed(req);
-  return Ok(html());
+  Ok(html())
 }
 
 function test_middleware(): test.TestOutcome {
-  return test.assert_eq(summary(http.respond(handler(req(["Accept-Encoding", "gzip"])))), "gzip Accept-Encoding same");
+  test.assert_eq(summary(http.respond(handler(req(["Accept-Encoding", "gzip"])))), "gzip Accept-Encoding same")
 }
 
 function main(): i32 {
@@ -195,5 +195,5 @@ function main(): i32 {
   r = r.it("min_size", test_min_size);
   r = r.it("compressible media types", test_compressible);
   r = r.it("the middleware", test_middleware);
-  return r.finish();
+  r.finish()
 }

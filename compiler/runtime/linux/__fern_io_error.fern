@@ -233,5 +233,5 @@ function __fern_io_error(e: i32, path: string): IoError {
     pos -= 1;
   }
   let unknown = __raw_string(buf, total);
-  return Other(path, unknown, 0);
+  Other(path, unknown, 0)
 }

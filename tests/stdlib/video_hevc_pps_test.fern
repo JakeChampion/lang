@@ -25,15 +25,15 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function error_name(result: Result[pps.PictureParameters, frame.VideoError]): string {
-  return match result {
+  match result {
     Err(frame.Header) => "Header", Err(frame.Truncated) => "Truncated",
     Err(frame.Limit) => "Limit", Err(frame.Unsupported) => "Unsupported",
     _ => "unexpected success or error",
-  };
+  }
 }
 
 function prefixes(): test.TestOutcome {
@@ -50,7 +50,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function syntax_errors(): test.TestOutcome {
@@ -66,7 +66,7 @@ function syntax_errors(): test.TestOutcome {
       return test.fail(v.name + ": " + actual);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function envelope(): test.TestOutcome {
@@ -84,7 +84,7 @@ function envelope(): test.TestOutcome {
       return test.fail("NAL envelope");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function temporal_layers(): test.TestOutcome {
@@ -105,7 +105,7 @@ function temporal_layers(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_limits(): test.TestOutcome {
@@ -130,7 +130,7 @@ function exact_limits(): test.TestOutcome {
   if error_name(pps.inspect(bytes, sps, frame.Limits { ...limits, max_pixels: 46500 })) != "Limit" {
     return test.fail("crop does not reduce the budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function trailing(): test.TestOutcome {
@@ -151,7 +151,7 @@ function trailing(): test.TestOutcome {
       return test.fail("nonzero alignment " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ceilings(): test.TestOutcome {
@@ -174,7 +174,7 @@ function ceilings(): test.TestOutcome {
   if error_name(pps.inspect([], [], frame.Limits { max_pixels: -1, max_packet_bytes: 0 })) != "Limit" {
     return test.fail("invalid budget precedes NAL access");
   }
-  return test.pass();
+  test.pass()
 }
 
 function context(): test.TestOutcome {
@@ -198,7 +198,7 @@ function context(): test.TestOutcome {
   if error_name(pps.inspect([68u8, 1, 0, 0, 3], sps, frame.default_limits())) != "Truncated" {
     return test.fail("incomplete escape byte");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -212,5 +212,5 @@ function main(): i32 {
   r = r.it("exact trailing bits", trailing);
   r = r.it("PPS ceiling and early limit checks", ceilings);
   r = r.it("matching SPS prefixes and escaped bytes", context);
-  return r.finish();
+  r.finish()
 }

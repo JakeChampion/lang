@@ -190,7 +190,7 @@ changes.
 <<greeting>>
 function main(): i32 {
     if greeting() != "hello" { return 1; }
-    return 0;
+    0
 }
 ```
 ````

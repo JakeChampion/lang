@@ -96,24 +96,24 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
   };
   let sectors = dev.config_u32(0 as usize) as u64 | dev.config_u32(4 as usize) as u64 << 32 as u64;
   dev.ready();
-  return Some(Block {
+  Some(Block {
     dev: dev,
     q: q,
     buf: buf,
     sectors: sectors,
     read_only: (features.low & FEATURE_RO) != 0 as u32,
     can_flush: (features.low & FEATURE_FLUSH) != 0 as u32,
-  });
+  })
 }
 
 // The size of the disk in bytes.
 pub function (b: Block) bytes(): u64 {
-  return b.sectors * (SECTOR_BYTES as u64);
+  b.sectors * (SECTOR_BYTES as u64)
 }
 
 // Whether count sectors from sector lie on the disk.
 function (b: Block) fits(sector: u64, count: u64): bool {
-  return sector <= b.sectors && count <= b.sectors - sector;
+  sector <= b.sectors && count <= b.sectors - sector
 }
 
 // Sends one request of kind with len data bytes at the start of the chunk, and
@@ -141,7 +141,7 @@ function (b: Block) request(kind: u32, sector: u64, len: usize): bool {
   while b.q.pending() == 0 {}
   let done = b.q.used();
   let acked = b.dev.interrupt_ack();
-  return raw.load_u8(h + 16 as usize) == 0 as u8;
+  raw.load_u8(h + 16 as usize) == 0 as u8
 }
 
 // The bytes of count sectors from sector.
@@ -169,7 +169,7 @@ pub function (b: Block) read(sector: u64, count: i32): Option[u8[]] {
     at += (n / SECTOR_BYTES) as u64;
     left -= n;
   }
-  return Some(out);
+  Some(out)
 }
 
 // Writes data, whole sectors, from sector.
@@ -197,7 +197,7 @@ pub function (b: Block) write(sector: u64, data: u8[]): bool {
     at += (n / SECTOR_BYTES) as u64;
     done += n;
   }
-  return true;
+  true
 }
 
 // Asks the device to make every finished write durable.
@@ -205,6 +205,6 @@ pub function (b: Block) flush(): bool {
   if !b.can_flush {
     return true;
   }
-  return b.request(T_FLUSH, 0 as u64, 0 as usize);
+  b.request(T_FLUSH, 0 as u64, 0 as usize)
 }
 ```

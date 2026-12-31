@@ -72,7 +72,7 @@ pub function attach(sock: Socket, keys: handshake.KernelKeys): Attached {
   if tx < 0 {
     return Broken(-tx);
   }
-  return Kernel;
+  Kernel
 }
 
 pub function install(sock: Socket, keys: handshake.KernelKeys): i32 {
@@ -88,7 +88,7 @@ pub function install(sock: Socket, keys: handshake.KernelKeys): i32 {
       return t;
     }
   }
-  return 0;
+  0
 }
 
 pub function send_records(sock: Socket, framed: [u8]): i32 {
@@ -108,7 +108,7 @@ pub function send_records(sock: Socket, framed: [u8]): i32 {
     }
     at = at + 5 + len;
   }
-  return 0;
+  0
 }
 ```
 
@@ -128,7 +128,7 @@ function __send_all(sock: Socket, data: u8[]): i32 {
     }
     at += n;
   }
-  return 0;
+  0
 }
 ```
 
@@ -176,7 +176,7 @@ pub function read_now(sock: Socket): Read {
   if t == 0 {
     return Read.StreamEnded;
   }
-  return Read.Opened(t, __copy(buf[0:n]));
+  Read.Opened(t, __copy(buf[0:n]))
 }
 
 pub function framed(t: i32, content: [u8]): u8[] {
@@ -184,7 +184,7 @@ pub function framed(t: i32, content: [u8]): u8[] {
   for b in content {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 pub function alert(sock: Socket, code: i32): () {
@@ -201,7 +201,7 @@ function __ktls(sock: Socket, op: i32, arg: i32, data: u8[]): i32 {
   if target_os() == "linux" || target_os() == "android" {
     return tcp_ktls(sock, op, arg, data);
   }
-  return -38;
+  -38
 }
 
 function __copy(src: [u8]): u8[] {
@@ -211,6 +211,6 @@ function __copy(src: [u8]): u8[] {
     out = out.with(i, src[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```

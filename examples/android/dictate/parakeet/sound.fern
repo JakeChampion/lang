@@ -26,14 +26,14 @@ function mel(hz: f64): f64 {
   if hz < 1000.0 {
     return hz * 3.0 / 200.0;
   }
-  return 15.0 + (hz / 1000.0).log() * 27.0 / 6.4.log();
+  15.0 + (hz / 1000.0).log() * 27.0 / 6.4.log()
 }
 
 function hertz(m: f64): f64 {
   if m < 15.0 {
     return m * 200.0 / 3.0;
   }
-  return 1000.0 * ((m - 15.0) * 6.4.log() / 27.0).exp();
+  1000.0 * ((m - 15.0) * 6.4.log() / 27.0).exp()
 }
 
 // `count` bands from 0 Hz to half of the rate. A band is a triangle from
@@ -64,7 +64,7 @@ function bands(count: i32): Bands {
     }
     out = Bands { ...out, starts: out.starts.append(start.max(0)), counts: out.counts.append(seen) };
   }
-  return out;
+  out
 }
 
 // The tables of the transform: the window, and the cosine and the sine of
@@ -93,7 +93,7 @@ function tables(): Tables {
     }
     places = places.append(place);
   }
-  return Tables { window: window, cosines: cosines, sines: sines, places: places };
+  Tables { window: window, cosines: cosines, sines: sines, places: places }
 }
 
 // The powers of the frequencies of the frame whose middle is the sample
@@ -127,12 +127,12 @@ function powers(t: Tables, x: [f64], middle: i32): f64[] {
   for k in 0..SIZE / 2 + 1 {
     out = out.append(re[k] * re[k] + im[k] * im[k]);
   }
-  return out;
+  out
 }
 
 // The number of frames of `samples` samples.
 pub function frames(samples: i32): i32 {
-  return samples / HOP;
+  samples / HOP
 }
 
 // One row of `count` values for each frame of `sound`, which has values
@@ -160,7 +160,7 @@ pub function rows(sound: [f32], count: i32): f32[] {
       logs = logs.with(f * count + band, (sum + 0.000000059604644775390625).log());
     }
   }
-  return level(logs, made, count);
+  level(logs, made, count)
 }
 
 // The `made` rows `logs` with the mean 0 and the deviation 1 in each of the
@@ -183,5 +183,5 @@ function level(logs: [f64], made: i32, count: i32): f32[] {
       out = out.with(f * count + band, ((logs[f * count + band] - mean) / deviation) as f32);
     }
   }
-  return out;
+  out
 }

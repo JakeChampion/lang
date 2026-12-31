@@ -47,5 +47,5 @@ function main(): i32 {
     return 0;
   }
   report_problems(path, problems);
-  return 1;
+  1
 }

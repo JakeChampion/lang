@@ -31,11 +31,11 @@ pub function zeros(count: i32): f32[] {
   for _ in 0..count {
     values = values.append(0.0f32);
   }
-  return values;
+  values
 }
 
 pub function create(): Scratch {
-  return Scratch { fft: zeros(1024), time: zeros(2048), short: zeros(1152), gather: zeros(960) };
+  Scratch { fft: zeros(1024), time: zeros(2048), short: zeros(1152), gather: zeros(960) }
 }
 
 function reorder(own values: f32[], n: i32): f32[] {
@@ -56,7 +56,7 @@ function reorder(own values: f32[], n: i32): f32[] {
       values = values.with(2 * reverse + 1, im);
     }
   }
-  return values;
+  values
 }
 
 function butterfly(own values: f32[], left: i32, right: i32, roots: [f32], twiddle: i32): f32[] {
@@ -69,7 +69,7 @@ function butterfly(own values: f32[], left: i32, right: i32, roots: [f32], twidd
   values = values.with(left, ar + re);
   values = values.with(left + 1, ai + im);
   values = values.with(right, ar - re);
-  return values.with(right + 1, ai - im);
+  values.with(right + 1, ai - im)
 }
 
 function stages(own values: f32[], n: i32, first: i32, roots: [f32], period: i32): f32[] {
@@ -86,7 +86,7 @@ function stages(own values: f32[], n: i32, first: i32, roots: [f32], period: i32
     }
     width *= 2;
   }
-  return values;
+  values
 }
 
 function reversed(value: i32, count: i32): i32 {
@@ -96,7 +96,7 @@ function reversed(value: i32, count: i32): i32 {
     result = result << 1 | (if (value & bit) != 0 { 1 } else { 0 });
     bit <<= 1;
   }
-  return result;
+  result
 }
 
 // Block b holds the 15-point DFT of the inputs b' + blocks * j, with b' the bit reverse of b.
@@ -117,19 +117,19 @@ function dft15(input: [f32], n: i32, own values: f32[]): f32[] {
       values = values.with(2 * (15 * b + k), re).with(2 * (15 * b + k) + 1, im);
     }
   }
-  return values;
+  values
 }
 
 function fft(own values: f32[], n: i32): f32[] {
-  return stages(reorder(values, n), n, 1, tables.FFT, 512);
+  stages(reorder(values, n), n, 1, tables.FFT, 512)
 }
 
 function fft15(input: [f32], own values: f32[], n: i32): f32[] {
-  return stages(dft15(input, n, values), n, 15, tables.FFT_480, 480);
+  stages(dft15(input, n, values), n, 15, tables.FFT_480, 480)
 }
 
 function mdct_twiddles(n: i32): f32[] {
-  return if n == 1024 { tables.MDCT_LONG } else if n == 128 { tables.MDCT_SHORT } else if n == 960 { tables.MDCT_960 } else { tables.MDCT_120 };
+  if n == 1024 { tables.MDCT_LONG } else if n == 128 { tables.MDCT_SHORT } else if n == 960 { tables.MDCT_960 } else { tables.MDCT_120 }
 }
 
 function prepare(input: [f32], at: i32, n: i32, own values: f32[]): f32[] {
@@ -142,7 +142,7 @@ function prepare(input: [f32], at: i32, n: i32, own values: f32[]): f32[] {
     values = values.with(2 * i, odd * wi - even * wr);
     values = values.with(2 * i + 1, odd * wr + even * wi);
   }
-  return values;
+  values
 }
 
 function expand(values: [f32], n: i32, own output: f32[], at: i32): f32[] {
@@ -169,7 +169,7 @@ function expand(values: [f32], n: i32, own output: f32[], at: i32): f32[] {
       output = output.with(at + n + half + reverse, im);
     }
   }
-  return output;
+  output
 }
 
 pub function imdct(input: [f32], at: i32, n: i32, own scratch: Scratch, out_at: i32): Result[Scratch, audio.AudioError] {
@@ -189,21 +189,21 @@ pub function imdct(input: [f32], at: i32, n: i32, own scratch: Scratch, out_at: 
   }
   let transformed = fft(prepare(input, at, n, values), n / 2);
   let output = expand(transformed, n, time, out_at);
-  return Ok(Scratch { fft: transformed, time: output, short: short, gather: gather });
+  Ok(Scratch { fft: transformed, time: output, short: short, gather: gather })
 }
 
 function long_window(frame: i32, shape: i32): f32[] {
   if frame == 960 {
     return if shape == 0 { tables.SINE_960 } else { tables.KBD_960 };
   }
-  return if shape == 0 { tables.SINE_LONG } else { tables.KBD_LONG };
+  if shape == 0 { tables.SINE_LONG } else { tables.KBD_LONG }
 }
 
 function short_window(frame: i32, shape: i32): f32[] {
   if frame == 960 {
     return if shape == 0 { tables.SINE_120 } else { tables.KBD_120 };
   }
-  return if shape == 0 { tables.SINE_SHORT } else { tables.KBD_SHORT };
+  if shape == 0 { tables.SINE_SHORT } else { tables.KBD_SHORT }
 }
 
 function short_overlap(own scratch: Scratch, frame: i32, shape: i32, previous: i32): Scratch {
@@ -221,7 +221,7 @@ function short_overlap(own scratch: Scratch, frame: i32, shape: i32, previous: i
       output = output.with(w * size + i + size, scratch.time[2 * w * size + i + size] * window[size - 1 - i]);
     }
   }
-  return Scratch { ...scratch, short: output };
+  Scratch { ...scratch, short: output }
 }
 
 // The short windows of a frame of n samples start at (n - n / 8) / 2: 448 for 1024 and 420 for 960.
@@ -239,7 +239,7 @@ function new_sample(scratch: Scratch, at: i32, frame: i32, sequence: i32, previo
     }
     return scratch.time[at] * short_window(frame, previous)[at - start];
   }
-  return scratch.time[at] * long_window(frame, previous)[at];
+  scratch.time[at] * long_window(frame, previous)[at]
 }
 
 function delayed_sample(scratch: Scratch, at: i32, frame: i32, sequence: i32, shape: i32): f32 {
@@ -257,7 +257,7 @@ function delayed_sample(scratch: Scratch, at: i32, frame: i32, sequence: i32, sh
     }
     return scratch.time[at + frame] * short_window(frame, shape)[end - 1 - at];
   }
-  return scratch.time[at + frame] * long_window(frame, shape)[frame - 1 - at];
+  scratch.time[at + frame] * long_window(frame, shape)[frame - 1 - at]
 }
 
 function overlap(own work: Work, frame: i32, channel: i32, channels: i32, out_at: i32, sequence: i32, shape: i32, previous: i32): Result[Work, audio.AudioError] {
@@ -270,7 +270,7 @@ function overlap(own work: Work, frame: i32, channel: i32, channels: i32, out_at
     pcm = pcm.with(out_at + i * channels + channel, value);
     delay = delay.with(channel * 1024 + i, delayed_sample(scratch, i, frame, sequence, shape));
   }
-  return Ok(Work { delay: delay, scratch: scratch, pcm: pcm });
+  Ok(Work { delay: delay, scratch: scratch, pcm: pcm })
 }
 
 // Validate caller storage before the long or eight-short transform path.
@@ -293,6 +293,6 @@ pub function synth(input: [f32], own work: Work, frame: i32, channel: i32, chann
   } else {
     scratch = imdct(input, 0, frame, scratch, 0)?;
   }
-  return overlap(Work { delay: delay, scratch: scratch, pcm: pcm }, frame, channel, channels, out_at, sequence, shape, previous);
+  overlap(Work { delay: delay, scratch: scratch, pcm: pcm }, frame, channel, channels, out_at, sequence, shape, previous)
 }
 ```

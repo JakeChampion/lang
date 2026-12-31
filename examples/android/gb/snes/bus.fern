@@ -21,7 +21,7 @@ const RESET: i32 = 186;
 const STAGES: i32[] = [538, 1096, 1364];
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -29,7 +29,7 @@ function set(g: block.Block, word: i32, v: i32): () {
 }
 
 function lines(g: block.Block): i32 {
-  return if get(g, state.SLOW) != 0 { 312 } else { 262 };
+  if get(g, state.SLOW) != 0 { 312 } else { 262 }
 }
 
 function next_set(g: block.Block): () {
@@ -47,7 +47,7 @@ function irq_tick(g: block.Block): i32 {
   if mode == 2 {
     return 10;
   }
-  return if get(g, state.H_TIME) > 339 { NEVER } else { get(g, state.H_TIME) * 4 + 14 };
+  if get(g, state.H_TIME) > 339 { NEVER } else { get(g, state.H_TIME) * 4 + 14 }
 }
 
 // A program changed the timer. An interrupt of a whole line can come at
@@ -153,7 +153,7 @@ function pad(g: block.Block, at: i32): i32 {
   let bits = get(g, state.SHIFT);
   let own = bits >> at & 0xFFFF;
   set(g, state.SHIFT, bits & ~(0xFFFF << at) | (own << 1 & 0xFFFF | 1) << at);
-  return own >> 15;
+  own >> 15
 }
 
 // The time between two pictures, the end of a line, and the time in which
@@ -167,20 +167,20 @@ function blanks(g: block.Block): i32 {
     out |= 0x40;
   }
   let reads = (get(g, state.ENABLES) & 1) != 0 && line > rows && line < rows + 4;
-  return if reads { out | 1 } else { out };
+  if reads { out | 1 } else { out }
 }
 
 function flag_taken(g: block.Block, word: i32): i32 {
   let v = get(g, word);
   set(g, word, 0);
-  return v;
+  v
 }
 
 // The registers from 4200 that a program reads.
 // fern-lint: allow cyclomatic-complexity
 function system_read(g: block.Block, a: i32): i32 {
   let open = get(g, state.BUS);
-  return match a {
+  match a {
     0x4210 => flag_taken(g, state.NMI_FLAG) | open & 0x70 | 2,
     0x4211 => irq_taken(g) | open & 0x7F,
     0x4212 => blanks(g) | open & 0x3E,
@@ -194,12 +194,12 @@ function system_read(g: block.Block, a: i32): i32 {
     0x421A => get(g, state.PADS) >> 16 & 0xFF,
     0x421B => get(g, state.PADS) >> 24 & 0xFF,
     _ => if a > 0x4219 && a < 0x4220 { 0 } else { open },
-  };
+  }
 }
 
 function irq_taken(g: block.Block): i32 {
   set(g, state.IRQ, get(g, state.CHIP_IRQ));
-  return flag_taken(g, state.IRQ_FLAG);
+  flag_taken(g, state.IRQ_FLAG)
 }
 
 // A read of the registers from 2000 to 5FFF.
@@ -217,7 +217,7 @@ function port_read(g: block.Block, a: i32): i32 {
   if a == 0x4017 {
     return open & 0xE0 | 0x1C | pad(g, 16);
   }
-  return if a >= 0x4200 && a < 0x4300 { system_read(g, a) } else { open };
+  if a >= 0x4200 && a < 0x4300 { system_read(g, a) } else { open }
 }
 
 // The registers from 2100: the display, the ports of the sound processor,
@@ -234,7 +234,7 @@ function side_read(g: block.Block, r: i32): i32 {
     set(g, state.WORK_AT, at + 1 & 0x1FFFF);
     return block.byte(g, state.WORK + at);
   }
-  return get(g, state.BUS);
+  get(g, state.BUS)
 }
 
 function side_write(g: block.Block, r: i32, v: i32): () {
@@ -359,7 +359,7 @@ function port_write(g: block.Block, a: i32, v: i32): () {
 
 // The address is in the page of the registers.
 function port(a: i32): bool {
-  return (a & 0x400000) == 0 && (a & 0xFFFF) < 0x6000;
+  (a & 0x400000) == 0 && (a & 0xFFFF) < 0x6000
 }
 
 // The offset in the block of the byte `a` of the memory of the cartridge,
@@ -375,13 +375,13 @@ pub function save_at(g: block.Block, a: i32): i32 {
     return if here { state.SAVE + (bank - 0x70 << 15 | a & 0x7FFF) % bytes } else { -1 };
   }
   let here = bank >= 0x20 && bank < 0x40 && (a & 0xE000) == 0x6000;
-  return if here { state.SAVE + (bank - 0x20 << 13 | a & 0x1FFF) % bytes } else { -1 };
+  if here { state.SAVE + (bank - 0x20 << 13 | a & 0x1FFF) % bytes } else { -1 }
 }
 
 // The address `a` of a chip DSP-1 has the state of the chip. The other half
 // of its addresses has the data. The chip of this machine is always ready.
 function solver_status(g: block.Block, a: i32): bool {
-  return (a & (if get(g, state.PART) == state.DSP_WHOLE { 0x1000 } else { 0x4000 })) != 0;
+  (a & (if get(g, state.PART) == state.DSP_WHOLE { 0x1000 } else { 0x4000 })) != 0
 }
 
 // The byte at `a` of a page that is not plain memory.
@@ -402,7 +402,7 @@ function odd_load(g: block.Block, a: i32): i32 {
     return if solver_status(g, a) { 0x80 } else { solver.read(g) };
   }
   let at = save_at(g, a);
-  return if at < 0 { get(g, state.BUS) } else { block.byte(g, at) };
+  if at < 0 { get(g, state.BUS) } else { block.byte(g, at) }
 }
 
 // The byte `v` goes to a chip with a processor. The result is true if the
@@ -411,7 +411,7 @@ function chip_store(g: block.Block, a: i32, v: i32): bool {
   if get(g, state.PART) == state.PLOTTER {
     return plotter.store(g, a, v);
   }
-  return second.store(g, a, v) || get(g, state.PART) == state.TWIN;
+  second.store(g, a, v) || get(g, state.PART) == state.TWIN
 }
 
 function odd_store(g: block.Block, a: i32, v: i32): () {
@@ -438,13 +438,13 @@ function odd_store(g: block.Block, a: i32, v: i32): () {
 // The offset in the block of the byte at `a` of a memory or of the ROM, or -1.
 pub function place(g: block.Block, a: i32): i32 {
   let at = get(g, state.READS / 4 + (a >> 13));
-  return if at != 0 { at + (a & 0x1FFF) } else { save_at(g, a) };
+  if at != 0 { at + (a & 0x1FFF) } else { save_at(g, a) }
 }
 
 // The byte at `a`, with no time on the clock.
 function load(g: block.Block, a: i32): i32 {
   let at = get(g, state.READS / 4 + (a >> 13));
-  return if at != 0 { block.byte(g, at + (a & 0x1FFF)) } else { odd_load(g, a) };
+  if at != 0 { block.byte(g, at + (a & 0x1FFF)) } else { odd_load(g, a) }
 }
 
 function store(g: block.Block, a: i32, v: i32): () {
@@ -461,14 +461,14 @@ function ticks(g: block.Block, a: i32): i32 {
   if (a & 0x40FE00) == 0x4000 {
     return 12;
   }
-  return block.byte(g, state.SPEEDS + (a >> 13));
+  block.byte(g, state.SPEEDS + (a >> 13))
 }
 
 pub function read(g: block.Block, a: i32): i32 {
   advance(g, ticks(g, a));
   let v = load(g, a);
   set(g, state.BUS, v);
-  return v;
+  v
 }
 
 pub function write(g: block.Block, a: i32, v: i32): () {
@@ -483,7 +483,7 @@ pub function vector(g: block.Block, a: i32, to: i32): i32 {
   let low = read(g, a);
   let v = low | read(g, a + 1) << 8;
   let own_to = get(g, to);
-  return if own_to != 0 { own_to & 0xFFFF } else { v };
+  if own_to != 0 { own_to & 0xFFFF } else { v }
 }
 
 // The registers that the bytes of a copy go to, in each mode: 4 numbers of
@@ -494,7 +494,7 @@ const PATTERNS: i32[] = [0x00, 0x44, 0x00, 0x50, 0xE4, 0x44, 0x00, 0x50];
 const UNITS: i32[] = [1, 2, 2, 4, 4, 4, 2, 4];
 
 function pair(g: block.Block, at: i32): i32 {
-  return block.half(g, at);
+  block.half(g, at)
 }
 
 // The byte `k` of a copy with the registers at `c` goes between `a` and
@@ -544,7 +544,7 @@ function table_byte(g: block.Block, c: i32): i32 {
   let at = pair(g, c + 8);
   block.set_half(g, c + 8, at + 1 & 0xFFFF);
   set(g, state.H, get(g, state.H) + 8);
-  return load(g, block.byte(g, c + 4) << 16 | at);
+  load(g, block.byte(g, c + 4) << 16 | at)
 }
 
 // Reads the next entry of the table of the channel `n`: a count of lines,

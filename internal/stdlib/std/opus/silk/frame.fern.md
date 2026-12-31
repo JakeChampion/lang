@@ -78,32 +78,32 @@ function silence(count: i32): i32[] {
   for _ in 0..count {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 function lpc_order(rate: i32): i32 {
-  return if rate == 16 { 16 } else { 10 };
+  if rate == 16 { 16 } else { 10 }
 }
 
 pub function channel(rate: i32, subframes: i32): Channel {
-  return Channel {
+  Channel {
     rate: rate, subframes: subframes, samples: analysis.zeros(25 * rate), first: true, frames: 0, signal: 1, high_offset: false,
     measured: activity.Activity { state: activity.state(), activity_q8: 0, tilt_q15: 0, quality_q15: [0, 0, 0, 0] },
     low_pass: LowPass { step: 0, position: 0, s0: 0, s1: 0 },
     shape: shape.State { harmonic: 0.0f32, tilt: 0.0f32 }, quantizer: quantize.state(rate), gain: 10, lag: 100, voiced: false,
     correlation: 0.0f32, lsf: silence(lpc_order(rate)), log_gain_q7: 0,
     coded: entropy.History { gain: 0, lag: 0, voiced: false, decoded: true, lsf: [] },
-  };
+  }
 }
 
 // The channel without the history of its coder. `samples` holds the last
 // 25 ms at `rate`, which can be a new internal rate.
 pub function restart(st: Channel, rate: i32, own samples: f32[]): Channel {
   let fresh = channel(rate, st.subframes);
-  return Channel {
+  Channel {
     ...fresh, samples: samples, frames: st.frames, signal: st.signal, high_offset: st.high_offset, measured: st.measured,
     low_pass: LowPass { ...st.low_pass, s0: 0, s1: 0 }, correlation: st.correlation, log_gain_q7: st.log_gain_q7, coded: st.coded,
-  };
+  }
 }
 ```
 
@@ -116,7 +116,7 @@ pub const SPEECH_Q8: i32 = 13;
 
 pub function detect(own st: Channel, input: [i32]): Channel {
   let measured = activity.measure(activity.State { ...st.measured.state }, input, st.rate);
-  return Channel { ...st, measured: measured, signal: if measured.activity_q8 < SPEECH_Q8 { 1 } else { 2 } };
+  Channel { ...st, measured: measured, signal: if measured.activity_q8 < SPEECH_Q8 { 1 } else { 2 } }
 }
 ```
 
@@ -143,7 +143,7 @@ function between(table: [i32], width: i32, at: i32, column: i32, fraction_q16: i
   if fraction_q16 < 32768 {
     return math.smlawb(value, next - value, fraction_q16);
   }
-  return math.smlawb(next, next - value, fraction_q16 - 65536);
+  math.smlawb(next, next - value, fraction_q16 - 65536)
 }
 
 function filter_low_pass(st: LowPass, input: [i32]): (LowPass, i32[]) {
@@ -166,7 +166,7 @@ function filter_low_pass(st: LowPass, input: [i32]): (LowPass, i32[]) {
     s1 = math.smlawb(math.smlawb(s1, y, a1 >> 14), b2, x);
     out = out.append(math.sat16(y + 16383 >> 14));
   }
-  return (LowPass { step: st.step, position: math.clamp(0, st.position + st.step, TRANSITION_FRAMES), s0: s0, s1: s1 }, out);
+  (LowPass { step: st.step, position: math.clamp(0, st.position + st.step, TRANSITION_FRAMES), s0: s0, s1: s1 }, out)
 }
 
 // Adds `input` to the samples of the channel. A very small signal keeps
@@ -180,7 +180,7 @@ function add_input(own samples: f32[], input: [i32]): f32[] {
     }
     samples = samples.append(value);
   }
-  return samples;
+  samples
 }
 ```
 
@@ -198,7 +198,7 @@ function pitch_threshold(st: Channel): f32 {
   let threshold = 0.6f32 - 0.004f32 * (PITCH_ORDER as f32);
   threshold -= 0.1f32 * (st.measured.activity_q8 as f32) * (1.0f32 / 256.0f32);
   threshold -= 0.15f32 * (if st.voiced { 1.0f32 } else { 0.0f32 });
-  return threshold - 0.1f32 * (st.measured.tilt_q15 as f32) * (1.0f32 / 32768.0f32);
+  threshold - 0.1f32 * (st.measured.tilt_q15 as f32) * (1.0f32 / 32768.0f32)
 }
 
 // The prediction residual from 20 ms before the frame to 2 ms after it, and
@@ -224,7 +224,7 @@ function find_pitch(st: Channel, x: [f32]): Pitch {
   } else {
     lag.search(residual, st.lag, st.correlation, COARSE_THRESHOLD, pitch_threshold(st), st.rate, st.subframes)
   };
-  return Pitch { residual: residual, prediction_gain: gain, found: found };
+  Pitch { residual: residual, prediction_gain: gain, found: found }
 }
 ```
 
@@ -239,7 +239,7 @@ function to_lsf(filter: [f32]): Result[i32[], pcm.AudioError] {
   for value in filter {
     fixed = fixed.append(analysis.nearest(value * 65536.0f32));
   }
-  return predict.to_nlsf(fixed, filter.len() == 16);
+  predict.to_nlsf(fixed, filter.len() == 16)
 }
 
 function to_floats(filter_q12: [i32]): f32[] {
@@ -247,7 +247,7 @@ function to_floats(filter_q12: [i32]): f32[] {
   for value in filter_q12 {
     out = out.append(value as f32 * (1.0f32 / 4096.0f32));
   }
-  return out;
+  out
 }
 
 function interpolated(previous: [i32], current: [i32], factor: i32): i32[] {
@@ -255,14 +255,14 @@ function interpolated(previous: [i32], current: [i32], factor: i32): i32[] {
   for i in 0..current.len() {
     out = out.append(math.s16(previous[i] + (math.smulbb(current[i] - previous[i], factor) >> 2)));
   }
-  return out;
+  out
 }
 
 // The energy of the residual in the first two subframes.
 function half_energy(x: [f32], filter: [f32], length: i32): f32 {
   let order = filter.len();
   let residual = analysis.residual(x, 0, filter, 2 * length);
-  return (analysis.energy(residual, order, length - order) + analysis.energy(residual, order + length, length - order)) as f32;
+  (analysis.energy(residual, order, length - order) + analysis.energy(residual, order + length, length - order)) as f32
 }
 
 // The NLSFs of the frame, and the interpolation factor of its first half.
@@ -293,7 +293,7 @@ function find_lsf(st: Channel, x: [f32], min_inverse_gain: f32): Result[(i32[], 
     before = value;
     k -= 1;
   }
-  return Ok((if factor == 4 { to_lsf(whole)? } else { lsf }, factor));
+  Ok((if factor == 4 { to_lsf(whole)? } else { lsf }, factor))
 }
 
 struct Prediction { taps: ltp.Taps, ltp_scale: i32, lsf: entropy.LsfFrame, interpolation: i32, energies: f32[] }
@@ -309,7 +309,7 @@ function residual_energies(x: [f32], first: [f32], second: [f32], gains: [f32], 
       out = out.append(((gain * gain) as f64 * analysis.energy(residual, order + i * step, length)) as f32);
     }
   }
-  return out;
+  out
 }
 
 // The index of the LTP scale. A high risk of loss gives a small scale.
@@ -323,7 +323,7 @@ function scale_index(gain_db: f32, r: Request): i32 {
   }
   let level = math.smulbb(gain_db as i32, risk);
   let index = if level > math.log2lin(2900 - r.snr_db_q7) { 1 } else { 0 };
-  return if level > math.log2lin(3900 - r.snr_db_q7) { index + 1 } else { index };
+  if level > math.log2lin(3900 - r.snr_db_q7) { index + 1 } else { index }
 }
 
 function find_prediction(st: Channel, r: Request, x: [f32], pitch: Pitch, shaped: shape.Shape): Result[Prediction, pcm.AudioError] {
@@ -348,7 +348,7 @@ function find_prediction(st: Channel, r: Request, x: [f32], pitch: Pitch, shaped
   let (lsf, factor) = find_lsf(st, input, floor)?;
   let frame = entropy.process_lsf(lsf, st.lsf, factor, st.measured.activity_q8, st.subframes, SURVIVORS, voiced)?;
   let energies = residual_energies(input, to_floats(frame.first_lpc), to_floats(frame.lpc), shaped.gains, length);
-  return Ok(Prediction { taps: taps, ltp_scale: if voiced { scale_index(taps.gain_db, r) } else { 0 }, lsf: frame, interpolation: factor, energies: energies });
+  Ok(Prediction { taps: taps, ltp_scale: if voiced { scale_index(taps.gain_db, r) } else { 0 }, lsf: frame, interpolation: factor, energies: energies })
 }
 ```
 
@@ -370,20 +370,20 @@ function find_gains(st: Channel, r: Request, shaped: shape.Shape, prediction: Pr
     gain = ((gain * gain + prediction.energies[k] * noise) as f64).sqrt() as f32;
     out = out.append(((if gain < 32767.0f32 { gain } else { 32767.0f32 }) * 65536.0f32) as i32);
   }
-  return out;
+  out
 }
 
 function high_offset(st: Channel, shaped: shape.Shape, prediction: Prediction, voiced: bool): bool {
   if !voiced {
     return shaped.high_offset;
   }
-  return !(prediction.taps.gain_db + st.measured.tilt_q15 as f32 * (1.0f32 / 32768.0f32) > 1.0f32);
+  !(prediction.taps.gain_db + st.measured.tilt_q15 as f32 * (1.0f32 / 32768.0f32) > 1.0f32)
 }
 
 // The weight of the rate against the distortion.
 function rate_weight(st: Channel, shaped: shape.Shape, voiced: bool, high: bool): f32 {
   let offset = (if voiced { if high { 100.0f32 } else { 32.0f32 } } else { if high { 240.0f32 } else { 100.0f32 } }) / 1024.0f32;
-  return 1.2f32 + -0.05f32 * 2.0f32 + -0.2f32 * (st.measured.activity_q8 as f32) * (1.0f32 / 256.0f32) + -0.1f32 * shaped.input_quality + -0.2f32 * shaped.coding_quality + 0.8f32 * offset;
+  1.2f32 + -0.05f32 * 2.0f32 + -0.2f32 * (st.measured.activity_q8 as f32) * (1.0f32 / 256.0f32) + -0.1f32 * shaped.input_quality + -0.2f32 * shaped.coding_quality + 0.8f32 * offset
 }
 ```
 
@@ -400,7 +400,7 @@ function fixed(x: [f32], scale: f32): i32[] {
   for value in x {
     out = out.append(analysis.nearest(value * scale));
   }
-  return out;
+  out
 }
 
 // The gains pass through 32-bit floats in libopus.
@@ -409,7 +409,7 @@ function float_gains(gains_q16: [i32]): i32[] {
   for gain in gains_q16 {
     out = out.append(analysis.nearest(gain as f32));
   }
-  return out;
+  out
 }
 
 function quantizer_request(st: Channel, x: [f32], pitch: Pitch, shaped: shape.Shape, prediction: Prediction): quantize.Request {
@@ -418,28 +418,28 @@ function quantizer_request(st: Channel, x: [f32], pitch: Pitch, shaped: shape.Sh
   for k in 0..st.subframes {
     low = low.append(analysis.nearest(shaped.low_ar[k] * 16384.0f32) << 16 | analysis.nearest(shaped.low_ma[k] * 16384.0f32) & 65535);
   }
-  return quantize.Request {
+  quantize.Request {
     candidates: 2, warping_q16: st.rate * shape.WARPING_Q16, shaping_order: shape.ORDER, signal: if pitch.found.voiced { 3 } else { st.signal },
     high_offset: false, seed: st.frames & 3, input: fixed(x[at:at + 5 * st.subframes * st.rate], 1.0f32),
     first_lpc: if prediction.interpolation < 4 { prediction.lsf.first_lpc } else { [] }, lpc: prediction.lsf.lpc,
     ltp_q14: prediction.taps.taps_q14, ltp_scale_q14: if pitch.found.voiced { entropy.LTP_SCALES[prediction.ltp_scale] } else { 0 },
     shaping_q13: fixed(shaped.ar, 8192.0f32), harmonic_q14: fixed(shaped.harmonic, 16384.0f32), tilt_q14: fixed(shaped.tilt, 16384.0f32),
     low_q14: low, gains_q16: [], lags: pitch.found.lags, lambda_q10: 0,
-  };
+  }
 }
 
 function frame_indices(st: Channel, pitch: Pitch, prediction: Prediction): entropy.Indices {
   let voiced = pitch.found.voiced;
   let choice = prediction.lsf.choice;
-  return entropy.Indices {
+  entropy.Indices {
     signal: if voiced { 3 } else { st.signal }, high_offset: false, gains: [], lsf_first: choice.first, lsf: choice.indices,
     interpolation: prediction.interpolation, lag: pitch.found.lag, contour: pitch.found.contour, periodicity: prediction.taps.periodicity,
     ltp: prediction.taps.rows, ltp_scale: prediction.ltp_scale, seed: 0, pulses: [],
-  };
+  }
 }
 
 function write(own e: range.Encoder, st: Channel, coding: i32, x: entropy.Indices): Result[range.Encoder, pcm.AudioError] {
-  return entropy.encode(e, x, st.coded, st.rate, 5 * st.subframes, coding != CONDITIONAL, coding == INDEPENDENT_UNSCALED);
+  entropy.encode(e, x, st.coded, st.rate, 5 * st.subframes, coding != CONDITIONAL, coding == INDEPENDENT_UNSCALED)
 }
 
 // The pulses in whole blocks of 16.
@@ -448,7 +448,7 @@ function pulse_blocks(pulses: [i32]): i32[] {
   for i in 0..(pulses.len() + 15) / 16 * 16 {
     out = out.append(if i < pulses.len() { pulses[i] } else { 0 });
   }
-  return out;
+  out
 }
 ```
 
@@ -472,14 +472,14 @@ function gains_id(gains: [i32]): i32 {
   for gain in gains {
     id = gain + (id << 8);
   }
-  return id;
+  id
 }
 
 function try_gains(st: Channel, start: range.Encoder, coding: i32, frame: Frame, indices: entropy.Indices, gains_q16: [i32], gain: i32, lambda: f32): Result[Attempt, pcm.AudioError] {
   let request = quantize.Request { ...frame.request, high_offset: indices.high_offset, gains_q16: float_gains(gains_q16), lambda_q10: analysis.nearest(lambda * 1024.0f32) };
   let quantized = quantize.quantize(quantize.State { ...st.quantizer }, request)?;
   let encoder = write(range.Encoder { ...start }, st, coding, entropy.Indices { ...indices, seed: quantized.seed, pulses: pulse_blocks(quantized.pulses) })?;
-  return Ok(Attempt { encoder: encoder, quantizer: quantized.state, gain: gain, bits: encoder.tell(), seed: quantized.seed, pulses: quantized.pulses });
+  Ok(Attempt { encoder: encoder, quantizer: quantized.state, gain: gain, bits: encoder.tell(), seed: quantized.seed, pulses: quantized.pulses })
 }
 
 // Writes the frame without pulses and with constant gains.
@@ -490,7 +490,7 @@ function empty_attempt(st: Channel, start: range.Encoder, coding: i32, frame: Fr
   }
   let pulses = silence(failed.pulses.len());
   let encoder = write(range.Encoder { ...start }, st, coding, entropy.Indices { ...frame.indices, gains: gains, seed: failed.seed, pulses: pulse_blocks(pulses) })?;
-  return Ok(Attempt { encoder: encoder, quantizer: failed.quantizer, gain: frame.gain, bits: encoder.tell(), seed: failed.seed, pulses: pulses });
+  Ok(Attempt { encoder: encoder, quantizer: failed.quantizer, gain: frame.gain, bits: encoder.tell(), seed: failed.seed, pulses: pulses })
 }
 
 function next_multiplier(b: Bounds, multiplier_q8: i32, over: bool, max_bits: i32): i32 {
@@ -506,7 +506,7 @@ function next_multiplier(b: Bounds, multiplier_q8: i32, over: bool, max_bits: i3
   let next = math.s16(b.lower_q8 + span * (max_bits - b.lower_bits) / (b.upper_bits - b.lower_bits));
   let first = b.lower_q8 + (span >> 2);
   let last = b.upper_q8 - (span >> 2);
-  return if next > first { first } else if next < last { last } else { next };
+  if next > first { first } else if next < last { last } else { next }
 }
 
 // The multipliers of the subframes. A subframe keeps its multiplier when a
@@ -532,7 +532,7 @@ function update_locks(own locks: Locks, pulses: [i32], length: i32, multiplier_q
       locked = locked.with(k, true);
     }
   }
-  return Locks { locked: locked, best_sum: best_sum, best_q8: best_q8 };
+  Locks { locked: locked, best_sum: best_sum, best_q8: best_q8 }
 }
 
 function scaled_gains(gains_q16: [i32], locks: Locks, multiplier_q8: i32): i32[] {
@@ -541,7 +541,7 @@ function scaled_gains(gains_q16: [i32], locks: Locks, multiplier_q8: i32): i32[]
     let locked = k < locks.locked.len() && locks.locked[k];
     out = out.append(math.lshift_sat32(math.smulwb(gains_q16[k], if locked { locks.best_q8[k] } else { multiplier_q8 }), 8));
   }
-  return out;
+  out
 }
 
 struct Fitted { attempt: Attempt, high_offset: bool }
@@ -606,7 +606,7 @@ function fit(st: Channel, start: range.Encoder, r: Request, frame: Frame): Resul
     gains_q16 = next_q16;
     indices = entropy.Indices { ...indices, gains: next_indices };
   }
-  return Ok(Fitted { attempt: current, high_offset: indices.high_offset });
+  Ok(Fitted { attempt: current, high_offset: indices.high_offset })
 }
 ```
 
@@ -662,7 +662,7 @@ function redundant_copy(st: Channel, r: Request, frame: Frame, indices: entropy.
   let (last, gains_q16) = entropy.dequantize_gains(gains, r.coding != CONDITIONAL, true, previous);
   let request = quantize.Request { ...frame.request, high_offset: indices.high_offset, gains_q16: float_gains(gains_q16), lambda_q10: analysis.nearest(frame.lambda * 1024.0f32) };
   let quantized = quantize.quantize(quantize.State { ...st.quantizer }, request)?;
-  return Ok((entropy.Indices { ...indices, gains: gains, seed: quantized.seed, pulses: pulse_blocks(quantized.pulses) }, last));
+  Ok((entropy.Indices { ...indices, gains: gains, seed: quantized.seed, pulses: pulse_blocks(quantized.pulses) }, last))
 }
 
 // Moves the channel forward by one frame.
@@ -672,7 +672,7 @@ function advance(st: Channel, x: [f32]): Channel {
   for i in length..length + 25 * st.rate {
     kept = kept.append(x[i]);
   }
-  return Channel { ...st, samples: kept, frames: st.frames + 1 };
+  Channel { ...st, samples: kept, frames: st.frames + 1 }
 }
 
 function take_input(st: Channel, input: [i32]): (Channel, f32[]) {
@@ -681,13 +681,13 @@ function take_input(st: Channel, input: [i32]): (Channel, f32[]) {
     return (Channel { ...st }, add_input(samples, input));
   }
   let (low_pass, filtered) = filter_low_pass(st.low_pass, input);
-  return (Channel { ...st, low_pass: low_pass }, add_input(samples, filtered));
+  (Channel { ...st, low_pass: low_pass }, add_input(samples, filtered))
 }
 
 // Gives the channel its history without an encoded frame.
 pub function prefill(st: Channel, input: [i32]): Channel {
   let (next, x) = take_input(st, input);
-  return advance(next, x);
+  advance(next, x)
 }
 
 pub function encode(before: Channel, start: range.Encoder, input: [i32], r: Request): Result[Encoded, pcm.AudioError] {
@@ -723,6 +723,6 @@ pub function encode(before: Channel, start: range.Encoder, input: [i32], r: Requ
     quantizer: fitted.attempt.quantizer, gain: fitted.attempt.gain, lag: pitch.found.lags[done.subframes - 1], voiced: voiced,
     correlation: pitch.found.correlation, lsf: prediction.lsf.choice.lsf, log_gain_q7: prediction.taps.log_gain_q7, coded: coded,
   };
-  return Ok(Encoded { channel: channel, encoder: fitted.attempt.encoder, copies: copies, redundancy_gain: redundancy_gain });
+  Ok(Encoded { channel: channel, encoder: fitted.attempt.encoder, copies: copies, redundancy_gain: redundancy_gain })
 }
 ```

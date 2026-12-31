@@ -113,7 +113,7 @@ pub struct Pace {
 }
 
 pub function new(): Pace {
-  return Pace {
+  Pace {
     vsync_ns: 0i64,
     period_ns: 0i64,
     shortest_ns: 0i64,
@@ -141,12 +141,12 @@ pub function new(): Pace {
     sent: [],
     done_ns: 0i64,
     times: TIMES_UNKNOWN,
-  };
+  }
 }
 
 // The refreshes of the display for one frame.
 pub function (p: Pace) every(): i32 {
-  return (1 + p.slower).min(MOST);
+  (1 + p.slower).min(MOST)
 }
 
 // The pace after the refresh of the display at `ns`, and whether the app
@@ -172,7 +172,7 @@ pub function (p: Pace) vsync(ns: i64): (Pace, bool) {
   if out.skip {
     return (Pace { ...out, skip: false, since_skip: 0, skips: out.skips + 1, fresh: true }, false);
   }
-  return (Pace { ...out, tick: 0 }, true);
+  (Pace { ...out, tick: 0 }, true)
 }
 
 // The time from a frame to the display: the middle of the last times that
@@ -184,7 +184,7 @@ pub function (p: Pace) ahead_ns(): i64 {
     }
     return FIRST_AHEAD_NS;
   }
-  return steady(p.shown);
+  steady(p.shown)
 }
 
 // The shortest of the times `shown`: one late frame does not change it.
@@ -193,7 +193,7 @@ function steady(shown: i64[]): i64 {
   for ns in shown {
     least = least.min(ns);
   }
-  return least;
+  least
 }
 
 // The pace after the system told that the display showed the frame of the
@@ -238,13 +238,13 @@ pub function (p: Pace) told_shown(vsync_ns: i64, shown_ns: i64): Pace {
   if out.fresh {
     return Pace { ...out, least_ns: now, over: 0, fresh: false };
   }
-  return Pace { ...out, least_ns: least, skip: true, over: 0 };
+  Pace { ...out, least_ns: least, skip: true, over: 0 }
 }
 
 // The pace after the app gave the display the frame `frame` of the refresh
 // at `vsync_ns`.
 pub function (p: Pace) sent_frame(frame: i64, vsync_ns: i64): Pace {
-  return Pace { ...p, sent: p.sent.append(Sent { frame: frame, vsync_ns: vsync_ns }) };
+  Pace { ...p, sent: p.sent.append(Sent { frame: frame, vsync_ns: vsync_ns }) }
 }
 
 // The pace after it asked the system for the times of the frames that the
@@ -287,7 +287,7 @@ pub function (p: Pace) heard(now_ns: i64, ask: (i64) => Times): Pace {
   for i in at..p.sent.len() {
     rest = rest.append(p.sent[i]);
   }
-  return Pace { ...out, sent: rest };
+  Pace { ...out, sent: rest }
 }
 
 // The pace after a frame whose times the system does not tell.
@@ -295,7 +295,7 @@ function (p: Pace) untold(): Pace {
   if p.times == TIMES_TOLD {
     return p;
   }
-  return Pace { ...p, times: TIMES_NONE };
+  Pace { ...p, times: TIMES_NONE }
 }
 
 // The pace after the app drew the frame of the refresh at `ns`, and the
@@ -331,7 +331,7 @@ pub function (p: Pace) drew(ns: i64, started_ns: i64): (Pace, Option[Second]) {
     period = next.shortest_ns;
   }
   let paced = next.judged(drawn);
-  return (Pace { ...paced, period_ns: period, seen: 0, from_ns: ns, frames: 1, longest_ns: 0i64, late: 0, done_ns: 0i64, seconds: next.seconds + 1 }, Some(second));
+  (Pace { ...paced, period_ns: period, seen: 0, from_ns: ns, frames: 1, longest_ns: 0i64, late: 0, done_ns: 0i64, seconds: next.seconds + 1 }, Some(second))
 }
 
 // The frame rate of the second, as the log and the dialog show it.
@@ -343,7 +343,7 @@ pub function (s: Second) text(): string {
   if s.shown_ns > 0i64 {
     text += ", shown after " + (s.shown_ns / 1000000i64).to_string() + " ms";
   }
-  return text;
+  text
 }
 
 // The pace after one second with `drawn` frames: slower after two seconds
@@ -371,5 +371,5 @@ function (p: Pace) judged(drawn: i32): Pace {
   if !p.tried && p.slower > 0 && p.calm + 1 >= p.wait {
     return Pace { ...p, slower: p.slower - 1, strikes: 0, calm: 0, tried: true };
   }
-  return Pace { ...p, strikes: 0, calm: p.calm + 1 };
+  Pace { ...p, strikes: 0, calm: p.calm + 1 }
 }

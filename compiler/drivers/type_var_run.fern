@@ -5,16 +5,16 @@ function flag(b: bool): string {
   if b {
     return "yes";
   }
-  return "no";
+  "no"
 }
 
 function row(label: string, t: typeinfo.Type): string {
-  return label
+  label
     + ": unknown=" + flag(checker.is_unknown(t))
     + " open=" + flag(checker.unbound_enum_argument(t))
     + " name=" + checker.tvar_name(t)
     + " reason=" + checker.unknown_reason(t)
-    + " label=" + checker.type_label(t) + "\n";
+    + " label=" + checker.type_label(t) + "\n"
 }
 
 function main(): i32 {
@@ -32,5 +32,5 @@ function main(): i32 {
   out += row("erased", typeinfo.TypeErased(typeinfo.TypeErased { name: "T" }));
   out += row("i32", typeinfo.t_i32());
   write(out);
-  return 0;
+  0
 }

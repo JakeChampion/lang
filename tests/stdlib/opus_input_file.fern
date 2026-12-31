@@ -11,7 +11,7 @@ function event(own state: input.Input, source: Reader, cooperative: bool): Resul
     return state.step(source);
   }
   let (next, value) = state.next(source)?;
-  return Ok((next, match value { Some(value) => input.Output(value), None => input.Finished }));
+  Ok((next, match value { Some(value) => input.Output(value), None => input.Finished }))
 }
 
 function complete(source: Reader, ref: opus_file_check.Reference, progress: opus_file_check.Progress): Result[(), string] {
@@ -19,7 +19,7 @@ function complete(source: Reader, ref: opus_file_check.Reference, progress: opus
   if offset != ref.bytes.len() as i64 || progress.link != ref.links.len() {
     return Err("file position or complete reference PCM");
   }
-  return Ok(());
+  Ok(())
 }
 
 function decode(source: Reader, ref: opus_file_check.Reference, cooperative: bool): Result[(), string] {
@@ -34,7 +34,7 @@ function decode(source: Reader, ref: opus_file_check.Reference, cooperative: boo
       break;
     }
   }
-  return complete(source, ref, progress);
+  complete(source, ref, progress)
 }
 
 function indexed(reader: Reader, ref: opus_file_check.Reference): Result[(), string] {
@@ -69,7 +69,7 @@ function indexed(reader: Reader, ref: opus_file_check.Reference): Result[(), str
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function read_file(path: string, ref: opus_file_check.Reference, mode: string): Result[(), string] {
@@ -82,7 +82,7 @@ function read_file(path: string, ref: opus_file_check.Reference, mode: string): 
   };
   let closed = source.close();
   result?;
-  return match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
+  match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) }
 }
 
 function main(): i32 {
@@ -103,5 +103,5 @@ function main(): i32 {
       return 1;
     }
   }
-  return 0;
+  0
 }

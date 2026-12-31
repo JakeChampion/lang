@@ -6,7 +6,7 @@ import "std/string";
 struct Parse { at: i32, value: f64, ok: bool }
 
 function bad(): Parse {
-  return Parse { at: 0, value: 0.0, ok: false };
+  Parse { at: 0, value: 0.0, ok: false }
 }
 
 function blank(b: [u8], at: i32): i32 {
@@ -14,11 +14,11 @@ function blank(b: [u8], at: i32): i32 {
   while i < b.len() && b[i] == 32u8 {
     i += 1;
   }
-  return i;
+  i
 }
 
 function digit(c: u8): bool {
-  return c >= 48u8 && c <= 57u8;
+  c >= 48u8 && c <= 57u8
 }
 
 // A number, an expression in parentheses, or one of these after a minus
@@ -57,7 +57,7 @@ function atom(b: [u8], from: i32, depth: i32): Parse {
       i += 1;
     }
   }
-  return Parse { at: i, value: value, ok: digits > 0 && digits <= 15 };
+  Parse { at: i, value: value, ok: digits > 0 && digits <= 15 }
 }
 
 // Atoms with "*" and "/" between them.
@@ -74,7 +74,7 @@ function product(b: [u8], from: i32, depth: i32): Parse {
     }
     left = Parse { at: right.at, value: if b[i] == 42u8 { left.value * right.value } else { left.value / right.value }, ok: true };
   }
-  return left;
+  left
 }
 
 // Products with "+" and "-" between them.
@@ -91,7 +91,7 @@ function sum(b: [u8], from: i32, depth: i32): Parse {
     }
     left = Parse { at: right.at, value: if b[i] == 43u8 { left.value + right.value } else { left.value - right.value }, ok: true };
   }
-  return left;
+  left
 }
 
 // `x` with 6 digits after the point at most, and no zeros at its end.
@@ -109,13 +109,13 @@ function shown(x: f64): string {
     n -= 1;
   }
   let out = s.split_at(n).0.to_owned();
-  return if out == "-0" { "0" } else { out };
+  if out == "-0" { "0" } else { out }
 }
 
 // True for a byte of an expression: a digit, a point, a space, a
 // parenthesis, and "+", "-", "*" and "/".
 function part(c: u8): bool {
-  return digit(c) || c == 46u8 || c == 32u8 || c == 40u8 || c == 41u8 || c == 42u8 || c == 43u8 || c == 45u8 || c == 47u8;
+  digit(c) || c == 46u8 || c == 32u8 || c == 40u8 || c == 41u8 || c == 42u8 || c == 43u8 || c == 45u8 || c == 47u8
 }
 
 // The result of the expression at the end of `text`, when `text` ends
@@ -151,5 +151,5 @@ pub function result(text: string): string {
   if !p.ok || blank(body, p.at) != body.len() || p.value.abs() >= 1000000000000000.0 {
     return "";
   }
-  return shown(p.value);
+  shown(p.value)
 }

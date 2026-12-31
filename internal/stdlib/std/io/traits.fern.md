@@ -47,7 +47,7 @@ pub function (e: ReadError) message(): string {
 }
 
 pub function (e: ReadError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for ReadError {}
@@ -81,7 +81,7 @@ impl Read for Reader {
 impl Write for Writer {
   function (own self: Self) put_bytes(bytes: u8[]): Result[Writer, IoError] {
     self.write_bytes(bytes)?;
-    return Ok(self);
+    Ok(self)
   }
 }
 
@@ -100,13 +100,13 @@ impl Read for buffered.ByteLineReader {
 
 impl Write for buffered.BytesWriter {
   function (own self: Self) put_bytes(bytes: u8[]): Result[buffered.BytesWriter, IoError] {
-    return Ok(self.write_bytes(bytes));
+    Ok(self.write_bytes(bytes))
   }
 }
 
 impl Write for buffered.BufWriter {
   function (own self: Self) put_bytes(bytes: u8[]): Result[buffered.BufWriter, IoError] {
-    return self.write_bytes(bytes);
+    self.write_bytes(bytes)
   }
 }
 
@@ -119,7 +119,7 @@ impl Read for ByteStream {
     if let Some(e) = next.fault() {
       return Err(ReadStream(e));
     }
-    return Ok((None, next));
+    Ok((None, next))
   }
 }
 ```

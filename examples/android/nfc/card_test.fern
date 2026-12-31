@@ -13,14 +13,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bytes(digits: string): u8[] {
-  return match hex.decode(digits) {
+  match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
-  };
+  }
 }
 
 const NUMBER: string = "1234567890123456";
@@ -31,7 +31,7 @@ const SELECT: string = "00a40400" + "06" + "f04645524e01" + "00";
 const FCI: string = "6f18" + "8406f04645524e01" + "a50e" + "500c" + "4665726e204c6f79616c7479";
 
 function fresh(points: i32): card.Card {
-  return card.new(bytes(NUMBER), points);
+  card.new(bytes(NUMBER), points)
 }
 
 // The answers of a card to these commands, one after the other.
@@ -43,12 +43,12 @@ function answers(c: card.Card, commands: string[]): string {
     now = turn.0;
     out += (if k > 0 { " " } else { "" }) + hex.encode(turn.1);
   }
-  return out + f" | {now.points}";
+  out + f" | {now.points}"
 }
 
 function test_select(): test.TestOutcome {
   let selected = fresh(7).step(bytes(SELECT)).0;
-  return all_of([
+  all_of([
     test.assert_eq(answers(fresh(7), [SELECT]), FCI + "9000 | 7"),
     test.assert_true(selected.selected && !fresh(7).selected),
     // A selection needs no expected size, and accepts a sufficient one.
@@ -67,11 +67,11 @@ function test_select(): test.TestOutcome {
     test.assert_true(!selected.deactivated().selected),
     test.assert_eq(answers(selected.deactivated(), ["80ca00c2" + "00"]), "6985 | 7"),
     test.assert_eq(answers(selected, ["80ca00c2" + "00"]), "00000007" + "9000 | 7"),
-  ]);
+  ])
 }
 
 function test_get_data(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(answers(fresh(70000), [SELECT, "80ca00c1" + "00", "80ca00c2" + "00"]), FCI + "9000 " + NUMBER + "9000 " + "00011170" + "9000 | 70000"),
     // The command needs no expected size.
     test.assert_eq(answers(fresh(7), [SELECT, "80ca00c1"]), FCI + "9000 " + NUMBER + "9000 | 7"),
@@ -80,11 +80,11 @@ function test_get_data(): test.TestOutcome {
     test.assert_eq(answers(fresh(7), [SELECT, "80ca00c1" + "07", "80ca00c2" + "01"]), FCI + "9000 6c08 6c04 | 7"),
     test.assert_eq(answers(fresh(7), [SELECT, "80ca00c3" + "00", "80ca01c1" + "00"]), FCI + "9000 6a88 6a88 | 7"),
     test.assert_eq(answers(fresh(7), [SELECT, "80ca00c1" + "01" + "aa"]), FCI + "9000 6700 | 7"),
-  ]);
+  ])
 }
 
 function test_add_points(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(answers(fresh(7), [SELECT, "80d00000" + "02" + "0003" + "00"]), FCI + "9000 " + "0000000a" + "9000 | 10"),
     test.assert_eq(answers(fresh(7), [SELECT, "80d00000" + "02" + "ffff", "80d00000" + "02" + "0001"]), FCI + "9000 " + "00010006" + "9000 " + "00010007" + "9000 | 65543"),
     // The card keeps its points when it gives an error.
@@ -98,29 +98,29 @@ function test_add_points(): test.TestOutcome {
     test.assert_eq(answers(fresh(999990), [SELECT, "80d00000" + "02" + "0009"]), FCI + "9000 " + "000f423f" + "9000 | 999999"),
     test.assert_eq(answers(fresh(999990), [SELECT, "80d00000" + "02" + "000a"]), FCI + "9000 6985 | 999990"),
     test.assert_eq(answers(fresh(999999), [SELECT, "80d00000" + "02" + "0001"]), FCI + "9000 6985 | 999999"),
-  ]);
+  ])
 }
 
 function test_other_commands(): test.TestOutcome {
-  return all_of([
+  all_of([
     // Each command before the selection.
     test.assert_eq(answers(fresh(7), ["80ca00c1" + "00", "80d00000" + "02" + "0003", "00b00000" + "00"]), "6985 6985 6985 | 7"),
     test.assert_eq(answers(fresh(7), [SELECT, "80cb00c1" + "00", "00b00000" + "00", "90ca00c1" + "00", "84ca00c1" + "00"]), FCI + "9000 6d00 6d00 6e00 6e00 | 7"),
     // Bytes that are not a command.
     test.assert_eq(answers(fresh(7), [SELECT, "80ca", "", "80ca00c1" + "02" + "aa"]), FCI + "9000 6700 6700 6700 | 7"),
     test.assert_eq(answers(fresh(7), ["80"]), "6700 | 7"),
-  ]);
+  ])
 }
 
 function stage_text(r: card.CardReader): string {
-  return match r.stage {
+  match r.stage {
     Selection => "selection",
     Number => "number",
     Points => "points",
     Added => "added",
     Done => f"done: {r.found.label} {hex.encode(r.found.number)} {r.found.points}",
     Failed(f) => "failed: " + f.to_string(),
-  };
+  }
 }
 
 // A reader and a card that talk to the end. The text has each command of
@@ -142,7 +142,7 @@ function conversation(add: i32, c: card.Card): string {
     r = next.0;
     command = next.1;
   }
-  return log + f"| {stage_text(r)} | {now.points}";
+  log + f"| {stage_text(r)} | {now.points}"
 }
 
 // The stage of a reader that gets these answers, and the number of
@@ -158,12 +158,12 @@ function reader_after(add: i32, answers: string[]): string {
       sent += 1;
     }
   }
-  return f"{stage_text(r)} | {sent}";
+  f"{stage_text(r)} | {sent}"
 }
 
 function test_reader_and_card(): test.TestOutcome {
   let read = SELECT + " " + "80ca00c1" + "00" + " " + "80ca00c2" + "00" + " ";
-  return all_of([
+  all_of([
     test.assert_eq(conversation(0, fresh(7)), read + "| done: Fern Loyalty " + NUMBER + " 7 | 7"),
     test.assert_eq(conversation(3, fresh(7)), read + "80d00000" + "02" + "0003" + "00" + " | done: Fern Loyalty " + NUMBER + " 10 | 10"),
     // The reader adds 65535 points at most, and no negative number.
@@ -171,13 +171,13 @@ function test_reader_and_card(): test.TestOutcome {
     test.assert_eq(conversation(-5, fresh(7)), read + "| done: Fern Loyalty " + NUMBER + " 7 | 7"),
     // A full card refuses the points, and the reader tells the status.
     test.assert_eq(conversation(3, fresh(999999)), read + "80d00000" + "02" + "0003" + "00" + " | failed: the card gave: conditions of use not satisfied | 999999"),
-  ]);
+  ])
 }
 
 function test_reader_failures(): test.TestOutcome {
   let lost_early = card.reader(0).0.lost();
   let done = card.reader(0).0.step(bytes(FCI + "9000")).0.step(bytes(NUMBER + "9000")).0.step(bytes("00000007" + "9000")).0;
-  return all_of([
+  all_of([
     test.assert_eq(reader_after(0, []), "selection | 1"),
     test.assert_eq(reader_after(0, [FCI + "9000"]), "number | 2"),
     test.assert_eq(reader_after(0, [FCI + "9000", NUMBER + "9000"]), "points | 3"),
@@ -205,7 +205,7 @@ function test_reader_failures(): test.TestOutcome {
     test.assert_eq(reader_after(0, [FCI + "9000", NUMBER + "9000", "00000007" + "9000", "00000008" + "9000"]), "done: Fern Loyalty " + NUMBER + " 7 | 3"),
     test.assert_eq(stage_text(lost_early), "failed: the card went away"),
     test.assert_eq(stage_text(done.lost()), "done: Fern Loyalty " + NUMBER + " 7"),
-  ]);
+  ])
 }
 
 const COMMANDS: string[] = [
@@ -233,7 +233,7 @@ function broken_rule(before: card.Card, after: card.Card, answer: [u8]): Option[
   if after.points != before.points && !(ok && before.selected) {
     return Some("adds points with no selection or with an error");
   }
-  return None;
+  None
 }
 
 // The card keeps its rules for each sequence of commands: an answer has a
@@ -271,7 +271,7 @@ function test_random_commands(): test.TestOutcome {
       c = fresh(0);
     }
   }
-  return test.assert_gt(added, 1000);
+  test.assert_gt(added, 1000)
 }
 
 function main(): i32 {
@@ -283,5 +283,5 @@ function main(): i32 {
   r = r.it("a reader reads a card and adds points", test_reader_and_card);
   r = r.it("a reader stops at an answer that is not correct", test_reader_failures);
   r = r.it("random commands do not break the rules of the card", test_random_commands);
-  return r.finish();
+  r.finish()
 }
