@@ -3,5 +3,5 @@ function __fern_set_process_group(pid: i32, pgid: i32): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

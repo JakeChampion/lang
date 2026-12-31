@@ -5,7 +5,7 @@ import "caf_check";
 import "flac_file_check" as io;
 
 pub function index(src: io.Source, limits: file.Limits): Result[file.Index, string] {
-  return build(src.bytes.len() as i64, limits, io.seek_source(src), io.read_source(src), src.operations);
+  build(src.bytes.len() as i64, limits, io.seek_source(src), io.read_source(src), src.operations)
 }
 
 pub function build(bytes: i64, limits: file.Limits, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], operations: Cell[i32]): Result[file.Index, string] {
@@ -92,5 +92,5 @@ pub function run(encoded: u8[], expected: [u8], vector: caf_check.Reference): Re
       stream(index, src, expected, vector, target)?;
     }
   }
-  return Ok(());
+  Ok(())
 }

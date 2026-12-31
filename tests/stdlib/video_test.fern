@@ -14,7 +14,7 @@ function pixel_crc(pixels: [u32]): u32 {
   for p in pixels {
     bytes = wire.put_be(bytes, p as u64, 4);
   }
-  return crc32.of(bytes);
+  crc32.of(bytes)
 }
 
 function reference(): test.TestOutcome {
@@ -66,7 +66,7 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function malformed(): test.TestOutcome {
@@ -121,7 +121,7 @@ function malformed(): test.TestOutcome {
       return test.fail("unknown depth");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function run_errors(): test.TestOutcome {
@@ -152,7 +152,7 @@ function run_errors(): test.TestOutcome {
   let Ok(decoded) = qtrle.decode_into(zero_skip, format, 24, [0u32, 0u32], limits) else {
     return test.fail("zero pixel skip");
   };
-  return test.assert_true(decoded.pixels == [4278850590u32, 4278850590u32]);
+  test.assert_true(decoded.pixels == [4278850590u32, 4278850590u32])
 }
 
 function bounds(): test.TestOutcome {
@@ -201,7 +201,7 @@ function bounds(): test.TestOutcome {
       return test.fail("RGB24 alpha loss");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function ivf_header(tag: string): u8[] {
@@ -214,7 +214,7 @@ function ivf_header(tag: string): u8[] {
   bytes = wire.put_le(bytes, 30000u64, 4);
   bytes = wire.put_le(bytes, 1001u64, 4);
   bytes = wire.put_le(bytes, 0u64, 4);
-  return wire.put_le(bytes, 0u64, 4);
+  wire.put_le(bytes, 0u64, 4)
 }
 
 function ivf_packets(): test.TestOutcome {
@@ -296,7 +296,7 @@ function ivf_packets(): test.TestOutcome {
       return test.fail("zero timebase");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function nal_packets(): test.TestOutcome {
@@ -410,7 +410,7 @@ function nal_packets(): test.TestOutcome {
       return test.fail("four-byte prefix size");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function hevc_temporal_record(kind: i32, plus_one: i32): u8[] {
@@ -421,7 +421,7 @@ function hevc_temporal_record(kind: i32, plus_one: i32): u8[] {
   if kind >= 39 {
     return record.with(22, 4).append(kind as u8).append(0).append(1).append(0).append(2).append((kind * 2) as u8).append(plus_one as u8);
   }
-  return record.with(29 + (kind - 32) * 7, plus_one as u8);
+  record.with(29 + (kind - 32) * 7, plus_one as u8)
 }
 
 function hevc_temporal_bytes(kind: i32, plus_one: i32): u8[] {
@@ -432,11 +432,11 @@ function hevc_temporal_bytes(kind: i32, plus_one: i32): u8[] {
   if kind >= 39 {
     return expected.append(0).append(0).append(0).append(1).append((kind * 2) as u8).append(plus_one as u8);
   }
-  return expected;
+  expected
 }
 
 function hevc_temporal_valid(kind: i32, plus_one: i32): bool {
-  return plus_one != 0 && (kind >= 34 || plus_one == 1);
+  plus_one != 0 && (kind >= 34 || plus_one == 1)
 }
 
 function hevc_temporal_case(kind: i32, plus_one: i32): test.TestOutcome {
@@ -456,7 +456,7 @@ function hevc_temporal_case(kind: i32, plus_one: i32): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function hevc_temporal_config(): test.TestOutcome {
@@ -467,12 +467,12 @@ function hevc_temporal_config(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function avc_reference_record(at: i32, header: u8): u8[] {
   let record: u8[] = [1, 100, 0, 40, 255, 225, 0, 2, 103, 42, 1, 0, 2, 104, 19, 253, 248, 248, 1, 0, 2, 109, 99];
-  return record.with(at, header);
+  record.with(at, header)
 }
 
 function avc_reference_case(kind: i32, at: i32, reference: i32, forbidden: i32): test.TestOutcome {
@@ -496,7 +496,7 @@ function avc_reference_case(kind: i32, at: i32, reference: i32, forbidden: i32):
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function avc_reference_headers(): test.TestOutcome {
@@ -517,7 +517,7 @@ function avc_reference_headers(): test.TestOutcome {
       return test.fail("AVC packet budget precedes invalid reference header");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -530,5 +530,5 @@ function main(): i32 {
   r = r.it("AVC and HEVC configuration and Annex B packets", nal_packets);
   r = r.it("HEVC configuration temporal headers", hevc_temporal_config);
   r = r.it("AVC configuration reference headers", avc_reference_headers);
-  return r.finish();
+  r.finish()
 }

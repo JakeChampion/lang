@@ -17,15 +17,15 @@ pub struct Header { title: string, skip: i32, mapping: i32, chip: i32, ram: i32,
 const PLACES: i32[] = [0x7FC0, 0xFFC0, 0x40FFC0];
 
 function byte(rom: [u8], at: i32): i32 {
-  return if at < rom.len() { rom[at] as i32 } else { 0 };
+  if at < rom.len() { rom[at] as i32 } else { 0 }
 }
 
 function half(rom: [u8], at: i32): i32 {
-  return byte(rom, at) | byte(rom, at + 1) << 8;
+  byte(rom, at) | byte(rom, at + 1) << 8
 }
 
 function skipped(rom: [u8]): i32 {
-  return if rom.len() % 0x8000 == 0x200 { 0x200 } else { 0 };
+  if rom.len() % 0x8000 == 0x200 { 0x200 } else { 0 }
 }
 
 // The byte of the header that names the mapping is right for `mapping`.
@@ -34,11 +34,11 @@ function mode_fits(mode: i32, mapping: i32): bool {
   if (mode & 0xE0) != 0x20 {
     return false;
   }
-  return match mapping {
+  match mapping {
     0 => low == 0 || low == 2 || low == 3,
     1 => low == 1 || low == 10,
     _ => low == 5,
-  };
+  }
 }
 
 function printable(rom: [u8], at: i32): bool {
@@ -48,7 +48,7 @@ function printable(rom: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // How much the bytes at `at` look like a header for `mapping`. A true
@@ -68,7 +68,7 @@ function score(rom: [u8], at: i32, mapping: i32): i32 {
     out += 2;
   }
   let size = byte(rom, at + 0x17);
-  return if size >= 5 && size <= 13 { out + 1 } else { out };
+  if size >= 5 && size <= 13 { out + 1 } else { out }
 }
 
 // The mapping of the ROM with the best header, or -1. Only copiers of this
@@ -86,18 +86,18 @@ function mapping_of(rom: [u8]): i32 {
       best = k;
     }
   }
-  return best;
+  best
 }
 
 // The file `rom` is a ROM of this console.
 pub function fits(rom: [u8]): bool {
-  return rom.len() >= 0x8000 && mapping_of(rom) >= 0;
+  rom.len() >= 0x8000 && mapping_of(rom) >= 0
 }
 
 // The console of 50 pictures a second is the one of most of Europe and of
 // Australia.
 function slow_country(code: i32): bool {
-  return code >= 2 && code <= 12 || code == 17;
+  code >= 2 && code <= 12 || code == 17
 }
 
 function title_at(rom: [u8], at: i32): string {
@@ -108,7 +108,7 @@ function title_at(rom: [u8], at: i32): string {
       out += unsafe { string_from_bytes_unchecked([c as u8]) };
     }
   }
-  return out.trim();
+  out.trim()
 }
 
 // The number of the chip DSP that the header at `at` asks for. Three games
@@ -122,7 +122,7 @@ function dsp_number(rom: [u8], at: i32): i32 {
   if byte(rom, at + 0x15) == 0x20 {
     return 2;
   }
-  return if fast && byte(rom, at + 0x1A) == 0xB2 { 3 } else { 1 };
+  if fast && byte(rom, at + 0x1A) == 0xB2 { 3 } else { 1 }
 }
 
 // The word of the chip of the cartridge with its header at `at`, or why the
@@ -146,7 +146,7 @@ function part(rom: [u8], at: i32, mapping: i32): Result[i32, string] {
   if mapping != 0 {
     return Ok(state.DSP_WHOLE);
   }
-  return Ok(if rom.len() > 0x100200 { state.DSP_LARGE } else { state.DSP_HALF });
+  Ok(if rom.len() > 0x100200 { state.DSP_LARGE } else { state.DSP_HALF })
 }
 
 // The name of the chip that the header asks for, or "" for a cartridge
@@ -155,7 +155,7 @@ function chip_name(chip: i32): string {
   if (chip & 15) < 3 {
     return "";
   }
-  return match chip >> 4 {
+  match chip >> 4 {
     0 => "DSP",
     1 => "Super FX",
     2 => "OBC1",
@@ -163,14 +163,14 @@ function chip_name(chip: i32): string {
     4 => "S-DD1",
     5 => "S-RTC",
     _ => "with the number " + (chip >> 4).to_string(),
-  };
+  }
 }
 
 // The bytes of the memory that a chip Super FX draws in. The old headers do
 // not have the size.
 function plotter_ram(rom: [u8], at: i32): i32 {
   let size = if byte(rom, at + 0x1A) == 0x33 && at >= 3 { byte(rom, at - 3) } else { 0 };
-  return if size == 6 { 0x10000 } else { 0x8000 };
+  if size == 6 { 0x10000 } else { 0x8000 }
 }
 
 // The header of the ROM `rom`, or why the machine cannot run the ROM.
@@ -186,7 +186,7 @@ pub function header(rom: [u8]): Result[Header, string] {
   let ram = byte(rom, at + 0x18);
   let part = part(rom, at, mapping)?;
   let bytes = if part == state.PLOTTER { plotter_ram(rom, at) } else if ram == 0 || ram > 7 { 0 } else { 0x400 << ram };
-  return Ok(Header { title: title, skip: skip, mapping: mapping, chip: chip, ram: bytes, battery: [2, 5, 6, 10].contains(chip & 15), part: part, slow: slow_country(byte(rom, at + 0x19)) });
+  Ok(Header { title: title, skip: skip, mapping: mapping, chip: chip, ram: bytes, battery: [2, 5, 6, 10].contains(chip & 15), part: part, slow: slow_country(byte(rom, at + 0x19)) })
 }
 
 // The place of the byte `at` in a ROM of `size` bytes. A ROM with a size
@@ -206,7 +206,7 @@ function folded(at: i32, size: i32): i32 {
       base += bit;
     }
   }
-  return base + a;
+  base + a
 }
 
 // The place in the ROM of the address `a`, or -1 for an address with no
@@ -221,7 +221,7 @@ function rom_place(mapping: i32, a: i32): i32 {
     return -1;
   }
   let far = if mapping == 2 && a < 0x800000 { 0x400000 } else { 0 };
-  return far | (bank & 0x3F) << 16 | a & 0xFFFF;
+  far | (bank & 0x3F) << 16 | a & 0xFFFF
 }
 
 // The offset in the block of the page of the memory of the console at `a`,
@@ -230,7 +230,7 @@ function work_place(a: i32): i32 {
   if (a & 0xFE0000) == 0x7E0000 {
     return state.WORK + (a & 0x1FFFF);
   }
-  return if (a & 0x40E000) == 0 { state.WORK } else { 0 };
+  if (a & 0x40E000) == 0 { state.WORK } else { 0 }
 }
 
 // The page at `a` has the ports of a chip DSP-1. They are in the place of a
@@ -238,12 +238,12 @@ function work_place(a: i32): i32 {
 pub function solver_at(part: i32, a: i32): bool {
   let bank = a >> 16 & 0x7F;
   let at = a & 0xFFFF;
-  return match part {
+  match part {
     state.DSP_HALF => bank >= 0x20 && bank < 0x40 && at >= 0x8000,
     state.DSP_LARGE => bank >= 0x60 && bank < 0x70 && at < 0x8000,
     state.DSP_WHOLE => bank < 0x20 && at >= 0x6000 && at < 0x8000,
     _ => false,
-  };
+  }
 }
 
 // Puts the ROM and the memories in the address space, in pages of 8 KB.
@@ -284,7 +284,7 @@ function plotter_pages(g: block.Block, size: i32): () {
 
 // The bytes of the block for the ROM `rom` with the header `h`.
 pub function block_bytes(h: Header, rom: [u8]): i32 {
-  return state.ROM + rom.len() - h.skip + (if h.part == state.SECOND { second.TWIN_BYTES + 16 } else { 0 });
+  state.ROM + rom.len() - h.skip + (if h.part == state.SECOND { second.TWIN_BYTES + 16 } else { 0 })
 }
 
 // Puts the cartridge in the machine.

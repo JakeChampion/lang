@@ -15,5 +15,5 @@ function __fern_count_runs(s: usize, state: i32, set: usize): i32 {
     prev = cur;
     i = i + 1;
   }
-  return count;
+  count
 }

@@ -67,7 +67,7 @@ function __hex_value(c: i32): i32 {
   if c >= 65 && c < 71 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -102,7 +102,7 @@ function __hex_digit(d: i32, letter: i32): i32 {
   if d < 10 {
     return d + 48;
   }
-  return d + letter;
+  d + letter
 }
 
 // Writes the digits of each whole group of 16 bytes of `bs` to `buf`.
@@ -121,15 +121,15 @@ function __hex_lanes(bs: [u8], own buf: u8[], letter: i32): u8[] {
     buf = __u16x8_with(buf, i * 2 + 16, __u16x8_or(__u8x16_widen_hi(hi), __u16x8_shl(__u8x16_widen_hi(lo), 8)));
     i += 16;
   }
-  return buf;
+  buf
 }
 
 pub function encode(bs: [u8]): string {
-  return __hex_encode(bs, 87);
+  __hex_encode(bs, 87)
 }
 
 pub function encode_upper(bs: [u8]): string {
-  return __hex_encode(bs, 55);
+  __hex_encode(bs, 55)
 }
 
 pub function decode(input: string): Result[u8[], codec.DecodeError] {
@@ -157,7 +157,7 @@ pub function decode(input: string): Result[u8[], codec.DecodeError] {
     bytes = bytes.with(i, (hi << 4 | lo) as u8);
     i += 1;
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 struct __HexDecoded { bytes: u8[], at: i32 }
@@ -185,14 +185,14 @@ function __hex_unlanes(digits: [u8], own bytes: u8[]): __HexDecoded {
     bytes = __u8x16_with(bytes, i / 2, __u8x16_or(__u8x16_shl(hi, 4), lo));
     i += 32;
   }
-  return __HexDecoded { bytes: bytes, at: i };
+  __HexDecoded { bytes: bytes, at: i }
 }
 
 // A lane of ones for each byte of `v` that is a digit of either case.
 function __hex_valid(v: u8x16): u8x16 {
   let digit = __u8x16_lt(v - __u8x16_splat(48 as u8), __u8x16_splat(10 as u8));
   let letter = __u8x16_lt(__u8x16_or(v, __u8x16_splat(32 as u8)) - __u8x16_splat(97 as u8), __u8x16_splat(6 as u8));
-  return __u8x16_or(digit, letter);
+  __u8x16_or(digit, letter)
 }
 
 // The value of each digit of `v`. A byte that is not a digit gives a value
@@ -200,6 +200,6 @@ function __hex_valid(v: u8x16): u8x16 {
 function __hex_nibbles(v: u8x16): u8x16 {
   let digit = v - __u8x16_splat(48 as u8);
   let letter = __u8x16_or(v, __u8x16_splat(32 as u8)) - __u8x16_splat(87 as u8);
-  return __u8x16_select(digit, letter, __u8x16_lt(digit, __u8x16_splat(10 as u8)));
+  __u8x16_select(digit, letter, __u8x16_lt(digit, __u8x16_splat(10 as u8)))
 }
 ```

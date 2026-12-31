@@ -21,7 +21,7 @@ function put(service: string, account: string, bytes: [u8]): Result[(), keychain
   let written = pages.write(0, bytes);
   let stored = keychain.store(service, account, pages);
   pages.wipe();
-  return stored;
+  stored
 }
 
 // The bytes of an item, or empty when the Keychain has no such item.
@@ -37,10 +37,10 @@ function get(service: string, account: string): Result[u8[], keychain.KeychainEr
   };
   let bytes = pages.read(0, pages.len());
   pages.wipe();
-  return match bytes {
+  match bytes {
     Ok(b) => Ok(b),
     Err(e) => Err(keychain.Pages(e)),
-  };
+  }
 }
 
 // The private key of the host. The first call for a service makes a key
@@ -52,18 +52,18 @@ pub function host_key(service: string): Result[u8[], keychain.KeychainError] {
   }
   let made = rand.bytes(session.KEY_LEN);
   put(service, HOST_KEY, made)?;
-  return Ok(made);
+  Ok(made)
 }
 
 // The public keys of the clients that the host keeps.
 pub function clients(service: string): Result[u8[][], keychain.KeychainError] {
-  return Ok(clients.split(get(service, CLIENT_KEYS)?));
+  Ok(clients.split(get(service, CLIENT_KEYS)?))
 }
 
 // Keeps the public key `client` with the keys that are there.
 pub function add_client(service: string, client: [u8]): Result[(), keychain.KeychainError] {
   let all = get(service, CLIENT_KEYS)?;
-  return put(service, CLIENT_KEYS, all.concat(client));
+  put(service, CLIENT_KEYS, all.concat(client))
 }
 
 // Removes the keys of the service. The host then has a new key, and each

@@ -38,7 +38,7 @@ pub struct State { listeners: Cell[Listener[]] }
 pub struct Subscription { state: State, listener: Listener, alive: Cell[bool], held: Cell[Option[Socket]] }
 
 pub function state(): State {
-  return State { listeners: cell_new([] as Listener[]) };
+  State { listeners: cell_new([] as Listener[]) }
 }
 ```
 
@@ -65,7 +65,7 @@ pub function subscribe(state: State, room: string): Result[Subscription, http.Ht
   }
   let listener = Listener { id: common.token(), room: room, sock: sock, address: address };
   state.listeners.set(state.listeners.get().append(listener));
-  return Ok(Subscription { state: state, listener: listener, alive: cell_new(true), held: cell_new(Some(sock)) });
+  Ok(Subscription { state: state, listener: listener, alive: cell_new(true), held: cell_new(Some(sock)) })
 }
 
 pub function move(subscription: Subscription, room: string): () {
@@ -105,7 +105,7 @@ pub function wake(subscription: Subscription): () {
 }
 
 pub function wait(subscription: Subscription): bool {
-  return wait_for(subscription, None);
+  wait_for(subscription, None)
 }
 
 pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]): bool {
@@ -119,7 +119,7 @@ pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]
   }
   let buffer = __alloc_u8(64);
   while net.recv(subscription.listener.sock, buffer).is_ok() {}
-  return true;
+  true
 }
 ```
 

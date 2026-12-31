@@ -64,5 +64,5 @@ function main(): i32 {
     check(__f64x2_with_bytes(__alloc_u8(16), 0, __f64x2_zip_lo(u, v)), a, b, 64, 1);
     check(__f64x2_with_bytes(__alloc_u8(16), 0, __f64x2_zip_hi(u, v)), a, b, 64, 2);
   }
-  return 0;
+  0
 }

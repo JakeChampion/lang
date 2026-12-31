@@ -8,5 +8,5 @@ function __fern_task_gen(id: i32): i32 {
   if rec == 0 as usize || __raw_load_ptr(rec, 7) != 0 as usize {
     return -1;
   }
-  return __raw_load_ptr(rec, 12) as i32;
+  __raw_load_ptr(rec, 12) as i32
 }

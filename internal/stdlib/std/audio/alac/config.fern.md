@@ -23,14 +23,14 @@ pub struct Info { format: pcm.Format, frame_length: i32, pb: i32, mb: i32, kb: i
 const ORDER: i32[] = [0, 0, 1, 2, 0, 1, 2, 0, 1, 3, 2, 0, 1, 3, 4, 2, 0, 1, 4, 5, 3, 2, 0, 1, 5, 6, 4, 3, 2, 4, 5, 0, 1, 6, 7, 3];
 
 pub function mask(channels: i32): u32 {
-  return match channels { 1 => 4u32, 2 => 3u32, 3 => 7u32, 4 => 263u32, 5 => 1543u32, 6 => 1551u32, 7 => 1807u32, 8 => 1743u32, _ => 0u32 };
+  match channels { 1 => 4u32, 2 => 3u32, 3 => 7u32, 4 => 263u32, 5 => 1543u32, 6 => 1551u32, 7 => 1807u32, 8 => 1743u32, _ => 0u32 }
 }
 
 pub function channel(channels: i32, index: i32): Result[i32, pcm.AudioError] {
   if index < 0 || index >= channels || channels < 1 || channels > 8 {
     return Err(pcm.Header);
   }
-  return Ok(ORDER[channels * (channels - 1) / 2 + index]);
+  Ok(ORDER[channels * (channels - 1) / 2 + index])
 }
 
 // Validate the complete optional layout record and its declared channel count together.
@@ -47,7 +47,7 @@ function layout(input: [u8], channels: i32): Result[(), pcm.AudioError] {
   if tag != (expected as u64 << 16u64 | channels as u64) {
     return Err(pcm.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Check configuration fields and allocation limits before the decoder creates scratch storage.
@@ -72,6 +72,6 @@ pub function read(input: [u8], limits: pcm.Limits): Result[Info, pcm.AudioError]
   }
   let _ = pcm.sample_count(frames as i32, channels, limits)?;
   layout(input, channels)?;
-  return Ok(Info { format: pcm.Format { sample_rate: rate as i32, channels: channels, bits_per_sample: depth }, frame_length: frames as i32, pb: input[6] as i32, mb: input[7] as i32, kb: input[8] as i32, max_run: wire.be(input, 10, 2) as i32, max_frame_bytes: wire.be(input, 12, 4) as i64, channel_mask: mask(channels) });
+  Ok(Info { format: pcm.Format { sample_rate: rate as i32, channels: channels, bits_per_sample: depth }, frame_length: frames as i32, pb: input[6] as i32, mb: input[7] as i32, kb: input[8] as i32, max_run: wire.be(input, 10, 2) as i32, max_frame_bytes: wire.be(input, 12, 4) as i64, channel_mask: mask(channels) })
 }
 ```

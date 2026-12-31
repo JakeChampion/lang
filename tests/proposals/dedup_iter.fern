@@ -10,7 +10,7 @@ function dedup_adjacent(xs: i32[]): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function dedup_all(xs: i32[]): i32[] {
@@ -30,7 +30,7 @@ function dedup_all(xs: i32[]): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function is_sorted(xs: i32[]): bool {
@@ -41,7 +41,7 @@ function is_sorted(xs: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function eq(a: i32[], b: i32[]): bool {
@@ -55,7 +55,7 @@ function eq(a: i32[], b: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function has_repeat(xs: i32[]): bool {
@@ -70,7 +70,7 @@ function has_repeat(xs: i32[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function test_adjacent_collapses_runs_only(): test.TestOutcome {
@@ -78,7 +78,7 @@ function test_adjacent_collapses_runs_only(): test.TestOutcome {
   if !eq(got, [1, 2, 3, 1]) {
     return test.fail("wanted [1,2,3,1], got len " + got.len().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_all_removes_every_repeat(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_all_removes_every_repeat(): test.TestOutcome {
   if has_repeat(got) {
     return test.fail("output still contains a repeat");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_two_agree_on_sorted_input(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_the_two_agree_on_sorted_input(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_two_differ_on_unsorted_input(): test.TestOutcome {
@@ -126,7 +126,7 @@ function test_the_two_differ_on_unsorted_input(): test.TestOutcome {
   if dedup_all(xs).len() != 2 {
     return test.fail("full dedup should have collapsed to 2");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_idempotent_and_order_preserving(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_idempotent_and_order_preserving(): test.TestOutcome {
   if !eq(dedup_adjacent(a1), a1) {
     return test.fail("dedup_adjacent is not idempotent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_neither_invents_nor_loses_values(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_neither_invents_nor_loses_values(): test.TestOutcome {
     }
     k += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -197,5 +197,5 @@ function main(): i32 {
   r = r.it("the two differ on unsorted input", test_the_two_differ_on_unsorted_input);
   r = r.it("idempotent and order preserving", test_idempotent_and_order_preserving);
   r = r.it("neither invents nor loses values", test_neither_invents_nor_loses_values);
-  return r.finish();
+  r.finish()
 }

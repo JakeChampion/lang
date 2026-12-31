@@ -38,15 +38,15 @@ pub function text_scale(w: i32, h: i32): i32 {
   if s < 1 {
     return 1;
   }
-  return s;
+  s
 }
 
 pub function title_h(w: i32, h: i32): i32 {
-  return draw.text_height(text_scale(w, h));
+  draw.text_height(text_scale(w, h))
 }
 
 pub function line_h(w: i32, h: i32): i32 {
-  return screen.line_h(draw.text_height(1), text_scale(w, h));
+  screen.line_h(draw.text_height(1), text_scale(w, h))
 }
 
 // The lines of the summary of each setting.
@@ -62,7 +62,7 @@ pub function summaries(w: i32, h: i32): string[][] {
       out = out.append(look.wrap(s.summary, chars));
     }
   }
-  return out;
+  out
 }
 
 pub function summary_counts(w: i32, h: i32): i32[] {
@@ -70,18 +70,18 @@ pub function summary_counts(w: i32, h: i32): i32[] {
   for lines in summaries(w, h) {
     out = out.append(lines.len());
   }
-  return out;
+  out
 }
 
 // The card of setting `k` on a window of `w` by `h`.
 pub function setting_card(w: i32, h: i32, k: i32): screen.Rect {
-  return screen.setting_card(w, h, k, summary_counts(w, h), line_h(w, h), title_h(w, h));
+  screen.setting_card(w, h, k, summary_counts(w, h), line_h(w, h), title_h(w, h))
 }
 
 // How far the settings scroll at most.
 pub function settings_max_scroll(w: i32, h: i32): i32 {
   let last = setting_card(w, h, stopwatch.settings().len() - 1);
-  return screen.max_scroll(h, last.y + last.h, screen.dp(w, h, 32));
+  screen.max_scroll(h, last.y + last.h, screen.dp(w, h, 32))
 }
 
 // The About text as cards: each paragraph with more than one line is a
@@ -98,12 +98,12 @@ pub function about_parts(text: string): AboutPart[] {
       out = out.append(AboutPart { heading: lines[0], lines: lines.drop(1) });
     }
   }
-  return out;
+  out
 }
 
 // The height of one line of an About card.
 pub function about_row_h(w: i32, h: i32): i32 {
-  return draw.text_height(text_scale(w, h)) + screen.dp(w, h, 20);
+  draw.text_height(text_scale(w, h)) + screen.dp(w, h, 20)
 }
 
 // The card of each About part, in list coordinates. A note has no card: its
@@ -124,7 +124,7 @@ pub function about_boxes(w: i32, h: i32, parts: AboutPart[]): screen.Rect[] {
       y = y + ch + screen.dp(w, h, 8);
     }
   }
-  return out;
+  out
 }
 
 pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
@@ -133,7 +133,7 @@ pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
     return 0;
   }
   let last = boxes[boxes.len() - 1];
-  return screen.max_scroll(h, last.y + last.h, screen.dp(w, h, 32));
+  screen.max_scroll(h, last.y + last.h, screen.dp(w, h, 32))
 }
 
 // Draws the view `v` on the whole frame.
@@ -151,12 +151,12 @@ function paint(f: draw.Frame, v: View): () {
 // A node with no pixels that takes a tap: the action `name` with the
 // number `arg`.
 function target(r: screen.Rect, name: string, arg: i32): scene.Node {
-  return scene.Node { ...scene.node(r.x, r.y, r.w, r.h, scene.Blank), tap: scene.Action { name: name, arg: arg } };
+  scene.Node { ...scene.node(r.x, r.y, r.w, r.h, scene.Blank), tap: scene.Action { name: name, arg: arg } }
 }
 
 // The rectangle `r` of a list, moved up by how far the list scrolls.
 function scrolled(r: screen.Rect, scroll: i32): screen.Rect {
-  return screen.Rect { ...r, y: r.y - scroll };
+  screen.Rect { ...r, y: r.y - scroll }
 }
 
 // The parts of the main screen that take a tap: the MENU button while the
@@ -170,7 +170,7 @@ function main_targets(v: View, w: i32, h: i32): scene.Node[] {
   if v.menu {
     ns = ns.append(target(screen.menu_panel(w, h), "panel", 0)).append(target(screen.menu_item(w, h, 0), "settings", 0)).append(target(screen.menu_item(w, h, 1), "about", 0));
   }
-  return ns;
+  ns
 }
 
 // The parts of the settings that take a tap: the card of each switch, and
@@ -183,7 +183,7 @@ function settings_targets(v: View, w: i32, h: i32): scene.Node[] {
       ns = ns.append(target(scrolled(setting_card(w, h, k), v.scroll), "toggle", k));
     }
   }
-  return ns.append(target(scrolled(screen.corner_button(w, h, "BACK"), v.scroll), "back", 0));
+  ns.append(target(scrolled(screen.corner_button(w, h, "BACK"), v.scroll), "back", 0))
 }
 
 // The nodes of the view `v` on a window of `w` by `h`: the node that draws
@@ -199,7 +199,7 @@ pub function nodes(v: View, w: i32, h: i32): scene.Node[] {
   for n in targets {
     ns = ns.append(n);
   }
-  return ns;
+  ns
 }
 
 // Draws the view `v` on the frame.
@@ -213,7 +213,7 @@ function dot_r(pitch: i32, thin: bool): i32 {
   if thin {
     return pitch * 26 / 100;
   }
-  return pitch * 2 / 5;
+  pitch * 2 / 5
 }
 
 function main_screen(f: draw.Frame, v: View): () {
@@ -290,7 +290,7 @@ function list_header(f: draw.Frame, title: string, scroll: i32): () {
 }
 
 function visible(f: draw.Frame, r: screen.Rect): bool {
-  return r.y + r.h > 0 && r.y < f.height;
+  r.y + r.h > 0 && r.y < f.height
 }
 
 function settings(f: draw.Frame, v: View): () {

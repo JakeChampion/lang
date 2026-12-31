@@ -16,7 +16,7 @@ function capped(count: i32, limit: string, period: string): i32 {
     return count;
   }
   let cores = n / d;
-  return if cores >= count as u64 { count } else if cores == 0u64 { 1 } else { cores as i32 };
+  if cores >= count as u64 { count } else if cores == 0u64 { 1 } else { cores as i32 }
 }
 
 function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
@@ -71,7 +71,7 @@ function legacy(group: string, root: string, mountinfo: string, cpus: i32): i32 
       return hierarchy(fields[4], sub, false, cpus);
     }
   }
-  return cpus;
+  cpus
 }
 
 pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: i32): i32 {
@@ -102,7 +102,7 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
       return hierarchy(root, unified, true, cpus);
     }
   }
-  return cpus;
+  cpus
 }
 
 pub function available(): i32 {
@@ -112,5 +112,5 @@ pub function available(): i32 {
       return linux_limit(groups, "/sys/fs/cgroup", "/proc/self/mountinfo", cpus);
     }
   }
-  return cpus;
+  cpus
 }

@@ -5,7 +5,7 @@ function vector(step: i32): f32[] {
   for i in 0..4096 {
     xs = xs.append((i * step % 31 - 15) as f32 * 0.25f32);
   }
-  return xs;
+  xs
 }
 
 // The index of the largest value: the loop reads each value for a compare and
@@ -19,7 +19,7 @@ function largest(xs: f32[], from: i32): i32 {
       at = i;
     }
   }
-  return at;
+  at
 }
 
 // The sum of the positive values, each with its sign checked.
@@ -28,7 +28,7 @@ function positive(xs: f32[]): f32 {
   for x in xs {
     sum += if x > 0.0f32 { x } else { -x * 0.125f32 };
   }
-  return sum;
+  sum
 }
 
 function main(): i32 {
@@ -39,5 +39,5 @@ function main(): i32 {
     acc += largest(xs, r % 64);
     total = total * 0.5f32 + positive(xs).sqrt();
   }
-  return ((acc as i64 + total as i64) % 101i64) as i32;
+  ((acc as i64 + total as i64) % 101i64) as i32
 }

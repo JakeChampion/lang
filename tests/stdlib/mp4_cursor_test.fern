@@ -9,7 +9,7 @@ import "mp4_file_check" as fixture;
 import "video_mp4_file_check" as memory;
 
 function fail(error: source.ReadError): string {
-  return error.message();
+  error.message()
 }
 
 function copy(samples: [f32]): f32[] {
@@ -17,7 +17,7 @@ function copy(samples: [f32]): f32[] {
   for value in samples {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[(), string] {
@@ -30,7 +30,7 @@ function prefix(actual: cursor.Audio, want: mp4.Decoded, position: i64): Result[
       return Err("exact whole-track sample reference");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function unchanged(value: [f32], old: [f32], first: i32): Result[(), string] {
@@ -42,7 +42,7 @@ function unchanged(value: [f32], old: [f32], first: i32): Result[(), string] {
       return Err("output tail changed");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.Decoded, target: i64): Result[(), string] {
@@ -52,7 +52,7 @@ pub function read(index: mp4.Index, track: i32, input: memory.Source, want: mp4.
   for i in 0..1024 * want.channels + 3 {
     output = output.append(11.25f32);
   }
-  return drain(state, input, want, output, target);
+  drain(state, input, want, output, target)
 }
 
 function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded, own output: f32[], position: i64): Result[(), string] {
@@ -72,7 +72,7 @@ function drain(own state: cursor.Cursor, input: memory.Source, want: mp4.Decoded
       return finished(state, input, output);
     }
   }
-  return Err("cursor did not finish");
+  Err("cursor did not finish")
 }
 
 function outcome(own event: cursor.BufferEvent, old: [f32], want: mp4.Decoded, position: i64): Result[(f32[], i64, bool), string] {
@@ -115,7 +115,7 @@ function finished(own state: cursor.Cursor, input: memory.Source, own output: f3
   if before.seeks != after.seeks || before.reads != after.reads {
     return Err("source access after completion");
   }
-  return Ok(());
+  Ok(())
 }
 
 function cases(): test.TestOutcome {
@@ -144,7 +144,7 @@ function cases(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function seeks(): test.TestOutcome {
@@ -167,12 +167,12 @@ function seeks(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("bounded native AAC MP4 cursor");
   r = r.it("every sample, short reads, output tails, and cooperative source operations", cases);
   r = r.it("sample seeks, overlap replay, and idle completion", seeks);
-  return r.finish();
+  r.finish()
 }

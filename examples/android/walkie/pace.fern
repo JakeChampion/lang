@@ -17,7 +17,7 @@ pub function wait(watched: bool, busy: bool, heard_at: i64, now: i64): i32 {
   if !watched || busy || heard_at > 0i64 && now - heard_at < HEARD_MS {
     return LIVE_MS;
   }
-  return IDLE_MS;
+  IDLE_MS
 }
 
 // How long after the last voice frame the speaker stream stays started.
@@ -30,5 +30,5 @@ pub function speaker(running: bool, queued: bool, heard_at: i64, now: i64): bool
   if queued {
     return true;
   }
-  return running && heard_at > 0i64 && now - heard_at < SPEAKER_MS;
+  running && heard_at > 0i64 && now - heard_at < SPEAKER_MS
 }

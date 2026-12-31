@@ -12,5 +12,5 @@ function main(): i32 {
   let after = cfold.eval(cfold.cfold(cfold.reassoc(e)));
   print(before.to_string());
   print(after.to_string());
-  return 0;
+  0
 }

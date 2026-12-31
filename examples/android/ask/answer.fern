@@ -47,10 +47,10 @@ function written(own s: session.Session, prompt: string, limit: i32, o: sample.O
 pub function nexts(own s: session.Session, f: talk.Form, past: talk.Turn[]): (session.Session, Result[string[], string]) {
   let form = f.thinking(false);
   let (after, got) = written(s, talk.prompt(form, past, talk.NEXT_ASK, []), talk.NEXT_LIMIT, form.options(0, 0), (text: string): () => {});
-  return (after, match got {
+  (after, match got {
     Ok(raw) => Ok(talk.nexts(raw)),
     Err(why) => Err(why),
-  });
+  })
 }
 
 // The answer to `question` after the turns `past`. `result` gives the

@@ -19,7 +19,7 @@ function heard(): f32[] {
     let x = i as f64;
     out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin() + 0.2 * (x * x / 90000.0).sin()) as f32);
   }
-  return out;
+  out
 }
 
 function golden(name: string): Result[f32[], string] {
@@ -36,7 +36,7 @@ function golden(name: string): Result[f32[], string] {
     };
     out = out.append(digits.parse[f32]().unwrap_or(1000000.0f32));
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function gap(got: f32[], want: f32[], near: f32): string {
@@ -47,22 +47,22 @@ function gap(got: f32[], want: f32[], near: f32): string {
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  return if worst < near { "near" } else { "a difference of " + worst.to_string() };
+  if worst < near { "near" } else { "a difference of " + worst.to_string() }
 }
 
 function told(r: Result[string, string]): string {
-  return match r {
+  match r {
     Ok(text) => text,
     Err(text) => text,
-  };
+  }
 }
 
 function test_sound(): test.TestOutcome {
-  return test.assert_eq(told(golden("mel").map((want: f32[]): string => gap(sound.rows(heard(), 16), want, 0.002f32))), "near");
+  test.assert_eq(told(golden("mel").map((want: f32[]): string => gap(sound.rows(heard(), 16), want, 0.002f32))), "near")
 }
 
 function joined(ids: i32[]): string {
-  return ids.map((n: i32): string => n.to_string()).join(" ");
+  ids.map((n: i32): string => n.to_string()).join(" ")
 }
 
 function encoded(): Result[string, string] {
@@ -73,11 +73,11 @@ function encoded(): Result[string, string] {
   let rows = m.layers(m.fronted(sound.rows(x, m.sizes.bands), frames)?, count)?;
   let ids = m.tokens(rows, count)?;
   let want = golden("ids")?.map((x: f32): i32 => x as i32);
-  return Ok(gap(rows, golden("encoder")?, 0.002f32) + " " + (joined(ids) == joined(want)).to_string() + " " + (ids.len() > 0).to_string());
+  Ok(gap(rows, golden("encoder")?, 0.002f32) + " " + (joined(ids) == joined(want)).to_string() + " " + (ids.len() > 0).to_string())
 }
 
 function test_model(): test.TestOutcome {
-  return test.assert_eq(told(encoded()), "near true true");
+  test.assert_eq(told(encoded()), "near true true")
 }
 
 // The engine finds the weights by the name of the file, and gives the text
@@ -89,11 +89,11 @@ function spoken(): Result[string, string] {
   let text = engine.transcribe(dir, engine.Parakeet, heard())?;
   let none = engine.transcribe(dir, engine.Parakeet, heard().slice(0, 300))?;
   let absent = told(engine.transcribe(dir + "/none", engine.Parakeet, heard()));
-  return Ok(made.to_string() + "|" + text + "|" + none + "|" + absent);
+  Ok(made.to_string() + "|" + text + "|" + none + "|" + absent)
 }
 
 function test_engine(): test.TestOutcome {
-  return test.assert_eq(told(spoken()), "true|fh||NO MODEL");
+  test.assert_eq(told(spoken()), "true|fh||NO MODEL")
 }
 
 function main(): i32 {
@@ -101,5 +101,5 @@ function main(): i32 {
   r = r.it("the rows of the sound are those of the reference", test_sound);
   r = r.it("the rows and the tokens are those of the reference", test_model);
   r = r.it("the engine gives the text of a sound", test_engine);
-  return r.finish();
+  r.finish()
 }

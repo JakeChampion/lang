@@ -5,79 +5,79 @@ import "std/string";
 import "std/clock";
 
 fip function max_entries(): i32 {
-  return 4096;
+  4096
 }
 
 fip function slot_count(): i32 {
-  return 8192;
+  8192
 }
 
 fip function slot_mask(): i32 {
-  return 8191;
+  8191
 }
 
 fip function key_size(): i32 {
-  return 16;
+  16
 }
 
 fip function value_size(): i32 {
-  return 32;
+  32
 }
 
 fip function batch_size(): i32 {
-  return 64;
+  64
 }
 
 fip function req_size(): i32 {
-  return 1 + key_size() + value_size();
+  1 + key_size() + value_size()
 }
 
 fip function rsp_size(): i32 {
-  return 1 + value_size();
+  1 + value_size()
 }
 
 fip function op_put(): i32 {
-  return 1;
+  1
 }
 
 fip function op_get(): i32 {
-  return 2;
+  2
 }
 
 fip function op_delete(): i32 {
-  return 3;
+  3
 }
 
 fip function op_incr(): i32 {
-  return 4;
+  4
 }
 
 fip function st_ok(): i32 {
-  return 1;
+  1
 }
 
 fip function st_missing(): i32 {
-  return 2;
+  2
 }
 
 fip function st_full(): i32 {
-  return 3;
+  3
 }
 
 fip function st_value(): i32 {
-  return 4;
+  4
 }
 
 fip function mix_read(): i32 {
-  return 1;
+  1
 }
 
 fip function mix_write(): i32 {
-  return 2;
+  2
 }
 
 fip function mix_mixed(): i32 {
-  return 3;
+  3
 }
 
 struct Db {
@@ -100,7 +100,7 @@ function zeros_i64(n: i32): i64[] {
   for _ in 0..n {
     xs = xs.append(0i64);
   }
-  return xs;
+  xs
 }
 
 function zeros_u8(n: i32): u8[] {
@@ -108,11 +108,11 @@ function zeros_u8(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 function new_db(): Db {
-  return Db {
+  Db {
     live: 0, out_count: 0,
     m_ok: 0i64, m_miss: 0i64, m_full: 0i64, m_val: 0i64,
     digest: 0i64,
@@ -121,7 +121,7 @@ function new_db(): Db {
     keys: zeros_u8(slot_count() * key_size()),
     vals: zeros_u8(slot_count() * value_size()),
     out: zeros_u8(batch_size() * rsp_size()),
-  };
+  }
 }
 
 fip function pow256(k: i32): i64 {
@@ -131,11 +131,11 @@ fip function pow256(k: i32): i64 {
     v *= 256i64;
     i += 1;
   }
-  return v;
+  v
 }
 
 fip function byte_of(v: i64, k: i32): u8 {
-  return (v / pow256(k) % 256i64) as u8;
+  (v / pow256(k) % 256i64) as u8
 }
 
 fip function read_i64(bytes: u8[], at: i32): i64 {
@@ -145,7 +145,7 @@ fip function read_i64(bytes: u8[], at: i32): i64 {
     v = v * 256i64 + bytes[at + k] as i64;
     k -= 1;
   }
-  return v;
+  v
 }
 
 fip function hash_key(reqs: u8[], at: i32): i64 {
@@ -155,11 +155,11 @@ fip function hash_key(reqs: u8[], at: i32): i64 {
     h = (h ^ reqs[at + j] as i64) * 1099511628211i64;
     j += 1;
   }
-  return h;
+  h
 }
 
 fip function home_slot(h: i64): i32 {
-  return ((h ^ h >> 29i64) & slot_mask() as i64) as i32;
+  ((h ^ h >> 29i64) & slot_mask() as i64) as i32
 }
 
 fip function key_equal(keys: u8[], slot: i32, reqs: u8[], at: i32): bool {
@@ -171,7 +171,7 @@ fip function key_equal(keys: u8[], slot: i32, reqs: u8[], at: i32): bool {
     }
     j += 1;
   }
-  return true;
+  true
 }
 
 fip function find(db: Db, reqs: u8[], at: i32, h: i64): i32 {
@@ -187,7 +187,7 @@ fip function find(db: Db, reqs: u8[], at: i32, h: i64): i32 {
     slot = slot + 1 & slot_mask();
     probes += 1;
   }
-  return -1;
+  -1
 }
 
 fip function free_slot(db: Db, h: i64): i32 {
@@ -195,15 +195,15 @@ fip function free_slot(db: Db, h: i64): i32 {
   while db.used[slot] != 0i64 {
     slot = slot + 1 & slot_mask();
   }
-  return slot;
+  slot
 }
 
 fip function put_key_byte(own db: Db, idx: i32, b: u8): Db {
-  return Db { ...db, keys: db.keys.with(idx, b) };
+  Db { ...db, keys: db.keys.with(idx, b) }
 }
 
 fip function put_val_byte(own db: Db, idx: i32, b: u8): Db {
-  return Db { ...db, vals: db.vals.with(idx, b) };
+  Db { ...db, vals: db.vals.with(idx, b) }
 }
 
 fip function copy_key(own db: Db, slot: i32, reqs: u8[], at: i32): Db {
@@ -213,7 +213,7 @@ fip function copy_key(own db: Db, slot: i32, reqs: u8[], at: i32): Db {
     db = put_key_byte(db, base + j, reqs[at + j]);
     j += 1;
   }
-  return db;
+  db
 }
 
 fip function copy_val(own db: Db, slot: i32, reqs: u8[], at: i32): Db {
@@ -223,7 +223,7 @@ fip function copy_val(own db: Db, slot: i32, reqs: u8[], at: i32): Db {
     db = put_val_byte(db, base + j, reqs[at + j]);
     j += 1;
   }
-  return db;
+  db
 }
 
 fip function move_entry(own db: Db, from: i32, to: i32): Db {
@@ -240,7 +240,7 @@ fip function move_entry(own db: Db, from: i32, to: i32): Db {
     j += 1;
   }
   let h = db.hashes[from];
-  return Db { ...db, hashes: db.hashes.with(to, h) };
+  Db { ...db, hashes: db.hashes.with(to, h) }
 }
 
 fip function remove_at(own db: Db, slot: i32): Db {
@@ -256,21 +256,21 @@ fip function remove_at(own db: Db, slot: i32): Db {
     j = j + 1 & slot_mask();
     steps += 1;
   }
-  return Db { ...db, used: db.used.with(hole, 0i64), live: db.live - 1 };
+  Db { ...db, used: db.used.with(hole, 0i64), live: db.live - 1 }
 }
 
 fip function emit_byte(own db: Db, b: u8): Db {
   let o = db.out_count;
-  return Db {
+  Db {
     ...db,
     out: db.out.with(o, b),
     out_count: o + 1,
     digest: (db.digest * 1000003i64 + b as i64) % 2147483647i64,
-  };
+  }
 }
 
 fip function respond(own db: Db, status: i32): Db {
-  return emit_byte(db, status as u8);
+  emit_byte(db, status as u8)
 }
 
 fip function respond_value(own db: Db, slot: i32): Db {
@@ -282,7 +282,7 @@ fip function respond_value(own db: Db, slot: i32): Db {
     db = emit_byte(db, b);
     j += 1;
   }
-  return Db { ...db, m_val: db.m_val + 1i64 };
+  Db { ...db, m_val: db.m_val + 1i64 }
 }
 
 fip function apply_put(own db: Db, reqs: u8[], at: i32): Db {
@@ -307,7 +307,7 @@ fip function apply_put(own db: Db, reqs: u8[], at: i32): Db {
     live: db.live + 1,
     m_ok: db.m_ok + 1i64,
   };
-  return respond(db, st_ok());
+  respond(db, st_ok())
 }
 
 fip function apply_get(own db: Db, reqs: u8[], at: i32): Db {
@@ -317,7 +317,7 @@ fip function apply_get(own db: Db, reqs: u8[], at: i32): Db {
     db = Db { ...db, m_miss: db.m_miss + 1i64 };
     return respond(db, st_missing());
   }
-  return respond_value(db, slot);
+  respond_value(db, slot)
 }
 
 fip function apply_delete(own db: Db, reqs: u8[], at: i32): Db {
@@ -329,7 +329,7 @@ fip function apply_delete(own db: Db, reqs: u8[], at: i32): Db {
   }
   db = remove_at(db, slot);
   db = Db { ...db, m_ok: db.m_ok + 1i64 };
-  return respond(db, st_ok());
+  respond(db, st_ok())
 }
 
 fip function apply_incr(own db: Db, reqs: u8[], at: i32): Db {
@@ -348,7 +348,7 @@ fip function apply_incr(own db: Db, reqs: u8[], at: i32): Db {
     db = put_val_byte(db, base + k, byte_of(next, k));
     k += 1;
   }
-  return respond_value(db, slot);
+  respond_value(db, slot)
 }
 
 fip function apply(own db: Db, reqs: u8[], at: i32): Db {
@@ -365,7 +365,7 @@ fip function apply(own db: Db, reqs: u8[], at: i32): Db {
   if op == op_incr() {
     return apply_incr(db, reqs, at);
   }
-  return respond(db, st_missing());
+  respond(db, st_missing())
 }
 
 fip function process_batch(own db: Db, reqs: u8[], count: i32): Db {
@@ -375,15 +375,15 @@ fip function process_batch(own db: Db, reqs: u8[], count: i32): Db {
     db = apply(db, reqs, i * req_size());
     i += 1;
   }
-  return db;
+  db
 }
 
 fip function reset_metrics(own db: Db): Db {
-  return Db {
+  Db {
     ...db,
     m_ok: 0i64, m_miss: 0i64, m_full: 0i64, m_val: 0i64,
     digest: 0i64,
-  };
+  }
 }
 
 fip function mix64(n: i64): i64 {
@@ -394,7 +394,7 @@ fip function mix64(n: i64): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x;
+  x
 }
 
 fip function op_for(n: i64, mix: i32): i32 {
@@ -421,21 +421,21 @@ fip function op_for(n: i64, mix: i32): i32 {
   if bucket < gets + puts + incrs {
     return op_incr();
   }
-  return op_delete();
+  op_delete()
 }
 
 fip function key_byte(idx: i64, j: i32): u8 {
   if j < 8 {
     return byte_of(idx, j);
   }
-  return ((idx * 2654435761i64 + j as i64 * 40503i64) / 256i64 % 256i64) as u8;
+  ((idx * 2654435761i64 + j as i64 * 40503i64) / 256i64 % 256i64) as u8
 }
 
 fip function value_byte(v: i64, j: i32): u8 {
   if j < 8 {
     return byte_of(v, j);
   }
-  return ((v + j as i64 * 13i64) % 256i64) as u8;
+  ((v + j as i64 * 13i64) % 256i64) as u8
 }
 
 fip function write_record(own reqs: u8[], i: i32, op: i32, idx: i64, v: i64): u8[] {
@@ -451,7 +451,7 @@ fip function write_record(own reqs: u8[], i: i32, op: i32, idx: i64, v: i64): u8
     reqs = reqs.with(at + 1 + key_size() + j, value_byte(v, j));
     j += 1;
   }
-  return reqs;
+  reqs
 }
 
 fip function fill_batch(own reqs: u8[], seed: i64, universe: i64, mix: i32): u8[] {
@@ -462,7 +462,7 @@ fip function fill_batch(own reqs: u8[], seed: i64, universe: i64, mix: i32): u8[
     reqs = write_record(reqs, i, op_for(n, mix), h % universe, h / 7i64 % 1000000i64);
     i += 1;
   }
-  return reqs;
+  reqs
 }
 
 fip function fill_prefill(own reqs: u8[], first_key: i64): u8[] {
@@ -472,11 +472,11 @@ fip function fill_prefill(own reqs: u8[], first_key: i64): u8[] {
     reqs = write_record(reqs, i, op_put(), idx, idx * 10i64);
     i += 1;
   }
-  return reqs;
+  reqs
 }
 
 function mix_of(name: string): i32 {
-  return match name { "read" => mix_read(), "write" => mix_write(), _ => mix_mixed() };
+  match name { "read" => mix_read(), "write" => mix_write(), _ => mix_mixed() }
 }
 
 function options(argv: string[]): (string, i32, i32) {
@@ -493,7 +493,7 @@ function options(argv: string[]): (string, i32, i32) {
       rounds = n;
     }
   }
-  return (mix_name, load_pct, rounds);
+  (mix_name, load_pct, rounds)
 }
 
 function main(): i32 {
@@ -542,5 +542,5 @@ function main(): i32 {
     + f",\"requests_per_sec\":{requests * 1000000000i64 / elapsed_ns},\"round_p50_ns\":{rep.p50_ns()}"
     + f",\"round_p95_ns\":{rep.p95_ns()},\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()},\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

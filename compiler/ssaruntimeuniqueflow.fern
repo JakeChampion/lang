@@ -9,14 +9,14 @@ function instructions(arm: bool): string[] {
   if arm {
     return ["ldr x2, [sp]", "mov x0, #0", "mov x0, #1", "and x2, x2, #0xfffffffffffffffd", "ldur w3, [x2, #-8]", "mov x9, #0x10000", "", "cmp x2, x9", "", "cmp w3, #1", "ret"];
   }
-  return ["movq 8(%rsp), %rcx", "movq $0, %rax", "movq $1, %rax", "andq $-3, %rcx", "movl -8(%rcx), %edx", "", "testb $1, %cl", "cmpq $0x10000, %rcx", "testl %edx, %edx", "cmpl $1, %edx", "ret"];
+  ["movq 8(%rsp), %rcx", "movq $0, %rax", "movq $1, %rax", "andq $-3, %rcx", "movl -8(%rcx), %edx", "", "testb $1, %cl", "cmpq $0x10000, %rcx", "testl %edx, %edx", "cmpl $1, %edx", "ret"]
 }
 
 function branches(arm: bool): string[] {
   if arm {
     return ["", "blo ", "", "bne ", "tbnz x2, #0, ", "tbnz w3, #31, ", "b ", "", "beq ", "tbz x2, #0, "];
   }
-  return ["jnz ", "jb ", "js ", "jne ", "", "", "jmp ", "jz ", "je ", ""];
+  ["jnz ", "jb ", "js ", "jne ", "", "", "jmp ", "jz ", "je ", ""]
 }
 
 pub function decode(line: string, arm: bool): Decoded {
@@ -34,7 +34,7 @@ pub function decode(line: string, arm: bool): Decoded {
     }
     i += 1;
   }
-  return Decoded { kind: 0, target: "" };
+  Decoded { kind: 0, target: "" }
 }
 
 struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: i32, ok: bool }
@@ -52,7 +52,7 @@ function step(s: State, kind: i32, tagged: bool, low: bool, arm: bool): State {
   if kind == 5 {
     return State { ...s, count: true, ok: s.pointer == 2 && !tagged && !low };
   }
-  return flags(s, kind, arm);
+  flags(s, kind, arm)
 }
 
 function flags(s: State, kind: i32, arm: bool): State {
@@ -65,7 +65,7 @@ function flags(s: State, kind: i32, arm: bool): State {
   if kind == 9 || kind == 10 {
     return State { ...s, flags: kind - 6, ok: s.count };
   }
-  return State { ...s, ok: kind == 30 };
+  State { ...s, ok: kind == 30 }
 }
 
 function branch(s: State, kind: i32, tagged: bool, low: bool, rc: i32): i32 {
@@ -81,7 +81,7 @@ function branch(s: State, kind: i32, tagged: bool, low: bool, rc: i32): i32 {
   }
   let outcomes = [tagged, low, rc < 0, rc != 1, tagged, rc < 0, true, !tagged, rc == 1, !tagged];
   let take = outcomes[kind - 20];
-  return if take { 1 } else { 0 };
+  if take { 1 } else { 0 }
 }
 
 function branch_flags(kind: i32): i32 {
@@ -91,12 +91,12 @@ function branch_flags(kind: i32): i32 {
   if kind == 28 {
     return 4;
   }
-  return if kind < 24 { kind - 19 } else { 0 };
+  if kind < 24 { kind - 19 } else { 0 }
 }
 
 function result(s: State, tagged: bool, low: bool, rc: i32): bool {
   let expected = if !tagged && !low && rc == 1 { 1 } else { 0 };
-  return s.result == expected;
+  s.result == expected
 }
 
 function path_marks(size: i32): bool[] {
@@ -104,7 +104,7 @@ function path_marks(size: i32): bool[] {
   for i in 0..size {
     marks = marks.append(false);
   }
-  return marks;
+  marks
 }
 
 pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool {
@@ -134,5 +134,5 @@ pub function path(ops: Op[], tagged: bool, low: bool, rc: i32, arm: bool): bool 
       pc += 1;
     }
   }
-  return false;
+  false
 }

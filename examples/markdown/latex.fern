@@ -22,11 +22,11 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
     }
     s = t.step(s);
   }
-  return r.bytes();
+  r.bytes()
 }
 
 function allow_wrap(r: out.R): bool {
-  return r.width > 0 && !r.o.nobreaks;
+  r.width > 0 && !r.o.nobreaks
 }
 
 function node(r: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
@@ -46,7 +46,7 @@ function node(r: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
   if k <= nodes.HEADING {
     return (leave_block(r, k), false);
   }
-  return inline(r, t, x, k, entering);
+  inline(r, t, x, k, entering)
 }
 
 function enter_block(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
@@ -59,7 +59,7 @@ function enter_block(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
   if k == nodes.HEADING {
     return r.lit(SECTIONS[t.value(x)]).lit("{");
   }
-  return r;
+  r
 }
 
 function leave_block(r: out.R, k: i32): out.R {
@@ -75,7 +75,7 @@ function leave_block(r: out.R, k: i32): out.R {
   if k == nodes.PARAGRAPH {
     return r.blankline();
   }
-  return r;
+  r
 }
 
 // The start of a list sets the counter of an ordered list that does not
@@ -107,7 +107,7 @@ function list(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   if level >= 1 && level <= 5 {
     r = r.lit("\\setcounter{enum" + COUNTERS[level] + "}{").out((start - 1).to_string().as_bytes(), false, out.NORMAL).lit("}");
   }
-  return r.cr();
+  r.cr()
 }
 
 function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
@@ -123,7 +123,7 @@ function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R
   if k == nodes.IMAGE {
     return (r.lit("\\protect\\includegraphics{").out(t.lit(x), false, out.URL).lit("}"), true);
   }
-  return span(r, t, x, k, entering);
+  span(r, t, x, k, entering)
 }
 
 // Emphasis, strong emphasis, a link or raw HTML, which LaTeX does not have.
@@ -141,7 +141,7 @@ function span(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, 
   if k == nodes.LINK {
     return link(r, t, x);
   }
-  return (r.lit(EMPHASIS[k - nodes.EMPH]), false);
+  (r.lit(EMPHASIS[k - nodes.EMPH]), false)
 }
 
 // A hard line break is `\\`, and the option `hardbreaks` makes a soft line
@@ -154,7 +154,7 @@ function line_break(r: out.R, hard: bool): out.R {
   if r.width == 0 && !r.o.nobreaks {
     return r.cr();
   }
-  return r.out(" ".as_bytes(), allow_wrap(r), out.NORMAL);
+  r.out(" ".as_bytes(), allow_wrap(r), out.NORMAL)
 }
 
 // The kinds of link.
@@ -183,7 +183,7 @@ function link(r: out.R, t: nodes.Tree, x: i32): (out.R, bool) {
   if kind == INTERNAL_LINK {
     return (r.lit("\\protect\\hyperlink{").out(url[1:url.len()], false, out.URL).lit("}{"), false);
   }
-  return (r.lit("{"), false);
+  (r.lit("{"), false)
 }
 
 // As in cmark, a link with a scheme and no title is an autolink when the
@@ -204,7 +204,7 @@ function link_kind(t: nodes.Tree, x: i32): i32 {
   if first == nodes.NONE {
     return NO_LINK;
   }
-  return autolink_kind(t, url, first);
+  autolink_kind(t, url, first)
 }
 
 // URL_AUTOLINK or EMAIL_AUTOLINK when the text of the first child of a link
@@ -226,5 +226,5 @@ function autolink_kind(t: nodes.Tree, url: [u8], first: i32): i32 {
   if email {
     return EMAIL_AUTOLINK;
   }
-  return URL_AUTOLINK;
+  URL_AUTOLINK
 }

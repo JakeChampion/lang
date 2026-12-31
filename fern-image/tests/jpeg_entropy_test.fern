@@ -5,15 +5,15 @@ import "./fixtures/jpeg_entropy";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function count_blocks(input: [u8], limits: entropy.BlockLimits): Result[entropy.BlockFold[i32], entropy.BlockError[string]] {
-  return entropy.fold_blocks(input, limits, never, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => Ok(count + 1));
+  entropy.fold_blocks(input, limits, never, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => Ok(count + 1))
 }
 
 function fails(input: [u8], wanted: entropy.EntropyError): bool {
-  return match count_blocks(input, entropy.default_limits()) { Err(entropy.BlockDecode(e)) => e == wanted, _ => false };
+  match count_blocks(input, entropy.default_limits()) { Err(entropy.BlockDecode(e)) => e == wanted, _ => false }
 }
 
 function append_bytes(first: u8[], second: [u8]): u8[] {
@@ -21,7 +21,7 @@ function append_bytes(first: u8[], second: [u8]): u8[] {
   for byte in second {
     result = result.append(byte);
   }
-  return result;
+  result
 }
 
 function marker_at(input: [u8], code: i32): Option[i32] {
@@ -30,7 +30,7 @@ function marker_at(input: [u8], code: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function signed_values(): test.TestOutcome {
@@ -41,9 +41,9 @@ function signed_values(): test.TestOutcome {
         return Err("signed coefficient or predictor");
       }
     }
-    return Ok(count + 1);
+    Ok(count + 1)
   });
-  return match result { Ok(v) => test.assert_true(v.value == 2), Err(_) => test.fail("signed zig-zag or predictor") };
+  match result { Ok(v) => test.assert_true(v.value == 2), Err(_) => test.fail("signed zig-zag or predictor") }
 }
 
 function final_ac(): test.TestOutcome {
@@ -60,7 +60,7 @@ function final_ac(): test.TestOutcome {
           return Err("AC");
         }
       }
-      return Ok(nonzero);
+      Ok(nonzero)
     });
     match result {
       Ok(v) => {
@@ -73,7 +73,7 @@ function final_ac(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function restarts(): test.TestOutcome {
@@ -82,7 +82,7 @@ function restarts(): test.TestOutcome {
     if block.values[0] != wanted || block.x != 0 || block.y != count {
       return Err("restart predictor reset");
     }
-    return Ok(count + 1);
+    Ok(count + 1)
   });
   match result {
     Ok(v) => {
@@ -106,7 +106,7 @@ function restarts(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sampling(): test.TestOutcome {
@@ -131,9 +131,9 @@ function sampling(): test.TestOutcome {
     if count >= 3 || block.component != ids[count] || block.values[0] != dc[count] {
       return Err("component identity");
     }
-    return Ok(count + 1);
+    Ok(count + 1)
   });
-  return match result { Ok(v) => test.assert_true(v.value == 3), Err(_) => test.fail("component order") };
+  match result { Ok(v) => test.assert_true(v.value == 3), Err(_) => test.fail("component order") }
 }
 
 function prefixes(): test.TestOutcome {
@@ -149,7 +149,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -159,12 +159,12 @@ function malformed(): test.TestOutcome {
   };
   let invalid_code = append_bytes(append_bytes([], input[:h.entropy_offset]), [255 as u8, 0 as u8, 255 as u8, 0 as u8, 255 as u8, 217 as u8]);
   let extra_restart = append_bytes(append_bytes([], input[:input.len() - 2]), [255 as u8, 208 as u8, 255 as u8, 217 as u8]);
-  return test.assert_true(fails(invalid_code, entropy.EntropyHuffman)
+  test.assert_true(fails(invalid_code, entropy.EntropyHuffman)
     && fails(input.with(input.len() - 3, input[input.len() - 3] & 254 as u8), entropy.EntropyPadding)
     && fails(input[:input.len() - 2], entropy.EntropyTruncated)
     && fails(input.append(0), entropy.EntropyTrailing)
     && fails(input.with(input.len() - 1, 216), entropy.EntropyMarker)
-    && fails(extra_restart, entropy.EntropyRestart));
+    && fails(extra_restart, entropy.EntropyRestart))
 }
 
 function restart_errors(): test.TestOutcome {
@@ -183,7 +183,7 @@ function restart_errors(): test.TestOutcome {
     || !fails(input.with(dri + 4, 0).with(dri + 5, 0), entropy.EntropyMarker) {
     return test.fail("restart rejection");
   }
-  return match count_blocks(filled, entropy.default_limits()) { Ok(v) => test.assert_true(v.value == 10), Err(_) => test.fail("restart marker fill") };
+  match count_blocks(filled, entropy.default_limits()) { Ok(v) => test.assert_true(v.value == 10), Err(_) => test.fail("restart marker fill") }
 }
 
 function limits(): test.TestOutcome {
@@ -203,7 +203,7 @@ function limits(): test.TestOutcome {
     let calls = cell_new(0);
     let result = entropy.fold_blocks(input, limited, never, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => {
       calls.set(calls.get() + 1);
-      return Ok(count + 1);
+      Ok(count + 1)
     });
     match result {
       Err(entropy.BlockDecode(entropy.EntropyLimit)) => {},
@@ -215,7 +215,7 @@ function limits(): test.TestOutcome {
       return test.fail("callback before admission");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership_errors(): test.TestOutcome {
@@ -224,7 +224,7 @@ function ownership_errors(): test.TestOutcome {
   let keep: entropy.CoefficientBlock[] = [];
   let result = entropy.fold_blocks(input, entropy.default_limits(), never, keep, (kept: entropy.CoefficientBlock[], block: entropy.CoefficientBlock): Result[entropy.CoefficientBlock[], string] => {
     source.set(source.get().with(0, 0));
-    return Ok(kept.append(block));
+    Ok(kept.append(block))
   });
   let Ok(done) = result else {
     return test.fail("retained blocks");
@@ -238,9 +238,9 @@ function ownership_errors(): test.TestOutcome {
     if kept.len() == 1 {
       return Err(message);
     }
-    return Ok(kept.append(block));
+    Ok(kept.append(block))
   });
-  return match failed { Err(entropy.BlockConsumer(e)) => test.assert_true(e == message), _ => test.fail("heap consumer error") };
+  match failed { Err(entropy.BlockConsumer(e)) => test.assert_true(e == message), _ => test.fail("heap consumer error") }
 }
 
 function cancellation(): test.TestOutcome {
@@ -248,7 +248,7 @@ function cancellation(): test.TestOutcome {
     let observed = cell_new(0);
     let baseline = entropy.fold_blocks(input, entropy.default_limits(), (): bool => {
       observed.set(observed.get() + 1);
-      return false;
+      false
     }, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, string] => Ok(count + 1));
     if let Err(_) = baseline {
       return test.fail("cancel baseline");
@@ -258,7 +258,7 @@ function cancellation(): test.TestOutcome {
       let kept: entropy.CoefficientBlock[] = [];
       let result = entropy.fold_blocks(input, entropy.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       }, kept, (value: entropy.CoefficientBlock[], block: entropy.CoefficientBlock): Result[entropy.CoefficientBlock[], string] => Ok(value.append(block)));
       match result {
         Err(entropy.BlockDecode(entropy.EntropyCancelled)) => {},
@@ -268,7 +268,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function zeros(): test.TestOutcome {
@@ -283,7 +283,7 @@ function zeros(): test.TestOutcome {
         return Err("zero coefficient");
       }
     }
-    return Ok(count + 1);
+    Ok(count + 1)
   });
   match result {
     Ok(done) => {
@@ -301,7 +301,7 @@ function initial_fixtures(): test.TestOutcome {
       if block.values.len() != 64 {
         return Err("block length");
       }
-      return Ok(count + 1);
+      Ok(count + 1)
     });
     match result {
       Ok(done) => {
@@ -314,7 +314,7 @@ function initial_fixtures(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function category_boundaries(): test.TestOutcome {
@@ -329,9 +329,9 @@ function category_boundaries(): test.TestOutcome {
         return Err("AC category boundary");
       }
     }
-    return Ok(count + 1);
+    Ok(count + 1)
   });
-  return match result { Ok(done) => test.assert_true(done.value == 3), Err(_) => test.fail("coefficient categories") };
+  match result { Ok(done) => test.assert_true(done.value == 3), Err(_) => test.fail("coefficient categories") }
 }
 
 function coefficient_rejections(): test.TestOutcome {
@@ -347,11 +347,11 @@ function coefficient_rejections(): test.TestOutcome {
   let prefix = append_bytes([], input[:h.entropy_offset]);
   let zrl = append_bytes(prefix, [18 as u8, 75 as u8, 255 as u8, 217 as u8]);
   let run = append_bytes(prefix.with(ac_symbol + 1, 241), [12 as u8, 204 as u8, 255 as u8, 0 as u8, 255 as u8, 217 as u8]);
-  return test.assert_true(fails(zrl, entropy.EntropyCoefficient)
+  test.assert_true(fails(zrl, entropy.EntropyCoefficient)
     && fails(run, entropy.EntropyCoefficient)
     && fails(input.with(dc_symbol, 12), entropy.EntropyHeader(header.Table))
     && fails(input.with(ac_symbol + 1, 11), entropy.EntropyHeader(header.Table))
-    && fails(input.with(ac_symbol + 1, 16), entropy.EntropyHeader(header.Table)));
+    && fails(input.with(ac_symbol + 1, 16), entropy.EntropyHeader(header.Table)))
 }
 
 function input_window(): test.TestOutcome {
@@ -359,7 +359,7 @@ function input_window(): test.TestOutcome {
   let padded = append_bytes([9 as u8, 8 as u8, 7 as u8], input);
   padded = padded.append(6).append(5);
   let result = count_blocks(padded[3:3 + input.len()], entropy.default_limits());
-  return match result { Ok(done) => test.assert_true(done.value == 3 && done.consumed == input.len()), Err(_) => test.fail("borrowed input window") };
+  match result { Ok(done) => test.assert_true(done.value == 3 && done.consumed == input.len()), Err(_) => test.fail("borrowed input window") }
 }
 
 function main(): i32 {
@@ -379,5 +379,5 @@ function main(): i32 {
   t = t.it("largest baseline categories and signed amplitudes match the oracle", category_boundaries);
   t = t.it("coefficient runs and invalid table categories reject", coefficient_rejections);
   t = t.it("borrowed input windows keep framing offsets within the view", input_window);
-  return t.finish();
+  t.finish()
 }

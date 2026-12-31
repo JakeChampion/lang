@@ -11,7 +11,7 @@ function help_text(): string {
   out += "  -z, --zero     end each output line with NUL, not newline\n";
   out += "      --help     display this help and exit\n";
   out += "      --version  output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -47,5 +47,5 @@ pub function main(): i32 {
     }
   }
   o.finish_fields(h).close_stdout();
-  return 0;
+  0
 }

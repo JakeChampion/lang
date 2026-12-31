@@ -91,7 +91,7 @@ pub struct Hop { from: Option[NodeId], by: Option[NodeId], host: Option[string],
 ```fern
 <<4 pub function hop(): Hop>>=
 pub function hop(): Hop {
-  return Hop { from: None, by: None, host: None, proto: None };
+  Hop { from: None, by: None, host: None, proto: None }
 }
 
 pub function hops(h: HeaderMap): Option[Hop[]] {
@@ -106,7 +106,7 @@ pub function hops(h: HeaderMap): Option[Hop[]] {
       }
     }
   }
-  return Some(out);
+  Some(out)
 }
 
 pub function parse_hop(el: string): Result[Hop, headers.HeaderValueError] {
@@ -151,7 +151,7 @@ function __parse_hop(el: string): Option[Hop] {
       }
     }
   }
-  return Some(h);
+  Some(h)
 }
 ```
 
@@ -182,7 +182,7 @@ function __with_param(h: Hop, name: string, v: string): Option[Hop] {
   if name == "host" {
     return Some(Hop { ...h, host: Some(v) });
   }
-  return Some(h);
+  Some(h)
 }
 
 function __pairs(el: string): string[] {
@@ -202,7 +202,7 @@ function __pairs(el: string): string[] {
     }
     i += 1;
   }
-  return __pair_member(out, el, start, el.len());
+  __pair_member(out, el, start, el.len())
 }
 
 function __pair_member(out: string[], el: string, from: i32, to: i32): string[] {
@@ -210,7 +210,7 @@ function __pair_member(out: string[], el: string, from: i32, to: i32): string[] 
   if m.len() == 0 {
     return out;
   }
-  return out.append(m);
+  out.append(m)
 }
 
 function __value(raw: string): Option[string] {
@@ -225,7 +225,7 @@ function __value(raw: string): Option[string] {
       return None;
     }
   }
-  return Some(raw);
+  Some(raw)
 }
 
 function __tchar(b: u8): bool {
@@ -237,11 +237,11 @@ function __tchar(b: u8): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __alpha(b: u8): bool {
-  return b >= 65 as u8 && b <= 90 as u8 || b >= 97 as u8 && b <= 122 as u8;
+  b >= 65 as u8 && b <= 90 as u8 || b >= 97 as u8 && b <= 122 as u8
 }
 
 function __scheme(v: string): bool {
@@ -253,7 +253,7 @@ function __scheme(v: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __holds(xs: string[], x: string): bool {
@@ -262,7 +262,7 @@ function __holds(xs: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -341,7 +341,7 @@ function __with_port(n: Node, rest: string): Option[NodeId] {
   if rest[0] != 58 as u8 || !(__port_digits(port) || __obfuscated(port)) {
     return None;
   }
-  return Some(NodeId { node: n, port: port });
+  Some(NodeId { node: n, port: port })
 }
 
 function __port_digits(s: string): bool {
@@ -353,7 +353,7 @@ function __port_digits(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __obfuscated(s: string): bool {
@@ -365,7 +365,7 @@ function __obfuscated(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -380,11 +380,11 @@ pub struct Trust { proxies: net.Prefix[], legacy: bool }
 pub struct TrustError { block: string }
 
 pub function (e: TrustError) message(): string {
-  return "trusted proxy \"" + e.block + "\" is not an address or a network prefix with its host bits clear";
+  "trusted proxy \"" + e.block + "\" is not an address or a network prefix with its host bits clear"
 }
 
 pub function (e: TrustError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for TrustError {}
@@ -408,7 +408,7 @@ pub function trust(blocks: string[]): Result[Trust, TrustError] {
       }
     }
   }
-  return Ok(Trust { proxies: out, legacy: false });
+  Ok(Trust { proxies: out, legacy: false })
 }
 
 pub function (t: Trust) trusts(ip: net.IpAddr): bool {
@@ -417,7 +417,7 @@ pub function (t: Trust) trusts(ip: net.IpAddr): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -475,7 +475,7 @@ function __trusted_hops(h: HeaderMap, t: Trust): Hop[] {
   if t.legacy && !h.has("forwarded") {
     return __or_none(__legacy_hops(h));
   }
-  return __or_none(hops(h));
+  __or_none(hops(h))
 }
 
 function __or_none(hs: Option[Hop[]]): Hop[] {
@@ -498,7 +498,7 @@ function __walk(hs: Hop[], t: Trust, direct: Client): Client {
     }
     i -= 1;
   }
-  return direct;
+  direct
 }
 
 function __trusted_node(n: Option[NodeId], t: Trust): bool {
@@ -527,7 +527,7 @@ function __client_of(h: Hop, direct: Client): Client {
     },
     None => {}
   }
-  return Client { node: h.from, proto: h.proto, host: host };
+  Client { node: h.from, proto: h.proto, host: host }
 }
 
 function __legacy_hops(h: HeaderMap): Option[Hop[]] {
@@ -548,7 +548,7 @@ function __legacy_hops(h: HeaderMap): Option[Hop[]] {
     }
     i += 1;
   }
-  return Some(out);
+  Some(out)
 }
 
 function __legacy_node(s: string): Option[NodeId] {
@@ -569,7 +569,7 @@ function __paired(xs: string[], back: i32): Option[string] {
   if back < xs.len() {
     return Some(xs[xs.len() - 1 - back]);
   }
-  return None;
+  None
 }
 ```
 
@@ -594,7 +594,7 @@ pub function (n: NodeId) to_string(): string {
   if n.port.len() == 0 {
     return name;
   }
-  return name + ":" + n.port;
+  name + ":" + n.port
 }
 
 impl cmp.Display for NodeId {}
@@ -605,7 +605,7 @@ pub function (h: Hop) to_string(): string {
   parts = __param(parts, "by", __node_text(h.by));
   parts = __param(parts, "host", h.host);
   parts = __param(parts, "proto", h.proto);
-  return parts.join(";");
+  parts.join(";")
 }
 
 impl cmp.Display for Hop {}
@@ -646,7 +646,7 @@ function __quoted_if_needed(s: string): string {
     },
     None => {}
   }
-  return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+  "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
 ```
 
@@ -655,7 +655,7 @@ function __quoted_if_needed(s: string): string {
 ```fern
 <<15 pub function (r: HttpRequest) with_hop(h: Hop): HttpRequest>>=
 pub function (r: HttpRequest) with_hop(h: Hop): HttpRequest {
-  return HttpRequest { ...r, headers: r.headers.append("Forwarded", h.to_string()) };
+  HttpRequest { ...r, headers: r.headers.append("Forwarded", h.to_string()) }
 }
 
 pub function hop_of(req: HttpRequest, plat: platform.Platform, proto: string): Hop {
@@ -666,7 +666,7 @@ pub function hop_of(req: HttpRequest, plat: platform.Platform, proto: string): H
     },
     None => {}
   }
-  return Hop { from: from, by: None, host: req.headers.get("host"), proto: Some(proto) };
+  Hop { from: from, by: None, host: req.headers.get("host"), proto: Some(proto) }
 }
 ```
 
@@ -690,7 +690,7 @@ pub function proxy_header(buf: u8[], from: i32): ProxyHeader {
   if __prefix_of(buf, from, v1) {
     return __proxy_v1(buf, from);
   }
-  return HeaderBad;
+  HeaderBad
 }
 ```
 
@@ -706,7 +706,7 @@ function __prefix_of(buf: u8[], from: i32, sig: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __proxy_v1(buf: u8[], from: i32): ProxyHeader {
@@ -721,7 +721,7 @@ function __proxy_v1(buf: u8[], from: i32): ProxyHeader {
     return HeaderShort;
   }
   let fields = utf8.from_bytes_lossy(buf.slice(from, end)).split(" ");
-  return __v1_fields(fields, end + 2 - from);
+  __v1_fields(fields, end + 2 - from)
 }
 
 function __v1_fields(f: string[], len: i32): ProxyHeader {
@@ -744,7 +744,7 @@ function __v1_fields(f: string[], len: i32): ProxyHeader {
     },
     None => {}
   }
-  return HeaderBad;
+  HeaderBad
 }
 
 function __v1_addr(text: string, v4: bool, port: string): Option[net.SocketAddr] {
@@ -773,7 +773,7 @@ function __v1_port(s: string): i32 {
   if n > 65535 {
     return -1;
   }
-  return n;
+  n
 }
 
 function __proxy_v2(buf: u8[], from: i32): ProxyHeader {
@@ -795,7 +795,7 @@ function __proxy_v2(buf: u8[], from: i32): ProxyHeader {
   if (ver_cmd & 15) == 0 || proto == 0 {
     return HeaderRead(None, len);
   }
-  return __v2_source(buf, from, buf[from + 13] as i32 >> 4, len);
+  __v2_source(buf, from, buf[from + 13] as i32 >> 4, len)
 }
 
 function __v2_source(buf: u8[], from: i32, family: i32, len: i32): ProxyHeader {
@@ -825,6 +825,6 @@ function __v2_source(buf: u8[], from: i32, family: i32, len: i32): ProxyHeader {
       }
     }
   }
-  return HeaderRead(Some(net.socket_addr(ip, port)), len);
+  HeaderRead(Some(net.socket_addr(ip, port)), len)
 }
 ```

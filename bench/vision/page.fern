@@ -25,7 +25,7 @@ const RUNS: i32 = 30;
 
 // A number from 0 to 1012 that changes from pixel to pixel.
 function noise(x: i32, y: i32): i32 {
-  return (x * 31 + y * 17) * 7919 % 1013;
+  (x * 31 + y * 17) * 7919 % 1013
 }
 
 // The brightness of the point (u, v) of the page, from 0 to 1 along each
@@ -35,7 +35,7 @@ function ink(u: f64, v: f64): i32 {
   let word = (u * 40.0) as i32;
   let on_line = v * 50.0 - line as f64 < 0.45 && line >= 3 && line < 47;
   let in_text = on_line && u > 0.08 && u < 0.92 && noise(line, word) % 5 != 0;
-  return if in_text { 40 } else { 230 };
+  if in_text { 40 } else { 230 }
 }
 
 // The frame with the page at the corners `q`. The light falls to 65
@@ -53,7 +53,7 @@ function frame(q: (f64, f64)[]): Option[vision.Gray] {
       px = px.with(y * WIDTH + x, (level * (1920 * 100 - x * 35) / (1920 * 100)) as u8);
     }
   }
-  return vision.gray(WIDTH, HEIGHT, px);
+  vision.gray(WIDTH, HEIGHT, px)
 }
 
 function pgm(g: vision.Gray): u8[] {
@@ -68,7 +68,7 @@ function pgm(g: vision.Gray): u8[] {
     out = out.with(at, b);
     at += 1;
   }
-  return out;
+  out
 }
 
 // The least time of each step, and a sum that reads each result.
@@ -85,7 +85,7 @@ function least(step: () => i64): (i64, i64) {
     best = best.min(clock.monotonic_nanos() - start);
     sum += got;
   }
-  return (best, sum);
+  (best, sum)
 }
 
 function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
@@ -93,7 +93,7 @@ function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
   let (flatten, first) = least((): i64 => page.flatten(g, q, flat.width, flat.height).map((p: vision.Gray): i64 => p.pixels[0] as i64).unwrap_or(0i64));
   let (clean, middle) = least((): i64 => {
     let c = page.clean(flat);
-    return c.pixels[c.pixels.len() / 2] as i64;
+    c.pixels[c.pixels.len() / 2] as i64
   });
   let (frame_cb, frame_cr) = chroma(g.width / 2, g.height / 2);
   let (find_color, colored) = least((): i64 => if page.find_color(g, frame_cb, frame_cr).is_some() { 1i64 } else { 0i64 });
@@ -104,9 +104,9 @@ function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
   };
   let (clean_color, blue) = least((): i64 => {
     let c = page.clean_color(made);
-    return c.blue.pixels[c.blue.pixels.len() / 2] as i64;
+    c.blue.pixels[c.blue.pixels.len() / 2] as i64
   });
-  return Times { find: find, flatten: flatten, clean: clean, color: color, clean_color: clean_color, find_color: find_color, sum: found + first + middle + red + blue + colored };
+  Times { find: find, flatten: flatten, clean: clean, color: color, clean_color: clean_color, find_color: find_color, sum: found + first + middle + red + blue + colored }
 }
 
 // The chroma of warm light: two pictures of `width` by `height` pixels.
@@ -118,7 +118,7 @@ function chroma(width: i32, height: i32): (vision.Gray, vision.Gray) {
     cb = cb.with(n, (112 + n % 5) as u8);
     cr = cr.with(n, (138 + n % 3) as u8);
   }
-  return (vision.Gray { width: width, height: height, pixels: cb }, vision.Gray { width: width, height: height, pixels: cr });
+  (vision.Gray { width: width, height: height, pixels: cb }, vision.Gray { width: width, height: height, pixels: cr })
 }
 
 function main(): i32 {
@@ -148,5 +148,5 @@ function main(): i32 {
     line += " " + c.0.to_string_prec(2) + " " + c.1.to_string_prec(2);
   }
   print(line + " " + t.find.to_string() + " " + t.flatten.to_string() + " " + t.clean.to_string() + " " + t.color.to_string() + " " + t.clean_color.to_string() + " " + t.find_color.to_string() + " " + t.sum.to_string());
-  return 0;
+  0
 }

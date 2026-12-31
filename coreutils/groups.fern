@@ -12,17 +12,17 @@ function help_text(): string {
   out += "\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Out { w: io_buffered.BufWriter, ok: bool }
 
 function put_text(s: Out, text: string): Out {
-  return Out { ...s, w: gnu.put(s.w, text) };
+  Out { ...s, w: gnu.put(s.w, text) }
 }
 
 function fail(s: Out, msg: string): Out {
-  return Out { w: gnu.error_out(s.w, msg), ok: false };
+  Out { w: gnu.error_out(s.w, msg), ok: false }
 }
 
 // The line of the names of the groups `gids`. A group with no name gives
@@ -48,7 +48,7 @@ function names_line(st: Out, gids: i64[]): Out {
     }
     i += 1;
   }
-  return put_text(s, text + "\n");
+  put_text(s, text + "\n")
 }
 
 pub function main(): i32 {
@@ -75,5 +75,5 @@ pub function main(): i32 {
   if st.ok {
     return 0;
   }
-  return 1;
+  1
 }

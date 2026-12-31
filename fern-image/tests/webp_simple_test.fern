@@ -5,17 +5,17 @@ import "../packages/pixels/pixels";
 import "std/test";
 
 function active(): bool {
-  return false;
+  false
 }
 
 function stop(): bool {
-  return true;
+  true
 }
 
 // Raw VP8L payload. Green declares its two symbols in descending order.
 // The expected RGBA bytes were decoded from the RIFF-wrapped payload by libwebp.
 function mixed(): u8[] {
-  return [47, 2, 64, 0, 16, 184, 247, 193, 178, 20, 121, 254, 19, 209, 88];
+  [47, 2, 64, 0, 16, 184, 247, 193, 178, 20, 121, 254, 19, 209, 88]
 }
 
 function samples(): test.TestOutcome {
@@ -41,7 +41,7 @@ function samples(): test.TestOutcome {
       return test.fail("flat samples");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function subtract_green(): test.TestOutcome {
@@ -68,7 +68,7 @@ function subtract_green(): test.TestOutcome {
       return test.fail("short transform stream");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function solid_transformed_rows(): test.TestOutcome {
@@ -93,14 +93,14 @@ function solid_transformed_rows(): test.TestOutcome {
       let polls = cell_new(0);
       let cancel = (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop_at;
+        polls.get() == stop_at
       };
       if !match vp8l.decode_simple(stream, limits, cancel) { Err(vp8l.DecodeError.Cancelled) => true, _ => false } {
         return test.fail("solid row cancellation");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rejects(): test.TestOutcome {
@@ -123,7 +123,7 @@ function rejects(): test.TestOutcome {
   if let Ok(_) = vp8l.decode_simple(src, limits, stop) {
     return test.fail("cancelled");
   }
-  return test.pass();
+  test.pass()
 }
 
 function files(): test.TestOutcome {
@@ -159,7 +159,7 @@ function files(): test.TestOutcome {
   if let Ok(_) = webp.decode_simple(odd, odd.len() - 1, limits, active) {
     return test.fail("input budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function writer_roundtrip(): test.TestOutcome {
@@ -209,7 +209,7 @@ function writer_roundtrip(): test.TestOutcome {
       return test.fail("RGB or padding");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function writer_subtract_green(): test.TestOutcome {
@@ -234,7 +234,7 @@ function writer_subtract_green(): test.TestOutcome {
   if let Err(_) = writer.encode_simple(source, file.len(), active) {
     return test.fail("exact budget");
   }
-  return test.assert_true(writer.encode_simple(source, file.len() - 1, active).is_err());
+  test.assert_true(writer.encode_simple(source, file.len() - 1, active).is_err())
 }
 
 function indexed(): test.TestOutcome {
@@ -279,7 +279,7 @@ function indexed(): test.TestOutcome {
   let polls = cell_new(0);
   let cancel_second = (): bool => {
     polls.set(polls.get() + 1);
-    return polls.get() == 3;
+    polls.get() == 3
   };
   if !match vp8l.decode_simple(extra, limits, cancel_second) { Err(vp8l.Cancelled) => true, _ => false } {
     return test.fail("palette row cancellation before trailing bytes");
@@ -292,7 +292,7 @@ function indexed(): test.TestOutcome {
       return test.fail("truncated palette");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function transform_order(): test.TestOutcome {
@@ -309,7 +309,7 @@ function transform_order(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -323,5 +323,5 @@ function main(): i32 {
   r = r.it("subtract-green writer preserves hidden colors and skips padding", writer_subtract_green);
   r = r.it("delta-coded palettes and packed rows", indexed);
   r = r.it("palette and subtract-green in both orders", transform_order);
-  return r.finish();
+  r.finish()
 }

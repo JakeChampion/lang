@@ -7,5 +7,5 @@ function main(): i32 {
   for vector in wavpack_smoke_vectors.all() {
     runner = runner.it(vector.name, (): test.TestOutcome => wavpack_check.reference(vector));
   }
-  return runner.finish();
+  runner.finish()
 }

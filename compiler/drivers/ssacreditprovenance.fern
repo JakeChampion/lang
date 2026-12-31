@@ -17,11 +17,11 @@ function require(ok: bool, code: i32): () {
 }
 
 function state(name: string, ops: ir.Op[]): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(name), ops: ops, result_kind: valueclass.Unknown };
+  irtables.LowerState { ...irtables.empty_state(name), ops: ops, result_kind: valueclass.Unknown }
 }
 
 function body(name: string, ops: ir.Op[]): irtables.LowerResult {
-  return irtables.lower_result(state(name, ops));
+  irtables.lower_result(state(name, ops))
 }
 
 function same(a: irtables.LowerResult[], b: irtables.LowerResult[]): () {
@@ -93,7 +93,7 @@ function check_prune(mod: ast.Module, bodies: irtables.LowerResult[], extra: irt
     same([mapped.result.extra[i]], [extra[at]]);
     i += 1;
   }
-  return mapped;
+  mapped
 }
 
 function pruned(): () {

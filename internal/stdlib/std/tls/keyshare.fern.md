@@ -118,7 +118,7 @@ pub function group(code: i32): Option[Group] {
   if code == 0x11eb {
     return Some(Secp256r1MlKem768);
   }
-  return None;
+  None
 }
 
 pub function (g: Group) client_entropy(): i32 {
@@ -209,7 +209,7 @@ pub enum KeyShareError {
 ```fern
 <<6 pub function (e: KeyShareError) to_string(): string>>=
 pub function (e: KeyShareError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -314,7 +314,7 @@ function __cat(a: [u8], b: [u8]): u8[] {
     out = out.with(a.len() + j, b[j]);
     j += 1;
   }
-  return out;
+  out
 }
 
 function __x25519_error(e: x25519.X25519Error): KeyShareError {
@@ -332,7 +332,7 @@ function __x25519_error(e: x25519.X25519Error): KeyShareError {
 }
 
 function __mlkem_error(e: mlkem768.MlKemError): KeyShareError {
-  return BadEncapsulationKey;
+  BadEncapsulationKey
 }
 
 function __public(scalar: [u8]): Result[u8[], KeyShareError] {
@@ -389,7 +389,7 @@ pub function client_share(g: Group, entropy: [u8]): Result[ClientShare, KeyShare
 <<14 function __x25519_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError]>>=
 function __x25519_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError] {
   let scalar = __cat(entropy[0:32], []);
-  return Ok(ClientShare { group: g, public: __public(scalar)?, scalar: scalar, decapsulation_key: [] });
+  Ok(ClientShare { group: g, public: __public(scalar)?, scalar: scalar, decapsulation_key: [] })
 }
 
 function __x25519_hybrid_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError] {
@@ -407,7 +407,7 @@ function __x25519_hybrid_client(g: Group, entropy: [u8]): Result[ClientShare, Ke
 
 function __p256_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError] {
   let k = __p256_key(entropy)?;
-  return Ok(ClientShare { group: g, public: k.public_point(), scalar: k.d, decapsulation_key: [] });
+  Ok(ClientShare { group: g, public: k.public_point(), scalar: k.d, decapsulation_key: [] })
 }
 
 function __p256_hybrid_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError] {
@@ -457,7 +457,7 @@ pub function server_share(g: Group, client_public: [u8], entropy: [u8]): Result[
 <<16 function __x25519_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError]>>=
 function __x25519_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError] {
   let scalar = __cat(entropy[0:32], []);
-  return Ok(ServerShare { public: __public(scalar)?, shared_secret: __agree(scalar, client_public)? });
+  Ok(ServerShare { public: __public(scalar)?, shared_secret: __agree(scalar, client_public)? })
 }
 
 function __x25519_hybrid_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError] {
@@ -476,7 +476,7 @@ function __x25519_hybrid_server(client_public: [u8], entropy: [u8]): Result[Serv
 
 function __p256_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError] {
   let k = __p256_key(entropy)?;
-  return Ok(ServerShare { public: k.public_point(), shared_secret: __p256_agree(k, client_public)? });
+  Ok(ServerShare { public: k.public_point(), shared_secret: __p256_agree(k, client_public)? })
 }
 
 function __p256_hybrid_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError] {
@@ -508,7 +508,7 @@ pub function (c: ClientShare) classical(): ClientShare {
     },
     _ => {}
   }
-  return c;
+  c
 }
 
 pub function (c: ClientShare) shared_secret(server_public: [u8]): Result[u8[], KeyShareError] {

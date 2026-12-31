@@ -38,11 +38,11 @@ function jni_globals(): i32;
 function hardware_queries(): i32;
 
 function config(): codec.Config {
-  return codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: 0 };
+  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: 0 }
 }
 
 function limits(): codec.Limits {
-  return codec.Limits { max_packet_bytes: 8, max_output_bytes: 8, max_sample_rate: 48000, max_channels: 2 };
+  codec.Limits { max_packet_bytes: 8, max_output_bytes: 8, max_sample_rate: 48000, max_channels: 2 }
 }
 
 function discovery(): i32 {
@@ -99,7 +99,7 @@ function discovery(): i32 {
       return 12;
     }
   }
-  return 0;
+  0
 }
 
 function lifecycle(): i32 {
@@ -202,7 +202,7 @@ function lifecycle(): i32 {
   if live() != 0 || released() != 2 || queued() != 2 {
     return 51;
   }
-  return 0;
+  0
 }
 
 function failures(): i32 {
@@ -316,7 +316,7 @@ function failures(): i32 {
       return 77;
     }
   }
-  return 0;
+  0
 }
 
 function output_encoding(): i32 {
@@ -360,7 +360,7 @@ function output_encoding(): i32 {
   let Err(frame.Unsupported) = codec.open_named(codec.Config { ...config(), pcm_encoding: 3 }, "c2.android.avc.decoder", limits()) else {
     return 88;
   };
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -376,5 +376,5 @@ function main(): i32 {
   if failed != 0 {
     return failed;
   }
-  return output_encoding();
+  output_encoding()
 }

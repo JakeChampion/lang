@@ -19,21 +19,21 @@ function help_text(): string {
   out += "\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function two(v: i32): string {
   if v < 10 {
     return "0" + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function pad2(v: i32): string {
   if v < 10 {
     return " " + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function load_averages(): Option[string] {
@@ -84,7 +84,7 @@ function hundredths(num: i64, den: i64): string {
   if r * (2 as i64) > den || r * (2 as i64) == den && q % (2 as i64) == 1 as i64 {
     q = q + 1 as i64;
   }
-  return (q / (100 as i64)).to_string() + "." + two((q % (100 as i64)) as i32);
+  (q / (100 as i64)).to_string() + "." + two((q % (100 as i64)) as i32)
 }
 
 function le_bytes(bs: u8[], at: i32, width: i32): i64 {
@@ -94,7 +94,7 @@ function le_bytes(bs: u8[], at: i32, width: i32): i64 {
     v = v * (256 as i64) + bs[at + i] as i64;
     i -= 1;
   }
-  return v;
+  v
 }
 
 function darwin_boot_time(): i64 {
@@ -133,7 +133,7 @@ function two_places(s: string): string {
   while frac.len() < 2 {
     frac += "0";
   }
-  return whole + "." + slice_unchecked(frac, 0, 2);
+  whole + "." + slice_unchecked(frac, 0, 2)
 }
 
 function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i64): (string, i32) {
@@ -222,5 +222,5 @@ pub function main(): i32 {
   let r: (string, i32) = report(utmp.read_all_result(path), clock.unix_millis() / (1000 as i64), fallback_boot);
   let o = gnu.put(gnu.out_new(), r.0);
   gnu.finish(o);
-  return r.1;
+  r.1
 }

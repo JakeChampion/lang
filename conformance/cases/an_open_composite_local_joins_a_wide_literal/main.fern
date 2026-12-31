@@ -7,11 +7,11 @@ struct Box[T] {
 }
 
 function wrap[T](x: T): Box[T] {
-  return Box { v: x };
+  Box { v: x }
 }
 
 function two[T](x: T, y: T): T {
-  return y;
+  y
 }
 
 function main(): i32 {
@@ -54,5 +54,5 @@ function main(): i32 {
   let r = [2.5];
   let s: f32[] = [1.5];
   print(two(s, r)[0]);
-  return 0;
+  0
 }

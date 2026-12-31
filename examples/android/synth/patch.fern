@@ -48,22 +48,22 @@ pub const BEND_RANGE: f64 = 2.0;
 
 // What `engine.start` takes for a sample rate.
 pub function tune(rate: f64): f32 {
-  return (440.0 / rate).log2() as f32;
+  (440.0 / rate).log2() as f32
 }
 
 // The pitch of a frequency: 69 for 440 Hz.
 pub function pitch_of(hertz: f64): f64 {
-  return 69.0 + 12.0 * (hertz / 440.0).log2();
+  69.0 + 12.0 * (hertz / 440.0).log2()
 }
 
 function chunk_seconds(rate: f64): f64 {
-  return engine.CHUNK as f64 / rate;
+  engine.CHUNK as f64 / rate
 }
 
 // The part of an attack of `seconds` that one chunk adds.
 function rise(seconds: f64, rate: f64): f64 {
   let part = chunk_seconds(rate) / seconds;
-  return if seconds <= 0.0 || part > 1.0 { 1.0 } else { part };
+  if seconds <= 0.0 || part > 1.0 { 1.0 } else { part }
 }
 
 // The part of the distance that one chunk goes, for a curve that goes 99
@@ -72,29 +72,29 @@ function fall(seconds: f64, rate: f64): f64 {
   if seconds <= 0.0 {
     return 1.0;
   }
-  return 1.0 - (-4.6051702 * chunk_seconds(rate) / seconds).exp();
+  1.0 - (-4.6051702 * chunk_seconds(rate) / seconds).exp()
 }
 
 function clamped(x: f64, low: f64, high: f64): f64 {
-  return if x < low { low } else if x > high { high } else { x };
+  if x < low { low } else if x > high { high } else { x }
 }
 
 function envelope_events(e: Envelope, first: i32, rate: f64): i64[] {
-  return [
+  [
     engine.param_event(first, rise(e.attack, rate) as f32),
     engine.param_event(first + 1, fall(e.decay, rate) as f32),
     engine.param_event(first + 2, clamped(e.sustain, 0.0, 1.0) as f32),
     engine.param_event(first + 3, fall(e.release, rate) as f32),
-  ];
+  ]
 }
 
 // The events that give the filter a cutoff in hertz and a resonance from 0
 // to 1.
 pub function filter_events(cutoff: f64, resonance: f64): i64[] {
-  return [
+  [
     engine.param_event(engine.CUTOFF, pitch_of(clamped(cutoff, 20.0, 20000.0)) as f32),
     engine.param_event(engine.RESONANCE, clamped(resonance, 0.0, 1.0) as f32),
-  ];
+  ]
 }
 
 // The events that make the engine sound as the patch, for a sample rate.
@@ -124,12 +124,12 @@ pub function events(p: Patch, rate: f64): i64[] {
   for e in envelope_events(p.env, engine.ENV_ATTACK, rate) {
     out = out.append(e);
   }
-  return out;
+  out
 }
 
 // One saw with an open filter: the sound that the other patches change.
 pub function plain(): Patch {
-  return Patch {
+  Patch {
     name: "Plain saw",
     osc1: engine.SAW,
     osc2: engine.SAW,
@@ -148,12 +148,12 @@ pub function plain(): Patch {
     lfo_pitch: 0.0,
     lfo_cutoff: 0.0,
     gain: 0.3,
-  };
+  }
 }
 
 // A slow sound of four layers that the filter opens.
 pub function pad(): Patch {
-  return Patch {
+  Patch {
     ...plain(),
     name: "Wide pad",
     osc2: engine.SQUARE,
@@ -170,12 +170,12 @@ pub function pad(): Patch {
     lfo_rate: 0.3,
     lfo_cutoff: 3.0,
     gain: 0.25,
-  };
+  }
 }
 
 // A short low sound with a filter that closes fast.
 pub function bass(): Patch {
-  return Patch {
+  Patch {
     ...plain(),
     name: "Round bass",
     osc1: engine.SQUARE,
@@ -188,12 +188,12 @@ pub function bass(): Patch {
     amp: Envelope { attack: 0.002, decay: 0.25, sustain: 0.7, release: 0.08 },
     env: Envelope { attack: 0.002, decay: 0.18, sustain: 0.1, release: 0.08 },
     gain: 0.4,
-  };
+  }
 }
 
 // A sound for one line of notes: it glides, and it has vibrato.
 pub function lead(): Patch {
-  return Patch {
+  Patch {
     ...plain(),
     name: "Glide lead",
     osc2: engine.SAW,
@@ -211,12 +211,12 @@ pub function lead(): Patch {
     lfo_rate: 5.5,
     lfo_pitch: 0.15,
     gain: 0.3,
-  };
+  }
 }
 
 // A sine with a second sine above it, like a bell of an electric piano.
 pub function keys(): Patch {
-  return Patch {
+  Patch {
     ...plain(),
     name: "Soft keys",
     osc1: engine.SINE,
@@ -228,24 +228,24 @@ pub function keys(): Patch {
     amp: Envelope { attack: 0.003, decay: 1.4, sustain: 0.0, release: 0.3 },
     env: Envelope { attack: 0.003, decay: 0.5, sustain: 0.0, release: 0.3 },
     gain: 0.45,
-  };
+  }
 }
 
 pub function presets(): Patch[] {
-  return [plain(), pad(), bass(), lead(), keys()];
+  [plain(), pad(), bass(), lead(), keys()]
 }
 
 // What a MIDI message tells the engine. The engine has one sound, so the
 // channel of a message has no effect.
 pub function from_midi(m: midi.Message): i64[] {
-  return match m {
+  match m {
     midi.NoteOn(_, note, velocity) => [engine.note_on_event(note, velocity as f32 / 127.0f32)],
     midi.NoteOff(_, note, _) => [engine.note_off_event(note)],
     midi.Bend(_, bend) => [engine.param_event(engine.BEND, (bend as f64 / 8192.0 * BEND_RANGE) as f32)],
     midi.Control(_, controller, value) => from_controller(controller, value),
     midi.Reset => [engine.all_off_event()],
     _ => [],
-  };
+  }
 }
 
 // The sustain pedal, the controller that stops each sound at once, and
@@ -260,5 +260,5 @@ function from_controller(controller: i32, value: i32): i64[] {
   if controller == 123 {
     return [engine.all_off_event()];
   }
-  return [];
+  []
 }

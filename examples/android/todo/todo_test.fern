@@ -16,7 +16,7 @@ function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function test_fonts(): text.Fonts {
@@ -25,17 +25,17 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
 function started(): sim.Sim[todo.Model, todo.Msg] {
-  return sim.start(todo.start(), todo.program(), test_fonts(), 1080, 2400, 2.75);
+  sim.start(todo.start(), todo.program(), test_fonts(), 1080, 2400, 2.75)
 }
 
 // The simulator after a person types `text` and taps Add.
 function add(own s: sim.Sim[todo.Model, todo.Msg], text: string): sim.Sim[todo.Model, todo.Msg] {
-  return sim.tap(sim.type_in(s, "draft", text), "Add");
+  sim.tap(sim.type_in(s, "draft", text), "Add")
 }
 
 function saved(s: sim.Sim[todo.Model, todo.Msg], name: string): () {
@@ -48,7 +48,7 @@ function saved(s: sim.Sim[todo.Model, todo.Msg], name: string): () {
 
 function test_starts_empty(): test.TestOutcome {
   let s = started();
-  return test.assert_eq(sim.texts(s).join("|"), "To do|Nothing to do|What is next?|Add");
+  test.assert_eq(sim.texts(s).join("|"), "To do|Nothing to do|What is next?|Add")
 }
 
 function test_add_with_the_button_and_the_keyboard(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_add_with_the_button_and_the_keyboard(): test.TestOutcome {
   s = sim.enter(sim.type_in(s, "draft", "   "));
   saved(s, "todo");
   let got = "[" + cleared + "] " + s.shell.app.items.len().to_string() + " " + sim.shows(s, "Water the fern").to_string() + " " + sim.shows(s, "Read").to_string() + " " + sim.shows(s, "2 of 2 left").to_string();
-  return test.assert_eq(got, "[] 2 true true true");
+  test.assert_eq(got, "[] 2 true true true")
 }
 
 function test_done_and_remove(): test.TestOutcome {
@@ -67,7 +67,7 @@ function test_done_and_remove(): test.TestOutcome {
   let left = todo.left(s.shell.app);
   s = sim.tap(s, "Remove");
   let got = left.to_string() + " " + sim.shows(s, "One").to_string() + " " + sim.shows(s, "1 of 2 left").to_string() + " " + s.shell.app.items[0].text + s.shell.app.items[0].done.to_string();
-  return test.assert_eq(got, "2 false true Twotrue");
+  test.assert_eq(got, "2 false true Twotrue")
 }
 
 function test_a_long_list_scrolls(): test.TestOutcome {
@@ -79,7 +79,7 @@ function test_a_long_list_scrolls(): test.TestOutcome {
   s = sim.settle(sim.drag(s, 540, 2200, 540, 700, 96i64));
   s = sim.settle(sim.drag(s, 540, 2200, 540, 700, 96i64));
   s = sim.settle(sim.drag(s, 540, 2200, 540, 700, 96i64));
-  return test.assert_eq(top + " " + sim.shows(s, "Item 0").to_string() + " " + sim.shows(s, "Item 59").to_string(), "true false false true");
+  test.assert_eq(top + " " + sim.shows(s, "Item 0").to_string() + " " + sim.shows(s, "Item 59").to_string(), "true false false true")
 }
 
 function main(): i32 {
@@ -88,5 +88,5 @@ function main(): i32 {
   r = r.it("the button and the action key add an item", test_add_with_the_button_and_the_keyboard);
   r = r.it("an item can be done and removed", test_done_and_remove);
   r = r.it("a long list scrolls to its end", test_a_long_list_scrolls);
-  return r.finish();
+  r.finish()
 }

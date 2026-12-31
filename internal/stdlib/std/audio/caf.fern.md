@@ -57,7 +57,7 @@ pub enum ReadEvent { Pending, Samples(Audio), Finished }
 pub enum BufferEvent { BufferPending(i32[]), BufferSamples(Audio), BufferFinished(i32[]) }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_chunks: 65536, max_packets: 1048576 };
+  Limits { audio: pcm.default_limits(), max_chunks: 65536, max_packets: 1048576 }
 }
 
 // Check each packet extent and frame count before its scalar index entry.
@@ -126,24 +126,24 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     return Err(pcm.Header);
   }
   let frames = metadata.presentation(plan, total, capacity, last_padding)?;
-  return Ok(Index { info: Info { format: info.format, channel_mask: mask, frames: frames, priming: plan.priming }, configuration: configuration, offsets: offsets, positions: positions, bytes: input.len(), limits: limits });
+  Ok(Index { info: Info { format: info.format, channel_mask: mask, frames: frames, priming: plan.priming }, configuration: configuration, offsets: offsets, positions: positions, bytes: input.len(), limits: limits })
 }
 
 pub function (value: Index) information(): Info {
-  return value.info;
+  value.info
 }
 
 pub function (value: Index) packet_count(): i32 {
-  return value.offsets.len() - 1;
+  value.offsets.len() - 1
 }
 
 pub function (value: Index) max_packet_frames(): i32 {
-  return wire.be(value.configuration, 0, 4) as i32;
+  wire.be(value.configuration, 0, 4) as i32
 }
 
 pub function cursor(index: Index): Result[Cursor, pcm.AudioError] {
   let codec = alac.create(index.configuration, index.limits.audio)?;
-  return Ok(Cursor { index: index, codec: codec, packet: 0, target: 0i64 });
+  Ok(Cursor { index: index, codec: codec, packet: 0, target: 0i64 })
 }
 
 pub function (own value: Cursor) seek(position: i64): Result[Cursor, pcm.AudioError] {
@@ -164,7 +164,7 @@ pub function (own value: Cursor) seek(position: i64): Result[Cursor, pcm.AudioEr
       hi = middle;
     }
   }
-  return Ok(Cursor { ...value, packet: lo, target: position });
+  Ok(Cursor { ...value, packet: lo, target: position })
 }
 
 // One step validates one selected payload and returns its trimmed range in the same PCM buffer.
@@ -194,7 +194,7 @@ pub function (own state: Cursor) step_into(input: [u8], own output: i32[]): Resu
     return Ok((next, BufferPending(samples)));
   }
   let audio = Audio { format: format, channel_mask: index.info.channel_mask, frames: (last - begin) as i32, start: (begin - raw_start) as i32, position: begin - index.info.priming, packet: packet, samples: samples };
-  return Ok((next, BufferSamples(audio)));
+  Ok((next, BufferSamples(audio)))
 }
 
 pub function (own state: Cursor) step(input: [u8]): Result[(Cursor, ReadEvent), pcm.AudioError] {
@@ -208,7 +208,7 @@ pub function (own state: Cursor) step(input: [u8]): Result[(Cursor, ReadEvent), 
   let count = pcm.sample_count(frames, state.index.info.format.channels, state.index.limits.audio)?;
   let (next, event) = state.step_into(input, pcm.zeros(count))?;
   let result = match event { BufferPending(_) => Pending, BufferSamples(audio) => Samples(audio), BufferFinished(_) => Finished };
-  return Ok((next, result));
+  Ok((next, result))
 }
 
 pub function (own state: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
@@ -256,6 +256,6 @@ pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError
   if output.len() != count {
     return Err(pcm.Header);
   }
-  return Ok(Decoded { info: info, samples: output });
+  Ok(Decoded { info: info, samples: output })
 }
 ```

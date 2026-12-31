@@ -3,7 +3,7 @@
   "pcm_reference": "Apple ALAC c38887c5c5e64a4b31108733bd79ca9b2496d987, frozen packet corpus",
   "clock_source": "Known packet counts, frame length, and independent decoded PCM extent",
   "channel_order": "Canonical ALAC WAVE order; FFmpeg back-surround order is normalized for 7 and 8 channels",
-  "source_bank_sha256": "2672682bb3dfdd64c754427910a816f6ff65ca871514b25e060c963c00a6fde8",
+  "source_bank_sha256": "c4366a264c5e9c070a1f7dbb26c9c34ab871f4926333f31ffd9d2f393555c55e",
   "vectors": [
     {
       "name": "encoded-1ch-16bit",

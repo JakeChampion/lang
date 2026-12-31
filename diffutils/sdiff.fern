@@ -80,7 +80,7 @@ function help_text(): string {
   out += "\n";
   out += "If a FILE is '-', read standard input.\n";
   out += "Exit status is 0 if inputs are the same, 1 if different, 2 if trouble.\n";
-  return out;
+  out
 }
 
 // The options: the arguments that sdiff gives to diff, in their order, the
@@ -90,7 +90,7 @@ struct Cfg { diff_args: string[], program: string[], output: string[], suppress:
 // The options of GNU sdiff in the order of its table, which is the order of
 // the names in an ambiguity message.
 function options(): gnu.Opt[] {
-  return [
+  [
     gnu.valued("", "diff-program", OPT_DIFF_PROGRAM), gnu.flag("t", "expand-tabs", OPT_EXPAND_TABS), gnu.flag("", "help", gnu.help_id()),
     gnu.flag("W", "ignore-all-space", OPT_ALL_SPACE), gnu.flag("B", "ignore-blank-lines", OPT_BLANK_LINES), gnu.flag("i", "ignore-case", OPT_IGNORE_CASE),
     gnu.valued("I", "ignore-matching-lines", OPT_MATCHING_LINES), gnu.flag("b", "ignore-space-change", OPT_SPACE_CHANGE), gnu.flag("E", "ignore-tab-expansion", OPT_TAB_EXPANSION),
@@ -98,12 +98,12 @@ function options(): gnu.Opt[] {
     gnu.valued("o", "output", OPT_OUTPUT), gnu.flag("H", "speed-large-files", OPT_SPEED), gnu.flag("", "strip-trailing-cr", OPT_STRIP_CR),
     gnu.flag("s", "suppress-common-lines", OPT_SUPPRESS_COMMON), gnu.valued("", "tabsize", OPT_TABSIZE), gnu.flag("a", "text", OPT_TEXT),
     gnu.flag("v", "version", gnu.version_id()), gnu.valued("w", "width", OPT_WIDTH),
-  ];
+  ]
 }
 
 // The arguments of diff for each option of sdiff that diff takes.
 function diff_option(m: gnu.OptMatch): string[] {
-  return match m.id {
+  match m.id {
     OPT_EXPAND_TABS => ["-t"],
     OPT_ALL_SPACE => ["-w"],
     OPT_BLANK_LINES => ["-B"],
@@ -119,7 +119,7 @@ function diff_option(m: gnu.OptMatch): string[] {
     OPT_TABSIZE => ["--tabsize", m.value],
     OPT_TEXT => ["-a"],
     _ => ["-W", m.value],
-  };
+  }
 }
 
 function usage_error(msg: string): () {
@@ -156,14 +156,14 @@ function parse(argv: string[]): (Cfg, string[]) {
   if ops.len() > 2 {
     usage_error("extra operand '" + ops[2] + "'");
   }
-  return (cfg, ops);
+  (cfg, ops)
 }
 
 function program(cfg: Cfg): string {
   if cfg.program.len() > 0 {
     return cfg.program[0];
   }
-  return "diff";
+  "diff"
 }
 
 function diff_argv(cfg: Cfg, tail: string[]): string[] {
@@ -174,7 +174,7 @@ function diff_argv(cfg: Cfg, tail: string[]): string[] {
   for a in tail {
     argv = argv.append(a);
   }
-  return argv;
+  argv
 }
 
 // Without -o, sdiff is diff -y. GNU sdiff runs the diff program in its
@@ -200,7 +200,7 @@ function side_by_side(cfg: Cfg, ops: string[]): i32 {
 function exec_program(cfg: Cfg, argv: string[]): i32 {
   let rc = gnu.exec_command(program(cfg), argv, process.environment());
   gnu.error(program(cfg) + ": " + errno.text(rc));
-  return EXIT_TROUBLE;
+  EXIT_TROUBLE
 }
 
 // The state of the merge: the buffer of standard output, the merged lines
@@ -212,11 +212,11 @@ struct Merge { child: i32, out: usize, merged: Cell[gnu.Stdio], input: Cell[u8[]
 struct Lines { source: Option[Reader], eof: Cell[bool], bytes: Cell[u8[]], pos: Cell[i32] }
 
 function lines_of(bytes: u8[]): Lines {
-  return Lines { source: None, eof: cell_new(true), bytes: cell_new(bytes), pos: cell_new(0) };
+  Lines { source: None, eof: cell_new(true), bytes: cell_new(bytes), pos: cell_new(0) }
 }
 
 function lines_from(r: Reader): Lines {
-  return Lines { source: Some(r), eof: cell_new(false), bytes: cell_new([]), pos: cell_new(0) };
+  Lines { source: Some(r), eof: cell_new(false), bytes: cell_new([]), pos: cell_new(0) }
 }
 
 function refill_lines(m: Merge, f: Lines): bool {
@@ -359,7 +359,7 @@ function skip_white(m: Merge): i32 {
     }
     m.at.set(at);
   }
-  return -1;
+  -1
 }
 
 function flush_line(m: Merge): () {
@@ -422,7 +422,7 @@ function read_command(m: Merge): (i32, i32) {
       give_help(m);
     }
   }
-  return (113, 0);
+  (113, 0)
 }
 
 // A block of changes: the files, their names and the line numbers and
@@ -456,14 +456,14 @@ function edit(m: Merge, c: Change): bool {
       return true;
     }
   }
-  return true;
+  true
 }
 
 function range_header(mark: string, name: string, line: i64, n: i64): string {
   if n == 1 {
     return mark + " " + name + " " + line.to_string() + "\n";
   }
-  return mark + " " + name + " " + line.to_string() + "," + (line + n - 1).to_string() + "\n";
+  mark + " " + name + " " + line.to_string() + "," + (line + n - 1).to_string() + "\n"
 }
 
 function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32, end: i32): () {
@@ -574,7 +574,7 @@ function temp_file(m: Merge): (string, Writer) {
     }
   }
   die(m, "mkstemp: File exists");
-  return ("", stdout());
+  ("", stdout())
 }
 
 function run_editor(m: Merge, name: string): () {
@@ -627,7 +627,7 @@ function child_trouble(prog: string, st: i32, max_ok: i32): string {
   if code == 127 {
     return what + "not found";
   }
-  return what + "failed (exit status " + code.to_string() + ")";
+  what + "failed (exit status " + code.to_string() + ")"
 }
 
 struct Commands { lines: Lines, pid: i32, status: i32 }
@@ -675,7 +675,7 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     exit(EXIT_TROUBLE);
   }
   let _ = p.w.close();
-  return Commands { lines: lines_from(p.r), pid: pid, status: 0 };
+  Commands { lines: lines_from(p.r), pid: pid, status: 0 }
 }
 
 function finish_commands(own c: Commands): i32 {
@@ -687,7 +687,7 @@ function finish_commands(own c: Commands): i32 {
     }
     return process.wait_status(pid);
   }
-  return c.status;
+  c.status
 }
 
 // A number of a merge command, and the index after it, or -1.
@@ -718,7 +718,7 @@ function command_num(s: u8[], at: i32, end: i32): (i64, i32) {
   if neg && v != 0 {
     return (0, -1);
   }
-  return (v, i);
+  (v, i)
 }
 
 function bad_command(m: Merge, bytes: u8[], start: i32, end: i32): () {
@@ -810,14 +810,14 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
       flush_out(m);
     }
   }
-  return true;
+  true
 }
 
 function is_dir_name(name: string): bool {
-  return match stat(name) {
+  match stat(name) {
     Ok(st) => (st.mode & 61440 as u32) == 16384 as u32,
     Err(_) => false,
-  };
+  }
 }
 
 // expand_name: a directory operand stands for the file in it with the base
@@ -834,17 +834,17 @@ function expand_name(name: string, dir: bool, other: string): string {
   if name.ends_with("/") {
     return name + base;
   }
-  return name + "/" + base;
+  name + "/" + base
 }
 
 function open_input(name: string): Reader {
-  return match open_reader(name) {
+  match open_reader(name) {
     Ok(r) => r,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
       exit(EXIT_TROUBLE);
     },
-  };
+  }
 }
 
 // -o: the interactive merge into the file of -o.
@@ -894,7 +894,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
     gnu.error(trouble);
     return EXIT_TROUBLE;
   }
-  return status >> 8 & 255;
+  status >> 8 & 255
 }
 
 function main(): i32 {
@@ -905,5 +905,5 @@ function main(): i32 {
   if cfg.output.len() == 0 {
     return side_by_side(cfg, ops);
   }
-  return merge(cfg, ops);
+  merge(cfg, ops)
 }

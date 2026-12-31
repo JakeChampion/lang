@@ -18,5 +18,5 @@ function main(): i32 {
     depth += 2;
   }
   print(f"long lived tree of depth {high} check: {binarytrees.check(long_lived)}");
-  return 0;
+  0
 }

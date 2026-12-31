@@ -6,13 +6,13 @@ import "./wasmlocals";
 import "./valueclass";
 
 pub function class_name(c: valueclass.Class): string {
-  return match c {
+  match c {
     Unknown => "unknown",
     Word => "a word",
     Wide => "a 64-bit integer",
     Float => "a float",
     Lane => "a lane value",
-  };
+  }
 }
 
 // The classes of one form of an op: what it reads, from the deepest operand to
@@ -20,7 +20,7 @@ pub function class_name(c: valueclass.Class): string {
 pub struct Shape { reads: valueclass.Class[], result: valueclass.Class }
 
 function no_shape(): Shape {
-  return Shape { reads: [], result: valueclass.Unknown };
+  Shape { reads: [], result: valueclass.Unknown }
 }
 
 // A shape from a signature tag: a letter for each operand, `_`, and the letter
@@ -34,7 +34,7 @@ pub function tag_shape(tag: string): Shape {
   for i in 0..n {
     reads = reads.append(valueclass.of_letter(tag[i]));
   }
-  return Shape { reads: reads, result: valueclass.of_letter(tag[n + 1]) };
+  Shape { reads: reads, result: valueclass.of_letter(tag[n + 1]) }
 }
 
 // An op has three forms: a width other than 64, a width of 64 with `unsigned`
@@ -42,15 +42,15 @@ pub function tag_shape(tag: string): Shape {
 // array or an optional value the second form is a float and the third a 64-bit
 // integer.
 function form_of(o: ir.Op): i32 {
-  return if o.width != 64 { 0 } else if o.unsigned { 2 } else { 1 };
+  if o.width != 64 { 0 } else if o.unsigned { 2 } else { 1 }
 }
 
 function same(tag: string): string[] {
-  return [tag, tag, tag];
+  [tag, tag, tag]
 }
 
 function by_width(narrow: string, wide: string): string[] {
-  return [narrow, wide, wide];
+  [narrow, wide, wide]
 }
 
 function int_forms(t: i32): string[] {
@@ -72,7 +72,7 @@ function int_forms(t: i32): string[] {
   if t == ir.K_NOT || t == ir.K_INT_CAST || t == ir.K_U32_WRAP {
     return same("w_w");
   }
-  return [];
+  []
 }
 
 function conv_forms(t: i32): string[] {
@@ -97,7 +97,7 @@ function conv_forms(t: i32): string[] {
   if t == ir.K_F32_FROM_BITS {
     return same("w_d");
   }
-  return [];
+  []
 }
 
 function float_forms(t: i32): string[] {
@@ -113,7 +113,7 @@ function float_forms(t: i32): string[] {
   if t == ir.K_FFMA || t == ir.K_FFMA32 {
     return same("ddd_d");
   }
-  return [];
+  []
 }
 
 function const_forms(t: i32): string[] {
@@ -123,14 +123,14 @@ function const_forms(t: i32): string[] {
   if t == ir.K_CONST_I64 || t == ir.K_HEAP_ALLOC_COUNT || t == ir.K_STACK_LEFT {
     return same("_l");
   }
-  return if t == ir.K_CONST_F64 { same("_d") } else if t == ir.K_CALL_WORD { by_width("_w", "_l") } else { [] };
+  if t == ir.K_CONST_F64 { same("_d") } else if t == ir.K_CALL_WORD { by_width("_w", "_l") } else { [] }
 }
 
 function control_forms(t: i32): string[] {
   if t == ir.K_IF || t == ir.K_BRIF || t == ir.K_BR_TABLE {
     return same("w_x");
   }
-  return if t == ir.K_RET_WORD { by_width("w_w", "l_w") } else { [] };
+  if t == ir.K_RET_WORD { by_width("w_w", "l_w") } else { [] }
 }
 
 function raw_forms(t: i32): string[] {
@@ -152,7 +152,7 @@ function raw_forms(t: i32): string[] {
   if t == ir.K_MMIO_LOAD {
     return by_width("w_w", "w_l");
   }
-  return if t == ir.K_MMIO_STORE { by_width("ww_w", "wl_w") } else { [] };
+  if t == ir.K_MMIO_STORE { by_width("ww_w", "wl_w") } else { [] }
 }
 
 function atomic_forms(t: i32): string[] {
@@ -162,7 +162,7 @@ function atomic_forms(t: i32): string[] {
   if t == ir.K_ATOMIC_STORE_RELEASE {
     return same("wl_w");
   }
-  return if t == ir.K_ATOMIC_FETCH_ADD { same("wl_l") } else if t == ir.K_ATOMIC_CAS { same("wll_l") } else { [] };
+  if t == ir.K_ATOMIC_FETCH_ADD { same("wl_l") } else if t == ir.K_ATOMIC_CAS { same("wll_l") } else { [] }
 }
 
 function box_forms(t: i32): string[] {
@@ -178,7 +178,7 @@ function box_forms(t: i32): string[] {
   if t == ir.K_OPT_TAG || t == ir.K_VARIANT_IS || t == ir.K_VARIANT_BELOW || t == ir.K_VARIANT_INDEX || t == ir.K_STRUCT_SET_SHAPE {
     return same("w_w");
   }
-  return if t == ir.K_AREA_GET { same("w_l") } else if t == ir.K_AREA_SET { same("wl_w") } else { [] };
+  if t == ir.K_AREA_GET { same("w_l") } else if t == ir.K_AREA_SET { same("wl_w") } else { [] }
 }
 
 function array_forms(t: i32): string[] {
@@ -203,7 +203,7 @@ function array_forms(t: i32): string[] {
   if t == ir.K_ARR_LEN || t == ir.K_STR_LEN || t == ir.K_STR_DATA || t == ir.K_ARR_RC || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT {
     return same("w_w");
   }
-  return [];
+  []
 }
 
 @noinline
@@ -223,7 +223,7 @@ function lane_forms(t: i32): string[] {
   if t == ir.K_VGET {
     return same("ww_v");
   }
-  return if t == ir.K_VLOAD || t == ir.K_VLOAD_F32 { same("w_v") } else { lane_pair_forms(t).concat(lane_scalar_forms(t)) };
+  if t == ir.K_VLOAD || t == ir.K_VLOAD_F32 { same("w_v") } else { lane_pair_forms(t).concat(lane_scalar_forms(t)) }
 }
 
 // The lane ops that read two lane values and give one.
@@ -233,7 +233,7 @@ function lane_pair_forms(t: i32): string[] {
     || t >= ir.K_VIADD && t <= ir.K_VILTU || t == ir.K_VIMUL || t >= ir.K_VINARROWS && t <= ir.K_VISWIZZLE {
     return same("vv_v");
   }
-  return [];
+  []
 }
 
 // The lane ops that take or give a scalar.
@@ -263,18 +263,18 @@ function lane_scalar_forms(t: i32): string[] {
   if t >= ir.K_VISHL && t <= ir.K_VISHRU {
     return same("vw_v");
   }
-  return if t == ir.K_VPERMUTE { same("vx_v") } else { [] };
+  if t == ir.K_VPERMUTE { same("vx_v") } else { [] }
 }
 
 // At most one group of rules has a kind, so the join of the groups is the rule.
 @noinline
 function scalar_forms(t: i32): string[] {
-  return int_forms(t).concat(conv_forms(t)).concat(float_forms(t)).concat(const_forms(t)).concat(control_forms(t));
+  int_forms(t).concat(conv_forms(t)).concat(float_forms(t)).concat(const_forms(t)).concat(control_forms(t))
 }
 
 @noinline
 function memory_forms(t: i32): string[] {
-  return raw_forms(t).concat(atomic_forms(t)).concat(box_forms(t)).concat(array_forms(t));
+  raw_forms(t).concat(atomic_forms(t)).concat(box_forms(t)).concat(array_forms(t))
 }
 
 // The tags of the three forms of a kind. An empty list is a kind with no rule:
@@ -283,11 +283,11 @@ function forms_of(t: i32): string[] {
   if ir.is_lane_kind(t) {
     return lane_forms(t);
   }
-  return scalar_forms(t).concat(memory_forms(t));
+  scalar_forms(t).concat(memory_forms(t))
 }
 
 pub function has_rule(t: i32): bool {
-  return t == ir.K_F64_TO_I64 || forms_of(t).len() > 0;
+  t == ir.K_F64_TO_I64 || forms_of(t).len() > 0
 }
 
 // Three shapes for each kind tag from 0 to n.
@@ -299,7 +299,7 @@ pub function shape_table(n: i32): Shape[] {
       out = out.append(if forms.len() == 0 { no_shape() } else { tag_shape(forms[k]) });
     }
   }
-  return out;
+  out
 }
 
 // The classes that the function around an op gives: a class for each local,
@@ -308,23 +308,23 @@ pub struct Frame { locals: valueclass.Class[], result: valueclass.Class, sigs: i
 
 // A frame that knows no local, no result and no callee.
 pub function no_frame(): Frame {
-  return Frame { locals: [], result: valueclass.Unknown, sigs: irverify.sig_index([]) };
+  Frame { locals: [], result: valueclass.Unknown, sigs: irverify.sig_index([]) }
 }
 
 pub function frame_of(r: irtables.Lowered, sigs: irverify.NameIndex): Frame {
   let locals = wasmlocals.slot_types(r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots);
-  return Frame { locals: locals, result: r.result_kind, sigs: sigs };
+  Frame { locals: locals, result: r.result_kind, sigs: sigs }
 }
 
 pub function local_class(fr: Frame, slot: i32): valueclass.Class {
-  return if slot >= 0 && slot < fr.locals.len() { fr.locals[slot] } else { valueclass.Unknown };
+  if slot >= 0 && slot < fr.locals.len() { fr.locals[slot] } else { valueclass.Unknown }
 }
 
 function call_shape(fr: Frame, o: ir.Op): Shape {
   if let Some(tag) = irverify.index_tag(fr.sigs, o.str) {
     return tag_shape(tag);
   }
-  return no_shape();
+  no_shape()
 }
 
 // A call_indirect reads the function value last. Its tag has the letter of the
@@ -338,7 +338,7 @@ function indirect_shape(o: ir.Op): Shape {
     return Shape { reads: words, result: valueclass.Word };
   }
   let s = tag_shape(o.str);
-  return Shape { ...s, reads: s.reads.append(valueclass.Word) };
+  Shape { ...s, reads: s.reads.append(valueclass.Word) }
 }
 
 function make_shape(o: ir.Op): Shape {
@@ -353,7 +353,7 @@ function make_shape(o: ir.Op): Shape {
     }
     reads = reads.append(c);
   }
-  return Shape { reads: reads, result: valueclass.Word };
+  Shape { reads: reads, result: valueclass.Word }
 }
 
 // What an op reads and pushes in the frame `fr`. `tab` is a shape_table.
@@ -382,7 +382,7 @@ pub function shape_of(tab: Shape[], fr: Frame, o: ir.Op): Shape {
     return Shape { reads: [valueclass.Float], result: if o.width == ir.width_ptr() { valueclass.Word } else { valueclass.Wide } };
   }
   let at = 3 * t + form_of(o);
-  return if t >= 0 && at < tab.len() { tab[at] } else { no_shape() };
+  if t >= 0 && at < tab.len() { tab[at] } else { no_shape() }
 }
 
 // A problem for each operand whose known class is not the class that the op reads.
@@ -398,5 +398,5 @@ pub function problems(own out: irverify.Problem[], fn_name: string, at: i32, o: 
       });
     }
   }
-  return out;
+  out
 }

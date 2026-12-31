@@ -18,23 +18,23 @@ pub struct MoveKeys { at: i64[], fields: FieldMove[], shared: i64[], late: i64[]
 pub struct FieldMove { at: i64, field: string }
 
 pub function no_moves(): MoveKeys {
-  return MoveKeys { at: [], fields: [], shared: [], late: [] };
+  MoveKeys { at: [], fields: [], shared: [], late: [] }
 }
 
 pub function move_at(line: i32, col: i32): i64 {
-  return line as i64 * 4294967296 + col as i64;
+  line as i64 * 4294967296 + col as i64
 }
 
 pub function (k: MoveKeys) has(line: i32, col: i32): bool {
-  return sorted_has(k.at, move_at(line, col));
+  sorted_has(k.at, move_at(line, col))
 }
 
 pub function (k: MoveKeys) has_shared(line: i32, col: i32): bool {
-  return sorted_has(k.shared, move_at(line, col));
+  sorted_has(k.shared, move_at(line, col))
 }
 
 pub function (k: MoveKeys) has_late(line: i32, col: i32): bool {
-  return sorted_has(k.late, move_at(line, col));
+  sorted_has(k.late, move_at(line, col))
 }
 
 function sorted_has(xs: i64[], want: i64): bool {
@@ -48,7 +48,7 @@ function sorted_has(xs: i64[], want: i64): bool {
       hi = mid;
     }
   }
-  return lo < xs.len() && xs[lo] == want;
+  lo < xs.len() && xs[lo] == want
 }
 
 pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): bool {
@@ -63,7 +63,7 @@ pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): bool {
       hi = mid;
     }
   }
-  return lo < k.fields.len() && k.fields[lo].at == want && k.fields[lo].field == field;
+  lo < k.fields.len() && k.fields[lo].at == want && k.fields[lo].field == field
 }
 
 // Payloads contain data and internal references, without host cells or root handles.
@@ -98,26 +98,26 @@ function require(ok: bool): () {
 }
 
 function empty_state(): State {
-  return State { nodes: [], first_free: -1, next_collection: 1, collections: 0i64, scanned: 0i64 };
+  State { nodes: [], first_free: -1, next_collection: 1, collections: 0i64, scanned: 0i64 }
 }
 
 function empty_counts(): Counts {
-  return Counts { generations: [], values: [] };
+  Counts { generations: [], values: [] }
 }
 
 function empty_payload(): Payload {
-  return Payload { text: "", words: [], edges: [], closure: None, handle: None };
+  Payload { text: "", words: [], edges: [], closure: None, handle: None }
 }
 
 pub function create(): Heap {
-  return Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64) };
+  Heap { state: cell_new(empty_state()), counts: cell_new(empty_counts()), raw: cell_new(RawBlocks { addrs: [], sizes: [], live: [] }), serials: cell_new(0i64), depth: cell_new(0i64), call_at: cell_new((0, 0)), workers: cell_new(0i64) }
 }
 
 // A number that no earlier call gave. It is never zero.
 pub function serial(h: Heap): i64 {
   let n = h.serials.get() + 1i64;
   h.serials.set(n);
-  return n;
+  n
 }
 
 function raw_index(blocks: RawBlocks, addr: i64): Option[i32] {
@@ -126,7 +126,7 @@ function raw_index(blocks: RawBlocks, addr: i64): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function raw_record(h: Heap, addr: i64, size: i32): () {
@@ -149,7 +149,7 @@ pub function raw_release(h: Heap, addr: i64): i32 {
     return -1;
   }
   h.raw.set(RawBlocks { ...blocks, live: blocks.live.with(i, false) });
-  return 1;
+  1
 }
 
 // A count transaction has no Root values. A finalizer cannot interrupt it.
@@ -181,7 +181,7 @@ impl mem.Drop for Root {
 }
 
 function live(s: State, r: Ref): bool {
-  return r.slot >= 0 && r.slot < s.nodes.len() && s.nodes[r.slot].active && s.nodes[r.slot].generation == r.generation;
+  r.slot >= 0 && r.slot < s.nodes.len() && s.nodes[r.slot].active && s.nodes[r.slot].generation == r.generation
 }
 
 function reclaimed(own s: State, counts: Counts): State {
@@ -228,15 +228,15 @@ function reclaimed(own s: State, counts: Counts): State {
   if threshold < 1 {
     threshold = 1;
   }
-  return State {
+  State {
     ...s, first_free: first_free, next_collection: threshold,
     collections: s.collections + 1i64, scanned: s.scanned + s.nodes.len() as i64,
-  };
+  }
 }
 
 @noinline
 pub function reference(root: Root): Ref {
-  return root.reference;
+  root.reference
 }
 
 function references(s: State, edges: Root[]): Ref[] {
@@ -246,19 +246,19 @@ function references(s: State, edges: Root[]): Ref[] {
     require(live(s, r));
     refs = refs.append(r);
   }
-  return refs;
+  refs
 }
 
 pub function allocate(h: Heap, text: string, words: i64[], edges: Root[]): Root {
-  return allocate_payload(h, text, words, edges, None, None);
+  allocate_payload(h, text, words, edges, None, None)
 }
 
 pub function allocate_closure(h: Heap, code: ClosureCode, text: string, edges: Root[]): Root {
-  return allocate_payload(h, text, [], edges, Some(code), None);
+  allocate_payload(h, text, [], edges, Some(code), None)
 }
 
 pub function allocate_handle(h: Heap, handle: NativeHandle): Root {
-  return allocate_payload(h, "", [], [], None, Some(handle));
+  allocate_payload(h, "", [], [], None, Some(handle))
 }
 
 function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], closure: Option[ClosureCode], handle: Option[NativeHandle]): Root {
@@ -286,7 +286,7 @@ function allocate_payload(h: Heap, text: string, words: i64[], edges: Root[], cl
   }
   change_count(h.counts, r, 1, true);
   h.state.set(s);
-  return Root { heap: h, reference: r };
+  Root { heap: h, reference: r }
 }
 
 pub function collect(h: Heap): () {
@@ -298,7 +298,7 @@ pub function get(root: Root): Payload {
   let s = root.heap.state.get();
   let r = reference(root);
   require(live(s, r));
-  return s.nodes[r.slot].payload;
+  s.nodes[r.slot].payload
 }
 
 // The words of the payload of `root`, with no copy of the other fields.
@@ -306,7 +306,7 @@ pub function words(root: Root): i64[] {
   let s = root.heap.state.get();
   let r = reference(root);
   require(live(s, r));
-  return s.nodes[r.slot].payload.words;
+  s.nodes[r.slot].payload.words
 }
 
 pub function replace(root: Root, text: string, words: i64[], edges: Root[]): () {
@@ -342,14 +342,14 @@ pub function retain(h: Heap, r: Ref): Option[Root] {
     return None;
   }
   change_count(h.counts, r, 1, false);
-  return Some(Root { heap: h, reference: r });
+  Some(Root { heap: h, reference: r })
 }
 
 // A pinned node stays live with no Root value, as a box the native runtime
 // hands over by address. The slot is the handle.
 pub function pin(root: Root): i32 {
   change_count(root.heap.counts, root.reference, 1, false);
-  return root.reference.slot;
+  root.reference.slot
 }
 
 // The Root that takes the pin's count back. None when the slot holds no
@@ -359,7 +359,7 @@ pub function unpin(h: Heap, slot: i32): Option[Root] {
   if slot < 0 || slot >= s.nodes.len() || !s.nodes[slot].active {
     return None;
   }
-  return Some(Root { heap: h, reference: Ref { slot: slot, generation: s.nodes[slot].generation } });
+  Some(Root { heap: h, reference: Ref { slot: slot, generation: s.nodes[slot].generation } })
 }
 
 pub function children(root: Root): Root[] {
@@ -376,7 +376,7 @@ pub function children(root: Root): Root[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function stats(h: Heap): Stats {
@@ -393,5 +393,5 @@ pub function stats(h: Heap): Stats {
       };
     }
   }
-  return out;
+  out
 }

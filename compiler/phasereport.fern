@@ -8,7 +8,7 @@ import "std/clock";
 pub struct Clock { on: bool, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
 
 pub function off(): Clock {
-  return Clock { on: false, start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 };
+  Clock { on: false, start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 }
 }
 
 // Prints the header and starts the first phase.
@@ -20,7 +20,7 @@ pub function start(on: bool): Clock {
   let ns = clock.monotonic_nanos();
   let ticks = cpu_ticks();
   let bytes = __heap_bump_bytes();
-  return Clock { on: true, start_ns: ns, start_ticks: ticks, start_bytes: bytes, ns: ns, ticks: ticks, bytes: bytes, lines: 0 };
+  Clock { on: true, start_ns: ns, start_ticks: ticks, start_bytes: bytes, ns: ns, ticks: ticks, bytes: bytes, lines: 0 }
 }
 
 // Prints the row of the phase that ends now, and starts the next phase.
@@ -28,7 +28,7 @@ pub function mark(c: Clock, phase: string): Clock {
   if !c.on {
     return c;
   }
-  return mark_at(c, phase, peak_rss_kb());
+  mark_at(c, phase, peak_rss_kb())
 }
 
 function mark_at(c: Clock, phase: string, peak_kb: i64): Clock {
@@ -36,7 +36,7 @@ function mark_at(c: Clock, phase: string, peak_kb: i64): Clock {
   let ticks = cpu_ticks();
   let bytes = __heap_bump_bytes();
   eprint(row(phase, ns - c.ns, ticks_between(c.ticks, ticks), peak_kb, bytes - c.bytes));
-  return Clock { ...c, ns: ns, ticks: ticks, bytes: bytes };
+  Clock { ...c, ns: ns, ticks: ticks, bytes: bytes }
 }
 
 pub function with_sources(c: Clock, srcs: string[]): Clock {
@@ -50,7 +50,7 @@ pub function with_sources(c: Clock, srcs: string[]): Clock {
     }
     n += util.bool_i32(src.len() > 0 && src[src.len() - 1] != b'\n') as i64;
   }
-  return Clock { ...c, lines: n };
+  Clock { ...c, lines: n }
 }
 
 // Prints the row of the last phase, the row of the whole compile, and the
@@ -77,11 +77,11 @@ function rates(lines: i64, wall_ns: i64, peak_kb: i64): string {
   if peak_kb >= 0 && lines > 0 {
     per_kline = tenths(peak_kb * 10000 / (1024 * lines));
   }
-  return "lines " + util.i64_to_string(lines) + "  lines_per_s " + per_s + "  peak_rss_mb_per_kline " + per_kline;
+  "lines " + util.i64_to_string(lines) + "  lines_per_s " + per_s + "  peak_rss_mb_per_kline " + per_kline
 }
 
 function header(): string {
-  return pad_right("phase", 10) + pad_left("wall_ms", 10) + pad_left("cpu_ms", 10) + pad_left("peak_rss_mb", 13) + pad_left("heap_mb", 10);
+  pad_right("phase", 10) + pad_left("wall_ms", 10) + pad_left("cpu_ms", 10) + pad_left("peak_rss_mb", 13) + pad_left("heap_mb", 10)
 }
 
 // `peak_kb` and `ticks` are -1 when they are not known. The heap column is
@@ -95,14 +95,14 @@ function row(phase: string, wall_ns: i64, ticks: i64, peak_kb: i64, heap_bytes: 
   if peak_kb >= 0 {
     peak = tenths(peak_kb * 10 / 1024);
   }
-  return pad_right(phase, 10) + pad_left(tenths(wall_ns / 100000), 10) + pad_left(cpu, 10) + pad_left(peak, 13) + pad_left(tenths(heap_bytes * 10 / 1048576), 10);
+  pad_right(phase, 10) + pad_left(tenths(wall_ns / 100000), 10) + pad_left(cpu, 10) + pad_left(peak, 13) + pad_left(tenths(heap_bytes * 10 / 1048576), 10)
 }
 
 function ticks_between(from: i64, to: i64): i64 {
   if from < 0 || to < 0 {
     return -1;
   }
-  return to - from;
+  to - from
 }
 
 function cpu_ticks(): i64 {
@@ -150,7 +150,7 @@ function stat_ticks(stat: string): i64 {
   if utime < 0 || stime < 0 {
     return -1;
   }
-  return utime + stime;
+  utime + stime
 }
 
 // The VmHWM line of /proc/self/status, in kB.
@@ -160,7 +160,7 @@ function status_peak_kb(status: string): i64 {
     return -1;
   }
   let line = slice_unchecked(status, at + 6, status.len()).split("\n")[0];
-  return number_at(line.trim());
+  number_at(line.trim())
 }
 
 // The decimal number at the start of `text`, or -1 when no digit is there.
@@ -168,7 +168,7 @@ function number_at(text: string): i64 {
   if text.len() == 0 || text[0] < b'0' || text[0] > b'9' {
     return -1;
   }
-  return util.digits_to_i64(text);
+  util.digits_to_i64(text)
 }
 
 // `n` tenths as a decimal with one digit after the point.
@@ -176,7 +176,7 @@ function tenths(n: i64): string {
   if n < 0 {
     return "-" + tenths(-n);
   }
-  return util.i64_to_string(n / 10) + "." + util.i64_to_string(n % 10);
+  util.i64_to_string(n / 10) + "." + util.i64_to_string(n % 10)
 }
 
 function pad_left(s: string, width: i32): string {
@@ -184,7 +184,7 @@ function pad_left(s: string, width: i32): string {
   while out.len() < width {
     out = " " + out;
   }
-  return out;
+  out
 }
 
 function pad_right(s: string, width: i32): string {
@@ -192,5 +192,5 @@ function pad_right(s: string, width: i32): string {
   while out.len() < width {
     out += " ";
   }
-  return out;
+  out
 }

@@ -94,17 +94,17 @@ pub struct Options { temperature: f32, top_k: i32, top_p: f32, repeat: f32, seed
 
 // The options that always give the token with the largest score.
 pub function greedy(): Options {
-  return Options { temperature: 0.0f32, top_k: 0, top_p: 1.0f32, repeat: 1.0f32, seed: 0 };
+  Options { temperature: 0.0f32, top_k: 0, top_p: 1.0f32, repeat: 1.0f32, seed: 0 }
 }
 
 // True if the repetition penalty changes a score.
 pub function (o: Options) penalises(): bool {
-  return o.repeat > 0.0f32 && o.repeat != 1.0f32;
+  o.repeat > 0.0f32 && o.repeat != 1.0f32
 }
 
 // True if the options give `tensor.argmax` of the scores for all scores.
 pub function (o: Options) is_greedy(): bool {
-  return o.temperature <= 0.0f32 && !o.penalises();
+  o.temperature <= 0.0f32 && !o.penalises()
 }
 
 // The tokens that can come next, and the probability of each.
@@ -128,7 +128,7 @@ function penalised(scores: [f32], seen: [i32], by: f32): f32[] {
       out = out.with(id, if s > 0.0f32 { s / by } else { s * by });
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -174,7 +174,7 @@ function kth_largest(scores: [f32], k: i32): f32 {
       h = settle(h, k, 0);
     }
   }
-  return h[0];
+  h[0]
 }
 
 // The tokens that top-k keeps, in the order of their numbers.
@@ -192,7 +192,7 @@ function kept(scores: [f32], k: i32): i32[] {
       ids = ids.append(i);
     }
   }
-  return ids;
+  ids
 }
 ```
 
@@ -203,7 +203,7 @@ function kept(scores: [f32], k: i32): i32[] {
 // True if the token `a` comes after the token `b`: a smaller score, or an
 // equal score and a larger number.
 function after(scores: [f32], a: i32, b: i32): bool {
-  return scores[a] < scores[b] || scores[a] == scores[b] && a > b;
+  scores[a] < scores[b] || scores[a] == scores[b] && a > b
 }
 
 // The heap `ids` of `count` tokens, last token first, after the token at
@@ -242,7 +242,7 @@ function sorted(scores: [f32], own ids: i32[]): i32[] {
     ids = sink(scores, ids, end, 0);
     end -= 1;
   }
-  return ids;
+  ids
 }
 ```
 
@@ -258,7 +258,7 @@ function largest(scores: [f32], ids: [i32]): f32 {
       most = scores[id];
     }
   }
-  return most;
+  most
 }
 
 // The first tokens of `c` with probabilities that add to `p` or more.
@@ -277,7 +277,7 @@ function nucleus(c: Choices, p: f64): Choices {
   for i in 0..weights.len() {
     weights = weights.with(i, weights[i] / sum);
   }
-  return Choices { ids: ids, weights: weights };
+  Choices { ids: ids, weights: weights }
 }
 
 // The choices for the scores `s`, which have the penalty.
@@ -305,7 +305,7 @@ function weighed(s: [f32], o: Options): Choices {
   if top_p {
     return nucleus(all, o.top_p as f64);
   }
-  return all;
+  all
 }
 
 // The tokens that can come after the scores `scores` with the options
@@ -319,7 +319,7 @@ pub function choices(scores: [f32], seen: [i32], o: Options): Choices {
   if o.penalises() {
     return weighed(penalised(scores, seen, o.repeat), o);
   }
-  return weighed(scores, o);
+  weighed(scores, o)
 }
 ```
 
@@ -342,11 +342,11 @@ pub function draw(c: Choices, state: i64): (i64, i32) {
       return (next, c.ids[i]);
     }
   }
-  return (next, c.ids[c.ids.len() - 1]);
+  (next, c.ids[c.ids.len() - 1])
 }
 
 // The next token for the scores `scores`: `draw` of `choices`.
 pub function pick(scores: [f32], seen: [i32], o: Options, state: i64): (i64, i32) {
-  return draw(choices(scores, seen, o), state);
+  draw(choices(scores, seen, o), state)
 }
 ```

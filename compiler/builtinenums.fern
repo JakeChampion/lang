@@ -7,7 +7,7 @@ function struct_declared(structs: ast.StructDecl[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function name_declared(structs: ast.StructDecl[], name: string): bool {
@@ -19,7 +19,7 @@ function name_declared(structs: ast.StructDecl[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function add_builtin_variant(acc: ast.StructDecl[], name: string, payload_types: string[], enum_name: string): ast.StructDecl[] {
@@ -32,7 +32,7 @@ function add_builtin_variant(acc: ast.StructDecl[], name: string, payload_types:
   for t in payload_types {
     fields = fields.append(astbuild.bare_field(astbuild.variant_payload_name(fields.len()), t));
   }
-  return acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
+  acc.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: enum_name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" })
 }
 
 pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
@@ -165,7 +165,7 @@ pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
     hsf = hsf.append(astbuild.bare_field("background", "Option[() => ()]"));
     structs = structs.append(ast.StructDecl { name: "HttpResponse", fields: hsf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
-  return structs;
+  structs
 }
 
 // The results of `pipe` and of `pty_open`.
@@ -183,7 +183,7 @@ function add_builtin_pipes(structs: ast.StructDecl[]): ast.StructDecl[] {
     tf = tf.append(astbuild.bare_field("slave", "Reader"));
     structs = structs.append(ast.StructDecl { name: "Pty", fields: tf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
-  return structs;
+  structs
 }
 
 function add_builtin_stream(structs: ast.StructDecl[]): ast.StructDecl[] {
@@ -201,5 +201,5 @@ function add_builtin_stream(structs: ast.StructDecl[]): ast.StructDecl[] {
     stf = stf.append(astbuild.bare_field("source", "Option[BodySource]"));
     structs = structs.append(ast.StructDecl { name: "ByteStream", fields: stf, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
   }
-  return structs;
+  structs
 }

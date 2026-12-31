@@ -4,11 +4,11 @@ import "std/option";
 
 @noinline
 function yes(): bool {
-  return args().len() >= 0;
+  args().len() >= 0
 }
 
 function two[T](x: T, y: T): T {
-  return y;
+  y
 }
 
 function main(): i32 {
@@ -38,5 +38,5 @@ function main(): i32 {
   print(small);
   let bytes: u8[] = l;
   print(bytes[0]);
-  return 0;
+  0
 }

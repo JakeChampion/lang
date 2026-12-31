@@ -5,7 +5,7 @@ import "std/i64";
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function bits(input: [u8], at: i32): i64 {
@@ -13,11 +13,11 @@ function bits(input: [u8], at: i32): i64 {
   for index in 0..8 {
     result |= input[at + index] as i64 << (index * 8) as i64;
   }
-  return result;
+  result
 }
 
 function error_name(error: quadratic_inverse.InvertError): string {
-  return match error { quadratic_inverse.InvertError.Function => "Function", quadratic_inverse.InvertError.Shape => "Shape", quadratic_inverse.InvertError.Input => "Input", quadratic_inverse.InvertError.Domain => "Domain", quadratic_inverse.InvertError.Unsupported => "Unsupported", quadratic_inverse.InvertError.Numeric => "Numeric", quadratic_inverse.InvertError.Cancelled => "Cancelled" };
+  match error { quadratic_inverse.InvertError.Function => "Function", quadratic_inverse.InvertError.Shape => "Shape", quadratic_inverse.InvertError.Input => "Input", quadratic_inverse.InvertError.Domain => "Domain", quadratic_inverse.InvertError.Unsupported => "Unsupported", quadratic_inverse.InvertError.Numeric => "Numeric", quadratic_inverse.InvertError.Cancelled => "Cancelled" }
 }
 
 function emit(path: string): i32 {
@@ -39,7 +39,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = quadratic_inverse.invert(tag_data.ParametricData { function_type: signed(input, 4), coefficients: coefficients }, f64_from_bits(bits(input, 16)), (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Ok(value) => {
@@ -49,7 +49,7 @@ function emit(path: string): i32 {
       print(f"qiv {path} error {error_name(error)} {polls.get()}");
     }
   }
-  return 0;
+  0
 }
 
 pub function main(): i32 {
@@ -63,5 +63,5 @@ pub function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

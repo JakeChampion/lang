@@ -6,7 +6,7 @@ function check_no_x(input: u8[]): test.TestOutcome {
   if input.len() < 0 {
     return test.fail("len negative");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_corpus_loads_and_runs(r: test.TestRunner): test.TestRunner {
@@ -58,7 +58,7 @@ function test_corpus_loads_and_runs(r: test.TestRunner): test.TestRunner {
       rr = rr.it("load", () => test.fail("load returned Err"));
     }
   }
-  return rr;
+  rr
 }
 
 function test_corpus_dir_missing_uses_fallback(): test.TestOutcome {
@@ -66,7 +66,7 @@ function test_corpus_dir_missing_uses_fallback(): test.TestOutcome {
     "/tmp/lang-corpus-definitely-does-not-exist-83472",
     ["one".bytes(), "two".bytes(), "three".bytes()],
   );
-  return test.assert_eq(seeds.len(), 3);
+  test.assert_eq(seeds.len(), 3)
 }
 
 function test_corpus_dir_empty_uses_fallback(r: test.TestRunner): test.TestRunner {
@@ -75,15 +75,15 @@ function test_corpus_dir_empty_uses_fallback(r: test.TestRunner): test.TestRunne
     return rr;
   }
   let seeds = fuzz.corpus_from_dir_or(dir, ["fallback".bytes()]);
-  return rr.it("empty corpus falls back", () => test.assert_eq(seeds.len(), 1));
+  rr.it("empty corpus falls back", () => test.assert_eq(seeds.len(), 1))
 }
 
 function test_new_mutators_dont_crash(): test.TestOutcome {
-  return fuzz.run(
+  fuzz.run(
     ["".bytes(), "abc".bytes(), "Hello World".bytes()],
     fuzz.DEFAULT_ITERATIONS,
     check_no_x,
-  );
+  )
 }
 
 function main(): i32 {
@@ -95,5 +95,5 @@ function main(): i32 {
   );
   r = test_corpus_dir_empty_uses_fallback(r);
   r = r.it("new mutators don't crash", test_new_mutators_dont_crash);
-  return r.finish();
+  r.finish()
 }

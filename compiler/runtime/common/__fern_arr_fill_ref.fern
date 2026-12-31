@@ -19,5 +19,5 @@ function __fern_arr_fill_ref(own a: i32[], at: i32, n: i32, v: i64): i32[] {
     }
     __store_i32(header, total as i32);
   }
-  return out;
+  out
 }

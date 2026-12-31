@@ -67,7 +67,7 @@ pub function status_text(code: i64, said: string): string {
   if said.len() > 0 && said != "Failure" {
     return "The server gave the error: " + said;
   }
-  return "The server gave an error. A file or a folder with that name can be there already.";
+  "The server gave an error. A file or a folder with that name can be there already."
 }
 
 // One reply: its kind, the number of its request, and the bytes after
@@ -76,7 +76,7 @@ struct Reply { kind: i32, id: i64, body: u8[] }
 
 function ask(c: ssh.Conn, kind: i32, id: i64, body: u8[]): Result[ssh.Conn, string] {
   let head = ssh.put32([], (body.len() + 5) as i64).append(kind as u8);
-  return ssh.write(c, ssh.put32(head, id).concat(body));
+  ssh.write(c, ssh.put32(head, id).concat(body))
 }
 
 function reply(c: ssh.Conn): Result[(ssh.Conn, Reply), string] {
@@ -86,7 +86,7 @@ function reply(c: ssh.Conn): Result[(ssh.Conn, Reply), string] {
     return Err("The server sent a message that is not SFTP.");
   }
   let (c3, all) = ssh.read(c2, n as i32)?;
-  return Ok((c3, Reply { kind: all[0] as i32, id: ssh.get32(all, 1), body: array.drop(all, 5) }));
+  Ok((c3, Reply { kind: all[0] as i32, id: ssh.get32(all, 1), body: array.drop(all, 5) }))
 }
 
 // The error of a reply that is a status and not the reply `want`.
@@ -96,7 +96,7 @@ function refusal(r: Reply): string {
   }
   let (code, rest) = ssh.reader(r.body, 0).word();
   let (said, end) = rest.text();
-  return status_text(code, said);
+  status_text(code, said)
 }
 
 // Sends one request and gives its reply of the kind `want`.
@@ -106,7 +106,7 @@ function call(c: ssh.Conn, kind: i32, body: u8[], want: i32): Result[(ssh.Conn, 
   if r.kind != want {
     return Err(refusal(r));
   }
-  return Ok((c3, r));
+  Ok((c3, r))
 }
 
 // Sends one request whose reply is a status with no error.
@@ -117,7 +117,7 @@ function done(c: ssh.Conn, kind: i32, body: u8[]): Result[ssh.Conn, string] {
   if r.kind != STATUS || code != 0i64 {
     return Err(refusal(r));
   }
-  return Ok(c3);
+  Ok(c3)
 }
 
 // The path of the server for the path `path` of the app.
@@ -130,7 +130,7 @@ pub function full(s: ssh.Server, path: string): string {
   if rest.len() == 0 {
     return root;
   }
-  return if root == "/" { "/" + rest } else { root + "/" + rest };
+  if root == "/" { "/" + rest } else { root + "/" + rest }
 }
 
 // What the attributes of a file say: its size, its kind and its time.
@@ -170,7 +170,7 @@ function facts(r: ssh.Cursor): (Facts, ssh.Cursor) {
       at = b;
     }
   }
-  return (Facts { size: size, mode: mode, modified: modified }, at);
+  (Facts { size: size, mode: mode, modified: modified }, at)
 }
 
 const KIND_BITS: i64 = 61440i64;
@@ -192,24 +192,24 @@ function started(c: ssh.Conn): Result[ssh.Conn, string] {
   if version[0] != 2u8 {
     return Err("The server sent a message that is not SFTP.");
   }
-  return Ok(c4);
+  Ok(c4)
 }
 
 function session[T](s: ssh.Server, work: (ssh.Conn) => Result[T, string]): Result[T, string] {
-  return ssh.with_sftp(s, (c: ssh.Conn): Result[T, string] => work(started(c)?));
+  ssh.with_sftp(s, (c: ssh.Conn): Result[T, string] => work(started(c)?))
 }
 
 function path_body(path: string): u8[] {
-  return ssh.put_text([], path);
+  ssh.put_text([], path)
 }
 
 function closed(c: ssh.Conn, handle: u8[]): Result[ssh.Conn, string] {
-  return done(c, CLOSE, ssh.put_bytes([], handle));
+  done(c, CLOSE, ssh.put_bytes([], handle))
 }
 
 function handle_of(r: Reply): u8[] {
   let (handle, end) = ssh.reader(r.body, 0).bytes();
-  return handle;
+  handle
 }
 
 // The entries of the folder `dir` of the server.
@@ -262,11 +262,11 @@ function listed(c: ssh.Conn, dir: string): Result[(ssh.Conn, smb.Entry[]), strin
       out = out.with(at, smb.Entry { ...out[at], dir: (f.mode & KIND_BITS) == DIRECTORY, size: f.size });
     }
   }
-  return Ok((now, out));
+  Ok((now, out))
 }
 
 pub function list(s: ssh.Server, path: string): Result[smb.Entry[], string] {
-  return session(s, (c: ssh.Conn): Result[smb.Entry[], string] => listed(c, full(s, path)).map((got: (ssh.Conn, smb.Entry[])): smb.Entry[] => got.1));
+  session(s, (c: ssh.Conn): Result[smb.Entry[], string] => listed(c, full(s, path)).map((got: (ssh.Conn, smb.Entry[])): smb.Entry[] => got.1))
 }
 
 // The flags of an open: for a read, for a write to a file that can be
@@ -278,7 +278,7 @@ const FOR_WRITE: i64 = 10i64;
 const FOR_NEW: i64 = 26i64;
 
 function open_body(path: string, flags: i64): u8[] {
-  return ssh.put32(ssh.put32(path_body(path), flags), 0i64);
+  ssh.put32(ssh.put32(path_body(path), flags), 0i64)
 }
 
 // Reads at most `limit` bytes from the byte `offset` of the open file.
@@ -334,13 +334,13 @@ function read_some(c: ssh.Conn, handle: u8[], offset: i64, limit: i32): Result[(
       }
     }
   }
-  return Ok((now, out.take(limit)));
+  Ok((now, out.take(limit)))
 }
 
 // At most `limit` bytes of the file from the byte `offset`, and the size
 // of the file.
 pub function read(s: ssh.Server, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
-  return session(s, (c: ssh.Conn): Result[smb.Part, string] => {
+  session(s, (c: ssh.Conn): Result[smb.Part, string] => {
     let (c2, opened) = call(c, OPEN, open_body(full(s, path), FOR_READ), HANDLE)?;
     let handle = handle_of(opened);
     let (c3, stat) = call(c2, FSTAT, ssh.put_bytes([], handle), ATTRS)?;
@@ -348,8 +348,8 @@ pub function read(s: ssh.Server, path: string, offset: i64, limit: i32): Result[
     let want = (f.size - offset).max(0i64).min(limit as i64) as i32;
     let (c4, data) = read_some(c3, handle, offset, want)?;
     let c5 = closed(c4, handle)?;
-    return Ok(smb.Part { data: data, size: f.size });
-  });
+    Ok(smb.Part { data: data, size: f.size })
+  })
 }
 
 // Writes `data` to the open file from the byte `offset`.
@@ -374,27 +374,27 @@ function write_all(c: ssh.Conn, handle: u8[], offset: i64, data: u8[]): Result[s
       }
     }
   }
-  return Ok(now);
+  Ok(now)
 }
 
 // Writes `data` to the file from the byte `offset`. A write from the byte
 // 0 makes the file, or empties the file that is there.
 pub function write(s: ssh.Server, path: string, offset: i64, data: u8[]): Result[(), string] {
-  return session(s, (c: ssh.Conn): Result[(), string] => {
+  session(s, (c: ssh.Conn): Result[(), string] => {
     let flags = if offset == 0i64 { FOR_NEW } else { FOR_WRITE };
     let (c2, opened) = call(c, OPEN, open_body(full(s, path), flags), HANDLE)?;
     let handle = handle_of(opened);
     let c3 = write_all(c2, handle, offset, data)?;
     let c4 = closed(c3, handle)?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 pub function make_dir(s: ssh.Server, path: string): Result[(), string] {
-  return session(s, (c: ssh.Conn): Result[(), string] => {
+  session(s, (c: ssh.Conn): Result[(), string] => {
     let c2 = done(c, MKDIR, ssh.put32(path_body(full(s, path)), 0i64))?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 // Removes the folder `dir` and all that it holds.
@@ -416,21 +416,21 @@ function emptied(c: ssh.Conn, dir: string, depth: i32): Result[ssh.Conn, string]
       now = done(now, REMOVE, path_body(path))?;
     }
   }
-  return done(now, RMDIR, path_body(dir));
+  done(now, RMDIR, path_body(dir))
 }
 
 // Removes the file, or the folder and all that it holds.
 pub function remove(s: ssh.Server, path: string, dir: bool): Result[(), string] {
-  return session(s, (c: ssh.Conn): Result[(), string] => {
+  session(s, (c: ssh.Conn): Result[(), string] => {
     let target = full(s, path);
     let c2 = if dir { emptied(c, target, 0)? } else { done(c, REMOVE, path_body(target))? };
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 pub function rename(s: ssh.Server, from: string, to: string): Result[(), string] {
-  return session(s, (c: ssh.Conn): Result[(), string] => {
+  session(s, (c: ssh.Conn): Result[(), string] => {
     let c2 = done(c, RENAME, ssh.put_text(path_body(full(s, from)), full(s, to)))?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }

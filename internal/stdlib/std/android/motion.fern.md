@@ -62,7 +62,7 @@ pub function track(samples: Sample[], s: Sample): Sample[] {
       out = out.append(x);
     }
   }
-  return out.append(s);
+  out.append(s)
 }
 
 // The speed of the finger in pixels per second: the slope of the line that
@@ -91,7 +91,7 @@ pub function velocity(samples: Sample[]): f64 {
   if den <= 0.0 {
     return 0.0;
   }
-  return num / den;
+  num / den
 }
 ```
 
@@ -124,12 +124,12 @@ const GRAVITY: f64 = 9.80665;
 pub struct Fling { start: f64, distance: f64, t0: i64, dur: i64, spline: f64[] }
 
 pub function no_fling(): Fling {
-  return Fling { start: 0.0, distance: 0.0, t0: 0i64, dur: 0i64, spline: [] };
+  Fling { start: 0.0, distance: 0.0, t0: 0i64, dur: 0i64, spline: [] }
 }
 
 // The fling moves at all.
 pub function moving(f: Fling): bool {
-  return f.dur > 0i64;
+  f.dur > 0i64
 }
 
 // The part of the distance at each hundredth of the time.
@@ -158,13 +158,13 @@ function spline(): f64[] {
     }
     out = out.append(coef * ((1.0 - x) * START_TENSION + x) + x * x * x);
   }
-  return out.append(1.0);
+  out.append(1.0)
 }
 
 // The physical coefficient of OverScroller on a screen of `d` pixels for
 // each density-independent pixel, at 160 dots per inch for each one.
 function physical(d: f64): f64 {
-  return GRAVITY * 39.37 * (160.0 * d) * 0.84;
+  GRAVITY * 39.37 * (160.0 * d) * 0.84
 }
 
 // A fling from `start` at `v` pixels per second on a screen of density `d`,
@@ -183,7 +183,7 @@ pub function fling(start: i32, v: f64, d: f64, t0: i64): Fling {
   if v < 0.0 {
     distance = -distance;
   }
-  return Fling { start: start as f64, distance: distance, t0: t0, dur: (dur * 1.0e6) as i64, spline: spline() };
+  Fling { start: start as f64, distance: distance, t0: t0, dur: (dur * 1.0e6) as i64, spline: spline() }
 }
 
 // The position of the fling at `t`, and whether it has ended.
@@ -196,7 +196,7 @@ pub function position(f: Fling, t: i64): (f64, bool) {
   let t_inf = i as f64 / (SAMPLES as f64);
   let t_sup = (i + 1) as f64 / (SAMPLES as f64);
   let d = f.spline[i] + (x - t_inf) / (t_sup - t_inf) * (f.spline[i + 1] - f.spline[i]);
-  return (f.start + d * f.distance, false);
+  (f.start + d * f.distance, false)
 }
 ```
 
@@ -214,7 +214,7 @@ const STIFFNESS: f64 = 1500.0;
 pub struct Spring { from: f64, to: f64, v: f64, t0: i64 }
 
 pub function spring(from: f64, to: f64, v: f64, t0: i64): Spring {
-  return Spring { from: from, to: to, v: v, t0: t0 };
+  Spring { from: from, to: to, v: v, t0: t0 }
 }
 
 // The position of the spring at `t`, and whether it has ended.
@@ -229,7 +229,7 @@ pub function spring_position(s: Spring, t: i64): (f64, bool) {
   if offset.abs() < 0.5 && speed.abs() < 50.0 {
     return (s.to, true);
   }
-  return (s.to + offset, false);
+  (s.to + offset, false)
 }
 ```
 
@@ -247,41 +247,41 @@ pub function ease(t: f64): f64 {
   if t >= 1.0 {
     return 1.0;
   }
-  return ((t + 1.0) * 3.14159265358979).cos() / 2.0 + 0.5;
+  ((t + 1.0) * 3.14159265358979).cos() / 2.0 + 0.5
 }
 
 // Fast at the start and slow at the end.
 pub function decelerate(t: f64): f64 {
   let x = t.max(0.0).min(1.0);
-  return 1.0 - (1.0 - x) * (1.0 - x);
+  1.0 - (1.0 - x) * (1.0 - x)
 }
 
 // The standard curve of Material: cubic-bezier(0.4, 0, 0.2, 1).
 pub function fast_out_slow_in(t: f64): f64 {
-  return bezier(0.4, 0.0, 0.2, 1.0, t);
+  bezier(0.4, 0.0, 0.2, 1.0, t)
 }
 
 // The curve of Material for things that come in: cubic-bezier(0, 0, 0.2, 1).
 pub function linear_out_slow_in(t: f64): f64 {
-  return bezier(0.0, 0.0, 0.2, 1.0, t);
+  bezier(0.0, 0.0, 0.2, 1.0, t)
 }
 
 // The curve of Material for things that go out: cubic-bezier(0.4, 0, 1, 1).
 pub function fast_out_linear_in(t: f64): f64 {
-  return bezier(0.4, 0.0, 1.0, 1.0, t);
+  bezier(0.4, 0.0, 1.0, 1.0, t)
 }
 
 // One coordinate of the curve with the control values c1 and c2, at the
 // parameter s.
 function cubic(c1: f64, c2: f64, s: f64): f64 {
   let r = 1.0 - s;
-  return 3.0 * r * r * s * c1 + 3.0 * r * s * s * c2 + s * s * s;
+  3.0 * r * r * s * c1 + 3.0 * r * s * s * c2 + s * s * s
 }
 
 // The slope of `cubic` at the parameter s.
 function slope(c1: f64, c2: f64, s: f64): f64 {
   let r = 1.0 - s;
-  return 3.0 * r * r * c1 + 6.0 * r * s * (c2 - c1) + 3.0 * s * s * (1.0 - c2);
+  3.0 * r * r * c1 + 6.0 * r * s * (c2 - c1) + 3.0 * s * s * (1.0 - c2)
 }
 
 // The y of the curve where its x is `t`.
@@ -312,6 +312,6 @@ pub function bezier(x1: f64, y1: f64, x2: f64, y2: f64, t: f64): f64 {
     }
     s = next;
   }
-  return cubic(y1, y2, s);
+  cubic(y1, y2, s)
 }
 ```

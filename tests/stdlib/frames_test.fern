@@ -26,7 +26,7 @@ function test_counts(block: usize): test.TestOutcome {
   if f.count() != 64 as usize {
     return test.fail("count " + (f.count() as i64).to_string() + ", want 64");
   }
-  return test.assert_eq(f.free_count() as i64, 63i64);
+  test.assert_eq(f.free_count() as i64, 63i64)
 }
 
 // Every free frame comes out once, frame aligned and inside the region, and
@@ -48,7 +48,7 @@ function test_exhaust(block: usize): test.TestOutcome {
   if got != 63 {
     return test.fail("allocated " + got.to_string() + " frames, want 63");
   }
-  return test.assert_eq(f.free_count() as i64, 0i64);
+  test.assert_eq(f.free_count() as i64, 0i64)
 }
 
 // A freed frame is the next one allocated, and a frame the region does not
@@ -73,7 +73,7 @@ function test_free(block: usize): test.TestOutcome {
   if c != a || b == a {
     return test.fail("the freed frame did not come back first");
   }
-  return test.assert_eq(f.free_count() as i64, 61i64);
+  test.assert_eq(f.free_count() as i64, 61i64)
 }
 
 // A run is contiguous, skips frames in use, and comes back whole.
@@ -106,7 +106,7 @@ function test_runs(block: usize): test.TestOutcome {
   if again != run {
     return test.fail("the returned run came back elsewhere");
   }
-  return test.assert_eq(f.free_count() as i64, 0i64);
+  test.assert_eq(f.free_count() as i64, 0i64)
 }
 
 // A reserved range keeps its frames, the frame of a partial page included,
@@ -130,7 +130,7 @@ function test_reserve(block: usize): test.TestOutcome {
       return test.fail("alloc gave a reserved frame");
     }
   }
-  return test.assert_eq(f.free_count() as i64, 0i64);
+  test.assert_eq(f.free_count() as i64, 0i64)
 }
 
 function main(): i32 {
@@ -145,5 +145,5 @@ function main(): i32 {
   unsafe {
     __free(block, REGION_BYTES as i32);
   }
-  return verdict;
+  verdict
 }

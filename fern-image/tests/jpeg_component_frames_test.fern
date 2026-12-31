@@ -5,7 +5,7 @@ import "../packages/codecs/jpeg/mcu_order";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -19,7 +19,7 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function quantizer(value: u8): header.QuantTable {
@@ -27,19 +27,19 @@ function quantizer(value: u8): header.QuantTable {
   for i in 0..64 {
     values = values.append(value);
   }
-  return header.QuantTable { values: values };
+  header.QuantTable { values: values }
 }
 
 function tables(): frame.ComponentTables {
-  return frame.ComponentTables { quantization: [quantizer(1), quantizer(2), quantizer(3), quantizer(4)], huffman: writer.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } };
+  frame.ComponentTables { quantization: [quantizer(1), quantizer(2), quantizer(3), quantizer(4)], huffman: writer.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } }
 }
 
 function component(id: i32, h: i32, v: i32): frame.Component {
-  return frame.Component { id: id, horizontal: h, vertical: v, quantization: 0, dc: 0, ac: 0 };
+  frame.Component { id: id, horizontal: h, vertical: v, quantization: 0, dc: 0, ac: 0 }
 }
 
 function options(width: i32, height: i32, restart: i32): frame.Options {
-  return frame.Options { width: width, height: height, restart_interval: restart, max_output_bytes: 65536 };
+  frame.Options { width: width, height: height, restart_interval: restart, max_output_bytes: 65536 }
 }
 
 function values(count: i32): i32[] {
@@ -47,11 +47,11 @@ function values(count: i32): i32[] {
   for i in 0..count * 64 {
     result = result.append(if i % 64 == 0 { i / 64 * 3 - 20 } else if i % 13 == 0 { i % 31 - 15 } else { 0 });
   }
-  return result;
+  result
 }
 
 function produced(input: [i32], components: [frame.Component], tables: frame.ComponentTables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
-  return frame.encode_components_produced(
+  frame.encode_components_produced(
     input, components, tables, options, cancelled,
     (source: [i32], consume: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       let at = 0;
@@ -60,9 +60,9 @@ function produced(input: [i32], components: [frame.Component], tables: frame.Com
         consume(source[at:end])?;
         at = end;
       }
-      return Ok(());
+      Ok(())
     },
-  );
+  )
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -74,7 +74,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function grayscale(): test.TestOutcome {
@@ -98,7 +98,7 @@ function grayscale(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function metadata(): test.TestOutcome {
@@ -130,7 +130,7 @@ function metadata(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
@@ -139,7 +139,7 @@ function admission(): test.TestOutcome {
   let calls = cell_new(0);
   let cancelled = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for components in [[], [component(-1, 1, 1)], [component(256, 1, 1)], [component(0, 0, 1)], [component(0, 1, 5)], [component(1, 1, 1), component(1, 1, 1)], [component(0, 4, 2), component(1, 3, 1)]] {
     if !match produced(input, components, t, options(1, 1, 0), cancelled) { Err(frame.FrameEncode(frame.Shape)) => true, _ => false } {
@@ -155,7 +155,7 @@ function admission(): test.TestOutcome {
   if !match produced(input, [component(0, 1, 1)], bad, options(1, 1, 0), cancelled) { Err(frame.FrameEncode(frame.Table)) => true, _ => false } || calls.get() != 0 {
     return test.fail("quantization admission precedes cancellation");
   }
-  return test.pass();
+  test.pass()
 }
 
 function table_admission(): test.TestOutcome {
@@ -163,7 +163,7 @@ function table_admission(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   let symbols: u8[] = [];
   for i in 0..257 {
@@ -184,7 +184,7 @@ function table_admission(): test.TestOutcome {
       return test.fail("all structural table shapes precede callbacks");
     }
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function exact_limits(): test.TestOutcome {
@@ -200,7 +200,7 @@ function exact_limits(): test.TestOutcome {
       return test.fail("every frame byte boundary retains the exact allowance");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -209,7 +209,7 @@ function cancellation(): test.TestOutcome {
   let calls = cell_new(0);
   let count = (): bool => {
     calls.set(calls.get() + 1);
-    return false;
+    false
   };
   if !match produced(input, components, tables(), options(9, 17, 1), count) { Ok(_) => true, _ => false } {
     return test.fail("frame cancellation baseline");
@@ -219,13 +219,13 @@ function cancellation(): test.TestOutcome {
     calls.set(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match produced(input, components, tables(), options(9, 17, 1), cancel) { Err(frame.FrameEncode(frame.Cancelled)) => true, _ => false } {
       return test.fail("every component frame cancellation checkpoint");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function producer_failures(): test.TestOutcome {
@@ -240,7 +240,7 @@ function producer_failures(): test.TestOutcome {
     (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
       let ignored = emit(input[0:63]);
       let ignored_again = emit(input);
-      return Err("source stopped");
+      Err("source stopped")
     },
   );
   if !match result { Err(frame.FrameEncode(frame.Entropy(writer.Shape))) => true, _ => false } {
@@ -256,7 +256,7 @@ function producer_failures(): test.TestOutcome {
   if !match late(input) { Err(writer.Shape) => true, _ => false } {
     return test.fail("component frame closes the escaped entropy consumer");
   }
-  return test.pass();
+  test.pass()
 }
 
 function geometry_and_aliases(): test.TestOutcome {
@@ -275,9 +275,9 @@ function geometry_and_aliases(): test.TestOutcome {
         }
         let block = values(1).with(0, at.component * 7 + at.mcu);
         emit(block)?;
-        return Ok(state + 1);
+        Ok(state + 1)
       });
-      return match folded { Ok(_) => Ok(()), Err(mcu_order.Consumer(e)) => Err(e), Err(_) => Err(writer.Shape) };
+      match folded { Ok(_) => Ok(()), Err(mcu_order.Consumer(e)) => Err(e), Err(_) => Err(writer.Shape) }
     },
   );
   let Ok(encoded) = result else {
@@ -288,7 +288,7 @@ function geometry_and_aliases(): test.TestOutcome {
   if count.get() != 24 || dummy.get() == 0 || encoded[0] != 255 || alias.get()[0] != 255 || changed[0] != 0 || components[0].horizontal != 2 || t.quantization[3].values[0] != 4 {
     return test.fail("dummy blocks and caller aliases remain independent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -301,5 +301,5 @@ function main(): i32 {
   suite = suite.it("every component frame cancellation checkpoint", cancellation);
   suite = suite.it("producer errors, counts and closed escaped consumers", producer_failures);
   suite = suite.it("direct MCU geometry, dummy blocks and caller aliases", geometry_and_aliases);
-  return suite.finish();
+  suite.finish()
 }

@@ -6,7 +6,7 @@ import "./sound";
 
 function test_pick(): test.TestOutcome {
   let got = sound.pick(0).to_string() + " " + sound.pick(pinball.S_FLIP | pinball.S_BUMPER).to_string() + " " + sound.pick(pinball.S_BUMPER | pinball.S_SAUCER | pinball.S_LANE).to_string() + " " + sound.pick(pinball.S_OVER | pinball.S_DRAIN).to_string();
-  return test.assert_eq(got, "0 2 32 256");
+  test.assert_eq(got, "0 2 32 256")
 }
 
 function loudest(samples: [i32]): i32 {
@@ -18,7 +18,7 @@ function loudest(samples: [i32]): i32 {
       most = -v;
     }
   }
-  return most;
+  most
 }
 
 function test_each_sound(): test.TestOutcome {
@@ -33,15 +33,15 @@ function test_each_sound(): test.TestOutcome {
     }
     s *= 2;
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_no_sound(): test.TestOutcome {
-  return test.assert_eq(sound.samples(0, 48000).len().to_string() + " " + sound.samples(3, 48000).len().to_string(), "0 0");
+  test.assert_eq(sound.samples(0, 48000).len().to_string() + " " + sound.samples(3, 48000).len().to_string(), "0 0")
 }
 
 function test_rate(): test.TestOutcome {
-  return test.assert_eq(sound.samples(pinball.S_BUMPER, 48000).len().to_string() + " " + sound.samples(pinball.S_BUMPER, 44100).len().to_string(), "2880 2646");
+  test.assert_eq(sound.samples(pinball.S_BUMPER, 48000).len().to_string() + " " + sound.samples(pinball.S_BUMPER, 44100).len().to_string(), "2880 2646")
 }
 
 function main(): i32 {
@@ -50,5 +50,5 @@ function main(): i32 {
   r = r.it("each sound", test_each_sound);
   r = r.it("a sound that does not exist", test_no_sound);
   r = r.it("the sample rate", test_rate);
-  return r.finish();
+  r.finish()
 }

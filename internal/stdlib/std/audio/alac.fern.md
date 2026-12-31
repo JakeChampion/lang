@@ -52,11 +52,11 @@ pub function create(configuration: [u8], limits: pcm.Limits): Result[Decoder, pc
   let info = config.read(configuration, limits)?;
   let stereo = info.format.channels > 1;
   let work = Work { first: pcm.zeros(info.frame_length), second: if stereo { pcm.zeros(info.frame_length) } else { [] }, first_taps: pcm.zeros(MAX_TAPS), second_taps: if stereo { pcm.zeros(MAX_TAPS) } else { [] } };
-  return Ok(Decoder { info: info, work: work });
+  Ok(Decoder { info: info, work: work })
 }
 
 pub function (value: Decoder) information(): config.Info {
-  return value.info;
+  value.info
 }
 
 function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, pcm.AudioError] {
@@ -90,7 +90,7 @@ function header(input: [u8], at: i64, info: config.Info): Result[ElementHeader, 
     at += 32i64;
     count = size as i32;
   }
-  return Ok(ElementHeader { at: at, frames: count, shift: shift, raw: (flags & 1u32) != 0u32 });
+  Ok(ElementHeader { at: at, frames: count, shift: shift, raw: (flags & 1u32) != 0u32 })
 }
 
 function check_input(input: [u8], info: config.Info, limits: pcm.Limits): Result[(), pcm.AudioError] {
@@ -98,7 +98,7 @@ function check_input(input: [u8], info: config.Info, limits: pcm.Limits): Result
   if info.max_frame_bytes > 0i64 && input.len() as i64 > info.max_frame_bytes {
     return Err(pcm.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function element_channels(tag: u32, available: i32): Result[i32, pcm.AudioError] {
@@ -109,17 +109,17 @@ function element_channels(tag: u32, available: i32): Result[i32, pcm.AudioError]
   if tag == 7u32 || count > available {
     return Err(pcm.Header);
   }
-  return Ok(count);
+  Ok(count)
 }
 
 pub function (value: Decoder) packet_frames(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
-  return packet_frame_count(input, value.info, limits);
+  packet_frame_count(input, value.info, limits)
 }
 
 // Inspect a packet header without allocation of predictor scratch arrays.
 pub function inspect_packet(input: [u8], configuration: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
   let info = config.read(configuration, limits)?;
-  return packet_frame_count(input, info, limits);
+  packet_frame_count(input, info, limits)
 }
 
 function packet_frame_count(input: [u8], info: config.Info, limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -175,7 +175,7 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
     let last = bits.window_prefix(input, at);
     output = output.with(pairs * stride + first_channel, (last as i64 >> unused) as i32);
   }
-  return Ok((end, output));
+  Ok((end, output))
 }
 
 // Residuals, prediction, and low bits share one checked element extent.
@@ -241,7 +241,7 @@ function compressed_element(input: [u8], info: config.Info, paired: bool, fields
       low += stride;
     }
   }
-  return Ok((at, Work { first: first, second: second, first_taps: first_taps, second_taps: second_taps }));
+  Ok((at, Work { first: first, second: second, first_taps: first_taps, second_taps: second_taps }))
 }
 
 // Data and fill elements have distinct bounded length and alignment fields.
@@ -271,7 +271,7 @@ function ancillary(input: [u8], at: i64, tag: u32): Result[i64, pcm.AudioError] 
     at = p6;
     count += extra - 1u32;
   }
-  return bits.skip(input, at, count as i64 * 8i64);
+  bits.skip(input, at, count as i64 * 8i64)
 }
 
 function ended(input: [u8], at: i64): Result[(), pcm.AudioError] {
@@ -280,7 +280,7 @@ function ended(input: [u8], at: i64): Result[(), pcm.AudioError] {
   if value != 0u32 || end != input.len() as i64 * 8i64 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Preserve element order, equal frame lengths, output bounds, and the mandatory end marker.
@@ -348,6 +348,6 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
 pub function (own value: Decoder) decode_packet(input: [u8], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
   let frames = value.packet_frames(input, limits)?;
   let count = pcm.sample_count(frames, value.info.format.channels, limits)?;
-  return value.decode_packet_into(input, pcm.zeros(count), limits);
+  value.decode_packet_into(input, pcm.zeros(count), limits)
 }
 ```

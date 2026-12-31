@@ -248,7 +248,7 @@ pub function text(): string {
   out += "#\n";
   out += "# Subsequent TERM or COLORTERM entries, can be used to add / override\n";
   out += "# config specific to those matching environment variables.\n";
-  return out;
+  out
 }
 
 pub function term_known(term: string): bool {
@@ -266,5 +266,5 @@ pub function term_known(term: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }

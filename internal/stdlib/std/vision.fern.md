@@ -111,7 +111,7 @@ pub function gray(width: i32, height: i32, pixels: u8[]): Option[Gray] {
   if width < 1 || height < 1 || pixels.len() / width != height || pixels.len() % width != 0 {
     return None;
   }
-  return Some(Gray { width: width, height: height, pixels: pixels });
+  Some(Gray { width: width, height: height, pixels: pixels })
 }
 
 // The pixel at column `x` and row `y`. A pixel outside the picture is light.
@@ -119,7 +119,7 @@ pub function (m: Mask) at(x: i32, y: i32): bool {
   if x < 0 || y < 0 || x >= m.width || y >= m.height {
     return false;
   }
-  return m.dark[y * m.width + x] != 0u8;
+  m.dark[y * m.width + x] != 0u8
 }
 
 // The first column from `x` of row `y` whose pixel is not `dark`. It is
@@ -139,7 +139,7 @@ pub function (m: Mask) run_end(x: i32, y: i32, dark: bool): i32 {
   while at < m.width && m.dark[row + at] != 0u8 == dark {
     at += 1;
   }
-  return at;
+  at
 }
 ```
 
@@ -162,7 +162,7 @@ pub function (l: Levels) at(x: i32, y: i32): i32 {
   }
   let bx = (x.max(0) / l.block).min(l.across - 1);
   let by = (y.max(0) / l.block).min(l.down - 1);
-  return l.level[by * l.across + bx] as i32;
+  l.level[by * l.across + bx] as i32
 }
 
 // The dark pixels of `g`. The levels must be the levels of a picture with
@@ -180,7 +180,7 @@ pub function (l: Levels) mask(g: Gray): Mask {
     }
     dark = dark_row(g, y * g.width, levels, dark);
   }
-  return Mask { width: g.width, height: g.height, dark: dark };
+  Mask { width: g.width, height: g.height, dark: dark }
 }
 
 // The level of each pixel of a row of `width` pixels in row `by` of the
@@ -196,7 +196,7 @@ function row_levels(l: Levels, by: i32, width: i32, own out: u8[]): u8[] {
       x += 16;
     }
   }
-  return out;
+  out
 }
 
 // The dark pixels of the row of `g` that starts at pixel `row`, for the
@@ -217,7 +217,7 @@ function dark_row(g: Gray, row: i32, levels: u8[], own dark: u8[]): u8[] {
   }
   // The last 16 pixels of the row. Some of them can be done.
   let last = g.width - 16;
-  return simd.with_u8x16(dark, row + last, simd.lt_u8x16(simd.load_u8x16(g.pixels, row + last), simd.load_u8x16(levels, last)));
+  simd.with_u8x16(dark, row + last, simd.lt_u8x16(simd.load_u8x16(g.pixels, row + last), simd.load_u8x16(levels, last)))
 }
 
 // The brightness at the point (x, y), between the four pixels around it.
@@ -233,7 +233,7 @@ pub function (g: Gray) sample(x: f64, y: f64): f64 {
   let ty = fy - y0 as f64;
   let top = g.pixels[y0 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y0 * g.width + x1] as f64 * tx;
   let bottom = g.pixels[y1 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y1 * g.width + x1] as f64 * tx;
-  return top * (1.0 - ty) + bottom * ty;
+  top * (1.0 - ty) + bottom * ty
 }
 
 // The brightness along the line from (x0, y0) to (x1, y1): one sample at
@@ -267,7 +267,7 @@ pub function (g: Gray) line(x0: f64, y0: f64, x1: f64, y1: f64): u8[] {
     x += step_x;
     y += step_y;
   }
-  return out;
+  out
 }
 ```
 
@@ -317,7 +317,7 @@ function brightness_counts(g: Gray, step: i32): i32[] {
   for v in 0..256 {
     h0 = h0.with(v, h0[v] + h1[v] + h2[v] + h3[v]);
   }
-  return h0;
+  h0
 }
 
 // The level of the method of Otsu: a pixel below the level is dark. When a
@@ -355,12 +355,12 @@ function otsu_level(g: Gray): u8 {
   }
   // Each level in a gap of the histogram has the same score. The pixels
   // with the brightness `v` or less are the dark class.
-  return ((first + last) / 2 + 1) as u8;
+  ((first + last) / 2 + 1) as u8
 }
 
 // One level for the full picture.
 pub function levels_global(g: Gray): Levels {
-  return Levels { width: g.width, height: g.height, block: g.width.max(g.height), across: 1, down: 1, level: [otsu_level(g)] };
+  Levels { width: g.width, height: g.height, block: g.width.max(g.height), across: 1, down: 1, level: [otsu_level(g)] }
 }
 ```
 
@@ -415,7 +415,7 @@ function flat_range(g: Gray): i32 {
     quartile += 1;
     below += counts[quartile];
   }
-  return (17 * quartile).clamp(FLAT, MOST_FLAT);
+  (17 * quartile).clamp(FLAT, MOST_FLAT)
 }
 
 // The darkest pixel of each block of the row of blocks from row `top`, and
@@ -454,7 +454,7 @@ function block_ranges(g: Gray, top: i32, across: i32, own out: u8[]): u8[] {
     out = out.with(across + bx, __u8x16_lane(most, 0)).with(across + bx + 1, __u8x16_lane(most, 8));
     bx += 2;
   }
-  return out;
+  out
 }
 
 // The black point of each block, row by row. A pixel at the black point or
@@ -489,7 +489,7 @@ function black_points(g: Gray, across: i32, down: i32): i32[] {
       open = open.with(by * across + bx, alone as u8);
     }
   }
-  return with_points_after(out, open, across, down);
+  with_points_after(out, open, across, down)
 }
 
 // `points` where each block that is darker than the black point of the
@@ -510,7 +510,7 @@ function with_points_after(own points: i32[], open: u8[], across: i32, down: i32
     // The last block of the row before has no block after it.
     at -= 1;
   }
-  return points;
+  points
 }
 
 // For each block, the sum of its black point and of the 2 black points on
@@ -527,7 +527,7 @@ function row_sums(points: i32[], across: i32, down: i32): i32[] {
       sums = sums.with(row + cx, sum);
     }
   }
-  return sums;
+  sums
 }
 
 // The level of each block of `g`, by the brightness of the area around it.
@@ -548,7 +548,7 @@ pub function levels(g: Gray): Levels {
       level = level.with(by * across + bx, (sum / 25 + 1) as u8);
     }
   }
-  return Levels { width: g.width, height: g.height, block: BLOCK, across: across, down: down, level: level };
+  Levels { width: g.width, height: g.height, block: BLOCK, across: across, down: down, level: level }
 }
 ```
 
@@ -563,12 +563,12 @@ pub struct Picture { gray: Gray, levels: Levels, mask: Mask }
 
 // The picture of `g` for the levels `l`.
 pub function (l: Levels) picture(g: Gray): Picture {
-  return Picture { gray: g, levels: l, mask: l.mask(g) };
+  Picture { gray: g, levels: l, mask: l.mask(g) }
 }
 
 // The picture of `g` with the level of each block by the area around it.
 pub function picture(g: Gray): Picture {
-  return levels(g).picture(g);
+  levels(g).picture(g)
 }
 ```
 
@@ -583,7 +583,7 @@ pub struct Transform { a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h
 // The point that `t` moves `(x, y)` to.
 pub function (t: Transform) map(x: f64, y: f64): (f64, f64) {
   let w = t.g * x + t.h * y + t.i;
-  return ((t.a * x + t.b * y + t.c) / w, (t.d * x + t.e * y + t.f) / w);
+  ((t.a * x + t.b * y + t.c) / w, (t.d * x + t.e * y + t.f) / w)
 }
 
 // The transform that moves the corners (0, 0), (1, 0), (1, 1) and (0, 1) of
@@ -606,12 +606,12 @@ function from_unit(q: [(f64, f64)]): Transform {
     g = (sx * dy2 - dx2 * sy) / below;
     h = (dx1 * sy - sx * dy1) / below;
   }
-  return Transform { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g: g, h: h, i: 1.0 };
+  Transform { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g: g, h: h, i: 1.0 }
 }
 
 // The adjugate of `t`, which is its inverse times a constant.
 function (t: Transform) adjugate(): Transform {
-  return Transform {
+  Transform {
     a: t.e * t.i - t.f * t.h,
     b: t.c * t.h - t.b * t.i,
     c: t.b * t.f - t.c * t.e,
@@ -621,12 +621,12 @@ function (t: Transform) adjugate(): Transform {
     g: t.d * t.h - t.e * t.g,
     h: t.b * t.g - t.a * t.h,
     i: t.a * t.e - t.b * t.d,
-  };
+  }
 }
 
 // The transform that does `first` and then `t`.
 function (t: Transform) after(first: Transform): Transform {
-  return Transform {
+  Transform {
     a: t.a * first.a + t.b * first.d + t.c * first.g,
     b: t.a * first.b + t.b * first.e + t.c * first.h,
     c: t.a * first.c + t.b * first.f + t.c * first.i,
@@ -636,7 +636,7 @@ function (t: Transform) after(first: Transform): Transform {
     g: t.g * first.a + t.h * first.d + t.i * first.g,
     h: t.g * first.b + t.h * first.e + t.i * first.h,
     i: t.g * first.c + t.h * first.f + t.i * first.i,
-  };
+  }
 }
 
 // The transform that moves the four corners of `from` to the four corners
@@ -652,7 +652,7 @@ pub function quad_to_quad(from: [(f64, f64)], to: [(f64, f64)]): Option[Transfor
   if det == 0.0 || det - det != 0.0 {
     return None;
   }
-  return Some(t);
+  Some(t)
 }
 ```
 
@@ -677,7 +677,7 @@ pub function color(red: Gray, green: Gray, blue: Gray): Option[Color] {
   if green.width != red.width || green.height != red.height || blue.width != red.width || blue.height != red.height {
     return None;
   }
-  return Some(Color { red: red, green: green, blue: blue });
+  Some(Color { red: red, green: green, blue: blue })
 }
 
 // The red, the green and the blue byte of each pixel, row by row.
@@ -689,40 +689,40 @@ pub function (c: Color) rgb(): u8[] {
     out = out.with(n * 3 + 1, c.green.pixels[n]);
     out = out.with(n * 3 + 2, c.blue.pixels[n]);
   }
-  return out;
+  out
 }
 
 // The sum `a` minus the sum `b`, as a color: parts of 1/64 to the nearest
 // whole number, and not below 0.
 function color_part(a: u16x8, b: u16x8): u16x8 {
-  return simd.shr_u16x8(simd.sub_sat_u16x8(a, b), 6);
+  simd.shr_u16x8(simd.sub_sat_u16x8(a, b), 6)
 }
 
 // One color of one pixel, as `color_part` calculates it.
 function color_part_one(a: i32, b: i32): u8 {
-  return ((a - b).max(0) >> 6).min(255) as u8;
+  ((a - b).max(0) >> 6).min(255) as u8
 }
 
 // The luma of 8 pixels in parts of 1/64, plus the half part that makes
 // each color the nearest whole number.
 function luma_parts(y: u16x8): u16x8 {
-  return simd.shr_u16x8(y * simd.splat_u16x8(149) + simd.splat_u16x8(1), 1) + simd.splat_u16x8(32);
+  simd.shr_u16x8(y * simd.splat_u16x8(149) + simd.splat_u16x8(1), 1) + simd.splat_u16x8(32)
 }
 
 // The red of 8 pixels with the luma parts `c` and the chroma `cr`.
 function red_parts(c: u16x8, cr: u16x8): u16x8 {
-  return color_part(c + cr * simd.splat_u16x8(102), simd.splat_u16x8(14248));
+  color_part(c + cr * simd.splat_u16x8(102), simd.splat_u16x8(14248))
 }
 
 // The green of 8 pixels with the luma parts `c` and the chroma `cb` and
 // `cr`.
 function green_parts(c: u16x8, cb: u16x8, cr: u16x8): u16x8 {
-  return color_part(c + simd.splat_u16x8(9856), cb * simd.splat_u16x8(25) + cr * simd.splat_u16x8(52) + simd.splat_u16x8(1192));
+  color_part(c + simd.splat_u16x8(9856), cb * simd.splat_u16x8(25) + cr * simd.splat_u16x8(52) + simd.splat_u16x8(1192))
 }
 
 // The blue of 8 pixels with the luma parts `c` and the chroma `cb`.
 function blue_parts(c: u16x8, cb: u16x8): u16x8 {
-  return color_part(c + cb * simd.splat_u16x8(129), simd.splat_u16x8(17704));
+  color_part(c + cb * simd.splat_u16x8(129), simd.splat_u16x8(17704))
 }
 
 // The color picture of a luma picture and two chroma pictures of BT.601 in
@@ -756,6 +756,6 @@ pub function color_bt601(y: Gray, cb: Gray, cr: Gray): Option[Color] {
     blue = blue.with(n, color_part_one(c + b * 129, 17704));
     n += 1;
   }
-  return Some(Color { red: Gray { width: y.width, height: y.height, pixels: red }, green: Gray { width: y.width, height: y.height, pixels: green }, blue: Gray { width: y.width, height: y.height, pixels: blue } });
+  Some(Color { red: Gray { width: y.width, height: y.height, pixels: red }, green: Gray { width: y.width, height: y.height, pixels: green }, blue: Gray { width: y.width, height: y.height, pixels: blue } })
 }
 ```

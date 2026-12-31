@@ -62,7 +62,7 @@ pub const MOST_AHEAD_NS: i64 = 60000000i64;
 pub struct Fingers { all: Finger[], lag_ns: i64, recent_ns: i64, before_ns: i64, turned_ns: i64, grew: bool }
 
 pub function none(): Fingers {
-  return Fingers { all: [], lag_ns: FIRST_LAG_NS, recent_ns: 0i64, before_ns: 0i64, turned_ns: 0i64, grew: false };
+  Fingers { all: [], lag_ns: FIRST_LAG_NS, recent_ns: 0i64, before_ns: 0i64, turned_ns: 0i64, grew: false }
 }
 
 // The push of one finger in one frame: the place of the push, and the move
@@ -75,7 +75,7 @@ pub function (f: Fingers) has(id: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A finger has a place that no frame reached yet.
@@ -85,7 +85,7 @@ pub function (f: Fingers) pending(): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The fingers without the finger `id`.
@@ -96,14 +96,14 @@ pub function (f: Fingers) without(id: i32): Fingers {
       all = all.append(one);
     }
   }
-  return Fingers { ...f, all: all };
+  Fingers { ...f, all: all }
 }
 
 // The fingers with the finger `id` down at x and y at the time `ns`, in
 // the colour `c`. A finger with that id that was there starts again.
 pub function (f: Fingers) down(id: i32, x: f64, y: f64, ns: i64, c: config.Rgb): Fingers {
   let rest = f.without(id);
-  return Fingers { ...rest, all: rest.all.append(Finger { id: id, down: true, moved: false, x: x, y: y, at_ns: ns, waited_ns: 0i64, color: c, path: trail.start(trail.Sample { ns: ns, x: x, y: y }) }) };
+  Fingers { ...rest, all: rest.all.append(Finger { id: id, down: true, moved: false, x: x, y: y, at_ns: ns, waited_ns: 0i64, color: c, path: trail.start(trail.Sample { ns: ns, x: x, y: y }) }) }
 }
 
 // The fingers with one more place of the finger `id`.
@@ -128,7 +128,7 @@ pub function (f: Fingers) moved(id: i32, x: f64, y: f64, ns: i64): Fingers {
       all = all.append(one);
     }
   }
-  return Fingers { all: all, lag_ns: lag, recent_ns: recent, before_ns: f.before_ns, turned_ns: f.turned_ns, grew: grew };
+  Fingers { all: all, lag_ns: lag, recent_ns: recent, before_ns: f.before_ns, turned_ns: f.turned_ns, grew: grew }
 }
 
 // The fingers with the finger `id` off the screen. The frames that follow
@@ -142,7 +142,7 @@ pub function (f: Fingers) up(id: i32): Fingers {
       all = all.append(one);
     }
   }
-  return Fingers { ...f, all: all };
+  Fingers { ...f, all: all }
 }
 
 // The fingers with each finger off the screen.
@@ -151,7 +151,7 @@ pub function (f: Fingers) all_up(): Fingers {
   for one in f.all {
     all = all.append(Finger { ...one, down: false });
   }
-  return Fingers { ...f, all: all };
+  Fingers { ...f, all: all }
 }
 
 // The fingers with a new colour for each one, and the next state of the
@@ -164,7 +164,7 @@ pub function (f: Fingers) recolored(rng: i64): (Fingers, i64) {
     state = next;
     all = all.append(Finger { ...one, color: c });
   }
-  return (Fingers { ...f, all: all }, state);
+  (Fingers { ...f, all: all }, state)
 }
 
 // The fingers after the frame at `now_ns`, and the push of each finger
@@ -227,5 +227,5 @@ pub function (f: Fingers) frame(now_ns: i64, dt: f64, ahead_ns: i64, prediction:
       all = all.append(Finger { ...one, waited_ns: waited });
     }
   }
-  return (Fingers { all: all, lag_ns: lag, recent_ns: recent, before_ns: before, turned_ns: turned, grew: false }, pushes, f.grew);
+  (Fingers { all: all, lag_ns: lag, recent_ns: recent, before_ns: before, turned_ns: turned, grew: false }, pushes, f.grew)
 }

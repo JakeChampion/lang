@@ -132,41 +132,41 @@ pub const DAYS_PER_WEEK: i32 = 7;
 pub struct Timestamp { sec: i64, nsec: i32 }
 
 pub function timestamp_from_unix(sec: i64): Timestamp {
-  return Timestamp { sec: sec, nsec: 0 };
+  Timestamp { sec: sec, nsec: 0 }
 }
 
 // Saturates like `Duration.add`.
 pub function (t: Timestamp) add(d: Duration): Timestamp {
   let r = Duration { sec: t.sec, nsec: t.nsec }.add(d);
-  return Timestamp { sec: r.sec, nsec: r.nsec };
+  Timestamp { sec: r.sec, nsec: r.nsec }
 }
 
 pub function (t: Timestamp) sub(d: Duration): Timestamp {
   let r = Duration { sec: t.sec, nsec: t.nsec }.sub(d);
-  return Timestamp { sec: r.sec, nsec: r.nsec };
+  Timestamp { sec: r.sec, nsec: r.nsec }
 }
 
 pub function timestamp_from_unix_millis(ms: i64): Timestamp {
   let d = duration_millis(ms);
-  return Timestamp { sec: d.sec, nsec: d.nsec };
+  Timestamp { sec: d.sec, nsec: d.nsec }
 }
 
 // Milliseconds since the epoch; saturates at the i64 range.
 pub function (t: Timestamp) unix_millis(): i64 {
-  return Duration { sec: t.sec, nsec: t.nsec }.as_millis();
+  Duration { sec: t.sec, nsec: t.nsec }.as_millis()
 }
 
 // Negative when `earlier` is later than `t`.
 pub function (t: Timestamp) since(earlier: Timestamp): Duration {
-  return Duration { sec: t.sec, nsec: t.nsec }.sub(Duration { sec: earlier.sec, nsec: earlier.nsec });
+  Duration { sec: t.sec, nsec: t.nsec }.sub(Duration { sec: earlier.sec, nsec: earlier.nsec })
 }
 
 pub function (a: Timestamp) eq(b: Timestamp): bool {
-  return a.sec == b.sec && a.nsec == b.nsec;
+  a.sec == b.sec && a.nsec == b.nsec
 }
 
 pub function (a: Timestamp) cmp(b: Timestamp): i32 {
-  return __cmp_parts(a.sec, a.nsec, b.sec, b.nsec);
+  __cmp_parts(a.sec, a.nsec, b.sec, b.nsec)
 }
 
 impl cmp.Eq for Timestamp {}
@@ -186,29 +186,29 @@ pub struct DateTime { date: Date, time: Time }
 pub struct Span { years: i32, months: i32, weeks: i32, days: i32, hours: i32, minutes: i32, seconds: i32, nanos: i32 }
 
 pub function date_of(year: i32, month: i32, day: i32): Date {
-  return Date { year: year, month: month, day: day };
+  Date { year: year, month: month, day: day }
 }
 
 pub function time_of(hour: i32, minute: i32, second: i32): Time {
-  return Time { hour: hour, minute: minute, second: second, nsec: 0 };
+  Time { hour: hour, minute: minute, second: second, nsec: 0 }
 }
 
 pub function datetime_of(d: Date, t: Time): DateTime {
-  return DateTime { date: d, time: t };
+  DateTime { date: d, time: t }
 }
 
 pub function span_days(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: 0, weeks: 0, days: n,
     hours: 0, minutes: 0, seconds: 0, nanos: 0,
-  };
+  }
 }
 
 pub function span_hours(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: 0, weeks: 0, days: 0,
     hours: n, minutes: 0, seconds: 0, nanos: 0,
-  };
+  }
 }
 ```
 
@@ -229,27 +229,27 @@ pub const DURATION_MAX: Duration = Duration { sec: 9223372036854775807, nsec: 99
 pub const DURATION_MIN: Duration = Duration { sec: 0 - 9223372036854775807 - 1, nsec: 0 };
 
 pub function duration_hours(n: i64): Duration {
-  return __duration_whole(n, 3600);
+  __duration_whole(n, 3600)
 }
 
 pub function duration_minutes(n: i64): Duration {
-  return __duration_whole(n, 60);
+  __duration_whole(n, 60)
 }
 
 pub function duration_seconds(n: i64): Duration {
-  return Duration { sec: n, nsec: 0 };
+  Duration { sec: n, nsec: 0 }
 }
 
 pub function duration_millis(n: i64): Duration {
-  return __duration_part(n, 1000, 1000000);
+  __duration_part(n, 1000, 1000000)
 }
 
 pub function duration_micros(n: i64): Duration {
-  return __duration_part(n, 1000000, 1000);
+  __duration_part(n, 1000000, 1000)
 }
 
 pub function duration_nanos(n: i64): Duration {
-  return __duration_part(n, 1000000000, 1);
+  __duration_part(n, 1000000000, 1)
 }
 
 function __duration_whole(n: i64, secs_per_unit: i64): Duration {
@@ -259,39 +259,39 @@ function __duration_whole(n: i64, secs_per_unit: i64): Duration {
   if n < (0 - 9223372036854775807 - 1) / secs_per_unit {
     return DURATION_MIN;
   }
-  return Duration { sec: n * secs_per_unit, nsec: 0 };
+  Duration { sec: n * secs_per_unit, nsec: 0 }
 }
 
 function __duration_part(n: i64, units_per_sec: i64, nanos_per_unit: i32): Duration {
-  return Duration { sec: n.div_euclid(units_per_sec), nsec: n.rem_euclid(units_per_sec) as i32 * nanos_per_unit };
+  Duration { sec: n.div_euclid(units_per_sec), nsec: n.rem_euclid(units_per_sec) as i32 * nanos_per_unit }
 }
 
 pub function (d: Duration) as_hours(): i64 {
-  return d.as_seconds() / 3600;
+  d.as_seconds() / 3600
 }
 
 pub function (d: Duration) as_minutes(): i64 {
-  return d.as_seconds() / 60;
+  d.as_seconds() / 60
 }
 
 pub function (d: Duration) as_seconds(): i64 {
-  return __duration_count(d, 1, 1000000000);
+  __duration_count(d, 1, 1000000000)
 }
 
 pub function (d: Duration) as_millis(): i64 {
-  return __duration_count(d, 1000, 1000000);
+  __duration_count(d, 1000, 1000000)
 }
 
 pub function (d: Duration) as_micros(): i64 {
-  return __duration_count(d, 1000000, 1000);
+  __duration_count(d, 1000000, 1000)
 }
 
 pub function (d: Duration) as_nanos(): i64 {
-  return __duration_count(d, 1000000000, 1);
+  __duration_count(d, 1000000000, 1)
 }
 
 pub function (d: Duration) as_seconds_f64(): f64 {
-  return d.sec as f64 + d.nsec as f64 / 1000000000.0;
+  d.sec as f64 + d.nsec as f64 / 1000000000.0
 }
 
 // Whole units, truncated toward zero.
@@ -299,7 +299,7 @@ function __duration_count(d: Duration, units_per_sec: i64, nanos_per_unit: i32):
   if d.sec < 0 && d.nsec > 0 {
     return (d.sec + 1) *| units_per_sec -| ((1000000000 - d.nsec) / nanos_per_unit) as i64;
   }
-  return d.sec *| units_per_sec +| (d.nsec / nanos_per_unit) as i64;
+  d.sec *| units_per_sec +| (d.nsec / nanos_per_unit) as i64
 }
 
 function __cmp_parts(a_sec: i64, a_nsec: i32, b_sec: i64, b_nsec: i32): i32 {
@@ -315,15 +315,15 @@ function __cmp_parts(a_sec: i64, a_nsec: i32, b_sec: i64, b_nsec: i32): i32 {
   if a_nsec > b_nsec {
     return 1;
   }
-  return 0;
+  0
 }
 
 pub function (a: Duration) eq(b: Duration): bool {
-  return a.sec == b.sec && a.nsec == b.nsec;
+  a.sec == b.sec && a.nsec == b.nsec
 }
 
 pub function (a: Duration) cmp(b: Duration): i32 {
-  return __cmp_parts(a.sec, a.nsec, b.sec, b.nsec);
+  __cmp_parts(a.sec, a.nsec, b.sec, b.nsec)
 }
 
 // The largest units first, down to whole milliseconds, as in `1h30m` or `-250ms`.
@@ -346,7 +346,7 @@ pub function (d: Duration) to_string(): string {
       out = out + n.to_string() + names[i];
     }
   }
-  return out;
+  out
 }
 
 impl cmp.Eq for Duration {}
@@ -356,25 +356,25 @@ impl cmp.Ord for Duration {}
 impl cmp.Display for Duration {}
 
 pub function (d: Duration) is_zero(): bool {
-  return d.sec == 0 && d.nsec == 0;
+  d.sec == 0 && d.nsec == 0
 }
 
 pub function (d: Duration) is_negative(): bool {
-  return d.sec < 0;
+  d.sec < 0
 }
 
 pub function (a: Duration) add(b: Duration): Duration {
   let Some(sec) = a.sec.checked_add(b.sec) else {
     return __duration_bound(b.sec);
   };
-  return __duration_carry(sec, a.nsec + b.nsec);
+  __duration_carry(sec, a.nsec + b.nsec)
 }
 
 pub function (a: Duration) sub(b: Duration): Duration {
   let Some(sec) = a.sec.checked_sub(b.sec) else {
     return __duration_bound(-1 - b.sec);
   };
-  return __duration_carry(sec, a.nsec - b.nsec);
+  __duration_carry(sec, a.nsec - b.nsec)
 }
 
 pub function (d: Duration) mul(n: i32): Duration {
@@ -385,7 +385,7 @@ pub function (d: Duration) mul(n: i32): Duration {
   let Some(total) = sec.checked_add(nanos.div_euclid(1000000000)) else {
     return __duration_bound(nanos);
   };
-  return Duration { sec: total, nsec: nanos.rem_euclid(1000000000) as i32 };
+  Duration { sec: total, nsec: nanos.rem_euclid(1000000000) as i32 }
 }
 
 // Truncates toward zero.
@@ -406,7 +406,7 @@ pub function (d: Duration) div(n: i32): Duration {
   if d.sec < 0 != n < 0 {
     return __duration_neg(q);
   }
-  return q;
+  q
 }
 
 function __duration_neg(d: Duration): Duration {
@@ -416,7 +416,7 @@ function __duration_neg(d: Duration): Duration {
     }
     return Duration { sec: 0 - d.sec, nsec: 0 };
   }
-  return Duration { sec: 0 - 1 - d.sec, nsec: 1000000000 - d.nsec };
+  Duration { sec: 0 - 1 - d.sec, nsec: 1000000000 - d.nsec }
 }
 
 // `nsec` lies strictly between -1e9 and 2e9.
@@ -433,14 +433,14 @@ function __duration_carry(sec: i64, nsec: i32): Duration {
     };
     return Duration { sec: down, nsec: nsec + 1000000000 };
   }
-  return Duration { sec: sec, nsec: nsec };
+  Duration { sec: sec, nsec: nsec }
 }
 
 function __duration_bound(sign: i64): Duration {
   if sign < 0 {
     return DURATION_MIN;
   }
-  return DURATION_MAX;
+  DURATION_MAX
 }
 ```
 
@@ -452,11 +452,11 @@ function __duration_bound(sign: i64): Duration {
 pub struct Instant { sec: i64, nsec: i32 }
 
 pub function (a: Instant) eq(b: Instant): bool {
-  return a.sec == b.sec && a.nsec == b.nsec;
+  a.sec == b.sec && a.nsec == b.nsec
 }
 
 pub function (a: Instant) cmp(b: Instant): i32 {
-  return __cmp_parts(a.sec, a.nsec, b.sec, b.nsec);
+  __cmp_parts(a.sec, a.nsec, b.sec, b.nsec)
 }
 
 impl cmp.Eq for Instant {}
@@ -465,27 +465,27 @@ impl cmp.Ord for Instant {}
 
 pub function (i: Instant) add(d: Duration): Instant {
   let r = Duration { sec: i.sec, nsec: i.nsec }.add(d);
-  return Instant { sec: r.sec, nsec: r.nsec };
+  Instant { sec: r.sec, nsec: r.nsec }
 }
 
 pub function (i: Instant) sub(d: Duration): Instant {
   let r = Duration { sec: i.sec, nsec: i.nsec }.sub(d);
-  return Instant { sec: r.sec, nsec: r.nsec };
+  Instant { sec: r.sec, nsec: r.nsec }
 }
 
 // Negative when `earlier` is later than `i`.
 pub function (i: Instant) since(earlier: Instant): Duration {
-  return Duration { sec: i.sec, nsec: i.nsec }.sub(Duration { sec: earlier.sec, nsec: earlier.nsec });
+  Duration { sec: i.sec, nsec: i.nsec }.sub(Duration { sec: earlier.sec, nsec: earlier.nsec })
 }
 
 // The clock reading in nanoseconds, for the library's own integer bookkeeping.
 pub(package) function instant_nanos(i: Instant): i64 {
-  return Duration { sec: i.sec, nsec: i.nsec }.as_nanos();
+  Duration { sec: i.sec, nsec: i.nsec }.as_nanos()
 }
 
 pub(package) function instant_from_nanos(ns: i64): Instant {
   let d = duration_nanos(ns);
-  return Instant { sec: d.sec, nsec: d.nsec };
+  Instant { sec: d.sec, nsec: d.nsec }
 }
 
 // The millisecond timeout the runtime's wait primitives take: -1 waits without a limit.
@@ -501,14 +501,14 @@ pub(package) function timeout_millis(t: Option[Duration]): i32 {
   if ms > 2147483647 {
     return 2147483647;
   }
-  return ms as i32;
+  ms as i32
 }
 
 pub(package) function millis_timeout(ms: i32): Option[Duration] {
   if ms < 0 {
     return None;
   }
-  return Some(duration_millis(ms as i64));
+  Some(duration_millis(ms as i64))
 }
 ```
 
@@ -532,7 +532,7 @@ pub function days_from_civil(y: i64, m: i32, d: i32): i64 {
   }
   let doy = ((153 * mp + 2) / 5) as i64 + d as i64 - 1;
   let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe - 719468;
+  era * 146097 + doe - 719468
 }
 
 pub function civil_from_days(days: i64): (i64, i32, i32) {
@@ -551,21 +551,21 @@ pub function civil_from_days(days: i64): (i64, i32, i32) {
   if m <= 2 {
     y += 1;
   }
-  return (y, m, d);
+  (y, m, d)
 }
 
 function __date_from_days(days: i64): Date {
   let c: (i64, i32, i32) = civil_from_days(days);
-  return Date { year: c.0 as i32, month: c.1, day: c.2 };
+  Date { year: c.0 as i32, month: c.1, day: c.2 }
 }
 
 // The UTC civil date and clock time of `t`.
 pub function (t: Timestamp) to_datetime(): DateTime {
   let sid = t.sec.rem_euclid(86400) as i32;
-  return DateTime {
+  DateTime {
     date: __date_from_days(t.sec.div_euclid(86400)),
     time: Time { hour: sid / 3600, minute: sid / 60 % 60, second: sid % 60, nsec: t.nsec },
-  };
+  }
 }
 ```
 
@@ -580,7 +580,7 @@ pub function is_leap_year(y: i32): bool {
   if y % 100 != 0 {
     return true;
   }
-  return y % 400 == 0;
+  y % 400 == 0
 }
 
 pub function days_in_month(y: i32, m: i32): i32 {
@@ -623,7 +623,7 @@ pub function days_in_month(y: i32, m: i32): i32 {
   if m == 12 {
     return 31;
   }
-  return 0;
+  0
 }
 
 pub function (d: Date) is_valid(): bool {
@@ -636,20 +636,20 @@ pub function (d: Date) is_valid(): bool {
   if d.day < 1 {
     return false;
   }
-  return d.day <= days_in_month(d.year, d.month);
+  d.day <= days_in_month(d.year, d.month)
 }
 
 pub function (d: Date) add_days(n: i32): Date {
-  return __date_from_days(days_from_civil(d.year as i64, d.month, d.day) + n as i64);
+  __date_from_days(days_from_civil(d.year as i64, d.month, d.day) + n as i64)
 }
 
 pub function (d: Date) days_since(other: Date): i32 {
-  return (days_from_civil(d.year as i64, d.month, d.day) - days_from_civil(other.year as i64, other.month, other.day)) as i32;
+  (days_from_civil(d.year as i64, d.month, d.day) - days_from_civil(other.year as i64, other.month, other.day)) as i32
 }
 
 // 0 is Sunday.
 pub function (d: Date) weekday(): i32 {
-  return (days_from_civil(d.year as i64, d.month, d.day) + 4).rem_euclid(7) as i32;
+  (days_from_civil(d.year as i64, d.month, d.day) + 4).rem_euclid(7) as i32
 }
 
 pub function (d: Date) day_of_year(): i32 {
@@ -668,7 +668,7 @@ pub function (d: Date) day_of_year(): i32 {
   if is_leap_year(d.year) {
     add_for_leap = 1;
   }
-  return doy + 59 + add_for_leap;
+  doy + 59 + add_for_leap
 }
 ```
 
@@ -680,7 +680,7 @@ function __pad2(n: i32): string {
   if n < 10 {
     return "0" + n.to_string();
   }
-  return n.to_string();
+  n.to_string()
 }
 
 function __pad4(n: i32): string {
@@ -693,7 +693,7 @@ function __pad4(n: i32): string {
   if n >= 0 && n < 1000 {
     return "0" + n.to_string();
   }
-  return n.to_string();
+  n.to_string()
 }
 
 function __parse_digits(s: string, start: i32, end: i32): i32 {
@@ -710,7 +710,7 @@ function __parse_digits(s: string, start: i32, end: i32): i32 {
     acc = acc * 10 + (b - 48);
     i += 1;
   }
-  return acc;
+  acc
 }
 ```
 
@@ -719,7 +719,7 @@ function __parse_digits(s: string, start: i32, end: i32): i32 {
 ```fern
 <<8 pub function (d: Date) format_iso(): string>>=
 pub function (d: Date) format_iso(): string {
-  return __pad4(d.year) + "-" + __pad2(d.month) + "-" + __pad2(d.day);
+  __pad4(d.year) + "-" + __pad2(d.month) + "-" + __pad2(d.day)
 }
 
 pub function date_parse_iso(s: string): Result[Date, TimeParseError] {
@@ -744,11 +744,11 @@ impl cmp.Display for TimeParseError {}
 
 pub function (e: TimeParseError) message(): string {
   let form = match e.form { IsoDate => "an ISO 8601 date (YYYY-MM-DD)", Rfc3339 => "an RFC 3339 timestamp", HttpDate => "an HTTP-date" };
-  return "\"" + e.text + "\" is not " + form;
+  "\"" + e.text + "\" is not " + form
 }
 
 pub function (e: TimeParseError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 function __iso_date(s: string): Option[Date] {
@@ -765,7 +765,7 @@ function __iso_date(s: string): Option[Date] {
   if y < 0 || m < 0 || d < 0 || !date.is_valid() {
     return None;
   }
-  return Some(date);
+  Some(date)
 }
 
 pub function (t: Timestamp) format_rfc3339(): string {
@@ -774,7 +774,7 @@ pub function (t: Timestamp) format_rfc3339(): string {
   if t.nsec == 0 {
     return head + "Z";
   }
-  return head + "." + __fraction(t.nsec) + "Z";
+  head + "." + __fraction(t.nsec) + "Z"
 }
 
 // The nine fractional-second digits of `ns`.
@@ -810,7 +810,7 @@ function __fraction(ns: i32): string {
       div /= 10;
     }
   }
-  return frac;
+  frac
 }
 ```
 
@@ -825,7 +825,7 @@ function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i3
   if h > 23 || mn > 59 || sc > 59 {
     return false;
   }
-  return true;
+  true
 }
 ```
 
@@ -835,7 +835,7 @@ function __rfc3339_fields_valid(y: i32, mo: i32, d: i32, h: i32, mn: i32, sc: i3
 <<10 pub function timestamp_parse_rfc3339(s: string): Result[Timestamp, TimeParseError]>>=
 pub function timestamp_parse_rfc3339(s: string): Result[Timestamp, TimeParseError] {
   let parsed: (Timestamp, i32) = timestamp_parse_rfc3339_offset(s)?;
-  return Ok(parsed.0);
+  Ok(parsed.0)
 }
 ```
 
@@ -865,7 +865,7 @@ function __weekday_short(n: i32): string {
   if n == 6 {
     return "Sat";
   }
-  return "";
+  ""
 }
 
 function __month_short(m: i32): string {
@@ -905,7 +905,7 @@ function __month_short(m: i32): string {
   if m == 12 {
     return "Dec";
   }
-  return "";
+  ""
 }
 ```
 
@@ -950,7 +950,7 @@ pub function month_name(m: i32): string {
   if m == 12 {
     return "December";
   }
-  return "";
+  ""
 }
 
 pub function (d: Date) weekday_name(): string {
@@ -973,15 +973,15 @@ pub function (d: Date) weekday_name(): string {
   if n == 5 {
     return "Friday";
   }
-  return "Saturday";
+  "Saturday"
 }
 
 pub function (t: Timestamp) format_http_date(): string {
   let dt = t.to_datetime();
   let d = dt.date;
-  return __weekday_short(d.weekday()) + ", " + __pad2(d.day) + " "
+  __weekday_short(d.weekday()) + ", " + __pad2(d.day) + " "
     + __month_short(d.month) + " " + __pad4(d.year) + " "
-    + __pad2(dt.time.hour) + ":" + __pad2(dt.time.minute) + ":" + __pad2(dt.time.second) + " GMT";
+    + __pad2(dt.time.hour) + ":" + __pad2(dt.time.minute) + ":" + __pad2(dt.time.second) + " GMT"
 }
 ```
 
@@ -1030,7 +1030,7 @@ function __month_from_short(s: string, start: i32): i32 {
   if m == "Dec" {
     return 12;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -1073,7 +1073,7 @@ function __http_date(s: string): Option[Timestamp] {
   if s.len() == 24 {
     return __asctime_date(s);
   }
-  return None;
+  None
 }
 ```
 
@@ -1086,7 +1086,7 @@ function __http_timestamp(year: i32, mo: i32, day: i32, h: i32, mn: i32, sc: i32
     return None;
   }
   let sec = days_from_civil(year as i64, mo, day) * 86400 + (h * 3600 + mn * 60 + sc) as i64;
-  return Some(Timestamp { sec: sec, nsec: 0 });
+  Some(Timestamp { sec: sec, nsec: 0 })
 }
 
 function __asctime_date(s: string): Option[Timestamp] {
@@ -1097,7 +1097,7 @@ function __asctime_date(s: string): Option[Timestamp] {
   if s[8] == 32 {
     day_from = 9;
   }
-  return __http_timestamp(__parse_digits(s, 20, 24), __month_from_short(s, 4), __parse_digits(s, day_from, 10), __parse_digits(s, 11, 13), __parse_digits(s, 14, 16), __parse_digits(s, 17, 19));
+  __http_timestamp(__parse_digits(s, 20, 24), __month_from_short(s, 4), __parse_digits(s, day_from, 10), __parse_digits(s, 11, 13), __parse_digits(s, 14, 16), __parse_digits(s, 17, 19))
 }
 
 function __rfc850_date(s: string, now: Timestamp): Option[Timestamp] {
@@ -1111,14 +1111,14 @@ function __rfc850_date(s: string, now: Timestamp): Option[Timestamp] {
   if yy < 0 {
     return None;
   }
-  return __http_timestamp(__rfc850_year(yy, now), __month_from_short(s, c + 5), __parse_digits(s, c + 2, c + 4), __parse_digits(s, c + 12, c + 14), __parse_digits(s, c + 15, c + 17), __parse_digits(s, c + 18, c + 20));
+  __http_timestamp(__rfc850_year(yy, now), __month_from_short(s, c + 5), __parse_digits(s, c + 2, c + 4), __parse_digits(s, c + 12, c + 14), __parse_digits(s, c + 15, c + 17), __parse_digits(s, c + 18, c + 20))
 }
 
 function __rfc850_punctuation(s: string, c: i32): bool {
   if s[c + 1] != 32 || s[c + 4] != 45 || s[c + 8] != 45 || s[c + 11] != 32 {
     return false;
   }
-  return s[c + 14] == 58 && s[c + 17] == 58 && s[c + 20] == 32 && s.slice_snap(c + 21, c + 24) == "GMT";
+  s[c + 14] == 58 && s[c + 17] == 58 && s[c + 20] == 32 && s.slice_snap(c + 21, c + 24) == "GMT"
 }
 
 function __rfc850_year(yy: i32, now: Timestamp): i32 {
@@ -1130,25 +1130,25 @@ function __rfc850_year(yy: i32, now: Timestamp): i32 {
   if y + 100 <= now_year + 50 {
     return y + 100;
   }
-  return y;
+  y
 }
 
 function __time_of_day_ok(h: i32, mn: i32, sc: i32): bool {
-  return h >= 0 && h <= 23 && mn >= 0 && mn <= 59 && sc >= 0 && sc <= 60;
+  h >= 0 && h <= 23 && mn >= 0 && mn <= 59 && sc >= 0 && sc <= 60
 }
 
 function __imf_fixdate(s: string): Option[Timestamp] {
   if !__imf_punctuation(s) {
     return None;
   }
-  return __http_timestamp(__parse_digits(s, 12, 16), __month_from_short(s, 8), __parse_digits(s, 5, 7), __parse_digits(s, 17, 19), __parse_digits(s, 20, 22), __parse_digits(s, 23, 25));
+  __http_timestamp(__parse_digits(s, 12, 16), __month_from_short(s, 8), __parse_digits(s, 5, 7), __parse_digits(s, 17, 19), __parse_digits(s, 20, 22), __parse_digits(s, 23, 25))
 }
 
 function __imf_punctuation(s: string): bool {
   if s[3] != 44 || s[4] != 32 || s[7] != 32 || s[11] != 32 || s[16] != 32 || s[25] != 32 {
     return false;
   }
-  return s[19] == 58 && s[22] == 58 && s.slice_snap(26, 29) == "GMT";
+  s[19] == 58 && s[22] == 58 && s.slice_snap(26, 29) == "GMT"
 }
 ```
 
@@ -1271,35 +1271,35 @@ function __rfc3339(s: string): Option[(Timestamp, i32)] {
   if sec < days_from_civil(0, 1, 1) * 86400 || sec >= days_from_civil(10000, 1, 1) * 86400 {
     return None;
   }
-  return Some((Timestamp { sec: sec, nsec: nsec }, offset_seconds));
+  Some((Timestamp { sec: sec, nsec: nsec }, offset_seconds))
 }
 
 pub function span_seconds(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: 0, weeks: 0, days: 0,
     hours: 0, minutes: 0, seconds: n, nanos: 0,
-  };
+  }
 }
 
 pub function span_minutes(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: 0, weeks: 0, days: 0,
     hours: 0, minutes: n, seconds: 0, nanos: 0,
-  };
+  }
 }
 
 pub function span_weeks(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: 0, weeks: n, days: 0,
     hours: 0, minutes: 0, seconds: 0, nanos: 0,
-  };
+  }
 }
 
 pub function span_months(n: i32): Span {
-  return Span {
+  Span {
     years: 0, months: n, weeks: 0, days: 0,
     hours: 0, minutes: 0, seconds: 0, nanos: 0,
-  };
+  }
 }
 ```
 
@@ -1308,10 +1308,10 @@ pub function span_months(n: i32): Span {
 ```fern
 <<18 pub function span_years(n: i32): Span>>=
 pub function span_years(n: i32): Span {
-  return Span {
+  Span {
     years: n, months: 0, weeks: 0, days: 0,
     hours: 0, minutes: 0, seconds: 0, nanos: 0,
-  };
+  }
 }
 
 pub function (d: Date) add_span(s: Span): Date {
@@ -1328,11 +1328,11 @@ pub function (d: Date) add_span(s: Span): Date {
   if total_days == 0 {
     return anchor;
   }
-  return anchor.add_days(total_days);
+  anchor.add_days(total_days)
 }
 
 pub function (d: Date) days_until(other: Date): Span {
-  return span_days(other.days_since(d));
+  span_days(other.days_since(d))
 }
 ```
 
@@ -1345,7 +1345,7 @@ function __rel_unit(n: i64, unit: string): string {
   if n != 1 as i64 {
     s += "s";
   }
-  return s;
+  s
 }
 
 function __rel_phrase(secs: i64): string {
@@ -1368,7 +1368,7 @@ function __rel_phrase(secs: i64): string {
     return __rel_unit(days / (30 as i64), "month");
   }
   let years = days / (365 as i64);
-  return __rel_unit(years, "year");
+  __rel_unit(years, "year")
 }
 ```
 
@@ -1389,6 +1389,6 @@ pub function (t: Timestamp) relative_to(now: Timestamp): string {
   if raw < 0 as i64 {
     return phrase + " ago";
   }
-  return "in " + phrase;
+  "in " + phrase
 }
 ```

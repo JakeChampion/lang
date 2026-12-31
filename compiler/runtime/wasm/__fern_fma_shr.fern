@@ -10,5 +10,5 @@ function __fern_fma_shr(hi: u64, lo: u64, d: i32): u64 {
     let k = d as u64;
     return hi << 64 as u64 - k | lo >> k | __fern_fma_bit(lo << 64 as u64 - k != 0 as u64);
   }
-  return __fern_fma_bit((hi | lo) != 0 as u64);
+  __fern_fma_bit((hi | lo) != 0 as u64)
 }

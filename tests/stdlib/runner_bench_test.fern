@@ -27,5 +27,5 @@ function main(): i32 {
 
   r = r.bench_max("tiny loop under 1s budget", 20, workload_tiny, time.duration_seconds(1));
 
-  return r.finish();
+  r.finish()
 }

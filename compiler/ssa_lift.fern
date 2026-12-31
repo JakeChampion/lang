@@ -13,14 +13,14 @@ function splice(insts: ssa.SInst[], more: ssa.SInst[]): ssa.SInst[] {
   for x in more {
     insts = insts.append(x);
   }
-  return insts;
+  insts
 }
 
 function put_at(own xs: i32[], d: i32, v: i32): i32[] {
   if d < xs.len() {
     return xs.with(d, v);
   }
-  return xs.append(v);
+  xs.append(v)
 }
 
 function scope_edges(link: i32[], last: i32): i32[] {
@@ -37,20 +37,20 @@ function scope_edges(link: i32[], last: i32): i32[] {
     out = out.with(n, e);
     e = link[e];
   }
-  return out;
+  out
 }
 
 function put_at_s(own xs: string[], d: i32, v: string): string[] {
   if d < xs.len() {
     return xs.with(d, v);
   }
-  return xs.append(v);
+  xs.append(v)
 }
 
 struct LiftVals { nvals: i32, stack: i32[], insts: ssa.SInst[], ok: bool }
 
 function bin_sym(k: string): string {
-  return match k {
+  match k {
     "add" => "+",
     "sub" => "-",
     "mul" => "*",
@@ -77,11 +77,11 @@ function bin_sym(k: string): string {
     "mulhi_u" => "*hi",
     "mulhi_s" => "*hs",
     _ => "",
-  };
+  }
 }
 
 function fbin_sym(k: string): string {
-  return match k {
+  match k {
     "fadd" => "+",
     "fsub" => "-",
     "fmul" => "*",
@@ -93,25 +93,25 @@ function fbin_sym(k: string): string {
     "fgt" => ">",
     "fge" => ">=",
     _ => "",
-  };
+  }
 }
 
 pub function admits(kt: KindTable, op: ir.Op): bool {
-  return op.kind_tag >= 0 && op.kind_tag < kt.classes.len() && (kt.classes[op.kind_tag] & 1) != 0 || flat_arm_op(op);
+  op.kind_tag >= 0 && op.kind_tag < kt.classes.len() && (kt.classes[op.kind_tag] & 1) != 0 || flat_arm_op(op)
 }
 
 function flat_name(k: string, op: ir.Op): string {
   if k == "scale_f64" && op.i32_imm == 1 {
     return "scale_f64_in_place";
   }
-  return k;
+  k
 }
 
 function flat_arm_op(op: ir.Op): bool {
   if op.kind_tag == ir.K_DYN_DISPATCH {
     return false;
   }
-  return ir.op_pops(op) >= 0 && ir.op_pushes(op) == 1;
+  ir.op_pops(op) >= 0 && ir.op_pushes(op) == 1
 }
 
 pub struct KindTable { names: string[], classes: i32[], argc: i32[], host: bool[], pops: i32[] }
@@ -154,7 +154,7 @@ pub function kind_table(): KindTable {
     argc = argc.append(n);
     host = host.append(h);
   }
-  return KindTable { names: names, classes: classes, argc: argc, host: host, pops: ir.pops_by_kind() };
+  KindTable { names: names, classes: classes, argc: argc, host: host, pops: ir.pops_by_kind() }
 }
 
 struct KindFacts { ix: util.NameIndex, bits: i32[], argc: i32[], host: bool[] }
@@ -217,7 +217,7 @@ function kind_facts(): KindFacts {
     }
   }
   f = listed(f, f64_ops, 4, 0, false);
-  return listed(f, ir.lane_kind_names(), 16, 0, false);
+  listed(f, ir.lane_kind_names(), 16, 0, false)
 }
 
 function listed(own f: KindFacts, names: string[], bit: i32, argc: i32, host: bool): KindFacts {
@@ -233,11 +233,11 @@ function listed(own f: KindFacts, names: string[], bit: i32, argc: i32, host: bo
       f = KindFacts { ...f, bits: f.bits.with(at, f.bits[at] | bit), argc: f.argc.with(at, a), host: f.host.with(at, f.host[at] || host) };
     }
   }
-  return f;
+  f
 }
 
 pub function lift_from_ir_prod(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool): Result[Lifted, string] {
-  return lift_impl(kt, name, nparams, nslots, ops, track_slots);
+  lift_impl(kt, name, nparams, nslots, ops, track_slots)
 }
 
 // The lift with the type of each parameter that is a lane value or an f32.
@@ -257,7 +257,7 @@ pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: 
     insts = insts.append(ins);
   }
   let blocks = l.func.blocks.with(0, ssa.SBlock { ...entry, insts: insts });
-  return Ok(Lifted { ...l, func: ssa.SFunc { ...l.func, blocks: blocks } });
+  Ok(Lifted { ...l, func: ssa.SFunc { ...l.func, blocks: blocks } })
 }
 
 function lift_lane_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
@@ -294,7 +294,7 @@ function lift_lane_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: s
   if !ir.lane_writes(op.kind_tag) {
     stack = stack.append(v);
   }
-  return LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true }
 }
 
 function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
@@ -329,7 +329,7 @@ function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: 
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UNARY, result: v, args: args, imm: flag, str: what, counted: false });
   }
   stack = stack.append(v);
-  return LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true }
 }
 
 // A device op is a host call named dev_ and its kind, so no pass removes, merges
@@ -342,7 +342,7 @@ function lift_device(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   if op.str != "" {
     name = name + ":" + op.str;
   }
-  return lift_pop_push(lv, ir.op_pops(op), 50, 0, name);
+  lift_pop_push(lv, ir.op_pops(op), 50, 0, name)
 }
 
 function lift_prod_host(k: string, op: ir.Op, lv: LiftVals): LiftVals {
@@ -439,7 +439,7 @@ function lift_prod_host(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   if k == "raw_addr" {
     return lift_binary(lv, 64, ir.K_ADD);
   }
-  return lift_pop_push(lv, 0, 49, counted_bit(op), k);
+  lift_pop_push(lv, 0, 49, counted_bit(op), k)
 }
 
 // The unary of a load that the lift makes one: load_i32, and the 16-bit load as load_u16.
@@ -447,14 +447,14 @@ function unary_load_name(k: string, op: ir.Op): string {
   if k == "load" && op.width == 16 {
     return "load_u16";
   }
-  return if k == "load_i32" { k } else { "" };
+  if k == "load_i32" { k } else { "" }
 }
 
 function counted_bit(op: ir.Op): i32 {
   if ir.is_counted(op) {
     return 2;
   }
-  return 0;
+  0
 }
 
 function packed_suffix(op: ir.Op): string {
@@ -469,7 +469,7 @@ function packed_suffix(op: ir.Op): string {
   if t == ir.K_ARR_PUSH || t == ir.K_ARR_PUSH_OWNED || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT || t == ir.K_ARR_SLICE {
     return ir.shift_suffix(ir.elem_shift(op));
   }
-  return "";
+  ""
 }
 
 // The element of an access: "u8" for a byte, "i16" or "u16" for 2 bytes and
@@ -491,7 +491,7 @@ function packed_mark(op: ir.Op): string {
   if ir.is_compact(op) {
     return "i32";
   }
-  return "";
+  ""
 }
 
 // The load that `lv` ends with gives its result a count when `op` is counted.
@@ -500,7 +500,7 @@ function lift_load(lv: LiftVals, op: ir.Op): LiftVals {
     return lv;
   }
   let last = lv.insts.len() - 1;
-  return LiftVals { ...lv, insts: lv.insts.with(last, ssa.SInst { ...lv.insts[last], counted: true }) };
+  LiftVals { ...lv, insts: lv.insts.with(last, ssa.SInst { ...lv.insts[last], counted: true }) }
 }
 
 function mark_packed(lv: LiftVals, op: ir.Op): LiftVals {
@@ -508,21 +508,21 @@ function mark_packed(lv: LiftVals, op: ir.Op): LiftVals {
     return lv;
   }
   let last = lv.insts.len() - 1;
-  return LiftVals { ...lv, insts: lv.insts.with(last, ssa.SInst { ...lv.insts[last], str: packed_mark(op) }) };
+  LiftVals { ...lv, insts: lv.insts.with(last, ssa.SInst { ...lv.insts[last], str: packed_mark(op) }) }
 }
 
 function unique_push(k: string, op: ir.Op): i32 {
   if k.starts_with("arr_push_owned") && op.i32_imm == 1 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function prod_call_kind(k: string): i32 {
   if k == "alloc" || k == "alloc_u8" || k == "alloc_uninit" || k == "raw_alloc" || k.starts_with("arr_push") {
     return 50;
   }
-  return 49;
+  49
 }
 
 function ld_off(k: string, op: ir.Op): i32 {
@@ -535,12 +535,12 @@ function ld_off(k: string, op: ir.Op): i32 {
   if k == "str_len" || k == "opt_payload" {
     return 8;
   }
-  return -1;
+  -1
 }
 
 // -1 for a slot whose offset does not fit in an i32.
 function slot_offset(slot: i32): i32 {
-  return if slot < 0 || slot > 2147483647 / 8 { -1 } else { slot * 8 };
+  if slot < 0 || slot > 2147483647 / 8 { -1 } else { slot * 8 }
 }
 
 function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
@@ -612,7 +612,7 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   if let Some(made) = lift_prod_make(k, op, lv) {
     return made;
   }
-  return lift_prod_read(k, op, lv);
+  lift_prod_read(k, op, lv)
 }
 
 function lift_call_indirect_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -635,18 +635,18 @@ function lift_call_indirect_prod(op: ir.Op, lv: LiftVals): LiftVals {
     units = util.i32_to_string(ir.call_units(op));
   }
   let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL_IND, result: v, args: args, imm: op.i64_imm as i32, str: units, counted: false });
-  return LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true };
+  LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true }
 }
 
 function lift_prod_store(k: string, op: ir.Op, lv: LiftVals): LiftVals {
-  return match k {
+  match k {
     "struct_set" => lift_store(lv, 41, op.i32_imm * 8),
     "tuple_set" => lift_store(lv, 41, op.i32_imm * 8),
     "opt_set_payload" => lift_store(lv, 41, 8),
     "arr_set" => mark_packed(lift_store(lv, 43, op.i32_imm), op),
     "raw_store_ptr" => lift_store_keep(lv, 53),
     _ => lift_store_keep(lv, 55),
-  };
+  }
 }
 
 // A record and a tuple use the first word of the block, which is the length
@@ -672,14 +672,14 @@ function lift_prod_make(k: string, op: ir.Op, lv: LiftVals): Option[LiftVals] {
   if k == "opt_make" {
     return Some(lift_opt_make_prod(op.i32_imm, lv));
   }
-  return None;
+  None
 }
 
 function view_in_frame(op: ir.Op): i32 {
   if op.i32_imm > 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function lift_store_keep(lv: LiftVals, kind: i32): LiftVals {
@@ -691,7 +691,7 @@ function lift_store_keep(lv: LiftVals, kind: i32): LiftVals {
   if !stored.ok {
     return stored;
   }
-  return LiftVals { ...stored, stack: stored.stack.append(val) };
+  LiftVals { ...stored, stack: stored.stack.append(val) }
 }
 
 function lift_prod_read(k: string, op: ir.Op, lv: LiftVals): LiftVals {
@@ -703,7 +703,7 @@ function lift_prod_read(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   if k == "struct_get" || k == "tuple_get" {
     return LiftVals { ...lv, ok: false };
   }
-  return match k {
+  match k {
     "raw_load_ptr" => lift_pop_push(lv, 2, 52, 0, ""),
     "raw_load8" => lift_pop_push(lv, 2, 54, 0, ""),
     "arr_get" => lift_load(lift_pop_push(lv, 2, 42, op.i32_imm, packed_mark(op)), op),
@@ -711,15 +711,15 @@ function lift_prod_read(k: string, op: ir.Op, lv: LiftVals): LiftVals {
     "const_func" => lift_pop_push(lv, 0, 45, op.i32_imm, op.str),
     "const_struct" => lift_pop_push(lv, 0, 57, 0, op.str),
     _ => lift_pop_push(lv, 0, 47, 0, op.str),
-  };
+  }
 }
 
 function lift_pop_push(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: string): LiftVals {
-  return lift_pop_push_kind(lv, npop, kind, imm, str, 0);
+  lift_pop_push_kind(lv, npop, kind, imm, str, 0)
 }
 
 function lift_binary(lv: LiftVals, imm: i32, kind: i32): LiftVals {
-  return lift_pop_push_kind(lv, 2, ssa.BINARY, imm, "", kind);
+  lift_pop_push_kind(lv, 2, ssa.BINARY, imm, "", kind)
 }
 
 function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: string, ir_kind: i32): LiftVals {
@@ -736,7 +736,7 @@ function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: s
   stack = stack.truncate(stack.len() - npop);
   let v = lv.nvals;
   let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir_kind, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false });
-  return LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true };
+  LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true }
 }
 
 function lift_line(op: ir.Op, lv: LiftVals): LiftVals {
@@ -744,7 +744,7 @@ function lift_line(op: ir.Op, lv: LiftVals): LiftVals {
   if !pushed.ok {
     return pushed;
   }
-  return LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) };
+  LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) }
 }
 
 function lift_store(lv: LiftVals, kind: i32, imm: i32): LiftVals {
@@ -756,12 +756,12 @@ function lift_store(lv: LiftVals, kind: i32, imm: i32): LiftVals {
   if !pushed.ok {
     return pushed;
   }
-  return LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) };
+  LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) }
 }
 
 // The number of words of a record of `fields` fields.
 function box_words(fields: i32): i32 {
-  return if fields > 0 { fields } else { 1 };
+  if fields > 0 { fields } else { 1 }
 }
 
 function lift_struct_set_shape_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -780,7 +780,7 @@ function lift_struct_set_shape_prod(op: ir.Op, lv: LiftVals): LiftVals {
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: v + 1, args: [box, tag], imm: 0, str: "", counted: false });
     return LiftVals { nvals: v + 2, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true };
   }
-  return LiftVals { nvals: v + 1, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true };
+  LiftVals { nvals: v + 1, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true }
 }
 
 function lift_variant_is_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -794,7 +794,7 @@ function lift_variant_is_prod(op: ir.Op, lv: LiftVals): LiftVals {
     return tag;
   }
   let shape = lift_pop_push(tag, 0, 46, 0, op.str);
-  return lift_binary(shape, 0, ir.K_EQ);
+  lift_binary(shape, 0, ir.K_EQ)
 }
 
 function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -802,7 +802,7 @@ function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
   if !tag.ok {
     return tag;
   }
-  return lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U);
+  lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U)
 }
 
 // Each emitter verifies that the first shape has the index that the op holds.
@@ -812,11 +812,11 @@ function lift_variant_index_prod(op: ir.Op, lv: LiftVals): LiftVals {
     return tag;
   }
   let place = lift_binary(lift_pop_push(tag, 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
-  return lift_binary(lift_pop_push(place, 0, ssa.CONST_INT, ir.tag_place(op.i32_imm), ""), 0, ir.K_SUB);
+  lift_binary(lift_pop_push(place, 0, ssa.CONST_INT, ir.tag_place(op.i32_imm), ""), 0, ir.K_SUB)
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {
-  return lift_block_make(cap, n, first, shape, "", lv);
+  lift_block_make(cap, n, first, shape, "", lv)
 }
 
 // kind is "box" for a record or a tuple, which keeps no array capacity, and
@@ -852,7 +852,7 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, elems[i]], imm: first + i * 8, str: "", counted: false });
     nvals += 1;
   }
-  return LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
 }
 
 function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVals {
@@ -877,7 +877,7 @@ function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVa
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, elems[i]], imm: 8 + i * size, str: mark, counted: false });
     nvals += 1;
   }
-  return LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
 }
 
 function lift_empty_arr(lv: LiftVals): LiftVals {
@@ -886,7 +886,7 @@ function lift_empty_arr(lv: LiftVals): LiftVals {
   let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: 4, str: "", counted: false });
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false });
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: zero + 1, args: [box, zero], imm: 0, str: "", counted: false });
-  return LiftVals { nvals: zero + 2, stack: lv.stack.append(box), insts: insts, ok: true };
+  LiftVals { nvals: zero + 2, stack: lv.stack.append(box), insts: insts, ok: true }
 }
 
 function lift_opt_make_prod(tag: i32, lv: LiftVals): LiftVals {
@@ -907,7 +907,7 @@ function lift_opt_make_prod(tag: i32, lv: LiftVals): LiftVals {
   nvals += 1;
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, payload], imm: 8, str: "", counted: false });
   nvals += 1;
-  return LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
 }
 
 function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bool): LiftVals {
@@ -934,14 +934,14 @@ function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cu
   nvals += 1;
   cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UNARY, result: v, args: [a], imm: flag, str: what, counted: false });
   stack = stack.append(v);
-  return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok };
+  LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok }
 }
 
 function register_width(width: i32): i32 {
   if width == ir.width_ptr() {
     return 64;
   }
-  return width;
+  width
 }
 
 function lift_const_text_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
@@ -957,14 +957,14 @@ function lift_const_text_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cu
   }
   cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_I64, result: v, args: [], imm: width, str: text, counted: false });
   stack = stack.append(v);
-  return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: true };
+  LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: true }
 }
 
 function tracked(xs: i32[], on: bool, x: i32): i32[] {
   if !on {
     return xs;
   }
-  return xs.append(x);
+  xs.append(x)
 }
 
 function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool): Result[Lifted, string] {
@@ -1884,14 +1884,14 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     return Err(bail);
   }
   let f = ssa.SFunc { name: name, nparams: nparams, nvals: nvals, blocks: blocks, entry: 0, takes_env: false };
-  return Ok(Lifted { func: f, seen_vals: seen_vals, seen_slots: seen_slots, source_returns: source_returns, source_values: source_values });
+  Ok(Lifted { func: f, seen_vals: seen_vals, seen_slots: seen_slots, source_returns: source_returns, source_values: source_values })
 }
 
 function edge_end(edge_from: i32[], e: i32, total: i32): i32 {
   if e + 1 < edge_from.len() {
     return edge_from[e + 1];
   }
-  return total;
+  total
 }
 
 function last_reads(ops: ir.Op[], nslots: i32, t_load: i32, t_dyn: i32): i32[] {
@@ -1910,14 +1910,14 @@ function last_reads(ops: ir.Op[], nslots: i32, t_load: i32, t_dyn: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function read_horizon(outer_loop: i32, opened: i32[], t2: i32, at: i32): i32 {
   if outer_loop >= 0 && outer_loop < t2 {
     return opened[outer_loop];
   }
-  return at;
+  at
 }
 
 function loop_writes(ops: ir.Op[], at: i32, nslots: i32, tags: i32[]): i32[] {
@@ -1960,7 +1960,7 @@ function loop_writes(ops: ir.Op[], at: i32, nslots: i32, tags: i32[]): i32[] {
       out = out.append(lo + s);
     }
   }
-  return out;
+  out
 }
 
 // The task's mode is word 6 of __fern_task_state, so the check is one load,
@@ -1970,7 +1970,7 @@ function lift_task_mode(nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bo
   let insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SYM_ADDR, result: nvals, args: none, imm: 0, str: "__fern_task_state", counted: false });
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: nvals + 1, args: none, imm: 6, str: "", counted: false });
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_IDX, result: nvals + 2, args: [nvals, nvals + 1], imm: 0, str: "task_mode", counted: false });
-  return LiftVals { nvals: nvals + 3, stack: stack.append(nvals + 2), insts: insts, ok: ok };
+  LiftVals { nvals: nvals + 3, stack: stack.append(nvals + 2), insts: insts, ok: ok }
 }
 
 struct LoopFall { falls: bool, tail: i32, cont: i32, next_blk: i32 }
@@ -1979,14 +1979,14 @@ function loop_fall(dead: bool, term: ssa.STerm, id: i32, next_blk: i32): LoopFal
   if dead || term.kind_tag != ssa.NoTerm {
     return LoopFall { falls: false, tail: id, cont: -1, next_blk: next_blk };
   }
-  return LoopFall { falls: true, tail: id, cont: next_blk, next_blk: next_blk + 1 };
+  LoopFall { falls: true, tail: id, cont: next_blk, next_blk: next_blk + 1 }
 }
 
 function loop_tail_appended(blocks: ssa.SBlock[], dead: bool, id: i32, insts: ssa.SInst[], term: ssa.STerm, preds: i32[]): ssa.SBlock[] {
   if dead || term.kind_tag == ssa.NoTerm {
     return blocks;
   }
-  return blocks.append(ssa.SBlock { id: id, insts: insts, term: term, preds: preds });
+  blocks.append(ssa.SBlock { id: id, insts: insts, term: term, preds: preds })
 }
 
 function lift_call_direct(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bool): LiftVals {
@@ -2010,7 +2010,7 @@ function lift_call_direct(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SI
     stack = stack.append(pv);
   }
 
-  return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok };
+  LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok }
 }
 
 // The mark of a call that `ssa.inline_release` reads.
@@ -2047,23 +2047,23 @@ function call_mark(op: ir.Op): i32 {
   if ir.is_box_release(op) {
     return BOX_RELEASE;
   }
-  return 0;
+  0
 }
 
 function STerm_ret(value: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] }
 }
 
 function STerm_br(target: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function STerm_brif(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] }
 }
 
 function STerm_none(): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function located_values(own values: i64[], begin: i32, end: i32, pos: i64): i64[] {
@@ -2073,5 +2073,5 @@ function located_values(own values: i64[], begin: i32, end: i32, pos: i64): i64[
   while values.len() < end {
     values = values.append(pos);
   }
-  return values;
+  values
 }

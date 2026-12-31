@@ -9,67 +9,67 @@ import "./lib/blocks";
 import "./lib/canon";
 
 function opt_all(): i32 {
-  return 1;
+  1
 }
 
 function opt_block_size(): i32 {
-  return 2;
+  2
 }
 
 function opt_human(): i32 {
-  return 3;
+  3
 }
 
 function opt_si(): i32 {
-  return 4;
+  4
 }
 
 function opt_inodes(): i32 {
-  return 5;
+  5
 }
 
 function opt_kilo(): i32 {
-  return 6;
+  6
 }
 
 function opt_local(): i32 {
-  return 7;
+  7
 }
 
 function opt_no_sync(): i32 {
-  return 8;
+  8
 }
 
 function opt_output(): i32 {
-  return 9;
+  9
 }
 
 function opt_portability(): i32 {
-  return 10;
+  10
 }
 
 function opt_sync(): i32 {
-  return 11;
+  11
 }
 
 function opt_total(): i32 {
-  return 12;
+  12
 }
 
 function opt_type(): i32 {
-  return 13;
+  13
 }
 
 function opt_print_type(): i32 {
-  return 14;
+  14
 }
 
 function opt_exclude_type(): i32 {
-  return 15;
+  15
 }
 
 function opt_verbose(): i32 {
-  return 16;
+  16
 }
 
 function declare_options(): gnu.Opt[] {
@@ -90,7 +90,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("T", "print-type", opt_print_type()));
   opts = opts.append(gnu.valued("x", "exclude-type", opt_exclude_type()));
   opts = opts.append(gnu.flag("v", "", opt_verbose()));
-  return opts;
+  opts
 }
 
 function help_text(): string {
@@ -119,59 +119,59 @@ function help_text(): string {
   out += "FIELD_LIST is a comma-separated list of columns to be included.  Valid\n";
   out += "field names are: 'source', 'fstype', 'itotal', 'iused', 'iavail', 'ipcent',\n";
   out += "'size', 'used', 'avail', 'pcent', 'file' and 'target'.\n";
-  return out;
+  out
 }
 
 function fld_source(): i32 {
-  return 0;
+  0
 }
 
 function fld_fstype(): i32 {
-  return 1;
+  1
 }
 
 function fld_itotal(): i32 {
-  return 2;
+  2
 }
 
 function fld_iused(): i32 {
-  return 3;
+  3
 }
 
 function fld_iavail(): i32 {
-  return 4;
+  4
 }
 
 function fld_ipcent(): i32 {
-  return 5;
+  5
 }
 
 function fld_size(): i32 {
-  return 6;
+  6
 }
 
 function fld_used(): i32 {
-  return 7;
+  7
 }
 
 function fld_avail(): i32 {
-  return 8;
+  8
 }
 
 function fld_pcent(): i32 {
-  return 9;
+  9
 }
 
 function fld_file(): i32 {
-  return 10;
+  10
 }
 
 function fld_target(): i32 {
-  return 11;
+  11
 }
 
 function field_names(): string[] {
-  return ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "size", "used", "avail", "pcent", "file", "target"];
+  ["source", "fstype", "itotal", "iused", "iavail", "ipcent", "size", "used", "avail", "pcent", "file", "target"]
 }
 
 function field_min(f: i32): i32 {
@@ -184,11 +184,11 @@ function field_min(f: i32): i32 {
   if f == fld_fstype() || f == fld_file() || f == fld_target() {
     return 4;
   }
-  return 5;
+  5
 }
 
 function field_left(f: i32): bool {
-  return f == fld_source() || f == fld_fstype() || f == fld_file() || f == fld_target();
+  f == fld_source() || f == fld_fstype() || f == fld_file() || f == fld_target()
 }
 
 function read_mounts(): MountEntry[] {
@@ -205,7 +205,7 @@ function read_mounts(): MountEntry[] {
 }
 
 function dummy_type(kind: string): bool {
-  return kind == "proc" || kind == "sysfs" || kind == "devtmpfs" || kind == "devpts" || kind == "squashfs";
+  kind == "proc" || kind == "sysfs" || kind == "devtmpfs" || kind == "devpts" || kind == "squashfs"
 }
 
 function remote_mount(m: MountEntry): bool {
@@ -219,7 +219,7 @@ function remote_mount(m: MountEntry): bool {
   if m.source.len() > 1 && m.source[0] as i32 == 47 && m.source[1] as i32 == 47 {
     return m.fstype == "smbfs" || m.fstype == "smb3" || m.fstype == "cifs";
   }
-  return false;
+  false
 }
 
 struct Usage { ok: bool, bsize: u64, blocks: u64, bfree: u64, bavail: u64, files: u64, ffree: u64 }
@@ -227,11 +227,11 @@ struct Usage { ok: bool, bsize: u64, blocks: u64, bfree: u64, bavail: u64, files
 struct Row { dev: string, dir: string, kind: string, file: string, u: Usage, total: bool }
 
 function no_usage(): Usage {
-  return Usage { ok: false, bsize: 1 as u64, blocks: 0 as u64, bfree: 0 as u64, bavail: 0 as u64, files: 0 as u64, ffree: 0 as u64 };
+  Usage { ok: false, bsize: 1 as u64, blocks: 0 as u64, bfree: 0 as u64, bavail: 0 as u64, files: 0 as u64, ffree: 0 as u64 }
 }
 
 function usage_of(fs: FsStat): Usage {
-  return Usage { ok: true, bsize: fs.block_size as u64, blocks: fs.blocks as u64, bfree: fs.blocks_free as u64, bavail: fs.blocks_avail as u64, files: fs.files as u64, ffree: fs.files_free as u64 };
+  Usage { ok: true, bsize: fs.block_size as u64, blocks: fs.blocks as u64, bfree: fs.blocks_free as u64, bavail: fs.blocks_avail as u64, files: fs.files as u64, ffree: fs.files_free as u64 }
 }
 
 struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, size_locale: blocks.SizeLocale, label: string, inodes: bool, posix: bool, print_type: bool, all: bool, local: bool, total: bool, output: bool, fields: i32[], include: string[], exclude: string[] }
@@ -243,7 +243,7 @@ function block_label(size: u64, base: u64, with_b: bool, bare: bool): string {
   if exact_power(size, 1024 as u64) > exact_power(size, 1000 as u64) {
     return blocks.human(size, 1024 as u64, false);
   }
-  return blocks.human(size, 1000 as u64, false) + "B";
+  blocks.human(size, 1000 as u64, false) + "B"
 }
 
 function exact_power(n: u64, base: u64): i32 {
@@ -256,7 +256,7 @@ function exact_power(n: u64, base: u64): i32 {
     }
     d *= base;
   }
-  return e;
+  e
 }
 
 function rescale(n: u64, from: u64, to: u64): u64 {
@@ -279,21 +279,21 @@ function rescale(n: u64, from: u64, to: u64): u64 {
   if p % to != 0 as u64 {
     r = r + 1 as u64;
   }
-  return r;
+  r
 }
 
 function show_blocks(c: Conf, n: u64, bsize: u64): string {
   if c.human > 0 as u64 {
     return locale.grouped(blocks.human(n * bsize, c.human, true, c.size_locale.numeric.point), c.size_locale.numeric).0;
   }
-  return locale.grouped(rescale(n, bsize, c.block_size).to_string() + c.suffix, c.size_locale.numeric).0;
+  locale.grouped(rescale(n, bsize, c.block_size).to_string() + c.suffix, c.size_locale.numeric).0
 }
 
 function show_inodes(c: Conf, n: u64): string {
   if c.human > 0 as u64 {
     return locale.grouped(blocks.human(n, c.human, true, c.size_locale.numeric.point), c.size_locale.numeric).0;
   }
-  return locale.grouped(n.to_string() + c.isuffix, c.size_locale.numeric).0;
+  locale.grouped(n.to_string() + c.isuffix, c.size_locale.numeric).0
 }
 
 function percent(used: u64, avail: u64): string {
@@ -305,7 +305,7 @@ function percent(used: u64, avail: u64): string {
   if used * (100 as u64) % total != 0 as u64 {
     q = q + 1 as u64;
   }
-  return q.to_string() + "%";
+  q.to_string() + "%"
 }
 
 function header_of(c: Conf, f: i32): string {
@@ -354,7 +354,7 @@ function header_of(c: Conf, f: i32): string {
   if f == fld_file() {
     return "File";
   }
-  return "Mounted on";
+  "Mounted on"
 }
 
 function cell_of(c: Conf, r: Row, f: i32): string {
@@ -413,7 +413,7 @@ function cell_of(c: Conf, r: Row, f: i32): string {
   if f == fld_avail() {
     return show_blocks(c, r.u.bavail, r.u.bsize);
   }
-  return percent(r.u.blocks - r.u.bfree, r.u.bavail);
+  percent(r.u.blocks - r.u.bfree, r.u.bavail)
 }
 
 function spaces(n: i32): string {
@@ -423,7 +423,7 @@ function spaces(n: i32): string {
     bs = bs.append(32 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(bs) };
+  unsafe { string_from_bytes_unchecked(bs) }
 }
 
 function grand_total(rows: Row[]): Row {
@@ -443,7 +443,7 @@ function grand_total(rows: Row[]): Row {
     }
     i += 1;
   }
-  return Row { dev: "total", dir: "-", kind: "-", file: "-", u: Usage { ok: true, bsize: 1 as u64, blocks: blk, bfree: free, bavail: avail, files: files, ffree: ffree }, total: true };
+  Row { dev: "total", dir: "-", kind: "-", file: "-", u: Usage { ok: true, bsize: 1 as u64, blocks: blk, bfree: free, bavail: avail, files: files, ffree: ffree }, total: true }
 }
 
 function print_table(c: Conf, rows: Row[]): () {
@@ -514,7 +514,7 @@ function has_field(fields: i32[], f: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function type_listed(names: string[], kind: string): bool {
@@ -525,7 +525,7 @@ function type_listed(names: string[], kind: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function selected(c: Conf, m: MountEntry): bool {
@@ -538,23 +538,23 @@ function selected(c: Conf, m: MountEntry): bool {
   if type_listed(c.exclude, m.fstype) {
     return false;
   }
-  return true;
+  true
 }
 
 function state_kept(): i32 {
-  return 0;
+  0
 }
 
 function state_duplicate(): i32 {
-  return 1;
+  1
 }
 
 function state_alias(): i32 {
-  return 2;
+  2
 }
 
 function state_dropped(): i32 {
-  return 3;
+  3
 }
 
 function list_all(c: Conf): Row[] {
@@ -646,7 +646,7 @@ function list_all(c: Conf): Row[] {
     }
     rows = rows.append(Row { dev: mt.source, dir: mt.target, kind: mt.fstype, file: "", u: u, total: false });
   }
-  return rows;
+  rows
 }
 
 function under(dir: string, path: string): bool {
@@ -663,7 +663,7 @@ function under(dir: string, path: string): bool {
     }
     i += 1;
   }
-  return path.len() == dir.len() || path[dir.len()] as i32 == 47;
+  path.len() == dir.len() || path[dir.len()] as i32 == 47
 }
 
 function drop_trailing_slashes(s: string): string {
@@ -671,18 +671,18 @@ function drop_trailing_slashes(s: string): string {
   while n > 1 && s[n - 1] as i32 == 47 {
     n -= 1;
   }
-  return slice_unchecked(s, 0, n) + "";
+  slice_unchecked(s, 0, n) + ""
 }
 
 function operand_pseudo(kind: string): bool {
-  return kind == "autofs" || kind == "proc" || kind == "subfs"
+  kind == "autofs" || kind == "proc" || kind == "subfs"
     || kind == "debugfs" || kind == "devpts" || kind == "fusectl"
     || kind == "fuse.portal" || kind == "mqueue" || kind == "rpc_pipefs"
-    || kind == "sysfs" || kind == "devfs" || kind == "kernfs" || kind == "none";
+    || kind == "sysfs" || kind == "devfs" || kind == "kernfs" || kind == "none"
 }
 
 function prefer_operand_mount(mounts: MountEntry[], best: i32, m: MountEntry): bool {
-  return best < 0 || operand_pseudo(mounts[best].fstype) || !operand_pseudo(m.fstype);
+  best < 0 || operand_pseudo(mounts[best].fstype) || !operand_pseudo(m.fstype)
 }
 
 function mount_has_device(m: MountEntry, devno: i64): bool {
@@ -733,7 +733,7 @@ function find_mount(mounts: MountEntry[], path: string, is_block: bool, devno: i
     }
     j += 1;
   }
-  return best;
+  best
 }
 
 function resolve(name: string): string {
@@ -743,11 +743,11 @@ function resolve(name: string): string {
     },
     Err(_) => {}
   }
-  return drop_trailing_slashes(name);
+  drop_trailing_slashes(name)
 }
 
 function is_block_device(mode: u32): bool {
-  return (mode & 61440 as u32) == 24576 as u32;
+  (mode & 61440 as u32) == 24576 as u32
 }
 
 function list_operands(c: Conf, names: string[]): (Row[], bool) {
@@ -806,7 +806,7 @@ function list_operands(c: Conf, names: string[]): (Row[], bool) {
     }
     rows = rows.append(Row { dev: m.source, dir: m.target, kind: m.fstype, file: name, u: u, total: false });
   }
-  return (rows, failed);
+  (rows, failed)
 }
 
 function parse_fields(have: i32[], spec: string): i32[] {
@@ -837,7 +837,7 @@ function parse_fields(have: i32[], spec: string): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function default_fields(c: Conf): i32[] {
@@ -856,11 +856,11 @@ function default_fields(c: Conf): i32[] {
     out = out.append(fld_avail());
     out = out.append(fld_pcent());
   }
-  return out.append(fld_target());
+  out.append(fld_target())
 }
 
 function all_fields(): i32[] {
-  return [fld_source(), fld_fstype(), fld_itotal(), fld_iused(), fld_iavail(), fld_ipcent(), fld_size(), fld_used(), fld_avail(), fld_pcent(), fld_file(), fld_target()];
+  [fld_source(), fld_fstype(), fld_itotal(), fld_iused(), fld_iavail(), fld_ipcent(), fld_size(), fld_used(), fld_avail(), fld_pcent(), fld_file(), fld_target()]
 }
 
 pub function main(): i32 {
@@ -1002,5 +1002,5 @@ pub function main(): i32 {
   if failed {
     return 1;
   }
-  return 0;
+  0
 }

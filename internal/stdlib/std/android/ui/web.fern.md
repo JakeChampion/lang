@@ -130,7 +130,7 @@ function joined(a: u8[], from: i32, to: i32, b: u8[]): u8[] {
   buf_push_bytes_range(out, b, 0, b.len());
   let bytes = buf_take_bytes(out);
   buf_free(out);
-  return bytes;
+  bytes
 }
 ```
 
@@ -158,7 +158,7 @@ function with_line(dev: Device, line: string): Option[Device] {
     }
     return Some(dev);
   }
-  return None;
+  None
 }
 
 // The weights of the faces for italic text.
@@ -180,11 +180,11 @@ function loaded(files: u8[][]): text.Fonts {
       italics = italics.append(file.map((f: fonts.Found): (fonts.Found, bool) => (f, false)));
     }
   }
-  return text.load_with_italics(found, WEIGHTS, italics, ITALIC_WEIGHTS, (path: string): u8[] => files[int(path)]);
+  text.load_with_italics(found, WEIGHTS, italics, ITALIC_WEIGHTS, (path: string): u8[] => files[int(path)])
 }
 
 function int(s: string): i32 {
-  return s.parse[i32]().unwrap_or(0);
+  s.parse[i32]().unwrap_or(0)
 }
 ```
 
@@ -195,12 +195,12 @@ function int(s: string): i32 {
 // Notes that go to stderr, one line for each. The page cannot give a note
 // back, so `get` gives "".
 function notes(): sim.Notes {
-  return sim.Notes {
+  sim.Notes {
     add: (name: string, line: string): () => eprint(name + " " + line),
     put: (name: string, text: string): () => eprint(name + " " + text.replace("\n", "\t")),
     get: (name: string): string => "",
     state: "",
-  };
+  }
 }
 
 // The first words of the lines that `applied` knows.
@@ -231,14 +231,14 @@ function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
   if name == "after" {
     return sim.after(s, rest.parse[i64]().unwrap_or(0i64));
   }
-  return s;
+  s
 }
 
 // Runs the program `p` from the state `state` on the events of stdin, and
 // writes the pixels of the screen to stdout for each `frame` line. It gives
 // the exit code of the command: 1 when stdout cannot be written.
 pub function run[S, M](own state: S, own p: ui.Program[S, M]): i32 {
-  return run_with(state, p, (line: string): Option[M] => None);
+  run_with(state, p, (line: string): Option[M] => None)
 }
 
 // As `run`. `told` gives the message of a line that is not an event of
@@ -283,6 +283,6 @@ pub function run_with[S, M](own state: S, own p: ui.Program[S, M], told: (string
     line = after;
     lines = rest;
   }
-  return 0;
+  0
 }
 ```

@@ -12,7 +12,7 @@ function pipeline(xs: i64[], filtered: bool): i64[] {
   if filtered {
     return xs.filter((x: i64): bool => x % 3i64 == 0i64).map((x: i64): i64 => x * 5i64 + 7i64).scan(0i64, (a: i64, x: i64): i64 => a + x);
   }
-  return xs.map((x: i64): i64 => x * 5i64 + 7i64).scan(0i64, (a: i64, x: i64): i64 => a + x);
+  xs.map((x: i64): i64 => x * 5i64 + 7i64).scan(0i64, (a: i64, x: i64): i64 => a + x)
 }
 
 @noinline
@@ -36,7 +36,7 @@ function hand_loop(xs: i64[], filtered: bool): i64[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 function correct(xs: i64[], out: i64[], filtered: bool): bool {
@@ -51,7 +51,7 @@ function correct(xs: i64[], out: i64[], filtered: bool): bool {
       at += 1;
     }
   }
-  return out.len() == at;
+  out.len() == at
 }
 
 function main(): i32 {
@@ -90,5 +90,5 @@ function main(): i32 {
   print("{\"variant\":\"" + variant + "\",\"n\":" + n.to_string() + ",\"rounds\":" + rounds.to_string()
     + ",\"checksum\":" + checksum.to_string() + ",\"alloc_calls\":" + calls.to_string()
     + ",\"fresh_bytes\":" + fresh.to_string() + ",\"ns_per_scan\":" + (elapsed / (rounds as i64)).to_string() + "}");
-  return 0;
+  0
 }

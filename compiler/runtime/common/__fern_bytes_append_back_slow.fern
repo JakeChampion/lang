@@ -49,5 +49,5 @@ function __fern_bytes_append_back_slow(own a: i32[], dist: i32, n: i32): i32[] {
     at += 8;
   }
   __store_i64(__raw_arr_ptr(out), total64);
-  return out;
+  out
 }

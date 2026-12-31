@@ -10,7 +10,7 @@ function digit_sum(n: i64): i64 {
     s += x % 10;
     x /= 10;
   }
-  return s;
+  s
 }
 
 function main(): i32 {
@@ -25,5 +25,5 @@ function main(): i32 {
     sec = sec + 7919 * 61 + digit_sum(step);
   }
   print(sum.to_string());
-  return 0;
+  0
 }

@@ -50,7 +50,7 @@ class LogTableGenerationTest(unittest.TestCase):
         # computed, so the kernel reads the table it was fitted against.
         region = g.render_fern_region(self.data, "")
         first = [row[0] for row in self.data["rows"][:4]]
-        self.assertIn("function _log_invc(): f64[] {\n  return [\n    " + " ".join(g.literal(v) + "," for v in first), region)
+        self.assertIn("function _log_invc(): f64[] {\n  [\n    " + " ".join(g.literal(v) + "," for v in first), region)
         for v in [v for row in self.data["rows"] for v in row] + self.data["main"] + self.data["near"]:
             self.assertEqual(float(g.literal(v)), v)
             self.assertIn(".", g.literal(v))

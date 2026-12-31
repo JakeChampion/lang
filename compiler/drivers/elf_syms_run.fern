@@ -2,11 +2,11 @@ import "../elf";
 import "../util";
 
 function x86_exit7(): i32[] {
-  return [184, 60, 0, 0, 0, 191, 7, 0, 0, 0, 15, 5];
+  [184, 60, 0, 0, 0, 191, 7, 0, 0, 0, 15, 5]
 }
 
 function hex_nibble(v: i32): string {
-  return match v {
+  match v {
     0 => "0",
     1 => "1",
     2 => "2",
@@ -23,7 +23,7 @@ function hex_nibble(v: i32): string {
     13 => "d",
     14 => "e",
     _ => "f",
-  };
+  }
 }
 
 function to_hex(b: i32[]): string {
@@ -31,15 +31,15 @@ function to_hex(b: i32[]): string {
   for i in 0..b.len() {
     out = out + hex_nibble(b[i] >> 4 & 15) + hex_nibble(b[i] & 15);
   }
-  return out;
+  out
 }
 
 function le16_at(b: i32[], off: i32): i32 {
-  return b[off] | b[off + 1] << 8;
+  b[off] | b[off + 1] << 8
 }
 
 function le32_at(b: i32[], off: i32): i32 {
-  return b[off] | b[off + 1] << 8 | b[off + 2] << 16 | b[off + 3] << 24;
+  b[off] | b[off + 1] << 8 | b[off + 2] << 16 | b[off + 3] << 24
 }
 
 function bytes_equal(a: i32[], b: i32[]): bool {
@@ -51,7 +51,7 @@ function bytes_equal(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -217,5 +217,5 @@ function main(): i32 {
   }
 
   print(to_hex(img));
-  return 0;
+  0
 }

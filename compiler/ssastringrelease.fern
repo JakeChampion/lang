@@ -6,11 +6,11 @@ import "./ssafusedstringmachine" as fused;
 import "./ssaseparatestringmachine" as separate;
 
 pub function check(output: string): bool {
-  return text.release_storage(output)
+  text.release_storage(output)
     && guards.check(output, true)
     && decrement.check(output, "__fn___fern_str_free")
     && decrement.check_zero(output, "__fn___fern_str_free")
     && boxed.check(output)
     && fused.check(output)
-    && separate.check(output);
+    && separate.check(output)
 }

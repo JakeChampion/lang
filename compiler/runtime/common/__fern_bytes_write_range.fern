@@ -24,5 +24,5 @@ function __fern_bytes_write_range(own a: i32[], at: i32, src: usize, from: i32, 
     out = __fern_bytes_clone(out, __load_i64(__raw_arr_ptr(out) - 16) as i32);
   }
   __memcpy(__raw_arr_ptr(out) + 8 + at as usize, sp + from as usize, n);
-  return out;
+  out
 }

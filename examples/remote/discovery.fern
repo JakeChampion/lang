@@ -24,7 +24,7 @@ const LABEL_MAX: i32 = 63;
 pub struct Found { name: string, address: net.IpAddr, port: i32, key: u8[] }
 
 pub function (f: Found) text(): string {
-  return f.name + " " + f.address.to_string() + " " + f.port.to_string() + " " + hex.encode(f.key);
+  f.name + " " + f.address.to_string() + " " + f.port.to_string() + " " + hex.encode(f.key)
 }
 
 // The letters, digits and hyphens of `name`, as one label of a host name.
@@ -41,7 +41,7 @@ function label(name: string): string {
   if out.len() == 0 {
     return "fern-remote";
   }
-  return short(utf8.from_bytes_lossy(out));
+  short(utf8.from_bytes_lossy(out))
 }
 
 // The longest prefix of `name` that is one DNS label: 63 bytes at most, and
@@ -59,7 +59,7 @@ function short(name: string): string {
   for i in 0..end {
     out = out.append(bytes[i]);
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // The service of the host `name` that listens on `port` and has the public
@@ -67,10 +67,10 @@ function short(name: string): string {
 // response came from.
 pub function service(name: string, port: i32, key: u8[], addrs: net.IpAddr[]): mdns.Service {
   let entry: u8[] = [];
-  return mdns.Service {
+  mdns.Service {
     instance: short(name), kind: KIND, host: label(name) + ".local", port: port,
     txt: [entry.concat((KEY + "=" + hex.encode(key)).as_bytes())], addrs: addrs,
-  };
+  }
 }
 
 // The host that the sighting `s` from the address `from` names. None for a
@@ -92,7 +92,7 @@ pub function found(s: mdns.Sighting, from: net.IpAddr): Option[Found] {
   if s.service.addrs.len() > 0 {
     address = s.service.addrs[0];
   }
-  return Some(Found { name: s.service.instance, address: address, port: s.service.port, key: key });
+  Some(Found { name: s.service.instance, address: address, port: s.service.port, key: key })
 }
 
 // The socket that answers for the service of a host.
@@ -129,7 +129,7 @@ pub function (b: Beacon) announce(): Result[(), string] {
 // Answers one query that waits. False when no query for the service waits.
 // The call does not block.
 pub function (b: Beacon) answer(): bool {
-  return mdns.answer_next(b.sock, b.service, b.group, time.duration_millis(0i64)).unwrap_or(false);
+  mdns.answer_next(b.sock, b.service, b.group, time.duration_millis(0i64)).unwrap_or(false)
 }
 
 // Tells the group that the service stopped, and closes the socket.
@@ -140,7 +140,7 @@ pub function close(own b: Beacon): () {
 
 // Asks `group` for the hosts.
 pub function ask(sock: Socket, group: net.SocketAddr): bool {
-  return mdns.send(sock, mdns.browse_query(KIND), group).is_ok();
+  mdns.send(sock, mdns.browse_query(KIND), group).is_ok()
 }
 
 function noted(seen: Found[], next: Found): Found[] {
@@ -149,7 +149,7 @@ function noted(seen: Found[], next: Found): Found[] {
       return seen.with(i, next);
     }
   }
-  return seen.append(next);
+  seen.append(next)
 }
 
 // The hosts whose responses come to `sock` in `millis`. A host is in the
@@ -174,7 +174,7 @@ pub function heard(sock: Socket, millis: i64): Found[] {
       }
     }
   }
-  return seen;
+  seen
 }
 
 // Asks the IPv4 group one time and gives the hosts that answer in `millis`.
@@ -198,5 +198,5 @@ pub function browse(millis: i64, iface: i32): Result[Found[], string] {
   }
   let seen = heard(sock, millis);
   let closed = net.close(sock);
-  return Ok(seen);
+  Ok(seen)
 }

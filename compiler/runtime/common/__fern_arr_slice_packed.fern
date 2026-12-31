@@ -46,5 +46,5 @@ function __fern_arr_slice_packed(a: i32[], start: i32, end: i32, size: i32): i32
     src = src + (cc * size) as usize;
     left -= cc;
   }
-  return __raw_array(p);
+  __raw_array(p)
 }

@@ -32,7 +32,7 @@ function check(ikm: string, salt: string, info: string, size: i32, okm: string, 
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -151,7 +151,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -248,7 +248,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -381,7 +381,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -406,7 +406,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -417,5 +417,5 @@ function main(): i32 {
   r = r.it("vectors 27 to 49", test_group_4);
   r = r.it("vectors 50 to 81", test_group_5);
   r = r.it("vectors 82 to 86", test_group_6);
-  return r.finish();
+  r.finish()
 }

@@ -16,7 +16,7 @@ Analysis retains at most one float per source sample and bounded predictor array
 pub struct Model { coefficients: i32[], shift: i32 }
 
 function absolute(value: f64): f64 {
-  return if value < 0.0 { -value } else { value };
+  if value < 0.0 { -value } else { value }
 }
 
 function window(values: [i64]): f64[] {
@@ -26,7 +26,7 @@ function window(values: [i64]): f64[] {
     let position = (2.0 * (at as f64) - center) / center;
     output = output.append(values[at] as f64 * (1.0 - position * position));
   }
-  return output;
+  output
 }
 
 function correlations(values: [f64], maximum: i32): f64[] {
@@ -38,7 +38,7 @@ function correlations(values: [f64], maximum: i32): f64[] {
     }
     output = output.append(sum);
   }
-  return output;
+  output
 }
 
 function quantize(coefficients: [f64]): Option[Model] {
@@ -68,7 +68,7 @@ function quantize(coefficients: [f64]): Option[Model] {
     output = output.append(rounded);
     error = target - rounded as f64;
   }
-  return Some(Model { coefficients: output, shift: shift });
+  Some(Model { coefficients: output, shift: shift })
 }
 
 function reflection(correlation: [f64], coefficients: [f64], error: f64): f64 {
@@ -77,7 +77,7 @@ function reflection(correlation: [f64], coefficients: [f64], error: f64): f64 {
   for at in 0..coefficients.len() {
     value -= coefficients[at] * correlation[order - 1 - at];
   }
-  return value / error;
+  value / error
 }
 
 function extend(coefficients: [f64], reflection: f64): f64[] {
@@ -85,7 +85,7 @@ function extend(coefficients: [f64], reflection: f64): f64[] {
   for at in 0..coefficients.len() {
     output = output.append(coefficients[at] - reflection * coefficients[coefficients.len() - 1 - at]);
   }
-  return output.append(reflection);
+  output.append(reflection)
 }
 
 pub function models(values: [i64], maximum: i32): Model[] {
@@ -111,6 +111,6 @@ pub function models(values: [i64], maximum: i32): Model[] {
       output = output.append(model);
     }
   }
-  return output;
+  output
 }
 ```

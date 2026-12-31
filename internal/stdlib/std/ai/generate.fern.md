@@ -109,13 +109,13 @@ pub struct Run { cache: decoder.Cache, scores: f32[], waiting: i32, made: i32, l
 // tokens at most, and it ends before a token of `stops`.
 pub function start(m: decoder.Model, own c: decoder.Cache, prompt: [i32], stops: i32[], limit: i32): Result[Run, decoder.Error] {
   let (cache, scores) = m.prefill(c, prompt)?;
-  return Ok(after(cache, scores, stops, limit));
+  Ok(after(cache, scores, stops, limit))
 }
 
 // A run for a cache that has the prompt. `scores` has the score of each
 // token that can come after the prompt.
 pub function after(own c: decoder.Cache, scores: f32[], stops: i32[], limit: i32): Run {
-  return Run { cache: c, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None, options: sample.greedy(), rng: 0, seen: [] };
+  Run { cache: c, scores: scores, waiting: -1, made: 0, limit: limit, stops: stops, ended: None, options: sample.greedy(), rng: 0, seen: [] }
 }
 
 // The run with the options `o` for each token of the answer. `prompt` has
@@ -128,21 +128,21 @@ pub function (own r: Run) sampled(o: sample.Options, prompt: [i32]): Run {
       seen = seen.append(id);
     }
   }
-  return Run { ...r, options: o, rng: pcg.rng_seed(o.seed), seen: seen };
+  Run { ...r, options: o, rng: pcg.rng_seed(o.seed), seen: seen }
 }
 
 // Why the answer ended. None while it can continue.
 pub function (r: Run) stop(): Option[Stop] {
-  return r.ended;
+  r.ended
 }
 
 // The number of tokens of the answer.
 pub function (r: Run) count(): i32 {
-  return r.made;
+  r.made
 }
 
 function ended(own r: Run, why: Stop): Run {
-  return Run { ...r, ended: Some(why) };
+  Run { ...r, ended: Some(why) }
 }
 
 function has(ids: i32[], id: i32): bool {
@@ -151,7 +151,7 @@ function has(ids: i32[], id: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The run after the model read the token that waits.
@@ -167,7 +167,7 @@ function read(m: decoder.Model, own r: Run): Result[Run, decoder.Error] {
   // the step copy the cache.
   let cache = r.cache;
   let (after, scores) = m.step(cache, waiting)?;
-  return Ok(Run { cache: after, scores: scores, waiting: -1, made: made, limit: limit, stops: stops, ended: None, options: options, rng: rng, seen: seen });
+  Ok(Run { cache: after, scores: scores, waiting: -1, made: made, limit: limit, stops: stops, ended: None, options: options, rng: rng, seen: seen })
 }
 
 // The next token of the answer, and the run after it. None when the
@@ -200,7 +200,7 @@ pub function next(m: decoder.Model, own r: Run): Result[(Run, Option[i32]), deco
   if r.options.penalises() {
     r = Run { ...r, seen: r.seen.append(token) };
   }
-  return Ok((Run { ...r, waiting: token, made: r.made + 1 }, Some(token)));
+  Ok((Run { ...r, waiting: token, made: r.made + 1 }, Some(token)))
 }
 ```
 
@@ -231,6 +231,6 @@ pub function greedy(m: decoder.Model, own c: decoder.Cache, prompt: [i32], stops
       }
     }
   }
-  return Ok(Output { tokens: tokens, stop: stop, cache: r.cache });
+  Ok(Output { tokens: tokens, stop: stop, cache: r.cache })
 }
 ```

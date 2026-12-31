@@ -13,7 +13,7 @@ function initial_word(i: i32, bump: bool): machineword.Word {
   if i < 20 {
     return machineword.token(7, 8);
   }
-  return initial_heap_word(i, bump);
+  initial_heap_word(i, bump)
 }
 
 function initial_heap_word(i: i32, bump: bool): machineword.Word {
@@ -29,7 +29,7 @@ function initial_heap_word(i: i32, bump: bool): machineword.Word {
   if i < 28 {
     return if bump { machineword.token(5, 0) } else { machineword.token(10, 2) };
   }
-  return if i < 30 && !bump { machineword.token(8, 0) } else { machineword.token(9, ((i - 28) / 2) as i64) };
+  if i < 30 && !bump { machineword.token(8, 0) } else { machineword.token(9, ((i - 28) / 2) as i64) }
 }
 
 function initial(request: i32, bump: bool): machine.State {
@@ -46,7 +46,7 @@ function initial(request: i32, bump: bool): machine.State {
     memory = memory.append(if i % 2 == 0 { w.low } else { w.high });
     writes = writes.append(0);
   }
-  return machine.initial_state(regs, memory, writes);
+  machine.initial_state(regs, memory, writes)
 }
 
 function cell(base: machineword.Word, offset: i64, width: i32, request: i32): i32 {
@@ -58,7 +58,7 @@ function cell(base: machineword.Word, offset: i64, width: i32, request: i32): i3
   if at % 4 != 0 {
     return -1;
   }
-  return cell_extent(base.low.kind, at, bytes, request);
+  cell_extent(base.low.kind, at, bytes, request)
 }
 
 function cell_extent(kind: i32, at: i64, bytes: i32, request: i32): i32 {
@@ -71,17 +71,17 @@ function cell_extent(kind: i32, at: i64, bytes: i32, request: i32): i32 {
   if kind == 4 && at >= request as i64 && at + bytes <= request as i64 + 8 {
     return 20 + ((at - request as i64) / 4) as i32;
   }
-  return -1;
+  -1
 }
 
 function writable(at: i32, bump: bool): bool {
-  return at >= 0 && at < 16 || at >= (if bump { 22 } else { 20 }) && at < (if bump { 24 } else { 22 }) || link_word(at, bump);
+  at >= 0 && at < 16 || at >= (if bump { 22 } else { 20 }) && at < (if bump { 24 } else { 22 }) || link_word(at, bump)
 }
 
 // The first word of a block that a free list gives. It held the link of the
 // block, and the allocator can clear it. It can hold zero alone.
 function link_word(at: i32, bump: bool): bool {
-  return !bump && (at == 28 || at == 29);
+  !bump && (at == 28 || at == 29)
 }
 
 function store(s: machine.State, at: i32, width: i32, w: machineword.Word, bump: bool): machine.State {
@@ -95,7 +95,7 @@ function store(s: machine.State, at: i32, width: i32, w: machineword.Word, bump:
     memory = memory.with(pos, if i == 0 { w.low } else { w.high });
     writes = writes.with(pos, writes[pos] + 1);
   }
-  return machine.State { ...s, cells: memory, writes: writes };
+  machine.State { ...s, cells: memory, writes: writes }
 }
 
 function stack(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -112,7 +112,7 @@ function stack(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.
     let next = machineword.token(2, sp.low.identity - 8);
     return machine.write(store(s, cell(next, 0, 64, request), 64, w, bump), 4, next);
   }
-  return pop(s, op, request, bump);
+  pop(s, op, request, bump)
 }
 
 function pop(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -123,14 +123,14 @@ function pop(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.St
   }
   let w = machine.load(s, at, 64);
   let advanced = machine.write(s, 4, machineword.token(2, sp.low.identity + 8));
-  return if op.kind == 33 { store(advanced, machine.address(advanced, op, request, cell), 64, w, bump) } else { machine.write(advanced, op.destination, w) };
+  if op.kind == 33 { store(advanced, machine.address(advanced, op, request, cell), 64, w, bump) } else { machine.write(advanced, op.destination, w) }
 }
 
 function shifted(s: machine.State, reg: i32, w: machineword.Word, delta: i64, request: i32): machine.State {
   let at = w.low.identity + delta;
   let low = if w.low.kind == 2 { -(64 as i64) } else { 0 as i64 };
   let high = if w.low.kind == 3 { request as i64 } else { if w.low.kind == 2 { 16 as i64 } else { 64 as i64 } };
-  return if at >= low && at <= high { machine.write(s, reg, machineword.token(w.low.kind, at)) } else { machine.State { ...s, ok: false } };
+  if at >= low && at <= high { machine.write(s, reg, machineword.token(w.low.kind, at)) } else { machine.State { ...s, ok: false } }
 }
 
 function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, b: machineword.Word, request: i32): machine.State {
@@ -143,7 +143,7 @@ function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, 
   if machine.pointer(a) && machineword.unsigned(b) {
     return shifted(s, op.destination, a, if op.kind == 9 { -b.low.identity } else { b.low.identity }, request);
   }
-  return machine.pointer_difference(s, op, a, b);
+  machine.pointer_difference(s, op, a, b)
 }
 
 function flags(s: machine.State, a: i64, b: i64, width: i32): machine.State {
@@ -151,7 +151,7 @@ function flags(s: machine.State, a: i64, b: i64, width: i32): machine.State {
   let bits = if width == 32 { if difference < 0 { difference + 4294967296 } else { difference } } else { difference };
   let sign = if width == 32 { bits >= 2147483648 } else { difference < 0 };
   let overflow = width == 32 && a >= 2147483648 != b >= 2147483648 && sign != a >= 2147483648;
-  return machine.State { ...s, zero: if difference == 0 { 1 } else { 0 }, carry: if a < b { 1 } else { 0 }, sign: if sign { 1 } else { 0 }, overflow: if overflow { 1 } else { 0 }, bounded: false, choice: 0 };
+  machine.State { ...s, zero: if difference == 0 { 1 } else { 0 }, carry: if a < b { 1 } else { 0 }, sign: if sign { 1 } else { 0 }, overflow: if overflow { 1 } else { 0 }, bounded: false, choice: 0 }
 }
 
 function comparison(s: machine.State, a: machineword.Word, b: machineword.Word, width: i32, request: i32): machine.State {
@@ -169,7 +169,7 @@ function comparison(s: machine.State, a: machineword.Word, b: machineword.Word, 
   if width == 64 && machineword.equal(left, machineword.token(14, request as i64)) && machineword.equal(right, machineword.token(5, 0)) {
     return machine.State { ...machine.unknown(s), choice: 2 };
   }
-  return machine.unknown(s);
+  machine.unknown(s)
 }
 
 function global_cell(symbol: string): i32 {
@@ -179,7 +179,7 @@ function global_cell(symbol: string): i32 {
   if symbol == "__fern_heap_base" {
     return 24;
   }
-  return if symbol == "__fern_heap_end" { 26 } else { -1 };
+  if symbol == "__fern_heap_end" { 26 } else { -1 }
 }
 
 function global_step(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -196,7 +196,7 @@ function global_step(s: machine.State, op: isa.Op, request: i32, bump: bool): ma
   if op.kind == 34 {
     return store(s, at, op.width, s.regs[op.source], bump);
   }
-  return comparison(s, s.regs[op.source], machine.load(s, at, op.width), op.width, request);
+  comparison(s, s.regs[op.source], machine.load(s, at, op.width), op.width, request)
 }
 
 // The second store to the bump pointer, which the colour step makes after
@@ -205,7 +205,7 @@ function coloured_store(s: machine.State, w: machineword.Word): machine.State {
   if !s.bounded || s.writes[22] != 1 || s.writes[23] != 1 {
     return machine.State { ...s, ok: false };
   }
-  return machine.State { ...s, cells: s.cells.with(22, w.low).with(23, w.high), writes: s.writes.with(22, 2).with(23, 2) };
+  machine.State { ...s, cells: s.cells.with(22, w.low).with(23, w.high), writes: s.writes.with(22, 2).with(23, 2) }
 }
 
 // The values of the colour step. Kind 12 is the number of a 64 KiB line.
@@ -223,22 +223,22 @@ function colour_step(s: machine.State, op: isa.Op, request: i32, bump: bool): ma
   if shift_by(op, 20, 6) && machineword.equal(w, machineword.token(13, 15)) {
     return machine.write(machine.unknown(s), op.destination, machineword.token(13, 960));
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function colour_op(op: isa.Op): bool {
-  return op.kind == 48 || op.kind == 20 || op.kind == 21;
+  op.kind == 48 || op.kind == 20 || op.kind == 21
 }
 
 function shift_by(op: isa.Op, kind: i32, count: i32): bool {
-  return op.width == 64 && op.kind == kind && op.immediate == count;
+  op.width == 64 && op.kind == kind && op.immediate == count
 }
 
 // The test of the low 16 bits of the end of the block against those of its
 // start. %rax holds the start and %rdi the end.
 function line_test(s: machine.State, request: i32, bump: bool): machine.State {
   let ends = bump && machineword.equal(s.regs[0], machineword.token(3, 0)) && machineword.equal(s.regs[7], machineword.token(3, request as i64));
-  return machine.State { ...machine.unknown(s), choice: 1, ok: s.ok && ends };
+  machine.State { ...machine.unknown(s), choice: 1, ok: s.ok && ends }
 }
 
 function test(s: machine.State, op: isa.Op): machine.State {
@@ -247,7 +247,7 @@ function test(s: machine.State, op: isa.Op): machine.State {
     let result = flags(s, w.low.identity, 0, op.width);
     return machine.State { ...result, carry: 0, overflow: 0 };
   }
-  return machine.State { ...machine.unknown(s), zero: if machineword.equal(w, machineword.token(3, 0)) { 0 } else { -1 }, carry: 0, overflow: 0 };
+  machine.State { ...machine.unknown(s), zero: if machineword.equal(w, machineword.token(3, 0)) { 0 } else { -1 }, carry: 0, overflow: 0 }
 }
 
 function mask(s: machine.State, op: isa.Op): machine.State {
@@ -259,7 +259,7 @@ function mask(s: machine.State, op: isa.Op): machine.State {
     return machine.State { ...s, ok: false };
   }
   let n = w.low.identity - w.low.identity % 8;
-  return machine.write(flags(s, n, 0, op.width), op.destination, machineword.number(n));
+  machine.write(flags(s, n, 0, op.width), op.destination, machineword.number(n))
 }
 
 function memory_step(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -268,7 +268,7 @@ function memory_step(s: machine.State, op: isa.Op, request: i32, bump: bool): ma
     return machine.read(s, at, op.width, op.destination);
   }
   let w = if op.kind == 22 { machineword.number(op.immediate as i64) } else { s.regs[op.source] };
-  return store(s, at, op.width, w, bump);
+  store(s, at, op.width, w, bump)
 }
 
 function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -287,7 +287,7 @@ function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
   if op.kind == 15 && op.index < 0 && machine.pointer(s.regs[op.base]) {
     return shifted(s, op.destination, s.regs[op.base], op.offset as i64, request);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function step(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -297,7 +297,7 @@ function step(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.S
   if op.kind == 6 || op.kind == 7 || op.kind == 32 || op.kind == 33 {
     return stack(s, op, request, bump);
   }
-  return other_step(s, op, request, bump);
+  other_step(s, op, request, bump)
 }
 
 function other_step(s: machine.State, op: isa.Op, request: i32, bump: bool): machine.State {
@@ -316,7 +316,7 @@ function other_step(s: machine.State, op: isa.Op, request: i32, bump: bool): mac
   if op.kind >= 29 && op.kind <= 30 || op.kind == 34 {
     return global_step(s, op, request, bump);
   }
-  return machine.compare_or_simple(s, op, request, comparison, simple);
+  machine.compare_or_simple(s, op, request, comparison, simple)
 }
 
 function finished_memory(s: machine.State, original: machine.State, request: i32, bump: bool): bool {
@@ -331,19 +331,19 @@ function finished_memory(s: machine.State, original: machine.State, request: i32
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Whether the cell at i of the pointer that the path moves holds its new
 // value: the value changed after one store, or the coloured end of the block
 // after two stores on a path that takes memory from the end of the heap.
 function moved(s: machine.State, i: i32, changed: machineword.Word, request: i32, bump: bool): bool {
-  return written(s, i, changed, 1) || bump && written(s, i, machineword.token(14, request as i64), 2);
+  written(s, i, changed, 1) || bump && written(s, i, machineword.token(14, request as i64), 2)
 }
 
 // Whether the cell at i holds its half of w after that many stores.
 function written(s: machine.State, i: i32, w: machineword.Word, stores: i32): bool {
-  return machineword.same(s.cells[i], if i % 2 == 0 { w.low } else { w.high }) && s.writes[i] == stores;
+  machineword.same(s.cells[i], if i % 2 == 0 { w.low } else { w.high }) && s.writes[i] == stores
 }
 
 function finished(s: machine.State, request: i32, bump: bool): bool {
@@ -360,7 +360,7 @@ function finished(s: machine.State, request: i32, bump: bool): bool {
       return false;
     }
   }
-  return s.ok && finished_memory(s, original, request, bump);
+  s.ok && finished_memory(s, original, request, bump)
 }
 
 // miss is the position of the label that takes the address of an empty
@@ -370,7 +370,7 @@ function path(p: isa.Program, miss: i32, request: i32, bump: bool): bool {
   for op in p.ops {
     visited = visited.append(false);
   }
-  return miss >= 0 && run(p, miss, 0, initial(request, bump), visited, request, bump);
+  miss >= 0 && run(p, miss, 0, initial(request, bump), visited, request, bump)
 }
 
 function run(p: isa.Program, miss: i32, from: i32, state: machine.State, seen: bool[], request: i32, bump: bool): bool {
@@ -395,13 +395,13 @@ function run(p: isa.Program, miss: i32, from: i32, state: machine.State, seen: b
     s = next.s;
     pc = next.pc;
   }
-  return false;
+  false
 }
 
 // Whether %rdi holds the address of the list when pc is the label that takes
 // it.
 function listed(s: machine.State, pc: i32, miss: i32, request: i32): bool {
-  return pc != miss || machineword.equal(s.regs[7], machineword.token(4, request as i64));
+  pc != miss || machineword.equal(s.regs[7], machineword.token(4, request as i64))
 }
 
 struct Position { s: machine.State, pc: i32 }
@@ -413,15 +413,15 @@ function advanced(s: machine.State, op: isa.Op, pc: i32, request: i32, bump: boo
     return Position { s: s, pc: machine.next_pc(s, op, pc, false) };
   }
   let next = step(s, op, request, bump);
-  return Position { s: next, pc: if next.ok { pc + 1 } else { -1 } };
+  Position { s: next, pc: if next.ok { pc + 1 } else { -1 } }
 }
 
 function open_choice(s: machine.State, op: isa.Op): bool {
-  return op.kind == 17 && (s.choice == 1 && op.condition == "jb" || s.choice == 2 && op.condition == "ja");
+  op.kind == 17 && (s.choice == 1 && op.condition == "jb" || s.choice == 2 && op.condition == "ja")
 }
 
 pub function check(output: string): bool {
   let p = isa.allocator_program(output);
   let miss = isa.allocator_miss_entry(output);
-  return p.error == "" && text.allocator_storage(output) && path(p, miss, 32, false) && path(p, miss, 32, true) && path(p, miss, 40, false) && path(p, miss, 40, true);
+  p.error == "" && text.allocator_storage(output) && path(p, miss, 32, false) && path(p, miss, 32, true) && path(p, miss, 40, false) && path(p, miss, 40, true)
 }

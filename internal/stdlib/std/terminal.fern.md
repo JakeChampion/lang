@@ -30,15 +30,15 @@ A program reaches these builtins only through this module. They are reserved for
 ```fern
 <<the terminal and its size>>=
 pub function is_terminal(fd: i32): bool {
-  return isatty(fd);
+  isatty(fd)
 }
 
 pub function size(fd: i32): Result[WinSize, IoError] {
-  return window_size(fd);
+  window_size(fd)
 }
 
 pub function set_size(fd: i32, rows: i32, cols: i32): Result[(), IoError] {
-  return set_window_size(fd, rows, cols);
+  set_window_size(fd, rows, cols)
 }
 ```
 
@@ -48,18 +48,18 @@ pub function set_size(fd: i32, rows: i32, cols: i32): Result[(), IoError] {
 <<the attributes>>=
 // The termios state of `fd`.
 pub function attributes(fd: i32): Result[i64[], IoError] {
-  return termios_get(fd);
+  termios_get(fd)
 }
 
 // Sets the termios state of `fd` to `words`. `action` is 0 for now, 1 after
 // the output drains, and 2 after the output drains with the input discarded.
 pub function set_attributes(fd: i32, action: i32, words: i64[]): Result[(), IoError] {
-  return termios_set(fd, action, words);
+  termios_set(fd, action, words)
 }
 
 // Tells the driver of the terminal that another program edits the lines
 // (the EXTPROC flag).
 pub function set_external_processing(fd: i32, on: bool): Result[(), IoError] {
-  return set_extproc(fd, on);
+  set_extproc(fd, on)
 }
 ```

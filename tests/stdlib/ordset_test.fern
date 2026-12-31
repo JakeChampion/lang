@@ -10,7 +10,7 @@ function test_of_dedup(): test.TestOutcome {
     return test.fail("len " + s.len().to_string() + " != 3");
   }
   let arr = s.to_array();
-  return test.assert_true(arr.len() == 3 && arr[0] == 1 && arr[1] == 2 && arr[2] == 3);
+  test.assert_true(arr.len() == 3 && arr[0] == 1 && arr[1] == 2 && arr[2] == 3)
 }
 
 function test_insert_is_persistent(): test.TestOutcome {
@@ -19,7 +19,7 @@ function test_insert_is_persistent(): test.TestOutcome {
   if a.len() != 2 || b.len() != 3 {
     return test.fail("insert mutated receiver");
   }
-  return test.assert_true(!a.contains(3) && b.contains(3) && b.insert(3).len() == 3);
+  test.assert_true(!a.contains(3) && b.contains(3) && b.insert(3).len() == 3)
 }
 
 function test_remove(): test.TestOutcome {
@@ -43,7 +43,7 @@ function test_remove(): test.TestOutcome {
   if s.contains(4) || !s.contains(5) || !keep.contains(4) {
     return test.fail("membership");
   }
-  return test.assert_eq(s.remove(4).len(), 250);
+  test.assert_eq(s.remove(4).len(), 250)
 }
 
 function test_order_and_rank(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_order_and_rank(): test.TestOutcome {
   if s.at(2).unwrap_or(-1) != 30 || s.at(5).is_some() || s.index_of(40).unwrap_or(-1) != 3 || s.index_of(41).is_some() {
     return test.fail("rank");
   }
-  return test.assert_eq(s.fold(0, (a: i32, x: i32) => a + x), 150);
+  test.assert_eq(s.fold(0, (a: i32, x: i32) => a + x), 150)
 }
 
 function test_algebra(): test.TestOutcome {
@@ -80,7 +80,7 @@ function test_algebra(): test.TestOutcome {
   if !ordset.of([3, 1]).is_subset(a) || a.is_subset(b) || a != ordset.of([4, 3, 2, 1]) {
     return test.fail("subset/equals");
   }
-  return test.assert_true(a.len() == 4 && b.len() == 4);
+  test.assert_true(a.len() == 4 && b.len() == 4)
 }
 
 function test_filter_strings(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_filter_strings(): test.TestOutcome {
     return test.fail("string order");
   }
   let short: ordset.OrdSet[string] = s.filter((x: string) => x.len() <= 4);
-  return test.assert_true(short.len() == 2 && short.contains("fig") && !short.contains("apple"));
+  test.assert_true(short.len() == 2 && short.contains("fig") && !short.contains("apple"))
 }
 
 function test_iteration(): test.TestOutcome {
@@ -105,7 +105,7 @@ function test_iteration(): test.TestOutcome {
   for x in s.iter() {
     total += x;
   }
-  return test.assert_true(firsts.len() == 2 && firsts[0] == 0 && firsts[1] == 1 && total == 44850);
+  test.assert_true(firsts.len() == 2 && firsts[0] == 0 && firsts[1] == 1 && total == 44850)
 }
 
 function main(): i32 {
@@ -117,5 +117,5 @@ function main(): i32 {
   r = r.it("algebra", test_algebra);
   r = r.it("filter + strings", test_filter_strings);
   r = r.it("iteration", test_iteration);
-  return r.finish();
+  r.finish()
 }

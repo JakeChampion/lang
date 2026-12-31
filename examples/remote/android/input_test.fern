@@ -10,7 +10,7 @@ function pointer_name(p: protocol.PointerInfo): string {
     return "s" + p.dx.to_string() + "," + p.dy.to_string();
   }
   let button = if p.button == 0 { "" } else { "b" + p.button.to_string() };
-  return "p" + p.kind.to_string() + button + "@" + p.x.to_string() + "," + p.y.to_string();
+  "p" + p.kind.to_string() + button + "@" + p.x.to_string() + "," + p.y.to_string()
 }
 
 // The scalars of a text message, with a comma between two.
@@ -19,7 +19,7 @@ function text_name(t: [u32]): string {
   for k in 0..t.len() {
     out += (if k > 0 { "," } else { "" }) + t[k].to_string();
   }
-  return out;
+  out
 }
 
 // A short text for each message.
@@ -34,12 +34,12 @@ function names(messages: [u8[]]): string {
     }
       + " ";
   }
-  return out;
+  out
 }
 
 // The picture is 100 by 50 pixels at 10, 20 in the window.
 function place(): screen.Place {
-  return screen.Place { x: 10, y: 20, width: 100, height: 50 };
+  screen.Place { x: 10, y: 20, width: 100, height: 50 }
 }
 
 // The pointer goes to the finger, and the lift clicks the primary button
@@ -48,7 +48,7 @@ function test_a_tap(): test.TestOutcome {
   let (p1, down) = input.pad().touch(place(), 0, 10.0f32, 20.0f32);
   let (p2, up) = p1.touch(place(), 1, 12.0f32, 21.0f32);
   let (_, after) = p2.touch(place(), 2, 60.0f32, 45.0f32);
-  return test.assert_eq(names(down) + "| " + names(up) + "| " + names(after), "p1@0,0 | p2@0,0 p3@0,0 | ");
+  test.assert_eq(names(down) + "| " + names(up) + "| " + names(after), "p1@0,0 | p2@0,0 p3@0,0 | ")
 }
 
 // A move of 16 pixels or less gives no message, and the lift is a tap.
@@ -57,7 +57,7 @@ function test_a_move_inside_the_slop(): test.TestOutcome {
   let (p2, small) = p1.touch(place(), 2, 70.0f32, 50.0f32);
   let (p3, edge) = p2.touch(place(), 2, 76.0f32, 45.0f32);
   let (_, up) = p3.touch(place(), 1, 76.0f32, 45.0f32);
-  return test.assert_eq(names(small) + names(edge) + "| " + names(up), "| p2@33098,33436 p3@33098,33436 ");
+  test.assert_eq(names(small) + names(edge) + "| " + names(up), "| p2@33098,33436 p3@33098,33436 ")
 }
 
 // A move past the slop presses the primary button where the finger went
@@ -68,7 +68,7 @@ function test_a_drag_past_the_slop(): test.TestOutcome {
   let (p2, drag) = p1.touch(place(), 2, 77.0f32, 45.0f32);
   let (p3, moved) = p2.touch(place(), 2, 60.0f32, 45.0f32);
   let (_, second) = p3.touch(place(), 5, 60.0f32, 45.0f32);
-  return test.assert_eq(names(drag) + "| " + names(moved) + "| " + names(second), "p2@33098,33436 p1@44351,33436 | p1@33098,33436 | p1@33098,33436 p3@33098,33436 ");
+  test.assert_eq(names(drag) + "| " + names(moved) + "| " + names(second), "p2@33098,33436 p1@44351,33436 | p1@33098,33436 | p1@33098,33436 p3@33098,33436 ")
 }
 
 function drag_name(p: input.Pad): string {
@@ -95,7 +95,7 @@ function test_a_drag_holds_its_finger(): test.TestOutcome {
   let (p5, _) = p4.touch(wide, 1, 80.0f32, 40.0f32);
   let (_, after) = p5.held(wide);
   let trackpad = input.pad().with_trackpad(true).touch(place(), 0, 60.0f32, 45.0f32).0;
-  return test.assert_eq(drag_name(p1) + names(none) + "| " + drag_name(p2) + drag_name(p3) + names(moved) + "| " + drag_name(p5) + names(after) + drag_name(trackpad), "no drag | drag 77,45 drag 80,40 p1@55984,26748 | no drag no drag ");
+  test.assert_eq(drag_name(p1) + names(none) + "| " + drag_name(p2) + drag_name(p3) + names(moved) + "| " + drag_name(p5) + names(after) + drag_name(trackpad), "no drag | drag 77,45 drag 80,40 p1@55984,26748 | no drag no drag ")
 }
 
 // A finger that moves off the picture keeps the pointer at the edge. A
@@ -107,7 +107,7 @@ function test_a_drag_off_the_picture(): test.TestOutcome {
   let (p4, after) = p3.touch(place(), 2, 60.0f32, 45.0f32);
   let (p5, _) = p4.touch(place(), 0, 60.0f32, 45.0f32);
   let (_, cancelled) = p5.touch(place(), 3, 60.0f32, 45.0f32);
-  return test.assert_eq(names(moved) + "| " + names(ended) + "| " + names(after) + names(cancelled), "p2@33098,33436 p1@65535,0 | p1@0,33436 p3@0,33436 | ");
+  test.assert_eq(names(moved) + "| " + names(ended) + "| " + names(after) + names(cancelled), "p2@33098,33436 p1@65535,0 | p1@0,33436 p3@0,33436 | ")
 }
 
 // A second finger before a press gives no message. The scroll distance is
@@ -127,7 +127,7 @@ function test_two_fingers_scroll(): test.TestOutcome {
   let (p7, last) = p6.touch(place(), 1, 62.0f32, 40031.0f32);
   let (_, tap) = p7.touch(place(), 0, 10.0f32, 20.0f32);
   let got = names(second) + "| " + names(up) + names(more) + names(far) + "| " + names(lifted) + names(last) + "| " + names(tap);
-  return test.assert_eq(got, "| s0,-24 s2,-1 s0,32767 | | p1@0,0 ");
+  test.assert_eq(got, "| s0,-24 s2,-1 s0,32767 | | p1@0,0 ")
 }
 
 // A tap of two fingers clicks only the secondary button, where the first
@@ -141,7 +141,7 @@ function test_a_two_finger_tap(): test.TestOutcome {
   let (p6, last) = p5.touch(place(), 1, 70.0f32, 45.0f32);
   let (_, after) = p6.touch(place(), 2, 70.0f32, 45.0f32);
   let got = names(down) + "| " + names(second) + names(still) + "| " + names(click) + "| " + names(moved) + names(last) + names(after);
-  return test.assert_eq(got, "p1@33098,33436 | | p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | ");
+  test.assert_eq(got, "p1@33098,33436 | | p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | ")
 }
 
 // When the first finger lifts first, the position that follows is the
@@ -162,7 +162,7 @@ function test_two_fingers_that_lift_in_other_orders(): test.TestOutcome {
   let (p11, cancelled) = p10.touch(place(), 3, 10.0f32, 20.0f32);
   let (_, tap) = p11.touch(place(), 0, 109.0f32, 69.0f32);
   let got = names(first) + "| " + names(jump) + "| " + names(only) + "| " + names(cancelled) + "| " + names(tap);
-  return test.assert_eq(got, "p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | | p1@0,0 p2b1@0,0 p3b1@0,0 | | p1@65535,65535 ");
+  test.assert_eq(got, "p1@33098,33436 p2b1@33098,33436 p3b1@33098,33436 | | p1@0,0 p2b1@0,0 p3b1@0,0 | | p1@65535,65535 ")
 }
 
 // A touch that starts off the picture, and a move or a release with no
@@ -172,7 +172,7 @@ function test_touches_with_no_effect(): test.TestOutcome {
   let (p2, moved) = p1.touch(place(), 2, 60.0f32, 45.0f32);
   let (p3, released) = p2.touch(place(), 1, 60.0f32, 45.0f32);
   let (_, empty) = p3.touch(screen.Place { x: 0, y: 0, width: 0, height: 0 }, 0, 0.0f32, 0.0f32);
-  return test.assert_eq(outside.len() + moved.len() + released.len() + empty.len(), 0);
+  test.assert_eq(outside.len() + moved.len() + released.len() + empty.len(), 0)
 }
 
 function test_usages(): test.TestOutcome {
@@ -181,7 +181,7 @@ function test_usages(): test.TestOutcome {
   for code in codes {
     got += input.usage(code).to_string() + " ";
   }
-  return test.assert_eq(got, "4 29 39 30 38 40 42 44 45 49 51 52 53 54 55 56 58 69 82 81 80 79 224 231 0 0 0 ");
+  test.assert_eq(got, "4 29 39 30 38 40 42 44 45 49 51 52 53 54 55 56 58 69 82 81 80 79 224 231 0 0 0 ")
 }
 
 // The left shift key is down while the key A goes down and up.
@@ -191,7 +191,7 @@ function test_modifiers(): test.TestOutcome {
   let (p3, c) = p2.key(29, 1);
   let (p4, d) = p3.key(59, 1);
   let (_, e) = p4.key(114, 0);
-  return test.assert_eq(names(a) + names(b) + names(c) + names(d) + names(e), "k225d2 k4d2 k4u2 k225u0 k228d16 ");
+  test.assert_eq(names(a) + names(b) + names(c) + names(d) + names(e), "k225d2 k4d2 k4u2 k225u0 k228d16 ")
 }
 
 // The character of a key that went as a key does not go as text. The
@@ -204,7 +204,7 @@ function test_characters(): test.TestOutcome {
   let (p5, soft) = p4.char(0x1F600);
   let (p6, control) = p5.char(10);
   let (_, surrogate) = p6.char(0xD800);
-  return test.assert_eq(names(key) + names(same) + names(none) + names(text) + names(soft) + names(control) + names(surrogate), "k4d0 t8364 t128512 ");
+  test.assert_eq(names(key) + names(same) + names(none) + names(text) + names(soft) + names(control) + names(surrogate), "k4d0 t8364 t128512 ")
 }
 
 // The messages for each text of the field, from an empty field.
@@ -216,44 +216,44 @@ function edits(texts: [string]): string {
     got += names(messages) + "| ";
     p = next;
   }
-  return got;
+  got
 }
 
 // Each scalar that the keyboard adds at the end goes as text, and a text
 // that does not change gives no message.
 function test_typing_at_the_end(): test.TestOutcome {
-  return test.assert_eq(edits(["h", "hi", "hi", "hi!"]), "t104 | t105 | | t33 | ");
+  test.assert_eq(edits(["h", "hi", "hi", "hi!"]), "t104 | t105 | | t33 | ")
 }
 
 // Each scalar that the keyboard removes at the end gives a Backspace. An
 // empty field after an empty field gives no message.
 function test_removing_at_the_end(): test.TestOutcome {
-  return test.assert_eq(edits(["abc", "a", "", ""]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 | k42d0 k42u0 | | ");
+  test.assert_eq(edits(["abc", "a", "", ""]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 | k42d0 k42u0 | | ")
 }
 
 // A change in the middle of the field removes the text after the change
 // and types it again, so the cursor of the host stays at the end.
 function test_a_change_in_the_middle(): test.TestOutcome {
-  return test.assert_eq(edits(["abc", "aXbc", "abc"]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 t88,98,99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t98,99 | ");
+  test.assert_eq(edits(["abc", "aXbc", "abc"]), "t97,98,99 | k42d0 k42u0 k42d0 k42u0 t88,98,99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t98,99 | ")
 }
 
 // A word that the keyboard corrects, or the text of the field that it
 // replaces, goes as Backspaces and the new text.
 function test_a_corrected_word(): test.TestOutcome {
-  return test.assert_eq(edits(["teh ", "the ", "xyz"]), "t116,101,104,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t104,101,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t120,121,122 | ");
+  test.assert_eq(edits(["teh ", "the ", "xyz"]), "t116,101,104,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t104,101,32 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 t120,121,122 | ")
 }
 
 // A scalar out of the basic plane is one scalar of a text, and its removal
 // is one Backspace. Two emoji with the same first UTF-16 unit are different
 // scalars.
 function test_emoji(): test.TestOutcome {
-  return test.assert_eq(edits(["a😀", "a😀b", "a😀", "a😁", "a"]), "t97,128512 | t98 | k42d0 k42u0 | k42d0 k42u0 t128513 | k42d0 k42u0 | ");
+  test.assert_eq(edits(["a😀", "a😀b", "a😀", "a😁", "a"]), "t97,128512 | t98 | k42d0 k42u0 | k42d0 k42u0 t128513 | k42d0 k42u0 | ")
 }
 
 // A new line goes as Enter and a tab as Tab, between the text messages.
 // Another control character does not go, so its removal gives no Backspace.
 function test_control_characters(): test.TestOutcome {
-  return test.assert_eq(edits(["a\nb\tc\x01", ""]), "t97 k40d0 k40u0 t98 k43d0 k43u0 t99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 | ");
+  test.assert_eq(edits(["a\nb\tc\x01", ""]), "t97 k40d0 k40u0 t98 k43d0 k43u0 t99 | k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 k42d0 k42u0 | ")
 }
 
 // A long text goes in text messages of at most MAX_TEXT scalars, and each
@@ -267,7 +267,7 @@ function test_a_long_text(): test.TestOutcome {
       _ => "? ",
     };
   }
-  return test.assert_eq(got, "256 256 88 ");
+  test.assert_eq(got, "256 256 88 ")
 }
 
 // The action key presses and releases Enter, with the modifier keys that
@@ -278,7 +278,7 @@ function test_the_action_key(): test.TestOutcome {
   let (p3, enter) = p2.action();
   let (p4, up) = p3.key(59, 1);
   let (_, next) = p4.edit("x");
-  return test.assert_eq(names(shift) + "| " + names(enter) + "| " + names(up) + "| " + names(next), "k225d2 | k40d2 k40u2 | k225u0 | t120 ");
+  test.assert_eq(names(shift) + "| " + names(enter) + "| " + names(up) + "| " + names(next), "k225d2 | k40d2 k40u2 | k225u0 | t120 ")
 }
 
 // The touches of three fingers, and what `asks_keyboard` tells after each.
@@ -289,7 +289,7 @@ function three(p: input.Pad, actions: [i32], moves: [f32]): (input.Pad, string) 
     got += names(messages) + (if next.asks_keyboard() { "ask " } else { "" }) + "| ";
     p = next;
   }
-  return (p, got);
+  (p, got)
 }
 
 // A tap of three fingers asks for the keyboard once, at the first lift,
@@ -300,19 +300,19 @@ function test_a_three_finger_tap(): test.TestOutcome {
   let (p2, tap) = three(p1, [0, 5, 5, 2, 6, 6, 1], [0.0f32, 0.0f32, 0.0f32, 3.0f32, 0.0f32, 0.0f32, 0.0f32]);
   let (p3, typed) = p2.edit("x");
   let (_, moved) = three(p3, [0, 5, 5, 2, 6, 6, 1], [0.0f32, 0.0f32, 0.0f32, 30.0f32, 30.0f32, 30.0f32, 30.0f32]);
-  return test.assert_eq(tap + "/ " + names(typed) + "/ " + moved, "p1@33098,33436 | | | | ask | | | / t120 / p1@33098,33436 | | | | | | | ");
+  test.assert_eq(tap + "/ " + names(typed) + "/ " + moved, "p1@33098,33436 | | | | ask | | | / t120 / p1@33098,33436 | | | | | | | ")
 }
 
 function two(x: f32, y: f32, x2: f32, y2: f32): input.Fingers {
-  return input.Fingers { x: x, y: y, x2: x2, y2: y2 };
+  input.Fingers { x: x, y: y, x2: x2, y2: y2 }
 }
 
 function one(x: f32, y: f32): input.Fingers {
-  return two(x, y, x, y);
+  two(x, y, x, y)
 }
 
 function pinch_name(c: input.Pinch): string {
-  return ((c.ratio * 100.0f32) as i32).to_string() + "%@" + (c.x as i32).to_string() + "," + (c.y as i32).to_string() + "+" + (c.dx as i32).to_string() + "," + (c.dy as i32).to_string();
+  ((c.ratio * 100.0f32) as i32).to_string() + "%@" + (c.x as i32).to_string() + "," + (c.y as i32).to_string() + "+" + (c.dx as i32).to_string() + "," + (c.dy as i32).to_string()
 }
 
 // Two fingers that stay in the slop give no message and no change of the
@@ -328,7 +328,7 @@ function test_a_pinch(): test.TestOutcome {
   let (p6, lifted) = p5.touches(place(), 6, 0i64, two(40.0f32, 50.0f32, 130.0f32, 50.0f32));
   let (p7, last) = p6.touches(place(), 1, 0i64, one(40.0f32, 50.0f32));
   let got = names(small) + pinch_name(p3.pinch()) + " | " + names(wide) + pinch_name(p4.pinch()) + " | " + names(moved) + pinch_name(p5.pinch()) + " | " + names(lifted) + names(last) + pinch_name(p7.pinch());
-  return test.assert_eq(got, "0%@0,0+0,0 | 150%@60,40+0,0 | 150%@60,40+25,10 | 0%@0,0+0,0");
+  test.assert_eq(got, "0%@0,0+0,0 | 150%@60,40+0,0 | 150%@60,40+25,10 | 0%@0,0+0,0")
 }
 
 // A tap of four fingers changes to the trackpad mode, and one more tap
@@ -347,7 +347,7 @@ function test_a_four_finger_tap(): test.TestOutcome {
     got += names(lifted) + p7.is_trackpad().to_string() + " ";
     p = p7;
   }
-  return test.assert_eq(got, "true false false ");
+  test.assert_eq(got, "true false false ")
 }
 
 // In the trackpad mode a finger that goes down gives no message. A move
@@ -362,7 +362,7 @@ function test_the_trackpad_moves_the_pointer(): test.TestOutcome {
   let (p5, far) = p4.touches(place(), 2, 0i64, one(530.0f32, 900.0f32));
   let (_, up) = p5.touches(place(), 1, 0i64, one(530.0f32, 900.0f32));
   let got = names(down) + names(small) + names(start) + "| " + names(moved) + "| " + names(far) + "| " + names(up);
-  return test.assert_eq(got, "| p1@39386,32767 | p1@39386,65535 | ");
+  test.assert_eq(got, "| p1@39386,32767 | p1@39386,65535 | ")
 }
 
 // A tap clicks the primary button at the pointer. A finger that goes down
@@ -378,7 +378,7 @@ function test_the_trackpad_taps_and_drags(): test.TestOutcome {
   let (p7, _) = p6.touches(place(), 1, 1950i64, one(50.0f32, 50.0f32));
   let (_, slow) = p7.touches(place(), 0, 2251i64, one(50.0f32, 50.0f32));
   let got = names(tap) + "| " + names(again) + "| " + names(drag) + "| " + names(up) + "| " + names(late) + names(slow);
-  return test.assert_eq(got, "p2@32767,32767 p3@32767,32767 | p2@32767,32767 | p1@39386,32767 | p3@39386,32767 | ");
+  test.assert_eq(got, "p2@32767,32767 p3@32767,32767 | p2@32767,32767 | p1@39386,32767 | p3@39386,32767 | ")
 }
 
 // In the trackpad mode two fingers scroll at the pointer, and a tap of two
@@ -391,7 +391,7 @@ function test_the_trackpad_scrolls_and_clicks(): test.TestOutcome {
   let (p5, _) = p4.touches(place(), 0, 5000i64, one(60.0f32, 45.0f32));
   let (p6, _) = p5.touches(place(), 5, 5000i64, one(60.0f32, 45.0f32));
   let (_, click) = p6.touches(place(), 1, 5000i64, one(60.0f32, 45.0f32));
-  return test.assert_eq(names(scroll) + "| " + names(click), "s0,-20 | p1@32767,32767 p2b1@32767,32767 p3b1@32767,32767 ");
+  test.assert_eq(names(scroll) + "| " + names(click), "s0,-20 | p1@32767,32767 p2b1@32767,32767 p3b1@32767,32767 ")
 }
 
 // The pointer of the trackpad mode starts where the last touch of the
@@ -400,7 +400,7 @@ function test_the_pointer_of_the_last_touch(): test.TestOutcome {
   let (p1, _) = input.pad().touch(place(), 0, 109.0f32, 20.0f32);
   let (p2, _) = p1.touch(place(), 1, 109.0f32, 20.0f32);
   let (x, y) = p2.with_trackpad(true).pointer();
-  return test.assert_eq(((x * 100.0f32) as i32).to_string() + " " + ((y * 100.0f32) as i32).to_string(), "100 0");
+  test.assert_eq(((x * 100.0f32) as i32).to_string() + " " + ((y * 100.0f32) as i32).to_string(), "100 0")
 }
 
 function main(): i32 {
@@ -432,5 +432,5 @@ function main(): i32 {
   r = r.it("the trackpad taps and drags", test_the_trackpad_taps_and_drags);
   r = r.it("the trackpad scrolls and clicks at the pointer", test_the_trackpad_scrolls_and_clicks);
   r = r.it("the trackpad starts at the pointer of the last touch", test_the_pointer_of_the_last_touch);
-  return r.finish();
+  r.finish()
 }

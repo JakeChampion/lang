@@ -9,7 +9,7 @@ struct Chars { v: i64, n: i32 }
 struct Grp { v: i64, n: i32, ok: bool }
 
 pub function block_bytes(): i32 {
-  return 30720;
+  30720
 }
 
 function tables(alphabet: string): (usize, usize) {
@@ -43,7 +43,7 @@ function bit_codec(alphabet: string, bits: i32, in_block: i32, out_block: i32, p
   if bits == 5 && !rev {
     dec_ranges = two_runs(alphabet);
   }
-  return Codec { bits: bits, in_block: in_block, out_block: out_block, pad: pad, rev: rev, alpha: t.0, alpha_bytes: alphabet.len() + 8, dec: t.1, kernel_alphabet: kernel_alphabet, dec_ranges: dec_ranges };
+  Codec { bits: bits, in_block: in_block, out_block: out_block, pad: pad, rev: rev, alpha: t.0, alpha_bytes: alphabet.len() + 8, dec: t.1, kernel_alphabet: kernel_alphabet, dec_ranges: dec_ranges }
 }
 
 // The start and length of the run of characters for the values from 0, then
@@ -62,7 +62,7 @@ function two_runs(alphabet: string): u8[] {
   if split == 0 {
     return [];
   }
-  return [alphabet[0], split as u8, alphabet[split], (alphabet.len() - split) as u8];
+  [alphabet[0], split as u8, alphabet[split], (alphabet.len() - split) as u8]
 }
 
 function also_decodes(c: Codec, extra: string): Codec {
@@ -77,46 +77,46 @@ function also_decodes(c: Codec, extra: string): Codec {
 }
 
 pub function base64(): Codec {
-  return bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 6, 3, 4, true, false);
+  bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 6, 3, 4, true, false)
 }
 
 pub function base64url(): Codec {
-  return bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 3, 4, true, false);
+  bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 3, 4, true, false)
 }
 
 pub function base32(): Codec {
-  return bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 5, 8, true, false);
+  bit_codec("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 5, 8, true, false)
 }
 
 pub function base32hex(): Codec {
-  return bit_codec("0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 5, 8, true, false);
+  bit_codec("0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 5, 8, true, false)
 }
 
 pub function base16(): Codec {
-  return also_decodes(bit_codec("0123456789ABCDEF", 4, 1, 2, false, false), "0123456789abcdef");
+  also_decodes(bit_codec("0123456789ABCDEF", 4, 1, 2, false, false), "0123456789abcdef")
 }
 
 pub function base2msbf(): Codec {
-  return bit_codec("01", 1, 1, 8, false, false);
+  bit_codec("01", 1, 1, 8, false, false)
 }
 
 pub function base2lsbf(): Codec {
-  return bit_codec("01", 1, 1, 8, false, true);
+  bit_codec("01", 1, 1, 8, false, true)
 }
 
 pub function base58(): Codec {
-  return bit_codec("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", -1, 1, 1, false, false);
+  bit_codec("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", -1, 1, 1, false, false)
 }
 
 pub function z85(): Codec {
-  return bit_codec("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 4, 5, false, false);
+  bit_codec("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 4, 5, false, false)
 }
 
 function rev8(b: i64): i64 {
   let v = b;
   v = (v & 170 as i64) >> 1 | (v & 85 as i64) << 1;
   v = (v & 204 as i64) >> 2 | (v & 51 as i64) << 2;
-  return (v & 240 as i64) >> 4 | (v & 15 as i64) << 4;
+  (v & 240 as i64) >> 4 | (v & 15 as i64) << 4
 }
 
 function enc_chars(c: Codec, n: i32): i32 {
@@ -130,7 +130,7 @@ function enc_chars(c: Codec, n: i32): i32 {
     }
     out += k;
   }
-  return out;
+  out
 }
 
 function enc_tail(c: Codec, acc0: i64, nb: i32): Chars {
@@ -162,7 +162,7 @@ function pack_bytes(c: Codec): i32 {
   if c.bits == 0 {
     return 0;
   }
-  return c.bits;
+  c.bits
 }
 
 function pack_value(bs: u8[], i: i32, p: i32): i64 {
@@ -187,7 +187,7 @@ function pack_value(bs: u8[], i: i32, p: i32): i64 {
   if p == 4 {
     return bs[i] as i64 << 24 | bs[i + 1] as i64 << 16 | bs[i + 2] as i64 << 8 | bs[i + 3] as i64;
   }
-  return bs[i] as i64;
+  bs[i] as i64
 }
 
 function pack_chars(alpha: usize, v: i64, bits: i32): i64 {
@@ -417,11 +417,11 @@ pub function parse_wrap(arg: string): i64 {
   if over {
     return 0 as i64;
   }
-  return v;
+  v
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function bad_wrap(arg: string): () {
@@ -464,7 +464,7 @@ function read_block(r: Reader, o: io_buffered.BufWriter, cap: i32): u8[] {
   }
   let bytes = buf_take_bytes(carry);
   buf_free(carry);
-  return bytes;
+  bytes
 }
 
 function open_input(has_file: bool, file: string): Reader {
@@ -480,7 +480,7 @@ function open_input(has_file: bool, file: string): Reader {
       exit(1);
     }
   }
-  return stdin();
+  stdin()
 }
 
 // Whole groups of three bytes go to the base64 kernel, a line at a time. A
@@ -520,7 +520,7 @@ function encode_kernel(h: usize, bs: u8[], whole: i32, bits: i32, alphabet: u8[]
       i += group;
     }
   }
-  return col;
+  col
 }
 
 function group_across(h: usize, bs: u8[], i: i32, group: i32, bits: i32, alphabet: u8[], wrap: i64, col0: i64): i64 {
@@ -539,7 +539,7 @@ function group_across(h: usize, bs: u8[], i: i32, group: i32, bits: i32, alphabe
     }
     shift -= bits;
   }
-  return col;
+  col
 }
 
 function encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): () {
@@ -710,7 +710,7 @@ function word_rows(bs: u8[], i: i32, n: i32, pairs: usize, h: usize, c: Codec): 
   if bits == 5 {
     return buf_decode_base32(h, bs, i, n, c.dec_ranges);
   }
-  return i;
+  i
 }
 
 function hex_rows(bs: u8[], from: i32, n: i32, pairs: usize, h: usize): i32 {
@@ -952,7 +952,7 @@ function read_all(r: Reader, o: io_buffered.BufWriter): u8[] {
   }
   let bytes = buf_take_bytes(all);
   buf_free(all);
-  return bytes;
+  bytes
 }
 
 function rebase(digits: u8[], from: i32, to: i32): u8[] {
@@ -980,7 +980,7 @@ function rebase(digits: u8[], from: i32, to: i32): u8[] {
     k -= 1;
     out = out.append(rev[k]);
   }
-  return out;
+  out
 }
 
 function b58_encode(r: Reader, c: Codec, wrap: i64, own o: io_buffered.BufWriter): () {
@@ -1030,7 +1030,7 @@ function wrapped(text: string, wrap: i64): string {
     out = out + slice_unchecked(text, i, e) + "\n";
     i = e;
   }
-  return out;
+  out
 }
 
 function b58_decode(r: Reader, c: Codec, ignore: bool, own o: io_buffered.BufWriter): () {

@@ -6,18 +6,18 @@ import "std/string";
 import "std/clock";
 
 function snapshot(q: bounded_ring.Ring[i64]): bounded_ring.Ring[i64] {
-  return q;
+  q
 }
 
 function endpoints(q: bounded_ring.Ring[i64]): i64 {
-  return bounded_ring.at_or(q, 0, -1i64) + bounded_ring.at_or(q, q.count - 1, -1i64);
+  bounded_ring.at_or(q, 0, -1i64) + bounded_ring.at_or(q, q.count - 1, -1i64)
 }
 
 function operation(own q: bounded_ring.Ring[i64], value: i64, mode: string): bounded_ring.Ring[i64] {
   if mode == "flow" {
     q = bounded_ring.drop(q);
   }
-  return bounded_ring.push(q, value);
+  bounded_ring.push(q, value)
 }
 
 function run(capacity: i32, turns: i32, mode: string, sharing: string, export_samples: bool): i32 {
@@ -88,7 +88,7 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
     + f",\"wall_ns\":{elapsed},\"allocs\":{allocations},\"first_turn_allocs\":{first_allocs},\"fresh_bytes\":{fresh}"
     + f",\"turn_p50_ns\":{stats.p50_ns()},\"turn_p95_ns\":{stats.p95_ns()}"
     + f",\"turn_p99_ns\":{stats.p99_ns()},\"turn_p999_ns\":{stats.p999_ns()},\"turn_max_ns\":{stats.max_ns()}}}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -111,5 +111,5 @@ function main(): i32 {
   if argv.len() == 6 && argv[5] != "samples" {
     return 2;
   }
-  return run(capacity, turns, argv[3], argv[4], argv.len() == 6);
+  run(capacity, turns, argv[3], argv[4], argv.len() == 6)
 }

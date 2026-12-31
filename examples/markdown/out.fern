@@ -46,7 +46,7 @@ pub struct R {
 }
 
 pub function new(fmt: i32, o: markdown.Options, width: i32): R {
-  return R { fmt: fmt, o: o, b: __alloc_u8(4096), len: 0, prefix: "", column: 0, width: width, need_cr: 0, last_breakable: 0, begin_line: true, begin_content: true, no_linebreaks: false, in_tight_list_item: false, numbers: [] };
+  R { fmt: fmt, o: o, b: __alloc_u8(4096), len: 0, prefix: "", column: 0, width: width, need_cr: 0, last_breakable: 0, begin_line: true, begin_content: true, no_linebreaks: false, in_tight_list_item: false, numbers: [] }
 }
 
 // The output, with a line feed at its end.
@@ -59,7 +59,7 @@ pub function (r: R) bytes(): u8[] {
   buf_push_bytes_range(h, q.b, 0, q.len);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return out;
+  out
 }
 
 @inline
@@ -67,7 +67,7 @@ function put(r: R, c: i32): R {
   if r.len < r.b.len() {
     return R { ...r, b: r.b.with(r.len, c as u8), len: r.len + 1 };
   }
-  return R { ...r, b: r.b.append(c as u8), len: r.len + 1 };
+  R { ...r, b: r.b.append(c as u8), len: r.len + 1 }
 }
 
 function put_str(r: R, s: string): R {
@@ -75,7 +75,7 @@ function put_str(r: R, s: string): R {
   for i in 0..s.len() {
     q = put(q, s[i] as i32);
   }
-  return q;
+  q
 }
 
 // Asks for a new line before the next text.
@@ -83,7 +83,7 @@ pub function (r: R) cr(): R {
   if r.need_cr < 1 {
     return R { ...r, need_cr: 1 };
   }
-  return r;
+  r
 }
 
 // Asks for a blank line before the next text.
@@ -91,18 +91,18 @@ pub function (r: R) blankline(): R {
   if r.need_cr < 2 {
     return R { ...r, need_cr: 2 };
   }
-  return r;
+  r
 }
 
 // Writes `s` with no escaping and no wrap.
 pub function (r: R) lit(s: string): R {
-  return r.out(s.as_bytes(), false, LITERAL);
+  r.out(s.as_bytes(), false, LITERAL)
 }
 
 // Writes ASCII text that has no line feed, as cmark_render_ascii does.
 pub function (r: R) ascii(s: string): R {
   let q = put_str(r, s);
-  return R { ...q, column: q.column + s.len() };
+  R { ...q, column: q.column + s.len() }
 }
 
 // Writes the code point `c` as UTF-8, as cmark_render_code_point does.
@@ -117,15 +117,15 @@ pub function (r: R) code_point(c: i32): R {
   } else {
     q = put(put(put(put(q, 0xF0 | c >> 18), 0x80 | c >> 12 & 63), 0x80 | c >> 6 & 63), 0x80 | c & 63);
   }
-  return R { ...q, column: q.column + 1 };
+  R { ...q, column: q.column + 1 }
 }
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 pub function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 // The code point at `i` of `s` and its length, or -1 when the bytes at `i`
@@ -139,7 +139,7 @@ function code_point_at(s: [u8], i: i32): (i32, i32) {
   if len < 0 {
     return (-1, 0);
   }
-  return (utf8.code_point(s, i, s.len()), len);
+  (utf8.code_point(s, i, s.len()), len)
 }
 
 // Writes the line feeds that the renderer asks for. Line feeds at the end
@@ -161,7 +161,7 @@ function line_feeds(r: R): R {
     }
     q = R { ...q, column: 0, last_breakable: 0, begin_line: true, begin_content: true, need_cr: q.need_cr - 1 };
   }
-  return q;
+  q
 }
 
 // Writes `s` with the escaping `escape`. With `wrap`, a space can break
@@ -191,7 +191,7 @@ pub function (r0: R) out(s: [u8], wrap0: bool, escape: i32): R {
       i = next;
     }
   }
-  return r;
+  r
 }
 
 // Writes the character `c` at `i`, whose length is `len`, and wraps the
@@ -210,7 +210,7 @@ function one_char(r0: R, s: [u8], i: i32, c: i32, len: i32, wrap: bool, escape: 
   if r.width > 0 && r.column > r.width && !r.begin_line && r.last_breakable > 0 {
     r = wrap_line(r);
   }
-  return (r, last + len);
+  (r, last + len)
 }
 
 // The end of the bytes from `i` that each renderer writes as they are: in
@@ -226,7 +226,7 @@ function plain_end(s: [u8], i: i32, wrap: bool, escape: i32): i32 {
   while j < s.len() && (is_alnum(s[j] as i32) || s[j] == b' ' && spaces) {
     j += 1;
   }
-  return j;
+  j
 }
 
 function literal_end(s: [u8], i: i32, wrap: bool): i32 {
@@ -243,11 +243,11 @@ function literal_end(s: [u8], i: i32, wrap: bool): i32 {
       j += len;
     }
   }
-  return j;
+  j
 }
 
 function is_alnum(c: i32): bool {
-  return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 // Writes the bytes `s[i:j]`, which have no line feed and need no escape. A
@@ -270,7 +270,7 @@ function run(r: R, s: [u8], i: i32, j: i32): R {
       digits = digits && is_digit(low_byte(s, k));
     }
   }
-  return R { ...r, b: b, len: len, column: column, begin_line: false, begin_content: digits };
+  R { ...r, b: b, len: len, column: column, begin_line: false, begin_content: digits }
 }
 
 // A space where a wrap can break the line. As in cmark, the spaces after it
@@ -290,7 +290,7 @@ function space(r: R, s: [u8], i0: i32): (R, i32) {
   if i + 1 < s.len() && is_digit(s[i + 1] as i32) {
     return (q, i);
   }
-  return (R { ...q, last_breakable: at }, i);
+  (R { ...q, last_breakable: at }, i)
 }
 
 // Writes the code point `c`, which the byte at `next` of `s` follows.
@@ -308,7 +308,7 @@ function one(r: R, s: [u8], next: i32, c: i32, escape: i32): R {
     }
     q = outc(q, escape, c, nextc);
   }
-  return R { ...q, begin_line: false, begin_content: q.begin_content && is_digit(c & 0xFF) };
+  R { ...q, begin_line: false, begin_content: q.begin_content && is_digit(c & 0xFF) }
 }
 
 // The low byte of the code point that starts at `k`. cmark tests a code
@@ -341,7 +341,7 @@ function wrap_line(r: R): R {
   for k in 0..rest.len() {
     q = put(q, rest[k] as i32);
   }
-  return R { ...q, column: prefix.len() + rest.len(), last_breakable: 0, begin_line: false, begin_content: false };
+  R { ...q, column: prefix.len() + rest.len(), last_breakable: 0, begin_line: false, begin_content: false }
 }
 
 function outc(r: R, escape: i32, c: i32, nextc: i32): R {
@@ -351,7 +351,7 @@ function outc(r: R, escape: i32, c: i32, nextc: i32): R {
   if r.fmt == MAN {
     return man_char(r, escape, c);
   }
-  return latex_char(r, escape, c, nextc);
+  latex_char(r, escape, c, nextc)
 }
 
 // The row of `c` in `chars`, or -1.
@@ -361,21 +361,21 @@ function row(chars: i32[], c: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 function is_alpha(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 // ASCII punctuation.
 function is_punct(c: i32): bool {
-  return c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126;
+  c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126
 }
 
 // A byte of ASCII that is in `set`.
 function in_set(c: i32, set: string): bool {
-  return c < 128 && __memchr(set, c, 0) >= 0;
+  c < 128 && __memchr(set, c, 0) >= 0
 }
 
 function commonmark_char(r: R, escape: i32, c: i32, nextc: i32): R {
@@ -395,7 +395,7 @@ function commonmark_char(r: R, escape: i32, c: i32, nextc: i32): R {
   if is_punct(c) {
     return r.ascii("\\").code_point(c);
   }
-  return r.ascii("&#" + c.to_string() + ";");
+  r.ascii("&#" + c.to_string() + ";")
 }
 
 // True when the CommonMark renderer escapes the ASCII character `c` before
@@ -407,7 +407,7 @@ function commonmark_escapes(r: R, escape: i32, c: i32, nextc: i32): bool {
   if escape == TITLE {
     return in_set(c, "`<>\"\\");
   }
-  return normal_escapes(r, c, nextc);
+  normal_escapes(r, c, nextc)
 }
 
 // The characters that the CommonMark renderer escapes in normal text.
@@ -415,13 +415,13 @@ function normal_escapes(r: R, c: i32, nextc: i32): bool {
   if c < 32 || in_set(c, "*_[]#<>\\`") || c == 33 && (nextc == 0 || nextc == 91) || c == 38 && is_alpha(nextc) {
     return true;
   }
-  return r.o.smart && smart_char(c, nextc) || r.begin_content && starts_block(r, c, nextc);
+  r.o.smart && smart_char(c, nextc) || r.begin_content && starts_block(r, c, nextc)
 }
 
 // The characters that smart punctuation changes: two hyphens, two periods
 // and quotes.
 function smart_char(c: i32, nextc: i32): bool {
-  return c == 45 && nextc == 45 || c == 46 && nextc == 46 || c == 34 || c == 39;
+  c == 45 && nextc == 45 || c == 46 && nextc == 46 || c == 34 || c == 39
 }
 
 // True when `c` at the start of a line can start a block: a list marker,
@@ -432,7 +432,7 @@ function starts_block(r: R, c: i32, nextc: i32): bool {
   if in_set(c, "-+=") {
     return !follows_digit;
   }
-  return in_set(c, ".)") && follows_digit && (nextc == 0 || is_space(nextc));
+  in_set(c, ".)") && follows_digit && (nextc == 0 || is_space(nextc))
 }
 
 const MAN_CHARS: i32[] = [45, 92, 8216, 8217, 8220, 8221, 8212, 8211];
@@ -451,7 +451,7 @@ function man_char(r: R, escape: i32, c: i32): R {
   if k >= 0 {
     return r.ascii(MAN_TEXT[k]);
   }
-  return r.code_point(c);
+  r.code_point(c)
 }
 
 const LATEX_CHARS: i32[] = [94, 124, 60, 62, 34, 39, 160, 8230];
@@ -483,7 +483,7 @@ function latex_char(r: R, escape: i32, c: i32, nextc: i32): R {
       return r.ascii(LATEX_NORMAL_TEXT[k]);
     }
   }
-  return r.code_point(c);
+  r.code_point(c)
 }
 
 // A hyphen before a hyphen gets `{}`, so that they make no dash. Brackets
@@ -501,5 +501,5 @@ function latex_ascii(r: R, escape: i32, c: i32, nextc: i32): R {
   if c == 92 {
     return r.ascii("\\textbackslash{}");
   }
-  return r.ascii("{").code_point(c).ascii("}");
+  r.ascii("{").code_point(c).ascii("}")
 }

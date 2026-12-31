@@ -1,5 +1,5 @@
 function divisible(n: i32, by: i32): bool {
-  return n % by == 0;
+  n % by == 0
 }
 
 function main(): i32 {
@@ -16,5 +16,5 @@ function main(): i32 {
     }
     putchar(b'\n');
   }
-  return 0;
+  0
 }

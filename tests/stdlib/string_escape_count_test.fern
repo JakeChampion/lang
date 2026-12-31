@@ -2,89 +2,89 @@ import "std/test";
 import "std/string";
 
 function test_escape_html(): test.TestOutcome {
-  return test.assert_eq("a<b>&\"'".escape_html(), "a&lt;b&gt;&amp;&#34;&#39;");
+  test.assert_eq("a<b>&\"'".escape_html(), "a&lt;b&gt;&amp;&#34;&#39;")
 }
 
 function test_escape_c(): test.TestOutcome {
-  return test.assert_eq("a\tb\\c".escape_c(), "a\\tb\\\\c");
+  test.assert_eq("a\tb\\c".escape_c(), "a\\tb\\\\c")
 }
 
 function test_escape_html_all(): test.TestOutcome {
-  return test.assert_eq("&<>\"'".escape_html(), "&amp;&lt;&gt;&#34;&#39;");
+  test.assert_eq("&<>\"'".escape_html(), "&amp;&lt;&gt;&#34;&#39;")
 }
 
 function test_escape_html_empty(): test.TestOutcome {
-  return test.assert_eq("".escape_html(), "");
+  test.assert_eq("".escape_html(), "")
 }
 
 function test_escape_html_plain(): test.TestOutcome {
-  return test.assert_eq("plain text 123".escape_html(), "plain text 123");
+  test.assert_eq("plain text 123".escape_html(), "plain text 123")
 }
 
 function test_escape_c_all(): test.TestOutcome {
-  return test.assert_eq("\\\"\n\t\r".escape_c(), "\\\\\\\"\\n\\t\\r");
+  test.assert_eq("\\\"\n\t\r".escape_c(), "\\\\\\\"\\n\\t\\r")
 }
 
 function test_escape_shell_plain(): test.TestOutcome {
-  return test.assert_eq("abc".escape_shell(), "'abc'");
+  test.assert_eq("abc".escape_shell(), "'abc'")
 }
 
 function test_escape_shell_quote(): test.TestOutcome {
-  return test.assert_eq("a'b".escape_shell(), "'a'\\''b'");
+  test.assert_eq("a'b".escape_shell(), "'a'\\''b'")
 }
 
 function test_count_byte(): test.TestOutcome {
-  return test.assert_eq("banana".count_byte(97), 3);
+  test.assert_eq("banana".count_byte(97), 3)
 }
 
 function test_count_chars_in(): test.TestOutcome {
-  return test.assert_eq("hello world".count_chars_in("lo"), 5);
+  test.assert_eq("hello world".count_chars_in("lo"), 5)
 }
 
 function test_count_chars_in_empty_set(): test.TestOutcome {
-  return test.assert_eq("abc".count_chars_in(""), 0);
+  test.assert_eq("abc".count_chars_in(""), 0)
 }
 
 function test_fields(): test.TestOutcome {
-  return test.assert_eq_array("  a b  c ".fields(), ["a", "b", "c"]);
+  test.assert_eq_array("  a b  c ".fields(), ["a", "b", "c"])
 }
 
 function test_fields_empty(): test.TestOutcome {
-  return test.assert_eq("   ".fields().len(), 0);
+  test.assert_eq("   ".fields().len(), 0)
 }
 
 function test_center(): test.TestOutcome {
-  return test.assert_eq("hi".center(6, '*'), "**hi**");
+  test.assert_eq("hi".center(6, '*'), "**hi**")
 }
 
 function test_center_odd(): test.TestOutcome {
-  return test.assert_eq("hi".center(5, '-'), "-hi--");
+  test.assert_eq("hi".center(5, '-'), "-hi--")
 }
 
 function test_center_noop(): test.TestOutcome {
-  return test.assert_eq("hello".center(3, '*'), "hello");
+  test.assert_eq("hello".center(3, '*'), "hello")
 }
 
 function test_starts_with_any(): test.TestOutcome {
   let xs: string[] = ["xy", "he", "zz"];
   let no: string[] = ["xy", "zz"];
-  return test.assert_true("hello".starts_with_any(xs) && !"hello".starts_with_any(no));
+  test.assert_true("hello".starts_with_any(xs) && !"hello".starts_with_any(no))
 }
 
 function test_ends_with_any(): test.TestOutcome {
   let xs: string[] = [".md", ".txt"];
   let no: string[] = [".md", ".rs"];
-  return test.assert_true("file.txt".ends_with_any(xs) && !"file.txt".ends_with_any(no));
+  test.assert_true("file.txt".ends_with_any(xs) && !"file.txt".ends_with_any(no))
 }
 
 function test_starts_with_any_empty(): test.TestOutcome {
   let empty: string[] = [];
-  return test.assert_false("hello".starts_with_any(empty));
+  test.assert_false("hello".starts_with_any(empty))
 }
 
 // A NUL before a digit stays a NUL: an octal escape ends after three digits.
 function test_escape_c_nul(): test.TestOutcome {
-  return test.assert_eq("a\x001".escape_c(), "a\\0001");
+  test.assert_eq("a\x001".escape_c(), "a\\0001")
 }
 
 function main(): i32 {
@@ -109,5 +109,5 @@ function main(): i32 {
   r = r.it("ends_with_any", test_ends_with_any);
   r = r.it("starts_with_any empty", test_starts_with_any_empty);
   r = r.it("escape_c NUL", test_escape_c_nul);
-  return r.finish();
+  r.finish()
 }

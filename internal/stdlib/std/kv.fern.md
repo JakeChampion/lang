@@ -73,14 +73,14 @@ impl error.Error for KvError {}
 impl cmp.Display for KvError {}
 
 pub function (e: KvError) message(): string {
-  return match e {
+  match e {
     Io(io) => io.message(),
     Corrupt(line) => "the key-value file is not valid at line " + line.to_string(),
-  };
+  }
 }
 
 pub function (e: KvError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -92,58 +92,58 @@ pub struct Store { path: string, values: ordmap.OrdMap[string, string] }
 
 // A store of the file at `path` with no values.
 pub function empty(path: string): Store {
-  return Store { path: path, values: ordmap.new[string, string]() };
+  Store { path: path, values: ordmap.new[string, string]() }
 }
 
 pub function (s: Store) get(key: string): Option[string] {
-  return s.values.get(key);
+  s.values.get(key)
 }
 
 pub function (s: Store) text(key: string, fallback: string): string {
-  return s.values.get_or(key, fallback);
+  s.values.get_or(key, fallback)
 }
 
 pub function (s: Store) int(key: string, fallback: i64): i64 {
   let Some(v) = s.values.get(key) else {
     return fallback;
   };
-  return match v.parse[i64]() {
+  match v.parse[i64]() {
     Ok(n) => n,
     Err(_) => fallback,
-  };
+  }
 }
 
 pub function (s: Store) flag(key: string, fallback: bool): bool {
-  return match s.values.get(key) {
+  match s.values.get(key) {
     Some("true") => true,
     Some("false") => false,
     _ => fallback,
-  };
+  }
 }
 
 pub function (s: Store) has(key: string): bool {
-  return s.values.contains(key);
+  s.values.contains(key)
 }
 
 // The keys in order.
 pub function (s: Store) keys(): string[] {
-  return s.values.keys();
+  s.values.keys()
 }
 
 pub function (s: Store) set(key: string, value: string): Store {
-  return Store { ...s, values: s.values.insert(key, value) };
+  Store { ...s, values: s.values.insert(key, value) }
 }
 
 pub function (s: Store) set_int(key: string, value: i64): Store {
-  return s.set(key, value.to_string());
+  s.set(key, value.to_string())
 }
 
 pub function (s: Store) set_flag(key: string, value: bool): Store {
-  return s.set(key, if value { "true" } else { "false" });
+  s.set(key, if value { "true" } else { "false" })
 }
 
 pub function (s: Store) remove(key: string): Store {
-  return Store { ...s, values: s.values.remove(key) };
+  Store { ...s, values: s.values.remove(key) }
 }
 ```
 
@@ -167,7 +167,7 @@ function escaped(out: u8[], s: string): u8[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 // The text of the file of `s`.
@@ -177,7 +177,7 @@ pub function (s: Store) encode(): string {
     out = escaped(out, k).append(9u8);
     out = escaped(out, v).append(10u8);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 // The text of `bytes` from `from` to `to`, with its escapes replaced, or
@@ -209,7 +209,7 @@ function unescaped(bytes: [u8], from: i32, to: i32): Option[string] {
     }
     i += 2;
   }
-  return Some(unsafe { string_from_bytes_unchecked(out) });
+  Some(unsafe { string_from_bytes_unchecked(out) })
 }
 
 // The store of the file at `path` from the text of the file.
@@ -246,7 +246,7 @@ pub function decode(path: string, text: string): Result[Store, KvError] {
   if start != bytes.len() || line == 1 {
     return Err(Corrupt(line));
   }
-  return Ok(s);
+  Ok(s)
 }
 ```
 
@@ -257,11 +257,11 @@ pub function decode(path: string, text: string): Result[Store, KvError] {
 // The store of the file at `path`, or an empty store when there is no
 // file.
 pub function open(path: string): Result[Store, KvError] {
-  return match read_file(path) {
+  match read_file(path) {
     Ok(text) => decode(path, text),
     Err(NotFound(_)) => Ok(empty(path)),
     Err(e) => Err(Io(e)),
-  };
+  }
 }
 
 function write_synced(path: string, text: string): Result[(), IoError] {
@@ -280,7 +280,7 @@ function write_synced(path: string, text: string): Result[(), IoError] {
       return Err(e);
     }
   }
-  return w.close();
+  w.close()
 }
 
 // Writes the file of `s`. The file has the old contents or the new
@@ -294,9 +294,9 @@ pub function (s: Store) save(): Result[(), KvError] {
       return Err(Io(e));
     }
   }
-  return match rename(tmp, s.path) {
+  match rename(tmp, s.path) {
     Ok(_) => Ok(()),
     Err(e) => Err(Io(e)),
-  };
+  }
 }
 ```

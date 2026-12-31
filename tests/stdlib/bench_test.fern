@@ -5,14 +5,14 @@ import "std/i64";
 import "std/string";
 
 function report_of(name: string, samples: i64[], allocs: i64): bench.Report {
-  return bench.Report {
+  bench.Report {
     name: name,
     iterations: samples.len(),
     wall_ns: 1000000i64,
     samples_ns: samples,
     allocs: allocs,
     fresh_bytes: 0 as i64,
-  };
+  }
 }
 
 function ten_samples(): i64[] {
@@ -22,7 +22,7 @@ function ten_samples(): i64[] {
     out = out.append((i * 10) as i64);
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_percentiles_are_nearest_rank(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_percentiles_are_nearest_rank(): test.TestOutcome {
   if r.max_ns() != 100i64 {
     return test.fail("max " + r.max_ns().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_percentile_names_a_real_sample(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_percentile_names_a_real_sample(): test.TestOutcome {
     }
     per += 50;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_report_is_answerable(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_empty_report_is_answerable(): test.TestOutcome {
   if r.allocs_per_op_milli() != 0 as i64 {
     return test.fail("allocs/op of nothing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_mean_and_throughput(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_mean_and_throughput(): test.TestOutcome {
   if r.ns_per_op() != 100000i64 {
     return test.fail("ns/op " + r.ns_per_op().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_allocs_per_op_does_not_round_to_zero(): test.TestOutcome {
@@ -102,17 +102,17 @@ function test_allocs_per_op_does_not_round_to_zero(): test.TestOutcome {
   if none.allocs_per_op_milli() != 0 as i64 {
     return test.fail("zero must read zero");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_json_carries_every_figure(): test.TestOutcome {
   let r = report_of("json", ten_samples(), 3i64);
   let j = r.to_json();
-  return test.assert_contains_all(j, [
+  test.assert_contains_all(j, [
     "\"name\":\"json\"", "\"iterations\":10", "\"ops_per_sec\":10000",
     "\"p50_ns\":50", "\"p99_ns\":100", "\"p999_ns\":100",
     "\"allocs\":3", "\"allocs_per_op_milli\":300", "\"fresh_bytes\":0",
-  ]);
+  ])
 }
 
 function test_output_escapes_the_name(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_output_escapes_the_name(): test.TestOutcome {
   if !c.to_csv_row().starts_with("\"a,b\",10,") {
     return test.fail("csv: " + c.to_csv_row());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_csv_row_matches_its_header(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_csv_row_matches_its_header(): test.TestOutcome {
   if cols != cells {
     return test.fail("header has " + cols.to_string() + " columns, row has " + cells.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_summary_spreads_repeated_runs(): test.TestOutcome {
@@ -166,7 +166,7 @@ function test_summary_spreads_repeated_runs(): test.TestOutcome {
   if !s.allocation_is_stable() {
     return test.fail("every run allocated 4");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_summary_reports_unstable_allocation(): test.TestOutcome {
@@ -179,7 +179,7 @@ function test_summary_reports_unstable_allocation(): test.TestOutcome {
   if s.min_allocs != 4i64 || s.max_allocs != 9i64 {
     return test.fail("range " + s.min_allocs.to_string() + ".." + s.max_allocs.to_string());
   }
-  return test.assert_contains(s.to_json(), "\"max_allocs\":9");
+  test.assert_contains(s.to_json(), "\"max_allocs\":9")
 }
 
 function test_run_measures_every_iteration(): test.TestOutcome {
@@ -197,7 +197,7 @@ function test_run_measures_every_iteration(): test.TestOutcome {
   if r.name != "counted" {
     return test.fail("name " + r.name);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_run_returns_sorted_samples(): test.TestOutcome {
@@ -210,7 +210,7 @@ function test_run_returns_sorted_samples(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_mark_reads_clean_over_a_quiet_region(): test.TestOutcome {
@@ -234,12 +234,12 @@ function test_mark_reads_clean_over_a_quiet_region(): test.TestOutcome {
   if bench.fresh_bytes_after(b) != 0 as i64 {
     return test.fail("arithmetic bought fresh bytes");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_delta_describes_both_halves(): test.TestOutcome {
   let d = bench.Delta { allocs: 7i64, fresh_bytes: 64i64 };
-  return test.assert_eq(d.describe(), "allocs=7 fresh_bytes=64");
+  test.assert_eq(d.describe(), "allocs=7 fresh_bytes=64")
 }
 
 function main(): i32 {
@@ -258,5 +258,5 @@ function main(): i32 {
   r = r.it("run returns sorted samples", test_run_returns_sorted_samples);
   r = r.it("the mark reads clean over a quiet region", test_mark_reads_clean_over_a_quiet_region);
   r = r.it("delta describes both halves", test_delta_describes_both_halves);
-  return r.finish();
+  r.finish()
 }

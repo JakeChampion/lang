@@ -12,18 +12,18 @@ function shown(found: websearch.Found[]): string {
   for f in found {
     parts = parts.append(f.title + " | " + f.site + " | " + f.text + " | " + f.link);
   }
-  return parts.join("\n");
+  parts.join("\n")
 }
 
 function test_results(): test.TestOutcome {
   let want = "Ferns & mosses - The Plant Site | ferns.example | A fern is a plant with fronds. It has no seeds 'and' no flowers <yet>. | https://ferns.example/\nCafé \"Fern\" | cafe.example/menu | Open today. | https://x\nOnly a title |  |  | https://y";
-  return test.assert_eq(shown(websearch.results(PAGE)) + "\n" + websearch.results("<html>no results</html>").len().to_string(), want + "\n0");
+  test.assert_eq(shown(websearch.results(PAGE)) + "\n" + websearch.results("<html>no results</html>").len().to_string(), want + "\n0")
 }
 
 function test_wiki_results(): test.TestOutcome {
   let body = "{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":7,\"title\":\"Tree fern\",\"index\":2,\"extract\":\"Tree ferns have a trunk.\\nThey are tall &amp; old.\"},{\"pageid\":3,\"title\":\"Fern\",\"index\":1,\"extract\":\"The ferns are a group of plants.\"},{\"title\":\"No text\",\"index\":3},{\"index\":4,\"extract\":\"no title\"}]}}";
   let got = [shown(websearch.wiki_results(body)), websearch.wiki_results("not JSON").len().to_string(), websearch.wiki_results("{\"query\":{}}").len().to_string()];
-  return test.assert_eq(got.join("\n"), "Fern | en.wikipedia.org | The ferns are a group of plants. | https://en.wikipedia.org/wiki/Fern\nTree fern | en.wikipedia.org | Tree ferns have a trunk. They are tall & old. | https://en.wikipedia.org/wiki/Tree_fern\nNo text | en.wikipedia.org |  | https://en.wikipedia.org/wiki/No_text\n0\n0");
+  test.assert_eq(got.join("\n"), "Fern | en.wikipedia.org | The ferns are a group of plants. | https://en.wikipedia.org/wiki/Fern\nTree fern | en.wikipedia.org | Tree ferns have a trunk. They are tall & old. | https://en.wikipedia.org/wiki/Tree_fern\nNo text | en.wikipedia.org |  | https://en.wikipedia.org/wiki/No_text\n0\n0")
 }
 
 // The model reads 5 results at most, and 70 words of each text.
@@ -46,13 +46,13 @@ function test_told(): test.TestOutcome {
     "true",
     "true",
   ];
-  return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
+  test.assert_eq(got.join("\n--\n"), want.join("\n--\n"))
 }
 
 function test_addresses(): test.TestOutcome {
   let got = [websearch.address("who won? a&b"), websearch.wiki_address("café fern")];
   let want = ["https://lite.duckduckgo.com/lite/?q=who+won%3F+a%26b", "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=caf%C3%A9+fern"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 const ARTICLE: string = "<html><head><title>T</title><style>p { color: red }</style><script>var a = '<p>no</p>';</script></head><body><header><a href='/'>Home</a></header><nav class='top'>Menu one two</nav><navigation-menu>Kept custom</navigation-menu><main><h1>Fern &amp; moss</h1><article class='post'><p>One two three four five six seven eight nine ten.</p><p>Eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.</p><aside>Advert</aside><p>A B C D E F G H I J K L M N O P Q R S T U V W X Y Z.</p><form><button>Send</button></form></article></main><footer>Copyright</footer></body></html>";
@@ -63,7 +63,7 @@ const ARTICLE: string = "<html><head><title>T</title><style>p { color: red }</st
 function test_main_text(): test.TestOutcome {
   let article = "One two three four five six seven eight nine ten. Eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty. A B C D E F G H I J K L M N O P Q R S T U V W X Y Z.";
   let got = [websearch.main_text(ARTICLE, 100), websearch.main_text(ARTICLE, 3), websearch.main_text("<body><nav>Menu</nav><p>Short page.</p><script>x()</script><navigation-menu>Kept</navigation-menu></body>", 100), websearch.main_text("", 100)];
-  return test.assert_eq(got.join("\n"), article + "\nOne two three\nShort page. Kept\n");
+  test.assert_eq(got.join("\n"), article + "\nOne two three\nShort page. Kept\n")
 }
 
 // Of a long text, the model reads the part with the words of the
@@ -76,7 +76,7 @@ function test_fitted(): test.TestOutcome {
   let long = websearch.fitted(words.join(" "), "When does the ferry to Skye leave?");
   let short = websearch.fitted("Ferns are old plants.", "When does the ferry leave?");
   let got = [long.contains("leaves at noon").to_string(), long.starts_with("[...]").to_string(), (long.split(" ").len() < 200).to_string(), short];
-  return test.assert_eq(got.join("|"), "true|true|true|Ferns are old plants.");
+  test.assert_eq(got.join("|"), "true|true|true|Ferns are old plants.")
 }
 
 function main(): i32 {
@@ -87,5 +87,5 @@ function main(): i32 {
   r = r.it("the main text of a page", test_main_text);
   r = r.it("the addresses", test_addresses);
   r = r.it("the parts of a long page that fit a question", test_fitted);
-  return r.finish();
+  r.finish()
 }

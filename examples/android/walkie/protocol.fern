@@ -78,19 +78,19 @@ const T_IDENTITY: i32 = 11;
 pub const KEY_LEN: i32 = 32;
 
 function put8(out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8);
+  out.append((v & 255) as u8)
 }
 
 function put16(out: u8[], v: i32): u8[] {
-  return put8(put8(out, v >> 8), v);
+  put8(put8(out, v >> 8), v)
 }
 
 function put32(out: u8[], v: i32): u8[] {
-  return put16(put16(out, v >> 16), v);
+  put16(put16(out, v >> 16), v)
 }
 
 function put64(out: u8[], v: i64): u8[] {
-  return put32(put32(out, (v >> 32) as i32), (v & 4294967295i64) as i32);
+  put32(put32(out, (v >> 32) as i32), (v & 4294967295i64) as i32)
 }
 
 pub function encode(m: Message): u8[] {
@@ -143,7 +143,7 @@ function key_message(t: i32, epoch: i32, public: [u8]): u8[] {
   for b in public {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // A rekey message: the type, the epoch, and a public key of KEY_LEN bytes.
@@ -159,7 +159,7 @@ function decode_key(b: [u8]): Option[Message] {
   if b[0] as i32 == T_KEY_OFFER {
     return Some(KeyOffer(epoch, public));
   }
-  return Some(KeyAccept(epoch, public));
+  Some(KeyAccept(epoch, public))
 }
 
 // The `n` bytes of `b` from index `at`.
@@ -168,7 +168,7 @@ function span(b: [u8], at: i32, n: i32): u8[] {
   for k in at..at + n {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 // A cursor over the bytes of a message. A read past the end sets `bad`.
@@ -182,12 +182,12 @@ function take(r: Cursor, n: i32): (Cursor, i64) {
   for k in 0..n {
     v = v << 8 as i64 | r.b[r.at + k] as i64;
   }
-  return (Cursor { ...r, at: r.at + n }, v);
+  (Cursor { ...r, at: r.at + n }, v)
 }
 
 function take32(r: Cursor): (Cursor, i32) {
   let (next, v) = take(r, 4);
-  return (next, v as i32);
+  (next, v as i32)
 }
 
 // The message in `b`, or None when `b` is not one whole message.
@@ -254,5 +254,5 @@ pub function decode(b: u8[]): Option[Message] {
   if r.bad || r.at != b.len() {
     return None;
   }
-  return Some(m);
+  Some(m)
 }

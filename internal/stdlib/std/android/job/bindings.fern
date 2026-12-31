@@ -5,15 +5,15 @@ import "std/jni";
 pub struct JobInfo { ref: usize }
 
 pub function (x: JobInfo) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: JobInfo) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: JobInfo) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.job.JobInfo and the IDs of its members.
@@ -23,7 +23,7 @@ pub struct JobInfoClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function job_info_class(e: jni.Env): Result[JobInfoClass, jni.JavaError] {
   let held = jni.global_class(e, "android/app/job/JobInfo")?;
-  return Ok(JobInfoClass { class: held });
+  Ok(JobInfoClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -35,15 +35,15 @@ pub function (c: JobInfoClass) release(e: jni.Env): () {
 pub struct JobInfo_Builder { ref: usize }
 
 pub function (x: JobInfo_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: JobInfo_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: JobInfo_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.job.JobInfo.Builder and the IDs of its members.
@@ -64,7 +64,7 @@ pub function job_info_builder_class(e: jni.Env): Result[JobInfo_BuilderClass, jn
   jni.check_lookup(e, held)?;
   let id_set_required_network_type = jni.get_method_id(e, class, "setRequiredNetworkType", "(I)Landroid/app/job/JobInfo$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(JobInfo_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_minimum_latency: id_set_minimum_latency, id_set_persisted: id_set_persisted, id_set_required_network_type: id_set_required_network_type });
+  Ok(JobInfo_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_minimum_latency: id_set_minimum_latency, id_set_persisted: id_set_persisted, id_set_required_network_type: id_set_required_network_type })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -80,7 +80,7 @@ pub function (c: JobInfo_BuilderClass) new(e: jni.Env, a0: i32, a1: ComponentNam
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(JobInfo_Builder { ref: got });
+  Ok(JobInfo_Builder { ref: got })
 }
 
 // android.app.job.JobInfo.Builder.build()Landroid/app/job/JobInfo;
@@ -89,7 +89,7 @@ pub function (c: JobInfo_BuilderClass) build(e: jni.Env, self: JobInfo_Builder):
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(JobInfo { ref: got });
+  Ok(JobInfo { ref: got })
 }
 
 // android.app.job.JobInfo.Builder.setMinimumLatency(J)Landroid/app/job/JobInfo$Builder;
@@ -99,7 +99,7 @@ pub function (c: JobInfo_BuilderClass) set_minimum_latency(e: jni.Env, self: Job
   let got = jni.invoke(e, 0, self.ref, c.id_set_minimum_latency, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(JobInfo_Builder { ref: got });
+  Ok(JobInfo_Builder { ref: got })
 }
 
 // android.app.job.JobInfo.Builder.setPersisted(Z)Landroid/app/job/JobInfo$Builder;
@@ -109,7 +109,7 @@ pub function (c: JobInfo_BuilderClass) set_persisted(e: jni.Env, self: JobInfo_B
   let got = jni.invoke(e, 0, self.ref, c.id_set_persisted, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(JobInfo_Builder { ref: got });
+  Ok(JobInfo_Builder { ref: got })
 }
 
 // android.app.job.JobInfo.Builder.setRequiredNetworkType(I)Landroid/app/job/JobInfo$Builder;
@@ -119,22 +119,22 @@ pub function (c: JobInfo_BuilderClass) set_required_network_type(e: jni.Env, sel
   let got = jni.invoke(e, 0, self.ref, c.id_set_required_network_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(JobInfo_Builder { ref: got });
+  Ok(JobInfo_Builder { ref: got })
 }
 
 // A android.app.job.JobParameters.
 pub struct JobParameters { ref: usize }
 
 pub function (x: JobParameters) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: JobParameters) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: JobParameters) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.job.JobParameters and the IDs of its members.
@@ -147,7 +147,7 @@ pub function job_parameters_class(e: jni.Env): Result[JobParametersClass, jni.Ja
   let class = held.borrow();
   let id_get_job_id = jni.get_method_id(e, class, "getJobId", "()I");
   jni.check_lookup(e, held)?;
-  return Ok(JobParametersClass { class: held, id_get_job_id: id_get_job_id });
+  Ok(JobParametersClass { class: held, id_get_job_id: id_get_job_id })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -161,22 +161,22 @@ pub function (c: JobParametersClass) get_job_id(e: jni.Env, self: JobParameters)
   let got = jni.invoke(e, 5, self.ref, c.id_get_job_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A android.app.job.JobScheduler.
 pub struct JobScheduler { ref: usize }
 
 pub function (x: JobScheduler) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: JobScheduler) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: JobScheduler) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.app.job.JobScheduler and the IDs of its members.
@@ -191,7 +191,7 @@ pub function job_scheduler_class(e: jni.Env): Result[JobSchedulerClass, jni.Java
   jni.check_lookup(e, held)?;
   let id_schedule = jni.get_method_id(e, class, "schedule", "(Landroid/app/job/JobInfo;)I");
   jni.check_lookup(e, held)?;
-  return Ok(JobSchedulerClass { class: held, id_cancel: id_cancel, id_schedule: id_schedule });
+  Ok(JobSchedulerClass { class: held, id_cancel: id_cancel, id_schedule: id_schedule })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -206,7 +206,7 @@ pub function (c: JobSchedulerClass) cancel(e: jni.Env, self: JobScheduler, a0: i
   jni.invoke(e, 9, self.ref, c.id_cancel, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.app.job.JobScheduler.schedule(Landroid/app/job/JobInfo;)I
@@ -216,26 +216,26 @@ pub function (c: JobSchedulerClass) schedule(e: jni.Env, self: JobScheduler, a0:
   let got = jni.invoke(e, 5, self.ref, c.id_schedule, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A android.app.job.JobService.
 pub struct JobService { ref: usize }
 
 pub function (x: JobService) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: JobService) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: JobService) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: JobService) as_context(): Context {
-  return Context { ref: x.ref };
+  Context { ref: x.ref }
 }
 
 // The class android.app.job.JobService and the IDs of its members.
@@ -248,7 +248,7 @@ pub function job_service_class(e: jni.Env): Result[JobServiceClass, jni.JavaErro
   let class = held.borrow();
   let id_job_finished = jni.get_method_id(e, class, "jobFinished", "(Landroid/app/job/JobParameters;Z)V");
   jni.check_lookup(e, held)?;
-  return Ok(JobServiceClass { class: held, id_job_finished: id_job_finished });
+  Ok(JobServiceClass { class: held, id_job_finished: id_job_finished })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -264,22 +264,22 @@ pub function (c: JobServiceClass) job_finished(e: jni.Env, self: JobService, a0:
   jni.invoke(e, 9, self.ref, c.id_job_finished, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.ComponentName.
 pub struct ComponentName { ref: usize }
 
 pub function (x: ComponentName) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ComponentName) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ComponentName) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ComponentName and the IDs of its members.
@@ -292,7 +292,7 @@ pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.Ja
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;Ljava/lang/String;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ComponentNameClass { class: held, id_new: id_new });
+  Ok(ComponentNameClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -310,22 +310,22 @@ pub function (c: ComponentNameClass) new(e: jni.Env, a0: Context, a1: string): R
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ComponentName { ref: got });
+  Ok(ComponentName { ref: got })
 }
 
 // A android.content.Context.
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -338,7 +338,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -355,7 +355,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -368,7 +368,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -390,7 +390,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let component_name = deleted_on_error(e, component_name_class(e), made)?;
   made = made.append(component_name.class);
   let context = deleted_on_error(e, context_class(e), made)?;
-  return Ok(Classes { job_info: job_info, job_info_builder: job_info_builder, job_parameters: job_parameters, job_scheduler: job_scheduler, job_service: job_service, component_name: component_name, context: context });
+  Ok(Classes { job_info: job_info, job_info_builder: job_info_builder, job_parameters: job_parameters, job_scheduler: job_scheduler, job_service: job_service, component_name: component_name, context: context })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

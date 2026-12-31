@@ -34,5 +34,5 @@ function main(): i32 {
   for r in refused {
     print(r);
   }
-  return 0;
+  0
 }

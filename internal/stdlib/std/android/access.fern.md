@@ -54,17 +54,17 @@ The view and the service call these methods on the UI thread.
 <<delegate>>=
 @jni("dev.fern.android.AccessDelegate extends android.view.View$AccessibilityDelegate", "android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider(android.view.View)")
 pub function provider(env: jni.Env, thiz: usize, host: usize): usize {
-  return android.access_provider(env, thiz);
+  android.access_provider(env, thiz)
 }
 
 @jni("dev.fern.android.AccessTree extends android.view.accessibility.AccessibilityNodeProvider", "android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int)")
 pub function node(env: jni.Env, thiz: usize, id: i32): usize {
-  return android.access_node(env, thiz, id);
+  android.access_node(env, thiz, id)
 }
 
 @jni("dev.fern.android.AccessTree", "android.view.accessibility.AccessibilityNodeInfo findFocus(int)")
 pub function focus(env: jni.Env, thiz: usize, kind: i32): usize {
-  return android.access_focus(env, thiz, kind);
+  android.access_focus(env, thiz, kind)
 }
 
 @jni("dev.fern.android.AccessTree", "boolean performAction(int, int, android.os.Bundle)")
@@ -72,6 +72,6 @@ pub function action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize
   if android.access_action(env, thiz, id, action, args) {
     return 1u8;
   }
-  return 0u8;
+  0u8
 }
 ```

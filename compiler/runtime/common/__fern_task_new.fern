@@ -38,5 +38,5 @@ function __fern_task_new(): i32 {
   __raw_store_ptr(st, 1, ntab);
   __raw_store_ptr(st, 2, (cap * 2) as usize);
   __raw_store_ptr(ntab, cap, __fern_task_blank());
-  return cap;
+  cap
 }

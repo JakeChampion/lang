@@ -16,24 +16,24 @@ function b(s: string): u8[] {
 }
 
 function text_of(r: Result[u8[], rc4.Rc4Error]): string {
-  return match r {
+  match r {
     Ok(x) => hex.encode(x),
     Err(e) => e.message(),
-  };
+  }
 }
 
 // The key stream of the key `key` from the offset `from`, 16 bytes.
 function stream(key: string, from: i32): string {
-  return match rc4.apply(b(key), __alloc_u8(from + 16)) {
+  match rc4.apply(b(key), __alloc_u8(from + 16)) {
     Ok(x) => hex.encode(x[from:from + 16]),
     Err(e) => e.message(),
-  };
+  }
 }
 
 // The vectors of RFC 6229 for keys of 40, 128 and 256 bits.
 function test_key_stream(): test.TestOutcome {
   let long = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       stream("0102030405", 0),
       stream("0102030405", 16),
@@ -56,12 +56,12 @@ function test_key_stream(): test.TestOutcome {
       "f3e4c0a2e02d1d01f7f0a74618af2b48",
       "80ad97bdc973df8a2e879e92a497efda",
     ],
-  );
+  )
 }
 
 // The vectors that the article on RC4 of Wikipedia gives.
 function test_text(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       text_of(rc4.apply("Key".as_bytes(), "Plaintext".as_bytes())),
       text_of(rc4.apply("Wiki".as_bytes(), "pedia".as_bytes())),
@@ -76,11 +76,11 @@ function test_text(): test.TestOutcome {
       hex.encode("Plaintext".as_bytes()),
       "",
     ],
-  );
+  )
 }
 
 function test_lengths(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       text_of(rc4.apply([], b("00"))),
       text_of(rc4.apply(__alloc_u8(257), b("00"))),
@@ -93,7 +93,7 @@ function test_lengths(): test.TestOutcome {
       "de",
       "0608",
     ],
-  );
+  )
 }
 
 function main(): i32 {
@@ -101,5 +101,5 @@ function main(): i32 {
   r = r.it("the key stream of RFC 6229", test_key_stream);
   r = r.it("text", test_text);
   r = r.it("the lengths of a key", test_lengths);
-  return r.finish();
+  r.finish()
 }

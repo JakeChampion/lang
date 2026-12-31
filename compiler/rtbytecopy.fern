@@ -5,7 +5,7 @@ pub function is_helper(name: string): bool {
   if !name.starts_with("__fern_") {
     return false;
   }
-  return name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(KERNEL_NAMES, name);
+  name == "__fern_bytes_append_range" || name == "__fern_bytes_write_range" || name == "__fern_bytes_append_back" || util.has_str(KERNEL_NAMES, name)
 }
 
 pub const SLIDE_NAME: string = "__fern_arr_slide_u16";
@@ -22,19 +22,19 @@ pub const KERNEL_NAMES: string[] = ["__fern_arr_fill_u8", "__fern_arr_fill_u16",
 // A write kernel takes a source and two offsets. Each other kernel takes one
 // argument less.
 pub function is_write(name: string): bool {
-  return name.starts_with("__fern_arr_write_");
+  name.starts_with("__fern_arr_write_")
 }
 
 pub function fill_name(shift: i32): string {
-  return "__fern_arr_fill" + width_suffix(shift);
+  "__fern_arr_fill" + width_suffix(shift)
 }
 
 pub function move_name(shift: i32): string {
-  return "__fern_arr_move" + width_suffix(shift);
+  "__fern_arr_move" + width_suffix(shift)
 }
 
 pub function write_name(shift: i32): string {
-  return "__fern_arr_write" + width_suffix(shift);
+  "__fern_arr_write" + width_suffix(shift)
 }
 
 function width_suffix(shift: i32): string {
@@ -44,7 +44,7 @@ function width_suffix(shift: i32): string {
   if shift == 1 {
     return "_u16";
   }
-  return if shift == 2 { "_u32" } else { "_u64" };
+  if shift == 2 { "_u32" } else { "_u64" }
 }
 
 function kernel_shift(name: string): i32 {
@@ -53,7 +53,7 @@ function kernel_shift(name: string): i32 {
       return shift;
     }
   }
-  return 3;
+  3
 }
 
 // `kernels` are the names from KERNEL_NAMES that the module calls.
@@ -101,22 +101,22 @@ pub function wasm_source(append: bool, write: bool, back: bool, kernels: string[
   if back {
     out += wasm_back();
   }
-  return out;
+  out
 }
 
 function wasm_append(): string {
-  return "  (func $__fern_bytes_append_range (param $n i32) (param $from i32) (param $src i32) (param $a i32) (result i32)\n"
+  "  (func $__fern_bytes_append_range (param $n i32) (param $from i32) (param $src i32) (param $a i32) (result i32)\n"
     + "    (local $len i32) (local $total i64) (local $cap i64) (local $r i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $src) (local.get $from) (local.get $n))\n"
     + "    (local.set $len (i32.load (local.get $a)))\n"
     + wasm_grow()
     + "    (memory.copy (i32.add (i32.add (local.get $r) (i32.const 8)) (local.get $len)) (i32.add (i32.add (local.get $src) (i32.const 8)) (local.get $from)) (local.get $n))\n"
-    + wasm_appended();
+    + wasm_appended()
 }
 
 function wasm_back(): string {
-  return "  (func $__fern_bytes_append_back (param $n i32) (param $dist i32) (param $a i32) (result i32)\n"
+  "  (func $__fern_bytes_append_back (param $n i32) (param $dist i32) (param $a i32) (result i32)\n"
     + "    (local $len i32) (local $total i64) (local $cap i64) (local $r i32) (local $base i32) (local $at i32) (local $end i32) (local $chunk i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (local.set $len (i32.load (local.get $a)))\n"
@@ -128,12 +128,12 @@ function wasm_back(): string {
     + "      (if (i32.gt_s (local.get $chunk) (i32.sub (local.get $end) (local.get $at))) (then (local.set $chunk (i32.sub (local.get $end) (local.get $at)))))\n"
     + "      (memory.copy (i32.add (local.get $base) (local.get $at)) (i32.sub (i32.add (local.get $base) (local.get $at)) (local.get $dist)) (local.get $chunk))\n"
     + "      (local.set $at (i32.add (local.get $at) (local.get $chunk))) (local.set $dist (i32.add (local.get $dist) (local.get $chunk))) (br $copy)))\n"
-    + wasm_appended();
+    + wasm_appended()
 }
 
 // The array itself when it is unique, else a copy, and the array is released.
 function wasm_sole(): string {
-  return "  (func $__fern_arr_sole (param $a i32) (param $size i32) (result i32)\n"
+  "  (func $__fern_arr_sole (param $a i32) (param $size i32) (result i32)\n"
     + "    (local $len i32) (local $cap i32) (local $r i32)\n"
     + "    (if (i32.eq (i32.load (i32.sub (local.get $a) (i32.const 8))) (i32.const 1)) (then (return (local.get $a))))\n"
     + "    (local.set $len (i32.load (local.get $a))) (local.set $cap (i32.load offset=4 (local.get $a)))\n"
@@ -142,7 +142,7 @@ function wasm_sole(): string {
     + "    (i32.store (local.get $r) (local.get $len)) (i32.store offset=4 (local.get $r) (local.get $cap))\n"
     + "    (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (i32.mul (local.get $len) (local.get $size)))\n"
     + "    (drop (call $__fern_arr_dec (local.get $a)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 function wasm_fill(name: string): string {
@@ -160,16 +160,16 @@ function wasm_fill(name: string): string {
   }
   let zero = if shift == 3 { "(i64.eqz (local.get $v))" } else { "(i32.eqz (local.get $v))" };
   let store = if shift == 1 { "i32.store16" } else { vty + ".store" };
-  return out + "    (local.set $end (i32.add (local.get $p) (i32.mul (local.get $n) (i32.const " + size + "))))\n"
+  out + "    (local.set $end (i32.add (local.get $p) (i32.mul (local.get $n) (i32.const " + size + "))))\n"
     + "    (if " + zero + " (then (memory.fill (local.get $p) (i32.const 0) (i32.sub (local.get $end) (local.get $p))) (return (local.get $r))))\n"
     + "    (block $done (loop $store (br_if $done (i32.ge_u (local.get $p) (local.get $end)))\n"
     + "      (" + store + " (local.get $p) (local.get $v)) (local.set $p (i32.add (local.get $p) (i32.const " + size + "))) (br $store)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 // A pointer has 4 bytes. Each element takes its count from $__fern_rc_inc.
 function wasm_fill_ref(): string {
-  return "  (func $" + REF_FILL_NAME + " (param $v i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
+  "  (func $" + REF_FILL_NAME + " (param $v i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
     + "    (local $r i32) (local $p i32) (local $end i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
@@ -178,13 +178,13 @@ function wasm_fill_ref(): string {
     + "    (local.set $end (i32.add (local.get $p) (i32.mul (local.get $n) (i32.const 4))))\n"
     + "    (block $done (loop $store (br_if $done (i32.ge_u (local.get $p) (local.get $end)))\n"
     + "      (i32.store (local.get $p) (call $__fern_rc_inc (local.get $v))) (local.set $p (i32.add (local.get $p) (i32.const 4))) (br $store)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 // Eight lanes at a time when k is from 1 to 65535: i16x8.sub_sat_u is
 // a[i] - k, or 0 when a[i] < k.
 function wasm_slide(): string {
-  return "  (func $" + SLIDE_NAME + " (param $k i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
+  "  (func $" + SLIDE_NAME + " (param $k i32) (param $n i32) (param $at i32) (param $a i32) (result i32)\n"
     + "    (local $r i32) (local $p i32) (local $end i32) (local $lanes v128) (local $m i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
@@ -200,7 +200,7 @@ function wasm_slide(): string {
     + "      (local.set $m (i32.load16_u (local.get $p)))\n"
     + "      (i32.store16 (local.get $p) (select (i32.sub (local.get $m) (local.get $k)) (i32.const 0) (i32.ge_s (local.get $m) (local.get $k))))\n"
     + "      (local.set $p (i32.add (local.get $p) (i32.const 2))) (br $each)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 // A move down has the result of memmove, so one memory.copy does it. A move
@@ -208,7 +208,7 @@ function wasm_slide(): string {
 // Thus a chunk reads only elements that hold their final values, as the loop
 // reads them. Below 32 bytes of distance, it copies one element at a time.
 function wasm_move(): string {
-  return "  (func $__fern_arr_move (param $a i32) (param $at i32) (param $from i32) (param $n i32) (param $size i32) (result i32)\n"
+  "  (func $__fern_arr_move (param $a i32) (param $at i32) (param $from i32) (param $n i32) (param $size i32) (result i32)\n"
     + "    (local $r i32) (local $base i32) (local $d i32) (local $k i32) (local $c i32) (local $p i32) (local $q i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $from) (local.get $n))\n"
@@ -235,13 +235,13 @@ function wasm_move(): string {
     + "      (memory.copy (i32.add (local.get $base) (i32.mul (i32.add (local.get $at) (local.get $k)) (local.get $size)))\n"
     + "        (i32.add (local.get $base) (i32.mul (i32.add (local.get $from) (local.get $k)) (local.get $size))) (i32.mul (local.get $c) (local.get $size)))\n"
     + "      (local.set $k (i32.add (local.get $k) (local.get $c))) (br $copy)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 // A block that is too small doubles, or takes the size of the result when that
 // is more.
 function wasm_grow(): string {
-  return "    (local.set $total (i64.add (i64.extend_i32_u (local.get $len)) (i64.extend_i32_u (local.get $n))))\n"
+  "    (local.set $total (i64.add (i64.extend_i32_u (local.get $len)) (i64.extend_i32_u (local.get $n))))\n"
     + "    (if (i64.gt_u (local.get $total) (i64.const 2147483647)) (then (call $__fern_abort_alloc) (unreachable)))\n"
     + "    (local.set $cap (i64.extend_i32_u (i32.load offset=4 (local.get $a))))\n"
     + "    (local.set $r (local.get $a))\n"
@@ -251,17 +251,17 @@ function wasm_grow(): string {
     + "      (if (i32.or (i64.lt_u (local.get $cap) (local.get $total)) (i64.gt_u (local.get $cap) (i64.const 2147483647))) (then (local.set $cap (local.get $total))))\n"
     + "      (local.set $r (call $__fern_arr_elems (i32.wrap_i64 (local.get $cap)) (i32.const 1)))\n"
     + "      (i32.store offset=4 (local.get $r) (i32.wrap_i64 (local.get $cap)))\n"
-    + "      (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (local.get $len))))\n";
+    + "      (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (local.get $len))))\n"
 }
 
 function wasm_appended(): string {
-  return "    (i32.store (local.get $r) (i32.wrap_i64 (local.get $total)))\n"
+  "    (i32.store (local.get $r) (i32.wrap_i64 (local.get $total)))\n"
     + "    (if (i32.ne (local.get $r) (local.get $a)) (then (drop (call $__fern_arr_dec (local.get $a)))))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 function wasm_write_wide(src_view: string): string {
-  return "  (func $__fern_arr_write (param $a i32) (param $at i32) (param $src i32) (param $from i32) (param $n i32) (param $size i32) (result i32)\n"
+  "  (func $__fern_arr_write (param $a i32) (param $at i32) (param $src i32) (param $from i32) (param $n i32) (param $size i32) (result i32)\n"
     + "    (local $r i32) (local $p i32) (local $sn i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + src_view
@@ -269,11 +269,11 @@ function wasm_write_wide(src_view: string): string {
     + "    (call $__fern_bytes_copy_bounds (local.get $a) (local.get $at) (local.get $n))\n"
     + "    (local.set $r (call $__fern_arr_sole (local.get $a) (local.get $size)))\n"
     + "    (memory.copy (i32.add (i32.add (local.get $r) (i32.const 8)) (i32.mul (local.get $at) (local.get $size))) (i32.add (local.get $p) (i32.mul (local.get $from) (local.get $size))) (i32.mul (local.get $n) (local.get $size)))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }
 
 function wasm_write(src_view: string): string {
-  return "  (func $__fern_bytes_write_range (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
+  "  (func $__fern_bytes_write_range (param $n i32) (param $from i32) (param $src i32) (param $at i32) (param $a i32) (result i32)\n"
     + "    (local $len i32) (local $cap i32) (local $r i32) (local $p i32) (local $sn i32)\n"
     + "    (if (i32.le_s (local.get $n) (i32.const 0)) (then (return (local.get $a))))\n"
     + src_view
@@ -287,5 +287,5 @@ function wasm_write(src_view: string): string {
     + "      (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (local.get $len))))\n"
     + "    (memory.copy (i32.add (i32.add (local.get $r) (i32.const 8)) (local.get $at)) (i32.add (local.get $p) (local.get $from)) (local.get $n))\n"
     + "    (if (i32.ne (local.get $r) (local.get $a)) (then (drop (call $__fern_arr_dec (local.get $a)))))\n"
-    + "    (local.get $r))\n";
+    + "    (local.get $r))\n"
 }

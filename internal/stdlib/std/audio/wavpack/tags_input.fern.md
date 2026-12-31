@@ -18,25 +18,25 @@ pub opaque struct TagInput { stage: Stage, bytes: i64, items: i32, key_bytes: i3
 pub struct Progress { state: TagInput, buffer: source.Buffer, done: bool }
 
 function error(value: pcm.AudioError): source.ReadError {
-  return source.ReadAudio(value);
+  source.ReadAudio(value)
 }
 
 pub function create(max_bytes: i64, max_items: i32): Result[TagInput, source.ReadError] {
   if max_bytes < 0i64 || max_items < 0 {
     return Err(error(pcm.Limit));
   }
-  return Ok(TagInput { stage: Start, bytes: 0i64, items: 0, key_bytes: 0, remaining: 0i64, header: [], max_bytes: max_bytes, max_items: max_items });
+  Ok(TagInput { stage: Start, bytes: 0i64, items: 0, key_bytes: 0, remaining: 0i64, header: [], max_bytes: max_bytes, max_items: max_items })
 }
 
 function pending(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
-  return Ok(Progress { state: state, buffer: buffer, done: false });
+  Ok(Progress { state: state, buffer: buffer, done: false })
 }
 
 function consume(own state: TagInput, own buffer: source.Buffer, count: i32): Result[Progress, source.ReadError] {
   if count as i64 > state.max_bytes - state.bytes {
     return Err(error(pcm.Limit));
   }
-  return pending(TagInput { ...state, bytes: state.bytes + count as i64 }, buffer.advance(count)?);
+  pending(TagInput { ...state, bytes: state.bytes + count as i64 }, buffer.advance(count)?)
 }
 
 function required(own buffer: source.Buffer, count: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, bool), source.ReadError] {
@@ -44,7 +44,7 @@ function required(own buffer: source.Buffer, count: i32, read: (i32) => Result[u
   if !ready && next.eof {
     return Err(error(pcm.Truncated));
   }
-  return Ok((next, ready));
+  Ok((next, ready))
 }
 
 function item(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
@@ -62,7 +62,7 @@ function item(own state: TagInput, own buffer: source.Buffer): Result[Progress, 
   if size > state.max_bytes - state.bytes - 9i64 {
     return Err(error(pcm.Limit));
   }
-  return consume(TagInput { ...state, stage: Key, items: state.items + 1, key_bytes: 0, remaining: size }, buffer, 8);
+  consume(TagInput { ...state, stage: Key, items: state.items + 1, key_bytes: 0, remaining: size }, buffer, 8)
 }
 
 function start(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -77,7 +77,7 @@ function start(own state: TagInput, own buffer: source.Buffer, read: (i32) => Re
   if state.bytes == 0i64 && wire.tag(view, 0, "TAG") {
     return pending(TagInput { ...state, stage: ProbeId3 }, next);
   }
-  return item(state, next);
+  item(state, next)
 }
 
 function marker_fields(view: [u8], state: TagInput): Result[(), source.ReadError] {
@@ -91,7 +91,7 @@ function marker_fields(view: [u8], state: TagInput): Result[(), source.ReadError
   if wire.le(view, 16, 4) > state.max_items as u64 {
     return Err(error(pcm.Limit));
   }
-  return Ok(());
+  Ok(())
 }
 
 function header(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
@@ -106,7 +106,7 @@ function header(own state: TagInput, own buffer: source.Buffer): Result[Progress
   for i in 0..32 {
     bytes = bytes.append(view[i]);
   }
-  return consume(TagInput { ...state, stage: Start, header: bytes }, buffer, 32);
+  consume(TagInput { ...state, stage: Start, header: bytes }, buffer, 32)
 }
 
 function footer_header(view: [u8], header: [u8]): Result[(), source.ReadError] {
@@ -116,7 +116,7 @@ function footer_header(view: [u8], header: [u8]): Result[(), source.ReadError] {
       return Err(error(pcm.Header));
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function footer(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
@@ -133,7 +133,7 @@ function footer(own state: TagInput, own buffer: source.Buffer): Result[Progress
   if has_header {
     footer_header(view, state.header)?;
   }
-  return consume(TagInput { ...state, stage: AfterApe }, buffer, 32);
+  consume(TagInput { ...state, stage: AfterApe }, buffer, 32)
 }
 
 function marker(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -145,7 +145,7 @@ function marker(own state: TagInput, own buffer: source.Buffer, read: (i32) => R
   if (wire.le(next.view(), 20, 4) & 536870912u64) != 0u64 {
     return header(state, next);
   }
-  return footer(state, next);
+  footer(state, next)
 }
 
 function key(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -167,7 +167,7 @@ function key(own state: TagInput, own buffer: source.Buffer, read: (i32) => Resu
     }
     count += 1;
   }
-  return consume(TagInput { ...state, key_bytes: state.key_bytes + count }, next, count);
+  consume(TagInput { ...state, key_bytes: state.key_bytes + count }, next, count)
 }
 
 function value(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -179,7 +179,7 @@ function value(own state: TagInput, own buffer: source.Buffer, read: (i32) => Re
     return pending(state, next);
   }
   let count = if state.remaining < next.available() as i64 { state.remaining as i32 } else { next.available() };
-  return consume(TagInput { ...state, remaining: state.remaining - count as i64 }, next, count);
+  consume(TagInput { ...state, remaining: state.remaining - count as i64 }, next, count)
 }
 
 function probe_id3(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -196,7 +196,7 @@ function probe_id3(own state: TagInput, own buffer: source.Buffer, read: (i32) =
   if next.available() != 128 {
     return Err(error(pcm.Truncated));
   }
-  return consume(TagInput { ...state, stage: CheckEof }, next, 128);
+  consume(TagInput { ...state, stage: CheckEof }, next, 128)
 }
 
 function after_ape(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -210,7 +210,7 @@ function after_ape(own state: TagInput, own buffer: source.Buffer, read: (i32) =
   if !ready || !wire.tag(next.view(), 0, "TAG") {
     return Err(error(pcm.Header));
   }
-  return pending(TagInput { ...state, stage: ProbeId3 }, next);
+  pending(TagInput { ...state, stage: ProbeId3 }, next)
 }
 
 function check_eof(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
@@ -221,11 +221,11 @@ function check_eof(own state: TagInput, own buffer: source.Buffer, read: (i32) =
   if !next.eof {
     return pending(state, next);
   }
-  return pending(TagInput { ...state, stage: Complete }, next);
+  pending(TagInput { ...state, stage: Complete }, next)
 }
 
 pub function (own state: TagInput) step(own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
-  return match state.stage {
+  match state.stage {
     Start => start(state, buffer, read),
     Marker => marker(state, buffer, read),
     Key => key(state, buffer, read),
@@ -234,10 +234,10 @@ pub function (own state: TagInput) step(own buffer: source.Buffer, read: (i32) =
     AfterApe => after_ape(state, buffer, read),
     CheckEof => check_eof(state, buffer, read),
     Complete => Ok(Progress { state: state, buffer: buffer, done: true }),
-  };
+  }
 }
 
 pub function (state: TagInput) bytes_read(): i64 {
-  return state.bytes;
+  state.bytes
 }
 ```

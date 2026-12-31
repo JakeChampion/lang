@@ -37,7 +37,7 @@ function between(text: string, open: string, close: string): string {
   let Some((inner, _)) = after.split_once(close) else {
     return "";
   };
-  return inner;
+  inner
 }
 
 // The character of the entity `name`, such as amp or #39 or #x27.
@@ -57,7 +57,7 @@ function entity(name: string): Option[string] {
   let Some(ch) = utf8.char_from_i32(n) else {
     return None;
   };
-  return Some(utf8.encode(ch));
+  Some(utf8.encode(ch))
 }
 
 // `text` with each entity of HTML as its character.
@@ -77,7 +77,7 @@ function with_entities(text: string): string {
       out += "&" + part;
     }
   }
-  return out;
+  out
 }
 
 // The words of `text` with one space between them, `most` words at most.
@@ -88,7 +88,7 @@ function words(text: string, most: i32): string {
       out = out.append(word);
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The text of the HTML `html`: no tags, each entity as its character, and
@@ -97,7 +97,7 @@ function words(text: string, most: i32): string {
 // or "/li class='a'".
 function breaks(tag: string): bool {
   let name = tag.trim_start_chars("/").split(" ")[0].to_ascii_lower();
-  return ["p", "br", "br/", "div", "li", "ul", "ol", "td", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "blockquote"].contains(name);
+  ["p", "br", "br/", "div", "li", "ul", "ol", "td", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "blockquote"].contains(name)
 }
 
 pub function plain(html: string): string {
@@ -108,7 +108,7 @@ pub function plain(html: string): string {
       out += if breaks(tag) { " " + after } else { after };
     }
   }
-  return words(with_entities(out), 10000);
+  words(with_entities(out), 10000)
 }
 
 // The address of the search of `query` at DuckDuckGo.
@@ -128,7 +128,7 @@ function without(html: string, tag: string): string {
       out += " " + after;
     }
   }
-  return out;
+  out
 }
 
 // The most bytes of a page that the app reads.
@@ -149,7 +149,7 @@ pub function main_text(html: string, most: i32): string {
       break;
     }
   }
-  return words(plain(body), most);
+  words(plain(body), most)
 }
 
 // A page with fewer words has no text of use.
@@ -166,7 +166,7 @@ const WHOLE_WORDS: i32 = 10000;
 pub function fitted(text: string, about: string): string {
   let parts = passages.split(text);
   let none = parts.map((part: string): bool => false);
-  return passages.joined(parts, passages.pick(parts, about, none, PAGE_WORDS));
+  passages.joined(parts, passages.pick(parts, about, none, PAGE_WORDS))
 }
 
 // The main text of the page at `link` for the question `about`, when the
@@ -178,11 +178,11 @@ pub function read(link: string, about: string): Option[string] {
   if text.split(" ").len() < FEW_WORDS {
     return None;
   }
-  return Some(fitted(text, about));
+  Some(fitted(text, about))
 }
 
 pub function address(query: string): string {
-  return "https://lite.duckduckgo.com/lite/?q=" + url.form_encode(query);
+  "https://lite.duckduckgo.com/lite/?q=" + url.form_encode(query)
 }
 
 // The results of the page `page` of DuckDuckGo.
@@ -200,7 +200,7 @@ function link_of(before: string): string {
   if link.starts_with("//") {
     return "https:" + link;
   }
-  return if link.starts_with("https://") || link.starts_with("http://") { link } else { "" };
+  if link.starts_with("https://") || link.starts_with("http://") { link } else { "" }
 }
 
 pub function results(page: string): Found[] {
@@ -212,21 +212,21 @@ pub function results(page: string): Found[] {
       out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")), link: link_of(parts[i - 1]) });
     }
   }
-  return out;
+  out
 }
 
 // The address of the search of `query` at the English Wikipedia. The
 // answer has the start of the text of each page.
 pub function wiki_address(query: string): string {
-  return "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=" + url.form_encode(query);
+  "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=" + url.form_encode(query)
 }
 
 // The place of the page `o` in the results of its search, or 0.
 function place(o: json.JsonObject): i32 {
-  return match o.get("index") {
+  match o.get("index") {
     Some(json.JNumber(n)) => n.parse[i32]().unwrap_or(0),
     _ => 0,
-  };
+  }
 }
 
 // The results of the answer `body` of the search of Wikipedia, in the
@@ -254,7 +254,7 @@ pub function wiki_results(body: string): Found[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The text of the results `found` for the model: a number, the title and
@@ -272,12 +272,12 @@ pub function told(found: Found[]): string {
       lines = lines.append(words(f.text, WORDS));
     }
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 
 // The body of the page at `address`, when the server gives it.
 pub function page_at(address: string): Option[string] {
-  return page_within(address, 15i64);
+  page_within(address, 15i64)
 }
 
 // The body of the page at `address`, when the server gives it in
@@ -290,7 +290,7 @@ pub function page_within(address: string, seconds: i64): Option[string] {
   if r.status != 200 {
     return None;
   }
-  return Some(utf8.from_bytes_lossy(r.body.bytes()));
+  Some(utf8.from_bytes_lossy(r.body.bytes()))
 }
 
 // Searches the web for `query`. The result is `None` when no service
@@ -314,5 +314,5 @@ pub function search(query: string): Option[Found[]] {
     let none: Found[] = [];
     return Some(none);
   }
-  return None;
+  None
 }

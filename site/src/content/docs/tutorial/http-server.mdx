@@ -23,7 +23,7 @@ import "std/serve";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("hello, world");
+    http.ok("hello, world")
 }
 ```
 
@@ -219,8 +219,8 @@ import "std/serve";
 import "std/platform";
 
 function init(plat: platform.Platform): (serve.Config, Map[string, i32]) {
-    return (serve.Config { ...serve.config(), workers: 1 },
-            map_new(8));
+    (serve.Config { ...serve.config(), workers: 1 },
+            map_new(8))
 }
 
 function handle(hits: Map[string, i32], req: HttpRequest,
@@ -282,7 +282,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, http.HttpError] {
     let name: string = req.headers.get("x-name")
         .ok_or(http.fail(400, "send an x-name header"))?;
-    return Ok(http.ok("hello, " + name));
+    Ok(http.ok("hello, " + name))
 }
 ```
 
@@ -309,18 +309,18 @@ import "std/platform";
 import "std/fetch";
 
 pub function routes[P: platform.Platform](): router.Router[P] {
-  return router.new[P]().get("/users/{id}", user).get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")));
+  router.new[P]().get("/users/{id}", user).get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")))
 }
 
 function user[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
   use logged <- accesslog.logged(req, plat);
   let id: string = params.param("id")?;
   let resp: HttpResponse = plat.http(fetch.get("http://directory.internal/users/" + id))?;
-  return Ok(http.json_status(resp.status, resp.body_text_lossy()));
+  Ok(http.json_status(resp.status, resp.body_text_lossy()))
 }
 
 function main(): i32 {
-  return serve.exit_code(serve.supervise_shutdown(8080, serve.config(), routes[platform.Host]().handler(), (reason: string): () => eprint("api: stopped, " + reason)));
+  serve.exit_code(serve.supervise_shutdown(8080, serve.config(), routes[platform.Host]().handler(), (reason: string): () => eprint("api: stopped, " + reason)))
 }
 ```
 
@@ -359,7 +359,7 @@ function main(): i32 {
       return 0;
     }
   }
-  return 1;
+  1
 }
 ```
 

@@ -68,5 +68,5 @@ function main(): i32 {
     return 0;
   }
   eprint("asm_fuzz_run: unknown assembler " + av[1]);
-  return 2;
+  2
 }

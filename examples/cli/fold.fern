@@ -19,7 +19,7 @@ import "std/io";
 import "std/number_parse";
 
 function slurp(path: string): string {
-  return io.read_input(path).unwrap_or("");
+  io.read_input(path).unwrap_or("")
 }
 
 function fold_line(line: string, width: i32, at_spaces: bool): () {
@@ -74,5 +74,5 @@ function main(): i32 {
       fold_line(line, width, at_spaces);
     }
   }
-  return 0;
+  0
 }

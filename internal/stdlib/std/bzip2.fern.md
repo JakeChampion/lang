@@ -52,12 +52,12 @@ import "core/cmp";
 pub enum Bzip2Error { NotBzip2, Truncated, Corrupt, OutputLimit }
 
 pub function (e: Bzip2Error) message(): string {
-  return match e {
+  match e {
     NotBzip2 => "not a bzip2 file",
     Truncated => "compressed file ends unexpectedly",
     Corrupt => "data integrity error when decompressing",
     OutputLimit => "the output is larger than the limit",
-  };
+  }
 }
 
 impl error.Error for Bzip2Error {}
@@ -65,7 +65,7 @@ impl error.Error for Bzip2Error {}
 impl cmp.Display for Bzip2Error {}
 
 pub function (e: Bzip2Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The bytes before an error, and the error.
@@ -80,17 +80,17 @@ The bits of a stream come from the high bit of each byte first. A read past the 
 <<bits>>=
 // decompress gives the bytes of bzip2 streams, or the error.
 pub function decompress(input: [u8]): Result[u8[], Bzip2Error] {
-  return decompress_with_limit(input, 2147483647);
+  decompress_with_limit(input, 2147483647)
 }
 
 // decompress_with_limit gives the bytes of bzip2 streams, or the error. It
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], Bzip2Error] {
   let d = decode_with_limit(input, limit);
-  return match d.error {
+  match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
-  };
+  }
 }
 
 // The value of `n` bits at the bit `pos`, or -1 past the end.
@@ -103,13 +103,13 @@ function __bz_bits(input: [u8], pos: i64, n: i32): i32 {
     let p = pos + k as i64;
     v = v << 1 | (input[(p >> 3i64) as i32] >> (7i64 - (p & 7i64)) as u8 & 1u8) as i32;
   }
-  return v;
+  v
 }
 
 // decode gives the bytes of the streams of `input` before the first error,
 // and the error.
 pub function decode(input: [u8]): Decoded {
-  return decode_with_limit(input, 2147483647);
+  decode_with_limit(input, 2147483647)
 }
 
 // decode_with_limit gives the bytes that `decode` gives, up to `limit`
@@ -131,12 +131,12 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
     start = ((r.pos + 7i64) / 8i64) as i32;
     first = false;
   }
-  return Decoded { out: out, error: None };
+  Decoded { out: out, error: None }
 }
 
 // Whether `BZh` and a size from 1 to 9 start at `at`.
 function __bz_magic(input: [u8], at: i32): bool {
-  return at + 4 <= input.len() && input[at] == 66u8 && input[at + 1] == 90u8 && input[at + 2] == 104u8 && input[at + 3] >= 49u8 && input[at + 3] <= 57u8;
+  at + 4 <= input.len() && input[at] == 66u8 && input[at + 1] == 90u8 && input[at + 2] == 104u8 && input[at + 3] >= 49u8 && input[at + 3] <= 57u8
 }
 
 // Whether the input ends in the bytes from `at`, and they are a start of
@@ -151,7 +151,7 @@ function __bz_cut_magic(input: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -224,7 +224,7 @@ function __bz_block(input: [u8], pos: i64, size: i32, own out: u8[], limit: i32)
   if __bz_crc(out, before) != h.crc {
     return __BzRun { out: out.truncate(before), pos: -1i64, error: Corrupt, crc: 0i64 };
   }
-  return __BzRun { out: out, pos: end, error: Corrupt, crc: h.crc };
+  __BzRun { out: out, pos: end, error: Corrupt, crc: h.crc }
 }
 
 // The header of a block, or a header with `pos` -1 and the error.
@@ -265,7 +265,7 @@ function __bz_head(input: [u8], pos0: i64): (__BzHead, Bzip2Error) {
   if t.pos < 0i64 {
     return (bad, t.error);
   }
-  return (__BzHead { crc: crc_hi as i64 << 16i64 | crc_lo as i64, orig: orig, used: used, lens: t.lens, selectors: t.selectors, pos: t.pos }, Corrupt);
+  (__BzHead { crc: crc_hi as i64 << 16i64 | crc_lo as i64, orig: orig, used: used, lens: t.lens, selectors: t.selectors, pos: t.pos }, Corrupt)
 }
 ```
 
@@ -302,7 +302,7 @@ function __bz_tables(input: [u8], pos0: i64, alpha: i32): __BzTables {
     lens = lens.append(row);
     pos = next;
   }
-  return __BzTables { lens: lens, selectors: selectors, pos: pos, error: Truncated };
+  __BzTables { lens: lens, selectors: selectors, pos: pos, error: Truncated }
 }
 
 // The selectors, each a run of 1 bits in move-to-front coding, and the bit
@@ -332,7 +332,7 @@ function __bz_selectors(input: [u8], pos0: i64, groups: i32, count: i32): (i32[]
     mtf = mtf.with(0, v);
     selectors = selectors.with(s, v);
   }
-  return (selectors, pos, Corrupt);
+  (selectors, pos, Corrupt)
 }
 
 // The lengths of the codes of one table, and the bit after them, or -1 at
@@ -363,7 +363,7 @@ function __bz_lengths(input: [u8], pos0: i64, alpha: i32): (i32[], i64) {
     }
     row = row.with(i, cur);
   }
-  return (row, pos);
+  (row, pos)
 }
 
 // A canonical Huffman code: for each length the largest code, the first
@@ -394,7 +394,7 @@ function __bz_huffman(lens: i32[]): __BzHuff {
     limit = limit.with(len, code - 1);
     code <<= 1;
   }
-  return __BzHuff { min: min, max: max, limit: limit, base: base, start: start, perm: perm };
+  __BzHuff { min: min, max: max, limit: limit, base: base, start: start, perm: perm }
 }
 
 // The next symbol at the bit `pos`, and the bit after it, or -1 at the end
@@ -416,7 +416,7 @@ function __bz_symbol(input: [u8], h: __BzHuff, pos: i64): (i32, i64) {
     }
     v = v << 1 | b;
   }
-  return (h.perm[h.start[len] + v - h.base[len]], pos + len as i64);
+  (h.perm[h.start[len] + v - h.base[len]], pos + len as i64)
 }
 
 // The bytes of a block before the transform is undone, as the low byte of
@@ -462,7 +462,7 @@ function __bz_symbols(input: [u8], h: __BzHead, size: i32): (i32[], i32, i64, Bz
     tt = tt.with(n, v as i32);
     n += 1;
   }
-  return (tt, 0, -1i64, Corrupt);
+  (tt, 0, -1i64, Corrupt)
 }
 
 // The words of `tt` from `n` with `count` copies of `v`.
@@ -470,7 +470,7 @@ function __bz_fill(own tt: i32[], n: i32, count: i32, v: i32): i32[] {
   for k in 0..count {
     tt = tt.with(n + k, v);
   }
-  return tt;
+  tt
 }
 
 // The list with its entry at `j` moved to the front.
@@ -481,7 +481,7 @@ function __bz_front(own mtf: u8[], j: i32): u8[] {
     mtf = mtf.with(k, mtf[k - 1]);
     k -= 1;
   }
-  return mtf.with(0, v);
+  mtf.with(0, v)
 }
 
 // Undoes the transform and the runs of four equal bytes, and appends the
@@ -528,7 +528,7 @@ function __bz_untransform(tt0: i32[], n: i32, orig: i32, own out: u8[], limit: i
     last = b;
     out = out.append(b as u8);
   }
-  return out;
+  out
 }
 
 // The CRC of bzip2, which is CRC-32 with the high bit first, of the bytes
@@ -546,6 +546,6 @@ function __bz_crc(out: u8[], from: i32): i64 {
   for i in from..out.len() {
     crc = crc << 8i64 & 4294967295i64 ^ table[(crc >> 24i64 ^ out[i] as i64) as i32 & 255];
   }
-  return crc ^ 4294967295i64;
+  crc ^ 4294967295i64
 }
 ```

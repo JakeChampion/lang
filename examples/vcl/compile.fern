@@ -63,7 +63,7 @@ pub function quote(s: string): string {
       }
     }
   }
-  return out + "\"";
+  out + "\""
 }
 
 function object_of(name: string): string {
@@ -82,17 +82,17 @@ function object_of(name: string): string {
   if name.starts_with("obj.") {
     return "obj";
   }
-  return "";
+  ""
 }
 
 function header_key(name: string): string {
   let obj = object_of(name);
   let prefix = obj + ".http.";
-  return slice_unchecked(name, prefix.len(), name.len()).to_owned();
+  slice_unchecked(name, prefix.len(), name.len()).to_owned()
 }
 
 function is_header(name: string): bool {
-  return name.contains(".http.");
+  name.contains(".http.")
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -174,11 +174,11 @@ pub function read_code(name: string): string {
 }
 
 function msg_update(obj: string, field: string, expr: string): string {
-  return f"t = runtime.Txn {{ ...t, {obj}: runtime.Msg {{ ...t.{obj}, {field}: {expr} }} }};";
+  f"t = runtime.Txn {{ ...t, {obj}: runtime.Msg {{ ...t.{obj}, {field}: {expr} }} }};"
 }
 
 function txn_update(field: string, expr: string): string {
-  return f"t = runtime.Txn {{ ...t, {field}: {expr} }};";
+  f"t = runtime.Txn {{ ...t, {field}: {expr} }};"
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -241,39 +241,39 @@ pub function write_code(name: string, v: string): string {
 
 pub function unset_code(name: string): string {
   let obj = object_of(name);
-  return msg_update(obj, "headers", f"t.{obj}.headers.unset({quote(header_key(name))})");
+  msg_update(obj, "headers", f"t.{obj}.headers.unset({quote(header_key(name))})")
 }
 
 struct Emit { code: string, name: string, next: i32, ok: bool, err: string }
 
 function emit_err(msg: string): Emit {
-  return Emit { code: "", name: "", next: 0, ok: false, err: msg };
+  Emit { code: "", name: "", next: 0, ok: false, err: msg }
 }
 
 function tmp(n: i32): string {
-  return f"v{n}";
+  f"v{n}"
 }
 
 function bind(ind: string, n: i32, expr: string): Emit {
-  return Emit { code: f"{ind}let {tmp(n)}: value.Value = {expr};\n", name: tmp(n), next: n + 1, ok: true, err: "" };
+  Emit { code: f"{ind}let {tmp(n)}: value.Value = {expr};\n", name: tmp(n), next: n + 1, ok: true, err: "" }
 }
 
 function bind_checked(ind: string, n: i32, expr: string): Emit {
   let res = f"r{n}";
   let out = tmp(n);
   let code = f"{ind}let {res}: Result[value.Value, string] = {expr};\n{ind}let {out}: value.Value = VNone;\n{ind}match ({res}) {{\n{ind}  Err(m) => {{\n{ind}    return eval.failed(t, m);\n{ind}  }},\n{ind}  Ok(ok{n}) => {{\n{ind}    {out} = ok{n};\n{ind}  }}\n{ind}}}\n";
-  return Emit { code: code, name: out, next: n + 1, ok: true, err: "" };
+  Emit { code: code, name: out, next: n + 1, ok: true, err: "" }
 }
 
 function num_literal(text: string): Option[string] {
   if text.contains(".") {
     return match text.parse[f64]() { Ok(f) => Some(f"VReal({f})"), Err(_) => None };
   }
-  return match text.parse[i32]() { Ok(v) => Some(f"VInt({v})"), Err(_) => None };
+  match text.parse[i32]() { Ok(v) => Some(f"VInt({v})"), Err(_) => None }
 }
 
 function qty_number(text: string): f64 {
-  return match text.parse[f64]() { Ok(f) => f, Err(_) => 0.0 };
+  match text.parse[f64]() { Ok(f) => f, Err(_) => 0.0 }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -310,7 +310,7 @@ function has_backend(env: Env, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function name_code(env: Env, name: string): Result[string, string] {
@@ -329,11 +329,11 @@ function name_code(env: Env, name: string): Result[string, string] {
   if name == "false" {
     return Ok("VBool(false)");
   }
-  return Err(f"unknown name '{name}'");
+  Err(f"unknown name '{name}'")
 }
 
 function is_ordering(op: string): bool {
-  return op == "<" || op == "<=" || op == ">" || op == ">=";
+  op == "<" || op == "<=" || op == ">" || op == ">="
 }
 
 function acl_operand(env: Env, e: ast.Expr): Option[string] {
@@ -342,7 +342,7 @@ function acl_operand(env: Env, e: ast.Expr): Option[string] {
       return Some(v.name);
     }
   }
-  return None;
+  None
 }
 
 struct Seq { code: string, names: string[], next: i32, ok: bool, err: string }
@@ -360,7 +360,7 @@ function emit_seq(env: Env, es: ast.Expr[], ind: string, n: i32): Seq {
     names = names.append(e.name);
     cur = e.next;
   }
-  return Seq { code: code, names: names, next: cur, ok: true, err: "" };
+  Seq { code: code, names: names, next: cur, ok: true, err: "" }
 }
 
 function emit_call(env: Env, c: ast.CallExpr, ind: string, n: i32): Emit {
@@ -373,7 +373,7 @@ function emit_call(env: Env, c: ast.CallExpr, ind: string, n: i32): Emit {
   let res = f"c{cur}";
   let out = tmp(cur);
   let code = f"{args.code}{ind}let a{cur}: value.Value[] = [{lst}];\n{ind}let {res}: eval.EvalOut = eval.call_builtin(t, {quote(c.callee)}, a{cur});\n{ind}if (!{res}.ok) {{\n{ind}  return eval.failed({res}.txn, {res}.err);\n{ind}}}\n{ind}t = {res}.txn;\n{ind}let {out}: value.Value = {res}.val;\n";
-  return Emit { code: code, name: out, next: cur + 1, ok: true, err: "" };
+  Emit { code: code, name: out, next: cur + 1, ok: true, err: "" }
 }
 
 function emit_logical(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
@@ -391,7 +391,7 @@ function emit_logical(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
     return right;
   }
   let code = f"{left.code}{ind}let {out}: value.Value = {seed};\n{ind}{gate} {{\n{right.code}{ind}  {out} = VBool(value.to_bool({right.name}));\n{ind}}}\n";
-  return Emit { code: code, name: out, next: right.next, ok: true, err: "" };
+  Emit { code: code, name: out, next: right.next, ok: true, err: "" }
 }
 
 function emit_match(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
@@ -410,7 +410,7 @@ function emit_match(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
     return right;
   }
   let m = bind_checked(ind, right.next, f"eval.match_pattern(value.to_str({right.name}), value.to_str({left.name}), {negated})");
-  return Emit { code: left.code + right.code + m.code, name: m.name, next: m.next, ok: true, err: "" };
+  Emit { code: left.code + right.code + m.code, name: m.name, next: m.next, ok: true, err: "" }
 }
 
 function emit_binary(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
@@ -439,14 +439,14 @@ function emit_binary(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
     return emit_ordering(pre, b.op, left.name, right.name, ind, right.next);
   }
   let ar = bind_checked(ind, right.next, f"value.arith({quote(b.op)}, {left.name}, {right.name})");
-  return Emit { code: pre + ar.code, name: ar.name, next: ar.next, ok: true, err: "" };
+  Emit { code: pre + ar.code, name: ar.name, next: ar.next, ok: true, err: "" }
 }
 
 function emit_ordering(pre: string, op: string, l: string, r: string, ind: string, n: i32): Emit {
   let res = f"o{n}";
   let out = tmp(n);
   let code = f"{ind}let {res}: Result[i32, string] = value.compare({l}, {r});\n{ind}let {out}: value.Value = VNone;\n{ind}match ({res}) {{\n{ind}  Err(m) => {{\n{ind}    return eval.failed(t, m);\n{ind}  }},\n{ind}  Ok({res}v) => {{\n{ind}    {out} = VBool({res}v {op} 0);\n{ind}  }}\n{ind}}}\n";
-  return Emit { code: pre + code, name: out, next: n + 1, ok: true, err: "" };
+  Emit { code: pre + code, name: out, next: n + 1, ok: true, err: "" }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -485,7 +485,7 @@ pub function emit_expr(env: Env, e: ast.Expr, ind: string, n: i32): Emit {
 struct Stmts { code: string, next: i32, ok: bool, err: string }
 
 function stmts_err(msg: string): Stmts {
-  return Stmts { code: "", next: 0, ok: false, err: msg };
+  Stmts { code: "", next: 0, ok: false, err: msg }
 }
 
 function emit_set(env: Env, s: ast.SetStmt, ind: string, n: i32): Stmts {
@@ -504,7 +504,7 @@ function emit_set(env: Env, s: ast.SetStmt, ind: string, n: i32): Stmts {
     src = combined.name;
     cur = combined.next;
   }
-  return Stmts { code: f"{code}{ind}{write_code(s.target, src)}\n", next: cur, ok: true, err: "" };
+  Stmts { code: f"{code}{ind}{write_code(s.target, src)}\n", next: cur, ok: true, err: "" }
 }
 
 function emit_return(env: Env, s: ast.ReturnStmt, ind: string, n: i32): Stmts {
@@ -521,17 +521,17 @@ function emit_return(env: Env, s: ast.ReturnStmt, ind: string, n: i32): Stmts {
   let status = if args.names.len() > 0 { f"vars.as_int({args.names[0]})" } else { "0" };
   let reason = if args.names.len() > 1 { f"value.to_str({args.names[1]})" } else { "\"\"" };
   let code = f"{args.code}{ind}return eval.returned(t, eval.synth_action({quote(s.action)}, {status}, {reason}));\n";
-  return Stmts { code: code, next: args.next, ok: true, err: "" };
+  Stmts { code: code, next: args.next, ok: true, err: "" }
 }
 
 function emit_call_stmt(s: ast.CallStmt, ind: string, n: i32): Stmts {
   let res = f"s{n}";
   let code = f"{ind}let {res}: eval.ExecOut = sub_{s.name}(t);\n{ind}if (!{res}.ok) {{\n{ind}  return {res};\n{ind}}}\n{ind}t = {res}.txn;\n{ind}match ({res}.flow) {{\n{ind}  FReturn(a{n}) => {{\n{ind}    if (a{n}.name != \"none\") {{\n{ind}      return {res};\n{ind}    }}\n{ind}  }},\n{ind}  FNext => {{}}\n{ind}}}\n";
-  return Stmts { code: code, next: n + 1, ok: true, err: "" };
+  Stmts { code: code, next: n + 1, ok: true, err: "" }
 }
 
 function emit_if(env: Env, s: ast.IfStmt, ind: string, n: i32): Stmts {
-  return emit_arm(env, s, 0, ind, n);
+  emit_arm(env, s, 0, ind, n)
 }
 
 function emit_arm(env: Env, s: ast.IfStmt, idx: i32, ind: string, n: i32): Stmts {
@@ -558,7 +558,7 @@ function emit_arm(env: Env, s: ast.IfStmt, idx: i32, ind: string, n: i32): Stmts
   if rest.code == "" {
     return Stmts { code: code + "\n", next: rest.next, ok: true, err: "" };
   }
-  return Stmts { code: f"{code} else {{\n{rest.code}{ind}}}\n", next: rest.next, ok: true, err: "" };
+  Stmts { code: f"{code} else {{\n{rest.code}{ind}}}\n", next: rest.next, ok: true, err: "" }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -612,7 +612,7 @@ function emit_block(env: Env, b: ast.Block, ind: string, n: i32): Stmts {
     code += s.code;
     cur = s.next;
   }
-  return Stmts { code: code, next: cur, ok: true, err: "" };
+  Stmts { code: code, next: cur, ok: true, err: "" }
 }
 
 function emit_acl(a: ast.AclDecl): Result[string, string] {
@@ -635,7 +635,7 @@ function emit_acl(a: ast.AclDecl): Result[string, string] {
     let masked = base & m;
     code += f"      if ((ip & {m}) == {masked} && {bits} > best) {{\n        best = {bits};\n        neg = {e.negated};\n      }}\n";
   }
-  return Ok(code + "      if (best < 0) {\n        return false;\n      }\n" + "      return !neg;\n    }\n  }\n}\n");
+  Ok(code + "      if (best < 0) {\n        return false;\n      }\n" + "      return !neg;\n    }\n  }\n}\n")
 }
 
 function emit_sub(env: Env, s: ast.SubDecl): Result[string, string] {
@@ -643,7 +643,7 @@ function emit_sub(env: Env, s: ast.SubDecl): Result[string, string] {
   if !body.ok {
     return Err(f"in sub {s.name}: {body.err}");
   }
-  return Ok(f"function sub_{s.name}(t0: runtime.Txn): eval.ExecOut {{\n  let t: runtime.Txn = t0;\n{body.code}  return eval.fell_through(t);\n}}\n");
+  Ok(f"function sub_{s.name}(t0: runtime.Txn): eval.ExecOut {{\n  let t: runtime.Txn = t0;\n{body.code}  return eval.fell_through(t);\n}}\n")
 }
 
 pub function env_of(decls: ast.Decl[]): Env {
@@ -653,7 +653,7 @@ pub function env_of(decls: ast.Decl[]): Env {
       acls = acls.append(a.name);
     }
   }
-  return Env { acls: acls, backends: machine.backends_of(decls) };
+  Env { acls: acls, backends: machine.backends_of(decls) }
 }
 
 function sub_names(decls: ast.Decl[]): string[] {
@@ -663,7 +663,7 @@ function sub_names(decls: ast.Decl[]): string[] {
       out = out.append(s.name);
     }
   }
-  return out;
+  out
 }
 
 function emit_dispatch(names: string[]): string {
@@ -671,7 +671,7 @@ function emit_dispatch(names: string[]): string {
   for name in names {
     code += f"  if (name == {quote(name)}) {{\n    return sub_{name}(t);\n  }}\n";
   }
-  return code + "  return eval.fell_through(t);\n}\n";
+  code + "  return eval.fell_through(t);\n}\n"
 }
 
 function backend_list(env: Env): string {
@@ -682,7 +682,7 @@ function backend_list(env: Env): string {
   if lits.len() == 0 {
     return "let __b: machine.Backend[] = [];";
   }
-  return f"let __b: machine.Backend[] = [{lits.join(", ")}];";
+  f"let __b: machine.Backend[] = [{lits.join(", ")}];"
 }
 
 pub function compile(decls: ast.Decl[], prefix: string): Result[string, string] {
@@ -700,9 +700,9 @@ pub function compile(decls: ast.Decl[], prefix: string): Result[string, string] 
     }
   }
   out += emit_dispatch(sub_names(decls)) + "\n";
-  return Ok(out + main_code(env));
+  Ok(out + main_code(env))
 }
 
 function main_code(env: Env): string {
-  return "// The policy's own entry point: same command line as vclrun, with this\n" + "// policy compiled in rather than parsed at startup.\n" + "function main(): i32 {\n" + "  let argv: string[] = args();\n" + f"  {backend_list(env)}\n" + "  let d: machine.Driver = machine.Driver { run_sub: run_sub, backends: __b, fetch: machine.mock_fetch };\n" + "  return report.drive(d, argv);\n" + "}\n";
+  "// The policy's own entry point: same command line as vclrun, with this\n" + "// policy compiled in rather than parsed at startup.\n" + "function main(): i32 {\n" + "  let argv: string[] = args();\n" + f"  {backend_list(env)}\n" + "  let d: machine.Driver = machine.Driver { run_sub: run_sub, backends: __b, fetch: machine.mock_fetch };\n" + "  return report.drive(d, argv);\n" + "}\n"
 }

@@ -26,7 +26,7 @@ def literal(value):
 
 def array_function(name, ty, values):
     rows = "\n".join(f"    {value}," for value in values)
-    return f"pub function {name}(): {ty}[] {{\n  return [\n{rows}\n  ];\n}}\n"
+    return f"pub function {name}(): {ty}[] {{\n  [\n{rows}\n  ]\n}}\n"
 
 
 def generate(files, targets):
@@ -61,7 +61,7 @@ def generate(files, targets):
     for target in targets:
         values = ", ".join(str(choices[target].get(name, -1)) for name in names)
         parts.append(f"  if target == {literal(target)} {{\n    return [{values}];\n  }}\n")
-    parts.append("  return [];\n}\n")
+    parts.append("  []\n}\n")
     return "\n".join(parts)
 
 

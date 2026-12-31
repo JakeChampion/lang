@@ -46,7 +46,7 @@ pub function event(e: android.Event): bool {
   let android.Posted(kind, _) = e else {
     return false;
   };
-  return kind == NOISY;
+  kind == NOISY
 }
 ```
 
@@ -65,7 +65,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  return Ok(bindings.BroadcastReceiver { ref: instance.ref });
+  Ok(bindings.BroadcastReceiver { ref: instance.ref })
 }
 
 // Registers one receiver of the app's @jni class. A successful registration
@@ -109,7 +109,7 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
     jni.delete_global_ref(e, app);
     return None;
   };
-  return Some(Noisy { context: app, receiver: kept });
+  Some(Noisy { context: app, receiver: kept })
 }
 
 // Unregisters the receiver and releases the references retained by start.

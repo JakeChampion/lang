@@ -13,13 +13,13 @@ const SIGNED_SQUARES: f64[] = [0.0, 0.0, 4.0, 9.0, 16.0, 25.0, 36.0, 49.0, 0.0, 
 const SIGNED_SQUARE_BITS: u32[] = [0u32, 0u32, 1082130432u32, 1091567616u32, 1098907648u32, 1103626240u32, 1108344832u32, 1111752704u32, 0u32, 3259236352u32, 3255828480u32, 3251109888u32, 3246391296u32, 3239051264u32, 3229614080u32, 0u32];
 
 pub function valid_config(block_size: i32, channels: i32): bool {
-  return channels >= 1 && channels <= 255 && block_size >= 256 && block_size <= 32768 && (block_size & block_size - 1) == 0;
+  channels >= 1 && channels <= 255 && block_size >= 256 && block_size <= 32768 && (block_size & block_size - 1) == 0
 }
 
 pub struct BitReader { data: u8[], pos: i32, seed: u32, value: i32, error: bool }
 
 pub function reader(data: u8[], byte_offset: i32, seed: u32): BitReader {
-  return BitReader { data: data, pos: byte_offset * 2, seed: seed, value: 0, error: false };
+  BitReader { data: data, pos: byte_offset * 2, seed: seed, value: 0, error: false }
 }
 
 function read(own r: BitReader): BitReader {
@@ -27,7 +27,7 @@ function read(own r: BitReader): BitReader {
     return BitReader { ...r, error: true, value: 0 };
   }
   let v = r.data[r.pos / 2] as i32 >> (r.pos & 1) * 4 & 15;
-  return BitReader { ...r, pos: r.pos + 1, value: v };
+  BitReader { ...r, pos: r.pos + 1, value: v }
 }
 
 @inline
@@ -36,23 +36,23 @@ function nybble(data: u8[], pos: i32): i32 {
   if index as u32 >= data.len() as u32 {
     return -1;
   }
-  return data[index] as i32 >> (pos & 1) * 4 & 15;
+  data[index] as i32 >> (pos & 1) * 4 & 15
 }
 
 // The high word holds the cursor. The signed low word holds the quantizer.
 @inline
 function quantizer_result(pos: i32, value: i32): i64 {
-  return pos as i64 << 32i64 | (value as u32) as i64;
+  pos as i64 << 32i64 | (value as u32) as i64
 }
 
 @inline
 function quantizer_value(word: i64): i32 {
-  return word as i32;
+  word as i32
 }
 
 @inline
 function quantizer_position(word: i64): i32 {
-  return (word >> 32i64) as i32;
+  (word >> 32i64) as i32
 }
 
 function quantizer(data: u8[], pos0: i32): i64 {
@@ -76,11 +76,11 @@ function quantizer(data: u8[], pos0: i32): i64 {
     }
     q += extended;
   }
-  return quantizer_result(pos, q);
+  quantizer_result(pos, q)
 }
 
 function scale(q: i32): f64 {
-  return f64_from_bits((1018 - q) as i64 << 52i64);
+  f64_from_bits((1018 - q) as i64 << 52i64)
 }
 
 function random(seed: u32): u32 {
@@ -88,7 +88,7 @@ function random(seed: u32): u32 {
   value ^= value << 13u32;
   value ^= value >> 17u32;
   value ^= value << 5u32;
-  return value;
+  value
 }
 
 pub struct Coefficients { reader: BitReader, values: f64[], noise_samples: i32, silent: bool, needs_scale: bool }
@@ -97,7 +97,7 @@ pub function coefficients(own r: BitReader, size: i32): Result[Coefficients, str
   if size < 16 || size > 32768 || r.error {
     return Err("invalid subblock size or reader state");
   }
-  return coefficients_into(r, size, transform.zeros(size), false);
+  coefficients_into(r, size, transform.zeros(size), false)
 }
 
 function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: bool): Result[Coefficients, string] {
@@ -141,7 +141,7 @@ function noise_word(magnitude: u32, packed: bool): u32 {
       bits = bits << shift as u32 & 8388607u32 | (97 - shift) as u32 << 23u32;
     }
   }
-  return bits;
+  bits
 }
 
 @inline
@@ -162,10 +162,10 @@ function store_noise(address: usize, n: i32, magnitude: u32, sign: u32, packed: 
 
 @inline
 function noise_stream(seed: u32): u64 {
-  return noise_jump.STREAM32[(seed & 255u32) as i32]
+  noise_jump.STREAM32[(seed & 255u32) as i32]
     ^ noise_jump.STREAM32[256 + (seed >> 8u32 & 255u32) as i32]
     ^ noise_jump.STREAM32[512 + (seed >> 16u32 & 255u32) as i32]
-    ^ noise_jump.STREAM32[768 + (seed >> 24u32) as i32];
+    ^ noise_jump.STREAM32[768 + (seed >> 24u32) as i32]
 }
 
 // The caller owns count output elements. The high word returns the cumulative sign.
@@ -200,7 +200,7 @@ unsafe function fill_noise[const PACKED: i32](address: usize, begin: i32, count:
       n += 1;
     }
   }
-  return seed as u64 | sign as u64 << 32u64;
+  seed as u64 | sign as u64 << 32u64
 }
 
 // The caller owns size zeroed floats or doubles at output_address. Packed floats use a scale of 2^96.
@@ -382,7 +382,7 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
       }
     }
   }
-  return Ok(CoefficientCursor { reader: BitReader { ...r, seed: seed, pos: pos }, noise_samples: noise_samples, silent: silent, needs_scale: needs_scale });
+  Ok(CoefficientCursor { reader: BitReader { ...r, seed: seed, pos: pos }, noise_samples: noise_samples, silent: silent, needs_scale: needs_scale })
 }
 
 pub struct Scan { next_byte: i32, noise_samples: i32, last_size: i32, silent: bool }
@@ -391,7 +391,7 @@ pub struct Scan { next_byte: i32, noise_samples: i32, last_size: i32, silent: bo
 @inline
 function scan_result(pos: i32, noise: i32, silent: bool): i64 {
   let flag = if silent { 1i64 << 48i64 } else { 0i64 };
-  return pos as i64 | noise as i64 << 32i64 | flag;
+  pos as i64 | noise as i64 << 32i64 | flag
 }
 
 function scan_error(code: i64): string {
@@ -413,7 +413,7 @@ function scan_error(code: i64): string {
   if code == -6i64 {
     return "truncated noise run";
   }
-  return "coefficient run exceeds subblock";
+  "coefficient run exceeds subblock"
 }
 
 // This syntax-only pass counts noise samples without coefficient buffers or transforms.
@@ -488,7 +488,7 @@ function scan_coefficients(data: u8[], start: i32, size: i32): i64 {
       n += count;
     }
   }
-  return scan_result(pos, noise, silent);
+  scan_result(pos, noise, silent)
 }
 
 pub function scan_block(data: u8[], offset: i32, n: i32, channels: i32): Result[Scan, string] {
@@ -523,7 +523,7 @@ pub function scan_block(data: u8[], offset: i32, n: i32, channels: i32): Result[
       pattern >>= 4;
     }
   }
-  return Ok(Scan { next_byte: (pos + 1) / 2, noise_samples: noise, last_size: last, silent: silent });
+  Ok(Scan { next_byte: (pos + 1) / 2, noise_samples: noise, last_size: last, silent: silent })
 }
 
 function apply_jump(columns: [u32], value: u32): u32 {
@@ -537,7 +537,7 @@ function apply_jump(columns: [u32], value: u32): u32 {
     bits >>= 1u32;
     i += 1;
   }
-  return out;
+  out
 }
 
 // Xorshift is linear over GF(2). Cached matrix powers skip noise samples.
@@ -558,7 +558,7 @@ pub function advance_seed(seed: u32, steps: i32): u32 {
     left >>= 1;
     bit += 1;
   }
-  return value;
+  value
 }
 
 pub struct Decoder { block_size: i32, channels: i32, last_size: i32, lap: f64[], seed: u32, plans: packed_transform.Plan[], work: packed_transform.Scratch, lap_zero: bool, output: f64[], zero_samples: f64[], lap_scratch: f64[], coefs: f64[] }
@@ -574,7 +574,7 @@ pub function decoder(block_size: i32, channels: i32): Result[Decoder, string] {
     plans = plans.append(packed_transform.plan(block_size >> shift));
   }
   let zeros = transform.zeros(block_size * channels);
-  return Ok(Decoder { block_size: block_size, channels: channels, last_size: 0, lap: transform.zeros(channels * block_size / 2), seed: 1234567u32, plans: plans, work: packed_transform.scratch(block_size), lap_zero: true, output: zeros, zero_samples: zeros, lap_scratch: transform.zeros(block_size / 2), coefs: transform.zeros(block_size) });
+  Ok(Decoder { block_size: block_size, channels: channels, last_size: 0, lap: transform.zeros(channels * block_size / 2), seed: 1234567u32, plans: plans, work: packed_transform.scratch(block_size), lap_zero: true, output: zeros, zero_samples: zeros, lap_scratch: transform.zeros(block_size / 2), coefs: transform.zeros(block_size) })
 }
 
 // Blocks in the file container start on byte boundaries. Output is interleaved.
@@ -594,13 +594,13 @@ function store_sample(address: usize, sample: i32, channels: i32, channel: i32, 
 
 @inline
 pub function decode_block(own state: Decoder, data: u8[], offset: i32): Result[Block, string] {
-  return decode_block_impl[0](state, data, offset);
+  decode_block_impl[0](state, data, offset)
 }
 
 // This reference path uses a double-precision FFT and double-precision overlap.
 @inline
 pub function decode_block_precise(own state: Decoder, data: u8[], offset: i32): Result[Block, string] {
-  return decode_block_impl[1](state, data, offset);
+  decode_block_impl[1](state, data, offset)
 }
 
 function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], offset: i32): Result[Block, string] {
@@ -725,7 +725,7 @@ function decode_block_impl[const PRECISE: i32](own state: Decoder, data: u8[], o
     }
   }
   let next = (r.pos + 1) / 2;
-  return Ok(Block { state: Decoder { block_size: n, channels: channels, last_size: last, lap: all_lap, seed: r.seed, plans: plans, work: work, lap_zero: silent, output: output, zero_samples: zero_samples, lap_scratch: lap, coefs: coefs }, samples: output, next_byte: next, silent: false });
+  Ok(Block { state: Decoder { block_size: n, channels: channels, last_size: last, lap: all_lap, seed: r.seed, plans: plans, work: work, lap_zero: silent, output: output, zero_samples: zero_samples, lap_scratch: lap, coefs: coefs }, samples: output, next_byte: next, silent: false })
 }
 
 @noinline
@@ -745,5 +745,5 @@ function direct_run(data: u8[], pos: i32, size: i32, address: usize, exponent: u
     }
     n += 1;
   }
-  return n;
+  n
 }

@@ -38,7 +38,7 @@ function (s: Shape) area(): i32 {
 function parse_pair(a: string, b: string): Result[i32, number_parse.ParseNumberError] {
   let w: i32 = a.parse[i32]()?;
   let h: i32 = b.parse[i32]()?;
-  return Ok(Rect(w, h).area());
+  Ok(Rect(w, h).area())
 }
 
 function main(): i32 {
@@ -52,7 +52,7 @@ function main(): i32 {
     Ok(n) => { print(n.to_string()); }, // 42
     Err(_) => { print("bad input"); },
   }
-  return 0;
+  0
 }
 ```
 

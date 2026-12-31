@@ -56,5 +56,5 @@ function main(): i32 {
       print("dbg " + e.to_string() + " " + dbg[e].to_string());
     }
   }
-  return 0;
+  0
 }

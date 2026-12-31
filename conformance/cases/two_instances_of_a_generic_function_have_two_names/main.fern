@@ -1,15 +1,15 @@
 // The name of an instance shows where each part of a type ends, so two types
 // with the same parts in a different shape do not share an instance.
 function ident[T](x: T): T {
-  return x;
+  x
 }
 
 function first(f: (i32) => i32, k: i32): i32 {
-  return f(k);
+  f(k)
 }
 
 function second(f: (i32, i32) => i32): i32 {
-  return f(4, 5);
+  f(4, 5)
 }
 
 function main(): i32 {
@@ -24,5 +24,5 @@ function main(): i32 {
   let f = ident(first);
   let g = ident(second);
   print(f((x: i32) => x * 2, 3) + g((x: i32, y: i32) => x + y));
-  return 0;
+  0
 }

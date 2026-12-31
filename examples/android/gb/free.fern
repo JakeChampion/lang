@@ -45,12 +45,12 @@ pub const GAMES: Game[] = [
 ];
 
 pub function url(game: Game): string {
-  return HUB + game.path;
+  HUB + game.path
 }
 
 // The line below the title of `game`. A ROM of 4 MB or more shows its
 // size, because it can take a long time to come.
 pub function detail(game: Game): string {
   let mb = game.bytes / 1000000;
-  return game.kind + " - " + game.maker + (if mb >= 4 { " - " + mb.to_string() + " MB" } else { "" });
+  game.kind + " - " + game.maker + (if mb >= 4 { " - " + mb.to_string() + " MB" } else { "" })
 }

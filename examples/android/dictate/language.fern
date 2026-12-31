@@ -19,16 +19,16 @@ pub struct Language { name: string, rows: string[], vowels: string, slips: (stri
 pub const SECOND: string[] = ["none", "German"];
 
 pub function english(): Language {
-  return Language { name: "English", rows: ["q w e r t y u i o p", "a s d f g h j k l", "z x c v b n m"], vowels: "aeiou", slips: [], always: "i", nouns: false, words: "lexicon.bin", learned: "learned.txt" };
+  Language { name: "English", rows: ["q w e r t y u i o p", "a s d f g h j k l", "z x c v b n m"], vowels: "aeiou", slips: [], always: "i", nouns: false, words: "lexicon.bin", learned: "learned.txt" }
 }
 
 function german(): Language {
-  return Language { name: "Deutsch", rows: ["q w e r t z u i o p ü", "a s d f g h j k l ö ä", "y x c v b n m"], vowels: "aeiou", slips: [("a", "ä"), ("o", "ö"), ("u", "ü"), ("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")], always: "", nouns: true, words: "lexicon-de.bin", learned: "learned-de.txt" };
+  Language { name: "Deutsch", rows: ["q w e r t z u i o p ü", "a s d f g h j k l ö ä", "y x c v b n m"], vowels: "aeiou", slips: [("a", "ä"), ("o", "ö"), ("u", "ü"), ("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")], always: "", nouns: true, words: "lexicon-de.bin", learned: "learned-de.txt" }
 }
 
 // The language with the index `k`: English for 0.
 pub function of(k: i32): Language {
-  return if k == 1 { german() } else { english() };
+  if k == 1 { german() } else { english() }
 }
 
 // The letters of the row `row`.
@@ -37,12 +37,12 @@ pub function (l: Language) row(row: i32): string[] {
   for c in l.rows[row].split(" ") {
     out = out.append(c.to_owned());
   }
-  return out;
+  out
 }
 
 // Each letter that has a key.
 pub function (l: Language) letters(): string[] {
-  return l.row(0).concat(l.row(1)).concat(l.row(2));
+  l.row(0).concat(l.row(1)).concat(l.row(2))
 }
 
 // The number of half columns of the keys: two for each letter of the
@@ -52,12 +52,12 @@ pub function (l: Language) columns(): i32 {
   for k in 0..l.rows.len() {
     most = most.max(2 * l.row(k).len());
   }
-  return most;
+  most
 }
 
 // The empty half columns before the first letter of the row `row`.
 pub function (l: Language) lead(row: i32): i32 {
-  return (l.columns() - 2 * l.row(row).len()) / 2;
+  (l.columns() - 2 * l.row(row).len()) / 2
 }
 
 // The row of the key of the small letter `c`, and two times its place from
@@ -71,11 +71,11 @@ pub function (l: Language) place(c: string): (i32, i32) {
       }
     }
   }
-  return (-1, 0);
+  (-1, 0)
 }
 
 function word_byte(c: u8): bool {
-  return c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8;
+  c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8
 }
 
 // The start of the letter that ends before `i`, or `i` when the character
@@ -87,7 +87,7 @@ pub function letter_start(b: [u8], i: i32): i32 {
   if i > 1 && b[i - 1] >= 128u8 && b[i - 1] < 192u8 && b[i - 2] >= 195u8 && b[i - 2] <= 207u8 {
     return i - 2;
   }
-  return i;
+  i
 }
 
 // The start of the word that ends before `i`.
@@ -98,7 +98,7 @@ pub function word_start(b: [u8], i: i32): i32 {
     at = from;
     from = letter_start(b, at);
   }
-  return at;
+  at
 }
 
 // `form` with a capital first letter when `word` has one.
@@ -109,5 +109,5 @@ pub function cased(form: string, word: string): string {
   let Some(c) = utf8.char_from_i32(first) else {
     return form;
   };
-  return if c.is_upper() { form.capitalize() } else { form };
+  if c.is_upper() { form.capitalize() } else { form }
 }

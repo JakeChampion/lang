@@ -211,5 +211,5 @@ pub function category(c: i32): i32 {
       hi = mid;
     }
   }
-  return if lo == 0 { 0 } else { CATEGORIES[lo - 1] };
+  if lo == 0 { 0 } else { CATEGORIES[lo - 1] }
 }

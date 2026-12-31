@@ -14,43 +14,43 @@ enum Stmt {
 }
 
 function op_add(): i32 {
-  return 0;
+  0
 }
 
 function op_sub(): i32 {
-  return 1;
+  1
 }
 
 function op_mul(): i32 {
-  return 2;
+  2
 }
 
 function op_div(): i32 {
-  return 3;
+  3
 }
 
 function op_mod(): i32 {
-  return 4;
+  4
 }
 
 function op_lt(): i32 {
-  return 5;
+  5
 }
 
 function op_gt(): i32 {
-  return 6;
+  6
 }
 
 function op_eq(): i32 {
-  return 7;
+  7
 }
 
 function op_ne(): i32 {
-  return 8;
+  8
 }
 
 function op_le(): i32 {
-  return 9;
+  9
 }
 
 function op_name(op: i32): string {
@@ -81,7 +81,7 @@ function op_name(op: i32): string {
   if op == 8 {
     return "!=";
   }
-  return "<=";
+  "<="
 }
 
 enum Instr {
@@ -95,7 +95,7 @@ enum Instr {
 }
 
 function unpatched(): i32 {
-  return -1;
+  -1
 }
 
 function instr_str(ins: Instr): string {
@@ -145,7 +145,7 @@ function compile_block(code: Instr[], body: Stmt[]): Instr[] {
   for i in 0..body.len() {
     c = compile_stmt(c, body[i]);
   }
-  return c;
+  c
 }
 
 function compile_stmt(code: Instr[], s: Stmt): Instr[] {
@@ -179,7 +179,7 @@ function compile_stmt(code: Instr[], s: Stmt): Instr[] {
 
 function compile(body: Stmt[]): Instr[] {
   let c = compile_block([], body);
-  return c.append(Halt);
+  c.append(Halt)
 }
 
 struct Machine {
@@ -237,11 +237,11 @@ function apply_op(op: i32, a: i32, b: i32): Result[i32, string] {
   if a <= b {
     return Ok(1);
   }
-  return Ok(0);
+  Ok(0)
 }
 
 function step_budget(): i32 {
-  return 200000;
+  200000
 }
 
 function popped(stack: i32[], k: i32): i32[] {
@@ -249,7 +249,7 @@ function popped(stack: i32[], k: i32): i32[] {
   for i in 0..stack.len() - k {
     out = out.append(stack[i]);
   }
-  return out;
+  out
 }
 
 function run(code: Instr[], nvars: i32): Result[Machine, string] {
@@ -334,7 +334,7 @@ function run(code: Instr[], nvars: i32): Result[Machine, string] {
     }
     pc = next;
   }
-  return Err("unreachable");
+  Err("unreachable")
 }
 
 function eval_expr(vars: i32[], e: Expr): Result[i32, string] {
@@ -382,7 +382,7 @@ function eval_block(st: EvalState, body: Stmt[]): Result[EvalState, string] {
       }
     }
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function eval_stmt(st: EvalState, s: Stmt): Result[EvalState, string] {
@@ -464,7 +464,7 @@ function evaluate(body: Stmt[], nvars: i32): Result[i32[], string] {
 }
 
 function corpus(): Stmt[][] {
-  return [
+  [
     [Assign(0, Bin(op_sub(), Bin(op_mul(), Num(6), Num(7)), Num(2)))],
     [
       Assign(0, Bin(op_sub(), Num(3), Num(10))),
@@ -529,11 +529,11 @@ function corpus(): Stmt[][] {
         [If(Bin(op_le(), Var(0), Num(3)), [Assign(1, Num(7))], [Assign(1, Num(8))])],
       ),
     ],
-  ];
+  ]
 }
 
 function slots(): i32 {
-  return 4;
+  4
 }
 
 function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
@@ -570,7 +570,7 @@ function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_known_answers(): test.TestOutcome {
@@ -599,7 +599,7 @@ function test_known_answers(): test.TestOutcome {
   if !slot_is(progs[9], 1, 7) {
     return test.fail("the nested else arm should win");
   }
-  return test.pass();
+  test.pass()
 }
 
 function slot_is(prog: Stmt[], slot: i32, want: i32): bool {
@@ -633,7 +633,7 @@ function test_every_jump_target_is_in_range(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function jump_target(ins: Instr): i32 {
@@ -666,7 +666,7 @@ function test_the_stack_is_disciplined(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_compilation_is_deterministic(): test.TestOutcome {
@@ -685,7 +685,7 @@ function test_compilation_is_deterministic(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_faults_are_errors_on_both_sides(): test.TestOutcome {
@@ -727,7 +727,7 @@ function test_faults_are_errors_on_both_sides(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_vm_refuses_malformed_code(): test.TestOutcome {
@@ -750,7 +750,7 @@ function test_the_vm_refuses_malformed_code(): test.TestOutcome {
       Err(_) => {}
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -780,5 +780,5 @@ function main(): i32 {
   r = r.it("compilation is deterministic", test_compilation_is_deterministic);
   r = r.it("faults are errors on both sides", test_faults_are_errors_on_both_sides);
   r = r.it("the vm refuses malformed code", test_the_vm_refuses_malformed_code);
-  return r.finish();
+  r.finish()
 }

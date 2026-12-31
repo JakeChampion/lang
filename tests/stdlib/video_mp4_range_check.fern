@@ -11,24 +11,24 @@ function linear(media: [tables.Media], at: i64, bytes: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function admission(media: [tables.Media], at: i64, bytes: i32): bool {
   let actual = tables.packets([bytes], [at], [tables.Run { first: 1, count: 1, description: 0 }], [tables.Time { count: 1, duration: 3u32 }], media, 1);
   let expected = linear(media, at, bytes);
-  return match actual {
+  match actual {
     Ok(packets) => expected && packets.len() == 1 && packets[0].offset == at && packets[0].bytes == bytes,
     Err(pcm.Header) => !expected,
     Err(_) => false,
-  };
+  }
 }
 
 function padded(media: tables.Media[], end: i64): tables.Media[] {
   for _ in 0..16 {
     media = media.append(tables.Media { start: end, end: end });
   }
-  return media;
+  media
 }
 
 pub function reference(): test.TestOutcome {
@@ -44,7 +44,7 @@ pub function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function wide(): test.TestOutcome {
@@ -57,7 +57,7 @@ pub function wide(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function chunk_order(): test.TestOutcome {
@@ -79,5 +79,5 @@ pub function chunk_order(): test.TestOutcome {
       return test.fail("packet offsets, descriptions, or decoding times changed");
     }
   }
-  return test.pass();
+  test.pass()
 }

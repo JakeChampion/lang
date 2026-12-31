@@ -32,7 +32,7 @@ function running(): console.Console {
 }
 
 function view(m: console.Console, kind: i32, palette: i32): ui.View {
-  return ui.View { covers: [], query: "", cursor: -1, look: kind, soft: false, page: ui.PLAY, top: 0, rows: [], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: palette, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: Some(m) };
+  ui.View { covers: [], query: "", cursor: -1, look: kind, soft: false, page: ui.PLAY, top: 0, rows: [], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: palette, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: Some(m) }
 }
 
 // The GPU draws the view `v` of the machine `m`. `changed` tells it to
@@ -50,7 +50,7 @@ function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, m: console.Consol
   let ok = testkit.differ(got, want, TOLERANCE) == 0;
   draw.release(got);
   draw.release(want);
-  return (drawn, ok);
+  (drawn, ok)
 }
 
 // One digit for each look of the display, and one for a picture with other
@@ -81,9 +81,9 @@ pub function check(): i32 {
   draw.release(small);
   console.release(m);
   gpu.close(last);
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

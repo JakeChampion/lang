@@ -31,7 +31,7 @@ def main():
     lines = ["// Generated with FFmpeg and FFprobe by scripts/gen-video-ivf-fixtures.py.",
              "pub struct Packet { offset: i64, timestamp: u64, bytes: string }",
              "pub struct Vector { codec: string, bytes: string, packets: Packet[] }",
-             "pub function vectors(): Vector[] {", "  return ["]
+             "pub function vectors(): Vector[] {", "  ["]
     with tempfile.TemporaryDirectory() as directory:
         for codec, path in generate(Path(directory)):
             data = path.read_bytes()
@@ -47,7 +47,7 @@ def main():
                 at += 12 + size
             assert at == len(data)
             lines.append("    ] },")
-    lines += ["  ];", "}"]
+    lines += ["  ]", "}"]
     target = ROOT / "tests/stdlib/video_ivf_vectors.fern"
     target.write_text("\n".join(lines) + "\n")
     compiler = os.environ.get("FERN") or subprocess.check_output([str(ROOT / "bootstrap/bootstrap.sh"), "stage0"], text=True).strip()

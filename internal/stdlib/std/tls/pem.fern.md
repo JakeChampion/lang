@@ -87,7 +87,7 @@ pub enum PemError {
 ```fern
 <<4 pub function (e: PemError) to_string(): string>>=
 pub function (e: PemError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -165,7 +165,7 @@ pub function decode(text: string): Result[Block[], PemError] {
   if cur.open {
     return Err(Unterminated(cur.label));
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -206,7 +206,7 @@ pub function certificates(text: string): Result[u8[][], PemError] {
       out = out.append(b.bytes);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function encode(label: string, bytes: u8[]): string {
@@ -217,6 +217,6 @@ pub function encode(label: string, bytes: u8[]): string {
     out = out + body.drop(at).take(64) + "\n";
     at += 64;
   }
-  return out + "-----END " + label + "-----\n";
+  out + "-----END " + label + "-----\n"
 }
 ```

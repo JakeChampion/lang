@@ -15,5 +15,5 @@ function __fern_dir_access(dirfd: i32, path: string, mode: i32): Result[(), IoEr
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

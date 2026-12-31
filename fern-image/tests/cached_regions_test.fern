@@ -6,13 +6,13 @@ import "../packages/resize/resize";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function graph(): Result[pipeline.Graph, pipeline.PipelineError] {
   let limits = pipeline.default_limits();
   let source = pipeline.solid(4, 2, pixels.RGBA8, color.rgba(17, 23, 99, 128), limits)?;
-  return pipeline.bilinear(source, 8, 8, limits);
+  pipeline.bilinear(source, 8, 8, limits)
 }
 
 function reuse(): test.TestOutcome {
@@ -36,19 +36,19 @@ function reuse(): test.TestOutcome {
       good = good && p.r == 17 && p.g == 23 && p.b == 99 && p.a == 128;
     }
   }
-  return test.assert_true(good && plan.scratch_bytes == 464 && plan.samples == 160
+  test.assert_true(good && plan.scratch_bytes == 464 && plan.samples == 160
     && result.stats.rows == 8 && result.stats.hits == 10 && result.stats.misses == 10
-    && result.stats.peak_cache_bytes == 96 && result.stats.peak_cache_entries == 4);
+    && result.stats.peak_cache_bytes == 96 && result.stats.peak_cache_entries == 4)
 }
 
 function rejected(source: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, bytes: i32, error: pipeline.PipelineError): bool {
   let polls = cell_new(0);
   let cancelled = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let result = match regions.render_cached_tile(source, region, limits, bytes, cancelled) { Err(e) => e == error, _ => false };
-  return result && polls.get() == 1;
+  result && polls.get() == 1
 }
 
 function admission(): test.TestOutcome {
@@ -59,13 +59,13 @@ function admission(): test.TestOutcome {
   let limits = pipeline.Limits { ...pipeline.default_limits(), max_scratch_bytes: 464, max_samples: 160 };
   let bad = pixels.Image { layout: pixels.Layout { width: 1, height: 1, stride: 4, format: pixels.RGBA8, bytes: 4 }, data: [] };
   let forged = pipeline.Graph { nodes: [pipeline.Node { width: 1, height: 1, format: pixels.RGBA8, operation: pipeline.ImageSource(bad) }] };
-  return test.assert_true(rejected(source, region, pipeline.Limits { ...limits, max_scratch_bytes: 463 }, 96, pipeline.Budget)
+  test.assert_true(rejected(source, region, pipeline.Limits { ...limits, max_scratch_bytes: 463 }, 96, pipeline.Budget)
     && rejected(source, region, pipeline.Limits { ...limits, max_samples: 159 }, 96, pipeline.Budget)
     && rejected(source, region, limits, -1, pipeline.Budget)
     && rejected(source, region, limits, 2147483647, pipeline.Budget)
     && rejected(source, regions.Region { ...region, height: 0 }, limits, 96, pipeline.PipelineError.Dimensions)
     && rejected(source, regions.Region { ...region, x: 2147483647 }, limits, 96, pipeline.PipelineError.Bounds)
-    && rejected(forged, regions.Region { x: 0, y: 0, width: 1, height: 1 }, limits, 0, pipeline.Pixel(pixels.Storage)));
+    && rejected(forged, regions.Region { x: 0, y: 0, width: 1, height: 1 }, limits, 0, pipeline.Pixel(pixels.Storage)))
 }
 
 function agrees(format: pixels.Format, bytes: i32): bool {
@@ -109,7 +109,7 @@ function agrees(format: pixels.Format, bytes: i32): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function exact_crops(): test.TestOutcome {
@@ -117,7 +117,7 @@ function exact_crops(): test.TestOutcome {
   for bytes in [0, 1, 31, 256] {
     good = good && agrees(pixels.RGB8, bytes) && agrees(pixels.RGBA8, bytes);
   }
-  return test.assert_true(good);
+  test.assert_true(good)
 }
 
 function cancellation(): test.TestOutcome {
@@ -132,13 +132,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let cancelled = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let result = match regions.render_cached_tile(source, region, limits, 3072, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && result && polls.get() == stop;
   }
   let after = match regions.render_cached_tile(source, region, limits, 3072, never_cancel) { Ok(v) => v.stats.rows == 8 && v.stats.hits > 0, _ => false };
-  return test.assert_true(good && after);
+  test.assert_true(good && after)
 }
 
 function isolation(): test.TestOutcome {
@@ -165,7 +165,7 @@ function isolation(): test.TestOutcome {
   let Ok(c) = pixels.read_pixel(other.image, 0, 0) else {
     return test.fail("other");
   };
-  return test.assert_true(a.r == 17 && a.a == 128 && b.r == 255 && c.r == 17 && c.a == 128);
+  test.assert_true(a.r == 17 && a.a == 128 && b.r == 255 && c.r == 17 && c.a == 128)
 }
 
 function fold_state(): test.TestOutcome {
@@ -180,7 +180,7 @@ function fold_state(): test.TestOutcome {
   let expected = args()[0] + ": fold error after heap state";
   let fail = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let error = match pipeline.fold_rows(source, 0, 8, pipeline.default_limits(), 96, never_cancel, expected, fail) { Err(pipeline.ConsumerFailure(e)) => e == expected, _ => false };
-  return test.assert_true(seed.len() == 0 && result.value.len() == 8 && result.stats.hits == 10 && error);
+  test.assert_true(seed.len() == 0 && result.value.len() == 8 && result.stats.hits == 10 && error)
 }
 
 function main(): i32 {
@@ -191,5 +191,5 @@ function main(): i32 {
   r = r.it("cancellation releases cache rows and partial tile storage", cancellation);
   r = r.it("retained and modified tiles remain isolated across calls", isolation);
   r = r.it("generic folds transfer accumulator state and preserve heap errors", fold_state);
-  return r.finish();
+  r.finish()
 }

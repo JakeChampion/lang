@@ -18,7 +18,7 @@ const ALIASES: string[] = [
 pub struct Format { parts: string[], host: string, wsl: string }
 
 pub function none(): Format {
-  return Format { parts: [], host: "", wsl: "" };
+  Format { parts: [], host: "", wsl: "" }
 }
 
 // The text of the format, as ripgrep writes it: each brace of a text
@@ -28,11 +28,11 @@ pub function (f: Format) text(): string {
   for p in f.parts {
     out += if p.starts_with("=") { p.drop(1).replace("{", "{{").replace("}", "}}") } else { p };
   }
-  return out;
+  out
 }
 
 pub function (f: Format) is_empty(): bool {
-  return f.parts.len() == 0;
+  f.parts.len() == 0
 }
 
 // Whether the link of a line holds its line number.
@@ -42,7 +42,7 @@ pub function (f: Format) by_line(): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function alias(name: string): string {
@@ -53,7 +53,7 @@ function alias(name: string): string {
     }
     i += 2;
   }
-  return name;
+  name
 }
 
 function alias_names(): string {
@@ -63,7 +63,7 @@ function alias_names(): string {
     names = names.append(ALIASES[i]);
     i += 2;
   }
-  return names.join(", ");
+  names.join(", ")
 }
 
 // The format of a value of --hyperlink-format, or the message of one that
@@ -78,7 +78,7 @@ pub function parse(text: string): Result[Format, string] {
     parts = parts.append(piece);
     i = next;
   }
-  return checked(parts);
+  checked(parts)
 }
 
 // Consume one literal up to the next variable. Doubled braces each contribute
@@ -101,7 +101,7 @@ function literal_at(input: string, start: i32): Result[(string, i32), string] {
   }
   let span = slice_unchecked(input, start, i).to_owned();
   let value = if escaped { span.replace("{{", "{").replace("}}", "}") } else { span };
-  return Ok(("=" + value, i));
+  Ok(("=" + value, i))
 }
 
 function variable_at(input: string, i: i32): Result[(string, i32), string] {
@@ -113,7 +113,7 @@ function variable_at(input: string, i: i32): Result[(string, i32), string] {
   if !has(["host", "wslprefix", "path", "line", "column"], name) {
     return Err(f"invalid hyperlink format variable: '{name}', choose from: path, line, column, host, wslprefix");
   }
-  return Ok(("{" + name + "}", close + 1));
+  Ok(("{" + name + "}", close + 1))
 }
 
 function has(parts: string[], v: string): bool {
@@ -122,7 +122,7 @@ function has(parts: string[], v: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function checked(parts: string[]): Result[Format, string] {
@@ -148,11 +148,11 @@ function checked(parts: string[]): Result[Format, string] {
   if !valid_scheme(parts[0]) {
     return Err("the hyperlink format must start with a valid URL scheme, i.e., [0-9A-Za-z+-.]+:");
   }
-  return Ok(f);
+  Ok(f)
 }
 
 function is_var(p: string): bool {
-  return p[0] == b'{';
+  p[0] == b'{'
 }
 
 function valid_scheme(first: string): bool {
@@ -168,17 +168,17 @@ function valid_scheme(first: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_alnum(c: u8): bool {
-  return c >= b'0' && c <= b'9' || c >= b'A' && c <= b'Z' || c >= b'a' && c <= b'z';
+  c >= b'0' && c <= b'9' || c >= b'A' && c <= b'Z' || c >= b'a' && c <= b'z'
 }
 
 const HEX: string = "0123456789ABCDEF";
 
 function safe_path_byte(c: u8): bool {
-  return is_alnum(c) || c >= 128u8 || __memchr("/:-._~", c as i32, 0) >= 0;
+  is_alnum(c) || c >= 128u8 || __memchr("/:-._~", c as i32, 0) >= 0
 }
 
 // Copy each safe span and percent-encode the remaining bytes.
@@ -207,7 +207,7 @@ pub function encode(path: string): string {
   buf_push_range(h, path, start, i);
   let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
-  return out;
+  out
 }
 
 // The escape that opens a link to the encoded path `path` at line `ln` and
@@ -247,5 +247,5 @@ pub function with_host(f: Format, host: string): Format {
     Some(d) => if utf8.is_valid(d) { "wsl$/" + d } else { "" },
     None => "",
   };
-  return Format { ...f, host: host, wsl: wsl };
+  Format { ...f, host: host, wsl: wsl }
 }

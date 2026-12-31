@@ -50,7 +50,7 @@ const REJECT_Q10: i32 = 134217727;
 pub struct State { rate: i32, output: i32[], shape: i32[], lpc: i32[], ar: i32[], lf: i32, diff: i32, lag: i32, gain_q16: i32 }
 
 pub function state(rate: i32): State {
-  return State { rate: rate, output: pcm.zeros(40 * rate), shape: pcm.zeros(40 * rate), lpc: pcm.zeros(HISTORY), ar: pcm.zeros(24), lf: 0, diff: 0, lag: 100, gain_q16: 65536 };
+  State { rate: rate, output: pcm.zeros(40 * rate), shape: pcm.zeros(40 * rate), lpc: pcm.zeros(HISTORY), ar: pcm.zeros(24), lf: 0, diff: 0, lag: 100, gain_q16: 65536 }
 }
 ```
 
@@ -89,7 +89,7 @@ function offset_q10(signal: i32, high: bool): i32 {
   if signal == 3 {
     return if high { 100 } else { 32 };
   }
-  return if high { 240 } else { 100 };
+  if high { 240 } else { 100 }
 }
 ```
 
@@ -127,7 +127,7 @@ function rows(count: i32, size: i32, row: [i32]): i32[] {
       out = out.with(k * size + i, row[i]);
     }
   }
-  return out;
+  out
 }
 
 function candidates(st: State, r: Request): Candidates {
@@ -136,11 +136,11 @@ function candidates(st: State, r: Request): Candidates {
   for k in 0..n {
     seeds = seeds.append(k + r.seed & 3);
   }
-  return Candidates {
+  Candidates {
     lpc: rows(n, LPC_ROW, st.lpc), random: pcm.zeros(n * DELAY), q: pcm.zeros(n * DELAY), xq: pcm.zeros(n * DELAY),
     prediction: pcm.zeros(n * DELAY), shape: rows(n, DELAY, [st.shape[20 * st.rate - 1]]), ar: rows(n, AR_ROW, st.ar),
     lf: rows(n, 1, [st.lf]), diff: rows(n, 1, [st.diff]), seed: seeds, first_seed: seeds, cost: pcm.zeros(n),
-  };
+  }
 }
 
 function winner(cost: [i32]): i32 {
@@ -150,7 +150,7 @@ function winner(cost: [i32]): i32 {
       best = k;
     }
   }
-  return best;
+  best
 }
 
 // The frame buffers. `excitation` and `whitened` hold 20 ms of history and
@@ -181,7 +181,7 @@ function flush(own b: Buffers, c: Candidates, k: i32, end: i32, memory: i32, del
     output = output.with(memory + position, math.sat16(math.rshift_round32(math.smulww(c.xq[entry], gain), shift)));
     shape = shape.with(at - delay + i, c.shape[entry]);
   }
-  return Buffers { output: output, shape: shape, excitation: excitation, whitened: whitened, pulses: pulses, delayed_gain: delayed_gain, at: at, ltp_at: ltp_at, ring: ring };
+  Buffers { output: output, shape: shape, excitation: excitation, whitened: whitened, pulses: pulses, delayed_gain: delayed_gain, at: at, ltp_at: ltp_at, ring: ring }
 }
 ```
 
@@ -196,7 +196,7 @@ function scaled(own values: i32[], from: i32, to: i32, factor_q16: i32): i32[] {
   for i in from..to {
     values = values.with(i, math.smulww(factor_q16, values[i]));
   }
-  return values;
+  values
 }
 
 function scale_candidates(own c: Candidates, factor_q16: i32): Candidates {
@@ -210,7 +210,7 @@ function scale_candidates(own c: Candidates, factor_q16: i32): Candidates {
   ar = scaled(ar, 0, n * AR_ROW, factor_q16);
   lf = scaled(lf, 0, n, factor_q16);
   diff = scaled(diff, 0, n, factor_q16);
-  return Candidates { lpc: lpc, random: random, q: q, xq: xq, prediction: prediction, shape: shape, ar: ar, lf: lf, diff: diff, seed: seed, first_seed: first_seed, cost: cost };
+  Candidates { lpc: lpc, random: random, q: q, xq: xq, prediction: prediction, shape: shape, ar: ar, lf: lf, diff: diff, seed: seed, first_seed: first_seed, cost: cost }
 }
 
 // The LTP history in the scale of the subframe, after the filter changed.
@@ -218,7 +218,7 @@ function scale_whitened(own excitation: i32[], whitened: [i32], ltp_at: i32, lag
   for i in ltp_at - lag - 2..ltp_at {
     excitation = excitation.with(i, math.smulwb(inverse_q31, whitened[i]));
   }
-  return excitation;
+  excitation
 }
 ```
 
@@ -247,12 +247,12 @@ function levels(residual_q10: i32, offset: i32, lambda_q10: i32): (i32, i32) {
     return (offset - (1024 - LEVEL_ADJUST_Q10), offset);
   }
   let low = (index << 10) + LEVEL_ADJUST_Q10 + offset;
-  return (low, low + 1024);
+  (low, low + 1024)
 }
 
 function level_cost(residual_q10: i32, level: i32, lambda_q10: i32): i32 {
   let error = residual_q10 - level;
-  return math.smlabb(math.smulbb(math.abs32(level), lambda_q10), error, error) >> 10;
+  math.smlabb(math.smulbb(math.abs32(level), lambda_q10), error, error) >> 10
 }
 
 function short_prediction(lpc: [i32], at: i32, coefficients: [i32]): i32 {
@@ -261,7 +261,7 @@ function short_prediction(lpc: [i32], at: i32, coefficients: [i32]): i32 {
   for j in 0..order {
     sum = math.smlawb(sum, lpc[at - j], coefficients[j]);
   }
-  return sum << 4;
+  sum << 4
 }
 
 // The warped noise-shaping filter of one candidate.
@@ -283,7 +283,7 @@ function shape_filter(own ar: i32[], row: i32, diff: i32, r: Request, shaping_at
   }
   ar = ar.with(row + order - 1, value);
   sum = math.smlawb(sum, value, coefficients[shaping_at + order - 1]);
-  return (ar, sum << 1);
+  (ar, sum << 1)
 }
 ```
 
@@ -306,7 +306,7 @@ function choice(own choices: i32[], at: i32, level: i32, cost: i32, negative: bo
   let xq = excitation + lpc;
   let diff = xq - (x_q10 << 4);
   let lf = diff - ar_q14;
-  return choices.with(at, level).with(at + 1, cost).with(at + 2, xq).with(at + 3, lf).with(at + 4, diff).with(at + 5, math.sub_sat32(lf, low_q14)).with(at + 6, excitation);
+  choices.with(at, level).with(at + 1, cost).with(at + 2, xq).with(at + 3, lf).with(at + 4, diff).with(at + 5, math.sub_sat32(lf, low_q14)).with(at + 6, excitation)
 }
 
 // The oldest random state of each candidate must agree with the best one.
@@ -323,7 +323,7 @@ function reject(own choices: i32[], random: [i32], n: i32, last: i32): (i32[], i
       choices = choices.with(at + 1, choices[at + 1] + REJECT_Q10).with(at + CHOICE + 1, choices[at + CHOICE + 1] + REJECT_Q10);
     }
   }
-  return (choices, best);
+  (choices, best)
 }
 
 // The candidate with the worst first choice, the one with the best second
@@ -340,14 +340,14 @@ function exchange(choices: [i32], n: i32): (i32, i32, bool) {
       best = k;
     }
   }
-  return (worst, best, choices[best * 2 * CHOICE + CHOICE + 1] < choices[worst * 2 * CHOICE + 1]);
+  (worst, best, choices[best * 2 * CHOICE + CHOICE + 1] < choices[worst * 2 * CHOICE + 1])
 }
 
 function copy_row(own values: i32[], to: i32, from: i32, count: i32): i32[] {
   for i in 0..count {
     values = values.with(to + i, values[from + i]);
   }
-  return values;
+  values
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -452,7 +452,7 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
   for k in 0..n {
     lpc = copy_row(lpc, k * LPC_ROW, k * LPC_ROW + s.length, HISTORY);
   }
-  return (Candidates { lpc: lpc, random: random, q: q, xq: xq, prediction: prediction, shape: errors, ar: ar, lf: lf, diff: diff, seed: seed, first_seed: first_seed, cost: cost }, Buffers { output: output, shape: shape, excitation: excitation, whitened: whitened, pulses: pulses, delayed_gain: delayed_gain, at: at, ltp_at: ltp_at, ring: ring });
+  (Candidates { lpc: lpc, random: random, q: q, xq: xq, prediction: prediction, shape: errors, ar: ar, lf: lf, diff: diff, seed: seed, first_seed: first_seed, cost: cost }, Buffers { output: output, shape: shape, excitation: excitation, whitened: whitened, pulses: pulses, delayed_gain: delayed_gain, at: at, ltp_at: ltp_at, ring: ring })
 }
 ```
 
@@ -472,7 +472,7 @@ function decision_delay(r: Request, previous_lag: i32, length: i32): i32 {
   } else if previous_lag > 0 && previous_lag - 3 < delay {
     delay = previous_lag - 3;
   }
-  return delay;
+  delay
 }
 
 // The best candidate is final. The others leave the search.
@@ -484,7 +484,7 @@ function restart(own c: Candidates): Candidates {
       cost = cost.with(k, cost[k] + REJECT_Q10);
     }
   }
-  return Candidates { ...c, cost: cost };
+  Candidates { ...c, cost: cost }
 }
 
 function valid_rows(r: Request): bool {
@@ -492,7 +492,7 @@ function valid_rows(r: Request): bool {
   if n != 2 && n != 4 || r.lags.len() != n || r.ltp_q14.len() != 5 * n || r.shaping_q13.len() != r.shaping_order * n {
     return false;
   }
-  return r.harmonic_q14.len() == n && r.tilt_q14.len() == n && r.low_q14.len() == n;
+  r.harmonic_q14.len() == n && r.tilt_q14.len() == n && r.low_q14.len() == n
 }
 
 function valid_filters(st: State, r: Request): bool {
@@ -500,7 +500,7 @@ function valid_filters(st: State, r: Request): bool {
   if r.lpc.len() != order || r.first_lpc.len() != 0 && r.first_lpc.len() != order {
     return false;
   }
-  return r.shaping_order >= 2 && r.shaping_order <= 24;
+  r.shaping_order >= 2 && r.shaping_order <= 24
 }
 
 function valid_values(st: State, r: Request): bool {
@@ -517,14 +517,14 @@ function valid_values(st: State, r: Request): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid(st: State, r: Request): bool {
   if st.rate != 8 && st.rate != 12 && st.rate != 16 || st.output.len() != 40 * st.rate || r.candidates < 1 || r.candidates > 4 {
     return false;
   }
-  return valid_rows(r) && valid_filters(st, r) && valid_values(st, r) && r.input.len() == 5 * st.rate * r.gains_q16.len();
+  valid_rows(r) && valid_filters(st, r) && valid_values(st, r) && r.input.len() == 5 * st.rate * r.gains_q16.len()
 }
 
 function scaled_input(input: [i32], from: i32, length: i32, inverse_q26: i32): i32[] {
@@ -532,7 +532,7 @@ function scaled_input(input: [i32], from: i32, length: i32, inverse_q26: i32): i
   for i in from..from + length {
     out = out.append(math.smulww(input[i], inverse_q26));
   }
-  return out;
+  out
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -596,7 +596,7 @@ pub function quantize(own st: State, r: Request): Result[Quantized, pcm.AudioErr
     lpc: row(c.lpc, best * LPC_ROW, HISTORY), ar: row(c.ar, best * AR_ROW, AR_ROW),
     lf: c.lf[best], diff: c.diff[best], lag: r.lags[subframes - 1], gain_q16: gain_q16,
   };
-  return Ok(Quantized { state: next, pulses: pulses, seed: c.first_seed[best] });
+  Ok(Quantized { state: next, pulses: pulses, seed: c.first_seed[best] })
 }
 
 function row(values: [i32], at: i32, count: i32): i32[] {
@@ -604,6 +604,6 @@ function row(values: [i32], at: i32, count: i32): i32[] {
   for i in at..at + count {
     out = out.append(values[i]);
   }
-  return out;
+  out
 }
 ```

@@ -46,21 +46,21 @@ pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
   let frames = if version == 1 { 1152 } else { 576 };
   let padding = b >> 1 & 1;
   let bytes = if bitrate == 0 { 0 } else { (if version == 1 { 144000 } else { 72000 }) * bitrate / sample_rate + padding };
-  return Ok(Header { version: version, channels: cc, sample_rate: sample_rate, bitrate: bitrate, frames: frames, bytes: bytes, crc: (a & 1) == 0, mode: mode, mode_ext: c >> 4 & 3, rate_index: sr, padding: padding });
+  Ok(Header { version: version, channels: cc, sample_rate: sample_rate, bitrate: bitrate, frames: frames, bytes: bytes, crc: (a & 1) == 0, mode: mode, mode_ext: c >> 4 & 3, rate_index: sr, padding: padding })
 }
 
 pub function side_bytes(h: Header): i32 {
   if h.version == 1 {
     return if h.channels == 1 { 17 } else { 32 };
   }
-  return if h.channels == 1 { 9 } else { 17 };
+  if h.channels == 1 { 9 } else { 17 }
 }
 
 pub function midside(h: Header): bool {
-  return h.mode == 1 && (h.mode_ext & 2) != 0;
+  h.mode == 1 && (h.mode_ext & 2) != 0
 }
 
 pub function intensity(h: Header): bool {
-  return h.mode == 1 && (h.mode_ext & 1) != 0;
+  h.mode == 1 && (h.mode_ext & 1) != 0
 }
 ```

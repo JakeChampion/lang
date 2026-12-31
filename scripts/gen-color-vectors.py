@@ -193,12 +193,12 @@ def main() -> None:
         "",
     ]
     for name, value in [("v0", v0()), ("v1", data), ("sequences", sequences()), ("emoji", emoji(sys.argv[1]))]:
-        parts += ["pub function %s(): string {" % name, '  return "%s";' % base64.b64encode(value).decode("ascii"), "}", ""]
+        parts += ["pub function %s(): string {" % name, '  "%s"' % base64.b64encode(value).decode("ascii"), "}", ""]
     parts += [
         "// One glyph of v1() on each line: its letter and the box of the moved",
         "// half in font units: x0 y0 x1 y1.",
         "pub function boxes(): string {",
-        '  return "%s";' % "\\n".join(boxes),
+        '  "%s"' % "\\n".join(boxes),
         "}",
         "",
     ]

@@ -11,25 +11,25 @@ const FIRST: i32[] = [4, 3, 2, 8];
 // The cycles of an access of 16 bits to the region `r` that follows the
 // access before it.
 pub function next(g: state.Gba, r: i32): i32 {
-  return state.byte(g, state.COSTS + (r & 15));
+  state.byte(g, state.COSTS + (r & 15))
 }
 
 // The cycles of an access of 16 bits to the region `r` that follows no
 // access.
 pub function first(g: state.Gba, r: i32): i32 {
-  return state.byte(g, state.COSTS + 16 + (r & 15));
+  state.byte(g, state.COSTS + 16 + (r & 15))
 }
 
 // The region `r` has a bus of 16 bits and waits: an access of 32 bits
 // is two accesses.
 pub function narrow(r: i32): bool {
-  return r == 2 || r >= 8 && r < 14;
+  r == 2 || r >= 8 && r < 14
 }
 
 // The cycles of an access of `size` bytes to the region `r` that follows
 // the access before it.
 pub function fetch(g: state.Gba, r: i32, size: i32): i32 {
-  return next(g, r) * (if size == 4 && narrow(r) { 2 } else { 1 });
+  next(g, r) * (if size == 4 && narrow(r) { 2 } else { 1 })
 }
 
 // The most cycles that the cartridge can be ahead of the processor.
@@ -53,7 +53,7 @@ pub function instruction(g: state.Gba, pc: i32, size: i32): i32 {
     saved = ahead;
   }
   state.set(g, state.AHEAD, ahead - saved);
-  return cost - saved;
+  cost - saved
 }
 
 // The processor did `cycles` cycles of work after it got an instruction.
@@ -71,7 +71,7 @@ pub function worked(g: state.Gba, cycles: i32, jumped: bool): () {
 // The cycles that the processor takes more than 2 to start again at an
 // address of the region `r`, with instructions of `size` bytes.
 pub function jump(g: state.Gba, r: i32, size: i32): i32 {
-  return (next(g, r) + first(g, r)) * (if size == 4 && narrow(r) { 2 } else { 1 }) - 2;
+  (next(g, r) + first(g, r)) * (if size == 4 && narrow(r) { 2 } else { 1 }) - 2
 }
 
 // An access of `size` bytes to data at the address `a` adds its waits to

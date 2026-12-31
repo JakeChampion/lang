@@ -41,7 +41,7 @@ pub struct Note { name: string, text: string, timestamp: i64, id: string, author
 pub struct State { entries: Cell[Note[]], secret: string, started_ms: i64 }
 
 pub function state(): State {
-  return State { entries: cell_new([] as Note[]), secret: common.token(), started_ms: clock.unix_millis() };
+  State { entries: cell_new([] as Note[]), secret: common.token(), started_ms: clock.unix_millis() }
 }
 ```
 
@@ -53,7 +53,7 @@ HMAC verification rejects a token that an attacker creates. SameSite and HttpOnl
 ```fern
 <<Sign form tokens>>=
 function signed(state: State, token: string): string {
-  return f"{token}.{hex.encode(crypto.hmac_sha256(state.secret.bytes(), token.bytes()))}";
+  f"{token}.{hex.encode(crypto.hmac_sha256(state.secret.bytes(), token.bytes()))}"
 }
 
 pub function valid_token(state: State, value: string): bool {
@@ -64,7 +64,7 @@ pub function valid_token(state: State, value: string): bool {
   let Ok(mac) = hex.decode(parts[1]) else {
     return false;
   };
-  return crypto.hmac_sha256_verify(state.secret.bytes(), parts[0].bytes(), mac);
+  crypto.hmac_sha256_verify(state.secret.bytes(), parts[0].bytes(), mac)
 }
 ```
 
@@ -106,7 +106,7 @@ pub function document(state: State, req: HttpRequest, notice: string, status: i3
   html += "</section></div><details class=\"how-it-works\"><summary>How it works</summary><p>The server validates a signed cookie and form token, escapes the text, and returns a redirect. Refresh does not repeat the POST. This entire page works with JavaScript disabled.</p><a href=\"/_src/showcase/notes.fern\">Read the complete implementation ↗</a></details>";
   let response = HttpResponse { ...http.html(common.page("The guestbook", "notes", html)), status: status };
   let item = cookie.SetCookie { ...cookie.new("fern-notes", token), path: "/notes", same_site: cookie.SameSite.Strict, secure: req.headers.get("X-Forwarded-Proto").unwrap_or("") == "https" };
-  return response.with_cookie(item).unwrap_or(http.internal_error("cookie serialization failed")).with_header("Cache-Control", "no-store");
+  response.with_cookie(item).unwrap_or(http.internal_error("cookie serialization failed")).with_header("Cache-Control", "no-store")
 }
 ```
 
@@ -175,7 +175,7 @@ pub function feed(state: State): HttpResponse {
     let stamp = time.timestamp_from_unix(note.timestamp / 1000).format_rfc3339();
     xml += f"<entry><id>urn:fern:note:{note.id}</id><author><name>{common.escape(note.name)}</name></author><title>{common.escape(note.name)}</title><updated>{stamp}</updated><content type=\"text\">{common.escape(note.text)}</content></entry>";
   }
-  return http.text(200, xml + "</feed>").with_content_type("application/atom+xml; charset=utf-8").with_header("Cache-Control", "no-cache");
+  http.text(200, xml + "</feed>").with_content_type("application/atom+xml; charset=utf-8").with_header("Cache-Control", "no-cache")
 }
 ```
 

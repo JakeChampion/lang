@@ -14,5 +14,5 @@ function __fern_arr_copy_elems(dst: usize, src: usize, count: i32, size: i32): i
     from = from + bytes as usize;
     left -= part;
   }
-  return 0;
+  0
 }

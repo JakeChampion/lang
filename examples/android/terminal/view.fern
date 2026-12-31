@@ -12,7 +12,7 @@ pub struct Theme { fg: i32, bg: i32, cursor: i32, ansi: i32[] }
 
 // The colours of xterm on a dark background.
 pub function theme(): Theme {
-  return Theme {
+  Theme {
     fg: 0xd0d0d0,
     bg: 0x101010,
     cursor: 0xd0d0d0,
@@ -20,7 +20,7 @@ pub function theme(): Theme {
       0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
       0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
     ],
-  };
+  }
 }
 
 // The six levels of red, green and blue of the colour cube.
@@ -37,7 +37,7 @@ pub function (t: Theme) indexed(n: i32): i32 {
     return LEVELS[c / 36] << 16 | LEVELS[c / 6 % 6] << 8 | LEVELS[c % 6];
   }
   let grey = 8 + (n - 232) * 10;
-  return grey << 16 | grey << 8 | grey;
+  grey << 16 | grey << 8 | grey
 }
 
 function (t: Theme) plain(word: i32, default: i32): i32 {
@@ -47,13 +47,13 @@ function (t: Theme) plain(word: i32, default: i32): i32 {
   if (word & cell.PALETTE) != 0 {
     return t.indexed(word & 0xff);
   }
-  return default;
+  default
 }
 
 function between(a: i32, b: i32): i32 {
   let r = ((a >> 16 & 0xff) + (b >> 16 & 0xff)) / 2;
   let g = ((a >> 8 & 0xff) + (b >> 8 & 0xff)) / 2;
-  return r << 16 | g << 8 | ((a & 0xff) + (b & 0xff)) / 2;
+  r << 16 | g << 8 | ((a & 0xff) + (b & 0xff)) / 2
 }
 
 // The foreground and the background colour of a cell with the words 1 and
@@ -70,7 +70,7 @@ pub function (t: Theme) colors(w1: i32, w2: i32): (i32, i32) {
   if (w1 & cell.FAINT) != 0 {
     fg = between(fg, bg);
   }
-  return (fg, bg);
+  (fg, bg)
 }
 
 // The style bits of a character.
@@ -96,12 +96,12 @@ function extended(own runs: i32[], x: i32, color: i32): i32[] {
   if last >= 0 && runs[last] + runs[last + 1] == x && runs[last + 2] == color {
     return runs.with(last + 1, runs[last + 1] + 1);
   }
-  return runs.append(x).append(1).append(color);
+  runs.append(x).append(1).append(color)
 }
 
 function style_of(w1: i32): i32 {
   let bold = if (w1 & cell.BOLD) != 0 { BOLD } else { 0 };
-  return if (w1 & cell.ITALIC) != 0 { bold | ITALIC } else { bold };
+  if (w1 & cell.ITALIC) != 0 { bold | ITALIC } else { bold }
 }
 
 // Adds the cell at the column `x`, with the words `w0`, `w1` and `w2`.
@@ -121,7 +121,7 @@ function (own row: Row) with_cell(t: Theme, x: i32, w0: i32, w1: i32, w2: i32): 
   if ch != 0 && ch != 0x20 {
     row = Row { ...row, glyphs: row.glyphs.append(x).append(w0).append(fg).append(style_of(w1)) };
   }
-  return row;
+  row
 }
 
 // Reads the cells of the row `r` of the view. With `back` lines of the
@@ -139,7 +139,7 @@ function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
   for x in 0..n {
     row = row.with_cell(t, x, g.history.word(line, x, 0), g.history.word(line, x, 1), g.history.word(line, x, 2));
   }
-  return row;
+  row
 }
 
 // The lists of each row of the screen. `back` is the number of lines of
@@ -148,7 +148,7 @@ function row_of(g: grid.Grid, t: Theme, r: i32, back: i32): Row {
 pub struct View { rows: Row[], cols: i32, back: i32, changed: bool[] }
 
 pub function new(): View {
-  return View { rows: [], cols: 0, back: 0, changed: [] };
+  View { rows: [], cols: 0, back: 0, changed: [] }
 }
 
 // Reads the rows that changed since the last `update`. The caller then
@@ -173,7 +173,7 @@ pub function (own v: View) update(g: grid.Grid, t: Theme, back: i32): View {
     }
     v = View { ...v, changed: v.changed.with(r, damaged) };
   }
-  return v;
+  v
 }
 
 // The cursor in the view. `shape` is the number of DECSCUSR: 0 to 2 are a
@@ -185,5 +185,5 @@ pub struct Cursor { shown: bool, x: i32, y: i32, shape: i32 }
 pub function cursor(g: grid.Grid, back: i32): Cursor {
   let above = if back < 0 { 0 } else if back > g.history.count { g.history.count } else { back };
   let y = g.cy + above;
-  return Cursor { shown: (g.modes & grid.CURSOR_VISIBLE) != 0 && y < g.rows, x: g.cx, y: y, shape: g.cursor_shape };
+  Cursor { shown: (g.modes & grid.CURSOR_VISIBLE) != 0 && y < g.rows, x: g.cx, y: y, shape: g.cursor_shape }
 }

@@ -5,11 +5,11 @@ struct Box[T] {
 }
 
 function wrap[T](v: T): Box[T] {
-  return Box { v: v };
+  Box { v: v }
 }
 
 function call[T, U](x: T, f: (T) => U): U {
-  return f(x);
+  f(x)
 }
 
 function main(): i32 {
@@ -33,5 +33,5 @@ function main(): i32 {
   print(i.v + 5000000000);
   let j: Box[u8] = Box { v: (wrap(10), 5000000000) }.v.0;
   print(j.v + 245);
-  return 0;
+  0
 }

@@ -2,17 +2,17 @@ import "std/i32";
 
 function adder(n: i32): (i32) => i32 {
   function add(x: i32): i32 {
-    return x + n;
+    x + n
   }
-  return add;
+  add
 }
 
 function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {
-  return cb(n + n);
+  cb(n + n)
 }
 
 function maybe_plus2(n: i32, cb: (i32) => Option[i32]): Option[i32] {
-  return cb(n + 2);
+  cb(n + 2)
 }
 
 function chain(start: i32): Option[i32] {
@@ -20,7 +20,7 @@ function chain(start: i32): Option[i32] {
   use b <- maybe_double(a);
   use c <- maybe_double(b);
   use d <- maybe_plus2(c);
-  return Some(d);
+  Some(d)
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
   }
   let add7 = adder(7);
   print(f"adder factory: 7 + 35 = {add7(35)}");
-  return 0;
+  0
 }

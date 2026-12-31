@@ -12,7 +12,7 @@ function unary_case(start: i32, run: i32, limit: i32, extent: i32): bool {
     return match result { Ok((at, count)) => at == (stop + 1) as i64 && count == run as u32, _ => false };
   }
   let expected = if run > limit && extent > limit { pcm.Header } else { pcm.Truncated };
-  return match result { Err(error) => error == expected, _ => false };
+  match result { Err(error) => error == expected, _ => false }
 }
 
 function unary_boundaries(): test.TestOutcome {
@@ -27,7 +27,7 @@ function unary_boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function code_case(maximum: u32, width: i32, value: u32, start: i32): bool {
@@ -45,10 +45,10 @@ function code_case(maximum: u32, width: i32, value: u32, start: i32): bool {
   for i in 0..5 {
     input = input.append((word >> (i * 8) as u64) as u8);
   }
-  return match bits.code(input, start as i64, (start + count) as i64, maximum) {
+  match bits.code(input, start as i64, (start + count) as i64, maximum) {
     Ok((at, actual)) => actual == value && at == (start + count) as i64,
     _ => false,
-  };
+  }
 }
 
 function coded_widths(): test.TestOutcome {
@@ -66,7 +66,7 @@ function coded_widths(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_spans(): test.TestOutcome {
@@ -76,7 +76,7 @@ function invalid_spans(): test.TestOutcome {
       return test.fail("invalid unary span or limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -84,5 +84,5 @@ function main(): i32 {
   runner = runner.it("unary runs at every bit alignment and boundary", unary_boundaries);
   runner = runner.it("independent bounded codes through 32 bits", coded_widths);
   runner = runner.it("invalid spans and limits", invalid_spans);
-  return runner.finish();
+  runner.finish()
 }

@@ -14,7 +14,7 @@ function range(reader: Reader): Result[(), string] {
   if offset != 8589934595i64 {
     return Err("64-bit file position");
   }
-  return Ok(());
+  Ok(())
 }
 
 function main(): i32 {
@@ -27,8 +27,8 @@ function main(): i32 {
   };
   let result = range(reader);
   let closed = reader.close();
-  return match result {
+  match result {
     Ok(_) => match closed { Ok(_) => 0, Err(e) => { eprint(e.message()); return 1; } },
     Err(message) => { eprint(message); return 1; },
-  };
+  }
 }

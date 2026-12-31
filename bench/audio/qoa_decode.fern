@@ -11,7 +11,7 @@ function hash(samples: [i32], count: i32, value: u32): u32 {
   for i in 0..count {
     value = (value ^ samples[i] as u32) * 16777619u32;
   }
-  return value;
+  value
 }
 
 struct Pass { output: i32[], frames: i64, observed: i32, checksum: u32 }
@@ -31,7 +31,7 @@ function pass(own state: Pass, input: [u8], hashed: bool): Result[Pass, pcm.Audi
     }
     at += frame.bytes_read;
   }
-  return Ok(Pass { output: output, frames: frames, observed: observed, checksum: checksum });
+  Ok(Pass { output: output, frames: frames, observed: observed, checksum: checksum })
 }
 
 struct Timed { state: Pass, times: i64[] }
@@ -65,14 +65,14 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   if index != count {
     return Err(pcm.AudioError.Buffer);
   }
-  return Ok(Timed { state: Pass { output: output, frames: frames, observed: observed, checksum: checksum }, times: times });
+  Ok(Timed { state: Pass { output: output, frames: frames, observed: observed, checksum: checksum }, times: times })
 }
 
 // Times each frame decode, then makes the checksum pass. The times come back sorted.
 function finish(own state: Pass, input: [u8], rounds: i32, count: i32): Result[Timed, pcm.AudioError] {
   let timed = time_frames(state, input, rounds, count)?;
   let last = pass(timed.state, input, true)?;
-  return Ok(Timed { state: last, times: cmp.sort(timed.times) });
+  Ok(Timed { state: last, times: cmp.sort(timed.times) })
 }
 
 function peak_rss(): i32 {
@@ -89,7 +89,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -159,5 +159,5 @@ function main(): i32 {
   print("decode_peak_rss_kb=" + decode_peak.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
   print("observed=" + last.observed.to_string());
-  return 0;
+  0
 }

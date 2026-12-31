@@ -15,12 +15,12 @@ function decode_on(d: qpack.Decoder, stream: i64, section: u8[]): Result[Got, qp
   }
   let fields = next.fields;
   let waiting = next.waiting;
-  return Ok(Got { decoder: next, fields: fields, blocked: waiting });
+  Ok(Got { decoder: next, fields: fields, blocked: waiting })
 }
 
 function instructions(d: qpack.Decoder): (qpack.Decoder, u8[]) {
   let out = d.out;
-  return (d.instructions_taken(), out);
+  (d.instructions_taken(), out)
 }
 
 function fields_text(fs: qpack.Field[]): string {
@@ -32,11 +32,11 @@ function fields_text(fs: qpack.Field[]): string {
     }
     out += "; ";
   }
-  return out;
+  out
 }
 
 function error_text(e: qpack.QpackError): string {
-  return e.code().to_string() + " " + e.message();
+  e.code().to_string() + " " + e.message()
 }
 
 function fed(d: qpack.Decoder, encoder_stream: string): Result[qpack.Decoder, string] {
@@ -68,7 +68,7 @@ function section(d: qpack.Decoder, stream: i64, bytes: string): Result[(qpack.De
 
 function owed(d: qpack.Decoder): (qpack.Decoder, string) {
   let (next, out) = instructions(d);
-  return (next, hex.encode(out));
+  (next, hex.encode(out))
 }
 
 function test_b1(): test.TestOutcome {
@@ -110,7 +110,7 @@ function test_b2_to_b5(): test.TestOutcome {
     + "inserted 4 size 217 owes 01\n"
     + "8: :authority=www.example.com; :path=/; custom-key=custom-value; | 88\n"
     + "inserted 5 size 215 owes 01\n";
-  return test.assert_eq(log, want);
+  test.assert_eq(log, want)
 }
 
 function b_step(d: qpack.Decoder, step: string): Result[(qpack.Decoder, string), string] {
@@ -124,7 +124,7 @@ function b_step(d: qpack.Decoder, step: string): Result[(qpack.Decoder, string),
   };
   let id = step.drop(2).take(space);
   let (next, text) = section(d, id.parse[i32]().unwrap_or(0) as i64, step.drop(3 + space))?;
-  return Ok((next, id + ": " + text));
+  Ok((next, id + ": " + text))
 }
 
 function test_blocked(): test.TestOutcome {
@@ -181,7 +181,7 @@ function test_split_instruction(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(counts, "0001");
+  test.assert_eq(counts, "0001")
 }
 
 function test_encoder(): test.TestOutcome {
@@ -200,8 +200,8 @@ function test_encoder(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(hex.encode(plain) + " " + coded.len().to_string() + " " + back, "0000d1510b2f696e6465782e68746d6c26782d6665726e03796573"
-    + "7f4506736563726574f5 " + coded.len().to_string() + " :method=GET; :path=/index.html; x-fern=yes; authorization=secret (never); content-type=text/plain; | :method=GET; :path=/index.html; x-fern=yes; authorization=secret (never); content-type=text/plain; | ");
+  test.assert_eq(hex.encode(plain) + " " + coded.len().to_string() + " " + back, "0000d1510b2f696e6465782e68746d6c26782d6665726e03796573"
+    + "7f4506736563726574f5 " + coded.len().to_string() + " :method=GET; :path=/index.html; x-fern=yes; authorization=secret (never); content-type=text/plain; | :method=GET; :path=/index.html; x-fern=yes; authorization=secret (never); content-type=text/plain; | ")
 }
 
 function test_status_and_length(): test.TestOutcome {
@@ -226,7 +226,7 @@ function test_status_and_length(): test.TestOutcome {
   block = plain.put_status(block, 200);
   block = plain.put_status(block, 418);
   block = plain.put_length(block, 42 as i64);
-  return test.assert_eq(hex.encode(block) + mismatched, "0000d95f09033431385402" + "3432");
+  test.assert_eq(hex.encode(block) + mismatched, "0000d95f09033431385402" + "3432")
 }
 
 function test_errors(): test.TestOutcome {
@@ -253,12 +253,12 @@ function test_errors(): test.TestOutcome {
       enc_ack = error_text(e);
     }
   }
-  return test.assert_eq(too_big + "\n" + capacity + "\n" + past_ric + "\n" + no_static + "\n" + negative_base + "\n" + enc_ack, "512 qpack: a field section larger than allowed\n"
+  test.assert_eq(too_big + "\n" + capacity + "\n" + past_ric + "\n" + no_static + "\n" + negative_base + "\n" + enc_ack, "512 qpack: a field section larger than allowed\n"
     + "513 qpack: encoder stream: a capacity over the maximum advertised\n"
     + "512 qpack: a reference past the Required Insert Count\n"
     + "512 qpack: no static table entry 99\n"
     + "512 qpack: a Base below zero\n"
-    + "514 qpack: decoder stream: a Section Acknowledgment for a section with no dynamic references");
+    + "514 qpack: decoder stream: a Section Acknowledgment for a section with no dynamic references")
 }
 
 function result_text(r: Result[(qpack.Decoder, string), string]): string {
@@ -368,7 +368,7 @@ function test_lsqpack_trace(): test.TestOutcome {
   for f in LSQPACK_FIELDS {
     want = want + f + "\n";
   }
-  return test.assert_eq(got, want);
+  test.assert_eq(got, want)
 }
 
 function overflowing_integer(first: u8): u8[] {
@@ -378,7 +378,7 @@ function overflowing_integer(first: u8): u8[] {
     out = out.append(255u8);
     i += 1;
   }
-  return out.append(127u8);
+  out.append(127u8)
 }
 
 function largest_integer(first: u8, prefix: i64): u8[] {
@@ -388,7 +388,7 @@ function largest_integer(first: u8, prefix: i64): u8[] {
     out = out.append((rest & 127 as i64 | 128 as i64) as u8);
     rest = rest >> 7;
   }
-  return out.append(rest as u8);
+  out.append(rest as u8)
 }
 
 function test_integer_overflow(): test.TestOutcome {
@@ -419,7 +419,7 @@ function test_integer_overflow(): test.TestOutcome {
       decoder_err = error_text(e);
     }
   }
-  return test.assert_eq(section_err + "\n" + string_err + "\n" + decoder_err, "512 qpack: an integer over 2^62\n512 qpack: an integer over 2^62\n514 qpack: decoder stream: an integer over 2^62");
+  test.assert_eq(section_err + "\n" + string_err + "\n" + decoder_err, "512 qpack: an integer over 2^62\n512 qpack: an integer over 2^62\n514 qpack: decoder stream: an integer over 2^62")
 }
 
 function test_largest_integer(): test.TestOutcome {
@@ -439,7 +439,7 @@ function test_largest_integer(): test.TestOutcome {
       cancelled = error_text(e);
     }
   }
-  return test.assert_eq(capacity + " " + short + " " + cancelled, "ok 512 qpack: a field section larger than allowed ok");
+  test.assert_eq(capacity + " " + short + " " + cancelled, "ok 512 qpack: a field section larger than allowed ok")
 }
 
 function test_cancellation(): test.TestOutcome {
@@ -464,7 +464,7 @@ function test_oversized_literal(): test.TestOutcome {
     out = out + result_text_d(fed(qpack.decoder(220 as i64, 2 as i64, 16384 as i64), c)) + "; ";
   }
   let e = "513 qpack: encoder stream: an entry larger than the table's capacity";
-  return test.assert_eq(out, e + "; " + e + "; ok; " + e + "; ok; " + e + "; ok; ");
+  test.assert_eq(out, e + "; " + e + "; ok; " + e + "; ok; " + e + "; ok; ")
 }
 
 function main(): i32 {
@@ -481,7 +481,7 @@ function main(): i32 {
   r = r.it("the largest 62-bit integer is still supported", test_largest_integer);
   r = r.it("stream cancellation encoding and blocked-slot release", test_cancellation);
   r = r.it("an encoder-stream literal too long for the table is refused at its length", test_oversized_literal);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

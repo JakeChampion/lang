@@ -27,5 +27,5 @@ function main(): i32 {
       print("P " + p.offset.to_string() + " " + p.bytes.to_string() + " " + p.decode_time.to_string() + " " + p.presentation_time.to_string() + " " + p.duration.to_string() + " " + p.sync.to_string() + " " + hex.encode(data));
     }
   }
-  return 0;
+  0
 }

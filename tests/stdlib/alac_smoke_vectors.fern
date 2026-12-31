@@ -4,5 +4,5 @@
 pub struct Vector { name: string, rate: i32, channels: i32, depth: i32, frames: i32, configuration: string, packets: string, pcm: string }
 
 pub function vector(): Vector {
-  return Vector { name: "no-predictor", rate: 48000, channels: 1, depth: 16, frames: 19, configuration: "eNpjYGBQYBBg+M/HyIAEdjcAABe8Ano=", packets: "eNpjZGBgcGcAAQEgVmNgYGP8z/Dzf0Pg/wPC9Q8Y5T+wvv/BuvwP8/p/jNr/Gez/N3DXH5C2fyAR/4H3/g8W+z8Mx/8xeP5nqPrfkFF/wPgHAOpAH6I=", pcm: "eNpr/v///zogvgnELAwMDPpAHAXEXUD+ViB+AMTcQL4ZECcC8UQgfw8QPwdiISDfFogzgHgGkA8AQ/4mvg==" };
+  Vector { name: "no-predictor", rate: 48000, channels: 1, depth: 16, frames: 19, configuration: "eNpjYGBQYBBg+M/HyIAEdjcAABe8Ano=", packets: "eNpjZGBgcGcAAQEgVmNgYGP8z/Dzf0Pg/wPC9Q8Y5T+wvv/BuvwP8/p/jNr/Gez/N3DXH5C2fyAR/4H3/g8W+z8Mx/8xeP5nqPrfkFF/wPgHAOpAH6I=", pcm: "eNpr/v///zogvgnELAwMDPpAHAXEXUD+ViB+AMTcQL4ZECcC8UQgfw8QPwdiISDfFogzgHgGkA8AQ/4mvg==" }
 }

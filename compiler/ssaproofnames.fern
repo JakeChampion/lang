@@ -10,7 +10,7 @@ function before(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 function merge_names(names: string[], order: i32[], left: i32, mid: i32, end: i32, output: i32[]): i32[] {
@@ -26,7 +26,7 @@ function merge_names(names: string[], order: i32[], left: i32, mid: i32, end: i3
       b += 1;
     }
   }
-  return out;
+  out
 }
 
 function names_pass(names: string[], order: i32[], width: i32): i32[] {
@@ -38,7 +38,7 @@ function names_pass(names: string[], order: i32[], width: i32): i32[] {
     out = merge_names(names, order, left, mid, end, out);
     left = end;
   }
-  return out;
+  out
 }
 
 function duplicate_name(names: string[], order: i32[]): i32 {
@@ -49,7 +49,7 @@ function duplicate_name(names: string[], order: i32[]): i32 {
       duplicate = at;
     }
   }
-  return duplicate;
+  duplicate
 }
 
 pub function index(names: string[]): Names {
@@ -64,7 +64,7 @@ pub function index(names: string[]): Names {
     order = names_pass(names, order, width);
     width = if width > order.len() / 2 { order.len() } else { width * 2 };
   }
-  return Names { names: names, order: order, duplicate: duplicate_name(names, order) };
+  Names { names: names, order: order, duplicate: duplicate_name(names, order) }
 }
 
 function sorted_position(ix: Names, name: string): i32 {
@@ -82,12 +82,12 @@ function sorted_position(ix: Names, name: string): i32 {
       hi = mid;
     }
   }
-  return -1;
+  -1
 }
 
 pub function position(ix: Names, name: string): i32 {
   let at = sorted_position(ix, name);
-  return if at < 0 { -1 } else { ix.order[at] };
+  if at < 0 { -1 } else { ix.order[at] }
 }
 
 pub function unique_position(ix: Names, name: string): i32 {
@@ -98,5 +98,5 @@ pub function unique_position(ix: Names, name: string): i32 {
   if at > 0 && ix.names[ix.order[at - 1]] == name || at + 1 < ix.order.len() && ix.names[ix.order[at + 1]] == name {
     return -2;
   }
-  return ix.order[at];
+  ix.order[at]
 }

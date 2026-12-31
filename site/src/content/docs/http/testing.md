@@ -25,17 +25,17 @@ import "std/mock_platform";
 import "std/platform";
 
 function routes[P: platform.Platform](): router.Router[P] {
-    return router.new[P]().get("/users/{id}", show);
+    router.new[P]().get("/users/{id}", show)
 }
 
 function show[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
     let id: i32 = params.int("id")?;
-    return Ok(http.json("{\"id\":" + id.to_string() + "}"));
+    Ok(http.json("{\"id\":" + id.to_string() + "}"))
 }
 
 function send(method: string, path: string): HttpResponse {
     let m: mock_platform.MockPlatform = mock_platform.new();
-    return routes[mock_platform.MockPlatform]().handle(http.request(method, path), m);
+    routes[mock_platform.MockPlatform]().handle(http.request(method, path), m)
 }
 
 function main(): i32 {
@@ -43,7 +43,7 @@ function main(): i32 {
     r = r.it("finds a user", (): test.TestOutcome => testing.assert_body(send("GET", "/users/7"), "{\"id\":7}"));
     r = r.it("refuses a bad id", (): test.TestOutcome => testing.assert_status(send("GET", "/users/x"), 400));
     r = r.it("405s a POST", (): test.TestOutcome => testing.assert_header(send("POST", "/users/7"), "allow", "GET, HEAD"));
-    return r.finish();
+    r.finish()
 }
 ```
 
@@ -95,20 +95,20 @@ function test_upstream_up(): test.TestOutcome {
     if !m.has_call("log") {
         return test.fail("expected a log line");
     }
-    return testing.assert_body(resp, "eu-west fine");
+    testing.assert_body(resp, "eu-west fine")
 }
 
 function test_upstream_down(): test.TestOutcome {
     let m: mock_platform.MockPlatform = mock_platform.new()
         .with_http("GET", "https://status.example.com/health", Err(fetch.Timeout(fetch.Total)));
-    return testing.assert_status(handle(http.request("GET", "/"), m), 502);
+    testing.assert_status(handle(http.request("GET", "/"), m), 502)
 }
 
 function main(): i32 {
     let r: test.TestRunner = test.new("health");
     r = r.it("passes the upstream through", test_upstream_up);
     r = r.it("502s when the upstream is down", test_upstream_down);
-    return r.finish();
+    r.finish()
 }
 ```
 
@@ -150,7 +150,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, fetch.FetchError] {
     let t: fetch.Timeouts = fetch.Timeouts { ...fetch.timeouts(), total: time.duration_millis(500 as i64) };
     let resp: HttpResponse = plat.http(fetch.get("http://api.test/price").with_timeouts(t))?;
-    return Ok(http.plain("price " + resp.body_text_lossy()));
+    Ok(http.plain("price " + resp.body_text_lossy()))
 }
 
 const API: string = "93.184.216.34";
@@ -162,22 +162,22 @@ function run(answers: sim_fetch.Answer[]): (HttpResponse, i64) {
         .listen(API, 80, time.duration_millis(5))
         .route(API, 80, "/price", answers);
     let resp: HttpResponse = handle(http.request("GET", "/"), sim_platform.new(d, n));
-    return (resp, d.elapsed().as_nanos() / (1000000 as i64));
+    (resp, d.elapsed().as_nanos() / (1000000 as i64))
 }
 
 function test_slow_but_in_time(): test.TestOutcome {
     let got: (HttpResponse, i64) = run([sim_fetch.reply(200, "42").after(time.duration_millis(300))]);
-    return test.assert_eq(got.0.status.to_string() + " at " + got.1.to_string() + "ms", "200 at 305ms");
+    test.assert_eq(got.0.status.to_string() + " at " + got.1.to_string() + "ms", "200 at 305ms")
 }
 
 function test_too_slow(): test.TestOutcome {
     let got: (HttpResponse, i64) = run([sim_fetch.reply(200, "42").after(time.duration_millis(900))]);
-    return testing.assert_status(got.0, 504);
+    testing.assert_status(got.0, 504)
 }
 
 function test_one_reset_is_retried(): test.TestOutcome {
     let got: (HttpResponse, i64) = run([sim_fetch.reset(), sim_fetch.reply(200, "42")]);
-    return testing.assert_body(got.0, "price 42");
+    testing.assert_body(got.0, "price 42")
 }
 
 function main(): i32 {
@@ -185,7 +185,7 @@ function main(): i32 {
     r = r.it("answers a slow upstream in time", test_slow_but_in_time);
     r = r.it("504s past the deadline", test_too_slow);
     r = r.it("retries a reset GET once", test_one_reset_is_retried);
-    return r.finish();
+    r.finish()
 }
 ```
 

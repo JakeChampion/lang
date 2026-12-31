@@ -14,16 +14,16 @@ import "../passing";
 struct Summary { code: i32, why: string, keeps: i32, peak: i32 }
 
 function failed(code: i32, why: string): Summary {
-  return Summary { code: code, why: why, keeps: 0, peak: 0 };
+  Summary { code: code, why: why, keeps: 0, peak: 0 }
 }
 
 function donor_matches(witness: ssakeepregion.Witness, donor: ssakeepregion.Witness, row: i32, nvals: i32, scratch: i32): bool {
-  return witness.ok && donor.ok && donor.row == row && witness.slot == donor.slot
-    && witness.slot > nvals && witness.slot < scratch;
+  witness.ok && donor.ok && donor.row == row && witness.slot == donor.slot
+    && witness.slot > nvals && witness.slot < scratch
 }
 
 function slot_matches(found: ssakeepregion.Witness, row: i32, slot: i32): bool {
-  return found.ok && found.row == row && found.slot == slot;
+  found.ok && found.row == row && found.slot == slot
 }
 
 function verify_row(k: ssaunits.Keeps, bound: ssakeepregion.Bound, block: i32, row: i32, nvals: i32): i32 {
@@ -44,7 +44,7 @@ function verify_row(k: ssaunits.Keeps, bound: ssakeepregion.Bound, block: i32, r
       return 8;
     }
   }
-  return 0;
+  0
 }
 
 function verify_rows(keeps: ssaunits.Keeps[], bound: ssakeepregion.Bound, nvals: i32): i32 {
@@ -57,7 +57,7 @@ function verify_rows(keeps: ssaunits.Keeps[], bound: ssakeepregion.Bound, nvals:
       }
     }
   }
-  return 0;
+  0
 }
 
 function check_function(f: ssasem.Func, modes: passing.Mode[]): Summary {
@@ -82,14 +82,14 @@ function check_function(f: ssasem.Func, modes: passing.Mode[]): Summary {
   for k in plan.reuse.keeps {
     keeps += k.donors.len();
   }
-  return Summary { code: 0, why: "", keeps: keeps, peak: bound.region.keep_count };
+  Summary { code: 0, why: "", keeps: keeps, peak: bound.region.keep_count }
 }
 
 function report_failure(name: string, counted: Summary): i32 {
   if counted.why != "" {
     eprint(name + ": " + counted.why);
   }
-  return counted.code;
+  counted.code
 }
 
 function main(): i32 {
@@ -128,5 +128,5 @@ function main(): i32 {
   }
   functions = built.decls.len();
   print("functions=" + util.i32_to_string(functions) + " keeps=" + util.i32_to_string(keeps) + " peak=" + util.i32_to_string(peak));
-  return if functions > 0 && keeps > 0 { 0 } else { 9 };
+  if functions > 0 && keeps > 0 { 0 } else { 9 }
 }

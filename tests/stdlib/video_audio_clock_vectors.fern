@@ -2,7 +2,7 @@
 pub struct Vector { first_frame: i64, first_us: i64, position: i64, rate: i32, ns: i64, media_us: i64 }
 
 pub function vectors(): Vector[] {
-  return [
+  [
     Vector { first_frame: 123456i64, first_us: 7000000i64, position: 123456i64, rate: 1, ns: 9000000000000000000i64, media_us: 7000000i64 },
     Vector { first_frame: 123456i64, first_us: 7000000i64, position: 123457i64, rate: 1, ns: 9000000000000000000i64, media_us: 8000000i64 },
     Vector { first_frame: 123456i64, first_us: 7000000i64, position: 123456i64, rate: 1, ns: 9000000000000000000i64, media_us: 7000000i64 },
@@ -75,5 +75,5 @@ pub function vectors(): Vector[] {
     Vector { first_frame: 123456i64, first_us: 7000000i64, position: 1099511751232i64, rate: 2147483647, ns: 9000000000000000000i64, media_us: 519000000i64 },
     Vector { first_frame: 0i64, first_us: 0i64, position: 9223372036854775807i64, rate: 2147483647, ns: 9223372036854775807i64, media_us: 4294967298000000i64 },
     Vector { first_frame: 9223372036854775807i64, first_us: 9223372036854775807i64, position: 9223372036854775807i64, rate: 48000, ns: 9223372036854775807i64, media_us: 9223372036854775807i64 },
-  ];
+  ]
 }

@@ -10,5 +10,5 @@ function __fern_task_free(id: i32): i32 {
     __raw_store_ptr(st, 4, id as usize);
     __raw_store_ptr(rec, 12, __raw_load_ptr(rec, 12) + 1 as usize);
   }
-  return 0;
+  0
 }

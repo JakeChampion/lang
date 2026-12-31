@@ -345,7 +345,7 @@ function main(): i32 {
     for a in __fern_assets_bytes() {
         print(a.0);   // html/index.html, img/favicon.png, …
     }
-    return 0;
+    0
 }
 ```
 
@@ -364,7 +364,7 @@ exports the functions named by `-export` (default `main`). It loads with
 
 ```fern
 pub function add(a: i32, b: i32): i32 {
-    return a + b;
+    a + b
 }
 ```
 
@@ -441,7 +441,7 @@ struct Rect { left: i32, top: i32, right: i32, bottom: i32 }
 
 function width(p: usize): i32 {
   let r = unsafe { Rect.c_load(p) };
-  return r.right - r.left;
+  r.right - r.left
 }
 ```
 
@@ -479,7 +479,7 @@ no body and no parameters, and name the target:
 function on_size_entry(): usize;
 
 function on_size(s: Size, context: usize): Size {
-  return Size { width: s.width, height: s.width };
+  Size { width: s.width, height: s.width }
 }
 ```
 

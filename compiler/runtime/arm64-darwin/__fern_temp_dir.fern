@@ -47,14 +47,14 @@ function __fern_temp_dir(prefix: string): Result[string, IoError] {
     }
     tries += 1;
   }
-  return Err(__fern_io_error(17, __fern_path_copy(prefix, plen)));
+  Err(__fern_io_error(17, __fern_path_copy(prefix, plen)))
 }
 
 function __fern_hex_digit(d: i32): i32 {
   if d < 10 {
     return 48 + d;
   }
-  return 87 + d;
+  87 + d
 }
 
 // TMPDIR names the root when it is an absolute path with more than the

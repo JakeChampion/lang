@@ -3,7 +3,7 @@
 import "std/option";
 
 function two[T](x: T, y: T): T {
-  return y;
+  y
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
   print(i.unwrap_or("o"));
   print(Some([]).unwrap_or(["p"]).len());
   print(Some(([], true)).unwrap_or((["r"], false)).1);
-  return 0;
+  0
 }

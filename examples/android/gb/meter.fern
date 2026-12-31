@@ -13,12 +13,12 @@ const FRAMES: i32 = 60;
 pub struct Meter { from: i64, count: i32, work: i64, most: i64, pressed: i64, lag: i64, line: string }
 
 pub function new(): Meter {
-  return Meter { from: 0i64, count: 0, work: 0i64, most: 0i64, pressed: 0i64, lag: 0i64, line: "" };
+  Meter { from: 0i64, count: 0, work: 0i64, most: 0i64, pressed: 0i64, lag: 0i64, line: "" }
 }
 
 // The person changed the buttons at `now`.
 pub function touched(t: Meter, now: i64): Meter {
-  return if t.pressed == 0i64 { Meter { ...t, pressed: now } } else { t };
+  if t.pressed == 0i64 { Meter { ...t, pressed: now } } else { t }
 }
 
 // The meter after a frame of the display: its work ran from `start` to `end`,
@@ -29,11 +29,11 @@ pub function measured(t: Meter, start: i64, end: i64, sound: i32): Meter {
   let lag = if t.pressed == 0i64 { 0i64 } else { end - t.pressed };
   let from = if t.from == 0i64 { start } else { t.from };
   let u = Meter { ...t, from: from, count: t.count + 1, work: t.work + took, most: larger(t.most, took), pressed: 0i64, lag: larger(t.lag, lag) };
-  return if u.count > FRAMES { Meter { ...new(), from: start, count: 1, work: took, most: took, line: text(u, start, sound) } } else { u };
+  if u.count > FRAMES { Meter { ...new(), from: start, count: 1, work: took, most: took, line: text(u, start, sound) } } else { u }
 }
 
 function larger(a: i64, b: i64): i64 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 // The line of the measure that ended at `now`. The last frame of the count
@@ -41,11 +41,11 @@ function larger(a: i64, b: i64): i64 {
 function text(t: Meter, now: i64, sound: i32): string {
   let fps = ((t.count - 1) as i64 * 1000000000i64 + (now - t.from) / 2i64) / larger(now - t.from, 1i64);
   let button = if t.lag == 0i64 { "" } else { "  BUTTON " + tenths(t.lag) };
-  return fps.to_string() + " FPS  WORK " + tenths(t.work / (t.count as i64)) + " MAX " + tenths(t.most) + "  SOUND " + sound.to_string() + button;
+  fps.to_string() + " FPS  WORK " + tenths(t.work / (t.count as i64)) + " MAX " + tenths(t.most) + "  SOUND " + sound.to_string() + button
 }
 
 // The time `ns` in milliseconds, with one digit after the point.
 function tenths(ns: i64): string {
   let n = (ns + 50000i64) / 100000i64;
-  return (n / 10i64).to_string() + "." + (n % 10i64).to_string();
+  (n / 10i64).to_string() + "." + (n % 10i64).to_string()
 }

@@ -12,5 +12,5 @@ function __fern_proc_waitpid_nohang(pid: i32): i32 {
   if sig != 0 {
     return sig + 128;
   }
-  return w >> 8 & 255;
+  w >> 8 & 255
 }

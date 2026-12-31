@@ -30,7 +30,7 @@ function times(path: string): (time.Timestamp, time.Timestamp) {
 }
 
 function text(t: time.Timestamp): string {
-  return t.sec.to_string() + "." + t.nsec.to_string();
+  t.sec.to_string() + "." + t.nsec.to_string()
 }
 
 function test_set(): test.TestOutcome {
@@ -40,7 +40,7 @@ function test_set(): test.TestOutcome {
   let ok = filetime.set(path, a, m).is_ok();
   let (got_a, got_m) = times(path);
   let removed = remove_file(path);
-  return test.assert_eq(ok.to_string() + " " + text(got_a) + " " + text(got_m), "true 1650000000.123456789 1700000000.987654321");
+  test.assert_eq(ok.to_string() + " " + text(got_a) + " " + text(got_m), "true 1650000000.123456789 1700000000.987654321")
 }
 
 function test_set_modified(): test.TestOutcome {
@@ -50,7 +50,7 @@ function test_set_modified(): test.TestOutcome {
   let ok = filetime.set_modified(path, time.timestamp_from_unix(1700000000)).is_ok();
   let (got_a, got_m) = times(path);
   let removed = remove_file(path);
-  return test.assert_eq(ok.to_string() + " " + got_a.sec.to_string() + " " + got_m.sec.to_string(), "true 1600000000 1700000000");
+  test.assert_eq(ok.to_string() + " " + got_a.sec.to_string() + " " + got_m.sec.to_string(), "true 1600000000 1700000000")
 }
 
 function test_touch(): test.TestOutcome {
@@ -61,13 +61,13 @@ function test_touch(): test.TestOutcome {
   let ok = filetime.touch(path).is_ok();
   let (got_a, got_m) = times(path);
   let removed = remove_file(path);
-  return test.assert_eq(ok.to_string() + " " + (got_a.sec >= before - 1).to_string() + " " + (got_m.sec >= before - 1).to_string(), "true true true");
+  test.assert_eq(ok.to_string() + " " + (got_a.sec >= before - 1).to_string() + " " + (got_m.sec >= before - 1).to_string(), "true true true")
 }
 
 function test_touch_needs_a_file(): test.TestOutcome {
   let path = file();
   let removed = remove_file(path);
-  return test.assert_eq(filetime.touch(path).is_err(), true);
+  test.assert_eq(filetime.touch(path).is_err(), true)
 }
 
 function test_changed_and_created(): test.TestOutcome {
@@ -93,7 +93,7 @@ function test_changed_and_created(): test.TestOutcome {
   // The change of the times is a change of the metadata, so the status
   // time is now. A file system that records no birth time gives none.
   let ok = created == "none" || created == "true";
-  return test.assert_eq(set.is_ok().to_string() + " " + (changed >= before - 1).to_string() + " " + ok.to_string(), "true true true");
+  test.assert_eq(set.is_ok().to_string() + " " + (changed >= before - 1).to_string() + " " + ok.to_string(), "true true true")
 }
 
 function main(): i32 {
@@ -103,5 +103,5 @@ function main(): i32 {
   r = r.it("touch sets both times to the clock", test_touch);
   r = r.it("touch does not make a file", test_touch_needs_a_file);
   r = r.it("changed is the time of the last change, and created is the birth", test_changed_and_created);
-  return r.finish();
+  r.finish()
 }

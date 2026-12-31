@@ -19,12 +19,12 @@ pub struct Room { code: string, token: u8[], relay: net.SocketAddr, sent: Cell[i
 function count(r: Room): i64 {
   let n = r.sent.get() + 1i64;
   r.sent.set(n);
-  return n;
+  n
 }
 
 // The datagram that goes to the relay for one datagram of the node.
 pub function wrap(r: Room, data: [u8]): u8[] {
-  return rooms.wrap(r.token, count(r), data);
+  rooms.wrap(r.token, count(r), data)
 }
 
 // The answer to a challenge of the relay in the first `n` bytes of `data`,
@@ -35,7 +35,7 @@ pub function challenged(r: Room, data: [u8], n: i32): Option[u8[]] {
     return None;
   };
   r.sent.set(next);
-  return Some(a);
+  Some(a)
 }
 
 // The time that a request for a room has, from its start to the reply.
@@ -80,7 +80,7 @@ function ipv4_addresses(addrs: [net.IpAddr]): net.IpAddr[] {
       found = found.append(ip);
     }
   }
-  return found;
+  found
 }
 
 // Asks the server `host` on `port` with `line`, at `now` in milliseconds.
@@ -109,7 +109,7 @@ pub function request(host: string, port: i32, line: string, code: string, roots:
     return r;
   }
   r.netd.set(Some(sock));
-  return Request { ...r, out: command };
+  Request { ...r, out: command }
 }
 
 function close_slot(slot: Cell[Option[Socket]]): () {
@@ -126,11 +126,11 @@ pub function cancel(r: Request): () {
 
 function failed(r: Request, why: string): Progress {
   cancel(r);
-  return Done(rooms.Refused(why), None);
+  Done(rooms.Refused(why), None)
 }
 
 function unknown(r: Request): Progress {
-  return failed(r, "cannot find the server " + r.host);
+  failed(r, "cannot find the server " + r.host)
 }
 
 // The request after one step at `now`: it waits for nothing.
@@ -147,7 +147,7 @@ pub function step(r: Request, now: i64): Progress {
   if r.tls.is_none() {
     return connected(r, now);
   }
-  return talking(r);
+  talking(r)
 }
 
 function resolving(r: Request): Progress {
@@ -196,7 +196,7 @@ function next_address(r: Request, why: string): Progress {
   if r.index + 1 < r.addresses.len() {
     return Pending(Request { ...r, index: r.index + 1 });
   }
-  return failed(r, why);
+  failed(r, why)
 }
 
 function connecting(r: Request, now: i64): Progress {
@@ -235,7 +235,7 @@ function connected(r: Request, now: i64): Progress {
   let Some(t) = flush(Request { ...r, tls: Some(st.session), out: st.output }) else {
     return Done(rooms.Refused("the server closed the connection"), None);
   };
-  return Pending(t);
+  Pending(t)
 }
 
 // The request after it writes what the connection takes now, or None when
@@ -255,7 +255,7 @@ function flush(r: Request): Option[Request] {
     return Some(r);
   }
   cancel(r);
-  return None;
+  None
 }
 
 // TLS is running: the line goes once the handshake is done, and the reply
@@ -297,14 +297,14 @@ function talking(r: Request): Progress {
     return finished(Request { ...v, got: u.got.concat(st.data.take(end)) });
   }
   v = Request { ...v, got: u.got.concat(st.data) };
-  return if st.closed { finished(v) } else { Pending(v) };
+  if st.closed { finished(v) } else { Pending(v) }
 }
 
 function finished(r: Request): Progress {
   cancel(r);
   let reply = rooms.parse_reply(utf8.from_bytes_lossy(r.got));
   let ip = r.addresses[r.index];
-  return Done(reply, room_of(reply, r.code, net.socket_addr(ip, r.port)));
+  Done(reply, room_of(reply, r.code, net.socket_addr(ip, r.port)))
 }
 
 // The room of a reply, with the relay `relay`.
@@ -318,5 +318,5 @@ pub function room_of(reply: rooms.Reply, code: string, relay: net.SocketAddr): O
     },
     rooms.Refused(_) => {}
   }
-  return None;
+  None
 }

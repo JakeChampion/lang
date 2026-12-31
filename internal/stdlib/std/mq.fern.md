@@ -117,7 +117,7 @@ pub const AFTER_LESS: u8[] = [
 // The byte at `at`, or 0xFF from `end`: after the end of the code, the
 // decoder takes 1 bits.
 pub function byte_at(data: [u8], at: i32, end: i32): i64 {
-  return if at < end { data[at] as i64 } else { 0xffi64 };
+  if at < end { data[at] as i64 } else { 0xffi64 }
 }
 
 // The code register `c` with the byte after the byte at `at`, the count
@@ -132,7 +132,7 @@ pub function fed(data: [u8], c: i64, at: i32, end: i32): (i64, i32, i32) {
   if next > 0x8fi64 {
     return (c + 0xff00i64, 8, at);
   }
-  return (c + (next << 9), 7, at + 1);
+  (c + (next << 9), 7, at + 1)
 }
 
 // The registers of a decoder at the byte `at` of `data`: the code
@@ -140,7 +140,7 @@ pub function fed(data: [u8], c: i64, at: i32, end: i32): (i64, i32, i32) {
 // of the byte that the decoder took last.
 pub function begun(data: [u8], at: i32, end: i32): (i64, i32, i32) {
   let (c, ct, next) = fed(data, byte_at(data, at, end) << 16, at, end);
-  return (c << 7, ct - 7, next);
+  (c << 7, ct - 7, next)
 }
 ```
 
@@ -172,7 +172,7 @@ pub function step(data: [u8], code: i64, a: i32, count: i32, place: i32, end: i3
     c <<= 1;
     ct -= 1;
   }
-  return Step { c: c, a: size, ct: ct, at: at, v: if less { AFTER_LESS[v] } else { AFTER_MORE[v] }, bit: if less { 1 - (v & 1) } else { v & 1 } };
+  Step { c: c, a: size, ct: ct, at: at, v: if less { AFTER_LESS[v] } else { AFTER_MORE[v] }, bit: if less { 1 - (v & 1) } else { v & 1 } }
 }
 
 // The contexts, the registers and the bit after one decoded bit.
@@ -189,6 +189,6 @@ pub function decoded(data: [u8], own cx: u8[], k: i32, c: i64, a: i32, ct: i32, 
     return Bit { cx: cx, c: c - (qe as i64 << 16), a: rest, ct: ct, at: at, bit: v & 1 };
   }
   let s = step(data, c, rest, ct, at, end, v, qe);
-  return Bit { cx: cx.with(k, s.v), c: s.c, a: s.a, ct: s.ct, at: s.at, bit: s.bit };
+  Bit { cx: cx.with(k, s.v), c: s.c, a: s.a, ct: s.ct, at: s.at, bit: s.bit }
 }
 ```

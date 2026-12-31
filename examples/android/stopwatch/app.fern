@@ -20,14 +20,14 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function mono_ms(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 function read_text(path: string): string {
   if let Ok(b) = read_file_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
-  return "";
+  ""
 }
 
 function write_text(path: string, text: string): () {
@@ -36,17 +36,17 @@ function write_text(path: string, text: string): () {
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
-  return w.lock();
+  w.lock()
 }
 
 function open_tone(usage: i32): (usize, i32) {
   let tone = audio.playback_for(48000, usage);
-  return (tone.ptr, tone.rate);
+  (tone.ptr, tone.rate)
 }
 
 function play_tone(ptr: usize, rate: i32): () {
@@ -64,7 +64,7 @@ function close_tone(ptr: usize): () {
 }
 
 function device(ctx: usize): control.Device {
-  return control.Device {
+  control.Device {
     mono_ms: (): i64 => mono_ms(),
     wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
@@ -81,7 +81,7 @@ function device(ctx: usize): control.Device {
     play_tone: (ptr: usize, rate: i32): () => play_tone(ptr, rate),
     close_tone: (ptr: usize): () => close_tone(ptr),
     random: (): i32 => rand.next_i32() & 2147483647,
-  };
+  }
 }
 
 function app_main(ctx: usize): usize {
@@ -89,5 +89,5 @@ function app_main(ctx: usize): usize {
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => control.timeout(s, mono_ms()));
   log.info("stopwatch: destroyed");
   control.close(last);
-  return 0 as usize;
+  0 as usize
 }

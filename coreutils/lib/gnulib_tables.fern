@@ -7,15 +7,15 @@
 // The code points that do not print, as pairs of the first and the last of each
 // range.
 pub function control_ranges(): i32[] {
-  return [
+  [
     1, 31, 127, 159,
-  ];
+  ]
 }
 
 // The code points of width 0, as pairs of the first and the last of each
 // range.
 pub function zero_ranges(): i32[] {
-  return [
+  [
     0, 0, 173, 173, 768, 879, 1155, 1161,
     1425, 1469, 1471, 1471, 1473, 1474, 1476, 1477,
     1479, 1479, 1536, 1541, 1552, 1562, 1564, 1564,
@@ -106,13 +106,13 @@ pub function zero_ranges(): i32[] {
     122918, 122922, 123023, 123023, 123184, 123190, 123566, 123566,
     123628, 123631, 124140, 124143, 125136, 125142, 125252, 125258,
     917505, 917505, 917536, 917631, 917760, 917999,
-  ];
+  ]
 }
 
 // The code points of width 2, as pairs of the first and the last of each
 // range.
 pub function wide_ranges(): i32[] {
-  return [
+  [
     4352, 4447, 8986, 8987, 9001, 9002, 9193, 9196,
     9200, 9200, 9203, 9203, 9725, 9726, 9748, 9749,
     9800, 9811, 9855, 9855, 9875, 9875, 9889, 9889,
@@ -139,14 +139,14 @@ pub function wide_ranges(): i32[] {
     129340, 129349, 129351, 129535, 129648, 129652, 129656, 129660,
     129664, 129670, 129680, 129708, 129712, 129722, 129728, 129733,
     129744, 129753, 129760, 129767, 129776, 129782, 131072, 262143,
-  ];
+  ]
 }
 
 // The code points that are blank, as pairs of the first and the last of each
 // range.
 pub function blank_ranges(): i32[] {
-  return [
+  [
     9, 9, 32, 32, 5760, 5760, 8192, 8198,
     8200, 8202, 8287, 8287, 12288, 12288,
-  ];
+  ]
 }

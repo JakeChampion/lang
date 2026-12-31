@@ -4,86 +4,86 @@ import "std/test";
 function test_map(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let ys: i32[] = array.map(xs, (n: i32): i32 => n * 10);
-  return test.assert_eq(ys[0] + ys[1] + ys[2], 60);
+  test.assert_eq(ys[0] + ys[1] + ys[2], 60)
 }
 
 function test_map_empty(): test.TestOutcome {
   let xs: i32[] = [];
   let ys: i32[] = array.map(xs, (n: i32): i32 => n + 1);
-  return test.assert_eq(ys.len(), 0);
+  test.assert_eq(ys.len(), 0)
 }
 
 function test_map_change_type(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let ss: string[] = array.map(xs, (n: i32): string => n.to_string());
-  return test.assert_eq(ss.join("-"), "1-2-3");
+  test.assert_eq(ss.join("-"), "1-2-3")
 }
 
 function test_filter(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5, 6];
   let evens: i32[] = array.filter(xs, (n: i32): bool => n % 2 == 0);
-  return test.assert_eq(evens.len() * 100 + evens[0] + evens[1] + evens[2], 312);
+  test.assert_eq(evens.len() * 100 + evens[0] + evens[1] + evens[2], 312)
 }
 
 function test_filter_empty(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let none: i32[] = array.filter(xs, (n: i32): bool => n > 100);
-  return test.assert_eq(none.len(), 0);
+  test.assert_eq(none.len(), 0)
 }
 
 function test_filter_capture(): test.TestOutcome {
   let threshold = 3;
   let xs: i32[] = [1, 2, 3, 4, 5];
   let big: i32[] = array.filter(xs, (n: i32): bool => n > threshold);
-  return test.assert_eq(big.len() * 100 + big[0] + big[1], 209);
+  test.assert_eq(big.len() * 100 + big[0] + big[1], 209)
 }
 
 function test_fold(): test.TestOutcome {
   let xs: i32[] = [4, 5, 6];
   let s: i32 = array.fold(xs, 0, (a: i32, n: i32): i32 => a + n);
-  return test.assert_eq(s, 15);
+  test.assert_eq(s, 15)
 }
 
 function test_fold_empty(): test.TestOutcome {
   let xs: i32[] = [];
   let s: i32 = array.fold(xs, 42, (a: i32, n: i32): i32 => a + n);
-  return test.assert_eq(s, 42);
+  test.assert_eq(s, 42)
 }
 
 function test_fold_acc_type(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let joined: string = array.fold(xs, "", (a: string, n: i32): string => a + n.to_string());
-  return test.assert_eq(joined, "123");
+  test.assert_eq(joined, "123")
 }
 
 function test_any_true(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_true(array.any(xs, (n: i32): bool => n == 2));
+  test.assert_true(array.any(xs, (n: i32): bool => n == 2))
 }
 
 function test_any_false(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_false(array.any(xs, (n: i32): bool => n == 9));
+  test.assert_false(array.any(xs, (n: i32): bool => n == 9))
 }
 
 function test_any_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_false(array.any(xs, (n: i32): bool => true));
+  test.assert_false(array.any(xs, (n: i32): bool => true))
 }
 
 function test_all_true(): test.TestOutcome {
   let xs: i32[] = [2, 4, 6];
-  return test.assert_true(array.all(xs, (n: i32): bool => n % 2 == 0));
+  test.assert_true(array.all(xs, (n: i32): bool => n % 2 == 0))
 }
 
 function test_all_false(): test.TestOutcome {
   let xs: i32[] = [2, 4, 5];
-  return test.assert_false(array.all(xs, (n: i32): bool => n % 2 == 0));
+  test.assert_false(array.all(xs, (n: i32): bool => n % 2 == 0))
 }
 
 function test_all_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_true(array.all(xs, (n: i32): bool => false));
+  test.assert_true(array.all(xs, (n: i32): bool => false))
 }
 
 function test_find_some(): test.TestOutcome {
@@ -96,7 +96,7 @@ function test_find_some(): test.TestOutcome {
       return test.fail("find returned None, expected Some(3)");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_find_none(): test.TestOutcome {
@@ -109,7 +109,7 @@ function test_find_none(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_enumerate(): test.TestOutcome {
@@ -122,20 +122,20 @@ function test_enumerate(): test.TestOutcome {
     acc = acc + p.0 + p.1;
     i += 1;
   }
-  return test.assert_eq(acc, 63);
+  test.assert_eq(acc, 63)
 }
 
 function test_enumerate_empty(): test.TestOutcome {
   let xs: i32[] = [];
   let pairs: (i32, i32)[] = array.enumerate(xs);
-  return test.assert_eq(pairs.len(), 0);
+  test.assert_eq(pairs.len(), 0)
 }
 
 function test_map_then_fold(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
   let doubled: i32[] = array.map(xs, (n: i32): i32 => n + n);
   let total: i32 = array.fold(doubled, 0, (a: i32, n: i32): i32 => a + n);
-  return test.assert_eq(total, 20);
+  test.assert_eq(total, 20)
 }
 
 function test_join_edges(): test.TestOutcome {
@@ -143,13 +143,13 @@ function test_join_edges(): test.TestOutcome {
   let one: string[] = ["solo"];
   let withempty: string[] = ["", "x", ""];
   let uni: string[] = ["Glóin", "Þórin"];
-  return test.assert_true(
+  test.assert_true(
     empty.join("-") == ""
       && one.join("-") == "solo"
       && ["1", "2", "3"].join("") == "123"
       && withempty.join("|") == "|x|"
       && uni.join(" & ") == "Glóin & Þórin",
-  );
+  )
 }
 
 function test_join_with_last_edges(): test.TestOutcome {
@@ -158,21 +158,21 @@ function test_join_with_last_edges(): test.TestOutcome {
   let two: string[] = ["x", "y"];
   let many: string[] = ["a", "b", "c", "d"];
   let uni: string[] = ["Glóin", "Óin", "Þórin"];
-  return test.assert_true(
+  test.assert_true(
     empty.join_with_last(", ", " and ") == ""
       && one.join_with_last(", ", " and ") == "solo"
       && two.join_with_last(", ", " and ") == "x and y"
       && many.join_with_last(", ", " and ") == "a, b, c and d"
       && ["1", "2", "3"].join_with_last("", "") == "123"
       && uni.join_with_last(", ", " & ") == "Glóin, Óin & Þórin",
-  );
+  )
 }
 
 function fm_even_x10(n: i32): Option[i32] {
   if n % 2 == 0 {
     return Some(n * 10);
   }
-  return None;
+  None
 }
 
 function test_find_map_some(): test.TestOutcome {
@@ -184,7 +184,7 @@ function test_find_map_some(): test.TestOutcome {
       return test.fail("expected Some(40)");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_find_map_none(): test.TestOutcome {
@@ -203,7 +203,7 @@ function test_find_map_none(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -232,5 +232,5 @@ function main(): i32 {
   r = r.it("join_with_last edges", test_join_with_last_edges);
   r = r.it("find_map some", test_find_map_some);
   r = r.it("find_map none", test_find_map_none);
-  return r.finish();
+  r.finish()
 }

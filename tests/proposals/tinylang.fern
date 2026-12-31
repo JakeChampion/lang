@@ -133,7 +133,7 @@ function eval(e: Expr, env: Env): Value {
 }
 
 function run(e: Expr): Value {
-  return eval(e, Empty);
+  eval(e, Empty)
 }
 
 function test_arithmetic_and_let(): test.TestOutcome {
@@ -144,7 +144,7 @@ function test_arithmetic_and_let(): test.TestOutcome {
   if as_num(run(e)) != 10 {
     return test.fail("let x = 5 in x + x should be 10");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_shadowing_is_innermost_wins(): test.TestOutcome {
@@ -157,7 +157,7 @@ function test_shadowing_is_innermost_wins(): test.TestOutcome {
   if as_num(run(f)) != 1 {
     return test.fail("outer binding lost");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_closures_capture_their_defining_scope(): test.TestOutcome {
@@ -179,7 +179,7 @@ function test_closures_capture_their_defining_scope(): test.TestOutcome {
     return test.fail("closure should have captured x = 1, got "
       + got.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_returned_closure_outlives_its_scope(): test.TestOutcome {
@@ -191,7 +191,7 @@ function test_a_returned_closure_outlives_its_scope(): test.TestOutcome {
     return test.fail("curried add should be 7, got "
       + as_num(run(e)).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_closures_do_not_share_bindings(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_closures_do_not_share_bindings(): test.TestOutcome {
     return test.fail("wanted 11 + 101 = 112, got "
       + as_num(run(e)).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_errors_propagate_with_a_reason(): test.TestOutcome {
@@ -232,7 +232,7 @@ function test_errors_propagate_with_a_reason(): test.TestOutcome {
   if !is_err(deep) {
     return test.fail("deep unbound variable was absorbed");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_deep_nesting(): test.TestOutcome {
@@ -256,7 +256,7 @@ function test_deep_nesting(): test.TestOutcome {
   if as_num(run(full)) != 42 {
     return test.fail("deep let chain lost the outermost binding");
   }
-  return test.pass();
+  test.pass()
 }
 
 function show(label: string, e: Expr): () {
@@ -299,5 +299,5 @@ function main(): i32 {
   r = r.it("closures do not share bindings", test_closures_do_not_share_bindings);
   r = r.it("errors propagate with a reason", test_errors_propagate_with_a_reason);
   r = r.it("deep nesting", test_deep_nesting);
-  return r.finish();
+  r.finish()
 }

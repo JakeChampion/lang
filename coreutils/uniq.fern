@@ -9,51 +9,51 @@ import "./lib/bre";
 import "./lib/locale";
 
 function opt_count(): i32 {
-  return 1;
+  1
 }
 
 function opt_repeated(): i32 {
-  return 2;
+  2
 }
 
 function opt_all_short(): i32 {
-  return 3;
+  3
 }
 
 function opt_all_long(): i32 {
-  return 4;
+  4
 }
 
 function opt_group(): i32 {
-  return 5;
+  5
 }
 
 function opt_ignore_case(): i32 {
-  return 6;
+  6
 }
 
 function opt_unique(): i32 {
-  return 7;
+  7
 }
 
 function opt_skip_fields(): i32 {
-  return 8;
+  8
 }
 
 function opt_skip_chars(): i32 {
-  return 9;
+  9
 }
 
 function opt_check_chars(): i32 {
-  return 10;
+  10
 }
 
 function opt_zero(): i32 {
-  return 11;
+  11
 }
 
 function opt_digit(d: i32): i32 {
-  return 20 + d;
+  20 + d
 }
 
 function help_text(): string {
@@ -83,15 +83,15 @@ function help_text(): string {
   out += "\n";
   out += "A field is a run of blanks (usually spaces and/or TABs), then non-blank\n";
   out += "characters.  Fields are skipped before chars.\n";
-  return out;
+  out
 }
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 function parse_size(s: string): (u64, i32) {
@@ -132,7 +132,7 @@ function parse_size(s: string): (u64, i32) {
   if over {
     return (0 as u64, 2);
   }
-  return (v, 0);
+  (v, 0)
 }
 
 function size_opt(v: string, msgid: string): u64 {
@@ -144,48 +144,48 @@ function size_opt(v: string, msgid: string): u64 {
   if r.1 == 2 {
     return size_max();
   }
-  return r.0;
+  r.0
 }
 
 function size_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 function obsolete_plus_allowed(): bool {
   let v = gnu.posix2_version();
-  return v < 200112 as i64 || v >= 200809 as i64;
+  v < 200112 as i64 || v >= 200809 as i64
 }
 
 function dm_none(): i32 {
-  return 0;
+  0
 }
 
 function dm_prepend(): i32 {
-  return 1;
+  1
 }
 
 function dm_separate(): i32 {
-  return 2;
+  2
 }
 
 function gm_none(): i32 {
-  return 0;
+  0
 }
 
 function gm_prepend(): i32 {
-  return 1;
+  1
 }
 
 function gm_append(): i32 {
-  return 2;
+  2
 }
 
 function gm_separate(): i32 {
-  return 3;
+  3
 }
 
 function gm_both(): i32 {
-  return 4;
+  4
 }
 
 function argmatch(v: string, names: string[], opt: string): i32 {
@@ -221,13 +221,13 @@ function argmatch(v: string, names: string[], opt: string): i32 {
   }
   eprint(gnu.prog() + ": " + slice_unchecked(msg, 0, msg.len() - 1));
   gnu.try_help(1);
-  return 0;
+  0
 }
 
 struct Cfg { wide: bool, blanks: locale.Class, count: bool, unique: bool, first_repeated: bool, later_repeated: bool, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: bool, term: i32, plain: bool, seps: u8[], ink: u8[] }
 
 function is_field_sep(c: i32): bool {
-  return c == 32 || c == 9 || c == 10;
+  c == 32 || c == 9 || c == 10
 }
 
 function cap(v: u64, hi: i32): i32 {
@@ -237,7 +237,7 @@ function cap(v: u64, hi: i32): i32 {
   if v > hi as u64 {
     return hi;
   }
-  return v as i32;
+  v as i32
 }
 
 // GNU counts one character for each malformed byte. At a record boundary
@@ -259,7 +259,7 @@ function character_bytes(s: u8[], at: i32, size: i32, limit: u64, wide: bool): i
     used += if s[at + used] < 128u8 { 1 } else { bre.utf8_decode(s, at + used).1 };
     n += 1;
   }
-  return used;
+  used
 }
 
 function wide_fields(s: u8[], at: i32, size: i32, cfg: Cfg): i32 {
@@ -278,7 +278,7 @@ function wide_fields(s: u8[], at: i32, size: i32, cfg: Cfg): i32 {
     in_field = !blank;
     i += n;
   }
-  return i;
+  i
 }
 
 function field_offset(s: u8[], at: i32, len: i32, cfg: Cfg): i32 {
@@ -302,7 +302,7 @@ function field_offset(s: u8[], at: i32, len: i32, cfg: Cfg): i32 {
     }
     c += 1;
   }
-  return i + cap(cfg.skip_chars, size - i);
+  i + cap(cfg.skip_chars, size - i)
 }
 
 function field_sets(cfg: Cfg): Cfg {
@@ -318,14 +318,14 @@ function field_sets(cfg: Cfg): Cfg {
     }
     c += 1;
   }
-  return Cfg { ...cfg, seps: seps, ink: ink };
+  Cfg { ...cfg, seps: seps, ink: ink }
 }
 
 function to_lower(c: i32): i32 {
   if c >= 65 && c <= 90 {
     return c + 32;
   }
-  return c;
+  c
 }
 
 function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): bool {
@@ -353,7 +353,7 @@ function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function same_key(a: u8[], at: i32, an: i32, key: u8[], key_at: i32, key_len: i32, cfg: Cfg): bool {
@@ -363,15 +363,15 @@ function same_key(a: u8[], at: i32, an: i32, key: u8[], key_at: i32, key_len: i3
   if cfg.ignore_case {
     return eq_fold(a, at, key, key_at, an);
   }
-  return __mismatch_bytes(a, at, key, key_at, an) == an;
+  __mismatch_bytes(a, at, key, key_at, an) == an
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function write_block(): i32 {
-  return 65536;
+  65536
 }
 
 function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
@@ -553,7 +553,7 @@ function run(own r: Reader, cfg: Cfg, own w: Writer, name: string): i32 {
     gnu.die(out, "error reading " + gnu.quotea(name) + ": " + gnu.io_error_text(e), 1);
   }
   gnu.close_stdout(out, false);
-  return 0;
+  0
 }
 
 function push_count(h: usize, v: u64): () {
@@ -572,7 +572,7 @@ function show(cfg: Cfg, matched: bool, linecount: u64): bool {
   if !matched {
     return cfg.first_repeated;
   }
-  return cfg.later_repeated;
+  cfg.later_repeated
 }
 
 struct Files { n: i32, in_name: string, out_name: string }
@@ -585,7 +585,7 @@ function take_file(f: Files, tok: string): Files {
   if f.n == 0 {
     return Files { n: 1, in_name: tok, out_name: f.out_name };
   }
-  return Files { n: 2, in_name: f.in_name, out_name: tok };
+  Files { n: 2, in_name: f.in_name, out_name: tok }
 }
 
 pub function main(): i32 {
@@ -754,7 +754,7 @@ pub function main(): i32 {
       }
     }
   }
-  return run(r, cfg, w, files.in_name);
+  run(r, cfg, w, files.in_name)
 }
 
 function accumulate(acc: u64, digit: u64): u64 {
@@ -769,5 +769,5 @@ function accumulate(acc: u64, digit: u64): u64 {
     },
     None => {}
   }
-  return size_max();
+  size_max()
 }

@@ -13,18 +13,18 @@ const LOOPBACK: i32 = 1;
 const KIND: string = "_ferntest._udp";
 
 function office(): mdns.Service {
-  return mdns.Service {
+  mdns.Service {
     instance: "Front Office", kind: KIND, host: "office.local", port: 7000,
     txt: [], addrs: [net.ipv4(127, 0, 0, 1)],
-  };
+  }
 }
 
 function wait(): time.Duration {
-  return time.duration_seconds(2i64);
+  time.duration_seconds(2i64)
 }
 
 function pause(): time.Duration {
-  return time.duration_millis(300i64);
+  time.duration_millis(300i64)
 }
 
 // The group at the port that `sock` has.
@@ -50,7 +50,7 @@ function listener(): Result[Socket, string] {
     let c = net.close(rx);
     return Err("the receiving socket did not join the group");
   }
-  return Ok(rx);
+  Ok(rx)
 }
 
 // A querier on a port of its own, which sends through the loopback
@@ -72,7 +72,7 @@ function querier(): Result[Socket, string] {
     let c = net.close(tx);
     return Err("the sending socket refused an option");
   }
-  return Ok(tx);
+  Ok(tx)
 }
 
 function shown(seen: mdns.Sighting[]): string {
@@ -81,7 +81,7 @@ function shown(seen: mdns.Sighting[]): string {
     let f = s.service;
     out = out.append(f"{f.instance} at {f.host}:{f.port}, {f.addrs.len()} address, TTL {s.ttl}");
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function exchange(rx: Socket, tx: Socket): Result[string, string] {
@@ -178,7 +178,7 @@ function conversation(responder: Socket, browser: Socket, group: net.SocketAddr)
   let announced = collected(browser)?;
   step(mdns.withdraw(responder, office(), group), "the goodbye was not sent")?;
   let gone = collected(browser)?;
-  return Ok(answer + "\n" + announced + "\n" + gone);
+  Ok(answer + "\n" + announced + "\n" + gone)
 }
 
 function test_group_conversation(): test.TestOutcome {
@@ -238,7 +238,7 @@ function test_timeouts(): test.TestOutcome {
   let Ok(found) = seen else {
     return test.fail("collect failed");
   };
-  return test.assert_true(count == 0 && message.is_none() && found.len() == 0);
+  test.assert_true(count == 0 && message.is_none() && found.len() == 0)
 }
 
 function main(): i32 {
@@ -246,5 +246,5 @@ function main(): i32 {
   r = r.it("a one-shot query gets a unicast response", test_one_shot_query);
   r = r.it("a query, an announcement and a goodbye in the group", test_group_conversation);
   r = r.it("the waits end at the timeout", test_timeouts);
-  return r.finish();
+  r.finish()
 }

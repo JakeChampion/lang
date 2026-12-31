@@ -29,7 +29,7 @@ function cleaned(text: string): string {
       kept = kept.append(bytes[i]);
     }
   }
-  return utf8.from_bytes_lossy(kept);
+  utf8.from_bytes_lossy(kept)
 }
 
 function bytes_of(text: string): u8[] {
@@ -37,15 +37,15 @@ function bytes_of(text: string): u8[] {
   for b in text.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function digit(b: u8): bool {
-  return b >= 48u8 && b <= 57u8;
+  b >= 48u8 && b <= 57u8
 }
 
 function letter(b: u8): bool {
-  return b >= 97u8 && b <= 122u8 || b >= 128u8;
+  b >= 97u8 && b <= 122u8 || b >= 128u8
 }
 
 // The cursor in an expression: the bytes, and the index of the next one.
@@ -57,7 +57,7 @@ function (r: Cursor) peek(): u8 {
   while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
-  return if at < r.bytes.len() { r.bytes[at] } else { 0u8 };
+  if at < r.bytes.len() { r.bytes[at] } else { 0u8 }
 }
 
 // The cursor after its spaces and one byte.
@@ -66,7 +66,7 @@ function (r: Cursor) next(): Cursor {
   while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
-  return Cursor { ...r, at: at + 1 };
+  Cursor { ...r, at: at + 1 }
 }
 
 // The word of letters at the cursor, or "".
@@ -79,7 +79,7 @@ function (r: Cursor) word(): string {
   while end < r.bytes.len() && letter(r.bytes[end]) {
     end += 1;
   }
-  return utf8.from_bytes_lossy(r.bytes.slice(at, end));
+  utf8.from_bytes_lossy(r.bytes.slice(at, end))
 }
 
 function (r: Cursor) after_word(w: string): Cursor {
@@ -87,11 +87,11 @@ function (r: Cursor) after_word(w: string): Cursor {
   while at < r.bytes.len() && r.bytes[at] == 32u8 {
     at += 1;
   }
-  return Cursor { ...r, at: at + w.len() };
+  Cursor { ...r, at: at + w.len() }
 }
 
 function failed(r: Cursor): (Cursor, f64) {
-  return (Cursor { ...r, failed: true }, 0.0);
+  (Cursor { ...r, failed: true }, 0.0)
 }
 
 function number(r: Cursor): (Cursor, f64) {
@@ -103,7 +103,7 @@ function number(r: Cursor): (Cursor, f64) {
   let Ok(value) = utf8.from_bytes_lossy(r.bytes.slice(start, end)).parse[f64]() else {
     return failed(r);
   };
-  return (Cursor { ...r, at: end }, value);
+  (Cursor { ...r, at: end }, value)
 }
 
 // A number, an expression in parentheses, a square root, or one of them
@@ -131,7 +131,7 @@ function atom(r: Cursor): (Cursor, f64) {
   if after.peek() == 37u8 {
     return (after.next(), value / 100.0);
   }
-  return out;
+  out
 }
 
 function power(r: Cursor): (Cursor, f64) {
@@ -140,7 +140,7 @@ function power(r: Cursor): (Cursor, f64) {
     return (after, base);
   }
   let (end, exponent) = power(after.next());
-  return (end, base.pow(exponent));
+  (end, base.pow(exponent))
 }
 
 function product(r: Cursor): (Cursor, f64) {
@@ -156,7 +156,7 @@ function product(r: Cursor): (Cursor, f64) {
     value = if times { value * right } else { value / right };
     at = after;
   }
-  return (at, value);
+  (at, value)
 }
 
 function sum(r: Cursor): (Cursor, f64) {
@@ -170,7 +170,7 @@ function sum(r: Cursor): (Cursor, f64) {
     value = if b == 43u8 { value + right } else { value - right };
     at = after;
   }
-  return (at, value);
+  (at, value)
 }
 
 // A unit: its names, its kind, and how many of the base unit of the kind
@@ -190,7 +190,7 @@ const TIME: i32 = 5;
 const HEAT: i32 = 6;
 
 function units(): Unit[] {
-  return [
+  [
     Unit { names: ["mm", "millimeter", "millimeters", "millimetre", "millimetres"], kind: LENGTH, size: 0.001 },
     Unit { names: ["cm", "centimeter", "centimeters", "centimetre", "centimetres"], kind: LENGTH, size: 0.01 },
     Unit { names: ["m", "meter", "meters", "metre", "metres"], kind: LENGTH, size: 1.0 },
@@ -225,7 +225,7 @@ function units(): Unit[] {
     Unit { names: ["c", "celsius"], kind: HEAT, size: 1.0 },
     Unit { names: ["f", "fahrenheit"], kind: HEAT, size: 2.0 },
     Unit { names: ["k", "kelvin"], kind: HEAT, size: 3.0 },
-  ];
+  ]
 }
 
 // The unit with the name `name`. A speed can have a slash, and a
@@ -237,7 +237,7 @@ function unit_of(name: string): Option[Unit] {
       return Some(u);
     }
   }
-  return None;
+  None
 }
 
 // The temperature `value` of the unit `from` in kelvin, and the
@@ -247,14 +247,14 @@ function to_kelvin(value: f64, from: f64): f64 {
   if from == 1.0 {
     return value + 273.15;
   }
-  return if from == 2.0 { (value - 32.0) * 5.0 / 9.0 + 273.15 } else { value };
+  if from == 2.0 { (value - 32.0) * 5.0 / 9.0 + 273.15 } else { value }
 }
 
 function from_kelvin(kelvin: f64, to: f64): f64 {
   if to == 1.0 {
     return kelvin - 273.15;
   }
-  return if to == 2.0 { (kelvin - 273.15) * 9.0 / 5.0 + 32.0 } else { kelvin };
+  if to == 2.0 { (kelvin - 273.15) * 9.0 / 5.0 + 32.0 } else { kelvin }
 }
 
 // `value` of the unit `from` in the unit `to`.
@@ -265,7 +265,7 @@ function converted(value: f64, from: Unit, to: Unit): Option[f64] {
   if from.kind == HEAT {
     return Some(from_kelvin(to_kelvin(value, from.size), to.size));
   }
-  return Some(value * from.size / to.size);
+  Some(value * from.size / to.size)
 }
 
 // The calculator keeps each integer below this number exactly.
@@ -293,7 +293,7 @@ pub function shown(x: f64): string {
   if !text.contains(".") || text.contains("e") {
     return text;
   }
-  return text.trim_end_chars("0").trim_end_chars(".");
+  text.trim_end_chars("0").trim_end_chars(".")
 }
 
 // The value of the expression `text`, when it is one.
@@ -302,7 +302,7 @@ function value_of(text: string): Option[f64] {
   if after.failed || after.peek() != 0u8 {
     return None;
   }
-  return Some(value);
+  Some(value)
 }
 
 // The amount and the unit of `text`, such as "5 miles" or "(2 + 3) kg".
@@ -314,7 +314,7 @@ function amount_of(text: string): Option[(f64, Unit)] {
   }
   let unit = unit_of(text.trim().drop(end))?;
   let value = value_of(text.trim().take(end))?;
-  return Some((value, unit));
+  Some((value, unit))
 }
 
 // The result of the expression or the conversion `text`, as the model
@@ -333,8 +333,8 @@ pub function answer(text: string): string {
   let Some(to) = unit_of(right) else {
     return NO_UNITS;
   };
-  return match converted(value, from, to) {
+  match converted(value, from, to) {
     Some(result) => shown(value) + " " + from.names[from.names.len() - 1] + " = " + shown(result) + " " + to.names[to.names.len() - 1],
     None => NO_UNITS,
-  };
+  }
 }

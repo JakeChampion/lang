@@ -10,7 +10,7 @@ function body_text(req: HttpRequest): string {
       return "<not utf-8>";
     }
   }
-  return "<not utf-8>";
+  "<not utf-8>"
 }
 
 function test_parsed_headers_reachable_on_req(): test.TestOutcome {
@@ -26,7 +26,7 @@ function test_parsed_headers_reachable_on_req(): test.TestOutcome {
       return test.fail("parse failed on well-formed request");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_parsed_header_count_is_3(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_parsed_header_count_is_3(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_duplicate_header_insertion_order(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_duplicate_header_insertion_order(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_missing_header_returns_none(): test.TestOutcome {
@@ -68,7 +68,7 @@ function test_missing_header_returns_none(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_get_all_on_missing_is_empty(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_get_all_on_missing_is_empty(): test.TestOutcome {
       return test.fail("parse failed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_x_prefixed_cl_not_content_length(): test.TestOutcome {
@@ -94,7 +94,7 @@ function test_x_prefixed_cl_not_content_length(): test.TestOutcome {
       return test.fail("well-formed request wrongly rejected");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_duplicate_content_length_rejected(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_duplicate_content_length_rejected(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_transfer_encoding_rejected(): test.TestOutcome {
@@ -120,27 +120,27 @@ function test_transfer_encoding_rejected(): test.TestOutcome {
       return test.pass();
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_http_header_value_via_headermap(): test.TestOutcome {
   let block = "Host: example.com\r\nContent-Type:  application/json  ";
-  return test.assert_is_some_eq(
+  test.assert_is_some_eq(
     http.header_value(block, "content-type"),
     "application/json",
-  );
+  )
 }
 
 function test_http_header_value_missing_is_none(): test.TestOutcome {
-  return test.assert_is_none(
+  test.assert_is_none(
     http.header_value("Host: e\r\n", "X-Absent"),
-  );
+  )
 }
 
 function test_http_header_value_refuses_a_malformed_block(): test.TestOutcome {
-  return test.assert_is_none(
+  test.assert_is_none(
     http.header_value("Host: e\r\nno colon\r\n", "host"),
-  );
+  )
 }
 
 function test_no_headers_at_all_parses(): test.TestOutcome {
@@ -152,7 +152,7 @@ function test_no_headers_at_all_parses(): test.TestOutcome {
       return test.fail("a header-free request is well-formed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_no_headers_at_all_has_no_headers(): test.TestOutcome {
@@ -164,7 +164,7 @@ function test_no_headers_at_all_has_no_headers(): test.TestOutcome {
       return test.fail("a header-free request is well-formed");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function main(): i32 {
@@ -221,5 +221,5 @@ function main(): i32 {
     "a request with no headers has none",
     test_no_headers_at_all_has_no_headers,
   );
-  return r.finish();
+  r.finish()
 }

@@ -54,7 +54,7 @@ const LAST_COUNTER: u64 = 72057594037927935u64;
 pub enum StreamError { KeyLength, Format, Authentication, Limit, Wrap }
 
 pub function (e: StreamError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: StreamError) message(): string {
@@ -103,17 +103,17 @@ function start(key: [u8], prefix: [u8], aad: [u8]): Result[State, StreamError] {
   let Ok(k) = cipher else {
     return Err(KeyLength);
   };
-  return Ok(State { key: k, prefix: __bytes_owned(prefix), aad: __bytes_owned(aad), counter: 0u64, done: false });
+  Ok(State { key: k, prefix: __bytes_owned(prefix), aad: __bytes_owned(aad), counter: 0u64, done: false })
 }
 
 pub function writer(key: [u8]): Result[(u8[], StreamWriter), StreamError] {
   let prefix = rand.bytes(16);
   let s = start(key, prefix, [])?;
-  return Ok((prefix, StreamWriter { state: s }));
+  Ok((prefix, StreamWriter { state: s }))
 }
 
 pub function reader(key: [u8], prefix: [u8]): Result[StreamReader, StreamError] {
-  return Ok(StreamReader { state: start(key, prefix, [])? });
+  Ok(StreamReader { state: start(key, prefix, [])? })
 }
 
 function nonce(s: State, last: bool): u8[] {
@@ -121,11 +121,11 @@ function nonce(s: State, last: bool): u8[] {
   for i in 0..7 {
     n = n.with(22 - i, (s.counter >> (8 * i) as u64) as u8);
   }
-  return n.with(23, if last { 1u8 } else { 0u8 });
+  n.with(23, if last { 1u8 } else { 0u8 })
 }
 
 function valid_size(n: i32, last: bool): bool {
-  return n <= CHUNK_BYTES && (last || n == CHUNK_BYTES);
+  n <= CHUNK_BYTES && (last || n == CHUNK_BYTES)
 }
 
 pub function (own w: StreamWriter) write_chunk(plain: [u8], last: bool): Result[(u8[], StreamWriter), StreamError] {
@@ -141,7 +141,7 @@ pub function (own w: StreamWriter) write_chunk(plain: [u8], last: bool): Result[
     return Err(Authentication);
   };
   let frame = __bytes_into(__alloc_u8(1 + cipher.len()).with(0, iv[23]), 1, cipher, 0, cipher.len());
-  return Ok((frame, StreamWriter { state: State { ...s, counter: s.counter + 1u64, done: last } }));
+  Ok((frame, StreamWriter { state: State { ...s, counter: s.counter + 1u64, done: last } }))
 }
 
 pub function (own r: StreamReader) read_chunk(frame: [u8]): Result[(u8[], StreamReader), StreamError] {
@@ -159,14 +159,14 @@ pub function (own r: StreamReader) read_chunk(frame: [u8]): Result[(u8[], Stream
   let Ok(plain) = s.key.open_xchacha(nonce(s, last), frame[1:], s.aad) else {
     return Err(Authentication);
   };
-  return Ok((plain, StreamReader { state: State { ...s, counter: s.counter + 1u64, done: last } }));
+  Ok((plain, StreamReader { state: State { ...s, counter: s.counter + 1u64, done: last } }))
 }
 
 pub function (own r: StreamReader) finish(): Result[(), StreamError] {
   if !r.state.done {
     return Err(Format);
   }
-  return Ok(());
+  Ok(())
 }
 
 function seal_buffer(key: [u8], plain: [u8], aad: [u8]): Result[u8[], StreamError] {
@@ -189,7 +189,7 @@ function seal_buffer(key: [u8], plain: [u8], aad: [u8]): Result[u8[], StreamErro
     at = end;
     w = next;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function open_buffer(key: [u8], data: [u8], aad: [u8]): Result[u8[], StreamError] {
@@ -214,15 +214,15 @@ function open_buffer(key: [u8], data: [u8], aad: [u8]): Result[u8[], StreamError
     r = next;
   }
   r.finish()?;
-  return Ok(out);
+  Ok(out)
 }
 
 pub function seal_all(key: [u8], plain: [u8]): Result[u8[], StreamError] {
-  return seal_buffer(key, plain, []);
+  seal_buffer(key, plain, [])
 }
 
 pub function open_all(key: [u8], data: [u8]): Result[u8[], StreamError] {
-  return open_buffer(key, data, []);
+  open_buffer(key, data, [])
 }
 
 pub function seal_envelope(plain: [u8], wrap: ([u8]) => Result[u8[], StreamError]): Result[u8[], StreamError] {
@@ -243,7 +243,7 @@ pub function seal_envelope(plain: [u8], wrap: ([u8]) => Result[u8[], StreamError
   if body.len() > crypto.MAX_OUTPUT_BYTES - header.len() {
     return Err(Limit);
   }
-  return Ok(header.concat(body));
+  Ok(header.concat(body))
 }
 
 pub function open_envelope(data: [u8], unwrap: ([u8]) => Result[u8[], StreamError]): Result[u8[], StreamError] {
@@ -260,6 +260,6 @@ pub function open_envelope(data: [u8], unwrap: ([u8]) => Result[u8[], StreamErro
   };
   let opened = open_buffer(key, data[end:], crypto.sha256(data[0:end]));
   crypto.erase(key);
-  return opened;
+  opened
 }
 ```

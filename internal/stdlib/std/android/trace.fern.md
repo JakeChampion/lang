@@ -65,7 +65,7 @@ function c_property(name: usize, value: usize): i32;
 <<sections>>=
 // A trace records the app.
 pub function enabled(): bool {
-  return c_enabled() != 0;
+  c_enabled() != 0
 }
 
 // Starts the section `name`.
@@ -111,7 +111,7 @@ function sdk(): i32 {
     __free(buf, 96);
   }
   jni.free_buffer(name);
-  return level;
+  level
 }
 ```
 
@@ -126,7 +126,7 @@ pub const KEPT: i32 = 120;
 pub struct Frames { times: i64[] }
 
 pub function frames(): Frames {
-  return Frames { times: [] };
+  Frames { times: [] }
 }
 
 // The frames with the time `ns` of a new frame added.
@@ -135,7 +135,7 @@ pub function record(f: Frames, ns: i64): Frames {
   if times.len() >= KEPT {
     times = times.drop(times.len() - KEPT + 1);
   }
-  return Frames { times: times.append(ns) };
+  Frames { times: times.append(ns) }
 }
 
 // A bar of the overlay, in pixels. `late` is true when its frame took
@@ -156,6 +156,6 @@ pub function bars(f: Frames, w: i32, h: i32, period: i64): Bar[] {
     let bh = (t * (h as i64) / (2i64 * period)).min(h as i64) as i32;
     out = out.append(Bar { x: i * bw, y: h - bh, w: bw, h: bh, late: t > period });
   }
-  return out;
+  out
 }
 ```

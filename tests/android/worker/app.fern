@@ -20,14 +20,14 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let last: App = android.run(ctx, App { started: false, sum: None, name: None, polls: 0 }, (own s: App, e: android.Event): App => step(ctx, s, e), (s: App): i32 => timeout(s));
   close(last);
-  return 0 as usize;
+  0 as usize
 }
 
 function timeout(s: App): i32 {
   if s.sum.is_some() || s.name.is_some() {
     return 20;
   }
-  return -1;
+  -1
 }
 
 function total(n: i64): i64 {
@@ -35,7 +35,7 @@ function total(n: i64): i64 {
   for i in 0..n as i32 {
     t += i as i64;
   }
-  return t;
+  t
 }
 
 function resolved(host: string): string {
@@ -108,7 +108,7 @@ function finish_when_done(ctx: usize, own s: App): App {
     log.warn("workertest: done");
     android.finish(ctx);
   }
-  return s;
+  s
 }
 
 // Joins a worker that is still running when the activity goes.

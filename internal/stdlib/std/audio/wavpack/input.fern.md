@@ -46,15 +46,15 @@ pub opaque struct Input { control: Control, buffer: source.Buffer, builder: Opti
 pub struct Progress { state: Input, event: ReadEvent, samples: i32[] }
 
 pub function default_limits(): Limits {
-  return Limits { codec: wavpack.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 4194304 }, max_metadata_bytes: 67108864i64 };
+  Limits { codec: wavpack.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 4194304 }, max_metadata_bytes: 67108864i64 }
 }
 
 function error(value: pcm.AudioError): source.ReadError {
-  return source.ReadAudio(value);
+  source.ReadAudio(value)
 }
 
 function builder(info: Option[wavpack.Info], position: i64, limits: Limits): Result[wavpack.GroupBuilder, source.ReadError] {
-  return match wavpack.group_builder(info, position, limits.codec) { Ok(value) => Ok(value), Err(e) => Err(error(e)) };
+  match wavpack.group_builder(info, position, limits.codec) { Ok(value) => Ok(value), Err(e) => Err(error(e)) }
 }
 
 pub function create(limits: Limits): Result[Input, source.ReadError] {
@@ -64,31 +64,31 @@ pub function create(limits: Limits): Result[Input, source.ReadError] {
   let buffer = source.create(limits.input)?;
   let decoder = builder(None, 0i64, limits)?;
   let control = Control { limits: limits, stage: Probe, cursor: 0, needed: 4, offset: 0i64, position: 0i64, groups: 0i64, metadata_bytes: 0i64, info: None };
-  return Ok(Input { control: control, buffer: buffer, builder: Some(decoder), plan: None, scratch: [], tags: None });
+  Ok(Input { control: control, buffer: buffer, builder: Some(decoder), plan: None, scratch: [], tags: None })
 }
 
 function progress(own state: Input, event: ReadEvent, own samples: i32[]): Result[Progress, source.ReadError] {
-  return Ok(Progress { state: state, event: event, samples: samples });
+  Ok(Progress { state: state, event: event, samples: samples })
 }
 
 function pending(own state: Input, own samples: i32[]): Result[Progress, source.ReadError] {
-  return progress(state, Pending, samples);
+  progress(state, Pending, samples)
 }
 
 function ceiling(control: Control): i32 {
-  return if control.limits.codec.audio.max_input_bytes < control.limits.input.max_buffer_bytes { control.limits.codec.audio.max_input_bytes } else { control.limits.input.max_buffer_bytes };
+  if control.limits.codec.audio.max_input_bytes < control.limits.input.max_buffer_bytes { control.limits.codec.audio.max_input_bytes } else { control.limits.input.max_buffer_bytes }
 }
 
 function window(state: Input): [u8] {
   let count = if state.buffer.available() < ceiling(state.control) { state.buffer.available() } else { ceiling(state.control) };
-  return state.buffer.view()[:count];
+  state.buffer.view()[:count]
 }
 
 function offset(control: Control, count: i64): Result[Control, source.ReadError] {
   let Some(next) = control.offset +? count else {
     return Err(error(pcm.Limit));
   };
-  return Ok(Control { ...control, offset: next });
+  Ok(Control { ...control, offset: next })
 }
 
 function eof(control: Control): Result[Stage, source.ReadError] {
@@ -98,7 +98,7 @@ function eof(control: Control): Result[Stage, source.ReadError] {
   if let None = control.info {
     return Err(error(pcm.Truncated));
   }
-  return Ok(EndTrack);
+  Ok(EndTrack)
 }
 
 function trailer(control: Control): Result[Stage, source.ReadError] {
@@ -108,7 +108,7 @@ function trailer(control: Control): Result[Stage, source.ReadError] {
   if let None = control.info {
     return Err(error(pcm.Header));
   }
-  return Ok(Tags);
+  Ok(Tags)
 }
 
 function probe(own state: Input, read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -120,7 +120,7 @@ function probe(own state: Input, read: (i32) => Result[u8[], IoError], own sampl
   } else if next.eof {
     stage = if next.available() == 0 { eof(control)? } else { trailer(control)? };
   }
-  return pending(Input { control: Control { ...control, stage: stage }, buffer: next, builder: builder, plan: plan, scratch: scratch, tags: tags }, samples);
+  pending(Input { control: Control { ...control, stage: stage }, buffer: next, builder: builder, plan: plan, scratch: scratch, tags: tags }, samples)
 }
 
 function declared_size(view: [u8], control: Control): Result[i32, source.ReadError] {
@@ -138,7 +138,7 @@ function declared_size(view: [u8], control: Control): Result[i32, source.ReadErr
   if frames == 0u64 && bytes as i64 > control.limits.max_metadata_bytes - control.metadata_bytes {
     return Err(error(pcm.Limit));
   }
-  return Ok(control.cursor + bytes as i32);
+  Ok(control.cursor + bytes as i32)
 }
 
 function header(own state: Input, read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -148,7 +148,7 @@ function header(own state: Input, read: (i32) => Result[u8[], IoError], own samp
     return Err(error(pcm.Truncated));
   }
   let needed = if ready { declared_size(next.view(), control)? } else { control.needed };
-  return pending(Input { control: Control { ...control, stage: if ready { Body } else { Header }, needed: needed }, buffer: next, builder: builder, plan: plan, scratch: scratch, tags: tags }, samples);
+  pending(Input { control: Control { ...control, stage: if ready { Body } else { Header }, needed: needed }, buffer: next, builder: builder, plan: plan, scratch: scratch, tags: tags }, samples)
 }
 
 function metadata(own state: Input, bytes: i32, own samples: i32[]): Result[Progress, source.ReadError] {
@@ -158,7 +158,7 @@ function metadata(own state: Input, bytes: i32, own samples: i32[]): Result[Prog
   };
   let next = match value.discard_metadata() { Ok(value) => value, Err(e) => { return Err(error(e)); } };
   let counted = offset(control, bytes as i64)?;
-  return pending(Input { control: Control { ...counted, stage: Probe, cursor: 0, metadata_bytes: counted.metadata_bytes + bytes as i64 }, buffer: buffer.advance(bytes)?, builder: Some(next), plan: plan, scratch: scratch, tags: tags }, samples);
+  pending(Input { control: Control { ...counted, stage: Probe, cursor: 0, metadata_bytes: counted.metadata_bytes + bytes as i64 }, buffer: buffer.advance(bytes)?, builder: Some(next), plan: plan, scratch: scratch, tags: tags }, samples)
 }
 
 function accepted(own state: Input, value: block.Block, own samples: i32[]): Result[Progress, source.ReadError] {
@@ -195,7 +195,7 @@ function body(own state: Input, read: (i32) => Result[u8[], IoError], own sample
     return pending(next_state, samples);
   }
   let value = match block.read(window(next_state), control.cursor, control.limits.codec.max_metadata, control.limits.codec.audio) { Ok(value) => value, Err(e) => { return Err(error(e)); } };
-  return accepted(next_state, value, samples);
+  accepted(next_state, value, samples)
 }
 
 function begin(own state: Input, own samples: i32[]): Result[Progress, source.ReadError] {
@@ -203,7 +203,7 @@ function begin(own state: Input, own samples: i32[]): Result[Progress, source.Re
     return Err(error(pcm.Header));
   };
   let info = plan.information();
-  return progress(Input { ...state, control: Control { ...state.control, stage: Decode, info: Some(info) } }, Output(Begin(info)), samples);
+  progress(Input { ...state, control: Control { ...state.control, stage: Decode, info: Some(info) } }, Output(Begin(info)), samples)
 }
 
 function decode(own state: Input, own samples: i32[]): Result[Progress, source.ReadError] {
@@ -222,12 +222,12 @@ function decode(own state: Input, own samples: i32[]): Result[Progress, source.R
   let next = builder(Some(frame.info), position, control.limits)?;
   let counted = offset(control, bytes as i64)?;
   let audio = Audio { info: frame.info, position: frame.first_frame, frames: frame.frames, offset: control.offset, bytes: bytes };
-  return progress(Input { control: Control { ...counted, stage: Probe, cursor: 0, position: position, groups: groups, info: Some(frame.info) }, buffer: buffer.advance(bytes)?, builder: Some(next), plan: None, scratch: reused, tags: tags }, Output(Samples(audio)), frame.samples);
+  progress(Input { control: Control { ...counted, stage: Probe, cursor: 0, position: position, groups: groups, info: Some(frame.info) }, buffer: buffer.advance(bytes)?, builder: Some(next), plan: None, scratch: reused, tags: tags }, Output(Samples(audio)), frame.samples)
 }
 
 function start_tags(own state: Input, own samples: i32[]): Result[Progress, source.ReadError] {
   let tag = tags_input.create(state.control.limits.max_metadata_bytes - state.control.metadata_bytes, state.control.limits.codec.max_metadata)?;
-  return pending(Input { ...state, tags: Some(tag) }, samples);
+  pending(Input { ...state, tags: Some(tag) }, samples)
 }
 
 function tag_step(own state: Input, read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -240,7 +240,7 @@ function tag_step(own state: Input, read: (i32) => Result[u8[], IoError], own sa
   let consumed = next.state.bytes_read() - before;
   let counted = offset(control, consumed)?;
   let seen = counted.metadata_bytes + consumed;
-  return pending(Input { control: Control { ...counted, stage: if next.done { EndTrack } else { Tags }, metadata_bytes: seen }, buffer: next.buffer, builder: builder, plan: plan, scratch: scratch, tags: Some(next.state) }, samples);
+  pending(Input { control: Control { ...counted, stage: if next.done { EndTrack } else { Tags }, metadata_bytes: seen }, buffer: next.buffer, builder: builder, plan: plan, scratch: scratch, tags: Some(next.state) }, samples)
 }
 
 function finish(own state: Input, own samples: i32[]): Result[Progress, source.ReadError] {
@@ -252,11 +252,11 @@ function finish(own state: Input, own samples: i32[]): Result[Progress, source.R
   }
   let actual = wavpack.Info { ...info, total_frames: state.control.position };
   let summary = Summary { info: actual, frames: state.control.position, groups: state.control.groups, bytes_read: state.control.offset };
-  return progress(Input { ...state, control: Control { ...state.control, stage: Complete, info: Some(actual) } }, Output(End(summary)), samples);
+  progress(Input { ...state, control: Control { ...state.control, stage: Complete, info: Some(actual) } }, Output(End(summary)), samples)
 }
 
 pub function (own state: Input) step_into_with(read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
-  return match state.control.stage {
+  match state.control.stage {
     Probe => probe(state, read, samples),
     Header => header(state, read, samples),
     Body => body(state, read, samples),
@@ -265,11 +265,11 @@ pub function (own state: Input) step_into_with(read: (i32) => Result[u8[], IoErr
     Tags => tag_step(state, read, samples),
     EndTrack => finish(state, samples),
     Complete => progress(state, Finished, samples),
-  };
+  }
 }
 
 pub function (own state: Input) step_into(reader: Reader, own samples: i32[]): Result[Progress, source.ReadError] {
-  return state.step_into_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples);
+  state.step_into_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples)
 }
 
 pub function (own state: Input) next_into_with(read: (i32) => Result[u8[], IoError], own samples: i32[]): Result[Progress, source.ReadError] {
@@ -285,14 +285,14 @@ pub function (own state: Input) next_into_with(read: (i32) => Result[u8[], IoErr
 }
 
 pub function (own state: Input) next_into(reader: Reader, own samples: i32[]): Result[Progress, source.ReadError] {
-  return state.next_into_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples);
+  state.next_into_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), samples)
 }
 
 pub function (state: Input) information(): Option[wavpack.Info] {
-  return state.control.info;
+  state.control.info
 }
 
 pub function (state: Input) buffered_bytes(): i32 {
-  return state.buffer.available();
+  state.buffer.available()
 }
 ```

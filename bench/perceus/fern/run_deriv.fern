@@ -6,7 +6,7 @@ import "std/i64";
 function step(i: i32, e: deriv.Expr): deriv.Expr {
   let next = deriv.d("x", e);
   print(f"{i + 1} count: {deriv.count(next)}");
-  return next;
+  next
 }
 
 function main(): i32 {
@@ -16,5 +16,5 @@ function main(): i32 {
   let x = deriv.Var("x");
   deriv.nest(step, n, deriv.powr(x, x));
   print("done");
-  return 0;
+  0
 }

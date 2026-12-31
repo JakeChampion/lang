@@ -13,7 +13,7 @@ function sum(samples: [i32]): u32 {
   for s in samples {
     bytes = wire.put_le(bytes, s as u64, 4);
   }
-  return crc32.new().update(bytes).finish();
+  crc32.new().update(bytes).finish()
 }
 
 function signal(frames: i32, cc: i32): i32[] {
@@ -30,7 +30,7 @@ function signal(frames: i32, cc: i32): i32[] {
     }
     samples = samples.append(v);
   }
-  return samples;
+  samples
 }
 
 function qoa_reference(): test.TestOutcome {
@@ -90,7 +90,7 @@ function qoa_reference(): test.TestOutcome {
       index -= 1;
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function qoa_final_frame(): test.TestOutcome {
@@ -124,7 +124,7 @@ function qoa_final_frame(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function flac_reference(): test.TestOutcome {
@@ -175,7 +175,7 @@ function flac_reference(): test.TestOutcome {
       return test.fail("FLAC frame chain");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function wave_pcm(): test.TestOutcome {
@@ -214,7 +214,7 @@ function wave_pcm(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function wave_bytes(): test.TestOutcome {
@@ -246,7 +246,7 @@ function wave_bytes(): test.TestOutcome {
       return test.fail("WAVE sample bounds");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function corrupt_input(): test.TestOutcome {
@@ -301,7 +301,7 @@ function corrupt_input(): test.TestOutcome {
       return test.fail("FLAC CRC-8");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 // A frame of QOA has no checksum, so a bit flip can decode. The output must
@@ -341,7 +341,7 @@ function qoa_mutations(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 // CRC-16 covers each FLAC frame, so a single-bit flip of a frame must fail.
@@ -383,7 +383,7 @@ function flac_mutations(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function wave_extensible(): test.TestOutcome {
@@ -420,7 +420,7 @@ function wave_extensible(): test.TestOutcome {
       return test.fail("custom channel layout");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function limits(): test.TestOutcome {
@@ -465,7 +465,7 @@ function limits(): test.TestOutcome {
       return test.fail("FLAC buffer limit");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function quantization(): test.TestOutcome {
@@ -495,7 +495,7 @@ function quantization(): test.TestOutcome {
       return test.fail("PCM limit");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -511,5 +511,5 @@ function main(): i32 {
   r = r.it("WAVE extensible PCM and metadata chunks", wave_extensible);
   r = r.it("allocation and buffer limits", limits);
   r = r.it("float PCM quantization and clipping", quantization);
-  return r.finish();
+  r.finish()
 }

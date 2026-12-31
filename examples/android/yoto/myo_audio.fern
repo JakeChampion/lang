@@ -16,7 +16,7 @@ pub struct Wave { duration: i32, peaks: f64[] }
 pub struct Edit { first: i32, last: i32, markers: i32[], match_volume: bool }
 
 function limits(): pcm.Limits {
-  return pcm.Limits { max_input_bytes: 48000000, max_samples: 12000000 };
+  pcm.Limits { max_input_bytes: 48000000, max_samples: 12000000 }
 }
 
 function read_audio(audio: api.LocalAudio): Result[Samples, string] {
@@ -42,7 +42,7 @@ function read_audio(audio: api.LocalAudio): Result[Samples, string] {
     let decoded = mp3.decode(data, cap).map_err((error: pcm.AudioError): string => error.message())?;
     return Ok(Samples { rate: decoded.sample_rate, channels: decoded.channels, data: decoded.samples });
   }
-  return Err("Use a WAV, MP3, or AAC recording in the audio editor.");
+  Err("Use a WAV, MP3, or AAC recording in the audio editor.")
 }
 
 pub function analyze(audio: api.LocalAudio): Result[Wave, string] {
@@ -62,7 +62,7 @@ pub function analyze(audio: api.LocalAudio): Result[Wave, string] {
     peaks = peaks.append(peak.min(1.0));
   }
   let duration = (audio.data.len() as i64 / (audio.channels as i64) * 1000i64 / (audio.rate as i64)) as i32;
-  return Ok(Wave { duration: duration, peaks: peaks });
+  Ok(Wave { duration: duration, peaks: peaks })
 }
 
 function gain_for(input: f32[], first: i32, last: i32): f64 {
@@ -77,7 +77,7 @@ function gain_for(input: f32[], first: i32, last: i32): f64 {
   if rms < 0.0001 {
     return 1.0;
   }
-  return (0.1 / rms).min(4.0).min(0.95 / peak);
+  (0.1 / rms).min(4.0).min(0.95 / peak)
 }
 
 function segment(audio: Samples, first: i32, last: i32, match_volume: bool): Result[u8[], string] {
@@ -93,7 +93,7 @@ function segment(audio: Samples, first: i32, last: i32, match_volume: bool): Res
     samples = samples.append(value as i32);
   }
   let format = pcm.Format { sample_rate: audio.rate, channels: audio.channels, bits_per_sample: 16 };
-  return wav.encode(samples, format, limits()).map_err((error: pcm.AudioError): string => error.message());
+  wav.encode(samples, format, limits()).map_err((error: pcm.AudioError): string => error.message())
 }
 
 pub function discard(parts: api.LocalAudio[]): () {
@@ -131,5 +131,5 @@ pub function render(source: api.LocalAudio, title: string, dir: string, edit: Ed
     let name = if bounds.len() == 2 { title } else { title + " · " + (i + 1).to_string() };
     clip = clip.append(api.LocalAudio { path: path, title: name, mime: "audio/wav", temporary: true });
   }
-  return Ok(clip);
+  Ok(clip)
 }

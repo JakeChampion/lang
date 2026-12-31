@@ -37,7 +37,7 @@ function reference(v: video_mp4_vectors.Vector): Result[(), string] {
       };
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function references(): test.TestOutcome {
@@ -46,11 +46,11 @@ function references(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("native MP4 video packets");
   runner = runner.it("AVC and HEVC packet ranges and times match FFprobe", references);
-  return runner.finish();
+  runner.finish()
 }

@@ -5,19 +5,19 @@ import "std/u64";
 @noinline
 function sum(a: fe.Fe, b: fe.Fe): u64 {
   let q = fe.mul(a, b);
-  return q.l0 + q.l1 + q.l2 + q.l3;
+  q.l0 + q.l1 + q.l2 + q.l3
 }
 
 @noinline
 function xor(a: fe.Fe, b: fe.Fe): u64 {
   let q = fe.mul(a, b);
-  return q.l0 ^ q.l1 ^ q.l2 ^ q.l3;
+  q.l0 ^ q.l1 ^ q.l2 ^ q.l3
 }
 
 @noinline
 function weighted(a: fe.Fe, b: fe.Fe): u64 {
   let q = fe.mul(a, b);
-  return q.l0 + 3u64 * q.l1 + 5u64 * q.l2 + 7u64 * q.l3;
+  q.l0 + 3u64 * q.l1 + 5u64 * q.l2 + 7u64 * q.l3
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
   let allocations = __heap_alloc_count() - before;
   print(allocations.to_string());
   print(checksum.to_string());
-  return 0;
+  0
 }

@@ -28,7 +28,7 @@ function verify(a: i32, b: i32, c: i32, d: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function changed_memory(): bool {
@@ -78,5 +78,5 @@ function main(): i32 {
     }
   }
   print("ok - exact eight-byte widening loads across IEEE edge cases and 65536 random lanes");
-  return 0;
+  0
 }

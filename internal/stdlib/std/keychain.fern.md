@@ -140,7 +140,7 @@ pub enum KeychainError {
 }
 
 pub function (e: KeychainError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: KeychainError) message(): string {
@@ -172,7 +172,7 @@ function failure(status: i32): KeychainError {
   if status == ITEM_NOT_FOUND {
     return NotFound;
   }
-  return Status(status);
+  Status(status)
 }
 ```
 
@@ -201,7 +201,7 @@ function set_text(dict: usize, key: usize, s: string): () {
 }
 
 function dictionary(): usize {
-  return cf_dictionary(0 as usize, 0i64, key_callbacks(), value_callbacks());
+  cf_dictionary(0 as usize, 0i64, key_callbacks(), value_callbacks())
 }
 
 // A new dictionary that identifies the item. The caller releases it.
@@ -213,7 +213,7 @@ function query(service: string, account: string, protected: bool): usize {
   if protected {
     cf_set(dict, constant(sec_protected()), constant(cf_true()));
   }
-  return dict;
+  dict
 }
 
 // Sets the value of `dict` to a copy of the bytes of `value`. The system
@@ -243,7 +243,7 @@ function store_in(service: string, account: string, value: secret.Pages, protect
   let updated = sec_update(found, change);
   cf_release(change);
   cf_release(found);
-  return updated;
+  updated
 }
 
 // Writes `value` as the secret of the item. An item that exists gets the
@@ -256,7 +256,7 @@ pub function store(service: string, account: string, value: secret.Pages): Resul
   if status != 0 {
     return Err(failure(status));
   }
-  return Ok(());
+  Ok(())
 }
 
 struct Found { status: i32, data: usize }
@@ -305,14 +305,14 @@ pub function load(service: string, account: string): Result[secret.Pages, Keycha
   }
   let out = pages_of(found.data);
   cf_release(found.data);
-  return out;
+  out
 }
 
 function remove_from(service: string, account: string, protected: bool): i32 {
   let item = query(service, account, protected);
   let status = sec_delete(item);
   cf_release(item);
-  return status;
+  status
 }
 
 // Deletes the item.
@@ -324,6 +324,6 @@ pub function remove(service: string, account: string): Result[(), KeychainError]
   if status != 0 {
     return Err(failure(status));
   }
-  return Ok(());
+  Ok(())
 }
 ```

@@ -136,7 +136,7 @@ def fern_bytes(name, comment, data):
     rows = []
     for at in range(0, len(data), 32):
         rows.append('    ' + ', '.join(f'{b}u8' for b in data[at:at + 32]) + ',')
-    return f'// {comment}\npub function {name}(): u8[] {{\n  return [\n' + '\n'.join(rows) + '\n  ];\n}\n'
+    return f'// {comment}\npub function {name}(): u8[] {{\n  [\n' + '\n'.join(rows) + '\n  ]\n}\n'
 
 
 def main():

@@ -24,13 +24,13 @@ pub function echo(env: jni.Env, thiz: usize, msg: usize): u8 {
   if let Ok(cmd) = handler.command(env, msg) {
     log.warn("nfctest: thread got " + cmd.what.to_string() + " " + cmd.arg.to_string());
   }
-  return 1u8;
+  1u8
 }
 
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, done: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 // Android loads the class `name` of the app.
@@ -41,7 +41,7 @@ function loads(ctx: usize, name: string): bool {
     return false;
   }
   jni.delete_local_class(e, class);
-  return true;
+  true
 }
 
 // Sends one command to a new thread, and ends the thread after it.
@@ -60,7 +60,7 @@ function thread(ctx: usize): bool {
   };
   let sent = h.send(e, 7, 9, 0 as usize);
   h.end_thread(e);
-  return sent;
+  sent
 }
 
 function reader(ctx: usize, a: nfc.Adapter): () {
@@ -91,5 +91,5 @@ function step(s: App, e: android.Event): App {
   }
   log.warn("nfctest: done");
   android.finish(s.ctx);
-  return App { ...s, done: true };
+  App { ...s, done: true }
 }

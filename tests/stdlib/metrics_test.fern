@@ -8,7 +8,7 @@ function test_counter_renders(): test.TestOutcome {
   c.inc();
   c.add(2 as i64);
   let reg = metrics.registry().with_counter(c);
-  return test.assert_eq(reg.render(), "# HELP jobs_total Jobs taken.\n# TYPE jobs_total counter\njobs_total 3\n");
+  test.assert_eq(reg.render(), "# HELP jobs_total Jobs taken.\n# TYPE jobs_total counter\njobs_total 3\n")
 }
 
 function test_copies_share_the_count(): test.TestOutcome {
@@ -20,7 +20,7 @@ function test_copies_share_the_count(): test.TestOutcome {
   if c.get() != 2 as i64 {
     return test.fail("the copy counts into the same cell");
   }
-  return test.assert_eq(reg.render(), "# HELP x_total x\n# TYPE x_total counter\nx_total 2\n");
+  test.assert_eq(reg.render(), "# HELP x_total x\n# TYPE x_total counter\nx_total 2\n")
 }
 
 function test_gauge_goes_both_ways(): test.TestOutcome {
@@ -29,7 +29,7 @@ function test_gauge_goes_both_ways(): test.TestOutcome {
   g.inc();
   g.dec();
   g.set(g.get() + 10 as i64);
-  return test.assert_eq(metrics.registry().with_gauge(g).render(), "# HELP open Open things.\n# TYPE open gauge\nopen 11\n");
+  test.assert_eq(metrics.registry().with_gauge(g).render(), "# HELP open Open things.\n# TYPE open gauge\nopen 11\n")
 }
 
 function test_histogram_buckets_are_cumulative(): test.TestOutcome {
@@ -44,14 +44,14 @@ function test_histogram_buckets_are_cumulative(): test.TestOutcome {
     + "took_seconds_bucket{le=\"+Inf\"} 4\n"
     + "took_seconds_sum 7.65\n"
     + "took_seconds_count 4\n";
-  return test.assert_eq(metrics.registry().with_histogram(h).render(), want);
+  test.assert_eq(metrics.registry().with_histogram(h).render(), want)
 }
 
 function test_labels_and_escaping(): test.TestOutcome {
   let c = metrics.counter("hits_total", "Line one\nline \"two\" \\ back.").with_labels(metrics.labels([metrics.label("path", "/a\"b\\c\nd"), metrics.label("code", "200")]));
   c.inc();
   let want = "# HELP hits_total Line one\\nline \"two\" \\\\ back.\n# TYPE hits_total counter\nhits_total{path=\"/a\\\"b\\\\c\\nd\",code=\"200\"} 1\n";
-  return test.assert_eq(metrics.registry().with_counter(c).render(), want);
+  test.assert_eq(metrics.registry().with_counter(c).render(), want)
 }
 
 function test_head_once_per_name(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_head_once_per_name(): test.TestOutcome {
   h.observe(0.5);
   let want: string = "# HELP hits_total Hits.\n# TYPE hits_total counter\nhits_total{code=\"200\"} 1\nhits_total{code=\"404\"} 2\n"
     + "# HELP d_seconds D.\n# TYPE d_seconds histogram\nd_seconds_bucket{m=\"GET\",le=\"1\"} 1\nd_seconds_bucket{m=\"GET\",le=\"+Inf\"} 1\nd_seconds_sum{m=\"GET\"} 0.5\nd_seconds_count{m=\"GET\"} 1\n";
-  return test.assert_eq(metrics.registry().with_counter(a).with_counter(b).with_histogram(h).render(), want);
+  test.assert_eq(metrics.registry().with_counter(a).with_counter(b).with_histogram(h).render(), want)
 }
 
 function test_server_metrics_by_method_and_status(): test.TestOutcome {
@@ -88,14 +88,14 @@ function test_server_metrics_by_method_and_status(): test.TestOutcome {
   if !text.contains("http_server_connections_accepted_total 1\n") || !text.contains("http_server_open_connections 0\n") {
     return test.fail("connection counts: " + text);
   }
-  return test.assert_eq(text.split("# TYPE http_server_request_duration_seconds histogram").len(), 2);
+  test.assert_eq(text.split("# TYPE http_server_request_duration_seconds histogram").len(), 2)
 }
 
 function test_merge_sums_samples(): test.TestOutcome {
   let a = "# HELP hits_total Hits.\n# TYPE hits_total counter\nhits_total{code=\"200\"} 3\n# HELP d_seconds D.\n# TYPE d_seconds histogram\nd_seconds_bucket{le=\"+Inf\"} 2\nd_seconds_sum 0.25\nd_seconds_count 2\n";
   let b = "# HELP d_seconds D.\n# TYPE d_seconds histogram\nd_seconds_bucket{le=\"+Inf\"} 1\nd_seconds_sum 1\nd_seconds_count 1\n# HELP hits_total Hits.\n# TYPE hits_total counter\nhits_total{code=\"200\"} 4\nhits_total{code=\"500\"} 1\n";
   let want = "# HELP hits_total Hits.\n# TYPE hits_total counter\nhits_total{code=\"200\"} 7\nhits_total{code=\"500\"} 1\n# HELP d_seconds D.\n# TYPE d_seconds histogram\nd_seconds_bucket{le=\"+Inf\"} 3\nd_seconds_sum 1.25\nd_seconds_count 3\n";
-  return test.assert_eq(metrics.merge([a, b]), want);
+  test.assert_eq(metrics.merge([a, b]), want)
 }
 
 function test_merge_of_one_is_itself(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_merge_of_one_is_itself(): test.TestOutcome {
   if metrics.merge([text]) != text {
     return test.fail("merged alone:\n" + metrics.merge([text]) + "\nwant:\n" + text);
   }
-  return test.assert_eq(metrics.merge([]), "");
+  test.assert_eq(metrics.merge([]), "")
 }
 
 function test_frames_split_at_eof(): test.TestOutcome {
@@ -116,7 +116,7 @@ function test_frames_split_at_eof(): test.TestOutcome {
   if fr.0.len() != 2 || fr.0[0] != "a 1\n" || fr.0[1] != "a 2\n" {
     return test.fail("frames: " + fr.0.len().to_string());
   }
-  return test.assert_eq(fr.1, "a 3\n");
+  test.assert_eq(fr.1, "a 3\n")
 }
 
 function test_scrape_answers(): test.TestOutcome {
@@ -141,7 +141,7 @@ function test_scrape_answers(): test.TestOutcome {
   if metrics.scrape("/readyz", body, true).status != 200 || metrics.scrape("/readyz", body, false).status != 503 {
     return test.fail("/readyz follows readiness");
   }
-  return test.assert_eq(metrics.scrape("/other", body, true).status, 404);
+  test.assert_eq(metrics.scrape("/other", body, true).status, 404)
 }
 
 function main(): i32 {
@@ -157,5 +157,5 @@ function main(): i32 {
   r = r.it("merge of one is itself", test_merge_of_one_is_itself);
   r = r.it("frames split at eof", test_frames_split_at_eof);
   r = r.it("scrape answers", test_scrape_answers);
-  return r.finish();
+  r.finish()
 }

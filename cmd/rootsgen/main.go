@@ -239,10 +239,10 @@ func generate(data []byte, nssVersion string, asOf time.Time) (string, stats, er
 		}
 	}
 	b.WriteString(strings.ReplaceAll(text.String(), "\n", `\n`))
-	b.WriteString("\";\n}\n")
+	b.WriteString("\"\n}\n")
 	b.WriteString(`
 function __distrust(): i64[] {
-  return [`)
+  [`)
 	for i, r := range taken {
 		if i > 0 {
 			b.WriteString(", ")
@@ -253,7 +253,7 @@ function __distrust(): i64[] {
 			fmt.Fprintf(&b, "%d as i64", r.distrust.Unix())
 		}
 	}
-	b.WriteString("];\n}\n")
+	b.WriteString("]\n}\n")
 	return b.String(), stats{taken: len(taken), dated: len(dated), leftOut: len(leftOut)}, nil
 }
 
@@ -288,4 +288,4 @@ pub function roots(): verify.Roots {
 }
 
 function __pem(): string {
-  return "`
+  "`

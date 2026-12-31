@@ -18,7 +18,7 @@ function __fern_sp_spawned(cmd: string, args: string[], input: string, pid: i32,
   __syscall3(6, in_r as i64, 0, 0);
   __syscall3(6, out_w as i64, 0, 0);
   __syscall3(6, err_w as i64, 0, 0);
-  return __fern_sp_collect(pid, in_w, out_r, err_r, input);
+  __fern_sp_collect(pid, in_w, out_r, err_r, input)
 }
 
 // Runs `cmd` with `args` in the child. It does not return: the child becomes

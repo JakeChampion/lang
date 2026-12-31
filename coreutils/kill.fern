@@ -22,31 +22,31 @@ function help_text(): string {
   out += "SIGNAL may be a signal name like 'HUP', or a signal number like '1',\n";
   out += "or the exit status of a process terminated by a signal.\n";
   out += "PID is an integer; if negative it identifies a process group.\n";
-  return out;
+  out
 }
 
 function opt_signal(): i32 {
-  return 1;
+  1
 }
 
 function opt_list(): i32 {
-  return 2;
+  2
 }
 
 function opt_table(): i32 {
-  return 3;
+  3
 }
 
 function mode_send(): i32 {
-  return 0;
+  0
 }
 
 function mode_list(): i32 {
-  return 1;
+  1
 }
 
 function mode_table(): i32 {
-  return 2;
+  2
 }
 
 function bare_signal_attempt(tok: string): string {
@@ -60,7 +60,7 @@ function bare_signal_attempt(tok: string): string {
   if b < 65 || b > 90 {
     return "";
   }
-  return slice_unchecked(tok, 1, tok.len()) + "";
+  slice_unchecked(tok, 1, tok.len()) + ""
 }
 
 function refuse_second_signal(given: string): () {
@@ -77,7 +77,7 @@ function name_width(): i32 {
     }
     n += 1;
   }
-  return w;
+  w
 }
 
 function shown_name(n: i32): string {
@@ -85,7 +85,7 @@ function shown_name(n: i32): string {
   if nm == "" {
     return n.to_string();
   }
-  return nm;
+  nm
 }
 
 function pad_name(s: string, w: i32): string {
@@ -93,7 +93,7 @@ function pad_name(s: string, w: i32): string {
   while out.len() < w {
     out += " ";
   }
-  return out;
+  out
 }
 
 function num2(n: i32): string {
@@ -101,7 +101,7 @@ function num2(n: i32): string {
   if s.len() < 2 {
     return " " + s;
   }
-  return s;
+  s
 }
 
 function table_row(n: i32, nm: string, width: i32): string {
@@ -110,7 +110,7 @@ function table_row(n: i32, nm: string, width: i32): string {
     nm = "SIG" + n.to_string();
     description = "Unknown signal " + n.to_string();
   }
-  return num2(n) + " " + pad_name(nm, width) + " " + description + "\n";
+  num2(n) + " " + pad_name(nm, width) + " " + description + "\n"
 }
 
 function run_list(args: string[], table: bool): i32 {
@@ -140,7 +140,7 @@ function run_list(args: string[], table: bool): i32 {
     }
   }
   out.close_stdout();
-  return status;
+  status
 }
 
 function run_send(sig: i32, pids: string[]): i32 {
@@ -165,7 +165,7 @@ function run_send(sig: i32, pids: string[]): i32 {
   if bad {
     return 1;
   }
-  return 0;
+  0
 }
 
 pub function main(): i32 {
@@ -287,5 +287,5 @@ pub function main(): i32 {
   if sig < 0 {
     sig = signals.number("TERM");
   }
-  return run_send(sig, rest);
+  run_send(sig, rest)
 }

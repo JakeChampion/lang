@@ -3,9 +3,9 @@ import "std/test";
 
 function known(): test.TestOutcome {
   let input: u8[] = [99, 1, 35, 69, 103, 137, 171, 205, 239, 98];
-  return test.assert_true(match sample_bytes.read_word(input, 1, 8, sample_bytes.Big) { Ok(v) => v == 81985529216486895u64, Err(_) => false }
+  test.assert_true(match sample_bytes.read_word(input, 1, 8, sample_bytes.Big) { Ok(v) => v == 81985529216486895u64, Err(_) => false }
     && match sample_bytes.read_word(input, 1, 8, sample_bytes.Little) { Ok(v) => v == 17279655951921914625u64, Err(_) => false }
-    && match sample_bytes.read_word(input[2:6], 0, 3, sample_bytes.Big) { Ok(v) => v == 2311527u64, Err(_) => false });
+    && match sample_bytes.read_word(input[2:6], 0, 3, sample_bytes.Big) { Ok(v) => v == 2311527u64, Err(_) => false })
 }
 
 function every_width(): test.TestOutcome {
@@ -26,7 +26,7 @@ function every_width(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounds(): test.TestOutcome {
@@ -60,7 +60,7 @@ function bounds(): test.TestOutcome {
     }
   }
   let empty: u8[] = [];
-  return test.assert_true(match sample_bytes.read_word(empty, 0, 1, sample_bytes.Big) { Err(sample_bytes.Bounds) => true, _ => false });
+  test.assert_true(match sample_bytes.read_word(empty, 0, 1, sample_bytes.Big) { Err(sample_bytes.Bounds) => true, _ => false })
 }
 
 function values(): test.TestOutcome {
@@ -76,7 +76,7 @@ function values(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 struct Pattern { width: i32, bits: u64 }
@@ -101,7 +101,7 @@ function raw_patterns(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -111,5 +111,5 @@ function main(): i32 {
   runner = runner.it("invalid widths and overflow-safe offsets", bounds);
   runner = runner.it("integer values fit the selected word", values);
   runner = runner.it("raw floating-point patterns remain unchanged", raw_patterns);
-  return runner.finish();
+  runner.finish()
 }

@@ -6,11 +6,11 @@ import "./chart";
 import "./session";
 
 function ink(): i32 {
-  return draw.rgb(0x33, 0x66, 0x99);
+  draw.rgb(0x33, 0x66, 0x99)
 }
 
 function paper(): i32 {
-  return draw.rgb(0xff, 0xff, 0xff);
+  draw.rgb(0xff, 0xff, 0xff)
 }
 
 // A log with one row for each second, with the heart rates `rates`. A rate
@@ -21,14 +21,14 @@ function log_of(rates: i32[]): session.Log {
     let rate: Option[u8] = if rates[k] == 0 { None } else { Some(rates[k] as u8) };
     l = session.add(l, session.Sample { ...session.sample(k as i64 * 1000), heart_rate: rate });
   }
-  return l;
+  l
 }
 
 function bar_text(p: chart.Plot, k: i32, h: i32, thick: i32): string {
-  return match chart.bar(p, k, h, thick) {
+  match chart.bar(p, k, h, thick) {
     Some((top, tall)) => top.to_string() + "+" + tall.to_string(),
     None => "none",
-  };
+  }
 }
 
 function bars(p: chart.Plot, h: i32, thick: i32): string {
@@ -36,7 +36,7 @@ function bars(p: chart.Plot, h: i32, thick: i32): string {
   for k in 0..p.columns.len() {
     out = out.append(bar_text(p, k, h, thick));
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_a_log_with_no_value(): test.TestOutcome {
@@ -46,7 +46,7 @@ function test_a_log_with_no_value(): test.TestOutcome {
   if chart.plot(log_of([120, 130]), session.Cadence, 4).is_some() {
     return test.fail("a channel with no value has a chart");
   }
-  return test.assert_eq(chart.plot(log_of([0, 0, 0]), session.HeartRate, 4).is_none(), true);
+  test.assert_eq(chart.plot(log_of([0, 0, 0]), session.HeartRate, 4).is_none(), true)
 }
 
 function test_the_scale(): test.TestOutcome {
@@ -57,7 +57,7 @@ function test_the_scale(): test.TestOutcome {
   for c in p.columns {
     counts = counts.append(c.count.to_string());
   }
-  return test.assert_eq(p.low.to_string() + " " + p.high.to_string() + " " + counts.join(","), "90 150 2,1,2,0");
+  test.assert_eq(p.low.to_string() + " " + p.high.to_string() + " " + counts.join(","), "90 150 2,1,2,0")
 }
 
 // The box is 62 pixels high, and a bar is 2 pixels high at least, so 60
@@ -67,7 +67,7 @@ function test_the_place_of_each_bar(): test.TestOutcome {
   let Some(p) = chart.plot(log_of([100, 110, 0, 150, 90, 120, 0, 0]), session.HeartRate, 4) else {
     return test.fail("the log has no chart");
   };
-  return test.assert_eq(bars(p, 62, 2), "40+12 0+42 0+62 none");
+  test.assert_eq(bars(p, 62, 2), "40+12 0+42 0+62 none")
 }
 
 function test_a_flat_chart(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_a_flat_chart(): test.TestOutcome {
     return test.fail("the log has no chart");
   };
   // A box that is smaller than a bar gives the bar at the top.
-  return test.assert_eq(bars(p, 62, 2) + "|" + bars(p, 1, 2) + "|" + chart.thickness(62).to_string() + " " + chart.thickness(8).to_string(), "30+2 30+2|0+2 0+2|3 2");
+  test.assert_eq(bars(p, 62, 2) + "|" + bars(p, 1, 2) + "|" + chart.thickness(62).to_string() + " " + chart.thickness(8).to_string(), "30+2 30+2|0+2 0+2|3 2")
 }
 
 // A column after a column with no value starts a new line.
@@ -83,7 +83,7 @@ function test_a_gap(): test.TestOutcome {
   let Some(p) = chart.plot(log_of([150, 0, 90, 150]), session.HeartRate, 4) else {
     return test.fail("the log has no chart");
   };
-  return test.assert_eq(bars(p, 62, 2), "0+2 none 60+2 0+62");
+  test.assert_eq(bars(p, 62, 2), "0+2 none 60+2 0+62")
 }
 
 // One row is one column, however many columns the chart has.
@@ -91,7 +91,7 @@ function test_one_row(): test.TestOutcome {
   let Some(p) = chart.plot(log_of([120]), session.HeartRate, 3) else {
     return test.fail("the log has no chart");
   };
-  return test.assert_eq(bars(p, 10, 2), "4+2 none none");
+  test.assert_eq(bars(p, 10, 2), "4+2 none none")
 }
 
 // The pixels of the row `y` of the frame: `#` for the ink, and `.` for
@@ -101,7 +101,7 @@ function line(f: draw.Frame, y: i32, w: i32): string {
   for x in 0..w {
     out += if f.pixel(x, y) == ink() { "#" } else { "." };
   }
-  return out;
+  out
 }
 
 function test_the_pixels(): test.TestOutcome {
@@ -126,7 +126,7 @@ function test_the_pixels(): test.TestOutcome {
     "..........####......",
     "....................",
   ];
-  return test.assert_eq(rows.join("|"), want.join("|"));
+  test.assert_eq(rows.join("|"), want.join("|"))
 }
 
 function main(): i32 {
@@ -138,5 +138,5 @@ function main(): i32 {
   r = r.it("a column with no value makes a gap in the line", test_a_gap);
   r = r.it("one row is one column", test_one_row);
   r = r.it("the chart draws its bars in the box", test_the_pixels);
-  return r.finish();
+  r.finish()
 }

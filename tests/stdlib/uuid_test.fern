@@ -2,41 +2,41 @@ import "std/test";
 import "std/uuid" as uuid;
 
 function test_v4_len(): test.TestOutcome {
-  return test.assert_eq(uuid.v4().len(), 36);
+  test.assert_eq(uuid.v4().len(), 36)
 }
 
 function test_v4_is_valid(): test.TestOutcome {
-  return test.assert_true(uuid.is_valid(uuid.v4()));
+  test.assert_true(uuid.is_valid(uuid.v4()))
 }
 
 function test_v4_hyphens(): test.TestOutcome {
   let u = uuid.v4();
-  return test.assert_true(u[8] == 45 && u[13] == 45 && u[18] == 45 && u[23] == 45);
+  test.assert_true(u[8] == 45 && u[13] == 45 && u[18] == 45 && u[23] == 45)
 }
 
 function test_v4_version(): test.TestOutcome {
-  return test.assert_eq(uuid.v4()[14] as i32, 52);
+  test.assert_eq(uuid.v4()[14] as i32, 52)
 }
 
 function test_v4_variant(): test.TestOutcome {
   let c = uuid.v4()[19] as i32;
-  return test.assert_true(c == 56 || c == 57 || c == 97 || c == 98);
+  test.assert_true(c == 56 || c == 57 || c == 97 || c == 98)
 }
 
 function test_v4_distinct(): test.TestOutcome {
-  return test.assert_true(uuid.v4() != uuid.v4());
+  test.assert_true(uuid.v4() != uuid.v4())
 }
 
 function test_v7_len(): test.TestOutcome {
-  return test.assert_eq(uuid.v7().len(), 36);
+  test.assert_eq(uuid.v7().len(), 36)
 }
 
 function test_v7_is_valid(): test.TestOutcome {
-  return test.assert_true(uuid.is_valid(uuid.v7()));
+  test.assert_true(uuid.is_valid(uuid.v7()))
 }
 
 function test_v7_version(): test.TestOutcome {
-  return test.assert_eq(uuid.v7()[14] as i32, 55);
+  test.assert_eq(uuid.v7()[14] as i32, 55)
 }
 
 function test_nil(): test.TestOutcome {
@@ -46,7 +46,7 @@ function test_nil(): test.TestOutcome {
   if !uuid.is_nil(uuid.NIL) {
     return test.fail("is_nil on nil");
   }
-  return test.assert_false(uuid.is_nil(uuid.v4()));
+  test.assert_false(uuid.is_nil(uuid.v4()))
 }
 
 function test_version_extract(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_version_extract(): test.TestOutcome {
   if !has_version(uuid.v7(), 7) {
     return test.fail("v7");
   }
-  return test.assert_true(has_version(uuid.NIL, 0));
+  test.assert_true(has_version(uuid.NIL, 0))
 }
 
 function test_version_malformed(): test.TestOutcome {
@@ -66,14 +66,14 @@ function test_version_malformed(): test.TestOutcome {
   if let Ok(_) = uuid.version("f47ac10b58cc4372a5670e02b2c3d479") {
     return test.fail("no hyphens");
   }
-  return test.assert_true(!has_version("", 0));
+  test.assert_true(!has_version("", 0))
 }
 
 function has_version(s: string, want: i32): bool {
   if let Ok(v) = uuid.version(s) {
     return v == want;
   }
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -90,5 +90,5 @@ function main(): i32 {
   r = r.it("nil + is_nil", test_nil);
   r = r.it("version extract", test_version_extract);
   r = r.it("version malformed", test_version_malformed);
-  return r.finish();
+  r.finish()
 }

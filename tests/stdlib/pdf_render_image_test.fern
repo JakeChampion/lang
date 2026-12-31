@@ -23,7 +23,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The text of a PDF file with one page as the objects 1 to 4, and the
@@ -37,7 +37,7 @@ function file_of(page: string, resources: string, content: string, extra: string
   for k in 0..extra.len() {
     out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
   }
-  return out + "trailer\n<< /Root 1 0 R >>\n";
+  out + "trailer\n<< /Root 1 0 R >>\n"
 }
 
 // The picture of the first page of the file `file`, or `None` for a file
@@ -52,7 +52,7 @@ function drawn(file: string, limit: i32): Option[render.Picture] {
   if let Ok(picture) = render.page(d, p, 1.0) {
     return Some(picture);
   }
-  return None;
+  None
 }
 
 // The largest difference of a level of `p` from the levels `want`, and the
@@ -64,7 +64,7 @@ function error_of(p: render.Picture, want: [u8]): (i32, i32) {
     most = most.max(d);
     sum += d;
   }
-  return (most, sum);
+  (most, sum)
 }
 
 // The pages of the vectors are near the pictures of PDFium.
@@ -84,7 +84,7 @@ function test_vectors(): test.TestOutcome {
       return test.fail(c.name + ": a level is " + most.to_string() + " away, and the sum is " + sum.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The page `p` with a smaller crop box, and the rectangle of that box in
@@ -99,7 +99,7 @@ function cropped(p: read.Page, scale: f64): Option[(read.Page, render.Section)] 
   let (x0, y0) = m.apply(small.left, small.bottom);
   let (x1, y1) = m.apply(small.right, small.top);
   let at = render.Section { left: x0.min(x1).round() as i32, top: y0.min(y1).round() as i32, width: (x0 - x1).abs().round() as i32, height: (y0 - y1).abs().round() as i32 };
-  return Some((read.Page { ...p, crop: small }, at));
+  Some((read.Page { ...p, crop: small }, at))
 }
 
 // The count of the bytes of a section of the first page of the file
@@ -131,7 +131,7 @@ function crop_errors(file: string, scale: f64): i32 {
       wrong += 1;
     }
   }
-  return wrong;
+  wrong
 }
 
 // A section of a page of the vectors has the pixels of the picture of the
@@ -146,7 +146,7 @@ function test_vector_sections(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 const BOX: string = "/MediaBox [0 0 8 8]";
@@ -156,7 +156,7 @@ const IM1: string = "/XObject << /Im1 5 0 R >>";
 // The object of an image with the keys `keys`, whose bytes are the
 // hexadecimal digits `digits`.
 function image(keys: string, digits: string): string {
-  return "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream";
+  "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"
 }
 
 // The red, the green and the blue of the pixels `places` of a page of 8
@@ -171,7 +171,7 @@ function pixels(content: string, extra: string[], places: [i32]): string {
     let at = 4 * (places[2 * k + 1] * p.width + places[2 * k]);
     out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
   }
-  return out.join(", ");
+  out.join(", ")
 }
 
 // An image of the whole page.
@@ -182,10 +182,10 @@ const WHOLE: string = "q 8 0 0 8 0 0 cm /Im1 Do Q";
 function test_cmyk(): test.TestOutcome {
   let inks = image("/Width 4 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK", "00000000 FF000000 00FF0040 000000FF");
   let reversed = image("/Width 4 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", "FFFFFFFF 00FFFFFF FF00FFBF FFFFFF00");
-  return all_of([
+  all_of([
     test.assert_eq(pixels(WHOLE, [inks], [0, 0, 2, 0, 4, 0, 6, 0]), "255 255 255, 0 255 255, 191 0 191, 0 0 0"),
     test.assert_eq(pixels(WHOLE, [reversed], [0, 0, 2, 0, 4, 0, 6, 0]), "255 255 255, 0 255 255, 191 0 191, 0 0 0"),
-  ]);
+  ])
 }
 
 // An image with more samples than pixels gives each pixel the mean of its
@@ -200,19 +200,19 @@ function test_smaller(): test.TestOutcome {
   // A sample with no alpha has no part of the mean.
   let masked = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray /Mask [0 0]", "00 C8 C8 C8");
   let small = "q 2 0 0 2 0 0 cm /Im1 Do Q";
-  return all_of([
+  all_of([
     test.assert_eq(pixels(small, [four], [0, 6, 1, 6, 0, 7, 1, 7]), "96 96 96, 255 255 255, 16 16 16, 12 12 12"),
     test.assert_eq(pixels("q 2 0 0 1 0 0 cm /Im1 Do Q", [eight], [0, 7, 1, 7]), "56 56 56, 128 128 128"),
     test.assert_eq(pixels(small, [three], [0, 6, 1, 6, 0, 7, 1, 7]), "64 64 64, 128 128 128, 128 128 128, 192 192 192"),
     // Three of the four samples paint, so the pixel has 3/4 of their
     // colour on the white page.
     test.assert_eq(pixels("q 1 0 0 1 0 0 cm /Im1 Do Q", [masked], [0, 7]), "214 214 214"),
-  ]);
+  ])
 }
 
 // The level of the byte `part` of the sample (x, y) of a pattern image.
 function level(x: i32, y: i32, part: i32): i32 {
-  return ((x + 31 * part) * 7 + y * 13 + x * y % 5 * 11) % 256;
+  ((x + 31 * part) * 7 + y * 13 + x * y % 5 * 11) % 256
 }
 
 // A pattern image of `width` by `height` samples of `parts` bytes, with
@@ -231,13 +231,13 @@ function pattern(width: i32, height: i32, parts: i32, more: string): string {
     rows = rows.append(row);
   }
   let space = if parts == 1 { "/DeviceGray" } else { "/DeviceRGB" };
-  return image(f"/Width {width} /Height {height} /BitsPerComponent 8 /ColorSpace {space} {more}", rows.join(""));
+  image(f"/Width {width} /Height {height} /BitsPerComponent 8 /ColorSpace {space} {more}", rows.join(""))
 }
 
 // The picture of a page of `across` by `down` pixels with the objects
 // `extra`, the first of which is an image of the whole page.
 function shrunk_page(across: i32, down: i32, extra: string[]): Option[render.Picture] {
-  return drawn(file_of(f"/MediaBox [0 0 {across} {down}]", IM1, f"q {across} 0 0 {down} 0 0 cm /Im1 Do Q", extra), read.LIMIT);
+  drawn(file_of(f"/MediaBox [0 0 {across} {down}]", IM1, f"q {across} 0 0 {down} 0 0 cm /Im1 Do Q", extra), read.LIMIT)
 }
 
 // The count of the bytes of colour that are not the mean of their block.
@@ -263,7 +263,7 @@ function wrong(k: i32, parts: i32, across: i32, down: i32): i32 {
       }
     }
   }
-  return bad;
+  bad
 }
 
 // The count of the pixels that do not have the colour of an RGB image of
@@ -280,7 +280,7 @@ function off_colour(width: i32, height: i32, across: i32, down: i32): i32 {
       bad += 1;
     }
   }
-  return bad;
+  bad
 }
 
 // A number for the bytes of the picture of a page of `across` by `down`
@@ -293,7 +293,7 @@ function number_of(across: i32, down: i32, extra: string[]): i64 {
   for b in p.rgba {
     hash = (hash * 31i64 + b as i64) % 1000000007i64;
   }
-  return hash;
+  hash
 }
 
 // An image with many samples for each pixel has the mean of each block of
@@ -301,7 +301,7 @@ function number_of(across: i32, down: i32, extra: string[]): i64 {
 // has a second way for a gray image with a block that is a power of two.
 function test_blocks(): test.TestOutcome {
   let masked = [pattern(160, 48, 3, "/SMask 6 0 R"), pattern(160, 48, 1, "")];
-  return all_of([
+  all_of([
     // Blocks of 2, 4, 8 and 16 samples: the sum of a block has 16 bits.
     test.assert_eq(wrong(2, 1, 40, 12), 0),
     test.assert_eq(wrong(4, 1, 40, 12), 0),
@@ -326,13 +326,13 @@ function test_blocks(): test.TestOutcome {
     test.assert_eq(number_of(16, 11, [pattern(67, 45, 1, "")]), 351350018i64),
     // An image with a mask: the mask has blocks too.
     test.assert_eq(number_of(40, 12, masked), 496663661i64),
-  ]);
+  ])
 }
 
 // The sample of a pattern image for the place `at` of a pixel, where the
 // image has `step` samples for each pixel and `count` samples in all.
 function place(step: f64, at: f64, count: i32): i32 {
-  return ((step * at) as i32).min(count - 1);
+  ((step * at) as i32).min(count - 1)
 }
 
 // The level of the byte `part` of the pixel (x, y) of a picture of
@@ -344,7 +344,7 @@ function shown(width: i32, height: i32, across: i32, down: i32, x: i32, y: i32, 
   let half = if width > across || height > down { 0.25 } else { 0.0 };
   let (left, right) = (place(sx, x as f64 + 0.5 - half, width), place(sx, x as f64 + 0.5 + half, width));
   let (above, below) = (place(sy, y as f64 + 0.5 - half, height), place(sy, y as f64 + 0.5 + half, height));
-  return (level(left, above, part) + level(right, above, part) + level(left, below, part) + level(right, below, part) + 2) / 4;
+  (level(left, above, part) + level(right, above, part) + level(left, below, part) + level(right, below, part) + 2) / 4
 }
 
 // The count of the bytes of colour that are not the colour of a pattern
@@ -364,7 +364,7 @@ function amiss(p: render.Picture, width: i32, height: i32, parts: i32, first: i3
       }
     }
   }
-  return bad;
+  bad
 }
 
 // `amiss` for a pattern image as the whole page of `across` by `down`
@@ -373,7 +373,7 @@ function whole_amiss(width: i32, height: i32, parts: i32, across: i32, down: i32
   let Some(p) = shrunk_page(across, down, [pattern(width, height, parts, "")]) else {
     return -1;
   };
-  return amiss(p, width, height, parts, 0, across);
+  amiss(p, width, height, parts, 0, across)
 }
 
 // The gray levels of the pixels `columns` of the first row of a page of
@@ -387,7 +387,7 @@ function row_of(content: string, columns: [i32]): string {
   for x in columns {
     out = out.append(p.rgba[4 * x].to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // An image with no alpha paints 16 pixels of a row in one step when the
@@ -398,7 +398,7 @@ function test_rows(): test.TestOutcome {
   let Some(p) = drawn(file_of("/MediaBox [0 0 40 2]", IM1, clipped, [pattern(60, 3, 3, "")]), read.LIMIT) else {
     return test.fail("no picture");
   };
-  return all_of([
+  all_of([
     // A sample is many pixels.
     test.assert_eq(whole_amiss(4, 1, 1, 40, 2), 0),
     test.assert_eq(whole_amiss(7, 2, 3, 37, 3), 0),
@@ -421,7 +421,7 @@ function test_rows(): test.TestOutcome {
     test.assert_eq(row_of("q 0 0 8 2 re 40 0 20 2 re W n 60 0 0 2 0 0 cm /Im1 Do Q", [0, 7, 8, 20, 39, 40, 59]), "64 64 255 255 255 64 64"),
     // A paint with an alpha has a blend in each pixel.
     test.assert_eq(row_of("q /G1 gs 50 0 0 2 5 0 cm /Im1 Do Q", [4, 5, 20, 21, 54, 55]), "255 159 159 159 159 255"),
-  ]);
+  ])
 }
 
 // The level between the levels of the byte `part` of four samples of a
@@ -434,7 +434,7 @@ function among(width: i32, height: i32, u: f64, v: f64, part: i32): i32 {
   let (fx, fy) = (s - s.floor(), t - t.floor());
   let first = level(left, above, part) as f64 * (1.0 - fx) + level(right, above, part) as f64 * fx;
   let second = level(left, below, part) as f64 * (1.0 - fx) + level(right, below, part) as f64 * fx;
-  return (first * (1.0 - fy) + second * fy + 0.5) as i32;
+  (first * (1.0 - fy) + second * fy + 0.5) as i32
 }
 
 // The count of the bytes of colour of the picture `p` that are more than
@@ -454,7 +454,7 @@ function rough(p: render.Picture, width: i32, height: i32, parts: i32): i32 {
       }
     }
   }
-  return bad;
+  bad
 }
 
 // `rough` for a pattern image with `Interpolate` as the whole page of
@@ -463,7 +463,7 @@ function whole_rough(width: i32, height: i32, parts: i32, across: i32, down: i32
   let Some(p) = shrunk_page(across, down, [pattern(width, height, parts, "/Interpolate true")]) else {
     return -1;
   };
-  return rough(p, width, height, parts);
+  rough(p, width, height, parts)
 }
 
 // The red, the green and the blue of the pixels `places` of a page of 10
@@ -477,7 +477,7 @@ function ten(content: string, extra: string[], places: [i32]): string {
     let at = 4 * (places[2 * k + 1] * p.width + places[2 * k]);
     out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
   }
-  return out.join(", ");
+  out.join(", ")
 }
 
 // An image with `Interpolate` and with fewer samples than pixels has a
@@ -498,7 +498,7 @@ function test_between(): test.TestOutcome {
   let column = [0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 9];
   let steps = "0 0 0, 0 0 0, 51 51 51, 102 102 102, 152 152 152, 203 203 203, 255 255 255, 255 255 255";
   let fades = "255 255 255, 255 255 255, 204 204 204, 153 153 153, 103 103 103, 52 52 52, 0 0 0, 0 0 0";
-  return all_of([
+  all_of([
     // The middles of the two samples are at 2.5 and at 7.5 of 10 pixels.
     test.assert_eq(ten(whole, [across], row), steps),
     test.assert_eq(ten(whole, [down], column), steps),
@@ -522,7 +522,7 @@ function test_between(): test.TestOutcome {
     // An image with a pixel for each sample, and one with more samples.
     test.assert_eq(whole_rough(16, 2, 3, 16, 2), 0),
     test.assert_eq(number_of(40, 12, [pattern(163, 47, 1, "/Interpolate true")]), 824014137i64),
-  ]);
+  ])
 }
 
 // The content `content`, then a fill of the page. The result is true when
@@ -531,12 +531,12 @@ function reaches(content: string, extra: string[], limit: i32): bool {
   let Some(p) = drawn(file_of(BOX, IM1, content + " 0 0 1 rg 0 0 8 8 re f", extra), limit) else {
     return false;
   };
-  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+  p.rgba[0] == 0u8 && p.rgba[2] == 255u8
 }
 
 // A gray image of `width` by `height` samples of one bit, with no data.
 function strip(width: i32, height: i32, keys: string): string {
-  return image("/Width " + width.to_string() + " /Height " + height.to_string() + " /BitsPerComponent 1 /ColorSpace /DeviceGray " + keys, "00");
+  image("/Width " + width.to_string() + " /Height " + height.to_string() + " /BitsPerComponent 1 /ColorSpace /DeviceGray " + keys, "00")
 }
 
 // An image uses 1 of the budget for each sample, and the cost of its
@@ -545,7 +545,7 @@ function test_budget(): test.TestOutcome {
   let large = image("/Width 200 /Height 200 /BitsPerComponent 1 /ColorSpace /DeviceGray", "80".repeat(5000));
   let huge = image("/Width 8000 /Height 8000 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00");
   let most = image("/Width 60000 /Height 60000 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00");
-  return all_of([
+  all_of([
     // The image has 40000 samples, and its stream has 10000 digits.
     test.assert_eq(reaches(WHOLE, [large], 100000), true),
     test.assert_eq(reaches(WHOLE, [large], 40000), false),
@@ -562,7 +562,7 @@ function test_budget(): test.TestOutcome {
     // The paint of an image uses 8 times the cost of its mask. The mask of
     // a page of 256 by 256 pixels has the cost 4097.
     test.assert_eq(paints(10, 390000).to_string() + " " + paints(10, 305000).to_string(), "true false"),
-  ]);
+  ])
 }
 
 // A page of 256 by 256 pixels with `count` paints of an image of 4
@@ -574,13 +574,13 @@ function paints(count: i32, limit: i32): bool {
   let Some(p) = drawn(file_of("/MediaBox [0 0 256 256]", IM1, content, [small]), limit) else {
     return false;
   };
-  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+  p.rgba[0] == 0u8 && p.rgba[2] == 255u8
 }
 
 // The object of a function of type 4 with two inputs and the program
 // `text`.
 function calculator(outputs: string, text: string): string {
-  return "<< /FunctionType 4 /Domain [0 1 0 1] /Range [" + outputs + "] /Length " + text.len().to_string() + " >>\nstream\n" + text + "\nendstream";
+  "<< /FunctionType 4 /Domain [0 1 0 1] /Range [" + outputs + "] /Length " + text.len().to_string() + " >>\nstream\n" + text + "\nendstream"
 }
 
 // An image in a space with inks and a CMYK second space has the colours
@@ -595,14 +595,14 @@ function test_inks(): test.TestOutcome {
   let square = image("/Width 20 /Height 20 /BitsPerComponent 8 /ColorSpace [/DeviceN [/First /Second] /DeviceRGB 6 0 R]", "80".repeat(800));
   let plain = image("/Width 20 /Height 20 /BitsPerComponent 8 /ColorSpace /DeviceRGB", "80".repeat(1200));
   let program = calculator("0 1 0 1 0 1", long + "0 }");
-  return all_of([
+  all_of([
     test.assert_eq(pixels(WHOLE, [inks, calculator("0 1 0 1 0 1 0 1", "{ 0 0 }")], [0, 0, 2, 0, 4, 0, 6, 0]), "0 255 255, 255 127 255, 0 0 255, 255 255 255"),
     test.assert_eq(pixels(WHOLE, [square, program], [4, 4]), "128 128 0"),
     // The image has 400 samples, and the function has 202 steps.
     test.assert_eq(reaches(WHOLE, [square, program], 200000), true),
     test.assert_eq(reaches(WHOLE, [square, program], 50000), false),
     test.assert_eq(reaches(WHOLE, [plain, program], 50000), true),
-  ]);
+  ])
 }
 
 // An image in a `Lab` space. With no `Decode` array, the least and the
@@ -634,13 +634,13 @@ function test_lab(): test.TestOutcome {
     (Some(p), Some(q)) => if hex.encode(p.rgba) == hex.encode(q.rgba) { "same" } else { hex.encode(p.rgba) + " and " + hex.encode(q.rgba) },
     (_, _) => "no picture",
   };
-  return all_of([
+  all_of([
     test.assert_eq(same, "same"),
     test.assert_eq(pixels(WHOLE, [plain], [1, 4, 6, 4]), "239 0 208, 151 198 137"),
     test.assert_eq(pixels(WHOLE, [decoded], [6, 4]), "44 64 39"),
     test.assert_eq(pixels(WHOLE, [small], [1, 4, 6, 4]), "250 0 211, 250 0 211"),
     test.assert_eq(pixels(WHOLE, [table], [1, 4, 6, 4]), "255 255 255, 251 0 0"),
-  ]);
+  ])
 }
 
 // An image that the module does not read paints nothing. Data that stops
@@ -648,7 +648,7 @@ function test_lab(): test.TestOutcome {
 function test_not_read(): test.TestOutcome {
   let gray = "/BitsPerComponent 8 /ColorSpace /DeviceGray";
   let none = "255 255 255";
-  return all_of([
+  all_of([
     test.assert_eq(pixels(WHOLE, [image("/Width 2 /Height 2 " + gray, "80")], [0, 0, 7, 0, 0, 7]), "128 128 128, 0 0 0, 0 0 0"),
     test.assert_eq(pixels(WHOLE, [image("/Width 0 /Height 2 " + gray, "80")], [0, 0]), none),
     test.assert_eq(pixels(WHOLE, [image("/Width 2 /Height -2 " + gray, "80")], [0, 0]), none),
@@ -668,7 +668,7 @@ function test_not_read(): test.TestOutcome {
     test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID EI Q", [], [0, 0]), "0 0 0"),
     test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID", [], [0, 0]), "0 0 0"),
     test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI", [], [0, 0]), none),
-  ]);
+  ])
 }
 
 // A JBIG2 page of 8 by 2 pixels as hexadecimal digits: each row has 3
@@ -686,14 +686,14 @@ function test_jbig2(): test.TestOutcome {
   let taller = object("/Width 8 /Height 4 /BitsPerComponent 1 /ColorSpace /DeviceGray", digits);
   // The data stop in the page information.
   let cut = object("/Width 8 /Height 2 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00000000 30 00 01 00000013 00000008>");
-  return all_of([
+  all_of([
     test.assert_eq(pixels(WHOLE, [gray], [0, 0, 2, 7, 3, 0, 7, 7]), "255 255 255, 255 255 255, 0 0 0, 0 0 0"),
     // A stencil paints the 0 bits, which are the black pixels of the page.
     test.assert_eq(pixels("1 0 0 rg " + WHOLE, [stencil], [0, 0, 3, 0, 7, 7]), "255 255 255, 255 0 0, 255 0 0"),
     // The rows that the page does not have are white.
     test.assert_eq(pixels(WHOLE, [taller], [7, 0, 7, 3, 7, 4, 7, 7]), "0 0 0, 0 0 0, 255 255 255, 255 255 255"),
     test.assert_eq(pixels(WHOLE, [cut], [0, 0, 7, 0]), "255 255 255, 255 255 255"),
-  ]);
+  ])
 }
 
 // The bytes of the profile `name` of the vectors of std/icc.
@@ -703,14 +703,14 @@ function profile_named(name: string): u8[] {
       return base64.decode(c.profile).unwrap_or([]);
     }
   }
-  return [];
+  []
 }
 
 // The object of a stream with the profile `name`, for a space with `n`
 // numbers.
 function profile_stream(name: string, n: i32): string {
   let digits = hex.encode(profile_named(name));
-  return "<< /N " + n.to_string() + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream";
+  "<< /N " + n.to_string() + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"
 }
 
 // The levels that std/icc gives for each colour of `levels` in the
@@ -728,7 +728,7 @@ function in_profile(name: string, levels: [u8]): u8[] {
     let (r, g, b) = p.srgb(n);
     out = out.append(r as u8).append(g as u8).append(b as u8);
   }
-  return out;
+  out
 }
 
 // The levels that the table of the profile `name` gives for the colours
@@ -737,7 +737,7 @@ function in_table(name: string, levels: [u8]): u8[] {
   let Ok(p) = icc.parse(profile_named(name)) else {
     return [];
   };
-  return p.table().rgb(levels, levels.len() / p.channels);
+  p.table().rgb(levels, levels.len() / p.channels)
 }
 
 // The levels `levels` as the text of pixels, three levels for each.
@@ -746,7 +746,7 @@ function listed(levels: [u8]): string {
   for i in 0..levels.len() / 3 {
     out = out.append(f"{levels[3 * i]} {levels[3 * i + 1]} {levels[3 * i + 2]}");
   }
-  return out.join(", ");
+  out.join(", ")
 }
 
 // An image in a calibrated space, or in the space of an ICC profile, has
@@ -762,7 +762,7 @@ function test_profiles(): test.TestOutcome {
   let Ok(colour) = jpeg.decode_pixels(image_vectors.jpeg_base444(), 256i64) else {
     return test.fail("the colour file");
   };
-  return all_of([
+  all_of([
     test.assert_eq(want, "219 94 31, 27 104 211"),
     test.assert_eq(shown(size + "8" + space, "CC6633 3366CC", p3, 3), want),
     test.assert_eq(shown(size + "8 /Decode [1 0 1 0 1 0]" + space, "3399CC CC9933", p3, 3), want),
@@ -781,14 +781,14 @@ function test_profiles(): test.TestOutcome {
     test.assert_eq(shown(size + "8 /ColorSpace [/CalGray << " + cal + " /Gamma 3 >>]", "80 FF", p3, 3), "100 100 100, 255 255 255"),
     // The levels of a JPEG file are colours of the profile.
     test.assert_eq(jpeg_drawn(image_vectors.jpeg_base444(), "[/ICCBased 6 0 R]", [profile_stream(p3, 3)], in_table(p3, colour.bytes), 3), ""),
-  ]);
+  ])
 }
 
 // The object of an image with the keys `keys`, whose bytes are the JPEG
 // file `file`.
 function jpeg_image(keys: string, file: [u8]): string {
   let digits = hex.encode(file);
-  return "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /DCTDecode] >>\nstream\n" + digits + ">\nendstream";
+  "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /DCTDecode] >>\nstream\n" + digits + ">\nendstream"
 }
 
 // Paints the JPEG file `file` of 16 by 16 pixels on a page of 16 by 16
@@ -796,7 +796,7 @@ function jpeg_image(keys: string, file: [u8]): string {
 // have the levels of `want`, or what is wrong. `want` has `parts` bytes
 // for each pixel, and a pixel with one byte is gray.
 function jpeg_page(file: [u8], space: string, want: [u8], parts: i32): string {
-  return jpeg_drawn(file, space, [], want, parts);
+  jpeg_drawn(file, space, [], want, parts)
 }
 
 // As `jpeg_page`, for a file with the objects `more` from object 6.
@@ -815,7 +815,7 @@ function jpeg_drawn(file: [u8], space: string, more: string[], want: [u8], parts
       }
     }
   }
-  return "";
+  ""
 }
 
 // A JPEG file gives its samples to an image whose colour space has a
@@ -851,7 +851,7 @@ function test_jpeg_spaces(): test.TestOutcome {
     jpeg_page(image_vectors.jpeg_base444(), "/DeviceRGB", colour.bytes, 3),
     jpeg_page(image_vectors.jpeg_base444(), "/DeviceGray", reds, 1),
   ];
-  return test.assert_eq(got.join("|") + f" {gray.channels} {colour.channels}", "||||| 1 3");
+  test.assert_eq(got.join("|") + f" {gray.channels} {colour.channels}", "||||| 1 3")
 }
 
 // The red, the green and the blue that the standard gives for the
@@ -866,7 +866,7 @@ function ink_colours(levels: [u8], reversed: bool): u8[] {
       out = out.append((255 - (ink + k).min(255)) as u8);
     }
   }
-  return out;
+  out
 }
 
 // A JPEG file with four components gives the levels of the four inks of
@@ -893,7 +893,7 @@ function test_jpeg_inks(): test.TestOutcome {
       wrong += f"{v.name}: {found}; ";
     }
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 // A JPEG image has the numbers of its `Decode` array, the mask of its
@@ -922,7 +922,7 @@ function test_jpeg_keys(): test.TestOutcome {
     jpeg_page(image_vectors.jpeg_gray(), "[/Indexed /DeviceGray 255 <" + table + ">]", dark, 1),
     jpeg_drawn(image_vectors.jpeg_base444(), "[/DeviceN [/First /Second /Third] /DeviceRGB 6 0 R]", [program], turned, 3),
   ];
-  return test.assert_eq(got.join("|"), "|||");
+  test.assert_eq(got.join("|"), "|||")
 }
 
 // A JPEG image uses the budget for the samples of its file. The keys of
@@ -934,7 +934,7 @@ function test_jpeg_budget(): test.TestOutcome {
   };
   let small = jpeg_image("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", file);
   // The file has 1048576 samples.
-  return test.assert_eq(f"{reaches(WHOLE, [small], 4000000)} {reaches(WHOLE, [small], 1000000)}", "true false");
+  test.assert_eq(f"{reaches(WHOLE, [small], 4000000)} {reaches(WHOLE, [small], 1000000)}", "true false")
 }
 
 // A file with an image and a soft mask gives a picture when each of its
@@ -956,7 +956,7 @@ function test_changed(): test.TestOutcome {
     }
     n += 3;
   }
-  return test.pass();
+  test.pass()
 }
 
 // A gray image of 2 by 2 samples, and an RGB image of 2 by 2 samples.
@@ -989,7 +989,7 @@ function twice(content: string, extra: string[], most: i64, limit: i32): string 
   for k in 0..first.rgba.len().min(second.rgba.len()) {
     same = same && first.rgba[k] == second.rgba[k];
   }
-  return f"{kept} {after.image_bytes()} {same}";
+  f"{kept} {after.image_bytes()} {same}"
 }
 
 // The count of the bytes of the images that the module keeps after a
@@ -1013,7 +1013,7 @@ function many(count: i32): string {
     return "no picture";
   };
   let small = known.image_bytes();
-  return f"{small} {known.with_image_limit(10i64).image_bytes()}";
+  f"{small} {known.with_image_limit(10i64).image_bytes()}"
 }
 
 // The module keeps the samples of the images that it read, and a second
@@ -1027,7 +1027,7 @@ function test_known(): test.TestOutcome {
   let two = "q 4 0 0 4 2 2 cm /Im2 Do Q ";
   let large = image("/Width 200 /Height 200 /BitsPerComponent 1 /ColorSpace /DeviceGray", "80".repeat(5000));
   let all = 67108864i64;
-  return all_of([
+  all_of([
     // The gray image has 4 bytes, and the RGB image has 12 bytes.
     test.assert_eq(twice(one + two, [gray, rgb], all, read.LIMIT), "16 16 true"),
     test.assert_eq(twice(one + one + one, [gray, rgb], all, read.LIMIT), "4 4 true"),
@@ -1050,7 +1050,7 @@ function test_known(): test.TestOutcome {
     // oldest images away.
     test.assert_eq(many(70), "64 10"),
     test.assert_eq(many(3), "3 3"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -1074,5 +1074,5 @@ function main(): i32 {
   r = r.it("the keys of a JPEG image", test_jpeg_keys);
   r = r.it("the budget of a JPEG image", test_jpeg_budget);
   r = r.it("a file with a changed byte", test_changed);
-  return r.finish();
+  r.finish()
 }

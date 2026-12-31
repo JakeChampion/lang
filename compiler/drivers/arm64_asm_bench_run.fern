@@ -84,5 +84,5 @@ function main(): i32 {
       print("eh " + de.to_string() + " " + deh[de].to_string());
     }
   }
-  return 0;
+  0
 }

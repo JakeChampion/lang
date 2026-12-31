@@ -7,11 +7,11 @@ struct Box[T] {
 }
 
 function wrap[T](x: T): Box[T] {
-  return Box { v: x };
+  Box { v: x }
 }
 
 function two[T](x: T, y: T): T {
-  return x;
+  x
 }
 
 function main(): i32 {
@@ -26,5 +26,5 @@ function main(): i32 {
   print(wrap(Some(5)).v.unwrap_or(2) + 5000000000);
   print(two([Some(6)], [Some(8)])[0].unwrap_or(2) + 5000000000);
   print(two((Some(7), 1), (None, 1)).0.unwrap_or(2) + 5000000000);
-  return 0;
+  0
 }

@@ -19,7 +19,7 @@ struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[
 pub struct Video { show: Cell[Show] }
 
 pub function new(): Video {
-  return Video { show: cell_new(Show { media: None, texture: gl.Texture { id: 0, width: 0, height: 0 }, target: None, matrix: [], held: false, full: false, ready: false }) };
+  Video { show: cell_new(Show { media: None, texture: gl.Texture { id: 0, width: 0, height: 0 }, target: None, matrix: [], held: false, full: false, ready: false }) }
 }
 
 // Starts to read the file or the HTTP address `uri`. The Prepared change
@@ -40,7 +40,7 @@ pub function open(ctx: usize, v: Video, uri: string): bool {
     close(ctx, v);
     return false;
   }
-  return true;
+  true
 }
 
 // Stops the player and frees it. The texture stays for the next video.
@@ -63,21 +63,21 @@ pub function start(ctx: usize, v: Video): bool {
     v.show.set(Show { ...s, ready: true });
     return player.start(ctx, media);
   }
-  return false;
+  false
 }
 
 pub function pause(ctx: usize, v: Video): bool {
   if let Some(media) = v.show.get().media {
     return player.pause(ctx, media);
   }
-  return false;
+  false
 }
 
 pub function seek(ctx: usize, v: Video, ms: i64): bool {
   if let Some(media) = v.show.get().media {
     return player.seek(ctx, media, ms.max(0i64), player.Sync);
   }
-  return false;
+  false
 }
 
 // Gives the video the whole window, or its place on the page.
@@ -94,7 +94,7 @@ pub function status(ctx: usize, v: Video): (i64, i64, bool) {
   if let Some(media) = s.media {
     return (player.position_ms(ctx, media), player.duration_ms(ctx, media), player.playing(ctx, media));
   }
-  return (0i64, 0i64, false);
+  (0i64, 0i64, false)
 }
 
 // The part of a window of `w` by `h` pixels that shows the video: the
@@ -102,7 +102,7 @@ pub function status(ctx: usize, v: Video): (i64, i64, bool) {
 // bottom.
 pub function stage(w: i32, h: i32, top: i32, bottom: i32): gl.Part {
   let high = (h - top - bottom).max(0);
-  return gl.Part { x: 0, y: top.min(h), w: w, h: high };
+  gl.Part { x: 0, y: top.min(h), w: w, h: high }
 }
 
 // The picture of the video for one frame of the app: the painter, and the
@@ -150,5 +150,5 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
   let off_top = if s.full { 0 } else { top };
   let off_bottom = if s.full { 0 } else { bottom };
   let draw = (c: gl.Canvas): () => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
-  return (q, Some(draw));
+  (q, Some(draw))
 }

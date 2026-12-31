@@ -79,7 +79,7 @@ pub struct Options { caseless: bool, multiline: bool, dotall: bool, extended: bo
 
 // The options with each one off, and the default match limit of PCRE2.
 pub function options(): Options {
-  return Options { caseless: false, multiline: false, dotall: false, extended: false, utf: false, crlf: false, match_limit: MATCH_LIMIT };
+  Options { caseless: false, multiline: false, dotall: false, extended: false, utf: false, crlf: false, match_limit: MATCH_LIMIT }
 }
 
 // The error of a pattern: the offset where PCRE2 finds it, the number of
@@ -87,11 +87,11 @@ pub function options(): Options {
 pub struct CompileError { offset: i32, code: i32, message: string }
 
 pub function (e: CompileError) to_string(): string {
-  return "PCRE2: error compiling pattern at offset " + e.offset.to_string() + ": " + e.message;
+  "PCRE2: error compiling pattern at offset " + e.offset.to_string() + ": " + e.message
 }
 
 pub function (e: CompileError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 impl error.Error for CompileError {}
@@ -109,11 +109,11 @@ pub function (e: MatchError) to_string(): string {
     DepthLimit => "matching depth limit exceeded",
     HeapLimit => "heap limit exceeded",
   };
-  return "PCRE2: error matching: " + text;
+  "PCRE2: error matching: " + text
 }
 
 pub function (e: MatchError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 impl error.Error for MatchError {}
@@ -124,7 +124,7 @@ pub struct Match { start: i32, end: i32 }
 
 // The version of PCRE2 whose syntax and matches the module follows.
 pub function version(): string {
-  return "10.42";
+  "10.42"
 }
 
 // A compiled pattern. `code` holds the program, three words for each
@@ -168,7 +168,7 @@ pub struct Pcre {
 
 // The number of the groups, without group 0.
 pub function (re: Pcre) group_count(): i32 {
-  return re.ngroups;
+  re.ngroups
 }
 
 // The number of the group of a name, or -1.
@@ -178,12 +178,12 @@ pub function (re: Pcre) group_index(name: string): i32 {
       return re.name_groups[k];
     }
   }
-  return -1;
+  -1
 }
 
 // The names of the groups, in the order of their numbers.
 pub function (re: Pcre) group_names(): string[] {
-  return re.names;
+  re.names
 }
 
 // A set of characters: the bits of the first 256 code points, and the
@@ -392,13 +392,13 @@ function __pc_fail(cx: PCtx, at: i32, code: i32): () {
 }
 
 function __pc_failed(cx: PCtx): bool {
-  return cx.err.get().is_some();
+  cx.err.get().is_some()
 }
 
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_message(code: i32): string {
-  return match code {
+  match code {
     101 => "\\ at end of pattern",
     102 => "\\c at end of pattern",
     103 => "unrecognized character follows \\",
@@ -456,7 +456,7 @@ function __pc_message(code: i32): string {
     193 => "\\N{U+dddd} is supported only in Unicode (UTF) mode",
     199 => "\\K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK)",
     _ => "internal error",
-  };
+  }
 }
 
 pub function compile(pattern: string, o: Options): Result[Pcre, CompileError] {
@@ -486,7 +486,7 @@ pub function compile(pattern: string, o: Options): Result[Pcre, CompileError] {
   if let Some(e) = cx.err.get() {
     return Err(e);
   }
-  return __pc_build(cx, r.node, s);
+  __pc_build(cx, r.node, s)
 }
 
 // The options at the start of a pattern, such as (*UTF) and
@@ -568,7 +568,7 @@ function __pc_start_options(p: string, o: Options): PStart {
       _ => PStart { ...s, at: at },
     };
   }
-  return s;
+  s
 }
 
 // Whether `word` is in `p` at `at`.
@@ -581,7 +581,7 @@ function __pc_at(p: string, at: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Whether `word` is in `p`.
@@ -593,7 +593,7 @@ function __pc_has(p: string, word: string): bool {
     }
     at = __memchr(p, word[0] as i32, at + 1);
   }
-  return false;
+  false
 }
 
 // The count of the capture groups of the pattern, for the rule that reads
@@ -621,7 +621,7 @@ function __pc_count_groups(p: string): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 // Alternatives up to a `)` or the end. An option set in one alternative
@@ -647,7 +647,7 @@ function __pc_alt(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
     pos += 1;
   }
   let node = if branches.len() == 1 { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
-  return PParse { node: node, pos: pos, f: f };
+  PParse { node: node, pos: pos, f: f }
 }
 
 // The items of one alternative, up to a `|`, a `)` or the end.
@@ -711,7 +711,7 @@ function __pc_seq(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
   if items.len() == 1 {
     return PParse { node: items[0], pos: pos, f: f };
   }
-  return PParse { node: NSeq(items), pos: pos, f: f };
+  PParse { node: NSeq(items), pos: pos, f: f }
 }
 
 // The literal characters of \Q...\E, from `at`.
@@ -727,7 +727,7 @@ function __pc_quoted(cx: PCtx, at: i32, f: i32): (PNode[], i32) {
     out = out.append(__pc_char_node(cx, cp, f));
     pos += n;
   }
-  return (out, pos);
+  (out, pos)
 }
 
 // Whether a group at `at`, after `(?`, only sets options: (?i) or (?i-s:...).
@@ -736,7 +736,7 @@ function __pc_is_flag_group(p: string, at: i32): bool {
   if c == 45 && at + 1 < p.len() && p[at + 1] >= 48u8 && p[at + 1] <= 57u8 {
     return false;
   }
-  return c == 94 || c == 45 || __memchr("imnsxJU", c, 0) >= 0;
+  c == 94 || c == 45 || __memchr("imnsxJU", c, 0) >= 0
 }
 
 // The options after the letters at `at`, and the offset after them.
@@ -794,7 +794,7 @@ function __pc_flags(cx: PCtx, at: i32, f0: i32): (i32, i32) {
     __pc_fail(cx, pos, 111);
     return (f, p.len());
   }
-  return (f, pos);
+  (f, pos)
 }
 
 // The node of a literal character under the options `f`.
@@ -803,7 +803,7 @@ function __pc_char_node(cx: PCtx, cp: i32, f: i32): PNode {
   if (f & F_I) == 0 || !__pc_has_case(cx, cp) {
     return NChar(cp);
   }
-  return NSet(__pc_add_set(cx, __pc_set_of(cx, [cp, cp], false, true)));
+  NSet(__pc_add_set(cx, __pc_set_of(cx, [cp, cp], false, true)))
 }
 
 // Records a literal CR or LF, after which a search does not skip from a CR
@@ -818,7 +818,7 @@ function __pc_has_case(cx: PCtx, cp: i32): bool {
   if cp < 128 || !cx.fold {
     return cp < 128 && ((cp | 32) >= 97 && (cp | 32) <= 122);
   }
-  return unicode.simple_fold(cp as char) as i32 != cp;
+  unicode.simple_fold(cp as char) as i32 != cp
 }
 
 // The character at `at` of the pattern, and its count of bytes.
@@ -827,7 +827,7 @@ function __pc_pat_char(cx: PCtx, at: i32): (i32, i32) {
   if !cx.utf || b < 128 {
     return (b, 1);
   }
-  return __pc_decode(cx.p, at);
+  __pc_decode(cx.p, at)
 }
 
 // One item: a character, a class, a group, an escape or an assertion.
@@ -863,7 +863,7 @@ function __pc_atom(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     return PParse { node: NEmpty, pos: at + 1, f: f };
   }
   let (cp, n) = __pc_pat_char(cx, at);
-  return PParse { node: __pc_char_node(cx, cp, f), pos: at + n, f: f };
+  PParse { node: __pc_char_node(cx, cp, f), pos: at + n, f: f }
 }
 
 // A quantifier {n}, {n,} or {n,m} at `at`: whether it is one, its bounds,
@@ -892,7 +892,7 @@ function __pc_brace(p: string, at: i32): PBrace {
   if j == i + 1 {
     return PBrace { ok: true, min: lo, max: -1, end: j + 1, big: big, order: true };
   }
-  return PBrace { ok: true, min: lo, max: hi, end: j + 1, big: big, order: hi >= lo || big >= 0 };
+  PBrace { ok: true, min: lo, max: hi, end: j + 1, big: big, order: hi >= lo || big >= 0 }
 }
 
 // The decimal number at `at`, the offset after it, and the offset after its
@@ -908,7 +908,7 @@ function __pc_number(p: string, at: i32): (i32, i32, i32) {
   if n > MAX_REPEAT {
     big = i;
   }
-  return (n, i, big);
+  (n, i, big)
 }
 
 // A quantifier after the item `a`, if one comes next.
@@ -969,7 +969,7 @@ function __pc_quant(cx: PCtx, a: PParse, f: i32): PParse {
   } else if again < p.len() && p[again] == 123u8 && __pc_brace(p, again).ok {
     __pc_fail(cx, __pc_brace(p, again).end - 1, 109);
   }
-  return PParse { node: node, pos: end, f: f };
+  PParse { node: node, pos: end, f: f }
 }
 
 // A repetition of an assertion is the assertion, or nothing when it can be
@@ -978,28 +978,28 @@ function __pc_repeat_node(x: PNode, min: i32, max: i32, kind: i32): PNode {
   if __pc_zero_width(x) {
     return if min == 0 { NRep(PRepData { node: x, min: 0, max: 1, kind: kind }) } else { x };
   }
-  return NRep(PRepData { node: x, min: min, max: max, kind: kind });
+  NRep(PRepData { node: x, min: min, max: max, kind: kind })
 }
 
 function __pc_zero_width(x: PNode): bool {
-  return match x {
+  match x {
     NLook(_) => true,
     NAssert(_) => true,
     NKeep => true,
     _ => false,
-  };
+  }
 }
 
 // Of the verbs, only (*ACCEPT) takes a quantifier.
 function __pc_repeatable(x: PNode): bool {
-  return match x {
+  match x {
     NAssert(k) => false,
     NKeep => false,
     NEmpty => false,
     NFail => false,
     NVerb(_) => false,
     _ => true,
-  };
+  }
 }
 
 // Each branch reads one form of the syntax of PCRE2, in the order that PCRE2 checks them.
@@ -1018,7 +1018,7 @@ function __pc_skip_space(p: string, at: i32): i32 {
       return i;
     }
   }
-  return i;
+  i
 }
 
 // A group at `at`, which holds `(`.
@@ -1080,7 +1080,7 @@ function __pc_group(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     return __pc_callout(cx, at, f);
   }
   __pc_fail(cx, at + 2, 111);
-  return PParse { node: NEmpty, pos: p.len(), f: f };
+  PParse { node: NEmpty, pos: p.len(), f: f }
 }
 
 // A call of a group at `at`, after `(?`: R, a number, +n, -n or &name.
@@ -1119,7 +1119,7 @@ function __pc_call(cx: PCtx, at: i32, f: i32): PParse {
     __pc_fail(cx, end, 115);
     return no;
   }
-  return PParse { node: NCall(PCallData { group: group, name: "", at: end }), pos: end + 1, f: f };
+  PParse { node: NCall(PCallData { group: group, name: "", at: end }), pos: end + 1, f: f }
 }
 
 // A verb such as (*COMMIT) or (*MARK:NAME), or an assertion such as
@@ -1188,7 +1188,7 @@ function __pc_verb(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     8 => NFail,
     _ => NVerb(PVerbData { kind: vkind, name: if vkind == V_MARK || vkind == V_SKIP_ARG { mark } else { -1 }, at: at }),
   };
-  return PParse { node: node, pos: pos + 1, f: f };
+  PParse { node: node, pos: pos + 1, f: f }
 }
 
 // The number of the name of a mark, the same for the same name.
@@ -1200,7 +1200,7 @@ function __pc_mark_name(cx: PCtx, name: string): i32 {
     }
   }
   cx.marks.set(ms.append(name));
-  return ms.len();
+  ms.len()
 }
 
 // (*ACCEPT), which closes each capture group that it is in, up to the
@@ -1214,7 +1214,7 @@ function __pc_accept(cx: PCtx): PNode {
     closes = closes.append(open[k]);
     k -= 2;
   }
-  return NAccept(PAcceptData { closes: closes, in_look: cx.looks.get() > 0 });
+  NAccept(PAcceptData { closes: closes, in_look: cx.looks.get() > 0 })
 }
 
 // An alphabetic group such as (*pla:...) or (*script_run:...).
@@ -1233,14 +1233,14 @@ function __pc_alpha(cx: PCtx, at: i32, name: string, i: i32, f: i32, depth: i32)
     let b = __pc_body(cx, i + 1, f, depth, -1);
     return PParse { ...b, node: NAtomic(PAtomicData { node: b.node }) };
   }
-  return __pc_look(cx, at, i + 1, f, depth, kind);
+  __pc_look(cx, at, i + 1, f, depth, kind)
 }
 
 // The kind of the group of an alphabetic assertion name, or -1.
 // One arm for each name of PCRE2.
 // fern-lint: allow cyclomatic-complexity
 function __pc_alpha_kind(name: string): i32 {
-  return match name {
+  match name {
     "pla" | "positive_lookahead" => LOOK_AHEAD,
     "nla" | "negative_lookahead" => LOOK_NOT_AHEAD,
     "plb" | "positive_lookbehind" => LOOK_BEHIND,
@@ -1251,7 +1251,7 @@ function __pc_alpha_kind(name: string): i32 {
     "sr" | "script_run" => SCRIPT_RUN,
     "asr" | "atomic_script_run" => ATOMIC_SCRIPT_RUN,
     _ => -1,
-  };
+  }
 }
 
 // A callout such as (?C1) or (?C"text") at `at`, which holds `(`. With no
@@ -1301,7 +1301,7 @@ function __pc_callout(cx: PCtx, at: i32, f: i32): PParse {
     __pc_fail(cx, i, 139);
     return no;
   }
-  return PParse { node: NEmpty, pos: i + 1, f: f };
+  PParse { node: NEmpty, pos: i + 1, f: f }
 }
 
 // The body of a group from `at` and its `)`. A group number of -1 does not
@@ -1323,7 +1323,7 @@ function __pc_body(cx: PCtx, at: i32, f: i32, depth: i32, idx: i32): PParse {
   if idx > 0 {
     cx.bodies.set(cx.bodies.get().append(PGroupData { idx: idx, node: r.node, script_run: false }));
   }
-  return PParse { node: NGroup(PGroupData { idx: idx, node: r.node, script_run: false }), pos: r.pos + 1, f: f };
+  PParse { node: NGroup(PGroupData { idx: idx, node: r.node, script_run: false }), pos: r.pos + 1, f: f }
 }
 
 // A group of (?|...), where each alternative numbers its groups from the
@@ -1353,7 +1353,7 @@ function __pc_reset(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
     __pc_fail(cx, pos, 114);
   }
   let node = if branches.len() == 1 { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
-  return PParse { node: NGroup(PGroupData { idx: -1, node: node, script_run: false }), pos: pos + 1, f: f0 };
+  PParse { node: NGroup(PGroupData { idx: -1, node: node, script_run: false }), pos: pos + 1, f: f0 }
 }
 
 // A look-around whose group starts at `at`, with its body at `body`.
@@ -1364,7 +1364,7 @@ function __pc_look(cx: PCtx, at: i32, body: i32, f: i32, depth: i32, kind: i32):
   let NGroup(g) = b.node else {
     return b;
   };
-  return PParse { ...b, node: NLook(PLookData { kind: kind, node: g.node, at: at }) };
+  PParse { ...b, node: NLook(PLookData { kind: kind, node: g.node, at: at }) }
 }
 
 // A new capture group, with a name or "".
@@ -1375,7 +1375,7 @@ function __pc_new_group(cx: PCtx, name: string): i32 {
     cx.names.set(cx.names.get().append(name));
     cx.name_groups.set(cx.name_groups.get().append(n));
   }
-  return n;
+  n
 }
 
 // The name of a group at `at`, which ends with `stop`: the name, and the
@@ -1402,11 +1402,11 @@ function __pc_name(cx: PCtx, at: i32, stop: i32): (string, i32) {
     __pc_fail(cx, i, 142);
     return ("", -1);
   }
-  return (slice_unchecked(p, at, i) + "", i);
+  (slice_unchecked(p, at, i) + "", i)
 }
 
 function __pc_name_byte(c: i32): bool {
-  return c >= 48 && c <= 57 || (c | 32) >= 97 && (c | 32) <= 122 || c == 95;
+  c >= 48 && c <= 57 || (c | 32) >= 97 && (c | 32) <= 122 || c == 95
 }
 
 // A named group (?<name>...) or (?'name'...), with the name at `at`.
@@ -1421,7 +1421,7 @@ function __pc_named(cx: PCtx, at: i32, f: i32, depth: i32, stop: i32): PParse {
       return PParse { node: NEmpty, pos: cx.p.len(), f: f };
     }
   }
-  return __pc_body(cx, end + 1, f, depth, __pc_new_group(cx, name));
+  __pc_body(cx, end + 1, f, depth, __pc_new_group(cx, name))
 }
 
 // (?P<name>...) and (?P=name), after `(?P`.
@@ -1447,7 +1447,7 @@ function __pc_python(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     return PParse { node: NBack(PBackData { group: -1, name: name, caseless: (f & F_I) != 0, at: at + 1 }), pos: end + 1, f: f };
   }
   __pc_fail(cx, if at < p.len() { at } else { p.len() }, if at < p.len() { 141 } else { 114 });
-  return PParse { node: NEmpty, pos: p.len(), f: f };
+  PParse { node: NEmpty, pos: p.len(), f: f }
 }
 
 // A conditional group, after `(?(`.
@@ -1466,7 +1466,7 @@ function __pc_cond_callout(cx: PCtx, at: i32, f: i32): i32 {
     __pc_fail(cx, c.pos, 128);
     return -1;
   }
-  return c.pos + 1;
+  c.pos + 1
 }
 
 function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
@@ -1516,7 +1516,7 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     yes = a.items[0];
     no = a.items[1];
   }
-  return PParse { node: NCond(PCondData { group: group, name: name, look: look, yes: yes, no: no, at: at, many: many }), pos: r.pos + 1, f: f };
+  PParse { node: NCond(PCondData { group: group, name: name, look: look, yes: yes, no: no, at: at, many: many }), pos: r.pos + 1, f: f }
 }
 
 // The reference of a condition at `at`: a number, <name>, 'name', R, Rn,
@@ -1573,7 +1573,7 @@ function __pc_cond_ref(cx: PCtx, at: i32): (i32, string, i32, i32) {
   if end < 0 {
     return (-1, "", -1, 0);
   }
-  return (-1, name, end + 1, at);
+  (-1, name, end + 1, at)
 }
 ```
 
@@ -1637,14 +1637,14 @@ function __pc_escape(cx: PCtx, at: i32, f: i32): PParse {
   if it.set >= 0 {
     return PParse { node: NSet(it.set), pos: it.end, f: f };
   }
-  return PParse { node: __pc_char_node(cx, it.cp, f), pos: it.end, f: f };
+  PParse { node: __pc_char_node(cx, it.cp, f), pos: it.end, f: f }
 }
 
 // Whether the digits after `\` at `at` are a back reference: a number below
 // 10, a number that starts with 8 or 9, or a number of a group before.
 function __pc_is_backref(cx: PCtx, at: i32): bool {
   let (n, end, big) = __pc_number(cx.p, at);
-  return n < 10 || cx.p[at] >= 56u8 || n <= cx.total;
+  n < 10 || cx.p[at] >= 56u8 || n <= cx.total
 }
 
 // A back reference at `at`: \1, \g1, \g{1}, \g{-1}, \g{name}, \k<name>,
@@ -1706,7 +1706,7 @@ function __pc_backref(cx: PCtx, at: i32, f: i32): PParse {
     return __pc_g_call(cx, i, f);
   }
   __pc_fail(cx, i, 157);
-  return no;
+  no
 }
 
 // \g<n>, \g'n', \g<+n>, \g<-n> or \g<name> at `at`, which holds the
@@ -1737,7 +1737,7 @@ function __pc_g_call(cx: PCtx, at: i32, f: i32): PParse {
   if nend < 0 {
     return no;
   }
-  return PParse { node: NCall(PCallData { group: -1, name: name, at: j }), pos: nend + 1, f: f };
+  PParse { node: NCall(PCallData { group: -1, name: name, at: j }), pos: nend + 1, f: f }
 }
 
 // \R: a newline sequence, \r\n first. After (*BSR_ANYCRLF), only CR and
@@ -1746,7 +1746,7 @@ function __pc_newline_seq(cx: PCtx): PNode {
   let rs = if cx.bsr_crlf { [10, 10, 13, 13] } else { [10, 13, 133, 133, 8232, 8233] };
   let vs = __pc_add_set(cx, __pc_set_of(cx, rs, false, false));
   let none: i32[] = [];
-  return NAtomic(PAtomicData { node: NAlt(PAltData { items: [NSeq([NChar(13), NChar(10)]), NSet(vs)], ends: none }) });
+  NAtomic(PAtomicData { node: NAlt(PAltData { items: [NSeq([NChar(13), NChar(10)]), NSet(vs)], ends: none }) })
 }
 
 // \X: a character that is not a mark, and the marks after it.
@@ -1754,7 +1754,7 @@ function __pc_grapheme(cx: PCtx): PNode {
   let marks = match unicode.property_ranges("M") { Some(rs) => rs, None => [] };
   let m = __pc_add_set(cx, __pc_set_of(cx, marks, false, false));
   let rest = NRep(PRepData { node: NSet(m), min: 0, max: -1, kind: 2 });
-  return NAtomic(PAtomicData { node: NSeq([NAny(true), rest]) });
+  NAtomic(PAtomicData { node: NSeq([NAny(true), rest]) })
 }
 
 // The result of an escape: a character, or a set, and the offset after it.
@@ -1833,14 +1833,14 @@ function __pc_escape_item(cx: PCtx, at: i32, f: i32, in_class: bool): PItem {
     return PItem { cp: 0, set: -1, end: next };
   }
   let (cp, n) = __pc_pat_char(cx, at + 1);
-  return PItem { cp: cp, set: -1, end: at + 1 + n };
+  PItem { cp: cp, set: -1, end: at + 1 + n }
 }
 
 // The letter of a class escape: \d, \D, \s, \S, \w, \W, \h, \H, \v and \V.
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_named_class(c: i32): string {
-  return match c {
+  match c {
     100 => "d",
     68 => "D",
     115 => "s",
@@ -1852,7 +1852,7 @@ function __pc_named_class(c: i32): string {
     118 => "v",
     86 => "V",
     _ => "",
-  };
+  }
 }
 
 // Up to `max` octal digits at `at`.
@@ -1863,7 +1863,7 @@ function __pc_octal(p: string, at: i32, max: i32): PItem {
     n = n * 8 + (p[i] as i32 - 48);
     i += 1;
   }
-  return PItem { cp: n, set: -1, end: i };
+  PItem { cp: n, set: -1, end: i }
 }
 
 // Up to two hex digits at `at`.
@@ -1874,7 +1874,7 @@ function __pc_hex2(p: string, at: i32): PItem {
     n = n * 16 + __pc_hex(p[i] as i32);
     i += 1;
   }
-  return PItem { cp: n, set: -1, end: i };
+  PItem { cp: n, set: -1, end: i }
 }
 
 function __pc_hex(c: i32): i32 {
@@ -1884,7 +1884,7 @@ function __pc_hex(c: i32): i32 {
   if (c | 32) >= 97 && (c | 32) <= 102 {
     return (c | 32) - 87;
   }
-  return -1;
+  -1
 }
 
 // \x{...} or \o{...} at `at`, in base `base`.
@@ -1925,7 +1925,7 @@ function __pc_braced_number(cx: PCtx, at: i32, base: i32): PItem {
     __pc_fail(cx, i, 173);
     return PItem { cp: 0, set: -1, end: i };
   }
-  return PItem { cp: n, set: -1, end: i + 1 };
+  PItem { cp: n, set: -1, end: i + 1 }
 }
 
 // \p{...}, \P{...}, \pL or \PL at `at`.
@@ -1960,7 +1960,7 @@ function __pc_property(cx: PCtx, at: i32, f: i32, negated: bool): PItem {
     __pc_fail(cx, end, 147);
     return PItem { cp: 0, set: -1, end: end };
   }
-  return PItem { cp: -1, set: __pc_add_set(cx, __pc_set_of(cx, ranges, neg, false)), end: end };
+  PItem { cp: -1, set: __pc_add_set(cx, __pc_set_of(cx, ranges, neg, false)), end: end }
 }
 
 // The ranges of a property of PCRE2, or [-1] for a name that it does not
@@ -1995,7 +1995,7 @@ function __pc_property_ranges(name: string): i32[] {
 }
 
 function __pc_prop(name: string): i32[] {
-  return match unicode.property_ranges(name) { Some(rs) => rs, None => [] };
+  match unicode.property_ranges(name) { Some(rs) => rs, None => [] }
 }
 
 // The set of a class escape: \d, \s, \w, \h, \v and their complements.
@@ -2010,7 +2010,7 @@ function __pc_class_set(cx: PCtx, name: string, caseless: bool): PSet {
     "h" | "H" => [9, 9, 32, 32, 160, 160, 5760, 5760, 6158, 6158, 8192, 8202, 8239, 8239, 8287, 8287, 12288, 12288],
     _ => [10, 13, 133, 133, 8232, 8233],
   };
-  return __pc_set_of(cx, base, neg, false);
+  __pc_set_of(cx, base, neg, false)
 }
 
 // A class at `at`, which holds `[`.
@@ -2114,7 +2114,7 @@ function __pc_class(cx: PCtx, at: i32, f: i32): PParse {
   if neg {
     set = __pc_set_not(set);
   }
-  return PParse { node: NSet(__pc_add_set(cx, set)), pos: i, f: f };
+  PParse { node: NSet(__pc_add_set(cx, set)), pos: i, f: f }
 }
 
 function __pc_find_e(p: string, at: i32): i32 {
@@ -2125,7 +2125,7 @@ function __pc_find_e(p: string, at: i32): i32 {
     }
     i += 1;
   }
-  return p.len();
+  p.len()
 }
 
 // One character of a class at `at`, or the set of a class escape.
@@ -2146,7 +2146,7 @@ function __pc_class_char(cx: PCtx, at: i32, f: i32): PItem {
     return __pc_escape_item(cx, at, f, true);
   }
   let (cp, n) = __pc_pat_char(cx, at);
-  return PItem { cp: cp, set: -1, end: at + n };
+  PItem { cp: cp, set: -1, end: at + n }
 }
 
 // A POSIX class such as [:alpha:] at `at`, or a set of -1 when the bracket
@@ -2178,7 +2178,7 @@ function __pc_posix(cx: PCtx, at: i32): PItem {
     __pc_fail(cx, from, 130);
     return PItem { cp: 0, set: -1, end: i + 2 };
   }
-  return PItem { cp: -1, set: __pc_add_set(cx, __pc_set_of(cx, rs, neg, false)), end: i + 2 };
+  PItem { cp: -1, set: __pc_add_set(cx, __pc_set_of(cx, rs, neg, false)), end: i + 2 }
 }
 
 // One arm for each name.
@@ -2200,7 +2200,7 @@ function __pc_posix_ranges(cx: PCtx, name: string): i32[] {
       return __pc_property_ranges(u);
     }
   }
-  return match name {
+  match name {
     "alpha" => [65, 90, 97, 122],
     "lower" => [97, 122],
     "upper" => [65, 90],
@@ -2216,7 +2216,7 @@ function __pc_posix_ranges(cx: PCtx, name: string): i32[] {
     "xdigit" => [48, 57, 65, 70, 97, 102],
     "ascii" => [0, 127],
     _ => [-1],
-  };
+  }
 }
 
 // Ranges in order, with no two that touch.
@@ -2247,11 +2247,11 @@ function __pc_normal(rs: i32[]): i32[] {
       out = out.append(lo[k]).append(hi[k]);
     }
   }
-  return out;
+  out
 }
 
 function __pc_union(a: i32[], b: i32[]): i32[] {
-  return __pc_normal(a.concat(b));
+  __pc_normal(a.concat(b))
 }
 
 // The ranges with the characters that simple case folding makes equal to
@@ -2268,7 +2268,7 @@ function __pc_fold_ranges(rs: i32[]): i32[] {
       out = out.append(c as i32).append(c as i32);
     }
   }
-  return __pc_normal(out);
+  __pc_normal(out)
 }
 
 // The set of the ranges `rs`, with `neg` for the complement. With `fold`,
@@ -2294,7 +2294,7 @@ function __pc_set_of(cx: PCtx, rs0: i32[], neg: bool, fold: bool): PSet {
       bits = bits.with(w, ~bits[w]);
     }
   }
-  return PSet { bits: bits, ranges: high, neg: neg };
+  PSet { bits: bits, ranges: high, neg: neg }
 }
 
 function __pc_ascii_fold(rs: i32[]): i32[] {
@@ -2309,7 +2309,7 @@ function __pc_ascii_fold(rs: i32[]): i32[] {
       }
     }
   }
-  return __pc_normal(out);
+  __pc_normal(out)
 }
 
 function __pc_set_union(a: PSet, b: PSet): PSet {
@@ -2322,7 +2322,7 @@ function __pc_set_union(a: PSet, b: PSet): PSet {
   }
   let ar = __pc_set_high(a);
   let br = __pc_set_high(b);
-  return PSet { bits: bits, ranges: __pc_normal(ar.concat(br)), neg: false };
+  PSet { bits: bits, ranges: __pc_normal(ar.concat(br)), neg: false }
 }
 
 // The ranges above 255 of a set, with its complement made explicit.
@@ -2341,7 +2341,7 @@ function __pc_set_high(s: PSet): i32[] {
   if next <= 1114111 {
     out = out.append(next).append(1114111);
   }
-  return out;
+  out
 }
 
 function __pc_set_not(s: PSet): PSet {
@@ -2349,13 +2349,13 @@ function __pc_set_not(s: PSet): PSet {
   for w in 0..8 {
     bits = bits.append(~s.bits[w]);
   }
-  return PSet { bits: bits, ranges: s.ranges, neg: !s.neg };
+  PSet { bits: bits, ranges: s.ranges, neg: !s.neg }
 }
 
 function __pc_add_set(cx: PCtx, s: PSet): i32 {
   let all = cx.sets.get();
   cx.sets.set(all.append(s));
-  return all.len();
+  all.len()
 }
 ```
 
@@ -2427,15 +2427,15 @@ function __pc_check(cx: PCtx, x: PNode, in_look: bool): () {
 }
 
 function __pc_is_behind(kind: i32): bool {
-  return kind == LOOK_BEHIND || kind == LOOK_NOT_BEHIND || kind == LOOK_BEHIND_NA;
+  kind == LOOK_BEHIND || kind == LOOK_NOT_BEHIND || kind == LOOK_BEHIND_NA
 }
 
 // The branches of an alternation, or the node as one branch.
 function __pc_branches(x: PNode): PNode[] {
-  return match x {
+  match x {
     NAlt(a) => a.items,
     _ => [x],
-  };
+  }
 }
 
 // The operand of OP_COND for a condition that is not a look-around, or -1
@@ -2449,7 +2449,7 @@ function __pc_cond_group(cx: PCtx, c: PCondData): i32 {
     return if n >= 1 && n <= cx.groups.get() { c.group } else { -1 };
   }
   let n = __pc_ref_group(cx, if c.group == COND_RECURSE_NAME { -1 } else { c.group }, c.name);
-  return if n < 0 { -1 } else if c.group == COND_RECURSE_NAME { COND_RECURSE_N - n } else { n };
+  if n < 0 { -1 } else if c.group == COND_RECURSE_NAME { COND_RECURSE_N - n } else { n }
 }
 
 // The number of the group of a reference, or -1.
@@ -2463,7 +2463,7 @@ function __pc_ref_group(cx: PCtx, group: i32, name: string): i32 {
       return cx.name_groups.get()[k];
     }
   }
-  return -1;
+  -1
 }
 
 // Each alternative of a look-behind has a fixed length.
@@ -2485,7 +2485,7 @@ function __pc_group_lengths(cx: PCtx): i32[] {
   for b in cx.bodies.get() {
     out = out.with(b.idx, __pc_length(cx, b.node));
   }
-  return out;
+  out
 }
 
 // The fixed length of a node in characters, or -1.
@@ -2620,15 +2620,15 @@ const OP_SCRIPT_RUN: i32 = 25;
 struct PGen { code: i32[], subs: i32[], regs: i32, alts: i32[], cx: PCtx }
 
 function __pc_emit(own g: PGen, op: i32, a: i32, b: i32): PGen {
-  return PGen { ...g, code: g.code.append(op).append(a).append(b) };
+  PGen { ...g, code: g.code.append(op).append(a).append(b) }
 }
 
 function __pc_here(g: PGen): i32 {
-  return g.code.len() / 3;
+  g.code.len() / 3
 }
 
 function __pc_patch(own g: PGen, at: i32, slot: i32, v: i32): PGen {
-  return PGen { ...g, code: g.code.with(3 * at + slot, v) };
+  PGen { ...g, code: g.code.with(3 * at + slot, v) }
 }
 
 // The code of each group that the pattern calls, after the code of the
@@ -2653,7 +2653,7 @@ function __pc_gen_calls(own g: PGen, cx: PCtx, root: PNode): (PGen, i32[]) {
     g = __pc_emit(g, if n == 0 { OP_RET_ATOMIC } else { OP_RET }, 0, 0);
     todo = __pc_called(cx, body, todo);
   }
-  return (g, calls);
+  (g, calls)
 }
 
 function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError] {
@@ -2670,7 +2670,7 @@ function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError
   let ngroups = cx.groups.get();
   let none: u8[] = [];
   let first = if s.no_start { none } else { __pc_start_bytes(cx, root) };
-  return Ok(Pcre {
+  Ok(Pcre {
     code: g.code, subs: g.subs, calls: calls, sets: cx.sets.get(), ngroups: ngroups, names: cx.names.get(), name_groups: cx.name_groups.get(),
     nslots: 2 * (ngroups + 1) + g.regs, utf: s.utf, fold: s.utf || s.ucp, nl: s.nl, anchored: __pc_anchored(root), first: first, first_byte: __pc_single_first(first),
     req: if s.no_start || cx.accept.get() { -1 } else { __pc_req(root) },
@@ -2678,7 +2678,7 @@ function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError
     word: __pc_set_of(cx, if s.ucp { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] }, false, false),
     limit: s.limit, depth_limit: s.depth, heap_limit: s.heap, notempty: s.notempty, has_then: cx.has_then, crlf_lit: cx.crlf_lit.get(),
     alts: g.alts, verbs: __pc_has_op(g.code, OP_VERB), plain: __pc_plain(g.code),
-  });
+  })
 }
 
 // The only marked start byte, or -1 when the membership table is needed.
@@ -2687,7 +2687,7 @@ function __pc_single_first(marks: u8[]): i32 {
   if first < 0 || __memchr_bytes(marks, 1, first + 1) >= 0 {
     return -1;
   }
-  return first;
+  first
 }
 
 // Whether the program has an instruction of `op`.
@@ -2699,7 +2699,7 @@ function __pc_plain(code: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __pc_has_op(code: i32[], op: i32): bool {
@@ -2710,7 +2710,7 @@ function __pc_has_op(code: i32[], op: i32): bool {
     }
     k += 3;
   }
-  return false;
+  false
 }
 
 function __pc_minus_ones(n: i32): i32[] {
@@ -2718,7 +2718,7 @@ function __pc_minus_ones(n: i32): i32[] {
   for k in 0..n {
     out = out.append(-1);
   }
-  return out;
+  out
 }
 
 function __pc_body_of(cx: PCtx, n: i32): PNode {
@@ -2727,7 +2727,7 @@ function __pc_body_of(cx: PCtx, n: i32): PNode {
       return b.node;
     }
   }
-  return NEmpty;
+  NEmpty
 }
 
 // `out` with the groups that `x` calls.
@@ -2907,7 +2907,7 @@ function __pc_gen_alt(own g: PGen, a: PAltData, rec: i32): PGen {
   for j in jumps {
     g = __pc_patch(g, j, 1, end);
   }
-  return g;
+  g
 }
 
 // A repetition: the copies of the minimum, then the optional copies, or a
@@ -2955,7 +2955,7 @@ function __pc_gen_rep(own g: PGen, r: PRepData): PGen {
   for s in splits {
     g = __pc_patch(__pc_patch(g, s, 1, if lazy { exit } else { s + 1 }), s, 2, if lazy { s + 1 } else { exit });
   }
-  return g;
+  g
 }
 
 // A search of its own: the instruction, its body and an OP_END. Its row of
@@ -2970,7 +2970,7 @@ function __pc_gen_sub(own g: PGen, kind: i32, body: PNode): PGen {
   g = __pc_emit(g, OP_END, 0, 0);
   let next = __pc_here(g);
   let done = g.subs.with(3 * id + 2, next);
-  return PGen { ...g, subs: done };
+  PGen { ...g, subs: done }
 }
 
 // A look-around. A non-atomic one keeps its choices: a loop register holds
@@ -2989,7 +2989,7 @@ function __pc_gen_look(own g: PGen, l: PLookData): PGen {
   if behind {
     g = __pc_emit(g, OP_AT_REG, reg, 0);
   }
-  return __pc_emit(g, OP_RESTORE, reg, 0);
+  __pc_emit(g, OP_RESTORE, reg, 0)
 }
 
 // The body of a look-around. Each branch of a look-behind first moves back
@@ -3009,7 +3009,7 @@ function __pc_look_body(cx: PCtx, l: PLookData): PNode {
     NAlt(a) => a.ends,
     _ => [],
   };
-  return NAlt(PAltData { items: items, ends: ends });
+  NAlt(PAltData { items: items, ends: ends })
 }
 
 // A conditional group: OP_COND tests a group, or a search of its own tests
@@ -3031,7 +3031,7 @@ function __pc_gen_cond(own g: PGen, c: PCondData): PGen {
   g = __pc_patch(g, at, 2, no);
   g = __pc_gen(g, c.no);
   let end = __pc_here(g);
-  return __pc_patch(g, jump, 1, end);
+  __pc_patch(g, jump, 1, end)
 }
 
 // One arm for each kind of node.
@@ -3125,7 +3125,7 @@ function __pc_anchored(x: PNode): bool {
 function __pc_first(cx: PCtx, x: PNode): u8[] {
   let none: u8[] = [];
   let marks = __pc_first_into(cx, x, __pc_zero_marks());
-  return if marks.len() == 0 { none } else { marks };
+  if marks.len() == 0 { none } else { marks }
 }
 
 function __pc_zero_marks(): u8[] {
@@ -3133,7 +3133,7 @@ function __pc_zero_marks(): u8[] {
   for k in 0..256 {
     m = m.append(0u8);
   }
-  return m;
+  m
 }
 
 // The first bytes of `x` added to `m`, or [] when any byte can start it.
@@ -3205,7 +3205,7 @@ function __pc_lead_byte(c: i32, utf: bool): i32 {
   if c < 65536 {
     return 224 | c >> 12;
   }
-  return 240 | c >> 18;
+  240 | c >> 18
 }
 
 // The marks of the first bytes of the characters of `s`. With UTF-8, a
@@ -3237,7 +3237,7 @@ function __pc_set_firsts(cx: PCtx, s: PSet, m: u8[]): u8[] {
       out = out.with(b, 1u8);
     }
   }
-  return out;
+  out
 }
 
 // Whether each match of `x` takes a character, as the compiler of PCRE2
@@ -3292,7 +3292,7 @@ function __pc_takes_char(x: PNode): bool {
 
 // The least count of characters of a match, as PCRE2 finds it.
 function __pc_min_len(cx: PCtx, root: PNode): i32 {
-  return __pc_min_branches(cx, __pc_branches(root), [0]);
+  __pc_min_branches(cx, __pc_branches(root), [0])
 }
 
 // The least length of the branches of a group. A branch that calls a group
@@ -3308,7 +3308,7 @@ function __pc_min_branches(cx: PCtx, items: PNode[], open: i32[]): i32 {
       return 0;
     }
   }
-  return length;
+  length
 }
 
 // The least length of an item, and whether it calls a group that `open`
@@ -3374,7 +3374,7 @@ function __pc_min_group(cx: PCtx, n: i32, open: i32[]): (i32, bool) {
   if open.contains(n) {
     return (0, true);
   }
-  return (__pc_min_branches(cx, __pc_branches(__pc_body_of(cx, n)), open.append(n)), false);
+  (__pc_min_branches(cx, __pc_branches(__pc_body_of(cx, n)), open.append(n)), false)
 }
 
 // The bytes that can start a match, as 256 marks, or [] for each byte.
@@ -3397,7 +3397,7 @@ function __pc_start_bytes(cx: PCtx, root: PNode): u8[] {
     let lower = c & 255;
     return __pc_zero_marks().with(lower, 1u8).with(lower - 32, 1u8);
   }
-  return __pc_zero_marks().with(__pc_lead_byte(c, cx.utf), 1u8);
+  __pc_zero_marks().with(__pc_lead_byte(c, cx.utf), 1u8)
 }
 
 // The first character of each match, as PCRE2 finds it: FC_UNSET when no
@@ -3484,7 +3484,7 @@ function __pc_set_cu(cx: PCtx, s: PSet): i32 {
   if found.len() == 2 && __pc_case_pair(cx, found[0], found[1]) {
     return found[1] | FC_CASELESS;
   }
-  return FC_NONE;
+  FC_NONE
 }
 
 // The first `most` bytes of the set `s`.
@@ -3495,14 +3495,14 @@ function __pc_set_members(s: PSet, most: i32): i32[] {
       found = found.append(c);
     }
   }
-  return found;
+  found
 }
 
 // Whether `upper` and `lower` are the two cases of an ASCII letter that is
 // the first code unit of PCRE2 without its case. With Unicode case folding,
 // k and s have other cases too.
 function __pc_case_pair(cx: PCtx, upper: i32, lower: i32): bool {
-  return upper == lower - 32 && lower >= 97 && lower <= 122 && !(cx.fold && (lower == 107 || lower == 115));
+  upper == lower - 32 && lower >= 97 && lower <= 122 && !(cx.fold && (lower == 107 || lower == 115))
 }
 
 // A byte that each match holds: the last literal byte of the top level of
@@ -3615,15 +3615,15 @@ const ERR_HEAP: i32 = 4;
 // The first match at or after `start`, or an error after too many steps.
 pub function (re: Pcre) find_at(text: string, start: i32): Result[Option[Match], MatchError] {
   let caps = re.captures_at(text, start)?;
-  return match caps {
+  match caps {
     Some(c) => Ok(Some(Match { start: c[0], end: c[1] })),
     None => Ok(None),
-  };
+  }
 }
 
 // Whether a match is in the text.
 pub function (re: Pcre) is_match(text: string): Result[bool, MatchError] {
-  return Ok(re.find_at(text, 0)?.is_some());
+  Ok(re.find_at(text, 0)?.is_some())
 }
 
 // The start and the end of each group of the first match at or after
@@ -3697,7 +3697,7 @@ pub function (re: Pcre) captures_at(text: string, start: i32): Result[Option[i32
     }
     at = __pc_moved(re, text, next, origin);
   }
-  return Ok(None);
+  Ok(None)
 }
 
 // The offset of an attempt of a search at or after `at`, or -1: the first
@@ -3714,18 +3714,18 @@ function __pc_attempt(re: Pcre, text: string, at: i32): i32 {
   if next > n || n - next < re.minlen {
     return -1;
   }
-  return next;
+  next
 }
 
 // The offset of the attempt after a failed attempt at `at`, or -1.
 function __pc_after(re: Pcre, text: string, at: i32, origin: i32): i32 {
-  return __pc_moved(re, text, __pc_next_start(re, text, at), origin);
+  __pc_moved(re, text, __pc_next_start(re, text, at), origin)
 }
 
 // Whether a newline can be CRLF and the pattern has no CR or LF of its
 // own.
 function __pc_crlf_skips(re: Pcre): bool {
-  return !re.crlf_lit && (re.nl == NL_ANYCRLF || re.nl == NL_ANY || re.nl == NL_CRLF);
+  !re.crlf_lit && (re.nl == NL_ANYCRLF || re.nl == NL_ANY || re.nl == NL_CRLF)
 }
 
 // The offset of an attempt that the search moves to at `next`, or -1. An
@@ -3741,7 +3741,7 @@ function __pc_moved(re: Pcre, text: string, next0: i32, origin: i32): i32 {
   if next > origin && next < n && text[next - 1] == 13u8 && text[next] == 10u8 && __pc_crlf_skips(re) {
     next += 1;
   }
-  return __pc_attempt(re, text, next);
+  __pc_attempt(re, text, next)
 }
 
 // The run of a plain pattern from `pc0` at `pos0`: the steps of __pc_run
@@ -3887,17 +3887,17 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
 }
 
 function __pc_match_error(code: i32): MatchError {
-  return match code {
+  match code {
     2 => RecurseLoop,
     3 => DepthLimit,
     4 => HeapLimit,
     _ => MatchLimit,
-  };
+  }
 }
 
 // The bytes of a frame of PCRE2 10.42 on a 64-bit host, for the heap limit.
 function __pc_frame_size(re: Pcre): i32 {
-  return 128 + 16 * re.ngroups;
+  128 + 16 * re.ngroups
 }
 
 function __pc_slots(n: i32): i32[] {
@@ -3905,7 +3905,7 @@ function __pc_slots(n: i32): i32[] {
   for k in 0..n {
     s = s.append(-1);
   }
-  return s;
+  s
 }
 
 // The next start after `at`: the next character with UTF-8.
@@ -3917,7 +3917,7 @@ function __pc_next_start(re: Pcre, text: string, at: i32): i32 {
   while i < text.len() && (text[i] as i32 & 192) == 128 {
     i += 1;
   }
-  return i;
+  i
 }
 
 // A step that adds a choice: false, with the error, when the attempt goes
@@ -3926,7 +3926,7 @@ function __pc_next_start(re: Pcre, text: string, at: i32): i32 {
 function __pc_step(r: PRun, sp: i32): bool {
   let n = r.steps.get() + 1;
   r.steps.set(n);
-  return __pc_limits(r, sp, n);
+  __pc_limits(r, sp, n)
 }
 
 // Whether `n` steps and a stack of `sp` words are within the limits, or
@@ -3945,13 +3945,13 @@ function __pc_limits(r: PRun, sp: i32, n: i32): bool {
   if err > 0 {
     r.steps.set(-err);
   }
-  return err == 0;
+  err == 0
 }
 
 // Whether a match that ends at `pos` can be empty, under (*NOTEMPTY) and
 // (*NOTEMPTY_ATSTART).
 function __pc_empty_ok(r: PRun, slots: i32[], pos: i32): bool {
-  return r.re.notempty == 0 || pos != slots[0] || r.re.notempty == 2 && slots[0] != r.start;
+  r.re.notempty == 0 || pos != slots[0] || r.re.notempty == 2 && slots[0] != r.start
 }
 
 // Writes `v` at `at` of `a`, which is at most one word longer after it.
@@ -3959,7 +3959,7 @@ function __pc_put(own a: i32[], at: i32, v: i32): i32[] {
   if at < a.len() {
     return a.with(at, v);
   }
-  return a.append(v);
+  a.append(v)
 }
 
 // A frame of a call at `at` of `frames`: the group, the instruction after
@@ -3974,7 +3974,7 @@ function __pc_frame(own frames: i32[], at: i32, group: i32, ret: i32, parent: i3
   for k in 0..slots.len() {
     frames = __pc_put(frames, at + 5 + k, slots[k]);
   }
-  return frames;
+  frames
 }
 
 // The slots that the frame at `fr` holds.
@@ -3983,7 +3983,7 @@ function __pc_frame_slots(frames: i32[], fr: i32, n: i32): i32[] {
   for k in 0..n {
     out = out.append(frames[fr + 5 + k]);
   }
-  return out;
+  out
 }
 
 // Runs the program from `pc0` at `pos0`. A look-behind gives `target`, the
@@ -4229,7 +4229,7 @@ function __pc_holds(frames: i32[], fr: i32, slots: i32[], a: i32): bool {
   if a <= COND_RECURSE_N {
     return fr >= 0 && frames[fr] == COND_RECURSE_N - a;
   }
-  return a >= 0 && slots[2 * a + 1] >= 0;
+  a >= 0 && slots[2 * a + 1] >= 0
 }
 
 // The stack and the verb state after the run passes the verb `kind` at
@@ -4241,7 +4241,7 @@ function __pc_verb_passed(own st: i32[], sp: i32, own frames: i32[], kind: i32, 
   if kind != V_SKIP_ARG || frames[VS_SKIPS] > frames[VS_IGNORE] {
     return (__pc_push(st, sp, E_VERB, pc, pos), sp + 3, frames);
   }
-  return (st, sp, frames);
+  (st, sp, frames)
 }
 
 // The state of a run that goes back through its stack to a choice. `back`
@@ -4296,7 +4296,7 @@ function __pc_unwind(re: Pcre, own b: PBack): PBack {
       frames = f;
     }
   }
-  return PBack { st: st, sp: sp, slots: slots, frames: frames, fr: fr, ftop: ftop, mode: mode, pc: b.pc, pos: b.pos, back: false };
+  PBack { st: st, sp: sp, slots: slots, frames: frames, fr: fr, ftop: ftop, mode: mode, pc: b.pc, pos: b.pos, back: false }
 }
 
 // The mode after the run goes back onto the alternatives of row `row`: a
@@ -4306,7 +4306,7 @@ function __pc_branch_mode(re: Pcre, frames: i32[], mode: i32, row: i32): i32 {
   if mode == R_THEN && frames[VS_THEN] < re.alts[2 * row] && (rec == -2 || rec == frames[VS_REC]) {
     return R_NOMATCH;
   }
-  return mode;
+  mode
 }
 
 // The mode and the verb state after the run goes back onto the verb at
@@ -4326,7 +4326,7 @@ function __pc_verb_mode(code: i32[], own frames: i32[], fr: i32, mode: i32, vpc:
   if mode == R_SKIP_ARG && kind == V_MARK && code[3 * vpc + 2] == frames[VS_NAME] {
     return (R_SKIP, frames.with(VS_POS, at));
   }
-  return (mode, frames);
+  (mode, frames)
 }
 
 // The stack after an item of its own matched with the slots `after`: an
@@ -4343,7 +4343,7 @@ function __pc_took(own st: i32[], sp: i32, slots: i32[], after: i32[], look: boo
     st = __pc_push(st, sp, E_LOOK, 0, 0);
     sp += 3;
   }
-  return (st, sp);
+  (st, sp)
 }
 
 // Whether a call of `group` at `pos` is in a call of the same group at the
@@ -4353,7 +4353,7 @@ function __pc_loops(frames: i32[], fr: i32, group: i32, pos: i32): bool {
   while f >= 0 && frames[f] != group {
     f = frames[f + 2];
   }
-  return f >= 0 && frames[f + 3] == pos;
+  f >= 0 && frames[f + 3] == pos
 }
 
 // The stack and the slots at the end of the call of frame `fr`: the
@@ -4367,14 +4367,14 @@ function __pc_returned(own st: i32[], sp: i32, own slots: i32[], frames: i32[], 
       slots = slots.with(k, old);
     }
   }
-  return (st, sp, slots);
+  (st, sp, slots)
 }
 
 function __pc_push(own st: i32[], sp: i32, a: i32, b: i32, c: i32): i32[] {
   if sp + 3 <= st.len() {
     return st.with(sp, a).with(sp + 1, b).with(sp + 2, c);
   }
-  return st.append(a).append(b).append(c);
+  st.append(a).append(b).append(c)
 }
 
 // The item `id` of its own in a plain pattern, as __pc_sub gives it: 1 when
@@ -4398,7 +4398,7 @@ function __pc_plain_item(r: PRun, id: i32, pos: i32, slots: i32[], depth: i32): 
   }
   let positive = look == LOOK_AHEAD || look == LOOK_BEHIND;
   let matched = rc == R_MATCH;
-  return (if matched == positive { 1 } else { 0 }, pos, if matched && (positive || kind > COND) { out } else { slots });
+  (if matched == positive { 1 } else { 0 }, pos, if matched && (positive || kind > COND) { out } else { slots })
 }
 
 // A search of its own: an atomic group, a look-around, or the look-around
@@ -4434,7 +4434,7 @@ function __pc_sub(r: PRun, id: i32, pos: i32, slots: i32[], frames: i32[], fr: i
   }
   let matched = rc == R_MATCH || rc == R_ACCEPT;
   let keep = matched && (positive || kind > COND);
-  return (if matched == positive { 1 } else { 0 }, pos, if keep { out } else { slots }, fs);
+  (if matched == positive { 1 } else { 0 }, pos, if keep { out } else { slots }, fs)
 }
 
 // The offset `n` characters before `pos`, or -1.
@@ -4451,7 +4451,7 @@ function __pc_back_chars(re: Pcre, text: string, pos: i32, n: i32): i32 {
       }
     }
   }
-  return at;
+  at
 }
 
 // Each record encodes a range start, primary script class, script-set index
@@ -4461,7 +4461,7 @@ function __pc_script_number(table: string, at: i32, digits: i32): i32 {
   for i in 0..digits {
     value |= table[at + i] as i32 - 32 << 6 * i;
   }
-  return value;
+  value
 }
 
 function __pc_script_row(cp: i32): i32 {
@@ -4475,7 +4475,7 @@ function __pc_script_row(cp: i32): i32 {
       hi = mid;
     }
   }
-  return lo * 9;
+  lo * 9
 }
 
 function __pc_script_word(at: i32): u64 {
@@ -4483,7 +4483,7 @@ function __pc_script_word(at: i32): u64 {
   for i in 0i32..10i32 {
     word |= scriptdata.MASKS[at + i] as u64 - 32u64 << (6 * i) as u64;
   }
-  return word;
+  word
 }
 
 // Han may combine with Japanese kana, Mandarin Bopomofo, or Korean Hangul.
@@ -4518,7 +4518,7 @@ function __pc_script_family(family: i32, primary: i32, mask: u64): i32 {
     || family == SR_HANGUL && (east & 32u64) != 0u64 {
     return family;
   }
-  return -1;
+  -1
 }
 
 function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
@@ -4583,7 +4583,7 @@ function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 // The character at `pos` and its count of bytes, or -1 at the end and at a
@@ -4596,7 +4596,7 @@ function __pc_char_at(re: Pcre, text: string, pos: i32): (i32, i32) {
   if !re.utf || b < 128 {
     return (b, 1);
   }
-  return __pc_decode(text, pos);
+  __pc_decode(text, pos)
 }
 
 // Each branch checks one rule of UTF-8.
@@ -4618,7 +4618,7 @@ function __pc_decode(text: string, pos: i32): (i32, i32) {
   if n == 3 && (c < 2048 || c >= 55296 && c <= 57343) || n == 4 && (c < 65536 || c > 1114111) {
     return (-1, 1);
   }
-  return (c, n);
+  (c, n)
 }
 
 // The character before `pos`, or -1.
@@ -4634,7 +4634,7 @@ function __pc_char_before(re: Pcre, text: string, pos: i32): i32 {
     at -= 1;
   }
   let (c, n) = __pc_char_at(re, text, at);
-  return if at + n == pos { c } else { -1 };
+  if at + n == pos { c } else { -1 }
 }
 
 function __pc_in_set(s: PSet, c: i32): bool {
@@ -4653,7 +4653,7 @@ function __pc_in_set(s: PSet, c: i32): bool {
       return !s.neg;
     }
   }
-  return s.neg;
+  s.neg
 }
 
 // The length of the newline that starts at `pos`, or 0.
@@ -4681,7 +4681,7 @@ function __pc_nl_at(re: Pcre, text: string, pos: i32): i32 {
     return 0;
   }
   let (cp, n) = __pc_char_at(re, text, pos);
-  return if cp == 133 || cp == 8232 || cp == 8233 { n } else { 0 };
+  if cp == 133 || cp == 8232 || cp == 8233 { n } else { 0 }
 }
 
 // Whether a newline ends at `pos`.
@@ -4706,14 +4706,14 @@ function __pc_nl_before(re: Pcre, text: string, pos: i32): bool {
     return false;
   }
   let b = __pc_char_before(re, text, pos);
-  return b == 133 || b == 8232 || b == 8233;
+  b == 133 || b == 8232 || b == 8233
 }
 
 function __pc_is_word(re: Pcre, c: i32): bool {
   if c < 0 {
     return false;
   }
-  return __pc_in_set(re.word, c);
+  __pc_in_set(re.word, c)
 }
 
 // One branch for each assertion.
@@ -4742,7 +4742,7 @@ function __pc_assert(r: PRun, kind: i32, pos: i32): bool {
   let before = __pc_is_word(r.re, __pc_char_before(r.re, text, pos));
   let (c, w) = __pc_char_at(r.re, text, pos);
   let after = __pc_is_word(r.re, c);
-  return before != after == (kind == A_WORD);
+  before != after == (kind == A_WORD)
 }
 
 // The offset after a reference to `group` at `pos`, or -1.
@@ -4775,7 +4775,7 @@ function __pc_back(r: PRun, slots: i32[], group: i32, caseless: bool, pos: i32):
     i += an;
     j += bn;
   }
-  return j;
+  j
 }
 
 function __pc_same_fold(re: Pcre, a: i32, b: i32): bool {
@@ -4792,6 +4792,6 @@ function __pc_same_fold(re: Pcre, a: i32, b: i32): bool {
     }
     c = unicode.simple_fold(c as char) as i32;
   }
-  return false;
+  false
 }
 ```

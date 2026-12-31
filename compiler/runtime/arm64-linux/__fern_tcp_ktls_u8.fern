@@ -52,5 +52,5 @@ function __fern_tcp_ktls_u8(fd: i32, op: i32, arg: i32, data: i32[]): i32 {
     }
   }
   let q_own = __raw_string(q, n + 1);
-  return r;
+  r
 }

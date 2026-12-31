@@ -96,15 +96,15 @@ pub struct World {
 }
 
 pub function key(x: i32, y: i32, z: i32): i32 {
-  return (y * 512 + z) * 512 + x;
+  (y * 512 + z) * 512 + x
 }
 
 pub function chunk_key(x: i32, z: i32): i32 {
-  return z / 16 * 32 + x / 16;
+  z / 16 * 32 + x / 16
 }
 
 pub function local_key(x: i32, y: i32, z: i32): i32 {
-  return (y * 16 + z % 16) * 16 + x % 16;
+  (y * 16 + z % 16) * 16 + x % 16
 }
 
 pub function material(blocks: Map[i32, i32], x: i32, y: i32, z: i32): i32 {
@@ -114,7 +114,7 @@ pub function material(blocks: Map[i32, i32], x: i32, y: i32, z: i32): i32 {
   if let Some(value) = blocks.get(key(x, y, z)) {
     return value;
   }
-  return voxel.terrain(x, y, z);
+  voxel.terrain(x, y, z)
 }
 
 pub function world(name: string, blocks: Map[i32, i32], revision: i64, persist: (Map[i32, i32], Change[], i64) => Result[(), string]): World {
@@ -130,11 +130,11 @@ pub function world(name: string, blocks: Map[i32, i32], revision: i64, persist: 
     let y = entry.0 / 262144;
     index_change(value, Change { x: x, y: y, z: z, material: entry.1, actor: 0, nonce: 0 }, revision);
   }
-  return value;
+  value
 }
 
 function empty_player(): Player {
-  return Player { key: "", x: 256.5, y: 14, z: 256.5, vy: 0, grounded: false, mx: 0, mz: 0, up: 0, yaw: 0, pitch: 0, flags: 0, seq: 0, applied: 0, edit_seq: 0, edited: None, travelled: None, seen: 0 };
+  Player { key: "", x: 256.5, y: 14, z: 256.5, vy: 0, grounded: false, mx: 0, mz: 0, up: 0, yaw: 0, pitch: 0, flags: 0, seq: 0, applied: 0, edit_seq: 0, edited: None, travelled: None, seen: 0 }
 }
 ```
 
@@ -174,12 +174,12 @@ pub function reserve(world: World, now: i64): Result[Seat, string] {
   }
   world.players.set(players);
   world.count.set(world.count.get() + 1);
-  return Ok(Seat { at: at, key: lease });
+  Ok(Seat { at: at, key: lease })
 }
 
 pub function owns(world: World, seat: Seat): bool {
   let players = world.players.get();
-  return seat.at >= 0 && seat.at < players.len() && players[seat.at].key == seat.key;
+  seat.at >= 0 && seat.at < players.len() && players[seat.at].key == seat.key
 }
 
 pub function release(world: World, seat: Seat): () {
@@ -196,7 +196,7 @@ pub function release(world: World, seat: Seat): () {
 }
 
 function signed(byte: u8): i32 {
-  return if byte > 127 { byte as i32 - 256 } else { byte as i32 };
+  if byte > 127 { byte as i32 - 256 } else { byte as i32 }
 }
 
 pub function control(world: World, seat: Seat, bytes: u8[], now: i64): Result[i64, string] {
@@ -222,7 +222,7 @@ pub function control(world: World, seat: Seat, bytes: u8[], now: i64): Result[i6
   world.players.set([] as Player[]);
   world.players.set(players.with(seat.at, Player { ...old, seq: seq, mx: mx / length, mz: mz / length, up: (signed(bytes[4]) as f64 / 127.0).max(-1.0).min(1.0), flags: bytes[1] as i32 | old.flags & 1, yaw: read16(bytes, 6), pitch: pitch, seen: now }));
   world.inputs.set(world.inputs.get() + 1);
-  return Ok(seq);
+  Ok(seq)
 }
 
 pub function travel(world: World, seat: Seat, bytes: u8[], now: i64): Result[Player, string] {
@@ -254,7 +254,7 @@ pub function travel(world: World, seat: Seat, bytes: u8[], now: i64): Result[Pla
   let players = world.players.get();
   world.players.set([] as Player[]);
   world.players.set(players.with(seat.at, player));
-  return Ok(player);
+  Ok(player)
 }
 ```
 
@@ -275,7 +275,7 @@ pub function mask(blocks: Map[i32, i32], x: f64, y: f64, z: f64): (i32, i32) {
       bits |= 1 as u64 << at as u64;
     }
   }
-  return ((bits as u32) as i32, (bits >> 32) as i32);
+  ((bits as u32) as i32, (bits >> 32) as i32)
 }
 
 pub function move(blocks: Map[i32, i32], own player: Player, seconds: f64): Player {
@@ -297,7 +297,7 @@ pub function move(blocks: Map[i32, i32], own player: Player, seconds: f64): Play
       player = Player { ...player, vy: 0 };
     }
   }
-  return Player { ...player, applied: player.seq, flags: player.flags & 2 };
+  Player { ...player, applied: player.seq, flags: player.flags & 2 }
 }
 ```
 
@@ -370,7 +370,7 @@ pub function ray(blocks: Map[i32, i32], player: Player): Option[Hit] {
       tz += stepz;
     }
   }
-  return None;
+  None
 }
 
 pub function queue_edit(world: World, seat: Seat, bytes: u8[], now: i64): Result[i64, string] {
@@ -403,7 +403,7 @@ pub function queue_edit(world: World, seat: Seat, bytes: u8[], now: i64): Result
   world.players.set([] as Player[]);
   world.players.set(players.with(seat.at, Player { ...old, edit_seq: nonce, edited: Some(now), seen: now }));
   world.pending.set(world.pending.get().append(Proposal { seat: seat, nonce: nonce, action: bytes[1] as i32, material: bytes[2] as i32, x: x, y: y, z: z }));
-  return Ok(nonce);
+  Ok(nonce)
 }
 
 pub function validate(world: World, blocks: Map[i32, i32], request: Proposal): Result[Change, string] {
@@ -435,7 +435,7 @@ pub function validate(world: World, blocks: Map[i32, i32], request: Proposal): R
   if blocks.len() >= MAX_EDITS && !blocks.contains(key(request.x, request.y, request.z)) {
     return Err("This world has reached its block limit.");
   }
-  return Ok(Change { x: request.x, y: request.y, z: request.z, material: value, actor: request.seat.at + 1, nonce: request.nonce });
+  Ok(Change { x: request.x, y: request.y, z: request.z, material: value, actor: request.seat.at + 1, nonce: request.nonce })
 }
 
 function index_change(world: World, change: Change, revision: i64): () {
@@ -515,7 +515,7 @@ Empty worlds retain no timer task.
 ```fern
 <<Clock and spatial index>>=
 pub function sector(player: Player): i32 {
-  return (player.z / 32.0) as i32 * 16 + (player.x / 32.0) as i32;
+  (player.z / 32.0) as i32 * 16 + (player.x / 32.0) as i32
 }
 
 pub function spatial(players: Player[]): Index {
@@ -546,7 +546,7 @@ pub function spatial(players: Player[]): Index {
       counts = counts.with(cell, counts[cell] + 1);
     }
   }
-  return Index { starts: starts, ids: ids };
+  Index { starts: starts, ids: ids }
 }
 
 pub function advance(world: World, now: i64): () {
@@ -593,14 +593,14 @@ pub function event_start(history: Event[], cursor: i64): i32 {
       high = mid;
     }
   }
-  return low;
+  low
 }
 
 @derive(json.Json)
 struct Delta { kind: string, cursor: i64, revision: i64, reset: bool, blocks: Change[] }
 
 pub function visible(change: Change, cell: i32): bool {
-  return (change.x / 32 - cell % 16).abs() <= 1 && (change.z / 32 - cell / 16).abs() <= 1;
+  (change.x / 32 - cell % 16).abs() <= 1 && (change.z / 32 - cell / 16).abs() <= 1
 }
 
 pub function delta(world: World, cell: i32, cursor: i64): string {
@@ -624,7 +624,7 @@ pub function delta(world: World, cell: i32, cursor: i64): string {
   let cache = world.deltas.get();
   world.deltas.set(map_new(16));
   world.deltas.set(cache.insert(cache_key, result));
-  return result;
+  result
 }
 ```
 
@@ -637,20 +637,20 @@ Owned `fip` writers fill a buffer at its final size. No writer can change anothe
 ```fern
 <<Wire protocol>>=
 pub fip function put16(own out: u8[], at: i32, value: i32): u8[] {
-  return out.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8);
+  out.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8)
 }
 
 pub fip function put32(own out: u8[], at: i32, value: i64): u8[] {
   out = put16(out, at, (value & 65535) as i32);
-  return put16(out, at + 2, (value >> 16 & 65535) as i32);
+  put16(out, at + 2, (value >> 16 & 65535) as i32)
 }
 
 pub function read16(bytes: u8[], at: i32): i32 {
-  return bytes[at] as i32 | bytes[at + 1] as i32 << 8;
+  bytes[at] as i32 | bytes[at + 1] as i32 << 8
 }
 
 pub function read32(bytes: u8[], at: i32): i64 {
-  return read16(bytes, at) as i64 | read16(bytes, at + 2) as i64 << 16;
+  read16(bytes, at) as i64 | read16(bytes, at + 2) as i64 << 16
 }
 
 pub function packet(world: World, cell: i32): u8[] {
@@ -698,13 +698,13 @@ pub function packet(world: World, cell: i32): u8[] {
   let cache = world.packets.get();
   world.packets.set(map_new(16));
   world.packets.set(cache.insert(cell, out));
-  return out;
+  out
 }
 
 pub function acknowledgement(seq: i64, started: i64): u8[] {
   let out = __alloc_u8(12);
   out = out.with(0, b'B').with(1, b'A').with(2, 1).with(3, 0);
   out = put32(out, 4, seq);
-  return put32(out, 8, (clock.monotonic_nanos() - started) / 1000);
+  put32(out, 8, (clock.monotonic_nanos() - started) / 1000)
 }
 ```

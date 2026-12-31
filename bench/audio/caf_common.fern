@@ -21,14 +21,14 @@ pub function load(): Result[Input, string] {
   if index.information().frames < 1i64 {
     return Err("benchmark input must contain playable samples");
   }
-  return Ok(Input { encoded: encoded, index: index, rounds: rounds });
+  Ok(Input { encoded: encoded, index: index, rounds: rounds })
 }
 
 pub function hash(samples: [i32], first: i32, count: i32, value: u32): u32 {
   for i in first..first + count {
     value = (value ^ samples[i] as u32) * 16777619u32;
   }
-  return value;
+  value
 }
 
 function peak_rss(): i32 {
@@ -48,7 +48,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 pub function report(mode: string, input: Input, checksum: u32, samples: i64, started: i64, allocs: i64, fresh: i64): i32 {
@@ -69,5 +69,5 @@ pub function report(mode: string, input: Input, checksum: u32, samples: i64, sta
   print("allocs=" + allocated.to_string());
   print("fresh_bytes=" + bytes.to_string());
   print("native_peak_rss_kb=" + resident.to_string());
-  return 0;
+  0
 }

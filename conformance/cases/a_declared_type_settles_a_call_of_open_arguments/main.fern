@@ -3,7 +3,7 @@
 import "std/option";
 
 function two[T](x: T, y: T): T {
-  return y;
+  y
 }
 
 function main(): i32 {
@@ -23,5 +23,5 @@ function main(): i32 {
   let g: Option[i32][] = Some(two([None], [None])).unwrap_or([]);
   print(g.len());
   print(two([None], [Some(6)])[0].unwrap_or(7));
-  return 0;
+  0
 }

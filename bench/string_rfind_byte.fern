@@ -5,7 +5,7 @@ function haystack(): string {
   for _ in 0..10 {
     s = s + s;
   }
-  return "abc!" + s;
+  "abc!" + s
 }
 
 function main(): i32 {
@@ -18,5 +18,5 @@ function main(): i32 {
       acc -= 1;
     }
   }
-  return acc % 97;
+  acc % 97
 }

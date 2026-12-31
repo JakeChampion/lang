@@ -40,15 +40,15 @@ const WORDS: string[] = ["fern", "frond", "spore", "moss", "lichen", "cedar", "r
 fip function rand(state: u32): u32 {
   let x = state ^ state << 13;
   x = x ^ x >> 17;
-  return x ^ x << 5;
+  x ^ x << 5
 }
 
 fip function start(seed: i32): u32 {
-  return seed as u32 * 2654435761 | 1;
+  seed as u32 * 2654435761 | 1
 }
 
 function word(state: u32): string {
-  return WORDS[(state % (WORDS.len() as u32)) as i32];
+  WORDS[(state % (WORDS.len() as u32)) as i32]
 }
 
 function decimal(state: u32, whole: u32): string {
@@ -56,7 +56,7 @@ function decimal(state: u32, whole: u32): string {
   while fraction.len() < 3 {
     fraction = "0" + fraction;
   }
-  return f"{(state >> 10) % whole}.{fraction}";
+  f"{(state >> 10) % whole}.{fraction}"
 }
 
 @export("fern:showcase/measure", "json-document")
@@ -90,7 +90,7 @@ pub function json_document(seed: i32, size: i32): string {
     bytes += record.len();
     id += 1;
   }
-  return parts.append("]").join("");
+  parts.append("]").join("")
 }
 
 @export("fern:showcase/measure", "access-log")
@@ -111,14 +111,14 @@ pub function access_log(seed: i32, size: i32): u8[] {
     parts = parts.append(line);
     bytes += line.len();
   }
-  return parts.join("").bytes();
+  parts.join("").bytes()
 }
 
 function two(value: u32): string {
   if value < 10 {
     return f"0{value}";
   }
-  return value.to_string();
+  value.to_string()
 }
 
 @export("fern:showcase/measure", "checksum")
@@ -127,7 +127,7 @@ pub function checksum(data: u8[]): i32 {
   for b in data {
     hash = (hash ^ b as u32) * 16777619;
   }
-  return hash as i32;
+  hash as i32
 }
 ```
 
@@ -177,7 +177,7 @@ function tape_count(doc: json.Document, node: i32): i32 {
       cursor = doc.next(node, child);
     }
   }
-  return total;
+  total
 }
 
 @export("fern:showcase/measure", "parse-tree")
@@ -195,7 +195,7 @@ pub function parse_tree(text: string, rounds: i32): i32 {
       }
     }
   }
-  return count;
+  count
 }
 
 @export("fern:showcase/measure", "parse-tape")
@@ -213,7 +213,7 @@ pub function parse_tape(text: string, rounds: i32): i32 {
       }
     }
   }
-  return count;
+  count
 }
 ```
 
@@ -230,7 +230,7 @@ pub function compress(codec: i32, data: u8[], rounds: i32): u8[] {
   for round in 0..rounds {
     packed = match codec { 0 => deflate.gzip(data), 1 => brotli.compress(data), _ => zstd.compress(data) };
   }
-  return packed;
+  packed
 }
 
 @export("fern:showcase/measure", "decompress")
@@ -258,7 +258,7 @@ pub function decompress(codec: i32, packed: u8[], size: i32, rounds: i32): i32 {
       }
     }
   }
-  return sum;
+  sum
 }
 ```
 
@@ -269,7 +269,7 @@ The browser instantiates the core module and calls its exports. It never calls `
 ```fern
 <<Command entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

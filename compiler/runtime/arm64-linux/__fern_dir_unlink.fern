@@ -19,5 +19,5 @@ function __fern_dir_unlink(dirfd: i32, path: string, dir: bool): Result[(), IoEr
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

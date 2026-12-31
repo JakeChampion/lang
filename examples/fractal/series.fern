@@ -13,7 +13,7 @@ pub struct Model {
 }
 
 function norm(real: f64, imaginary: f64): f64 {
-  return (real * real + imaginary * imaginary).sqrt();
+  (real * real + imaginary * imaginary).sqrt()
 }
 
 pub function build(zr: f64[], zi: f64[], radius: f64, tolerance: f64): Model {
@@ -67,7 +67,7 @@ pub function build(zr: f64[], zi: f64[], radius: f64, tolerance: f64): Model {
     ci = ni;
     best = Model { steps: n, radius: radius, real: zr[n], imaginary: zi[n], cr: cr, ci: ci, error: error };
   }
-  return best;
+  best
 }
 
 pub struct Value { real: f64, imaginary: f64 }
@@ -84,5 +84,5 @@ pub function evaluate(model: Model, real: f64, imaginary: f64): Value {
     r = next;
     k -= 1;
   }
-  return Value { real: r * tr - i * ti, imaginary: r * ti + i * tr };
+  Value { real: r * tr - i * ti, imaginary: r * ti + i * tr }
 }

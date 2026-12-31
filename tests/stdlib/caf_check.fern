@@ -18,14 +18,14 @@ pub function samples(actual: [i32], start: i32, frames: i32, position: i64, expe
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function audio(value: caf.Audio, vector: Reference, expected: [u8], position: i64): Result[(), string] {
   if value.position != position || value.format.sample_rate != vector.rate || value.format.channels != vector.channels || value.format.bits_per_sample != vector.depth || value.channel_mask != vector.mask || value.frames < 1 {
     return Err("audio position or format");
   }
-  return samples(value.samples, value.start, value.frames, position, expected, vector.channels, vector);
+  samples(value.samples, value.start, value.frames, position, expected, vector.channels, vector)
 }
 
 function buffered(encoded: [u8], expected: [u8], vector: Reference, index: caf.Index): Result[(), string] {
@@ -67,7 +67,7 @@ function buffered(encoded: [u8], expected: [u8], vector: Reference, index: caf.I
   if position != vector.frames as i64 {
     return Err("buffered complete length");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function run(encoded: [u8], expected: [u8], vector: Reference): Result[(), string] {
@@ -114,5 +114,5 @@ pub function run(encoded: [u8], expected: [u8], vector: Reference): Result[(), s
       }
     }
   }
-  return Ok(());
+  Ok(())
 }

@@ -35,5 +35,5 @@ function __fern_ring_emit_one(blk: usize, ent: usize, fd: i32, b: usize, cap: i3
     return kept + 1;
   }
   __raw_store8(ent, 12, 0);
-  return kept;
+  kept
 }

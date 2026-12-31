@@ -12,7 +12,7 @@ import "caf_file_check";
 import "flac_file_check" as io;
 
 function fixture(): Result[u8[], string] {
-  return ref.unpack(caf_smoke_vectors.vector().encoded);
+  ref.unpack(caf_smoke_vectors.vector().encoded)
 }
 
 function copy(input: [u8]): u8[] {
@@ -20,7 +20,7 @@ function copy(input: [u8]): u8[] {
   for byte in input {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function field(input: [u8], at: i32, count: i32, value: u64): u8[] {
@@ -28,7 +28,7 @@ function field(input: [u8], at: i32, count: i32, value: u64): u8[] {
   for i in 0..count {
     bytes = bytes.with(at + i, (value >> ((count - i - 1) * 8) as u64) as u8);
   }
-  return bytes;
+  bytes
 }
 
 function prefixes(): test.TestOutcome {
@@ -40,7 +40,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("incomplete source prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function metadata(): test.TestOutcome {
@@ -88,7 +88,7 @@ function metadata(): test.TestOutcome {
   if let Err(_) = caf_file_check.index(io.mock(duplicate), file.default_limits()) {} else {
     return test.fail("duplicate singleton");
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -109,7 +109,7 @@ function budgets(): test.TestOutcome {
       return test.fail("source budget");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function callback_error(kind: i32): Result[source.ReadError, string] {
@@ -118,7 +118,7 @@ function callback_error(kind: i32): Result[source.ReadError, string] {
     if kind == 0 {
       return Err(IoError.Interrupted);
     }
-    return Ok(if kind == 1 { at + 1i64 } else { at });
+    Ok(if kind == 1 { at + 1i64 } else { at })
   };
   let read = (count: i32): Result[u8[], IoError] => {
     if kind == 2 {
@@ -131,7 +131,7 @@ function callback_error(kind: i32): Result[source.ReadError, string] {
     for _ in 0..count + 1 {
       bytes = bytes.append(0u8);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   for _ in 0..8 {
     match state.step_with(seek, read) {
@@ -143,7 +143,7 @@ function callback_error(kind: i32): Result[source.ReadError, string] {
       }
     }
   }
-  return Err("missing callback error");
+  Err("missing callback error")
 }
 
 function io_failures(): test.TestOutcome {
@@ -160,7 +160,7 @@ function io_failures(): test.TestOutcome {
   let Ok(source.ReadAudio(pcm.Truncated)) = callback_error(3) else {
     return test.fail("early EOF");
   };
-  return test.pass();
+  test.pass()
 }
 
 function seek_and_output(): test.TestOutcome {
@@ -195,7 +195,7 @@ function seek_and_output(): test.TestOutcome {
       }
     }
   }
-  return test.fail("small output buffer");
+  test.fail("small output buffer")
 }
 
 struct Sparse { prefix: u8[], suffix: u8[], base: i64, bytes: i64, position: Cell[i64], operations: Cell[i32] }
@@ -208,22 +208,22 @@ function sparse(bytes: [u8]): Result[Sparse, string] {
   }
   let suffix = copy(bytes[file.description.end:]);
   let base = prefix.len() as i64 + 4294967296i64;
-  return Ok(Sparse { prefix: prefix, suffix: suffix, base: base, bytes: base + suffix.len() as i64, position: cell_new(0i64), operations: cell_new(0) });
+  Ok(Sparse { prefix: prefix, suffix: suffix, base: base, bytes: base + suffix.len() as i64, position: cell_new(0i64), operations: cell_new(0) })
 }
 
 function sparse_seek(src: Sparse): (i64) => Result[i64, IoError] {
-  return (at: i64): Result[i64, IoError] => {
+  (at: i64): Result[i64, IoError] => {
     src.operations.set(src.operations.get() + 1);
     if at < 0i64 || at > src.bytes {
       return Err(IoError.Interrupted);
     }
     src.position.set(at);
-    return Ok(at);
-  };
+    Ok(at)
+  }
 }
 
 function sparse_read(src: Sparse): (i32) => Result[u8[], IoError] {
-  return (requested: i32): Result[u8[], IoError] => {
+  (requested: i32): Result[u8[], IoError] => {
     src.operations.set(src.operations.get() + 1);
     let at = src.position.get();
     let input = if at < src.prefix.len() as i64 { src.prefix[:] } else { src.suffix[:] };
@@ -235,8 +235,8 @@ function sparse_read(src: Sparse): (i32) => Result[u8[], IoError] {
     count = if count > input.len() - local as i32 { input.len() - local as i32 } else { count };
     let result = copy(input[local as i32:local as i32 + count]);
     src.position.set(at + count as i64);
-    return Ok(result);
-  };
+    Ok(result)
+  }
 }
 
 function beyond_32_bits(): test.TestOutcome {
@@ -286,7 +286,7 @@ function beyond_32_bits(): test.TestOutcome {
       }
     }
   }
-  return test.fail("sparse progress");
+  test.fail("sparse progress")
 }
 
 function main(): i32 {
@@ -297,5 +297,5 @@ function main(): i32 {
   runner = runner.it("distinct I/O, EOF, seek, and callback-size errors", io_failures);
   runner = runner.it("invalid seeks and undersized output", seek_and_output);
   runner = runner.it("exact PCM beyond 4 GiB without unknown-payload reads", beyond_32_bits);
-  return runner.finish();
+  runner.finish()
 }

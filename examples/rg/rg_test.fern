@@ -12,7 +12,7 @@ import "./matcher";
 import "./search";
 
 function mode_name(m: flags.Mode): string {
-  return match m {
+  match m {
     flags.Lines => "lines",
     flags.Count => "count",
     flags.CountMatches => "count-matches",
@@ -21,7 +21,7 @@ function mode_name(m: flags.Mode): string {
     flags.List => "list",
     flags.TypeList => "type-list",
     flags.Generate => "generate",
-  };
+  }
 }
 
 function switches(o: flags.Options): string {
@@ -44,7 +44,7 @@ function switches(o: flags.Options): string {
   if o.has(flags.ONLY) {
     out += "o";
   }
-  return out;
+  out
 }
 
 // The options of `args` in one line, or the error.
@@ -79,7 +79,7 @@ function test_parse(): test.TestOutcome {
     options(["--color", "always", "--color=ansi", "-j1", "--threads", "8", "x"]),
     options(["-wFs", "--ignore-case", "--only-matching", "x"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     " lines A-1 B-1 C-1 auto H-1 j0 [foo] []",
     " lines A-1 B-1 C-1 auto H-1 j0 [foo] [a,b]",
     "ivn lines A-1 B-1 C-1 auto H-1 j0 [foo] [a]",
@@ -95,7 +95,7 @@ function test_parse(): test.TestOutcome {
     " lines A-1 B-1 C-1 auto H0 j0 [x] []",
     " lines A-1 B-1 C-1 ansi H-1 j8 [x] []",
     "iwFo lines A-1 B-1 C-1 auto H-1 j0 [x] []",
-  ]);
+  ])
 }
 
 function test_parse_errors(): test.TestOutcome {
@@ -114,7 +114,7 @@ function test_parse_errors(): test.TestOutcome {
     options(["-B", "99999999999999999999", "y"]),
     options(["--color=bogus", "y"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "error: ripgrep requires at least one pattern to execute a search",
     "error: ripgrep requires at least one pattern to execute a search",
     "error: unrecognized flag -Z",
@@ -128,14 +128,14 @@ function test_parse_errors(): test.TestOutcome {
     "error: error parsing flag --after-context: value is not a valid number: cannot parse integer from empty string",
     "error: error parsing flag -B: value is not a valid number: number too large to fit in target type",
     "error: error parsing flag --color: choice 'bogus' is unrecognized",
-  ]);
+  ])
 }
 
 function pattern_of(args: string[]): string {
   let Ok(o) = flags.parse(args) else {
     return "error";
   };
-  return flags.pattern(o);
+  flags.pattern(o)
 }
 
 function test_pattern(): test.TestOutcome {
@@ -147,20 +147,20 @@ function test_pattern(): test.TestOutcome {
     pattern_of(["-iwF", "x.y"]),
     pattern_of(["(?x) a # b"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "(?m)(?:a.b)",
     "(?:a\\.b\\(c\\)\\|\\[d\\]\\{2\\}\\^\\$\\*\\+\\?\\\\)",
     "(?m)(?:a)|(?:b)",
     "(?m)\\b{start-half}(?:(?:a)|(?:b))\\b{end-half}",
     "(?i)\\b{start-half}(?:(?:x\\.y))\\b{end-half}",
     "(?m)(?:(?x) a # b)",
-  ]);
+  ])
 }
 
 // The context, the file names, the color, the heading and the line
 // numbers that `args` give on a terminal with a TERM that takes color.
 function printer_of(args: string[], tty: bool): string {
-  return printer_term(args, tty, true);
+  printer_term(args, tty, true)
 }
 
 function printer_term(args: string[], tty: bool, term_color: bool): string {
@@ -169,7 +169,7 @@ function printer_term(args: string[], tty: bool, term_color: bool): string {
   };
   let p = search.printer(o, tty, term_color, o.paths.len() <= 1, o.paths == ["-"]);
   let fields = " heading " + p.heading.to_string() + " n " + p.line_number.to_string() + " column " + p.column.to_string();
-  return "A" + p.after.to_string() + " B" + p.before.to_string() + " names " + p.show_name.to_string() + " color " + p.color.to_string() + fields;
+  "A" + p.after.to_string() + " B" + p.before.to_string() + " names " + p.show_name.to_string() + " color " + p.color.to_string() + fields
 }
 
 function test_printer(): test.TestOutcome {
@@ -190,7 +190,7 @@ function test_printer(): test.TestOutcome {
     printer_of(["--json", "-n", "--column", "x", "a"], true),
     printer_of(["--json", "-N", "x", "a"], true),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "A0 B0 names false color true heading true n false column false",
     "A0 B0 names false color true heading true n true column true",
     "A0 B2 names true color false heading false n false column false",
@@ -206,13 +206,13 @@ function test_printer(): test.TestOutcome {
     "A0 B0 names false color true heading true n true column false",
     "A0 B0 names false color false heading false n true column false",
     "A0 B0 names false color false heading false n false column false",
-  ]);
+  ])
 }
 
 // The output of rg with `args` on a file `a` that holds `text`, then the
 // exit status that the outcome gives.
 function run(args: string[], text: string): string {
-  return run_from(args, text, MAPPED);
+  run_from(args, text, MAPPED)
 }
 
 // A file on the command line that ripgrep maps into memory.
@@ -230,7 +230,7 @@ function run_from(args: string[], text: string, src: search.Source): string {
   let Ok(rx) = matcher.compile_regex(flags.pattern(o), o.eol, o.has(flags.MULTILINE)) else {
     return "bad pattern";
   };
-  return run_with(o, matcher.of_regex(rx), text, src);
+  run_with(o, matcher.of_regex(rx), text, src)
 }
 
 // The output of a search of `text` in the file `a` with the matcher `re`,
@@ -248,7 +248,7 @@ function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: sear
   if first.matched {
     return out + "0";
   }
-  return out + "1";
+  out + "1"
 }
 
 const TEXT: string = "alpha beta\ngamma foo\nfoo bar foo\nnothing here\nFoo again\nlast foo";
@@ -265,7 +265,7 @@ function test_lines(): test.TestOutcome {
     run(["foo", "a"], ""),
     run(["two", "a"], "one\r\ntwo\r\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "gamma foo\nfoo bar foo\nlast foo\n0",
     "a:2:gamma foo\na:3:foo bar foo\na:6:last foo\n0",
     "alpha beta\nnothing here\nFoo again\n0",
@@ -275,7 +275,7 @@ function test_lines(): test.TestOutcome {
     "1",
     "1",
     "two\r\n0",
-  ]);
+  ])
 }
 
 function test_only_matching(): test.TestOutcome {
@@ -284,7 +284,7 @@ function test_only_matching(): test.TestOutcome {
     run(["-o", "x*", "a"], "axb\n"),
     run(["-ov", "foo", "a"], "foo\nbar\n"),
   ];
-  return test.assert_eq_array(got, ["1:oo\n2:o\n0", "\nx\n\n0", "bar\n0"]);
+  test.assert_eq_array(got, ["1:oo\n2:o\n0", "\nx\n\n0", "bar\n0"])
 }
 
 function test_counts(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_counts(): test.TestOutcome {
     run(["-l", "foo", "a"], TEXT),
     run(["-lv", "foo", "a"], "foo\n"),
   ];
-  return test.assert_eq_array(got, ["3\n0", "a:3\n0", "4\n0", "3\n0", "0\n0", "1", "a\n0", "1"]);
+  test.assert_eq_array(got, ["3\n0", "a:3\n0", "4\n0", "3\n0", "0\n0", "1", "a\n0", "1"])
 }
 
 function test_context(): test.TestOutcome {
@@ -309,13 +309,13 @@ function test_context(): test.TestOutcome {
     run(["-C0", "foo", "a"], TEXT),
     run(["-B1", "-o", "-n", "foo", "a"], TEXT),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "2:gamma foo\n3:foo bar foo\n4-nothing here\n--\n6:last foo\n0",
     "nothing here\nFoo again\n0",
     "a-3-foo bar foo\na:4:nothing here\na-5-Foo again\n0",
     "gamma foo\nfoo bar foo\nlast foo\n0",
     "1-alpha beta\n2:foo\n3:foo\n3:foo\n--\n5-Foo again\n6:foo\n0",
-  ]);
+  ])
 }
 
 function test_separator_between_files(): test.TestOutcome {
@@ -333,7 +333,7 @@ function test_separator_between_files(): test.TestOutcome {
   let third = search.search(p, re, "foo\n", "c", MAPPED, h, second.written);
   let out = buf_take(h);
   buf_free(h);
-  return test.assert_true(!first.matched && second.matched && third.written && out == "b:foo\nb-bar\n--\nc:foo\n");
+  test.assert_true(!first.matched && second.matched && third.written && out == "b:foo\nb-bar\n--\nc:foo\n")
 }
 
 // The output of rg -P with `args` on a file that holds `text`.
@@ -350,7 +350,7 @@ function run_pcre(args: string[], text: string): string {
   let Ok(none) = regex.compile("[^\\x00-\\x{10FFFF}]") else {
     return "bad pattern";
   };
-  return run_with(o, matcher.of_pcre(pc, none, o.eol == "\r\n" && !o.has(flags.MULTILINE)), text, MAPPED);
+  run_with(o, matcher.of_pcre(pc, none, o.eol == "\r\n" && !o.has(flags.MULTILINE)), text, MAPPED)
 }
 
 // -P builds the pattern of PCRE2 as ripgrep does, and a search that goes
@@ -366,12 +366,12 @@ function test_pcre(): test.TestOutcome {
     run_pcre(["-P", "--crlf", "-c", "\\r", "a"], "a\r\nb\r\n"), run_pcre(["-P", "-c", "\\r", "a"], "a\r\nb\r\n"),
     run_pcre(["-P", "-o", "fo+(*COMMIT)o", "a"], "fooo\nfoo\n"), run_pcre(["-P", "-o", "(a|ab)(?1)c", "a"], "aabc\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "foo\n0", "foo\n0", "a\nb\n0", "Foo\n0", "a.(\n0", "2\n0", "<oo>\n0",
     "PCRE2: error compiling pattern at offset 6: missing closing parenthesis",
     "PCRE2: error compiling pattern at offset 23: missing closing parenthesis",
     "PCRE2: error matching: match limit exceeded|1", "1", "1\n0", "1", "2\n0", "1", "aabc\n0",
-  ]);
+  ])
 }
 
 // The text that the logs of --debug write: a str and a list with {:?}, the
@@ -387,13 +387,13 @@ function test_logs(): test.TestOutcome {
     logs.quoted("à\u{00A0}\u{2028}𑜞🫩🦀"),
     logs.quoted("'ೀ🏿", true),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "\"a\\\"b\\\\c\\n\\u{1}é\"", "[\"-i\", \"x y\"]", "**/*.log", "src", "**/keep.log", "a/**/*", "**/x",
     "built glob set; 1 literals, 2 basenames, 1 extensions, 0 prefixes, 0 suffixes, 1 required extensions, 2 regexes",
     "built glob set; 0 literals, 0 basenames, 0 extensions, 0 prefixes, 0 suffixes, 0 required extensions, 1 regexes",
     "\"a\\u{300}\\u{a0}\\u{2028}\\u{1171e}\\u{1fae9}🦀\"",
     "\"\\'ೀ🏿\"",
-  ]);
+  ])
 }
 
 function test_color(): test.TestOutcome {
@@ -403,12 +403,12 @@ function test_color(): test.TestOutcome {
     run(["--color=always", "-c", "foo", "a", "b"], "foo\n"),
     run(["--color=always", "x*", "a"], "axb\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "\x1b[0m\x1b[35ma\x1b[0m:\x1b[0m\x1b[32m1\x1b[0m:a \x1b[0m\x1b[1m\x1b[31mfoo\x1b[0m \x1b[0m\x1b[1m\x1b[31mfoo\x1b[0m\n0",
     "\x1b[0m\x1b[1m\x1b[31moo\x1b[0m\n0",
     "\x1b[0m\x1b[35ma\x1b[0m:1\n0",
     "a\x1b[0m\x1b[1m\x1b[31mx\x1b[0mb\n0",
-  ]);
+  ])
 }
 
 function test_columns_and_offsets(): test.TestOutcome {
@@ -422,7 +422,7 @@ function test_columns_and_offsets(): test.TestOutcome {
     run(["--vimgrep", "foo", "a"], "x foo foo\n"),
     run(["--vimgrep", "-A1", "foo", "a"], "foo\nbar\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1:7:alpha foo beta\n2:9:  gamma foo foo\n4:1:foo end\n0",
     "1:7:foo\n2:9:foo\n2:13:foo\n4:1:foo\n0",
     "0:alpha foo beta\n15:  gamma foo foo\n31-nothing\n39:foo end\n0",
@@ -430,7 +430,7 @@ function test_columns_and_offsets(): test.TestOutcome {
     "3:nothing\n0",
     "a:1:3:x foo foo\na:1:7:x foo foo\n0",
     "a:1:1:foo\na-2-bar\n0",
-  ]);
+  ])
 }
 
 function test_replace(): test.TestOutcome {
@@ -443,14 +443,14 @@ function test_replace(): test.TestOutcome {
     run(["-r", "", "foo", "a"], text),
     run(["--color", "always", "-r", "X", "foo", "a"], "a foo\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "alpha X beta\n  gamma X X\n0",
     "alpha [foo|o|o|$|] beta\n  gamma [foo|o|o|$|] [foo|o|o|$|]\n0",
     "1:7:6:XY\n2:9:23:XY\n2:12:26:XY\n0",
     "${a.b}|${+1}|${é}|${ao}|${o}|$o|${}\n0",
     "alpha  beta\n  gamma  \n0",
     "a \x1b[0m\x1b[1m\x1b[31mX\x1b[0m\n0",
-  ]);
+  ])
 }
 
 function test_trim_and_max_columns(): test.TestOutcome {
@@ -475,7 +475,7 @@ function test_trim_and_max_columns(): test.TestOutcome {
     run(["-M1", "x", "a"], "x\nx"),
     run(["-M1", "--max-columns-preview", "x", "a"], "éx\n🇯🇵x\n👩\u{200D}🔧x\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
     "\r foo\r\n0",
     "foo\n0",
@@ -494,7 +494,7 @@ function test_trim_and_max_columns(): test.TestOutcome {
     "x x [... 0 more matches]\r\nx x [... 0 more matches]\r\n0",
     "[Omitted long matching line]\nx\n0",
     "é [... omitted end of long line]\n🇯🇵 [... omitted end of long line]\n👩\u{200D}🔧 [... omitted end of long line]\n0",
-  ]);
+  ])
 }
 
 function test_passthru_and_stop(): test.TestOutcome {
@@ -515,7 +515,7 @@ function test_passthru_and_stop(): test.TestOutcome {
     run(["--stop-on-nonmatch", "-c", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-v", "foo", "a"], text),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1:0:!a\n2:3:!b\n3:6:!c\n1-0-a\n0",
     "1:alpha foo\n2:beta foo\n3-nothing\n4:foo end\n0",
     "foo\nfoo\nnothing\nfoo\n0",
@@ -530,7 +530,7 @@ function test_passthru_and_stop(): test.TestOutcome {
     "alpha foo\nbeta foo\nnothing\n0",
     "2\n0",
     "nothing\n0",
-  ]);
+  ])
 }
 
 const MULTI: string = "one\nabc\ndefxxxabc\ndefxxx\nlast abc\nmid\nabc\ndef\n";
@@ -563,7 +563,7 @@ function test_multiline(): test.TestOutcome {
     pattern_of(["-U", "--multiline-dotall", "a"]),
     pattern_of(["--multiline-dotall", "a"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1:x!\n2:a\n0", "a:1:a\n0", "1", "1",
     "2:abc\n3:defxxxabc\n4:defxxx\n7:abc\n8:def\n0",
     "3\n0",
@@ -584,7 +584,7 @@ function test_multiline(): test.TestOutcome {
     "(?m)(?:a)",
     "(?ms)(?:a)",
     "(?m)(?:a)",
-  ]);
+  ])
 }
 
 function test_line_terminators(): test.TestOutcome {
@@ -633,7 +633,7 @@ function test_line_terminators(): test.TestOutcome {
     run(["--column", "x", "a"], raw),
     run(["-r", "!", "x", "a"], raw),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1", "ABX\r\n0", "e\r\n0",
     "1", "\r\n0", "1",
     "1", "X\r\n0", "\r\n0", "1",
@@ -659,13 +659,13 @@ function test_line_terminators(): test.TestOutcome {
     "y\n0",
     "1:3:" + raw + "\n0",
     unsafe { string_from_bytes_unchecked([255u8, 9u8, 33u8, 10u8, 48u8]) },
-  ]);
+  ])
 }
 
 // The decode of `bytes` with an encoding, shown as text and as a flag.
 function decoded(own bytes: u8[], name: string): string {
   let (text, yes) = encoding.decode(unsafe { string_from_bytes_unchecked(bytes) }, name, encoding.decoder(name));
-  return text + (if yes { "|d" } else { "|r" });
+  text + (if yes { "|d" } else { "|r" })
 }
 
 function test_encoding(): test.TestOutcome {
@@ -694,11 +694,11 @@ function test_encoding(): test.TestOutcome {
     decoded([239u8, 187u8, 191u8, 255u8], "UTF-8"),
     decoded([255u8, 254u8, 255u8, 254u8, 97u8, 0u8], ""),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "windows-1252", "UTF-8", "UTF-16LE", "UTF-16BE", "none", "", "Shift_JIS", "",
     "cé|d", "c😀|d", "c��|d", "cé€|d", "c� �|d", "¥|d", "\x1b(J\\|d", "A|d", "A|d", "あA|d", "あ|d", "가|d", "\u{0080}�|d", "一|d", "あa|d", "П|d",
     "c|d", "\u{FEFF}c|r", "c\x00|r", "ÿ|d", "�|d", "a|d",
-  ]);
+  ])
 }
 
 function test_new_flag_errors(): test.TestOutcome {
@@ -708,12 +708,12 @@ function test_new_flag_errors(): test.TestOutcome {
     options(["-M", "x", "x"]),
     options(["--no-vimgrep", "x"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "error: error parsing flag -E: grep config error: unknown encoding: bogus",
     "error: error parsing flag --encoding: grep config error: unknown encoding: x",
     "error: error parsing flag -M: value is not a valid number: invalid digit found in string",
     "error: unrecognized flag --no-vimgrep\n\nsimilar flags that are available: --vimgrep",
-  ]);
+  ])
 }
 
 // The escapes of the four specs after the specs of --colors, or the error.
@@ -729,7 +729,7 @@ function colored(specs: string[]): string {
       }
     }
   }
-  return [c.path.escape(), c.line.escape(), c.column.escape(), c.matched.escape()].join("|").replace("\x1b", "E");
+  [c.path.escape(), c.line.escape(), c.column.escape(), c.matched.escape()].join("|").replace("\x1b", "E")
 }
 
 function test_colors(): test.TestOutcome {
@@ -747,7 +747,7 @@ function test_colors(): test.TestOutcome {
     colored(["match:fg"]),
     colored(["match:style:"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "E[0mE[35m|E[0mE[32m|E[0m|E[0mE[1mE[31m",
     "E[0mE[35m|E[0m|E[0m|E[0mE[34m",
     "E[0mE[38;5;5m|E[0mE[32m|E[0m|E[0mE[1mE[4mE[38;5;9mE[48;5;16m",
@@ -760,7 +760,7 @@ function test_colors(): test.TestOutcome {
     "error: unrecognized spec type 'xx'. Choose from: fg, bg, style, none.",
     "error: invalid color spec format: 'match:fg'. Valid format is '(path|line|column|match):(fg|bg|style):(value)'.",
     "error: unrecognized style attribute ''. Choose from: nobold, bold, nointense, intense, nounderline, underline.",
-  ]);
+  ])
 }
 
 function link_of(format: string): string {
@@ -794,7 +794,7 @@ function test_hyperlinks(): test.TestOutcome {
     hyperlink.encode("/a b/é%x.txt"),
     link_of(""),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "E]8;;file://h/a%20bE\\",
     "E]8;;vscode://file/a%20b:3:1E\\",
     "E]8;;x:{path}/a%20b#wE\\",
@@ -807,7 +807,7 @@ function test_hyperlinks(): test.TestOutcome {
     "error: invalid hyperlink format variable: 'bad', choose from: path, line, column, host, wslprefix",
     "/a%20b/é%25x.txt",
     "E]8;;E\\",
-  ]);
+  ])
 }
 
 // The fields of the late flags of `args` in one line, or the error.
@@ -843,7 +843,7 @@ function test_late_flags(): test.TestOutcome {
     late_options(["--colors", "match:fg:x", "x"]),
     late_options(["--hyperlink-format", "foo", "x"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "help||default|||false|:|-|-1|-1|0|false|false",
     "error: unrecognized flag --bogus-later-is-checked",
     "version||default|||false|:|-|-1|-1|0|false|false",
@@ -862,7 +862,7 @@ function test_late_flags(): test.TestOutcome {
     "error: unrecognized flag --hiden\n\nsimilar flags that are available: --hidden",
     "error: error parsing flag --colors: unrecognized color name 'x'. Choose from: black, blue, green, red, cyan, magenta, yellow, white",
     "error: error parsing flag --hyperlink-format: invalid hyperlink format: at least a {path} variable is required in a hyperlink format, or otherwise use a valid alias: default, file, grep+, kitty, macvim, none, textmate, vscode, vscode-insiders, vscodium",
-  ]);
+  ])
 }
 
 // `text` with each "elapsed" object of --json made E.
@@ -873,7 +873,7 @@ function masked(text: string): string {
     let close = __memchr(parts[k], 125, 0);
     out += "\"elapsed\":E" + slice_unchecked(parts[k], close + 1, parts[k].len());
   }
-  return out;
+  out
 }
 
 function test_json(): test.TestOutcome {
@@ -883,7 +883,7 @@ function test_json(): test.TestOutcome {
     masked(run(["--json", "zzz", "a"], "x foo\n")),
     masked(run(["--json", "o", "a"], unsafe { string_from_bytes_unchecked([34u8, 92u8, 9u8, 1u8, 111u8, 255u8, 10u8]) })),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "{\"type\":\"begin\",\"data\":{\"path\":{\"text\":\"a\"}}}\n"
       + "{\"type\":\"match\",\"data\":{\"path\":{\"text\":\"a\"},\"lines\":{\"text\":\"x foo\\n\"},\"line_number\":1,\"absolute_offset\":0,\"submatches\":[{\"match\":{\"text\":\"foo\"},\"start\":2,\"end\":5}]}}\n"
       + "{\"type\":\"end\",\"data\":{\"path\":{\"text\":\"a\"},\"binary_offset\":null,\"stats\":{\"elapsed\":E,\"searches\":1,\"searches_with_match\":1,\"bytes_searched\":10,\"bytes_printed\":213,\"matched_lines\":1,\"matches\":1}}}\n0",
@@ -894,7 +894,7 @@ function test_json(): test.TestOutcome {
     "{\"type\":\"begin\",\"data\":{\"path\":{\"text\":\"a\"}}}\n"
       + "{\"type\":\"match\",\"data\":{\"path\":{\"text\":\"a\"},\"lines\":{\"bytes\":\"IlwJAW//Cg==\"},\"line_number\":1,\"absolute_offset\":0,\"submatches\":[{\"match\":{\"text\":\"o\"},\"start\":4,\"end\":5}]}}\n"
       + "{\"type\":\"end\",\"data\":{\"path\":{\"text\":\"a\"},\"binary_offset\":null,\"stats\":{\"elapsed\":E,\"searches\":1,\"searches_with_match\":1,\"bytes_searched\":7,\"bytes_printed\":217,\"matched_lines\":1,\"matches\":1}}}\n0",
-  ]);
+  ])
 }
 
 function test_binary(): test.TestOutcome {
@@ -905,13 +905,13 @@ function test_binary(): test.TestOutcome {
     run(["zzz", "a"], "a\x00b\n"),
     run(["-v", "foo", "a"], "a\x00foo\n"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "binary file matches (found \"\\0\" byte around offset 6)\n0",
     "a: binary file matches (found \"\\0\" byte around offset 2)\n0",
     "2\n0",
     "1",
     "1",
-  ]);
+  ])
 }
 
 // The walk options of `args` in one line, or the error.
@@ -945,7 +945,7 @@ function test_parse_walk(): test.TestOutcome {
     walk_options(["--count-matches", "-v", "x"]),
     walk_options(["-c", "-o", "x"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "lines 000011000000000000000 case0 m-1 d-1 u0 bin0 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[x] []",
     "lines 000010111110000000000 case0 m-1 d-1 u3 bin1 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[x] []",
     "lines 000000101110000000000 case0 m-1 d-1 u0 bin0 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[x] []",
@@ -958,7 +958,7 @@ function test_parse_walk(): test.TestOutcome {
     "type-list 000000000000000000000 case0 m-1 d-1 u0 bin0 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[] []",
     "count 100000000000000000000 case0 m-1 d-1 u0 bin0 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[x] []",
     "count-matches 000100000000000000000 case0 m-1 d-1 u0 bin0 mmap-1 head-1 sort[] sep[] g[] ig[] t[] f[] p[x] []",
-  ]);
+  ])
 }
 
 function test_parse_walk_errors(): test.TestOutcome {
@@ -971,7 +971,7 @@ function test_parse_walk_errors(): test.TestOutcome {
     walk_options(["--hidden=1", "x"]),
     walk_options(["--max-depth=-1", "x"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "error: error parsing flag -u: flag can only be repeated up to 3 times",
     "error: error parsing flag --sort: choice 'size' is unrecognized",
     "error: missing value for flag --sortr: missing argument for option '--sortr'",
@@ -979,7 +979,7 @@ function test_parse_walk_errors(): test.TestOutcome {
     "error: error parsing flag -m: value is not a valid number: invalid digit found in string",
     "error: invalid CLI arguments: unexpected argument for option '--hidden': \"1\"",
     "error: error parsing flag --max-depth: value is not a valid number: invalid digit found in string",
-  ]);
+  ])
 }
 
 function test_smart_case(): test.TestOutcome {
@@ -991,7 +991,7 @@ function test_smart_case(): test.TestOutcome {
     pattern_of(["-S", "-i", "Foo"]),
     pattern_of(["-x", "a|b"]),
   ];
-  return test.assert_eq_array(got, ["(?m)(?i)(?:foo)", "(?m)(?:Foo)", "(?m)(?i)(?:\\Wfoo)", "(?m)(?:a)|(?:B)", "(?m)(?i)(?:Foo)", "(?m)^(?:(?:a|b))$"]);
+  test.assert_eq_array(got, ["(?m)(?i)(?:foo)", "(?m)(?:Foo)", "(?m)(?i)(?:\\Wfoo)", "(?m)(?:a)|(?:B)", "(?m)(?i)(?:Foo)", "(?m)^(?:(?:a|b))$"])
 }
 
 // The answers of the rules of `text`, from the root `root`, for each path.
@@ -1004,7 +1004,7 @@ function answers(root: string, text: string, paths: string[]): string {
     let path = if dir { slice_unchecked(p, 0, p.len() - 1).to_owned() } else { p };
     out += ["-", "I", "K"][l.m.matched(path, dir)];
   }
-  return out + " " + l.errors.join(";");
+  out + " " + l.errors.join(";")
 }
 
 function test_gitignore(): test.TestOutcome {
@@ -1020,7 +1020,7 @@ function test_gitignore(): test.TestOutcome {
     answers("./", "a[  \nok\n{b\t\n", ["ok", "a["]),
     answers("./", "\u{FEFF}bom\r\ncr\r\n", ["bom", "\u{FEFF}bom", "cr"]),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "IKI- ",
     "I--- ",
     "I-- ",
@@ -1031,7 +1031,7 @@ function test_gitignore(): test.TestOutcome {
     "III ",
     "I- gi: line 1: error parsing glob 'a[': unclosed character class; missing ']';gi: line 3: error parsing glob '{b': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
     "-II ",
-  ]);
+  ])
 }
 
 function test_overrides(): test.TestOutcome {
@@ -1054,8 +1054,8 @@ function test_overrides(): test.TestOutcome {
     Ok(_) => "",
     Err(why) => why,
   };
-  return test.assert_true(got == [ignore.KEEP, ignore.IGNORE, ignore.KEEP, ignore.IGNORE, ignore.NONE, ignore.IGNORE, ignore.NONE]
-    && bad == "error parsing glob '[': unclosed character class; missing ']'");
+  test.assert_true(got == [ignore.KEEP, ignore.IGNORE, ignore.KEEP, ignore.IGNORE, ignore.NONE, ignore.IGNORE, ignore.NONE]
+    && bad == "error parsing glob '[': unclosed character class; missing ']'")
 }
 
 function type_answers(changes: string[], paths: string[]): string {
@@ -1083,7 +1083,7 @@ function test_type_listing_order(): test.TestOutcome {
       lines = lines.append(line);
     }
   }
-  return test.assert_eq_array(lines, ["x: *.base, *.base, *.base, *.base", "x1: *.a, *.z"]);
+  test.assert_eq_array(lines, ["x: *.base, *.base, *.base, *.base", "x1: *.a, *.z"])
 }
 
 function test_types(): test.TestOutcome {
@@ -1113,21 +1113,21 @@ function test_types(): test.TestOutcome {
     type_answers(["add:all:*.x"], ["a"]),
     type_answers(["add:x:include:nosuch"], ["a"]),
   ];
-  return test.assert_eq_array(rust.concat(got), [
+  test.assert_eq_array(rust.concat(got), [
     "rust: *.rs", "KII", "I-", "II", "KKKI", "KI", "KKI",
     "unrecognized file type: rust", "KI", "I-", "unrecognized file type: rust", "K", "unrecognized file type: nosuch",
     "invalid definition (format is type:glob, e.g., html:*.html)",
     "invalid definition (format is type:glob, e.g., html:*.html)",
     "invalid definition (format is type:glob, e.g., html:*.html)",
-  ]);
+  ])
 }
 
 // A level of the directory `dir` with the rules of three ignore files.
 function level_of(dir: string, custom: string, dot: string, git: string, has_git: bool): ignore.Level {
-  return ignore.Level {
+  ignore.Level {
     dir: dir, custom: ignore.parse(dir, custom, false, "r").m, dot: ignore.parse(dir, dot, false, "d").m,
     git: ignore.parse(dir, git, false, "g").m, exclude: ignore.empty(dir), has_git: has_git, absolute: false,
-  };
+  }
 }
 
 function walk_config(require_git: bool, skip_hidden: bool): ignore.Config {
@@ -1139,10 +1139,10 @@ function walk_config(require_git: bool, skip_hidden: bool): ignore.Config {
     },
   };
   let explicit: ignore.Matcher[] = [];
-  return ignore.Config {
+  ignore.Config {
     skip_hidden: skip_hidden, dot: true, vcs: true, exclude: true, global: true, parents: true,
     require_git: require_git, ci: false, overrides: none, types: types, explicit: explicit, global_rules: ignore.empty(""),
-  };
+  }
 }
 
 // The precedence of the ignore files: .rgignore over .ignore over
@@ -1170,10 +1170,10 @@ function test_precedence(): test.TestOutcome {
     ignore.verdict(plain, walk_config(false, true), "./sub/z.a", false),
     ignore.verdict(ignore.Stack { levels: [outer], base: "" }, cfg, "./.y.a", false),
   ];
-  return test.assert_eq_array(got.concat(git), [
+  test.assert_eq_array(got.concat(git), [
     ignore.IGNORE, ignore.KEEP, ignore.IGNORE, ignore.KEEP, ignore.KEEP, ignore.IGNORE, ignore.NONE,
     ignore.NONE, ignore.NONE, ignore.IGNORE, ignore.IGNORE,
-  ]);
+  ])
 }
 
 function test_max_count(): test.TestOutcome {
@@ -1185,7 +1185,7 @@ function test_max_count(): test.TestOutcome {
     run(["-m1", "-v", "a", "a"], text),
     run(["-m2", "-l", "a", "a"], text),
   ];
-  return test.assert_eq_array(got, ["1:a1\n2:a2\n3-b\n0", "1:a1\n2:a2\n3-b\n4:a3\n5-c\n0", "1\n0", "b\n0", "a\n0"]);
+  test.assert_eq_array(got, ["1:a1\n2:a2\n3-b\n0", "1:a1\n2:a2\n3-b\n4:a3\n5-c\n0", "1\n0", "b\n0", "a\n0"])
 }
 
 function test_heading_and_null(): test.TestOutcome {
@@ -1202,10 +1202,10 @@ function test_heading_and_null(): test.TestOutcome {
     run(["-q", "foo", "a"], text),
     run(["--path-separator", "\\", "-c", "foo", "a", "b"], text),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "a\n1:foo\n3:foo\n0", "foo\nfoo\n0", "a\x001:foo\na\x003:foo\n0", "a\x00foo\nfoo\n0", "a\x000", "a\x002\n0",
     "a\n0", "1", "0", "a:2\n0",
-  ]);
+  ])
 }
 
 // A text of more than 64 KiB with a NUL byte after the first buffer.
@@ -1214,7 +1214,7 @@ function late_nul(): string {
   while text.len() < 70000 {
     text += "filler line of text\n";
   }
-  return text + "a\x00b\nfoo last\n";
+  text + "a\x00b\nfoo last\n"
 }
 
 function test_binary_buffers(): test.TestOutcome {
@@ -1240,7 +1240,7 @@ function test_binary_buffers(): test.TestOutcome {
     run_from(["-c", "foo", "a"], text, read),
   ];
   let at = (text.len() - 12).to_string();
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     boundary.repeat(2) + matched + boundary.repeat(2) + "--\n" + boundary.repeat(2) + matched + boundary.repeat(2) + "0",
     want_context,
     "foo first\nfoo last\n0",
@@ -1250,20 +1250,20 @@ function test_binary_buffers(): test.TestOutcome {
     "a\n0",
     "1",
     "2\n0",
-  ]);
+  ])
 }
 
 function size_of(value: string): string {
-  return match flags.parse_size("--max-filesize", value) {
+  match flags.parse_size("--max-filesize", value) {
     Ok(n) => n.to_string(),
     Err(why) => why,
-  };
+  }
 }
 
 function test_max_filesize(): test.TestOutcome {
   let why = "error parsing flag --max-filesize: invalid size: ";
   let format = "', which should be a non-empty sequence of digits followed by an optional 'K', 'M' or 'G' suffix";
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       size_of("50"), size_of("4K"), size_of("1M"), size_of("2G"), size_of("45k"), size_of(""), size_of("K"),
       size_of("44444444444444444444"), size_of("34359738368G"), size_of("+1K"),
@@ -1274,12 +1274,12 @@ function test_max_filesize(): test.TestOutcome {
       why + "invalid integer found in size '44444444444444444444': number too large to fit in target type",
       why + "size too big in '34359738368G'", why + "invalid format for size '+1K" + format,
     ],
-  );
+  )
 }
 
 function test_separators_and_zero(): test.TestOutcome {
   let text = "foo\nx\ny\nfoo\nz\n";
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       run(["-A1", "--context-separator", "XX", "foo", "a"], text),
       run(["-m+1", "-A+1", "foo", "a"], text),
@@ -1298,7 +1298,7 @@ function test_separators_and_zero(): test.TestOutcome {
       "a:0\n1", "1", "1", "aA\n\\\\q",
       "\\x6\\n\t", "\\xg\n",
     ],
-  );
+  )
 }
 
 function main(): i32 {
@@ -1341,5 +1341,5 @@ function main(): i32 {
   r = r.it("pcre2", test_pcre);
   r = r.it("logs", test_logs);
   r = r.it("binary", test_binary);
-  return r.finish();
+  r.finish()
 }

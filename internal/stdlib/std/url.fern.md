@@ -98,14 +98,14 @@ function __url_unreserved(b: i32): bool {
   if b == 45 || b == 46 || b == 95 || b == 126 {
     return true;
   }
-  return false;
+  false
 }
 
 function __url_hex_char(d: i32): i32 {
   if d < 10 {
     return d + 48;
   }
-  return d + 55;
+  d + 55
 }
 
 function __url_hex_val(c: i32): i32 {
@@ -118,7 +118,7 @@ function __url_hex_val(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -163,7 +163,7 @@ pub function encode(s: string): string {
 }
 
 pub function decode(s: string): string {
-  return utf8.from_bytes_lossy(decode_bytes(s));
+  utf8.from_bytes_lossy(decode_bytes(s))
 }
 
 pub function decode_bytes(s: string): u8[] {
@@ -197,11 +197,11 @@ pub function decode_bytes(s: string): u8[] {
     }
     pos += 1;
   }
-  return buf;
+  buf
 }
 
 pub function form_decode(s: string): string {
-  return utf8.from_bytes_lossy(form_decode_bytes(s));
+  utf8.from_bytes_lossy(form_decode_bytes(s))
 }
 
 pub function form_decode_bytes(s: string): u8[] {
@@ -238,7 +238,7 @@ pub function form_decode_bytes(s: string): u8[] {
     }
     pos += 1;
   }
-  return buf;
+  buf
 }
 ```
 
@@ -306,7 +306,7 @@ function __url_scheme_char(b: i32, first: bool): bool {
   if b >= 48 && b <= 57 {
     return true;
   }
-  return b == 43 || b == 45 || b == 46;
+  b == 43 || b == 45 || b == 46
 }
 
 function __url_ip_literal_char(b: i32): bool {
@@ -322,7 +322,7 @@ function __url_ip_literal_char(b: i32): bool {
   if b == 118 || b == 86 {
     return true;
   }
-  return b == 58 || b == 46 || b == 37;
+  b == 58 || b == 46 || b == 37
 }
 
 function __url_reg_name_char(b: i32): bool {
@@ -338,7 +338,7 @@ function __url_reg_name_char(b: i32): bool {
   if b == 40 || b == 41 || b == 42 || b == 43 {
     return true;
   }
-  return b == 44 || b == 59 || b == 61;
+  b == 44 || b == 59 || b == 61
 }
 ```
 
@@ -351,7 +351,7 @@ pub function resolve(base: string, reference: string): Result[string, UrlError] 
   if b.scheme.len() == 0 {
     return Err(UrlError { text: base, kind: RelativeBase });
   }
-  return __resolved(b, reference);
+  __resolved(b, reference)
 }
 ```
 
@@ -371,13 +371,13 @@ function __resolved(b: Url, reference: string): Result[string, UrlError] {
     return Ok(reference);
   }
   let pq: (string, string) = __merged(b, r, reference);
-  return __parsed_text(__url_compose(b.scheme, b.host, b.port, remove_dot_segments(pq.0), pq.1, r.fragment));
+  __parsed_text(__url_compose(b.scheme, b.host, b.port, remove_dot_segments(pq.0), pq.1, r.fragment))
 }
 
 // A result of resolve is a URL that parse accepts.
 function __parsed_text(text: string): Result[string, UrlError] {
   parse(text)?;
-  return Ok(text);
+  Ok(text)
 }
 
 function __merged(b: Url, r: Url, reference: string): (string, string) {
@@ -390,7 +390,7 @@ function __merged(b: Url, r: Url, reference: string): (string, string) {
   if r.path[0] != 47 as u8 {
     return (__merged_path(b.path, r.path), r.query);
   }
-  return (r.path, r.query);
+  (r.path, r.query)
 }
 
 function __merged_path(base: string, rel: string): string {
@@ -401,7 +401,7 @@ function __merged_path(base: string, rel: string): string {
   if cut == 0 {
     return "/" + rel;
   }
-  return slice_unchecked(base, 0, cut).to_owned() + rel;
+  slice_unchecked(base, 0, cut).to_owned() + rel
 }
 
 function __url_compose(scheme: string, host: string, port: i32, path: string, query: string, fragment: string): string {
@@ -421,7 +421,7 @@ function __url_compose(scheme: string, host: string, port: i32, path: string, qu
   if fragment.len() > 0 {
     out = out + "#" + fragment;
   }
-  return out;
+  out
 }
 
 function __port_text(port: i32): string {
@@ -433,7 +433,7 @@ function __port_text(port: i32): string {
     }
     n /= 10;
   }
-  return digits;
+  digits
 }
 ```
 
@@ -468,7 +468,7 @@ pub function remove_dot_segments(path: string): string {
     }
     at = seg_end + 1;
   }
-  return __joined_path(segments, absolute);
+  __joined_path(segments, absolute)
 }
 ```
 
@@ -480,7 +480,7 @@ function __drop_last(own segments: string[]): string[] {
   if segments.len() == 0 {
     return segments;
   }
-  return segments.truncate(segments.len() - 1);
+  segments.truncate(segments.len() - 1)
 }
 
 function __joined_path(segments: string[], absolute: bool): string {
@@ -493,7 +493,7 @@ function __joined_path(segments: string[], absolute: bool): string {
     out += segments[i];
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -533,7 +533,7 @@ pub function (e: UrlError) message(): string {
 }
 
 pub function (e: UrlError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function parse(s: string): Result[Url, UrlError] {
@@ -686,7 +686,7 @@ pub function parse(s: string): Result[Url, UrlError] {
     path = slice_unchecked(s, authority_end, query_start) + "";
   }
 
-  return Ok(Url { scheme: scheme, host: host, port: port, path: path, query: query, fragment: fragment });
+  Ok(Url { scheme: scheme, host: host, port: port, path: path, query: query, fragment: fragment })
 }
 ```
 
@@ -719,7 +719,7 @@ pub function query_parse(s: string): Map[string, string[]] {
     }
     i += 1;
   }
-  return m;
+  m
 }
 ```
 
@@ -745,7 +745,7 @@ function __query_pair(m: Map[string, string[]], s: string, start: i32, end: i32)
   } else {
     key = form_decode(slice_unchecked(s, start, end));
   }
-  return m.update(key, [], (vals: string[]): string[] => vals.append(val));
+  m.update(key, [], (vals: string[]): string[] => vals.append(val))
 }
 
 function __query_eq_pos(s: string, start: i32, end: i32): i32 {
@@ -756,7 +756,7 @@ function __query_eq_pos(s: string, start: i32, end: i32): i32 {
     }
     j += 1;
   }
-  return -1;
+  -1
 }
 
 function __query_key_at(s: string, start: i32, end: i32): string {
@@ -764,7 +764,7 @@ function __query_key_at(s: string, start: i32, end: i32): string {
   if eq >= 0 {
     return form_decode(slice_unchecked(s, start, eq));
   }
-  return form_decode(slice_unchecked(s, start, end));
+  form_decode(slice_unchecked(s, start, end))
 }
 
 function __query_val_at(s: string, start: i32, end: i32): string {
@@ -772,7 +772,7 @@ function __query_val_at(s: string, start: i32, end: i32): string {
   if eq >= 0 {
     return form_decode(slice_unchecked(s, eq + 1, end));
   }
-  return "";
+  ""
 }
 ```
 
@@ -799,7 +799,7 @@ pub function query_get(query: string, key: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function query_has(query: string, key: string): bool {
@@ -821,7 +821,7 @@ pub function query_has(query: string, key: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function query_get_all(query: string, key: string): string[] {
@@ -844,7 +844,7 @@ pub function query_get_all(query: string, key: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function query_encode(pairs: (string, string)[]): string {
@@ -913,6 +913,6 @@ pub function (s: string) is_url_like(): bool {
   if rest.len() == 0 {
     return false;
   }
-  return rest.contains(".");
+  rest.contains(".")
 }
 ```

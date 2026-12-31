@@ -21,7 +21,7 @@ struct App { ctx: usize, done: bool }
 
 function app_main(ctx: usize): usize {
   let last = android.run(ctx, App { ctx: ctx, done: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function draw(w: android.Window): () {
@@ -34,7 +34,7 @@ function draw(w: android.Window): () {
 }
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 // The output and the exit status of `program`, or "refused".
@@ -62,7 +62,7 @@ function copied(ctx: usize, program: string): string {
   if let Err(e) = filemode.set(copy, 493) {
     return "";
   }
-  return copy;
+  copy
 }
 
 function exercise(ctx: usize): () {
@@ -99,5 +99,5 @@ function step(own s: App, e: android.Event): App {
     },
     _ => {}
   }
-  return s;
+  s
 }
