@@ -1092,6 +1092,7 @@ let_else_variant_binding_outlives_stmt               0
 let_function_type_gives_lambda_result                0
 literal_composite_takes_the_type_of_a_nested_part    0
 literal_expression_takes_the_type_of_its_place       0
+literal_in_a_compared_composite_takes_the_other_type 0
 literal_local_read_at_two_widths                     0
 literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0

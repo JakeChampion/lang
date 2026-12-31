@@ -22601,6 +22601,10 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     } else if eq_widths {
       out = util.append_diags(out, eq_operand_diags(b, blt, s));
     }
+    if eq_widths && !pattern_part_test(b) && !is_integer(blt) {
+      out = util.append_diags(out, dest_value_diags(b.right, blt, s));
+      out = util.append_diags(out, dest_value_diags(b.left, brt, s));
+    }
   }
   if b.op == ast.AddOp {
     let (pl, pr) = settled_operands(b, blt, brt, s);
@@ -53972,6 +53976,17 @@ function qualify_at(n: ast.Expr, q: QualifyAcc): (ast.Expr, QualifyAcc, bool) {
       return (n, child, false);
     }
   }
+}
+
+// literal_takes_right is true when only the left operand of a comparison is
+// a literal that takes the type of the other operand.
+pub function literal_takes_right(b: ast.ExprBinary, s: Scope): bool {
+  let lt = check_expr(b.left, s);
+  let rt = check_expr(b.right, s);
+  if is_unknown(lt) || is_unknown(rt) || type_eq(lt, rt) {
+    return false;
+  }
+  settles_to(b.left, rt, s) && !settles_to(b.right, lt, s)
 }
 
 // qualify_value_body qualifies the body of a value block, as vb_ret_diags
