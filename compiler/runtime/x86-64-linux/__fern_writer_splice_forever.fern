@@ -81,5 +81,5 @@ function __fern_writer_splice_forever(fd: i32, s: string): Result[(), IoError] {
   if err < 0 {
     return Err(Unsupported);
   }
-  return Err(__fern_io_error(err, ""));
+  Err(__fern_io_error(err, ""))
 }

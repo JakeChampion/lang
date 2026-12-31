@@ -2,7 +2,7 @@ enum ProbeError { Missing }
 
 function probe(value: Option[i32]): Result[i32, ProbeError] {
   let number: i32 = match value { Some(n) => n, None => { return Err(Missing); } };
-  return Ok(number + 1);
+  Ok(number + 1)
 }
 
 function main(): i32 {
@@ -22,5 +22,5 @@ function main(): i32 {
     },
     Err(Missing()) => {}
   }
-  return 0;
+  0
 }

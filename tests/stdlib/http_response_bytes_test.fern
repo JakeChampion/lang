@@ -3,7 +3,7 @@ import "std/http";
 import "std/headers";
 
 function wire(date: string, body: string): string {
-  return "HTTP/1.1 200 OK\r\nContent-Length: " + body.len().to_string() + "\r\nContent-Type: text/plain\r\nDate: " + date + "\r\n\r\n" + body;
+  "HTTP/1.1 200 OK\r\nContent-Length: " + body.len().to_string() + "\r\nContent-Type: text/plain\r\nDate: " + date + "\r\n\r\n" + body
 }
 
 function framed(text: string, prev: HeaderMap): Option[http.HttpResponseFramed] {
@@ -15,7 +15,7 @@ function framed(text: string, prev: HeaderMap): Option[http.HttpResponseFramed] 
       return None;
     }
   }
-  return None;
+  None
 }
 
 function fields(h: HeaderMap): string {
@@ -23,7 +23,7 @@ function fields(h: HeaderMap): string {
   for i in 0..h.names.len() {
     out = out + h.names[i] + "=" + h.values[i] + ";";
   }
-  return out;
+  out
 }
 
 function parsed_fields(text: string, prev: HeaderMap): string {
@@ -35,7 +35,7 @@ function parsed_fields(text: string, prev: HeaderMap): string {
       return "<not framed>";
     }
   }
-  return "<not framed>";
+  "<not framed>"
 }
 
 function first_headers(): HeaderMap {
@@ -47,28 +47,28 @@ function first_headers(): HeaderMap {
       return headers.new();
     }
   }
-  return headers.new();
+  headers.new()
 }
 
 function test_parses_without_a_previous_block(): test.TestOutcome {
-  return test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), headers.new()), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello");
+  test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), headers.new()), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello")
 }
 
 function test_a_repeated_block_reads_the_same(): test.TestOutcome {
-  return test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), first_headers()), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello");
+  test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), first_headers()), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello")
 }
 
 function test_a_changed_value_is_read(): test.TestOutcome {
-  return test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:01 GMT", "hi"), first_headers()), "200 Content-Length=2;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:01 GMT; hi");
+  test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:01 GMT", "hi"), first_headers()), "200 Content-Length=2;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:01 GMT; hi")
 }
 
 function test_fewer_fields_than_the_previous_block(): test.TestOutcome {
-  return test.assert_eq(parsed_fields("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n", first_headers()), "204 Content-Length=0; ");
+  test.assert_eq(parsed_fields("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n", first_headers()), "204 Content-Length=0; ")
 }
 
 function test_more_fields_than_the_previous_block(): test.TestOutcome {
   let prev = headers.new().append("Content-Length", "5");
-  return test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), prev), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello");
+  test.assert_eq(parsed_fields(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), prev), "200 Content-Length=5;Content-Type=text/plain;Date=Tue, 27 Oct 2026 10:00:00 GMT; hello")
 }
 
 function main(): i32 {
@@ -78,5 +78,5 @@ function main(): i32 {
   r = r.it("a changed value is read", test_a_changed_value_is_read);
   r = r.it("fewer fields than the previous block", test_fewer_fields_than_the_previous_block);
   r = r.it("more fields than the previous block", test_more_fields_than_the_previous_block);
-  return r.finish();
+  r.finish()
 }

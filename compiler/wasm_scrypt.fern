@@ -15,17 +15,17 @@ function x(w: i32): string {
       return "$x" + util.i32_to_string(p);
     }
   }
-  return "";
+  ""
 }
 
 // Word z ^= (word a + word b) rotated left by n.
 function step(a: i32, b: i32, z: i32, n: i32): string {
-  return "        (local.set " + x(z) + " (i32.xor (local.get " + x(z) + ") (i32.rotl (i32.add (local.get " + x(a) + ") (local.get " + x(b)
-    + ")) (i32.const " + util.i32_to_string(n) + "))))\n";
+  "        (local.set " + x(z) + " (i32.xor (local.get " + x(z) + ") (i32.rotl (i32.add (local.get " + x(a) + ") (local.get " + x(b)
+    + ")) (i32.const " + util.i32_to_string(n) + "))))\n"
 }
 
 function load(base: string, p: i32): string {
-  return "(i32.load offset=" + util.i32_to_string(4 * p) + " (local.get $" + base + "))";
+  "(i32.load offset=" + util.i32_to_string(4 * p) + " (local.get $" + base + "))"
 }
 
 // X ^= the next 64-byte blocks at $src and $mx, then X = Salsa20/8(X), written to $out. All three step on.
@@ -53,13 +53,13 @@ function salsa_block(out: string): string {
   for base in ["src", "mx", out] {
     o = o + "      (local.set $" + base + " (i32.add (local.get $" + base + ") (i32.const 64)))\n";
   }
-  return o;
+  o
 }
 
 // Stops the program unless the output block starts at least h slots away from the block at `other`.
 function apart(other: string): string {
   let d = "(i64.sub (i64.extend_i32_s (local.get $to)) (i64.extend_i32_s (local.get $" + other + ")))";
-  return wasm_aes.abort_unless("(i32.or (i64.ge_s " + d + " (local.get $h)) (i64.le_s " + d + " (i64.sub (i64.const 0) (local.get $h))))");
+  wasm_aes.abort_unless("(i32.or (i64.ge_s " + d + " (local.get $h)) (i64.le_s " + d + " (i64.sub (i64.const 0) (local.get $h))))")
 }
 
 // The scrypt BlockMix (RFC 7914) of b[from:from + 16r] ^ b[mix:mix + 16r] into b[to:to + 16r]. b is an i64
@@ -94,6 +94,6 @@ pub function funcs(): string {
     o = o + "    (local.set $x" + util.i32_to_string(p) + " (i32.xor (i32.load (i32.add (local.get $src) " + at + ")) (i32.load (i32.add (local.get $mx) " + at
       + "))))\n";
   }
-  return o + "    (local.set $i (local.get $r))\n    (loop $blocks\n" + salsa_block("even") + salsa_block("odd")
-    + "      (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n      (br_if $blocks (local.get $i)))\n    (local.get $b))\n";
+  o + "    (local.set $i (local.get $r))\n    (loop $blocks\n" + salsa_block("even") + salsa_block("odd")
+    + "      (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n      (br_if $blocks (local.get $i)))\n    (local.get $b))\n"
 }

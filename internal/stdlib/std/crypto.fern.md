@@ -135,7 +135,7 @@ function __zero_u8(n: i32): u8[] {
     a = a.with(i, 0 as u8);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __zero_u64(n: i32): u64[] {
@@ -145,7 +145,7 @@ function __zero_u64(n: i32): u64[] {
     a = a.append(0 as u64);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __put_be32(own d: u8[], at: i32, v: u32): u8[] {
@@ -153,7 +153,7 @@ function __put_be32(own d: u8[], at: i32, v: u32): u8[] {
   d = d.with(at + 1, (v >> 16 & 255) as u8);
   d = d.with(at + 2, (v >> 8 & 255) as u8);
   d = d.with(at + 3, (v & 255) as u8);
-  return d;
+  d
 }
 
 function __put_le32(own d: u8[], at: i32, v: u32): u8[] {
@@ -161,11 +161,11 @@ function __put_le32(own d: u8[], at: i32, v: u32): u8[] {
   d = d.with(at + 1, (v >> 8 & 255) as u8);
   d = d.with(at + 2, (v >> 16 & 255) as u8);
   d = d.with(at + 3, (v >> 24) as u8);
-  return d;
+  d
 }
 
 function __get_le32(b: [u8], at: i32): u32 {
-  return b[at] as u32 | b[at + 1] as u32 << 8 | b[at + 2] as u32 << 16 | b[at + 3] as u32 << 24;
+  b[at] as u32 | b[at + 1] as u32 << 8 | b[at + 2] as u32 << 16 | b[at + 3] as u32 << 24
 }
 
 function __put_be64(own d: u8[], at: i32, v: u64): u8[] {
@@ -174,7 +174,7 @@ function __put_be64(own d: u8[], at: i32, v: u64): u8[] {
     d = d.with(at + i, (v >> ((7 - i) * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
-  return d;
+  d
 }
 
 function __put_le64(own d: u8[], at: i32, v: u64): u8[] {
@@ -183,7 +183,7 @@ function __put_le64(own d: u8[], at: i32, v: u64): u8[] {
     d = d.with(at + i, (v >> (i * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
-  return d;
+  d
 }
 ```
 
@@ -212,10 +212,10 @@ pub struct Md5 {
 
 // MD5 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function md5_new(): Md5 {
-  return Md5 {
+  Md5 {
     h0: 0x67452301, h1: 0xefcdab89, h2: 0x98badcfe, h3: 0x10325476,
     buf: __zero_u8(64), buf_len: 0, total: 0 as u64, out_len: 16,
-  };
+  }
 }
 
 // __md5_blocks updates the state from `nblocks` blocks at byte `from`.
@@ -334,7 +334,7 @@ function __md5_blocks(st: Md5, bs: [u8], from: i32, nblocks: i32): Md5 {
     off += 64;
     blk += 1;
   }
-  return Md5 { ...st, h0: a, h1: b, h2: c, h3: d };
+  Md5 { ...st, h0: a, h1: b, h2: c, h3: d }
 }
 
 function __md5_absorb(own h: Md5, bs: [u8]): Md5 {
@@ -363,14 +363,14 @@ function __md5_absorb(own h: Md5, bs: [u8]): Md5 {
     h = Md5 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Md5 { ...h, buf_len: bl, total: h.total + n as u64 };
+  Md5 { ...h, buf_len: bl, total: h.total + n as u64 }
 }
 
 // Use the returned state for the next update.
 // MD5 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function (h: Md5) update(chunk: [u8]): Md5 {
   h = __md5_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block holds the tail of the message, so it is zeroed
@@ -394,7 +394,7 @@ pub function (h: Md5) finish(): u8[] {
   out = __put_le32(out, 4, st.h1);
   out = __put_le32(out, 8, st.h2);
   out = __put_le32(out, 12, st.h3);
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -402,14 +402,14 @@ pub function (h: Md5) finish(): u8[] {
 function __md5_last(own h: Md5): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // md5 calculates the digest of `s`.
 // MD5 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function md5(s: [u8]): u8[] {
   let last = md5_new().update(s);
-  return __md5_last(last);
+  __md5_last(last)
 }
 
 // === SHA-1 (RFC 3174) ===
@@ -430,10 +430,10 @@ pub struct Sha1 {
 
 // SHA-1 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function sha1_new(): Sha1 {
-  return Sha1 {
+  Sha1 {
     h0: 0x67452301, h1: 0xefcdab89, h2: 0x98badcfe, h3: 0x10325476, h4: 0xc3d2e1f0,
     buf: __zero_u8(64), buf_len: 0, total: 0 as u64, out_len: 20,
-  };
+  }
 }
 
 // __sha1_blocks uses hardware instructions when the target supports them.
@@ -451,7 +451,7 @@ function __sha1_blocks(st: Sha1, bs: [u8], from: i32, nblocks: i32): Sha1 {
   let next = Sha1 { ...st, h0: __get_le32(out, 0), h1: __get_le32(out, 4), h2: __get_le32(out, 8), h3: __get_le32(out, 12), h4: __get_le32(out, 16) };
   erase(words);
   erase(out);
-  return next;
+  next
 }
 
 // __sha1_soft_blocks updates the state from `nblocks` blocks at byte `from`.
@@ -733,7 +733,7 @@ function __sha1_soft_blocks(st: Sha1, bs: [u8], from: i32, nblocks: i32): Sha1 {
     off += 64;
     blk += 1;
   }
-  return Sha1 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e };
+  Sha1 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e }
 }
 
 function __sha1_absorb(own h: Sha1, bs: [u8]): Sha1 {
@@ -762,14 +762,14 @@ function __sha1_absorb(own h: Sha1, bs: [u8]): Sha1 {
     h = Sha1 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Sha1 { ...h, buf_len: bl, total: h.total + n as u64 };
+  Sha1 { ...h, buf_len: bl, total: h.total + n as u64 }
 }
 
 // Use the returned state for the next update.
 // SHA-1 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function (h: Sha1) update(chunk: [u8]): Sha1 {
   h = __sha1_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block holds the tail of the message, so it is zeroed
@@ -794,7 +794,7 @@ pub function (h: Sha1) finish(): u8[] {
   out = __put_be32(out, 8, st.h2);
   out = __put_be32(out, 12, st.h3);
   out = __put_be32(out, 16, st.h4);
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -802,14 +802,14 @@ pub function (h: Sha1) finish(): u8[] {
 function __sha1_last(own h: Sha1): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // sha1 calculates the digest of `s`.
 // SHA-1 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function sha1(s: [u8]): u8[] {
   let last = sha1_new().update(s);
-  return __sha1_last(last);
+  __sha1_last(last)
 }
 
 // === SHA-224 and SHA-256 (FIPS 180-4) ===
@@ -832,21 +832,21 @@ pub struct Sha256 {
 }
 
 pub function sha256_new(): Sha256 {
-  return __sha256_iv(__zero_u8(64));
+  __sha256_iv(__zero_u8(64))
 }
 
 function __sha256_iv(own buf: u8[]): Sha256 {
-  return Sha256 {
+  Sha256 {
     h0: 0x6a09e667, h1: 0xbb67ae85, h2: 0x3c6ef372, h3: 0xa54ff53a, h4: 0x510e527f, h5: 0x9b05688c, h6: 0x1f83d9ab, h7: 0x5be0cd19,
     buf: buf, buf_len: 0, total: 0 as u64, out_len: 32,
-  };
+  }
 }
 
 pub function sha224_new(): Sha256 {
-  return Sha256 {
+  Sha256 {
     h0: 0xc1059ed8, h1: 0x367cd507, h2: 0x3070dd17, h3: 0xf70e5939, h4: 0xffc00b31, h5: 0x68581511, h6: 0x64f98fa7, h7: 0xbefa4fa4,
     buf: __zero_u8(64), buf_len: 0, total: 0 as u64, out_len: 28,
-  };
+  }
 }
 
 // __sha256_blocks uses hardware instructions when the target supports them.
@@ -867,7 +867,7 @@ function __sha256_blocks(st: Sha256, bs: [u8], from: i32, nblocks: i32): Sha256 
   let next = Sha256 { ...st, h0: __get_le32(out, 0), h1: __get_le32(out, 4), h2: __get_le32(out, 8), h3: __get_le32(out, 12), h4: __get_le32(out, 16), h5: __get_le32(out, 20), h6: __get_le32(out, 24), h7: __get_le32(out, 28) };
   erase(words);
   erase(out);
-  return next;
+  next
 }
 
 // __sha256_soft_blocks updates the state from `nblocks` blocks at byte `from`.
@@ -1174,7 +1174,7 @@ function __sha256_soft_blocks(st: Sha256, bs: [u8], from: i32, nblocks: i32): Sh
     off += 64;
     blk += 1;
   }
-  return Sha256 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h };
+  Sha256 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h }
 }
 
 function __sha256_absorb(own h: Sha256, bs: [u8]): Sha256 {
@@ -1203,13 +1203,13 @@ function __sha256_absorb(own h: Sha256, bs: [u8]): Sha256 {
     h = Sha256 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Sha256 { ...h, buf_len: bl, total: h.total + n as u64 };
+  Sha256 { ...h, buf_len: bl, total: h.total + n as u64 }
 }
 
 // Use the returned state for the next update.
 pub function (h: Sha256) update(chunk: [u8]): Sha256 {
   h = __sha256_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block holds the tail of the message, so it is zeroed
@@ -1238,7 +1238,7 @@ pub function (h: Sha256) finish(): u8[] {
   if st.out_len >= 32 {
     out = __put_be32(out, 28, st.h7);
   }
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -1246,19 +1246,19 @@ pub function (h: Sha256) finish(): u8[] {
 function __sha256_last(own h: Sha256): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // sha256 calculates the digest of `s`.
 pub function sha256(s: [u8]): u8[] {
   let last = sha256_new().update(s);
-  return __sha256_last(last);
+  __sha256_last(last)
 }
 
 // sha224 calculates the digest of `s`.
 pub function sha224(s: [u8]): u8[] {
   let last = sha224_new().update(s);
-  return __sha256_last(last);
+  __sha256_last(last)
 }
 
 // === SHA-384 and SHA-512 (FIPS 180-4) ===
@@ -1280,21 +1280,21 @@ pub struct Sha512 {
 }
 
 pub function sha512_new(): Sha512 {
-  return Sha512 {
+  Sha512 {
     h0: 0x6a09e667f3bcc908 as u64, h1: 0xbb67ae8584caa73b as u64, h2: 0x3c6ef372fe94f82b as u64, h3: 0xa54ff53a5f1d36f1 as u64, h4: 0x510e527fade682d1 as u64, h5: 0x9b05688c2b3e6c1f as u64, h6: 0x1f83d9abfb41bd6b as u64, h7: 0x5be0cd19137e2179 as u64,
     buf: __zero_u8(128), buf_len: 0, total: 0 as u64, out_len: 64,
-  };
+  }
 }
 
 pub function sha384_new(): Sha512 {
-  return __sha384_iv(__zero_u8(128));
+  __sha384_iv(__zero_u8(128))
 }
 
 function __sha384_iv(own buf: u8[]): Sha512 {
-  return Sha512 {
+  Sha512 {
     h0: 0xcbbb9d5dc1059ed8 as u64, h1: 0x629a292a367cd507 as u64, h2: 0x9159015a3070dd17 as u64, h3: 0x152fecd8f70e5939 as u64, h4: 0x67332667ffc00b31 as u64, h5: 0x8eb44a8768581511 as u64, h6: 0xdb0c2e0d64f98fa7 as u64, h7: 0x47b5481dbefa4fa4 as u64,
     buf: buf, buf_len: 0, total: 0 as u64, out_len: 48,
-  };
+  }
 }
 
 // __sha512_blocks updates the state from `nblocks` blocks at byte `from`.
@@ -1665,7 +1665,7 @@ function __sha512_blocks(st: Sha512, bs: [u8], from: i32, nblocks: i32): Sha512 
     off += 128;
     blk += 1;
   }
-  return Sha512 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h };
+  Sha512 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h }
 }
 
 function __sha512_absorb(own h: Sha512, bs: [u8]): Sha512 {
@@ -1694,13 +1694,13 @@ function __sha512_absorb(own h: Sha512, bs: [u8]): Sha512 {
     h = Sha512 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Sha512 { ...h, buf_len: bl, total: h.total + n as u64 };
+  Sha512 { ...h, buf_len: bl, total: h.total + n as u64 }
 }
 
 // Use the returned state for the next update.
 pub function (h: Sha512) update(chunk: [u8]): Sha512 {
   h = __sha512_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block holds the tail of the message, so it is zeroed
@@ -1731,7 +1731,7 @@ pub function (h: Sha512) finish(): u8[] {
   if st.out_len >= 64 {
     out = __put_be64(out, 56, st.h7);
   }
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -1739,19 +1739,19 @@ pub function (h: Sha512) finish(): u8[] {
 function __sha512_last(own h: Sha512): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // sha512 calculates the digest of `s`.
 pub function sha512(s: [u8]): u8[] {
   let last = sha512_new().update(s);
-  return __sha512_last(last);
+  __sha512_last(last)
 }
 
 // sha384 calculates the digest of `s`.
 pub function sha384(s: [u8]): u8[] {
   let last = sha384_new().update(s);
-  return __sha512_last(last);
+  __sha512_last(last)
 }
 
 // === SM3 (GB/T 32905-2016) ===
@@ -1773,10 +1773,10 @@ pub struct Sm3 {
 }
 
 pub function sm3_new(): Sm3 {
-  return Sm3 {
+  Sm3 {
     h0: 0x7380166f, h1: 0x4914b2b9, h2: 0x172442d7, h3: 0xda8a0600, h4: 0xa96f30bc, h5: 0x163138aa, h6: 0xe38dee4d, h7: 0xb0fb0e4e,
     buf: __zero_u8(64), buf_len: 0, total: 0 as u64, out_len: 32,
-  };
+  }
 }
 
 // __sm3_blocks updates the state from `nblocks` blocks at byte `from`.
@@ -2403,7 +2403,7 @@ function __sm3_blocks(st: Sm3, bs: [u8], from: i32, nblocks: i32): Sm3 {
     off += 64;
     blk += 1;
   }
-  return Sm3 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h };
+  Sm3 { ...st, h0: a, h1: b, h2: c, h3: d, h4: e, h5: f, h6: g, h7: h }
 }
 
 function __sm3_absorb(own h: Sm3, bs: [u8]): Sm3 {
@@ -2432,13 +2432,13 @@ function __sm3_absorb(own h: Sm3, bs: [u8]): Sm3 {
     h = Sm3 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Sm3 { ...h, buf_len: bl, total: h.total + n as u64 };
+  Sm3 { ...h, buf_len: bl, total: h.total + n as u64 }
 }
 
 // Use the returned state for the next update.
 pub function (h: Sm3) update(chunk: [u8]): Sm3 {
   h = __sm3_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block holds the tail of the message, so it is zeroed
@@ -2465,7 +2465,7 @@ pub function (h: Sm3) finish(): u8[] {
   out = __put_be32(out, 20, st.h5);
   out = __put_be32(out, 24, st.h6);
   out = __put_be32(out, 28, st.h7);
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -2473,13 +2473,13 @@ pub function (h: Sm3) finish(): u8[] {
 function __sm3_last(own h: Sm3): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // sm3 calculates the digest of `s`.
 pub function sm3(s: [u8]): u8[] {
   let last = sm3_new().update(s);
-  return __sm3_last(last);
+  __sm3_last(last)
 }
 
 // === BLAKE2b (RFC 7693), unkeyed, digest length 1..64 bytes ===
@@ -2514,7 +2514,7 @@ pub function blake2b_new(out_len: i32): Result[Blake2b, Blake2bError] {
     buf: __zero_u8(128), buf_len: 0, total: 0 as u64, out_len: out_len,
   };
   // Parameter block word 0: digest length, key length 0, fanout 1, depth 1.
-  return Ok(Blake2b { ...h, h0: h.h0 ^ 0x01010000 as u64 ^ out_len as u64 });
+  Ok(Blake2b { ...h, h0: h.h0 ^ 0x01010000 as u64 ^ out_len as u64 })
 }
 
 // __blake2b_blocks compresses `nblocks` blocks from byte `from`.
@@ -3348,7 +3348,7 @@ function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64
     off += 128;
     blk += 1;
   }
-  return Blake2b { ...st, h0: h0, h1: h1, h2: h2, h3: h3, h4: h4, h5: h5, h6: h6, h7: h7 };
+  Blake2b { ...st, h0: h0, h1: h1, h2: h2, h3: h3, h4: h4, h5: h5, h6: h6, h7: h7 }
 }
 
 function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {
@@ -3378,13 +3378,13 @@ function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {
     }
   }
   h = Blake2b { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
-  return Blake2b { ...h, buf_len: bl + (n - pos), total: total };
+  Blake2b { ...h, buf_len: bl + (n - pos), total: total }
 }
 
 // Use the returned state for the next update.
 pub function (h: Blake2b) update(chunk: [u8]): Blake2b {
   h = __blake2b_absorb(h, chunk);
-  return h;
+  h
 }
 
 // The padded last block and the full-width word buffer of a shorter digest
@@ -3408,7 +3408,7 @@ pub function (h: Blake2b) finish(): u8[] {
   }
   let out = __bytes_into(__alloc_u8(st.out_len), 0, full, 0, st.out_len);
   erase(full);
-  return out;
+  out
 }
 
 // The buffer of the state holds the tail of the message, so it is zeroed
@@ -3416,14 +3416,14 @@ pub function (h: Blake2b) finish(): u8[] {
 function __blake2b_last(own h: Blake2b): u8[] {
   let out = h.finish();
   erase(h.buf);
-  return out;
+  out
 }
 
 // blake2b calculates an `out_len`-byte digest of `s`.
 pub function blake2b(s: [u8], out_len: i32): Result[u8[], Blake2bError] {
   let h = blake2b_new(out_len)?;
   let last = h.update(s);
-  return Ok(__blake2b_last(last));
+  Ok(__blake2b_last(last))
 }
 
 // <<< generated
@@ -3433,13 +3433,13 @@ impl error.Error for Blake2bError {}
 impl cmp.Display for Blake2bError {}
 
 pub function (e: Blake2bError) message(): string {
-  return match e {
+  match e {
     InvalidDigestLength(n) => "BLAKE2b digest length must be 1 to 64 bytes, got " + n.to_string(),
-  };
+  }
 }
 
 pub function (e: Blake2bError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -3466,7 +3466,7 @@ pub function (h: Sha1) x8(): Sha1x8 {
       st = __put_le32(st, 4 * (8 * w + k), words[w]);
     }
   }
-  return Sha1x8 { state: st };
+  Sha1x8 { state: st }
 }
 
 // Absorbs each whole group of 512 bytes of `bs`. A group holds the block of
@@ -3492,13 +3492,13 @@ pub function (h: Sha1x8) blocks(bs: [u8]): Sha1x8 {
       st = __put_le32(st, 4 * (8 * w + k), words[w]);
     }
   }
-  return Sha1x8 { state: st };
+  Sha1x8 { state: st }
 }
 
 // Word `w` of the state of lane `lane`.
 // SHA-1 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function (h: Sha1x8) word(w: i32, lane: i32): u32 {
-  return __get_le32(h.state, 4 * (8 * w + lane));
+  __get_le32(h.state, 4 * (8 * w + lane))
 }
 ```
 
@@ -3514,7 +3514,7 @@ The state has the layout of `Sha1x8`, with eight words for each lane: word `w` o
 pub opaque struct Sha256x8 { state: u8[] }
 
 function __sha256_words(h: Sha256): u32[] {
-  return [h.h0, h.h1, h.h2, h.h3, h.h4, h.h5, h.h6, h.h7];
+  [h.h0, h.h1, h.h2, h.h3, h.h4, h.h5, h.h6, h.h7]
 }
 
 // Eight copies of the chaining value of `h`. The bytes after the last whole
@@ -3527,7 +3527,7 @@ pub function (h: Sha256) x8(): Sha256x8 {
       st = __put_le32(st, 4 * (8 * w + k), words[w]);
     }
   }
-  return Sha256x8 { state: st };
+  Sha256x8 { state: st }
 }
 
 // Absorbs each whole group of 512 bytes of `bs`. A group holds the block of
@@ -3553,12 +3553,12 @@ pub function (h: Sha256x8) blocks(bs: [u8]): Sha256x8 {
       st = __put_le32(st, 4 * (8 * w + k), words[w]);
     }
   }
-  return Sha256x8 { state: st };
+  Sha256x8 { state: st }
 }
 
 // Word `w` of the state of lane `lane`.
 pub function (h: Sha256x8) word(w: i32, lane: i32): u32 {
-  return __get_le32(h.state, 4 * (8 * w + lane));
+  __get_le32(h.state, 4 * (8 * w + lane))
 }
 ```
 
@@ -3570,14 +3570,14 @@ function __mac_digest(hlen: i32, msg: [u8]): u8[] {
   if hlen == 48 {
     return sha384(msg);
   }
-  return sha256(msg);
+  sha256(msg)
 }
 
 function __mac_block(hlen: i32): i32 {
   if hlen == 48 {
     return 128;
   }
-  return 64;
+  64
 }
 
 function __pad_block(bs: i32, key: [u8], pad: i32): u8[] {
@@ -3591,7 +3591,7 @@ function __pad_block(bs: i32, key: [u8], pad: i32): u8[] {
     out = out.with(i, (b ^ pad) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 // Hashes the key pad and then `msg`. The pad becomes the buffer of the
@@ -3604,7 +3604,7 @@ function __mac_digest2(hlen: i32, own pad: u8[], msg: [u8]): u8[] {
   }
   let st = __sha256_blocks(__sha256_iv([]), pad, 0, 1);
   let last = Sha256 { ...st, buf: pad, total: 64 as u64 }.update(msg);
-  return __sha256_last(last);
+  __sha256_last(last)
 }
 
 function __hmac(hlen: i32, key: [u8], msg: [u8]): u8[] {
@@ -3618,7 +3618,7 @@ function __hmac(hlen: i32, key: [u8], msg: [u8]): u8[] {
   let inner = __mac_digest2(hlen, __pad_block(bs, key, 0x36), msg);
   let out = __mac_digest2(hlen, __pad_block(bs, key, 0x5c), inner);
   erase(inner);
-  return out;
+  out
 }
 ```
 
@@ -3627,11 +3627,11 @@ function __hmac(hlen: i32, key: [u8], msg: [u8]): u8[] {
 ```fern
 <<5 pub function hmac_sha256(key: [u8], msg: [u8]): u8[]>>=
 pub function hmac_sha256(key: [u8], msg: [u8]): u8[] {
-  return __hmac(32, key, msg);
+  __hmac(32, key, msg)
 }
 
 pub function hmac_sha384(key: [u8], msg: [u8]): u8[] {
-  return __hmac(48, key, msg);
+  __hmac(48, key, msg)
 }
 
 // The two hash states after the key pads. A key that authenticates several
@@ -3642,11 +3642,11 @@ pub enum HmacKey {
 }
 
 pub function hmac_sha256_key(key: [u8]): HmacKey {
-  return __hmac_key(32, key);
+  __hmac_key(32, key)
 }
 
 pub function hmac_sha384_key(key: [u8]): HmacKey {
-  return __hmac_key(48, key);
+  __hmac_key(48, key)
 }
 
 function __hmac_key(hlen: i32, key: [u8]): HmacKey {
@@ -3670,7 +3670,7 @@ function __hmac_key(hlen: i32, key: [u8]): HmacKey {
   let outer = __sha256_blocks(__sha256_iv([]), opad, 0, 1);
   erase(ipad);
   erase(opad);
-  return HmacSha256Key(Sha256 { ...inner, total: 64 as u64 }, Sha256 { ...outer, total: 64 as u64 });
+  HmacSha256Key(Sha256 { ...inner, total: 64 as u64 }, Sha256 { ...outer, total: 64 as u64 })
 }
 
 // The inner and the outer hash share one block buffer.
@@ -3699,7 +3699,7 @@ pub function (k: HmacKey) hkdf_expand(info: [u8], length: i32): Result[u8[], Hkd
   if length < 1 || length > 255 * hlen {
     return Err(InvalidHkdfLength(length));
   }
-  return Ok(__hkdf_expand_key(k, hlen, info, length));
+  Ok(__hkdf_expand_key(k, hlen, info, length))
 }
 
 function __hmac_len(k: HmacKey): i32 {
@@ -3726,11 +3726,11 @@ pub function consteq(a: [u8], b: [u8]): bool {
     diff = diff | a[i] as i32 ^ b[i] as i32;
     i += 1;
   }
-  return diff == 0;
+  diff == 0
 }
 
 pub function hmac_sha256_verify(key: [u8], msg: [u8], mac: [u8]): bool {
-  return consteq(hmac_sha256(key, msg), mac);
+  consteq(hmac_sha256(key, msg), mac)
 }
 ```
 
@@ -3753,11 +3753,11 @@ function __pbkdf2_pad_state(key: [u8], byte: i32): u8[] {
   words = __put_le32(words, 20, st.h5);
   words = __put_le32(words, 24, st.h6);
   words = __put_le32(words, 28, st.h7);
-  return words;
+  words
 }
 
 function __pbkdf2_start(words: [u8], own tail: u8[]): Sha256 {
-  return Sha256 {
+  Sha256 {
     h0: __get_le32(words, 0),
     h1: __get_le32(words, 4),
     h2: __get_le32(words, 8),
@@ -3767,7 +3767,7 @@ function __pbkdf2_start(words: [u8], own tail: u8[]): Sha256 {
     h6: __get_le32(words, 24),
     h7: __get_le32(words, 28),
     buf: tail, buf_len: 0, total: 64 as u64, out_len: 32,
-  };
+  }
 }
 
 // The pinned bootstrap compiler uses the allocating bulk kernel here.
@@ -3779,7 +3779,7 @@ function __pbkdf2_hw_block(own block: u8[], words: [u8]): u8[] {
     block = __put_be32(block, 4 * i, __get_le32(out, 4 * i));
   }
   erase(out);
-  return block;
+  block
 }
 
 // After the 64-byte pad, each 32-byte digest needs one more block.
@@ -3797,7 +3797,7 @@ function __pbkdf2_digest_block(words: [u8], own block: u8[]): u8[] {
   block = __put_be32(block, 20, st.h5);
   block = __put_be32(block, 24, st.h6);
   block = __put_be32(block, 28, st.h7);
-  return block;
+  block
 }
 
 function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[] {
@@ -3845,7 +3845,7 @@ function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[]
   erase(block);
   erase(outer);
   erase(inner);
-  return dk;
+  dk
 }
 ```
 
@@ -3867,15 +3867,15 @@ impl error.Error for Pbkdf2Error {}
 impl cmp.Display for Pbkdf2Error {}
 
 pub function (e: Pbkdf2Error) message(): string {
-  return match e {
+  match e {
     InvalidSaltLength(n) => "PBKDF2 salt is too long to append a block number, got " + n.to_string(),
     InvalidIterations(n) => "PBKDF2 iteration count must be positive, got " + n.to_string(),
     InvalidKeyLength(n) => if n > MAX_OUTPUT_BYTES { "PBKDF2 key length exceeds the array limit, got " + n.to_string() } else { "PBKDF2 key length must be positive, got " + n.to_string() },
-  };
+  }
 }
 
 pub function (e: Pbkdf2Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function pbkdf2_sha256(password: [u8], salt: [u8], iterations: i32, dk_len: i32): Result[u8[], Pbkdf2Error] {
@@ -3888,7 +3888,7 @@ pub function pbkdf2_sha256(password: [u8], salt: [u8], iterations: i32, dk_len: 
   if salt.len() > MAX_OUTPUT_BYTES - 4 {
     return Err(InvalidSaltLength(salt.len()));
   }
-  return Ok(__pbkdf2_core(password, salt, iterations, dk_len));
+  Ok(__pbkdf2_core(password, salt, iterations, dk_len))
 }
 
 // Returns false for a stored hash shorter than 16 bytes or an iteration count below one.
@@ -3901,7 +3901,7 @@ pub function pbkdf2_sha256_verify(password: [u8], salt: [u8], iterations: i32, e
   };
   let matches = consteq(key, expected);
   erase(key);
-  return matches;
+  matches
 }
 ```
 
@@ -3913,7 +3913,7 @@ function __hkdf_extract(hlen: i32, salt: [u8], ikm: [u8]): u8[] {
   if salt.len() == 0 {
     return __hmac(hlen, __zero_u8(hlen), ikm);
   }
-  return __hmac(hlen, salt, ikm);
+  __hmac(hlen, salt, ikm)
 }
 
 pub enum HkdfError {
@@ -3925,13 +3925,13 @@ impl error.Error for HkdfError {}
 impl cmp.Display for HkdfError {}
 
 pub function (e: HkdfError) message(): string {
-  return match e {
+  match e {
     InvalidHkdfLength(n) => "HKDF output length in bytes must be positive and at most 255 times the hash length, got " + n.to_string(),
-  };
+  }
 }
 
 pub function (e: HkdfError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // RFC 5869 section 2.3 encodes the block counter in one byte.
@@ -3939,7 +3939,7 @@ function __hkdf_expand(hlen: i32, prk: [u8], info: [u8], length: i32): Result[u8
   if length < 1 || length > 255 * hlen {
     return Err(InvalidHkdfLength(length));
   }
-  return Ok(__hkdf_expand_valid(hlen, prk, info, length));
+  Ok(__hkdf_expand_valid(hlen, prk, info, length))
 }
 
 // One block needs no keyed state: the one-shot HMAC uses its pads as its
@@ -3958,7 +3958,7 @@ function __hkdf_expand_valid(hlen: i32, prk: [u8], info: [u8], length: i32): u8[
   }
   let okm = __bytes_into(__alloc_u8(length), 0, t, 0, length);
   erase(t);
-  return okm;
+  okm
 }
 
 function __hkdf_expand_key(k: HmacKey, hlen: i32, info: [u8], length: i32): u8[] {
@@ -3984,7 +3984,7 @@ function __hkdf_expand_key(k: HmacKey, hlen: i32, info: [u8], length: i32): u8[]
     i += 1;
   }
   erase(t);
-  return okm;
+  okm
 }
 ```
 
@@ -3993,38 +3993,38 @@ function __hkdf_expand_key(k: HmacKey, hlen: i32, info: [u8], length: i32): u8[]
 ```fern
 <<9 pub function hkdf_sha256_extract(salt: [u8], ikm: [u8]): u8[]>>=
 pub function hkdf_sha256_extract(salt: [u8], ikm: [u8]): u8[] {
-  return __hkdf_extract(32, salt, ikm);
+  __hkdf_extract(32, salt, ikm)
 }
 
 // The first expand block is HMAC(PRK, info || 0x01).
 pub function hkdf_sha256_expand_block(prk: [u8], info: [u8]): u8[] {
-  return __hkdf_expand_valid(32, prk, info, 32);
+  __hkdf_expand_valid(32, prk, info, 32)
 }
 
 pub function hkdf_sha256_expand(prk: [u8], info: [u8], length: i32): Result[u8[], HkdfError] {
-  return __hkdf_expand(32, prk, info, length);
+  __hkdf_expand(32, prk, info, length)
 }
 
 pub function hkdf_sha256(salt: [u8], ikm: [u8], info: [u8], length: i32): Result[u8[], HkdfError] {
   let prk = __hkdf_extract(32, salt, ikm);
   let okm = __hkdf_expand(32, prk, info, length);
   erase(prk);
-  return okm;
+  okm
 }
 
 pub function hkdf_sha384_extract(salt: [u8], ikm: [u8]): u8[] {
-  return __hkdf_extract(48, salt, ikm);
+  __hkdf_extract(48, salt, ikm)
 }
 
 pub function hkdf_sha384_expand(prk: [u8], info: [u8], length: i32): Result[u8[], HkdfError] {
-  return __hkdf_expand(48, prk, info, length);
+  __hkdf_expand(48, prk, info, length)
 }
 
 pub function hkdf_sha384(salt: [u8], ikm: [u8], info: [u8], length: i32): Result[u8[], HkdfError] {
   let prk = __hkdf_extract(48, salt, ikm);
   let okm = __hkdf_expand(48, prk, info, length);
   erase(prk);
-  return okm;
+  okm
 }
 
 // The truncated value is below 2^31, so it has at most 10 digits. A digit
@@ -4048,7 +4048,7 @@ pub function hotp_sha256(key: [u8], counter: i64, digits: i32): i32 {
     m *= 10 as i64;
     d += 1;
   }
-  return (bin as i64 % m) as i32;
+  (bin as i64 % m) as i32
 }
 
 // The dynamic truncation of RFC 4226 section 5.3. The offset comes from the
@@ -4067,7 +4067,7 @@ function __hotp_window(hs: [u8]): i32 {
     bin |= window & -same;
     at += 1;
   }
-  return bin;
+  bin
 }
 
 // A period below 1 second stops the program with status 134.
@@ -4076,7 +4076,7 @@ pub function totp_sha256(key: [u8], unix_time: i64, period: i32, digits: i32): i
     exit(134);
   }
   let counter = unix_time / (period as i64);
-  return hotp_sha256(key, counter, digits);
+  hotp_sha256(key, counter, digits)
 }
 ```
 
@@ -4122,12 +4122,12 @@ pub struct Sha3 {
 ```fern
 <<11 function __sponge(rate: i32, out_len: i32): Sha3>>=
 function __sponge(rate: i32, out_len: i32): Sha3 {
-  return Sha3 { s00: 0 as u64, s01: 0 as u64, s02: 0 as u64, s03: 0 as u64, s04: 0 as u64, s05: 0 as u64, s06: 0 as u64, s07: 0 as u64, s08: 0 as u64, s09: 0 as u64, s10: 0 as u64, s11: 0 as u64, s12: 0 as u64, s13: 0 as u64, s14: 0 as u64, s15: 0 as u64, s16: 0 as u64, s17: 0 as u64, s18: 0 as u64, s19: 0 as u64, s20: 0 as u64, s21: 0 as u64, s22: 0 as u64, s23: 0 as u64, s24: 0 as u64, buf: __zero_u8(rate), buf_len: 0, rate: rate, out_len: out_len };
+  Sha3 { s00: 0 as u64, s01: 0 as u64, s02: 0 as u64, s03: 0 as u64, s04: 0 as u64, s05: 0 as u64, s06: 0 as u64, s07: 0 as u64, s08: 0 as u64, s09: 0 as u64, s10: 0 as u64, s11: 0 as u64, s12: 0 as u64, s13: 0 as u64, s14: 0 as u64, s15: 0 as u64, s16: 0 as u64, s17: 0 as u64, s18: 0 as u64, s19: 0 as u64, s20: 0 as u64, s21: 0 as u64, s22: 0 as u64, s23: 0 as u64, s24: 0 as u64, buf: __zero_u8(rate), buf_len: 0, rate: rate, out_len: out_len }
 }
 
 function __sha3_with(bits: i32): Sha3 {
   let bytes = bits / 8;
-  return __sponge(200 - 2 * bytes, bytes);
+  __sponge(200 - 2 * bytes, bytes)
 }
 ```
 
@@ -4136,19 +4136,19 @@ function __sha3_with(bits: i32): Sha3 {
 ```fern
 <<12 pub function sha3_224_new(): Sha3>>=
 pub function sha3_224_new(): Sha3 {
-  return __sha3_with(224);
+  __sha3_with(224)
 }
 
 pub function sha3_256_new(): Sha3 {
-  return __sha3_with(256);
+  __sha3_with(256)
 }
 
 pub function sha3_384_new(): Sha3 {
-  return __sha3_with(384);
+  __sha3_with(384)
 }
 
 pub function sha3_512_new(): Sha3 {
-  return __sha3_with(512);
+  __sha3_with(512)
 }
 ```
 
@@ -4336,7 +4336,7 @@ function __sha3_blocks(st: Sha3, bs: [u8], from: i32, nblocks: i32): Sha3 {
     at += st.rate;
     blk += 1;
   }
-  return Sha3 { ...st, s00: a00, s01: a01, s02: a02, s03: a03, s04: a04, s05: a05, s06: a06, s07: a07, s08: a08, s09: a09, s10: a10, s11: a11, s12: a12, s13: a13, s14: a14, s15: a15, s16: a16, s17: a17, s18: a18, s19: a19, s20: a20, s21: a21, s22: a22, s23: a23, s24: a24 };
+  Sha3 { ...st, s00: a00, s01: a01, s02: a02, s03: a03, s04: a04, s05: a05, s06: a06, s07: a07, s08: a08, s09: a09, s10: a10, s11: a11, s12: a12, s13: a13, s14: a14, s15: a15, s16: a16, s17: a17, s18: a18, s19: a19, s20: a20, s21: a21, s22: a22, s23: a23, s24: a24 }
 }
 ```
 
@@ -4349,7 +4349,7 @@ function __lane_in(bs: [u8], at: i32, i: i32, lanes: i32): u64 {
     return 0 as u64;
   }
   let o = at + i * 8;
-  return bs[o] as u64 | bs[o + 1] as u64 << 8 as u64 | bs[o + 2] as u64 << 16 as u64 | bs[o + 3] as u64 << 24 as u64 | bs[o + 4] as u64 << 32 as u64 | bs[o + 5] as u64 << 40 as u64 | bs[o + 6] as u64 << 48 as u64 | bs[o + 7] as u64 << 56 as u64;
+  bs[o] as u64 | bs[o + 1] as u64 << 8 as u64 | bs[o + 2] as u64 << 16 as u64 | bs[o + 3] as u64 << 24 as u64 | bs[o + 4] as u64 << 32 as u64 | bs[o + 5] as u64 << 40 as u64 | bs[o + 6] as u64 << 48 as u64 | bs[o + 7] as u64 << 56 as u64
 }
 
 function __sha3_absorb(own h: Sha3, bs: [u8]): Sha3 {
@@ -4378,7 +4378,7 @@ function __sha3_absorb(own h: Sha3, bs: [u8]): Sha3 {
     h = Sha3 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
-  return Sha3 { ...h, buf_len: bl };
+  Sha3 { ...h, buf_len: bl }
 }
 ```
 
@@ -4388,7 +4388,7 @@ function __sha3_absorb(own h: Sha3, bs: [u8]): Sha3 {
 <<15 pub function (h: Sha3) update(chunk: [u8]): Sha3>>=
 pub function (h: Sha3) update(chunk: [u8]): Sha3 {
   h = __sha3_absorb(h, chunk);
-  return h;
+  h
 }
 ```
 
@@ -4400,7 +4400,7 @@ function __sha3_pad(h: Sha3, domain: u8): Sha3 {
   let pad = __bytes_into(__zero_u8(h.rate), 0, h.buf, 0, h.buf_len);
   pad = pad.with(h.buf_len, domain);
   pad = pad.with(h.rate - 1, (pad[h.rate - 1] | 0x80) as u8);
-  return __sha3_blocks(h, pad, 0, 1);
+  __sha3_blocks(h, pad, 0, 1)
 }
 ```
 
@@ -4409,7 +4409,7 @@ function __sha3_pad(h: Sha3, domain: u8): Sha3 {
 ```fern
 <<17 pub function (h: Sha3) finish(): u8[]>>=
 pub function (h: Sha3) finish(): u8[] {
-  return __sha3_out(__sha3_pad(h, 0x06 as u8), __alloc_u8(h.out_len), h.out_len);
+  __sha3_out(__sha3_pad(h, 0x06 as u8), __alloc_u8(h.out_len), h.out_len)
 }
 ```
 
@@ -4438,7 +4438,7 @@ function __sha3_out(st: Sha3, own out: u8[], n: i32): u8[] {
   out = __put_lane(out, 136, st.s17, n);
   out = __put_lane(out, 144, st.s18, n);
   out = __put_lane(out, 152, st.s19, n);
-  return __put_lane(out, 160, st.s20, n);
+  __put_lane(out, 160, st.s20, n)
 }
 
 function __put_lane(own out: u8[], at: i32, lane: u64, n: i32): u8[] {
@@ -4447,7 +4447,7 @@ function __put_lane(own out: u8[], at: i32, lane: u64, n: i32): u8[] {
     out = out.with(at + i, (lane >> (i * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -4456,19 +4456,19 @@ function __put_lane(own out: u8[], at: i32, lane: u64, n: i32): u8[] {
 ```fern
 <<19 pub function sha3_224(s: [u8]): u8[]>>=
 pub function sha3_224(s: [u8]): u8[] {
-  return sha3_224_new().update(s).finish();
+  sha3_224_new().update(s).finish()
 }
 
 pub function sha3_256(s: [u8]): u8[] {
-  return sha3_256_new().update(s).finish();
+  sha3_256_new().update(s).finish()
 }
 
 pub function sha3_384(s: [u8]): u8[] {
-  return sha3_384_new().update(s).finish();
+  sha3_384_new().update(s).finish()
 }
 
 pub function sha3_512(s: [u8]): u8[] {
-  return sha3_512_new().update(s).finish();
+  sha3_512_new().update(s).finish()
 }
 ```
 
@@ -4490,20 +4490,20 @@ pub struct ShakeReader {
 ```fern
 <<21 pub function shake128_new(): Shake>>=
 pub function shake128_new(): Shake {
-  return Shake { sponge: __sponge(168, 0) };
+  Shake { sponge: __sponge(168, 0) }
 }
 
 pub function shake256_new(): Shake {
-  return Shake { sponge: __sponge(136, 0) };
+  Shake { sponge: __sponge(136, 0) }
 }
 
 pub function (own x: Shake) update(chunk: [u8]): Shake {
-  return Shake { ...x, sponge: __sha3_absorb(x.sponge, chunk) };
+  Shake { ...x, sponge: __sha3_absorb(x.sponge, chunk) }
 }
 
 pub function (x: Shake) reader(): ShakeReader {
   let st = __sha3_pad(x.sponge, 0x1f as u8);
-  return ShakeReader { sponge: Sha3 { ...st, buf: __sha3_out(st, __alloc_u8(st.rate), st.rate), buf_len: 0 } };
+  ShakeReader { sponge: Sha3 { ...st, buf: __sha3_out(st, __alloc_u8(st.rate), st.rate), buf_len: 0 } }
 }
 
 pub function (r: ShakeReader) squeeze(n: i32): (u8[], ShakeReader) {
@@ -4526,14 +4526,14 @@ pub function (r: ShakeReader) squeeze(n: i32): (u8[], ShakeReader) {
     st = Sha3 { ...st, buf_len: st.buf_len + take };
     at += take;
   }
-  return (out, ShakeReader { sponge: st });
+  (out, ShakeReader { sponge: st })
 }
 
 pub function (r: ShakeReader) try_squeeze(n: i32): Result[(u8[], ShakeReader), ShakeError] {
   if n < 0 || n > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(n));
   }
-  return Ok(r.squeeze(n));
+  Ok(r.squeeze(n))
 }
 
 pub enum ShakeError {
@@ -4545,27 +4545,27 @@ impl error.Error for ShakeError {}
 impl cmp.Display for ShakeError {}
 
 pub function (e: ShakeError) message(): string {
-  return match e {
+  match e {
     InvalidOutputLength(n) => if n > MAX_OUTPUT_BYTES { "SHAKE output length exceeds the array limit, got " + n.to_string() } else { "SHAKE output length must be positive, got " + n.to_string() },
-  };
+  }
 }
 
 pub function (e: ShakeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function shake128(data: [u8], out_len: i32): Result[u8[], ShakeError] {
   if out_len < 1 || out_len > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(out_len));
   }
-  return Ok(shake128_new().update(data).reader().squeeze(out_len).0);
+  Ok(shake128_new().update(data).reader().squeeze(out_len).0)
 }
 
 pub function shake256(data: [u8], out_len: i32): Result[u8[], ShakeError] {
   if out_len < 1 || out_len > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(out_len));
   }
-  return Ok(shake256_new().update(data).reader().squeeze(out_len).0);
+  Ok(shake256_new().update(data).reader().squeeze(out_len).0)
 }
 ```
 

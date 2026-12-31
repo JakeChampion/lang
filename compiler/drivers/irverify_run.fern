@@ -16,16 +16,16 @@ import "../rccertify";
 import "../util";
 
 function no_sigs(): irverify.NameIndex {
-  return irverify.sig_index([]);
+  irverify.sig_index([])
 }
 
 // The lowered body `f` of `ops`, whose locals and result are all words.
 function body(ops: ir.Op[], n_params: i32, n_locals: i32): irtables.Lowered {
-  return ircore.body_for_emit("f", irtables.LowerResult { ...irtables.empty_result("f"), ops: ops, n_params: n_params, n_locals: n_locals });
+  ircore.body_for_emit("f", irtables.LowerResult { ...irtables.empty_result("f"), ops: ops, n_params: n_params, n_locals: n_locals })
 }
 
 function count_problems(ops: ir.Op[], n_params: i32, n_locals: i32): i32 {
-  return irverify.verify_fn("f", ops, n_params, n_locals, no_sigs()).len();
+  irverify.verify_fn("f", ops, n_params, n_locals, no_sigs()).len()
 }
 
 function first_msg(ops: ir.Op[], n_params: i32, n_locals: i32): string {
@@ -33,11 +33,11 @@ function first_msg(ops: ir.Op[], n_params: i32, n_locals: i32): string {
   if ps.len() == 0 {
     return "";
   }
-  return irverify.problem_str(ps[0]);
+  irverify.problem_str(ps[0])
 }
 
 function sp_count(ops: ir.Op[]): i32 {
-  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).problems.len();
+  irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).problems.len()
 }
 
 function sp_msg(ops: ir.Op[]): string {
@@ -45,11 +45,11 @@ function sp_msg(ops: ir.Op[]): string {
   if r.problems.len() == 0 {
     return "";
   }
-  return irverify.problem_str(r.problems[0]);
+  irverify.problem_str(r.problems[0])
 }
 
 function sp_bail(ops: ir.Op[]): string {
-  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).bail;
+  irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).bail
 }
 
 function class_checks(): i32 {
@@ -99,7 +99,7 @@ function class_checks(): i32 {
   if !util.contains(sp_msg(stored), "op 2 (vstore): operand 2 of 2 is a float, but the op reads a lane value") {
     return 148;
   }
-  return 0;
+  0
 }
 
 // The op at the head of `bad` reads an operand of the wrong class, and the
@@ -109,23 +109,23 @@ struct ClassCase { name: string, good: ir.Op[], bad: ir.Op[], msg: string }
 // A frame of four locals, one of each class, and a result of 64 bits.
 function mixed_frame(): irverifyclass.Frame {
   let sigs = irverify.sig_index([irverify.FnSig { name: "mix", n_params: 2, tag: "wl_d" }]);
-  return irverifyclass.Frame { locals: [valueclass.Word, valueclass.Wide, valueclass.Float, valueclass.Lane], result: valueclass.Wide, sigs: sigs };
+  irverifyclass.Frame { locals: [valueclass.Word, valueclass.Wide, valueclass.Float, valueclass.Lane], result: valueclass.Wide, sigs: sigs }
 }
 
 function word(): ir.Op {
-  return ir.op_load_local(0);
+  ir.op_load_local(0)
 }
 
 function wide(): ir.Op {
-  return ir.op_load_local(1);
+  ir.op_load_local(1)
 }
 
 function real(): ir.Op {
-  return ir.op_load_local(2);
+  ir.op_load_local(2)
 }
 
 function class_cases(): ClassCase[] {
-  return [
+  [
     ClassCase { name: "add", good: [wide(), wide(), ir.op_bin("add", 64, false)], bad: [wide(), word(), ir.op_bin("add", 64, false)], msg: "op 2 (add): operand 2 of 2 is a word, but the op reads a 64-bit integer" },
     ClassCase { name: "narrow add", good: [word(), word(), ir.op_bin("add", 32, false)], bad: [wide(), word(), ir.op_bin("add", 32, false)], msg: "op 2 (add): operand 1 of 2 is a 64-bit integer, but the op reads a word" },
     ClassCase { name: "compare gives a word", good: [wide(), wide(), ir.op_bin("lt_s", 64, false), ir.op_store_local(0), word()], bad: [wide(), wide(), ir.op_bin("lt_s", 64, false), ir.op_store_local(1), word()], msg: "op 3 (store_local): operand 1 of 1 is a word, but the op reads a 64-bit integer" },
@@ -142,11 +142,11 @@ function class_cases(): ClassCase[] {
     ClassCase { name: "struct_get", good: [word(), ir.op_struct_get_i64(1), ir.op_store_local(1), word()], bad: [word(), ir.op_struct_get_i64(1), ir.op_store_local(2), word()], msg: "op 2 (store_local): operand 1 of 1 is a 64-bit integer, but the op reads a float" },
     ClassCase { name: "arr_get", good: [word(), word(), ir.op_arr_get_i64()], bad: [word(), wide(), ir.op_arr_get_i64()], msg: "op 2 (arr_get): operand 2 of 2 is a 64-bit integer, but the op reads a word" },
     ClassCase { name: "int_extend", good: [word(), ir.op_int_extend(false)], bad: [wide(), ir.op_int_extend(false)], msg: "op 1 (int_extend): operand 1 of 1 is a 64-bit integer, but the op reads a word" },
-  ];
+  ]
 }
 
 function frame_problems(ops: ir.Op[]): irverify.Problem[] {
-  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), mixed_frame()).problems;
+  irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), mixed_frame()).problems
 }
 
 function typed_class_checks(): i32 {
@@ -169,7 +169,7 @@ function typed_class_checks(): i32 {
   if ret.len() != 1 || !util.contains(irverify.problem_str(ret[0]), "op 1 (return): operand 1 of 1 is a word, but the op reads a 64-bit integer") {
     return 16;
   }
-  return 0;
+  0
 }
 
 function stack_checks(): i32 {
@@ -318,15 +318,15 @@ function stack_checks(): i32 {
   if !util.contains(irverifystack.coverage_str(cov), "skipped 2: unmodelled op store") {
     return 113;
   }
-  return 0;
+  0
 }
 
 function fip_claim(kw: string, allowance: i32): irfipverify.FipClaim {
-  return irfipverify.FipClaim { fn_name: "f", is_fip: kw == "fip", is_fbip: kw == "fbip", allowance: allowance };
+  irfipverify.FipClaim { fn_name: "f", is_fip: kw == "fip", is_fbip: kw == "fbip", allowance: allowance }
 }
 
 function fip_problems(kw: string, allowance: i32, ops: ir.Op[]): i32 {
-  return irfipverify.verify_fip_fn(fip_claim(kw, allowance), ops).problems.len();
+  irfipverify.verify_fip_fn(fip_claim(kw, allowance), ops).problems.len()
 }
 
 function fip_msg(kw: string, allowance: i32, ops: ir.Op[]): string {
@@ -334,7 +334,7 @@ function fip_msg(kw: string, allowance: i32, ops: ir.Op[]): string {
   if r.problems.len() == 0 {
     return "";
   }
-  return irverify.problem_str(r.problems[0]);
+  irverify.problem_str(r.problems[0])
 }
 
 function fip_checks(): i32 {
@@ -447,11 +447,11 @@ function fip_checks(): i32 {
   if !util.contains(m, "f: `fbip` function") {
     return 160;
   }
-  return 0;
+  0
 }
 
 function pv_count(ops: ir.Op[], declared: string[]): i32 {
-  return irverifyprovided.verify_provided_fn("f", ops, irverify.name_index(declared)).problems.len();
+  irverifyprovided.verify_provided_fn("f", ops, irverify.name_index(declared)).problems.len()
 }
 
 function pv_msg(ops: ir.Op[], declared: string[]): string {
@@ -459,7 +459,7 @@ function pv_msg(ops: ir.Op[], declared: string[]): string {
   if r.problems.len() == 0 {
     return "";
   }
-  return irverify.problem_str(r.problems[0]);
+  irverify.problem_str(r.problems[0])
 }
 
 function provided_checks(): i32 {
@@ -604,7 +604,7 @@ function provided_checks(): i32 {
       return 96;
     }
   }
-  return 0;
+  0
 }
 
 function gate_checks(): i32 {
@@ -677,7 +677,7 @@ function gate_checks(): i32 {
   if util.contains(irverify.problem_str(nps[0]), "cannot model") {
     return 184;
   }
-  return width_checks();
+  width_checks()
 }
 
 function width_checks(): i32 {
@@ -711,15 +711,15 @@ function width_checks(): i32 {
   if gate_odd.len() != 1 || !util.contains(irverify.problem_str(gate_odd[0]), "element width 7") {
     return 236;
   }
-  return int_width_checks();
+  int_width_checks()
 }
 
 function bin_ops(kind: string, w: i32): ir.Op[] {
-  return [ir.op_load_local(0), ir.op_load_local(1), ir.op_bin(kind, w, false), ir.op_return()];
+  [ir.op_load_local(0), ir.op_load_local(1), ir.op_bin(kind, w, false), ir.op_return()]
 }
 
 function bits_ops(o: ir.Op): ir.Op[] {
-  return [ir.op_load_local(0), o, ir.op_return()];
+  [ir.op_load_local(0), o, ir.op_return()]
 }
 
 function int_width_checks(): i32 {
@@ -751,7 +751,7 @@ function int_width_checks(): i32 {
   if count_problems(bits_ops(ir.op_popcount(ir.width_ptr())), 1, 1) != 1 || count_problems(bits_ops(ir.op_bswap(0)), 1, 1) != 1 {
     return 242;
   }
-  return conv_width_checks();
+  conv_width_checks()
 }
 
 function conv_width_checks(): i32 {
@@ -784,7 +784,7 @@ function conv_width_checks(): i32 {
   if count_problems(bits_ops(ir.Op { ...ir.op_int_cast("u16"), width: 16 }), 1, 1) != 1 || count_problems(bits_ops(ir.Op { ...ir.op_u32_wrap(), width: 32 }), 1, 1) != 1 {
     return 249;
   }
-  return mem_width_checks();
+  mem_width_checks()
 }
 
 function mem_width_checks(): i32 {
@@ -821,7 +821,7 @@ function mem_width_checks(): i32 {
   if count_problems(store_ops(ir.Op { ...ir.op_raw_store8(), width: 8 }), 2, 2) != 1 {
     return 162;
   }
-  return lane_width_checks();
+  lane_width_checks()
 }
 
 function lane_width_checks(): i32 {
@@ -865,26 +865,26 @@ function lane_width_checks(): i32 {
   if !util.contains(first_msg(store_ops(ir.op_lane_at("vpermute", 64, 4)), 2, 2), "op 2 (vpermute): permute mode 4 is not 0 to 3") {
     return 168;
   }
-  return 0;
+  0
 }
 
 function store_ops(o: ir.Op): ir.Op[] {
-  return [ir.op_load_local(0), ir.op_load_local(1), o, ir.op_return()];
+  [ir.op_load_local(0), ir.op_load_local(1), o, ir.op_return()]
 }
 
 function refuse_probe(): i32 {
   let malformed: ir.Op[] = [ir.op_load_local(5), ir.op_return()];
   irverifygate.verify_or_refuse("probe", body(malformed, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   print("irverifygate: inert (FERN_IR_VERIFY=0)");
-  return 0;
+  0
 }
 
 function raw_op(kind: string): ir.Op {
-  return ir.Op { source: 0, decl: -1, kind_tag: ir.kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  ir.Op { source: 0, decl: -1, kind_tag: ir.kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 function selfhost_reuse(gate: i32, token: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(gate),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_tee_local(3),
@@ -898,12 +898,12 @@ function selfhost_reuse(gate: i32, token: i32): ir.Op[] {
     ir.op_load_local(4),
     ir.op_const_i32(3),
     ir.op_call_direct("__fern_alloc_reuse", 2),
-  ];
+  ]
 }
 
 // selfhost_reuse(1, 1) with local clear set to zero before the reuse call.
 function cleared_reuse(clear: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(1),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_tee_local(3),
@@ -919,11 +919,11 @@ function cleared_reuse(clear: i32): ir.Op[] {
     ir.op_load_local(4),
     ir.op_const_i32(3),
     ir.op_call_direct("__fern_alloc_reuse", 2),
-  ];
+  ]
 }
 
 function keep_reuse(gate: i32, token: i32, dec: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(gate),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_if(0),
@@ -964,12 +964,12 @@ function keep_reuse(gate: i32, token: i32, dec: i32): ir.Op[] {
     ir.op_end(),
     ir.op_const_i32(0),
     ir.op_store_local(gate),
-  ];
+  ]
 }
 
 function rc_flow_matches(ops: ir.Op[], problems: i32): bool {
   let r = irverifyrc.verify_rc_fn("flow", ops, 2, rcsigs.table());
-  return r.sites == 2 && r.checked == 2 && r.problems.len() == problems;
+  r.sites == 2 && r.checked == 2 && r.problems.len() == problems
 }
 
 function rc_branch_paths(): i32 {
@@ -1044,11 +1044,11 @@ function rc_branch_paths(): i32 {
   if !rc_flow_matches(returned, 0) {
     return 232;
   }
-  return 0;
+  0
 }
 
 function native_reuse(gate: i32, token: i32, dec: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(gate),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_store_local(3),
@@ -1071,7 +1071,7 @@ function native_reuse(gate: i32, token: i32, dec: i32): ir.Op[] {
     ir.op_const_i32(24),
     ir.op_const_i32(24),
     ir.op_call_direct("__alloc_reuse", 3),
-  ];
+  ]
 }
 
 function concat_ops(a: ir.Op[], b: ir.Op[]): ir.Op[] {
@@ -1079,7 +1079,7 @@ function concat_ops(a: ir.Op[], b: ir.Op[]): ir.Op[] {
   for i in 0..b.len() {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 function rc_only_skip(ops: ir.Op[], why: string): bool {
@@ -1090,7 +1090,7 @@ function rc_only_skip(ops: ir.Op[], why: string): bool {
   if r.skips.len() != 1 {
     return false;
   }
-  return r.skips[0] == why;
+  r.skips[0] == why
 }
 
 function insert_ops(ops: ir.Op[], at: i32, extra: ir.Op[]): ir.Op[] {
@@ -1101,27 +1101,27 @@ function insert_ops(ops: ir.Op[], at: i32, extra: ir.Op[]): ir.Op[] {
     }
     out = out.append(ops[i]);
   }
-  return out;
+  out
 }
 
 function count_call(slot: i32, callee: string): ir.Op[] {
-  return [ir.op_load_local(slot), ir.op_call_direct(callee, 1), ir.op_drop()];
+  [ir.op_load_local(slot), ir.op_call_direct(callee, 1), ir.op_drop()]
 }
 
 function counts_changed(ops: ir.Op[]): bool {
   let r = irverifyrc.verify_rc_fn("f", ops, 2, rcsigs.table());
-  return r.checked == 1 && r.problems.len() == 1 && util.contains(r.problems[0].msg, "is not the count at the reuse");
+  r.checked == 1 && r.problems.len() == 1 && util.contains(r.problems[0].msg, "is not the count at the reuse")
 }
 
 function counts_kept(ops: ir.Op[]): bool {
   let r = irverifyrc.verify_rc_fn("f", ops, 2, rcsigs.table());
-  return r.checked == 1 && r.problems.len() == 0;
+  r.checked == 1 && r.problems.len() == 0
 }
 
 // A carried donor: the gate holds the donor in its own local, and a later
 // block moves it into the token local just before the reuse call.
 function hold_gate(donor: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(donor),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_if(0),
@@ -1132,11 +1132,11 @@ function hold_gate(donor: i32): ir.Op[] {
     ir.op_const_i32(0),
     ir.op_store_local(donor),
     ir.op_end(),
-  ];
+  ]
 }
 
 function keep_gate(donor: i32, flag: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(donor),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_if(0),
@@ -1157,11 +1157,11 @@ function keep_gate(donor: i32, flag: i32): ir.Op[] {
     ir.op_const_i32(0),
     ir.op_store_local(donor),
     ir.op_end(),
-  ];
+  ]
 }
 
 function carried_use(donor: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(donor),
     ir.op_store_local(6),
     ir.op_const_i32(0),
@@ -1169,11 +1169,11 @@ function carried_use(donor: i32): ir.Op[] {
     ir.op_load_local(6),
     ir.op_const_i32(3),
     ir.op_call_direct("__fern_alloc_reuse", 2),
-  ];
+  ]
 }
 
 function carried(gate: ir.Op[], between: ir.Op[]): ir.Op[] {
-  return concat_ops(concat_ops(gate, between), carried_use(1));
+  concat_ops(concat_ops(gate, between), carried_use(1))
 }
 
 // A function that can suspend: the gate and the reuse are two parts, each
@@ -1184,11 +1184,11 @@ function resumed(use_state: i32, between: ir.Op[], after_gate: ir.Op[]): ir.Op[]
   let use_test: ir.Op[] = [ir.op_load_local(8), ir.op_const_i32(use_state), ir.op_bin("eq", 0, false), ir.op_if(0)];
   let out = concat_ops(concat_ops(concat_ops(test, hold_gate(1)), after_gate), [ir.op_end()]);
   out = concat_ops(concat_ops(out, between), use_test);
-  return concat_ops(concat_ops(out, carried_use(1)), [ir.op_end()]);
+  concat_ops(concat_ops(out, carried_use(1)), [ir.op_end()])
 }
 
 function frame_addr(base: i32, off: i32): ir.Op[] {
-  return [ir.op_load_local(base), ir.op_const_i32(off), ir.op_bin("add", ir.width_ptr(), true)];
+  [ir.op_load_local(base), ir.op_const_i32(off), ir.op_bin("add", ir.width_ptr(), true)]
 }
 
 // A function with no parameters that can suspend once, between its gate on
@@ -1220,7 +1220,7 @@ function suspended(pop: string, restored: i32, restore_off: i32, after_save: ir.
     ir.op_const_i64(0), ir.op_store_i64(), ir.op_drop(),
     ir.op_const_i32(0), ir.op_return(), ir.op_end(),
   ]);
-  return concat_ops(out, carried_use(1));
+  concat_ops(out, carried_use(1))
 }
 
 function rc_resume_checks(): i32 {
@@ -1247,7 +1247,7 @@ function rc_resume_checks(): i32 {
   if fresh.checked != 1 || fresh.problems.len() != 0 || fresh.skips.len() != 0 {
     return 165;
   }
-  return 0;
+  0
 }
 
 function rc_carried_checks(): i32 {
@@ -1394,7 +1394,7 @@ function rc_carried_checks(): i32 {
   if !rc_only_skip(concat_ops(hold_gate(1), branches), uncleared) {
     return 168;
   }
-  return 0;
+  0
 }
 
 // The donor's count must not change between the uniqueness gate and the
@@ -1458,13 +1458,13 @@ function rc_count_checks(): i32 {
   if !counts_changed(insert_ops(later, 3, copy)) {
     return 25;
   }
-  return 0;
+  0
 }
 
 // The donor's own local holds the token from its gate to a move before the
 // reuse call. The decline arm releases local dec and zeroes local zero.
 function held_reuse(dec: i32, zero: i32): ir.Op[] {
-  return [
+  [
     ir.op_load_local(1),
     ir.op_call_direct("__fern_rc_is_unique", 1),
     ir.op_if(0),
@@ -1485,7 +1485,7 @@ function held_reuse(dec: i32, zero: i32): ir.Op[] {
     ir.op_load_local(4),
     ir.op_const_i32(3),
     ir.op_call_direct("__fern_alloc_reuse", 2),
-  ];
+  ]
 }
 
 function rc_held_checks(): i32 {
@@ -1523,7 +1523,7 @@ function rc_held_checks(): i32 {
   if !rc_only_skip(other_arm, rewritten) {
     return 53;
   }
-  return 0;
+  0
 }
 
 function rc_checks(): i32 {
@@ -1735,7 +1735,7 @@ function rc_checks(): i32 {
     return 210;
   }
 
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -2014,5 +2014,5 @@ function main(): i32 {
   print("irverifyprovided: all callee-resolution checks agree");
   print("irverifyrc: all reuse-donor checks agree");
   print("irverifygate: compile-path gate agrees");
-  return 0;
+  0
 }

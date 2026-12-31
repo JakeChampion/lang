@@ -22,7 +22,7 @@ function count_of(name: string, text: string, least: i32): Result[i32, string] {
   if n < least {
     return Err(name + " must not be less than " + least.to_string());
   }
-  return Ok(n);
+  Ok(n)
 }
 
 // The plan `p` with the option `name` set to `value`.
@@ -36,7 +36,7 @@ function with_option(p: Plan, name: string, value: string): Result[Plan, string]
   if name == "--fact" && value.contains("=") {
     return Ok(Plan { ...p, facts: p.facts.append(value) });
   }
-  return Err(USAGE);
+  Err(USAGE)
 }
 
 // The plan that the arguments `a` give after the name of the program. The
@@ -55,7 +55,7 @@ function plan(a: [string]): Result[Plan, string] {
   for j in i..a.len() {
     command = command.append(a[j]);
   }
-  return Ok(Plan { ...p, command: command });
+  Ok(Plan { ...p, command: command })
 }
 
 // One measurement of one run.
@@ -82,7 +82,7 @@ function parts(text: string): Result[Part[], string] {
     };
     out = out.append(Part { key: key, value: value });
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The measurements of one run of the command.
@@ -97,7 +97,7 @@ function measured(command: [string]): Result[Part[], string] {
   if out.status != 0 {
     return Err("the command ended with the status " + out.status.to_string() + ": " + utf8.from_bytes_lossy(out.stderr).trim());
   }
-  return parts(utf8.from_bytes_lossy(out.stdout));
+  parts(utf8.from_bytes_lossy(out.stdout))
 }
 
 // A number of the record. A whole number has no decimal point.
@@ -106,7 +106,7 @@ function number(x: f64): string {
   if whole as f64 == x {
     return whole.to_string();
   }
-  return x.to_string();
+  x.to_string()
 }
 
 // The median, the least and the most of the values, as a JSON object.
@@ -114,7 +114,7 @@ function spread(values: f64[]): string {
   let sorted = cmp.sort_by(values, (a: f64, b: f64) => if a < b { -1 } else if a > b { 1 } else { 0 });
   let last = sorted.len() - 1;
   let median = (sorted[last / 2] + sorted[(last + 1) / 2]) / 2.0;
-  return "{\"median\":" + number(median) + ",\"least\":" + number(sorted[0]) + ",\"most\":" + number(sorted[last]) + "}";
+  "{\"median\":" + number(median) + ",\"least\":" + number(sorted[0]) + ",\"most\":" + number(sorted[last]) + "}"
 }
 
 // The measurements of all the runs, as a JSON object. Each run must have
@@ -132,7 +132,7 @@ function measures(runs: Part[][]): Result[string, string] {
     }
     fields = fields.append("\"" + json.escape(key) + "\":" + spread(values));
   }
-  return Ok("{" + fields.join(",") + "}");
+  Ok("{" + fields.join(",") + "}")
 }
 
 // The first line of the file at `path`, or "" when the file is not there.
@@ -140,7 +140,7 @@ function line_of(path: string): string {
   let Ok(text) = read_file(path) else {
     return "";
   };
-  return text.split("\n")[0].trim();
+  text.split("\n")[0].trim()
 }
 
 // The value of the first line of `text` that starts with `key`, after
@@ -154,7 +154,7 @@ function field(text: string, key: string): string {
       return value.trim();
     }
   }
-  return "";
+  ""
 }
 
 // What a Linux system tells about the computer.
@@ -186,7 +186,7 @@ function machine(): (string, string)[] {
       out = out.append((key, value));
     }
   }
-  return out;
+  out
 }
 
 // The facts as JSON fields. A key has its last value, at the place of its
@@ -209,7 +209,7 @@ function fields(facts: [(string, string)]): string {
   for i in 0..keys.len() {
     out = out.append("\"" + json.escape(keys[i]) + "\":\"" + json.escape(values[i]) + "\"");
   }
-  return out.join(",");
+  out.join(",")
 }
 
 function record(p: Plan): Result[string, string] {
@@ -229,7 +229,7 @@ function record(p: Plan): Result[string, string] {
   }
   let out = "{\"facts\":{" + fields(facts) + "},\"command\":\"" + json.escape(p.command.join(" ")) + "\"";
   out += ",\"warm\":" + p.warm.to_string() + ",\"runs\":" + p.runs.to_string();
-  return Ok(out + ",\"measures\":" + measures(runs)? + "}");
+  Ok(out + ",\"measures\":" + measures(runs)? + "}")
 }
 
 function main(): i32 {

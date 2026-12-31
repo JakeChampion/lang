@@ -17,11 +17,11 @@ function require(ok: bool, group: string): () {
 }
 
 function constant(r: ranges.Interval, v: value.Value, n: i64): bool {
-  return value.valid(r, v) && v.factor == 0 && v.offset == n;
+  value.valid(r, v) && v.factor == 0 && v.offset == n
 }
 
 function references(): Reference[] {
-  return [
+  [
     Reference { low: 0, high: 524287, index: 0, rounded: 524288 },
     Reference { low: 524288, high: 524288, index: 0, rounded: 524288 },
     Reference { low: 524289, high: 655360, index: 1, rounded: 655360 },
@@ -99,7 +99,7 @@ function references(): Reference[] {
     Reference { low: 12884901889, high: 15032385536, index: 59, rounded: 15032385536 },
     Reference { low: 15032385537, high: 17179869183, index: 60, rounded: 17179869184 },
     Reference { low: 17179869184, high: 17179869184, index: 60, rounded: 17179869184 },
-  ];
+  ]
 }
 
 function partitions(): () {
@@ -125,7 +125,7 @@ function partitions(): () {
 }
 
 function word_references(): WordReference[] {
-  return [
+  [
     WordReference { number: -34359738367, low: 1, high: 4294967288 },
     WordReference { number: -4294967297, low: 4294967295, high: 4294967294 },
     WordReference { number: -4294967296, low: 0, high: 4294967295 },
@@ -136,7 +136,7 @@ function word_references(): WordReference[] {
     WordReference { number: 4294967296, low: 0, high: 1 },
     WordReference { number: 17179869184, low: 0, high: 4 },
     WordReference { number: 34359738367, low: 4294967295, high: 7 },
-  ];
+  ]
 }
 
 function words(): () {
@@ -207,7 +207,7 @@ function value_fact(row: reference.Case, r: ranges.Interval, v: value.Value, oth
     return value.mask(r, v, other);
   }
   require(false, "unknown value operation");
-  return value.unknown();
+  value.unknown()
 }
 
 function scalar_fact(row: reference.Case, r: ranges.Interval, v: value.Value): i64 {
@@ -230,11 +230,11 @@ function scalar_fact(row: reference.Case, r: ranges.Interval, v: value.Value): i
     return value.bit_scan(r, v) as i64;
   }
   require(false, "unknown scalar operation");
-  return 0 as i64;
+  0 as i64
 }
 
 function value_operation(op: i32): bool {
-  return op == 3 || op == 4 || op == 6 || op == 7 || op == 8 || op == 9 || op == 10 || op == 13;
+  op == 3 || op == 4 || op == 6 || op == 7 || op == 8 || op == 9 || op == 10 || op == 13
 }
 
 function reference_case(row: reference.Case): () {
@@ -273,5 +273,5 @@ function main(): i32 {
   arithmetic();
   reference_cases();
   print("wide large-push arithmetic controls passed");
-  return 0;
+  0
 }

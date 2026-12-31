@@ -11,7 +11,7 @@ function class_at(words: i64, extra: i64, small: bool, bins: i64[]): i32 {
       return at;
     }
   }
-  return -2;
+  -2
 }
 
 pub function array_class(r: array.Interval): i32 {
@@ -20,7 +20,7 @@ pub function array_class(r: array.Interval): i32 {
   }
   let bins = current.capacities();
   let low = class_at(r.low, 3 as i64, false, bins);
-  return if low == class_at(r.high, 3 as i64, false, bins) { low } else { -1 };
+  if low == class_at(r.high, 3 as i64, false, bins) { low } else { -1 }
 }
 
 pub function string_class(r: strings.Interval, fused: bool): i32 {
@@ -30,7 +30,7 @@ pub function string_class(r: strings.Interval, fused: bool): i32 {
   let bins = current.capacities();
   let extra = if fused { 3 as i64 } else { 0 as i64 };
   let low = class_at(r.low, extra, true, bins);
-  return if low == class_at(r.high, extra, true, bins) { low } else { -1 };
+  if low == class_at(r.high, extra, true, bins) { low } else { -1 }
 }
 
 pub function array_intervals(): array.Interval[] {
@@ -47,7 +47,7 @@ pub function array_intervals(): array.Interval[] {
     }
     result = result.append(array.Interval { low: low, high: old.high });
   }
-  return result;
+  result
 }
 
 pub function string_intervals(fused: bool): strings.Interval[] {
@@ -65,5 +65,5 @@ pub function string_intervals(fused: bool): strings.Interval[] {
     }
     result = result.append(strings.Interval { ...old, low: low });
   }
-  return result;
+  result
 }

@@ -120,7 +120,7 @@ function in_table(table: i32[], c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The width of the code point `c`.
@@ -137,7 +137,7 @@ pub function wcwidth(c: i32): i32 {
   if in_table(DOUBLE_WIDTH, c) {
     return 2;
   }
-  return 1;
+  1
 }
 
 // The code point of the UTF-8 character at `at` of `b` before `end`, and
@@ -181,7 +181,7 @@ pub function char_at(b: u8[], at: i32, end: i32): (i32, i32) {
     }
     return ((s0 & 7) << 18 | (s1 & 63) << 12 | (s2 & 63) << 6 | s3 & 63, 4);
   }
-  return (0, 0);
+  (0, 0)
 }
 
 // The width of the bytes of `b` from `from` to `to`, or -1 when they are
@@ -201,7 +201,7 @@ pub function width_of(b: u8[], from: i32, to: i32): i32 {
     width += w;
     at += n;
   }
-  return width;
+  width
 }
 
 // ---- The columns of a text (utf8.c of git) ----
@@ -211,7 +211,7 @@ pub function width_of(b: u8[], from: i32, to: i32): i32 {
 function taken(out: usize): u8[] {
   let b = buf_take_bytes(out);
   buf_free(out);
-  return b;
+  b
 }
 
 // The width of the terminal: `COLUMNS`, or 80 (`term_columns` of git
@@ -228,7 +228,7 @@ pub function term_columns(): i32 {
       return n;
     }
   }
-  return 80;
+  80
 }
 
 // The length of the color sequence `ESC [ ... m` at `at`, or 0:
@@ -244,7 +244,7 @@ pub function esc_len(b: u8[], at: i32): i32 {
   if p >= b.len() || b[p] != b'm' {
     return 0;
   }
-  return p + 1 - at;
+  p + 1 - at
 }
 
 // The columns of `b` without its color sequences, or the count of its
@@ -271,7 +271,7 @@ pub function text_width(b: u8[]): i32 {
     }
     at += n;
   }
-  return w;
+  w
 }
 
 // The text `b` with `subst` in place of the characters that start in the
@@ -309,15 +309,15 @@ pub function replaced(b: u8[], pos: i32, width: i32, subst: string): u8[] {
     w += g;
     at += n;
   }
-  return taken(out);
+  taken(out)
 }
 
 function is_alnum(b: u8): bool {
-  return b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\n' || b == b'\r'
 }
 
 // Each line of `b` after `indent1` spaces for the first line and `indent2`
@@ -337,7 +337,7 @@ function indented(out: usize, b: u8[], indent1: i32, indent2: i32): () {
 
 // The byte at `i` of `b`, or 0 after its end, as a C string reads it.
 function byte_at(b: u8[], i: i32): u8 {
-  return if i < b.len() { b[i] } else { 0 as u8 };
+  if i < b.len() { b[i] } else { 0 as u8 }
 }
 
 // The state of `wrapped` in the text: the next byte, the start of the
@@ -348,7 +348,7 @@ struct Wrap { text: i32, bol: i32, space: i32, indent: i32, w: i32 }
 function wrap_line(out: usize, b: u8[], s: Wrap, indent2: i32): Wrap {
   buf_push(out, "\n");
   let next = s.space + (if is_space(byte_at(b, s.space)) { 1 } else { 0 });
-  return Wrap { text: next, bol: next, space: -1, indent: indent2, w: indent2 };
+  Wrap { text: next, bol: next, space: -1, indent: indent2, w: indent2 }
 }
 
 // The text `b` in lines of `width` columns or fewer, the first line after
@@ -370,7 +370,7 @@ pub function wrapped(b_in: u8[], indent1: i32, indent2: i32, width: i32): u8[] {
   buf_free(out);
   let again = buf_new(b.len() + 64);
   let _ = wrap_into(again, b, indent1, indent2, width, false);
-  return taken(again);
+  taken(again)
 }
 
 // The loop of `wrapped`. It gives false when it finds bytes that are not

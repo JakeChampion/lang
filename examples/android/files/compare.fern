@@ -17,7 +17,7 @@ pub struct Pair { left: smb.Entry, right: smb.Entry }
 pub struct Sides { left: smb.Entry[], right: smb.Entry[], both: Pair[] }
 
 function by_name(files: smb.Entry[]): smb.Entry[] {
-  return cmp.sort_by(files, (a: smb.Entry, b: smb.Entry): i32 => a.name.cmp(b.name));
+  cmp.sort_by(files, (a: smb.Entry, b: smb.Entry): i32 => a.name.cmp(b.name))
 }
 
 // The files that only `a` has, the files that only `b` has, and the files
@@ -44,7 +44,7 @@ pub function sides(a: smb.Entry[], b: smb.Entry[]): Sides {
       j += 1;
     }
   }
-  return Sides { left: left, right: right, both: both };
+  Sides { left: left, right: right, both: both }
 }
 
 // What a comparison found. `left` and `right` are the paths that only one
@@ -54,11 +54,11 @@ pub function sides(a: smb.Entry[], b: smb.Entry[]): Sides {
 pub struct Diff { left: string[], right: string[], differ: string[], same: i32, whole: bool }
 
 pub function empty(): Diff {
-  return Diff { left: [], right: [], differ: [], same: 0, whole: true };
+  Diff { left: [], right: [], differ: [], same: 0, whole: true }
 }
 
 function names(files: smb.Entry[]): string[] {
-  return files.map((e: smb.Entry): string => e.name);
+  files.map((e: smb.Entry): string => e.name)
 }
 
 // Compares each file below `a` with the file of that path below `b`. Two
@@ -82,5 +82,5 @@ pub function folders(pa: store.Place, a: string, pb: store.Place, b: string): Re
       differ = differ.append(pair.left.name);
     }
   }
-  return Ok(Diff { left: names(found.left), right: names(found.right), differ: differ, same: same, whole: left_whole && right_whole });
+  Ok(Diff { left: names(found.left), right: names(found.right), differ: differ, same: same, whole: left_whole && right_whole })
 }

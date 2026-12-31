@@ -15,7 +15,7 @@ function help_text(): string {
   out += "  -z, --zero           end each output line with NUL, not newline\n";
   out += "      --help           display this help and exit\n";
   out += "      --version        output version information and exit\n";
-  return out;
+  out
 }
 
 function name_range(s: string, suffix: string): (i32, i32) {
@@ -23,7 +23,7 @@ function name_range(s: string, suffix: string): (i32, i32) {
   if suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix {
     end -= suffix.len();
   }
-  return (start, end);
+  (start, end)
 }
 
 pub function main(): i32 {
@@ -74,5 +74,5 @@ pub function main(): i32 {
     o = o.write_field(h, name, span.0, span.1, term);
   }
   o.finish_fields(h).close_stdout();
-  return 0;
+  0
 }

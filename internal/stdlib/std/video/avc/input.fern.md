@@ -73,7 +73,7 @@ pub struct Stream { units: nals.Stream, sequences: SequenceSlot[], pictures: Pic
 pub struct Step { stream: Stream, event: Event }
 
 pub function default_limits(): Limits {
-  return Limits { video: frame.default_limits(), input: nals.default_limits(), max_packets: 1048576, max_units_per_packet: 4096 };
+  Limits { video: frame.default_limits(), input: nals.default_limits(), max_packets: 1048576, max_units_per_packet: 4096 }
 }
 
 pub function create(limits: Limits): Result[Stream, nals.ReadError] {
@@ -81,7 +81,7 @@ pub function create(limits: Limits): Result[Stream, nals.ReadError] {
     return Err(nals.ReadVideo(frame.Limit));
   }
   let units = nals.create(limits.input)?;
-  return Ok(Stream { units: units, sequences: [], pictures: [], next_sequence: 0i64, packet: [], packet_offset: 0i64, packet_units: 0, last: None, pending: None, pending_offset: 0i64, forced: false, ended: false, finished: false, packets: 0, limits: limits });
+  Ok(Stream { units: units, sequences: [], pictures: [], next_sequence: 0i64, packet: [], packet_offset: 0i64, packet_units: 0, last: None, pending: None, pending_offset: 0i64, forced: false, ended: false, finished: false, packets: 0, limits: limits })
 }
 
 function sequence(stream: Stream, id: i32): Result[SequenceSlot, frame.VideoError] {
@@ -90,7 +90,7 @@ function sequence(stream: Stream, id: i32): Result[SequenceSlot, frame.VideoErro
       return Ok(slot);
     }
   }
-  return Err(frame.State);
+  Err(frame.State)
 }
 
 function store_sequence(own stream: Stream, input: [u8]): Result[Stream, frame.VideoError] {
@@ -108,7 +108,7 @@ function store_sequence(own stream: Stream, input: [u8]): Result[Stream, frame.V
   if stream.sequences.len() >= 32 {
     return Err(frame.Limit);
   }
-  return Ok(Stream { ...stream, sequences: stream.sequences.append(slot) });
+  Ok(Stream { ...stream, sequences: stream.sequences.append(slot) })
 }
 
 function picture_ids(input: [u8]): Result[(i32, i32), frame.VideoError] {
@@ -118,7 +118,7 @@ function picture_ids(input: [u8]): Result[(i32, i32), frame.VideoError] {
   let bytes = avc.rbsp_prefix(input[1:], 64)?;
   let (at, id) = avc.bounded_ue(bytes, 0i64, 255u32)?;
   let (_, parent) = avc.bounded_ue(bytes, at, 31u32)?;
-  return Ok((id as i32, parent as i32));
+  Ok((id as i32, parent as i32))
 }
 
 function checked_picture(input: [u8], context: avc.SliceSequence, limits: frame.Limits): Result[avc.PictureParameters, frame.VideoError] {
@@ -126,7 +126,7 @@ function checked_picture(input: [u8], context: avc.SliceSequence, limits: frame.
   if value.slice_group_count != 1 || value.redundant_pic_cnt_present {
     return Err(frame.Unsupported);
   }
-  return Ok(value);
+  Ok(value)
 }
 
 function store_picture(own stream: Stream, input: u8[]): Result[Stream, frame.VideoError] {
@@ -142,11 +142,11 @@ function store_picture(own stream: Stream, input: u8[]): Result[Stream, frame.Vi
   if stream.pictures.len() >= 256 {
     return Err(frame.Limit);
   }
-  return Ok(Stream { ...stream, pictures: stream.pictures.append(slot) });
+  Ok(Stream { ...stream, pictures: stream.pictures.append(slot) })
 }
 
 function parameters(own stream: Stream, input: u8[], kind: i32): Result[Stream, frame.VideoError] {
-  return match kind { 7 => store_sequence(stream, input), 8 => store_picture(stream, input), _ => Ok(stream) };
+  match kind { 7 => store_sequence(stream, input), 8 => store_picture(stream, input), _ => Ok(stream) }
 }
 
 function current_picture(own stream: Stream, id: i32): Result[(Stream, avc.PictureParameters), frame.VideoError] {
@@ -162,7 +162,7 @@ function current_picture(own stream: Stream, id: i32): Result[(Stream, avc.Pictu
       return Ok((Stream { ...stream, pictures: stream.pictures.with(i, updated) }, value));
     }
   }
-  return Err(frame.State);
+  Err(frame.State)
 }
 
 function optional_delta(input: [u8], at: i64, present: bool): Result[i32, frame.VideoError] {
@@ -170,7 +170,7 @@ function optional_delta(input: [u8], at: i64, present: bool): Result[i32, frame.
     let (_, value) = avc.se(input, at)?;
     return Ok(value);
   }
-  return Ok(0);
+  Ok(0)
 }
 
 function order_fields(input: [u8], at: i64, context: avc.SliceSequence, pps: avc.PictureParameters): Result[(i32, i32), frame.VideoError] {
@@ -182,7 +182,7 @@ function order_fields(input: [u8], at: i64, context: avc.SliceSequence, pps: avc
     let (next, first) = avc.se(input, at)?;
     return Ok((first, optional_delta(input, next, pps.bottom_field_pic_order_in_frame_present)?));
   }
-  return Ok((0, 0));
+  Ok((0, 0))
 }
 
 function slice_fields(input: [u8], at: i64, context: avc.SliceSequence, pps: avc.PictureParameters, header: u8, kind: u32): Result[Identity, frame.VideoError] {
@@ -199,7 +199,7 @@ function slice_fields(input: [u8], at: i64, context: avc.SliceSequence, pps: avc
   }
   let (a, b) = order_fields(input, at, context, pps)?;
   let types = 1u32 << kind % 5u32 | (if kind >= 5u32 { 32u32 } else { 0u32 });
-  return Ok(Identity { parameter_id: pps.parameter_id, frame_num: number as i32, reference: (header & 96u8) != 0u8, idr: idr, idr_id: id as i32, order_type: context.order_type, order_a: a, order_b: b, slice_types: types });
+  Ok(Identity { parameter_id: pps.parameter_id, frame_num: number as i32, reference: (header & 96u8) != 0u8, idr: idr, idr_id: id as i32, order_type: context.order_type, order_a: a, order_b: b, slice_types: types })
 }
 
 function check_slice(first: u32, kind: u32, header: u8, context: avc.SliceSequence): Result[(), frame.VideoError] {
@@ -210,7 +210,7 @@ function check_slice(first: u32, kind: u32, header: u8, context: avc.SliceSequen
   if ((header & 31u8) == 5u8 || context.sequence.max_reference_frames == 0) && kind % 5u32 != 2u32 && kind % 5u32 != 4u32 {
     return Err(frame.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function slice_identity(own stream: Stream, input: [u8]): Result[(Stream, Identity), frame.VideoError] {
@@ -222,7 +222,7 @@ function slice_identity(own stream: Stream, input: [u8]): Result[(Stream, Identi
   let context = sequence(updated, pps.sequence_id)?;
   check_slice(first, kind, input[0], context.value)?;
   let identity = slice_fields(bytes, fields_at, context.value, pps, input[0], kind)?;
-  return Ok((updated, identity));
+  Ok((updated, identity))
 }
 
 function unit_identity(own stream: Stream, input: [u8], kind: i32): Result[(Stream, Option[Identity]), frame.VideoError] {
@@ -230,11 +230,11 @@ function unit_identity(own stream: Stream, input: [u8], kind: i32): Result[(Stre
     let (updated, value) = slice_identity(stream, input)?;
     return Ok((updated, Some(value)));
   }
-  return Ok((stream, None));
+  Ok((stream, None))
 }
 
 function different(a: Identity, b: Identity): bool {
-  return a.parameter_id != b.parameter_id || a.frame_num != b.frame_num || a.reference != b.reference || a.idr != b.idr || a.idr && a.idr_id != b.idr_id || a.order_type != b.order_type || a.order_a != b.order_a || a.order_b != b.order_b;
+  a.parameter_id != b.parameter_id || a.frame_num != b.frame_num || a.reference != b.reference || a.idr != b.idr || a.idr && a.idr_id != b.idr_id || a.order_type != b.order_type || a.order_a != b.order_a || a.order_b != b.order_b
 }
 
 function boundary(stream: Stream, kind: i32, next: Option[Identity]): bool {
@@ -244,15 +244,15 @@ function boundary(stream: Stream, kind: i32, next: Option[Identity]): bool {
   if stream.forced && next.is_some() || kind >= 6 && kind <= 9 {
     return true;
   }
-  return match next { Some(value) => different(last, value), None => false };
+  match next { Some(value) => different(last, value), None => false }
 }
 
 function supported_kind(kind: i32): bool {
-  return kind == 1 || kind == 5 || kind >= 6 && kind <= 12;
+  kind == 1 || kind == 5 || kind >= 6 && kind <= 12
 }
 
 function valid_reference(kind: i32, reference: bool): bool {
-  return kind == 1 || (kind == 5 || kind == 7 || kind == 8) == reference;
+  kind == 1 || (kind == 5 || kind == 7 || kind == 8) == reference
 }
 
 function nal_kind(input: [u8]): Result[i32, frame.VideoError] {
@@ -269,7 +269,7 @@ function nal_kind(input: [u8]): Result[i32, frame.VideoError] {
   if !valid_reference(kind, (input[0] & 96u8) != 0u8) {
     return Err(frame.Header);
   }
-  return Ok(kind);
+  Ok(kind)
 }
 
 function delimiter(input: [u8], first: bool): Result[(), frame.VideoError] {
@@ -282,7 +282,7 @@ function delimiter(input: [u8], first: bool): Result[(), frame.VideoError] {
   if input.len() != 2 || (input[1] & 31u8) != 16u8 {
     return Err(frame.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function filler(input: [u8], has_picture: bool): Result[(), frame.VideoError] {
@@ -300,7 +300,7 @@ function filler(input: [u8], has_picture: bool): Result[(), frame.VideoError] {
       return Err(frame.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function picture_identity(previous: Option[Identity], next: Option[Identity]): Result[Option[Identity], frame.VideoError] {
@@ -315,7 +315,7 @@ function picture_identity(previous: Option[Identity], next: Option[Identity]): R
   if (types & 32u32) != 0u32 && (families & families - 1u32) != 0u32 {
     return Err(frame.Header);
   }
-  return Ok(Some(Identity { ...current, slice_types: types }));
+  Ok(Some(Identity { ...current, slice_types: types }))
 }
 
 function append_packet(own bytes: u8[], input: [u8], maximum: i32, kind: i32, previous: Option[Identity], next: Option[Identity]): Result[(u8[], Option[Identity]), frame.VideoError] {
@@ -335,7 +335,7 @@ function append_packet(own bytes: u8[], input: [u8], maximum: i32, kind: i32, pr
   for byte in input {
     bytes = bytes.append(byte);
   }
-  return Ok((bytes, identity));
+  Ok((bytes, identity))
 }
 
 function emit(own stream: Stream): Result[Step, frame.VideoError] {
@@ -344,7 +344,7 @@ function emit(own stream: Stream): Result[Step, frame.VideoError] {
   }
   let key = match stream.last { Some(value) => value.idr, None => false };
   let packet = Packet { offset: stream.packet_offset, idr: key, bytes: stream.packet };
-  return Ok(Step { stream: Stream { ...stream, packet: [], packet_units: 0, last: None, packets: stream.packets + 1 }, event: PacketReady(packet) });
+  Ok(Step { stream: Stream { ...stream, packet: [], packet_units: 0, last: None, packets: stream.packets + 1 }, event: PacketReady(packet) })
 }
 
 function check_marker(stream: Stream, input: [u8], kind: i32): Result[(), frame.VideoError] {
@@ -354,7 +354,7 @@ function check_marker(stream: Stream, input: [u8], kind: i32): Result[(), frame.
   if stream.forced && kind == 1 {
     return Err(frame.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function append_unit(own stream: Stream, unit: nals.Unit, offset: i64, kind: i32, identity: Option[Identity]): Result[Step, frame.VideoError] {
@@ -365,7 +365,7 @@ function append_unit(own stream: Stream, unit: nals.Unit, offset: i64, kind: i32
   let at = if updated.packet_units == 0 { offset } else { updated.packet_offset };
   let (bytes, last) = append_packet(updated.packet, unit.bytes, updated.limits.video.max_packet_bytes, kind, updated.last, identity)?;
   let forced = kind == 10 || updated.forced && kind != 1 && kind != 5;
-  return Ok(Step { stream: Stream { ...updated, packet: bytes, packet_offset: at, packet_units: updated.packet_units + 1, last: last, forced: forced, ended: kind == 11 }, event: Waiting });
+  Ok(Step { stream: Stream { ...updated, packet: bytes, packet_offset: at, packet_units: updated.packet_units + 1, last: last, forced: forced, ended: kind == 11 }, event: Waiting })
 }
 
 function accept(own stream: Stream, unit: nals.Unit, offset: i64): Result[Step, frame.VideoError] {
@@ -381,7 +381,7 @@ function accept(own stream: Stream, unit: nals.Unit, offset: i64): Result[Step, 
   if boundary(prepared, kind, identity) {
     return emit(Stream { ...prepared, pending: Some(unit), pending_offset: offset });
   }
-  return append_unit(prepared, unit, offset, kind, identity);
+  append_unit(prepared, unit, offset, kind, identity)
 }
 
 function finish(own stream: Stream): Result[Step, frame.VideoError] {
@@ -392,11 +392,11 @@ function finish(own stream: Stream): Result[Step, frame.VideoError] {
   if stream.packet.len() != 0 {
     return Err(frame.Truncated);
   }
-  return Ok(Step { stream: stream, event: End });
+  Ok(Step { stream: stream, event: End })
 }
 
 function converted(result: Result[Step, frame.VideoError]): Result[Step, nals.ReadError] {
-  return match result { Ok(value) => Ok(value), Err(error) => Err(nals.ReadVideo(error)) };
+  match result { Ok(value) => Ok(value), Err(error) => Err(nals.ReadVideo(error)) }
 }
 
 pub function (own stream: Stream) step_with(read: (i32) => Result[u8[], IoError]): Result[Step, nals.ReadError] {
@@ -410,14 +410,14 @@ pub function (own stream: Stream) step_with(read: (i32) => Result[u8[], IoError]
   let at = stream.units.offset;
   let next = stream.units.step_with(read)?;
   stream = Stream { ...stream, units: next.stream };
-  return match next.event {
+  match next.event {
     nals.Waiting => Ok(Step { stream: stream, event: Waiting }),
     nals.UnitReady(unit) => converted(accept(stream, unit, at)),
     nals.End => converted(finish(stream)),
-  };
+  }
 }
 
 pub function (own stream: Stream) step(reader: Reader): Result[Step, nals.ReadError] {
-  return stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

@@ -130,7 +130,7 @@ pub enum ZstdError { Truncated, Malformed(string), TooLarge, Checksum, Unsupport
 ```fern
 <<3 pub function (e: ZstdError) to_string(): string>>=
 pub function (e: ZstdError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -171,7 +171,7 @@ pub function decompress(input: [u8], max_out: i32): Result[u8[], ZstdError] {
   if input.len() == 0 {
     return Err(Truncated);
   }
-  return __frames(input, [], max_out);
+  __frames(input, [], max_out)
 }
 
 function __frames(input: [u8], own out: u8[], max_out: i32): Result[u8[], ZstdError] {
@@ -191,7 +191,7 @@ function __frames(input: [u8], own out: u8[], max_out: i32): Result[u8[], ZstdEr
       return Err(Malformed("magic number"));
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The end of the skippable frame at `at`.
@@ -203,7 +203,7 @@ function __skipped(input: [u8], at: i32): Result[i32, ZstdError] {
   if end > input.len() as i64 {
     return Err(Truncated);
   }
-  return Ok(end as i32);
+  Ok(end as i32)
 }
 
 // An empty array with room for `n` bytes and the eight bytes past them that
@@ -228,7 +228,7 @@ function __le(buf: [u8], at: i32, n: i32): i64 {
     v = v << 8 | buf[at + i] as i64;
     i -= 1;
   }
-  return v;
+  v
 }
 
 // The index of the highest set bit, or -1 when no bit is set.
@@ -237,13 +237,13 @@ function __highbit(x: i32): i32 {
   if x <= 0 {
     return -1;
   }
-  return 31 - __clz32(x as u32);
+  31 - __clz32(x as u32)
 }
 
 @inline
 function __le64(data: [u8], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
+  data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
+    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56
 }
 ```
 
@@ -269,7 +269,7 @@ function __top(p: i32): i32 {
   if top < 64 {
     return 64;
   }
-  return top;
+  top
 }
 
 @inline
@@ -278,7 +278,7 @@ function __window(input: [u8], start: i32, top: i32): u64 {
   if at + 8 > input.len() {
     return __window_tail(input, at);
   }
-  return __le64(input, at);
+  __le64(input, at)
 }
 
 // A window of a stream shorter than eight bytes at the end of the input.
@@ -289,12 +289,12 @@ function __window_tail(input: [u8], at: i32): u64 {
     v = v << 8 | input[at + i] as u64;
     i -= 1;
   }
-  return v;
+  v
 }
 
 @inline
 function __peek(c: u64, top: i32, p: i32, n: i32): i32 {
-  return (c << (top - p) as u64 >> 1u64 >> (63 - n) as u64) as i32;
+  (c << (top - p) as u64 >> 1u64 >> (63 - n) as u64) as i32
 }
 ```
 
@@ -336,7 +336,7 @@ function __frame(input: [u8], at: i32, own out: u8[], max_out: i32): Result[__Fr
     z = r.z;
     pos = r.end;
   }
-  return __frame_end(input, pos, out, base, h);
+  __frame_end(input, pos, out, base, h)
 }
 
 // The room to reserve for a frame: its content size when the header gives
@@ -349,7 +349,7 @@ function __reserve(size: i64, avail: i32, max_out: i32): i32 {
     want = size;
   }
   let room = cmp.min(cmp.min(want, most), cmp.min(max_out as i64, 2147483639i64));
-  return cmp.max(room, 0i64) as i32;
+  cmp.max(room, 0i64) as i32
 }
 
 function __frame_end(input: [u8], pos: i32, own out: u8[], base: i32, h: __Header): Result[__Frame, ZstdError] {
@@ -365,14 +365,14 @@ function __frame_end(input: [u8], pos: i32, own out: u8[], base: i32, h: __Heade
   if __frame_sum(out, base) != __le(input, pos, 4) as u64 {
     return Err(Checksum);
   }
-  return Ok(__Frame { out: out, end: pos + 4 });
+  Ok(__Frame { out: out, end: pos + 4 })
 }
 
 function __frame_sum(out: u8[], base: i32): u64 {
   if base == 0 {
     return hash.xxh64(out, 0) & 0xFFFFFFFF;
   }
-  return hash.xxh64(out[base:], 0) & 0xFFFFFFFF;
+  hash.xxh64(out[base:], 0) & 0xFFFFFFFF
 }
 
 function __frame_header(input: [u8], at: i32): Result[__Header, ZstdError] {
@@ -404,14 +404,14 @@ function __frame_header(input: [u8], at: i32): Result[__Header, ZstdError] {
   if fcs == 2 {
     size += 256;
   }
-  return Ok(__Header { size: size, checksum: (d & 4) != 0, at: pos + fcs });
+  Ok(__Header { size: size, checksum: (d & 4) != 0, at: pos + fcs })
 }
 
 function __fcs_width(flag: i32, single: bool): i32 {
   if flag == 0 && single {
     return 1;
   }
-  return [0, 2, 4, 8][flag];
+  [0, 2, 4, 8][flag]
 }
 ```
 
@@ -435,7 +435,7 @@ struct __Seqt { log: i32, cells: i64[] }
 function __tables_none(): __Tables {
   let none: i64[] = [];
   let f = __Seqt { log: 0 - 1, cells: none };
-  return __Tables { huf: __Huf { max: 0 - 1, cells: [] }, ll: f, of: f, ml: f, reps: [1, 4, 8] };
+  __Tables { huf: __Huf { max: 0 - 1, cells: [] }, ll: f, of: f, ml: f, reps: [1, 4, 8] }
 }
 ```
 
@@ -473,7 +473,7 @@ function __block(input: [u8], at: i32, kind: i32, size: i32, own out: u8[], z: _
   if kind == 1 {
     return Ok(__Block { out: __repeated(out, input[at], size), z: z, end: at + 1 });
   }
-  return Ok(__Block { out: __copied(out, input, at, at + size), z: z, end: at + size });
+  Ok(__Block { out: __copied(out, input, at, at + size), z: z, end: at + size })
 }
 
 // The copy of each byte from the one before it is a back-reference copy that
@@ -489,7 +489,7 @@ function __repeated(own out: u8[], b: u8, n: i32): u8[] {
     out = out.append(out[out.len() - 1]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __copied(own out: u8[], src: [u8], from: i32, to: i32): u8[] {
@@ -499,7 +499,7 @@ function __copied(own out: u8[], src: [u8], from: i32, to: i32): u8[] {
     out = out.append(src[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The same copy from an owned array, which the compiler makes one bulk copy.
@@ -509,11 +509,11 @@ function __appended(own out: u8[], src: u8[], from: i32, n: i32): u8[] {
     out = out.append(src[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __joined(a: u8[], b: u8[]): u8[] {
-  return __appended(__appended(__buffer(a.len() + b.len()), a, 0, a.len()), b, 0, b.len());
+  __appended(__appended(__buffer(a.len() + b.len()), a, 0, a.len()), b, 0, b.len())
 }
 
 function __compressed(input: [u8], at: i32, end: i32, own out: u8[], z: __Tables, base: i32, max_out: i32): Result[__Block, ZstdError] {
@@ -521,7 +521,7 @@ function __compressed(input: [u8], at: i32, end: i32, own out: u8[], z: __Tables
   if out.len() + lit.bytes.len() > max_out {
     return Err(TooLarge);
   }
-  return __sequences(input, lit.end, end, lit.bytes, out, __Tables { ...z, huf: lit.huf }, base, max_out);
+  __sequences(input, lit.end, end, lit.bytes, out, __Tables { ...z, huf: lit.huf }, base, max_out)
 }
 
 function __fwd(buf: [u8], bit: i32, n: i32): i32 {
@@ -536,7 +536,7 @@ function __fwd(buf: [u8], bit: i32, n: i32): i32 {
     v = v << 8 | b;
     i -= 1;
   }
-  return (v >> (bit & 7) & (1 as i64 << n) - 1) as i32;
+  (v >> (bit & 7) & (1 as i64 << n) - 1) as i32
 }
 
 function __back(buf: [u8], start: i32, pos: i32, n: i32): i32 {
@@ -550,14 +550,14 @@ function __back(buf: [u8], start: i32, pos: i32, n: i32): i32 {
   if pos <= 0 {
     return 0;
   }
-  return __fwd(buf, start * 8, pos) << -lo;
+  __fwd(buf, start * 8, pos) << -lo
 }
 
 function __back_start(buf: [u8], start: i32, end: i32): Result[i32, ZstdError] {
   if end <= start || buf[end - 1] == 0 {
     return Err(Malformed("bitstream end"));
   }
-  return Ok((end - 1 - start) * 8 + __highbit(buf[end - 1] as i32));
+  Ok((end - 1 - start) * 8 + __highbit(buf[end - 1] as i32))
 }
 ```
 
@@ -581,7 +581,7 @@ function __fse_table(probs: i32[], log: i32): __Fse {
       next = next.append(p);
     }
   }
-  return __fse_states(__symbols(probs, log), next, log);
+  __fse_states(__symbols(probs, log), next, log)
 }
 
 function __symbols(probs: i32[], log: i32): i32[] {
@@ -596,7 +596,7 @@ function __symbols(probs: i32[], log: i32): i32[] {
     }
     s += 1;
   }
-  return __spread(sym, probs, size, high);
+  __spread(sym, probs, size, high)
 }
 
 function __spread(own sym: i32[], probs: i32[], size: i32, high: i32): i32[] {
@@ -615,7 +615,7 @@ function __spread(own sym: i32[], probs: i32[], size: i32, high: i32): i32[] {
     }
     s += 1;
   }
-  return sym;
+  sym
 }
 
 function __fse_states(sym: i32[], own next: i32[], log: i32): __Fse {
@@ -631,11 +631,11 @@ function __fse_states(sym: i32[], own next: i32[], log: i32): __Fse {
     base = base.append((x << bits) - size);
     u += 1;
   }
-  return __Fse { log: log, sym: sym, nb: nb, base: base };
+  __Fse { log: log, sym: sym, nb: nb, base: base }
 }
 
 function __zeros(n: i32): i32[] {
-  return __alloc_i32(n);
+  __alloc_i32(n)
 }
 ```
 
@@ -670,7 +670,7 @@ function __read_fse(buf: [u8], at: i32, end: i32, max_sym: i32, max_log: i32): R
   if c.remaining != 1 || c.probs.len() > max_sym + 1 || c.bit + 7 >> 3 > end {
     return Err(Malformed("FSE table"));
   }
-  return Ok((__fse_table(c.probs, log), (c.bit + 7 >> 3) - at));
+  Ok((__fse_table(c.probs, log), (c.bit + 7 >> 3) - at))
 }
 
 function __nc_zeros(buf: [u8], c: __Nc): __Nc {
@@ -686,7 +686,7 @@ function __nc_zeros(buf: [u8], c: __Nc): __Nc {
       k += 1;
     }
   }
-  return __Nc { ...c, probs: probs, bit: bit, zero: false };
+  __Nc { ...c, probs: probs, bit: bit, zero: false }
 }
 
 function __nc_count(buf: [u8], c: __Nc): __Nc {
@@ -711,11 +711,11 @@ function __nc_count(buf: [u8], c: __Nc): __Nc {
     nbits -= 1;
     threshold >>= 1;
   }
-  return __Nc { probs: c.probs.append(prob), bit: bit, remaining: remaining, threshold: threshold, nbits: nbits, zero: prob == 0 };
+  __Nc { probs: c.probs.append(prob), bit: bit, remaining: remaining, threshold: threshold, nbits: nbits, zero: prob == 0 }
 }
 
 function __rle_fse(sym: i32): __Fse {
-  return __Fse { log: 0, sym: [sym], nb: [0], base: [0] };
+  __Fse { log: 0, sym: [sym], nb: [0], base: [0] }
 }
 ```
 
@@ -759,7 +759,7 @@ function __literals(input: [u8], at: i32, end: i32, prev: __Huf): Result[__Liter
     return Err(Malformed("treeless literals without a table"));
   }
   let bytes = __huf_streams(__alloc_u8(sizes.0), input, streams, start + sizes.1, huf, sizes.0, sizes.3)?;
-  return Ok(__Literals { bytes: bytes, huf: huf, end: start + sizes.1 });
+  Ok(__Literals { bytes: bytes, huf: huf, end: start + sizes.1 })
 }
 
 function __plain_literals(input: [u8], at: i32, end: i32, prev: __Huf, kind: i32): Result[__Literals, ZstdError] {
@@ -787,7 +787,7 @@ function __plain_literals(input: [u8], at: i32, end: i32, prev: __Huf, kind: i32
   if at + head + size > end {
     return Err(Truncated);
   }
-  return Ok(__Literals { bytes: __copied(__buffer(size), input, at + head, at + head + size), huf: prev, end: at + head + size });
+  Ok(__Literals { bytes: __copied(__buffer(size), input, at + head, at + head + size), huf: prev, end: at + head + size })
 }
 
 function __coded_sizes(input: [u8], at: i32, end: i32): Result[(i32, i32, i32, i32), ZstdError] {
@@ -803,7 +803,7 @@ function __coded_sizes(input: [u8], at: i32, end: i32): Result[(i32, i32, i32, i
   if format == 0 {
     streams = 1;
   }
-  return Ok(((v & mask) as i32, (v >> bits & mask) as i32, head, streams));
+  Ok(((v & mask) as i32, (v >> bits & mask) as i32, head, streams))
 }
 
 function __read_huf(input: [u8], at: i32, end: i32): Result[(__Huf, i32), ZstdError] {
@@ -829,7 +829,7 @@ function __read_huf(input: [u8], at: i32, end: i32): Result[(__Huf, i32), ZstdEr
     return Err(Truncated);
   }
   let weights = __fse_weights(input, at + 1, at + 1 + head)?;
-  return Ok((__huf_table(weights)?, 1 + head));
+  Ok((__huf_table(weights)?, 1 + head))
 }
 
 function __fse_weights(input: [u8], at: i32, end: i32): Result[i32[], ZstdError] {
@@ -853,7 +853,7 @@ function __fse_weights(input: [u8], at: i32, end: i32): Result[i32[], ZstdError]
     s1 = s2;
     s2 = tmp;
   }
-  return Err(Malformed("Huffman weights"));
+  Err(Malformed("Huffman weights"))
 }
 ```
 
@@ -879,7 +879,7 @@ function __huf_table(weights: i32[]): Result[__Huf, ZstdError] {
   if max > 11 || (left & left - 1) != 0 {
     return Err(Malformed("Huffman weights"));
   }
-  return Ok(__huf_fill(weights.append(__highbit(left) + 1), max));
+  Ok(__huf_fill(weights.append(__highbit(left) + 1), max))
 }
 
 function __huf_fill(weights: i32[], max: i32): __Huf {
@@ -908,7 +908,7 @@ function __huf_fill(weights: i32[], max: i32): __Huf {
     }
     s += 1;
   }
-  return __Huf { max: max, cells: cells };
+  __Huf { max: max, cells: cells }
 }
 
 function __huf_streams(own out: u8[], input: [u8], at: i32, end: i32, huf: __Huf, size: i32, streams: i32): Result[u8[], ZstdError] {
@@ -938,7 +938,7 @@ function __huf_streams(own out: u8[], input: [u8], at: i32, end: i32, huf: __Huf
     from += len;
     k += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Writes the n literals of a stream to `out` from `out[first]`. While 64 bits
@@ -979,7 +979,7 @@ function __huf_stream(own out: u8[], input: [u8], at: i32, end: i32, huf: __Huf,
   if p != 0 {
     return Err(Malformed("literal stream length"));
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -988,31 +988,31 @@ function __huf_stream(own out: u8[], input: [u8], at: i32, end: i32, huf: __Huf,
 ```fern
 <<21 function __ll_default(): i32[]>>=
 function __ll_default(): i32[] {
-  return [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1];
+  [4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1]
 }
 
 function __ml_default(): i32[] {
-  return [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1];
+  [1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1, 0 - 1]
 }
 
 function __of_default(): i32[] {
-  return [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1];
+  [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]
 }
 
 function __ll_base(): i32[] {
-  return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 40, 48, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
 }
 
 function __ll_bits(): i32[] {
-  return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 }
 
 function __ml_base(): i32[] {
-  return [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539];
+  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 39, 41, 43, 47, 51, 59, 67, 83, 99, 131, 259, 515, 1027, 2051, 4099, 8195, 16387, 32771, 65539]
 }
 
 function __ml_bits(): i32[] {
-  return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 }
 
 // Offset code k has the base value 2^k and k extra bits.
@@ -1023,7 +1023,7 @@ function __of_base(): i32[] {
     out = out.append(1 << k);
     k += 1;
   }
-  return out;
+  out
 }
 
 function __of_bits(): i32[] {
@@ -1033,7 +1033,7 @@ function __of_bits(): i32[] {
     out = out.append(k);
     k += 1;
   }
-  return out;
+  out
 }
 
 function __sequences(input: [u8], at: i32, end: i32, lits: u8[], own out: u8[], z: __Tables, base: i32, max_out: i32): Result[__Block, ZstdError] {
@@ -1053,7 +1053,7 @@ function __sequences(input: [u8], at: i32, end: i32, lits: u8[], own out: u8[], 
   let of = __seq_table(input, pos + ll.1, end, modes >> 4 & 3, z.of, __of_field())?;
   let ml = __seq_table(input, pos + ll.1 + of.1, end, modes >> 2 & 3, z.ml, __ml_field())?;
   let t = __Tables { ...z, ll: ll.0, of: of.0, ml: ml.0 };
-  return __run(out, lits, input, pos + ll.1 + of.1 + ml.1, end, count.0, t, base, max_out);
+  __run(out, lits, input, pos + ll.1 + of.1 + ml.1, end, count.0, t, base, max_out)
 }
 
 function __seq_count(input: [u8], at: i32, end: i32): Result[(i32, i32), ZstdError] {
@@ -1073,7 +1073,7 @@ function __seq_count(input: [u8], at: i32, end: i32): Result[(i32, i32), ZstdErr
   if at + 3 > end {
     return Err(Truncated);
   }
-  return Ok((__le(input, at + 1, 2) as i32 + 0x7F00, at + 3));
+  Ok((__le(input, at + 1, 2) as i32 + 0x7F00, at + 3))
 }
 ```
 
@@ -1086,15 +1086,15 @@ function __seq_count(input: [u8], at: i32, end: i32): Result[(i32, i32), ZstdErr
 struct __Field { probs: i32[], log: i32, max_sym: i32, max_log: i32, values: i32[], extras: i32[] }
 
 function __ll_field(): __Field {
-  return __Field { probs: __ll_default(), log: 6, max_sym: 35, max_log: 9, values: __ll_base(), extras: __ll_bits() };
+  __Field { probs: __ll_default(), log: 6, max_sym: 35, max_log: 9, values: __ll_base(), extras: __ll_bits() }
 }
 
 function __of_field(): __Field {
-  return __Field { probs: __of_default(), log: 5, max_sym: 31, max_log: 8, values: __of_base(), extras: __of_bits() };
+  __Field { probs: __of_default(), log: 5, max_sym: 31, max_log: 8, values: __of_base(), extras: __of_bits() }
 }
 
 function __ml_field(): __Field {
-  return __Field { probs: __ml_default(), log: 6, max_sym: 52, max_log: 9, values: __ml_base(), extras: __ml_bits() };
+  __Field { probs: __ml_default(), log: 6, max_sym: 52, max_log: 9, values: __ml_base(), extras: __ml_bits() }
 }
 ```
 
@@ -1119,7 +1119,7 @@ function __seq_table(input: [u8], at: i32, end: i32, mode: i32, prev: __Seqt, f:
   if prev.log < 0 {
     return Err(Malformed("repeated table without one"));
   }
-  return Ok((prev, 0));
+  Ok((prev, 0))
 }
 
 function __seqt(t: __Fse, f: __Field): __Seqt {
@@ -1131,7 +1131,7 @@ function __seqt(t: __Fse, f: __Field): __Seqt {
     cells = cells.append(t.base[u] as i64 | t.nb[u] as i64 << 16 | code);
     u += 1;
   }
-  return __Seqt { log: t.log, cells: cells };
+  __Seqt { log: t.log, cells: cells }
 }
 ```
 
@@ -1220,7 +1220,7 @@ function __run(own out: u8[], lits: u8[], input: [u8], start: i32, end: i32, n: 
   if p != 0 {
     return Err(Malformed("sequence stream length"));
   }
-  return Ok(__Block { out: __appended(out, lits, li, lits.len() - li), z: __Tables { ...t, reps: [r0, r1, r2] }, end: end });
+  Ok(__Block { out: __appended(out, lits, li, lits.len() - li), z: __Tables { ...t, reps: [r0, r1, r2] }, end: end })
 }
 
 // The three tables in one array, the literal length cells first. Each next
@@ -1235,7 +1235,7 @@ function __cells(t: __Tables): i64[] {
   let out = __alloc_i64(CELLS);
   out = __placed(out, t.ll.cells, 0);
   out = __placed(out, t.of.cells, OF_CELLS);
-  return __placed(out, t.ml.cells, ML_CELLS);
+  __placed(out, t.ml.cells, ML_CELLS)
 }
 
 function __placed(own out: i64[], cells: i64[], at: i32): i64[] {
@@ -1244,27 +1244,27 @@ function __placed(own out: i64[], cells: i64[], at: i32): i64[] {
     out = out.with(at + u, cells[u] + at as i64);
     u += 1;
   }
-  return out;
+  out
 }
 
 @inline
 function __extra(e: i64): i32 {
-  return (e >> 24 & 255) as i32;
+  (e >> 24 & 255) as i32
 }
 
 @inline
 function __value(e: i64): i32 {
-  return (e >> 32) as i32;
+  (e >> 32) as i32
 }
 
 @inline
 function __nb(e: i64): i32 {
-  return (e >> 16 & 255) as i32;
+  (e >> 16 & 255) as i32
 }
 
 @inline
 function __state(e: i64, c: u64, top: i32, p: i32): i32 {
-  return (e & 0xFFFF) as i32 + __peek(c, top, p, __nb(e));
+  (e & 0xFFFF) as i32 + __peek(c, top, p, __nb(e))
 }
 
 // Which offset a sequence uses: a repeat offset 0-2, or 3 for the first
@@ -1277,7 +1277,7 @@ function __rep_index(ofv: i32, ll: i32): i32 {
   if ll == 0 {
     return ofv;
   }
-  return ofv - 1;
+  ofv - 1
 }
 
 @inline
@@ -1294,12 +1294,12 @@ function __rep_offset(k: i32, ofv: i32, r0: i32, r1: i32, r2: i32): i32 {
   if k == 2 {
     return r2;
   }
-  return r0 - 1;
+  r0 - 1
 }
 
 @inline
 function __seq_ok(lits_ok: bool, off: i32, avail: i32, room_ok: bool, ox: i32): bool {
-  return lits_ok && room_ok && off > 0 && off <= avail && ox <= 30;
+  lits_ok && room_ok && off > 0 && off <= avail && ox <= 30
 }
 
 function __seq_error(ox: i32, too_large: bool): ZstdError {
@@ -1309,7 +1309,7 @@ function __seq_error(ox: i32, too_large: bool): ZstdError {
   if too_large {
     return TooLarge;
   }
-  return Malformed("sequence");
+  Malformed("sequence")
 }
 
 // Both loops are copies that the compiler makes bulk copies.
@@ -1324,7 +1324,7 @@ function __exec(own out: u8[], lits: u8[], li: i32, ll: i32, off: i32, ml: i32):
     out = out.append(out[out.len() - off]);
     m += 1;
   }
-  return out;
+  out
 }
 
 function __resolve(ofv: i32, ll: i32, reps: i32[]): (i32, i32[]) {
@@ -1345,7 +1345,7 @@ function __resolve(ofv: i32, ll: i32, reps: i32[]): (i32, i32[]) {
   if idx == 2 {
     off = reps[2];
   }
-  return (off, [off, reps[0], reps[1]]);
+  (off, [off, reps[0], reps[1]])
 }
 ```
 
@@ -1377,7 +1377,7 @@ pub function compress(input: [u8]): u8[] {
     }
   }
   let sum = (hash.xxh64(input, 0) & 0xFFFFFFFF) as i64;
-  return __put_le(out, sum, 4);
+  __put_le(out, sum, 4)
 }
 ```
 
@@ -1390,7 +1390,7 @@ function __window_for(n: i32): i32 {
   while w < n && w < 1048576 {
     w *= 2;
   }
-  return w;
+  w
 }
 
 function __put_le(own out: u8[], v: i64, n: i32): u8[] {
@@ -1399,7 +1399,7 @@ function __put_le(own out: u8[], v: i64, n: i32): u8[] {
     out = out.append((v >> 8 * i & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __frame_head(n: i32, window: i32): u8[] {
@@ -1419,7 +1419,7 @@ function __frame_head(n: i32, window: i32): u8[] {
     flag = 2;
     size = n as i64;
   }
-  return __put_le(out, size, [1, 2, 4][flag]);
+  __put_le(out, size, [1, 2, 4][flag])
 }
 
 function __ztokens(input: [u8], window: i32): __Matches {
@@ -1457,7 +1457,7 @@ function __ztokens(input: [u8], window: i32): __Matches {
   if held.0 >= 4 {
     return __Matches { at: starts.append(n - 1), tok: out.append(held.0 as i64 << 32 | held.1 as i64) };
   }
-  return __Matches { at: starts, tok: out };
+  __Matches { at: starts, tok: out }
 }
 
 function __filled_neg(n: i32): i32[] {
@@ -1467,7 +1467,7 @@ function __filled_neg(n: i32): i32[] {
     out = out.with(i, -1);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The hash of the four bytes at `pos`, or -1 when fewer than four are left.
@@ -1477,7 +1477,7 @@ function __hash_at(input: [u8], pos: i32): i32 {
     return -1;
   }
   let v = input[pos] as u32 | input[pos + 1] as u32 << 8 | input[pos + 2] as u32 << 16 | input[pos + 3] as u32 << 24;
-  return (v as i64 * 2654435761 >> 16 & 65535) as i32;
+  (v as i64 * 2654435761 >> 16 & 65535) as i32
 }
 
 // The best match at `pos`: the repeat offset first, then the candidates of
@@ -1495,7 +1495,7 @@ function __zmatch_at(input: [u8], pos: i32, cand: i32, prev: i32[], window: i32,
   if best.0 < 4 {
     return (0, 0);
   }
-  return best;
+  best
 }
 
 // A candidate whose byte at the length of the best match differs is not
@@ -1522,7 +1522,7 @@ function __chain(input: [u8], pos: i32, cand: i32, prev: i32[], window: i32, rep
     cand = prev[cand & mask];
     depth -= 1;
   }
-  return (best_len, best_off);
+  (best_len, best_off)
 }
 
 @inline
@@ -1533,7 +1533,7 @@ function __gain(len: i32, off: i32, rep: i32): i32 {
   if off == rep {
     return 4 * len - 1;
   }
-  return 4 * len - __highbit(off + 1);
+  4 * len - __highbit(off + 1)
 }
 ```
 
@@ -1570,7 +1570,7 @@ function __block_seqs(input: [u8], m: __Matches, t: i32, at: i32, end: i32): __S
     pos = start + (tok >> 32) as i32;
     t += 1;
   }
-  return __Seqb { lits: __copied(lits, input, pos, end), ll: ll, ml: ml, of: of, next: t };
+  __Seqb { lits: __copied(lits, input, pos, end), ll: ll, ml: ml, of: of, next: t }
 }
 
 function __kind(input: [u8], at: i32, end: i32, body: u8[]): i32 {
@@ -1580,7 +1580,7 @@ function __kind(input: [u8], at: i32, end: i32, body: u8[]): i32 {
   if body.len() < end - at {
     return 2;
   }
-  return 0;
+  0
 }
 
 function __put_block(own out: u8[], input: [u8], at: i32, end: i32, body: u8[], kind: i32): u8[] {
@@ -1594,7 +1594,7 @@ function __put_block(own out: u8[], input: [u8], at: i32, end: i32, body: u8[], 
   if kind == 2 {
     return __appended(__put_le(out, (last | 2 << 1 | body.len() << 3) as i64, 3), body, 0, body.len());
   }
-  return __copied(__put_le(out, (last | end - at << 3) as i64, 3), input, at, end);
+  __copied(__put_le(out, (last | end - at << 3) as i64, 3), input, at, end)
 }
 
 function __one_byte(input: [u8], at: i32, end: i32): bool {
@@ -1605,11 +1605,11 @@ function __one_byte(input: [u8], at: i32, end: i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __acc(acc: i64, nb: i32, v: i64, bits: i32): i64 {
-  return acc | (v & (1 as i64 << bits) - 1) << nb;
+  acc | (v & (1 as i64 << bits) - 1) << nb
 }
 
 function __flushed(own out: u8[], acc: i64, nb: i32): u8[] {
@@ -1618,11 +1618,11 @@ function __flushed(own out: u8[], acc: i64, nb: i32): u8[] {
     out = out.append((acc >> i & 255) as u8);
     i += 8;
   }
-  return out;
+  out
 }
 
 function __closed(own out: u8[], acc: i64, nb: i32): u8[] {
-  return __flushed(out, acc | 1 as i64 << nb, nb + 8 >> 3 << 3);
+  __flushed(out, acc | 1 as i64 << nb, nb + 8 >> 3 << 3)
 }
 
 function __lit_head(kind: i32, n: i32): u8[] {
@@ -1632,7 +1632,7 @@ function __lit_head(kind: i32, n: i32): u8[] {
   if n <= 4095 {
     return [(kind | 1 << 2 | (n & 15) << 4) as u8, (n >> 4) as u8];
   }
-  return [(kind | 3 << 2 | (n & 15) << 4) as u8, (n >> 4 & 255) as u8, (n >> 12) as u8];
+  [(kind | 3 << 2 | (n & 15) << 4) as u8, (n >> 4 & 255) as u8, (n >> 12) as u8]
 }
 
 function __lits_section(lits: u8[]): u8[] {
@@ -1659,7 +1659,7 @@ function __lits_section(lits: u8[]): u8[] {
     },
     None => {}
   }
-  return raw;
+  raw
 }
 
 function __huf_lits(lits: u8[], freq: i32[]): Option[u8[]] {
@@ -1681,7 +1681,7 @@ function __huf_lits(lits: u8[], freq: i32[]): Option[u8[]] {
   let desc = __huf_desc(weights, last)?;
   let streams = __huf_encode(lits, __huf_codes(weights, max), lens);
   let body = __joined(desc, streams);
-  return __huf_head(lits.len(), body);
+  __huf_head(lits.len(), body)
 }
 ```
 
@@ -1702,7 +1702,7 @@ function __huf_head(n: i32, body: u8[]): Option[u8[]] {
   }
   let bits: i32 = [10, 10, 14, 18][format];
   let v = (2 | format << 2) as i64 | n as i64 << 4 | body.len() as i64 << 4 + bits;
-  return Some(__appended(__put_le([], v, [3, 3, 4, 5][format]), body, 0, body.len()));
+  Some(__appended(__put_le([], v, [3, 3, 4, 5][format]), body, 0, body.len()))
 }
 
 function __huf_desc(weights: i32[], last: i32): Option[u8[]] {
@@ -1719,7 +1719,7 @@ function __huf_desc(weights: i32[], last: i32): Option[u8[]] {
     }
     return Some(out);
   }
-  return __fse_weight_desc(__head_of(weights, last));
+  __fse_weight_desc(__head_of(weights, last))
 }
 
 function __head_of(xs: i32[], n: i32): i32[] {
@@ -1729,7 +1729,7 @@ function __head_of(xs: i32[], n: i32): i32[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __huf_codes(weights: i32[], max: i32): i32[] {
@@ -1753,7 +1753,7 @@ function __huf_codes(weights: i32[], max: i32): i32[] {
       codes = codes.append(0);
     }
   }
-  return codes;
+  codes
 }
 
 function __huf_encode(lits: u8[], codes: i32[], lens: i32[]): u8[] {
@@ -1774,7 +1774,7 @@ function __huf_encode(lits: u8[], codes: i32[], lens: i32[]): u8[] {
     }
     k += 1;
   }
-  return __joined(sizes, parts);
+  __joined(sizes, parts)
 }
 
 function __huf_one(own out: u8[], lits: u8[], from: i32, to: i32, codes: i32[], lens: i32[]): u8[] {
@@ -1792,7 +1792,7 @@ function __huf_one(own out: u8[], lits: u8[], from: i32, to: i32, codes: i32[], 
     }
     i -= 1;
   }
-  return __closed(out, acc, nb);
+  __closed(out, acc, nb)
 }
 
 function __fse_weight_desc(w: i32[]): Option[u8[]] {
@@ -1815,7 +1815,7 @@ function __fse_weight_desc(w: i32[]): Option[u8[]] {
     },
     Err(e) => {}
   }
-  return None;
+  None
 }
 ```
 
@@ -1834,7 +1834,7 @@ function __same(a: i32[], b: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -1877,21 +1877,21 @@ function __ctable(probs: i32[], log: i32): __Ct {
     next = next.with(sym[u], next[sym[u]] + 1);
     u += 1;
   }
-  return __Ct { log: log, state: state, dnb: dnb, dfs: dfs };
+  __Ct { log: log, state: state, dnb: dnb, dfs: dfs }
 }
 
 function __ct_init(ct: __Ct, sym: i32): i32 {
   let bits = ct.dnb[sym] + (1 << 15) >> 16;
   let value = (bits << 16) - ct.dnb[sym];
-  return ct.state[(value >> bits) + ct.dfs[sym]];
+  ct.state[(value >> bits) + ct.dfs[sym]]
 }
 
 function __ct_bits(ct: __Ct, st: i32, sym: i32): i32 {
-  return st + ct.dnb[sym] >> 16;
+  st + ct.dnb[sym] >> 16
 }
 
 function __ct_next(ct: __Ct, st: i32, sym: i32): i32 {
-  return ct.state[(st >> __ct_bits(ct, st, sym)) + ct.dfs[sym]];
+  ct.state[(st >> __ct_bits(ct, st, sym)) + ct.dfs[sym]]
 }
 
 function __normalize(counts: i32[], total: i32, log: i32): Option[i32[]] {
@@ -1920,7 +1920,7 @@ function __normalize(counts: i32[], total: i32, log: i32): Option[i32[]] {
   if fixed < 1 {
     return None;
   }
-  return Some(probs.with(big, fixed));
+  Some(probs.with(big, fixed))
 }
 
 function __write_ncount(probs: i32[], log: i32): u8[] {
@@ -1953,7 +1953,7 @@ function __write_ncount(probs: i32[], log: i32): u8[] {
       nb &= 7;
     }
   }
-  return __flushed(out, acc, nb + 7 >> 3 << 3);
+  __flushed(out, acc, nb + 7 >> 3 << 3)
 }
 
 function __ncount_field(c: __Nc): (i32, i32) {
@@ -1966,7 +1966,7 @@ function __ncount_field(c: __Nc): (i32, i32) {
   if v < max {
     return (v, c.nbits - 1);
   }
-  return (v, c.nbits);
+  (v, c.nbits)
 }
 
 function __nc_after(c: __Nc): __Nc {
@@ -1978,7 +1978,7 @@ function __nc_after(c: __Nc): __Nc {
     nbits -= 1;
     threshold = threshold >> 1;
   }
-  return __Nc { ...c, bit: c.bit + 1, remaining: remaining, threshold: threshold, nbits: nbits, zero: p == 0 };
+  __Nc { ...c, bit: c.bit + 1, remaining: remaining, threshold: threshold, nbits: nbits, zero: p == 0 }
 }
 ```
 
@@ -2022,7 +2022,7 @@ function __two_state(own head: u8[], w: i32[], ct: __Ct): u8[] {
   }
   acc = __acc(acc, nb, s2 as i64, ct.log);
   acc = __acc(acc, nb + ct.log, s1 as i64, ct.log);
-  return __closed(head, acc, nb + 2 * ct.log);
+  __closed(head, acc, nb + 2 * ct.log)
 }
 ```
 
@@ -2065,7 +2065,7 @@ function __seq_section(b: __Seqb, reps: i32[]): (u8[], i32[]) {
   let ml = __choose(mc, __ml_field());
   out = out.append((ll.mode << 6 | of.mode << 4 | ml.mode << 2) as u8);
   out = __appended(__appended(__appended(out, ll.desc, 0, ll.desc.len()), of.desc, 0, of.desc.len()), ml.desc, 0, ml.desc.len());
-  return (__seq_stream(out, __Seqb { ...b, of: ofv }, __Codes3 { lc: lc, mc: mc, oc: oc }, __Tables3 { ll: ll.ct, of: of.ct, ml: ml.ct }, codes), reps);
+  (__seq_stream(out, __Seqb { ...b, of: ofv }, __Codes3 { lc: lc, mc: mc, oc: oc }, __Tables3 { ll: ll.ct, of: of.ct, ml: ml.ct }, codes), reps)
 }
 
 function __seq_head(n: i32): u8[] {
@@ -2075,7 +2075,7 @@ function __seq_head(n: i32): u8[] {
   if n < 0x7F00 {
     return [((n >> 8) + 128) as u8, (n & 255) as u8];
   }
-  return [255 as u8, (n - 0x7F00 & 255) as u8, (n - 0x7F00 >> 8) as u8];
+  [255 as u8, (n - 0x7F00 & 255) as u8, (n - 0x7F00 >> 8) as u8]
 }
 
 function __code_of(bases: i32[], v: i32): i32 {
@@ -2083,7 +2083,7 @@ function __code_of(bases: i32[], v: i32): i32 {
   while c > 0 && bases[c] > v {
     c -= 1;
   }
-  return c;
+  c
 }
 
 // The code of each value from `low` to `low + n - 1`.
@@ -2094,7 +2094,7 @@ function __code_table(bases: i32[], low: i32, n: i32): i32[] {
     out = out.with(i, __code_of(bases, low + i));
     i += 1;
   }
-  return out;
+  out
 }
 
 // From 64 the literal length codes are powers of two apart, from 128 the
@@ -2104,7 +2104,7 @@ function __ll_code(t: i32[], v: i32): i32 {
   if v < 64 {
     return t[v];
   }
-  return __highbit(v) + 19;
+  __highbit(v) + 19
 }
 
 @inline
@@ -2112,7 +2112,7 @@ function __ml_code(t: i32[], v: i32): i32 {
   if v - 3 < 128 {
     return t[v - 3];
   }
-  return __highbit(v - 3) + 36;
+  __highbit(v - 3) + 36
 }
 
 function __choose(codes: i32[], f: __Field): __Choice {
@@ -2179,14 +2179,14 @@ function __seq_stream(own out: u8[], b: __Seqb, c: __Codes3, t: __Tables3, codes
   acc = __acc(acc, e.nb + t.ml.log + t.of.log, e.ll as i64, t.ll.log);
   let nb = e.nb + t.ml.log + t.of.log + t.ll.log;
   out = __flushed(out, acc, nb);
-  return __closed(out, acc >> (nb >> 3 << 3), nb & 7);
+  __closed(out, acc >> (nb >> 3 << 3), nb & 7)
 }
 
 function __init_or_zero(ct: __Ct, sym: i32): i32 {
   if ct.log == 0 {
     return 0;
   }
-  return __ct_init(ct, sym);
+  __ct_init(ct, sym)
 }
 
 function __step(e: __Enc, t: __Tables3, c: __Codes3, i: i32): __Enc {
@@ -2213,7 +2213,7 @@ function __step(e: __Enc, t: __Tables3, c: __Codes3, i: i32): __Enc {
     nb += bits;
     ll = __ct_next(t.ll, ll, c.lc[i]);
   }
-  return __Enc { ll: ll, of: of, ml: ml, acc: acc, nb: nb };
+  __Enc { ll: ll, of: of, ml: ml, acc: acc, nb: nb }
 }
 
 function __extras(e: __Enc, b: __Seqb, c: __Codes3, codes: __Codes, i: i32): __Enc {
@@ -2223,7 +2223,7 @@ function __extras(e: __Enc, b: __Seqb, c: __Codes3, codes: __Codes, i: i32): __E
   let acc = __acc(e.acc, e.nb, (b.ll[i] - codes.llb[c.lc[i]]) as i64, lx);
   acc = __acc(acc, e.nb + lx, (b.ml[i] - codes.mlb[c.mc[i]]) as i64, mx);
   acc = __acc(acc, e.nb + lx + mx, (b.of[i] - (1 << ox)) as i64, ox);
-  return __Enc { ...e, acc: acc, nb: e.nb + lx + mx + ox };
+  __Enc { ...e, acc: acc, nb: e.nb + lx + mx + ox }
 }
 
 function __rep_value(off: i32, ll: i32, reps: i32[]): i32 {
@@ -2241,6 +2241,6 @@ function __rep_value(off: i32, ll: i32, reps: i32[]): i32 {
   if ll == 0 && off == reps[0] - 1 {
     return 3;
   }
-  return off + 3;
+  off + 3
 }
 ```

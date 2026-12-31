@@ -51,12 +51,12 @@ pub const CLIENT_CONFIGURATION: Uuid = Uuid { hi: 0x0000290200001000, lo: BASE_L
 
 // The UUID of the 16-bit short form `short`.
 pub function from16(short: u16): Uuid {
-  return from32(short as u32);
+  from32(short as u32)
 }
 
 // The UUID of the 32-bit short form `short`.
 pub function from32(short: u32): Uuid {
-  return Uuid { hi: short as u64 << 32 | BASE_HI, lo: BASE_LO };
+  Uuid { hi: short as u64 << 32 | BASE_HI, lo: BASE_LO }
 }
 
 // The 32-bit short form, or None for a UUID that is not in the base UUID.
@@ -64,7 +64,7 @@ pub function (u: Uuid) short32(): Option[u32] {
   if u.lo != BASE_LO || (u.hi & 0xffffffff) != BASE_HI {
     return None;
   }
-  return Some((u.hi >> 32) as u32);
+  Some((u.hi >> 32) as u32)
 }
 
 // The 16-bit short form, or None for a UUID that does not have one.
@@ -72,7 +72,7 @@ pub function (u: Uuid) short16(): Option[u16] {
   let Some(short) = u.short32() else {
     return None;
   };
-  return short as? u16;
+  short as? u16
 }
 
 pub enum ParseError {
@@ -87,12 +87,12 @@ pub enum ParseError {
 }
 
 pub function (e: ParseError) to_string(): string {
-  return match e {
+  match e {
     Length(n) => f"a UUID has 4, 8 or 36 characters, not {n}",
     Digit(at) => f"character {at} of the UUID is not a hexadecimal digit",
     Hyphen(at) => f"character {at} of the UUID is not a hyphen",
     Size(n) => f"a UUID has 2, 4 or 16 bytes, not {n}",
-  };
+  }
 }
 
 function digit(c: u8): Option[u64] {
@@ -103,7 +103,7 @@ function digit(c: u8): Option[u64] {
   if lower >= b'a' && lower <= b'f' {
     return Some((lower - b'a') as u64 + 10);
   }
-  return None;
+  None
 }
 
 // The number that the hexadecimal digits of `s` from `from` to `to` give.
@@ -115,7 +115,7 @@ function digits(s: string, from: i32, to: i32): Result[u64, ParseError] {
     };
     n = n << 4 | d;
   }
-  return Ok(n);
+  Ok(n)
 }
 
 // The places of the four hyphens of the long form.
@@ -129,17 +129,17 @@ function long_form(s: string): Result[Uuid, ParseError] {
   }
   let hi = digits(s, 0, 8)? << 32 | digits(s, 9, 13)? << 16 | digits(s, 14, 18)?;
   let lo = digits(s, 19, 23)? << 48 | digits(s, 24, 36)?;
-  return Ok(Uuid { hi: hi, lo: lo });
+  Ok(Uuid { hi: hi, lo: lo })
 }
 
 // The UUID that `s` names: the long form of 36 characters, or a short form
 // of 4 or 8 hexadecimal digits. The digits can be upper case or lower case.
 pub function parse(s: string): Result[Uuid, ParseError] {
-  return match s.len() {
+  match s.len() {
     4 | 8 => Ok(from32(digits(s, 0, s.len())? as u32)),
     36 => long_form(s),
     n => Err(Length(n)),
-  };
+  }
 }
 
 function big_endian(v: u64): u8[] {
@@ -147,13 +147,13 @@ function big_endian(v: u64): u8[] {
   for k in 0..8 {
     out = out.append((v >> 56 - 8 * k) as u8);
   }
-  return out;
+  out
 }
 
 // The long form in lower case, as `java.util.UUID.toString` gives it.
 pub function (u: Uuid) to_string(): string {
   let h = hex.encode(big_endian(u.hi)) + hex.encode(big_endian(u.lo));
-  return slice_unchecked(h, 0, 8) + "-" + slice_unchecked(h, 8, 12) + "-" + slice_unchecked(h, 12, 16) + "-" + slice_unchecked(h, 16, 20) + "-" + slice_unchecked(h, 20, 32);
+  slice_unchecked(h, 0, 8) + "-" + slice_unchecked(h, 8, 12) + "-" + slice_unchecked(h, 12, 16) + "-" + slice_unchecked(h, 16, 20) + "-" + slice_unchecked(h, 20, 32)
 }
 
 // The shortest form: 4 digits, 8 digits or the long form.
@@ -162,7 +162,7 @@ pub function (u: Uuid) brief(): string {
     return u.to_string();
   };
   let h = hex.encode(big_endian(short as u64));
-  return slice_unchecked(h, if short > 0xffff { 8 } else { 12 }, 16).to_owned();
+  slice_unchecked(h, if short > 0xffff { 8 } else { 12 }, 16).to_owned()
 }
 
 // The UUID that the bytes of an advertisement or of an attribute give. They
@@ -185,7 +185,7 @@ pub function from_bytes(b: [u8]): Result[Uuid, ParseError] {
   if n == 16 {
     return Ok(Uuid { hi: hi, lo: lo });
   }
-  return Ok(from32(lo as u32));
+  Ok(from32(lo as u32))
 }
 
 // The bytes of the UUID with the least significant byte first: 2 bytes for
@@ -202,13 +202,13 @@ pub function (u: Uuid) to_bytes(): u8[] {
   for k in 0..8 {
     out = out.append((u.hi >> 8 * k) as u8);
   }
-  return out;
+  out
 }
 
 // The assigned numbers that the app has a name for, each with the name
 // that Bluetooth gives to it.
 function names(): (i32, string)[] {
-  return [
+  [
     (0x1800, "Generic Access"),
     (0x1801, "Generic Attribute"),
     (0x180a, "Device Information"),
@@ -241,7 +241,7 @@ function names(): (i32, string)[] {
     (0x2902, "Client Characteristic Configuration"),
     (0x2903, "Server Characteristic Configuration"),
     (0x2904, "Characteristic Presentation Format"),
-  ];
+  ]
 }
 
 // The name that Bluetooth gives to the UUID, for the UUIDs that the app
@@ -255,5 +255,5 @@ pub function (u: Uuid) name(): Option[string] {
       return Some(name);
     }
   }
-  return None;
+  None
 }

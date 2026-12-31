@@ -11,7 +11,7 @@ function spellings(): string[] {
   for t in typeinfo.integer_lane_types() {
     out = out.append(t);
   }
-  return out;
+  out
 }
 
 // Each lane builtin name is "__", a lane spelling, "_" and a verb.

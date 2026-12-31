@@ -86,11 +86,11 @@ pub struct Conn { quic: conn.Conn, session: h3.Session, started: bool, stopping:
 ```fern
 <<4 pub function transport(c: conn.Config): conn.Config>>=
 pub function transport(c: conn.Config): conn.Config {
-  return conn.Config { ...c, alpn: ["h3"] }.with_streams(100 as i64, 8 as i64, 1048576 as i64, 16777216 as i64);
+  conn.Config { ...c, alpn: ["h3"] }.with_streams(100 as i64, 8 as i64, 1048576 as i64, 16777216 as i64)
 }
 
 pub function server(q: conn.Conn, c: h3.Config): Conn {
-  return Conn { quic: q, session: h3.server(c), started: false, stopping: false, max_body: 1048576 as i64, partials: [], next: 0 as i64, parked: [], events: [], date: "", date_line: [] };
+  Conn { quic: q, session: h3.server(c), started: false, stopping: false, max_body: 1048576 as i64, partials: [], next: 0 as i64, parked: [], events: [], date: "", date_line: [] }
 }
 
 // client starts at once when the connection sends 0-RTT, so the control
@@ -100,11 +100,11 @@ pub function client(q: conn.Conn, c: h3.Config): Conn {
   if q.sending_early() {
     return h.__started();
   }
-  return h;
+  h
 }
 
 pub function (c: Conn) with_max_body(n: i64): Conn {
-  return Conn { ...c, max_body: n };
+  Conn { ...c, max_body: n }
 }
 
 // with_date sets the date field a response is sent with when it has none.
@@ -116,43 +116,43 @@ pub function (c: Conn) with_date(date: string): Conn {
   if date.len() == 0 {
     return Conn { ...c, date: date, date_line: [] };
   }
-  return Conn { ...c, date: date, date_line: c.session.enc.put([], "date", date) };
+  Conn { ...c, date: date, date_line: c.session.enc.put([], "date", date) }
 }
 
 pub function (c: Conn) quic(): conn.Conn {
-  return c.quic;
+  c.quic
 }
 
 pub function (c: Conn) deadline(): Option[time.Instant] {
-  return c.quic.deadline();
+  c.quic.deadline()
 }
 
 pub function (c: Conn) done(): bool {
-  return c.quic.done();
+  c.quic.done()
 }
 
 pub function (c: Conn) ready(): bool {
-  return c.started && c.quic.connected() && c.session.goaway_received() < 0;
+  c.started && c.quic.connected() && c.session.goaway_received() < 0
 }
 
 // early says a client can send a request in 0-RTT before the handshake
 // ends. Only a request that is safe to replay may go early (RFC 8470
 // section 2.1).
 pub function (c: Conn) early(): bool {
-  return c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received() < 0;
+  c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received() < 0
 }
 
 // tickets are the session tickets the connection received.
 pub function (c: Conn) tickets(): conn.Ticket[] {
-  return c.quic.tickets();
+  c.quic.tickets()
 }
 
 pub function (c: Conn) tickets_taken(): Conn {
-  return Conn { ...c, quic: c.quic.tickets_taken() };
+  Conn { ...c, quic: c.quic.tickets_taken() }
 }
 
 pub function (c: Conn) events_taken(): Conn {
-  return Conn { ...c, events: c.events.truncate(0) };
+  Conn { ...c, events: c.events.truncate(0) }
 }
 
 // received is the count of the body bytes of stream `id` that the connection
@@ -163,7 +163,7 @@ pub function (c: Conn) received(id: i64): i32 {
   if i < 0 {
     return 0;
   }
-  return c.partials[i].size;
+  c.partials[i].size
 }
 
 // Parked is a connection between requests, without its events, so a client
@@ -171,65 +171,65 @@ pub function (c: Conn) received(id: i64): i32 {
 pub struct Parked { quic: conn.Conn, session: h3.Session, started: bool, stopping: bool, max_body: i64, partials: Partial[], next: i64, parked: i64[], date: string, date_line: u8[] }
 
 pub function (c: Conn) park(): Parked {
-  return Parked { quic: c.quic, session: c.session, started: c.started, stopping: c.stopping, max_body: c.max_body, partials: c.partials, next: c.next, parked: c.parked, date: c.date, date_line: c.date_line };
+  Parked { quic: c.quic, session: c.session, started: c.started, stopping: c.stopping, max_body: c.max_body, partials: c.partials, next: c.next, parked: c.parked, date: c.date, date_line: c.date_line }
 }
 
 pub function unpark(p: Parked): Conn {
-  return Conn { quic: p.quic, session: p.session, started: p.started, stopping: p.stopping, max_body: p.max_body, partials: p.partials, next: p.next, parked: p.parked, events: [], date: p.date, date_line: p.date_line };
+  Conn { quic: p.quic, session: p.session, started: p.started, stopping: p.stopping, max_body: p.max_body, partials: p.partials, next: p.next, parked: p.parked, events: [], date: p.date, date_line: p.date_line }
 }
 
 pub function (c: Conn) datagrams(): u8[][] {
-  return c.quic.out;
+  c.quic.out
 }
 
 pub function (c: Conn) sent(): Conn {
-  return Conn { ...c, quic: c.quic.sent() };
+  Conn { ...c, quic: c.quic.sent() }
 }
 
 // ecn_codepoint is the ECN codepoint to send the datagrams with.
 pub function (c: Conn) ecn_codepoint(): i32 {
-  return c.quic.ecn_codepoint();
+  c.quic.ecn_codepoint()
 }
 
 pub function (c: Conn) step(): Step {
-  return Step { conn: c.sent().events_taken().tickets_taken(), output: c.datagrams(), events: c.events, tickets: c.tickets(), ecn: c.ecn_codepoint() };
+  Step { conn: c.sent().events_taken().tickets_taken(), output: c.datagrams(), events: c.events, tickets: c.tickets(), ecn: c.ecn_codepoint() }
 }
 
 pub function (c: Conn) read(datagram: [u8], now: time.Instant): Step {
-  return c.receive(datagram, now).transmit(now).step();
+  c.receive(datagram, now).transmit(now).step()
 }
 
 pub function (c: Conn) read_from(datagram: [u8], path: [u8], ecn: i32, now: time.Instant): Step {
-  return c.receive_from(datagram, path, ecn, now).transmit(now).step();
+  c.receive_from(datagram, path, ecn, now).transmit(now).step()
 }
 
 pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn {
-  return Conn { ...c, quic: c.quic.receive(datagram, now) }.__stepped(now);
+  Conn { ...c, quic: c.quic.receive(datagram, now) }.__stepped(now)
 }
 
 // receive_from is receive with the address the datagram came from, for a
 // server that follows a client to a new address (conn.Conn.receive_from).
 pub function (c: Conn) receive_from(datagram: [u8], path: [u8], ecn: i32, now: time.Instant): Conn {
-  return Conn { ...c, quic: c.quic.receive_from(datagram, path, ecn, now) }.__stepped(now);
+  Conn { ...c, quic: c.quic.receive_from(datagram, path, ecn, now) }.__stepped(now)
 }
 
 pub function (c: Conn) tick(now: time.Instant): Conn {
-  return Conn { ...c, quic: c.quic.tick(now) }.__stepped(now);
+  Conn { ...c, quic: c.quic.tick(now) }.__stepped(now)
 }
 
 pub function (c: Conn) transmit(now: time.Instant): Conn {
-  return Conn { ...c, quic: c.quic.transmit(now) };
+  Conn { ...c, quic: c.quic.transmit(now) }
 }
 
 pub function (c: Conn) shutdown(): Conn {
   if !c.started || c.stopping {
     return c;
   }
-  return Conn { ...c, session: c.session.send_goaway(c.next), stopping: true }.__applied(time.instant_from_nanos(0));
+  Conn { ...c, session: c.session.send_goaway(c.next), stopping: true }.__applied(time.instant_from_nanos(0))
 }
 
 pub function (c: Conn) close(now: time.Instant): Conn {
-  return Conn { ...c, quic: c.quic.close(h3.H3_NO_ERROR, "", true, now) };
+  Conn { ...c, quic: c.quic.close(h3.H3_NO_ERROR, "", true, now) }
 }
 ```
 
@@ -250,7 +250,7 @@ function (c: Conn) __stepped(now: time.Instant): Conn {
   for n in notes {
     cur = cur.__stream_event(n);
   }
-  return cur.__applied(now);
+  cur.__applied(now)
 }
 
 function (c: Conn) __quic_event(e: conn.Event): Conn {
@@ -294,11 +294,11 @@ function (c: Conn) __started(): Conn {
   let Ok(d) = b.0.open_stream(true) else {
     return c.__fatal("the peer allows too few unidirectional streams");
   };
-  return Conn { ...c, quic: d.0, session: c.session.start(a.1, b.1, d.1), started: true };
+  Conn { ...c, quic: d.0, session: c.session.start(a.1, b.1, d.1), started: true }
 }
 
 function (c: Conn) __fatal(why: string): Conn {
-  return Conn { ...c, quic: c.quic.close(h3.H3_GENERAL_PROTOCOL_ERROR, why, true, time.instant_from_nanos(0)) };
+  Conn { ...c, quic: c.quic.close(h3.H3_GENERAL_PROTOCOL_ERROR, why, true, time.instant_from_nanos(0)) }
 }
 
 function (c: Conn) __readable(id: i64): Conn {
@@ -314,7 +314,7 @@ function (c: Conn) __readable(id: i64): Conn {
   }
   let data = cur.quic.read_data();
   let fin = cur.quic.read_fin();
-  return Conn { ...cur, quic: cur.quic.read_taken(), session: cur.session.on_stream(id, data, fin) }.__unparked();
+  Conn { ...cur, quic: cur.quic.read_taken(), session: cur.session.on_stream(id, data, fin) }.__unparked()
 }
 
 function (c: Conn) __unparked(): Conn {
@@ -323,7 +323,7 @@ function (c: Conn) __unparked(): Conn {
       return Conn { ...c, parked: __without_id(c.parked, id) }.__readable(id);
     }
   }
-  return c;
+  c
 }
 
 function (c: Conn) __applied(now: time.Instant): Conn {
@@ -367,7 +367,7 @@ function __ended_by(evs: h3.Event[], k: i32): i64 {
     },
     _ => {}
   }
-  return 0 - 1 as i64;
+  0 - 1 as i64
 }
 
 function __headers_of(e: h3.Event): Option[i64] {
@@ -377,7 +377,7 @@ function __headers_of(e: h3.Event): Option[i64] {
     },
     _ => {}
   }
-  return None;
+  None
 }
 
 function __acts(q: conn.Conn, acts: h3.Action[], now: time.Instant): conn.Conn {
@@ -385,7 +385,7 @@ function __acts(q: conn.Conn, acts: h3.Action[], now: time.Instant): conn.Conn {
   for a in acts {
     cur = __act(cur, a, now);
   }
-  return cur;
+  cur
 }
 
 function __act(q: conn.Conn, a: h3.Action, now: time.Instant): conn.Conn {
@@ -438,7 +438,7 @@ function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
     return Conn { ...c, session: c.session.abort(id, h3.H3_REQUEST_REJECTED) };
   }
   let kept = __without(c.partials, id);
-  return Conn { ...c, partials: kept.append(Partial { id: id, fields: fields, chunks: [], size: 0, trailers: [] }), next: c.__next_for(id) };
+  Conn { ...c, partials: kept.append(Partial { id: id, fields: fields, chunks: [], size: 0, trailers: [] }), next: c.__next_for(id) }
 }
 
 // __whole takes a message whose header section, the event e, ends its
@@ -462,12 +462,12 @@ function (c: Conn) __whole(id: i64, e: h3.Event): Conn {
     },
     _ => {}
   }
-  return Conn { ...c, partials: rest, next: next };
+  Conn { ...c, partials: rest, next: next }
 }
 
 // __rejects says a server that is shutting down refuses request stream id.
 function (c: Conn) __rejects(id: i64): bool {
-  return c.session.is_server() && c.stopping && id >= c.next;
+  c.session.is_server() && c.stopping && id >= c.next
 }
 
 // __next_for is the request stream a server's GOAWAY names once id opens.
@@ -475,7 +475,7 @@ function (c: Conn) __next_for(id: i64): i64 {
   if c.session.is_server() && id + 4 > c.next {
     return id + 4;
   }
-  return c.next;
+  c.next
 }
 
 function (c: Conn) __data(id: i64, data: u8[]): Conn {
@@ -492,7 +492,7 @@ function (c: Conn) __data(id: i64, data: u8[]): Conn {
   if data.len() == 0 {
     return c;
   }
-  return Conn { ...c, partials: c.partials.with(i, Partial { ...p, chunks: p.chunks.append(data), size: size as i32 }) };
+  Conn { ...c, partials: c.partials.with(i, Partial { ...p, chunks: p.chunks.append(data), size: size as i32 }) }
 }
 
 function (c: Conn) __with_partial(id: i64, f: (Partial) => Partial): Conn {
@@ -500,7 +500,7 @@ function (c: Conn) __with_partial(id: i64, f: (Partial) => Partial): Conn {
   if i < 0 {
     return c;
   }
-  return Conn { ...c, partials: c.partials.with(i, f(c.partials[i])) };
+  Conn { ...c, partials: c.partials.with(i, f(c.partials[i])) }
 }
 
 // Assemble the body once, when the stream ends.
@@ -517,7 +517,7 @@ function __partial_body(p: Partial): u8[] {
   }
   let body = buf_take_bytes(out);
   buf_free(out);
-  return body;
+  body
 }
 
 function (c: Conn) __ended(id: i64): Conn {
@@ -531,7 +531,7 @@ function (c: Conn) __ended(id: i64): Conn {
   if c.session.is_server() {
     return Conn { ...c, partials: rest }.__requested(id, __request(p.fields, body, p.trailers));
   }
-  return Conn { ...c, partials: rest, events: c.events.append(Responded(id, __response(p.fields, body, p.trailers))) };
+  Conn { ...c, partials: rest, events: c.events.append(Responded(id, __response(p.fields, body, p.trailers))) }
 }
 
 // __requested hands on a whole request. A request that came in 0-RTT can
@@ -546,7 +546,7 @@ function (c: Conn) __requested(id: i64, req: HttpRequest): Conn {
   if !http.method_safe(req.method) {
     return c.respond(id, http.text(425, "Too Early"));
   }
-  return Conn { ...c, events: c.events.append(Requested(id, HttpRequest { ...req, headers: req.headers.append("early-data", "1") })) };
+  Conn { ...c, events: c.events.append(Requested(id, HttpRequest { ...req, headers: req.headers.append("early-data", "1") })) }
 }
 
 function __request(fields: qpack.Field[], body: u8[], trailers: qpack.Field[]): HttpRequest {
@@ -568,7 +568,7 @@ function __request(fields: qpack.Field[], body: u8[], trailers: qpack.Field[]): 
   if authority.len() > 0 && !hs.has("host") {
     hs = hs.append("host", authority);
   }
-  return HttpRequest { method: method, path: path, body: ByteStream { data: body, pos: 0, source: None }, headers: hs, trailers: __map(trailers) };
+  HttpRequest { method: method, path: path, body: ByteStream { data: body, pos: 0, source: None }, headers: hs, trailers: __map(trailers) }
 }
 
 function __response(fields: qpack.Field[], body: u8[], trailers: qpack.Field[]): HttpResponse {
@@ -581,7 +581,7 @@ function __response(fields: qpack.Field[], body: u8[], trailers: qpack.Field[]):
       hs = hs.append(f.name, f.value);
     }
   }
-  return HttpResponse { status: status, body: BodyBytes(body), headers: hs, trailers: __map(trailers), background: None };
+  HttpResponse { status: status, body: BodyBytes(body), headers: hs, trailers: __map(trailers), background: None }
 }
 
 function __map(fields: qpack.Field[]): HeaderMap {
@@ -589,7 +589,7 @@ function __map(fields: qpack.Field[]): HeaderMap {
   for f in fields {
     hs = hs.append(f.name, f.value);
   }
-  return hs;
+  hs
 }
 
 // __response_section encodes a response's header section, adding the coded
@@ -618,11 +618,11 @@ function __response_section(enc: qpack.Encoder, resp: HttpResponse, length: i64,
   if !has_length && length >= 0 && !http.bodiless(resp.status) {
     out = enc.put_length(out, length);
   }
-  return out;
+  out
 }
 
 function __connection_specific(name: string): bool {
-  return name == "connection" || name == "keep-alive" || name == "proxy-connection" || name == "transfer-encoding" || name == "upgrade";
+  name == "connection" || name == "keep-alive" || name == "proxy-connection" || name == "transfer-encoding" || name == "upgrade"
 }
 ```
 
@@ -640,7 +640,7 @@ function __request_fields(out: http.Outgoing): qpack.Field[] {
     }
     i += 1;
   }
-  return fs;
+  fs
 }
 
 function __trailer_fields(t: HeaderMap): qpack.Field[] {
@@ -650,7 +650,7 @@ function __trailer_fields(t: HeaderMap): qpack.Field[] {
     fs = fs.append(qpack.field(t.names[i].to_lower(), t.values[i]));
     i += 1;
   }
-  return fs;
+  fs
 }
 ```
 
@@ -679,29 +679,29 @@ function (c: Conn) __respond_with(id: i64, resp: HttpResponse, bytes: [u8]): Con
   if whole {
     return sent;
   }
-  return sent.end(id, resp.trailers);
+  sent.end(id, resp.trailers)
 }
 
 pub function (c: Conn) respond_head(id: i64, resp: HttpResponse, length: i64): Conn {
-  return Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, length, c.date_line), [], false) }.__applied(time.instant_from_nanos(0));
+  Conn { ...c, session: c.session.send_section(id, __response_section(c.session.enc, resp, length, c.date_line), [], false) }.__applied(time.instant_from_nanos(0))
 }
 
 pub function (c: Conn) write(id: i64, bytes: [u8]): Conn {
   if bytes.len() == 0 {
     return c;
   }
-  return Conn { ...c, session: c.session.send_data(id, bytes, false) }.__applied(time.instant_from_nanos(0));
+  Conn { ...c, session: c.session.send_data(id, bytes, false) }.__applied(time.instant_from_nanos(0))
 }
 
 pub function (c: Conn) end(id: i64, trailers: HeaderMap): Conn {
   if trailers.names.len() > 0 {
     return Conn { ...c, session: c.session.send_trailers(id, __trailer_fields(trailers)) }.__applied(time.instant_from_nanos(0));
   }
-  return Conn { ...c, session: c.session.send_data(id, [], true) }.__applied(time.instant_from_nanos(0));
+  Conn { ...c, session: c.session.send_data(id, [], true) }.__applied(time.instant_from_nanos(0))
 }
 
 pub function (c: Conn) abort(id: i64, code: i64): Conn {
-  return Conn { ...c, session: c.session.abort(id, code), partials: __without(c.partials, id) }.__applied(time.instant_from_nanos(0));
+  Conn { ...c, session: c.session.abort(id, code), partials: __without(c.partials, id) }.__applied(time.instant_from_nanos(0))
 }
 
 pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, i64), string] {
@@ -710,14 +710,14 @@ pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, i64), string] 
   if !whole {
     cur = cur.write(id, out.body).end(id, out.trailers);
   }
-  return Ok((cur.__applied(time.instant_from_nanos(0)), id));
+  Ok((cur.__applied(time.instant_from_nanos(0)), id))
 }
 
 // Opens a request whose body comes after it, in calls to `write` that a call
 // to `end` follows. `out` has no body.
 pub function (c: Conn) request_producing(out: http.Outgoing): Result[(Conn, i64), string] {
   let (cur, id) = c.__asked(out, false)?;
-  return Ok((cur.__applied(time.instant_from_nanos(0)), id));
+  Ok((cur.__applied(time.instant_from_nanos(0)), id))
 }
 
 function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, i64), string] {
@@ -725,7 +725,7 @@ function (c: Conn) __asked(out: http.Outgoing, whole: bool): Result[(Conn, i64),
     return Err("h3: the connection takes no requests");
   }
   let (q, id) = c.quic.open_stream(false)?;
-  return Ok((Conn { ...c, quic: q, session: c.session.send_headers(id, __request_fields(out), whole) }, id));
+  Ok((Conn { ...c, quic: q, session: c.session.send_headers(id, __request_fields(out), whole) }, id))
 }
 ```
 
@@ -741,7 +741,7 @@ function __find(ps: Partial[], id: i64): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __without_id(ids: i64[], id: i64): i64[] {
@@ -751,7 +751,7 @@ function __without_id(ids: i64[], id: i64): i64[] {
       out = out.append(k);
     }
   }
-  return out;
+  out
 }
 
 function __without(ps: Partial[], id: i64): Partial[] {
@@ -761,6 +761,6 @@ function __without(ps: Partial[], id: i64): Partial[] {
       out = out.append(p);
     }
   }
-  return out;
+  out
 }
 ```

@@ -159,14 +159,14 @@ function sp_at(): usize {
   if target_arch() == "arm64" {
     return 248 as usize;
   }
-  return 32 as usize;
+  32 as usize
 }
 
 function pc_at(): usize {
   if target_arch() == "arm64" {
     return 256 as usize;
   }
-  return 128 as usize;
+  128 as usize
 }
 
 const VECTOR_AT: usize = 160;
@@ -210,7 +210,7 @@ function machine(): u32 {
   if target_arch() == "arm64" {
     return 183 as u32;
   }
-  return 62 as u32;
+  62 as u32
 }
 ```
 
@@ -227,7 +227,7 @@ pub struct Process { tables: pagetable.Tables, frames: frames.Frames, frame: usi
 pub enum Stop { Output(i32, u8[]), Exited(i32), Killed(string), Interrupted, Waiting }
 
 function reg(frame: usize, n: i32): u64 {
-  return raw.load_u64(frame + (8 * n) as usize);
+  raw.load_u64(frame + (8 * n) as usize)
 }
 
 function set_reg(frame: usize, n: i32, v: i64): () {
@@ -235,11 +235,11 @@ function set_reg(frame: usize, n: i32, v: i64): () {
 }
 
 function page_down(a: usize): usize {
-  return a & ~(PAGE - 1 as usize);
+  a & ~(PAGE - 1 as usize)
 }
 
 function page_up(a: usize): usize {
-  return page_down(a + PAGE - 1 as usize);
+  page_down(a + PAGE - 1 as usize)
 }
 
 function zero(frame: usize): () {
@@ -266,7 +266,7 @@ function (p: Process) region(va: usize): Option[Region] {
     }
     i -= 1;
   }
-  return None;
+  None
 }
 
 function (p: Process) page_in(va: usize): bool {
@@ -288,7 +288,7 @@ function (p: Process) page_in(va: usize): bool {
     return false;
   }
   p.tables.publish();
-  return true;
+  true
 }
 
 function (p: Process) resolve(va: usize, write: bool): Option[usize] {
@@ -301,7 +301,7 @@ function (p: Process) resolve(va: usize, write: bool): Option[usize] {
   if !l.user || !l.valid || write && !l.write {
     return None;
   }
-  return Some(l.physical);
+  Some(l.physical)
 }
 
 function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
@@ -322,7 +322,7 @@ function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
     }
     at += n;
   }
-  return Some(out);
+  Some(out)
 }
 
 function (p: Process) copy_out(va: usize, data: u8[]): bool {
@@ -343,7 +343,7 @@ function (p: Process) copy_out(va: usize, data: u8[]): bool {
     }
     at += n;
   }
-  return true;
+  true
 }
 
 function u64_bytes(v: u64): u8[] {
@@ -351,7 +351,7 @@ function u64_bytes(v: u64): u8[] {
   for i in 0..8 {
     out = out.append((v >> (8 * i) as u64 & 0xff as u64) as u8);
   }
-  return out;
+  out
 }
 
 function zeros(n: i32): u8[] {
@@ -359,7 +359,7 @@ function zeros(n: i32): u8[] {
   for i in 0..n {
     out = out.append(0 as u8);
   }
-  return out;
+  out
 }
 ```
 
@@ -409,11 +409,11 @@ pub function load(f: frames.Frames, tables: pagetable.Tables, image: u8[], argv:
     // The reset value of MXCSR: each exception masked, round to nearest.
     raw.store_u64(frame + MXCSR_AT, 0x1f80 as u64);
   }
-  return Ok(p);
+  Ok(p)
 }
 
 function (p: Process) add_region(start: usize, end: usize, read: bool, write: bool, exec: bool): Process {
-  return Process { ...p, regions: p.regions.append(Region { start: start, end: end, read: read, write: write, exec: exec }) };
+  Process { ...p, regions: p.regions.append(Region { start: start, end: end, read: read, write: write, exec: exec }) }
 }
 
 function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process, string] {
@@ -438,7 +438,7 @@ function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process,
     page += PAGE;
   }
   p.tables.flush();
-  return Ok(p.add_region(page_down(start), page_up(end), s.readable(), s.writable(), s.executable()));
+  Ok(p.add_region(page_down(start), page_up(end), s.readable(), s.writable(), s.executable()))
 }
 
 // Copies the bytes of data, which start at the address start, that lie in the
@@ -473,7 +473,7 @@ function (p: Process) segment_page(page: usize, s: elf.Segment): Option[usize] {
   if !p.tables.map_user(page, frame, PAGE, s.writable(), s.executable()) {
     return None;
   }
-  return Some(frame);
+  Some(frame)
 }
 
 function sync_code(frame: usize): () {
@@ -525,7 +525,7 @@ function (p: Process) start_stack(argv: string[], envp: string[], entry: u64): O
   if sp < STACK_TOP - STACK_BYTES || !p.copy_out(sp, vector) {
     return None;
   }
-  return Some(sp);
+  Some(sp)
 }
 ```
 
@@ -592,7 +592,7 @@ function (p: Process) event(kind: i64, esr: i64, far: i64): (Process, Option[Sto
   if class == 0x15i64 {
     return p.syscall();
   }
-  return (p, p.fault(class, esr, far as usize));
+  (p, p.fault(class, esr, far as usize))
 }
 
 // Pages in the address of a translation fault in a region, or ends the process.
@@ -604,7 +604,7 @@ function (p: Process) fault(class: i64, esr: i64, far: usize): Option[Stop] {
   if translation && p.page_in(far) {
     return None;
   }
-  return Some(Killed("a fault of class " + class.to_string() + " at " + far.to_string() + " from " + raw.load_u64(p.frame + pc_at()).to_string()));
+  Some(Killed("a fault of class " + class.to_string() + " at " + far.to_string() + " from " + raw.load_u64(p.frame + pc_at()).to_string()))
 }
 ```
 
@@ -643,7 +643,7 @@ pub function core_at(address: usize): Core {
   for i in 0..7 {
     raw.store_u64(address + (8 * i) as usize, 0 as u64);
   }
-  return Core { mailbox: address };
+  Core { mailbox: address }
 }
 
 // Runs each posted process at EL0 until CORE_QUIT, on the core that calls it.
@@ -696,12 +696,12 @@ pub function (p: Process) collect(c: Core): (Process, Option[Stop]) {
     __atomic_store_release(c.mailbox, CORE_IDLE);
   }
   p.tables.activate();
-  return p.event(kind, esr, far);
+  p.event(kind, esr, far)
 }
 
 // The number of runs that the core completed.
 pub function (c: Core) runs(): i64 {
-  return raw.load_u64(c.mailbox + 48 as usize) as i64;
+  raw.load_u64(c.mailbox + 48 as usize) as i64
 }
 
 // Stops serve_core. The core must not be busy, or its run overwrites the state.
@@ -722,7 +722,7 @@ function call_number(frame: usize): u64 {
   if target_arch() == "arm64" {
     return reg(frame, 8);
   }
-  return generic_call(reg(frame, 0));
+  generic_call(reg(frame, 0))
 }
 
 const NO_CALL: u64 = 0xffffffff;
@@ -738,7 +738,7 @@ function generic_call(n: u64): u64 {
     }
     i += 2;
   }
-  return NO_CALL;
+  NO_CALL
 }
 
 // Argument i of the call of the frame: x0 to x5 on arm64, and %rdi, %rsi,
@@ -747,7 +747,7 @@ function arg(frame: usize, i: i32): u64 {
   if target_arch() == "arm64" {
     return reg(frame, i);
   }
-  return reg(frame, [7, 6, 2, 10, 8, 9][i]);
+  reg(frame, [7, 6, 2, 10, 8, 9][i])
 }
 
 function (p: Process) syscall(): (Process, Option[Stop]) {
@@ -780,7 +780,7 @@ function (p: Process) syscall(): (Process, Option[Stop]) {
   if is_write_call(n) {
     return p.write_call(n, a0, a1, a2, arg(f, 3));
   }
-  return (p, p.signal_call(n, a0, a1, a2));
+  (p, p.signal_call(n, a0, a1, a2))
 }
 
 // The signal calls, ioctl, clock_gettime, getrandom, and ENOSYS for each
@@ -805,7 +805,7 @@ function (p: Process) signal_call(n: u64, a0: u64, a1: u64, a2: u64): Option[Sto
   if n == 29 as u64 {
     return p.fail(ENOTTY);
   }
-  return p.fail(ENOSYS);
+  p.fail(ENOSYS)
 }
 
 // SIGKILL and SIGSTOP take no action, and the kernel sigset is 8 bytes.
@@ -813,14 +813,14 @@ function (p: Process) sigaction(signal: u64, old: u64, set_bytes: u64): Option[S
   if signal < 1 as u64 || signal > 64 as u64 || signal == 9 as u64 || signal == 19 as u64 || set_bytes != 8 as u64 {
     return p.fail(EINVAL);
   }
-  return p.answer(old == 0 as u64 || p.copy_out(old as usize, zeros(32)), 0i64);
+  p.answer(old == 0 as u64 || p.copy_out(old as usize, zeros(32)), 0i64)
 }
 
 function limit(n: usize): usize {
   if n > WRITE_LIMIT {
     return WRITE_LIMIT;
   }
-  return n;
+  n
 }
 
 // Sets the result of the call: v when ok, EFAULT when not.
@@ -829,12 +829,12 @@ function (p: Process) answer(ok: bool, v: i64): Option[Stop] {
     return p.fail(EFAULT);
   }
   set_reg(p.frame, 0, v);
-  return None;
+  None
 }
 
 function (p: Process) fail(errno: i64): Option[Stop] {
   set_reg(p.frame, 0, -errno);
-  return None;
+  None
 }
 
 // fd 1 and 2 are the console, and a higher fd a file the process made.
@@ -845,7 +845,7 @@ function (p: Process) write_to(fd: u64, bytes: Option[u8[]]): (Process, Option[S
     };
     return p.file_write(fd, b);
   }
-  return (p, p.write(fd, bytes));
+  (p, p.write(fd, bytes))
 }
 
 function (p: Process) write(fd: u64, bytes: Option[u8[]]): Option[Stop] {
@@ -856,7 +856,7 @@ function (p: Process) write(fd: u64, bytes: Option[u8[]]): Option[Stop] {
     return p.fail(EFAULT);
   };
   set_reg(p.frame, 0, b.len() as i64);
-  return Some(Output(fd as i32, b));
+  Some(Output(fd as i32, b))
 }
 
 // The bytes of the iovec array at iov, up to WRITE_LIMIT.
@@ -881,7 +881,7 @@ function (p: Process) gather(iov: usize, count: usize): Option[u8[]] {
   if out.len() as usize > WRITE_LIMIT {
     return Some(out.slice(0, WRITE_LIMIT as i32));
   }
-  return Some(out);
+  Some(out)
 }
 
 function raw_u64(b: u8[], at: i32): u64 {
@@ -889,7 +889,7 @@ function raw_u64(b: u8[], at: i32): u64 {
   for i in 0..8 {
     v |= b[at + i] as u64 << (8 * i) as u64;
   }
-  return v;
+  v
 }
 
 // MAP_ANONYMOUS is 0x20. MAP_FIXED is 0x10, and MAP_FIXED_NOREPLACE 0x100000.
@@ -907,7 +907,7 @@ function (p: Process) mmap(len: usize, prot: u64, flags: u64): (Process, Option[
   let at = p.next_map;
   let q = Process { ...p.add_region(at, at + size, (prot & 1 as u64) != 0 as u64, (prot & 2 as u64) != 0 as u64, (prot & 4 as u64) != 0 as u64), next_map: at + size + PAGE };
   set_reg(q.frame, 0, at as i64);
-  return (q, None);
+  (q, None)
 }
 
 function (p: Process) mprotect(va: usize, len: usize, prot: u64): (Process, Option[Stop]) {
@@ -931,7 +931,7 @@ function (p: Process) mprotect(va: usize, len: usize, prot: u64): (Process, Opti
   p.tables.flush();
   let q = p.add_region(va, va + size, read, write, exec);
   set_reg(q.frame, 0, 0i64);
-  return (q, None);
+  (q, None)
 }
 ```
 
@@ -989,12 +989,12 @@ pub struct Epoll { watches: Watch[] }
 
 // Gives the process a network.
 pub function (p: Process) with_net(n: user_net.Net): Process {
-  return Process { ...p, net: Some(n) };
+  Process { ...p, net: Some(n) }
 }
 
 // Marks a signal as pending. A signalfd whose mask has it becomes readable.
 pub function (p: Process) signal(signo: i32): Process {
-  return Process { ...p, signals: p.signals | 1 as u64 << (signo - 1) as u64 };
+  Process { ...p, signals: p.signals | 1 as u64 << (signo - 1) as u64 }
 }
 
 // The connections of the process that closed.
@@ -1002,7 +1002,7 @@ pub function (p: Process) closed_connections(): i32 {
   let Some(n) = p.net else {
     return 0;
   };
-  return n.closed_count();
+  n.closed_count()
 }
 
 const NET_CALLS: i32[] = [198, 200, 201, 202, 242, 204, 205, 206, 207, 208, 209, 210, 25, 20, 21, 22, 74];
@@ -1019,13 +1019,13 @@ function one_of(n: u64, calls: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The socket, epoll, signalfd and fcntl calls, and read, write, writev and
 // close on a descriptor that is not a file.
 function (p: Process) takes_net_call(n: u64, fd: u64): bool {
-  return one_of(n, NET_CALLS) || p.special_fd_call(n, fd);
+  one_of(n, NET_CALLS) || p.special_fd_call(n, fd)
 }
 
 // read, write, writev and close on a descriptor that is not a file.
@@ -1036,10 +1036,10 @@ function (p: Process) special_fd_call(n: u64, fd: u64): bool {
   let Some(f) = p.open_file(fd) else {
     return false;
   };
-  return match f.backing {
+  match f.backing {
     File => false,
     _ => true,
-  };
+  }
 }
 
 function (p: Process) net_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
@@ -1059,7 +1059,7 @@ function (p: Process) net_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Pro
   if one_of(n, SEND_CALLS) {
     return q.send_call(n, f, a1 as usize, a2 as usize);
   }
-  return q.socket_call(n, a0, f, a1, a2, a3);
+  q.socket_call(n, a0, f, a1, a2, a3)
 }
 
 // socket, fcntl, the epoll calls and signalfd4.
@@ -1076,7 +1076,7 @@ function (p: Process) descriptor_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64
   if n == 74 as u64 {
     return p.signalfd(a0, a1 as usize, a2, a3);
   }
-  return p.epoll_call(n, a0, a1, a2, a3);
+  p.epoll_call(n, a0, a1, a2, a3)
 }
 
 // write and sendto take one buffer, and writev a vector.
@@ -1088,7 +1088,7 @@ function (p: Process) send_call(n: u64, f: OpenFile, va: usize, len: usize): (Pr
   let Some(b) = bytes else {
     return p.failed(EFAULT);
   };
-  return p.send(f, b);
+  p.send(f, b)
 }
 
 // bind, listen, accept, the names, the options and shutdown of a socket.
@@ -1116,7 +1116,7 @@ function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64
   if n == 202 as u64 || n == 242 as u64 {
     return p.accept(f, a1 as usize, a2 as usize, a3);
   }
-  return p.socket_option_call(n, f, a1, a2);
+  p.socket_option_call(n, f, a1, a2)
 }
 
 // The names, the options and shutdown of a socket.
@@ -1132,28 +1132,28 @@ function (p: Process) socket_option_call(n: u64, f: OpenFile, a1: u64, a2: u64):
     return p.end_stream(f, a1 != 0 as u64);
   }
   // setsockopt: the options change nothing that the kernel does.
-  return p.done(0i64);
+  p.done(0i64)
 }
 
 const SOCKET_MODE: u32 = 0o140777;
 
 function (f: OpenFile) listens(): bool {
-  return match f.backing {
+  match f.backing {
     Listening => true,
     _ => false,
-  };
+  }
 }
 
 function special_file(backing: Backing, mode: u32, nonblock: bool): OpenFile {
   let e = cpio.Entry { name: "", inode: 0 as u32, mode: mode, uid: 0 as u32, gid: 0 as u32, links: 1 as u32, mtime: 0 as u32, start: 0, size: 0 };
-  return OpenFile { path: "", entry: e, offset: ZERO, open: true, memory: false, writable: true, backing: backing, nonblock: nonblock };
+  OpenFile { path: "", entry: e, offset: ZERO, open: true, memory: false, writable: true, backing: backing, nonblock: nonblock }
 }
 
 function (p: Process) pump(): Process {
   let Some(n) = p.net else {
     return p;
   };
-  return Process { ...p, net: Some(n.pump(p.now() / 1000000i64)) };
+  Process { ...p, net: Some(n.pump(p.now() / 1000000i64)) }
 }
 
 function (p: Process) socket(domain: u64, kind: u64): (Process, Option[Stop]) {
@@ -1163,7 +1163,7 @@ function (p: Process) socket(domain: u64, kind: u64): (Process, Option[Stop]) {
   if (kind & 15 as u64) != 1 as u64 {
     return p.failed(EOPNOTSUPP);
   }
-  return p.add_file(special_file(Unconnected(0), SOCKET_MODE, (kind & O_NONBLOCK) != 0 as u64));
+  p.add_file(special_file(Unconnected(0), SOCKET_MODE, (kind & O_NONBLOCK) != 0 as u64))
 }
 
 function (p: Process) listen(fd: u64, f: OpenFile): (Process, Option[Stop]) {
@@ -1176,7 +1176,7 @@ function (p: Process) listen(fd: u64, f: OpenFile): (Process, Option[Stop]) {
   let Some(listening) = n.listen(port) else {
     return p.failed(EADDRINUSE);
   };
-  return Process { ...p, net: Some(listening) }.set_file(fd, OpenFile { ...f, backing: Listening }).done(0i64);
+  Process { ...p, net: Some(listening) }.set_file(fd, OpenFile { ...f, backing: Listening }).done(0i64)
 }
 
 function (p: Process) accept(f: OpenFile, addr: usize, len: usize, flags: u64): (Process, Option[Stop]) {
@@ -1194,14 +1194,14 @@ function (p: Process) accept(f: OpenFile, addr: usize, len: usize, flags: u64): 
   if addr != ZERO && !q.copy_out(addr, sockaddr(taken.peer(c))) || len != ZERO && !q.copy_out(len, u32_bytes(16 as u32)) {
     return q.failed(EFAULT);
   }
-  return q.add_file(special_file(Connected(c), SOCKET_MODE, (flags & O_NONBLOCK) != 0 as u64));
+  q.add_file(special_file(Connected(c), SOCKET_MODE, (flags & O_NONBLOCK) != 0 as u64))
 }
 
 // A sockaddr_in: the family, the port and the address in network order.
 function sockaddr(peer: (u8[], i32)): u8[] {
   let (address, port) = peer;
   let out = [2u8, 0u8, (port >> 8) as u8, (port & 255) as u8];
-  return out.concat(address).concat(zeros(8));
+  out.concat(address).concat(zeros(8))
 }
 
 function (p: Process) socket_name(peer: bool, f: OpenFile, addr: usize, len: usize): (Process, Option[Stop]) {
@@ -1249,7 +1249,7 @@ function (p: Process) receive(f: OpenFile, va: usize, len: usize): (Process, Opt
     return p.would_block(f);
   };
   let q = Process { ...p, net: Some(read) };
-  return (q, q.answer(q.copy_out(va, bytes), bytes.len() as i64));
+  (q, q.answer(q.copy_out(va, bytes), bytes.len() as i64))
 }
 
 function (p: Process) send(f: OpenFile, b: u8[]): (Process, Option[Stop]) {
@@ -1263,7 +1263,7 @@ function (p: Process) send(f: OpenFile, b: u8[]): (Process, Option[Stop]) {
   if !ok {
     return p.failed(EPIPE);
   }
-  return Process { ...p, net: Some(written) }.pump().done(b.len() as i64);
+  Process { ...p, net: Some(written) }.pump().done(b.len() as i64)
 }
 
 // shutdown with SHUT_WR or SHUT_RDWR ends the stream of the process.
@@ -1276,7 +1276,7 @@ function (p: Process) end_stream(f: OpenFile, write: bool): (Process, Option[Sto
       return Process { ...p, net: Some(n.close(c)) }.pump().done(0i64);
     }
   }
-  return p.done(0i64);
+  p.done(0i64)
 }
 
 function (p: Process) close_special(fd: u64, f: OpenFile): (Process, Option[Stop]) {
@@ -1290,7 +1290,7 @@ function (p: Process) close_special(fd: u64, f: OpenFile): (Process, Option[Stop
   if f.listens() {
     return Process { ...q, net: Some(n.unlisten()) }.done(0i64);
   }
-  return q.done(0i64);
+  q.done(0i64)
 }
 
 // A blocking descriptor waits, and a nonblocking one gives EAGAIN.
@@ -1298,7 +1298,7 @@ function (p: Process) would_block(f: OpenFile): (Process, Option[Stop]) {
   if f.nonblock {
     return p.failed(EAGAIN);
   }
-  return p.wait();
+  p.wait()
 }
 
 // Moves the PC back to the svc or the syscall instruction, so the next run
@@ -1309,7 +1309,7 @@ function (p: Process) wait(): (Process, Option[Stop]) {
     length = 4 as u64;
   }
   raw.store_u64(p.frame + pc_at(), raw.load_u64(p.frame + pc_at()) - length);
-  return (p, Some(Waiting));
+  (p, Some(Waiting))
 }
 
 function (p: Process) fcntl(fd: u64, cmd: u64, arg: u64): (Process, Option[Stop]) {
@@ -1330,7 +1330,7 @@ function (p: Process) fcntl(fd: u64, cmd: u64, arg: u64): (Process, Option[Stop]
     return p.set_file(fd, OpenFile { ...f, nonblock: (arg & O_NONBLOCK) != 0 as u64 }).done(0i64);
   }
   // F_GETFD gives no flags, and F_SETFD and the other commands change nothing.
-  return p.done(0i64);
+  p.done(0i64)
 }
 
 function (p: Process) signalfd(fd: u64, mask_va: usize, size: u64, flags: u64): (Process, Option[Stop]) {
@@ -1350,7 +1350,7 @@ function (p: Process) signalfd(fd: u64, mask_va: usize, size: u64, flags: u64): 
   let Signals(_) = f.backing else {
     return p.failed(EINVAL);
   };
-  return p.set_file(fd, OpenFile { ...f, backing: Signals(mask) }).done(fd as i64);
+  p.set_file(fd, OpenFile { ...f, backing: Signals(mask) }).done(fd as i64)
 }
 
 // Gives the lowest pending signal of the mask as a signalfd_siginfo.
@@ -1368,7 +1368,7 @@ function (p: Process) read_signal(f: OpenFile, mask: u64, va: usize, len: usize)
   }
   let q = Process { ...p, signals: p.signals & ~(1 as u64 << (signo - 1) as u64) };
   let info = u32_bytes(signo as u32).concat(zeros(124));
-  return (q, q.answer(q.copy_out(va, info), SIGINFO_BYTES as i64));
+  (q, q.answer(q.copy_out(va, info), SIGINFO_BYTES as i64))
 }
 
 function (p: Process) epoll_call(n: u64, epfd: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
@@ -1381,7 +1381,7 @@ function (p: Process) epoll_call(n: u64, epfd: u64, a1: u64, a2: u64, a3: u64): 
   if n == 21 as u64 {
     return p.epoll_ctl(ep, a1, a2, a3 as usize);
   }
-  return p.epoll_wait(ep, a1 as usize, a2 as i32, (a3 as u32) as i32);
+  p.epoll_wait(ep, a1 as usize, a2 as i32, (a3 as u32) as i32)
 }
 
 function (p: Process) epoll_ctl(ep: i32, op: u64, fd: u64, event: usize): (Process, Option[Stop]) {
@@ -1410,15 +1410,15 @@ function (p: Process) epoll_ctl(ep: i32, op: u64, fd: u64, event: usize): (Proce
     };
     kept = kept.append(Watch { fd: fd, events: raw_u64(e, 0) as u32, data: raw_u64(e, epoll_data_at()) });
   }
-  return p.set_epoll(ep, Epoll { watches: kept }).done(0i64);
+  p.set_epoll(ep, Epoll { watches: kept }).done(0i64)
 }
 
 function (p: Process) epoll(ep: i32): Epoll {
-  return p.epolls[ep];
+  p.epolls[ep]
 }
 
 function (p: Process) set_epoll(ep: i32, e: Epoll): Process {
-  return Process { ...p, epolls: p.epolls.with(ep, e) };
+  Process { ...p, epolls: p.epolls.with(ep, e) }
 }
 
 function (p: Process) epoll_wait(ep: i32, va: usize, max: i32, timeout: i32): (Process, Option[Stop]) {
@@ -1434,7 +1434,7 @@ function (p: Process) epoll_wait(ep: i32, va: usize, max: i32, timeout: i32): (P
   if timeout > 0 && p.wait_until == 0i64 {
     return Process { ...p, wait_until: now + timeout as i64 * 1000000i64 }.wait();
   }
-  return p.wait();
+  p.wait()
 }
 
 // The offset of the data of a struct epoll_event. The struct is packed on
@@ -1443,7 +1443,7 @@ function epoll_data_at(): i32 {
   if target_arch() == "arm64" {
     return 8;
   }
-  return 4;
+  4
 }
 
 // The struct epoll_event of each ready descriptor of instance ep, at most max.
@@ -1457,7 +1457,7 @@ function (p: Process) ready_events(ep: i32, max: i32): (u8[], i32) {
       count += 1;
     }
   }
-  return (out, count);
+  (out, count)
 }
 
 // The epoll events that the descriptor has now.
@@ -1498,14 +1498,14 @@ function connection_readiness(n: user_net.Net, c: user_net.Socket): u32 {
   if n.live(c) {
     return events | EPOLLOUT;
   }
-  return events | EPOLLHUP;
+  events | EPOLLHUP
 }
 
 function events_if(ok: bool, events: u32): u32 {
   if ok {
     return events;
   }
-  return 0 as u32;
+  0 as u32
 }
 ```
 
@@ -1537,7 +1537,7 @@ function o_directory(): u64 {
   if target_arch() == "arm64" {
     return 0x4000 as u64;
   }
-  return 0x10000 as u64;
+  0x10000 as u64
 }
 
 const FIRST_FD: u64 = 3;
@@ -1568,7 +1568,7 @@ const ELOOP: i64 = 40;
 
 // Gives the process the archive as its root filesystem.
 pub function (p: Process) with_root(a: cpio.Archive): Process {
-  return Process { ...p, root: Some(a) };
+  Process { ...p, root: Some(a) }
 }
 
 // The time of the generic timer's counter, in nanoseconds since it started.
@@ -1587,7 +1587,7 @@ pub function counter_ns(): i64 {
 // Gives the process a counter: source() is a time in nanoseconds that only
 // increases. A wall clock that with_clock set before is lost.
 pub function (p: Process) with_counter(source: () => i64): Process {
-  return Process { ...p, counter: Some(source), epoch_ns: 0i64 };
+  Process { ...p, counter: Some(source), epoch_ns: 0i64 }
 }
 
 // The time of the counter of the process, in nanoseconds.
@@ -1605,7 +1605,7 @@ function (p: Process) now(): i64 {
 // Sets the wall clock of the process: unix_ns is the Unix time now, in
 // nanoseconds, for example from a real-time clock.
 pub function (p: Process) with_clock(unix_ns: i64): Process {
-  return Process { ...p, epoch_ns: unix_ns - p.now() };
+  Process { ...p, epoch_ns: unix_ns - p.now() }
 }
 
 // CLOCK_REALTIME and its coarse form, 0 and 5, add the wall clock to the
@@ -1619,13 +1619,13 @@ function (p: Process) clock_gettime(clock: u64, va: usize): Option[Stop] {
     return p.fail(EINVAL);
   }
   let ts = u64_bytes((now / 1000000000i64) as u64).concat(u64_bytes((now % 1000000000i64) as u64));
-  return p.answer(p.copy_out(va, ts), 0i64);
+  p.answer(p.copy_out(va, ts), 0i64)
 }
 
 // Gives the process a source of random bytes for getrandom: source(n) gives n
 // bytes, or None when it fails.
 pub function (p: Process) with_random(source: (i32) => Option[u8[]]): Process {
-  return Process { ...p, random: Some(source) };
+  Process { ...p, random: Some(source) }
 }
 
 const EIO: i64 = 5;
@@ -1643,19 +1643,19 @@ function (p: Process) getrandom(va: usize, len: usize, flags: u64): Option[Stop]
   let Some(bytes) = source(n as i32) else {
     return p.fail(EIO);
   };
-  return p.answer(p.copy_out(va, bytes), bytes.len() as i64);
+  p.answer(p.copy_out(va, bytes), bytes.len() as i64)
 }
 
 // Names the path of the program in the root, which /proc/self/exe links to.
 pub function (p: Process) with_exe(path: string): Process {
-  return Process { ...p, exe: path };
+  Process { ...p, exe: path }
 }
 
 const SELF_EXE: string = "proc/self/exe";
 
 // The symbolic link at /proc/self/exe.
 function (p: Process) exe_link(): cpio.Entry {
-  return cpio.Entry { ...root_entry(), name: SELF_EXE, mode: 0xa1ff as u32, links: 1 as u32, size: p.exe.len() };
+  cpio.Entry { ...root_entry(), name: SELF_EXE, mode: 0xa1ff as u32, links: 1 as u32, size: p.exe.len() }
 }
 
 // The path that the link at f points to.
@@ -1666,7 +1666,7 @@ function (p: Process) link_target(f: OpenFile): u8[] {
   let Some(a) = p.root else {
     return [];
   };
-  return a.read(f.entry);
+  a.read(f.entry)
 }
 
 function (p: Process) readlinkat(dirfd: u64, va: usize, buf: usize, len: usize): Option[Stop] {
@@ -1714,7 +1714,7 @@ function (p: Process) statx(dirfd: u64, va: usize, flags: u64, buf: usize): Opti
   let Some(f) = found else {
     return p.fail(EBADF);
   };
-  return p.answer(p.copy_out(buf, statx_bytes(f.entry)), 0i64);
+  p.answer(p.copy_out(buf, statx_bytes(f.entry)), 0i64)
 }
 
 // A struct statx of 256 bytes.
@@ -1727,11 +1727,11 @@ function statx_bytes(e: cpio.Entry): u8[] {
   for i in 0..4 {
     out = out.concat(u64_bytes(e.mtime as u64)).concat(zeros(8));
   }
-  return out.concat(zeros(256 - out.len()));
+  out.concat(zeros(256 - out.len()))
 }
 
 function is_file_call(n: u64): bool {
-  return n == 17 as u64 || n == 56 as u64 || n == 57 as u64 || n == 61 as u64 || n == 62 as u64 || n == 63 as u64 || n == 78 as u64 || n == 79 as u64 || n == 80 as u64 || n == 291 as u64;
+  n == 17 as u64 || n == 56 as u64 || n == 57 as u64 || n == 61 as u64 || n == 62 as u64 || n == 63 as u64 || n == 78 as u64 || n == 79 as u64 || n == 80 as u64 || n == 291 as u64
 }
 
 function (p: Process) file_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
@@ -1762,23 +1762,23 @@ function (p: Process) file_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Pr
   if n == 78 as u64 {
     return (p, p.readlinkat(a0, a1 as usize, a2 as usize, a3 as usize));
   }
-  return p.getcwd(a0 as usize, a1 as usize);
+  p.getcwd(a0 as usize, a1 as usize)
 }
 
 function (p: Process) getcwd(va: usize, len: usize): (Process, Option[Stop]) {
   if len < 2 as usize {
     return p.failed(ERANGE);
   }
-  return (p, p.answer(p.copy_out(va, "/".bytes().append(0 as u8)), 2i64));
+  (p, p.answer(p.copy_out(va, "/".bytes().append(0 as u8)), 2i64))
 }
 
 function (p: Process) done(v: i64): (Process, Option[Stop]) {
   set_reg(p.frame, 0, v);
-  return (p, None);
+  (p, None)
 }
 
 function (p: Process) failed(errno: i64): (Process, Option[Stop]) {
-  return p.done(-errno);
+  p.done(-errno)
 }
 
 // The NUL-terminated path at va.
@@ -1796,7 +1796,7 @@ function (p: Process) path_in(va: usize): Result[string, i64] {
       out = out.append(b);
     }
   }
-  return Err(ENAMETOOLONG);
+  Err(ENAMETOOLONG)
 }
 
 function utf8_path(b: u8[]): Result[string, i64] {
@@ -1822,11 +1822,11 @@ pub function resolve(base: string, path: string): string {
       parts = parts.append(part);
     }
   }
-  return parts.join("/");
+  parts.join("/")
 }
 
 function root_entry(): cpio.Entry {
-  return cpio.Entry { name: "", inode: ROOT_INODE, mode: 0x41ed as u32, uid: 0 as u32, gid: 0 as u32, links: 2 as u32, mtime: 0 as u32, start: 0, size: 0 };
+  cpio.Entry { name: "", inode: ROOT_INODE, mode: 0x41ed as u32, uid: 0 as u32, gid: 0 as u32, links: 2 as u32, mtime: 0 as u32, start: 0, size: 0 }
 }
 
 // The entry at path, through at most 8 symbolic links, and the path of the
@@ -1846,7 +1846,7 @@ function (p: Process) lookup(path: string, follow: bool): Result[OpenFile, i64] 
       }
     }
   }
-  return Err(ELOOP);
+  Err(ELOOP)
 }
 
 // One step of a lookup: the entry at path, or the path that a link at path
@@ -1884,16 +1884,16 @@ function (p: Process) node_file(path: string): Option[OpenFile] {
   let Some(i) = p.node_index(path) else {
     return None;
   };
-  return Some(OpenFile { path: path, entry: p.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: false, backing: File, nonblock: false });
+  Some(OpenFile { path: path, entry: p.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: false, backing: File, nonblock: false })
 }
 
 function archive_file(path: string, e: cpio.Entry): OpenFile {
-  return OpenFile { path: path, entry: e, offset: ZERO, open: true, memory: false, writable: false, backing: File, nonblock: false };
+  OpenFile { path: path, entry: e, offset: ZERO, open: true, memory: false, writable: false, backing: File, nonblock: false }
 }
 
 function parent_of(path: string): string {
   let parts = path.split("/");
-  return parts.slice(0, parts.len() - 1).join("/");
+  parts.slice(0, parts.len() - 1).join("/")
 }
 
 // The open file of descriptor fd.
@@ -1905,7 +1905,7 @@ function (p: Process) open_file(fd: u64): Option[OpenFile] {
   if !f.open {
     return None;
   }
-  return Some(f);
+  Some(f)
 }
 
 // The directory that a relative path starts from.
@@ -1919,7 +1919,7 @@ function (p: Process) base_of(dirfd: u64, path: string): Result[string, i64] {
   if !f.entry.is_dir() {
     return Err(ENOTDIR);
   }
-  return Ok(f.path);
+  Ok(f.path)
 }
 
 function (p: Process) find_at(dirfd: u64, va: usize, follow: bool): Result[OpenFile, i64] {
@@ -1966,7 +1966,7 @@ function (p: Process) open_found(f: OpenFile, flags: u64, write: bool): (Process
   if trunc {
     q = p.set_node(f.path, [], 0);
   }
-  return q.add_file(OpenFile { ...f, entry: q.entry_of(f), writable: write });
+  q.add_file(OpenFile { ...f, entry: q.entry_of(f), writable: write })
 }
 
 // Gives f the lowest free descriptor.
@@ -1981,11 +1981,11 @@ function (p: Process) add_file(f: OpenFile): (Process, Option[Stop]) {
     return p.failed(EMFILE);
   }
   let q = Process { ...p, files: p.files.append(f) };
-  return q.done(FIRST_FD as i64 + p.files.len() as i64);
+  q.done(FIRST_FD as i64 + p.files.len() as i64)
 }
 
 function (p: Process) set_file(fd: u64, f: OpenFile): Process {
-  return Process { ...p, files: p.files.with((fd - FIRST_FD) as i32, f) };
+  Process { ...p, files: p.files.with((fd - FIRST_FD) as i32, f) }
 }
 
 function (p: Process) close(fd: u64): (Process, Option[Stop]) {
@@ -1996,7 +1996,7 @@ function (p: Process) close(fd: u64): (Process, Option[Stop]) {
     return p.failed(EBADF);
   };
   let q = p.set_file(fd, OpenFile { ...f, open: false });
-  return q.done(0i64);
+  q.done(0i64)
 }
 
 function (p: Process) read(fd: u64, va: usize, len: usize): (Process, Option[Stop]) {
@@ -2024,7 +2024,7 @@ function (p: Process) read(fd: u64, va: usize, len: usize): (Process, Option[Sto
     return p.failed(EFAULT);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: f.offset + n });
-  return q.done(n as i64);
+  q.done(n as i64)
 }
 
 // SEEK_SET is 0, SEEK_CUR 1 and SEEK_END 2.
@@ -2047,7 +2047,7 @@ function (p: Process) lseek(fd: u64, offset: i64, whence: u64): (Process, Option
     return p.failed(EINVAL);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: (from + offset) as usize });
-  return q.done(from + offset);
+  q.done(from + offset)
 }
 
 // The names of a directory listing: ".", ".." and the children.
@@ -2063,7 +2063,7 @@ function (p: Process) listing(f: OpenFile): cpio.Entry[] {
       out = out.append(n.entry);
     }
   }
-  return out;
+  out
 }
 
 // A linux_dirent64 record: the inode, the offset of the next record, the
@@ -2080,7 +2080,7 @@ function dirent(e: cpio.Entry, next: usize): u8[] {
   }
   let out = u64_bytes(e.inode as u64).concat(u64_bytes(next as u64));
   out = out.append((len & 255) as u8).append((len >> 8) as u8).append(kind as u8).concat(bytes);
-  return out.concat(zeros(len - out.len()));
+  out.concat(zeros(len - out.len()))
 }
 
 function (p: Process) getdents(fd: u64, va: usize, len: usize): (Process, Option[Stop]) {
@@ -2108,7 +2108,7 @@ function (p: Process) getdents(fd: u64, va: usize, len: usize): (Process, Option
     return p.failed(EFAULT);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: i });
-  return q.done(out.len() as i64);
+  q.done(out.len() as i64)
 }
 
 function (p: Process) fstatat(dirfd: u64, va: usize, buf: usize, flags: u64): Option[Stop] {
@@ -2148,7 +2148,7 @@ function (p: Process) stat_to(f: Option[OpenFile], buf: usize): Option[Stop] {
   for i in 0..3 {
     out = out.concat(u64_bytes(e.mtime as u64)).concat(zeros(8));
   }
-  return p.answer(p.copy_out(buf, out.concat(zeros(8))), 0i64);
+  p.answer(p.copy_out(buf, out.concat(zeros(8))), 0i64)
 }
 
 // The x86-64 layout has the link count before the mode, as a word of 64 bits.
@@ -2159,11 +2159,11 @@ function x86_stat(e: cpio.Entry): u8[] {
   for i in 0..3 {
     out = out.concat(u64_bytes(e.mtime as u64)).concat(zeros(8));
   }
-  return out.concat(zeros(24));
+  out.concat(zeros(24))
 }
 
 function u32_bytes(v: u32): u8[] {
-  return u64_bytes(v as u64).slice(0, 4);
+  u64_bytes(v as u64).slice(0, 4)
 }
 
 // The writable files and directories of a process, in memory.
@@ -2192,7 +2192,7 @@ pub function (p: Process) written(path: string): Option[u8[]] {
   let Some(i) = p.node_index(resolve("", path)) else {
     return None;
   };
-  return Some(join_chunks(p.nodes[i].chunks));
+  Some(join_chunks(p.nodes[i].chunks))
 }
 
 // The root of the process as one cpio archive: the entries of the archive,
@@ -2207,7 +2207,7 @@ pub function (p: Process) image(): u8[] {
   for n in p.nodes {
     items = items.append(cpio.Item { name: cpio.clean(n.path), mode: n.entry.mode, data: join_chunks(n.chunks) });
   }
-  return cpio.write(items);
+  cpio.write(items)
 }
 
 // Allocate the packed result once so joining a large file needs only one copy.
@@ -2222,7 +2222,7 @@ function join_chunks(chunks: u8[][]): u8[] {
     out = __bytes_into(out, offset, c, 0, c.len());
     offset += c.len();
   }
-  return out;
+  out
 }
 
 function (p: Process) node_index(path: string): Option[i32] {
@@ -2231,7 +2231,7 @@ function (p: Process) node_index(path: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 // The entry of f as it is now: a node can change after the open.
@@ -2242,11 +2242,11 @@ function (p: Process) entry_of(f: OpenFile): cpio.Entry {
   let Some(i) = p.node_index(f.path) else {
     return f.entry;
   };
-  return p.nodes[i].entry;
+  p.nodes[i].entry
 }
 
 function (p: Process) size_of(f: OpenFile): usize {
-  return p.entry_of(f).size as usize;
+  p.entry_of(f).size as usize
 }
 
 // n bytes of f from offset.
@@ -2262,7 +2262,7 @@ function (p: Process) bytes_of(f: OpenFile, offset: usize, n: usize): u8[] {
     return [];
   };
   let all = join_chunks(p.nodes[i].chunks);
-  return all.slice(offset as i32, (offset + n) as i32);
+  all.slice(offset as i32, (offset + n) as i32)
 }
 
 // Gives the node at path the chunks and the size.
@@ -2272,14 +2272,14 @@ function (p: Process) set_node(path: string, chunks: u8[][], size: i32): Process
   };
   let n = p.nodes[i];
   let entry = cpio.Entry { ...n.entry, size: size };
-  return Process { ...p, nodes: p.nodes.with(i, Node { ...n, entry: entry, chunks: chunks }) };
+  Process { ...p, nodes: p.nodes.with(i, Node { ...n, entry: entry, chunks: chunks }) }
 }
 
 // Each node gets an inode that no other node had, because a program can tell
 // two directories apart by their inodes.
 function (p: Process) add_node(path: string, mode: u32, links: u32): Process {
   let entry = cpio.Entry { name: path, inode: p.next_inode, mode: mode, uid: 0 as u32, gid: 0 as u32, links: links, mtime: 0 as u32, start: 0, size: 0 };
-  return Process { ...p, nodes: p.nodes.append(Node { path: path, entry: entry, chunks: [] }), next_inode: p.next_inode + 1 as u32 };
+  Process { ...p, nodes: p.nodes.append(Node { path: path, entry: entry, chunks: [] }), next_inode: p.next_inode + 1 as u32 }
 }
 
 // The path at va from dirfd, and whether its parent is a directory.
@@ -2333,7 +2333,7 @@ function open_errno(f: OpenFile, flags: u64, change: bool): i64 {
   if change && !f.memory {
     return EROFS;
   }
-  return 0i64;
+  0i64
 }
 
 function (p: Process) create_at(dirfd: u64, va: usize, mode: u64): (Process, Option[Stop]) {
@@ -2391,7 +2391,7 @@ function (p: Process) file_write(fd: u64, b: u8[]): (Process, Option[Stop]) {
     end = size;
   }
   let q = p.set_node(f.path, chunks, end as i32).set_file(fd, OpenFile { ...f, offset: f.offset + b.len() as usize });
-  return q.done(b.len() as i64);
+  q.done(b.len() as i64)
 }
 
 // all with b written at offset, and zeros before offset past the end.
@@ -2408,7 +2408,7 @@ function overwrite(all: u8[], offset: usize, b: u8[]): u8[] {
       out = out.append(b[i]);
     }
   }
-  return out;
+  out
 }
 
 function (p: Process) set_mode(path: string, mode: u64): (Process, Option[Stop]) {
@@ -2419,14 +2419,14 @@ function (p: Process) set_mode(path: string, mode: u64): (Process, Option[Stop])
   let kind = n.entry.mode & 0xf000 as u32;
   let entry = cpio.Entry { ...n.entry, mode: kind | (mode & 0xfff as u64) as u32 };
   let q = Process { ...p, nodes: p.nodes.with(i, Node { ...n, entry: entry }) };
-  return q.done(0i64);
+  q.done(0i64)
 }
 
 function (p: Process) fchmod(fd: u64, mode: u64): (Process, Option[Stop]) {
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
-  return p.set_mode(f.path, mode);
+  p.set_mode(f.path, mode)
 }
 
 function (p: Process) fchmodat(dirfd: u64, va: usize, mode: u64): (Process, Option[Stop]) {
@@ -2472,7 +2472,7 @@ function (p: Process) without(path: string): Process {
       kept = kept.append(n);
     }
   }
-  return Process { ...p, nodes: kept };
+  Process { ...p, nodes: kept }
 }
 
 function (p: Process) moved(from: string, to: string): Process {
@@ -2486,7 +2486,7 @@ function (p: Process) moved(from: string, to: string): Process {
     }
     out = out.append(Node { ...n, path: path, entry: cpio.Entry { ...n.entry, name: path } });
   }
-  return Process { ...p, nodes: out };
+  Process { ...p, nodes: out }
 }
 
 function (p: Process) unlinkat(dirfd: u64, va: usize, flags: u64): (Process, Option[Stop]) {
@@ -2508,12 +2508,12 @@ function (p: Process) unlinkat(dirfd: u64, va: usize, flags: u64): (Process, Opt
       return p.failed(ENOTEMPTY);
     }
   }
-  return p.without(f.path).done(0i64);
+  p.without(f.path).done(0i64)
 }
 
 // The calls that change the filesystem in memory.
 function is_write_call(n: u64): bool {
-  return n == 34 as u64 || n == 35 as u64 || n == 38 as u64 || n == 52 as u64 || n == 53 as u64 || n == 82 as u64 || n == 83 as u64 || n == 276 as u64;
+  n == 34 as u64 || n == 35 as u64 || n == 38 as u64 || n == 52 as u64 || n == 53 as u64 || n == 82 as u64 || n == 83 as u64 || n == 276 as u64
 }
 
 function (p: Process) write_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
@@ -2536,6 +2536,6 @@ function (p: Process) write_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (P
   if p.open_file(a0).is_none() {
     return p.failed(EBADF);
   }
-  return p.done(0i64);
+  p.done(0i64)
 }
 ```

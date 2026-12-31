@@ -34,14 +34,14 @@ function rebuild(cache: irtables.LowerResult[]): Rebuilt {
     }
     out = out.append(irtables.LowerResult { ...r, ops: ops });
   }
-  return Rebuilt { cache: out, i64s: n64, f64s: nf, value_f64s: nvf };
+  Rebuilt { cache: out, i64s: n64, f64s: nf, value_f64s: nvf }
 }
 
 function rebuilt(sub: ircore.Sub): ircore.Sub {
   let rb = rebuild(sub.bodies);
   let rx = rebuild(sub.extra);
   eprint("rebuilt i64=" + util.i32_to_string(rb.i64s + rx.i64s) + " f64=" + util.i32_to_string(rb.f64s + rx.f64s) + " value-f64=" + util.i32_to_string(rb.value_f64s + rx.value_f64s));
-  return ircore.Sub { ...sub, bodies: rb.cache, extra: rx.cache };
+  ircore.Sub { ...sub, bodies: rb.cache, extra: rx.cache }
 }
 
 function bits_round_trip(): bool {
@@ -51,7 +51,7 @@ function bits_round_trip(): bool {
       return false;
     }
   }
-  return ir.const_i64_text(ir.op_const_i64(0i64 - 0x7fffffffffffffffi64 - 1i64)) == "-9223372036854775808";
+  ir.const_i64_text(ir.op_const_i64(0i64 - 0x7fffffffffffffffi64 - 1i64)) == "-9223372036854775808"
 }
 
 function main(): i32 {
@@ -77,5 +77,5 @@ function main(): i32 {
   } else {
     write(asm_ir.emit_module_or_error_sub(d.full, sub, 0 as usize));
   }
-  return 0;
+  0
 }

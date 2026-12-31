@@ -1,10 +1,10 @@
 import "std/test";
 
 function test_field_string_pass(): test.TestOutcome {
-  return test.assert_json_eq_field(
+  test.assert_json_eq_field(
     "{\"name\":\"alice\",\"city\":\"NYC\"}",
     "name", "alice",
-  );
+  )
 }
 
 function test_field_string_wrong_value(): test.TestOutcome {
@@ -72,10 +72,10 @@ function test_field_string_invalid_json(): test.TestOutcome {
 }
 
 function test_field_i32_pass(): test.TestOutcome {
-  return test.assert_json_eq_field(
+  test.assert_json_eq_field(
     "{\"count\":42,\"name\":\"x\"}",
     "count", 42,
-  );
+  )
 }
 
 function test_field_i32_wrong_value(): test.TestOutcome {
@@ -127,21 +127,21 @@ function test_field_i32_non_integer_number(): test.TestOutcome {
 }
 
 function test_field_i32_negative(): test.TestOutcome {
-  return test.assert_json_eq_field(
+  test.assert_json_eq_field(
     "{\"delta\":-7}", "delta", -7,
-  );
+  )
 }
 
 function test_field_bool_true_pass(): test.TestOutcome {
-  return test.assert_json_eq_field(
+  test.assert_json_eq_field(
     "{\"ok\":true}", "ok", true,
-  );
+  )
 }
 
 function test_field_bool_false_pass(): test.TestOutcome {
-  return test.assert_json_eq_field(
+  test.assert_json_eq_field(
     "{\"flag\":false}", "flag", false,
-  );
+  )
 }
 
 function test_field_bool_wrong_value(): test.TestOutcome {
@@ -192,5 +192,5 @@ function main(): i32 {
   r = r.it("field_bool false pass", test_field_bool_false_pass);
   r = r.it("field_bool wrong value diag", test_field_bool_wrong_value);
   r = r.it("field_bool wrong type rejected", test_field_bool_wrong_type);
-  return r.finish();
+  r.finish()
 }

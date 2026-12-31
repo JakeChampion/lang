@@ -31,7 +31,7 @@ function reference(name: string, encoded_text: string, formats_text: string, pcm
   if let Err(e) = vorbis_seek_check.positions(encoded, formats, expected, index) {
     return test.fail(name + " positions: " + e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function references(): test.TestOutcome {
@@ -45,11 +45,11 @@ function references(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Indexed Vorbis exact seeks against independent PCM");
   runner = runner.it("cold and repeated seeks across rates, layouts, block transitions, and chains", references);
-  return runner.finish();
+  runner.finish()
 }

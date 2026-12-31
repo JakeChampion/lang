@@ -22,7 +22,7 @@ function test_file_lines_pass(r: test.TestRunner): test.TestRunner {
     "file_line_count 3",
     () => test.assert_file_line_count(path, 3),
   );
-  return rr;
+  rr
 }
 
 function test_file_lines_no_trailing_newline(r: test.TestRunner): test.TestRunner {
@@ -41,7 +41,7 @@ function test_file_lines_no_trailing_newline(r: test.TestRunner): test.TestRunne
     "file_lines no-trail match",
     () => test.assert_file_lines(path, ["one", "two", "three"]),
   );
-  return rr;
+  rr
 }
 
 function test_file_lines_mismatch_reports(r: test.TestRunner): test.TestRunner {
@@ -71,7 +71,7 @@ function test_file_lines_mismatch_reports(r: test.TestRunner): test.TestRunner {
       }
     }
   }
-  return rr;
+  rr
 }
 
 function test_file_line_count_wrong_reports(r: test.TestRunner): test.TestRunner {
@@ -101,7 +101,7 @@ function test_file_line_count_wrong_reports(r: test.TestRunner): test.TestRunner
       }
     }
   }
-  return rr;
+  rr
 }
 
 function test_file_lines_missing_file(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_file_lines_missing_file(): test.TestOutcome {
 }
 
 function test_close_to_now_passes(): test.TestOutcome {
-  return test.assert_close_to_now(clock.now(), time.duration_seconds(5));
+  test.assert_close_to_now(clock.now(), time.duration_seconds(5))
 }
 
 function test_close_to_now_old_fails(): test.TestOutcome {
@@ -174,5 +174,5 @@ function main(): i32 {
     "close_to_now future-skew fails",
     test_close_to_now_future_skew_fails,
   );
-  return r.finish();
+  r.finish()
 }

@@ -22,27 +22,27 @@ pub struct Entry { name: string, value: string, line: i32, bare: bool }
 pub struct Config { entries: Entry[], file: string, bad_line: i32 }
 
 pub function empty(): Config {
-  return Config { entries: [], file: "", bad_line: 0 };
+  Config { entries: [], file: "", bad_line: 0 }
 }
 
 // The configuration in the file `path`, which a message of git names
 // `shown`. A file that does not open gives no entries.
 pub function read(path: string, shown: string): Config {
-  return match read_file_bytes(path) {
+  match read_file_bytes(path) {
     Ok(bytes) => Config { ...parse(unsafe { string_from_bytes_unchecked(bytes) }), file: shown },
     Err(_) => empty(),
-  };
+  }
 }
 
 // The message of git when it stops at the entry `e`, whose value the
 // caller refuses.
 pub function (c: Config) bad(e: Entry): string {
-  return "bad config variable '" + e.name + "' in file '" + c.file + "' at line " + e.line.to_string();
+  "bad config variable '" + e.name + "' in file '" + c.file + "' at line " + e.line.to_string()
 }
 
 // The line of the error of git for the entry `e` with no value.
 pub function missing_value(e: Entry): string {
-  return "missing value for '" + e.name + "'";
+  "missing value for '" + e.name + "'"
 }
 
 // The integer of a value of the configuration (`git_parse_int` of git),
@@ -97,7 +97,7 @@ pub function integer(value: string): Result[i64, string] {
     return Err("out of range");
   }
   let v = (n * factor) as i64;
-  return Ok(if negative { -v } else { v });
+  Ok(if negative { -v } else { v })
 }
 
 // Parse each occurrence. Git reports a malformed earlier value even if a
@@ -136,13 +136,13 @@ pub function (c: Config) repository_version(): Result[i64, string] {
   if c.bad_line > 0 {
     return Err("fatal: bad config line " + c.bad_line.to_string() + " in file " + c.file);
   }
-  return Ok(version);
+  Ok(version)
 }
 
 // Git validates the format extensions while parsing. With no declared
 // format version (or its sentinel -1), discovery uses the defaults.
 pub function (c: Config) format_extension(version: i64, name: string): Option[string] {
-  return if version == -1i64 { None } else { c.get("extensions." + name) };
+  if version == -1i64 { None } else { c.get("extensions." + name) }
 }
 
 // The compatibility diagnostic for repository discovery. Git preserves the
@@ -171,7 +171,7 @@ pub function (c: Config) format_warning(version: i64): string {
   }
   let prefix = if version == 0 { "repo version is 0, but v1-only " } else { "unknown repository " };
   let noun = if names.len() == 1 { "extension" } else { "extensions" };
-  return prefix + noun + " found:\n\t" + names.join("\n\t");
+  prefix + noun + " found:\n\t" + names.join("\n\t")
 }
 
 // The default object-name length. Zero selects Git's automatic length.
@@ -203,7 +203,7 @@ pub function (c: Config) abbrev(width: i32): Result[i32, string] {
       }
     }
   }
-  return Ok(length);
+  Ok(length)
 }
 
 function (c: Config) last_index(name: string): i32 {
@@ -214,13 +214,13 @@ function (c: Config) last_index(name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The last value of the name `name`, or None.
 pub function (c: Config) get(name: string): Option[string] {
   let i = c.last_index(name);
-  return if i < 0 { None } else { Some(c.entries[i].value) };
+  if i < 0 { None } else { Some(c.entries[i].value) }
 }
 
 // A path needs an explicit value, including when the value is empty.
@@ -233,7 +233,7 @@ pub function (c: Config) path_value(name: string): Result[Option[string], string
   if e.bare {
     return Err("error: " + missing_value(e) + "\nfatal: " + c.bad(e));
   }
-  return Ok(Some(e.value));
+  Ok(Some(e.value))
 }
 
 // Each value of the name `name`, in the order of the file.
@@ -244,7 +244,7 @@ pub function (c: Config) all(name: string): string[] {
       out = out.append(e.value);
     }
   }
-  return out;
+  out
 }
 
 // 1 or 0 for a boolean of the configuration, and -1 for a value that is
@@ -260,10 +260,10 @@ pub function (e: Entry) maybe_bool(): i32 {
   if low == "" || low == "false" || low == "no" || low == "off" {
     return 0;
   }
-  return match integer(e.value) {
+  match integer(e.value) {
     Ok(n) => if n != 0 { 1 } else { 0 },
     Err(_) => -1,
-  };
+  }
 }
 
 // Git validates every core.ignoreCase assignment as it reads the config.
@@ -278,7 +278,7 @@ pub function (c: Config) ignore_case(): Result[bool, string] {
       ignore = value != 0;
     }
   }
-  return Ok(ignore);
+  Ok(ignore)
 }
 
 // Read the final value of a boolean setting and diagnose an invalid value.
@@ -295,24 +295,24 @@ pub function (c: Config) checked_flag(name: string, fallback: bool): Result[bool
       return Ok(flag != 0);
     }
   }
-  return Ok(fallback);
+  Ok(fallback)
 }
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.
 pub function (c: Config) flag(name: string, otherwise: bool): bool {
-  return c.checked_flag(name, otherwise).unwrap_or(true);
+  c.checked_flag(name, otherwise).unwrap_or(true)
 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\r'
 }
 
 function is_letter(b: u8): bool {
-  return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 function is_key_byte(b: u8): bool {
-  return is_letter(b) || b >= b'0' && b <= b'9' || b == b'-';
+  is_letter(b) || b >= b'0' && b <= b'9' || b == b'-'
 }
 
 // The value from `at` to the end of its line, without its comment, with the
@@ -382,7 +382,7 @@ function value_at(text: string, at: i32): Result[(string, i32), i32] {
   }
   // Git validates the whole value before handing its C string to consumers.
   let end = out.index_of(0u8).unwrap_or(kept);
-  return Ok((unsafe { string_from_bytes_unchecked(array.slice(out, 0, end)) }, i + 1));
+  Ok((unsafe { string_from_bytes_unchecked(array.slice(out, 0, end)) }, i + 1))
 }
 
 // The section of the header `[...]` at `at`, and the place after the `]`.
@@ -419,7 +419,7 @@ function section_at(text: string, at: i32): Option[(string, i32)] {
   if i + 1 >= text.len() || text[i + 1] != b']' {
     return None;
   }
-  return Some((name + "." + unsafe { string_from_bytes_unchecked(sub) }, i + 2));
+  Some((name + "." + unsafe { string_from_bytes_unchecked(sub) }, i + 2))
 }
 
 // The entries of the text of a configuration file.
@@ -481,7 +481,7 @@ pub function parse(text: string): Config {
     }
   }
   let bad_line = if i < text.len() { line + newlines(text, counted, i) } else { 0 };
-  return Config { entries: entries, file: "", bad_line: bad_line };
+  Config { entries: entries, file: "", bad_line: bad_line }
 }
 
 function newlines(text: string, from: i32, to: i32): i32 {
@@ -491,5 +491,5 @@ function newlines(text: string, from: i32, to: i32): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }

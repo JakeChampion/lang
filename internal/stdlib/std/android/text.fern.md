@@ -91,7 +91,7 @@ const FALLBACK: i32 = 64;
 
 // Fonts with no fallback.
 pub function from_faces(faces: truetype.Font[], weights: i32[]): Fonts {
-  return Fonts { faces: faces, weights: weights, slanted: uprights(weights.len()), more: fallback([]) };
+  Fonts { faces: faces, weights: weights, slanted: uprights(weights.len()), more: fallback([]) }
 }
 
 function uprights(n: i32): bool[] {
@@ -99,7 +99,7 @@ function uprights(n: i32): bool[] {
   for i in 0..n {
     out = out.append(false);
   }
-  return out;
+  out
 }
 
 // `fs` with the faces `faces` for italic text, one for each weight of
@@ -111,7 +111,7 @@ pub function (fs: Fonts) with_italics(faces: truetype.Font[], weights: i32[]): F
     ws = ws.append(weights[i]);
     slanted = slanted.append(true);
   }
-  return Fonts { ...fs, faces: all, weights: ws, slanted: slanted };
+  Fonts { ...fs, faces: all, weights: ws, slanted: slanted }
 }
 
 // A fallback that tries the fonts `given` first.
@@ -120,26 +120,26 @@ pub function fallback(given: truetype.Font[]): Fallback {
   for i in 0..given.len() {
     names = names.append("given " + i.to_string());
   }
-  return Fallback { names: names, faces: given, by_char: map_new(64), looked: 0 };
+  Fallback { names: names, faces: given, by_char: map_new(64), looked: 0 }
 }
 
 // `fs` with the fallback `more`.
 pub function (fs: Fonts) with_fallback(more: Fallback): Fonts {
-  return Fonts { ...fs, more: more };
+  Fonts { ...fs, more: more }
 }
 
 // The number of code points that the fallback looked for. It grows when
 // `covering` finds a character that it did not know.
 pub function (fs: Fonts) looked(): i32 {
-  return fs.more.looked;
+  fs.more.looked
 }
 
 function weight_of(fs: Fonts, w: i32): i32 {
-  return fs.weights[w.max(0).min(fs.weights.len() - 1)];
+  fs.weights[w.max(0).min(fs.weights.len() - 1)]
 }
 
 function char_key(fs: Fonts, w: i32, cp: i32): i64 {
-  return cp as i64 * 1024i64 + weight_of(fs, w) as i64;
+  cp as i64 * 1024i64 + weight_of(fs, w) as i64
 }
 
 // The id of the font for the code point `cp` in the face `w`: `w` when the
@@ -153,7 +153,7 @@ function face_of(fs: Fonts, w: i32, cp: i32): i32 {
       return FALLBACK + at;
     }
   }
-  return w;
+  w
 }
 
 // `fs` with a fallback font for each character of `s` that the face `w`
@@ -175,13 +175,13 @@ pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.F
     out = covered(out, w, cs[i] as i32, find);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The function for `covering` that gives the fallback order of the system
 // for `family`. `ctx` is the context of the app.
 pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.Found[] {
-  return (weight: i32, cp: i32): fonts.Found[] => fonts.fallbacks(ctx, family, weight, cp);
+  (weight: i32, cp: i32): fonts.Found[] => fonts.fallbacks(ctx, family, weight, cp)
 }
 
 function covered(fs: Fonts, w: i32, cp: i32, find: (i32, i32) => fonts.Found[]): Fonts {
@@ -200,7 +200,7 @@ function covered(fs: Fonts, w: i32, cp: i32, find: (i32, i32) => fonts.Found[]):
     more = next;
     at = found;
   }
-  return Fonts { ...fs, more: Fallback { ...more, by_char: more.by_char.insert(key, at), looked: more.looked + 1 } };
+  Fonts { ...fs, more: Fallback { ...more, by_char: more.by_char.insert(key, at), looked: more.looked + 1 } }
 }
 
 // The index of the first loaded font that has the code point `cp`, or -1.
@@ -210,7 +210,7 @@ function first_with(more: Fallback, cp: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The fallback with the fonts of `found` loaded, and the index of the
@@ -224,7 +224,7 @@ function from_files(more: Fallback, found: fonts.Found[], cp: i32): (Fallback, i
       return (out, at);
     }
   }
-  return (out, -1);
+  (out, -1)
 }
 
 // The fallback with the font of `found` loaded, and its index. The file
@@ -239,7 +239,7 @@ function loaded_font(more: Fallback, found: fonts.Found): (Fallback, i32) {
   if let Some(font) = truetype.parse_index(read_file_bytes(found.path).unwrap_or([]), found.index) {
     return (Fallback { ...more, names: more.names.append(name), faces: more.faces.append(fonts.styled(font, found, found.weight)) }, more.names.len());
   }
-  return (more, -1);
+  (more, -1)
 }
 
 // The fonts of the files in `found`, one for each weight of `ws`. `read`
@@ -247,7 +247,7 @@ function loaded_font(more: Fallback, found: fonts.Found): (Fallback, i32) {
 // each font of a file is read and parsed one time. A weight with no font takes the
 // first font that there is.
 pub function load(found: Option[fonts.Found][], ws: i32[], read: (string) => u8[]): Fonts {
-  return load_with_italics(found, ws, [], [], read);
+  load_with_italics(found, ws, [], [], read)
 }
 
 // As `load`, with the fonts for italic text of the files in `italics`
@@ -281,7 +281,7 @@ pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics:
     weights = weights.append(italic_ws[i]);
     slanted = slanted.append(true);
   }
-  return Fonts { faces: filled(got), weights: weights, slanted: slanted, more: fallback([]) };
+  Fonts { faces: filled(got), weights: weights, slanted: slanted, more: fallback([]) }
 }
 
 // The font files that a load parsed: the path and the index of each, and
@@ -297,7 +297,7 @@ function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Fil
     return (files, files.parsed[at]);
   }
   let font = truetype.parse_index(read(f.path), f.index);
-  return (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font);
+  (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font)
 }
 
 // The index of `path` in `paths`, or -1.
@@ -307,7 +307,7 @@ function place(paths: string[], path: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // Each font of `got`, with the first font that there is in each gap, or no
@@ -322,11 +322,11 @@ function filled(got: Option[truetype.Font][]): truetype.Font[] {
       return faces;
     }
   }
-  return faces;
+  faces
 }
 
 function has(fs: Fonts): bool {
-  return fs.faces.len() > 0;
+  fs.faces.len() > 0
 }
 
 // The face `w`, or the fallback font of the id `w`.
@@ -337,7 +337,7 @@ function font(fs: Fonts, w: i32): truetype.Font {
   if w >= 0 && w < fs.faces.len() {
     return fs.faces[w];
   }
-  return fs.faces[0];
+  fs.faces[0]
 }
 
 // The ascent above the baseline and the descent below it, in pixels, for
@@ -347,7 +347,7 @@ pub function ascent(fs: Fonts, w: i32, px: i32): i32 {
     return px;
   }
   let f = font(fs, w);
-  return (f.ascender * px + f.units_per_em - 1) / f.units_per_em;
+  (f.ascender * px + f.units_per_em - 1) / f.units_per_em
 }
 
 pub function descent(fs: Fonts, w: i32, px: i32): i32 {
@@ -355,12 +355,12 @@ pub function descent(fs: Fonts, w: i32, px: i32): i32 {
     return px / 4;
   }
   let f = font(fs, w);
-  return (-f.descender * px + f.units_per_em - 1) / f.units_per_em;
+  (-f.descender * px + f.units_per_em - 1) / f.units_per_em
 }
 
 // The height of a line, as Android gives a text view with no font padding.
 pub function line(fs: Fonts, w: i32, px: i32): i32 {
-  return ascent(fs, w, px) + descent(fs, w, px);
+  ascent(fs, w, px) + descent(fs, w, px)
 }
 
 // The fonts of the family `family` on the device, one for each weight of
@@ -370,7 +370,7 @@ pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
   for w in ws {
     found = found.append(fonts.find(ctx, family, w));
   }
-  return load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // As `system`, with the fonts for italic text of the family after them,
@@ -384,13 +384,13 @@ pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_w
   for w in italic_ws {
     italics = italics.append(fonts.find_italic(ctx, family, w));
   }
-  return load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // The upright face of `fs` with the weight nearest to `weight`: 400 is
 // regular and 700 is bold.
 pub function face_for(fs: Fonts, weight: i32): i32 {
-  return nearest(fs, weight, false).max(0);
+  nearest(fs, weight, false).max(0)
 }
 
 // The face of `fs` for italic text with the weight nearest to `weight`, or
@@ -400,7 +400,7 @@ pub function italic_for(fs: Fonts, weight: i32): i32 {
   if at < 0 {
     return face_for(fs, weight);
   }
-  return at;
+  at
 }
 
 // The face with the weight nearest to `weight` among the faces that are
@@ -415,7 +415,7 @@ function nearest(fs: Fonts, weight: i32, slanted: bool): i32 {
       best = i;
     }
   }
-  return best;
+  best
 }
 ```
 
@@ -435,7 +435,7 @@ function chars_of(s: string): char[] {
   for c in s.chars() {
     cs = cs.append(c);
   }
-  return cs;
+  cs
 }
 
 function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
@@ -467,7 +467,7 @@ function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
     p = Pens { ...p, pen: p.pen + spacing };
     prev_id = id;
   }
-  return Pens { ...p, at: p.at.append(p.pen - spacing) };
+  Pens { ...p, at: p.at.append(p.pen - spacing) }
 }
 
 // `p` with the glyph `g` of the font `id` at its pen, after `kern` font
@@ -476,13 +476,13 @@ function placed(own p: Pens, f: truetype.Font, id: i32, px: i32, g: i32, kern: i
   let scale = px as f64 / (f.units_per_em as f64);
   let x = p.pen + kern as f64 * scale;
   let advance = if f.glyph_class(g) == 3 { 0.0 } else { f.advance(g) as f64 * scale };
-  return pen_glyph(p, id, g, x, 0.0, x + advance);
+  pen_glyph(p, id, g, x, 0.0, x + advance)
 }
 
 // `p` with the glyph `g` of the font `id` at `x`, `y` pixels below the
 // baseline, and the pen at `next`.
 function pen_glyph(own p: Pens, id: i32, g: i32, x: f64, y: f64, next: f64): Pens {
-  return Pens { ids: p.ids.append(id), glyphs: p.glyphs.append(g), at: p.at.append(x), ys: p.ys.append(y), pen: next };
+  Pens { ids: p.ids.append(id), glyphs: p.glyphs.append(g), at: p.at.append(x), ys: p.ys.append(y), pen: next }
 }
 
 // The end of the run of letters to shape from `cs[i]`, the font that
@@ -504,7 +504,7 @@ function run_end(fs: Fonts, w: i32, cs: char[], i: i32): (i32, i32, string) {
     letters += if letter_script(cs[k]) == script { 1 } else { 0 };
     k += 1;
   }
-  return if letters > 0 { (k, id, script) } else { (i, -1, "") };
+  if letters > 0 { (k, id, script) } else { (i, -1, "") }
 }
 
 // The font and the script of the first letter of the characters from
@@ -518,7 +518,7 @@ function run_font(fs: Fonts, w: i32, cs: char[], i: i32): (i32, string) {
     }
     j += 1;
   }
-  return (-1, "");
+  (-1, "")
 }
 
 // The script of `c` when it is a letter of a run: "arab" for an Arabic
@@ -528,7 +528,7 @@ function letter_script(c: char): string {
   if arabic(c) && unicode.joining_type(c) != JT_T {
     return "arab";
   }
-  return if c.is_mark() { "" } else { block_script(c) };
+  if c.is_mark() { "" } else { block_script(c) }
 }
 
 // Whether the run of the font `id` holds `c`: a letter of that font, or a
@@ -538,7 +538,7 @@ function run_face(fs: Fonts, w: i32, c: char, id: i32, script: string): bool {
   if face_of(fs, w, c as i32) == id {
     return true;
   }
-  return letter_script(c) != script && font(fs, id).glyph(c as i32) != 0;
+  letter_script(c) != script && font(fs, id).glyph(c as i32) != 0
 }
 
 // The font of `c`: the font `prev` of the character before it when `c` is
@@ -547,7 +547,7 @@ function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
   if prev >= 0 && c.is_mark() && font(fs, prev).glyph(c as i32) != 0 {
     return prev;
   }
-  return face_of(fs, w, c as i32);
+  face_of(fs, w, c as i32)
 }
 
 // The joining types of std/unicode that a run can hold with no Arabic
@@ -566,7 +566,7 @@ function in_run(c: char, script: string): bool {
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
   }
   let t = unicode.joining_type(c);
-  return t == JT_C || t == JT_T || t != 0 && arabic(c);
+  t == JT_C || t == JT_T || t != 0 && arabic(c)
 }
 
 // The blocks of the scripts that std/shape shapes in a run of their own,
@@ -588,13 +588,13 @@ function block_script(c: char): string {
     }
   }
   let tags = ["deva", "beng", "guru", "gujr", "orya", "taml", "telu", "knda", "mlym"];
-  return if n >= 0x900 && n <= 0xD7F { tags[(n - 0x900) / 128] } else { "" };
+  if n >= 0x900 && n <= 0xD7F { tags[(n - 0x900) / 128] } else { "" }
 }
 
 // Whether `c` is in a block of the Arabic script.
 function arabic(c: char): bool {
   let n = c as i32;
-  return n >= 0x600 && n <= 0x6FF || n >= 0x750 && n <= 0x77F || n >= 0x870 && n <= 0x8FF || n >= 0xFB50 && n <= 0xFDFF || n >= 0xFE70 && n <= 0xFEFF;
+  n >= 0x600 && n <= 0x6FF || n >= 0x750 && n <= 0x77F || n >= 0x870 && n <= 0x8FF || n >= 0xFB50 && n <= 0xFDFF || n >= 0xFE70 && n <= 0xFEFF
 }
 
 // `p` with the glyphs of the letters `cs[i..end]` of the script `script`,
@@ -625,11 +625,11 @@ function shaped_run(own p: Pens, f: truetype.Font, id: i32, px: i32, cs: char[],
     let next = out.pen + run.pos.advances[j] as f64 * scale;
     out = pen_glyph(out, id, run.glyphs[j], x, -(run.pos.dy[j] as f64) * scale, next);
   }
-  return out;
+  out
 }
 
 pub function width(fs: Fonts, w: i32, px: i32, s: string): i32 {
-  return spaced_width(fs, w, px, 0, s);
+  spaced_width(fs, w, px, 0, s)
 }
 
 pub function spaced_width(fs: Fonts, w: i32, px: i32, track: i32, s: string): i32 {
@@ -637,7 +637,7 @@ pub function spaced_width(fs: Fonts, w: i32, px: i32, track: i32, s: string): i3
     return 0;
   }
   let p = pens(fs, w, px, track, s).at;
-  return (p[p.len() - 1] + 0.999) as i32;
+  (p[p.len() - 1] + 0.999) as i32
 }
 
 // `s` cut to fit in `room` pixels, with an ellipsis when it is longer.
@@ -648,7 +648,7 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   let cs = letters(s);
   let cut = (n: i32): string => cs.take(n).join("").trim() + "…";
   let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
-  return if n < 0 { "" } else { cut(n) };
+  if n < 0 { "" } else { cut(n) }
 }
 
 // The largest count below `len` that fits, or -1. `fits` tells if a
@@ -664,7 +664,7 @@ function most(len: i32, fits: (i32) => bool): i32 {
   while n >= 0 && !fits(n) {
     n -= 1;
   }
-  return n;
+  n
 }
 
 // The end of `s` that fits in `room` pixels, with an ellipsis in front, as
@@ -676,7 +676,7 @@ pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   let cs = letters(s);
   let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
   let n = most(cs.len(), (n: i32): bool => width(fs, w, px, cut(n)) <= room);
-  return if n < 1 { "" } else { cut(n) };
+  if n < 1 { "" } else { cut(n) }
 }
 ```
 
@@ -702,16 +702,16 @@ const FACE: i32 = 0x1F600;
 const IN_COLORS: i32 = 0x200000;
 
 function at_char(cs: char[], i: i32): i32 {
-  return if i < cs.len() { cs[i] as i32 } else { 0 };
+  if i < cs.len() { cs[i] as i32 } else { 0 }
 }
 
 function regional(n: i32): bool {
-  return n >= 0x1F1E6 && n <= 0x1F1FF;
+  n >= 0x1F1E6 && n <= 0x1F1FF
 }
 
 // Whether `n` can start a sequence with a selector, a skin tone or a ZWJ.
 function pictured(n: i32): bool {
-  return n >= 0x1F000 && n <= 0x1FAFF || n >= 0x203C && n <= 0x3299 || n == 0xA9 || n == 0xAE;
+  n >= 0x1F000 && n <= 0x1FAFF || n >= 0x203C && n <= 0x3299 || n == 0xA9 || n == 0xAE
 }
 
 // The end of one emoji of a sequence from `cs[i]`, or `i`: a character
@@ -729,12 +729,12 @@ function element_end(cs: char[], i: i32): i32 {
   while at_char(cs, k) >= 0xE0020 && at_char(cs, k) <= 0xE007F {
     k += 1;
   }
-  return k;
+  k
 }
 
 // Whether `n` is a digit, "#" or "*", the start of a key of the emoji.
 function key_char(n: i32): bool {
-  return n >= 48 && n <= 57 || n == 35 || n == 42;
+  n >= 48 && n <= 57 || n == 35 || n == 42
 }
 
 // The end of the sequence of an emoji that starts at `cs[i]`, or `i` when
@@ -755,20 +755,20 @@ function emoji_end(cs: char[], i: i32): i32 {
     }
     end = next;
   }
-  return if end > i + 1 { end } else { i };
+  if end > i + 1 { end } else { i }
 }
 
 // The font that draws the sequence of an emoji from `cs[i]` in colors, or
 // -1. `covering` found it.
 function emoji_font(fs: Fonts, w: i32, cs: char[], i: i32): i32 {
   let at = fs.more.by_char.get(char_key(fs, w, cs[i] as i32 + IN_COLORS)).unwrap_or(-1);
-  return if at < 0 { -1 } else { FALLBACK + at };
+  if at < 0 { -1 } else { FALLBACK + at }
 }
 
 // Whether `f` draws the first glyph of the sequence `s` in colors.
 function in_colors(f: truetype.Font, s: string): bool {
   let glyphs = shape.shape(f, s, "DFLT").glyphs;
-  return glyphs.len() > 0 && f.has_colors(glyphs[0]);
+  glyphs.len() > 0 && f.has_colors(glyphs[0])
 }
 
 // Whether `s` draws as one glyph in colors, as an emoji that the fonts have.
@@ -787,7 +787,7 @@ pub function is_picture(fs: Fonts, w: i32, s: string): bool {
       return false;
     }
   }
-  return count == 1;
+  count == 1
 }
 
 // `fs` with the fallback font of the sequence `cs[i..end]`.
@@ -814,7 +814,7 @@ function covered_emoji(fs: Fonts, w: i32, cs: char[], i: i32, end: i32, find: (i
       at = colored(more, s);
     }
   }
-  return Fonts { ...fs, more: Fallback { ...more, by_char: more.by_char.insert(key, at), looked: more.looked + 1 } };
+  Fonts { ...fs, more: Fallback { ...more, by_char: more.by_char.insert(key, at), looked: more.looked + 1 } }
 }
 
 // The index of the first loaded font that draws the sequence `s` in
@@ -825,7 +825,7 @@ function colored(more: Fallback, s: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 ```
 
@@ -843,7 +843,7 @@ pub function wrap(fs: Fonts, w: i32, px: i32, s: string, room: i32): string[] {
     let (a, b) = r;
     lines = lines.append(span(cs, a, b));
   }
-  return lines;
+  lines
 }
 
 // Each character of `s` as a string.
@@ -852,12 +852,12 @@ pub function letters(s: string): string[] {
   for c in s.chars() {
     cs = cs.append(c.to_string());
   }
-  return cs;
+  cs
 }
 
 // The characters of `cs` from `a` up to `b`, as one string.
 pub function span(cs: string[], a: i32, b: i32): string {
-  return cs.take(b.max(a)).drop(a).join("");
+  cs.take(b.max(a)).drop(a).join("")
 }
 
 // The lines of `s` in `room` pixels, each as the index of its first
@@ -876,7 +876,7 @@ pub function wrap_ranges(fs: Fonts, w: i32, px: i32, s: string, room: i32): (i32
     out = paragraph_ranges(fs, w, px, cs, start, end, room, out);
     start = end + 1;
   }
-  return out;
+  out
 }
 
 // The lines of the paragraph from `start` up to `end`. A line breaks at the
@@ -913,7 +913,7 @@ function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, 
     has_word = true;
     ws = we + 1;
   }
-  return lines.append((from, to));
+  lines.append((from, to))
 }
 
 // The end of the longest start of the word from `from` up to `to` that fits
@@ -923,7 +923,7 @@ function head_end(fs: Fonts, w: i32, px: i32, cs: string[], from: i32, to: i32, 
   while k < to && width(fs, w, px, span(cs, from, k + 1)) <= room {
     k += 1;
   }
-  return k;
+  k
 }
 ```
 
@@ -938,11 +938,11 @@ pub struct Sprite { w: i32, h: i32, left: i32, base: i32, cov: u8[], rgba: u8[] 
 pub struct Cache { glyphs: Map[i64, truetype.Bitmap], colors: Map[i64, u8[]], sprites: Map[string, Sprite] }
 
 pub function new_cache(): Cache {
-  return Cache { glyphs: map_new(512), colors: map_new(64), sprites: map_new(256) };
+  Cache { glyphs: map_new(512), colors: map_new(64), sprites: map_new(256) }
 }
 
 function no_sprite(): Sprite {
-  return Sprite { w: 0, h: 0, left: 0, base: 0, cov: [], rgba: [] };
+  Sprite { w: 0, h: 0, left: 0, base: 0, cov: [], rgba: [] }
 }
 
 // The bitmap of glyph `g` of the font `w` at `px`, with its pen `sub`
@@ -963,7 +963,7 @@ function glyph(own c: Cache, fs: Fonts, w: i32, px: i32, g: i32, sub: i32): (Cac
     return (Cache { ...c, glyphs: c.glyphs.insert(key, bm), colors: c.colors.insert(key, cb.rgba) }, bm, cb.rgba);
   }
   let bm = f.render(g, px as f64, sub as f64 / 4.0);
-  return (Cache { ...c, glyphs: c.glyphs.insert(key, bm) }, bm, []);
+  (Cache { ...c, glyphs: c.glyphs.insert(key, bm) }, bm, [])
 }
 
 // Opaque black, as an ARGB color.
@@ -990,7 +990,7 @@ pub function layout(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: str
     cache = next;
     out = out.append(Placed { key: glyph_key(p.ids[i], px, p.glyphs[i], q & 3), bm: bm, x: (q >> 2) + bm.left, y: bm.top + (p.ys[i] + 0.5).floor() as i32, rgba: rgba });
   }
-  return (cache, out);
+  (cache, out)
 }
 
 // The coverage of the glyphs of `placed` that have no colors, in a box of
@@ -1015,7 +1015,7 @@ function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u
       }
     }
   }
-  return cov;
+  cov
 }
 
 // The colors of the color glyphs of `placed` in a box of `sw` by `sh`
@@ -1043,11 +1043,11 @@ function color_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u8[]
       }
     }
   }
-  return out;
+  out
 }
 
 function glyph_key(w: i32, px: i32, g: i32, sub: i32): i64 {
-  return (w as i64 * 4096i64 + px as i64) * 4i64 + sub as i64 << 32 | g as i64;
+  (w as i64 * 4096i64 + px as i64) * 4i64 + sub as i64 << 32 | g as i64
 }
 
 // The sprite of `s` in weight `w` at `px`, with the letter spacing `track`.
@@ -1074,7 +1074,7 @@ pub function sprite(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: str
   let sw = x1 - x0;
   let sh = y1 - y0;
   let sp = Sprite { w: sw, h: sh, left: -x0, base: -y0, cov: coverage_layer(placed, x0, y0, sw, sh), rgba: color_layer(placed, x0, y0, sw, sh) };
-  return (Cache { ...cache, sprites: cache.sprites.insert(key, sp) }, sp);
+  (Cache { ...cache, sprites: cache.sprites.insert(key, sp) }, sp)
 }
 
 // The soft shadow of `s`: its sprite blurred three times by a box of radius
@@ -1110,7 +1110,7 @@ pub function shadow(own c: Cache, fs: Fonts, w: i32, px: i32, s: string, r: i32)
     cov = cov.append(min(v, 255) as u8);
   }
   let sp = Sprite { w: sw, h: sh, left: text.left + pad, base: text.base + pad, cov: cov, rgba: [] };
-  return (Cache { ...cache, sprites: cache.sprites.insert(key, sp) }, sp);
+  (Cache { ...cache, sprites: cache.sprites.insert(key, sp) }, sp)
 }
 
 // A box blur of radius r along the rows, or along the columns.
@@ -1143,21 +1143,21 @@ function box_blur(src: i32[], w: i32, h: i32, r: i32, rows: bool): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function min(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function max(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 ```
 
@@ -1179,6 +1179,6 @@ pub function put(fr: draw.Frame, sp: Sprite, x: i32, y: i32, color: i32): () {
 pub function text(own c: Cache, fr: draw.Frame, fs: Fonts, w: i32, px: i32, track: i32, x: i32, y: i32, s: string, color: i32): Cache {
   let (next, sp) = sprite(c, fs, w, px, track, s);
   put(fr, sp, x, y, color);
-  return next;
+  next
 }
 ```

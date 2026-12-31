@@ -49,7 +49,7 @@ async function body(): Stream[u8];
 ```fern
 async function handle(): i32 {
     let bytes: u8[] = body();   // reads the stream to EOF, returns the array
-    return bytes.len();
+    bytes.len()
 }
 ```
 
@@ -62,7 +62,7 @@ async function sum(): i32 {
     for x in body() {           // pulls one element per turn
         total = total + (x as i32);
     }
-    return total;
+    total
 }
 ```
 
@@ -130,7 +130,7 @@ your own over a socket looks like this:
 ```fern
 function readable(fd: i32, v: i32): async.Future[i32] {
     let set: i32[] = [fd, 1];
-    return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => Ready(v));
+    Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => Ready(v))
 }
 ```
 

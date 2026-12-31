@@ -12,7 +12,7 @@ import "std/audio/pcm";
 import "std/audio/wire";
 
 function back_mask(channels: i32): u32 {
-  return match channels { 5 => 55u32, 6 => 63u32, 7 => 319u32, 8 => 255u32, _ => config.mask(channels) };
+  match channels { 5 => 55u32, 6 => 63u32, 7 => 319u32, 8 => 255u32, _ => config.mask(channels) }
 }
 
 // The bounded Core Audio layout table identifies the supported speaker sets.
@@ -31,7 +31,7 @@ function layout_tag(tag: u32, channels: i32): Result[u32, pcm.AudioError] {
   if !supported {
     return Err(pcm.Unsupported);
   }
-  return Ok(back_mask(channels));
+  Ok(back_mask(channels))
 }
 
 pub function read(input: [u8], info: config.Info): Result[u32, pcm.AudioError] {
@@ -52,7 +52,7 @@ pub function read(input: [u8], info: config.Info): Result[u32, pcm.AudioError] {
   if mask != info.channel_mask && mask != back_mask(info.format.channels) {
     return Err(pcm.Unsupported);
   }
-  return Ok(mask);
+  Ok(mask)
 }
 
 function check_storage(samples: [i32], format: pcm.Format, mask: u32, frames: i32): Result[(), pcm.AudioError] {
@@ -62,7 +62,7 @@ function check_storage(samples: [i32], format: pcm.Format, mask: u32, frames: i3
   if mask != config.mask(format.channels) && mask != back_mask(format.channels) {
     return Err(pcm.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function reorder(own samples: i32[], format: pcm.Format, mask: u32, frames: i32): Result[i32[], pcm.AudioError] {
@@ -85,6 +85,6 @@ pub function reorder(own samples: i32[], format: pcm.Format, mask: u32, frames: 
       samples = samples.with(at + 4, surround_left).with(at + 5, surround_right).with(at + 6, near_left).with(at + 7, near_right);
     }
   }
-  return Ok(samples);
+  Ok(samples)
 }
 ```

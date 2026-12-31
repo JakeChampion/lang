@@ -11,5 +11,5 @@ function __fern_task_tab(): usize {
     __raw_store_ptr(st, 1, tab);
     __raw_store_ptr(st, 2, 64 as usize);
   }
-  return tab;
+  tab
 }

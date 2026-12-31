@@ -20,81 +20,81 @@ function help_text(): string {
   out += "  -o, --operating-system   print the operating system\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function opt_all(): i32 {
-  return 1;
+  1
 }
 
 function opt_kernel_name(): i32 {
-  return 2;
+  2
 }
 
 function opt_nodename(): i32 {
-  return 3;
+  3
 }
 
 function opt_kernel_release(): i32 {
-  return 4;
+  4
 }
 
 function opt_kernel_version(): i32 {
-  return 5;
+  5
 }
 
 function opt_machine(): i32 {
-  return 6;
+  6
 }
 
 function opt_processor(): i32 {
-  return 7;
+  7
 }
 
 function opt_hardware_platform(): i32 {
-  return 8;
+  8
 }
 
 function opt_operating_system(): i32 {
-  return 9;
+  9
 }
 
 function opt_all_labeled(): i32 {
-  return 10;
+  10
 }
 
 struct Selection { all: bool, labeled: bool, kernel_name: bool, nodename: bool, kernel_release: bool, kernel_version: bool, machine: bool, processor: bool, hardware_platform: bool, operating_system: bool }
 
 function empty_selection(): Selection {
-  return Selection { all: false, labeled: false, kernel_name: false, nodename: false, kernel_release: false, kernel_version: false, machine: false, processor: false, hardware_platform: false, operating_system: false };
+  Selection { all: false, labeled: false, kernel_name: false, nodename: false, kernel_release: false, kernel_version: false, machine: false, processor: false, hardware_platform: false, operating_system: false }
 }
 
 function nothing_selected(s: Selection): bool {
-  return !s.all && !s.kernel_name && !s.nodename && !s.kernel_release && !s.kernel_version && !s.machine && !s.processor && !s.hardware_platform && !s.operating_system;
+  !s.all && !s.kernel_name && !s.nodename && !s.kernel_release && !s.kernel_version && !s.machine && !s.processor && !s.hardware_platform && !s.operating_system
 }
 
 struct Element { text: string, known: bool }
 
 function known(text: string): Element {
-  return Element { text: text, known: true };
+  Element { text: text, known: true }
 }
 
 function unknown(): Element {
-  return Element { text: "unknown", known: false };
+  Element { text: "unknown", known: false }
 }
 
 function processor(): Element {
   if target_os() == "darwin" {
     return known("arm");
   }
-  return unknown();
+  unknown()
 }
 
 function operating_system(): Element {
   if target_os() == "darwin" {
     return known("Darwin");
   }
-  return known("GNU/Linux");
+  known("GNU/Linux")
 }
 
 function append_element(out: string, first: bool, e: Element, s: Selection, label: string): (string, bool) {
@@ -107,7 +107,7 @@ function append_element(out: string, first: bool, e: Element, s: Selection, labe
   if first {
     return (out + e.text, false);
   }
-  return (out + " " + e.text, false);
+  (out + " " + e.text, false)
 }
 
 function scan(argv: string[]): Selection {
@@ -163,7 +163,7 @@ function scan(argv: string[]): Selection {
   if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }
-  return s;
+  s
 }
 
 function from_env(value: string, name: string): string {
@@ -211,7 +211,7 @@ function line_for(s: Selection): string {
   if s.labeled {
     return step.0;
   }
-  return step.0 + "\n";
+  step.0 + "\n"
 }
 
 pub function main(): i32 {
@@ -220,5 +220,5 @@ pub function main(): i32 {
     s = Selection { ...s, kernel_name: true };
   }
   gnu.write_out(line_for(s));
-  return 0;
+  0
 }

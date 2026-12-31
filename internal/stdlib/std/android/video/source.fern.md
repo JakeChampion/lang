@@ -58,7 +58,7 @@ function range_header(offset: i64, declared_length: i64, file_length: i64, maxim
   if offset > file_length {
     return Err(frame.Truncated);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Validate an asset range against a known file size. A declared length of -1 means unknown.
@@ -77,14 +77,14 @@ pub function checked_range(offset: i64, declared_length: i64, file_length: i64, 
   if length > maximum_bytes {
     return Err(frame.Limit);
   }
-  return Ok(Range { offset: offset, length: length });
+  Ok(Range { offset: offset, length: length })
 }
 
 pub function (source: Source) close(): Result[(), frame.VideoError] {
   if c_close(source.fd) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 function read_plan(source: Source, offset: i64, count: i32): Result[(i64, i32), frame.VideoError] {
@@ -100,7 +100,7 @@ function read_plan(source: Source, offset: i64, count: i32): Result[(i64, i32), 
   }
   let remaining = range.length - offset;
   let bytes = if remaining < count as i64 { remaining as i32 } else { count };
-  return Ok((range.offset + offset, bytes));
+  Ok((range.offset + offset, bytes))
 }
 
 function read_bytes(fd: i32, offset: i64, count: i32): Result[u8[], frame.VideoError] {
@@ -126,7 +126,7 @@ pub function (source: Source) read_at(offset: i64, count: i32): Result[u8[], fra
   if bytes == 0 {
     return Ok([]);
   }
-  return read_bytes(source.fd, position, bytes);
+  read_bytes(source.fd, position, bytes)
 }
 
 function begin(e: jni.Env): bool {
@@ -141,7 +141,7 @@ function begin(e: jni.Env): bool {
   if !jni.push_local_frame(e, 32) {
     return false;
   }
-  return true;
+  true
 }
 
 function end(e: jni.Env): () {
@@ -192,7 +192,7 @@ function from_asset(e: jni.Env, c: bindings.Classes, asset: bindings.AssetFileDe
   let Ok(fd) = c.parcel_file_descriptor.get_fd(e, parcel) else {
     return Err(frame.Platform);
   };
-  return duplicate(fd, offset, length, maximum);
+  duplicate(fd, offset, length, maximum)
 }
 
 function valid_uri(uri: string): bool {
@@ -204,7 +204,7 @@ function valid_uri(uri: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
@@ -222,7 +222,7 @@ pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64)
     return Err(frame.Platform);
   };
   defer c.release(env);
-  return open_asset(env, c, bindings.Context { ref: context }, uri, maximum_bytes);
+  open_asset(env, c, bindings.Context { ref: context }, uri, maximum_bytes)
 }
 
 function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context, uri: string, maximum: i64): Result[Source, frame.VideoError] {
@@ -254,6 +254,6 @@ function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context
     }
     return Err(frame.Platform);
   }
-  return result;
+  result
 }
 ```

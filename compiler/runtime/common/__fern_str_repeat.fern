@@ -24,5 +24,5 @@ function __fern_str_repeat(s: string, n: i32): string {
     }
     k += 1;
   }
-  return __raw_string(p, total);
+  __raw_string(p, total)
 }

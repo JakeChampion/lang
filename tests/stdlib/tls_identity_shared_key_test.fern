@@ -45,7 +45,7 @@ function test_ecdsa(): test.TestOutcome {
   };
   let valid = public.verify(sha2.Sha256, content, signature);
   release_identity(config.identity);
-  return test.assert_true(valid);
+  test.assert_true(valid)
 }
 
 function test_ed25519(): test.TestOutcome {
@@ -75,12 +75,12 @@ function test_ed25519(): test.TestOutcome {
   };
   let valid = public.verify(content, signature);
   release_identity(config.identity);
-  return test.assert_true(valid);
+  test.assert_true(valid)
 }
 
 function main(): i32 {
   let runner = test.new("TLS identity shared key");
   runner = runner.it("ECDSA survives source erase", test_ecdsa);
   runner = runner.it("Ed25519 survives source erase", test_ed25519);
-  return runner.finish();
+  runner.finish()
 }

@@ -5,28 +5,28 @@ import "std/base64";
 import "std/option";
 
 function header(resp: HttpResponse, name: string): string {
-  return resp.headers.get(name).unwrap_or("-");
+  resp.headers.get(name).unwrap_or("-")
 }
 
 function by_token(token: string): Option[string] {
   if auth.token_eq(token, "s3cret") {
     return Some("alice");
   }
-  return None;
+  None
 }
 
 function whoami(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use user <- auth.bearer(req, by_token);
-  return Ok(http.ok("you are " + user));
+  Ok(http.ok("you are " + user))
 }
 
 function summary(resp: HttpResponse): string {
-  return resp.status.to_string() + " " + header(resp, "www-authenticate") + " " + resp.body_text_lossy();
+  resp.status.to_string() + " " + header(resp, "www-authenticate") + " " + resp.body_text_lossy()
 }
 
 function test_bearer_accepted(): test.TestOutcome {
   let resp = http.respond(whoami(http.request("GET", "/me").with_header("Authorization", "bearer s3cret")));
-  return test.assert_eq(summary(resp), "200 - you are alice");
+  test.assert_eq(summary(resp), "200 - you are alice")
 }
 
 function test_bearer_missing_refused_and_malformed(): test.TestOutcome {
@@ -36,28 +36,28 @@ function test_bearer_missing_refused_and_malformed(): test.TestOutcome {
   let malformed = http.respond(whoami(http.request("GET", "/me").with_header("Authorization", "Bearer a b")));
   let empty = http.respond(whoami(http.request("GET", "/me").with_header("Authorization", "Bearer ")));
   let got = summary(missing) + "\n" + summary(other) + "\n" + summary(refused) + "\n" + summary(malformed) + "\n" + summary(empty);
-  return test.assert_eq(got, "401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}\n401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}\n401 Bearer error=\"invalid_token\" {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"the bearer token was not accepted\"}\n400 Bearer error=\"invalid_request\" {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the bearer token is malformed\"}\n401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}");
+  test.assert_eq(got, "401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}\n401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}\n401 Bearer error=\"invalid_token\" {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"the bearer token was not accepted\"}\n400 Bearer error=\"invalid_request\" {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the bearer token is malformed\"}\n401 Bearer {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"a bearer token is required\"}")
 }
 
 function by_password(user: string, password: string): Option[string] {
   if user == "bob" && auth.token_eq(password, "pa:ss") {
     return Some("bob");
   }
-  return None;
+  None
 }
 
 function admin(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
   use user <- auth.basic(req, "api \"v2\"", by_password);
-  return Ok(http.ok("hello " + user));
+  Ok(http.ok("hello " + user))
 }
 
 function basic_header(text: string): string {
-  return "Basic " + base64.encode(text.bytes());
+  "Basic " + base64.encode(text.bytes())
 }
 
 function test_basic_accepted_with_a_colon_in_the_password(): test.TestOutcome {
   let resp = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", basic_header("bob:pa:ss"))));
-  return test.assert_eq(summary(resp), "200 - hello bob");
+  test.assert_eq(summary(resp), "200 - hello bob")
 }
 
 function test_basic_missing_refused_and_malformed(): test.TestOutcome {
@@ -67,19 +67,19 @@ function test_basic_missing_refused_and_malformed(): test.TestOutcome {
   let no_colon = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", basic_header("bob"))));
   let not_b64 = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", "Basic %%%")));
   let got = summary(missing) + "\n" + summary(refused) + "\n" + summary(no_colon) + "\n" + summary(not_b64);
-  return test.assert_eq(got, "401 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"credentials are required\"}\n401 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"the credentials were not accepted\"}\n400 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the basic credential is malformed\"}\n400 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the basic credential is malformed\"}");
+  test.assert_eq(got, "401 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"credentials are required\"}\n401 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"the credentials were not accepted\"}\n400 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the basic credential is malformed\"}\n400 " + challenge + " {\"type\":\"about:blank\",\"title\":\"Bad Request\",\"status\":400,\"detail\":\"the basic credential is malformed\"}")
 }
 
 function test_basic_with_a_control_character_is_malformed(): test.TestOutcome {
   let nul = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", "Basic Ym9iAHg6cGE6c3M=")));
   let crlf = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", basic_header("bob:pa:ss\r\n"))));
   let tab = http.respond(admin(http.request("GET", "/admin").with_header("Authorization", basic_header("bob:pa:ss\t"))));
-  return test.assert_eq(nul.status.to_string() + " " + crlf.status.to_string() + " " + tab.status.to_string(), "400 400 400");
+  test.assert_eq(nul.status.to_string() + " " + crlf.status.to_string() + " " + tab.status.to_string(), "400 400 400")
 }
 
 function test_credential_and_token_eq(): test.TestOutcome {
   let got = auth.credential(http.request("GET", "/").with_header("Authorization", "  BEARER  abc  "), "Bearer").unwrap_or("-") + "|" + auth.credential(http.request("GET", "/").with_header("Authorization", "Bearerabc"), "Bearer").unwrap_or("-") + "|" + auth.token_eq("abc", "abc").to_string() + auth.token_eq("abc", "abd").to_string() + auth.token_eq("abc", "abcd").to_string() + auth.token_eq("", "").to_string();
-  return test.assert_eq(got, "abc|-|truefalsefalsetrue");
+  test.assert_eq(got, "abc|-|truefalsefalsetrue")
 }
 
 function main(): i32 {
@@ -90,5 +90,5 @@ function main(): i32 {
   r = r.it("a basic credential missing, refused and malformed", test_basic_missing_refused_and_malformed);
   r = r.it("a basic credential with a control character is malformed", test_basic_with_a_control_character_is_malformed);
   r = r.it("credential and token_eq", test_credential_and_token_eq);
-  return r.finish();
+  r.finish()
 }

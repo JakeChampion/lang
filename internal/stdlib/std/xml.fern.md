@@ -150,11 +150,11 @@ impl error.Error for XmlError {}
 impl cmp.Display for XmlError {}
 
 pub function (e: XmlError) message(): string {
-  return "xml: " + e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string();
+  "xml: " + e.reason + " at line " + e.line.to_string() + ", column " + e.column.to_string()
 }
 
 pub function (e: XmlError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 enum Fault {
@@ -191,7 +191,7 @@ enum Fault {
 
 // fern-lint: allow cyclomatic-complexity
 function reason_of(fault: Fault): string {
-  return match fault {
+  match fault {
     BadCharacter => "a character that XML does not allow",
     NoEnd => "the markup has no end",
     BadTag => "the tag is not correct",
@@ -221,7 +221,7 @@ function reason_of(fault: Fault): string {
     NoEncoding => "the encoding of the document is not known",
     BadBytes => "the bytes are not text in the encoding of the document",
     OtherEncoding => "the bytes are not in the encoding that the XML declaration gives",
-  };
+  }
 }
 
 // The line and the column of the byte `offset` of `s`.
@@ -238,12 +238,12 @@ function place(s: string, offset: i32): (i32, i32) {
       column += 1;
     }
   }
-  return (line, column);
+  (line, column)
 }
 
 function problem(s: string, offset: i32, fault: Fault): XmlError {
   let (line, column) = place(s, offset);
-  return XmlError { offset: offset, line: line, column: column, reason: reason_of(fault) };
+  XmlError { offset: offset, line: line, column: column, reason: reason_of(fault) }
 }
 ```
 
@@ -304,15 +304,15 @@ const ATTRIBUTE: i32 = 3;
 
 // A word of a tape: two numbers of 32 bits.
 function pair(low: i32, high: i32): u64 {
-  return (low as u32) as u64 | (high as u32) as u64 << 32 as u64;
+  (low as u32) as u64 | (high as u32) as u64 << 32 as u64
 }
 
 function low(w: u64): i32 {
-  return (w & 0xFFFFFFFFu64) as i32;
+  (w & 0xFFFFFFFFu64) as i32
 }
 
 function high(w: u64): i32 {
-  return (w >> 32 as u64) as i32;
+  (w >> 32 as u64) as i32
 }
 ```
 
@@ -375,7 +375,7 @@ struct P {
 
 @noinline
 function failed(own p: P, at: i32, fault: Fault): P {
-  return P { ...p, at: at, fault: Some(fault) };
+  P { ...p, at: at, fault: Some(fault) }
 }
 ```
 
@@ -391,12 +391,12 @@ function byte(s: string, i: i32): i32 {
   if i >= s.len() {
     return -1;
   }
-  return s[i] as i32;
+  s[i] as i32
 }
 
 // The position of the first byte at or after `i` that is not white space.
 function blanks(s: string, i: i32): i32 {
-  return __scan_set(s, i, NOT_SPACE);
+  __scan_set(s, i, NOT_SPACE)
 }
 
 // The end of the white space at `i`.
@@ -409,12 +409,12 @@ function gap(s: string, i: i32): i32 {
   if i + 1 < size && NOT_SPACE[s[i + 1] as i32] != 0u8 {
     return i + 1;
   }
-  return blanks(s, i);
+  blanks(s, i)
 }
 
 function starts(s: string, i: i32, word: string): bool {
   let end = i + word.len();
-  return end <= s.len() && slice_unchecked(s, i, end) == word;
+  end <= s.len() && slice_unchecked(s, i, end) == word
 }
 
 // Are the `size` bytes of `s` at `a` and at `c` the same? The two ranges
@@ -425,17 +425,17 @@ function twin(s: string, a: i32, c: i32, size: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Are the bytes `s[a:b]` and `s[c:d]` the same?
 function same(s: string, a: i32, b: i32, c: i32, d: i32): bool {
-  return b - a == d - c && twin(s, a, c, b - a);
+  b - a == d - c && twin(s, a, c, b - a)
 }
 
 // Is the text `word` the bytes `s[a:b]`?
 function reads(s: string, a: i32, b: i32, word: string): bool {
-  return b - a == word.len() && slice_unchecked(s, a, b) == word;
+  b - a == word.len() && slice_unchecked(s, a, b) == word
 }
 
 // Is `c` a character of XML?
@@ -443,7 +443,7 @@ function is_character(c: i32): bool {
   if c < 32 {
     return c == 9 || c == 10 || c == 13;
   }
-  return c <= 0xD7FF || c >= 0xE000 && c <= 0xFFFD || c >= 0x10000 && c <= 0x10FFFF;
+  c <= 0xD7FF || c >= 0xE000 && c <= 0xFFFD || c >= 0x10000 && c <= 0x10FFFF
 }
 
 // The offset of the first U+FFFE or U+FFFF of `s`, or -1. The scans of
@@ -456,7 +456,7 @@ function stray(s: string): i32 {
     }
     i = __memchr(s, 239, i + 1);
   }
-  return -1;
+  -1
 }
 ```
 
@@ -484,7 +484,7 @@ function within(ranges: [i32], c: i32): bool {
     }
     k += 2;
   }
-  return false;
+  false
 }
 
 // The length in bytes of the name character at `i`, which is above ASCII.
@@ -497,7 +497,7 @@ function wide(s: string, i: i32, first: bool): i32 {
   if within(STARTS, c) || !first && within(INNERS, c) {
     return size;
   }
-  return 0;
+  0
 }
 
 // The end of the run of name characters at `from`. A colon stops the run.
@@ -510,7 +510,7 @@ function name_rest(s: string, from: i32): i32 {
     }
     at = __scan_set(s, at + size, NAME_STOP);
   }
-  return at;
+  at
 }
 
 // The end of the name with no colon that starts at `i`. It is `i` when no
@@ -526,7 +526,7 @@ function name_end(s: string, i: i32): i32 {
   if at == i {
     return i;
   }
-  return name_rest(s, at);
+  name_rest(s, at)
 }
 
 // The end of the name at `i` when a colon is a character of a name as each
@@ -536,7 +536,7 @@ function plain_name(s: string, i: i32): i32 {
   while byte(s, at) == 58 {
     at = name_rest(s, at + 1);
   }
-  return at;
+  at
 }
 
 // The end of the qualified name at `i`, and the position of its colon or
@@ -554,7 +554,7 @@ function qualified(s: string, i: i32): (i32, i32) {
   if last == end + 1 || byte(s, last) == 58 {
     return (-1 - end, -1);
   }
-  return (last, end);
+  (last, end)
 }
 
 // The name at `i` as `qualified` gives it. Without namespaces, a colon is
@@ -564,7 +564,7 @@ function name_at(s: string, i: i32, spaces: bool): (i32, i32) {
   if spaces {
     return qualified(s, i);
   }
-  return (plain_name(s, i), -1);
+  (plain_name(s, i), -1)
 }
 
 // The end of the run from `from` of the ASCII characters of a name that
@@ -576,7 +576,7 @@ function name_run(s: string, from: i32): i32 {
   while at < size && NAME_STOP[s[at] as i32] == 0u8 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // The end of the run at `i` of the ASCII characters of a name, and the
@@ -594,7 +594,7 @@ function ascii_name(s: string, i: i32, spaces: bool): u64 {
   if !spaces || end + 1 >= size || s[end] != 58u8 || NAME_START[s[end + 1] as i32] == 0u8 {
     return pair(end, -1);
   }
-  return pair(name_run(s, end + 2), end);
+  pair(name_run(s, end + 2), end)
 }
 
 // The end of the name at `i` that can have no prefix: the target of a
@@ -603,7 +603,7 @@ function bare_name(s: string, i: i32, spaces: bool): i32 {
   if spaces {
     return name_end(s, i);
   }
-  return plain_name(s, i);
+  plain_name(s, i)
 }
 ```
 
@@ -622,7 +622,7 @@ function digit(b: i32, hex: bool): i32 {
   if hex && low >= 97 && low <= 102 {
     return low - 87;
   }
-  return -1;
+  -1
 }
 
 // The character reference whose number starts at `i`, after `&#`: the
@@ -643,7 +643,7 @@ function character(s: string, i: i32): (i32, i32) {
   if at == start || byte(s, at) != 59 || !is_character(c) {
     return (-1, 0);
   }
-  return (at + 1, c);
+  (at + 1, c)
 }
 
 // The text of the entity `s[a:b]` that each document has, or "".
@@ -666,7 +666,7 @@ function fixed(s: string, a: i32, b: i32): string {
   if size == 4 && reads(s, a, b, "quot") {
     return "\"";
   }
-  return "";
+  ""
 }
 
 // The index of the entity `s[a:b]` in the declarations of the document,
@@ -677,7 +677,7 @@ function declared(names: [string], s: string, a: i32, b: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The order of the bytes `s[a:b]` and the text `word`: below 0, 0, or
@@ -690,7 +690,7 @@ function order(s: string, a: i32, b: i32, word: string): i32 {
       return d;
     }
   }
-  return b - a - word.len();
+  b - a - word.len()
 }
 
 // The index of the HTML entity `s[a:b]` in the table of `std/markdown`,
@@ -710,7 +710,7 @@ function html_index(s: string, a: i32, b: i32): i32 {
       low = middle + 1;
     }
   }
-  return -1;
+  -1
 }
 
 // Add the UTF-8 bytes of the character `c` to the buffer `h`.
@@ -780,7 +780,7 @@ function push_reference(k: Known, s: string, at: i32, to: i32, h: usize, attribu
     return to;
   }
   push_named(k, s, at + 1, end, h, attribute);
-  return end + 1;
+  end + 1
 }
 
 // Add the text of the byte at `at` that `TEXT_CHANGE` or `VALUE_CHANGE`
@@ -796,7 +796,7 @@ function push_change(k: Known, s: string, at: i32, to: i32, h: usize, mode: i32)
     return at + 1;
   }
   buf_push_byte(h, if b == 38 { 38 } else if mode == VALUE { 32 } else { 10 });
-  return at + 1;
+  at + 1
 }
 
 // How `changed` reads a span: as the text of an element, as the value of
@@ -822,7 +822,7 @@ function changed(k: Known, s: string, from: i32, to: i32, mode: i32): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // The text of `s[from:to]` of a node or of an attribute with the flags
@@ -834,7 +834,7 @@ function span(k: Known, s: string, from: i32, to: i32, flags: i32, mode: i32): s
   if (flags & CHANGED) == 0 {
     return slice_unchecked(s, from, to).to_owned();
   }
-  return changed(k, s, from, to, mode);
+  changed(k, s, from, to, mode)
 }
 ```
 
@@ -1177,12 +1177,12 @@ function charged(own p: P, steps: i32): P {
   if work > p.budget {
     return P { ...p, work: work, fault: Some(TooMuchWork) };
   }
-  return P { ...p, work: work };
+  P { ...p, work: work }
 }
 
 // The index of the first byte of `s[a:b]` that `set` names, or `b`.
 function found(s: string, a: i32, b: i32, set: u8[]): i32 {
-  return a + __scan_set_bytes(s.as_bytes()[a:b], 0, set);
+  a + __scan_set_bytes(s.as_bytes()[a:b], 0, set)
 }
 
 // Fail for the name that `name_at` did not give at `i`: `end` is its
@@ -1192,7 +1192,7 @@ function name_failed(own p: P, end: i32, i: i32, fault: Fault): P {
   if end < 0 {
     return failed(p, -1 - end, BadColon);
   }
-  return failed(p, i, fault);
+  failed(p, i, fault)
 }
 
 // Accept the reference to the entity `s[a:b]`, which is not an entity that
@@ -1218,7 +1218,7 @@ function read_entity(s: string, own p: P, a: i32, b: i32): P {
   if grown > p.budget {
     return failed(p, a - 1, TooMuchText);
   }
-  return charged(P { ...p, at: b + 1, grown: grown }, p.names.len());
+  charged(P { ...p, at: b + 1, grown: grown }, p.names.len())
 }
 
 // Accept the reference at `i`, which is `&`. `at` is then after its `;`.
@@ -1238,7 +1238,7 @@ function read_reference(s: string, own p: P, i: i32): P {
   if fixed(s, i + 1, end) != "" {
     return P { ...p, at: end + 1 };
   }
-  return read_entity(s, p, i + 1, end);
+  read_entity(s, p, i + 1, end)
 }
 
 // The error of the byte `b` at `at` in text, or 0. The byte is one of
@@ -1247,7 +1247,7 @@ function text_error(s: string, at: i32, b: i32): Option[Fault] {
   if b == 13 || b == 93 && !starts(s, at, "]]>") {
     return None;
   }
-  return Some(if b == 93 { SectionEnd } else if b < 0 { NoEndTag } else { BadCharacter });
+  Some(if b == 93 { SectionEnd } else if b < 0 { NoEndTag } else { BadCharacter })
 }
 
 // Read on in text from `from`, where a byte of `TEXT_STOP` is. `at` is
@@ -1294,7 +1294,7 @@ function read_text(s: string, own p: P, i: i32): P {
   if NOT_SPACE[s[i] as i32] == 0u8 && blanks(s, i) >= end {
     flags |= BLANK;
   }
-  return P { ...p, nodes: p.nodes.append(pair(TEXT | flags, i)).append(pair(end, 0)), at: end };
+  P { ...p, nodes: p.nodes.append(pair(TEXT | flags, i)).append(pair(end, 0)), at: end }
 }
 
 // Where a text ends. `Closed` has the position of its end and the flags of
@@ -1332,7 +1332,7 @@ function read_comment(s: string, own p: P, i: i32): P {
   if byte(s, end + 2) != 62 {
     return failed(p, end, BadComment);
   }
-  return P { ...p, nodes: p.nodes.append(pair(COMMENT | flags, i + 4)).append(pair(end, 0)), at: end + 3 };
+  P { ...p, nodes: p.nodes.append(pair(COMMENT | flags, i + 4)).append(pair(end, 0)), at: end + 3 }
 }
 
 // Add the CDATA section that starts at `i` with `<![CDATA[`.
@@ -1343,12 +1343,12 @@ function read_section(s: string, own p: P, i: i32): P {
       return failed(p, at, fault);
     },
   };
-  return P { ...p, nodes: p.nodes.append(pair(CDATA | flags, i + 9)).append(pair(end, 0)), at: end + 3 };
+  P { ...p, nodes: p.nodes.append(pair(CDATA | flags, i + 9)).append(pair(end, 0)), at: end + 3 }
 }
 
 // Is `s[a:b]` the name `xml` in letters of the two cases?
 function is_xml(s: string, a: i32, b: i32): bool {
-  return b - a == 3 && (s[a] as i32 | 32) == 120 && (s[a + 1] as i32 | 32) == 109 && (s[a + 2] as i32 | 32) == 108;
+  b - a == 3 && (s[a] as i32 | 32) == 120 && (s[a + 1] as i32 | 32) == 109 && (s[a + 2] as i32 | 32) == 108
 }
 
 // Add the processing instruction that starts at `i` with `<?`.
@@ -1368,7 +1368,7 @@ function read_instruction(s: string, own p: P, i: i32): P {
       return failed(p, at, fault);
     },
   };
-  return P { ...p, nodes: p.nodes.append(pair(INSTRUCTION | flags, i + 2)).append(pair(end, data)).append(pair(close, 0)), at: close + 2 };
+  P { ...p, nodes: p.nodes.append(pair(INSTRUCTION | flags, i + 2)).append(pair(end, data)).append(pair(close, 0)), at: close + 2 }
 }
 ```
 
@@ -1394,7 +1394,7 @@ function quote_at(s: string, end: i32): i32 {
   if b != 34 && b != 39 {
     return -1 - q;
   }
-  return q;
+  q
 }
 
 // The error of the byte `b` in the value of an attribute. The byte is one
@@ -1403,7 +1403,7 @@ function value_error(b: i32): Fault {
   if b == 60 {
     return LessInValue;
   }
-  return if b < 0 { NoEnd } else { BadCharacter };
+  if b < 0 { NoEnd } else { BadCharacter }
 }
 
 // Read on in the value of an attribute from `from`, where a byte that
@@ -1440,7 +1440,7 @@ const DECLARED: i32 = 2;
 
 // Is the name `s[i:end]` with the colon `colon` a namespace declaration?
 function declares(s: string, i: i32, colon: i32, end: i32): bool {
-  return starts(s, i, "xmlns") && (end == i + 5 || colon == i + 5);
+  starts(s, i, "xmlns") && (end == i + 5 || colon == i + 5)
 }
 
 // Add the attribute `s[i:end]` with the colon `colon`, whose value ends
@@ -1460,7 +1460,7 @@ function plain_attribute(s: string, own p: P, i: i32, colon: i32, end: i32, stop
     noted |= DECLARED;
   }
   let local = if colon < 0 { i } else { colon + 1 };
-  return P { ...p, attrs: p.attrs.append(pair(i, end)).append(pair(end + 2, stop)).append(pair(space << 8, local)), at: stop + 1, noted: noted };
+  P { ...p, attrs: p.attrs.append(pair(i, end)).append(pair(end + 2, stop)).append(pair(space << 8, local)), at: stop + 1, noted: noted }
 }
 
 // Add the attribute whose name starts at `i`. `at` is then after its
@@ -1474,7 +1474,7 @@ function read_attribute(s: string, own p: P, i: i32): P {
       return plain_attribute(s, p, i, high(name), end, stop);
     }
   }
-  return wide_attribute(s, p, i);
+  wide_attribute(s, p, i)
 }
 
 // Add the attribute whose name starts at `i`, in each form that an
@@ -1502,7 +1502,7 @@ function wide_attribute(s: string, own p: P, i: i32): P {
   }
   let local = if colon < 0 { i } else { colon + 1 };
   let noted = p.noted | (if colon < 0 { 0 } else { PREFIXED }) | (if declares(s, i, colon, end) { DECLARED } else { 0 });
-  return P { ...p, attrs: p.attrs.append(pair(i, end)).append(pair(q + 1, stop)).append(pair(flags, local)), at: stop + 1, noted: noted };
+  P { ...p, attrs: p.attrs.append(pair(i, end)).append(pair(q + 1, stop)).append(pair(flags, local)), at: stop + 1, noted: noted }
 }
 
 // Add the attributes of the start tag whose name ends at `from`. `at` is
@@ -1547,7 +1547,7 @@ function long_key(s: string, a: i32, b: i32): i32 {
   for i in a..b {
     key = (key & 0x1FFFFFF) << 5 ^ key >> 20 ^ s[i] as i32;
   }
-  return LONG | key & 0x3FFFFFFF;
+  LONG | key & 0x3FFFFFFF
 }
 
 // A number for the prefix `s[a:b]`, which is not empty. Two prefixes of 3
@@ -1564,12 +1564,12 @@ function prefix_key(s: string, a: i32, b: i32): i32 {
   if size == 3 {
     return 0x3000000 | s[a] as i32 | s[a + 1] as i32 << 8 | s[a + 2] as i32 << 16;
   }
-  return long_key(s, a, b);
+  long_key(s, a, b)
 }
 
 // Is the record `r` of `binds` for the prefix `s[a:b]` with the key `key`?
 function binds_to(s: string, binds: [i32], r: i32, key: i32, a: i32, b: i32): bool {
-  return binds[r] == key && (key < LONG || same(s, binds[r + 1], binds[r + 2], a, b));
+  binds[r] == key && (key < LONG || same(s, binds[r + 1], binds[r + 2], a, b))
 }
 
 // The key of the prefix `xml`.
@@ -1585,7 +1585,7 @@ const NO_HINTS: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 // The place in the cache of the prefix with the key `key`.
 @inline
 function slot(key: i32): i32 {
-  return ((key ^ key >> 8 ^ key >> 16 ^ key >> 24) & HINTS) * 3;
+  ((key ^ key >> 8 ^ key >> 16 ^ key >> 24) & HINTS) * 3
 }
 
 // The namespace of the prefix `s[a:b]` when the cache has the prefix, or
@@ -1600,13 +1600,13 @@ function cached(s: string, p: P, a: i32, b: i32): i32 {
   if key >= LONG && !binds_to(s, p.binds, p.hints[at + 2], key, a, b) {
     return -1;
   }
-  return p.hints[at + 1];
+  p.hints[at + 1]
 }
 
 // The cache with the namespace `id` and the record `r` for the key `key`.
 function hinted(own hints: i32[], key: i32, id: i32, r: i32): i32[] {
   let at = slot(key);
-  return hints.with(at, key).with(at + 1, id).with(at + 2, r);
+  hints.with(at, key).with(at + 1, id).with(at + 2, r)
 }
 
 // The namespace of the prefix `s[a:b]`, in `mark`. The cache does not
@@ -1627,7 +1627,7 @@ function lookup(s: string, own p: P, a: i32, b: i32): P {
   if key == XML_KEY {
     return charged(P { ...p, mark: XML_ID, hints: hinted(p.hints, key, XML_ID, 0) }, size);
   }
-  return charged(failed(p, a, NoPrefix), size);
+  charged(failed(p, a, NoPrefix), size)
 }
 
 // The identifier of the namespace `uri`, in `mark`.
@@ -1638,7 +1638,7 @@ function interned(own p: P, uri: string): P {
     }
   }
   let id = p.uris.len();
-  return charged(P { ...p, uris: p.uris.append(uri), mark: id }, id);
+  charged(P { ...p, uris: p.uris.append(uri), mark: id }, id)
 }
 
 // Can a declaration give the prefix `s[from:to]` the namespace `uri`? The
@@ -1650,7 +1650,7 @@ function bindable(s: string, from: i32, to: i32, uri: string): bool {
   if reads(s, from, to, "xml") != (uri == XML_NAMESPACE) {
     return false;
   }
-  return from == to || uri != "";
+  from == to || uri != ""
 }
 
 // Add the namespace declaration of the attribute `k` to the scope.
@@ -1672,7 +1672,7 @@ function bind(s: string, own p: P, k: i32): P {
   let record = p.binds.len();
   let base = if from == end { id } else { p.base };
   let local = high(p.attrs[k + 2]);
-  return P { ...p, binds: p.binds.append(prefix_key(s, from, end)).append(from).append(end).append(id), scope: p.scope.append(record), attrs: p.attrs.with(k + 2, pair(XMLNS_ID << 8 | flags | DECLARES, local)), hints: NO_HINTS, base: base };
+  P { ...p, binds: p.binds.append(prefix_key(s, from, end)).append(from).append(end).append(id), scope: p.scope.append(record), attrs: p.attrs.with(k + 2, pair(XMLNS_ID << 8 | flags | DECLARES, local)), hints: NO_HINTS, base: base }
 }
 
 // Add the namespace declarations of the `count` attributes from `first`
@@ -1689,7 +1689,7 @@ function declarations(s: string, own p: P, first: i32, count: i32): P {
       }
     }
   }
-  return p;
+  p
 }
 
 // The order of the bytes `s[a:b]` and `s[c:d]`: below 0, 0, or above 0.
@@ -1701,7 +1701,7 @@ function compared(s: string, a: i32, b: i32, c: i32, d: i32): i32 {
       return difference;
     }
   }
-  return b - a - (d - c);
+  b - a - (d - c)
 }
 
 // The order of the names of the attributes `x` and `y`: their namespaces,
@@ -1711,7 +1711,7 @@ function ranked(s: string, attrs: [u64], x: i32, y: i32): i32 {
   if space != 0 {
     return space;
   }
-  return compared(s, high(attrs[x + 2]), high(attrs[x]), high(attrs[y + 2]), high(attrs[y]));
+  compared(s, high(attrs[x + 2]), high(attrs[x]), high(attrs[y + 2]), high(attrs[y]))
 }
 
 // An attribute that has the name of an attribute before it, or -1: a
@@ -1729,7 +1729,7 @@ function paired(s: string, attrs: [u64], first: i32, count: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // An attribute that has the name of a different attribute, or -1: a sort
@@ -1745,7 +1745,7 @@ function sorted(s: string, attrs: u64[], first: i32, count: i32): i32 {
       return order[n];
     }
   }
-  return -1;
+  -1
 }
 
 // The most attributes that `paired` compares.
@@ -1759,7 +1759,7 @@ function distinct(s: string, own p: P, first: i32, count: i32): P {
     let at = low(p.attrs[twin]);
     return failed(p, at, SameAttribute);
   }
-  return p;
+  p
 }
 
 // Give the `count` attributes from `first` their namespaces, and fail for
@@ -1786,7 +1786,7 @@ function attributed(s: string, own p: P, first: i32, count: i32): P {
   if count > 1 {
     return distinct(s, p, first, count);
   }
-  return p;
+  p
 }
 
 // Add the declarations of the start tag whose name is `s[i:...]` with the
@@ -1805,7 +1805,7 @@ function spaced(s: string, own p: P, i: i32, colon: i32, first: i32, count: i32)
   if id < 0 {
     return lookup(s, p, i, colon);
   }
-  return P { ...p, mark: id };
+  P { ...p, mark: id }
 }
 ```
 
@@ -1819,7 +1819,7 @@ The parser does not call itself for a child element. `stack` has two words for e
 // again, and the default namespace is `base` again.
 @noinline
 function unbound(own p: P, saved: i32, base: i32): P {
-  return P { ...p, scope: p.scope.truncate(saved), hints: NO_HINTS, base: base };
+  P { ...p, scope: p.scope.truncate(saved), hints: NO_HINTS, base: base }
 }
 
 // The number of words of `stack` for one open element.
@@ -1841,7 +1841,7 @@ function opened(s: string, own p: P, node: i32, close: i32, saved: i32, base: i3
   if saved != p.scope.len() {
     return unbound(P { ...p, at: close + 2 }, saved, base);
   }
-  return P { ...p, at: close + 2 };
+  P { ...p, at: close + 2 }
 }
 
 // The most attributes of one element.
@@ -1858,7 +1858,7 @@ function open_tag(s: string, own p: P, i: i32): P {
   if last <= i {
     return name_failed(p, last, i, BadTag);
   }
-  return tagged(s, p, i, colon, last);
+  tagged(s, p, i, colon, last)
 }
 
 // Add the element of the start tag whose name is `s[i:end]` with the colon
@@ -1892,7 +1892,7 @@ function tagged(s: string, own p: P, i: i32, colon: i32, end: i32): P {
   if p.fault.is_some() {
     return p;
   }
-  return opened(s, p, node, close, saved, base);
+  opened(s, p, node, close, saved, base)
 }
 
 // The error of an end tag at `at`, where a name or the `>` of the tag is
@@ -1903,7 +1903,7 @@ function close_error(s: string, at: i32): Fault {
   if b < 0 {
     return NoEnd;
   }
-  return if b < 128 && b != 58 && NAME_STOP[b] != 0u8 { BadTag } else { OtherName };
+  if b < 128 && b != 58 && NAME_STOP[b] != 0u8 { BadTag } else { OtherName }
 }
 
 // End the open element at the end tag whose name starts at `i`.
@@ -1929,7 +1929,7 @@ function close_tag(s: string, own p: P, i: i32): P {
   if saved != next.scope.len() {
     return unbound(next, saved, base);
   }
-  return next;
+  next
 }
 
 // Add the comment or the CDATA section at `i`, which starts with `<!`.
@@ -1941,7 +1941,7 @@ function read_bang(s: string, own p: P, i: i32): P {
   if starts(s, i, "<![CDATA[") {
     return read_section(s, p, i);
   }
-  return failed(p, i, BadMarkup);
+  failed(p, i, BadMarkup)
 }
 
 // Read one node or one end tag of the content of an element.
@@ -1960,7 +1960,7 @@ function step(s: string, own p: P): P {
   if next == 63 {
     return read_instruction(s, p, i);
   }
-  return open_tag(s, p, i + 1);
+  open_tag(s, p, i + 1)
 }
 ```
 
@@ -1982,7 +1982,7 @@ function literal(s: string, i: i32): (i32, i32) {
   if end < 0 {
     return (-1, i);
   }
-  return (q + 1, end);
+  (q + 1, end)
 }
 
 // An external identifier: the public identifier `s[from:to]`, the system
@@ -2015,7 +2015,7 @@ function external(s: string, i: i32): External {
   if c < 0 || found(s, c, d, CONTROL) < d {
     return External { ...none, at: -1 };
   }
-  return External { from: from, to: to, system_from: c, system_to: d, at: d + 1 };
+  External { from: from, to: to, system_from: c, system_to: d, at: d + 1 }
 }
 
 // Add the character reference of the value of an entity at `at` to `h`.
@@ -2027,7 +2027,7 @@ function replaced_character(s: string, at: i32, to: i32, h: usize): Option[(i32,
     return None;
   }
   push_character(h, c);
-  return Some((end, if c == 60 || c == 38 { MarkupForm } else { PlainForm }));
+  Some((end, if c == 60 || c == 38 { MarkupForm } else { PlainForm }))
 }
 
 // Add the text of the byte of `ENTITY_STOP` at `at` to `h`, in the value
@@ -2052,7 +2052,7 @@ function replaced(s: string, at: i32, to: i32, h: usize, spaces: bool): Option[(
     return None;
   }
   buf_push_range(h, s, at, end + 1);
-  return Some((end + 1, MarkupForm));
+  Some((end + 1, MarkupForm))
 }
 
 // The replacement text of the entity value `s[a:b]`, and its form.
@@ -2080,7 +2080,7 @@ function replacement(s: string, a: i32, b: i32, spaces: bool): Option[(string, F
   }
   let out = buf_take(h);
   buf_free(h);
-  return Some((out, form));
+  Some((out, form))
 }
 
 // Keep the entity `s[name:end]` with the text `text` and the form `form`.
@@ -2092,7 +2092,7 @@ function recorded(own p: P, s: string, name: i32, end: i32, percent: i32, text: 
     return charged(p, steps);
   }
   let key = slice_unchecked(s, name, end).to_owned();
-  return charged(P { ...p, names: p.names.append(key), values: p.values.append(text), forms: p.forms.append(form) }, steps);
+  charged(P { ...p, names: p.names.append(key), values: p.values.append(text), forms: p.forms.append(form) }, steps)
 }
 
 // Read the value of an entity declaration, which is the literal at `q`.
@@ -2104,7 +2104,7 @@ function entity_value(s: string, own p: P, q: i32, name: i32, end: i32, percent:
   let Some((text, form)) = replacement(s, q + 1, close, p.spaces) else {
     return failed(p, q, BadDoctype);
   };
-  return recorded(P { ...p, at: close + 1 }, s, name, end, percent, text, form);
+  recorded(P { ...p, at: close + 1 }, s, name, end, percent, text, form)
 }
 
 // Read the external identifier of an entity declaration after `end`, and
@@ -2123,7 +2123,7 @@ function entity_external(s: string, own p: P, end: i32, name: i32, percent: i32)
       return failed(p, data, BadDoctype);
     }
   }
-  return recorded(P { ...p, at: at }, s, name, end, percent, "", ExternalForm);
+  recorded(P { ...p, at: at }, s, name, end, percent, "", ExternalForm)
 }
 
 // The name of the entity declaration at `i`: its start, its end, and 1
@@ -2137,7 +2137,7 @@ function entity_name(s: string, i: i32, spaces: bool): (i32, i32, i32) {
   if at == i + 8 || percent && name == at + 1 || end == name || blanks(s, end) == end {
     return (-1, 0, 0);
   }
-  return (name, end, if percent { 1 } else { 0 });
+  (name, end, if percent { 1 } else { 0 })
 }
 
 // Read the entity declaration at `i`, which starts with `<!ENTITY`.
@@ -2156,7 +2156,7 @@ function entity_declaration(s: string, own p: P, i: i32): P {
   if byte(s, close) != 62 {
     return failed(p, close, BadDoctype);
   }
-  return P { ...p, at: close + 1 };
+  P { ...p, at: close + 1 }
 }
 
 // Go to the end of the declaration at `i`, which the module does not
@@ -2194,7 +2194,7 @@ function subset_part(s: string, own p: P, i: i32): P {
   if starts(s, i, "<!ELEMENT") || starts(s, i, "<!ATTLIST") || starts(s, i, "<!NOTATION") {
     return skipped(s, p, i);
   }
-  return failed(p, i, if byte(s, i) < 0 { NoEnd } else { BadDoctype });
+  failed(p, i, if byte(s, i) < 0 { NoEnd } else { BadDoctype })
 }
 
 // Read the reference to a parameter entity at `i` in the internal subset.
@@ -2203,7 +2203,7 @@ function parameter(s: string, own p: P, i: i32): P {
   if end == i + 1 || byte(s, end) != 59 {
     return failed(p, i, BadDoctype);
   }
-  return P { ...p, at: end + 1, partial: true };
+  P { ...p, at: end + 1, partial: true }
 }
 
 // Read the internal subset from `i`. `at` is then after its `]`.
@@ -2217,7 +2217,7 @@ function subset(s: string, own p: P, i: i32): P {
     }
     p = if b == 37 { parameter(s, p, at) } else { subset_part(s, p, at) };
   }
-  return p;
+  p
 }
 
 // Add the document type declaration that starts at `i` with `<!DOCTYPE`.
@@ -2243,7 +2243,7 @@ function read_doctype(s: string, own p: P, i: i32): P {
   if byte(s, at) != 62 {
     return failed(p, at, BadDoctype);
   }
-  return P { ...p, at: at + 1 };
+  P { ...p, at: at + 1 }
 }
 ```
 
@@ -2260,7 +2260,7 @@ function digits(s: string, a: i32, b: i32): bool {
       return false;
     }
   }
-  return b > a;
+  b > a
 }
 
 // Are the bytes `s[a:b]` the name of an encoding?
@@ -2273,7 +2273,7 @@ function encoding_name(s: string, a: i32, b: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Is `s[a:b]` a correct value of the pseudo-attribute `name` of an XML
@@ -2285,7 +2285,7 @@ function pseudo_value(s: string, a: i32, b: i32, name: string): bool {
   if name == "standalone" {
     return reads(s, a, b, "yes") || reads(s, a, b, "no");
   }
-  return encoding_name(s, a, b);
+  encoding_name(s, a, b)
 }
 
 // The position after the pseudo-attribute `name` at `i` of an XML
@@ -2303,7 +2303,7 @@ function pseudo(s: string, i: i32, name: string): i32 {
   if end < 0 || !pseudo_value(s, q + 1, end, name) {
     return -1;
   }
-  return end + 1;
+  end + 1
 }
 
 // Read the XML declaration at `i`, which starts with `<?xml` and white
@@ -2319,7 +2319,7 @@ function xml_declaration(s: string, own p: P, i: i32): P {
   if at < 0 || !starts(s, at, "?>") {
     return failed(p, i, BadDeclaration);
   }
-  return P { ...p, at: at + 2 };
+  P { ...p, at: at + 2 }
 }
 
 // Read the byte order mark and the XML declaration.
@@ -2328,7 +2328,7 @@ function prolog(s: string, own p: P): P {
   if starts(s, i, "<?xml") && NOT_SPACE[byte(s, i + 5).max(0)] == 0u8 {
     return xml_declaration(s, p, i);
   }
-  return P { ...p, at: i };
+  P { ...p, at: i }
 }
 
 // Read the comments, the processing instructions and the white space at
@@ -2349,7 +2349,7 @@ function misc(s: string, own p: P, doctype: bool): P {
       return P { ...p, at: at };
     }
   }
-  return p;
+  p
 }
 
 // The error of a document whose element does not start at `at`.
@@ -2357,7 +2357,7 @@ function no_element(s: string, at: i32): Fault {
   if at >= s.len() {
     return NoRoot;
   }
-  return if s[at] == 60u8 { BadMarkup } else { Outside };
+  if s[at] == 60u8 { BadMarkup } else { Outside }
 }
 
 // Read the document.
@@ -2382,7 +2382,7 @@ function document(s: string, own p: P): P {
   if end < s.len() {
     return failed(p, end, Outside);
   }
-  return P { ...p, nodes: p.nodes.with(1, pair(0, p.nodes.len())) };
+  P { ...p, nodes: p.nodes.with(1, pair(0, p.nodes.len())) }
 }
 ```
 
@@ -2404,7 +2404,7 @@ pub struct Options { depth: i32, namespaces: bool, html_entities: bool }
 
 // The options of `parse`.
 pub function options(): Options {
-  return Options { depth: DEPTH, namespaces: true, html_entities: false };
+  Options { depth: DEPTH, namespaces: true, html_entities: false }
 }
 
 // A parsed document. A node of the document is a number, and the methods
@@ -2431,7 +2431,7 @@ pub struct Attribute { name: string, namespace: string, local: string, value: st
 // The state of a parse before its first byte.
 function start(s: string, o: Options): P {
   let budget = 16i64 * (s.len() as i64) + 65536i64;
-  return P {
+  P {
     nodes: [pair(DOCUMENT, 0), pair(0, 0)],
     attrs: [],
     stack: [],
@@ -2455,12 +2455,12 @@ function start(s: string, o: Options): P {
     spaces: o.namespaces,
     partial: false,
     noted: 0,
-  };
+  }
 }
 
 // The document of the XML text `text`.
 pub function parse(text: string): Result[Document, XmlError] {
-  return parse_with(text, options());
+  parse_with(text, options())
 }
 
 // The document of the XML text `text`, with the options `o`.
@@ -2474,7 +2474,7 @@ pub function parse_with(text: string, o: Options): Result[Document, XmlError] {
     return Err(problem(text, bad, BadCharacter));
   }
   let known = Known { names: p.names, values: p.values, forms: p.forms, html: p.html };
-  return Ok(Document { text: text, nodes: p.nodes, attrs: p.attrs, uris: p.uris, known: known, element: p.top, spaces: p.spaces });
+  Ok(Document { text: text, nodes: p.nodes, attrs: p.attrs, uris: p.uris, known: known, element: p.top, spaces: p.spaces })
 }
 ```
 
@@ -2489,7 +2489,7 @@ function (d: Document) word(n: i32, k: i32): u64 {
   if n < 0 || k >= d.nodes.len() - n {
     return 0u64;
   }
-  return d.nodes[n + k];
+  d.nodes[n + k]
 }
 
 // The kind and the flags of the node `n`, with the number of its
@@ -2500,23 +2500,23 @@ function (d: Document) head(n: i32): i32 {
   if n < 0 || SIZES[w & KIND] > d.nodes.len() - n {
     return TEXT;
   }
-  return w;
+  w
 }
 
 // The start of the name or of the text of the node `n`.
 function (d: Document) from(n: i32): i32 {
-  return high(d.word(n, 0));
+  high(d.word(n, 0))
 }
 
 // The end of the name or of the text of the node `n`.
 function (d: Document) to(n: i32): i32 {
-  return low(d.word(n, 1));
+  low(d.word(n, 1))
 }
 
 // The node after the last node below the node `n`, which is an element
 // or the node of the whole document.
 function (d: Document) after(n: i32): i32 {
-  return high(d.word(n, 1)).min(d.nodes.len());
+  high(d.word(n, 1)).min(d.nodes.len())
 }
 
 // The word `k` of the attribute at `a`, or 0 outside the tape.
@@ -2524,18 +2524,18 @@ function (d: Document) part(a: i32, k: i32): u64 {
   if a < 0 || k >= d.attrs.len() - a {
     return 0u64;
   }
-  return d.attrs[a + k];
+  d.attrs[a + k]
 }
 
 // The bytes `d.text[from:to]` as they are, or "" for offsets outside the
 // text.
 function (d: Document) raw(from: i32, to: i32): string {
-  return span(d.known, d.text, from, to, 0, RAW);
+  span(d.known, d.text, from, to, 0, RAW)
 }
 
 // Is `word` the bytes `d.text[from:to]`?
 function (d: Document) spells(from: i32, to: i32, word: string): bool {
-  return from >= 0 && to >= from && to <= d.text.len() && reads(d.text, from, to, word);
+  from >= 0 && to >= from && to <= d.text.len() && reads(d.text, from, to, word)
 }
 
 // The start of the part after the colon of the name `d.text[from:to]`, or
@@ -2545,7 +2545,7 @@ function (d: Document) local_from(from: i32, to: i32): i32 {
   if !d.spaces || from < 0 || to < from || to > d.text.len() {
     return from;
   }
-  return from + 1 + __memchr_bytes(d.text.as_bytes()[from:to], 58, 0);
+  from + 1 + __memchr_bytes(d.text.as_bytes()[from:to], 58, 0)
 }
 
 // The namespace with the identifier `id`.
@@ -2553,17 +2553,17 @@ function (d: Document) uri(id: i32): string {
   if id <= 0 || id >= d.uris.len() {
     return "";
   }
-  return d.uris[id];
+  d.uris[id]
 }
 
 // The node of the whole document.
 pub function (d: Document) top(): i32 {
-  return 0;
+  0
 }
 
 // The element of the document.
 pub function (d: Document) root(): i32 {
-  return d.element;
+  d.element
 }
 
 pub function (d: Document) kind(n: i32): Kind {
@@ -2583,19 +2583,19 @@ pub function (d: Document) kind(n: i32): Kind {
   if k == INSTRUCTION {
     return Instruction;
   }
-  return if k == DOCTYPE { Doctype } else { Top };
+  if k == DOCTYPE { Doctype } else { Top }
 }
 
 // Does the node `n` have a name: is it an element, a processing
 // instruction, or a document type declaration?
 function (d: Document) has_name(n: i32): bool {
   let k = d.head(n) & KIND;
-  return k == ELEMENT || k == INSTRUCTION || k == DOCTYPE;
+  k == ELEMENT || k == INSTRUCTION || k == DOCTYPE
 }
 
 // Is the node `n` an element?
 pub function (d: Document) is_element(n: i32): bool {
-  return (d.head(n) & KIND) == ELEMENT;
+  (d.head(n) & KIND) == ELEMENT
 }
 
 // The name of an element with its prefix, the target of a processing
@@ -2605,7 +2605,7 @@ pub function (d: Document) name(n: i32): string {
   if !d.has_name(n) {
     return "";
   }
-  return d.raw(d.from(n), d.to(n));
+  d.raw(d.from(n), d.to(n))
 }
 
 // The name of an element without its prefix. For a different node, the
@@ -2614,7 +2614,7 @@ pub function (d: Document) local(n: i32): string {
   if !d.is_element(n) {
     return d.name(n);
   }
-  return d.raw(d.local_from(d.from(n), d.to(n)), d.to(n));
+  d.raw(d.local_from(d.from(n), d.to(n)), d.to(n))
 }
 
 // The prefix of the name of an element, or "".
@@ -2623,7 +2623,7 @@ pub function (d: Document) prefix(n: i32): string {
   if !d.is_element(n) || local <= d.from(n) {
     return "";
   }
-  return d.raw(d.from(n), local - 1);
+  d.raw(d.from(n), local - 1)
 }
 
 // The namespace of an element, or "" for an element with no namespace.
@@ -2631,24 +2631,24 @@ pub function (d: Document) namespace(n: i32): string {
   if !d.is_element(n) {
     return "";
   }
-  return d.uri(high(d.word(n, 2)));
+  d.uri(high(d.word(n, 2)))
 }
 
 // Is the node `n` an element with the name `name`? The name has the
 // prefix of the element.
 pub function (d: Document) named(n: i32, name: string): bool {
-  return d.is_element(n) && d.spells(d.from(n), d.to(n), name);
+  d.is_element(n) && d.spells(d.from(n), d.to(n), name)
 }
 
 // Is the node `n` an element with the local name `local` in the namespace
 // `namespace`?
 pub function (d: Document) named_in(n: i32, namespace: string, local: string): bool {
-  return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local) && d.uri(high(d.word(n, 2))) == namespace;
+  d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local) && d.uri(high(d.word(n, 2))) == namespace
 }
 
 // Does the element `n` have the local name `local`, in each namespace?
 pub function (d: Document) has_local(n: i32, local: string): bool {
-  return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local);
+  d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local)
 }
 
 // The first child of the node `n`.
@@ -2658,7 +2658,7 @@ pub function (d: Document) first(n: i32): Option[i32] {
   if k != ELEMENT && k != DOCUMENT || child >= d.after(n) {
     return None;
   }
-  return Some(child);
+  Some(child)
 }
 
 // The node after the node `n` and the nodes below it.
@@ -2667,7 +2667,7 @@ function (d: Document) past(n: i32): i32 {
   if k == ELEMENT {
     return d.after(n).max(n + SIZES[k]);
   }
-  return n + SIZES[k];
+  n + SIZES[k]
 }
 
 // The node after the child `child` of the node `parent`.
@@ -2677,7 +2677,7 @@ pub function (d: Document) next(parent: i32, child: i32): Option[i32] {
     return None;
   }
   let after = d.past(child);
-  return if after < end { Some(after) } else { None };
+  if after < end { Some(after) } else { None }
 }
 
 // The children of the node `n`.
@@ -2744,12 +2744,12 @@ pub function (d: Document) attribute_count(n: i32): i32 {
   if (w & KIND) != ELEMENT {
     return 0;
   }
-  return w >> 8;
+  w >> 8
 }
 
 // The value of the attribute at `a`.
 function (d: Document) value_at(a: i32): string {
-  return span(d.known, d.text, low(d.part(a, 1)), high(d.part(a, 1)), low(d.part(a, 2)), VALUE);
+  span(d.known, d.text, low(d.part(a, 1)), high(d.part(a, 1)), low(d.part(a, 2)), VALUE)
 }
 
 // The value of the attribute `name` of the element `n`. The name has the
@@ -2762,7 +2762,7 @@ pub function (d: Document) attribute(n: i32, name: string): Option[string] {
       return Some(d.value_at(a));
     }
   }
-  return None;
+  None
 }
 
 // The value of the attribute of the element `n` with the local name
@@ -2776,7 +2776,7 @@ pub function (d: Document) attribute_in(n: i32, namespace: string, local: string
       return Some(d.value_at(a));
     }
   }
-  return None;
+  None
 }
 
 // The attributes of the element `n` in the order of the document. A
@@ -2790,7 +2790,7 @@ pub function (d: Document) attributes(n: i32): Attribute[] {
     let end = high(d.part(a, 0));
     out = out.append(Attribute { name: d.raw(low(d.part(a, 0)), end), namespace: d.uri(low(d.part(a, 2)) >> 8), local: d.raw(high(d.part(a, 2)), end), value: d.value_at(a) });
   }
-  return out;
+  out
 }
 
 // The text of a text node, of a CDATA section or of a comment, or the
@@ -2807,7 +2807,7 @@ pub function (d: Document) value(n: i32): string {
   if k == INSTRUCTION {
     return span(d.known, d.text, high(d.word(n, 1)), low(d.word(n, 2)), w, RAW);
   }
-  return "";
+  ""
 }
 
 // The text of the node `n`: for an element, the text nodes and the CDATA
@@ -2829,19 +2829,19 @@ pub function (d: Document) text(n: i32): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // Is the node `n` a text node that has only white space?
 pub function (d: Document) is_blank(n: i32): bool {
   let w = d.head(n);
-  return (w & KIND) == TEXT && (w & BLANK) != 0;
+  (w & KIND) == TEXT && (w & BLANK) != 0
 }
 
 // The offset in the text of the document of the name of the node `n`, or
 // of its text when it has no name.
 pub function (d: Document) offset(n: i32): i32 {
-  return d.from(n);
+  d.from(n)
 }
 
 // The document type declaration of the document.
@@ -2864,7 +2864,7 @@ pub function (d: Document) public_id(n: i32): Option[string] {
   if (d.head(n) & KIND) != DOCTYPE || low(w) < 0 {
     return None;
   }
-  return Some(d.raw(low(w), high(w)));
+  Some(d.raw(low(w), high(w)))
 }
 
 // The system identifier of the document type declaration `n`.
@@ -2873,7 +2873,7 @@ pub function (d: Document) system_id(n: i32): Option[string] {
   if (d.head(n) & KIND) != DOCTYPE || low(w) < 0 {
     return None;
   }
-  return Some(d.raw(low(w), high(w)));
+  Some(d.raw(low(w), high(w)))
 }
 ```
 
@@ -2893,7 +2893,7 @@ function leads(b: [u8], at: i32, word: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The name of the encoding that the XML declaration of `head` gives, as
@@ -2915,11 +2915,11 @@ function declared_encoding(head: string): string {
     return "";
   }
   let name = encoding.label(slice_unchecked(head, q + 1, end).to_owned());
-  return if name == "" { "?" } else { name };
+  if name == "" { "?" } else { name }
 }
 
 function is_utf16(name: string): bool {
-  return name == "UTF-16LE" || name == "UTF-16BE";
+  name == "UTF-16LE" || name == "UTF-16BE"
 }
 
 // The name of the encoding of the bytes of a document that are not
@@ -2933,7 +2933,7 @@ function narrow_encoding(b: [u8]): string {
   if is_utf16(name) || leads(b, 0, [0xEFu8, 0xBBu8, 0xBFu8]) && name != "" && name != "UTF-8" {
     return "?";
   }
-  return if name == "" { "UTF-8" } else { name };
+  if name == "" { "UTF-8" } else { name }
 }
 
 // The name of the encoding of the bytes of a document: from a byte order
@@ -2945,7 +2945,7 @@ function encoding_of(b: [u8]): string {
   if leads(b, 0, [0xFFu8, 0xFEu8]) || leads(b, 0, [0x3Cu8, 0u8, 0x3Fu8, 0u8]) {
     return "UTF-16LE";
   }
-  return narrow_encoding(b);
+  narrow_encoding(b)
 }
 
 // The document of the text `text`, which a decoder made from the bytes of
@@ -2955,12 +2955,12 @@ function parse_decoded(text: string, name: string, o: Options): Result[Document,
   if is_utf16(name) && given != "" && !is_utf16(given) {
     return Err(problem(text, 0, OtherEncoding));
   }
-  return parse_with(text, o);
+  parse_with(text, o)
 }
 
 // The document of the bytes of an XML file.
 pub function parse_bytes(bytes: [u8]): Result[Document, XmlError] {
-  return parse_bytes_with(bytes, options());
+  parse_bytes_with(bytes, options())
 }
 
 // The document of the bytes of an XML file, with the options `o`.

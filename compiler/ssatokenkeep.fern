@@ -17,7 +17,7 @@ import "./ssa";
 struct Site { p: i32, fast: i32, slow: i32, m: i32, tok: i32, box: i32, b: i32, k: i32, shape: string, tested: bool }
 
 function no_site(): Site {
-  return Site { p: -1, fast: -1, slow: -1, m: -1, tok: -1, box: -1, b: -1, k: -1, shape: "", tested: false };
+  Site { p: -1, fast: -1, slow: -1, m: -1, tok: -1, box: -1, b: -1, k: -1, shape: "", tested: false }
 }
 
 pub function keeps(f: ssa.SFunc): ssa.SFunc {
@@ -32,11 +32,11 @@ pub function keeps(f: ssa.SFunc): ssa.SFunc {
     }
     g = kept(g, site);
   }
-  return with_loads(g);
+  with_loads(g)
 }
 
 function with_loads(g: ssa.SFunc): ssa.SFunc {
-  return ssa.prune_dead(shared_loads(g));
+  ssa.prune_dead(shared_loads(g))
 }
 
 function has_reuse(f: ssa.SFunc): bool {
@@ -47,11 +47,11 @@ function has_reuse(f: ssa.SFunc): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function unsplit(ins: ssa.SInst): bool {
-  return ssa.reuse_alloc_call(ins) && ins.imm == 0;
+  ssa.reuse_alloc_call(ins) && ins.imm == 0
 }
 
 function find_site(f: ssa.SFunc): Site {
@@ -69,7 +69,7 @@ function find_site(f: ssa.SFunc): Site {
       }
     }
   }
-  return no_site();
+  no_site()
 }
 
 // The site of the reuse allocation at index k of the block at bi, when its
@@ -80,7 +80,7 @@ function token_site(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], b
   if site.m < 0 {
     return site;
   }
-  return Site { ...site, b: bi, k: k };
+  Site { ...site, b: bi, k: k }
 }
 
 // The site of the token tok with no reuse allocation: b and k are -1.
@@ -101,11 +101,11 @@ function token_of(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], tok
       }
     }
   }
-  return no_site();
+  no_site()
 }
 
 function is_zero(defs: ssa.SInst[], v: i32): bool {
-  return v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0;
+  v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0
 }
 
 // The position of the block that tests the uniqueness of box and branches to
@@ -126,19 +126,19 @@ function test_block(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], fast: i32, slow:
   if tests_unique(defs[term.cond], box) {
     return p;
   }
-  return -1;
+  -1
 }
 
 function tests_unique(c: ssa.SInst, box: i32): bool {
-  return c.kind_tag == ssa.CALL && c.str == "__fern_rc_is_unique" && c.args.len() == 1 && c.args[0] == box;
+  c.kind_tag == ssa.CALL && c.str == "__fern_rc_is_unique" && c.args.len() == 1 && c.args[0] == box
 }
 
 function arms(f: ssa.SFunc, fast: i32, slow: i32, meet: i32): bool {
-  return fast >= 0 && slow >= 0 && fast != slow && arm(f.blocks[fast], meet) && arm(f.blocks[slow], meet);
+  fast >= 0 && slow >= 0 && fast != slow && arm(f.blocks[fast], meet) && arm(f.blocks[slow], meet)
 }
 
 function arm(b: ssa.SBlock, meet: i32): bool {
-  return b.preds.len() == 1 && b.term.kind_tag == ssa.BrTerm && b.term.target == meet;
+  b.preds.len() == 1 && b.term.kind_tag == ssa.BrTerm && b.term.target == meet
 }
 
 // The site with the shape that its allocation builds, when the size is a
@@ -157,7 +157,7 @@ function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], site:
   if !out.tested && !keeps_word(f, at, out, defs, def_at, b) {
     return no_site();
   }
-  return out;
+  out
 }
 
 // Whether a store of a word of the box is redundant. A token of an untested
@@ -169,7 +169,7 @@ function keeps_word(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The shape that b stores to the header of the result of the instruction
@@ -182,7 +182,7 @@ function built_shape(b: ssa.SBlock, defs: ssa.SInst[], k: i32): string {
       return defs[ins.args[1]].str;
     }
   }
-  return "";
+  ""
 }
 
 // Whether a store to the box can run before the test with the same box, or
@@ -202,7 +202,7 @@ function stores_to(f: ssa.SFunc, at: i32[], site: Site): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function marked(a: bool[], b: bool[]): bool[] {
@@ -212,7 +212,7 @@ function marked(a: bool[], b: bool[]): bool[] {
       out = out.with(i, true);
     }
   }
-  return out;
+  out
 }
 
 // The blocks that a walk from the block at start reaches, start included.
@@ -233,11 +233,11 @@ function walked(f: ssa.SFunc, at: i32[], start: i32, stop: i32, down: bool): boo
       work = work.append(ssa.position_of(at, id));
     }
   }
-  return seen;
+  seen
 }
 
 function neighbours(b: ssa.SBlock, down: bool): i32[] {
-  return if down { ssa.successors(b.term) } else { b.preds };
+  if down { ssa.successors(b.term) } else { b.preds }
 }
 
 // Whether a block above p proved that box has `shape`: the block ends in a
@@ -268,7 +268,7 @@ function proves_shape(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32, box: i
     }
     cur = up;
   }
-  return false;
+  false
 }
 
 function compared_shape(defs: ssa.SInst[], c: ssa.SInst, box: i32): string {
@@ -280,7 +280,7 @@ function compared_shape(defs: ssa.SInst[], c: ssa.SInst, box: i32): string {
   if word.kind_tag == ssa.LD_AT && word.args.len() == 1 && word.args[0] == box && word.imm == ssa.tag_offset() && shape.kind_tag == ssa.SHAPE_ADDR {
     return shape.str;
   }
-  return "";
+  ""
 }
 
 // Whether the side `taken` of a branch on c is the side where box is not the
@@ -300,7 +300,7 @@ function excludes_pair(defs: ssa.SInst[], c: ssa.SInst, box: i32, shape: string,
   if lit.kind_tag != ssa.AGG_LIT || lit.imm != ssa.PAIRED_BOX {
     return false;
   }
-  return pairs_with(lit.str, shape);
+  pairs_with(lit.str, shape)
 }
 
 // Whether the static box with the key `key` is of the enum of `shape` and of
@@ -324,7 +324,7 @@ function pairs_with(key: string, shape: string): bool {
       return false;
     }
   }
-  return key != shape + "|";
+  key != shape + "|"
 }
 
 function stores_at(b: ssa.SBlock, base: i32, offset: i32): i32 {
@@ -334,7 +334,7 @@ function stores_at(b: ssa.SBlock, base: i32, offset: i32): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // Whether the store writes the word that the box has at the same offset: a
@@ -351,11 +351,11 @@ function word_of_box(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def
       return false;
     }
   }
-  return true;
+  true
 }
 
 function loads_word(site: Site, st: ssa.SInst, v: ssa.SInst): bool {
-  return v.kind_tag == ssa.LD_AT && v.args.len() == 1 && v.args[0] == site.box && v.imm == st.imm && v.str == st.str;
+  v.kind_tag == ssa.LD_AT && v.args.len() == 1 && v.args[0] == site.box && v.imm == st.imm && v.str == st.str
 }
 
 // Whether the block at pos is an arm of the test, or is the test block or
@@ -377,7 +377,7 @@ function before_meet(f: ssa.SFunc, at: i32[], site: Site, pos: i32): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 // The position of the block that defines each value, -1 for none.
@@ -390,7 +390,7 @@ function def_blocks(f: ssa.SFunc): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Whether the box and its shape make the store at index k of b redundant.
@@ -404,7 +404,7 @@ function redundant(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_a
   if ins.imm == ssa.tag_offset() && v.kind_tag == ssa.SHAPE_ADDR && v.str == site.shape {
     return true;
   }
-  return word_of_box(f, at, site, defs, def_at, ins, v);
+  word_of_box(f, at, site, defs, def_at, ins, v)
 }
 
 // The values and blocks that the split of a site adds. zero and null are the
@@ -415,7 +415,7 @@ struct Names { zero: i32, null: i32, made: i32, size: i32, shape: i32, word: i32
 function names(f: ssa.SFunc): Names {
   let v = f.nvals;
   let id = ssa.next_block_id(f);
-  return Names { zero: v, null: v + 1, made: v + 2, size: v + 3, shape: v + 4, word: v + 5, want: v + 6, same: v + 7, alloc: id, join: id + 1, check: id + 2 };
+  Names { zero: v, null: v + 1, made: v + 2, size: v + 3, shape: v + 4, word: v + 5, want: v + 6, same: v + 7, alloc: id, join: id + 1, check: id + 2 }
 }
 
 // The block of the site ends in a null test of the token. A token of an
@@ -442,22 +442,22 @@ function kept(f: ssa.SFunc, site: Site): ssa.SFunc {
       blocks = blocks.append(entered_from(f.blocks[bi], b.id, n.join));
     }
   }
-  return ssa.SFunc { ...f, nvals: f.nvals + 8, blocks: blocks };
+  ssa.SFunc { ...f, nvals: f.nvals + 8, blocks: blocks }
 }
 
 function alloc_preds(site: Site, head: i32, n: Names): i32[] {
   if site.tested {
     return [head];
   }
-  return [head, n.check];
+  [head, n.check]
 }
 
 function shape_test(site: Site, n: Names): ssa.SInst[] {
-  return [
+  [
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: n.word, args: [site.tok], imm: ssa.tag_offset(), str: "u32", counted: false },
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.want, args: [], imm: 0, str: site.shape, counted: false },
     ssa.binary_inst(n.same, [n.word, n.want], 64, ir.K_EQ),
-  ];
+  ]
 }
 
 struct Parts { head: ssa.SInst[], alloc: ssa.SInst[], rest: ssa.SInst[] }
@@ -490,7 +490,7 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
       rest = rest.append(b.insts[k]);
     }
   }
-  return Parts { head: head, alloc: alloc, rest: rest };
+  Parts { head: head, alloc: alloc, rest: rest }
 }
 
 // The store with the fresh box as its base. The store of the shape takes the
@@ -499,7 +499,7 @@ function on_fresh(st: ssa.SInst, n: Names): ssa.SInst {
   if st.imm == ssa.tag_offset() {
     return ssa.SInst { ...st, args: [n.made, n.shape] };
   }
-  return ssa.SInst { ...st, args: [n.made, st.args[1]] };
+  ssa.SInst { ...st, args: [n.made, st.args[1]] }
 }
 
 // The block with each edge from the block old as an edge from the block now.
@@ -511,7 +511,7 @@ function entered_from(b: ssa.SBlock, old: i32, now: i32): ssa.SBlock {
   for p in b.preds {
     preds = preds.append(if p == old { now } else { p });
   }
-  return ssa.SBlock { ...b, preds: preds };
+  ssa.SBlock { ...b, preds: preds }
 }
 
 // A block above a uniqueness test loads a word of the box, and only the
@@ -527,7 +527,7 @@ function shared_loads(f: ssa.SFunc): ssa.SFunc {
     }
     g = moved(g, move);
   }
-  return g;
+  g
 }
 
 // arms are the positions of the shared arms that get a copy of the load.
@@ -537,7 +537,7 @@ function shared_loads(f: ssa.SFunc): ssa.SFunc {
 struct Move { load: i32, arms: i32[], meets: i32[], toks: i32[] }
 
 function no_move(): Move {
-  return Move { load: -1, arms: [], meets: [], toks: [] };
+  Move { load: -1, arms: [], meets: [], toks: [] }
 }
 
 function find_move(f: ssa.SFunc): Move {
@@ -565,7 +565,7 @@ function find_move(f: ssa.SFunc): Move {
       return move;
     }
   }
-  return no_move();
+  no_move()
 }
 
 // Whether the move has an arm, the load is not in one of its arms, and no
@@ -574,7 +574,7 @@ function movable(f: ssa.SFunc, at: i32[], def_at: i32[], move: Move, bi: i32, bo
   if move.load < 0 || move.arms.len() == 0 || util.index_of_i32(move.arms, bi) >= 0 {
     return false;
   }
-  return !stored_before(f, at, def_at, move, box);
+  !stored_before(f, at, def_at, move, box)
 }
 
 // For each value, whether a uniqueness test reads it.
@@ -587,7 +587,7 @@ function unique_tested(f: ssa.SFunc): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The move of the load, when each use of it is on a shared side of its box.
@@ -608,7 +608,7 @@ function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], lo
       return move;
     }
   }
-  return move;
+  move
 }
 
 // The uses of the loads, in block order. Use e is in the block at blocks[e]
@@ -639,11 +639,11 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
       }
     }
   }
-  return out;
+  out
 }
 
 function with_load_use(own u: LoadUses, c: i32, bi: i32, k: i32): LoadUses {
-  return LoadUses { loads: u.loads.append(c), blocks: u.blocks.append(bi), insts: u.insts.append(k) };
+  LoadUses { loads: u.loads.append(c), blocks: u.blocks.append(bi), insts: u.insts.append(k) }
 }
 
 // The move with the use ins of the block at bi. The use is in a shared arm
@@ -663,7 +663,7 @@ function with_use(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], mov
       }
     }
   }
-  return no_move();
+  no_move()
 }
 
 // Whether the block at bi is the false arm of a uniqueness test of box.
@@ -677,7 +677,7 @@ function shared_arm(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], bi: i32, box: i3
     return false;
   }
   let term = f.blocks[p].term;
-  return term.kind_tag == ssa.BrIfTerm && term.f == b.id && term.t != b.id && tests_unique(defs[term.cond], box);
+  term.kind_tag == ssa.BrIfTerm && term.f == b.id && term.t != b.id && tests_unique(defs[term.cond], box)
 }
 
 function with_arm(move: Move, arm: i32, meet: i32, tok: i32): Move {
@@ -688,7 +688,7 @@ function with_arm(move: Move, arm: i32, meet: i32, tok: i32): Move {
   if meet < 0 || move.meets[j] >= 0 {
     return move;
   }
-  return Move { ...move, meets: move.meets.with(j, meet), toks: move.toks.with(j, tok) };
+  Move { ...move, meets: move.meets.with(j, meet), toks: move.toks.with(j, tok) }
 }
 
 // Whether a store to the box can run before one of the arms with the same
@@ -703,7 +703,7 @@ function stored_before(f: ssa.SFunc, at: i32[], def_at: i32[], move: Move, box: 
       }
     }
   }
-  return false;
+  false
 }
 
 function stores_in(b: ssa.SBlock, box: i32): bool {
@@ -712,7 +712,7 @@ function stores_in(b: ssa.SBlock, box: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Arm j gets a copy of the load with the value nvals + 2j. Its meet block
@@ -741,7 +741,7 @@ function moved(f: ssa.SFunc, move: Move): ssa.SFunc {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
-  return ssa.SFunc { ...f, nvals: f.nvals + 2 * move.arms.len(), blocks: blocks };
+  ssa.SFunc { ...f, nvals: f.nvals + 2 * move.arms.len(), blocks: blocks }
 }
 
 // The value that the block at bi reads in place of the load: the copy in an
@@ -756,7 +756,7 @@ function value_in(f: ssa.SFunc, move: Move, bi: i32): i32 {
       return f.nvals + 2 * util.index_of_i32(move.toks, ins.args[0]) + 1;
     }
   }
-  return move.load;
+  move.load
 }
 
 function with_value(args: i32[], old: i32, now: i32): i32[] {
@@ -767,7 +767,7 @@ function with_value(args: i32[], old: i32, now: i32): i32[] {
   for a in args {
     out = out.append(if a == old { now } else { a });
   }
-  return out;
+  out
 }
 
 function arm_values(m: ssa.SBlock, slow_id: i32, copy: i32, box: i32): i32[] {
@@ -775,5 +775,5 @@ function arm_values(m: ssa.SBlock, slow_id: i32, copy: i32, box: i32): i32[] {
   for p in m.preds {
     out = out.append(if p == slow_id { copy } else { box });
   }
-  return out;
+  out
 }

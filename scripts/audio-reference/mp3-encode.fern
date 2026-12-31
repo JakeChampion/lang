@@ -28,5 +28,5 @@ function main(): i32 {
   let Ok(_) = write_file_bytes(a[2], bytes) else {
     return 1;
   };
-  return 0;
+  0
 }

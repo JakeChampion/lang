@@ -13,12 +13,12 @@ pub const MAX_INPUT: i32 = 2097152;
 pub const MAX_SAMPLES: i32 = 48000;
 
 pub function error(value: pcm.AudioError): frame.VideoError {
-  return match value { pcm.Limit => frame.Limit, pcm.Unsupported => frame.Unsupported, pcm.Truncated => frame.Truncated, _ => frame.Header };
+  match value { pcm.Limit => frame.Limit, pcm.Unsupported => frame.Unsupported, pcm.Truncated => frame.Truncated, _ => frame.Header }
 }
 
 pub function limits(): mp4.Limits {
   let base = mp4.default_limits();
-  return mp4.Limits { ...base, audio: pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: MAX_SAMPLES }, max_tracks: 2, max_packets: 128, max_descriptions: 1, max_edits: 4 };
+  mp4.Limits { ...base, audio: pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: MAX_SAMPLES }, max_tracks: 2, max_packets: 128, max_descriptions: 1, max_edits: 4 }
 }
 
 pub function decode(input: [u8]): Result[pcm.Block, frame.VideoError] {
@@ -27,11 +27,11 @@ pub function decode(input: [u8]): Result[pcm.Block, frame.VideoError] {
   if audio.sample_rate != 48000 || audio.channels != 2 || audio.frames <= 0i64 {
     return Err(frame.Unsupported);
   }
-  return match pcm.quantize(audio.samples, pcm.Format { sample_rate: audio.sample_rate, channels: audio.channels, bits_per_sample: 16 }, budget) { Ok(value) => Ok(value), Err(value) => Err(error(value)) };
+  match pcm.quantize(audio.samples, pcm.Format { sample_rate: audio.sample_rate, channels: audio.channels, bits_per_sample: 16 }, budget) { Ok(value) => Ok(value), Err(value) => Err(error(value)) }
 }
 
 pub function read(path: string): Result[pcm.Block, frame.VideoError] {
-  return decode(load(path)?);
+  decode(load(path)?)
 }
 
 pub function load(path: string): Result[u8[], frame.VideoError] {
@@ -40,7 +40,7 @@ pub function load(path: string): Result[u8[], frame.VideoError] {
   };
   let result = load_from(reader);
   let _ = reader.close();
-  return result;
+  result
 }
 
 function load_from(reader: Reader): Result[u8[], frame.VideoError] {
@@ -66,12 +66,12 @@ pub struct Stream { decoder: cursor.Cursor, samples: f32[], first: i32, info: cu
 pub enum StreamEvent { StreamPending, StreamSamples(pcm.Block), StreamFinished }
 
 function read_error(value: source.ReadError): frame.VideoError {
-  return match value { source.ReadAudio(value) => error(value), source.ReadSize => frame.Limit, _ => frame.Platform };
+  match value { source.ReadAudio(value) => error(value), source.ReadSize => frame.Limit, _ => frame.Platform }
 }
 
 function file_limits(): file.Limits {
   let base = file.default_limits();
-  return file.Limits { ...base, index: limits(), input: source.Limits { chunk_size: 4096, max_buffer_bytes: MAX_INPUT }, max_file_bytes: MAX_INPUT as i64, max_metadata_bytes: MAX_INPUT };
+  file.Limits { ...base, index: limits(), input: source.Limits { chunk_size: 4096, max_buffer_bytes: MAX_INPUT }, max_file_bytes: MAX_INPUT as i64, max_metadata_bytes: MAX_INPUT }
 }
 
 function selected(index: mp4.Index): Result[i32, frame.VideoError] {
@@ -80,7 +80,7 @@ function selected(index: mp4.Index): Result[i32, frame.VideoError] {
       return Ok(i);
     }
   }
-  return Err(frame.Header);
+  Err(frame.Header)
 }
 
 function positioned(own decoder: cursor.Cursor, media_us: i64): Result[(cursor.Cursor, i32), frame.VideoError] {
@@ -93,7 +93,7 @@ function positioned(own decoder: cursor.Cursor, media_us: i64): Result[(cursor.C
     return Err(frame.Header);
   }
   let sought = match decoder.seek(first) { Ok(value) => value, Err(value) => { return Err(read_error(value)); } };
-  return Ok((sought, first as i32 * 2));
+  Ok((sought, first as i32 * 2))
 }
 
 function open_in(bytes: i64, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], media_us: i64, limits: file.Limits): Result[Stream, frame.VideoError] {
@@ -105,11 +105,11 @@ function open_in(bytes: i64, seek: (i64) => Result[i64, IoError], read: (i32) =>
   let decoder = match cursor.create(index, number, limits) { Ok(value) => value, Err(value) => { return Err(read_error(value)); } };
   let info = decoder.info();
   let (sought, first) = positioned(decoder, media_us)?;
-  return Ok(Stream { decoder: sought, samples: [], first: first, info: info });
+  Ok(Stream { decoder: sought, samples: [], first: first, info: info })
 }
 
 pub function open_with(bytes: i64, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], media_us: i64): Result[Stream, frame.VideoError] {
-  return open_in(bytes, seek, read, media_us, file_limits());
+  open_in(bytes, seek, read, media_us, file_limits())
 }
 
 function from_reader(reader: Reader, media_us: i64): Result[Stream, frame.VideoError] {
@@ -118,7 +118,7 @@ function from_reader(reader: Reader, media_us: i64): Result[Stream, frame.VideoE
   }
   let bytes = match reader.seek(0i64, 2) { Ok(value) => value, Err(_) => { return Err(frame.Platform); } };
   let limits = file_limits();
-  return open_in(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), media_us, file.Limits { ...limits, max_operations: limits.max_operations - 1 });
+  open_in(bytes, (offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count), media_us, file.Limits { ...limits, max_operations: limits.max_operations - 1 })
 }
 
 pub function open(path: string, media_us: i64): Result[(Stream, Reader), frame.VideoError] {
@@ -129,16 +129,16 @@ pub function open(path: string, media_us: i64): Result[(Stream, Reader), frame.V
     Ok(value) => value,
     Err(error) => { let _ = reader.close(); return Err(error); },
   };
-  return Ok((stream, reader));
+  Ok((stream, reader))
 }
 
 pub function (state: Stream) info(): cursor.Info {
-  return state.info;
+  state.info
 }
 
 function convert(samples: [f32]): Result[pcm.Block, frame.VideoError] {
   let format = pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 };
-  return match pcm.quantize(samples, format, pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: 2048 }) { Ok(value) => Ok(value), Err(value) => Err(error(value)) };
+  match pcm.quantize(samples, format, pcm.Limits { max_input_bytes: MAX_INPUT, max_samples: 2048 }) { Ok(value) => Ok(value), Err(value) => Err(error(value)) }
 }
 
 pub function (own state: Stream) step_with(seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError]): Result[(Stream, StreamEvent), frame.VideoError] {
@@ -159,5 +159,5 @@ pub function (own state: Stream) step_with(seek: (i64) => Result[i64, IoError], 
 }
 
 pub function (own state: Stream) step(reader: Reader): Result[(Stream, StreamEvent), frame.VideoError] {
-  return state.step_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.step_with((offset: i64): Result[i64, IoError] => reader.seek(offset, 0), (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }

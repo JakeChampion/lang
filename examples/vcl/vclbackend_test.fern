@@ -11,29 +11,29 @@ import "./eval";
 import "./machine";
 
 function program(body: string): string {
-  return f"vcl 4.1;\nbackend origin {{ .host = \"127.0.0.1\"; }}\n{body}\n";
+  f"vcl 4.1;\nbackend origin {{ .host = \"127.0.0.1\"; }}\n{body}\n"
 }
 
 function decls_of(src: string): ast.Decl[] {
-  return parser.parse(src).decls;
+  parser.parse(src).decls
 }
 
 function run_get(body: string, url: string): machine.Outcome {
   let cache = runtime.cache_new();
-  return machine.run(decls_of(program(body)), "GET", url, "127.0.0.1", cache);
+  machine.run(decls_of(program(body)), "GET", url, "127.0.0.1", cache)
 }
 
 function run_as(body: string, method: string, url: string, ip: string): machine.Outcome {
   let cache = runtime.cache_new();
-  return machine.run(decls_of(program(body)), method, url, ip, cache);
+  machine.run(decls_of(program(body)), method, url, ip, cache)
 }
 
 function header(o: machine.Outcome, name: string): string {
-  return value.to_str(o.txn.resp.headers.get(name));
+  value.to_str(o.txn.resp.headers.get(name))
 }
 
 function path_of(o: machine.Outcome): string {
-  return o.steps.join(" -> ");
+  o.steps.join(" -> ")
 }
 
 function expr_result(expr: string): string {
@@ -41,60 +41,60 @@ function expr_result(expr: string): string {
   if !o.ok {
     return "ERR:" + o.err;
   }
-  return header(o, "R");
+  header(o, "R")
 }
 
 function test_string_plus_bytes_concatenates(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"\" + 256KB"), "262144");
+  test.assert_eq(expr_result("\"\" + 256KB"), "262144")
 }
 
 function test_byte_units_are_binary(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"\" + 1MB"), "1048576");
+  test.assert_eq(expr_result("\"\" + 1MB"), "1048576")
 }
 
 function test_duration_arithmetic(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"\" + (1h - 10s)"), "3590.000");
+  test.assert_eq(expr_result("\"\" + (1h - 10s)"), "3590.000")
 }
 
 function test_int_arithmetic_stays_integral(): test.TestOutcome {
   let o = run_get("sub vcl_backend_response { set beresp.http.R = \"\" + (beresp.status + 1); return (deliver); }", "/i");
-  return test.assert_eq(header(o, "R"), "201");
+  test.assert_eq(header(o, "R"), "201")
 }
 
 function test_int_division_truncates(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"\" + (7 / 2)"), "3");
+  test.assert_eq(expr_result("\"\" + (7 / 2)"), "3")
 }
 
 function test_real_arithmetic(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"\" + (1.5 * 2)"), "3.000");
+  test.assert_eq(expr_result("\"\" + (1.5 * 2)"), "3.000")
 }
 
 function test_unset_header_is_empty_string(): test.TestOutcome {
-  return test.assert_eq(expr_result("\"[\" + bereq.http.Nope + \"]\""), "[]");
+  test.assert_eq(expr_result("\"[\" + bereq.http.Nope + \"]\""), "[]")
 }
 
 function test_regsub_backreference(): test.TestOutcome {
-  return test.assert_eq(expr_result("regsub(\"a-42-b\", \"([0-9]+)\", \"<\\1>\")"), "a-<42>-b");
+  test.assert_eq(expr_result("regsub(\"a-42-b\", \"([0-9]+)\", \"<\\1>\")"), "a-<42>-b")
 }
 
 function test_regsuball_replaces_every_match(): test.TestOutcome {
-  return test.assert_eq(expr_result("regsuball(\"x1y2\", \"[0-9]\", \"#\")"), "x#y#");
+  test.assert_eq(expr_result("regsuball(\"x1y2\", \"[0-9]\", \"#\")"), "x#y#")
 }
 
 function test_regsub_rejects_partial_utf8(): test.TestOutcome {
-  return test.assert_eq(expr_result("regsub(\"é\", \".\", \"X\")"), "ERR:vcl_backend_response: regsub: regex output is not valid UTF-8");
+  test.assert_eq(expr_result("regsub(\"é\", \".\", \"X\")"), "ERR:vcl_backend_response: regsub: regex output is not valid UTF-8")
 }
 
 function test_regsuball_rejects_partial_utf8(): test.TestOutcome {
-  return test.assert_eq(expr_result("regsuball(\"é\", \"^.\", \"X\")"), "ERR:vcl_backend_response: regsuball: regex output is not valid UTF-8");
+  test.assert_eq(expr_result("regsuball(\"é\", \"^.\", \"X\")"), "ERR:vcl_backend_response: regsuball: regex output is not valid UTF-8")
 }
 
 function test_regsub_error_offset_counts_from_the_pattern(): test.TestOutcome {
-  return test.assert_eq(expr_result("regsub(\"a\", \"ab)\", \"X\")"), "ERR:vcl_backend_response: regex byte 2: unexpected closing parenthesis");
+  test.assert_eq(expr_result("regsub(\"a\", \"ab)\", \"X\")"), "ERR:vcl_backend_response: regex byte 2: unexpected closing parenthesis")
 }
 
 function acl_program(): string {
-  return "acl purgers { \"127.0.0.1\"; \"192.0.2.0\"/24; ! \"192.0.2.23\"; }\n" + "sub vcl_recv {\n" + "  if (client.ip ~ purgers) { return (synth(200, \"in\")); }\n" + "  return (synth(403, \"out\"));\n" + "}\n";
+  "acl purgers { \"127.0.0.1\"; \"192.0.2.0\"/24; ! \"192.0.2.23\"; }\n" + "sub vcl_recv {\n" + "  if (client.ip ~ purgers) { return (synth(200, \"in\")); }\n" + "  return (synth(403, \"out\"));\n" + "}\n"
 }
 
 function acl_says(ip: string): string {
@@ -102,23 +102,23 @@ function acl_says(ip: string): string {
   if !o.ok {
     return "ERR:" + o.err;
   }
-  return o.txn.resp.reason;
+  o.txn.resp.reason
 }
 
 function test_acl_admits_a_covered_address(): test.TestOutcome {
-  return test.assert_eq(acl_says("192.0.2.10"), "in");
+  test.assert_eq(acl_says("192.0.2.10"), "in")
 }
 
 function test_acl_exclusion_beats_a_broader_inclusion(): test.TestOutcome {
-  return test.assert_eq(acl_says("192.0.2.23"), "out");
+  test.assert_eq(acl_says("192.0.2.23"), "out")
 }
 
 function test_acl_rejects_an_uncovered_address(): test.TestOutcome {
-  return test.assert_eq(acl_says("10.0.0.5"), "out");
+  test.assert_eq(acl_says("10.0.0.5"), "out")
 }
 
 function test_acl_matches_localhost(): test.TestOutcome {
-  return test.assert_eq(acl_says("127.0.0.1"), "in");
+  test.assert_eq(acl_says("127.0.0.1"), "in")
 }
 
 function test_acl_negated_match_idiom(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_acl_negated_match_idiom(): test.TestOutcome {
   if out.txn.resp.reason != "denied" {
     return test.fail("outside should be denied: " + out.txn.resp.reason);
   }
-  return test.assert_eq(inside.txn.resp.reason, "ok");
+  test.assert_eq(inside.txn.resp.reason, "ok")
 }
 
 function scope_error(body: string): string {
@@ -142,35 +142,35 @@ function scope_error(body: string): string {
   if o.ok {
     return "NO ERROR";
   }
-  return o.err;
+  o.err
 }
 
 function test_beresp_unreadable_in_recv(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_recv { if (beresp.status == 200) { return (pass); } return (hash); }"), "'beresp.status' is not readable in vcl_recv");
+  test.assert_contains(scope_error("sub vcl_recv { if (beresp.status == 200) { return (pass); } return (hash); }"), "'beresp.status' is not readable in vcl_recv")
 }
 
 function test_req_unreadable_in_backend_sub(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_backend_response { set beresp.http.X = req.url; return (deliver); }"), "'req.url' is not readable in vcl_backend_response");
+  test.assert_contains(scope_error("sub vcl_backend_response { set beresp.http.X = req.url; return (deliver); }"), "'req.url' is not readable in vcl_backend_response")
 }
 
 function test_obj_hits_is_read_only(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_deliver { set obj.hits = 5; return (deliver); }"), "'obj.hits' is read-only");
+  test.assert_contains(scope_error("sub vcl_deliver { set obj.hits = 5; return (deliver); }"), "'obj.hits' is read-only")
 }
 
 function test_resp_unwritable_in_recv(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_recv { set resp.http.X = \"1\"; return (hash); }"), "'resp.http.X' is not writable in vcl_recv");
+  test.assert_contains(scope_error("sub vcl_recv { set resp.http.X = \"1\"; return (hash); }"), "'resp.http.X' is not writable in vcl_recv")
 }
 
 function test_unknown_variable_is_rejected(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_recv { set req.hdr.Host = \"x\"; return (hash); }"), "unknown variable 'req.hdr.Host'");
+  test.assert_contains(scope_error("sub vcl_recv { set req.hdr.Host = \"x\"; return (hash); }"), "unknown variable 'req.hdr.Host'")
 }
 
 function test_unset_scalar_is_rejected(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_recv { unset req.url; return (hash); }"), "is not a header and cannot be unset");
+  test.assert_contains(scope_error("sub vcl_recv { unset req.url; return (hash); }"), "is not a header and cannot be unset")
 }
 
 function test_called_sub_inherits_caller_scope(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub helper { set beresp.http.X = req.url; }\n" + "sub vcl_backend_response { call helper; return (deliver); }"), "not readable in vcl_backend_response");
+  test.assert_contains(scope_error("sub helper { set beresp.http.X = req.url; }\n" + "sub vcl_backend_response { call helper; return (deliver); }"), "not readable in vcl_backend_response")
 }
 
 function test_miss_then_hit(): test.TestOutcome {
@@ -191,7 +191,7 @@ function test_miss_then_hit(): test.TestOutcome {
   if !second.hit {
     return test.fail("second request should hit: " + path_of(second));
   }
-  return test.assert_eq(path_of(second), "vcl_recv -> vcl_hash -> vcl_hit -> vcl_deliver");
+  test.assert_eq(path_of(second), "vcl_recv -> vcl_hash -> vcl_hit -> vcl_deliver")
 }
 
 function test_obj_hits_counts_from_one(): test.TestOutcome {
@@ -206,7 +206,7 @@ function test_obj_hits_counts_from_one(): test.TestOutcome {
   if header(a, "H") != "0" {
     return test.fail("miss should report 0, got " + header(a, "H"));
   }
-  return test.assert_eq(header(b, "H"), "1");
+  test.assert_eq(header(b, "H"), "1")
 }
 
 function test_pass_never_caches(): test.TestOutcome {
@@ -221,7 +221,7 @@ function test_pass_never_caches(): test.TestOutcome {
   if b.hit {
     return test.fail("a passed request must not be served from cache");
   }
-  return test.assert_contains(path_of(b), "vcl_pass");
+  test.assert_contains(path_of(b), "vcl_pass")
 }
 
 function test_builtin_recv_passes_on_cookie(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_builtin_recv_passes_on_cookie(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_contains(path_of(o), "vcl_pass");
+  test.assert_contains(path_of(o), "vcl_pass")
 }
 
 function test_builtin_recv_hashes_without_cookie(): test.TestOutcome {
@@ -239,7 +239,7 @@ function test_builtin_recv_hashes_without_cookie(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_contains(path_of(o), "vcl_hash");
+  test.assert_contains(path_of(o), "vcl_hash")
 }
 
 function test_builtin_recv_pipes_unknown_method(): test.TestOutcome {
@@ -247,7 +247,7 @@ function test_builtin_recv_pipes_unknown_method(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_eq(o.disposition, "pipe");
+  test.assert_eq(o.disposition, "pipe")
 }
 
 function test_zero_ttl_is_not_stored(): test.TestOutcome {
@@ -259,7 +259,7 @@ function test_zero_ttl_is_not_stored(): test.TestOutcome {
   if !a.ok || !b.ok {
     return test.fail("run failed");
   }
-  return test.assert_false(b.hit);
+  test.assert_false(b.hit)
 }
 
 function test_uncacheable_is_not_stored(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_uncacheable_is_not_stored(): test.TestOutcome {
   if !a.ok || !b.ok {
     return test.fail("run failed");
   }
-  return test.assert_false(b.hit);
+  test.assert_false(b.hit)
 }
 
 function test_purge_evicts(): test.TestOutcome {
@@ -291,7 +291,7 @@ function test_purge_evicts(): test.TestOutcome {
   if !after.ok {
     return test.fail(after.err);
   }
-  return test.assert_false(after.hit);
+  test.assert_false(after.hit)
 }
 
 function test_synth_carries_status_and_reason(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_synth_carries_status_and_reason(): test.TestOutcome {
   if o.txn.resp.status != 405 {
     return test.fail(f"status {o.txn.resp.status}");
   }
-  return test.assert_eq(o.txn.resp.reason, "Not allowed");
+  test.assert_eq(o.txn.resp.reason, "Not allowed")
 }
 
 function test_hash_data_separates_by_host(): test.TestOutcome {
@@ -318,7 +318,7 @@ function test_hash_data_separates_by_host(): test.TestOutcome {
     return test.fail("a different Host must not hit the first object");
   }
   let again = machine.run_with_headers(decls, "GET", "/v", "127.0.0.1", ["Host"], ["one.example"], b.cache);
-  return test.assert_true(again.hit);
+  test.assert_true(again.hit)
 }
 
 function test_call_returns_from_the_caller(): test.TestOutcome {
@@ -327,7 +327,7 @@ function test_call_returns_from_the_caller(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_eq(o.txn.resp.reason, "nope");
+  test.assert_eq(o.txn.resp.reason, "nope")
 }
 
 function test_bare_return_exits_only_the_callee(): test.TestOutcome {
@@ -336,7 +336,7 @@ function test_bare_return_exits_only_the_callee(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_contains(path_of(o), "vcl_pass");
+  test.assert_contains(path_of(o), "vcl_pass")
 }
 
 function test_bare_return_at_entry_falls_through_to_builtin(): test.TestOutcome {
@@ -346,7 +346,7 @@ function test_bare_return_at_entry_falls_through_to_builtin(): test.TestOutcome 
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_contains(path_of(o), "vcl_pass");
+  test.assert_contains(path_of(o), "vcl_pass")
 }
 
 function test_recursive_call_is_bounded(): test.TestOutcome {
@@ -355,7 +355,7 @@ function test_recursive_call_is_bounded(): test.TestOutcome {
   if o.ok {
     return test.fail("expected the call depth guard to fire");
   }
-  return test.assert_contains(o.err, "call nesting too deep");
+  test.assert_contains(o.err, "call nesting too deep")
 }
 
 function test_restart_is_bounded(): test.TestOutcome {
@@ -363,7 +363,7 @@ function test_restart_is_bounded(): test.TestOutcome {
   if o.ok {
     return test.fail("expected the restart limit to fire");
   }
-  return test.assert_contains(o.err, "too many restarts");
+  test.assert_contains(o.err, "too many restarts")
 }
 
 function test_compound_assignment(): test.TestOutcome {
@@ -371,7 +371,7 @@ function test_compound_assignment(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_eq(header(o, "R"), "ab");
+  test.assert_eq(header(o, "R"), "ab")
 }
 
 function test_and_short_circuits(): test.TestOutcome {
@@ -380,11 +380,11 @@ function test_and_short_circuits(): test.TestOutcome {
   if !o.ok {
     return test.fail(o.err);
   }
-  return test.assert_contains(path_of(o), "vcl_hash");
+  test.assert_contains(path_of(o), "vcl_hash")
 }
 
 function test_unknown_function_is_rejected(): test.TestOutcome {
-  return test.assert_contains(scope_error("sub vcl_recv { set req.http.X = mystery.thing(\"a\"); return (hash); }"), "unsupported function 'mystery.thing'");
+  test.assert_contains(scope_error("sub vcl_recv { set req.http.X = mystery.thing(\"a\"); return (hash); }"), "unsupported function 'mystery.thing'")
 }
 
 function main(): i32 {
@@ -432,5 +432,5 @@ function main(): i32 {
   r = r.it("compound assignment", test_compound_assignment);
   r = r.it("and short circuits", test_and_short_circuits);
   r = r.it("unknown function is rejected", test_unknown_function_is_rejected);
-  return r.finish();
+  r.finish()
 }

@@ -252,7 +252,7 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
     __mmio_store32(d.base + REG_QUEUE_DEVICE_HIGH, (used - p + physical >> 32 as usize) as i32);
     __mmio_store32(d.base + REG_QUEUE_READY, 1);
   }
-  return Some(q);
+  Some(q)
 }
 
 // Writes descriptor `i`: the physical address and the length of a buffer, the
@@ -267,7 +267,7 @@ pub function (q: Queue) set(i: i32, address: usize, len: i32, flags: u32, next: 
 
 // The index the driver has made available so far.
 pub function (q: Queue) available(): i32 {
-  return raw.load_u16(q.avail + 2 as usize) as i32;
+  raw.load_u16(q.avail + 2 as usize) as i32
 }
 
 // Puts the chain at `head` on the available ring and notifies the device.
@@ -286,7 +286,7 @@ pub function (q: Queue) submit(head: i32): () {
 pub function (q: Queue) pending(): i32 {
   let device = raw.load_u16(q.used + 2 as usize) as i32;
   let taken = raw.load_u16(q.state) as i32;
-  return device - taken & 0xffff;
+  device - taken & 0xffff
 }
 
 // Takes the next used buffer: the head descriptor the driver submitted and
@@ -301,6 +301,6 @@ pub function (q: Queue) used(): Option[Used] {
   let id = raw.load_u32(e) as i32;
   let len = raw.load_u32(e + 4 as usize) as i32;
   raw.store_u16(q.state, (taken + 1 & 0xffff) as u32);
-  return Some(Used { id: id, len: len });
+  Some(Used { id: id, len: len })
 }
 ```

@@ -8,5 +8,5 @@ function __fern_tcp_send_bytes(fd: i32, bytes: i32[]): i32 {
     __raw_store8(p, j, bytes[j]);
     j = j + 1;
   }
-  return __syscall6(133, fd as i64, p as i64, n as i64, 524288, 0, 0) as i32;
+  __syscall6(133, fd as i64, p as i64, n as i64, 524288, 0, 0) as i32
 }

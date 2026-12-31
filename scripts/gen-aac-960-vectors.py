@@ -78,7 +78,7 @@ def main():
     text += '// FFmpeg executable SHA-256: ' + hashlib.sha256(binary.read_bytes()).hexdigest() + '\n'
     text += '// Each packet in `packets` has a two-byte big-endian length before it.\n'
     text += 'pub struct Vector { name: string, rate: i32, channels: i32, config: string, count: i32, packets: string, pcm: string }\n\n'
-    text += 'pub function vectors(): Vector[] {\n  return [\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n'
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         for name, rate, channels, mode, pns, tns, shapes in cases:
@@ -112,7 +112,7 @@ def main():
             asc = config(rate, channels, True).hex()
             text += f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, config: "{asc}", count: {len(pcm) // 4}, packets: "{encoded}", pcm: "{reference}" }},\n'
             print(name, 'packets', len(units), 'PCM samples', len(pcm) // 4)
-    text += '  ];\n}\n'
+    text += '  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_960_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

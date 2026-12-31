@@ -12,5 +12,5 @@ function __fern_set_extproc(fd: i32, on: bool): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

@@ -70,5 +70,5 @@ function __fern_dir_entries_ino(fd: i32): Result[DirEntry[], IoError] {
   if bad < 0 {
     return Err(__fern_io_error(-bad, ""));
   }
-  return Ok(names);
+  Ok(names)
 }

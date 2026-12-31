@@ -3,11 +3,11 @@ import "../ferndoc";
 import "../util";
 
 function c(line: i32, text: string): lexer.Comment {
-  return lexer.Comment { line: line, col: 1, text: text, trailing: false };
+  lexer.Comment { line: line, col: 1, text: text, trailing: false }
 }
 
 function took(cs: lexer.Comment[], cursor: i32, decl_line: i32): string {
-  return ferndoc.take_doc(cs, cursor, decl_line).doc;
+  ferndoc.take_doc(cs, cursor, decl_line).doc
 }
 
 function self_checks(): i32 {
@@ -242,7 +242,7 @@ function self_checks(): i32 {
     return 89;
   }
 
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -251,5 +251,5 @@ function main(): i32 {
     return rc;
   }
   print("ferndoc: association agrees");
-  return 0;
+  0
 }

@@ -172,7 +172,7 @@ pub function (e: InflateError) message(): string {
 }
 
 pub function (e: InflateError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -188,11 +188,11 @@ pub struct Inflated { out: u8[], consumed: i32 }
 ```fern
 <<5 pub function inflate(input: [u8], max_out: i32): Result[Inflated, InflateError]>>=
 pub function inflate(input: [u8], max_out: i32): Result[Inflated, InflateError] {
-  return inflate_from(input, 0, max_out);
+  inflate_from(input, 0, max_out)
 }
 
 pub function inflate_from(input: [u8], from: i32, max_out: i32): Result[Inflated, InflateError] {
-  return __inflated(input, from, [], max_out);
+  __inflated(input, from, [], max_out)
 }
 
 pub function inflate_after(history: [u8], input: [u8], max_out: i32): Result[Inflated, InflateError] {
@@ -236,7 +236,7 @@ function __inflated(input: [u8], from: i32, history: u8[], max_out: i32): Result
   if s.failed {
     return Err(s.error);
   }
-  return Ok(Inflated { out: __produced(s.out, s.n), consumed: s.pos - from });
+  Ok(Inflated { out: __produced(s.out, s.n), consumed: s.pos - from })
 }
 
 // The bytes past the output that the fast loop can write: three literals,
@@ -261,14 +261,14 @@ function __room(avail: i32, max_out: i32): u8[] {
   if want < 0i64 {
     want = 0i64;
   }
-  return __alloc_u8(__capped(want + (SLACK - 3) as i64));
+  __alloc_u8(__capped(want + (SLACK - 3) as i64))
 }
 
 function __capped(want: i64): i32 {
   if want > 2147483647i64 {
     return 2147483647;
   }
-  return want as i32;
+  want as i32
 }
 
 // A buffer with the first `n` bytes of `out` and room for `need` more,
@@ -284,14 +284,14 @@ function __grown(own out: u8[], n: i32, need: i32, max_out: i32): u8[] {
     bigger = bigger.with(i, out[i]);
     i += 1;
   }
-  return bigger;
+  bigger
 }
 
 function __produced(own out: u8[], n: i32): u8[] {
   unsafe {
     __arr_set_len(out, n);
   }
-  return out;
+  out
 }
 ```
 
@@ -310,7 +310,7 @@ function __fail(own s: __State, e: InflateError): __State {
   if s.failed {
     return s;
   }
-  return __State { ...s, failed: true, error: e, last: 0 };
+  __State { ...s, failed: true, error: e, last: 0 }
 }
 
 function __block(own s: __State, data: [u8], kind: i32): __State {
@@ -323,7 +323,7 @@ function __block(own s: __State, data: [u8], kind: i32): __State {
   if kind == 2 {
     return __dynamic(s, data);
   }
-  return __fail(s, Malformed("a reserved block type"));
+  __fail(s, Malformed("a reserved block type"))
 }
 
 function __bits(own s: __State, data: [u8], need: i32): __State {
@@ -342,7 +342,7 @@ function __bits(own s: __State, data: [u8], need: i32): __State {
     cnt += 8;
   }
   let mask = (1 << need) - 1;
-  return __State { ...s, pos: pos, bitbuf: val >> need, bitcnt: cnt - need, last: val & mask };
+  __State { ...s, pos: pos, bitbuf: val >> need, bitcnt: cnt - need, last: val & mask }
 }
 
 function __stored(own s: __State, data: [u8]): __State {
@@ -373,7 +373,7 @@ function __stored(own s: __State, data: [u8]): __State {
     out = out.with(n + i, data[at + i]);
     i += 1;
   }
-  return __State { ...s, pos: at + len, out: out, n: n + len };
+  __State { ...s, pos: at + len, out: out, n: n + len }
 }
 ```
 
@@ -414,7 +414,7 @@ const E_LITERAL: i32 = -2147483647 - 1;
 struct __Tables { state: __State, literal: i32[], distance: i32[] }
 
 function __empty_tables(s: __State): __Tables {
-  return __Tables { state: s, literal: [], distance: [] };
+  __Tables { state: s, literal: [], distance: [] }
 }
 
 // The count of codes that the code does not use: zero for a complete code,
@@ -430,7 +430,7 @@ function __left(count: i32[], at: i32): i32 {
     }
     len += 1;
   }
-  return left;
+  left
 }
 
 // RFC 1951 lets an incomplete code have one code of one bit, and lets a
@@ -440,7 +440,7 @@ function __invalid(count: i32[], at: i32, left: i32, symbols: i32, empty: bool):
     return left < 0;
   }
   let used = symbols - count[at];
-  return !(empty && used == 0 || used == 1 && count[at + 1] == 1);
+  !(empty && used == 0 || used == 1 && count[at + 1] == 1)
 }
 
 // The entry of each symbol with no code length: the literal, or the base of
@@ -555,7 +555,7 @@ function __build(lengths: i32[], from: i32, n: i32, count: i32[], at: i32, left:
     }
     len += 1;
   }
-  return table;
+  table
 }
 
 // The code after `rev` in a code of `len` bits, both with their bits
@@ -566,7 +566,7 @@ function __next_code(rev: i32, len: i32): i32 {
     return 0;
   }
   let bit = 1 << 31 - __clz32(free);
-  return rev & bit - 1 | bit;
+  rev & bit - 1 | bit
 }
 ```
 
@@ -627,19 +627,19 @@ function __symbol(own s: __State, data: [u8], table: i32[], bits: i32, name: str
   }
   buf >>= used;
   cnt -= used;
-  return __State { ...s, pos: pos - (cnt >> 3), bitbuf: buf & (1 << (cnt & 7)) - 1, bitcnt: cnt & 7, last: e };
+  __State { ...s, pos: pos - (cnt >> 3), bitbuf: buf & (1 << (cnt & 7)) - 1, bitcnt: cnt & 7, last: e }
 }
 
 @inline
 function __le64(data: [u8], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
+  data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
+    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56
 }
 
 // The low `n` bits of `x`.
 @inline
 function __low(x: u64, n: i32): u64 {
-  return x & (1u64 << n as u64) - 1u64;
+  x & (1u64 << n as u64) - 1u64
 }
 ```
 
@@ -907,7 +907,7 @@ function __fast(own out: u8[], n: i32, data: [u8], pos: i32, bitbuf: u64, bitcnt
     n += len;
     e = 0;
   }
-  return __Fast { out: out, n: n, pos: pos, bitbuf: bitbuf, bitcnt: cnt as i32, status: status };
+  __Fast { out: out, n: n, pos: pos, bitbuf: bitbuf, bitcnt: cnt as i32, status: status }
 }
 
 // Copies `len` bytes from `dist` back to `n`, 16 at a time. It can write
@@ -948,7 +948,7 @@ function __copy(own out: u8[], n: i32, dist: i32, len: i32): u8[] {
     out = out.with(n + k, out[n + k - dist]);
     k += 1;
   }
-  return __copy_rest(out, n, back, len, k);
+  __copy_rest(out, n, back, len, k)
 }
 
 // The blocks of a copy from `k` on, `back` bytes back.
@@ -959,7 +959,7 @@ function __copy_rest(own out: u8[], n: i32, back: i32, len: i32, k: i32): u8[] {
     out = __u8x16_with(out, n + k, v);
     k += 16;
   }
-  return out;
+  out
 }
 
 // The status of an entry with E_END, E_NO_CODE or E_PAST.
@@ -970,7 +970,7 @@ function __end_status(e: i32): i32 {
   if (e & E_NO_CODE) != 0 {
     return F_NO_CODE;
   }
-  return F_LENGTH_PAST;
+  F_LENGTH_PAST
 }
 
 function __status_error(status: i32): Option[InflateError] {
@@ -992,7 +992,7 @@ function __status_error(status: i32): Option[InflateError] {
   if status == F_SHORT {
     return Some(Truncated);
   }
-  return None;
+  None
 }
 ```
 
@@ -1009,15 +1009,15 @@ const FIXED_LIT_TABLE: i32[] = [5895, -2142238712, -2146433016, 7538700, 2033417
 const FIXED_DIST_TABLE: i32[] = [66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669, 66821, 16844044, 1115400, 268502288, 328966, 67175694, 4261130, 1073808658, 197893, 33621261, 2163977, 536937745, 591111, 134284559, 8455435, 17669, 132357, 25232652, 1639688, 402720016, 460038, 100730126, 6358282, 1610679570, 263429, 50398477, 3212553, 805373201, 853255, 201393423, 12649739, 17669];
 
 function __fixed(own s: __State, data: [u8]): __State {
-  return __codes(s, data, FIXED_LIT_TABLE, FIXED_DIST_TABLE);
+  __codes(s, data, FIXED_LIT_TABLE, FIXED_DIST_TABLE)
 }
 
 function __fixed_tables(s: __State): __Tables {
-  return __Tables { state: s, literal: FIXED_LIT_TABLE, distance: FIXED_DIST_TABLE };
+  __Tables { state: s, literal: FIXED_LIT_TABLE, distance: FIXED_DIST_TABLE }
 }
 
 function __code_length_order(): i32[] {
-  return [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 }
 
 function __dynamic(own s: __State, data: [u8]): __State {
@@ -1025,7 +1025,7 @@ function __dynamic(own s: __State, data: [u8]): __State {
   if tables.state.failed {
     return tables.state;
   }
-  return __codes(__State { ...tables.state }, data, tables.literal, tables.distance);
+  __codes(__State { ...tables.state }, data, tables.literal, tables.distance)
 }
 
 function __dynamic_tables(own s: __State, data: [u8]): __Tables {
@@ -1037,7 +1037,7 @@ function __dynamic_tables(own s: __State, data: [u8]): __Tables {
   if let Some(e) = __codes_error(state.lengths, state.counts, head.nlen, head.ndist) {
     return __empty_tables(__fail(__State { ...state, lengths: [], counts: [] }, e));
   }
-  return __dynamic_codes(state, head.nlen, head.ndist);
+  __dynamic_codes(state, head.nlen, head.ndist)
 }
 
 // The state after the header of a dynamic block, with the count of the
@@ -1046,7 +1046,7 @@ function __dynamic_tables(own s: __State, data: [u8]): __Tables {
 struct __Lengths { state: __State, nlen: i32, ndist: i32 }
 
 function __no_lengths(s: __State): __Lengths {
-  return __Lengths { state: s, nlen: 0, ndist: 0 };
+  __Lengths { state: s, nlen: 0, ndist: 0 }
 }
 
 function __dynamic_lengths(own s: __State, data: [u8]): __Lengths {
@@ -1079,7 +1079,7 @@ function __dynamic_lengths(own s: __State, data: [u8]): __Lengths {
     return __no_lengths(__fail(s, Malformed("an incomplete or over-subscribed code length code")));
   }
   s = __code_lengths(s, data, __build(lengths, 0, 19, count, 0, left, 7, LENGTH_VALUES), nlen, ndist);
-  return __Lengths { state: s, nlen: nlen, ndist: ndist };
+  __Lengths { state: s, nlen: nlen, ndist: ndist }
 }
 
 // The fault of the two codes of a dynamic block, or none. `counts` holds
@@ -1095,7 +1095,7 @@ function __codes_error(all: i32[], counts: i32[], nlen: i32, ndist: i32): Option
   if __invalid(counts, 16, __left(counts, 16), ndist, true) {
     return Some(Malformed("an incomplete or over-subscribed distance code"));
   }
-  return None;
+  None
 }
 
 function __dynamic_codes(own s: __State, nlen: i32, ndist: i32): __Tables {
@@ -1104,7 +1104,7 @@ function __dynamic_codes(own s: __State, nlen: i32, ndist: i32): __Tables {
   s = __State { ...s, lengths: [], counts: [] };
   let lit = __build(all, 0, nlen, counts, 0, __left(counts, 0), LIT_BITS, LIT_VALUES);
   let dist = __build(all, nlen, ndist, counts, 16, __left(counts, 16), DIST_BITS, DIST_VALUES);
-  return __Tables { state: s, literal: lit, distance: dist };
+  __Tables { state: s, literal: lit, distance: dist }
 }
 
 // The count of extra bits of a repeat symbol, and the count that the extra
@@ -1194,10 +1194,10 @@ function __code_lengths(own s: __State, data: [u8], table: i32[], nlen: i32, ndi
   pos -= cnt >> 3;
   cnt &= 7;
   s = __State { ...s, pos: pos, bitbuf: __low(buf, cnt) as i32, bitcnt: cnt, lengths: lengths, counts: counts };
-  return match error {
+  match error {
     Some(e) => __fail(s, e),
     None => s,
-  };
+  }
 }
 ```
 
@@ -1216,7 +1216,7 @@ pub function gunzip(input: [u8], max_out: i32): Result[u8[], InflateError] {
   if input.len() == 0 {
     return Err(BadHeader("empty"));
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -1230,7 +1230,7 @@ function __joined(own out: u8[], more: [u8]): u8[] {
     out = out.append(more[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The deflate data of the gzip member at `from`, with no check of its
@@ -1238,7 +1238,7 @@ function __joined(own out: u8[], more: [u8]): u8[] {
 pub function gzip_member_data(input: [u8], from: i32, max_out: i32): Result[Inflated, InflateError] {
   let body = __gzip_header(input, from)?;
   let inflated = inflate_from(input, body, max_out)?;
-  return Ok(Inflated { out: inflated.out, consumed: body + inflated.consumed + 8 - from });
+  Ok(Inflated { out: inflated.out, consumed: body + inflated.consumed + 8 - from })
 }
 
 // One gzip member at `from`: its header, its deflate data and its trailer.
@@ -1258,7 +1258,7 @@ pub function gzip_member(input: [u8], from: i32, max_out: i32): Result[Inflated,
   if isize != inflated.out.len() as u32 {
     return Err(BadLength);
   }
-  return Ok(Inflated { out: inflated.out, consumed: trailer + 8 - from });
+  Ok(Inflated { out: inflated.out, consumed: trailer + 8 - from })
 }
 
 function __gzip_header(input: [u8], from: i32): Result[i32, InflateError] {
@@ -1288,7 +1288,7 @@ function __gzip_header(input: [u8], from: i32): Result[i32, InflateError] {
       return Err(Malformed("a gzip header that does not match its checksum"));
     }
   }
-  return Ok(body);
+  Ok(body)
 }
 
 function __gzip_optional(input: [u8], at: i32, flags: i32): Result[i32, InflateError] {
@@ -1310,7 +1310,7 @@ function __gzip_optional(input: [u8], at: i32, flags: i32): Result[i32, InflateE
   if at > input.len() {
     return Err(Truncated);
   }
-  return Ok(at);
+  Ok(at)
 }
 
 function __past_nul(input: [u8], at: i32): Result[i32, InflateError] {
@@ -1321,11 +1321,11 @@ function __past_nul(input: [u8], at: i32): Result[i32, InflateError] {
     }
     i += 1;
   }
-  return Err(Truncated);
+  Err(Truncated)
 }
 
 function __le32(input: [u8], at: i32): u32 {
-  return input[at] as u32 | input[at + 1] as u32 << 8 | input[at + 2] as u32 << 16 | input[at + 3] as u32 << 24;
+  input[at] as u32 | input[at + 1] as u32 << 8 | input[at + 2] as u32 << 16 | input[at + 3] as u32 << 24
 }
 ```
 
@@ -1357,19 +1357,19 @@ pub function zlib_decode(input: [u8], max_out: i32): Result[u8[], InflateError] 
   if want != adler32(inflated.out) {
     return Err(BadChecksum);
   }
-  return Ok(inflated.out);
+  Ok(inflated.out)
 }
 
 pub function adler32(bs: [u8]): u32 {
-  return zlib.adler32_update(1u32, bs);
+  zlib.adler32_update(1u32, bs)
 }
 
 pub function deflate(input: [u8]): u8[] {
-  return __deflated(input, 15, true);
+  __deflated(input, 15, true)
 }
 
 pub function deflate_fast(input: [u8]): u8[] {
-  return __deflated_tokens(input, __fast_tokens(input, 0), true, 0);
+  __deflated_tokens(input, __fast_tokens(input, 0), true, 0)
 }
 
 // Level 1 is deflate_fast and level 6 is deflate. A level outside 1 to 9 is
@@ -1379,7 +1379,7 @@ pub function deflate_level(input: [u8], level: i32): u8[] {
     return deflate_fast(input);
   }
   let e = __effort(level);
-  return __deflated_tokens(input, __tokens(input, 32768, e.depth, e.nice, 0), true, 0);
+  __deflated_tokens(input, __tokens(input, 32768, e.depth, e.nice, 0), true, 0)
 }
 
 // One block of a stream that workers compress in parts: the deflate data of
@@ -1394,11 +1394,11 @@ pub function deflate_block(dict: [u8], input: [u8], level: i32, last: bool): u8[
     return __deflated_tokens(buf, __fast_tokens(buf, keep), last, keep);
   }
   let e = __effort(level);
-  return __deflated_tokens(buf, __tokens(buf, 32768, e.depth, e.nice, keep), last, keep);
+  __deflated_tokens(buf, __tokens(buf, 32768, e.depth, e.nice, keep), last, keep)
 }
 
 pub function gzip(input: [u8]): u8[] {
-  return gzip_level(input, 6);
+  gzip_level(input, 6)
 }
 
 pub function gzip_level(input: [u8], level: i32): u8[] {
@@ -1410,7 +1410,7 @@ pub function gzip_level(input: [u8], level: i32): u8[] {
     xfl = 2;
   }
   let head = [31 as u8, 139 as u8, 8 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, 0 as u8, xfl as u8, 255 as u8];
-  return __put_le32(__put_le32(__joined(head, deflate_level(input, level)), crc), input.len() as u32);
+  __put_le32(__put_le32(__joined(head, deflate_level(input, level)), crc), input.len() as u32)
 }
 ```
 
@@ -1419,7 +1419,7 @@ pub function gzip_level(input: [u8], level: i32): u8[] {
 ```fern
 <<19 function __put_le32(own out: u8[], v: u32): u8[]>>=
 function __put_le32(own out: u8[], v: u32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 24) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 24) as u8)
 }
 ```
 
@@ -1428,7 +1428,7 @@ function __put_le32(own out: u8[], v: u32): u8[] {
 ```fern
 <<20 pub function deflate_flushed(input: [u8], window_bits: i32): u8[]>>=
 pub function deflate_flushed(input: [u8], window_bits: i32): u8[] {
-  return __deflated(input, window_bits, false);
+  __deflated(input, window_bits, false)
 }
 ```
 
@@ -1452,14 +1452,14 @@ function __put(w: __Bits, value: i32, bits: i32): __Bits {
     acc >>= 8;
     n -= 8;
   }
-  return __Bits { out: out, acc: acc, n: n };
+  __Bits { out: out, acc: acc, n: n }
 }
 
 function __flush_byte(w: __Bits): __Bits {
   if w.n == 0 {
     return w;
   }
-  return __Bits { out: w.out.append((w.acc & 255) as u8), acc: 0, n: 0 };
+  __Bits { out: w.out.append((w.acc & 255) as u8), acc: 0, n: 0 }
 }
 ```
 
@@ -1475,7 +1475,7 @@ struct __Code { lens: i32[], codes: i32[] }
 ```fern
 <<24 function __put_sym(w: __Bits, c: __Code, sym: i32): __Bits>>=
 function __put_sym(w: __Bits, c: __Code, sym: i32): __Bits {
-  return __put(w, c.codes[sym], c.lens[sym]);
+  __put(w, c.codes[sym], c.lens[sym])
 }
 
 function __canonical(lens: i32[]): __Code {
@@ -1498,7 +1498,7 @@ function __canonical(lens: i32[]): __Code {
     codes = codes.append(__reversed(next[l], l));
     next = __bump(next, l);
   }
-  return __Code { lens: lens, codes: codes };
+  __Code { lens: lens, codes: codes }
 }
 
 function __reversed(code: i32, bits: i32): i32 {
@@ -1508,11 +1508,11 @@ function __reversed(code: i32, bits: i32): i32 {
     rev = rev << 1 | code >> i & 1;
     i += 1;
   }
-  return rev;
+  rev
 }
 
 function __bump(own xs: i32[], i: i32): i32[] {
-  return xs.with(i, xs[i] + 1);
+  xs.with(i, xs[i] + 1)
 }
 
 function __fixed_lit(): __Code {
@@ -1522,7 +1522,7 @@ function __fixed_lit(): __Code {
     lens = lens.append(__fixed_len(s));
     s += 1;
   }
-  return __canonical(lens);
+  __canonical(lens)
 }
 
 function __fixed_len(sym: i32): i32 {
@@ -1535,11 +1535,11 @@ function __fixed_len(sym: i32): i32 {
   if sym < 280 {
     return 7;
   }
-  return 8;
+  8
 }
 
 function __fixed_dist(): __Code {
-  return __canonical(__filled(30, 5));
+  __canonical(__filled(30, 5))
 }
 
 function __len_sym(len: i32): i32 {
@@ -1551,7 +1551,7 @@ function __len_sym(len: i32): i32 {
     return x;
   }
   let k = __log2(x);
-  return 4 * (k - 1) + (x >> k - 2 & 3);
+  4 * (k - 1) + (x >> k - 2 & 3)
 }
 
 function __len_base_of(li: i32): i32 {
@@ -1561,14 +1561,14 @@ function __len_base_of(li: i32): i32 {
   if li == 28 {
     return 258;
   }
-  return 3 + ((4 | li & 3) << (li >> 2) - 1);
+  3 + ((4 | li & 3) << (li >> 2) - 1)
 }
 
 function __len_extra_of(li: i32): i32 {
   if li < 8 || li == 28 {
     return 0;
   }
-  return (li >> 2) - 1;
+  (li >> 2) - 1
 }
 
 function __dist_sym(d: i32): i32 {
@@ -1577,25 +1577,25 @@ function __dist_sym(d: i32): i32 {
     return x;
   }
   let k = __log2(x);
-  return 2 * k + (x >> k - 1 & 1);
+  2 * k + (x >> k - 1 & 1)
 }
 
 function __dist_base_of(di: i32): i32 {
   if di < 4 {
     return di + 1;
   }
-  return 1 + ((2 | di & 1) << (di >> 1) - 1);
+  1 + ((2 | di & 1) << (di >> 1) - 1)
 }
 
 function __dist_extra_of(di: i32): i32 {
   if di < 4 {
     return 0;
   }
-  return (di >> 1) - 1;
+  (di >> 1) - 1
 }
 
 function __log2(x: i32): i32 {
-  return 31 - __clz32(x as u32);
+  31 - __clz32(x as u32)
 }
 ```
 
@@ -1605,7 +1605,7 @@ function __log2(x: i32): i32 {
 <<25 function __deflated(input: [u8], window_bits: i32, final: bool): u8[]>>=
 function __deflated(input: [u8], window_bits: i32, final: bool): u8[] {
   let e = __effort(6);
-  return __deflated_tokens(input, __tokens(input, 1 << window_bits, e.depth, e.nice, 0), final, 0);
+  __deflated_tokens(input, __tokens(input, 1 << window_bits, e.depth, e.nice, 0), final, 0)
 }
 
 // The tokens of input[from:], whose matches can reach back before `from`.
@@ -1630,7 +1630,7 @@ function __deflated_tokens(input: [u8], toks: i32[], final: bool, from: i32): u8
   }
   w = __put(w, 0, 3);
   w = __flush_byte(w);
-  return w.out.append(0 as u8).append(0 as u8).append(255 as u8).append(255 as u8);
+  w.out.append(0 as u8).append(0 as u8).append(255 as u8).append(255 as u8)
 }
 ```
 
@@ -1656,7 +1656,7 @@ function __span(toks: i32[], at: i32, end: i32): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function __put_block(w: __Bits, input: [u8], toks: i32[], s: __Span, fixed: (__Code, __Code)): __Bits {
@@ -1679,7 +1679,7 @@ function __put_block(w: __Bits, input: [u8], toks: i32[], s: __Span, fixed: (__C
     w = __put_header(__put(w, 2, 2), h);
     return __put_tokens(w, toks, s, lit, dist);
   }
-  return __put_tokens(__put(w, 1, 2), toks, s, fixed.0, fixed.1);
+  __put_tokens(__put(w, 1, 2), toks, s, fixed.0, fixed.1)
 }
 
 function __freqs(toks: i32[], at: i32, end: i32): (i32[], i32[]) {
@@ -1698,7 +1698,7 @@ function __freqs(toks: i32[], at: i32, end: i32): (i32[], i32[]) {
     }
     i += 1;
   }
-  return (__bump(lit, 256), dist);
+  (__bump(lit, 256), dist)
 }
 
 function __extra_cost(lit: i32[], dist: i32[]): i32 {
@@ -1713,7 +1713,7 @@ function __extra_cost(lit: i32[], dist: i32[]): i32 {
     bits = bits + dist[i] * __dist_extra_of(i);
     i += 1;
   }
-  return bits;
+  bits
 }
 
 function __weighted(freq: i32[], lens: i32[]): i32 {
@@ -1723,11 +1723,11 @@ function __weighted(freq: i32[], lens: i32[]): i32 {
     bits = bits + freq[i] * lens[i];
     i += 1;
   }
-  return bits;
+  bits
 }
 
 function __stored_cost(len: i32): i32 {
-  return (len / 65535 + 1) * 42 + len * 8;
+  (len / 65535 + 1) * 42 + len * 8
 }
 
 function __put_stored(w: __Bits, input: [u8], s: __Span): __Bits {
@@ -1746,7 +1746,7 @@ function __put_stored(w: __Bits, input: [u8], s: __Span): __Bits {
     at += n;
     first = false;
   }
-  return w;
+  w
 }
 
 function __joined_range(out: u8[], more: [u8], from: i32, to: i32): u8[] {
@@ -1755,7 +1755,7 @@ function __joined_range(out: u8[], more: [u8], from: i32, to: i32): u8[] {
     out = out.append(more[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // A token adds at most 48 bits to fewer than 8 held ones, so one flush of
@@ -1797,7 +1797,7 @@ function __put_tokens(w: __Bits, toks: i32[], s: __Span, lit: __Code, dist: __Co
     }
     i += 1;
   }
-  return __put_sym(__Bits { out: out, acc: acc as i32, n: n }, lit, 256);
+  __put_sym(__Bits { out: out, acc: acc as i32, n: n }, lit, 256)
 }
 
 // For each match length, its symbol's code and extra bits as one word, the
@@ -1812,7 +1812,7 @@ function __length_words(lit: __Code): i64[] {
     out = out.with(length, bits << 8 | (lit.lens[sym] + __len_extra_of(li)) as i64);
     length += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -1835,7 +1835,7 @@ function __two_used(freq: i32[]): i32[] {
     }
     s += 1;
   }
-  return freq;
+  freq
 }
 ```
 
@@ -1857,7 +1857,7 @@ pub function huffman_lengths(freq: i32[], limit: i32): i32[] {
   for k in keys {
     weights = weights.append(k >> 9);
   }
-  return __assigned(keys, __limited(__moffat(weights), limit), freq.len());
+  __assigned(keys, __limited(__moffat(weights), limit), freq.len())
 }
 ```
 
@@ -1878,7 +1878,7 @@ function __assigned(keys: i32[], counts: i32[], size: i32): i32[] {
     }
     l += 1;
   }
-  return lens;
+  lens
 }
 
 function __moffat(own a: i32[]): i32[] {
@@ -1889,7 +1889,7 @@ function __moffat(own a: i32[]): i32[] {
   if n == 0 {
     return a;
   }
-  return __moffat_depths(__moffat_parents(a));
+  __moffat_depths(__moffat_parents(a))
 }
 
 function __moffat_parents(own a: i32[]): i32[] {
@@ -1915,7 +1915,7 @@ function __moffat_parents(own a: i32[]): i32[] {
     }
     next += 1;
   }
-  return a;
+  a
 }
 
 function __moffat_depths(own a: i32[]): i32[] {
@@ -1944,7 +1944,7 @@ function __moffat_depths(own a: i32[]): i32[] {
     avail = 2 * used;
     depth += 1;
   }
-  return a;
+  a
 }
 
 function __limited(depths: i32[], limit: i32): i32[] {
@@ -1967,7 +1967,7 @@ function __limited(depths: i32[], limit: i32): i32[] {
     counts = counts.with(i, counts[i] - 1).with(i + 1, counts[i + 1] + 2);
     total -= 1;
   }
-  return counts;
+  counts
 }
 ```
 
@@ -1983,7 +1983,7 @@ struct __Header { hlit: i32, hdist: i32, rle: i32[], cl: __Code, hclen: i32, bit
 ```fern
 <<32 function __cl_order(): i32[]>>=
 function __cl_order(): i32[] {
-  return [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 }
 
 function __header(lit: i32[], dist: i32[]): __Header {
@@ -2005,7 +2005,7 @@ function __header(lit: i32[], dist: i32[]): __Header {
   for r in rle {
     bits = bits + cl.lens[r & 31] + __cl_extra(r & 31);
   }
-  return __Header { hlit: hlit, hdist: hdist, rle: rle, cl: cl, hclen: hclen, bits: bits };
+  __Header { hlit: hlit, hdist: hdist, rle: rle, cl: cl, hclen: hclen, bits: bits }
 }
 
 function __sent(lens: i32[], least: i32): i32 {
@@ -2013,7 +2013,7 @@ function __sent(lens: i32[], least: i32): i32 {
   while n > least && lens[n - 1] == 0 {
     n -= 1;
   }
-  return n;
+  n
 }
 
 function __cl_extra(sym: i32): i32 {
@@ -2026,7 +2026,7 @@ function __cl_extra(sym: i32): i32 {
   if sym == 18 {
     return 7;
   }
-  return 0;
+  0
 }
 
 function __rle(lens: i32[]): i32[] {
@@ -2037,7 +2037,7 @@ function __rle(lens: i32[]): i32[] {
     out = out.append(step.0);
     i += step.1;
   }
-  return out;
+  out
 }
 
 function __rle_step(lens: i32[], i: i32): (i32, i32) {
@@ -2054,7 +2054,7 @@ function __rle_step(lens: i32[], i: i32): (i32, i32) {
     let r = cmp.min(run, 6);
     return (16 | r - 3 << 5, r);
   }
-  return (v, 1);
+  (v, 1)
 }
 
 function __run(lens: i32[], i: i32): i32 {
@@ -2062,7 +2062,7 @@ function __run(lens: i32[], i: i32): i32 {
   while run < 138 && i + run < lens.len() && lens[i + run] == lens[i] {
     run += 1;
   }
-  return run;
+  run
 }
 
 function __put_header(w: __Bits, h: __Header): __Bits {
@@ -2078,7 +2078,7 @@ function __put_header(w: __Bits, h: __Header): __Bits {
   for r in h.rle {
     w = __put(__put_sym(w, h.cl, r & 31), r >> 5, __cl_extra(r & 31));
   }
-  return w;
+  w
 }
 
 // How far the search of a compression level looks at one position: the
@@ -2107,7 +2107,7 @@ function __effort(level: i32): __Effort {
   if level == 8 {
     return __Effort { depth: 256, nice: 258 };
   }
-  return __Effort { depth: 1024, nice: 258 };
+  __Effort { depth: 1024, nice: 258 }
 }
 
 // Both hashes have bounded chains. Each ring entry stores the four-byte
@@ -2172,7 +2172,7 @@ function __tokens(input: [u8], window: i32, depth: i32, nice: i32, start: i32): 
   if held.0 >= 0 {
     return out.append(input[n - 1] as i32);
   }
-  return out;
+  out
 }
 ```
 
@@ -2215,7 +2215,7 @@ function __fast_tokens(input: [u8], start: i32): i32[] {
       pos += 1;
     }
   }
-  return out;
+  out
 }
 
 function __filled(n: i32, v: i32): i32[] {
@@ -2225,7 +2225,7 @@ function __filled(n: i32, v: i32): i32[] {
     out = out.with(i, v);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __hash3(input: [u8], pos: i32): i32 {
@@ -2233,11 +2233,11 @@ function __hash3(input: [u8], pos: i32): i32 {
     return 0;
   }
   let h = input[pos] as i32 << 10 ^ input[pos + 1] as i32 << 5 ^ input[pos + 2] as i32;
-  return h * 2057 & 32767;
+  h * 2057 & 32767
 }
 
 function __common(input: [u8], from: i32, pos: i32): i32 {
-  return __mismatch_bytes(input, from, input, pos, 258);
+  __mismatch_bytes(input, from, input, pos, 258)
 }
 
 // The longest match at pos, longer than a held match of 3 or more bytes. A
@@ -2283,7 +2283,7 @@ function __longest(input: [u8], pos: i32, c3: i32, cand: i32, prev: i64[], windo
       return (3, distance);
     }
   }
-  return (best_len, best_dist);
+  (best_len, best_dist)
 }
 
 function __short_match(input: [u8], pos: i32, cand: i32, prev: i64[], window: i32, first: u32): i32 {
@@ -2295,7 +2295,7 @@ function __short_match(input: [u8], pos: i32, cand: i32, prev: i64[], window: i3
     cand = (prev[cand & window - 1] >> 32) as i32;
     depth -= 1;
   }
-  return 0;
+  0
 }
 
 // The length of the match past its first four bytes, eight bytes at a time.
@@ -2313,7 +2313,7 @@ function __extend(input: [u8], cand: i32, pos: i32, max: i32): i32 {
   while len < max && input[cand + len] == input[pos + len] {
     len += 1;
   }
-  return len;
+  len
 }
 ```
 
@@ -2333,11 +2333,11 @@ impl error.Error for InflateReadError {}
 impl cmp.Display for InflateReadError {}
 
 pub function (e: InflateReadError) message(): string {
-  return match e { ReadCodec(cause) => cause.message(), ReadCancelled => "the decompression request was cancelled", ReadRequest => "the decompression request size is invalid", ReadBusy => "the decompression reader is already active" };
+  match e { ReadCodec(cause) => cause.message(), ReadCancelled => "the decompression request was cancelled", ReadRequest => "the decompression request size is invalid", ReadBusy => "the decompression reader is already active" }
 }
 
 pub function (e: InflateReadError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub struct InflateChunk { bytes: u8[], done: bool, consumed: i32, total: i32, history_bytes: i32 }
@@ -2363,7 +2363,7 @@ struct __ReadCursor {
 }
 
 pub function inflate_reader(input: u8[], max_out: i32): Result[InflateReader, InflateReadError] {
-  return inflate_reader_window(input, max_out, 15);
+  inflate_reader_window(input, max_out, 15)
 }
 
 pub function inflate_reader_window(input: u8[], max_out: i32, window_bits: i32): Result[InflateReader, InflateReadError] {
@@ -2377,7 +2377,7 @@ pub function inflate_reader_window(input: u8[], max_out: i32, window_bits: i32):
   };
   let state = cell_new(Some(initial));
   let read = (count: i32, cancelled: () => bool): Result[InflateChunk, InflateReadError] => __read_request(state, input, count, cancelled);
-  return Ok(InflateReader { read: read });
+  Ok(InflateReader { read: read })
 }
 
 function __read_request(state: Cell[Option[__ReadCursor]], input: [u8], count: i32, cancelled: () => bool): Result[InflateChunk, InflateReadError] {
@@ -2389,7 +2389,7 @@ function __read_request(state: Cell[Option[__ReadCursor]], input: [u8], count: i
   let result = __read_run(__ReadCursor { ...cursor }, input, count, cancelled);
   let answer = __read_answer(result.0, result.1);
   state.set(Some(result.0));
-  return answer;
+  answer
 }
 
 function __read_answer(cursor: __ReadCursor, bytes: u8[]): Result[InflateChunk, InflateReadError] {
@@ -2399,7 +2399,7 @@ function __read_answer(cursor: __ReadCursor, bytes: u8[]): Result[InflateChunk, 
   if cursor.state.failed {
     return Err(ReadCodec(cursor.state.error));
   }
-  return Ok(InflateChunk { bytes: bytes, done: cursor.phase == ReadEnd, consumed: cursor.state.pos, total: cursor.total, history_bytes: cursor.history.len() });
+  Ok(InflateChunk { bytes: bytes, done: cursor.phase == ReadEnd, consumed: cursor.state.pos, total: cursor.total, history_bytes: cursor.history.len() })
 }
 
 function __read_run(own cursor: __ReadCursor, input: [u8], count: i32, cancelled: () => bool): (__ReadCursor, u8[]) {
@@ -2419,13 +2419,13 @@ function __read_run(own cursor: __ReadCursor, input: [u8], count: i32, cancelled
       steps = 0;
     }
   }
-  return (cursor, output);
+  (cursor, output)
 }
 
 function __read_step(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
   cursor = __ReadCursor { ...cursor, byte: -1 };
   let phase = cursor.phase;
-  return match phase { ReadHeader => __read_header(cursor, input), ReadStored => __read_stored_byte(cursor, input), ReadCodes => __read_code(cursor, input), ReadCopy => __read_copy_byte(cursor), ReadEnd => cursor };
+  match phase { ReadHeader => __read_header(cursor, input), ReadStored => __read_stored_byte(cursor, input), ReadCodes => __read_code(cursor, input), ReadCopy => __read_copy_byte(cursor), ReadEnd => cursor }
 }
 
 function __read_header(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
@@ -2443,7 +2443,7 @@ function __read_header(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
     return __ReadCursor { ...cursor, state: __fail(state, Malformed("a reserved block type")) };
   }
   let tables = if state.last == 1 { __fixed_tables(state) } else { __dynamic_tables(state, input) };
-  return __ReadCursor { ...cursor, state: tables.state, literal: tables.literal, distance_code: tables.distance, phase: ReadCodes };
+  __ReadCursor { ...cursor, state: tables.state, literal: tables.literal, distance_code: tables.distance, phase: ReadCodes }
 }
 
 function __read_stored_header(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
@@ -2464,11 +2464,11 @@ function __read_stored_header(own cursor: __ReadCursor, input: [u8]): __ReadCurs
   if length == 0 {
     return __read_block_end(cursor);
   }
-  return cursor;
+  cursor
 }
 
 function __read_block_end(own cursor: __ReadCursor): __ReadCursor {
-  return __ReadCursor { ...cursor, phase: if cursor.final_block { ReadEnd } else { ReadHeader } };
+  __ReadCursor { ...cursor, phase: if cursor.final_block { ReadEnd } else { ReadHeader } }
 }
 
 function __read_stored_byte(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
@@ -2478,7 +2478,7 @@ function __read_stored_byte(own cursor: __ReadCursor, input: [u8]): __ReadCursor
   if cursor.remaining == 0 {
     return __read_block_end(cursor);
   }
-  return cursor;
+  cursor
 }
 
 function __read_emit(own cursor: __ReadCursor, byte: u8): __ReadCursor {
@@ -2492,7 +2492,7 @@ function __read_emit(own cursor: __ReadCursor, byte: u8): __ReadCursor {
   } else {
     history = history.with(cursor.total & cursor.window_mask, byte);
   }
-  return __ReadCursor { ...cursor, history: history, total: cursor.total + 1, byte: byte as i32 };
+  __ReadCursor { ...cursor, history: history, total: cursor.total + 1, byte: byte as i32 }
 }
 
 function __read_code(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
@@ -2511,7 +2511,7 @@ function __read_code(own cursor: __ReadCursor, input: [u8]): __ReadCursor {
   if (e & E_PAST) != 0 {
     return __ReadCursor { ...cursor, state: __fail(state, Malformed("a length code past 285")) };
   }
-  return __read_match(cursor, input, e);
+  __read_match(cursor, input, e)
 }
 
 // `e` is the entry of a length. The extra bits of an entry are the bits it
@@ -2529,7 +2529,7 @@ function __read_match(own cursor: __ReadCursor, input: [u8], e: i32): __ReadCurs
   if distance > cursor.history.len() {
     state = __fail(state, Malformed("a distance before the available history"));
   }
-  return __ReadCursor { ...cursor, state: state, phase: ReadCopy, remaining: length, distance: distance };
+  __ReadCursor { ...cursor, state: state, phase: ReadCopy, remaining: length, distance: distance }
 }
 
 function __read_copy_byte(own cursor: __ReadCursor): __ReadCursor {
@@ -2539,7 +2539,7 @@ function __read_copy_byte(own cursor: __ReadCursor): __ReadCursor {
   if cursor.remaining == 0 {
     return __ReadCursor { ...cursor, phase: ReadCodes };
   }
-  return cursor;
+  cursor
 }
 ```
 
@@ -2579,7 +2579,7 @@ For the 5000 inputs of 1000 bytes, zlib maps new memory for each stream: 97532 p
 // the default strategy (deflate.c and trees.c of zlib). A level below 0 is
 // level 6, as in zlib.
 pub function zlib_compress(input: u8[], level: i32): u8[] {
-  return zlib_compress_in(input, level, 2147483647);
+  zlib_compress_in(input, level, 2147483647)
 }
 
 // The zlib stream of `input` that zlib writes when each call to `deflate`
@@ -2592,7 +2592,7 @@ pub function zlib_compress_in(input: u8[], level_in: i32, room: i32): u8[] {
     z = zlib.deflate(zlib.Z { ...z, avail: space }, zlib.FINISH);
   }
   let (_, out) = zlib.take(z);
-  return out;
+  out
 }
 ```
 
@@ -2645,7 +2645,7 @@ pub struct InflatePart {
 }
 
 pub function inflate_stream(): InflateStream {
-  return InflateStream { buf: __alloc_u8(32768 + PART_OUT + SLACK), n: 0, bitbuf: 0, bitcnt: 0, phase: P_HEADER, final_block: false, remaining: 0, literal: [], distance: [] };
+  InflateStream { buf: __alloc_u8(32768 + PART_OUT + SLACK), n: 0, bitbuf: 0, bitcnt: 0, phase: P_HEADER, final_block: false, remaining: 0, literal: [], distance: [] }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -2752,7 +2752,7 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
   let out = __bytes_into(__alloc_u8(s.n - keep), 0, s.out, keep, s.n - keep);
   let error: Option[InflateError] = if s.failed { Some(s.error) } else { None };
   let next = InflateStream { buf: s.out, n: s.n, bitbuf: s.bitbuf, bitcnt: s.bitcnt, phase: phase, final_block: final_block, remaining: remaining, literal: lit, distance: dist };
-  return InflatePart { stream: next, out: out, used: s.pos - from, done: phase == P_DONE && !s.failed, error: error };
+  InflatePart { stream: next, out: out, used: s.pos - from, done: phase == P_DONE && !s.failed, error: error }
 }
 ```
 
@@ -2790,7 +2790,7 @@ function __canonical_order(lengths: i32[], counts: i32[], nlen: i32): i32[] {
       offs = offs.with(side + l, offs[side + l] + 1);
     }
   }
-  return sorted;
+  sorted
 }
 
 // The next code of `buf`, as its symbol * 16 + its length, or -1 when the
@@ -2810,7 +2810,7 @@ function __canonical_code(buf: u64, counts: i32[], at: i32, sorted: i32[], from:
     first = first + count << 1;
     code <<= 1;
   }
-  return -1;
+  -1
 }
 
 struct __Start { out: u8[], pos: i32, bitbuf: i32, bitcnt: i32, error: Option[InflateError] }
@@ -2907,7 +2907,7 @@ function __start_codes(data: [u8], s: __State, own out: u8[], want: i32, sorted:
   }
   pos -= cnt >> 3;
   cnt &= 7;
-  return __Start { out: out, pos: pos, bitbuf: __low(buf, cnt) as i32, bitcnt: cnt, error: error };
+  __Start { out: out, pos: pos, bitbuf: __low(buf, cnt) as i32, bitcnt: cnt, error: error }
 }
 
 // The first `want` bytes of the output of the stream that starts at `from`
@@ -2971,6 +2971,6 @@ pub function inflate_start(input: [u8], from: i32, want: i32): Result[u8[], Infl
     out = run.out;
     s = __State { ...s, pos: run.pos, bitbuf: run.bitbuf, bitcnt: run.bitcnt, lengths: [], counts: [] };
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

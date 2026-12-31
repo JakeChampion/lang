@@ -1,7 +1,7 @@
 import "std/test";
 
 function test_has_key_pass(): test.TestOutcome {
-  return test.assert_json_has_key("{\"name\":\"alice\",\"age\":30}", "name");
+  test.assert_json_has_key("{\"name\":\"alice\",\"age\":30}", "name")
 }
 
 function test_has_key_missing(): test.TestOutcome {
@@ -61,7 +61,7 @@ function test_has_key_null_top_level(): test.TestOutcome {
 }
 
 function test_lacks_key_pass(): test.TestOutcome {
-  return test.assert_json_lacks_key("{\"name\":\"alice\"}", "password");
+  test.assert_json_lacks_key("{\"name\":\"alice\"}", "password")
 }
 
 function test_lacks_key_present_fails(): test.TestOutcome {
@@ -82,11 +82,11 @@ function test_lacks_key_present_fails(): test.TestOutcome {
 }
 
 function test_array_len_pass(): test.TestOutcome {
-  return test.assert_json_array_len("[1, 2, 3, 4, 5]", 5);
+  test.assert_json_array_len("[1, 2, 3, 4, 5]", 5)
 }
 
 function test_array_len_empty(): test.TestOutcome {
-  return test.assert_json_array_len("[]", 0);
+  test.assert_json_array_len("[]", 0)
 }
 
 function test_array_len_wrong(): test.TestOutcome {
@@ -118,11 +118,11 @@ function test_array_len_object_top_level(): test.TestOutcome {
 }
 
 function test_object_size_pass(): test.TestOutcome {
-  return test.assert_json_object_size("{\"a\":1,\"b\":2,\"c\":3}", 3);
+  test.assert_json_object_size("{\"a\":1,\"b\":2,\"c\":3}", 3)
 }
 
 function test_object_size_empty(): test.TestOutcome {
-  return test.assert_json_object_size("{}", 0);
+  test.assert_json_object_size("{}", 0)
 }
 
 function test_object_size_wrong(): test.TestOutcome {
@@ -155,5 +155,5 @@ function main(): i32 {
   r = r.it("object_size pass", test_object_size_pass);
   r = r.it("object_size empty", test_object_size_empty);
   r = r.it("object_size wrong shows both", test_object_size_wrong);
-  return r.finish();
+  r.finish()
 }

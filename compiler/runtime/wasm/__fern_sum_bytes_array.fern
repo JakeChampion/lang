@@ -6,5 +6,5 @@ function __fern_sum_bytes_array(s: usize): i32 {
     sum = sum + __load_u8(s + 8 + i as usize) as u32;
     i += 1;
   }
-  return sum as i32;
+  sum as i32
 }

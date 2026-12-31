@@ -4,7 +4,7 @@ import "std/codec";
 import "std/string";
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 // The decoders read 16 characters in one step. Each length from 0 to 110
@@ -64,11 +64,11 @@ function test_decode_each_length(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 function __b64_take(s: string, n: i32): string {
-  return slice_unchecked(s, 0, n).to_owned();
+  slice_unchecked(s, 0, n).to_owned()
 }
 
 function __b64_head(all: u8[], n: i32): u8[] {
@@ -76,7 +76,7 @@ function __b64_head(all: u8[], n: i32): u8[] {
   for k in 0..n {
     out = out.with(k, all[k]);
   }
-  return out;
+  out
 }
 
 function __b64_bytes(r: Result[u8[], codec.DecodeError]): string {
@@ -91,15 +91,15 @@ function __b64_bytes(r: Result[u8[], codec.DecodeError]): string {
 }
 
 function test_encode_no_pad(): test.TestOutcome {
-  return test.assert_eq(base64.encode("Man".bytes()), "TWFu");
+  test.assert_eq(base64.encode("Man".bytes()), "TWFu")
 }
 
 function test_encode_one_pad(): test.TestOutcome {
-  return test.assert_eq(base64.encode("Ma".bytes()), "TWE=");
+  test.assert_eq(base64.encode("Ma".bytes()), "TWE=")
 }
 
 function test_encode_two_pad(): test.TestOutcome {
-  return test.assert_eq(base64.encode("M".bytes()), "TQ==");
+  test.assert_eq(base64.encode("M".bytes()), "TQ==")
 }
 
 // The characters of `bs`, one group of 3 bytes at a time.
@@ -131,7 +131,7 @@ function scalar_base64(bs: [u8]): string {
     }
     i += 3;
   }
-  return text(out);
+  text(out)
 }
 
 // The encoder takes 12 bytes in one step while 16 bytes are left. Each
@@ -155,36 +155,36 @@ function test_encode_each_length(): test.TestOutcome {
   if base64.encode(all) != scalar_base64(all) {
     bad = bad.append("each byte value");
   }
-  return test.assert_eq(bad.join(", "), "");
+  test.assert_eq(bad.join(", "), "")
 }
 
 function test_encode_longer(): test.TestOutcome {
-  return test.assert_eq(base64.encode("hello".bytes()), "aGVsbG8=");
+  test.assert_eq(base64.encode("hello".bytes()), "aGVsbG8=")
 }
 
 function test_encode_empty(): test.TestOutcome {
-  return test.assert_eq(base64.encode("".bytes()), "");
+  test.assert_eq(base64.encode("".bytes()), "")
 }
 
 function test_decode_no_pad(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(base64.decode("TWFu"))), "Man");
+  test.assert_eq(text(__codec_bytes(base64.decode("TWFu"))), "Man")
 }
 
 function test_decode_one_pad(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(base64.decode("TWE="))), "Ma");
+  test.assert_eq(text(__codec_bytes(base64.decode("TWE="))), "Ma")
 }
 
 function test_decode_two_pad(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(base64.decode("TQ=="))), "M");
+  test.assert_eq(text(__codec_bytes(base64.decode("TQ=="))), "M")
 }
 
 function test_decode_empty(): test.TestOutcome {
-  return test.assert_eq(text(__codec_bytes(base64.decode(""))), "");
+  test.assert_eq(text(__codec_bytes(base64.decode(""))), "")
 }
 
 function test_roundtrip(): test.TestOutcome {
   let s = "The quick brown fox jumps over the lazy dog.";
-  return test.assert_eq(text(__codec_bytes(base64.decode(base64.encode(s.bytes())))), s);
+  test.assert_eq(text(__codec_bytes(base64.decode(base64.encode(s.bytes())))), s)
 }
 
 function test_decode_checked_valid(): test.TestOutcome {
@@ -210,26 +210,26 @@ function b64_is_err(s: string): bool {
 }
 
 function test_decode_checked_rejects(): test.TestOutcome {
-  return test.assert_true(
+  test.assert_true(
     b64_is_err("!!!invalid!!!")
       && b64_is_err("Zm9v!")
       && b64_is_err("=="),
-  );
+  )
 }
 
 function test_url_alphabet(): test.TestOutcome {
-  return test.assert_eq(base64.encode_url([255 as u8, 255 as u8, 255 as u8]), "____");
+  test.assert_eq(base64.encode_url([255 as u8, 255 as u8, 255 as u8]), "____")
 }
 
 function test_url_no_padding(): test.TestOutcome {
-  return test.assert_eq(base64.encode_url("Hi".bytes()), "SGk");
+  test.assert_eq(base64.encode_url("Hi".bytes()), "SGk")
 }
 
 function test_url_roundtrip(): test.TestOutcome {
   let payload = "Hello, World! ~ tokens+need/url-safety";
   let enc = base64.encode_url(payload.bytes());
-  return test.assert_true(text(__codec_bytes(base64.decode_url(enc))) == payload
-    && text(__codec_bytes(base64.decode_url("SGk="))) == "Hi");
+  test.assert_true(text(__codec_bytes(base64.decode_url(enc))) == payload
+    && text(__codec_bytes(base64.decode_url("SGk="))) == "Hi")
 }
 
 function b64url_opt(o: Result[u8[], codec.DecodeError], fb: string): string {
@@ -261,7 +261,7 @@ function test_url_decode_checked_valid(): test.TestOutcome {
   if b64url_opt(base64.decode_url(base64.encode_url("Hello".bytes())), "X") != "Hello" {
     return test.fail("roundtrip");
   }
-  return test.assert_eq(b64url_opt(base64.decode_url(""), "X"), "");
+  test.assert_eq(b64url_opt(base64.decode_url(""), "X"), "")
 }
 
 function test_url_decode_checked_rejects(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_url_decode_checked_rejects(): test.TestOutcome {
   if !b64url_is_err("SGVs/bG8") {
     return test.fail("slash");
   }
-  return test.assert_true(b64url_is_err("SG!k") && b64url_is_err("A"));
+  test.assert_true(b64url_is_err("SG!k") && b64url_is_err("A"))
 }
 
 function main(): i32 {
@@ -295,7 +295,7 @@ function main(): i32 {
   r = r.it("url decode_checked valid", test_url_decode_checked_valid);
   r = r.it("url decode_checked rejects", test_url_decode_checked_rejects);
   r = r.it("decode each length", test_decode_each_length);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

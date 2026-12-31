@@ -101,5 +101,5 @@ function __fern_remove_dir_all(path: string): Result[(), IoError] {
   if rc < 0 && rc != -2 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

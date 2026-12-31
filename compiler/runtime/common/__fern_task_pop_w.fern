@@ -7,5 +7,5 @@ function __fern_task_pop_w(): usize {
   }
   __raw_store_ptr(rec, 5, len as usize);
   let buf = __raw_load_ptr(rec, 4);
-  return __raw_load_ptr(buf, len);
+  __raw_load_ptr(buf, len)
 }

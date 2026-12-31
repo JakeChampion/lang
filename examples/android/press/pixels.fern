@@ -14,14 +14,14 @@ pub function fit(w: i32, h: i32, most: i32): (i32, i32) {
   if w >= h {
     return (most, at_least_one(((h as i64 * (most as i64) + (w / 2) as i64) / (w as i64)) as i32));
   }
-  return (at_least_one(((w as i64 * (most as i64) + (h / 2) as i64) / (h as i64)) as i32), most);
+  (at_least_one(((w as i64 * (most as i64) + (h / 2) as i64) / (h as i64)) as i32), most)
 }
 
 function at_least_one(n: i32): i32 {
   if n < 1 {
     return 1;
   }
-  return n;
+  n
 }
 
 // The size of an image of w by h at `percent` of its sides.
@@ -29,7 +29,7 @@ pub function scaled_size(w: i32, h: i32, percent: i32): (i32, i32) {
   if percent >= 100 {
     return (w, h);
   }
-  return (at_least_one((w * percent + 50) / 100), at_least_one((h * percent + 50) / 100));
+  (at_least_one((w * percent + 50) / 100), at_least_one((h * percent + 50) / 100))
 }
 
 // Each alpha of `img` is 255.
@@ -42,7 +42,7 @@ pub function opaque(img: draw.Image): bool {
     }
     i += 4;
   }
-  return true;
+  true
 }
 
 // The pixels of `img` over white, as RGBA with each alpha 255: the format of
@@ -56,14 +56,14 @@ pub function on_white(img: draw.Image): u8[] {
     out = out.with(i, add_255(px[i] as i32 + white)).with(i + 1, add_255(px[i + 1] as i32 + white)).with(i + 2, add_255(px[i + 2] as i32 + white)).with(i + 3, 255u8);
     i += 4;
   }
-  return out;
+  out
 }
 
 function add_255(v: i32): u8 {
   if v > 255 {
     return 255u8;
   }
-  return v as u8;
+  v as u8
 }
 
 // The RGB pixels of `img`, with no alpha.
@@ -74,7 +74,7 @@ pub function rgb(img: draw.Image): u8[] {
   for i in 0..n {
     out = out.with(i * 3, px[i * 4]).with(i * 3 + 1, px[i * 4 + 1]).with(i * 3 + 2, px[i * 4 + 2]);
   }
-  return out;
+  out
 }
 
 // The RGBA pixels of `img` with the alpha not multiplied in, as a PNG file
@@ -92,7 +92,7 @@ pub function unpremultiplied(img: draw.Image): u8[] {
     }
     i += 4;
   }
-  return out;
+  out
 }
 
 // The weights of a filter from `src` samples to `dst` samples: for each
@@ -112,7 +112,7 @@ function lanczos3(x: f64): f64 {
     return 0.0;
   }
   let p = 3.14159265358979 * a;
-  return 3.0 * p.sin() * (p / 3.0).sin() / (p * p);
+  3.0 * p.sin() * (p / 3.0).sin() / (p * p)
 }
 
 function taps_for(src: i32, dst: i32): Taps {
@@ -150,7 +150,7 @@ function taps_for(src: i32, dst: i32): Taps {
       weights = weights.append(w);
     }
   }
-  return Taps { first: first, weights: weights, taps: taps };
+  Taps { first: first, weights: weights, taps: taps }
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
@@ -160,11 +160,11 @@ function clamp(v: i32, lo: i32, hi: i32): i32 {
   if v > hi {
     return hi;
   }
-  return v;
+  v
 }
 
 function sample(sum: i32): u8 {
-  return clamp(sum + ONE / 2 >> 14, 0, 255) as u8;
+  clamp(sum + ONE / 2 >> 14, 0, 255) as u8
 }
 
 // `img` at w by h, with a Lanczos filter of three lobes: first across each
@@ -174,7 +174,7 @@ pub function resized(img: draw.Image, w: i32, h: i32): draw.Image {
     return img;
   }
   let across = across_rows(img.pixels, img.width, img.height, taps_for(img.width, w), w);
-  return draw.Image { width: w, height: h, pixels: down_columns(across, w, img.height, taps_for(img.height, h), h) };
+  draw.Image { width: w, height: h, pixels: down_columns(across, w, img.height, taps_for(img.height, h), h) }
 }
 
 function across_rows(px: [u8], w0: i32, h0: i32, t: Taps, w: i32): u8[] {
@@ -201,7 +201,7 @@ function across_rows(px: [u8], w0: i32, h0: i32, t: Taps, w: i32): u8[] {
       out = out.with(to, sample(r)).with(to + 1, sample(g)).with(to + 2, sample(b)).with(to + 3, sample(a));
     }
   }
-  return out;
+  out
 }
 
 function down_columns(px: [u8], w: i32, h0: i32, t: Taps, h: i32): u8[] {
@@ -220,7 +220,7 @@ function down_columns(px: [u8], w: i32, h0: i32, t: Taps, h: i32): u8[] {
       out = out.with(y * stride + i, sample(sum));
     }
   }
-  return out;
+  out
 }
 
 // The picture that compares `before` and `after`, of the same size: the
@@ -242,5 +242,5 @@ pub function compared(before: draw.Image, after: draw.Image, split: f64): draw.I
       out = out.with(p, 255u8).with(p + 1, 255u8).with(p + 2, 255u8).with(p + 3, 255u8);
     }
   }
-  return draw.Image { width: w, height: before.height, pixels: out };
+  draw.Image { width: w, height: before.height, pixels: out }
 }

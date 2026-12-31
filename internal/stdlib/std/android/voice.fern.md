@@ -105,7 +105,7 @@ pub function event(e: android.Event): Option[Change] {
   if code != 0 {
     return Some(Failed(code));
   }
-  return Some(if kind == STARTED { Ready } else { Done });
+  Some(if kind == STARTED { Ready } else { Done })
 }
 ```
 
@@ -121,7 +121,7 @@ A piece ends after a full stop, a question mark, an exclamation mark or a line f
 pub const PIECE: i32 = 3000;
 
 function ends_sentence(c: string): bool {
-  return c == "." || c == "?" || c == "!" || c == "\n";
+  c == "." || c == "?" || c == "!" || c == "\n"
 }
 
 // The index after the best end of a piece of `cs` that starts at `start`
@@ -153,7 +153,7 @@ function cut(cs: string[], start: i32, limit: i32): i32 {
   if space > start {
     return space;
   }
-  return if i > start { i } else { start + 1 };
+  if i > start { i } else { start + 1 }
 }
 
 // `text` in pieces of `limit` bytes at most, with no empty piece. A
@@ -173,7 +173,7 @@ pub function pieces(text: string, limit: i32): string[] {
     }
     start = end;
   }
-  return out;
+  out
 }
 ```
 
@@ -219,7 +219,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Voice, jni.JavaErr
     jni.check(e)?;
     return Err(jni.JavaError { text: "voice listener reference is null" });
   }
-  return Ok(Voice { listener: kept, handler: commands });
+  Ok(Voice { listener: kept, handler: commands })
 }
 
 function forget(e: jni.Env, v: Voice): () {
@@ -245,7 +245,7 @@ pub function new(ctx: usize): Option[Voice] {
     forget(e, v);
     return None;
   }
-  return Some(v);
+  Some(v)
 }
 
 function send(ctx: usize, v: Voice, what: i32): bool {
@@ -254,7 +254,7 @@ function send(ctx: usize, v: Voice, what: i32): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return v.handler.send(e, what, 0, 0 as usize);
+  v.handler.send(e, what, 0, 0 as usize)
 }
 
 // Sends the command `what` with the number `bits` and the text `words`
@@ -269,7 +269,7 @@ function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): b
   if jni.check(e).is_err() || text.is_null() {
     return false;
   }
-  return v.handler.send(e, what, bits, text.ref);
+  v.handler.send(e, what, bits, text.ref)
 }
 
 // Speaks `text` in the language of the voice, in the place of the text
@@ -283,7 +283,7 @@ pub function say(ctx: usize, v: Voice, text: string): bool {
       return false;
     }
   }
-  return parts.len() > 0;
+  parts.len() > 0
 }
 
 // Gives the voice the language of the BCP 47 tag `tag`, such as "fr" or
@@ -291,12 +291,12 @@ pub function say(ctx: usize, v: Voice, text: string): bool {
 // does not have the language speaks in the language of the device. No
 // event comes.
 pub function set_language(ctx: usize, v: Voice, tag: string): bool {
-  return if tag == "" { send(ctx, v, LANGUAGE) } else { send_text(ctx, v, LANGUAGE, 0, tag) };
+  if tag == "" { send(ctx, v, LANGUAGE) } else { send_text(ctx, v, LANGUAGE, 0, tag) }
 }
 
 // Tells the engine to speak no more. No event comes.
 pub function stop(ctx: usize, v: Voice): bool {
-  return send(ctx, v, STOP);
+  send(ctx, v, STOP)
 }
 
 // Shuts the TextToSpeech down on the main thread, and deletes the
@@ -341,7 +341,7 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
       log.warn("voice: no classes: " + err.message());
     }
   }
-  return 1u8;
+  1u8
 }
 
 function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
@@ -369,7 +369,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
     c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
     return c.text_to_speech.shutdown(e, t);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Makes the TextToSpeech of the listener `box`, which holds it. The
@@ -383,7 +383,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
     let gone = c.text_to_speech.shutdown(e, t);
     return Err(err);
   }
-  return c.atomic_reference.set(e, box, t.object());
+  c.atomic_reference.set(e, box, t.object())
 }
 
 // Gives the piece `text`, a Java string, to the engine. A piece that the
@@ -395,7 +395,7 @@ function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: 
   if took != 0 {
     let sent = android.tell(e, ENDED, took as usize);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Gives the engine the language of `tag`, a Java string of a BCP 47
@@ -412,7 +412,7 @@ function language(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, tag
   if c.text_to_speech.set_language(e, t, asked)? < 0 {
     let set = c.text_to_speech.set_language(e, t, own)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 // Whether the utterance identifier `id`, a Java string, is the one of the
@@ -422,7 +422,7 @@ function last(e: jni.Env, id: usize): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return jni.string_of(e, id) == LAST_ID;
+  jni.string_of(e, id) == LAST_ID
 }
 ```
 
@@ -434,7 +434,7 @@ The system calls `onInit` on the main thread, and the methods of `VoiceEnd` on a
 <<the listeners>>=
 @jni("dev.fern.android.Voice extends java.util.concurrent.atomic.AtomicReference implements android.os.Handler$Callback, android.speech.tts.TextToSpeech$OnInitListener", "boolean handleMessage(android.os.Message)")
 pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
-  return handle(env, thiz, msg);
+  handle(env, thiz, msg)
 }
 
 @jni("dev.fern.android.Voice", "void onInit(int)")

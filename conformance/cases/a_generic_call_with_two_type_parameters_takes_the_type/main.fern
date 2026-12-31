@@ -1,19 +1,19 @@
 struct Pair[A, B] { a: A, b: B }
 
 function pid[A, B](p: Pair[A, B]): Pair[A, B] {
-  return p;
+  p
 }
 
 function swap[A, B](p: Pair[A, B]): Pair[B, A] {
-  return Pair { a: p.b, b: p.a };
+  Pair { a: p.b, b: p.a }
 }
 
 function both[A, B](p: (A, B)): (A, B) {
-  return p;
+  p
 }
 
 function turned[A, B](p: (A, B)): (B, A) {
-  return (p.1, p.0);
+  (p.1, p.0)
 }
 
 // Each function holds one kind of argument, because the checker looks at the
@@ -43,5 +43,5 @@ function main(): i32 {
   literals_only();
   structs(4);
   beside_a_typed_value(6);
-  return 0;
+  0
 }

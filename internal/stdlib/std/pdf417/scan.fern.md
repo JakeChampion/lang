@@ -157,7 +157,7 @@ function axis(m: vision.Mask, vertical: bool, cross: i32): Axis {
   if vertical {
     return Axis { first: cross, step: m.width, length: m.height };
   }
-  return Axis { first: cross * m.width, step: 1, length: m.width };
+  Axis { first: cross * m.width, step: 1, length: m.width }
 }
 
 // The first position after `at` on the line `a` where the colour is not
@@ -168,7 +168,7 @@ function run_end(m: vision.Mask, a: Axis, at: i32): i32 {
   while to < a.length && m.dark[a.first + to * a.step] == colour {
     to += 1;
   }
-  return to;
+  to
 }
 
 // The first position of the run of the line `a` that has the pixel `at`.
@@ -178,7 +178,7 @@ function run_start(m: vision.Mask, a: Axis, at: i32): i32 {
   while from > 0 && m.dark[a.first + (from - 1) * a.step] == colour {
     from -= 1;
   }
-  return from;
+  from
 }
 
 // The number of edges that the scanner keeps on each side of a wide bar:
@@ -211,7 +211,7 @@ function edges(m: vision.Mask, a: Axis, low: i32, high: i32, reach: i32): (i32[]
     out = out.with(n, at);
     n += 1;
   }
-  return (out.slice(0, n), count);
+  (out.slice(0, n), count)
 }
 
 // The width of a module, in pixels, when the runs from the position `at`
@@ -234,7 +234,7 @@ function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
       return 0.0;
     }
   }
-  return total as f64 / (modules as f64);
+  total as f64 / (modules as f64)
 }
 
 // True when the light run that starts at the position `at` of `e` is a
@@ -246,7 +246,7 @@ function quiet(e: [i32], at: i32, module: f64, length: i32): bool {
   if at < 0 || at + 1 >= e.len() || e[at] == 0 || e[at + 1] == length {
     return true;
   }
-  return (e[at + 1] - e[at]) as f64 >= 1.5 * module;
+  (e[at + 1] - e[at]) as f64 >= 1.5 * module
 }
 
 // The pattern whose wide bar is the dark run at the position `i` of `e`:
@@ -266,7 +266,7 @@ function pattern_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   if before * 3 < wide {
     return backward_at(e, i, length);
   }
-  return (0.0, false, 0);
+  (0.0, false, 0)
 }
 
 // As `pattern_at`, for a pattern that starts at the wide bar.
@@ -279,7 +279,7 @@ function forward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   if stop > 0.0 && quiet(e, i + 9, stop, length) {
     return (stop, true, 1);
   }
-  return (0.0, false, 0);
+  (0.0, false, 0)
 }
 
 // As `pattern_at`, for a pattern that ends at the wide bar.
@@ -292,7 +292,7 @@ function backward_at(e: [i32], i: i32, length: i32): (f64, bool, i32) {
   if stop > 0.0 && quiet(e, i - 9, stop, length) {
     return (stop, true, -1);
   }
-  return (0.0, false, 0);
+  (0.0, false, 0)
 }
 ```
 
@@ -310,7 +310,7 @@ The scanner then goes along that line until the pixels are light for 1.5 modules
 const MOST_BARS: i32 = 64;
 
 function dark_at(m: vision.Mask, vertical: bool, along: i32, cross: i32): bool {
-  return if vertical { m.at(cross, along) } else { m.at(along, cross) };
+  if vertical { m.at(cross, along) } else { m.at(along, cross) }
 }
 
 // The first and the last position of the dark run of the line `cross`
@@ -325,7 +325,7 @@ function run_of(m: vision.Mask, vertical: bool, along: i32, cross: i32, most: i3
   while high - along < most && dark_at(m, vertical, high + 1, cross) {
     high += 1;
   }
-  return (low, high);
+  (low, high)
 }
 
 // The middles and the widths of the dark runs of a wide bar on the lines
@@ -348,7 +348,7 @@ function followed(m: vision.Mask, vertical: bool, along: i32, cross: i32, wide: 
     at = (low + high) / 2;
     c += step;
   }
-  return (middles, widths);
+  (middles, widths)
 }
 
 // `forward` after the entries of `backward` in the opposite sequence, with
@@ -362,7 +362,7 @@ function joined(backward: [f64], middle: f64, forward: [f64]): f64[] {
   for i in 0..forward.len() {
     out = out.with(backward.len() + 1 + i, forward[i]);
   }
-  return out;
+  out
 }
 
 // For each run of a wide bar: true when the run has the full width of the
@@ -373,7 +373,7 @@ function full(widths: f64[]): bool[] {
   for i in 0..widths.len() {
     out = out.with(i, (widths[i] - usual).abs() <= 1.0 + usual / 16.0);
   }
-  return out;
+  out
 }
 
 // The straight line `along = a + b * cross` through the points whose
@@ -402,7 +402,7 @@ function line_of(middles: [f64], used: [bool], first: i32): (f64, f64) {
     }
   }
   let b = if below > 0.0 { above / below } else { 0.0 };
-  return (mean_a - b * mean_c, b);
+  (mean_a - b * mean_c, b)
 }
 
 // The last line from `cross` in the direction `step` on which the line
@@ -421,7 +421,7 @@ function end_of(m: vision.Mask, vertical: bool, a: f64, b: f64, cross: i32, step
     }
     at += step;
   }
-  return c;
+  c
 }
 
 // The wide bar that has the dark run from `low` to before `high` on the
@@ -439,7 +439,7 @@ function bar_of(m: vision.Mask, vertical: bool, cross: i32, low: i32, high: i32,
   if vertical {
     return Bar { stop: stop, vertical: true, way: way, module: module, x0: first, y0: a + b * first, x1: last, y1: a + b * last };
   }
-  return Bar { stop: stop, vertical: false, way: way, module: module, x0: a + b * first, y0: first, x1: a + b * last, y1: last };
+  Bar { stop: stop, vertical: false, way: way, module: module, x0: a + b * first, y0: first, x1: a + b * last, y1: last }
 }
 
 // The distance from the point (x, y) to the line through the middle of
@@ -452,7 +452,7 @@ function distance(b: Bar, x: f64, y: f64): f64 {
   if t < 0.0 || t > 1.0 {
     return -1.0;
   }
-  return ((x - b.x0) * dy - (y - b.y0) * dx).abs() / length;
+  ((x - b.x0) * dy - (y - b.y0) * dx).abs() / length
 }
 
 // True when the pixel (x, y) is in one of `found`.
@@ -463,7 +463,7 @@ function known(found: [Bar], stop: bool, x: f64, y: f64, wide: f64): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The smallest width of a wide bar, in pixels: 7 modules of 1.5 pixels.
@@ -474,7 +474,7 @@ const LEAST_WIDE: i32 = 10;
 // are dark.
 function wide_at(m: vision.Mask, a: Axis, at: i32): bool {
   let i = a.first + at * a.step;
-  return m.dark[i] != 0u8 && at + STRIDE < a.length && m.dark[i + STRIDE * a.step] != 0u8 && m.dark[i + 2 * a.step] != 0u8;
+  m.dark[i] != 0u8 && at + STRIDE < a.length && m.dark[i + STRIDE * a.step] != 0u8 && m.dark[i + 2 * a.step] != 0u8
 }
 
 // `found` with the wide bars of the patterns on the line `cross`. A wide
@@ -504,7 +504,7 @@ function with_line(own found: Bar[], m: vision.Mask, vertical: bool, cross: i32)
       at = high + STRIDE - 1;
     }
   }
-  return found;
+  found
 }
 
 // The wide bars of the picture. The scanner looks at each row and each
@@ -521,7 +521,7 @@ function wide_bars(m: vision.Mask, gap: i32): Bar[] {
     found = with_line(found, m, true, x);
     x += gap;
   }
-  return found;
+  found
 }
 ```
 
@@ -535,13 +535,13 @@ A start pattern and a stop pattern are one symbol when they are opposite to each
 function vector(b: Bar): (f64, f64, f64) {
   let dx = b.x1 - b.x0;
   let dy = b.y1 - b.y0;
-  return (dx, dy, (dx * dx + dy * dy).sqrt());
+  (dx, dy, (dx * dx + dy * dy).sqrt())
 }
 
 // The part of the vector (x, y) on the axis of `b`, in the direction from
 // the start pattern to the stop pattern.
 function ahead(b: Bar, x: f64, y: f64): f64 {
-  return (if b.vertical { y } else { x }) * (b.way as f64);
+  (if b.vertical { y } else { x }) * (b.way as f64)
 }
 
 // The distance from the middle of the start bar `s` to the middle of the
@@ -563,7 +563,7 @@ function opposite(s: Bar, e: Bar): f64 {
   if far < 34.0 * s.module.min(e.module) || ahead(s, rx, ry) <= 0.0 || ahead(e, rx, ry) <= 0.0 {
     return 0.0;
   }
-  return if (rx * sx + ry * sy).abs() < 0.5 * far * sl { far } else { 0.0 };
+  if (rx * sx + ry * sy).abs() < 0.5 * far * sl { far } else { 0.0 }
 }
 ```
 
@@ -597,7 +597,7 @@ function pattern_of(e: [i32], first: i32): i32 {
       width = e[i] - width;
     }
   }
-  return bits;
+  bits
 }
 
 // The symbol character of the 8 runs from `at` of `r`: 1024 times its
@@ -628,7 +628,7 @@ function character(r: [f64], at: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 ```
 
@@ -651,7 +651,7 @@ struct Read { words: i32[], whole: bool, left: f64, right: f64, module: f64 }
 // A line with no symbol characters.
 function no_read(): Read {
   let none: i32[] = [];
-  return Read { words: none, whole: false, left: 0.0, right: 0.0, module: 0.0 };
+  Read { words: none, whole: false, left: 0.0, right: 0.0, module: 0.0 }
 }
 
 // The symbol characters of some lines and the sum of their widths.
@@ -659,12 +659,12 @@ struct Sizes { count: i32, samples: f64 }
 
 // `s` with the symbol character `word`, which is `samples` samples wide.
 function (s: Sizes) with(word: i32, samples: f64): Sizes {
-  return if word < 0 { s } else { Sizes { count: s.count + 1, samples: s.samples + samples } };
+  if word < 0 { s } else { Sizes { count: s.count + 1, samples: s.samples + samples } }
 }
 
 // The mean width of a module of `s`, or 0.0 for no symbol character.
 function (s: Sizes) module(): f64 {
-  return if s.count == 0 { 0.0 } else { s.samples / ((17 * s.count) as f64) };
+  if s.count == 0 { 0.0 } else { s.samples / ((17 * s.count) as f64) }
 }
 
 // The width of the 8 runs from `at` of `r`.
@@ -673,7 +673,7 @@ function width_of(r: [f64], at: i32): f64 {
   for i in at..at + 8 {
     total += r[i];
   }
-  return total;
+  total
 }
 
 // True when the `pattern.len()` runs from `at` of `r` have the widths of
@@ -693,7 +693,7 @@ function runs_fit(r: [f64], at: i32, pattern: [i32], modules: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The index in `r` of the first run of the pattern, which is one of the
@@ -704,7 +704,7 @@ function start_of(r: [f64]): i32 {
       return at;
     }
   }
-  return -1;
+  -1
 }
 
 // The index in `r` of the first run of the stop pattern, which has one of
@@ -719,7 +719,7 @@ function stop_of(r: [f64]): i32 {
       return last - back - 8;
     }
   }
-  return -1;
+  -1
 }
 
 // The symbol characters of the runs `r`, from the start pattern on.
@@ -747,7 +747,7 @@ function forward(r: [f64]): Read {
     right += width_of(r, at);
     at += 8;
   }
-  return Read { words: words, whole: false, left: 0.0, right: 0.0, module: sizes.module() };
+  Read { words: words, whole: false, left: 0.0, right: 0.0, module: sizes.module() }
 }
 
 // The symbol characters of the runs `r`, from the stop pattern back, and
@@ -763,7 +763,7 @@ function backward(r: [f64]): (i32[], f64) {
     sizes = sizes.with(word, width_of(r, at));
     at -= 8;
   }
-  return (words, sizes.module());
+  (words, sizes.module())
 }
 
 // The line across the symbol of the start bar `s` and the stop bar `e`
@@ -783,7 +783,7 @@ function across(s: Bar, e: Bar, turned: bool, t: f64, before: f64, after: f64): 
   // The width of a module on the line, at each bar.
   let first = before * s.module * ahead(s, dx, dy);
   let last = after * e.module * ahead(e, dx, dy);
-  return (ax - dx * first, ay - dy * first, bx + dx * last, by + dy * last);
+  (ax - dx * first, ay - dy * first, bx + dx * last, by + dy * last)
 }
 
 // The parts of the way from `a` to `a + d` between which the position is
@@ -794,7 +794,7 @@ function inside(a: f64, d: f64, low: f64, high: f64): (f64, f64) {
   }
   let first = (low - a) / d;
   let last = (high - a) / d;
-  return (first.min(last), first.max(last));
+  (first.min(last), first.max(last))
 }
 
 // The symbol characters of the line from (x0, y0) to (x1, y1) of `g`,
@@ -822,7 +822,7 @@ function read_line(g: vision.Gray, least: i32, x0: f64, y0: f64, x1: f64, y1: f6
   }
   // A line with no start pattern has its module from the stop pattern back.
   let (behind, module) = backward(r);
-  return (Read { ...read, module: if read.module > 0.0 { read.module } else { module } }, behind);
+  (Read { ...read, module: if read.module > 0.0 { read.module } else { module } }, behind)
 }
 ```
 
@@ -850,12 +850,12 @@ function most(counts: [i32]): i32 {
       top = counts[i];
     }
   }
-  return best;
+  best
 }
 
 // True when `word` is a row indicator.
 function indicator(word: i32): bool {
-  return word >= 0 && word % 1024 < 900;
+  word >= 0 && word % 1024 < 900
 }
 
 // What the row indicators of the lines give: the number of rows, the
@@ -865,7 +865,7 @@ struct Shape { rows: i32, cols: i32, level: i32 }
 
 // `counts` with one more for the entry `at`.
 function counted(own counts: i32[], at: i32): i32[] {
-  return counts.with(at, counts[at] + 1);
+  counts.with(at, counts[at] + 1)
 }
 
 // `counts` with a vote of the row indicator `word`. `cluster` is 0 for a
@@ -880,7 +880,7 @@ function tallied(own counts: i32[][], word: i32, cluster: i32): i32[][] {
   }
   let what = (word / 1024 + cluster) % 3;
   let list = counts[what];
-  return counts.with(what, counted(list, word % 1024 % 30));
+  counts.with(what, counted(list, word % 1024 % 30))
 }
 
 // The shape that the most row indicators of `lines` give. The left
@@ -902,7 +902,7 @@ function shape_of(lines: [Read], rights: [i32]): Shape {
   if rows < 3 || rows > 90 || rows * (c + 1) > 928 {
     return Shape { rows: 0, cols: 0, level: 0 };
   }
-  return Shape { rows: rows, cols: c + 1, level: l / 3 };
+  Shape { rows: rows, cols: c + 1, level: l / 3 }
 }
 
 // The row of the row indicator `word`, or -1 when `word` is not a row
@@ -912,7 +912,7 @@ function row_of(word: i32, rows: i32): i32 {
     return -1;
   }
   let row = word % 1024 / 30 * 3 + word / 1024;
-  return if row < rows { row } else { -1 };
+  if row < rows { row } else { -1 }
 }
 
 // The codeword of each place, with its count.
@@ -924,7 +924,7 @@ function (own v: Votes) vote(at: i32, word: i32): Votes {
     return Votes { words: v.words.with(at, word), counts: v.counts.with(at, 1) };
   }
   let step = if v.words[at] == word { 1 } else { -1 };
-  return Votes { words: v.words, counts: v.counts.with(at, v.counts[at] + step) };
+  Votes { words: v.words, counts: v.counts.with(at, v.counts[at] + step) }
 }
 
 // `v` with the vote of the symbol character `word` of a line of the row
@@ -940,7 +940,7 @@ function (own v: Votes) place(s: Shape, row: i32, col: i32, word: i32): Votes {
   if r < 0 || r >= s.rows {
     return v;
   }
-  return v.vote(r * s.cols + col, word % 1024);
+  v.vote(r * s.cols + col, word % 1024)
 }
 
 // The right row indicator of each line, or -1: the symbol character
@@ -952,7 +952,7 @@ function rights_of(lines: [Read], back: [i32[]]): i32[] {
     let word = if lines[i].whole && n > 0 { lines[i].words[n - 1] } else if back[i].len() > 0 { back[i][0] } else { -1 };
     out = out.with(i, word);
   }
-  return out;
+  out
 }
 
 // `v` with the votes of a whole line of the row `row` that does not have
@@ -981,7 +981,7 @@ function (own v: Votes) parts(s: Shape, row: i32, words: [i32]): Votes {
   for j in to + 1..n - 1 {
     v = v.place(s, row, s.cols - (n - 1 - j), words[j]);
   }
-  return v;
+  v
 }
 
 // `v` with the votes of one line of the row `row`: the symbol characters
@@ -1000,7 +1000,7 @@ function (own v: Votes) line(s: Shape, row: i32, read: Read, back: [i32]): Votes
       v = v.place(s, row, s.cols - j, back[j]);
     }
   }
-  return v;
+  v
 }
 
 // The places of `v` that have no codeword: no vote, or as many votes
@@ -1012,7 +1012,7 @@ function (v: Votes) unknown(): i32[] {
       out = out.append(at);
     }
   }
-  return out;
+  out
 }
 
 // The votes for the codewords of the data columns of a symbol of the
@@ -1033,7 +1033,7 @@ function counted_votes(s: Shape, lines: [Read], back: [i32[]], rights: [i32]): (
       v = v.line(s, row, lines[i], back[i]);
     }
   }
-  return (v, first, last);
+  (v, first, last)
 }
 ```
 
@@ -1054,7 +1054,7 @@ The scanner does not know where the opposite side of the symbol is. The corners 
 function across_bar(b: Bar): (f64, f64) {
   let (dx, dy, length) = vector(b);
   let side = if ahead(b, dy, -dx) > 0.0 { 1.0 } else { -1.0 };
-  return (dy * side / length, -dx * side / length);
+  (dy * side / length, -dx * side / length)
 }
 
 // `b` moved `modules` modules at a right angle to it, as the wide bar of
@@ -1062,7 +1062,7 @@ function across_bar(b: Bar): (f64, f64) {
 function moved(b: Bar, modules: f64): Bar {
   let (nx, ny) = across_bar(b);
   let far = modules * b.module * ahead(b, nx, ny);
-  return Bar { ...b, stop: !b.stop, x0: b.x0 + nx * far, y0: b.y0 + ny * far, x1: b.x1 + nx * far, y1: b.y1 + ny * far };
+  Bar { ...b, stop: !b.stop, x0: b.x0 + nx * far, y0: b.y0 + ny * far, x1: b.x1 + nx * far, y1: b.y1 + ny * far }
 }
 
 // The width of a module on the lines `lines`, in pixels: the median of
@@ -1076,12 +1076,12 @@ function module_of(b: Bar, lines: [Read]): f64 {
     }
   }
   let (nx, ny) = across_bar(b);
-  return wide.median().unwrap_or(b.module * ahead(b, nx, ny));
+  wide.median().unwrap_or(b.module * ahead(b, nx, ny))
 }
 
 // The entry `at` of `words`, or -1 when `words` is shorter.
 function entry(words: [i32], at: i32): i32 {
-  return if at < words.len() { words[at] } else { -1 };
+  if at < words.len() { words[at] } else { -1 }
 }
 
 // True when most lines of `lines` that have a left row indicator have a
@@ -1100,7 +1100,7 @@ function has_right(lines: [Read], rows: i32, cols: i32): bool {
       }
     }
   }
-  return 2 * with > total;
+  2 * with > total
 }
 
 // The corners of a symbol that has only the pattern of the wide bar `b`,
@@ -1111,7 +1111,7 @@ function beside(b: Bar, module: f64, left: f64, right: f64): (f64, f64)[] {
   let (nx, ny) = across_bar(b);
   let mx = nx * module;
   let my = ny * module;
-  return [(b.x0 + mx * left, b.y0 + my * left), (b.x0 + mx * right, b.y0 + my * right), (b.x1 + mx * right, b.y1 + my * right), (b.x1 + mx * left, b.y1 + my * left)];
+  [(b.x0 + mx * left, b.y0 + my * left), (b.x0 + mx * right, b.y0 + my * right), (b.x1 + mx * right, b.y1 + my * right), (b.x1 + mx * left, b.y1 + my * left)]
 }
 
 // The symbol that the lines from the one wide bar `b` give. The repair
@@ -1136,7 +1136,7 @@ function decoded_lone(b: Bar, lines: [Read], back: [i32[]]): Option[Symbol] {
   // compact symbol stops with.
   let rest = if has_right(lines, reading.rows, reading.cols) { 35.0 } else { 1.0 };
   // The middle of the wide bar is 4 modules into a start pattern.
-  return Some(Symbol { reading: reading, corners: from_top(beside(b, module, -4.0, wide - 4.0 + rest), first, last) });
+  Some(Symbol { reading: reading, corners: from_top(beside(b, module, -4.0, wide - 4.0 + rest), first, last) })
 }
 
 // True when one of 5 lines from the start bar `s` to the stop bar `e` has
@@ -1151,7 +1151,7 @@ function has_indicator(g: vision.Gray, least: i32, s: Bar, e: Bar, right: bool):
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The symbol that has the pattern of the wide bar `b` and no other
@@ -1171,7 +1171,7 @@ function read_lone(p: vision.Picture, least: i32, b: Bar): Option[Symbol] {
       return Some(symbol);
     }
   }
-  return None;
+  None
 }
 
 // `out` with the symbols that have one pattern only: each wide bar of
@@ -1187,7 +1187,7 @@ function with_lone(own out: Symbol[], picture: vision.Picture, found: [Bar], lea
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -1202,7 +1202,7 @@ const MOST_LINES: i32 = 360;
 // (x1, y1).
 function point(x0: f64, y0: f64, x1: f64, y1: f64, far: f64): (f64, f64) {
   let length = ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt();
-  return (x0 + (x1 - x0) * far / length, y0 + (y1 - y0) * far / length);
+  (x0 + (x1 - x0) * far / length, y0 + (y1 - y0) * far / length)
 }
 
 // The point of the straight line through `a` and `b` at the part `t`. `a`
@@ -1211,7 +1211,7 @@ function at_part(a: (f64, f64), ta: f64, b: (f64, f64), tb: f64, t: f64): (f64, 
   let (ax, ay) = a;
   let (bx, by) = b;
   let k = (t - ta) / (tb - ta);
-  return (ax + (bx - ax) * k, ay + (by - ay) * k);
+  (ax + (bx - ax) * k, ay + (by - ay) * k)
 }
 
 // The four corners of the symbol, in the sequence of the lines: the two
@@ -1239,7 +1239,7 @@ function corners_of(s: Bar, e: Bar, turned: bool, lines: [Read]): Option[(f64, f
   let left_b = point(bx0, by0, bx1, by1, lines[last].left);
   let right_a = point(ax0, ay0, ax1, ay1, lines[first].right);
   let right_b = point(bx0, by0, bx1, by1, lines[last].right);
-  return Some([at_part(left_a, ta, left_b, tb, 0.0), at_part(right_a, ta, right_b, tb, 0.0), at_part(right_a, ta, right_b, tb, 1.0), at_part(left_a, ta, left_b, tb, 1.0)]);
+  Some([at_part(left_a, ta, left_b, tb, 0.0), at_part(right_a, ta, right_b, tb, 0.0), at_part(right_a, ta, right_b, tb, 1.0), at_part(left_a, ta, left_b, tb, 1.0)])
 }
 
 // What the lines `lines` across a symbol hold, and the row of the first
@@ -1254,14 +1254,14 @@ function reading_of(lines: [Read], back: [i32[]]): Option[(pdf417.Reading, i32, 
   let Ok(reading) = pdf417.decode_codewords(v.words, shape.level, v.unknown()) else {
     return None;
   };
-  return Some((pdf417.Reading { ...reading, rows: shape.rows, cols: shape.cols }, first, last));
+  Some((pdf417.Reading { ...reading, rows: shape.rows, cols: shape.cols }, first, last))
 }
 
 // `c` in the sequence of a symbol whose lines go from the row `first` to
 // the row `last`. The first line is at the top of the symbol when its row
 // is the smaller.
 function from_top(c: (f64, f64)[], first: i32, last: i32): (f64, f64)[] {
-  return if first <= last { c } else { [c[3], c[2], c[1], c[0]] };
+  if first <= last { c } else { [c[3], c[2], c[1], c[0]] }
 }
 
 // What the lines `lines` across the symbol of the start bar `s` and the
@@ -1273,7 +1273,7 @@ function decoded(s: Bar, e: Bar, turned: bool, lines: [Read], back: [i32[]]): Op
   let Some(c) = corners_of(s, e, turned, lines) else {
     return None;
   };
-  return Some(Symbol { reading: reading, corners: from_top(c, first, last) });
+  Some(Symbol { reading: reading, corners: from_top(c, first, last) })
 }
 
 // What each line across a symbol gives, forward and backward.
@@ -1289,7 +1289,7 @@ function no_lines(length: f64): Lines {
     lines = lines.append(no_read());
     back = back.append(none);
   }
-  return Lines { lines: lines, back: back };
+  Lines { lines: lines, back: back }
 }
 
 // `l` with one line of each three from the start bar `s` to the stop bar
@@ -1306,7 +1306,7 @@ function (own l: Lines) read(g: vision.Gray, least: i32, s: Bar, e: Bar, turned:
       lines = lines.with(i, read);
     }
   }
-  return Lines { lines: lines, back: back };
+  Lines { lines: lines, back: back }
 }
 
 // The symbol of the start bar `s` and the stop bar `e`. The scanner reads
@@ -1323,7 +1323,7 @@ function read_pair(p: vision.Picture, least: i32, s: Bar, e: Bar): Option[Symbol
       return Some(symbol);
     }
   }
-  return None;
+  None
 }
 
 // True when the point (x, y) is in the symbol `s`.
@@ -1338,7 +1338,7 @@ function holds(s: Symbol, x: f64, y: f64): bool {
     let own = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     inside = inside && side * own >= 0.0;
   }
-  return inside;
+  inside
 }
 
 // The stop bar of `found` that is nearest to the start bar `s` and can be
@@ -1355,7 +1355,7 @@ function nearest(found: [Bar], s: Bar, tried: [bool]): i32 {
       }
     }
   }
-  return best;
+  best
 }
 
 // Each symbol of a picture that `vision.picture` made.
@@ -1384,7 +1384,7 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
       }
     }
   }
-  return with_lone(out, picture, found, least);
+  with_lone(out, picture, found, least)
 }
 
 // True when the middle of the wide bar `b` is in one of `symbols`.
@@ -1394,11 +1394,11 @@ function used(symbols: [Symbol], b: Bar): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Each symbol of a grey picture.
 pub function symbols(g: vision.Gray): Symbol[] {
-  return symbols_in(vision.picture(g));
+  symbols_in(vision.picture(g))
 }
 ```

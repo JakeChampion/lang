@@ -18,7 +18,7 @@ const compoundAssignSrc = `function f(xs: i32[]): i32 {
   let a = xs;
   a[0] += 2;
   a[1] = a[1] + 2;
-  return x;
+  x
 }
 `
 

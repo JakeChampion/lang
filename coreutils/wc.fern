@@ -10,35 +10,35 @@ import "./lib/gnu";
 import "./lib/locale";
 
 function opt_bytes(): i32 {
-  return 1;
+  1
 }
 
 function opt_chars(): i32 {
-  return 2;
+  2
 }
 
 function opt_lines(): i32 {
-  return 3;
+  3
 }
 
 function opt_words(): i32 {
-  return 4;
+  4
 }
 
 function opt_debug(): i32 {
-  return 5;
+  5
 }
 
 function opt_files0(): i32 {
-  return 6;
+  6
 }
 
 function opt_maxlen(): i32 {
-  return 7;
+  7
 }
 
 function opt_total(): i32 {
-  return 8;
+  8
 }
 
 function help_text(): string {
@@ -65,13 +65,13 @@ function help_text(): string {
   out += "                           WHEN can be: auto, always, only, never\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Counts { lines: i64, words: i64, chars: i64, bytes: i64, maxlen: i64 }
 
 function zero_counts(): Counts {
-  return Counts { lines: 0 as i64, words: 0 as i64, chars: 0 as i64, bytes: 0 as i64, maxlen: 0 as i64 };
+  Counts { lines: 0 as i64, words: 0 as i64, chars: 0 as i64, bytes: 0 as i64, maxlen: 0 as i64 }
 }
 
 function add_counts(a: Counts, b: Counts): Counts {
@@ -79,7 +79,7 @@ function add_counts(a: Counts, b: Counts): Counts {
   if b.maxlen > m {
     m = b.maxlen;
   }
-  return Counts { lines: a.lines + b.lines, words: a.words + b.words, chars: a.chars + b.chars, bytes: a.bytes + b.bytes, maxlen: m };
+  Counts { lines: a.lines + b.lines, words: a.words + b.words, chars: a.chars + b.chars, bytes: a.bytes + b.bytes, maxlen: m }
 }
 
 struct Show { lines: bool, words: bool, chars: bool, bytes: bool, maxlen: bool }
@@ -101,7 +101,7 @@ function show_count(s: Show): i32 {
   if s.maxlen {
     n += 1;
   }
-  return n;
+  n
 }
 
 struct WideTables { widths: u8[], widths_loaded: bool, spaces: u8[], spaces_loaded: bool }
@@ -117,19 +117,19 @@ function other_table(): u8[] {
     }
     b += 1;
   }
-  return t;
+  t
 }
 
 // The byte for U+00A0 in common glibc single-byte codesets. Latin,
 // Cyrillic ISO and Windows code pages use A0. Some encodings have no NBSP.
 function nonbreaking_byte(codeset: string): i32 {
-  return match codeset {
+  match codeset {
     "KOI8-R" | "KOI8-U" | "KOI8-RU" => 0x9a,
     "TIS-620" | "KOI8-T" | "VISCII" => -1,
     "IBM866" | "CP1125" | "IBM437" => 0xff,
     "MACINTOSH" => 0xca,
     _ => 0xa0,
-  };
+  }
 }
 
 function space_table(gnu_spaces: bool): u8[] {
@@ -143,7 +143,7 @@ function space_table(gnu_spaces: bool): u8[] {
   if gnu_spaces {
     t = t.with(160, 1u8);
   }
-  return t;
+  t
 }
 
 function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) {
@@ -153,7 +153,7 @@ function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) 
   }
   let ends = __count_runs_bytes(s, inside, space);
   let in_word = space[s[s.len() - 1] as i32] as i32 == 0;
-  return (Counts { ...c, words: c.words + ends as i64 }, Scan { ...st, in_word: in_word });
+  (Counts { ...c, words: c.words + ends as i64 }, Scan { ...st, in_word: in_word })
 }
 
 // GNU wc excludes encoding errors from both characters and display columns.
@@ -241,7 +241,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: bool,
     }
     at += size;
   }
-  return (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail });
+  (Counts { ...c, words: completed, chars: chars, lines: lines, maxlen: maxlen }, Scan { ...st, in_word: in_word, linepos: pos, tail: tail })
 }
 
 struct ScanSettings { show: Show, multibyte: bool, wide_words: bool, gnu_spaces: bool, space: u8[], other: u8[], word_stops: u8[], wide_tables: Cell[WideTables] }
@@ -268,7 +268,7 @@ function scan_settings(show: Show): ScanSettings {
     }
   }
   let word_stops = if wide_words { other.with(32, 1u8) } else { other };
-  return ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops, wide_tables: cell_new(WideTables { widths: [], widths_loaded: false, spaces: [], spaces_loaded: false }) };
+  ScanSettings { show: show, multibyte: multibyte, wide_words: wide_words, gnu_spaces: gnu_spaces, space: space, other: other, word_stops: word_stops, wide_tables: cell_new(WideTables { widths: [], widths_loaded: false, spaces: [], spaces_loaded: false }) }
 }
 
 function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
@@ -320,7 +320,7 @@ function count_stream(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function append_field(h: usize, start: i32, n: i64, width: i32): () {
@@ -363,27 +363,27 @@ function write_counts(out: io_buffered.BufWriter, c: Counts, show: Show, width: 
     buf_push(h, if name.contains("\n") { gnu.quotef(name) } else { name });
   }
   buf_push_byte(h, 10);
-  return gnu.settle(out);
+  gnu.settle(out)
 }
 
 function total_auto(): i32 {
-  return 0;
+  0
 }
 
 function total_always(): i32 {
-  return 1;
+  1
 }
 
 function total_only(): i32 {
-  return 2;
+  2
 }
 
 function total_never(): i32 {
-  return 3;
+  3
 }
 
 function total_of(v: string): i32 {
-  return gnu.argmatch(v, ["auto", "always", "only", "never"], "--total");
+  gnu.argmatch(v, ["auto", "always", "only", "never"], "--total")
 }
 
 struct Job { path: string, name: string, origin: string }
@@ -394,7 +394,7 @@ function name_job(data: u8[], start: i32, end: i32, file: string, number: i32): 
   // NUL separates filesystem byte paths, including names outside UTF-8.
   let name = unsafe { string_from_bytes_range_unchecked(data, start, end) };
   let origin = if start == end || gnu.unsupported_path_bytes(name) { gnu.quotef(file) + ":" + number.to_string() } else { "" };
-  return Job { path: name, name: name, origin: origin };
+  Job { path: name, name: name, origin: origin }
 }
 
 function read_names(r: Reader, file: string): Option[NameList] {
@@ -428,7 +428,7 @@ function read_names(r: Reader, file: string): Option[NameList] {
     jobs = jobs.append(name_job(data, start, end, file, n));
     start = end + 1;
   }
-  return Some(NameList { jobs: jobs, stream: None });
+  Some(NameList { jobs: jobs, stream: None })
 }
 
 function width_for(jobs: Job[], show: Show, total: i32, stdin_names: bool): i32 {
@@ -467,14 +467,14 @@ function width_for(jobs: Job[], show: Show, total: i32, stdin_names: bool): i32 
   if w < min {
     return min;
   }
-  return w;
+  w
 }
 
 function job_stat(path: string): Result[FileStat, IoError] {
   if path == "-" {
     return stdin().stat();
   }
-  return stat(path);
+  stat(path)
 }
 
 // wc reports read_error after the counts line of its file.
@@ -484,7 +484,7 @@ function job_label(job: Job): string {
   if job.name.len() == 0 {
     return gnu.quotef("standard input");
   }
-  return gnu.quotef(job.path);
+  gnu.quotef(job.path)
 }
 
 // A page-aligned size can be a sysfs size hint. Linux AArch64 supports
@@ -506,7 +506,7 @@ function page_aligned(size: i64): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function count_bytes(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
@@ -531,7 +531,7 @@ function count_bytes(r: Reader, cfg: ScanSettings): (Counts, Option[IoError]) {
     }
   }
   let (count, err) = count_stream(r, cfg);
-  return (Counts { ...count, bytes: count.bytes + skipped }, err);
+  (Counts { ...count, bytes: count.bytes + skipped }, err)
 }
 
 function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_names: bool): Done {
@@ -576,7 +576,7 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
     },
     None => {}
   }
-  return Done { counts: c, counted: true, failed: false, read_error: "", w: w };
+  Done { counts: c, counted: true, failed: false, read_error: "", w: w }
 }
 
 pub function main(): i32 {
@@ -734,5 +734,5 @@ pub function main(): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

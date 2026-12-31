@@ -25,7 +25,7 @@ function custom_rate(input: [u8], entry: block.Entry): Result[i32, pcm.AudioErro
   if custom == 0u64 || custom > 16777215u64 {
     return Err(pcm.Unsupported);
   }
-  return Ok(custom as i32);
+  Ok(custom as i32)
 }
 
 pub function rate(input: [u8], value: block.Block, previous: i32): Result[i32, pcm.AudioError] {
@@ -41,7 +41,7 @@ pub function rate(input: [u8], value: block.Block, previous: i32): Result[i32, p
   if rate <= 0 || previous > 0 && previous != rate {
     return Err(pcm.Header);
   }
-  return Ok(rate);
+  Ok(rate)
 }
 
 pub function format(value: block.Block, rate: i32): Result[pcm.Format, pcm.AudioError] {
@@ -55,7 +55,7 @@ pub function format(value: block.Block, rate: i32): Result[pcm.Format, pcm.Audio
   if !pcm.valid(format) || (value.flags & 128u32) != 0u32 && (bits != 32 || bytes != 4) {
     return Err(pcm.Header);
   }
-  return Ok(format);
+  Ok(format)
 }
 
 function read_layout(input: [u8], entry: block.Entry): Result[(i32, u32), pcm.AudioError] {
@@ -86,7 +86,7 @@ function read_layout(input: [u8], entry: block.Entry): Result[(i32, u32), pcm.Au
   if count > channels {
     return Err(pcm.Header);
   }
-  return Ok((channels, mask));
+  Ok((channels, mask))
 }
 
 function identities(input: [u8], entry: block.Entry): Result[u8[], pcm.AudioError] {
@@ -100,7 +100,7 @@ function identities(input: [u8], entry: block.Entry): Result[u8[], pcm.AudioErro
     }
     ids = ids.append(input[entry.at + i]);
   }
-  return Ok(ids);
+  Ok(ids)
 }
 
 pub function layout(input: [u8], value: block.Block, previous: Layout): Result[Layout, pcm.AudioError] {
@@ -119,7 +119,7 @@ pub function layout(input: [u8], value: block.Block, previous: Layout): Result[L
     }
     result = Layout { ...result, identities: ids };
   }
-  return Ok(result);
+  Ok(result)
 }
 
 pub function norm(input: [u8], value: block.Block): Result[i32, pcm.AudioError] {
@@ -132,6 +132,6 @@ pub function norm(input: [u8], value: block.Block): Result[i32, pcm.AudioError] 
   if entry.size != 4 {
     return Err(pcm.Header);
   }
-  return Ok(input[entry.at + 3] as i32);
+  Ok(input[entry.at + 3] as i32)
 }
 ```

@@ -47,7 +47,7 @@ pub function assert_status(resp: HttpResponse, expected: i32): test.TestOutcome 
   if resp.status == expected {
     return Pass;
   }
-  return Fail("assert_status: got " + resp.status.to_string() + ", expected " + expected.to_string());
+  Fail("assert_status: got " + resp.status.to_string() + ", expected " + expected.to_string())
 }
 
 pub function assert_header(resp: HttpResponse, name: string, expected: string): test.TestOutcome {
@@ -80,6 +80,6 @@ pub function assert_body(resp: HttpResponse, expected: string): test.TestOutcome
   if got == expected {
     return Pass;
   }
-  return Fail("assert_body: got \"" + got + "\", expected \"" + expected + "\"");
+  Fail("assert_body: got \"" + got + "\", expected \"" + expected + "\"")
 }
 ```

@@ -12,7 +12,7 @@ function quantize_aac(samples: [f32], rate: i32, channels: i32, channel_config: 
   if channel_config == 4 || channel_config == 7 {
     return Err(pcm.Unsupported);
   }
-  return pcm.quantize(samples, pcm.Format { sample_rate: rate, channels: channels, bits_per_sample: bits }, limits);
+  pcm.quantize(samples, pcm.Format { sample_rate: rate, channels: channels, bits_per_sample: bits }, limits)
 }
 
 function main(): i32 {
@@ -53,5 +53,5 @@ function main(): i32 {
       return 1;
     }
   }
-  return 0;
+  0
 }

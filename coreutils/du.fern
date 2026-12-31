@@ -16,135 +16,135 @@ import "std/tz";
 import "./lib/blocks";
 
 function opt_null(): i32 {
-  return 1;
+  1
 }
 
 function opt_all(): i32 {
-  return 2;
+  2
 }
 
 function opt_apparent(): i32 {
-  return 3;
+  3
 }
 
 function opt_block_size(): i32 {
-  return 4;
+  4
 }
 
 function opt_bytes(): i32 {
-  return 5;
+  5
 }
 
 function opt_total(): i32 {
-  return 6;
+  6
 }
 
 function opt_dereference(): i32 {
-  return 7;
+  7
 }
 
 function opt_dereference_args(): i32 {
-  return 8;
+  8
 }
 
 function opt_max_depth(): i32 {
-  return 9;
+  9
 }
 
 function opt_files0(): i32 {
-  return 10;
+  10
 }
 
 function opt_human(): i32 {
-  return 11;
+  11
 }
 
 function opt_inodes(): i32 {
-  return 12;
+  12
 }
 
 function opt_count_links(): i32 {
-  return 13;
+  13
 }
 
 function opt_no_dereference(): i32 {
-  return 14;
+  14
 }
 
 function opt_si(): i32 {
-  return 15;
+  15
 }
 
 function opt_separate_dirs(): i32 {
-  return 16;
+  16
 }
 
 function opt_summarize(): i32 {
-  return 17;
+  17
 }
 
 function opt_threshold(): i32 {
-  return 18;
+  18
 }
 
 function opt_time(): i32 {
-  return 19;
+  19
 }
 
 function opt_time_style(): i32 {
-  return 20;
+  20
 }
 
 function opt_exclude(): i32 {
-  return 21;
+  21
 }
 
 function opt_exclude_from(): i32 {
-  return 22;
+  22
 }
 
 function opt_one_file_system(): i32 {
-  return 23;
+  23
 }
 
 function opt_kilo(): i32 {
-  return 24;
+  24
 }
 
 function opt_mega(): i32 {
-  return 25;
+  25
 }
 
 function opt_deref_args_h(): i32 {
-  return 26;
+  26
 }
 
 function deref_none(): i32 {
-  return 0;
+  0
 }
 
 function deref_args(): i32 {
-  return 1;
+  1
 }
 
 function deref_all(): i32 {
-  return 2;
+  2
 }
 
 function time_none(): i32 {
-  return -1;
+  -1
 }
 
 function time_mtime(): i32 {
-  return 0;
+  0
 }
 
 function time_atime(): i32 {
-  return 1;
+  1
 }
 
 function time_ctime(): i32 {
-  return 2;
+  2
 }
 
 pub struct Conf { all: bool, apparent: bool, block_size: u64, suffix: string, human: u64, numeric: locale.Numeric, total: bool, deref: i32, max_depth: u64, inodes: bool, count_links: bool, separate_dirs: bool, threshold: i64, has_threshold: bool, time_kind: i32, time_format: timefmt.Format, zone: tz.Zone, excludes: fnmatch.BytePattern[], one_file_system: bool, terminator: string }
@@ -190,7 +190,7 @@ function help_text(): string {
   out += "  -x, --one-file-system    skip directories on different file systems\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function excluded(c: Conf, name: string): bool {
@@ -210,14 +210,14 @@ function excluded(c: Conf, name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function join_path(dir: string, name: string): string {
   if dir.len() > 0 && dir[dir.len() - 1] as i32 == 47 {
     return dir + name;
   }
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 function walk_base(arg: string): string {
@@ -231,7 +231,7 @@ function walk_base(arg: string): string {
     }
     return "/";
   }
-  return slice_unchecked(arg, 0, n) + "";
+  slice_unchecked(arg, 0, n) + ""
 }
 
 function display_name(arg: string): string {
@@ -245,11 +245,11 @@ function display_name(arg: string): string {
   if b[b.len() - 1] as i32 == 47 {
     return b;
   }
-  return b + "/";
+  b + "/"
 }
 
 function is_symlink(st: FileStat): bool {
-  return (st.mode & 61440 as u32) == 40960 as u32;
+  (st.mode & 61440 as u32) == 40960 as u32
 }
 
 function entry_size(c: Conf, st: FileStat, is_dir: bool): u64 {
@@ -265,7 +265,7 @@ function entry_size(c: Conf, st: FileStat, is_dir: bool): u64 {
   if st.blocks <= 0 as i64 {
     return 0 as u64;
   }
-  return st.blocks as u64 * (512 as u64);
+  st.blocks as u64 * (512 as u64)
 }
 
 function stamp_of(c: Conf, st: FileStat): (i64, i64) {
@@ -275,14 +275,14 @@ function stamp_of(c: Conf, st: FileStat): (i64, i64) {
   if c.time_kind == time_ctime() {
     return (st.ctime, st.ctime_nsec);
   }
-  return (st.mtime, st.mtime_nsec);
+  (st.mtime, st.mtime_nsec)
 }
 
 function newer(a: i64, an: i64, b: i64, bn: i64): bool {
   if a != b {
     return a > b;
   }
-  return an > bn;
+  an > bn
 }
 
 function access_failure(name: string, e: IoError): string {
@@ -292,7 +292,7 @@ function access_failure(name: string, e: IoError): string {
     },
     _ => {}
   }
-  return "cannot access " + gnu.quotea(name) + ": " + gnu.io_error_text(e);
+  "cannot access " + gnu.quotea(name) + ": " + gnu.io_error_text(e)
 }
 
 function passes_threshold(c: Conf, size: u64): bool {
@@ -302,14 +302,14 @@ function passes_threshold(c: Conf, size: u64): bool {
   if c.threshold >= 0 as i64 {
     return size >= c.threshold as u64;
   }
-  return size <= 0 as u64 - c.threshold as u64;
+  size <= 0 as u64 - c.threshold as u64
 }
 
 function wants_line(c: Conf, depth: i32, is_dir: bool): bool {
   if depth as u64 > c.max_depth {
     return false;
   }
-  return is_dir || c.all || depth == 0;
+  is_dir || c.all || depth == 0
 }
 
 function emit(c: Conf, o: io_buffered.BufWriter, size: u64, tsec: i64, tnsec: i64, display: string): io_buffered.BufWriter {
@@ -319,7 +319,7 @@ function emit(c: Conf, o: io_buffered.BufWriter, size: u64, tsec: i64, tnsec: i6
     w = gnu.put_bytes(w, timefmt.format_bytes(c.time_format, c.zone, tsec, tnsec));
     w = gnu.put(w, "\t");
   }
-  return gnu.put(w, display + c.terminator);
+  gnu.put(w, display + c.terminator)
 }
 
 struct Frame { path: string, display: string, dir: Option[Dir], names: string[], idx: i32, depth: i32, dev: i64, ino: i64, full: u64, shown: u64, ftime: i64, fnsec: i64, stime: i64, snsec: i64 }
@@ -333,7 +333,7 @@ function open_child(stack: Frame[], sp: i32, path: string, name: string, via_lin
       None => {}
     }
   }
-  return filesystem.directory(path);
+  filesystem.directory(path)
 }
 
 function lstat_child(top: Frame, path: string, name: string): Result[FileStat, IoError] {
@@ -681,11 +681,11 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
   if failed {
     return 1;
   }
-  return 0;
+  0
 }
 
 function zero_stat(): FileStat {
-  return FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 };
+  FileStat { is_file: false, is_dir: false, size: 0 as i64, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0 as i64, rdev: 0 as i64, ino: 0 as i64, blksize: 0 as i64, blocks: 0 as i64, atime: 0 as i64, atime_nsec: 0 as i64, mtime: 0 as i64, mtime_nsec: 0 as i64, ctime: 0 as i64, ctime_nsec: 0 as i64, btime: 0 as i64, btime_nsec: 0 as i64 }
 }
 
 struct Slurp { bytes: u8[], ok: bool, err: Option[IoError] }
@@ -737,7 +737,7 @@ function exclude_patterns(text: u8[]): fnmatch.BytePattern[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function time_word(v: string): i32 {
@@ -771,7 +771,7 @@ function time_word(v: string): i32 {
   eprint("  - " + diagnostic.quote("atime") + ", " + diagnostic.quote("access") + ", " + diagnostic.quote("use"));
   eprint("  - " + diagnostic.quote("ctime") + ", " + diagnostic.quote("status"));
   gnu.try_help(1);
-  return time_mtime();
+  time_mtime()
 }
 
 pub function die_time_style(spec: string, names: string[], posix: bool, status: i32, what: string): () {
@@ -804,7 +804,7 @@ function style_format(v: string): string {
     }
     die_time_style(v, names, false, 1, what);
   }
-  return formats[k];
+  formats[k]
 }
 
 function env_style(v: string): string {
@@ -815,7 +815,7 @@ function env_style(v: string): string {
   if s.starts_with("posix-") {
     s = slice_unchecked(s, 6, s.len()) + "";
   }
-  return style_format(s);
+  style_format(s)
 }
 
 function parse_depth(spec: string): u64 {
@@ -834,7 +834,7 @@ function parse_depth(spec: string): u64 {
   if n.1 == i || n.1 != spec.len() || n.2 || n.0 > 9223372036854775807u64 || neg && n.0 != 0 as u64 {
     gnu.die_usage("invalid maximum depth " + diagnostic.quote(spec), 1);
   }
-  return n.0;
+  n.0
 }
 
 function declare_options(): gnu.Opt[] {
@@ -865,7 +865,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("H", "", opt_deref_args_h()));
   opts = opts.append(gnu.flag("k", "", opt_kilo()));
   opts = opts.append(gnu.flag("m", "", opt_mega()));
-  return opts;
+  opts
 }
 
 pub function main(): i32 {
@@ -1051,7 +1051,7 @@ pub function main(): i32 {
   if have_files0 && files0 != "-" {
     let _ = source.close();
   }
-  return code;
+  code
 }
 
 function read_exclude_file(have: fnmatch.BytePattern[], path: string): fnmatch.BytePattern[] {
@@ -1066,7 +1066,7 @@ function read_exclude_file(have: fnmatch.BytePattern[], path: string): fnmatch.B
     out = out.append(pats[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function slurp_error(r: Slurp): string {
@@ -1076,5 +1076,5 @@ function slurp_error(r: Slurp): string {
     },
     None => {}
   }
-  return "";
+  ""
 }

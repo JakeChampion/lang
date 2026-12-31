@@ -2,11 +2,11 @@ import "./util";
 import "./wasm_aes";
 
 function x(i: i32): string {
-  return "(local.get $x" + util.i32_to_string(i) + ")";
+  "(local.get $x" + util.i32_to_string(i) + ")"
 }
 
 function set_x(i: i32, v: string): string {
-  return "        (local.set $x" + util.i32_to_string(i) + " " + v + ")\n";
+  "        (local.set $x" + util.i32_to_string(i) + " " + v + ")\n"
 }
 
 // The quarter rounds of a ChaCha20 double round: the four columns, then the four diagonals.
@@ -24,7 +24,7 @@ function rounds_wat(): string {
       + set_x(a, "(i32.add " + x(a) + " " + x(b) + ")") + set_x(d, "(i32.rotl (i32.xor " + x(d) + " " + x(a) + ") (i32.const 8))")
       + set_x(c, "(i32.add " + x(c) + " " + x(d) + ")") + set_x(b, "(i32.rotl (i32.xor " + x(b) + " " + x(c) + ") (i32.const 7))");
   }
-  return o;
+  o
 }
 
 // Word i of the start state: the constants, the key at kp, the block counter c and the nonce at cp + 4.
@@ -39,7 +39,7 @@ function start_word(i: i32): string {
   if i == 12 {
     return "(local.get $c)";
   }
-  return "(i32.load offset=" + util.i32_to_string(4 * (i - 12)) + " (local.get $cp))";
+  "(i32.load offset=" + util.i32_to_string(4 * (i - 12)) + " (local.get $cp))"
 }
 
 // The key stream of one block XORed over the text at p: a whole block, or the rem bytes left.
@@ -56,10 +56,10 @@ function xor_wat(): string {
       + "        (i32.store (local.get $p) (i32.xor (i32.load (local.get $p)) (local.get $w)))\n"
       + "        (local.set $p (i32.add (local.get $p) (i32.const 4)))\n        (local.set $rem (i32.sub (local.get $rem) (i32.const 4)))\n";
   }
-  return o + "      )\n      (block $end (loop $byte\n        (br_if $end (i32.eqz (local.get $rem)))\n"
+  o + "      )\n      (block $end (loop $byte\n        (br_if $end (i32.eqz (local.get $rem)))\n"
     + "        (i32.store8 (local.get $p) (i32.xor (i32.load8_u (local.get $p)) (local.get $w)))\n"
     + "        (local.set $w (i32.shr_u (local.get $w) (i32.const 8)))\n        (local.set $p (i32.add (local.get $p) (i32.const 1)))\n"
-    + "        (local.set $rem (i32.sub (local.get $rem) (i32.const 1)))\n        (br $byte)))\n      (br $done)\n";
+    + "        (local.set $rem (i32.sub (local.get $rem) (i32.const 1)))\n        (br $byte)))\n      (br $done)\n"
 }
 
 // RFC 8439's ChaCha20 over buf[at:at + n] in place, one block at a time: the key is 32 bytes, and the 16
@@ -88,5 +88,5 @@ pub function funcs(): string {
   for i in 0..16 {
     o += set_x(i, "(i32.add " + x(i) + " " + start_word(i) + ")");
   }
-  return o + "      (local.set $c (i32.add (local.get $c) (i32.const 1)))\n" + xor_wat() + "    )))\n";
+  o + "      (local.set $c (i32.add (local.get $c) (i32.const 1)))\n" + xor_wat() + "    )))\n"
 }

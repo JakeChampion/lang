@@ -20,7 +20,7 @@ func TestFormatKeepsOwnAtEveryParamPosition(t *testing.T) {
 		{
 			name: "nested_declaration_param",
 			src: "function fold(own a: i32[], visit: (i32, own i32[]) => i32[]): i32[] { return visit(1, a); }\n" +
-				"function main(): i32 {\n    function keep(n: i32, own x: i32[]): i32[] { return x; }\n    return fold([1], keep).len();\n}",
+				"function main(): i32 {\n    function keep(n: i32, own x: i32[]): i32[] { return x; }\n    fold([1], keep).len()\n}",
 			want: "function keep(n: i32, own x: i32[]): i32[] {",
 		},
 		{

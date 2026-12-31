@@ -9,28 +9,28 @@ function test_i32_basic(): test.TestOutcome {
   if 2.midpoint(4) != 3 {
     return test.fail("2,4");
   }
-  return test.assert_true(7.midpoint(7) == 7);
+  test.assert_true(7.midpoint(7) == 7)
 }
 
 function test_i32_negatives(): test.TestOutcome {
   if (-4).midpoint(-2) != -3 {
     return test.fail("-4,-2");
   }
-  return test.assert_true((-2).midpoint(4) == 1);
+  test.assert_true((-2).midpoint(4) == 1)
 }
 
 function test_i32_no_overflow(): test.TestOutcome {
   if 2147483647.midpoint(2147483645) != 2147483646 {
     return test.fail("near MAX");
   }
-  return test.assert_true(2000000000.midpoint(2000000000) == 2000000000);
+  test.assert_true(2000000000.midpoint(2000000000) == 2000000000)
 }
 
 function test_i64_basic(): test.TestOutcome {
   if (4 as i64).midpoint(6 as i64) != 5 as i64 {
     return test.fail("4,6");
   }
-  return test.assert_true((0 as i64 - 100).midpoint(50 as i64) == 0 as i64 - 25);
+  test.assert_true((0 as i64 - 100).midpoint(50 as i64) == 0 as i64 - 25)
 }
 
 function test_i64_no_overflow(): test.TestOutcome {
@@ -38,7 +38,7 @@ function test_i64_no_overflow(): test.TestOutcome {
   if mx.midpoint(mx - 2 as i64) != mx - 1 as i64 {
     return test.fail("near i64::MAX");
   }
-  return test.assert_true((5000000000 as i64).midpoint(5000000000 as i64) == 5000000000 as i64);
+  test.assert_true((5000000000 as i64).midpoint(5000000000 as i64) == 5000000000 as i64)
 }
 
 function main(): i32 {
@@ -48,5 +48,5 @@ function main(): i32 {
   r = r.it("i32 no overflow", test_i32_no_overflow);
   r = r.it("i64 basic", test_i64_basic);
   r = r.it("i64 no overflow", test_i64_no_overflow);
-  return r.finish();
+  r.finish()
 }

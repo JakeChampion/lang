@@ -32,7 +32,7 @@ func lookup(b *strings.Builder, fn, ret string, rows []string) {
 			key, body, _ := strings.Cut(r, " => ")
 			fmt.Fprintf(b, "    if (mnem == %s) %s\n", key, body)
 		}
-		b.WriteString("    return -1;\n}\n")
+		b.WriteString("    -1\n}\n")
 		return
 	}
 	allowLongTable(b, len(rows), "Each table row has one match arm.")
@@ -107,7 +107,7 @@ func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling
 			for _, s := range group {
 				fmt.Fprintf(b, "    if mnem == %q { return %s(); }\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
 			}
-			b.WriteString("    return -1;\n}\n")
+			b.WriteString("    -1\n}\n")
 			return
 		}
 		b.WriteString("    return match mnem {\n")
@@ -151,7 +151,7 @@ func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling
 		fmt.Fprintf(b, "    if c == b'%c' { return %s(mnem); }\n", c, subName)
 		subs = append(subs, step{subName, sub})
 	}
-	b.WriteString("    return -1;\n}\n")
+	b.WriteString("    -1\n}\n")
 	for _, s := range subs {
 		genFamilyGroup(b, s.name, depth+1, s.group)
 	}
@@ -187,7 +187,7 @@ function arm64_gas_known(mnem: string): bool {
     if arm64_gas_family(mnem) >= 0 { return true; }
     if arm64_across_entry(mnem) >= 0 { return true; }
     if arm64_gas_vecgen_handles(mnem) { return true; }
-    return arm64_gas_is_bcond(mnem);
+    arm64_gas_is_bcond(mnem)
 }
 `)
 	return b.String()

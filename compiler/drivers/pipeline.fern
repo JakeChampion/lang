@@ -13,7 +13,7 @@ function run_pipeline(src: string): interp.Value {
   if !mt.all_well_typed {
     return interp.VErr(interp.VErr { msg: "pipeline: program does not type-check", abort: false });
   }
-  return interp.eval_module(folded);
+  interp.eval_module(folded)
 }
 
 function main(): i32 {
@@ -84,5 +84,5 @@ function main(): i32 {
     }
   }
 
-  return 0;
+  0
 }

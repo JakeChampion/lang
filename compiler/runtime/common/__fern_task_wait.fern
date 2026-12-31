@@ -8,5 +8,5 @@ function __fern_task_wait(id: i32): i32[] {
     out = out.append(__raw_load_ptr(buf, i) as i32);
     i += 1;
   }
-  return out;
+  out
 }

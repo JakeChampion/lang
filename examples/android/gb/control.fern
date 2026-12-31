@@ -215,7 +215,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false };
+  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
 }
 
 // The most ROMs that the list keeps.
@@ -225,7 +225,7 @@ function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  return s.dev.size(s.window);
+  s.dev.size(s.window)
 }
 
 // The window that the app has now.
@@ -236,7 +236,7 @@ function fitted(own s: App): App {
   }
   log.info("gb: window " + w.to_string() + "x" + h.to_string());
   let most = ui.max_scroll(w, h, s.top, rows(s).len());
-  return App { ...s, scroll: if s.scroll > most { most } else { s.scroll }, group: -1, dirty: true };
+  App { ...s, scroll: if s.scroll > most { most } else { s.scroll }, group: -1, dirty: true }
 }
 
 // The lines of `text` that are not empty.
@@ -247,7 +247,7 @@ function lines(text: string): string[] {
       out = out.append(line);
     }
   }
-  return out;
+  out
 }
 
 // The value of the setting `name` in the text of the file of settings, or
@@ -258,7 +258,7 @@ function setting(text: string, name: string, other: i32): i32 {
       return line.split(" ")[1].parse[i32]().unwrap_or(other);
     }
   }
-  return other;
+  other
 }
 
 // The settings go in their file.
@@ -271,13 +271,13 @@ function kept(s: App): () {
 // The value of the setting `name`, which is below `count`, or 0.
 function choice(text: string, name: string, count: i32): i32 {
   let v = setting(text, name, 0);
-  return if v < 0 || v >= count { 0 } else { v };
+  if v < 0 || v >= count { 0 } else { v }
 }
 
 // The app with the settings of the text of their file.
 function settled(own s: App, text: string): App {
   let speed = setting(text, "speed", 3);
-  return App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1 };
+  App { ...s, sound: !text.contains("sound off"), palette: choice(text, "palette", ui.PALETTES.len()), speed: if speed < 2 || speed > 8 { 3 } else { speed }, turns: choice(text, "turns", TURNS.len()), felt: !text.contains("vibration off"), look: choice(text, "look", ui.LOOKS.len()), soft: choice(text, "soft", 2) == 1, ahead: choice(text, "ahead", AHEADS.len()), times: choice(text, "times", 2) == 1 }
 }
 
 // The capital letter or the digit of the character `c`, or 0 for a
@@ -289,7 +289,7 @@ function name_char(c: i32): i32 {
   if c >= 65 && c <= 90 || c >= 48 && c <= 57 {
     return c;
   }
-  return 0;
+  0
 }
 
 // The name of the files of the document `document`: its capital letters
@@ -315,7 +315,7 @@ pub function file_name(document: string): string {
     }
     gap = c == 0;
   }
-  return unsafe { string_from_bytes_unchecked(out.take(28)) };
+  unsafe { string_from_bytes_unchecked(out.take(28)) }
 }
 
 // The memory of a cartridge with a battery goes in its file. The console of
@@ -335,7 +335,7 @@ function stored(s: App): () {
 // The path of the files of the ROM that runs, without their ends. No name of
 // a ROM starts with a hyphen, so the ROM of the app has files of its own.
 function files(s: App): string {
-  return s.dir + "/" + (if s.name.len() == 0 { "-DEMO" } else { s.name });
+  s.dir + "/" + (if s.name.len() == 0 { "-DEMO" } else { s.name })
 }
 
 // The end of the name of the file with the state of a game when the person
@@ -359,7 +359,7 @@ function held(own s: App): App {
       console.press(m, 0);
     }
   }
-  return App { ...s, last_ns: 0, touched: 0, typed: 0, tilted: 0, rewound: false, fast: s.fast != ((all_held(s) & keys.FAST) != 0) };
+  App { ...s, last_ns: 0, touched: 0, typed: 0, tilted: 0, rewound: false, fast: s.fast != ((all_held(s) & keys.FAST) != 0) }
 }
 
 // The game that runs has the small picture of the file `bytes`.
@@ -369,7 +369,7 @@ function covered(own s: App, bytes: u8[]): App {
       return App { ...s, covers: s.covers.with(k, slots.slot(bytes)) };
     }
   }
-  return s;
+  s
 }
 
 // The app with the games `library`, in their order. A game that was in the
@@ -379,7 +379,7 @@ function shelved(own s: App, library: string[]): App {
   for name in library {
     covers = covers.append(cover(s, name));
   }
-  return App { ...s, library: library, covers: covers };
+  App { ...s, library: library, covers: covers }
 }
 
 function cover(s: App, name: string): slots.Slot {
@@ -388,7 +388,7 @@ function cover(s: App, name: string): slots.Slot {
       return s.covers[k];
     }
   }
-  return slots.slot(s.dev.read_bytes(s.dir + "/" + name + slots.COVER));
+  slots.slot(s.dev.read_bytes(s.dir + "/" + name + slots.COVER))
 }
 
 // The game `name` comes first in the list, and the list goes in its file.
@@ -402,7 +402,7 @@ function first(own s: App, name: string): App {
   if s.dir.len() > 0 {
     s.dev.write(s.dir + "/library", library.join("\n") + "\n");
   }
-  return shelved(s, library);
+  shelved(s, library)
 }
 
 // The name on the screen of the ROM with the files `name`.
@@ -410,7 +410,7 @@ function shown_name(name: string): string {
   if name.len() == 0 {
     return "DEMO";
   }
-  return name;
+  name
 }
 
 // The first games that have the text of the search in their name.
@@ -423,7 +423,7 @@ function found_names(s: App): string[] {
       out = out.append(name);
     }
   }
-  return out;
+  out
 }
 
 // The picture of each row of a page with games. A row that is not a game of
@@ -440,12 +440,12 @@ function pictures(s: App): slots.Slot[] {
     }
     out = out.concat(s.covers);
   }
-  return out;
+  out
 }
 
 // The rows of the page that shows.
 function rows(s: App): string[] {
-  return match s.page {
+  match s.page {
     ui.SETTINGS => SETTINGS.take(SETTINGS.len()),
     ui.KEYS => keys.NAMES.take(keys.NAMES.len()),
     ui.FIND => found_names(s),
@@ -454,7 +454,7 @@ function rows(s: App): string[] {
     ui.CHEATS => cheat_rows(s),
     ui.LINK => link_rows(s),
     _ => library_rows(s),
-  };
+  }
 }
 
 function free_rows(): string[] {
@@ -462,7 +462,7 @@ function free_rows(): string[] {
   for game in free.GAMES {
     out = out.append(game.title);
   }
-  return out;
+  out
 }
 
 function cheat_rows(s: App): string[] {
@@ -470,7 +470,7 @@ function cheat_rows(s: App): string[] {
   for k in 0..s.cheats.len() {
     out = out.append(if k == s.asking { "DELETE " + s.cheats[k].name + "?" } else { s.cheats[k].name });
   }
-  return out;
+  out
 }
 
 // The ROM that runs with its cheats and the game of two persons, the ROM of the app, and the ROMs of the
@@ -484,7 +484,7 @@ function library_rows(s: App): string[] {
   for name in s.library {
     out = out.append(if name == s.doomed { "DELETE " + name + "?" } else { name });
   }
-  return out;
+  out
 }
 
 // The machine starts the ROM with the files `name`, in the state that the
@@ -539,7 +539,7 @@ function cheated(own s: App, all: cheats.Cheat[]): App {
       }
     }
   }
-  return App { ...s, cheats: all, steps: steps, changes: changes, asking: -1, dirty: true };
+  App { ...s, cheats: all, steps: steps, changes: changes, asking: -1, dirty: true }
 }
 
 // The game gets the cheats `all`, and they go in its file.
@@ -548,12 +548,12 @@ function cheats_kept(own s: App, all: cheats.Cheat[]): App {
     s.dev.write(files(s) + CHEATS_END, cheats.text(all));
   }
   log.info("gb: cheats " + all.len().to_string());
-  return cheated(s, all);
+  cheated(s, all)
 }
 
 function cheat_page(own s: App): App {
   let t = turned(s, ui.CHEATS);
-  return if t.cheats.len() > 0 { t } else { App { ...t, note: "Game Genie or GameShark codes." } };
+  if t.cheats.len() > 0 { t } else { App { ...t, note: "Game Genie or GameShark codes." } }
 }
 
 // A tap at (`x`, `y`) on the page of the cheats: a cheat goes on or off, or
@@ -578,7 +578,7 @@ function cheats_tap(own s: App, x: f32, y: f32): App {
   if look.contains(ui.small_button(w, h), x, y) {
     return turned(App { ...s, query: "", draft: [] }, ui.CODE);
   }
-  return s;
+  s
 }
 
 // The cheat `row` goes away.
@@ -587,7 +587,7 @@ function uncheated(own s: App, row: i32): App {
   let t = cheats_kept(s, all);
   let (w, h) = size(t);
   let most = ui.max_scroll(w, h, t.top, all.len());
-  return App { ...t, scroll: if t.scroll > most { most } else { t.scroll } };
+  App { ...t, scroll: if t.scroll > most { most } else { t.scroll } }
 }
 
 // The rows of the page for a code.
@@ -614,7 +614,7 @@ function code_tap(own s: App, x: f32, y: f32): App {
     let draft = s.draft.append(s.query);
     return App { ...s, draft: draft, query: "", note: "", dirty: true };
   }
-  return s;
+  s
 }
 
 // The cheats of the text `text` go to the game.
@@ -627,7 +627,7 @@ function new_cheats(own s: App, text: string): App {
     return App { ...s, note: "NOT A CODE FOR THIS GAME", dirty: true };
   }
   let all = s.cheats.concat(new);
-  return cheat_page(cheats_kept(App { ...s, query: "", draft: [] }, all));
+  cheat_page(cheats_kept(App { ...s, query: "", draft: [] }, all))
 }
 
 // The cheats that are on change the memory of the machine.
@@ -678,14 +678,14 @@ function taken(own s: App, document: string, bytes: u8[]): App {
   if name.len() == 0 {
     return t;
   }
-  return opened(t, name);
+  opened(t, name)
 }
 
 // The document is the memory of a cartridge. Some emulators have a different
 // end for its name.
 function is_save(document: string): bool {
   let name = document.to_ascii_lower();
-  return name.ends_with(".sav") || name.ends_with(".srm");
+  name.ends_with(".sav") || name.ends_with(".srm")
 }
 
 // The game `name` has the memory `bytes` in its cartridge and starts. A game
@@ -702,17 +702,17 @@ function saved_tap(own s: App, name: string, bytes: u8[]): App {
   let t = unloaded(held(s), name);
   t.dev.write_bytes(t.dir + "/" + name + ".sav", bytes);
   t.dev.remove(t.dir + "/" + name + LEFT);
-  return opened(t, name);
+  opened(t, name)
 }
 
 // The names of the files of each game.
 function all_names(s: App): string[] {
-  return s.library.append("-DEMO");
+  s.library.append("-DEMO")
 }
 
 // The bytes of the file with the saves of all games.
 pub function saves(s: App): u8[] {
-  return backup.made(all_names(s), (name: string): u8[] => s.dev.read_bytes(s.dir + "/" + name));
+  backup.made(all_names(s), (name: string): u8[] => s.dev.read_bytes(s.dir + "/" + name))
 }
 
 // The saves of the file `bytes` go in the files of the app. When they replace
@@ -738,13 +738,13 @@ function saves_back(own s: App, bytes: u8[]): App {
     u.dev.write_bytes(u.dir + "/" + f.name, f.data);
   }
   let library = u.library;
-  return told(shelved(App { ...u, sure: 0u32, library: [], covers: [] }, library), "Your saves are back.");
+  told(shelved(App { ...u, sure: 0u32, library: [], covers: [] }, library), "Your saves are back.")
 }
 
 // The list or the page that shows has the note `note`.
 pub function told(own s: App, note: string): App {
   log.info("gb: " + note);
-  return App { ...s, note: note, dirty: true };
+  App { ...s, note: note, dirty: true }
 }
 
 // The person tapped the row `row` while a patch waits: the patch makes a new
@@ -810,7 +810,7 @@ function added(own s: App, document: string, bytes: u8[]): (App, string) {
     s.dev.write_bytes(s.dir + "/" + name + ".gb", bytes);
   }
   log.info("gb: imported " + name);
-  return (App { ...first(s, name), scroll: 0, dirty: true }, name);
+  (App { ...first(s, name), scroll: 0, dirty: true }, name)
 }
 
 // The file on the device of a download.
@@ -821,7 +821,7 @@ const POLL_NS: i64 = 333000000i64;
 
 // The name of the files of the free game `k`.
 function free_name(k: i32): string {
-  return file_name(free.GAMES[k].title);
+  file_name(free.GAMES[k].title)
 }
 
 function has(s: App, name: string): bool {
@@ -830,25 +830,25 @@ function has(s: App, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The small line of each row.
 function details(s: App): string[] {
-  return match s.page {
+  match s.page {
     ui.CODE => code_details(s),
     ui.CHEATS => cheat_details(s),
     ui.FREE => free_details(s),
     ui.LINK => link_details(s),
     _ => library_details(s),
-  };
+  }
 }
 
 // The row of the clipboard tells what is wrong with a code.
 function code_details(s: App): string[] {
   let n = s.draft.len();
   let before = if n == 0 { "IF THE CODE HAS MORE LINES" } else if n == 1 { "1 LINE BEFORE" } else { n.to_string() + " LINES BEFORE" };
-  return [if s.note.len() > 0 { s.note } else { "ONE CHEAT OR MORE" }, before];
+  [if s.note.len() > 0 { s.note } else { "ONE CHEAT OR MORE" }, before]
 }
 
 function cheat_details(s: App): string[] {
@@ -856,7 +856,7 @@ function cheat_details(s: App): string[] {
   for c in s.cheats {
     out = out.append(if c.codes[0] == c.name { "" } else { c.codes[0] });
   }
-  return out;
+  out
 }
 
 function library_details(s: App): string[] {
@@ -864,7 +864,7 @@ function library_details(s: App): string[] {
   for k in 0..rows(s).len() {
     out = out.append(if k == doomed_row(s) { "TAP HERE - SAVES GO TOO" } else if s.patch.len() > 0 && k >= crossed(s) { if patch.is_patch(s.patch) { "TAP TO PATCH" } else { "TAP TO GIVE IT THE SAVE" } } else { "" });
   }
-  return out;
+  out
 }
 
 // A free game tells how far its download is, or that the list has it.
@@ -879,7 +879,7 @@ function free_details(s: App): string[] {
       out = out.append(free.detail(free.GAMES[k]));
     }
   }
-  return out;
+  out
 }
 
 // The download `job` of the free game `game` goes in its file, so the app
@@ -888,7 +888,7 @@ function tracked(own s: App, job: i64, game: i32): App {
   if s.dir.len() > 0 {
     s.dev.write(s.dir + "/download", if job < 0i64 { "" } else { job.to_string() + "\n" + game.to_string() + "\n" });
   }
-  return App { ...s, job: job, game: game, line: "STARTING", poll_at: s.dev.now() + POLL_NS, dirty: true };
+  App { ...s, job: job, game: game, line: "STARTING", poll_at: s.dev.now() + POLL_NS, dirty: true }
 }
 
 // The app looks again at the download that its file names.
@@ -902,14 +902,14 @@ function found(own s: App): App {
   if job < 0i64 || game < 0 || game >= free.GAMES.len() {
     return s;
   }
-  return App { ...s, job: job, game: game, line: "STARTING", poll_at: 0i64, dirty: true };
+  App { ...s, job: job, game: game, line: "STARTING", poll_at: 0i64, dirty: true }
 }
 
 // The download ends, with the note `note`.
 function ended(own s: App, note: string): App {
   s.dev.forget(s.job);
   log.info("gb: download ended " + note);
-  return App { ...tracked(s, -1i64, 0), note: note };
+  App { ...tracked(s, -1i64, 0), note: note }
 }
 
 // The file of the download came. The game starts when the person still
@@ -925,7 +925,7 @@ function came(own s: App): App {
   if here {
     return opened(t, name);
   }
-  return App { ...t, note: game.title + " is in the list." };
+  App { ...t, note: game.title + " is in the list." }
 }
 
 // How far a download is, for the row of its game.
@@ -936,7 +936,7 @@ function progress_line(p: download.Progress): string {
   if p.total <= 0i64 {
     return "STARTING - TAP TO STOP";
   }
-  return (p.done * 100i64 / p.total).to_string() + "% - TAP TO STOP";
+  (p.done * 100i64 / p.total).to_string() + "% - TAP TO STOP"
 }
 
 // The app looks at its download when the time of the look came.
@@ -958,7 +958,7 @@ function polled(own s: App): App {
   }
   let line = progress_line(p);
   let changed = line != s.line && s.page == ui.FREE;
-  return App { ...s, line: line, poll_at: now + POLL_NS, dirty: s.dirty || changed };
+  App { ...s, line: line, poll_at: now + POLL_NS, dirty: s.dirty || changed }
 }
 
 // A tap on the free game `k`: a game of the list starts, a game that comes
@@ -981,7 +981,7 @@ function free_tap(own s: App, k: i32): App {
   if job < 0i64 {
     return refused(s, "The download did not start.");
   }
-  return App { ...tracked(s, job, k), note: "" };
+  App { ...tracked(s, job, k), note: "" }
 }
 
 // The app cannot use the file that the person chose or that another app
@@ -989,7 +989,7 @@ function free_tap(own s: App, k: i32): App {
 pub function refused(own s: App, why: string): App {
   log.info("gb: refused " + why);
   let t = if s.page == ui.PLAY { listed(s) } else { s };
-  return App { ...t, note: why, dirty: true };
+  App { ...t, note: why, dirty: true }
 }
 
 // The milliseconds to the next Tick event, or -1 for none. A download
@@ -999,7 +999,7 @@ pub function timeout(s: App): i32 {
     return -1;
   }
   let left = (s.poll_at - s.dev.now()) / 1000000i64;
-  return if left > 0i64 { left as i32 } else { 0 };
+  if left > 0i64 { left as i32 } else { 0 }
 }
 
 // The state after event `e`: the app handles it, keeps the screen on while
@@ -1008,10 +1008,10 @@ pub function timeout(s: App): i32 {
 pub function step(own s: App, e: android.Event): App {
   let start = s.dev.now();
   let t = framed(drawn(woken(event(s, e))));
-  return match e {
+  match e {
     android.Vsync(_) => if t.times && t.page == ui.PLAY { timed(t, start) } else { t },
     _ => t,
-  };
+  }
 }
 
 // The meter counts the frame of the display whose work started at `start`.
@@ -1021,7 +1021,7 @@ function timed(own s: App, start: i64): App {
   if now.line != s.meter.line {
     log.info("gb: times " + now.line);
   }
-  return App { ...s, meter: now, dirty: s.dirty || now.line != s.meter.line };
+  App { ...s, meter: now, dirty: s.dirty || now.line != s.meter.line }
 }
 
 function event(own s: App, e: android.Event): App {
@@ -1104,7 +1104,7 @@ function feel(s: App): () {
 
 // The buttons that the person holds, in each way.
 function all_held(s: App): i32 {
-  return s.touched | s.typed | s.tilted;
+  s.touched | s.typed | s.tilted
 }
 
 // The machine has the buttons that the fingers, the keys and the sticks of
@@ -1129,7 +1129,7 @@ function pressed(own s: App, before: i32): App {
   if ((now ^ before) & keys.FAST) != 0 {
     return sped(t);
   }
-  return t;
+  t
 }
 
 // The page of the list shows, and the machine waits.
@@ -1137,7 +1137,7 @@ function listed(own s: App): App {
   log.info("gb: menu");
   s.dev.quiet();
   let page = if s.joined { ui.LINK } else { ui.LIBRARY };
-  return App { ...held(s), page: page, scroll: 0, pressed: false, dirty: true };
+  App { ...held(s), page: page, scroll: 0, pressed: false, dirty: true }
 }
 
 // The frames of the display that a button of the bar stays lit for.
@@ -1157,13 +1157,13 @@ function slotted(own s: App, page: i32): App {
     all = all.append(slot);
   }
   log.info("gb: slots");
-  return App { ...t, page: page, slots: all, asking: -1, pressed: false, dirty: true };
+  App { ...t, page: page, slots: all, asking: -1, pressed: false, dirty: true }
 }
 
 // The page of the machine shows again. The button `lit` of the bar is white
 // for a moment.
 function played(own s: App, lit: i32): App {
-  return App { ...s, page: ui.PLAY, meter: meter.new(), tilted: 0, last_ns: 0, slots: [], asking: -1, lit: lit, lit_frames: LIT_FRAMES, dirty: true };
+  App { ...s, page: ui.PLAY, meter: meter.new(), tilted: 0, last_ns: 0, slots: [], asking: -1, lit: lit, lit_frames: LIT_FRAMES, dirty: true }
 }
 
 // The state of the machine goes in the files of the slot `k`.
@@ -1176,7 +1176,7 @@ function snapped(own s: App, k: i32): App {
     s.dev.write_bytes(files(s) + slots.picture_end(k), slots.picture(m, s.dev.wall(), 1));
   }
   log.info("gb: state kept");
-  return played(s, ui.SAVE);
+  played(s, ui.SAVE)
 }
 
 // The machine goes back to the state of the slot `k`.
@@ -1190,7 +1190,7 @@ function resumed(own s: App, k: i32): App {
   }
   console.press(m, 0);
   log.info("gb: state loaded");
-  return played(s, ui.LOAD);
+  played(s, ui.LOAD)
 }
 
 // The game starts again from its first moment, with the memory of its
@@ -1201,7 +1201,7 @@ function again(own s: App): App {
   let name = s.name;
   let t = opened(s, name);
   log.info("gb: start again");
-  return App { ...t, tape: tape };
+  App { ...t, tape: tape }
 }
 
 // A tap at (`x`, `y`) on a page of the slots. A slot with a state asks
@@ -1221,7 +1221,7 @@ function slot_tap(own s: App, x: f32, y: f32): App {
   if k >= 0 && s.slots[k].full && s.asking != k {
     return App { ...s, asking: k, dirty: true };
   }
-  return if k >= 0 { snapped(s, k) } else { App { ...s, asking: -1, dirty: true } };
+  if k >= 0 { snapped(s, k) } else { App { ...s, asking: -1, dirty: true } }
 }
 
 // The small line of each slot.
@@ -1231,14 +1231,14 @@ function ages(s: App): string[] {
     let slot = s.slots[k];
     out = out.append(if k == s.asking { "TAP TO REPLACE" } else if slot.full { slots.age(slot.at, s.dev.wall()) } else { "EMPTY" });
   }
-  return out;
+  out
 }
 
 // The machine runs fast, or at the speed of the console.
 function sped(own s: App): App {
   log.info("gb: fast " + (if s.fast { "off" } else { "on" }));
   s.dev.quiet();
-  return App { ...s, fast: !s.fast, last_ns: 0, dirty: true };
+  App { ...s, fast: !s.fast, last_ns: 0, dirty: true }
 }
 
 // A finger went down on the button `button` of the bar.
@@ -1258,19 +1258,19 @@ function bar_tap(own s: App, button: i32): App {
   if button == ui.LOAD {
     return slotted(s, ui.LOADS);
   }
-  return s;
+  s
 }
 
 // The places of the buttons on the window that the app has now.
 function tweaks(s: App): panel.Tweak[] {
   let (w, h) = size(s);
-  return if w > h { s.broad } else { s.high };
+  if w > h { s.broad } else { s.high }
 }
 
 // The layout of a window of `w` by `h` for the machine of `s`, with the
 // changes of the person.
 function placed(s: App, w: i32, h: i32): panel.Layout {
-  return panel.tweaked(panel.layout_for(w, h, s.top, panel.face(s.machine)), tweaks(s), w, h);
+  panel.tweaked(panel.layout_for(w, h, s.top, panel.face(s.machine)), tweaks(s), w, h)
 }
 
 // The machine goes back on the tape while `on`, or it runs.
@@ -1280,7 +1280,7 @@ function turning(own s: App, on: bool): App {
   }
   log.info("gb: rewind " + (if on { "on" } else { "off" }));
   s.dev.quiet();
-  return App { ...s, rewound: on, beats: 0, last_ns: 0, dirty: true };
+  App { ...s, rewound: on, beats: 0, last_ns: 0, dirty: true }
 }
 
 // A finger on the page of the machine: it holds the buttons below it. A
@@ -1299,7 +1299,7 @@ function play_touch(own s: App, action: i32, x: f32, y: f32): App {
   if (touched & ~s.touched) != 0 {
     feel(s);
   }
-  return pressed(App { ...s, touched: touched }, before);
+  pressed(App { ...s, touched: touched }, before)
 }
 
 // The sound goes on or off.
@@ -1312,7 +1312,7 @@ function toggled(own s: App): App {
     t.dev.quiet();
   }
   kept(t);
-  return t;
+  t
 }
 
 // The speeds of a machine that runs fast.
@@ -1329,7 +1329,7 @@ const TURNS: string[] = ["AUTO", "HIGH", "WIDE"];
 
 // The value of each setting.
 function values(s: App): string[] {
-  return [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }];
+  [if s.sound { "ON" } else { "OFF" }, ui.PALETTES[s.palette], s.speed.to_string() + "X", if s.felt { "ON" } else { "OFF" }, TURNS[s.turns], "MOVE", "SET", ui.LOOKS[s.look], if s.soft { "SOFT" } else { "BRIGHT" }, "BACK UP", AHEADS[s.ahead], if s.times { "ON" } else { "OFF" }]
 }
 
 // The speed after `speed`.
@@ -1339,7 +1339,7 @@ function next_speed(speed: i32): i32 {
       return SPEEDS[k + 1];
     }
   }
-  return SPEEDS[0];
+  SPEEDS[0]
 }
 
 // The rows of the settings that are not a value: the places of the buttons,
@@ -1360,7 +1360,7 @@ function setting_tap(own s: App, row: i32): App {
   if row == PLACES_ROW || row == KEYS_ROW {
     return turned(App { ...s, group: -1, waits: -1 }, if row == PLACES_ROW { ui.PLACES } else { ui.KEYS });
   }
-  return set_next(s, row);
+  set_next(s, row)
 }
 
 // The setting of the row `row` gets its next value.
@@ -1398,7 +1398,7 @@ function set_next(own s: App, row: i32): App {
   }
   log.info("gb: " + SETTINGS[row] + " " + values(s)[row]);
   kept(s);
-  return App { ...s, dirty: true };
+  App { ...s, dirty: true }
 }
 
 // The app with the places `tweaks` of the buttons on this window.
@@ -1407,7 +1407,7 @@ function with_tweaks(own s: App, tweaks: panel.Tweak[]): App {
   if w > h {
     return App { ...s, broad: tweaks, dirty: true };
   }
-  return App { ...s, high: tweaks, dirty: true };
+  App { ...s, high: tweaks, dirty: true }
 }
 
 // The places of the buttons go in their files.
@@ -1416,7 +1416,7 @@ function places_kept(own s: App): App {
     s.dev.write(s.dir + "/places", panel.text(s.high));
     s.dev.write(s.dir + "/places-wide", panel.text(s.broad));
   }
-  return s;
+  s
 }
 
 // The group that the person moves gets a size of `by` percent more.
@@ -1427,7 +1427,7 @@ function resized(own s: App, by: i32): App {
   let all = tweaks(s);
   let t = all[s.group];
   let group = s.group;
-  return with_tweaks(s, all.with(group, panel.Tweak { ...t, size: panel.sized(t.size + by) }));
+  with_tweaks(s, all.with(group, panel.Tweak { ...t, size: panel.sized(t.size + by) }))
 }
 
 // A finger went down on the page of the places: it uses one of the four
@@ -1443,7 +1443,7 @@ function places_tap(own s: App, l: panel.Layout, x: f32, y: f32): App {
   if button != 0 {
     return places_kept(resized(s, if button == ui.LARGER { 10 } else { -10 }));
   }
-  return App { ...s, group: panel.group_at(l, x, y), from_x: x, from_y: y, pressed: true, dirty: true };
+  App { ...s, group: panel.group_at(l, x, y), from_x: x, from_y: y, pressed: true, dirty: true }
 }
 
 // The group moves with the finger that holds it. The part of a move that is
@@ -1458,7 +1458,7 @@ function places_drag(own s: App, l: panel.Layout, x: f32, y: f32): App {
   let tweak = panel.held_in(l, group, panel.Tweak { ...t, dx: t.dx + dx, dy: t.dy + dy }, t, w, h);
   let from_x = s.from_x + dx as f32 * (w as f32) / 1000.0f32;
   let from_y = s.from_y + dy as f32 * (h as f32) / 1000.0f32;
-  return with_tweaks(App { ...s, from_x: from_x, from_y: from_y }, all.with(group, tweak));
+  with_tweaks(App { ...s, from_x: from_x, from_y: from_y }, all.with(group, tweak))
 }
 
 function places_touch(own s: App, action: i32, x: f32, y: f32): App {
@@ -1470,7 +1470,7 @@ function places_touch(own s: App, action: i32, x: f32, y: f32): App {
   if action == 2 && s.pressed && s.group >= 0 {
     return places_drag(s, l, x, y);
   }
-  return if action == 1 && s.pressed { places_kept(App { ...s, pressed: false }) } else { s };
+  if action == 1 && s.pressed { places_kept(App { ...s, pressed: false }) } else { s }
 }
 
 // The keys of the person go in their file.
@@ -1478,7 +1478,7 @@ function keys_kept(own s: App): App {
   if s.dir.len() > 0 {
     s.dev.write(s.dir + "/keys", keys.text(s.codes));
   }
-  return s;
+  s
 }
 
 // The key of each button on the page of the keys.
@@ -1487,7 +1487,7 @@ function key_values(s: App): string[] {
   for k in 0..s.codes.len() {
     out = out.append(if k == s.waits { "PRESS" } else if s.codes[k] == 0 { "AUTO" } else { keys.name(s.codes[k]) });
   }
-  return out;
+  out
 }
 
 // A tap at (`x`, `y`) on the page of the keys: the button of the row waits
@@ -1504,7 +1504,7 @@ function keys_tap(own s: App, x: f32, y: f32): App {
   if look.contains(ui.small_button(w, h), x, y) {
     return keys_kept(App { ...s, codes: keys.plain(), waits: -1, note: "", dirty: true });
   }
-  return s;
+  s
 }
 
 // The key `code` goes to the button that waits for it.
@@ -1512,7 +1512,7 @@ function key_given(own s: App, code: i32): App {
   let place = s.waits;
   log.info("gb: key " + code.to_string() + " for " + keys.NAMES[place]);
   let codes = keys.given(s.codes, place, code);
-  return keys_kept(App { ...s, codes: codes, waits: -1, note: "", dirty: true });
+  keys_kept(App { ...s, codes: codes, waits: -1, note: "", dirty: true })
 }
 
 // A tap at (`x`, `y`) on the page of the settings.
@@ -1526,7 +1526,7 @@ function settings_tap(own s: App, x: f32, y: f32): App {
     log.info("gb: settings closed");
     return turned(s, ui.LIBRARY);
   }
-  return s;
+  s
 }
 
 // A tap on the row `row` of the list.
@@ -1546,7 +1546,7 @@ function row_tap(own s: App, row: i32, x: f32): App {
     log.info("gb: cheats");
     return cheat_page(App { ...s, asking: -1 });
   }
-  return link_page(s);
+  link_page(s)
 }
 
 // A tap on the row `row` of a ROM of the person.
@@ -1555,12 +1555,12 @@ function game_tap(own s: App, row: i32, x: f32): App {
   if on_cross(s, row, x) {
     return App { ...s, doomed: name, note: "", dirty: true };
   }
-  return opened(s, name);
+  opened(s, name)
 }
 
 // The first row of the list with a ROM of the person.
 function crossed(s: App): i32 {
-  return if s.machine.is_some() { 4 } else { 1 };
+  if s.machine.is_some() { 4 } else { 1 }
 }
 
 // The row of the ROM that the list asks about, or -1.
@@ -1570,12 +1570,12 @@ function doomed_row(s: App): i32 {
       return crossed(s) + k;
     }
   }
-  return -1;
+  -1
 }
 
 function on_cross(s: App, row: i32, x: f32): bool {
   let (w, h) = size(s);
-  return x >= ui.cross_rect(ui.row_rect(w, h, s.top, s.scroll, row)).x as f32;
+  x >= ui.cross_rect(ui.row_rect(w, h, s.top, s.scroll, row)).x as f32
 }
 
 // A tap when the list asks about a ROM: on its row it deletes the ROM. On
@@ -1587,7 +1587,7 @@ function answered(own s: App, row: i32, x: f32): App {
   if yes {
     return deleted(t, name);
   }
-  return t;
+  t
 }
 
 // The ROM `name` goes out of the list, and its files go. If its machine
@@ -1610,7 +1610,7 @@ function deleted(own s: App, name: string): App {
   let (w, h) = size(t);
   let u = App { ...shelved(t, library), note: name + " is deleted." };
   let most = ui.max_scroll(w, h, u.top, rows(u).len());
-  return App { ...u, scroll: if u.scroll > most { most } else { u.scroll } };
+  App { ...u, scroll: if u.scroll > most { most } else { u.scroll } }
 }
 
 // The app with no machine, if the machine has the ROM `name`.
@@ -1621,12 +1621,12 @@ function unloaded(own s: App, name: string): App {
   if let Some(m) = s.machine {
     console.release(m);
   }
-  return App { ...s, machine: None, name: "", cheats: [], steps: [], changes: [], tape: tape.new(), fast: false };
+  App { ...s, machine: None, name: "", cheats: [], steps: [], changes: [], tape: tape.new(), fast: false }
 }
 
 // The page `page` shows with its list at the top.
 function turned(own s: App, page: i32): App {
-  return App { ...s, page: page, scroll: 0, note: "", dirty: true };
+  App { ...s, page: page, scroll: 0, note: "", dirty: true }
 }
 
 // A tap at (`x`, `y`) on the page of the free games.
@@ -1639,7 +1639,7 @@ function free_page_tap(own s: App, x: f32, y: f32): App {
   if look.contains(ui.main_button(w, h), x, y) {
     return turned(s, ui.LIBRARY);
   }
-  return s;
+  s
 }
 
 // A tap at (`x`, `y`) on the page of the list.
@@ -1672,7 +1672,7 @@ function library_tap(own s: App, x: f32, y: f32): App {
     log.info("gb: settings");
     return turned(s, ui.SETTINGS);
   }
-  return s;
+  s
 }
 
 // A tap at (`x`, `y`) on the page of the search: a key of the text, or a
@@ -1693,7 +1693,7 @@ function find_tap(own s: App, x: f32, y: f32): App {
       return opened(s, names[k]);
     }
   }
-  return s;
+  s
 }
 
 // A finger that moves on the list moves the list with it.
@@ -1711,11 +1711,11 @@ function dragged(own s: App, y: f32): App {
   if to > most {
     to = most;
   }
-  return App { ...s, moved: true, scroll: to, dirty: true };
+  App { ...s, moved: true, scroll: to, dirty: true }
 }
 
 function on_slots(s: App): bool {
-  return s.page == ui.SAVES || s.page == ui.LOADS;
+  s.page == ui.SAVES || s.page == ui.LOADS
 }
 
 // A finger on a page that is not the machine: it moves the list, and its
@@ -1732,7 +1732,7 @@ function page_touch(own s: App, action: i32, x: f32, y: f32): App {
     return s;
   }
   let t = App { ...s, pressed: false };
-  return if t.moved { t } else { tapped(t, x, y) };
+  if t.moved { t } else { tapped(t, x, y) }
 }
 
 // A tap at (`x`, `y`) on a page that is not the machine.
@@ -1761,7 +1761,7 @@ function tapped(own s: App, x: f32, y: f32): App {
   if s.page == ui.LINK {
     return link_tap(s, x, y);
   }
-  return library_tap(s, x, y);
+  library_tap(s, x, y)
 }
 
 // A finger on the window.
@@ -1775,7 +1775,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if s.page == ui.PLACES {
     return places_touch(s, action, x, y);
   }
-  return page_touch(App { ...s, cursor: -1 }, action, x, y);
+  page_touch(App { ...s, cursor: -1 }, action, x, y)
 }
 
 // The back key shows the list, closes the settings, the free games and the
@@ -1808,19 +1808,19 @@ function back(own s: App): App {
   }
   stored(s);
   s.dev.finish();
-  return s;
+  s
 }
 
 // The part of the page that a controller is on, or -1 on a page that it did
 // not use yet.
 function cursor(s: App): i32 {
-  return if s.marked == s.page { s.cursor } else { -1 };
+  if s.marked == s.page { s.cursor } else { -1 }
 }
 
 // The count of the parts of a page that move with its list: the rows and
 // their crosses.
 function scrolling(s: App): i32 {
-  return rows(s).len() + (if s.page == ui.LIBRARY { s.library.len() } else if s.page == ui.CHEATS { s.cheats.len() } else { 0 });
+  rows(s).len() + (if s.page == ui.LIBRARY { s.library.len() } else if s.page == ui.CHEATS { s.cheats.len() } else { 0 })
 }
 
 // The controller goes to the next part of the page in the direction (`dx`,
@@ -1842,7 +1842,7 @@ function roamed(own s: App, dx: i32, dy: i32): App {
   }
   let box = ui.list_box(w, h, s.top);
   let by = if r.y < box.y { r.y - box.y } else if r.y + r.h > box.end { r.y + r.h - box.end } else { 0 };
-  return App { ...t, scroll: s.scroll + by };
+  App { ...t, scroll: s.scroll + by }
 }
 
 // The direction of each key of a pad: up, down, left and right.
@@ -1859,11 +1859,11 @@ function page_key(own s: App, code: i32): App {
   if ui.writes(s.page) && c != 0 {
     return App { ...s, query: typing.typed(s.query, c), dirty: true };
   }
-  return match code {
+  match code {
     97 => back(s),
     23 | 66 | 96 => used(s),
     _ => s,
-  };
+  }
 }
 
 // The part of the page that a controller is on gets a tap.
@@ -1874,7 +1874,7 @@ function used(own s: App): App {
   if k < 0 || k >= parts.len() {
     return roamed(s, 0, 0);
   }
-  return tapped(s, roam.middle_x(parts[k]) as f32, roam.middle_y(parts[k]) as f32);
+  tapped(s, roam.middle_x(parts[k]) as f32, roam.middle_y(parts[k]) as f32)
 }
 
 // A key of a keyboard or of a controller holds a button of the machine, or
@@ -1892,7 +1892,7 @@ function key(own s: App, code: i32, action: i32): App {
   if action == 1 || s.page == ui.PLACES {
     return s;
   }
-  return if s.page == ui.KEYS && s.waits >= 0 { key_given(s, code) } else { page_key(s, code) };
+  if s.page == ui.KEYS && s.waits >= 0 { key_given(s, code) } else { page_key(s, code) }
 }
 
 function play_key(own s: App, code: i32, action: i32): App {
@@ -1902,7 +1902,7 @@ function play_key(own s: App, code: i32, action: i32): App {
   }
   let before = all_held(s);
   let typed = if action == 0 { s.typed | button } else { s.typed & ~button };
-  return pressed(App { ...s, typed: typed }, before);
+  pressed(App { ...s, typed: typed }, before)
 }
 
 // The sticks and the triggers of a controller hold buttons of the machine.
@@ -1918,7 +1918,7 @@ function sticks(own s: App): App {
   }
   let before = all_held(s);
   let tilted = keys.sticks(s.codes, axes);
-  return pressed(App { ...s, tilted: tilted }, before);
+  pressed(App { ...s, tilted: tilted }, before)
 }
 
 // The sticks hold `now` on a page that is not the machine. A new direction
@@ -1934,7 +1934,7 @@ function tilted_page(own s: App, now: i32): App {
       return page_key(t, 19 + k);
     }
   }
-  return t;
+  t
 }
 
 // The longest time that the machine runs for in one frame of the display.
@@ -1962,7 +1962,7 @@ function step_time(s: App, dt: f64): f64 {
   if t < dt / 2.0 {
     return dt / 2.0;
   }
-  return t;
+  t
 }
 
 // The machine runs fast for a frame of the display of `dt` seconds. Its
@@ -2009,7 +2009,7 @@ function wound(own s: App, m: console.Console): App {
     let turned = console.resume(m, back.last);
     return App { ...s, tape: back, beats: BACK_BEATS - 1, dirty: true };
   }
-  return App { ...s, tape: tape.recorded(s.tape, console.snapshot(m)), beats: RECORD_BEATS - 1 };
+  App { ...s, tape: tape.recorded(s.tape, console.snapshot(m)), beats: RECORD_BEATS - 1 }
 }
 
 // The seconds from the frame of the display at `last` to the one at `ns`.
@@ -2019,7 +2019,7 @@ function since(last: i64, ns: i64): f64 {
     return 1.0 / 60.0;
   }
   let dt = (ns - last) as f64 / 1.0e9;
-  return if dt > MAX_STEP { MAX_STEP } else { dt };
+  if dt > MAX_STEP { MAX_STEP } else { dt }
 }
 
 // A frame of the display at `ns` nanoseconds: the machine runs for the
@@ -2053,7 +2053,7 @@ function frame(own s: App, ns: i64): App {
   let made = console.frames(m) != before;
   let relit = lit != s.lit;
   let t = wound(s, m);
-  return App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || relit, pictured: t.pictured || made };
+  App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || relit, pictured: t.pictured || made }
 }
 
 // The page of the game of two persons shows, and the search for a phone
@@ -2062,7 +2062,7 @@ function link_page(own s: App): App {
   log.info("gb: two players");
   let orders = s.party.orders;
   let p = party.search(s.dev.phone() + ": " + shown_name(s.name), s.dev.now());
-  return App { ...turned(s, ui.LINK), party: party.Party { ...p, orders: orders } };
+  App { ...turned(s, ui.LINK), party: party.Party { ...p, orders: orders } }
 }
 
 function link_rows(s: App): string[] {
@@ -2076,7 +2076,7 @@ function link_rows(s: App): string[] {
   if s.party.phase == party.ASK {
     return if s.party.said_yes { ["STOP"] } else { ["YES", "NO"] };
   }
-  return if s.joined { ["GO ON", "STOP"] } else { [] };
+  if s.joined { ["GO ON", "STOP"] } else { [] }
 }
 
 function link_details(s: App): string[] {
@@ -2090,7 +2090,7 @@ function link_details(s: App): string[] {
   if s.party.phase == party.ASK && !s.party.said_yes {
     return ["BOTH PHONES SHOW " + s.party.code, "THE CODES ARE DIFFERENT"];
   }
-  return out;
+  out
 }
 
 function link_note(s: App): string {
@@ -2104,7 +2104,7 @@ function link_note(s: App): string {
   if phase == party.PLAY {
     return "THE GAME WAITS ON BOTH PHONES";
   }
-  return if phase < party.ASK { "CALLING THE OTHER PHONE" } else { "THE GAMES GO TO BOTH PHONES" };
+  if phase < party.ASK { "CALLING THE OTHER PHONE" } else { "THE GAMES GO TO BOTH PHONES" }
 }
 
 // A tap at (`x`, `y`) on the page of the game of two persons.
@@ -2127,7 +2127,7 @@ function link_tap(own s: App, x: f32, y: f32): App {
   if s.party.phase == party.ASK && !s.party.said_yes && row == 0 {
     return accepted(s);
   }
-  return link_page(unlinked(s));
+  link_page(unlinked(s))
 }
 
 function accepted(own s: App): App {
@@ -2138,17 +2138,17 @@ function accepted(own s: App): App {
   let kind = console.kind(m);
   let name = s.name;
   log.info("gb: two players, yes");
-  return App { ...s, party: party.accept(s.party, kind, sum, name), dirty: true };
+  App { ...s, party: party.accept(s.party, kind, sum, name), dirty: true }
 }
 
 // The back key goes to the game of two persons, or it ends the search.
 function link_back(own s: App): App {
-  return if s.joined { played(s, 0) } else { turned(unlinked(s), ui.LIBRARY) };
+  if s.joined { played(s, 0) } else { turned(unlinked(s), ui.LIBRARY) }
 }
 
 // The bytes of the ROM with the files `name`.
 function rom_of(s: App, name: string): u8[] {
-  return if name.len() == 0 { demo.rom() } else { s.dev.read_bytes(s.dir + "/" + name + ".gb") };
+  if name.len() == 0 { demo.rom() } else { s.dev.read_bytes(s.dir + "/" + name + ".gb") }
 }
 
 // The game of two persons ends, or the search for one.
@@ -2157,7 +2157,7 @@ function unlinked(own s: App): App {
     return s;
   }
   let t = App { ...s, party: party.close(s.party) };
-  return parted(t);
+  parted(t)
 }
 
 // The consoles of the two phones do not run together after this. The person
@@ -2180,12 +2180,12 @@ function parted(own s: App): App {
     console.press(m, 0);
   }
   let all = s.cheats;
-  return cheated(App { ...s, joined: false, other: None, aside: None, still: 0.0, tape: tape.new(), last_ns: 0 }, all);
+  cheated(App { ...s, joined: false, other: None, aside: None, still: 0.0, tape: tape.new(), last_ns: 0 }, all)
 }
 
 // The network has the orders of the app.
 pub function posted(own s: App): App {
-  return App { ...s, party: party.sent(s.party) };
+  App { ...s, party: party.sent(s.party) }
 }
 
 // The game of two persons after a frame of the display.
@@ -2208,12 +2208,12 @@ function linked(own s: App): App {
   if t.party.phase == party.MEET {
     return matched(t, now);
   }
-  return if t.party.phase == party.READY { joined(t, now) } else { t };
+  if t.party.phase == party.READY { joined(t, now) } else { t }
 }
 
 function failed(own s: App, why: string, now: i64): App {
   log.info("gb: two players, " + why);
-  return App { ...s, party: party.ended(s.party, why, now) };
+  App { ...s, party: party.ended(s.party, why, now) }
 }
 
 // The two games go together: two pads need the same game, and a cable needs
@@ -2238,7 +2238,7 @@ function matched(own s: App, now: i64): App {
   if crc32.of(rom_of(s, name)) != there.sum {
     return App { ...s, tries: s.tries + 1 };
   }
-  return offered(App { ...s, friend: name, tries: 0 }, m, two);
+  offered(App { ...s, friend: name, tries: 0 }, m, two)
 }
 
 // The state of the console of this phone goes to the other phone, with no
@@ -2250,7 +2250,7 @@ function offered(own s: App, m: console.Console, two: bool): App {
   let state = if two && !leads { [] } else { console.snapshot(m) };
   let wall = t.dev.wall();
   let zone = t.dev.zone();
-  return App { ...t, party: party.give(t.party, state, !two || !leads, wall, zone) };
+  App { ...t, party: party.give(t.party, state, !two || !leads, wall, zone) }
 }
 
 // The states are on both phones: the consoles run together.
@@ -2274,13 +2274,13 @@ function joined(own s: App, now: i64): App {
     return started(App { ...s, machine: Some(o) }, None, Some(m));
   }
   let cable = if s.party.leads { console.join(m, o) } else { console.join(o, m) };
-  return started(s, Some(o), None);
+  started(s, Some(o), None)
 }
 
 function started(own s: App, other: Option[console.Console], aside: Option[console.Console]): App {
   log.info("gb: two players, start with a delay of " + s.party.delay.to_string());
   let t = App { ...s, party: party.begin(s.party), joined: true, other: other, aside: aside, owed: 0.0, still: 0.0, fast: false, rewound: false, touched: 0, typed: 0, tilted: 0 };
-  return played(t, 0);
+  played(t, 0)
 }
 
 // A step of a game of two persons, in seconds.
@@ -2314,7 +2314,7 @@ function together(own s: App, m: console.Console, ns: i64): App {
   let waits = still > STILL;
   let waited = s.still > STILL;
   let told = waits != waited;
-  return App { ...s, party: p, owed: if owed > 4.0 * STEP { 4.0 * STEP } else { owed }, still: still, last_ns: ns, dirty: s.dirty || told, pictured: s.pictured || ran > 0 };
+  App { ...s, party: p, owed: if owed > 4.0 * STEP { 4.0 * STEP } else { owed }, still: still, last_ns: ns, dirty: s.dirty || told, pictured: s.pictured || ran > 0 }
 }
 
 // The consoles run for one step with the buttons `one` and `two`.
@@ -2340,7 +2340,7 @@ function both_sums(m: console.Console, other: Option[console.Console]): u32 {
   if let Some(o) = other {
     return sum ^ console.sum(o);
   }
-  return sum;
+  sum
 }
 
 // The sound of the console of this phone plays. The one of the other console
@@ -2363,7 +2363,7 @@ function woken(own s: App): App {
     return s;
   }
   s.dev.keep_screen_on(on);
-  return App { ...s, awake: on };
+  App { ...s, awake: on }
 }
 
 function cheat_values(s: App): string[] {
@@ -2371,22 +2371,22 @@ function cheat_values(s: App): string[] {
   for c in s.cheats {
     out = out.append(if out.len() == s.asking { "" } else if c.on { "ON" } else { "OFF" });
   }
-  return out;
+  out
 }
 
 // The setting of each row, if it has one.
 function row_values(s: App): string[] {
-  return match s.page {
+  match s.page {
     ui.SETTINGS => values(s),
     ui.KEYS => key_values(s),
     ui.CHEATS => cheat_values(s),
     _ => [],
-  };
+  }
 }
 
 // The first row with a cross.
 function first_cross(s: App): i32 {
-  return if s.page == ui.LIBRARY { crossed(s) } else if s.page == ui.CHEATS { 0 } else { rows(s).len() };
+  if s.page == ui.LIBRARY { crossed(s) } else if s.page == ui.CHEATS { 0 } else { rows(s).len() }
 }
 
 // The row or the slot with a red edge, or -1.
@@ -2397,17 +2397,17 @@ function red_row(s: App): i32 {
   if s.page == ui.CODE {
     return if s.note.len() > 0 { 0 } else { -1 };
   }
-  return doomed_row(s);
+  doomed_row(s)
 }
 
 function view(s: App): ui.View {
-  return ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: if s.page == ui.LINK { link_note(s) } else { s.note }, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if s.still > STILL { "THE OTHER PHONE WAITS" } else if s.times { s.meter.line } else { "" }, machine: s.machine };
+  ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: if s.page == ui.LINK { link_note(s) } else { s.note }, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if s.still > STILL { "THE OTHER PHONE WAITS" } else if s.times { s.meter.line } else { "" }, machine: s.machine }
 }
 
 // A machine that runs at the speed of the console can show its pictures
 // early.
 function early(s: App): bool {
-  return s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound && s.other.is_none();
+  s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound && s.other.is_none()
 }
 
 // Draws the app on the frame `f`.
@@ -2430,7 +2430,7 @@ function shot(s: App, m: console.Console, v: ui.View): draw.Frame {
   } else {
     ui.picture(small, m, v);
   }
-  return small;
+  small
 }
 
 // The GPU shows the frame of the app over the picture of the machine. The
@@ -2456,7 +2456,7 @@ function layered(own s: App): App {
     }
   }
   s.dev.show(s.window, over, changed, shown, to);
-  return App { ...s, over: Some(over), small: small, dirty: false, pictured: false };
+  App { ...s, over: Some(over), small: small, dirty: false, pictured: false }
 }
 
 function drawn(own s: App): App {
@@ -2472,7 +2472,7 @@ function drawn(own s: App): App {
   }
   render(f, s);
   s.dev.post(f);
-  return App { ...s, dirty: false, pictured: false };
+  App { ...s, dirty: false, pictured: false }
 }
 
 // A machine that runs on a window that shows gets each frame of the
@@ -2484,5 +2484,5 @@ function framed(own s: App): App {
     return s;
   }
   s.dev.request_frame();
-  return App { ...s, asked: true };
+  App { ...s, asked: true }
 }

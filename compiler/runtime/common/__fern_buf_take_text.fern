@@ -65,5 +65,5 @@ function __fern_buf_take_text(h: usize): string {
     __memcpy(out + written as usize, data + start as usize, n - start);
   }
   __store_i64(h + 8, 0 as i64);
-  return __raw_string(out, length);
+  __raw_string(out, length)
 }

@@ -62,7 +62,7 @@ func TestSelfHostGatedBuiltinsMatch(t *testing.T) {
 
 func TestSelfHostCoreBuiltinsMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
-	body := regexp.MustCompile(`(?s)core_builtins\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	body := regexp.MustCompile(`(?s)core_builtins\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if body == nil {
 		t.Fatalf("no core_builtins() list found in %s", selfHostPlatformsSrc)
 	}
@@ -114,7 +114,7 @@ func TestSelfHostCapabilityProfilesMatch(t *testing.T) {
 }
 
 func TestSelfHostTargetNamesMatch(t *testing.T) {
-	got := fernStringList(regexp.MustCompile(`(?s)pub function targets\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(readSelfHostPlatforms(t))[1])
+	got := fernStringList(regexp.MustCompile(`(?s)pub function targets\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(readSelfHostPlatforms(t))[1])
 	if len(got) == 0 {
 		t.Fatalf("no targets() list found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}
@@ -182,7 +182,7 @@ func TestSelfHostEntryShapesMatch(t *testing.T) {
 			shapes[env] = EntryShape(m[2])
 		}
 	}
-	fallback := regexp.MustCompile(`\n  return "([^"]+)";\s*$`).FindStringSubmatch(body[1])
+	fallback := regexp.MustCompile(`\n  "([^"]+)"\s*$`).FindStringSubmatch(body[1])
 	if len(shapes) == 0 || fallback == nil {
 		t.Fatalf("extracted %d entry shapes and fallback %v from %s — the extraction pattern has gone stale", len(shapes), fallback, selfHostPlatformsSrc)
 	}
@@ -200,7 +200,7 @@ func TestSelfHostEntryShapesMatch(t *testing.T) {
 
 func TestSelfHostProvidersMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
-	list := regexp.MustCompile(`(?s)pub function providable\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)
+	list := regexp.MustCompile(`(?s)pub function providable\(\): string\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(src)
 	if list == nil {
 		t.Fatalf("no providable() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}

@@ -20,5 +20,5 @@ function __fern_dir_openat(dirfd: i32, path: string, flags: i32, mode: i32): Res
   if fd < 0 {
     return Err(__fern_io_error(-fd, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(fd);
+  Ok(fd)
 }

@@ -10,15 +10,15 @@ function frame(k: i32): u8[] {
       px = px.append(((x + k) * 40) as u8).append((y * 30) as u8).append((k * 100) as u8).append(if x == 0 { 0u8 } else { 255u8 });
     }
   }
-  return px;
+  px
 }
 
 function word_at(b: [u8], at: i32): i32 {
-  return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32;
+  b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32
 }
 
 function tag(b: [u8], at: i32): string {
-  return utf8.from_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]).unwrap_or("????");
+  utf8.from_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]).unwrap_or("????")
 }
 
 function slice(b: [u8], from: i32, to: i32): u8[] {
@@ -26,7 +26,7 @@ function slice(b: [u8], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 // The data of the IDAT chunk of a PNG file.
@@ -39,7 +39,7 @@ function idat(file: [u8]): u8[] {
     }
     at += 12 + size;
   }
-  return [];
+  []
 }
 
 // The chunks of an APNG: the frame count and the plays of acTL, the
@@ -80,7 +80,7 @@ function test_chunks(): test.TestOutcome {
     }
     at = data + size + 4;
   }
-  return test.assert_eq(parts.join(" | "), "IHDR | acTL 3 0 | fcTL 0 100/1000 | IDAT true | fcTL 1 2000/1000 | fdAT 2 true | fcTL 3 40/1000 | fdAT 4 true | IEND");
+  test.assert_eq(parts.join(" | "), "IHDR | acTL 3 0 | fcTL 0 100/1000 | IDAT true | fcTL 1 2000/1000 | fdAT 2 true | fcTL 3 40/1000 | fdAT 4 true | IEND")
 }
 
 function test_errors(): test.TestOutcome {
@@ -92,12 +92,12 @@ function test_errors(): test.TestOutcome {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
-  return test.assert_eq(none + " | " + short, "an animated PNG needs one frame or more, and one delay for each frame | RGB buffer length does not match the PNG dimensions");
+  test.assert_eq(none + " | " + short, "an animated PNG needs one frame or more, and one delay for each frame | RGB buffer length does not match the PNG dimensions")
 }
 
 function main(): i32 {
   let r = test.new("std/png animation");
   r = r.it("the chunks of an APNG", test_chunks);
   r = r.it("errors", test_errors);
-  return r.finish();
+  r.finish()
 }

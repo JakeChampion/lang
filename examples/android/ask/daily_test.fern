@@ -10,12 +10,12 @@ import "./websearch";
 function test_time(): test.TestOutcome {
   let d = daily.off();
   let got = [d.on.to_string(), daily.time_of(d), daily.time_of(daily.moved(d, -480)), daily.time_of(daily.moved(d, 990))];
-  return test.assert_eq(got.join(" "), "false 07:30 23:30 00:00");
+  test.assert_eq(got.join(" "), "false 07:30 23:30 00:00")
 }
 
 function wait(zone: tz.Zone, at: i32, hour: i32, minute: i32, day: i32, gap: i64): string {
   let now = time.timestamp_from_unix_millis(agenda.instant(zone, time.date_of(2026, 3, day), hour, minute));
-  return (daily.delay(zone, now, daily.Daily { ...daily.off(), at: at }, gap) / 60000i64).to_string();
+  (daily.delay(zone, now, daily.Daily { ...daily.off(), at: at }, gap) / 60000i64).to_string()
 }
 
 // The clocks go one hour forward on 29 March, so that night is one hour
@@ -24,7 +24,7 @@ function wait(zone: tz.Zone, at: i32, hour: i32, minute: i32, day: i32, gap: i64
 function test_delay(): test.TestOutcome {
   let zone = tz.zone_from_tz("CET-1CEST,M3.5.0,M10.5.0/3");
   let got = [wait(zone, 450, 7, 0, 10, 0i64), wait(zone, 450, 7, 30, 10, 0i64), wait(zone, 450, 8, 0, 28, 0i64), wait(zone, 450, 7, 29, 10, 3600000i64)];
-  return test.assert_eq(got.join(" "), "30 1440 1350 1441");
+  test.assert_eq(got.join(" "), "30 1440 1350 1441")
 }
 
 function test_told(): test.TestOutcome {
@@ -33,7 +33,7 @@ function test_told(): test.TestOutcome {
   let some = daily.told("", "No events.", []);
   let named = ["weather", "event", "news"].map((word: string): string => some.contains(word).to_string());
   let got = [all.slice(1, all.len()).join("|"), named.join(" "), daily.told("", "", []).contains("no summary today").to_string()];
-  return test.assert_eq(got.join("\n"), "Sunny.\nToday: sun.|No events.|The news of today:\n1. Storm (w.example)\nfalse true false\ntrue");
+  test.assert_eq(got.join("\n"), "Sunny.\nToday: sun.|No events.|The news of today:\n1. Storm (w.example)\nfalse true false\ntrue")
 }
 
 function main(): i32 {
@@ -41,5 +41,5 @@ function main(): i32 {
   r = r.it("the time of the summary", test_time);
   r = r.it("the wait for the next summary", test_delay);
   r = r.it("the text for the model", test_told);
-  return r.finish();
+  r.finish()
 }

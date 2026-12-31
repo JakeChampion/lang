@@ -5,15 +5,15 @@ import "./fsck";
 import "./objects";
 
 function space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\r'
 }
 
 function alpha(b: u8): bool {
-  return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 function key_byte(b: u8): bool {
-  return alpha(b) || b >= b'0' && b <= b'9' || b == b'-';
+  alpha(b) || b >= b'0' && b <= b'9' || b == b'-'
 }
 
 // Config.parse supplies the values. This scan refuses malformed syntax.
@@ -122,7 +122,7 @@ function config_prefix(text: string): i32 {
     }
     good = at;
   }
-  return text.len();
+  text.len()
 }
 
 function hex_digit(b: u8): i32 {
@@ -135,7 +135,7 @@ function hex_digit(b: u8): i32 {
   if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 function decoded_newline(text: string): bool {
@@ -154,7 +154,7 @@ function decoded_newline(text: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function invalid_escapes(text: string): bool {
@@ -168,7 +168,7 @@ function invalid_escapes(text: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function dot_segment(text: string): string {
@@ -185,7 +185,7 @@ function dot_segment(text: string): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 // These are the validity conditions of Git's URL normalization.
@@ -264,7 +264,7 @@ function bad_curl_url(text: string): bool {
       depth += 1;
     }
   }
-  return decoded_newline(text);
+  decoded_newline(text)
 }
 
 function bad_url(url: string): bool {
@@ -298,7 +298,7 @@ function bad_url(url: string): bool {
       return bad_curl_url(url);
     }
   }
-  return false;
+  false
 }
 
 pub function inspect(kind: string, body: u8[]): fsck.Finding[] {
@@ -357,5 +357,5 @@ pub function inspect(kind: string, body: u8[]): fsck.Finding[] {
   if end != text.len() {
     out = out.append(fsck.Finding { id: "gitmodulesParse", text: "could not parse gitmodules blob" });
   }
-  return out;
+  out
 }

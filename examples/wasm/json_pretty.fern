@@ -60,5 +60,5 @@ function main(): i32 {
     return 1;
   };
   print(pretty(v, 0));
-  return 0;
+  0
 }

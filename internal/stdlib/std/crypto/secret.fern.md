@@ -81,7 +81,7 @@ pub enum SecretError {
 }
 
 pub function (e: SecretError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: SecretError) message(): string {
@@ -121,7 +121,7 @@ pub opaque struct Pages { block: Block, lock_errno: i32 }
 
 // True when the target maps secret pages. `new` returns `Unsupported` when it is false.
 pub function supported(): bool {
-  return target_os() == "linux" || target_os() == "android" || target_os() == "darwin";
+  target_os() == "linux" || target_os() == "android" || target_os() == "darwin"
 }
 
 pub function new(len: i32): Result[Pages, SecretError] {
@@ -132,7 +132,7 @@ pub function new(len: i32): Result[Pages, SecretError] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     out = __map(len as i64);
   }
-  return out;
+  out
 }
 
 function __map(size: i64): Result[Pages, SecretError] {
@@ -151,21 +151,21 @@ function __map(size: i64): Result[Pages, SecretError] {
 }
 
 pub function (p: Pages) len(): i32 {
-  return p.block.size as i32;
+  p.block.size as i32
 }
 
 // True when the kernel locked the pages in memory.
 pub function (p: Pages) locked(): bool {
-  return p.lock_errno == 0;
+  p.lock_errno == 0
 }
 
 // The errno of the refused lock, or 0 when the pages are locked.
 pub function (p: Pages) lock_errno(): i32 {
-  return p.lock_errno;
+  p.lock_errno
 }
 
 function __in_range(p: Pages, off: i32, n: i32): bool {
-  return off >= 0 && n >= 0 && off as i64 + n as i64 <= p.block.size;
+  off >= 0 && n >= 0 && off as i64 + n as i64 <= p.block.size
 }
 
 // Copies `bytes` into the pages at `off`.
@@ -179,7 +179,7 @@ pub function (p: Pages) write(off: i32, bytes: [u8]): Result[(), SecretError] {
       __store_u8(base + i as usize, bytes[i] as i32);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // A heap copy of `n` bytes of the pages at `off`.
@@ -194,13 +194,13 @@ pub function (p: Pages) read(off: i32, n: i32): Result[u8[], SecretError] {
       out = out.append(__load_u8(base + i as usize) as u8);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The address of the first byte, for C code that reads or writes the pages
 // in place. The address is correct only while a copy of `p` is live.
 pub function (p: Pages) address(): usize {
-  return p.block.addr as usize;
+  p.block.addr as usize
 }
 
 // Writes zeroes over each byte of the pages.

@@ -15,7 +15,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function or_none(found: Option[string]): string {
@@ -31,7 +31,7 @@ function or_none(found: Option[string]): string {
 
 // The namespace `uri` in braces, or "" for no namespace.
 function braced(uri: string): string {
-  return if uri == "" { "" } else { "{" + uri + "}" };
+  if uri == "" { "" } else { "{" + uri + "}" }
 }
 
 function shown_element(d: xml.Document, n: i32): string {
@@ -43,7 +43,7 @@ function shown_element(d: xml.Document, n: i32): string {
   for c in d.children(n) {
     out += shown(d, c);
   }
-  return out + "</>";
+  out + "</>"
 }
 
 // The node `n` and the nodes below it as text. An element shows its
@@ -91,11 +91,11 @@ function read_with(doc: string, o: xml.Options): string {
 
 // The tree of `doc` as text, or the reason and the place of its error.
 function read(doc: string): string {
-  return read_with(doc, xml.options());
+  read_with(doc, xml.options())
 }
 
 function plain(doc: string): string {
-  return read_with(doc, xml.Options { ...xml.options(), namespaces: false });
+  read_with(doc, xml.Options { ...xml.options(), namespaces: false })
 }
 
 function test_tree(): test.TestOutcome {
@@ -114,7 +114,7 @@ function test_tree(): test.TestOutcome {
     return test.fail("the element has no child with the name other");
   };
   let last = d.children(root);
-  return all_of([
+  all_of([
     test.assert_eq(shown(d, d.top()), "(! head )<list a=[1]>'\n  '<item>'one'</>'\n  '<item></>'\n  '<other>'two'<b>'three'</>'four'</>'\n'</>(?end|now)"),
     test.assert_eq(d.name(root), "list"),
     test.assert_eq(d.children(d.top()).len(), 3),
@@ -135,7 +135,7 @@ function test_tree(): test.TestOutcome {
     test.assert_true(d.doctype().is_none()),
     test.assert_eq(d.offset(root), 71),
     test.assert_eq(d.offset(first), 82),
-  ]);
+  ])
 }
 
 function test_attributes(): test.TestOutcome {
@@ -144,7 +144,7 @@ function test_attributes(): test.TestOutcome {
   };
   let a = d.root();
   let found = d.attributes(a);
-  return all_of([
+  all_of([
     test.assert_eq(d.attribute_count(a), 6),
     test.assert_eq(or_none(d.attribute(a, "one")), "1"),
     test.assert_eq(or_none(d.attribute(a, "two")), "t&wo"),
@@ -164,11 +164,11 @@ function test_attributes(): test.TestOutcome {
     test.assert_eq(read("<a b='1' c=\"2\"><d e='3'/></a>"), "<a b=[1] c=[2]><d e=[3]></></>"),
     test.assert_eq(read("<a b=\"x&lt;y&gt;&quot;&apos;\"/>"), "<a b=[x<y>\"']></>"),
     test.assert_eq(read("<é ü=\"ö\"/>"), "<é ü=[ö]></>"),
-  ]);
+  ])
 }
 
 function test_text(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read("<a>x &lt; y &amp;&amp; y &gt; z &quot;q&quot; &apos;</a>"), "<a>'x < y && y > z \"q\" ''</>"),
     test.assert_eq(read("<a>&#65;&#x42;&#x63;&#128512;&#x1F600;&#xD7FF;</a>"), "<a>'ABc😀😀퟿'</>"),
     // Each line end of the document is one line feed. A carriage return
@@ -182,7 +182,7 @@ function test_text(): test.TestOutcome {
     test.assert_eq(read("<a><!----><!-- - x - --><!--\r\n--></a>"), "<a>(!)(! - x - )(!\n)</>"),
     test.assert_eq(read("<a><?p?><?q  d ? > ?><?xml-x y?></a>"), "<a>(?p|)(?q|d ? > )(?xml-x|y)</>"),
     test.assert_eq(read("<a/>\n<!--c-->\n"), "<a></>(!c)"),
-  ]);
+  ])
 }
 
 function test_namespaces(): test.TestOutcome {
@@ -197,7 +197,7 @@ function test_namespaces(): test.TestOutcome {
     return test.fail("the element has no child c");
   };
   let attributes = d.attributes(a);
-  return all_of([
+  all_of([
     test.assert_eq(shown(d, a), "<{urn:one}a {http://www.w3.org/2000/xmlns/}xmlns=[urn:one] {http://www.w3.org/2000/xmlns/}xmlns:p=[urn:two] {urn:two}p:x=[1] x=[2]><{urn:two}p:b {http://www.w3.org/XML/1998/namespace}xml:lang=[en]><c {http://www.w3.org/2000/xmlns/}xmlns=[] {http://www.w3.org/2000/xmlns/}xmlns:p=[urn:three]><{urn:three}p:d></></><{urn:two}p:e></></></>"),
     test.assert_eq(d.name(b) + "|" + d.prefix(b) + "|" + d.local(b) + "|" + d.namespace(b), "p:b|p|b|urn:two"),
     test.assert_eq(d.name(a) + "|" + d.prefix(a) + "|" + d.local(a) + "|" + d.namespace(a), "a||a|urn:one"),
@@ -236,11 +236,11 @@ function test_namespaces(): test.TestOutcome {
     test.assert_eq(read("<a xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"/>"), "<a {http://www.w3.org/2000/xmlns/}xmlns:xml=[http://www.w3.org/XML/1998/namespace]></>"),
     test.assert_eq(read("<a xmlns:p=\"a&amp;b\"><p:c/></a>"), "<a {http://www.w3.org/2000/xmlns/}xmlns:p=[a&b]><{a&b}p:c></></>"),
     test.assert_eq(plain("<a:b:c x:y:z=\"1\" xmlns:xmlns=\"u\"><:d/></a:b:c>"), "<a:b:c x:y:z=[1] xmlns:xmlns=[u]><:d></></>"),
-  ]);
+  ])
 }
 
 function test_namespace_errors(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read("<a:b/>"), "the prefix has no namespace @1:2"),
     test.assert_eq(read("<a b:c='y'/>"), "the prefix has no namespace @1:4"),
     test.assert_eq(read("<a><p:b xmlns:p=\"u\"/><p:c/></a>"), "the prefix has no namespace @1:23"),
@@ -258,7 +258,7 @@ function test_namespace_errors(): test.TestOutcome {
     test.assert_eq(read("<a><?p:q x?></a>"), "the processing instruction is not correct @1:7"),
     test.assert_eq(read("<!DOCTYPE a [<!ENTITY p:e \"v\">]><a/>"), "the document type declaration is not correct @1:14"),
     test.assert_eq(plain("<a x:y=\"1\" x:y=\"2\"/>"), "the element has two attributes with the same name @1:12"),
-  ]);
+  ])
 }
 
 function test_doctype(): test.TestOutcome {
@@ -268,7 +268,7 @@ function test_doctype(): test.TestOutcome {
   let Some(doctype) = d.doctype() else {
     return test.fail("the document has no document type declaration");
   };
-  return all_of([
+  all_of([
     test.assert_eq(shown(d, d.top()), "(D html|-//W3C//DTD XHTML 1.1//EN|http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd)<html a=[one A twof]>'one A two|f'</>"),
     test.assert_eq(d.name(doctype), "html"),
     test.assert_eq(d.name(d.root()), "html"),
@@ -298,22 +298,22 @@ function test_doctype(): test.TestOutcome {
     test.assert_eq(read("<!DOCTYPE a [<!ENTITY e \"v\">"), "the markup has no end @1:29"),
     test.assert_eq(read("<!DOCTYPE><a/>"), "the document type declaration is not correct @1:1"),
     test.assert_eq(read("<!DOCTYPE a PUBLIC \"p\"><a/>"), "the document type declaration is not correct @1:12"),
-  ]);
+  ])
 }
 
 function test_html_entities(): test.TestOutcome {
   let o = xml.Options { ...xml.options(), html_entities: true };
-  return all_of([
+  all_of([
     test.assert_eq(read("<a>&nbsp;</a>"), "the entity has no declaration @1:4"),
     test.assert_eq(read_with("<a b=\"&eacute;\">&nbsp;&mdash;&amp;&NotEqualTilde;</a>", o), "<a b=[é]>'\u{00A0}—&≂̸'</>"),
     test.assert_eq(read_with("<a>&nosuchname;</a>", o), "the entity has no declaration @1:4"),
     // A declaration of the document is before the name of HTML.
     test.assert_eq(read_with("<!DOCTYPE a [<!ENTITY nbsp \"own\">]><a>&nbsp;&copy;</a>", o), "(D a|(none)|(none))<a>'own©'</>"),
-  ]);
+  ])
 }
 
 function test_errors(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read(""), "the document has no element @1:1"),
     test.assert_eq(read(" \n "), "the document has no element @2:2"),
     test.assert_eq(read("<!-- only -->"), "the document has no element @1:14"),
@@ -377,12 +377,12 @@ function test_errors(): test.TestOutcome {
     test.assert_eq(read("<a b=\"￿\"/>"), "a character that XML does not allow @1:7"),
     test.assert_eq(read("<a>\né<!--\x0b--></a>"), "a character that XML does not allow @2:6"),
     test.assert_eq(read("<a><![CDATA[\x00]]></a>"), "a character that XML does not allow @1:13"),
-  ]);
+  ])
 }
 
 // `count` elements, each one in the one before it.
 function nest(count: i32): string {
-  return "<e>".repeat(count) + "</e>".repeat(count);
+  "<e>".repeat(count) + "</e>".repeat(count)
 }
 
 function test_limits(): test.TestOutcome {
@@ -395,7 +395,7 @@ function test_limits(): test.TestOutcome {
     many += " a" + i.to_string() + "=\"" + i.to_string() + "\"";
   }
   let entity = "<!DOCTYPE a [<!ENTITY e \"" + "x".repeat(4000) + "\">]><a>";
-  return all_of([
+  all_of([
     test.assert_eq(d.text(d.root()), ""),
     test.assert_eq(read(nest(xml.DEPTH + 1)), "the elements nest too deep @1:" + (3 * xml.DEPTH + 3).to_string()),
     test.assert_eq(read_with("<a><b><c>t</c><c/></b></a>", three), "<a><b><c>'t'</><c></></></>"),
@@ -407,7 +407,7 @@ function test_limits(): test.TestOutcome {
     test.assert_eq(read("<a" + many + " a7=\"\"/>"), "the element has two attributes with the same name @1:" + (many.len() + 4).to_string()),
     test.assert_eq(read(entity + "&e;".repeat(10) + "</a>").len(), 40000 + "(D a|(none)|(none))<a>''</>".len()),
     test.assert_starts_with(read(entity + "&e;".repeat(400) + "</a>"), "the entities of the document give too much text @1:"),
-  ]);
+  ])
 }
 
 // A document that makes each element look for a prefix that `count`
@@ -421,7 +421,7 @@ function searches(count: i32): string {
   for i in 0..count {
     out += "<zz:b" + (i % 10).to_string() + " p" + (i % 9).to_string() + ":c=\"\"/>";
   }
-  return out + "</a>";
+  out + "</a>"
 }
 
 function test_work(): test.TestOutcome {
@@ -429,11 +429,11 @@ function test_work(): test.TestOutcome {
     return test.fail("a document with many prefixes does not parse");
   };
   let items = d.elements(d.root());
-  return all_of([
+  all_of([
     test.assert_eq(items.len(), 300),
     test.assert_eq(d.namespace(items[299]), "u"),
     test.assert_eq(d.attributes(items[299])[0].namespace, "u2"),
-  ]);
+  ])
 }
 
 // The bytes of `text` in UTF-16. `text` has only ASCII characters.
@@ -445,7 +445,7 @@ function utf16(text: string, big: bool, mark: bool): u8[] {
   for i in 0..text.len() {
     out = if big { out.append(0u8).append(text[i]) } else { out.append(text[i]).append(0u8) };
   }
-  return out;
+  out
 }
 
 function read_bytes(bytes: u8[]): string {
@@ -463,7 +463,7 @@ function test_encodings(): test.TestOutcome {
   let wide = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a b=\"c\">d</a>";
   let latin = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>".bytes().append(0xE9u8).append(0xFCu8).concat("</a>".bytes());
   let marked: u8[] = [0xEFu8, 0xBBu8, 0xBFu8];
-  return all_of([
+  all_of([
     test.assert_eq(read_bytes("<a>é</a>".bytes()), "<a>'é'</>"),
     test.assert_eq(read_bytes(marked.concat("<a>é</a>".bytes())), "<a>'é'</>"),
     test.assert_eq(read_bytes(marked.concat("<?xml version=\"1.0\" encoding=\"utf-8\"?><a/>".bytes())), "<a></>"),
@@ -480,7 +480,7 @@ function test_encodings(): test.TestOutcome {
     test.assert_eq(read_bytes(marked.concat("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>".bytes())), "the bytes are not in the encoding that the XML declaration gives @0"),
     test.assert_eq(read_bytes(utf16("<?xml version=\"1.0\" encoding=\"UTF-8\"?><a/>", false, true)), "the bytes are not in the encoding that the XML declaration gives @0"),
     test.assert_eq(read_bytes([]), "the document has no element @0"),
-  ]);
+  ])
 }
 
 // Each method gives a result for a number that is not a node.
@@ -495,12 +495,12 @@ function test_strangers(): test.TestOutcome {
     out += d.children(n).len().to_string() + d.elements(n).len().to_string() + d.first(n).is_some().to_string() + d.next(0, n).is_some().to_string() + d.next(n, 2).is_some().to_string();
     out += d.named(n, "a").to_string() + d.named_in(n, "", "a").to_string() + d.is_blank(n).to_string() + d.child(n, "c").is_some().to_string() + d.child_in(n, "", "c").is_some().to_string();
   }
-  return all_of([
+  all_of([
     test.assert_true(out.len() > 0),
     test.assert_true(d.next(0, 2147483647).is_none()),
     test.assert_true(d.next(d.root(), d.root()).is_none()),
     test.assert_true(d.next(d.root(), 0).is_none()),
-  ]);
+  ])
 }
 
 // The parser gives a result for each input. The tree of a document that
@@ -526,7 +526,7 @@ function check_any(input: u8[]): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -549,5 +549,5 @@ function main(): i32 {
     "<a b=\"1\" c=\"2\" d=\"3\" e=\"4\" f=\"5\" g=\"6\" h=\"7\" i=\"8\" j=\"9\" k=\"10\" l=\"11\" m=\"12\" n=\"13\" o=\"14\" p=\"15\" q=\"16\" r=\"17\" s=\"18\">&nbsp;</a>".bytes(),
   ];
   r = r.fuzz("the parser gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

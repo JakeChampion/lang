@@ -165,7 +165,7 @@ pub function (e: DecodeError) message(): string {
 }
 
 pub function (e: DecodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for DecodeError {}
@@ -175,7 +175,7 @@ impl cmp.Display for DecodeError {}
 // A bitmap of `width` by `height` pixels, each with the value `value`.
 function blank(width: i32, height: i32, value: i32): Bitmap {
   let stride = (width + 7) / 8;
-  return Bitmap { width: width, height: height, stride: stride, bits: rows_of(width, 0, height, value, __alloc_u8(stride * height)) };
+  Bitmap { width: width, height: height, stride: stride, bits: rows_of(width, 0, height, value, __alloc_u8(stride * height)) }
 }
 
 // `bits` with the value `value` in each pixel of the rows from `from`
@@ -192,7 +192,7 @@ function rows_of(width: i32, from: i32, to: i32, value: i32, own bits: u8[]): u8
     }
     bits = bits.with(y * stride + stride - 1, last);
   }
-  return bits;
+  bits
 }
 
 // The pixel of the column `x` and the row `y` of rows of `width`
@@ -202,7 +202,7 @@ function pixel(bits: [u8], stride: i32, width: i32, x: i32, y: i32): i32 {
   if x < 0 || x >= width || y < 0 {
     return 0;
   }
-  return bits[y * stride + (x >> 3)] as i32 >> 7 - (x & 7) & 1;
+  bits[y * stride + (x >> 3)] as i32 >> 7 - (x & 7) & 1
 }
 ```
 
@@ -235,7 +235,7 @@ function mixed(a: i32, d: i32, mask: i32, op: i32): i32 {
   if op == OP_XOR {
     return a ^ d;
   }
-  return if op == OP_XNOR { a ^ (d ^ mask) } else { a & (0xff ^ mask) | d };
+  if op == OP_XNOR { a ^ (d ^ mask) } else { a & (0xff ^ mask) | d }
 }
 
 // A rectangle of pixels in an array of rows: the offset of its first
@@ -251,7 +251,7 @@ function eight(rows: [u8], from: i32, width: i32, x: i32): i32 {
   }
   let i = from + (x >> 3);
   let second = if 8 * (x >> 3) + 8 < width { rows[i + 1] as i32 } else { 0 };
-  return (rows[i] as i32 << 8 | second) >> 8 - (x & 7) & 0xff;
+  (rows[i] as i32 << 8 | second) >> 8 - (x & 7) & 0xff
 }
 
 // A row of `rows` on a row of `out`. The row of `rows` is at `from`
@@ -270,7 +270,7 @@ function drawn_edge(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i3
     let d = eight(rows, s.from, s.width, 8 * i - s.x) & mask;
     out = out.with(s.to + i, mixed(out[s.to + i] as i32, d, mask, op) as u8);
   }
-  return out;
+  out
 }
 
 // `out` with the pixels of `s` in its bytes from `k` up to `end`. Each
@@ -288,7 +288,7 @@ function drawn_whole(own out: u8[], rows: [u8], s: Span, k: i32, end: i32, op: i
     let d = (rows[from + i] as i32 << 8 | rows[from + i + 1] as i32) >> 8 - shift & 0xff;
     out = out.with(s.to + i, mixed(out[s.to + i] as i32, d, 0xff, op) as u8);
   }
-  return out;
+  out
 }
 
 // `out` with the row of `s`.
@@ -297,7 +297,7 @@ function drawn_row(own out: u8[], rows: [u8], s: Span, op: i32): u8[] {
   let whole = (s.left + 7 >> 3).min(end);
   let rest = (s.right >> 3).max(whole);
   let head = drawn_edge(out, rows, s, s.left >> 3, whole, op);
-  return drawn_edge(drawn_whole(head, rows, s, whole, rest, op), rows, s, rest, end, op);
+  drawn_edge(drawn_whole(head, rows, s, whole, rest, op), rows, s, rest, end, op)
 }
 
 // `out` with the pixels `shape` of `rows` at its column `x` and its row
@@ -318,7 +318,7 @@ function drawn(own out: u8[], width: i32, height: i32, rows: [u8], shape: Shape,
   for row in first..end {
     out = drawn_row(out, rows, Span { to: row * stride, from: shape.at + (row - y as i32) * from, width: shape.width, x: x as i32, left: left as i32, right: right as i32 }, op);
   }
-  return out;
+  out
 }
 ```
 
@@ -341,7 +341,7 @@ struct Coder { c: i64, a: i32, ct: i32, at: i32, end: i32, bit: i32, cx: u8[], p
 // contexts.
 function coder(data: [u8], at: i32, end: i32, count: i32): Coder {
   let (c, ct, next) = mq.begun(data, at, end);
-  return Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: __alloc_u8(count), pos: 8i64 * (at as i64) };
+  Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: __alloc_u8(count), pos: 8i64 * (at as i64) }
 }
 
 // `s` with the arithmetic decoder at its start for the bytes of `data`
@@ -349,12 +349,12 @@ function coder(data: [u8], at: i32, end: i32, count: i32): Coder {
 function (own s: Coder) restarted(data: [u8], at: i32): Coder {
   let Coder { end, cx, pos, .. } = s;
   let (c, ct, next) = mq.begun(data, at, end);
-  return Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: cx, pos: pos };
+  Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: cx, pos: pos }
 }
 
 // `s` with its next Huffman code at the bit `pos` of the data.
 function (own s: Coder) at_bit(pos: i64): Coder {
-  return Coder { ...s, pos: pos };
+  Coder { ...s, pos: pos }
 }
 
 // `s` after one bit with the context `k`. The bit is `bit`.
@@ -367,7 +367,7 @@ function (own s: Coder) next(data: [u8], k: i32): Coder {
     return Coder { c: c - (qe as i64 << 16), a: a, ct: ct, at: at, end: end, bit: v & 1, cx: cx, pos: pos };
   }
   let n = mq.step(data, c, a, ct, at, end, v, qe);
-  return Coder { c: n.c, a: n.a, ct: n.ct, at: n.at, end: end, bit: n.bit, cx: cx.with(k, n.v), pos: pos };
+  Coder { c: n.c, a: n.a, ct: n.ct, at: n.at, end: end, bit: n.bit, cx: cx.with(k, n.v), pos: pos }
 }
 ```
 
@@ -391,7 +391,7 @@ const INT_FIRST: i32[] = [0, 4, 20, 84, 340, 4436];
 function int_bit(data: [u8], own s: Coder, base: i32, prev: i32): (Coder, i32) {
   let after = s.next(data, base + prev);
   let d = after.bit;
-  return (after, if prev < 256 { prev << 1 | d } else { (prev << 1 | d) & 511 | 256 });
+  (after, if prev < 256 { prev << 1 | d } else { (prev << 1 | d) & 511 | 256 })
 }
 
 // `s` after an integer with its 512 contexts at `base`, and the
@@ -421,7 +421,7 @@ function integer(data: [u8], own s: Coder, base: i32): (Coder, Option[i64]) {
   if sign == 0 {
     return (s, Some(v));
   }
-  return (s, if v > 0i64 { Some(-v) } else { None });
+  (s, if v > 0i64 { Some(-v) } else { None })
 }
 
 // `s` after the number of a symbol in `length` bits, and the number.
@@ -432,20 +432,20 @@ function identifier(data: [u8], own s: Coder, base: i32, length: i32): (Coder, i
     s = s.next(data, base + prev);
     prev = prev << 1 | s.bit;
   }
-  return (s, (prev - (1 << length)) as i64);
+  (s, (prev - (1 << length)) as i64)
 }
 
 // The work `used` and `more`, which is `limit` at most. Each part of a
 // page that takes time or memory adds to the work, as a count of
 // pixels.
 function spent(used: i64, more: i64, limit: i64): Result[i64, DecodeError] {
-  return if used + more > limit { Err(TooLarge) } else { Ok(used + more) };
+  if used + more > limit { Err(TooLarge) } else { Ok(used + more) }
 }
 
 // The work of a symbol of `width` by `height` pixels: its rows, and the
 // numbers that give its size or its place.
 function symbol_work(width: i32, height: i32): i64 {
-  return 64i64 + (width as i64 + 7i64) / 8i64 * 8i64 * (height as i64);
+  64i64 + (width as i64 + 7i64) / 8i64 * 8i64 * (height as i64)
 }
 ```
 
@@ -494,7 +494,7 @@ function codes_of(lengths: [i32], own low: i64[], own range: i32[], lower: i32, 
       next = next.with(n, next[n] + 1);
     }
   }
-  return Ok(Codes { low: low, range: range, lower: lower, oob: oob, order: order, first: first, count: count, start: start });
+  Ok(Codes { low: low, range: range, lower: lower, oob: oob, order: order, first: first, count: count, start: start })
 }
 
 // The 32 bits of `data` from the bit `pos`. A bit at the byte `end` or
@@ -505,7 +505,7 @@ function bits_32(data: [u8], pos: i64, end: i32): i64 {
   for k in 0..5 {
     out = out << 8 | (if at + k < end { data[at + k] as i64 } else { 0i64 });
   }
-  return out >> 8i64 - (pos & 7i64) & 0xffffffffi64;
+  out >> 8i64 - (pos & 7i64) & 0xffffffffi64
 }
 
 // `s` after `n` bits of the data, and their value. `n` is 32 at most.
@@ -515,7 +515,7 @@ function (own s: Coder) raw(data: [u8], n: i32): Result[(Coder, i64), DecodeErro
     return Err(BadData);
   }
   let v = bits_32(data, s.pos, s.end) >> 32 - n;
-  return Ok((s.at_bit(after), v));
+  Ok((s.at_bit(after), v))
 }
 
 // `s` after the bits of the line `k` of `t`, and the value of the
@@ -526,7 +526,7 @@ function (own s: Coder) valued(data: [u8], t: Codes, k: i32, n: i32): Result[(Co
   if k == t.oob {
     return Ok((after, None));
   }
-  return Ok((after, Some(if k == t.lower { t.low[k] - v } else { t.low[k] + v })));
+  Ok((after, Some(if k == t.lower { t.low[k] - v } else { t.low[k] + v })))
 }
 
 // `s` after a value in the code of the table `t`, and the value.
@@ -539,7 +539,7 @@ function (own s: Coder) coded(data: [u8], t: Codes): Result[(Coder, Option[i64])
       return s.valued(data, t, t.order[t.start[n] + k as i32], n);
     }
   }
-  return Err(BadData);
+  Err(BadData)
 }
 
 // A table of codes of `n` bits. Each code is its value.
@@ -553,7 +553,7 @@ function plain(n: i32): Result[Codes, DecodeError] {
     low = low.append(k as i64);
     range = range.append(0);
   }
-  return codes_of(lengths, low, range, -1, -1);
+  codes_of(lengths, low, range, -1, -1)
 }
 
 // The lines of the standard tables B.1 to B.15. A line has four
@@ -627,7 +627,7 @@ function standard(n: i32): Result[Codes, DecodeError] {
     range = range.append(STANDARD[4 * k + 1]);
     low = low.append(STANDARD[4 * k + 2] as i64);
   }
-  return codes_of(lengths, low, range, lower, oob);
+  codes_of(lengths, low, range, lower, oob)
 }
 
 // The table of each field of the flags `flags` of a segment with the
@@ -651,7 +651,7 @@ function chosen(flags: i32, choice: [i32], user: [Codes]): Result[Codes[], Decod
       out = out.append(standard(n)?);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The table of codes of the segment whose data is the bytes of `b`
@@ -698,7 +698,7 @@ function table_of(b: [u8], at: i32, end: i32): Result[Codes, DecodeError] {
     return codes_of(lengths, low, range, lower, -1);
   }
   let (_, last) = c4.raw(b, prefix)?;
-  return codes_of(lengths.append(last as i32), low.append(0i64), range.append(0), lower, lower + 2);
+  codes_of(lengths.append(last as i32), low.append(0i64), range.append(0), lower, lower + 2)
 }
 ```
 
@@ -758,7 +758,7 @@ function usual_places(template: i32): i32[] {
   for k in 0..2 * AT_COUNT[template] {
     out = out.append(AT_USUAL[2 * AT_FIRST[template] + k]);
   }
-  return out;
+  out
 }
 
 // The adaptive pixels are in their usual places.
@@ -769,7 +769,7 @@ function is_usual(g: Generic): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The context `k` of the pixel of the column `x` and the row `y`, with
@@ -781,7 +781,7 @@ function moved(k: i32, bits: [u8], g: Generic, x: i32, y: i32): i32 {
     let bit = AT_BIT[AT_FIRST[g.template] + i];
     out = out & (0xffff ^ 1 << bit) | pixel(bits, stride, g.width, x + g.at[2 * i], y + g.at[2 * i + 1]) << bit;
   }
-  return out;
+  out
 }
 
 // The pixels of the row `y` from the column 0 to the column `last`, as
@@ -792,7 +792,7 @@ function window(bits: [u8], stride: i32, width: i32, y: i32, last: i32, count: i
   for x in 0..(last + 1).min(count) {
     out = out << 1 | pixel(bits, stride, width, x, y);
   }
-  return out;
+  out
 }
 
 // Two bytes of the row `y` from the byte `k`, as a number of 16 bits. A
@@ -802,7 +802,7 @@ function pair(bits: [u8], stride: i32, y: i32, k: i32): i32 {
     return 0;
   }
   let second = if k + 1 < stride { bits[y * stride + k + 1] as i32 } else { 0 };
-  return bits[y * stride + k] as i32 << 8 | second;
+  bits[y * stride + k] as i32 << 8 | second
 }
 
 // `bits` with the row `y` of the region `g`, and the decoder after the
@@ -856,7 +856,7 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
     }
     bits = bits.with(y * stride + k, (byte << 8 - count) as u8);
   }
-  return (bits, Coder { c: c, a: a, ct: ct, at: at, end: end, bit: d, cx: cx, pos: pos });
+  (bits, Coder { c: c, a: a, ct: ct, at: at, end: end, bit: d, cx: cx, pos: pos })
 }
 
 // `bits` with a copy of the row `y - 1` in the row `y`. The row 0 stays
@@ -868,7 +868,7 @@ function copied_row(own bits: u8[], stride: i32, y: i32): u8[] {
   for k in 0..stride {
     bits = bits.with(y * stride + k, bits[(y - 1) * stride + k]);
   }
-  return bits;
+  bits
 }
 
 // The rows of the region `g`, and the decoder after them.
@@ -890,7 +890,7 @@ function generic_rows(data: [u8], own s: Coder, g: Generic): (u8[], Coder) {
       s = after;
     }
   }
-  return (bits, s);
+  (bits, s)
 }
 ```
 
@@ -936,7 +936,7 @@ function refine_places(b: [u8], at: i32, template: i32): Result[i32[], DecodeErr
   if out[1] > 0 || out[1] == 0 && out[0] >= 0 {
     return Err(BadSegment);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The adaptive pixels of `g` are in their usual places.
@@ -946,7 +946,7 @@ function refine_is_usual(g: Refine): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The pixel of the column `x` and the row `y` of the rectangle `shape`
@@ -956,7 +956,7 @@ function shape_pixel(rows: [u8], shape: Shape, x: i64, y: i64): i32 {
     return 0;
   }
   let column = x as i32;
-  return rows[shape.at + y as i32 * ((shape.width + 7) / 8) + (column >> 3)] as i32 >> 7 - (column & 7) & 1;
+  rows[shape.at + y as i32 * ((shape.width + 7) / 8) + (column >> 3)] as i32 >> 7 - (column & 7) & 1
 }
 
 // `old` has three pixels of each of three rows of the reference: the
@@ -966,7 +966,7 @@ function shape_pixel(rows: [u8], shape: Shape, x: i64, y: i64): i32 {
 // after a move of one column to the right: the pixels of the column
 // `x` are the low bits. `y` is the row of the middle group.
 function refine_slid(old: i32, rows: [u8], shape: Shape, x: i64, y: i64): i32 {
-  return old << 1 & 0x1b6 | shape_pixel(rows, shape, x, y - 1i64) << 6 | shape_pixel(rows, shape, x, y) << 3 | shape_pixel(rows, shape, x, y + 1i64);
+  old << 1 & 0x1b6 | shape_pixel(rows, shape, x, y - 1i64) << 6 | shape_pixel(rows, shape, x, y) << 3 | shape_pixel(rows, shape, x, y + 1i64)
 }
 
 // The context of a pixel. `old` has the pixels of the reference.
@@ -977,14 +977,14 @@ function refine_context(template: i32, old: i32, near: i32, first: i32, second: 
   if template == 0 {
     return old & 0xff | second << 8 | (near & 3) << 9 | (near & 8) << 8 | first << 12;
   }
-  return old & 3 | (old >> 3 & 7) << 2 | (old >> 7 & 1) << 5 | (near & 15) << 6;
+  old & 3 | (old >> 3 & 7) << 2 | (old >> 7 & 1) << 5 | (near & 15) << 6
 }
 
 // The two adaptive pixels of the pixel of the column `x` and the row
 // `y`, from their places.
 function refine_moved(bits: [u8], rows: [u8], shape: Shape, g: Refine, x: i32, y: i32): (i32, i32) {
   let first = pixel(bits, (g.width + 7) / 8, g.width, x + g.at[0], y + g.at[1]);
-  return (first, shape_pixel(rows, shape, x as i64 - g.dx + g.at[2] as i64, y as i64 - g.dy + g.at[3] as i64));
+  (first, shape_pixel(rows, shape, x as i64 - g.dx + g.at[2] as i64, y as i64 - g.dy + g.at[3] as i64))
 }
 
 // `bits` with the row `y` of the region `g`, and the decoder after the
@@ -1012,7 +1012,7 @@ function refined_row(data: [u8], own s: Coder, own bits: u8[], rows: [u8], shape
       bits = bits.with(i, bits[i] | (0x80 >> (x & 7)) as u8);
     }
   }
-  return (bits, s);
+  (bits, s)
 }
 
 // The rows of the region `g`, and the decoder after them. `rows` has
@@ -1030,7 +1030,7 @@ function refined_rows(data: [u8], own s: Coder, rows: [u8], shape: Shape, g: Ref
     bits = more;
     s = after;
   }
-  return (bits, s);
+  (bits, s)
 }
 ```
 
@@ -1039,7 +1039,7 @@ function refined_rows(data: [u8], own s: Coder, rows: [u8], shape: Shape, g: Ref
 ```fern
 <<the segments>>=
 function u32_at(b: [u8], at: i32): i64 {
-  return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
+  b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64
 }
 
 struct Kinds { symbols: i32, text: i32, text_lossless: i32, patterns: i32, halftone: i32, halftone_lossless: i32, generic: i32, generic_lossless: i32, tables: i32, refinement: i32, refinement_lossless: i32, page: i32, end_of_page: i32, end_of_stripe: i32, end_of_file: i32, profiles: i32, extension: i32 }
@@ -1075,7 +1075,7 @@ function refers_count(b: [u8], at: i32): Result[(i32, i32), DecodeError] {
   if count > b.len() as i64 {
     return Err(Truncated);
   }
-  return Ok((count as i32, 4 + (count as i32 + 8) / 8));
+  Ok((count as i32, 4 + (count as i32 + 8) / 8))
 }
 
 // The numbers of the segments that the segment `number` refers to, and
@@ -1091,13 +1091,13 @@ function refers_at(b: [u8], at: i32, number: i64): Result[(i64[], i32), DecodeEr
     let p = at + first + k * size;
     out = out.append(if size == 1 { b[p] as i64 } else if size == 2 { b[p] as i64 << 8 | b[p + 1] as i64 } else { u32_at(b, p) });
   }
-  return Ok((out, first + count * size));
+  Ok((out, first + count * size))
 }
 
 // The count of the bytes of the number of a segment that the segment
 // `number` refers to.
 function number_size(number: i64): i32 {
-  return if number <= 256i64 { 1 } else if number <= 65536i64 { 2 } else { 4 };
+  if number <= 256i64 { 1 } else if number <= 65536i64 { 2 } else { 4 }
 }
 
 // The segment whose header is at `at`, with no offset of its data, and
@@ -1121,7 +1121,7 @@ function header_at(b: [u8], at: i32): Result[(Segment, i32), DecodeError] {
     return Err(Truncated);
   }
   let open = length == 0xffffffffi64;
-  return Ok((Segment { number: number, kind: flags & 63, refers: refers, page: page, at: 0, length: if open { -1 } else { length as i32 }, open: open }, length_at + 4));
+  Ok((Segment { number: number, kind: flags & 63, refers: refers, page: page, at: 0, length: if open { -1 } else { length as i32 }, open: open }, length_at + 4))
 }
 
 // The length of the data at `at` of a generic region with an unknown
@@ -1139,7 +1139,7 @@ function open_length(b: [u8], at: i32): Result[i32, DecodeError] {
       return Ok(p + 6 - at);
     }
   }
-  return Err(Truncated);
+  Err(Truncated)
 }
 
 // `s` with the offset `at` of its data and with a known length.
@@ -1151,7 +1151,7 @@ function placed(b: [u8], s: Segment, at: i32): Result[Segment, DecodeError] {
     return Err(BadSegment);
   }
   let length = open_length(b, at)?;
-  return Ok(Segment { ...s, at: at, length: length });
+  Ok(Segment { ...s, at: at, length: length })
 }
 
 const FILE_ID: u8[] = [0x97, 0x4a, 0x42, 0x32, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -1166,7 +1166,7 @@ function is_file(b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The segments of `b` from `at`, where the data of each segment follows
@@ -1183,7 +1183,7 @@ function in_sequence(b: [u8], at: i32): Result[Segment[], DecodeError] {
       break;
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The segments of `b` from `at`, where the headers of all the segments
@@ -1202,7 +1202,7 @@ function headers_first(b: [u8], at: i32): Result[Segment[], DecodeError] {
     p += whole.length;
     out = out.append(whole);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The segments of `b`: the data of a PDF stream, or a JBIG2 file. The
@@ -1215,7 +1215,7 @@ function segments_of(b: [u8]): Result[Segment[], DecodeError] {
   }
   let flags = b[8] as i32;
   let at = if (flags & 2) != 0 { 9 } else { 13 };
-  return if (flags & 1) != 0 { in_sequence(b, at) } else { headers_first(b, at) };
+  if (flags & 1) != 0 { in_sequence(b, at) } else { headers_first(b, at) }
 }
 ```
 
@@ -1240,14 +1240,14 @@ struct Symbols { width: i32[], height: i32[], at: i32[], bits: u8[] }
 struct Dictionary { number: i64, symbols: Symbols, kind: i32, codes: Codes[] }
 
 function no_symbols(): Symbols {
-  return Symbols { width: [], height: [], at: [], bits: [] };
+  Symbols { width: [], height: [], at: [], bits: [] }
 }
 
 // `g` with one more symbol.
 function (own g: Symbols) with_symbol(width: i32, height: i32, rows: [u8]): Symbols {
   let Symbols { width: widths, height: heights, at, bits } = g;
   let start = bits.len();
-  return Symbols { width: widths.append(width), height: heights.append(height), at: at.append(start), bits: bits.concat(rows) };
+  Symbols { width: widths.append(width), height: heights.append(height), at: at.append(start), bits: bits.concat(rows) }
 }
 
 // `g` with the symbols of `more` after its symbols.
@@ -1257,12 +1257,12 @@ function (own g: Symbols) with_all(more: Symbols): Symbols {
   for k in 0..more.at.len() {
     at = at.append(start + more.at[k]);
   }
-  return Symbols { width: width.concat(more.width), height: height.concat(more.height), at: at, bits: bits.concat(more.bits) };
+  Symbols { width: width.concat(more.width), height: height.concat(more.height), at: at, bits: bits.concat(more.bits) }
 }
 
 // The rectangle of the symbol `k` in the rows of `g`.
 function (g: Symbols) shape(k: i32): Shape {
-  return Shape { at: g.at[k], width: g.width[k], height: g.height[k] };
+  Shape { at: g.at[k], width: g.width[k], height: g.height[k] }
 }
 
 // `g` with the pixels of each symbol from the symbol `first`. `rows` has
@@ -1280,12 +1280,12 @@ function (own g: Symbols) with_cut(rows: [u8], first: i32, total: i32): Symbols 
     }
     x += width[k];
   }
-  return Symbols { width: width, height: height, at: at, bits: bits };
+  Symbols { width: width, height: height, at: at, bits: bits }
 }
 
 // The work of a copy of the symbols `g`.
 function (g: Symbols) work(): i64 {
-  return 64i64 * (g.at.len() as i64) + 8i64 * (g.bits.len() as i64);
+  64i64 * (g.at.len() as i64) + 8i64 * (g.bits.len() as i64)
 }
 
 struct SymbolContexts { height: i32, width: i32, run: i32, instances: i32, text: i32 }
@@ -1336,7 +1336,7 @@ function symbol_tables(flags: i32, user: [Codes]): Result[(Codes[], Codes[]), De
     return Ok((codes, []));
   }
   let move = standard(15)?;
-  return Ok((codes, [standard(11)?, standard(6)?, standard(8)?, plain(0)?, plain(1)?, move, move, move, move, standard(1)?]));
+  Ok((codes, [standard(11)?, standard(6)?, standard(8)?, plain(0)?, plain(1)?, move, move, move, move, standard(1)?]))
 }
 
 // The header of the symbol dictionary `s`, which refers to
@@ -1367,7 +1367,7 @@ function symbol_head(b: [u8], s: Segment, inputs: i64, user: [Codes]): Result[Sy
   }
   let at = if coded == 0 { adaptive(b, s.at + 2, template)? } else { usual_places(0) };
   let (codes, joined) = symbol_tables(flags, user)?;
-  return Ok(SymbolHead { template: template, at: at, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh).max(coded), from: from + 8, codes: codes, joined: joined });
+  Ok(SymbolHead { template: template, at: at, refined: refined, change: change, places: refine_places(b, places, change)?, inputs: inputs, exported: u32_at(b, from), fresh: fresh, length: id_length(inputs + fresh).max(coded), from: from + 8, codes: codes, joined: joined })
 }
 
 // `s` after a number of the symbol dictionary of `head`, and the
@@ -1377,13 +1377,13 @@ function dictionary_number(b: [u8], own s: Coder, head: SymbolHead, cx: i32): Re
   if head.codes.len() == 0 {
     return Ok(integer(b, s, cx));
   }
-  return s.coded(b, head.codes[cx - SYMBOL_CX.height >> 9]);
+  s.coded(b, head.codes[cx - SYMBOL_CX.height >> 9])
 }
 
 // The text region that makes a symbol of `width` by `height` pixels
 // from `count` instances of the symbols so far.
 function joined_text(head: SymbolHead, width: i32, height: i32, count: i64): Text {
-  return Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id, codes: head.joined };
+  Text { width: width, height: height, strips: 1, corner: 1, transposed: false, op: OP_OR, fill: 0, offset: 0i64, count: count, length: head.length, from: 0, refined: true, change: head.change, places: head.places, cx: SYMBOL_CX.text, ids: SYMBOL_CX.text + TEXT_CX.id, codes: head.joined }
 }
 
 // The decoder, the symbols so far and the work so far.
@@ -1397,7 +1397,7 @@ function symbol_rows(b: [u8], own s: Coder, head: SymbolHead, width: i32, height
   if width == 0 || height == 0 || head.codes.len() > 0 {
     return (__alloc_u8((width + 7) / 8 * height), s);
   }
-  return generic_rows(b, s, Generic { width: width, height: height, template: head.template, typical: false, at: head.at });
+  generic_rows(b, s, Generic { width: width, height: height, template: head.template, typical: false, at: head.at })
 }
 
 // `m` with a symbol of `width` by `height` pixels that is a refinement
@@ -1421,7 +1421,7 @@ function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, heig
   let (c4, after) = sized(b, c3, t.codes)?;
   let g = Refine { width: width, height: height, template: head.change, typical: false, at: head.places, dx: dx, dy: dy, cx: t.cx + TEXT_CX.pixels };
   let (rows, c5) = refined_rows(b, c4, out.bits, out.shape(id as i32), g);
-  return Ok(Making { s: c5.at_bit(after), out: out.with_symbol(width, height, rows), used: used });
+  Ok(Making { s: c5.at_bit(after), out: out.with_symbol(width, height, rows), used: used })
 }
 
 // `m` with a symbol of `width` by `height` pixels that is a text
@@ -1429,7 +1429,7 @@ function with_refined(b: [u8], own m: Making, head: SymbolHead, width: i32, heig
 function with_joined(b: [u8], own m: Making, head: SymbolHead, width: i32, height: i32, count: i64, limit: i64): Result[Making, DecodeError] {
   let Making { s, out, used } = m;
   let (rows, after, work) = text_strips(b, s, joined_text(head, width, height, count), out, used, limit)?;
-  return Ok(Making { s: after, out: out.with_symbol(width, height, rows), used: work });
+  Ok(Making { s: after, out: out.with_symbol(width, height, rows), used: work })
 }
 
 // `m` with a symbol of a dictionary with refinement. The count of the
@@ -1448,7 +1448,7 @@ function with_made(b: [u8], own m: Making, head: SymbolHead, width: i32, height:
   if count == 1i64 {
     return with_refined(b, next, head, width, height);
   }
-  return with_joined(b, next, head, width, height, count, limit);
+  with_joined(b, next, head, width, height, count, limit)
 }
 
 // `m` with one more symbol of `width` by `height` pixels.
@@ -1458,7 +1458,7 @@ function with_new(b: [u8], own m: Making, head: SymbolHead, width: i32, height: 
   }
   let Making { s, out, used } = m;
   let (rows, next) = symbol_rows(b, s, head, width, height);
-  return Ok(Making { s: next, out: out.with_symbol(width, height, rows), used: used });
+  Ok(Making { s: next, out: out.with_symbol(width, height, rows), used: used })
 }
 
 // `m` after the bitmap of the symbols of the height `height` from the
@@ -1490,7 +1490,7 @@ function with_class(b: [u8], own m: Making, head: SymbolHead, first: i32, height
     return Ok(Making { s: after, out: out.with_cut(b[from as i32:(from + length) as i32], first, total as i32), used: work });
   }
   let (rows, _) = mmr_rows(b, from as i32, (from + length) as i32, total as i32, height)?;
-  return Ok(Making { s: after, out: out.with_cut(rows, first, total as i32), used: work });
+  Ok(Making { s: after, out: out.with_cut(rows, first, total as i32), used: work })
 }
 
 // `m` after the symbols of the height `height`. The value "out of
@@ -1520,7 +1520,7 @@ function class_symbols(b: [u8], own m: Making, head: SymbolHead, height: i32, li
   if head.codes.len() > 0 && !head.refined {
     return with_class(b, m, head, first, height, limit);
   }
-  return Ok(m);
+  Ok(m)
 }
 
 // The count of the contexts of the dictionary of `head`. A dictionary
@@ -1531,7 +1531,7 @@ function symbol_contexts(head: SymbolHead): i32 {
   if !head.refined {
     return if coded { 0 } else { SYMBOL_CX.instances };
   }
-  return SYMBOL_CX.text + TEXT_CX.id + (if coded { 0 } else { 1 << head.length });
+  SYMBOL_CX.text + TEXT_CX.id + (if coded { 0 } else { 1 << head.length })
 }
 
 // The symbols `inputs` and then the new symbols of the dictionary `s`,
@@ -1554,7 +1554,7 @@ function new_symbols(b: [u8], s: Segment, head: SymbolHead, inputs: Symbols, use
     let work = spent(before, symbol_work(0, 0), limit)?;
     m = class_symbols(b, Making { s: after, out: out, used: work }, head, height as i32, limit)?;
   }
-  return Ok(m);
+  Ok(m)
 }
 
 // `m` with a copy of each symbol of `all` from the number `from` up to
@@ -1569,7 +1569,7 @@ function with_copies(own m: Making, all: Symbols, from: i64, to: i64, limit: i64
     out = out.with_symbol(all.width[k], all.height[k], all.bits[at:at + (all.width[k] + 7) / 8 * all.height[k]]);
     id += 1i64;
   }
-  return Ok(Making { s: s, out: out, used: used });
+  Ok(Making { s: s, out: out, used: used })
 }
 
 // The symbols that a dictionary exports, and the work after them.
@@ -1600,7 +1600,7 @@ function exported(b: [u8], own s: Coder, all: Symbols, head: SymbolHead, used: i
   if symbols.at.len() as i64 > head.exported {
     return Err(BadData);
   }
-  return Ok((symbols, work));
+  Ok((symbols, work))
 }
 ```
 
@@ -1666,7 +1666,7 @@ function id_length(count: i64): i32 {
     most <<= 1;
     n += 1;
   }
-  return n;
+  n
 }
 
 // The tables of a text region with the Huffman code and the flags
@@ -1675,7 +1675,7 @@ function id_length(count: i64): i32 {
 // instance refines its symbol have no code: they are bits of the data.
 function text_tables(flags: i32, log: i32, user: [Codes]): Result[Codes[], DecodeError] {
   let f = chosen(flags, TEXT_CHOICE, user)?;
-  return Ok([f[2], f[0], f[1], plain(log)?, plain(1)?, f[3], f[4], f[5], f[6], f[7]]);
+  Ok([f[2], f[0], f[1], plain(log)?, plain(1)?, f[3], f[4], f[5], f[6], f[7]])
 }
 
 // The header of the text region `s` at the place `p`, for `symbols`
@@ -1703,7 +1703,7 @@ function text_head(b: [u8], s: Segment, p: Place, symbols: i64, user: [Codes]): 
     codes = text_tables(b[s.at + 19] as i32 << 8 | b[s.at + 20] as i32, flags >> 2 & 3, user)?;
   }
   let offset = ((flags >> 10 & 31 ^ 16) - 16) as i64;
-  return Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if refined { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes });
+  Ok(Text { width: p.width, height: p.height, strips: 1 << (flags >> 2 & 3), corner: flags >> 4 & 3, transposed: (flags & 64) != 0, op: flags >> 7 & 3, fill: flags >> 9 & 1, offset: offset, count: u32_at(b, count), length: id_length(symbols), from: count + 4, refined: refined, change: change, places: refine_places(b, places, change)?, cx: 0, ids: if refined { TEXT_CX.id } else { TEXT_CX.refined }, codes: codes })
 }
 
 // `s` after a number of the text region `t`, and the number. `cx` is
@@ -1712,7 +1712,7 @@ function (own s: Coder) number(b: [u8], t: Text, cx: i32): Result[(Coder, Option
   if t.codes.len() == 0 {
     return Ok(integer(b, s, t.cx + cx));
   }
-  return s.coded(b, t.codes[cx >> 9]);
+  s.coded(b, t.codes[cx >> 9])
 }
 
 // `s` after the number of a symbol of the text region `t`, and the
@@ -1725,7 +1725,7 @@ function symbol_id(b: [u8], own s: Coder, t: Text): Result[(Coder, i64), DecodeE
     return s.raw(b, t.length);
   }
   let (after, v) = s.coded(b, t.codes[ID_CODES])?;
-  return Ok((after, v.unwrap_or(0i64)));
+  Ok((after, v.unwrap_or(0i64)))
 }
 
 // For the codes from 31 that give the lengths of the codes of the
@@ -1756,7 +1756,7 @@ function run_lengths(b: [u8], own s: Coder, runs: Codes, count: i32): Result[(Co
       out = out.append(length);
     }
   }
-  return Ok((s, out));
+  Ok((s, out))
 }
 
 // `s` after the table of the numbers of `count` symbols, which is at
@@ -1778,7 +1778,7 @@ function symbol_codes(b: [u8], own s: Coder, count: i32): Result[(Coder, Codes),
     ids = ids.append(k as i64);
   }
   let from = c.pos + 7i64 >> 3 << 3;
-  return Ok((c.at_bit(from), codes_of(lengths, ids, __alloc_i32(count), -1, -1)?));
+  Ok((c.at_bit(from), codes_of(lengths, ids, __alloc_i32(count), -1, -1)?))
 }
 
 // The decoder `s` at the start of the pixels of a refinement, and the
@@ -1798,7 +1798,7 @@ function sized(b: [u8], own s: Coder, codes: [Codes]): Result[(Coder, i64), Deco
   if size < 0i64 || from + size > c.end as i64 {
     return Err(BadData);
   }
-  return Ok((c.restarted(b, from as i32), 8i64 * (from + size)));
+  Ok((c.restarted(b, from as i32), 8i64 * (from + size)))
 }
 
 // The decoder, the rows of the region and the work so far. `placed`
@@ -1811,13 +1811,13 @@ struct Writing { s: Coder, bits: u8[], used: i64, placed: i64, top: i64, first: 
 function (own w: Writing) read(b: [u8], t: Text, cx: i32): Result[(Writing, Option[i64]), DecodeError] {
   let Writing { s, bits, used, placed, top, first } = w;
   let (after, v) = s.number(b, t, cx)?;
-  return Ok((Writing { s: after, bits: bits, used: used, placed: placed, top: top, first: first }, v));
+  Ok((Writing { s: after, bits: bits, used: used, placed: placed, top: top, first: first }, v))
 }
 
 // The place of a symbol is the place of its far side along the strip:
 // its right side, or its bottom side for a transposed region.
 function from_far_side(t: Text): bool {
-  return if t.transposed { (t.corner & 1) == 0 } else { (t.corner & 2) != 0 };
+  if t.transposed { (t.corner & 1) == 0 } else { (t.corner & 2) != 0 }
 }
 
 // The column and the row of a symbol of `width` by `height` pixels. Its
@@ -1827,7 +1827,7 @@ function corner_of(t: Text, width: i32, height: i32, along: i64, across: i64): (
   let x = if t.transposed { across } else { along };
   let y = if t.transposed { along } else { across };
   let left = if (t.corner & 2) != 0 { x - width as i64 + 1i64 } else { x };
-  return (left, if (t.corner & 1) == 0 { y - height as i64 + 1i64 } else { y });
+  (left, if (t.corner & 1) == 0 { y - height as i64 + 1i64 } else { y })
 }
 
 // The column and the row of a symbol of `width` by `height` pixels at
@@ -1836,7 +1836,7 @@ function corner_of(t: Text, width: i32, height: i32, along: i64, across: i64): (
 function place_of(t: Text, width: i32, height: i32, cur: i64, across: i64): (i64, i64, i64) {
   let extent = (if t.transposed { height } else { width }) as i64 - 1i64;
   let (x, y) = corner_of(t, width, height, if from_far_side(t) { cur + extent } else { cur }, across);
-  return (x, y, cur + extent);
+  (x, y, cur + extent)
 }
 
 // How an instance refines its symbol: the difference of the width and
@@ -1858,7 +1858,7 @@ function change_from(dw: Option[i64], dh: Option[i64], dx: Option[i64], dy: Opti
   let Some(y) = dy else {
     return Err(BadData);
   };
-  return Ok(Change { dw: w, dh: h, dx: x, dy: y });
+  Ok(Change { dw: w, dh: h, dx: x, dy: y })
 }
 
 // `s` after the numbers that tell how an instance refines its symbol,
@@ -1879,7 +1879,7 @@ function change_of(b: [u8], own s: Coder, t: Text): Result[(Coder, Option[Change
   let (c2, dh) = c1.number(b, t, TEXT_CX.dh)?;
   let (c3, dx) = c2.number(b, t, TEXT_CX.dx)?;
   let (c4, dy) = c3.number(b, t, TEXT_CX.dy)?;
-  return Ok((c4, Some(change_from(dw, dh, dx, dy)?)));
+  Ok((c4, Some(change_from(dw, dh, dx, dy)?)))
 }
 
 // The refinement that makes the symbol of an instance from the symbol
@@ -1891,7 +1891,7 @@ function refine_of(t: Text, all: Symbols, k: i32, g: Change): Result[Refine, Dec
   if width < 0i64 || width > 0x7fffffffi64 || height < 0i64 || height > 0x7fffffffi64 {
     return Err(BadData);
   }
-  return Ok(Refine { width: width as i32, height: height as i32, template: t.change, typical: false, at: t.places, dx: (g.dw >> 1) + g.dx, dy: (g.dh >> 1) + g.dy, cx: t.cx + TEXT_CX.pixels });
+  Ok(Refine { width: width as i32, height: height as i32, template: t.change, typical: false, at: t.places, dx: (g.dw >> 1) + g.dx, dy: (g.dh >> 1) + g.dy, cx: t.cx + TEXT_CX.pixels })
 }
 
 // `w` with the symbol `k` of `all` after the refinement of the change
@@ -1905,7 +1905,7 @@ function with_changed(b: [u8], own w: Writing, t: Text, all: Symbols, k: i32, g:
   let (rows, after) = refined_rows(b, c, all.bits, all.shape(k), r);
   let (x, y, end) = place_of(t, r.width, r.height, cur, across);
   let out = drawn(bits, t.width, t.height, rows, Shape { at: 0, width: r.width, height: r.height }, x, y, t.op);
-  return Ok((Writing { s: after.at_bit(next), bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
+  Ok((Writing { s: after.at_bit(next), bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end))
 }
 
 // `w` with the symbol `k` of `all` at the place `cur` along the strip
@@ -1915,7 +1915,7 @@ function with_plain(own w: Writing, t: Text, all: Symbols, k: i32, cur: i64, acr
   let work = spent(used, symbol_work(all.width[k], all.height[k]), limit)?;
   let (x, y, end) = place_of(t, all.width[k], all.height[k], cur, across);
   let out = drawn(bits, t.width, t.height, all.bits, all.shape(k), x, y, t.op);
-  return Ok((Writing { s: s, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end));
+  Ok((Writing { s: s, bits: out, used: work, placed: placed + 1i64, top: top, first: first }, end))
 }
 
 // `w` with one symbol at the place `cur` along the strip, and the place
@@ -1965,7 +1965,7 @@ function with_strip(b: [u8], own w: Writing, t: Text, all: Symbols, limit: i64):
     more = gap.is_some() && now.placed < t.count;
     cur = end + gap.unwrap_or(0i64) + t.offset;
   }
-  return Ok(now);
+  Ok(now)
 }
 
 // The rows of the text region `t` from the code of the decoder `c`,
@@ -1981,7 +1981,7 @@ function text_strips(b: [u8], own c: Coder, t: Text, all: Symbols, used: i64, li
     w = with_strip(b, w, t, all, limit)?;
   }
   let Writing { s, bits, used: work, .. } = w;
-  return Ok((bits, s, work));
+  Ok((bits, s, work))
 }
 ```
 
@@ -2008,7 +2008,7 @@ function pattern_head(b: [u8], s: Segment): Result[PatternHead, DecodeError] {
   if count * (width as i64) > 0x7fffffffi64 {
     return Err(TooLarge);
   }
-  return Ok(PatternHead { mmr: (flags & 1) != 0, template: flags >> 1 & 3, width: width, height: b[s.at + 2] as i32, count: count as i32 });
+  Ok(PatternHead { mmr: (flags & 1) != 0, template: flags >> 1 & 3, width: width, height: b[s.at + 2] as i32, count: count as i32 })
 }
 
 // The bitmap of the pattern dictionary `s`.
@@ -2020,7 +2020,7 @@ function pattern_bits(b: [u8], s: Segment, h: PatternHead): Result[u8[], DecodeE
   }
   let at = usual_places(h.template).with(0, -h.width).with(1, 0);
   let (bits, _) = generic_rows(b, coder(b, s.at + 7, end, 65536), Generic { width: h.count * h.width, height: h.height, template: h.template, typical: false, at: at });
-  return Ok(bits);
+  Ok(bits)
 }
 
 // The patterns of the bitmap `all` of a pattern dictionary.
@@ -2030,7 +2030,7 @@ function patterns_of(all: [u8], h: PatternHead): Symbols {
   for _ in 0..h.count {
     out = out.with_symbol(h.width, h.height, white);
   }
-  return out.with_cut(all, 0, h.count * h.width);
+  out.with_cut(all, 0, h.count * h.width)
 }
 
 // A halftone region of `width` by `height` pixels. Its grid has `rows`
@@ -2044,7 +2044,7 @@ struct Halftone { width: i32, height: i32, mmr: bool, template: i32, skip: bool,
 
 // The signed number of 32 bits at `at`.
 function i32_at(b: [u8], at: i32): i64 {
-  return (u32_at(b, at) ^ 0x80000000i64) - 0x80000000i64;
+  (u32_at(b, at) ^ 0x80000000i64) - 0x80000000i64
 }
 
 // The header of the halftone region `s` at the place `p`, with
@@ -2061,7 +2061,7 @@ function halftone_head(b: [u8], s: Segment, p: Place, patterns: i32): Result[Hal
   }
   let dx = b[s.at + 34] as i64 << 8 | b[s.at + 35] as i64;
   let dy = b[s.at + 36] as i64 << 8 | b[s.at + 37] as i64;
-  return Ok(Halftone { width: p.width, height: p.height, mmr: (flags & 1) != 0, template: flags >> 1 & 3, skip: (flags & 8) != 0, op: flags >> 4 & 7, fill: flags >> 7, columns: columns as i32, rows: rows as i32, x: i32_at(b, s.at + 26), y: i32_at(b, s.at + 30), dx: dx, dy: dy, planes: id_length(patterns as i64).max(1), from: s.at + 38, end: s.at + s.length });
+  Ok(Halftone { width: p.width, height: p.height, mmr: (flags & 1) != 0, template: flags >> 1 & 3, skip: (flags & 8) != 0, op: flags >> 4 & 7, fill: flags >> 7, columns: columns as i32, rows: rows as i32, x: i32_at(b, s.at + 26), y: i32_at(b, s.at + 30), dx: dx, dy: dy, planes: id_length(patterns as i64).max(1), from: s.at + 38, end: s.at + s.length })
 }
 
 // The work of the halftone region `h` with patterns of the size of
@@ -2073,13 +2073,13 @@ function halftone_work(h: Halftone, pattern: Shape): i64 {
   let places = (h.columns as i64 * (h.rows as i64)).min(1i64 << 44);
   let paint = pattern.height as i64 * ((pattern.width as i64 + 7i64) / 8i64 + 1i64);
   let copies = if h.mmr { h.planes as i64 * ((h.end - h.from) as i64) } else { 0i64 };
-  return h.width as i64 * (h.height as i64) + places * (h.planes as i64 + 1i64 + paint) + h.rows as i64 + copies;
+  h.width as i64 * (h.height as i64) + places * (h.planes as i64 + 1i64 + paint) + h.rows as i64 + copies
 }
 
 // The column and the row of the pattern of the row `m` and the column
 // `n` of the grid of `h`.
 function cell(h: Halftone, m: i32, n: i32): (i64, i64) {
-  return (h.x + m as i64 * h.dy + n as i64 * h.dx >> 8, h.y + m as i64 * h.dx - n as i64 * h.dy >> 8);
+  (h.x + m as i64 * h.dy + n as i64 * h.dx >> 8, h.y + m as i64 * h.dx - n as i64 * h.dy >> 8)
 }
 
 // A bitmap of the grid of `h`. A 1 is a pattern with no pixel in the
@@ -2096,7 +2096,7 @@ function hidden(h: Halftone, pattern: Shape): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `bits` with the row `y` of the region `g`, and the decoder after the
@@ -2123,7 +2123,7 @@ function skipping_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i
     let far = pixel(bits, stride, g.width, x + TOP_LAST[t] + 1, far_row);
     context = context << 1 & keep | d | near << low | far << high;
   }
-  return (bits, s);
+  (bits, s)
 }
 
 // The rows of the region `g`, and the decoder after them. An empty
@@ -2138,7 +2138,7 @@ function plane_rows(data: [u8], own s: Coder, g: Generic, skip: [u8]): (u8[], Co
     bits = more;
     s = after;
   }
-  return (bits, s);
+  (bits, s)
 }
 
 // `all` with one more bitmap of `size` bytes after its bitmaps. The
@@ -2150,7 +2150,7 @@ function with_plane(own all: u8[], own plane: u8[], size: i32): u8[] {
       plane = plane.with(k, plane[k] ^ all[from + k]);
     }
   }
-  return all.concat(plane);
+  all.concat(plane)
 }
 
 // The numbers of the patterns of the grid of `h`: one bitmap for each
@@ -2176,7 +2176,7 @@ function numbers(b: [u8], h: Halftone, pattern: Shape): Result[u8[], DecodeError
     s = after;
     out = with_plane(out, plane, size);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The pixels of the halftone region `h`. `planes` has the numbers of
@@ -2196,7 +2196,7 @@ function halftone_rows(h: Halftone, planes: [u8], patterns: Symbols): u8[] {
       out = drawn(out, h.width, h.height, patterns.bits, patterns.shape(v.min(last)), x, y, h.op);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -2215,7 +2215,7 @@ struct Reading { page: Bitmap, seen: bool, grows: bool, fill: i32, done: bool, u
 // The most work of the segments of a page, for a caller with the limit
 // `most`: four times the pixels of the limit.
 function budget(most: i64): i64 {
-  return 4i64 * most.min(1i64 << 40);
+  4i64 * most.min(1i64 << 40)
 }
 
 // The rectangle of a region on the page, and the operator that paints
@@ -2233,7 +2233,7 @@ function place_at(b: [u8], s: Segment, most: i64): Result[Place, DecodeError] {
   if width > 0x7fffffffi64 || height > 0x7fffffffi64 || width * height > most {
     return Err(TooLarge);
   }
-  return Ok(Place { width: width as i32, height: height as i32, x: u32_at(b, s.at + 8), y: u32_at(b, s.at + 12), op: b[s.at + 16] as i32 & 7 });
+  Ok(Place { width: width as i32, height: height as i32, x: u32_at(b, s.at + 8), y: u32_at(b, s.at + 12), op: b[s.at + 16] as i32 & 7 })
 }
 
 // `r` with a page of `height` rows at least, when the height of the
@@ -2248,7 +2248,7 @@ function grown(own r: Reading, height: i64, most: i64): Result[Reading, DecodeEr
   let Reading { page, seen, grows, fill, done, used, dictionaries } = r;
   let Bitmap { width, height: old, stride, bits } = page;
   let more = rows_of(width, old, height as i32, fill, bits.concat(__alloc_u8(stride * (height as i32 - old))));
-  return Ok(Reading { page: Bitmap { width: width, height: height as i32, stride: stride, bits: more }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries });
+  Ok(Reading { page: Bitmap { width: width, height: height as i32, stride: stride, bits: more }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries })
 }
 
 // `r` with the region `bits` at the place `p` on its page. The part of
@@ -2258,7 +2258,7 @@ function painted(own r: Reading, bits: [u8], p: Place, most: i64): Result[Readin
   let Reading { page, seen, grows, fill, done, used, dictionaries } = tall;
   let Bitmap { width, height, stride, bits: out } = page;
   let after = drawn(out, width, height, bits, Shape { at: 0, width: p.width, height: p.height }, p.x, p.y, p.op);
-  return Ok(Reading { page: Bitmap { width: width, height: height, stride: stride, bits: after }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries });
+  Ok(Reading { page: Bitmap { width: width, height: height, stride: stride, bits: after }, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries })
 }
 
 // The rows of `width` by `height` pixels from the MMR data of `b` from
@@ -2276,7 +2276,7 @@ function mmr_rows(b: [u8], at: i32, end: i32, width: i32, height: i32): Result[(
   }
   let out: u8[] = d.out;
   let after = d.end + (if bits_32(b, 8i64 * (at as i64) + d.end as i64, end) >> 8 == 0x001001i64 { 24 } else { 0 });
-  return Ok((out.concat(__alloc_u8(size - out.len())), (at + (after + 7) / 8).min(end)));
+  Ok((out.concat(__alloc_u8(size - out.len())), (at + (after + 7) / 8).min(end)))
 }
 
 // The column and the row of each adaptive pixel of a template, from the
@@ -2292,7 +2292,7 @@ function adaptive(b: [u8], at: i32, template: i32): Result[i32[], DecodeError] {
     }
     out = out.append(x).append(y);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The rows of the generic region `s` at the place `p`.
@@ -2313,7 +2313,7 @@ function generic_bits(b: [u8], s: Segment, p: Place): Result[u8[], DecodeError] 
   }
   let g = Generic { width: p.width, height: p.height, template: template, typical: (flags & 8) != 0, at: adaptive(b, s.at + 18, template)? };
   let (bits, _) = generic_rows(b, coder(b, from, end, 65536), g);
-  return Ok(bits);
+  Ok(bits)
 }
 
 // `r` with the page of the page information segment `s`. A second page
@@ -2334,7 +2334,7 @@ function with_page(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
   }
   let fill = b[s.at + 16] as i32 >> 2 & 1;
   let Reading { used, dictionaries, .. } = r;
-  return Ok(Reading { page: blank(width as i32, rows as i32, fill), seen: true, grows: grows, fill: fill, done: false, used: used, dictionaries: dictionaries });
+  Ok(Reading { page: blank(width as i32, rows as i32, fill), seen: true, grows: grows, fill: fill, done: false, used: used, dictionaries: dictionaries })
 }
 
 // `r` with the generic region `s`. A region with an unknown length has
@@ -2354,7 +2354,7 @@ function with_generic(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
     return Err(TooLarge);
   }
   let bits = generic_bits(b, s, p)?;
-  return painted(Reading { ...r, used: used }, bits, p, most);
+  painted(Reading { ...r, used: used }, bits, p, most)
 }
 
 // The places in `all` of the dictionaries that a segment refers to, in
@@ -2373,7 +2373,7 @@ function referred_at(all: [Dictionary], numbers: [i64], kind: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The symbols of each dictionary of `all` that a segment refers to, and
@@ -2393,7 +2393,7 @@ function referred(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Res
     }
     out = out.with_all(all[k].symbols);
   }
-  return Ok((out, work));
+  Ok((out, work))
 }
 
 // The tables of codes of `all` that a segment refers to, in the order
@@ -2404,14 +2404,14 @@ function tables_of(all: [Dictionary], numbers: [i64], used: i64, limit: i64): Re
   for k in referred_at(all, numbers, KINDS.tables) {
     out = out.append(all[k].codes[0]);
   }
-  return Ok((out, work));
+  Ok((out, work))
 }
 
 // `r` with one more thing that a later segment can refer to, and the
 // work `used`.
 function (own r: Reading) with_dictionary(d: Dictionary, used: i64): Reading {
   let Reading { page, seen, grows, fill, done, dictionaries, .. } = r;
-  return Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries.append(d) };
+  Reading { page: page, seen: seen, grows: grows, fill: fill, done: done, used: used, dictionaries: dictionaries.append(d) }
 }
 
 // `r` with the symbol dictionary `s`.
@@ -2422,7 +2422,7 @@ function with_symbols(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
   let head = symbol_head(b, s, inputs.at.len() as i64, user)?;
   let Making { s: c, out: all, used } = new_symbols(b, s, head, inputs, found, limit)?;
   let (symbols, work) = exported(b, c, all, head, used, limit)?;
-  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.symbols, codes: [] }, work));
+  Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.symbols, codes: [] }, work))
 }
 
 // `r` with the table of codes `s`. Each line of the table is 64 units
@@ -2430,7 +2430,7 @@ function with_symbols(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
 function with_table(own r: Reading, b: [u8], s: Segment, most: i64): Result[Reading, DecodeError] {
   let table = table_of(b, s.at, s.at + s.length)?;
   let used = spent(r.used, 64i64 * (table.low.len() as i64), budget(most))?;
-  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: no_symbols(), kind: KINDS.tables, codes: [table] }, used));
+  Ok(r.with_dictionary(Dictionary { number: s.number, symbols: no_symbols(), kind: KINDS.tables, codes: [table] }, used))
 }
 
 // The decoder at the code of the text region `t`, whose segment ends
@@ -2442,7 +2442,7 @@ function text_start(b: [u8], own t: Text, end: i32, symbols: i32): Result[(Coder
   }
   let (c, ids) = symbol_codes(b, coder(b, t.from, end, TEXT_CX.id), symbols)?;
   let codes = t.codes.append(ids);
-  return Ok((c, Text { ...t, codes: codes }));
+  Ok((c, Text { ...t, codes: codes }))
 }
 
 // `r` with the text region `s`.
@@ -2459,7 +2459,7 @@ function with_text(own r: Reading, b: [u8], s: Segment, most: i64): Result[Readi
   let work = spent(found, p.width as i64 * (p.height as i64) + numbers, limit)?;
   let (c, t) = text_start(b, head, s.at + s.length, all.at.len())?;
   let (rows, _, used) = text_strips(b, c, t, all, work, limit)?;
-  return painted(Reading { ...r, used: used }, rows, p, most);
+  painted(Reading { ...r, used: used }, rows, p, most)
 }
 
 // `r` with the refinement region `s`. The reference is the pixels of
@@ -2486,7 +2486,7 @@ function with_refinement(own r: Reading, b: [u8], s: Segment, most: i64): Result
   let tall = grown(Reading { ...r, used: used }, p.y + p.height as i64, most)?;
   let under = drawn(__alloc_u8((p.width + 7) / 8 * p.height), p.width, p.height, tall.page.bits, Shape { at: 0, width: tall.page.width, height: tall.page.height }, -p.x, -p.y, OP_OR);
   let (bits, _) = refined_rows(b, coder(b, from, s.at + s.length, REFINE_CX), under, Shape { at: 0, width: p.width, height: p.height }, g);
-  return painted(tall, bits, p, most);
+  painted(tall, bits, p, most)
 }
 
 // `r` with the pattern dictionary `s`. A pixel of a pattern is two
@@ -2500,7 +2500,7 @@ function with_patterns(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
     return Err(TooLarge);
   }
   let symbols = patterns_of(pattern_bits(b, s, head)?, head);
-  return Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.patterns, codes: [] }, used));
+  Ok(r.with_dictionary(Dictionary { number: s.number, symbols: symbols, kind: KINDS.patterns, codes: [] }, used))
 }
 
 // `r` with the halftone region `s`, which refers to one pattern
@@ -2522,7 +2522,7 @@ function with_halftone(own r: Reading, b: [u8], s: Segment, most: i64): Result[R
     return Err(TooLarge);
   }
   let rows = halftone_rows(h, numbers(b, h, patterns.shape(0))?, patterns);
-  return painted(Reading { ...r, used: used }, rows, p, most);
+  painted(Reading { ...r, used: used }, rows, p, most)
 }
 
 // `r` after the end of a stripe: the 4 bytes of the segment are the
@@ -2531,7 +2531,7 @@ function with_stripe(own r: Reading, b: [u8], s: Segment, most: i64): Result[Rea
   if s.length < 4 || !r.seen {
     return Err(BadSegment);
   }
-  return grown(r, u32_at(b, s.at) + 1i64, most);
+  grown(r, u32_at(b, s.at) + 1i64, most)
 }
 
 // `r` after the segment `s`.
@@ -2548,7 +2548,7 @@ function with_segment(own r: Reading, b: [u8], s: Segment, most: i64): Result[Re
   if s.kind == KINDS.text || s.kind == KINDS.text_lossless {
     return with_text(r, b, s, most);
   }
-  return with_other(r, b, s, most);
+  with_other(r, b, s, most)
 }
 
 // `r` after a segment that is not a page, a generic region, a text
@@ -2575,7 +2575,7 @@ function with_other(own r: Reading, b: [u8], s: Segment, most: i64): Result[Read
   if s.kind == KINDS.profiles || s.kind == KINDS.extension {
     return Ok(r);
   }
-  return Err(if NOT_READ.contains(s.kind) { Unsupported } else { BadSegment });
+  Err(if NOT_READ.contains(s.kind) { Unsupported } else { BadSegment })
 }
 
 // `r` after the segments of `b`, up to the end of the first page.
@@ -2585,14 +2585,14 @@ function read(own r: Reading, b: [u8], most: i64): Result[Reading, DecodeError] 
       r = with_segment(r, b, s, most)?;
     }
   }
-  return Ok(r);
+  Ok(r)
 }
 
 // The segments of `globals` and then of `data`, up to the end of the
 // first page.
 function read_all(data: [u8], globals: [u8], most: i64): Result[Reading, DecodeError] {
   let start = Reading { page: blank(0, 0, 0), seen: false, grows: false, fill: 0, done: false, used: 0i64, dictionaries: [] };
-  return read(read(start, globals, most)?, data, most);
+  read(read(start, globals, most)?, data, most)
 }
 
 // The first page as `decode` gives it, and the work of the decoder in
@@ -2613,6 +2613,6 @@ pub function decode_with_work(data: [u8], globals: [u8], max_pixels: i64): (Resu
 // most. `globals` is the segments that pages share, or no bytes.
 pub function decode(data: [u8], globals: [u8], max_pixels: i64): Result[Bitmap, DecodeError] {
   let (page, _) = decode_with_work(data, globals, max_pixels);
-  return page;
+  page
 }
 ```

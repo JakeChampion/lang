@@ -13,5 +13,5 @@ function main(): i32 {
   allocators.run();
   boxes.run(text);
   print("bounded allocation guard controls passed");
-  return 0;
+  0
 }

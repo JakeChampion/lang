@@ -34,7 +34,7 @@ function declaration(selected: physicalbody.Lowered, i: i32, arity: i32): () {
 }
 
 function symbol(selected: physicalbody.Lowered, i: i32): string {
-  return if i < selected.declarations.len() { selected.declarations[i] } else { selected.bodies[i].name };
+  if i < selected.declarations.len() { selected.declarations[i] } else { selected.bodies[i].name }
 }
 
 function parity(src: string, selected: physicalbody.Lowered): () {
@@ -65,7 +65,7 @@ function graphs(selected: physicalbody.Lowered): ssa.SFunc[] {
     let lifted = match ssa_lift.lift_from_ir_prod(kt, b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(119); } };
     out = out.append(lifted.func);
   }
-  return out;
+  out
 }
 
 function wrapper(src: string, exiting: bool, state: asmcore.EmitState): () {

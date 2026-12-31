@@ -15,11 +15,11 @@ function independent(): test.TestOutcome {
   let Ok(value) = aac.decode(input, pcm.default_limits()) else {
     return test.fail("AAC-LC decode");
   };
-  return test.assert_true(value.sample_rate == v.rate && value.channels == v.channels && value.samples.len() == v.count && ref.compare(value.samples, v.count, expected, 0));
+  test.assert_true(value.sample_rate == v.rate && value.channels == v.channels && value.samples.len() == v.count && ref.compare(value.samples, v.count, expected, 0))
 }
 
 function main(): i32 {
   let runner = test.new("AAC-LC independent interpreter smoke");
   runner = runner.it("all samples of a signed spectral frame against FFmpeg", independent);
-  return runner.finish();
+  runner.finish()
 }

@@ -16,7 +16,7 @@ function look(m: pmap.PMap, n: i32, seed: i64): (i64, i64) {
       sum += v;
     }
   }
-  return (hits, sum);
+  (hits, sum)
 }
 
 function main(): i32 {
@@ -32,5 +32,5 @@ function main(): i32 {
   let (hits, sum) = look(m, n, 42i64);
   let (other_hits, other_sum) = look(m, n, 7i64);
   print(f"{hits} {sum} {other_hits} {other_sum}");
-  return 0;
+  0
 }

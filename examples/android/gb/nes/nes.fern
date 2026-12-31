@@ -19,14 +19,14 @@ pub struct Machine { g: block.Block, battery: bool }
 
 // The file `rom` is a ROM of this console.
 pub function fits(rom: [u8]): bool {
-  return cart.fits(rom);
+  cart.fits(rom)
 }
 
 // The title of the ROM `rom`, or why the machine cannot run it. A ROM of
 // this console has no title.
 pub function title(rom: [u8]): Result[string, string] {
   let h = cart.header(rom)?;
-  return Ok("");
+  Ok("")
 }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
@@ -38,7 +38,7 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   ppu.start(g);
   apu.start(g, rate);
   cpu.reset(g);
-  return Ok(Machine { g: g, battery: h.battery });
+  Ok(Machine { g: g, battery: h.battery })
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
@@ -66,7 +66,7 @@ pub function run(m: Machine, seconds: f64): () {
 // The byte at `a` of the memory of the console or of the cartridge.
 pub function peek(m: Machine, a: i32): i32 {
   let at = place(m, a);
-  return if at < 0 { 0 } else { block.byte(m.g, at) };
+  if at < 0 { 0 } else { block.byte(m.g, at) }
 }
 
 pub function poke(m: Machine, a: i32, v: i32): () {
@@ -81,7 +81,7 @@ function place(m: Machine, a: i32): i32 {
     return state.RAM + (a & 0x7FF);
   }
   let at = block.get(m.g, state.PRG6) + (a & 0x1FFF);
-  return if a >= 0x6000 && a < 0x8000 && at < state.ROM { at } else { -1 };
+  if a >= 0x6000 && a < 0x8000 && at < state.ROM { at } else { -1 }
 }
 
 // Each read at `a` of the program gives `v`, if the byte is `was` or if `was`
@@ -95,7 +95,7 @@ pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
   block.set(m.g, state.CODES / 4 + 2 + n * 3, v);
   block.set(m.g, state.CODES / 4 + 3 + n * 3, was);
   block.set(m.g, state.CODES / 4, n + 1);
-  return [n, 0];
+  [n, 0]
 }
 
 // The code `n` and those after it do nothing.
@@ -105,24 +105,24 @@ pub function unpatched(m: Machine, n: i32): () {
 
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
-  return block.get(m.g, state.FRAMES);
+  block.get(m.g, state.FRAMES)
 }
 
 // The colour of the pixel at `x` and `y` of the last whole picture: 5
 // bits each of red, green and blue from the bit 0. The bit 15 is 1.
 pub function pixel(m: Machine, x: i32, y: i32): i32 {
-  return block.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2);
+  block.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2)
 }
 
 // The frames of sound that wait, left then right.
 pub function sound(m: Machine): i32[] {
-  return block.drain(m.g, state.SOUND, apu.WAITING);
+  block.drain(m.g, state.SOUND, apu.WAITING)
 }
 
 // The program changed the memory of the cartridge after the last call of
 // `saved`.
 pub function unsaved(m: Machine): bool {
-  return m.battery && block.get(m.g, state.RAM_DIRTY) != 0;
+  m.battery && block.get(m.g, state.RAM_DIRTY) != 0
 }
 
 // The memory of the cartridge, for a file: 8 KB, or as much of 64 KB as
@@ -133,7 +133,7 @@ pub function saved(m: Machine): u8[] {
   while n > 0x2000 && empty(m.g, state.SAVE + n - 0x2000) {
     n -= 0x2000;
   }
-  return block.take(m.g, state.SAVE, n);
+  block.take(m.g, state.SAVE, n)
 }
 
 // The 8 KB at the offset `at` have no byte but 0.
@@ -143,7 +143,7 @@ function empty(g: block.Block, at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Puts the bytes of a file in the memory of the cartridge. The result is
@@ -153,7 +153,7 @@ pub function restore(m: Machine, bytes: [u8]): bool {
     return false;
   }
   block.put(m.g, state.SAVE, bytes);
-  return true;
+  true
 }
 
 const FORM_NOW: i32 = 0x464E0001;
@@ -165,13 +165,13 @@ pub function kept(m: Machine): () {
 
 // The checksum of the memory that a program works with.
 pub function sum(m: Machine): u32 {
-  return crc32.of(block.take(m.g, state.RAM, 0x800));
+  crc32.of(block.take(m.g, state.RAM, 0x800))
 }
 
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   block.set(m.g, state.FORM, FORM_NOW);
-  return block.take(m.g, 0, state.ROM);
+  block.take(m.g, 0, state.ROM)
 }
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
@@ -192,5 +192,5 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   block.set(m.g, apu.RATE, rate);
   extra.start(m.g);
   block.set(m.g, state.RAM_DIRTY, 1);
-  return true;
+  true
 }

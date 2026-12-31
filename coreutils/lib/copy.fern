@@ -14,19 +14,19 @@ import "./listing";
 pub struct Attrs { mode: bool, ownership: bool, timestamps: bool, links: bool, context: bool, xattr: bool, mode_declined: bool }
 
 pub function attrs_none(): Attrs {
-  return Attrs { mode: false, ownership: false, timestamps: false, links: false, context: false, xattr: false, mode_declined: false };
+  Attrs { mode: false, ownership: false, timestamps: false, links: false, context: false, xattr: false, mode_declined: false }
 }
 
 pub function attrs_p(): Attrs {
-  return Attrs { mode: true, ownership: true, timestamps: true, links: false, context: false, xattr: false, mode_declined: false };
+  Attrs { mode: true, ownership: true, timestamps: true, links: false, context: false, xattr: false, mode_declined: false }
 }
 
 pub function attrs_all(): Attrs {
-  return Attrs { mode: true, ownership: true, timestamps: true, links: true, context: true, xattr: true, mode_declined: false };
+  Attrs { mode: true, ownership: true, timestamps: true, links: true, context: true, xattr: true, mode_declined: false }
 }
 
 pub function attr_names(): string[] {
-  return ["mode", "timestamps", "ownership", "links", "context", "xattr", "all"];
+  ["mode", "timestamps", "ownership", "links", "context", "xattr", "all"]
 }
 
 pub function attrs_set(a: Attrs, which: i32, on: bool): Attrs {
@@ -43,123 +43,123 @@ pub function attrs_set(a: Attrs, which: i32, on: bool): Attrs {
   } else if which == 5 {
     return Attrs { ...a, xattr: on };
   }
-  return Attrs { mode: on, timestamps: on, ownership: on, links: on, context: on, xattr: on, mode_declined: !on };
+  Attrs { mode: on, timestamps: on, ownership: on, links: on, context: on, xattr: on, mode_declined: !on }
 }
 
 pub function deref_never(): i32 {
-  return 0;
+  0
 }
 
 pub function deref_cmdline(): i32 {
-  return 1;
+  1
 }
 
 pub function deref_always(): i32 {
-  return 2;
+  2
 }
 
 pub function ask_yes(): i32 {
-  return 0;
+  0
 }
 
 pub function ask_prompt(): i32 {
-  return 1;
+  1
 }
 
 pub function ask_never(): i32 {
-  return 2;
+  2
 }
 
 pub function update_all(): i32 {
-  return 0;
+  0
 }
 
 pub function update_none(): i32 {
-  return 1;
+  1
 }
 
 pub function update_older(): i32 {
-  return 2;
+  2
 }
 
 pub function update_none_fail(): i32 {
-  return 3;
+  3
 }
 
 pub function update_names(): string[] {
-  return ["all", "none", "none-fail", "older"];
+  ["all", "none", "none-fail", "older"]
 }
 
 pub function update_values(): i32[] {
-  return [update_all(), update_none(), update_none_fail(), update_older()];
+  [update_all(), update_none(), update_none_fail(), update_older()]
 }
 
 pub function update_skips(u: i32): bool {
-  return u == update_none() || u == update_none_fail();
+  u == update_none() || u == update_none_fail()
 }
 
 pub function sparse_never(): i32 {
-  return 0;
+  0
 }
 
 pub function sparse_auto(): i32 {
-  return 1;
+  1
 }
 
 pub function sparse_always(): i32 {
-  return 2;
+  2
 }
 
 pub function sparse_names(): string[] {
-  return ["never", "auto", "always"];
+  ["never", "auto", "always"]
 }
 
 pub function sparse_values(): i32[] {
-  return [sparse_never(), sparse_auto(), sparse_always()];
+  [sparse_never(), sparse_auto(), sparse_always()]
 }
 
 pub function reflink_never(): i32 {
-  return 0;
+  0
 }
 
 pub function reflink_auto(): i32 {
-  return 1;
+  1
 }
 
 pub function reflink_always(): i32 {
-  return 2;
+  2
 }
 
 pub function reflink_names(): string[] {
-  return ["auto", "always", "never"];
+  ["auto", "always", "never"]
 }
 
 pub function reflink_values(): i32[] {
-  return [reflink_auto(), reflink_always(), reflink_never()];
+  [reflink_auto(), reflink_always(), reflink_never()]
 }
 
 pub struct Cfg { attrs: Attrs, recursive: bool, deref: i32, hard_link: bool, sym_link: bool, force: bool, ask: i32, update: i32, backups: bool, control: i32, suffix: string, verbose: bool, debug: bool, one_fs: bool, attributes_only: bool, copy_contents: bool, remove_destination: bool, sparse: i32, reflink: i32, verbose_style: i32, announced_backup: string, forced_mode: i32 }
 
 pub function cfg_new(): Cfg {
-  return Cfg { attrs: attrs_none(), recursive: false, deref: deref_cmdline(), hard_link: false, sym_link: false, force: false, ask: ask_yes(), update: update_all(), backups: false, control: gnu.backup_existing(), suffix: "~", verbose: false, debug: false, one_fs: false, attributes_only: false, copy_contents: false, remove_destination: false, sparse: sparse_auto(), reflink: reflink_auto(), verbose_style: vstyle_copy(), announced_backup: "", forced_mode: 0 - 1 };
+  Cfg { attrs: attrs_none(), recursive: false, deref: deref_cmdline(), hard_link: false, sym_link: false, force: false, ask: ask_yes(), update: update_all(), backups: false, control: gnu.backup_existing(), suffix: "~", verbose: false, debug: false, one_fs: false, attributes_only: false, copy_contents: false, remove_destination: false, sparse: sparse_auto(), reflink: reflink_auto(), verbose_style: vstyle_copy(), announced_backup: "", forced_mode: 0 - 1 }
 }
 
 // sources, dirs and created hold the operands of one run.
 pub struct State { out: io_buffered.BufWriter, status: i32, link_dev: i64[], link_ino: i64[], link_dest: string[], root_dev: i64, made_dev: i64[], made_ino: i64[], top_src: string, top_dest: string, aborted: bool, unclonable: i64[], sources: Entries, dirs: Entries, created: Entries }
 
 pub function state_new(o: io_buffered.BufWriter): State {
-  return State { out: o, status: 0, link_dev: [], link_ino: [], link_dest: [], root_dev: 0 - 1, made_dev: [], made_ino: [], top_src: "", top_dest: "", aborted: false, unclonable: [], sources: entries_new(), dirs: entries_new(), created: entries_new() };
+  State { out: o, status: 0, link_dev: [], link_ino: [], link_dest: [], root_dev: 0 - 1, made_dev: [], made_ino: [], top_src: "", top_dest: "", aborted: false, unclonable: [], sources: entries_new(), dirs: entries_new(), created: entries_new() }
 }
 
 // An entry is an inode and a name of it.
 pub struct Entries { dev: i64[], ino: i64[], name: string[] }
 
 pub function entries_new(): Entries {
-  return Entries { dev: [], ino: [], name: [] };
+  Entries { dev: [], ino: [], name: [] }
 }
 
 pub function entries_add(e: Entries, dev: i64, ino: i64, name: string): Entries {
-  return Entries { dev: e.dev.append(dev), ino: e.ino.append(ino), name: e.name.append(name) };
+  Entries { dev: e.dev.append(dev), ino: e.ino.append(ino), name: e.name.append(name) }
 }
 
 pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): bool {
@@ -170,7 +170,7 @@ pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 // Two names are one directory entry when their last components are equal and their directories are one directory.
@@ -180,7 +180,7 @@ pub function same_entry(a: string, b: string): bool {
   }
   let ad = stat_of(gnu.dir_name(a));
   let bd = stat_of(gnu.dir_name(b));
-  return ad.ok && bd.ok && ad.dev == bd.dev && ad.ino == bd.ino;
+  ad.ok && bd.ok && ad.dev == bd.dev && ad.ino == bd.ino
 }
 
 // A numbered backup keeps the file that a run made, so then the run can replace it.
@@ -188,49 +188,49 @@ pub function just_created(created: Entries, backups: bool, control: i32, dev: i6
   if backups && control == gnu.backup_numbered() {
     return false;
   }
-  return entries_hold(created, dev, ino, dest);
+  entries_hold(created, dev, ino, dest)
 }
 
 pub function just_created_text(dest: string, src: string): string {
-  return "will not overwrite just-created " + gnu.quotea(dest) + " with " + gnu.quotea(src);
+  "will not overwrite just-created " + gnu.quotea(dest) + " with " + gnu.quotea(src)
 }
 
 function fail(s: State, msg: string): State {
-  return State { ...s, out: gnu.error_out(s.out, msg), status: 1 };
+  State { ...s, out: gnu.error_out(s.out, msg), status: 1 }
 }
 
 struct Info { ok: bool, err: string, absent: bool, is_dir: bool, is_file: bool, is_link: bool, size: i64, mode: u32, nlink: u32, uid: u32, gid: u32, dev: i64, rdev: i64, ino: i64, blksize: i64, blocks: i64, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64 }
 
 function no_info(e: IoError): Info {
-  return Info { ok: false, err: gnu.io_error_text(e), absent: errno.of(e) == errno.ENOENT, is_dir: false, is_file: false, is_link: false, size: 0, mode: 0, nlink: 0, uid: 0, gid: 0, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0 };
+  Info { ok: false, err: gnu.io_error_text(e), absent: errno.of(e) == errno.ENOENT, is_dir: false, is_file: false, is_link: false, size: 0, mode: 0, nlink: 0, uid: 0, gid: 0, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0 }
 }
 
 function type_nibble(mode: u32): i32 {
-  return (mode / 4096 % 16) as i32;
+  (mode / 4096 % 16) as i32
 }
 
 function is_link_mode(mode: u32): bool {
-  return type_nibble(mode) == 10;
+  type_nibble(mode) == 10
 }
 
 pub function is_fifo_mode(mode: u32): bool {
-  return type_nibble(mode) == 1;
+  type_nibble(mode) == 1
 }
 
 pub function is_chr_mode(mode: u32): bool {
-  return type_nibble(mode) == 2;
+  type_nibble(mode) == 2
 }
 
 pub function is_blk_mode(mode: u32): bool {
-  return type_nibble(mode) == 6;
+  type_nibble(mode) == 6
 }
 
 pub function is_sock_mode(mode: u32): bool {
-  return type_nibble(mode) == 12;
+  type_nibble(mode) == 12
 }
 
 function info_of(st: FileStat, linkish: bool): Info {
-  return Info { ok: true, err: "", absent: false, is_dir: st.is_dir, is_file: st.is_file, is_link: linkish && is_link_mode(st.mode), size: st.size, mode: st.mode, nlink: st.nlink, uid: st.uid, gid: st.gid, dev: st.dev, rdev: st.rdev, ino: st.ino, blksize: st.blksize, blocks: st.blocks, atime: st.atime, atime_nsec: st.atime_nsec, mtime: st.mtime, mtime_nsec: st.mtime_nsec };
+  Info { ok: true, err: "", absent: false, is_dir: st.is_dir, is_file: st.is_file, is_link: linkish && is_link_mode(st.mode), size: st.size, mode: st.mode, nlink: st.nlink, uid: st.uid, gid: st.gid, dev: st.dev, rdev: st.rdev, ino: st.ino, blksize: st.blksize, blocks: st.blocks, atime: st.atime, atime_nsec: st.atime_nsec, mtime: st.mtime, mtime_nsec: st.mtime_nsec }
 }
 
 function stat_of(path: string): Info {
@@ -262,11 +262,11 @@ function source_info(cfg: Cfg, path: string, top: bool): Info {
   if cfg.deref == deref_cmdline() && top {
     return stat_of(path);
   }
-  return lstat_of(path);
+  lstat_of(path)
 }
 
 function perm_bits(mode: u32): i32 {
-  return (mode % 4096) as i32;
+  (mode % 4096) as i32
 }
 
 function create_mode(cfg: Cfg, src: Info): i32 {
@@ -283,35 +283,35 @@ function create_mode(cfg: Cfg, src: Info): i32 {
     }
     return deflt & mode.complement(current_umask());
   }
-  return perm_bits(src.mode) & mode.complement(current_umask());
+  perm_bits(src.mode) & mode.complement(current_umask())
 }
 
 function current_umask(): i32 {
   let m = filemode.mask();
-  return m;
+  m
 }
 
 function go(): i32 {
-  return 0;
+  0
 }
 
 function skip(): i32 {
-  return 1;
+  1
 }
 
 function stop(): i32 {
-  return 2;
+  2
 }
 
 function vacated(): i32 {
-  return 3;
+  3
 }
 
 function newer(src: Info, dst: Info): bool {
   if src.mtime != dst.mtime {
     return src.mtime > dst.mtime;
   }
-  return src.mtime_nsec > dst.mtime_nsec;
+  src.mtime_nsec > dst.mtime_nsec
 }
 
 pub struct Replace { verdict: i32, backup: string, out: io_buffered.BufWriter, status: i32 }
@@ -366,15 +366,15 @@ function decide(cfg: Cfg, s: State, src_path: string, src: Info, dst: Info, dest
       }
     }
   }
-  return Replace { verdict: go(), backup: "", out: w, status: 0 };
+  Replace { verdict: go(), backup: "", out: w, status: 0 }
 }
 
 pub function vstyle_copy(): i32 {
-  return 0;
+  0
 }
 
 pub function vstyle_move(): i32 {
-  return 1;
+  1
 }
 
 function verbose_line(cfg: Cfg, s: State, src: string, dest: string, backup: string): State {
@@ -388,7 +388,7 @@ function verbose_line(cfg: Cfg, s: State, src: string, dest: string, backup: str
   if backup.len() > 0 {
     line = line + " (backup: " + gnu.quotea(backup) + ")";
   }
-  return State { ...s, out: gnu.put(s.out, line + "\n") };
+  State { ...s, out: gnu.put(s.out, line + "\n") }
 }
 
 function verbose_dir_line(cfg: Cfg, s: State, src: string, dest: string): State {
@@ -398,7 +398,7 @@ function verbose_dir_line(cfg: Cfg, s: State, src: string, dest: string): State 
     }
     return State { ...s, out: gnu.put(s.out, "created directory " + gnu.quotea(dest) + "\n") };
   }
-  return verbose_line(cfg, s, src, dest, "");
+  verbose_line(cfg, s, src, dest, "")
 }
 
 function debug_line(cfg: Cfg, s: State, b: Bytes): State {
@@ -409,22 +409,22 @@ function debug_line(cfg: Cfg, s: State, b: Bytes): State {
   if b.offloaded {
     offload = "yes";
   }
-  return State { ...s, out: gnu.put(s.out, "copy offload: " + offload + ", reflink: unsupported, sparse detection: " + b.how + "\n") };
+  State { ...s, out: gnu.put(s.out, "copy offload: " + offload + ", reflink: unsupported, sparse detection: " + b.how + "\n") }
 }
 
 function chunk_size(): i32 {
-  return 131072;
+  131072
 }
 
 function offload_size(): i32 {
-  return 2146435072;
+  2146435072
 }
 
 function scans_extents(cfg: Cfg, src: Info): bool {
   if cfg.sparse == sparse_always() {
     return true;
   }
-  return src.blocks * 512 < src.size;
+  src.blocks * 512 < src.size
 }
 
 function hole_block(src: Info): i32 {
@@ -432,7 +432,7 @@ function hole_block(src: Info): i32 {
   if bs < 512 || bs > 1048576 {
     return 4096;
   }
-  return bs;
+  bs
 }
 
 struct Run { to: i32, zero: bool }
@@ -443,19 +443,19 @@ function next_run(data: u8[], from: i32, bs: i32, zeros: u8[]): Run {
   while at < data.len() && run_is_zero(data, at, bs, zeros) == zero {
     at += piece_len(data, at, bs);
   }
-  return Run { to: at, zero: zero };
+  Run { to: at, zero: zero }
 }
 
 function piece_len(data: u8[], from: i32, bs: i32): i32 {
   if data.len() - from < bs {
     return data.len() - from;
   }
-  return bs;
+  bs
 }
 
 function run_is_zero(data: u8[], from: i32, bs: i32, zeros: u8[]): bool {
   let n = piece_len(data, from, bs);
-  return __mismatch_bytes(data, from, zeros, 0, n) == n;
+  __mismatch_bytes(data, from, zeros, 0, n) == n
 }
 
 function write_all(w: Writer, data: u8[], from: i32, to: i32): string {
@@ -469,17 +469,17 @@ function write_all(w: Writer, data: u8[], from: i32, to: i32): string {
   if let Err(e) = w.write_bytes(piece) {
     return gnu.io_error_text(e);
   }
-  return "";
+  ""
 }
 
 struct Flow { ok: bool, err: string, ended_in_hole: bool, offload: bool, offloaded: bool }
 
 function flow_new(offload: bool): Flow {
-  return Flow { ok: true, err: "", ended_in_hole: false, offload: offload, offloaded: false };
+  Flow { ok: true, err: "", ended_in_hole: false, offload: offload, offloaded: false }
 }
 
 function flow_fail(f: Flow, err: string): Flow {
-  return Flow { ...f, ok: false, err: err };
+  Flow { ...f, ok: false, err: err }
 }
 
 function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0: Flow): Flow {
@@ -512,7 +512,7 @@ function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0:
     }
     at = run.to;
   }
-  return f;
+  f
 }
 
 function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], limit: i64, f0: Flow): Flow {
@@ -568,7 +568,7 @@ function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], lim
       }
     }
   }
-  return f;
+  f
 }
 
 function put_zeros(w: Writer, n: i64, zeros: u8[]): string {
@@ -584,7 +584,7 @@ function put_zeros(w: Writer, n: i64, zeros: u8[]): string {
     }
     left = left - k as i64;
   }
-  return "";
+  ""
 }
 
 function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, total: i64, bs: i32, zeros: u8[]): Option[Flow] {
@@ -657,7 +657,7 @@ function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, to
       f = Flow { ...f, ended_in_hole: true };
     }
   }
-  return Some(f);
+  Some(f)
 }
 
 struct Bytes { ok: bool, err: string, how: string, offloaded: bool }
@@ -701,14 +701,14 @@ function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, t
       return Bytes { ok: false, err: gnu.io_error_text(e), how: how, offloaded: f.offloaded };
     }
   }
-  return Bytes { ok: true, err: "", how: how, offloaded: f.offloaded };
+  Bytes { ok: true, err: "", how: how, offloaded: f.offloaded }
 }
 
 function existing_mode(cfg: Cfg, src: Info): i32 {
   if cfg.attrs.mode {
     return perm_bits(src.mode);
   }
-  return -1;
+  -1
 }
 
 function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32): State {
@@ -737,7 +737,7 @@ function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32
       }
     }
   }
-  return st;
+  st
 }
 
 function link_lookup(s: State, src: Info): string {
@@ -748,11 +748,11 @@ function link_lookup(s: State, src: Info): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function link_record(s: State, src: Info, dest: string): State {
-  return State { ...s, link_dev: s.link_dev.append(src.dev), link_ino: s.link_ino.append(src.ino), link_dest: s.link_dest.append(dest) };
+  State { ...s, link_dev: s.link_dev.append(src.dev), link_ino: s.link_ino.append(src.ino), link_dest: s.link_dest.append(dest) }
 }
 
 function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool): State {
@@ -866,7 +866,7 @@ function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
   if want_mode >= 0 || cfg.attrs.ownership || cfg.attrs.timestamps {
     st = apply_attrs(cfg, st, src, dest, want_mode);
   }
-  return Cloned { done: true, st: st };
+  Cloned { done: true, st: st }
 }
 
 function has_dev(devs: i64[], dev: i64): bool {
@@ -875,14 +875,14 @@ function has_dev(devs: i64[], dev: i64): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function clone_refused(cfg: Cfg, s: State, src_path: string, dest: string, why: string): Cloned {
   if cfg.reflink != reflink_always() {
     return Cloned { done: false, st: s };
   }
-  return Cloned { done: true, st: fail(s, "failed to clone " + gnu.quotea(dest) + " from " + gnu.quotea(src_path) + ": " + why) };
+  Cloned { done: true, st: fail(s, "failed to clone " + gnu.quotea(dest) + " from " + gnu.quotea(src_path) + ": " + why) }
 }
 
 function dangling_symlink(path: string): bool {
@@ -890,20 +890,20 @@ function dangling_symlink(path: string): bool {
   if !l.ok || !l.is_link {
     return false;
   }
-  return !stat_of(path).ok;
+  !stat_of(path).ok
 }
 
 struct DestOpen { w: Option[Writer], err: Option[string] }
 
 function create_new(dest: string): Result[Writer, IoError] {
-  return open_writer_with(dest, 5);
+  open_writer_with(dest, 5)
 }
 
 function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoError] {
   if existed {
     return open_writer(dest);
   }
-  return create_new(dest);
+  create_new(dest)
 }
 
 // As GNU, a name with a final slash that open() refuses as a directory is not a directory.
@@ -911,7 +911,7 @@ function create_error_text(dest: string, e: IoError): string {
   if errno.of(e) == errno.EISDIR && dest.ends_with("/") {
     return errno.text(errno.ENOTDIR);
   }
-  return gnu.io_error_text(e);
+  gnu.io_error_text(e)
 }
 
 function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
@@ -993,7 +993,7 @@ function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool
       return fail(st, "cannot create special file " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
     }
   }
-  return apply_attrs(cfg, st, src, dest, create_mode(cfg, src));
+  apply_attrs(cfg, st, src, dest, create_mode(cfg, src))
 }
 
 function dirent_cmp(a: DirEntry, b: DirEntry): i32 {
@@ -1003,7 +1003,7 @@ function dirent_cmp(a: DirEntry, b: DirEntry): i32 {
   if a.ino > b.ino {
     return 1;
   }
-  return 0;
+  0
 }
 
 function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
@@ -1013,7 +1013,7 @@ function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
     let ino = if e.ino == 0 { lstat_of(gnu.join_path(dir, name)).ino } else { e.ino };
     es = es.append(DirEntry { name: name, ino: ino, kind: e.kind });
   }
-  return cmp.sort_by(es, dirent_cmp);
+  cmp.sort_by(es, dirent_cmp)
 }
 
 function made(st: State, dev: i64, ino: i64): bool {
@@ -1024,7 +1024,7 @@ function made(st: State, dev: i64, ino: i64): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, top: bool): State {
@@ -1069,7 +1069,7 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
     }
     return st;
   }
-  return apply_attrs(cfg, st, src, dest, want);
+  apply_attrs(cfg, st, src, dest, want)
 }
 
 pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: bool): State {
@@ -1156,7 +1156,7 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
   if prior != 0 {
     return State { ...placed, status: prior };
   }
-  return placed;
+  placed
 }
 
 function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, follower: string): State {
@@ -1182,14 +1182,14 @@ function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, ex
     }
     return copy_special(cfg, st, dest, src, existed);
   }
-  return copy_file(cfg, st, src_path, dest, src, existed);
+  copy_file(cfg, st, src_path, dest, src, existed)
 }
 
 function relative_link_ok(target: string, dest: string): bool {
   if target.len() > 0 && target[0] as i32 == 47 {
     return true;
   }
-  return gnu.dir_name(dest) == ".";
+  gnu.dir_name(dest) == "."
 }
 
 function make_symlink(s: State, target: string, dest: string, existed: bool): State {

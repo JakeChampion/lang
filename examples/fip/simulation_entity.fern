@@ -15,11 +15,11 @@ pub function initial(index: i32, count: i32, clustered: bool): Entity {
   let x = if clustered { index % 8 } else { index * 73 % 4096 };
   let y = if clustered { index / 8 % 8 } else { index * 151 % 4096 };
   let target = if index % 3 != 0 { (index + 1) % count } else { -1 };
-  return Entity {
+  Entity {
     x: x, y: y, vx: index * 7 % 9 - 4, vy: index * 11 % 9 - 4,
     health: 100, kind: index % 3, target: target,
     mode: simulation_rules.mode(0, 100, target),
-  };
+  }
 }
 
 pub fbip function input_ai(own row: Entity, index: i32, tick: i32, target: i32, target_x: i32, target_y: i32): Entity {
@@ -34,19 +34,19 @@ pub fbip function input_ai(own row: Entity, index: i32, tick: i32, target: i32, 
       vy = (index * 11 + tick * 3) % 9 - 4;
     }
   }
-  return Entity { ...row, vx: vx, vy: vy, target: target };
+  Entity { ...row, vx: vx, vy: vy, target: target }
 }
 
 pub fbip function move(own row: Entity): Entity {
   let x = simulation_rules.wrap(row.x + row.vx);
   let y = simulation_rules.wrap(row.y + row.vy);
-  return Entity { ...row, x: x, y: y };
+  Entity { ...row, x: x, y: y }
 }
 
 pub fbip function update(own row: Entity, neighbors: i32): Entity {
   let health = simulation_rules.health(row.health, row.mode, neighbors, row.kind);
   let mode = simulation_rules.mode(row.mode, health, row.target);
-  return Entity { ...row, health: health, mode: mode };
+  Entity { ...row, health: health, mode: mode }
 }
 
 pub fip function mix(hash: i64, row: Entity, neighbors: i32): i64 {
@@ -58,5 +58,5 @@ pub fip function mix(hash: i64, row: Entity, neighbors: i32): i64 {
   hash = simulation_rules.mix(hash, row.kind);
   hash = simulation_rules.mix(hash, row.target + 1);
   hash = simulation_rules.mix(hash, row.mode);
-  return simulation_rules.mix(hash, neighbors);
+  simulation_rules.mix(hash, neighbors)
 }

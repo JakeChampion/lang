@@ -6,7 +6,7 @@ import "../packages/resize/resize";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -17,13 +17,13 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
       image = pixels.write_pixel(image, x, y, color.rgba((10 + x * 30 + y * 4) as u8, (40 + x * 4 + y * 30) as u8, (100 + x + y) as u8, alpha))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function chain(image: pixels.Image, limits: pipeline.Limits): Result[pipeline.Graph, pipeline.PipelineError] {
   let graph = pipeline.from_image(image, limits)?;
   graph = pipeline.nearest(graph, 3, 3, limits)?;
-  return pipeline.nearest(graph, 2, 2, limits);
+  pipeline.nearest(graph, 2, 2, limits)
 }
 
 function golden(format: pixels.Format, cache: i32): bool {
@@ -51,9 +51,9 @@ function golden(format: pixels.Format, cache: i32): bool {
       return false;
     }
   }
-  return result.image.layout.width == 1 && result.image.layout.height == 2
+  result.image.layout.width == 1 && result.image.layout.height == 2
     && result.image.data.len() == 2 * pixels.channels(format) && result.stats.rows == 2
-    && result.stats.misses == 4 && result.stats.peak_cache_bytes <= cache;
+    && result.stats.misses == 4 && result.stats.peak_cache_bytes <= cache
 }
 
 function coordinates(): test.TestOutcome {
@@ -61,7 +61,7 @@ function coordinates(): test.TestOutcome {
   for cache in [0, 1, 72] {
     good = good && golden(pixels.RGB8, cache) && golden(pixels.RGBA8, cache);
   }
-  return test.assert_true(good);
+  test.assert_true(good)
 }
 
 function statistics(): test.TestOutcome {
@@ -86,9 +86,9 @@ function statistics(): test.TestOutcome {
   for i in 0..fused.image.data.len() {
     same = same && legacy.image.data[i] == fused.image.data[i];
   }
-  return test.assert_true(same && plan.scratch_bytes == 160 && plan.samples == 20
+  test.assert_true(same && plan.scratch_bytes == 160 && plan.samples == 20
     && legacy.stats.rows == 2 && legacy.stats.misses == 6 && legacy.stats.peak_cache_bytes == 72
-    && fused.stats.rows == 2 && fused.stats.misses == 4 && fused.stats.peak_cache_bytes == 48);
+    && fused.stats.rows == 2 && fused.stats.misses == 4 && fused.stats.peak_cache_bytes == 48)
 }
 
 function agrees(format: pixels.Format, cache: i32): bool {
@@ -126,7 +126,7 @@ function agrees(format: pixels.Format, cache: i32): bool {
       return false;
     }
   }
-  return tile.stats.rows == 2 && tile.stats.peak_cache_bytes <= cache;
+  tile.stats.rows == 2 && tile.stats.peak_cache_bytes <= cache
 }
 
 function mixed(): test.TestOutcome {
@@ -134,17 +134,17 @@ function mixed(): test.TestOutcome {
   for cache in [0, 1, 31, 256] {
     good = good && agrees(pixels.RGB8, cache) && agrees(pixels.RGBA8, cache);
   }
-  return test.assert_true(good);
+  test.assert_true(good)
 }
 
 function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, cache: i32, expected: pipeline.PipelineError): bool {
   let polls = cell_new(0);
   let cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let result = match regions.render_cached_tile_fused(graph, region, limits, cache, cancel) { Err(e) => e == expected, _ => false };
-  return result && polls.get() == 1;
+  result && polls.get() == 1
 }
 
 function admission(): test.TestOutcome {
@@ -159,13 +159,13 @@ function admission(): test.TestOutcome {
   let hidden = pipeline.Graph { nodes: graph.nodes.with(1, pipeline.Node { ...graph.nodes[1], operation: pipeline.NearestSource(1) }) };
   let bad = pixels.Image { layout: pixels.Layout { width: 1, height: 1, stride: 4, format: pixels.RGBA8, bytes: 4 }, data: [] };
   let forged = pipeline.Graph { nodes: [pipeline.Node { width: 1, height: 1, format: pixels.RGBA8, operation: pipeline.ImageSource(bad) }] };
-  return test.assert_true(rejected(graph, region, pipeline.Limits { ...limits, max_scratch_bytes: 159 }, 72, pipeline.Budget)
+  test.assert_true(rejected(graph, region, pipeline.Limits { ...limits, max_scratch_bytes: 159 }, 72, pipeline.Budget)
     && rejected(graph, region, pipeline.Limits { ...limits, max_samples: 19 }, 72, pipeline.Budget)
     && rejected(graph, region, limits, -1, pipeline.Budget) && rejected(graph, region, limits, 2147483647, pipeline.Budget)
     && rejected(graph, regions.Region { ...region, height: 0 }, limits, 72, pipeline.PipelineError.Dimensions)
     && rejected(graph, regions.Region { ...region, x: 2147483647 }, limits, 72, pipeline.PipelineError.Bounds)
     && rejected(hidden, region, limits, 72, pipeline.InvalidGraph)
-    && rejected(forged, regions.Region { x: 0, y: 0, width: 1, height: 1 }, limits, 0, pipeline.Pixel(pixels.Storage)));
+    && rejected(forged, regions.Region { x: 0, y: 0, width: 1, height: 1 }, limits, 0, pipeline.Pixel(pixels.Storage)))
 }
 
 function cancellation(): test.TestOutcome {
@@ -179,7 +179,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let control = match regions.render_cached_tile_fused(graph, region, limits, 4096, control_cancel) { Ok(v) => v.stats.rows == 4, _ => false };
   let total = polls.get();
@@ -187,7 +187,7 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let result = match regions.render_cached_tile_fused(graph, region, limits, 4096, cancel) { Err(pipeline.Cancelled) => true, _ => false };
     if !result || polls.get() != stop {
@@ -195,7 +195,7 @@ function cancellation(): test.TestOutcome {
     }
   }
   let after = match regions.render_cached_tile_fused(graph, region, limits, 4096, never_cancel) { Ok(v) => v.stats.rows == 4, _ => false };
-  return test.assert_true(control && total > 20 && after);
+  test.assert_true(control && total > 20 && after)
 }
 
 function ownership(): test.TestOutcome {
@@ -217,8 +217,8 @@ function ownership(): test.TestOutcome {
   let Ok(after) = regions.render_cached_tile_fused(graph, region, limits, 72, never_cancel) else {
     return test.fail("after");
   };
-  return test.assert_true(kept.data[0] == 100 && kept.data[3] == 90 && changed.data[0] == 255
-    && after.image.data[0] == 100 && after.image.data[7] == 180 && image.data[0] == 10 && image.data[3] == 0);
+  test.assert_true(kept.data[0] == 100 && kept.data[3] == 90 && changed.data[0] == 255
+    && after.image.data[0] == 100 && after.image.data[7] == 180 && image.data[0] == 10 && image.data[3] == 0)
 }
 
 function fallback(): test.TestOutcome {
@@ -235,8 +235,8 @@ function fallback(): test.TestOutcome {
   let Ok(plan) = regions.cached_plan(graph, region, limits, 0) else {
     return test.fail("plan");
   };
-  return test.assert_true(plan.scratch_bytes == 1576 && plan.samples == 197 && tile.stats.misses == 3
-    && tile.image.data.len() == 256 && tile.image.data[252] == 17);
+  test.assert_true(plan.scratch_bytes == 1576 && plan.samples == 197 && tile.stats.misses == 3
+    && tile.image.data.len() == 256 && tile.image.data[252] == 17)
 }
 
 function depth(): test.TestOutcome {
@@ -256,8 +256,8 @@ function depth(): test.TestOutcome {
   };
   let invalid = pipeline.Graph { nodes: graph.nodes.append(pipeline.Node { ...graph.nodes[63], operation: pipeline.NearestSource(63) }) };
   let rejected_depth = rejected(invalid, region, limits, 256, pipeline.InvalidGraph);
-  return test.assert_true(rejected_depth && tile.stats.rows == 2 && tile.stats.misses == 4
-    && tile.image.data[0] == 44 && tile.image.data[3] == 60);
+  test.assert_true(rejected_depth && tile.stats.rows == 2 && tile.stats.misses == 4
+    && tile.image.data[0] == 44 && tile.image.data[3] == 60)
 }
 
 function main(): i32 {
@@ -270,5 +270,5 @@ function main(): i32 {
   r = r.it("retained, modified, and later tiles preserve source values", ownership);
   r = r.it("expanding nearest chains retain the admitted fallback", fallback);
   r = r.it("64-node tiles preserve metadata validation and byte ownership", depth);
-  return r.finish();
+  r.finish()
 }

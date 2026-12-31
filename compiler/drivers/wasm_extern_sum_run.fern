@@ -12,7 +12,7 @@ function ref_trim(s: string): string {
   while hi > lo && s[hi - 1] == b' ' {
     hi -= 1;
   }
-  return slice_unchecked(s, lo, hi).to_owned();
+  slice_unchecked(s, lo, hi).to_owned()
 }
 
 function ref_sum_supported(t: string): bool {
@@ -39,11 +39,11 @@ function ref_sum_supported(t: string): bool {
     }
     return false;
   }
-  return false;
+  false
 }
 
 function ref_is_option(t: string): bool {
-  return t.len() > 7 && t.starts_with("Option[");
+  t.len() > 7 && t.starts_with("Option[")
 }
 
 function b(x: bool): string {
@@ -51,7 +51,7 @@ function b(x: bool): string {
     return "1";
   }
 
-  return "0";
+  "0"
 }
 
 function main(): i32 {
@@ -79,5 +79,5 @@ function main(): i32 {
   }
   out = out + "mismatches=" + util.i32_to_string(bad) + "\n";
   write(out);
-  return bad;
+  bad
 }

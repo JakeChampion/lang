@@ -11,7 +11,7 @@ function initial_word(i: i32): machineword.Word {
   if i < 22 {
     return machineword.token(6, 0);
   }
-  return if i < 24 { machineword.token(7, 10) } else { machineword.number(0) };
+  if i < 24 { machineword.token(7, 10) } else { machineword.number(0) }
 }
 
 function initial(request: i32): machine.State {
@@ -28,7 +28,7 @@ function initial(request: i32): machine.State {
     memory = memory.append(if i % 2 == 0 { w.low } else { w.high });
     writes = writes.append(0);
   }
-  return machine.initial_state(regs, memory, writes);
+  machine.initial_state(regs, memory, writes)
 }
 
 function cell(base: machineword.Word, offset: i64, width: i32, request: i32): i32 {
@@ -40,7 +40,7 @@ function cell(base: machineword.Word, offset: i64, width: i32, request: i32): i3
   if at % 4 != 0 {
     return -1;
   }
-  return cell_extent(base.low.kind, at, bytes, request);
+  cell_extent(base.low.kind, at, bytes, request)
 }
 
 function cell_extent(kind: i32, at: i64, bytes: i32, request: i32): i32 {
@@ -50,11 +50,11 @@ function cell_extent(kind: i32, at: i64, bytes: i32, request: i32): i32 {
   if kind == 4 && at >= request as i64 && at + bytes <= request as i64 + 8 {
     return 24 + ((at - request as i64) / 4) as i32;
   }
-  return -1;
+  -1
 }
 
 function writable(at: i32): bool {
-  return at >= 0 && at < 20 || at >= 26 && at < 32;
+  at >= 0 && at < 20 || at >= 26 && at < 32
 }
 
 function store(s: machine.State, at: i32, width: i32, w: machineword.Word): machine.State {
@@ -68,7 +68,7 @@ function store(s: machine.State, at: i32, width: i32, w: machineword.Word): mach
     memory = memory.with(pos, if i == 0 { w.low } else { w.high });
     writes = writes.with(pos, writes[pos] + 1);
   }
-  return machine.State { ...s, cells: memory, writes: writes };
+  machine.State { ...s, cells: memory, writes: writes }
 }
 
 function stack(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -85,7 +85,7 @@ function stack(s: machine.State, op: isa.Op, request: i32): machine.State {
     let next = machineword.token(2, sp.low.identity - 8);
     return machine.write(store(s, cell(next, 0, 64, request), 64, w), 4, next);
   }
-  return pop(s, op, request);
+  pop(s, op, request)
 }
 
 function pop(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -96,14 +96,14 @@ function pop(s: machine.State, op: isa.Op, request: i32): machine.State {
   }
   let w = machine.load(s, at, 64);
   let advanced = machine.write(s, 4, machineword.token(2, sp.low.identity + 8));
-  return if op.kind == 33 { store(advanced, machine.address(advanced, op, request, cell), 64, w) } else { machine.write(advanced, op.destination, w) };
+  if op.kind == 33 { store(advanced, machine.address(advanced, op, request, cell), 64, w) } else { machine.write(advanced, op.destination, w) }
 }
 
 function shifted(s: machine.State, reg: i32, w: machineword.Word, delta: i64, request: i32): machine.State {
   let at = w.low.identity + delta;
   let low = if w.low.kind == 2 { -(80 as i64) } else { 0 as i64 };
   let high = if w.low.kind == 3 { 17179869184 as i64 } else { if w.low.kind == 2 { 16 as i64 } else { 64 as i64 } };
-  return if at >= low && at <= high { machine.write(s, reg, machineword.token(w.low.kind, at)) } else { machine.State { ...s, ok: false } };
+  if at >= low && at <= high { machine.write(s, reg, machineword.token(w.low.kind, at)) } else { machine.State { ...s, ok: false } }
 }
 
 function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, b: machineword.Word, request: i32): machine.State {
@@ -115,13 +115,13 @@ function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, 
   if machine.pointer(a) && bv >= 0 {
     return if op.kind == 10 { region_sum(s, op.destination, a, bv, request) } else { shifted(s, op.destination, a, -bv, request) };
   }
-  return machine.pointer_difference(s, op, a, b);
+  machine.pointer_difference(s, op, a, b)
 }
 
 // A mapped kind-three region contains every coordinate that shifted accepts.
 function region_sum(s: machine.State, reg: i32, base: machineword.Word, delta: i64, request: i32): machine.State {
   let result = shifted(s, reg, base, delta, request);
-  return if result.ok && base.low.kind == 3 && delta >= 0 { machine.State { ...result, carry: 0 } } else { result };
+  if result.ok && base.low.kind == 3 && delta >= 0 { machine.State { ...result, carry: 0 } } else { result }
 }
 
 function scalar(w: machineword.Word): i64 {
@@ -129,7 +129,7 @@ function scalar(w: machineword.Word): i64 {
     return -1;
   }
   let n = w.low.identity + 4294967296 * w.high.identity;
-  return if n <= 17179869184 { n } else { -1 };
+  if n <= 17179869184 { n } else { -1 }
 }
 
 function flags(s: machine.State, a: i64, b: i64, width: i32): machine.State {
@@ -137,7 +137,7 @@ function flags(s: machine.State, a: i64, b: i64, width: i32): machine.State {
   let bits = if width == 32 { if difference < 0 { difference + 4294967296 } else { difference } } else { difference };
   let sign = if width == 32 { bits >= 2147483648 } else { difference < 0 };
   let overflow = width == 32 && a >= 2147483648 != b >= 2147483648 && sign != a >= 2147483648;
-  return machine.State { ...s, zero: if difference == 0 { 1 } else { 0 }, carry: if a < b { 1 } else { 0 }, sign: if sign { 1 } else { 0 }, overflow: if overflow { 1 } else { 0 }, bounded: false };
+  machine.State { ...s, zero: if difference == 0 { 1 } else { 0 }, carry: if a < b { 1 } else { 0 }, sign: if sign { 1 } else { 0 }, overflow: if overflow { 1 } else { 0 }, bounded: false }
 }
 
 function comparison(s: machine.State, a: machineword.Word, b: machineword.Word, width: i32, request: i32): machine.State {
@@ -149,7 +149,7 @@ function comparison(s: machine.State, a: machineword.Word, b: machineword.Word, 
   if machineword.equal(left, right) {
     return flags(s, 0, 0, width);
   }
-  return pointer_comparison(s, left, right, width);
+  pointer_comparison(s, left, right, width)
 }
 
 function pointer_comparison(s: machine.State, a: machineword.Word, b: machineword.Word, width: i32): machine.State {
@@ -162,7 +162,7 @@ function pointer_comparison(s: machine.State, a: machineword.Word, b: machinewor
   if machine.pointer(b) && b.low.kind == 3 {
     return flags(s, a.low.identity, b.low.identity, 64);
   }
-  return machine.unknown(s);
+  machine.unknown(s)
 }
 
 function global_cell(symbol: string): i32 {
@@ -172,7 +172,7 @@ function global_cell(symbol: string): i32 {
   if symbol == "__fern_heap_base" {
     return 28;
   }
-  return if symbol == "__fern_heap_end" { 30 } else { -1 };
+  if symbol == "__fern_heap_end" { 30 } else { -1 }
 }
 
 function global_step(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -186,7 +186,7 @@ function global_step(s: machine.State, op: isa.Op, request: i32): machine.State 
   if op.kind == 34 {
     return global_store(s, at, op.width, s.regs[op.source], request);
   }
-  return comparison(s, s.regs[op.source], machine.load(s, at, op.width), op.width, request);
+  comparison(s, s.regs[op.source], machine.load(s, at, op.width), op.width, request)
 }
 
 function global_store(s: machine.State, at: i32, width: i32, w: machineword.Word, request: i32): machine.State {
@@ -195,7 +195,7 @@ function global_store(s: machine.State, at: i32, width: i32, w: machineword.Word
   if s.mappings != 1 || !machineword.same(w.low, expected.low) || width == 64 && !machineword.same(w.high, expected.high) {
     return machine.State { ...s, ok: false };
   }
-  return store(s, at, width, w);
+  store(s, at, width, w)
 }
 
 function test(s: machine.State, op: isa.Op): machine.State {
@@ -204,7 +204,7 @@ function test(s: machine.State, op: isa.Op): machine.State {
     let result = flags(s, w.low.identity, 0, op.width);
     return machine.State { ...result, carry: 0, overflow: 0 };
   }
-  return machine.State { ...machine.unknown(s), zero: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, sign: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, carry: 0, overflow: 0 };
+  machine.State { ...machine.unknown(s), zero: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, sign: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, carry: 0, overflow: 0 }
 }
 
 function mask(s: machine.State, op: isa.Op): machine.State {
@@ -213,7 +213,7 @@ function mask(s: machine.State, op: isa.Op): machine.State {
     return machine.State { ...s, ok: false };
   }
   let n = w.low.identity - w.low.identity % 8;
-  return machine.write(flags(s, n, 0, op.width), op.destination, machineword.number(n));
+  machine.write(flags(s, n, 0, op.width), op.destination, machineword.number(n))
 }
 
 function memory_step(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -222,7 +222,7 @@ function memory_step(s: machine.State, op: isa.Op, request: i32): machine.State 
     return machine.read(s, at, op.width, op.destination);
   }
   let w = if op.kind == 22 { machineword.number(op.immediate as i64) } else { s.regs[op.source] };
-  return store(s, at, op.width, w);
+  store(s, at, op.width, w)
 }
 
 function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -241,12 +241,12 @@ function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
   if op.kind == 15 {
     return lea(s, op, request);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 // Whether op takes the address 4 MiB past the base of the mapped arena.
 function small_part(s: machine.State, op: isa.Op): bool {
-  return op.index < 0 && op.base >= 0 && op.offset == 4194304 && s.mappings == 1 && machineword.equal(s.regs[op.base], machineword.token(3, 0));
+  op.index < 0 && op.base >= 0 && op.offset == 4194304 && s.mappings == 1 && machineword.equal(s.regs[op.base], machineword.token(3, 0))
 }
 
 function lea(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -262,7 +262,7 @@ function lea(s: machine.State, op: isa.Op, request: i32): machine.State {
       return machine.write(s, op.destination, machineword.number(n));
     }
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function shift(s: machine.State, op: isa.Op): machine.State {
@@ -279,17 +279,17 @@ function shift(s: machine.State, op: isa.Op): machine.State {
     }
     count -= 1;
   }
-  return machine.write(machine.unknown(s), op.destination, machineword.number(n));
+  machine.write(machine.unknown(s), op.destination, machineword.number(n))
 }
 
 function mapping_arguments(s: machine.State): bool {
-  return machineword.equal(s.regs[0], machineword.number(9)) && machineword.equal(s.regs[7], machineword.number(268435456)) && machineword.equal(s.regs[6], machineword.number(17179869184)) && machineword.equal(s.regs[2], machineword.number(3)) && machineword.equal(s.regs[10], machineword.number(16418)) && machineword.equal(s.regs[8], machineword.number(-1)) && machineword.equal(s.regs[9], machineword.number(0));
+  machineword.equal(s.regs[0], machineword.number(9)) && machineword.equal(s.regs[7], machineword.number(268435456)) && machineword.equal(s.regs[6], machineword.number(17179869184)) && machineword.equal(s.regs[2], machineword.number(3)) && machineword.equal(s.regs[10], machineword.number(16418)) && machineword.equal(s.regs[8], machineword.number(-1)) && machineword.equal(s.regs[9], machineword.number(0))
 }
 
 // The request for transparent huge pages: madvise with MADV_HUGEPAGE on the
 // arena from 4 MiB past its base to its end. Token 15 is that address.
 function advice_arguments(s: machine.State): bool {
-  return machineword.equal(s.regs[0], machineword.number(28)) && machineword.equal(s.regs[7], machineword.token(15, 0)) && machineword.equal(s.regs[6], machineword.number(17175674880)) && machineword.equal(s.regs[2], machineword.number(14));
+  machineword.equal(s.regs[0], machineword.number(28)) && machineword.equal(s.regs[7], machineword.token(15, 0)) && machineword.equal(s.regs[6], machineword.number(17175674880)) && machineword.equal(s.regs[2], machineword.number(14))
 }
 
 // mappings is 1 after the call that maps the arena. advised is true after the
@@ -306,7 +306,7 @@ function syscall(s: machine.State): machine.State {
   if s.mappings == 1 && !s.advised && advice_arguments(s) {
     return machine.State { ...machine.write(after, 0, machineword.token(11, 0)), advised: true };
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function initialization(s: machine.State, op: isa.Op): machine.State {
@@ -322,7 +322,7 @@ function initialization(s: machine.State, op: isa.Op): machine.State {
   if op.kind == 36 && op.symbol == "17175674880" {
     return machine.write(s, op.destination, machineword.number(17175674880));
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function step(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -332,7 +332,7 @@ function step(s: machine.State, op: isa.Op, request: i32): machine.State {
   if op.kind == 6 || op.kind == 7 || op.kind == 32 || op.kind == 33 {
     return stack(s, op, request);
   }
-  return other_step(s, op, request);
+  other_step(s, op, request)
 }
 
 function other_step(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -342,7 +342,7 @@ function other_step(s: machine.State, op: isa.Op, request: i32): machine.State {
   if op.kind == 20 || op.kind == 21 {
     return shift(s, op);
   }
-  return arithmetic_step(s, op, request);
+  arithmetic_step(s, op, request)
 }
 
 function arithmetic_step(s: machine.State, op: isa.Op, request: i32): machine.State {
@@ -358,7 +358,7 @@ function arithmetic_step(s: machine.State, op: isa.Op, request: i32): machine.St
   if op.kind >= 29 && op.kind <= 30 || op.kind == 34 {
     return global_step(s, op, request);
   }
-  return machine.compare_or_simple(s, op, request, comparison, simple);
+  machine.compare_or_simple(s, op, request, comparison, simple)
 }
 
 function finished_memory(s: machine.State, original: machine.State, request: i32): bool {
@@ -371,7 +371,7 @@ function finished_memory(s: machine.State, original: machine.State, request: i32
       return false;
     }
   }
-  return true;
+  true
 }
 
 function finished(s: machine.State, request: i32): bool {
@@ -388,7 +388,7 @@ function finished(s: machine.State, request: i32): bool {
       return false;
     }
   }
-  return s.ok && s.mappings == 1 && finished_memory(s, original, request);
+  s.ok && s.mappings == 1 && finished_memory(s, original, request)
 }
 
 function path(p: isa.Program, request: i32): bool {
@@ -417,10 +417,10 @@ function path(p: isa.Program, request: i32): bool {
       pc += 1;
     }
   }
-  return false;
+  false
 }
 
 pub function check(output: string): bool {
   let p = init.program(output);
-  return p.error == "" && text.allocator_storage(output) && path(p, 32) && path(p, 40);
+  p.error == "" && text.allocator_storage(output) && path(p, 32) && path(p, 40)
 }

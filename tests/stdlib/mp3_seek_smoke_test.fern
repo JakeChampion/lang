@@ -27,11 +27,11 @@ function independent_slice(): test.TestOutcome {
   let Ok((_, None())) = next.next(bytes) else {
     return test.fail("track end");
   };
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("MP3 seek interpreter smoke");
   runner = runner.it("exact frame slice against scalar minimp3", independent_slice);
-  return runner.finish();
+  runner.finish()
 }

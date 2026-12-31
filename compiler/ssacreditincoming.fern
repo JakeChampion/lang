@@ -23,7 +23,7 @@ struct Value { kind: i32, identity: i32, words: i32 }
 struct State { ids: i32[], values: Value[], credits: i32[], sites: Site[], error: string }
 
 function refused(f: ssa.SFunc, why: string): Boundary {
-  return Boundary { proof: helper.Proof { ok: false, function_name: f.name, message: why }, sites: [] };
+  Boundary { proof: helper.Proof { ok: false, function_name: f.name, message: why }, sites: [] }
 }
 
 function bindings(caller: string, producers: ssa.SFunc[], consumers: ssa.SFunc[], shape: string): string {
@@ -48,7 +48,7 @@ function bindings(caller: string, producers: ssa.SFunc[], consumers: ssa.SFunc[]
       return "unproved incoming allocation producer";
     }
   }
-  return "";
+  ""
 }
 
 function initial(ids: i32[]): State {
@@ -58,7 +58,7 @@ function initial(ids: i32[]): State {
     values = values.append(Value { kind: -1, identity: 0, words: 0 });
     credits = credits.append(0);
   }
-  return State { ids: ids, values: values, credits: credits, sites: [], error: "" };
+  State { ids: ids, values: values, credits: credits, sites: [], error: "" }
 }
 
 function producer_call(s: State, op: ssa.SInst): State {
@@ -74,7 +74,7 @@ function producer_call(s: State, op: ssa.SInst): State {
   if s.credits[root] != 0 {
     return State { ...s, error: "duplicate incoming allocation credit" };
   }
-  return State { ...s, values: s.values.with(slot, Value { kind: 1, identity: root, words: 2 }), credits: s.credits.with(root, 1) };
+  State { ...s, values: s.values.with(slot, Value { kind: 1, identity: root, words: 2 }), credits: s.credits.with(root, 1) }
 }
 
 function consumer_call(s: State, op: ssa.SInst, block: i32, input: i32): State {
@@ -94,7 +94,7 @@ function consumer_call(s: State, op: ssa.SInst, block: i32, input: i32): State {
     index += 1;
   }
   let site = Site { input: input, block: block, call: op.result, consumer: op.str, parameter: 0, argument: op.args[0], incoming: op.args[1], words: 2 };
-  return State { ...s, sites: [site] };
+  State { ...s, sites: [site] }
 }
 
 function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBlock, predecessor: State, consumer: string, input: i32): State {
@@ -119,7 +119,7 @@ function instruction(s: State, op: ssa.SInst, b: ssa.SBlock, previous: ssa.SBloc
   } else if op.kind_tag == ssa.COPY {
     value = s.values[util.index_of_i32(s.ids, op.args[0])];
   }
-  return State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) };
+  State { ...s, values: s.values.with(util.index_of_i32(s.ids, op.result), value) }
 }
 
 function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input: i32): State {
@@ -168,7 +168,7 @@ function input_case(f: ssa.SFunc, checked: graph.Graph, consumer: string, input:
       destinations = destinations.with(index, destination);
     }
   }
-  return State { ...empty, error: "incoming consumer call missing" };
+  State { ...empty, error: "incoming consumer call missing" }
 }
 
 pub function before_calls(f: ssa.SFunc, producers: ssa.SFunc[], consumers: ssa.SFunc[], shape: string): Boundary {
@@ -188,5 +188,5 @@ pub function before_calls(f: ssa.SFunc, producers: ssa.SFunc[], consumers: ssa.S
     }
     sites = util.append_all(sites, s.sites);
   }
-  return Boundary { proof: helper.Proof { ok: true, function_name: f.name, message: "proved pre-call incoming capacity" }, sites: sites };
+  Boundary { proof: helper.Proof { ok: true, function_name: f.name, message: "proved pre-call incoming capacity" }, sites: sites }
 }

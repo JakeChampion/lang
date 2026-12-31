@@ -68,13 +68,13 @@ pub use "std/rand/pcg".{rng_seed, rng_next, rng_below, rng_between};
 <<1 pub function next_i32(): i32>>=
 // A uniformly random i32 from the operating system's entropy source.
 pub function next_i32(): i32 {
-  return random_i32();
+  random_i32()
 }
 
 // n bytes from the operating system's entropy source.
 // A negative count stops the program with status 134.
 pub function bytes(n: i32): u8[] {
-  return random_bytes(n);
+  random_bytes(n)
 }
 ```
 
@@ -87,15 +87,15 @@ pub function between(lo: i32, hi: i32): i32 {
     return lo;
   }
   let range = (hi - lo) as u32;
-  return lo + __random_below(range) as i32;
+  lo + __random_below(range) as i32
 }
 
 function __random_u32(): u32 {
   let b = random_bytes(4);
-  return b[0] as u32 << 24 as u32
+  b[0] as u32 << 24 as u32
     | b[1] as u32 << 16 as u32
     | b[2] as u32 << 8 as u32
-    | b[3] as u32;
+    | b[3] as u32
 }
 
 function __random_below(range: u32): u32 {
@@ -110,7 +110,7 @@ function __random_below(range: u32): u32 {
       low = product & mask;
     }
   }
-  return (product >> 32 as u64) as u32;
+  (product >> 32 as u64) as u32
 }
 ```
 
@@ -133,14 +133,14 @@ pub function shuffle[T](xs: T[]): T[] {
     out = out.with(k, tmp);
     j -= 1;
   }
-  return out;
+  out
 }
 
 pub function choice[T](xs: T[]): Option[T] {
   if xs.len() == 0 {
     return None;
   }
-  return Some(xs[between(0, xs.len())]);
+  Some(xs[between(0, xs.len())])
 }
 
 pub function sample[T](xs: T[], k: i32): T[] {
@@ -154,7 +154,7 @@ pub function sample[T](xs: T[], k: i32): T[] {
     out = out.append(shuffled[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -180,7 +180,7 @@ pub function shuffle_seeded[T](xs: T[], seed: i64): T[] {
     out = out.with(k, tmp);
     j -= 1;
   }
-  return out;
+  out
 }
 
 pub function choice_seeded[T](xs: T[], seed: i64): Option[T] {
@@ -188,7 +188,7 @@ pub function choice_seeded[T](xs: T[], seed: i64): Option[T] {
     return None;
   }
   let pick = pcg.rng_below(pcg.rng_seed(seed), xs.len());
-  return Some(xs[pick.1]);
+  Some(xs[pick.1])
 }
 
 pub function rng_fill(state: i64, h: usize, n: i32): i64 {
@@ -217,7 +217,7 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
     v = v >> 8 as u64;
     k += 1;
   }
-  return tail.0;
+  tail.0
 }
 ```
 
@@ -228,7 +228,7 @@ pub function rng_fill(state: i64, h: usize, n: i32): i64 {
 function __rng_word(state: i64): (i64, u64) {
   let lo = pcg.rng_next(state);
   let hi = pcg.rng_next(lo.0);
-  return (hi.0, lo.1 as u64 | hi.1 as u64 << 32 as u64);
+  (hi.0, lo.1 as u64 | hi.1 as u64 << 32 as u64)
 }
 ```
 
@@ -244,7 +244,7 @@ pub function rng_bytes(state: i64, n: i32): (i64, u8[]) {
   let st = rng_fill(state, h, n);
   let out = buf_take_bytes(h);
   buf_free(h);
-  return (st, out);
+  (st, out)
 }
 
 pub function rng_seed_from_os(): i64 {
@@ -255,7 +255,7 @@ pub function rng_seed_from_os(): i64 {
     seed = seed << 8 as u64 | bs[i] as u64;
     i += 1;
   }
-  return pcg.rng_seed(seed as i64);
+  pcg.rng_seed(seed as i64)
 }
 
 pub function sample_seeded[T](xs: T[], k: i32, seed: i64): T[] {
@@ -273,6 +273,6 @@ pub function sample_seeded[T](xs: T[], k: i32, seed: i64): T[] {
     out = out.append(pool[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```

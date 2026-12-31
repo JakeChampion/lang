@@ -106,7 +106,7 @@ function floats(count: i32): f32[] {
   for _ in 0..count {
     values = values.append(0.0f32);
   }
-  return values;
+  values
 }
 
 function ints(count: i32): i32[] {
@@ -114,7 +114,7 @@ function ints(count: i32): i32[] {
   for _ in 0..count {
     values = values.append(0);
   }
-  return values;
+  values
 }
 
 function sorted(own values: i32[]): i32[] {
@@ -127,7 +127,7 @@ function sorted(own values: i32[]): i32[] {
     }
     values = values.with(j, value);
   }
-  return values;
+  values
 }
 
 function contains(values: [i32], value: i32): bool {
@@ -136,29 +136,29 @@ function contains(values: [i32], value: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function no_header(): Header {
-  return Header { amp_res: 0, start: -1, stop: -1, xover: -1, scale: -1, alter: -1, noise_bands: -1, limiter_bands: 0, limiter_gains: 0, interpolate: 0, smoothing: 0 };
+  Header { amp_res: 0, start: -1, stop: -1, xover: -1, scale: -1, alter: -1, noise_bands: -1, limiter_bands: 0, limiter_gains: 0, interpolate: 0, smoothing: 0 }
 }
 
 function first_grid(): Grid {
-  return Grid { class: 0, envelopes: 0, noises: 0, amp_res: 0, freq_res: [0], t_env: [0], t_q: [0], t_env_old: 0, e_a0: -1, e_a1: -1 };
+  Grid { class: 0, envelopes: 0, noises: 0, amp_res: 0, freq_res: [0], t_env: [0], t_q: [0], t_env_old: 0, e_a0: -1, e_a1: -1 }
 }
 
 function new_data(): Data {
-  return Data { grid: first_grid(), df_env: [], df_noise: [], invf: ints(5), invf_prev: ints(5), harmonic: false, harmonics: [], env_q: ints(6 * ROW), noise_q: ints(3 * NOISE_ROW), env: floats(6 * ROW), noise: floats(3 * NOISE_ROW), bw: floats(5), s_index: ints(6 * ROW), index_noise: 0, index_sine: 0 };
+  Data { grid: first_grid(), df_env: [], df_noise: [], invf: ints(5), invf_prev: ints(5), harmonic: false, harmonics: [], env_q: ints(6 * ROW), noise_q: ints(3 * NOISE_ROW), env: floats(6 * ROW), noise: floats(3 * NOISE_ROW), bw: floats(5), s_index: ints(6 * ROW), index_noise: 0, index_sine: 0 }
 }
 
 function new_signal(): Signal {
-  return Signal { analysis: floats(1312), w: floats(4096), y: floats(9728), synth: floats(SYNTH), synth_at: SYNTH - KEPT, ypos: 0, g_temp: floats(42 * ROW), q_temp: floats(42 * ROW) };
+  Signal { analysis: floats(1312), w: floats(4096), y: floats(9728), synth: floats(SYNTH), synth_at: SYNTH - KEPT, ypos: 0, g_temp: floats(42 * ROW), q_temp: floats(42 * ROW) }
 }
 
 // `kind` is 0 for a single channel element, 1 for a channel pair and 3 for an LFE element. `rate` is the output rate.
 // The state of each channel is made when the element first needs it.
 pub function create(kind: i32, rate: i32): Element {
-  return Element { kind: kind, rate: rate, start: false, ready: false, reset: false, coupling: false, header: no_header(), bands: Bands { k0: 0, master: [], low: [0], high: [0], noise: [0], limiter: [0, 0], patch_size: [], patch_start: [] }, kx: 32, m: 0, kx_prev: 0, m_prev: 0, pushed: false, data: [], signals: [], wide: false, stereo: ps.idle(), right: [], right_at: 0 };
+  Element { kind: kind, rate: rate, start: false, ready: false, reset: false, coupling: false, header: no_header(), bands: Bands { k0: 0, master: [], low: [0], high: [0], noise: [0], limiter: [0, 0], patch_size: [], patch_start: [] }, kx: 32, m: 0, kx_prev: 0, m_prev: 0, pushed: false, data: [], signals: [], wide: false, stereo: ps.idle(), right: [], right_at: 0 }
 }
 
 function ready_channels(own e: Element): Element {
@@ -172,15 +172,15 @@ function ready_channels(own e: Element): Element {
     data = data.append(new_data());
     signals = signals.append(new_signal());
   }
-  return Element { ...e, data: data, signals: signals };
+  Element { ...e, data: data, signals: signals }
 }
 
 pub function empty_kernel(): Kernel {
-  return Kernel { analysis_re: [], analysis_im: [], synthesis_re: [], synthesis_im: [], stereo: ps.empty_kernel() };
+  Kernel { analysis_re: [], analysis_im: [], synthesis_re: [], synthesis_im: [], stereo: ps.empty_kernel() }
 }
 
 pub function (k: Kernel) is_empty(): bool {
-  return k.analysis_re.len() == 0;
+  k.analysis_re.len() == 0
 }
 
 // The analysis coefficients are 2 exp(i pi (k + 0.5) (2n - 0.5) / 64), as `[k][n]`.
@@ -205,16 +205,16 @@ pub function kernel(): Kernel {
       sim = sim.append((angle.sin() / 64.0) as f32);
     }
   }
-  return Kernel { analysis_re: are, analysis_im: aim, synthesis_re: sre, synthesis_im: sim, stereo: ps.empty_kernel() };
+  Kernel { analysis_re: are, analysis_im: aim, synthesis_re: sre, synthesis_im: sim, stereo: ps.empty_kernel() }
 }
 
 // Add the constants of parametric stereo.
 pub function with_stereo_kernel(own k: Kernel): Kernel {
-  return if k.stereo.is_empty() { Kernel { ...k, stereo: ps.kernel() } } else { k };
+  if k.stereo.is_empty() { Kernel { ...k, stereo: ps.kernel() } } else { k }
 }
 
 pub function (e: Element) is_stereo(): bool {
-  return e.wide;
+  e.wide
 }
 
 // Give a single channel element a right output, which continues from the output that it has.
@@ -227,7 +227,7 @@ pub function with_stereo(own e: Element): Element {
   for value in e.signals[0].synth {
     right = right.append(value);
   }
-  return Element { ...e, wide: true, stereo: ps.create(), right: right, right_at: e.signals[0].synth_at };
+  Element { ...e, wide: true, stereo: ps.create(), right: right, right_at: e.signals[0].synth_at }
 }
 
 // Place the element in pure upsampling mode until the next header.
@@ -236,7 +236,7 @@ function turn_off(own e: Element): Element {
   for d in e.data {
     data = data.append(Data { ...d, grid: Grid { ...d.grid, e_a1: -1 } });
   }
-  return Element { ...e, start: false, ready: false, kx: 32, m: 0, header: Header { ...e.header, start: -1, stop: -1, xover: -1, scale: -1, alter: -1, noise_bands: -1 }, data: data };
+  Element { ...e, start: false, ready: false, kx: 32, m: 0, header: Header { ...e.header, start: -1, stop: -1, xover: -1, scale: -1, alter: -1, noise_bands: -1 }, data: data }
 }
 ```
 
@@ -256,7 +256,7 @@ function nearest(x: f32): i32 {
   if (r - x).abs() == 0.5f32 && (r as i32 & 1) != 0 {
     return r as i32 - (if r > x { 1 } else { -1 });
   }
-  return r as i32;
+  r as i32
 }
 
 function make_bands(start: i32, stop: i32, count: i32): i32[] {
@@ -270,7 +270,7 @@ function make_bands(start: i32, stop: i32, count: i32): i32[] {
     bands = bands.append(present - previous);
     previous = present;
   }
-  return bands.append(stop - previous);
+  bands.append(stop - previous)
 }
 
 const SBR_RATES: i32[] = [16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000];
@@ -283,7 +283,7 @@ function offset_row(rate: i32): Result[i32, audio.AudioError] {
       return Ok(SBR_ROWS[i]);
     }
   }
-  return Err(audio.Unsupported);
+  Err(audio.Unsupported)
 }
 
 function part(values: [i32], from: i32, to: i32): i32[] {
@@ -291,7 +291,7 @@ function part(values: [i32], from: i32, to: i32): i32[] {
   for i in from..to {
     out = out.append(values[i]);
   }
-  return out;
+  out
 }
 
 function accumulate(first: i32, steps: [i32]): Result[i32[], audio.AudioError] {
@@ -302,11 +302,11 @@ function accumulate(first: i32, steps: [i32]): Result[i32[], audio.AudioError] {
     }
     out = out.append(out[out.len() - 1] + step);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function band_count(ratio: f32, half: i32, warp: f32): i32 {
-  return nearest(half as f32 * warp * ratio.log2()) * 2;
+  nearest(half as f32 * warp * ratio.log2()) * 2
 }
 
 function stop_band(rate: i32, h: Header, k0: i32): i32 {
@@ -323,7 +323,7 @@ function stop_band(rate: i32, h: Header, k0: i32): i32 {
   for k in 0..h.stop {
     k2 += steps[k];
   }
-  return k2;
+  k2
 }
 
 function max_subbands(rate: i32): Result[i32, audio.AudioError] {
@@ -336,7 +336,7 @@ function max_subbands(rate: i32): Result[i32, audio.AudioError] {
   if rate >= 48000 {
     return Ok(32);
   }
-  return Err(audio.Unsupported);
+  Err(audio.Unsupported)
 }
 
 // A linear master table: bands of one or two QMF subbands.
@@ -363,7 +363,7 @@ function linear_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioEr
   for step in steps {
     out = out.append(out[out.len() - 1] + step);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Widen the narrowest band of the upper region when a band of the lower region is wider.
@@ -382,7 +382,7 @@ function upper_steps(own steps: i32[], widest: i32): i32[] {
     steps = steps.with(0, steps[0] + change);
     steps = steps.with(last, steps[last] - change);
   }
-  return sorted(steps);
+  sorted(steps)
 }
 
 // A logarithmic master table, in one region or in two regions split at 2 k0.
@@ -408,7 +408,7 @@ function warped_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioEr
   for i in 1..upper.len() {
     master = master.append(upper[i]);
   }
-  return Ok(master);
+  Ok(master)
 }
 
 // The loop follows the patch construction of ISO/IEC 14496-3, 4.6.18.6.3, step by step.
@@ -479,7 +479,7 @@ function patches(own b: Bands, rate: i32, kx: i32, m: i32): Result[Bands, audio.
       return Err(audio.Header);
     }
   }
-  return Ok(Bands { ...b, master: master, patch_size: sizes, patch_start: starts });
+  Ok(Bands { ...b, master: master, patch_size: sizes, patch_start: starts })
 }
 
 // The limiter bands merge the low-resolution borders and the patch borders, then drop borders that are too close.
@@ -525,7 +525,7 @@ function limiter(b: Bands, kx: i32, limiter_bands: i32): i32[] {
       next += 1;
     }
   }
-  return part(table, 0, count + 1);
+  part(table, 0, count + 1)
 }
 
 // The first and the last QMF subband of the master table.
@@ -540,7 +540,7 @@ function band_limits(rate: i32, h: Header): Result[(i32, i32), audio.AudioError]
   if k2 - k0 > max_subbands(rate)? || k0 <= 0 {
     return Err(audio.Header);
   }
-  return Ok((k0, k2));
+  Ok((k0, k2))
 }
 
 // The high-resolution table from the crossover band, and the low-resolution table of each second border.
@@ -558,7 +558,7 @@ function resolution_tables(master: [i32], xover: i32): Result[(i32[], i32[]), au
   for k in 1..(n_high + 1 >> 1) + 1 {
     low = low.append(high[2 * k - (n_high & 1)]);
   }
-  return Ok((low, high));
+  Ok((low, high))
 }
 
 function noise_table(low: [i32], k2: i32, noise_bands: i32): Result[i32[], audio.AudioError] {
@@ -576,7 +576,7 @@ function noise_table(low: [i32], k2: i32, noise_bands: i32): Result[i32[], audio
     at += (n_low - at) / (n_q + 1 - k);
     noise = noise.append(low[at]);
   }
-  return Ok(noise);
+  Ok(noise)
 }
 
 // Derive every frequency table from a new header. Return the bands, kx and M.
@@ -589,7 +589,7 @@ function make_tables(rate: i32, h: Header): Result[(Bands, i32, i32), audio.Audi
   let noise = noise_table(low, k2, h.noise_bands)?;
   let b = patches(Bands { k0: k0, master: master, low: low, high: high, noise: noise, limiter: [], patch_size: [], patch_start: [] }, rate, kx, m)?;
   let lim = limiter(b, kx, h.limiter_bands);
-  return Ok((Bands { ...b, limiter: lim }, kx, m));
+  Ok((Bands { ...b, limiter: lim }, kx, m))
 }
 ```
 
@@ -634,7 +634,7 @@ function read_header(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   if limiter_changed && !e.reset && e.bands.master.len() > 0 {
     e = Element { ...e, bands: Bands { ...e.bands, limiter: limiter(e.bands, e.kx, h.limiter_bands) } };
   }
-  return Ok((reader, e));
+  Ok((reader, e))
 }
 
 function borders(input: [u8], reader: bits.Reader, own t: i32[], from: i32, count: i32, step: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
@@ -644,7 +644,7 @@ function borders(input: [u8], reader: bits.Reader, own t: i32[], from: i32, coun
     let at = from + step * i;
     t = t.with(at + step, t[at] + step * (2 * v + 2));
   }
-  return Ok((reader, t));
+  Ok((reader, t))
 }
 
 function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i32, backward: bool): Result[(bits.Reader, i32[]), audio.AudioError] {
@@ -657,7 +657,7 @@ function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i3
   for v in values {
     res = res.append(v);
   }
-  return Ok((reader, res));
+  Ok((reader, res))
 }
 
 // Read the time borders of the envelopes and the noise floors.
@@ -750,7 +750,7 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
     e_a1 = pointer - 1;
   }
   let e_a0 = if prev.e_a1 != prev.envelopes { -1 } else { 0 };
-  return Ok((reader, Grid { class: class, envelopes: count, noises: noises, amp_res: amp, freq_res: res, t_env: t, t_q: t_q, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0, e_a1: e_a1 }));
+  Ok((reader, Grid { class: class, envelopes: count, noises: noises, amp_res: amp, freq_res: res, t_env: t, t_q: t_q, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0, e_a1: e_a1 }))
 }
 
 // The second channel of a coupled pair takes the grid of the first, and keeps its own values from the previous frame.
@@ -760,7 +760,7 @@ function shared_grid(prev: Grid, source: Grid): Grid {
     res = res.append(source.freq_res[i]);
   }
   let e_a0 = if prev.e_a1 != prev.envelopes { -1 } else { 0 };
-  return Grid { ...source, freq_res: res, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0 };
+  Grid { ...source, freq_res: res, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0 }
 }
 
 function flags(input: [u8], reader: bits.Reader, count: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
@@ -770,13 +770,13 @@ function flags(input: [u8], reader: bits.Reader, count: i32): Result[(bits.Reade
     reader = next;
     values = values.append(v);
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 function read_dtdf(input: [u8], reader: bits.Reader, own d: Data): Result[(bits.Reader, Data), audio.AudioError] {
   let (b1, env) = flags(input, reader, d.grid.envelopes)?;
   let (b2, noise) = flags(input, b1, d.grid.noises)?;
-  return Ok((b2, Data { ...d, df_env: env, df_noise: noise }));
+  Ok((b2, Data { ...d, df_env: env, df_noise: noise }))
 }
 
 function read_invf(input: [u8], reader: bits.Reader, own d: Data, n_q: i32): Result[(bits.Reader, Data), audio.AudioError] {
@@ -787,7 +787,7 @@ function read_invf(input: [u8], reader: bits.Reader, own d: Data, n_q: i32): Res
     reader = next;
     modes = modes.with(i, v);
   }
-  return Ok((reader, Data { ...d, invf: modes, invf_prev: previous }));
+  Ok((reader, Data { ...d, invf: modes, invf_prev: previous }))
 }
 
 // The previous-row band that a delta in time refers to, when the two rows have different resolutions.
@@ -798,7 +798,7 @@ function earlier_band(j: i32, now: i32, before: i32, odd: i32): i32 {
   if now == 1 {
     return j + odd >> 1;
   }
-  return if j == 0 { 0 } else { 2 * j - odd };
+  if j == 0 { 0 } else { 2 * j - odd }
 }
 
 // The coding of one table of scale factors: the step of each value, the width of a first value, two Huffman tables and the largest value.
@@ -828,13 +828,13 @@ function coded_value(input: [u8], reader: bits.Reader, c: Coding, q: [i32], earl
   if value < 0 || value > c.top {
     return Err(audio.Header);
   }
-  return Ok((next, value));
+  Ok((next, value))
 }
 
 function envelope_coding(balance: bool, amp: bool): Coding {
   let t_book = (if balance { T_BAL_15 } else { T_ENV_15 }) + (if amp { 4 } else { 0 });
   let width = (if balance { 5 } else { 6 }) + (if amp { 0 } else { 1 });
-  return Coding { delta: if balance { 2 } else { 1 }, width: width, t_book: t_book, f_book: t_book + 1, top: 127 };
+  Coding { delta: if balance { 2 } else { 1 }, width: width, t_book: t_book, f_book: t_book + 1, top: 127 }
 }
 
 function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
@@ -856,7 +856,7 @@ function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, 
   for j in 0..ROW {
     q = q.with(j, q[ROW * grid.envelopes + j]);
   }
-  return Ok((reader, Data { ...d, env_q: q }));
+  Ok((reader, Data { ...d, env_q: q }))
 }
 
 function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
@@ -875,7 +875,7 @@ function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, bal
   for j in 0..NOISE_ROW {
     q = q.with(j, q[NOISE_ROW * d.grid.noises + j]);
   }
-  return Ok((reader, Data { ...d, noise_q: q }));
+  Ok((reader, Data { ...d, noise_q: q }))
 }
 
 function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i32): Result[(bits.Reader, Data), audio.AudioError] {
@@ -884,7 +884,7 @@ function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i
     return Ok((b1, Data { ...d, harmonic: false }));
   }
   let (b2, values) = flags(input, b1, n_high)?;
-  return Ok((b2, Data { ...d, harmonic: true, harmonics: values }));
+  Ok((b2, Data { ...d, harmonic: true, harmonics: values }))
 }
 
 function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
@@ -899,7 +899,7 @@ function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   let (b5, d3) = read_envelope(input, b4, d2, b, false)?;
   let (b6, d4) = read_noise(input, b5, d3, n_q, false)?;
   let (b7, d5) = read_harmonics(input, b6, d4, b.high.len() - 1)?;
-  return Ok((b7, Element { ...e, data: [d5] }));
+  Ok((b7, Element { ...e, data: [d5] }))
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -953,7 +953,7 @@ function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.R
   }
   let (d5, l5) = read_harmonics(input, reader, l4, n_high)?;
   let (d6, r5) = read_harmonics(input, d5, r4, n_high)?;
-  return Ok((d6, Element { ...e, coupling: coupling == 1, data: [l5, r5] }));
+  Ok((d6, Element { ...e, coupling: coupling == 1, data: [l5, r5] }))
 }
 
 // Read parametric stereo from the extended data, and skip each other extension.
@@ -976,7 +976,7 @@ function extensions(input: [u8], at: bits.Reader, own e: Element): Result[(bits.
   if bits.left(input, reader) < bits.left(input, end) {
     return Err(audio.Header);
   }
-  return Ok((end, e));
+  Ok((end, e))
 }
 
 // A payload holds parametric stereo once at most, and only for a single channel element.
@@ -991,11 +991,11 @@ function parametric(input: [u8], at: bits.Reader, own e: Element): Result[(bits.
   let stereo = e.stereo;
   e = Element { ...e, stereo: ps.idle() };
   let (reader, next) = ps.read(input, at, stereo)?;
-  return Ok((reader, Element { ...e, stereo: next }));
+  Ok((reader, Element { ...e, stereo: next }))
 }
 
 function used(from: bits.Reader, to: bits.Reader): i32 {
-  return (to.at - from.at) * 8 + to.bit - from.bit;
+  (to.at - from.at) * 8 + to.bit - from.bit
 }
 
 // Read the optional header, and derive the frequency tables again when it changes them.
@@ -1014,7 +1014,7 @@ function read_tables(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   for d in e.data {
     data = data.append(Data { ...d, index_noise: 0 });
   }
-  return Ok((reader, Element { ...e, bands: bands, kx: kx, m: m, data: data }));
+  Ok((reader, Element { ...e, bands: bands, kx: kx, m: m, data: data }))
 }
 
 // Check the CRC of the `count` bits after it, which include the alignment bits.
@@ -1023,7 +1023,7 @@ function verified(input: [u8], at: bits.Reader, count: i32): Result[bits.Reader,
   if codes.checksum(input, reader, count)? != expected {
     return Err(audio.Checksum);
   }
-  return Ok(reader);
+  Ok(reader)
 }
 
 // Read one SBR payload. `at` is just after the extension type, and `bytes` is the length of the fill payload.
@@ -1043,7 +1043,7 @@ pub function read_payload(input: [u8], at: bits.Reader, bytes: i32, crc: bool, o
   if used(at, reader) > bytes * 8 - 4 {
     return Err(audio.Header);
   }
-  return Ok(e);
+  Ok(e)
 }
 ```
 
@@ -1065,16 +1065,16 @@ function exp2i(x: i32): f32 {
   if x > -150 {
     return f32_from_bits(1 << x + 149);
   }
-  return 0.0f32;
+  0.0f32
 }
 
 function half_step(x: i32): f32 {
   let factor = if (x & 1) == 1 { SQRT2 } else { 1.0 };
-  return (exp2i(x >> 1) as f64 * factor) as f32;
+  (exp2i(x >> 1) as f64 * factor) as f32
 }
 
 function envelope_count(b: Bands, res: i32): i32 {
-  return if res == 1 { b.high.len() - 1 } else { b.low.len() - 1 };
+  if res == 1 { b.high.len() - 1 } else { b.low.len() - 1 }
 }
 
 function dequant_single(own d: Data, b: Bands): Data {
@@ -1092,7 +1092,7 @@ function dequant_single(own d: Data, b: Bands): Data {
       noise = noise.with(NOISE_ROW * e + k, exp2i(6 - d.noise_q[NOISE_ROW * e + k]));
     }
   }
-  return Data { ...d, env: env, noise: noise };
+  Data { ...d, env: env, noise: noise }
 }
 
 function dequant_coupled(left: Data, right: Data, b: Bands): (Data, Data) {
@@ -1125,7 +1125,7 @@ function dequant_coupled(left: Data, right: Data, b: Bands): (Data, Data) {
       rn = rn.with(NOISE_ROW * e + k, fac * t2);
     }
   }
-  return (Data { ...left, env: le, noise: ln }, Data { ...right, env: re, noise: rn });
+  (Data { ...left, env: le, noise: ln }, Data { ...right, env: re, noise: rn })
 }
 ```
 
@@ -1155,11 +1155,11 @@ pub function load(own e: Element, side: i32, pcm: [f32], at: i32, stride: i32): 
     x = x.with(288 + i, pcm[at + i * stride] * SCALE);
   }
   signals = signals.with(side, Signal { analysis: x, w: w, y: y, synth: synth, synth_at: synth_at, ypos: ypos, g_temp: g_temp, q_temp: q_temp });
-  return Ok(Element { ...e, signals: signals });
+  Ok(Element { ...e, signals: signals })
 }
 
 function new_signal_placeholder(): Signal {
-  return Signal { analysis: [], w: [], y: [], synth: [], synth_at: 0, ypos: 0, g_temp: [], q_temp: [] };
+  Signal { analysis: [], w: [], y: [], synth: [], synth_at: 0, ypos: 0, g_temp: [], q_temp: [] }
 }
 
 function analysis(x: [f32], own w: f32[], ypos: i32, k: Kernel): f32[] {
@@ -1185,7 +1185,7 @@ function analysis(x: [f32], own w: f32[], ypos: i32, k: Kernel): f32[] {
       w = w.with(at, re).with(at + 1, im);
     }
   }
-  return w;
+  w
 }
 
 // The low band `X_low`: 32 subbands of 40 slots, eight from the previous frame and 32 from this one.
@@ -1204,7 +1204,7 @@ function low_band(w: [f32], ypos: i32, kx: i32, kx_prev: i32): f32[] {
       x = x.with((k * 40 + i) * 2, w[from]).with((k * 40 + i) * 2 + 1, w[from + 1]);
     }
   }
-  return x;
+  x
 }
 
 function synthesis(own buffer: f32[], at: i32, xre: [f32], xim: [f32], k: Kernel, own pcm: f32[], base: i32, stride: i32, channel: i32): Result[(f32[], i32, f32[]), audio.AudioError] {
@@ -1237,7 +1237,7 @@ function synthesis(own buffer: f32[], at: i32, xre: [f32], xim: [f32], k: Kernel
       pcm = pcm.with(base + (64 * l + n) * stride + channel, value);
     }
   }
-  return Ok((buffer, at, pcm));
+  Ok((buffer, at, pcm))
 }
 ```
 
@@ -1297,7 +1297,7 @@ function inverse_filter(x: [f32], k0: i32): f32[] {
     }
     alpha = alpha.with(4 * k, a0r).with(4 * k + 1, a0i).with(4 * k + 2, a1r).with(4 * k + 3, a1i);
   }
-  return alpha;
+  alpha
 }
 
 function chirp(own d: Data, n_q: i32): Data {
@@ -1307,7 +1307,7 @@ function chirp(own d: Data, n_q: i32): Data {
     let value = if target < bw[i] { 0.75f32 * target + 0.25f32 * bw[i] } else { 0.90625f32 * target + 0.09375f32 * bw[i] };
     bw = bw.with(i, if value < 0.015625f32 { 0.0f32 } else { value });
   }
-  return Data { ...d, bw: bw };
+  Data { ...d, bw: bw }
 }
 
 // `X_high`: 64 subbands of 40 slots. Only the subbands from kx to kx + M and the slots of this frame are set.
@@ -1339,7 +1339,7 @@ function high_band(x: [f32], alpha: [f32], bw: [f32], b: Bands, kx: i32, start: 
       k += 1;
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -1353,7 +1353,7 @@ The noise table and the four sinusoid phases continue from one slot to the next,
 ```fern
 <<*>>=
 function table_for(b: Bands, res: i32): i32[] {
-  return if res == 1 { b.high } else { b.low };
+  if res == 1 { b.high } else { b.low }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -1408,7 +1408,7 @@ function mapping(own d: Data, b: Bands, kx: i32): Result[(Data, Adjust), audio.A
     s_index = s_index.with(j, s_index[ROW * grid.envelopes + j]);
   }
   let adjust = Adjust { e_orig: e_orig, q_mapped: q_mapped, s_mapped: s_mapped, e_curr: [], gain: [], q_m: [], s_m: [] };
-  return Ok((Data { ...d, s_index: s_index }, adjust));
+  Ok((Data { ...d, s_index: s_index }, adjust))
 }
 
 function energy(x: [f32], k: i32, from: i32, to: i32): f32 {
@@ -1419,7 +1419,7 @@ function energy(x: [f32], k: i32, from: i32, to: i32): f32 {
     sum0 += x[a] * x[a];
     sum1 += x[a + 1] * x[a + 1];
   }
-  return sum0 + sum1;
+  sum0 + sum1
 }
 
 function estimate(x: [f32], grid: Grid, b: Bands, kx: i32, m: i32, interpolate: bool): f32[] {
@@ -1446,7 +1446,7 @@ function estimate(x: [f32], grid: Grid, b: Bands, kx: i32, m: i32, interpolate: 
       }
     }
   }
-  return e_curr;
+  e_curr
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -1506,21 +1506,21 @@ function gains(own a: Adjust, d: Data, b: Bands, kx: i32, limiter_gains: i32): A
       }
     }
   }
-  return Adjust { ...a, gain: gain, q_m: q_m, s_m: s_m };
+  Adjust { ...a, gain: gain, q_m: q_m, s_m: s_m }
 }
 
 function copy_row(own to: f32[], to_row: i32, from: [f32], from_row: i32, count: i32): f32[] {
   for m in 0..count {
     to = to.with(ROW * to_row + m, from[ROW * from_row + m]);
   }
-  return to;
+  to
 }
 
 function shift_rows(own values: f32[], to_row: i32, from_row: i32): f32[] {
   for m in 0..ROW {
     values = values.with(ROW * to_row + m, values[ROW * from_row + m]);
   }
-  return values;
+  values
 }
 
 // Smooth the gains in time, then write the adjusted high band and the noise or sinusoids to `Y`.
@@ -1600,7 +1600,7 @@ function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i
     }
   }
   let signal = Signal { analysis: x_kept, w: w, y: y, synth: synth, synth_at: synth_at, ypos: ypos, g_temp: g_temp, q_temp: q_temp };
-  return (signal, Data { ...d, index_noise: index_noise, index_sine: index_sine });
+  (signal, Data { ...d, index_noise: index_noise, index_sine: index_sine })
 }
 
 // The subbands of the 32 output slots, split into real and imaginary parts.
@@ -1637,7 +1637,7 @@ function subbands(y: [f32], ypos: i32, x: [f32], d: Data, kx_prev: i32, m_prev: 
       }
     }
   }
-  return (xre, xim);
+  (xre, xim)
 }
 ```
 
@@ -1690,11 +1690,11 @@ function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32
   }
   let (next_buffer, next_at, next_pcm) = synthesis(buffer, at, xre, xim, k, pcm, base, stride, outputs[side])?;
   signals = signals.with(side, Signal { analysis: x2, w: w2, y: y2, synth: next_buffer, synth_at: next_at, ypos: ypos2, g_temp: g2, q_temp: q2 });
-  return Ok((Element { ...e, signals: signals, data: data.with(side, d) }, next_pcm));
+  Ok((Element { ...e, signals: signals, data: data.with(side, d) }, next_pcm))
 }
 
 function fits(outputs: i32, channels: i32, length: i32, base: i32, stride: i32): bool {
-  return outputs == channels && base >= 0 && stride >= 1 && base + 2048 * stride <= length;
+  outputs == channels && base >= 0 && stride >= 1 && base + 2048 * stride <= length
 }
 
 function dequantize(own e: Element): Element {
@@ -1708,7 +1708,7 @@ function dequantize(own e: Element): Element {
   for d in data {
     out = out.append(dequant_single(d, e.bands));
   }
-  return Element { ...e, data: out, ready: false };
+  Element { ...e, data: out, ready: false }
 }
 
 // Write 2048 samples of each channel of the element, at `base + n * stride + outputs[side]`.
@@ -1732,6 +1732,6 @@ pub function apply(own e: Element, k: Kernel, own pcm: f32[], base: i32, stride:
     e = next;
     pcm = out;
   }
-  return Ok((e, pcm));
+  Ok((e, pcm))
 }
 ```

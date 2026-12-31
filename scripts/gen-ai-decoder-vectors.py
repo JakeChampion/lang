@@ -46,9 +46,9 @@ def randomized(model):
 def emit(prefix, note, model, text):
     """The Fern functions of one model. Each name starts with `prefix`."""
     state = {k: v.contiguous() for k, v in model.state_dict().items() if k != "lm_head.weight"}
-    print(f"// The config.json file of {note}.\npub function {prefix}config(): string {{\n  return \"" + text.replace("\\", "\\\\").replace('"', '\\"') + "\";\n}\n")
-    print(f"// The safetensors file of {note}, in hexadecimal.\npub function {prefix}weights(): string {{\n  return \"" + save(state).hex() + "\";\n}\n")
-    print(f"pub function {prefix}cases(): Case[] {{\n  return [")
+    print(f"// The config.json file of {note}.\npub function {prefix}config(): string {{\n  \"" + text.replace("\\", "\\\\").replace('"', '\\"') + "\"\n}\n")
+    print(f"// The safetensors file of {note}, in hexadecimal.\npub function {prefix}weights(): string {{\n  \"" + save(state).hex() + "\"\n}\n")
+    print(f"pub function {prefix}cases(): Case[] {{\n  [")
     for tokens in TOKENS:
         # The library gives its last hidden state after the last norm, so
         # hooks take the rows after each block.
@@ -61,7 +61,7 @@ def emit(prefix, note, model, text):
             hook.remove()
         hidden = ", ".join(floats(h[0].flatten().tolist()) for h in rows)
         print(f"    Case {{ tokens: {tokens}, hidden: [{hidden}], logits: {floats(out.logits[0].flatten().tolist())} }},")
-    print("  ];\n}\n")
+    print("  ]\n}\n")
     # The token with the largest score at each step. For equal scores,
     # torch.argmax and the Fern loop can give different tokens, so the
     # script refuses a step where the two largest scores are near.
@@ -72,7 +72,7 @@ def emit(prefix, note, model, text):
             top = torch.topk(row, 2).values
             assert float(top[0] - top[1]) > 1e-3, "two scores are too near for a stable fixture"
             tokens.append(int(torch.argmax(row)))
-    print(f"pub function {prefix}greedy(): Greedy {{\n  return Greedy {{ prompt: {PROMPT}, tokens: {tokens[len(PROMPT):]} }};\n}}\n")
+    print(f"pub function {prefix}greedy(): Greedy {{\n  Greedy {{ prompt: {PROMPT}, tokens: {tokens[len(PROMPT):]} }}\n}}\n")
 
 
 def main():

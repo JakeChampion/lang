@@ -77,20 +77,20 @@ pub struct App {
 }
 
 function no_press(): Press {
-  return Press { active: false, x: 0.0, y: 0.0, at: 0, moved: false, fired: false, on_dial: false, scroll0: 0, slider: -1 };
+  Press { active: false, x: 0.0, y: 0.0, at: 0, moved: false, fired: false, on_dial: false, scroll0: 0, slider: -1 }
 }
 
 // The state after event `e`: the app handles it, then runs its timers and
 // draws the screen when the view changed.
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, started_at: 0, anteriority: 0, total: 0, values: stopwatch.load_settings(""), page: screen.MAIN, menu: false, chrome_until: 0, press: no_press(), scroll: 0, dx: 0, dy: 0, burn_at: 0, offset: 0, offset_minute: -1, beep_period: 0, beep_mark: 0, tone: 0 as usize, tone_rate: 0, tone_usage: 0, shown: false, screen_on: false, drawn: "" };
+  App { dev: dev, window: 0 as usize, dir: dir, started_at: 0, anteriority: 0, total: 0, values: stopwatch.load_settings(""), page: screen.MAIN, menu: false, chrome_until: 0, press: no_press(), scroll: 0, dx: 0, dy: 0, burn_at: 0, offset: 0, offset_minute: -1, beep_period: 0, beep_mark: 0, tone: 0 as usize, tone_rate: 0, tone_usage: 0, shown: false, screen_on: false, drawn: "" }
 }
 
 pub function step(own s: App, e: android.Event): App {
   let t = sync_offset(event(s, e));
   let now = t.dev.mono_ms();
-  return draw(update(t, now));
+  draw(update(t, now))
 }
 
 function event(own s: App, e: android.Event): App {
@@ -150,14 +150,14 @@ function started(own s: App): App {
   s.dev.immersive(true);
   let t = App { ...s, started_at: stopwatch.stored(state, "started_at", 0), anteriority: stopwatch.stored(state, "anteriority", 0), total: stopwatch.stored(state, "total", 0), values: stopwatch.load_settings(s.dev.read(s.dir + "/settings")), offset_minute: -1, shown: true, drawn: "" };
   let now = t.dev.mono_ms();
-  return show_chrome(main_settings(t), now);
+  show_chrome(main_settings(t), now)
 }
 
 // The window does not show: no timers, no beeps and no screen lock.
 function stopped(own s: App): App {
   close(s);
   s.dev.keep_screen_on(false);
-  return App { ...s, shown: false, screen_on: false, menu: false, press: no_press(), tone: 0 as usize, tone_rate: 0, tone_usage: 0 };
+  App { ...s, shown: false, screen_on: false, menu: false, press: no_press(), tone: 0 as usize, tone_rate: 0, tone_usage: 0 }
 }
 
 // Closes the stream of the beeps. Call it when the app ends.
@@ -176,14 +176,14 @@ function main_settings(own s: App): App {
     t = pause(t);
   }
   t.dev.volume_stream(beep_stream(t));
-  return placed(mark_beeps(t));
+  placed(mark_beeps(t))
 }
 
 function beep_usage(s: App): i32 {
   if stopwatch.on(s.values, "beep_override_silent") {
     return audio.USAGE_ALARM;
   }
-  return audio.USAGE_NOTIFICATION;
+  audio.USAGE_NOTIFICATION
 }
 
 // The AudioManager stream of the beeps: 4 alarm or 5 notification.
@@ -191,15 +191,15 @@ function beep_stream(s: App): i32 {
   if beep_usage(s) == audio.USAGE_ALARM {
     return 4;
   }
-  return 5;
+  5
 }
 
 function elapsed(s: App): i64 {
-  return stopwatch.elapsed_ms(s.started_at, s.anteriority, s.dev.wall_ms());
+  stopwatch.elapsed_ms(s.started_at, s.anteriority, s.dev.wall_ms())
 }
 
 function local_ms(s: App): i64 {
-  return s.dev.wall_ms() + s.offset as i64;
+  s.dev.wall_ms() + s.offset as i64
 }
 
 // The offset of the local time again, once a minute: a change of the time
@@ -210,18 +210,18 @@ function sync_offset(own s: App): App {
   if minute == s.offset_minute {
     return s;
   }
-  return App { ...s, offset: s.dev.utc_offset_ms(now), offset_minute: minute };
+  App { ...s, offset: s.dev.utc_offset_ms(now), offset_minute: minute }
 }
 
 function clock_text(s: App): string {
-  return stopwatch.clock_text(local_ms(s));
+  stopwatch.clock_text(local_ms(s))
 }
 
 function pause(own s: App): App {
   let t = App { ...s, anteriority: stopwatch.pause(s.started_at, s.anteriority, s.dev.wall_ms()), started_at: 0 };
   save_state(t);
   log.info("stopwatch: paused at " + t.anteriority.to_string() + " ms");
-  return t;
+  t
 }
 
 function toggle(own s: App): App {
@@ -231,14 +231,14 @@ function toggle(own s: App): App {
   let t = App { ...s, started_at: stopwatch.start(s.started_at, s.dev.wall_ms()) };
   save_state(t);
   log.info("stopwatch: started at " + t.anteriority.to_string() + " ms");
-  return mark_beeps(t);
+  mark_beeps(t)
 }
 
 function reset(own s: App): App {
   log.info("stopwatch: reset at " + elapsed(s).to_string() + " ms");
   let t = App { ...s, total: s.total + elapsed(s), started_at: 0, anteriority: 0 };
   save_state(t);
-  return mark_beeps(t);
+  mark_beeps(t)
 }
 
 // The beeper counts the periods from the current time on the stopwatch.
@@ -248,7 +248,7 @@ function mark_beeps(own s: App): App {
   if period > 0 {
     mark = elapsed(s) / period;
   }
-  return App { ...s, beep_period: period, beep_mark: mark };
+  App { ...s, beep_period: period, beep_mark: mark }
 }
 
 function beep(own s: App): App {
@@ -265,18 +265,18 @@ function beep(own s: App): App {
   if tone != 0 as usize {
     s.dev.play_tone(tone, rate);
   }
-  return App { ...s, tone: tone, tone_rate: rate, tone_usage: usage };
+  App { ...s, tone: tone, tone_rate: rate, tone_usage: usage }
 }
 
 function show_chrome(own s: App, now: i64): App {
-  return App { ...s, chrome_until: now + stopwatch.BUTTONS_HIDE_DELAY_MS as i64 };
+  App { ...s, chrome_until: now + stopwatch.BUTTONS_HIDE_DELAY_MS as i64 }
 }
 
 function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  return s.dev.size(s.window);
+  s.dev.size(s.window)
 }
 
 // Moves the content to a new burn-in offset, or to the middle when the
@@ -297,7 +297,7 @@ function placed(own s: App): App {
   }
   let dx = stopwatch.burn_in_offset(w, cw, rx, amount, s.dev.random());
   let dy = stopwatch.burn_in_offset(h, ch, ry, amount, s.dev.random());
-  return App { ...s, dx: dx, dy: dy, burn_at: next };
+  App { ...s, dx: dx, dy: dy, burn_at: next }
 }
 
 // The timers: the long press, the beeps, the burn-in move and the screen
@@ -326,7 +326,7 @@ function update(own s: App, now: i64): App {
     t.dev.keep_screen_on(on);
     t = App { ...t, screen_on: on };
   }
-  return t;
+  t
 }
 
 // The milliseconds until the next step: the next change of the text, beep,
@@ -368,7 +368,7 @@ pub function timeout(s: App, now: i64): i32 {
   if wait > 3600000 {
     return 3600000;
   }
-  return wait as i32;
+  wait as i32
 }
 
 // The sooner of a wait `a`, or none when it is -1, and a wait `b`, or none
@@ -380,7 +380,7 @@ function sooner(a: i64, b: i64): i64 {
   if a < 0 || b < a {
     return b;
   }
-  return a;
+  a
 }
 
 function key(own s: App, code: i32, action: i32): App {
@@ -394,19 +394,19 @@ function key(own s: App, code: i32, action: i32): App {
     return to_main(s);
   }
   s.dev.finish();
-  return s;
+  s
 }
 
 function to_main(own s: App): App {
   log.info("stopwatch: page main");
-  return show_chrome(main_settings(App { ...s, page: screen.MAIN, scroll: 0, menu: false }), s.dev.mono_ms());
+  show_chrome(main_settings(App { ...s, page: screen.MAIN, scroll: 0, menu: false }), s.dev.mono_ms())
 }
 
 function in_circle(r: screen.Rect, x: f32, y: f32): bool {
   let dx = x - (r.x + r.w / 2) as f32;
   let dy = y - (r.y + r.h / 2) as f32;
   let rad = (r.w / 2) as f32;
-  return dx * dx + dy * dy < rad * rad;
+  dx * dx + dy * dy < rad * rad
 }
 
 function max_scroll(s: App, w: i32, h: i32): i32 {
@@ -416,7 +416,7 @@ function max_scroll(s: App, w: i32, h: i32): i32 {
   if s.page == screen.ABOUT {
     return ui.about_max_scroll(w, h, stopwatch.about_text(s.total));
   }
-  return 0;
+  0
 }
 
 function touch(own s: App, action: i32, x: f32, y: f32): App {
@@ -447,7 +447,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     }
     return tap(t, w, h, x, y, p.on_dial, now);
   }
-  return App { ...s, press: no_press() };
+  App { ...s, press: no_press() }
 }
 
 function down(own s: App, w: i32, h: i32, x: f32, y: f32, now: i64): App {
@@ -466,7 +466,7 @@ function down(own s: App, w: i32, h: i32, x: f32, y: f32, now: i64): App {
       }
     }
   }
-  return App { ...s, press: p };
+  App { ...s, press: p }
 }
 
 function with_value(values: i32[], k: i32, v: i32): i32[] {
@@ -478,7 +478,7 @@ function with_value(values: i32[], k: i32, v: i32): i32[] {
       out = out.append(values[i]);
     }
   }
-  return out;
+  out
 }
 
 function moved(own s: App, w: i32, h: i32, x: f32, y: f32): App {
@@ -506,7 +506,7 @@ function moved(own s: App, w: i32, h: i32, x: f32, y: f32): App {
     }
     return App { ...s, press: p, scroll: top };
   }
-  return App { ...s, press: p };
+  App { ...s, press: p }
 }
 
 // A tap at x and y: the action of the node of the screen that it is on.
@@ -522,7 +522,7 @@ function tap(own s: App, w: i32, h: i32, x: f32, y: f32, on_dial: bool, now: i64
   if on_dial {
     return toggle(App { ...s, menu: false });
   }
-  return show_chrome(App { ...s, menu: false }, now);
+  show_chrome(App { ...s, menu: false }, now)
 }
 
 // The app after the action `name` of a node, with its number `arg`.
@@ -556,7 +556,7 @@ function acted(own s: App, name: string, arg: i32, now: i64): App {
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, chrome: s.dev.mono_ms() < s.chrome_until, menu: s.menu, clock: clock_text(s), elapsed: elapsed(s), running: stopwatch.is_running(s.started_at), values: s.values, dx: s.dx, dy: s.dy, scroll: s.scroll, about: stopwatch.about_text(s.total) };
+  ui.View { page: s.page, chrome: s.dev.mono_ms() < s.chrome_until, menu: s.menu, clock: clock_text(s), elapsed: elapsed(s), running: stopwatch.is_running(s.started_at), values: s.values, dx: s.dx, dy: s.dy, scroll: s.scroll, about: stopwatch.about_text(s.total) }
 }
 
 // The text of a view, so that the screen draws again only when it changes.
@@ -565,7 +565,7 @@ function view_key(v: ui.View): string {
   for x in v.values {
     key = key + "," + x.to_string();
   }
-  return key;
+  key
 }
 
 function draw(own s: App): App {
@@ -583,5 +583,5 @@ function draw(own s: App): App {
   }
   ui.render(f, v);
   s.dev.post(f);
-  return App { ...s, drawn: key };
+  App { ...s, drawn: key }
 }

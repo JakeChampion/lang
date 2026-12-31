@@ -33,7 +33,7 @@ function local_slots(a: ssaprepare.Allocation): i32 {
   while slots > 0 && slots <= a.arg_homes.len() && a.arg_homes[slots - 1] != 0 {
     slots -= 1;
   }
-  return slots;
+  slots
 }
 
 pub function consistent(row: ssaprepare.Emitted): () {
@@ -64,7 +64,7 @@ function emit(g: ircore.Gated, r: irtables.LowerResult, arm: bool, retain: bool)
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, sw, retain);
   }
-  return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain);
+  asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain)
 }
 
 function checked(g: ircore.Gated, r: irtables.LowerResult, arm: bool): ssaprepare.Output {
@@ -76,11 +76,11 @@ function checked(g: ircore.Gated, r: irtables.LowerResult, arm: bool): ssaprepar
   require(!on.text.contains(".ssa_epilogue"), 117);
   let framed = on.bodies[0].allocation.framed;
   require(arm || framed == on.text.contains("movq %rsp, %rbp"), 118);
-  return on;
+  on
 }
 
 function frame_matches(text: string, bytes: i32): bool {
-  return text.contains("    subq $" + util.i32_to_string(bytes) + ", %rsp\n");
+  text.contains("    subq $" + util.i32_to_string(bytes) + ", %rsp\n")
 }
 
 function spill_frame(out: ssaprepare.Output, arm: bool): () {
@@ -139,7 +139,7 @@ function uniqueness_body(g: ircore.Gated, fused: bool, inverted: bool, aligned: 
   } else {
     ops = ops.append(ir.op_return());
   }
-  return irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops };
+  irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops }
 }
 
 function uniqueness(g: ircore.Gated, arm: bool, fused: bool, inverted: bool, aligned: bool): ssaprepare.Output {
@@ -149,7 +149,7 @@ function uniqueness(g: ircore.Gated, arm: bool, fused: bool, inverted: bool, ali
   inlineproof.run(out.bodies[0], true);
   callerproof.run(out.bodies[0], aligned);
   unitproof.run(out, aligned);
-  return out;
+  out
 }
 
 function selected_uniqueness(arm: bool): () {

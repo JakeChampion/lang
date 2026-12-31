@@ -13,13 +13,13 @@ function test_frames_come_in_full(): test.TestOutcome {
   let (rest1, first, bad1) = tcp.frames(both[0:4]);
   let (rest2, all, bad2) = tcp.frames(rest1.concat(both[4:both.len()]));
   let got = first.len().to_string() + " " + all.len().to_string() + " " + all[0].len().to_string() + " " + all[1][0].to_string() + " " + rest2.len().to_string() + " " + bad1.to_string() + bad2.to_string();
-  return test.assert_eq(got, "0 2 3 9 0 falsefalse");
+  test.assert_eq(got, "0 2 3 9 0 falsefalse")
 }
 
 function test_a_bad_length_is_refused(): test.TestOutcome {
   let (_, _, empty) = tcp.frames([0u8, 0u8]);
   let (_, _, long) = tcp.frames([255u8, 255u8, 1u8]);
-  return test.assert_eq(empty.to_string() + " " + long.to_string(), "true true");
+  test.assert_eq(empty.to_string() + " " + long.to_string(), "true true")
 }
 
 // The key exchange, the control frames and the proofs go over the stream,
@@ -29,7 +29,7 @@ function test_the_stream_carries_control(): test.TestOutcome {
   for kind in [lan.BEACON, lan.HANDSHAKE, lan.CONTROL, lan.VOICE, lan.IDENTITY] {
     out = out + lan.carries(lan.encode(kind, 5i64, [])).to_string() + " ";
   }
-  return test.assert_eq(out, "false true true false true ");
+  test.assert_eq(out, "false true true false true ")
 }
 
 // The owner that accepts the connection, in a second at most.
@@ -40,7 +40,7 @@ function accepted(listener: Socket): Option[tcp.Stream] {
     }
     clock.sleep_millis(5i64);
   }
-  return None;
+  None
 }
 
 // The client dials the owner, each side sends a frame, and each side reads
@@ -92,7 +92,7 @@ function test_a_connection_on_loopback(): test.TestOutcome {
   if !sent || final.len() != 2 || final[0] != [11u8] || final[1] != [12u8, 13u8] {
     return test.fail("complete frames before close");
   }
-  return test.assert_eq(heard_owner.to_string() + " " + heard_client.to_string() + " " + lost.to_string(), "1 1 true");
+  test.assert_eq(heard_owner.to_string() + " " + heard_client.to_string() + " " + lost.to_string(), "1 1 true")
 }
 
 function main(): i32 {
@@ -101,5 +101,5 @@ function main(): i32 {
   r = r.it("a bad length is refused", test_a_bad_length_is_refused);
   r = r.it("the stream carries the control frames", test_the_stream_carries_control);
   r = r.it("a connection on loopback", test_a_connection_on_loopback);
-  return r.finish();
+  r.finish()
 }

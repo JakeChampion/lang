@@ -58,15 +58,15 @@ pub function section(hit: Hit, cards: api.Card[]): i32 {
   if category(cards[hit.card].kind) == 4 {
     return 2;
   }
-  return if hit.track >= 0 { 1 } else { 0 };
+  if hit.track >= 0 { 1 } else { 0 }
 }
 
 pub function sorted(hits: Hit[], cards: api.Card[], by_title: bool): Hit[] {
-  return order(hits, cards, by_title, false);
+  order(hits, cards, by_title, false)
 }
 
 pub function order(hits: Hit[], cards: api.Card[], by_title: bool, grouped: bool): Hit[] {
-  return cmp.sort_by(hits, (a: Hit, b: Hit): i32 => {
+  cmp.sort_by(hits, (a: Hit, b: Hit): i32 => {
     if grouped {
       let group = section(a, cards) - section(b, cards);
       if group != 0 {
@@ -84,8 +84,8 @@ pub function order(hits: Hit[], cards: api.Card[], by_title: bool, grouped: bool
     if a.card == b.card {
       return a.track - b.track;
     }
-    return a.card - b.card;
-  });
+    a.card - b.card
+  })
 }
 
 function matches(terms: string[], card: string, track: string): bool {
@@ -94,7 +94,7 @@ function matches(terms: string[], card: string, track: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function track_matches(terms: string[], card: string, track: string): bool {
@@ -103,7 +103,7 @@ function track_matches(terms: string[], card: string, track: string): bool {
       return matches(terms, card, track);
     }
   }
-  return false;
+  false
 }
 
 pub function excerpt(query: string, visible: string, metadata: string): string {
@@ -118,7 +118,7 @@ pub function excerpt(query: string, visible: string, metadata: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 pub function highlight(query: string, visible: string, metadata: string): string {
@@ -131,15 +131,15 @@ pub function highlight(query: string, visible: string, metadata: string): string
       return term;
     }
   }
-  return "";
+  ""
 }
 
 pub function find(cards: api.Card[], query: string, filter: i32): Hit[] {
-  return find_in(cards, query, filter, ALL);
+  find_in(cards, query, filter, ALL)
 }
 
 pub function find_in(cards: api.Card[], query: string, filter: i32, scope: i32): Hit[] {
-  return find_slice(cards, query, filter, scope, 0, cards.len());
+  find_slice(cards, query, filter, scope, 0, cards.len())
 }
 
 pub function find_slice(cards: api.Card[], query: string, filter: i32, scope: i32, first: i32, last: i32): Hit[] {
@@ -170,5 +170,5 @@ pub function find_slice(cards: api.Card[], query: string, filter: i32, scope: i3
       }
     }
   }
-  return titles.concat(tracks);
+  titles.concat(tracks)
 }

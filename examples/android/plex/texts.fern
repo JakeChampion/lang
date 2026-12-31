@@ -7,18 +7,18 @@ import "std/kv";
 
 // The languages that the app has texts for, the first one the default.
 pub function languages(): string[] {
-  return ["en", "de", "fr", "es"];
+  ["en", "de", "fr", "es"]
 }
 
 // The texts for the first of `wanted` that the app has, or English.
 pub function for_languages(wanted: string[]): i18n.Strings {
   let lang = i18n.lookup(languages(), wanted, "en");
-  return i18n.strings(lang, store(lang), kv.empty("en.kv"));
+  i18n.strings(lang, store(lang), kv.empty("en.kv"))
 }
 
 // Each text as a pair of the key and its German, French and Spanish texts.
 function table(): string[][] {
-  return [
+  [
     ["Home", "Start", "Accueil", "Inicio"],
     ["Libraries", "Mediatheken", "Bibliotheques", "Bibliotecas"],
     ["Search", "Suche", "Recherche", "Buscar"],
@@ -128,7 +128,7 @@ function table(): string[][] {
     ["Android refused the download", "Android hat den Download abgelehnt", "Android a refusé le téléchargement", "Android rechazó la descarga"],
     ["The download failed", "Der Download ist fehlgeschlagen", "Le téléchargement a échoué", "La descarga ha fallado"],
     ["Offline: the downloads play with no server", "Offline: die Downloads spielen ohne Server", "Hors ligne : les téléchargements se lisent sans serveur", "Sin conexión: las descargas se reproducen sin servidor"],
-  ];
+  ]
 }
 
 // The texts of `lang`, or none for English.
@@ -148,5 +148,5 @@ function store(lang: string): kv.Store {
   for row in table() {
     out = out.set(row[0], row[col]);
   }
-  return out;
+  out
 }

@@ -3,11 +3,11 @@ import "std/i32";
 import "std/string";
 
 function FIXED_RATE(): i32 {
-  return 0;
+  0
 }
 
 function FIXED_DELAY(): i32 {
-  return 1;
+  1
 }
 
 struct Task { name: string, interval: i32, duration: i32, policy: i32 }
@@ -35,11 +35,11 @@ function schedule(t: Task, start: i32, n: i32): Run[] {
       due = ended + t.interval;
     }
   }
-  return runs;
+  runs
 }
 
 function drift_of(r: Run): i32 {
-  return r.started - r.due;
+  r.started - r.due
 }
 
 function total_drift(runs: Run[]): i32 {
@@ -47,7 +47,7 @@ function total_drift(runs: Run[]): i32 {
   for i in 0..runs.len() {
     d += drift_of(runs[i]);
   }
-  return d;
+  d
 }
 
 function max_drift(runs: Run[]): i32 {
@@ -57,7 +57,7 @@ function max_drift(runs: Run[]): i32 {
       m = drift_of(runs[i]);
     }
   }
-  return m;
+  m
 }
 
 function run_all(tasks: Task[], start: i32, n: i32): Run[] {
@@ -86,16 +86,16 @@ function run_all(tasks: Task[], start: i32, n: i32): Run[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 function tasks(): Task[] {
-  return [
+  [
     Task { name: "beat", interval: 10, duration: 0, policy: FIXED_RATE() },
     Task { name: "slow", interval: 10, duration: 3, policy: FIXED_RATE() },
     Task { name: "drifty", interval: 10, duration: 3, policy: FIXED_DELAY() },
     Task { name: "overrun", interval: 5, duration: 8, policy: FIXED_RATE() },
-  ];
+  ]
 }
 
 function find_task(name: string): Task {
@@ -105,7 +105,7 @@ function find_task(name: string): Task {
       return ts[i];
     }
   }
-  return ts[0];
+  ts[0]
 }
 
 function test_fixed_rate_due_times_never_drift(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_fixed_rate_due_times_never_drift(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_fixed_delay_adds_the_duration_to_every_period(): test.TestOutcome {
@@ -155,7 +155,7 @@ function test_fixed_delay_adds_the_duration_to_every_period(): test.TestOutcome 
         + ", which is only right at duration 0");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_drift_is_bounded_under_rate_and_grows_under_delay(): test.TestOutcome {
@@ -187,7 +187,7 @@ function test_drift_is_bounded_under_rate_and_grows_under_delay(): test.TestOutc
     return test.fail("100 fixed-delay runs spanned " + span_delay.to_string()
       + ", not more than fixed rate's " + span_rate.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_overrunning_task_falls_behind_without_overlapping(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_an_overrunning_task_falls_behind_without_overlapping(): test.TestO
         + (t.duration - t.interval).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_drift_is_never_negative(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_drift_is_never_negative(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_merged_timeline_is_ordered_and_deterministic(): test.TestOutcome {
@@ -273,7 +273,7 @@ function test_the_merged_timeline_is_ordered_and_deterministic(): test.TestOutco
         + " times, not 6");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_zero_interval_is_back_to_back_not_a_hang(): test.TestOutcome {
@@ -300,7 +300,7 @@ function test_a_zero_interval_is_back_to_back_not_a_hang(): test.TestOutcome {
         + instant[k].due.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function pad(s: string, w: i32): string {
@@ -308,7 +308,7 @@ function pad(s: string, w: i32): string {
   for i in s.len()..w {
     out += " ";
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -343,5 +343,5 @@ function main(): i32 {
   t = t.it("drift is never negative", test_drift_is_never_negative);
   t = t.it("the merged timeline is ordered and deterministic", test_the_merged_timeline_is_ordered_and_deterministic);
   t = t.it("a zero interval is back to back not a hang", test_a_zero_interval_is_back_to_back_not_a_hang);
-  return t.finish();
+  t.finish()
 }

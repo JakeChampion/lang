@@ -243,7 +243,7 @@ function declared_past(h: HeaderMap, cap: i32): bool {
     },
     None => {}
   }
-  return false;
+  false
 }
 
 // The handler's request body: a lazy stream over the host's input-stream, faulted as std/serve faults a socket body.
@@ -255,7 +255,7 @@ function incoming_body(input: i32, cap: i32): ByteStream {
   let fault = cell_new(no_fault);
   let room = cell_new(cap);
   let ended = cell_new(false);
-  return stream.from_source(BodySource { next: (): Option[u8[]] => next_chunk(input, room, ended, fault), fault: fault, send: (bytes: u8[]): i32 => 0 - 1 });
+  stream.from_source(BodySource { next: (): Option[u8[]] => next_chunk(input, room, ended, fault), fault: fault, send: (bytes: u8[]): i32 => 0 - 1 })
 }
 
 function next_chunk(input: i32, room: Cell[i32], ended: Cell[bool], fault: Cell[Option[StreamFault]]): Option[u8[]] {
@@ -281,7 +281,7 @@ function next_chunk(input: i32, room: Cell[i32], ended: Cell[bool], fault: Cell[
       }
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -350,7 +350,7 @@ function drain(body: i32, cap: Option[i32]): (u8[], Ended) {
     Err(e) => {}
   }
   trailers_drop(body_finish(body));
-  return (data, how);
+  (data, how)
 }
 
 function read_stream(stream: i32, cap: Option[i32]): (u8[], Ended) {
@@ -397,7 +397,7 @@ function headers_of(fields: i32): HeaderMap {
     values = values.append(value);
   }
   fields_drop(fields);
-  return HeaderMap { names: names, values: values };
+  HeaderMap { names: names, values: values }
 }
 
 function send(response_out: i32, resp: HttpResponse): () {
@@ -438,7 +438,7 @@ function fields_of(h: HeaderMap): i32 {
     }
     i += 1;
   }
-  return fields;
+  fields
 }
 
 function write_body(body: i32, bytes: u8[]): () {
@@ -498,7 +498,7 @@ function write_payload(stream: i32, resp: HttpResponse): HeaderMap {
       write_all(stream, resp.body_bytes());
     }
   }
-  return resp.trailers;
+  resp.trailers
 }
 
 function finish_body(body: i32, trailers: HeaderMap): () {
@@ -537,7 +537,7 @@ function write_all(stream: i32, body: u8[]): bool {
     }
   }
   buf_free(chunk);
-  return ok;
+  ok
 }
 
 // The outgoing side: host request imports.
@@ -681,7 +681,7 @@ pub function error_code(n: i32): ErrorCode {
   if n >= 0 && n < all.len() {
     return all[n];
   }
-  return ErrorCode.Unknown(n);
+  ErrorCode.Unknown(n)
 }
 
 pub function (c: ErrorCode) name(): string {
@@ -882,7 +882,7 @@ pub function (e: OutgoingError) message(): string {
 }
 
 pub function (e: OutgoingError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -923,7 +923,7 @@ pub function outgoing(o: http.Outgoing, limits: Limits): Result[HttpResponse, Ou
   }
   write_body(body, o.body);
   let resp = await_response(fut)?;
-  return read_response(resp, limits.body_cap);
+  read_response(resp, limits.body_cap)
 }
 ```
 
@@ -958,7 +958,7 @@ function build_request(o: http.Outgoing): Result[i32, OutgoingError] {
   request_set_scheme(req, 1, scheme, "");
   request_set_authority(req, 1, o.authority);
   request_set_path(req, 1, o.target);
-  return Ok(req);
+  Ok(req)
 }
 
 function method_index(method: string): i32 {
@@ -970,7 +970,7 @@ function method_index(method: string): i32 {
     }
     i += 1;
   }
-  return 9;
+  9
 }
 
 function options_of(limits: Limits): i32 {
@@ -978,7 +978,7 @@ function options_of(limits: Limits): i32 {
   options_set_connect_timeout(opts, 1, limits.connect.as_nanos());
   options_set_first_byte_timeout(opts, 1, limits.inactivity.as_nanos());
   options_set_between_bytes_timeout(opts, 1, limits.inactivity.as_nanos());
-  return opts;
+  opts
 }
 
 function await_response(fut: i32): Result[i32, OutgoingError] {
@@ -993,7 +993,7 @@ function await_response(fut: i32): Result[i32, OutgoingError] {
   if (got.w4 & 255) != 0 {
     return Err(Code(error_code(got.w6 & 255)));
   }
-  return Ok(got.w6);
+  Ok(got.w6)
 }
 
 function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError] {
@@ -1010,10 +1010,10 @@ function read_response(resp: i32, cap: i32): Result[HttpResponse, OutgoingError]
     Err(e) => {}
   }
   response_drop(resp);
-  return match how {
+  match how {
     PastCap => Err(BodyPastCap),
     Failed => Err(CutShort),
     Whole => Ok(HttpResponse { status: status, headers: headers, body: BodyBytes(data), trailers: HeaderMap { names: [], values: [] }, background: None }),
-  };
+  }
 }
 ```

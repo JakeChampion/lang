@@ -36,17 +36,17 @@ struct Floors { reader: bits.Reader, active: i32[], output: f32[], curve: f32[],
 pub struct Run { work: dsp.Work, spectra: f32[], floors: f32[], curve: f32[], lists: Lists, exponent: i32 }
 
 pub function lists(): Lists {
-  return Lists { active: [], selected: [], points: floor1.data(), coefficients: [], residue: residue.lists() };
+  Lists { active: [], selected: [], points: floor1.data(), coefficients: [], residue: residue.lists() }
 }
 
 function put(own values: i32[], at: i32, value: i32): i32[] {
-  return if at < values.len() { values.with(at, value) } else { values.append(value) };
+  if at < values.len() { values.with(at, value) } else { values.append(value) }
 }
 
 // Handle both floor types and legal early endings before returning one curve.
 // fern-lint: allow cyclomatic-complexity
 function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [codebook.Book], exponent: i32, own curve: f32[], own points: floor1.Data, own coefficients: f32[]): Result[Curve, pcm.AudioError] {
-  return match value {
+  match value {
     setup.Zero(config) => match floor0.read(input, reader, config, books, coefficients) {
       Ok((next, data)) => {
         let values = floor0.synth(data, config, exponent, curve)?;
@@ -64,7 +64,7 @@ function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [cod
       Err(pcm.Truncated) => Ok(Curve { reader: bits.Reader { at: input.len(), bit: 0 }, used: false, values: curve, points: floor1.data(), coefficients: coefficients }),
       Err(error) => Err(error),
     },
-  };
+  }
 }
 
 function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: setup.Mapping, channels: i32, exponent: i32, stride: i32, own output: f32[], own curve: f32[], own active: i32[], own points: floor1.Data, own coefficients: f32[]): Result[Floors, pcm.AudioError] {
@@ -81,7 +81,7 @@ function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: 
       output = output.with(channel * stride + i, if used { curve[i] } else { 0.0f32 });
     }
   }
-  return Ok(Floors { reader: reader, active: active, output: output, curve: curve, points: points, coefficients: coefficients });
+  Ok(Floors { reader: reader, active: active, output: output, curve: curve, points: points, coefficients: coefficients })
 }
 
 // Keep all four sign quadrants beside channel and finite-output checks.
@@ -110,18 +110,18 @@ pub function uncouple(own values: f32[], couplings: [setup.Couple], channels: i3
       values = values.with(m_at + i, magnitude).with(a_at + i, angle);
     }
   }
-  return Ok(values);
+  Ok(values)
 }
 
 pub function output_channel(channels: i32, channel: i32): i32 {
-  return match channels {
+  match channels {
     3 => [0, 2, 1][channel],
     5 => [0, 2, 1, 3, 4][channel],
     6 => [0, 2, 1, 4, 5, 3][channel],
     7 => [0, 2, 1, 5, 6, 4, 3][channel],
     8 => [0, 2, 1, 6, 7, 4, 5, 3][channel],
     _ => channel,
-  };
+  }
 }
 
 function mode(input: [u8], modes: [setup.Mode]): Result[(bits.Reader, setup.Mode), pcm.AudioError] {
@@ -133,11 +133,11 @@ function mode(input: [u8], modes: [setup.Mode]): Result[(bits.Reader, setup.Mode
   if index >= modes.len() as u32 {
     return Err(pcm.Header);
   }
-  return Ok((b2, modes[index as i32]));
+  Ok((b2, modes[index as i32]))
 }
 
 pub function exponent(input: [u8], info: types.Info, config: setup.Setup): Result[i32, pcm.AudioError] {
-  return layout_exponent(input, info, config.modes);
+  layout_exponent(input, info, config.modes)
 }
 
 pub function layout_exponent(input: [u8], info: types.Info, modes: [setup.Mode]): Result[i32, pcm.AudioError] {
@@ -145,7 +145,7 @@ pub function layout_exponent(input: [u8], info: types.Info, modes: [setup.Mode])
   if current.long {
     let _ = bits.skip(input, reader, 2)?;
   }
-  return Ok(if current.long { info.large_exponent } else { info.small_exponent });
+  Ok(if current.long { info.large_exponent } else { info.small_exponent })
 }
 
 // Keep packet stage order explicit through nonzero propagation and submap decoding.
@@ -207,6 +207,6 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
     }
     work = dsp.synth(spectra[base:base + n], work, output_channel(channels, channel), channels, info.large_exponent, exponent, previous)?;
   }
-  return Ok(Run { work: work, spectra: spectra, floors: output, curve: curve_output, lists: Lists { active: active, selected: selected, points: points, coefficients: coefficients, residue: indices }, exponent: exponent });
+  Ok(Run { work: work, spectra: spectra, floors: output, curve: curve_output, lists: Lists { active: active, selected: selected, points: points, coefficients: coefficients, residue: indices }, exponent: exponent })
 }
 ```

@@ -57,7 +57,7 @@ function main(): i32 {
         None    => { print("overflow"); },   // this arm runs
     }
     print((7 / 0).to_string());      // 0
-    return 0;
+    0
 }
 ```
 
@@ -93,7 +93,7 @@ function main(): i32 {
     }
     let cs: char[] = s.chars();
     print(cs.len().to_string());          // 5 characters
-    return 0;
+    0
 }
 ```
 
@@ -127,7 +127,7 @@ import "std/i32";
 function total(xs: [i32]): i32 {
     let t: i32 = 0;
     for x in xs { t = t + x; }
-    return t;
+    t
 }
 
 function main(): i32 {
@@ -136,7 +136,7 @@ function main(): i32 {
     let mid: [i32] = xs[1:4];         // a view of 2, 3, 4
     print(total(mid).to_string());    // 9
     print(total(xs).to_string());     // 30: an array passes as a slice
-    return 0;
+    0
 }
 ```
 
@@ -166,7 +166,7 @@ struct Point { x: i32, y: i32 }
 function main(): i32 {
     let p: Point = Point { x: 1, y: 2 };
     let q: Point = Point { ...p, x: 5 };   // y is copied from p
-    return q.x + q.y - 7;
+    q.x + q.y - 7
 }
 ```
 
@@ -183,17 +183,17 @@ enum Shape {
 }
 
 function area(s: Shape): f64 {
-    return match s {
+    match s {
         Circle { r } => 3.14159 * r * r,
         Rect { w, h } => w * h,
         Pair(a, b) => a * b,
         Empty => 0.0,
-    };
+    }
 }
 
 function main(): i32 {
     print(area(Rect { w: 3.0, h: 4.0 }).to_string());   // 12
-    return 0;
+    0
 }
 ```
 
@@ -217,13 +217,13 @@ enum Color { Red, Green }
 enum Signal { Red, Stop }
 
 function paint(c: Color): i32 {
-    return match c { Red => 1, Green => 2 };
+    match c { Red => 1, Green => 2 }
 }
 
 function main(): i32 {
     let s: Signal = Red;        // Signal.Red
     let n: i32 = paint(Red);    // Color.Red
-    return n - 1;
+    n - 1
 }
 ```
 
@@ -239,7 +239,7 @@ argument but there is nothing to carry:
 ```fern
 function ensure_readable(path: string): Result[(), IoError] {
     read_file(path)?;   // the contents don't matter, only that it worked
-    return Ok(());
+    Ok(())
 }
 ```
 
@@ -331,14 +331,14 @@ Functions and structs/enums take type parameters in `[...]`:
 
 ```fern
 function id[T](x: T): T {
-    return x;
+    x
 }
 
 struct Pair[A, B] { first: A, second: B }
 enum Tree[T] { Leaf(T), Node(Tree[T], Tree[T]) }
 
 function (p: Pair[A, B]) swap(): Pair[B, A] {
-    return Pair { first: p.second, second: p.first };
+    Pair { first: p.second, second: p.first }
 }
 ```
 
@@ -395,7 +395,7 @@ function main(): i32 {
     record();
     record();
     print(hits.get().to_string());   // 2
-    return 0;
+    0
 }
 ```
 
@@ -414,7 +414,7 @@ function main(): i32 {
     };
     record("/");
     record("/");
-    return hits.get().get_or("/", 0);   // 2
+    hits.get().get_or("/", 0)   // 2
 }
 ```
 
@@ -432,7 +432,7 @@ a second `get()` can read it again:
 struct Conn { fd: i32 }
 
 function (own c: Conn) close(): i32 {
-    return c.fd;
+    c.fd
 }
 
 function main(): i32 {
@@ -445,7 +445,7 @@ function main(): i32 {
             return 0;
         }
     }
-    return 0;
+    0
 }
 ```
 
@@ -471,7 +471,7 @@ function parse(s: string): Result[i32, string] {
 
 function double(s: string): Result[i32, string] {
     let n: i32 = parse(s)?;          // bails on Err
-    return Ok(n * 2);
+    Ok(n * 2)
 }
 ```
 

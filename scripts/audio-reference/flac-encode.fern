@@ -34,5 +34,5 @@ function main(): i32 {
   if let Err(_) = write_file_bytes(argv[2], encoded) {
     return 5;
   }
-  return 0;
+  0
 }

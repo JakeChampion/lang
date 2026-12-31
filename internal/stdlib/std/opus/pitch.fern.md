@@ -81,7 +81,7 @@ pub function inner_prod(x: [f32], xa: i32, y: [f32], ya: i32, n: i32): f32 {
   for i in 0..n {
     s = s + x[xa + i] * y[ya + i];
   }
-  return s;
+  s
 }
 
 // `inner_prod` at the offsets `ya` to `ya + 3` of `y`. Each lane adds its
@@ -91,7 +91,7 @@ function inner_prod4(x: [f32], xa: i32, y: [f32], ya: i32, n: i32): f32x4 {
   for i in 0..n {
     s += __f32x4_splat(x[xa + i]) * __f32x4_load_view(y, ya + i);
   }
-  return s;
+  s
 }
 
 pub struct Xcorr { xcorr: f32[], max: f32 }
@@ -116,7 +116,7 @@ pub function pitch_xcorr(x: [f32], xa: i32, y: [f32], ya: i32, len: i32, max_pit
       max = s;
     }
   }
-  return Xcorr { xcorr: xcorr, max: max };
+  Xcorr { xcorr: xcorr, max: max }
 }
 
 // The autocorrelation of the `n` values of `x` from `at`, at the lags 0 to
@@ -141,7 +141,7 @@ pub function autocorr(x: [f32], at: i32, windowed: bool, lag: i32, n: i32): f32[
     }
     ac = ac.with(k, ac[k] + d);
   }
-  return ac;
+  ac
 }
 ```
 
@@ -160,7 +160,7 @@ function zeros(n: i32): f32[] {
   for i in 0..n {
     x = x.append(0.0f32);
   }
-  return x;
+  x
 }
 
 // The `p` coefficients of the prediction from the autocorrelation `ac`.
@@ -190,7 +190,7 @@ pub function lpc(ac: [f32], p: i32): f32[] {
       break;
     }
   }
-  return a;
+  a
 }
 
 // The error of the prediction `num` of order `ord` for the `n` values of `x`
@@ -204,7 +204,7 @@ pub function fir(x: [f32], at: i32, num: [f32], n: i32, ord: i32): f32[] {
     }
     y = y.append(s);
   }
-  return y;
+  y
 }
 
 pub struct Iir { y: f32[], mem: f32[] }
@@ -236,7 +236,7 @@ function iir_block(x: [f32], at: i32, den: [f32], own y: f32[], own out: f32[], 
   s3 += y[i + ord] * den[2];
   y = y.with(i + ord + 3, -s3);
   out = out.append(s0).append(s1).append(s2).append(s3);
-  return Block { y: y, out: out };
+  Block { y: y, out: out }
 }
 
 // The signal from the error `x` of the prediction `den` of order `ord`, for
@@ -259,7 +259,7 @@ pub function iir(x: [f32], at: i32, den: [f32], n: i32, ord: i32, mem: [f32]): I
   for k in 0..ord {
     next = next.append(out[n - k - 1]);
   }
-  return Iir { y: out, mem: next };
+  Iir { y: out, mem: next }
 }
 ```
 
@@ -286,7 +286,7 @@ function half_rate(x: [f32], at: i32, n: i32): f32[] {
   for i in 1..n {
     y = y.append(0.25f32 * x[at + 2 * i - 1] + 0.25f32 * x[at + 2 * i + 1] + 0.5f32 * x[at + 2 * i]);
   }
-  return y;
+  y
 }
 
 // The five-tap filter, in place.
@@ -305,7 +305,7 @@ function fir5(own x: f32[], num: [f32], n: i32): f32[] {
     m0 = x[i];
     x = x.with(i, s);
   }
-  return x;
+  x
 }
 
 // The signal of `channels` channels, from `x0[a0]` and `x1[a1]`, at half
@@ -332,7 +332,7 @@ pub function pitch_downsample(x0: [f32], a0: i32, x1: [f32], a1: i32, len: i32, 
     a = a.with(i, a[i] * tmp);
   }
   let num = [a[0] + ZERO_AT, a[1] + ZERO_AT * a[0], a[2] + ZERO_AT * a[1], a[3] + ZERO_AT * a[2], ZERO_AT * a[3]];
-  return fir5(lp, num, n);
+  fir5(lp, num, n)
 }
 
 struct Best { num0: f32, den0: f32, p0: i32, num1: f32, den1: f32, p1: i32 }
@@ -361,14 +361,14 @@ function find_best_pitch(xcorr: [f32], y: [f32], len: i32, max_pitch: i32): Best
       syy = 1.0f32;
     }
   }
-  return b;
+  b
 }
 
 function abs(v: i32): i32 {
   if v < 0 {
     return -v;
   }
-  return v;
+  v
 }
 
 // The period of `x` in `y`, from `len` values of `x[xa]` and
@@ -411,7 +411,7 @@ pub function pitch_search(x: [f32], xa: i32, y: [f32], len: i32, max_pitch: i32)
       offset = -1;
     }
   }
-  return 2 * p - offset;
+  2 * p - offset
 }
 ```
 
@@ -436,7 +436,7 @@ const HIGH_FLOOR: f32 = 0.4000000059604645f32;
 const HIGH_SCALE: f32 = 0.8500000238418579f32;
 
 function pitch_gain(xy: f32, xx: f32, yy: f32): f32 {
-  return xy / (((1.0f32 + xx * yy) as f64).sqrt() as f32);
+  xy / (((1.0f32 + xx * yy) as f64).sqrt() as f32)
 }
 
 // The energy of the `n` values before `b - i`, for each `i` up to `max`.
@@ -451,7 +451,7 @@ function yy_lookup(x: [f32], b: i32, n: i32, max: i32, xx: f32): f32[] {
       out = out.append(yy);
     }
   }
-  return out;
+  out
 }
 
 // The second period that the search averages with `t1`.
@@ -462,7 +462,7 @@ function second_period(t0: i32, t1: i32, k: i32, max: i32): i32 {
   if t1 + t0 > max {
     return t0;
   }
-  return t0 + t1;
+  t0 + t1
 }
 
 // The part of the gain of the last frame that `t1` keeps.
@@ -474,7 +474,7 @@ function continuity(t1: i32, k: i32, t0: i32, prev_period: i32, prev_gain: f32):
   if d <= 2 && 5 * k * k < t0 {
     return 0.5f32 * prev_gain;
   }
-  return 0.0f32;
+  0.0f32
 }
 
 function threshold(t1: i32, minperiod: i32, g0: f32, cont: f32): f32 {
@@ -487,7 +487,7 @@ function threshold(t1: i32, minperiod: i32, g0: f32, cont: f32): f32 {
   if floor > t {
     return floor;
   }
-  return t;
+  t
 }
 
 // The gain of the chosen period, which is at most its normalised gain.
@@ -503,7 +503,7 @@ function doubling_gain(c: Candidate): f32 {
   if pg > c.g {
     return c.g;
   }
-  return pg;
+  pg
 }
 
 // The period at the full rate: `2 * t`, moved by one sample toward the
@@ -522,7 +522,7 @@ function doubling_period(x: [f32], b: i32, n: i32, t: i32, minperiod: i32): i32 
   if p < minperiod {
     return minperiod;
   }
-  return p;
+  p
 }
 
 // The period and the gain of the prefilter for `x`, from the period `t0`
@@ -554,6 +554,6 @@ pub function remove_doubling(x: [f32], maxperiod: i32, minperiod: i32, n: i32, t
       best = Candidate { t: t1, xy: xy, yy: yy1, g: g1 };
     }
   }
-  return Doubling { period: doubling_period(x, max, half, best.t, minperiod), gain: doubling_gain(best) };
+  Doubling { period: doubling_period(x, max, half, best.t, minperiod), gain: doubling_gain(best) }
 }
 ```

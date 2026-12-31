@@ -66,15 +66,15 @@ pub const FLAG_CODEC_CONFIG: u32 = 2u32;
 pub const FLAG_END_OF_STREAM: u32 = 4u32;
 
 pub function default_limits(): Limits {
-  return Limits { max_packet_bytes: 1048576, max_output_bytes: 1048576, max_sample_rate: 192000, max_channels: 8 };
+  Limits { max_packet_bytes: 1048576, max_output_bytes: 1048576, max_sample_rate: 192000, max_channels: 8 }
 }
 
 function valid_limits(request: capabilities.Request, limits: Limits): bool {
-  return limits.max_packet_bytes > 0 && limits.max_output_bytes > 0 && limits.max_sample_rate >= request.sample_rate && limits.max_channels >= request.channels && limits.max_channels <= 8 && limits.max_sample_rate <= 768000;
+  limits.max_packet_bytes > 0 && limits.max_output_bytes > 0 && limits.max_sample_rate >= request.sample_rate && limits.max_channels >= request.channels && limits.max_channels <= 8 && limits.max_sample_rate <= 768000
 }
 
 function valid_encoding(value: i32): bool {
-  return value == PCM_I16 || value == PCM_F32;
+  value == PCM_I16 || value == PCM_F32
 }
 
 function validate(config: Config, name: string, limits: Limits): Result[(), frame.VideoError] {
@@ -99,7 +99,7 @@ function validate(config: Config, name: string, limits: Limits): Result[(), fram
     }
     remaining -= bytes.len();
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function open_named(config: Config, name: string, limits: Limits): Result[Decoder, frame.VideoError] {
@@ -158,7 +158,7 @@ pub function open_selected(config: Config, infos: [capabilities.CodecInfo], sele
       }
     }
   }
-  return Err(OpenFailure { error: frame.Unsupported, attempts: attempts });
+  Err(OpenFailure { error: frame.Unsupported, attempts: attempts })
 }
 
 pub function open_preferred(env: jni.Env, api_level: i32, config: Config, limits: Limits): Result[Selected, OpenFailure] {
@@ -166,7 +166,7 @@ pub function open_preferred(env: jni.Env, api_level: i32, config: Config, limits
     Ok(value) => value,
     Err(error) => { return Err(OpenFailure { error: error, attempts: [] }); },
   };
-  return open_selected(config, infos, policy.PreferHardware, limits);
+  open_selected(config, infos, policy.PreferHardware, limits)
 }
 
 // Close the failed codec. The caller restores configuration, packet position, and preroll.
@@ -178,26 +178,26 @@ pub function fallback_to_software(failed: Selected, config: Config, infos: [capa
       candidates = candidates.append(info);
     }
   }
-  return open_selected(config, candidates, policy.SoftwareOnly, limits);
+  open_selected(config, candidates, policy.SoftwareOnly, limits)
 }
 
 pub function (decoder: Decoder) close(): Result[(), frame.VideoError] {
-  return shared.close_handle(decoder.handle, decoder.scratch);
+  shared.close_handle(decoder.handle, decoder.scratch)
 }
 
 pub function (decoder: Decoder) flush(): Result[(), frame.VideoError] {
   if shared.c_flush(decoder.handle) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (decoder: Decoder) input(timeout_us: i64): Result[Option[shared.InputBuffer], frame.VideoError] {
-  return shared.input_handle(decoder.handle, decoder.scratch, decoder.limits.max_packet_bytes, timeout_us);
+  shared.input_handle(decoder.handle, decoder.scratch, decoder.limits.max_packet_bytes, timeout_us)
 }
 
 pub function (decoder: Decoder) submit(slot: shared.InputBuffer, bytes: [u8], time_us: i64, flags: u32): Result[(), frame.VideoError] {
-  return shared.submit_handle(decoder.handle, decoder.limits.max_packet_bytes, slot, bytes, time_us, flags);
+  shared.submit_handle(decoder.handle, decoder.limits.max_packet_bytes, slot, bytes, time_us, flags)
 }
 
 function output_format(decoder: Decoder): Result[Format, frame.VideoError] {
@@ -221,7 +221,7 @@ function output_format(decoder: Decoder): Result[Format, frame.VideoError] {
   if !valid_encoding(result.encoding) || decoder.pcm_encoding != 0 && result.encoding != decoder.pcm_encoding {
     return Err(frame.Unsupported);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.VideoError] {
@@ -252,11 +252,11 @@ pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.Vi
 }
 
 pub function (decoder: Decoder) output_view(buffer: shared.OutputBuffer): Result[shared.BufferView, frame.VideoError] {
-  return shared.view_output(decoder.handle, decoder.scratch, decoder.limits.max_output_bytes, buffer);
+  shared.view_output(decoder.handle, decoder.scratch, decoder.limits.max_output_bytes, buffer)
 }
 
 pub function (decoder: Decoder) copy_output(buffer: shared.OutputBuffer, own bytes: u8[]): Result[shared.Packet, frame.VideoError] {
-  return shared.copy_view(decoder.output_view(buffer)?, buffer, bytes);
+  shared.copy_view(decoder.output_view(buffer)?, buffer, bytes)
 }
 
 pub function (decoder: Decoder) release(buffer: shared.OutputBuffer): Result[(), frame.VideoError] {
@@ -266,6 +266,6 @@ pub function (decoder: Decoder) release(buffer: shared.OutputBuffer): Result[(),
   if shared.c_release(decoder.handle, buffer.index as usize, 0u8) != 0 {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 ```

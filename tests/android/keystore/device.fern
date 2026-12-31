@@ -13,11 +13,11 @@ const VALUE: string = "fern keystore device check";
 
 function aliases(): Alias[] {
   let none = keystore.key_options();
-  return [
+  [
     Alias { name: "plain", alias: "fern.device.plain", options: none },
     Alias { name: "strongbox", alias: "fern.device.strongbox", options: keystore.KeyOptions { ...none, strongbox_required: true } },
     Alias { name: "auth", alias: "fern.device.auth", options: keystore.KeyOptions { ...none, user_authentication_required: true } },
-  ];
+  ]
 }
 
 // The lines of one run: the API level, one line for each step, and `done`.
@@ -32,7 +32,7 @@ pub function lines(ctx: usize): string[] {
   for a in aliases() {
     out = out.append(a.name + " " + report(e, a, keys + "/" + a.name + ".sealed"));
   }
-  return out.append("done");
+  out.append("done")
 }
 
 // The key state of `a`, the result of opening the envelope at `path`, and
@@ -58,7 +58,7 @@ function report(e: jni.Env, a: Alias, path: string): string {
       return line + " open none provision " + err.message();
     }
   }
-  return line + " open none seal " + sealed(e, a, path);
+  line + " open none seal " + sealed(e, a, path)
 }
 
 function opened(e: jni.Env, a: Alias, envelope: [u8]): string {
@@ -76,11 +76,11 @@ function opened(e: jni.Env, a: Alias, envelope: [u8]): string {
 }
 
 function sealed(e: jni.Env, a: Alias, path: string): string {
-  return match keystore.seal(e, a.alias, VALUE.as_bytes()) {
+  match keystore.seal(e, a.alias, VALUE.as_bytes()) {
     Ok(envelope) => match write_file_bytes(path, envelope) {
       Ok(_) => "ok",
       Err(err) => "write " + err.message(),
     },
     Err(err) => err.message(),
-  };
+  }
 }

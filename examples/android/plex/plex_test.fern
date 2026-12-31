@@ -4,11 +4,11 @@ import "std/test";
 import "./plex";
 
 function client(): plex.Client {
-  return plex.Client { id: "dev-1", device: "Pixel", token: "" };
+  plex.Client { id: "dev-1", device: "Pixel", token: "" }
 }
 
 function base(): plex.Base {
-  return plex.Base { uri: "https://10-0-0-5.abc.plex.direct:32400", token: "srv" };
+  plex.Base { uri: "https://10-0-0-5.abc.plex.direct:32400", token: "srv" }
 }
 
 function header(r: plex.Request, name: string): string {
@@ -17,7 +17,7 @@ function header(r: plex.Request, name: string): string {
       return h.1;
     }
   }
-  return "";
+  ""
 }
 
 function test_headers_name_the_client(): test.TestOutcome {
@@ -28,7 +28,7 @@ function test_headers_name_the_client(): test.TestOutcome {
   if header(r, "X-Plex-Token").len() != 0 {
     return test.fail("a token on a request with none");
   }
-  return test.assert_eq(header(plex.sections(client(), base()), "X-Plex-Token"), "srv");
+  test.assert_eq(header(plex.sections(client(), base()), "X-Plex-Token"), "srv")
 }
 
 function test_pin_parse(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_pin_parse(): test.TestOutcome {
   if plex.parse_pin("{\"errors\":[]}").is_some() {
     return test.fail("an error as a pin");
   }
-  return test.assert_eq(done.token, "tok-123");
+  test.assert_eq(done.token, "tok-123")
 }
 
 const RESOURCES: string = "[{\"name\":\"Den\",\"product\":\"Plex Media Server\",\"provides\":\"server\",\"clientIdentifier\":\"abc\",\"accessToken\":\"srv\",\"owned\":true,\"connections\":[{\"protocol\":\"https\",\"address\":\"1.2.3.4\",\"port\":32400,\"uri\":\"https://1-2-3-4.abc.plex.direct:32400\",\"local\":false,\"relay\":false},{\"uri\":\"https://relay.plex.direct:8443\",\"local\":false,\"relay\":true},{\"uri\":\"https://10-0-0-5.abc.plex.direct:32400\",\"local\":true,\"relay\":false}]},{\"name\":\"Phone\",\"provides\":\"client,player\",\"connections\":[]}]";
@@ -56,7 +56,7 @@ function test_servers_and_connection_order(): test.TestOutcome {
     return test.fail("servers " + servers.len().to_string());
   }
   let order = plex.connection_order(servers[0]);
-  return test.assert_eq(order.join(" "), "https://10-0-0-5.abc.plex.direct:32400 https://1-2-3-4.abc.plex.direct:32400 https://relay.plex.direct:8443");
+  test.assert_eq(order.join(" "), "https://10-0-0-5.abc.plex.direct:32400 https://1-2-3-4.abc.plex.direct:32400 https://relay.plex.direct:8443")
 }
 
 // A server on a home network that a phone reaches through Tailscale: its
@@ -80,12 +80,12 @@ function test_private_connections_get_http(): test.TestOutcome {
     "http://[fd7a:115c:a1e0::1]:32400",
     "https://81-2-3-4.syn.plex.direct:12345",
   ];
-  return test.assert_eq(plex.connection_order(servers[0]).join(" "), want.join(" "));
+  test.assert_eq(plex.connection_order(servers[0]).join(" "), want.join(" "))
 }
 
 function test_private_hosts(): test.TestOutcome {
   let hosts = ["10.0.0.1", "172.16.0.1", "172.32.0.1", "192.168.0.1", "100.64.0.1", "100.128.0.1", "127.0.0.1", "169.254.1.1", "8.8.8.8", "fd7a:115c:a1e0::1", "2001:db8::1", "nas.local", "nas.tail1234.ts.net", "nas", "plex.tv", "300.1.1.1"];
-  return test.assert_eq(hosts.map((h: string): string => plex.private_host(h).to_string()).join(" "), "true true false true true false true true false true false true true true false false");
+  test.assert_eq(hosts.map((h: string): string => plex.private_host(h).to_string()).join(" "), "true true false true true false true true false true false true true true false false")
 }
 
 function test_library_requests(): test.TestOutcome {
@@ -95,7 +95,7 @@ function test_library_requests(): test.TestOutcome {
   let letters = plex.first_letters(c, b, "3", false);
   let got = plex.parse_letters("{\"MediaContainer\":{\"Directory\":[{\"size\":4,\"key\":\"%23\",\"title\":\"#\"},{\"size\":0,\"title\":\"A\"},{\"size\":7,\"title\":\"B\"}]}}");
   let words = [items.url, letters.url, got.map((l: plex.Letter): string => l.key + "=" + l.size.to_string()).join(","), plex.letter_offset(got, 1).to_string()];
-  return test.assert_eq(words.join(" "), "https://s:32400/library/sections/3/all?X-Plex-Container-Start=120&X-Plex-Container-Size=60&sort=year%3Adesc&includeGuids=0&unwatched=1 https://s:32400/library/sections/3/firstCharacter #=4,B=7 4");
+  test.assert_eq(words.join(" "), "https://s:32400/library/sections/3/all?X-Plex-Container-Start=120&X-Plex-Container-Size=60&sort=year%3Adesc&includeGuids=0&unwatched=1 https://s:32400/library/sections/3/firstCharacter #=4,B=7 4")
 }
 
 function test_home_users(): test.TestOutcome {
@@ -104,12 +104,12 @@ function test_home_users(): test.TestOutcome {
   let words = users.map((u: plex.HomeUser): string => u.title + "/" + u.protected.to_string() + "/" + u.admin.to_string()).join(",");
   let open = plex.switch_user(c, "a1", "");
   let pin = plex.switch_user(c, "k2", "0042");
-  return test.assert_eq(words + " " + open.method + " " + open.url + " " + pin.url + " " + plex.parse_switch("{\"authToken\":\"x9\"}"), "Ada/false/true,Kid/true/false POST https://clients.plex.tv/api/v2/home/users/a1/switch https://clients.plex.tv/api/v2/home/users/k2/switch?pin=0042 x9");
+  test.assert_eq(words + " " + open.method + " " + open.url + " " + pin.url + " " + plex.parse_switch("{\"authToken\":\"x9\"}"), "Ada/false/true,Kid/true/false POST https://clients.plex.tv/api/v2/home/users/a1/switch https://clients.plex.tv/api/v2/home/users/k2/switch?pin=0042 x9")
 }
 
 function test_manual_server(): test.TestOutcome {
   let s = plex.manual_server("http://192.168.1.4:32400/", "t");
-  return test.assert_eq(plex.connection_order(s).join(" ") + " " + s.token, "http://192.168.1.4:32400 t");
+  test.assert_eq(plex.connection_order(s).join(" ") + " " + s.token, "http://192.168.1.4:32400 t")
 }
 
 function test_sections_keep_video_and_music(): test.TestOutcome {
@@ -118,7 +118,7 @@ function test_sections_keep_video_and_music(): test.TestOutcome {
   for s in got {
     names = names.append(s.key + "=" + s.title);
   }
-  return test.assert_eq(names.join(","), "1=Movies,2=TV Shows,4=Music");
+  test.assert_eq(names.join(","), "1=Movies,2=TV Shows,4=Music")
 }
 
 const MOVIE: string = "{\"MediaContainer\":{\"size\":1,\"Metadata\":[{\"ratingKey\":\"501\",\"type\":\"movie\",\"title\":\"Inception\",\"year\":2010,\"summary\":\"A thief.\",\"thumb\":\"/library/metadata/501/thumb/1\",\"art\":\"/library/metadata/501/art/1\",\"duration\":8880000,\"viewOffset\":4440000,\"contentRating\":\"PG-13\",\"audienceRating\":8.7,\"Genre\":[{\"tag\":\"Action\"},{\"tag\":\"Sci-Fi\"}],\"Media\":[{\"id\":9,\"container\":\"mkv\",\"videoCodec\":\"h264\",\"audioCodec\":\"dca\",\"videoResolution\":\"1080\",\"bitrate\":9000,\"Part\":[{\"id\":11,\"key\":\"/library/parts/11/1/file.mkv\",\"container\":\"mkv\",\"size\":1234567}]}]}]}}";
@@ -136,7 +136,7 @@ function test_item_fields(): test.TestOutcome {
   if plex.progress(it) != 500 {
     return test.fail("progress " + plex.progress(it).to_string());
   }
-  return test.assert_eq(plex.facts(it), "2010 · 2h 28m · PG-13 · 8.7 · 1080p");
+  test.assert_eq(plex.facts(it), "2010 · 2h 28m · PG-13 · 8.7 · 1080p")
 }
 
 // A 4K film in HDR10 at 23.976 frames each second, and one in Dolby
@@ -152,7 +152,7 @@ function test_hdr_transcodes(): test.TestOutcome {
   let sdr = plex.Item { ...it, media: [it.media[2]] };
   let vision = plex.Item { ...it, media: [it.media[1]] };
   let s = plex.stream_for(client(), base(), it, plex.qualities()[0], 0i64, "s1", phone, plex.no_choice());
-  return test.assert_eq(pictures.join(" ") + " " + plex.direct_playable(it, phone).to_string() + " " + plex.direct_playable(vision, phone).to_string() + " " + plex.direct_playable(sdr, phone).to_string() + " " + s.transcode.to_string(), "true@23976 true@24000 false@25000 false false true true");
+  test.assert_eq(pictures.join(" ") + " " + plex.direct_playable(it, phone).to_string() + " " + plex.direct_playable(vision, phone).to_string() + " " + plex.direct_playable(sdr, phone).to_string() + " " + s.transcode.to_string(), "true@23976 true@24000 false@25000 false false true true")
 }
 
 function test_stream_choice(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_stream_choice(): test.TestOutcome {
   if !low.url.contains("value%3D4000") || !low.url.contains("videoResolution=1280x720") || !low.url.contains("videoQuality=100") {
     return test.fail("720p " + low.url);
   }
-  return test.assert_eq(d.url, "https://10-0-0-5.abc.plex.direct:32400/library/parts/11/1/file.mkv?X-Plex-Session-Identifier=s1&X-Plex-Token=srv");
+  test.assert_eq(d.url, "https://10-0-0-5.abc.plex.direct:32400/library/parts/11/1/file.mkv?X-Plex-Session-Identifier=s1&X-Plex-Token=srv")
 }
 
 const HUBS: string = "{\"MediaContainer\":{\"size\":2,\"Hub\":[{\"title\":\"Continue Watching\",\"hubIdentifier\":\"home.continue\",\"size\":1,\"Metadata\":[{\"ratingKey\":\"77\",\"type\":\"episode\",\"title\":\"Pilot\",\"grandparentTitle\":\"Lost\",\"grandparentThumb\":\"/library/metadata/70/thumb/2\",\"thumb\":\"/library/metadata/77/thumb/3\",\"index\":1,\"parentIndex\":1,\"duration\":2500000,\"viewOffset\":100000}]},{\"title\":\"Empty\",\"hubIdentifier\":\"x\",\"size\":0},{\"title\":\"Recently Added Movies\",\"hubIdentifier\":\"home.movies.recent\",\"Metadata\":[{\"ratingKey\":\"501\",\"type\":\"movie\",\"title\":\"Inception\",\"year\":2010},{\"ratingKey\":\"9\",\"type\":\"photo\",\"title\":\"Beach\"}]}]}}";
@@ -199,7 +199,7 @@ function test_hubs(): test.TestOutcome {
     return test.fail("hubs " + hubs.len().to_string());
   }
   let ep = hubs[0].items[0];
-  return test.assert_eq(plex.card_title(ep) + "|" + plex.card_subtitle(ep) + "|" + plex.poster(ep), "Lost|S1 E1|/library/metadata/70/thumb/2");
+  test.assert_eq(plex.card_title(ep) + "|" + plex.card_subtitle(ep) + "|" + plex.poster(ep), "Lost|S1 E1|/library/metadata/70/thumb/2")
 }
 
 // A download names an episode with its show, its code and its title, so
@@ -208,7 +208,7 @@ function test_full_titles(): test.TestOutcome {
   let hubs = plex.parse_hubs(HUBS);
   let ep = hubs[0].items[0];
   let film = hubs[1].items[0];
-  return test.assert_eq([plex.full_title(ep), plex.episode_line(ep), plex.full_title(film), plex.episode_line(film)].join("|"), "Lost · S1 E1 · Pilot|S1 E1 · Pilot|Inception|2010");
+  test.assert_eq([plex.full_title(ep), plex.episode_line(ep), plex.full_title(film), plex.episode_line(film)].join("|"), "Lost · S1 E1 · Pilot|S1 E1 · Pilot|Inception|2010")
 }
 
 function test_page_total(): test.TestOutcome {
@@ -219,12 +219,12 @@ function test_page_total(): test.TestOutcome {
   if !plex.watched(page.items[0]) || plex.watched(page.items[1]) {
     return test.fail("watched");
   }
-  return test.assert_eq(plex.parse_items("not json").items.len().to_string(), "0");
+  test.assert_eq(plex.parse_items("not json").items.len().to_string(), "0")
 }
 
 function test_text(): test.TestOutcome {
   let parts = [plex.clock_text(0i64), plex.clock_text(62000i64), plex.clock_text(3723000i64), plex.duration_text(2880000i64), plex.duration_text(7200000i64)];
-  return test.assert_eq(parts.join(" "), "0:00 1:02 1:02:03 48m 2h");
+  test.assert_eq(parts.join(" "), "0:00 1:02 1:02:03 48m 2h")
 }
 
 function test_urls(): test.TestOutcome {
@@ -244,7 +244,7 @@ function test_urls(): test.TestOutcome {
     return test.fail(ping);
   }
   let q = plex.search(client(), base(), "star wars").url;
-  return test.assert_eq(q, "https://10-0-0-5.abc.plex.direct:32400/hubs/search?query=star+wars&limit=20&includeCollections=0");
+  test.assert_eq(q, "https://10-0-0-5.abc.plex.direct:32400/hubs/search?query=star+wars&limit=20&includeCollections=0")
 }
 
 function test_next_episode(): test.TestOutcome {
@@ -259,11 +259,11 @@ function test_next_episode(): test.TestOutcome {
     Some(it) => it.key,
     None => "none",
   };
-  return test.assert_eq(next + " " + last, "2 none");
+  test.assert_eq(next + " " + last, "2 none")
 }
 
 function le32(v: i64): u8[] {
-  return [(v & 255i64) as u8, (v >> 8i64 & 255i64) as u8, (v >> 16i64 & 255i64) as u8, (v >> 24i64 & 255i64) as u8];
+  [(v & 255i64) as u8, (v >> 8i64 & 255i64) as u8, (v >> 16i64 & 255i64) as u8, (v >> 24i64 & 255i64) as u8]
 }
 
 // A BIF file of three frames, 10 units of 1000 ms apart, holding "AAA",
@@ -288,7 +288,7 @@ function bif_bytes(): u8[] {
   for c in "AAABBC".as_bytes() {
     out = out.append(c);
   }
-  return out;
+  out
 }
 
 function test_bif(): test.TestOutcome {
@@ -307,7 +307,7 @@ function test_bif(): test.TestOutcome {
   if plex.parse_bif(bad).is_some() || plex.parse_bif(short).is_some() {
     return test.fail("a file that is no BIF parsed");
   }
-  return test.assert_eq(plex.bif_jpeg(f, 1).len().to_string() + " " + plex.bif_jpeg(f, 2)[0].to_string(), "2 67");
+  test.assert_eq(plex.bif_jpeg(f, 1).len().to_string() + " " + plex.bif_jpeg(f, 2)[0].to_string(), "2 67")
 }
 
 function test_thumbnail_part(): test.TestOutcome {
@@ -321,7 +321,7 @@ function test_thumbnail_part(): test.TestOutcome {
   let Some(part) = plex.thumbnail_part(marked) else {
     return test.fail("no part with thumbnails");
   };
-  return test.assert_eq(part.id + " " + plex.bif_request(client(), base(), part.id).url, "11 https://10-0-0-5.abc.plex.direct:32400/library/parts/11/indexes/sd");
+  test.assert_eq(part.id + " " + plex.bif_request(client(), base(), part.id).url, "11 https://10-0-0-5.abc.plex.direct:32400/library/parts/11/indexes/sd")
 }
 
 const TRACKED: string = "{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"7\",\"type\":\"movie\",\"title\":\"Two Tracks\",\"Media\":[{\"container\":\"mkv\",\"videoCodec\":\"h264\",\"audioCodec\":\"eac3\",\"Part\":[{\"id\":11,\"key\":\"/library/parts/11/1/file.mkv\",\"Stream\":[{\"id\":20,\"streamType\":1,\"codec\":\"h264\"},{\"id\":21,\"streamType\":2,\"codec\":\"eac3\",\"displayTitle\":\"English (EAC3 5.1)\",\"languageCode\":\"eng\",\"selected\":true},{\"id\":22,\"streamType\":2,\"codec\":\"aac\",\"displayTitle\":\"Commentary (AAC Stereo)\",\"languageCode\":\"eng\"},{\"id\":31,\"streamType\":3,\"codec\":\"srt\",\"displayTitle\":\"English (SRT External)\",\"key\":\"/library/streams/31\",\"selected\":true},{\"id\":32,\"streamType\":3,\"codec\":\"pgs\",\"displayTitle\":\"English (PGS)\"}]}]}]}]}}";
@@ -332,7 +332,7 @@ const TRACKED: string = "{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"7\"
 const LANGUAGES: string = "{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"8\",\"type\":\"movie\",\"title\":\"Many Tongues\",\"Media\":[{\"container\":\"mkv\",\"videoCodec\":\"h264\",\"audioCodec\":\"aac\",\"Part\":[{\"id\":12,\"key\":\"/library/parts/12/1/file.mkv\",\"Stream\":[{\"id\":40,\"streamType\":1,\"codec\":\"h264\"},{\"id\":41,\"streamType\":2,\"codec\":\"aac\",\"displayTitle\":\"Français (AAC Stereo)\",\"languageCode\":\"fre\",\"selected\":true},{\"id\":42,\"streamType\":2,\"codec\":\"aac\",\"displayTitle\":\"English Commentary (AAC Stereo)\",\"languageCode\":\"eng\"},{\"id\":43,\"streamType\":2,\"codec\":\"aac\",\"displayTitle\":\"English (AAC Stereo)\",\"languageCode\":\"eng\"},{\"id\":51,\"streamType\":3,\"codec\":\"srt\",\"displayTitle\":\"English Forced (SRT)\",\"languageCode\":\"eng\",\"forced\":true},{\"id\":52,\"streamType\":3,\"codec\":\"srt\",\"displayTitle\":\"English (SRT)\",\"languageCode\":\"eng\"},{\"id\":53,\"streamType\":3,\"codec\":\"srt\",\"displayTitle\":\"Français (SRT)\",\"languageCode\":\"fra\",\"selected\":true}]}]}]}]}}";
 
 function choice_text(c: plex.Choice): string {
-  return c.audio + "/" + c.subtitle;
+  c.audio + "/" + c.subtitle
 }
 
 function test_preferred_tracks(): test.TestOutcome {
@@ -348,18 +348,18 @@ function test_preferred_tracks(): test.TestOutcome {
     choice_text(plex.preferred(it, "de", plex.SUBS_ALWAYS)),
     choice_text(plex.preferred(it, "", plex.SUBS_OFF)),
   ];
-  return test.assert_eq(picks.join(" "), "43/51 43/52 43/51 41/ 41/53 41/53 41/53");
+  test.assert_eq(picks.join(" "), "43/51 43/52 43/51 41/ 41/53 41/53 41/53")
 }
 
 function test_language_codes(): test.TestOutcome {
   let codes = ["en-GB", "eng", "fre", "FR", "ger", "nob", "zh-Hans", "xx", ""].map((c: string): string => plex.language_code(c));
-  return test.assert_eq(codes.join(",") + " " + plex.language_name("fr"), "en,en,fr,fr,de,no,zh,, Français");
+  test.assert_eq(codes.join(",") + " " + plex.language_name("fr"), "en,en,fr,fr,de,no,zh,, Français")
 }
 
 function test_account_profile(): test.TestOutcome {
   let a = plex.parse_account("{\"friendlyName\":\"Ada\",\"profile\":{\"defaultAudioLanguage\":\"en\",\"autoSelectSubtitle\":2}}");
   let none = plex.parse_account("{\"username\":\"bo\"}");
-  return test.assert_eq(a.name + " " + a.language + " " + a.subtitles.to_string() + " " + none.name + " " + none.language + " " + none.subtitles.to_string(), "Ada en 2 bo  -1");
+  test.assert_eq(a.name + " " + a.language + " " + a.subtitles.to_string() + " " + none.name + " " + none.language + " " + none.subtitles.to_string(), "Ada en 2 bo  -1")
 }
 
 // A file with E-AC-3 and AAC sound, an external SubRip subtitle and a PGS
@@ -409,7 +409,7 @@ function test_tracks(): test.TestOutcome {
     return test.fail("the PGS subtitle inside the file did not play with the file as it is: " + shown.url);
   }
   let burn = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, plex.Choice { audio: "21", subtitle: "32" });
-  return test.assert_eq((burn.transcode && burn.url.contains("subtitles=burn") && burn.url.contains("audioStreamID=21")).to_string(), "true");
+  test.assert_eq((burn.transcode && burn.url.contains("subtitles=burn") && burn.url.contains("audioStreamID=21")).to_string(), "true")
 }
 
 const EMBEDDED: string = "{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"8\",\"type\":\"movie\",\"title\":\"Inside\",\"Media\":[{\"container\":\"mkv\",\"videoCodec\":\"h264\",\"audioCodec\":\"aac\",\"Part\":[{\"id\":12,\"key\":\"/library/parts/12/1/file.mkv\",\"Stream\":[{\"id\":40,\"streamType\":1,\"codec\":\"h264\"},{\"id\":41,\"streamType\":2,\"codec\":\"aac\",\"selected\":true},{\"id\":42,\"streamType\":3,\"codec\":\"srt\",\"displayTitle\":\"English (SRT)\"},{\"id\":43,\"streamType\":3,\"codec\":\"ass\",\"displayTitle\":\"English (ASS)\"},{\"id\":44,\"streamType\":3,\"codec\":\"pgs\",\"displayTitle\":\"English (PGS)\"},{\"id\":45,\"streamType\":3,\"codec\":\"pgs\",\"displayTitle\":\"English (PGS External)\",\"key\":\"/library/streams/45\"}]}]}]}]}}";
@@ -444,7 +444,7 @@ function test_embedded_subtitles(): test.TestOutcome {
   let shown = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, inside);
   let burn = plex.stream_for(client(), base(), it, original, 0i64, "s1", phone, beside);
   let places = plex.image_subtitle_index(it, inside).to_string() + " " + plex.image_subtitle_index(it, beside).to_string();
-  return test.assert_eq(places + " " + shown.transcode.to_string() + " " + (burn.transcode && burn.url.contains("subtitles=burn")).to_string(), "2 -1 false true");
+  test.assert_eq(places + " " + shown.transcode.to_string() + " " + (burn.transcode && burn.url.contains("subtitles=burn")).to_string(), "2 -1 false true")
 }
 
 // A download holds the tracks of its file. A transcode holds the sound
@@ -465,7 +465,7 @@ function test_file_item(): test.TestOutcome {
     return test.fail("the tracks of the transcode: " + ids(plex.audio_tracks(copy)) + " " + ids(plex.subtitle_tracks(copy)));
   }
   let mp4 = plex.Item { ...it, media: [plex.Media { ...it.media[0], container: "mp4" }] };
-  return test.assert_eq([plex.transcoded_file(it, "7.transcode.mkv"), plex.transcoded_file(it, "7.mkv"), plex.transcoded_file(mp4, "7.mkv"), plex.transcoded_file(mp4, "7.mp4")].map((b: bool): string => b.to_string()).join(","), "true,false,true,false");
+  test.assert_eq([plex.transcoded_file(it, "7.transcode.mkv"), plex.transcoded_file(it, "7.mkv"), plex.transcoded_file(mp4, "7.mkv"), plex.transcoded_file(mp4, "7.mp4")].map((b: bool): string => b.to_string()).join(","), "true,false,true,false")
 }
 
 // A file with E-AC-3 sound does not play as it is on a phone with no
@@ -488,7 +488,7 @@ function test_download_transcode(): test.TestOutcome {
   if !hls.contains("audioCodec%3Daac%2Cac3%29") {
     return test.fail("a transcode does not copy the Dolby Digital that the phone plays: " + hls);
   }
-  return test.assert_eq((hls.contains("/start.m3u8?") && hls.contains("&protocol=hls&") && hls.contains("container%3Dmpegts") && hls.contains("&fastSeek=1&X-Plex-Incomplete-Segments=1")).to_string(), "true");
+  test.assert_eq((hls.contains("/start.m3u8?") && hls.contains("&protocol=hls&") && hls.contains("container%3Dmpegts") && hls.contains("&fastSeek=1&X-Plex-Incomplete-Segments=1")).to_string(), "true")
 }
 
 // SubRip and WebVTT cues: their times with a comma or a dot and with or
@@ -518,7 +518,7 @@ function test_cues(): test.TestOutcome {
   if o.len() != 1 || o[0].start_ms != 2000i64 || o[0].text != "Old style" {
     return test.fail("SSA cues");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The name of a kept image does not change with the token, and it changes
@@ -530,7 +530,7 @@ function test_cache_name(): test.TestOutcome {
   if plex.cache_name(a) != plex.cache_name(b) || plex.cache_name(a) == plex.cache_name(c) || plex.cache_name(a).contains("/") {
     return test.fail(plex.cache_name(a) + " " + plex.cache_name(b) + " " + plex.cache_name(c));
   }
-  return test.assert_eq(plex.cache_name(a).ends_with(".img").to_string(), "true");
+  test.assert_eq(plex.cache_name(a).ends_with(".img").to_string(), "true")
 }
 
 function test_markers(): test.TestOutcome {
@@ -548,7 +548,7 @@ function test_markers(): test.TestOutcome {
   if plex.metadata(client(), base(), "77").url != "https://10-0-0-5.abc.plex.direct:32400/library/metadata/77?includeMarkers=1" {
     return test.fail("no markers asked for");
   }
-  return test.assert_eq([at(0i64), at(5000i64), at(64999i64), at(65000i64), at(70500i64), at(2450000i64)].join(" "), "- intro intro - - credits");
+  test.assert_eq([at(0i64), at(5000i64), at(64999i64), at(65000i64), at(70500i64), at(2450000i64)].join(" "), "- intro intro - - credits")
 }
 
 function main(): i32 {
@@ -583,5 +583,5 @@ function main(): i32 {
   r = r.it("the name of a kept image", test_cache_name);
   r = r.it("the intro and credits markers of an item", test_markers);
   r = r.it("a part with preview thumbnails", test_thumbnail_part);
-  return r.finish();
+  r.finish()
 }

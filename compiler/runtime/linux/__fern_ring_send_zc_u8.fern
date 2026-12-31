@@ -27,5 +27,5 @@ function __fern_ring_send_zc_u8(ring: i64, fd: i32, data: i32[], from: i32): i32
   __store_i32(z, fd);
   __store_i32(z + 4, -115);
   __store_i32(z + 8, 1);
-  return s;
+  s
 }

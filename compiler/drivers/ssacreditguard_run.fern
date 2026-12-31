@@ -1,11 +1,11 @@
 import "../ssacreditguard" as guard;
 
 function must(r: Result[guard.Built, guard.BuildError]): guard.Built {
-  return match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
+  match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } }
 }
 
 function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
-  return match r { Ok(_) => false, Err(_) => true };
+  match r { Ok(_) => false, Err(_) => true }
 }
 
 function require(ok: bool, id: i32): () {
@@ -15,11 +15,11 @@ function require(ok: bool, id: i32): () {
 }
 
 function is_value(r: Option[i32], expected: i32): bool {
-  return match r { Some(value) => value == expected, None => false };
+  match r { Some(value) => value == expected, None => false }
 }
 
 function is_absent(r: Option[i32]): bool {
-  return match r { Some(_) => false, None => true };
+  match r { Some(_) => false, None => true }
 }
 
 function main(): i32 {
@@ -142,5 +142,5 @@ function main(): i32 {
   let recovered = must(guard.combine(error.arena, 0, partial_three.id, partial_one.id));
   require(is_value(guard.evaluate(recovered.arena, recovered.id, [], []), 4), 48);
   print("guarded credit algebra: all controls agree");
-  return 0;
+  0
 }

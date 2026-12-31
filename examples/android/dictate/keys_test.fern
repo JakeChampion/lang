@@ -9,7 +9,7 @@ import "./language";
 import "./recognizer";
 
 function overlap(a: look.Rect, b: look.Rect): bool {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
 // Each button is in the view, under the strip, and on no other button.
@@ -26,7 +26,7 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_buttons_fit(): test.TestOutcome {
@@ -38,11 +38,11 @@ function test_buttons_fit(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function name_of(k: Option[keys.Key]): string {
-  return match k {
+  match k {
     Some(keys.Letter(c)) => c,
     Some(keys.Mark(c)) => c,
     Some(keys.Shift) => "shift",
@@ -67,7 +67,7 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Globe) => "globe",
     Some(keys.Hand(n)) => "hand" + n.to_string(),
     None => "none",
-  };
+  }
 }
 
 // The keys for emoji have three rows of 8 emoji, the key for letters, 9
@@ -82,7 +82,7 @@ function test_faces(): test.TestOutcome {
   }
   let few = keys.faces(1080, 660, ["🍕"]);
   let bad = fits(buttons, 1080, 660) + fits(keys.faces(320, 200, shown), 320, 200);
-  return test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 😂 🙂 😜 letters tab0 tab1 tab8 delete|35|12🍕|");
+  test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 😂 🙂 😜 letters tab0 tab1 tab8 delete|35|12🍕|")
 }
 
 // The kind of a font file comes from the names of its tables.
@@ -91,7 +91,7 @@ function test_font_kind(): test.TestOutcome {
   let rest: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
   let font = (a: string, b: string): u8[] => head.concat(a.as_bytes()).concat(rest).concat(b.as_bytes()).concat(rest);
   let got = [emoji.font_kind(font("CBDT", "CBLC")), emoji.font_kind(font("glyf", "COLR")), emoji.font_kind(font("glyf", "sbix")), emoji.font_kind(font("glyf", "SVG ")), emoji.font_kind(font("glyf", "loca")), emoji.font_kind(head), emoji.font_kind([])];
-  return test.assert_eq(got.join(","), "CBDT,COLR,SBIX,SVG,OUTLINES,NOT A FONT,NOT A FONT");
+  test.assert_eq(got.join(","), "CBDT,COLR,SBIX,SVG,OUTLINES,NOT A FONT,NOT A FONT")
 }
 
 // A font with bitmaps gives a picture for a letter that has an image.
@@ -101,7 +101,7 @@ function test_picture(): test.TestOutcome {
     let bytes = base64.decode(data).unwrap_or([]);
     got = got.append(emoji.picture(bytes, 0, 65)).append(emoji.picture(bytes, 0, 68)).append(emoji.picture(bytes, 0, 0x1F600));
   }
-  return test.assert_eq(got.join(",") + "," + emoji.picture([], 0, 65), "DRAWS,NO PICTURE,NO GLYPH,DRAWS,DRAWS,NO GLYPH,NOT READ");
+  test.assert_eq(got.join(",") + "," + emoji.picture([], 0, 65), "DRAWS,NO PICTURE,NO GLYPH,DRAWS,DRAWS,NO GLYPH,NOT READ")
 }
 
 // The keys for the texts of the clipboard have one key for each text, 6
@@ -118,7 +118,7 @@ function test_clips(): test.TestOutcome {
   for b in keys.clips(1080, 660, [], false) {
     none = none.append(name_of(Some(b.key)));
   }
-  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"], true), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|");
+  test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"], true), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|")
 }
 
 // The middle of each button hits its key, and the strip hits none.
@@ -136,7 +136,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarks,facesspace.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarks,facesspace.enter 1234567890@#$&-+()/more*\"':;!?deleteletters,facesspace.enter nonecancelstop");
+  test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarks,facesspace.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarks,facesspace.enter 1234567890@#$&-+()/more*\"':;!?deleteletters,facesspace.enter nonecancelstop")
 }
 
 function labels(p: keys.Popup): string {
@@ -144,7 +144,7 @@ function labels(p: keys.Popup): string {
   for c in p.cells {
     out = out.append(c.label);
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // A long touch of a letter offers its digit and its letters with an
@@ -159,7 +159,7 @@ function test_alternates(): test.TestOutcome {
         return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32, language.of(0));
       }
     }
-    return keys.no_popup();
+    keys.no_popup()
   };
   let o = at("o", small);
   let inside = true;
@@ -179,7 +179,7 @@ function test_alternates(): test.TestOutcome {
   let signs = keys.typing(1080, 660, keys.Signs, 0, false, language.of(0), false);
   let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(language.of(0), keys.Mark("$")), keys.hint(language.of(0), keys.Letter("Q")), keys.hint(language.of(0), keys.Letter("a")), keys.hint(language.of(0), keys.Shift)];
   let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("emoji", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
-  return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
+  test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||")
 }
 
 // A finger on a letter shows the letter in one cell above the key.
@@ -189,7 +189,7 @@ function test_preview(): test.TestOutcome {
   let p = keys.preview(1080, buttons, (g.rect.x + 2) as f32, (g.rect.y + 2) as f32);
   let none = keys.preview(1080, buttons, 5.0f32, 5.0f32);
   let above = p.cells.len() == 1 && p.cells[0].rect.y + p.cells[0].rect.h <= g.rect.y + 1 && p.cells[0].rect.x == g.rect.x;
-  return test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0");
+  test.assert_eq(labels(p) + " " + above.to_string() + " " + none.cells.len().to_string(), g.label + " true 0")
 }
 
 // With the row of digits, each layer has ten more keys, all above the
@@ -206,7 +206,7 @@ function test_digits(): test.TestOutcome {
     let above = five[9].rect.y + five[9].rect.h <= five[10].rect.y;
     out = out.append((five.len() - four.len()).to_string() + row + above.to_string() + fits(five, 1080, 825) + fits(keys.typing(320, 250, layer, 0, true, language.of(0), false), 320, 250));
   }
-  return test.assert_eq(out.join("|"), ["101234567890true", "101234567890true", "101234567890true", "101234567890true"].join("|"));
+  test.assert_eq(out.join("|"), ["101234567890true", "101234567890true", "101234567890true", "101234567890true"].join("|"))
 }
 
 function test_enter(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_enter(): test.TestOutcome {
   for action in 0..9 {
     labels = labels.append(keys.enter_label(action));
   }
-  return test.assert_eq(labels.join(" "), "enter enter go search send next done back enter");
+  test.assert_eq(labels.join(" "), "enter enter go search send next done back enter")
 }
 
 // The strip has an equal part for each suggestion, between its buttons.
@@ -227,7 +227,7 @@ function test_hints(): test.TestOutcome {
   got = got.append(keys.hint_at(1080, 660, 3, 600.0 as f32, 400.0 as f32).unwrap_or(-1).to_string());
   let middle = keys.hint_rect(1080, 660, 3, 1);
   got = got.append(middle.x.to_string() + "+" + middle.w.to_string());
-  return test.assert_eq(got.join(" "), "0 1 2 -1 -1 468+252");
+  test.assert_eq(got.join(" "), "0 1 2 -1 -1 468+252")
 }
 
 // The three buttons of the strip are on no suggestion.
@@ -240,7 +240,7 @@ function test_toolbar(): test.TestOutcome {
       got = got.append(name_of(keys.hit(tools, x, y)) + keys.hint_at(size[0], size[1], 3, x, y).is_some().to_string() + overlap(b.rect, keys.middle(size[0], size[1])).to_string());
     }
   }
-  return test.assert_eq(got.join(" "), "menufalsefalse clipsfalsefalse micfalsefalse ".repeat(3).trim());
+  test.assert_eq(got.join(" "), "menufalsefalse clipsfalsefalse micfalsefalse ".repeat(3).trim())
 }
 
 // The keys are in two halves on a wide view only. The keys for one hand
@@ -251,7 +251,7 @@ function test_shape(): test.TestOutcome {
     let s = keys.shape(w, h, 260, split, hand);
     got = got.append(s.x.to_string() + "+" + s.w.to_string() + (if s.split { "s" } else { "" }));
   }
-  return test.assert_eq(got.join(" "), "0+1116 0+2268s 0+2268 201+915 1129+1139 0+1139");
+  test.assert_eq(got.join(" "), "0+1116 0+2268s 0+2268 201+915 1129+1139 0+1139")
 }
 
 // At the sizes of the two screens of a phone that folds, each key is in
@@ -270,7 +270,7 @@ function test_shapes_fit(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The two halves have a gap between them, and each one has a Space key.
@@ -304,7 +304,7 @@ function test_halves(): test.TestOutcome {
       bad += "width";
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 // The keys next to the keys for one hand give the full width and the
@@ -316,7 +316,7 @@ function test_hand_keys(): test.TestOutcome {
       got = got.append(name_of(Some(b.key)));
     }
   }
-  return test.assert_eq(got.join(" "), "hand0 hand2 hand0 hand1");
+  test.assert_eq(got.join(" "), "hand0 hand2 hand0 hand1")
 }
 
 // The menu has three keys that change the text, and one for each setting.
@@ -326,7 +326,7 @@ function test_menu(): test.TestOutcome {
   for b in keys.menu(1080, 660, names) {
     got = got.append(name_of(Some(b.key)) + b.label);
   }
-  return test.assert_eq(got.join(" ") + fits(keys.menu(1080, 660, names), 1080, 660) + fits(keys.menu(320, 200, names), 320, 200), "edit4Undo edit5Redo edit0Select all set0a set1b set2c set3d set4e set5f set6g set7h set8i");
+  test.assert_eq(got.join(" ") + fits(keys.menu(1080, 660, names), 1080, 660) + fits(keys.menu(320, 200, names), 320, 200), "edit4Undo edit5Redo edit0Select all set0a set1b set2c set3d set4e set5f set6g set7h set8i")
 }
 
 function heard(hs: recognizer.Heard[]): string {
@@ -338,7 +338,7 @@ function heard(hs: recognizer.Heard[]): string {
       recognizer.Failed(s) => "x(" + s + ")",
     };
   }
-  return out;
+  out
 }
 
 function test_stub(): test.TestOutcome {
@@ -355,12 +355,12 @@ function test_stub(): test.TestOutcome {
   let (early, a) = recognizer.stub().start(0i64).step(step + 1i64);
   let (_, b) = early.stop();
   let (_, c) = early.cancel().step(step * 40i64);
-  return test.assert_eq(out + " " + s.wait_ms(now).to_string() + " " + heard(a) + heard(b) + heard(c), "3 p(this)p(this is)p(this is the)p(this is the stub)f(this is the stub recognizer.) -1 p(this)f(this)");
+  test.assert_eq(out + " " + s.wait_ms(now).to_string() + " " + heard(a) + heard(b) + heard(c), "3 p(this)p(this is)p(this is the)p(this is the stub)f(this is the stub recognizer.) -1 p(this)f(this)")
 }
 
 function test_system_failure(): test.TestOutcome {
   let got = [recognizer.system_failure(6).unwrap_or("quiet"), recognizer.system_failure(7).unwrap_or("quiet"), recognizer.system_failure(9).unwrap_or("quiet"), recognizer.system_failure(13).unwrap_or("quiet")];
-  return test.assert_eq(got.join("|"), "quiet|quiet|ALLOW THE MICROPHONE IN THE APP|THE RECOGNIZER FAILED 13");
+  test.assert_eq(got.join("|"), "quiet|quiet|ALLOW THE MICROPHONE IN THE APP|THE RECOGNIZER FAILED 13")
 }
 
 // Each emoji has a name. A search finds the emoji whose names have each
@@ -377,7 +377,7 @@ function test_emoji_search(): test.TestOutcome {
     }
   }
   let got = [s.search("pizza", 6).join(""), s.search("Thumbs D", 6).join(""), s.search("red heart", 1).join(""), s.search("fire", 6)[0], s.search("", 6).len().to_string(), s.search("qqq", 6).len().to_string(), s.search("a", 6).len().to_string(), s.search("cat", 6)[0], s.search("scotland", 6).join("")];
-  return test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕🍄\u{200D}🟫,👎,❤️,🔥,0,0,6,🐈,🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}");
+  test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕🍄\u{200D}🟫,👎,❤️,🔥,0,0,6,🐈,🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}")
 }
 
 // An older font gives fewer emoji. The version of a font is the last one
@@ -387,7 +387,7 @@ function test_emoji_versions(): test.TestOutcome {
   let has = (s: emoji.Set, e: string): bool => s.all.any((g: string[]): bool => g.contains(e));
   let got = [has(old, "🥱"), has(new, "🥱"), has(old, "❤️"), has(old, "🇬🇧"), has(old, "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}")];
   let versions = [emoji.newest((e: string): bool => false), emoji.newest((e: string): bool => true), emoji.newest((e: string): bool => e != "🥲")];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(",") + " " + versions.map((v: i32): string => v.to_string()).join(","), "false,true,true,true,true 110,180,121");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(",") + " " + versions.map((v: i32): string => v.to_string()).join(","), "false,true,true,true,true 110,180,121")
 }
 
 // Page 0 is not in a group. The pages of the groups follow one another,
@@ -409,7 +409,7 @@ function test_emoji_pages(): test.TestOutcome {
   for g in s.all {
     all += g.len();
   }
-  return test.assert_eq([count - all, most, wrong].map((n: i32): string => n.to_string()).join(" "), "0 24 0");
+  test.assert_eq([count - all, most, wrong].map((n: i32): string => n.to_string()).join(" "), "0 24 0")
 }
 
 // A long touch of a hand or of a person offers its skin tones. The tone
@@ -427,7 +427,7 @@ function test_skin_tones(): test.TestOutcome {
     more = more.append(if found.len() == 6 { found[3] } else { found.len().to_string() });
   }
   let right = more.join(" ") == "🖐🏽 👩🏽\u{200D}🚀 🏋🏽\u{200D}♀️ 0 0";
-  return test.assert_eq(cells + "|" + picked + "|" + at(1).cells.len().to_string() + "|" + right.to_string(), "👍 👍🏻 👍🏼 👍🏽 👍🏾 👍🏿|👍🏿|0|true");
+  test.assert_eq(cells + "|" + picked + "|" + at(1).cells.len().to_string() + "|" + right.to_string(), "👍 👍🏻 👍🏼 👍🏽 👍🏾 👍🏿|👍🏿|0|true")
 }
 
 // The keys for digits and marks have a key for more marks at the place
@@ -462,7 +462,7 @@ function test_others(): test.TestOutcome {
     }
   }
   let got = [marks.len().to_string(), twice.to_string(), low, more, (others.len() == signs.len()).to_string(), marks[0], marks[18], marks[25]];
-  return test.assert_eq(got.join(" "), "28 false 123 " + keys.MORE + " true ~ \\ ™");
+  test.assert_eq(got.join(" "), "28 false 123 " + keys.MORE + " true ~ \\ ™")
 }
 
 // A finger on the Space key moves the cursor along the line or across the
@@ -476,7 +476,7 @@ function test_drag(): test.TestOutcome {
       got = got.append((if !d.begun { "none" } else if d.lines { "line" } else { "step" }) + d.steps.to_string());
     }
   }
-  return test.assert_eq(got.join(" "), "none0 step1 step2 step-1 none0 line-1 line-2 line1 line0");
+  test.assert_eq(got.join(" "), "none0 step1 step2 step-1 none0 line-1 line-2 line1 line0")
 }
 
 // Each letter of German has a key in the view, with a digit for the first ten
@@ -503,7 +503,7 @@ function test_german(): test.TestOutcome {
     out = out.append(fits(s.text_keys(keys.typing(s.w, 740, keys.Small, 0, false, de, true)), w, 740));
   }
   let digits = keys.hint(de, keys.Letter("z")) + keys.hint(de, keys.Letter("Y")) + keys.hint(de, keys.Letter("ü")) + keys.hint(de, keys.Letter("P"));
-  return test.assert_eq(out.join("|") + digits, "qwertzuiopüasdfghjklöäyxcvbnm globe Deutsch|QWERTZUIOPÜASDFGHJKLÖÄYXCVBNM globe Deutsch| globe Deutsch||60");
+  test.assert_eq(out.join("|") + digits, "qwertzuiopüasdfghjklöäyxcvbnm globe Deutsch|QWERTZUIOPÜASDFGHJKLÖÄYXCVBNM globe Deutsch| globe Deutsch||60")
 }
 
 function main(): i32 {
@@ -534,5 +534,5 @@ function main(): i32 {
   r = r.it("a finger on the Space key moves along a line or across the lines", test_drag);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
   r = r.it("the keys of German", test_german);
-  return r.finish();
+  r.finish()
 }

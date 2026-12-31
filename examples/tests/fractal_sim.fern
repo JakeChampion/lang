@@ -25,7 +25,7 @@ function main(): i32 {
   if r.handle(http.request("POST", "/tile/sim-version/2/1/1"), plat).status != 405 {
     return 5;
   }
-  return 0;
+  0
 }
 
 function tile_is_png(resp: HttpResponse): bool {
@@ -36,5 +36,5 @@ function tile_is_png(resp: HttpResponse): bool {
   if png[1] != b'P' || png[2] != b'N' || png[3] != b'G' {
     return false;
   }
-  return resp.headers.get("Server-Timing").unwrap_or("").starts_with("render;dur=");
+  resp.headers.get("Server-Timing").unwrap_or("").starts_with("render;dur=")
 }

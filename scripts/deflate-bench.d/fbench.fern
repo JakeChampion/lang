@@ -7,7 +7,7 @@ import "std/clock";
 
 function median(xs: i64[]): i64 {
   let s = cmp.sort(xs);
-  return s[s.len() / 2];
+  s[s.len() / 2]
 }
 
 function load(path: string): u8[] {
@@ -16,7 +16,7 @@ function load(path: string): u8[] {
     exit(2);
     return [];
   };
-  return b;
+  b
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -28,7 +28,7 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function decode_runs(stream: u8[], orig: u8[], runs: i32): i64 {
@@ -51,7 +51,7 @@ function decode_runs(stream: u8[], orig: u8[], runs: i32): i64 {
       exit(4);
     }
   }
-  return median(times);
+  median(times)
 }
 
 function main(): i32 {
@@ -80,5 +80,5 @@ function main(): i32 {
     return 0;
   }
   eprint("usage: fbench c FILE RUNS OUT | fbench d STREAM ORIG RUNS");
-  return 2;
+  2
 }

@@ -73,7 +73,7 @@ import "std/array";
 pub enum BrotliError { Truncated, Malformed(string), TooLarge }
 
 pub function (e: BrotliError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for BrotliError {}
@@ -122,7 +122,7 @@ pub function decompress(input: [u8], max_out: i32): Result[u8[], BrotliError] {
   if __past(d.pos, d.cnt, input.len()) {
     return Err(Truncated);
   }
-  return Ok(d.out);
+  Ok(d.out)
 }
 
 struct __D { pos: i32, buf: u64, cnt: i32, v: i32, failed: bool, what: string, last: bool, raw: bool, lens: i32[], syms: i32[], tab: i32[], offs: i32[], cat: __Cat, m: __Mb, out: u8[], cap: i32, r0: i32, r1: i32, r2: i32, r3: i32 }
@@ -131,27 +131,27 @@ function __start(): __D {
   let none: u8[] = [];
   let c = __Cat { n: 1, types: 0, lens: 0, left: 0 };
   let m = __Mb { lit: c, cmd: c, dist: c, btab: [], postfix: 0, direct: 0, modes: [], fixed: [], lmap: [], dmap: [], ltab: [], ctab: [], coff: [], dtab: [], dcodes: [] };
-  return __D { pos: 0, buf: 0u64, cnt: 0, v: 0, failed: false, what: "", last: false, raw: false, lens: [], syms: [], tab: [], offs: [], cat: c, m: m, out: none, cap: 0, r0: 4, r1: 11, r2: 15, r3: 16 };
+  __D { pos: 0, buf: 0u64, cnt: 0, v: 0, failed: false, what: "", last: false, raw: false, lens: [], syms: [], tab: [], offs: [], cat: c, m: m, out: none, cap: 0, r0: 4, r1: 11, r2: 15, r3: 16 }
 }
 
 function __fail(own d: __D, what: string): __D {
   if d.failed {
     return d;
   }
-  return __D { ...d, failed: true, what: what };
+  __D { ...d, failed: true, what: what }
 }
 
 function __error(d: __D, input: [u8]): BrotliError {
   if __past(d.pos, d.cnt, input.len()) {
     return Truncated;
   }
-  return Malformed(d.what);
+  Malformed(d.what)
 }
 
 // True when the reader used more bits than the input holds.
 @inline
 function __past(pos: i32, cnt: i32, n: i32): bool {
-  return pos > n && (pos - n) * 8 > cnt;
+  pos > n && (pos - n) * 8 > cnt
 }
 
 function __mb_body(own d: __D, input: [u8], window: i32, max_out: i32): __D {
@@ -168,7 +168,7 @@ function __mb_body(own d: __D, input: [u8], window: i32, max_out: i32): __D {
     return d;
   }
   let m = d.m;
-  return __commands(d, input, m, end, window);
+  __commands(d, input, m, end, window)
 }
 
 function __raw(own d: __D, input: [u8]): __D {
@@ -184,7 +184,7 @@ function __raw(own d: __D, input: [u8]): __D {
   let out = d.out;
   d = __D { ...d, out: [] };
   out = __joined(out, __bytes_range(input, at, at + len));
-  return __D { ...d, out: out, pos: at + len };
+  __D { ...d, out: out, pos: at + len }
 }
 
 // The bytes past a copy that a block of 16 bytes can write.
@@ -214,7 +214,7 @@ function __joined(own out: u8[], more: u8[]): u8[] {
     out = out.append(more[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -237,7 +237,7 @@ function __refill(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32): __Fill {
     return __Fill { pos: pos + (63 - cnt >> 3), buf: buf | __le64(data, pos) << cnt as u64, cnt: cnt | 56 };
   }
   let t = __tail(data, pos, buf, cnt);
-  return __Fill { pos: t.pos, buf: t.buf, cnt: t.cnt };
+  __Fill { pos: t.pos, buf: t.buf, cnt: t.cnt }
 }
 
 // Refills the bit buffer when it holds fewer than `k` bits.
@@ -246,7 +246,7 @@ function __ensure(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32, k: i32): 
   if cnt >= k {
     return __Fill { pos: pos, buf: buf, cnt: cnt };
   }
-  return __refill(data, pos, buf, cnt, fast);
+  __refill(data, pos, buf, cnt, fast)
 }
 
 function __tail(data: [u8], pos: i32, buf: u64, cnt: i32): __Fill {
@@ -258,13 +258,13 @@ function __tail(data: [u8], pos: i32, buf: u64, cnt: i32): __Fill {
     pos += 1;
     cnt += 8;
   }
-  return __Fill { pos: pos, buf: buf, cnt: cnt };
+  __Fill { pos: pos, buf: buf, cnt: cnt }
 }
 
 @inline
 function __le64(data: [u8], at: i32): u64 {
-  return data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
-    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56;
+  data[at] as u64 | data[at + 1] as u64 << 8 | data[at + 2] as u64 << 16 | data[at + 3] as u64 << 24
+    | data[at + 4] as u64 << 32 | data[at + 5] as u64 << 40 | data[at + 6] as u64 << 48 | data[at + 7] as u64 << 56
 }
 
 function __need(own d: __D, data: [u8]): __D {
@@ -272,21 +272,21 @@ function __need(own d: __D, data: [u8]): __D {
     return d;
   }
   let f = __refill(data, d.pos, d.buf, d.cnt, data.len() - 8);
-  return __D { ...d, pos: f.pos, buf: f.buf, cnt: f.cnt };
+  __D { ...d, pos: f.pos, buf: f.buf, cnt: f.cnt }
 }
 
 // Reads `k` bits, at most 32, into `v`.
 function __get(own d: __D, data: [u8], k: i32): __D {
   d = __need(d, data);
   let v = (d.buf & (1u64 << k as u64) - 1u64) as i32;
-  return __D { ...d, buf: d.buf >> k as u64, cnt: d.cnt - k, v: v };
+  __D { ...d, buf: d.buf >> k as u64, cnt: d.cnt - k, v: v }
 }
 
 // Reads one symbol of the code at `at` in `tab` into `v`.
 function __sym(own d: __D, data: [u8], tab: i32[], at: i32): __D {
   d = __need(d, data);
   let e = __entry(tab, at, d.buf);
-  return __D { ...d, buf: d.buf >> (e & 15) as u64, cnt: d.cnt - (e & 15), v: e >> 16 };
+  __D { ...d, buf: d.buf >> (e & 15) as u64, cnt: d.cnt - (e & 15), v: e >> 16 }
 }
 
 // Drops the bits up to the next byte boundary, which must be zero. The
@@ -297,7 +297,7 @@ function __align(own d: __D, data: [u8]): __D {
   if d.v != 0 {
     return __fail(d, "padding");
   }
-  return __D { ...d, pos: d.pos - (d.cnt >> 3), buf: 0u64, cnt: 0 };
+  __D { ...d, pos: d.pos - (d.cnt >> 3), buf: 0u64, cnt: 0 }
 }
 ```
 
@@ -324,7 +324,7 @@ function __window(own d: __D, data: [u8]): __D {
       }
     }
   }
-  return __D { ...d, v: (1 << bits) - 16 };
+  __D { ...d, v: (1 << bits) - 16 }
 }
 
 function __mb_header(own d: __D, data: [u8]): __D {
@@ -351,7 +351,7 @@ function __mb_header(own d: __D, data: [u8]): __D {
     d = __get(d, data, 1);
     raw = d.v == 1;
   }
-  return __D { ...d, last: last, raw: raw, v: len };
+  __D { ...d, last: last, raw: raw, v: len }
 }
 
 function __metadata(own d: __D, data: [u8], last: bool): __D {
@@ -370,7 +370,7 @@ function __metadata(own d: __D, data: [u8], last: bool): __D {
     }
   }
   d = __align(d, data);
-  return __D { ...d, pos: d.pos + skip, last: false, raw: false, v: 0 };
+  __D { ...d, pos: d.pos + skip, last: false, raw: false, v: 0 }
 }
 
 function __varlen(own d: __D, data: [u8]): __D {
@@ -384,7 +384,7 @@ function __varlen(own d: __D, data: [u8]): __D {
     return __D { ...d, v: 1 };
   }
   d = __get(d, data, n);
-  return __D { ...d, v: d.v + (1 << n) };
+  __D { ...d, v: d.v + (1 << n) }
 }
 ```
 
@@ -421,7 +421,7 @@ function __table(lens: i32[], syms: i32[], own tab: i32[], root: i32): i32[] {
   if longest <= root {
     return tab;
   }
-  return __second(tab, at, count, sorted, root);
+  __second(tab, at, count, sorted, root)
 }
 
 // Repeats the entries of `r` until it has `n` of them. A root table built
@@ -430,7 +430,7 @@ function __doubled(own r: i32[], n: i32): i32[] {
   while r.len() < n {
     r = r.concat(r);
   }
-  return r;
+  r
 }
 
 // The one symbol of a code with at most one symbol.
@@ -438,7 +438,7 @@ function __only(syms: i32[]): i32 {
   if syms.len() == 0 {
     return 0;
   }
-  return syms[0];
+  syms[0]
 }
 
 // The symbols with a code, ordered by code length and then by symbol.
@@ -455,7 +455,7 @@ function __sorted(lens: i32[], syms: i32[], count: i32[]): i32[] {
     sorted = sorted.with(next[l], s);
     next = next.with(l, next[l] + 1);
   }
-  return sorted;
+  sorted
 }
 
 // The symbols that have a code length, in increasing order.
@@ -468,7 +468,7 @@ function __used(lens: i32[]): i32[] {
     }
     s += 1;
   }
-  return syms;
+  syms
 }
 
 // The code of `len` bits after `rev`. Both have their first bit in bit 0.
@@ -479,7 +479,7 @@ function __next_code(rev: i32, len: i32): i32 {
     return 0;
   }
   let bit = 1 << 31 - __clz32(free);
-  return rev & bit - 1 | bit;
+  rev & bit - 1 | bit
 }
 
 function __root(own tab: i32[], count: i32[], sorted: i32[], root: i32): i32[] {
@@ -500,7 +500,7 @@ function __root(own tab: i32[], count: i32[], sorted: i32[], root: i32): i32[] {
     }
     len += 1;
   }
-  return tab;
+  tab
 }
 
 // Adds the second-level tables. Codes with the same first `root` bits are
@@ -540,7 +540,7 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i3
     }
     len += 1;
   }
-  return tab;
+  tab
 }
 
 // The bit count of the second-level table that starts with a code of
@@ -555,7 +555,7 @@ function __sub_bits(left: i32[], len: i32, root: i32): i32 {
     len += 1;
     room = room << 1;
   }
-  return len - root;
+  len - root
 }
 
 // The entry for the next bits in `buf`. Its length field is the full code
@@ -567,7 +567,7 @@ function __entry(tab: i32[], at: i32, buf: u64): i32 {
     return e;
   }
   let mask = (1u64 << ((e & 15) - 8) as u64) - 1u64;
-  return tab[at + (e >> 16) + (buf >> 8u64 & mask) as i32] + 8;
+  tab[at + (e >> 16) + (buf >> 8u64 & mask) as i32] + 8
 }
 
 // `__entry` for a table with a root of LIT_ROOT bits.
@@ -578,7 +578,7 @@ function __lit_entry(tab: i32[], at: i32, buf: u64): i32 {
     return e;
   }
   let mask = (1u64 << ((e & 15) - LIT_ROOT) as u64) - 1u64;
-  return tab[at + (e >> 16) + (buf >> LIT_ROOT as u64 & mask) as i32] + LIT_ROOT;
+  tab[at + (e >> 16) + (buf >> LIT_ROOT as u64 & mask) as i32] + LIT_ROOT
 }
 ```
 
@@ -594,7 +594,7 @@ function __read_lens(own d: __D, data: [u8], size: i32): __D {
   if hskip == 1 {
     return __simple(d, data, size);
   }
-  return __complex(d, data, hskip, size);
+  __complex(d, data, hskip, size)
 }
 
 function __simple(own d: __D, data: [u8], size: i32): __D {
@@ -622,7 +622,7 @@ function __simple(own d: __D, data: [u8], size: i32): __D {
     lens = lens.with(syms[k], shape[k]);
     k += 1;
   }
-  return __D { ...d, lens: lens, syms: __used(lens) };
+  __D { ...d, lens: lens, syms: __used(lens) }
 }
 
 function __has(xs: i32[], x: i32): bool {
@@ -631,7 +631,7 @@ function __has(xs: i32[], x: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __complex(own d: __D, data: [u8], hskip: i32, size: i32): __D {
@@ -654,7 +654,7 @@ function __complex(own d: __D, data: [u8], hskip: i32, size: i32): __D {
   if space != 0 && used != 1 {
     return __fail(d, "code length code");
   }
-  return __lengths(d, data, __table(lens, __used(lens), [], 5), size);
+  __lengths(d, data, __table(lens, __used(lens), [], 5), size)
 }
 
 // Reads the code lengths of `size` symbols with the code-length code `clc`.
@@ -717,7 +717,7 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
   if space != 0 {
     return __fail(d, "incomplete prefix code");
   }
-  return __D { ...d, lens: lens, syms: syms };
+  __D { ...d, lens: lens, syms: syms }
 }
 
 // Code 16 repeats the last length that is not zero, and code 17 repeats zero.
@@ -726,7 +726,7 @@ function __repeat_value(c: i32, prev: i32): i32 {
   if c == 16 {
     return prev;
   }
-  return 0;
+  0
 }
 
 function __run_syms(own syms: i32[], at: i32, n: i32, value: i32): i32[] {
@@ -738,7 +738,7 @@ function __run_syms(own syms: i32[], at: i32, n: i32, value: i32): i32[] {
     syms = syms.append(at + i);
     i += 1;
   }
-  return syms;
+  syms
 }
 
 function __set_run(own lens: i32[], at: i32, n: i32, value: i32): i32[] {
@@ -750,7 +750,7 @@ function __set_run(own lens: i32[], at: i32, n: i32, value: i32): i32[] {
     lens = lens.with(at + i, value);
     i += 1;
   }
-  return lens;
+  lens
 }
 ```
 
@@ -805,7 +805,7 @@ function __mb_codes(own d: __D, data: [u8]): __D {
   lmap = __mapped(lmap, loff);
   dmap = __mapped(dmap, d.offs);
   let m = __Mb { lit: lit, cmd: cmd, dist: dist, btab: btab, postfix: postfix, direct: direct, modes: modes, fixed: __fixed_trees(lmap, lit.n), lmap: lmap, dmap: dmap, ltab: ltab, ctab: __packed(ctab), coff: coff, dtab: dtab, dcodes: __dist_codes(direct, postfix, dsize) };
-  return __D { ...d, lens: [], tab: [], offs: [], m: m };
+  __D { ...d, lens: [], tab: [], offs: [], m: m }
 }
 
 // The command table with the lengths of each symbol in its entry. Bits 0 to 3
@@ -827,7 +827,7 @@ function __packed(tab: i32[]): i64[] {
     out = out.with(i, x);
     i += 1;
   }
-  return out;
+  out
 }
 
 // `__entry` for the command table.
@@ -838,13 +838,13 @@ function __command(tab: i64[], at: i32, buf: u64): i64 {
     return e;
   }
   let mask = (1u64 << ((e & 15i64) - 8i64) as u64) - 1u64;
-  return tab[at + (e >> 16) as i32 + (buf >> 8u64 & mask) as i32] + 8i64;
+  tab[at + (e >> 16) as i32 + (buf >> 8u64 & mask) as i32] + 8i64
 }
 
 // The low `k` bits of `buf`.
 @inline
 function __low(buf: u64, k: i64): i32 {
-  return (buf & (1u64 << k as u64) - 1u64) as i32;
+  (buf & (1u64 << k as u64) - 1u64) as i32
 }
 
 // Reads the block types of one category, with the codes of its block
@@ -869,7 +869,7 @@ function __cat(own d: __D, data: [u8]): __D {
   d = __sym(d, data, tab, lens);
   let s = d.v;
   d = __get(d, data, BL_EXTRA[s]);
-  return __D { ...d, tab: tab, cat: __Cat { n: n, types: types, lens: lens, left: BL_OFFSET[s] + d.v } };
+  __D { ...d, tab: tab, cat: __Cat { n: n, types: types, lens: lens, left: BL_OFFSET[s] + d.v } }
 }
 
 // Adds the table of the code that `d.lens` holds, unless a read failed.
@@ -877,7 +877,7 @@ function __built(own tab: i32[], d: __D, root: i32): i32[] {
   if d.failed {
     return tab;
   }
-  return __table(d.lens, d.syms, tab, root);
+  __table(d.lens, d.syms, tab, root)
 }
 
 // Reads `n` codes of `size` symbols into `d.tab`, with the offset of each code in `d.offs`.
@@ -890,7 +890,7 @@ function __group(own d: __D, data: [u8], n: i32, size: i32, root: i32): __D {
     offs = offs.append(tab.len());
     tab = __built(tab, d, root);
   }
-  return __D { ...d, tab: tab, offs: offs };
+  __D { ...d, tab: tab, offs: offs }
 }
 
 // Reads a context map of `size` entries into `d.lens`, and its number of
@@ -932,7 +932,7 @@ function __cmap(own d: __D, data: [u8], size: i32): __D {
   if d.v == 1 {
     map = __inverse_mtf(map);
   }
-  return __D { ...d, lens: map, v: trees };
+  __D { ...d, lens: map, v: trees }
 }
 
 // For each literal block type, the code of all its contexts, or -1 when
@@ -952,7 +952,7 @@ function __fixed_trees(lmap: i32[], n: i32): i32[] {
     out = out.with(t, code);
     t += 1;
   }
-  return out;
+  out
 }
 
 function __mapped(own map: i32[], offs: i32[]): i32[] {
@@ -961,7 +961,7 @@ function __mapped(own map: i32[], offs: i32[]): i32[] {
     map = map.with(i, offs[map[i]]);
     i += 1;
   }
-  return map;
+  map
 }
 
 function __inverse_mtf(own v: i32[]): i32[] {
@@ -984,7 +984,7 @@ function __inverse_mtf(own v: i32[]): i32[] {
     mtf = mtf.with(0, value);
     i += 1;
   }
-  return v;
+  v
 }
 ```
 
@@ -1168,7 +1168,7 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
       }
     }
   }
-  return __ended(__D { ...d, out: __sized(out, n), pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3 }, bad);
+  __ended(__D { ...d, out: __sized(out, n), pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3 }, bad)
 }
 
 struct __Fast { out: u8[], n: i32, pos: i32, buf: u64, cnt: i32, r0: i32, r1: i32, r2: i32, r3: i32, cl: i32, ll: i32, dl: i32, bad: i32, word: i32, copy: i32 }
@@ -1286,7 +1286,7 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
     out = __copy(out, n, dist, copy);
     n += copy;
   }
-  return __Fast { out: out, n: n, pos: pos, buf: buf, cnt: cnt as i32, r0: r0, r1: r1, r2: r2, r3: r3, cl: s.cl - (budget - left), ll: ll, dl: s.dl - far, bad: bad, word: word, copy: copy };
+  __Fast { out: out, n: n, pos: pos, buf: buf, cnt: cnt as i32, r0: r0, r1: r1, r2: r2, r3: r3, cl: s.cl - (budget - left), ll: ll, dl: s.dl - far, bad: bad, word: word, copy: copy }
 }
 
 struct __Run { out: u8[], pos: i32, buf: u64, cnt: u64 }
@@ -1298,7 +1298,7 @@ function __literals(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf:
   if one >= 0 {
     return __one_code(out, n, upto, data, pos, buf, cnt, m.ltab, one);
   }
-  return __by_context(out, n, upto, data, pos, buf, cnt, m.ltab, m.lmap, lt << 6, m.modes[lt]);
+  __by_context(out, n, upto, data, pos, buf, cnt, m.ltab, m.lmap, lt << 6, m.modes[lt])
 }
 
 // Decodes the literals from `n` to `upto` with the code at `code`. The
@@ -1335,7 +1335,7 @@ function __one_code(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf:
     out = out.with(n + 2, (a >> 16) as u8);
     n += 3;
   }
-  return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+  __Run { out: out, pos: pos, buf: buf, cnt: cnt }
 }
 
 // Decodes the literals from `n` to `upto`, as `__one_code` does. The two bytes
@@ -1369,7 +1369,7 @@ function __by_context(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, bu
     out = out.with(n + 1, p1 as u8);
     n += 2;
   }
-  return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+  __Run { out: out, pos: pos, buf: buf, cnt: cnt }
 }
 
 // `out` with the length `n`, which its room holds.
@@ -1378,7 +1378,7 @@ function __sized(own out: u8[], n: i32): u8[] {
   unsafe {
     __arr_set_len(out, n);
   }
-  return out;
+  out
 }
 
 // True while the meta-block has bytes to decode and the reader has not
@@ -1386,14 +1386,14 @@ function __sized(own out: u8[], n: i32): u8[] {
 // next check of `__past` reports it.
 @inline
 function __more(len: i32, end: i32, pos: i32, cnt: i32, n: i32): bool {
-  return len < end && !__past(pos, cnt, n);
+  len < end && !__past(pos, cnt, n)
 }
 
 function __ended(own d: __D, bad: i32): __D {
   if bad == 0 {
     return d;
   }
-  return __fail(d, ["", "command past the meta-block", "distance", "dictionary word length", "dictionary transform"][bad]);
+  __fail(d, ["", "command past the meta-block", "distance", "dictionary word length", "dictionary transform"][bad])
 }
 
 @inline
@@ -1401,7 +1401,7 @@ function __min(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 // Counts down the block of a category, and decodes a block switch when the
@@ -1412,7 +1412,7 @@ function __next_block(buf: u64, cnt: i32, btab: i32[], c: __Cat, cur: i32, prev:
     return __Sw { buf: buf, cnt: cnt, cur: cur, prev: prev, left: left - 1 };
   }
   let s = __switch(buf, cnt, btab, c, cur, prev);
-  return __Sw { buf: s.buf, cnt: s.cnt, cur: s.cur, prev: s.prev, left: s.left - 1 };
+  __Sw { buf: s.buf, cnt: s.cnt, cur: s.cur, prev: s.prev, left: s.left - 1 }
 }
 
 // Decodes a block switch: the new block type and the length of its block.
@@ -1435,7 +1435,7 @@ function __switch(buf: u64, cnt: i32, btab: i32[], c: __Cat, cur: i32, prev: i32
   k -= l & 15;
   let x = BL_EXTRA[l >> 16];
   let left = BL_OFFSET[l >> 16] + (b & (1u64 << x as u64) - 1u64) as i32;
-  return __Sw { buf: b >> x as u64, cnt: k - x, cur: t, prev: cur, left: left };
+  __Sw { buf: b >> x as u64, cnt: k - x, cur: t, prev: cur, left: left }
 }
 
 @inline
@@ -1443,7 +1443,7 @@ function __dist_context(copy: i32): i32 {
   if copy > 4 {
     return 3;
   }
-  return copy - 2;
+  copy - 2
 }
 
 @inline
@@ -1451,7 +1451,7 @@ function __extra_bits(code: i32, dcodes: i64[]): i32 {
   if code < 16 {
     return 0;
   }
-  return (dcodes[code] & 31i64) as i32;
+  (dcodes[code] & 31i64) as i32
 }
 
 // The distance of `code`. `extra` is its extra bits, shifted to their place.
@@ -1470,7 +1470,7 @@ function __distance(code: i32, dcodes: i64[], extra: i32, r0: i32, r1: i32, r2: 
   } else if idx == 3 {
     last = r3;
   }
-  return last + DIST_DELTA[code] - 3;
+  last + DIST_DELTA[code] - 3
 }
 
 // For each distance code from 16: the distance with zero extra bits from
@@ -1490,7 +1490,7 @@ function __dist_codes(direct: i32, postfix: i32, size: i32): i64[] {
     t = t.with(code, base as i64 << 5 | nb as i64);
     code += 1;
   }
-  return t;
+  t
 }
 
 // The byte `k` before position `n`, or zero when the output has no such byte.
@@ -1498,7 +1498,7 @@ function __back(out: u8[], n: i32, k: i32): i32 {
   if n < k {
     return 0;
   }
-  return out[n - k] as i32;
+  out[n - k] as i32
 }
 
 // Copies `len` bytes from `dist` back to `n`, 16 at a time. It can write 31
@@ -1529,7 +1529,7 @@ function __copy(own out: u8[], n: i32, dist: i32, len: i32): u8[] {
     out = out.with(n + k, out[n + k - dist]);
     k += 1;
   }
-  return __copy_rest(out, n, back, len, k);
+  __copy_rest(out, n, back, len, k)
 }
 
 // The blocks of a copy from `k` on, `back` bytes back.
@@ -1540,7 +1540,7 @@ function __copy_rest(own out: u8[], n: i32, back: i32, len: i32, k: i32): u8[] {
     out = __u8x16_with(out, n + k, v);
     k += 16;
   }
-  return out;
+  out
 }
 ```
 
@@ -1564,7 +1564,7 @@ function __word_check(id: i32, len: i32, room: i32): i32 {
   if AFFIX_AT[2 * tr + 2] - AFFIX_AT[2 * tr] + len - __head_cut(kind, len) - __tail_cut(kind, len) > room {
     return 1;
   }
-  return 0;
+  0
 }
 
 // The number of bytes that transform `kind` removes from the start of a word.
@@ -1573,7 +1573,7 @@ function __head_cut(kind: i32, len: i32): i32 {
   if kind >= 12 {
     return cmp.min(kind - 11, len);
   }
-  return 0;
+  0
 }
 
 // The number of bytes that transform `kind` removes from the end of a word.
@@ -1582,7 +1582,7 @@ function __tail_cut(kind: i32, len: i32): i32 {
   if kind >= 1 && kind <= 9 {
     return cmp.min(kind, len);
   }
-  return 0;
+  0
 }
 
 function __word(own out: u8[], id: i32, len: i32): u8[] {
@@ -1604,7 +1604,7 @@ function __word(own out: u8[], id: i32, len: i32): u8[] {
   if kind == 10 || kind == 11 {
     out = __upper(out, start, kind == 10);
   }
-  return __affix(out, 2 * tr + 1);
+  __affix(out, 2 * tr + 1)
 }
 
 function __affix(own out: u8[], k: i32): u8[] {
@@ -1616,7 +1616,7 @@ function __affix(own out: u8[], k: i32): u8[] {
     out = out.append(affix[from + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // Changes the letters from `at` to upper case, or only the first when `first` is true.
@@ -1643,7 +1643,7 @@ function __upper(own w: u8[], at: i32, first: bool): u8[] {
       i = w.len();
     }
   }
-  return w;
+  w
 }
 ```
 
@@ -1953,6 +1953,6 @@ The fast encoder uses LZ77 matches and fixed Huffman trees. Its match history ha
 ```fern
 <<Compress a stream>>=
 pub function compress(input: u8[]): u8[] {
-  return encoder.compress(input);
+  encoder.compress(input)
 }
 ```

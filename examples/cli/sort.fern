@@ -6,17 +6,17 @@ import "core/cmp";
 import "std/array";
 
 function fold_order(a: string, b: string): i32 {
-  return a.cmp_ignore_ascii_case(b);
+  a.cmp_ignore_ascii_case(b)
 }
 
 struct Opts { reverse: bool, numeric: bool, uniq: bool, fold: bool }
 
 function slurp(path: string): string {
-  return io.read_input(path).unwrap_or("");
+  io.read_input(path).unwrap_or("")
 }
 
 function leading_int(s: string): i32 {
-  return s.trim_start().parse[i32]().unwrap_or(0);
+  s.trim_start().parse[i32]().unwrap_or(0)
 }
 
 function sort_numeric(lines: string[]): string[] {
@@ -33,7 +33,7 @@ function sort_numeric(lines: string[]): string[] {
     keys = keys.with(b + 1, kv);
     lines = lines.with(b + 1, lv);
   }
-  return lines;
+  lines
 }
 
 function main(): i32 {
@@ -87,5 +87,5 @@ function main(): i32 {
     prev = line;
     have_prev = true;
   }
-  return 0;
+  0
 }

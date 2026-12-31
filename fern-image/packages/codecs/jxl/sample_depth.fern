@@ -10,7 +10,7 @@ pub struct Depth { floating: bool, bits: u32, exponent: u32, next: i64 }
 
 function choices(floating: bool): u32_fields.Distribution[] {
   let values = if floating { [32u32, 16u32, 24u32] } else { [8u32, 10u32, 12u32] };
-  return [u32_fields.Distribution { width: 0, offset: values[0] }, u32_fields.Distribution { width: 0, offset: values[1] }, u32_fields.Distribution { width: 0, offset: values[2] }, u32_fields.Distribution { width: 6, offset: 1u32 }];
+  [u32_fields.Distribution { width: 0, offset: values[0] }, u32_fields.Distribution { width: 0, offset: values[1] }, u32_fields.Distribution { width: 0, offset: values[2] }, u32_fields.Distribution { width: 6, offset: 1u32 }]
 }
 
 function admit(floating: bool, precision: u32, exponent: u32): Result[(), DepthError] {
@@ -27,21 +27,21 @@ function admit(floating: bool, precision: u32, exponent: u32): Result[(), DepthE
   if mantissa < 2i64 || mantissa > 23i64 {
     return Err(DepthError.Value);
   }
-  return Ok(());
+  Ok(())
 }
 
 function translate(error: u32_fields.IntegerError): DepthError {
-  return match error {
+  match error {
     u32_fields.Input(cause) => DepthError.Input(cause),
     _ => DepthError.Value,
-  };
+  }
 }
 
 function raw(input: [u8], position: i64, width: i32, extent: i64): Result[bits.Read, DepthError] {
-  return match bits.read(input, position, width, extent) {
+  match bits.read(input, position, width, extent) {
     Ok(value) => Ok(value),
     Err(error) => Err(DepthError.Input(error)),
-  };
+  }
 }
 
 pub function read(input: [u8], position: i64, extent: i64): Result[Depth, DepthError] {
@@ -54,7 +54,7 @@ pub function read(input: [u8], position: i64, extent: i64): Result[Depth, DepthE
   let exponent = if floating { raw(input, precision.next, 4, extent)? } else { bits.Read { value: 0u64, next: precision.next } };
   let value = if floating { exponent.value as u32 + 1u32 } else { 0u32 };
   admit(floating, precision.value as u32, value)?;
-  return Ok(Depth { floating: floating, bits: precision.value as u32, exponent: value, next: exponent.next });
+  Ok(Depth { floating: floating, bits: precision.value as u32, exponent: value, next: exponent.next })
 }
 
 pub function fields(floating: bool, precision: u32, exponent: u32): Result[bits.Field[], DepthError] {
@@ -67,5 +67,5 @@ pub function fields(floating: bool, precision: u32, exponent: u32): Result[bits.
   if floating {
     return Ok(result.append(bits.Field { value: (exponent - 1u32) as u64, width: 4 }));
   }
-  return Ok(result);
+  Ok(result)
 }

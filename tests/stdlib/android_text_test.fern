@@ -19,20 +19,20 @@ function fonts(): text.Fonts {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return text.from_faces([f, f, f], [400, 500, 700]);
   }
-  return text.from_faces([], []);
+  text.from_faces([], [])
 }
 
 function test_width_and_line(): test.TestOutcome {
   let f = fonts();
   let none = text.from_faces([], []);
   let got = text.width(f, 0, 10, "AAAA").to_string() + " " + text.line(f, 0, 10).to_string() + " " + text.width(f, 0, 10, "").to_string() + " " + text.width(none, 0, 10, "AAAA").to_string();
-  return test.assert_eq(got, "24 10 0 0");
+  test.assert_eq(got, "24 10 0 0")
 }
 
 function test_face_for_takes_the_nearest_weight(): test.TestOutcome {
   let f = fonts();
   let got = text.face_for(f, 400).to_string() + text.face_for(f, 430).to_string() + text.face_for(f, 460).to_string() + text.face_for(f, 600).to_string() + text.face_for(f, 900).to_string() + text.face_for(f, 100).to_string();
-  return test.assert_eq(got, "001120");
+  test.assert_eq(got, "001120")
 }
 
 // The faces for italic text come after the upright faces. A `Fonts` with
@@ -45,7 +45,7 @@ function test_italic_for(): test.TestOutcome {
   let g = f.with_italics([face.slanted(0.25), face.slanted(0.25)], [400, 700]);
   let got = [text.italic_for(f, 700), text.italic_for(g, 400), text.italic_for(g, 500), text.italic_for(g, 900), text.face_for(g, 700), text.face_for(g, 400)];
   let wider = text.sprite(text.new_cache(), g, text.italic_for(g, 400), 100, 0, "A").1.w - text.sprite(text.new_cache(), g, 0, 100, 0, "A").1.w;
-  return test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + wider.to_string() + " " + (text.width(g, 3, 100, "AA") - text.width(g, 0, 100, "AA")).to_string(), "2 3 3 4 2 0 13 0");
+  test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + wider.to_string() + " " + (text.width(g, 3, 100, "AA") - text.width(g, 0, 100, "AA")).to_string(), "2 3 3 4 2 0 13 0")
 }
 
 // One file gives an upright face and a face with a slant, and the file is
@@ -56,12 +56,12 @@ function test_load_with_italics(): test.TestOutcome {
   let reads = cell_new(0);
   let read = (path: string): u8[] => {
     reads.set(reads.get() + 1);
-    return image_vectors.font();
+    image_vectors.font()
   };
   let fs = text.load_with_italics([Some(file)], [400], [Some((file, false)), Some((other, true))], [400, 700], read);
   let slants = fs.faces.map((f: truetype.Font): string => f.slant.to_string()).join(" ");
   let flags = fs.slanted.map((b: bool): string => b.to_string()).join(" ");
-  return test.assert_eq(slants + ", " + flags + ", " + reads.get().to_string(), "0 0.25 0, false true true, 2");
+  test.assert_eq(slants + ", " + flags + ", " + reads.get().to_string(), "0 0.25 0, false true true, 2")
 }
 
 function test_fit_cuts_with_an_ellipsis(): test.TestOutcome {
@@ -70,7 +70,7 @@ function test_fit_cuts_with_an_ellipsis(): test.TestOutcome {
   let cut = text.fit(f, 0, 10, "AAAAAAAA", 30);
   let end = text.fit_end(f, 0, 10, "VAAAAAAA", 30);
   let got = whole + " " + cut.ends_with("…").to_string() + " " + (text.width(f, 0, 10, cut) <= 30).to_string() + " " + end.starts_with("…").to_string() + " " + end.ends_with("A").to_string();
-  return test.assert_eq(got, "AAAA true true true true");
+  test.assert_eq(got, "AAAA true true true true")
 }
 
 // A text that is much longer than its room gives the cut of its start,
@@ -90,7 +90,7 @@ function test_fit_of_a_long_text(): test.TestOutcome {
   for g in got {
     text_of = text_of.append(g.to_string());
   }
-  return test.assert_eq(text_of.join(" ") + " " + text.fit(f, 0, 10, "V" + long, 60).len().to_string(), "true true true true true 11");
+  test.assert_eq(text_of.join(" ") + " " + text.fit(f, 0, 10, "V" + long, 60).len().to_string(), "true true true true true 11")
 }
 
 function test_wrap_breaks_at_spaces(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_wrap_breaks_at_spaces(): test.TestOutcome {
   let lines = text.wrap(f, 0, 10, "AAAA AAAA AAAA", 48 + space);
   let fed = text.wrap(f, 0, 10, "A\nAA", 1000);
   let long = text.wrap(f, 0, 10, "AAAAAAAAAA", 30);
-  return test.assert_eq(lines.join("|") + " " + fed.join("|") + " " + long.join("|"), "AAAA AAAA|AAAA A|AA AAAAA|AAAAA");
+  test.assert_eq(lines.join("|") + " " + fed.join("|") + " " + long.join("|"), "AAAA AAAA|AAAA A|AA AAAAA|AAAAA")
 }
 
 function ranges(rs: (i32, i32)[]): string {
@@ -109,7 +109,7 @@ function ranges(rs: (i32, i32)[]): string {
     let (a, b) = r;
     out = out.append(a.to_string() + "-" + b.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_wrap_ranges_keeps_the_place_of_each_character(): test.TestOutcome {
@@ -120,18 +120,18 @@ function test_wrap_ranges_keeps_the_place_of_each_character(): test.TestOutcome 
   let fed = text.wrap_ranges(f, 0, 10, "A\n\nAA", 1000);
   let long = text.wrap_ranges(f, 0, 10, "AAAAAAAAAA", 30);
   let empty = text.wrap_ranges(f, 0, 10, "", 30);
-  return test.assert_eq(ranges(words) + " | " + ranges(fed) + " | " + ranges(long) + " | " + ranges(empty), "0-9 10-14 | 0-1 2-2 3-5 | 0-5 5-10 | 0-0");
+  test.assert_eq(ranges(words) + " | " + ranges(fed) + " | " + ranges(long) + " | " + ranges(empty), "0-9 10-14 | 0-1 2-2 3-5 | 0-5 5-10 | 0-0")
 }
 
 // The test font with U+05D0, the Hebrew letter alef, in place of U+00C1:
 // the start, the end and the delta of the fourth segment of its cmap.
 function alef_font(): u8[] {
-  return image_vectors.font().with(468, 5u8).with(469, 208u8).with(480, 5u8).with(481, 208u8).with(490, 250u8).with(491, 52u8);
+  image_vectors.font().with(468, 5u8).with(469, 208u8).with(480, 5u8).with(481, 208u8).with(490, 250u8).with(491, 52u8)
 }
 
 // The id of the font of a glyph of a layout, from its key.
 function font_id(p: text.Placed): i64 {
-  return (p.key >> 32) / 4i64 / 4096i64;
+  (p.key >> 32) / 4i64 / 4096i64
 }
 
 function test_fallback_takes_a_font_that_has_the_character(): test.TestOutcome {
@@ -152,18 +152,18 @@ function test_fallback_takes_a_font_that_has_the_character(): test.TestOutcome {
   fs = fs.covering(0, "אבAא", none);
   let (_, placed) = text.layout(text.new_cache(), fs, 0, 10, 0, "Aא");
   let ids = placed.map((p: text.Placed): string => font_id(p).to_string()).join(" ");
-  return test.assert_eq(before.to_string() + " " + same.to_string() + " " + looked.to_string() + " " + fs.looked().to_string() + " " + ids, "true true 2 2 0 64");
+  test.assert_eq(before.to_string() + " " + same.to_string() + " " + looked.to_string() + " " + fs.looked().to_string() + " " + ids, "true true 2 2 0 64")
 }
 
 function test_letters_and_span(): test.TestOutcome {
   let cs = text.letters("aé…z");
-  return test.assert_eq(cs.len().to_string() + " " + text.span(cs, 1, 3) + " " + text.span(cs, 3, 1) + "|" + text.span(cs, 0, 4), "4 é… |aé…z");
+  test.assert_eq(cs.len().to_string() + " " + text.span(cs, 1, 3) + " " + text.span(cs, 3, 1) + "|" + text.span(cs, 0, 4), "4 é… |aé…z")
 }
 
 // The glyph of each placed glyph of `s`, from the left.
 function laid_glyphs(fs: text.Fonts, s: string): string {
   let (_, placed) = text.layout(text.new_cache(), fs, 0, 20, 0, s);
-  return placed.map((p: text.Placed): string => (p.key & 4294967295i64).to_string()).join(",");
+  placed.map((p: text.Placed): string => (p.key & 4294967295i64).to_string()).join(",")
 }
 
 // A run of Arabic letters takes the joining forms of the font. Its glyphs
@@ -177,7 +177,7 @@ function test_arabic_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([naskh], [400]);
-  return test.assert_eq(laid_glyphs(fs, "باب") + " " + laid_glyphs(fs, "ب ب"), "87,7,4,87,11 87,7,1,87,7");
+  test.assert_eq(laid_glyphs(fs, "باب") + " " + laid_glyphs(fs, "ب ب"), "87,7,4,87,11 87,7,1,87,7")
 }
 
 // A run of Devanagari letters goes through the Indic shaper: the matra i
@@ -188,7 +188,7 @@ function test_devanagari_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([deva], [400]);
-  return test.assert_eq(laid_glyphs(fs, "कि") + " " + laid_glyphs(fs, "र्कि"), "478,54 523,54,666");
+  test.assert_eq(laid_glyphs(fs, "कि") + " " + laid_glyphs(fs, "र्कि"), "478,54 523,54,666")
 }
 
 // A run of Tamil letters goes through the Indic shaper too: the two parts
@@ -198,7 +198,7 @@ function test_tamil_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([tamil], [400]);
-  return test.assert_eq(laid_glyphs(fs, "கொ") + " " + laid_glyphs(fs, "கோ"), "26,6,21 27,6,21");
+  test.assert_eq(laid_glyphs(fs, "கொ") + " " + laid_glyphs(fs, "கோ"), "26,6,21 27,6,21")
 }
 
 // A run of Hebrew letters goes from right to left, so its glyphs come from
@@ -209,7 +209,7 @@ function test_hebrew_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([hebrew], [400]);
-  return test.assert_eq(laid_glyphs(fs, "ְָֽב"), "38,43,31,3");
+  test.assert_eq(laid_glyphs(fs, "ְָֽב"), "38,43,31,3")
 }
 
 // A run of Thai letters splits the sara am: the nikhahit goes before the
@@ -219,7 +219,7 @@ function test_thai_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([thai], [400]);
-  return test.assert_eq(laid_glyphs(fs, "น้ำ"), "35,32,24,44");
+  test.assert_eq(laid_glyphs(fs, "น้ำ"), "35,32,24,44")
 }
 
 // A run of Khmer letters splits the vowel oe: its first part goes before
@@ -229,7 +229,7 @@ function test_khmer_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([khmer], [400]);
-  return test.assert_eq(laid_glyphs(fs, "កើ"), "43,2,31");
+  test.assert_eq(laid_glyphs(fs, "កើ"), "43,2,31")
 }
 
 // A run of Myanmar letters puts the pre-base vowel e before the consonant.
@@ -238,7 +238,7 @@ function test_myanmar_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([myanmar], [400]);
-  return test.assert_eq(laid_glyphs(fs, "ကေ"), "129,2");
+  test.assert_eq(laid_glyphs(fs, "ကေ"), "129,2")
 }
 
 // A run of Sinhala letters goes through the Universal Shaping Engine: the
@@ -248,7 +248,7 @@ function test_sinhala_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([sinhala], [400]);
-  return test.assert_eq(laid_glyphs(fs, "කෙ"), "65,4");
+  test.assert_eq(laid_glyphs(fs, "කෙ"), "65,4")
 }
 
 // A run of N'Ko letters goes from right to left, and its letters join.
@@ -257,7 +257,7 @@ function test_nko_is_shaped(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([nko], [400]);
-  return test.assert_eq(laid_glyphs(fs, "ߊߓ"), "36,62");
+  test.assert_eq(laid_glyphs(fs, "ߊߓ"), "36,62")
 }
 
 // A run of Korean jamo composes into the syllable that the font has: the
@@ -267,7 +267,7 @@ function test_korean_jamo_compose(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let fs = text.from_faces([korean], [400]);
-  return test.assert_eq(laid_glyphs(fs, "한") + " " + laid_glyphs(fs, "한"), "70 70");
+  test.assert_eq(laid_glyphs(fs, "한") + " " + laid_glyphs(fs, "한"), "70 70")
 }
 
 // The font of a base64 string, or None.
@@ -275,7 +275,7 @@ function font_of(data: string): Option[truetype.Font] {
   if let Ok(b) = base64.decode(data) {
     return truetype.parse(b);
   }
-  return None;
+  None
 }
 
 // The fatha attaches to the beh with the GPOS anchors of the font: its ink
@@ -285,7 +285,7 @@ function test_a_mark_sits_on_its_base(): test.TestOutcome {
   let Some(naskh) = font_of(shape_vectors.font()) else {
     return test.fail("the font did not parse");
   };
-  return mark_on_beh(text.from_faces([naskh], [400]));
+  mark_on_beh(text.from_faces([naskh], [400]))
 }
 
 // The face has the fatha and not the beh, so the beh comes from a fallback
@@ -294,7 +294,7 @@ function test_a_mark_takes_the_font_of_its_base(): test.TestOutcome {
   let (Some(marks), Some(naskh)) = (font_of(shape_vectors.marks_font()), font_of(shape_vectors.font())) else {
     return test.fail("a font did not parse");
   };
-  return mark_on_beh(text.from_faces([marks], [400]).with_fallback(text.fallback([naskh])).covering(0, "بَ", (w: i32, cp: i32): fonts.Found[] => []));
+  mark_on_beh(text.from_faces([marks], [400]).with_fallback(text.fallback([naskh])).covering(0, "بَ", (w: i32, cp: i32): fonts.Found[] => []))
 }
 
 // The lowest row of the ink of `mark`, and the highest row of the ink of
@@ -320,7 +320,7 @@ function ink_rows(mark: text.Placed, base: text.Placed): (i32, i32) {
       }
     }
   }
-  return (bottom, top);
+  (bottom, top)
 }
 
 function mark_on_beh(fs: text.Fonts): test.TestOutcome {
@@ -333,7 +333,7 @@ function mark_on_beh(fs: text.Fonts): test.TestOutcome {
   let middle = mark.x + mark.bm.width / 2 - (base.x + base.bm.width / 2);
   let (bottom, top) = ink_rows(mark, base);
   let above = bottom < top;
-  return test.assert_eq(above.to_string() + " " + (middle.abs() < base.bm.width / 4).to_string(), "true true");
+  test.assert_eq(above.to_string() + " " + (middle.abs() < base.bm.width / 4).to_string(), "true true")
 }
 
 // "B" of the color font is a red square, from COLR. Its glyph has its
@@ -353,7 +353,7 @@ function test_a_color_glyph(): test.TestOutcome {
   let k = 4 * (pl.bm.height / 2 * pl.bm.width + pl.bm.width / 2);
   let s = 4 * (sp.h / 2 * sp.w + sp.w / 2);
   let got = pl.rgba[k].to_string() + "," + pl.rgba[k + 1].to_string() + "," + pl.rgba[k + 3].to_string() + " " + pl.bm.coverage.len().to_string() + " " + sp.rgba[s].to_string() + "," + sp.rgba[s + 3].to_string() + " " + sp.cov[s / 4].to_string();
-  return test.assert_eq(got, "255,0,255 0 255,255 0");
+  test.assert_eq(got, "255,0,255 0 255,255 0")
 }
 
 // How each text of `texts` draws: "b" for a blue glyph, which the color
@@ -375,7 +375,7 @@ function drawn(fs: text.Fonts, texts: string[]): string {
     }
     out = out.append(line + text.width(fs, 0, 20, s).to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // A sequence of an emoji is one glyph of the font for emoji: a flag, a
@@ -403,7 +403,7 @@ function test_emoji_sequences(): test.TestOutcome {
   for s in texts {
     one += if text.is_picture(fs, 0, s) { "y" } else { "n" };
   }
-  return test.assert_eq(drawn(fs, texts) + " " + one + " " + again.to_string(), "b20 b20 b20 b20 r20 rr40 -r-44 r20 yyyyynny true");
+  test.assert_eq(drawn(fs, texts) + " " + one + " " + again.to_string(), "b20 b20 b20 b20 r20 rr40 -r-44 r20 yyyyynny true")
 }
 
 // A selector does not draw: not after a letter, and not in a sequence of an
@@ -417,7 +417,7 @@ function test_hidden_characters(): test.TestOutcome {
   };
   let count = (fs: text.Fonts, s: string): string => {
     let (_, placed) = text.layout(text.new_cache(), fs, 0, 16, 0, s);
-    return placed.filter((p: text.Placed): bool => p.bm.width > 0).len().to_string() + "/" + text.width(fs, 0, 16, s).to_string();
+    placed.filter((p: text.Placed): bool => p.bm.width > 0).len().to_string() + "/" + text.width(fs, 0, 16, s).to_string()
   };
   let plain = text.from_faces([face], [400]);
   let Ok(made) = io.temp_file("android-text-test") else {
@@ -429,7 +429,7 @@ function test_hidden_characters(): test.TestOutcome {
   let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);
   let _ = remove_file(made.path);
   let same = count(plain, "A️A") == count(plain, "AA");
-  return test.assert_eq([same.to_string(), count(fs, "☁️"), clouds.has_colors(clouds.glyph(32)).to_string()].join(" "), "true 1/16 false");
+  test.assert_eq([same.to_string(), count(fs, "☁️"), clouds.has_colors(clouds.glyph(32)).to_string()].join(" "), "true 1/16 false")
 }
 
 function main(): i32 {
@@ -459,5 +459,5 @@ function main(): i32 {
   r = r.it("a color glyph keeps its colors", test_a_color_glyph);
   r = r.it("a sequence of an emoji is one glyph", test_emoji_sequences);
   r = r.it("a character that does not show draws nothing", test_hidden_characters);
-  return r.finish();
+  r.finish()
 }

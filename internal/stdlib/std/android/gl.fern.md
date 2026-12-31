@@ -310,7 +310,7 @@ function shader(kind: i32, source: string): i32 {
       return 0;
     }
   }
-  return id;
+  id
 }
 
 // The program of the shaders from `vertex` and `fragment`, with each
@@ -342,14 +342,14 @@ function program(vertex: string, fragment: string, attributes: string[]): i32 {
       return 0;
     }
   }
-  return id;
+  id
 }
 
 function uniform(program: i32, name: string): i32 {
   let s = jni.cstr(name);
   let at = gl_uniform_location(program, s);
   jni.free_buffer(s);
-  return at;
+  at
 }
 ```
 
@@ -396,7 +396,7 @@ pub struct Fade { y0: i32, y1: i32, a0: f64, a1: f64 }
 
 // No ramp: the alpha is the same on each row.
 pub function no_fade(): Fade {
-  return Fade { y0: 0, y1: 1, a0: 1.0, a1: 1.0 };
+  Fade { y0: 0, y1: 1, a0: 1.0, a1: 1.0 }
 }
 
 const EGL_NONE: i32 = 12344;
@@ -430,7 +430,7 @@ const EGL_PBUFFER_BIT: i32 = 1;
 // The attributes of the EGL configuration: red, green, blue and alpha of 8
 // bits, the kind of surface `surface`, and OpenGL ES 2.
 function config_attributes(surface: i32): i32[] {
-  return [12324, 8, 12323, 8, 12322, 8, 12321, 8, 12339, surface, 12352, 4, EGL_NONE];
+  [12324, 8, 12323, 8, 12322, 8, 12321, 8, 12339, surface, 12352, 4, EGL_NONE]
 }
 
 const EGL_CONTEXT_LOST: i32 = 12302;
@@ -454,7 +454,7 @@ pub function open_context(): Option[Canvas] {
   if pbuffer == 0 as usize || egl_current(d, pbuffer, pbuffer, ctx) == 0 {
     return fail(d, pbuffer, ctx);
   }
-  return start(d, config, pbuffer, ctx);
+  start(d, config, pbuffer, ctx)
 }
 
 // A canvas on the window `w`, or None when the device cannot make one.
@@ -467,7 +467,7 @@ pub function open(w: android.Window): Option[Canvas] {
     close(on);
     return None;
   }
-  return Some(on);
+  Some(on)
 }
 
 // A canvas on an image of `width` by `height` in GPU memory, or None when
@@ -481,7 +481,7 @@ pub function open_offscreen(width: i32, height: i32): Option[Canvas] {
     close(on);
     return None;
   }
-  return Some(on);
+  Some(on)
 }
 
 // The canvas on the window `w`, in place of the surface it drew on. When
@@ -498,14 +498,14 @@ pub function (c: Canvas) attach(w: android.Window): Canvas {
     }
     return Canvas { ...on, window: w.ptr };
   }
-  return on;
+  on
 }
 
 // The canvas on a new image of `width` by `height` in GPU memory, in place
 // of the surface it drew on.
 pub function (c: Canvas) attach_offscreen(width: i32, height: i32): Canvas {
   let off = c.detach();
-  return off.bind(pbuffer_of(off.display, off.config, width, height), width, height);
+  off.bind(pbuffer_of(off.display, off.config, width, height), width, height)
 }
 
 // The canvas off its surface, with its layer freed. Its textures stay, and
@@ -517,13 +517,13 @@ pub function (c: Canvas) detach(): Canvas {
   let r = egl_current(c.display, c.pbuffer, c.pbuffer, c.context);
   free_layer(c);
   let s = egl_destroy_surface(c.display, c.surface);
-  return c.beside();
+  c.beside()
 }
 
 // A canvas with no surface on the context of `c`, to attach to one more
 // window. `c` stays on its surface.
 pub function (c: Canvas) beside(): Canvas {
-  return Canvas { ...c, surface: c.pbuffer, window: 0 as usize, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 };
+  Canvas { ...c, surface: c.pbuffer, window: 0 as usize, width: 0, height: 0, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 }
 }
 
 // Sends the draws that follow to the surface of the canvas.
@@ -538,12 +538,12 @@ pub function (c: Canvas) make_current(): Aimed {
     return NoSurface;
   }
   c.aim();
-  return OnSurface;
+  OnSurface
 }
 
 // The canvas is on a window or on an image.
 pub function (c: Canvas) attached(): bool {
-  return c.surface != c.pbuffer;
+  c.surface != c.pbuffer
 }
 
 // The canvas drawing on `surface` of `width` by `height`. It stays on its
@@ -557,7 +557,7 @@ function (c: Canvas) bind(surface: usize, width: i32, height: i32): Canvas {
     let r = egl_current(c.display, c.pbuffer, c.pbuffer, c.context);
     return c;
   }
-  return Canvas { ...c, surface: surface }.sized(width, height);
+  Canvas { ...c, surface: surface }.sized(width, height)
 }
 
 // A pbuffer surface of `width` by `height`, or 0.
@@ -586,7 +586,7 @@ function context(d: usize, config: usize): usize {
   if ctx == 0 as usize {
     return context_of(d, config, 2);
   }
-  return ctx;
+  ctx
 }
 
 // A context of the OpenGL ES version `version`, or 0.
@@ -642,7 +642,7 @@ function fail(d: usize, surface: usize, ctx: usize): Option[Canvas] {
     let c = egl_destroy_context(d, ctx);
   }
   let t = egl_terminate(d);
-  return None;
+  None
 }
 
 // The canvas with its programs and its quad, once its context is current.
@@ -683,7 +683,7 @@ pub function (c: Canvas) sized(width: i32, height: i32): Canvas {
   free_layer(c);
   let on = Canvas { ...c, width: width, height: height, layer: Texture { id: 0, width: 0, height: 0 }, framebuffer: 0 };
   on.aim();
-  return on;
+  on
 }
 
 // The canvas with a layer of its size, which it makes when it has none.
@@ -708,7 +708,7 @@ function (c: Canvas) with_layer(): Canvas {
     fb = 0;
   }
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
-  return Canvas { ...c, layer: tex, framebuffer: fb };
+  Canvas { ...c, layer: tex, framebuffer: fb }
 }
 
 // Gives the context the viewport and the `u_screen` uniforms of the size of
@@ -764,7 +764,7 @@ pub function (c: Canvas) present(): Shown {
   if egl_error() == EGL_CONTEXT_LOST {
     return Lost;
   }
-  return NoWindow;
+  NoWindow
 }
 
 // The address of the EGL function `name`, or 0 when the system has none.
@@ -772,7 +772,7 @@ function proc(name: string): usize {
   let s = jni.cstr(name);
   let at = egl_proc(s);
   jni.free_buffer(s);
-  return at;
+  at
 }
 
 const EGL_TIMESTAMPS_ANDROID: i32 = 12336;
@@ -819,7 +819,7 @@ function told(ns: i64): i64 {
   if ns < 0i64 {
     return -1i64;
   }
-  return ns;
+  ns
 }
 
 // The times of the frame with the number `frame` of `next_frame`. Android
@@ -875,7 +875,7 @@ const GL_UNSIGNED_BYTE: i32 = 5121;
 
 // A texture of `width` by `height` with no pixels set yet.
 function blank(width: i32, height: i32): Texture {
-  return upload(0 as usize, width, height);
+  upload(0 as usize, width, height)
 }
 
 // A texture of the premultiplied pixels of the offscreen frame `f`.
@@ -883,7 +883,7 @@ pub function texture(f: draw.Frame): Texture {
   if f.width <= 0 || f.height <= 0 || f.stride != f.width {
     return Texture { id: 0, width: 0, height: 0 };
   }
-  return upload(f.bits, f.width, f.height);
+  upload(f.bits, f.width, f.height)
 }
 
 function upload(pixels: usize, width: i32, height: i32): Texture {
@@ -902,7 +902,7 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   gl_tex_parameter(GL_TEXTURE_2D, 10243, 33071);
   gl_pixel_store(3317, 4);
   gl_tex_image(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-  return Texture { id: id, width: width, height: height };
+  Texture { id: id, width: width, height: height }
 }
 
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame
@@ -914,7 +914,7 @@ pub function (t: Texture) update(f: draw.Frame): bool {
   gl_bind_texture(GL_TEXTURE_2D, t.id);
   gl_pixel_store(3317, 4);
   gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits);
-  return true;
+  true
 }
 
 pub function free(t: Texture): () {
@@ -944,7 +944,7 @@ pub function (c: Canvas) read(): draw.Frame {
     f.blit(draw.Frame { ...up, bits: up.bits + ((c.height - 1 - row) * c.width * 4) as usize, height: 1 }, 0, row);
   }
   draw.release(up);
-  return f;
+  f
 }
 
 // Fills the window, or the layer between `begin_layer` and `end_layer`,
@@ -1010,7 +1010,7 @@ pub function (c: Canvas) external(): (Canvas, Texture) {
   gl_tex_parameter(GL_TEXTURE_EXTERNAL_OES, 10242, 33071);
   gl_tex_parameter(GL_TEXTURE_EXTERNAL_OES, 10243, 33071);
   gl_bind_texture(GL_TEXTURE_EXTERNAL_OES, 0);
-  return (on, Texture { id: id, width: 0, height: 0 });
+  (on, Texture { id: id, width: 0, height: 0 })
 }
 
 // Draws the current frame of the external texture `t` on the rectangle
@@ -1050,7 +1050,7 @@ pub function fit(width: i32, height: i32, box: Part): Part {
     h = box.h;
     w = (box.h as i64 * (width as i64) / (height as i64)) as i32;
   }
-  return Part { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h };
+  Part { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h }
 }
 
 // The canvas with its layer, which the first call makes. The draws that
@@ -1059,7 +1059,7 @@ pub function (c: Canvas) begin_layer(): Canvas {
   let on = c.with_layer();
   gl_bind_framebuffer(GL_FRAMEBUFFER, on.framebuffer);
   on.clear(0);
-  return on;
+  on
 }
 
 pub function (c: Canvas) end_layer(): () {
@@ -1077,7 +1077,7 @@ pub function (c: Canvas) draw_layer(x: i32, y: i32, alpha: f64): () {
 
 // The canvas that draws only on the columns from x0 up to x1.
 pub function (c: Canvas) columns(x0: i32, x1: i32): Canvas {
-  return Canvas { ...c, left: x0, right: x1 };
+  Canvas { ...c, left: x0, right: x1 }
 }
 
 function (c: Canvas) quad_of(id: i32, to: Part, u0: f32, v0: f32, u1: f32, v1: f32, alpha: f64, fade: Fade, clip0: i32, clip1: i32): () {
@@ -1124,7 +1124,7 @@ pub struct Glyph { slot: Slot, x: i32, y: i32 }
 
 // An atlas with no pages, which `add` makes pages of `size` by `size` for.
 pub function atlas(size: i32): Atlas {
-  return Atlas { pages: [], size: size, x: 0, y: 0, row: 0 };
+  Atlas { pages: [], size: size, x: 0, y: 0, row: 0 }
 }
 
 // Frees each page of the atlas.
@@ -1149,7 +1149,7 @@ pub function (a: Atlas) add(w: i32, h: i32, cov: [u8]): (Atlas, Slot) {
   }
   upload_glyph(at.pages[at.pages.len() - 1], at.x, at.y, w, h, cov);
   let slot = Slot { page: at.pages.len() - 1, x: at.x + 1, y: at.y + 1, w: w, h: h };
-  return (Atlas { ...at, x: at.x + w + 2, row: at.row.max(h + 2) }, slot);
+  (Atlas { ...at, x: at.x + w + 2, row: at.row.max(h + 2) }, slot)
 }
 
 // A page of `size` by `size` texels.
@@ -1169,7 +1169,7 @@ function page(size: i32): i32 {
   gl_pixel_store(GL_UNPACK_ALIGNMENT, 1);
   gl_tex_image(GL_TEXTURE_2D, 0, GL_ALPHA, size, size, 0, GL_ALPHA, GL_UNSIGNED_BYTE, 0 as usize);
   gl_pixel_store(GL_UNPACK_ALIGNMENT, 4);
-  return id;
+  id
 }
 
 // Writes `cov` of w by h into page `id` with its border, from x and y.

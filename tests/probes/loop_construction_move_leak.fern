@@ -7,7 +7,7 @@ function in_loop(): i32 {
     s += t.0[2];
     k += 1;
   }
-  return s;
+  s
 }
 
 function fresh(): i32 {
@@ -18,15 +18,15 @@ function fresh(): i32 {
     s += t.0[2];
     k += 1;
   }
-  return s;
+  s
 }
 
 function toplevel(): i32 {
   let xs: i32[] = [1, 2, 3];
   let t = (xs, 99);
-  return t.0[2];
+  t.0[2]
 }
 
 function main(): i32 {
-  return (in_loop() + fresh() + toplevel()) % 7;
+  (in_loop() + fresh() + toplevel()) % 7
 }

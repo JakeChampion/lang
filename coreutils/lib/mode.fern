@@ -2,39 +2,39 @@ import "std/string";
 import "std/array";
 
 pub function s_isuid(): i32 {
-  return 2048;
+  2048
 }
 
 pub function s_isgid(): i32 {
-  return 1024;
+  1024
 }
 
 pub function s_isvtx(): i32 {
-  return 512;
+  512
 }
 
 pub function s_irwxugo(): i32 {
-  return 511;
+  511
 }
 
 pub function s_ixugo(): i32 {
-  return 73;
+  73
 }
 
 pub function setid_bits(): i32 {
-  return s_isuid() + s_isgid();
+  s_isuid() + s_isgid()
 }
 
 pub function all_bits(): i32 {
-  return 4095;
+  4095
 }
 
 pub function w_group_other(): i32 {
-  return 18;
+  18
 }
 
 pub function complement(m: i32): i32 {
-  return m ^ all_bits();
+  m ^ all_bits()
 }
 
 pub struct Change { who: i32, explicit: bool, op: i32, kind: i32, bits: i32, x_if: bool }
@@ -44,27 +44,27 @@ pub struct Changes { list: Change[] }
 pub struct Adjusted { mode: i32, mentioned: i32, touches_setid: bool }
 
 function kind_perm(): i32 {
-  return 0;
+  0
 }
 
 function kind_copy(): i32 {
-  return 1;
+  1
 }
 
 function kind_num(): i32 {
-  return 2;
+  2
 }
 
 function kind_octal(): i32 {
-  return 3;
+  3
 }
 
 function is_octal_digit(b: i32): bool {
-  return b >= 48 && b <= 55;
+  b >= 48 && b <= 55
 }
 
 function is_op(b: i32): bool {
-  return b == 43 || b == 45 || b == 61;
+  b == 43 || b == 45 || b == 61
 }
 
 function who_mask(b: i32): i32 {
@@ -77,11 +77,11 @@ function who_mask(b: i32): i32 {
   if b == 111 {
     return 7 + s_isvtx();
   }
-  return all_bits();
+  all_bits()
 }
 
 function is_who(b: i32): bool {
-  return b == 117 || b == 103 || b == 111 || b == 97;
+  b == 117 || b == 103 || b == 111 || b == 97
 }
 
 function copy_index(b: i32): i32 {
@@ -94,7 +94,7 @@ function copy_index(b: i32): i32 {
   if b == 111 {
     return 2;
   }
-  return -1;
+  -1
 }
 
 function perm_bits(b: i32): i32 {
@@ -113,11 +113,11 @@ function perm_bits(b: i32): i32 {
   if b == 116 {
     return s_isvtx();
   }
-  return 0;
+  0
 }
 
 function is_perm(b: i32): bool {
-  return b == 88 || perm_bits(b) > 0;
+  b == 88 || perm_bits(b) > 0
 }
 
 pub function compile(spec: string): Option[Changes] {
@@ -151,7 +151,7 @@ pub function compile(spec: string): Option[Changes] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function parse_clause(spec: string, at: i32, list0: Change[]): (Change[], i32) {
@@ -180,7 +180,7 @@ function parse_clause(spec: string, at: i32, list0: Change[]): (Change[], i32) {
   if acts == 0 {
     return (list, -1);
   }
-  return (list, i);
+  (list, i)
 }
 
 function parse_action(spec: string, at: i32, who: i32, explicit: bool): (Change, i32) {
@@ -216,7 +216,7 @@ function parse_action(spec: string, at: i32, who: i32, explicit: bool): (Change,
     }
     i += 1;
   }
-  return (Change { who: who, explicit: explicit, op: op, kind: kind_perm(), bits: bits, x_if: xif }, i);
+  (Change { who: who, explicit: explicit, op: op, kind: kind_perm(), bits: bits, x_if: xif }, i)
 }
 
 function scan_octal(spec: string, at: i32): (i32, i32) {
@@ -229,7 +229,7 @@ function scan_octal(spec: string, at: i32): (i32, i32) {
     }
     i += 1;
   }
-  return (v, i);
+  (v, i)
 }
 
 pub function (c: Changes) adjust(oldmode: i32, is_dir: bool, mask: i32): Adjusted {
@@ -268,14 +268,14 @@ pub function (c: Changes) adjust(oldmode: i32, is_dir: bool, mask: i32): Adjuste
       touches = true;
     }
   }
-  return Adjusted { mode: mode & all_bits(), mentioned: mentioned, touches_setid: touches };
+  Adjusted { mode: mode & all_bits(), mentioned: mentioned, touches_setid: touches }
 }
 
 function whole_mode(bits: i32, mode: i32, is_dir: bool): i32 {
   if !is_dir {
     return bits;
   }
-  return bits | mode & setid_bits() & complement(bits);
+  bits | mode & setid_bits() & complement(bits)
 }
 
 function change_value(ch: Change, mode: i32, is_dir: bool, affected: i32, mask: i32): i32 {
@@ -292,7 +292,7 @@ function change_value(ch: Change, mode: i32, is_dir: bool, affected: i32, mask: 
   if ch.explicit {
     return value;
   }
-  return value & complement(mask & all_bits());
+  value & complement(mask & all_bits())
 }
 
 function copy_triple(mode: i32, src: i32): i32 {
@@ -302,16 +302,16 @@ function copy_triple(mode: i32, src: i32): i32 {
   } else if src == 1 {
     trip = mode >> 3 & 7;
   }
-  return trip << 6 | trip << 3 | trip;
+  trip << 6 | trip << 3 | trip
 }
 
 function octal_digit(n: i32): string {
-  return n.to_string();
+  n.to_string()
 }
 
 pub function octal4(m: i32): string {
   let v = m & all_bits();
-  return octal_digit(v / 512) + octal_digit(v / 64 % 8) + octal_digit(v / 8 % 8) + octal_digit(v % 8);
+  octal_digit(v / 512) + octal_digit(v / 64 % 8) + octal_digit(v / 8 % 8) + octal_digit(v % 8)
 }
 
 function triple(v: i32, shift: i32, sp: i32, lo: string, hi: string): string {
@@ -335,10 +335,10 @@ function triple(v: i32, shift: i32, sp: i32, lo: string, hi: string): string {
   if has_x {
     return out + "x";
   }
-  return out + "-";
+  out + "-"
 }
 
 pub function symbolic(m: i32): string {
   let v = m & all_bits();
-  return triple(v, 6, s_isuid(), "s", "S") + triple(v, 3, s_isgid(), "s", "S") + triple(v, 0, s_isvtx(), "t", "T");
+  triple(v, 6, s_isuid(), "s", "S") + triple(v, 3, s_isgid(), "s", "S") + triple(v, 0, s_isvtx(), "t", "T")
 }

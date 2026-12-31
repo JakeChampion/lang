@@ -98,7 +98,7 @@ pub function alu(operation: i32, a: i32, b: i32): i32 {
   if operation != 2 {
     carry = 0;
   }
-  return result | carry << 4;
+  result | carry << 4
 }
 ```
 
@@ -143,7 +143,7 @@ pub function cpu(instruction: i32, accumulator: i32, pc: i32): i32 {
     },
     _ => {}
   }
-  return value | next << 4 | flags;
+  value | next << 4 | flags
 }
 ```
 
@@ -154,7 +154,7 @@ The browser calls scalar exports directly. The command entry returns without wor
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

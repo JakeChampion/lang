@@ -6,5 +6,5 @@ function main(): i32 {
   log.warn("about to index past the end");
   let xs = [1, 2, 3];
   let i = xs.len() + 2;
-  return xs[i];
+  xs[i]
 }

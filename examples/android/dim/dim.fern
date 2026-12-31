@@ -22,14 +22,14 @@ pub enum Notice { Shown, Quiet, Hidden }
 pub struct Settings { dark: i32, tint: i32, strength: i32, auto_on: bool, on_at: i32, auto_off: bool, off_at: i32, boot: bool, notice: Notice, buttons: bool, light: bool, lux: i32, smooth: bool }
 
 pub function defaults(): Settings {
-  return Settings { dark: 40, tint: 0, strength: 20, auto_on: false, on_at: 22 * 60, auto_off: false, off_at: 7 * 60, boot: false, notice: Shown, buttons: true, light: false, lux: 100, smooth: true };
+  Settings { dark: 40, tint: 0, strength: 20, auto_on: false, on_at: 22 * 60, auto_off: false, off_at: 7 * 60, boot: false, notice: Shown, buttons: true, light: false, lux: 100, smooth: true }
 }
 
 // A colour of the tint, 0xRRGGBB.
 pub struct Tint { name: string, color: i32 }
 
 pub function tints(): Tint[] {
-  return [Tint { name: "None", color: 0 }, Tint { name: "Amber", color: 0xff8c1a }, Tint { name: "Candle", color: 0xff5a1f }, Tint { name: "Red", color: 0xff1a1a }, Tint { name: "Green", color: 0x2ecc71 }, Tint { name: "Blue", color: 0x3f7bff }];
+  [Tint { name: "None", color: 0 }, Tint { name: "Amber", color: 0xff8c1a }, Tint { name: "Candle", color: 0xff5a1f }, Tint { name: "Red", color: 0xff1a1a }, Tint { name: "Green", color: 0x2ecc71 }, Tint { name: "Blue", color: 0x3f7bff }]
 }
 
 // The colour of the overlay for the settings `s`, 0xAARRGGBB: a black
@@ -47,11 +47,11 @@ pub function color(s: Settings): i32 {
   for shift in [16, 8, 0] {
     out |= rounded((rgb >> shift & 255) as f64 * part) << shift;
   }
-  return out;
+  out
 }
 
 function rounded(x: f64): i32 {
-  return (x + 0.5) as i32;
+  (x + 0.5) as i32
 }
 
 // The minutes of a day.
@@ -60,7 +60,7 @@ pub const DAY: i64 = 1440i64;
 // The last time at or before the minute `now` when the clock showed `at`.
 function last_time(at: i32, now: i64): i64 {
   let today = now - now % DAY + at as i64;
-  return if today <= now { today } else { today - DAY };
+  if today <= now { today } else { today - DAY }
 }
 
 // Whether the schedule turns the app on (true) or off (false) after the
@@ -72,7 +72,7 @@ pub function scheduled(s: Settings, seen: i64, now: i64): Option[bool] {
   if on.max(off) <= seen || on == off {
     return None;
   }
-  return Some(on > off);
+  Some(on > off)
 }
 
 // The part of a change that the filter keeps after one step.
@@ -92,7 +92,7 @@ pub function filtered(l: Light): Light {
   if (from - to).abs() < 0.02 {
     return Light { ...l, level: l.raw };
   }
-  return Light { ...l, level: (to + (from - to) * KEPT).exp() - 1.0 };
+  Light { ...l, level: (to + (from - to) * KEPT).exp() - 1.0 }
 }
 
 // Whether the light keeps the screen bright. A light that is a little below
@@ -102,28 +102,28 @@ pub function bright(s: Settings, l: Light, was: bool): bool {
     return false;
   }
   let limit = s.lux as f64;
-  return if was { l.level > limit * 0.7 } else { l.level > limit };
+  if was { l.level > limit * 0.7 } else { l.level > limit }
 }
 
 // The limits that the person can choose, in lux.
 pub function limits(): i32[] {
-  return [3, 10, 30, 100, 300, 1000, 3000, 10000];
+  [3, 10, 30, 100, 300, 1000, 3000, 10000]
 }
 
 function notice_code(n: Notice): i64 {
-  return match n {
+  match n {
     Shown => 0i64,
     Quiet => 1i64,
     Hidden => 2i64,
-  };
+  }
 }
 
 function ranged(k: kv.Store, key: string, fallback: i32, most: i32): i32 {
-  return k.int(key, fallback as i64).max(0i64).min(most as i64) as i32;
+  k.int(key, fallback as i64).max(0i64).min(most as i64) as i32
 }
 
 pub function saved(s: Settings, k: kv.Store): kv.Store {
-  return k.set_int("dark", s.dark as i64).set_int("tint", s.tint as i64).set_int("strength", s.strength as i64).set_flag("auto_on", s.auto_on).set_int("on_at", s.on_at as i64).set_flag("auto_off", s.auto_off).set_int("off_at", s.off_at as i64).set_flag("boot", s.boot).set_int("notice", notice_code(s.notice)).set_flag("buttons", s.buttons).set_flag("light", s.light).set_int("lux", s.lux as i64).set_flag("smooth", s.smooth);
+  k.set_int("dark", s.dark as i64).set_int("tint", s.tint as i64).set_int("strength", s.strength as i64).set_flag("auto_on", s.auto_on).set_int("on_at", s.on_at as i64).set_flag("auto_off", s.auto_off).set_int("off_at", s.off_at as i64).set_flag("boot", s.boot).set_int("notice", notice_code(s.notice)).set_flag("buttons", s.buttons).set_flag("light", s.light).set_int("lux", s.lux as i64).set_flag("smooth", s.smooth)
 }
 
 // The settings in `k`. A value that is not valid becomes a valid one.
@@ -134,14 +134,14 @@ pub function restored(k: kv.Store): Settings {
     2i64 => Hidden,
     _ => Shown,
   };
-  return Settings { dark: ranged(k, "dark", d.dark, DARKEST), tint: ranged(k, "tint", 0, tints().len() - 1), strength: ranged(k, "strength", d.strength, STRONGEST), auto_on: k.flag("auto_on", false), on_at: ranged(k, "on_at", d.on_at, 1439), auto_off: k.flag("auto_off", false), off_at: ranged(k, "off_at", d.off_at, 1439), boot: k.flag("boot", false), notice: notice, buttons: k.flag("buttons", true), light: k.flag("light", false), lux: ranged(k, "lux", d.lux, 100000), smooth: k.flag("smooth", true) };
+  Settings { dark: ranged(k, "dark", d.dark, DARKEST), tint: ranged(k, "tint", 0, tints().len() - 1), strength: ranged(k, "strength", d.strength, STRONGEST), auto_on: k.flag("auto_on", false), on_at: ranged(k, "on_at", d.on_at, 1439), auto_off: k.flag("auto_off", false), off_at: ranged(k, "off_at", d.off_at, 1439), boot: k.flag("boot", false), notice: notice, buttons: k.flag("buttons", true), light: k.flag("light", false), lux: ranged(k, "lux", d.lux, 100000), smooth: k.flag("smooth", true) }
 }
 
 // The time `at` as 07:05.
 pub function clock(at: i32): string {
-  return two(at / 60) + ":" + two(at % 60);
+  two(at / 60) + ":" + two(at % 60)
 }
 
 function two(n: i32): string {
-  return if n < 10 { "0" + n.to_string() } else { n.to_string() };
+  if n < 10 { "0" + n.to_string() } else { n.to_string() }
 }

@@ -185,15 +185,15 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (e: ReadError) message(): string {
-  return "pdf: " + e.reason + " at byte " + e.offset.to_string();
+  "pdf: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: ReadError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 function bad(offset: i32, reason: string): ReadError {
-  return ReadError { offset: offset, reason: reason, password: false };
+  ReadError { offset: offset, reason: reason, password: false }
 }
 
 // The largest number of bytes that `Document.stream` gives.
@@ -204,7 +204,7 @@ const OBJECTS: i32 = 8388608;
 
 // The limit of the numbers of the objects of a file of `length` bytes.
 function most_objects(length: i32): i32 {
-  return OBJECTS.min(length.max(65536));
+  OBJECTS.min(length.max(65536))
 }
 
 // The deepest nest of arrays and dictionaries in one object.
@@ -218,21 +218,21 @@ PDF has six white-space characters and ten delimiters. Each other byte is a *reg
 ```fern
 <<bytes>>=
 function is_space(b: u8): bool {
-  return b == 32u8 || b == 10u8 || b == 13u8 || b == 9u8 || b == 12u8 || b == 0u8;
+  b == 32u8 || b == 10u8 || b == 13u8 || b == 9u8 || b == 12u8 || b == 0u8
 }
 
 function is_delimiter(b: u8): bool {
-  return b == 40u8 || b == 41u8 || b == 60u8 || b == 62u8 || b == 91u8 || b == 93u8 || b == 123u8 || b == 125u8 || b == 47u8 || b == 37u8;
+  b == 40u8 || b == 41u8 || b == 60u8 || b == 62u8 || b == 91u8 || b == 93u8 || b == 123u8 || b == 125u8 || b == 47u8 || b == 37u8
 }
 
 // Whether the byte `b` can be a part of a name, of a number or of an
 // operator: it is not white space and it is not a delimiter.
 pub function is_regular(b: u8): bool {
-  return !is_space(b) && !is_delimiter(b);
+  !is_space(b) && !is_delimiter(b)
 }
 
 function is_digit(b: u8): bool {
-  return b >= 48u8 && b <= 57u8;
+  b >= 48u8 && b <= 57u8
 }
 
 // The position of the first byte at or after `at` that is not white
@@ -242,7 +242,7 @@ function spaces(b: [u8], at: i32): i32 {
   while i < b.len() && is_space(b[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The position of the first byte at or after `at` that is not white space
@@ -260,7 +260,7 @@ function skip(b: [u8], at: i32): i32 {
       break;
     }
   }
-  return i;
+  i
 }
 
 // Whether the bytes of `word` are at `at`.
@@ -274,13 +274,13 @@ function at_word(b: [u8], at: i32, word: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Whether the keyword `word` is at `at`: its bytes, and no regular
 // character after them.
 function keyword(b: [u8], at: i32, word: string): bool {
-  return at_word(b, at, word) && (at + word.len() >= b.len() || !is_regular(b[at + word.len()]));
+  at_word(b, at, word) && (at + word.len() >= b.len() || !is_regular(b[at + word.len()]))
 }
 
 // The position of the first `word` at or after `from`, or -1.
@@ -294,7 +294,7 @@ function find(b: [u8], from: i32, word: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // The position of the last `word` of the file, or -1.
@@ -307,7 +307,7 @@ function find_last(b: [u8], word: string): i32 {
     }
     i -= 1;
   }
-  return -1;
+  -1
 }
 
 // The integer with no sign at `at`, and the position after it. `None`
@@ -326,7 +326,7 @@ function count_at(b: [u8], at: i32): Option[(i32, i32)] {
   if i == at {
     return None;
   }
-  return Some((n as i32, i));
+  Some((n as i32, i))
 }
 ```
 
@@ -355,7 +355,7 @@ function whole_at(b: [u8], at: i32): (i64, f64, i32, bool) {
     real = real * 10.0 + d as f64;
     i += 1;
   }
-  return (whole, real, i, large);
+  (whole, real, i, large)
 }
 
 // The value of the digits at `at` as the digits after a decimal point,
@@ -369,12 +369,12 @@ function fraction_at(b: [u8], at: i32): (f64, i32) {
     scale /= 10.0;
     i += 1;
   }
-  return (value, i);
+  (value, i)
 }
 
 // `at`, or the position after the sign at `at`.
 function after_sign(b: [u8], at: i32): i32 {
-  return if at < b.len() && (b[at] == 43u8 || b[at] == 45u8) { at + 1 } else { at };
+  if at < b.len() && (b[at] == 43u8 || b[at] == 45u8) { at + 1 } else { at }
 }
 
 // The number at `at` and the position after it, or `None`.
@@ -396,7 +396,7 @@ function number_at(b: [u8], at: i32): Option[(pdf.Object, i32)] {
   if fraction || large {
     return Some((pdf.Real(if negative { 0.0 - real } else { real }), i));
   }
-  return Some((pdf.Int(if negative { 0i64 - whole } else { whole }), i));
+  Some((pdf.Int(if negative { 0i64 - whole } else { whole }), i))
 }
 
 // The value of a hexadecimal digit, or -1.
@@ -410,7 +410,7 @@ function hex_value(b: u8): i32 {
   if b >= 97u8 && b <= 102u8 {
     return (b - 87u8) as i32;
   }
-  return -1;
+  -1
 }
 
 // The text of the bytes of a name. Bytes that are not UTF-8 give one
@@ -425,7 +425,7 @@ function name_text(bytes: [u8]): string {
       out = out.append(c);
     }
   }
-  return utf8.encode_all(out);
+  utf8.encode_all(out)
 }
 
 // The name whose first byte after `/` is at `at`, and the position after
@@ -442,7 +442,7 @@ function name_at(b: [u8], at: i32): (string, i32) {
       i += 1;
     }
   }
-  return (name_text(out), i);
+  (name_text(out), i)
 }
 
 // The byte of an escape of one letter in a literal string, or -1.
@@ -462,7 +462,7 @@ function escaped(b: u8): i32 {
   if b == 102u8 {
     return 12;
   }
-  return -1;
+  -1
 }
 
 // The value of the one to three octal digits at `at`, and the position
@@ -474,12 +474,12 @@ function octal_at(b: [u8], at: i32): (i32, i32) {
     value = value * 8 + (b[i] - 48u8) as i32;
     i += 1;
   }
-  return (value, i);
+  (value, i)
 }
 
 // `at`, or the position after the line feed at `at`.
 function after_feed(b: [u8], at: i32): i32 {
-  return if at < b.len() && b[at] == 10u8 { at + 1 } else { at };
+  if at < b.len() && b[at] == 10u8 { at + 1 } else { at }
 }
 
 // `out` with the bytes of the escape whose first byte after `\` is at
@@ -497,7 +497,7 @@ function escape_at(own out: u8[], b: [u8], at: i32): (u8[], i32) {
   if e == 10u8 {
     return (out, at + 1);
   }
-  return (out.append(if escaped(e) >= 0 { escaped(e) as u8 } else { e }), at + 1);
+  (out.append(if escaped(e) >= 0 { escaped(e) as u8 } else { e }), at + 1)
 }
 
 // The bytes of the literal string whose first byte after `(` is at `at`,
@@ -524,7 +524,7 @@ function literal_at(b: [u8], at: i32): Result[(u8[], i32), ReadError] {
       out = out.append(c);
     }
   }
-  return Err(bad(b.len(), "a string has no end"));
+  Err(bad(b.len(), "a string has no end"))
 }
 
 // The bytes of the hexadecimal string whose first byte after `<` is at
@@ -555,7 +555,7 @@ function hex_at(b: [u8], at: i32): Result[(u8[], i32), ReadError] {
       return Err(bad(i - 1, "a hexadecimal string has a byte that is not a digit"));
     }
   }
-  return Err(bad(b.len(), "a string has no end"));
+  Err(bad(b.len(), "a string has no end"))
 }
 
 // The number at `at`, or the reference that starts with it, and the
@@ -574,7 +574,7 @@ function number_or_ref(b: [u8], at: i32): Result[(pdf.Object, i32), ReadError] {
       }
     }
   }
-  return Ok((first, next));
+  Ok((first, next))
 }
 
 // The items of the array whose first byte after `[` is at `at`, and the
@@ -590,7 +590,7 @@ function list_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
   if i >= b.len() {
     return Err(bad(b.len(), "an array has no end"));
   }
-  return Ok((pdf.List(items), i + 1));
+  Ok((pdf.List(items), i + 1))
 }
 
 // The entries of the dictionary whose first byte after `<<` is at `at`,
@@ -610,7 +610,7 @@ function dict_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
   if i >= b.len() {
     return Err(bad(b.len(), "a dictionary has no end"));
   }
-  return Ok((pdf.Dict(entries), i + 2));
+  Ok((pdf.Dict(entries), i + 2))
 }
 
 // The dictionary or the hexadecimal string whose `<` is at `i`, and the
@@ -620,7 +620,7 @@ function angle_at(b: [u8], i: i32, depth: i32): Result[(pdf.Object, i32), ReadEr
     return dict_at(b, i + 2, depth);
   }
   let (bytes, next) = hex_at(b, i + 1)?;
-  return Ok((pdf.Text(bytes), next));
+  Ok((pdf.Text(bytes), next))
 }
 
 // The object of the keyword at `i`, and the position after it.
@@ -634,12 +634,12 @@ function word_at(b: [u8], i: i32): Result[(pdf.Object, i32), ReadError] {
   if keyword(b, i, "null") {
     return Ok((pdf.Null, i + 4));
   }
-  return Err(bad(i, "a byte starts no object"));
+  Err(bad(i, "a byte starts no object"))
 }
 
 // Whether a number can start with the byte `c`.
 function starts_number(c: u8): bool {
-  return is_digit(c) || c == 43u8 || c == 45u8 || c == 46u8;
+  is_digit(c) || c == 43u8 || c == 45u8 || c == 46u8
 }
 
 // The object at or after `at`, and the position after it.
@@ -669,7 +669,7 @@ function object_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), Read
   if starts_number(c) {
     return number_or_ref(b, i);
   }
-  return word_at(b, i);
+  word_at(b, i)
 }
 
 // An indirect object: its number, its object, the position of the first
@@ -687,7 +687,7 @@ function header_at(b: [u8], at: i32): Option[(i32, i32, i32)] {
   if after == spaces(b, after) || end == word || !keyword(b, word, "obj") {
     return None;
   }
-  return Some((number, generation, word + 3));
+  Some((number, generation, word + 3))
 }
 
 // The position after the white space, the digits and the white space at
@@ -698,7 +698,7 @@ function past_number(b: [u8], at: i32): i32 {
   while end < b.len() && is_digit(b[end]) {
     end += 1;
   }
-  return spaces(b, end);
+  spaces(b, end)
 }
 
 // The indirect object at or after `at`.
@@ -720,7 +720,7 @@ function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   if data < b.len() && b[data] == 10u8 {
     data += 1;
   }
-  return Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data, reached: data });
+  Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data, reached: data })
 }
 ```
 
@@ -767,13 +767,13 @@ pub struct Document { bytes: u8[], places: Place[], packs: Pack[], trailer: pdf.
 
 // A document with the places `places` and no pages.
 function document(bytes: u8[], places: Place[], trailer: pdf.Entry[], limit: i32): Document {
-  return Document { bytes: bytes, places: places, packs: [], trailer: trailer, leaves: [], groups: [], aboves: [], limit: limit, crypt: clear() };
+  Document { bytes: bytes, places: places, packs: [], trailer: trailer, leaves: [], groups: [], aboves: [], limit: limit, crypt: clear() }
 }
 
 // The bytes of the file that `open` reads as cross-reference data and as
 // object streams before it stops, for a file of `length` bytes.
 function budget(length: i32): i64 {
-  return 2i64 * (length as i64) + 65536i64;
+  2i64 * (length as i64) + 65536i64
 }
 
 // The value of the key `key` of the entries of a dictionary, or `Null`.
@@ -783,7 +783,7 @@ function value(entries: [pdf.Entry], key: string): pdf.Object {
       return e.value;
     }
   }
-  return pdf.Null;
+  pdf.Null
 }
 
 // The value of the key `key` of the dictionary `o`. `Null` for no such
@@ -792,7 +792,7 @@ pub function get(o: pdf.Object, key: string): pdf.Object {
   if let pdf.Dict(entries) = o {
     return value(entries, key);
   }
-  return pdf.Null;
+  pdf.Null
 }
 
 // The number of the entries of the dictionary `o`, which is the work of
@@ -801,7 +801,7 @@ pub function entry_count(o: pdf.Object): i64 {
   if let pdf.Dict(all) = o {
     return all.len() as i64;
   }
-  return 0i64;
+  0i64
 }
 
 // The object `number`, which is at the index `index` of the object stream
@@ -830,7 +830,7 @@ function (d: Document) packed(pack: i32, index: i32, number: i32): (Option[Indir
 // of a read that started at `from` and stopped at `to`.
 @inline
 function span(from: i32, to: i32): i64 {
-  return if to > from { (to - from) as i64 + 1i64 } else { 1i64 };
+  if to > from { (to - from) as i64 + 1i64 } else { 1i64 }
 }
 
 // The indirect object at the offset `offset` that has the number `number`,
@@ -872,12 +872,12 @@ function (d: Document) indirect_with_cost(number: i32): (Option[Indirect], i64) 
 // The indirect object of a number, or `None`.
 function (d: Document) indirect(number: i32): Option[Indirect] {
   let (found, _) = d.indirect_with_cost(number);
-  return found;
+  found
 }
 
 // The largest number of an object of the file, plus 1.
 pub function (d: Document) object_count(): i32 {
-  return d.places.len();
+  d.places.len()
 }
 
 // The object of a number. For a stream, this is its dictionary.
@@ -885,7 +885,7 @@ pub function (d: Document) object(number: i32): pdf.Object {
   if let Some(found) = d.indirect(number) {
     return found.object;
   }
-  return pdf.Null;
+  pdf.Null
 }
 
 // The object of a number, and the cost of the read. The cost is the count
@@ -896,7 +896,7 @@ pub function (d: Document) object_with_cost(number: i32): (pdf.Object, i64) {
   if let Some(indirect) = found {
     return (indirect.object, cost);
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // `o`, or the object that it refers to, and the cost of the reads. An
@@ -913,7 +913,7 @@ pub function (d: Document) resolved_with_cost(o: pdf.Object): (pdf.Object, i64) 
       return (now, cost);
     }
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // `resolved_with_cost(o)` for a caller whose reads before this one cost
@@ -925,13 +925,13 @@ pub function (d: Document) resolved_within(o: pdf.Object, spent: i64): (pdf.Obje
       return (pdf.Null, 0i64);
     }
   }
-  return d.resolved_with_cost(o);
+  d.resolved_with_cost(o)
 }
 
 // `o`, or the object that it refers to.
 pub function (d: Document) resolved(o: pdf.Object): pdf.Object {
   let (value, _) = d.resolved_with_cost(o);
-  return value;
+  value
 }
 
 // The resolved value of the key `key` of the dictionary `o`, which can be
@@ -940,18 +940,18 @@ pub function (d: Document) resolved(o: pdf.Object): pdf.Object {
 pub function (d: Document) get_with_cost(o: pdf.Object, key: string): (pdf.Object, i64) {
   let (dict, first) = d.resolved_with_cost(o);
   let (value, second) = d.resolved_with_cost(get(dict, key));
-  return (value, first + second + entry_count(dict));
+  (value, first + second + entry_count(dict))
 }
 
 // The resolved value of the key `key` of the dictionary `o`, which can be
 // a reference to a dictionary.
 pub function (d: Document) get(o: pdf.Object, key: string): pdf.Object {
-  return d.resolved(get(d.resolved(o), key));
+  d.resolved(get(d.resolved(o), key))
 }
 
 // The catalog of the document.
 pub function (d: Document) catalog(): pdf.Object {
-  return d.resolved(value(d.trailer, "Root"));
+  d.resolved(value(d.trailer, "Root"))
 }
 
 // The integer `o`, or `otherwise`. An integer outside the range of an
@@ -962,7 +962,7 @@ pub function int_of(o: pdf.Object, otherwise: i32): i32 {
       return n as i32;
     }
   }
-  return otherwise;
+  otherwise
 }
 
 // The number `o`, or `None`.
@@ -988,7 +988,7 @@ pub function real(o: pdf.Object): f64 {
   if let pdf.Real(x) = o {
     return x;
   }
-  return 0.0;
+  0.0
 }
 
 // The name `o`, or the empty text.
@@ -996,7 +996,7 @@ pub function name_of(o: pdf.Object): string {
   if let pdf.Name(name) = o {
     return name;
   }
-  return "";
+  ""
 }
 ```
 
@@ -1029,7 +1029,7 @@ function salvaged(input: [u8], from: i32, limit: i32): (u8[], bool) {
     at += part.used;
     st = part.stream;
   }
-  return (out, false);
+  (out, false)
 }
 
 // The bytes of the damaged DEFLATE stream `input` before the damage, and
@@ -1050,7 +1050,7 @@ function damaged_flate(input: [u8], header: bool, limit: i32, at: i32, first: de
   if !ended && out.len() == 0 {
     return (Err(bad(at, "FlateDecode: " + first.message())), made);
   }
-  return (Ok((out, !ended)), made);
+  (Ok((out, !ended)), made)
 }
 
 // The bytes of a zlib stream, whether the stream is damaged, and the
@@ -1096,13 +1096,13 @@ function (t: Codes) written(own out: u8[], code: i32): u8[] {
     now = t.before[now];
     at -= 1;
   }
-  return out;
+  out
 }
 
 // The bytes `out` as the result of a filter, and their count.
 function made(own out: u8[]): (Result[u8[], ReadError], i64) {
   let count = out.len() as i64;
-  return (Ok(out), count);
+  (Ok(out), count)
 }
 
 // The bytes of an LZW stream, and the count of the bytes that the filter
@@ -1181,7 +1181,7 @@ function last_group(own out: u8[], group: i64, count: i32): u8[] {
   for k in 0..count - 1 {
     out = out.append((value >> (24 - 8 * k) as i64 & 255i64) as u8);
   }
-  return out;
+  out
 }
 
 function ascii85(input: [u8], at: i32): Result[u8[], ReadError] {
@@ -1209,7 +1209,7 @@ function ascii85(input: [u8], at: i32): Result[u8[], ReadError] {
   if count == 1 {
     return Err(bad(at, "ASCII85Decode: the last group has one character"));
   }
-  return Ok(last_group(out, group, count));
+  Ok(last_group(out, group, count))
 }
 
 function ascii_hex(input: [u8], at: i32): Result[u8[], ReadError] {
@@ -1234,7 +1234,7 @@ function ascii_hex(input: [u8], at: i32): Result[u8[], ReadError] {
   if high >= 0 {
     out = out.append((high * 16) as u8);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The bytes of a run-length stream, and the count of the bytes that the
@@ -1262,7 +1262,7 @@ function run_length(input: [u8], limit: i32, at: i32): (Result[u8[], ReadError],
       i += 1;
     }
   }
-  return made(out);
+  made(out)
 }
 
 // The Paeth predictor of PNG: the one of `left`, `above` and `corner`
@@ -1275,7 +1275,7 @@ function paeth(left: i32, above: i32, corner: i32): i32 {
   if pa <= pb && pa <= pc {
     return left;
   }
-  return if pb <= pc { above } else { corner };
+  if pb <= pc { above } else { corner }
 }
 
 // The data without the PNG predictors. A row has `row` bytes after the
@@ -1297,7 +1297,7 @@ function png_rows(data: [u8], row: i32, step: i32): u8[] {
       out = png_row(out, data, kind, from, to, row, step);
     }
   }
-  return out;
+  out
 }
 
 // `out` with the row of `row` bytes at `to`, from the bytes at `from` of
@@ -1317,7 +1317,7 @@ function png_row(own out: u8[], data: [u8], kind: u8, from: i32, to: i32, row: i
     let add = if kind == 3u8 { (left + above) / 2 } else if kind == 4u8 { paeth(left, above, corner) } else { 0 };
     out = out.with(to + x, (data[from + x] as i32 + add & 255) as u8);
   }
-  return out;
+  out
 }
 
 // The data without the TIFF predictor: each sample is the sum of the
@@ -1337,7 +1337,7 @@ function tiff_rows(own data: u8[], row: i32, colors: i32, bytes: i32): u8[] {
       x += bytes;
     }
   }
-  return data;
+  data
 }
 
 // The number of bytes of a row of `columns` samples of `colors` colors
@@ -1347,7 +1347,7 @@ function row_bytes(colors: i32, bits: i32, columns: i32): i32 {
     return 0;
   }
   let row = (columns as i64 * ((colors * bits) as i64) + 7i64) / 8i64;
-  return if row > LIMIT as i64 { 0 } else { row as i32 };
+  if row > LIMIT as i64 { 0 } else { row as i32 }
 }
 
 // `data` without the predictor that the parameters `parms` of its filter
@@ -1369,7 +1369,7 @@ function unpredicted(own data: u8[], parms: pdf.Object, at: i32): Result[u8[], R
   if predictor != 2 || bits != 8 && bits != 16 {
     return Err(bad(at, "a predictor is not supported"));
   }
-  return Ok(tiff_rows(data, row, colors, bits / 8));
+  Ok(tiff_rows(data, row, colors, bits / 8))
 }
 
 // The long name of the filter `name`. Each long name has more than 3
@@ -1409,7 +1409,7 @@ function long_name(name: string): string {
 // Whether the filter with the long name `name` is an image filter, which
 // the module does not decode.
 function is_codec(name: string): bool {
-  return name == "DCTDecode" || name == "JPXDecode";
+  name == "DCTDecode" || name == "JPXDecode"
 }
 
 // Whether `o` is the boolean value true.
@@ -1417,7 +1417,7 @@ function is_true(o: pdf.Object): bool {
   if let pdf.Bool(b) = o {
     return b;
   }
-  return false;
+  false
 }
 
 // The rows of the fax data `input` with the parameters `parms`, whether
@@ -1458,18 +1458,18 @@ function unpacked(name: string, input: [u8], limit: i32, at: i32): (Result[u8[],
   if name == "RunLengthDecode" {
     return run_length(input, limit, at);
   }
-  return (Err(bad(at, "the filter " + name + " is not supported")), 0i64);
+  (Err(bad(at, "the filter " + name + " is not supported")), 0i64)
 }
 
 // The result `step` of a filter with no flag for damaged data.
 function plain_step(step: Result[u8[], ReadError]): Result[(u8[], bool), ReadError] {
-  return Ok((step?, false));
+  Ok((step?, false))
 }
 
 // The result `step` of a filter after the predictor of `parms`.
 function predicted(step: Result[(u8[], bool), ReadError], parms: pdf.Object, at: i32): Result[(u8[], bool), ReadError] {
   let (out, damaged) = step?;
-  return Ok((unpredicted(out, parms, at)?, damaged));
+  Ok((unpredicted(out, parms, at)?, damaged))
 }
 
 // `input` after the filter with the long name `name` and the parameters
@@ -1493,7 +1493,7 @@ function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: 
     return (Ok((copied(input), false)), input.len() as i64);
   }
   let (step, made) = unpacked(name, input, limit, at);
-  return (plain_step(step), made);
+  (plain_step(step), made)
 }
 ```
 
@@ -1532,7 +1532,7 @@ function (d: Document) range(dict: [pdf.Entry], from: i32): (Option[(i32, i32)],
   if end > from && b[end - 1] == 13u8 {
     end -= 1;
   }
-  return (Some((from, end)), searched);
+  (Some((from, end)), searched)
 }
 
 // `o` with each reference in it resolved, to `depth` levels of arrays and
@@ -1561,7 +1561,7 @@ function (d: Document) settled(o: pdf.Object, depth: i32, spent: i64): (pdf.Obje
     }
     return (pdf.Dict(out), cost);
   }
-  return (found, cost);
+  (found, cost)
 }
 
 // The parameters of the filter `k` from the `DecodeParms` value `given`:
@@ -1575,7 +1575,7 @@ function parms_at(given: pdf.Object, k: i32, single: bool): pdf.Object {
   if let pdf.Dict(_) = one {
     return one;
   }
-  return pdf.Null;
+  pdf.Null
 }
 
 // The long names of the filters of a stream, the parameters of each, and
@@ -1603,7 +1603,7 @@ function unfiltered(input: [u8], codec: string, from: i32, limit: i32): Result[D
   if input.len() > limit {
     return Err(bad(from, "the stream is above the limit"));
   }
-  return Ok(Data { bytes: copied(input), codec: codec, damaged: false });
+  Ok(Data { bytes: copied(input), codec: codec, damaged: false })
 }
 
 // The rows of an image of `width` by `height` pixels from the page
@@ -1620,7 +1620,7 @@ function image_rows(page: jbig2.Bitmap, width: i32, height: i32): u8[] {
       out = out.with(y * stride + k, ((0xff ^ black) & mask) as u8);
     }
   }
-  return out;
+  out
 }
 
 // The number of the stream of the shared segments of the `JBIG2Decode`
@@ -1640,7 +1640,7 @@ function (d: Document) shared_number(dict: [pdf.Entry], k: i32, count: i32): (i3
   if let pdf.Ref(n) = get(one, "JBIG2Globals") {
     return (n, cost);
   }
-  return (-1, cost);
+  (-1, cost)
 }
 
 // The shared segments of the `JBIG2Decode` filter `k`, and the cost of
@@ -1747,7 +1747,7 @@ function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit:
       }
     }
   }
-  return (Ok(Data { bytes: data, codec: "", damaged: damaged }), work);
+  (Ok(Data { bytes: data, codec: "", damaged: damaged }), work)
 }
 
 // The bytes `d.bytes[from:to]` of a stream after its cipher and its
@@ -1763,7 +1763,7 @@ function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pd
     return (Err(bad(from, "the stream has an encryption that the module does not read")), 0i64);
   }
   let key = d.crypt.object_key(cipher, number, generation);
-  return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit, images);
+  d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit, images)
 }
 
 // The long name of the image filter where `stream` stops for a stream
@@ -1779,7 +1779,7 @@ pub function (d: Document) codec_with_cost(dict: pdf.Object): (string, i64) {
       return (name, cost);
     }
   }
-  return ("", cost);
+  ("", cost)
 }
 
 // Whether the object `number` is a stream.
@@ -1787,7 +1787,7 @@ pub function (d: Document) is_stream(number: i32): bool {
   if let Some(found) = d.indirect(number) {
     return found.data >= 0;
   }
-  return false;
+  false
 }
 
 // The stream of the object `number` as `stream_with_cost` gives it.
@@ -1809,7 +1809,7 @@ function (d: Document) stream_at(number: i32, limit: i32, images: bool): (Result
     return (Err(bad(found.data, "a stream has no end")), cost + search);
   };
   let (data, work) = if d.crypt.key.len() == 0 { d.decoded(dict, d.bytes[from:to], from, limit, images) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit, images) };
-  return (data, cost + search + work);
+  (data, cost + search + work)
 }
 
 // The bytes of the stream of the object `number` after its filters, with
@@ -1817,19 +1817,19 @@ function (d: Document) stream_at(number: i32, limit: i32, images: bool): (Result
 // the count of the bytes of the object, of the stream, and of the output
 // of each filter.
 pub function (d: Document) stream_with_cost(number: i32, limit: i32): (Result[Data, ReadError], i64) {
-  return d.stream_at(number, limit, true);
+  d.stream_at(number, limit, true)
 }
 
 // The bytes of the stream of the object `number` after its filters, with
 // `limit` bytes of output at most.
 pub function (d: Document) stream_with_limit(number: i32, limit: i32): Result[Data, ReadError] {
   let (data, _) = d.stream_with_cost(number, limit);
-  return data;
+  data
 }
 
 // The bytes of the stream of the object `number` after its filters.
 pub function (d: Document) stream(number: i32): Result[Data, ReadError] {
-  return d.stream_with_limit(number, d.limit);
+  d.stream_with_limit(number, d.limit)
 }
 ```
 
@@ -1866,7 +1866,7 @@ struct Crypt { key: u8[], strings: i32, streams: i32, filters: bool, names: stri
 
 // The values of a file with no encryption.
 function clear(): Crypt {
-  return Crypt { key: [], strings: CLEAR, streams: CLEAR, filters: false, names: [], ciphers: [], metadata: true, dictionary: 0, permissions: -1 };
+  Crypt { key: [], strings: CLEAR, streams: CLEAR, filters: false, names: [], ciphers: [], metadata: true, dictionary: 0, permissions: -1 }
 }
 
 // The values of the encryption dictionary that the key comes from.
@@ -1880,12 +1880,12 @@ const FILL: u8[] = [0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 
 // A copy of `bytes`.
 function copied(bytes: [u8]): u8[] {
   let out: u8[] = [];
-  return out.concat(bytes);
+  out.concat(bytes)
 }
 
 // The first 32 bytes of `password` and then of `FILL`.
 function filled(password: [u8]): u8[] {
-  return copied(password[0:password.len().min(32)]).concat(FILL[0:32 - password.len().min(32)]);
+  copied(password[0:password.len().min(32)]).concat(FILL[0:32 - password.len().min(32)])
 }
 
 // `data` after RC4 with the key `key`, which has 1 to 256 bytes.
@@ -1893,7 +1893,7 @@ function arcfour(key: [u8], data: [u8]): u8[] {
   if let Ok(out) = rc4.apply(key, data) {
     return out;
   }
-  return [];
+  []
 }
 
 // `key` with the XOR of each byte and `with`.
@@ -1902,7 +1902,7 @@ function xored(key: [u8], with: i32): u8[] {
   for i in 0..out.len() {
     out = out.with(i, out[i] ^ with as u8);
   }
-  return out;
+  out
 }
 
 // Whether the first `count` bytes of `a` and of `b` are equal.
@@ -1915,7 +1915,7 @@ function same(a: [u8], b: [u8], count: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The key of the file for the filled password `password`, for the
@@ -1935,7 +1935,7 @@ function (l: Lock) old_key(password: [u8]): u8[] {
       hash = crypto.md5(hash[0:l.length]);
     }
   }
-  return copied(hash[0:l.length]);
+  copied(hash[0:l.length])
 }
 
 // Whether `key` is the key of the file, from the entry `U`: Algorithms 4
@@ -1948,7 +1948,7 @@ function (l: Lock) old_matches(key: [u8]): bool {
   for step in 1..20 {
     out = arcfour(xored(key, step), out);
   }
-  return same(out, l.user, 16);
+  same(out, l.user, 16)
 }
 
 // The filled user password that the filled owner password `password`
@@ -1968,7 +1968,7 @@ function (l: Lock) user_of_owner(password: [u8]): u8[] {
   for step in 0..20 {
     out = arcfour(xored(key, 19 - step), out);
   }
-  return out;
+  out
 }
 
 // The key of the file for the password `password`, which is the user
@@ -1983,7 +1983,7 @@ function (l: Lock) old_opened(password: [u8]): Option[(u8[], bool)] {
   if l.old_matches(other) {
     return Some((other, true));
   }
-  return None;
+  None
 }
 
 // `bytes` 64 times.
@@ -1992,7 +1992,7 @@ function repeated(bytes: [u8]): u8[] {
   for double in 0..6 {
     out = out.concat(out);
   }
-  return out;
+  out
 }
 
 // The hash of the revision 6 for `password`, the salt `salt` and the
@@ -2020,7 +2020,7 @@ function hardened(password: [u8], salt: [u8], extra: [u8]): u8[] {
       return copied(hash[0:32]);
     }
   }
-  return copied(hash[0:32]);
+  copied(hash[0:32])
 }
 
 // The hash of the revisions 5 and 6 for `password`, the salt `salt` and
@@ -2029,7 +2029,7 @@ function (l: Lock) hashed(password: [u8], salt: [u8], extra: [u8]): u8[] {
   if l.revision == 5 {
     return crypto.sha256(copied(password).concat(salt).concat(extra));
   }
-  return hardened(password, salt, extra);
+  hardened(password, salt, extra)
 }
 
 const NO_VECTOR: u8[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -2044,7 +2044,7 @@ function (l: Lock) unsealed(password: [u8], check: [u8], extra: [u8], sealed: [u
   if let Ok(key) = aes.cbc_decrypt(l.hashed(password, check[40:48], extra), NO_VECTOR, sealed[0:32]) {
     return Some(key);
   }
-  return None;
+  None
 }
 
 // As `old_opened`, for the revisions 5 and 6: Algorithm 2.A.
@@ -2056,7 +2056,7 @@ function (l: Lock) new_opened(password: [u8]): Option[(u8[], bool)] {
   if let Some(key) = l.unsealed(short, l.owner, l.user[0:48], l.owner_key) {
     return Some((key, true));
   }
-  return None;
+  None
 }
 
 // The bytes of `password` in Latin-1, or no bytes when it has a character
@@ -2069,7 +2069,7 @@ function latin(password: string): u8[] {
     }
     out = out.append((c as i32) as u8);
   }
-  return out;
+  out
 }
 
 // The key of the file for the password `password`, and whether it is the
@@ -2086,7 +2086,7 @@ function (l: Lock) opened(password: string): Option[(u8[], bool)] {
   if other.len() == 0 || other.len() == password.len() {
     return None;
   }
-  return l.old_opened(other);
+  l.old_opened(other)
 }
 
 // The integer `o` as 32 bits with a sign. Some programs write the
@@ -2096,7 +2096,7 @@ function low_bits(o: pdf.Object): i32 {
     let low = n & 4294967295i64;
     return (if low >= 2147483648i64 { low - 4294967296i64 } else { low }) as i32;
   }
-  return 0;
+  0
 }
 
 // The string `o`, or no bytes.
@@ -2104,7 +2104,7 @@ function bytes_of(o: pdf.Object): u8[] {
   if let pdf.Text(bytes) = o {
     return bytes;
   }
-  return [];
+  []
 }
 
 // The first identifier of the file, or no bytes.
@@ -2114,7 +2114,7 @@ function (d: Document) first_id(): u8[] {
       return bytes_of(d.resolved(items[0]));
     }
   }
-  return [];
+  []
 }
 
 // The cipher of the crypt filter method `method`.
@@ -2128,7 +2128,7 @@ function cipher_of(method: string): i32 {
   if method == "AESV3" {
     return AES_FILE;
   }
-  return if method == "None" || method == "" { CLEAR } else { UNKNOWN };
+  if method == "None" || method == "" { CLEAR } else { UNKNOWN }
 }
 
 // The names of the crypt filters of the encryption dictionary `e`, and
@@ -2142,7 +2142,7 @@ function (d: Document) crypt_filters(e: pdf.Object): (string[], i32[]) {
       ciphers = ciphers.append(cipher_of(name_of(d.get(f.value, "CFM"))));
     }
   }
-  return (names, ciphers);
+  (names, ciphers)
 }
 
 // The crypt filters of one encryption dictionary that the module keeps.
@@ -2156,7 +2156,7 @@ function (c: Crypt) named(name: string): i32 {
       return c.ciphers[k];
     }
   }
-  return CLEAR;
+  CLEAR
 }
 
 // The length in bytes of the key of the encryption dictionary `e` with
@@ -2175,7 +2175,7 @@ function (d: Document) key_length(e: pdf.Object, v: i32): i32 {
     bits = int_of(d.get(d.get(d.get(e, "CF"), name_of(d.get(e, "StmF"))), "Length"), 128);
     bits = if bits < 40 { bits * 8 } else { bits };
   }
-  return if bits < 40 || bits > 128 || bits % 8 != 0 { 0 } else { bits / 8 };
+  if bits < 40 || bits > 128 || bits % 8 != 0 { 0 } else { bits / 8 }
 }
 
 // The values of the encryption dictionary `e` with the algorithm `v`, or
@@ -2200,13 +2200,13 @@ function (d: Document) lock(e: pdf.Object, v: i32): Option[Lock] {
     return if whole && (l.revision == 5 || l.revision == 6) { Some(l) } else { None };
   }
   let whole = l.owner.len() >= 32 && l.user.len() >= 32 && l.length > 0;
-  return if whole && l.revision >= 2 && l.revision <= 4 { Some(l) } else { None };
+  if whole && l.revision >= 2 && l.revision <= 4 { Some(l) } else { None }
 }
 
 // The error for a file that the password `password` does not open.
 function locked(password: string): ReadError {
   let reason = if password == "" { "the file needs a password" } else { "the password is not correct" };
-  return ReadError { offset: 0, reason: reason, password: true };
+  ReadError { offset: 0, reason: reason, password: true }
 }
 
 // The ciphers of the strings and of the streams of the encryption
@@ -2219,7 +2219,7 @@ function (d: Document) ciphers(e: pdf.Object, v: i32, own c: Crypt): Crypt {
   let all = Crypt { ...c, filters: true, names: names, ciphers: ciphers };
   let strings = all.named(name_of(d.get(e, "StrF")));
   let streams = all.named(name_of(d.get(e, "StmF")));
-  return Crypt { ...all, strings: strings, streams: streams };
+  Crypt { ...all, strings: strings, streams: streams }
 }
 
 // `d` with the key of its encryption, which the password `password`
@@ -2249,7 +2249,7 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
   if c.strings == UNKNOWN || c.streams == UNKNOWN {
     return Err(bad(0, "the file has an encryption that the module does not read"));
   }
-  return Ok(Document { ...d, crypt: c });
+  Ok(Document { ...d, crypt: c })
 }
 
 // The key of the object `number` with the generation `generation`, for
@@ -2263,7 +2263,7 @@ function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] 
   if cipher == AES {
     input = input.concat("sAlT".as_bytes());
   }
-  return copied(crypto.md5(input)[0:(c.key.len() + 5).min(16)]);
+  copied(crypto.md5(input)[0:(c.key.len() + 5).min(16)])
 }
 
 // `data` after the cipher `cipher` with the key `key`. AES data with no
@@ -2281,7 +2281,7 @@ function deciphered(cipher: i32, key: [u8], data: [u8]): u8[] {
     return [];
   };
   let padding = out[out.len() - 1] as i32;
-  return if padding < 1 || padding > 16 { out } else { out.truncate(out.len() - padding) };
+  if padding < 1 || padding > 16 { out } else { out.truncate(out.len() - padding) }
 }
 
 // Whether `o` has a string.
@@ -2348,7 +2348,7 @@ function (c: Crypt) cleared(found: Indirect): Indirect {
     return found;
   }
   let key = c.object_key(c.strings, found.number, found.generation);
-  return Indirect { ...found, object: plain(found.object, c.strings, key) };
+  Indirect { ...found, object: plain(found.object, c.strings, key) }
 }
 
 // The cipher of a stream of an encrypted file, with the dictionary
@@ -2364,7 +2364,7 @@ function (d: Document) stream_cipher(dict: [pdf.Entry]): i32 {
   if d.crypt.filters && names.len() > 0 && names[0] == "Crypt" {
     return d.crypt.named(name_of(d.get(parms[0], "Name")));
   }
-  return d.crypt.streams;
+  d.crypt.streams
 }
 ```
 
@@ -2390,7 +2390,7 @@ function (own x: Xref) used(count: i32, at: i32): Result[Xref, ReadError] {
   if x.raw < count as i64 {
     return Err(bad(at, "the cross-reference data is too large"));
   }
-  return Ok(Xref { ...x, raw: x.raw - count as i64 });
+  Ok(Xref { ...x, raw: x.raw - count as i64 })
 }
 
 // `x` with the trailer `entries`, when it has none.
@@ -2398,7 +2398,7 @@ function (own x: Xref) with_trailer(entries: pdf.Entry[]): Xref {
   if x.trailer.len() > 0 {
     return x;
   }
-  return Xref { ...x, trailer: entries };
+  Xref { ...x, trailer: entries }
 }
 
 // `places` with `Unset` for each number below `count`.
@@ -2406,13 +2406,13 @@ function grown(own places: Place[], count: i32): Place[] {
   while places.len() < count {
     places = places.append(Unset);
   }
-  return places;
+  places
 }
 
 // Whether the 20 bytes at `i` have the spaces of a table entry.
 @inline
 function entry_spaces(b: [u8], i: i32): bool {
-  return i + 20 <= b.len() && b[i + 10] == 32u8 && b[i + 16] == 32u8 && is_space(b[i + 18]) && is_space(b[i + 19]);
+  i + 20 <= b.len() && b[i + 10] == 32u8 && b[i + 16] == 32u8 && is_space(b[i + 18]) && is_space(b[i + 19])
 }
 
 // The offset of the entry of 20 bytes at `i`, when the entry has the form
@@ -2440,7 +2440,7 @@ function entry_offset(b: [u8], i: i32): i64 {
   if b[i + 17] == 110u8 {
     return n;
   }
-  return if b[i + 17] == 102u8 { 0i64 } else { -1i64 };
+  if b[i + 17] == 102u8 { 0i64 } else { -1i64 }
 }
 
 // The offset of the entry at `i`, which does not have the form of 20
@@ -2457,7 +2457,7 @@ function loose_entry(b: [u8], i: i32): Result[(i64, i32), ReadError] {
   if mark >= b.len() {
     return Err(bad(mark, "a cross-reference table has no end"));
   }
-  return Ok((if b[mark] == 110u8 { value as i64 } else { 0i64 }, spaces(b, mark + 1)));
+  Ok((if b[mark] == 110u8 { value as i64 } else { 0i64 }, spaces(b, mark + 1)))
 }
 
 // `places` with the place of the offset `offset` for the object `n`. A
@@ -2471,7 +2471,7 @@ function with_offset(own places: Place[], n: i32, offset: i64): Place[] {
   if let Unset = places[n] {
     return places.with(n, if offset > 0i64 && offset <= 2147483647i64 { At(offset as i32) } else { Free });
   }
-  return places;
+  places
 }
 
 // `x` with the entries of the table whose first group is at `at`, and
@@ -2503,7 +2503,7 @@ function (own x: Xref) table(b: [u8], at: i32): Result[(Xref, i32), ReadError] {
     }
     i = skip(b, i);
   }
-  return Ok((Xref { places: places, trailer: trailer, most: most, raw: raw, left: left }, i + 7));
+  Ok((Xref { places: places, trailer: trailer, most: most, raw: raw, left: left }, i + 7))
 }
 
 // The number of `width` bytes at `at`, the most significant byte first.
@@ -2512,7 +2512,7 @@ function field(data: [u8], at: i32, width: i32): i64 {
   for k in 0..width {
     n = n << 8i64 | data[at + k] as i64;
   }
-  return n;
+  n
 }
 
 // The place that one entry of a cross-reference stream gives.
@@ -2523,7 +2523,7 @@ function place_of(kind: i64, second: i64, third: i64): Place {
   if kind == 2i64 && second > 0i64 && second < OBJECTS as i64 && third >= 0i64 && third < OBJECTS as i64 {
     return In(second as i32, third as i32);
   }
-  return Free;
+  Free
 }
 
 // The integers of the array `o`, with -1 for an item that is not one.
@@ -2534,7 +2534,7 @@ function integers(o: pdf.Object): i32[] {
       out = out.append(int_of(item, -1));
     }
   }
-  return out;
+  out
 }
 
 // `places` with the places of the objects `first` to `end`, from the
@@ -2550,12 +2550,12 @@ function with_fields(own places: Place[], data: [u8], at: i32, first: i32, end: 
     }
     p += w0 + w1 + w2;
   }
-  return places;
+  places
 }
 
 // Whether a field of a cross-reference stream can have `width` bytes.
 function is_width(width: i32): bool {
-  return width >= 0 && width <= 8;
+  width >= 0 && width <= 8
 }
 
 // `x` with the entries of a cross-reference stream: its dictionary and
@@ -2589,7 +2589,7 @@ function (own x: Xref) stream_entries(dict: [pdf.Entry], data: [u8], at: i32): R
     p += present * entry;
     g += 2;
   }
-  return Ok(Xref { places: places, trailer: trailer, most: most, raw: raw, left: left });
+  Ok(Xref { places: places, trailer: trailer, most: most, raw: raw, left: left })
 }
 
 // The dictionary of the cross-reference stream at `at`, and `x` with
@@ -2621,7 +2621,7 @@ function (own x: Xref) stream_section(bytes: u8[], at: i32): Result[(Xref, pdf.E
     x = Xref { ...x, left: x.left - data.len() as i64 };
   }
   let next = x.stream_entries(dict, data, at)?;
-  return Ok((next, dict));
+  Ok((next, dict))
 }
 
 // `x` with the entries of the section at `i`, which is a table or a
@@ -2635,7 +2635,7 @@ function (own x: Xref) section(bytes: u8[], i: i32): Result[(Xref, pdf.Entry[]),
   if let pdf.Dict(entries) = object {
     return Ok((next.used(after - i, i)?, entries));
   }
-  return Ok((next.used(after - i, i)?, []));
+  Ok((next.used(after - i, i)?, []))
 }
 
 // The places and the trailer that the sections of the file give, from the
@@ -2667,7 +2667,7 @@ function sections(bytes: u8[], start: i32, limit: i32): Result[Xref, ReadError] 
       todo = todo.append(stream);
     }
   }
-  return Ok(x);
+  Ok(x)
 }
 
 // The places and the trailer of the file, from its keyword `startxref`.
@@ -2679,7 +2679,7 @@ function xref_of(bytes: u8[], limit: i32): Result[Xref, ReadError] {
   let Some((start, _)) = count_at(bytes, spaces(bytes, word + 9)) else {
     return Err(bad(word, "startxref has no offset"));
   };
-  return sections(bytes, start, limit);
+  sections(bytes, start, limit)
 }
 ```
 
@@ -2709,7 +2709,7 @@ function pack_of(own data: u8[], count: i32, first: i32): Pack {
     offsets = offsets.append(first + offset);
     i = next;
   }
-  return Pack { data: data, numbers: numbers, offsets: offsets };
+  Pack { data: data, numbers: numbers, offsets: offsets }
 }
 
 // What `open` can read of object streams: `raw` bytes of the file, and
@@ -2729,7 +2729,7 @@ function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], In
   if let pdf.Dict(entries) = found.object {
     return Some((count, first, entries, found));
   }
-  return None;
+  None
 }
 
 // The object stream of the object `number`, or `None`, and the budget
@@ -2754,7 +2754,7 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
   if got.codec != "" || first > got.bytes.len() {
     return (None, after);
   }
-  return (Some(pack_of(got.bytes, count, first)), after);
+  (Some(pack_of(got.bytes, count, first)), after)
 }
 
 // The index of the object `number` in `p`: `index` when the object there
@@ -2769,7 +2769,7 @@ function (p: Pack) index_of(number: i32, index: i32, steps: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // `d` with each object stream that a place names. Each such place then
@@ -2810,7 +2810,7 @@ function (own d: Document) loaded(): Document {
       places = places.with(n, if at >= 0 { In(known - 1, at) } else { Free });
     }
   }
-  return Document { ...d, places: places, packs: packs };
+  Document { ...d, places: places, packs: packs }
 }
 ```
 
@@ -2846,7 +2846,7 @@ function (own f: Found) noted(got: Indirect, at: i32, most: i32): Found {
   if kind == "ObjStm" && got.data >= 0 {
     streams = streams.append(got.number);
   }
-  return Found { places: places.with(got.number, At(at)), trailer: trailer, catalog: if kind == "Catalog" { got.number } else { f.catalog }, streams: streams };
+  Found { places: places.with(got.number, At(at)), trailer: trailer, catalog: if kind == "Catalog" { got.number } else { f.catalog }, streams: streams }
 }
 
 // The position where the search continues after the object `got`. The
@@ -2856,7 +2856,7 @@ function after_object(b: [u8], got: Indirect): i32 {
     return got.next;
   }
   let end = find(b, got.data, "endstream");
-  return if end < 0 { b.len() } else { end + 9 };
+  if end < 0 { b.len() } else { end + 9 }
 }
 
 // The trailer dictionary after the keyword `trailer` at `i`, when it has
@@ -2869,7 +2869,7 @@ function trailer_at(b: [u8], i: i32): Option[pdf.Entry[]] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The position of the first byte at or after `at` that is not a digit.
@@ -2878,13 +2878,13 @@ function after_digits(b: [u8], at: i32): i32 {
   while i < b.len() && is_digit(b[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // Whether a number can start at `i`: a digit that has no regular byte
 // before it.
 function number_start(b: [u8], i: i32): bool {
-  return is_digit(b[i]) && (i == 0 || !is_regular(b[i - 1]));
+  is_digit(b[i]) && (i == 0 || !is_regular(b[i - 1]))
 }
 
 // The objects that a search through the file finds.
@@ -2922,7 +2922,7 @@ function searched(b: [u8]): Found {
       i += 1;
     }
   }
-  return f;
+  f
 }
 
 // What the object streams of a search give: the places, and the number of
@@ -2947,7 +2947,7 @@ function (own c: Claims) with_pack(p: Pack, stream: i32, most: i32): Claims {
       }
     }
   }
-  return Claims { places: places, catalog: catalog, wanted: c.wanted };
+  Claims { places: places, catalog: catalog, wanted: c.wanted }
 }
 
 // Whether the object at the index `k` of the object stream is a catalog.
@@ -2955,7 +2955,7 @@ function (p: Pack) is_catalog(k: i32): bool {
   if let Ok((object, _)) = object_at(p.data, p.offsets[k], 0) {
     return name_of(get(object, "Type")) == "Catalog";
   }
-  return false;
+  false
 }
 
 // The document that a search through the file gives.
@@ -2982,7 +2982,7 @@ function repaired(bytes: u8[], o: Options): Result[Document, ReadError] {
   if c.catalog == 0 {
     return Err(bad(0, "the file has no catalog"));
   }
-  return Ok(Document { ...d, places: c.places, trailer: [pdf.entry("Root", pdf.Ref(c.catalog))] });
+  Ok(Document { ...d, places: c.places, trailer: [pdf.entry("Root", pdf.Ref(c.catalog))] })
 }
 ```
 
@@ -3007,7 +3007,7 @@ function (d: Document) box_of(o: pdf.Object, otherwise: Box): Box {
   if sides.len() != 4 {
     return otherwise;
   }
-  return Box { left: sides[0].min(sides[2]), bottom: sides[1].min(sides[3]), right: sides[0].max(sides[2]), top: sides[1].max(sides[3]) };
+  Box { left: sides[0].min(sides[2]), bottom: sides[1].min(sides[3]), right: sides[0].max(sides[2]), top: sides[1].max(sides[3]) }
 }
 
 // The numbers of the content streams of a page.
@@ -3026,7 +3026,7 @@ function (d: Document) content_numbers(o: pdf.Object): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `value` when it is not `Null`, and `otherwise` when it is.
@@ -3034,18 +3034,18 @@ function or_else(value: pdf.Object, otherwise: pdf.Object): pdf.Object {
   if let pdf.Null = value {
     return otherwise;
   }
-  return value;
+  value
 }
 
 // The values of the node `node`, and those of `above` for each key that
 // the node does not have.
 function merged(node: pdf.Object, above: Above): Above {
-  return Above {
+  Above {
     resources: or_else(get(node, "Resources"), above.resources),
     media: or_else(get(node, "MediaBox"), above.media),
     crop: or_else(get(node, "CropBox"), above.crop),
     rotate: or_else(get(node, "Rotate"), above.rotate),
-  };
+  }
 }
 
 // The pages that the walk of the tree found. `seen` has 1 for each
@@ -3054,7 +3054,7 @@ struct Tree { leaves: i32[], groups: i32[], aboves: Above[], seen: u8[] }
 
 // `t` with the page of the object `number` below the node of `group`.
 function (own t: Tree) with_leaf(number: i32, group: i32): Tree {
-  return Tree { leaves: t.leaves.append(number), groups: t.groups.append(group), aboves: t.aboves, seen: t.seen.with(number, 1u8) };
+  Tree { leaves: t.leaves.append(number), groups: t.groups.append(group), aboves: t.aboves, seen: t.seen.with(number, 1u8) }
 }
 
 // Whether a walk can take the object of the reference `o`: its number,
@@ -3066,7 +3066,7 @@ function fresh(seen: [u8], o: pdf.Object): i32 {
       return n;
     }
   }
-  return 0;
+  0
 }
 
 // `t` with the pages at and below the object `number`, which is below
@@ -3097,7 +3097,7 @@ function (d: Document) below(own t: Tree, number: i32, group: i32, depth: i32): 
       }
     }
   }
-  return t;
+  t
 }
 
 // `d` with its pages.
@@ -3108,12 +3108,12 @@ function (own d: Document) paged(): Document {
   if root > 0 {
     t = d.below(t, root, 0, 0);
   }
-  return Document { ...d, leaves: t.leaves, groups: t.groups, aboves: t.aboves };
+  Document { ...d, leaves: t.leaves, groups: t.groups, aboves: t.aboves }
 }
 
 // The number of the pages of the document.
 pub function (d: Document) page_count(): i32 {
-  return d.leaves.len();
+  d.leaves.len()
 }
 
 // The `UserUnit` of a page from its value `o`: a number above 0, or 1.
@@ -3121,7 +3121,7 @@ function unit_of(o: pdf.Object): f64 {
   let Some(u) = real_of(o) else {
     return 1.0;
   };
-  return if u > 0.0 && u.is_finite() { u } else { 1.0 };
+  if u > 0.0 && u.is_finite() { u } else { 1.0 }
 }
 
 // The page at the index `index`, from 0. `None` for an index that is not
@@ -3143,7 +3143,7 @@ pub function (d: Document) page(index: i32): Option[Page] {
   if turn < 0 {
     turn += 360;
   }
-  return Some(Page {
+  Some(Page {
     number: number,
     media: media,
     crop: inside,
@@ -3151,7 +3151,7 @@ pub function (d: Document) page(index: i32): Option[Page] {
     unit: unit_of(d.resolved(get(node, "UserUnit"))),
     resources: d.resolved(values.resources),
     contents: d.content_numbers(get(node, "Contents")),
-  });
+  })
 }
 
 // The bytes of the content of a page: its content streams after their
@@ -3174,7 +3174,7 @@ pub function (d: Document) contents(p: Page): Result[u8[], ReadError] {
     }
     out = out.concat(got.bytes);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -3196,7 +3196,7 @@ function word_end(b: [u8], at: i32): i32 {
   while i < b.len() && is_regular(b[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The keys of the inline image whose first key is at or after `at`, and
@@ -3213,7 +3213,7 @@ function image_keys(b: [u8], at: i32): (pdf.Entry[], i32) {
     entries = entries.append(pdf.entry(key, value));
     i = skip(b, next);
   }
-  return (entries, if keyword(b, i, "ID") { i + 2 } else { i });
+  (entries, if keyword(b, i, "ID") { i + 2 } else { i })
 }
 
 // The position of the `EI` that ends the image bytes at `from`, or the
@@ -3239,12 +3239,12 @@ function image_at(b: [u8], at: i32): Operation {
   let end = image_end(b, from);
   let last = if end > from && end < b.len() { end - 1 } else { end };
   let data: u8[] = [];
-  return Operation { operator: "BI", operands: [pdf.Dict(entries), pdf.Text(data.concat(b[from:last.max(from)]))], next: (end + 2).min(b.len()) };
+  Operation { operator: "BI", operands: [pdf.Dict(entries), pdf.Text(data.concat(b[from:last.max(from)]))], next: (end + 2).min(b.len()) }
 }
 
 // Whether an operand can start with the byte `c`.
 function starts_operand(c: u8): bool {
-  return c == 47u8 || c == 40u8 || c == 60u8 || c == 91u8 || starts_number(c);
+  c == 47u8 || c == 40u8 || c == 60u8 || c == 91u8 || starts_number(c)
 }
 
 // The operand at `i` and the position after it. `None` for bytes that
@@ -3272,7 +3272,7 @@ function long_key(key: string): string {
     }
     k += 2;
   }
-  return key;
+  key
 }
 
 // The dictionary of an inline image with the long name of each key.
@@ -3284,7 +3284,7 @@ pub function image_dict(keys: pdf.Object): pdf.Object {
       out = out.append(pdf.entry(long_key(e.key), e.value));
     }
   }
-  return pdf.Dict(out);
+  pdf.Dict(out)
 }
 
 // The bytes `bytes` of an inline image after the filters of `dict`, with
@@ -3295,7 +3295,7 @@ pub function (d: Document) image_data(dict: pdf.Object, bytes: [u8], limit: i32)
   if let pdf.Dict(given) = dict {
     entries = given;
   }
-  return d.decoded(entries, bytes, 0, limit, false);
+  d.decoded(entries, bytes, 0, limit, false)
 }
 
 // The operation at or after `at`, or `None` when no operator is there.
@@ -3318,7 +3318,7 @@ pub function operation_at(content: [u8], at: i32): Option[Operation] {
       return Some(Operation { operator: name_text(content[i:end]), operands: operands, next: end });
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -3331,14 +3331,14 @@ function (d: Document) has_catalog(): bool {
   if let pdf.Dict(_) = d.catalog() {
     return true;
   }
-  return false;
+  false
 }
 
 // The document of the cross-reference data of the file.
 function listed(bytes: u8[], o: Options): Result[Document, ReadError] {
   let x = xref_of(bytes, o.limit)?;
   let d = document(bytes, x.places, x.trailer, o.limit).unlocked(o.password)?;
-  return Ok(d.loaded());
+  Ok(d.loaded())
 }
 
 // What `open_with` reads a file with. `limit` is the limit of the bytes
@@ -3348,12 +3348,12 @@ pub struct Options { limit: i32, password: string }
 
 // The options of `open`: the limit `LIMIT` and the empty password.
 pub function options(): Options {
-  return Options { limit: LIMIT, password: "" };
+  Options { limit: LIMIT, password: "" }
 }
 
 // The document of the bytes of a PDF file.
 pub function open(bytes: u8[]): Result[Document, ReadError] {
-  return open_with(bytes, options());
+  open_with(bytes, options())
 }
 
 // The document of the bytes of a PDF file, with the options `o`.
@@ -3378,19 +3378,19 @@ pub function open_with(bytes: u8[], o: Options): Result[Document, ReadError] {
       return Err(bad(0, "the file has no catalog"));
     }
   }
-  return Ok(d.paged());
+  Ok(d.paged())
 }
 
 // Whether the file is encrypted.
 pub function (d: Document) is_encrypted(): bool {
-  return d.crypt.key.len() > 0;
+  d.crypt.key.len() > 0
 }
 
 // The permission flags of the file: the entry `P` of its encryption
 // dictionary. -1, which has each flag, for a file with no encryption and
 // for a file that the owner password opened.
 pub function (d: Document) permissions(): i32 {
-  return d.crypt.permissions;
+  d.crypt.permissions
 }
 ```
 
@@ -3415,7 +3415,7 @@ function with_char(own out: char[], cp: i32): char[] {
   if let Some(c) = utf8.char_from_i32(0xfffd) {
     return out.append(c);
   }
-  return out;
+  out
 }
 
 // The characters of UTF-16 bytes, the most significant byte first.
@@ -3434,7 +3434,7 @@ function utf16(bytes: [u8]): char[] {
     }
     out = with_char(out, unit);
   }
-  return out;
+  out
 }
 
 // The code point of the byte `b` in PDFDocEncoding.
@@ -3445,7 +3445,7 @@ function doc_char(b: i32): i32 {
   if b >= 128 && b <= 160 {
     return HIGH[b - 128];
   }
-  return if b == 173 { 0xfffd } else { b };
+  if b == 173 { 0xfffd } else { b }
 }
 
 // The text of a text string of PDF.
@@ -3460,7 +3460,7 @@ pub function text(bytes: [u8]): string {
   for b in bytes {
     out = with_char(out, doc_char(b as i32));
   }
-  return utf8.encode_all(out);
+  utf8.encode_all(out)
 }
 
 // The text of the key `key` of the information dictionary.
@@ -3468,7 +3468,7 @@ function (d: Document) info_text(key: string): string {
   if let pdf.Text(bytes) = d.get(value(d.trailer, "Info"), key) {
     return text(bytes);
   }
-  return "";
+  ""
 }
 
 // The language of the text of the document: the `Lang` of the catalog,
@@ -3478,13 +3478,13 @@ pub function (d: Document) language(): string {
   if let pdf.Text(bytes) = d.get(d.catalog(), "Lang") {
     return text(bytes);
   }
-  return "";
+  ""
 }
 
 // The title, the author and the creator of the document. A key that the
 // file does not have gives the empty text.
 pub function (d: Document) info(): pdf.Info {
-  return pdf.Info { title: d.info_text("Title"), author: d.info_text("Author"), creator: d.info_text("Creator") };
+  pdf.Info { title: d.info_text("Title"), author: d.info_text("Author"), creator: d.info_text("Creator") }
 }
 ```
 
@@ -3527,7 +3527,7 @@ function ordered(a: [u8], b: [u8]): i32 {
       return if a[k] < b[k] { -1 } else { 1 };
     }
   }
-  return (a.len() - b.len()).signum();
+  (a.len() - b.len()).signum()
 }
 
 // The bytes of a key: those of a string, or those of a name.
@@ -3538,7 +3538,7 @@ function key_of(o: pdf.Object): Option[u8[]] {
   if let pdf.Name(name) = o {
     return Some(name.bytes());
   }
-  return None;
+  None
 }
 
 // `ordered` of the key `key` and the key that `o` is or refers to, and
@@ -3548,7 +3548,7 @@ function (d: Document) key_order(key: [u8], o: pdf.Object, spent: i64): (i32, i6
   if let Some(bytes) = key_of(found) {
     return (ordered(key, bytes), cost + 1i64);
   }
-  return (1, cost + 1i64);
+  (1, cost + 1i64)
 }
 
 // The value of the key `key` in `names`, and the cost of the search.
@@ -3570,7 +3570,7 @@ function (d: Document) leaf_value(names: pdf.Object[], key: [u8], spent: i64): (
       low = mid + 1;
     }
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // Where the key `key` is for the `Limits` of the node `kid`: -1 before
@@ -3588,7 +3588,7 @@ function (d: Document) limits_order(key: [u8], kid: pdf.Object, spent: i64): (i3
   }
   let (least, first) = d.key_order(key, ends[0], spent + cost);
   let (most, second) = d.key_order(key, ends[1], spent + cost + first);
-  return (if least < 0 { -1 } else if most > 0 { 1 } else { 0 }, cost + first + second);
+  (if least < 0 { -1 } else if most > 0 { 1 } else { 0 }, cost + first + second)
 }
 
 // The node of `kids` whose limits have the key `key`, or `Null`, and the
@@ -3610,7 +3610,7 @@ function (d: Document) kid_with(kids: pdf.Object[], key: [u8], spent: i64): (pdf
       low = mid + 1;
     }
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // The value of the key `key` in the name tree with the root `root`, or
@@ -3634,7 +3634,7 @@ function (d: Document) tree_value(root: pdf.Object, key: [u8], spent: i64): (pdf
     cost += third + more;
     node = kid;
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // The destination with the key `key`: from the name tree, and then from
@@ -3647,7 +3647,7 @@ function (d: Document) named(p: Places, key: [u8], spent: i64): (pdf.Object, i64
     let (old, last) = d.resolved_within(get(p.dict, utf8.from_bytes_lossy(key)), spent + cost);
     return (old, cost + last + entry_count(p.dict));
   }
-  return (value, cost);
+  (value, cost)
 }
 
 // Where the destinations of the document are.
@@ -3657,7 +3657,7 @@ function (d: Document) destinations(): Places {
   for k in 0..d.leaves.len() {
     pages = pages.with(d.leaves[k], k + 1);
   }
-  return Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
+  Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") }
 }
 
 // The index of the page that the first value `o` of a destination names,
@@ -3669,7 +3669,7 @@ function (p: Places) index_of(o: pdf.Object): i32 {
   if let pdf.Int(k) = o {
     return if k >= 0i64 && k < p.count as i64 { k as i32 } else { -1 };
   }
-  return -1;
+  -1
 }
 
 // The index of the page of the destination `dest`, or -1, and the cost
@@ -3689,7 +3689,7 @@ function (d: Document) page_at(p: Places, dest: pdf.Object, spent: i64): (i32, i
   if let pdf.List(items) = value {
     return (if items.len() > 0 { p.index_of(items[0]) } else { -1 }, cost);
   }
-  return (-1, cost);
+  (-1, cost)
 }
 
 // The destination of the item `item`: its `Dest`, or the `D` of its
@@ -3701,7 +3701,7 @@ function (d: Document) dest_of(item: pdf.Object, spent: i64): (pdf.Object, i64) 
     let (kind, more) = d.resolved_within(get(action, "S"), spent + cost);
     return (if name_of(kind) == "GoTo" { get(action, "D") } else { pdf.Null }, cost + more + entry_count(action));
   }
-  return (dest, 0i64);
+  (dest, 0i64)
 }
 
 // The heading of the item `item` at the depth `depth`, and the cost of
@@ -3711,7 +3711,7 @@ function (d: Document) heading_of(p: Places, item: pdf.Object, depth: i32, spent
   let (dest, second) = d.dest_of(item, spent + first);
   let (page, third) = d.page_at(p, dest, spent + first + second);
   let title = if let pdf.Text(bytes) = name { text(bytes) } else { "" };
-  return (Heading { title: title, depth: depth, page: page }, first + second + third + entry_count(item));
+  (Heading { title: title, depth: depth, page: page }, first + second + third + entry_count(item))
 }
 
 // `w` with the item that `first` refers to, the items below it and the
@@ -3731,14 +3731,14 @@ function (d: Document) headings(own w: Walk, p: Places, first: pdf.Object, depth
     }
     at = get(item, "Next");
   }
-  return w;
+  w
 }
 
 // The items of the outline of the document, or an empty list for a
 // document with no outline.
 pub function (d: Document) outline(): Heading[] {
   let root = d.get(d.catalog(), "Outlines");
-  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, d.destinations(), get(root, "First"), 0).out;
+  d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, d.destinations(), get(root, "First"), 0).out
 }
 ```
 
@@ -3785,7 +3785,7 @@ function (d: Document) stream_number(o: pdf.Object, spent: i64): (i32, i64) {
   if let Some(indirect) = found {
     return (if indirect.data >= 0 { n } else { 0 }, cost);
   }
-  return (0, cost);
+  (0, cost)
 }
 
 // The number of the object of the normal appearance of the annotation
@@ -3801,7 +3801,7 @@ function (d: Document) appearance_of(item: pdf.Object, spent: i64): (i32, i64) {
   let (states, third) = d.resolved_within(normal, spent + cost + second);
   let (state, fourth) = d.resolved_within(get(item, "AS"), spent + cost + second + third);
   let (chosen, fifth) = d.stream_number(get(states, name_of(state)), spent + cost + second + third + fourth);
-  return (chosen, cost + second + third + fourth + fifth + entry_count(states));
+  (chosen, cost + second + third + fourth + fifth + entry_count(states))
 }
 
 // The rectangle of the array `o` of four numbers, or a rectangle with no
@@ -3813,7 +3813,7 @@ function (d: Document) rect_of(o: pdf.Object): Box {
       return d.box_of(o, none);
     }
   }
-  return none;
+  none
 }
 
 // The annotation of the dictionary `item`, and the cost of the reads.
@@ -3823,7 +3823,7 @@ function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation,
   let (flags, third) = d.resolved_within(get(item, "F"), spent + first + second);
   let (appearance, fourth) = d.appearance_of(item, spent + first + second + third);
   let found = Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance, layer: get(item, "OC"), dict: item };
-  return (found, first + second + third + fourth + entry_count(item));
+  (found, first + second + third + fourth + entry_count(item))
 }
 
 // The values of the `Annots` array of the page `p`, and the cost of the
@@ -3838,7 +3838,7 @@ function (d: Document) annots(p: Page): (pdf.Object[], i64) {
   if let pdf.List(items) = list {
     return (items, spent);
   }
-  return ([], spent);
+  ([], spent)
 }
 
 // The annotations of the page `p`, and the cost of the reads.
@@ -3857,13 +3857,13 @@ pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
       spent += more;
     }
   }
-  return (out, spent);
+  (out, spent)
 }
 
 // The annotations of the page `p`, in the order of the page.
 pub function (d: Document) annotations(p: Page): Annotation[] {
   let (out, _) = d.annotations_with_cost(p);
-  return out;
+  out
 }
 ```
 
@@ -3890,7 +3890,7 @@ function (d: Document) address_of(item: pdf.Object, spent: i64): (string, i64) {
   if let pdf.Text(bytes) = address {
     return (if name_of(kind) == "URI" { text(bytes) } else { "" }, cost);
   }
-  return ("", cost);
+  ("", cost)
 }
 
 // Where the link `item` goes, or None, and the cost of the reads.
@@ -3901,7 +3901,7 @@ function (d: Document) target_of(p: Places, item: pdf.Object, spent: i64): (Opti
     return (if address == "" { None } else { Some(ToAddress(address)) }, first + second);
   }
   let (page, second) = d.page_at(p, dest, spent + first);
-  return (if page < 0 { None } else { Some(ToPage(page)) }, first + second);
+  (if page < 0 { None } else { Some(ToPage(page)) }, first + second)
 }
 
 // The link of the annotation `item`, or None for an annotation that is
@@ -3917,7 +3917,7 @@ function (d: Document) link_of(p: Places, item: pdf.Object, spent: i64): (Option
   if let Some(found) = target {
     return (Some(Link { box: d.rect_of(rect), target: found }), cost);
   }
-  return (None, cost);
+  (None, cost)
 }
 
 // The links of the page `p`, and the cost of the reads.
@@ -3939,13 +3939,13 @@ pub function (d: Document) links_with_cost(p: Page): (Link[], i64) {
       out = out.append(link);
     }
   }
-  return (out, spent);
+  (out, spent)
 }
 
 // The links of the page `p`, in the order of the page.
 pub function (d: Document) links(p: Page): Link[] {
   let (out, _) = d.links_with_cost(p);
-  return out;
+  out
 }
 ```
 
@@ -3990,7 +3990,7 @@ function with_groups(own hidden: u8[], o: pdf.Object, value: u8): u8[] {
       }
     }
   }
-  return hidden;
+  hidden
 }
 
 // Whether `o` is the name `name` or an array with that name.
@@ -4003,7 +4003,7 @@ function names(o: pdf.Object, name: string): bool {
     }
     return false;
   }
-  return name_of(o) == name;
+  name_of(o) == name
 }
 
 // `hidden` after the usage dictionary `usage` of a configuration, for a
@@ -4031,7 +4031,7 @@ function (d: Document) with_usage(own hidden: u8[], usage: pdf.Object, spent: i6
       hidden = hidden.with(n, if state == "OFF" { 1u8 } else { 0u8 });
     }
   }
-  return (hidden, cost);
+  (hidden, cost)
 }
 
 // The state of the optional content of the document in the configuration
@@ -4056,7 +4056,7 @@ pub function (d: Document) layers(): Layers {
       spent += cost;
     }
   }
-  return Layers { hidden: hidden };
+  Layers { hidden: hidden }
 }
 
 // Whether the content of the group that `o` refers to shows, and the
@@ -4075,7 +4075,7 @@ function (d: Document) group_shows(l: Layers, o: pdf.Object, spent: i64): (bool,
   if let pdf.Null = intent {
     return (false, cost);
   }
-  return (!(names(intent, "View") || names(intent, "All")), cost);
+  (!(names(intent, "View") || names(intent, "All")), cost)
 }
 
 // The visibility expression `o`. `o` is a group, or an array of an
@@ -4105,7 +4105,7 @@ function (d: Document) expressed(l: Layers, o: pdf.Object, depth: i32, spent: i6
       return Verdict { shows: inner.shows != (operator == "Not"), cost: cost, count: count };
     }
   }
-  return Verdict { shows: all, cost: cost, count: count };
+  Verdict { shows: all, cost: cost, count: count }
 }
 
 // Whether the counts `on` and `off` of the groups of a membership
@@ -4120,7 +4120,7 @@ function agreed(policy: string, on: i32, off: i32): bool {
   if policy == "AnyOff" {
     return off > 0;
   }
-  return if policy == "AllOff" { on == 0 } else { on > 0 };
+  if policy == "AllOff" { on == 0 } else { on > 0 }
 }
 
 // Whether the content of the membership dictionary `dict` shows, and the
@@ -4152,7 +4152,7 @@ function (d: Document) member_shows(l: Layers, dict: pdf.Object, spent: i64): (b
       off += 1;
     }
   }
-  return (agreed(name_of(policy), on, off), cost);
+  (agreed(name_of(policy), on, off), cost)
 }
 
 // Whether content with the `OC` value `o` shows, and the cost of the
@@ -4168,12 +4168,12 @@ pub function (d: Document) shows_with_cost(l: Layers, o: pdf.Object, spent: i64)
     return (shows, cost + more + entry_count(dict));
   }
   let (shows, more) = d.group_shows(l, o, spent + cost);
-  return (shows, cost + more);
+  (shows, cost + more)
 }
 
 // Whether content with the `OC` value `o` shows.
 pub function (d: Document) shows(l: Layers, o: pdf.Object): bool {
   let (shows, _) = d.shows_with_cost(l, o, 0i64);
-  return shows;
+  shows
 }
 ```

@@ -160,7 +160,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, fetch.FetchError] {
     let upstream: HttpResponse = plat.http(fetch.get("https://api.github.com/zen")
         .with_header("user-agent", "fern-example"))?;
-    return Ok(http.plain("GitHub says: " + upstream.body_text_lossy() + "\n"));
+    Ok(http.plain("GitHub says: " + upstream.body_text_lossy() + "\n"))
 }
 ```
 
@@ -207,7 +207,7 @@ function init(): serve.Config {
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, fetch.FetchError] {
     let r: HttpResponse = plat.http(fetch.get("https://example.com/"))?;
-    return Ok(http.ok("unreachable\n"));
+    Ok(http.ok("unreachable\n"))
 }
 ```
 
@@ -239,7 +239,7 @@ function main(): i32 {
         Err(e) => { eprint(e.message()); }
     }
     fetch.close_idle(tr);
-    return 0;
+    0
 }
 ```
 
@@ -289,7 +289,7 @@ function main(): i32 {
         Ok(r) => { print(r.status.to_string()); },
         Err(e) => { eprint(e.message()); }
     }
-    return 0;
+    0
 }
 ```
 

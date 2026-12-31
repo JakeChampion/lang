@@ -8,7 +8,7 @@ import "../packages/codecs/jpeg/header";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -22,7 +22,7 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function quantizer(value: u8): header.QuantTable {
@@ -30,19 +30,19 @@ function quantizer(value: u8): header.QuantTable {
   for i in 0..64 {
     values = values.append(value);
   }
-  return header.QuantTable { values: values };
+  header.QuantTable { values: values }
 }
 
 function tables(): frame.ComponentTables {
-  return frame.ComponentTables { quantization: [quantizer(1), quantizer(3), quantizer(7), quantizer(255)], huffman: entropy.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } };
+  frame.ComponentTables { quantization: [quantizer(1), quantizer(3), quantizer(7), quantizer(255)], huffman: entropy.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } }
 }
 
 function component(id: i32, h: i32, v: i32): frame.Component {
-  return frame.Component { id: id, horizontal: h, vertical: v, quantization: id % 4, dc: id % 2, ac: (id + 1) % 2 };
+  frame.Component { id: id, horizontal: h, vertical: v, quantization: id % 4, dc: id % 2, ac: (id + 1) % 2 }
 }
 
 function options(width: i32, height: i32): planes.Options {
-  return planes.Options { frame: frame.Options { width: width, height: height, restart_interval: 1, max_output_bytes: 65536 }, max_blocks: 1000 };
+  planes.Options { frame: frame.Options { width: width, height: height, restart_interval: 1, max_output_bytes: 65536 }, max_blocks: 1000 }
 }
 
 function plane(width: i32, height: i32, value: u8): planes.Plane {
@@ -53,7 +53,7 @@ function plane(width: i32, height: i32, value: u8): planes.Plane {
       samples = samples.append(if x < width { value } else { 231 });
     }
   }
-  return planes.Plane { samples: samples, layout: blocks.PlaneLayout { width: width, height: height, stride: stride }, edge: blocks.Replicate };
+  planes.Plane { samples: samples, layout: blocks.PlaneLayout { width: width, height: height, stride: stride }, edge: blocks.Replicate }
 }
 
 function source(components: [frame.Component], width: i32, height: i32): planes.Plane[] {
@@ -68,7 +68,7 @@ function source(components: [frame.Component], width: i32, height: i32): planes.
     let item = components[i];
     result = result.append(plane((width * item.horizontal + h - 1) / h, (height * item.vertical + v - 1) / v, (17 + i * 79) as u8));
   }
-  return result;
+  result
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -80,7 +80,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function constants(): test.TestOutcome {
@@ -115,7 +115,7 @@ function constants(): test.TestOutcome {
               }
             }
           }
-          return Ok(());
+          Ok(())
         },
       );
       if !match expected { Ok(v) => same(encoded, v), _ => false } {
@@ -123,7 +123,7 @@ function constants(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function earlier_grayscale(): test.TestOutcome {
@@ -149,7 +149,7 @@ function earlier_grayscale(): test.TestOutcome {
       return test.fail("earlier grayscale marker and entropy bytes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
@@ -158,7 +158,7 @@ function admission(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for count in [0, 1, 2, 4] {
     let bad: planes.Plane[] = [];
@@ -187,7 +187,7 @@ function admission(): test.TestOutcome {
   if calls.get() != 0 {
     return test.fail("invalid planes precede callbacks");
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -209,7 +209,7 @@ function limits(): test.TestOutcome {
       return test.fail("exact block and byte admission");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -218,7 +218,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let count = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let Ok(encoded) = planes.encode(input, components, tables(), options(1, 1), count) else {
     return test.fail("component cancellation baseline");
@@ -231,7 +231,7 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     if !match planes.encode(input, components, tables(), options(1, 1), cancel) { Err(planes.Cancelled) => true, _ => false } {
       return test.fail("every stage cancellation checkpoint");
@@ -243,7 +243,7 @@ function cancellation(): test.TestOutcome {
   if !match planes.encode(input, components, tables(), options(1, 1), never) { Ok(v) => same(encoded, v), _ => false } {
     return test.fail("fresh state after cancellation");
   }
-  return test.pass();
+  test.pass()
 }
 
 function aliases(): test.TestOutcome {
@@ -260,7 +260,7 @@ function aliases(): test.TestOutcome {
   if input[0].samples[0] != 17 || retained.get()[0].samples[0] != 17 || modified[0].samples[0] != 255 || saved.get()[0] != 255 || changed[0] != 0 || t.quantization[3].values[0] != 255 {
     return test.fail("input, table and output aliases");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -271,5 +271,5 @@ function main(): i32 {
   suite = suite.it("every output byte and exact padded block count", limits);
   suite = suite.it("every pipeline cancellation checkpoint and fresh state", cancellation);
   suite = suite.it("plane, table and output aliases remain independent", aliases);
-  return suite.finish();
+  suite.finish()
 }

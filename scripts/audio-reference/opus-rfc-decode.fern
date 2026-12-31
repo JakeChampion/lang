@@ -64,5 +64,5 @@ function main(): i32 {
     at = end;
     packet += 1;
   }
-  return 0;
+  0
 }

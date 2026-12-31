@@ -27,7 +27,7 @@ function main(): i32 {
   let i: i32 = 0;
   while i < n { total = total + (read(s, i & 1) as i64); i = i + 1; }
   print(total);
-  return 0;
+  0
 }
 '''
 

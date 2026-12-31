@@ -95,5 +95,5 @@ function __fern_map_file(path: string): Result[string, IoError] {
     return Ok(__raw_string(buf, got));
   }
   let buf_own = __raw_string(buf, cap);
-  return Ok(__fern_path_copy(buf_own, got));
+  Ok(__fern_path_copy(buf_own, got))
 }

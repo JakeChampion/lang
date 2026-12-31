@@ -11,7 +11,7 @@ function hash(samples: [i32], count: i32, value: u32): u32 {
   for i in 0..count {
     value = (value ^ samples[i] as u32) * 16777619u32;
   }
-  return value;
+  value
 }
 
 function consume(own state: wavpack.FileReader, input: [u8], own storage: i32[], rounds: i32): Result[(wavpack.FileReader, i32[], u32, i64), pcm.AudioError] {
@@ -31,7 +31,7 @@ function consume(own state: wavpack.FileReader, input: [u8], own storage: i32[],
       }
     }
   }
-  return Ok((state, storage, checksum, samples));
+  Ok((state, storage, checksum, samples))
 }
 
 function peak_rss(): i32 {
@@ -48,7 +48,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 // Time a fresh file open through the first group and through verified EOF.
@@ -108,7 +108,7 @@ function playback(path: string): i32 {
   print("allocs=" + allocated.to_string());
   print("fresh_bytes=" + bytes.to_string());
   print("native_peak_rss_kb=" + resident.to_string());
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -154,5 +154,5 @@ function main(): i32 {
   print("allocs=" + allocated.to_string());
   print("fresh_bytes=" + bytes.to_string());
   print("native_peak_rss_kb=" + resident.to_string());
-  return 0;
+  0
 }

@@ -41,7 +41,7 @@ function float_list(ts: typeinfo.Type[]): string {
     }
     out += float_shape(ts[i]);
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -54,5 +54,5 @@ function main(): i32 {
     let result = checker.check_stmt(mod.funcs[0].body[0], scope);
     print(float_shape(result.ty));
   }
-  return 0;
+  0
 }

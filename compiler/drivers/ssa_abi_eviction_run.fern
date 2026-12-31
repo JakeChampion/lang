@@ -2,7 +2,7 @@ import "../ssa";
 import "../util";
 
 function ins(k: i32, id: i32, args: i32[], text: string): ssa.SInst {
-  return ssa.lifted_inst(k, id, args, 7, text);
+  ssa.lifted_inst(k, id, args, 7, text)
 }
 
 function probe(op: string, fixed: bool, regs: i32): i32 {
@@ -25,7 +25,7 @@ function probe(op: string, fixed: bool, regs: i32): i32 {
     nh = nh.append(true);
   }
   let a = ssa.regalloc_linear(f, regs, 0, 0, fixed, nh, [], [], 0, 0);
-  return a.reg_of[1];
+  a.reg_of[1]
 }
 
 function main(): i32 {
@@ -42,5 +42,5 @@ function main(): i32 {
     }
   }
   print("failures=" + util.i32_to_string(failures));
-  return failures;
+  failures
 }

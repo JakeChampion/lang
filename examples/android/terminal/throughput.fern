@@ -25,7 +25,7 @@ function added(own out: u8[], text: string): u8[] {
   for b in text {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // Lines of words, as the output of `cat` of a log file.
@@ -44,7 +44,7 @@ function plain(seed: i64, size: i32): u8[] {
     out = added(added(out, WORDS[pick]), " ");
     column += WORDS[pick].len() + 1;
   }
-  return out;
+  out
 }
 
 // Words with a colour change before each word, as the output of a compiler
@@ -71,7 +71,7 @@ function coloured(seed: i64, size: i32): u8[] {
     out = added(added(added(out, pen), WORDS[pick]), " ");
     column += WORDS[pick].len() + 1;
   }
-  return out;
+  out
 }
 
 // Cursor addresses, erases and short text, as a full-screen program that
@@ -89,7 +89,7 @@ function screen(seed: i64, size: i32): u8[] {
       out = added(out, "\x1b[5;40r\x1b[40;1H\n\n\x1b[r");
     }
   }
-  return out;
+  out
 }
 
 // Text of more than one byte for each character: accents, wide characters,
@@ -108,7 +108,7 @@ function unicode(seed: i64, size: i32): u8[] {
       out = added(out, "\r\n");
     }
   }
-  return out;
+  out
 }
 
 // The index of the byte after the first line feed at or after `from`.
@@ -117,7 +117,7 @@ function line_end(data: [u8], from: i32): i32 {
   while i < data.len() && data[i] != b'\n' {
     i += 1;
   }
-  return if i < data.len() { i + 1 } else { data.len() };
+  if i < data.len() { i + 1 } else { data.len() }
 }
 
 // The other types of output that scroll, in turn, some lines of each.
@@ -134,11 +134,11 @@ function mixed(seed: i64, size: i32): u8[] {
     at = at.with(turn, to);
     turn = (turn + 1) % 3;
   }
-  return out;
+  out
 }
 
 function tenths(value: i64): string {
-  return f"{value / 10}.{value % 10}";
+  f"{value / 10}.{value % 10}"
 }
 
 // Sends `total` bytes of `data` from the byte `from`, in chunks of `CHUNK`
@@ -154,7 +154,7 @@ function pumped(own t: term.Term, data: [u8], from: i32, total: i64): (term.Term
     sent += (to - at) as i64;
     at = if to == data.len() { 0 } else { to };
   }
-  return (t, at, sent);
+  (t, at, sent)
 }
 
 // Sends `megabytes` megabytes of `data` through one terminal. Prints the
@@ -198,5 +198,5 @@ function main(): i32 {
     };
     measured(name, data, megabytes);
   }
-  return 0;
+  0
 }

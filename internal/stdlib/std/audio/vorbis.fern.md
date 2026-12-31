@@ -40,12 +40,12 @@ pub opaque struct Layout { info: types.Info, modes: setup.Mode[] }
 pub function layout(identification: [u8], setup_packet: [u8], limits: types.Limits): Result[Layout, pcm.AudioError] {
   let info = headers.identification(identification, limits)?;
   let config = setup.read(setup_packet, info, limits)?;
-  return Ok(Layout { info: info, modes: config.modes });
+  Ok(Layout { info: info, modes: config.modes })
 }
 
 pub function (value: Layout) block_size(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  return Ok(1 << packet.layout_exponent(input, value.info, value.modes)?);
+  Ok(1 << packet.layout_exponent(input, value.info, value.modes)?)
 }
 
 pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32, samples: f32[] }
@@ -54,11 +54,11 @@ pub function create(identification: [u8], setup_packet: [u8], limits: types.Limi
   let info = headers.identification(identification, limits)?;
   let config = setup.read(setup_packet, info, limits)?;
   let half = 1 << info.large_exponent - 1;
-  return Ok(Decoder { info: info, config: config, previous: 0, scratch: dsp.create(info.large_exponent)?, delay: dsp.zeros(half * info.channels), spectra: dsp.zeros(half * info.channels), floors: dsp.zeros(half * info.channels), curve: dsp.zeros(half), lists: packet.lists() });
+  Ok(Decoder { info: info, config: config, previous: 0, scratch: dsp.create(info.large_exponent)?, delay: dsp.zeros(half * info.channels), spectra: dsp.zeros(half * info.channels), floors: dsp.zeros(half * info.channels), curve: dsp.zeros(half), lists: packet.lists() })
 }
 
 pub function (decoder: Decoder) information(): types.Info {
-  return decoder.info;
+  decoder.info
 }
 
 pub function (own decoder: Decoder) reset(): Decoder {
@@ -66,7 +66,7 @@ pub function (own decoder: Decoder) reset(): Decoder {
   for i in 0..delay.len() {
     delay = delay.with(i, 0.0f32);
   }
-  return Decoder { info: info, config: config, previous: 0, scratch: scratch, delay: delay, spectra: spectra, floors: floors, curve: curve, lists: lists };
+  Decoder { info: info, config: config, previous: 0, scratch: scratch, delay: delay, spectra: spectra, floors: floors, curve: curve, lists: lists }
 }
 
 pub function (decoder: Decoder) packet_frames(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -74,12 +74,12 @@ pub function (decoder: Decoder) packet_frames(input: [u8], limits: pcm.Limits): 
   let current = packet.exponent(input, decoder.info, decoder.config)?;
   let frames = dsp.frames(current, decoder.previous)?;
   let _ = pcm.sample_count(frames, decoder.info.channels, limits)?;
-  return Ok(frames);
+  Ok(frames)
 }
 
 pub function (decoder: Decoder) block_size(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
   pcm.check_input(input, limits)?;
-  return Ok(1 << packet.exponent(input, decoder.info, decoder.config)?);
+  Ok(1 << packet.exponent(input, decoder.info, decoder.config)?)
 }
 
 pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: f32[], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
@@ -91,12 +91,12 @@ pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: 
   let packet.Run { work, spectra: values, floors: floor_output, curve: curve_output, lists: kept, exponent } = packet.read(input, info, config, previous, dsp.Work { scratch: scratch, delay: delay, pcm: output }, spectra, floors, curve, lists)?;
   let dsp.Work { scratch: next_scratch, delay: next_delay, pcm: samples } = work;
   let next = Decoder { info: info, config: config, previous: exponent, scratch: next_scratch, delay: next_delay, spectra: values, floors: floor_output, curve: curve_output, lists: kept };
-  return Ok((next, Frame { sample_rate: info.sample_rate, channels: info.channels, frames: frames, bytes_read: input.len(), samples: samples }));
+  Ok((next, Frame { sample_rate: info.sample_rate, channels: info.channels, frames: frames, bytes_read: input.len(), samples: samples }))
 }
 
 pub function (own decoder: Decoder) decode_packet(input: [u8], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
   let frames = decoder.packet_frames(input, limits)?;
   let output = dsp.zeros(frames * decoder.info.channels);
-  return decoder.decode_packet_into(input, output, limits);
+  decoder.decode_packet_into(input, output, limits)
 }
 ```

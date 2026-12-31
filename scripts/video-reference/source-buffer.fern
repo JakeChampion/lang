@@ -49,5 +49,5 @@ function main(): i32 {
   }
   print("allocations=" + count.to_string());
   print("fresh_bytes=" + bytes.to_string());
-  return match closed { Ok(_) => 0, Err(_) => 5 };
+  match closed { Ok(_) => 0, Err(_) => 5 }
 }

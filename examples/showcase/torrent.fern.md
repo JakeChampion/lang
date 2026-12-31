@@ -34,15 +34,15 @@ The reader returns the end of the value at a position, or −1 for bytes that ar
 ```fern
 <<Bencode>>=
 function text(s: string): u8[] {
-  return s.bytes();
+  s.bytes()
 }
 
 function bstr(b: u8[]): u8[] {
-  return text(f"{b.len()}:").concat(b);
+  text(f"{b.len()}:").concat(b)
 }
 
 function bint(n: i64): u8[] {
-  return text(f"i{n}e");
+  text(f"i{n}e")
 }
 
 function digits(b: u8[], at: i32, stop: u8): (i64, i32) {
@@ -64,7 +64,7 @@ function digits(b: u8[], at: i32, stop: u8): (i64, i32) {
   if negative {
     n = -n;
   }
-  return (n, i + 1);
+  (n, i + 1)
 }
 
 // The end of the bencoded value at `at`, or -1.
@@ -93,7 +93,7 @@ function skip(b: u8[], at: i32, depth: i32): i32 {
   if start < 0 || len < 0 || len > (b.len() - start) as i64 {
     return -1;
   }
-  return start + len as i32;
+  start + len as i32
 }
 
 // The start of the value under `key` in the dictionary at `at`, or -1.
@@ -114,7 +114,7 @@ function lookup(b: u8[], at: i32, key: string): i32 {
     }
     i = skip(b, value, 1);
   }
-  return -1;
+  -1
 }
 
 function int_at(b: u8[], at: i32): i64 {
@@ -125,7 +125,7 @@ function int_at(b: u8[], at: i32): i64 {
   if end < 0 {
     return -1;
   }
-  return n;
+  n
 }
 
 function bytes_at(b: u8[], at: i32): u8[] {
@@ -136,7 +136,7 @@ function bytes_at(b: u8[], at: i32): u8[] {
   if start < 0 || len < 0 || len > (b.len() - start) as i64 {
     return [];
   }
-  return array.slice(b, start, start + len as i32);
+  array.slice(b, start, start + len as i32)
 }
 ```
 
@@ -159,17 +159,17 @@ pub function info(name: string, data: u8[], piece_length: i32): u8[] {
     pieces = pieces.concat(crypto.sha1(data[at:end]));
     at = end;
   }
-  return text("d6:length").concat(bint(data.len() as i64)).concat(text("4:name")).concat(bstr(name.bytes())).concat(text("12:piece length")).concat(bint(piece_length as i64)).concat(text("6:pieces")).concat(bstr(pieces)).concat(text("e"));
+  text("d6:length").concat(bint(data.len() as i64)).concat(text("4:name")).concat(bstr(name.bytes())).concat(text("12:piece length")).concat(bint(piece_length as i64)).concat(text("6:pieces")).concat(bstr(pieces)).concat(text("e"))
 }
 
 @export("fern:showcase/torrent", "infohash")
 pub function infohash(info: u8[]): u8[] {
-  return crypto.sha1(info);
+  crypto.sha1(info)
 }
 
 @export("fern:showcase/torrent", "torrent-file")
 pub function torrent_file(info: u8[], announce: string): u8[] {
-  return text("d8:announce").concat(bstr(announce.bytes())).concat(text("4:info")).concat(info).concat(text("e"));
+  text("d8:announce").concat(bstr(announce.bytes())).concat(text("4:info")).concat(info).concat(text("e"))
 }
 
 // A JSON string of printable ASCII. Other bytes become `?`.
@@ -184,7 +184,7 @@ function json_text(b: u8[]): string {
       out = out.append(c);
     }
   }
-  return unsafe { string_from_bytes_unchecked(out.append(b'"')) };
+  unsafe { string_from_bytes_unchecked(out.append(b'"')) }
 }
 
 @export("fern:showcase/torrent", "describe")
@@ -203,7 +203,7 @@ pub function describe(info: u8[]): string {
   if count != (pieces.len() / 20) as i64 {
     return "";
   }
-  return f"{{\"name\":{json_text(name)},\"length\":{length},\"piece_length\":{piece_length},\"pieces\":{count}}}";
+  f"{{\"name\":{json_text(name)},\"length\":{length},\"piece_length\":{piece_length},\"pieces\":{count}}}"
 }
 
 @export("fern:showcase/torrent", "piece-ok")
@@ -215,7 +215,7 @@ pub function piece_ok(info: u8[], index: i32, data: u8[]): i32 {
   if crypto.consteq(crypto.sha1(data)[:], pieces[index * 20:index * 20 + 20]) {
     return 1;
   }
-  return 0;
+  0
 }
 ```
 
@@ -237,28 +237,28 @@ const PROTOCOL: string = "BitTorrent protocol";
 @export("fern:showcase/torrent", "handshake")
 pub function handshake(info_hash: u8[], peer_id: u8[]): u8[] {
   let reserved: u8[] = [0, 0, 0, 0, 0, 16, 0, 0];
-  return [19 as u8].concat(text(PROTOCOL)).concat(reserved).concat(info_hash).concat(peer_id);
+  [19 as u8].concat(text(PROTOCOL)).concat(reserved).concat(info_hash).concat(peer_id)
 }
 
 function frame(payload: u8[]): u8[] {
   let n = payload.len();
   let head = [(n >> 24 & 255) as u8, (n >> 16 & 255) as u8, (n >> 8 & 255) as u8, (n & 255) as u8];
-  return head.concat(payload);
+  head.concat(payload)
 }
 
 function extended(ext_id: i32, body: u8[]): u8[] {
-  return frame([20 as u8, ext_id as u8].concat(body));
+  frame([20 as u8, ext_id as u8].concat(body))
 }
 
 @export("fern:showcase/torrent", "ext-handshake")
 pub function ext_handshake(metadata_size: i32): u8[] {
   let body = if metadata_size > 0 { text("d1:md11:ut_metadatai1ee13:metadata_size").concat(bint(metadata_size as i64)).concat(text("e")) } else { text("d1:md11:ut_metadatai1eee") };
-  return extended(0, body);
+  extended(0, body)
 }
 
 @export("fern:showcase/torrent", "metadata-request")
 pub function metadata_request(ext_id: i32, piece: i32): u8[] {
-  return extended(ext_id, text("d8:msg_typei0e5:piece").concat(bint(piece as i64)).concat(text("e")));
+  extended(ext_id, text("d8:msg_typei0e5:piece").concat(bint(piece as i64)).concat(text("e")))
 }
 
 @export("fern:showcase/torrent", "metadata-piece")
@@ -269,11 +269,11 @@ pub function metadata_piece(ext_id: i32, info: u8[], piece: i32): u8[] {
   }
   let end = (at + 16384).min(info.len());
   let head = text("d8:msg_typei1e5:piece").concat(bint(piece as i64)).concat(text("10:total_size")).concat(bint(info.len() as i64)).concat(text("e"));
-  return extended(ext_id, head.concat(array.slice(info, at, end)));
+  extended(ext_id, head.concat(array.slice(info, at, end)))
 }
 
 function field(name: string, value: i64): string {
-  return f"\"{name}\":{value}";
+  f"\"{name}\":{value}"
 }
 
 @export("fern:showcase/torrent", "ext-fields")
@@ -296,7 +296,7 @@ pub function ext_fields(payload: u8[]): string {
       parts = parts.append(field("ut_metadata", id));
     }
   }
-  return "{" + parts.join(",") + "}";
+  "{" + parts.join(",") + "}"
 }
 ```
 
@@ -324,7 +324,7 @@ pub function sample(seed: i32, size: i32): u8[] {
     out = out.concat(text(f"{line} {words.join(" ")}\n"));
     line += 1;
   }
-  return array.slice(out, 0, size);
+  array.slice(out, 0, size)
 }
 ```
 
@@ -335,7 +335,7 @@ The browser instantiates the core module and calls its exports. It never calls `
 ```fern
 <<Command entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

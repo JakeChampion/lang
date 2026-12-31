@@ -48,5 +48,5 @@ function main(): i32 {
     best = if run == 0 { took } else { best.min(took) };
   }
   print("ok " + glyphs.to_string() + " " + sum.to_string() + " " + best.to_string() + " " + prepared.to_string());
-  return 0;
+  0
 }

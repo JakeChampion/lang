@@ -35,5 +35,5 @@ function __fern_write_file_exec(path: string, contents: string): Result[(), IoEr
   }
   __syscall3(52, fd as i64, 493, 0);
   __syscall3(57, fd as i64, 0, 0);
-  return Ok(());
+  Ok(())
 }

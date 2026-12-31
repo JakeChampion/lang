@@ -5,5 +5,5 @@ function __fern_mulhi_u64(a: u64, b: u64): u64 {
   let bl = b & mask;
   let bh = b >> 32;
   let mid = ah * bl + (al * bl >> 32);
-  return ah * bh + (mid >> 32) + ((mid & mask) + al * bh >> 32);
+  ah * bh + (mid >> 32) + ((mid & mask) + al * bh >> 32)
 }

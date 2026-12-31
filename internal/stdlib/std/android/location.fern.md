@@ -86,7 +86,7 @@ pub function event(e: android.Event): Option[Change] {
       return Some(Off);
     }
   }
-  return None;
+  None
 }
 
 function fix_buffer(f: Fix): usize {
@@ -128,7 +128,7 @@ pub function allowed(ctx: usize, precise: bool): bool {
   if android.has_permission(ctx, FINE) {
     return true;
   }
-  return !precise && android.has_permission(ctx, COARSE);
+  !precise && android.has_permission(ctx, COARSE)
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
@@ -150,14 +150,14 @@ function provider(ctx: usize, precise: bool): string {
   if precise {
     return "gps";
   }
-  return "network";
+  "network"
 }
 
 function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.LocationListener, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  return Ok(bindings.LocationListener { ref: instance.ref });
+  Ok(bindings.LocationListener { ref: instance.ref })
 }
 
 // Fixes about each period_ms milliseconds for the app's LocationListener.
@@ -204,7 +204,7 @@ pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Op
     jni.delete_global_ref(e, kept);
     return None;
   }
-  return Some(Location { manager: kept, listener: receiver });
+  Some(Location { manager: kept, listener: receiver })
 }
 
 // Stops the fixes and releases the references retained by start.
@@ -252,7 +252,7 @@ pub function last(ctx: usize, precise: bool): Option[Fix] {
   if loc.is_null() {
     return None;
   }
-  return fix_of(e, loc);
+  fix_of(e, loc)
 }
 
 function fix_of(e: jni.Env, loc: bindings.Location): Option[Fix] {
@@ -281,7 +281,7 @@ function fix_of(e: jni.Env, loc: bindings.Location): Option[Fix] {
   let Ok(ms) = c.get_time(e, loc) else {
     return None;
   };
-  return Some(Fix { latitude: latitude, longitude: longitude, altitude: altitude, accuracy: accuracy, speed: speed, bearing: bearing, ms: ms });
+  Some(Fix { latitude: latitude, longitude: longitude, altitude: altitude, accuracy: accuracy, speed: speed, bearing: bearing, ms: ms })
 }
 
 // The onLocationChanged of the app's listener: `env`, `listener` and

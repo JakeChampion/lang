@@ -102,11 +102,11 @@ pub struct Output {
 }
 
 pub function finish(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, leaves: ssa.Leaves): Body {
-  return finish_formed(lowered, selected, lifted, ssa.form(ssa.inline_leaves(lifted.func, leaves)));
+  finish_formed(lowered, selected, lifted, ssa.form(ssa.inline_leaves(lifted.func, leaves)))
 }
 
 pub function finish_formed(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, formed: ssa.Formed): Body {
-  return Body { lowered: lowered, selected: selected, formed: formed, seen_vals: lifted.seen_vals, seen_slots: lifted.seen_slots, source: source_lines(lowered, lifted, formed) };
+  Body { lowered: lowered, selected: selected, formed: formed, seen_vals: lifted.seen_vals, seen_slots: lifted.seen_slots, source: source_lines(lowered, lifted, formed) }
 }
 
 pub function with_selects(b: Body): Body {
@@ -120,7 +120,7 @@ pub function with_selects(b: Body): Body {
       terms = terms.with(to[k], terms[from[k]]);
     }
   }
-  return Body { ...b, formed: ssa.Formed { ...b.formed, f: ssasingle.singles(ssa.literal_eqs(ssa.fuse_word_pushes(ssa.fuse_byte_pushes(ssa.fuse_low_bits(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_mask_selects(ssa.unsigned_range_selects(ssa.fuse_carries(ssawordpush.pairs(returned.f))))))))))) }, source: SourceLines { ...b.source, terms: terms } };
+  Body { ...b, formed: ssa.Formed { ...b.formed, f: ssasingle.singles(ssa.literal_eqs(ssa.fuse_word_pushes(ssa.fuse_byte_pushes(ssa.fuse_low_bits(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_mask_selects(ssa.unsigned_range_selects(ssa.fuse_carries(ssawordpush.pairs(returned.f))))))))))) }, source: SourceLines { ...b.source, terms: terms } }
 }
 
 pub struct SourceLines { values: sourcepos.SourcePos[], terms: sourcepos.SourcePos[] }
@@ -130,7 +130,7 @@ function blank_positions(n: i32): sourcepos.SourcePos[] {
   for i in 0..n {
     out = out.append(sourcepos.nowhere());
   }
-  return out;
+  out
 }
 
 function source_lines(r: irtables.Lowered, lifted: ssa_lift.Lifted, formed: ssa.Formed): SourceLines {
@@ -153,7 +153,7 @@ function source_lines(r: irtables.Lowered, lifted: ssa_lift.Lifted, formed: ssa.
   if !has_source_instruction(formed.f, out.values) {
     out = first_source(out, formed.f, r.source_positions.entry);
   }
-  return out;
+  out
 }
 
 function has_source_instruction(f: ssa.SFunc, values: sourcepos.SourcePos[]): bool {
@@ -164,7 +164,7 @@ function has_source_instruction(f: ssa.SFunc, values: sourcepos.SourcePos[]): bo
       }
     }
   }
-  return false;
+  false
 }
 
 function source_value(own out: SourceLines, value: i32, repl: i32[], pos: sourcepos.SourcePos): SourceLines {
@@ -178,7 +178,7 @@ function source_value(own out: SourceLines, value: i32, repl: i32[], pos: source
   if value != original && out.values[value].line > 0 {
     return out;
   }
-  return SourceLines { ...out, values: out.values.with(value, pos) };
+  SourceLines { ...out, values: out.values.with(value, pos) }
 }
 
 function first_source(own out: SourceLines, f: ssa.SFunc, pos: sourcepos.SourcePos): SourceLines {
@@ -192,7 +192,7 @@ function first_source(own out: SourceLines, f: ssa.SFunc, pos: sourcepos.SourceP
   if out.terms[f.entry].line == 0 {
     return SourceLines { ...out, terms: out.terms.with(f.entry, pos) };
   }
-  return out;
+  out
 }
 
 function source_values(own out: SourceLines, positions: i64[], repl: i32[]): SourceLines {
@@ -202,5 +202,5 @@ function source_values(own out: SourceLines, positions: i64[], repl: i32[]): Sou
       out = source_value(out, i, repl, sourcepos.unpack(packed));
     }
   }
-  return out;
+  out
 }

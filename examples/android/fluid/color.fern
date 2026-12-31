@@ -25,18 +25,18 @@ pub function hsv(h: f64, s: f64, v: f64): config.Rgb {
   if k == 4 {
     return config.Rgb { r: t, g: p, b: v };
   }
-  return config.Rgb { r: v, g: p, b: q };
+  config.Rgb { r: v, g: p, b: q }
 }
 
 // The next state of the generator `rng`, and a number from 0 up to 1.
 pub function unit(rng: i64): (i64, f64) {
   let (next, n) = rand.rng_below(rng, 1 << 24);
-  return (next, n as f64 / 16777216.0);
+  (next, n as f64 / 16777216.0)
 }
 
 // The next state of the generator `rng`, and a dye colour of a random hue.
 pub function generate(rng: i64): (i64, config.Rgb) {
   let (next, h) = unit(rng);
   let c = hsv(h, 1.0, 1.0);
-  return (next, config.Rgb { r: c.r * 0.15, g: c.g * 0.15, b: c.b * 0.15 });
+  (next, config.Rgb { r: c.r * 0.15, g: c.g * 0.15, b: c.b * 0.15 })
 }

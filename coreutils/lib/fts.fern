@@ -7,18 +7,18 @@ pub function trim(p: string): string {
       n -= 1;
     }
   }
-  return slice_unchecked(p, 0, n) + "";
+  slice_unchecked(p, 0, n) + ""
 }
 
 pub function child_path(dir: string, name: string): string {
   if dir.len() > 0 && dir[dir.len() - 1] as i32 == 47 {
     return dir + name;
   }
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 pub function is_slash(s: string, i: i32): bool {
-  return s[i] as i32 == 47;
+  s[i] as i32 == 47
 }
 
 pub function last_component_end(dir: string): i32 {
@@ -34,7 +34,7 @@ pub function last_component_end(dir: string): i32 {
     }
     i += 1;
   }
-  return end;
+  end
 }
 
 pub function is_traversed(dir: string, start: i32, stop: i32): bool {
@@ -48,5 +48,5 @@ pub function is_traversed(dir: string, start: i32, stop: i32): bool {
   if n == 2 {
     return dir[start] as i32 == 46 && dir[start + 1] as i32 == 46;
   }
-  return false;
+  false
 }

@@ -51,7 +51,7 @@ const TAG: i32 = 16;
 const MAX_VALUE: i32 = 4096;
 
 function failure(reason: string): jni.JavaError {
-  return jni.JavaError { text: "keystore: " + reason };
+  jni.JavaError { text: "keystore: " + reason }
 }
 
 function session(e: jni.Env, alias: string): Result[bindings.Classes, jni.JavaError] {
@@ -66,7 +66,7 @@ function session(e: jni.Env, alias: string): Result[bindings.Classes, jni.JavaEr
     jni.pop_local_frame(e, 0 as usize);
     return Err(err);
   }
-  return classes;
+  classes
 }
 
 function close(e: jni.Env, c: bindings.Classes): () {
@@ -77,12 +77,12 @@ function close(e: jni.Env, c: bindings.Classes): () {
 function loaded(e: jni.Env, c: bindings.Classes): Result[bindings.KeyStore, jni.JavaError] {
   let store = c.key_store.get_instance(e, PROVIDER)?;
   c.key_store.load(e, store, jni.Object { ref: 0 as usize })?;
-  return Ok(store);
+  Ok(store)
 }
 
 function lookup(e: jni.Env, c: bindings.Classes, alias: string): Result[jni.Object, jni.JavaError] {
   let store = loaded(e, c)?;
-  return c.key_store.get_key(e, store, alias, jni.Object { ref: 0 as usize });
+  c.key_store.get_key(e, store, alias, jni.Object { ref: 0 as usize })
 }
 ```
 
@@ -95,17 +95,17 @@ pub function has_key(e: jni.Env, alias: string): Result[bool, jni.JavaError] {
   let c = session(e, alias)?;
   defer close(e, c);
   let existing = lookup(e, c, alias)?;
-  return Ok(!existing.is_null());
+  Ok(!existing.is_null())
 }
 
 pub struct KeyOptions { unlocked_device_required: bool, user_authentication_required: bool, strongbox_required: bool }
 
 pub function key_options(): KeyOptions {
-  return KeyOptions { unlocked_device_required: false, user_authentication_required: false, strongbox_required: false };
+  KeyOptions { unlocked_device_required: false, user_authentication_required: false, strongbox_required: false }
 }
 
 pub function ensure_key(e: jni.Env, alias: string): Result[(), jni.JavaError] {
-  return ensure_key_with_options(e, alias, key_options());
+  ensure_key_with_options(e, alias, key_options())
 }
 
 pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOptions): Result[(), jni.JavaError] {
@@ -124,7 +124,7 @@ pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOpti
   let generator = c.key_generator.get_instance(e, "AES", PROVIDER)?;
   c.key_generator.init(e, generator, params)?;
   c.key_generator.generate_key(e, generator)?;
-  return Ok(());
+  Ok(())
 }
 
 function key_parameters(e: jni.Env, c: bindings.Classes, alias: string, options: KeyOptions): Result[jni.Object, jni.JavaError] {
@@ -138,7 +138,7 @@ function key_parameters(e: jni.Env, c: bindings.Classes, alias: string, options:
   let padding = jni.string_array(e, ["NoPadding"]);
   jni.check(e)?;
   spec.set_encryption_paddings(e, builder, jni.Object { ref: padding.ref })?;
-  return restricted(e, c, builder, options);
+  restricted(e, c, builder, options)
 }
 
 function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenParameterSpec_Builder, options: KeyOptions): Result[jni.Object, jni.JavaError] {
@@ -152,7 +152,7 @@ function restricted(e: jni.Env, c: bindings.Classes, builder: bindings.KeyGenPar
   if options.strongbox_required {
     spec.set_is_strong_box_backed(e, builder, true)?;
   }
-  return spec.build(e, builder);
+  spec.build(e, builder)
 }
 
 // MonitorEnter on the shared Java class serializes lookup with generation and deletion.
@@ -161,7 +161,7 @@ function lock(e: jni.Env, c: bindings.Classes): Result[(), jni.JavaError] {
     jni.check(e)?;
     return Err(failure("cannot lock key creation"));
   }
-  return Ok(());
+  Ok(())
 }
 
 function unlock(e: jni.Env, class: jni.Class): () {
@@ -181,7 +181,7 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
     jni.call4(e, 208, array.ref, 0 as usize, bytes.len() as usize, __bytes_data(bytes));
   }
   jni.check(e)?;
-  return Ok(jni.Object { ref: array.ref });
+  Ok(jni.Object { ref: array.ref })
 }
 
 function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.JavaError] {
@@ -197,7 +197,7 @@ function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.
     crypto.erase(out);
     return Err(err);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function array_bytes(e: jni.Env, array: jni.Object, limit: i32): Result[u8[], jni.JavaError] {
@@ -208,7 +208,7 @@ function array_bytes(e: jni.Env, array: jni.Object, limit: i32): Result[u8[], jn
   if size < 1 || size > limit {
     return Err(failure("unexpected provider output length"));
   }
-  return read_bytes(e, array, size);
+  read_bytes(e, array, size)
 }
 ```
 
@@ -221,12 +221,12 @@ function key(e: jni.Env, c: bindings.Classes, alias: string): Result[jni.Object,
   if found.is_null() {
     return Err(failure("missing key"));
   }
-  return Ok(found);
+  Ok(found)
 }
 
 function nonce(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher): Result[u8[], jni.JavaError] {
   let iv = c.cipher.get_iv(e, cipher)?;
-  return read_bytes(e, iv, IV);
+  read_bytes(e, iv, IV)
 }
 
 function authenticate(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, context: [u8]): Result[(), jni.JavaError] {
@@ -234,11 +234,11 @@ function authenticate(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, 
     let aad = java_bytes(e, context)?;
     c.cipher.update_aad(e, cipher, aad)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function seal(e: jni.Env, alias: string, value: [u8]): Result[u8[], jni.JavaError] {
-  return seal_with_context(e, alias, value, []);
+  seal_with_context(e, alias, value, [])
 }
 
 pub function seal_with_context(e: jni.Env, alias: string, value: [u8], context: [u8]): Result[u8[], jni.JavaError] {
@@ -253,7 +253,7 @@ pub function seal_with_context(e: jni.Env, alias: string, value: [u8], context: 
   authenticate(e, c, cipher, context)?;
   let iv = nonce(e, c, cipher)?;
   let body = encrypt_value(e, c, cipher, value)?;
-  return Ok(iv.concat(body));
+  Ok(iv.concat(body))
 }
 
 function encrypt_value(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher, value: [u8]): Result[u8[], jni.JavaError] {
@@ -261,11 +261,11 @@ function encrypt_value(e: jni.Env, c: bindings.Classes, cipher: bindings.Cipher,
   let encrypted = c.cipher.do_final(e, cipher, input);
   c.arrays.fill(e, input, 0)?;
   let output = encrypted?;
-  return read_bytes(e, output, value.len() + TAG);
+  read_bytes(e, output, value.len() + TAG)
 }
 
 pub function open(e: jni.Env, alias: string, sealed: [u8]): Result[u8[], jni.JavaError] {
-  return open_with_context(e, alias, sealed, []);
+  open_with_context(e, alias, sealed, [])
 }
 
 pub function open_with_context(e: jni.Env, alias: string, sealed: [u8], context: [u8]): Result[u8[], jni.JavaError] {
@@ -282,7 +282,7 @@ pub function open_with_context(e: jni.Env, alias: string, sealed: [u8], context:
   authenticate(e, c, cipher, context)?;
   let input = java_bytes(e, sealed[IV:])?;
   let output = c.cipher.do_final(e, cipher, input)?;
-  return take_plaintext(e, c, output, sealed.len() - IV - TAG);
+  take_plaintext(e, c, output, sealed.len() - IV - TAG)
 }
 
 function take_plaintext(e: jni.Env, c: bindings.Classes, output: jni.Object, size: i32): Result[u8[], jni.JavaError] {
@@ -296,7 +296,7 @@ function take_plaintext(e: jni.Env, c: bindings.Classes, output: jni.Object, siz
     }
     return Err(err);
   }
-  return plain;
+  plain
 }
 ```
 
@@ -341,7 +341,7 @@ pub function make_signing_key(e: jni.Env, alias: string, challenge: [u8], option
   let generator = c.key_pair_generator.get_instance(e, ATTESTED, PROVIDER)?;
   c.key_pair_generator.initialize(e, generator, params)?;
   c.key_pair_generator.generate_key_pair(e, generator)?;
-  return attested(e, c, alias);
+  attested(e, c, alias)
 }
 
 function signing_parameters(e: jni.Env, c: bindings.Classes, alias: string, challenge: [u8], options: KeyOptions): Result[jni.Object, jni.JavaError] {
@@ -355,14 +355,14 @@ function signing_parameters(e: jni.Env, c: bindings.Classes, alias: string, chal
   spec.set_digests(e, builder, jni.Object { ref: digests.ref })?;
   let nonce = java_bytes(e, challenge)?;
   spec.set_attestation_challenge(e, builder, nonce)?;
-  return restricted(e, c, builder, options);
+  restricted(e, c, builder, options)
 }
 
 // Reads the public key and the attestation chain of an existing signing key.
 pub function signing_key(e: jni.Env, alias: string): Result[SigningKey, jni.JavaError] {
   let c = session(e, alias)?;
   defer close(e, c);
-  return attested(e, c, alias);
+  attested(e, c, alias)
 }
 
 function attested(e: jni.Env, c: bindings.Classes, alias: string): Result[SigningKey, jni.JavaError] {
@@ -379,10 +379,10 @@ function attested(e: jni.Env, c: bindings.Classes, alias: string): Result[Signin
   for i in 0..n {
     chain = chain.append(encoded(e, c, certs, i)?);
   }
-  return match x509.parse(chain[0]) {
+  match x509.parse(chain[0]) {
     Ok(leaf) => Ok(SigningKey { public_key: leaf.spki, chain: chain }),
     Err(err) => Err(failure("leaf certificate: " + err.message())),
-  };
+  }
 }
 
 function encoded(e: jni.Env, c: bindings.Classes, certs: jni.Object, i: i32): Result[u8[], jni.JavaError] {
@@ -391,7 +391,7 @@ function encoded(e: jni.Env, c: bindings.Classes, certs: jni.Object, i: i32): Re
   defer jni.delete_local_ref(e, cert);
   let der = c.certificate.get_encoded(e, bindings.Certificate { ref: cert.ref })?;
   defer jni.delete_local_ref(e, der.local());
-  return array_bytes(e, der, MAX_CERTIFICATE);
+  array_bytes(e, der, MAX_CERTIFICATE)
 }
 
 // Signs `message` with SHA-256 and ECDSA. The result is a DER ECDSA-Sig-Value.
@@ -409,7 +409,7 @@ pub function sign(e: jni.Env, alias: string, message: [u8]): Result[u8[], jni.Ja
     c.signature.update(e, signer, input)?;
   }
   let sig = c.signature.sign(e, signer)?;
-  return array_bytes(e, sig, MAX_SIGNATURE);
+  array_bytes(e, sig, MAX_SIGNATURE)
 }
 
 // Deletes the key of an alias. A missing alias is not an error.
@@ -419,6 +419,6 @@ pub function delete_key(e: jni.Env, alias: string): Result[(), jni.JavaError] {
   lock(e, c)?;
   defer unlock(e, c.key_store.class.borrow());
   let store = loaded(e, c)?;
-  return c.key_store.delete_entry(e, store, alias);
+  c.key_store.delete_entry(e, store, alias)
 }
 ```

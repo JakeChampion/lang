@@ -26,7 +26,7 @@ function pass(own state: Pass, input: [u8]): Result[Pass, pcm.AudioError] {
     observed ^= f32_bits(output[0]);
     at += frame.bytes_read;
   }
-  return Ok(Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed });
+  Ok(Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed })
 }
 
 struct Timed { state: Pass, times: i64[] }
@@ -62,7 +62,7 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   if index != count {
     return Err(pcm.AudioError.Buffer);
   }
-  return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed }, times: cmp.sort(times) });
+  Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed }, times: cmp.sort(times) })
 }
 
 // Decodes the file once with a fresh decoder and returns its interleaved PCM as little-endian f32 bytes.
@@ -80,7 +80,7 @@ function dump(input: [u8], c: config.Config): Result[u8[], pcm.AudioError] {
     }
     at += frame.bytes_read;
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function peak_rss(): i32 {
@@ -97,7 +97,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 // Usage: aac_decode FILE ROUNDS [PCM]. With PCM, it writes one decode of FILE as f32 and measures nothing.
@@ -107,7 +107,7 @@ function rounds_of(argv: [string]): i32 {
     return 0;
   }
   let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
-  return if rounds < 1 || rounds > 100000 { 0 } else { rounds };
+  if rounds < 1 || rounds > 100000 { 0 } else { rounds }
 }
 
 function main(): i32 {
@@ -129,7 +129,7 @@ function main(): i32 {
     };
     return match write_file_bytes(argv[3], bytes) { Ok(_) => 0, Err(_) => 6 };
   }
-  return measure(input, header.config, rounds);
+  measure(input, header.config, rounds)
 }
 
 // Times rounds decodes of every frame after four warmup passes, then prints the measurements.
@@ -186,5 +186,5 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   print("decode_peak_rss_kb=" + decode_peak.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
   print("observed=" + timed.state.observed.to_string());
-  return 0;
+  0
 }

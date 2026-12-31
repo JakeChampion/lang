@@ -64,7 +64,7 @@ function pick(a: Result[i32, string], b: bool, o: Option[P]): Result[i32, string
 }
 
 function main(): i32 {
-  return pick(Ok(1), true, None).unwrap_or(0);
+  pick(Ok(1), true, None).unwrap_or(0)
 }
 `
 

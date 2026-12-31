@@ -16,5 +16,5 @@ function __fern_ring_set(blk: usize): i32 {
   if w < 0 {
     return w;
   }
-  return ep;
+  ep
 }

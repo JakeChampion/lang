@@ -67,7 +67,7 @@ function lengths(input: [u8], reader: bits.Reader, entries: i32): Result[(bits.R
       length += 1;
     }
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 // Update the next available branch at each depth in Vorbis entry order.
@@ -125,7 +125,7 @@ function words(lengths: [i32]): Result[u64[], pcm.AudioError] {
   if used == 0 || used == 1 && single_length != 1 || used != 1 && kraft != 4294967296u64 {
     return Err(pcm.Header);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Validate each prefix-tree transition before node allocation or access.
@@ -173,7 +173,7 @@ function tree(lengths: [i32], codes: [u64], maximum: i32): Result[i32[], pcm.Aud
   if used == 1 {
     children = children.with(0, -single - 1).with(1, -single - 1);
   }
-  return Ok(children);
+  Ok(children)
 }
 
 // Short words fill every nine-bit pattern with the same low bits. A branch
@@ -195,7 +195,7 @@ function fill_prefix(children: [i32], child: i32, depth: i32, pattern: i32, own 
     return out.with(pattern, -child - 1);
   }
   out = fill_prefix(children, children[2 * child], depth + 1, pattern, out);
-  return fill_prefix(children, children[2 * child + 1], depth + 1, pattern | 1 << depth, out);
+  fill_prefix(children, children[2 * child + 1], depth + 1, pattern | 1 << depth, out)
 }
 
 function prefix(children: [i32]): i32[] {
@@ -203,7 +203,7 @@ function prefix(children: [i32]): i32[] {
   for _ in 0..512 {
     out = out.append(MISSING);
   }
-  return fill_prefix(children, 0, 0, 0, out);
+  fill_prefix(children, 0, 0, 0, out)
 }
 
 pub function unpack_float(value: u32): Result[f32, pcm.AudioError] {
@@ -215,7 +215,7 @@ pub function unpack_float(value: u32): Result[f32, pcm.AudioError] {
   if !result.is_finite() {
     return Err(pcm.Header);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 function power_fits(base: i32, exponent: i32, maximum: i32): bool {
@@ -226,7 +226,7 @@ function power_fits(base: i32, exponent: i32, maximum: i32): bool {
     }
     value *= base;
   }
-  return true;
+  true
 }
 
 pub function lookup_count(entries: i32, dimensions: i32): Result[i32, pcm.AudioError] {
@@ -243,7 +243,7 @@ pub function lookup_count(entries: i32, dimensions: i32): Result[i32, pcm.AudioE
       high = middle - 1;
     }
   }
-  return Ok(low);
+  Ok(low)
 }
 
 // Keep lookup types, sequence arithmetic, and finite-value checks in one bounded expansion.
@@ -292,7 +292,7 @@ function lookup(input: [u8], reader: bits.Reader, entries: i32, dimensions: i32,
       }
     }
   }
-  return Ok((reader, vectors));
+  Ok((reader, vectors))
 }
 
 // Check aggregate setup budgets before each allocation.
@@ -320,7 +320,7 @@ pub function read(input: [u8], reader: bits.Reader, budget: types.Budget, limits
   let (b5, kind) = bits.read(input, b4, 4)?;
   let (end, vectors) = lookup(input, b5, entries as i32, dimensions as i32, kind as i32, limits.max_vectors - budget.vectors)?;
   let book = Book { dimensions: dimensions as i32, entries: entries as i32, lookup: kind as i32, fast: fast, children: children, vectors: vectors };
-  return Ok((end, book, types.Budget { entries: budget.entries + entries as i32, vectors: budget.vectors + vectors.len(), nodes: budget.nodes + children.len() / 2 }));
+  Ok((end, book, types.Budget { entries: budget.entries + entries as i32, vectors: budget.vectors + vectors.len(), nodes: budget.nodes + children.len() / 2 }))
 }
 
 // Keep short-prefix and long-tree decoding beside their cursor and node bounds.
@@ -360,6 +360,6 @@ pub function scalar(input: [u8], reader: bits.Reader, book: Book): Result[(bits.
     }
     node = child;
   }
-  return Err(pcm.Header);
+  Err(pcm.Header)
 }
 ```

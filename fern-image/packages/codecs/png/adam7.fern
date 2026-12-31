@@ -8,14 +8,14 @@ pub struct Pass { x: i32, y: i32, dx: i32, dy: i32, width: i32, height: i32, str
 pub struct Plan { passes: Pass[], bytes: i32 }
 
 function extent(size: i32, start: i32, step: i32): i32 {
-  return if size <= start { 0 } else { (size - start - 1) / step + 1 };
+  if size <= start { 0 } else { (size - start - 1) / step + 1 }
 }
 
 function pattern(index: i32): (i32, i32, i32, i32) {
-  return match index {
+  match index {
     0 => (0, 0, 8, 8), 1 => (4, 0, 8, 8), 2 => (0, 4, 4, 8), 3 => (2, 0, 4, 4),
     4 => (0, 2, 2, 4), 5 => (1, 0, 2, 2), _ => (0, 1, 1, 2),
-  };
+  }
 }
 
 function pass(width: i32, height: i32, bits: i32, index: i32, offset: i32, limit: i32): Result[Pass, PassError] {
@@ -30,7 +30,7 @@ function pass(width: i32, height: i32, bits: i32, index: i32, offset: i32, limit
   if bytes > limit as i64 - offset as i64 {
     return Err(PassError.Limit);
   }
-  return Ok(Pass { x: x, y: y, dx: dx, dy: dy, width: w, height: h, stride: stride as i32, offset: offset, bytes: bytes as i32 });
+  Ok(Pass { x: x, y: y, dx: dx, dy: dy, width: w, height: h, stride: stride as i32, offset: offset, bytes: bytes as i32 })
 }
 
 pub function plan(width: i32, height: i32, bits: i32, max_bytes: i32): Result[Plan, PassError] {
@@ -47,5 +47,5 @@ pub function plan(width: i32, height: i32, bits: i32, max_bytes: i32): Result[Pl
     total += value.bytes;
     passes = passes.append(value);
   }
-  return Ok(Plan { passes: passes, bytes: total });
+  Ok(Plan { passes: passes, bytes: total })
 }

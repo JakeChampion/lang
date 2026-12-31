@@ -86,14 +86,14 @@ pub function put_component_header(buf: u8[]): u8[] {
   out = out.append(0u8);
   out = out.append(1u8);
   out = out.append(0u8);
-  return out;
+  out
 }
 
 pub function put_core_module_section(buf: u8[], core_bytes: u8[]): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_CORE_MODULE);
   out = leb128.uleb_u32(out, core_bytes.len() as u32);
-  return encode.put_bytes(out, core_bytes);
+  encode.put_bytes(out, core_bytes)
 }
 
 pub function put_core_type_section_one_func(buf: u8[], param_valtypes: u8[], result_valtypes: u8[]): u8[] {
@@ -118,7 +118,7 @@ pub function put_core_type_section_one_func(buf: u8[], param_valtypes: u8[], res
   let out: u8[] = buf;
   out = out.append(SECTION_CORE_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_component_type_section(buf: u8[], payload: u8[]): u8[] {
@@ -128,7 +128,7 @@ pub function put_component_type_section(buf: u8[], payload: u8[]): u8[] {
   let out: u8[] = buf;
   out = out.append(0u8);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_core_instance_section_instantiate(buf: u8[], module_idx: u32): u8[] {
@@ -141,7 +141,7 @@ pub function put_core_instance_section_instantiate(buf: u8[], module_idx: u32): 
   let out: u8[] = buf;
   out = out.append(SECTION_CORE_INSTANCE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub const CORE_SORT_FUNC: u8 = 0u8;
@@ -180,13 +180,13 @@ pub function put_core_instance_section_from_func_exports(buf: u8[], export_names
   let out: u8[] = buf;
   out = out.append(SECTION_CORE_INSTANCE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_core_instance_section_from_one_func_export(buf: u8[], export_name: string, core_func_idx: u32): u8[] {
   let names: string[] = [export_name];
   let idxs: u32[] = [core_func_idx];
-  return put_core_instance_section_from_func_exports(buf, names, idxs);
+  put_core_instance_section_from_func_exports(buf, names, idxs)
 }
 
 pub function put_core_instance_section_instantiate_with_instance_args(buf: u8[], module_idx: u32, arg_names: string[], instance_idxs: u32[]): u8[] {
@@ -207,13 +207,13 @@ pub function put_core_instance_section_instantiate_with_instance_args(buf: u8[],
   let out: u8[] = buf;
   out = out.append(SECTION_CORE_INSTANCE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_core_instance_section_instantiate_with_one_instance_arg(buf: u8[], module_idx: u32, arg_name: string, instance_idx: u32): u8[] {
   let names: string[] = [arg_name];
   let idxs: u32[] = [instance_idx];
-  return put_core_instance_section_instantiate_with_instance_args(buf, module_idx, names, idxs);
+  put_core_instance_section_instantiate_with_instance_args(buf, module_idx, names, idxs)
 }
 
 pub const CVALTYPE_BOOL: u8 = 127u8;
@@ -267,7 +267,7 @@ pub function put_type_section_funcs(buf: u8[], param_names_per_func: string[][],
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 ```
 
@@ -279,13 +279,13 @@ pub function put_type_section_one_func(buf: u8[], param_names: string[], param_v
   let names_per: string[][] = [param_names];
   let valtypes_per: u8[][] = [param_valtypes];
   let results_per: u8[] = [result_valtype];
-  return put_type_section_funcs(buf, names_per, valtypes_per, results_per);
+  put_type_section_funcs(buf, names_per, valtypes_per, results_per)
 }
 
 pub function put_type_section_one_func_no_param(buf: u8[], result_valtype: u8): u8[] {
   let no_names: string[] = [];
   let no_valtypes: u8[] = [];
-  return put_type_section_one_func(buf, no_names, no_valtypes, result_valtype);
+  put_type_section_one_func(buf, no_names, no_valtypes, result_valtype)
 }
 
 pub function put_type_section_one_func_no_result(buf: u8[], param_names: string[], param_valtypes: u8[]): u8[] {
@@ -306,7 +306,7 @@ pub function put_type_section_one_func_no_result(buf: u8[], param_names: string[
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_resource(buf: u8[], rep_valtype: u8): u8[] {
@@ -319,7 +319,7 @@ pub function put_type_section_one_resource(buf: u8[], rep_valtype: u8): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_list(buf: u8[], elem_valtype: u8): u8[] {
@@ -331,7 +331,7 @@ pub function put_type_section_one_list(buf: u8[], elem_valtype: u8): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_option(buf: u8[], inner_valtype: u8): u8[] {
@@ -343,7 +343,7 @@ pub function put_type_section_one_option(buf: u8[], inner_valtype: u8): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_tuple(buf: u8[], elem_valtypes: u8[]): u8[] {
@@ -361,7 +361,7 @@ pub function put_type_section_one_tuple(buf: u8[], elem_valtypes: u8[]): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_result_ok_err(buf: u8[], ok_valtype: u8, err_valtype: u8): u8[] {
@@ -376,7 +376,7 @@ pub function put_type_section_one_result_ok_err(buf: u8[], ok_valtype: u8, err_v
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_enum(buf: u8[], labels: string[]): u8[] {
@@ -394,7 +394,7 @@ pub function put_type_section_one_enum(buf: u8[], labels: string[]): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 ```
 
@@ -417,7 +417,7 @@ pub function put_type_section_one_flags(buf: u8[], labels: string[]): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_record(buf: u8[], field_names: string[], field_valtypes: u8[]): u8[] {
@@ -436,7 +436,7 @@ pub function put_type_section_one_record(buf: u8[], field_names: string[], field
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_variant(buf: u8[], case_names: string[], case_has_payload: bool[], case_payload_valtypes: u8[]): u8[] {
@@ -461,7 +461,7 @@ pub function put_type_section_one_variant(buf: u8[], case_names: string[], case_
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_own(buf: u8[], resource_typeidx: u32): u8[] {
@@ -473,7 +473,7 @@ pub function put_type_section_one_own(buf: u8[], resource_typeidx: u32): u8[] {
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_borrow(buf: u8[], resource_typeidx: u32): u8[] {
@@ -485,14 +485,14 @@ pub function put_type_section_one_borrow(buf: u8[], resource_typeidx: u32): u8[]
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_type_section_one_instance_one_func_export(buf: u8[], export_name: string, param_names: string[], param_valtypes: u8[]): u8[] {
   let names_per: string[][] = [param_names];
   let valtypes_per: u8[][] = [param_valtypes];
   let export_names: string[] = [export_name];
-  return put_type_section_one_instance_with_func_exports(buf, export_names, names_per, valtypes_per);
+  put_type_section_one_instance_with_func_exports(buf, export_names, names_per, valtypes_per)
 }
 
 pub function put_type_section_one_instance_one_func_with_result_export(buf: u8[], export_name: string, param_names: string[], param_valtypes: u8[], result_valtype: u8): u8[] {
@@ -523,7 +523,7 @@ pub function put_type_section_one_instance_one_func_with_result_export(buf: u8[]
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 ```
 
@@ -567,7 +567,7 @@ pub function put_type_section_one_instance_with_func_exports(buf: u8[], export_n
   let out: u8[] = buf;
   out = out.append(SECTION_TYPE);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_import_section_one_instance(buf: u8[], name: string, instance_typeidx: u32): u8[] {
@@ -581,12 +581,12 @@ pub function put_import_section_one_instance(buf: u8[], name: string, instance_t
   let out: u8[] = buf;
   out = out.append(SECTION_IMPORT);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_resource_drop(buf: u8[], resource_typeidx: u32): u8[] {
   let idxs: u32[] = [resource_typeidx];
-  return put_canon_section_resource_drops(buf, idxs);
+  put_canon_section_resource_drops(buf, idxs)
 }
 
 pub function put_canon_section_resource_drops(buf: u8[], resource_typeidxs: u32[]): u8[] {
@@ -603,12 +603,12 @@ pub function put_canon_section_resource_drops(buf: u8[], resource_typeidxs: u32[
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_resource_new(buf: u8[], resource_typeidx: u32): u8[] {
   let idxs: u32[] = [resource_typeidx];
-  return put_canon_section_resource_news(buf, idxs);
+  put_canon_section_resource_news(buf, idxs)
 }
 
 pub function put_canon_section_resource_news(buf: u8[], resource_typeidxs: u32[]): u8[] {
@@ -625,12 +625,12 @@ pub function put_canon_section_resource_news(buf: u8[], resource_typeidxs: u32[]
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_resource_rep(buf: u8[], resource_typeidx: u32): u8[] {
   let idxs: u32[] = [resource_typeidx];
-  return put_canon_section_resource_reps(buf, idxs);
+  put_canon_section_resource_reps(buf, idxs)
 }
 
 pub function put_canon_section_resource_reps(buf: u8[], resource_typeidxs: u32[]): u8[] {
@@ -647,7 +647,7 @@ pub function put_canon_section_resource_reps(buf: u8[], resource_typeidxs: u32[]
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_start_section_no_args_no_results(buf: u8[], funcidx: u32): u8[] {
@@ -659,7 +659,7 @@ pub function put_start_section_no_args_no_results(buf: u8[], funcidx: u32): u8[]
   let out: u8[] = buf;
   out = out.append(SECTION_START);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 ```
 
@@ -684,14 +684,14 @@ pub function put_alias_section_core_exports(buf: u8[], core_sorts: u8[], core_in
   let out: u8[] = buf;
   out = out.append(SECTION_ALIAS);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_alias_section_core_export_func(buf: u8[], core_instance_idx: u32, name: string): u8[] {
   let sorts: u8[] = [CORE_SORT_FUNC];
   let instance_idxs: u32[] = [core_instance_idx];
   let names: string[] = [name];
-  return put_alias_section_core_exports(buf, sorts, instance_idxs, names);
+  put_alias_section_core_exports(buf, sorts, instance_idxs, names)
 }
 
 pub function put_alias_section_instance_export_func(buf: u8[], instance_idx: u32, name: string): u8[] {
@@ -705,7 +705,7 @@ pub function put_alias_section_instance_export_func(buf: u8[], instance_idx: u32
   let out: u8[] = buf;
   out = out.append(SECTION_ALIAS);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_lifts_no_opts(buf: u8[], core_func_idxs: u32[], typeidxs: u32[]): u8[] {
@@ -725,13 +725,13 @@ pub function put_canon_section_lifts_no_opts(buf: u8[], core_func_idxs: u32[], t
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_lift_no_opts(buf: u8[], core_func_idx: u32, typeidx: u32): u8[] {
   let core_idxs: u32[] = [core_func_idx];
   let type_idxs: u32[] = [typeidx];
-  return put_canon_section_lifts_no_opts(buf, core_idxs, type_idxs);
+  put_canon_section_lifts_no_opts(buf, core_idxs, type_idxs)
 }
 
 pub const CANONOPT_STRING_ENCODING_UTF8: u8 = 0u8;
@@ -761,7 +761,7 @@ pub function put_canon_section_lower_mem_realloc(buf: u8[], func_idx: u32, mem_i
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_lift_mem_realloc_post_return(buf: u8[], core_func_idx: u32, typeidx: u32, mem_idx: u32, realloc_func_idx: u32, post_return_func_idx: u32): u8[] {
@@ -782,7 +782,7 @@ pub function put_canon_section_lift_mem_realloc_post_return(buf: u8[], core_func
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 ```
 
@@ -807,7 +807,7 @@ pub function put_canon_section_lift_mem_realloc_encoding(buf: u8[], core_func_id
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_lift_mem_realloc(buf: u8[], core_func_idx: u32, typeidx: u32, mem_idx: u32, realloc_func_idx: u32): u8[] {
@@ -826,7 +826,7 @@ pub function put_canon_section_lift_mem_realloc(buf: u8[], core_func_idx: u32, t
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_import_section_funcs(buf: u8[], names: string[], typeidxs: u32[]): u8[] {
@@ -845,13 +845,13 @@ pub function put_import_section_funcs(buf: u8[], names: string[], typeidxs: u32[
   let out: u8[] = buf;
   out = out.append(SECTION_IMPORT);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_import_section_one_func(buf: u8[], name: string, typeidx: u32): u8[] {
   let names: string[] = [name];
   let typeidxs: u32[] = [typeidx];
-  return put_import_section_funcs(buf, names, typeidxs);
+  put_import_section_funcs(buf, names, typeidxs)
 }
 
 pub function put_canon_section_lowers_no_opts(buf: u8[], func_idxs: u32[]): u8[] {
@@ -870,12 +870,12 @@ pub function put_canon_section_lowers_no_opts(buf: u8[], func_idxs: u32[]): u8[]
   let out: u8[] = buf;
   out = out.append(SECTION_CANON);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_canon_section_lower_no_opts(buf: u8[], func_idx: u32): u8[] {
   let func_idxs: u32[] = [func_idx];
-  return put_canon_section_lowers_no_opts(buf, func_idxs);
+  put_canon_section_lowers_no_opts(buf, func_idxs)
 }
 
 pub function put_export_section_funcs(buf: u8[], names: string[], func_idxs: u32[]): u8[] {
@@ -895,19 +895,19 @@ pub function put_export_section_funcs(buf: u8[], names: string[], func_idxs: u32
   let out: u8[] = buf;
   out = out.append(SECTION_EXPORT);
   out = leb128.uleb_u32(out, body.len() as u32);
-  return encode.put_bytes(out, body);
+  encode.put_bytes(out, body)
 }
 
 pub function put_export_section_one_func(buf: u8[], name: string, func_idx: u32): u8[] {
   let names: string[] = [name];
   let func_idxs: u32[] = [func_idx];
-  return put_export_section_funcs(buf, names, func_idxs);
+  put_export_section_funcs(buf, names, func_idxs)
 }
 
 pub function build_lifted_export_component(core_bytes: u8[], core_export_name: string, export_name: string, result_valtype: u8): u8[] {
   let no_names: string[] = [];
   let no_valtypes: u8[] = [];
-  return build_lifted_export_component_with_params(core_bytes, core_export_name, export_name, no_names, no_valtypes, result_valtype);
+  build_lifted_export_component_with_params(core_bytes, core_export_name, export_name, no_names, no_valtypes, result_valtype)
 }
 
 pub function build_lifted_export_component_with_params(core_bytes: u8[], core_export_name: string, export_name: string, param_names: string[], param_valtypes: u8[], result_valtype: u8): u8[] {
@@ -918,7 +918,7 @@ pub function build_lifted_export_component_with_params(core_bytes: u8[], core_ex
   comp = put_type_section_one_func(comp, param_names, param_valtypes, result_valtype);
   comp = put_canon_section_lift_no_opts(comp, 0u32, 0u32);
   comp = put_export_section_one_func(comp, export_name, 0u32);
-  return comp;
+  comp
 }
 ```
 
@@ -932,7 +932,7 @@ pub function build_wasi_imported_component(core_bytes: u8[], interface_name: str
   let names_per: string[][] = [wasi_param_names];
   let valtypes_per: u8[][] = [wasi_param_valtypes];
   let core_modules: string[] = [core_import_module];
-  return build_wasi_multi_imported_component(core_bytes, interface_names, func_names, names_per, valtypes_per, core_modules);
+  build_wasi_multi_imported_component(core_bytes, interface_names, func_names, names_per, valtypes_per, core_modules)
 }
 
 pub function build_wasi_multi_imported_component(core_bytes: u8[], interface_names: string[], func_names: string[], wasi_param_names_per: string[][], wasi_param_valtypes_per: u8[][], core_import_modules: string[]): u8[] {
@@ -957,6 +957,6 @@ pub function build_wasi_multi_imported_component(core_bytes: u8[], interface_nam
     j += 1;
   }
   comp = put_core_instance_section_instantiate_with_instance_args(comp, 0u32, core_import_modules, instance_idxs);
-  return comp;
+  comp
 }
 ```

@@ -39,7 +39,7 @@ pub struct Machine { g: mem.Gb, title: string, battery: bool }
 // tells what `bank` is.
 pub function peek(m: Machine, a: i32): i32 {
   let at = bus.place(m.g, a, 0);
-  return if at < 0 { 0 } else { mem.peek(m.g, at) };
+  if at < 0 { 0 } else { mem.peek(m.g, at) }
 }
 
 pub function poke(m: Machine, a: i32, v: i32, bank: i32): () {
@@ -62,7 +62,7 @@ pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
       out = out.append(at).append(old);
     }
   }
-  return out;
+  out
 }
 
 pub function unpatched(m: Machine, at: i32, old: i32): () {
@@ -132,13 +132,13 @@ pub function load(rom: [u8], rate: i32): Result[Machine, string] {
   cart.insert(g, h, rom);
   apu.start(g, rate);
   started(g);
-  return Ok(Machine { g: g, title: h.title, battery: h.battery });
+  Ok(Machine { g: g, title: h.title, battery: h.battery })
 }
 
 // The title in the header of the ROM `rom`, or why the machine cannot run
 // the ROM.
 pub function title(rom: [u8]): Result[string, string] {
-  return Ok(cart.header(rom)?.title);
+  Ok(cart.header(rom)?.title)
 }
 
 // Gives the memory of the machine back. No call can use `m` after.
@@ -196,7 +196,7 @@ pub function run_two(a: Machine, b: Machine, cycles: i32): () {
 
 // The count of the pictures that the display made.
 pub function frames(m: Machine): i32 {
-  return mem.get(m.g, mem.FRAMES);
+  mem.get(m.g, mem.FRAMES)
 }
 
 // The bit of a pixel of the colour model.
@@ -207,12 +207,12 @@ pub const COLOR_PIXEL: i32 = mem.COLOR_PIXEL;
 // COLOR_PIXEL with a colour of 15 bits: 5 bits of red, then of green, then
 // of blue, from the low bit.
 pub function pixel(m: Machine, x: i32, y: i32): i32 {
-  return mem.pixel(m.g, mem.FRONT, y * mem.LCD_W + x);
+  mem.pixel(m.g, mem.FRONT, y * mem.LCD_W + x)
 }
 
 // The machine is the colour model.
 pub function color(m: Machine): bool {
-  return mem.get(m.g, mem.COLOR) == 1;
+  mem.get(m.g, mem.COLOR) == 1
 }
 
 // Tells the machine that the time of the world is `now` seconds from 1970,
@@ -223,17 +223,17 @@ pub function time(m: Machine, now: i64): () {
 
 // The frames of sound since the last call, left then right.
 pub function sound(m: Machine): i32[] {
-  return apu.drain(m.g);
+  apu.drain(m.g)
 }
 
 // The text that the program sent through the serial port.
 pub function serial(m: Machine): string {
-  return unsafe { string_from_bytes_unchecked(mem.take(m.g, mem.SERIAL, mem.get(m.g, mem.SERIAL_LEN))) };
+  unsafe { string_from_bytes_unchecked(mem.take(m.g, mem.SERIAL, mem.get(m.g, mem.SERIAL_LEN))) }
 }
 
 // The memory of the cartridge changed since the last `saved`.
 pub function unsaved(m: Machine): bool {
-  return m.battery && mem.get(m.g, mem.RAM_DIRTY) == 1;
+  m.battery && mem.get(m.g, mem.RAM_DIRTY) == 1
 }
 
 // The memory of the cartridge and then its clock, for the file of the app.
@@ -243,7 +243,7 @@ pub function saved(m: Machine): u8[] {
   for b in cart.clock_bytes(m.g) {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // Puts `bytes` from the file of the app in the memory of the cartridge and
@@ -257,7 +257,7 @@ pub function restore(m: Machine, bytes: [u8]): bool {
   }
   mem.put(m.g, mem.ERAM, bytes[0:ram]);
   cart.set_clock(m.g, bytes[ram:bytes.len()]);
-  return true;
+  true
 }
 
 // The word of the block that tells the form of a state.
@@ -267,7 +267,7 @@ const FORM_NOW: i32 = 0x46470001;
 
 // The word `k` of the bytes `bytes`.
 function word_of(bytes: [u8], k: i32): i32 {
-  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+  bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24
 }
 
 // The file of the app has the memory of the cartridge as it is now.
@@ -277,13 +277,13 @@ pub function kept(m: Machine): () {
 
 // The checksum of the memory that a program works with.
 pub function sum(m: Machine): u32 {
-  return crc32.of(mem.take(m.g, mem.WRAM, mem.OAM - mem.WRAM));
+  crc32.of(mem.take(m.g, mem.WRAM, mem.OAM - mem.WRAM))
 }
 
 // The whole state of the machine, without the ROM.
 pub function snapshot(m: Machine): u8[] {
   mem.set(m.g, FORM, FORM_NOW);
-  return mem.take(m.g, 0, mem.ROM);
+  mem.take(m.g, 0, mem.ROM)
 }
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
@@ -297,5 +297,5 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   mem.set(m.g, apu.RATE, rate);
   mem.set(m.g, mem.RAM_DIRTY, 1);
   part(m);
-  return true;
+  true
 }

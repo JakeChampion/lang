@@ -8,5 +8,5 @@ function __fern_tcp_local_port(fd: i32): i32 {
   if r < 0 {
     return r;
   }
-  return __raw_load8(sa, 2) << 8 | __raw_load8(sa, 3);
+  __raw_load8(sa, 2) << 8 | __raw_load8(sa, 3)
 }

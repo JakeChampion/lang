@@ -100,7 +100,7 @@ pub struct Encoder {
 pub struct Encoded { encoder: Encoder, packet: u8[] }
 
 function valid(s: Settings): bool {
-  return s.bitrate >= 6000 && s.bitrate <= 510000 && s.loss_percent >= 0 && s.loss_percent <= 100;
+  s.bitrate >= 6000 && s.bitrate <= 510000 && s.loss_percent >= 0 && s.loss_percent <= 100
 }
 
 // The encoder with other settings from the next packet. The application
@@ -110,7 +110,7 @@ pub function configured(own st: Encoder, settings: Settings): Result[Encoder, pc
     return Err(pcm.Unsupported);
   }
   let next = Settings { ...settings, application: st.settings.application, channels: st.settings.channels };
-  return Ok(Encoder { ...st, settings: next, celt: celt_encoder.Encoder { ...st.celt, loss_rate: settings.loss_percent } });
+  Ok(Encoder { ...st, settings: next, celt: celt_encoder.Encoder { ...st.celt, loss_rate: settings.loss_percent } })
 }
 
 pub function encoder(settings: Settings): Result[Encoder, pcm.AudioError] {
@@ -118,7 +118,7 @@ pub function encoder(settings: Settings): Result[Encoder, pcm.AudioError] {
   if channels != 1 && channels != 2 || !valid(settings) {
     return Err(pcm.Unsupported);
   }
-  return Ok(Encoder {
+  Ok(Encoder {
     settings: settings, silk: silk_encoder.encoder()?,
     celt: celt_encoder.Encoder { ...celt_encoder.new_encoder(channels), loss_rate: settings.loss_percent },
     report: silk_encoder.Report { bytes: 0, rate: 0, switch_ready: false, allows_switch: false, full_band: false, stereo_width_q14: 0, voiced: false, offset_q10: 0 },
@@ -126,19 +126,19 @@ pub function encoder(settings: Settings): Result[Encoder, pcm.AudioError] {
     width: Width { left: 0.0f32, both: 0.0f32, right: 0.0f32, smooth: 0.0f32, peak: 0.0f32 }, width_q14: 16384, high_gain: 1.0f32,
     mode: NONE, bandwidth: packet.FULLBAND, auto_bandwidth: 0, coded_channels: channels, to_mono: false, redundant: false, can_switch: false,
     switched: false, previous_mode: NONE, previous_channels: 0, final_range: 0u32,
-  });
+  })
 }
 
 function zeros(count: i32): f32[] {
-  return analysis.zeros(count);
+  analysis.zeros(count)
 }
 
 function min(a: i32, b: i32): i32 {
-  return if a < b { a } else { b };
+  if a < b { a } else { b }
 }
 
 function max(a: i32, b: i32): i32 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 ```
 
@@ -161,7 +161,7 @@ function equivalent_rate(s: Settings, bitrate: i32, channels: i32, frame_rate: i
     return rate;
   }
   let loss = s.loss_percent;
-  return rate - rate * loss / (if mode == NONE { 12 * loss + 20 } else { 6 * loss + 10 });
+  rate - rate * loss / (if mode == NONE { 12 * loss + 20 } else { 6 * loss + 10 })
 }
 
 // The SILK bitrate for a total bitrate per channel. The columns are 10 ms,
@@ -194,7 +194,7 @@ function hybrid_silk_rate(st: Encoder, total: i32, long: bool): i32 {
     silk += 300;
   }
   silk *= channels;
-  return if channels == 2 && rate >= 12000 { silk - 1000 } else { silk };
+  if channels == 2 && rate >= 12000 { silk - 1000 } else { silk }
 }
 
 // The size of the redundant CELT frame, or 0 when it does not fit.
@@ -203,7 +203,7 @@ function transition_bytes(max_bytes: i32, bitrate: i32, frame_rate: i32, channel
   let bytes = 3 * (bitrate + base * (200 - frame_rate)) / 2 / 1600;
   let free = max_bytes * 8 - 2 * base;
   bytes = min(bytes, (free * 240 / (240 + 48000 / frame_rate) + base) / 8);
-  return if bytes > 4 + 8 * channels { min(257, bytes) } else { 0 };
+  if bytes > 4 + 8 * channels { min(257, bytes) } else { 0 }
 }
 ```
 
@@ -216,11 +216,11 @@ A signal with a narrow stereo image needs fewer bits.
 const TINY: f32 = 1.0e-15f32;
 
 function root(x: f32): f32 {
-  return (x as f64).sqrt() as f32;
+  (x as f64).sqrt() as f32
 }
 
 function larger(a: f32, b: f32): f32 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 // Follows the levels of `x`, and gives the width from 0 to 1.
@@ -253,7 +253,7 @@ function follow_width(w: Width, x: [f32], frame_rate: i32): (Width, f32) {
     next = Width { ...next, both: product, smooth: smooth, peak: larger(next.peak - 0.02f32 / (frame_rate as f32), smooth) };
   }
   let result = 20.0f32 * next.peak;
-  return (next, if result < 1.0f32 { result } else { 1.0f32 });
+  (next, if result < 1.0f32 { result } else { 1.0f32 })
 }
 ```
 
@@ -267,13 +267,13 @@ const VOICE_BANDWIDTHS: i32[] = [9000, 700, 9000, 700, 13500, 1000, 14000, 2000]
 const MUSIC_BANDWIDTHS: i32[] = [9000, 700, 9000, 700, 11000, 1000, 12000, 2000];
 
 function voice_estimate(s: Settings): i32 {
-  return match s.application { Voice => 115, _ => 48 };
+  match s.application { Voice => 115, _ => 48 }
 }
 
 // A value between `music` and `voice`.
 function between(s: Settings, music: i32, voice: i32): i32 {
   let estimate = voice_estimate(s);
-  return music + (estimate * estimate * (voice - music) >> 14);
+  music + (estimate * estimate * (voice - music) >> 14)
 }
 
 function widest_bandwidth(st: Encoder, rate: i32): i32 {
@@ -290,7 +290,7 @@ function widest_bandwidth(st: Encoder, rate: i32): i32 {
     }
     bandwidth -= 1;
   }
-  return if bandwidth == packet.MEDIUMBAND { packet.WIDEBAND } else { bandwidth };
+  if bandwidth == packet.MEDIUMBAND { packet.WIDEBAND } else { bandwidth }
 }
 
 // The lowest rate and its hysteresis for redundant copies.
@@ -315,7 +315,7 @@ function choose_redundancy(st: Encoder, rate: i32): (bool, i32) {
     }
     bandwidth -= 1;
   }
-  return (false, st.bandwidth);
+  (false, st.bandwidth)
 }
 ```
 
@@ -334,7 +334,7 @@ function choose_channels(st: Encoder, rate: i32): i32 {
     return 1;
   }
   let threshold = between(st.settings, 17000, 19000);
-  return if rate > threshold + (if st.coded_channels == 2 { -1000 } else { 1000 }) { 2 } else { 1 };
+  if rate > threshold + (if st.coded_channels == 2 { -1000 } else { 1000 }) { 2 } else { 1 }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -362,7 +362,7 @@ function choose_mode(st: Encoder, rate: i32, width: f32, max_bytes: i32, frame_s
   if st.settings.redundant && st.settings.loss_percent > 128 - voice_estimate(st.settings) >> 4 {
     return SILK;
   }
-  return if rate >= threshold { CELT } else { SILK };
+  if rate >= threshold { CELT } else { SILK }
 }
 
 function choose_bandwidth(st: Encoder, rate: i32, max_rate: i32): i32 {
@@ -373,7 +373,7 @@ function choose_bandwidth(st: Encoder, rate: i32, max_rate: i32): i32 {
       bandwidth = min(bandwidth, packet.WIDEBAND);
     }
   }
-  return if st.mode != CELT && max_rate < 15000 { min(bandwidth, packet.WIDEBAND) } else { bandwidth };
+  if st.mode != CELT && max_rate < 15000 { min(bandwidth, packet.WIDEBAND) } else { bandwidth }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -408,7 +408,7 @@ function decide(st: Encoder, samples: [f32], frame_size: i32, bitrate: i32, max_
     mode = if bandwidth > packet.WIDEBAND { HYBRID } else { SILK };
   }
   let plan = Plan { bitrate: bitrate, max_bytes: max_bytes, rate: rate, redundancy: from_celt || to_celt, from_celt: from_celt, to_celt: to_celt, prefill: from_celt };
-  return Ok((Encoder { ...next, mode: mode, redundant: redundant, bandwidth: bandwidth }, plan));
+  Ok((Encoder { ...next, mode: mode, redundant: redundant, bandwidth: bandwidth }, plan))
 }
 ```
 
@@ -435,7 +435,7 @@ function remove_low_band(samples: [f32], own mem: f32[], channels: i32, cutoff: 
     mem = mem.with(c + 1, -y * a1 + b0 * x + 1.0e-30f32);
     out = out.append(y);
   }
-  return (out, mem);
+  (out, mem)
 }
 
 // Removes the band below 3 Hz.
@@ -449,7 +449,7 @@ function remove_dc(samples: [f32], own mem: f32[], channels: i32): (f32[], f32[]
     out = out.append(x - mem[c]);
     mem = mem.with(c, speed * x + 1.0e-30f32 + keep * mem[c]);
   }
-  return (out, mem);
+  (out, mem)
 }
 
 function filtered(st: Encoder, samples: [f32]): (Encoder, f32[]) {
@@ -460,7 +460,7 @@ function filtered(st: Encoder, samples: [f32]): (Encoder, f32[]) {
     Voice => remove_low_band(samples, analysis.part(st.filter, 0, 4), channels, math.log2lin(smooth >> 8)),
     _ => remove_dc(samples, analysis.part(st.filter, 0, 4), channels),
   };
-  return (Encoder { ...st, high_pass_q15: smooth, filter: mem }, out);
+  (Encoder { ...st, high_pass_q15: smooth, filter: mem }, out)
 }
 ```
 
@@ -475,7 +475,7 @@ function fade_gain(i: i32, from: f32, to: f32): f32 {
     return to;
   }
   let w = modes.WINDOW[i] * modes.WINDOW[i];
-  return w * to + (1.0f32 - w) * from;
+  w * to + (1.0f32 - w) * from
 }
 
 // `count` samples per channel of `x` from sample `at` get the gain.
@@ -487,7 +487,7 @@ function fade(own x: f32[], at: i32, count: i32, channels: i32, from: f32, to: f
       x = x.with(k, gain * x[k]);
     }
   }
-  return x;
+  x
 }
 
 // The stereo image gets the width `to`.
@@ -496,7 +496,7 @@ function narrow(own x: f32[], from: f32, to: f32): f32[] {
     let difference = fade_gain(i, 1.0f32 - from, 1.0f32 - to) * (0.5f32 * (x[2 * i] - x[2 * i + 1]));
     x = x.with(2 * i, x[2 * i] - difference).with(2 * i + 1, x[2 * i + 1] + difference);
   }
-  return x;
+  x
 }
 
 function stereo_width(st: Encoder, rate: i32): i32 {
@@ -506,7 +506,7 @@ function stereo_width(st: Encoder, rate: i32): i32 {
   if rate > 32000 {
     return 16384;
   }
-  return if rate < 16000 { 0 } else { 16384 - 2048 * (32000 - rate) / (rate - 14000) };
+  if rate < 16000 { 0 } else { 16384 - 2048 * (32000 - rate) / (rate - 14000) }
 }
 
 // The input of CELT: a lower gain when CELT has few bits, and a narrower
@@ -527,16 +527,16 @@ function faded(st: Encoder, own x: f32[], high_gain: f32, rate: i32): (Encoder, 
     }
     next = Encoder { ...next, width_q14: width };
   }
-  return (next, x);
+  (next, x)
 }
 
 // The delay of the CELT input, in samples, which aligns it with SILK.
 function lead(st: Encoder): i32 {
-  return lookahead(st.settings.application) - modes.OVERLAP;
+  lookahead(st.settings.application) - modes.OVERLAP
 }
 
 pub function lookahead(application: Application): i32 {
-  return match application { LowDelay => 120, _ => 312 };
+  match application { LowDelay => 120, _ => 312 }
 }
 ```
 
@@ -550,7 +550,7 @@ function to_16_bits(x: [f32]): i32[] {
     let scaled = value * 32768.0f32;
     out = out.append(if scaled >= 32767.0f32 { 32767 } else if scaled <= -32768.0f32 { -32768 } else { analysis.nearest(scaled) });
   }
-  return out;
+  out
 }
 
 // The highest internal rate, in kHz, that a small packet permits.
@@ -559,7 +559,7 @@ function largest_rate(frame_rate: i32, max_bytes: i32): i32 {
   if frame_rate > 50 {
     bits = bits * 2 / 3;
   }
-  return if bits < 7000 { 8 } else if bits < 8000 { 12 } else { 16 };
+  if bits < 7000 { 8 } else if bits < 8000 { 12 } else { 16 }
 }
 
 // The most bits for the SILK layer, whose bitrate is `bitrate`.
@@ -576,7 +576,7 @@ function silk_bits(st: Encoder, max_bytes: i32, frame_size: i32, transition: i32
     let other = math.s16(max(0, bits - bitrate * frame_size / 48000));
     return max(0, bits - other * 3 / 4);
   }
-  return hybrid_silk_rate(st, bits * 48000 / frame_size, frame_size == 960) * frame_size / 48000;
+  hybrid_silk_rate(st, bits * 48000 / frame_size, frame_size == 960) * frame_size / 48000
 }
 
 function silk_control(st: Encoder, plan: Plan, frame_size: i32, transition: i32): (silk_encoder.Control, f32) {
@@ -595,7 +595,7 @@ function silk_control(st: Encoder, plan: Plan, frame_size: i32, transition: i32)
     min_rate: if hybrid { 16 } else { 8 }, max_rate: top, max_bits: max_bits, constant: st.settings.constant && !hybrid,
     loss_percent: st.settings.loss_percent, redundant: st.redundant, can_switch: st.can_switch, to_mono: st.to_mono,
   };
-  return (control, gain);
+  (control, gain)
 }
 
 // Gives the SILK encoder the last input before the packet.
@@ -606,7 +606,7 @@ function prefilled(st: Encoder, control: silk_encoder.Control, keeps_rate: bool)
     delay = delay.with(i, 0.0f32);
   }
   let silk = silk_encoder.prefill(st.silk, control, to_16_bits(delay), keeps_rate)?;
-  return Ok(Encoder { ...st, silk: silk, delay: delay, can_switch: false });
+  Ok(Encoder { ...st, silk: silk, delay: delay, can_switch: false })
 }
 ```
 
@@ -617,18 +617,18 @@ function prefilled(st: Encoder, control: silk_encoder.Control, keeps_rate: bool)
 function with_layout(st: Encoder, bandwidth: i32): celt_encoder.Encoder {
   let end = if bandwidth == packet.NARROWBAND { 13 } else if bandwidth <= packet.WIDEBAND { 17 } else if bandwidth == packet.SUPERWIDEBAND { 19 } else { 21 };
   let next = celt_encoder.Encoder { ...st.celt, end: end, stream_channels: st.coded_channels, bitrate: celt_encoder.BITRATE_MAX };
-  return if st.mode == SILK { next } else { independent(next, false) };
+  if st.mode == SILK { next } else { independent(next, false) }
 }
 
 // With `on`, the next frame does not use the frames before it.
 function independent(own c: celt_encoder.Encoder, on: bool): celt_encoder.Encoder {
-  return celt_encoder.Encoder { ...c, force_intra: on, disable_pf: on };
+  celt_encoder.Encoder { ...c, force_intra: on, disable_pf: on }
 }
 
 // A CELT frame of its own with exactly `bytes` bytes, over all bands.
 function short_frame(own c: celt_encoder.Encoder, x: [f32], bytes: i32): celt_encoder.Encoded {
   let count = x.len() / c.channels;
-  return celt_encoder.encode(celt_encoder.Encoder { ...c, start: 0, vbr: false, bitrate: celt_encoder.BITRATE_MAX }, x, count, bytes);
+  celt_encoder.encode(celt_encoder.Encoder { ...c, start: 0, vbr: false, bitrate: celt_encoder.BITRATE_MAX }, x, count, bytes)
 }
 
 // The settings of the CELT layer of the packet.
@@ -639,13 +639,13 @@ function main_settings(own c: celt_encoder.Encoder, st: Encoder, bitrate: i32, s
     return next;
   }
   let rate = min(if hybrid { bitrate - silk_rate } else { bitrate }, 260000 * st.settings.channels);
-  return celt_encoder.Encoder { ...next, bitrate: rate, constrained_vbr: !hybrid };
+  celt_encoder.Encoder { ...next, bitrate: rate, constrained_vbr: !hybrid }
 }
 
 // The history before the first CELT frame after another mode.
 function warmed(own c: celt_encoder.Encoder, history: [f32]): celt_encoder.Encoder {
   let done = celt_encoder.encode(celt_encoder.reset(c), history, 120, 2);
-  return independent(done.st, true);
+  independent(done.st, true)
 }
 ```
 
@@ -669,14 +669,14 @@ function toc_byte(mode: i32, frame_size: i32, bandwidth: i32, channels: i32): u8
   if mode == CELT {
     return (128 | max(0, bandwidth - packet.MEDIUMBAND) << 5 | period << 3 | stereo) as u8;
   }
-  return (96 | bandwidth - packet.SUPERWIDEBAND << 4 | period - 2 << 3 | stereo) as u8;
+  (96 | bandwidth - packet.SUPERWIDEBAND << 4 | period - 2 << 3 | stereo) as u8
 }
 
 function joined(own a: u8[], b: [u8]): u8[] {
   for value in b {
     a = a.append(value);
   }
-  return a;
+  a
 }
 
 // The SILK data of a frame, and what it changes for the CELT layer:
@@ -684,7 +684,7 @@ function joined(own a: u8[], b: [u8]): u8[] {
 struct Speech { encoder: Encoder, range: range.Encoder, rate: i32, gain: f32, bandwidth: i32, transition: i32, from_celt: bool }
 
 function speech_bandwidth(rate: i32): i32 {
-  return if rate == 8 { packet.NARROWBAND } else if rate == 12 { packet.MEDIUMBAND } else { packet.WIDEBAND };
+  if rate == 8 { packet.NARROWBAND } else if rate == 12 { packet.MEDIUMBAND } else { packet.WIDEBAND }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -703,11 +703,11 @@ function encode_silk(st: Encoder, plan: Plan, x: [f32], last: bool): Result[Spee
   }
   let done = silk_encoder.encode(current.silk, e, silk_encoder.Control { ...control, can_switch: current.can_switch }, to_16_bits(x))?;
   let can_switch = done.report.switch_ready && last;
-  return Ok(Speech {
+  Ok(Speech {
     encoder: Encoder { ...current, silk: done.encoder, report: done.report, can_switch: can_switch, switched: can_switch },
     range: done.range, rate: control.bitrate, gain: gain, bandwidth: if st.mode == SILK { speech_bandwidth(done.report.rate) } else { st.bandwidth },
     transition: if changes || can_switch { bytes } else { 0 }, from_celt: (plan.from_celt || st.switched) && !can_switch,
-  });
+  })
 }
 
 // Writes the flags of the redundant CELT frame, and gives its size.
@@ -728,7 +728,7 @@ function encode_transition(st: Encoder, own e: range.Encoder, space: i32, bytes:
   if hybrid {
     e = e.uint((size - 2) as u32, 256u32);
   }
-  return (e, size);
+  (e, size)
 }
 
 // The first or the last samples of the packet as a redundant CELT frame.
@@ -738,7 +738,7 @@ function first_transition(own c: celt_encoder.Encoder, x: [f32], bytes: i32): Tr
   let count = 240 * c.channels;
   let done = short_frame(c, x[0:count], bytes);
   let final = done.st.rng;
-  return Transition { celt: celt_encoder.reset(done.st), data: done.packet, range: final };
+  Transition { celt: celt_encoder.reset(done.st), data: done.packet, range: final }
 }
 
 function last_transition(own c: celt_encoder.Encoder, x: [f32], bytes: i32): Transition {
@@ -747,7 +747,7 @@ function last_transition(own c: celt_encoder.Encoder, x: [f32], bytes: i32): Tra
   let warm = short_frame(independent(celt_encoder.reset(c), true), x[count - 360 * channels:count - 240 * channels], 2);
   let done = short_frame(warm.st, x[count - 240 * channels:count], bytes);
   let final = done.st.rng;
-  return Transition { celt: done.st, data: done.packet, range: final };
+  Transition { celt: done.st, data: done.packet, range: final }
 }
 
 // The data without the zeros at its end, which the decoder adds.
@@ -756,7 +756,7 @@ function trimmed(own data: u8[]): u8[] {
   while count > 2 && data[count - 1] == 0u8 {
     count -= 1;
   }
-  return data.truncate(count);
+  data.truncate(count)
 }
 
 // The data of the frame after the TOC byte, without the redundant frame.
@@ -774,7 +774,7 @@ function encode_celt(st: Encoder, own c: celt_encoder.Encoder, own e: range.Enco
   }
   let done = celt_encoder.encode_with(c, e, x, x.len() / st.settings.channels, bytes);
   let final = done.st.rng;
-  return Layer { celt: done.st, data: done.packet, range: final, error: done.error != 0 };
+  Layer { celt: done.st, data: done.packet, range: final, error: done.error != 0 }
 }
 
 function encode_layer(st: Encoder, own c: celt_encoder.Encoder, own e: range.Encoder, x: [f32], history: [f32], space: i32, size: i32, trims: bool): Layer {
@@ -787,7 +787,7 @@ function encode_layer(st: Encoder, own c: celt_encoder.Encoder, own e: range.Enc
     return Layer { celt: c, data: [], range: 0u32, error: true };
   }
   let data = e.shrink(used + 7 >> 3).done().bytes();
-  return Layer { celt: c, data: if trims { trimmed(data) } else { data }, range: final, error: false };
+  Layer { celt: c, data: if trims { trimmed(data) } else { data }, range: final, error: false }
 }
 
 // The data of the frame, with the redundant frame of `size` bytes.
@@ -812,7 +812,7 @@ function encode_layers(st: Encoder, own c: celt_encoder.Encoder, s: Speech, own 
     extra = data;
     extra_range = end;
   }
-  return Layer { celt: next, data: joined(out, extra), range: final ^ extra_range, error: false };
+  Layer { celt: next, data: joined(out, extra), range: final ^ extra_range, error: false }
 }
 
 // One frame. `last` is false for a frame that is not the last one of its
@@ -839,14 +839,14 @@ function encode_frame(st: Encoder, plan: Plan, samples: [f32], last: bool): Resu
     } else { st.mode },
     previous_channels: st.coded_channels, final_range: coded.range,
   };
-  return Ok(Frame { encoder: next, toc: toc_byte(st.mode, samples.len() / channels, speech.bandwidth, st.coded_channels), data: coded.data });
+  Ok(Frame { encoder: next, toc: toc_byte(st.mode, samples.len() / channels, speech.bandwidth, st.coded_channels), data: coded.data })
 }
 
 function appended(own a: f32[], b: [f32]): f32[] {
   for value in b {
     a = a.append(value);
   }
-  return a;
+  a
 }
 ```
 
@@ -855,7 +855,7 @@ function appended(own a: f32[], b: [f32]): f32[] {
 ```fern
 <<packet>>=
 function framed(toc: u8, frames: [u8[]], max_bytes: i32, pad: bool): Result[u8[], pcm.AudioError] {
-  return match packet.write(toc, frames, max_bytes, pad) { Ok(bytes) => Ok(bytes), Err(_) => Err(pcm.Limit) };
+  match packet.write(toc, frames, max_bytes, pad) { Ok(bytes) => Ok(bytes), Err(_) => Err(pcm.Limit) }
 }
 
 // A packet without data, for a bitrate that is too low. The decoder hides
@@ -865,7 +865,7 @@ function empty_packet(st: Encoder, frame_size: i32, max_bytes: i32): Result[Enco
   let bandwidth = if mode == SILK { min(st.bandwidth, packet.WIDEBAND) } else { st.bandwidth };
   let toc = toc_byte(mode, frame_size, bandwidth, st.coded_channels);
   let bytes = framed(toc, [[]], max_bytes, st.settings.constant)?;
-  return Ok(Encoded { encoder: Encoder { ...st, final_range: 0u32 }, packet: bytes });
+  Ok(Encoded { encoder: Encoder { ...st, final_range: 0u32 }, packet: bytes })
 }
 
 // CELT and hybrid frames have at most 20 ms, so a longer packet has more
@@ -893,7 +893,7 @@ function encode_frames(st: Encoder, plan: Plan, samples: [f32], limit: i32): Res
     frames = frames.append(done.data);
   }
   let bytes = framed(toc, frames, limit, st.settings.constant)?;
-  return Ok(Encoded { encoder: Encoder { ...current, to_mono: st.to_mono }, packet: bytes });
+  Ok(Encoded { encoder: Encoder { ...current, to_mono: st.to_mono }, packet: bytes })
 }
 
 // Encodes 2.5, 5, 10, 20, 40, or 60 ms of interleaved `samples` from -1 to
@@ -919,6 +919,6 @@ pub function encode(st: Encoder, samples: [f32], frame_size: i32, max_bytes: i32
   }
   let done = encode_frame(next, plan, samples, true)?;
   let bytes = framed(done.toc, [done.data], largest, s.constant)?;
-  return Ok(Encoded { encoder: done.encoder, packet: bytes });
+  Ok(Encoded { encoder: done.encoder, packet: bytes })
 }
 ```

@@ -8,7 +8,7 @@ function require(ok: bool, group: string): () {
 }
 
 function row(low: i64, high: i64, first: i32, last: i32): value.Interval {
-  return value.Interval { low: low, high: high, min_residue: first, max_residue: last };
+  value.Interval { low: low, high: high, min_residue: first, max_residue: last }
 }
 
 function bytes(w: i64, d: i32): value.Parts {
@@ -19,11 +19,11 @@ function bytes(w: i64, d: i32): value.Parts {
     low += 4294967296 as i64;
     high -= 1 as i64;
   }
-  return value.Parts { low: low, high: high, valid: high >= 0 && high <= 4294967295 as i64 };
+  value.Parts { low: low, high: high, valid: high >= 0 && high <= 4294967295 as i64 }
 }
 
 function same(a: value.Parts, b: value.Parts): bool {
-  return a.valid && b.valid && a.low == b.low && a.high == b.high;
+  a.valid && b.valid && a.low == b.low && a.high == b.high
 }
 
 function scalar_round(n: i64): i64 {
@@ -36,7 +36,7 @@ function scalar_round(n: i64): i64 {
   }
   let quantum = power / (4 as i64);
   let rounded = (n / quantum + (if n % quantum == 0 { 0 as i64 } else { 1 as i64 })) * quantum;
-  return if rounded > 65535 as i64 { 65535 as i64 } else { rounded };
+  if rounded > 65535 as i64 { 65535 as i64 } else { rounded }
 }
 
 function scalar_class(n: i64): i32 {
@@ -52,7 +52,7 @@ function scalar_class(n: i64): i32 {
       quarter *= 2 as i64;
     }
   }
-  return -2;
+  -2
 }
 
 function sample(r: value.Interval, fused: bool, w: i64, d: i32): () {

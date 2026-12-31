@@ -83,7 +83,7 @@ function __cksum_tables(): u32[] {
     t = t.append(p << 8 ^ t[(p >> 24 & 255) as i32]);
     j += 1;
   }
-  return t;
+  t
 }
 ```
 
@@ -92,18 +92,18 @@ function __cksum_tables(): u32[] {
 ```fern
 <<4 pub function new(): Cksum>>=
 pub function new(): Cksum {
-  return Cksum { crc: 0, len: 0 as u64, table: __cksum_tables() };
+  Cksum { crc: 0, len: 0 as u64, table: __cksum_tables() }
 }
 
 pub function (c: Cksum) update(chunk: [u8]): Cksum {
-  return Cksum {
+  Cksum {
     ...c, crc: __crc32_cksum_array(c.crc as i32, chunk) as u32,
     len: c.len + chunk.len() as u64,
-  };
+  }
 }
 
 pub function (c: Cksum) byte_count(): u64 {
-  return c.len;
+  c.len
 }
 
 pub function (c: Cksum) finish(): u32 {
@@ -114,10 +114,10 @@ pub function (c: Cksum) finish(): u32 {
     crc = crc << 8 ^ t[((crc >> 24 ^ (n & 255 as u64) as u32) & 255) as i32];
     n >>= 8 as u64;
   }
-  return crc ^ 0xffffffff;
+  crc ^ 0xffffffff
 }
 
 pub function of(s: [u8]): u32 {
-  return new().update(s).finish();
+  new().update(s).finish()
 }
 ```

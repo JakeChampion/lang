@@ -54,21 +54,21 @@ pub struct State {
 }
 
 pub function parse_version(text: string): Result[pkgversion.Version, string] {
-  return pkgversion.parse(text);
+  pkgversion.parse(text)
 }
 
 pub function version_string(value: pkgversion.Version): string {
-  return pkgversion.format(value);
+  pkgversion.format(value)
 }
 
 pub function version_cmp(a: pkgversion.Version, b: pkgversion.Version): i32 {
-  return pkgversion.compare(a, b);
+  pkgversion.compare(a, b)
 }
 
 function ver_cmp_s(a: string, b: string): Result[i32, string] {
   let av = match parse_version(a) { Ok(value) => value, Err(message) => { return Err(message); } };
   let bv = match parse_version(b) { Ok(value) => value, Err(message) => { return Err(message); } };
-  return Ok(version_cmp(av, bv));
+  Ok(version_cmp(av, bv))
 }
 
 pub function parse_index(src: string): Result[Index, string] {
@@ -130,7 +130,7 @@ pub function parse_index(src: string): Result[Index, string] {
       }
     }
   }
-  return Ok(Index { dir: "", serial: serial, entries: entries });
+  Ok(Index { dir: "", serial: serial, entries: entries })
 }
 
 // A line above the first section: only `serial = N`.
@@ -146,7 +146,7 @@ function index_top_level(line: string, serial: string): Result[string, string] {
   if let Err(message) = fern_toml.validate_serial(v) {
     return Err("serial " + message);
   }
-  return Ok(v);
+  Ok(v)
 }
 
 function parse_source(val: string): Result[Source, string] {
@@ -193,11 +193,11 @@ function parse_source(val: string): Result[Source, string] {
   if url.len() > 0 && hash.len() > 0 {
     return Ok(Source { path: "", url: url, hash: hash });
   }
-  return Err("a version needs `path` or `url`+`hash`");
+  Err("a version needs `path` or `url`+`hash`")
 }
 
 pub function with_dir(ix: Index, dir: string): Index {
-  return Index { ...ix, dir: dir };
+  Index { ...ix, dir: dir }
 }
 
 pub function index_versions(ix: Index, pkg: string): string[] {
@@ -227,7 +227,7 @@ pub function index_versions(ix: Index, pkg: string): string[] {
     taken = taken.with(best, 1);
     sorted = sorted.append(version_string(versions[best]));
   }
-  return sorted;
+  sorted
 }
 
 pub function index_has(ix: Index, pkg: string, ver: string): bool {
@@ -236,7 +236,7 @@ pub function index_has(ix: Index, pkg: string, ver: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function index_source(ix: Index, pkg: string, ver: string): Option[Source] {
@@ -249,7 +249,7 @@ pub function index_source(ix: Index, pkg: string, ver: string): Option[Source] {
       return Some(Source { path: s.path + "", url: s.url + "", hash: s.hash + "" });
     }
   }
-  return None;
+  None
 }
 
 function vers_list(vs: string[]): string {
@@ -263,7 +263,7 @@ function vers_list(vs: string[]): string {
     }
     s += vs[i];
   }
-  return s;
+  s
 }
 
 pub function begin(roots: Req[], bans: Ban[], ix: Index): State {
@@ -279,7 +279,7 @@ pub function begin(roots: Req[], bans: Ban[], ix: Index): State {
       return st;
     }
   }
-  return advance(st);
+  advance(st)
 }
 
 pub function supply(st: State, deps: Req[]): State {
@@ -302,15 +302,15 @@ pub function supply(st: State, deps: Req[]): State {
     }
     i += 1;
   }
-  return advance(st);
+  advance(st)
 }
 
 pub function fail(st: State, why: string): State {
-  return with_err(st, "reading deps of " + st.need_pkg + "@" + st.need_ver + ": " + why);
+  with_err(st, "reading deps of " + st.need_pkg + "@" + st.need_ver + ": " + why)
 }
 
 pub function done(st: State): bool {
-  return st.err.len() == 0 && st.need_pkg.len() == 0;
+  st.err.len() == 0 && st.need_pkg.len() == 0
 }
 
 pub function selected(st: State): Result[Sel[], string] {
@@ -352,7 +352,7 @@ pub function selected(st: State): Result[Sel[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function raise(st: State, pkg: string, min: string, via: string): State {
@@ -397,13 +397,13 @@ function raise(st: State, pkg: string, min: string, via: string): State {
   } else {
     vers = vers.with(util.index_of_str(names, pkg), ver + "");
   }
-  return State {
+  State {
     ix: st.ix, bans: st.bans,
     names: names, vers: vers,
     qpkg: st.qpkg.append(pkg + ""), qver: st.qver.append(ver + ""),
     qhead: st.qhead,
     need_pkg: st.need_pkg, need_ver: st.need_ver, err: st.err,
-  };
+  }
 }
 
 function advance(st: State): State {
@@ -420,19 +420,19 @@ function advance(st: State): State {
       };
     }
   }
-  return State {
+  State {
     ix: st.ix, bans: st.bans, names: st.names, vers: st.vers,
     qpkg: st.qpkg, qver: st.qver, qhead: head,
     need_pkg: "", need_ver: "", err: st.err,
-  };
+  }
 }
 
 function with_err(st: State, msg: string): State {
-  return State {
+  State {
     ix: st.ix, bans: st.bans, names: st.names, vers: st.vers,
     qpkg: st.qpkg, qver: st.qver, qhead: st.qhead,
     need_pkg: "", need_ver: "", err: msg,
-  };
+  }
 }
 
 function selected_version(st: State, pkg: string): string {
@@ -440,7 +440,7 @@ function selected_version(st: State, pkg: string): string {
   if i < 0 {
     return "";
   }
-  return st.vers[i] + "";
+  st.vers[i] + ""
 }
 
 function banned(st: State, pkg: string, ver: string): bool {
@@ -456,7 +456,7 @@ function banned(st: State, pkg: string, ver: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function sort_reqs(rs: Req[]): Req[] {
@@ -477,7 +477,7 @@ function sort_reqs(rs: Req[]): Req[] {
     taken = taken.with(best, 1);
     out = out.append(rs[best]);
   }
-  return out;
+  out
 }
 
 pub function lock_text(serial: string, sel: Sel[]): string {
@@ -496,15 +496,15 @@ pub function lock_text(serial: string, sel: Sel[]): string {
       out = out + "hash = " + util.quoted(sel[i].src.hash) + "\n";
     }
   }
-  return out;
+  out
 }
 
 pub function split_char(s: string, c: u8): string[] {
-  return util.split_char(s, c);
+  util.split_char(s, c)
 }
 
 pub function is_abs(p: string): bool {
-  return p.len() > 0 && p[0] == b'/';
+  p.len() > 0 && p[0] == b'/'
 }
 
 pub function join_path(dir: string, rel: string): string {
@@ -542,7 +542,7 @@ pub function join_path(dir: string, rel: string): string {
   if out.len() == 0 {
     return ".";
   }
-  return out;
+  out
 }
 
 function drop_last(xs: string[]): string[] {
@@ -552,5 +552,5 @@ function drop_last(xs: string[]): string[] {
     out = out.append(xs[i] + "");
     i += 1;
   }
-  return out;
+  out
 }

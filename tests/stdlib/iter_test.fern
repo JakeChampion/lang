@@ -2,40 +2,40 @@ import "std/test";
 import "core/iter" as iter;
 
 function test_sum_range(): test.TestOutcome {
-  return test.assert_eq(iter.sum(iter.range(0, 5)), 10);
+  test.assert_eq(iter.sum(iter.range(0, 5)), 10)
 }
 
 function test_len_range(): test.TestOutcome {
-  return test.assert_eq(iter.range(2, 9).len(), 7);
+  test.assert_eq(iter.range(2, 9).len(), 7)
 }
 
 function test_range_collect(): test.TestOutcome {
-  return test.assert_eq_array(iter.range(2, 5).collect(), [2, 3, 4]);
+  test.assert_eq_array(iter.range(2, 5).collect(), [2, 3, 4])
 }
 
 function test_range_empty(): test.TestOutcome {
-  return test.assert_eq(iter.range(5, 2).len(), 0);
+  test.assert_eq(iter.range(5, 2).len(), 0)
 }
 
 function test_step_by(): test.TestOutcome {
-  return test.assert_eq_array(iter.range(0, 10).step_by(3).collect(), [0, 3, 6, 9]);
+  test.assert_eq_array(iter.range(0, 10).step_by(3).collect(), [0, 3, 6, 9])
 }
 
 function test_step_by_exact(): test.TestOutcome {
-  return test.assert_eq_array(iter.range(0, 9).step_by(3).collect(), [0, 3, 6]);
+  test.assert_eq_array(iter.range(0, 9).step_by(3).collect(), [0, 3, 6])
 }
 
 function test_step_by_nonpositive(): test.TestOutcome {
-  return test.assert_eq(iter.range(0, 10).step_by(0).len(), 0);
+  test.assert_eq(iter.range(0, 10).step_by(0).len(), 0)
 }
 
 function test_of_sum(): test.TestOutcome {
   let xs: i32[] = [3, 1, 4, 1, 5];
-  return test.assert_eq(iter.sum(iter.of(xs)), 14);
+  test.assert_eq(iter.sum(iter.of(xs)), 14)
 }
 
 function test_product(): test.TestOutcome {
-  return test.assert_eq(iter.product(iter.range(1, 5)), 24);
+  test.assert_eq(iter.product(iter.range(1, 5)), 24)
 }
 
 function test_nth(): test.TestOutcome {
@@ -85,36 +85,36 @@ function test_max(): test.TestOutcome {
 }
 
 function test_contains(): test.TestOutcome {
-  return test.assert_true(iter.contains(iter.range(0, 5), 3));
+  test.assert_true(iter.contains(iter.range(0, 5), 3))
 }
 
 function test_count(): test.TestOutcome {
   let xs: i32[] = [1, 2, 2, 3, 2];
-  return test.assert_eq(iter.count(iter.of(xs), 2), 3);
+  test.assert_eq(iter.count(iter.of(xs), 2), 3)
 }
 
 function test_fold(): test.TestOutcome {
   let s = iter.range(1, 5).fold(0, (a: i32, x: i32): i32 => a + x);
-  return test.assert_eq(s, 10);
+  test.assert_eq(s, 10)
 }
 
 function test_any(): test.TestOutcome {
-  return test.assert_true(iter.range(0, 5).any((x: i32): bool => x == 3));
+  test.assert_true(iter.range(0, 5).any((x: i32): bool => x == 3))
 }
 
 function test_all(): test.TestOutcome {
-  return test.assert_true(iter.range(0, 5).all((x: i32): bool => x < 10));
+  test.assert_true(iter.range(0, 5).all((x: i32): bool => x < 10))
 }
 
 function test_any_miss(): test.TestOutcome {
-  return test.assert_false(iter.range(0, 5).any((x: i32): bool => x > 99));
+  test.assert_false(iter.range(0, 5).any((x: i32): bool => x > 99))
 }
 
 function test_map_filter(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5, 6];
   let evens = iter.of(xs).filter((x: i32): bool => x % 2 == 0).collect();
   let doubled = iter.of(evens).map((x: i32): i32 => x * 2).collect();
-  return test.assert_eq(iter.sum(iter.of(doubled)), 24);
+  test.assert_eq(iter.sum(iter.of(doubled)), 24)
 }
 
 function main(): i32 {
@@ -139,5 +139,5 @@ function main(): i32 {
   r = r.it("all true", test_all);
   r = r.it("any miss", test_any_miss);
   r = r.it("map + filter pipeline", test_map_filter);
-  return r.finish();
+  r.finish()
 }

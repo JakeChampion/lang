@@ -54,7 +54,7 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.Vi
   if rate == 0u32 || scale == 0u32 {
     return Err(frame.Header);
   }
-  return Ok(Header { codec: codec, format: format, rate: rate, scale: scale, frame_count: wire.le(input, 24, 4) as u32 });
+  Ok(Header { codec: codec, format: format, rate: rate, scale: scale, frame_count: wire.le(input, 24, 4) as u32 })
 }
 
 pub function next_packet(input: [u8], at: i32, limits: frame.Limits): Result[Option[Packet], frame.VideoError] {
@@ -81,7 +81,7 @@ pub function next_packet(input: [u8], at: i32, limits: frame.Limits): Result[Opt
     return Err(frame.Truncated);
   }
   let start = at + 12;
-  return Ok(Some(Packet { offset: start, size: size as i32, timestamp: wire.le(input, at + 4, 8), next_offset: start + size as i32 }));
+  Ok(Some(Packet { offset: start, size: size as i32, timestamp: wire.le(input, at + 4, 8), next_offset: start + size as i32 }))
 }
 
 pub function timestamp_us(timestamp: u64, rate: u32, scale: u32): Result[i64, frame.VideoError] {
@@ -102,6 +102,6 @@ pub function timestamp_us(timestamp: u64, rate: u32, scale: u32): Result[i64, fr
   if value > 9223372036854775807u64 {
     return Err(frame.Limit);
   }
-  return Ok(value as i64);
+  Ok(value as i64)
 }
 ```

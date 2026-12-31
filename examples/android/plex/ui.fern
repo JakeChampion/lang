@@ -41,11 +41,11 @@ pub const DOWNLOADS: i32 = 10;
 
 // The tabs of the bar at the bottom, and the screen of each.
 pub function tab_names(): string[] {
-  return ["Home", "Libraries", "Search", "Settings"];
+  ["Home", "Libraries", "Search", "Settings"]
 }
 
 pub function tab_screens(): i32[] {
-  return [HOME, SECTIONS, SEARCH, SETTINGS];
+  [HOME, SECTIONS, SEARCH, SETTINGS]
 }
 
 // --- what a screen shows
@@ -67,7 +67,7 @@ pub struct Picture { image: draw.Image, key: string, x: f32, y: f32, w: f32, h: 
 pub struct PlayerView { title: string, subtitle: string, position_ms: i64, duration_ms: i64, paused: bool, buffering: bool, overlay: bool, over_video: bool, skip: string, up_next: string, up_next_secs: i32, badge: string, sheet: bool, sounds: plex.Track[], subtitles: plex.Track[], choice: plex.Choice, speed: string, shuffle: bool, repeat: string, sleep: string, has_next: bool, caption: string, scrub_ms: i64, thumb: Option[draw.Image], thumb_key: string, art: string, audio: bool, status: string, turned: bool, pictures: Picture[], video_w: i32, video_h: i32, delay: string, caption_size: i32, caption_box: bool }
 
 pub function no_player(): PlayerView {
-  return PlayerView { title: "", subtitle: "", position_ms: 0i64, duration_ms: 0i64, paused: false, buffering: false, overlay: false, over_video: false, skip: "", up_next: "", up_next_secs: -1, badge: "", sheet: false, sounds: [], subtitles: [], choice: plex.no_choice(), speed: "1x", shuffle: false, repeat: "", sleep: "", has_next: false, caption: "", scrub_ms: -1i64, thumb: None, thumb_key: "", art: "", audio: false, status: "", turned: false, pictures: [], video_w: 0, video_h: 0, delay: "", caption_size: 0, caption_box: true };
+  PlayerView { title: "", subtitle: "", position_ms: 0i64, duration_ms: 0i64, paused: false, buffering: false, overlay: false, over_video: false, skip: "", up_next: "", up_next_secs: -1, badge: "", sheet: false, sounds: [], subtitles: [], choice: plex.no_choice(), speed: "1x", shuffle: false, repeat: "", sleep: "", has_next: false, caption: "", scrub_ms: -1i64, thumb: None, thumb_key: "", art: "", audio: false, status: "", turned: false, pictures: [], video_w: 0, video_h: 0, delay: "", caption_size: 0, caption_box: true }
 }
 
 pub struct View {
@@ -144,11 +144,11 @@ pub struct View {
 
 // The texts in English: each key is its own text.
 pub function english(): i18n.Strings {
-  return i18n.strings("en", kv.empty("en.kv"), kv.empty("en.kv"));
+  i18n.strings("en", kv.empty("en.kv"), kv.empty("en.kv"))
 }
 
 pub function empty_view(w: i32, h: i32): View {
-  return View { w: w, h: h, top: 0, bottom: 0, screen: LOGIN, tab: 0, title: "", scroll: 0, rows: [], hubs: [], sections: [], items: [], total: 0, sort: 0, unwatched: false, letters: [], menu: plex.no_item(), menu_download: -1, menu_smart: false, saved: [], saved_done: 0, saved_total: 0, now_playing: "", users: [], pin_for: "", pin_digits: "", item: plex.no_item(), children: [], pin_code: "", status: "", error: "", offline: false, servers: [], server_states: [], query: "", has_voice: false, listening: false, typing: false, account: "", server_name: "", quality: "", language: "", subtitles: "", caption_size: "", caption_back: "", smart: "", player: no_player(), base: plex.Base { uri: "", token: "" }, loading: false, cache: map_new(16), texts: english(), local: false };
+  View { w: w, h: h, top: 0, bottom: 0, screen: LOGIN, tab: 0, title: "", scroll: 0, rows: [], hubs: [], sections: [], items: [], total: 0, sort: 0, unwatched: false, letters: [], menu: plex.no_item(), menu_download: -1, menu_smart: false, saved: [], saved_done: 0, saved_total: 0, now_playing: "", users: [], pin_for: "", pin_digits: "", item: plex.no_item(), children: [], pin_code: "", status: "", error: "", offline: false, servers: [], server_states: [], query: "", has_voice: false, listening: false, typing: false, account: "", server_name: "", quality: "", language: "", subtitles: "", caption_size: "", caption_back: "", smart: "", player: no_player(), base: plex.Base { uri: "", token: "" }, loading: false, cache: map_new(16), texts: english(), local: false }
 }
 
 // --- metrics
@@ -172,39 +172,39 @@ pub function metrics(w: i32, h: i32, top: i32, bottom: i32): Metrics {
   if ts < 1 {
     ts = 1;
   }
-  return Metrics { w: w, h: h, top: top, bottom: bottom, u: u, ts: ts, cw: draw.text_width("x", ts), th: draw.text_height(ts), texts: english(), bar: 0 };
+  Metrics { w: w, h: h, top: top, bottom: bottom, u: u, ts: ts, cw: draw.text_width("x", ts), th: draw.text_height(ts), texts: english(), bar: 0 }
 }
 
 // The pixels from dot to dot of the small dot-matrix words, such as the
 // tabs and the headings of the rows, and of the title of a screen.
 pub function small_pitch(m: Metrics): i32 {
-  return m.u * 3 / 2;
+  m.u * 3 / 2
 }
 
 pub function title_pitch(m: Metrics): i32 {
-  return 2 * m.u;
+  2 * m.u
 }
 
 pub function top_height(m: Metrics): i32 {
-  return m.top + 56 * m.u;
+  m.top + 56 * m.u
 }
 
 pub function bottom_height(m: Metrics): i32 {
-  return 64 * m.u + m.bottom;
+  64 * m.u + m.bottom
 }
 
 pub function has_tabs(screen: i32): bool {
-  return screen != LOGIN && screen != SERVERS && screen != PLAYER;
+  screen != LOGIN && screen != SERVERS && screen != PLAYER
 }
 
 // A card of a poster: the width of the image, and the height of the image
 // and its two lines of text.
 pub function card_width(m: Metrics): i32 {
-  return 112 * m.u;
+  112 * m.u
 }
 
 pub function card_height(m: Metrics, w: i32): i32 {
-  return w * 3 / 2 + 2 * m.th + 10 * m.u;
+  w * 3 / 2 + 2 * m.th + 10 * m.u
 }
 
 // --- nodes
@@ -214,29 +214,29 @@ pub function card_height(m: Metrics, w: i32): i32 {
 const WANTED: string = "wanted|";
 
 function mk(x: i32, y: i32, w: i32, h: i32, paint: scene.Paint, act: string, group: string): scene.Node {
-  return scene.Node { ...scene.node(x, y, w, h, paint), tap: scene.Action { name: act, arg: 0 }, group: group };
+  scene.Node { ...scene.node(x, y, w, h, paint), tap: scene.Action { name: act, arg: 0 }, group: group }
 }
 
 function fill(x: i32, y: i32, w: i32, h: i32, color: i32, r: i32): scene.Node {
-  return scene.node(x, y, w, h, scene.Fill(color, r));
+  scene.node(x, y, w, h, scene.Fill(color, r))
 }
 
 // Text in the dot font of std/android/draw, at `scale` pixels to the dot.
 function label(m: Metrics, x: i32, y: i32, s: string, scale: i32, color: i32): scene.Node {
   let key = "text|" + scale.to_string() + "|" + color.to_string() + "|" + s;
   let n = scene.node(x, y, draw.text_width(s, scale), draw.text_height(scale), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => f.text(bx, by, s, scale, color)));
-  return scene.Node { ...n, say: s };
+  scene.Node { ...n, say: s }
 }
 
 function tap(n: scene.Node, act: string): scene.Node {
-  return scene.Node { ...n, tap: scene.Action { name: act, arg: 0 } };
+  scene.Node { ...n, tap: scene.Action { name: act, arg: 0 } }
 }
 
 // Words in the dot-matrix font, `pitch` pixels from dot to dot.
 function dots(x: i32, y: i32, s: string, pitch: i32, color: i32): scene.Node {
   let key = "dots|" + pitch.to_string() + "|" + color.to_string() + "|" + s;
   let n = scene.node(x, y, matrix.width(s, pitch), matrix.height(pitch), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => matrix.text(f, bx, by, s, pitch, color)));
-  return scene.Node { ...n, say: s };
+  scene.Node { ...n, say: s }
 }
 
 // `s` cut to `w` pixels of dots at `pitch`, with "..." when it is longer.
@@ -248,7 +248,7 @@ pub function fit_dots(s: string, w: i32, pitch: i32): string {
   if cells <= 0 {
     return "";
   }
-  return s.take(cells).trim() + "...";
+  s.take(cells).trim() + "..."
 }
 
 // A heading of at most `w` pixels: dot-matrix words when the dot font has
@@ -257,22 +257,22 @@ function heading(m: Metrics, x: i32, y: i32, w: i32, s: string, pitch: i32, colo
   if matrix.covers(s) {
     return scene.Node { ...dots(x, y, fit_dots(s, w, pitch), pitch, color), say: s };
   }
-  return label(m, x, y + (matrix.height(pitch) - m.th) / 2, fit(s, w / m.cw), m.ts, color);
+  label(m, x, y + (matrix.height(pitch) - m.th) / 2, fit(s, w / m.cw), m.ts, color)
 }
 
 // The text of `key` in the language of the person.
 function tr(m: Metrics, key: string): string {
-  return m.texts.text(key);
+  m.texts.text(key)
 }
 
 // A rounded card of the surface colour.
 function panel(m: Metrics, x: i32, y: i32, w: i32, h: i32): scene.Node {
-  return fill(x, y, w, h, look.surface(), 14 * m.u);
+  fill(x, y, w, h, look.surface(), 14 * m.u)
 }
 
 // A red dot with its centre at x and y: the sign of what is live.
 function live_dot(m: Metrics, x: i32, y: i32): scene.Node {
-  return fill(x - 3 * m.u, y - 3 * m.u, 6 * m.u, 6 * m.u, look.red(), 3 * m.u);
+  fill(x - 3 * m.u, y - 3 * m.u, 6 * m.u, 6 * m.u, look.red(), 3 * m.u)
 }
 
 // The image with `key` and round corners of `r`. Until the app has the
@@ -281,13 +281,13 @@ function img(v: View, x: i32, y: i32, w: i32, h: i32, key: string, r: i32, act: 
   if let Some(image) = v.cache.get(key) {
     return mk(x, y, w, h, scene.Picture(key, image, r), act, group);
   }
-  return mk(x, y, w, h, scene.Custom(WANTED + key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => f.round_rect(bx, by, bw, bh, r, look.surface())), act, group);
+  mk(x, y, w, h, scene.Custom(WANTED + key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => f.round_rect(bx, by, bw, bh, r, look.surface())), act, group)
 }
 
 // A bar of the colour `back`, with its first `permille` thousandths in
 // the colour `fg`.
 function progress_bar(x: i32, y: i32, w: i32, h: i32, permille: i32, fg: i32, back: i32): scene.Node[] {
-  return [fill(x, y, w, h, back, 0), fill(x, y, w * permille / 1000, h, fg, 0)];
+  [fill(x, y, w, h, back, 0), fill(x, y, w * permille / 1000, h, fg, 0)]
 }
 
 // `s` cut to `cells` cells, with an ellipsis when it is longer.
@@ -307,11 +307,11 @@ pub function fit(s: string, cells: i32): string {
     out += c.to_string();
     n += 1;
   }
-  return out.trim() + "…";
+  out.trim() + "…"
 }
 
 pub function button_height(m: Metrics): i32 {
-  return 44 * m.u;
+  44 * m.u
 }
 
 // A button: a pill with dot-matrix words. The primary button is white with
@@ -321,7 +321,7 @@ function button(m: Metrics, x: i32, y: i32, text: string, primary: bool, act: st
   let ts = m.ts;
   let key = "button|" + p.to_string() + "|" + ts.to_string() + "|" + primary.to_string() + "|" + text;
   let n = scene.node(x, y, button_width(m, text), button_height(m), scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => paint_button(f, look.Rect { x: bx, y: by, w: bw, h: bh }, text, p, ts, primary)));
-  return [scene.Node { ...tap(n, act), say: text }];
+  [scene.Node { ...tap(n, act), say: text }]
 }
 
 // The words of a button are dot-matrix words when the dot font has each
@@ -347,7 +347,7 @@ function button_width(m: Metrics, text: string): i32 {
   if matrix.covers(text) {
     return matrix.width(text, small_pitch(m)) + 32 * m.u;
   }
-  return draw.text_width(text, m.ts) + 32 * m.u;
+  draw.text_width(text, m.ts) + 32 * m.u
 }
 
 // The size in pixels at which a card asks the server for its image.
@@ -355,7 +355,7 @@ pub function image_key(base: plex.Base, path: string, w: i32, h: i32): string {
   if path.len() == 0 || base.uri.len() == 0 {
     return "";
   }
-  return plex.image_url(base, path, w, h);
+  plex.image_url(base, path, w, h)
 }
 
 // A card of an item: the poster, its progress, a mark when watched, and two
@@ -373,7 +373,7 @@ function card(m: Metrics, v: View, x: i32, y: i32, w: i32, it: plex.Item, act: s
   let cells = w / m.cw;
   out = out.append(label(m, x, y + ih + 6 * m.u, fit(plex.card_title(it), cells), m.ts, look.ink()));
   out = out.append(label(m, x, y + ih + 6 * m.u + m.th, fit(plex.card_subtitle(it), cells), m.ts, look.muted()));
-  return out;
+  out
 }
 
 function top_bar(m: Metrics, v: View, back: bool): scene.Node[] {
@@ -391,7 +391,7 @@ function top_bar(m: Metrics, v: View, back: bool): scene.Node[] {
   if v.loading {
     out = out.append(live_dot(m, m.w - 20 * m.u, (m.top + h) / 2));
   }
-  return out;
+  out
 }
 
 function bottom_bar(m: Metrics, v: View): scene.Node[] {
@@ -418,7 +418,7 @@ function bottom_bar(m: Metrics, v: View): scene.Node[] {
     }
     out = out.append(dots(i * cell + (cell - matrix.width(names[i], p)) / 2, ty, names[i], p, color));
   }
-  return out;
+  out
 }
 
 // The bar of the music that plays, above the tabs: its title opens the
@@ -435,19 +435,19 @@ function now_bar(m: Metrics, v: View): scene.Node[] {
   let out: scene.Node[] = [tap(fill(0, y, m.w, m.bar, look.bg(), 0), "now:open"), fill(0, y, m.w, line, look.outline(), 0)];
   let cells = (bx - 32 * m.u) / m.cw;
   out = out.append(label(m, 16 * m.u, y + (m.bar - m.th) / 2, fit(v.now_playing, cells), m.ts, look.ink()));
-  return util_append(out, button(m, bx, y + (m.bar - button_height(m)) / 2, words, !v.player.paused, "now:toggle"));
+  util_append(out, button(m, bx, y + (m.bar - button_height(m)) / 2, words, !v.player.paused, "now:toggle"))
 }
 
 // The top of the content of a screen, and its bottom.
 pub function content_top(m: Metrics): i32 {
-  return top_height(m);
+  top_height(m)
 }
 
 pub function content_bottom(m: Metrics, screen: i32): i32 {
   if has_tabs(screen) {
     return m.h - bottom_height(m) - m.bar;
   }
-  return m.h - m.bottom;
+  m.h - m.bottom
 }
 
 // --- the screens
@@ -481,7 +481,7 @@ function login(m: Metrics, v: View): scene.Node[] {
   if v.error.len() > 0 {
     out = util_append(out, wrapped(m, 24 * m.u, m.h - m.bottom - 120 * m.u, m.w - 48 * m.u, v.error, look.red()));
   }
-  return out;
+  out
 }
 
 function spaced(code: string): string {
@@ -489,7 +489,7 @@ function spaced(code: string): string {
   for c in code.chars() {
     parts = parts.append(c.to_string());
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 function util_append(a: scene.Node[], b: scene.Node[]): scene.Node[] {
@@ -497,7 +497,7 @@ function util_append(a: scene.Node[], b: scene.Node[]): scene.Node[] {
   for n in b {
     out = out.append(n);
   }
-  return out;
+  out
 }
 
 // The lines of `text` wrapped to `w` pixels, from y down.
@@ -509,19 +509,19 @@ function wrapped(m: Metrics, x: i32, y: i32, w: i32, text: string, color: i32): 
     out = out.append(label(m, x, at, fit(line, cells), m.ts, color));
     at += m.th + 2 * m.u;
   }
-  return out;
+  out
 }
 
 pub function wrapped_height(m: Metrics, w: i32, text: string): i32 {
   if text.len() == 0 {
     return 0;
   }
-  return textwrap.word_wrap(text, w / m.cw).split("\n").len() * (m.th + 2 * m.u);
+  textwrap.word_wrap(text, w / m.cw).split("\n").len() * (m.th + 2 * m.u)
 }
 
 // A short message of the app in small grey dots, such as "Loading".
 function note(m: Metrics, y: i32, s: string): scene.Node {
-  return heading(m, 16 * m.u, y, m.w - 32 * m.u, s, small_pitch(m), look.muted());
+  heading(m, 16 * m.u, y, m.w - 32 * m.u, s, small_pitch(m), look.muted())
 }
 
 function servers(m: Metrics, v: View): scene.Node[] {
@@ -552,17 +552,17 @@ function servers(m: Metrics, v: View): scene.Node[] {
   if v.error.len() > 0 {
     out = util_append(out, wrapped(m, 16 * m.u, y + 64 * m.u, m.w - 32 * m.u, v.error, look.red()));
   }
-  return util_append(out, top_bar(m, View { ...v, title: tr(m, "Choose a server") }, false));
+  util_append(out, top_bar(m, View { ...v, title: tr(m, "Choose a server") }, false))
 }
 
 // The height of one row of hub cards, with its title.
 pub function hub_row_height(m: Metrics): i32 {
-  return matrix.height(small_pitch(m)) + 12 * m.u + card_height(m, card_width(m)) + 16 * m.u;
+  matrix.height(small_pitch(m)) + 12 * m.u + card_height(m, card_width(m)) + 16 * m.u
 }
 
 // The width of all the cards of a hub, for the limit of its scroll.
 pub function hub_row_width(m: Metrics, n: i32): i32 {
-  return 32 * m.u + n * (card_width(m) + 10 * m.u) - 10 * m.u;
+  32 * m.u + n * (card_width(m) + 10 * m.u) - 10 * m.u
 }
 
 function hubs(m: Metrics, v: View, top: i32): scene.Node[] {
@@ -594,11 +594,11 @@ function hubs(m: Metrics, v: View, top: i32): scene.Node[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function home_height(m: Metrics, v: View): i32 {
-  return v.hubs.len() * hub_row_height(m) + 16 * m.u;
+  v.hubs.len() * hub_row_height(m) + 16 * m.u
 }
 
 function home(m: Metrics, v: View): scene.Node[] {
@@ -617,7 +617,7 @@ function home(m: Metrics, v: View): scene.Node[] {
   if v.offline {
     out = out.append(note(m, content_bottom(m, v.screen) - 48 * m.u, tr(m, "Offline: the downloads play with no server")));
   }
-  return out;
+  out
 }
 
 function sections(m: Metrics, v: View): scene.Node[] {
@@ -644,7 +644,7 @@ function sections(m: Metrics, v: View): scene.Node[] {
     }
     out = out.append(note(m, y, msg));
   }
-  return out;
+  out
 }
 
 // The kind of a library, in the words of its card.
@@ -661,7 +661,7 @@ function kind_word(kind: string): string {
   if kind == "photo" {
     return "PHOTOS";
   }
-  return "";
+  ""
 }
 
 // The columns of a grid of cards, and the width of each card.
@@ -671,13 +671,13 @@ pub function grid(m: Metrics): (i32, i32) {
     cols = 3;
   }
   let w = (m.w - 32 * m.u - (cols - 1) * 10 * m.u) / cols;
-  return (cols, w);
+  (cols, w)
 }
 
 pub function grid_height(m: Metrics, n: i32): i32 {
   let (cols, w) = grid(m);
   let rows = (n + cols - 1) / cols;
-  return rows * (card_height(m, w) + 12 * m.u) + 16 * m.u;
+  rows * (card_height(m, w) + 12 * m.u) + 16 * m.u
 }
 
 function grid_nodes(m: Metrics, v: View, items: plex.Item[], top: i32, prefix: string): scene.Node[] {
@@ -694,12 +694,12 @@ function grid_nodes(m: Metrics, v: View, items: plex.Item[], top: i32, prefix: s
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 // The height of the row of chips under the top bar of a library.
 pub function chips_height(m: Metrics): i32 {
-  return button_height(m) + 16 * m.u;
+  button_height(m) + 16 * m.u
 }
 
 // A library: the chip of its order, which a tap moves to the next order,
@@ -726,7 +726,7 @@ function library(m: Metrics, v: View): scene.Node[] {
   if k == 0 && v.letters.len() > 1 {
     out = util_append(out, letter_strip(m, v.letters, top, content_bottom(m, v.screen)));
   }
-  return out;
+  out
 }
 
 // The first letters of the titles, from `top` to `bottom` at the right
@@ -745,7 +745,7 @@ function letter_strip(m: Metrics, letters: plex.Letter[], top: i32, bottom: i32)
       out = out.append(dots(x + (w - matrix.width(key, p)) / 2, y0 + i * cell + (cell - matrix.height(p)) / 2, key, p, look.muted()));
     }
   }
-  return out;
+  out
 }
 
 // The height of the backdrop of the detail screen.
@@ -754,7 +754,7 @@ pub function backdrop_height(m: Metrics): i32 {
   if h > m.h * 2 / 5 {
     h = m.h * 2 / 5;
   }
-  return h;
+  h
 }
 
 // The label of the play button of an item.
@@ -762,7 +762,7 @@ pub function play_label(m: Metrics, it: plex.Item): string {
   if it.offset_ms > 0i64 && plex.playable_kind(it.kind) {
     return m.texts.format("Resume {0}", [plex.clock_text(it.offset_ms)]);
   }
-  return tr(m, "Play");
+  tr(m, "Play")
 }
 
 function detail(m: Metrics, v: View): scene.Node[] {
@@ -833,14 +833,14 @@ function detail(m: Metrics, v: View): scene.Node[] {
       out = util_append(out, episode_rows(m, v, y));
     }
   }
-  return out;
+  out
 }
 
 pub function mark_label(m: Metrics, it: plex.Item): string {
   if plex.watched(it) {
     return tr(m, "Mark unwatched");
   }
-  return tr(m, "Mark watched");
+  tr(m, "Mark watched")
 }
 
 // The second button of the detail screen: it removes downloads on a
@@ -849,13 +849,13 @@ pub function second_label(m: Metrics, v: View): string {
   if v.local {
     return tr(m, "Remove download");
   }
-  return mark_label(m, v.item);
+  mark_label(m, v.item)
 }
 
 // True when the two buttons of the detail screen do not fit on one row, so
 // the second goes below the first.
 pub function buttons_stack(m: Metrics, v: View): bool {
-  return button_width(m, play_label(m, v.item)) + 12 * m.u + button_width(m, second_label(m, v)) > m.w - 32 * m.u;
+  button_width(m, play_label(m, v.item)) + 12 * m.u + button_width(m, second_label(m, v)) > m.w - 32 * m.u
 }
 
 // The height of the content of the detail screen, for the limit of its
@@ -870,11 +870,11 @@ pub function detail_height(m: Metrics, v: View): i32 {
   if (v.item.kind == "show" || v.item.kind == "artist") && !v.local {
     return h + matrix.height(small_pitch(m)) + 12 * m.u + grid_height(m, v.children.len());
   }
-  return h + v.children.len() * episode_row_height(m) + 16 * m.u;
+  h + v.children.len() * episode_row_height(m) + 16 * m.u
 }
 
 pub function episode_row_height(m: Metrics): i32 {
-  return 84 * m.u;
+  84 * m.u
 }
 
 function episode_rows(m: Metrics, v: View, top: i32): scene.Node[] {
@@ -922,7 +922,7 @@ function episode_rows(m: Metrics, v: View, top: i32): scene.Node[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function search(m: Metrics, v: View): scene.Node[] {
@@ -963,7 +963,7 @@ function search(m: Metrics, v: View): scene.Node[] {
   if v.hubs.len() == 0 && v.query.len() > 0 && !v.loading && !v.typing {
     out = out.append(note(m, fy + fh + 24 * m.u, tr(m, "No results")));
   }
-  return out;
+  out
 }
 
 function tail(s: string, cells: i32): string {
@@ -979,7 +979,7 @@ function tail(s: string, cells: i32): string {
   for i in from..cs.len() {
     out += cs[i];
   }
-  return out;
+  out
 }
 
 function settings(m: Metrics, v: View): scene.Node[] {
@@ -1021,7 +1021,7 @@ function settings(m: Metrics, v: View): scene.Node[] {
   }
   let about = plex.PRODUCT + " " + plex.VERSION + ". A Plex client written in Fern: the screens, the network, TLS and JSON are Fern, and the video plays through Media3 ExoPlayer.";
   out = util_append(out, wrapped(m, 16 * m.u, y + 16 * m.u, m.w - 32 * m.u, about, look.muted()));
-  return out;
+  out
 }
 
 // A download that is not done: the title of its item, its state, such as
@@ -1061,7 +1061,7 @@ function downloads(m: Metrics, v: View): scene.Node[] {
     out = util_append(out, button(m, bx, y + (row - 8 * m.u - button_height(m)) / 2, words, false, "unsave:" + r.at.to_string()));
     y += row;
   }
-  return out;
+  out
 }
 
 // The height of the content of the screen of the downloads, for the limit
@@ -1072,7 +1072,7 @@ pub function settings_height(m: Metrics, v: View): i32 {
   for n in settings(m, View { ...v, scroll: 0 }) {
     bottom = bottom.max(n.y + n.h);
   }
-  return bottom - top_height(m) + 16 * m.u;
+  bottom - top_height(m) + 16 * m.u
 }
 
 pub function downloads_height(m: Metrics, v: View): i32 {
@@ -1080,7 +1080,7 @@ pub function downloads_height(m: Metrics, v: View): i32 {
   if v.saved.len() > 0 {
     h += matrix.height(small_pitch(m)) + 12 * m.u + v.saved.len() * 72 * m.u;
   }
-  return h;
+  h
 }
 
 // The users of the Plex Home, one panel each: the name, and "PIN" for a
@@ -1116,7 +1116,7 @@ function users(m: Metrics, v: View): scene.Node[] {
   if v.pin_for.len() > 0 {
     out = util_append(out, pin_pad(m, v.pin_digits));
   }
-  return out;
+  out
 }
 
 // The keypad of a PIN: four dots that fill as the digits come, the digits,
@@ -1154,19 +1154,19 @@ function pin_pad(m: Metrics, digits: string): scene.Node[] {
     out = out.append(tap(fill(kx, ky, key, key, look.bg(), key / 2), "pinkey:" + keys[k]));
     out = out.append(dots(kx + (key - matrix.width(text, pitch)) / 2, ky + (key - matrix.height(pitch)) / 2, text, pitch, look.ink()));
   }
-  return out;
+  out
 }
 
 // The progress bar of the player, as a node whose tap seeks. The buttons
 // of music go under it, so it goes up by their height.
 pub function seek_bar(m: Metrics, p: PlayerView): scene.Node {
-  return mk(24 * m.u, m.h - m.bottom - 72 * m.u - music_height(m, p), m.w - 48 * m.u, 24 * m.u, scene.Blank, "seek", "seek");
+  mk(24 * m.u, m.h - m.bottom - 72 * m.u - music_height(m, p), m.w - 48 * m.u, 24 * m.u, scene.Blank, "seek", "seek")
 }
 
 // The size of a preview thumbnail over the seek bar.
 pub function thumb_size(m: Metrics): (i32, i32) {
   let w = 128 * m.u;
-  return (w, w * 9 / 16);
+  (w, w * 9 / 16)
 }
 
 function player(m: Metrics, v: View): scene.Node[] {
@@ -1264,7 +1264,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   if p.sheet {
     out = util_append(out, track_sheet(m, p));
   }
-  return out;
+  out
 }
 
 // The buttons of music under the seek bar: shuffle, repeat, the sleep
@@ -1277,7 +1277,7 @@ function music_words(m: Metrics, p: PlayerView): (string, bool, string)[] {
   if p.has_next {
     words = words.append((tr(m, "NEXT"), false, "next_track"));
   }
-  return words;
+  words
 }
 
 // The buttons of music from `y` down, in rows that fit the width.
@@ -1295,7 +1295,7 @@ function music_row(m: Metrics, p: PlayerView, y: i32): scene.Node[] {
     out = util_append(out, button(m, x, y, text, on, act));
     x += w + gap;
   }
-  return out;
+  out
 }
 
 // The height of the rows of the buttons of music, with the gap under each.
@@ -1315,7 +1315,7 @@ function music_height(m: Metrics, p: PlayerView): i32 {
     }
     x += w + gap;
   }
-  return rows * (button_height(m) + gap);
+  rows * (button_height(m) + gap)
 }
 
 // The size of a video of w by h pixels that fills a box of bw by bh with
@@ -1327,7 +1327,7 @@ pub function fit_size(w: i32, h: i32, bw: i32, bh: i32): (i32, i32) {
   if w as i64 * (bh as i64) > bw as i64 * (h as i64) {
     return (bw, (bw as i64 * (h as i64) / (w as i64)) as i32);
   }
-  return ((bh as i64 * (w as i64) / (h as i64)) as i32, bh);
+  ((bh as i64 * (w as i64) / (h as i64)) as i32, bh)
 }
 
 // The subtitles of images, each in its box on the video. They take no tap.
@@ -1344,7 +1344,7 @@ function pictures(m: Metrics, p: PlayerView): scene.Node[] {
     let y = vy + (pic.y * (vh as f32)) as i32;
     out = out.append(scene.node(x, y, (pic.w * (vw as f32)) as i32, (pic.h * (vh as f32)) as i32, scene.Picture(pic.key, pic.image, 0)));
   }
-  return out;
+  out
 }
 
 // The lines of the subtitle that shows, in the middle above `bottom`, in a
@@ -1372,7 +1372,7 @@ function caption(m: Metrics, p: PlayerView, bottom: i32): scene.Node[] {
     out = out.append(label(m, x, y, text, scale, look.ink()));
     k += 1;
   }
-  return out;
+  out
 }
 
 // The button that skips an intro or credits, at the right above the seek
@@ -1382,7 +1382,7 @@ function skip_button(m: Metrics, p: PlayerView): scene.Node[] {
     return [];
   }
   let bar = seek_bar(m, p);
-  return button(m, m.w - 16 * m.u - button_width(m, p.skip), bar.y - button_height(m) - 64 * m.u, p.skip, true, "skip");
+  button(m, m.w - 16 * m.u - button_width(m, p.skip), bar.y - button_height(m) - 64 * m.u, p.skip, true, "skip")
 }
 
 // The note of a gesture, such as "+10" or "VOLUME 7", in a dark panel at
@@ -1397,7 +1397,7 @@ function badge(m: Metrics, p: PlayerView): scene.Node[] {
   let h = matrix.height(sp) + 2 * pad;
   let x = (m.w - w) / 2;
   let y = m.h / 3 - h / 2;
-  return [fill(x, y, w, h, draw.rgba(0, 0, 0, 170), 12 * m.u), dots(x + pad, y + pad, p.badge, sp, look.ink())];
+  [fill(x, y, w, h, draw.rgba(0, 0, 0, 170), 12 * m.u), dots(x + pad, y + pad, p.badge, sp, look.ink())]
 }
 
 // The card of the next item at the bottom right: its title, the seconds
@@ -1418,7 +1418,7 @@ function up_next_card(m: Metrics, p: PlayerView): scene.Node[] {
   let by = y + h - pad - button_height(m);
   out = util_append(out, button(m, x + pad, by, tr(m, "Play"), true, "next_now"));
   out = util_append(out, button(m, x + pad + button_width(m, tr(m, "Play")) + 12 * m.u, by, tr(m, "Cancel"), false, "next_cancel"));
-  return out;
+  out
 }
 
 // The sheet of tracks over the controls: the sound tracks, then "Off" and
@@ -1458,7 +1458,7 @@ function track_sheet(m: Metrics, p: PlayerView): scene.Node[] {
   if p.delay.len() > 0 {
     out = util_append(out, delay_row(m, x, at, w, row, p.delay));
   }
-  return out;
+  out
 }
 
 // The delay of the text subtitle, with a button that shows the lines
@@ -1470,7 +1470,7 @@ function delay_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, delay: string): s
   let later = x + w - 16 * m.u - button_width(m, "+");
   out = util_append(out, button(m, later - 12 * m.u - button_width(m, "-"), by, "-", false, "sync:-"));
   out = util_append(out, button(m, later, by, "+", false, "sync:+"));
-  return out;
+  out
 }
 
 function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on: bool, act: string): scene.Node[] {
@@ -1482,7 +1482,7 @@ function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on
   }
   let tx = x + 36 * m.u;
   out = out.append(label(m, tx, y + (h - m.th) / 2, fit(title, (w - tx + x - 16 * m.u) / m.cw), m.ts, color));
-  return out;
+  out
 }
 
 // The play or pause sign in white dots, `pitch` pixels from dot to dot,
@@ -1567,7 +1567,7 @@ pub function nodes(v: View): scene.Node[] {
   if v.menu.key.len() > 0 {
     out = util_append(out, poster_menu(m, v.menu, v.menu_download, v.menu_smart));
   }
-  return out;
+  out
 }
 
 // The menu of a held poster, at the bottom over a dark veil: its title,
@@ -1619,7 +1619,7 @@ function poster_menu(m: Metrics, it: plex.Item, download: i32, smart: bool): sce
     out = out.append(label(m, x + 16 * m.u, at + (row - m.th) / 2, text, m.ts, look.ink()));
     at += row;
   }
-  return out;
+  out
 }
 
 // The key of the image that the node `n` shows, or "".
@@ -1649,7 +1649,7 @@ pub function images(ns: scene.Node[]): string[] {
       out = out.append(key);
     }
   }
-  return out;
+  out
 }
 
 // The size of the image that a node with `key` shows.
@@ -1659,5 +1659,5 @@ pub function image_size(ns: scene.Node[], key: string): (i32, i32) {
       return (n.w, n.h);
     }
   }
-  return (0, 0);
+  (0, 0)
 }

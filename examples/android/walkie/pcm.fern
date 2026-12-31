@@ -7,7 +7,7 @@
 pub struct Resampler { from: i64, to: i64, pos: i64, prev: i32 }
 
 pub function resampler(from_rate: i32, to_rate: i32): Resampler {
-  return Resampler { from: from_rate as i64, to: to_rate as i64, pos: 0i64, prev: 0 };
+  Resampler { from: from_rate as i64, to: to_rate as i64, pos: 0i64, prev: 0 }
 }
 
 // The output samples for the input samples `x`, and the resampler for the
@@ -34,7 +34,7 @@ pub function resample(r: Resampler, x: [i32]): (Resampler, i32[]) {
     out = out.append(((scaled + bias) / r.to) as i32);
     pos += r.from;
   }
-  return (Resampler { ...r, pos: pos - n as i64 * r.to, prev: x[n - 1] }, out);
+  (Resampler { ...r, pos: pos - n as i64 * r.to, prev: x[n - 1] }, out)
 }
 
 // The samples of `queue` after the first `written`, which the speaker did
@@ -52,7 +52,7 @@ pub function unplayed(queue: [i32], written: i32, max: i32): i32[] {
   for k in from..queue.len() {
     out = out.append(queue[k]);
   }
-  return out;
+  out
 }
 
 // The gain of the microphone, in steps of 1/256. A phone that is not at the
@@ -79,7 +79,7 @@ pub const AGC_STEP: i32 = 480;
 pub struct Agc { gain: i32, env: i32, peak: i32, seen: i32 }
 
 pub function agc(): Agc {
-  return Agc { gain: GAIN_ONE, env: 0, peak: 0, seen: 0 };
+  Agc { gain: GAIN_ONE, env: 0, peak: 0, seen: 0 }
 }
 
 // The gain that brings the envelope `env` to TARGET_PEAK, or `gain` when the
@@ -95,7 +95,7 @@ function wanted(gain: i32, env: i32): i32 {
   if want < GAIN_ONE {
     return GAIN_ONE;
   }
-  return want;
+  want
 }
 
 // The samples `x` at the gain of `a`, and the gain for the samples that
@@ -131,5 +131,5 @@ pub function amplify(a: Agc, x: [i32]): (Agc, i32[]) {
       seen = 0;
     }
   }
-  return (Agc { gain: gain, env: env, peak: peak, seen: seen }, out);
+  (Agc { gain: gain, env: env, peak: peak, seen: seen }, out)
 }

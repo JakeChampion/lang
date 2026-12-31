@@ -3,9 +3,9 @@ import "std/i32";
 pub struct Diag { msg: string, line: i32, col: i32 }
 
 pub function at(msg: string, line: i32, col: i32): Diag {
-  return Diag { msg: msg, line: line, col: col };
+  Diag { msg: msg, line: line, col: col }
 }
 
 pub function (d: Diag) render(path: string): string {
-  return f"{path}:{d.line}:{d.col}: {d.msg}";
+  f"{path}:{d.line}:{d.col}: {d.msg}"
 }

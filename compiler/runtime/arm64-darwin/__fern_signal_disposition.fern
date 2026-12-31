@@ -15,5 +15,5 @@ function __fern_signal_disposition(sig: i32): i32 {
   if h == 1 as i64 {
     return 1;
   }
-  return 2;
+  2
 }

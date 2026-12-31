@@ -35,11 +35,11 @@ function capability_profile(profile: string): string[] {
     return ["mmio", "atomics"];
   }
   let empty: string[] = [];
-  return empty;
+  empty
 }
 
 function environment_profile(environment: string): string {
-  return match environment {
+  match environment {
     "android" => "hosted-android",
     "linux" => "hosted-linux",
     "darwin" => "hosted-darwin",
@@ -48,7 +48,7 @@ function environment_profile(environment: string): string {
     "freestanding" => "none",
     "kernel" => "kernel",
     _ => "",
-  };
+  }
 }
 
 // One branch for each environment's targets.
@@ -75,7 +75,7 @@ function target_environment(name: string): string {
   if name == "arm64-kernel" || name == "x86-64-kernel" {
     return "kernel";
   }
-  return "";
+  ""
 }
 
 // The ISA half of a target name.
@@ -86,20 +86,20 @@ pub function target_isa(name: string): string {
   if name.starts_with("wasm32-") {
     return "wasm32";
   }
-  return "arm64";
+  "arm64"
 }
 
 pub function targets(): string[] {
-  return [
+  [
     "arm64-android", "arm64-darwin", "arm64-freestanding", "arm64-kernel", "arm64-linux",
     "wasm32-wasi", "wasm32-wasi-http", "x86-64-android", "x86-64-freestanding", "x86-64-kernel", "x86-64-linux",
-  ];
+  ]
 }
 
 // One arm for each target, in the shape that the parity test reads.
 // fern-lint: allow cyclomatic-complexity
 pub function description(name: string): string {
-  return match name {
+  match name {
     "arm64-linux" => "ARM64 Linux ELF (AWS Graviton, Apple Silicon via container; ARMv8.2-A with the crypto extensions).",
     "arm64-darwin" => "ARM64 macOS Mach-O (native Apple Silicon Macs; no Linux container needed).",
     "arm64-android" => "ARM64 Android — Linux ELF as a static position-independent executable (ET_DYN, W^X), so it loads at an arbitrary base under Android's loader. Same syscalls / AAPCS64 as arm64-linux.",
@@ -112,7 +112,7 @@ pub function description(name: string): string {
     "wasm32-wasi" => "WebAssembly Component Model — CLI world (wasi:cli/run + wasi:filesystem + wasi:clocks).",
     "wasm32-wasi-http" => "WebAssembly Component Model — proxy world (wasi:http/incoming-handler).",
     _ => "",
-  };
+  }
 }
 
 pub function handler_kinds(name: string): string[] {
@@ -127,7 +127,7 @@ pub function handler_kinds(name: string): string[] {
     return ["handle"];
   }
   let empty: string[] = [];
-  return empty;
+  empty
 }
 
 // How control reaches the artifact: "process" is a kernel or a loader with a
@@ -141,7 +141,7 @@ pub function entry_shape(name: string): string {
   if env_name == "kernel" {
     return "reset";
   }
-  return "process";
+  "process"
 }
 
 pub function for_target(name: string): Descriptor {
@@ -150,13 +150,13 @@ pub function for_target(name: string): Descriptor {
   if env_name.len() == 0 {
     return Descriptor { name: name, isa: "", environment: "", capabilities: empty, known: false };
   }
-  return Descriptor {
+  Descriptor {
     name: name,
     isa: target_isa(name),
     environment: env_name,
     capabilities: capability_profile(environment_profile(env_name)),
     known: true,
-  };
+  }
 }
 
 pub function has_capability(target: string, capability: string): bool {
@@ -164,7 +164,7 @@ pub function has_capability(target: string, capability: string): bool {
   if !d.known {
     return false;
   }
-  return util.has_str(d.capabilities, capability);
+  util.has_str(d.capabilities, capability)
 }
 
 pub function targets_providing(capability: string): string[] {
@@ -175,13 +175,13 @@ pub function targets_providing(capability: string): string[] {
       out = out.append(all[i]);
     }
   }
-  return out;
+  out
 }
 
 pub struct Gate { builtin: string, capability: string }
 
 pub function gated_builtins(): Gate[] {
-  return [
+  [
     Gate { builtin: "subprocess", capability: "subprocess" },
     Gate { builtin: "proc_fork", capability: "proc" },
     Gate { builtin: "proc_waitpid", capability: "proc" },
@@ -445,11 +445,11 @@ pub function gated_builtins(): Gate[] {
     Gate { builtin: "__mmio_store16", capability: "mmio" },
     Gate { builtin: "__mmio_store32", capability: "mmio" },
     Gate { builtin: "__mmio_store64", capability: "mmio" },
-  ];
+  ]
 }
 
 pub function core_builtins(): string[] {
-  return [
+  [
     "__outer_mul_f64",
     "__inner_mul_add_f64",
     "__fma_f64",
@@ -465,11 +465,11 @@ pub function core_builtins(): string[] {
     "buf_new", "buf_push", "buf_push_range", "buf_push_bytes_range", "buf_push_mapped", "buf_push_filtered", "buf_push_expanded", "buf_push_bytes_mapped", "buf_push_bytes_filtered", "buf_push_bytes_expanded", "buf_push_byte", "buf_push_u64", "buf_push_decimal", "buf_push_base64", "buf_push_base32", "buf_decode_base32",
     "buf_len", "buf_take", "buf_take_bytes", "buf_clear", "buf_free",
     "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits",
-  ];
+  ]
 }
 
 pub function core_builtin(name: string): bool {
-  return util.has_str(core_builtins(), name);
+  util.has_str(core_builtins(), name)
 }
 
 pub function gated_capability(name: string): string {
@@ -479,13 +479,13 @@ pub function gated_capability(name: string): string {
       return gates[i].capability;
     }
   }
-  return "";
+  ""
 }
 
 // The capabilities that a module can provide with @provide, and the signature
 // of each provider. A `log` provider is a byte sink that does not allocate.
 pub function providable(): string[] {
-  return ["log", "exit"];
+  ["log", "exit"]
 }
 
 pub function provider_signature(capability: string): string {
@@ -495,7 +495,7 @@ pub function provider_signature(capability: string): string {
   if capability == "exit" {
     return "(code: i32): ()";
   }
-  return "";
+  ""
 }
 
 // Whether the program's provider of `capability` is the implementation on
@@ -507,7 +507,7 @@ pub function provider_used(target: string, capability: string): bool {
   if capability == "exit" {
     return entry_shape(target) != "process";
   }
-  return !has_capability(target, capability);
+  !has_capability(target, capability)
 }
 
 // The capabilities that a provider in the program adds to the target's set.
@@ -518,7 +518,7 @@ pub function provided(mod: ast.Module): string[] {
       out = out.append(pv.arg);
     }
   }
-  return out;
+  out
 }
 
 pub function forbidden_gates(target: string, provided_caps: string[]): Gate[] {
@@ -533,7 +533,7 @@ pub function forbidden_gates(target: string, provided_caps: string[]): Gate[] {
       out = out.append(gates[i]);
     }
   }
-  return out;
+  out
 }
 
 pub struct Violation {
@@ -584,7 +584,7 @@ pub function enforce(mod: ast.Module, target: string): Violation[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function reach(mod: ast.Module): string[] {
@@ -610,7 +610,7 @@ pub function reach(mod: ast.Module): string[] {
       }
     }
   }
-  return sorted(found);
+  sorted(found)
 }
 
 function sorted(xs: string[]): string[] {
@@ -633,7 +633,7 @@ function sorted(xs: string[]): string[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 // The E101 diagnostics of the program's marks: a capability that takes no
@@ -656,7 +656,7 @@ pub function provider_diags(mod: ast.Module): util.Diag[] {
       seen_fn = seen_fn.append(pv.func_name);
     }
   }
-  return out;
+  out
 }
 
 function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
@@ -669,18 +669,18 @@ function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
       return "";
     }
   }
-  return "the `" + pv.arg + "` provider \"" + util.mangled_name(pv.func_name) + "\" must be a function with the signature " + sig;
+  "the `" + pv.arg + "` provider \"" + util.mangled_name(pv.func_name) + "\" must be a function with the signature " + sig
 }
 
 function provider_params(capability: string, params: ast.ParamDecl[]): bool {
   if capability == "exit" {
     return params.len() == 1 && params[0].type_name == "i32";
   }
-  return params.len() == 2 && params[0].type_name == "usize" && params[1].type_name == "i32";
+  params.len() == 2 && params[0].type_name == "usize" && params[1].type_name == "i32"
 }
 
 pub function violation_diag(v: Violation): util.Diag {
-  return util.violation_diag("E066", violation_message(v), "", v.line, v.col);
+  util.violation_diag("E066", violation_message(v), "", v.line, v.col)
 }
 
 pub function violation_message(v: Violation): string {
@@ -701,5 +701,5 @@ pub function violation_message(v: Violation): string {
   if util.has_str(providable(), v.capability) {
     msg = msg + "; or import a module with a `@provide(\"" + v.capability + "\")` function";
   }
-  return msg;
+  msg
 }

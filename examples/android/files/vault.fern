@@ -52,7 +52,7 @@ pub function encode(servers: files.Saved[]): string {
       kept = kept.set(at + "port", port.to_string());
     }
   }
-  return kept.encode();
+  kept.encode()
 }
 
 // The servers of the text that `encode` made. A server with no address is
@@ -67,7 +67,7 @@ pub function decode(text: string): files.Saved[] {
         return utf8.from_bytes_lossy(bytes);
       }
     }
-    return "";
+    ""
   };
   let count = kept.get("count").unwrap_or("0").parse[i32]().unwrap_or(0);
   let out: files.Saved[] = [];
@@ -116,7 +116,7 @@ pub function decode(text: string): files.Saved[] {
       out = out.append(files.Saved { name: field(at + "name"), link: store.Smb(server) });
     }
   }
-  return out;
+  out
 }
 
 pub function load(dir: string, env: jni.Env): files.Saved[] {
@@ -132,7 +132,7 @@ pub function load(dir: string, env: jni.Env): files.Saved[] {
   let Ok(clear) = keystore.open(env, KEY, bytes) else {
     return [];
   };
-  return decode(utf8.from_bytes_lossy(clear));
+  decode(utf8.from_bytes_lossy(clear))
 }
 
 pub function save(dir: string, env: jni.Env, servers: files.Saved[]): bool {
@@ -142,5 +142,5 @@ pub function save(dir: string, env: jni.Env, servers: files.Saved[]): bool {
   let Ok(sealed) = keystore.seal(env, KEY, encode(servers).bytes()) else {
     return false;
   };
-  return kv.empty(dir + FILE).set("servers", base64.encode(sealed)).save().is_ok();
+  kv.empty(dir + FILE).set("servers", base64.encode(sealed)).save().is_ok()
 }

@@ -46,5 +46,5 @@ function main(): i32 {
   }
   let emitted = wasm_ir.emit_module_mode_or_error_sub(d.full, false, false, d.sub);
   write(emitted);
-  return 0;
+  0
 }

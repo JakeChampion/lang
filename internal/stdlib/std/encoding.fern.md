@@ -71,7 +71,7 @@ pub function label(text: string): string {
     }
     at = semi + 1;
   }
-  return "";
+  ""
 }
 
 function __enc_same(t: string, at: i32, key: string): bool {
@@ -80,7 +80,7 @@ function __enc_same(t: string, at: i32, key: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -101,7 +101,7 @@ const __ENC_ALPHABET: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv
 pub function decoder(name: string): Decoder {
   let none: i32[] = [];
   let extra = if name == "EUC-JP" { __enc_index("jis0212") } else { none };
-  return Decoder { name: name, table: __enc_index(__enc_key(name)), extra: extra };
+  Decoder { name: name, table: __enc_index(__enc_key(name)), extra: extra }
 }
 
 // The name of the index of an encoding.
@@ -112,7 +112,7 @@ function __enc_key(name: string): string {
     return name.to_ascii_lower();
   }
   let start = at + name.len() + 1;
-  return slice_unchecked(t, start, __memchr(t, 59, start)).to_owned();
+  slice_unchecked(t, start, __memchr(t, 59, start)).to_owned()
 }
 
 // The offset of `key` at the start of an entry of `t`, or -1.
@@ -124,7 +124,7 @@ function __enc_find(t: string, key: string): i32 {
     }
     at = __memchr(t, 59, at) + 1;
   }
-  return -1;
+  -1
 }
 
 // The expanded index of the name `key`, or [] for none.
@@ -157,7 +157,7 @@ function __enc_index(key: string): i32[] {
       n += 1;
     }
   }
-  return out;
+  out
 }
 
 // The count of pointers of an index.
@@ -169,7 +169,7 @@ function __enc_count(tokens: string): i32 {
     at = next;
     n += if (v & 1) == 1 { v >> 1 } else { 1 };
   }
-  return n;
+  n
 }
 
 // The number of the token at `at`, and the offset after it.
@@ -191,7 +191,7 @@ function __enc_number(tokens: string, at: i32): (i32, i32) {
 // decode gives the text of `bytes` in the encoding of the decoder, as
 // UTF-8. Each sequence that is not valid is U+FFFD.
 pub function (d: Decoder) decode(bytes: u8[]): string {
-  return d.decode_view(bytes);
+  d.decode_view(bytes)
 }
 
 // Decode a borrowed span, including a slice of a larger input buffer.
@@ -222,7 +222,7 @@ pub function (d: Decoder) decode_view(bytes: [u8]): string {
   }
   let out = buf_take(h);
   buf_free(h);
-  return out;
+  out
 }
 
 // The decode of UTF-16, x-user-defined, UTF-8 and the single-byte
@@ -283,7 +283,7 @@ function __enc_user_defined(h: usize, bytes: [u8]): () {
 
 // The code point of `pointer` in `table`, or -1 for none.
 function __enc_at(table: i32[], pointer: i32): i32 {
-  return if pointer < 0 || pointer >= table.len() { -1 } else { table[pointer] };
+  if pointer < 0 || pointer >= table.len() { -1 } else { table[pointer] }
 }
 
 // The bytes as UTF-16, big-endian when `be`. A surrogate without its other
@@ -312,7 +312,7 @@ function __enc_unit(bytes: [u8], i: i32, be: bool): i32 {
   if be {
     return bytes[i] as i32 << 8 | bytes[i + 1] as i32;
   }
-  return bytes[i + 1] as i32 << 8 | bytes[i] as i32;
+  bytes[i + 1] as i32 << 8 | bytes[i] as i32
 }
 
 // The bytes as UTF-8, with each maximal sequence that is not valid as
@@ -344,7 +344,7 @@ function __enc_utf8_run(bytes: [u8], i: i32): (i32, i32) {
     }
     k += 1;
   }
-  return (n, k);
+  (n, k)
 }
 
 // The range of the second byte after the lead byte `b`, and the count of
@@ -362,7 +362,7 @@ function __enc_utf8_lead(b: i32): (i32, i32, i32) {
   if b < 240 {
     return (if b == 224 { 160 } else { 128 }, if b == 237 { 159 } else { 191 }, 3);
   }
-  return (if b == 240 { 144 } else { 128 }, if b == 244 { 143 } else { 191 }, 4);
+  (if b == 240 { 144 } else { 128 }, if b == 244 { 143 } else { 191 }, 4)
 }
 ```
 
@@ -385,7 +385,7 @@ function __enc_gb_ranges(p: i32): i32 {
   while k + 2 < r.len() && r[k + 2] <= p {
     k += 2;
   }
-  return r[k + 1] + p - r[k];
+  r[k + 1] + p - r[k]
 }
 
 function __enc_gb18030(d: Decoder, h: usize, b: [u8]): () {
@@ -415,12 +415,12 @@ function __enc_gb_char(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   }
   let off = if x < 127 { 64 } else { 65 };
   let cp = if __enc_in(x, 64, 126) || __enc_in(x, 128, 254) { __enc_at(d.table, (lead - 129) * 190 + x - off) } else { -1 };
-  return __enc_trail(h, cp, x, i);
+  __enc_trail(h, cp, x, i)
 }
 
 // Whether `x` is from `lo` to `hi`.
 function __enc_in(x: i32, lo: i32, hi: i32): bool {
-  return x >= lo && x <= hi;
+  x >= lo && x <= hi
 }
 
 // Writes the code point of a lead byte at `i` and a trail byte `x`, and
@@ -428,7 +428,7 @@ function __enc_in(x: i32, lo: i32, hi: i32): bool {
 // read again.
 function __enc_trail(h: usize, cp: i32, x: i32, i: i32): i32 {
   __enc_push(h, cp);
-  return if cp < 0 && x < 128 { i + 1 } else { i + 2 };
+  if cp < 0 && x < 128 { i + 1 } else { i + 2 }
 }
 
 // A four-byte sequence of gb18030 at `i`, and the offset after it.
@@ -443,7 +443,7 @@ function __enc_gb_four(h: usize, b: [u8], i: i32): i32 {
   }
   let p = (b[i] as i32 - 129) * 12600 + (b[i + 1] as i32 - 48) * 1260 + (b[i + 2] as i32 - 129) * 10 + b[i + 3] as i32 - 48;
   __enc_push(h, __enc_gb_ranges(p));
-  return i + 4;
+  i + 4
 }
 
 function __enc_big5(d: Decoder, h: usize, b: [u8]): () {
@@ -473,7 +473,7 @@ function __enc_big5_char(d: Decoder, h: usize, lead: i32, x: i32, i: i32): i32 {
       return i + 2;
     }
   }
-  return __enc_trail(h, __enc_at(d.table, p), x, i);
+  __enc_trail(h, __enc_at(d.table, p), x, i)
 }
 
 function __enc_euc_kr(d: Decoder, h: usize, b: [u8]): () {
@@ -510,7 +510,7 @@ function __enc_sjis_char(d: Decoder, h: usize, lead: i32, x: i32, i: i32): i32 {
   let off = if x < 127 { 64 } else { 65 };
   let loff = if lead < 160 { 129 } else { 193 };
   let p = if __enc_in(x, 64, 126) || __enc_in(x, 128, 252) { (lead - loff) * 188 + x - off } else { -1 };
-  return __enc_trail(h, if __enc_in(p, 8836, 10715) { 57344 - 8836 + p } else { __enc_at(d.table, p) }, x, i);
+  __enc_trail(h, if __enc_in(p, 8836, 10715) { 57344 - 8836 + p } else { __enc_at(d.table, p) }, x, i)
 }
 
 function __enc_euc_jp(d: Decoder, h: usize, b: [u8]): () {
@@ -542,7 +542,7 @@ function __enc_euc_jp_char(d: Decoder, h: usize, b: [u8], i: i32): i32 {
     return __enc_jis0212(d, h, b, i);
   }
   let valid = __enc_in(lead, 161, 254) && __enc_in(x, 161, 254);
-  return __enc_trail(h, if valid { __enc_at(d.table, (lead - 161) * 94 + x - 161) } else { -1 }, x, i);
+  __enc_trail(h, if valid { __enc_at(d.table, (lead - 161) * 94 + x - 161) } else { -1 }, x, i)
 }
 
 // A character of JIS X 0212 after the 0x8F at `i`, and the offset after it.
@@ -553,7 +553,7 @@ function __enc_jis0212(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   }
   let x = b[i + 1] as i32;
   let t = b[i + 2] as i32;
-  return 1 + __enc_trail(h, if __enc_in(t, 161, 254) { __enc_at(d.extra, (x - 161) * 94 + t - 161) } else { -1 }, t, i);
+  1 + __enc_trail(h, if __enc_in(t, 161, 254) { __enc_at(d.extra, (x - 161) * 94 + t - 161) } else { -1 }, t, i)
 }
 
 // The states of ISO-2022-JP: ASCII, Roman, katakana, a lead byte and a
@@ -601,7 +601,7 @@ function __enc_escape(b: [u8], i: i32): (i32, i32) {
   }
   let pair = unsafe { string_from_bytes_unchecked([b[i + 1], b[i + 2]]) };
   let at = __enc_find("(B;(J;(I;$@;$B;", pair);
-  return if at < 0 { (i + 1, -1) } else { (i + 3, if at / 3 > 3 { __ENC_LEAD } else { at / 3 }) };
+  if at < 0 { (i + 1, -1) } else { (i + 3, if at / 3 > 3 { __ENC_LEAD } else { at / 3 }) }
 }
 
 // One character at `i` in the state `state`, and the offset after it.
@@ -615,7 +615,7 @@ function __enc_iso_char(d: Decoder, h: usize, b: [u8], i: i32, state: i32): i32 
   } else {
     __enc_push(h, __enc_roman(x, state == __ENC_ROMAN));
   }
-  return i + 1;
+  i + 1
 }
 
 // The code point of a byte in the state ASCII, or with `roman` in the state
@@ -627,7 +627,7 @@ function __enc_roman(x: i32, roman: bool): i32 {
   if roman && x == 92 {
     return 165;
   }
-  return if roman && x == 126 { 8254 } else { x };
+  if roman && x == 126 { 8254 } else { x }
 }
 
 // A character of JIS X 0208 in ISO-2022-JP at `i`, and the offset after
@@ -640,6 +640,6 @@ function __enc_iso_jis(d: Decoder, h: usize, b: [u8], i: i32): i32 {
   }
   let t = b[i + 1] as i32;
   __enc_push(h, if __enc_in(t, 33, 126) { __enc_at(d.table, (x - 33) * 94 + t - 33) } else { -1 });
-  return i + 2;
+  i + 2
 }
 ```

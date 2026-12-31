@@ -11,7 +11,7 @@ function values_of(n: i32): u64[] {
   for i in 0..n {
     values = values.append(i as u64);
   }
-  return values;
+  values
 }
 
 function main(): i32 {
@@ -47,5 +47,5 @@ function main(): i32 {
     }
   });
   shared.report("constmap.VerifiedConstMap", p.n, rv.wall_ns, p.rounds, sum);
-  return 0;
+  0
 }

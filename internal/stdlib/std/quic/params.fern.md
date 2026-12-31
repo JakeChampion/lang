@@ -120,7 +120,7 @@ pub struct Params {
 ```fern
 <<4 pub function defaults(): Params>>=
 pub function defaults(): Params {
-  return Params {
+  Params {
     original_destination_connection_id: None,
     max_idle_timeout: 0 as i64,
     stateless_reset_token: None,
@@ -138,7 +138,7 @@ pub function defaults(): Params {
     active_connection_id_limit: 2 as i64,
     initial_source_connection_id: None,
     retry_source_connection_id: None,
-  };
+  }
 }
 ```
 
@@ -147,7 +147,7 @@ pub function defaults(): Params {
 ```fern
 <<5 function __bad(reason: string): frames.FrameError>>=
 function __bad(reason: string): frames.FrameError {
-  return frames.FrameError { code: frames.TRANSPORT_PARAMETER_ERROR, frame_type: 0 as i64, reason: reason };
+  frames.FrameError { code: frames.TRANSPORT_PARAMETER_ERROR, frame_type: 0 as i64, reason: reason }
 }
 ```
 
@@ -175,7 +175,7 @@ pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.Frame
     }
     at = b + n;
   }
-  return Ok(p);
+  Ok(p)
 }
 ```
 
@@ -188,7 +188,7 @@ function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames
   if v < 0 {
     return Err(__bad(what + " cut short"));
   }
-  return Ok((v, frames.varint_end(bytes, at)));
+  Ok((v, frames.varint_end(bytes, at)))
 }
 
 function __int(v: [u8], id: i64): Result[i64, frames.FrameError] {
@@ -196,14 +196,14 @@ function __int(v: [u8], id: i64): Result[i64, frames.FrameError] {
   if n >= 0 && frames.varint_end(v, 0) == v.len() {
     return Ok(n);
   }
-  return Err(__bad("parameter " + id.to_string() + " is not one integer"));
+  Err(__bad("parameter " + id.to_string() + " is not one integer"))
 }
 
 function __cid(v: [u8], id: i64): Result[Option[u8[]], frames.FrameError] {
   if v.len() > 20 {
     return Err(__bad("parameter " + id.to_string() + " is a connection id of " + v.len().to_string() + " bytes"));
   }
-  return Ok(Some(__copy(v)));
+  Ok(Some(__copy(v)))
 }
 
 function __one(p: Params, id: i64, v: [u8], from_server: bool): Result[Params, frames.FrameError] {
@@ -220,7 +220,7 @@ function __one(p: Params, id: i64, v: [u8], from_server: bool): Result[Params, f
   if id >= INITIAL_MAX_DATA && id <= INITIAL_MAX_STREAMS_UNI {
     return __flow(p, id, n);
   }
-  return __timing(p, id, n);
+  __timing(p, id, n)
 }
 ```
 
@@ -229,7 +229,7 @@ function __one(p: Params, id: i64, v: [u8], from_server: bool): Result[Params, f
 ```fern
 <<8 pub function server_only(id: i64): bool>>=
 pub function server_only(id: i64): bool {
-  return id == ORIGINAL_DESTINATION_CONNECTION_ID || id == STATELESS_RESET_TOKEN || id == PREFERRED_ADDRESS || id == RETRY_SOURCE_CONNECTION_ID;
+  id == ORIGINAL_DESTINATION_CONNECTION_ID || id == STATELESS_RESET_TOKEN || id == PREFERRED_ADDRESS || id == RETRY_SOURCE_CONNECTION_ID
 }
 ```
 
@@ -238,7 +238,7 @@ pub function server_only(id: i64): bool {
 ```fern
 <<9 function __is_cid(id: i64): bool>>=
 function __is_cid(id: i64): bool {
-  return id == ORIGINAL_DESTINATION_CONNECTION_ID || id == INITIAL_SOURCE_CONNECTION_ID || id == RETRY_SOURCE_CONNECTION_ID;
+  id == ORIGINAL_DESTINATION_CONNECTION_ID || id == INITIAL_SOURCE_CONNECTION_ID || id == RETRY_SOURCE_CONNECTION_ID
 }
 
 function __cid_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameError] {
@@ -249,7 +249,7 @@ function __cid_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameEr
   if id == INITIAL_SOURCE_CONNECTION_ID {
     return Ok(Params { ...p, initial_source_connection_id: c });
   }
-  return Ok(Params { ...p, retry_source_connection_id: c });
+  Ok(Params { ...p, retry_source_connection_id: c })
 }
 
 function __byte_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameError] {
@@ -268,7 +268,7 @@ function __byte_param(p: Params, id: i64, v: [u8]): Result[Params, frames.FrameE
   if v.len() != 0 {
     return Err(__bad("disable_active_migration with a value"));
   }
-  return Ok(Params { ...p, disable_active_migration: true });
+  Ok(Params { ...p, disable_active_migration: true })
 }
 
 function __flow(p: Params, id: i64, n: i64): Result[Params, frames.FrameError] {
@@ -290,7 +290,7 @@ function __flow(p: Params, id: i64, n: i64): Result[Params, frames.FrameError] {
   if id == INITIAL_MAX_STREAMS_BIDI {
     return Ok(Params { ...p, initial_max_streams_bidi: n });
   }
-  return Ok(Params { ...p, initial_max_streams_uni: n });
+  Ok(Params { ...p, initial_max_streams_uni: n })
 }
 
 function __timing(p: Params, id: i64, n: i64): Result[Params, frames.FrameError] {
@@ -306,14 +306,14 @@ function __timing(p: Params, id: i64, n: i64): Result[Params, frames.FrameError]
   if id == MAX_ACK_DELAY {
     return __ranged(Params { ...p, max_ack_delay: n }, n < 16384, "max_ack_delay", n);
   }
-  return __ranged(Params { ...p, active_connection_id_limit: n }, n >= 2, "active_connection_id_limit", n);
+  __ranged(Params { ...p, active_connection_id_limit: n }, n >= 2, "active_connection_id_limit", n)
 }
 
 function __ranged(p: Params, ok: bool, name: string, n: i64): Result[Params, frames.FrameError] {
   if !ok {
     return Err(__bad(name + " of " + n.to_string()));
   }
-  return Ok(p);
+  Ok(p)
 }
 ```
 
@@ -351,7 +351,7 @@ pub function encode(p: Params, server: bool): u8[] {
   if server {
     out = __put_bytes(out, RETRY_SOURCE_CONNECTION_ID, p.retry_source_connection_id);
   }
-  return out;
+  out
 }
 ```
 
@@ -363,7 +363,7 @@ function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[] {
   if v == unset {
     return out;
   }
-  return frames.put_varint(frames.put_varint(frames.put_varint(out, id), frames.varint_len(v) as i64), v);
+  frames.put_varint(frames.put_varint(frames.put_varint(out, id), frames.varint_len(v) as i64), v)
 }
 
 function __put_bytes(own out: u8[], id: i64, v: Option[u8[]]): u8[] {
@@ -378,6 +378,6 @@ function __put_bytes(own out: u8[], id: i64, v: Option[u8[]]): u8[] {
 }
 
 function __copy(b: [u8]): u8[] {
-  return __bytes_owned(b);
+  __bytes_owned(b)
 }
 ```

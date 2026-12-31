@@ -19,7 +19,7 @@ function walked(body: string, limits: http.HttpLimits): string {
       return "refused:" + status.to_string();
     }
   }
-  return "?";
+  "?"
 }
 
 function decoded(body: string, piece: i32, limits: http.HttpLimits): string {
@@ -49,7 +49,7 @@ function decoded(body: string, piece: i32, limits: http.HttpLimits): string {
       return "incomplete";
     }
   }
-  return "incomplete";
+  "incomplete"
 }
 
 function slice_bytes(bytes: u8[], from: i32, end: i32): u8[] {
@@ -59,7 +59,7 @@ function slice_bytes(bytes: u8[], from: i32, end: i32): u8[] {
     out = out.append(bytes[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function fields(h: HeaderMap): string {
@@ -69,7 +69,7 @@ function fields(h: HeaderMap): string {
     out = out + h.names[i] + "=" + h.values[i] + ";";
     i += 1;
   }
-  return out;
+  out
 }
 
 function agree(body: string, limits: http.HttpLimits): string {
@@ -80,72 +80,72 @@ function agree(body: string, limits: http.HttpLimits): string {
       return "piece " + piece.to_string() + ": " + got + " != " + want;
     }
   }
-  return want;
+  want
 }
 
 function limits(): http.HttpLimits {
-  return http.limits();
+  http.limits()
 }
 
 function test_extensions_trailers_and_a_pipelined_request(): test.TestOutcome {
   let body = "5;ext=\"x\"\r\nhello\r\n06\r\n world\r\n0\r\nX-Sum: 11\r\n\r\nGET /next HTTP/1.1\r\nHost: h\r\n\r\n";
-  return test.assert_eq(agree(body, limits()), "ok:hello world|X-Sum=11;|rest=31");
+  test.assert_eq(agree(body, limits()), "ok:hello world|X-Sum=11;|rest=31")
 }
 
 function test_sizes_with_leading_zeros(): test.TestOutcome {
-  return test.assert_eq(agree("0A\r\n0123456789\r\n000\r\n\r\n", limits()), "ok:0123456789||rest=0");
+  test.assert_eq(agree("0A\r\n0123456789\r\n000\r\n\r\n", limits()), "ok:0123456789||rest=0")
 }
 
 function test_empty_body(): test.TestOutcome {
-  return test.assert_eq(agree("0\r\n\r\n", limits()), "ok:||rest=0");
+  test.assert_eq(agree("0\r\n\r\n", limits()), "ok:||rest=0")
 }
 
 function test_extension_after_whitespace(): test.TestOutcome {
-  return test.assert_eq(agree("5 ;a=b\r\nhello\r\n0\r\n\r\n", limits()), "ok:hello||rest=0");
+  test.assert_eq(agree("5 ;a=b\r\nhello\r\n0\r\n\r\n", limits()), "ok:hello||rest=0")
 }
 
 function test_one_byte_chunks(): test.TestOutcome {
-  return test.assert_eq(agree("1\r\na\r\n1\r\nb\r\n1\r\nc\r\n0\r\n\r\n", limits()), "ok:abc||rest=0");
+  test.assert_eq(agree("1\r\na\r\n1\r\nb\r\n1\r\nc\r\n0\r\n\r\n", limits()), "ok:abc||rest=0")
 }
 
 function test_a_byte_where_the_crlf_must_be(): test.TestOutcome {
-  return test.assert_eq(agree("5\r\nhelloX\r\n0\r\n\r\n", limits()), "refused:400");
+  test.assert_eq(agree("5\r\nhelloX\r\n0\r\n\r\n", limits()), "refused:400")
 }
 
 function test_no_hex_digit(): test.TestOutcome {
-  return test.assert_eq(agree("zz\r\nab\r\n0\r\n\r\n", limits()), "refused:400");
+  test.assert_eq(agree("zz\r\nab\r\n0\r\n\r\n", limits()), "refused:400")
 }
 
 function test_an_empty_extension(): test.TestOutcome {
-  return test.assert_eq(agree("5;\r\nhello\r\n0\r\n\r\n", limits()), "refused:400");
+  test.assert_eq(agree("5;\r\nhello\r\n0\r\n\r\n", limits()), "refused:400")
 }
 
 function test_a_bare_lf(): test.TestOutcome {
-  return test.assert_eq(agree("5\nhello\r\n0\r\n\r\n", limits()), "refused:400");
+  test.assert_eq(agree("5\nhello\r\n0\r\n\r\n", limits()), "refused:400")
 }
 
 function test_a_chunk_past_the_body_cap(): test.TestOutcome {
   let small = http.HttpLimits { ...limits(), body: 4 };
-  return test.assert_eq(agree("5\r\nhello\r\n0\r\n\r\n", small), "refused:413");
+  test.assert_eq(agree("5\r\nhello\r\n0\r\n\r\n", small), "refused:413")
 }
 
 function test_chunks_adding_up_past_the_body_cap(): test.TestOutcome {
   let small = http.HttpLimits { ...limits(), body: 8 };
-  return test.assert_eq(agree("5\r\nhello\r\n5\r\nworld\r\n0\r\n\r\n", small), "refused:413");
+  test.assert_eq(agree("5\r\nhello\r\n5\r\nworld\r\n0\r\n\r\n", small), "refused:413")
 }
 
 function test_a_size_line_past_the_framing_budget(): test.TestOutcome {
   let tight = http.HttpLimits { ...limits(), header_bytes: 48 };
   let ext = "5;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=b\r\n";
-  return test.assert_eq(agree(ext + "hello\r\n0\r\n\r\n", tight), "refused:431");
+  test.assert_eq(agree(ext + "hello\r\n0\r\n\r\n", tight), "refused:431")
 }
 
 function test_a_trailer_without_a_colon(): test.TestOutcome {
-  return test.assert_eq(agree("5\r\nhello\r\n0\r\nX-Sum 11\r\n\r\n", limits()), "refused:400");
+  test.assert_eq(agree("5\r\nhello\r\n0\r\nX-Sum 11\r\n\r\n", limits()), "refused:400")
 }
 
 function test_a_body_cut_short_is_incomplete(): test.TestOutcome {
-  return test.assert_eq(agree("5\r\nhel", limits()), "incomplete");
+  test.assert_eq(agree("5\r\nhel", limits()), "incomplete")
 }
 
 function test_data_is_answered_before_its_crlf(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_data_is_answered_before_its_crlf(): test.TestOutcome {
       return test.fail("refused " + status.to_string());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function main(): i32 {
@@ -180,5 +180,5 @@ function main(): i32 {
   r = r.it("a trailer without a colon", test_a_trailer_without_a_colon);
   r = r.it("a body cut short is incomplete", test_a_body_cut_short_is_incomplete);
   r = r.it("data is answered before its CRLF", test_data_is_answered_before_its_crlf);
-  return r.finish();
+  r.finish()
 }

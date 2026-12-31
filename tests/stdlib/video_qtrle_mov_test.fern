@@ -21,11 +21,11 @@ function pixels_equal(actual: [u32], text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function packet_equal(p: mp4.Packet, e: vectors.Packet): bool {
-  return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
+  p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0
 }
 
 function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, start: i32): Result[(), string] {
@@ -48,7 +48,7 @@ function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, st
     }
     pixels = decoded.pixels;
   }
-  return Ok(());
+  Ok(())
 }
 
 function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track): Result[(), string] {
@@ -74,7 +74,7 @@ function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track)
       decode_track(input, track, expected, i)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function reference(v: vectors.Vector): Result[(), string] {
@@ -101,7 +101,7 @@ function reference(v: vectors.Vector): Result[(), string] {
       return Err("file metadata or media payload read");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function references(): test.TestOutcome {
@@ -110,7 +110,7 @@ function references(): test.TestOutcome {
       return test.fail(v.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sample_entry(input: [u8]): Result[i32, string] {
@@ -126,7 +126,7 @@ function sample_entry(input: [u8]): Result[i32, string] {
     from = box.data;
     end = box.end;
   }
-  return Ok(from + 16);
+  Ok(from + 16)
 }
 
 function unsupported(): test.TestOutcome {
@@ -141,7 +141,7 @@ function unsupported(): test.TestOutcome {
       return test.fail("unsupported image description");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -158,7 +158,7 @@ function limits(): test.TestOutcome {
   if let Err(error) = mp4.inspect(input, exact) {
     return test.fail(error.message());
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -170,7 +170,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("incomplete movie prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function legacy_guard(): test.TestOutcome {
@@ -198,7 +198,7 @@ function legacy_guard(): test.TestOutcome {
   if let Err(frame.Header) = mp4.inspect(duplicate, mp4.default_limits()) {} else {
     return test.fail("duplicate file type");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -208,5 +208,5 @@ function main(): i32 {
   runner = runner.it("packet, description, and exact coded-pixel budgets", limits);
   runner = runner.it("all incomplete movie prefixes fail before decode", prefixes);
   runner = runner.it("legacy admission stays specific to QTRLE and rejects duplicate file types", legacy_guard);
-  return runner.finish();
+  runner.finish()
 }

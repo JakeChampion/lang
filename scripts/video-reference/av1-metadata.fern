@@ -18,5 +18,5 @@ function main(): i32 {
   for value in fields.values(value) {
     print(value.to_string());
   }
-  return 0;
+  0
 }

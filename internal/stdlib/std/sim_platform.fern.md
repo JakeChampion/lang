@@ -66,47 +66,47 @@ pub struct SimPlatform { drv: sim.Sim, net: sim_fetch.Net, mock: mock_platform.M
 ```fern
 <<4 pub function new(drv: sim.Sim, net: sim_fetch.Net): SimPlatform>>=
 pub function new(drv: sim.Sim, net: sim_fetch.Net): SimPlatform {
-  return SimPlatform { drv: drv, net: net, mock: mock_platform.new(), jar: None, allow: None, deadline: None, trace: None };
+  SimPlatform { drv: drv, net: net, mock: mock_platform.new(), jar: None, allow: None, deadline: None, trace: None }
 }
 
 pub function (p: SimPlatform) with_env(name: string, value: string): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_env(name, value) };
+  SimPlatform { ...p, mock: p.mock.with_env(name, value) }
 }
 
 pub function (p: SimPlatform) with_config(name: string, value: string): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_config(name, value) };
+  SimPlatform { ...p, mock: p.mock.with_config(name, value) }
 }
 
 pub function (p: SimPlatform) with_secret(name: string, value: string): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_secret(name, value) };
+  SimPlatform { ...p, mock: p.mock.with_secret(name, value) }
 }
 
 pub function (p: SimPlatform) with_file(path: string, content: string, mtime: time.Timestamp): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_file(path, content, mtime) };
+  SimPlatform { ...p, mock: p.mock.with_file(path, content, mtime) }
 }
 
 pub function (p: SimPlatform) with_dir(path: string): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_dir(path) };
+  SimPlatform { ...p, mock: p.mock.with_dir(path) }
 }
 
 pub function (p: SimPlatform) with_peer(addr: Option[net.SocketAddr]): SimPlatform {
-  return SimPlatform { ...p, mock: p.mock.with_peer(addr) };
+  SimPlatform { ...p, mock: p.mock.with_peer(addr) }
 }
 
 pub function (p: SimPlatform) with_jar(jar: cookie.Jar): SimPlatform {
-  return SimPlatform { ...p, jar: Some(jar) };
+  SimPlatform { ...p, jar: Some(jar) }
 }
 
 pub function (p: SimPlatform) with_allow(a: fetch.Allow): SimPlatform {
-  return SimPlatform { ...p, allow: Some(a) };
+  SimPlatform { ...p, allow: Some(a) }
 }
 
 pub function (p: SimPlatform) with_deadline(at: time.Instant): SimPlatform {
-  return SimPlatform { ...p, deadline: Some(at) };
+  SimPlatform { ...p, deadline: Some(at) }
 }
 
 pub function (p: SimPlatform) with_trace(span: trace.Context): SimPlatform {
-  return SimPlatform { ...p, trace: Some(span) };
+  SimPlatform { ...p, trace: Some(span) }
 }
 ```
 
@@ -122,32 +122,32 @@ impl platform.Platform for SimPlatform {
   function (self: SimPlatform) now(): time.Timestamp {
     self.mock.record("now", "");
     let d = time.duration_nanos(self.drv.clock_ns.get());
-    return time.Timestamp { sec: d.sec, nsec: d.nsec };
+    time.Timestamp { sec: d.sec, nsec: d.nsec }
   }
 
   function (self: SimPlatform) instant(): time.Instant {
     self.mock.record("instant", "");
-    return self.drv.now();
+    self.drv.now()
   }
 
   function (self: SimPlatform) env(name: string): Option[string] {
     self.mock.record("env", name);
-    return self.mock.envs.get(name);
+    self.mock.envs.get(name)
   }
 
   function (self: SimPlatform) config(name: string): Option[string] {
     self.mock.record("config", name);
-    return self.mock.configs.get(name);
+    self.mock.configs.get(name)
   }
 
   function (self: SimPlatform) secret(name: string): Option[string] {
     self.mock.record("secret", name);
-    return self.mock.secrets.get(name);
+    self.mock.secrets.get(name)
   }
 
   function (self: SimPlatform) next_i32(): i32 {
     self.mock.record("next_i32", "");
-    return self.drv.next_i32();
+    self.drv.next_i32()
   }
 
   function (self: SimPlatform) sleep(d: time.Duration): () {
@@ -160,7 +160,7 @@ impl platform.Platform for SimPlatform {
     let drv = self.drv;
     let e = self.mock.envs;
     let proxies = fetch.proxy_env_from(e.get("http_proxy"), e.get("https_proxy"), e.get("HTTPS_PROXY"), e.get("no_proxy"), e.get("NO_PROXY"), e.get("REQUEST_METHOD"));
-    return fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
+    fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow })
   }
 
   function (self: SimPlatform) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
@@ -168,30 +168,30 @@ impl platform.Platform for SimPlatform {
     let drv = self.drv;
     let e = self.mock.envs;
     let proxies = fetch.proxy_env_from(e.get("http_proxy"), e.get("https_proxy"), e.get("HTTPS_PROXY"), e.get("no_proxy"), e.get("NO_PROXY"), e.get("REQUEST_METHOD"));
-    return fetch.open_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
+    fetch.open_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow })
   }
 
   function (self: SimPlatform) stat(path: string): Result[FileStat, IoError] {
-    return self.mock.stat(path);
+    self.mock.stat(path)
   }
 
   function (self: SimPlatform) peer(): Option[net.SocketAddr] {
-    return self.mock.peer();
+    self.mock.peer()
   }
 
   function (self: SimPlatform) deadline(): Option[time.Instant] {
     self.mock.record("deadline", "");
-    return self.deadline;
+    self.deadline
   }
 
   function (self: SimPlatform) trace(): Option[trace.Context] {
     self.mock.record("trace", "");
-    return self.trace;
+    self.trace
   }
 
   function (self: SimPlatform) cancelled(): bool {
     self.mock.record("cancelled", "");
-    return async.task_cancelled() || platform.passed(self.deadline, self.drv.now());
+    async.task_cancelled() || platform.passed(self.deadline, self.drv.now())
   }
 }
 ```
@@ -201,11 +201,11 @@ impl platform.Platform for SimPlatform {
 ```fern
 <<6 pub function (p: SimPlatform) materialize(resp: HttpResponse): HttpResponse>>=
 pub function (p: SimPlatform) materialize(resp: HttpResponse): HttpResponse {
-  return p.mock.materialize(resp);
+  p.mock.materialize(resp)
 }
 
 pub function (p: SimPlatform) calls(): mock_platform.MockCall[] {
-  return p.mock.calls();
+  p.mock.calls()
 }
 
 pub function (p: SimPlatform) reset(): () {

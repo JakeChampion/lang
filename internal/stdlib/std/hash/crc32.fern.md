@@ -57,25 +57,25 @@ pub struct Crc32 {
 ```fern
 <<3 pub function new(): Crc32>>=
 pub function new(): Crc32 {
-  return Crc32 { crc: 0xffffffff, len: 0 as u64 };
+  Crc32 { crc: 0xffffffff, len: 0 as u64 }
 }
 
 pub function (c: Crc32) update(chunk: [u8]): Crc32 {
-  return Crc32 {
+  Crc32 {
     crc: __crc32_ieee_array(c.crc as i32, chunk) as u32,
     len: c.len + chunk.len() as u64,
-  };
+  }
 }
 
 pub function (c: Crc32) byte_count(): u64 {
-  return c.len;
+  c.len
 }
 
 pub function (c: Crc32) finish(): u32 {
-  return c.crc ^ 0xffffffff;
+  c.crc ^ 0xffffffff
 }
 
 pub function of(s: [u8]): u32 {
-  return new().update(s).finish();
+  new().update(s).finish()
 }
 ```

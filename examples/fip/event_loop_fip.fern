@@ -5,107 +5,107 @@ import "std/i64";
 import "std/clock";
 
 fip function max_entries(): i32 {
-  return 256;
+  256
 }
 
 fip function queue_cap(): i32 {
-  return 64;
+  64
 }
 
 fip function out_cap(): i32 {
-  return 64;
+  64
 }
 
 fip function idx_q_head(): i32 {
-  return 0;
+  0
 }
 
 fip function idx_q_count(): i32 {
-  return 1;
+  1
 }
 
 fip function idx_out_count(): i32 {
-  return 2;
+  2
 }
 
 fip function idx_live(): i32 {
-  return 3;
+  3
 }
 
 fip function idx_m_ok(): i32 {
-  return 4;
+  4
 }
 
 fip function idx_m_miss(): i32 {
-  return 5;
+  5
 }
 
 fip function idx_m_full(): i32 {
-  return 6;
+  6
 }
 
 fip function idx_m_dropped(): i32 {
-  return 7;
+  7
 }
 
 fip function q_base(): i32 {
-  return 8;
+  8
 }
 
 fip function q_words(): i32 {
-  return queue_cap() * 3;
+  queue_cap() * 3
 }
 
 fip function out_base(): i32 {
-  return q_base() + q_words();
+  q_base() + q_words()
 }
 
 fip function key_base(): i32 {
-  return out_base() + out_cap();
+  out_base() + out_cap()
 }
 
 fip function val_base(): i32 {
-  return key_base() + max_entries();
+  key_base() + max_entries()
 }
 
 fip function used_base(): i32 {
-  return val_base() + max_entries();
+  val_base() + max_entries()
 }
 
 fip function state_words(): i32 {
-  return used_base() + max_entries();
+  used_base() + max_entries()
 }
 
 fip function ev_create(): i64 {
-  return 1i64;
+  1i64
 }
 
 fip function ev_update(): i64 {
-  return 2i64;
+  2i64
 }
 
 fip function ev_read(): i64 {
-  return 3i64;
+  3i64
 }
 
 fip function ev_delete(): i64 {
-  return 4i64;
+  4i64
 }
 
 fip function rsp_ok(): i64 {
-  return 1i64;
+  1i64
 }
 
 fip function rsp_missing(): i64 {
-  return 2i64;
+  2i64
 }
 
 fip function rsp_full(): i64 {
-  return 3i64;
+  3i64
 }
 
 fip function rsp_value(): i64 {
-  return 4i64;
+  4i64
 }
 
 function new_state(): i64[] {
@@ -113,7 +113,7 @@ function new_state(): i64[] {
   for _ in 0..state_words() {
     s = s.append(0i64);
   }
-  return s;
+  s
 }
 
 fip function enqueue(own s: i64[], kind: i64, id: i64, value: i64): i64[] {
@@ -127,7 +127,7 @@ fip function enqueue(own s: i64[], kind: i64, id: i64, value: i64): i64[] {
   s = s.with(at, kind);
   s = s.with(at + 1, id);
   s = s.with(at + 2, value);
-  return s.with(idx_q_count(), (count + 1) as i64);
+  s.with(idx_q_count(), (count + 1) as i64)
 }
 
 fip function respond(own s: i64[], code: i64): i64[] {
@@ -136,7 +136,7 @@ fip function respond(own s: i64[], code: i64): i64[] {
     return s.with(idx_m_dropped(), s[idx_m_dropped()] + 1i64);
   }
   s = s.with(out_base() + n, code);
-  return s.with(idx_out_count(), (n + 1) as i64);
+  s.with(idx_out_count(), (n + 1) as i64)
 }
 
 fip function find_slot(s: i64[], id: i64): i32 {
@@ -147,7 +147,7 @@ fip function find_slot(s: i64[], id: i64): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 fip function free_slot(s: i64[]): i32 {
@@ -158,7 +158,7 @@ fip function free_slot(s: i64[]): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 fip function apply_create(own s: i64[], id: i64, value: i64): i64[] {
@@ -178,7 +178,7 @@ fip function apply_create(own s: i64[], id: i64, value: i64): i64[] {
   s = s.with(used_base() + slot, 1i64);
   s = s.with(idx_live(), s[idx_live()] + 1i64);
   s = s.with(idx_m_ok(), s[idx_m_ok()] + 1i64);
-  return respond(s, rsp_ok());
+  respond(s, rsp_ok())
 }
 
 fip function apply_update(own s: i64[], id: i64, delta: i64): i64[] {
@@ -189,7 +189,7 @@ fip function apply_update(own s: i64[], id: i64, delta: i64): i64[] {
   }
   s = s.with(val_base() + at, s[val_base() + at] + delta);
   s = s.with(idx_m_ok(), s[idx_m_ok()] + 1i64);
-  return respond(s, rsp_ok());
+  respond(s, rsp_ok())
 }
 
 fip function apply_read(own s: i64[], id: i64): i64[] {
@@ -199,7 +199,7 @@ fip function apply_read(own s: i64[], id: i64): i64[] {
     return respond(s, rsp_missing());
   }
   s = s.with(idx_m_ok(), s[idx_m_ok()] + 1i64);
-  return respond(s, rsp_value());
+  respond(s, rsp_value())
 }
 
 fip function apply_delete(own s: i64[], id: i64): i64[] {
@@ -211,7 +211,7 @@ fip function apply_delete(own s: i64[], id: i64): i64[] {
   s = s.with(used_base() + at, 0i64);
   s = s.with(idx_live(), s[idx_live()] - 1i64);
   s = s.with(idx_m_ok(), s[idx_m_ok()] + 1i64);
-  return respond(s, rsp_ok());
+  respond(s, rsp_ok())
 }
 
 fip function iteration(own s: i64[]): i64[] {
@@ -238,11 +238,11 @@ fip function iteration(own s: i64[]): i64[] {
   if kind == ev_delete() {
     return apply_delete(s, id);
   }
-  return s;
+  s
 }
 
 fip function drain_output(own s: i64[]): i64[] {
-  return s.with(idx_out_count(), 0i64);
+  s.with(idx_out_count(), 0i64)
 }
 
 fip function event_id(n: i64): i64 {
@@ -253,7 +253,7 @@ fip function event_id(n: i64): i64 {
   if x < 0i64 {
     x = -x;
   }
-  return x % (max_entries() as i64);
+  x % (max_entries() as i64)
 }
 
 fip function event_kind(n: i64): i64 {
@@ -267,7 +267,7 @@ fip function event_kind(n: i64): i64 {
   if bucket < 4i64 {
     return ev_update();
   }
-  return ev_read();
+  ev_read()
 }
 
 fip function prefill(own s: i64[]): i64[] {
@@ -276,14 +276,14 @@ fip function prefill(own s: i64[]): i64[] {
     s = apply_create(s, id as i64, id as i64 * 10i64);
     id += 1;
   }
-  return drain_output(s);
+  drain_output(s)
 }
 
 fip function reset_metrics(own s: i64[]): i64[] {
   s = s.with(idx_m_ok(), 0i64);
   s = s.with(idx_m_miss(), 0i64);
   s = s.with(idx_m_full(), 0i64);
-  return s.with(idx_m_dropped(), 0i64);
+  s.with(idx_m_dropped(), 0i64)
 }
 
 fip function round(own s: i64[], seed: i64, batch: i32): i64[] {
@@ -298,7 +298,7 @@ fip function round(own s: i64[], seed: i64, batch: i32): i64[] {
     s = iteration(s);
     worked += 1;
   }
-  return drain_output(s);
+  drain_output(s)
 }
 
 function main(): i32 {
@@ -348,5 +348,5 @@ function main(): i32 {
     + f",\"round_p99_ns\":{rep.p99_ns()}"
     + f",\"round_p999_ns\":{rep.p999_ns()}"
     + f",\"round_max_ns\":{rep.max_ns()}}}");
-  return 0;
+  0
 }

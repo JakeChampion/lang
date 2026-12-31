@@ -97,35 +97,35 @@ pub struct Host { reactor: i32, pool: fetch.Idle, jar: Option[cookie.Jar], allow
 ```fern
 <<4 pub function host(): Host>>=
 pub function host(): Host {
-  return host_on(0);
+  host_on(0)
 }
 
 pub function host_on(reactor: i32): Host {
-  return Host { reactor: reactor, pool: fetch.idle(), jar: None, allow: None, peer: None, deadline: None, trace: None };
+  Host { reactor: reactor, pool: fetch.idle(), jar: None, allow: None, peer: None, deadline: None, trace: None }
 }
 
 pub function (h: Host) with_pool(pool: fetch.Idle): Host {
-  return Host { ...h, pool: pool };
+  Host { ...h, pool: pool }
 }
 
 pub function (h: Host) with_peer(addr: Option[net.SocketAddr]): Host {
-  return Host { ...h, peer: addr };
+  Host { ...h, peer: addr }
 }
 
 pub function (h: Host) with_jar(jar: cookie.Jar): Host {
-  return Host { ...h, jar: Some(jar) };
+  Host { ...h, jar: Some(jar) }
 }
 
 pub function (h: Host) with_allow(a: fetch.Allow): Host {
-  return Host { ...h, allow: Some(a) };
+  Host { ...h, allow: Some(a) }
 }
 
 pub function (h: Host) with_deadline(at: time.Instant): Host {
-  return Host { ...h, deadline: Some(at) };
+  Host { ...h, deadline: Some(at) }
 }
 
 pub function (h: Host) with_trace(span: trace.Context): Host {
-  return Host { ...h, trace: Some(span) };
+  Host { ...h, trace: Some(span) }
 }
 
 pub function traced(req: fetch.Request, span: Option[trace.Context], random: () => i32): fetch.Request {
@@ -164,27 +164,27 @@ impl Platform for Host {
   }
 
   function (self: Host) now(): time.Timestamp {
-    return clock.now();
+    clock.now()
   }
 
   function (self: Host) instant(): time.Instant {
-    return clock.instant();
+    clock.instant()
   }
 
   function (self: Host) env(name: string): Option[string] {
-    return env(name);
+    env(name)
   }
 
   function (self: Host) config(name: string): Option[string] {
-    return config_get(name);
+    config_get(name)
   }
 
   function (self: Host) secret(name: string): Option[string] {
-    return config_get(name);
+    config_get(name)
   }
 
   function (self: Host) next_i32(): i32 {
-    return random_i32();
+    random_i32()
   }
 
   function (self: Host) sleep(d: time.Duration): () {
@@ -193,31 +193,31 @@ impl Platform for Host {
   }
 
   function (self: Host) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
-    return fetch.send_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow });
+    fetch.send_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow })
   }
 
   function (self: Host) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
-    return fetch.open_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow });
+    fetch.open_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow })
   }
 
   function (self: Host) stat(path: string): Result[FileStat, IoError] {
-    return stat(path);
+    stat(path)
   }
 
   function (self: Host) peer(): Option[net.SocketAddr] {
-    return self.peer;
+    self.peer
   }
 
   function (self: Host) deadline(): Option[time.Instant] {
-    return self.deadline;
+    self.deadline
   }
 
   function (self: Host) cancelled(): bool {
-    return async.task_cancelled() || passed(self.deadline, clock.instant());
+    async.task_cancelled() || passed(self.deadline, clock.instant())
   }
 
   function (self: Host) trace(): Option[trace.Context] {
-    return self.trace;
+    self.trace
   }
 }
 ```

@@ -10,20 +10,20 @@ import "./tools";
 
 // A Tuesday.
 function today(): time.Date {
-  return time.date_of(2026, 12, 29);
+  time.date_of(2026, 12, 29)
 }
 
 function days(text: string): string {
-  return match agenda.days_of(text, today()) {
+  match agenda.days_of(text, today()) {
     Some(d) => d.from.format_iso() + " " + d.count.to_string(),
     None => "none",
-  };
+  }
 }
 
 function test_days(): test.TestOutcome {
   let words = ["today", "Tomorrow", "yesterday", "this week", "next week", "the weekend", "Friday", "next Tuesday", "2027-02-03", "2027-02-03T10:00", "Friday, 1 January 2027", "January 5th", "3 Dec", "31 February", "2026-13-01", "soon"];
   let want = ["2026-12-29 1", "2026-12-30 1", "2026-12-28 1", "2026-12-29 7", "2027-01-04 7", "2027-01-02 2", "2027-01-01 1", "2027-01-05 1", "2027-02-03 1", "2027-02-03 1", "2027-01-01 1", "2027-01-05 1", "2027-12-03 1", "none", "none", "none"];
-  return test.assert_eq(words.map(days).join("\n"), want.join("\n"));
+  test.assert_eq(words.map(days).join("\n"), want.join("\n"))
 }
 
 // A day of a zone starts at its midnight, also on the day of a change to
@@ -33,11 +33,11 @@ function test_range(): test.TestOutcome {
   let zone = tz.zone_from_tz("CET-1CEST,M3.5.0,M10.5.0/3");
   let (first, last) = agenda.range(zone, agenda.Days { from: time.date_of(2026, 3, 29), count: 1 });
   let got = [from, to, last - first].map((n: i64): string => n.to_string());
-  return test.assert_eq(got.join(" "), "1798498800000 1798585200000 82800000");
+  test.assert_eq(got.join(" "), "1798498800000 1798585200000 82800000")
 }
 
 function event(title: string, place: string, begin: i64, hours: i64, whole: bool): calendar.Event {
-  return calendar.Event { title: title, place: place, begin: begin, end: begin + hours * 3600000i64, all_day: whole };
+  calendar.Event { title: title, place: place, begin: begin, end: begin + hours * 3600000i64, all_day: whole }
 }
 
 // The text has the events of the day in the zone of the phone. An event
@@ -54,7 +54,7 @@ function test_told(): test.TestOutcome {
   let asked = cell_new("");
   let got = agenda.read("today", zone, today(), (from: i64, to: i64): agenda.Reply => {
     asked.set(from.to_string() + " " + to.to_string());
-    return agenda.Have(all);
+    agenda.Have(all)
   });
   let want = [
     "The calendar has these events for Tuesday, 29 December 2026:",
@@ -62,7 +62,7 @@ function test_told(): test.TestOutcome {
     "- Tuesday, 29 December 2026, 09:00 to 10:00: Dentist, at 5 High Street",
     "- Tuesday, 29 December 2026, 15:00 to 17:00: An event with no title",
   ];
-  return test.assert_eq(asked.get() + "\n" + got, "1798520400000 1798606800000\n" + want.join("\n"));
+  test.assert_eq(asked.get() + "\n" + got, "1798520400000 1798606800000\n" + want.join("\n"))
 }
 
 function test_replies(): test.TestOutcome {
@@ -74,18 +74,18 @@ function test_replies(): test.TestOutcome {
   let read = (text: string, reply: agenda.Reply): string => agenda.read(text, zone, today(), (from: i64, to: i64): agenda.Reply => reply);
   let got = [read("this week", agenda.Have([])), read("today", agenda.Asked), read("today", agenda.Failed), read("soon", agenda.Have([])), read("today", agenda.Have(many)).split("\n").len().to_string(), read("today", agenda.Have(many)).ends_with("\nThe calendar has 3 more events.").to_string()];
   let want = ["The calendar has no events for Tuesday, 29 December 2026 to Monday, 4 January 2027.", agenda.ASKED, agenda.FAILED, agenda.NO_DAY, "22", "true"];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_call(): test.TestOutcome {
   let used = (arguments: string): string => {
     let calls = chat.calls("<tool_call>\n{\"name\": \"" + agenda.READ + "\", \"arguments\": {" + arguments + "}}\n</tool_call>");
-    return match tools.use_of(calls[0]) {
+    match tools.use_of(calls[0]) {
       Some(u) => u.name + " " + u.text + ", " + tools.label(u) + ", " + (tools.run(u).text == agenda.FAILED).to_string(),
       None => "no use",
-    };
+    }
   };
-  return test.assert_eq(used("\"day\": \"tomorrow\"") + "\n" + used(""), "get_events tomorrow, Read the calendar: tomorrow, true\nget_events today, Read the calendar: today, true");
+  test.assert_eq(used("\"day\": \"tomorrow\"") + "\n" + used(""), "get_events tomorrow, Read the calendar: tomorrow, true\nget_events today, Read the calendar: today, true")
 }
 
 function main(): i32 {
@@ -95,5 +95,5 @@ function main(): i32 {
   r = r.it("the text of the events", test_told);
   r = r.it("no event, no permission, and too many events", test_replies);
   r = r.it("the call of the model", test_call);
-  return r.finish();
+  r.finish()
 }

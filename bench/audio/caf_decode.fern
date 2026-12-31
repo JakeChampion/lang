@@ -24,7 +24,7 @@ function consume(own state: caf.Cursor, input: [u8], rounds: i32, checksum: u32)
       }
     }
   }
-  return Ok((state, checksum, samples));
+  Ok((state, checksum, samples))
 }
 
 function main(): i32 {
@@ -41,5 +41,5 @@ function main(): i32 {
   let Ok((_, checksum, samples)) = consume(state, data.encoded, data.rounds, 2166136261u32) else {
     return 1;
   };
-  return common.report("default", data, checksum, samples, started, allocs, fresh);
+  common.report("default", data, checksum, samples, started, allocs, fresh)
 }

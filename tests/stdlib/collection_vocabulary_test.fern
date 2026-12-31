@@ -8,15 +8,15 @@ import "std/pset" as pset;
 import "std/json" as json;
 
 function bump(v: i32): i32 {
-  return v + 1;
+  v + 1
 }
 
 function even_key(k: i32, v: i32): bool {
-  return k % 2 == 0;
+  k % 2 == 0
 }
 
 function add_kv(acc: i32, k: i32, v: i32): i32 {
-  return acc + k * v;
+  acc + k * v
 }
 
 function test_map(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_map(): test.TestOutcome {
   if m.filter(even_key).len() != 1 || m.fold(0, add_kv) != 50 || m.map_values(bump).get_or(2, -1) != 21 {
     return test.fail("filter / fold / map_values");
   }
-  return test.assert_eq(m.entries().len(), 2);
+  test.assert_eq(m.entries().len(), 2)
 }
 
 function test_ordmap(): test.TestOutcome {
@@ -59,7 +59,7 @@ function test_ordmap(): test.TestOutcome {
     return test.fail("merge");
   }
   let es: (i32, i32)[] = m.entries();
-  return test.assert_true(es.len() == 2 && es[0].0 == 1 && es[1].1 == 20);
+  test.assert_true(es.len() == 2 && es[0].0 == 1 && es[1].1 == 20)
 }
 
 function test_pmap(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_pmap(): test.TestOutcome {
   if m.merge(big).get_or(2, -1) != 99 || big.merge(m).get_or(2, -1) != 20 {
     return test.fail("merge");
   }
-  return test.assert_eq(m.entries().len(), 2);
+  test.assert_eq(m.entries().len(), 2)
 }
 
 function plus_one(v: json.JsonValue): json.JsonValue {
@@ -90,7 +90,7 @@ function plus_one(v: json.JsonValue): json.JsonValue {
 }
 
 function ab(): json.JsonObject {
-  return json.from([("a", json.JNumber("1")), ("b", json.JNumber("2"))]);
+  json.from([("a", json.JNumber("1")), ("b", json.JNumber("2"))])
 }
 
 function test_json_object(): test.TestOutcome {
@@ -110,7 +110,7 @@ function test_json_object(): test.TestOutcome {
   if g.len() != 2 || json.encode(g.get_or("b", json.JNull)) != "\"x\"" {
     return test.fail("merge");
   }
-  return test.assert_true(o.entries().len() == 2 && o.values().len() == 2);
+  test.assert_true(o.entries().len() == 2 && o.values().len() == 2)
 }
 
 function test_sets(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_sets(): test.TestOutcome {
   }
   let pa = pset.of([1, 2, 3]).insert(4).remove(1);
   let pb = pset.of([7, 8]);
-  return test.assert_true(pa.symmetric_difference(pb).len() == 5 && pa.is_disjoint(pb) && pa.union(pb).is_superset(pb));
+  test.assert_true(pa.symmetric_difference(pb).len() == 5 && pa.is_disjoint(pb) && pa.union(pb).is_superset(pb))
 }
 
 function main(): i32 {
@@ -139,5 +139,5 @@ function main(): i32 {
   r = r.it("PMap", test_pmap);
   r = r.it("JsonObject", test_json_object);
   r = r.it("sets", test_sets);
-  return r.finish();
+  r.finish()
 }

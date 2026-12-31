@@ -6,15 +6,15 @@ import "std/option";
 pub struct Surface { ref: usize }
 
 pub function (x: Surface) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Surface) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Surface) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.view.Surface and the IDs of its members.
@@ -28,7 +28,7 @@ pub function surface_class(e: jni.Env): Result[SurfaceClass, jni.JavaError] {
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
   jni.check_lookup(e, held)?;
   let id_set_frame_rate = jni.optional_method_id(e, class, "setFrameRate", "(FII)V");
-  return Ok(SurfaceClass { class: held, id_release_: id_release_, id_set_frame_rate: id_set_frame_rate });
+  Ok(SurfaceClass { class: held, id_release_: id_release_, id_set_frame_rate: id_set_frame_rate })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -42,12 +42,12 @@ pub function (c: SurfaceClass) release_(e: jni.Env, self: Surface): Result[(), j
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // False when the device does not have the member of `set_frame_rate`.
 pub function (c: SurfaceClass) has_set_frame_rate(): bool {
-  return c.id_set_frame_rate.is_some();
+  c.id_set_frame_rate.is_some()
 }
 
 // android.view.Surface.setFrameRate(FII)V
@@ -62,22 +62,22 @@ pub function (c: SurfaceClass) set_frame_rate(e: jni.Env, self: Surface, a0: f32
   jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.graphics.SurfaceTexture.
 pub struct SurfaceTexture { ref: usize }
 
 pub function (x: SurfaceTexture) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: SurfaceTexture) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: SurfaceTexture) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.graphics.SurfaceTexture and the IDs of its members.
@@ -90,7 +90,7 @@ pub function surface_texture_class(e: jni.Env): Result[SurfaceTextureClass, jni.
   let class = held.borrow();
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(SurfaceTextureClass { class: held, id_release_: id_release_ });
+  Ok(SurfaceTextureClass { class: held, id_release_: id_release_ })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -104,22 +104,22 @@ pub function (c: SurfaceTextureClass) release_(e: jni.Env, self: SurfaceTexture)
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.Context.
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -129,7 +129,7 @@ pub struct ContextClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let held = jni.global_class(e, "android/content/Context")?;
-  return Ok(ContextClass { class: held });
+  Ok(ContextClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -141,15 +141,15 @@ pub function (c: ContextClass) release(e: jni.Env): () {
 pub struct List { ref: usize }
 
 pub function (x: List) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: List) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: List) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.List and the IDs of its members.
@@ -164,7 +164,7 @@ pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_size = jni.get_method_id(e, class, "size", "()I");
   jni.check_lookup(e, held)?;
-  return Ok(ListClass { class: held, id_get: id_get, id_size: id_size });
+  Ok(ListClass { class: held, id_get: id_get, id_size: id_size })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -179,7 +179,7 @@ pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Obj
   let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.util.List.size()I
@@ -188,22 +188,22 @@ pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaEr
   let got = jni.invoke(e, 5, self.ref, c.id_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A java.util.concurrent.atomic.AtomicLongArray.
 pub struct AtomicLongArray { ref: usize }
 
 pub function (x: AtomicLongArray) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AtomicLongArray) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AtomicLongArray) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.concurrent.atomic.AtomicLongArray and the IDs of its members.
@@ -220,7 +220,7 @@ pub function atomic_long_array_class(e: jni.Env): Result[AtomicLongArrayClass, j
   jni.check_lookup(e, held)?;
   let id_set = jni.get_method_id(e, class, "set", "(IJ)V");
   jni.check_lookup(e, held)?;
-  return Ok(AtomicLongArrayClass { class: held, id_new: id_new, id_get: id_get, id_set: id_set });
+  Ok(AtomicLongArrayClass { class: held, id_new: id_new, id_get: id_get, id_set: id_set })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -235,7 +235,7 @@ pub function (c: AtomicLongArrayClass) new(e: jni.Env, a0: i32): Result[AtomicLo
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AtomicLongArray { ref: got });
+  Ok(AtomicLongArray { ref: got })
 }
 
 // java.util.concurrent.atomic.AtomicLongArray.get(I)J
@@ -245,7 +245,7 @@ pub function (c: AtomicLongArrayClass) get(e: jni.Env, self: AtomicLongArray, a0
   let got = jni.invoke(e, 6, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // java.util.concurrent.atomic.AtomicLongArray.set(IJ)V
@@ -256,22 +256,22 @@ pub function (c: AtomicLongArrayClass) set(e: jni.Env, self: AtomicLongArray, a0
   jni.invoke(e, 9, self.ref, c.id_set, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.util.concurrent.atomic.AtomicReference.
 pub struct AtomicReference { ref: usize }
 
 pub function (x: AtomicReference) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AtomicReference) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AtomicReference) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.
@@ -286,7 +286,7 @@ pub function atomic_reference_class(e: jni.Env): Result[AtomicReferenceClass, jn
   jni.check_lookup(e, held)?;
   let id_set = jni.get_method_id(e, class, "set", "(Ljava/lang/Object;)V");
   jni.check_lookup(e, held)?;
-  return Ok(AtomicReferenceClass { class: held, id_get: id_get, id_set: id_set });
+  Ok(AtomicReferenceClass { class: held, id_get: id_get, id_set: id_set })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -300,7 +300,7 @@ pub function (c: AtomicReferenceClass) get(e: jni.Env, self: AtomicReference): R
   let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.util.concurrent.atomic.AtomicReference.set(Ljava/lang/Object;)V
@@ -310,22 +310,22 @@ pub function (c: AtomicReferenceClass) set(e: jni.Env, self: AtomicReference, a0
   jni.invoke(e, 9, self.ref, c.id_set, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A androidx.media3.common.AudioAttributes.
 pub struct AudioAttributes { ref: usize }
 
 pub function (x: AudioAttributes) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioAttributes) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.AudioAttributes and the IDs of its members.
@@ -335,7 +335,7 @@ pub struct AudioAttributesClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jni.JavaError] {
   let held = jni.global_class(e, "androidx/media3/common/AudioAttributes")?;
-  return Ok(AudioAttributesClass { class: held });
+  Ok(AudioAttributesClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -347,15 +347,15 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): () {
 pub struct AudioAttributes_Builder { ref: usize }
 
 pub function (x: AudioAttributes_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioAttributes_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.AudioAttributes.Builder and the IDs of its members.
@@ -374,7 +374,7 @@ pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_
   jni.check_lookup(e, held)?;
   let id_set_usage = jni.get_method_id(e, class, "setUsage", "(I)Landroidx/media3/common/AudioAttributes$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
+  Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -388,7 +388,7 @@ pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttr
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // androidx.media3.common.AudioAttributes.Builder.build()Landroidx/media3/common/AudioAttributes;
@@ -397,7 +397,7 @@ pub function (c: AudioAttributes_BuilderClass) build(e: jni.Env, self: AudioAttr
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes { ref: got });
+  Ok(AudioAttributes { ref: got })
 }
 
 // androidx.media3.common.AudioAttributes.Builder.setContentType(I)Landroidx/media3/common/AudioAttributes$Builder;
@@ -407,7 +407,7 @@ pub function (c: AudioAttributes_BuilderClass) set_content_type(e: jni.Env, self
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // androidx.media3.common.AudioAttributes.Builder.setUsage(I)Landroidx/media3/common/AudioAttributes$Builder;
@@ -417,26 +417,26 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
   let got = jni.invoke(e, 0, self.ref, c.id_set_usage, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioAttributes_Builder { ref: got });
+  Ok(AudioAttributes_Builder { ref: got })
 }
 
 // A androidx.media3.exoplayer.ExoPlayer.
 pub struct ExoPlayer { ref: usize }
 
 pub function (x: ExoPlayer) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ExoPlayer) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ExoPlayer) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: ExoPlayer) as_player(): Player {
-  return Player { ref: x.ref };
+  Player { ref: x.ref }
 }
 
 // The class androidx.media3.exoplayer.ExoPlayer and the IDs of its members.
@@ -446,7 +446,7 @@ pub struct ExoPlayerClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function exo_player_class(e: jni.Env): Result[ExoPlayerClass, jni.JavaError] {
   let held = jni.global_class(e, "androidx/media3/exoplayer/ExoPlayer")?;
-  return Ok(ExoPlayerClass { class: held });
+  Ok(ExoPlayerClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -458,15 +458,15 @@ pub function (c: ExoPlayerClass) release(e: jni.Env): () {
 pub struct ExoPlayer_Builder { ref: usize }
 
 pub function (x: ExoPlayer_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ExoPlayer_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ExoPlayer_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.exoplayer.ExoPlayer.Builder and the IDs of its members.
@@ -483,7 +483,7 @@ pub function exo_player_builder_class(e: jni.Env): Result[ExoPlayer_BuilderClass
   jni.check_lookup(e, held)?;
   let id_set_audio_attributes = jni.get_method_id(e, class, "setAudioAttributes", "(Landroidx/media3/common/AudioAttributes;Z)Landroidx/media3/exoplayer/ExoPlayer$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(ExoPlayer_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes });
+  Ok(ExoPlayer_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -498,7 +498,7 @@ pub function (c: ExoPlayer_BuilderClass) new(e: jni.Env, a0: Context): Result[Ex
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ExoPlayer_Builder { ref: got });
+  Ok(ExoPlayer_Builder { ref: got })
 }
 
 // androidx.media3.exoplayer.ExoPlayer.Builder.build()Landroidx/media3/exoplayer/ExoPlayer;
@@ -507,7 +507,7 @@ pub function (c: ExoPlayer_BuilderClass) build(e: jni.Env, self: ExoPlayer_Build
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ExoPlayer { ref: got });
+  Ok(ExoPlayer { ref: got })
 }
 
 // androidx.media3.exoplayer.ExoPlayer.Builder.setAudioAttributes(Landroidx/media3/common/AudioAttributes;Z)Landroidx/media3/exoplayer/ExoPlayer$Builder;
@@ -518,22 +518,22 @@ pub function (c: ExoPlayer_BuilderClass) set_audio_attributes(e: jni.Env, self: 
   let got = jni.invoke(e, 0, self.ref, c.id_set_audio_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ExoPlayer_Builder { ref: got });
+  Ok(ExoPlayer_Builder { ref: got })
 }
 
 // A androidx.media3.common.Player.
 pub struct Player { ref: usize }
 
 pub function (x: Player) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Player) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Player) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.Player and the IDs of its members.
@@ -596,7 +596,7 @@ pub function player_class(e: jni.Env): Result[PlayerClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_stop = jni.get_method_id(e, class, "stop", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(PlayerClass { class: held, id_add_listener: id_add_listener, id_add_media_item: id_add_media_item, id_clear_media_items: id_clear_media_items, id_clear_video_surface: id_clear_video_surface, id_get_current_media_item_index: id_get_current_media_item_index, id_get_current_position: id_get_current_position, id_get_current_tracks: id_get_current_tracks, id_get_duration: id_get_duration, id_get_media_item_count: id_get_media_item_count, id_get_play_when_ready: id_get_play_when_ready, id_get_playback_state: id_get_playback_state, id_get_player_error: id_get_player_error, id_get_track_selection_parameters: id_get_track_selection_parameters, id_get_video_size: id_get_video_size, id_is_playing: id_is_playing, id_pause: id_pause, id_play: id_play, id_prepare: id_prepare, id_release_: id_release_, id_remove_media_items: id_remove_media_items, id_seek_to: id_seek_to, id_set_media_item: id_set_media_item, id_set_playback_speed: id_set_playback_speed, id_set_track_selection_parameters: id_set_track_selection_parameters, id_set_video_surface: id_set_video_surface, id_stop: id_stop });
+  Ok(PlayerClass { class: held, id_add_listener: id_add_listener, id_add_media_item: id_add_media_item, id_clear_media_items: id_clear_media_items, id_clear_video_surface: id_clear_video_surface, id_get_current_media_item_index: id_get_current_media_item_index, id_get_current_position: id_get_current_position, id_get_current_tracks: id_get_current_tracks, id_get_duration: id_get_duration, id_get_media_item_count: id_get_media_item_count, id_get_play_when_ready: id_get_play_when_ready, id_get_playback_state: id_get_playback_state, id_get_player_error: id_get_player_error, id_get_track_selection_parameters: id_get_track_selection_parameters, id_get_video_size: id_get_video_size, id_is_playing: id_is_playing, id_pause: id_pause, id_play: id_play, id_prepare: id_prepare, id_release_: id_release_, id_remove_media_items: id_remove_media_items, id_seek_to: id_seek_to, id_set_media_item: id_set_media_item, id_set_playback_speed: id_set_playback_speed, id_set_track_selection_parameters: id_set_track_selection_parameters, id_set_video_surface: id_set_video_surface, id_stop: id_stop })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -611,7 +611,7 @@ pub function (c: PlayerClass) add_listener(e: jni.Env, self: Player, a0: Player_
   jni.invoke(e, 9, self.ref, c.id_add_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.addMediaItem(Landroidx/media3/common/MediaItem;)V
@@ -621,7 +621,7 @@ pub function (c: PlayerClass) add_media_item(e: jni.Env, self: Player, a0: Media
   jni.invoke(e, 9, self.ref, c.id_add_media_item, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.clearMediaItems()V
@@ -630,7 +630,7 @@ pub function (c: PlayerClass) clear_media_items(e: jni.Env, self: Player): Resul
   jni.invoke(e, 9, self.ref, c.id_clear_media_items, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.clearVideoSurface()V
@@ -639,7 +639,7 @@ pub function (c: PlayerClass) clear_video_surface(e: jni.Env, self: Player): Res
   jni.invoke(e, 9, self.ref, c.id_clear_video_surface, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.getCurrentMediaItemIndex()I
@@ -648,7 +648,7 @@ pub function (c: PlayerClass) get_current_media_item_index(e: jni.Env, self: Pla
   let got = jni.invoke(e, 5, self.ref, c.id_get_current_media_item_index, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // androidx.media3.common.Player.getCurrentPosition()J
@@ -657,7 +657,7 @@ pub function (c: PlayerClass) get_current_position(e: jni.Env, self: Player): Re
   let got = jni.invoke(e, 6, self.ref, c.id_get_current_position, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // androidx.media3.common.Player.getCurrentTracks()Landroidx/media3/common/Tracks;
@@ -666,7 +666,7 @@ pub function (c: PlayerClass) get_current_tracks(e: jni.Env, self: Player): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_current_tracks, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Tracks { ref: got });
+  Ok(Tracks { ref: got })
 }
 
 // androidx.media3.common.Player.getDuration()J
@@ -675,7 +675,7 @@ pub function (c: PlayerClass) get_duration(e: jni.Env, self: Player): Result[i64
   let got = jni.invoke(e, 6, self.ref, c.id_get_duration, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // androidx.media3.common.Player.getMediaItemCount()I
@@ -684,7 +684,7 @@ pub function (c: PlayerClass) get_media_item_count(e: jni.Env, self: Player): Re
   let got = jni.invoke(e, 5, self.ref, c.id_get_media_item_count, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // androidx.media3.common.Player.getPlayWhenReady()Z
@@ -693,7 +693,7 @@ pub function (c: PlayerClass) get_play_when_ready(e: jni.Env, self: Player): Res
   let got = jni.invoke(e, 1, self.ref, c.id_get_play_when_ready, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // androidx.media3.common.Player.getPlaybackState()I
@@ -702,7 +702,7 @@ pub function (c: PlayerClass) get_playback_state(e: jni.Env, self: Player): Resu
   let got = jni.invoke(e, 5, self.ref, c.id_get_playback_state, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // androidx.media3.common.Player.getPlayerError()Landroidx/media3/common/PlaybackException;
@@ -711,7 +711,7 @@ pub function (c: PlayerClass) get_player_error(e: jni.Env, self: Player): Result
   let got = jni.invoke(e, 0, self.ref, c.id_get_player_error, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PlaybackException { ref: got });
+  Ok(PlaybackException { ref: got })
 }
 
 // androidx.media3.common.Player.getTrackSelectionParameters()Landroidx/media3/common/TrackSelectionParameters;
@@ -720,7 +720,7 @@ pub function (c: PlayerClass) get_track_selection_parameters(e: jni.Env, self: P
   let got = jni.invoke(e, 0, self.ref, c.id_get_track_selection_parameters, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionParameters { ref: got });
+  Ok(TrackSelectionParameters { ref: got })
 }
 
 // androidx.media3.common.Player.getVideoSize()Landroidx/media3/common/VideoSize;
@@ -729,7 +729,7 @@ pub function (c: PlayerClass) get_video_size(e: jni.Env, self: Player): Result[V
   let got = jni.invoke(e, 0, self.ref, c.id_get_video_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(VideoSize { ref: got });
+  Ok(VideoSize { ref: got })
 }
 
 // androidx.media3.common.Player.isPlaying()Z
@@ -738,7 +738,7 @@ pub function (c: PlayerClass) is_playing(e: jni.Env, self: Player): Result[bool,
   let got = jni.invoke(e, 1, self.ref, c.id_is_playing, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // androidx.media3.common.Player.pause()V
@@ -747,7 +747,7 @@ pub function (c: PlayerClass) pause(e: jni.Env, self: Player): Result[(), jni.Ja
   jni.invoke(e, 9, self.ref, c.id_pause, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.play()V
@@ -756,7 +756,7 @@ pub function (c: PlayerClass) play(e: jni.Env, self: Player): Result[(), jni.Jav
   jni.invoke(e, 9, self.ref, c.id_play, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.prepare()V
@@ -765,7 +765,7 @@ pub function (c: PlayerClass) prepare(e: jni.Env, self: Player): Result[(), jni.
   jni.invoke(e, 9, self.ref, c.id_prepare, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.release()V
@@ -774,7 +774,7 @@ pub function (c: PlayerClass) release_(e: jni.Env, self: Player): Result[(), jni
   jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.removeMediaItems(II)V
@@ -785,7 +785,7 @@ pub function (c: PlayerClass) remove_media_items(e: jni.Env, self: Player, a0: i
   jni.invoke(e, 9, self.ref, c.id_remove_media_items, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.seekTo(J)V
@@ -795,7 +795,7 @@ pub function (c: PlayerClass) seek_to(e: jni.Env, self: Player, a0: i64): Result
   jni.invoke(e, 9, self.ref, c.id_seek_to, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.setMediaItem(Landroidx/media3/common/MediaItem;J)V
@@ -806,7 +806,7 @@ pub function (c: PlayerClass) set_media_item(e: jni.Env, self: Player, a0: Media
   jni.invoke(e, 9, self.ref, c.id_set_media_item, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.setPlaybackSpeed(F)V
@@ -816,7 +816,7 @@ pub function (c: PlayerClass) set_playback_speed(e: jni.Env, self: Player, a0: f
   jni.invoke(e, 9, self.ref, c.id_set_playback_speed, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.setTrackSelectionParameters(Landroidx/media3/common/TrackSelectionParameters;)V
@@ -826,7 +826,7 @@ pub function (c: PlayerClass) set_track_selection_parameters(e: jni.Env, self: P
   jni.invoke(e, 9, self.ref, c.id_set_track_selection_parameters, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.setVideoSurface(Landroid/view/Surface;)V
@@ -836,7 +836,7 @@ pub function (c: PlayerClass) set_video_surface(e: jni.Env, self: Player, a0: Su
   jni.invoke(e, 9, self.ref, c.id_set_video_surface, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // androidx.media3.common.Player.stop()V
@@ -845,22 +845,22 @@ pub function (c: PlayerClass) stop(e: jni.Env, self: Player): Result[(), jni.Jav
   jni.invoke(e, 9, self.ref, c.id_stop, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A androidx.media3.common.Player.Listener.
 pub struct Player_Listener { ref: usize }
 
 pub function (x: Player_Listener) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Player_Listener) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Player_Listener) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.Player.Listener and the IDs of its members.
@@ -870,7 +870,7 @@ pub struct Player_ListenerClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function player_listener_class(e: jni.Env): Result[Player_ListenerClass, jni.JavaError] {
   let held = jni.global_class(e, "androidx/media3/common/Player$Listener")?;
-  return Ok(Player_ListenerClass { class: held });
+  Ok(Player_ListenerClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -882,15 +882,15 @@ pub function (c: Player_ListenerClass) release(e: jni.Env): () {
 pub struct Player_Events { ref: usize }
 
 pub function (x: Player_Events) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Player_Events) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Player_Events) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.Player.Events and the IDs of its members.
@@ -903,7 +903,7 @@ pub function player_events_class(e: jni.Env): Result[Player_EventsClass, jni.Jav
   let class = held.borrow();
   let id_contains = jni.get_method_id(e, class, "contains", "(I)Z");
   jni.check_lookup(e, held)?;
-  return Ok(Player_EventsClass { class: held, id_contains: id_contains });
+  Ok(Player_EventsClass { class: held, id_contains: id_contains })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -918,22 +918,22 @@ pub function (c: Player_EventsClass) contains(e: jni.Env, self: Player_Events, a
   let got = jni.invoke(e, 1, self.ref, c.id_contains, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A androidx.media3.common.MediaItem.
 pub struct MediaItem { ref: usize }
 
 pub function (x: MediaItem) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: MediaItem) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: MediaItem) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.MediaItem and the IDs of its members.
@@ -946,7 +946,7 @@ pub function media_item_class(e: jni.Env): Result[MediaItemClass, jni.JavaError]
   let class = held.borrow();
   let id_from_uri = jni.get_static_method_id(e, class, "fromUri", "(Ljava/lang/String;)Landroidx/media3/common/MediaItem;");
   jni.check_lookup(e, held)?;
-  return Ok(MediaItemClass { class: held, id_from_uri: id_from_uri });
+  Ok(MediaItemClass { class: held, id_from_uri: id_from_uri })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -963,22 +963,22 @@ pub function (c: MediaItemClass) from_uri(e: jni.Env, a0: string): Result[MediaI
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(MediaItem { ref: got });
+  Ok(MediaItem { ref: got })
 }
 
 // A androidx.media3.common.Tracks.
 pub struct Tracks { ref: usize }
 
 pub function (x: Tracks) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Tracks) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Tracks) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.Tracks and the IDs of its members.
@@ -991,7 +991,7 @@ pub function tracks_class(e: jni.Env): Result[TracksClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_groups = jni.get_method_id(e, class, "getGroups", "()Lcom/google/common/collect/ImmutableList;");
   jni.check_lookup(e, held)?;
-  return Ok(TracksClass { class: held, id_get_groups: id_get_groups });
+  Ok(TracksClass { class: held, id_get_groups: id_get_groups })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1005,22 +1005,22 @@ pub function (c: TracksClass) get_groups(e: jni.Env, self: Tracks): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_get_groups, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A androidx.media3.common.Tracks.Group.
 pub struct Tracks_Group { ref: usize }
 
 pub function (x: Tracks_Group) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Tracks_Group) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Tracks_Group) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.Tracks.Group and the IDs of its members.
@@ -1039,7 +1039,7 @@ pub function tracks_group_class(e: jni.Env): Result[Tracks_GroupClass, jni.JavaE
   jni.check_lookup(e, held)?;
   let id_is_supported = jni.get_method_id(e, class, "isSupported", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(Tracks_GroupClass { class: held, id_get_media_track_group: id_get_media_track_group, id_get_type: id_get_type, id_is_selected: id_is_selected, id_is_supported: id_is_supported });
+  Ok(Tracks_GroupClass { class: held, id_get_media_track_group: id_get_media_track_group, id_get_type: id_get_type, id_is_selected: id_is_selected, id_is_supported: id_is_supported })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1053,7 +1053,7 @@ pub function (c: Tracks_GroupClass) get_media_track_group(e: jni.Env, self: Trac
   let got = jni.invoke(e, 0, self.ref, c.id_get_media_track_group, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackGroup { ref: got });
+  Ok(TrackGroup { ref: got })
 }
 
 // androidx.media3.common.Tracks.Group.getType()I
@@ -1062,7 +1062,7 @@ pub function (c: Tracks_GroupClass) get_type(e: jni.Env, self: Tracks_Group): Re
   let got = jni.invoke(e, 5, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // androidx.media3.common.Tracks.Group.isSelected()Z
@@ -1071,7 +1071,7 @@ pub function (c: Tracks_GroupClass) is_selected(e: jni.Env, self: Tracks_Group):
   let got = jni.invoke(e, 1, self.ref, c.id_is_selected, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // androidx.media3.common.Tracks.Group.isSupported()Z
@@ -1080,22 +1080,22 @@ pub function (c: Tracks_GroupClass) is_supported(e: jni.Env, self: Tracks_Group)
   let got = jni.invoke(e, 1, self.ref, c.id_is_supported, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A androidx.media3.common.TrackGroup.
 pub struct TrackGroup { ref: usize }
 
 pub function (x: TrackGroup) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TrackGroup) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TrackGroup) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.TrackGroup and the IDs of its members.
@@ -1105,7 +1105,7 @@ pub struct TrackGroupClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function track_group_class(e: jni.Env): Result[TrackGroupClass, jni.JavaError] {
   let held = jni.global_class(e, "androidx/media3/common/TrackGroup")?;
-  return Ok(TrackGroupClass { class: held });
+  Ok(TrackGroupClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1117,15 +1117,15 @@ pub function (c: TrackGroupClass) release(e: jni.Env): () {
 pub struct TrackSelectionParameters { ref: usize }
 
 pub function (x: TrackSelectionParameters) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TrackSelectionParameters) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TrackSelectionParameters) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.TrackSelectionParameters and the IDs of its members.
@@ -1138,7 +1138,7 @@ pub function track_selection_parameters_class(e: jni.Env): Result[TrackSelection
   let class = held.borrow();
   let id_build_upon = jni.get_method_id(e, class, "buildUpon", "()Landroidx/media3/common/TrackSelectionParameters$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(TrackSelectionParametersClass { class: held, id_build_upon: id_build_upon });
+  Ok(TrackSelectionParametersClass { class: held, id_build_upon: id_build_upon })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1152,22 +1152,22 @@ pub function (c: TrackSelectionParametersClass) build_upon(e: jni.Env, self: Tra
   let got = jni.invoke(e, 0, self.ref, c.id_build_upon, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionParameters_Builder { ref: got });
+  Ok(TrackSelectionParameters_Builder { ref: got })
 }
 
 // A androidx.media3.common.TrackSelectionParameters.Builder.
 pub struct TrackSelectionParameters_Builder { ref: usize }
 
 pub function (x: TrackSelectionParameters_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TrackSelectionParameters_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TrackSelectionParameters_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.TrackSelectionParameters.Builder and the IDs of its members.
@@ -1184,7 +1184,7 @@ pub function track_selection_parameters_builder_class(e: jni.Env): Result[TrackS
   jni.check_lookup(e, held)?;
   let id_set_track_type_disabled = jni.get_method_id(e, class, "setTrackTypeDisabled", "(IZ)Landroidx/media3/common/TrackSelectionParameters$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(TrackSelectionParameters_BuilderClass { class: held, id_build: id_build, id_set_override_for_type: id_set_override_for_type, id_set_track_type_disabled: id_set_track_type_disabled });
+  Ok(TrackSelectionParameters_BuilderClass { class: held, id_build: id_build, id_set_override_for_type: id_set_override_for_type, id_set_track_type_disabled: id_set_track_type_disabled })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1198,7 +1198,7 @@ pub function (c: TrackSelectionParameters_BuilderClass) build(e: jni.Env, self: 
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionParameters { ref: got });
+  Ok(TrackSelectionParameters { ref: got })
 }
 
 // androidx.media3.common.TrackSelectionParameters.Builder.setOverrideForType(Landroidx/media3/common/TrackSelectionOverride;)Landroidx/media3/common/TrackSelectionParameters$Builder;
@@ -1208,7 +1208,7 @@ pub function (c: TrackSelectionParameters_BuilderClass) set_override_for_type(e:
   let got = jni.invoke(e, 0, self.ref, c.id_set_override_for_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionParameters_Builder { ref: got });
+  Ok(TrackSelectionParameters_Builder { ref: got })
 }
 
 // androidx.media3.common.TrackSelectionParameters.Builder.setTrackTypeDisabled(IZ)Landroidx/media3/common/TrackSelectionParameters$Builder;
@@ -1219,22 +1219,22 @@ pub function (c: TrackSelectionParameters_BuilderClass) set_track_type_disabled(
   let got = jni.invoke(e, 0, self.ref, c.id_set_track_type_disabled, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionParameters_Builder { ref: got });
+  Ok(TrackSelectionParameters_Builder { ref: got })
 }
 
 // A androidx.media3.common.TrackSelectionOverride.
 pub struct TrackSelectionOverride { ref: usize }
 
 pub function (x: TrackSelectionOverride) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TrackSelectionOverride) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TrackSelectionOverride) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.TrackSelectionOverride and the IDs of its members.
@@ -1247,7 +1247,7 @@ pub function track_selection_override_class(e: jni.Env): Result[TrackSelectionOv
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroidx/media3/common/TrackGroup;I)V");
   jni.check_lookup(e, held)?;
-  return Ok(TrackSelectionOverrideClass { class: held, id_new: id_new });
+  Ok(TrackSelectionOverrideClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1263,22 +1263,22 @@ pub function (c: TrackSelectionOverrideClass) new(e: jni.Env, a0: TrackGroup, a1
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(TrackSelectionOverride { ref: got });
+  Ok(TrackSelectionOverride { ref: got })
 }
 
 // A androidx.media3.common.VideoSize.
 pub struct VideoSize { ref: usize }
 
 pub function (x: VideoSize) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: VideoSize) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: VideoSize) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.VideoSize and the IDs of its members.
@@ -1293,7 +1293,7 @@ pub function video_size_class(e: jni.Env): Result[VideoSizeClass, jni.JavaError]
   jni.check_lookup(e, held)?;
   let id_width = jni.get_field_id(e, class, "width", "I");
   jni.check_lookup(e, held)?;
-  return Ok(VideoSizeClass { class: held, id_height: id_height, id_width: id_width });
+  Ok(VideoSizeClass { class: held, id_height: id_height, id_width: id_width })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1305,29 +1305,29 @@ pub function (c: VideoSizeClass) release(e: jni.Env): () {
 pub function (c: VideoSizeClass) height(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_height);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // androidx.media3.common.VideoSize.width
 pub function (c: VideoSizeClass) width(e: jni.Env, self: VideoSize): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_width);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A androidx.media3.common.PlaybackException.
 pub struct PlaybackException { ref: usize }
 
 pub function (x: PlaybackException) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: PlaybackException) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: PlaybackException) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.PlaybackException and the IDs of its members.
@@ -1340,7 +1340,7 @@ pub function playback_exception_class(e: jni.Env): Result[PlaybackExceptionClass
   let class = held.borrow();
   let id_error_code = jni.get_field_id(e, class, "errorCode", "I");
   jni.check_lookup(e, held)?;
-  return Ok(PlaybackExceptionClass { class: held, id_error_code: id_error_code });
+  Ok(PlaybackExceptionClass { class: held, id_error_code: id_error_code })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1352,22 +1352,22 @@ pub function (c: PlaybackExceptionClass) release(e: jni.Env): () {
 pub function (c: PlaybackExceptionClass) error_code(e: jni.Env, self: PlaybackException): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_error_code);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A androidx.media3.exoplayer.audio.AudioCapabilities.
 pub struct AudioCapabilities { ref: usize }
 
 pub function (x: AudioCapabilities) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: AudioCapabilities) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: AudioCapabilities) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.exoplayer.audio.AudioCapabilities and the IDs of its members.
@@ -1382,7 +1382,7 @@ pub function audio_capabilities_class(e: jni.Env): Result[AudioCapabilitiesClass
   jni.check_lookup(e, held)?;
   let id_supports_encoding = jni.get_method_id(e, class, "supportsEncoding", "(I)Z");
   jni.check_lookup(e, held)?;
-  return Ok(AudioCapabilitiesClass { class: held, id_get_capabilities: id_get_capabilities, id_supports_encoding: id_supports_encoding });
+  Ok(AudioCapabilitiesClass { class: held, id_get_capabilities: id_get_capabilities, id_supports_encoding: id_supports_encoding })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1397,7 +1397,7 @@ pub function (c: AudioCapabilitiesClass) get_capabilities(e: jni.Env, a0: Contex
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_capabilities, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(AudioCapabilities { ref: got });
+  Ok(AudioCapabilities { ref: got })
 }
 
 // androidx.media3.exoplayer.audio.AudioCapabilities.supportsEncoding(I)Z
@@ -1407,22 +1407,22 @@ pub function (c: AudioCapabilitiesClass) supports_encoding(e: jni.Env, self: Aud
   let got = jni.invoke(e, 1, self.ref, c.id_supports_encoding, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A androidx.media3.common.text.CueGroup.
 pub struct CueGroup { ref: usize }
 
 pub function (x: CueGroup) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: CueGroup) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: CueGroup) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.text.CueGroup and the IDs of its members.
@@ -1435,7 +1435,7 @@ pub function cue_group_class(e: jni.Env): Result[CueGroupClass, jni.JavaError] {
   let class = held.borrow();
   let id_cues = jni.get_field_id(e, class, "cues", "Lcom/google/common/collect/ImmutableList;");
   jni.check_lookup(e, held)?;
-  return Ok(CueGroupClass { class: held, id_cues: id_cues });
+  Ok(CueGroupClass { class: held, id_cues: id_cues })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1447,22 +1447,22 @@ pub function (c: CueGroupClass) release(e: jni.Env): () {
 pub function (c: CueGroupClass) cues(e: jni.Env, self: CueGroup): Result[jni.Object, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_cues);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A androidx.media3.common.text.Cue.
 pub struct Cue { ref: usize }
 
 pub function (x: Cue) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Cue) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Cue) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class androidx.media3.common.text.Cue and the IDs of its members.
@@ -1483,7 +1483,7 @@ pub function cue_class(e: jni.Env): Result[CueClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_size = jni.get_field_id(e, class, "size", "F");
   jni.check_lookup(e, held)?;
-  return Ok(CueClass { class: held, id_bitmap: id_bitmap, id_bitmap_height: id_bitmap_height, id_line: id_line, id_position: id_position, id_size: id_size });
+  Ok(CueClass { class: held, id_bitmap: id_bitmap, id_bitmap_height: id_bitmap_height, id_line: id_line, id_position: id_position, id_size: id_size })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1495,50 +1495,50 @@ pub function (c: CueClass) release(e: jni.Env): () {
 pub function (c: CueClass) bitmap(e: jni.Env, self: Cue): Result[Bitmap, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_bitmap);
   jni.check(e)?;
-  return Ok(Bitmap { ref: got });
+  Ok(Bitmap { ref: got })
 }
 
 // androidx.media3.common.text.Cue.bitmapHeight
 pub function (c: CueClass) bitmap_height(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
   let got = jni.get_float_field(e, self.ref, c.id_bitmap_height);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // androidx.media3.common.text.Cue.line
 pub function (c: CueClass) line(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
   let got = jni.get_float_field(e, self.ref, c.id_line);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // androidx.media3.common.text.Cue.position
 pub function (c: CueClass) position(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
   let got = jni.get_float_field(e, self.ref, c.id_position);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // androidx.media3.common.text.Cue.size
 pub function (c: CueClass) size(e: jni.Env, self: Cue): Result[f32, jni.JavaError] {
   let got = jni.get_float_field(e, self.ref, c.id_size);
   jni.check(e)?;
-  return Ok(got);
+  Ok(got)
 }
 
 // A android.graphics.Bitmap.
 pub struct Bitmap { ref: usize }
 
 pub function (x: Bitmap) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Bitmap) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Bitmap) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.graphics.Bitmap and the IDs of its members.
@@ -1555,7 +1555,7 @@ pub function bitmap_class(e: jni.Env): Result[BitmapClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_width = jni.get_method_id(e, class, "getWidth", "()I");
   jni.check_lookup(e, held)?;
-  return Ok(BitmapClass { class: held, id_get_height: id_get_height, id_get_pixels: id_get_pixels, id_get_width: id_get_width });
+  Ok(BitmapClass { class: held, id_get_height: id_get_height, id_get_pixels: id_get_pixels, id_get_width: id_get_width })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1569,7 +1569,7 @@ pub function (c: BitmapClass) get_height(e: jni.Env, self: Bitmap): Result[i32, 
   let got = jni.invoke(e, 5, self.ref, c.id_get_height, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.graphics.Bitmap.getPixels([IIIIIII)V
@@ -1585,7 +1585,7 @@ pub function (c: BitmapClass) get_pixels(e: jni.Env, self: Bitmap, a0: jni.Objec
   jni.invoke(e, 9, self.ref, c.id_get_pixels, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.graphics.Bitmap.getWidth()I
@@ -1594,7 +1594,7 @@ pub function (c: BitmapClass) get_width(e: jni.Env, self: Bitmap): Result[i32, j
   let got = jni.invoke(e, 5, self.ref, c.id_get_width, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // The struct of IDs of each class of this module.
@@ -1607,7 +1607,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -1667,7 +1667,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let cue = deleted_on_error(e, cue_class(e), made)?;
   made = made.append(cue.class);
   let bitmap = deleted_on_error(e, bitmap_class(e), made)?;
-  return Ok(Classes { surface: surface, surface_texture: surface_texture, context: context, list: list, atomic_long_array: atomic_long_array, atomic_reference: atomic_reference, audio_attributes: audio_attributes, audio_attributes_builder: audio_attributes_builder, exo_player: exo_player, exo_player_builder: exo_player_builder, player: player, player_listener: player_listener, player_events: player_events, media_item: media_item, tracks: tracks, tracks_group: tracks_group, track_group: track_group, track_selection_parameters: track_selection_parameters, track_selection_parameters_builder: track_selection_parameters_builder, track_selection_override: track_selection_override, video_size: video_size, playback_exception: playback_exception, audio_capabilities: audio_capabilities, cue_group: cue_group, cue: cue, bitmap: bitmap });
+  Ok(Classes { surface: surface, surface_texture: surface_texture, context: context, list: list, atomic_long_array: atomic_long_array, atomic_reference: atomic_reference, audio_attributes: audio_attributes, audio_attributes_builder: audio_attributes_builder, exo_player: exo_player, exo_player_builder: exo_player_builder, player: player, player_listener: player_listener, player_events: player_events, media_item: media_item, tracks: tracks, tracks_group: tracks_group, track_group: track_group, track_selection_parameters: track_selection_parameters, track_selection_parameters_builder: track_selection_parameters_builder, track_selection_override: track_selection_override, video_size: video_size, playback_exception: playback_exception, audio_capabilities: audio_capabilities, cue_group: cue_group, cue: cue, bitmap: bitmap })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

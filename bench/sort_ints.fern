@@ -15,5 +15,5 @@ function main(): i32 {
     let sorted = cmp.sort(xs);
     total = total + sorted[0] as i64 + sorted[sorted.len() - 1] as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

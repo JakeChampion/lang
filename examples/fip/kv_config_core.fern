@@ -15,8 +15,8 @@ pub struct Db {
 }
 
 pub fip function valid_config(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32): bool {
-  return capacity >= 1 && capacity <= 4096 && key_bytes >= 1 && key_bytes <= 64
-    && value_bytes >= 8 && value_bytes <= 256 && batch >= 1 && batch <= 1024;
+  capacity >= 1 && capacity <= 4096 && key_bytes >= 1 && key_bytes <= 64
+    && value_bytes >= 8 && value_bytes <= 256 && batch >= 1 && batch <= 1024
 }
 
 function zeros(n: i32): u8[] {
@@ -24,7 +24,7 @@ function zeros(n: i32): u8[] {
   for i in 0..n {
     xs = xs.with(i, 0 as u8);
   }
-  return xs;
+  xs
 }
 
 pub function new_db(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32): Option[Db] {
@@ -41,20 +41,20 @@ pub function new_db(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32)
     used = used.append(0);
     hashes = hashes.append(0i64);
   }
-  return Some(Db {
+  Some(Db {
     capacity: capacity, key_bytes: key_bytes, value_bytes: value_bytes,
     batch: batch, slots: slots, live: 0, out_count: 0, refused: false,
     used: used, hashes: hashes, keys: zeros(slots * key_bytes),
     values: zeros(slots * value_bytes), output: zeros(batch * (1 + value_bytes)),
-  });
+  })
 }
 
 pub fip function request_size(db: Db): i32 {
-  return 1 + db.key_bytes + db.value_bytes;
+  1 + db.key_bytes + db.value_bytes
 }
 
 pub fip function fits(db: Db, input: u8[], offset: i32, count: i32): bool {
-  return fits_widths(db.key_bytes, db.value_bytes, db.batch, input, offset, count);
+  fits_widths(db.key_bytes, db.value_bytes, db.batch, input, offset, count)
 }
 
 pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input: u8[], offset: i32, count: i32): bool {
@@ -73,7 +73,7 @@ pub fip function fits_widths(key_bytes: i32, value_bytes: i32, batch: i32, input
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub fip function hash(input: u8[], at: i32, count: i32): i64 {
@@ -83,11 +83,11 @@ pub fip function hash(input: u8[], at: i32, count: i32): i64 {
     h = (h ^ input[at + i] as i64) * 1099511628211i64;
     i += 1;
   }
-  return h;
+  h
 }
 
 fip function home(db: Db, h: i64): i32 {
-  return ((h ^ h >> 29i64) & (db.slots - 1) as i64) as i32;
+  ((h ^ h >> 29i64) & (db.slots - 1) as i64) as i32
 }
 
 fip function equal_key(db: Db, slot: i32, input: u8[], at: i32): bool {
@@ -98,7 +98,7 @@ fip function equal_key(db: Db, slot: i32, input: u8[], at: i32): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub fip function find(db: Db, input: u8[], at: i32): i32 {
@@ -115,7 +115,7 @@ pub fip function find(db: Db, input: u8[], at: i32): i32 {
     slot = slot + 1 & db.slots - 1;
     probes += 1;
   }
-  return -1;
+  -1
 }
 
 fip function free_slot(db: Db, h: i64): i32 {
@@ -128,7 +128,7 @@ fip function free_slot(db: Db, h: i64): i32 {
     slot = slot + 1 & db.slots - 1;
     probes += 1;
   }
-  return -1;
+  -1
 }
 
 fip function move_entry(own db: Db, from: i32, to: i32): Db {
@@ -145,7 +145,7 @@ fip function move_entry(own db: Db, from: i32, to: i32): Db {
     i += 1;
   }
   let h = db.hashes[from];
-  return Db { ...db, hashes: db.hashes.with(to, h) };
+  Db { ...db, hashes: db.hashes.with(to, h) }
 }
 
 fip function remove_at(own db: Db, slot: i32): Db {
@@ -162,12 +162,12 @@ fip function remove_at(own db: Db, slot: i32): Db {
     next = next + 1 & mask;
     steps += 1;
   }
-  return Db { ...db, used: db.used.with(hole, 0), live: db.live - 1 };
+  Db { ...db, used: db.used.with(hole, 0), live: db.live - 1 }
 }
 
 fip function emit(own db: Db, byte: u8): Db {
   let at = db.out_count;
-  return Db { ...db, output: db.output.with(at, byte), out_count: at + 1 };
+  Db { ...db, output: db.output.with(at, byte), out_count: at + 1 }
 }
 
 fip function emit_value(own db: Db, slot: i32): Db {
@@ -178,7 +178,7 @@ fip function emit_value(own db: Db, slot: i32): Db {
     db = emit(db, byte);
     i += 1;
   }
-  return db;
+  db
 }
 
 fip function increment(own db: Db, slot: i32, input: u8[], at: i32): Db {
@@ -191,7 +191,7 @@ fip function increment(own db: Db, slot: i32, input: u8[], at: i32): Db {
     carry = sum >> 8;
     i += 1;
   }
-  return db;
+  db
 }
 
 fip function put(own db: Db, input: u8[], at: i32, existing: i32): Db {
@@ -218,7 +218,7 @@ fip function put(own db: Db, input: u8[], at: i32, existing: i32): Db {
     db = Db { ...db, values: db.values.with(slot * db.value_bytes + i, input[at + 1 + db.key_bytes + i]) };
     i += 1;
   }
-  return emit(db, 1 as u8);
+  emit(db, 1 as u8)
 }
 
 fip function apply(own db: Db, input: u8[], at: i32): Db {
@@ -238,7 +238,7 @@ fip function apply(own db: Db, input: u8[], at: i32): Db {
     let value_at = at + 1 + db.key_bytes;
     db = increment(db, slot, input, value_at);
   }
-  return emit_value(db, slot);
+  emit_value(db, slot)
 }
 
 pub fip function process(own db: Db, input: u8[], offset: i32, count: i32): Db {
@@ -252,5 +252,5 @@ pub fip function process(own db: Db, input: u8[], offset: i32, count: i32): Db {
     db = apply(db, input, offset + i * stride);
     i += 1;
   }
-  return db;
+  db
 }

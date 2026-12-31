@@ -56,11 +56,11 @@ function references(): test.TestOutcome {
     at += 19;
     step += 1;
   }
-  return test.assert_eq(step, 54);
+  test.assert_eq(step, 54)
 }
 
 function main(): i32 {
   let runner = test.new("SILK loss and recovery reference");
   runner = runner.it("startup, loss bursts, comfort noise, and received recovery", references);
-  return runner.finish();
+  runner.finish()
 }

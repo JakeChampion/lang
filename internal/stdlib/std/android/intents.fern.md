@@ -105,7 +105,7 @@ function begin(e: jni.Env): bool {
     jni.delete_local_ref(e, pending);
     return false;
   }
-  return jni.push_local_frame(e, 16);
+  jni.push_local_frame(e, 16)
 }
 
 function end(e: jni.Env): () {
@@ -136,10 +136,10 @@ pub function arrived(e: jni.Env, activity: usize, intent: usize): () {
 // The event `e` of the loop tells that `arrived` gave an activity a new
 // intent.
 pub function event(e: android.Event): bool {
-  return match e {
+  match e {
     android.Posted(kind, _) => kind == ARRIVED,
     _ => false,
-  };
+  }
 }
 
 // The intent of the activity in front of the loop: the intent that started
@@ -168,7 +168,7 @@ pub function current(ctx: usize): Option[Intent] {
   if held.is_null() {
     return None;
   }
-  return Some(Intent { held: held });
+  Some(Intent { held: held })
 }
 
 // The extra with which `take` marks an intent that it gave.
@@ -190,7 +190,7 @@ function mark(ctx: usize, i: Intent): bool {
   if c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true) {
     return false;
   }
-  return c.put_extra_string_boolean(e, x, TAKEN, true).is_ok();
+  c.put_extra_string_boolean(e, x, TAKEN, true).is_ok()
 }
 
 // The intent of the activity in front of the loop, one time: the next call
@@ -201,7 +201,7 @@ pub function take(ctx: usize): Option[Intent] {
     return Some(i);
   }
   release(ctx, i);
-  return None;
+  None
 }
 
 // Takes the intent of the activity in front, and gives its action. It is
@@ -212,7 +212,7 @@ pub function take_action(ctx: usize): string {
   };
   let name = action(ctx, i);
   release(ctx, i);
-  return name;
+  name
 }
 
 // The text of the extra `name` of the intent of the activity in front, or ""
@@ -223,7 +223,7 @@ pub function current_extra(ctx: usize, name: string): string {
   };
   let value = extra(ctx, i, name);
   release(ctx, i);
-  return value;
+  value
 }
 
 // The string that `read` gets from the intent `i`, or "" when the intent
@@ -238,40 +238,40 @@ function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bi
     return "";
   };
   defer c.release(e);
-  return match read(e, c, bindings.Intent { ref: i.held.ref }) {
+  match read(e, c, bindings.Intent { ref: i.held.ref }) {
     Ok(text) => text,
     Err(_) => "",
-  };
+  }
 }
 
 // The action of the intent `i`, such as "android.intent.action.VIEW", or
 // "" when it has none.
 pub function action(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_action(e, x));
+  text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_action(e, x))
 }
 
 // The data of the intent `i` as the text of a URI, such as
 // "https://example.com/a" or "content://media/1", or "" when it has none.
 pub function data(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_data_string(e, x));
+  text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_data_string(e, x))
 }
 
 // The MIME type that the sender gave the intent `i`, or "" when it gave
 // none. An intent with data of the content scheme can have no type here.
 pub function mime(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x));
+  text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x))
 }
 
 // The text of the extra `name` of the intent `i`, such as
 // "android.intent.extra.TEXT", or "" when it has no text with that name.
 pub function extra(ctx: usize, i: Intent, name: string): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => chars_text(e, c, x, name));
+  text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => chars_text(e, c, x, name))
 }
 
 // A sender can give a text with styles, which is not a string of Java. Its
 // `toString` is the text with no styles.
 function chars_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
-  return shown_text(e, c.get_char_sequence_extra(e, x, name)?.ref);
+  shown_text(e, c.get_char_sequence_extra(e, x, name)?.ref)
 }
 
 // The `toString` of the object `got`, or "" for null.
@@ -281,18 +281,18 @@ function shown_text(e: jni.Env, got: usize): Result[string, jni.JavaError] {
   }
   let text = jni.call_object(e, got, "toString", "()Ljava/lang/String;", []);
   jni.check(e)?;
-  return Ok(jni.string_of(e, text.ref));
+  Ok(jni.string_of(e, text.ref))
 }
 
 // The URI extra `name` of the intent `i` as text, such as the
 // "android.intent.extra.STREAM" of a file that another app shares, or ""
 // when it has no such extra.
 pub function extra_uri(ctx: usize, i: Intent, name: string): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => uri_text(e, c, x, name));
+  text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => uri_text(e, c, x, name))
 }
 
 function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
-  return shown_text(e, c.get_parcelable_extra(e, x, name)?.ref);
+  shown_text(e, c.get_parcelable_extra(e, x, name)?.ref)
 }
 
 // The whole-number extra `name` of the intent `i`, or `otherwise` when it
@@ -307,10 +307,10 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
     return otherwise;
   };
   defer c.release(e);
-  return match c.get_int_extra(e, bindings.Intent { ref: i.held.ref }, name, otherwise) {
+  match c.get_int_extra(e, bindings.Intent { ref: i.held.ref }, name, otherwise) {
     Ok(n) => n,
     Err(_) => otherwise,
-  };
+  }
 }
 
 // Deletes the reference of the intent `i`. Do not use `i` after this call.
@@ -331,10 +331,10 @@ pub function open(ctx: usize, uri: string): Option[i32] {
     return None;
   };
   defer c.release(e);
-  return match descriptor(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri) {
+  match descriptor(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri) {
     Ok(fd) => if fd < 0 { None } else { Some(fd) },
     Err(_) => None,
-  };
+  }
 }
 
 function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[i32, jni.JavaError] {
@@ -347,7 +347,7 @@ function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri:
   if file.is_null() {
     return Ok(-1);
   }
-  return c.parcel_file_descriptor.detach_fd(e, file);
+  c.parcel_file_descriptor.detach_fd(e, file)
 }
 
 // The name and the MIME type of the content of the URI `uri`, such as
@@ -364,15 +364,15 @@ pub function named(ctx: usize, uri: string): (string, string) {
   };
   defer c.release(e);
   let app = bindings.Context { ref: android.activity_object(ctx) };
-  return (text_or_none(e, display_name(e, c, app, uri)), text_or_none(e, content_type(e, c, app, uri)));
+  (text_or_none(e, display_name(e, c, app, uri)), text_or_none(e, content_type(e, c, app, uri)))
 }
 
 // The text of `got`, or "" for an error. No exception stays.
 function text_or_none(e: jni.Env, got: Result[string, jni.JavaError]): string {
-  return match got {
+  match got {
     Ok(text) => text,
     Err(_) => "",
-  };
+  }
 }
 
 function content_type(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[string, jni.JavaError] {
@@ -381,7 +381,7 @@ function content_type(e: jni.Env, c: bindings.Classes, app: bindings.Context, ur
   if resolver.is_null() || parsed.is_null() {
     return Ok("");
   }
-  return c.content_resolver.get_type(e, resolver, parsed);
+  c.content_resolver.get_type(e, resolver, parsed)
 }
 
 // The column of `OpenableColumns` with the name of a file.
@@ -400,7 +400,7 @@ function display_name(e: jni.Env, c: bindings.Classes, app: bindings.Context, ur
   }
   let name = first_name(e, c.cursor, rows);
   let closed = c.cursor.close(e, rows);
-  return name;
+  name
 }
 
 function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor): Result[string, jni.JavaError] {
@@ -411,7 +411,7 @@ function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor):
   if column < 0 {
     return Ok("");
   }
-  return c.get_string(e, rows, column);
+  c.get_string(e, rows, column)
 }
 
 // Asks Android to show the link `uri`, such as "https://example.com/a", in
@@ -427,7 +427,7 @@ pub function browse(ctx: usize, uri: string): bool {
     return false;
   };
   defer c.release(e);
-  return sent(e, c, bindings.Activity { ref: android.activity_object(ctx) }, uri).unwrap_or(false);
+  sent(e, c, bindings.Activity { ref: android.activity_object(ctx) }, uri).unwrap_or(false)
 }
 
 function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[bool, jni.JavaError] {
@@ -438,7 +438,7 @@ function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri:
   let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
   let browsable = c.intent.add_category(e, intent, "android.intent.category.BROWSABLE")?;
   c.activity.start_activity(e, activity, intent)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // A value with a name that an intent carries to the activity that it
@@ -460,7 +460,7 @@ pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bo
     return false;
   };
   defer c.release(e);
-  return asked(e, c, bindings.Activity { ref: android.activity_object(ctx) }, action, uri, extras).unwrap_or(false);
+  asked(e, c, bindings.Activity { ref: android.activity_object(ctx) }, action, uri, extras).unwrap_or(false)
 }
 
 function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[bool, jni.JavaError] {
@@ -481,7 +481,7 @@ function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, act
     };
   }
   c.activity.start_activity(e, activity, intent)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // Asks Android to show the sheet for the share of the text `text`, so the
@@ -497,7 +497,7 @@ pub function share(ctx: usize, text: string): bool {
     return false;
   };
   defer c.release(e);
-  return offered(e, c, bindings.Activity { ref: android.activity_object(ctx) }, text).unwrap_or(false);
+  offered(e, c, bindings.Activity { ref: android.activity_object(ctx) }, text).unwrap_or(false)
 }
 
 function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, text: string): Result[bool, jni.JavaError] {
@@ -510,6 +510,6 @@ function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, t
     return Ok(false);
   }
   c.activity.start_activity(e, activity, sheet)?;
-  return Ok(true);
+  Ok(true)
 }
 ```

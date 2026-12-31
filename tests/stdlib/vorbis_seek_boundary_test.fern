@@ -10,7 +10,7 @@ import "vorbis_file_smoke_vectors";
 import "vorbis_seek_vectors";
 
 function fixture(): Result[u8[], string] {
-  return ref.unpack(vorbis_file_smoke_vectors.vector().encoded);
+  ref.unpack(vorbis_file_smoke_vectors.vector().encoded)
 }
 
 function prefixes(): test.TestOutcome {
@@ -22,7 +22,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("index accepted an incomplete container");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -58,7 +58,7 @@ function budgets(): test.TestOutcome {
       return test.fail("shared packet budget across links");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function positions(): test.TestOutcome {
@@ -96,7 +96,7 @@ function positions(): test.TestOutcome {
   if let Err(pcm.Header) = seek.cursor(index).step(encoded[:encoded.len() - 1]) {} else {
     return test.fail("different encoded view length");
   }
-  return test.pass();
+  test.pass()
 }
 
 function work(): test.TestOutcome {
@@ -127,7 +127,7 @@ function work(): test.TestOutcome {
   if let seek.Samples(audio) = three {
     return test.assert_true(audio.position == 64i64 && audio.frames == 31);
   }
-  return test.fail("output after one overlap primer");
+  test.fail("output after one overlap primer")
 }
 
 function first_audio(encoded: [u8]): Result[vorbisfile.Indexed, pcm.AudioError] {
@@ -166,7 +166,7 @@ function broken_floor(encoded: [u8], at: i32, page: i32): u8[] {
   for i in 0..4 {
     changed = changed.with(page + 22 + i, (crc >> (8 * i) as u32) as u8);
   }
-  return changed;
+  changed
 }
 
 function payloads(): test.TestOutcome {
@@ -183,7 +183,7 @@ function payloads(): test.TestOutcome {
   if let Err(pcm.Header) = seek.cursor(index).next(damaged) {} else {
     return test.fail("read must validate the floor book selector");
   }
-  return test.pass();
+  test.pass()
 }
 
 function mode_headers(): test.TestOutcome {
@@ -207,7 +207,7 @@ function mode_headers(): test.TestOutcome {
   if let Err(pcm.Header) = packet.layout_exponent([1u8, 0u8], info, modes) {} else {
     return test.fail("packet type bit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -218,5 +218,5 @@ function main(): i32 {
   runner = runner.it("one setup step and one overlap packet before exact PCM", work);
   runner = runner.it("indexing checks modes while reads validate packet entropy", payloads);
   runner = runner.it("all long-window header fields must be complete", mode_headers);
-  return runner.finish();
+  runner.finish()
 }

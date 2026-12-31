@@ -37,14 +37,14 @@ function count(input: [u8], box: boxes.Box, at: i32, maximum: i32): Result[i32, 
   if count > maximum as u64 {
     return Err(pcm.Limit);
   }
-  return Ok(count as i32);
+  Ok(count as i32)
 }
 
 function extent(box: boxes.Box, header: i32, bytes: i64): Result[(), pcm.AudioError] {
   if (box.end - box.data) as i64 != header as i64 + bytes {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Check fixed sizes and all three compact widths before expanding packet sizes.
@@ -83,7 +83,7 @@ pub function sizes(input: [u8], box: boxes.Box, maximum: i32): Result[i32[], pcm
     }
     out = out.append(value);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function offsets(input: [u8], box: boxes.Box, maximum: i32, file_bytes: i64): Result[i64[], pcm.AudioError] {
@@ -104,7 +104,7 @@ pub function offsets(input: [u8], box: boxes.Box, maximum: i32, file_bytes: i64)
     }
     out = out.append(value as i64);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Validate each ordered chunk run before narrowing its three unsigned fields.
@@ -131,7 +131,7 @@ pub function chunks(input: [u8], box: boxes.Box, maximum: i32): Result[Run[], pc
     out = out.append(Run { first: first as i32, count: size as i32, description: description as i32 - 1 });
     previous = first as i32;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function times(input: [u8], box: boxes.Box, maximum: i32): Result[Time[], pcm.AudioError] {
@@ -155,7 +155,7 @@ pub function times(input: [u8], box: boxes.Box, maximum: i32): Result[Time[], pc
     }
     out = out.append(Time { count: n as i32, duration: duration });
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub(package) function ordered_media(media: [Media]): bool {
@@ -166,7 +166,7 @@ pub(package) function ordered_media(media: [Media]): bool {
     }
     end = box.end;
   }
-  return true;
+  true
 }
 
 function ordered_contains(media: [Media], at: i64, bytes: i32): bool {
@@ -184,7 +184,7 @@ function ordered_contains(media: [Media], at: i64, bytes: i32): bool {
     return false;
   }
   let box = media[low - 1];
-  return at <= box.end && bytes as i64 <= box.end - at;
+  at <= box.end && bytes as i64 <= box.end - at
 }
 
 pub(package) function contained(media: [Media], ordered: bool, at: i64, bytes: i32): bool {
@@ -199,7 +199,7 @@ pub(package) function contained(media: [Media], ordered: bool, at: i64, bytes: i
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Advance both run tables while checking every packet against its media payload.
@@ -245,6 +245,6 @@ pub function packets(sizes: [i32], offsets: [i64], chunks: [Run], times: [Time],
   if out.len() != sizes.len() || remaining != 0 || time != times.len() - 1 {
     return Err(pcm.Header);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

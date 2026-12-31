@@ -39,15 +39,15 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (e: ReadError) message(): string {
-  return match e {
+  match e {
     ReadIo(value) => value.message(),
     ReadAudio(value) => value.message(),
     ReadSize => "audio source read size is outside the configured limit",
-  };
+  }
 }
 
 pub function (e: ReadError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub enum ReadEvent { Pending, Output(opusfile.Event), Finished }
@@ -59,7 +59,7 @@ pub function create(limits: opusfile.Limits, chunk_size: i32): Result[Input, Rea
     return Err(ReadSize);
   }
   let codec = match opusfile.decoder(limits) { Ok(value) => value, Err(e) => { return Err(ReadAudio(e)); } };
-  return Ok(Input { codec: codec, chunk: [], position: 0, chunk_size: chunk_size, drain: false, eof: false, done: false });
+  Ok(Input { codec: codec, chunk: [], position: 0, chunk_size: chunk_size, drain: false, eof: false, done: false })
 }
 
 function load(own state: Input, read: (i32) => Result[u8[], IoError]): Result[Input, ReadError] {
@@ -71,7 +71,7 @@ function load(own state: Input, read: (i32) => Result[u8[], IoError]): Result[In
     return Err(ReadSize);
   }
   let eof = chunk.len() == 0;
-  return Ok(Input { ...state, chunk: chunk, position: 0, eof: eof });
+  Ok(Input { ...state, chunk: chunk, position: 0, eof: eof })
 }
 
 function feed(own state: Input): Result[(Input, ReadEvent), ReadError] {
@@ -82,7 +82,7 @@ function feed(own state: Input): Result[(Input, ReadEvent), ReadError] {
   let buffered = if at == chunk.len() { [] } else { chunk };
   let offset = if at == chunk.len() { 0 } else { at };
   let updated = Input { codec: next, chunk: buffered, position: offset, chunk_size: chunk_size, drain: !drain, eof: eof, done: done };
-  return answer(updated, event);
+  answer(updated, event)
 }
 
 function answer(own updated: Input, own event: Option[opusfile.Event]): Result[(Input, ReadEvent), ReadError] {
@@ -98,7 +98,7 @@ function answer(own updated: Input, own event: Option[opusfile.Event]): Result[(
     }
     return Ok((Input { ...updated, done: true }, Finished));
   }
-  return Ok((updated, Pending));
+  Ok((updated, Pending))
 }
 
 pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), ReadError] {
@@ -106,11 +106,11 @@ pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]):
     return Ok((state, Finished));
   }
   let ready = load(state, read)?;
-  return feed(ready);
+  feed(ready)
 }
 
 pub function (own state: Input) step(source: Reader): Result[(Input, ReadEvent), ReadError] {
-  return state.step_with((count: i32): Result[u8[], IoError] => source.read_chunk_bytes(count));
+  state.step_with((count: i32): Result[u8[], IoError] => source.read_chunk_bytes(count))
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]): Result[(Input, Option[opusfile.Event]), ReadError] {
@@ -130,6 +130,6 @@ pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]):
 }
 
 pub function (own state: Input) next(source: Reader): Result[(Input, Option[opusfile.Event]), ReadError] {
-  return state.next_with((count: i32): Result[u8[], IoError] => source.read_chunk_bytes(count));
+  state.next_with((count: i32): Result[u8[], IoError] => source.read_chunk_bytes(count))
 }
 ```

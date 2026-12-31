@@ -7,12 +7,12 @@ function join(own first: u8[], rest: [u8]): u8[] {
   for byte in rest {
     first = first.append(byte);
   }
-  return first;
+  first
 }
 
 function chunk(name: string, data: [u8]): u8[] {
   let output = join([], name.as_bytes());
-  return join(wire.put_be(output, data.len() as u64, 8), data);
+  join(wire.put_be(output, data.len() as u64, 8), data)
 }
 
 function description(rate: f64, codec: string, flags: u64, bits: i32, channels: i32, bytes: i32): u8[] {
@@ -22,7 +22,7 @@ function description(rate: f64, codec: string, flags: u64, bits: i32, channels: 
   output = wire.put_be(output, bytes as u64, 4);
   output = wire.put_be(output, 1u64, 4);
   output = wire.put_be(output, channels as u64, 4);
-  return wire.put_be(output, bits as u64, 4);
+  wire.put_be(output, bits as u64, 4)
 }
 
 function file(desc: [u8], table: [u8], data: [u8]): u8[] {
@@ -31,18 +31,18 @@ function file(desc: [u8], table: [u8], data: [u8]): u8[] {
   if table.len() != 0 {
     output = join(output, chunk("pakt", table));
   }
-  return join(output, chunk("data", join([0u8, 0u8, 0u8, 0u8], data)));
+  join(output, chunk("data", join([0u8, 0u8, 0u8, 0u8], data)))
 }
 
 function fixture(table: [u8]): u8[] {
-  return file(description(44100f64, "lpcm", 0u64, 16, 1, 2), table, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8]);
+  file(description(44100f64, "lpcm", 0u64, 16, 1, 2), table, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8])
 }
 
 function packet_table(packets: u64, valid: u64, priming: u64, remainder: u64): u8[] {
   let output = wire.put_be([], packets, 8);
   output = wire.put_be(output, valid, 8);
   output = wire.put_be(output, priming, 4);
-  return wire.put_be(output, remainder, 4);
+  wire.put_be(output, remainder, 4)
 }
 
 function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
@@ -50,7 +50,7 @@ function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
   for i in 0..bytes {
     output = output.with(at + i, (value >> ((bytes - 1 - i) * 8) as u64) as u8);
   }
-  return output;
+  output
 }
 
 function prefixes(): test.TestOutcome {
@@ -60,7 +60,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("incomplete CAF prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function formats(): test.TestOutcome {
@@ -102,7 +102,7 @@ function formats(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function high_aligned(): test.TestOutcome {
@@ -135,7 +135,7 @@ function high_aligned(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function trim(): test.TestOutcome {
@@ -162,7 +162,7 @@ function trim(): test.TestOutcome {
   if end.information().frames != 0 || output.samples[0] != 71 {
     return test.fail("empty presentation storage");
   }
-  return test.pass();
+  test.pass()
 }
 
 function tables(): test.TestOutcome {
@@ -176,7 +176,7 @@ function tables(): test.TestOutcome {
       return test.fail("packet table count, extent, or signed field");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -209,7 +209,7 @@ function limits(): test.TestOutcome {
   if all.samples.len() != 3 || all.samples[0] != -32768 || all.samples[2] != 32767 {
     return test.fail("unknown final data extent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function floats(): test.TestOutcome {
@@ -223,7 +223,7 @@ function floats(): test.TestOutcome {
   if let Err(pcm.Unsupported) = caf.decode(input, caf.default_limits()) {} else {
     return test.fail("float quantization requires an explicit API");
   }
-  return test.pass();
+  test.pass()
 }
 
 function layouts(): test.TestOutcome {
@@ -243,7 +243,7 @@ function layouts(): test.TestOutcome {
       return test.fail("inconsistent channel layout");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mutations(): test.TestOutcome {
@@ -255,7 +255,7 @@ function mutations(): test.TestOutcome {
       let _ = index.read_float(changed, 0, frames, pcm.Limits { max_input_bytes: 1024, max_samples: 64 });
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -269,5 +269,5 @@ function main(): i32 {
   runner = runner.it("non-finite float payloads and explicit quantization", floats);
   runner = runner.it("channel tags, bitmaps, and description counts", layouts);
   runner = runner.it("every-byte mutations stay bounded", mutations);
-  return runner.finish();
+  runner.finish()
 }

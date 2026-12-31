@@ -30,12 +30,12 @@ function entry(table: usize, index: usize): i64 {
 
 // The table that an entry points at.
 function table_of(e: i64): usize {
-  return e as usize & 0xfffffffff000 as usize;
+  e as usize & 0xfffffffff000 as usize
 }
 
 // The attribute bits of a block or a page: the entry without its address.
 function attr_of(e: i64): i64 {
-  return e & 0xffff000000000fffu64 as i64;
+  e & 0xffff000000000fffu64 as i64
 }
 
 function test_block(block: usize): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_block(block: usize): test.TestOutcome {
     return test.fail("x86-64 block attributes " + attr_of(block).to_string());
   }
   // The root, one level 1 table and one level 2 table came from the frames.
-  return test.assert_eq((63 as usize - f.free_count()) as i64, 3i64);
+  test.assert_eq((63 as usize - f.free_count()) as i64, 3i64)
 }
 
 function test_page(block: usize): test.TestOutcome {
@@ -88,7 +88,7 @@ function test_page(block: usize): test.TestOutcome {
   if target_arch() == "x86-64" && attr_of(page) != 0x1bi64 {
     return test.fail("x86-64 page attributes " + attr_of(page).to_string());
   }
-  return test.assert_eq((63 as usize - f.free_count()) as i64, 4i64);
+  test.assert_eq((63 as usize - f.free_count()) as i64, 4i64)
 }
 
 // A range that is not page aligned is refused, and a range longer than the
@@ -112,7 +112,7 @@ function test_refusals(block: usize): test.TestOutcome {
   if ok {
     return test.fail("map_normal did not run out of frames");
   }
-  return test.assert_eq(f.free_count() as i64, 0i64);
+  test.assert_eq(f.free_count() as i64, 0i64)
 }
 
 // A page inside a mapped block changes on its own: the block splits into a
@@ -154,7 +154,7 @@ function test_split(block: usize): test.TestOutcome {
   if target_arch() == "x86-64" && (attr_of(page) != 0x1bi64 || attr_of(neighbour) != 0x3i64) {
     return test.fail("x86-64 split attributes " + attr_of(page).to_string() + " " + attr_of(neighbour).to_string());
   }
-  return test.assert_eq(entry(l3, 511 as usize) != 0i64, true);
+  test.assert_eq(entry(l3, 511 as usize) != 0i64, true)
 }
 
 function main(): i32 {
@@ -168,5 +168,5 @@ function main(): i32 {
   unsafe {
     __free(block, REGION_BYTES as i32);
   }
-  return verdict;
+  verdict
 }

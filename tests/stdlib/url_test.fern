@@ -35,7 +35,7 @@ function test_resolve_normal(): test.TestOutcome {
       return test.fail(check.0 + " resolved to " + got + ", want " + check.1);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // RFC 3986 section 5.2.2: a reference with a scheme is the result as written.
@@ -46,7 +46,7 @@ function test_resolve_keeps_a_reference_with_a_scheme(): test.TestOutcome {
   if resolved("http://a/b/c/", "https:evil") != "https:evil" {
     return test.fail("https with no authority: " + resolved("http://a/b/c/", "https:evil"));
   }
-  return test.assert_eq(resolved("http://a/b/c/", "./x:y"), "http://a/b/c/x:y");
+  test.assert_eq(resolved("http://a/b/c/", "./x:y"), "http://a/b/c/x:y")
 }
 
 // Each result of resolve is a URL that parse accepts.
@@ -59,7 +59,7 @@ function test_resolve_refuses_what_parse_refuses(): test.TestOutcome {
       Err(_) => {}
     }
   }
-  return test.assert_eq(resolved("http://a/b", "//other.example/x"), "http://other.example/x");
+  test.assert_eq(resolved("http://a/b", "//other.example/x"), "http://other.example/x")
 }
 
 function test_resolve_dots(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_resolve_dots(): test.TestOutcome {
       return test.fail(check.0 + " resolved to " + got + ", want " + check.1);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_resolve_base_parts(): test.TestOutcome {
@@ -94,11 +94,11 @@ function test_resolve_base_parts(): test.TestOutcome {
   if resolved("http://h", "p") != "http://h/p" {
     return test.fail("an empty base path: " + resolved("http://h", "p"));
   }
-  return test.assert_eq(resolved("http://h/a?x=1#f", ""), "http://h/a?x=1");
+  test.assert_eq(resolved("http://h/a?x=1#f", ""), "http://h/a?x=1")
 }
 
 function test_resolve_no_scheme(): test.TestOutcome {
-  return test.assert_eq(resolved("/a/b", "c"), "\"/a/b\" has no scheme, so it cannot be a base URL");
+  test.assert_eq(resolved("/a/b", "c"), "\"/a/b\" has no scheme, so it cannot be a base URL")
 }
 
 function test_remove_dot_segments(): test.TestOutcome {
@@ -111,35 +111,35 @@ function test_remove_dot_segments(): test.TestOutcome {
   if url.remove_dot_segments("/a//b/") != "/a//b/" {
     return test.fail("empty segments are kept: " + url.remove_dot_segments("/a//b/"));
   }
-  return test.assert_eq(url.remove_dot_segments("/.."), "/");
+  test.assert_eq(url.remove_dot_segments("/.."), "/")
 }
 
 function test_encode_space(): test.TestOutcome {
-  return test.assert_eq(url.encode("a b"), "a%20b");
+  test.assert_eq(url.encode("a b"), "a%20b")
 }
 
 function test_encode_unreserved(): test.TestOutcome {
-  return test.assert_eq(url.encode("aZ9-._~"), "aZ9-._~");
+  test.assert_eq(url.encode("aZ9-._~"), "aZ9-._~")
 }
 
 function test_encode_reserved(): test.TestOutcome {
-  return test.assert_eq(url.encode("/?&="), "%2F%3F%26%3D");
+  test.assert_eq(url.encode("/?&="), "%2F%3F%26%3D")
 }
 
 function test_decode_space(): test.TestOutcome {
-  return test.assert_eq(url.decode("a%20b"), "a b");
+  test.assert_eq(url.decode("a%20b"), "a b")
 }
 
 function test_decode_lowercase_hex(): test.TestOutcome {
-  return test.assert_eq(url.decode("%2f"), "/");
+  test.assert_eq(url.decode("%2f"), "/")
 }
 
 function test_decode_truncated(): test.TestOutcome {
-  return test.assert_eq(url.decode("%2"), "%2");
+  test.assert_eq(url.decode("%2"), "%2")
 }
 
 function test_roundtrip(): test.TestOutcome {
-  return test.assert_eq(url.decode(url.encode("a b/c?d=e&f")), "a b/c?d=e&f");
+  test.assert_eq(url.decode(url.encode("a b/c?d=e&f")), "a b/c?d=e&f")
 }
 
 function test_parse_full(): test.TestOutcome {
@@ -190,37 +190,37 @@ function test_parse_empty(): test.TestOutcome {
 }
 
 function test_form_decode_plus(): test.TestOutcome {
-  return test.assert_eq(url.form_decode("a+b%20c"), "a b c");
+  test.assert_eq(url.form_decode("a+b%20c"), "a b c")
 }
 
 function test_url_decode_keeps_plus(): test.TestOutcome {
-  return test.assert_eq(url.decode("a+b"), "a+b");
+  test.assert_eq(url.decode("a+b"), "a+b")
 }
 
 function test_form_encode_space(): test.TestOutcome {
-  return test.assert_eq(url.form_encode("a b/c"), "a+b%2Fc");
+  test.assert_eq(url.form_encode("a b/c"), "a+b%2Fc")
 }
 
 function test_form_roundtrip(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     url.form_decode(url.form_encode("hello world & q=1")),
     "hello world & q=1",
-  );
+  )
 }
 
 function test_query_encode(): test.TestOutcome {
   let pairs: (string, string)[] = [("q", "a b"), ("n", "1")];
-  return test.assert_eq(url.query_encode(pairs), "q=a+b&n=1");
+  test.assert_eq(url.query_encode(pairs), "q=a+b&n=1")
 }
 
 function test_query_encode_edges(): test.TestOutcome {
   let many: (string, string)[] = [("k1", "v1"), ("k2", "v&2"), ("k3", "café")];
   let empties: (string, string)[] = [("", ""), ("x", "")];
-  return test.assert_true(
+  test.assert_true(
     url.query_encode(many) == "k1=v1&k2=v%262&k3=caf%C3%A9"
       && url.query_encode(empties) == "=&x="
       && url.query_encode([("only", "one value")]) == "only=one+value",
-  );
+  )
 }
 
 function test_query_parse_plus(): test.TestOutcome {
@@ -291,7 +291,7 @@ function test_query_has_and_all(): test.TestOutcome {
   if all.len() != 2 || all[0] != "1" || all[1] != "3" {
     return test.fail("get_all order");
   }
-  return test.assert_eq(url.query_get_all("a=1", "z").len(), 0);
+  test.assert_eq(url.query_get_all("a=1", "z").len(), 0)
 }
 
 function __parse_host_port(s: string): string {
@@ -306,7 +306,7 @@ function __parse_host_port(s: string): string {
 }
 
 function bad_host(s: string): string {
-  return "\"" + s + "\" has an invalid host";
+  "\"" + s + "\" has an invalid host"
 }
 
 function test_parse_userinfo(): test.TestOutcome {
@@ -317,7 +317,7 @@ function test_parse_userinfo(): test.TestOutcome {
     return test.fail("the last @ ends the userinfo");
   }
   let forged = "http://evil.example\\@good.example/";
-  return test.assert_eq(__parse_host_port(forged), bad_host(forged));
+  test.assert_eq(__parse_host_port(forged), bad_host(forged))
 }
 
 function test_parse_ipv6(): test.TestOutcome {
@@ -327,10 +327,10 @@ function test_parse_ipv6(): test.TestOutcome {
   if __parse_host_port("http://[::1]/x") != "::1|0" {
     return test.fail("[::1]");
   }
-  return test.assert_eq(
+  test.assert_eq(
     __parse_host_port("http://user@[2001:db8::1]:443/x"),
     "2001:db8::1|443",
-  );
+  )
 }
 
 function test_parse_ipv6_malformed(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_parse_ipv6_malformed(): test.TestOutcome {
   if __parse_host_port("http://[g::1]/x") != bad_host("http://[g::1]/x") {
     return test.fail("non-hex byte");
   }
-  return test.assert_eq(__parse_host_port("http://[::1]junk:80/x"), bad_host("http://[::1]junk:80/x"));
+  test.assert_eq(__parse_host_port("http://[::1]junk:80/x"), bad_host("http://[::1]junk:80/x"))
 }
 
 function test_parse_port(): test.TestOutcome {
@@ -356,7 +356,7 @@ function test_parse_port(): test.TestOutcome {
   if __parse_host_port("http://host:abc/") != "\"http://host:abc/\" has an invalid port" {
     return test.fail("non-digit port");
   }
-  return test.assert_eq(__parse_host_port("http://host:/p"), "host|0");
+  test.assert_eq(__parse_host_port("http://host:/p"), "host|0")
 }
 
 function test_parse_host_shape(): test.TestOutcome {
@@ -366,7 +366,7 @@ function test_parse_host_shape(): test.TestOutcome {
   if __parse_host_port("http://a%20b.example/x") != "a%20b.example|0" {
     return test.fail("pct-encoded reg-name");
   }
-  return test.assert_eq(__parse_host_port("file:///etc/hosts"), "|0");
+  test.assert_eq(__parse_host_port("file:///etc/hosts"), "|0")
 }
 
 function test_parse_scheme_anchored(): test.TestOutcome {
@@ -412,7 +412,7 @@ function test_parse_scheme_without_authority(): test.TestOutcome {
   if __parts("urn:isbn:0451450523") != "urn||0|isbn:0451450523||" {
     return test.fail("urn: " + __parts("urn:isbn:0451450523"));
   }
-  return test.assert_eq(__parts("file:/etc/hosts"), "file||0|/etc/hosts||");
+  test.assert_eq(__parts("file:/etc/hosts"), "file||0|/etc/hosts||")
 }
 
 function test_parse_network_path_reference(): test.TestOutcome {
@@ -422,7 +422,7 @@ function test_parse_network_path_reference(): test.TestOutcome {
   if __parts("//ev il/") != "error" {
     return test.fail("a network path with an invalid host parsed");
   }
-  return test.assert_eq(__parts("/a//b"), "||0|/a//b||");
+  test.assert_eq(__parts("/a//b"), "||0|/a//b||")
 }
 
 function test_parse_not_a_scheme(): test.TestOutcome {
@@ -434,7 +434,7 @@ function test_parse_not_a_scheme(): test.TestOutcome {
       return test.fail(text + " got the scheme " + u.scheme);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_decode_ill_formed_is_replacement(): test.TestOutcome {
@@ -445,7 +445,7 @@ function test_decode_ill_formed_is_replacement(): test.TestOutcome {
   if url.form_decode("a%C3+b") != "a" + fffd + " b" {
     return test.fail("form_decode %C3");
   }
-  return test.assert_eq(url.decode("%C3%A9"), "é");
+  test.assert_eq(url.decode("%C3%A9"), "é")
 }
 
 function test_decode_bytes_keeps_the_bytes(): test.TestOutcome {
@@ -454,13 +454,13 @@ function test_decode_bytes_keeps_the_bytes(): test.TestOutcome {
     return test.fail("url.decode_bytes");
   }
   let fs = url.form_decode_bytes("%00+");
-  return test.assert_true(fs.len() == 2 && fs[0] as i32 == 0 && fs[1] as i32 == 32);
+  test.assert_true(fs.len() == 2 && fs[0] as i32 == 0 && fs[1] as i32 == 32)
 }
 
 // 80000 segments and 80000 `..` resolve in linear time. Before, each `..`
 // copied the segments, and this took 14 seconds.
 function test_remove_many_dot_segments(): test.TestOutcome {
-  return test.assert_eq(url.remove_dot_segments("/a".repeat(80000) + "/..".repeat(80000) + "/b"), "/b");
+  test.assert_eq(url.remove_dot_segments("/a".repeat(80000) + "/..".repeat(80000) + "/b"), "/b")
 }
 
 function main(): i32 {
@@ -505,5 +505,5 @@ function main(): i32 {
   r = r.it("resolve refuses a base without a scheme", test_resolve_no_scheme);
   r = r.it("remove dot segments", test_remove_dot_segments);
   r = r.it("remove many dot segments", test_remove_many_dot_segments);
-  return r.finish();
+  r.finish()
 }

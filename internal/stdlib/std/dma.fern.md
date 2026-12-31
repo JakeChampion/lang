@@ -52,7 +52,7 @@ pub function alloc(f: frames.Frames, tables: pagetable.Tables, bytes: usize): Op
     return None;
   }
   tables.flush();
-  return Some(Buffer { virtual: run, physical: run, bytes: n * frames.FRAME_BYTES });
+  Some(Buffer { virtual: run, physical: run, bytes: n * frames.FRAME_BYTES })
 }
 
 // Returns the frames of `b`. False when `b` is not a buffer of `f`.
@@ -62,12 +62,12 @@ pub function free(f: frames.Frames, tables: pagetable.Tables, b: Buffer): bool {
     return false;
   }
   tables.flush();
-  return f.free_run(b.virtual, n);
+  f.free_run(b.virtual, n)
 }
 
 // Whether the buffer lies entirely outside [start, end).
 pub function (b: Buffer) outside(start: usize, end: usize): bool {
-  return b.virtual + b.bytes <= start || b.virtual >= end;
+  b.virtual + b.bytes <= start || b.virtual >= end
 }
 
 pub function (b: Buffer) sync(): () {

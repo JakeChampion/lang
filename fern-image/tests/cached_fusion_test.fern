@@ -5,7 +5,7 @@ import "../packages/color/color";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -16,21 +16,21 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
       image = pixels.write_pixel(image, x, y, color.rgba((10 + x * 30 + y * 4) as u8, (40 + x * 4 + y * 30) as u8, (100 + x + y) as u8, alpha))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function chain(input: pixels.Image, limits: pipeline.Limits): Result[pipeline.Graph, pipeline.PipelineError] {
   let graph = pipeline.from_image(input, limits)?;
   graph = pipeline.nearest(graph, 3, 3, limits)?;
-  return pipeline.nearest(graph, 2, 2, limits);
+  pipeline.nearest(graph, 2, 2, limits)
 }
 
 function collect(graph: pipeline.Graph, count: i32, limits: pipeline.Limits, cache: i32): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
   let seed: pixels.Image[] = [];
-  return pipeline.fold_rows_fused(
+  pipeline.fold_rows_fused(
     graph, 0, count, limits, cache, never_cancel, seed,
     (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(rows.append(row)),
-  );
+  )
 }
 
 function golden(format: pixels.Format, cache: i32): bool {
@@ -60,18 +60,18 @@ function golden(format: pixels.Format, cache: i32): bool {
       }
     }
   }
-  return result.stats.rows == 2 && result.stats.misses == 4 && result.stats.hits == 0
-    && result.stats.peak_cache_bytes <= cache;
+  result.stats.rows == 2 && result.stats.misses == 4 && result.stats.hits == 0
+    && result.stats.peak_cache_bytes <= cache
 }
 
 function coordinates(): test.TestOutcome {
-  return test.assert_true(golden(pixels.RGB8, 0) && golden(pixels.RGBA8, 0) && golden(pixels.RGB8, 72) && golden(pixels.RGBA8, 72));
+  test.assert_true(golden(pixels.RGB8, 0) && golden(pixels.RGBA8, 0) && golden(pixels.RGB8, 72) && golden(pixels.RGBA8, 72))
 }
 
 function repeated(limits: pipeline.Limits): Result[pipeline.Graph, pipeline.PipelineError] {
   let graph = pipeline.solid(4, 1, pixels.RGBA8, color.rgba(17, 23, 99, 128), limits)?;
   graph = pipeline.nearest(graph, 3, 2, limits)?;
-  return pipeline.nearest(graph, 2, 4, limits);
+  pipeline.nearest(graph, 2, 4, limits)
 }
 
 function cache_hits(): test.TestOutcome {
@@ -83,7 +83,7 @@ function cache_hits(): test.TestOutcome {
     if row.data.len() != 8 || row.data[0] != 17 || row.data[3] != 128 {
       return Err("bytes");
     }
-    return Ok(n + 1);
+    Ok(n + 1)
   };
   let Ok(legacy) = pipeline.fold_rows(graph, 0, 4, limits, 72, never_cancel, 0, consume) else {
     return test.fail("legacy");
@@ -94,10 +94,10 @@ function cache_hits(): test.TestOutcome {
   let Ok(again) = pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, 0, consume) else {
     return test.fail("fresh batch");
   };
-  return test.assert_true(legacy.value == 4 && fused.value == 4 && again.value == 4
+  test.assert_true(legacy.value == 4 && fused.value == 4 && again.value == 4
     && legacy.stats.misses == 7 && legacy.stats.hits == 3 && legacy.stats.peak_cache_bytes == 56
     && fused.stats.misses == 5 && fused.stats.hits == 3 && fused.stats.peak_cache_bytes == 32
-    && again.stats.misses == fused.stats.misses && again.stats.hits == fused.stats.hits);
+    && again.stats.misses == fused.stats.misses && again.stats.hits == fused.stats.hits)
 }
 
 function mixed_format(format: pixels.Format): bool {
@@ -137,11 +137,11 @@ function mixed_format(format: pixels.Format): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function mixed(): test.TestOutcome {
-  return test.assert_true(mixed_format(pixels.RGB8) && mixed_format(pixels.RGBA8));
+  test.assert_true(mixed_format(pixels.RGB8) && mixed_format(pixels.RGBA8))
 }
 
 function admission(): test.TestOutcome {
@@ -164,7 +164,7 @@ function admission(): test.TestOutcome {
   let Ok(output) = collect(fallback, 1, fallback_limits, 0) else {
     return test.fail("fallback");
   };
-  return test.assert_true(exact && scratch && work && output.stats.misses == 3 && output.value[0].data.len() == 512 && output.value[0].data[508] == 17);
+  test.assert_true(exact && scratch && work && output.stats.misses == 3 && output.value[0].data.len() == 512 && output.value[0].data[508] == 17)
 }
 
 function consumer_error(): test.TestOutcome {
@@ -179,11 +179,11 @@ function consumer_error(): test.TestOutcome {
     if rows.len() == 1 {
       return Err("retained first row");
     }
-    return Ok(rows.append(row));
+    Ok(rows.append(row))
   };
   let rejected = match pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume) { Err(pipeline.ConsumerFailure(error)) => error == "retained first row", _ => false };
   let after = match collect(graph, 4, limits, 72) { Ok(v) => v.stats.rows == 4, _ => false };
-  return test.assert_true(rejected && calls.get() == 2 && seed.len() == 0 && after);
+  test.assert_true(rejected && calls.get() == 2 && seed.len() == 0 && after)
 }
 
 function ownership(): test.TestOutcome {
@@ -197,12 +197,12 @@ function ownership(): test.TestOutcome {
     if rows.len() == 0 {
       row = match pixels.write_pixel(row, 0, 0, color.rgb(255, 0, 0)) { Ok(v) => v, Err(_) => { return Err("write"); } };
     }
-    return Ok(rows.append(row));
+    Ok(rows.append(row))
   };
   let output = match pipeline.fold_rows_fused(graph, 0, 4, limits, 72, never_cancel, seed, consume) { Ok(v) => v.value, Err(_) => { return test.fail("output"); } };
   let after = match collect(graph, 4, limits, 72) { Ok(v) => v.value, Err(_) => { return test.fail("after"); } };
-  return test.assert_true(output[0].data[0] == 255 && output[1].data[0] == 17 && output[3].data[3] == 128
-    && after[0].data[0] == 17 && seed.len() == 0);
+  test.assert_true(output[0].data[0] == 255 && output[1].data[0] == 17 && output[3].data[3] == 128
+    && after[0].data[0] == 17 && seed.len() == 0)
 }
 
 function cancellation(): test.TestOutcome {
@@ -215,7 +215,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
   let control = match pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, control_cancel, 0, consume) { Ok(v) => v.value == 2, _ => false };
@@ -224,14 +224,14 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let rejected = match pipeline.fold_rows_fused(graph, 0, 2, limits, 4096, cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
     if !rejected || polls.get() != stop {
       return test.fail("cancellation phase");
     }
   }
-  return test.assert_true(control && total > 10);
+  test.assert_true(control && total > 10)
 }
 
 function depth(): test.TestOutcome {
@@ -251,8 +251,8 @@ function depth(): test.TestOutcome {
   let rejected = match pipeline.nearest(graph, 4, 4, limits) { Err(pipeline.InvalidGraph) => true, _ => false };
   let invalid = pipeline.Graph { nodes: graph.nodes.with(1, pipeline.Node { ...graph.nodes[1], operation: pipeline.NearestSource(1) }) };
   let hidden = match collect(invalid, 1, limits, 256) { Err(pipeline.GraphFailure(pipeline.InvalidGraph)) => true, _ => false };
-  return test.assert_true(rejected && hidden && output.stats.misses == 2 && output.stats.peak_cache_entries == 2
-    && output.value[0].data[0] == 10 && output.value[0].data[3] == 0 && input.data[0] == 10);
+  test.assert_true(rejected && hidden && output.stats.misses == 2 && output.stats.peak_cache_entries == 2
+    && output.value[0].data[0] == 10 && output.value[0].data[3] == 0 && input.data[0] == 10)
 }
 
 function main(): i32 {
@@ -265,5 +265,5 @@ function main(): i32 {
   r = r.it("consumer mutation preserves cached rows and later batches", ownership);
   r = r.it("every cancellation poll releases partial fused work", cancellation);
   r = r.it("64-node fused batches preserve validation and source ownership", depth);
-  return r.finish();
+  r.finish()
 }

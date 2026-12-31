@@ -13,5 +13,5 @@ function __fern_ring_enqueue(blk: usize, ent: usize, bid: i32, len: i32): i32 {
   __fern_ring_set16(ent, 10, bid + 1);
   __raw_store8(ent, 15, __raw_load8(ent, 15) + 1);
   __store_i32(blk + 180, __load_i32(blk + 180) - 1);
-  return 0;
+  0
 }

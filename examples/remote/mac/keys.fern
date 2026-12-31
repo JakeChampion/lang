@@ -15,7 +15,7 @@ const FIRST_MODIFIER: i32 = 0xE0;
 // The virtual key code for each usage ID from 0x04 to 0x67, and -1 for a
 // usage with no key on a Mac.
 function codes(): i32[] {
-  return [
+  [
     0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6,
     18, 19, 20, 21, 23, 22, 26, 28, 25, 29,
     36, 53, 51, 48, 49, 27, 24, 33, 30, 42, 42, 41, 39, 50, 43, 47, 44, 57,
@@ -23,13 +23,13 @@ function codes(): i32[] {
     105, 107, 113, 114, 115, 116, 117, 119, 121, 124, 123, 125, 126,
     71, 75, 67, 78, 69, 76, 83, 84, 85, 86, 87, 88, 89, 91, 92, 82, 65,
     10, 110, -1, 81,
-  ];
+  ]
 }
 
 // The virtual key codes of the left and the right Control, Shift, Option
 // and Command keys, in the order of the HID modifier usages.
 function modifier_codes(): i32[] {
-  return [59, 56, 58, 55, 62, 60, 61, 54];
+  [59, 56, 58, 55, 62, 60, 61, 54]
 }
 
 // The virtual key code of macOS for the HID usage `usage`, or None when a
@@ -47,7 +47,7 @@ pub function key_code(usage: u32): Option[i32] {
   if id >= FIRST_MODIFIER && id - FIRST_MODIFIER < 8 {
     return Some(modifier_codes()[id - FIRST_MODIFIER]);
   }
-  return None;
+  None
 }
 
 // The event flags of CoreGraphics for the HID modifier byte `modifiers`.
@@ -68,14 +68,14 @@ pub function flags(modifiers: u8): u64 {
   if (both & 8) != 0 {
     out |= 0x100000u64;
   }
-  return out;
+  out
 }
 
 // The position in points on a display of the size `format` for the
 // position `at` of the protocol, which goes from 0 to 65535.
 pub function point(format: frame.Format, at: u16, across: bool): f64 {
   let size = if across { format.width } else { format.height };
-  return at as f64 * ((size - 1) as f64) / 65535.0;
+  at as f64 * ((size - 1) as f64) / 65535.0
 }
 
 // The event type of CoreGraphics for the pointer event `p`. `down` has one
@@ -94,7 +94,7 @@ pub function pointer_type(p: protocol.PointerInfo, down: i32): i32 {
   if (down & 2) != 0 {
     return 7;
   }
-  return if down != 0 { 27 } else { 5 };
+  if down != 0 { 27 } else { 5 }
 }
 
 // The button of the event that pointer_type gives for a move: the lowest
@@ -105,7 +105,7 @@ pub function held(down: i32): i32 {
       return b;
     }
   }
-  return 0;
+  0
 }
 
 // The bits of the buttons that are down after the pointer event `p`.
@@ -116,7 +116,7 @@ pub function after(p: protocol.PointerInfo, down: i32): i32 {
   if p.kind == protocol.POINTER_UP {
     return down & ~(1 << p.button);
   }
-  return down;
+  down
 }
 
 // The UTF-16 code units of the code points `text`. A value that is not a
@@ -131,5 +131,5 @@ pub function utf16(text: [u32]): u16[] {
       out = out.append((0xD800 as u32 + (v >> 10u32)) as u16).append((0xDC00 as u32 + (v & 0x3FF as u32)) as u16);
     }
   }
-  return out;
+  out
 }

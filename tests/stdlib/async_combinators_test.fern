@@ -5,7 +5,7 @@ import "std/sim";
 import "std/time";
 
 function ms(n: i64): time.Duration {
-  return time.duration_millis(n);
+  time.duration_millis(n)
 }
 
 // nap waits `n` ms on the machine's clock and answers v. Cancelled, it counts
@@ -19,17 +19,17 @@ function nap(n: i64, v: i32, seen: Cell[i32]): i32 {
     },
     _ => {}
   }
-  return v;
+  v
 }
 
 function napper(n: i64, v: i32, seen: Cell[i32]): async.Future[i32] {
-  return async.spawn((): i32 => nap(n, v, seen));
+  async.spawn((): i32 => nap(n, v, seen))
 }
 
 // A future that ends cancelled when it is woken, as a failed input does.
 function failing(at: time.Instant): async.Future[i32] {
   let none: i32[] = [];
-  return Pending(async.Wait { set: none, until: Some(at) }, (wake: async.Wake): async.Future[i32] => async.Future.Cancelled);
+  Pending(async.Wait { set: none, until: Some(at) }, (wake: async.Wake): async.Future[i32] => async.Future.Cancelled)
 }
 
 function test_gather_ready(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_gather_ready(): test.TestOutcome {
       return test.fail("gather of ready futures ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_gather_empty(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_gather_empty(): test.TestOutcome {
       return test.fail("gather of nothing ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_gather_waits_for_all_in_order(): test.TestOutcome {
@@ -72,7 +72,7 @@ function test_gather_waits_for_all_in_order(): test.TestOutcome {
       return test.fail("gather ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_gather_fails_when_an_input_fails(): test.TestOutcome {
@@ -87,7 +87,7 @@ function test_gather_fails_when_an_input_fails(): test.TestOutcome {
   if async.parks() {
     return test.assert_eq(seen.get(), 1);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_race_first_ready(): test.TestOutcome {
@@ -103,7 +103,7 @@ function test_race_first_ready(): test.TestOutcome {
       return test.fail("race ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_race_cancels_the_losers(): test.TestOutcome {
@@ -123,7 +123,7 @@ function test_race_cancels_the_losers(): test.TestOutcome {
       return test.fail("race ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_race_of_nothing_is_cancelled(): test.TestOutcome {
@@ -141,7 +141,7 @@ function test_race_of_nothing_is_cancelled(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_deadline_some_and_none(): test.TestOutcome {
@@ -164,7 +164,7 @@ function test_deadline_some_and_none(): test.TestOutcome {
       return test.fail("with_deadline ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 // A deadline 2^32 seconds ahead is not a deadline that passed.
@@ -183,7 +183,7 @@ function test_far_deadline_does_not_fire(): test.TestOutcome {
       },
       _ => {}
     }
-    return 9;
+    9
   });
   match async.block_on(async.with_deadline(clock.instant().add(ms(50)), [far])) {
     Some(slots) => {
@@ -196,7 +196,7 @@ function test_far_deadline_does_not_fire(): test.TestOutcome {
       return test.fail("with_deadline ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_wait_without_a_scheduler(): test.TestOutcome {
@@ -212,7 +212,7 @@ function test_wait_without_a_scheduler(): test.TestOutcome {
   if pending.is_some() {
     return test.fail("wait answered with no task to park");
   }
-  return test.assert_eq(seen.get(), 1);
+  test.assert_eq(seen.get(), 1)
 }
 
 // Inside a task, `wait` parks on the task's scheduler; here that is block_on.
@@ -230,7 +230,7 @@ function test_wait_inside_a_task(): test.TestOutcome {
     }
     return -2;
   });
-  return test.assert_eq(async.block_on(outer).unwrap_or(0), 45);
+  test.assert_eq(async.block_on(outer).unwrap_or(0), 45)
 }
 
 // A task cancelled while it waits cancels what it waits for.
@@ -246,7 +246,7 @@ function test_cancel_reaches_the_children(): test.TestOutcome {
         return -1;
       }
     }
-    return 0;
+    0
   });
   match async.block_on(async.race([inner, napper(10, 9, seen)])) {
     Some(won) => {
@@ -262,7 +262,7 @@ function test_cancel_reaches_the_children(): test.TestOutcome {
       return test.fail("race ended cancelled");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_sim_deadline_is_exact(): test.TestOutcome {
@@ -278,7 +278,7 @@ function test_sim_deadline_is_exact(): test.TestOutcome {
       return test.fail("with_deadline ended cancelled");
     }
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64)
 }
 
 // A pending future on `pairs` (fd, interest) pairs. A wake stores the index of
@@ -288,13 +288,13 @@ function watcher(pairs: i32, v: i32, got: Cell[i32]): async.Future[i32] {
   for i in 0..pairs {
     set = set.append(100 * v + i).append(1);
   }
-  return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => {
+  Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => {
     if let Woke(at) = wake {
       got.set(at + 1);
       return Ready(v);
     }
-    return async.Future.Cancelled;
-  });
+    async.Future.Cancelled
+  })
 }
 
 function waits_on(f: async.Future[i32[]]): i32[] {
@@ -302,14 +302,14 @@ function waits_on(f: async.Future[i32[]]): i32[] {
     return w.set;
   }
   let none: i32[] = [];
-  return none;
+  none
 }
 
 function woken(own f: async.Future[i32[]], at: i32): async.Future[i32[]] {
   if let Pending(w, k) = f {
     return k(Woke(at));
   }
-  return async.Future.Cancelled;
+  async.Future.Cancelled
 }
 
 // A mail of std/fetch waits on a negative id, and a stale socket on -1 with
@@ -320,7 +320,7 @@ function test_only_the_hole_pair_is_a_hole(): test.TestOutcome {
   if !async.has_hole(set) || async.has_hole(c.set) {
     return test.fail("has_hole does not find the one hole");
   }
-  return test.assert_eq(c.set.len() * 100 + c.at[0] * 10 + c.at[1] + c.at[2] * 1000, 3602);
+  test.assert_eq(c.set.len() * 100 + c.at[0] * 10 + c.at[1] + c.at[2] * 1000, 3602)
 }
 
 function test_wake_reaches_the_owner_of_its_pair(): test.TestOutcome {
@@ -350,7 +350,7 @@ function test_wake_reaches_the_owner_of_its_pair(): test.TestOutcome {
   if let Ready(got) = woken(third, 0) {
     return test.assert_eq(got[0] * 1000 + got[1] * 100 + got[2] * 10 + got[3], 1923);
   }
-  return test.fail("gather was not ready after its last wake");
+  test.fail("gather was not ready after its last wake")
 }
 
 function test_gather_of_many_keeps_input_order(): test.TestOutcome {
@@ -363,7 +363,7 @@ function test_gather_of_many_keeps_input_order(): test.TestOutcome {
     fs = fs.append(async.spawn((): i32 => {
       let none: i32[] = [];
       let wake = async.wait_any(none, Some(at));
-      return v;
+      v
     }));
   }
   match async.block_on(async.gather(fs)) {
@@ -381,7 +381,7 @@ function test_gather_of_many_keeps_input_order(): test.TestOutcome {
       return test.fail("gather ended cancelled");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_race_of_many_answers_the_lowest_ready_index(): test.TestOutcome {
@@ -397,7 +397,7 @@ function test_race_of_many_answers_the_lowest_ready_index(): test.TestOutcome {
   if let Ready(won) = async.race(fs) {
     return test.assert_eq(won.0 * 10000 + won.1, 43214321);
   }
-  return test.fail("race with a ready input was not ready");
+  test.fail("race with a ready input was not ready")
 }
 
 function test_sim_gather_and_race(): test.TestOutcome {
@@ -427,14 +427,14 @@ function test_sim_gather_and_race(): test.TestOutcome {
       return test.fail("race ended cancelled");
     }
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 40000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 40000000 as i64)
 }
 
 function test_parks_agrees(): test.TestOutcome {
   let t: async.Task[i32] = async.task_new((): i32 => {
     let none: i32[] = [];
     let w = async.wait_any(none, Some(clock.instant().add(ms(1))));
-    return 1;
+    1
   });
   let parked = false;
   match async.task_start(t) {
@@ -444,7 +444,7 @@ function test_parks_agrees(): test.TestOutcome {
     },
     Done(v) => {}
   }
-  return test.assert_eq(async.parks(), parked);
+  test.assert_eq(async.parks(), parked)
 }
 
 function main(): i32 {
@@ -468,5 +468,5 @@ function main(): i32 {
   r = r.it("race of many answers the lowest ready index", test_race_of_many_answers_the_lowest_ready_index);
   r = r.it("sim: gather and race", test_sim_gather_and_race);
   r = r.it("parks agrees with a parked task", test_parks_agrees);
-  return r.finish();
+  r.finish()
 }

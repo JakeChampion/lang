@@ -12,11 +12,11 @@ function gf_mul(a: i32, b: i32): i32 {
     }
     y >>= 1;
   }
-  return p;
+  p
 }
 
 function rotl8(x: i32, k: i32): i32 {
-  return (x << k | x >> 8 - k) & 255;
+  (x << k | x >> 8 - k) & 255
 }
 
 function sbox_byte(x: i32): i32 {
@@ -27,7 +27,7 @@ function sbox_byte(x: i32): i32 {
       inv = gf_mul(inv, x);
     }
   }
-  return inv ^ rotl8(inv, 1) ^ rotl8(inv, 2) ^ rotl8(inv, 3) ^ rotl8(inv, 4) ^ 99;
+  inv ^ rotl8(inv, 1) ^ rotl8(inv, 2) ^ rotl8(inv, 3) ^ rotl8(inv, 4) ^ 99
 }
 
 function sbox_table(): i32[] {
@@ -35,7 +35,7 @@ function sbox_table(): i32[] {
   for x in 0..256 {
     t = t.append(sbox_byte(x));
   }
-  return t;
+  t
 }
 
 function sub_rot_word(w: u8[], at: i32, sb: i32[], rot: bool, rcon: i32): u8[] {
@@ -50,7 +50,7 @@ function sub_rot_word(w: u8[], at: i32, sb: i32[], rot: bool, rcon: i32): u8[] {
   if rot {
     out = out.with(0, out[0] ^ rcon as u8);
   }
-  return out;
+  out
 }
 
 pub function expand_key(key: u8[]): u8[] {
@@ -77,7 +77,7 @@ pub function expand_key(key: u8[]): u8[] {
     }
     word += 1;
   }
-  return w;
+  w
 }
 
 function word_at(w: u8[], at: i32): u8[] {
@@ -85,7 +85,7 @@ function word_at(w: u8[], at: i32): u8[] {
   for k in 0..4 {
     out = out.with(k, w[at + k]);
   }
-  return out;
+  out
 }
 
 function cipher_round(st: u8[], rk: u8[], at: i32, sb: i32[], last: bool): u8[] {
@@ -103,16 +103,16 @@ function cipher_round(st: u8[], rk: u8[], at: i32, sb: i32[], last: bool): u8[] 
       out = out.with(4 * c + r, m[r] as u8 ^ rk[at + 4 * c + r]);
     }
   }
-  return out;
+  out
 }
 
 function mix_column(a0: i32, a1: i32, a2: i32, a3: i32): i32[] {
-  return [
+  [
     gf_mul(a0, 2) ^ gf_mul(a1, 3) ^ a2 ^ a3,
     a0 ^ gf_mul(a1, 2) ^ gf_mul(a2, 3) ^ a3,
     a0 ^ a1 ^ gf_mul(a2, 2) ^ gf_mul(a3, 3),
     gf_mul(a0, 3) ^ a1 ^ a2 ^ gf_mul(a3, 2),
-  ];
+  ]
 }
 
 function encrypt_block(rk: u8[], rounds: i32, block: u8[], sb: i32[]): u8[] {
@@ -123,7 +123,7 @@ function encrypt_block(rk: u8[], rounds: i32, block: u8[], sb: i32[]): u8[] {
   for r in 1..=rounds {
     st = cipher_round(st, rk, 16 * r, sb, r == rounds);
   }
-  return st;
+  st
 }
 
 function inverse_sbox_table(sb: i32[]): i32[] {
@@ -131,16 +131,16 @@ function inverse_sbox_table(sb: i32[]): i32[] {
   for x in 0..256 {
     t = t.with(sb[x], x);
   }
-  return t;
+  t
 }
 
 function inverse_mix_column(a0: i32, a1: i32, a2: i32, a3: i32): i32[] {
-  return [
+  [
     gf_mul(a0, 14) ^ gf_mul(a1, 11) ^ gf_mul(a2, 13) ^ gf_mul(a3, 9),
     gf_mul(a0, 9) ^ gf_mul(a1, 14) ^ gf_mul(a2, 11) ^ gf_mul(a3, 13),
     gf_mul(a0, 13) ^ gf_mul(a1, 9) ^ gf_mul(a2, 14) ^ gf_mul(a3, 11),
     gf_mul(a0, 11) ^ gf_mul(a1, 13) ^ gf_mul(a2, 9) ^ gf_mul(a3, 14),
-  ];
+  ]
 }
 
 function inverse_round(st: u8[], rk: u8[], at: i32, inv: i32[], last: bool): u8[] {
@@ -158,7 +158,7 @@ function inverse_round(st: u8[], rk: u8[], at: i32, inv: i32[], last: bool): u8[
       out = out.with(4 * c + r, m[r] as u8);
     }
   }
-  return out;
+  out
 }
 
 // The inverse cipher over each whole block of data. The round keys are the keys of the cipher.
@@ -183,7 +183,7 @@ pub function dec_blocks(rk: u8[], data: u8[]): u8[] {
     }
     at += 16;
   }
-  return out;
+  out
 }
 
 function inc32(cb: u8[]): u8[] {
@@ -195,7 +195,7 @@ function inc32(cb: u8[]): u8[] {
     carry = v > 255;
     k -= 1;
   }
-  return cb;
+  cb
 }
 
 // The rounds of the cipher that made a schedule of this length.
@@ -206,7 +206,7 @@ function rounds_of(rk: u8[]): i32 {
   if rk.len() >= 208 {
     return 12;
   }
-  return 10;
+  10
 }
 
 pub function ctr32(rk: u8[], counter: u8[], data: u8[]): u8[] {
@@ -225,7 +225,7 @@ pub function ctr32(rk: u8[], counter: u8[], data: u8[]): u8[] {
     cb = inc32(cb);
     at += 16;
   }
-  return out;
+  out
 }
 
 function block_at(src: u8[], at: i32, n: i32): u8[] {
@@ -235,7 +235,7 @@ function block_at(src: u8[], at: i32, n: i32): u8[] {
     out = out.with(k, src[at + k]);
     k += 1;
   }
-  return out;
+  out
 }
 
 function gf128_mul(x: u8[], y: u8[]): u8[] {
@@ -249,7 +249,7 @@ function gf128_mul(x: u8[], y: u8[]): u8[] {
     }
     v = shift_right1(v);
   }
-  return z;
+  z
 }
 
 function shift_right1(v: u8[]): u8[] {
@@ -263,7 +263,7 @@ function shift_right1(v: u8[]): u8[] {
   if lsb != 0 {
     v = v.with(0, v[0] ^ 225 as u8);
   }
-  return v;
+  v
 }
 
 pub function ghash(h: u8[], y: u8[], data: u8[]): u8[] {
@@ -277,7 +277,7 @@ pub function ghash(h: u8[], y: u8[], data: u8[]): u8[] {
     acc = gf128_mul(acc, h);
     at += 16;
   }
-  return acc;
+  acc
 }
 
 pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: bool): u8[] {
@@ -307,5 +307,5 @@ pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: bo
   for k in 0..16 {
     all = all.with(out.len() + k, tag[k]);
   }
-  return all;
+  all
 }
