@@ -19188,6 +19188,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleLitCompositeLocal(id, hint)
 	}
 	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
+		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
 	}
@@ -19812,9 +19813,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
-			if al, ok := x.Array.(*ast.ArrayLit); ok {
-				c.settleArrayLiteral(al, hf)
-			}
+			c.settleReadArray(x, hf)
 			c.settleLitRead(x, hf)
 			c.settleWholeElement(x, hf)
 		}
