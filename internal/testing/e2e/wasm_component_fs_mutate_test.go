@@ -188,7 +188,8 @@ func TestCmdLangComponentReadDirRemoveDirAll(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "rd.fern")
-	src := []byte(`function main(): i32 {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
     let d: string = "";
     match (temp_dir("rd")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "aaa")) { Err(e) => { return 1; }, Ok(_) => {} }
@@ -208,7 +209,7 @@ func TestCmdLangComponentReadDirRemoveDirAll(t *testing.T) {
         }
     }
     let mid: string = d + "/mid";
-    match (create_dir_all(mid)) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories(mid)) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file(mid + "/deep.txt", "d")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_dir(mid)) {
         Err(e) => { return 1; },
@@ -293,14 +294,15 @@ func TestCmdLangComponentCreateDirAll(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "mkdirp.fern")
-	src := []byte(`function main(): i32 {
-    match (create_dir_all("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file("vendor/pkg/src/lib.fern")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }
-    match (create_dir_all("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
     return 0;
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {

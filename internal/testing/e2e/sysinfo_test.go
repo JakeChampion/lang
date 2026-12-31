@@ -64,7 +64,8 @@ func TestArm64UnameField(t *testing.T) {
 	checkUnameFieldOutput(t, out, "aarch64")
 }
 
-const getcwdProbeSource = `import "std/workdir";
+const getcwdProbeSource = `import "std/filesystem";
+import "std/workdir";
 function main(): i32 {
     let here: string = "";
     match (workdir.current()) {
@@ -72,7 +73,7 @@ function main(): i32 {
         Err(e) => { return 1; }
     }
     print(here);
-    match (remove_dir(here)) {
+    match (filesystem.remove_directory(here)) {
         Ok(v) => {},
         Err(e) => { return 2; }
     }

@@ -178,7 +178,8 @@ stderr close ok
 stderr write Other(Bad file descriptor)
 stderr close again Other(Bad file descriptor)
 `},
-	{name: "stat and listing", src: `function count(ns: string[], want: string): i32 {
+	{name: "stat and listing", src: `import "std/filesystem";
+function count(ns: string[], want: string): i32 {
     let n: i32 = 0;
     for x in ns { if (x == want) { n = n + 1; } }
     return n;
@@ -192,7 +193,7 @@ function names(label: string, r: Result[string[], IoError]): () {
 }
 
 function main(): i32 {
-    unit("create_dir_all", create_dir_all("d/b"));
+    unit("create_dir_all", filesystem.make_directories("d/b"));
     unit("write", write_file("d/a.txt", "hello"));
     match (stat("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
     match (stat("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
@@ -231,28 +232,29 @@ read_dir file Other(Not a directory)
 read_dir missing NotFound
 read_dir_all missing NotFound
 `},
-	{name: "create and remove", src: `function main(): i32 {
-    unit("create_dir", create_dir("d", 493));
-    unit("create_dir again", create_dir("d", 493));
-    unit("create_dir under missing", create_dir("x/y", 493));
-    unit("create_dir_all", create_dir_all("d/b/c"));
-    unit("create_dir_all again", create_dir_all("d/b/c"));
+	{name: "create and remove", src: `import "std/filesystem";
+function main(): i32 {
+    unit("create_dir", filesystem.make_directory("d", 493));
+    unit("create_dir again", filesystem.make_directory("d", 493));
+    unit("create_dir under missing", filesystem.make_directory("x/y", 493));
+    unit("create_dir_all", filesystem.make_directories("d/b/c"));
+    unit("create_dir_all again", filesystem.make_directories("d/b/c"));
     unit("write", write_file("d/b/c/f.txt", "x"));
     unit("write top", write_file("top.txt", "x"));
-    unit("remove_dir not empty", remove_dir("d/b"));
-    unit("remove_dir file", remove_dir("top.txt"));
+    unit("remove_dir not empty", filesystem.remove_directory("d/b"));
+    unit("remove_dir file", filesystem.remove_directory("top.txt"));
     unit("remove_file", remove_file("top.txt"));
     unit("remove_file again", remove_file("top.txt"));
     unit("remove_file dir", remove_file("d"));
-    unit("remove_dir missing", remove_dir("nope"));
+    unit("remove_dir missing", filesystem.remove_directory("nope"));
     unit("write top", write_file("top.txt", "x"));
     unit("remove_dir_all file", remove_dir_all("top.txt"));
     match (stat("top.txt")) { Ok(_) => { print("top.txt still there"); }, Err(e) => { print("top.txt " + kind(e)); } }
     unit("remove_dir_all", remove_dir_all("d"));
     match (stat("d")) { Ok(_) => { print("d still there"); }, Err(e) => { print("d " + kind(e)); } }
     unit("remove_dir_all missing", remove_dir_all("d"));
-    unit("create_dir", create_dir("e", 493));
-    unit("remove_dir", remove_dir("e"));
+    unit("create_dir", filesystem.make_directory("e", 493));
+    unit("remove_dir", filesystem.remove_directory("e"));
     return 0;
 }`, want: `create_dir ok
 create_dir again AlreadyExists
@@ -390,7 +392,8 @@ temp_dir slash Other(Invalid argument)
 reopened [file 3
 ]
 `},
-	{name: "no preopen", noPreopen: true, src: `function main(): i32 {
+	{name: "no preopen", noPreopen: true, src: `import "std/filesystem";
+function main(): i32 {
     match (open_reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + kind(e)); } }
     match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + kind(e)); } }
     match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
@@ -400,10 +403,10 @@ reopened [file 3
     match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { print("read_dir " + kind(e)); } }
     match (read_dir_all(".")) { Ok(_) => { print("read_dir_all ok"); }, Err(e) => { print("read_dir_all " + kind(e)); } }
     match (read_dir_ino(".")) { Ok(_) => { print("read_dir_ino ok"); }, Err(e) => { print("read_dir_ino " + kind(e)); } }
-    unit("create_dir", create_dir("d", 493));
-    unit("create_dir_all", create_dir_all("d/e"));
+    unit("create_dir", filesystem.make_directory("d", 493));
+    unit("create_dir_all", filesystem.make_directories("d/e"));
     unit("remove_file", remove_file("f"));
-    unit("remove_dir", remove_dir("d"));
+    unit("remove_dir", filesystem.remove_directory("d"));
     unit("remove_dir_all", remove_dir_all("d"));
     unit("rename", rename("f", "g"));
     match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }

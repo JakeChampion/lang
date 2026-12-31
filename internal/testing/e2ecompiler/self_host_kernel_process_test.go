@@ -398,7 +398,8 @@ function main(): i32 {
 // renames it into place, and reads it back. It also writes over the middle of
 // a file, sets a mode, lists the new directory, and removes a file. Each change
 // of the archive fails with EROFS.
-const processWriterSrc = `import "std/array";
+const processWriterSrc = `import "std/filesystem";
+import "std/array";
 import "std/filemode";
 
 function ok(label: string, r: Result[(), IoError]): () {
@@ -413,7 +414,7 @@ function ok(label: string, r: Result[(), IoError]): () {
 }
 
 function main(): i32 {
-  ok("mkdir", create_dir_all("/home/user/.cache/fern"));
+  ok("mkdir", filesystem.make_directories("/home/user/.cache/fern"));
   ok("write", write_file("/home/user/.cache/fern/tmp-key", "key 1"));
   ok("rename", rename("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
   ok("chmod", filemode.set("/home/user/.cache/fern/key.txt", 384));
@@ -445,11 +446,11 @@ function main(): i32 {
   }
   ok("write over the initrd", write_file("/etc/motd", "no"));
   ok("rename the initrd", rename("/etc/motd", "/etc/gone"));
-  ok("mkdir in a missing parent", create_dir_all("/etc/motd/x"));
-  ok("dir a", create_dir_all("/tmp/a"));
-  ok("dir b", create_dir_all("/tmp/b"));
-  ok("remove a", remove_dir("/tmp/a"));
-  ok("dir c", create_dir_all("/tmp/c"));
+  ok("mkdir in a missing parent", filesystem.make_directories("/etc/motd/x"));
+  ok("dir a", filesystem.make_directories("/tmp/a"));
+  ok("dir b", filesystem.make_directories("/tmp/b"));
+  ok("remove a", filesystem.remove_directory("/tmp/a"));
+  ok("dir c", filesystem.make_directories("/tmp/c"));
   match (stat("/tmp/b")) {
     Ok(b) => {
       match (stat("/tmp/c")) {
@@ -465,7 +466,7 @@ function main(): i32 {
       print("stat b failed");
     }
   }
-  ok("out", create_dir_all("/out"));
+  ok("out", filesystem.make_directories("/out"));
   ok("output", write_file("/out/result.txt", "made on fernos"));
   // The 16 MiB kernel heap fits the chunks and one exact-sized copy.
   let large = __alloc_u8(6291457);

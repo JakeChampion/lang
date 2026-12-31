@@ -23,6 +23,7 @@ The file limit prevents an invalid data volume from exhausting server memory.
 
 ```fern
 <<Records>>=
+import "std/filesystem";
 import "core/map";
 import "std/array";
 import "std/string";
@@ -141,7 +142,7 @@ pub function recover(directory: string, name: string): Result[Recovered, string]
   if directory == "" {
     return Ok(Recovered { blocks: blocks, revision: revision, journal_bytes: 0 });
   }
-  create_dir_all(directory).map_err((e: IoError): string => e.message())?;
+  filesystem.make_directories(directory).map_err((e: IoError): string => e.message())?;
   let base = f"{directory}/{name}";
   if let Some(source) = text(base + ".snapshot")? {
     if !source.ends_with("\n") {

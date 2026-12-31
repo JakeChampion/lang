@@ -90,7 +90,7 @@ function open_under(top: Dir, sub: Dir, root: string): i32 {
     match (top.lstat("w")) { Ok(st) => { if (st.size != 2i64) { return 80; } }, Err(_) => { return 81; } }
     match (top.remove_file("w")) { Ok(_) => {}, Err(_) => { return 82; } }
     match (rename(root + "/sub", root + "/swap")) { Ok(_) => {}, Err(_) => { return 83; } }
-    match (create_dir(root + "/sub", 448)) { Ok(_) => {}, Err(_) => { return 84; } }
+    match (filesystem.make_directory(root + "/sub", 448)) { Ok(_) => {}, Err(_) => { return 84; } }
     match (write_file(root + "/sub/g", "evil")) { Ok(_) => {}, Err(_) => { return 85; } }
     let Ok(g) = sub.open_reader("g") else { return 86; };
     match (g.read_chunk(16)) {
@@ -99,7 +99,7 @@ function open_under(top: Dir, sub: Dir, root: string): i32 {
     }
     match (g.close()) { Ok(_) => {}, Err(_) => { return 89; } }
     match (remove_file(root + "/sub/g")) { Ok(_) => {}, Err(_) => { return 90; } }
-    match (remove_dir(root + "/sub")) { Ok(_) => {}, Err(_) => { return 91; } }
+    match (filesystem.remove_directory(root + "/sub")) { Ok(_) => {}, Err(_) => { return 91; } }
     match (rename(root + "/swap", root + "/sub")) { Ok(_) => {}, Err(_) => { return 92; } }
     return 0;
 }

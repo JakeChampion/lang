@@ -51,7 +51,7 @@ function main(): i32 {
           print("open_dir failed");
         }
       }
-      match (remove_dir(dir)) {
+      match (filesystem.remove_directory(dir)) {
         Ok(_) => {
           print("removed");
         },

@@ -106,6 +106,9 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 		if !ok {
 			return t, false
 		}
+		if x.Elem == nil {
+			return h, !c.holdsOpenPart(h)
+		}
 		elem, ok := c.fillOpenEnums(x.Elem, h.Elem)
 		return ast.ArrayType{Elem: elem}, ok
 	case ast.TupleType:

@@ -37,7 +37,7 @@ func TestSelfHostMktempRetry(t *testing.T) {
 	loop := string(source)[start : start+end+3]
 	for _, replacement := range [][2]string{
 		{makeDecl, "function retry(limit: i32, candidate: (i32) => (Attempt, bool)): Attempt {"},
-		{"while (tries < attempt_limit())", "while (tries < limit)"},
+		{"while tries < attempt_limit()", "while tries < limit"},
 		{"try_once(s, head + random_run(run) + tail)", "candidate(tries)"},
 	} {
 		if strings.Count(loop, replacement[0]) != 1 {
