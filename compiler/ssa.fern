@@ -1755,11 +1755,30 @@ function has_loop_body(latch: i32[]): bool {
 // A loop is a header and the blocks up to its last back edge, so a header
 // with two back edges counts once.
 pub function block_loop_weights(f: SFunc): i32[] {
-  return weights_from_latches(furthest_latches(f, block_positions(f)));
+  let at = block_positions(f);
+  return block_weights(f, at, furthest_latches(f, at));
 }
 
-// A read weighs 8 times more in each loop, to `max_depth` loops.
-function weights_from_latches(latch: i32[], max_depth: i32 = 5): i32[] {
+// The weight of a read outside each loop.
+pub const WEIGHT_UNIT: i32 = 2;
+
+// A read weighs 8 times more in each loop, to `max_depth` loops. A block that
+// some turns of its loop go around weighs half.
+function block_weights(f: SFunc, at: i32[], latch: i32[], max_depth: i32 = 5): i32[] {
+  let out = weights_from_latches(latch, max_depth);
+  if !has_loop_body(latch) {
+    return out;
+  }
+  let cold = cold_blocks_with_dominators(f, at, immediate_dominators(f, at));
+  for i in 0..out.len() {
+    if cold[i] {
+      out = out.with(i, out[i] / 2);
+    }
+  }
+  return out;
+}
+
+function weights_from_latches(latch: i32[], max_depth: i32): i32[] {
   let out = __alloc_i32(latch.len());
   let depth = 0;
   for i in 0..latch.len() {
@@ -1771,7 +1790,7 @@ function weights_from_latches(latch: i32[], max_depth: i32 = 5): i32[] {
     }
     let ending = out[i];
     let levels = if depth < max_depth { depth } else { max_depth };
-    out = out.with(i, 1 << levels * 3);
+    out = out.with(i, WEIGHT_UNIT << levels * 3);
     depth -= ending;
   }
   return out;
@@ -2563,7 +2582,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     cum_float = calls_before(float_calls, total_pos);
   }
   let mates = phi_mates(f, at, def_pos, hi, no_home);
-  let bw = weights_from_latches(furthest_latches(f, at));
+  let bw = block_weights(f, at, furthest_latches(f, at));
   let weight = spill_weights(f, at, costs, bw, []);
   let hard = hard_spans(f, bw, cold, lo, hi, weight, fl, Clobbering { cum: cum, crossing: crossing }, Clobbering { cum: cum_float, crossing: crossing_float });
   let sole = sole_readers(f);
@@ -3224,7 +3243,7 @@ function take_registers(f: SFunc, own reg_of: i32[], own busy: i32[], values: i3
 }
 
 // The least gain for which a value takes the register of others.
-const TAKE_LEAST: i32 = 64;
+const TAKE_LEAST: i32 = 64 * WEIGHT_UNIT;
 
 function ranges_meet(r: LiveRanges, a: i32, b: i32): bool {
   if r.start[a + 1] - r.start[a] > r.start[b + 1] - r.start[b] {
@@ -3793,7 +3812,7 @@ function kept_for_mate(wanted_by: i32[], reg_of: i32[], holder: i32, v: i32): bo
 pub function spill_cost(f: SFunc, reg_of: i32[], costs: SpillCosts): i32 {
   let at = block_positions(f);
   let rank = costs.fold_alu_rhs && costs.spilled.len() > 0;
-  let bw = weights_from_latches(furthest_latches(f, at), if rank { 4 } else { 3 });
+  let bw = block_weights(f, at, furthest_latches(f, at), if rank { 4 } else { 3 });
   let w = spill_weights(f, at, costs, bw, if rank { use_counts(f) } else { [] });
   let total = 0;
   for v in 0..f.nvals {
@@ -4022,7 +4041,7 @@ function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: bool[], at: i32[], 
     }
     if let Some(p) = split_plan(f, at, idom, latch, loops, sr.cands[c], sr.def_at[c], sr.uses[c]) {
       if weights.len() == 0 {
-        weights = weights_from_latches(latch);
+        weights = block_weights(f, at, latch);
         cold = cold_blocks_with_dominators(f, at, idom);
       }
       // The reads in the loop come from a register after the split. A split
@@ -4089,7 +4108,7 @@ pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: bool[]): EntryHom
   }
   let sr = spilled_reads(f, a.reg_of, fl);
   let idom = immediate_dominators(f, at);
-  let weights = weights_from_latches(latch);
+  let weights = block_weights(f, at, latch);
   let plans: EntryPlan[] = [];
   for c in 0..sr.cands.len() {
     if sr.def_at[c] < 0 || sr.uses[c].len() == 0 {
@@ -4421,7 +4440,7 @@ function copied_in(copies: EntryCopy[], p: EntryPlan): bool {
 
 // The weight of the store and of the load that a split adds.
 function split_cost(p: SplitPlan, weights: i32[], cold: bool[]): i32 {
-  return weights[p.pre] + (if cold[p.after] { 1 } else { weights[p.after] });
+  return weights[p.pre] + (if cold[p.after] { WEIGHT_UNIT } else { weights[p.after] });
 }
 
 function split_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], v: i32, def: i32, uses: i32[]): Option[SplitPlan] {
@@ -4836,7 +4855,7 @@ pub function print_alloc(f: SFunc, a: Alloc): string {
 
 pub function print_alloc_costs(f: SFunc, a: Alloc, costs: SpillCosts): string {
   let at = block_positions(f);
-  let bw = weights_from_latches(furthest_latches(f, at));
+  let bw = block_weights(f, at, furthest_latches(f, at));
   let w = spill_weights(f, at, costs, bw, []);
   let cold = cold_blocks(f);
   let out = "";

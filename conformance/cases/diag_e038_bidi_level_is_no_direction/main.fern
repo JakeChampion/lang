@@ -1,0 +1,8 @@
+import "std/bidi";
+
+// The level of a paragraph is a number, and its direction is a type.
+function main(): i32 {
+  let level = bidi.paragraph_level("abc", bidi.Auto);
+  let shown = bidi.display("abc", level);
+  return shown.len();
+}
