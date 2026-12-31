@@ -3,18 +3,27 @@ import "std/jni";
 import "std/option";
 
 // A android.app.Activity.
-pub struct Activity { ref: usize }
+pub opaque struct Activity { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function activity_from_raw(ref: usize): Activity {
+  Activity { ref: ref }
+}
+
+pub function (x: Activity) raw(): usize {
+  x.ref
+}
 
 pub function (x: Activity) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Activity) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Activity) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Activity) as_context(): Context {
@@ -49,18 +58,27 @@ pub function (c: ActivityClass) get_component_name(e: jni.Env, self: Activity): 
 }
 
 // A android.content.ComponentName.
-pub struct ComponentName { ref: usize }
+pub opaque struct ComponentName { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function component_name_from_raw(ref: usize): ComponentName {
+  ComponentName { ref: ref }
+}
+
+pub function (x: ComponentName) raw(): usize {
+  x.ref
+}
 
 pub function (x: ComponentName) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ComponentName) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ComponentName) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.ComponentName and the IDs of its members.
@@ -79,18 +97,27 @@ pub function (c: ComponentNameClass) release(e: jni.Env): () {
 }
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -116,26 +143,35 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.content.Intent.
-pub struct Intent { ref: usize }
+pub opaque struct Intent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_from_raw(ref: usize): Intent {
+  Intent { ref: ref }
+}
+
+pub function (x: Intent) raw(): usize {
+  x.ref
+}
 
 pub function (x: Intent) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -163,8 +199,8 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, s0.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -173,7 +209,7 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
 // android.content.Intent.setComponent(Landroid/content/ComponentName;)Landroid/content/Intent;
 pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: ComponentName): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_component, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -181,18 +217,27 @@ pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: Compon
 }
 
 // A android.content.pm.ShortcutInfo.
-pub struct ShortcutInfo { ref: usize }
+pub opaque struct ShortcutInfo { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function shortcut_info_from_raw(ref: usize): ShortcutInfo {
+  ShortcutInfo { ref: ref }
+}
+
+pub function (x: ShortcutInfo) raw(): usize {
+  x.ref
+}
 
 pub function (x: ShortcutInfo) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ShortcutInfo) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ShortcutInfo) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.pm.ShortcutInfo and the IDs of its members.
@@ -211,18 +256,27 @@ pub function (c: ShortcutInfoClass) release(e: jni.Env): () {
 }
 
 // A android.content.pm.ShortcutInfo.Builder.
-pub struct ShortcutInfo_Builder { ref: usize }
+pub opaque struct ShortcutInfo_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function shortcut_info_builder_from_raw(ref: usize): ShortcutInfo_Builder {
+  ShortcutInfo_Builder { ref: ref }
+}
+
+pub function (x: ShortcutInfo_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: ShortcutInfo_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ShortcutInfo_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ShortcutInfo_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.pm.ShortcutInfo.Builder and the IDs of its members.
@@ -254,9 +308,9 @@ pub function (c: ShortcutInfo_BuilderClass) new(e: jni.Env, a0: Context, a1: str
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(ShortcutInfo_Builder { ref: got })
@@ -274,7 +328,7 @@ pub function (c: ShortcutInfo_BuilderClass) build(e: jni.Env, self: ShortcutInfo
 // android.content.pm.ShortcutInfo.Builder.setIntent(Landroid/content/Intent;)Landroid/content/pm/ShortcutInfo$Builder;
 pub function (c: ShortcutInfo_BuilderClass) set_intent(e: jni.Env, self: ShortcutInfo_Builder, a0: Intent): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -284,7 +338,7 @@ pub function (c: ShortcutInfo_BuilderClass) set_intent(e: jni.Env, self: Shortcu
 // android.content.pm.ShortcutInfo.Builder.setShortLabel(Ljava/lang/CharSequence;)Landroid/content/pm/ShortcutInfo$Builder;
 pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: jni.Env, self: ShortcutInfo_Builder, a0: jni.Object): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_short_label, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -292,18 +346,27 @@ pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: jni.Env, self: Sh
 }
 
 // A android.content.pm.ShortcutManager.
-pub struct ShortcutManager { ref: usize }
+pub opaque struct ShortcutManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function shortcut_manager_from_raw(ref: usize): ShortcutManager {
+  ShortcutManager { ref: ref }
+}
+
+pub function (x: ShortcutManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: ShortcutManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ShortcutManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ShortcutManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.pm.ShortcutManager and the IDs of its members.
@@ -336,8 +399,8 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: Sh
     return Err(jni.absent("android.content.pm.ShortcutManager.requestPinShortcut"));
   };
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -347,7 +410,7 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: Sh
 // android.content.pm.ShortcutManager.setDynamicShortcuts(Ljava/util/List;)Z
 pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: ShortcutManager, a0: List): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_set_dynamic_shortcuts, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -355,18 +418,27 @@ pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: S
 }
 
 // A java.util.ArrayList.
-pub struct ArrayList { ref: usize }
+pub opaque struct ArrayList { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function array_list_from_raw(ref: usize): ArrayList {
+  ArrayList { ref: ref }
+}
+
+pub function (x: ArrayList) raw(): usize {
+  x.ref
+}
 
 pub function (x: ArrayList) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ArrayList) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ArrayList) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: ArrayList) as_list(): List {
@@ -396,7 +468,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): () {
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(ArrayList { ref: got })
@@ -405,7 +477,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
 pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -413,18 +485,27 @@ pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object
 }
 
 // A java.util.List.
-pub struct List { ref: usize }
+pub opaque struct List { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function list_from_raw(ref: usize): List {
+  List { ref: ref }
+}
+
+pub function (x: List) raw(): usize {
+  x.ref
+}
 
 pub function (x: List) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: List) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: List) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.util.List and the IDs of its members.

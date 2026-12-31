@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -50,26 +59,35 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.bluetooth.BluetoothManager.
-pub struct BluetoothManager { ref: usize }
+pub opaque struct BluetoothManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_manager_from_raw(ref: usize): BluetoothManager {
+  BluetoothManager { ref: ref }
+}
+
+pub function (x: BluetoothManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothManager and the IDs of its members.
@@ -104,8 +122,8 @@ pub function (c: BluetoothManagerClass) get_adapter(e: jni.Env, self: BluetoothM
 // android.bluetooth.BluetoothManager.openGattServer(Landroid/content/Context;Landroid/bluetooth/BluetoothGattServerCallback;)Landroid/bluetooth/BluetoothGattServer;
 pub function (c: BluetoothManagerClass) open_gatt_server(e: jni.Env, self: BluetoothManager, a0: Context, a1: BluetoothGattServerCallback): Result[BluetoothGattServer, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_open_gatt_server, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -113,18 +131,27 @@ pub function (c: BluetoothManagerClass) open_gatt_server(e: jni.Env, self: Bluet
 }
 
 // A android.bluetooth.BluetoothAdapter.
-pub struct BluetoothAdapter { ref: usize }
+pub opaque struct BluetoothAdapter { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_adapter_from_raw(ref: usize): BluetoothAdapter {
+  BluetoothAdapter { ref: ref }
+}
+
+pub function (x: BluetoothAdapter) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothAdapter) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothAdapter) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothAdapter) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothAdapter and the IDs of its members.
@@ -161,7 +188,7 @@ pub function (c: BluetoothAdapterClass) get_remote_device(e: jni.Env, self: Blue
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_remote_device, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -169,18 +196,27 @@ pub function (c: BluetoothAdapterClass) get_remote_device(e: jni.Env, self: Blue
 }
 
 // A android.bluetooth.le.BluetoothLeAdvertiser.
-pub struct BluetoothLeAdvertiser { ref: usize }
+pub opaque struct BluetoothLeAdvertiser { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_le_advertiser_from_raw(ref: usize): BluetoothLeAdvertiser {
+  BluetoothLeAdvertiser { ref: ref }
+}
+
+pub function (x: BluetoothLeAdvertiser) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothLeAdvertiser) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothLeAdvertiser) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothLeAdvertiser) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.BluetoothLeAdvertiser and the IDs of its members.
@@ -206,10 +242,10 @@ pub function (c: BluetoothLeAdvertiserClass) release(e: jni.Env): () {
 // android.bluetooth.le.BluetoothLeAdvertiser.startAdvertising(Landroid/bluetooth/le/AdvertiseSettings;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseCallback;)V
 pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseSettings, a1: AdvertiseData, a2: AdvertiseData, a3: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
-  jni.jvalue_set_int(args, 3, a3.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
+  jni.jvalue_set_int(args, 3, a3.raw());
   jni.invoke(e, 9, self.ref, c.id_start_advertising, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -219,7 +255,7 @@ pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: jni.Env, self:
 // android.bluetooth.le.BluetoothLeAdvertiser.stopAdvertising(Landroid/bluetooth/le/AdvertiseCallback;)V
 pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: BluetoothLeAdvertiser, a0: AdvertiseCallback): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_stop_advertising, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -227,18 +263,27 @@ pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: jni.Env, self: 
 }
 
 // A android.bluetooth.le.AdvertiseCallback.
-pub struct AdvertiseCallback { ref: usize }
+pub opaque struct AdvertiseCallback { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function advertise_callback_from_raw(ref: usize): AdvertiseCallback {
+  AdvertiseCallback { ref: ref }
+}
+
+pub function (x: AdvertiseCallback) raw(): usize {
+  x.ref
+}
 
 pub function (x: AdvertiseCallback) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AdvertiseCallback) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AdvertiseCallback) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.AdvertiseCallback and the IDs of its members.
@@ -257,18 +302,27 @@ pub function (c: AdvertiseCallbackClass) release(e: jni.Env): () {
 }
 
 // A android.bluetooth.le.AdvertiseSettings.
-pub struct AdvertiseSettings { ref: usize }
+pub opaque struct AdvertiseSettings { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function advertise_settings_from_raw(ref: usize): AdvertiseSettings {
+  AdvertiseSettings { ref: ref }
+}
+
+pub function (x: AdvertiseSettings) raw(): usize {
+  x.ref
+}
 
 pub function (x: AdvertiseSettings) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AdvertiseSettings) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AdvertiseSettings) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.AdvertiseSettings and the IDs of its members.
@@ -287,18 +341,27 @@ pub function (c: AdvertiseSettingsClass) release(e: jni.Env): () {
 }
 
 // A android.bluetooth.le.AdvertiseSettings.Builder.
-pub struct AdvertiseSettings_Builder { ref: usize }
+pub opaque struct AdvertiseSettings_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function advertise_settings_builder_from_raw(ref: usize): AdvertiseSettings_Builder {
+  AdvertiseSettings_Builder { ref: ref }
+}
+
+pub function (x: AdvertiseSettings_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: AdvertiseSettings_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AdvertiseSettings_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AdvertiseSettings_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.AdvertiseSettings.Builder and the IDs of its members.
@@ -332,7 +395,7 @@ pub function (c: AdvertiseSettings_BuilderClass) release(e: jni.Env): () {
 // android.bluetooth.le.AdvertiseSettings.Builder.<init>()V
 pub function (c: AdvertiseSettings_BuilderClass) new(e: jni.Env): Result[AdvertiseSettings_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(AdvertiseSettings_Builder { ref: got })
@@ -388,18 +451,27 @@ pub function (c: AdvertiseSettings_BuilderClass) set_tx_power_level(e: jni.Env, 
 }
 
 // A android.bluetooth.le.AdvertiseData.
-pub struct AdvertiseData { ref: usize }
+pub opaque struct AdvertiseData { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function advertise_data_from_raw(ref: usize): AdvertiseData {
+  AdvertiseData { ref: ref }
+}
+
+pub function (x: AdvertiseData) raw(): usize {
+  x.ref
+}
 
 pub function (x: AdvertiseData) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AdvertiseData) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AdvertiseData) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.AdvertiseData and the IDs of its members.
@@ -418,18 +490,27 @@ pub function (c: AdvertiseDataClass) release(e: jni.Env): () {
 }
 
 // A android.bluetooth.le.AdvertiseData.Builder.
-pub struct AdvertiseData_Builder { ref: usize }
+pub opaque struct AdvertiseData_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function advertise_data_builder_from_raw(ref: usize): AdvertiseData_Builder {
+  AdvertiseData_Builder { ref: ref }
+}
+
+pub function (x: AdvertiseData_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: AdvertiseData_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AdvertiseData_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AdvertiseData_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.le.AdvertiseData.Builder and the IDs of its members.
@@ -459,7 +540,7 @@ pub function (c: AdvertiseData_BuilderClass) release(e: jni.Env): () {
 // android.bluetooth.le.AdvertiseData.Builder.<init>()V
 pub function (c: AdvertiseData_BuilderClass) new(e: jni.Env): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(AdvertiseData_Builder { ref: got })
@@ -468,7 +549,7 @@ pub function (c: AdvertiseData_BuilderClass) new(e: jni.Env): Result[AdvertiseDa
 // android.bluetooth.le.AdvertiseData.Builder.addServiceUuid(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/AdvertiseData$Builder;
 pub function (c: AdvertiseData_BuilderClass) add_service_uuid(e: jni.Env, self: AdvertiseData_Builder, a0: ParcelUuid): Result[AdvertiseData_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_add_service_uuid, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -495,18 +576,27 @@ pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: jni.Env,
 }
 
 // A android.os.ParcelUuid.
-pub struct ParcelUuid { ref: usize }
+pub opaque struct ParcelUuid { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function parcel_uuid_from_raw(ref: usize): ParcelUuid {
+  ParcelUuid { ref: ref }
+}
+
+pub function (x: ParcelUuid) raw(): usize {
+  x.ref
+}
 
 pub function (x: ParcelUuid) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ParcelUuid) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ParcelUuid) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.ParcelUuid and the IDs of its members.
@@ -532,7 +622,7 @@ pub function (c: ParcelUuidClass) from_string(e: jni.Env, a0: string): Result[Pa
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -540,18 +630,27 @@ pub function (c: ParcelUuidClass) from_string(e: jni.Env, a0: string): Result[Pa
 }
 
 // A android.bluetooth.BluetoothDevice.
-pub struct BluetoothDevice { ref: usize }
+pub opaque struct BluetoothDevice { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_device_from_raw(ref: usize): BluetoothDevice {
+  BluetoothDevice { ref: ref }
+}
+
+pub function (x: BluetoothDevice) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothDevice) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothDevice) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothDevice) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothDevice and the IDs of its members.
@@ -579,23 +678,32 @@ pub function (c: BluetoothDeviceClass) get_address(e: jni.Env, self: BluetoothDe
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 // A android.bluetooth.BluetoothGattServerCallback.
-pub struct BluetoothGattServerCallback { ref: usize }
+pub opaque struct BluetoothGattServerCallback { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_gatt_server_callback_from_raw(ref: usize): BluetoothGattServerCallback {
+  BluetoothGattServerCallback { ref: ref }
+}
+
+pub function (x: BluetoothGattServerCallback) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothGattServerCallback) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattServerCallback) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothGattServerCallback) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothGattServerCallback and the IDs of its members.
@@ -614,18 +722,27 @@ pub function (c: BluetoothGattServerCallbackClass) release(e: jni.Env): () {
 }
 
 // A android.bluetooth.BluetoothGattServer.
-pub struct BluetoothGattServer { ref: usize }
+pub opaque struct BluetoothGattServer { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_gatt_server_from_raw(ref: usize): BluetoothGattServer {
+  BluetoothGattServer { ref: ref }
+}
+
+pub function (x: BluetoothGattServer) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothGattServer) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattServer) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothGattServer) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothGattServer and the IDs of its members.
@@ -659,7 +776,7 @@ pub function (c: BluetoothGattServerClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattServer.addService(Landroid/bluetooth/BluetoothGattService;)Z
 pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: BluetoothGattServer, a0: BluetoothGattService): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_add_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -669,7 +786,7 @@ pub function (c: BluetoothGattServerClass) add_service(e: jni.Env, self: Bluetoo
 // android.bluetooth.BluetoothGattServer.cancelConnection(Landroid/bluetooth/BluetoothDevice;)V
 pub function (c: BluetoothGattServerClass) cancel_connection(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_cancel_connection, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -688,7 +805,7 @@ pub function (c: BluetoothGattServerClass) close(e: jni.Env, self: BluetoothGatt
 // android.bluetooth.BluetoothGattServer.getService(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService;
 pub function (c: BluetoothGattServerClass) get_service(e: jni.Env, self: BluetoothGattServer, a0: UUID): Result[BluetoothGattService, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -698,8 +815,8 @@ pub function (c: BluetoothGattServerClass) get_service(e: jni.Env, self: Bluetoo
 // android.bluetooth.BluetoothGattServer.notifyCharacteristicChanged(Landroid/bluetooth/BluetoothDevice;Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z
 pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: BluetoothGattCharacteristic, a2: bool): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.jvalue_set_int(args, 2, jni.jbool(a2));
   let got = jni.invoke(e, 1, self.ref, c.id_notify_characteristic_changed, args);
   jni.free_buffer(args);
@@ -710,11 +827,11 @@ pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: jni.
 // android.bluetooth.BluetoothGattServer.sendResponse(Landroid/bluetooth/BluetoothDevice;III[B)Z
 pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: BluetoothGattServer, a0: BluetoothDevice, a1: i32, a2: i32, a3: i32, a4: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
-  jni.jvalue_set_int(args, 4, a4.ref);
+  jni.jvalue_set_int(args, 4, a4.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_send_response, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -722,18 +839,27 @@ pub function (c: BluetoothGattServerClass) send_response(e: jni.Env, self: Bluet
 }
 
 // A android.bluetooth.BluetoothGattService.
-pub struct BluetoothGattService { ref: usize }
+pub opaque struct BluetoothGattService { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_gatt_service_from_raw(ref: usize): BluetoothGattService {
+  BluetoothGattService { ref: ref }
+}
+
+pub function (x: BluetoothGattService) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothGattService) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattService) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothGattService) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothGattService and the IDs of its members.
@@ -763,9 +889,9 @@ pub function (c: BluetoothGattServiceClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattService.<init>(Ljava/util/UUID;I)V
 pub function (c: BluetoothGattServiceClass) new(e: jni.Env, a0: UUID, a1: i32): Result[BluetoothGattService, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(BluetoothGattService { ref: got })
@@ -774,7 +900,7 @@ pub function (c: BluetoothGattServiceClass) new(e: jni.Env, a0: UUID, a1: i32): 
 // android.bluetooth.BluetoothGattService.addCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
 pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self: BluetoothGattService, a0: BluetoothGattCharacteristic): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_add_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -784,7 +910,7 @@ pub function (c: BluetoothGattServiceClass) add_characteristic(e: jni.Env, self:
 // android.bluetooth.BluetoothGattService.getCharacteristic(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattCharacteristic;
 pub function (c: BluetoothGattServiceClass) get_characteristic(e: jni.Env, self: BluetoothGattService, a0: UUID): Result[BluetoothGattCharacteristic, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -801,18 +927,27 @@ pub function (c: BluetoothGattServiceClass) get_uuid(e: jni.Env, self: Bluetooth
 }
 
 // A android.bluetooth.BluetoothGattCharacteristic.
-pub struct BluetoothGattCharacteristic { ref: usize }
+pub opaque struct BluetoothGattCharacteristic { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_gatt_characteristic_from_raw(ref: usize): BluetoothGattCharacteristic {
+  BluetoothGattCharacteristic { ref: ref }
+}
+
+pub function (x: BluetoothGattCharacteristic) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothGattCharacteristic) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattCharacteristic) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothGattCharacteristic) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothGattCharacteristic and the IDs of its members.
@@ -844,10 +979,10 @@ pub function (c: BluetoothGattCharacteristicClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattCharacteristic.<init>(Ljava/util/UUID;II)V
 pub function (c: BluetoothGattCharacteristicClass) new(e: jni.Env, a0: UUID, a1: i32, a2: i32): Result[BluetoothGattCharacteristic, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(BluetoothGattCharacteristic { ref: got })
@@ -856,7 +991,7 @@ pub function (c: BluetoothGattCharacteristicClass) new(e: jni.Env, a0: UUID, a1:
 // android.bluetooth.BluetoothGattCharacteristic.addDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z
 pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: jni.Env, self: BluetoothGattCharacteristic, a0: BluetoothGattDescriptor): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_add_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -884,7 +1019,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: jni.Env, self: Bl
 // android.bluetooth.BluetoothGattCharacteristic.setValue([B)Z
 pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: BluetoothGattCharacteristic, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_set_value, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -892,18 +1027,27 @@ pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: B
 }
 
 // A android.bluetooth.BluetoothGattDescriptor.
-pub struct BluetoothGattDescriptor { ref: usize }
+pub opaque struct BluetoothGattDescriptor { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bluetooth_gatt_descriptor_from_raw(ref: usize): BluetoothGattDescriptor {
+  BluetoothGattDescriptor { ref: ref }
+}
+
+pub function (x: BluetoothGattDescriptor) raw(): usize {
+  x.ref
+}
 
 pub function (x: BluetoothGattDescriptor) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattDescriptor) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BluetoothGattDescriptor) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.bluetooth.BluetoothGattDescriptor and the IDs of its members.
@@ -931,9 +1075,9 @@ pub function (c: BluetoothGattDescriptorClass) release(e: jni.Env): () {
 // android.bluetooth.BluetoothGattDescriptor.<init>(Ljava/util/UUID;I)V
 pub function (c: BluetoothGattDescriptorClass) new(e: jni.Env, a0: UUID, a1: i32): Result[BluetoothGattDescriptor, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(BluetoothGattDescriptor { ref: got })
@@ -958,18 +1102,27 @@ pub function (c: BluetoothGattDescriptorClass) get_uuid(e: jni.Env, self: Blueto
 }
 
 // A java.util.UUID.
-pub struct UUID { ref: usize }
+pub opaque struct UUID { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function uuid_from_raw(ref: usize): UUID {
+  UUID { ref: ref }
+}
+
+pub function (x: UUID) raw(): usize {
+  x.ref
+}
 
 pub function (x: UUID) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: UUID) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: UUID) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.util.UUID and the IDs of its members.
@@ -997,7 +1150,7 @@ pub function (c: UUIDClass) from_string(e: jni.Env, a0: string): Result[UUID, jn
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1011,23 +1164,32 @@ pub function (c: UUIDClass) to_string(e: jni.Env, self: UUID): Result[string, jn
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -1054,22 +1216,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -1095,7 +1266,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

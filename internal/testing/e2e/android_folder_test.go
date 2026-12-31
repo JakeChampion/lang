@@ -13,7 +13,7 @@ import "std/i64";
 import "std/jni";
 function line(f: folder.File): string { return f.id + "|" + f.name + "|" + f.mime + "|" + f.size.to_string() + "|" + f.changed.to_string(); }
 pub function choose(ctx: usize): i32 { return if (folder.pick(ctx, 77)) { 1 } else { 0 }; }
-pub function result(e: usize, activity: usize, code: i32, data: usize): () { folder.picked(jni.Env { ptr: e }, activity, code, data); }
+pub function result(e: usize, activity: usize, code: i32, data: usize): () { folder.picked(unsafe { jni.env_from_raw(e) }, activity, code, data); }
 pub function chosen(kind: i32, arg: usize): i32 {
   return match (folder.event(android.Posted(kind, arg))) {
     Some(address) => if (address == "content://tree/notes") { 1 } else { 2 },

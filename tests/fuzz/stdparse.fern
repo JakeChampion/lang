@@ -1040,14 +1040,14 @@ function rdata_text(d: dns.RData): string {
 function records_text(rs: dns.Record[]): string {
   let out = "";
   for r in rs {
-    out = out + " [" + r.name + " " + r.rtype.to_string() + " " + r.rclass.to_string() + " " + r.ttl.to_string() + " " + rdata_text(r.data) + "]";
+    out = out + " [" + r.name + " " + r.rtype.code().to_string() + " " + r.rclass.to_string() + " " + r.ttl.to_string() + " " + rdata_text(r.data) + "]";
   }
   out
 }
 
 // Every field of a message, so two decodes of the same message compare equal.
 function message_text(m: dns.Message): string {
-  let out = m.id.to_string() + " " + m.opcode.to_string() + " " + m.rcode.to_string();
+  let out = m.id.to_string() + " " + m.opcode.to_string() + " " + m.rcode.code().to_string();
   if m.response {
     out = out + " qr";
   }
@@ -1064,7 +1064,7 @@ function message_text(m: dns.Message): string {
     out = out + " ra";
   }
   for q in m.questions {
-    out = out + " (" + q.name + " " + q.qtype.to_string() + " " + q.qclass.to_string() + ")";
+    out = out + " (" + q.name + " " + q.qtype.code().to_string() + " " + q.qclass.to_string() + ")";
   }
   out + records_text(m.answers) + records_text(m.authority) + records_text(m.additional)
 }

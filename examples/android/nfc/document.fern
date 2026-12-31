@@ -105,7 +105,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   let Some(j) = m.job else {
     return None;
   };
-  if j.link.held.ref != link.held.ref {
+  if j.link.held.raw() != link.held.raw() {
     return None;
   }
   Some(j)

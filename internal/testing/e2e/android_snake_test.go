@@ -35,7 +35,7 @@ func TestAndroidSnakeControl(t *testing.T) {
 // colours of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidSnakeUI(t *testing.T) {
-	runAppUISuite(t, snakeApp)
+	runAppIconSuite(t, snakeApp, "SNAKE_ICON")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for

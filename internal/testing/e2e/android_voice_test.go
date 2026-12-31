@@ -15,7 +15,7 @@ import "std/android/handler";
 import "std/android/voice";
 import "std/jni";
 function of(l: usize, h: usize): voice.Voice {
-  return voice.Voice { listener: jni.Global { ref: l }, handler: handler.Handler { held: jni.Global { ref: h } } };
+  return voice.Voice { listener: unsafe { jni.global_from_raw(l) }, handler: handler.Handler { held: unsafe { jni.global_from_raw(h) } } };
 }
 function flag(on: bool): i32 {
   if (on) {

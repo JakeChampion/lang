@@ -27,10 +27,10 @@ function pixels(e: jni.Env, image: usize): Option[draw.Image] {
     return None;
   }
   let buffer = jni.new_int_array(e, w * h);
-  if buffer.is_null() || !jni.call_void(e, image, "getPixels", "([IIIIIII)V", [buffer.ref, 0 as usize, w as usize, 0 as usize, 0 as usize, w as usize, h as usize]) {
+  if buffer.is_null() || !jni.call_void(e, image, "getPixels", "([IIIIIII)V", [buffer.raw(), 0 as usize, w as usize, 0 as usize, 0 as usize, w as usize, h as usize]) {
     return None;
   }
-  let argb = jni.int_array_region(e, buffer.ref, 0, w * h);
+  let argb = jni.int_array_region(e, buffer.raw(), 0, w * h);
   let rgba: u8[] = [];
   for c in argb {
     let a = c >> 24 & 255;
@@ -49,15 +49,15 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   if jni.check(e).is_err() || bytes.is_null() || opts.is_null() {
     return None;
   }
-  jni.set_byte_array_region(e, bytes.ref, 0, data);
+  jni.set_byte_array_region(e, bytes.raw(), 0, data);
   let bounds = jni.get_field_id(e, options.borrow(), "inJustDecodeBounds", "Z");
-  jni.set_boolean_field(e, opts.ref, bounds, 1 as usize);
-  let ignored = bitmap(e, factory.borrow(), bytes.ref, data.len(), opts.ref);
+  jni.set_boolean_field(e, opts.raw(), bounds, 1 as usize);
+  let ignored = bitmap(e, factory.borrow(), bytes.raw(), data.len(), opts.raw());
   if jni.check(e).is_err() {
     return None;
   }
-  let w = jni.get_int_field(e, opts.ref, jni.get_field_id(e, options.borrow(), "outWidth", "I"));
-  let h = jni.get_int_field(e, opts.ref, jni.get_field_id(e, options.borrow(), "outHeight", "I"));
+  let w = jni.get_int_field(e, opts.raw(), jni.get_field_id(e, options.borrow(), "outWidth", "I"));
+  let h = jni.get_int_field(e, opts.raw(), jni.get_field_id(e, options.borrow(), "outHeight", "I"));
   if w < 1 || h < 1 || w > 8192 || h > 8192 {
     return None;
   }
@@ -65,14 +65,14 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   while w.max(h) / sample > limit.max(1).min(480) {
     sample *= 2;
   }
-  jni.set_boolean_field(e, opts.ref, bounds, 0 as usize);
+  jni.set_boolean_field(e, opts.raw(), bounds, 0 as usize);
   let sampling = jni.get_field_id(e, options.borrow(), "inSampleSize", "I");
-  jni.set_int_field(e, opts.ref, sampling, sample as usize);
-  let image = bitmap(e, factory.borrow(), bytes.ref, data.len(), opts.ref);
+  jni.set_int_field(e, opts.raw(), sampling, sample as usize);
+  let image = bitmap(e, factory.borrow(), bytes.raw(), data.len(), opts.raw());
   if jni.check(e).is_err() || image.is_null() {
     return None;
   }
-  pixels(e, image.ref)
+  pixels(e, image.raw())
 }
 
 pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {

@@ -53,7 +53,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
   let builder = c.shortcut_info_builder.new(e, activity.as_context(), item.id)?;
   let label = jni.new_string(e, item.label);
   jni.check(e)?;
-  let labeled = c.shortcut_info_builder.set_short_label(e, builder, jni.Object { ref: label.ref })?;
+  let labeled = c.shortcut_info_builder.set_short_label(e, builder, unsafe { jni.object_from_raw(label.raw()) })?;
   let pointed = c.shortcut_info_builder.set_intent(e, labeled, aimed)?;
   c.shortcut_info_builder.build(e, pointed)
 }
@@ -78,11 +78,11 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
     return false;
   };
   defer c.release(e);
-  let activity = bindings.Activity { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };
-  if service.ref == 0 as usize {
+  if service.raw() == 0 as usize {
     return false;
   }
   let Ok(list) = c.array_list.new(e) else {
@@ -93,7 +93,7 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
       return false;
     }
   }
-  c.shortcut_manager.set_dynamic_shortcuts(e, bindings.ShortcutManager { ref: service.ref }, list.as_list()).unwrap_or(false)
+  c.shortcut_manager.set_dynamic_shortcuts(e, unsafe { bindings.shortcut_manager_from_raw(service.raw()) }, list.as_list()).unwrap_or(false)
 }
 
 // Asks the launcher to pin a shortcut to the home screen.
@@ -110,16 +110,16 @@ pub function pin(ctx: usize, item: Shortcut): bool {
     return false;
   };
   defer c.release(e);
-  let activity = bindings.Activity { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.activity_from_raw(android.activity_object(ctx)) };
   let Ok(service) = c.context.get_system_service(e, activity.as_context(), "shortcut") else {
     return false;
   };
-  if service.ref == 0 as usize {
+  if service.raw() == 0 as usize {
     return false;
   }
   let Ok(info) = build_item(e, c, activity, item) else {
     return false;
   };
-  c.shortcut_manager.request_pin_shortcut(e, bindings.ShortcutManager { ref: service.ref }, info, jni.Object { ref: 0 as usize }).unwrap_or(false)
+  c.shortcut_manager.request_pin_shortcut(e, unsafe { bindings.shortcut_manager_from_raw(service.raw()) }, info, unsafe { jni.object_from_raw(0 as usize) }).unwrap_or(false)
 }
 ```

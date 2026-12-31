@@ -918,21 +918,21 @@ pub function mirrored(c: char): char {
 }
 
 // A text with the level of each of its code points, to show one line at a
-// time.
-pub struct Resolved { cps: i32[], cls: Class[], levels: i32[], direction: Direction }
+// time. `plain` is true when each level is 0 or REMOVED.
+pub struct Resolved { cps: i32[], cls: Class[], levels: i32[], direction: Direction, plain: bool }
 
 // The levels of `text`, each paragraph in the direction `direction`.
 pub function resolve(text: string, direction: Direction): Resolved {
   let cps = code_points(text);
   let cls = classes_of(cps);
   if direction == Rtl || has_rtl(cls) {
-    return Resolved { cps: cps, cls: cls, levels: levels_of(cps, cls, direction), direction: direction };
+    return Resolved { cps: cps, cls: cls, levels: levels_of(cps, cls, direction), direction: direction, plain: false };
   }
   let ls: i32[] = [];
   for t in cls {
     ls = ls.append(if is_removed(t) { REMOVED } else { 0 });
   }
-  Resolved { cps: cps, cls: cls, levels: ls, direction: direction }
+  Resolved { cps: cps, cls: cls, levels: ls, direction: direction, plain: true }
 }
 
 // True when a class in `cls` can give a level other than 0 to a paragraph
@@ -948,6 +948,9 @@ function has_rtl(cls: Class[]): bool {
 
 // The level of the paragraph that has the code point `i`.
 pub function (r: Resolved) paragraph_level_at(i: i32): i32 {
+  if r.plain {
+    return 0;
+  }
   let start = i.min(r.cls.len());
   while start > 0 && r.cls[start - 1] != B {
     start -= 1;
@@ -959,6 +962,14 @@ pub function (r: Resolved) paragraph_level_at(i: i32): i32 {
 // paragraph, in the order to show them.
 pub function (r: Resolved) order(a: i32, b: i32): i32[] {
   let out: i32[] = [];
+  if r.plain {
+    for i in a..b {
+      if r.levels[i] != REMOVED {
+        out = out.append(i);
+      }
+    }
+    return out;
+  }
   for i in visual_order_of(r.cls.take(b).drop(a), r.levels.take(b).drop(a), r.paragraph_level_at(a)) {
     out = out.append(a + i);
   }
@@ -969,6 +980,14 @@ pub function (r: Resolved) order(a: i32, b: i32): i32[] {
 // glyphs.
 pub function (r: Resolved) line(a: i32, b: i32): string {
   let out = "";
+  if r.plain {
+    for i in a..b {
+      if r.levels[i] != REMOVED {
+        out += (r.cps[i] as char).to_string();
+      }
+    }
+    return out;
+  }
   for i in r.order(a, b) {
     let c = r.cps[i] as char;
     if r.levels[i] % 2 == 1 {

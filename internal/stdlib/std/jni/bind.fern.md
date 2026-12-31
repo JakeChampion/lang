@@ -10,7 +10,7 @@ The member `-` alone is a request for the struct of the class with no member. Us
 
 The result is the text of one Fern module. For a class such as `android/content/Intent`, the module has these parts:
 
-- A struct `Intent` that holds the reference to one Java object.
+- A struct `Intent` that holds the reference to one Java object. The struct is opaque. The `unsafe` function `intent_from_raw` builds one from a raw reference, and `raw` reads the reference.
 - A struct `IntentClass` that holds the class and the ID of each member. `intent_class` finds them one time, so a call does no lookup by name. `release` deletes the reference to the class.
 - A function of `IntentClass` for each method, each constructor and each field.
 - A constant for each field that is a compile-time constant.
@@ -561,10 +561,12 @@ function int_constant(name: string, descriptor: string, n: i32): string {
 // The struct of the objects of the class, and its conversions.
 function object_struct(classes: classfile.Class[], c: classfile.Class, bound: string[]): string {
   let t = type_name(c.name);
-  let out = "// A " + java_name(c.name) + ".\npub struct " + t + " { ref: usize }\n\n";
+  let out = "// A " + java_name(c.name) + ".\npub opaque struct " + t + " { ref: usize }\n\n";
+  out += "// The caller makes sure that `ref` is a live reference to an object of this class, or 0.\npub unsafe function " + snake(t) + "_from_raw(ref: usize): " + t + " {\n  " + t + " { ref: ref }\n}\n\n";
+  out += "pub function (x: " + t + ") raw(): usize {\n  x.ref\n}\n\n";
   out += "pub function (x: " + t + ") is_null(): bool {\n  x.ref == 0 as usize\n}\n\n";
-  out += "pub function (x: " + t + ") object(): jni.Object {\n  jni.Object { ref: x.ref }\n}\n\n";
-  out += "pub function (x: " + t + ") local(): jni.Local {\n  jni.Local { ref: x.ref }\n}\n\n";
+  out += "pub function (x: " + t + ") object(): jni.Object {\n  unsafe { jni.object_from_raw(x.ref) }\n}\n\n";
+  out += "pub function (x: " + t + ") local(): jni.Local {\n  unsafe { jni.local_from_raw(x.ref) }\n}\n\n";
   for a in ancestors(classes, c) {
     if has(bound, a) {
       let p = type_name(a);
@@ -660,7 +662,7 @@ function string_argument(i: i32, nullable: bool): string {
   let n = i.to_string();
   let release = "  defer jni.delete_local_ref(e, s" + n + ");\n";
   if nullable {
-    return "  let s" + n + " = jni.Local { ref: 0 as usize };\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
+    return "  let s" + n + " = unsafe { jni.local_from_raw(0 as usize) };\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
   }
   "  let s" + n + " = jni.checked_string(e, a" + n + ")?;\n" + release
 }
@@ -671,10 +673,10 @@ function argument(i: i32, t: classfile.Type): string {
   let a = "a" + n;
   let set = "  jni.jvalue_set_int(args, " + n + ", ";
   if is_string(t) {
-    return set + "s" + n + ".ref);\n";
+    return set + "s" + n + ".raw());\n";
   }
   if t.dims > 0 || t.base == "L" {
-    return set + a + ".ref);\n";
+    return set + a + ".raw());\n";
   }
   match t.base {
     "Z" => set + "jni.jbool(" + a + "));\n",
@@ -692,7 +694,7 @@ function converted(t: classfile.Type, bound: string[]): string {
     return type_name(t.class) + " { ref: got }";
   }
   if t.dims > 0 || t.base == "L" {
-    return "jni.Object { ref: got }";
+    return "unsafe { jni.object_from_raw(got) }";
   }
   // In the order of jni.RESULTS, from "Z" to "D".
   let forms = ["(got & 255 as usize) != 0 as usize", "got as i32 << 24 >> 24", "(got & 65535 as usize) as i32", "got as i32 << 16 >> 16", "got as i32", "got as i64", "got", "got"];
@@ -724,7 +726,7 @@ function ending(t: classfile.Type, bound: string[]): string {
     return "  jni.check(e)?;\n  Ok(())\n}\n\n";
   }
   if is_string(t) {
-    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  Ok(text)\n}\n\n";
+    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });\n  Ok(text)\n}\n\n";
   }
   "  jni.check(e)?;\n  Ok(" + converted(t, bound) + ")\n}\n\n"
 }
@@ -780,7 +782,7 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   for i in 0..sig.params.len() {
     out += argument(i, sig.params[i]);
   }
-  let tail = if m.java == "<init>" { ".ref" } else { "" };
+  let tail = if m.java == "<init>" { ".raw()" } else { "" };
   out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
   out + "  jni.free_buffer(args);\n" + ending(result, bound)
 }
@@ -799,9 +801,9 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
     let value = "value as usize";
     if is_string(kind) {
       out += "  let text = jni.checked_string(e, value)?;\n  defer jni.delete_local_ref(e, text);\n";
-      value = "text.ref";
+      value = "text.raw()";
     } else if slot == 0 {
-      value = "value.ref";
+      value = "value.raw()";
     } else if slot == 1 {
       value = "jni.jbool(value)";
     }

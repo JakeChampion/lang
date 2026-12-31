@@ -81,7 +81,7 @@ func TestAndroidGbControl(t *testing.T) {
 // colours of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidGbUI(t *testing.T) {
-	runAppUISuite(t, gbApp)
+	runAppIconSuite(t, gbApp, "GB_ICON")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for

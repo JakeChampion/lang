@@ -202,7 +202,7 @@ function device_at(clock: Cell[i64]): player.Device {
     put: (name: string, bytes: u8[]): () => {},
     show: (now: tune.Now): () => {},
     quit: (title: string): () => {},
-    wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
+    wake: (): tune.Awake => tune.Awake { wake: unsafe { jni.global_from_raw(1 as usize) }, wifi: unsafe { jni.global_from_raw(1 as usize) } },
     sleep: (a: tune.Awake): () => {},
     size: (path: string): i64 => read(path).len() as i64,
     part: (path: string, at: i64, n: i32): u8[] => library.parts_of(read(path))(at, n),

@@ -91,7 +91,7 @@ function (m: Model) session_of(link: tag.Link): Option[Session] {
   let Some(s) = m.session else {
     return None;
   };
-  if s.link.held.ref != link.held.ref {
+  if s.link.held.raw() != link.held.raw() {
     return None;
   }
   Some(s)

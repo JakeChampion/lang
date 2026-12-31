@@ -36,7 +36,7 @@ func TestAndroidBlocksControl(t *testing.T) {
 // colours of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidBlocksUI(t *testing.T) {
-	runAppUISuite(t, blocksApp)
+	runAppIconSuite(t, blocksApp, "BLOCKS_ICON")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for

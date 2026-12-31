@@ -480,6 +480,25 @@ func TestSelfHostEnumInstancesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile an array of N closures that read a literal local must grow
+// with N, not with the square of N.
+func TestSelfHostArrayOfClosuresCompilesInLinearTime(t *testing.T) {
+	program := func(closures int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let k = 1;\n  let fs = [\n    (x: i32) => x + k,\n")
+		for i := range closures {
+			fmt.Fprintf(&b, "    (x: i32) => x + k + %d,\n", i)
+		}
+		b.WriteString("  ];\n  return fs.len() & 1;\n}\n")
+		return b.String()
+	}
+	const closures = 500
+	short, long, over := compileGrowth(t, program, closures, 8)
+	if over {
+		t.Errorf("%d closures take %v and %d closures take %v: the time grows faster than the count", closures, short, 4*closures, long)
+	}
+}
+
 // The time to compile a function that changes one array N times must grow with
 // N, not with the square of N. Each change reads the result of the one before.
 func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {

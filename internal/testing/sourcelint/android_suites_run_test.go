@@ -9,7 +9,7 @@ import (
 
 // The std/test suites of the example apps for Android run only when a Go test
 // names them. The Go file that runs a suite has the directory of the app and
-// the name of the suite. runAppUISuite runs ui_test.fern.
+// the name of the suite. runAppIconSuite runs ui_test.fern.
 func TestEachAndroidSuiteHasAGoTest(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	files, err := filepath.Glob(filepath.Join(root, "internal", "testing", "e2e", "*_test.go"))
@@ -39,7 +39,7 @@ func TestEachAndroidSuiteHasAGoTest(t *testing.T) {
 		run := false
 		for _, src := range sources {
 			whole := strings.Contains(src, `"`+app+`/`+name+`"`)
-			named := strings.Contains(src, `"`+name+`"`) || name == "ui_test.fern" && strings.Contains(src, "runAppUISuite(t, ")
+			named := strings.Contains(src, `"`+name+`"`) || name == "ui_test.fern" && strings.Contains(src, "runAppIconSuite(t, ")
 			run = run || whole || strings.Contains(src, `"`+app+`"`) && named
 		}
 		if !run {

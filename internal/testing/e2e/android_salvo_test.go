@@ -37,7 +37,7 @@ func TestAndroidSalvoControl(t *testing.T) {
 // colours of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidSalvoUI(t *testing.T) {
-	runAppUISuite(t, salvoApp)
+	runAppIconSuite(t, salvoApp, "SALVO_ICON")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for

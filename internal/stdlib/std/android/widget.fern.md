@@ -70,13 +70,13 @@ pub function action(e: jni.Env, intent: usize): string {
     return "";
   };
   defer c.release(e);
-  c.get_action(e, bindings.Intent { ref: intent }).unwrap_or("")
+  c.get_action(e, unsafe { bindings.intent_from_raw(intent) }).unwrap_or("")
 }
 
 function set_text(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[(), jni.JavaError] {
   let label = jni.checked_string(e, text)?;
   defer jni.delete_local_ref(e, label);
-  c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label.ref })
+  c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, unsafe { jni.object_from_raw(label.raw()) })
 }
 
 function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[(), jni.JavaError] {
@@ -163,6 +163,6 @@ pub function show(e: jni.Env, context: usize, provider: string, look: Look): boo
     return false;
   };
   defer c.release(e);
-  update(e, c, bindings.Context { ref: context }, provider, look).unwrap_or(false)
+  update(e, c, unsafe { bindings.context_from_raw(context) }, provider, look).unwrap_or(false)
 }
 ```

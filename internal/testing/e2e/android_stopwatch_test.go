@@ -30,7 +30,7 @@ func TestAndroidStopwatchControl(t *testing.T) {
 // ui_test.fern draws each screen of the app on a frame in memory, and the
 // launcher icon it draws is the icon.png that the APK carries.
 func TestAndroidStopwatchUI(t *testing.T) {
-	runAppUISuite(t, stopwatchApp)
+	runAppIconSuite(t, stopwatchApp, "STOPWATCH_ICON")
 }
 
 // fern -apk builds the app, a NativeActivity with no Java code, with its

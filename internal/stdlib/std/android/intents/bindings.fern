@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.app.Activity.
-pub struct Activity { ref: usize }
+pub opaque struct Activity { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function activity_from_raw(ref: usize): Activity {
+  Activity { ref: ref }
+}
+
+pub function (x: Activity) raw(): usize {
+  x.ref
+}
 
 pub function (x: Activity) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Activity) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Activity) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Activity) as_context(): Context {
@@ -54,7 +63,7 @@ pub function (c: ActivityClass) get_intent(e: jni.Env, self: Activity): Result[I
 // android.app.Activity.setIntent(Landroid/content/Intent;)V
 pub function (c: ActivityClass) set_intent(e: jni.Env, self: Activity, a0: Intent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_set_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -64,7 +73,7 @@ pub function (c: ActivityClass) set_intent(e: jni.Env, self: Activity, a0: Inten
 // android.app.Activity.startActivity(Landroid/content/Intent;)V
 pub function (c: ActivityClass) start_activity(e: jni.Env, self: Activity, a0: Intent): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_start_activity, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -72,18 +81,27 @@ pub function (c: ActivityClass) start_activity(e: jni.Env, self: Activity, a0: I
 }
 
 // A android.content.Intent.
-pub struct Intent { ref: usize }
+pub opaque struct Intent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_from_raw(ref: usize): Intent {
+  Intent { ref: ref }
+}
+
+pub function (x: Intent) raw(): usize {
+  x.ref
+}
 
 pub function (x: Intent) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Intent) as_parcelable(): Parcelable {
@@ -141,9 +159,9 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string, a1: Uri): Result[Inten
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -154,7 +172,7 @@ pub function (c: IntentClass) add_category(e: jni.Env, self: Intent, a0: string)
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_add_category, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -164,8 +182,8 @@ pub function (c: IntentClass) add_category(e: jni.Env, self: Intent, a0: string)
 // android.content.Intent.createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;
 pub function (c: IntentClass) create_chooser(e: jni.Env, a0: Intent, a1: jni.Object): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_chooser, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -179,7 +197,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -188,7 +206,7 @@ pub function (c: IntentClass) get_boolean_extra(e: jni.Env, self: Intent, a0: st
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
   let got = jni.invoke(e, 1, self.ref, c.id_get_boolean_extra, args);
   jni.free_buffer(args);
@@ -201,11 +219,11 @@ pub function (c: IntentClass) get_char_sequence_extra(e: jni.Env, self: Intent, 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_char_sequence_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Intent.getDataString()Ljava/lang/String;
@@ -215,7 +233,7 @@ pub function (c: IntentClass) get_data_string(e: jni.Env, self: Intent): Result[
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -224,7 +242,7 @@ pub function (c: IntentClass) get_int_extra(e: jni.Env, self: Intent, a0: string
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.invoke(e, 5, self.ref, c.id_get_int_extra, args);
   jni.free_buffer(args);
@@ -237,7 +255,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_parcelable_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -251,7 +269,7 @@ pub function (c: IntentClass) get_type(e: jni.Env, self: Intent): Result[string,
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -260,7 +278,7 @@ pub function (c: IntentClass) put_extra_string_int(e: jni.Env, self: Intent, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_int, args);
   jni.free_buffer(args);
@@ -273,7 +291,7 @@ pub function (c: IntentClass) put_extra_string_long(e: jni.Env, self: Intent, a0
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_long(args, 1, a1);
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_long, args);
   jni.free_buffer(args);
@@ -288,8 +306,8 @@ pub function (c: IntentClass) put_extra_string_string(e: jni.Env, self: Intent, 
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -301,7 +319,7 @@ pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent,
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_boolean, args);
   jni.free_buffer(args);
@@ -314,7 +332,7 @@ pub function (c: IntentClass) set_type(e: jni.Env, self: Intent, a0: string): Re
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -322,18 +340,27 @@ pub function (c: IntentClass) set_type(e: jni.Env, self: Intent, a0: string): Re
 }
 
 // A android.os.Parcelable.
-pub struct Parcelable { ref: usize }
+pub opaque struct Parcelable { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function parcelable_from_raw(ref: usize): Parcelable {
+  Parcelable { ref: ref }
+}
+
+pub function (x: Parcelable) raw(): usize {
+  x.ref
+}
 
 pub function (x: Parcelable) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Parcelable) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Parcelable) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.Parcelable and the IDs of its members.
@@ -352,18 +379,27 @@ pub function (c: ParcelableClass) release(e: jni.Env): () {
 }
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -394,18 +430,27 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
 }
 
 // A android.content.ContentResolver.
-pub struct ContentResolver { ref: usize }
+pub opaque struct ContentResolver { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function content_resolver_from_raw(ref: usize): ContentResolver {
+  ContentResolver { ref: ref }
+}
+
+pub function (x: ContentResolver) raw(): usize {
+  x.ref
+}
 
 pub function (x: ContentResolver) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ContentResolver) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ContentResolver) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -433,12 +478,12 @@ pub function (c: ContentResolverClass) release(e: jni.Env): () {
 // android.content.ContentResolver.getType(Landroid/net/Uri;)Ljava/lang/String;
 pub function (c: ContentResolverClass) get_type(e: jni.Env, self: ContentResolver, a0: Uri): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -447,8 +492,8 @@ pub function (c: ContentResolverClass) open_file_descriptor(e: jni.Env, self: Co
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_open_file_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -462,11 +507,11 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
   let s4 = jni.checked_string(e, a4)?;
   defer jni.delete_local_ref(e, s4);
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, s2.ref);
-  jni.jvalue_set_int(args, 3, a3.ref);
-  jni.jvalue_set_int(args, 4, s4.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, s2.raw());
+  jni.jvalue_set_int(args, 3, a3.raw());
+  jni.jvalue_set_int(args, 4, s4.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -474,18 +519,27 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
 }
 
 // A android.net.Uri.
-pub struct Uri { ref: usize }
+pub opaque struct Uri { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function uri_from_raw(ref: usize): Uri {
+  Uri { ref: ref }
+}
+
+pub function (x: Uri) raw(): usize {
+  x.ref
+}
 
 pub function (x: Uri) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Uri) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Uri) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Uri) as_parcelable(): Parcelable {
@@ -515,7 +569,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -523,18 +577,27 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
 }
 
 // A android.os.ParcelFileDescriptor.
-pub struct ParcelFileDescriptor { ref: usize }
+pub opaque struct ParcelFileDescriptor { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function parcel_file_descriptor_from_raw(ref: usize): ParcelFileDescriptor {
+  ParcelFileDescriptor { ref: ref }
+}
+
+pub function (x: ParcelFileDescriptor) raw(): usize {
+  x.ref
+}
 
 pub function (x: ParcelFileDescriptor) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ParcelFileDescriptor) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ParcelFileDescriptor) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: ParcelFileDescriptor) as_parcelable(): Parcelable {
@@ -569,18 +632,27 @@ pub function (c: ParcelFileDescriptorClass) detach_fd(e: jni.Env, self: ParcelFi
 }
 
 // A android.database.Cursor.
-pub struct Cursor { ref: usize }
+pub opaque struct Cursor { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function cursor_from_raw(ref: usize): Cursor {
+  Cursor { ref: ref }
+}
+
+pub function (x: Cursor) raw(): usize {
+  x.ref
+}
 
 pub function (x: Cursor) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Cursor) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Cursor) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -621,7 +693,7 @@ pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: str
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 5, self.ref, c.id_get_column_index, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -636,7 +708,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 

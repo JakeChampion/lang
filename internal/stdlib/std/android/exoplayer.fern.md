@@ -294,7 +294,7 @@ The struct holds three global references: the listener object, the `Handler` and
 pub struct Player { listener: jni.Global, handler: handler.Handler, state: jni.Global, slot: i32 }
 
 pub function none(): Player {
-  Player { listener: jni.Global { ref: 0 as usize }, handler: handler.Handler { held: jni.Global { ref: 0 as usize } }, state: jni.Global { ref: 0 as usize }, slot: -1 }
+  Player { listener: unsafe { jni.global_from_raw(0 as usize) }, handler: handler.Handler { held: unsafe { jni.global_from_raw(0 as usize) } }, state: unsafe { jni.global_from_raw(0 as usize) }, slot: -1 }
 }
 
 pub function (p: Player) live(): bool {
@@ -346,10 +346,10 @@ pub function new(ctx: usize, class: string): Option[Player] {
 
 function made(ctx: usize, e: jni.Env, class: string): Result[Player, jni.JavaError] {
   let listener = new_listener(ctx, e, class)?;
-  let state = new_state(e, listener.ref)?;
-  let commands = handler.new(e, listener.ref)?;
-  let p = Player { listener: jni.new_global_ref(e, listener.ref), handler: commands, state: jni.new_global_ref(e, state), slot: -1 };
-  let slot = android.add_sender(ctx, p.listener.ref as i64);
+  let state = new_state(e, listener.raw())?;
+  let commands = handler.new(e, listener.raw())?;
+  let p = Player { listener: jni.new_global_ref(e, listener.raw()), handler: commands, state: jni.new_global_ref(e, state), slot: -1 };
+  let slot = android.add_sender(ctx, p.listener.raw() as i64);
   if slot < 0 {
     forget(e, p);
     return Err(jni.JavaError { text: "the loop has no free slot for a player" });
@@ -386,12 +386,12 @@ function new_state(e: jni.Env, listener: usize): Result[usize, jni.JavaError] {
   jni.check(e)?;
   let held = jni.new_object_array(e, 3, object.borrow(), 0 as usize);
   jni.check(e)?;
-  jni.set_object_array_element(e, held.ref, 0, state.ref);
+  jni.set_object_array_element(e, held.raw(), 0, state.raw());
   jni.check(e)?;
   let refs = bindings.atomic_reference_class(e)?;
   defer refs.release(e);
-  refs.set(e, bindings.AtomicReference { ref: listener }, jni.Object { ref: held.ref })?;
-  Ok(state.ref)
+  refs.set(e, unsafe { bindings.atomic_reference_from_raw(listener) }, unsafe { jni.object_from_raw(held.raw()) })?;
+  Ok(state.raw())
 }
 
 function put_slot(e: jni.Env, state: usize, slot: i32): bool {
@@ -399,7 +399,7 @@ function put_slot(e: jni.Env, state: usize, slot: i32): bool {
     return false;
   };
   defer longs.release(e);
-  longs.set(e, bindings.AtomicLongArray { ref: state }, S_SLOT, slot as i64).is_ok()
+  longs.set(e, unsafe { bindings.atomic_long_array_from_raw(state) }, S_SLOT, slot as i64).is_ok()
 }
 
 function forget(e: jni.Env, p: Player): () {
@@ -433,7 +433,7 @@ function longs(ctx: usize, p: Player): Option[i64[]] {
     return None;
   };
   defer c.release(e);
-  let a = bindings.AtomicLongArray { ref: p.state.ref };
+  let a = unsafe { bindings.atomic_long_array_from_raw(p.state.raw()) };
   let out: i64[] = [];
   for k in 0..LONGS {
     let Ok(v) = c.get(e, a, k) else {
@@ -523,7 +523,7 @@ function send_text(ctx: usize, p: Player, what: i32, text: string): bool {
   if jni.check(e).is_err() || s.is_null() {
     return false;
   }
-  send(ctx, p, what, 0, s.ref)
+  send(ctx, p, what, 0, s.raw())
 }
 
 function valid_uri(uri: string): bool {
@@ -605,12 +605,12 @@ pub function show(ctx: usize, p: Player, w: android.Window): bool {
   if jni.check(e).is_err() || surface.is_null() {
     return false;
   }
-  send(ctx, p, SURFACE, 0, surface.ref)
+  send(ctx, p, SURFACE, 0, surface.raw())
 }
 
 // Shows the video on the target in place of the window.
 pub function show_target(ctx: usize, p: Player, t: player.Target): bool {
-  send(ctx, p, SURFACE, 0, t.surface.ref)
+  send(ctx, p, SURFACE, 0, t.surface.raw())
 }
 
 // Takes the video off its surface.
@@ -630,9 +630,9 @@ pub function close_target(ctx: usize, p: Player, t: player.Target): () {
   let object = jni.find_class(e, "java/lang/Object");
   let pair = jni.new_object_array(e, 2, object.borrow(), 0 as usize);
   if jni.check(e).is_ok() && !pair.is_null() {
-    jni.set_object_array_element(e, pair.ref, 0, t.surface.ref);
-    jni.set_object_array_element(e, pair.ref, 1, t.texture.ref);
-    if jni.check(e).is_ok() && send(ctx, p, DROP_TARGET, 0, pair.ref) {
+    jni.set_object_array_element(e, pair.raw(), 0, t.surface.raw());
+    jni.set_object_array_element(e, pair.raw(), 1, t.texture.raw());
+    if jni.check(e).is_ok() && send(ctx, p, DROP_TARGET, 0, pair.raw()) {
       jni.delete_global_ref(e, t.surface);
       jni.delete_global_ref(e, t.texture);
       return;
@@ -666,7 +666,7 @@ pub function passthrough_types(ctx: usize): string[] {
     return out;
   };
   defer c.release(e);
-  let Ok(caps) = c.get_capabilities(e, bindings.Context { ref: android.activity_object(ctx) }) else {
+  let Ok(caps) = c.get_capabilities(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }) else {
     return out;
   };
   for (code, mime) in passthrough_encodings() {
@@ -699,7 +699,7 @@ pub function match_frame_rate(ctx: usize, w: android.Window, fps: f32): bool {
     return false;
   };
   defer c.release(e);
-  c.has_set_frame_rate() && c.set_frame_rate(e, bindings.Surface { ref: surface.ref }, fps, FIXED_SOURCE, CHANGE_ALWAYS).is_ok()
+  c.has_set_frame_rate() && c.set_frame_rate(e, unsafe { bindings.surface_from_raw(surface.raw()) }, fps, FIXED_SOURCE, CHANGE_ALWAYS).is_ok()
 }
 ```
 
@@ -736,7 +736,7 @@ pub function cues(e: jni.Env, listener: usize, group: usize): () {
   defer end(e);
   match bindings.classes(e) {
     Ok(c) => {
-      if let Err(err) = keep_cues(e, c, listener, bindings.CueGroup { ref: group }) {
+      if let Err(err) = keep_cues(e, c, listener, unsafe { bindings.cue_group_from_raw(group) }) {
         log.warn("exoplayer: the cues failed: " + err.message());
       }
       c.release(e);
@@ -761,7 +761,7 @@ function picture_of(e: jni.Env, c: bindings.Classes, cue: bindings.Cue): Result[
   }
   let pixels = jni.new_int_array(e, w * h);
   jni.check(e)?;
-  c.bitmap.get_pixels(e, bitmap, jni.Object { ref: pixels.ref }, 0, w, 0, 0, w, h)?;
+  c.bitmap.get_pixels(e, bitmap, unsafe { jni.object_from_raw(pixels.raw()) }, 0, w, 0, 0, w, h)?;
   Ok(Some((pixels, [w, h].concat(place_of(e, c, cue)?))))
 }
 
@@ -772,12 +772,12 @@ function place_of(e: jni.Env, c: bindings.Classes, cue: bindings.Cue): Result[i3
 }
 
 function keep_cues(e: jni.Env, c: bindings.Classes, listener: usize, group: bindings.CueGroup): Result[(), jni.JavaError] {
-  let list = bindings.List { ref: c.cue_group.cues(e, group)?.ref };
+  let list = unsafe { bindings.list_from_raw(c.cue_group.cues(e, group)?.raw()) };
   let meta: i32[] = [];
   let pictures: jni.Local[] = [];
   for i in 0..c.list.size(e, list)? {
     if pictures.len() < MAX_CUES {
-      if let Some((pixels, values)) = picture_of(e, c, bindings.Cue { ref: c.list.get(e, list, i)?.ref })? {
+      if let Some((pixels, values)) = picture_of(e, c, unsafe { bindings.cue_from_raw(c.list.get(e, list, i)?.raw()) })? {
         meta = meta.concat(values);
         pictures = pictures.append(pixels);
       }
@@ -795,13 +795,13 @@ function hold_cues(e: jni.Env, c: bindings.Classes, listener: usize, meta: i32[]
   jni.check(e)?;
   let numbers = jni.new_int_array(e, meta.len());
   jni.check(e)?;
-  jni.set_int_array_region(e, numbers.ref, 0, meta);
-  jni.set_object_array_element(e, held.ref, 0, numbers.ref);
+  jni.set_int_array_region(e, numbers.raw(), 0, meta);
+  jni.set_object_array_element(e, held.raw(), 0, numbers.raw());
   for k in 0..pictures.len() {
-    jni.set_object_array_element(e, held.ref, k + 1, pictures[k].ref);
+    jni.set_object_array_element(e, held.raw(), k + 1, pictures[k].raw());
   }
   let b = box_of(e, c, listener)?;
-  jni.set_object_array_element(e, b.array, 2, held.ref);
+  jni.set_object_array_element(e, b.array, 2, held.raw());
   jni.check(e)?;
   post(e, get(e, c, b.state, S_SLOT)? as i32, player.Cues);
   Ok(())
@@ -838,15 +838,15 @@ pub function image_cues(ctx: usize, p: Player): ImageCue[] {
     return out;
   };
   defer refs.release(e);
-  let Ok(held) = refs.get(e, bindings.AtomicReference { ref: p.listener.ref }) else {
+  let Ok(held) = refs.get(e, unsafe { bindings.atomic_reference_from_raw(p.listener.raw()) }) else {
     return out;
   };
-  let kept = jni.get_object_array_element(e, held.ref, 2);
+  let kept = jni.get_object_array_element(e, held.raw(), 2);
   if jni.check(e).is_err() || kept.is_null() {
     return out;
   }
-  let numbers = jni.get_object_array_element(e, kept.ref, 0);
-  let meta = jni.int_array_region(e, numbers.ref, 0, jni.get_array_length(e, numbers.ref));
+  let numbers = jni.get_object_array_element(e, kept.raw(), 0);
+  let meta = jni.int_array_region(e, numbers.raw(), 0, jni.get_array_length(e, numbers.raw()));
   if jni.check(e).is_err() {
     return out;
   }
@@ -854,7 +854,7 @@ pub function image_cues(ctx: usize, p: Player): ImageCue[] {
     let at = k * 6;
     let w = meta[at];
     let h = meta[at + 1];
-    let pixels = jni.int_array_region(e, jni.get_object_array_element(e, kept.ref, k + 1).ref, 0, w * h);
+    let pixels = jni.int_array_region(e, jni.get_object_array_element(e, kept.raw(), k + 1).raw(), 0, w * h);
     if jni.check(e).is_err() {
       return out;
     }
@@ -878,12 +878,12 @@ A sound track to select waits in `S_WANTED` until the tracks are known. `choose_
 struct Box { array: usize, state: bindings.AtomicLongArray, player: bindings.Player }
 
 function box_of(e: jni.Env, c: bindings.Classes, listener: usize): Result[Box, jni.JavaError] {
-  let held = c.atomic_reference.get(e, bindings.AtomicReference { ref: listener })?;
-  let state = jni.get_object_array_element(e, held.ref, 0);
+  let held = c.atomic_reference.get(e, unsafe { bindings.atomic_reference_from_raw(listener) })?;
+  let state = jni.get_object_array_element(e, held.raw(), 0);
   jni.check(e)?;
-  let exo = jni.get_object_array_element(e, held.ref, 1);
+  let exo = jni.get_object_array_element(e, held.raw(), 1);
   jni.check(e)?;
-  Ok(Box { array: held.ref, state: bindings.AtomicLongArray { ref: state.ref }, player: bindings.Player { ref: exo.ref } })
+  Ok(Box { array: held.raw(), state: unsafe { bindings.atomic_long_array_from_raw(state.raw()) }, player: unsafe { bindings.player_from_raw(exo.raw()) } })
 }
 
 function put(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, k: i32, v: i64): Result[(), jni.JavaError] {
@@ -939,7 +939,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
   let m = handler.command(e, msg)?;
   let what = m.what;
   let arg = m.arg;
-  let obj = jni.Object { ref: m.obj.ref };
+  let obj = unsafe { jni.object_from_raw(m.obj.raw()) };
   if what == DROP_TARGET {
     return drop_target(e, c, obj);
   }
@@ -1000,7 +1000,7 @@ function run_more(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, 
     return c.player.clear_video_surface(e, x);
   }
   if what == SURFACE {
-    return c.player.set_video_surface(e, x, bindings.Surface { ref: obj.ref });
+    return c.player.set_video_surface(e, x, unsafe { bindings.surface_from_raw(obj.raw()) });
   }
   if what == CHAIN {
     return chain_item(e, c, s, x, obj);
@@ -1043,7 +1043,7 @@ function tracks_changed(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongA
 
 // Prepares the item at the address `obj`, paused.
 function open_item(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, obj: jni.Object): Result[(), jni.JavaError] {
-  let item = c.media_item.from_uri(e, jni.string_of(e, obj.ref))?;
+  let item = c.media_item.from_uri(e, jni.string_of(e, obj.raw()))?;
   c.player.pause(e, x)?;
   c.player.set_media_item(e, x, item, 0i64)?;
   c.player.prepare(e, x)?;
@@ -1061,30 +1061,30 @@ function chain_item(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray
   if obj.is_null() {
     return put(e, c, s, S_CHAINED, 0i64);
   }
-  c.player.add_media_item(e, x, c.media_item.from_uri(e, jni.string_of(e, obj.ref))?)?;
+  c.player.add_media_item(e, x, c.media_item.from_uri(e, jni.string_of(e, obj.raw()))?)?;
   put(e, c, s, S_CHAINED, 1i64)
 }
 
 // Releases the Surface and the SurfaceTexture in the array `obj`.
 function drop_target(e: jni.Env, c: bindings.Classes, obj: jni.Object): Result[(), jni.JavaError] {
-  let surface = jni.get_object_array_element(e, obj.ref, 0);
+  let surface = jni.get_object_array_element(e, obj.raw(), 0);
   jni.check(e)?;
-  let texture = jni.get_object_array_element(e, obj.ref, 1);
+  let texture = jni.get_object_array_element(e, obj.raw(), 1);
   jni.check(e)?;
-  c.surface.release_(e, bindings.Surface { ref: surface.ref })?;
-  c.surface_texture.release_(e, bindings.SurfaceTexture { ref: texture.ref })
+  c.surface.release_(e, unsafe { bindings.surface_from_raw(surface.raw()) })?;
+  c.surface_texture.release_(e, unsafe { bindings.surface_texture_from_raw(texture.raw()) })
 }
 
 // Makes the ExoPlayer of the listener, with the attributes of a film and
 // no text track. The app keeps the audio focus itself.
 function create(e: jni.Env, c: bindings.Classes, listener: usize, b: Box, context: jni.Object): Result[(), jni.JavaError] {
-  let builder = c.exo_player_builder.new(e, bindings.Context { ref: context.ref })?;
+  let builder = c.exo_player_builder.new(e, unsafe { bindings.context_from_raw(context.raw()) })?;
   let with_attrs = c.exo_player_builder.set_audio_attributes(e, builder, film(e, c)?, false)?;
   let exo = c.exo_player_builder.build(e, with_attrs)?;
   let x = exo.as_player();
-  c.player.add_listener(e, x, bindings.Player_Listener { ref: listener })?;
+  c.player.add_listener(e, x, unsafe { bindings.player_listener_from_raw(listener) })?;
   no_text(e, c, x)?;
-  jni.set_object_array_element(e, b.array, 1, exo.ref);
+  jni.set_object_array_element(e, b.array, 1, exo.raw());
   jni.check(e)
 }
 
@@ -1110,13 +1110,13 @@ struct Groups { audio: i32, audio_selected: i32, video: i32, video_played: i32 }
 // The track groups of the player that plays.
 function groups_list(e: jni.Env, c: bindings.Classes, x: bindings.Player): Result[bindings.List, jni.JavaError] {
   let tracks = c.player.get_current_tracks(e, x)?;
-  Ok(bindings.List { ref: c.tracks.get_groups(e, tracks)?.ref })
+  Ok(unsafe { bindings.list_from_raw(c.tracks.get_groups(e, tracks)?.raw()) })
 }
 
 // The kind of the group `i` of `list`, and whether it is selected, for a
 // sound group, or played, for a video group.
 function group_at(e: jni.Env, c: bindings.Classes, list: bindings.List, i: i32): Result[(i32, bool), jni.JavaError] {
-  let g = bindings.Tracks_Group { ref: c.list.get(e, list, i)?.ref };
+  let g = unsafe { bindings.tracks_group_from_raw(c.list.get(e, list, i)?.raw()) };
   defer jni.delete_local_ref(e, g.local());
   let kind = c.tracks_group.get_type(e, g)?;
   if kind == TRACK_AUDIO {
@@ -1153,7 +1153,7 @@ function group_of(e: jni.Env, c: bindings.Classes, x: bindings.Player, kind: i32
   let list = groups_list(e, c, x)?;
   let k = 0i64;
   for i in 0..c.list.size(e, list)? {
-    let g = bindings.Tracks_Group { ref: c.list.get(e, list, i)?.ref };
+    let g = unsafe { bindings.tracks_group_from_raw(c.list.get(e, list, i)?.raw()) };
     if c.tracks_group.get_type(e, g)? == kind {
       k += 1i64;
       if k == wanted {
@@ -1229,7 +1229,7 @@ pub function events(e: jni.Env, listener: usize, exo: usize, events: usize): () 
   defer end(e);
   match bindings.classes(e) {
     Ok(c) => {
-      if let Err(err) = changed(e, c, listener, bindings.Player { ref: exo }, bindings.Player_Events { ref: events }) {
+      if let Err(err) = changed(e, c, listener, unsafe { bindings.player_from_raw(exo) }, unsafe { bindings.player_events_from_raw(events) }) {
         log.warn("exoplayer: an event failed: " + err.message());
       }
       c.release(e);

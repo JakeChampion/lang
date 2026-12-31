@@ -42,7 +42,7 @@ function tech_text(t: tag.Tech): string {
 
 // The link that the phone of a test gives to the technology `t`.
 function link_to(t: tag.Tech): tag.Link {
-  tag.Link { held: jni.Global { ref: 9 as usize }, tech: t }
+  tag.Link { held: unsafe { jni.global_from_raw(9 as usize) }, tech: t }
 }
 
 function device(p: Phone): tag.Device {
@@ -50,22 +50,22 @@ function device(p: Phone): tag.Device {
     listen: (): bool => true,
     stop: (): () => {},
     link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
-      p.did("link " + number(held.ref) + " " + tech_text(t));
+      p.did("link " + number(held.raw()) + " " + tech_text(t));
       if p.links { Some(link_to(t)) } else { None }
     },
     wait: (l: tag.Link, ms: i32): bool => false,
     send: (l: tag.Link, bytes: u8[]): bool => false,
     write: (l: tag.Link, bytes: u8[]): bool => {
-      p.did("write " + number(l.held.ref) + " " + reader.size_text(bytes.len()));
+      p.did("write " + number(l.held.raw()) + " " + reader.size_text(bytes.len()));
       p.wrote.set(bytes);
       p.writes
     },
     lock: (l: tag.Link): bool => {
-      p.did("lock " + number(l.held.ref));
+      p.did("lock " + number(l.held.raw()));
       p.locks
     },
-    close: (l: tag.Link): () => p.did("close " + number(l.held.ref)),
-    release: (held: jni.Global): () => p.did("release " + number(held.ref)),
+    close: (l: tag.Link): () => p.did("close " + number(l.held.raw())),
+    release: (held: jni.Global): () => p.did("release " + number(held.raw())),
   }
 }
 
@@ -79,11 +79,11 @@ function heard(signal: tag.Signal): writer.Msg {
 
 // A tag with the NDEF format and room for 137 bytes.
 function sticker(writable: bool, lockable: bool): tag.Tag {
-  tag.Tag { held: jni.Global { ref: TAG }, card: false, lines: [], store: tag.Formatted { capacity: 137, writable: writable, lockable: lockable, message: [] } }
+  tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: false, lines: [], store: tag.Formatted { capacity: 137, writable: writable, lockable: lockable, message: [] } }
 }
 
 function with_store(store: tag.Store): tag.Tag {
-  tag.Tag { held: jni.Global { ref: TAG }, card: false, lines: [], store: store }
+  tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: false, lines: [], store: store }
 }
 
 // A writer that waits for a tag with the text `text`.
@@ -198,7 +198,7 @@ function test_a_tag_while_the_writer_does_not_wait(): test.TestOutcome {
   }
   // A second tag comes while the phone writes the first.
   m = step(step(m, p, writer.Write), p, heard(tag.Found(sticker(true, true))));
-  m = step(m, p, heard(tag.Found(tag.Tag { held: jni.Global { ref: 8 as usize }, card: false, lines: [], store: tag.NoStore })));
+  m = step(m, p, heard(tag.Found(tag.Tag { held: unsafe { jni.global_from_raw(8 as usize) }, card: false, lines: [], store: tag.NoStore })));
   if m.stage != writer.Writing {
     return test.fail("a second tag changed the write: " + state(m));
   }

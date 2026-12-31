@@ -932,7 +932,7 @@ function kept_awake(dev: Device, own m: jukebox.Model): jukebox.Model {
   if held {
     dev.sleep(m.awake);
   }
-  let awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
+  let awake = tune.Awake { wake: unsafe { jni.global_from_raw(0 as usize) }, wifi: unsafe { jni.global_from_raw(0 as usize) } };
   if m.playing {
     awake = dev.wake(radio);
   }
@@ -964,7 +964,7 @@ pub function closed(dev: Device, own m: jukebox.Model): jukebox.Model {
     dev.sleep(m.awake);
   }
   dev.quit(jukebox.current(m).map((t: music.Track): string => t.title).unwrap_or(music.PRODUCT));
-  jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } }
+  jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: unsafe { jni.global_from_raw(0 as usize) }, wifi: unsafe { jni.global_from_raw(0 as usize) } } }
 }
 
 pub function program(dev: Device): ui.Program[Player, jukebox.Msg] {

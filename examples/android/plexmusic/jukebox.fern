@@ -661,7 +661,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     sound: tune.no_sound(),
     pending: [],
     told: "",
-    awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } },
+    awake: tune.Awake { wake: unsafe { jni.global_from_raw(0 as usize) }, wifi: unsafe { jni.global_from_raw(0 as usize) } },
     lost: false,
     have: [],
     fetching: [],

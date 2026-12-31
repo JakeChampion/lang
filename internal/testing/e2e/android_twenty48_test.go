@@ -36,7 +36,7 @@ func TestAndroidTwenty48Control(t *testing.T) {
 // colors of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidTwenty48UI(t *testing.T) {
-	runAppUISuite(t, twenty48App)
+	runAppIconSuite(t, twenty48App, "TWENTY48_ICON")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for
