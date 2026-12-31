@@ -18405,10 +18405,13 @@ func (c *checker) holdsOpenPart(t ast.Type) bool {
 }
 
 // joinsAtOpenPart reports whether t takes a part from the type of another
-// argument. A struct of an open call takes its type arguments from its use.
+// argument. A struct with an unbound type argument is the result of an open
+// call, and its use gives that argument.
 func (c *checker) joinsAtOpenPart(t ast.Type) bool {
-	_, isStruct := t.(ast.StructType)
-	return !isStruct && c.holdsOpenPart(t)
+	if st, ok := t.(ast.StructType); ok && slices.ContainsFunc(st.Args, isUnbound) {
+		return false
+	}
+	return c.holdsOpenPart(t)
 }
 
 func openEnumArg(t ast.Type) bool {

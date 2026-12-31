@@ -2303,6 +2303,9 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: monofns.MF
   if si < 0 || funcs.structs[si].type_params.len() == 0 || funcs.structs[si].enum_owner.len() > 0 {
     return sl.type_name;
   }
+  if sl.written.len() > 0 {
+    return sl.written;
+  }
   let sd = funcs.structs[si];
   // A literal with a base takes the type arguments of the base.
   if let Some(base) = sl.base {
