@@ -181,7 +181,7 @@ function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: 
   let seen = __alloc_bool(f.graph.nvals);
   let partial = GrowTable { rows: table, by_callee: tix };
   for s in p.steps {
-    if s.point < 0 {
+    if !reads_grows(s) {
       continue;
     }
     let ins = f.graph.blocks[at[s.block]].insts[s.point];
@@ -202,6 +202,22 @@ function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: 
     }
   }
   out
+}
+
+// Whether the grow rows of a step can come from the table.
+function reads_grows(s: Step): bool {
+  if s.point < 0 {
+    return false;
+  }
+  if s.drops.len() > 0 {
+    return true;
+  }
+  for root in s.hand_roots {
+    if root >= 0 {
+      return true;
+    }
+  }
+  false
 }
 
 struct GrowScan { rows: GrowRow[], seen: bool[] }
@@ -369,8 +385,9 @@ function plan_callers(kix: util.NameIndex, funcs: ssasem.Func[], plans: Plan[], 
   for i in 0..plans.len() {
     if plans[i].ok {
       for s in plans[i].steps {
-        if s.point >= 0 {
-          let j = kix.find(funcs[i].graph.blocks[at[i][s.block]].insts[s.point].str);
+        if reads_grows(s) {
+          let ins = funcs[i].graph.blocks[at[i][s.block]].insts[s.point];
+          let j = if ins.kind_tag == ssasem.call() { kix.find(ins.str) } else { -1 };
           if j >= 0 && (out[j].len() == 0 || out[j][out[j].len() - 1] != i) {
             out = out.with(j, out[j].append(i));
           }
@@ -3655,8 +3672,22 @@ function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fr
   Receivers { unique: unique, linked: unique_receivers(f, steps, consts, fresh, loans, __alloc_bool(f.graph.nvals), owned) }
 }
 
+function tests_receiver(f: ssasem.Func): bool {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if box_update(ins) || unique_check(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
 function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: bool[], owned: bool[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
+  if !tests_receiver(f) {
+    return out;
+  }
   let sole = sole_boxes(f, steps, consts, fresh, loans, -1, lent, owned);
   let at = ssa.block_positions(f.graph);
   for st in steps {
