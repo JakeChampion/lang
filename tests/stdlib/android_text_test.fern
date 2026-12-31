@@ -124,6 +124,16 @@ function test_wrap_ranges_keeps_the_place_of_each_character(): test.TestOutcome 
   test.assert_eq(ranges(words) + " | " + ranges(fed) + " | " + ranges(long) + " | " + ranges(empty), "0-9 10-14 | 0-1 2-2 3-5 | 0-5 5-10 | 0-0")
 }
 
+// A character of two bytes is one place in a range.
+function test_wrap_counts_characters_of_more_than_one_byte(): test.TestOutcome {
+  let f = fonts();
+  let word = text.width(f, 0, 10, "ÁÁÁÁ");
+  let fed = "ÁÁ\nÁ ÁÁ";
+  let words = "ÁÁÁÁ ÁÁÁÁ";
+  let got = ranges(text.wrap_ranges(f, 0, 10, fed, 1000)) + " " + text.wrap(f, 0, 10, fed, 1000).join("|");
+  test.assert_eq(got + " " + ranges(text.wrap_ranges(f, 0, 10, words, word)) + " " + text.wrap(f, 0, 10, words, word).join("|"), "0-2 3-7 ÁÁ|Á ÁÁ 0-4 5-9 ÁÁÁÁ|ÁÁÁÁ")
+}
+
 // The test font with U+05D0, the Hebrew letter alef, in place of U+00C1:
 // the start, the end and the delta of the fourth segment of its cmap.
 function alef_font(): u8[] {
@@ -443,6 +453,7 @@ function main(): i32 {
   r = r.it("fit of a text much longer than its room", test_fit_of_a_long_text);
   r = r.it("wrap breaks at spaces and line feeds", test_wrap_breaks_at_spaces);
   r = r.it("wrap_ranges keeps the place of each character", test_wrap_ranges_keeps_the_place_of_each_character);
+  r = r.it("wrap counts a character of more than one byte as one place", test_wrap_counts_characters_of_more_than_one_byte);
   r = r.it("letters and span take characters", test_letters_and_span);
   r = r.it("a fallback font draws a character that the face does not have", test_fallback_takes_a_font_that_has_the_character);
   r = r.it("a run of Arabic letters is shaped", test_arabic_is_shaped);

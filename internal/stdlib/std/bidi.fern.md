@@ -64,6 +64,7 @@ function main(): i32 {
 // This module orders a text of mixed directions for display (UAX #9).
 import "core/cmp";
 import "std/unicode";
+import "std/utf8";
 ```
 
 ### `classes`
@@ -979,23 +980,23 @@ pub function (r: Resolved) order(a: i32, b: i32): i32[] {
 // The line from `a` up to `b` in the order to show it, with the mirrored
 // glyphs.
 pub function (r: Resolved) line(a: i32, b: i32): string {
-  let out = "";
+  let out: char[] = [];
   if r.plain {
     for i in a..b {
       if r.levels[i] != REMOVED {
-        out += (r.cps[i] as char).to_string();
+        out = out.append(r.cps[i] as char);
       }
     }
-    return out;
+    return utf8.encode_all(out);
   }
   for i in r.order(a, b) {
     let c = r.cps[i] as char;
     if r.levels[i] % 2 == 1 {
       c = mirrored(c);
     }
-    out += c.to_string();
+    out = out.append(c);
   }
-  out
+  utf8.encode_all(out)
 }
 
 // The line `text` in the order to show it, with the mirrored glyphs.

@@ -161,7 +161,7 @@ function face_of(fs: Fonts, w: i32, cp: i32): i32 {
 // fonts to try for a weight and a code point, in order.
 pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.Found[]): Fonts {
   let out = fs;
-  let cs = chars_of(s);
+  let cs = s.chars();
   let i = 0;
   while i < cs.len() {
     let end = emoji_end(cs, i);
@@ -430,16 +430,8 @@ function nearest(fs: Fonts, weight: i32, slanted: bool): i32 {
 // characters, in thousandths of the em, as Android's letterSpacing does.
 struct Pens { ids: i32[], glyphs: i32[], at: f64[], ys: f64[], pen: f64 }
 
-function chars_of(s: string): char[] {
-  let cs: char[] = [];
-  for c in s.chars() {
-    cs = cs.append(c);
-  }
-  cs
-}
-
 function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
-  let cs = chars_of(s);
+  let cs = s.chars();
   let spacing = px as f64 * (track as f64) / 1000.0;
   let p = Pens { ids: [], glyphs: [], at: [], ys: [], pen: 0.0 };
   let prev = -1;
@@ -834,13 +826,29 @@ A line breaks at a space. A word that is wider than the room breaks between two 
 <<lines>>=
 // The lines of `s` in `room` pixels. A line feed in `s` starts a new line.
 pub function wrap(fs: Fonts, w: i32, px: i32, s: string, room: i32): string[] {
-  let cs = letters(s);
+  let at = starts(s);
   let lines: string[] = [];
   for r in wrap_ranges(fs, w, px, s, room) {
     let (a, b) = r;
-    lines = lines.append(span(cs, a, b));
+    lines = lines.append(cut(s, at, a, b));
   }
   lines
+}
+
+// The byte index of each character of `s`, and then the length of `s`.
+function starts(s: string): i32[] {
+  let at: i32[] = [];
+  for i in 0..s.len() {
+    if (s[i] as i32 & 192) != 128 {
+      at = at.append(i);
+    }
+  }
+  at.append(s.len())
+}
+
+// The characters of `s` from `a` up to `b`. `at` is `starts(s)`.
+function cut(s: string, at: i32[], a: i32, b: i32): string {
+  s.slice_snap(at[a], at[b.max(a)])
 }
 
 // Each character of `s` as a string.
@@ -862,15 +870,16 @@ pub function span(cs: string[], a: i32, b: i32): string {
 // at a line feed, and that character is in no line. A word that is wider
 // than the room breaks between two characters.
 pub function wrap_ranges(fs: Fonts, w: i32, px: i32, s: string, room: i32): (i32, i32)[] {
-  let cs = letters(s);
+  let at = starts(s);
+  let n = at.len() - 1;
   let out: (i32, i32)[] = [];
   let start = 0;
-  while start <= cs.len() {
+  while start <= n {
     let end = start;
-    while end < cs.len() && cs[end] != "\n" {
+    while end < n && s[at[end]] as i32 != 10 {
       end += 1;
     }
-    out = paragraph_ranges(fs, w, px, cs, start, end, room, out);
+    out = paragraph_ranges(fs, w, px, s, at, start, end, room, out);
     start = end + 1;
   }
   out
@@ -878,8 +887,8 @@ pub function wrap_ranges(fs: Fonts, w: i32, px: i32, s: string, room: i32): (i32
 
 // The lines of the paragraph from `start` up to `end`. A line breaks at the
 // last space where the line fits.
-function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, end: i32, room: i32, own out: (i32, i32)[]): (i32, i32)[] {
-  if width(fs, w, px, span(cs, start, end)) <= room {
+function paragraph_ranges(fs: Fonts, w: i32, px: i32, s: string, at: i32[], start: i32, end: i32, room: i32, own out: (i32, i32)[]): (i32, i32)[] {
+  if width(fs, w, px, cut(s, at, start, end)) <= room {
     return out.append((start, end));
   }
   let lines = out;
@@ -889,19 +898,19 @@ function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, 
   let ws = start;
   while ws <= end {
     let we = ws;
-    while we < end && cs[we] != " " {
+    while we < end && s[at[we]] as i32 != 32 {
       we += 1;
     }
     if !has_word {
       from = ws;
     }
-    if width(fs, w, px, span(cs, from, we)) > room {
+    if width(fs, w, px, cut(s, at, from, we)) > room {
       if has_word && to > from {
         lines = lines.append((from, to));
       }
       from = ws;
-      while width(fs, w, px, span(cs, from, we)) > room {
-        let head = head_end(fs, w, px, cs, from, we, room);
+      while width(fs, w, px, cut(s, at, from, we)) > room {
+        let head = head_end(fs, w, px, s, at, from, we, room);
         lines = lines.append((from, head));
         from = head;
       }
@@ -915,9 +924,9 @@ function paragraph_ranges(fs: Fonts, w: i32, px: i32, cs: string[], start: i32, 
 
 // The end of the longest start of the word from `from` up to `to` that fits
 // in `room` pixels: one character or more.
-function head_end(fs: Fonts, w: i32, px: i32, cs: string[], from: i32, to: i32, room: i32): i32 {
+function head_end(fs: Fonts, w: i32, px: i32, s: string, at: i32[], from: i32, to: i32, room: i32): i32 {
   let k = from + 1;
-  while k < to && width(fs, w, px, span(cs, from, k + 1)) <= room {
+  while k < to && width(fs, w, px, cut(s, at, from, k + 1)) <= room {
     k += 1;
   }
   k
