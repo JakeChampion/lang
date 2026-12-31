@@ -20513,13 +20513,29 @@ function empty_array_takes(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): boo
   !a.typed || type_eq(s.resolve_type(a.elem_ty), elem)
 }
 
+// takes_int_literal is true for a float type and for an integer type that is
+// not `char`. An integer literal with no suffix settles to each of them.
+function takes_int_literal(t: typeinfo.Type): bool {
+  if let typeinfo.TypeI32(i) = t {
+    return !i.is_char;
+  }
+  if let typeinfo.TypeFloat(_) = t {
+    return true;
+  }
+  false
+}
+
 function array_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool {
   match e {
     ast.ExprArray(arr) => {
       if arr.elements.len() == 0 {
         return empty_array_takes(arr, elem, s);
       }
+      let takes_int = takes_int_literal(elem);
       for element in arr.elements {
+        if takes_int && ast.small_int_literal(element) {
+          continue;
+        }
         if !array_element_settles(element, elem, s) || !dyn_conforms(check_expr(element, s), elem, s) {
           return false;
         }
