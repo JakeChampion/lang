@@ -1,6 +1,8 @@
 // The bus of the processor of the Master System and Game Gear consoles: the
-// address space and the ports.
+// address space and the ports. The processor is also the sound processor of
+// the Mega Drive console, which has no ports and less memory.
 import "../block";
+import "../drive/port";
 import "./cart";
 import "./psg";
 import "./state";
@@ -11,10 +13,19 @@ function gear(g: block.Block): bool {
 }
 
 pub function read(g: block.Block, a: i32): i32 {
-  block.byte(g, block.get(g, state.PAGES + (a >> 10)) + (a & 0x3FF))
+  let page = block.get(g, state.PAGES + (a >> 10));
+  if page < 0 { port.read(g, a) } else { block.byte(g, page + (a & 0x3FF)) }
+}
+
+function driving(g: block.Block): bool {
+  block.get(g, state.KIND) == state.DRIVE
 }
 
 pub function write(g: block.Block, a: i32, v: i32): () {
+  if driving(g) {
+    port.write(g, a, v);
+    return;
+  }
   if a < 0xC000 {
     cart.write(g, a, v);
     return;
@@ -51,6 +62,9 @@ function gear_port(g: block.Block, port: i32): i32 {
 }
 
 pub function input(g: block.Block, port: i32): i32 {
+  if driving(g) {
+    return 0xFF;
+  }
   if port < 0x40 {
     return if port < 7 && gear(g) { gear_port(g, port) } else { 0xFF };
   }
@@ -64,6 +78,9 @@ pub function input(g: block.Block, port: i32): i32 {
 }
 
 pub function output(g: block.Block, port: i32, v: i32): () {
+  if driving(g) {
+    return;
+  }
   if port < 0x40 {
     if port == 6 && gear(g) {
       psg.sides(g, v);

@@ -2,6 +2,7 @@
 // by day and by album, one of them on the whole screen, and what the
 // person does with them. It does no Android call. Those are in `Device`, so
 // the host runs the program with a device of its own.
+import "std/filesystem";
 import "core/cmp";
 import "core/iter";
 import "std/android";
@@ -668,7 +669,7 @@ function file_of(i: photos.Item): u8[] {
   if i.size > MOST_BYTES as i64 {
     return [];
   }
-  read_file_bytes(i.path).unwrap_or([])
+  filesystem.read_bytes(i.path).unwrap_or([])
 }
 
 pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {

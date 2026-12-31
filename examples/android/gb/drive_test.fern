@@ -1,0 +1,546 @@
+// The machine of Fern GB for the Mega Drive console, on the host: the header
+// of a ROM, the two processors on small programs, the display, the pads, the
+// two sound chips, the banks and the memory of a cartridge, and the state of
+// the machine.
+import "std/array";
+import "std/i32";
+import "std/test";
+import "./block";
+import "./console";
+import "./demo";
+import "./drive/bus";
+import "./drive/cpu";
+import "./drive/drive";
+import "./drive/port";
+import "./drive/state";
+import "./testrom";
+
+// A program that does nothing, and the end of an interrupt with no work.
+const IDLE: string = "60FE";
+
+const BACK: string = "4E73";
+
+const PICTURE: f64 = 3420.0 * 262.0 / 53693175.0;
+
+const JAPAN: i32 = 0x4A;
+
+const EUROPE: i32 = 0x45;
+
+function started(rom: [u8]): drive.Machine {
+  match drive.load(rom, 48000) {
+    Ok(m) => {
+      return m;
+    },
+    Err(why) => {
+      print("the machine refused a ROM: " + why);
+      exit(1);
+    }
+  }
+}
+
+function machine(code: string): drive.Machine {
+  started(testrom.drive(0x10000, JAPAN, code, BACK, BACK))
+}
+
+// The two bytes at `a` of the memory of the program.
+function memory(m: drive.Machine, a: i32): string {
+  (drive.peek(m, a) << 8 | drive.peek(m, a + 1)).to_hex() + " "
+}
+
+// Puts `v` in the register `k` of the display.
+function register(m: drive.Machine, k: i32, v: i32): () {
+  bus.write(m.g, 0xC00004, 2, 0x8000 | k << 8 | v);
+}
+
+// The next word for the display goes to `at`, of the memory that `code` tells:
+// 1 for the tiles, 3 for the colours, and 5 for the scroll.
+function goes(m: drive.Machine, code: i32, at: i32): () {
+  bus.write(m.g, 0xC00004, 2, (code & 3) << 14 | at & 0x3FFF);
+  bus.write(m.g, 0xC00004, 2, (code & 0x3C) << 2 | at >> 14);
+}
+
+function shown(m: drive.Machine, code: i32, at: i32, words: [i32]): () {
+  goes(m, code, at);
+  for v in words {
+    bus.write(m.g, 0xC00000, 2, v);
+  }
+}
+
+// The 5 bits of red, green and blue of the pixel, one after the other.
+function color(m: drive.Machine, x: i32, y: i32): string {
+  let c = drive.pixel(m, x, y);
+  (c & 31).to_string() + "/" + (c >> 5 & 31).to_string() + "/" + (c >> 10 & 31).to_string() + " "
+}
+
+function describe(rom: [u8]): string {
+  let Ok(name) = drive.title(rom) else {
+    return "no title ";
+  };
+  match drive.load(rom, 48000) {
+    Err(why) => {
+      return why + " ";
+    },
+    Ok(m) => {
+      defer drive.release(m);
+      return name + " " + drive.width(m).to_string() + "x" + drive.height(m).to_string() + "/" + bus.read(m.g, 0xA10001, 1).to_hex() + " ";
+    }
+  }
+}
+
+// The country tells the speed of the console. A file of a copier has the
+// bytes of each 16 KB in two halves.
+function test_header(): test.TestOutcome {
+  let rom = testrom.drive(0x10000, JAPAN, IDLE, BACK, BACK);
+  let got = describe(rom) + describe(testrom.drive(0x10000, 0x55, IDLE, BACK, BACK)) + describe(testrom.drive(0x10000, EUROPE, IDLE, BACK, BACK));
+  got += describe(rom.with(0x105, 0x33u8).with(0x106, 0x32u8).with(0x107, 0x58u8)) + drive.fits(demo.rom()).to_string() + " ";
+  let split: u8[] = [];
+  for k in 0..512 {
+    split = split.append([0u8, 0xAAu8, 0xBBu8, 6u8][if k >= 8 && k < 11 { k - 7 } else { 0 }]);
+  }
+  for bank in 0..4 {
+    for half in [1, 0] {
+      for k in 0..0x2000 {
+        split = split.append(rom[bank * 0x4000 + k * 2 + half]);
+      }
+    }
+  }
+  got += (drive.joined(split) == rom).to_string() + (drive.joined(rom) == rom).to_string();
+  test.assert_eq(got, "FERN TEST 320x224/20 FERN TEST 320x224/a0 FERN TEST 320x240/e0 no title false truetrue")
+}
+
+// muls, divs, abcd, movem, the flags, roxl and a trap
+function test_processor(): test.TestOutcome {
+  let m = machine("41F9 00FF 0000 70F9 C1FC 012C 20C0 81FC 0028 20C0 123C 0045 143C 0038 023C 00EF C302 30C1 48D0 0003 41E8 0008 40D8 E750 30C0 4E41 30FC 005A 60FE");
+  defer drive.release(m);
+  drive.run(m, 0.001);
+  let got = "";
+  for k in 0..12 {
+    got += memory(m, 0xFF0000 + k * 2);
+  }
+  test.assert_eq(got, "ffff f7cc ffec ffcc 83 ffec ffcc 0 83 2700 fe63 5a ")
+}
+
+// move.l (200).w, d0; add.w d0, d1; lsl.l #4, d1; mulu.w #255, d0; lea 4(a0,
+// d1.w), a1; bra; move.w d0, (FF0000).l; dbra
+function test_time(): test.TestOutcome {
+  let m = machine("2038 0200 D240 E989 C0FC 00FF 43F0 1004 6000 0002 33C0 00FF 0000 51C8 FFF8 4E75");
+  defer drive.release(m);
+  let got = "";
+  for k in 0..9 {
+    let from = block.get(m.g, state.CYCLES);
+    cpu.step(m.g);
+    got += (block.get(m.g, state.CYCLES) - from).to_string() + " ";
+  }
+  test.assert_eq(got, "16 4 16 58 12 10 16 10 16 ")
+}
+
+// The program waits for an interrupt. The handlers count the ends of a
+// picture at FF0000 and each 32 lines at FF0002.
+function test_interrupts(): test.TestOutcome {
+  let m = started(testrom.drive(0x10000, JAPAN, "33FC 8014 00C0 0004 33FC 8174 00C0 0004 33FC 8A1F 00C0 0004 4E72 2000 60FA", "5279 00FF 0002 4E73", "5279 00FF 0000 4E73"));
+  defer drive.release(m);
+  drive.run(m, 10.0 * PICTURE);
+  test.assert_eq(drive.frames(m).to_string() + " " + memory(m, 0xFF0000) + memory(m, 0xFF0002), "10 a 46 ")
+}
+
+// The line of a tile with 8 pixels of the colour `n`.
+function tile(n: i32): i32[] {
+  let out: i32[] = [];
+  for _ in 0..16 {
+    out = out.append(n * 0x1111);
+  }
+  out
+}
+
+// A machine with the tiles 1, 2 and 3 of one colour each. The colours are red,
+// green, blue and white. The planes are at C000 and E000, the window is at
+// D000, the objects are at F000, and the scroll of the lines is at F400.
+function drawing(): drive.Machine {
+  let m = machine(IDLE);
+  for pair in [[0, 4], [1, 0x44], [2, 0x30], [3, 0x34], [4, 7], [5, 0x78], [11, 0], [12, 0x81], [13, 0x3D], [15, 2], [16, 1]] {
+    register(m, pair[0], pair[1]);
+  }
+  shown(m, 3, 0, [0, 0x00E, 0x0E0, 0xE00, 0xEEE]);
+  for n in 1..4 {
+    shown(m, 1, n * 32, tile(n));
+  }
+  m
+}
+
+// The plane A is before the plane B, and a tile with a high priority is before
+// both. The window takes the place of the plane A, first at the top and then at
+// the bottom. The planes move with the
+// scroll.
+function test_planes(): test.TestOutcome {
+  let m = drawing();
+  defer drive.release(m);
+  shown(m, 1, 0xC000, [1, 1]);
+  shown(m, 1, 0xE000, [2, 0x8002, 2]);
+  shown(m, 1, 0xD000 + 27 * 128, [3]);
+  register(m, 18, 27);
+  drive.run(m, 2.0 * PICTURE);
+  let got = color(m, 0, 0) + color(m, 8, 0) + color(m, 16, 0) + color(m, 24, 0) + color(m, 0, 215);
+  register(m, 18, 0x9B);
+  drive.run(m, 2.0 * PICTURE);
+  got += color(m, 0, 0) + color(m, 8, 0) + color(m, 0, 216);
+  shown(m, 1, 0xF400, [4, 0]);
+  shown(m, 5, 0, [2]);
+  drive.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + color(m, 3, 0) + color(m, 4, 5) + color(m, 4, 6), "0/31/0 0/31/0 0/31/0 0/0/0 0/0/0 31/0/0 0/31/0 0/0/31 0/31/0 31/0/0 0/31/0 ")
+}
+
+// The interrupt of the line 100 changes a colour and the scroll. The colour is
+// new in that line, and the scroll is new in the line after it.
+function test_line_change(): test.TestOutcome {
+  let m = started(testrom.drive(0x10000, JAPAN, "46FC 2000 60FE", "23FC C002 0000 00C0 0004 33FC 00E0 00C0 0000 23FC 4000 0010 00C0 0004 33FC 0004 00C0 0000 4E73", BACK));
+  defer drive.release(m);
+  for pair in [[0, 0x14], [1, 0x44], [2, 0x30], [4, 7], [5, 0x78], [10, 100], [12, 0x81], [13, 0x3D], [15, 2], [16, 1]] {
+    register(m, pair[0], pair[1]);
+  }
+  drive.run(m, 0.9 * PICTURE);
+  shown(m, 5, 0, [0]);
+  shown(m, 3, 2, [0x00E, 0xEEE]);
+  shown(m, 1, 32, tile(1));
+  shown(m, 1, 64, tile(2));
+  shown(m, 1, 0xC000 + 12 * 128, [1]);
+  shown(m, 1, 0xC000 + 13 * 128, [2]);
+  drive.run(m, PICTURE);
+  test.assert_eq(color(m, 0, 99) + color(m, 0, 100) + color(m, 0, 101), "31/0/0 0/31/0 31/31/31 ")
+}
+
+// An object of 2 by 1 tiles that is turned. The first object of the list is
+// before the others. A line has 20 objects at most, and the status tells that
+// one more is there and that two of them touch.
+function test_objects(): test.TestOutcome {
+  let m = drawing();
+  defer drive.release(m);
+  shown(m, 1, 0xF000, [128 + 10, 0x0401, 0x0801, 128 + 20, 128 + 10, 0x0000, 3, 128 + 32]);
+  drive.run(m, 2.0 * PICTURE);
+  let got = color(m, 20, 10) + color(m, 28, 10) + color(m, 36, 10) + (bus.read16(m.g, 0xC00004) & 0x60).to_string() + " ";
+  let all: i32[] = [];
+  for k in 0..21 {
+    all = all.append(128 + 50).append((k + 1) % 21).append(1).append(128 + k * 8);
+  }
+  shown(m, 1, 0xF000, all);
+  drive.run(m, 2.0 * PICTURE);
+  got += color(m, 152, 50) + color(m, 160, 50) + (bus.read16(m.g, 0xC00004) & 0x60).to_string();
+  test.assert_eq(got, "0/31/0 31/0/0 0/0/31 32 31/0/0 0/0/0 64")
+}
+
+// The shadow makes a colour half as bright. An object of the last colours
+// lights the picture. A picture of 256 pixels is in the middle.
+function test_shadow(): test.TestOutcome {
+  let m = drawing();
+  defer drive.release(m);
+  register(m, 12, 0x89);
+  shown(m, 1, 0xC000, [1, 0x8001]);
+  shown(m, 1, 4 * 32, tile(14));
+  shown(m, 1, 0xF000, [128, 0, 0xE004, 128 + 12]);
+  drive.run(m, 2.0 * PICTURE);
+  let got = color(m, 0, 0) + color(m, 8, 0) + color(m, 12, 0);
+  register(m, 12, 0);
+  drive.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + color(m, 31, 0) + color(m, 32, 0) + color(m, 287, 0), "16/0/0 31/0/0 31/16/16 0/0/0 31/0/0 0/0/0 ")
+}
+
+// The three kinds of copies: from the program, a fill, and in the memory of
+// the display.
+function test_copies(): test.TestOutcome {
+  let m = drawing();
+  defer drive.release(m);
+  bus.write(m.g, 0xFF0100, 4, 0x12345678);
+  register(m, 1, 0x54);
+  for pair in [[19, 2], [20, 0], [21, 0x80], [22, 0x80], [23, 0x7F]] {
+    register(m, pair[0], pair[1]);
+  }
+  goes(m, 0x21, 0x8000);
+  register(m, 15, 1);
+  for pair in [[19, 3], [23, 0x80]] {
+    register(m, pair[0], pair[1]);
+  }
+  goes(m, 0x21, 0x8010);
+  bus.write(m.g, 0xC00000, 2, 0xABCD);
+  drive.run(m, PICTURE);
+  for pair in [[19, 2], [21, 0], [22, 0x80], [23, 0xC0]] {
+    register(m, pair[0], pair[1]);
+  }
+  goes(m, 0x30, 0x8020);
+  drive.run(m, PICTURE);
+  register(m, 15, 2);
+  let got = "";
+  for at in [0x8000, 0x8002, 0x8010, 0x8012, 0x8020] {
+    goes(m, 0, at);
+    got += bus.read16(m.g, 0xC00000).to_hex() + " ";
+  }
+  test.assert_eq(got, "1234 5678 abcd abab 1234 ")
+}
+
+// The program moves the line of the pad four times. The third time gives the
+// four more buttons of the pad.
+function test_pads(): test.TestOutcome {
+  let m = machine("41F9 00A1 0003 117C 0040 0006 43F9 00FF 0000 7003 10BC 0040 4E71 4E71 12D0 10BC 0000 4E71 4E71 12D0 51C8 FFEA 60FE");
+  defer drive.release(m);
+  drive.press(m, 0x01 | 0x10 | 0x40 | 0x100 | 0x800, 0);
+  drive.run(m, 0.0005);
+  let got = "";
+  for k in 0..4 {
+    got += memory(m, 0xFF0000 + k * 2);
+  }
+  test.assert_eq(got, "6e22 6e22 6e20 662f ")
+}
+
+// The times that the left side goes up through its middle.
+function waves(sound: [i32]): i32 {
+  let n = 0;
+  for k in 1..sound.len() / 2 {
+    if sound[k * 2 - 2] < 0 && sound[k * 2] >= 0 {
+      n += 1;
+    }
+  }
+  n
+}
+
+function near(sound: [i32], count: i32): string {
+  let n = waves(sound);
+  (n >= count - 1 && n <= count + 1).to_string() + " "
+}
+
+function loud(sound: [i32], side: i32): i32 {
+  let most = 0;
+  for k in 0..sound.len() / 2 {
+    if sound[k * 2 + side] > most {
+      most = sound[k * 2 + side];
+    }
+  }
+  most
+}
+
+// Puts `v` in the register `r` of the FM sound.
+function fm_register(m: drive.Machine, r: i32, v: i32): () {
+  port.sound(m.g, 0, r);
+  port.sound(m.g, 1, v);
+}
+
+// A wave of 440 turns a second of each sound chip. The FM chip gives its wave
+// to one side only, and it plays samples.
+function test_sound(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer drive.release(m);
+  for k in 0..4 {
+    for pair in [[0x30, 1], [0x40, if k == 3 { 8 } else { 127 }], [0x50, 31], [0x60, 0], [0x70, 0], [0x80, 15]] {
+      fm_register(m, pair[0] + k * 4, pair[1]);
+    }
+  }
+  for pair in [[0xB0, 7], [0xB4, 0x80], [0xA4, 0x24], [0xA0, 0x3B], [0x28, 0xF0]] {
+    fm_register(m, pair[0], pair[1]);
+  }
+  drive.run(m, 0.05);
+  let first = drive.sound(m);
+  drive.run(m, 0.05);
+  let tone = drive.sound(m);
+  let got = near(tone, 22) + (loud(tone, 0) > 2000).to_string() + " " + (loud(tone, 1) < 300).to_string() + " ";
+  fm_register(m, 0x28, 0);
+  for v in [0x8E, 0x0F, 0x90] {
+    port.display(m.g, 17, v);
+  }
+  drive.run(m, 0.05);
+  let next = drive.sound(m);
+  drive.run(m, 0.05);
+  got += near(drive.sound(m), 22);
+  port.display(m.g, 17, 0x9F);
+  fm_register(m, 0x2B, 0x80);
+  for k in 0..20 {
+    fm_register(m, 0x2A, if k % 2 == 0 { 0xF0 } else { 0x10 });
+    drive.run(m, 0.0025);
+  }
+  let samples = drive.sound(m);
+  test.assert_eq(got + near(samples, 10) + ((first.len() + 50) / 100).to_string(), "true true true true true 48")
+}
+
+// The timer A of the FM chip tells its end.
+function test_timers(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer drive.release(m);
+  for pair in [[0x24, 0xF0], [0x25, 0], [0x27, 5]] {
+    fm_register(m, pair[0], pair[1]);
+  }
+  drive.run(m, 0.001);
+  let got = (port.read(m.g, 0x4000) & 3).to_string() + " ";
+  drive.run(m, 0.0003);
+  got += (port.read(m.g, 0x4000) & 3).to_string() + " ";
+  fm_register(m, 0x27, 0x15);
+  test.assert_eq(got + (port.read(m.g, 0x4000) & 3).to_string(), "0 1 0")
+}
+
+// The main program puts a program in the memory of the sound processor, which
+// reads the ROM through its window and the line of the display, and then
+// counts.
+function test_sound_processor(): test.TestOutcome {
+  let m = started(testrom.drive(0x18000, JAPAN, IDLE, BACK, BACK).with(0x8123, 0x5Au8));
+  defer drive.release(m);
+  bus.write(m.g, 0xA11100, 2, 0x100);
+  let got = bus.read(m.g, 0xA11100, 1).to_string() + " ";
+  bus.write(m.g, 0xA11200, 2, 0x100);
+  got += bus.read(m.g, 0xA11100, 1).to_string() + " ";
+  // ld a, 1; ld (6000), a; xor a; then 8 times ld (6000), a; ld a, (8123); ld
+  // (100), a; ld a, (7F08); ld (101), a; ld hl, 102; inc (hl); jr back
+  let code = [0x3E, 1, 0x32, 0, 0x60, 0xAF, 0x06, 8, 0x32, 0, 0x60, 0x10, 0xFB, 0x3A, 0x23, 0x81, 0x32, 0, 1, 0x3A, 8, 0x7F, 0x32, 1, 1, 0x21, 2, 1, 0x34, 0x18, 0xFD];
+  for k in 0..code.len() {
+    bus.write(m.g, 0xA00000 + k, 1, code[k]);
+  }
+  bus.write(m.g, 0xA11200, 2, 0);
+  bus.write(m.g, 0xA11200, 2, 0x100);
+  drive.run(m, 0.001);
+  got += bus.read(m.g, 0xA00100, 1).to_string() + " ";
+  bus.write(m.g, 0xA11100, 2, 0);
+  drive.run(m, 0.001);
+  bus.write(m.g, 0xA11100, 2, 0x100);
+  let line = bus.read(m.g, 0xA00101, 1);
+  got += bus.read(m.g, 0xA00100, 1).to_hex() + " " + (line > 10 && line < 20).to_string() + " ";
+  let count = bus.read(m.g, 0xA00102, 1);
+  drive.run(m, 0.001);
+  test.assert_eq(got + (count > 0 && bus.read(m.g, 0xA00102, 1) == count).to_string(), "1 0 0 5a true true")
+}
+
+// A cartridge of 5 MB with banks of 512 KB.
+function test_banks(): test.TestOutcome {
+  let rom = testrom.drive(0x500000, JAPAN, IDLE, BACK, BACK);
+  for bank in 1..10 {
+    rom = rom.with(bank * 0x80000 + 1, bank as u8);
+  }
+  let m = started(rom);
+  defer drive.release(m);
+  let got = bus.read(m.g, 0x080001, 1).to_string() + bus.read(m.g, 0x380001, 1).to_string() + " ";
+  bus.write(m.g, 0xA130F3, 1, 9);
+  bus.write(m.g, 0xA130FF, 1, 8);
+  test.assert_eq(got + bus.read(m.g, 0x080001, 1).to_string() + bus.read(m.g, 0x380001, 1).to_string(), "17 98")
+}
+
+// The header tells the place of the memory for the saves.
+function test_battery(): test.TestOutcome {
+  let rom = testrom.drive(0x10000, JAPAN, IDLE, BACK, BACK);
+  let head = [0x52, 0x41, 0xF8, 0x20, 0, 0x20, 0, 1, 0, 0x20, 0x3F, 0xFF];
+  for k in 0..head.len() {
+    rom = rom.with(0x1B0 + k, head[k] as u8);
+  }
+  let m = started(rom);
+  defer drive.release(m);
+  let got = drive.unsaved(m).to_string() + " ";
+  bus.write(m.g, 0x200001, 1, 5);
+  got += drive.unsaved(m).to_string() + " ";
+  let file = drive.saved(m);
+  got += file.len().to_string() + " " + drive.unsaved(m).to_string() + " ";
+  let other = started(rom);
+  defer drive.release(other);
+  got += drive.restore(other, file).to_string() + drive.restore(other, [1u8]).to_string() + " ";
+  test.assert_eq(got + bus.read(other.g, 0x200001, 1).to_string(), "false true 16383 false truefalse 5")
+}
+
+// Sends the bits of `v` on the serial line, or 8 high bits to read a byte. The
+// result is the byte on the line and then the bit after it.
+function clocked(m: drive.Machine, v: i32, last: i32): i32 {
+  let got = 0;
+  for bit in [v >> 7, v >> 6, v >> 5, v >> 4, v >> 3, v >> 2, v >> 1, v, last] {
+    bus.write(m.g, 0x200001, 1, bit & 1);
+    bus.write(m.g, 0x200001, 1, bit & 1 | 2);
+    got = got << 1 | bus.read(m.g, 0x200001, 1) & 1;
+    bus.write(m.g, 0x200001, 1, bit & 1);
+  }
+  got
+}
+
+// The data goes down or up while the clock is high.
+function marked(m: drive.Machine, from: i32): () {
+  for v in [from, from | 2, 3 - from] {
+    bus.write(m.g, 0x200001, 1, v);
+  }
+  bus.write(m.g, 0x200001, 1, 1 - from);
+}
+
+// The header asks for the memory with a serial line. The program writes 4
+// bytes from the address 6, and the third one goes to the address 4.
+function test_serial(): test.TestOutcome {
+  let rom = testrom.drive(0x10000, JAPAN, IDLE, BACK, BACK);
+  for pair in [[0x1B0, 0x52], [0x1B1, 0x41], [0x1B2, 0xE8], [0x1B3, 0x40]] {
+    rom = rom.with(pair[0], pair[1] as u8);
+  }
+  let m = started(rom);
+  defer drive.release(m);
+  let got = drive.unsaved(m).to_string() + " ";
+  marked(m, 1);
+  for v in [6 * 2, 0x11, 0xA5, 0x33] {
+    got += (clocked(m, v, 1) & 1).to_string();
+  }
+  marked(m, 0);
+  got += " " + drive.unsaved(m).to_string() + " ";
+  let file = drive.saved(m);
+  let other = started(rom);
+  defer drive.release(other);
+  got += file.len().to_string() + " " + drive.restore(other, file).to_string() + " ";
+  marked(other, 1);
+  got += (clocked(other, 4 * 2 | 1, 1) & 1).to_string() + " ";
+  for last in [0, 0, 0, 1] {
+    got += (clocked(other, 0xFF, last) >> 1).to_hex() + " ";
+  }
+  marked(other, 0);
+  test.assert_eq(got, "false 0000 true 128 true 0 33 ff 11 a5 ")
+}
+
+// The program counts at FF0000. The count goes on from a state, and a machine
+// with a ROM of a different size refuses it.
+function test_state(): test.TestOutcome {
+  let m = machine("5279 00FF 0000 60F8");
+  defer drive.release(m);
+  drive.run(m, 0.001);
+  let kept = drive.snapshot(m);
+  let at = memory(m, 0xFF0000);
+  drive.run(m, 0.001);
+  let on = drive.sum(m);
+  let got = drive.resume(m, kept).to_string() + " " + (memory(m, 0xFF0000) == at && at != "0 ").to_string() + " ";
+  drive.run(m, 0.001);
+  got += (drive.sum(m) == on).to_string() + " ";
+  let large = started(testrom.drive(0x20000, JAPAN, IDLE, BACK, BACK));
+  defer drive.release(large);
+  test.assert_eq(got + drive.resume(large, kept).to_string() + drive.resume(m, kept.take(99)).to_string(), "true true true falsefalse")
+}
+
+// The app gives the buttons to this machine. Y, B and A are its first row, and
+// L, X and R are its second row.
+function test_console(): test.TestOutcome {
+  let Ok(c) = console.load(testrom.drive(0x10000, JAPAN, IDLE, BACK, BACK), 48000) else {
+    return test.fail("the ROM does not start");
+  };
+  defer console.release(c);
+  let got = console.kind(c).to_string() + console.two_pads(c).to_string() + console.soft(c).to_string() + console.four_buttons(c).to_string() + console.shoulders(c).to_string() + " ";
+  if let Drive(m) = c {
+    for keys in [console.Y, console.B, console.A, console.L, console.X, console.R, console.SELECT, console.START | console.UP] {
+      console.press_two(c, keys, console.RIGHT);
+      got += block.get(m.g, state.KEYS).to_hex() + " ";
+    }
+    got += block.get(m.g, state.KEYS2).to_string();
+  }
+  test.assert_eq(got + " " + console.names(c).join(""), "5truefalsetruetrue 40 10 20 400 200 100 800 81 8 CBYAXZMODE")
+}
+
+function main(): i32 {
+  let r = test.new("android gb mega drive machine");
+  r = r.it("the header and the order of a ROM", test_header);
+  r = r.it("the processor", test_processor);
+  r = r.it("the time of an instruction", test_time);
+  r = r.it("the interrupts", test_interrupts);
+  r = r.it("the planes and the window", test_planes);
+  r = r.it("a change in the middle of a picture", test_line_change);
+  r = r.it("the objects", test_objects);
+  r = r.it("the shadow and a narrow picture", test_shadow);
+  r = r.it("the copies of the display", test_copies);
+  r = r.it("the pad with six buttons", test_pads);
+  r = r.it("the two sound chips", test_sound);
+  r = r.it("the timers", test_timers);
+  r = r.it("the sound processor", test_sound_processor);
+  r = r.it("the banks of a cartridge", test_banks);
+  r = r.it("the memory of a cartridge", test_battery);
+  r = r.it("the memory with a serial line", test_serial);
+  r = r.it("a state of the machine", test_state);
+  r = r.it("the machine in the app", test_console);
+  r.finish()
+}
