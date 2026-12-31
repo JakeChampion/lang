@@ -593,7 +593,7 @@ const PEEK: i32 = 4096;
 // first bytes of a large file hold that byte, ripgrep reads no more than its
 // first buffer, and the bytes after that buffer are not read here.
 function read_to_nul(ctx: Ctx, path: string): Result[u8[], IoError] {
-  let reader = open_reader(path)?;
+  let reader = filesystem.reader(path)?;
   defer reader.close();
   let size = match reader.stat() {
     Ok(st) => if st.size < 1073741824i64 { st.size as i32 } else { 0 },
@@ -684,7 +684,7 @@ function preprocessed(ctx: Ctx, name: string): bool {
 // The output of the preprocessor of --pre for the file. The preprocessor
 // reads the file on its standard input and gets its path as an argument.
 function preprocess(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
-  let reader = match open_reader(path) {
+  let reader = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => { return Err(ignore.os_error(e)); },
   };
@@ -1801,7 +1801,7 @@ function read_patterns(path: string): Result[string[], string] {
   if path == "-" {
     return patterns_from(stdin(), "<stdin>");
   }
-  let reader = match open_reader(path) {
+  let reader = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
   };
@@ -1961,7 +1961,7 @@ function trim_whitespace(line: string): string {
 
 // ripgrep adds the path to open errors and reports subsequent read errors directly.
 function read_config(path: string): Result[string, string] {
-  let reader = match open_reader(path) {
+  let reader = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => { return Err(path + ": " + ignore.os_error(e)); },
   };

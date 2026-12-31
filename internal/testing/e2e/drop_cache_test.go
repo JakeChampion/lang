@@ -20,8 +20,9 @@ func dropCacheSource(prefix string, kernel bool) string {
             unsafe { let _ = r.close_unchecked(); }
             match (r.drop_cache(0i64, 0i64)) { Ok(_) => { return 24; }, Err(_) => {} }`
 	}
-	return fmt.Sprintf(`function main(): i32 {
-    match (open_writer(%[1]q)) {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer(%[1]q)) {
         Ok(w) => {
             match (w.write("cached\n")) { Ok(_) => {}, Err(_) => { return 10; } }
             match (w.drop_cache(0i64, 0i64)) { Ok(_) => {}, Err(_) => { return 11; } }
@@ -31,7 +32,7 @@ func dropCacheSource(prefix string, kernel bool) string {
         },
         Err(_) => { return 14; }
     }
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Ok(r) => {
             match (r.drop_cache(2i64, 0i64)) { Ok(_) => {}, Err(_) => { return 21; } }
             match (r.read_chunk(6)) { Ok(c) => { if (c != "cached") { return 22; } }, Err(_) => { return 25; } }
@@ -58,8 +59,9 @@ func dropCacheCheckTree(t *testing.T, dir string) {
 func TestInterpDropCache(t *testing.T) {
 	dir := t.TempDir()
 	if runtime.GOOS != "linux" {
-		src := fmt.Sprintf(`function main(): i32 {
-    match (open_writer(%q)) {
+		src := fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer(%q)) {
         Ok(w) => { match (w.drop_cache(0i64, 0i64)) { Err(Unsupported()) => { return 0; }, _ => { return 1; } } },
         Err(_) => { return 2; }
     }

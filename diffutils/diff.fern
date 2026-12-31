@@ -1317,7 +1317,7 @@ function read_side(s: Side): Contents {
   if s.kind == K_STDIN {
     return read_contents(stdin(), s);
   }
-  match open_reader(s.name) {
+  match filesystem.reader(s.name) {
     Ok(r) => {
       let c = read_contents(r, s);
       let _ = r.close();

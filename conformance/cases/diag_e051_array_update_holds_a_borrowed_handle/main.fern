@@ -5,6 +5,7 @@
 // borrowed Writer, so the caller keeps it, and `close_all` would close it a
 // second time. An `own` binding refuses the same update at the assignment.
 
+import "std/filesystem";
 import "core/map";
 
 function close_all(own ws: Writer[]): i32 {
@@ -55,14 +56,14 @@ function two_times(w: Writer): i32 {
 }
 
 function by_with(path: string, w: Writer): Result[i32, IoError] {
-  let ws: Writer[] = [open_writer(path)?];
+  let ws: Writer[] = [filesystem.writer(path)?];
   ws = ws.with(0, w);
   return Ok(close_all(ws));
 }
 
 // A borrowed receiver and an owned element.
 function borrowed_receiver(path: string, source: Writer[]): Result[i32, IoError] {
-  let owned = open_writer(path)?;
+  let owned = filesystem.writer(path)?;
   let ws = source.append(owned);
   return Ok(close_all(ws));
 }
@@ -85,7 +86,7 @@ function removed(source: Map[i32, Writer]): i32 {
 
 // The update is not the last use of the element.
 function used_later(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   ws = ws.append(w);
   let n = close_all(ws);
@@ -95,7 +96,7 @@ function used_later(path: string): Result[i32, IoError] {
 
 // A loop appends one local on each turn.
 function on_each_turn(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   let i = 0;
   while (i < 2) {
@@ -108,7 +109,7 @@ function on_each_turn(path: string): Result[i32, IoError] {
 // A `continue` can go to the next turn before the assignment that replaces
 // the local.
 function replaced_on_some_turns(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   let i = 0;
   while (i < 3) {
@@ -117,7 +118,7 @@ function replaced_on_some_turns(path: string): Result[i32, IoError] {
     if (i == 2) {
       continue;
     }
-    w = open_writer(path)?;
+    w = filesystem.writer(path)?;
   }
   return Ok(close_all(ws));
 }

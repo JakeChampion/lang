@@ -4,6 +4,7 @@
 // first literal then borrows from that owner: a use of the literal after the
 // owner ended is refused.
 
+import "std/filesystem";
 import "core/map";
 
 struct Cup { w: Writer }
@@ -49,7 +50,7 @@ function size(own m: Map[i32, Writer]): i32 {
 // An update that assigns its receiver takes the local.
 function update_took_the_local(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   ws = ws.append(w);
   let n = close_all(ws);
@@ -58,7 +59,7 @@ function update_took_the_local(path: string): Result[i32, IoError] {
 }
 
 function array_took_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let ws = [w];
   let n = close_all(ws);
@@ -67,7 +68,7 @@ function array_took_the_local(path: string): Result[i32, IoError] {
 }
 
 function struct_took_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let cup = Cup { w: w };
   let n = shut_cup(cup);
@@ -76,7 +77,7 @@ function struct_took_the_local(path: string): Result[i32, IoError] {
 }
 
 function variant_took_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let kept = Some(w);
   let n = shut_option(kept);
@@ -85,7 +86,7 @@ function variant_took_the_local(path: string): Result[i32, IoError] {
 }
 
 function map_took_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let m: Map[i32, Writer] = map_new(2);
   m = m.insert(1, w);
@@ -96,7 +97,7 @@ function map_took_the_local(path: string): Result[i32, IoError] {
 
 // The literal that takes the local is an `own` argument.
 function argument_took_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let n = close_all([w]);
   seen[0].write("late")?;
@@ -106,10 +107,10 @@ function argument_took_the_local(path: string): Result[i32, IoError] {
 // An assignment gives the local a new value after the second owner took the
 // first value.
 function local_replaced_after(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let kept = Some(w);
-  w = open_writer(path)?;
+  w = filesystem.writer(path)?;
   w.close()?;
   let n = shut_option(kept);
   seen[0].write("late")?;

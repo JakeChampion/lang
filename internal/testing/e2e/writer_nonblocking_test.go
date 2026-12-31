@@ -4,8 +4,9 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 // The writer fills a pipe that nobody reads. If the flag does not reach the
@@ -53,8 +54,9 @@ function main(): i32 {
 
 // No wasm world can change the flag of a descriptor, so the call answers an
 // error there.
-const writerNonblockingWasmSource = `function main(): i32 {
-    match (open_writer("out.txt")) {
+const writerNonblockingWasmSource = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("out.txt")) {
         Ok(w) => {
             match (w.set_nonblocking(true)) { Ok(_) => { return 21; }, Err(_) => {} }
             let _ = w.close();
@@ -99,13 +101,15 @@ func TestWASMWriterSetNonblockingUnsupported(t *testing.T) {
 }
 
 func TestWriterSetNonblockingNotCapabilityGated(t *testing.T) {
-	prog, err := parser.Parse(writerNonblockingWasmSource)
+	prog, _, err := modload.LoadSource(writerNonblockingWasmSource)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "x86-64-linux", "arm64-linux", "arm64-darwin"} {
 		if vs := platforms.Enforce(prog, target); len(vs) != 0 {
 			t.Errorf("%s: unexpected violations: %+v", target, vs)

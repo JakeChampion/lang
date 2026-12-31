@@ -2827,9 +2827,10 @@ function queries(): i32 {
 function main(): i32 { return queries(); }
 `},
 	{name: "os-floor-handles", atLeast: 2, want: "15|", wasm: "out-of-range|", src: `
+import "std/filesystem";
 function handles(path: string): i32 {
     let n: i32 = 0;
-    match (open_reader(path)) {
+    match (filesystem.reader(path)) {
         Ok(r) => {
             match (r.stat()) { Ok(st) => { n = n + 1; }, Err(e) => { n = n + 1000; } }
             match (r.flags()) { Ok(f) => { n = n + 2; }, Err(e) => { n = n + 2000; } }
@@ -3078,7 +3079,7 @@ function terminal(): i32 {
         Ok(w) => { if (w.cols >= 0i64) { n = n + 1; } },
         Err(_) => { n = n + 1; }
     }
-    match (open_reader("/dev/null")) {
+    match (filesystem.reader("/dev/null")) {
         Ok(h) => {
             match (h.dup_onto(19)) {
                 Err(_) => {},

@@ -333,7 +333,7 @@ function ready(s: Store, i: i32): Store {
   }
   let file: Reader[] = [];
   let size: i64 = 0;
-  if let Ok(r) = open_reader(p.path) {
+  if let Ok(r) = filesystem.reader(p.path) {
     if let Ok(end) = r.seek(0, 2) {
       size = end;
     }
@@ -568,7 +568,7 @@ function verified_pack(s: Store, p: Packed): bool {
   if p.verified.get() {
     return true;
   }
-  let Ok(file) = open_reader(p.path) else {
+  let Ok(file) = filesystem.reader(p.path) else {
     return false;
   };
   let size = file.seek(0, 2).unwrap_or(0);

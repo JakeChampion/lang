@@ -53,7 +53,7 @@ function test_handles(): test.TestOutcome {
   let Ok(_) = w.close() else {
     return test.fail("close writer");
   };
-  let Ok(r) = open_reader(path) else {
+  let Ok(r) = filesystem.reader(path) else {
     return test.fail("open reader");
   };
   let Ok((Some(bytes), r2)) = take(r) else {
@@ -65,7 +65,7 @@ function test_handles(): test.TestOutcome {
   let Ok(_) = r3.close() else {
     return test.fail("close reader");
   };
-  let Ok(raw) = open_writer(path) else {
+  let Ok(raw) = filesystem.writer(path) else {
     return test.fail("open buffered writer");
   };
   let Ok(b) = put(buffered.buf_writer_new(raw, 16), bytes) else {
@@ -74,7 +74,7 @@ function test_handles(): test.TestOutcome {
   let Ok(_) = b.close() else {
     return test.fail("flush and close");
   };
-  let Ok(raw_in) = open_reader(path) else {
+  let Ok(raw_in) = filesystem.reader(path) else {
     return test.fail("open buffered reader");
   };
   let Ok((Some(first), next)) = take(buffered.byte_line_reader_new(raw_in, 10, 2)) else {

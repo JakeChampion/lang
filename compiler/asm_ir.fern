@@ -10106,11 +10106,18 @@ function ssa_vint(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], imm: ssa.Imms, s:
     s = s.write("    pextr" + ssa_vint_sfx(w) + " $" + lane + ", " + a + ", " + r + "\n");
     if b == ir.ViextractsKind {
       // An i32 fills its register with its sign.
-      let n = util.i32_to_string(64 - w);
-      s = s.write("    shlq $" + n + ", " + d + "\n    sarq $" + n + ", " + d + "\n");
+      s = s.write(ssa_sign_filled(d, w));
     }
   }
   ssa_store(reg_of, ins.result, d, s)
+}
+
+// The low `w` bits of the register `d` with their sign in the other bits.
+function ssa_sign_filled(d: string, w: i32): string {
+  if w == 32 {
+    return "    movslq " + ssa_r32(d) + ", " + d + "\n";
+  }
+  "    movs" + ssa_vint_sfx(w) + "q " + (if w == 8 { ssa_r8(d) } else { ssa_r16(d) }) + ", " + d + "\n"
 }
 
 // The letter of a lane width in a mnemonic.

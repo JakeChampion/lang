@@ -59,7 +59,7 @@ function redirect(own w: Writer, fd: i32, what: string): () {
 }
 
 function ignore_input(): () {
-  match open_writer("/dev/null") {
+  match filesystem.writer("/dev/null") {
     Ok(w) => {
       redirect(w, 0, "input");
     },

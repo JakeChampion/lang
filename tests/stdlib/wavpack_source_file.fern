@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/wavpack/input";
 import "std/audio/wavpack/file";
 import "aac_kernel_check" as ref;
@@ -77,7 +78,7 @@ function indexed(reader: Reader, expected: [u8]): Result[(), string] {
 
 function decode(path: string): Result[(), string] {
   let expected = expected()?;
-  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = sequential(reader, expected);
   if let Ok(_) = result {
     result = indexed(reader, expected);

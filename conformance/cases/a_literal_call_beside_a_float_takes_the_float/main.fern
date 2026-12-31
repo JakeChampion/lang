@@ -1,0 +1,92 @@
+// The integer literal of a generic call takes the float type of the value
+// beside it at each place: the condition of a value, an element of an array
+// literal that a read takes apart, an iterated array and a part of a tuple.
+
+@noinline
+function id[T](a: T): T {
+  a
+}
+
+@noinline
+function first[T](a: T, b: T): T {
+  a
+}
+
+function from_if(): i32 {
+  if first([id(2)], [2.5])[0] == 2.0 { 1 } else { 0 }
+}
+
+function from_bool_match(): i32 {
+  match first([id(2)], [2.5])[0] == 2.0 {
+    true => 1,
+    false => 0,
+  }
+}
+
+function from_length_match(): i32 {
+  match first([id(2)], [2.5]).len() {
+    1 => 1,
+    _ => 0,
+  }
+}
+
+function from_tuple_match(): i32 {
+  match (first([id(2)], [2.5])[0] == 2.0, 1) {
+    (true, 1) => 1,
+    _ => 0,
+  }
+}
+
+function from_reads(k: i32): i32 {
+  let n = 0;
+  if [id(2), 2.5][0] == 2.0 {
+    n += 1;
+  }
+  if [id(2) + 1, 2.5][k] == 3.0 {
+    n += 1;
+  }
+  if [2.5, id(2)].len() == 2 {
+    n += 1;
+  }
+  n
+}
+
+function from_loop(): f64 {
+  let sum = 0.0;
+  for x in [id(2), 2.5, id(3)] {
+    sum += x;
+  }
+  sum
+}
+
+function from_locals(): f64 {
+  let q = 2.5;
+  let r = q + 1.0;
+  let a = [id(2), q];
+  let b = [r, id(3)];
+  a[0] + a[1] + b[0] + b[1]
+}
+
+function from_parts(): f64 {
+  let pair = (first([id(2)], [2.5])[0], 1);
+  let (a, b) = ([id(3), 2.5][0], 1);
+  let row = [first([id(4)], [2.5])[0], 2.5];
+  pair.0 + a + row[0] + (pair.1 + b) as f64
+}
+
+function main(): i32 {
+  let score = from_if() + from_bool_match() + from_length_match() + from_tuple_match() + from_reads(0);
+  if score != 7 {
+    return score;
+  }
+  if from_loop() != 7.5 {
+    return 11;
+  }
+  if from_locals() != 11.0 {
+    return 12;
+  }
+  if from_parts() != 11.0 {
+    return 13;
+  }
+  42
+}

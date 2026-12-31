@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io";
@@ -286,7 +287,7 @@ pub function main(): i32 {
   }
   let reader = stdin();
   if path != "-" {
-    reader = match open_reader(path) {
+    reader = match filesystem.reader(path) {
       Ok(r) => r,
       Err(e) => {
         gnu.error(gnu.quotef(path) + ": " + gnu.io_error_text(e));

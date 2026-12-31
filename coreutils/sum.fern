@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/i64";
 import "std/hash/bsd_sum";
 import "std/hash/sysv_sum";
@@ -87,7 +88,7 @@ function sum_path(path: string, sysv: bool): Tally {
   if path == "-" {
     return sum_reader(stdin(), sysv, false);
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return sum_reader(r, sysv, true);
     },

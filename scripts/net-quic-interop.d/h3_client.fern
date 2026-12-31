@@ -110,11 +110,11 @@ function noted(evs: h3q.Event[], f: Fetches): Fetches {
         next = Fetches { ...next, owed: next.owed - 1, answered: next.answered + 1 };
       },
       h3q.StreamDropped(id, code) => {
-        print(f"fern h3 client: stream {id} failed {code}");
+        print(f"fern h3 client: stream {id} failed {code.code()}");
         next = Fetches { ...next, owed: next.owed - 1 };
       },
       h3q.Ended(why) => {
-        print(f"fern h3 client: ended code={why.code} reason={why.reason}");
+        print(f"fern h3 client: ended code={why.code.code()} reason={why.reason}");
       },
       _ => {}
     }

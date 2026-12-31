@@ -100,7 +100,7 @@ function noted(who: string, c: conn.Conn): string {
         if why.remote {
           side = "remote";
         }
-        out = out + who + " closed " + side + " " + why.code.to_string() + " " + why.reason + "; ";
+        out = out + who + " closed " + side + " " + why.code.code().to_string() + " " + why.reason + "; ";
       }
     }
   }
@@ -586,7 +586,7 @@ function test_close(): test.TestOutcome {
   match start(client_config("tls.example", ["h3"]), server_config(["h3"])) {
     Ok(p0) => {
       let p = settle(p0, 12, 10000 * MS);
-      p = Pair { ...p, client: p.client.close(256 as i64, "bye", true, at_ns(p.now)), log: "" };
+      p = Pair { ...p, client: p.client.close(frames.ApplicationClose(256), "bye", at_ns(p.now)), log: "" };
       p = settle(p, 12, 20000 * MS);
       return test.assert_eq(p.log + "| " + p.client.done().to_string() + " " + server_of(p).done().to_string(), "server closed remote 256 bye; client closed local 256 bye; | true true");
     },
@@ -972,7 +972,8 @@ function test_refused_frames(): test.TestOutcome {
   out += refused_by_server(new_cid_frame(1 as i64, 0 as i64, 41));
   out += refused_by_server(frames.encode(frames.Crypto(100000000 as i64, [120u8])));
   out += refused_by_server(frames.encode(frames.Crypto(0 as i64, [24u8, 0u8, 0u8, 1u8, 1u8])));
-  test.assert_eq(out, "server closed local 10 RETIRE_CONNECTION_ID for a sequence number never issued; server closed local 10 RETIRE_CONNECTION_ID names the connection ID it arrived on; server closed local 9 more connection IDs than active_connection_id_limit allows; server closed local 10 NEW_CONNECTION_ID repeats a sequence number with another connection ID; server closed local 13 CRYPTO data past what this side holds out of order; server closed local 266 tls handshake: unexpected handshake message 24; ")
+  out += refused_by_server(frames.encode(frames.AckFrame(frames.Ack { delay: 0, ranges: [frames.AckRange { low: 0, high: 100000 }], ecn: None })));
+  test.assert_eq(out, "server closed local 10 RETIRE_CONNECTION_ID for a sequence number never issued; server closed local 10 RETIRE_CONNECTION_ID names the connection ID it arrived on; server closed local 9 more connection IDs than active_connection_id_limit allows; server closed local 10 NEW_CONNECTION_ID repeats a sequence number with another connection ID; server closed local 13 CRYPTO data past what this side holds out of order; server closed local 266 tls handshake: unexpected handshake message 24; server closed local 10 an ACK of a packet never sent; ")
 }
 
 function test_one_path_response(): test.TestOutcome {
@@ -1198,7 +1199,7 @@ function key_pair(): Result[Pair, string] {
 
 function close_code(c: conn.Conn): i64 {
   if let Some(why) = c.close {
-    return why.code;
+    return why.code.code();
   }
   -1i64
 }

@@ -6133,7 +6133,7 @@ function replace_index(path: string, bytes: u8[]): Result[(), string] {
 }
 
 function matches_pack_file(path: string, bytes: u8[]): Result[bool, IoError] {
-  let reader = open_reader(path)?;
+  let reader = filesystem.reader(path)?;
   defer reader.close();
   let at = 0;
   loop {
@@ -6955,7 +6955,7 @@ function verify_pack(argv: string[]): i32 {
 function open_standard_streams(): Result[(), IoError] {
   if let Err(e) = stdin().flags() {
     if errno.of(e) == errno.EBADF {
-      let source = open_reader("/dev/null")?;
+      let source = filesystem.reader("/dev/null")?;
       let result = source.dup_onto(0);
       let _ = source.close();
       result?;

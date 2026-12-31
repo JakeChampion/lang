@@ -1,6 +1,7 @@
 // The terminal of age: prompts for passphrases with no echo, and messages
 // that only the user at the terminal sees. A port of age's tui.go and of
 // golang.org/x/term's ReadPassword on Linux.
+import "std/filesystem";
 import "std/array";
 import "./text";
 
@@ -18,16 +19,16 @@ struct Terminal { input: Reader, output: Writer, own_input: bool }
 
 // age's withTerminal: /dev/tty, or the standard input when it is a terminal.
 function terminal(): Result[Terminal, string] {
-  match open_reader("/dev/tty") {
+  match filesystem.reader("/dev/tty") {
     Ok(r) => {
-      return match open_writer("/dev/tty") {
+      return match filesystem.writer("/dev/tty") {
         Ok(w) => Ok(Terminal { input: r, output: w, own_input: true }),
         Err(e) => Err("open /dev/tty: " + text.errno_text(e)),
       };
     },
     Err(e) => {
       if stdin().isatty() {
-        return match open_writer("/dev/stdin") {
+        return match filesystem.writer("/dev/stdin") {
           Ok(w) => Ok(Terminal { input: stdin(), output: w, own_input: false }),
           Err(f) => Err("open /dev/stdin: " + text.errno_text(f)),
         };

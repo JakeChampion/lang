@@ -1138,11 +1138,12 @@ func TestArm64LeakCheckStringArgTempReclaim(t *testing.T) {
 func TestX86_64OpenPathCopyFreed(t *testing.T) {
 	const n = 64
 	prog := func(path string) string {
-		return `function main(): i32 {
+		return `import "std/filesystem";
+function main(): i32 {
     let i: i32 = 0;
     let errs: i32 = 0;
     while (i < ` + fmt.Sprint(n) + `) {
-        match (open_reader("` + path + `")) {
+        match (filesystem.reader("` + path + `")) {
             Ok(r) => { let _ = r.close(); },
             Err(e) => { errs = errs + 1; }
         }

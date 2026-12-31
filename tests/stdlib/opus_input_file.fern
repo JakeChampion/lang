@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/opusfile";
 import "std/audio/opusfile/input";
 import "std/audio/opusfile/file";
@@ -73,7 +74,7 @@ function indexed(reader: Reader, ref: opus_file_check.Reference): Result[(), str
 }
 
 function read_file(path: string, ref: opus_file_check.Reference, mode: string): Result[(), string] {
-  let source = match open_reader(path) { Ok(value) => value, Err(e) => { return Err("open: " + e.message()); } };
+  let source = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err("open: " + e.message()); } };
   let result = match mode {
     "indexed" => indexed(source, ref),
     "cooperative" => decode(source, ref, true),

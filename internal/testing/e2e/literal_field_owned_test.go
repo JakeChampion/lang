@@ -6,7 +6,8 @@ import "testing"
 // an own parameter. Each field value that it sets is fresh, an own parameter,
 // a local at its last use, a scalar or a counted string copy. The struct
 // holds two open Readers for odd i, a counted string and a scalar.
-const literalFieldOwnedSrc = `import "std/option";
+const literalFieldOwnedSrc = `import "std/filesystem";
+import "std/option";
 
 struct H { r: Option[Reader], alt: Option[Reader], name: string, n: i32 }
 
@@ -14,7 +15,7 @@ struct H { r: Option[Reader], alt: Option[Reader], name: string, n: i32 }
   if (i % 2 == 0) {
     return None;
   }
-  match (open_reader("/dev/null")) {
+  match (filesystem.reader("/dev/null")) {
     Ok(r) => { return Some(r); },
     Err(_) => { return None; },
   }

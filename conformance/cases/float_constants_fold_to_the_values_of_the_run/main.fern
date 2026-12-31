@@ -1,0 +1,92 @@
+// The compiler calculates an operation of float constants, a conversion of a
+// constant integer, and the inverse of a power of two. Each result has the
+// bits that the same operation gives when the program runs.
+import "std/i64";
+
+const STEPS: i32 = 1024;
+
+@noinline
+function f(x: f64): f64 {
+  x
+}
+
+@noinline
+function g(x: f32): f32 {
+  x
+}
+
+@noinline
+function i(x: i32): i32 {
+  x
+}
+
+@noinline
+function w(x: i64): i64 {
+  x
+}
+
+function same(name: string, a: f64, b: f64): () {
+  if f64_bits(a) != f64_bits(b) {
+    print(f"{name}: {f64_bits(a)} is not {f64_bits(b)}");
+  }
+}
+
+function conversions(): () {
+  same("i32", STEPS as f64, i(1024) as f64);
+  same("negative i32", -(7 as f64), i(-7) as f64);
+  same("u8", 200u8 as f64, i(200) as f64);
+  same("u32", 3000000000u32 as f64, w(3000000000i64) as f64);
+  same("i64", 9007199254740993i64 as f64, w(9007199254740993i64) as f64);
+  same("least i64", -(9223372036854775807i64 as f64), w(-9223372036854775807i64) as f64);
+  same("u64", 18446744073709551615u64 as f64, (w(-1i64) as u64) as f64);
+  same("i32 to f32", (16777217 as f32) as f64, (i(16777217) as f32) as f64);
+  same("i64 to f32", (36028799166447617i64 as f32) as f64, (w(36028799166447617i64) as f32) as f64);
+}
+
+function operations(): () {
+  same("sum", 0.1 + 0.2, f(0.1) + f(0.2));
+  same("difference", 1.0 - 0.9, f(1.0) - f(0.9));
+  same("product", 0.1 * 3.0, f(0.1) * f(3.0));
+  same("quotient", 1.0 / 3.0, f(1.0) / f(3.0));
+  same("infinity", 1.0 / 0.0, f(1.0) / f(0.0));
+  same("negative zero", 0.0 * -1.0, f(0.0) * f(-1.0));
+  same("small", 5e-324 / 2.0, f(5e-324) / f(2.0));
+  same("f32", (0.1f32 + 0.2f32) as f64, (g(0.1f32) + g(0.2f32)) as f64);
+  let none = 0.0 / 0.0;
+  print(f"{none != none} {none < 1.0} {none > 1.0}");
+}
+
+function divisions(): () {
+  let xs = [3.0, -0.0, 5e-324, 1.7976931348623157e308, 0.1, 1.0 / 0.0];
+  for x in xs {
+    same("by 2", x / 2.0, x / f(2.0));
+    same("by -0.125", x / -0.125, x / f(-0.125));
+    same("by 3", x / 3.0, x / f(3.0));
+    same("by 2^1022", x / 4.49423283715579e307, x / f(4.49423283715579e307));
+    same("by 2^1023", x / 8.98846567431158e307, x / f(8.98846567431158e307));
+    same("by 2^-1022", x / 2.2250738585072014e-308, x / f(2.2250738585072014e-308));
+    same("by 2^-1074", x / 5e-324, x / f(5e-324));
+    same("f32 by 4", (x as f32 / 4.0f32) as f64, (x as f32 / g(4.0f32)) as f64);
+  }
+}
+
+// A constant in a local has the same value after a branch and in a loop.
+function in_locals(n: i32): f64 {
+  let half = 0.5;
+  let sum = 0.0;
+  for k in 0..n {
+    if k % 2 == 0 {
+      half = half / 2.0;
+    }
+    sum = sum + half * (STEPS as f64);
+  }
+  sum
+}
+
+function main(): i32 {
+  conversions();
+  operations();
+  divisions();
+  print(f"{in_locals(5)}");
+  0
+}

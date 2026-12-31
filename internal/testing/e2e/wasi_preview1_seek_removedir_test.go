@@ -9,7 +9,7 @@ import (
 func preview1RightsSource() string {
 	return `import "std/filesystem";
 function main(): i32 {
-    match (open_reader("hello.txt")) {
+    match (filesystem.reader("hello.txt")) {
         Err(_) => { return 30; },
         Ok(r) => {
             match (r.seek(1 as i64, 0)) {

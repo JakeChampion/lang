@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/caf";
 import "std/audio/caf/file";
 import "std/audio/pcm";
@@ -110,7 +111,7 @@ function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64,
 }
 
 function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_callbacks: bool): Result[u32, string] {
-  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = source_read(reader, started, allocations, fresh, reuse_callbacks);
   let closed = reader.close();
   let value = result?;
@@ -161,9 +162,9 @@ function render(reader: Reader, writer: Writer): Result[(), string] {
 }
 
 function render_file(input: string, output: string): Result[(), string] {
-  let reader = match open_reader(input) { Ok(r) => r, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(input) { Ok(r) => r, Err(e) => { return Err(e.message()); } };
   defer reader.close();
-  let writer = match open_writer(output) { Ok(w) => w, Err(e) => { return Err(e.message()); } };
+  let writer = match filesystem.writer(output) { Ok(w) => w, Err(e) => { return Err(e.message()); } };
   let result = render(reader, writer);
   if let Err(e) = writer.close() {
     return Err(e.message());

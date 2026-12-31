@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -292,7 +293,7 @@ function read_size(): i32 {
 function slurp(path: string, w: io_buffered.BufWriter): u8[] {
   let r = stdin();
   if path != "-" && path != "" {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(f) => {
         r = f;
       },
@@ -1259,7 +1260,7 @@ pub function main(): i32 {
   }
   let output = stdout();
   if have_out {
-    match open_writer(out_name) {
+    match filesystem.writer(out_name) {
       Ok(f) => {
         output = f;
       },

@@ -1,4 +1,5 @@
 // Prepare bounded stereo PCM for the native AAC and lower-level video fixture.
+import "std/filesystem";
 import "std/audio/mp4";
 import "std/audio/pcm";
 import "std/audio/mp4/file";
@@ -35,7 +36,7 @@ pub function read(path: string): Result[pcm.Block, frame.VideoError] {
 }
 
 pub function load(path: string): Result[u8[], frame.VideoError] {
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return Err(frame.Platform);
   };
   let result = load_from(reader);
@@ -122,7 +123,7 @@ function from_reader(reader: Reader, media_us: i64): Result[Stream, frame.VideoE
 }
 
 pub function open(path: string, media_us: i64): Result[(Stream, Reader), frame.VideoError] {
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return Err(frame.Platform);
   };
   let stream = match from_reader(reader, media_us) {

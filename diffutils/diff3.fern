@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
@@ -788,7 +789,7 @@ function put_lines(o: Out, lines: i64[]): () {
 struct Source { reader: Reader, bytes: Cell[u8[]], pos: Cell[i32] }
 
 function open_source(name: string): Source {
-  let r = match open_reader(name) {
+  let r = match filesystem.reader(name) {
     Ok(r) => r,
     Err(e) => {
       gnu.error("failed to reopen " + gnu.quote(name) + " with mode 'r': " + gnu.io_error_text(e));

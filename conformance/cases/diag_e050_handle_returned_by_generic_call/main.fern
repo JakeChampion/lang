@@ -1,6 +1,7 @@
 // spec: RH-67
 // A generic function lends its argument to a result of its type parameter. A
 // use of the result after the close of the handle is refused.
+import "std/filesystem";
 function id[T](x: T): T {
   return x;
 }
@@ -10,7 +11,7 @@ function first[T](xs: T[]): T {
 }
 
 function keep(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let a = first([id(w)]);
   w.close()?;
   a.write("x")?;

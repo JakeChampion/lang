@@ -9,11 +9,11 @@ function close_shared(w: Writer): Result[(), IoError] {
 }
 
 function save(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   w.write("kept")?;
   close_shared(w)?;
   print("read back " + read_file(path)?);
-  let r: Reader = open_reader(path)?;
+  let r: Reader = filesystem.reader(path)?;
   unsafe {
     r.close_unchecked()?;
   }

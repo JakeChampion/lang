@@ -19,7 +19,7 @@ function kind(e: IoError): string {
 
 
 function save_and_remove(path: string, body: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   w.write(body)?;
   w.write_bytes([33 as u8, 10 as u8])?;
   w.close()?;

@@ -1,4 +1,3 @@
-import "./parser";
 import "./ast";
 import "./irtables";
 import "./util";
@@ -38,7 +37,7 @@ function referenced(all: irtables.LowerResult[], at: i32): bool {
 
 function ordinary_candidate(mod: ast.Module, r: irtables.LowerResult): bool {
   r.ok && !r.superseded && r.name.starts_with("ndarray__")
-    && !util.contains(r.name, ".") && !parser.named_outside(mod, r.name)
+    && !util.contains(r.name, ".") && !ast.named_outside(mod, r.name)
 }
 
 function adapter_index(mod: ast.Module, declared: i32): Option[i32] {

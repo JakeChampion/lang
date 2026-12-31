@@ -205,13 +205,13 @@ function event_text(ev: h3q.Event): string {
       return "response " + id.to_string() + " " + resp.status.to_string() + " " + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + trailer;
     },
     h3q.StreamDropped(id, code) => {
-      return "failed " + id.to_string() + " " + code.to_string();
+      return "failed " + id.to_string() + " " + code.code().to_string();
     },
     h3q.PastLimit(id) => {
       return "past limit " + id.to_string();
     },
     h3q.Ended(why) => {
-      return "ended " + why.code.to_string() + " remote " + why.remote.to_string();
+      return "ended " + why.code.code().to_string() + " remote " + why.remote.to_string();
     }
   }
 }
@@ -329,7 +329,7 @@ function test_step_output(): test.TestOutcome {
     return test.fail("client did not start");
   };
   let sending = e.client.transmit(START);
-  let with_event = h3q.Conn { ...sending, events: [h3q.StreamDropped(4i64, 7i64)] };
+  let with_event = h3q.Conn { ...sending, events: [h3q.StreamDropped(4i64, h3.RequestRejected)] };
   let step = with_event.step();
   if step.conn.events.len() != 0 || step.events.len() != 1 {
     return test.fail("step lost or repeated the pending event");
@@ -337,7 +337,7 @@ function test_step_output(): test.TestOutcome {
   let h3q.StreamDropped(id, code) = step.events[0] else {
     return test.fail("wrong event");
   };
-  if id != 4 || code != 7 {
+  if id != 4 || code != h3.RequestRejected {
     return test.fail("changed event payload");
   }
   if step.output.len() == 0 || step.ecn != sending.ecn_codepoint() || step.conn.datagrams().len() != 0 {

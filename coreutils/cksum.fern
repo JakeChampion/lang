@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/hash/cksum";
@@ -215,7 +216,7 @@ function plain_path(path: string, sel: i32): Result[Plain, IoError] {
   if path == "-" {
     return plain_reader(stdin(), sel, false);
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return plain_reader(r, sel, true);
     },

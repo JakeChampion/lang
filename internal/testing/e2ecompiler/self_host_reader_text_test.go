@@ -118,11 +118,12 @@ func TestSelfHostArm64DarwinReaderText(t *testing.T) {
 }
 
 func TestSelfHostPerModuleReaderText(t *testing.T) {
-	checkSelfHostPerModuleByteSink(t, `pub function save(): i32 {
+	checkSelfHostPerModuleByteSink(t, `import "std/filesystem";
+pub function save(): i32 {
   match (write_file_bytes("text.bin", [195 as u8, 169 as u8, 255 as u8])) {
     Err(_) => { return 1; }, Ok(_) => {}
   }
-  match (open_reader("text.bin")) {
+  match (filesystem.reader("text.bin")) {
     Err(_) => { return 2; },
     Ok(r) => {
       match (r.read_chunk(2)) { Ok(s) => { if (s != "é") { return 3; } }, Err(_) => { return 4; } }

@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-const fdSaferStdoutSrc = `function main(): i32 {
-    match (open_writer("alias.out")) {
+const fdSaferStdoutSrc = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("alias.out")) {
         Ok(w) => {
             let refused: bool = false;
             match (stdout().write("TO-STDOUT\n")) {
@@ -28,10 +29,11 @@ const fdSaferStdoutSrc = `function main(): i32 {
 }
 `
 
-const fdSaferStdinSrc = `import "std/io";
+const fdSaferStdinSrc = `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-    match (open_reader("data.txt")) {
+    match (filesystem.reader("data.txt")) {
         Ok(r) => {
             match (io.read_line(stdin())) {
                 Ok(Some(line)) => { return 2; },

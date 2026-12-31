@@ -590,3 +590,28 @@ func TestSelfHostCheckIntegerLiteralBesideFloatOperandAgreesWithGo(t *testing.T)
 		"let a = Some(box(2.5)); let t = Some(P { v: 2 }) == a;",
 	})
 }
+
+// Two composite literals compare at the wider type. A literal beside a typed
+// value takes the type of that value.
+func TestSelfHostCheckTwoCompositeLiteralsCompareAgreesWithGo(t *testing.T) {
+	before := "import \"core/cmp\";\n@derive(cmp.Eq)\nstruct P[T] { v: T }\nfunction main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let t = Some(2) == Some(5000000000);",
+		"let t = Some(5000000000) == Some(2);",
+		"let t = (Some(2), 1) == (Some(5000000000), 1);",
+		"let t = (Some(5000000000), 1) == (Some(2), 1);",
+		"let t = (2, 1) == (5000000000, 1);",
+		"let t = [Some(2)] == [Some(5000000000)];",
+		"let t = P { v: Some(2) } == P { v: Some(5000000000) };",
+		"let o: Option[i32] = Some(1); let t = o == Some(5000000000);",
+		"let o: Option[i32] = Some(1); let t = Some(5000000000) == o;",
+		"let o: Option[i64] = Some(1); let t = Some(5000000000) == o;",
+		"let t = (Some(2), Some(5000000000)) == (Some(5000000000), Some(2));",
+		"let t = (2, 5000000000) == (5000000000, 2);",
+		"let t = Some((2, 1)) != Some((5000000000, 1));",
+		"let t = Some(300) == Some(5);",
+		"let t = Some(5000000000) == Some(6000000000);",
+		"let w: i32 = 1; let t = (w, 1) == (5000000000, 1);",
+		"let w: i32 = 1; let t = (5000000000, 1) == (w, 1);",
+	})
+}

@@ -3,14 +3,15 @@
 // the result can hold a handle of their kind. The map that `insert` returns
 // holds the Writer, so a write through it after the close is refused.
 // Natively, that write reached the next file that took the closed descriptor.
+import "std/filesystem";
 import "core/map";
 
 function write_late(path: string, next: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let empty: Map[i32, Writer] = map_new(4);
   let m = empty.insert(1, w);
   w.close()?;
-  let r: Writer = open_writer(next)?;
+  let r: Writer = filesystem.writer(next)?;
   m.get_or(1, stderr()).write("late")?;
   r.close()?;
   return Ok(());

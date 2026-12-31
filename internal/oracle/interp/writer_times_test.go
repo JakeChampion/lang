@@ -15,7 +15,7 @@ func TestWriterSetTimesOracle(t *testing.T) {
 	file, moved := filepath.Join(dir, "file"), filepath.Join(dir, "moved")
 	source := fmt.Sprintf(`import "std/filesystem";
     function main(): i32 {
-      match (open_writer(%q)) {
+      match (filesystem.writer(%q)) {
         Err(_) => { return 1; },
         Ok(w) => {
           match (w.write("kept")) { Err(_) => { return 2; }, Ok(_) => {} }

@@ -26,12 +26,12 @@ function size(own m: Map[i32, Writer]): i32 {
 
 function fresh_element(dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  ws = ws.append(open_writer(dir + "/a.txt")?);
+  ws = ws.append(filesystem.writer(dir + "/a.txt")?);
   return Ok(close_all(ws));
 }
 
 function local_at_last_use(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/b.txt")?;
+  let w = filesystem.writer(dir + "/b.txt")?;
   let none: Writer[] = [];
   let ws = none.append(w);
   return Ok(close_all(ws));
@@ -41,7 +41,7 @@ function local_of_each_turn(dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
   let i = 0;
   while (i < 2) {
-    let w = open_writer(dir + "/c" + i.to_string() + ".txt")?;
+    let w = filesystem.writer(dir + "/c" + i.to_string() + ".txt")?;
     ws = ws.append(w);
     i += 1;
   }
@@ -49,8 +49,8 @@ function local_of_each_turn(dir: string): Result[i32, IoError] {
 }
 
 function chained(dir: string, own ws: Writer[]): Result[i32, IoError] {
-  let w = open_writer(dir + "/d.txt")?;
-  let out = ws.append(w).append(open_writer(dir + "/e.txt")?);
+  let w = filesystem.writer(dir + "/d.txt")?;
+  let out = ws.append(w).append(filesystem.writer(dir + "/e.txt")?);
   return Ok(close_all(out));
 }
 
@@ -70,7 +70,7 @@ function taken_array(own source: Writer[]): i32 {
 
 function in_map(dir: string): Result[i32, IoError] {
   let m: Map[i32, Writer] = map_new(2);
-  m = m.insert(1, open_writer(dir + "/f.txt")?);
+  m = m.insert(1, filesystem.writer(dir + "/f.txt")?);
   m = m.remove(2);
   return Ok(size(m));
 }
@@ -98,12 +98,12 @@ function report(label: string, r: Result[i32, IoError]): () {
 }
 
 function pair(dir: string): Result[i32, IoError] {
-  let ws: Writer[] = [open_writer(dir + "/g.txt")?];
-  return Ok(own_parts(ws, open_writer(dir + "/h.txt")?));
+  let ws: Writer[] = [filesystem.writer(dir + "/g.txt")?];
+  return Ok(own_parts(ws, filesystem.writer(dir + "/h.txt")?));
 }
 
 function taken(dir: string): Result[i32, IoError] {
-  return Ok(taken_array([open_writer(dir + "/i.txt")?, open_writer(dir + "/j.txt")?]));
+  return Ok(taken_array([filesystem.writer(dir + "/i.txt")?, filesystem.writer(dir + "/j.txt")?]));
 }
 
 function main(): i32 {

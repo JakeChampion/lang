@@ -38,8 +38,8 @@ function say(op: string, e: IoError): () {
     }
 }
 function main(): i32 {
-    match (open_reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { say("open_reader", e); } }
-    match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { say("open_writer", e); } }
+    match (filesystem.reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { say("open_reader", e); } }
+    match (filesystem.writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { say("open_writer", e); } }
     match (read_file("f")) { Ok(_) => { print("read_file ok"); }, Err(e) => { say("read_file", e); } }
     match (write_file("f", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { say("write_file", e); } }
     match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { say("stat", e); } }

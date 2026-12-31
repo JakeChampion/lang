@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/poll";
 import "std/test";
 import "std/clock";
@@ -178,7 +179,7 @@ function test_open_and_start(): test.TestOutcome {
 
 // A program that does not start is an error, and leaves no descriptor open.
 function test_errors_and_descriptors(): test.TestOutcome {
-  let Ok(probe) = open_reader("/dev/null") else {
+  let Ok(probe) = filesystem.reader("/dev/null") else {
     return test.fail("first probe");
   };
   let available = probe.fd;
@@ -202,7 +203,7 @@ function test_errors_and_descriptors(): test.TestOutcome {
     Err(_) => "other",
   };
   let exited = ran("sh", ["-c", "exit 3"]);
-  let Ok(next) = open_reader("/dev/null") else {
+  let Ok(next) = filesystem.reader("/dev/null") else {
     return test.fail("last probe");
   };
   defer next.close();

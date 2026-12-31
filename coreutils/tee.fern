@@ -124,7 +124,7 @@ function open_out(name: string, append: bool): Result[Writer, IoError] {
   if append {
     return filesystem.appender(name);
   }
-  open_writer(name)
+  filesystem.writer(name)
 }
 
 function open_outs(files: string[], append: bool, mode: i32): Copy {

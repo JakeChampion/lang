@@ -17,7 +17,7 @@ import "std/process";
 
 function main(): i32 {
     let _ = stdin().close();
-    let Ok(r) = open_reader("/dev/null") else { return 10; };
+    let Ok(r) = filesystem.reader("/dev/null") else { return 10; };
     if (r.fd < 3) {
         return 11;
     }

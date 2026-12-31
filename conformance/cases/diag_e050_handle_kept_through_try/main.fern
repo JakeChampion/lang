@@ -1,12 +1,13 @@
 // spec: RH-58
 // The payload that `?` gives keeps each loan of its Result. A use of the
 // payload after the close of the handle is refused.
+import "std/filesystem";
 function wrap(w: Writer): Result[Writer, IoError] {
   return Ok(w);
 }
 
 function keep(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let a = wrap(w)?;
   w.close()?;
   a.write("x")?;

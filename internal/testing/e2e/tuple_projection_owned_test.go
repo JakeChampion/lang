@@ -6,7 +6,8 @@ import "testing"
 // must take its element and release the other element. The tuple holds a
 // string beside a struct with a counted string, an array and, for odd i, an
 // open Reader.
-const tupleProjectionOwnedSrc = `import "std/i32";
+const tupleProjectionOwnedSrc = `import "std/filesystem";
+import "std/i32";
 
 struct R { a: string[], s: string, n: i32, t: Option[Reader] }
 struct W { r: R, k: i32 }
@@ -15,7 +16,7 @@ struct W { r: R, k: i32 }
   if (i % 2 == 0) {
     return None;
   }
-  match (open_reader("/dev/null")) {
+  match (filesystem.reader("/dev/null")) {
     Ok(r) => { return Some(r); },
     Err(_) => { return None; },
   }

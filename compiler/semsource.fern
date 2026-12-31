@@ -4,6 +4,7 @@ import "./ir";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./derive";
 import "./closurenames";
 import "./typeinfer";
 import "./dyntraits";
@@ -1883,10 +1884,15 @@ function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typein
     }
   }
   let left_want = want;
-  if comparison_verb(b.op) != "" && types.operands.len() == 2 && (takes_compared_type(b.left, types, s) || checker.literal_takes_right(b, s.scope)) {
-    let r = settled_in(types.operands[1].whole, s);
-    if !checker.holds_open_part(r) {
-      left_want = r;
+  if comparison_verb(b.op) != "" && types.operands.len() == 2 {
+    let both = checker.compared_literal_type(b, types.operands[0].whole, types.operands[1].whole, s.scope);
+    if !checker.is_unknown(both) {
+      left_want = settled_in(both, s);
+    } else if takes_compared_type(b.left, types, s) || checker.literal_takes_right(b, s.scope) {
+      let r = settled_in(types.operands[1].whole, s);
+      if !checker.holds_open_part(r) {
+        left_want = r;
+      }
     }
   }
   let produced = address_widen(operand(b.left, s, left_want, types.operands[0]), left_want);
@@ -8311,7 +8317,7 @@ function with_finalizers(all: Produced[], rows: ssasem.Finalizer[]): Produced[] 
 function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
-    if parser.drop_provider(fd) && !generic_decl(fd) {
+    if derive.drop_provider(fd) && !generic_decl(fd) {
       out = out.append(ssasem.Finalizer { receiver: fd.receiver_type, symbol: ast.decl_key(fd), writes: true });
     }
   }
@@ -11286,7 +11292,7 @@ function caller_ranges(all: Produced[], names: string[], mod: ast.Module): Produ
     funcs = funcs.append(p.func);
     direct = direct.append(p.ok && outside_unnamed(p, names[i], i, mod));
     bodies = bodies.append(p.ok && !p.template && !p.bodyless);
-    host = host.append(i < mod.funcs.len() && (parser.decl_named_outside(mod, mod.funcs[i]) || mod.funcs[i].import_iface != ""));
+    host = host.append(i < mod.funcs.len() && (ast.decl_named_outside(mod, mod.funcs[i]) || mod.funcs[i].import_iface != ""));
   }
   let known = ssabounds.known_facts(funcs, util.name_index(names), bodies, host);
   let facts = ssabounds.caller_facts(funcs, direct, known);
@@ -11636,7 +11642,7 @@ function outside_names(all: Produced[], mod: ast.Module): string[] {
 }
 
 function entry_decl(fd: ast.FuncDecl, mod: ast.Module): bool {
-  parser.decl_named_outside(mod, fd) || fd.import_iface != ""
+  ast.decl_named_outside(mod, fd) || fd.import_iface != ""
 }
 
 // A Drop finalizer: the release glue calls it, and no body names it.
@@ -11710,7 +11716,7 @@ function inlinable_decl(fd: ast.FuncDecl): bool {
 }
 
 function outside_unnamed(p: Produced, name: string, i: i32, mod: ast.Module): bool {
-  if p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !parser.reached_directly(mod, name) || util.contains(name, ".") {
+  if p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !ast.reached_directly(mod, name) || util.contains(name, ".") {
     return false;
   }
   i >= mod.funcs.len() || decl_unnamed(mod.funcs[i], mod)
@@ -11733,11 +11739,11 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: ast.Module, la
     return false;
   }
   let fd = mod.funcs[i];
-  fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, drops)
+  fd.receiver_type.len() > 0 && fd.import_iface == "" && !ast.decl_named_outside(mod, fd) && !rooted_method(fd, drops)
 }
 
 function decl_unnamed(fd: ast.FuncDecl, mod: ast.Module): bool {
-  fd.receiver_type.len() == 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd)
+  fd.receiver_type.len() == 0 && fd.import_iface == "" && !ast.decl_named_outside(mod, fd)
 }
 
 // roots[i] is the entry that all[i] is a clone of, or i.

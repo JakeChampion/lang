@@ -5,10 +5,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const selfHostFdSaferSrc = `function main(): i32 {
-    match (open_writer("alias.out")) {
+const selfHostFdSaferSrc = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("alias.out")) {
         Ok(w) => {
             let refused: bool = false;
             match (stdout().write("TO-STDOUT\n")) {
@@ -41,7 +44,7 @@ func TestSelfHostOpenedHandleNeverLandsOnStdoutX86_64(t *testing.T) {
 	if err := os.WriteFile(src, []byte(selfHostFdSaferSrc), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}
-	cmd := exec.Command(fernBin, "-target", "x86-64-linux", "-emit", "asm", src)
+	cmd := exec.Command(fernBin, "-target", "x86-64-linux", "-emit", "asm", src, e2eharness.SelfHostStdlibRoot(t))
 	asm, err := cmd.Output()
 	if err != nil {
 		var stderr []byte

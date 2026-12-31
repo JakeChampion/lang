@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -273,7 +274,7 @@ function short_format(options: Mode, names: string[]): string {
 }
 
 function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: string): io_buffered.BufWriter {
-  match open_reader(gnu.join_path(dir, name)) {
+  match filesystem.reader(gnu.join_path(dir, name)) {
     Ok(r) => {
       let out = gnu.put(o, label);
       while true {

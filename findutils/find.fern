@@ -1584,7 +1584,7 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   if f == "/dev/stderr" {
     w = Out { sink: Direct(stderr()), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
   } else if f != "/dev/stdout" {
-    match open_writer(f) {
+    match filesystem.writer(f) {
       Ok(fw) => {
         w = Out { sink: Direct(fw), h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
       },
@@ -5355,7 +5355,7 @@ function walk_files0(p: Prog, own r: Run, name: string): Run {
   if name == "-" {
     return walk_files0_reader(p, r, stdin(), "(standard input)");
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(rd) => {
       r = walk_files0_reader(p, r, rd, name);
       let _ = rd.close();

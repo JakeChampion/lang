@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -1080,7 +1081,7 @@ function run(files: string[], st: Settings): i32 {
       used_stdin = true;
     }
     if !is_stdin {
-      match open_reader(name) {
+      match filesystem.reader(name) {
         Ok(f) => {
           r = f;
         },
