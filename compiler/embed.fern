@@ -38,7 +38,7 @@ pub function load(dir: string): Result[Assets, string] {
       sdir = dir + "/" + rel;
     }
     let entries: string[] = [];
-    match read_dir(sdir) {
+    match filesystem.entries(sdir) {
       Ok(ns) => {
         entries = ns;
       },

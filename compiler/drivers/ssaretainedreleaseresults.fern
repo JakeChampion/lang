@@ -2,6 +2,7 @@ import "../ssa";
 import "../ssaprepare";
 import "../ssacreditbound" as bound;
 import "../typeinfo";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -13,14 +14,14 @@ function changed(row: ssaprepare.Emitted, f: ssa.SFunc): ssaprepare.Emitted {
   ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } }
 }
 
-function check(rows: ssaprepare.Emitted[], arch: string, error: string): () {
+function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, error: string): () {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
   let raw = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", arch, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Parent", args: [] }));
   require(p.error == error && raw.error == error, 226);
   require(p.rows.len() == (if error == "" { 2 } else { 0 }) && raw.rows.len() == p.rows.len(), 227);
 }
 
-function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): () {
+function results(pair: ssaprepare.Emitted[], row_index: i32, arch: platforms.Isa): () {
   let row = pair[row_index];
   let f = row.body.formed.f;
   let hits = 0;
@@ -28,7 +29,7 @@ function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): () {
   for b in f.blocks {
     let oi = 0;
     for op in b.insts {
-      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" {
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_rc_dec" {
         require(b.term.kind_tag == ssa.RetTerm, 228);
         let fresh = ssa.SInst { ...op, result: f.nvals };
         let block = ssa.SBlock { ...b, insts: b.insts.with(oi, fresh) };
@@ -38,7 +39,7 @@ function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): () {
         let bad = ssa.SFunc { ...renamed, blocks: renamed.blocks.with(bi, returned) };
         let error = if row.label_name == "__sem_drop_Parent" { "drop return mismatch" } else { "release return mismatch" };
         check(pair.with(row_index, changed(row, bad)), arch, row.label_name + ": " + error);
-        if oi + 1 < b.insts.len() && b.insts[oi + 1].kind_tag == ssa.LD_AT {
+        if oi + 1 < b.insts.len() && b.insts[oi + 1].kind_tag == ssa.LdAtIns {
           let load = ssa.SInst { ...b.insts[oi + 1], args: [fresh.result] };
           let used = ssa.SBlock { ...block, insts: block.insts.with(oi + 1, load) };
           bad = ssa.SFunc { ...renamed, blocks: renamed.blocks.with(bi, used) };
@@ -54,7 +55,7 @@ function results(pair: ssaprepare.Emitted[], row_index: i32, arch: string): () {
   require(hits == (if row.label_name == "__sem_drop_Parent" { 3 } else { 1 }), 229);
 }
 
-pub function run(pair: ssaprepare.Emitted[], arch: string): () {
+pub function run(pair: ssaprepare.Emitted[], arch: platforms.Isa): () {
   require(pair.len() == 2, 230);
   results(pair, 0, arch);
   results(pair, 1, arch);

@@ -39,7 +39,7 @@ function round(i: i32): i32 {
         },
         Err(_) => { return 6; }
     }
-    let n: i32 = match (read_dir(".")) { Ok(es) => es.len(), Err(_) => 0 - 1 };
+    let n: i32 = match (filesystem.entries(".")) { Ok(es) => es.len(), Err(_) => 0 - 1 };
     if (n < 2) { return 7; }
     let isf: bool = match (filesystem.metadata("f.txt")) { Ok(st) => st.is_file, Err(_) => false };
     if (!isf) { return 8; }

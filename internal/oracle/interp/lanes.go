@@ -629,6 +629,9 @@ func intLaneVerbs(like Lanes) []string {
 		verbs = append(verbs, "min", "max")
 	}
 	verbs = append(verbs, "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr")
+	if like.Width > 8 {
+		verbs = append(verbs, "load_elems", "with_elems")
+	}
 	if like.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if !like.Signed {
@@ -851,6 +854,28 @@ func (i *Interp) registerIntegerLanes(like Lanes) {
 			e[k] = Number(uint8(ls[0].Bits[k/size] >> (8 * (k % size))))
 		}
 		return i.writeElems(a, at, e[:]...)
+	}
+	builtins["load_elems"] = func(args []Value) (Value, error) {
+		a, at, err := laneWindow(p+"load_elems", args[0], args[1], count)
+		if err != nil {
+			return nil, err
+		}
+		return intLanesOf(p+"load_elems", like, a.Elems()[at:at+count])
+	}
+	builtins["with_elems"] = func(args []Value) (Value, error) {
+		a, at, err := laneWindow(p+"with_elems", args[0], args[1], count)
+		if err != nil {
+			return nil, err
+		}
+		ls, err := intLaneArgs(p+"with_elems", like, args[2:], 1)
+		if err != nil {
+			return nil, err
+		}
+		e := make([]Value, count)
+		for k := range e {
+			e[k] = Number(ls[0].number(k))
+		}
+		return i.writeElems(a, at, e...)
 	}
 	builtins["load_ptr"] = func(args []Value) (Value, error) {
 		if len(args) != 1 {

@@ -1,13 +1,28 @@
 // Register and memory facts for allocation, capacity, and release proofs.
+import "./ssaholding" as holding;
 import "./ssacondition" as condition;
 import "./ssaaffinevalue" as affine;
 import "./ssaaffinehalf" as half;
+import "core/cmp";
+
+// Which strings a proof of the separate release covers.
+@derive(cmp.Eq)
+pub enum StringFamily {
+  // The routine is not the separate release of a string.
+  NoFamily,
+  BelowHeap,
+  AboveHeap,
+  EmptyBuffer,
+  NegativeLength,
+  // The buffer is in the heap, and the routine frees it.
+  OwnedBuffer,
+}
 
 pub struct Word { low: half.Half, high: half.Half, full: affine.Value }
 
-pub struct State { regs: Word[], cells: half.Half[], flags: condition.Flags, ok: bool, zeros: i32, links: i32, slots: i32, call_return: i32, grown: bool, family: i32, buffer_links: i32, buffer_slots: i32, oversized: bool, block_writes: i32, slot_writes: i32, writes: i32[], zero: i32, carry: i32, sign: i32, overflow: i32, bounded: bool, choice: i32, mappings: i32, advised: bool, calls: i32, successor: i32 }
+pub struct State { regs: Word[], cells: half.Half[], flags: condition.Flags, ok: bool, zeros: i32, links: i32, slots: i32, call_return: i32, grown: bool, family: StringFamily, buffer_links: i32, buffer_slots: i32, oversized: bool, block_writes: i32, slot_writes: i32, writes: i32[], zero: i32, carry: i32, sign: i32, overflow: i32, bounded: bool, choice: i32, mappings: i32, advised: bool, calls: i32, successor: i32 }
 
-pub function initial(regs: Word[], cells: half.Half[], grown: bool, family: i32): State {
+pub function initial(regs: Word[], cells: half.Half[], grown: bool, family: StringFamily): State {
   State { regs: regs, cells: cells, flags: condition.unknown_flags(), ok: true, zeros: 0, links: 0, slots: 0, call_return: -1, grown: grown, family: family, buffer_links: 0, buffer_slots: 0, oversized: false, block_writes: 0, slot_writes: 0, writes: [], zero: -1, carry: -1, sign: -1, overflow: -1, bounded: false, choice: 0, mappings: 0, advised: false, calls: 0, successor: -1 }
 }
 
@@ -15,12 +30,12 @@ pub function from_halves(low: half.Half, high: half.Half): Word {
   Word { low: low, high: high, full: affine.unknown() }
 }
 
-pub function identity(kind: i32, id: i32): Word {
+pub function identity(kind: holding.Holding, id: i32): Word {
   from_halves(half.token(kind, id, 0), half.token(kind, id, 1))
 }
 
 pub function numeric_half(v: affine.Value): half.Half {
-  half.Half { kind: 1, identity: 0, part: 0, number: v }
+  half.Half { kind: holding.NumberWord, identity: 0, part: 0, number: v }
 }
 
 pub function same_word(a: Word, b: Word): bool {
@@ -28,10 +43,10 @@ pub function same_word(a: Word, b: Word): bool {
 }
 
 pub function write(s: State, reg: i32, w: Word): State {
-  State { ...s, regs: s.regs.with(reg, w), ok: s.ok && w.low.kind != 0 && w.high.kind != 0 }
+  State { ...s, regs: s.regs.with(reg, w), ok: s.ok && w.low.kind != holding.UnknownWord && w.high.kind != holding.UnknownWord }
 }
 
-pub function pointer(w: Word, kind: i32): bool {
+pub function pointer(w: Word, kind: holding.Holding): bool {
   w.low.kind == kind && same_word(w, identity(kind, w.low.identity as i32))
 }
 
@@ -41,7 +56,7 @@ pub function extent(at: i64, low: i32, high: i32, width: i32): bool {
 
 pub function read(s: State, at: i32, width: i32, zero: half.Half): Word {
   if at < 0 {
-    return identity(0, 0);
+    return identity(holding.UnknownWord, 0);
   }
   from_halves(s.cells[at], if width == 64 { s.cells[at + 1] } else { zero })
 }

@@ -74,3 +74,20 @@ function main(): i32 { `
 		}
 	}
 }
+
+func TestCallJoinsTheOpenPartsOfItsStructArguments(t *testing.T) {
+	const head = `struct Box[T] { v: T }
+function two[T](x: T, y: T): T { return y; }
+function main(): i32 { `
+	for _, c := range []struct{ stmt, code string }{
+		{`let t = two(Box { v: None }, Box { v: Some("a") }); let n: Option[string] = t.v;`, ""},
+		{`let b = Box { v: Some("a") }; let t = two(Box { v: None }, b); let n: Option[string] = t.v;`, ""},
+		{`let t = two(Box { v: None }, Box { v: "a" });`, "E043"},
+		{`let t = two(Box { v: Some(true) }, Box { v: Some("a") });`, "E043"},
+	} {
+		err := checkSource(t, head+c.stmt+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.stmt, got, c.code, err)
+		}
+	}
+}

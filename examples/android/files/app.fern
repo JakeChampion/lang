@@ -239,7 +239,7 @@ function root(label: string, path: string): files.Root {
 // The storage of the phone, then each card or drive below /storage.
 function roots(): files.Root[] {
   let out = [root("Phone storage", MAIN)];
-  for name in read_dir("/storage").unwrap_or([]) {
+  for name in filesystem.entries("/storage").unwrap_or([]) {
     if name != "emulated" && name != "self" {
       out = out.append(root("Card " + name, "/storage/" + name));
     }

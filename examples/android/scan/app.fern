@@ -51,10 +51,10 @@ function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
 
 // The thermal level of the phone. It logs each level that is not the same
 // as the last one.
-function heat(last: Cell[i32], ctx: usize): i32 {
+function heat(last: Cell[Option[thermal.Level]], ctx: usize): thermal.Level {
   let level = thermal.status(ctx);
-  if level != last.get() {
-    last.set(level);
+  if last.get() != Some(level) {
+    last.set(Some(level));
     log.info("scan: heat " + thermal.name(level));
   }
   level
@@ -77,7 +77,7 @@ function controlled(c: camera.Camera, k: scanner.Control): bool {
 function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
   let seen = cell_new(false);
-  let hot = cell_new(-1);
+  let hot: Cell[Option[thermal.Level]] = cell_new(None);
   let d = scanner.Device {
     now: (): i64 => clock.monotonic_nanos(),
     allowed: (): bool => camera.allowed(ctx),
@@ -91,7 +91,7 @@ function app_main(ctx: usize): usize {
     today: (): i64 => clock.unix_millis() / 1000i64,
     save: (name: string, bytes: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, PDF, scanner.FOLDER, bytes),
     share: (name: string, bytes: u8[]): bool => media.share(ctx, name, PDF, scanner.FOLDER, bytes),
-    heat: (): i32 => heat(hot, ctx),
+    heat: (): thermal.Level => heat(hot, ctx),
     awake: (on: bool): () => android.keep_screen_on(ctx, on),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));

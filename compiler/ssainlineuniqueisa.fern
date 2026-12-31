@@ -1,7 +1,40 @@
 import "./util";
+import "core/cmp";
 import "std/string";
 
-pub struct Op { kind: i32, a: string, b: string, target: string }
+// One step of an inline uniqueness test.
+@derive(cmp.Eq)
+pub enum Step {
+  UnreadStep,
+  Copy64Step,
+  Copy32Step,
+  ZeroStep,
+  // Clears the view bit of a pointer.
+  ClearTagStep,
+  LoadCountStep,
+  // Compares the reference count with 1.
+  CompareCountStep,
+  // Tests the low bit of a pointer.
+  TestTagStep,
+  // Compares a pointer with 65536, the lowest heap address.
+  CompareFloorStep,
+  NotEqualStep,
+  EqualStep,
+  BelowStep,
+  // Branches when the low bit of a pointer is set.
+  TaggedStep,
+  JumpStep,
+  LabelStep,
+}
+
+pub function branches(kind: Step): bool {
+  if let NotEqualStep | EqualStep | BelowStep | TaggedStep | JumpStep = kind {
+    return true;
+  }
+  false
+}
+
+pub struct Op { kind: Step, a: string, b: string, target: string }
 
 pub function registers(arm: bool, width: i32): string[] {
   if arm {
@@ -57,7 +90,7 @@ function operands(text: string): string[] {
   out.append(slice_unchecked(text, start, text.len()).to_owned().trim())
 }
 
-function op(kind: i32, a: string, b: string): Op {
+function op(kind: Step, a: string, b: string): Op {
   Op { kind: kind, a: a, b: b, target: "" }
 }
 
@@ -67,43 +100,43 @@ function arm_source(b: string): bool {
 
 function arm_move(name: string, a: string, b: string): Op {
   if name == "mov" && reg(a, true, 64) >= 0 && arm_source(b) {
-    return op(1, b, a);
+    return op(Copy64Step, b, a);
   }
   if name == "ldr" && reg(a, true, 64) >= 0 && frame_slot(b, true) {
-    return op(1, b, a);
+    return op(Copy64Step, b, a);
   }
   if name == "str" && reg(a, true, 64) >= 0 && frame_slot(b, true) {
-    return op(1, a, b);
+    return op(Copy64Step, a, b);
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function arm_flags(name: string, a: string, b: string): Op {
   if name == "ldur" && reg(a, true, 32) >= 0 && header_address(b, true) {
-    return op(5, b, a);
+    return op(LoadCountStep, b, a);
   }
   if name == "cmp" && b == "#1" && reg(a, true, 32) >= 0 {
-    return op(6, a, "");
+    return op(CompareCountStep, a, "");
   }
   if name == "tst" && b == "#1" && reg(a, true, 64) >= 0 {
-    return op(7, a, "");
+    return op(TestTagStep, a, "");
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function arm_branch(name: string, args: string[]): Op {
   if name == "tbnz" && args[1] == "#0" && reg(args[0], true, 64) >= 0 {
-    return Op { kind: 23, a: args[0], b: "", target: args[2] };
+    return Op { kind: TaggedStep, a: args[0], b: "", target: args[2] };
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function arm_three(name: string, args: string[]): Op {
   if name == "and" && args[2] == "#0xfffffffffffffffd" && reg(args[0], true, 64) >= 0 && reg(args[1], true, 64) >= 0 {
-    return op(4, args[1], args[0]);
+    return op(ClearTagStep, args[1], args[0]);
   }
   if name == "cmp" && args[1] == "#16" && args[2] == "lsl #12" && reg(args[0], true, 64) >= 0 {
-    return op(8, args[0], "");
+    return op(CompareFloorStep, args[0], "");
   }
   arm_branch(name, args)
 }
@@ -111,54 +144,54 @@ function arm_three(name: string, args: string[]): Op {
 function arm_op(name: string, args: string[]): Op {
   if args.len() == 2 {
     let move = arm_move(name, args[0], args[1]);
-    return if move.kind > 0 { move } else { arm_flags(name, args[0], args[1]) };
+    return if move.kind != UnreadStep { move } else { arm_flags(name, args[0], args[1]) };
   }
-  if args.len() == 3 { arm_three(name, args) } else { op(0, "", "") }
+  if args.len() == 3 { arm_three(name, args) } else { op(UnreadStep, "", "") }
 }
 
 function x86_move(name: string, a: string, b: string): Op {
   if name == "movq" && (reg(a, false, 64) >= 0 || reg(b, false, 64) >= 0) && source(a, 64) && (reg(b, false, 64) >= 0 || frame_slot(b, false)) {
-    return op(1, a, b);
+    return op(Copy64Step, a, b);
   }
   if name == "movl" && reg(b, false, 32) >= 0 && source(a, 32) {
-    return op(2, a, b);
+    return op(Copy32Step, a, b);
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function x86_bits(name: string, a: string, b: string): Op {
   if name == "xorl" && a == b && reg(a, false, 32) >= 0 {
-    return op(3, a, b);
+    return op(ZeroStep, a, b);
   }
   if name == "andq" && a == "$-3" && reg(b, false, 64) >= 0 {
-    return op(4, b, b);
+    return op(ClearTagStep, b, b);
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function x86_flags(name: string, a: string, b: string): Op {
   if name == "cmpl" && a == "$1" && header_address(b, false) {
-    return op(6, b, "");
+    return op(CompareCountStep, b, "");
   }
   if name == "testb" && a == "$1" && reg(b, false, 8) >= 0 {
-    return op(7, b, "");
+    return op(TestTagStep, b, "");
   }
   if name == "cmpq" && (a == "$0x10000" || a == "$65536") && reg(b, false, 64) >= 0 {
-    return op(8, b, "");
+    return op(CompareFloorStep, b, "");
   }
-  op(0, "", "")
+  op(UnreadStep, "", "")
 }
 
 function x86_op(name: string, args: string[]): Op {
   if args.len() != 2 {
-    return op(0, "", "");
+    return op(UnreadStep, "", "");
   }
   let move = x86_move(name, args[0], args[1]);
-  if move.kind > 0 {
+  if move.kind != UnreadStep {
     return move;
   }
   let bits = x86_bits(name, args[0], args[1]);
-  if bits.kind > 0 { bits } else { x86_flags(name, args[0], args[1]) }
+  if bits.kind != UnreadStep { bits } else { x86_flags(name, args[0], args[1]) }
 }
 
 function source(name: string, width: i32): bool {
@@ -174,24 +207,24 @@ function header_address(address: string, arm: bool): bool {
   false
 }
 
-function equal_branch(name: string, arm: bool): i32 {
-  let kind = 0;
+function equal_branch(name: string, arm: bool): Step {
+  let kind = UnreadStep;
   if name == (if arm { "b.ne" } else { "jne" }) || !arm && name == "jnz" {
-    kind = 20;
+    kind = NotEqualStep;
   }
   if name == (if arm { "b.eq" } else { "je" }) || !arm && name == "jz" {
-    kind = 21;
+    kind = EqualStep;
   }
   kind
 }
 
-function branch_kind(name: string, arm: bool): i32 {
+function branch_kind(name: string, arm: bool): Step {
   let kind = equal_branch(name, arm);
   if name == (if arm { "b.lo" } else { "jb" }) {
-    kind = 22;
+    kind = BelowStep;
   }
   if name == (if arm { "b" } else { "jmp" }) {
-    kind = 24;
+    kind = JumpStep;
   }
   kind
 }
@@ -201,13 +234,13 @@ pub function decode(line: string, arm: bool): Op {
   if let Some(sp) = line.index_of(" ") {
     at = sp;
   } else {
-    return op(0, "", "");
+    return op(UnreadStep, "", "");
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned());
   if args.len() == 1 {
     let kind = branch_kind(name, arm);
-    if kind > 0 {
+    if kind != UnreadStep {
       return Op { kind: kind, a: "", b: "", target: args[0] };
     }
   }

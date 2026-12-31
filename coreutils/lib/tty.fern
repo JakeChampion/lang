@@ -42,7 +42,7 @@ function walk_dev(want: i64): Option[string] {
   let ds = dirs();
   let d = 0;
   while d < ds.len() {
-    match read_dir(ds[d]) {
+    match filesystem.entries(ds[d]) {
       Ok(names) => {
         let i = 0;
         while i < names.len() {

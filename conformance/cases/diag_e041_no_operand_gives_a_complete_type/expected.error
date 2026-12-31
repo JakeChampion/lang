@@ -1,0 +1,1 @@
+main.fern:7:14: error[E041]: cannot compare One with One: neither side of "==" gives a complete type

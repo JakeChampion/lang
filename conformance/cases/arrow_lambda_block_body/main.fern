@@ -107,8 +107,9 @@ function main(): i32 {
 
 
     let bound = (): i32 => {
-        use n <- give(41);
-        return n + 1;
+        give(41, (n: i32) => {
+          return n + 1;
+        })
     };
     if (bound() != 42) {
         return 23;

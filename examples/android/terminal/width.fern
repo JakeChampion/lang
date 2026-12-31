@@ -84,8 +84,8 @@ pub function table(): Table {
     blocks = blocks.append(1);
   }
   let t = Table { blocks: blocks, each: [] };
-  t = t.painted(unicode.east_asian_width_ranges(unicode.EA_WIDE), 2);
-  t = t.painted(unicode.east_asian_width_ranges(unicode.EA_FULLWIDTH), 2).painted(property("Emoji_Presentation"), 2);
+  t = t.painted(unicode.east_asian_width_ranges(unicode.Wide), 2);
+  t = t.painted(unicode.east_asian_width_ranges(unicode.Fullwidth), 2).painted(property("Emoji_Presentation"), 2);
   t.painted(property("gcb=Extend"), 0).painted(property("gcb=ZWJ"), 0).painted(OTHER_ZERO, 0)
 }
 

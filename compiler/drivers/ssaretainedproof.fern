@@ -15,6 +15,8 @@ import "../ir";
 import "../ircore";
 import "../ssacreditabi" as abi;
 import "../ssacreditbound" as bound;
+import "../platforms";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -30,15 +32,15 @@ function emit(arm: bool, scalar: bool, single: bool): ssaprepare.Emitted[] {
   }
   let mod = parser.parse_module(lexer.tokenize(src));
   require(!asmcore.refuse_parse_errors([mod]), 51);
-  let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
   asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies
 }
 
-function check(rows: ssaprepare.Emitted[], name: string, architecture: string, ok: bool): () {
+function check(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa, ok: bool): () {
   let p = abi.check_emitted_producer(rows, name, architecture);
   if p.proof.ok != ok || p.proof.function_name != name || ok && (p.words < 1 || p.words > 2) {
     print(p.proof.function_name + ": " + p.proof.message);
@@ -56,15 +58,15 @@ function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
   ssaprepare.Emitted { ...row, label_name: name, body: ssaprepare.Body { ...row.body, formed: formed } }
 }
 
-function effects(row: ssaprepare.Emitted, architecture: string): () {
+function effects(row: ssaprepare.Emitted, architecture: platforms.Isa): () {
   let f = row.body.formed.f;
   let b = f.blocks[0];
   let hits = 0;
   let insts: ssa.SInst[] = [];
   for op in b.insts {
-    if op.kind_tag == ssa.ST_AT {
+    if op.kind_tag == ssa.StAtIns {
       hits += 1;
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(op);
     }
@@ -78,7 +80,7 @@ function effects(row: ssaprepare.Emitted, architecture: string): () {
   }
 }
 
-function origins(row: ssaprepare.Emitted, architecture: string): () {
+function origins(row: ssaprepare.Emitted, architecture: platforms.Isa): () {
   let selected = row.body.selected;
   for index in [-1, selected.producers.len(), 2147483647] {
     let changed = physicalbody.Selected { ...selected, origin: physicalbody.Origin { producer: index, symbol: selected.origin.symbol, helper: None } };
@@ -94,7 +96,7 @@ function origins(row: ssaprepare.Emitted, architecture: string): () {
   check([metadata(row, physicalbody.Metadata { ...m, contracts: contracts })], row.label_name, architecture, false);
 }
 
-function entry(row: ssaprepare.Emitted, architecture: string): () {
+function entry(row: ssaprepare.Emitted, architecture: platforms.Isa): () {
   let r = irtables.Lowered { ...row.body.lowered, name: "__sem_release_Parent", n_params: 1, ops: [ir.op_load_local(0), ir.op_call_direct("__fern_rc_dec", 1), ir.op_drop(), ir.op_const_i32(0), ir.op_return()] };
   let f = ssa.SFunc { ...row.body.formed.f, nparams: 1 };
   let body = ssaprepare.Body { ...row.body, lowered: r, formed: ssa.Formed { ...row.body.formed, f: f } };
@@ -110,7 +112,7 @@ function entry(row: ssaprepare.Emitted, architecture: string): () {
 }
 
 pub function run(arm: bool): () {
-  let architecture = if arm { "arm64" } else { "x86-64" };
+  let architecture = if arm { platforms.Arm64Isa } else { platforms.X86Isa };
   let rows = emit(arm, false, false);
   check(rows, "parent", architecture, true);
   let binding = bound.resolve(rows, "parent", architecture);
@@ -131,8 +133,8 @@ pub function run(arm: bool): () {
   check([row, row], "parent", architecture, false);
   check([other, renamed(scalar, "Other__parent")], "Other.parent", architecture, false);
   check([other], "parent", architecture, false);
-  check([row], "parent", "wasm32-wasi", false);
-  check([row], "parent", if arm { "x86-64" } else { "arm64" }, false);
+  check([row], "parent", platforms.Wasm32Isa, false);
+  check([row], "parent", if arm { platforms.X86Isa } else { platforms.Arm64Isa }, false);
   origins(row, architecture);
   effects(row, architecture);
   entry(row, architecture);

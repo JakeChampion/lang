@@ -110,9 +110,9 @@ function main(): i32 {
     Ok(st) => { print(f"mtime: {st.mtime} {st.mtime_nsec} atime: {st.atime}"); },
     Err(e) => { print("mtime: " + kind(e)); }
   }
-  show_list("read_dir", read_dir(d));
-  show_list("read_dir_all", read_dir_all(d));
-  match (read_dir_ino(d + "/deep")) {
+  show_list("read_dir", filesystem.entries(d));
+  show_list("read_dir_all", filesystem.all_entries(d));
+  match (filesystem.entries_ino(d + "/deep")) {
     Ok(es) => {
       for de in es {
         print(f"read_dir_ino: {de.name} kind={de.kind} ino>0={de.ino > 0i64}");
@@ -120,11 +120,11 @@ function main(): i32 {
     },
     Err(e) => { print("read_dir_ino: " + kind(e)); }
   }
-  match (read_dir_ino_all(d + "/deep")) {
+  match (filesystem.all_entries_ino(d + "/deep")) {
     Ok(es) => { print(f"read_dir_ino_all: {es.len()}"); },
     Err(e) => { print("read_dir_ino_all: " + kind(e)); }
   }
-  match (read_dir_ino_bytes(d + "/deep")) {
+  match (filesystem.entries_ino_bytes(d + "/deep")) {
     Ok(es) => {
       for de in es {
         print(f"read_dir_ino_bytes: {de.name.len()} kind={de.kind} ino>0={de.ino > 0i64}");
@@ -132,7 +132,7 @@ function main(): i32 {
     },
     Err(e) => { print("read_dir_ino_bytes: " + kind(e)); }
   }
-  match (read_dir_ino_all_bytes(d + "/deep")) {
+  match (filesystem.all_entries_ino_bytes(d + "/deep")) {
     Ok(es) => {
       let dots = 0;
       for de in es {
@@ -278,6 +278,6 @@ function main(): i32 {
   done("remove_file missing", remove_file(d + "/clone"));
   done("remove_dir", filesystem.remove_directory(d + "/sub"));
   done("remove_dir_all", remove_dir_all(d + "/deep"));
-  show_list("read_dir after", read_dir(d));
+  show_list("read_dir after", filesystem.entries(d));
   return 0;
 }

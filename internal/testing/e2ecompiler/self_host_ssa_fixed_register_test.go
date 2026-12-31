@@ -12,23 +12,23 @@ func TestSelfHostSSARegisterConstraints(t *testing.T) {
 	dir := copySelfHostTree(t)
 	const src = `import "./ir"; import "./ast";
 import "./ssa"; import "./ssafixed"; import "./util";
-function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: if (kind == ssa.BINARY) { ir.K_ADD } else { 0 }, kind_tag: kind, result: result, args: args, imm: imm, str: "add", counted: false };
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32): ssa.SInst {
+  return ssa.SInst { op: ast.NoOp, ir_kind: if (kind == ssa.BinaryIns) { ir.AddKind } else { ir.NoKind }, kind_tag: kind, result: result, args: args, imm: imm, str: "add", counted: false };
 }
 function graph(): ssa.SFunc {
-  let code = [inst(1, 0, [], 40), inst(1, 1, [], 2), inst(9, 2, [0, 1], 32)];
+  let code = [inst(ssa.ConstIntIns, 0, [], 40), inst(ssa.ConstIntIns, 1, [], 2), inst(ssa.BinaryIns, 2, [0, 1], 32)];
   let term = ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] };
   let block = ssa.SBlock { id: 0, insts: code, term: term, preds: [] };
   return ssa.SFunc { name: "case", nparams: 0, nvals: 3, blocks: [block], entry: 0, takes_env: false };
 }
 function pressure_graph(): ssa.SFunc {
   let f = graph();
-  let code = [inst(1, 0, [], 1), inst(1, 1, [], 10), inst(1, 2, [], 30)];
+  let code = [inst(ssa.ConstIntIns, 0, [], 1), inst(ssa.ConstIntIns, 1, [], 10), inst(ssa.ConstIntIns, 2, [], 30)];
   let i = 3;
-  while (i < 10) { code = code.append(inst(41, -1, [1, 1], 0)); i = i + 1; }
-  code = code.append(inst(41, -1, [0, 1], 0));
-  code = code.append(inst(41, -1, [2, 1], 0));
-  code = code.append(inst(9, 3, [1, 2], 32));
+  while (i < 10) { code = code.append(inst(ssa.StAtIns, -1, [1, 1], 0)); i = i + 1; }
+  code = code.append(inst(ssa.StAtIns, -1, [0, 1], 0));
+  code = code.append(inst(ssa.StAtIns, -1, [2, 1], 0));
+  code = code.append(inst(ssa.BinaryIns, 3, [1, 2], 32));
   let term = ssa.STerm { ...f.blocks[0].term, value: 3 };
   return ssa.SFunc { ...f, nvals: 4, blocks: [ssa.SBlock { ...f.blocks[0], insts: code, term: term }] };
 }
@@ -44,7 +44,7 @@ function execute(f: ssa.SFunc, a: ssa.Alloc, first: i32, masks: i32[]): i32 {
   for ins in f.blocks[0].insts {
     if (masks[pos] != 0) { memory = memory.with(first, -999); }
     let value = ins.imm;
-    if (ins.kind_tag == 9) {
+    if (ins.kind_tag == ssa.BinaryIns) {
       value = memory[address(a.reg_of[ins.args[0]])] + memory[address(a.reg_of[ins.args[1]])];
     }
     if (ins.result >= 0) { memory = memory.with(address(a.reg_of[ins.result]), value); }

@@ -1,0 +1,55 @@
+import "std/option";
+
+enum Slot[T] { Full(T), Empty }
+
+struct Grid[A] { cells: Slot[A][] }
+
+struct Opts[A] { cells: Option[A][] }
+
+struct Results[A, B] { cells: Result[A, B][] }
+
+struct Rows[A] { rows: A[][] }
+
+function main(): i32 {
+  let one: Slot[i32] = Full(1);
+  let grid = Grid { cells: [one, Empty] };
+  print(grid.cells.len());
+  let lead = Grid { cells: [Empty, Full("full")] };
+  match lead.cells[1] {
+    Full(s) => {
+      print(s);
+    },
+    Empty => {
+      print("empty");
+    }
+  }
+  let none: Option[u8] = None;
+  let small = Opts { cells: [None, none, Some(255)] };
+  let top: u8 = small.cells[2].unwrap_or(0);
+  print(top);
+  let wide = Opts { cells: [None, Some(5000000000)] };
+  print(wide.cells[1].unwrap_or(0));
+  let texts = Opts { cells: [None, Some("text")] };
+  print(texts.cells[1].unwrap_or("none"));
+  let held = [None, Some(7)];
+  let from_local = Opts { cells: held };
+  print(from_local.cells[1].unwrap_or(0));
+  let results = Results { cells: [Ok(1), Err("bad")] };
+  for r in results.cells {
+    match r {
+      Ok(n) => {
+        print(n);
+      },
+      Err(e) => {
+        print(e);
+      }
+    }
+  }
+  let rows = Rows { rows: [[], [3, 4]] };
+  print(rows.rows[1][1]);
+  print(Opts { cells: [None, Some(2.5)] }.cells[1].unwrap_or(0.0));
+  let later = Opts { cells: [None] };
+  let typed: Opts[i64] = later;
+  print(typed.cells[0].unwrap_or(9000000000));
+  0
+}

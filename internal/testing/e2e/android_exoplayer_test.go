@@ -122,7 +122,7 @@ static uintptr_t queue[64];
 static struct { uintptr_t id; uintptr_t items[4]; } arrays[16];
 static int narrays;
 static uintptr_t listener, handler, state, held, exo;
-static int64_t longs[15];
+static int64_t longs[14];
 static struct { uintptr_t id; int32_t n, v[64]; } ints[16];
 static int nints;
 static int types[4] = {2, 1, 1, 3}, selected[4] = {1, 1, 0, 0}, ngroups = 4;
@@ -260,14 +260,14 @@ static int32_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *a
   return 0;
 }
 static int64_t lcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
-  if (is(id, "get")) { require(obj == state && args[0] < 15, "a long of the state"); return longs[args[0]]; }
+  if (is(id, "get")) { require(obj == state && args[0] < 14, "a long of the state"); return longs[args[0]]; }
   note_call(name_of(id), args, arities[id - 1]);
   if (is(id, "getCurrentPosition")) return position;
   if (is(id, "getDuration")) return duration;
   return 0;
 }
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
-  if (is(id, "set") && arities[id - 1] == 2) { require(obj == state && args[0] < 15, "a long of the state"); longs[args[0]] = (int64_t)args[1]; return 0; }
+  if (is(id, "set") && arities[id - 1] == 2) { require(obj == state && args[0] < 14, "a long of the state"); longs[args[0]] = (int64_t)args[1]; return 0; }
   if (is(id, "set")) { require(obj == listener, "the state of the listener"); held = args[0]; return 0; }
   if (is(id, "getPixels")) {
     int32_t n, *px = ints_of(args[0], &n);
@@ -447,11 +447,11 @@ int main(int argc, char **argv) {
   log_[0] = 0;
   require(act(c, listener, handler, state, slot, 3) == 1, "chain sends the next item");
   drain();
-  require(has("fromUri('http://x/b.mkv');addMediaItem(") && longs[13] == 1 && !has("removeMediaItems("), "CHAIN adds the next item");
+  require(has("fromUri('http://x/b.mkv');addMediaItem(") && longs[12] == 1 && !has("removeMediaItems("), "CHAIN adds the next item");
   item_index = 1;
   item_count = 2;
   event(1 << 1);
-  require(has("removeMediaItems(0,1);") && longs[13] == 0 && longs[11] == 2, "the move to the next item takes the first one away");
+  require(has("removeMediaItems(0,1);") && longs[12] == 0 && longs[11] == 2, "the move to the next item takes the first one away");
 
   log_[0] = 0;
   require(act(c, listener, handler, state, slot, 4) == 1, "seek sends SEEK");
@@ -461,7 +461,7 @@ int main(int argc, char **argv) {
   log_[0] = 0;
   require(act(c, listener, handler, state, slot, 13) == 1 && act(c, listener, handler, state, slot, 14) == 0, "select_text sends TEXT, and an index below -1 is refused");
   drain();
-  require(has("new TrackSelectionOverride(3003,0);") && has("setTrackTypeDisabled(3,0);") && longs[14] == 1, "TEXT gives the text group and turns text on");
+  require(has("new TrackSelectionOverride(3003,0);") && has("setTrackTypeDisabled(3,0);") && longs[13] == 1, "TEXT gives the text group and turns text on");
   require(pictures(c, listener, handler, state, slot) == 0 && frames == 0, "no cues before onCues");
   log_[0] = 0;
   on_cues((uintptr_t)&env, listener, CUE_GROUP);

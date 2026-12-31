@@ -38,7 +38,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    if (ws[0] + vs[0] != (10 as i64)) { return 28; }\n" +
 		"    if (clock.unix_millis() < (1577836800000 as i64)) { return 8; }\n" +
 		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
-		"    match (read_dir(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
+		"    match (filesystem.entries(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
 		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
@@ -181,7 +181,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    if (clock.unix_millis() < (1577836800000 as i64)) { return 7; }\n" +
 		"    if (clock.monotonic_nanos() < (0 as i64)) { return 8; }\n" +
 		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
-		"    match (read_dir(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
+		"    match (filesystem.entries(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
 		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +

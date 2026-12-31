@@ -647,14 +647,15 @@ func TestX86_64UseCallback(t *testing.T) {
 		src  string
 		want int
 	}{
-		{"use with no captures", `function tryThing(cb: (i32) => i32): i32 {
+		{"lambda with no captures", `function tryThing(cb: (i32) => i32): i32 {
     return cb(42);
 }
 function main(): i32 {
-    use n <- tryThing();
-    return n;
+    tryThing((n: i32) => {
+      return n;
+    })
 }`, 42},
-		{"use with capture", `function each(items: i32[], cb: (i32) => i32): i32 {
+		{"named function with capture", `function each(items: i32[], cb: (i32) => i32): i32 {
     return cb(items[0]);
 }
 function main(): i32 {
@@ -669,13 +670,14 @@ function tryThing(cb: (i32) => i32): i32 {
 function main(): i32 {
     return tryThing(step);
 }`, 43},
-		{"generic callee with use inference", `function each[T](items: T[], cb: (T) => i32): i32 {
+		{"generic callee with a lambda", `function each[T](items: T[], cb: (T) => i32): i32 {
     return cb(items[0]);
 }
 function main(): i32 {
     let nums: i32[] = [10, 20, 30];
-    use n <- each(nums);
-    return n + 1;
+    each(nums, (n: i32) => {
+      return n + 1;
+    })
 }`, 11},
 	} {
 		_, code := compileAndRunX86_64(t, c.src)

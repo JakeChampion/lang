@@ -256,7 +256,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 
 // The time to compile a map literal of N entries must grow with N, not with the
 // square of N. A map literal is a chain of N calls, and the receiver of each
-// call is the rest of the chain (#21646, #21951).
+// call is the rest of the chain (#21646, #21951, #22015).
 func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	// The time of the entries must be large beside the start of the compiler.
 	// The parser refuses a written chain of 2500 calls.
@@ -267,11 +267,13 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 1800},
 		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 1800},
 		{"nested", "Map {\n    \"none\": Map { 0: 0 },\n", "    \"key%d\": Map { %d: 1 },\n", "  };\n", 1800},
+		{"first entry generic", "Map {\n    \"none\": same(0),\n", "    \"key%d\": %d,\n", "  };\n", 1800},
+		{"generic", "Map {\n    \"none\": 0,\n", "    \"key%d\": same(%d),\n", "  };\n", 1800},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
 				var b strings.Builder
-				b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = " + tc.head)
+				b.WriteString("import \"core/map\";\nfunction same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let m = " + tc.head)
 				for i := range entries {
 					fmt.Fprintf(&b, tc.entry, i, i)
 				}
@@ -849,5 +851,45 @@ func TestSelfHostValuesAcrossLoopNestsCompileInLessThanCubicTime(t *testing.T) {
 	// A scan of all the loops for each value gives 37.
 	if over {
 		t.Errorf("%d nests take %v and %d nests take %v: the time grows too fast", nests, short, 4*nests, long)
+	}
+}
+
+// The time to compile N statements that fold to one constant must grow with N.
+// A pass that folds one statement and leaves the next one for a new pass
+// gives the square.
+func TestSelfHostFoldedChainCompilesInLinearTime(t *testing.T) {
+	program := func(steps int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let s = 0;\n")
+		for i := range steps {
+			fmt.Fprintf(&b, "  s = (s * 3 + %d) %% 1000;\n", i)
+		}
+		b.WriteString("  return s & 63;\n}\n")
+		return b.String()
+	}
+	const steps = 1000
+	short, long, over := compileGrowth(t, program, steps, 8)
+	if over {
+		t.Errorf("%d steps take %v and %d steps take %v: the time grows faster than the count", steps, short, 4*steps, long)
+	}
+}
+
+// The time to compile N tests of one variable against rising thresholds must
+// grow with less than the square of N. The false arm of a test decides each
+// later test, so the dominance frontiers of the arms have N * N entries.
+func TestSelfHostRisingThresholdsCompileInLessThanSquareTime(t *testing.T) {
+	program := func(tests int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let x = args().len();\n  let s = 0;\n")
+		for i := range tests {
+			fmt.Fprintf(&b, "  if (x > %[1]d) { s += %[1]d; } else { s -= 1; }\n", i)
+		}
+		b.WriteString("  return s & 63;\n}\n")
+		return b.String()
+	}
+	const tests = 1000
+	short, long, over := compileGrowth(t, program, tests, 12)
+	if over {
+		t.Errorf("%d tests take %v and %d tests take %v: the time grows too fast", tests, short, 4*tests, long)
 	}
 }

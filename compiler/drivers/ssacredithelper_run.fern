@@ -7,6 +7,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacredithelper" as proof;
 import "./ssacreditsparse" as sparse;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -16,7 +17,7 @@ function require(ok: bool, id: i32): () {
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let lifted = match ssa_lift.lift_from_ir_prod(r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   lifted.func
 }
 
@@ -31,7 +32,7 @@ function rename_call(r: irtables.LowerResult, from: string, to: string): irtable
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if op.kind_tag == ir.kind_id("call_direct") && op.str == from {
+    if op.kind_tag == ir.CallDirectKind && op.str == from {
       ops = ops.append(ir.op_call_direct(to, op.i32_imm));
       hits += 1;
     } else {
@@ -46,7 +47,7 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if op.kind_tag == ir.kind_id("call_direct") && op.str == name {
+    if op.kind_tag == ir.CallDirectKind && op.str == name {
       ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct(name, 1)).append(ir.op_drop());
       hits += 1;
     }
@@ -56,7 +57,7 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
   irtables.LowerResult { ...r, ops: ops }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   // Pass the whole parent through a function value to exercise its release helper.
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.child; }\nfunction main(): i32 { let p = Parent { child: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
@@ -83,7 +84,7 @@ function target_checks(target: string): () {
   let wrong_slot: ir.Op[] = [];
   let fields = 0;
   for op in drop.ops {
-    if op.kind_tag == ir.kind_id("struct_get") {
+    if op.kind_tag == ir.StructGetKind {
       wrong_slot = wrong_slot.append(ir.Op { ...op, i32_imm: 1 });
       fields += 1;
     } else {
@@ -121,7 +122,7 @@ function target_checks(target: string): () {
   for b in r.blocks {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
-      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" {
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_rc_dec" {
         ops = ops.append(ssa.SInst { ...op, args: [op.result] });
       } else {
         ops = ops.append(op);
@@ -142,7 +143,7 @@ function many_expect(p: proof.Proof, ok: bool, name: string, why: string, id: i3
   require(p.message == why, id);
 }
 
-function many_checks(target: string): () {
+function many_checks(target: platforms.Target): () {
   // Pass the whole parent through a function value to exercise its release helper.
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, marker: i32, right: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.left; }\nfunction main(): i32 { let p = Parent { left: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }, marker: 9, right: Leaf { n: 8, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
@@ -183,7 +184,7 @@ function many_checks(target: string): () {
     let calls = 0;
     let fields = 0;
     for op in drop.ops {
-      if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
+      if op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_dec" {
         calls += 1;
         if calls == 2 && mutation == 0 {
           changed = changed.append(ir.op_call_direct("__fern_rc_is_unique", 1));
@@ -194,7 +195,7 @@ function many_checks(target: string): () {
           changed = changed.append(op);
         }
       } else {
-        if op.kind_tag == ir.kind_id("struct_get") {
+        if op.kind_tag == ir.StructGetKind {
           fields += 1;
           if fields == 2 && mutation >= 2 {
             let field = 0;
@@ -386,12 +387,12 @@ function optimized_checks(d: ssa.SFunc, r: ssa.SFunc, layout: proof.FlatChildren
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
-  many_checks("arm64-darwin");
-  many_checks("x86-64-linux");
-  many_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
+  many_checks(platforms.Arm64DarwinTarget);
+  many_checks(platforms.X86LinuxTarget);
+  many_checks(platforms.Wasm32WasiTarget);
   print("physical containment helper proofs: all controls agree");
   0
 }

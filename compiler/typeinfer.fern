@@ -4,6 +4,7 @@ import "./astbuild";
 import "./astwalk";
 import "./builtinsigs";
 import "./derive";
+import "./dyntraits";
 import "./instkey";
 import "./monofns";
 import "./reserved";
@@ -287,7 +288,7 @@ function body_result(body: ast.Stmt[], env: MEnv, funcs: monofns.MFns): string {
     match st {
       ast.StmtVar(v) => {
         if !is_value_local_name(v.name) {
-          let ty = if v.type_name.len() > 0 { typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types) } else { mono_infer(v.init, env, funcs) };
+          let ty = if v.type_name.len() > 0 { typeref.fn_tag_spelling(v.type_name, v.sig) } else { mono_infer(v.init, env, funcs) };
           env = menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs);
         }
       },
@@ -332,7 +333,7 @@ function lambda_ret_of(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match e {
     ast.ExprLambda(lm) => {
       if lm.ret_type.len() > 0 {
-        return typeref.fn_tag_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types);
+        return typeref.fn_tag_spelling(lm.ret_type, lm.ret_sig);
       }
       let lenv = env;
       for pi in 0..lm.params.len() {
@@ -457,9 +458,9 @@ function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string 
         return "";
       }
       for fd in funcs.decls {
-        if fd.name == id.name && fd.receiver_type.len() == 0 && fd.ret_type == "fn" && fd.ret_fn_ret.len() > 0
-          && !spelling_mentions_tparam(fd.ret_fn_ret, fd.type_params) && !util.any_str(fd.ret_fn_param_types, (t: string): bool => spelling_mentions_tparam(t, fd.type_params)) {
-          return "(" + fd.ret_fn_param_types.join(",") + ") => " + fd.ret_fn_ret;
+        if fd.name == id.name && fd.receiver_type.len() == 0 && fd.ret_type == "fn" && fd.ret_sig.is_some()
+          && !typeref.sig_any(fd.ret_sig, (t: string): bool => spelling_mentions_tparam(t, fd.type_params)) {
+          return "(" + typeref.sig_params(fd.ret_sig).join(",") + ") => " + typeref.sig_ret(fd.ret_sig);
         }
       }
     }
@@ -469,8 +470,8 @@ function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string 
     if owner.at >= 0 {
       let sd = funcs.structs[owner.at];
       for f in sd.fields {
-        if f.name == fa.field && f.type_name == "fn" && f.fn_ret.len() > 0 {
-          return "(" + typeref.subst_ty_join(f.fn_param_types, ", ", sd.type_params, owner.cts) + ") => " + typeref.subst_ty(f.fn_ret, sd.type_params, owner.cts);
+        if f.name == fa.field && f.type_name == "fn" && f.sig.is_some() {
+          return "(" + typeref.subst_ty_join(typeref.sig_params(f.sig), ", ", sd.type_params, owner.cts) + ") => " + typeref.subst_ty(typeref.sig_ret(f.sig), sd.type_params, owner.cts);
         }
       }
     }
@@ -479,7 +480,7 @@ function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string 
 }
 
 pub function param_spelling(p: ast.ParamDecl): string {
-  typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types)
+  typeref.fn_tag_spelling(p.type_name, p.sig)
 }
 
 pub function callable_ret_spelling(t: string): string {
@@ -567,7 +568,7 @@ pub function generic_fn_value_name(e: ast.Expr, env: MEnv, funcs: monofns.MFns):
 }
 
 function decl_ret_spelling(fd: ast.FuncDecl): string {
-  typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types)
+  typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
 }
 
 // The type arguments that the function type `expected` gives the generic
@@ -604,7 +605,7 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: m
   if typeref.type_str_vars(ret, []).len() > 0 {
     return binds;
   }
-  bind_unify(p.fn_ret, ret, vars, binds, funcs)
+  bind_unify(typeref.sig_ret(p.sig), ret, vars, binds, funcs)
 }
 
 // int_literal_arg is true for an argument that binds a type parameter after
@@ -613,7 +614,7 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: m
 function int_literal_arg(e: ast.Expr, funcs: monofns.MFns): bool {
   if let ast.ExprStructLit(sl) = e {
     let si = gstruct_index(funcs.structs, sl.type_name);
-    return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): bool => int_literal_arg(v, funcs));
+    return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && sl.base.is_none() && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): bool => int_literal_arg(v, funcs));
   }
   ast.int_literal_tree(e)
 }
@@ -621,7 +622,7 @@ function int_literal_arg(e: ast.Expr, funcs: monofns.MFns): bool {
 // param_mentions is false when the type of p names none of vars. Then an
 // argument for p binds none of them.
 function param_mentions(p: ast.ParamDecl, vars: string[]): bool {
-  spelling_mentions_tparam(p.type_name, vars) || spelling_mentions_tparam(p.fn_ret, vars) || p.fn_param_types.any((t: string): bool => spelling_mentions_tparam(t, vars))
+  spelling_mentions_tparam(p.type_name, vars) || typeref.sig_any(p.sig, (t: string): bool => spelling_mentions_tparam(t, vars))
 }
 
 function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns.MFns, vars: string[], seed: MEnv, literals: bool): MEnv {
@@ -630,22 +631,22 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns
     if i < args.len() && param_mentions(fd.params[i], vars) && int_literal_arg(args[i], funcs) == literals {
       let ct = mono_infer(args[i], env, funcs);
       let pattern = fd.params[i].type_name;
-      if pattern != "fn" && typeref.is_fn_contract_tag(pattern) && fd.params[i].fn_ret.len() > 0 {
-        pattern = typeref.fn_tag_spelling(pattern, fd.params[i].fn_ret, fd.params[i].fn_param_types);
+      if pattern != "fn" && typeref.is_fn_contract_tag(pattern) && fd.params[i].sig.is_some() {
+        pattern = typeref.fn_tag_spelling(pattern, fd.params[i].sig);
       }
       if ct.len() > 0 {
         binds = bind_unify(pattern, ct, vars, binds, funcs);
       } else {
         binds = variant_arg_binds(fd.params[i].type_name, args[i], env, funcs, vars, binds);
       }
-      if fd.params[i].type_name == "fn" && spelling_mentions_tparam(fd.params[i].fn_ret, vars) {
+      if fd.params[i].type_name == "fn" && spelling_mentions_tparam(typeref.sig_ret(fd.params[i].sig), vars) {
         let lr = lambda_ret_of(args[i], env, funcs);
         if lr.len() > 0 && typeref.type_str_vars(lr, []).len() == 0 {
-          binds = bind_unify(fd.params[i].fn_ret, lr, vars, binds, funcs);
+          binds = bind_unify(typeref.sig_ret(fd.params[i].sig), lr, vars, binds, funcs);
         }
       }
       if fd.params[i].type_name == "fn" {
-        let fpts = fd.params[i].fn_param_types;
+        let fpts = typeref.sig_params(fd.params[i].sig);
         let lpts = lambda_param_types_of(args[i], env, funcs);
         for q in 0..fpts.len() {
           if q < lpts.len() && lpts[q].len() > 0 && spelling_mentions_tparam(fpts[q], vars) && typeref.type_str_vars(lpts[q], []).len() == 0 {
@@ -763,7 +764,7 @@ pub function call_ret_type(funcs: monofns.MFns, name: string, args: ast.Expr[], 
 
 function decl_call_ret_type(funcs: monofns.MFns, fd: ast.FuncDecl, args: ast.Expr[], env: MEnv): string {
   // A function result is spelled whole, as a lambda gives it.
-  let ret = typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+  let ret = typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig);
   if fd.type_params.len() == 0 {
     let evars = typeref.type_str_vars(ret, []);
     if evars.len() == 0 {
@@ -1026,6 +1027,42 @@ function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: mono
   ed.name + "[" + typeref.subst_ty_join(parts, ", ", [], []) + "]"
 }
 
+// joined_ctor_type is the instance that the constructor calls of one generic
+// enum give together, such as `Result[i32, string]` for `Ok(1)` and `Err("a")`.
+// It is "" when they leave a type parameter open.
+function joined_ctor_type(values: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
+  let name = "";
+  let tparams: string[] = [];
+  let binds = MEnv { mnames: [], mtypes: [] };
+  for v in values {
+    let ast.ExprCall(c) = v else {
+      continue;
+    };
+    let vname = ctor_variant_name(c.callee, env, funcs);
+    if vname.len() == 0 {
+      return "";
+    }
+    let own = MEnv { mnames: [], mtypes: [] };
+    let owner = genum_owner_of_ctor(funcs, c.callee, vname);
+    if owner >= 0 {
+      let ed = funcs.enums[owner];
+      name = ed.name;
+      tparams = ed.type_params;
+      own = me_variant_binds(ed, vname, c.args, env, funcs.structs, funcs);
+    } else if (vname == "Ok" || vname == "Err") && c.args.len() == 1 {
+      name = "Result";
+      tparams = reserved.reserved_enum_tparams(name);
+      own = own.ebind(tparams[if vname == "Ok" { 0 } else { 1 }], mono_infer(c.args[0], env, funcs));
+    }
+    for k in 0..own.mnames.len() {
+      if own.mtypes[k].len() > 0 && binds.elook(own.mnames[k]).len() == 0 {
+        binds = binds.ebind(own.mnames[k], own.mtypes[k]);
+      }
+    }
+  }
+  if name.len() == 0 { "" } else { bound_spelling(name, tparams, binds) }
+}
+
 // open_variant_type is the generic enum without arguments, such as `Op`, when
 // e is a unit variant of it, such as `Op.No`. Nothing binds the type parameters
 // of such a part, so the part takes no instance. Otherwise it is "".
@@ -1130,7 +1167,7 @@ pub function function_value_spelling(funcs: monofns.MFns, name: string): string 
   for p in fd.params {
     params = params.append(param_spelling(p));
   }
-  "(" + params.join(", ") + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types)
+  "(" + params.join(", ") + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
 }
 
 // The result of a call of a function value that an expression holds: an
@@ -1159,14 +1196,20 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         return "";
       }
       let et = mono_infer(a.elements[0], env, funcs);
-      if et.len() == 0 {
-        return "";
-      }
       for later in 1..a.elements.len() {
-        if !has_open_part(et, funcs.enums) {
+        if et.len() == 0 {
+          et = mono_infer(a.elements[later], env, funcs);
+        } else if has_open_part(et, funcs.enums) {
+          et = settle_open_parts(et, mono_infer(a.elements[later], env, funcs), funcs.enums);
+        } else {
           break;
         }
-        et = settle_open_parts(et, mono_infer(a.elements[later], env, funcs), funcs.enums);
+      }
+      if et.len() == 0 {
+        et = joined_ctor_type(a.elements, env, funcs);
+      }
+      if et.len() == 0 {
+        return "";
       }
       if number_literal_tree(a.elements[0]) {
         for el in a.elements {
@@ -1647,7 +1690,7 @@ function struct_field_ty_inst(ot: string, fname: string, funcs: monofns.MFns): s
 }
 
 pub function field_spelling(f: ast.StructFieldDecl): string {
-  typeref.fn_tag_spelling(f.type_name, f.fn_ret, f.fn_param_types)
+  typeref.fn_tag_spelling(f.type_name, f.sig)
 }
 
 pub function inst_struct(ot: string, funcs: monofns.MFns): InstStruct {
@@ -1741,8 +1784,8 @@ pub function bind_params(env: MEnv, params: ast.ParamDecl[]): MEnv {
   let e = env;
   for i in 0..params.len() {
     let pt = params[i].type_name;
-    if typeref.is_fn_contract_tag(pt) && params[i].fn_ret.len() > 0 {
-      pt = typeref.fn_tag_spelling(pt, params[i].fn_ret, params[i].fn_param_types);
+    if typeref.is_fn_contract_tag(pt) && params[i].sig.is_some() {
+      pt = typeref.fn_tag_spelling(pt, params[i].sig);
     }
     e = e.ebind(params[i].name, pt);
   }
@@ -1866,7 +1909,7 @@ function bc_rewrite(e: ast.Expr, ctx: BoundUse): ast.Expr {
 function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
   match st {
     ast.StmtVar(v) => {
-      let ty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
+      let ty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if ty.len() == 0 {
         ty = mono_infer(v.init, ctx.env, ctx.funcs);
       }
@@ -1898,8 +1941,8 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
         let actx = BoundUse { ...ctx, env: mono_arm_env(ctx.env, arm.pattern, sty, ctx.funcs) };
         let (ab, aa) = bc_body(arm.body, actx);
         let g = arm.guard;
-        if arm.has_guard {
-          g = bc_rewrite(arm.guard, actx);
+        if let Some(guard) = arm.guard {
+          g = Some(bc_rewrite(guard, actx));
         }
         arms = arms.append(ast.MatchArm { ...arm, body: ab, guard: g });
       }
@@ -2302,10 +2345,13 @@ function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: monofns.MF
   if si < 0 || funcs.structs[si].type_params.len() == 0 || funcs.structs[si].enum_owner.len() > 0 {
     return sl.type_name;
   }
+  if sl.written.len() > 0 {
+    return sl.written;
+  }
   let sd = funcs.structs[si];
   // A literal with a base takes the type arguments of the base.
-  if sl.has_base {
-    let from = mono_infer(sl.base, env, funcs);
+  if let Some(base) = sl.base {
+    let from = mono_infer(base, env, funcs);
     if from.len() > sd.name.len() && strip_struct_base(from) == sd.name {
       return from;
     }
@@ -2403,7 +2449,7 @@ pub function me_field_spelling_of(funcs: monofns.MFns, sname: string, fname: str
     if funcs.structs[i].name == base {
       for f in funcs.structs[i].fields {
         if f.name == fname {
-          return typeref.fn_tag_spelling(f.type_name, f.fn_ret, f.fn_param_types);
+          return typeref.fn_tag_spelling(f.type_name, f.sig);
         }
       }
     }
@@ -2652,7 +2698,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
           if let ast.ExprIdent(id) = ix.array {
             for param in params {
               if param.name == id.name && (param.type_name == "fn[]" || param.type_name == "[fn]") {
-                return typeref.spelling_without_own(param.fn_ret);
+                return typeref.spelling_without_own(typeref.sig_ret(param.sig));
               }
             }
           }
@@ -2707,7 +2753,7 @@ function irt_checked_integer(b: ast.ExprBinary, left: string, right: string): st
 function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
   for param in params {
     if param.name == name {
-      return if param.type_name == "fn" { typeref.spelling_without_own(param.fn_ret) } else { "" };
+      return if param.type_name == "fn" { typeref.spelling_without_own(typeref.sig_ret(param.sig)) } else { "" };
     }
   }
   for fd in funcs {
@@ -2826,7 +2872,7 @@ pub function settle_const_types(funcs: ast.FuncDecl[], structs: ast.StructDecl[]
       }
     }
     if f.is_const && f.ret_type.len() > 0 {
-      known = known.append(ast.ParamDecl { recv: false, name: f.name, type_name: f.ret_type, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 });
+      known = known.append(ast.ParamDecl { recv: false, name: f.name, type_name: f.ret_type, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 });
     }
     out = out.append(f);
   }
@@ -2871,4 +2917,66 @@ pub function (a: Insts) iadd_arg(n: string, t: string, arg: string): Insts {
     return a;
   }
   Insts { inames: a.inames.append(n), itypes: a.itypes.append(t), iargs: a.iargs.append(arg), index: a.index.added(id) }
+}
+
+pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): BoundUse {
+  let ord: string[] = [];
+  let eq: string[] = [];
+  let k = 0;
+  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
+    if bound_supplies(reqs, fd.bound_traits[k], "cmp") && !native_order_agrees(cts[k]) {
+      ord = ord.append(fd.type_params[k]);
+    }
+    if bound_supplies(reqs, fd.bound_traits[k], "eq") && !native_eq_agrees(cts[k]) {
+      eq = eq.append(fd.type_params[k]);
+    }
+    k += 1;
+  }
+  let (routed, bases, traits) = bound_routes(fd, cts, funcs);
+  BoundUse { env: env_from_decl(fd), funcs: monofns.MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false }
+}
+
+pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
+  let ctx = BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
+  if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
+    return fd.body;
+  }
+  let (out, after) = bc_body(fd.body, ctx);
+  out
+}
+
+function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (string[], string[], string[][]) {
+  let routed: string[] = [];
+  let bases: string[] = [];
+  let traits: string[][] = [];
+  let k = 0;
+  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
+    let base = util.base_type_name(cts[k]);
+    if fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base) {
+      routed = routed.append(fd.type_params[k]);
+      bases = bases.append(base);
+      traits = traits.append(typeref.split_plus_bounds(fd.bound_traits[k]));
+    }
+    k += 1;
+  }
+  (routed, bases, traits)
+}
+
+function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
+  for entry in typeref.split_plus_bounds(bound) {
+    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
+      if util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function native_order_agrees(t: string): bool {
+  util.has_str(["i32", "i64", "u32", "u64", "u8", "u16", "i16", "usize", "f32", "f64", "string"], t)
+}
+
+function native_eq_agrees(t: string): bool {
+  native_order_agrees(t) || t == "bool" || t == "char"
 }

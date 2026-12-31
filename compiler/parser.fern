@@ -6,6 +6,7 @@ import "./astwalk";
 import "./util";
 import "./instkey";
 import "./consttable";
+import "./contracts";
 import "./blockspans";
 import "./implmethods";
 import "./lexer";
@@ -47,26 +48,6 @@ pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
     exit(3);
   }
   true
-}
-
-// How near module decl is to module from: 0 for the same module, 1 for a
-// direct import, 2 for the rest of the import closure, 3 when not visible.
-pub function module_rank(sights: ast.ModuleSight[], from: string, decl: string): i32 {
-  if from == decl {
-    return 0;
-  }
-  for sg in sights {
-    if sg.module == from {
-      if util.has_str(sg.direct, decl) {
-        return 1;
-      }
-      if util.has_str(sg.reaches, decl) {
-        return 2;
-      }
-      return 3;
-    }
-  }
-  2
 }
 
 pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
@@ -513,7 +494,7 @@ function maybe_desugar_array_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ast.ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, origin: ast.ArrayCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -590,7 +571,7 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ast.ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, origin: ast.MapCompLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -614,26 +595,26 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
   }
 }
 
-function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: bool): (ast.Pattern, ast.Expr, bool) {
-  match pat {
-    ast.PatVariant(pv) => {
-      if !pv.has_lit_cond {
-        return (pat, guard, has_guard);
-      }
-      let no_tup_kinds: i32[] = [];
-      let no_tup_binds: string[] = [];
-      let no_tup_lits: ast.Expr[] = [];
-      let no_tup_pats: ast.Pattern[] = [];
-      let cleared: ast.Pattern = ast.PatVariant(ast.PatVariant { ...pv, lit_cond: astbuild.e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats });
-      if !has_guard {
-        return (cleared, pv.lit_cond, true);
-      }
-      return (cleared, astbuild.e_binary(ast.AndOp, pv.lit_cond, guard), true);
-    },
-    _ => {
-      return (pat, guard, has_guard);
-    }
+// The guard of a match arm: `when` and an expression.
+function parse_guard(p: Par): (Option[ast.Expr], Par) {
+  if p.peek_keyword() != "when" {
+    return (None, p);
   }
+  let (guard, next) = parse_expr(p.advance());
+  (Some(guard), next)
+}
+
+// The pattern without the tests of its literal payloads, and the guard with
+// those tests in front of it.
+function fold_lit_cond(pat: ast.Pattern, guard: Option[ast.Expr]): (ast.Pattern, Option[ast.Expr]) {
+  let ast.PatVariant(pv) = pat else {
+    return (pat, guard);
+  };
+  let Some(tests) = pv.lit_cond else {
+    return (pat, guard);
+  };
+  let cleared: ast.Pattern = ast.PatVariant(ast.PatVariant { ...pv, lit_cond: None, elems: [] });
+  (cleared, Some(guard.map_or(tests, (e: ast.Expr): ast.Expr => astbuild.e_binary(ast.AndOp, tests, e))))
 }
 
 function decl_sentinel(p: Par, text: string): ast.Stmt {
@@ -897,7 +878,7 @@ function defer_action(st: ast.Stmt, p: Par): ast.Stmt {
     return st;
   }
   if let ast.StmtIf(f) = st {
-    if f.origin == "block" || f.origin == "unsafe" || f.origin == ast.ORIGIN_ASSERT {
+    if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf || f.origin == ast.AssertIf {
       return st;
     }
   }
@@ -1702,8 +1683,7 @@ function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
   }
   let ret_own = false;
   let ret_type = "";
-  let lam_fn_ret = "";
-  let lam_fn_ptys: string[] = [];
+  let lam_sig: Option[typeref.FnSig] = None;
   if p.peek_punct() == ":" {
     p = p.advance();
     if p.peek_ident() == "own" {
@@ -1711,22 +1691,18 @@ function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
       p = p.advance();
     }
     let saved = p;
-    let (rtr_name, rtr_fn_ret, rtr_p) = parse_type_name(p);
+    let (rtr_name, rtr_p) = parse_type_name(p);
     if rtr_p.peek_punct() == "=>" {
       p = rtr_p;
       ret_type = rtr_name;
-      let (gw, gwr, gwe) = parse_type_name(Par { ...saved, verbatim: true });
-      let (g_ret, g_ptys) = fn_contract_of(rtr_name, gw);
-      lam_fn_ret = g_ret;
-      lam_fn_ptys = g_ptys;
+      let (gw, gwe) = parse_type_name(Par { ...saved, verbatim: true });
+      lam_sig = fn_sig_of(rtr_name, gw);
     } else {
-      let (ra_name, ra_fn_ret, ra_p) = parse_type_name_reserving_arrow(saved);
+      let (ra_name, ra_p) = parse_type_name_reserving_arrow(saved);
       p = ra_p;
       ret_type = ra_name;
-      let (rw, rwr, rwe) = parse_type_name_reserving_arrow(Par { ...saved, verbatim: true });
-      let (r_ret, r_ptys) = fn_contract_of(ra_name, rw);
-      lam_fn_ret = r_ret;
-      lam_fn_ptys = r_ptys;
+      let (rw, rwe) = parse_type_name_reserving_arrow(Par { ...saved, verbatim: true });
+      lam_sig = fn_sig_of(ra_name, rw);
     }
   }
   let arrow_errs = p.type_errs.len();
@@ -1748,7 +1724,7 @@ function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
     body = [astbuild.s_return(ber_expr)];
   }
   body = prepend_param_destrs(body, apd);
-  let lam = astbuild.e_lambda_at(params, ret_type, body, "", lam_line, lam_col, lam_fn_ret, lam_fn_ptys, ret_own);
+  let lam = astbuild.e_lambda_at(params, ret_type, body, ast.WrittenLambda, lam_line, lam_col, lam_sig, ret_own);
   if let ast.ExprLambda(lm) = lam {
     lam = ast.ExprLambda(ast.ExprLambda { ...lm, once: once });
   }
@@ -1808,14 +1784,13 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
   let flines: i32[] = [];
   let fcols: i32[] = [];
   let fvals: ast.Expr[] = [];
-  let has_base = false;
-  let base = astbuild.e_unknown("no-base");
-  if p.peek_punct() == "..." {
+  let update: Option[ast.Expr] = None;
+  // Both spellings are permitted until the pinned stage0 reads `..`.
+  if p.peek_punct() == ".." || p.peek_punct() == "..." {
     p = p.advance();
-    let (br_expr, br_p) = parse_expr(p);
+    let (base, br_p) = parse_expr(p);
     p = br_p;
-    has_base = true;
-    base = br_expr;
+    update = Some(base);
     if p.stopped_in(base) {
       return (base, p);
     }
@@ -1861,7 +1836,7 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
   }
   if p.peek_punct() != "}" {
     let parts = fvals;
-    if has_base {
+    if let Some(base) = update {
       parts = [base];
       for v in fvals {
         parts = parts.append(v);
@@ -1870,7 +1845,7 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
     return missing_close(missing_fault("} in struct lit"), "}", parts, p);
   }
   p = p.advance();
-  if has_base {
+  if let Some(base) = update {
     return (astbuild.e_struct_update(type_name, fnames, flines, fcols, fvals, base, sline, scol), p);
   }
   (astbuild.e_struct_lit(type_name, fnames, flines, fcols, fvals, sline, scol), p)
@@ -1887,7 +1862,7 @@ function scan_written_type_args(p: Par): (string[], Par) {
     } else {
       let errs = p.type_errs.len();
       // A function type keeps its whole spelling.
-      let (written, _, spelled_p) = parse_type_name(Par { ...p, verbatim: true });
+      let (written, spelled_p) = parse_type_name(Par { ...p, verbatim: true });
       let written_p = Par { ...spelled_p, verbatim: p.verbatim };
       if written_p.type_errs.len() > errs {
         return ([], written_p);
@@ -2277,7 +2252,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         is_downcast = true;
         p = p.advance();
       }
-      let (castty_name, castty_fn_ret, castty_p) = parse_type_name(p);
+      let (castty_name, castty_p) = parse_type_name(p);
       p = castty_p;
       let tyname = castty_name;
       if is_downcast {
@@ -2372,7 +2347,7 @@ function parse_unsafe_value_block(p: Par): (ast.Expr, Par) {
   }
   let no_params: ast.ParamDecl[] = [];
   let no_args: ast.Expr[] = [];
-  let lam = astbuild.e_lambda_origin(no_params, "", [astbuild.s_if_tagged(body, "unsafe")], ast.ORIGIN_BLOCK);
+  let lam = astbuild.e_lambda_origin(no_params, "", [astbuild.s_if_tagged(body, ast.UnsafeIf)], ast.BlockLambda);
   parse_postfix(after, astbuild.e_call_at(lam, no_args, line, col))
 }
 
@@ -2417,12 +2392,12 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       if x.name == "match" {
         let mc = parse_match_expr(p);
-        let expr = chain_value(mc, ast.ORIGIN_MATCH_EXPR, x.line, x.col);
+        let expr = chain_value(mc, ast.MatchLambda, x.line, x.col);
         return parse_postfix(mc.par, expr);
       }
       if x.name == "if" {
         let ic = parse_if_chain(p);
-        let iife = chain_value(ic, ast.ORIGIN_IF_EXPR, x.line, x.col);
+        let iife = chain_value(ic, ast.IfLambda, x.line, x.col);
         return parse_postfix(ic.par, iife);
       }
       if is_type_keyword(x.name) {
@@ -2709,7 +2684,7 @@ function value_arm_body(body: ast.Stmt[], val: string): ast.Stmt[] {
   }
 }
 
-function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, bool, bool, Par) {
+function parse_lit_or_range(p: Par): (ast.Expr, Option[ast.RangeEnd], Par) {
   let (lo_expr, lo_p) = parse_binary(p, pattern_min_prec());
   p = lo_p;
   let pk = p.peek_punct();
@@ -2717,40 +2692,36 @@ function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, bool, bool, Par) {
     p = p.advance();
     let (hi_expr, hi_p) = parse_binary(p, pattern_min_prec());
     p = hi_p;
-    return (lo_expr, hi_expr, true, pk == "..=", p);
+    return (lo_expr, Some(ast.RangeEnd { hi: hi_expr, inclusive: pk == "..=" }), p);
   }
-  (lo_expr, astbuild.e_bool(true), false, false, p)
+  (lo_expr, None, p)
 }
 
 // The alternatives of a literal pattern. ats has the `@` name of each one.
-struct LitAlts { lits: ast.Expr[], his: ast.Expr[], hrs: bool[], incs: bool[], ats: string[], par: Par }
+struct LitAlts { lits: ast.Expr[], ranges: Option[ast.RangeEnd][], ats: string[], par: Par }
 
 function no_lit_alts(p: Par): LitAlts {
-  LitAlts { lits: [], his: [], hrs: [], incs: [], ats: [], par: p }
+  LitAlts { lits: [], ranges: [], ats: [], par: p }
 }
 
 function parse_lit_alts(p: Par): LitAlts {
   let lits: ast.Expr[] = [];
-  let his: ast.Expr[] = [];
-  let hrs: bool[] = [];
-  let incs: bool[] = [];
+  let ranges: Option[ast.RangeEnd][] = [];
   let ats: string[] = [];
   let more = true;
   while more {
     let (at, at_p) = take_at_binding(p);
-    let (lit, hi, hr, inc, next) = parse_lit_or_range(at_p);
+    let (lit, range, next) = parse_lit_or_range(at_p);
     p = next;
     lits = lits.append(lit);
-    his = his.append(hi);
-    hrs = hrs.append(hr);
-    incs = incs.append(inc);
+    ranges = ranges.append(range);
     ats = ats.append(at);
     more = p.peek_punct() == "|";
     if more {
       p = p.advance();
     }
   }
-  LitAlts { lits: lits, his: his, hrs: hrs, incs: incs, ats: ats, par: p }
+  LitAlts { lits: lits, ranges: ranges, ats: ats, par: p }
 }
 
 function bool_closing_arm(arms: ast.LitArm[]): Option[i32] {
@@ -2758,11 +2729,11 @@ function bool_closing_arm(arms: ast.LitArm[]): Option[i32] {
   let f = false;
   for i in 0..arms.len() {
     let a = arms[i];
-    if a.is_wild && !a.has_guard {
+    if a.is_wild && a.guard.is_none() {
       return None;
     }
     if let ast.ExprBool(b) = a.lit {
-      if !a.is_wild && !a.has_guard && !a.has_range && a.at_binding.len() == 0 {
+      if !a.is_wild && a.guard.is_none() && a.range.is_none() && a.at_binding.len() == 0 {
         t = t || b.value;
         f = f || !b.value;
       }
@@ -2789,14 +2760,14 @@ function literal_pattern(arm: ast.LitArm): ast.Pattern {
   if arm.is_wild {
     return astbuild.p_wildcard();
   }
-  ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: arm.lit, range_hi: arm.range_hi, has_range: arm.has_range, range_inclusive: arm.range_inclusive, at_binding: arm.at_binding })
+  ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: arm.lit, range: arm.range, at_binding: arm.at_binding })
 }
 
 function literal_pattern_match(scrut: ast.Expr, arms: ast.LitArm[], patterns: ast.Pattern[], line: i32, col: i32): ast.Stmt {
   let out: ast.MatchArm[] = [];
   let i = 0;
   for arm in arms {
-    out = out.append(ast.MatchArm { pattern: patterns[i], body: arm.body, line: arm.line, col: arm.col, guard: arm.guard, has_guard: arm.has_guard, alt_cont: arm.alt_cont });
+    out = out.append(ast.MatchArm { pattern: patterns[i], body: arm.body, line: arm.line, col: arm.col, guard: arm.guard, alt_cont: arm.alt_cont });
     i += 1;
   }
   astbuild.s_match_at(scrut, out, line, col)
@@ -2809,7 +2780,7 @@ function build_literal_match(scrut: ast.Expr, arms: ast.LitArm[], mkline: i32, m
   let non_last_wild = false;
   let saw_wild = false;
   while wi < arms.len() {
-    if arms[wi].is_wild && !arms[wi].has_guard {
+    if arms[wi].is_wild && arms[wi].guard.is_none() {
       saw_wild = true;
       if wi < arms.len() - 1 {
         non_last_wild = true;
@@ -2826,7 +2797,7 @@ function build_literal_match(scrut: ast.Expr, arms: ast.LitArm[], mkline: i32, m
       if la.at_binding.len() > 0 {
         lbody = prepend_stmt(as_header(astbuild.s_var_at(la.at_binding, "", scrut, la.line, la.col)), la.body);
       }
-      marms = marms.append(ast.MatchArm { pattern: pat, body: lbody, line: la.line, col: la.col, guard: la.guard, has_guard: la.has_guard, alt_cont: false });
+      marms = marms.append(ast.MatchArm { pattern: pat, body: lbody, line: la.line, col: la.col, guard: la.guard, alt_cont: false });
     }
     return astbuild.s_match_at(scrut, marms, mkline, mkcol);
   }
@@ -2869,26 +2840,26 @@ pub function alternation_start(arms: ast.LitArm[], last: i32): i32 {
 function literal_arm_chain(arms: ast.LitArm[], first: i32, last: i32, scrut: ast.Expr, else_body: ast.Stmt[]): ast.Stmt[] {
   let a = arms[last];
   if a.is_wild {
-    if a.has_guard {
-      return [astbuild.s_guard_if(a.guard, a.body, else_body)];
+    if let Some(guard) = a.guard {
+      return [astbuild.s_guard_if(guard, a.body, else_body)];
     }
     return a.body;
   }
   let abody = a.body;
-  let aguard = a.guard;
+  let guard = a.guard;
   let at = shared_at_binding(arms, first, last);
   if at.len() > 0 {
     abody = prepend_stmt(as_header(astbuild.s_var_at(at, "", scrut, a.line, a.col)), a.body);
     if let ast.ExprIdent(sid) = scrut {
-      aguard = astwalk.subst_ident_expr(a.guard, at, sid.name);
+      guard = guard.map((e: ast.Expr): ast.Expr => astwalk.subst_ident_expr(e, at, sid.name));
     }
   }
   let cond = literal_arm_test(arms[first], scrut);
   for k in first + 1..last + 1 {
     cond = astbuild.e_binary(ast.OrOp, cond, literal_arm_test(arms[k], scrut));
   }
-  if a.has_guard {
-    cond = astbuild.e_binary(ast.AndOp, cond, aguard);
+  if let Some(test) = guard {
+    cond = astbuild.e_binary(ast.AndOp, cond, test);
   }
   [astbuild.s_if(cond, abody, else_body)]
 }
@@ -2906,14 +2877,11 @@ pub function shared_at_binding(arms: ast.LitArm[], first: i32, last: i32): strin
 }
 
 function literal_arm_test(a: ast.LitArm, scrut: ast.Expr): ast.Expr {
-  if !a.has_range {
+  let Some(end) = a.range else {
     return ast.binary(ast.EqOp, scrut, a.lit, a.line, a.col, "");
-  }
-  let hi_op = ast.LtOp;
-  if a.range_inclusive {
-    hi_op = ast.LeOp;
-  }
-  astbuild.e_binary(ast.AndOp, astbuild.e_binary(ast.GeOp, scrut, a.lit), astbuild.e_binary(hi_op, scrut, a.range_hi))
+  };
+  let hi_op = if end.inclusive { ast.LeOp } else { ast.LtOp };
+  astbuild.e_binary(ast.AndOp, astbuild.e_binary(ast.GeOp, scrut, a.lit), astbuild.e_binary(hi_op, scrut, end.hi))
 }
 
 function with_match_sugar(st: ast.Stmt, sugar: ast.MatchSugar): ast.Stmt {
@@ -2947,7 +2915,7 @@ function with_written_scrut(st: ast.Stmt, written: ast.Expr): ast.Stmt {
 }
 
 // else_chained records that an if-let's else was written `else if`.
-function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: bool): ast.Stmt {
+function with_sugar_origin(st: ast.Stmt, origin: ast.MatchOrigin, else_chained: bool): ast.Stmt {
   match st {
     ast.StmtIf(i) => {
       return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, origin: origin, else_chained: else_chained } });
@@ -2961,69 +2929,44 @@ function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: bool): as
   }
 }
 
-function p_tuple_carrier(kinds: i32[], binds: string[], lits: ast.Expr[], pats: ast.Pattern[]): ast.Pattern {
-  let no_extra: string[] = [];
-  let no_nested: ast.Pattern[] = [];
-  ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: "", binding: "", extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false, tup_kinds: kinds, tup_binds: binds, tup_lits: lits, tup_pats: pats, rest_written: false })
-}
-
-function parse_tuple_arm_pattern(p: Par): (i32[], string[], ast.Expr[], ast.Pattern[], Par) {
+// The elements of the tuple pattern at p. A pattern with a fault gives none.
+function parse_tuple_arm_pattern(p: Par): (ast.PatElem[], Par) {
   if p.too_deep() {
-    return ([], [], [], [], p.bail());
+    return ([], p.bail());
   }
-  let (g0, g1, g2, g3, gq) = parse_tuple_arm_pattern_nested(p.with_depth(p.depth + 1));
-  (g0, g1, g2, g3, gq.with_depth(p.depth))
+  let (elems, after) = parse_tuple_arm_pattern_nested(p.with_depth(p.depth + 1));
+  (elems, after.with_depth(p.depth))
 }
 
-function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], ast.Pattern[], Par) {
-  let elem_kinds: i32[] = [];
-  let binds: string[] = [];
-  let lits: ast.Expr[] = [];
-  let pats: ast.Pattern[] = [];
-  let none: i32[] = [];
-  let no_pats: ast.Pattern[] = [];
+function parse_tuple_arm_pattern_nested(p: Par): (ast.PatElem[], Par) {
+  let elems: ast.PatElem[] = [];
   let open = p;
   p = p.advance();
   while p.peek_punct() != ")" && !p.at_end() {
     let n = p.peek_binder();
     if n == "_" {
       p = p.advance();
-      elem_kinds = elem_kinds.append(1);
-      binds = binds.append("");
-      lits = lits.append(astbuild.e_bool(true));
-      pats = pats.append(astbuild.p_wildcard());
+      elems = elems.append(ast.DiscardElem);
     } else if p.peek_punct() == "(" {
-      let (ne_kinds, ne_binds, ne_lits, ne_pats, ne_p) = parse_tuple_arm_pattern(p);
+      let (inner, ne_p) = parse_tuple_arm_pattern(p);
       p = ne_p;
-      if ne_kinds.len() == 0 {
-        return (none, [], [], no_pats, p);
+      if inner.len() == 0 {
+        return ([], p);
       }
-      elem_kinds = elem_kinds.append(4);
-      binds = binds.append("");
-      lits = lits.append(astbuild.e_bool(true));
-      pats = pats.append(p_tuple_carrier(ne_kinds, ne_binds, ne_lits, ne_pats));
+      elems = elems.append(ast.TupleElem(inner));
     } else if n.len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == "." || p.peek_punct_at(1) == "{") {
       let (ve_pat, ve_p) = parse_pattern(p);
       p = ve_p;
-      elem_kinds = elem_kinds.append(3);
-      binds = binds.append("");
-      lits = lits.append(astbuild.e_bool(true));
-      pats = pats.append(ve_pat);
+      elems = elems.append(ast.PatternElem(ve_pat));
     } else if n.len() > 0 {
       p = p.advance();
-      elem_kinds = elem_kinds.append(0);
-      binds = binds.append(n);
-      lits = lits.append(astbuild.e_bool(true));
-      pats = pats.append(astbuild.p_wildcard());
+      elems = elems.append(ast.NameElem(n));
     } else if p.peek_is_pat_literal() {
       let (le_expr, le_p) = parse_binary(p, pattern_min_prec());
       p = le_p;
-      elem_kinds = elem_kinds.append(2);
-      binds = binds.append("");
-      lits = lits.append(le_expr);
-      pats = pats.append(astbuild.p_wildcard());
+      elems = elems.append(ast.LiteralElem(le_expr));
     } else {
-      return (none, [], [], no_pats, p.refused_type("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(p.peek())));
+      return ([], p.refused_type("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(p.peek())));
     }
     if p.peek_punct() == "," {
       p = p.advance();
@@ -3031,25 +2974,25 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
     }
     break;
   }
-  if elem_kinds.len() == 0 && p.peek_punct() == ")" {
-    return (none, [], [], no_pats, p.refused_type("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(p.peek())));
+  if elems.len() == 0 && p.peek_punct() == ")" {
+    return ([], p.refused_type("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(p.peek())));
   }
   let errs = p.type_errs.len();
   let stuck = p.reported_at(p.peek_line(), p.peek_col());
   p = p.expect(")");
-  if elem_kinds.len() < 2 {
+  if elems.len() < 2 {
     if p.type_errs.len() == errs && !stuck {
       // The parser stops at the fault, on the "(".
       p = Par { ...open, type_errs: p.type_errs.append(s_unknown(open, parse_fault("tuple pattern needs at least 2 elements"))) };
     }
-    return (none, [], [], no_pats, p);
+    return ([], p);
   }
-  (elem_kinds, binds, lits, pats, p)
+  (elems, p)
 }
 
 // Whether the tuple pattern at p has a fault. The returned parser holds it.
 function bad_tuple_element(p: Par): (bool, Par) {
-  let (_, _, _, _, after) = parse_tuple_arm_pattern(p);
+  let (_, after) = parse_tuple_arm_pattern(p);
   (after.type_errs.len() > p.type_errs.len(), after)
 }
 
@@ -3061,28 +3004,31 @@ function tuple_elem_pattern(prefix: string, n: i32): ast.Destr {
   ast.tuple_destr(names)
 }
 
-function wrap_tuple_elems(path: ast.Stmt[], kinds: i32[], pats: ast.Pattern[], prefix: string, line: i32, col: i32): ast.Stmt[] {
+function wrap_tuple_elems(path: ast.Stmt[], elems: ast.PatElem[], prefix: string, line: i32, col: i32): ast.Stmt[] {
   let cur = path;
-  let wi = kinds.len() - 1;
+  let wi = elems.len() - 1;
   while wi >= 0 {
     let en = prefix + "_e" + util.i32_to_string(wi);
-    if kinds[wi] == 3 {
-      cur = match_sub_pattern(cur, en, pats[wi], line, col);
-    } else if kinds[wi] == 4 {
-      cur = wrap_tuple_pattern(cur, en, pats[wi], line, col);
+    match elems[wi] {
+      ast.PatternElem(pat) => {
+        cur = match_sub_pattern(cur, en, pat, line, col);
+      },
+      ast.TupleElem(inner) => {
+        cur = wrap_tuple_pattern(cur, en, inner, line, col);
+      },
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     wi -= 1;
   }
   cur
 }
 
-function wrap_tuple_pattern(path: ast.Stmt[], en: string, pat: ast.Pattern, line: i32, col: i32): ast.Stmt[] {
-  let (nk, nb, nl, np) = pv_tup(pat);
-  let sub = wrap_tuple_elems(path, nk, np, en, line, col);
+function wrap_tuple_pattern(path: ast.Stmt[], en: string, elems: ast.PatElem[], line: i32, col: i32): ast.Stmt[] {
+  let sub = wrap_tuple_elems(path, elems, en, line, col);
   let body: ast.Stmt[] = [];
-  for bk in 0..nk.len() {
-    if nk[bk] == 0 {
-      body = body.append(as_header(astbuild.s_var_at(nb[bk], "", astbuild.e_ident_at(en + "_e" + util.i32_to_string(bk), line, col), line, col)));
+  for bk in 0..elems.len() {
+    if let ast.NameElem(name) = elems[bk] {
+      body = body.append(as_header(astbuild.s_var_at(name, "", astbuild.e_ident_at(en + "_e" + util.i32_to_string(bk), line, col), line, col)));
     }
   }
   for si in 0..sub.len() {
@@ -3090,9 +3036,9 @@ function wrap_tuple_pattern(path: ast.Stmt[], en: string, pat: ast.Pattern, line
   }
   let ncond = astbuild.e_bool(true);
   let has_ncond = false;
-  for lk in 0..nk.len() {
-    if nk[lk] == 2 {
-      let one = astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(en + "_e" + util.i32_to_string(lk)), nl[lk], line, col);
+  for lk in 0..elems.len() {
+    if let ast.LiteralElem(lit) = elems[lk] {
+      let one = astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(en + "_e" + util.i32_to_string(lk)), lit, line, col);
       if has_ncond {
         ncond = astbuild.e_binary(ast.AndOp, ncond, one);
       } else {
@@ -3102,7 +3048,7 @@ function wrap_tuple_pattern(path: ast.Stmt[], en: string, pat: ast.Pattern, line
     }
   }
   let nwrap: ast.Stmt[] = [];
-  nwrap = nwrap.append(astbuild.s_destr_at(tuple_elem_pattern(en, nk.len()), astbuild.e_ident_at(en, line, col), line, col));
+  nwrap = nwrap.append(astbuild.s_destr_at(tuple_elem_pattern(en, elems.len()), astbuild.e_ident_at(en, line, col), line, col));
   if has_ncond {
     nwrap = nwrap.append(astbuild.s_if(ncond, body, []));
   } else {
@@ -3131,7 +3077,7 @@ function build_tuple_match(scrut: ast.Expr, arms: ast.TupArm[], mkline: i32, mkc
   let n_elems = 0;
   for ai in 0..arms.len() {
     if !arms[ai].is_wild {
-      n_elems = arms[ai].elem_kinds.len();
+      n_elems = arms[ai].elems.len();
       break;
     }
   }
@@ -3151,14 +3097,7 @@ function done_flag_cond(done: string, first: bool): ast.Expr {
 // value. Each name of the pattern gets no type, so the body has no E001 for it.
 function missized_arm_body(a: ast.TupArm): ast.Stmt[] {
   let names: string[] = [a.at_binding];
-  for k in 0..a.elem_kinds.len() {
-    if a.elem_kinds[k] == 0 {
-      names = names.append(a.binds[k]);
-    }
-  }
-  for pat in a.elem_pats {
-    names = astwalk.pattern_binders(pat, names);
-  }
+  names = astwalk.elem_binders(a.elems, names);
   let out: ast.Stmt[] = [];
   let declared: string[] = [];
   for name in names {
@@ -3199,7 +3138,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
   let ai = 0;
   while ai < arms.len() {
     let a = arms[ai];
-    if !a.is_wild && a.elem_kinds.len() != n_elems {
+    if !a.is_wild && a.elems.len() != n_elems {
       outer = outer.append(astbuild.s_if(astbuild.e_bool(false), missized_arm_body(a), []));
       ai += 1;
       continue;
@@ -3212,30 +3151,28 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
       for wb in 0..a.body.len() {
         inner = inner.append(a.body[wb]);
       }
-      if a.has_guard {
-        inner = [astbuild.s_guard_if(a.guard, inner, [])];
+      if let Some(guard) = a.guard {
+        inner = [astbuild.s_guard_if(guard, inner, [])];
       }
       outer = outer.append(astbuild.s_if(cond, inner, []));
       ai += 1;
       continue;
     }
-    let ek = 0;
-    while ek < a.elem_kinds.len() {
-      if a.elem_kinds[ek] == 2 {
-        cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(base + "_e" + util.i32_to_string(ek)), a.lits[ek], a.line, a.col));
+    for ek in 0..a.elems.len() {
+      if let ast.LiteralElem(lit) = a.elems[ek] {
+        cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(base + "_e" + util.i32_to_string(ek)), lit, a.line, a.col));
       }
-      ek += 1;
     }
     let binds: ast.Stmt[] = [];
     if a.at_binding.len() > 0 {
       binds = binds.append(as_header(astbuild.s_var_at(a.at_binding, "", astbuild.e_ident_at(whole, a.line, a.col), a.line, a.col)));
     }
-    for ek in 0..a.elem_kinds.len() {
-      if a.elem_kinds[ek] == 0 {
-        binds = binds.append(as_header(astbuild.s_var_at(a.binds[ek], "", astbuild.e_ident_at(base + "_e" + util.i32_to_string(ek), a.line, a.col), a.line, a.col)));
+    for ek in 0..a.elems.len() {
+      if let ast.NameElem(name) = a.elems[ek] {
+        binds = binds.append(as_header(astbuild.s_var_at(name, "", astbuild.e_ident_at(base + "_e" + util.i32_to_string(ek), a.line, a.col), a.line, a.col)));
       }
     }
-    if a.has_guard {
+    if let Some(guard) = a.guard {
       let guarded: ast.Stmt[] = [];
       guarded = guarded.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for gb in 0..a.body.len() {
@@ -3244,7 +3181,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
       for bi in 0..binds.len() {
         inner = inner.append(binds[bi]);
       }
-      inner = inner.append(astbuild.s_guard_if(a.guard, guarded, []));
+      inner = inner.append(astbuild.s_guard_if(guard, guarded, []));
     } else {
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for bi2 in 0..binds.len() {
@@ -3254,7 +3191,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
         inner = inner.append(a.body[ab]);
       }
     }
-    inner = wrap_tuple_elems(inner, a.elem_kinds, a.elem_pats, base, a.line, a.col);
+    inner = wrap_tuple_elems(inner, a.elems, base, a.line, a.col);
     outer = outer.append(astbuild.s_if(cond, inner, []));
     ai += 1;
   }
@@ -3262,14 +3199,12 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
   astbuild.s_if_match(outer, ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: scrut, tup: arms, line: mkline, col: mkcol })
 }
 
-pub struct StructArmPattern { binds: string[], fields: string[], kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], rest_written: bool, ok: bool }
+pub struct StructArmPattern { binds: string[], fields: string[], tests: ast.FieldTest[], rest_written: bool, ok: bool }
 
 function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
   let binds: string[] = [];
   let fields: string[] = [];
-  let kinds: i32[] = [];
-  let lits: ast.Expr[] = [];
-  let pats: ast.Pattern[] = [];
+  let tests: ast.FieldTest[] = [];
   let ok = true;
   let rest_written = false;
   if p.peek_ident().len() > 0 {
@@ -3292,33 +3227,27 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
     }
     p = p.advance();
     let bind = fld;
-    let fkind = 0;
-    let flit = astbuild.e_bool(true);
-    let fpat = astbuild.p_wildcard();
+    let test: ast.FieldTest = ast.NoTest;
     if p.peek_punct() == ":" {
       p = p.advance();
       if p.peek_is_pat_literal() {
-        let (lo, hi, has_range, inclusive, le_p) = parse_lit_or_range(p);
+        let (lo, range, le_p) = parse_lit_or_range(p);
         p = le_p;
-        if has_range {
-          fkind = 3;
-          fpat = ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: true, range_inclusive: inclusive, at_binding: "" });
+        if range.is_some() {
+          test = ast.PatternTest(ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range: range, at_binding: "" }));
         } else {
-          fkind = 2;
-          flit = lo;
+          test = ast.LiteralTest(lo);
         }
         bind = "";
       } else if p.peek_punct() == "(" {
-        let (tk, tb, tl, tp, next) = parse_tuple_arm_pattern(p);
+        let (elems, next) = parse_tuple_arm_pattern(p);
         p = next;
-        fkind = 3;
-        fpat = p_tuple_carrier(tk, tb, tl, tp);
+        test = ast.PatternTest(astbuild.p_tuple(elems));
         bind = "";
       } else if nested_pattern_start(p) {
         let (fp, fpp) = parse_pattern(p);
         p = fpp;
-        fkind = 3;
-        fpat = fp;
+        test = ast.PatternTest(fp);
         bind = "";
       } else {
         let lc = p.peek_ident();
@@ -3330,9 +3259,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
     }
     binds = binds.append(bind);
     fields = fields.append(fld);
-    kinds = kinds.append(fkind);
-    lits = lits.append(flit);
-    pats = pats.append(fpat);
+    tests = tests.append(test);
     if p.peek_punct() != "," {
       break;
     }
@@ -3343,7 +3270,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
   } else if p.peek_punct() == "}" {
     p = p.advance();
   }
-  return (StructArmPattern { binds: binds, fields: fields, kinds: kinds, lits: lits, pats: pats, rest_written: rest_written, ok: ok }, p);
+  return (StructArmPattern { binds: binds, fields: fields, tests: tests, rest_written: rest_written, ok: ok }, p);
 }
 
 function nested_pattern_start(p: Par): bool {
@@ -3358,9 +3285,9 @@ function nested_pattern_start(p: Par): bool {
 }
 
 function struct_match_literal_cond(cond: ast.Expr, a: ast.StructArm, tmp: string): ast.Expr {
-  for lk in 0..a.field_kinds.len() {
-    if a.field_kinds[lk] == 2 {
-      cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[lk], a.line, a.col), a.field_lits[lk], a.line, a.col));
+  for lk in 0..a.tests.len() {
+    if let ast.LiteralTest(lit) = a.tests[lk] {
+      cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[lk], a.line, a.col), lit, a.line, a.col));
     }
   }
   cond
@@ -3397,8 +3324,8 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
       for wb in 0..a.body.len() {
         inner = inner.append(a.body[wb]);
       }
-      if a.has_guard {
-        inner = [astbuild.s_guard_if(a.guard, inner, [])];
+      if let Some(guard) = a.guard {
+        inner = [astbuild.s_guard_if(guard, inner, [])];
       }
       outer = outer.append(astbuild.s_if(cond, inner, []));
       ai += 1;
@@ -3406,7 +3333,7 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
     }
     cond = struct_match_literal_cond(cond, a, tmp);
     let binds = struct_match_bindings(a, tmp);
-    if a.has_guard {
+    if let Some(guard) = a.guard {
       let guarded: ast.Stmt[] = [];
       guarded = guarded.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for gb in 0..a.body.len() {
@@ -3415,7 +3342,7 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
       for bi in 0..binds.len() {
         inner = inner.append(binds[bi]);
       }
-      inner = inner.append(astbuild.s_guard_if(a.guard, guarded, []));
+      inner = inner.append(astbuild.s_guard_if(guard, guarded, []));
     } else {
       inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
       for bi2 in 0..binds.len() {
@@ -3434,12 +3361,12 @@ function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base:
 
 function wrap_struct_fields(path: ast.Stmt[], a: ast.StructArm, tmp: string): ast.Stmt[] {
   let cur = path;
-  let wi = a.field_kinds.len() - 1;
+  let wi = a.tests.len() - 1;
   while wi >= 0 {
-    if a.field_kinds[wi] == 3 {
+    if let ast.PatternTest(pat) = a.tests[wi] {
       let fv = tmp + "_f" + util.i32_to_string(wi);
       let bind = as_header(astbuild.s_var_at(fv, "", astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[wi], a.line, a.col), a.line, a.col));
-      cur = [bind].concat(match_sub_pattern(cur, fv, a.field_pats[wi], a.line, a.col));
+      cur = [bind].concat(match_sub_pattern(cur, fv, pat, a.line, a.col));
     }
     wi -= 1;
   }
@@ -3464,7 +3391,7 @@ function branch_stmt_start(p: Par): bool {
   }
   if kw == "while" || kw == "loop" || kw == "for" || kw == "break"
     || kw == "continue" || kw == "return" || kw == "defer"
-    || kw == "errdefer" || kw == "let"
+    || kw == "errdefer" || kw == "let" || kw == "const"
     || kw == "function" {
     return true;
   }
@@ -3525,7 +3452,7 @@ function stmt_exits(st: ast.Stmt, loops: bool): bool {
 function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lam) = c.callee {
-      if lam.origin != ast.ORIGIN_IF_EXPR || c.args.len() != 0 || lam.body.len() != 1 {
+      if lam.origin != ast.IfLambda || c.args.len() != 0 || lam.body.len() != 1 {
         return None;
       }
       if let ast.StmtIf(f) = lam.body[0] {
@@ -3819,7 +3746,7 @@ function parse_block_value(p: Par, line: i32, col: i32): (ast.Expr, Par) {
   let (body, _) = finish_branch_body(bi_leading, bi_have_tail, bi_tail, p.peek_line(), p.peek_col());
   let params: ast.ParamDecl[] = [];
   let args: ast.Expr[] = [];
-  (astbuild.e_call_at(astbuild.e_lambda_origin(params, "", body, ast.ORIGIN_BLOCK), args, line, col), bi_p)
+  (astbuild.e_call_at(astbuild.e_lambda_origin(params, "", body, ast.BlockLambda), args, line, col), bi_p)
 }
 
 function parse_branch_body(p: Par): (ast.Stmt[], Par) {
@@ -3855,7 +3782,7 @@ function finish_branch_body(leading: ast.Stmt[], have_tail: bool, tail: ast.Expr
   (leading.append(astbuild.s_return(dead)), true)
 }
 
-function value_chain_expr(chain: IfChain, origin: string, line: i32, col: i32): ast.Expr {
+function value_chain_expr(chain: IfChain, origin: ast.LambdaOrigin, line: i32, col: i32): ast.Expr {
   let params: ast.ParamDecl[] = [];
   let args: ast.Expr[] = [];
   let body: ast.Stmt[] = [chain.stmt];
@@ -3901,7 +3828,7 @@ function parse_if_chain(p: Par): IfChain {
     }
     else_body = [nested.stmt];
     if nested_pattern {
-      else_body = [astbuild.s_return(value_chain_expr(nested, ast.ORIGIN_IF_EXPR, p.peek_line(), p.peek_col()))];
+      else_body = [astbuild.s_return(value_chain_expr(nested, ast.IfLambda, p.peek_line(), p.peek_col()))];
     }
     p = nested.par;
   } else if else_written || p.peek_punct() == "{" {
@@ -3913,13 +3840,13 @@ function parse_if_chain(p: Par): IfChain {
     else_body = elseb_body;
     else_dead = elseb_dead;
   }
-  let origin = ast.ORIGIN_IF_EXPR;
+  let origin = ast.ValueIf;
   if then_dead && else_dead {
-    origin = ast.ORIGIN_IF_DEAD_BOTH;
+    origin = ast.DeadBothIf;
   } else if then_dead {
-    origin = ast.ORIGIN_IF_DEAD_THEN;
+    origin = ast.DeadThenIf;
   } else if else_dead {
-    origin = ast.ORIGIN_IF_DEAD_ELSE;
+    origin = ast.DeadElseIf;
   }
   let stmt: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: 0, kw_line: if_line, kw_col: if_col, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin });
   IfChain { par: p, stmt: stmt, value_local: "", scrut_bind: [] }
@@ -3932,7 +3859,7 @@ function stopped_chain(p: Par, body: ast.Stmt[]): IfChain {
 }
 
 // The value of an if or a match. A chain that stopped at a fault is that fault.
-function chain_value(chain: IfChain, origin: string, line: i32, col: i32): ast.Expr {
+function chain_value(chain: IfChain, origin: ast.LambdaOrigin, line: i32, col: i32): ast.Expr {
   if let ast.StmtUnknown(u) = chain.stmt {
     return fault_expr(chain.par.tables, u.fault, u.line, u.col);
   }
@@ -4004,15 +3931,8 @@ function parse_literal_match_expr(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
         preserve_patterns = true;
       }
     }
-    let lguard = astbuild.e_bool(true);
-    let lhas_guard = false;
-    if p.peek_keyword() == "when" {
-      p = p.advance();
-      let (lgr_expr, lgr_p) = parse_expr(p);
-      p = lgr_p;
-      lguard = lgr_expr;
-      lhas_guard = true;
-    }
+    let (lguard, lgr_p) = parse_guard(p);
+    p = lgr_p;
     p = p.expect("=>");
     if p.stuck_since(arm_errs) {
       return stuck_arm(p, arms_open, held);
@@ -4033,12 +3953,12 @@ function parse_literal_match_expr(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
       return stuck_arm(p, arms_open, held);
     }
     if lwild {
-      lit_arms = lit_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: lguard, has_guard: lhas_guard, body: lbody, line: laline, col: lacol, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
+      lit_arms = lit_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: lguard, body: lbody, line: laline, col: lacol, range: None, alt_cont: false, at_binding: "" });
       patterns = patterns.append(lpattern);
     } else {
       let lai = 0;
       while lai < lalts.lits.len() {
-        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, has_guard: lhas_guard, body: lbody, line: laline, col: lacol, range_hi: lalts.his[lai], has_range: lalts.hrs[lai], range_inclusive: lalts.incs[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
+        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, body: lbody, line: laline, col: lacol, range: lalts.ranges[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
         patterns = patterns.append(literal_pattern(lit_arms[lit_arms.len() - 1]));
         lai += 1;
       }
@@ -4077,30 +3997,30 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
       p = et_at_p;
       let etpats: ast.TupArm[] = [];
       if p.peek_punct() == "(" {
-        let (etpr_elem_kinds, etpr_binds, etpr_lits, etpr_pats, etpr_p) = parse_tuple_arm_pattern(p);
+        let (etpr_elems, etpr_p) = parse_tuple_arm_pattern(p);
         p = etpr_p;
         if p.stuck_since(pat_errs) {
           return stuck_arm(p, arms_open, held);
         }
-        if etpr_elem_kinds.len() == 0 {
+        if etpr_elems.len() == 0 {
           return IfChain { par: p, stmt: s_unknown(p, ast.fault_mark(REPORTED)), value_local: "", scrut_bind: [] };
         }
-        etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etpr_elem_kinds, binds: etpr_binds, lits: etpr_lits, elem_pats: etpr_pats, at_binding: et_at, guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
+        etpats = etpats.append(ast.TupArm { is_wild: false, elems: etpr_elems, at_binding: et_at, guard: None, body: et_empty_body, line: etline, col: etcol, alt_cont: false });
         while p.peek_punct() == "|" {
           p = p.advance();
           let etor_line = p.peek_line();
           let etor_col = p.peek_col();
           let (etor_at, etor_at_p) = take_tuple_at(p);
           p = etor_at_p;
-          let (etor_kinds, etor_binds, etor_lits, etor_pats, etor_p) = parse_tuple_arm_pattern(p);
+          let (etor_elems, etor_p) = parse_tuple_arm_pattern(p);
           p = etor_p;
           if p.stuck_since(pat_errs) {
             return stuck_arm(p, arms_open, held);
           }
-          if etor_kinds.len() == 0 {
+          if etor_elems.len() == 0 {
             return IfChain { par: p, stmt: s_unknown(p, ast.fault_mark(REPORTED)), value_local: "", scrut_bind: [] };
           }
-          etpats = etpats.append(ast.TupArm { is_wild: false, elem_kinds: etor_kinds, binds: etor_binds, lits: etor_lits, elem_pats: etor_pats, at_binding: etor_at, guard: astbuild.e_bool(true), has_guard: false, body: et_empty_body, line: etor_line, col: etor_col, alt_cont: false });
+          etpats = etpats.append(ast.TupArm { is_wild: false, elems: etor_elems, at_binding: etor_at, guard: None, body: et_empty_body, line: etor_line, col: etor_col, alt_cont: false });
         }
       } else {
         let (etwp_pattern, etwp_p) = parse_pattern(p);
@@ -4113,15 +4033,8 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
         }
         et_wild = true;
       }
-      let et_guard = astbuild.e_bool(true);
-      let et_has_guard = false;
-      if p.peek_keyword() == "when" {
-        p = p.advance();
-        let (etgr_expr, etgr_p) = parse_expr(p);
-        p = etgr_p;
-        et_guard = etgr_expr;
-        et_has_guard = true;
-      }
+      let (et_guard, etgr_p) = parse_guard(p);
+      p = etgr_p;
       p = p.expect("=>");
       if p.stuck_since(pat_errs) {
         return stuck_arm(p, arms_open, held);
@@ -4142,15 +4055,11 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
         return stuck_arm(p, arms_open, held);
       }
       if et_wild {
-        let etw_kinds: i32[] = [];
-        let etw_pats: ast.Pattern[] = [];
-        let etw_binds: string[] = [];
-        let etw_lits: ast.Expr[] = [];
-        etarms = etarms.append(ast.TupArm { is_wild: true, elem_kinds: etw_kinds, binds: etw_binds, lits: etw_lits, elem_pats: etw_pats, at_binding: "", guard: et_guard, has_guard: et_has_guard, body: etbody, line: etline, col: etcol, alt_cont: false });
+        etarms = etarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: et_guard, body: etbody, line: etline, col: etcol, alt_cont: false });
       } else {
         for etalt in 0..etpats.len() {
           let etpa = etpats[etalt];
-          etarms = etarms.append(ast.TupArm { is_wild: false, elem_kinds: etpa.elem_kinds, binds: etpa.binds, lits: etpa.lits, elem_pats: etpa.elem_pats, at_binding: etpa.at_binding, guard: et_guard, has_guard: et_has_guard, body: etbody, line: etpa.line, col: etpa.col, alt_cont: etalt > 0 });
+          etarms = etarms.append(ast.TupArm { is_wild: false, elems: etpa.elems, at_binding: etpa.at_binding, guard: et_guard, body: etbody, line: etpa.line, col: etpa.col, alt_cont: etalt > 0 });
         }
       }
       let (sep, more) = p.arm_sep();
@@ -4190,15 +4099,8 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
     if p.stuck_since(pat_errs) {
       return stuck_arm(p, arms_open, held);
     }
-    let arm_guard = astbuild.e_bool(true);
-    let arm_has_guard = false;
-    if p.peek_keyword() == "when" {
-      p = p.advance();
-      let (gr_expr, gr_p) = parse_expr(p);
-      p = gr_p;
-      arm_guard = gr_expr;
-      arm_has_guard = true;
-    }
+    let (arm_guard, gr_p) = parse_guard(p);
+    p = gr_p;
     p = p.expect("=>");
     if p.stuck_since(pat_errs) {
       return stuck_arm(p, arms_open, held);
@@ -4219,9 +4121,9 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
       return stuck_arm(p, arms_open, held);
     }
     for pi in 0..pats.len() {
-      ewritten = ewritten.append(ast.MatchArm { pattern: pats[pi], body: abody, line: aline, col: acol, guard: arm_guard, has_guard: arm_has_guard, alt_cont: pi > 0 });
-      let (fa_pat, fa_g, fa_hg) = fold_lit_cond(pats[pi], arm_guard, arm_has_guard);
-      arms = arms.append(ast.MatchArm { pattern: fa_pat, body: abody, line: aline, col: acol, guard: fa_g, has_guard: fa_hg, alt_cont: false });
+      ewritten = ewritten.append(ast.MatchArm { pattern: pats[pi], body: abody, line: aline, col: acol, guard: arm_guard, alt_cont: pi > 0 });
+      let (fa_pat, fa_g) = fold_lit_cond(pats[pi], arm_guard);
+      arms = arms.append(ast.MatchArm { pattern: fa_pat, body: abody, line: aline, col: acol, guard: fa_g, alt_cont: false });
     }
     let (sep, more) = p.arm_sep();
     p = sep;
@@ -4250,7 +4152,7 @@ function arms_have_tuple_subpattern(arms: ast.MatchArm[]): bool {
   for i in 0..arms.len() {
     match arms[i].pattern {
       ast.PatVariant(pv) => {
-        if pv.tup_kinds.len() > 0 {
+        if pv.elems.len() > 0 {
           return true;
         }
       },
@@ -4492,7 +4394,7 @@ function let_else_stmt(stmt: ast.Stmt, tail: LetElseTail, line: i32, col: i32): 
     return (stmt, tail.par);
   }
   let chain = IfChain { par: tail.par, stmt: stmt, value_local: tail.value_local, scrut_bind: [] };
-  (astbuild.s_return_at(value_chain_expr(chain, ast.ORIGIN_IF_EXPR, line, col), line, col), tail.par)
+  (astbuild.s_return_at(value_chain_expr(chain, ast.IfLambda, line, col), line, col), tail.par)
 }
 
 function parse_block(p: Par): (ast.Stmt[], Par) {
@@ -4537,71 +4439,9 @@ function parse_lambda_body(p: Par, void_branches: bool): (ast.Stmt[], Par) {
   (lb_body, p)
 }
 
-// parse_use_stmt reads a `use` and the statements after it, which are the body
-// of its callback. That body ends as the block around it does.
-function parse_use_stmt(p: Par, body: ast.Stmt[], tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
-  let ustart = p.pos;
-  let uline = p.peek_line();
-  let ucol = p.peek_col();
-  p = p.advance();
-  let ubad: ast.Stmt[] = [];
-  let uname = p.peek_ident();
-  if uname.len() > 0 {
-    p = p.advance();
-  } else {
-    ubad = [s_unknown(p, parse_fault("expected a name, got " + tok_desc(p.peek())))];
-  }
-  let utype = "";
-  if p.peek_punct() == ":" {
-    p = p.advance();
-    let (utn_name, utn_fn_ret, utn_p) = parse_type_name(p);
-    p = utn_p;
-    utype = utn_name;
-  }
-  if p.peek_punct() == "<" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"<\", got " + tok_desc(p.peek())))];
-  }
-  if p.peek_punct() == "-" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"-\", got " + tok_desc(p.peek())))];
-  }
-  if ubad.len() > 0 {
-    let (after_body, after_p) = parse_block_body(sync_to_stmt(p, ustart, true), false);
-    let all = body.append(ubad[0]);
-    for st in after_body {
-      all = all.append(st);
-    }
-    return (all, after_p);
-  }
-  let (usrc_expr, usrc_p) = parse_expr(p);
-  p = usrc_p;
-  p = p.end_of(usrc_expr);
-  let (rest_body, rest_p) = parse_block_body_mode(p, tail_value, discard_tail, void_branches);
-  p = rest_p;
-  let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
-  let cbparams: ast.ParamDecl[] = [cbparam];
-  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ast.ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
-  match usrc_expr {
-    ast.ExprCall(c) => {
-      let newargs = c.args.append(cb);
-      body = body.append(astbuild.s_return_at(ast.ExprCall(ast.ExprCall { ...c, args: newargs }), uline, ucol));
-    },
-    _ => {
-      body = body.append(s_unknown_at(parse_fault("use expression must be a function call (so the callback can be appended as the last arg)"), uline, ucol));
-    }
-  }
-  return (body, p);
-}
-
 function parse_block_body_nested(p: Par, tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   let body: ast.Stmt[] = [];
   while p.peek_punct() != "}" && !p.at_end() {
-    if p.peek_keyword() == "use" {
-      return parse_use_stmt(p, body, tail_value, discard_tail, void_branches);
-    }
     if (discard_tail || void_branches) && (p.peek_keyword() == "if" || p.peek_keyword() == "match") {
       let (stmt, next) = parse_stmt(p);
       if next.type_errs.len() == p.type_errs.len() && !stmts_have_parse_error([stmt]) {
@@ -4893,12 +4733,8 @@ function parse_pattern(p: Par): (ast.Pattern, Par) {
 }
 
 function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
-  let lit_cond = astbuild.e_bool(true);
-  let has_lit_cond = false;
-  let tup_kinds: i32[] = [];
-  let tup_binds: string[] = [];
-  let tup_lits: ast.Expr[] = [];
-  let tup_pats: ast.Pattern[] = [];
+  let lit_cond: Option[ast.Expr] = None;
+  let elems: ast.PatElem[] = [];
   let name = p.peek_ident();
   let at_binding = "";
   let at_line = p.peek_line();
@@ -4917,8 +4753,8 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     return (astbuild.p_wildcard(), p);
   }
   if p.peek_is_pat_literal() {
-    let (lo, hi, has_range, inclusive, next) = parse_lit_or_range(p);
-    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: has_range, range_inclusive: inclusive, at_binding: at_binding }), next);
+    let (lo, range, next) = parse_lit_or_range(p);
+    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range: range, at_binding: at_binding }), next);
   }
   if name.len() == 0 {
     if p.reported_at(p.peek_line(), p.peek_col()) {
@@ -4944,8 +4780,8 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
   }
   // A variant has no order, so a dotted name at the start of a range is a value.
   if !bare_name && (p.peek_punct() == ".." || p.peek_punct() == "..=") {
-    let (lo, hi, has_range, inclusive, next) = parse_lit_or_range(name_start);
-    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: has_range, range_inclusive: inclusive, at_binding: at_binding }), next);
+    let (lo, range, next) = parse_lit_or_range(name_start);
+    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range: range, at_binding: at_binding }), next);
   }
   let binding = "";
   let extra_bindings: string[] = [];
@@ -4975,15 +4811,12 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
         nested = nested.append(sub_pat);
         bn += 1;
       } else if bn == 0 && p.peek_punct() == "(" {
-        let (tk, tb, tl, tpp, tp) = parse_tuple_arm_pattern(p);
-        if tk.len() == 0 {
+        let (inner, tp) = parse_tuple_arm_pattern(p);
+        if inner.len() == 0 {
           return (astbuild.p_variant("", ""), tp);
         }
         p = tp;
-        tup_kinds = tk;
-        tup_binds = tb;
-        tup_lits = tl;
-        tup_pats = tpp;
+        elems = inner;
         binding = "__tupslot";
         bn += 1;
       } else if p.peek_is_pat_literal() {
@@ -5009,12 +4842,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
           }
           one = astbuild.e_binary(ast.AndOp, astbuild.e_binary(ast.GeOp, astbuild.e_ident(slot), lit_expr), astbuild.e_binary(hi_op, astbuild.e_ident(slot), hi_expr));
         }
-        if has_lit_cond {
-          lit_cond = astbuild.e_binary(ast.AndOp, lit_cond, one);
-        } else {
-          lit_cond = one;
-        }
-        has_lit_cond = true;
+        lit_cond = with_test(lit_cond, one);
         bn += 1;
       } else {
         let inner = p.peek_ident();
@@ -5048,7 +4876,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     }
   }
   let no_fields: string[] = [];
-  (ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: bare_name, type_name: name, binding: binding, extra_bindings: extra_bindings, nested: nested, at_binding: at_binding, field_names: no_fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: tup_kinds, tup_binds: tup_binds, tup_lits: tup_lits, tup_pats: tup_pats, rest_written: false }), p)
+  (ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: bare_name, type_name: name, binding: binding, extra_bindings: extra_bindings, nested: nested, at_binding: at_binding, field_names: no_fields, lit_cond: lit_cond, elems: elems, rest_written: false }), p)
 }
 
 function parse_record_variant_pattern(p: Par, name: string, at_binding: string): (ast.Pattern, Par) {
@@ -5057,18 +4885,16 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
   let slots: string[] = [];
   let nested: ast.Pattern[] = [];
   let any_nested = false;
-  let lit_cond = astbuild.e_bool(true);
-  let has_lit_cond = false;
+  let lit_cond: Option[ast.Expr] = None;
   for k in 0..sap.fields.len() {
     let slot = sap.binds[k];
     let sub = astbuild.p_wildcard();
-    if sap.kinds[k] == 2 {
+    if let ast.LiteralTest(lit) = sap.tests[k] {
       slot = "__pl" + tag + dl_itoa(k);
-      lit_cond = and_cond(lit_cond, has_lit_cond, astbuild.e_binary(ast.EqOp, astbuild.e_ident(slot), sap.lits[k]));
-      has_lit_cond = true;
-    } else if sap.kinds[k] == 3 {
+      lit_cond = with_test(lit_cond, astbuild.e_binary(ast.EqOp, astbuild.e_ident(slot), lit));
+    } else if let ast.PatternTest(pat) = sap.tests[k] {
       slot = "__np" + tag + dl_itoa(k);
-      sub = sap.pats[k];
+      sub = pat;
       any_nested = true;
     }
     slots = slots.append(slot);
@@ -5078,18 +4904,11 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
     nested = [];
   }
   let (binding, extra) = ast.split_payload_slots(slots);
-  let no_tup_kinds: i32[] = [];
-  let no_tup_binds: string[] = [];
-  let no_tup_lits: ast.Expr[] = [];
-  let no_tup_pats: ast.Pattern[] = [];
-  (ast.PatVariant(ast.PatVariant { record_syntax: true, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: name, binding: binding, extra_bindings: extra, nested: nested, at_binding: at_binding, field_names: sap.fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: sap.rest_written }), sp)
+  (ast.PatVariant(ast.PatVariant { record_syntax: true, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: name, binding: binding, extra_bindings: extra, nested: nested, at_binding: at_binding, field_names: sap.fields, lit_cond: lit_cond, elems: [], rest_written: sap.rest_written }), sp)
 }
 
-function and_cond(acc: ast.Expr, has_acc: bool, one: ast.Expr): ast.Expr {
-  if has_acc {
-    return astbuild.e_binary(ast.AndOp, acc, one);
-  }
-  one
+function with_test(tests: Option[ast.Expr], one: ast.Expr): Option[ast.Expr] {
+  Some(tests.map_or(one, (e: ast.Expr): ast.Expr => astbuild.e_binary(ast.AndOp, e, one)))
 }
 
 function prepend_stmt(s: ast.Stmt, body: ast.Stmt[]): ast.Stmt[] {
@@ -5099,24 +4918,6 @@ function prepend_stmt(s: ast.Stmt, body: ast.Stmt[]): ast.Stmt[] {
     out = out.append(body[i]);
   }
   out
-}
-
-pub function pv_tup(pat: ast.Pattern): (i32[], string[], ast.Expr[], ast.Pattern[]) {
-  let no_k: i32[] = [];
-  let no_b: string[] = [];
-  let no_l: ast.Expr[] = [];
-  let no_p: ast.Pattern[] = [];
-  match pat {
-    ast.PatVariant(v) => {
-      return (v.tup_kinds, v.tup_binds, v.tup_lits, v.tup_pats);
-    },
-    ast.PatWildcard => {
-      return (no_k, no_b, no_l, no_p);
-    },
-    ast.PatLiteral(_) => {
-      return (no_k, no_b, no_l, no_p);
-    }
-  }
 }
 
 function pv_name(pat: ast.Pattern): string {
@@ -5145,7 +4946,7 @@ pub function pattern_needs_probe(pat: ast.Pattern): bool {
     return true;
   }
   if let ast.PatVariant(pv) = pat {
-    return pv.type_name.len() > 0 || pv.tup_kinds.len() > 0;
+    return pv.type_name.len() > 0 || pv.elems.len() > 0;
   }
   false
 }
@@ -5153,7 +4954,7 @@ pub function pattern_needs_probe(pat: ast.Pattern): bool {
 function arm_is_nested(arm: ast.MatchArm): bool {
   match arm.pattern {
     ast.PatVariant(v) => {
-      return v.nested.len() > 0 || v.tup_kinds.len() > 0;
+      return v.nested.len() > 0 || v.elems.len() > 0;
     },
     ast.PatWildcard => {
       return false;
@@ -5170,7 +4971,7 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): bool {
   for i in 0..arms.len() {
     match arms[i].pattern {
       ast.PatVariant(v) => {
-        if v.tup_kinds.len() > 0 {
+        if v.elems.len() > 0 {
           any_tuple = true;
         }
         if v.nested.len() > 0 {
@@ -5191,11 +4992,11 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): bool {
 
 // The arm has no guard, and its payload pattern has only names.
 function arm_takes_each_payload(arm: ast.MatchArm): bool {
-  if arm.has_guard {
+  if arm.guard.is_some() {
     return false;
   }
   if let ast.PatVariant(v) = arm.pattern {
-    return v.nested.len() == 0 && !v.has_lit_cond && tuple_elems_irrefutable(v.tup_kinds, v.tup_pats);
+    return v.nested.len() == 0 && v.lit_cond.is_none() && tuple_elems_irrefutable(v.elems);
   }
   false
 }
@@ -5226,7 +5027,7 @@ function group_loses_a_value(arms: ast.MatchArm[], lo: i32, vn: string): bool {
       covers = covers || arm_takes_each_payload(arms[k]);
     } else {
       in_group = false;
-      if same || pattern_is_wildcard(arms[k].pattern) && arms[k].has_guard {
+      if same || pattern_is_wildcard(arms[k].pattern) && arms[k].guard.is_some() {
         return nested && !covers;
       }
     }
@@ -5269,9 +5070,7 @@ pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stm
     let name = "";
     let rest = false;
     let wild = true;
-    let kinds: i32[] = [];
-    let lits: ast.Expr[] = [];
-    let pats: ast.Pattern[] = [];
+    let tests: ast.FieldTest[] = [];
     if let ast.PatVariant(pv) = arm.pattern {
       wild = false;
       fields = pv.field_names;
@@ -5281,28 +5080,22 @@ pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stm
       for i in 0..fields.len() {
         let bind = ast.payload_binder(pv, i);
         binds = binds.append(bind);
-        let kind = 0;
-        let lit = astbuild.e_bool(true);
-        let pat = astbuild.p_wildcard();
-        if let Some(found) = record_slot_literal(pv.lit_cond, bind) {
-          kind = 2;
-          lit = found;
+        let test: ast.FieldTest = ast.NoTest;
+        if let Some(found) = pv.lit_cond.and_then((e: ast.Expr): Option[ast.Expr] => record_slot_literal(e, bind)) {
+          test = ast.LiteralTest(found);
         } else {
           if i < pv.nested.len() && pattern_needs_probe(pv.nested[i]) {
-            kind = 3;
-            pat = pv.nested[i];
+            test = ast.PatternTest(pv.nested[i]);
           }
         }
-        kinds = kinds.append(kind);
-        lits = lits.append(lit);
-        pats = pats.append(pat);
+        tests = tests.append(test);
       }
     }
     let body = arm.body;
     if value.len() > 0 {
       body = value_arm_body(body, value);
     }
-    arms = arms.append(ast.StructArm { is_wild: wild, type_name: name, binds: binds, fields: fields, field_kinds: kinds, field_lits: lits, field_pats: pats, at_binding: at, rest_written: rest, guard: arm.guard, has_guard: arm.has_guard, body: body, line: arm.line, col: arm.col });
+    arms = arms.append(ast.StructArm { is_wild: wild, type_name: name, binds: binds, fields: fields, tests: tests, at_binding: at, rest_written: rest, guard: arm.guard, body: body, line: arm.line, col: arm.col });
   }
   with_sugar_origin(build_struct_match_fields(m.scrutinee, arms, struct_match_base(m), m.line, m.col), m.origin, m.else_chained)
 }
@@ -5311,7 +5104,7 @@ pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stm
 // position would shadow the temporaries of the parent. Its scrutinee is a
 // fresh temporary, so that name is unique.
 function struct_match_base(m: ast.StmtMatch): string {
-  if m.origin == ast.ORIGIN_PATTERN_PROBE {
+  if m.origin == ast.ProbeMatch {
     if let ast.ExprIdent(id) = m.scrutinee {
       return id.name;
     }
@@ -5336,35 +5129,9 @@ function record_slot_literal(cond: ast.Expr, slot: string): Option[ast.Expr] {
   None
 }
 
-pub function struct_record_source(st: ast.Stmt): Option[ast.StmtMatch] {
-  if let ast.StmtMatch(m) = st {
-    return Some(m);
-  }
-  if let ast.StmtIf(f) = st {
-    let sg = f.sugar;
-    if sg.arms.len() > 0 {
-      return Some(ast.StmtMatch { scrutinee: sg.scrut, arms: sg.arms, sugar: [], line: sg.line, col: sg.col, origin: sg.origin, else_chained: sg.else_chained, arms_open: sg.arms_open });
-    }
-  }
-  None
-}
-
 pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
   let value = "__sm" + dl_itoa(m.line) + "_" + dl_itoa(m.col) + "_r";
   [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))]
-}
-
-pub function struct_record_head(arms: ast.MatchArm[]): string {
-  let name = "";
-  for arm in arms {
-    if let ast.PatVariant(pv) = arm.pattern {
-      if !ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name {
-        return "";
-      }
-      name = pv.type_name;
-    }
-  }
-  name
 }
 
 // The tests of the literal payloads of a nested pattern, at the position of
@@ -5387,9 +5154,9 @@ function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, li
   let tuple_slot = false;
   match pat {
     ast.PatVariant(pv) => {
-      if pv.tup_kinds.len() > 0 {
+      if pv.elems.len() > 0 {
         if pv.type_name.len() == 0 {
-          return wrap_tuple_pattern(path, scrut, pat, line, col);
+          return wrap_tuple_pattern(path, scrut, pv.elems, line, col);
         }
         tuple_slot = true;
       } else {
@@ -5400,16 +5167,16 @@ function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, li
     ast.PatWildcard => {},
     ast.PatLiteral(_) => {}
   }
-  let (mk_pat, mk_tests, mk_hg) = fold_lit_cond(flat, astbuild.e_bool(true), false);
-  let mk_guard = slot_tests_at(mk_tests, line, col);
+  let (mk_pat, mk_tests) = fold_lit_cond(flat, None);
+  let mk_guard = mk_tests.map((e: ast.Expr): ast.Expr => slot_tests_at(e, line, col));
   let mk_arms: ast.MatchArm[] = [];
-  mk_arms = mk_arms.append(ast.MatchArm { pattern: mk_pat, body: body, line: line, col: col, guard: mk_guard, has_guard: mk_hg, alt_cont: false });
+  mk_arms = mk_arms.append(ast.MatchArm { pattern: mk_pat, body: body, line: line, col: col, guard: mk_guard, alt_cont: false });
   let mk_skip: ast.Stmt[] = [];
-  mk_arms = mk_arms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: mk_skip, line: line, col: col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+  mk_arms = mk_arms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: mk_skip, line: line, col: col, guard: None, alt_cont: false });
   if tuple_slot {
     mk_arms = desugar_nested_arms(mk_arms, 0, scrut);
   }
-  [astbuild.s_match_origin(astbuild.e_ident_at(scrut, line, col), mk_arms, line, col, ast.ORIGIN_PATTERN_PROBE)]
+  [astbuild.s_match_origin(astbuild.e_ident_at(scrut, line, col), mk_arms, line, col, ast.ProbeMatch)]
 }
 
 function wrap_payload_pats(path: ast.Stmt[], pv: ast.PatVariant, line: i32, col: i32): ast.Stmt[] {
@@ -5443,34 +5210,34 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
     match a.pattern {
       ast.PatWildcard => {
         inner = flagged;
-        if a.has_guard {
-          inner = [astbuild.s_guard_if(a.guard, flagged, [])];
+        if let Some(guard) = a.guard {
+          inner = [astbuild.s_guard_if(guard, flagged, [])];
         }
       },
       ast.PatVariant(pv) => {
         let marms: ast.MatchArm[] = [];
-        if pv.tup_kinds.len() > 0 {
+        if pv.elems.len() > 0 {
           let one: ast.MatchArm[] = [ast.MatchArm { ...a, body: flagged }];
           marms = marms.append(build_merged_arm(pv.type_name, one, 0, 1, [], false, 0, ""));
         } else {
           let path = flagged;
-          if a.has_guard {
-            path = [astbuild.s_guard_if(a.guard, flagged, [])];
+          if let Some(guard) = a.guard {
+            path = [astbuild.s_guard_if(guard, flagged, [])];
           }
           path = wrap_payload_pats(path, pv, a.line, a.col);
-          let (fp, fg, fhg) = fold_lit_cond(clear_nested_pat(pv), astbuild.e_bool(true), false);
-          marms = marms.append(ast.MatchArm { pattern: fp, body: path, line: a.line, col: a.col, guard: fg, has_guard: fhg, alt_cont: false });
+          let (fp, fg) = fold_lit_cond(clear_nested_pat(pv), None);
+          marms = marms.append(ast.MatchArm { pattern: fp, body: path, line: a.line, col: a.col, guard: fg, alt_cont: false });
         }
         let skip: ast.Stmt[] = [];
-        marms = marms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: skip, line: a.line, col: a.col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
-        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ORIGIN_PATTERN_PROBE)];
+        marms = marms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: skip, line: a.line, col: a.col, guard: None, alt_cont: false });
+        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ProbeMatch)];
       },
       ast.PatLiteral(_) => {
         let marms: ast.MatchArm[] = [
           ast.MatchArm { ...a, body: flagged },
-          ast.MatchArm { pattern: astbuild.p_wildcard(), body: [], line: a.line, col: a.col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false },
+          ast.MatchArm { pattern: astbuild.p_wildcard(), body: [], line: a.line, col: a.col, guard: None, alt_cont: false },
         ];
-        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ORIGIN_PATTERN_PROBE)];
+        inner = [astbuild.s_match_origin(astbuild.e_ident_at(sname, a.line, a.col), marms, a.line, a.col, ast.ProbeMatch)];
       }
     }
     outer = outer.append(astbuild.s_if(cond, inner, []));
@@ -5496,7 +5263,7 @@ function desugar_nested_arms(arms: ast.MatchArm[], depth: i32, tag: string): ast
   let has_fall = false;
   if arms.len() > 0 {
     let last = arms[arms.len() - 1];
-    if pattern_is_wildcard(last.pattern) && !last.has_guard {
+    if pattern_is_wildcard(last.pattern) && last.guard.is_none() {
       fall = last.body;
       has_fall = true;
     }
@@ -5536,7 +5303,7 @@ function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): bool {
   for i in lo..hi {
     match arms[i].pattern {
       ast.PatVariant(v) => {
-        if v.tup_kinds.len() > 0 {
+        if v.elems.len() > 0 {
           return true;
         }
       },
@@ -5547,16 +5314,18 @@ function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): bool {
   false
 }
 
-function tuple_elems_irrefutable(kinds: i32[], pats: ast.Pattern[]): bool {
-  for i in 0..kinds.len() {
-    if kinds[i] == 2 || kinds[i] == 3 {
-      return false;
-    }
-    if kinds[i] == 4 {
-      let (nk, nb, nl, np) = pv_tup(pats[i]);
-      if !tuple_elems_irrefutable(nk, np) {
+pub function tuple_elems_irrefutable(elems: ast.PatElem[]): bool {
+  for elem in elems {
+    match elem {
+      ast.LiteralElem(_) | ast.PatternElem(_) => {
         return false;
-      }
+      },
+      ast.TupleElem(inner) => {
+        if !tuple_elems_irrefutable(inner) {
+          return false;
+        }
+      },
+      ast.NameElem(_) | ast.DiscardElem => {}
     }
   }
   true
@@ -5579,67 +5348,55 @@ function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fa
         inner_body = prepend_stmt(as_header(astbuild.s_var(gv.binding, "", astbuild.e_ident(tmp))), g.body);
       }
     }
-    if pattern_is_wildcard(inner_pat) && !g.has_guard {
+    if pattern_is_wildcard(inner_pat) && g.guard.is_none() {
       has_inner_wild = true;
     }
-    let (fn_pat, fn_g, fn_hg) = fold_lit_cond(inner_pat, g.guard, g.has_guard);
-    inner = inner.append(ast.MatchArm { pattern: fn_pat, body: inner_body, line: g.line, col: g.col, guard: fn_g, has_guard: fn_hg, alt_cont: false });
+    let (fn_pat, fn_g) = fold_lit_cond(inner_pat, g.guard);
+    inner = inner.append(ast.MatchArm { pattern: fn_pat, body: inner_body, line: g.line, col: g.col, guard: fn_g, alt_cont: false });
   }
   if !has_inner_wild && has_fall {
-    inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: fall, line: gp_line, col: gp_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: fall, line: gp_line, col: gp_col, guard: None, alt_cont: false });
   }
   if group_has_tuple(arms, lo, hi) {
     let tarms: ast.TupArm[] = [];
-    let no_k: i32[] = [];
-    let no_p: ast.Pattern[] = [];
-    let no_b: string[] = [];
-    let no_l: ast.Expr[] = [];
     let tuple_covers = false;
     for q in lo..hi {
       let ga = arms[q];
       if let ast.PatVariant(gv2) = ga.pattern {
-        if gv2.tup_kinds.len() > 0 {
-          if !ga.has_guard && tuple_elems_irrefutable(gv2.tup_kinds, gv2.tup_pats) {
+        if gv2.elems.len() > 0 {
+          if ga.guard.is_none() && tuple_elems_irrefutable(gv2.elems) {
             tuple_covers = true;
           }
-          tarms = tarms.append(ast.TupArm { is_wild: false, elem_kinds: gv2.tup_kinds, binds: gv2.tup_binds, lits: gv2.tup_lits, elem_pats: gv2.tup_pats, at_binding: "", guard: ga.guard, has_guard: ga.has_guard, body: ga.body, line: ga.line, col: ga.col, alt_cont: false });
+          tarms = tarms.append(ast.TupArm { is_wild: false, elems: gv2.elems, at_binding: "", guard: ga.guard, body: ga.body, line: ga.line, col: ga.col, alt_cont: false });
         } else {
           let b2 = ga.body;
           if gv2.binding.len() > 0 && gv2.binding != "_" {
             b2 = prepend_stmt(as_header(astbuild.s_var(gv2.binding, "", astbuild.e_ident(tmp))), ga.body);
           }
-          if !ga.has_guard {
+          if ga.guard.is_none() {
             tuple_covers = true;
           }
-          tarms = tarms.append(ast.TupArm { is_wild: true, elem_kinds: no_k, binds: no_b, lits: no_l, elem_pats: no_p, at_binding: "", guard: ga.guard, has_guard: ga.has_guard, body: b2, line: ga.line, col: ga.col, alt_cont: false });
+          tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: ga.guard, body: b2, line: ga.line, col: ga.col, alt_cont: false });
         }
       }
     }
     if !tuple_covers && has_fall {
-      tarms = tarms.append(ast.TupArm { is_wild: true, elem_kinds: no_k, binds: no_b, lits: no_l, elem_pats: no_p, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: fall, line: gp_line, col: gp_col, alt_cont: false });
+      tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: None, body: fall, line: gp_line, col: gp_col, alt_cont: false });
     }
-    let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ast.ORIGIN_PATTERN_PROBE, false);
+    let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ast.ProbeMatch, false);
     let t_no_extra: string[] = [];
     let t_no_nested: ast.Pattern[] = [];
-    let t_nk: i32[] = [];
-    let t_nb: string[] = [];
-    let t_nl: ast.Expr[] = [];
-    let t_np: ast.Pattern[] = [];
-    let t_merged: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: t_no_extra, nested: t_no_nested, at_binding: "", field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false, tup_kinds: t_nk, tup_binds: t_nb, tup_lits: t_nl, tup_pats: t_np, rest_written: false });
+    let t_merged: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: t_no_extra, nested: t_no_nested, at_binding: "", field_names: [], lit_cond: None, elems: [], rest_written: false });
     let t_body: ast.Stmt[] = [tmatch];
-    return ast.MatchArm { pattern: t_merged, body: t_body, line: gp_line, col: gp_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
+    return ast.MatchArm { pattern: t_merged, body: t_body, line: gp_line, col: gp_col, guard: None, alt_cont: false };
   }
   let inner_desugared = desugar_nested_arms(inner, depth + 1, tag);
   let inner_match = astbuild.s_match_at(astbuild.e_ident(tmp), inner_desugared, gp_line, gp_col);
   let no_extra: string[] = [];
   let no_nested: ast.Pattern[] = [];
-  let no_tup_kinds: i32[] = [];
-  let no_tup_binds: string[] = [];
-  let no_tup_lits: ast.Expr[] = [];
-  let no_tup_pats: ast.Pattern[] = [];
-  let merged_pat: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false });
+  let merged_pat: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: None, elems: [], rest_written: false });
   let body: ast.Stmt[] = [inner_match];
-  ast.MatchArm { pattern: merged_pat, body: body, line: gp_line, col: gp_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false }
+  ast.MatchArm { pattern: merged_pat, body: body, line: gp_line, col: gp_col, guard: None, alt_cont: false }
 }
 
 function stmts_have_parse_error(body: ast.Stmt[]): bool {
@@ -5701,15 +5458,8 @@ function parse_literal_match_stmt(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
         preserve_patterns = true;
       }
     }
-    let lguard = astbuild.e_bool(true);
-    let lhas_guard = false;
-    if p.peek_keyword() == "when" {
-      p = p.advance();
-      let (lgr_expr, lgr_p) = parse_expr(p);
-      p = lgr_p;
-      lguard = lgr_expr;
-      lhas_guard = true;
-    }
+    let (lguard, lgr_p) = parse_guard(p);
+    p = lgr_p;
     p = p.expect("=>");
     if p.stuck_since(arm_errs) {
       return stuck_arm_stmt(p, arms_open, held);
@@ -5722,12 +5472,12 @@ function parse_literal_match_stmt(p: Par, arms_open: i32, sr_expr: ast.Expr, mkl
       return stuck_arm_stmt(p, arms_open, held);
     }
     if lwild {
-      lit_arms = lit_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: lguard, has_guard: lhas_guard, body: lbb_body, line: laline, col: lacol, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
+      lit_arms = lit_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: lguard, body: lbb_body, line: laline, col: lacol, range: None, alt_cont: false, at_binding: "" });
       patterns = patterns.append(lpattern);
     } else {
       let lai = 0;
       while lai < lalts.lits.len() {
-        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, has_guard: lhas_guard, body: lbb_body, line: laline, col: lacol, range_hi: lalts.his[lai], has_range: lalts.hrs[lai], range_inclusive: lalts.incs[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
+        lit_arms = lit_arms.append(ast.LitArm { is_wild: false, lit: lalts.lits[lai], guard: lguard, body: lbb_body, line: laline, col: lacol, range: lalts.ranges[lai], alt_cont: lai > 0, at_binding: lalts.ats[lai] });
         patterns = patterns.append(literal_pattern(lit_arms[lit_arms.len() - 1]));
         lai += 1;
       }
@@ -5770,30 +5520,30 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       p = t_at_p;
       let tpats: ast.TupArm[] = [];
       if p.peek_punct() == "(" {
-        let (tpr_elem_kinds, tpr_binds, tpr_lits, tpr_pats, tpr_p) = parse_tuple_arm_pattern(p);
+        let (tpr_elems, tpr_p) = parse_tuple_arm_pattern(p);
         p = tpr_p;
         if p.stuck_since(pat_errs) {
           return stuck_arm_stmt(p, arms_open, held);
         }
-        if tpr_elem_kinds.len() == 0 {
+        if tpr_elems.len() == 0 {
           return (s_unknown(p, ast.fault_mark(REPORTED)), p);
         }
-        tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tpr_elem_kinds, binds: tpr_binds, lits: tpr_lits, elem_pats: tpr_pats, at_binding: t_at, guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
+        tpats = tpats.append(ast.TupArm { is_wild: false, elems: tpr_elems, at_binding: t_at, guard: None, body: t_empty_body, line: taline, col: tacol, alt_cont: false });
         while p.peek_punct() == "|" {
           p = p.advance();
           let tor_line = p.peek_line();
           let tor_col = p.peek_col();
           let (tor_at, tor_at_p) = take_tuple_at(p);
           p = tor_at_p;
-          let (tor_kinds, tor_binds, tor_lits, tor_pats, tor_p) = parse_tuple_arm_pattern(p);
+          let (tor_elems, tor_p) = parse_tuple_arm_pattern(p);
           p = tor_p;
           if p.stuck_since(pat_errs) {
             return stuck_arm_stmt(p, arms_open, held);
           }
-          if tor_kinds.len() == 0 {
+          if tor_elems.len() == 0 {
             return (s_unknown(p, ast.fault_mark(REPORTED)), p);
           }
-          tpats = tpats.append(ast.TupArm { is_wild: false, elem_kinds: tor_kinds, binds: tor_binds, lits: tor_lits, elem_pats: tor_pats, at_binding: tor_at, guard: astbuild.e_bool(true), has_guard: false, body: t_empty_body, line: tor_line, col: tor_col, alt_cont: false });
+          tpats = tpats.append(ast.TupArm { is_wild: false, elems: tor_elems, at_binding: tor_at, guard: None, body: t_empty_body, line: tor_line, col: tor_col, alt_cont: false });
         }
       } else {
         let (twp_pattern, twp_p) = parse_pattern(p);
@@ -5806,15 +5556,8 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
         }
         t_wild = true;
       }
-      let t_guard = astbuild.e_bool(true);
-      let t_has_guard = false;
-      if p.peek_keyword() == "when" {
-        p = p.advance();
-        let (tgr_expr, tgr_p) = parse_expr(p);
-        p = tgr_p;
-        t_guard = tgr_expr;
-        t_has_guard = true;
-      }
+      let (t_guard, tgr_p) = parse_guard(p);
+      p = tgr_p;
       p = p.expect("=>");
       if p.stuck_since(pat_errs) {
         return stuck_arm_stmt(p, arms_open, held);
@@ -5827,15 +5570,11 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
         return stuck_arm_stmt(p, arms_open, held);
       }
       if t_wild {
-        let tw_kinds: i32[] = [];
-        let tw_pats: ast.Pattern[] = [];
-        let tw_binds: string[] = [];
-        let tw_lits: ast.Expr[] = [];
-        tarms = tarms.append(ast.TupArm { is_wild: true, elem_kinds: tw_kinds, binds: tw_binds, lits: tw_lits, elem_pats: tw_pats, at_binding: "", guard: t_guard, has_guard: t_has_guard, body: tbb_body, line: taline, col: tacol, alt_cont: false });
+        tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: t_guard, body: tbb_body, line: taline, col: tacol, alt_cont: false });
       } else {
         for talt in 0..tpats.len() {
           let tpa = tpats[talt];
-          tarms = tarms.append(ast.TupArm { is_wild: false, elem_kinds: tpa.elem_kinds, binds: tpa.binds, lits: tpa.lits, elem_pats: tpa.elem_pats, at_binding: tpa.at_binding, guard: t_guard, has_guard: t_has_guard, body: tbb_body, line: tpa.line, col: tpa.col, alt_cont: talt > 0 });
+          tarms = tarms.append(ast.TupArm { is_wild: false, elems: tpa.elems, at_binding: tpa.at_binding, guard: t_guard, body: tbb_body, line: tpa.line, col: tpa.col, alt_cont: talt > 0 });
         }
       }
       let (sep, more) = p.arm_sep();
@@ -5869,15 +5608,8 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
     if p.stuck_since(pat_errs) {
       return stuck_arm_stmt(p, arms_open, held);
     }
-    let arm_guard = astbuild.e_bool(true);
-    let arm_has_guard = false;
-    if p.peek_keyword() == "when" {
-      p = p.advance();
-      let (gr_expr, gr_p) = parse_expr(p);
-      p = gr_p;
-      arm_guard = gr_expr;
-      arm_has_guard = true;
-    }
+    let (arm_guard, gr_p) = parse_guard(p);
+    p = gr_p;
     p = p.expect("=>");
     if p.stuck_since(pat_errs) {
       return stuck_arm_stmt(p, arms_open, held);
@@ -5890,9 +5622,9 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
       return stuck_arm_stmt(p, arms_open, held);
     }
     for pi in 0..pats.len() {
-      written = written.append(ast.MatchArm { pattern: pats[pi], body: bb_body, line: aline, col: acol, guard: arm_guard, has_guard: arm_has_guard, alt_cont: pi > 0 });
-      let (fs_pat, fs_g, fs_hg) = fold_lit_cond(pats[pi], arm_guard, arm_has_guard);
-      arms = arms.append(ast.MatchArm { pattern: fs_pat, body: bb_body, line: aline, col: acol, guard: fs_g, has_guard: fs_hg, alt_cont: false });
+      written = written.append(ast.MatchArm { pattern: pats[pi], body: bb_body, line: aline, col: acol, guard: arm_guard, alt_cont: pi > 0 });
+      let (fs_pat, fs_g) = fold_lit_cond(pats[pi], arm_guard);
+      arms = arms.append(ast.MatchArm { pattern: fs_pat, body: bb_body, line: aline, col: acol, guard: fs_g, alt_cont: false });
     }
     let (sep, more) = p.arm_sep();
     p = sep;
@@ -5919,7 +5651,7 @@ function arms_have_written_form(written: ast.MatchArm[]): bool {
     }
     match written[i].pattern {
       ast.PatVariant(v) => {
-        if v.nested.len() > 0 || v.has_lit_cond || v.tup_kinds.len() > 0 {
+        if v.nested.len() > 0 || v.lit_cond.is_some() || v.elems.len() > 0 {
           return true;
         }
       },
@@ -5927,36 +5659,6 @@ function arms_have_written_form(written: ast.MatchArm[]): bool {
       ast.PatLiteral(_) => {
         return true;
       }
-    }
-  }
-  false
-}
-
-function mentions_name(e: ast.Expr, name: string, hit: bool): bool {
-  if hit {
-    return true;
-  }
-  match e {
-    ast.ExprIdent(id) => {
-      return id.name == name;
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-pub function stmt_mentions(st: ast.Stmt, name: string): bool {
-  function visit(n: ast.Expr, own a: bool): bool {
-    mentions_name(n, name, a)
-  }
-  astwalk.fold_stmt(st, false, visit)
-}
-
-pub function stmts_mention(stmts: ast.Stmt[], name: string): bool {
-  for st in stmts {
-    if stmt_mentions(st, name) {
-      return true;
     }
   }
   false
@@ -6182,30 +5884,29 @@ function parse_let_pattern(p: Par, start: Par, qualified_record: bool, vline: i3
   let lsp_arms: ast.MatchArm[] = [];
   let lsp_written: ast.MatchArm[] = [];
   for lsp_i in 0..lsp_pats.len() {
-    lsp_written = lsp_written.append(ast.MatchArm { pattern: lsp_pats[lsp_i], body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: astbuild.e_bool(true), has_guard: false, alt_cont: lsp_i > 0 });
-    let (fl_pat, fl_g, fl_hg) = fold_lit_cond(lsp_pats[lsp_i], astbuild.e_bool(true), false);
-    lsp_arms = lsp_arms.append(ast.MatchArm { pattern: fl_pat, body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: fl_g, has_guard: fl_hg, alt_cont: false });
+    lsp_written = lsp_written.append(ast.MatchArm { pattern: lsp_pats[lsp_i], body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: None, alt_cont: lsp_i > 0 });
+    let (fl_pat, fl_g) = fold_lit_cond(lsp_pats[lsp_i], None);
+    lsp_arms = lsp_arms.append(ast.MatchArm { pattern: fl_pat, body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: fl_g, alt_cont: false });
   }
-  let lsp_wild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: lsp_else, line: vline, col: vcol, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
+  let lsp_wild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: lsp_else, line: vline, col: vcol, guard: None, alt_cont: false };
   lsp_arms = lsp_arms.append(lsp_wild);
   lsp_written = lsp_written.append(lsp_wild);
   if arms_take_flag_chain(lsp_arms) {
-    return let_else_stmt(with_sugar_origin(build_nested_arm_match(lsp_init, lsp_arms, lsp_written, vline, vcol), "let_else", false), lsp_tail, vline, vcol);
+    return let_else_stmt(with_sugar_origin(build_nested_arm_match(lsp_init, lsp_arms, lsp_written, vline, vcol), ast.LetElseMatch, false), lsp_tail, vline, vcol);
   }
   lsp_arms = desugar_nested_arms(lsp_arms, 0, "");
   let lsp_sugar: ast.MatchArm[] = [];
   if arms_have_written_form(lsp_written) {
     lsp_sugar = lsp_written;
   }
-  let_else_stmt(astbuild.s_match_origin_sugared(lsp_init, lsp_arms, lsp_sugar, vline, vcol, "let_else"), lsp_tail, vline, vcol)
+  let_else_stmt(astbuild.s_match_origin_sugared(lsp_init, lsp_arms, lsp_sugar, vline, vcol, ast.LetElseMatch), lsp_tail, vline, vcol)
 }
 
 const TUPLE_OF_NAMES_ELSE: string = "a tuple of names always binds, so it takes no `else`; a pattern that can miss goes in an element, e.g. `let (a, Some(b)) = …`";
 
-function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt, Par) {
+function parse_let_value(p: Par, name: string, is_const: bool, vline: i32, vcol: i32): (ast.Stmt, Par) {
   let type_name = "";
-  let v_fn_ret = "";
-  let v_fn_ptys: string[] = [];
+  let v_sig: Option[typeref.FnSig] = None;
   if p.peek_punct() == ":" {
     p = p.advance();
     let (vtr, vtr_p) = parse_decl_type(p);
@@ -6214,8 +5915,7 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
     }
     p = vtr_p;
     type_name = vtr.name;
-    v_fn_ret = vtr.fn_ret;
-    v_fn_ptys = vtr.fn_params;
+    v_sig = vtr.sig;
   }
   if p.peek_punct() != "=" {
     return (unreported(p, missing_fault("= in let")), p);
@@ -6228,12 +5928,24 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
   }
   p = p.end_of(init_expr);
   if !p.verbatim {
-    init_expr = stamp_lambda_ret(init_expr, let_fn_result(type_name, v_fn_ret));
+    init_expr = stamp_lambda_ret(init_expr, let_fn_result(type_name, v_sig));
     init_expr = stamp_value_block_ret(init_expr, type_name);
   }
   let id = p.decl_count + 1;
   p = Par { ...p, decl_count: id };
-  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, fn_ret: v_fn_ret, fn_param_types: v_fn_ptys, destr: ast.no_destr(), header: false, lit_until: [] }), p)
+  (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, sig: v_sig, destr: ast.no_destr(), is_const: is_const, header: false, lit_until: [] }), p)
+}
+
+// `const NAME = value;` in a body. A const takes one name and not a pattern.
+function parse_const_stmt(p: Par): (ast.Stmt, Par) {
+  let line = p.peek_line();
+  let col = p.peek_col();
+  p = p.advance();
+  let name = p.peek_ident();
+  if name.len() == 0 {
+    return (unreported(p, missing_fault("identifier")), p);
+  }
+  parse_let_value(p.advance(), name, true, line, col)
 }
 
 function parse_let_stmt(p: Par): (ast.Stmt, Par) {
@@ -6303,10 +6015,10 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     p = lel_tail.par;
     let lel_arms: ast.LitArm[] = [];
     for lel_i in 0..lel.lits.len() {
-      lel_arms = lel_arms.append(ast.LitArm { is_wild: false, lit: lel.lits[lel_i], guard: astbuild.e_bool(true), has_guard: false, body: lel_rest, line: vline, col: vcol, range_hi: lel.his[lel_i], has_range: lel.hrs[lel_i], range_inclusive: lel.incs[lel_i], alt_cont: lel_i > 0, at_binding: lel.ats[lel_i] });
+      lel_arms = lel_arms.append(ast.LitArm { is_wild: false, lit: lel.lits[lel_i], guard: None, body: lel_rest, line: vline, col: vcol, range: lel.ranges[lel_i], alt_cont: lel_i > 0, at_binding: lel.ats[lel_i] });
     }
-    lel_arms = lel_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: astbuild.e_bool(true), has_guard: false, body: lel_else, line: vline, col: vcol, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
-    return let_else_stmt(with_sugar_origin(build_literal_match(lel_init, lel_arms, vline, vcol), "let_else", false), lel_tail, vline, vcol);
+    lel_arms = lel_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: None, body: lel_else, line: vline, col: vcol, range: None, alt_cont: false, at_binding: "" });
+    return let_else_stmt(with_sugar_origin(build_literal_match(lel_init, lel_arms, vline, vcol), ast.LetElseMatch, false), lel_tail, vline, vcol);
   }
   let name = p.peek_ident();
   if name.len() == 0 {
@@ -6324,7 +6036,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
   if p.peek_punct() == "(" || p.peek_punct() == "@" || p.peek_punct() == "|" || p.peek_punct() == "." {
     return parse_let_pattern(p, le_pat_start, qualified_record, vline, vcol);
   }
-  parse_let_value(p, name, vline, vcol)
+  parse_let_value(p, name, false, vline, vcol)
 }
 
 struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], else_chained: bool }
@@ -6350,7 +6062,7 @@ function parse_pattern_if_branches(p: Par, value_form: bool): PatternIfBranches 
   let chained = p.peek_keyword() == "if";
   if chained {
     let chain = parse_if_chain(p);
-    let expr = value_chain_expr(chain, ast.ORIGIN_IF_EXPR, p.peek_line(), p.peek_col());
+    let expr = value_chain_expr(chain, ast.IfLambda, p.peek_line(), p.peek_col());
     no = [astbuild.s_return(expr)];
     p = chain.par;
   } else {
@@ -6377,12 +6089,12 @@ function parse_tuple_alternatives(p: Par): TupleAlternatives {
     let line = p.peek_line();
     let col = p.peek_col();
     let (at, at_p) = take_tuple_at(p);
-    let (kinds, binds, lits, elems, next) = parse_tuple_arm_pattern(at_p);
+    let (elems, next) = parse_tuple_arm_pattern(at_p);
     p = next;
-    if kinds.len() == 0 {
+    if elems.len() == 0 {
       return TupleAlternatives { pats: pats, ok: false, par: p };
     }
-    pats = pats.append(ast.TupArm { is_wild: false, elem_kinds: kinds, binds: binds, lits: lits, elem_pats: elems, at_binding: at, guard: astbuild.e_bool(true), has_guard: false, body: no_body, line: line, col: col, alt_cont: false });
+    pats = pats.append(ast.TupArm { is_wild: false, elems: elems, at_binding: at, guard: None, body: no_body, line: line, col: col, alt_cont: false });
     more = p.peek_punct() == "|";
     if more {
       p = p.advance();
@@ -6395,13 +6107,9 @@ function tuple_alternative_arms(alts: TupleAlternatives, yes: ast.Stmt[], no: as
   let arms: ast.TupArm[] = [];
   for i in 0..alts.pats.len() {
     let a = alts.pats[i];
-    arms = arms.append(ast.TupArm { is_wild: false, elem_kinds: a.elem_kinds, binds: a.binds, lits: a.lits, elem_pats: a.elem_pats, at_binding: a.at_binding, guard: astbuild.e_bool(true), has_guard: false, body: yes, line: a.line, col: a.col, alt_cont: i > 0 });
+    arms = arms.append(ast.TupArm { is_wild: false, elems: a.elems, at_binding: a.at_binding, guard: None, body: yes, line: a.line, col: a.col, alt_cont: i > 0 });
   }
-  let wk: i32[] = [];
-  let wb: string[] = [];
-  let wl: ast.Expr[] = [];
-  let wp: ast.Pattern[] = [];
-  arms.append(ast.TupArm { is_wild: true, elem_kinds: wk, binds: wb, lits: wl, elem_pats: wp, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: no, line: line, col: col, alt_cont: false })
+  arms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: None, body: no, line: line, col: col, alt_cont: false })
 }
 
 function record_let_else_ahead(start: Par): bool {
@@ -6442,7 +6150,7 @@ function parse_let_tuple_else(start: Par, vline: i32, vcol: i32): (ast.Stmt, Par
   }
   let tail = parse_let_else_tail(sp.with_no_struct(start.no_struct), vline, vcol);
   let arms = tuple_alternative_arms(alts, tail.rest, tail.else_body, vline, vcol);
-  let_else_stmt(with_sugar_origin(build_tuple_match(scrut, arms, vline, vcol), "let_else", false), tail, vline, vcol)
+  let_else_stmt(with_sugar_origin(build_tuple_match(scrut, arms, vline, vcol), ast.LetElseMatch, false), tail, vline, vcol)
 }
 
 function parse_pattern_if(p: Par, value_form: bool): IfChain {
@@ -6475,7 +6183,7 @@ function parse_pattern_if(p: Par, value_form: bool): IfChain {
       ilt_no = value_arm_body(ilt_no, value_local);
     }
     let ilt_arms = tuple_alternative_arms(ilt, ilt_yes, ilt_no, ilt_line, ilt_col);
-    return pattern_if_chain(with_sugar_origin(build_tuple_match(ilt_scrut, ilt_arms, ilt_line, ilt_col), "if_let", branches.else_chained), p, ilt_local);
+    return pattern_if_chain(with_sugar_origin(build_tuple_match(ilt_scrut, ilt_arms, ilt_line, ilt_col), ast.IfLetMatch, branches.else_chained), p, ilt_local);
   }
   // Literal and range patterns share the literal match builder.
   if p.peek_is_pat_literal() || p.peek_at_literal() {
@@ -6497,18 +6205,18 @@ function parse_pattern_if(p: Par, value_form: bool): IfChain {
     let ill_else = branches.no;
     let ill_arms: ast.LitArm[] = [];
     for ill_i in 0..ill.lits.len() {
-      ill_arms = ill_arms.append(ast.LitArm { is_wild: false, lit: ill.lits[ill_i], guard: astbuild.e_bool(true), has_guard: false, body: ill_then, line: ill_line, col: ill_col, range_hi: ill.his[ill_i], has_range: ill.hrs[ill_i], range_inclusive: ill.incs[ill_i], alt_cont: ill_i > 0, at_binding: ill.ats[ill_i] });
+      ill_arms = ill_arms.append(ast.LitArm { is_wild: false, lit: ill.lits[ill_i], guard: None, body: ill_then, line: ill_line, col: ill_col, range: ill.ranges[ill_i], alt_cont: ill_i > 0, at_binding: ill.ats[ill_i] });
     }
-    ill_arms = ill_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: astbuild.e_bool(true), has_guard: false, body: ill_else, line: ill_line, col: ill_col, range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, alt_cont: false, at_binding: "" });
+    ill_arms = ill_arms.append(ast.LitArm { is_wild: true, lit: astbuild.e_bool(true), guard: None, body: ill_else, line: ill_line, col: ill_col, range: None, alt_cont: false, at_binding: "" });
     if let ast.ExprIdent(_) = ill_scrut {} else if value_form {
       let lm = literal_scrut_local(ill_line, ill_col);
       let lchain = build_literal_match(astbuild.e_ident(lm), ill_arms, ill_line, ill_col);
       if let ast.StmtIf(_) = lchain {
-        let bound = with_sugar_origin(with_written_scrut(lchain, ill_scrut), "if_let", branches.else_chained);
+        let bound = with_sugar_origin(with_written_scrut(lchain, ill_scrut), ast.IfLetMatch, branches.else_chained);
         return IfChain { par: p, stmt: bound, value_local: "", scrut_bind: [astbuild.s_var_at(lm, "", ill_scrut, ill_line, ill_col)] };
       }
     }
-    return pattern_if_chain(with_sugar_origin(build_literal_match(ill_scrut, ill_arms, ill_line, ill_col), "if_let", branches.else_chained), p, "");
+    return pattern_if_chain(with_sugar_origin(build_literal_match(ill_scrut, ill_arms, ill_line, ill_col), ast.IfLetMatch, branches.else_chained), p, "");
   }
   let il_line = p.peek_line();
   let il_col = p.peek_col();
@@ -6540,11 +6248,11 @@ function parse_pattern_if(p: Par, value_form: bool): IfChain {
   let ilarms: ast.MatchArm[] = [];
   let ilwritten: ast.MatchArm[] = [];
   for ilpi in 0..ilpats.len() {
-    ilwritten = ilwritten.append(ast.MatchArm { pattern: ilpats[ilpi], body: ilthen_body, line: il_line, col: il_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
-    let (fi_pat, fi_g, fi_hg) = fold_lit_cond(ilpats[ilpi], astbuild.e_bool(true), false);
-    ilarms = ilarms.append(ast.MatchArm { pattern: fi_pat, body: ilthen_body, line: il_line, col: il_col, guard: fi_g, has_guard: fi_hg, alt_cont: false });
+    ilwritten = ilwritten.append(ast.MatchArm { pattern: ilpats[ilpi], body: ilthen_body, line: il_line, col: il_col, guard: None, alt_cont: false });
+    let (fi_pat, fi_g) = fold_lit_cond(ilpats[ilpi], None);
+    ilarms = ilarms.append(ast.MatchArm { pattern: fi_pat, body: ilthen_body, line: il_line, col: il_col, guard: fi_g, alt_cont: false });
   }
-  let ilwild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: ilelse, line: il_line, col: il_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
+  let ilwild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: ilelse, line: il_line, col: il_col, guard: None, alt_cont: false };
   ilarms = ilarms.append(ilwild);
   ilwritten = ilwritten.append(ilwild);
   let il_local = "";
@@ -6554,14 +6262,14 @@ function parse_pattern_if(p: Par, value_form: bool): IfChain {
     ilwritten = arms_value_bodies(ilwritten, value_local);
   }
   if arms_take_flag_chain(ilarms) {
-    return pattern_if_chain(with_sugar_origin(build_nested_arm_match(ilscrut_expr, ilarms, ilwritten, il_line, il_col), "if_let", branches.else_chained), p, il_local);
+    return pattern_if_chain(with_sugar_origin(build_nested_arm_match(ilscrut_expr, ilarms, ilwritten, il_line, il_col), ast.IfLetMatch, branches.else_chained), p, il_local);
   }
   ilarms = desugar_nested_arms(ilarms, 0, "");
   let ilsugar: ast.MatchArm[] = [];
   if arms_have_written_form(ilwritten) {
     ilsugar = ilwritten;
   }
-  pattern_if_chain(with_sugar_origin(astbuild.s_match_sugared(ilscrut_expr, ilarms, ilsugar, il_line, il_col), "if_let", branches.else_chained), p, il_local)
+  pattern_if_chain(with_sugar_origin(astbuild.s_match_sugared(ilscrut_expr, ilarms, ilsugar, il_line, il_col), ast.IfLetMatch, branches.else_chained), p, il_local)
 }
 
 function parse_if_stmt(p: Par): (ast.Stmt, Par) {
@@ -6674,7 +6382,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
   }
   if p.peek_ident() == "unsafe" && p.advance().peek_punct() == "{" {
     let (unsafe_body, unsafe_end) = parse_block(p.advance());
-    return (astbuild.s_if_tagged(unsafe_body, "unsafe"), unsafe_end);
+    return (astbuild.s_if_tagged(unsafe_body, ast.UnsafeIf), unsafe_end);
   }
   if p.peek_punct() == "{" {
     let (bb_body, bb_p) = parse_block(p);
@@ -6719,7 +6427,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
         as_text = astbuild.e_binary(ast.AddOp, astbuild.e_string("assertion failed: "), as_msg);
       }
       let as_noelse: ast.Stmt[] = [];
-      return (astbuild.s_if_origin(astbuild.e_unary(ast.NotOp, as_cond), abort_body(as_text, "1"), as_noelse, ast.ORIGIN_ASSERT), asp);
+      return (astbuild.s_if_origin(astbuild.e_unary(ast.NotOp, as_cond), abort_body(as_text, "1"), as_noelse, ast.AssertIf), asp);
     }
   }
   if p.peek_ident() == "todo" {
@@ -6752,7 +6460,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       if td_has_msg {
         td_text = astbuild.e_binary(ast.AddOp, astbuild.e_string("todo: "), td_msg);
       }
-      return (astbuild.s_if_tagged(abort_body(td_text, "101"), ast.ORIGIN_TODO), Par { ...tdp, todos: tdp.todos.append(td_site) });
+      return (astbuild.s_if_tagged(abort_body(td_text, "101"), ast.TodoIf), Par { ...tdp, todos: tdp.todos.append(td_site) });
     }
   }
   let kw = p.peek_keyword();
@@ -6788,11 +6496,11 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       return (s_unknown_at(decl_fault("nested function \"" + fr_func.name + "\" declares type parameters: declare a generic function at the top level"), fr_func.line, fr_func.col), p);
     }
     for prm in fr_func.params {
-      if prm.has_default {
+      if prm.default_value.is_some() {
         return (s_unknown_at(decl_fault("nested function \"" + fr_func.name + "\" gives parameter \"" + prm.name + "\" a default value: declare a function with default values at the top level"), fr_func.line, fr_func.col), p);
       }
     }
-    let lam = astbuild.e_lambda_at(fr_func.params, fr_func.ret_type, fr_func.body, ast.ORIGIN_NESTED_FN, fr_func.line, fr_func.col, fr_func.ret_fn_ret, fr_func.ret_fn_param_types, fr_func.ret_own);
+    let lam = astbuild.e_lambda_at(fr_func.params, fr_func.ret_type, fr_func.body, ast.NestedFnLambda, fr_func.line, fr_func.col, fr_func.ret_sig, fr_func.ret_own);
     if p.verbatim {
       return (astbuild.s_var_at(fr_func.name, "@fndecl", lam, fr_func.line, fr_func.col), p);
     }
@@ -6832,6 +6540,9 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
   }
   if kw == "let" {
     return parse_let_stmt(p);
+  }
+  if kw == "const" {
+    return parse_const_stmt(p);
   }
   if kw == "return" {
     return parse_return_stmt(p);
@@ -6878,7 +6589,7 @@ function parse_assign_chain(p0: Par, exprs0: ast.Expr[], lines0: i32[], cols0: i
     stmts = stmts.append(link);
     i -= 1;
   }
-  (astbuild.s_if_tagged(stmts, "chain_assign"), p)
+  (astbuild.s_if_tagged(stmts, ast.ChainAssignIf), p)
 }
 
 function chained_compound(p: Par): (ast.Stmt, Par) {
@@ -6966,16 +6677,6 @@ function ret_spelling_is_array(name: string): bool {
 
 // The result type of a function type as written, or "" for a spelling that
 // names no type.
-function fn_ret_admitted(name: string): string {
-  if ret_spelling_is_array(name) || util.is_tuple_type_name(name) {
-    return name;
-  }
-  let open = typeref.first_bracket(name);
-  let base = if open < 0 { name } else { slice_unchecked(name, 0, open).to_owned() };
-  let named = base.len() > 0 && base[0] != b'(' && base != "fn" && base != "unknown" && base != "any";
-  if named { name } else { "" }
-}
-
 // Whether the token n after p is the arrow of a function type. No type starts
 // with "{", so in `(): (i32) => () => {` the last arrow is of the lambda.
 function type_arrow_at(p: Par, n: i32): bool {
@@ -6986,47 +6687,47 @@ function at_unit_type(p: Par): bool {
   p.peek_punct() == "(" && p.peek_punct_at(1) == ")" && !type_arrow_at(p, 2)
 }
 
-function consume_array_suffix(p: Par, name: string): (string, string, Par) {
+function consume_array_suffix(p: Par, name: string): (string, Par) {
   while p.peek_punct() == "[" {
     p = p.advance();
     if p.peek_punct() != "]" {
-      return (name, "", p.expect("]"));
+      return (name, p.expect("]"));
     }
     p = p.advance();
     name += "[]";
   }
-  (name, "", p)
+  (name, p)
 }
 
-function parse_type_dyn(p: Par): (string, string, Par) {
+function parse_type_dyn(p: Par): (string, Par) {
   p = p.advance();
-  let (dinner_name, dinner_fn_ret, dinner_p) = parse_dyn_trait(p);
+  let (dinner_name, dinner_p) = parse_dyn_trait(p);
   p = dinner_p;
   let dynname = dinner_name;
   while p.peek_punct() == "+" {
     p = p.advance();
-    let (dmore_name, dmore_fn_ret, dmore_p) = parse_dyn_trait(p);
+    let (dmore_name, dmore_p) = parse_dyn_trait(p);
     p = dmore_p;
     if dmore_name.len() == 0 {
-      return ("", "", p);
+      return ("", p);
     }
     dynname = dynname + " + " + dmore_name;
   }
-  ("dyn " + dynname, "", p)
+  ("dyn " + dynname, p)
 }
 
 // A trait of a `dyn` type, whose type arguments can bind an associated type
 // (`dyn Container[Item = i32]`).
-function parse_dyn_trait(p: Par): (string, string, Par) {
+function parse_dyn_trait(p: Par): (string, Par) {
   let base = p.peek_ident();
   if base.len() == 0 || p.too_deep() {
     return parse_type_name(p);
   }
-  let (name, fn_ret, end) = parse_trait_args(p.with_depth(p.depth + 1), base, true);
-  (name, fn_ret, end.with_depth(p.depth))
+  let (name, end) = parse_trait_args(p.with_depth(p.depth + 1), base, true);
+  (name, end.with_depth(p.depth))
 }
 
-function parse_type_handle(p: Par, base: string): (string, string, Par) {
+function parse_type_handle(p: Par, base: string): (string, Par) {
   if p.peek_ident_at(1).len() == 0 {
     let rest = p.handle_word_misuse(base).advance();
     if !starts_misused_handle_type(rest) {
@@ -7035,8 +6736,8 @@ function parse_type_handle(p: Par, base: string): (string, string, Par) {
     return parse_type_name(rest);
   }
   p = p.advance();
-  let (hinner_name, hinner_fn_ret, hinner_p) = parse_type_name(p);
-  (base + " " + hinner_name, "", hinner_p)
+  let (hinner_name, hinner_p) = parse_type_name(p);
+  (base + " " + hinner_name, hinner_p)
 }
 
 function starts_misused_handle_type(p: Par): bool {
@@ -7046,11 +6747,11 @@ function starts_misused_handle_type(p: Par): bool {
   p.peek_punct() == "[" && p.peek_punct_at(1) != "]"
 }
 
-function parse_type_paren(p: Par): (string, string, Par) {
+function parse_type_paren(p: Par): (string, Par) {
   parse_type_paren_arrow(p, true)
 }
 
-function parse_type_name_reserving_arrow(p: Par): (string, string, Par) {
+function parse_type_name_reserving_arrow(p: Par): (string, Par) {
   if p.peek_punct() != "(" {
     return parse_type_name(p);
   }
@@ -7116,14 +6817,14 @@ function grouped_prefix_space(punct: string): string {
   if punct == "(" || punct == "[" { " " } else { "" }
 }
 
-function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) {
+function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, Par) {
   if at_unit_type(p) || !top_arrow && p.peek_punct() == "(" && p.peek_punct_at(1) == ")" {
     let up = p.advance().advance();
     return consume_array_suffix(up, "()");
   }
   let dpa = p.advance();
   if dpa.peek_keyword() == "dyn" {
-    let (dpw_name, dpw_fn_ret, dpw_p) = parse_type_name(dpa);
+    let (dpw_name, dpw_p) = parse_type_name(dpa);
     if dpw_p.peek_punct() == ")" {
       let dpw_after = dpw_p.advance();
       if !top_arrow || !type_arrow_at(dpw_after, 0) {
@@ -7299,17 +7000,12 @@ function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) 
   if is_fn && !top_comma && !(top_arrow && type_arrow_at(p, 0)) {
     if p.verbatim || typeref.ref_is_once(typeref.parse_type_ref(tbuf)) {
       if p.peek_punct() != "[" {
-        return (ungrouped(tbuf), "", p);
+        return (ungrouped(tbuf), p);
       }
       return consume_array_suffix(p, tbuf);
     }
-    let (gname, gunused, gp) = consume_array_suffix(p, "fn");
-    let gref = typeref.parse_type_ref(tbuf);
-    if !typeref.ref_is_fn_value(gref) {
-      return (gname, "", gp);
-    }
-    let gres = typeref.render_type_ref(typeref.ref_fn_result(gref));
-    return (gname, fn_ret_admitted(gres), gp);
+    let (gname, gp) = consume_array_suffix(p, "fn");
+    return (gname, gp);
   }
   if top_arrow && type_arrow_at(p, 0) {
     p = p.advance();
@@ -7317,17 +7013,16 @@ function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) 
     if result_own {
       p = p.advance();
     }
-    let (rr_name, rr_fn_ret, rr_p) = parse_type_name(p);
+    let (rr_name, rr_p) = parse_type_name(p);
     if result_own {
       rr_name = "own " + rr_name;
     }
     p = rr_p;
-    let (fnr_name, fnr_fn_ret, fnr_p) = consume_array_suffix(p, "fn");
-    let fn_ret_ty = fn_ret_admitted(rr_name);
+    let (fnr_name, fnr_p) = consume_array_suffix(p, "fn");
     if p.verbatim {
-      return (tbuf + " => " + rr_name + slice_unchecked(fnr_name, 2, fnr_name.len()), fn_ret_ty, fnr_p);
+      return (tbuf + " => " + rr_name + slice_unchecked(fnr_name, 2, fnr_name.len()), fnr_p);
     }
-    return (fnr_name, fn_ret_ty, fnr_p);
+    return (fnr_name, fnr_p);
   }
   if !top_comma {
     return consume_array_suffix(p, unwrap_grouping_parens(tbuf));
@@ -7433,17 +7128,17 @@ pub function canonicalise_type_args(s: string): string {
   head + canonicalise_type_args(inner) + canonicalise_type_args(slice_unchecked(s, rest_from, s.len()).to_owned())
 }
 
-function parse_type_punct_led(p: Par): (string, string, Par) {
+function parse_type_punct_led(p: Par): (string, Par) {
   if p.peek_punct() == "(" {
     return parse_type_paren(p);
   }
   if p.peek_punct() == "[" {
     p = p.advance();
-    let (bracketed_name, bracketed_fn_ret, bracketed_p) = parse_type_name(p);
+    let (bracketed_name, bracketed_p) = parse_type_name(p);
     p = bracketed_p.expect("]");
     return consume_array_suffix(p, "[" + bracketed_name + "]");
   }
-  ("", "", p.expected_type())
+  ("", p.expected_type())
 }
 
 // Whether the "=>" or "=" at p cannot continue the type arguments: a "=>"
@@ -7459,14 +7154,14 @@ function misplaced_type_arrow(p: Par, elem_empty: bool, assoc_ok: bool): bool {
   !assoc_ok || p.ident_at(p.pos - 1).len() == 0
 }
 
-function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
+function parse_type_ident_led(p: Par, base: string): (string, Par) {
   parse_trait_args(p, base, false)
 }
 
-function parse_trait_args(p: Par, base: string, dyn_head: bool): (string, string, Par) {
+function parse_trait_args(p: Par, base: string, dyn_head: bool): (string, Par) {
   let (name, suffix, q) = parse_name_args(p, base, dyn_head);
   if !suffix {
-    return (name, "", q);
+    return (name, q);
   }
   consume_array_suffix(q, name)
 }
@@ -7686,71 +7381,58 @@ function parse_name_args(p: Par, base: string, dyn_head: bool): (string, bool, P
   (nm, true, p)
 }
 
-function parse_type_name(p: Par): (string, string, Par) {
+function parse_type_name(p: Par): (string, Par) {
   if p.too_deep() {
-    return ("", "", p.bail());
+    return ("", p.bail());
   }
-  let (g0, g1, gq) = parse_type_name_nested(p.with_depth(p.depth + 1));
-  (g0, g1, gq.with_depth(p.depth))
+  let (g0, gq) = parse_type_name_nested(p.with_depth(p.depth + 1));
+  (g0, gq.with_depth(p.depth))
 }
 
-struct DeclType { name: string, fn_ret: string, fn_params: string[] }
+struct DeclType { name: string, sig: Option[typeref.FnSig] }
 
 function parse_decl_type(p: Par): (DeclType, Par) {
-  let (name, fn_ret, end) = parse_type_name(p);
-  let out = DeclType { name: name, fn_ret: fn_ret, fn_params: [] };
-  if p.verbatim || !typeref.is_fn_contract_tag(name) {
-    return (out, end);
+  let (name, end) = parse_type_name(p);
+  if p.verbatim || !typeref.is_coarse_fn_tag(name) {
+    return (DeclType { name: name, sig: None }, end);
   }
-  let (written, wr_ret, wr_end) = parse_type_name(Par { ...p, verbatim: true });
-  let ref = fn_ref_of(name, written);
-  if !typeref.ref_is_fn_value(ref) {
-    return (out, end);
-  }
-  let result = typeref.render_type_ref(typeref.ref_fn_result(ref));
-  (DeclType {
-    name: name, fn_ret: result,
-    fn_params: typeref.ref_fn_param_spellings(ref),
-  }, end)
+  let (written, _) = parse_type_name(Par { ...p, verbatim: true });
+  (DeclType { name: name, sig: fn_sig_of(name, written) }, end)
 }
 
-function fn_ref_of(name: string, written: string): typeref.TypeRef {
+// The signature of the function type that has the tag `name`.
+function fn_sig_of(name: string, written: string): Option[typeref.FnSig] {
+  if !typeref.is_coarse_fn_tag(name) {
+    return None;
+  }
   let ref = typeref.ref_ungroup(typeref.parse_type_ref(written));
-  if name == "fn[]" && ref.array_depth == 1 {
+  while ref.array_depth > 0 {
     ref = typeref.ref_ungroup(typeref.elem_type_ref(ref));
   }
-  if name == "[fn]" && ref.is_view {
+  if ref.is_view {
     ref = typeref.ref_ungroup(ref.args[0]);
   }
-  ref
+  if !typeref.ref_is_fn_value(ref) {
+    return None;
+  }
+  Some(typeref.FnSig { ret: typeref.render_type_ref(typeref.ref_fn_result(ref)), params: typeref.ref_fn_param_spellings(ref) })
 }
 
 // `once (A) => B`: a function type whose call consumes the function. The
 // type keeps its whole spelling, also where a function type is a tag.
-function parse_type_once(p: Par): (string, string, Par) {
-  let (name, fn_ret, q) = parse_type_punct_led(Par { ...p.advance(), verbatim: true });
+function parse_type_once(p: Par): (string, Par) {
+  let (name, q) = parse_type_punct_led(Par { ...p.advance(), verbatim: true });
   q = Par { ...q, verbatim: p.verbatim };
   if q.type_errs.len() > p.type_errs.len() {
-    return (name, "", q);
+    return (name, q);
   }
   if !typeref.spelling_is_fn_value(name) {
-    return (name, "", Par { ...q, type_errs: q.type_errs.append(s_unknown(p, decl_fault("`once` marks a function type: write `once (A) => B`"))) });
+    return (name, Par { ...q, type_errs: q.type_errs.append(s_unknown(p, decl_fault("`once` marks a function type: write `once (A) => B`"))) });
   }
-  ("once " + name, "", q)
+  ("once " + name, q)
 }
 
-function fn_contract_of(name: string, written: string): (string, string[]) {
-  if !typeref.is_fn_contract_tag(name) {
-    return ("", []);
-  }
-  let ref = fn_ref_of(name, written);
-  if !typeref.ref_is_fn_value(ref) {
-    return ("", []);
-  }
-  (typeref.render_type_ref(typeref.ref_fn_result(ref)), typeref.ref_fn_param_spellings(ref))
-}
-
-function parse_type_name_nested(p: Par): (string, string, Par) {
+function parse_type_name_nested(p: Par): (string, Par) {
   let base = p.peek_ident();
   if base.len() == 0 && type_start_keyword(p.peek_keyword()) {
     base = p.peek_keyword();
@@ -7816,7 +7498,7 @@ function parse_record_pattern_head(p: Par): (string, Par) {
 
 function qualified_struct_binding(pat: ast.Pattern, init: ast.Expr, line: i32, col: i32): ast.Stmt {
   if let ast.PatVariant(pv) = pat {
-    if ast.is_record_pattern(pv) && !pv.has_lit_cond && pv.nested.len() == 0 && pv.field_names.len() > 0 {
+    if ast.is_record_pattern(pv) && pv.lit_cond.is_none() && pv.nested.len() == 0 && pv.field_names.len() > 0 {
       let names: string[] = [];
       for i in 0..pv.field_names.len() {
         names = names.append(discard_name(ast.payload_binder(pv, i), line, col, i));
@@ -7830,7 +7512,7 @@ function qualified_struct_binding(pat: ast.Pattern, init: ast.Expr, line: i32, c
 function parse_pattern_param(p: Par): (ast.ParamDecl, ParamDestr, Par) {
   let tline = p.peek_line();
   let tcol = p.peek_col();
-  let bad_param = ast.ParamDecl { recv: false, name: "", type_name: "", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+  let bad_param = ast.ParamDecl { recv: false, name: "", type_name: "", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 };
   let bad = ParamDestr { pattern: ast.no_destr(), synth: "", line: tline, col: tcol };
   let holder = "";
   if p.peek_ident().len() > 0 && p.peek_punct_at(1) == "@" {
@@ -7881,7 +7563,7 @@ function parse_pattern_param(p: Par): (ast.ParamDecl, ParamDestr, Par) {
   if holder.len() == 0 {
     holder = "__ptuple_" + util.i32_to_string(tline) + "_" + util.i32_to_string(tcol);
   }
-  (ast.ParamDecl { recv: false, name: holder, type_name: tr.name, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: tline, col: tcol }, ParamDestr { pattern: ast.Destr { ...pattern, prelude: true }, synth: holder, line: tline, col: tcol }, p)
+  (ast.ParamDecl { recv: false, name: holder, type_name: tr.name, own: false, send: false, default_value: None, sig: tr.sig, line: tline, col: tcol }, ParamDestr { pattern: ast.Destr { ...pattern, prelude: true }, synth: holder, line: tline, col: tcol }, p)
 }
 
 function prepend_param_destrs(body: ast.Stmt[], destrs: ParamDestr[]): ast.Stmt[] {
@@ -7910,7 +7592,7 @@ function refused_variant_param(p: Par): (ast.ParamDecl, Par) {
   }
   p = parsed.expect(":");
   let (tr, next) = parse_decl_type(p);
-  (ast.ParamDecl { recv: false, name: "__invalid_pattern", type_name: tr.name, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: 0, col: 0 }, next)
+  (ast.ParamDecl { recv: false, name: "__invalid_pattern", type_name: tr.name, own: false, send: false, default_value: None, sig: tr.sig, line: 0, col: 0 }, next)
 }
 
 // A trait item and an arrow lambda take no default values, so with defaults
@@ -7921,7 +7603,7 @@ function parse_param(p: Par, nth: i32, defaults: bool): (ast.ParamDecl, Par) {
   }
   let name = p.peek_ident();
   if name.len() == 0 {
-    return (ast.ParamDecl { recv: false, name: "__invalid_param", type_name: "", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }, p.refused_type("expected a name, got " + tok_desc(p.peek())));
+    return (ast.ParamDecl { recv: false, name: "__invalid_param", type_name: "", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }, p.refused_type("expected a name, got " + tok_desc(p.peek())));
   }
   let is_own = false;
   let is_send = false;
@@ -7939,24 +7621,22 @@ function parse_param(p: Par, nth: i32, defaults: bool): (ast.ParamDecl, Par) {
   name = discard_name(name, at_line, at_col, nth);
   p = p.advance();
   if p.peek_punct() != ":" {
-    return (ast.ParamDecl { recv: false, name: name, type_name: "", own: is_own, send: is_send, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: at_line, col: at_col }, p.refused_type("expected \":\", got " + tok_desc(p.peek())));
+    return (ast.ParamDecl { recv: false, name: name, type_name: "", own: is_own, send: is_send, default_value: None, sig: None, line: at_line, col: at_col }, p.refused_type("expected \":\", got " + tok_desc(p.peek())));
   }
   p = p.advance();
   let (tr, tr_p) = parse_decl_type(p);
   p = tr_p;
-  let has_def = false;
-  let def_val = astbuild.e_unknown("");
+  let def_val: Option[ast.Expr] = None;
   if defaults && p.peek_punct() == "=" {
     let (de_expr, de_p) = parse_expr(p.advance());
     p = de_p;
     if p.stopped_in(de_expr) {
       p = keep_faults(p, [astbuild.s_expr(de_expr)]);
     } else {
-      has_def = true;
-      def_val = de_expr;
+      def_val = Some(de_expr);
     }
   }
-  (ast.ParamDecl { recv: false, name: name, type_name: tr.name, own: is_own, send: is_send, has_default: has_def, default_value: def_val, fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: at_line, col: at_col }, p)
+  (ast.ParamDecl { recv: false, name: name, type_name: tr.name, own: is_own, send: is_send, default_value: def_val, sig: tr.sig, line: at_line, col: at_col }, p)
 }
 
 struct TpList { tnames: string[], tbounds: string[] }
@@ -8017,7 +7697,7 @@ function parse_type_param_list(p: Par): (TpList, Par) {
               p = p.advance();
             } else {
               let barg_at = p.pos;
-              let (bt, bt_ret, bt_p) = parse_type_name(p);
+              let (bt, bt_p) = parse_type_name(p);
               p = bt_p;
               if p.pos == barg_at {
                 p = p.expected_type().advance();
@@ -8142,7 +7822,7 @@ struct RecvType { par: Par, tps: TpList }
 function parse_receiver_type(p: Par): (string, RecvType) {
   let stop = recv_type_end(p);
   if !recv_has_bound(p, stop) {
-    let (plain, plain_ret, plain_p) = parse_type_name(p);
+    let (plain, plain_p) = parse_type_name(p);
     return (plain, RecvType { par: plain_p, tps: TpList { tnames: [], tbounds: [] } });
   }
   let type_toks: lexer.Token[] = [];
@@ -8173,7 +7853,7 @@ function parse_receiver_type(p: Par): (string, RecvType) {
   }
   let end = Par { ...p, pos: stop, type_errs: errs };
   let eof: lexer.Token = lexer.TokEof(lexer.TokEof { line: end.peek_line(), col: end.peek_col() });
-  let (rname, rret, tp) = parse_type_name(Par { ...end, toks: type_toks.append(eof), pos: 0 });
+  let (rname, tp) = parse_type_name(Par { ...end, toks: type_toks.append(eof), pos: 0 });
   if !tp.at_end() && tp.type_errs.len() == errs.len() {
     tp = tp.refused_type("expected \")\", got " + tok_desc(tp.peek()));
   }
@@ -8337,7 +8017,7 @@ function parse_item_receiver(open: Par): (ast.ParamDecl, Par) {
   if p.peek_punct() == ")" {
     p = p.advance();
   }
-  (ast.ParamDecl { recv: true, name: name, type_name: tr.name, own: own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: line, col: col }, p)
+  (ast.ParamDecl { recv: true, name: name, type_name: tr.name, own: own, send: false, default_value: None, sig: tr.sig, line: line, col: col }, p)
 }
 
 // item is "" for a top-level function, "nested" for a function statement,
@@ -8409,7 +8089,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     if !recv_stopped {
       p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   let name_p = p;
   p = p.advance();
@@ -8443,7 +8123,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     if p.type_errs.len() == errs_before {
       p = p.expect("(");
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   p = p.advance();
   let params = item_params;
@@ -8454,7 +8134,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
         let (tpr_param, tpr_destr, tpr_p) = parse_pattern_param(p);
         p = tpr_p;
         if tpr_destr.pattern.binds.len() == 0 {
-          return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+          return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
         }
         params = params.append(tpr_param);
         pd = pd.append(tpr_destr);
@@ -8483,8 +8163,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
   p = p.expect(")");
   let ret_own = false;
   let ret_type = "";
-  let fn_ret_fn_ret = "";
-  let fn_ret_fn_ptys: string[] = [];
+  let ret_sig: Option[typeref.FnSig] = None;
   if p.peek_punct() == ":" && !p.stuck_since(errs_before) {
     p = p.advance();
     if p.peek_ident() == "own" {
@@ -8494,8 +8173,14 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     let (fr, fr_tr_p) = parse_decl_type(p);
     p = fr_tr_p;
     ret_type = fr.name;
-    fn_ret_fn_ret = fr.fn_ret;
-    fn_ret_fn_ptys = fr.fn_params;
+    ret_sig = fr.sig;
+  }
+  let clauses: ast.Stmt[] = [];
+  if (item == "" || item == "impl") && !p.stuck_since(errs_before) {
+    let owner = if receiver_type.len() > 0 { util.base_type_name(receiver_type) + "." + name } else { name };
+    let (read, clauses_end) = parse_contract(p, owner);
+    clauses = read;
+    p = clauses_end;
   }
   let declared_bound = bounded_tps.len() > 0;
   for ui in 0..unbounded_tps.len() {
@@ -8548,9 +8233,9 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
       p = sync_to_top_level(p);
     }
     if pd.len() > 0 {
-      return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+      return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: ret_sig, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   let blk_body: ast.Stmt[] = [];
   if p.peek_punct() == "{" {
@@ -8564,7 +8249,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
   } else {
     p = sync_to_top_level(p.expect("{"));
   }
-  let fbody = prepend_param_destrs(blk_body, pd);
+  let fbody = prepend_param_destrs(clauses.concat(blk_body), pd);
   if p.type_errs.len() > errs_before {
     let kept: ast.Stmt[] = [];
     for tei in 0..p.type_errs.len() {
@@ -8593,7 +8278,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
           dbind = true;
         }
         // Only a written type argument binds a variable that the signature does not mention.
-        if !dbind && !signature_mentions_var(params, typeref.fn_tag_spelling(ret_type, fn_ret_fn_ret, fn_ret_fn_ptys), dn) {
+        if !dbind && !signature_mentions_var(params, typeref.fn_tag_spelling(ret_type, ret_sig), dn) {
           dbind = true;
         }
         if !dbind {
@@ -8610,7 +8295,69 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
       }
     }
   }
-  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: fbody, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p)
+  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: fbody, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: ret_sig, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p)
+}
+
+// clause_text is the source text of the tokens from p to the token at end,
+// with one space in each gap.
+function clause_text(p: Par, end: i32): string {
+  let out = "";
+  let gap_at = -1;
+  while p.pos < end {
+    let text = clause_token_text(p.peek());
+    let col = p.peek_col();
+    let closes = text == ")" || text == "]" || text == "," || text == ".";
+    if out.len() > 0 && (if gap_at >= 0 { col != gap_at } else { !closes }) {
+      out += " ";
+    }
+    out += text;
+    // A literal can have a source text of a different length.
+    gap_at = -1;
+    if p.peek_ident().len() > 0 || p.peek_keyword().len() > 0 || p.peek_punct().len() > 0 {
+      gap_at = col + text.len();
+    }
+    p = p.advance();
+  }
+  out
+}
+
+function clause_token_text(t: lexer.Token): string {
+  if let lexer.TokString(s) = t {
+    return go_quoted(s.value);
+  }
+  if let lexer.TokFString(_) = t {
+    return "f\"...\"";
+  }
+  let quoted = tok_desc(t);
+  slice_unchecked(quoted, 1, quoted.len() - 1).to_owned()
+}
+
+// parse_contract reads the requires and ensures clauses before a body. Each
+// one is an `if` that ends the program when its condition is false. The
+// message says which side of the call broke the contract.
+function parse_contract(p: Par, owner: string): (ast.Stmt[], Par) {
+  let clauses: ast.Stmt[] = [];
+  let kind = p.peek_ident();
+  while kind == "requires" || kind == "ensures" {
+    let start = p.advance();
+    let (cond, after) = parse_expr(start.with_no_struct(true));
+    let who = if kind == "requires" { "the caller of " + owner } else { owner };
+    let broken = "contract broken by " + who + ": " + kind + " " + clause_text(start, after.pos);
+    let text = astbuild.e_string(broken);
+    if after.peek_punct() == "," {
+      let (message, end) = parse_expr(after.advance());
+      text = astbuild.e_binary(ast.AddOp, astbuild.e_string(broken + ": "), message);
+      after = end;
+    }
+    let origin = if kind == "requires" { ast.RequiresIf } else { ast.EnsuresIf };
+    clauses = clauses.append(astbuild.s_if_origin(astbuild.e_unary_at(ast.NotOp, cond, p.peek_line(), p.peek_col()), abort_body(text, "1"), [], origin));
+    p = after.with_no_struct(p.no_struct);
+    kind = p.peek_ident();
+  }
+  if clauses.len() > 0 && p.peek_punct() == ";" {
+    p = p.expect("{");
+  }
+  (clauses, p)
 }
 
 function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
@@ -8628,7 +8375,7 @@ function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
 
 function parse_field_type(p: Par, name: string): (ast.StructFieldDecl, Par) {
   let (ty, end) = parse_decl_type(p);
-  (ast.StructFieldDecl { name: name, type_name: ty.name, fn_ret: ty.fn_ret, fn_param_types: ty.fn_params, line: 0, col: 0 }, end)
+  (ast.StructFieldDecl { name: name, type_name: ty.name, sig: ty.sig, line: 0, col: 0 }, end)
 }
 
 function parse_decl_tparams(p: Par, kind: string, name: string): (string[], string[], Par) {
@@ -8921,7 +8668,7 @@ function parse_const_decl(p: Par): (ast.FuncDecl, Par) {
   let ty = "";
   if p.peek_punct() == ":" {
     p = p.advance();
-    let (tr_name, tr_fn_ret, tr_p) = parse_type_name(p);
+    let (tr_name, tr_p) = parse_type_name(p);
     p = tr_p;
     ty = tr_name;
   }
@@ -8938,7 +8685,7 @@ function parse_const_decl(p: Par): (ast.FuncDecl, Par) {
   }
   let noparams: ast.ParamDecl[] = [];
   let notp: string[] = [];
-  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: ty, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p)
+  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: ty, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p)
 }
 
 function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par) {
@@ -8950,7 +8697,7 @@ function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par
     p = p.advance();
   }
   p = p.expect(":");
-  let (tr_name, tr_fn_ret, tr_p) = parse_type_name(p);
+  let (tr_name, tr_p) = parse_type_name(p);
   p = tr_p;
   let body: ast.Stmt[] = [];
   let stopped = false;
@@ -8968,7 +8715,7 @@ function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par
   }
   let noparams: ast.ParamDecl[] = [];
   let notp: string[] = [];
-  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p)
+  (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p)
 }
 
 pub function builtin_enum_of(name: string): string {
@@ -9069,95 +8816,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], trai
   false
 }
 
-pub function type_list_vars(tys: string[], acc: string[]): string[] {
-  let out = acc;
-  for t in tys {
-    out = typeref.type_str_vars(t, out);
-  }
-  out
-}
-
-pub function me_map_args(rty: string): string[] {
-  let r = typeref.parse_type_ref(rty);
-  if r.base != "Map" || r.args.len() != 2 || r.array_depth != 0 {
-    return [];
-  }
-  [typeref.render_type_ref(r.args[0]), typeref.render_type_ref(r.args[1])]
-}
-
-pub function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
-  let ei = typeinfer.variant_owner(sty, enums);
-  if ei < 0 {
-    return [];
-  }
-  let Some(vi) = typeinfer.variant_struct_index(structs, typeinfer.pat_variant_bare(vname), enums[ei].name) else {
-    return [];
-  };
-  typeinfer.variant_fields_of(sty, enums[ei], structs[vi], field_names)
-}
-
-pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): typeinfer.BoundUse {
-  let ord: string[] = [];
-  let eq: string[] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    if bound_supplies(reqs, fd.bound_traits[k], "cmp") && !native_order_agrees(cts[k]) {
-      ord = ord.append(fd.type_params[k]);
-    }
-    if bound_supplies(reqs, fd.bound_traits[k], "eq") && !native_eq_agrees(cts[k]) {
-      eq = eq.append(fd.type_params[k]);
-    }
-    k += 1;
-  }
-  let (routed, bases, traits) = bound_routes(fd, cts, funcs);
-  typeinfer.BoundUse { env: typeinfer.env_from_decl(fd), funcs: monofns.MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false }
-}
-
-pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
-  let ctx = typeinfer.BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
-  if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
-    return fd.body;
-  }
-  let (out, after) = typeinfer.bc_body(fd.body, ctx);
-  out
-}
-
-function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (string[], string[], string[][]) {
-  let routed: string[] = [];
-  let bases: string[] = [];
-  let traits: string[][] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    let base = util.base_type_name(cts[k]);
-    if fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base) {
-      routed = routed.append(fd.type_params[k]);
-      bases = bases.append(base);
-      traits = traits.append(typeref.split_plus_bounds(fd.bound_traits[k]));
-    }
-    k += 1;
-  }
-  (routed, bases, traits)
-}
-
-function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
-  for entry in typeref.split_plus_bounds(bound) {
-    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
-      if util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method) {
-        return true;
-      }
-    }
-  }
-  false
-}
-
-function native_order_agrees(t: string): bool {
-  util.has_str(["i32", "i64", "u32", "u64", "u8", "u16", "i16", "usize", "f32", "f64", "string"], t)
-}
-
-function native_eq_agrees(t: string): bool {
-  native_order_agrees(t) || t == "bool" || t == "char"
-}
-
 // The type variable that the fold of a generic array or slice method leads
 // with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
 // innermost element is not a bare type variable.
@@ -9239,10 +8897,6 @@ pub function declared_bound(fd: ast.FuncDecl, name: string): string {
   fd.bound_traits[at]
 }
 
-pub function is_free_bg_template(fd: ast.FuncDecl): bool {
-  monofns.is_bg_template(fd) && fd.receiver_type.len() == 0
-}
-
 pub function array_element_expected(e: ast.Expr, expected: string): string {
   if expected.len() > 0 && expected[0] == b'(' && typeref.parse_type_ref(expected).is_tuple {
     if let ast.ExprCall(c) = e {
@@ -9254,11 +8908,6 @@ pub function array_element_expected(e: ast.Expr, expected: string): string {
   expected
 }
 
-// The functions of fd, which is in hand.
-pub function mfns_in(funcs: monofns.MFns, fd: ast.FuncDecl): monofns.MFns {
-  monofns.MFns { ...funcs, from: Some(fd.module) }
-}
-
 pub function me_ref_spelling(t: typeref.TypeRef): string {
   typeref.spelling_without_own(typeref.render_type_ref(typeref.TypeRef { ...t, array_depth: 0 }))
 }
@@ -9267,34 +8916,12 @@ pub function me_env_from_params(params: ast.ParamDecl[]): typeinfer.MEnv {
   let e = typeinfer.MEnv { mnames: [], mtypes: [] };
   for i in 0..params.len() {
     let pt = params[i].type_name;
-    if pt == "fn" && params[i].fn_ret.len() > 0 {
-      pt = typeref.fn_tag_spelling(pt, params[i].fn_ret, params[i].fn_param_types);
+    if pt == "fn" && params[i].sig.is_some() {
+      pt = typeref.fn_tag_spelling(pt, params[i].sig);
     }
     e = e.ebind(params[i].name, pt);
   }
   e
-}
-
-// me_field_type_of for the structs of `funcs`.
-pub function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string): string {
-  let base = typeinfer.strip_struct_base(sname);
-  let i = funcs.snames.chain(base);
-  while i >= 0 {
-    if funcs.structs[i].name == base {
-      let sd = funcs.structs[i];
-      for f in sd.fields {
-        if f.name == fname {
-          let targs = typeref.type_args_of(sname);
-          if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
-            return typeref.subst_ty(typeinfer.field_spelling(f), sd.type_params, targs);
-          }
-          return typeinfer.field_spelling(f);
-        }
-      }
-    }
-    i = funcs.snames.next[i];
-  }
-  ""
 }
 
 function dl_itoa(n: i32): string {
@@ -9310,21 +8937,6 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   s
-}
-
-// True for the local that holds the subject of a match with nested patterns.
-pub function is_nested_match_subject(name: string): bool {
-  name.starts_with("__na") && name.ends_with("_s")
-}
-
-// True for the local that holds the subject of a match on a struct pattern.
-pub function is_struct_match_subject(name: string): bool {
-  name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v")
-}
-
-// True for the local that holds one element of the subject of a tuple match.
-pub function is_tuple_elem_local(name: string): bool {
-  name.starts_with("__tm") && name.contains("_e")
 }
 
 // The three send builtins take one argument and type it from the site.
@@ -9370,8 +8982,8 @@ pub function mkclo_body(name: string): string {
   slice_unchecked(name, MKCLO_PREFIX.len(), name.len()).to_owned()
 }
 
-pub function is_written_lambda_origin(origin: string): bool {
-  origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN || origin == ast.ORIGIN_USE
+pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
+  origin == ast.WrittenLambda || origin == ast.NestedFnLambda
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {
@@ -9432,8 +9044,8 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
     body = body.append(st);
   }
   let arms: ast.MatchArm[] = [
-    ast.MatchArm { pattern: astbuild.p_variant("Some", step), body: body, line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false },
-    ast.MatchArm { pattern: astbuild.p_variant("None", ""), body: [astbuild.s_break()], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false },
+    ast.MatchArm { pattern: astbuild.p_variant("Some", step), body: body, line: 0, col: 0, guard: None, alt_cont: false },
+    ast.MatchArm { pattern: astbuild.p_variant("None", ""), body: [astbuild.s_break()], line: 0, col: 0, guard: None, alt_cont: false },
   ];
   let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
   let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
@@ -9442,7 +9054,7 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
 
 // A pattern that is a name and no more: it has no payload and no fields.
 pub function is_name_pattern(pv: ast.PatVariant): bool {
-  pv.binding.len() == 0 && !pv.record_syntax && !pv.has_lit_cond && pv.tup_kinds.len() == 0
+  pv.binding.len() == 0 && !pv.record_syntax && pv.lit_cond.is_none() && pv.elems.len() == 0
 }
 
 pub function is_named_marker(e: ast.Expr): bool {
@@ -9485,14 +9097,10 @@ pub function named_marker_value(e: ast.Expr): ast.Expr {
   }
 }
 
-pub function const_arg_fits(spelling: string): bool {
-  spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647
-}
-
-// A `once` function type keeps its whole spelling and carries no fn_ret.
-function let_fn_result(type_name: string, fn_ret: string): string {
-  if fn_ret.len() > 0 || typeref.once_fn_body(type_name).len() == 0 {
-    return fn_ret;
+// A `once` function type keeps its whole spelling and has no signature.
+function let_fn_result(type_name: string, sig: Option[typeref.FnSig]): string {
+  if sig.is_some() || typeref.once_fn_body(type_name).len() == 0 {
+    return typeref.sig_ret(sig);
   }
   typeref.render_type_ref(typeref.ref_fn_result(typeref.parse_type_ref(type_name)))
 }
@@ -9575,23 +9183,6 @@ pub function receiver_namespace(receiver: string): string {
   typeref.receiver_base(receiver)
 }
 
-pub function spells_view(ty: string): bool {
-  let i = 0;
-  let n = ty.len();
-  while i < n {
-    let b = ty[i];
-    if b == b'[' && typeref.view_opens_at(ty, i) {
-      return true;
-    }
-    if b == b's' && i + 2 < n && ty[i + 1] == b't' && ty[i + 2] == b'r'
-      && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32)) && (i + 3 == n || !typeref.ident_byte(ty[i + 3] as i32)) {
-      return true;
-    }
-    i += 1;
-  }
-  false
-}
-
 pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for sd in sds {
@@ -9603,7 +9194,7 @@ pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
 function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
   let fields: ast.StructFieldDecl[] = [];
   for f in sd.fields {
-    fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.erase_view_spelling(f.type_name), fn_ret: typeref.erase_view_spelling(f.fn_ret), fn_param_types: f.fn_param_types.map((t: string): string => typeref.erase_view_spelling(t)) });
+    fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.erase_view_spelling(f.type_name), sig: typeref.map_sig(f.sig, typeref.erase_view_spelling) });
   }
   ast.StructDecl { ...sd, fields: fields }
 }
@@ -9667,27 +9258,55 @@ pub function impl_trait_key(im: ast.ImplInfo): string {
 
 struct MethodClaim { fn: ast.FuncDecl, keys: util.NameIndex, traits: string[] }
 
-function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.NameIndex, own traits: string[]): MethodClaim {
+// The qualifier of a method of the impl of `tname` with the type arguments
+// `targs`, for a type that has an impl of `tname` with other arguments.
+function trait_args_qualifier(tname: string, targs: string): string {
+  let out = tname + "$";
+  for i in 0..targs.len() {
+    let c = targs[i];
+    if c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' {
+      out += slice_unchecked(targs, i, i + 1);
+    } else if c != b' ' && c != b']' {
+      out += "_";
+    }
+  }
+  out
+}
+
+// True for a method whose name has the qualifier of trait_args_qualifier.
+pub function has_trait_args_qualifier(fd: ast.FuncDecl): bool {
+  fd.impl_args.len() > 0 && fd.name.starts_with(fd.impl_trait + "$")
+}
+
+function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own keys: util.NameIndex, own traits: string[]): MethodClaim {
   if fd0.receiver_type.len() == 0 {
     return MethodClaim { fn: fd0, keys: keys, traits: traits };
   }
-  let fd = ast.FuncDecl { ...fd0, impl_trait: tname };
+  let fd = ast.FuncDecl { ...fd0, impl_trait: tname, impl_args: targs };
+  let claimed = tname + targs;
   let base = util.base_type_name(fd.receiver_type);
   let key = base + "." + fd.name;
   let at = keys.find(key);
   if at < 0 {
-    return MethodClaim { fn: fd, keys: util.grown(keys, key), traits: traits.append(tname) };
+    return MethodClaim { fn: fd, keys: util.grown(keys, key), traits: traits.append(claimed) };
   }
-  if tname.len() == 0 || traits[at] == tname {
+  if tname.len() == 0 || traits[at] == claimed {
     return MethodClaim { fn: fd, keys: keys, traits: traits };
   }
   let renamed = tname + "." + fd.name;
-  let rkey = base + "." + renamed;
-  if keys.has(rkey) {
+  let rat = keys.find(base + "." + renamed);
+  if traits[at] == tname || traits[at].starts_with(tname + "[") || rat >= 0 && traits[rat] != claimed {
+    if targs.len() == 0 {
+      return MethodClaim { fn: fd, keys: keys, traits: traits };
+    }
+    renamed = trait_args_qualifier(tname, targs) + "." + fd.name;
+    rat = keys.find(base + "." + renamed);
+  }
+  if rat >= 0 {
     return MethodClaim { fn: fd, keys: keys, traits: traits };
   }
   let renamed_fd = ast.FuncDecl { ...fd, name: renamed };
-  MethodClaim { fn: renamed_fd, keys: util.grown(keys, rkey), traits: traits.append(tname) }
+  MethodClaim { fn: renamed_fd, keys: util.grown(keys, base + "." + renamed), traits: traits.append(claimed) }
 }
 
 pub function dyn_trait_set(ty: string): string[] {
@@ -9708,17 +9327,6 @@ pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string)
   fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, traits, method)
 }
 
-pub function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string): string {
-  trait_provider_name(funcs, recv_type, traits, method, true)
-}
-
-function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
-  let Some(at) = typeinfer.trait_provider_index(funcs, recv_type, traits, method, receiver) else {
-    return method;
-  };
-  funcs[at].name
-}
-
 // The function is the `drop` of its receiver type.
 pub function drop_provider(fd: ast.FuncDecl): bool {
   let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
@@ -9735,22 +9343,6 @@ pub function derive_spelling(d: string): string {
     return slice_unchecked(d, UNSEEN_DERIVE.len(), d.len()).to_owned();
   }
   d
-}
-
-// Whether `mod` imports the qualifier of the derive `d`. A derive with no
-// qualifier needs no import.
-pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
-  let name = typeref.derive_simple_name(d);
-  if name.len() == d.len() {
-    return true;
-  }
-  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
-  for imported in mod.imports {
-    if ast.import_qualifier(imported) == qualifier {
-      return true;
-    }
-  }
-  false
 }
 
 function derive_kinds(derives: string[]): string[] {
@@ -10209,7 +9801,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
     p = p.advance();
     trait_name = first_name;
     trait_spelling = first_spelling;
-    let (ity_name, ity_fn_ret, ity_p) = parse_type_name(p);
+    let (ity_name, ity_p) = parse_type_name(p);
     p = ity_p;
     impl_type = ity_name;
     head_fault = p.type_errs.len() > head_errs;
@@ -10244,7 +9836,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
         continue;
       }
       p = p.expect("=");
-      let (ab_ty, ab_fnret, ab_p) = parse_type_name(p);
+      let (ab_ty, ab_p) = parse_type_name(p);
       p = ab_p;
       p = p.expect_semi();
       if ab_name.len() > 0 {
@@ -10577,7 +10169,7 @@ function holds_lambda(stmts: ast.Stmt[]): bool {
 
 function is_written_lambda(e: ast.Expr): bool {
   match e {
-    ast.ExprLambda(lm) => lm.origin.len() == 0,
+    ast.ExprLambda(lm) => lm.origin == ast.WrittenLambda,
     _ => false,
   }
 }
@@ -10609,7 +10201,7 @@ function par_scan_stmt(st: ast.Stmt, own acc: ParScan): ParScan {
     return acc;
   }
   if let ast.StmtVar(v) = st {
-    if spelled_feeds(v.type_name, acc.vars) || spelled_feeds(v.fn_ret, acc.vars) || util.any_str(v.fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars)) {
+    if spelled_feeds(v.type_name, acc.vars) || typeref.sig_any(v.sig, (t: string): bool => spelled_feeds(t, acc.vars)) {
       return ParScan { ...acc, hit: true };
     }
   }
@@ -10636,9 +10228,9 @@ function par_scan_expr(e: ast.Expr, own acc: ParScan): ParScan {
       }
     },
     ast.ExprLambda(lm) => {
-      hit = spelled_feeds(lm.ret_type, acc.vars) || spelled_feeds(lm.ret_fn_ret, acc.vars) || util.any_str(lm.ret_fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars));
+      hit = spelled_feeds(lm.ret_type, acc.vars) || typeref.sig_any(lm.ret_sig, (t: string): bool => spelled_feeds(t, acc.vars));
       for lp in lm.params {
-        if spelled_feeds(lp.type_name, acc.vars) || spelled_feeds(lp.fn_ret, acc.vars) || util.any_str(lp.fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars)) {
+        if spelled_feeds(lp.type_name, acc.vars) || typeref.sig_any(lp.sig, (t: string): bool => spelled_feeds(t, acc.vars)) {
           hit = true;
         }
       }
@@ -10667,7 +10259,7 @@ pub function feeds_specialized_type(ty: string, name: string): bool {
 pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): bool {
   for pd in params {
     if typeref.is_fn_contract_tag(pd.type_name)
-      && (feeds_specialized_type(pd.fn_ret, name) || util.any_str(pd.fn_param_types, (t: string): bool => feeds_specialized_type(t, name))) {
+      && typeref.sig_any(pd.sig, (t: string): bool => feeds_specialized_type(t, name)) {
       return true;
     }
   }
@@ -10676,7 +10268,7 @@ pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): bool
 
 pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
-    if typeref.is_fn_contract_tag(params[i].type_name) && type_mentions_var(params[i].fn_ret, name) {
+    if typeref.is_fn_contract_tag(params[i].type_name) && type_mentions_var(typeref.sig_ret(params[i].sig), name) {
       return true;
     }
   }
@@ -10686,7 +10278,7 @@ pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): bool {
 pub function has_fn_param_arg_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
     if typeref.is_fn_contract_tag(params[i].type_name) {
-      for seg in params[i].fn_param_types {
+      for seg in typeref.sig_params(params[i].sig) {
         if token_at_paren_depth0(seg.trim(), name) {
           return true;
         }
@@ -11167,7 +10759,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       } else if decl_async {
         fr_out = ast.FuncDecl { ...fr_pub, async: true };
       }
-      let fr_cl = claim_method_name(fr_out, "", mth_keys, mth_traits);
+      let fr_cl = claim_method_name(fr_out, "", "", mth_keys, mth_traits);
       mth_keys = fr_cl.keys;
       mth_traits = fr_cl.traits;
       funcs = funcs.append(fr_cl.fn);
@@ -11257,7 +10849,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       }
       let mi = 0;
       while mi < imr_funcs.len() && !p.verbatim {
-        let im_cl = claim_method_name(imr_funcs[mi], imr_trait_name, mth_keys, mth_traits);
+        let im_cl = claim_method_name(imr_funcs[mi], imr_trait_name, typeref.trait_ref_args(imr_decl.trait_ref), mth_keys, mth_traits);
         mth_keys = im_cl.keys;
         mth_traits = im_cl.traits;
         funcs = funcs.append(im_cl.fn);
@@ -11286,7 +10878,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   for v in vec_impls {
     for part in vecimpls.vec_impl_parts(v, own_vec) {
       for fd in part.funcs {
-        let vi_cl = claim_method_name(fd, part.info.trait_name, mth_keys, mth_traits);
+        let vi_cl = claim_method_name(fd, part.info.trait_name, typeref.trait_ref_args(part.info.trait_ref), mth_keys, mth_traits);
         mth_keys = vi_cl.keys;
         mth_traits = vi_cl.traits;
         funcs = funcs.append(vi_cl.fn);
@@ -11301,7 +10893,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       let td = trait_defaults[ddi];
       if td.trait_name == info.trait_name {
         if !util.has_str(info.method_names, td.method.name) {
-          let td_cl = claim_method_name(implmethods.inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, mth_keys, mth_traits);
+          let td_cl = claim_method_name(implmethods.inherit_default(td.method, td.trait_params, td.trait_consts, info), info.trait_name, typeref.trait_ref_args(info.trait_ref), mth_keys, mth_traits);
           mth_keys = td_cl.keys;
           mth_traits = td_cl.traits;
           funcs = funcs.append(td_cl.fn);
@@ -11321,6 +10913,9 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       faults = kept.append(ast.StmtUnknown(end));
     },
     None => {}
+  }
+  if !verbatim {
+    funcs = contracts.lower_contracts(funcs);
   }
   let parsed = ast.Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if !verbatim {
@@ -11445,10 +11040,10 @@ function take_expr_fault(e: ast.Expr, bad: ast.Stmt[]): (ast.Expr, ast.Stmt[], b
 function take_fn_faults(fd: ast.FuncDecl, bad: ast.Stmt[]): (ast.FuncDecl, ast.Stmt[]) {
   let params = fd.params;
   for pi in 0..params.len() {
-    if params[pi].has_default {
-      let (dv, dbad, _) = astwalk.map_expr_where(params[pi].default_value, bad, take_stmt_fault, take_expr_fault, is_unknown_expr);
+    if let Some(value) = params[pi].default_value {
+      let (dv, dbad, _) = astwalk.map_expr_where(value, bad, take_stmt_fault, take_expr_fault, is_unknown_expr);
       bad = dbad;
-      params = params.with(pi, ast.ParamDecl { ...params[pi], default_value: dv });
+      params = params.with(pi, ast.ParamDecl { ...params[pi], default_value: Some(dv) });
     }
   }
   let (body, body_bad) = astwalk.map_stmts_where(fd.body, bad, take_stmt_fault, take_expr_fault, is_unknown_expr);
@@ -11468,9 +11063,9 @@ function mute_funcs_at(funcs: ast.FuncDecl[], at: FaultAt): ast.FuncDecl[] {
     let (body, _) = astwalk.map_stmts_where(fd.body, at, mute_stmt_at, mute_expr_at, is_unknown_expr);
     let params = fd.params;
     for pi in 0..params.len() {
-      if params[pi].has_default {
-        let (dv, _, _) = astwalk.map_expr_where(params[pi].default_value, at, mute_stmt_at, mute_expr_at, is_unknown_expr);
-        params = params.with(pi, ast.ParamDecl { ...params[pi], default_value: dv });
+      if let Some(value) = params[pi].default_value {
+        let (dv, _, _) = astwalk.map_expr_where(value, at, mute_stmt_at, mute_expr_at, is_unknown_expr);
+        params = params.with(pi, ast.ParamDecl { ...params[pi], default_value: Some(dv) });
       }
     }
     out = out.append(ast.FuncDecl { ...fd, body: body, params: params });

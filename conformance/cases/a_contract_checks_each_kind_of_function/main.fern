@@ -1,0 +1,116 @@
+import "core/cmp";
+import "std/array";
+import "std/i32";
+import "std/result";
+
+struct Even { n: i32 }
+
+struct Pair[T] { a: T, b: T }
+
+trait Shown {
+  function (self: Self) shown(): string;
+}
+
+trait Named {
+  function (self: Self) shown(): string;
+}
+
+impl cmp.Display for Even {
+  function (self: Self) to_string(): string
+    requires self.n % 2 == 0, "odd: " + self.n.to_string()
+    ensures result.len() > 0
+  {
+    self.n.to_string()
+  }
+}
+
+impl Shown for Even {
+  function (self: Self) shown(): string
+    ensures result == "shown"
+  {
+    "shown"
+  }
+}
+
+impl Named for Even {
+  function (self: Self) shown(): string
+    ensures result == "named"
+  {
+    "named"
+  }
+}
+
+impl[T: cmp.Display] cmp.Display for Pair[T] {
+  function (self: Self) to_string(): string
+    ensures result.len() >= 3
+  {
+    self.a.to_string() + "," + self.b.to_string()
+  }
+}
+
+function largest[T: cmp.Ord](xs: T[]): T
+  requires xs.len() > 0
+  ensures xs.any((x: T): bool => x.cmp(result) == 0)
+{
+  let best = xs[0];
+  for x in xs {
+    if x.cmp(best) > 0 {
+      best = x;
+    }
+  }
+  best
+}
+
+function show(d: dyn cmp.Display): string {
+  d.to_string()
+}
+
+function name[T: Named](x: T): string {
+  x.shown()
+}
+
+function shown[T: Shown](x: T): string {
+  x.shown()
+}
+
+function grow(own xs: i32[], n: i32): own i32[]
+  requires xs.len() < 10
+  ensures result.len() >= n
+{
+  xs = xs.append(n);
+  xs
+}
+
+function parse(ok: bool): Result[i32, string] {
+  if ok { Ok(4) } else { Err("bad") }
+}
+
+// An early return through `?` has the check too.
+function twice(ok: bool): Result[i32, string]
+  ensures result.unwrap_or(0) < 10
+{
+  let n = parse(ok)?;
+  Ok(n * 2)
+}
+
+// The clauses are not keywords.
+function requires(ensures: i32): i32
+  requires ensures > 0
+{
+  let result = ensures;
+  result
+}
+
+function main(): i32 {
+  print(show(Even { n: 4 }));
+  print(shown(Even { n: 4 }));
+  print(name(Even { n: 4 }));
+  print(Pair { a: 1, b: 2 }.to_string());
+  print(largest([3, 9, 2]));
+  print(largest(["x", "z", "y"]));
+  print(grow([1], 2).len());
+  print(twice(true).unwrap_or(-1));
+  print(twice(false).unwrap_or(-1));
+  print(requires(3));
+  0
+}

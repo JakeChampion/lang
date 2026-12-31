@@ -26,6 +26,7 @@ import "./ssalargearrayvalues" as largearrayvalues;
 import "./ssaretainedtext" as retainedtext;
 import "./ssaconstructorisas" as constructorisas;
 import "./ssasmallcallerflows" as smallcallerflows;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -67,7 +68,7 @@ function selection(g: ircore.Gated, arm: bool): () {
   require(on.bodies[0].body.lowered.ops[0].i32_imm == 37, 12);
   require(on.bodies[1].body.lowered.ops[0].i32_imm == 37 && on.bodies[1].body.selected.origin.symbol == "tail-first", 13);
   require(on.bodies[0].body.selected.origin.symbol == g.physical.rows[0].symbol, 14);
-  require(on.bodies[0].context.architecture == (if arm { "arm64" } else { "x86-64" }), 15);
+  require(on.bodies[0].context.architecture == (if arm { platforms.Arm64Isa } else { platforms.X86Isa }), 15);
   require(irtables.sig_reg_has_exact(on.bodies[0].context.reg_entries, "first"), 16);
   let next = retained.emit(g, cache, physical, arm, true, false, 1, 2);
   require(count(next.bodies, "first") == 0 && count(next.bodies, "second") == 1 && count(next.bodies, "retained_tail") == 1, 17);
@@ -125,7 +126,7 @@ function discarded_trial(): () {
 function renamed(g: ircore.Gated): () {
   let base = asmcore.new_state();
   base = asmcore.EmitState { ...base, retain_prepared: true, reg_entries: irtables.sig_reg_of(["Token.first"]) };
-  let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), base.kinds, rccertify.no_abis());
+  let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), rccertify.no_abis());
   let fd = ast.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
   let out = asm_arm64_ir.emit_function_via_ir_pre(g.cache[0], physicalbody.select(g.physical, 0), asmcore.no_prelift(), fd, base, gate);
   require(out.prepared.len() == 1 && out.prepared[0].label_name == "Token.first", 37);
@@ -141,7 +142,7 @@ function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
   if arm {
     let s = asmcore.new_state();
     s = asmcore.EmitState { ...s, recs: recs, retain_prepared: true, var_rows: var_rows };
-    let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), s.kinds, rccertify.no_abis());
+    let gate = irverifygate.gate_unreported(irtables.fn_sig_index(g.im.funcs, g.im.funcs, g.cache), rccertify.no_abis());
     let out = asm_arm64_ir.emit_function_via_ir_pre(r, physicalbody.select(g.physical, 0), asmcore.no_prelift(), g.im.funcs[0], s, gate);
     rows = out.prepared;
     s.release();

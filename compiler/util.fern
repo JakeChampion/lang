@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/envflag";
 import "std/number_parse";
 import "std/string";
@@ -1773,7 +1774,7 @@ pub function is_stdlib_path(import_path: string): bool {
 }
 
 pub function is_dir(path: string): bool {
-  match read_dir(path) {
+  match filesystem.entries(path) {
     Ok(names) => {
       return true;
     },

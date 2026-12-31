@@ -547,38 +547,6 @@ loop {
 }
 ```
 
-## Callback chains — `use`
-
-`use` flattens right-leaning callback pyramids, Gleam-style. A function
-whose **last parameter** is a callback can be called with `use`, and the
-rest of the block becomes that callback's body:
-
-```fern
-// maybe_double(n, cb) calls cb(n + n). Written with `use`:
-use a <- maybe_double(start);
-use b <- maybe_double(a);
-return Some(b + 1);
-```
-
-desugars at parse time to one lambda per `use`, each typed from the
-callee's callback parameter, its return type included:
-
-```fern
-return maybe_double(start, (a: i32) => {
-    return maybe_double(a, (b: i32) => {
-        return Some(b + 1);
-    });
-});
-```
-
-Each `use` peels one level of nesting off what would otherwise be a
-deeply-indented chain of closures — handy for sequencing fallible
-`Option`/`Result`-returning steps, and a `?` in the rest of the block
-propagates to what the callback returns. The binding's type is inferred
-from the callee's callback parameter; write `use b: i32 <- …` to state it. The
-callbacks are ordinary [closures](#closures), so they capture the
-enclosing function's bindings the same way.
-
 ## Modules and visibility
 
 Each `.fern` file is a module. `import "./geo";` loads `geo.fern` from
@@ -712,6 +680,47 @@ function main(): i32 {
 
 The call of a `defer` or an `errdefer` can drop its `Result`, because a
 deferred call has no caller to give the error to.
+
+## Contracts — `requires` and `ensures`
+
+A contract gives the rules of a function between its signature and its
+body. A `requires` clause is a rule for the caller. An `ensures` clause is
+a rule for the function itself, and it reads the returned value as
+`result`:
+
+```fern
+pub function take(xs: i32[], n: i32): i32[]
+  requires n >= 0 && n <= xs.len(), "n = " + n.to_string()
+  ensures result.len() == n
+{
+  return xs.slice(0, n);
+}
+```
+
+When a clause is false, the program prints which side broke the contract
+and exits `1`:
+
+```text
+contract broken by the caller of take: requires n >= 0 && n <= xs.len(): n = 5
+contract broken by take: ensures result.len() == n
+```
+
+- The message after the condition is optional.
+- An `ensures` clause reads each parameter as the caller gave it. An
+  assignment in the body does not change what the clause reads.
+- An `ensures` clause checks each `return`, and an early return through `?`.
+- An `own` parameter belongs to the body, so an `ensures` clause cannot
+  read it (`E050`).
+- A clause is a check when the program runs. The compiler does not prove it.
+- `fern -doc` shows the clauses with the signature.
+
+A function in an `impl` block can have a contract. A method in a `trait`
+block and a nested function cannot. An `async` function, an `unsafe`
+function and an `impl` function with no receiver can have only `requires`
+clauses. A function with an `ensures` clause makes one more call, so its
+last call is not a tail call.
+
+Neither word is reserved.
 
 ## Assertions and stubs — `assert` and `todo`
 

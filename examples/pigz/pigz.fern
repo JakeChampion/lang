@@ -1282,7 +1282,7 @@ function copymeta(from: string, to: string): () {
 // The entries of a directory for -r, in the order of readdir().
 function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
   let r = r0;
-  let Ok(names) = read_dir_bytes(dir) else {
+  let Ok(names) = filesystem.entries_bytes(dir) else {
     return Ok(r);
   };
   let base = if dir.len() > 0 && !dir.ends_with("/") { dir + "/" } else { dir };

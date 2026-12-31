@@ -1,16 +1,17 @@
+import "./ssainstruction" as instruction;
 import "./ssadecrementtext" as text;
 import "./ssainlineuniqueisa" as registers;
 import "./ssaproofnames" as names;
 import "./util";
 import "std/string";
 
-pub struct Op { kind: i32, width: i32, source: i32, destination: i32, base: i32, offset: i32, immediate: i32, condition: string, target: i32 }
+pub struct Op { kind: instruction.Instruction, width: i32, source: i32, destination: i32, base: i32, offset: i32, immediate: i32, condition: string, target: i32 }
 
 pub struct Program { ops: Op[], register_entry: i32, unguarded_entry: i32, error: string }
 
 struct Address { base: i32, offset: i32 }
 
-function empty(kind: i32): Op {
+function empty(kind: instruction.Instruction): Op {
   Op { kind: kind, width: 0, source: -1, destination: -1, base: -1, offset: 0, immediate: 0, condition: "", target: -1 }
 }
 
@@ -36,32 +37,32 @@ function address(s: string): Address {
 function move(name: string, a: string, b: string): Op {
   let width = if name == "movq" { 64 } else { if name == "movl" { 32 } else { 0 } };
   if width == 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let src = registers.reg(a, false, width);
   let dst = registers.reg(b, false, width);
   let from = address(a);
   let to = address(b);
   if src >= 0 && dst >= 0 {
-    return Op { ...empty(2), width: width, source: src, destination: dst };
+    return Op { ...empty(instruction.MoveIns), width: width, source: src, destination: dst };
   }
   if from.base >= 0 && dst >= 0 {
-    return Op { ...empty(3), width: width, destination: dst, base: from.base, offset: from.offset };
+    return Op { ...empty(instruction.LoadIns), width: width, destination: dst, base: from.base, offset: from.offset };
   }
   if src >= 0 && to.base >= 0 {
-    return Op { ...empty(4), width: width, source: src, base: to.base, offset: to.offset };
+    return Op { ...empty(instruction.StoreIns), width: width, source: src, base: to.base, offset: to.offset };
   }
-  empty(0)
+  empty(instruction.UnknownIns)
 }
 
 function pointer_flags(name: string, a: string, b: string): Op {
   if name == "testb" && a == "$1" && registers.reg(b, false, 8) >= 0 {
-    return Op { ...empty(6), width: 8, source: registers.reg(b, false, 8), immediate: 1 };
+    return Op { ...empty(instruction.Test8Ins), width: 8, source: registers.reg(b, false, 8), immediate: 1 };
   }
   if name == "cmpq" && (a == "$0x10000" || a == "$65536") && registers.reg(b, false, 64) >= 0 {
-    return Op { ...empty(8), width: 64, source: registers.reg(b, false, 64), immediate: 65536 };
+    return Op { ...empty(instruction.ComparePointerIns), width: 64, source: registers.reg(b, false, 64), immediate: 65536 };
   }
-  empty(0)
+  empty(instruction.UnknownIns)
 }
 
 function flags(name: string, a: string, b: string): Op {
@@ -70,15 +71,15 @@ function flags(name: string, a: string, b: string): Op {
     return pointer_flags(name, a, b);
   }
   if name == "testl" && a == b {
-    return Op { ...empty(5), width: 32, source: reg };
+    return Op { ...empty(instruction.Test32Ins), width: 32, source: reg };
   }
   if name == "subl" && a == "$1" {
-    return Op { ...empty(9), width: 32, source: reg, destination: reg, immediate: 1 };
+    return Op { ...empty(instruction.SubtractIns), width: 32, source: reg, destination: reg, immediate: 1 };
   }
   if name == "cmpl" && a.starts_with("$") {
     let literal = slice_unchecked(a, 1, a.len()).to_owned();
     if util.is_decimal_i32(literal) {
-      return Op { ...empty(7), width: 32, source: reg, immediate: util.digits_to_i32(literal) };
+      return Op { ...empty(instruction.CompareImmediateIns), width: 32, source: reg, immediate: util.digits_to_i32(literal) };
     }
   }
   pointer_flags(name, a, b)
@@ -108,30 +109,30 @@ function label(line: string): string {
 
 function decode(line: string, labels: names.Names): Op {
   if label(line) != "" {
-    return empty(1);
+    return empty(instruction.LabelIns);
   }
   if line == "ret" {
-    return empty(11);
+    return empty(instruction.RetIns);
   }
   let Some(at) = split_at(line) else {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   };
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if name == "incl" && rest == "__fern_rc_underflow(%rip)" {
-    return Op { ...empty(12), width: 32 };
+    return Op { ...empty(instruction.CountUnderflowIns), width: 32 };
   }
   if branch(name) {
-    return Op { ...empty(10), condition: name, target: names.unique_position(labels, rest) };
+    return Op { ...empty(instruction.BranchIns), condition: name, target: names.unique_position(labels, rest) };
   }
   let args = rest.split(",");
   if args.len() != 2 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let a = args[0].trim();
   let b = args[1].trim();
   let moved = move(name, a, b);
-  if moved.kind > 0 { moved } else { flags(name, a, b) }
+  if moved.kind != instruction.UnknownIns { moved } else { flags(name, a, b) }
 }
 
 function failure(error: string): Program {
@@ -151,7 +152,7 @@ pub function program(output: string, entry: string): Program {
   let ops: Op[] = [];
   for line in body.lines {
     let op = decode(line, labels);
-    if op.kind == 10 && op.target < 0 {
+    if op.kind == instruction.BranchIns && op.target < 0 {
       return failure("decrement branch target outside selected body");
     }
     ops = ops.append(op);

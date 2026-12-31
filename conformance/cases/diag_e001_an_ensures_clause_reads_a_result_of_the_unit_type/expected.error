@@ -1,0 +1,2 @@
+main.fern:2:11: error[E001]:
+cannot find "result" in this scope

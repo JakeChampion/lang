@@ -1,3 +1,4 @@
+import "../ssainstruction" as instruction;
 import "../ssaarrayboxmachine" as machine;
 import "../ssacapacityisa" as isa;
 import "../ssadecrementtext" as text;
@@ -156,7 +157,7 @@ function boundaries(body: string): () {
   require(machine.check(fixture(body) + ".data\n.S0:\n.quad -1\n.S1:\n.quad .S0\n"), "native static data is not permissions");
   require(text.dependency(fixture(body), "__fern_arr_box").error != "", "old selector unchanged");
   let old = isa.program(".text\n__fern_capw:\ncall __fern_alloc\nret\n");
-  require(old.error == "" && old.ops[0].kind == 0, "old decoder unchanged");
+  require(old.error == "" && old.ops[0].kind == instruction.UnknownIns, "old decoder unchanged");
 }
 
 function size_guard(body: string): () {
@@ -171,7 +172,7 @@ function size_guard(body: string): () {
     altered(body, transfer, replacement, false);
   }
   let decoded = isa.array_box_program(fixture(body));
-  require(decoded.error == "" && decoded.ops[1].kind == 35 && decoded.ops[1].symbol == "__fern_alloc_size_abort.c", "size guard remains an external transfer");
+  require(decoded.error == "" && decoded.ops[1].kind == instruction.ExitBranchIns && decoded.ops[1].symbol == "__fern_alloc_size_abort.c", "size guard remains an external transfer");
 }
 
 pub function run(output: string): () {

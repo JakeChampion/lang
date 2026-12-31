@@ -5,6 +5,7 @@ import "../util";
 import "../asmcore";
 import "../platforms";
 import "../wasm_ir";
+import "../wasmframing";
 import "../semlower";
 
 function main(): i32 {
@@ -23,14 +24,14 @@ function run(): i32 {
     return 1;
   }
   let denied: util.Diag[] = [];
-  for v in platforms.enforce(mod, "wasm32-wasi") {
+  for v in platforms.enforce(mod, platforms.Wasm32WasiTarget) {
     denied = denied.append(platforms.violation_diag(v));
   }
   if denied.len() > 0 {
     eprint(util.format_diags(denied));
     return 1;
   }
-  let d = semlower.driven(mod, "wasm32-wasi");
-  write(wasm_ir.emit_module_mode_or_error_sub(d.full, false, false, d.sub));
+  let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
+  write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, d.sub));
   0
 }

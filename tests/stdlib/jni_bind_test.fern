@@ -121,9 +121,9 @@ function test_calls(): test.TestOutcome {
       "jni.jvalue_set_f32(args, 1, a1);",
       "let s0 = jni.checked_string(e, a0)?;",
       "jni.delete_local_ref(e, s0);",
-      "return Ok(got as i32 << 24 >> 24);",
-      "return Ok((got & 65535 as usize) as i32);",
-      "return Ok((got & 255 as usize) != 0 as usize);",
+      "\n  Ok(got as i32 << 24 >> 24)\n}",
+      "\n  Ok((got & 65535 as usize) as i32)\n}",
+      "\n  Ok((got & 255 as usize) != 0 as usize)\n}",
     ]),
     "",
   )
@@ -248,8 +248,8 @@ function test_all_classes(): test.TestOutcome {
   test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, shape: ShapeClass }",
-      "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}",
-      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  return Ok(Classes { point: point, shape: shape });\n}",
+      "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  r\n}",
+      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  Ok(Classes { point: point, shape: shape })\n}",
       "pub function (c: Classes) release(e: jni.Env): () {\n  c.point.release(e);\n  c.shape.release(e);\n}",
     ]),
     "",
@@ -267,7 +267,7 @@ function test_classes_keep_their_names(): test.TestOutcome {
   test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, made_: MadeClass }",
-      "  made = made.append(point.class);\n  let made_ = deleted_on_error(e, made_class(e), made)?;\n  return Ok(Classes { point: point, made_: made_ });",
+      "  made = made.append(point.class);\n  let made_ = deleted_on_error(e, made_class(e), made)?;\n  Ok(Classes { point: point, made_: made_ })\n",
     ]),
     "",
   )
@@ -289,7 +289,7 @@ function test_marks(): test.TestOutcome {
       "let id_x = jni.optional_field_id(e, class, \"x\", \"I\");",
       "let id_label = jni.get_field_id(e, class, \"label\", \"Ljava/lang/String;\");\n  jni.check_lookup(e, held)?;",
       "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, held)?;",
-      "pub function (c: PointClass) has_area(): bool {\n  return c.id_area.is_some();\n}",
+      "pub function (c: PointClass) has_area(): bool {\n  c.id_area.is_some()\n}",
       "pub function (c: PointClass) has_x(): bool {",
       "pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",
       "pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {\n  let Some(id) = c.id_x else {\n    return Err(jni.absent(\"dev.fern.Point.x\"));\n  };\n",

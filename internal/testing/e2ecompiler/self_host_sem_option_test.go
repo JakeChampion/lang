@@ -8,6 +8,7 @@ import (
 
 func TestSelfHostSemanticOptionAdmission(t *testing.T) {
 	const src = `import "./passing"; import "./ast";
+import "./ir";
 import "./ssa";
 import "./ssasem";
 import "./sourcepos";
@@ -25,35 +26,35 @@ function fixture(row: i32): ssasem.Func {
   let layout = semrecords.BuiltinSum;
   if (row == 8) { layout = semrecords.OwnVariants; }
   let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, names: semrecords.no_names() }];
-  let constant = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 7, str: "", counted: false };
-  if (row == 6) { constant = ssa.SInst { ...constant, kind_tag: 5, str: "payload" }; }
+  let constant = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 0, args: [], imm: 7, str: "", counted: false };
+  if (row == 6) { constant = ssa.SInst { ...constant, kind_tag: ssa.ConstStrIns, str: "payload" }; }
   let fallback = constant;
-  let cons = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "Some", counted: false };
+  let cons = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: 1, args: [0], imm: 0, str: "Some", counted: false };
   if (row == 9 || row == 10) {
-    cons = ssa.SInst { ...cons, kind_tag: ssa.BINARY, args: [0, 0], str: "", op: ast.CheckedAddOp };
+    cons = ssa.SInst { ...cons, kind_tag: ssa.BinaryIns, args: [0, 0], str: "", op: ast.CheckedAddOp };
   }
   let params: typeinfo.Type[] = [];
   if (row == 7) {
-    constant = ssa.SInst { ...constant, kind_tag: ssasem.param(), imm: 0 };
-    cons = ssa.SInst { ...cons, kind_tag: ssasem.param(), args: [], imm: 1, str: "" };
+    constant = ssa.SInst { ...constant, kind_tag: ssa.ParamIns, imm: 0 };
+    cons = ssa.SInst { ...cons, kind_tag: ssa.ParamIns, args: [], imm: 1, str: "" };
     params = [payload, whole];
   }
   let insts = [constant, cons];
   let values = [payload, whole, flag, payload, payload];
   let calls: ssasem.Contract[] = [];
   if (row == 1) {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: 5, args: [1], imm: 0, str: "observe", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: 5, args: [1], imm: 0, str: "observe", counted: false });
     values = values.append(word);
     calls = [ssasem.Contract { name: "observe", params: [whole], modes: [passing.Borrow], result: word }];
   }
   if (row == 2) {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.array_new(), result: 5, args: [1], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrayNewSem, result: 5, args: [1], imm: 0, str: "", counted: false });
     values = values.append(typeinfo.TypeArray(typeinfo.TypeArray { elem: whole, view: false }));
   }
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_is(), result: 2, args: [1], imm: 0, str: "Some", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantIsSem, result: 2, args: [1], imm: 0, str: "Some", counted: false });
   let blocks = [ssa.SBlock { id: 0, preds: [], insts: insts,
     term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 2, target: 0, t: 1, f: 2, value: 0, targets: [] } },
-    ssa.SBlock { id: 1, preds: [0], insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_get(), result: 3, args: [1], imm: 0, str: "Some", counted: false }],
+    ssa.SBlock { id: 1, preds: [0], insts: [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantGetSem, result: 3, args: [1], imm: 0, str: "Some", counted: false }],
       term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 3, targets: [] } },
     ssa.SBlock { id: 2, preds: [0], insts: [ssa.SInst { ...fallback, result: 4 }],
       term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 4, targets: [] } }];

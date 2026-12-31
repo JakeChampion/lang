@@ -4,15 +4,15 @@ import "./ir";
 import "./ssa";
 
 function word_push(ins: ssa.SInst, name: string): bool {
-  ins.kind_tag == ssa.RT_CALL && ins.str == name && ins.args.len() == 2 && ins.result >= 0
+  ins.kind_tag == ssa.RtCallIns && ins.str == name && ins.args.len() == 2 && ins.result >= 0
 }
 
 function word_operand(ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_INT_EXTEND
+  ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.IntExtendKind
 }
 
 function candidate(join: ssa.SBlock): i32 {
-  if join.preds.len() != 2 || join.insts.len() < 2 || join.insts[0].kind_tag != ssa.PHI || join.insts[0].args.len() != 2 {
+  if join.preds.len() != 2 || join.insts.len() < 2 || join.insts[0].kind_tag != ssa.PhiIns || join.insts[0].args.len() != 2 {
     return -1;
   }
   let i = if word_operand(join.insts[1]) { 2 } else { 1 };
@@ -55,7 +55,7 @@ function fuse(own blocks: ssa.SBlock[], pos: i32[], uses: i32[], j: i32, k: i32)
   if !word_push(first, "arr_push_owned_i64") || (first.imm & 1) == 0 || !word_push(copy, "arr_push_i64") || first.args[0] != copy.args[0] || first.result != phi.args[ui] || copy.result != phi.args[1 - ui] || uses[first.result] != 1 {
     return blocks;
   }
-  if drop.kind_tag != ssa.CALL || drop.str != "__fern_rc_dec" || drop.args.len() != 1 || drop.args[0] != copy.args[0] {
+  if drop.kind_tag != ssa.CallIns || drop.str != "__fern_rc_dec" || drop.args.len() != 1 || drop.args[0] != copy.args[0] {
     return blocks;
   }
   let second = join.insts[k];
