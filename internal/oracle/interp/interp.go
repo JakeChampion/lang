@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -7676,6 +7677,10 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				}
 				n := saturateFloatToInt(src.V, sw, tgt.IsSigned())
 				return Number(narrowInt(n, tw, !tgt.IsSigned())), nil
+			}
+			// A struct casts to its address, which is equal only for the same struct.
+			if src, ok := v.(*Struct); ok {
+				return Number(narrowInt(int64(reflect.ValueOf(src).Pointer()), tw, !tgt.IsSigned())), nil
 			}
 		}
 		if tgt, ok := x.Target.(ast.FloatType); ok {
