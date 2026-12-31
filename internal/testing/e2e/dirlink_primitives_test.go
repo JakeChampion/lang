@@ -53,7 +53,7 @@ function main(): i32 {
     // ENOTEMPTY, and only the emptied one goes.
     match (write_file(%[8]q, "x")) { Ok(_) => {}, Err(_) => { return 15; } }
     match (filesystem.remove_directory(%[1]q)) { Ok(_) => { return 16; }, Err(_) => {} }
-    match (remove_file(%[8]q)) { Ok(_) => {}, Err(_) => { return 17; } }
+    match (filesystem.remove(%[8]q)) { Ok(_) => {}, Err(_) => { return 17; } }
     match (filesystem.remove_directory(%[1]q)) { Ok(_) => {}, Err(_) => { return 18; } }
     match (filesystem.remove_directory(%[1]q)) { Ok(_) => { return 19; }, Err(_) => {} }
     // A regular file is not a directory.

@@ -40,7 +40,7 @@ function test_set(): test.TestOutcome {
   let m = time.Timestamp { sec: 1700000000, nsec: 987654321 };
   let ok = filetime.set(path, a, m).is_ok();
   let (got_a, got_m) = times(path);
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
   test.assert_eq(ok.to_string() + " " + text(got_a) + " " + text(got_m), "true 1650000000.123456789 1700000000.987654321")
 }
 
@@ -50,7 +50,7 @@ function test_set_modified(): test.TestOutcome {
   let set = filetime.set(path, a, a);
   let ok = filetime.set_modified(path, time.timestamp_from_unix(1700000000)).is_ok();
   let (got_a, got_m) = times(path);
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
   test.assert_eq(ok.to_string() + " " + got_a.sec.to_string() + " " + got_m.sec.to_string(), "true 1600000000 1700000000")
 }
 
@@ -61,13 +61,13 @@ function test_touch(): test.TestOutcome {
   let before = clock.now().sec;
   let ok = filetime.touch(path).is_ok();
   let (got_a, got_m) = times(path);
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
   test.assert_eq(ok.to_string() + " " + (got_a.sec >= before - 1).to_string() + " " + (got_m.sec >= before - 1).to_string(), "true true true")
 }
 
 function test_touch_needs_a_file(): test.TestOutcome {
   let path = file();
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
   test.assert_eq(filetime.touch(path).is_err(), true)
 }
 
@@ -90,7 +90,7 @@ function test_changed_and_created(): test.TestOutcome {
   if let Ok(s) = filesystem.metadata(path) {
     changed = s.changed().sec;
   }
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
   // The change of the times is a change of the metadata, so the status
   // time is now. A file system that records no birth time gives none.
   let ok = created == "none" || created == "true";

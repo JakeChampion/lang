@@ -424,7 +424,7 @@ function main(): i32 {
     return 85;
   }
 
-  match remove_dir_all(dir) {
+  match filesystem.remove_tree(dir) {
     Ok(u) => {},
     Err(e) => {}
   }

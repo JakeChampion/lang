@@ -73,8 +73,8 @@ function main(): i32 {
 }
 ```
 
-`remove_file`, `remove_dir_all` and `filesystem.make_directories` have the
-same shape. `filesystem.make_directories` is `mkdir -p`: it builds every missing parent, and a
+`filesystem.remove`, `filesystem.remove_tree` and
+`filesystem.make_directories` have the same shape. `filesystem.make_directories` is `mkdir -p`: it builds every missing parent, and a
 path that is already there is `Ok`, so writing into a layout you do not
 have yet is two calls rather than a walk.
 

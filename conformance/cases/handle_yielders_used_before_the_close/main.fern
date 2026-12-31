@@ -75,7 +75,7 @@ function main(): i32 {
           print("a.txt missing");
         }
       }
-      let _ = remove_file(dir + "/a.txt");
+      let _ = filesystem.remove(dir + "/a.txt");
       let _ = filesystem.remove_directory(dir);
       return 0;
     }

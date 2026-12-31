@@ -10729,6 +10729,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"read_dir_all":           "filesystem.all_entries from \"std/filesystem\"",
 	"read_dir_ino_all":       "filesystem.all_entries_ino from \"std/filesystem\"",
 	"read_dir_ino_all_bytes": "filesystem.all_entries_ino_bytes from \"std/filesystem\"",
+	"remove_file":            "filesystem.remove from \"std/filesystem\"",
+	"remove_dir_all":         "filesystem.remove_tree from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":                 "filesystem.replace from \"std/filesystem\"",

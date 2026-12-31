@@ -56,8 +56,8 @@ function main(): i32 {
           print("read failed");
         }
       }
-      let _ = remove_file(dir + "/a.txt");
-      let _ = remove_file(dir + "/b.txt");
+      let _ = filesystem.remove(dir + "/a.txt");
+      let _ = filesystem.remove(dir + "/b.txt");
       let _ = filesystem.remove_directory(dir);
       return 0;
     }

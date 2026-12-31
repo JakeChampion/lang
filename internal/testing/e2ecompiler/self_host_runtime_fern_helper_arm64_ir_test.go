@@ -24,7 +24,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    let b: u8[] = rand.bytes(8);\n" +
 		"    match (write_file(\"/tmp/fern_lockin.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (read_file(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
-		"    match (remove_file(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
+		"    match (filesystem.remove(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
 		"    match (env(\"PATH\")) { Some(_) => {}, None => {} }\n" +
 		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
@@ -39,7 +39,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    if (clock.unix_millis() < (1577836800000 as i64)) { return 8; }\n" +
 		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
 		"    match (filesystem.entries(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
-		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
+		"    match (filesystem.remove_tree(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
 		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +
@@ -168,7 +168,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    let b: u8[] = rand.bytes(8);\n" +
 		"    match (write_file(\"/tmp/fern_lockin_d.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (read_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
-		"    match (remove_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
+		"    match (filesystem.remove(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
 		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
@@ -182,7 +182,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    if (clock.monotonic_nanos() < (0 as i64)) { return 8; }\n" +
 		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
 		"    match (filesystem.entries(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
-		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
+		"    match (filesystem.remove_tree(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
 		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +

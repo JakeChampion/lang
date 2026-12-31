@@ -30,7 +30,7 @@ function show(label: string, r: Result[(), IoError]): () {
 }
 
 function main(): i32 {
-    show("remove_file", remove_file("victim.txt"));
+    show("remove_file", filesystem.remove("victim.txt"));
     show("create_dir", filesystem.make_directory("fresh", 493));
     return 0;
 }

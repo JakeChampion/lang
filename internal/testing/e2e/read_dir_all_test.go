@@ -122,7 +122,7 @@ function main(): i32 {
     match (filesystem.all_entries("d")) { Ok(es) => { all = es; }, Err(_) => { return 3; } }
     // a.txt, sub, "." and "..".
     if (all.len() != 4) { return 4; }
-    match (remove_dir_all("d")) { Ok(_) => {}, Err(_) => { return 5; } }
+    match (filesystem.remove_tree("d")) { Ok(_) => {}, Err(_) => { return 5; } }
     match (filesystem.all_entries("d")) { Ok(_) => { return 6; }, Err(_) => {} }
     return 0;
 }

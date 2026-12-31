@@ -28,7 +28,7 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		{"write", `write_file(p, "content")`},
 		{"stat", `filesystem.metadata(p)`},
 		{"lstat", `filesystem.link_metadata(p)`},
-		{"unlink", `remove_file(p)`},
+		{"unlink", `filesystem.remove(p)`},
 		{"mkdir", `filesystem.make_directory(p, 493)`},
 		{"mkdir all", `filesystem.make_directories(p)`},
 		{"rmdir", `filesystem.remove_directory(p)`},

@@ -544,7 +544,7 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
 }
 
 function strip_failed(dest: string, w: io_buffered.BufWriter): StripOut {
-  match remove_file(dest) {
+  match filesystem.remove(dest) {
     Ok(_) => {},
     Err(_) => {}
   }

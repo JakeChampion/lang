@@ -450,7 +450,7 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
     return none;
   }
   if let Err(_) = write_file_bytes(payload_file, payload) {
-    let _ = remove_file(sig_file);
+    let _ = filesystem.remove(sig_file);
     return none;
   }
   let back = "";
@@ -469,8 +469,8 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   if back.len() > 0 {
     let _ = workdir.change(back);
   }
-  let _ = remove_file(sig_file);
-  let _ = remove_file(payload_file);
+  let _ = filesystem.remove(sig_file);
+  let _ = filesystem.remove(payload_file);
   if c.failed && !c.has_output {
     return c;
   }

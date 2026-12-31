@@ -311,7 +311,7 @@ function app_main(ctx: usize): usize {
   let dir = android.no_backup_dir(ctx);
   // The copies of server files that other apps showed go at each start.
   let cache = android.cache_dir(ctx) + "/open";
-  let cleared = remove_dir_all(cache);
+  let cleared = filesystem.remove_tree(cache);
   let made = filesystem.make_directories(cache);
   let running = cell_new(false);
   let show = video.new();

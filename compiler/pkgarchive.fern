@@ -32,7 +32,7 @@ pub function unpack_into(dir: string, raw: u8[]): string {
   if err.len() == 0 {
     err = install(tmp, dir);
   }
-  match remove_dir_all(tmp) {
+  match filesystem.remove_tree(tmp) {
     Ok(_) => {},
     Err(_) => {}
   }

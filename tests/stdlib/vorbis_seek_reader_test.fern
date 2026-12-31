@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/vorbisfile/seek";
 import "std/audio/vorbisfile/file";
 import "std/audio/source";
@@ -74,7 +75,7 @@ function fixture(encoded: string, layout: string, golden: string): Result[(), st
   let Ok(writer) = open_exclusive(path) else {
     return Err("create fixture");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
   if wrote.is_err() || closed.is_err() {

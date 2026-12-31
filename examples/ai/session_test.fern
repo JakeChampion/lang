@@ -287,7 +287,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let other = fresh(at, "Why? " + more, turn_of(session.held(dir()), "Why? " + more, 6).1);
   let _ = write_file_bytes(at + "/model.safetensors", read_file_bytes(dir() + "/model.safetensors").unwrap_or([]).concat([0u8]));
   let weights = !has_start(at);
-  let _ = remove_dir_all(at);
+  let _ = filesystem.remove_tree(at);
   let asked_at = copy_of_dir("asked");
   let s = session.start(asked_at).ask_and_keep(more, 6, sample.greedy(), fixed.len());
   let last = "";
@@ -298,7 +298,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   }
   let status = s.close();
   let by_question = fresh(asked_at, more, want) == rest.read.to_string() + "true";
-  let _ = remove_dir_all(asked_at);
+  let _ = filesystem.remove_tree(asked_at);
   test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true")
 }
 

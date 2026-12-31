@@ -100,7 +100,7 @@ pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: boo
   let ids: i64[] = [];
   let start = f.start;
   for item in items {
-    let gone = remove_file(shared + "/" + item.name);
+    let gone = filesystem.remove(shared + "/" + item.name);
     let id = start(item.address, item.name, wifi);
     if id < 0i64 {
       removed(f, ids);
@@ -172,7 +172,7 @@ pub function keep_coming(file: string, c: Coming): bool {
 }
 
 pub function forget_coming(file: string): () {
-  let _ = remove_file(file);
+  let _ = filesystem.remove(file);
 }
 
 // The download that `keep_coming` kept in the file `file`, or one with no

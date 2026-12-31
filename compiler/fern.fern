@@ -3349,7 +3349,7 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
       }
       return write_image_exec(out_path, image);
     }
-    match remove_file(out_path) {
+    match filesystem.remove(out_path) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -4070,7 +4070,7 @@ function run_vendor(start: string): i32 {
   }
 
   let vdir = mdir + "/vendor";
-  match remove_dir_all(vdir) {
+  match filesystem.remove_tree(vdir) {
     Ok(u) => {},
     Err(e) => {
       eprint(mode_message("-vendor", "clearing " + vdir));
@@ -6433,7 +6433,7 @@ function run_output(target: platforms.Target, emit: emitforms.Form, shared: bool
 function run_and_clean(target: platforms.Target, out: string, dir: string, prog_args: string[], qemu: string): i32 {
   let status = run_built(target, out, prog_args, qemu);
   if dir.len() > 0 {
-    let _ = remove_file(out);
+    let _ = filesystem.remove(out);
     let _ = filesystem.remove_directory(dir);
   }
   status
@@ -7086,7 +7086,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
       }
     }
   }
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   (libs, classes, status)
 }
 
@@ -7159,7 +7159,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
       }
     }
   }
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   (libs, status)
 }
 
@@ -8222,7 +8222,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
   let app = macapp.App { exec: lib, id: or_text(o.id, "dev.fern." + lib), name: or_text(o.name, lib), version: or_text(o.version, "1.0"), build: or_text(o.build, "1"), agent: o.agent, local_network: o.local_network };
   let contents = o.out + "/Contents/";
   if util.is_dir(o.out) {
-    if let Err(e) = remove_dir_all(o.out) {
+    if let Err(e) = filesystem.remove_tree(o.out) {
       eprint("fern: cannot remove the old bundle " + o.out + ": " + e.message());
       return 1;
     }
@@ -8264,7 +8264,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
   let what = macapp.seal(app, info, seal, list_names(o.entitlements), o.hardened);
   match macsign.sign_image(image, what, id) {
     Ok(signed) => {
-      let _ = remove_file(exe);
+      let _ = filesystem.remove(exe);
       if let Err(e) = write_image_exec(exe, signed) {
         eprint("fern: cannot write " + exe + ": " + e.message());
         return 1;

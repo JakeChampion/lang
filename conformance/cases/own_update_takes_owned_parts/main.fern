@@ -123,7 +123,7 @@ function main(): i32 {
       report("map", in_map(dir));
       print("reversed " + reversed([1, 2, 3])[0].to_string());
       for name in ["a.txt", "b.txt", "c0.txt", "c1.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;

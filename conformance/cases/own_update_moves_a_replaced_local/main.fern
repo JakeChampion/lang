@@ -154,7 +154,7 @@ function main(): i32 {
       print("looped plain " + looped_plain(dir).to_string());
       report("map", in_map(dir));
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i0.txt", "i1.txt", "i2.txt", "j0.txt", "j1.txt", "j2.txt", "k.txt", "l.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;

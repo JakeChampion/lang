@@ -10207,7 +10207,14 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
   if b.op == ast.NamedArgOp {
     return check_expr(b.right, s);
   }
-  binary_result_type(b, check_expr(b.left, s), check_expr(b.right, s), s)
+  let lt = check_expr(b.left, s);
+  let rt = check_expr(b.right, s);
+  if literal_fits(b, b.left, lt, rt, s) {
+    lt = rt;
+  } else if literal_fits(b, b.right, rt, lt, s) {
+    rt = lt;
+  }
+  binary_result_type(b, lt, rt, s)
 }
 
 function binary_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
@@ -15586,6 +15593,12 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "read_dir_ino_all_bytes" {
     return "filesystem.all_entries_ino_bytes from \"std/filesystem\"";
+  }
+  if name == "remove_file" {
+    return "filesystem.remove from \"std/filesystem\"";
+  }
+  if name == "remove_dir_all" {
+    return "filesystem.remove_tree from \"std/filesystem\"";
   }
   if name == "stat" {
     return "filesystem.metadata from \"std/filesystem\"";

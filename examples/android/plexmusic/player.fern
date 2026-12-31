@@ -194,7 +194,7 @@ function trimmed(dir: string): () {
       }
     }
     let (_, size, name) = files[oldest];
-    let gone = remove_file(dir + "/" + name);
+    let gone = filesystem.remove(dir + "/" + name);
     total -= size;
     files = files.take(oldest).concat(files.drop(oldest + 1));
   }
@@ -231,7 +231,7 @@ function appended(path: string, bytes: u8[]): bool {
 // The file `to` with the bytes of the file `head` and then those of the
 // file `tail`.
 function joined(head: string, tail: string, to: string): bool {
-  let gone = remove_file(to);
+  let gone = filesystem.remove(to);
   for from in [head, tail] {
     let Ok(reader) = open_reader(from) else {
       return false;
@@ -356,7 +356,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
     let aim = aim_of(read_file(jump_path(dir)).unwrap_or(""), t.key);
     if aim.from != jump {
       if jump >= 0i64 {
-        let gone = remove_file(jumped_path(dir, t, jump));
+        let gone = filesystem.remove(jumped_path(dir, t, jump));
       }
       jump = aim.from;
     }
@@ -406,9 +406,9 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
   if filesystem.replace(part, path).is_err() {
     return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
   }
-  let gone = remove_file(part_path(dir, t));
+  let gone = filesystem.remove(part_path(dir, t));
   if jump >= 0i64 {
-    let cleared = remove_file(jumped_path(dir, t, jump));
+    let cleared = filesystem.remove(jumped_path(dir, t, jump));
   }
   jukebox.Fetched(t.key, true, "")
 }

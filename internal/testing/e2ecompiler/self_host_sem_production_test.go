@@ -2854,7 +2854,7 @@ function files(dir: string): i32 {
     match (filesystem.link_target(dir + "/l")) { Ok(t) => { if (t.len() > 0) { n = n + 16; } }, Err(e) => { n = n + 16000; } }
     match (filemode.set(dir + "/e", 493)) { Ok(u) => { n = n + 32; }, Err(e) => { n = n + 32000; } }
     match (filesystem.info(dir)) { Ok(fs) => { n = n + 64; }, Err(e) => { n = n + 64000; } }
-    match (remove_file(dir + "/l")) { Ok(u) => { n = n + 128; }, Err(e) => { n = n + 128000; } }
+    match (filesystem.remove(dir + "/l")) { Ok(u) => { n = n + 128; }, Err(e) => { n = n + 128000; } }
     match (filesystem.remove_directory(dir + "/e")) { Ok(u) => { n = n + 256; }, Err(e) => { n = n + 256000; } }
     return n;
 }
@@ -3056,11 +3056,11 @@ function files(dir: string): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (remove_file("fifo")) {
+    match (filesystem.remove("fifo")) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (remove_file("f")) {
+    match (filesystem.remove("f")) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3181,7 +3181,7 @@ function leaves(dir: string, p: string): i32 {
     match (filesystem.remove_directory(p + ".d")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filesystem.hard_link(p, p + ".h")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filesystem.replace(p + ".h", p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (remove_file(p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filesystem.remove(p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set(p, 420)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_at(p, 420, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_owner(p, 0 - 1, 0 - 1, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
@@ -3245,7 +3245,7 @@ function main(): i32 {
         Ok(d) => {
             let i: i32 = 0;
             while (i < 3) { n = n + each(d); i = i + 1; }
-            match (remove_dir_all(d)) {
+            match (filesystem.remove_tree(d)) {
                 Ok(_) => {},
                 Err(_) => {}
             }
@@ -4817,18 +4817,18 @@ function missing(r: Result[(), IoError]): i32 {
 }
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_leaves";
-    let _ = remove_file(d + "/t");
+    let _ = filesystem.remove(d + "/t");
     let _ = filesystem.remove_directory(d);
     let n: i32 = 0;
     n = n + ok(filesystem.make_directory(d, 493));
     n = n + ok(filemode.set(d, 448));
     n = n + ok(filesystem.symlink("nowhere", d + "/s"));
     n = n + ok(filesystem.replace(d + "/s", d + "/t"));
-    n = n + ok(remove_file(d + "/t"));
+    n = n + ok(filesystem.remove(d + "/t"));
     n = n + ok(filesystem.remove_directory(d));
     n = n + ok(process.set_niceness(process.niceness()));
     n = n + missing(filesystem.resize(d + "/gone", 2 as i64));
-    n = n + missing(remove_file(d + "/gone"));
+    n = n + missing(filesystem.remove(d + "/gone"));
     return n;
 }
 `},
@@ -4841,7 +4841,7 @@ function main(): i32 {
 import "std/filesystem";
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_bundle";
-    let _ = remove_dir_all(d);
+    let _ = filesystem.remove_tree(d);
     let n: i32 = 0;
     match (filesystem.make_directories(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
@@ -4850,7 +4850,7 @@ function main(): i32 {
     match (filesystem.metadata(d + "/x/f.txt")) { Ok(st) => { if (st.is_file) { n = n + 100; } }, Err(_) => {} }
     match (filesystem.entries(d + "/x")) { Ok(es) => { n = n + es.len() * 1000; }, Err(_) => {} }
     match (read_file(d + "/nope")) { Ok(_) => {}, Err(NotFound(p)) => { n = n + p.len() * 10000; }, Err(_) => {} }
-    match (remove_dir_all(d)) { Ok(_) => { n = n + 1; }, Err(_) => {} }
+    match (filesystem.remove_tree(d)) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     return n % 256;
 }
 `},

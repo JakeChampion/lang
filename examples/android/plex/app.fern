@@ -219,7 +219,7 @@ function write_text(path: string, text: string): () {
 }
 
 function remove_text(path: string): () {
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
 }
 
 // Sends one request. It runs in a worker, so it can wait for the network.

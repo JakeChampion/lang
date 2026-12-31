@@ -105,7 +105,7 @@ pub function keep(dir: string, x: Index): bool {
 
 // Deletes the index of `dir` and each text.
 pub function forget(dir: string): bool {
-  dir != "" && (remove_dir_all(dir).is_ok() || filesystem.metadata(dir).is_err())
+  dir != "" && (filesystem.remove_tree(dir).is_ok() || filesystem.metadata(dir).is_err())
 }
 
 // The files of `all` that the app reads: `MOST` documents at most.
@@ -126,7 +126,7 @@ pub function compared(dir: string, x: Index, now: folder.File[]): (Index, folder
     if now.any((f: folder.File): bool => same(f, item.file)) {
       items = items.append(item);
     } else {
-      let _ = remove_file(text_path(dir, item.number));
+      let _ = filesystem.remove(text_path(dir, item.number));
     }
   }
   let todo = now.filter((f: folder.File): bool => !items.any((item: Item): bool => same(f, item.file)));

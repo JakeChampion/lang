@@ -32,9 +32,9 @@ function main(): i32 {
                 Ok(names) => { if (names.len() == 1) { } else { return 14; } },
                 Err(e) => { return 15; }
             }
-            match (remove_file(dir + "/probe.txt")) { Err(e) => { return 16; }, Ok(_) => { } }
-            match (remove_file(dir + "/probe.txt")) { Err(e) => { }, Ok(_) => { return 23; } }
-            match (remove_dir_all(dir)) { Err(e) => { return 17; }, Ok(_) => { } }
+            match (filesystem.remove(dir + "/probe.txt")) { Err(e) => { return 16; }, Ok(_) => { } }
+            match (filesystem.remove(dir + "/probe.txt")) { Err(e) => { }, Ok(_) => { return 23; } }
+            match (filesystem.remove_tree(dir)) { Err(e) => { return 17; }, Ok(_) => { } }
             match (filesystem.metadata(dir)) {
                 Ok(fs) => { return 18; },
                 Err(e) => { return 0; }
@@ -122,8 +122,9 @@ func TestArm64FsOpsRoundTrip(t *testing.T) {
 }
 
 func TestArm64RemoveDirAllNestedTree(t *testing.T) {
-	src := `function main(): i32 {
-    match (remove_dir_all("tree")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("tree")) {
         Err(e) => { return 40; },
         Ok(_) => { return 0; }
     }
@@ -194,7 +195,7 @@ func tempDirPrefixIsNameSrc(t *testing.T) string {
 function main(): i32 {
     let d: string = "";
     match (filesystem.make_temporary_directory("plain")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
-    match (remove_dir_all(d)) { Err(e) => { return 2; }, Ok(_) => { } }
+    match (filesystem.remove_tree(d)) { Err(e) => { return 2; }, Ok(_) => { } }
     match (filesystem.make_temporary_directory("%s/inner")) { Ok(p) => { return 3; }, Err(e) => { } }
     match (filesystem.entries("%s")) {
         Err(e) => { return 4; },

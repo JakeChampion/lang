@@ -179,14 +179,15 @@ match filesystem.make_temporary_directory("my-fixture") {
 returns the path with the updated runner as a `(string, test.TestRunner)`
 pair.
 
-`finish()` runs `remove_dir_all(dir)` on every registered path
+`finish()` runs `filesystem.remove_tree(dir)` on every registered path
 regardless of test outcome. Cleanup errors print as TAP comments
 and shift the exit code to `2` (a "tests passed but cleanup leaked"
 sentinel) so CI can tell it apart from a real test failure.
 
 `filesystem.entries(path)` gives the names of the immediate children
-as a `Result[string[], IoError]`. The builtins `remove_file(path)` and
-`remove_dir_all(path)` return `Result[(), IoError]` (`Ok(())` on success).
+as a `Result[string[], IoError]`. `filesystem.remove(path)`
+and `filesystem.remove_tree(path)` return `Result[(), IoError]` (`Ok(())` on
+success).
 
 ## Fuzzing
 
@@ -362,8 +363,8 @@ in the repo:
 - `fuzz_example_test.fern` — three benign property fuzzers
   plus a trim-strips-spaces invariant
 - `wide_numerics_test.fern` — i64 / u32 / u64 assertions
-- `filesystem_ops_test.fern` — directory entries, `remove_file`
-  and `remove_dir_all`
+- `filesystem_ops_test.fern` — directory entries, `remove`
+  and `remove_tree`
 - `fern_binary_e2e_test.fern` — the canonical migration
   shape: spawn the `fern` binary itself, drive it through
   `-interp` / `-check` against tempdir fixtures, assert on

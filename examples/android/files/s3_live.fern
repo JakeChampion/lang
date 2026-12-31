@@ -76,7 +76,7 @@ function test_round_trip(): test.TestOutcome {
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
   let part = store.read(remote, name, 70001i64, 5).map((p: smb.Part): bool => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
   let past = store.read(remote, name, size as i64, 5).map((p: smb.Part): bool => p.data.len() == 0 && p.size == size as i64).unwrap_or(false);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   if up.is_err() || down.is_err() {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
