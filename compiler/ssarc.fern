@@ -3587,6 +3587,14 @@ function result_names(rows: irtables.LowerState[]): string[] {
 // The closure borrows its keys, so it retains each key that the callee takes counted.
 function key_closure(k: typeinfo.Type, which: string, nparams: i32, contracts: ssasem.Contracts): irtables.LowerState {
   let callee = ssasem.keyed_map_key_fn(k, which);
+  let seeded = which == "hash" && ssasem.structural_map_key(k);
+  if which == "hash" && !seeded {
+    let with_seed = ssasem.keyed_map_key_fn(k, "hash_seeded");
+    if ssasem.find_contract(contracts, with_seed) >= 0 {
+      callee = with_seed;
+      seeded = true;
+    }
+  }
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: nparams, n_locals: nparams, name: key_closure_name(k, which),
@@ -3599,6 +3607,10 @@ function key_closure(k: typeinfo.Type, which: string, nparams: i32, contracts: s
   }
   for p in 1..nparams {
     r = emit(r, ir.op_load_local(p));
+  }
+  if seeded {
+    r = emit(r, ir.op_map_hash_seed());
+    return emit(emit(r, ir.op_call_direct(callee, nparams)), ir.op_return());
   }
   r = emit(r, ir.op_call_direct(callee, nparams - 1));
   emit(r, ir.op_return())

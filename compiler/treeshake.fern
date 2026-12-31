@@ -97,7 +97,7 @@ function ts_with_key_roots(mod: ast.Module, keys: string[][], rs: util.NameIndex
 }
 
 function ts_key_method(fd: ast.FuncDecl): bool {
-  fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && fd.name == "hash"
+  fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && (fd.name == "hash" || fd.name == "hash_seeded")
 }
 
 function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
