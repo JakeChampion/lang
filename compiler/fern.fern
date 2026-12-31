@@ -3514,7 +3514,8 @@ function ambient_diags(merged: ast.Module): util.Diag[] {
   if !has_bag {
     return out;
   }
-  for v in ambient.enforce(checker.annotate_module(merged)) {
+  let ready = checker.annotating(merged);
+  for v in ambient.enforce(merged, (which: bool[]): ast.Module => ready.functions(which)) {
     out = out.append(util.violation_diag("E080", ambient.violation_message(v), v.fn_module, v.line, v.col));
   }
   out
