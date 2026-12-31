@@ -140,7 +140,7 @@ function prepare(path: string): Result[Fixture, frame.VideoError] {
 function open(env: jni.Env, api: i32, track: mp4.Track): Result[codec.Selected, frame.VideoError] {
   let configuration = track.configurations[0];
   let request = capabilities.Request { mime: "audio/mp4a-latm", sample_rate: RATE, channels: CHANNELS, profile: configuration.object_type };
-  let config = codec.Config { request: request, csd0: track.specific_configs[0], csd1: [], csd2: [], pcm_encoding: codec.PCM_I16 };
+  let config = codec.Config { request: request, csd0: track.specific_configs[0], csd1: [], csd2: [], pcm_encoding: Some(codec.I16) };
   match codec.open_preferred(env, api, config, codec.default_limits()) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) }
 }
 
@@ -154,7 +154,7 @@ pub function check(env: jni.Env, api: i32, path: string): Result[(), frame.Video
   let Some(format) = first.format else {
     return Err(frame.Platform);
   };
-  log.warn("videotest: audio codec format rate=" + format.sample_rate.to_string() + " channels=" + format.channels.to_string() + " encoding=" + format.encoding.to_string());
+  log.warn("videotest: audio codec format rate=" + format.sample_rate.to_string() + " channels=" + format.channels.to_string() + " encoding=" + (if format.encoding == codec.I16 { "2" } else { "4" }));
   report(1, first, fixture.track.packets.len(), pcm_fit.fit(first.samples, fixture.reference, fixture.plan, CHANNELS)?);
   decoder.flush()?;
   let second = decode(decoder, fixture.input, fixture.track, first.format)?;

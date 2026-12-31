@@ -381,6 +381,7 @@ run of characters.
 | `advance/bios.fern` | The calls of the system. |
 | `advance/bus.fern`, `advance/io.fern`, `advance/state.fern` | The address space, the registers and the block of memory of the second machine. |
 | `advance/waits.fern` | The time of an access to each part of the address space. |
+| `advance/spin.fern` | The loops in which a program waits. The machine counts the time of a turn that changes nothing, and does not run it. |
 | `advance/video.fern` | The display of the second machine. |
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |

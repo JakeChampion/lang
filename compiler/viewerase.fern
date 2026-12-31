@@ -149,14 +149,12 @@ function spells_view_expr(e: ast.Expr, own found: bool): bool {
 }
 
 function erase_view_body(body: ast.Stmt[]): ast.Stmt[] {
-  let found = false;
   for st in body {
-    found = astwalk.fold_stmt_nodes(st, found, spells_view_stmt, spells_view_expr, astwalk.descend_all);
+    if astwalk.fold_stmt_nodes(st, false, spells_view_stmt, spells_view_expr, astwalk.descend_all) {
+      return astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt);
+    }
   }
-  if !found {
-    return body;
-  }
-  astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt)
+  body
 }
 
 function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {

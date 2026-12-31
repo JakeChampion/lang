@@ -1,7 +1,8 @@
 package e2eharness
 
 func NetUnixProbe() string {
-	return `import "std/clock";
+	return `import "std/filesystem";
+import "std/clock";
 import "std/time";
 import "std/net";
 import "std/errno";
@@ -48,7 +49,7 @@ function main(): i32 {
     tcp_close(a);
     tcp_close(c);
     tcp_close(ln);
-    match (remove_file(path)) {
+    match (filesystem.remove(path)) {
         Ok(_) => {},
         Err(e) => { return fail(10); },
     }

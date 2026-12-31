@@ -28,7 +28,7 @@ function main(): i32 {
         },
         Err(_) => { return 3; }
     }
-    match (remove_dir_all(args()[2])) {
+    match (filesystem.remove_tree(args()[2])) {
         Ok(_) => { return 0; },
         Err(_) => { return 4; }
     }

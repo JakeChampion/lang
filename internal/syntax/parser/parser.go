@@ -1484,7 +1484,7 @@ func attrConflict(names, derives []string, nextAttr declAttr) string {
 // takes a value of the type without `own`.
 func derivedMethodReadsValue(d string) bool {
 	switch d[strings.LastIndex(d, ".")+1:] {
-	case "Default", "FromJson":
+	case "Default", "FromJson", "Arbitrary":
 		return false
 	}
 	return true

@@ -57,8 +57,7 @@ when the settings stay the same for two ticks of 120 ms.
 - `press.fern` is the program, with no Android code: the `Model`, the
   `Msg`, the `view`, the `update`, the jobs of the workers, and `effects`.
   A `Device` gives the functions that need the phone.
-- `pixels.fern` resizes images, removes and puts back the alpha, and makes
-  the picture that compares two images.
+- `pixels.fern` resizes images, and removes and puts back the alpha.
 - `device.fern` opens the document picker of Android and reads the chosen
   image.
 - `app.fern` is the NativeActivity. Its `MainActivity` class gets the

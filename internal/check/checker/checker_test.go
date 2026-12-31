@@ -6518,7 +6518,7 @@ func TestDeriveErrors(t *testing.T) {
 		{`trait Foo { function (self: Self) bar(): i32; }
 @derive(Foo)
 struct S { x: i32 }
-function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable"},
+function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, Arbitrary, and CLayout are derivable"},
 		{`@derive(Nope)
 struct S { x: i32 }
 function main(): i32 { return 0; }`, "unknown trait"},
@@ -6661,7 +6661,7 @@ func TestDeriveEnumErrors(t *testing.T) {
 		{`trait Foo { function (self: Self) foo(): bool; }
 @derive(Foo)
 enum E { A, B }
-function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable"},
+function main(): i32 { return 0; }`, "only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, Arbitrary, and CLayout are derivable"},
 	}
 	for _, c := range cases {
 		err := checkSource(t, c.src)

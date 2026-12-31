@@ -153,6 +153,18 @@ pub function remove_directory(path: string): Result[(), IoError] {
   remove_dir(path)
 }
 
+// Removes the entry at `path`. When the entry is a symbolic link, only the link
+// goes. Use `remove_directory` for a directory.
+pub function remove(path: string): Result[(), IoError] {
+  remove_file(path)
+}
+
+// Removes the directory `path` and all that is in it. It does not follow a
+// symbolic link. A path that does not exist is not an error.
+pub function remove_tree(path: string): Result[(), IoError] {
+  remove_dir_all(path)
+}
+
 // Makes a FIFO or a device at `path`. `mode` has the bits of the file type
 // and the permission bits, and the file mode mask removes bits from it. A
 // FIFO does not use `major` and `minor`.

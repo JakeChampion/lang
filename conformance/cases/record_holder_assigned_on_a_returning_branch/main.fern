@@ -67,7 +67,7 @@ function main(): i32 {
         }
       }
       for name in ["a.txt", "b.txt", "c.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;

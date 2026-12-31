@@ -333,15 +333,15 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
     let wrote = writer.write_bytes(encode(kind, body));
     let closed = writer.close();
     if let Err(e) = wrote {
-      let _ = remove_file(temp);
+      let _ = filesystem.remove(temp);
       return Err("unable to write " + temp + ": " + e.message());
     }
     if let Err(e) = closed {
-      let _ = remove_file(temp);
+      let _ = filesystem.remove(temp);
       return Err("unable to write " + temp + ": " + e.message());
     }
     if let Err(e) = filesystem.replace(temp, path) {
-      let _ = remove_file(temp);
+      let _ = filesystem.remove(temp);
       return Err("unable to write " + path + ": " + e.message());
     }
     return Ok(name);

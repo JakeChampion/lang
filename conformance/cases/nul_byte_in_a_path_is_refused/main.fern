@@ -15,7 +15,7 @@ function main(): i32 {
     verdict("read_file", read_file(p));
     verdict("read_file_bytes", read_file_bytes(p));
     verdict("create_dir", filesystem.make_directory("nul_case_dir\0x", 493));
-    verdict("remove_file", remove_file(p));
+    verdict("remove_file", filesystem.remove(p));
     verdict("rename from", filesystem.replace(p, "nul_case_target"));
     verdict("rename to", filesystem.replace("nul_case_missing", p));
     verdict("stat", filesystem.metadata(p));

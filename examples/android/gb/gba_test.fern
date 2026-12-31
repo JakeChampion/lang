@@ -492,6 +492,39 @@ function test_state(): test.TestOutcome {
   test.assert_eq(got + (loudest(m) > 1000).to_string() + " " + gba.resume(m, kept.take(1000)).to_string(), "true true true true true false")
 }
 
+// A timer counts while the program waits for the line 100 of the display, and
+// the program keeps the count.
+const WAITS_FOR_LINE: string = "E3A00301 E3A01880 E2802C01 E5821000 E1D030B6 E3530064 1AFFFFFC E1D240B0 E3A05403 E5854000 EAFFFFFE";
+
+// The machine does not run each turn of a loop that waits, but the time is that
+// of all the turns. The short and the long runs give the same time.
+function test_waiting_loop(): test.TestOutcome {
+  let got = "";
+  for cycles in [gba.FRAME_CYCLES, 1000, 7] {
+    let m = machine(WAITS_FOR_LINE);
+    defer gba.release(m);
+    for k in 0..gba.FRAME_CYCLES / cycles {
+      gba.run(m, cycles);
+    }
+    got += bus.read32(m.g, 0x03000000).to_string() + " ";
+  }
+  test.assert_eq(got, "57647 57647 57647 ")
+}
+
+// A state of an older version has 0 for the cycles of the instructions.
+function test_older_state(): test.TestOutcome {
+  let m = machine(WAITS_FOR_LINE);
+  defer gba.release(m);
+  gba.run(m, 5000);
+  let kept = gba.snapshot(m);
+  for k in 32..80 {
+    kept = kept.with(state.COSTS + k, 0u8);
+  }
+  let got = gba.resume(m, kept).to_string();
+  gba.run(m, gba.FRAME_CYCLES);
+  test.assert_eq(got + " " + bus.read32(m.g, 0x03000000).to_string(), "true 57647")
+}
+
 function main(): i32 {
   let r = test.new("android gb advance machine");
   r = r.it("the header of a ROM", test_header);
@@ -517,5 +550,7 @@ function main(): i32 {
   r = r.it("a queue on one side", test_sound_side);
   r = r.it("the buttons", test_buttons);
   r = r.it("a state of the machine", test_state);
+  r = r.it("a loop that waits", test_waiting_loop);
+  r = r.it("a state of an older version", test_older_state);
   r.finish()
 }

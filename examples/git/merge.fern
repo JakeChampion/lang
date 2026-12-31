@@ -906,7 +906,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   if files[0] == "" || files[1] == "" || files[2] == "" {
     for f in files {
       if f.len() > 0 {
-        let _ = remove_file(f);
+        let _ = filesystem.remove(f);
       }
     }
     let _ = workdir.change(back);
@@ -937,7 +937,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   }
   let result = read_file_bytes(files[1]);
   for f in files {
-    let _ = remove_file(f);
+    let _ = filesystem.remove(f);
   }
   let _ = workdir.change(back);
   let Ok(bytes) = result else {
@@ -1425,7 +1425,7 @@ function filter_input(bytes: u8[]): string {
   let written = input.file.write_bytes(bytes);
   let closed = input.file.close();
   if written.is_err() || closed.is_err() {
-    let _ = remove_file(input.path);
+    let _ = filesystem.remove(input.path);
     return "";
   }
   input.path
@@ -1470,7 +1470,7 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
     }
   }
   let ran = if direct { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
-  let _ = remove_file(file);
+  let _ = filesystem.remove(file);
   let _ = workdir.change(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
   let (out, signal) = match ran {

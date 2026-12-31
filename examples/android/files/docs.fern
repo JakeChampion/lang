@@ -371,7 +371,7 @@ pub function closed(e: jni.Env, listener: usize, failure: usize): () {
     if failure == 0 as usize {
       let sent = sent_to_server(e, u);
     }
-    let gone = remove_file(u.copy);
+    let gone = filesystem.remove(u.copy);
   }
   let looper_class = jni.find_class(e, "android/os/Looper");
   let looper = jni.call_static_object_method_a(e, looper_class.borrow(), jni.get_static_method_id(e, looper_class.borrow(), "myLooper", "()Landroid/os/Looper;"), 0 as usize);

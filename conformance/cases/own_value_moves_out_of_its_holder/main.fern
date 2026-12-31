@@ -160,7 +160,7 @@ function main(): i32 {
       print("cell of a parameter " + cell_of_a_parameter(opened(dir + "/m.txt")).to_string());
       report("snapshot read before the cell ends", snapshot_read_before_the_cell_ends(dir));
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;

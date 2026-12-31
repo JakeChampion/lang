@@ -209,7 +209,7 @@ function ent_remove_file(e: Ent): Result[(), IoError] {
       return d.remove_file(e.name);
     },
     None => {
-      return remove_file(e.path);
+      return filesystem.remove(e.path);
     }
   }
 }

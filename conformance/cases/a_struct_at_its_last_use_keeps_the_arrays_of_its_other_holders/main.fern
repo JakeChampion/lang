@@ -1,0 +1,104 @@
+// A struct that moves at its last use does not give its arrays to a write
+// while another holder can read them.
+struct C { a: i32[], n: i32 }
+
+struct Outer { inner: C, k: i32 }
+
+function (own c: C) put(k: i32, v: i32): C {
+  let C { a, n } = c;
+  C { a: a.with(k, v), n: n + 1 }
+}
+
+function (own c: C) put_field(k: i32, v: i32): C {
+  let a = c.a;
+  let n = c.n;
+  C { a: a.with(k, v), n: n + 1 }
+}
+
+function (own c: C) put_base(k: i32, v: i32): C {
+  C { ...c, a: c.a.with(k, v) }
+}
+
+function second_local(): i32 {
+  let c = C { a: [1, 2], n: 0 };
+  let d = c;
+  let C { a, n } = c;
+  let b = a.with(0, 9);
+  d.a[0] * 10 + b[0] + n
+}
+
+function element(): i32 {
+  let xs: C[] = [C { a: [1, 2], n: 0 }];
+  let t = xs[0];
+  let C { a, n } = t;
+  let b = a.with(0, 9);
+  xs[0].a[0] * 10 + b[0] + n
+}
+
+function field(): i32 {
+  let o = Outer { inner: C { a: [1, 2], n: 0 }, k: 1 };
+  let C { a, n } = o.inner;
+  let b = a.with(0, 9);
+  o.inner.a[0] * 10 + b[0] + n
+}
+
+function field_local(): i32 {
+  let c = C { a: [1, 2], n: 0 };
+  let d = c;
+  let a = c.a;
+  let b = a.with(0, 9);
+  d.a[0] * 10 + b[0]
+}
+
+function base(): i32 {
+  let c = C { a: [1, 2], n: 3 };
+  let keep = c.a;
+  let d = C { ...c, a: c.a.with(0, 9) };
+  keep[0] * 100 + d.a[0] * 10 + d.n
+}
+
+function in_a_loop(): i32 {
+  let c = C { a: [1, 2], n: 0 };
+  let sum = 0;
+  for i in 0..3 {
+    let C { a, n } = c;
+    sum += a.with(0, 9)[0] + n;
+  }
+  c.a[0] * 100 + sum
+}
+
+function closure(): i32 {
+  let c = C { a: [1, 2], n: 0 };
+  let read = () => c.a[0];
+  let C { a, n } = c;
+  let b = a.with(0, 9);
+  read() * 10 + b[0] + n
+}
+
+function tuple(): i32 {
+  let t = ([1, 2], 0);
+  let u = t;
+  let (a, n) = t;
+  let b = a.with(0, 9);
+  u.0[0] * 10 + b[0] + n
+}
+
+function caller_keeps(): i32 {
+  let c = C { a: [1, 2], n: 0 };
+  let kept = c.a;
+  let d = c.put(0, 9).put_field(1, 8).put_base(0, 7);
+  kept[0] * 1000 + kept[1] * 100 + d.a[0] * 10 + d.a[1]
+}
+
+function main(): i32 {
+  print(second_local());
+  print(element());
+  print(field());
+  print(field_local());
+  print(base());
+  print(in_a_loop());
+  print(closure());
+  print(tuple());
+  print(caller_keeps());
+  0
+}

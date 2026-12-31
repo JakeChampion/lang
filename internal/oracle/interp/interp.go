@@ -7047,12 +7047,21 @@ func (i *Interp) execStmtInner(s ast.Stmt, e *env) (result, error) {
 			if !ok {
 				return result{}, fmt.Errorf("struct destructure requires a struct, got %T", v)
 			}
+			// Nothing holds the struct after this statement, so its names
+			// take over the holds that it has on its fields.
+			handOver := st.holdsElems && st.owners == 0
 			for i2, name := range x.Names {
 				fv, ok := st.Fields[x.Fields[i2]]
 				if !ok {
 					return result{}, fmt.Errorf("struct %s has no field %q", st.TypeName, x.Fields[i2])
 				}
 				e.declare(name, fv)
+				if handOver {
+					arrDisown(fv)
+				}
+			}
+			if handOver {
+				st.holdsElems = false
 			}
 			return result{flow: flowNormal}, nil
 		}
@@ -7755,8 +7764,11 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 	case *ast.Ident:
 		// A name with an enum is a variant, which no binding hides.
 		if v, ok := env.get(x.Name); ok && x.EnumName == "" {
-			if arr, isArray := v.(Array); isArray && i.lastUse[x] {
-				i.moveOut(x.Name, arr, env)
+			if i.lastUse[x] {
+				switch v.(type) {
+				case Array, *Struct:
+					i.moveOut(x.Name, v, env)
+				}
 			}
 			return v, nil
 		}
@@ -8104,7 +8116,14 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 			if !ok {
 				return nil, fmt.Errorf("struct-update base is not a struct: %T", bv)
 			}
+			written := make(map[string]bool, len(x.Fields))
+			for _, f := range x.Fields {
+				written[f.Name] = true
+			}
 			for k, v := range bs.Fields {
+				if written[k] {
+					continue
+				}
 				storeArray(v)
 				s.Fields[k] = v
 			}
@@ -8855,11 +8874,16 @@ func (i *Interp) evalAssign(a *ast.Assign, env *env) (Value, error) {
 
 func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error) {
 	old, _ := env.get(name)
-	// An array moves at the read of its last use (lastUses). Only the root of
-	// an update chain moves first, because its other reads need the slot.
-	_, isArray := old.(Array)
+	// An array or a struct moves at the read of its last use (lastUses). Only
+	// the root of an update chain moves first, because its other reads need
+	// the slot.
+	movesAtRead := false
+	switch old.(type) {
+	case Array, *Struct:
+		movesAtRead = true
+	}
 	m := i.moveOfAssign(a, name, env)
-	move := m.first && (!isArray || m.chain)
+	move := m.first && (!movesAtRead || m.chain)
 	if move {
 		arrDisown(old)
 		i.moving = append(i.moving, old)

@@ -3400,11 +3400,11 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
     return 0 - 1;
 }
 @noinline function unlinked(path: string): i32 {
-    match (remove_file(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
+    match (filesystem.remove(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
     return 0 - 1;
 }
 @noinline function removed(path: string): i32 {
-    match (remove_dir_all(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
+    match (filesystem.remove_tree(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
     return 0 - 1;
 }
 @noinline function points(n: i32): i32 {

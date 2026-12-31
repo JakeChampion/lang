@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/json";
 import "./api";
 
@@ -76,7 +77,7 @@ pub function clear_audio(draft: api.Playlist): () {
   for chapter in draft.chapters {
     if let Some(audio) = chapter.audio {
       if audio.temporary {
-        let removed = remove_file(audio.path);
+        let removed = filesystem.remove(audio.path);
       }
     }
   }

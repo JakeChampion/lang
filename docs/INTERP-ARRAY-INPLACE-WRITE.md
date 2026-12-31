@@ -162,9 +162,17 @@ is never given back and an array that has ever been in one is copied by
 over-count, which is free.
 
 Container stores have two exceptions. A destructure of a
-tuple literal that nothing holds gives the holds of the tuple to its names.
+tuple literal or of a struct literal that nothing holds gives the holds of
+the literal to its names.
 A struct counts its holders. A read of a field at its last use takes the
 field out of a struct that only its local holds.
+
+A read of a local at its last use moves an array or a struct out of its
+slot. A literal with a base does not read a field that it writes again, so
+the read of that field in its new value can be the last use of the field
+(#21921). `TestArrayWithThroughAnOwnedStructIsLinear` counts the copies of
+each shape, and `TestAMovedStructKeepsItsAliases` checks the values that a
+move must not change.
 
 The map rc's walk had that per-call shape of its own. `retain` and
 `release` go down into every value that they reach, to count the Maps below
@@ -274,6 +282,9 @@ ways:
   before it runs their values.
 - A name that the body does not declare is a key where an assignment
   replaces it (`x = f(x)`). This is how a binding of a REPL session moves.
+- The source of a `let` is a key: the name in `let a = b` and in a
+  destructure of `b`, and the field in `let a = b.f`. The compiler gives the
+  name a key with `=`, which the interpreter does not read.
 - A key that can read out of a borrowed structure moves. A slot holds its
   own reference.
 - The tag of a match is a key only when no arm reads the local again. The
@@ -299,3 +310,5 @@ call gives its receiver to `array_method` in the same way.
 `TestSelfHostInterpArrayInPlace` checks the values that a move must not
 change. It also compares the time of each shape of #16387 for 20,000 and
 80,000 elements. `TestSelfHostREPLMovesKeepSession` checks the REPL.
+`TestSelfHostInterpWriteThroughAnOwnedStructIsLinear` gives a time limit to
+each shape of #21921.

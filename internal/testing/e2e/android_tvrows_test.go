@@ -22,15 +22,19 @@ pub function add_one(ctx: usize): i64 {
   return watchnext.add_channel(ctx, "Fern for Plex", "intent:x");
 }
 pub function show_two(ctx: usize, channel: i64): i32 {
-  let a = watchnext.Program { id: "501", title: "Film", kind: watchnext.MOVIE, position_ms: 0i64, duration_ms: 6000i64, poster: "https://p/1.jpg", link: "intent:a" };
-  let b = watchnext.Program { id: "600", title: "Show", kind: watchnext.SERIES, position_ms: 0i64, duration_ms: 0i64, poster: "", link: "intent:b" };
+  let a = watchnext.Program { id: "501", title: "Film", kind: watchnext.Movie, position_ms: 0i64, duration_ms: 6000i64, poster: "https://p/1.jpg", link: "intent:a" };
+  let b = watchnext.Program { id: "600", title: "Show", kind: watchnext.Series, position_ms: 0i64, duration_ms: 0i64, poster: "", link: "intent:b" };
   if (watchnext.show_channel(ctx, channel, [a, b])) {
     return 1;
   }
   return 0;
 }
+pub function keep_kind(ctx: usize, k: i32): i32 {
+  let kinds: watchnext.Kind[] = [watchnext.Movie, watchnext.Series, watchnext.Season, watchnext.Episode, watchnext.Track, watchnext.Album, watchnext.Artist];
+  return if (watchnext.keep(ctx, watchnext.Program { id: "504", title: "Any", kind: kinds[k], position_ms: 120i64, duration_ms: 900i64, poster: "", link: "intent:d" })) { 1 } else { 0 };
+}
 pub function keep_one(ctx: usize): i32 {
-  if (watchnext.keep(ctx, watchnext.Program { id: "503", title: "Pilot", kind: watchnext.EPISODE, position_ms: 120i64, duration_ms: 900i64, poster: "", link: "intent:c" })) {
+  if (watchnext.keep(ctx, watchnext.Program { id: "503", title: "Pilot", kind: watchnext.Episode, position_ms: 120i64, duration_ms: 900i64, poster: "", link: "intent:c" })) {
     return 1;
   }
   return 0;
@@ -48,7 +52,7 @@ static int reject_delete, reject_query, cursor_row;
 static uintptr_t pending;
 static int fail_global_after = -1;
 static char log_[16384];
-static const char *names[512];
+static const char *names[2048];
 static int arities[512];
 static struct { uintptr_t id; char text[96]; } strings[512];
 static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "tvrows: %s (frames=%d)\nlog: %s\n", what, frames, log_); exit(1); } }
@@ -87,7 +91,7 @@ static int arity(const char *sig) {
 }
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   require(cls != 0, "method lookup on a null class");
-  require(nnames < 512, "too many method ids");
+  require(nnames < 2048, "too many method ids");
   arities[nnames] = arity(sig);
   names[nnames++] = strdup(name);
   return nnames;
@@ -256,6 +260,14 @@ int main(int argc, char **argv) {
   require(keep_one((uintptr_t)ctx) == 1 && frames == 0 && globals == 0, "keep adds a Watch Next program");
   require(has("parse('content://android.media.tv/watch_next_program');") && has("close();parse('content://android.media.tv/watch_next_program/73');delete(") && count("delete(") == 1 && has("put('title','Pilot');put('internal_provider_id','503');put('intent_uri','intent:c');"), "the Watch Next program");
   require(has("valueOf(120);put('last_playback_position_millis',") && has("valueOf(900);put('duration_millis',") && has("put('watch_next_type',") && !has("preview_program"), "the place of the Watch Next program");
+  int32_t (*keep_kind)(uintptr_t, int32_t) = dlsym(lib, "keep_kind");
+  static const int types[7] = {0, 1, 2, 3, 7, 8, 9};
+  for (int k = 0; k < 7; k++) {
+    char put[64];
+    snprintf(put, sizeof put, "valueOf(%d);put('type',", types[k]);
+    log_[0] = 0;
+    require(keep_kind((uintptr_t)ctx, k) == 1 && has(put), "the number of each kind of program");
+  }
   log_[0] = 0;
   reject_key = "display_name";
   require(add_one((uintptr_t)ctx) == -1 && !has("insert(") && !has("requestChannelBrowsable("), "a rejected channel name aborts publication");
@@ -279,5 +291,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "has_rows,add_one,show_two,keep_one", check)
+	androidJNIMockCheck(t, src, "has_rows,add_one,show_two,keep_one,keep_kind", check)
 }

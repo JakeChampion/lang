@@ -38,7 +38,7 @@ function jni_globals(): i32;
 function hardware_queries(): i32;
 
 function config(): codec.Config {
-  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: 0 }
+  codec.Config { request: capabilities.Request { mime: "audio/mp4a-latm", sample_rate: 48000, channels: 2, profile: 2 }, csd0: [18u8, 16u8], csd1: [18u8, 16u8], csd2: [18u8, 16u8], pcm_encoding: None }
 }
 
 function limits(): codec.Limits {
@@ -150,7 +150,7 @@ function lifecycle(): i32 {
   let Ok(codec.FormatChanged(format)) = d.output(0i64) else {
     return 34;
   };
-  if format.sample_rate != 48000 || format.channels != 2 || format.encoding != codec.PCM_I16 || format.channel_mask != 12 {
+  if format.sample_rate != 48000 || format.channels != 2 || format.encoding != codec.I16 || format.channel_mask != 12 {
     return 35;
   }
   let Ok(codec.BuffersChanged) = d.output(0i64) else {
@@ -286,7 +286,7 @@ function failures(): i32 {
         let Ok(codec.FormatChanged(f)) = format else {
           return 71;
         };
-        if f.encoding != (if failure == 16 { codec.PCM_F32 } else { codec.PCM_I16 }) {
+        if f.encoding != (if failure == 16 { codec.F32 } else { codec.I16 }) {
           return 72;
         }
         let _ = d.output(0i64);
@@ -322,20 +322,20 @@ function failures(): i32 {
 function output_encoding(): i32 {
   for setting in [0, 16, 17] {
     mode(setting);
-    let request = codec.Config { ...config(), pcm_encoding: codec.PCM_F32 };
+    let request = codec.Config { ...config(), pcm_encoding: Some(codec.F32) };
     let Ok(d) = codec.open_named(request, "c2.android.avc.decoder", limits()) else {
       return 80;
     };
     let output = d.output(0i64);
     let _ = d.close();
-    if requested_encoding() != codec.PCM_F32 || live() != 0 {
+    if requested_encoding() != 4 || live() != 0 {
       return 81;
     }
     if setting == 16 {
       let Ok(codec.FormatChanged(format)) = output else {
         return 82;
       };
-      if format.encoding != codec.PCM_F32 {
+      if format.encoding != codec.F32 {
         return 83;
       }
     } else {
@@ -345,7 +345,7 @@ function output_encoding(): i32 {
     }
   }
   mode(0);
-  let request = codec.Config { ...config(), pcm_encoding: codec.PCM_I16 };
+  let request = codec.Config { ...config(), pcm_encoding: Some(codec.I16) };
   let Ok(d) = codec.open_named(request, "c2.android.avc.decoder", limits()) else {
     return 85;
   };
@@ -354,12 +354,9 @@ function output_encoding(): i32 {
   let Ok(codec.FormatChanged(format)) = output else {
     return 86;
   };
-  if requested_encoding() != codec.PCM_I16 || format.encoding != codec.PCM_I16 || live() != 0 {
+  if requested_encoding() != 2 || format.encoding != codec.I16 || live() != 0 {
     return 87;
   }
-  let Err(frame.Unsupported) = codec.open_named(codec.Config { ...config(), pcm_encoding: 3 }, "c2.android.avc.decoder", limits()) else {
-    return 88;
-  };
   0
 }
 

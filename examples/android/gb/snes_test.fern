@@ -65,6 +65,14 @@ function test_header(): test.TestOutcome {
   test.assert_eq(got + refused(testrom.snes(false, 0x25, 0, 1, IDLE, BACK)), "true false false [FERN TEST] [FERN TEST] [FERN TEST] Fern GB does not have the chip OBC1 of this SNES game.")
 }
 
+// A homebrew ROM can have a wrong byte for the mapping and no sum. The first
+// byte of its program tells that it is a ROM.
+function test_old_header(): test.TestOutcome {
+  let rom = testrom.snes(false, 0, 0, 1, "78 18 FB 80 FE", BACK).with(0x7FD5, 0x35u8);
+  let other = testrom.snes(false, 0, 0, 1, "EA 18 FB 80 FE", BACK).with(0x7FD5, 0x35u8);
+  test.assert_eq(refused(rom) + " " + refused(other), "[FERN TEST] This file is not a ROM.")
+}
+
 // The words of the answer of the chip DSP-1 to a command, from its port of
 // the data at `port`.
 function solved(m: snes.Machine, port: i32, command: i32, words: i32[], count: i32): string {
@@ -505,6 +513,7 @@ function test_state(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("android gb snes machine");
   r = r.it("the header of a ROM", test_header);
+  r = r.it("the header of an old homebrew ROM", test_old_header);
   r = r.it("the chip DSP-1", test_solver);
   r = r.it("the place of the chip DSP-1", test_solver_place);
   r = r.it("the chip SA-1", test_second);

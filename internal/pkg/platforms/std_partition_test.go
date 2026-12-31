@@ -489,6 +489,7 @@ var stdlibModuleReach = map[string]string{
 	"std/png":                                 "",
 	"std/poll":                                "now,pollable,pollfd,tcp",
 	"std/process":                             "args,cwd,env,fs,now,proc,rlimit,sched,subprocess",
+	"std/prop":                                "env,fs,log,now,random",
 	"std/protobuf":                            "",
 	"std/pty":                                 "args,cwd,env,fs,now,proc,rlimit,sched,subprocess",
 	"std/pset":                                "",

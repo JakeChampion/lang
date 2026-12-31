@@ -7,6 +7,7 @@
 // the next one, as the processor gives it.
 import "./bios";
 import "./bus";
+import "./spin";
 import "./state";
 import "./waits";
 
@@ -128,21 +129,12 @@ pub function interrupt(g: state.Gba): () {
 }
 
 pub function set_nz(g: state.Gba, v: i32): () {
-  let f = flags(g) & 0x3FFFFFFF | v & FLAG_N;
-  if v == 0 {
-    f |= FLAG_Z;
-  }
-  state.set(g, state.CPSR, f);
+  state.set(g, state.CPSR, flags(g) & 0x3FFFFFFF | v & FLAG_N | (if v == 0 { FLAG_Z } else { 0 }));
 }
 
 // The flags N and Z from `v`, and the flag C from the last shift.
 pub function set_nzc(g: state.Gba, v: i32): () {
-  set_nz(g, v);
-  let f = flags(g) & ~FLAG_C;
-  if state.get(g, state.SHIFT_CARRY) != 0 {
-    f |= FLAG_C;
-  }
-  state.set(g, state.CPSR, f);
+  state.set(g, state.CPSR, flags(g) & 0x1FFFFFFF | v & FLAG_N | (if v == 0 { FLAG_Z } else { 0 }) | state.get(g, state.SHIFT_CARRY) << 29);
 }
 
 // 1 when the flag C is set.
@@ -155,15 +147,9 @@ pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: bool): i32 {
   let wide = (a as u32) as i64 + (b as u32) as i64 + c as i64;
   let r = ((wide & 0xFFFFFFFFi64) as u32) as i32;
   if s {
-    set_nz(g, r);
-    let f = flags(g) & ~(FLAG_C | FLAG_V);
-    if wide > 0xFFFFFFFFi64 {
-      f |= FLAG_C;
-    }
-    if (~(a ^ b) & (a ^ r)) < 0 {
-      f |= FLAG_V;
-    }
-    state.set(g, state.CPSR, f);
+    let v = lsr(~(a ^ b) & (a ^ r), 31) << 28;
+    let c1 = (wide >> 32i64) as i32 << 29;
+    state.set(g, state.CPSR, flags(g) & 0x0FFFFFFF | r & FLAG_N | (if r == 0 { FLAG_Z } else { 0 }) | c1 | v);
   }
   r
 }
@@ -670,6 +656,7 @@ function branch(g: state.Gba, op: i32): i32 {
   if (op & 0x01000000) != 0 {
     set_reg(g, 14, next);
   }
+  spin.jumps(g, op << 8 >> 6);
   set_reg(g, 15, next + 4 + (op << 8 >> 6));
   2
 }
@@ -718,6 +705,7 @@ function execute(g: state.Gba, op: i32): i32 {
     return branch(g, op);
   }
   if kind == 7 && (op & 0x01000000) != 0 {
+    spin.changed(g);
     bios.call(g, op >> 16 & 0xFF, 4);
     return 2;
   }
@@ -727,26 +715,29 @@ function execute(g: state.Gba, op: i32): i32 {
 // Runs one instruction of 32 bits. The result is the cycles that it took.
 pub function step(g: state.Gba): i32 {
   let pc = state.get(g, 15);
-  let op = bus.read32(g, pc);
+  let op = bus.code32(g, pc);
   state.set(g, 15, pc + 4);
   state.set(g, state.PENALTY, 0);
   let cost = waits.instruction(g, pc, 4);
-  if !holds(flags(g), op >> 28 & 15) {
+  let c = op >> 28 & 15;
+  if c != 14 && !holds(flags(g), c) {
     return cost;
   }
   let work = execute(g, op);
-  let jump = jumped(g, pc + 4);
-  waits.worked(g, work, state.get(g, 15) != pc + 4);
-  cost + work + state.get(g, state.PENALTY) + jump
+  cost + work + state.get(g, state.PENALTY) + moved_on(g, pc + 4, work)
 }
 
-// The cycles that the processor takes more than 2 when the instruction
-// did not leave it at the address `next`: it starts again at an address
-// of the program.
-pub function jumped(g: state.Gba, next: i32): i32 {
+// An instruction did `work` cycles of work. The result is the cycles that the
+// processor takes more than 2 when the instruction did not leave it at the
+// address `next`: it starts again at an address of the program.
+pub function moved_on(g: state.Gba, next: i32, work: i32): i32 {
   let pc = state.get(g, 15);
   if pc == next {
+    if work > 0 {
+      waits.worked(g, work);
+    }
     return 0;
   }
+  state.set(g, state.AHEAD, 0);
   waits.jump(g, bus.region(pc), if (state.get(g, state.CPSR) & THUMB) != 0 { 2 } else { 4 })
 }

@@ -12,8 +12,9 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const eilseqProg = `function main(): i32 {
-    match (remove_file("victim.txt")) {
+const eilseqProg = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove("victim.txt")) {
         Ok(_) => { print("removed"); return 1; },
         Err(e) => {
             match (e) {

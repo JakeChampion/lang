@@ -230,7 +230,7 @@ function main(): i32 {
       report("parameter in variant", parameter_in_variant(opened(dir + "/w.txt"), dir));
       report("alias read before the owner ends", alias_read_before_the_owner_ends(dir));
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt", "p.txt", "q.txt", "r.txt", "s.txt", "t.txt", "u.txt", "v.txt", "w.txt", "x.txt", "y.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;
