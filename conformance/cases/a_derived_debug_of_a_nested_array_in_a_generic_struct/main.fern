@@ -1,0 +1,21 @@
+// Debug of a generic struct with nested containers, through a generic function.
+import "core/cmp";
+
+@derive(cmp.Debug)
+struct Grid[A, B] { cells: Result[B, A][], deep: Option[A[]][][] }
+
+@derive(cmp.Debug)
+struct Rows[T] { rows: T[][] }
+
+function show[T: cmp.Debug](v: T): string {
+  v.to_debug()
+}
+
+function main(): i32 {
+  let ok: Result[string, i32] = Ok("a");
+  let bad: Result[string, i32] = Err(3);
+  let g: Grid[i32, string] = Grid { cells: [ok, bad], deep: [[Some([1, 2]), None]] };
+  print(show(g));
+  print(show(Rows { rows: [[1]] }));
+  0
+}
