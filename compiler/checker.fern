@@ -7192,6 +7192,12 @@ function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.
 // open_join_value is true when e, a value of a join with the type t, is a
 // generic call that leaves a type parameter open.
 function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
+  if is_primitive_type(t) {
+    // Only a call is an open value at a type with no open part.
+    let ast.ExprCall(_) = e else {
+      return false;
+    };
+  }
   holds_open_call(t) || open_call_type(e, s).1 || type_contains_unknown(t) && direct_open_call(e, s)
 }
 
@@ -10764,13 +10770,16 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       first_expr = joined.e;
       continue;
     }
-    let taken = composite_literal_join(a, types, i, first, et, prefix, s);
-    if !is_unknown(taken.t) {
-      prefix = taken;
-      first = taken.t;
-      first_lit = 0;
-      first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-      continue;
+    // Only two tuples or two structs join as composite literals.
+    if !is_primitive_type(first) {
+      let taken = composite_literal_join(a, types, i, first, et, prefix, s);
+      if !is_unknown(taken.t) {
+        prefix = taken;
+        first = taken.t;
+        first_lit = 0;
+        first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+        continue;
+      }
     }
     if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, types, i, et, s) {
       first = et;
@@ -20046,6 +20055,9 @@ function open_literal_call(e: ast.Expr, s: Scope): bool {
     let l = open_literal_call(b.left, s);
     let r = open_literal_call(b.right, s);
     return l && (r || numeric_literal_kind(b.right) == 1) || r && numeric_literal_kind(b.left) == 1;
+  }
+  if let ast.ExprNumber(_) = operand {
+    return false;
   }
   gcall_open(operand, s) && gcall_yields_typevar(operand, s)
 }
