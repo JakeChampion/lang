@@ -301,7 +301,7 @@ func TestSelfHostKernelX86ProcessOnQemu(t *testing.T) {
 	e2eharness.QemuSystem(t, "qemu-system-x86_64")
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	archive := processInitrdFor(t, cli, "x86-64-linux", dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc}, map[string][]byte{"efault": efaultX86Image()})
+	archive := processInitrdFor(t, cli, "x86-64-linux", dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc, "workers": processWorkersSrc}, map[string][]byte{"efault": efaultX86Image()})
 	console := bootProcessX86(t, cli, dir, processX86MainSrc, archive, "-global", "virtio-mmio.force-legacy=false", "-device", "virtio-rng-device")
 	// The page fault from ring 3 has the vector 14, and CR2 holds the kernel
 	// address. The kernel's own page-fault handler does not run.
@@ -340,6 +340,8 @@ func TestSelfHostKernelX86ProcessOnQemu(t *testing.T) {
 		"/bin/writer left /out/result.txt: made on fernos\n",
 		"/bin/writer left a large file intact: true\n",
 		"/bin/writer gave back its frames true\n",
+		"/bin/workers fd 1: 200 workers, sum 19900\n",
+		"/bin/workers gave back its frames true\n",
 	} {
 		if !strings.Contains(console, want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)

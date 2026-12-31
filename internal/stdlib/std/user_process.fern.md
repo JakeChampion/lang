@@ -14,7 +14,7 @@ The process has three kinds of user memory:
 - **The start stack.** It takes the `STACK_BYTES` below `STACK_TOP`. `load` writes the argument and environment strings, and the vectors of the Linux start convention, at its top.
 - **The `mmap` reservations.** An anonymous `mmap` reserves the next free range from `MAP_BASE`, with one free page after it. The kernel ignores the address hint, because the call does not give `MAP_FIXED`. A page of a reservation gets a zeroed frame when the program first touches it. Thus the 16 GiB heap and the 1 GiB stack of the Fern runtime cost only the pages that the program uses.
 
-A region records the access of a range. `mprotect` adds a region that covers the older ones, and changes the pages that are already present with `protect_user`. A touch of an address in no region, or an access that the region does not allow, ends the process.
+A region records the access of a range. `mprotect` adds a region that covers the older ones, and changes the pages that are already present with `protect_user`. `munmap` removes a range from the regions and gives back its frames. The addresses of the newest reservation are then free for the next `mmap`. A touch of an address in no region, or an access that the region does not allow, ends the process.
 
 ## The system calls
 
@@ -27,6 +27,7 @@ A region records the access of a range. `mprotect` adds a region that covers the
 | `exit`, `exit_group` | 93, 94 | Gives `Exited` with the low 8 bits of the status |
 | `mmap` | 222 | Reserves an anonymous range. `EBADF` for a file mapping, `EINVAL` for `MAP_FIXED` or a length of 0 |
 | `mprotect` | 226 | Changes the access of a range of the regions, and `ENOMEM` for a range outside them |
+| `munmap` | 215 | Removes a range and gives back its frames. A range with no page gives 0, and `EINVAL` for an address that is not page aligned or a length of 0 |
 | `sigaltstack`, `rt_sigaction`, `rt_sigprocmask` | 132, 134, 135 | Gives 0. A fault ends the process, and no signal is delivered |
 | `ioctl` | 29 | `ENOTTY`, because no fd is a terminal |
 | any other | | `ENOSYS` |
@@ -728,7 +729,7 @@ function call_number(frame: usize): u64 {
 const NO_CALL: u64 = 0xffffffff;
 
 // Each pair is the x86-64 number of a call and its arm64 number.
-const X86_CALLS: i32[] = [0, 63, 1, 64, 3, 57, 5, 80, 8, 62, 9, 222, 10, 226, 13, 134, 14, 135, 16, 29, 20, 66, 41, 198, 43, 202, 44, 206, 45, 207, 48, 210, 49, 200, 50, 201, 51, 204, 52, 205, 54, 208, 55, 209, 60, 93, 72, 25, 74, 82, 75, 83, 79, 17, 91, 52, 131, 132, 217, 61, 228, 113, 231, 94, 233, 21, 257, 56, 258, 34, 262, 79, 263, 35, 264, 38, 267, 78, 268, 53, 281, 22, 288, 242, 289, 74, 291, 20, 316, 276, 318, 278, 332, 291];
+const X86_CALLS: i32[] = [0, 63, 1, 64, 3, 57, 5, 80, 8, 62, 9, 222, 10, 226, 11, 215, 13, 134, 14, 135, 16, 29, 20, 66, 41, 198, 43, 202, 44, 206, 45, 207, 48, 210, 49, 200, 50, 201, 51, 204, 52, 205, 54, 208, 55, 209, 60, 93, 72, 25, 74, 82, 75, 83, 79, 17, 91, 52, 131, 132, 217, 61, 228, 113, 231, 94, 233, 21, 257, 56, 258, 34, 262, 79, 263, 35, 264, 38, 267, 78, 268, 53, 281, 22, 288, 242, 289, 74, 291, 20, 316, 276, 318, 278, 332, 291];
 
 function generic_call(n: u64): u64 {
   let i = 0;
@@ -768,11 +769,8 @@ function (p: Process) syscall(): (Process, Option[Stop]) {
   if n == 93 as u64 || n == 94 as u64 {
     return (p, Some(Exited((a0 & 255 as u64) as i32)));
   }
-  if n == 222 as u64 {
-    return p.mmap(a1 as usize, a2, arg(f, 3));
-  }
-  if n == 226 as u64 {
-    return p.mprotect(a0 as usize, a1 as usize, a2);
+  if n == 215 as u64 || n == 222 as u64 || n == 226 as u64 {
+    return p.memory_call(n, a0 as usize, a1 as usize, a2);
   }
   if is_file_call(n) {
     return p.file_call(n, a0, a1, a2, arg(f, 3));
@@ -890,6 +888,47 @@ function raw_u64(b: u8[], at: i32): u64 {
     v |= b[at + i] as u64 << (8 * i) as u64;
   }
   v
+}
+
+// munmap, mmap and mprotect.
+function (p: Process) memory_call(n: u64, a0: usize, a1: usize, a2: u64): (Process, Option[Stop]) {
+  if n == 215 as u64 {
+    return p.munmap(a0, a1);
+  }
+  if n == 222 as u64 {
+    return p.mmap(a1, a2, arg(p.frame, 3));
+  }
+  p.mprotect(a0, a1, a2)
+}
+
+// A page of the range that is in no region is not of the process, so the call
+// takes only the parts that lie in a region.
+function (p: Process) munmap(va: usize, len: usize): (Process, Option[Stop]) {
+  let size = page_up(len);
+  if va % PAGE != ZERO || size == ZERO || va > MAP_END || size > MAP_END - va {
+    return (p, p.fail(EINVAL));
+  }
+  let end = va + size;
+  let left: Region[] = [];
+  for r in p.regions {
+    if r.end <= va || r.start >= end {
+      left = left.append(r);
+      continue;
+    }
+    if r.start < va {
+      left = left.append(Region { ...r, end: va });
+    }
+    if r.end > end {
+      left = left.append(Region { ...r, start: end });
+    }
+    let from = if r.start > va { r.start } else { va };
+    let to = if r.end < end { r.end } else { end };
+    let removed = p.tables.unmap_user(from, to - from);
+  }
+  let newest = va >= MAP_BASE && end + PAGE == p.next_map;
+  let q = Process { ...p, regions: left, next_map: if newest { va } else { p.next_map } };
+  set_reg(q.frame, 0, 0i64);
+  (q, None)
 }
 
 // MAP_ANONYMOUS is 0x20. MAP_FIXED is 0x10, and MAP_FIXED_NOREPLACE 0x100000.
