@@ -57720,7 +57720,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   };
   let out = st;
   for a in c.args {
-    out = lit_seed_block_locals(a, s, lit_seed_lambda_args(a, s, out));
+    out = lit_seed_number_blocks(a, s, lit_seed_lambda_args(a, s, out));
   }
   let pts: typeinfo.Type[] = [];
   for a in c.args {
@@ -57872,7 +57872,7 @@ function lit_element_path(e: ast.Expr): bool {
 // lit_tree_at is lit_tree with the index of each element read in the tree
 // settled, as lit_expr settles an index outside a literal tree.
 function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
-  let opened = lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st));
+  let opened = lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st));
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if !seed {
     return (false, ids, opened);
@@ -57880,28 +57880,29 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
   (true, ids, lit_tree_indices(e, s, opened))
 }
 
-// lit_seed_block_locals walks each value block of the arithmetic e that binds
-// a local, so that a value that reads the local has the group of the local.
-function lit_seed_block_locals(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+// lit_seed_number_blocks walks each value block of numbers in the arithmetic e.
+// The literals of its tests then settle, and a value that reads a local of the
+// block has the group of the local.
+function lit_seed_number_blocks(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprUnary(u) = e {
-    return lit_seed_block_locals(u.operand, s, st);
+    return lit_seed_number_blocks(u.operand, s, st);
   }
   if let ast.ExprBinary(b) = e {
-    return lit_seed_block_locals(b.right, s, lit_seed_block_locals(b.left, s, st));
+    return lit_seed_number_blocks(b.right, s, lit_seed_number_blocks(b.left, s, st));
   }
   let ast.ExprCall(c) = e else {
     return st;
   };
-  if !ast.is_value_block(c) || !block_binds_number(ast.vb_body(c)) || lit_body_walked(ast.vb_body(c), st) {
+  if !ast.is_value_block(c) || !number_block_needs_walk(ast.vb_body(c)) || lit_body_walked(ast.vb_body(c), st) {
     return st;
   }
   lit_walk_value(e, s, st)
 }
 
-// block_binds_number is true when a branch of a value block binds a local
-// and each value of the block can be a number tree.
-function block_binds_number(body: ast.Stmt[]): bool {
-  block_binds_local(body) && mx_body_result_exprs(body).all((v: ast.Expr) => number_tree_shape(v, true))
+// number_block_needs_walk is true when block_needs_walk is and each value of
+// the block can be a number tree.
+function number_block_needs_walk(body: ast.Stmt[]): bool {
+  block_needs_walk(body) && mx_body_result_exprs(body).all((v: ast.Expr) => number_tree_shape(v, true))
 }
 
 // number_tree_shape is true when e can be a number tree. With calls, the
@@ -57931,15 +57932,15 @@ function number_tree_shape(e: ast.Expr, calls: bool): bool {
   int_literal_tree(e) || float_literal_tree(e)
 }
 
-function tree_binds_local(e: ast.Expr): bool {
+function tree_needs_walk(e: ast.Expr): bool {
   if let ast.ExprUnary(u) = e {
-    return tree_binds_local(u.operand);
+    return tree_needs_walk(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return tree_binds_local(b.left) || tree_binds_local(b.right);
+    return tree_needs_walk(b.left) || tree_needs_walk(b.right);
   }
   if let ast.ExprCall(c) = e {
-    return ast.is_value_block(c) && block_binds_local(ast.vb_body(c));
+    return ast.is_value_block(c) && block_needs_walk(ast.vb_body(c));
   }
   false
 }
@@ -57956,28 +57957,23 @@ function composite_source(e: ast.Expr): bool {
   ast.is_value_block(c) || c.args.any(composite_source)
 }
 
-// block_binds_local is true when the body of a value block, one of its
-// branches, or a value block in one of its values declares a local or matches
-// on a composite of literals.
-function block_binds_local(body: ast.Stmt[]): bool {
+// block_needs_walk is true when the body of a value block, or a value block in
+// one of its values, declares a local or has an `if` or a `match`.
+function block_needs_walk(body: ast.Stmt[]): bool {
   for stmt in body {
     if let ast.StmtVar(_) = stmt {
       return true;
     }
     if let ast.StmtReturn(r) = stmt {
-      if lit_reads_call(r.value) || tree_binds_local(r.value) {
+      if lit_reads_call(r.value) || tree_needs_walk(r.value) {
         return true;
       }
     }
-    if let ast.StmtIf(f) = stmt {
-      if block_binds_local(f.then_body) || block_binds_local(f.else_body) {
-        return true;
-      }
+    if let ast.StmtIf(_) = stmt {
+      return true;
     }
-    if let ast.StmtMatch(m) = stmt {
-      if composite_source(m.scrutinee) || m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
-        return true;
-      }
+    if let ast.StmtMatch(_) = stmt {
+      return true;
     }
   }
   false
@@ -58059,7 +58055,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
   if gives_composite(e, s) {
     return (false, [], st);
   }
-  let opened = lit_open_call_parts(e, s, lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st)));
+  let opened = lit_open_call_parts(e, s, lit_seed_number_blocks(e, s, lit_seed_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
   if !seed || lit_float_mix(opened, e, ids, s) {
     return (false, ids, st);
@@ -58479,7 +58475,7 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): LitInfer {
     out = lit_open_tail(r.value, cur, out);
     let tails = out.tails.append(lit_tail_at(r));
     let recorded = LitInfer { ...out, tails: tails, tail_at: out.tail_at.with_last_position(tails), tail_scopes: out.tail_scopes.append(cur) };
-    return lit_seed_block_locals(r.value, cur, lit_walk_value(r.value, cur, recorded));
+    return lit_seed_number_blocks(r.value, cur, lit_walk_value(r.value, cur, recorded));
   }
   if let ast.StmtIf(f) = body[last] {
     return lit_walk_arms(f.else_body, cur, lit_walk_arms(f.then_body, cur, lit_expr(f.cond, cur, out)));
@@ -64741,7 +64737,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (ct, cst, true);
     }
   }
-  if !plain_call(e) && open_literal_call(e, s) {
+  if !plain_call(e) && open_literal_call(e, s) && !lit_float_mix(st, e, [], s) {
     let k = st.parent.len();
     st = lit_new(st, lit_no_binding());
     if lit_float_tree(e, s) {
@@ -64809,14 +64805,28 @@ function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinf
     return (check_expr(ast.ExprTuple(t), lit_typed_scope(s, st)), st, false);
   }
   let elems: typeinfo.Type[] = [];
-  let any = false;
+  let others: ast.Expr[] = [];
   for el in t.elements {
     let (ty, next, found) = lit_composite_part(el, s, st);
     st = next;
-    any = any || found;
+    if !found {
+      others = others.append(el);
+    }
     elems = elems.append(ty);
   }
-  (t_tuple(elems), st, any)
+  if others.len() == t.elements.len() {
+    return (t_tuple(elems), st, false);
+  }
+  (t_tuple(elems), lit_walk_others(others, s, st), true)
+}
+
+// lit_walk_others walks the parts of a composite that are no literal parts. A
+// part can hold a call with literals, such as `id([2, 2.5])[0]`.
+function lit_walk_others(others: ast.Expr[], s: Scope, st: LitInfer): LitInfer {
+  for e in others {
+    st = lit_expr(e, s, st);
+  }
+  st
 }
 
 // lit_settle_func_parts settles the open literal result of each function
@@ -64833,7 +64843,7 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   st = lit_join_start(a.elements, s, st);
   for el in a.elements {
-    st = lit_seed_block_locals(el, s, st);
+    st = lit_seed_number_blocks(el, s, st);
   }
   let joined = array_elem_type_of(check_expr(ast.ExprArray(a), lit_keyed(s, st)));
   for el in a.elements {
@@ -64989,11 +64999,15 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfe
   let (lead, next, any) = lit_join_part(es[0], s, st);
   let elem = lit_typed_join(lead, joined);
   st = next;
+  let others: ast.Expr[] = if any { [] } else { [es[0]] };
   let opens: typeinfo.Type[] = [];
   for i in 1..es.len() {
     let (ty, more, found) = lit_join_part(es[i], s, st);
     st = more;
     any = any || found;
+    if !found {
+      others = others.append(es[i]);
+    }
     if unit_union(ty) || unit_union(elem) {
       st = lit_type_link(elem, ty, st);
       elem = lit_bound_args(elem, ty);
@@ -65024,7 +65038,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfe
   for o in opens {
     st = lit_type_link(o, elem, st);
   }
-  (elem, st, any, true)
+  (elem, if any { lit_walk_others(others, s, st) } else { st }, any, true)
 }
 
 // lit_typed_join is joined for a typed value ty of a join, so that a literal
@@ -65052,7 +65066,7 @@ function lit_local_made_float(types: typeinfo.Type[], first: i32, before: LitInf
     ids = lit_type_ids(t, ids);
   }
   for l in ids {
-    if !lit_float_group(before, [l]) && lit_float_group(after, [l]) && lit_group_predates(after, lit_find(after, l), first) {
+    if !lit_float_group(before, [l]) && lit_float_group(after, [l]) && lit_group_predates(before, lit_find(before, l), first) {
       return true;
     }
   }
@@ -66257,7 +66271,9 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
-  if arr.elements.any((el: ast.Expr) => lit_open_composite_place(el, s, st)) {
+  let open_call = (el: ast.Expr) => open_literal_call(el, s);
+  let beside_float = arr.elements.any(float_literal_tree) && arr.elements.any(open_call);
+  if beside_float || arr.elements.any((el: ast.Expr) => lit_open_composite_place(el, s, st)) {
     let (_, joined, found) = lit_composite_local(ast.ExprArray(arr), s, st);
     if found {
       return joined;
@@ -68249,8 +68265,9 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
         if at < 0 {
           return (st, rw, false);
         }
+        let (iter, _, _) = astwalk.map_expr_where(fr.iter, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
         let (body, ba) = astwalk.map_stmts_where(fr.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-        return (ast.StmtFor(ast.StmtFor { ...fr, iter: lit_settle_to_ref(fr.iter, typeref.parse_type_ref(rw.tags[at])), body: body }), rw, true);
+        return (ast.StmtFor(ast.StmtFor { ...fr, iter: lit_settle_to_ref(iter, typeref.parse_type_ref(rw.tags[at])), body: body }), rw, true);
       }
       let at2 = rw.keys.find(lit_range_site(fr));
       if at2 < 0 || !lit_suffix_spelled(rw.tags[at2]) {
