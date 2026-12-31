@@ -350,7 +350,43 @@ function ts_func_refs(fd: ast.FuncDecl, free: util.NameIndex): TsRefs {
       ast.ExprCall(_) => {},
       ast.ExprBinary(_) => {},
       ast.ExprUnary(_) => {},
-      _ => {
+      ast.ExprBytes(_) => {
+        return refs;
+      },
+      ast.ExprNumber(_) => {
+        return refs;
+      },
+      ast.ExprString(_) => {
+        return refs;
+      },
+      ast.ExprBool(_) => {
+        return refs;
+      },
+      ast.ExprFieldAccess(_) => {
+        return refs;
+      },
+      ast.ExprArray(_) => {
+        return refs;
+      },
+      ast.ExprTuple(_) => {
+        return refs;
+      },
+      ast.ExprMapLit(_) => {
+        return refs;
+      },
+      ast.ExprFString(_) => {
+        return refs;
+      },
+      ast.ExprIndex(_) => {
+        return refs;
+      },
+      ast.ExprSlice(_) => {
+        return refs;
+      },
+      ast.ExprUnknown(_) => {
+        return refs;
+      },
+      ast.ExprZero(_) => {
         return refs;
       }
     }

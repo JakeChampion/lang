@@ -5840,7 +5840,8 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
       let row = b * words;
       let from = sites.succ_at[b];
       let end = sites.succ_at[b + 1];
-      for w in 0..(if from < end { words } else { 0 }) {
+      let count = if from < end { words } else { 0 };
+      for w in 0..count {
         let out = live_in[sites.succ[from] * words + w];
         for i in from + 1..end {
           out |= live_in[sites.succ[i] * words + w];

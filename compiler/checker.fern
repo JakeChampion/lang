@@ -52588,19 +52588,19 @@ function body_marks(mod: ast.Module): i32[] {
 }
 
 function body_marks_stmt(st: ast.Stmt, own marks: i32): i32 {
-  if marks & BODY_UNANNOTATED == 0 && unresolved_scalar_pattern(st) {
+  if (marks & BODY_UNANNOTATED) == 0 && unresolved_scalar_pattern(st) {
     return marks | BODY_UNANNOTATED;
   }
   marks
 }
 
 function body_marks_expr(e: ast.Expr, own marks: i32): i32 {
-  if marks & BODY_UNANNOTATED == 0 && (unchecked_capture(e) || display_unrewritten(e)) {
-    marks = marks | BODY_UNANNOTATED;
+  if (marks & BODY_UNANNOTATED) == 0 && (unchecked_capture(e) || display_unrewritten(e)) {
+    marks |= BODY_UNANNOTATED;
   }
   if let ast.ExprCall(c) = e {
     if typeargs.calls_index(c) {
-      marks = marks | BODY_INDEX_CALL;
+      marks |= BODY_INDEX_CALL;
     }
   }
   marks
@@ -52609,7 +52609,7 @@ function body_marks_expr(e: ast.Expr, own marks: i32): i32 {
 function marked(marks: i32[], bit: i32): bool[] {
   let out: bool[] = [];
   for m in marks {
-    out = out.append(m & bit != 0);
+    out = out.append((m & bit) != 0);
   }
   out
 }

@@ -573,10 +573,8 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
     // from the parts, in place of the callee.
     let held = __alloc_bool(funcs.len());
     let taken = __alloc_bool(funcs.len());
-    let j = 0;
-    while j < funcs.len() {
+    for j in 0..funcs.len() {
       if dead[j] {
-        j += 1;
         continue;
       }
       if still_read(reads[j], j, ok, split) {
@@ -587,7 +585,6 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
             taken = taken.with(at, taken[at] || !reads[j].kept[n]);
           }
         }
-        j += 1;
         continue;
       }
       let read = CallerRead { known: true, ok: ok[j], split: split[j], sites: [], kept: [], halves: [] };
@@ -633,7 +630,6 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
         }
       }
       reads = reads.with(j, read);
-      j += 1;
     }
     for at in 0..funcs.len() {
       if held[at] && !taken[at] && ok[at] {

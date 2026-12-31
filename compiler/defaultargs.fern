@@ -158,14 +158,14 @@ function fda_marks(stmts: ast.Stmt[], funcs: FreeFuncs): i32 {
   function marks_of(e: ast.Expr, own acc: i32): i32 {
     if let ast.ExprCall(c) = e {
       if let ast.ExprIdent(id) = c.callee {
-        if acc & FDA_FILL == 0 && funcs.defaulted.has(id.name) {
-          acc = acc | FDA_FILL;
+        if (acc & FDA_FILL) == 0 && funcs.defaulted.has(id.name) {
+          acc |= FDA_FILL;
         }
       } else if typeargs.calls_index(c) {
-        acc = acc | FDA_INDEX_CALL;
+        acc |= FDA_INDEX_CALL;
       }
-      if acc & FDA_FILL == 0 && fda_args_have_named(c.args) {
-        acc = acc | FDA_FILL;
+      if (acc & FDA_FILL) == 0 && fda_args_have_named(c.args) {
+        acc |= FDA_FILL;
       }
     }
     acc
@@ -446,7 +446,7 @@ pub function fill_with_diags(raw: ast.Module): (ast.Module, util.Diag[]) {
   let marked: bool[] = [];
   for fd in raw.funcs {
     let marks = fda_marks(fd.body, free);
-    sites = sites.append(marks & FDA_INDEX_CALL != 0);
+    sites = sites.append((marks & FDA_INDEX_CALL) != 0);
     marked = marked.append(marks > 0);
   }
   raw = typeargs.retag_type_arg_sites(raw, sites);
