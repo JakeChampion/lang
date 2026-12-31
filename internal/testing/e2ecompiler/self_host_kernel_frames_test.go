@@ -423,7 +423,7 @@ function main(): i32 {
     print("no frames");
     return 1;
   };
-  print(ram(f.base, f.end()));
+  print(ram(f.base(), f.end()));
   print(exhaust(f));
   // The kernel heap moves onto a run of frames.
   let heap_frames = f.free_count() - 16 as usize;
