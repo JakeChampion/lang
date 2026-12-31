@@ -110,7 +110,8 @@ pub function (d: Reading) id(): string {
 // True for a document whose pages go from right to left.
 pub function (d: Reading) turns_left(): bool {
   return match d {
-    Epub(r) => r.book.direction == "rtl",
+    // The vertical lines of a page go from right to left.
+    Epub(r) => r.book.direction == "rtl" || r.book.direction != "ltr" && r.chapter.shaped.source.vertical,
     Pdf(_) => false,
   };
 }

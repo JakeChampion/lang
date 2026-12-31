@@ -1010,7 +1010,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
   let face = face_of(env, e);
   let size = fitted_px(env, e, face, room);
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
-  let r = bidi.resolve(e.content, bidi.AUTO);
+  let r = bidi.resolve(e.content, bidi.Auto);
   let n = ranges.len();
   if e.lines > 0 {
     n = n.min(e.lines);
@@ -1023,7 +1023,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
     rtl = rtl.append(level == 1);
     if i == n - 1 && n < ranges.len() {
       let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, i), room);
-      lines = lines.append(bidi.display(rest, level));
+      lines = lines.append(bidi.display(rest, bidi.direction_of(level)));
     } else {
       lines = lines.append(r.line(a, b));
     }
@@ -1609,7 +1609,7 @@ function after_caret(order: i32[], caret: i32): i32 {
 }
 
 // A text of one line that a field shows as it is, such as its hint.
-function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: i32): FieldView {
+function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: bidi.Direction): FieldView {
   let r = bidi.resolve(s, direction);
   return field_lines(env, e, w, r, [0], [r.cps.len()]);
 }
@@ -1619,7 +1619,7 @@ function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: i32): 
 function line_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   let (size, face, _) = field_type(env, e);
   if !focused {
-    return shown_as_is(env, e, w, text.fit_end(env.fonts, face, size, e.content, w), bidi.paragraph_level(e.content, bidi.AUTO));
+    return shown_as_is(env, e, w, text.fit_end(env.fonts, face, size, e.content, w), bidi.direction_of(bidi.paragraph_level(e.content, bidi.Auto)));
   }
   let cs = text.letters(e.content);
   let caret = env.focus.caret.max(0).min(cs.len());
@@ -1631,7 +1631,7 @@ function line_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   while to > caret && text.width(env.fonts, face, size, text.span(cs, from, to)) > w {
     to -= 1;
   }
-  return with_caret(env, e, field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), [from], [to]), 0, caret);
+  return with_caret(env, e, field_lines(env, e, w, bidi.resolve(e.content, bidi.Auto), [from], [to]), 0, caret);
 }
 
 // A field of more than one line in `w` pixels. In focus it shows the lines
@@ -1659,7 +1659,7 @@ function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
     starts = starts.append(a);
     ends = ends.append(b);
   }
-  let v = field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), starts, ends);
+  let v = field_lines(env, e, w, bidi.resolve(e.content, bidi.Auto), starts, ends);
   if !focused {
     return v;
   }
@@ -1680,7 +1680,7 @@ function clear_view[M](env: Env, e: El[M], w: i32): FieldView {
   let focused = e.field == env.focus.field;
   if e.content.len() == 0 {
     let (size, face, _) = field_type(env, e);
-    let v = shown_as_is(env, e, w, text.fit(env.fonts, face, size, e.hint, w), bidi.AUTO);
+    let v = shown_as_is(env, e, w, text.fit(env.fonts, face, size, e.hint, w), bidi.Auto);
     if focused {
       return with_caret(env, e, v, 0, 0);
     }

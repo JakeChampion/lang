@@ -9,7 +9,7 @@ func fsHelperBundleSrc(rounds int) string {
 	return fmt.Sprintf(`import "std/filemode";
 import "std/filesystem";
 function step(): i32 {
-  match (create_dir_all("/tmp/fern_fs_scratch_gate/d/sub")) { Ok(_) => {}, Err(_) => { return 10; } }
+  match (filesystem.make_directories("/tmp/fern_fs_scratch_gate/d/sub")) { Ok(_) => {}, Err(_) => { return 10; } }
   match (write_file("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "hello")) { Ok(_) => {}, Err(_) => { return 11; } }
   match (read_file("/tmp/fern_fs_scratch_gate/d/sub/f.txt")) { Ok(s) => { if (s.len() != 5) { return 12; } }, Err(_) => { return 13; } }
   match (filemode.check_access("/tmp/fern_fs_scratch_gate/d/sub/f.txt", 4)) { Ok(_) => {}, Err(_) => { return 14; } }
@@ -20,8 +20,8 @@ function step(): i32 {
   match (remove_file("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 25; } }
   match (remove_file("/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 26; } }
   match (remove_dir_all("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 27; } }
-  match (create_dir("/tmp/fern_fs_scratch_gate/d", 493)) { Ok(_) => {}, Err(_) => { return 28; } }
-  match (remove_dir("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 29; } }
+  match (filesystem.make_directory("/tmp/fern_fs_scratch_gate/d", 493)) { Ok(_) => {}, Err(_) => { return 28; } }
+  match (filesystem.remove_directory("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 29; } }
   return 0;
 }
 function main(): i32 {

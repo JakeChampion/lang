@@ -5,6 +5,7 @@
 // owner does not borrow from the name, so a close of the new value does not
 // end the value that the owner holds.
 
+import "std/filesystem";
 import "core/map";
 
 struct Cup { w: Writer }
@@ -231,7 +232,7 @@ function main(): i32 {
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt", "p.txt", "q.txt", "r.txt", "s.txt", "t.txt", "u.txt", "v.txt", "w.txt", "x.txt", "y.txt"] {
         let _ = remove_file(dir + "/" + name);
       }
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

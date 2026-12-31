@@ -30,6 +30,24 @@ A `Layout` has the width and the height of the column of a page. `layout(width, 
 
 A person who reads a book changes the size of the text. For the module, a larger text is a smaller page: the program divides the size of its window by the scale of the text. The program then calls `flow` of `std/epub/flow` for the new width, and `shape_again(old, f, fonts, natural, l)` for the new flow. `shape_again` shapes only the blocks that changed. For a new size of the page, those are the blocks with pictures.
 
+### Vertical lines
+
+A flow with `Flow.vertical` has vertical lines. The first line is at the right of the page, and each line goes from the top to the bottom. A `Row`, a `Span` and an `Ink` have their places as the lines see them: `x` goes along the line, and `y` goes from the first line to the last line. `Shaped.width` is then the height of the page, and `Shaped.widths` has the height of each picture on the page.
+
+`on_page(box)` of a `Shaped` gives the place on the page of such a rectangle. `in_lines(x, y)` goes the other way. For horizontal lines, the two change nothing. `boxes` and `place_at` have the places of the page.
+
+`Row.base` gives the center line of a vertical row. `Ink.sides[k]` tells that the glyph `k` turns by 90 degrees clockwise about its origin, as a letter of Latin does. Each other glyph stays upright.
+
+A text with `Inline.across`, such as the two digits of a day, goes side by side in a vertical line. It is as high as one character. A text that is wider than 1.1 em gets a smaller font.
+
+### The text of a ruby
+
+A Japanese book gives the sound of a word in a small text above it, or at its right in a vertical line. `Flow.rubies` has these texts. The small text goes in the middle of its base, and the two stay on one line. The one with less width gets more space between its characters when they are Chinese or Japanese. In an `Ink`, `runs[k]` is `-2 - j` for a glyph of the ruby `j`.
+
+An emphasis mark is the small text of one character. It does not change the width of the character. When no font has the mark, the module uses a circle. When no font has the circle also, the character has no mark.
+
+The small text is not in the text of the line. Thus `words`, `spans`, `boxes`, `span` and `place_at` do not see it.
+
 ### The pages
 
 `Pages.count()` gives the count of the pages. `rows(k)` gives the rows of the page `k` from the top to the bottom. A `Row` is one line of a `Text` block, one picture, or one rule.
@@ -77,7 +95,10 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - `font-variant: small-caps` changes nothing.
 - The height of a line is the largest height of its text and of the text of its block element. `Leading.Normal` is the ascent, the descent and the line gap of the font of the text. `Leading.Times` and `Leading.Pixels` put the same space above and below the text, as CSS does.
 - Text above or below the baseline does not make its line higher. Text above the baseline goes up by 2/5 of its font size for each level. Text below the baseline goes down by 1/5 of its font size for each level.
-- A picture in a line stands on the baseline.
+- The text of a ruby in the first line of a page can go above the top of the page. It goes there by its own height at the most.
+- A text with `Inline.across` that has a space in it, or more than 6 characters, is as each other text of the vertical line.
+- The text of a ruby does not go over the characters at the two sides of its base. When it is wider than its base, the line has free space there.
+- A picture in a line stands on the baseline. In a vertical line, its middle is on the center line.
 - A picture is not wider than the column of its block, and not higher than the page. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
 - A rule has no height. Its space is in the space above it and above the next block.
 - A group of rows that the rules keep on one page, but that is higher than a page, breaks between two rows. A row that is higher than a page goes below the end of its page.
@@ -434,7 +455,8 @@ struct Build {
   faces: typeset.Face[],
   first: i32,
   keys: Table,
-  shapers: shape.Shaper[],
+  vertical: bool,
+  shapers: typeset.Face[],
   shaper_keys: Table,
   scripts: string[],
   spot: i32[],
@@ -443,8 +465,8 @@ struct Build {
   last: i32,
 }
 
-function build(): Build {
-  return Build { faces: [], first: 0, keys: table(), shapers: [], shaper_keys: table(), scripts: [], spot: [], local: [], text: typeset.text(), last: -1 };
+function build(vertical: bool): Build {
+  return Build { faces: [], first: 0, keys: table(), vertical: vertical, shapers: [], shaper_keys: table(), scripts: [], spot: [], local: [], text: typeset.text(), last: -1 };
 }
 
 // `b` in which `b.last` is the number of the script `tag`.
@@ -455,15 +477,15 @@ function (own b: Build) script(tag: string): Build {
   return Build { ...b, last: b.scripts.len(), scripts: b.scripts.append(tag) };
 }
 
-// `b` in which `b.last` is the shaper of the font `font` of `f` for the
-// script `script` of `b.scripts`.
+// `b` in which `b.last` is the place in `b.shapers` of the font `font` of
+// `f` for the script `script` of `b.scripts`: a face with the size 0.
 function (own b: Build) shaper(f: Fonts, font: i32, script: i32): Build {
   let key = font as i64 << 20 | script as i64;
   let k = b.shaper_keys.find(key);
   if k >= 0 {
     return Build { ...b, last: k };
   }
-  let made = shape.shaper(f.fonts[font], b.scripts[script]);
+  let made = if b.vertical { typeset.vertical_face(f.fonts[font], b.scripts[script], 0) } else { typeset.face(f.fonts[font], b.scripts[script], 0) };
   return Build { ...b, last: b.shapers.len(), shapers: b.shapers.append(made), shaper_keys: b.shaper_keys.with_key(key) };
 }
 
@@ -478,7 +500,7 @@ function (own b: Build) face(f: Fonts, font: i32, tag: string, size: i32): Build
     return Build { ...b, last: b.first + k };
   }
   b = b.shaper(f, font, script);
-  let made = typeset.Face { shaper: b.shapers[b.last], size: size };
+  let made = typeset.Face { ...b.shapers[b.last], size: size };
   return Build { ...b, last: b.faces.len(), faces: b.faces.append(made), keys: b.keys.with_key(key), spot: b.spot.append(-1) };
 }
 
@@ -581,6 +603,33 @@ function (own b: Build) written(f: Fonts, part: string, order: i32[], size: i32)
   return b;
 }
 
+// The most characters that go side by side in a vertical line.
+const SIDE_BY_SIDE: i32 = 6;
+
+// `b` with `part` side by side across a vertical line, one em high. A text
+// that is wider than 1.1 em gets a smaller font, and the spaces at the
+// ends of `part` stay in the vertical line. A text with a space in it or
+// with too many characters stays in the vertical line also.
+function (own b: Build) side_by_side(f: Fonts, part: string, order: i32[], size: i32): Build {
+  let clean = utf8.from_bytes_lossy(part.as_bytes());
+  let text = clean.trim();
+  if text == "" || text.contains(" ") || text.contains("\n") || text.codepoint_count() > SIDE_BY_SIDE {
+    return b.written(f, clean, order, size);
+  }
+  let from = clean.index_of(text).unwrap_or(0);
+  b = b.written(f, clean[0:from].unwrap_or(""), order, size);
+  let (c, _) = utf8.decode_at(text, 0).unwrap_or((0xFFFD, 1));
+  let font = font_with(f, order, c);
+  let tag = shape.script_tag(unicode.script_runs(text)[0].script);
+  b = b.face(f, font, tag, size);
+  let one = typeset.prepare(typeset.text().add(text, 0), [b.faces[b.last]], typeset.options());
+  let most = size as i64 * 11 / 10;
+  let wide = one.width_of(0, LIMIT) as i64;
+  b = b.placed(f, font, tag, if wide > most { (size as i64 * most / wide) as i32 } else { size });
+  b = Build { ...b, text: b.text.add_across(text, b.last, size) };
+  return b.written(f, clean[from + text.len():clean.len()].unwrap_or(""), order, size);
+}
+
 // `part` with no soft hyphen.
 function unhyphenated(part: string): string {
   if !part.contains("\u{00AD}") {
@@ -645,7 +694,9 @@ function size_of(p: flow.Picture, natural: Size, width: f64, height: f64): Size 
 
 `ends[r]` is the end of the run `r` in the text of its block. The offsets of `std/typeset` are offsets in that text and not in `Flow.text`: the text of a block can lose its soft hyphens, and bytes that are not UTF-8 change.
 
-`sizes`, `ascents`, `descents` and `gaps` have the font size and the metrics of the first font of each style, in units.
+`sizes`, `ascents`, `descents` and `gaps` have the font size and the metrics of the first font of each style, in units. `tops` has the top of the em box of that font above the baseline.
+
+`note_of[j]` is the place of the text of the `Ruby` `j` of the flow, or -1 for one that is in no block.
 
 ```fern
 <<pub struct Shaped>>=
@@ -667,6 +718,8 @@ pub struct Shaped {
   gaps: i32[],
   widths: i32[],
   heights: i32[],
+  tops: i32[],
+  note_of: i32[],
 }
 ```
 
@@ -674,6 +727,13 @@ pub struct Shaped {
 <<shape>>=
 // The lists of `shape` that get one entry for each text.
 struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[], words: typeset.Words }
+
+// `t` with the text in work of `b` in the place of the text `k`. The two
+// texts have the same faces.
+function (own t: Texts) changed(k: i32, b: Build, o: typeset.Options): Texts {
+  let (made, words) = typeset.prepare_with(b.text, b.faces_in_work(), o, t.words, b.local);
+  return Texts { ...t, texts: t.texts.with(k, made), words: words };
+}
 
 // `t` with the text in work of `b` as its last text.
 function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
@@ -713,7 +773,7 @@ function hyphens_of(h: flow.Hyphens): i32 {
 function options_for(f: Fonts, b: flow.Block, lang: string): typeset.Options {
   let o = typeset.options();
   let patterns = if hyphens_of(b.hyphens) == 1 { patterns_for(f, lang) } else { None };
-  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if b.rtl { bidi.RTL } else { bidi.LTR } };
+  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if b.rtl { bidi.Rtl } else { bidi.Ltr } };
 }
 
 // The style `k` of `f`, or a style with no font for a place outside the
@@ -722,7 +782,8 @@ function style_of(f: flow.Flow, k: i32): flow.Inline {
   if k >= 0 && k < f.styles.len() {
     return f.styles[k];
   }
-  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, lang: "" };
+  let black = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 };
+  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: black, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, across: false, mark: "", mark_color: black, lang: "" };
 }
 
 // The fonts of each style of `f`.
@@ -743,49 +804,63 @@ function order_at(orders: i32[][], k: i32): i32[] {
 // and the size of each picture in units.
 struct Known { orders: i32[][], sizes: i32[], widths: i32[], heights: i32[] }
 
-// `b` with the run `r` of the block `block` after its text.
+// How much of a picture of the height `height` is below the baseline of
+// its line: one half in a vertical line, whose baseline is its center.
+function half_below(f: flow.Flow, height: i32): i32 {
+  return if f.vertical { height / 2 } else { 0 };
+}
+
+// `b` with the run `r` of the block `block`, or with a part of it, after
+// its text.
 function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flow.Block, r: flow.Run): Build {
   let style = style_of(f, r.style);
   let order = order_at(known.orders, r.style);
   let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
   if r.picture >= 0 && r.picture < known.widths.len() {
     let face = -1;
+    let below = half_below(f, known.heights[r.picture]);
     if order.len() > 0 {
       b = b.placed(fonts, order[0], "DFLT", size);
       face = b.last;
     }
-    return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture], 0) };
+    return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture] - below, below) };
   }
   let part = if hyphens_of(block.hyphens) == 2 { unhyphenated(f.part(r)) } else { f.part(r) };
   b = Build { ...b, text: b.text.spaced(units(style.spacing)).joined(!style.wrap) };
+  if f.vertical && style.across && order.len() > 0 {
+    return b.side_by_side(fonts, part, order, size);
+  }
   return b.written(fonts, part, order, size);
 }
 
-// The size in units of each picture of `f` in a column of the page `l`.
-// A picture in a block is not wider than the text of the block.
+// The size in units of each picture of `f` in a column of the page `l`,
+// whose lines are not longer than `length`. A picture in a block is not
+// wider than the text of the block. For vertical lines, the width of a
+// picture is its height on the page.
 function picture_sizes(f: flow.Flow, natural: Size[], l: Layout): Known {
+  let length = if f.vertical { l.height } else { l.width };
   let column: f64[] = [];
   for _ in f.pictures {
-    column = column.append(l.width);
+    column = column.append(length);
   }
   for b in f.blocks {
     for k in b.from.max(0)..b.to.min(f.runs.len()) {
       let p = f.runs[k].picture;
       if p >= 0 && p < column.len() {
-        column = column.with(p, l.width - b.left - b.right);
+        column = column.with(p, length - b.left - b.right);
       }
     }
     if b.picture >= 0 && b.picture < column.len() {
-      column = column.with(b.picture, l.width - b.left - b.right);
+      column = column.with(b.picture, length - b.left - b.right);
     }
   }
   let widths: i32[] = [];
   let heights: i32[] = [];
   for k in 0..f.pictures.len() {
     let given = if k < natural.len() { natural[k] } else { Size { width: 0.0, height: 0.0 } };
-    let s = size_of(f.pictures[k], given, column[k], l.height);
-    widths = widths.append(units(s.width));
-    heights = heights.append(units(s.height));
+    let s = if f.vertical { size_of(f.pictures[k], given, l.width, column[k]) } else { size_of(f.pictures[k], given, column[k], l.height) };
+    widths = widths.append(units(if f.vertical { s.height } else { s.width }));
+    heights = heights.append(units(if f.vertical { s.width } else { s.height }));
   }
   return Known { orders: [], sizes: [], widths: widths, heights: heights };
 }
@@ -796,25 +871,30 @@ function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped
   let ascents: i32[] = [];
   let descents: i32[] = [];
   let gaps: i32[] = [];
+  let tops: i32[] = [];
   for k in 0..f.styles.len() {
     let order = known.orders[k];
     if order.len() == 0 {
       ascents = ascents.append(0);
       descents = descents.append(0);
       gaps = gaps.append(0);
+      tops = tops.append(0);
       continue;
     }
     let font = fonts.fonts[order[0]];
     let em = (font.units_per_em as i64).max(1);
     let size = known.sizes[k] as i64;
-    ascents = ascents.append(limited(font.ascender as i64 * size / em));
-    descents = descents.append(limited(-(font.descender as i64) * size / em));
+    // The middle of the font is on the center of a vertical line.
+    let middle = if f.vertical { (font.ascender as i64 + font.descender as i64) / 2 } else { 0 };
+    ascents = ascents.append(limited((font.ascender as i64 - middle) * size / em));
+    descents = descents.append(limited((middle - font.descender as i64) * size / em));
     gaps = gaps.append(limited(font.line_gap as i64 * size / em));
+    tops = tops.append(if f.vertical { limited(size / 2) } else { limited(font.em_top as i64 * size / em) });
   }
   return Shaped {
     source: f,
-    width: units(l.width).max(0),
-    height: units(l.height).max(0),
+    width: units(if f.vertical { l.height } else { l.width }).max(0),
+    height: units(if f.vertical { l.width } else { l.height }).max(0),
     first_left: l.first_left,
     faces: [],
     texts: [],
@@ -829,6 +909,8 @@ function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped
     gaps: gaps,
     widths: known.widths,
     heights: known.heights,
+    tops: tops,
+    note_of: [],
   };
 }
 
@@ -864,8 +946,9 @@ function reusable(old: Shaped, f: flow.Flow, same: bool, k: i32): bool {
 ```fern
 <<shape>>=
 // The state of `shape`: the faces, the texts, and the lists of the
-// result with one entry for each block or run.
-struct Work { build: Build, texts: Texts, text_of: i32[], marker_of: i32[], ends: i32[] }
+// result with one entry for each block, run or ruby. `next` is the next
+// ruby of the block in work, and `group` is the start of its text.
+struct Work { build: Build, texts: Texts, text_of: i32[], marker_of: i32[], ends: i32[], note_of: i32[], next: i32, group: i32 }
 
 // `t` with the text `k` of `old` as its last text.
 function (own t: Texts) kept(old: Shaped, k: i32): Texts {
@@ -885,8 +968,104 @@ function (own w: Work) marker(fonts: Fonts, f: flow.Flow, known: Known, k: i32):
   let size = if b.style >= 0 && b.style < known.sizes.len() { known.sizes[b.style] } else { 0 };
   let build = w.build.written(fonts, b.marker, order_at(known.orders, b.style), size);
   let o = typeset.options();
-  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if b.rtl { bidi.RTL } else { bidi.LTR } });
+  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if b.rtl { bidi.Rtl } else { bidi.Ltr } });
   return Work { ...w, build: build.cleared(), texts: texts, marker_of: w.marker_of.append(texts.texts.len() - 1) };
+}
+
+// `b` with its text from the byte `from` as a group of `width` units.
+function (own b: Build) held(from: i32, width: i32): Build {
+  return Build { ...b, text: b.text.held(from, width) };
+}
+
+// The rubies of the block `b` of `f`: the first one, and the one after the
+// last.
+function rubies_in(f: flow.Flow, b: flow.Block): (i32, i32) {
+  let from = b.from.max(0);
+  let to = b.to.min(f.runs.len());
+  if f.rubies.len() == 0 || to <= from {
+    return (0, 0);
+  }
+  return (ruby_from(f, f.runs[from].from), ruby_from(f, f.runs[to - 1].to));
+}
+
+// The first ruby of `f` that starts at the byte `at` or after it.
+function ruby_from(f: flow.Flow, at: i32): i32 {
+  let lo = 0;
+  let hi = f.rubies.len();
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2;
+    if f.rubies[mid].from < at {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+function same_mark(a: flow.Ruby, b: flow.Ruby): bool {
+  return a.mark && b.mark && a.style == b.style && a.text == b.text;
+}
+
+// The emphasis mark `text`, or a circle when no font of `order` has the
+// mark. "" when no font has the circle.
+function mark_for(f: Fonts, order: i32[], text: string): string {
+  let hole = text == "◦" || text == "△" || text == "◎" || text == "﹆";
+  for mark in [text, if hole { "○" } else { "●" }] {
+    let c = utf8.decode_at(mark, 0).unwrap_or((32, 1)).0;
+    let k = font_with(f, order, c);
+    if k >= 0 && f.fonts[k].glyph(c) != 0 {
+      return mark;
+    }
+  }
+  return "";
+}
+
+// `w` with the text of the ruby `j` of `f`, which is `width` units wide or
+// more. The text in work is empty.
+function (own w: Work) note(fonts: Fonts, f: flow.Flow, known: Known, j: i32, rtl: bool, width: i32): Work {
+  let r = f.rubies[j];
+  if r.mark && j > 0 && same_mark(f.rubies[j - 1], r) && w.note_of[j - 1] >= 0 {
+    return Work { ...w, note_of: w.note_of.with(j, w.note_of[j - 1]) };
+  }
+  let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
+  let order = order_at(known.orders, r.style);
+  let build = w.build.written(fonts, if r.mark { mark_for(fonts, order, r.text) } else { r.text }, order, size).held(0, width);
+  let o = typeset.Options { ...typeset.options(), justify: false, direction: if rtl { bidi.Rtl } else { bidi.Ltr } };
+  if w.note_of[j] >= 0 {
+    return Work { ...w, texts: w.texts.changed(w.note_of[j], build, o), build: build.cleared() };
+  }
+  let texts = w.texts.with_text(build, o);
+  return Work { ...w, build: build.cleared(), texts: texts, note_of: w.note_of.with(j, texts.texts.len() - 1) };
+}
+
+function (w: Work) width_of_note(j: i32): i32 {
+  return w.texts.texts[w.note_of[j]].width_of(0, LIMIT);
+}
+
+// `w` with the run `r` of the block `b` after the text in work. The text
+// of a ruby is a group that is as wide as the text at its side. `next` is
+// the next ruby of the block, and `last` is the end of its rubies.
+function (own w: Work) run(fonts: Fonts, f: flow.Flow, known: Known, b: flow.Block, r: flow.Run, last: i32): Work {
+  let at = r.from;
+  while at < r.to {
+    let j = w.next;
+    if j >= last || f.rubies[j].from >= r.to {
+      return Work { ...w, build: w.build.run(fonts, f, known, b, flow.Run { ...r, from: at }) };
+    }
+    let u = f.rubies[j];
+    if at == u.from {
+      w = Work { ...w, group: w.build.text.text.len() };
+    }
+    let to = (if at < u.from { u.from } else { u.to.min(r.to) }).max(at);
+    w = Work { ...w, build: w.build.run(fonts, f, known, b, flow.Run { ...r, from: at, to: to }) };
+    if to >= u.to {
+      let width = if u.mark { 0 } else { w.width_of_note(j) };
+      w = Work { ...w, build: w.build.held(w.group, width), next: j + 1 };
+    }
+    at = to;
+  }
+  return w;
 }
 
 // `w` with the text of the block `k` of `f`.
@@ -895,14 +1074,30 @@ function (own w: Work) block(fonts: Fonts, f: flow.Flow, known: Known, k: i32): 
   if !is_text(b.kind) {
     return Work { ...w, text_of: w.text_of.append(-1) };
   }
-  let build = w.build;
-  let ends = w.ends;
-  for r in b.from.max(0)..b.to.min(f.runs.len()) {
-    build = build.run(fonts, f, known, b, f.runs[r]);
-    ends = ends.with(r, build.text.text.len());
+  let (first, last) = rubies_in(f, b);
+  for j in first..last {
+    w = w.note(fonts, f, known, j, b.rtl, 0);
   }
-  let texts = w.texts.with_text(build, options_for(fonts, b, style_of(f, b.style).lang));
-  return Work { ...w, build: build.cleared(), texts: texts, text_of: w.text_of.append(texts.texts.len() - 1), ends: ends };
+  w = Work { ...w, next: first };
+  for r in b.from.max(0)..b.to.min(f.runs.len()) {
+    w = w.run(fonts, f, known, b, f.runs[r], last);
+    w = Work { ...w, ends: w.ends.with(r, w.build.text.text.len()) };
+  }
+  let texts = w.texts.with_text(w.build, options_for(fonts, b, style_of(f, b.style).lang));
+  let at = texts.texts.len() - 1;
+  w = Work { ...w, build: w.build.cleared(), texts: texts, text_of: w.text_of.append(at) };
+  for j in first..last {
+    if f.rubies[j].mark {
+      continue;
+    }
+    let g = w.texts.texts[at].text.groups;
+    let q = 3 * (j - first);
+    let wide = if q < g.len() { w.texts.texts[at].width_of(g[q], g[q + 1]) } else { 0 };
+    if wide > w.width_of_note(j) {
+      w = w.note(fonts, f, known, j, b.rtl, wide);
+    }
+  }
+  return w;
 }
 
 // `w` with the text and the ends of the runs of the block `k`, which are
@@ -915,7 +1110,17 @@ function (own w: Work) block_of(old: Shaped, f: flow.Flow, k: i32): Work {
   for r in b.from.max(0)..b.to.min(f.runs.len()) {
     ends = ends.with(r, old.ends[r]);
   }
-  return Work { ...w, texts: texts, text_of: w.text_of.append(at), ends: ends };
+  let note_of = w.note_of;
+  let (first, last) = rubies_in(f, b);
+  for j in first..last {
+    if j > first && old.note_of[j] == old.note_of[j - 1] {
+      note_of = note_of.with(j, note_of[j - 1]);
+      continue;
+    }
+    note_of = note_of.with(j, texts.texts.len());
+    texts = texts.kept(old, old.note_of[j]);
+  }
+  return Work { ...w, texts: texts, text_of: w.text_of.append(at), ends: ends, note_of: note_of };
 }
 
 // `w` with the marker of the block `k`, which is that of `old`.
@@ -934,11 +1139,15 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
   for _ in f.runs {
     ends = ends.append(0);
   }
-  let start = build();
+  let note_of: i32[] = [];
+  for _ in f.rubies {
+    note_of = note_of.append(-1);
+  }
+  let start = build(f.vertical);
   if same {
     start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
   }
-  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0], words: typeset.words() }, text_of: [], marker_of: [], ends: ends };
+  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0], words: typeset.words() }, text_of: [], marker_of: [], ends: ends, note_of: note_of, next: 0, group: 0 };
   for k in 0..f.blocks.len() {
     if reusable(old, f, same, k) {
       w = w.block_of(old, f, k);
@@ -949,14 +1158,14 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
     }
   }
   let s = metrics_of(fonts, f, known, l);
-  return Shaped { ...s, faces: w.build.faces, texts: w.texts.texts, text_of: w.text_of, marker_of: w.marker_of, used: w.texts.used, used_from: w.texts.used_from, ends: w.ends };
+  return Shaped { ...s, faces: w.build.faces, texts: w.texts.texts, text_of: w.text_of, marker_of: w.marker_of, used: w.texts.used, used_from: w.texts.used_from, ends: w.ends, note_of: w.note_of };
 }
 
 // The shaped text of the flow `f` for the fonts `fonts`. `natural[k]` is
 // the size of the file of the picture `k` of `f.pictures`. `l` is the
 // column of a page, and its width is the width that the flow got.
 pub function shape(f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
-  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], links: [], ids: [], places: [], below: 0.0 };
+  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], rubies: [], links: [], ids: [], places: [], below: 0.0, vertical: false };
   return shaped(metrics_of(fonts, none, Known { orders: [], sizes: [], widths: [], heights: [] }, l), false, f, fonts, natural, l);
 }
 ```
@@ -969,7 +1178,7 @@ function same_style(a: flow.Inline, b: flow.Inline): bool {
   if a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic {
     return false;
   }
-  return a.spacing == b.spacing && a.wrap == b.wrap && a.lang == b.lang;
+  return a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across && a.mark == b.mark && a.lang == b.lang;
 }
 
 function same_run(a: flow.Run, b: flow.Run): bool {
@@ -1010,13 +1219,26 @@ function same_blocks(a: flow.Flow, b: flow.Flow): bool {
   return true;
 }
 
+function same_rubies(a: flow.Flow, b: flow.Flow): bool {
+  if a.rubies.len() != b.rubies.len() {
+    return false;
+  }
+  for k in 0..a.rubies.len() {
+    let (x, y) = (a.rubies[k], b.rubies[k]);
+    if x.from != y.from || x.to != y.to || x.style != y.style || x.mark != y.mark || x.text != y.text {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Do `a` and `b` have the same text in the same blocks, runs and styles?
 // The lengths of the blocks can be different.
 function same_text(a: flow.Flow, b: flow.Flow): bool {
-  if a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text {
+  if a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.vertical != b.vertical || a.text != b.text {
     return false;
   }
-  return same_styles(a, b) && same_runs(a, b) && same_blocks(a, b);
+  return same_styles(a, b) && same_runs(a, b) && same_rubies(a, b) && same_blocks(a, b);
 }
 
 // The shaped text of the flow `f`, as `shape` gives it. `old` is the
@@ -1131,7 +1353,9 @@ function (s: Shaped) height_of(b: flow.Block, l: typeset.Line): (i32, i32) {
   for k in s.run_at(from, to, l.from)..to {
     let r = s.source.runs[k];
     if r.picture >= 0 && r.picture < s.heights.len() {
-      up = up.max(s.heights[r.picture]);
+      let below = half_below(s.source, s.heights[r.picture]);
+      up = up.max(s.heights[r.picture] - below);
+      down = down.max(below);
     } else {
       let (a, d) = s.reach(r.style, b.leading);
       up = up.max(a);
@@ -1142,6 +1366,74 @@ function (s: Shaped) height_of(b: flow.Block, l: typeset.Line): (i32, i32) {
     }
   }
   return (up, down);
+}
+```
+
+The text of a ruby goes above its base, and it is one em box high. It first uses the space above the base in its own line. Then it uses the free space below the text of the line before it. When the two are not sufficient, the line becomes higher. In a book with a normal leading, no line thus changes its height.
+
+```fern
+<<rows>>=
+// The rubies whose base is in the line `l` of the block `block`: the
+// first one, and the one after the last.
+function (s: Shaped) notes_in(block: i32, l: typeset.Line): (i32, i32) {
+  if s.source.rubies.len() == 0 || l.to <= l.from {
+    return (0, 0);
+  }
+  return (ruby_from(s.source, s.byte_of(block, l.from)), ruby_from(s.source, s.byte_of(block, l.to)));
+}
+
+// How far the em box goes up from the baseline in the font of the byte
+// `at` of the text `t`.
+function (s: Shaped) box_top(t: i32, at: i32): i32 {
+  let k = s.face_of(t, s.texts[t].text.face_of(at));
+  if k < 0 {
+    return 0;
+  }
+  let face = s.faces[k];
+  return if s.source.vertical { face.size / 2 } else { limited(in_units(face, face.shaper.font.em_top)) };
+}
+
+// How far the text goes up from the baseline at the byte `at` of the
+// block `block`, without the text of a ruby.
+function (s: Shaped) top_at(block: i32, at: i32): i32 {
+  let b = s.source.blocks[block];
+  let r = s.source.runs[s.run_at(b.from.max(0), b.to.min(s.source.runs.len()), at)];
+  if r.picture >= 0 && r.picture < s.heights.len() {
+    return s.heights[r.picture] - half_below(s.source, s.heights[r.picture]);
+  }
+  return limited(s.box_top(s.text_of[block], at) as i64 + s.rise(r.style) as i64);
+}
+
+function (s: Shaped) size_of_note(j: i32): i32 {
+  let k = s.source.rubies[j].style;
+  return if k >= 0 && k < s.sizes.len() { s.sizes[k] } else { 0 };
+}
+
+// How far the rubies of the line `l` of the block `block` go up from the
+// baseline, or 0 for a line with no ruby.
+function (s: Shaped) reach_of_notes(block: i32, l: typeset.Line): i32 {
+  let out = 0;
+  let (first, last) = s.notes_in(block, l);
+  for j in first..last {
+    let base = s.top_at(block, s.byte_in(block, s.source.rubies[j].from));
+    out = out.max(limited(base as i64 + s.size_of_note(j) as i64));
+  }
+  return out;
+}
+
+// The free space below text of the style `k` in a line that goes `down`
+// units below its baseline.
+function (s: Shaped) under(k: i32, down: i32): i32 {
+  return if k >= 0 && k < s.sizes.len() { (down - (s.sizes[k] - s.tops[k])).max(0) } else { 0 };
+}
+
+// The free space below the last row of `r`.
+function (r: Rows) free_below(s: Shaped): i32 {
+  let last = r.block.len() - 1;
+  if last < 0 || s.text_of[r.block[last]] < 0 {
+    return 0;
+  }
+  return s.under(s.source.blocks[r.block[last]].style, r.down[last]);
 }
 ```
 
@@ -1218,9 +1510,12 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
   // list grows in place.
   let all = r.all;
   r = Rows { ...r, all: [] };
+  let free = r.free_below(s) + units(b.above).max(0);
   for j in 0..count {
     let l = lines[j];
     let (up, down) = s.height_of(b, l);
+    up = up.max(s.reach_of_notes(k, l) - free);
+    free = s.under(b.style, down);
     let flag = if j == 0 { start_of(b) } else if glued(b, j, count) { GLUED } else { 0 };
     r = r.with_row(k, j, c.start_of_line(j, l.width, units(b.indent)), l.width, up, down, if j == 0 { units(b.above) } else { 0 }, flag);
     all = all.append(l);
@@ -1596,15 +1891,27 @@ The rows of a block are in the order of its lines, and the runs of a block are i
 // for a picture: -1 is the picture 0 of `Flow.pictures`. `xs[k]` and
 // `ys[k]` are the place of the origin of the glyph on the page, and the
 // origin of a picture is its lower left corner. `runs[k]` is a place in
-// `Flow.runs`, or -1 for a glyph of the marker of a list item.
-pub struct Ink { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], runs: i32[] }
+// `Flow.runs`, or -1 for a glyph of the marker of a list item. It is -2
+// for a glyph of the ruby 0 of `Flow.rubies`, and -3 for the ruby 1. `sides[k]`
+// is `true` for a glyph of a vertical line that turns by 90 degrees
+// clockwise.
+pub struct Ink { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], runs: i32[], sides: bool[] }
 
 // A part of a row with one run. `from` and `to` are its left end and its
 // right end on the page.
 pub struct Span { run: i32, from: i32, to: i32 }
 
-function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32): Ink {
-  return Ink { faces: i.faces.append(face), glyphs: i.glyphs.append(glyph), xs: i.xs.append(x), ys: i.ys.append(y), runs: i.runs.append(run) };
+function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32, side: bool): Ink {
+  return Ink { faces: i.faces.append(face), glyphs: i.glyphs.append(glyph), xs: i.xs.append(x), ys: i.ys.append(y), runs: i.runs.append(run), sides: i.sides.append(side) };
+}
+
+// Does the glyph `k` of a line turn?
+function on_side(g: typeset.Glyphs, k: i32): bool {
+  return k < g.sides.len() && g.sides[k];
+}
+
+function picture_height(s: Shaped, k: i32): i32 {
+  return if k >= 0 && k < s.heights.len() { s.heights[k] } else { 0 };
 }
 
 // The face of `s.faces` for the face `face` of the text `t`.
@@ -1640,42 +1947,124 @@ function (s: Shaped) with_marker(own i: Ink, block: i32, base: i32): Ink {
   let space = if b.style >= 0 && b.style < s.sizes.len() { s.sizes[b.style] as i64 / 4 } else { 0 };
   let from = if b.rtl { s.width as i64 - units(b.right) as i64 + space } else { units(b.left) as i64 - space - lines[0].width as i64 };
   for k in 0..g.glyphs.len() {
-    i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1);
+    i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1, on_side(g, k));
   }
   return i;
 }
 
 // The glyphs of the row `row` of all the rows of `p`.
 pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
-  let i = Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [] };
-  if row < 0 || row >= p.block.len() {
-    return i;
+  if row < 0 || row >= p.block.len() || s.text_of[p.block[row]] < 0 {
+    return no_ink();
   }
   let block = p.block[row];
-  let t = s.text_of[block];
-  if t < 0 {
-    return i;
-  }
-  let base = limited(p.y[row] as i64 + p.base[row] as i64);
+  let i = no_ink();
   if p.line[row] <= 0 {
-    i = s.with_marker(i, block, base);
+    i = s.with_marker(i, block, p.base_of(row));
   }
   if p.line[row] < 0 {
     return i;
   }
-  let b = s.source.blocks[block];
-  let g = s.texts[t].glyphs(p.lines[p.first[block] + p.line[row]]);
+  let skip = i.glyphs.len();
+  let l = p.lines[p.first[block] + p.line[row]];
+  let g = s.texts[s.text_of[block]].glyphs(l);
+  i = s.with_line(i, p, row, g);
+  let (first, last) = s.notes_in(block, l);
+  let bases = s.bases_of(i, block, first, last, g, skip);
+  for j in first..last {
+    i = s.with_note(i, block, j, p.base_of(row), bases[j - first].0, bases[j - first].1);
+  }
+  return i;
+}
+
+function no_ink(): Ink {
+  return Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [], sides: [] };
+}
+
+// The baseline of the row `row`.
+function (p: Pages) base_of(row: i32): i32 {
+  return limited(p.y[row] as i64 + p.base[row] as i64);
+}
+
+// `i` with the glyphs `g` of the line of the row `row`.
+function (s: Shaped) with_line(own i: Ink, p: Pages, row: i32, g: typeset.Glyphs): Ink {
+  let base = p.base_of(row);
+  let t = s.text_of[p.block[row]];
+  let b = s.source.blocks[p.block[row]];
   for k in 0..g.glyphs.len() {
     let run = s.run_at(b.from.max(0), b.to.min(s.source.runs.len()), g.offsets[k]);
     let r = s.source.runs[run];
     let x = limited(p.x[row] as i64 + g.xs[k] as i64);
     if g.glyphs[k] < 0 {
-      i = i.with_glyph(-1, -1 - r.picture, x, base, run);
+      i = i.with_glyph(-1, -1 - r.picture, x, base + half_below(s.source, picture_height(s, r.picture)), run, false);
     } else {
-      i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run);
+      i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run, on_side(g, k));
     }
   }
   return i;
+}
+
+// The left end and the right end of the base of each ruby from `first` to
+// `last - 1`. The glyphs `g` of a line of the block `block` are in `i`
+// from the place `skip`.
+function (s: Shaped) bases_of(i: Ink, block: i32, first: i32, last: i32, g: typeset.Glyphs, skip: i32): (i32, i32)[] {
+  let out: (i32, i32)[] = [];
+  for _ in first..last {
+    out = out.append((LIMIT, -LIMIT));
+  }
+  if first == last {
+    return out;
+  }
+  for k in 0..g.glyphs.len() {
+    let at = s.byte_of(block, g.offsets[k]);
+    let j = ruby_from(s.source, at + 1) - 1;
+    if j >= first && j < last && at < s.source.rubies[j].to {
+      let (left, right) = out[j - first];
+      out = out.with(j - first, (left.min(s.left_of(i, skip + k)), right.max(s.right_of(i, skip + k))));
+    }
+  }
+  return out;
+}
+
+// `i` with the text of the ruby `j` in the middle of its base, which goes
+// from `left` to `right`. `base` is the baseline of the line.
+function (s: Shaped) with_note(own i: Ink, block: i32, j: i32, base: i32, left: i32, right: i32): Ink {
+  let t = s.note_of[j];
+  let r = s.source.rubies[j];
+  if t < 0 || left > right {
+    return i;
+  }
+  let lines = s.texts[t].lines([LIMIT]);
+  if lines.len() == 0 {
+    return i;
+  }
+  let x = (left as i64 + right as i64 - lines[0].width as i64) / 2;
+  let below = s.size_of_note(j) - s.box_top(t, 0);
+  let y = base as i64 - s.top_at(block, s.byte_in(block, r.from)) as i64 - below as i64;
+  let note = s.texts[t].glyphs(lines[0]);
+  for k in 0..note.glyphs.len() {
+    i = i.with_glyph(s.face_of(t, note.faces[k]), note.glyphs[k], limited(x + note.xs[k] as i64), limited(y - note.ys[k] as i64), -2 - j, on_side(note, k));
+  }
+  return i;
+}
+
+// Is the glyph `k` of `i` upright on a vertical line?
+function (s: Shaped) is_upright(i: Ink, k: i32): bool {
+  return s.source.vertical && !i.sides[k] && i.glyphs[k] >= 0 && i.faces[k] >= 0;
+}
+
+// The left end of the glyph `k` of `i`.
+function (s: Shaped) left_of(i: Ink, k: i32): i32 {
+  if !s.is_upright(i, k) {
+    return i.xs[k];
+  }
+  let face = s.faces[i.faces[k]];
+  return limited(i.xs[k] as i64 - in_units(face, face.shaper.font.vertical_origin(i.glyphs[k])));
+}
+
+// `v` units of the font of `face` in the units of the page.
+function in_units(face: typeset.Face, v: i32): i64 {
+  return v as i64 * (face.size as i64) / (face.shaper.font.units_per_em as i64).max(1);
 }
 
 // The right end of the glyph `k` of `i`.
@@ -1688,8 +2077,10 @@ function (s: Shaped) right_of(i: Ink, k: i32): i32 {
     return i.xs[k];
   }
   let face = s.faces[i.faces[k]];
-  let font = face.shaper.font;
-  return limited(i.xs[k] as i64 + font.advance(g) as i64 * (face.size as i64) / (font.units_per_em as i64).max(1));
+  if s.is_upright(i, k) {
+    return limited(s.left_of(i, k) as i64 + in_units(face, face.shaper.font.vertical_advance(g)));
+  }
+  return limited(i.xs[k] as i64 + in_units(face, face.shaper.font.advance(g)));
 }
 
 // The parts of the row `row` of all the rows of `p` that have one run
@@ -1705,7 +2096,7 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
       continue;
     }
     if start >= 0 && i.runs[k] != i.runs[start] {
-      out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+      out = out.append(Span { run: i.runs[start], from: s.left_of(i, start), to: s.right_of(i, last).max(s.left_of(i, start)) });
       start = -1;
     }
     if start < 0 {
@@ -1714,7 +2105,7 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
     last = k;
   }
   if start >= 0 {
-    out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+    out = out.append(Span { run: i.runs[start], from: s.left_of(i, start), to: s.right_of(i, last).max(s.left_of(i, start)) });
   }
   return out;
 }
@@ -1728,6 +2119,22 @@ A reader marks the text that a person looks for. `boxes` gives the rectangles of
 <<marks>>=
 // A rectangle of a page. The lengths are in units.
 pub struct Box { x: i32, y: i32, width: i32, height: i32 }
+
+// The place on the page of the rectangle `b`, whose place is that of a
+// `Row` or of an `Ink`. On a page with vertical lines, `x` goes down from
+// the top of the page and `y` goes to the left from its right edge.
+pub function (s: Shaped) on_page(b: Box): Box {
+  if !s.source.vertical {
+    return b;
+  }
+  return Box { x: limited(s.height as i64 - b.y as i64 - b.height as i64), y: b.x, width: b.height, height: b.width };
+}
+
+// The point (x, y) of the page as a point of a `Row`: how far it is along
+// the lines, and how far it is across them from the first line.
+pub function (s: Shaped) in_lines(x: i32, y: i32): (i32, i32) {
+  return if s.source.vertical { (y, limited(s.height as i64 - 1 - x as i64)) } else { (x, y) };
+}
 
 // The parts of the row `row` whose glyphs are from the bytes `from` to
 // `to` of the text of the block of the row. A part is its left end and
@@ -1743,12 +2150,11 @@ function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)
     return out;
   }
   let g = s.texts[s.text_of[block]].glyphs(line);
-  let i = s.ink(p, row);
-  let skip = i.glyphs.len() - g.glyphs.len();
+  let i = s.with_line(no_ink(), p, row, g);
   let open = false;
   for k in 0..g.glyphs.len() {
     let inside = g.offsets[k] >= from && g.offsets[k] < to;
-    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    let (left, right) = (s.left_of(i, k), s.right_of(i, k));
     if inside && open {
       let last = out[out.len() - 1];
       out = out.with(out.len() - 1, (last.0.min(left), last.1.max(right)));
@@ -1772,7 +2178,7 @@ pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32)
   for row in p.starts[k]..p.starts[k + 1] {
     if p.block[row] == block {
       for part in s.reaches(p, row, lo, hi) {
-        out = out.append(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] });
+        out = out.append(s.on_page(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] }));
       }
     }
   }
@@ -1804,12 +2210,11 @@ function (s: Shaped) place_in(p: Pages, row: i32, x: i32): Option[Place] {
     return None;
   }
   let g = s.texts[s.text_of[block]].glyphs(p.lines[p.first[block] + p.line[row]]);
-  let i = s.ink(p, row);
-  let skip = i.glyphs.len() - g.glyphs.len();
+  let i = s.with_line(no_ink(), p, row, g);
   let best = -1;
   let least = 0;
   for k in 0..g.glyphs.len() {
-    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    let (left, right) = (s.left_of(i, k), s.right_of(i, k));
     let far = if x < left { left - x } else { (x - right + 1).max(0) };
     if best < 0 || far < least {
       best = k;
@@ -1827,9 +2232,10 @@ pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Plac
   if k < 0 || k >= p.count() {
     return None;
   }
+  let (along, across) = s.in_lines(x, y);
   for row in p.starts[k]..p.starts[k + 1] {
-    if y >= p.y[row] && y < p.y[row] + p.height[row] {
-      return s.place_in(p, row, x);
+    if across >= p.y[row] && across < p.y[row] + p.height[row] {
+      return s.place_in(p, row, along);
     }
   }
   return None;

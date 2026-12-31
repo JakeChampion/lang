@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../ast";
 import "../embed";
 import "../lexer";
@@ -20,7 +21,7 @@ function tree(): string {
       }
     }
   }
-  match create_dir_all(dir + "/sub") {
+  match filesystem.make_directories(dir + "/sub") {
     Ok(u) => {},
     Err(e) => {
       return "";
@@ -184,7 +185,7 @@ function main(): i32 {
   }
 
   let empty_dir = dir + "/empty";
-  match create_dir_all(empty_dir) {
+  match filesystem.make_directories(empty_dir) {
     Ok(u) => {},
     Err(e) => {
       return 28;

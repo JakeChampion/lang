@@ -318,6 +318,25 @@ pub function replace(root: Root, text: string, words: i64[], edges: Root[]): () 
   h.state.set(State { ...s, nodes: s.nodes.with(r.slot, Node { ...s.nodes[r.slot], payload: payload }) });
 }
 
+// Writes `xs` over the words of the payload of `root` from index `at`. It
+// writes `room` words or fewer.
+pub function put_words(root: Root, at: i32, xs: i64[], room: i32): () {
+  let h = root.heap;
+  let r = reference(root);
+  let s = h.state.replace(empty_state());
+  require(live(s, r));
+  let node = s.nodes[r.slot];
+  let ws = node.payload.words;
+  s = State { ...s, nodes: s.nodes.with(r.slot, Node { ...node, payload: empty_payload() }) };
+  node = Node { ...node, payload: Payload { ...node.payload, words: [] } };
+  let i = 0;
+  while i < xs.len() && i < room {
+    ws = ws.with(at + i, xs[i]);
+    i += 1;
+  }
+  h.state.set(State { ...s, nodes: s.nodes.with(r.slot, Node { ...node, payload: Payload { ...node.payload, words: ws } }) });
+}
+
 pub function retain(h: Heap, r: Ref): Option[Root] {
   if !live(h.state.get(), r) {
     return None;

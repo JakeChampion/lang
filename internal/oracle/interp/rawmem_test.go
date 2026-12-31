@@ -10,6 +10,34 @@ import (
 )
 
 const rawMemSrc = `
+struct Pair { a: i32, b: i32 }
+
+function same_place(x: Pair, y: Pair): i32 {
+  unsafe {
+    if x as usize == y as usize { return 1; }
+  }
+  return 0;
+}
+
+function struct_has_one_address(): i32 {
+  let p = Pair { a: 1, b: 2 };
+  let q = p;
+  return same_place(p, q) + same_place(q, p);
+}
+
+function structs_have_two_addresses(): i32 {
+  return same_place(Pair { a: 1, b: 2 }, Pair { a: 1, b: 2 });
+}
+
+function read_struct_address(): i32 {
+  let p = Pair { a: 1, b: 2 };
+  let n: i32 = 0;
+  unsafe {
+    n = __load_i32(p as usize);
+  }
+  return n;
+}
+
 function byte_zero_extends(): i32 {
   let n: i32 = 0;
   unsafe {
@@ -84,6 +112,22 @@ function copy_view(n: i32): i32 {
 function copy_view_prefix(): i32 { return copy_view(1); }
 function copy_empty(): i32 { return copy_view(0); }
 function copy_past_view(): i32 { return copy_view(3); }
+
+function copy_to(dst: [u8], n: i32): i32 {
+  unsafe {
+    let p = __alloc(4);
+    __memcpy(__bytes_data(dst), p, n);
+    __free(p, 4);
+  }
+  return 0;
+}
+
+function copy_past_destination(): i32 {
+  let bytes: u8[] = [3u8, 7u8, 12u8];
+  return copy_to(bytes[1:], 3);
+}
+
+function copy_to_string(): i32 { return copy_to("abcd".as_bytes()[1:], 2); }
 
 function null_free(): i32 {
   unsafe {
@@ -207,6 +251,8 @@ func TestRawMemoryReadsBackWhatItStores(t *testing.T) {
 			{"copy_moves_bytes", 70000},
 			{"copy_view_prefix", 7 << 8},
 			{"copy_empty", 0},
+			{"struct_has_one_address", 2},
+			{"structs_have_two_addresses", 0},
 		} {
 			v, err := i.CallByName(c.fn, nil)
 			if err != nil {
@@ -245,8 +291,11 @@ func TestRawMemoryRefusesABrokenObligation(t *testing.T) {
 		{"read_past_end", "run past the end of the 6-byte block"},
 		{"read_after_free", "in a freed block"},
 		{"read_null", "not in a block from __alloc"},
+		{"read_struct_address", "not in a block from __alloc"},
 		{"overlapping_copy", "overlap"},
 		{"copy_past_view", "source view bounds"},
+		{"copy_past_destination", "destination view bounds"},
+		{"copy_to_string", "has the bytes of a string"},
 		{"wait_for_interrupt", "__wfi: needs a kernel target"},
 		{"call_firmware", "__smc: needs a kernel target"},
 		{"read_port", "__port_in8: needs a kernel target"},

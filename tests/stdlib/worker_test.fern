@@ -203,6 +203,16 @@ function test_poll_gives_a_running_worker_back(): test.TestOutcome {
 // The end descriptor is quiet while the worker runs, and it reports the end
 // of the worker to a wait with no timer. An engine that runs the body inline
 // has no descriptor.
+function test_pid_names_the_process(): test.TestOutcome {
+  let (a, first) = worker.spawn((): i32 => 1).pid();
+  let (b, second) = worker.spawn((): i32 => 2).pid();
+  let (c, inline) = worker.spawn_on(worker.inline(), (): i32 => 4).pid();
+  let apart = first != None && second != None && first != second;
+  let none = first == None && second == None;
+  let sum = a.join() + b.join() + c.join();
+  return test.assert_true((if worker.parallel() { apart } else { none }) && inline == None && sum == 7);
+}
+
 function test_end_fd_reports_the_end(): test.TestOutcome {
   if !worker.parallel() {
     let (inline, none) = worker.spawn((): i32 => 7).end_fd();
@@ -727,6 +737,7 @@ function main(): i32 {
   r = r.it("poll returns the result of a finished worker", test_poll_returns_the_result);
   r = r.it("poll gives a running worker back", test_poll_gives_a_running_worker_back);
   r = r.it("an event loop holds a worker across polls", test_an_event_loop_holds_a_worker);
+  r = r.it("each worker has the number of its process", test_pid_names_the_process);
   r = r.it("the end descriptor reports the end of a worker", test_end_fd_reports_the_end);
   r = r.it("the end descriptor does not wait for a later worker", test_end_fd_does_not_wait_for_a_later_worker);
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);

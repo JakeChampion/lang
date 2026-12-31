@@ -243,6 +243,8 @@ type Struct struct {
 	// holdsElems is true for a struct literal, which counts as a holder of
 	// each of its fields.
 	holdsElems bool
+	// addr is what structAddr gave the struct, or 0.
+	addr uint32
 }
 
 type Enum struct {
@@ -6708,6 +6710,13 @@ func (i *Interp) callFunc(fn *ast.FuncDecl, args []Value) (Value, error) {
 	if fn.Body == nil && fn.ImportIface != "" && fn.ImportIface != ast.CallbackIface {
 		return nil, fmt.Errorf("the interpreter cannot call `%s`: it imports %s from %s", fn.Name, fn.ImportWITName, fn.ImportIface)
 	}
+	if fn.VariantEq {
+		if a, ok := args[0].(*Enum); ok {
+			if b, ok := args[1].(*Enum); ok {
+				return Bool(a.Index == b.Index), nil
+			}
+		}
+	}
 	i.analyse(fn)
 	return i.runBody(newEnv(nil), fn, args)
 }
@@ -7677,6 +7686,10 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				n := saturateFloatToInt(src.V, sw, tgt.IsSigned())
 				return Number(narrowInt(n, tw, !tgt.IsSigned())), nil
 			}
+			if src, ok := v.(*Struct); ok && tgt.IsPointerWidth() {
+				addr, err := i.raw.structAddr(src)
+				return Number(addr), err
+			}
 		}
 		if tgt, ok := x.Target.(ast.FloatType); ok {
 			if src, ok := v.(Number); ok {
@@ -8295,9 +8308,7 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	var srcView, dstView ast.Expr
 	if id, ok := c.Callee.(*ast.Ident); ok && id.Name == "__memcpy" && callee == nil && len(c.Args) == 3 {
 		srcView = i.bytesDataArgument(c.Args[1], env)
-		if srcView == nil {
-			dstView = i.bytesDataArgument(c.Args[0], env)
-		}
+		dstView = i.bytesDataArgument(c.Args[0], env)
 	}
 	args := make([]Value, len(c.Args))
 	var early []Value
@@ -8339,11 +8350,11 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 	}
 	disownAll(args[:held])
 	i.callAt = c.P
+	if dstView != nil {
+		return builtinRawMemcpyToView(i, args, srcView != nil)
+	}
 	if srcView != nil {
 		return builtinRawMemcpyFromView(i, args)
-	}
-	if dstView != nil {
-		return builtinRawMemcpyToView(i, args)
 	}
 	if c.DynTrait != "" {
 		fa, ok := c.Callee.(*ast.FieldAccess)

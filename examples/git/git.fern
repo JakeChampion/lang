@@ -813,7 +813,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
   }
   defer workdir.change(back);
   let dir = match temp_dir("git-blob") { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
-  defer remove_dir(dir);
+  defer filesystem.remove_directory(dir);
   let basename = gnu.base_name(path);
   if basename == "." || basename == ".." || path == "" {
     return Err("unable to create temp-file: File exists");

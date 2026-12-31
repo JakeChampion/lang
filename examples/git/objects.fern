@@ -6,6 +6,7 @@
 //
 // A repository has one hash: SHA-1 or SHA-256. A `width` is the count of
 // bytes of a name with that hash.
+import "std/filesystem";
 import "std/i64";
 import "std/number_parse";
 import "std/result";
@@ -318,7 +319,7 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
     return Ok(name);
   }
   let dir = objects + "/" + part(name, 0, 2);
-  if let Err(e) = create_dir_all(dir) {
+  if let Err(e) = filesystem.make_directories(dir) {
     return Err("unable to create directory " + dir + ": " + e.message());
   }
   // Each writer finishes its own compressed stream before publishing it.

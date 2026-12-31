@@ -57,6 +57,20 @@ func TestSelfHostCheckReadBranchAgreesWithGo(t *testing.T) {
 		// A read of a typed value does not take the type of the other branch.
 		"let w: i64[] = if (c) { [[2], [u]][0] } else { [k] };",
 		"let w = if (c) { [[\"s\"]][0] } else { [u] };",
+		// A branch in an argument or a payload.
+		"let w: Option[u8] = idt(Some(if (c) { 300 } else { 7 }));",
+		"let w: Option[u8] = idt(Some(if (c) { 8.5 } else { 7.5 }));",
+		"let w: Option[u8] = idt(Some(if (c) { 8 } else { k }));",
+		"let w: u8 = idt((if (c) { 3 } else { k }, 16).0);",
+		// An open call in a payload.
+		"let w: Option[u8[]] = Some([idt(300)]);",
+		"let w: Option[u8[]] = Some([idt(2.5)]);",
+		"let w: Option[u8[]] = Some([idt(k)]);",
+		// A branch in a branch.
+		"let w = if (c) { [[u]] } else { if (c) { [[6]] } else { [[3]] } }; let g: bool = w;",
+		"let w = if (c) { [[u]] } else { if (c) { [[6]] } else { [[300]] } };",
+		"let w = if (c) { [[u]] } else { if (c) { [[2.5]] } else { [[3.5]] } };",
+		"let w: u8[][] = if (c) { idt([[4]]) } else { if (c) { [[6]] } else { [[k]] } };",
 	})
 }
 

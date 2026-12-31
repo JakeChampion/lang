@@ -2011,6 +2011,26 @@ function sheet_end(raw: u8[], from: i32): i32 {
 // style sheet of the document, and the bytes after it are the document.
 // "holds" tells that the runs and the blocks are in order, and that a
 // column of a different width gives the same text.
+// Do the rubies of `f` have text of one block each, in the order of the
+// text?
+function flow_rubies_hold(f: flow.Flow): bool {
+  let block = 0;
+  let end = 0;
+  for r in f.rubies {
+    while block < f.blocks.len() && (f.blocks[block].from == f.blocks[block].to || f.runs[f.blocks[block].to - 1].to <= r.from) {
+      block += 1;
+    }
+    if block >= f.blocks.len() || r.from < end || r.from >= r.to || r.to > f.runs[f.blocks[block].to - 1].to || r.from < f.runs[f.blocks[block].from].from {
+      return false;
+    }
+    if r.text == "" || r.style < 0 || r.style >= f.styles.len() || !utf8.is_valid(f.text[r.from:r.to].unwrap_or("")) {
+      return false;
+    }
+    end = r.to;
+  }
+  return true;
+}
+
 function flow_summary(raw: u8[]): string {
   let cut = sheet_end(raw, 0);
   let Ok(d) = xml.parse_bytes(raw[(cut + 1).min(raw.len()):raw.len()]) else {
@@ -2019,8 +2039,8 @@ function flow_summary(raw: u8[]): string {
   let st = css.styler(css.screen(400.0, 600.0)).add(flow.sheet(), css.Agent).add(css.parse_bytes(raw[0:cut]), css.Author);
   let styles = st.style(d);
   let f = flow.flow(d, styles, flow.options(400.0));
-  let narrow = flow.flow(d, styles, flow.options(37.0));
-  let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && narrow.text == f.text;
+  let narrow = flow.flow(d, styles, flow.options(37.0).with_height(53.0));
+  let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && flow_rubies_hold(f) && narrow.text == f.text && narrow.rubies.len() == f.rubies.len();
   return "flow ok " + f.blocks.len().to_string() + " runs " + f.runs.len().to_string() + " crc " + crc32.of(f.text.as_bytes()).to_string() + (if holds { " holds" } else { " broken" });
 }
 
@@ -2279,10 +2299,18 @@ function typeset_places(g: typeset.Glyphs, width: i32): string {
 // out of its line or out of order.
 function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.Options, width: i32): string {
   let a = typeset_lines(typeset.prepare(t, faces, o), width, true);
-  let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.RTL }), width, true);
+  let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.Rtl }), width, true);
   if (a + b).contains(" out of ") {
     return "misplaced";
   }
+  return if a == b { "same" } else { "differs" };
+}
+
+// `same` when a text whose characters all turn on a vertical line has the
+// same lines in the faces `down` as in the faces `faces`.
+function typeset_vertical(t: typeset.Text, faces: typeset.Face[], down: typeset.Face[], o: typeset.Options, width: i32): string {
+  let a = typeset_lines(typeset.prepare(t, faces, o), width, true);
+  let b = typeset_lines(typeset.prepare(t, down, o), width, true);
   return if a == b { "same" } else { "differs" };
 }
 
@@ -2379,8 +2407,9 @@ function typeset_objects(raw: u8[], faces: typeset.Face[], o: typeset.Options, w
 // other byte gives a character of `TYPESET_PICKS`. The summary has the
 // bounds, the width and the count of the glyphs of each line. Then it has
 // the result of typeset_directions for that text, and for the text with
-// Hebrew letters, in which each script has its face. Last, it has the
-// result of typeset_objects.
+// Hebrew letters, in which each script has its face. It has the result of
+// typeset_vertical for the text with Hebrew letters. Last, it has the
+// result of typeset_objects for horizontal and for vertical lines.
 function typeset_summary(raw: u8[]): string {
   if raw.len() == 0 {
     return "typeset none";
@@ -2397,9 +2426,10 @@ function typeset_summary(raw: u8[]): string {
   let text = typeset_text(raw, false);
   let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if (bits & 2) != 0 { Some(en_us.patterns()) } else { None } };
   let faces = [typeset.face(font, "latn", 1000 * scale), typeset.face(font, "hebr", 1000 * scale)];
+  let down = [typeset.vertical_face(font, "latn", 1000 * scale), typeset.vertical_face(font, "hebr", 1000 * scale)];
   let p = typeset.prepare(typeset.text().add(text, 0), faces, o);
   let mixed = typeset.text().add_scripts(typeset_text(raw, true), faces, 0);
-  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width) + " objects-" + typeset_objects(raw, faces, o, width);
+  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width) + " vertical-" + typeset_vertical(mixed, faces, down, o, width) + " objects-" + typeset_objects(raw, faces, o, width) + "/" + typeset_objects(raw, down, o, width);
 }
 
 // All that a program reads of `s`, the counts of its pages and of its rows,
@@ -2430,8 +2460,8 @@ function page_summary(raw: u8[]): string {
   let st = css.styler(css.screen(width, height)).add(flow.sheet(), css.Agent).add(css.parse_bytes(raw[2:cut]), css.Author);
   let styles = st.style(d);
   let fonts = page_checks.fonts();
-  let f = flow.flow(d, styles, flow.options(width));
-  let wide = flow.flow(d, styles, flow.options(400.0));
+  let f = flow.flow(d, styles, flow.options(width).with_height(height));
+  let wide = flow.flow(d, styles, flow.options(400.0).with_height(600.0));
   let (all, counts, right) = page_first(page.shape(f, fonts, [], page.layout(width, height)));
   let other = page.shape(wide, fonts, [], page.layout(400.0, 600.0));
   let again = page.shape_again(other, f, fonts, [], page.layout(width, height));

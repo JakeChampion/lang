@@ -18,6 +18,8 @@ A `Text` is the text of one paragraph in parts, and each part has a face. `text(
 
 A `Text` can have more than text. `add_box(face, width, ascent, descent)` adds a box: a picture or a different object that is in the line. `spaced(by)` gives each character of the parts that come next more space after it, as `letter-spacing` of CSS does. `joined(true)` starts parts in which no line ends, as `white-space: nowrap` of CSS does, and `joined(false)` ends them.
 
+`add_across(part, face, width)` puts a short text, such as the number of a month, on a horizontal line of its own across a vertical line. `held(from, width)` makes a group of the text from the byte `from` to the end of the text. No line ends in a group, and it is `width` units wide or more. A program can thus put a small text above a word, as a `ruby` element of HTML does. `width_of(from, to)` of a `Prepared` gives the width of a part of the text.
+
 `prepare(text, faces, options)` does the work that does not change with the width of the lines. It shapes each part, it finds each place where a line can end, and it makes the list of items that `std/paragraph` reads. Its result is a `Prepared`.
 
 A document has most of its words many times. `prepare_with(text, faces, options, known, ids)` gives the result of `prepare`, and it shapes each different word one time only. `known` is a store of words. `words()` gives an empty store. The call gives the store back with the new words, and the program gives it to the call for the next paragraph. `ids[k]` is a number for `faces[k]`: two faces that are not the same must have different numbers for one store.
@@ -30,7 +32,11 @@ A text can have words from right to left, such as Hebrew or Arabic words, and wo
 
 `add_scripts(text, faces, face)` of a `Text` adds a text with letters of more than one script. Each part of one script tries `face` first when that face has the script, and then the other faces of the script. A character that the font of the face does not have gets the first face whose font has it. Thus a second font can give the characters that the first font does not have.
 
-`Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
+A Japanese or a Chinese book can have vertical lines. `vertical_face(font, script, size)` makes a face for them. A width is then the length of a line from the top to the bottom. The lines go from right to left on the page. A character such as a kana stays upright, and a letter of Latin turns by 90 degrees clockwise. `stays_upright` of `std/shape` selects between the two.
+
+A mark goes with the character before it. A vertical line has a center line in place of a baseline. The middle of each face is on it. Thus a line with one face has the same ascent and descent. In a `Glyphs`, `xs[k]` goes down from the start of the line, and `ys[k]` goes to the right from the center line. `sides[k]` tells which glyphs turn.
+
+`Options.direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or `bidi.Auto` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
 
 A program can call `lines` many times for one `Prepared`. When the size of all the text changes, the program does not have to shape the text again. A paragraph that is prepared with the size 1000 has widths in units of 1/1000 of an em. For a column of 600 pixels and a text of 20 pixels, the width of a line is 30000 of these units. For a text of 24 pixels it is 25000. The program multiplies each place by the size of the text in pixels and divides by 1000.
 
@@ -40,12 +46,14 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 
 ## Contracts
 
-- The module does not set vertical text.
+- All the faces of a paragraph are for horizontal lines, or all of them are for vertical lines.
+- On a vertical line, each digit is on its side. `add_across` puts two or more digits side by side and upright.
 - A face has one font and one script. For a part that `add` gives, the module does not use a second font: a character that the font does not have gets the glyph 0 of the font. `add_scripts` selects the face of each character from the faces.
 - The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
 - A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
-- A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
-- A text with no character from U+0590 has no level, unless the direction is `bidi.RTL`. The module then does no work for the direction.
+- The width that `held` gives is the least width of its group. A group that is wider keeps its width. A character that ends a line does so in a group also.
+- A line feed starts a new paragraph for the direction. With `bidi.Auto`, each such paragraph has the direction of its own first strong letter.
+- A text with no character from U+0590 has no level, unless the direction is `bidi.Rtl`. The module then does no work for the direction.
 - The spaces of a justified line change in a line from right to left also. The module does not make an Arabic line wider with kashidas.
 - A line does not show the spaces at its end. It does not show the spaces at its start. But it shows the spaces at the start of the paragraph and those after a mandatory break. No line ends in such spaces.
 - A tab has no width when a line can end after it. A program that uses tab stops replaces each tab before it adds the text.
@@ -53,7 +61,7 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - A word does not break in a ligature. A face whose font has no hyphen has no break in a word: the hyphen is U+2010 or, without it, U+002D.
 - Between two ideographs a line can end, and no space is there to change. A justified line of ideographs can thus be shorter than its place.
 - `lines` first uses the parameters of `Options.breaks`. When they give no set of lines, the module permits each line that is not too wide, with spaces of each width. A line is wider than its place only when a part of the text with no place to break is wider.
-- The ascent and the descent of a face are those of the `hhea` table of its font. A line with no glyph has those of the face of its text.
+- The ascent and the descent of a face are those of the `hhea` table of its font. In a face for vertical lines, each of the two is one half of their sum. A line with no glyph has those of the face of its text.
 - A box is the character U+FFFC of `Text.text`. A line can end before a box and after it. A box gives its ascent and its descent to its line only when they are larger than those of the faces of the line. Its glyph in `glyphs` is a negative number.
 - A width, an ascent or a descent of a box that is negative is 0.
 - The space of `spaced` goes after each glyph that has an advance. Thus a mark gets none, and a ligature gets it one time. The module does not stop the ligatures of a part with such a space. An advance with a negative space is not less than 0.
@@ -168,14 +176,45 @@ const HYPHENATION: i32 = 2;
 // A font at a size, with the shaper of the font for one script. `size` is
 // the count of the units of the program for each em of the font: each width
 // and each place that the module gives is in these units.
-pub struct Face { shaper: shape.Shaper, size: i32 }
+//
+// A face for vertical lines has in `down` the shaper of the characters
+// that stay upright. A face for horizontal lines has no shaper there.
+pub struct Face { shaper: shape.Shaper, size: i32, down: shape.Shaper[] }
 
 // The face of `font` at `size` for the script `script`, the OpenType tag of
 // the script of the text, such as "latn". Make a face one time and use it
 // for each paragraph: the shaper of a face holds the prepared lookups of the
 // font.
 pub function face(font: truetype.Font, script: string, size: i32): Face {
-  return Face { shaper: shape.shaper(font, script), size: size };
+  return Face { shaper: shape.shaper(font, script), size: size, down: [] };
+}
+
+// `face` for vertical lines. All the faces of a paragraph are for vertical
+// lines, or all of them are for horizontal lines.
+pub function vertical_face(font: truetype.Font, script: string, size: i32): Face {
+  return Face { ...face(font, script, size), down: [shape.vertical_shaper(font, script)] };
+}
+
+function is_vertical(f: Face): bool {
+  return f.down.len() > 0;
+}
+
+// How far the middle of `f` is above its baseline: the middle is on the
+// center line of a vertical line. It is 0 in a face for horizontal lines.
+function middle_of(f: Face): i32 {
+  return if is_vertical(f) { scaled(f.shaper.font.ascender + f.shaper.font.descender, f) / 2 } else { 0 };
+}
+
+// The ascent and the descent of `f`: from the center line, each of them is
+// one half of the height in a face for vertical lines.
+function heights_of(f: Face): (i32, i32) {
+  let ascent = scaled(f.shaper.font.ascender, f);
+  let descent = scaled(-f.shaper.font.descender, f);
+  if !is_vertical(f) {
+    return (ascent, descent);
+  }
+  let half = clamped(ascent as i64 + descent as i64) / 2;
+  return (half, half);
 }
 ```
 
@@ -192,19 +231,21 @@ One string has all the parts, so that a place where a line can end is found with
 // not end in a part with `whole[k]`. `boxes[k]` is the number of the box
 // of a part that is a box, or -1. `sizes` has the width, the ascent and
 // the descent of each box. `track` and `unbroken` are the values for the
-// parts that come next.
-pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: bool[], boxes: i32[], sizes: i32[], track: i32, unbroken: bool }
+// parts that come next. `groups` has the first byte, the end and the
+// width of each group of `held`. `across[k]` is the width of a part of
+// `add_across`, or 0.
+pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: bool[], boxes: i32[], sizes: i32[], track: i32, unbroken: bool, groups: i32[], across: i32[] }
 
 // A text with no part.
 pub function text(): Text {
-  return Text { text: "", ends: [], faces: [], tracks: [], whole: [], boxes: [], sizes: [], track: 0, unbroken: false };
+  return Text { text: "", ends: [], faces: [], tracks: [], whole: [], boxes: [], sizes: [], track: 0, unbroken: false, groups: [], across: [] };
 }
 
 // `true` when a new part with the face `face` continues the last part of
 // `t`.
 function continues(t: Text, face: i32): bool {
   let last = t.ends.len() - 1;
-  return last >= 0 && t.faces[last] == face && t.boxes[last] < 0 && t.tracks[last] == t.track && t.whole[last] == t.unbroken;
+  return last >= 0 && t.faces[last] == face && t.boxes[last] < 0 && t.tracks[last] == t.track && t.whole[last] == t.unbroken && t.across[last] == 0;
 }
 
 // `t` with `part` after it, in the face `face` of the list of faces. Bytes
@@ -217,7 +258,7 @@ pub function (own t: Text) add(part: string, face: i32): Text {
   if continues(t, face) {
     return Text { ...t, text: all, ends: t.ends.with(t.ends.len() - 1, all.len()) };
   }
-  return Text { ...t, text: all, ends: t.ends.append(all.len()), faces: t.faces.append(face), tracks: t.tracks.append(t.track), whole: t.whole.append(t.unbroken), boxes: t.boxes.append(-1) };
+  return Text { ...t, text: all, ends: t.ends.append(all.len()), faces: t.faces.append(face), tracks: t.tracks.append(t.track), whole: t.whole.append(t.unbroken), boxes: t.boxes.append(-1), across: t.across.append(0) };
 }
 
 // `t` in which each character of the parts that come next has `by` units
@@ -230,6 +271,30 @@ pub function (own t: Text) spaced(by: i32): Text {
 // line can end before the first of these parts and after the last of them.
 pub function (own t: Text) joined(on: bool): Text {
   return Text { ...t, unbroken: on };
+}
+
+// `t` with `part` after it on a horizontal line of its own, which goes
+// across a vertical line. The part is `width` units long in the vertical
+// line, and no line ends in it. With a face for horizontal lines, the
+// result is that of `add`.
+pub function (own t: Text) add_across(part: string, face: i32, width: i32): Text {
+  if part.len() == 0 {
+    return t;
+  }
+  let all = t.text + utf8.from_bytes_lossy(part.as_bytes());
+  return Text { ...t, text: all, ends: t.ends.append(all.len()), faces: t.faces.append(face), tracks: t.tracks.append(0), whole: t.whole.append(true), boxes: t.boxes.append(-1), across: t.across.append(size_of(width).max(1)) };
+}
+
+// `t` in which the text from the byte `from` of `t.text` to its end is a
+// group: no line ends in it, and it is `width` units wide or more. The
+// text of the group is after each other group.
+pub function (own t: Text) held(from: i32, width: i32): Text {
+  let n = t.groups.len();
+  let start = if n > 0 { from.max(t.groups[n - 2]) } else { from.max(0) };
+  if start >= t.text.len() {
+    return t;
+  }
+  return Text { ...t, groups: t.groups.append(start).append(t.text.len()).append(size_of(width)) };
 }
 
 // A number from 0 to `LIMIT`.
@@ -252,6 +317,7 @@ pub function (own t: Text) add_box(face: i32, width: i32, ascent: i32, descent: 
     tracks: t.tracks.append(0),
     whole: t.whole.append(t.unbroken),
     boxes: t.boxes.append(box),
+    across: t.across.append(0),
     sizes: t.sizes.append(size_of(width)).append(size_of(ascent)).append(size_of(descent)),
   };
 }
@@ -357,14 +423,14 @@ pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): 
 // `active` is 256, which is more than a line of usual text needs and which
 // limits the time for a paragraph that is made to cost much.
 //
-// `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
-// `bidi.AUTO` for the direction of its first strong letter.
-pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
+// `direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or
+// `bidi.Auto` for the direction of its first strong letter.
+pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: bidi.Direction }
 
 // Justified lines with no hyphenation, the costs of Plain TeX, and the
 // direction of the first strong letter.
 pub function options(): Options {
-  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.AUTO };
+  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.Auto };
 }
 ```
 
@@ -429,7 +495,7 @@ function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para
 
 // The code point after the paragraph of `std/bidi` that starts at the code
 // point `a`. A paragraph ends after a character of the class B.
-function paragraph_end(cls: i32[], a: i32): i32 {
+function paragraph_end(cls: bidi.Class[], a: i32): i32 {
   for b in a..cls.len() {
     if cls[b] == bidi.B {
       return b + 1;
@@ -449,9 +515,9 @@ function flat(lv: i32[]): bool {
 }
 
 // The levels of `text` in a paragraph of the direction `direction`.
-function levels_of(text: string, direction: i32): Levels {
+function levels_of(text: string, direction: bidi.Direction): Levels {
   let none = Levels { of: [], starts: [], paras: [] };
-  if direction != bidi.RTL && !may_turn(text.as_bytes()) {
+  if direction != bidi.Rtl && !may_turn(text.as_bytes()) {
     return none;
   }
   let r = bidi.resolve(text, direction);
@@ -505,7 +571,9 @@ Each part is shaped alone. A ligature or a kern is thus not possible between the
 // the first character of a glyph. `pen` has the place of each glyph on a
 // line with no end, and then the width of the full text. `level` has the
 // level of each glyph, and it is empty for a text whose levels are all 0.
-struct Shaped { face: i32[], glyph: i32[], at: i32[], dx: i32[], dy: i32[], pen: i64[], level: u8[] }
+// `side` tells which glyphs of vertical lines are on their side, and it is
+// empty for horizontal lines.
+struct Shaped { face: i32[], glyph: i32[], at: i32[], dx: i32[], dy: i32[], pen: i64[], level: u8[], side: bool[] }
 
 function clamped(v: i64): i32 {
   if v > LIMIT {
@@ -596,6 +664,10 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   };
   let turned = level >= 0 && (level & 1) == 1;
   let r = if turned != shape.rtl(f.shaper.script) { f.shaper.shape(mirrored(part)) } else { f.shaper.shape(part) };
+  // On a vertical line, x goes down and y goes to the right.
+  let along = if r.pos.down { r.pos.dy } else { r.pos.dx };
+  let across = if r.pos.down { r.pos.dx } else { r.pos.dy };
+  let way = if r.pos.down { -1 } else { 1 };
   let starts = starts_of(text.as_bytes(), from, to);
   let faces = s.face;
   let glyphs = s.glyph;
@@ -604,6 +676,7 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   let dys = s.dy;
   let pens = s.pen;
   let levels = s.level;
+  let sides = s.side;
   s = no_glyphs();
   let pen = pens[pens.len() - 1];
   let last = from;
@@ -619,8 +692,8 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     faces = faces.append(face);
     glyphs = glyphs.append(r.glyphs[j]);
     ats = ats.append(last);
-    dxs = dxs.append(scaled_by(value(r.pos.dx, j), size, em, inverse));
-    dys = dys.append(scaled_by(value(r.pos.dy, j), size, em, inverse));
+    dxs = dxs.append(scaled_by(way * value(along, j), size, em, inverse));
+    dys = dys.append(scaled_by(value(across, j), size, em, inverse));
     let advance = scaled_by(value(r.pos.advances, j), size, em, inverse);
     pen += tracked(advance, track);
     pens = pens.append(pen);
@@ -628,7 +701,7 @@ function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
       levels = levels.append(level as u8);
     }
   }
-  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels };
+  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels, side: sides };
 }
 
 // The advance `advance` with the space `track` after it. A mark has no
@@ -639,14 +712,63 @@ function tracked(advance: i32, track: i32): i64 {
 }
 
 function no_glyphs(): Shaped {
-  return Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [], level: [] };
+  return Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [], level: [], side: [] };
+}
+
+// The end of the characters of `text` from `from` that all stay upright on
+// a vertical line, or that are all on their side as `side` tells. A mark
+// and a joiner stay with the character before them.
+function side_end(text: string, from: i32, to: i32, f: Face, side: bool): i32 {
+  let i = from;
+  while i < to {
+    let (cp, size) = utf8.decode_at(text, i).unwrap_or((0xFFFD, 1));
+    let c = cp as char;
+    let joins = i > from && (c.is_mark() || c == '\u{200C}' || c == '\u{200D}');
+    if !joins && f.down[0].stays_upright(c) == side {
+      return i;
+    }
+    i += size;
+  }
+  return to;
+}
+
+// `s` in which each glyph that has no value in `side` gets `side`.
+function sided(own s: Shaped, side: bool): Shaped {
+  let sides = s.side;
+  for k in sides.len()..s.glyph.len() {
+    sides = sides.append(side);
+  }
+  return Shaped { ...s, side: sides };
+}
+
+// `shaped_part`, in which a face for vertical lines shapes the characters
+// that stay upright apart from those that are on their side.
+function shaped_sides(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, level: i32, track: i32): Work {
+  if !is_vertical(f) {
+    return shaped_part(w, text, from, to, f, face, level, track);
+  }
+  let upright = Face { ...f, shaper: f.down[0] };
+  let a = from;
+  while a < to {
+    // One of the two ends is `a`.
+    let b = side_end(text, a, to, f, false);
+    if b > a {
+      w = Work { ...w, shaped: sided(shaped_anew(w.shaped, text, a, b, upright, face, level, track), false) };
+    } else {
+      b = side_end(text, a, to, f, true);
+      w = shaped_part(w, text, a, b, f, face, level, track);
+      w = Work { ...w, shaped: sided(w.shaped, true) };
+    }
+    a = b;
+  }
+  return w;
 }
 
 // `w` with the glyphs of the part of `text` from `from` to `to`. Each
 // sequence of bytes with one level is shaped alone.
 function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[], track: i32): Work {
   if of.len() == 0 {
-    return shaped_part(w, text, from, to, f, face, -1, track);
+    return shaped_sides(w, text, from, to, f, face, -1, track);
   }
   let a = from;
   while a < to {
@@ -654,7 +776,7 @@ function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, f
     while b < to && of[b] == of[a] {
       b += 1;
     }
-    w = shaped_part(w, text, a, b, f, face, of[a] as i32, track);
+    w = shaped_sides(w, text, a, b, f, face, of[a] as i32, track);
     a = b;
   }
   return w;
@@ -662,10 +784,31 @@ function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, f
 
 // `s` with the box `box` at the byte `at`, which is `width` units wide.
 // The glyph of a box is a negative number: -1 for the box 0.
-function shaped_box(own s: Shaped, at: i32, face: i32, box: i32, width: i32, of: u8[]): Shaped {
+function shaped_box(own s: Shaped, at: i32, face: i32, box: i32, width: i32, of: u8[], down: bool): Shaped {
   let pen = s.pen[s.pen.len() - 1] + width as i64;
   let levels = if of.len() == 0 { s.level } else { s.level.append(of[at]) };
-  return Shaped { face: s.face.append(face), glyph: s.glyph.append(-1 - box), at: s.at.append(at), dx: s.dx.append(0), dy: s.dy.append(0), pen: s.pen.append(pen), level: levels };
+  let sides = if down { s.side.append(false) } else { s.side };
+  return Shaped { face: s.face.append(face), glyph: s.glyph.append(-1 - box), at: s.at.append(at), dx: s.dx.append(0), dy: s.dy.append(0), pen: s.pen.append(pen), level: levels, side: sides };
+}
+
+// `w` with the bytes `from` to `to` of `text` on a horizontal line that is
+// `width` units long in the vertical line. The middle of the face is the
+// middle of that length, and the text is on the center line.
+function shaped_across(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[], width: i32): Work {
+  let first = w.shaped.glyph.len();
+  let level = if of.len() == 0 { -1 } else { of[from] as i32 };
+  let s = shaped_anew(w.shaped, text, from, to, f, face, level, 0);
+  let start = s.pen[first];
+  let half = (s.pen[s.pen.len() - 1] - start) / 2;
+  let base = width as i64 / 2 + middle_of(f) as i64;
+  let Shaped { pen, dx, dy, .. } = s;
+  for j in first..s.glyph.len() {
+    let right = s.pen[j] - start - half + s.dx[j] as i64;
+    dx = dx.with(j, clamped(base - s.dy[j] as i64));
+    dy = dy.with(j, clamped(right));
+    pen = pen.with(j + 1, if j + 1 == s.glyph.len() { start + width as i64 } else { start });
+  }
+  return Work { ...w, shaped: sided(Shaped { ...s, pen: pen, dx: dx, dy: dy }, false) };
 }
 
 // The glyphs of each part of `t`, whose bytes have the levels `of`. A part
@@ -678,7 +821,9 @@ function shaped(t: Text, faces: Face[], of: u8[], own words: Words, ids: i32[]):
     let face = t.faces[k];
     let known = face >= 0 && face < faces.len();
     if known && t.boxes[k] >= 0 {
-      w = Work { ...w, shaped: shaped_box(w.shaped, from, face, t.boxes[k], t.sizes[3 * t.boxes[k]], of) };
+      w = Work { ...w, shaped: shaped_box(w.shaped, from, face, t.boxes[k], t.sizes[3 * t.boxes[k]], of, is_vertical(faces[face])) };
+    } else if known && t.across[k] > 0 && is_vertical(faces[face]) {
+      w = shaped_across(w, t.text, from, t.ends[k], faces[face], face, of, t.across[k]);
     } else if known {
       w = shaped_levels(w, t.text, from, t.ends[k], faces[face], face, of, t.tracks[k]);
     }
@@ -695,6 +840,84 @@ function glyph_at(s: Shaped, from: i32, offset: i32): i32 {
     }
   }
   return s.at.len();
+}
+```
+
+### The groups
+
+A group that is not as wide as its `held` asks gets the free space around its characters. Between two characters of Chinese or Japanese text, a part of the space goes in. One half of such a part goes at each end of the group. Thus two kana over a long word are far apart, as in a Japanese book. The letters of Latin stay together, and their space is at the two ends.
+
+```fern
+<<the glyphs of a text>>=
+// Can space go between the glyphs `j` and `j + 1` of `s`, which are of the
+// text `b`? It can between two characters of Chinese or Japanese text.
+function is_open(s: Shaped, b: [u8], j: i32): bool {
+  let (i, k) = (s.at[j], s.at[j + 1]);
+  return i != k && s.pen[j + 2] > s.pen[j + 1] && char_at(b, i) >> 3 >= 0x2e80 && char_at(b, k) >> 3 >= 0x2e80;
+}
+
+// The space in each place of the glyphs `first` to `last - 1` of `s` that
+// share `free` units.
+function share(s: Shaped, b: [u8], first: i32, last: i32, free: i64): i64 {
+  let count = 1i64;
+  for j in first..last - 1 {
+    if is_open(s, b, j) {
+      count += 1;
+    }
+  }
+  return free / count;
+}
+
+// The places of the glyphs with the space of the groups. `pen` has the
+// new places of the first glyphs, and `more` is the space before the next
+// glyph.
+struct Room { pen: i64[], dx: i32[], more: i64 }
+
+// `r` with the places of the glyphs of `s` before the glyph `to`, and the
+// place of the glyph `to`.
+function (own r: Room) up_to(s: Shaped, to: i32): Room {
+  let pen = r.pen;
+  for j in pen.len()..to + 1 {
+    pen = pen.append(s.pen[j] + r.more);
+  }
+  return Room { ...r, pen: pen };
+}
+
+// `r` with the glyphs `first` to `last - 1` of `s`, which share `free`
+// units.
+function (own r: Room) widened(s: Shaped, b: [u8], first: i32, last: i32, free: i64): Room {
+  let by = share(s, b, first, last, free);
+  // The glyphs of a line from right to left start at the right.
+  let back = s.level.len() > 0 && s.level[first] % 2u8 == 1u8;
+  let Room { pen, dx, more } = r;
+  let end = more + free;
+  for j in first..last {
+    let mine = if j + 1 == last { end - more } else if is_open(s, b, j) { by } else { 0i64 };
+    dx = dx.with(j, clamped(dx[j] as i64 + (if back { mine - by / 2 } else { by / 2 })));
+    more += mine;
+    pen = pen.append(s.pen[j + 1] + more);
+  }
+  return Room { pen: pen, dx: dx, more: more };
+}
+
+// `s` in which each group of `t` is as wide as it asks.
+function with_groups(own s: Shaped, t: Text): Shaped {
+  if t.groups.len() == 0 {
+    return s;
+  }
+  let b = t.text.as_bytes();
+  let r = Room { pen: [], dx: s.dx, more: 0 };
+  let last = 0;
+  for q in 0..t.groups.len() / 3 {
+    let first = glyph_at(s, last, t.groups[3 * q]);
+    last = glyph_at(s, first, t.groups[3 * q + 1]);
+    let free = t.groups[3 * q + 2] as i64 - (s.pen[last] - s.pen[first]);
+    if free > 0 && last > first {
+      r = r.up_to(s, first).widened(s, b, first, last, free);
+    }
+  }
+  let Room { pen, dx, more: _ } = r.up_to(s, s.pen.len() - 1);
+  return Shaped { ...s, pen: pen, dx: dx };
 }
 ```
 
@@ -896,7 +1119,7 @@ function with_words(own w: Words, text: string, from: i32, to: i32, f: Face, id:
 
 // `s` with the glyphs of the words that `with_words` found.
 function with_known(own s: Shaped, w: Words, face: i32, level: i32, track: i32): Shaped {
-  let Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels } = s;
+  let Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels, side: sides } = s;
   let pen = pens[pens.len() - 1];
   let k = 0;
   for e in w.found {
@@ -918,7 +1141,7 @@ function with_known(own s: Shaped, w: Words, face: i32, level: i32, track: i32):
       j += 5;
     }
   }
-  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels };
+  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels, side: sides };
 }
 ```
 
@@ -1023,19 +1246,25 @@ function in_whole(t: Text, k: i32, at: i32): bool {
 
 // The places of `all` where a line of `t` can end. A place in a part in
 // which no line ends is not one of them, and neither is a place between two
-// such parts. A place where a line must end stays.
+// such parts. A place in a group is not one of them also. A place where a
+// line must end stays.
 function permitted(t: Text, all: i32[]): i32[] {
-  if !has_whole(t) {
+  if !has_whole(t) && t.groups.len() == 0 {
     return all;
   }
   let out: i32[] = [];
   let k = 0;
+  let q = 0;
   for place in all {
     let at = place >> 2;
     while k < t.ends.len() && t.ends[k] <= at {
       k += 1;
     }
-    if (place & 3) == MANDATORY || !in_whole(t, k, at) {
+    while q < t.groups.len() && t.groups[q + 1] <= at {
+      q += 3;
+    }
+    let held = q < t.groups.len() && t.groups[q] < at;
+    if (place & 3) == MANDATORY || !held && !in_whole(t, k, at) {
       out = out.append(place);
     }
   }
@@ -1343,9 +1572,31 @@ pub struct Prepared {
   ascents: i32[],
   descents: i32[],
   level: u8[],
+  side: bool[],
+  middles: i32[],
   starts: i32[],
   paras: i32[],
   box_at: i32[],
+}
+
+// The first glyph of `p` whose character is at `offset` or after it.
+function (p: Prepared) glyph_from(offset: i32): i32 {
+  let low = 0;
+  let high = p.at.len();
+  while low < high {
+    let mid = low + (high - low) / 2;
+    if p.at[mid] < offset {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+// The width of the bytes `from` to `to` of the text on one line.
+pub function (p: Prepared) width_of(from: i32, to: i32): i32 {
+  return clamped(p.pen[p.glyph_from(to.max(from))] - p.pen[p.glyph_from(from)]);
 }
 
 // The index of each glyph of `glyph` that is a box.
@@ -1375,16 +1626,20 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
 // with no entry in `ids` does not use `known`.
 pub function prepare_with(t: Text, faces: Face[], o: Options, own known: Words, ids: i32[]): (Prepared, Words) {
   let levels = levels_of(t.text, o.direction);
-  let Work { shaped: s, words: after, ids: _ } = shaped(t, faces, levels.of, known, ids);
+  let Work { shaped: plain, words: after, ids: _ } = shaped(t, faces, levels.of, known, ids);
+  let s = with_groups(plain, t);
   let c = setup_of(faces, o);
   let p = parts_of(t, s, c, o.patterns);
   let count = p.kind.len();
   let items = paragraph.Items { kind: p.kind, width: p.width, stretch: p.stretch, shrink: p.shrink };
   let ascents: i32[] = [];
   let descents: i32[] = [];
+  let middles: i32[] = [];
   for f in faces {
-    ascents = ascents.append(scaled(f.shaper.font.ascender, f));
-    descents = descents.append(scaled(-f.shaper.font.descender, f));
+    let (ascent, descent) = heights_of(f);
+    ascents = ascents.append(ascent);
+    descents = descents.append(descent);
+    middles = middles.append(middle_of(f));
   }
   let box_at = boxes_of(t, s.glyph);
   let made = Prepared {
@@ -1408,6 +1663,8 @@ pub function prepare_with(t: Text, faces: Face[], o: Options, own known: Words, 
     ascents: ascents,
     descents: descents,
     level: s.level,
+    side: s.side,
+    middles: middles,
     starts: levels.starts,
     paras: levels.paras,
     box_at: box_at,
@@ -1447,13 +1704,21 @@ function rounded(v: f64): i64 {
 }
 
 // The face of the byte `offset` of the text.
-function face_at(t: Text, offset: i32): i32 {
-  for k in 0..t.ends.len() {
-    if offset < t.ends[k] {
-      return t.faces[k];
+pub function (t: Text) face_of(offset: i32): i32 {
+  if t.ends.len() == 0 {
+    return 0;
+  }
+  let low = 0;
+  let high = t.ends.len() - 1;
+  while low < high {
+    let mid = low + (high - low) / 2;
+    if offset < t.ends[mid] {
+      high = mid;
+    } else {
+      low = mid + 1;
     }
   }
-  return if t.faces.len() > 0 { t.faces[t.faces.len() - 1] } else { 0 };
+  return t.faces[low];
 }
 
 // The larger of `have` and the value of the face `face` in `of`.
@@ -1478,7 +1743,7 @@ function height(p: Prepared, of: i32[], first: i32, last: i32): i32 {
       found = true;
     }
   }
-  return if found { out } else { larger(0, of, face_at(p.text, p.from[first])) };
+  return if found { out } else { larger(0, of, p.text.face_of(p.from[first])) };
 }
 
 // The first box of `p` whose glyph is `g` or a later glyph.
@@ -1607,7 +1872,16 @@ The place of a piece is the sum of the widths of the pieces at its left, plus th
 //
 // A box has a negative number in `glyphs`: -1 for the box 0, -2 for the
 // box 1. Its `xs[k]` is the left edge of the box.
-pub struct Glyphs { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], offsets: i32[] }
+//
+// On a vertical line, `xs[k]` goes down from the start of the line and
+// `ys[k]` goes to the right from its center line. `sides[k]` tells whether
+// the glyph turns by 90 degrees clockwise. For a horizontal line, `sides`
+// is empty.
+pub struct Glyphs { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], offsets: i32[], sides: bool[] }
+
+function no_line(): Glyphs {
+  return Glyphs { faces: [], glyphs: [], xs: [], ys: [], offsets: [], sides: [] };
+}
 
 function with_glyph(own g: Glyphs, face: i32, glyph: i32, x: i64, y: i32, offset: i32): Glyphs {
   let faces = g.faces;
@@ -1615,8 +1889,14 @@ function with_glyph(own g: Glyphs, face: i32, glyph: i32, x: i64, y: i32, offset
   let xs = g.xs;
   let ys = g.ys;
   let offsets = g.offsets;
-  g = Glyphs { faces: [], glyphs: [], xs: [], ys: [], offsets: [] };
-  return Glyphs { faces: faces.append(face), glyphs: glyphs.append(glyph), xs: xs.append(clamped(x)), ys: ys.append(y), offsets: offsets.append(offset) };
+  let sides = g.sides;
+  g = no_line();
+  return Glyphs { faces: faces.append(face), glyphs: glyphs.append(glyph), xs: xs.append(clamped(x)), ys: ys.append(y), offsets: offsets.append(offset), sides: sides };
+}
+
+// `g` whose last glyph is on its side, or not, as `side` tells.
+function with_side(own g: Glyphs, side: bool): Glyphs {
+  return Glyphs { ...g, sides: g.sides.append(side) };
 }
 
 // The pieces of a line in the order of the text. The piece `k` has the
@@ -1697,12 +1977,16 @@ function pieces_of(p: Prepared, l: Line): Pieces {
 
 // The order of the pieces with the levels `levels` from left to right.
 function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
-  let plain: i32[] = [];
-  for k in 0..levels.len() {
-    plain = plain.append(if p.level.len() == 0 { k } else { bidi.L });
-  }
   if p.level.len() == 0 {
-    return plain;
+    let order: i32[] = [];
+    for k in 0..levels.len() {
+      order = order.append(k);
+    }
+    return order;
+  }
+  let plain: bidi.Class[] = [];
+  for k in 0..levels.len() {
+    plain = plain.append(bidi.L);
   }
   return bidi.visual_order_of(plain, levels, if l.rtl { 1 } else { 0 });
 }
@@ -1713,14 +1997,19 @@ function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: bo
   for k in 0..b - a {
     let j = if turned { b - 1 - k } else { a + k };
     let before = if turned { p.pen[b] - p.pen[j + 1] } else { p.pen[j] - p.pen[a] };
-    g = with_glyph(g, p.face[j], p.glyph[j], x + before + p.dx[j] as i64, p.dy[j], p.at[j]);
+    if p.side.len() == 0 {
+      g = with_glyph(g, p.face[j], p.glyph[j], x + before + p.dx[j] as i64, p.dy[j], p.at[j]);
+    } else {
+      let down = if p.side[j] { p.middles[p.face[j]] } else { 0 };
+      g = with_side(with_glyph(g, p.face[j], p.glyph[j], x + before + p.dx[j] as i64, p.dy[j] - down, p.at[j]), p.side[j]);
+    }
   }
   return g;
 }
 
 // The glyphs of the line `l` of the paragraph.
 pub function (p: Prepared) glyphs(l: Line): Glyphs {
-  let g = Glyphs { faces: [], glyphs: [], xs: [], ys: [], offsets: [] };
+  let g = no_line();
   if l.first < 0 || l.last > p.count {
     return g;
   }
@@ -1731,7 +2020,10 @@ pub function (p: Prepared) glyphs(l: Line): Glyphs {
     let x = pen + rounded(l.ratio * (changes as f64));
     if q.first[k] < 0 {
       let face = p.mark[l.last] - 1;
-      g = with_glyph(g, face, p.marks[face], x, 0, l.to);
+      g = with_glyph(g, face, p.marks[face], x, -p.middles[face], l.to);
+      if p.side.len() > 0 {
+        g = with_side(g, true);
+      }
     } else {
       g = with_run(g, p, q.first[k], q.last[k], x, (q.level[k] & 1) == 1);
     }
