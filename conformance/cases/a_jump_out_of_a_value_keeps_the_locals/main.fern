@@ -1,0 +1,145 @@
+import "std/i32";
+
+// A value can hold a `break` or a `continue`, which leaves the statement
+// before its write. A local that the run reads after the jump keeps its value.
+struct C { a: i32[], n: i32 }
+
+struct D { c: C, k: i32 }
+
+function put(own xs: i32[], v: i32): i32[] {
+  xs.with(0, v)
+}
+
+function grown(xs: i32[], v: i32): i32[] {
+  xs.append(v)
+}
+
+function (own c: C) add(v: i32): C {
+  C { ...c, a: c.a.append(v) }
+}
+
+// The jump is in the value that the target moves into.
+function broken(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  for k in 0..5 {
+    xs = put(xs, if k == 2 { break; } else { k + 10 });
+  }
+  xs[0]
+}
+
+function continued(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  for k in 0..5 {
+    xs = put(xs, match k { 4 => { continue; }, _ => k + 10 });
+  }
+  xs[0]
+}
+
+function labelled(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  outer: for j in 0..3 {
+    for k in 0..5 {
+      xs = put(xs, if k == 2 { continue outer; } else { k + 10 * j });
+    }
+  }
+  xs[0]
+}
+
+function returned(z: i32): i32 {
+  let xs: i32[] = [1, 2, 3];
+  for k in 0..5 {
+    return put(xs, if k == z { break; } else { 5 })[0];
+  }
+  xs[0]
+}
+
+function receiver(): i32 {
+  let c = C { a: [1], n: 1 };
+  for i in 0..5 {
+    c = c.add(if i == 3 { break; } else { i });
+  }
+  c.a.len()
+}
+
+// The value reads a field.
+function field(own c: C): i32 {
+  for i in 0..3 {
+    let b = grown(c.a, if i == 1 { break; } else { i });
+    c = C { ...c, a: b };
+  }
+  c.a.len()
+}
+
+function field_of_the_target(): i32 {
+  let c = C { a: [1, 2, 3], n: 6 };
+  loop {
+    c = C { ...c, a: grown(c.a, if c.a.len() > 4 { break; } else { 7 }) };
+  }
+  c.a.len()
+}
+
+function nested_field(): i32 {
+  let d = D { c: C { a: [1], n: 1 }, k: 2 };
+  for i in 0..5 {
+    let b = grown(d.c.a, if i == 2 { break; } else { i });
+    d = D { ...d, c: C { a: b, n: i } };
+  }
+  d.c.a.len()
+}
+
+// The jump is in a later statement: in the value that the local gets next, or
+// in the value of another local.
+function next_value(): i32 {
+  let xs: i32[] = [1];
+  for i in 0..5 {
+    let ys = grown(xs, i);
+    xs = if i % 2 == 1 { continue; } else { ys };
+  }
+  xs.len()
+}
+
+function next_value_of_an_alias(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  for i in 0..5 {
+    let ys = xs;
+    ys = ys.with(0, i + 10);
+    xs = if i == 2 { break; } else { ys };
+  }
+  xs[0]
+}
+
+function between(): i32 {
+  let xs: i32[] = [1];
+  for i in 0..5 {
+    let ys = grown(xs, i);
+    let z = if i == 2 { break; } else { 1 };
+    xs = ys.append(z);
+  }
+  xs.len()
+}
+
+function between_a_field(): i32 {
+  let c = C { a: [1], n: 0 };
+  for i in 0..5 {
+    let ys = grown(c.a, i);
+    let z = if i == 2 { break; } else { 1 };
+    c = C { a: ys, n: z };
+  }
+  c.a.len()
+}
+
+function main(): i32 {
+  print(broken().to_string());
+  print(continued().to_string());
+  print(labelled().to_string());
+  print(returned(0).to_string() + " " + returned(1).to_string());
+  print(receiver().to_string());
+  print(field(C { a: [1, 2], n: 0 }).to_string());
+  print(field_of_the_target().to_string());
+  print(nested_field().to_string());
+  print(next_value().to_string());
+  print(next_value_of_an_alias().to_string());
+  print(between().to_string());
+  print(between_a_field().to_string());
+  0
+}

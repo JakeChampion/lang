@@ -29,6 +29,7 @@ func TestArrayWithThroughAnOwnedStructIsLinear(t *testing.T) {
 		{"a literal with a base", `function (own c: C) put(k: i32, v: i32): C {
 			return C { ...c, a: c.a.with(k, v) };
 		}`, "c = c.put(j, j);"},
+		{"a literal with the target as base", "", "c = C { ...c, a: c.a.with(j, j) };"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, n := range []int{1000, 4000} {

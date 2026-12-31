@@ -346,7 +346,7 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
   if is_bytes_form(name) {
     elem_ty = "(string, u8[])";
   }
-  let all = ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] });
+  let all = ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [], typed: false });
   if elems.len() > 0 {
     return (all, a, true);
   }

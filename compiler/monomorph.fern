@@ -225,7 +225,7 @@ function folded_method_at(rt: string, field: string, funcs: monofns.MFns): i32 {
     return concrete;
   }
   if typeinfer.array_method_element(rt).len() > 0 {
-    return typeinfer.bg_find(funcs, parser.generic_array_method_name(rt, field));
+    return typeinfer.bg_find(funcs, typeinfer.generic_array_method_name(rt, field));
   }
   if rt.starts_with("Map[") {
     return typeinfer.bg_find(funcs, "__mapm_" + field);
@@ -506,7 +506,7 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: typeinfer.
     }
   }
   if typeref.type_ends_arr(rty) {
-    let elem = slice_unchecked(rty, 0, rty.len() - 2).to_owned();
+    let elem = typeref.elem_spelling(rty);
     if fa.field == "append" {
       return [elem];
     }
@@ -544,10 +544,10 @@ function me_method_ret_type(rty: string, name: string, funcs: monofns.MFns): str
       return "Option[" + kv[1] + "]";
     }
     if name == "keys" {
-      return kv[0] + "[]";
+      return typeref.array_of_spelling(kv[0]);
     }
     if name == "values" {
-      return kv[1] + "[]";
+      return typeref.array_of_spelling(kv[1]);
     }
   }
   let Some(at) = me_method_decl(funcs, rty, name) else {
@@ -1510,7 +1510,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
       out = out.append(ast.FuncDecl {
         bound_modules: bound_modules_for(fd, tps), is_unsafe: fd.is_unsafe,
         stdlib: fd.stdlib, no_inline: fd.no_inline, always_inline: fd.always_inline,
-        name: parser.generic_array_method_name(fd.receiver_type, fd.name),
+        name: typeinfer.generic_array_method_name(fd.receiver_type, fd.name),
         receiver_name: "", receiver_type: "", receiver_own: false,
         type_params: tps,
         params: nparams,
@@ -2863,7 +2863,7 @@ function ms_expr_to(e: ast.Expr, dest: string, env: typeinfer.MEnv, gstructs: as
   }
   if let ast.ExprArray(a) = e {
     if typeref.type_ends_arr(dest) {
-      let el = slice_unchecked(dest, 0, dest.len() - 2).to_owned();
+      let el = typeref.elem_spelling(dest);
       let els: ast.Expr[] = [];
       let cur = ins;
       for x in a.elements {
@@ -2954,7 +2954,7 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstr
     if fa.field == "append" || fa.field == "with" {
       let rt = typeinfer.mono_infer(fa.obj, env, funcs);
       if typeref.type_ends_arr(rt) {
-        let el = slice_unchecked(rt, 0, rt.len() - 2).to_owned();
+        let el = typeref.elem_spelling(rt);
         if !typeinfer.mono_ty_mentions_var(el) {
           let em = typeinfer.mg_ty(el, gstructs, cur);
           cur = em.mins;
@@ -3295,7 +3295,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -3682,16 +3682,41 @@ function (own l: Lineage) reach(ins: typeinfer.Insts, at: i32): Lineage {
 // smaller type argument inside its own. The methods of such a type ask for a
 // larger instance each time, so to clone each method does not end.
 function (l: Lineage) grows(ins: typeinfer.Insts, at: i32): bool {
+  l.levels(ins, at, 1) == 1
+}
+
+// Whether the instance `at` is over a type limit. A `dyn` value can call each
+// method of an impl, so an impl gives its methods to each instance below the
+// limit, and to none above it.
+function (l: Lineage) over_limit(ins: typeinfer.Insts, at: i32): bool {
+  l.levels(ins, at, MAX_INSTANCE_DEPTH) == MAX_INSTANCE_DEPTH || name_parts(ins.itypes[at]) > typeinfo.MAX_TYPE_NODES
+}
+
+// The ancestors, up to `most`, of the instance `at` that it grows from.
+function (l: Lineage) levels(ins: typeinfer.Insts, at: i32, most: i32): i32 {
   let name = ins.inames[at];
   let key = ins.itypes[at];
   let up = l.parents[at];
-  while up >= 0 {
+  let n = 0;
+  while up >= 0 && n < most {
     if ins.inames[up] == name && key_inside(ins.itypes[up], key) {
-      return true;
+      n += 1;
     }
     up = l.parents[up];
   }
-  false
+  n
+}
+
+function name_parts(name: string): i32 {
+  name.split(util.NAME_SEP).len()
+}
+
+// Whether the generic type of the instance `name` is in the name as many times
+// as it is in an instance at a type limit.
+pub function nests_to_limit(name: string): bool {
+  let base = util.mangled_base(name);
+  let nested = name.split(util.NAME_SEP).filter((part: string): bool => part == base);
+  nested.len() >= MAX_INSTANCE_DEPTH || name_parts(name) > typeinfo.MAX_TYPE_NODES
 }
 
 function key_inside(small: string, large: string): bool {
@@ -4030,6 +4055,9 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
         cf = cf.append(ast.StructFieldDecl { ...gd.fields[cfi], type_name: ft2.ty, sig: gfr.sig });
       }
       nstructs = nstructs.append(ast.StructDecl { name: mang, fields: cf, type_params: [], const_params: [], derives: gd.derives, line: gd.line, col: gd.col, enum_owner: gd.enum_owner, must_consume: gd.must_consume, secret: gd.secret, value_type: gd.value_type, variant_field_names: gd.variant_field_names, is_pub: true, is_package: false, opaque: gd.opaque, module: gd.module });
+      if lineage.over_limit(ins, wi) {
+        continue;
+      }
       let cms = ms_clone_methods(nfuncs, mod, base, key, gstructs, sfns, impls, ins);
       ins = cms.ins;
       nfuncs = cms.fns;
@@ -4561,7 +4589,7 @@ function me_expr(e: ast.Expr, expected: string, env: typeinfer.MEnv, enums: ast.
     ast.ExprArray(a) => {
       let elexp = "";
       if typeref.type_ends_arr(expected) {
-        elexp = slice_unchecked(expected, 0, expected.len() - 2).to_owned();
+        elexp = typeref.elem_spelling(expected);
       } else {
         elexp = me_array_elem_type(a, env, enums, structs, funcs, ins);
       }
@@ -4941,7 +4969,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
       let itty = me_scrutinee_type(fr.iter, env, enums, structs, funcs, ins);
       let elty = "";
       if typeref.type_ends_arr(itty) {
-        elty = slice_unchecked(itty, 0, itty.len() - 2).to_owned();
+        elty = typeref.elem_spelling(itty);
       }
       let benv = env.ebind(fr.var_name, elty);
       let fb = me_stmts(fr.body, benv, ret_ty, enums, structs, funcs, it.rins);
@@ -5452,17 +5480,20 @@ function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
           cl_structs = cl_structs.append(ast.StructDecl { name: util.mangled(vn0, key), fields: nf, type_params: [], const_params: [], derives: vs.derives, line: vs.line, col: vs.col, enum_owner: mname, must_consume: vs.must_consume, secret: vs.secret, value_type: vs.value_type, variant_field_names: vs.variant_field_names, is_pub: true, is_package: false, opaque: vs.opaque, module: vs.module });
         }
       }
+      let over = lineage.over_limit(ins, wi);
       cl_enums = cl_enums.append(ast.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + typeref.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if mm.receiver_type.len() > 0 && typeinfer.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && impl_covers(mm, base, cts, mod, eimpls)
+        if !over && mm.receiver_type.len() > 0 && typeinfer.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && impl_covers(mm, base, cts, mod, eimpls)
           && nested_receiver_fits(mm.receiver_type, ed.name, ed.type_params, ed.const_params, cts, efns) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;
           nfuncs = nfuncs.append(cm.ffn);
         }
       }
-      nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mname));
+      if !over {
+        nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mname));
+      }
       if !util.has_str(instantiated, base) {
         instantiated = instantiated.append(base);
       }

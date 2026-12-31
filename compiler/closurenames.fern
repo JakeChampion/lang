@@ -1,0 +1,40 @@
+import "./util";
+import "std/string";
+
+pub const LAMBDA_PREFIX: string = "__lam_";
+
+const IIFE_MARK: string = "$iife";
+
+const MKCLO_PREFIX: string = "__mkclo$";
+
+pub function lambda_name(index: i32): string {
+  LAMBDA_PREFIX + util.i32_to_string(index)
+}
+
+pub function is_lambda_name(name: string): bool {
+  name.len() > LAMBDA_PREFIX.len() && name.starts_with(LAMBDA_PREFIX)
+}
+
+pub function iife_name(owner: string, index: i32): string {
+  owner + IIFE_MARK + util.i32_to_string(index)
+}
+
+pub function is_iife_name(name: string): bool {
+  util.contains(name, IIFE_MARK)
+}
+
+// The callee of the marker call that makes a closure of the function `target`.
+pub function mkclo_name(target: string): string {
+  MKCLO_PREFIX + target
+}
+
+pub function is_mkclo_name(name: string): bool {
+  name.len() > MKCLO_PREFIX.len() && name.starts_with(MKCLO_PREFIX)
+}
+
+pub function mkclo_body(name: string): string {
+  if !is_mkclo_name(name) {
+    return "";
+  }
+  slice_unchecked(name, MKCLO_PREFIX.len(), name.len()).to_owned()
+}

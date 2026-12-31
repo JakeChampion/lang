@@ -1,0 +1,24 @@
+trait Named {
+  function (self: Self) named(): string;
+}
+
+trait Size: Named {
+  function (self: Self) size(): i32;
+}
+
+impl[T: Named] Named for T[] {
+  function (self: T[]) named(): string {
+    self[0].named()
+  }
+}
+
+impl[T] Size for T[] {
+  function (self: T[]) size(): i32 {
+    self.len()
+  }
+}
+
+function main(): i32 {
+  print([1, 2].size().to_string());
+  0
+}

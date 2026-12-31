@@ -4,6 +4,7 @@ import "./ir";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./closurenames";
 import "./typeinfer";
 import "./dyntraits";
 import "./typeref";
@@ -16,6 +17,7 @@ import "./ircore";
 import "./norc";
 import "./typeinfo";
 import "./dynbox";
+import "./monomorph";
 import "./semdyn";
 import "./semtypes";
 import "./semrecords";
@@ -130,6 +132,7 @@ struct State {
   unions: Cell[UnionMemo],
   dyn_met: Cell[string[]],
   dyn_found: Cell[DynMemo],
+  boxes: Boxes,
 }
 
 // Value `id` is the bits at `shift` of `word`, a shared word of a variant.
@@ -3408,8 +3411,37 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
 function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let receiver = s.values[recv];
   let traits = dyntraits.dyn_trait_set(typeinfo.spelling(receiver));
-  let arms = dyn_arms(s.funcs, s.impls, fa.field, traits);
-  if arms.len() == 0 && !any_implementer(s.impls, traits) {
+  let names = dyn_arms(s.funcs, s.impls, fa.field, traits);
+  let arms: ssasem.Contract[] = [];
+  for name in names {
+    let at = ssasem.find_contract(s.contracts, name);
+    if at < 0 {
+      return refused(s, "dyn method implementation has no semantic contract: " + name);
+    }
+    arms = arms.append(s.contracts.list[at]);
+  }
+  let boxed = false;
+  for m in s.boxes.methods {
+    if !dynbox.serves(m, traits, fa.field) {
+      continue;
+    }
+    boxed = true;
+    let at = ssasem.find_contract(s.contracts, m.decl.name);
+    if at < 0 {
+      return refused(s, "dyn method implementation has no semantic contract: " + m.decl.name);
+    }
+    let contract = s.contracts.list[at];
+    for rec in s.boxes.known {
+      let b = ssasem.bind_type(ssasem.unbound(), contract.params[0], rec);
+      if b.ok {
+        let name = ssasem.type_key(rec) + "." + m.decl.name;
+        s = request(s, contract.name, name, b);
+        names = names.append(name);
+        arms = arms.append(ssasem.instantiate_named(contract, b, name));
+      }
+    }
+  }
+  if arms.len() == 0 && (boxed || !any_implementer(s.impls, traits)) {
     let ty = checked(ast.ExprCall(c), s);
     if statement {
       ty = typeinfo.t_void();
@@ -3421,16 +3453,12 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   }
   let shape = ssasem.Contract { name: "", params: [], modes: [], result: typeinfo.t_void() };
   for arm in arms {
-    let at = ssasem.find_contract(s.contracts, arm);
-    if at < 0 {
-      return refused(s, "dyn method implementation has no semantic contract: " + arm);
-    }
-    let why = dyn_arm_error(s.contracts.list[at], shape);
+    let why = dyn_arm_error(arm, shape);
     if why != "" {
-      return refused(s, why + ": " + arm);
+      return refused(s, why + ": " + arm.name);
     }
     if shape.name == "" {
-      shape = s.contracts.list[at];
+      shape = arm;
     }
   }
   if c.args.len() + 1 != shape.params.len() {
@@ -3440,7 +3468,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
     return refused(s, "unsupported void call");
   }
   for arm in arms {
-    if counts_an_operand(s.contracts.list[ssasem.find_contract(s.contracts, arm)]) {
+    if counts_an_operand(arm) {
       return consuming_dyn_call(c, recv, arms, shape, s);
     }
   }
@@ -3450,7 +3478,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
     params = params.append(shape.params[i]);
     modes = modes.append(shape.modes[i]);
   }
-  let contract = ssasem.Contract { name: ssasem.dyn_call_name(fa.field, traits, arms), params: params, modes: modes, result: shape.result };
+  let contract = ssasem.Contract { name: ssasem.dyn_call_name(fa.field, traits, names), params: params, modes: modes, result: shape.result };
   let ids: i32[] = [recv];
   for i in 0..c.args.len() {
     let v = lend(expr(c.args[i], s, params[i + 1]), params[i + 1], modes[i + 1], true);
@@ -3484,7 +3512,7 @@ function counts_an_operand(c: ssasem.Contract): bool {
 
 // A dyn call to a method that takes an operand tests the concrete type and
 // calls its arm directly, so each operand moves as in a static call.
-function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: ssasem.Contract, s: State): Value {
+function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: ssasem.Contract[], shape: ssasem.Contract, s: State): Value {
   let args: i32[] = [];
   for i in 0..c.args.len() {
     let v = expr(c.args[i], s, shape.params[i + 1]);
@@ -3501,11 +3529,10 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
   s = State { ...s, next_block: join + 1 };
   let froms: i32[] = [];
   let results: i32[] = [];
-  for arm in arms {
-    let contract = s.contracts.list[ssasem.find_contract(s.contracts, arm)];
+  for contract in arms {
     let name = dyn_shape(s, contract.params[0]);
     if name == "" {
-      return refused(s, "dyn method implementation consumes an operand of a type with no shape: " + arm);
+      return refused(s, "dyn method implementation consumes an operand of a type with no shape: " + contract.name);
     }
     let pred = s.cur.id;
     let hit = s.next_block;
@@ -3536,10 +3563,8 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
 // The name that dyn_is and dyn_as test for a concrete type, or "" when its
 // box carries no shape.
 function dyn_shape(s: State, t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(r) = t {
-    if r.args.len() == 0 {
-      return r.name;
-    }
+  if let typeinfo.TypeStruct(_) = t {
+    return ssasem.type_key(t);
   }
   let u = typeinfo.union_name(t);
   if u != "" && union_layout(s, u) == semrecords.OwnVariants {
@@ -4267,7 +4292,7 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   if name == "map_new" && c.args.len() == 1 {
     return map_construction(e, c, s, expected);
   }
-  let body = parser.mkclo_body(name);
+  let body = closurenames.mkclo_body(name);
   if body.len() > 0 {
     return closure(body, c, s);
   }
@@ -4678,6 +4703,16 @@ function complete_variant(v: Value, expected: typeinfo.Type, index: i32): Value 
   variant_built(s, ids, field_types(dest.fields), dest.name, expected, union_layout(s, typeinfo.union_name(expected)))
 }
 
+// The refusal of a value that goes into a `dyn` type and has a type over a type
+// limit. The program has the E107 of `body_diags`.
+const OVER_LIMIT: string = "a dyn value has a type over a type limit";
+
+// Whether `name` is an instance over a type limit, which has no impl.
+function over_limit_instance(s: State, name: string, expected: typeinfo.Type): bool {
+  let traits = dyntraits.dyn_trait_set(typeinfo.spelling(expected));
+  traits.len() > 0 && !trait_set_implementers(traits, s.impls).has(name) && monomorph.nests_to_limit(name)
+}
+
 function widen(v: Value, expected: typeinfo.Type): Value {
   let s = v.s;
   if !s.ok {
@@ -4705,14 +4740,21 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   if semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => lent_variants(s, t)) {
     return rebuilt(v, expected, []);
   }
-  if typeinfo.is_dyn(expected) {
-    let box = dynbox.record_name(typeinfo.spelling(s.values[v.id]));
-    if s.scope.has_struct(box) {
-      let made = define(s, ssa.RecordNewSem, [v.id], 0, "", typeinfo.TypeStruct(typeinfo.TypeStruct { name: box, args: [] }));
-      return define(made.s, ssa.DynUpSem, [made.id], 0, "", expected);
+  if typeinfo.is_dyn(expected) && dynbox.takes_record(typeinfo.spelling(s.values[v.id])) {
+    if monomorph.over_type_limit([typeinfo.spelling(s.values[v.id])]) {
+      return refused(s, OVER_LIMIT);
     }
+    let rec = dynbox.record_type(s.values[v.id]);
+    if !has_box(s.boxes.known, rec) && !has_box(s.boxes.met.get(), rec) {
+      s.boxes.met.set(s.boxes.met.get().append(rec));
+    }
+    let made = define(s, ssa.RecordNewSem, [v.id], 0, "", rec);
+    return define(made.s, ssa.DynUpSem, [made.id], 0, "", expected);
   }
   if typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "") {
+    if over_limit_instance(s, struct_name(s.values[v.id]) + typeinfo.union_name(s.values[v.id]), expected) {
+      return refused(s, OVER_LIMIT);
+    }
     return define(s, ssa.DynUpSem, [v.id], 0, "", expected);
   }
   if typeinfo.is_dyn(expected) && ssasem.boxes_into_dyn(s.values[v.id]) {
@@ -6427,7 +6469,7 @@ function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Bindi
 function closure_slot_type(init: ast.Expr, contracts: ssasem.Contract[]): typeinfo.Type {
   if let ast.ExprCall(c) = init {
     if let ast.ExprIdent(id) = c.callee {
-      let body = parser.mkclo_body(id.name);
+      let body = closurenames.mkclo_body(id.name);
       if body.len() == 0 {
         return typeinfo.unchecked();
       }
@@ -6477,7 +6519,7 @@ function slot_init(body: ast.Stmt[], name: string): ast.Expr {
 function calls_synthesised(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      return synthesised_name(id.name) && parser.mkclo_body(id.name).len() == 0;
+      return synthesised_name(id.name) && closurenames.mkclo_body(id.name).len() == 0;
     }
   }
   false
@@ -6507,7 +6549,7 @@ function synthesised(fd: ast.FuncDecl): bool {
 }
 
 function synthesised_name(name: string): bool {
-  parser.is_lambda_name(name) || parser.is_iife_name(name)
+  closurenames.is_lambda_name(name) || closurenames.is_iife_name(name)
 }
 
 function result_type(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -6637,9 +6679,24 @@ function refuse(why: string): Produced {
 // body found in a `dyn` type. unions and dyn_found keep the answers of
 // searches that each body can ask. derived_eq holds the key of each `eq` that
 // a derive wrote.
-struct Layout { debug_lines: bool, packs: bool, finalized: string[], derived_eq: util.NameIndex, range_proofs: bool, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
+struct Layout { debug_lines: bool, packs: bool, finalized: string[], derived_eq: util.NameIndex, range_proofs: bool, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo], boxes: Boxes }
 
-function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[], funcs: ast.FuncDecl[]): Layout {
+// The instances of the generic `dyn` record. known has those that the build has
+// at its start, and met gets each other one that a body makes. A dyn call has
+// an arm for each known instance, so the module is produced again when met has
+// one.
+struct Boxes { methods: dynbox.Method[], known: typeinfo.Type[], met: Cell[typeinfo.Type[]] }
+
+function has_box(boxes: typeinfo.Type[], rec: typeinfo.Type): bool {
+  for b in boxes {
+    if semtypes.equal(b, rec) {
+      return true;
+    }
+  }
+  false
+}
+
+function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[], boxed: typeinfo.Type[], funcs: ast.FuncDecl[]): Layout {
   let finalized: string[] = [];
   let plain = dyn_held;
   for row in finalizers {
@@ -6653,8 +6710,9 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
     }
   }
   let none: string[] = [];
+  let no_types: typeinfo.Type[] = [];
   let unions = cell_new(no_unions());
-  Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) }
+  Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }), boxes: Boxes { methods: dynbox.methods(funcs), known: boxed, met: cell_new(no_types) } }
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -6740,7 +6798,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
+    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
 }
 
@@ -8126,7 +8184,15 @@ function dyn_type(t: typeinfo.Type, s: State): ssasem.DynType {
 
 function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for n in dyn_impl_names(t, s.impls).names {
+  let implementers = dyn_impl_names(t, s.impls);
+  for rec in s.boxes.known {
+    if let typeinfo.TypeStruct(r) = rec {
+      if implementers.has(typeref.receiver_base(typeinfo.spelling(r.args[0]))) {
+        out = out.append(rec);
+      }
+    }
+  }
+  for n in implementers.names {
     if n == "string" {
       out = out.append(typeinfo.t_string());
     } else if checker.union_type_params(s.scope, n).len() > 0 || checker.struct_type_params(s.scope, n).len() > 0 {
@@ -8827,7 +8893,7 @@ function call_exprs(e: ast.Expr, own acc: ast.ExprCall[]): ast.ExprCall[] {
 // a call of a closure, and the positions that the callee stores.
 function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
   if let ast.ExprIdent(id) = call.callee {
-    if parser.is_mkclo_name(id.name) || c.values.has(id.name) {
+    if closurenames.is_mkclo_name(id.name) || c.values.has(id.name) {
       return every_param();
     }
     return known.stored(id.name);
@@ -10779,24 +10845,24 @@ function stores_view(all: Produced[]): bool {
   false
 }
 
-pub function check_views(mod: ast.Module): util.Diag[] {
+pub function check_bodies(mod: ast.Module): util.Diag[] {
   let built = produce_module(mod, false, plain_build());
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
     built = produce_module(mod, false, BuildOpts { ...plain_build(), debug_lines: true });
   }
-  view_escape_diags(mod, built)
+  body_diags(mod, built)
 }
 
 function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
   let impls = impls_of(dyntraits.impls_with_derives(mod));
-  produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls))
+  produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls), [])
 }
 
 // `dyn_held` has the enums that a `dyn` value can hold. A body can find one
 // more in a `dyn` type that only a body names, and then the module is
-// produced again.
-function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[]): Built {
+// produced again. The same applies to `boxed`: see `Boxes`.
+function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[], boxed: typeinfo.Type[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
   let builtins = module_builtins();
@@ -10804,7 +10870,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
   let shadows = shadowed_builtins(mod, builtins);
-  let layout = layout_of(opts, finalizers, dyn_held, mod.funcs);
+  let layout = layout_of(opts, finalizers, dyn_held, boxed, mod.funcs);
   let views: string[] = [];
   if scopes.len() > 0 {
     views = view_types(scopes[0], impls, envs);
@@ -10863,8 +10929,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
       lending = true;
     }
   }
-  if layout.dyn_met.get().len() > 0 {
-    return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()));
+  if layout.dyn_met.get().len() > 0 || layout.boxes.met.get().len() > 0 {
+    return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()), util.append_all(boxed, layout.boxes.met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
   finalizers = cell_writing_finalizers(closed, names, finalizers);
@@ -10953,7 +11019,7 @@ function laid_records(records: semrecords.Records, laid: semrecords.Record[]): s
   semrecords.Records { ...records, list: list }
 }
 
-pub function view_escape_diags(mod: ast.Module, built: Built): util.Diag[] {
+pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
   let kinds: i32[] = [];
   let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
@@ -11019,6 +11085,35 @@ pub function view_escape_diags(mod: ast.Module, built: Built): util.Diag[] {
       code: "E063",
       message: "a `[T]` slice is stored in a variable that outlives the block of its storage: store an owned array (`T[]`), or declare the storage in the block of the variable",
       line: at.line, col: util.digits_to_i32(at.col),
+      fix: None,
+    });
+  }
+  let over: i32[] = [];
+  for i in 0..built.decls.len() {
+    if built.decls[i].why == OVER_LIMIT {
+      over = over.append(i);
+    }
+  }
+  for p in built.instances {
+    let at = decl_index.find(p.key);
+    if p.why == OVER_LIMIT && at >= 0 {
+      over = over.append(at);
+    }
+  }
+  let placed = util.name_index([]);
+  for i in over {
+    let fd = mod.funcs[i];
+    let key = fd.line.to_string() + ":" + fd.col.to_string();
+    if placed.has(key) {
+      continue;
+    }
+    placed = placed.added(key);
+    out = out.append(util.Diag {
+      length: 0,
+      related: [],
+      code: "E107",
+      message: "method \"" + fd.name + "\" gives a `dyn` type a value of a type over a type limit: a call in its body gives it a larger type each time",
+      line: fd.line, col: fd.col,
       fix: None,
     });
   }

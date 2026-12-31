@@ -1,60 +1,88 @@
 import "./ast";
 import "./astbuild";
-import "./instkey";
 import "./typeref";
+import "./typeinfo";
+import "./util";
 
 // A value in a `dyn` type has a shape tag. A tuple, an array, a map, a cell and
-// `()` have none, and neither has an Option or a Result. Such a value goes into a
-// record of one field, which has the methods of each impl of the type.
+// `()` have none, and neither has an Option or a Result. Such a value goes into
+// a record of one field. The record is generic, and the lowering makes one
+// instance for each type that goes into it.
+const RECORD: string = "__dyn_box";
+
 const FIELD: string = "value";
 
-// The record for a value of the type `spelling`.
-pub function record_name(spelling: string): string {
-  "__dyn_box_" + instkey.sanitize_key(typeref.erase_view_spelling(spelling))
-}
+// The start of the name of each function that `with_methods` makes.
+const METHOD: string = "__dyn_box_method_";
 
 // Reports that a value of the type `spelling` goes into a record.
 pub function takes_record(spelling: string): bool {
-  typeref.type_ends_arr(spelling) || typeref.tuple_namespace(spelling) != "" || ["Option", "Result", "Map", "Cell"].contains(typeref.receiver_base(spelling))
+  typeref.type_ends_arr(spelling) || typeref.tuple_namespace(spelling) != ""
+    || ["Option", "Result", "Map", "Cell"].contains(typeref.receiver_base(spelling))
 }
 
-// The method of the record that calls `fd` on its field.
-function forwarder(fd: ast.FuncDecl): ast.FuncDecl {
-  let args: ast.Expr[] = [];
-  for p in fd.params {
-    args = args.append(astbuild.e_ident(p.name));
-  }
-  let value = astbuild.e_field_access(astbuild.e_ident(fd.receiver_name), FIELD);
-  let call = astbuild.e_call(astbuild.e_field_access(value, fd.name), args);
-  let body = if fd.ret_type == "()" { astbuild.s_expr(call) } else { astbuild.s_return(call) };
-  ast.FuncDecl { ...fd, receiver_type: record_name(fd.receiver_type), body: [body] }
+pub function record_type(field: typeinfo.Type): typeinfo.Type {
+  typeinfo.TypeStruct(typeinfo.TypeStruct { name: RECORD, args: [field] })
 }
 
-// The module with the record, the methods and the impls for each type that
-// goes into a record and has an impl without type parameters.
-pub function with_records(mod: ast.Module): ast.Module {
+// The module with the record, and one function for each method in `declared`
+// that a trait gives to a type without a tag. The function has the record as
+// its first parameter and calls the method on the field. An impl can be
+// generic, thus the lowering makes the instances of the function, and each
+// instance has the name of a method of the record.
+pub function with_methods(mod: ast.Module, declared: ast.FuncDecl[]): ast.Module {
   let funcs = mod.funcs;
-  let structs = mod.structs;
-  let made: string[] = [];
-  for fd in mod.funcs {
-    if fd.receiver_name.len() == 0 || fd.dyn_traits.len() == 0 || fd.all_type_params.len() > 0 || !takes_record(fd.receiver_type) {
-      continue;
-    }
-    funcs = funcs.append(forwarder(fd));
-    let name = record_name(fd.receiver_type);
-    if !made.contains(name) {
-      made = made.append(name);
-      structs = structs.append(ast.StructDecl { name: name, fields: [astbuild.bare_field(FIELD, fd.receiver_type)], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
+  for fd in declared {
+    if fd.receiver_name.len() > 0 && fd.dyn_traits.len() > 0 && takes_record(fd.receiver_type) {
+      funcs = funcs.append(forwarder(fd, METHOD + funcs.len().to_string() + "$" + typeref.derive_simple_name(fd.name)));
     }
   }
-  if made.len() == 0 {
+  if funcs.len() == mod.funcs.len() {
     return mod;
   }
-  let impls = mod.impls;
-  for imp in mod.impls {
-    if imp.all_type_params.len() == 0 && takes_record(imp.impl_type) {
-      impls = impls.append(ast.ImplInfo { ...imp, impl_type: record_name(imp.impl_type) });
+  ast.Module { ...mod, funcs: funcs, structs: mod.structs.append(record_decl()) }
+}
+
+function record_decl(): ast.StructDecl {
+  ast.StructDecl { name: RECORD, fields: [astbuild.bare_field(FIELD, "0_T")], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" }
+}
+
+function forwarder(fd: ast.FuncDecl, name: string): ast.FuncDecl {
+  let record = RECORD + "[" + fd.receiver_type + "]";
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: RECORD, type_name: record, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
+  let args: ast.Expr[] = [];
+  for p in fd.params {
+    params = params.append(p);
+    args = args.append(astbuild.e_ident(p.name));
+  }
+  let value = astbuild.s_var(fd.receiver_name, fd.receiver_type, astbuild.e_field_access(astbuild.e_ident(RECORD), FIELD));
+  let call = astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(fd.receiver_name), fd.name), args);
+  let last = if fd.ret_type == "()" { astbuild.s_expr(call) } else { astbuild.s_return(call) };
+  ast.FuncDecl { ...fd, name: name, receiver_name: "", receiver_type: "", impl_trait: "", params: params, type_params: [], all_type_params: [], body: [value, last] }
+}
+
+// A function that `with_methods` made, and the name of its method.
+pub struct Method { name: string, decl: ast.FuncDecl }
+
+pub function methods(funcs: ast.FuncDecl[]): Method[] {
+  let out: Method[] = [];
+  for fd in funcs {
+    if fd.name.starts_with(METHOD) {
+      let numbered = slice_unchecked(fd.name, METHOD.len(), fd.name.len());
+      if let Some(at) = numbered.index_of("$") {
+        out = out.append(Method { name: slice_unchecked(numbered, at + 1, numbered.len()).to_owned(), decl: fd });
+      }
     }
   }
-  ast.Module { ...mod, funcs: funcs, structs: structs, impls: impls }
+  out
+}
+
+// Reports that `m` is the method `name` of one of `traits`.
+pub function serves(m: Method, traits: string[], name: string): bool {
+  m.name == name && util.any_str(traits, (t: string): bool => m.decl.dyn_traits.contains(typeref.derive_simple_name(util.base_type_name(t))))
+}
+
+// Reports that the method `callee` is one of an instance of the record.
+pub function is_method(callee: string): bool {
+  callee.starts_with(RECORD + "$")
 }

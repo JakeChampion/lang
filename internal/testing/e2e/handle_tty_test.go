@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
@@ -129,9 +129,9 @@ func TestInterpHandleTty(t *testing.T) {
 }
 
 func TestWASMHandleTtyIsNotRefusedAtCheckTime(t *testing.T) {
-	prog, err := parser.Parse(handleTtySource)
+	prog, _, err := modload.LoadSource(handleTtySource)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)

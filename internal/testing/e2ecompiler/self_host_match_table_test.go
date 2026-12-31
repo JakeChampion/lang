@@ -1,10 +1,13 @@
 package e2ecompiler
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -219,6 +222,139 @@ func TestSelfHostUnionMatchBranchesOnATable(t *testing.T) {
 			t.Fatalf("%s: exit %d, want %d\n%s", target, code, want, stderr)
 		}
 		allocs, frees, live := parseLeakcheck(t, "union-match-table", stderr)
+		if allocs != frees || live != 0 {
+			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
+		}
+	}
+}
+
+// sparseMatchProg has an enum of 300 variants with no field and an enum of 120
+// variants, most of them with a field. Each match tests a few of them.
+func sparseMatchProg() (string, int) {
+	var b strings.Builder
+	enum := func(name, prefix string, n int, field func(int) string) {
+		fmt.Fprintf(&b, "enum %s {\n", name)
+		for i := range n {
+			fmt.Fprintf(&b, "  %s%d%s,\n", prefix, i, field(i))
+		}
+		b.WriteString("}\n\n")
+	}
+	none := func(int) string { return "" }
+	held := func(text string) func(int) string {
+		return func(i int) string {
+			if i%3 == 0 {
+				return ""
+			}
+			return strings.ReplaceAll(text, "#", strconv.Itoa(i*7))
+		}
+	}
+	enum("Kind", "K", 300, none)
+	enum("Box", "B", 120, held("(i32)"))
+	pick := func(name, enum, prefix string, tags []int, field func(int) string, value func(int) string) {
+		fmt.Fprintf(&b, "@noinline function %s(v: %s): i32 {\n  match v {\n", name, enum)
+		for _, i := range tags {
+			fmt.Fprintf(&b, "    %s%d%s => %s,\n", prefix, i, field(i), value(i))
+		}
+		b.WriteString("    _ => work(1),\n  }\n}\n\n")
+	}
+	b.WriteString("@noinline function work(n: i32): i32 { n * 3 % 101 }\n\n")
+	apart := []int{0, 100, 104, 119, 250, 299}
+	near := []int{3, 130, 131, 132, 133, 135, 140, 200}
+	boxed := []int{0, 5, 6, 7, 8, 9, 14, 60, 61, 100, 119}
+	work := func(i int) string { return fmt.Sprintf("work(%d)", i) }
+	pick("apart", "Kind", "K", apart, none, work)
+	pick("near", "Kind", "K", near, none, work)
+	pick("boxed", "Box", "B", boxed, held("(n)"), func(i int) string {
+		if i%3 == 0 {
+			return work(i)
+		}
+		return fmt.Sprintf("work(n + %d)", i)
+	})
+	from := func(name, enum, prefix string, n int, field func(int) string) {
+		fmt.Fprintf(&b, "@noinline function %s(i: i32): %s {\n  match i {\n", name, enum)
+		for i := range n - 1 {
+			fmt.Fprintf(&b, "    %d => %s%d%s,\n", i, prefix, i, field(i))
+		}
+		fmt.Fprintf(&b, "    _ => %s%d%s,\n  }\n}\n\n", prefix, n-1, field(n-1))
+	}
+	from("kind", "Kind", "K", 300, none)
+	from("box", "Box", "B", 120, held("(#)"))
+	b.WriteString(`function main(): i32 {
+  let t = 0;
+  for i in 0..300 {
+    let k = kind(i);
+    t = (t * 31 + apart(k) + near(k)) % 1000003;
+  }
+  for i in 0..120 {
+    t = (t * 31 + boxed(box(i))) % 1000003;
+  }
+  t % 101
+}
+`)
+	cost := func(n int) int { return n * 3 % 101 }
+	of := func(tags []int, i, held int) int {
+		if slices.Contains(tags, i) {
+			return cost(i + held)
+		}
+		return cost(1)
+	}
+	t := 0
+	for i := range 300 {
+		t = (t*31 + of(apart, i, 0) + of(near, i, 0)) % 1000003
+	}
+	for i := range 120 {
+		field := 0
+		if i%3 != 0 {
+			field = i * 7
+		}
+		t = (t*31 + of(boxed, i, field)) % 1000003
+	}
+	return b.String(), t % 101
+}
+
+// The code of a match grows with its arms, not with the variants of the enum
+// (#22156). apart has no two tags near each other, so it has no table. near
+// has one for its tags from 130 to 140, and boxed has one for 0 to 14.
+func TestSelfHostSparseMatchHasNoEntryForEachVariant(t *testing.T) {
+	prog, want := sparseMatchProg()
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "sparse.fern")
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tables := map[string]string{"x86-64-linux": "jmp *%rdx", "arm64-linux": "br x16"}
+	for target, jump := range tables {
+		out := filepath.Join(dir, target+".s")
+		cmd := exec.Command(h.cli, "-target", target, "-emit", "asm", "-o", out, src, h.stdlib)
+		if combined, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: emitting: %v\n%s", target, err, combined)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, table := range map[string]bool{"apart": false, "near": true, "boxed": true} {
+			_, b, found := strings.Cut(string(asm), "\n__fn_"+name+":\n")
+			if !found {
+				t.Fatalf("%s: no function %s in the listing", target, name)
+			}
+			b, _, _ = strings.Cut(b, ".cfi_endproc")
+			if strings.Contains(b, jump) != table {
+				t.Errorf("%s: a table in %s: %v, want %v:\n%s", target, name, !table, table, b)
+			}
+			if lines := strings.Count(b, "\n"); lines > 160 {
+				t.Errorf("%s: %s has %d lines for at most 11 arms", target, name, lines)
+			}
+		}
+	}
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		stderr, code := cli.exitOf(t, prog, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1")
+		if code != want {
+			t.Fatalf("%s: exit %d, want %d\n%s", target, code, want, stderr)
+		}
+		allocs, frees, live := parseLeakcheck(t, "sparse-match", stderr)
 		if allocs != frees || live != 0 {
 			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
 		}

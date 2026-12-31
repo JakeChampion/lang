@@ -1,3 +1,4 @@
+import "./dynbox";
 import "./ast";
 import "./sourcepos";
 import "./ir";
@@ -980,9 +981,9 @@ function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scrat
       r = emit(r, ir.op_end());
       continue;
     }
-    if let typeinfo.TypeStruct(rs) = c {
+    if let typeinfo.TypeStruct(_) = c {
       r = emit(r, ir.op_load_local(slot));
-      r = emit(r, ir.op_variant_is(rs.name));
+      r = emit(r, ir.op_variant_is(record_name(c)));
       r = emit(r, ir.op_if(0));
       r = helper(r, slot, drop_helper_name(c));
       r = emit(r, ir.op_end());
@@ -7875,7 +7876,9 @@ function dyn_site(own r: irtables.LowerState, ins: ssa.SInst, structs: irtables.
     tags = dyn_tags(all, structs, false);
     shapes = dyn_table_shapes(tags, structs);
   }
-  if tags.len() <= DYN_CHAIN {
+  // The chain finds its arms in the declared functions, which do not include an
+  // instance.
+  if tags.len() <= DYN_CHAIN && !util.any_str(all, dynbox.is_method) {
     r = emit(r, ir.op_dyn_dispatch(all, ins.args[0], ins.args.len()));
     return emit(r, ir.op_store_local(ins.result));
   }
@@ -9800,14 +9803,25 @@ function ends_in_exit(f: ssasem.Func, b: ssa.SBlock): bool {
   last.kind_tag == ssa.CallSem && last.str == "exit" && util.index_of_str(f.shadows, "exit") < 0
 }
 
+// The edge that a chain takes for the variant `name`: from block `from` to
+// block `to`. `at` is the place of the variant in the order of the tags.
+struct ChainEntry { at: i32, name: string, from: i32, to: i32 }
+
 // A chain of tests of the variant of one box: the block `head` tests it, and
-// each next block on the false side only tests it again. The head branches on
-// a table of the members of the box in the order of their tags. Entry k takes
-// the edge from block `from[k]` to block `to[k]`: the edge of the first test
-// that holds for member k, or else the false edge of the last test. `after`
-// holds the blocks of the chain after the head. With `immediate`, the value
-// of the box is the index of its variant, and `shapes` is empty.
-struct Chain { head: i32, box: i32, immediate: bool, shapes: string[], first: i32, from: i32[], to: i32[], after: i32[] }
+// each next block on the false side only tests it again. `entries` holds the
+// tested variants in the order of their tags, each with the edge of its first
+// test. `other` is the false edge of the last test, which each other variant
+// takes. `after` holds the blocks of the chain after the head. With
+// `immediate`, the value of the box is the index of its variant, and `shapes`
+// is empty. Else `shapes` holds each member, and `first` is the index of the
+// first one.
+struct Chain { head: i32, box: i32, immediate: bool, shapes: string[], first: i32, entries: ChainEntry[], other: ChainEntry, after: i32[] }
+
+// The largest step between the tags of two entries of one table.
+const TABLE_STEP: i32 = 8;
+
+// A group with this number of entries or fewer has a test for each one.
+const GROUP_TESTS: i32 = 4;
 
 // The chains of a function. `of` holds the index of the chain of each head
 // block, or -1. `skip` marks each block after a head, which no code reaches.
@@ -9869,7 +9883,7 @@ function quiet_edge(carry: ssaunits.Carry, pred: i32, id: i32): bool {
 
 // The chain from the head `b`, or a chain with no entries.
 function chain_from(f: ssasem.Func, loud: bool[], carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
-  let none = Chain { head: b.id, box: -1, immediate: false, shapes: [], first: -1, from: [], to: [], after: [] };
+  let none = Chain { head: b.id, box: -1, immediate: false, shapes: [], first: -1, entries: [], other: ChainEntry { at: -1, name: "", from: -1, to: -1 }, after: [] };
   let test = block_test(b);
   if test.box < 0 {
     return none;
@@ -9920,18 +9934,20 @@ function chain_from(f: ssasem.Func, loud: bool[], carry: ssaunits.Carry, at: i32
       tested = tested.append(member_shape(f, t, name));
     }
   }
-  let c = Chain { ...none, box: test.box, immediate: immediate, first: first, after: froms.slice(1, froms.len()) };
-  if !immediate {
-    c = Chain { ...c, shapes: keys };
+  let found = util.name_index(tested);
+  let entries: ChainEntry[] = [];
+  for at in 0..keys.len() {
+    let k = found.find(keys[at]);
+    if k >= 0 {
+      entries = entries.append(ChainEntry { at: at, name: names[k], from: froms[k], to: tos[k] });
+    }
   }
-  let entries = util.name_index(tested);
-  for key in keys {
-    let k = entries.find(key);
-    let from = if k >= 0 { froms[k] } else { cur.id };
-    let to = if k >= 0 { tos[k] } else { cur.term.f };
-    c = Chain { ...c, from: c.from.append(from), to: c.to.append(to) };
+  if entries.len() == 0 {
+    return none;
   }
-  Chain { ...c, from: c.from.append(cur.id), to: c.to.append(cur.term.f) }
+  let shapes = if immediate { none.shapes } else { keys };
+  let other = ChainEntry { at: -1, name: "", from: cur.id, to: cur.term.f };
+  Chain { ...none, box: test.box, immediate: immediate, shapes: shapes, first: first, entries: entries, other: other, after: froms.slice(1, froms.len()) }
 }
 
 // The chains of `f`. A function that suspends keeps its tests: the state
@@ -9959,8 +9975,8 @@ function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: 
   out
 }
 
-// The table of the chain `c`: one stub for each distinct edge of its entries,
-// each stub a block that the table leaves to take its edge.
+// The branch of the chain `c`: one stub for each distinct edge of its entries,
+// each stub a block that the branch leaves to take its edge.
 function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i32, c: Chain): Emit {
   let froms: i32[] = [];
   let tos: i32[] = [];
@@ -9968,33 +9984,98 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
   // The last stub of each block, and the stub before each stub of its block.
   let last = util.minus_ones(e.chains.of.len());
   let before: i32[] = [];
-  for k in 0..c.from.len() {
-    let at = last[c.from[k]];
-    while at >= 0 && tos[at] != c.to[k] {
+  for edge in c.entries.append(c.other) {
+    let at = last[edge.from];
+    while at >= 0 && tos[at] != edge.to {
       at = before[at];
     }
     if at < 0 {
       at = froms.len();
-      before = before.append(last[c.from[k]]);
-      last = last.with(c.from[k], at);
-      froms = froms.append(c.from[k]);
-      tos = tos.append(c.to[k]);
+      before = before.append(last[edge.from]);
+      last = last.with(edge.from, at);
+      froms = froms.append(edge.from);
+      tos = tos.append(edge.to);
     }
     stub = stub.append(at);
   }
   for _ in 0..froms.len() {
     e = push(e, ir.op_block(0), label_if());
   }
-  e = Emit { ...e, r: emit(e.r, ir.op_load_local(c.box)) };
-  if !c.immediate {
-    e = Emit { ...e, r: emit(e.r, ir.op_variant_index(c.shapes, c.first)) };
-  }
-  e = Emit { ...e, r: emit(e.r, ir.op_br_table(stub.slice(0, stub.len() - 1), stub[stub.len() - 1])) };
+  let groups = entry_groups(c.entries);
+  e = Emit { ...e, r: chain_search(e.r, f, c, stub, groups, 0, groups.len() - 1, 0) };
   for s in 0..froms.len() {
     e = pop(e);
     e = jump_from(e, f, p, froms[s], position, tos[s], s == froms.len() - 1);
   }
   e
+}
+
+// The first entry of each group of near entries, and the number of entries.
+function entry_groups(entries: ChainEntry[]): i32[] {
+  let out: i32[] = [0];
+  for k in 1..entries.len() {
+    if entries[k].at - entries[k - 1].at > TABLE_STEP {
+      out = out.append(k);
+    }
+  }
+  out.append(entries.len())
+}
+
+// The branch to the stub of the box, by a binary search of the groups from
+// `lo` up to `hi`. `d` counts the blocks opened in the block of the first stub.
+function chain_search(own r: irtables.LowerState, f: ssasem.Func, c: Chain, stub: i32[], groups: i32[], lo: i32, hi: i32, d: i32): irtables.LowerState {
+  if hi - lo == 1 {
+    return chain_group(r, f, c, stub, groups[lo], groups[hi], d);
+  }
+  let mid = (lo + hi) / 2;
+  let at = c.entries[groups[mid]].at;
+  r = emit(r, ir.op_load_local(c.box));
+  if c.immediate {
+    r = emit(r, ir.op_const_i32(at));
+    r = emit(r, ir.op_bin(ir.LtSKind, 0, false));
+  } else {
+    r = emit(r, ir.op_variant_below(c.shapes[at], c.first + at));
+  }
+  r = emit(r, ir.op_if(0));
+  r = chain_search(r, f, c, stub, groups, lo, mid, d + 1);
+  r = emit(r, ir.op_end());
+  chain_search(r, f, c, stub, groups, mid, hi, d)
+}
+
+// The branch for the entries from `lo` up to `hi`: a test of each one, or a
+// table from the first to the last.
+function chain_group(own r: irtables.LowerState, f: ssasem.Func, c: Chain, stub: i32[], lo: i32, hi: i32, d: i32): irtables.LowerState {
+  let other = stub[c.entries.len()] + d;
+  if hi - lo <= GROUP_TESTS {
+    let t = f.values[c.box];
+    for k in lo..hi {
+      r = emit(r, ir.op_load_local(c.box));
+      if c.immediate {
+        r = emit(r, ir.op_const_i32(c.entries[k].at));
+        r = emit(r, ir.op_bin(ir.EqKind, 0, false));
+      } else {
+        r = variant_test(r, f, t, c.entries[k].name);
+      }
+      r = emit(r, ir.op_brif(stub[k] + d));
+    }
+    return emit(r, ir.op_br(other));
+  }
+  let first = c.entries[lo].at;
+  if c.immediate && first <= TABLE_STEP {
+    first = 0;
+  }
+  let depths = util.filled(c.entries[hi - 1].at + 1 - first, other);
+  for k in lo..hi {
+    depths = depths.with(c.entries[k].at - first, stub[k] + d);
+  }
+  r = emit(r, ir.op_load_local(c.box));
+  if !c.immediate {
+    r = emit(r, ir.op_variant_index(c.shapes.slice(first, first + depths.len()), c.first + first));
+  } else if first > 0 {
+    r = emit(r, ir.op_const_i32(first));
+    r = emit(r, ir.op_bin(ir.SubKind, 0, false));
+  }
+  emit(r, ir.op_br_table(depths, other))
 }
 
 function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[], position: i32): Emit {
@@ -10103,8 +10184,9 @@ function labels_of(f: ssasem.Func, l: ssalayout.Layout, ranks: i32[], chains: Ch
     }
     let ci = chains.of[b.id];
     if ci >= 0 {
-      for id in chains.list[ci].to {
-        first = earliest(first, l, nest, i, ranks[id], false);
+      let c = chains.list[ci];
+      for edge in c.entries.append(c.other) {
+        first = earliest(first, l, nest, i, ranks[edge.to], false);
       }
       continue;
     }

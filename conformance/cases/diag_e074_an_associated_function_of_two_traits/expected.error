@@ -1,0 +1,5 @@
+ambiguous method "f" on S: provided by trait A (declared at main.fern:14:3) and trait B (declared at main.fern:23:3)
+ambiguous method "f" on i32: provided by trait A (declared at main.fern:68:3) and trait B (declared at main.fern:77:3)
+ambiguous method "g" on Array: provided by trait A (declared at main.fern:35:3) and trait B (declared at main.fern:44:3)
+ambiguous method "g" on tuple2: provided by trait A (declared at main.fern:53:3) and trait B (declared at main.fern:62:3)
+ambiguous method "g" on i32: provided by trait A (declared at main.fern:71:3) and trait B (declared at main.fern:80:3)
