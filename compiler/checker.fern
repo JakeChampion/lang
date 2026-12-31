@@ -56161,8 +56161,9 @@ function call_holds_untyped_open(sig: FuncSig, c: ast.ExprCall, s: Scope): bool 
 }
 
 // holds_untyped_open is true when e, or a part of the composite literal e, is
-// an array literal that leaves an open call with no type. A later use of a
-// local does not settle that call.
+// an array literal, a struct literal or a variant that leaves an open call
+// with no type, or a generic call of one. A later use of a local does not
+// settle that call.
 function holds_untyped_open(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return holds_open_element(e, s) || any_holds_untyped_open(a.elements, s);
@@ -56170,11 +56171,20 @@ function holds_untyped_open(e: ast.Expr, s: Scope): bool {
   if let ast.ExprTuple(t) = e {
     return any_holds_untyped_open(t.elements, s);
   }
+  let open = (part: ast.Expr) => direct_open_call(part, s);
   if let ast.ExprStructLit(sl) = e {
-    return any_holds_untyped_open(sl.field_values, s);
+    return sl.field_values.any(open) || any_holds_untyped_open(sl.field_values, s);
   }
   if let ast.ExprCall(c) = e {
-    return c.args.len() > 0 && lit_variant_ctor(c, s) && any_holds_untyped_open(c.args, s);
+    if c.args.len() == 0 {
+      return false;
+    }
+    if lit_variant_ctor(c, s) {
+      return c.args.any(open) || any_holds_untyped_open(c.args, s);
+    }
+    if let Some(sig) = free_generic_sig(c, s) {
+      return call_holds_untyped_open(sig, c, s);
+    }
   }
   false
 }
