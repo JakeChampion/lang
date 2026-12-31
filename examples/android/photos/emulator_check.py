@@ -192,9 +192,12 @@ def remove_photo(out):
     if not tap(out, "dialog", "Allow"):
         fail("Android did not show its dialog for the trash")
         return
+    # Android can drop a tap on a dialog that just opened. A tap that it takes
+    # makes the button inactive, so a second tap cannot allow twice.
     deadline = time.time() + 20
     while time.time() < deadline and "green.png" in names():
         time.sleep(1)
+        tap(out, "again", "Allow", timeout=0.1)
     if "green.png" in names():
         fail("the photo is still in the MediaStore")
     time.sleep(2)
