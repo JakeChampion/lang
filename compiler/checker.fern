@@ -3881,11 +3881,11 @@ function (s: Scope) is_bound(name: string): bool {
 }
 
 function assoc_receiver_matches(sig: FuncSig, owner: string): bool {
-  return sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner;
+  return sig.receiver.len() > 0 && receiver_namespace(typeref.receiver_base(sig.receiver)) == owner;
 }
 
 pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[FuncSig] {
-  let owner = receiver_namespace(tyname);
+  let owner = receiver_namespace(typeref.receiver_base(tyname));
   // For small modules hashing the field costs more than scanning the table.
   if s.sigs.sigs.len() <= 8 {
     for sig in s.sigs.sigs {
@@ -4000,6 +4000,17 @@ function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string
   return false;
 }
 
+// A generic impl for a tuple or an array makes no `dyn` value.
+function impl_boxes(imp: ast.ImplInfo, from: typeinfo.Type): bool {
+  if imp.all_type_params.len() == 0 {
+    return true;
+  }
+  if let typeinfo.TypeTuple(_) = from {
+    return false;
+  }
+  return !typeinfo.is_array(from);
+}
+
 function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr: string): bool {
   let key = util.base_type_name(tr);
   let implemented = false;
@@ -4008,7 +4019,7 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
   while at >= 0 {
     let imp = s.impls.list[at];
     if s.impls.by_recv.names[at] == base && parser.impl_trait_key(imp) == key {
-      if impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
+      if impl_boxes(imp, from) && impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
         return true;
       }
       implemented = true;
@@ -6067,10 +6078,13 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if let typeinfo.TypeErased(_) = from {
     return true;
   }
-  if typeinfo.is_owned_array(from) || typeinfo.is_array_view(from) {
+  if typeinfo.is_array_view(from) || typeinfo.is_array(from) && holds_open_part(from) || holds_open_enum(from, s) {
     return false;
   }
-  let tn = util.base_type_name(type_label(from));
+  let tn = type_label(from);
+  if !typeinfo.is_array(from) {
+    tn = util.base_type_name(tn);
+  }
   if tn.len() == 0 {
     return true;
   }
@@ -48450,7 +48464,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, ac
               if set.len() > 0 {
                 let tgt = u.cast;
                 // The type tag of a trait object names the declaration, not its type arguments.
-                if typeinfo.is_primitive_type_name(tgt) || util.contains(tgt, "[") {
+                if typeinfo.is_primitive_type_name(tgt) || util.contains(tgt, "[") || tgt.starts_with("(") {
                   return out.append(dg_at("E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got " + tgt, u.line, u.col));
                 }
                 if e060_decl_is_plain_struct(mod, tgt) || e060_decl_is_enum(mod, tgt) {

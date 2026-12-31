@@ -8945,7 +8945,7 @@ func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.T
 	}
 	if dt, ok := dst.(ast.DynTraitType); ok {
 		if _, isDyn := srcType.(ast.DynTraitType); !isDyn {
-			if tn, ok := methodTypeName(srcType); ok && c.canBoxInto(dt, srcType) {
+			if tn, ok := c.dynTypeName(dt, srcType); ok && c.canBoxInto(dt, srcType) {
 				if c.info.DynCoercions == nil {
 					c.info.DynCoercions = map[ast.Expr]DynCoercion{}
 				}
@@ -9058,10 +9058,26 @@ func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast
 	return true
 }
 
+// dynTypeName is the namespace whose impls make a value of type t a dt. A
+// generic impl for a tuple or an array makes no such value.
+func (c *checker) dynTypeName(dt ast.DynTraitType, t ast.Type) (string, bool) {
+	switch t.(type) {
+	case ast.TupleType, ast.ArrayType:
+		tn, _ := receiverNamespace(t)
+		for _, tr := range dt.Traits {
+			if impl := c.info.ImplDecls[tr][tn]; impl == nil || len(impl.TypeParams) > 0 {
+				return "", false
+			}
+		}
+		return tn, true
+	}
+	return methodTypeName(t)
+}
+
 func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 	param, isParam := src.(ast.ParamType)
 	if !isParam {
-		tn, ok := methodTypeName(src)
+		tn, ok := c.dynTypeName(dt, src)
 		return ok && c.implementsAllDynTraits(dt, tn, src)
 	}
 	decl := c.typeParamDecl(param.Name)
@@ -9093,7 +9109,7 @@ func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 }
 
 func (c *checker) missingDynTraits(dt ast.DynTraitType, src ast.Type) string {
-	if _, ok := methodTypeName(src); !ok {
+	if _, ok := c.dynTypeName(dt, src); !ok {
 		if _, param := src.(ast.ParamType); !param {
 			return demangle(dt.Trait0())
 		}
@@ -15531,7 +15547,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, isStruct := c.info.Structs[tid.Name]
 					_, isEnum := c.info.Enums[tid.Name]
 					isPrim := isPrimitiveTypeName(tid.Name)
-					if isStruct || isEnum || isPrim {
+					if isStruct || isEnum || isPrim || tid.Namespace != "" {
 						var prefer []string
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}
@@ -15540,8 +15556,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if owner == "str" {
 							owner = "string"
 						}
-						if owner == "()" {
-							owner = ast.TupleNamespace(0)
+						if tid.Namespace != "" {
+							owner = tid.Namespace
 						}
 						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {
 							if len(tied) > 0 {

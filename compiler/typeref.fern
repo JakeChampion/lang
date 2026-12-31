@@ -751,6 +751,9 @@ pub function receiver_base(receiver: string): string {
   if tuple.len() > 0 {
     return tuple;
   }
+  if type_ends_arr(receiver) {
+    return "Array";
+  }
   return util.base_type_name(erase_view_spelling(receiver));
 }
 

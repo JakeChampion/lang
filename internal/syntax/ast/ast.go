@@ -190,6 +190,8 @@ type DynTraitType struct {
 	Traits        []string
 	Args          [][]Type
 	AssocBindings [][]AssocBinding
+	// Written has the parts in the order of the source, for the formatter.
+	Written *DynTraitType
 }
 
 type AssocBinding struct {
@@ -1276,6 +1278,9 @@ type Ident struct {
 	// VariantModule is the module of `mod.V` when mod gives two enums that
 	// declare V. The checker takes the enum that the position expects.
 	VariantModule string
+	// Namespace is the method namespace of a type that has no name of its own.
+	// An instance sets it where a type parameter takes a tuple, an array or ().
+	Namespace string
 }
 type ArrayLit struct {
 	P        Position

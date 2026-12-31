@@ -13,6 +13,7 @@ import "./checker";
 import "./ircore";
 import "./norc";
 import "./typeinfo";
+import "./dynbox";
 import "./semdyn";
 import "./semtypes";
 import "./semrecords";
@@ -1095,7 +1096,7 @@ function destination_type(e: ast.Expr, s: State, expected: typeinfo.Type): typei
 }
 
 function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type): Value {
-  let ty = destination_type(e, s, expected);
+  let ty = destination_type(e, s, if typeinfo.is_dyn(expected) { typeinfo.unchecked() } else { expected });
   if !semtypes.concrete(ty, false) {
     return refused(s, "unresolved array literal type");
   }
@@ -4097,9 +4098,8 @@ function type_head(obj: ast.Expr, s: State): string {
         return typeref.receiver_base(typeinfo.spelling(actual));
       }
     }
-    let tuple = typeref.tuple_namespace(id.name);
-    if tuple.len() > 0 {
-      return tuple;
+    if typeref.type_ends_arr(id.name) || typeref.tuple_namespace(id.name) != "" {
+      return typeref.receiver_base(id.name);
     }
     return declared_type_head(checker.receiver_namespace(id.name), s);
   }
@@ -4652,6 +4652,13 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   if semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => lent_variants(s, t)) {
     return rebuilt(v, expected, []);
+  }
+  if typeinfo.is_dyn(expected) {
+    let box = dynbox.record_name(typeinfo.spelling(s.values[v.id]));
+    if s.scope.has_struct(box) {
+      let made = define(s, ssasem.record_new(), [v.id], 0, "", typeinfo.TypeStruct(typeinfo.TypeStruct { name: box, args: [] }));
+      return define(made.s, ssasem.dyn_up(), [made.id], 0, "", expected);
+    }
   }
   if typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "") {
     return define(s, ssasem.dyn_up(), [v.id], 0, "", expected);
@@ -11892,7 +11899,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
     if generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]") {
       continue;
     }
-    if traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type)) {
+    if dynbox.takes_record(fd.receiver_type) || traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type)) {
       continue;
     }
     if parser.dyn_arm_matches(fd, traits, method) {

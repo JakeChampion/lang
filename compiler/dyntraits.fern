@@ -50,7 +50,7 @@ pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
   for fd in mod.funcs {
     let own: string[] = [];
     let base = "";
-    if fd.receiver_type.len() > 0 && !fd.receiver_type.ends_with("[]") {
+    if fd.receiver_type.len() > 0 {
       base = typeref.receiver_base(fd.receiver_type);
       if fd.impl_trait.len() > 0 {
         own = own.append(fd.impl_trait);
@@ -61,7 +61,7 @@ pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
   }
   let ix = util.name_index(bases);
   for im in impls_with_derives(mod) {
-    if im.trait_name.len() > 0 && !im.impl_type.ends_with("[]") {
+    if im.trait_name.len() > 0 {
       let bn = typeref.receiver_base(im.impl_type);
       for ri in trait_closure(mod.trait_reqs, im.trait_name, im.trait_module) {
         let req = mod.trait_reqs[ri];

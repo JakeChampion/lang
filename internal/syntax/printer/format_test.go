@@ -47,6 +47,16 @@ func TestFormatKeepsStreamType(t *testing.T) {
 	}
 }
 
+func TestFormatKeepsTheOrderOfADynType(t *testing.T) {
+	src := `function f(d: dyn B + A, e: dyn Conv[Out = i32, In = i32] + A): i32 {
+  return d.a();
+}
+`
+	if got := formatSrc(t, src); got != src {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, src)
+	}
+}
+
 func TestFormatConstParams(t *testing.T) {
 	in := "struct Ring[const N: i32, T] { items: T[] }\nfunction count[const N: i32, T](x: T): i32 { return N; }\nfunction main(): i32 { let r: Ring[0x4, i32] = Ring { items: [] }; return count[0x10, string](\"a\") + count[3, i32](1); }\n"
 	want := "struct Ring[const N: i32, T] { items: T[] }\n\nfunction count[const N: i32, T](x: T): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  let r: Ring[0x4, i32] = Ring { items: [] };\n  return count[0x10, string](\"a\") + count[3, i32](1);\n}\n"

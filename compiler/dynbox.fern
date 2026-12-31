@@ -1,0 +1,60 @@
+import "./ast";
+import "./astbuild";
+import "./instkey";
+import "./typeref";
+
+// A value in a `dyn` type has a shape tag. A tuple, an array, a map, a cell and
+// `()` have none, and neither has an Option or a Result. Such a value goes into a
+// record of one field, which has the methods of each impl of the type.
+const FIELD: string = "value";
+
+// The record for a value of the type `spelling`.
+pub function record_name(spelling: string): string {
+  return "__dyn_box_" + instkey.sanitize_key(typeref.erase_view_spelling(spelling));
+}
+
+// Reports that a value of the type `spelling` goes into a record.
+pub function takes_record(spelling: string): bool {
+  return typeref.type_ends_arr(spelling) || typeref.tuple_namespace(spelling) != "" || ["Option", "Result", "Map", "Cell"].contains(typeref.receiver_base(spelling));
+}
+
+// The method of the record that calls `fd` on its field.
+function forwarder(fd: ast.FuncDecl): ast.FuncDecl {
+  let args: ast.Expr[] = [];
+  for p in fd.params {
+    args = args.append(astbuild.e_ident(p.name));
+  }
+  let value = astbuild.e_field_access(astbuild.e_ident(fd.receiver_name), FIELD);
+  let call = astbuild.e_call(astbuild.e_field_access(value, fd.name), args);
+  let body = if fd.ret_type == "()" { astbuild.s_expr(call) } else { astbuild.s_return(call) };
+  return ast.FuncDecl { ...fd, receiver_type: record_name(fd.receiver_type), body: [body] };
+}
+
+// The module with the record, the methods and the impls for each type that
+// goes into a record and has an impl without type parameters.
+pub function with_records(mod: ast.Module): ast.Module {
+  let funcs = mod.funcs;
+  let structs = mod.structs;
+  let made: string[] = [];
+  for fd in mod.funcs {
+    if fd.receiver_name.len() == 0 || fd.dyn_traits.len() == 0 || fd.all_type_params.len() > 0 || !takes_record(fd.receiver_type) {
+      continue;
+    }
+    funcs = funcs.append(forwarder(fd));
+    let name = record_name(fd.receiver_type);
+    if !made.contains(name) {
+      made = made.append(name);
+      structs = structs.append(ast.StructDecl { name: name, fields: [astbuild.bare_field(FIELD, fd.receiver_type)], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
+    }
+  }
+  if made.len() == 0 {
+    return mod;
+  }
+  let impls = mod.impls;
+  for imp in mod.impls {
+    if imp.all_type_params.len() == 0 && takes_record(imp.impl_type) {
+      impls = impls.append(ast.ImplInfo { ...imp, impl_type: record_name(imp.impl_type) });
+    }
+  }
+  return ast.Module { ...mod, funcs: funcs, structs: structs, impls: impls };
+}

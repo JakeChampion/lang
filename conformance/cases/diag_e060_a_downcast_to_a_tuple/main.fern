@@ -1,0 +1,17 @@
+trait Count {
+  function (self: Self) count(): i32;
+}
+
+impl Count for (i32, i32) {
+  function (self: (i32, i32)) count(): i32 {
+    return self.0;
+  }
+}
+
+function main(): i32 {
+  let d: dyn Count = (1, 2);
+  if let Some(t) = d as? (i32, i32) {
+    return t.0;
+  }
+  return 0;
+}

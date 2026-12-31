@@ -1229,7 +1229,13 @@ func substituteAssocReceiver(c *ast.Call, sub map[string]ast.Type) {
 		fa.Target = &ast.Ident{P: tid.P, Name: ast.MangleInst(st.Name, st.Args)}
 		return
 	}
-	if name, ok := concreteTypeNameOf(ct); ok {
+	switch ct.(type) {
+	case ast.VoidType, ast.TupleType, ast.ArrayType:
+		ns, _ := ast.ReceiverNamespace(ct)
+		fa.Target = &ast.Ident{P: tid.P, Name: ct.String(), Namespace: ns}
+		return
+	}
+	if name, ok := ast.ReceiverTypeName(ct); ok {
 		fa.Target = &ast.Ident{P: tid.P, Name: name}
 	}
 }
@@ -1367,13 +1373,6 @@ func containsParamType(t ast.Type) bool {
 		return hasParamType(x.Params)
 	}
 	return false
-}
-
-func concreteTypeNameOf(t ast.Type) (string, bool) {
-	if _, unit := t.(ast.VoidType); unit {
-		return t.String(), true
-	}
-	return ast.ReceiverTypeName(t)
 }
 
 func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {

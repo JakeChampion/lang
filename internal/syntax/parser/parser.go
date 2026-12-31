@@ -1367,7 +1367,7 @@ func (p *parser) parseImplItem(id *ast.ImplDecl) (*ast.FuncDecl, error) {
 	fn.ReturnType = ast.SubstSelf(fn.ReturnType, id.Type)
 	fn.ImplTrait = id.Trait
 	if assoc {
-		if owner, ok := ast.ReceiverTypeName(id.Type); ok {
+		if owner, ok := ast.ReceiverNamespace(id.Type); ok {
 			fn.AssocType = owner
 		} else {
 			fn.AssocType = id.Type.String()
@@ -2710,7 +2710,13 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 			}
 			break
 		}
-		base = ast.NewDynTraitTypeFull(traits, traitArgs, traitAssoc)
+		written := &ast.DynTraitType{Traits: traits, Args: traitArgs, AssocBindings: make([][]ast.AssocBinding, len(traitAssoc))}
+		for i, assoc := range traitAssoc {
+			written.AssocBindings[i] = slices.Clone(assoc)
+		}
+		dt := ast.NewDynTraitTypeFull(traits, traitArgs, traitAssoc)
+		dt.Written = written
+		base = dt
 	case t.Kind == lexer.Ident && (t.Text == "own" || t.Text == "borrow"):
 		p.advance()
 		nameTok, ok := p.accept(lexer.Ident, "")

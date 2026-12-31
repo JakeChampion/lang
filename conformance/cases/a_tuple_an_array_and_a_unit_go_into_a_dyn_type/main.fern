@@ -1,0 +1,182 @@
+import "core/map";
+
+trait Named {
+  function (self: Self) name(): string {
+    return "no name";
+  }
+}
+
+trait Count {
+  function (self: Self) count(by: i32): i32;
+  function start(): i32;
+}
+
+trait Into[A] {
+  function (self: Self) into(): A;
+}
+
+trait Eat {
+  function (own self: Self) eat(): string;
+}
+
+struct Holder { item: dyn Count }
+
+impl Count for (string, i32) {
+  function (self: (string, i32)) count(by: i32): i32 {
+    return by + self.0.len() + self.1;
+  }
+  function start(): i32 {
+    return 10;
+  }
+}
+
+impl Count for i32[] {
+  function (self: i32[]) count(by: i32): i32 {
+    return by + self.len();
+  }
+  function start(): i32 {
+    return 20;
+  }
+}
+
+impl Count for i32 {
+  function (self: i32) count(by: i32): i32 {
+    return by * self;
+  }
+  function start(): i32 {
+    return 30;
+  }
+}
+
+impl Count for () {
+  function (self: ()) count(by: i32): i32 {
+    return by;
+  }
+  function start(): i32 {
+    return 40;
+  }
+}
+
+impl Count for Option[string] {
+  function (self: Option[string]) count(by: i32): i32 {
+    return match self { Some(s) => by + s.len(), None => 0 - by };
+  }
+  function start(): i32 {
+    return 50;
+  }
+}
+
+impl Count for Map[string, i32] {
+  function (self: Map[string, i32]) count(by: i32): i32 {
+    return by * self.len();
+  }
+  function start(): i32 {
+    return 60;
+  }
+}
+
+impl Count for Result[i32, string] {
+  function (self: Result[i32, string]) count(by: i32): i32 {
+    return match self { Ok(n) => by + n, Err(e) => by - e.len() };
+  }
+  function start(): i32 {
+    return 70;
+  }
+}
+
+impl Named for (string, i32) {
+  function (self: (string, i32)) name(): string {
+    return self.0;
+  }
+}
+
+impl Named for i32[] {}
+
+impl Into[string] for (string, i32) {
+  function (self: (string, i32)) into(): string {
+    return self.0 + "!";
+  }
+}
+
+impl Eat for (string, i32) {
+  function (own self: (string, i32)) eat(): string {
+    return self.0;
+  }
+}
+
+impl Eat for string[] {
+  function (own self: string[]) eat(): string {
+    return self[0];
+  }
+}
+
+function show(d: dyn Count): () {
+  print(d.count(2).to_string());
+}
+
+function both(d: dyn Named + Count): () {
+  print(f"{d.name()} {d.count(0)}");
+}
+
+function erased[T: Count](v: T): dyn Count {
+  return v;
+}
+
+function total[T: Count](v: T): i32 {
+  return v.count(1) + T.start();
+}
+
+function main(): i32 {
+  let word = "ab" + "cd";
+  let pair: dyn Count = (word, 3);
+  show(pair);
+  show((word, 5));
+  show([7, 8, 9]);
+  show(());
+
+  let all: dyn Count[] = [(word, 1), [4, 5], (), 6];
+  for d in all {
+    show(d);
+  }
+
+  let h = Holder { item: (word, 0) };
+  show(h.item);
+  show(erased((word, 7)));
+  show(erased([1]));
+
+  let some: Option[dyn Count] = Some([1, 2, 3, 4]);
+  if let Some(d) = some {
+    show(d);
+  }
+
+  let xs = [1];
+  let before: dyn Count = xs;
+  xs = xs.append(2);
+  print(f"{before.count(0)} {xs.len()}");
+
+  both((word, 1));
+  both([1, 2]);
+
+  let into: dyn Into[string] = (word, 1);
+  print(into.into());
+
+  let food: dyn Eat = (word, 1);
+  print(food.eat());
+  let foods: dyn Eat = [word + "e"];
+  print(foods.eat());
+
+  let good: Result[i32, string] = Ok(100);
+  let bad: Result[i32, string] = Err(word);
+  show(good);
+  show(bad);
+  show(Some(word));
+  let none: Option[string] = None;
+  show(none);
+
+  let sizes: Map[string, i32] = map_new(8);
+  sizes = sizes.insert(word, 1);
+  show(sizes);
+
+  print(f"{total((word, 1))} {total([1])} {total(2)} {total(())}");
+  return 0;
+}
