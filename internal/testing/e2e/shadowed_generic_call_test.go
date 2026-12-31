@@ -24,9 +24,10 @@ const shadowedUseProg = `function withRes(cb: (i32) => i32): i32 { return cb(4);
 function taker(f: (string) => i32): i32 { return f("hi"); }
 function g(): i32 {
     let withRes = taker;
-    use x <- withRes();
-    if (x == "hi") { return 21; }
-    return 0;
+    withRes((x: string) => {
+      if (x == "hi") { return 21; }
+      return 0;
+    })
 }
 function main(): i32 { return g(); }
 `

@@ -24,7 +24,7 @@ build.
 |---|---|
 | [Your first server](./first-server/) | `handle`, responses, requests, building for native and for `wasi-http` |
 | [Requests and responses](./requests-responses/) | Headers, query strings, typed JSON bodies, forms, cookies, errors that answer for themselves |
-| [Routing and middleware](./routing-middleware/) | `std/http/router`, writing middleware with `use`, CORS, authentication, request ids, access logs, compression, static files, caching |
+| [Routing and middleware](./routing-middleware/) | `std/http/router`, writing middleware, CORS, authentication, request ids, access logs, compression, static files, caching |
 | [State and the server](./server/) | `init`, per-worker state, `serve.Config`, the supervisor, deadlines, graceful shutdown |
 | [Calling other services](./client/) | `std/fetch`, `plat.http`, timeouts, allow lists, connection pooling, HTTP/2 upstreams |
 | [Streaming](./streaming/) | Streamed request bodies, uploads, produced responses, trailers, files, Server-Sent Events, WebSockets |

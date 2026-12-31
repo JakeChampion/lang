@@ -117,10 +117,14 @@ func items(src string) ([]item, error) {
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
-// forms become the short one, as does `x: (x)`.
+// forms become the short one, as does `x: (x)`. The base of a struct update
+// has the spelling `..s` or `...s`, and both become the second.
 func withoutShorthand(xs []item) []item {
 	out := xs[:0]
 	for i := 0; i < len(xs); i++ {
+		if xs[i].key == restKey && len(out) > 0 && out[len(out)-1].key == openKey && i+1 < len(xs) && xs[i+1].key != closeKey {
+			xs[i].key = spreadKey
+		}
 		out = append(out, xs[i])
 		if i+2 < len(xs) && xs[i].key[0] == 'w' && xs[i+1].key == colonKey {
 			at := i + 2
@@ -142,6 +146,9 @@ var (
 	lparKey  = fmt.Sprintf("t%d ( ", lexer.Punct)
 	rparKey  = fmt.Sprintf("t%d ) ", lexer.Punct)
 	atKey    = fmt.Sprintf("t%d @ ", lexer.Punct)
+
+	restKey   = fmt.Sprintf("t%d .. ", lexer.Punct)
+	spreadKey = fmt.Sprintf("t%d ... ", lexer.Punct)
 )
 
 func before(a, b ast.Position) bool {

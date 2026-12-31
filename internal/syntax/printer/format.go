@@ -1139,18 +1139,12 @@ func (f *formatter) formatFuncLines(stmts []ast.Stmt, depth, after int, tail boo
 	f.formatBodyContent(stmts, value, depth, after, true)
 }
 
-// splitTail parts the last `return e;` from the statements before it. The
-// return of a `use` stays, because the source has no `return` there.
+// splitTail parts the last `return e;` from the statements before it.
 func splitTail(stmts []ast.Stmt) ([]ast.Stmt, ast.Expr) {
 	n := len(stmts) - 1
 	r, ok := stmts[n].(*ast.Return)
 	if !ok || r.Value == nil {
 		return stmts, nil
-	}
-	if n > 0 {
-		if fd, ok := stmts[n-1].(*ast.FuncDecl); ok && fd.UseSource != nil && returnsCall(r, fd.UseSource) {
-			return stmts, nil
-		}
 	}
 	return stmts[:n], r.Value
 }
@@ -1184,11 +1178,7 @@ func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int, tai
 		if after > 0 && after != s.Pos().Line && f.blankBefore(s.Pos().Line) {
 			f.b.WriteByte('\n')
 		}
-		if fd, ok := s.(*ast.FuncDecl); ok && fd.UseSource != nil && i+1 < len(stmts) && returnsCall(stmts[i+1], fd.UseSource) {
-			i++
-			f.formatUse(fd, depth, tail && i == len(stmts)-1)
-			continue
-		}
+
 		next := end
 		if i+1 < len(stmts) {
 			next = stmts[i+1].Pos().Line
@@ -1196,32 +1186,6 @@ func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int, tai
 		restore := f.limitTo(next)
 		f.formatStmtLine(s, depth, tail && i == len(stmts)-1)
 		restore()
-	}
-}
-
-func returnsCall(s ast.Stmt, call *ast.Call) bool {
-	r, ok := s.(*ast.Return)
-	return ok && r.Value == ast.Expr(call)
-}
-
-func (f *formatter) formatUse(fd *ast.FuncDecl, depth int, tail bool) {
-	f.drainLeading(fd.P.Line, depth)
-	f.indent(depth)
-	f.b.WriteString("use ")
-	f.b.WriteString(writtenName(fd.Params[0].Name))
-	if t := fd.Params[0].Type; t != nil {
-		f.b.WriteString(": ")
-		f.b.WriteString(formatType(t))
-	}
-	f.b.WriteString(" <- ")
-	call := *fd.UseSource
-	call.Args = call.Args[:len(call.Args)-1]
-	f.formatExpr(&call, precLowest)
-	f.b.WriteByte(';')
-	f.emitTrailing(fd.P.Line)
-	if fd.Body != nil && len(fd.Body.Stmts) > 0 {
-		f.b.WriteByte('\n')
-		f.formatFuncLines(fd.Body.Stmts, depth, fd.P.Line, tail)
 	}
 }
 
@@ -1653,7 +1617,11 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		}
 		f.b.WriteByte(';')
 	case *ast.Var:
-		f.b.WriteString("let ")
+		if x.Const {
+			f.b.WriteString("const ")
+		} else {
+			f.b.WriteString("let ")
+		}
 		f.b.WriteString(writtenName(x.Name))
 		if x.Type != nil {
 			f.b.WriteString(": ")
