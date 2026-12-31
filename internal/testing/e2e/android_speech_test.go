@@ -41,12 +41,36 @@ pub function act(ctx: usize, l: usize, h: usize, op: i32): i32 {
   speech.close(ctx, r);
   return 1;
 }
+function cause(why: speech.Fault): i32 {
+  return match (why) {
+    speech.NetworkTimeout => 1,
+    speech.Network => 2,
+    speech.Audio => 3,
+    speech.Server => 4,
+    speech.Client => 5,
+    speech.SpeechTimeout => 6,
+    speech.NoMatch => 7,
+    speech.Busy => 8,
+    speech.Permissions => 9,
+    speech.TooManyRequests => 10,
+    speech.Disconnected => 11,
+    speech.LanguageNotSupported => 12,
+    speech.LanguageUnavailable => 13,
+    speech.Other(code) => 100 + code,
+  };
+}
+pub function wordless(code: i32): i32 {
+  return match (speech.event(android.Posted(45, code as usize))) {
+    Some(speech.Failed(why)) => flag(why.no_words()),
+    _ => -1,
+  };
+}
 pub function decode(kind: i32, arg: usize): i32 {
   match (speech.event(android.Posted(kind, arg))) {
     Some(speech.Ready) => { return 1; },
     Some(speech.Partial(t)) => { return if (t == "play") { 2 } else { -2 }; },
     Some(speech.Words(t)) => { return if (t == "play some jazz") { 3 } else { -3 }; },
-    Some(speech.Failed(code)) => { return 100 + code; },
+    Some(speech.Failed(why)) => { return 100 + cause(why); },
     None => { return 0; }
   }
 }`
@@ -342,7 +366,15 @@ int main(int argc, char **argv) {
   reply(); on_ready(m, LISTENER, 0);
   require(taken() == 1, "onReadyForSpeech gives Ready");
   reply(); on_error(m, LISTENER, 9);
-  require(taken() == 109, "onError gives Failed with the code");
+  require(taken() == 109, "onError gives Failed(Permissions)");
+  int32_t (*wordless)(int32_t) = dlsym(lib, "wordless");
+  for (int code = 1; code <= 13; code++) {
+    reply(); on_error(m, LISTENER, code);
+    require(taken() == 100 + code, "onError gives Failed with its cause");
+    require(wordless(code) == (code == 6 || code == 7), "only a speech timeout and no match are no words");
+  }
+  reply(); on_error(m, LISTENER, 42);
+  require(taken() == 242, "onError keeps a code that has no name");
   nlist = 1;
   reply(); on_partial(m, LISTENER, BUNDLE);
   require(taken() == 2 && frames == 0, "onPartialResults gives Partial with the first words");
@@ -353,12 +385,12 @@ int main(int argc, char **argv) {
   on_partial(m, LISTENER, BUNDLE);
   require(taken() == -1000, "partial results with no words give no event");
   reply(); on_results(m, LISTENER, BUNDLE);
-  require(taken() == 107, "results with no words give Failed(ERROR_NO_MATCH)");
+  require(taken() == 107, "results with no words give Failed(NoMatch)");
   nlist = -1;
   reply(); on_results(m, LISTENER, BUNDLE);
-  require(taken() == 107 && frames == 0, "results with no list give Failed(ERROR_NO_MATCH)");
+  require(taken() == 107 && frames == 0, "results with no list give Failed(NoMatch)");
   reply(); on_results(m, LISTENER, 0);
-  require(taken() == 107 && frames == 0, "no Bundle gives Failed(ERROR_NO_MATCH)");
+  require(taken() == 107 && frames == 0, "no Bundle gives Failed(NoMatch)");
   live = 0;
 
   log_[0] = 0;
@@ -396,5 +428,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "make,make_on_device,act,decode", check)
+	androidJNIMockCheck(t, src, "make,make_on_device,act,decode,wordless", check)
 }

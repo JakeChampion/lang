@@ -1,3 +1,5 @@
+import "./ssalargepushwidecodes" as codes;
+import "../ssainstruction" as instruction;
 import "../asmcore";
 import "../ssacapacityisa" as legacy;
 import "../ssalargepushwideisa" as wide;
@@ -21,7 +23,7 @@ function envelope(body: string): string {
 
 function sample(line: string): wide.WideOp {
   let p = wide.large_program(envelope(line + "\nret"));
-  require(p.error == "" && p.ops.len() == 2 && p.ops[1].instruction.kind == 18, "sample " + line);
+  require(p.error == "" && p.ops.len() == 2 && p.ops[1].instruction.kind == instruction.RetIns, "sample " + line);
   p.ops[0]
 }
 
@@ -36,7 +38,7 @@ function literals(): () {
   for at in 0..regs.len() {
     for value in values {
       let op = sample("movabs $" + value.to_string() + ", " + regs[at]);
-      require(op.instruction.kind == 41 && op.instruction.width == 64 && op.instruction.source == -1 && op.instruction.destination == at, "wide destination");
+      require(op.instruction.kind == instruction.MoveWideIns && op.instruction.width == 64 && op.instruction.source == -1 && op.instruction.destination == at, "wide destination");
       require(op.immediate == value && op.instruction.immediate == 0, "exact signed wide literal");
     }
   }
@@ -55,7 +57,7 @@ function comparisons(): () {
     for source in 0..regs.len() {
       for destination in 0..regs.len() {
         let op = sample(name + " " + regs[source] + ", " + regs[destination]);
-        require(op.instruction.kind == 28 && op.instruction.width == width && op.instruction.source == source && op.instruction.destination == destination, "register comparison order");
+        require(op.instruction.kind == instruction.CompareIns && op.instruction.width == width && op.instruction.source == source && op.instruction.destination == destination, "register comparison order");
         require(op.immediate == 0 as i64, "comparison immediate");
       }
     }
@@ -80,7 +82,7 @@ function boundaries(): () {
     require(p.error != "" && p.ops.len() == 0, "namespace isolation");
   }
   let cycle = wide.large_program(envelope(".Lcycle:\njmp .Lcycle"));
-  require(cycle.error == "" && cycle.ops.len() == 2 && cycle.ops[0].instruction.kind == 1 && cycle.ops[1].instruction.target == 0, "cycles remain data");
+  require(cycle.error == "" && cycle.ops.len() == 2 && cycle.ops[0].instruction.kind == instruction.LabelIns && cycle.ops[1].instruction.target == 0, "cycles remain data");
   let empty = wide.large_program(prefix + "__next:\nret\n");
   require(empty.error == "" && empty.ops.len() == 0, "empty remains data");
 }
@@ -88,14 +90,14 @@ function boundaries(): () {
 function old_interfaces(): () {
   for line in ["movabs $17179869184, %rax", "cmpq %rax, %rsi"] {
     let p = legacy.large_program(envelope(line + "\nret"));
-    require(p.error == "" && p.ops.len() == 2 && p.ops[0].kind == 0, "old instruction subset");
+    require(p.error == "" && p.ops.len() == 2 && p.ops[0].kind == instruction.UnknownIns, "old instruction subset");
   }
   let old = legacy.large_program(envelope("cmpq $0x40000000, %rsi\nret"));
   let current = wide.large_program(envelope("cmpq $0x40000000, %rsi\nret"));
-  require(old.error == "" && old.ops[0].kind == 16 && old.ops[0].immediate == 1073741824, "old i32 literal");
-  require(current.error == "" && current.ops[0].instruction.kind == 16 && current.ops[0].immediate == 1073741824 as i64, "shared old literal decode");
+  require(old.error == "" && old.ops[0].kind == instruction.CompareImmediateIns && old.ops[0].immediate == 1073741824, "old i32 literal");
+  require(current.error == "" && current.ops[0].instruction.kind == instruction.CompareImmediateIns && current.ops[0].immediate == 1073741824 as i64, "shared old literal decode");
   let old_bad = legacy.large_program(envelope("cmpq $2147483648, %rsi\nret"));
-  require(old_bad.error == "" && old_bad.ops[0].kind == 0, "old literal bound unchanged");
+  require(old_bad.error == "" && old_bad.ops[0].kind == instruction.UnknownIns, "old literal bound unchanged");
 }
 
 function owned_results(): () {
@@ -117,13 +119,13 @@ function actual(): () {
   let output = retained.emit(g, g.cache, g.physical, false, true, true, 0, -1).text;
   let body = text.dependency(output, "__fern_large_push");
   let p = wide.large_program(output);
-  let kinds = [41, 28, 17, 2, 16, 17, 5, 1, 8, 9, 5, 13, 15, 12, 11, 8, 9, 2, 14, 20, 10, 9, 2, 19, 3, 4, 4, 1, 18];
+  let kinds = [instruction.MoveWideIns, instruction.CompareIns, instruction.BranchIns, instruction.MoveIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.MoveImmediateIns, instruction.LabelIns, instruction.BitScanIns, instruction.SubtractIns, instruction.MoveImmediateIns, instruction.ShiftLeftByClIns, instruction.LeaIns, instruction.NegateIns, instruction.AndIns, instruction.BitScanIns, instruction.SubtractIns, instruction.MoveIns, instruction.ShiftRightByClIns, instruction.ShiftLeftIns, instruction.AddIns, instruction.SubtractIns, instruction.MoveIns, instruction.SymbolAddressIns, instruction.LoadIns, instruction.StoreIns, instruction.StoreIns, instruction.LabelIns, instruction.RetIns];
   require(body.error == "" && p.error == "" && p.ops.len() == 29 && p.ops.len() == body.lines.len(), "actual emission coverage");
   for at in 0..p.ops.len() {
     let op = p.ops[at].instruction;
     require(op.kind == kinds[at], "actual instruction " + at.to_string());
-    if op.kind == 17 {
-      require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].instruction.kind == 1 && body.lines[at].ends_with(body.lines[op.target].split(":")[0]), "actual branch identity");
+    if op.kind == instruction.BranchIns {
+      require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].instruction.kind == instruction.LabelIns && body.lines[at].ends_with(body.lines[op.target].split(":")[0]), "actual branch identity");
     }
   }
   require(p.ops[0].immediate == 17179869184 as i64 && p.ops[0].instruction.destination == 0, "actual full immediate");
@@ -134,7 +136,7 @@ function actual(): () {
 
 function exact_op(actual: wide.WideOp, expected: reference.ExpectedOp): bool {
   let op = actual.instruction;
-  op.kind == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol
+  codes.reference_code(op.kind) == expected.kind && op.width == expected.width && op.source == expected.source && op.destination == expected.destination && op.base == expected.base && op.index == expected.index && op.scale == expected.scale && op.offset == expected.offset && op.immediate == expected.narrow_immediate && actual.immediate == expected.immediate && op.condition == expected.condition && op.target == expected.target && op.symbol == expected.symbol
 }
 
 function reference_cases(): () {

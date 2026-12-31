@@ -108,7 +108,8 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 // scrolled, the page in the dark theme, the light page at half alpha over
 // the dark page, a frame that draws one time while it stays the same, and
 // the page after the painter gave its images back, and the images of
-// nodes that left the window, which the painter frees over its budget.
+// nodes that left the window, which the painter frees over its budget, and
+// two parts of one picture from one texture.
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
@@ -182,6 +183,30 @@ pub function check(): i32 {
   }
   draw.release(got5);
   draw.release(want5);
+  // A part of a picture draws as the CPU draws it. A different part of the
+  // same image makes no new texture.
+  let pixels: u8[] = [];
+  for y in 0..64 {
+    for x in 0..64 {
+      pixels = pixels.append((x * 4) as u8).append((y * 4) as u8).append(128u8).append(255u8);
+    }
+  }
+  let img = draw.Image { width: 64, height: 64, pixels: pixels };
+  let one = [scene.node(20, 20, 128, 128, scene.Part("p", img, 16, 16, 32, 32))];
+  let two = [scene.node(20, 20, 128, 128, scene.Part("p", img, 8, 24, 32, 32))];
+  let (got6, p6) = gpu_frame(painter.trim(p5), [scene.Pass { nodes: one, dy: 0, alpha: 1.0 }], light.theme.background);
+  let want6 = cpu(fs, one, light.theme.background);
+  let first_part = p6.images.len() == 1 && p6.bytes == 64i64 * 64i64 * 4i64;
+  let (got7, p7) = gpu_frame(p6, [scene.Pass { nodes: two, dy: 0, alpha: 1.0 }], light.theme.background);
+  let want7 = cpu(fs, two, light.theme.background);
+  let whole = first_part && p7.images.len() == 1 && p7.bytes == 64i64 * 64i64 * 4i64;
+  if whole && same(got6, want6, "part") && same(got7, want7, "moved-part") && testkit.differ(got7, want6, TOLERANCE) > 0 {
+    n += 10000000;
+  }
+  draw.release(got6);
+  draw.release(want6);
+  draw.release(got7);
+  draw.release(want7);
   // Thirteen images of 8 MB each pass the budget of the painter. They stay
   // while their nodes show. When twelve nodes are below the window, the
   // painter frees their images.
@@ -191,7 +216,7 @@ pub function check(): i32 {
     large = large.append(scene.node(0, 0, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
     away = away.append(scene.node(0, if i == 0 { 0 } else { H + 100 }, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
   }
-  let full = painter.present(painter.trim(p5), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
+  let full = painter.present(painter.trim(p7), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
   let held = full.bytes;
   let less = painter.present(full, [scene.Pass { nodes: away, dy: 0, alpha: 1.0 }], light.theme.background);
   if held == 13i64 * 2048i64 * 1024i64 * 4i64 && less.bytes == 2048i64 * 1024i64 * 4i64 {

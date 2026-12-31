@@ -33,7 +33,7 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		{"mkdir all", `filesystem.make_directories(p)`},
 		{"rmdir", `filesystem.remove_directory(p)`},
 		{"rename", `filesystem.replace(p, p)`},
-		{"read directory", `read_dir(p)`},
+		{"read directory", `filesystem.entries(p)`},
 		{"read link", `filesystem.link_target(p)`},
 		{"read link success", `filesystem.link_target(p)`},
 	} {

@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./util";
+import "std/option";
 
 pub struct ConstTable { names: string[], values: ast.Expr[] }
 
@@ -48,7 +49,7 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
     let bound: string[] = [];
     let params: ast.ParamDecl[] = [];
     for p in fd.params {
-      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, named, t.values) });
+      params = params.append(ast.ParamDecl { ...p, default_value: p.default_value.map((e: ast.Expr): ast.Expr => astwalk.substitute_consts_expr(e, named, t.values)) });
       bound = astwalk.append_bound_name(bound, p.name);
     }
     if fd.receiver_name.len() > 0 {

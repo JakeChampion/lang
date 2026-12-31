@@ -86,7 +86,7 @@ selfhost/wasm32-wasi/byte_copy_append.emit	590
 selfhost/wasm32-wasi/byte_copy_with.emit	681
 selfhost/wasm32-wasi/call_overhead.emit	164
 selfhost/wasm32-wasi/closure_call.emit	533
-selfhost/wasm32-wasi/deflate_decode.emit	24121
+selfhost/wasm32-wasi/deflate_decode.emit	24432
 selfhost/wasm32-wasi/deflate_encode.emit	12291
 selfhost/wasm32-wasi/enum_match.emit	469
 selfhost/wasm32-wasi/http_hello.emit	21295

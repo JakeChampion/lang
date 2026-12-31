@@ -29,7 +29,7 @@ pub struct Device {
   keep_screen_on: (bool) => (),
   volume_stream: (i32) => (),
   finish: () => (),
-  open_tone: (i32) => (usize, i32),
+  open_tone: (audio.Usage) => (usize, i32),
   play_tone: (usize, i32) => (),
   close_tone: (usize) => (),
   random: () => i32,
@@ -69,7 +69,7 @@ pub struct App {
   // The playback stream of the beeps and its rate, or 0.
   tone: usize,
   tone_rate: i32,
-  tone_usage: i32,
+  tone_usage: audio.Usage,
   // The window shows: from the Start event to the Stop event.
   shown: bool,
   screen_on: bool,
@@ -84,7 +84,7 @@ function no_press(): Press {
 // draws the screen when the view changed.
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  App { dev: dev, window: 0 as usize, dir: dir, started_at: 0, anteriority: 0, total: 0, values: stopwatch.load_settings(""), page: screen.MAIN, menu: false, chrome_until: 0, press: no_press(), scroll: 0, dx: 0, dy: 0, burn_at: 0, offset: 0, offset_minute: -1, beep_period: 0, beep_mark: 0, tone: 0 as usize, tone_rate: 0, tone_usage: 0, shown: false, screen_on: false, drawn: "" }
+  App { dev: dev, window: 0 as usize, dir: dir, started_at: 0, anteriority: 0, total: 0, values: stopwatch.load_settings(""), page: screen.MAIN, menu: false, chrome_until: 0, press: no_press(), scroll: 0, dx: 0, dy: 0, burn_at: 0, offset: 0, offset_minute: -1, beep_period: 0, beep_mark: 0, tone: 0 as usize, tone_rate: 0, tone_usage: audio.Notification, shown: false, screen_on: false, drawn: "" }
 }
 
 pub function step(own s: App, e: android.Event): App {
@@ -157,7 +157,7 @@ function started(own s: App): App {
 function stopped(own s: App): App {
   close(s);
   s.dev.keep_screen_on(false);
-  App { ...s, shown: false, screen_on: false, menu: false, press: no_press(), tone: 0 as usize, tone_rate: 0, tone_usage: 0 }
+  App { ...s, shown: false, screen_on: false, menu: false, press: no_press(), tone: 0 as usize, tone_rate: 0, tone_usage: audio.Notification }
 }
 
 // Closes the stream of the beeps. Call it when the app ends.
@@ -179,16 +179,16 @@ function main_settings(own s: App): App {
   placed(mark_beeps(t))
 }
 
-function beep_usage(s: App): i32 {
+function beep_usage(s: App): audio.Usage {
   if stopwatch.on(s.values, "beep_override_silent") {
-    return audio.USAGE_ALARM;
+    return audio.Alarm;
   }
-  audio.USAGE_NOTIFICATION
+  audio.Notification
 }
 
 // The AudioManager stream of the beeps: 4 alarm or 5 notification.
 function beep_stream(s: App): i32 {
-  if beep_usage(s) == audio.USAGE_ALARM {
+  if beep_usage(s) == audio.Alarm {
     return 4;
   }
   5

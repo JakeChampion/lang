@@ -175,7 +175,7 @@ func isArrayUpdate(c *ast.Call) bool {
 	// The lane stores, as __u8x16_with and __f32x4_with_bytes.
 	name, ok := strings.CutPrefix(id.Name, "__")
 	shape, store, _ := strings.Cut(name, "_")
-	return ok && laneShape(shape) && (store == "with" || store == "with_bytes")
+	return ok && laneShape(shape) && (store == "with" || store == "with_bytes" || store == "with_elems")
 }
 
 // laneShape reports whether name is the type of a vector, as u8x16.

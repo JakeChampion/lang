@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "./lexer";
+import "./platforms";
 import "./ast";
 import "./astwalk";
 import "./parser";
@@ -12,6 +13,7 @@ import "./visibility";
 import "core/map";
 import "core/error";
 import "std/string";
+import "std/option";
 
 // Primitive display implementations load as runtime dependencies, without
 // source import edges that expose unrelated library methods.
@@ -60,7 +62,7 @@ function display_visit(e: ast.Expr, own found: bool): bool {
 pub function needs_primitive_display(mod: ast.Module): bool {
   for fd in mod.funcs {
     for param in fd.params {
-      if param.has_default && astwalk.fold_expr(param.default_value, false, display_visit) {
+      if param.default_value.is_some_and((e: ast.Expr): bool => astwalk.fold_expr(e, false, display_visit)) {
         return true;
       }
     }
@@ -778,7 +780,7 @@ function package_owner(ov: Overlay, path: string): string {
   manifest_dir(dirname(path))
 }
 
-pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, stdlib: string): ast.Module {
+pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, stdlib: string): ast.Module {
   // An overlay stdlib has stdlib:// idents and no directory on the disk.
   let root = "";
   if !overlay_gives_stdlib(ov) {

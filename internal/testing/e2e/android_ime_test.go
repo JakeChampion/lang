@@ -81,7 +81,9 @@ pub function do_ask(ctx: usize, n: i32): i32 {
   return flag(ime.ask_before(ctx, KEYS, n));
 }
 pub function do_act(ctx: usize, action: i32): i32 {
-  return flag(ime.act(ctx, KEYS, action));
+  let editor = ime.Editor { input_type: 1, options: action, restarting: false };
+  let Some(a) = editor.action() else { return 0; };
+  return flag(ime.act(ctx, KEYS, a));
 }
 pub function do_key(ctx: usize): i32 {
   return flag(ime.key(ctx, KEYS, 21));
@@ -92,11 +94,13 @@ pub function do_erase(ctx: usize): i32 {
 pub function do_tap(ctx: usize): i32 {
   return flag(ime.tap(ctx, KEYS));
 }
-pub function do_sound(ctx: usize): i32 {
-  return flag(ime.sound(ctx, KEYS, ime.SOUND_DELETE));
+pub function do_sound(ctx: usize, k: i32): i32 {
+  let sounds: ime.Sound[] = [ime.KeySound, ime.SpaceSound, ime.DeleteSound, ime.EnterSound];
+  return flag(ime.sound(ctx, KEYS, sounds[k]));
 }
-pub function do_edit(ctx: usize, id: i32): i32 {
-  return flag(ime.edit(ctx, KEYS, id));
+pub function do_edit(ctx: usize, k: i32): i32 {
+  let edits: ime.Edit[] = [ime.SelectAll, ime.Cut, ime.Copy, ime.Paste, ime.Undo, ime.Redo];
+  return flag(ime.edit(ctx, KEYS, edits[k]));
 }
 pub function do_bar(ctx: usize, light: i32): i32 {
   return if (ime.light_bar(ctx, "dev.fern.imetest.Keys", light != 0)) { 1 } else { 0 };
@@ -105,7 +109,15 @@ pub function do_resize(ctx: usize, dp: i32): i32 {
   return flag(ime.resize(ctx, KEYS, dp));
 }
 pub function action_of(options: i32): i32 {
-  return ime.Editor { input_type: 1, options: options, restarting: false }.action();
+  return match (ime.Editor { input_type: 1, options: options, restarting: false }.action()) {
+    Some(ime.Go) => 2,
+    Some(ime.Search) => 3,
+    Some(ime.Send) => 4,
+    Some(ime.Next) => 5,
+    Some(ime.Done) => 6,
+    Some(ime.Previous) => 7,
+    None => 0,
+  };
 }
 // The bytes of an asset, read with no activity: the count, and the sum.
 pub function asset_sum(ctx: usize): i32 {
@@ -421,7 +433,7 @@ int main(int argc, char **argv) {
   int32_t (*do_erase)(uintptr_t) = dlsym(lib, "do_erase");
   int32_t (*do_tap)(uintptr_t) = dlsym(lib, "do_tap");
   int32_t (*do_bar)(uintptr_t, int32_t) = dlsym(lib, "do_bar");
-  int32_t (*do_sound)(uintptr_t) = dlsym(lib, "do_sound");
+  int32_t (*do_sound)(uintptr_t, int32_t) = dlsym(lib, "do_sound");
   int32_t (*do_resize)(uintptr_t, int32_t) = dlsym(lib, "do_resize");
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
@@ -513,11 +525,16 @@ int main(int argc, char **argv) {
   require(do_compose(c) == 1 && sent_what == 2 && on_message(e, SERVICE, MESSAGE) == 1, "compose");
   require(do_finish(c) == 1 && sent_what == 3 && sent_obj == 0 && on_message(e, SERVICE, MESSAGE) == 1, "finish");
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
+  for (int k = 2; k <= 7; k++) require(action_of(k) == k && do_act(c, k) == 1 && sent_what == 7 && sent_arg == k, "the value of each action");
+  require(do_act(c, 8) == 0, "an editor with no action");
+  static const int32_t menu[6] = {16908319, 16908320, 16908321, 16908322, 16908338, 16908339};
+  for (int k = 0; k < 6; k++) require(do_edit(c, k) == 1 && sent_what == 11 && sent_arg == menu[k], "the value of each command of the menu");
+  for (int k = 0; k < 4; k++) require(do_sound(c, k) == 1 && sent_what == 14 && sent_arg == 5 + k, "the value of each sound");
   require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
-  require(do_edit(c, 16908338) == 1 && sent_what == 11 && on_message(e, SERVICE, MESSAGE) == 1, "edit");
+  require(do_edit(c, 4) == 1 && sent_what == 11 && on_message(e, SERVICE, MESSAGE) == 1, "edit");
   require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 21, "key sends the key to the left");
   require(do_tap(c) == 1 && sent_what == 9 && on_message(e, SERVICE, MESSAGE) == 1 && taps == 1, "tap gives the vibration of a key");
-  require(do_sound(c) == 1 && sent_what == 14 && on_message(e, SERVICE, MESSAGE) == 1 && sounds == 1, "sound plays the sound of a key");
+  require(do_sound(c, 2) == 1 && sent_what == 14 && on_message(e, SERVICE, MESSAGE) == 1 && sounds == 1, "sound plays the sound of a key");
   old = 1;
   require(do_bar(c, 1) == 1 && sent_what == 15 && on_message(e, SERVICE, MESSAGE) == 1 && bar == -1, "Android 10 has no color for the bar");
   old = 0;
@@ -628,7 +645,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 27, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 43, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;

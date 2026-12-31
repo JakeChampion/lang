@@ -9,11 +9,11 @@ let shapeEnum = semrecords.Enum { views: false, nests_func: false, ty: shape, va
 enums = [shapeEnum];
 params = [shape]; types = [shape, bt, ia, i32t, i32t, i32t, shape]; result = i32t;
 graph = ssa.SFunc { name: "measure", nparams: 1, nvals: 7, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), variant_test(1, 0, "Full")], term: branch_on(1) },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), variant_test(1, 0, "Full")], term: branch_on(1) },
     ssa.SBlock { id: 17, preds: [7], insts: [
-        variant_field(2, 0, 0, "Full"), inst(1, 3, [], 0), inst(ssasem.array_get(), 4, [2, 3], 0)
+        variant_field(2, 0, 0, "Full"), inst(ssa.ConstIntIns, 3, [], 0), inst(ssa.ArrayGetSem, 4, [2, 3], 0)
     ], term: ret(4) },
-    ssa.SBlock { id: 27, preds: [7], insts: [inst(1, 5, [], 0), variant_make(6, "Dot", [])], term: ret(5) }
+    ssa.SBlock { id: 27, preds: [7], insts: [inst(ssa.ConstIntIns, 5, [], 0), variant_make(6, "Dot", [])], term: ret(5) }
 ] };
 `
 
@@ -24,8 +24,8 @@ func semanticTwinReads(args string) string {
 let shapes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: shape, view: false });
 params = [shapes]; types = [shapes, i32t, shape, bt, shape, ia, i32t, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "first", nparams: 1, nvals: 9, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 0), inst(1, 8, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), variant_test(3, 2, "Full")], term: branch_on(3) },
-    ssa.SBlock { id: 17, preds: [7], insts: [inst(ssasem.array_get(), 4, ` + args + `, 1), variant_field(5, 4, 0, "Full"), inst(1, 6, [], 0), inst(ssasem.array_get(), 7, [5, 6], 0)], term: ret(7) },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 0), inst(ssa.ConstIntIns, 8, [], 1), inst(ssa.ArrayGetSem, 2, [0, 1], 0), variant_test(3, 2, "Full")], term: branch_on(3) },
+    ssa.SBlock { id: 17, preds: [7], insts: [inst(ssa.ArrayGetSem, 4, ` + args + `, 1), variant_field(5, 4, 0, "Full"), inst(ssa.ConstIntIns, 6, [], 0), inst(ssa.ArrayGetSem, 7, [5, 6], 0)], term: ret(7) },
     ssa.SBlock { id: 27, preds: [7], insts: [], term: ret(1) }
 ] };
 `
@@ -40,15 +40,15 @@ let shapes: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: shape,
 params = [shapes, i32t, i32t, bt];
 types = [shapes, i32t, i32t, bt, shape, bt, shape, bt, i32t, shape, ia, i32t, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "joined", nparams: 4, nvals: 14, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2), inst(6, 3, [], 3)], term: ssa.STerm { ...branch_on(3), t: 17, f: 27 } },
-    ssa.SBlock { id: 17, preds: [7], insts: [inst(ssasem.array_get(), 4, [0, 1], 0), variant_test(5, 4, "Full")], term: ssa.STerm { ...branch_on(5), t: 37, f: 47 } },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2), inst(ssa.ParamIns, 3, [], 3)], term: ssa.STerm { ...branch_on(3), t: 17, f: 27 } },
+    ssa.SBlock { id: 17, preds: [7], insts: [inst(ssa.ArrayGetSem, 4, [0, 1], 0), variant_test(5, 4, "Full")], term: ssa.STerm { ...branch_on(5), t: 37, f: 47 } },
     ssa.SBlock { id: 27, preds: [7], insts: ` + test + `},
     ssa.SBlock { id: 37, preds: [17], insts: [], term: br(67) },
     ssa.SBlock { id: 57, preds: [27], insts: [], term: br(67) },
     ssa.SBlock { id: 67, preds: [37, 57], insts: [
-        inst(ssa.PHI, 8, [1, 2], 0), inst(ssasem.array_get(), 9, [0, 8], 1), variant_field(10, 9, 0, "Full"), inst(1, 11, [], 0), inst(ssasem.array_get(), 12, [10, 11], 0)
+        inst(ssa.PhiIns, 8, [1, 2], 0), inst(ssa.ArrayGetSem, 9, [0, 8], 1), variant_field(10, 9, 0, "Full"), inst(ssa.ConstIntIns, 11, [], 0), inst(ssa.ArrayGetSem, 12, [10, 11], 0)
     ], term: ret(12) },
-    ssa.SBlock { id: 47, preds: [17, 27], insts: [inst(1, 13, [], 0)], term: ret(13) }
+    ssa.SBlock { id: 47, preds: [17, 27], insts: [inst(ssa.ConstIntIns, 13, [], 0)], term: ret(13) }
 ] };
 `
 }
@@ -59,7 +59,7 @@ enums = [semrecords.Enum { ...shapeEnum, variants: [full, absent] }];
 if (semrecords.find_variant(enums[0], "Line") != 1) { return 80; }
 types = [shape, ia, i32t, i32t];
 graph = ssa.SFunc { ...graph, nvals: 4, blocks: [ssa.SBlock { id: 7, preds: [], insts: [
-  inst(6, 0, [], 0), variant_field(1, 0, 0, "Full"), inst(1, 2, [], 0), inst(ssasem.array_get(), 3, [1, 2], 0)
+  inst(ssa.ParamIns, 0, [], 0), variant_field(1, 0, 0, "Full"), inst(ssa.ConstIntIns, 2, [], 0), inst(ssa.ArrayGetSem, 3, [1, 2], 0)
 ], term: ret(3) }] };
 `
 
@@ -75,13 +75,13 @@ func semanticEnumCases() []struct{ name, change, want string } {
 		{"enum-projection-other-test", `graph = change(graph, 1, variant_test(1, 0, "Line"));`, "unguarded variant projection"},
 		{"enum-proven-twin-read", semanticTwinReads("[0, 1]"), ""},
 		{"enum-other-index-read", semanticTwinReads("[0, 8]"), "unguarded variant projection"},
-		{"enum-joined-tested-reads", semanticJoinedReads(`[inst(ssasem.array_get(), 6, [0, 2], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 57, f: 47 } `), ""},
-		{"enum-joined-untested-edge", semanticJoinedReads(`[inst(ssasem.array_get(), 6, [0, 2], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 47, f: 57 } `), "unguarded variant projection"},
-		{"enum-joined-other-read", semanticJoinedReads(`[inst(ssasem.array_get(), 6, [0, 1], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 57, f: 47 } `), "unguarded variant projection"},
+		{"enum-joined-tested-reads", semanticJoinedReads(`[inst(ssa.ArrayGetSem, 6, [0, 2], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 57, f: 47 } `), ""},
+		{"enum-joined-untested-edge", semanticJoinedReads(`[inst(ssa.ArrayGetSem, 6, [0, 2], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 47, f: 57 } `), "unguarded variant projection"},
+		{"enum-joined-other-read", semanticJoinedReads(`[inst(ssa.ArrayGetSem, 6, [0, 1], 0), variant_test(7, 6, "Full")], term: ssa.STerm { ...branch_on(7), t: 57, f: 47 } `), "unguarded variant projection"},
 		{"enum-missing-schema", "enums = [];", "missing variant schema"},
 		{"enum-unknown-variant", `graph = change(graph, 1, variant_test(1, 0, "Blob"));`, "unknown variant"},
 		{"enum-test-type", "types = types.with(1, i32t);", "variant test type"},
-		{"enum-test-arity", `graph = change(graph, 1, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_is(), result: 1, args: [0, 0], imm: 0, str: "Full", counted: false });`, "variant test arity"},
+		{"enum-test-arity", `graph = change(graph, 1, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantIsSem, result: 1, args: [0, 0], imm: 0, str: "Full", counted: false });`, "variant test arity"},
 		{"enum-projection-index", `let b = graph.blocks[1]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(1, ssa.SBlock { ...b, insts: b.insts.with(0, variant_field(2, 0, 1, "Full")) }) };`, "variant projection index"},
 		{"enum-projection-type", "types = types.with(2, sa);", "variant projection type"},
 		{"enum-construction-arity", `let b = graph.blocks[2]; graph = ssa.SFunc { ...graph, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: b.insts.with(1, variant_make(6, "Dot", [5])) }) };`, "variant construction arity"},
@@ -122,7 +122,7 @@ if (!drops(find(p, 7, ssaunits.edge_point(), 27), [0])) { return 55; }
 		{"enum-construction-supply", semanticEnum + `modes = [passing.Borrow];
 types = types.with(5, ia).append(i32t);
 let b = graph.blocks[2];
-graph = ssa.SFunc { ...graph, nvals: 8, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: [inst(ssasem.array_new(), 5, [], 0), variant_make(6, "Full", [5]), inst(1, 7, [], 0)], term: ret(7) }) };
+graph = ssa.SFunc { ...graph, nvals: 8, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: [inst(ssa.ArrayNewSem, 5, [], 0), variant_make(6, "Full", [5]), inst(ssa.ConstIntIns, 7, [], 0)], term: ret(7) }) };
 `, `
 let made = find(p, 27, 1, 0 - 1);
 if (!supply(made, 0, 5, 0, ssaunits.Move) || !drops(made, [6])) { return 54; }

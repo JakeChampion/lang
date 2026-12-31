@@ -122,6 +122,15 @@ class AstEqGeneratorTest(unittest.TestCase):
         self.assertNotIn("a.kind != b.kind", text)
         self.assertIn("if let ast.Odd = b", text)
 
+    def test_an_option_is_compared_by_its_payload(self):
+        out = render(ast=AST.replace("callee: Expr", "callee: Option[Expr]"))
+        self.assertIn("  expr_option_left(a.callee, b.callee, left)\n}", out)
+        self.assertIn("function expr_option_left(a: Option[ast.Expr], b: Option[ast.Expr], left: i32): i32 {\n"
+                      "  match (a, b) {\n"
+                      "    (Some(x), Some(y)) => {\n      return expr_left(x, y, left);\n    },\n"
+                      "    (None(), None()) => {\n      return left;\n    },\n"
+                      "    (Some(_), None()) | (None(), Some(_)) => {\n      return -1;\n    }\n  }\n}\n", out)
+
     def test_a_written_arm_is_compared_without_its_body(self):
         out = render(ast=MATCH)
         self.assertIn("  left = match_arm_list_left(a.arms, b.arms, left - 1);\n  if left < 0 {\n    return left;\n  }\n"

@@ -45,6 +45,8 @@ func TestSelfHostCLIMessageForm(t *testing.T) {
 		{"explain-unknown-code", []string{"-explain", "E999"}, 1, "fern: -explain: unknown error code \"E999\""},
 		{"doc-missing-file", []string{"-doc", filepath.Join(empty, "none.fern")}, 1, "fern: -doc: cannot read "},
 		{"unknown-target", []string{"-target", "nope", filepath.Join(empty, "none.fern")}, 2, "fern: unknown -target: nope"},
+		{"unknown-target-doctest", []string{"-doctest", "-target", "nope", filepath.Join(empty, "none.fern.md")}, 2, "fern: unknown -target: nope"},
+		{"unknown-form", []string{"-emit", "nope", filepath.Join(empty, "none.fern")}, 2, "fern: unknown -emit: nope"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, code := runFern(t, fern, cache, tc.args...)

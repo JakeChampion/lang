@@ -79,21 +79,12 @@ pub function touched(v: View, fingers: ui.Finger[]): (View, i32) {
   (kept(View { ...next, zoom: zoom, x: v.x - dx / zoom, y: v.y - dy / zoom, drag: 0.0 }), 0)
 }
 
-// The part of `img` that the view `v` shows, at `w` by `h` pixels.
-pub function part(img: draw.Image, v: View, w: i32, h: i32): draw.Image {
+// The pixels of `img` that the view `v` shows: their left, their top,
+// their width and their height.
+pub function shown(img: draw.Image, v: View): (i32, i32, i32, i32) {
   let wide = ((img.width as f64 / v.zoom).round() as i32).max(1).min(img.width);
   let high = ((img.height as f64 / v.zoom).round() as i32).max(1).min(img.height);
   let left = ((v.x * (img.width as f64) - wide as f64 / 2.0).round() as i32).max(0).min(img.width - wide);
   let top = ((v.y * (img.height as f64) - high as f64 / 2.0).round() as i32).max(0).min(img.height - high);
-  let pixels: u8[] = [];
-  for row in top..top + high {
-    let from = (row * img.width + left) * 4;
-    pixels = pixels.concat(img.pixels[from:from + wide * 4]);
-  }
-  draw.Image { width: wide, height: high, pixels: pixels }.scaled(w, h)
-}
-
-// The key of a canvas that draws the view `v`.
-pub function key(v: View): string {
-  ((v.zoom * 1000.0).round() as i32).to_string() + ":" + ((v.x * 10000.0).round() as i32).to_string() + ":" + ((v.y * 10000.0).round() as i32).to_string()
+  (left, top, wide, high)
 }

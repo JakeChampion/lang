@@ -48,13 +48,13 @@ pub function run(): () {
   refused(memory.store(changed, -8, 4, old), 29);
   refused(memory.store(shared, -8, 4, old), 45);
   refused(memory.store(shared, -8, 4, count.original(false)), 46);
-  refused(memory.store(shared, -8, 4, count.Value { family: 2, delta: -2 }), 47);
+  refused(memory.store(shared, -8, 4, count.Value { family: count.SharedCount, delta: -2 }), 47);
   refused(memory.store(shared, -8, 4, count.unknown()), 48);
   refused(memory.store(kept, -8, 4, next), 49);
   refused(memory.store(kept, -8, 4, count.original(false)), 50);
   refused(memory.Memory { shared: false, stored: next }, 168);
   refused(memory.Memory { shared: true, stored: count.original(false) }, 169);
-  refused(memory.Memory { shared: true, stored: count.Value { family: 2, delta: 1 } }, 175);
+  refused(memory.Memory { shared: true, stored: count.Value { family: count.SharedCount, delta: 1 } }, 175);
   addresses(shared, next, 176);
   addresses(changed, next, 177);
   addresses(kept, next, 178);

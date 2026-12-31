@@ -1,18 +1,45 @@
 import "./asmcore";
+import "./platforms";
 import "./ircore";
 import "./modmerge";
 import "./ast";
 import "./rtmodule";
 import "./util";
 import "./wasm_ir";
+import "./wasmframing";
 import "./watbin";
 import "./wit_compose";
 import "./wit_decode";
 import "./wit_fern_world";
 import "./wit_proxy_world";
+import "core/cmp";
 
-pub function entry_module(entry: ast.Module, target: string): ast.Module {
-  if target != "wasm32-wasi-http" {
+// The form that a build writes. DefaultForm is the output form of the target.
+@derive(cmp.Eq)
+pub enum Form { DefaultForm, AsmForm, CoreModuleForm, CommandModuleForm, ImageForm }
+
+// The name that -emit takes, or "" for the default form.
+pub function form_name(form: Form): string {
+  match form {
+    DefaultForm => "",
+    AsmForm => "asm",
+    CoreModuleForm => "core-module",
+    CommandModuleForm => "command-module",
+    ImageForm => "image",
+  }
+}
+
+pub function form_named(text: string): Option[Form] {
+  for form in [DefaultForm, AsmForm, CoreModuleForm, CommandModuleForm, ImageForm] {
+    if form_name(form) == text {
+      return Some(form);
+    }
+  }
+  None
+}
+
+pub function entry_module(entry: ast.Module, target: platforms.Target): ast.Module {
+  if target != platforms.Wasm32WasiHttpTarget {
     return entry;
   }
   let stub = rtmodule.template("__wasi_http_handle", [], []);
@@ -21,9 +48,9 @@ pub function entry_module(entry: ast.Module, target: string): ast.Module {
 
 // http_entry_refused is why a wasm32-wasi-http entry cannot be built, or a
 // diagnostic with no message when it can.
-pub function http_entry_refused(entry: ast.Module, target: string): util.Diag {
+pub function http_entry_refused(entry: ast.Module, target: platforms.Target): util.Diag {
   let none = util.Diag { related: [], length: 0, code: "", message: "", line: 0, col: 0, fix: None };
-  if target != "wasm32-wasi-http" {
+  if target != platforms.Wasm32WasiHttpTarget {
     return none;
   }
   let i = 0;
@@ -63,7 +90,7 @@ pub function http_refused(why: string): string {
 pub function wasm_http_core(full: ast.Module, sub: ircore.Sub): string {
   let needs = wasm_ir.needs_of(util.append_all(sub.bodies, sub.extra));
   let host = wasm_ir.component_needs_host(full, sub.switches) || wasm_ir.needs_abort(needs) || wasm_ir.module_extern_needs_heap(full);
-  wasm_ir.emit_module_mode_or_error_sub(full, true, host, sub)
+  wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.component(host), sub)
 }
 
 pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose.Composed {
@@ -105,9 +132,9 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
   let shape = wasm_ir.lowered_shape(full, sub.switches, util.append_all(sub.bodies, sub.extra));
   let framed = world.embedded && shape >= 0 && !declares_extern(full) && ap.asy.lifts.len() == 0;
   if framed && shape == 0 {
-    return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, true, false, sub)), sub.switches)), refused: "" };
+    return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.PureFraming, sub)), sub.switches)), refused: "" };
   }
-  let core = wasm_ir.emit_core_or_error_sub(full, true, true, sub);
+  let core = wasm_ir.emit_core_or_error_sub(full, wasmframing.HostFraming, sub);
   if core.wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }

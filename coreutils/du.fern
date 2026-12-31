@@ -551,7 +551,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
           let held: Option[Dir] = None;
           let listed: Result[string[], IoError] = Err(Unsupported);
           if target_os() == "wasi" {
-            listed = canon.byte_dir_names(read_dir_bytes(p_path));
+            listed = canon.byte_dir_names(filesystem.entries_bytes(p_path));
           } else {
             match open_child(stack, sp, p_path, p_name, p_via_link) {
               Ok(d) => {

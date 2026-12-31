@@ -34,7 +34,7 @@ function main(): i32 {
   lowered(
     "view_first", [
       ir.op_call_direct("g", 0), ir.op_store_local(0), ir.op_call_pair_word(0), ir.op_store_local(1),
-      ir.op_load_local(0), ssabytes.read(0, false, false), ir.op_load_local(1), ir.op_bin("add", 0, false), ir.op_return(),
+      ir.op_load_local(0), ssabytes.read(0, false, false), ir.op_load_local(1), ir.op_bin(ir.AddKind, 0, false), ir.op_return(),
     ],
     2,
   );
@@ -42,7 +42,7 @@ function main(): i32 {
   lowered(
     "view_captured", [
       ir.op_call_direct("g", 0), ir.op_store_local(0), ir.op_call_pair_word(1), ir.op_store_local(2), ir.op_call_pair_word(0), ir.op_store_local(1),
-      ir.op_load_local(2), ssabytes.read(2, false, false), ir.op_load_local(1), ir.op_bin("add", 0, false), ir.op_return(),
+      ir.op_load_local(2), ssabytes.read(2, false, false), ir.op_load_local(1), ir.op_bin(ir.AddKind, 0, false), ir.op_return(),
     ],
     3,
   );

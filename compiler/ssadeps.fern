@@ -226,10 +226,10 @@ pub function check_graph(f: ssa.SFunc): Facts {
     let pos = 0;
     let seen_regular = false;
     for ins in f.blocks[bi].insts {
-      if ins.kind_tag == ssa.PARAM && (f.blocks[bi].id != f.entry || ins.imm < 0 || ins.imm >= f.nparams) {
+      if ins.kind_tag == ssa.ParamIns && (f.blocks[bi].id != f.entry || ins.imm < 0 || ins.imm >= f.nparams) {
         return refused("invalid parameter definition");
       }
-      if ins.kind_tag == ssa.PHI {
+      if ins.kind_tag == ssa.PhiIns {
         if seen_regular || ins.result < 0 {
           return refused("invalid phi definition");
         }
@@ -320,7 +320,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
     if g.reachable[bi] {
       let pos = 0;
       for ins in b.insts {
-        if ins.kind_tag == ssa.PHI {
+        if ins.kind_tag == ssa.PhiIns {
           for pi in 0..b.preds.len() {
             let pb = g.at[b.preds[pi]];
             if g.reachable[pb] {
@@ -431,18 +431,18 @@ function counted_values(f: ssa.SFunc): bool[] {
 }
 
 function counts_box(ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CALL && ins.args.len() == 1 && ins.args[0] >= 0
+  ins.kind_tag == ssa.CallIns && ins.args.len() == 1 && ins.args[0] >= 0
     && (ins.str == "__fern_rc_inc" || ins.str == "__fern_rc_is_unique" || ins.str == "__fern_rc_dec" || ssa.inline_release(ins) || ssa.shared_dec(ins))
 }
 
 function loads_from(ins: ssa.SInst, v: i32, lits: bool[]): bool {
-  ins.kind_tag == ssa.LD_AT && ins.args.len() == 1 && ins.args[0] == v && ins.imm >= ssa.tag_offset() || static_test(ins, lits) && ins.args[0] == v
+  ins.kind_tag == ssa.LdAtIns && ins.args.len() == 1 && ins.args[0] == v && ins.imm >= ssa.tag_offset() || static_test(ins, lits) && ins.args[0] == v
 }
 
 // The compare of a value with the address of a static box, which is the test
 // of a variant with no field (`ssa_lift.lift_variant_is_prod`).
 function static_test(ins: ssa.SInst, lits: bool[]): bool {
-  ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_EQ && ins.imm == 64 && ins.args.len() == 2 && ins.args[0] >= 0 && ins.args[1] >= 0 && lits[ins.args[1]]
+  ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.EqKind && ins.imm == 64 && ins.args.len() == 2 && ins.args[0] >= 0 && ins.args[1] >= 0 && lits[ins.args[1]]
 }
 
 // The values that are the address of a static box.
@@ -450,7 +450,7 @@ function static_boxes(f: ssa.SFunc): bool[] {
   let out = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
-      if ins.kind_tag == ssa.AGG_LIT && ins.result >= 0 {
+      if ins.kind_tag == ssa.AggLitIns && ins.result >= 0 {
         out = out.with(ins.result, true);
       }
     }

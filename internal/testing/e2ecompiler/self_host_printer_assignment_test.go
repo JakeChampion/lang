@@ -12,7 +12,7 @@ import "./astbuild";
 import "./lexer";
 import "./ast";
 
-function tagged(body: ast.Stmt[], origin: string): ast.Stmt {
+function tagged(body: ast.Stmt[], origin: ast.IfOrigin): ast.Stmt {
   return astbuild.s_if_tagged(body, origin);
 }
 
@@ -23,7 +23,7 @@ function format(body: ast.Stmt[]): string {
 }
 
 function unchanged(body: ast.Stmt[]): bool {
-  return format([tagged(body, "chain_assign")]) == format([tagged(body, "block")]);
+  return format([tagged(body, ast.ChainAssignIf)]) == format([tagged(body, ast.BlockIf)]);
 }
 
 function main(): i32 {

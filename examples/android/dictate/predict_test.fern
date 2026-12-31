@@ -228,7 +228,7 @@ function test_correction(): test.TestOutcome {
 // The middle of the key of the letter `c` of the language `l`, on keys of 1080
 // by 660 pixels.
 function spot(l: language.Language, c: string): Option[finger.Point] {
-  for b in keys.typing(1080, 660, keys.Small, 0, false, l, false) {
+  for b in keys.typing(1080, 660, keys.Small, None, false, l, false) {
     match b.key {
       keys.Letter(have) => {
         if have == c {

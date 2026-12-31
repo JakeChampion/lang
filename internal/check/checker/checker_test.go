@@ -2257,8 +2257,17 @@ func varInit(t *testing.T, prog *ast.Program, name string) ast.Expr {
 }
 
 func TestReadDirInoSig(t *testing.T) {
+	check := func(src string) error {
+		t.Helper()
+		prog, _, err := modload.LoadSource("import \"std/filesystem\";\n" + src)
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		_, err = Check(prog)
+		return err
+	}
 	ok := `function main(): i32 {
-    match (read_dir_ino(".")) {
+    match (filesystem.entries_ino(".")) {
         Ok(es) => {
             let e: DirEntry = es[0];
             let n: string = e.name;
@@ -2268,17 +2277,17 @@ func TestReadDirInoSig(t *testing.T) {
         Err(_) => { return 1; },
     }
 }`
-	if err := checkSource(t, ok); err != nil {
-		t.Errorf("read_dir_ino should type-check, got: %v", err)
+	if err := check(ok); err != nil {
+		t.Errorf("entries_ino should type-check, got: %v", err)
 	}
 	for _, bad := range []string{
-		`function main(): i32 { match (read_dir_ino(".")) { Ok(es) => { let n: i32 = es[0].ino; return n; }, Err(_) => { return 1; } } }`,
-		`function main(): i32 { match (read_dir_ino(".")) { Ok(es) => { let s: string[] = es; return 0; }, Err(_) => { return 1; } } }`,
-		`function main(): i32 { match (read_dir_ino(1)) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }`,
+		`function main(): i32 { match (filesystem.entries_ino(".")) { Ok(es) => { let n: i32 = es[0].ino; return n; }, Err(_) => { return 1; } } }`,
+		`function main(): i32 { match (filesystem.entries_ino(".")) { Ok(es) => { let s: string[] = es; return 0; }, Err(_) => { return 1; } } }`,
+		`function main(): i32 { match (filesystem.entries_ino(1)) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }`,
 		`struct DirEntry { name: string }
 function main(): i32 { return 0; }`,
 	} {
-		if err := checkSource(t, bad); err == nil {
+		if err := check(bad); err == nil {
 			t.Errorf("want a type error, got none:\n%s", bad)
 		}
 	}
@@ -6435,6 +6444,11 @@ struct P { x: i32 }
 impl D for P { function (self: Self) f(): () {} }
 impl D for P { function (self: Self) f(): () {} }
 function main(): i32 { return 0; }`, "duplicate impl"},
+		{`trait Conv[T] { function conv(v: T): Self; }
+struct P { x: i32 }
+impl Conv[i32] for P { function conv(v: i32): Self { return P { x: v }; } }
+impl Conv[i32] for P { function conv(v: i32): Self { return P { x: v }; } }
+function main(): i32 { return 0; }`, "duplicate impl"},
 		{`trait D { function (self: Self) f(): (); function (self: Self) f(): (); }
 function main(): i32 { return 0; }`, "trait method \"f\" redeclared"},
 	}
@@ -8180,6 +8194,8 @@ func TestStrViewBorrowAllowed(t *testing.T) {
 		`function t(o: string): i32 { return o.len(); } function f(v: str): i32 { return t(v); }`,
 		`function f(): i32 { let vs: str[] = ["ab"]; return vs[0].len(); }`,
 		`function f(v: str): str { return v; }`,
+		`function f(v: str): i32 { match v { "a" => { return 1; }, w => { return w.len(); } } }`,
+		`function f(v: str): i32 { return match v { "a" => 1, _ => 2 }; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("%q: expected OK, got %v", src, err)

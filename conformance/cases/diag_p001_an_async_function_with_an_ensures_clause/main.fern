@@ -1,0 +1,9 @@
+async function f(n: i32): i32
+  ensures result > 0
+{
+  n
+}
+
+function main(): i32 {
+  0
+}

@@ -238,7 +238,7 @@ function test_a_worker_reads_before_the_question(): test.TestOutcome {
 function copy_of_dir(name: string): string {
   let to = filesystem.make_temporary_directory("session").unwrap_or("/tmp") + "/" + name;
   let _ = filesystem.make_directories(to);
-  for f in read_dir(dir()).unwrap_or([]) {
+  for f in filesystem.entries(dir()).unwrap_or([]) {
     let _ = write_file_bytes(to + "/" + f, read_file_bytes(dir() + "/" + f).unwrap_or([]));
   }
   to

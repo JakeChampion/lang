@@ -8,7 +8,7 @@ A `Stream` is one AAudio stream: a capture stream from the microphone, or a play
 
 A capture stream uses the voice-communication input preset. This preset turns on the noise suppressor and the gain control of the device. A playback stream from `playback` carries speech with the media usage, so it plays on the loudspeaker at the media volume.
 
-`playback_for` gives a stream with another usage: `USAGE_ALARM` plays at the alarm volume, also when the phone is silent, and `USAGE_NOTIFICATION` at the notification volume. These two streams carry sounds, not speech. The voice-communication usage plays on the earpiece. The earpiece is too quiet when the phone is not at the ear.
+`playback_for` gives a stream with another usage: `Alarm` plays at the alarm volume, also when the phone is silent, and `Notification` at the notification volume. These two streams carry sounds, not speech. The voice-communication usage plays on the earpiece. The earpiece is too quiet when the phone is not at the ear.
 
 Each stream uses the full capacity of its buffer and not the low-latency mode. In the low-latency mode, a buffer can hold less than 10 ms. Then one frame of speech does not fit in it.
 
@@ -124,6 +124,7 @@ AAudio reports no device ID.
 ```fern
 <<module introduction>>=
 // This module captures and plays 16-bit audio through AAudio.
+import "core/cmp";
 import "std/ffi";
 import "std/i32";
 import "std/i64";
@@ -243,7 +244,7 @@ function c_clock_gettime(clock: i32, time: usize): i32;
 
 ### `streams`
 
-The AAudio constants: the direction is 0 for output and 1 for input, and the format 1 is 16-bit PCM. The performance mode 10 is none. The usage 1 is media, 4 is alarm and 5 is notification. The content type 1 is speech and 4 is sonification, and the input preset 7 is voice communication.
+The AAudio constants: the direction is 0 for output and 1 for input, and the format 1 is 16-bit PCM. The performance mode 10 is none. The input preset 7 is voice communication.
 
 ```fern
 <<streams>>=
@@ -252,18 +253,29 @@ pub struct Stream { ptr: usize, rate: i32 }
 @derive(ffi.CLayout)
 pub struct Timestamp { frame_position: i64, monotonic_ns: i64 }
 
-pub const USAGE_MEDIA: i32 = 1;
+// What a playback stream carries. The person sets the volume of each.
+@derive(cmp.Eq)
+pub enum Usage { Media, Alarm, Notification }
 
-pub const USAGE_ALARM: i32 = 4;
-
-pub const USAGE_NOTIFICATION: i32 = 5;
-
-function open(input: bool, rate: i32, usage: i32): Stream {
-  let content = 4;
-  if usage == USAGE_MEDIA {
-    content = 1;
+// The AAUDIO_USAGE_ value of `u`.
+function usage_code(u: Usage): i32 {
+  match u {
+    Media => 1,
+    Alarm => 4,
+    Notification => 5,
   }
-  let ptr = filled(open_stream(plain(input, rate, usage, 1, content, 0)));
+}
+
+// AAUDIO_CONTENT_TYPE_SPEECH for media, or AAUDIO_CONTENT_TYPE_SONIFICATION.
+function content_of(u: Usage): i32 {
+  match u {
+    Media => 1,
+    Alarm | Notification => 4,
+  }
+}
+
+function open(input: bool, rate: i32, usage: Usage): Stream {
+  let ptr = filled(open_stream(plain(input, rate, usage, 1, content_of(usage), 0)));
   if ptr == 0 as usize {
     return Stream { ptr: ptr, rate: 0 };
   }
@@ -284,10 +296,10 @@ const MODE_LOW_LATENCY: i32 = 12;
 // more, or the frames that the device chooses for 0. `callback` is the C
 // entry of the data callback, or 0 for a stream that the app reads or
 // writes. The callback gets the word `user`.
-struct Plan { input: bool, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
+struct Plan { input: bool, rate: i32, usage: Usage, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
 
 // The plan of a stream of 16-bit samples that the app reads or writes.
-function plain(input: bool, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
+function plain(input: bool, rate: i32, usage: Usage, channels: i32, content: i32, capacity: i32): Plan {
   Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize }
 }
 
@@ -316,7 +328,7 @@ function open_stream(p: Plan): usize {
     if p.input {
       c_set_input_preset(builder, 7);
     } else {
-      c_set_usage(builder, p.usage);
+      c_set_usage(builder, usage_code(p.usage));
     }
     __store_ptr(slot, 0 as usize);
     let opened: i32 = c_open_stream(builder, slot);
@@ -346,7 +358,7 @@ function filled(stream: usize): usize {
 
 // The stream of a ring. It keeps a short buffer: the ring holds the sound.
 function ring_stream(rate: i32, channels: i32, ring: usize): usize {
-  let stream = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, channels, 2, 0), callback: music_data_entry(), user: ring });
+  let stream = open_stream(Plan { ...plain(false, rate, Media, channels, 2, 0), callback: music_data_entry(), user: ring });
   if stream == 0 as usize {
     return stream;
   }
@@ -356,17 +368,17 @@ function ring_stream(rate: i32, channels: i32, ring: usize): usize {
 // A capture stream from the microphone at `rate` samples a second. The
 // device can choose another rate, which `rate` of the stream gives.
 pub function capture(rate: i32): Stream {
-  open(true, rate, USAGE_MEDIA)
+  open(true, rate, Media)
 }
 
 // A playback stream of speech at `rate` samples a second.
 pub function playback(rate: i32): Stream {
-  open(false, rate, USAGE_MEDIA)
+  open(false, rate, Media)
 }
 
 // A playback stream of sounds at `rate` samples a second, with `usage`:
-// USAGE_ALARM or USAGE_NOTIFICATION.
-pub function playback_for(rate: i32, usage: i32): Stream {
+// Alarm or Notification.
+pub function playback_for(rate: i32, usage: Usage): Stream {
   open(false, rate, usage)
 }
 
@@ -584,7 +596,7 @@ pub function (m: Music) timestamp(): Option[Timestamp] {
 // quarter of a second, so the sound goes on while the app is late.
 pub function music(rate: i32, channels: i32): Music {
   let count = channels.max(1).min(2);
-  let ptr = filled(open_stream(plain(false, rate, USAGE_MEDIA, count, 2, rate / 4)));
+  let ptr = filled(open_stream(plain(false, rate, Media, count, 2, rate / 4)));
   if ptr == 0 as usize {
     return Music { ptr: ptr, rate: 0, channels: count };
   }
@@ -1025,7 +1037,7 @@ pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven
   if entry == 0 as usize {
     return none;
   }
-  let ptr = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, count, 2, 0), format: FORMAT_FLOAT, mode: MODE_LOW_LATENCY, callback: entry, user: user });
+  let ptr = open_stream(Plan { ...plain(false, rate, Media, count, 2, 0), format: FORMAT_FLOAT, mode: MODE_LOW_LATENCY, callback: entry, user: user });
   if ptr == 0 as usize {
     return none;
   }

@@ -1,10 +1,12 @@
 package e2ecompiler
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/pkg/modload"
+	"github.com/jakechampion/lang/internal/syntax/ast"
 	"github.com/jakechampion/lang/internal/syntax/printer"
 )
 
@@ -15,7 +17,15 @@ func assemblerSource(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatalf("load %s: %v", name, err)
 	}
-	return printer.Format(prog)
+	return flatSource(prog)
+}
+
+var flatDerive = regexp.MustCompile(`@derive\(\w+?__(\w+)\)`)
+
+// flatSource prints a flattened program for the parser of the self-host, which
+// writes the methods of a derive only for the name that a program gives it.
+func flatSource(prog *ast.Program) string {
+	return flatDerive.ReplaceAllString(printer.Format(prog), "@derive($1)")
 }
 
 // assemblerJoin flattens several compiler modules as one root module, so the
@@ -27,7 +37,7 @@ func assemblerJoin(t *testing.T, names ...string) string {
 	if err != nil {
 		t.Fatalf("load %v: %v", names, err)
 	}
-	return printer.Format(prog)
+	return flatSource(prog)
 }
 
 // joinedSource is several compiler modules as one module, with each import once.
