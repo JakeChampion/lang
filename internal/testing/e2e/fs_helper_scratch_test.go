@@ -17,9 +17,9 @@ function step(): i32 {
   match (filesystem.link_target("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(t) => { if (t.len() == 0) { return 20; } }, Err(_) => { return 21; } }
   match (filesystem.hard_link("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 22; } }
   match (filesystem.entries("/tmp/fern_fs_scratch_gate/d")) { Ok(names) => { if (names.len() != 3) { return 23; } }, Err(_) => { return 24; } }
-  match (remove_file("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 25; } }
-  match (remove_file("/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 26; } }
-  match (remove_dir_all("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 27; } }
+  match (filesystem.remove("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 25; } }
+  match (filesystem.remove("/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 26; } }
+  match (filesystem.remove_tree("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 27; } }
   match (filesystem.make_directory("/tmp/fern_fs_scratch_gate/d", 493)) { Ok(_) => {}, Err(_) => { return 28; } }
   match (filesystem.remove_directory("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 29; } }
   return 0;
@@ -31,7 +31,7 @@ function main(): i32 {
     if (r != 0) { return r; }
     i = i + 1;
   }
-  match (remove_dir_all("/tmp/fern_fs_scratch_gate")) { Ok(_) => {}, Err(_) => { return 8; } }
+  match (filesystem.remove_tree("/tmp/fern_fs_scratch_gate")) { Ok(_) => {}, Err(_) => { return 8; } }
   return 0;
 }`, rounds)
 }

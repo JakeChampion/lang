@@ -291,7 +291,7 @@ function flush_out(m: Merge): () {
 
 function remove_tmp(m: Merge): () {
   if m.tmp.get().len() > 0 {
-    match remove_file(m.tmp.get()) {
+    match filesystem.remove(m.tmp.get()) {
       Ok(_) => {},
       Err(_) => {}
     }

@@ -7,6 +7,7 @@ import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
+import "std/android/ui/scene";
 import "std/android/ui/sim";
 import "std/jpeg";
 import "std/option";
@@ -346,10 +347,16 @@ function test_split(): test.TestOutcome {
   let Some(out) = m.output else {
     return test.fail("no output");
   };
-  let y = p.preview.height / 2;
-  let left = m.shown.pixel(10, y) == p.preview.pixel(10, y);
-  let right = m.shown.pixel(300, y) == out.preview.pixel(300, y);
-  test.assert_eq(left.to_string() + " " + right.to_string() + " " + m.split.to_string(), "true true 0.25")
+  let wide = p.preview.width;
+  let at = wide / 4;
+  let parts: string[] = [];
+  for n in s.shell.host.lay.nodes {
+    if let scene.Part(key, img, x, _, w, _) = n.paint {
+      let whose = if img.pixels == p.preview.pixels { "original" } else if img.pixels == out.preview.pixels { "output" } else { "other" };
+      parts = parts.append(f"{whose} {x == 0} {x == at} {w == at} {w == wide - at}");
+    }
+  }
+  test.assert_eq(parts.join(" | ") + " " + m.split.to_string(), "original true false true false | output false true false true 0.25")
 }
 
 function test_save_and_share(): test.TestOutcome {

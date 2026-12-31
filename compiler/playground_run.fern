@@ -355,7 +355,7 @@ function emit(merged: ast.Module, files: string[], target: platforms.Target, for
     merged = fern.provider_entries(exported, target);
     roots = names;
   }
-  if report_diags(fern.capability_diags(merged, target), files) {
+  if report_diags(fern.typed_capability_diags(merged, merged, target), files) {
     return 1;
   }
   if report_diags(fern.annotated_diags(merged), files) {

@@ -1149,7 +1149,7 @@ function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoiste
   if caps.len() == 0 {
     return InlineCloRes { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: lam.body }), funcs: funcs, counter: counter };
   }
-  let cloname = parser.decl_key(fd) + "$clo" + util.i32_to_string(counter);
+  let cloname = ast.decl_key(fd) + "$clo" + util.i32_to_string(counter);
   if let Some(clo) = make_clo_func(lam, cloname, fd, structs, mfuncs) {
     let capargs: ast.Expr[] = [];
     for ci in 0..caps.len() {
@@ -1196,7 +1196,7 @@ function named_wrap_name(fnname: string, fd: ast.FuncDecl, counter: i32, mfuncs:
   if irtables.sig_reg_has_exact(mfuncs.local, fnname) {
     return fnname + "$wrap";
   }
-  parser.decl_key(fd) + "$wrap" + util.i32_to_string(counter)
+  ast.decl_key(fd) + "$wrap" + util.i32_to_string(counter)
 }
 
 function (h: Hoisted) added_once(f: ast.FuncDecl): Hoisted {
@@ -1217,7 +1217,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
       if caps.len() > 0 {
         return try_inline_closure(lam, fd, funcs, counter, structs, mfuncs);
       }
-      let wn = parser.decl_key(fd) + "$wrap" + util.i32_to_string(counter);
+      let wn = ast.decl_key(fd) + "$wrap" + util.i32_to_string(counter);
       let wf = make_wrap_lambda_func(lam, wn);
       let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
       return InlineCloRes { expr: marker, funcs: funcs.added(wf), counter: counter + 1 };
@@ -1582,7 +1582,7 @@ function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, fun
   }
   let scope = iife_scope_fd(fd, stmts);
   let scope_vars = iife_scope_vars(vars, stmts);
-  let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", vars.deferred, LiftAcc { funcs: [], counter: counter });
+  let cl = closure_lift_all(stmts, scope, ast.decl_key(scope) + "$direct", vars.deferred, LiftAcc { funcs: [], counter: counter });
   let body = cl.body;
   for f in cl.acc.funcs {
     funcs = funcs.added(f);
@@ -2609,7 +2609,7 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoisted,
     ps = ps.append(cp);
     args = args.append(ast.ExprIdent(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
-  let nm = parser.iife_name(parser.decl_key(fd), counter);
+  let nm = parser.iife_name(ast.decl_key(fd), counter);
   let notp: string[] = [];
   let sig = lam.ret_sig.or_else(() => returned_fn_contract(lam.body, caps, mfuncs));
   let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", sig));

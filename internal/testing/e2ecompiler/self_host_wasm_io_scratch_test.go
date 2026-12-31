@@ -46,8 +46,9 @@ function main(): i32 {
 				t.Fatal(err)
 			}
 		}},
-		{"remove_dir_all", `function main(): i32 {
-    match (remove_dir_all("tree")) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
+		{"remove_dir_all", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("tree")) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
     return 5;
 }`, "", 1, func(t *testing.T, dir string) {
 			for _, d := range []string{"tree/a/b", "tree/c"} {

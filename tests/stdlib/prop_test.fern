@@ -1,0 +1,109 @@
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/prop";
+import "std/string";
+import "std/test";
+import "std/u64";
+import "std/utf8";
+
+@derive(cmp.Debug)
+struct Point { x: i32, y: i32 }
+
+@derive(cmp.Debug, prop.Arbitrary)
+struct Item { id: i32, tags: string[], next: Option[(i32, bool)] }
+
+@derive(cmp.Debug, prop.Arbitrary)
+enum Term { Add(Term, Term), Num(i32), Neg(Term) }
+
+function eval(t: Term): i64 {
+  match t {
+    Add(a, b) => eval(a) + eval(b),
+    Num(n) => n as i64,
+    Neg(a) => 0 as i64 - eval(a),
+  }
+}
+
+function points(): prop.Gen[Point] {
+  prop.pair(prop.i32_between(-100, 100), prop.i32_between(-100, 100)).map((p: (i32, i32)): Point => Point { x: p.0, y: p.1 })
+}
+
+// The message of a check that must fail.
+function failure[T](g: prop.Gen[T], body: (T) => test.TestOutcome): string {
+  match prop.check(prop.config(), g, body) {
+    Fail(m) => m,
+    Pass => "the check passed",
+  }
+}
+
+// Whether the check of `body` fails with the shrunk value `shown`.
+function shrinks_to[T](g: prop.Gen[T], shown: string, body: (T) => test.TestOutcome): test.TestOutcome {
+  test.assert_contains(failure(g, body), "\n  value  " + shown + "\n")
+}
+
+function both(a: test.TestOutcome, b: test.TestOutcome): test.TestOutcome {
+  match a {
+    Pass => b,
+    Fail(m) => test.fail(m),
+  }
+}
+
+function sum(xs: i32[]): i64 {
+  let total = 0i64;
+  for x in xs {
+    total += x as i64;
+  }
+  total
+}
+
+function sorted(xs: i32[]): bool {
+  for i in 1..xs.len() {
+    if xs[i - 1] > xs[i] {
+      return false;
+    }
+  }
+  true
+}
+
+function main(): i32 {
+  let r = test.new("std/prop").property("i32_between stays in its range", prop.i32_between(-3, 9), (n: i32): test.TestOutcome => test.assert_true(n >= -3 && n <= 9)).property("i64_between stays in a range above zero", prop.i64_between(5000000000i64, 5000000007i64), (n: i64): test.TestOutcome => test.assert_true(n >= 5000000000i64 && n <= 5000000007i64)).property("f64_between gives finite numbers", prop.f64_between(-2.5, 1.5), (v: f64): test.TestOutcome => test.assert_true(v >= -2.5 && v <= 1.5)).property("ascii gives ASCII", prop.ascii(12), (s: string): test.TestOutcome => test.assert_true(s.len() <= 12 && s.bytes().all((b: u8): bool => b < 128u8))).property("strings gives UTF-8", prop.strings(12), (s: string): test.TestOutcome => match utf8.from_bytes(s.bytes()) {
+    Ok(back) => test.assert_eq(back, s),
+    Err(_) => test.fail("not UTF-8: " + s.to_debug()),
+  }).property("array_between keeps its limits", prop.bools().array_between(2, 5), (xs: bool[]): test.TestOutcome => test.assert_true(xs.len() >= 2 && xs.len() <= 5)).property("filter gives only accepted values", prop.i32s().filter((n: i32): bool => n % 2 == 0), (n: i32): test.TestOutcome => test.assert_eq(n % 2, 0)).property("two negations keep the value of a term", prop.any[Term](), (t: Term): test.TestOutcome => test.assert_eq(eval(Neg(Neg(t))), eval(t))).property("a sort of a user type puts it in order", points().array(20), (ps: Point[]): test.TestOutcome => test.assert_true(sorted(cmp.sort_by(ps, (a: Point, b: Point): i32 => a.x - b.x).map((p: Point): i32 => p.x))));
+  r.it("an integer shrinks to the limit", (): test.TestOutcome => shrinks_to(prop.i32s(), "1000", (n: i32): test.TestOutcome => test.assert_true(n < 1000))).it("a negative integer shrinks to the limit", (): test.TestOutcome => shrinks_to(prop.i64s(), "-77", (n: i64): test.TestOutcome => test.assert_true(n > -77i64))).it("an array shrinks its length and its elements", (): test.TestOutcome => shrinks_to(prop.i32s().array(30), "[0, 0, 0]", (xs: i32[]): test.TestOutcome => test.assert_true(xs.len() < 3))).it("an unsorted array shrinks to two elements", (): test.TestOutcome => shrinks_to(prop.i32s().array(30), "[1, 0]", (xs: i32[]): test.TestOutcome => test.assert_true(sorted(xs)))).it("a mapped user type shrinks", (): test.TestOutcome => shrinks_to(points(), "Point { x: 0, y: 11 }", (p: Point): test.TestOutcome => test.assert_true(p.y <= 10))).it("a value of and_then shrinks with the value before it", (): test.TestOutcome => {
+    let g = prop.i32_between(1, 50).and_then((n: i32): prop.Gen[i32] => prop.i32_between(0, n));
+    shrinks_to(g, "7", (n: i32): test.TestOutcome => test.assert_true(n < 7))
+  }).it("a string shrinks to the character that matters", (): test.TestOutcome => shrinks_to(prop.ascii(20), "\"!\"", (s: string): test.TestOutcome => test.assert_false(s.contains("!")))).it("one_of and element shrink to the first alternative", (): test.TestOutcome => {
+    let colours: string[] = ["red", "green", "blue"];
+    let first = failure(prop.element(colours), (c: string): test.TestOutcome => test.assert_eq(c, "red"));
+    let second = shrinks_to(prop.one_of([prop.just(4), prop.i32_between(5, 9)]), "4", (n: i32): test.TestOutcome => test.assert_true(n < 4));
+    both(test.assert_contains(first, "value  \"green\""), second)
+  }).it("an option and a triple shrink", (): test.TestOutcome => {
+    let first = shrinks_to(prop.i32s().option(), "Some(0)", (v: Option[i32]): test.TestOutcome => match v {
+      Some(_) => test.fail("some"),
+      None => test.pass(),
+    });
+    let g = prop.triple(prop.bools(), prop.u8s(), prop.u64s());
+    let second = shrinks_to(g, "(false, 3, 0)", (v: (bool, u8, u64)): test.TestOutcome => test.assert_true(v.1 < 3u8));
+    both(first, second)
+  }).it("a derived struct shrinks each field", (): test.TestOutcome => shrinks_to(prop.any[Item](), "Item { id: 0, tags: [\"\", \"\"], next: Some((0, false)) }", (i: Item): test.TestOutcome => test.assert_true(i.tags.len() < 2 || i.next.is_none()))).it("a derived recursive enum shrinks to its simplest variant", (): test.TestOutcome => shrinks_to(prop.any[Term](), "Num(100)", (t: Term): test.TestOutcome => test.assert_true(eval(t) < 100i64))).it("any makes each type of the module", (): test.TestOutcome => {
+    let ints = shrinks_to(prop.any[(i16, u16, u32, i64)](), "(0, 0, 0, 5)", (v: (i16, u16, u32, i64)): test.TestOutcome => test.assert_true(v.3 < 5i64));
+    let text = shrinks_to(prop.any[Result[string, u8]](), "Err(0)", (v: Result[string, u8]): test.TestOutcome => test.assert_true(v.is_ok()));
+    both(ints, text)
+  }).it("the seed of a failure repeats it on the first value", (): test.TestOutcome => {
+    let body = (xs: i32[]): test.TestOutcome => test.assert_true(sum(xs) < 100000i64);
+    let g = prop.i32_between(0, 50000).array(20);
+    let m = failure(g, body);
+    let seed = m.split("\n  seed ")[1].split(",")[0];
+    let again = prop.Config { ...prop.config(), seed: seed.parse[i32]().unwrap_or(-1) as i64 };
+    match prop.check(again, g, body) {
+      Fail(text) => test.assert_contains(text, "seed " + seed + ", after 0 values that pass"),
+      Pass => test.fail("no failure for the seed in: " + m),
+    }
+  }).it("a filter that refuses each value fails the check", (): test.TestOutcome => test.assert_contains(failure(prop.i32s().filter((n: i32): bool => false), (n: i32): test.TestOutcome => test.pass()), "the generator refused")).it("a check of no values fails", (): test.TestOutcome => match prop.check(prop.Config { ...prop.config(), values: 0 }, prop.bools(), (b: bool): test.TestOutcome => test.pass()) {
+    Fail(m) => test.assert_contains(m, "values must be > 0"),
+    Pass => test.fail("the check passed"),
+  }).finish()
+}

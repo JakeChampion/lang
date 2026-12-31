@@ -17,6 +17,7 @@ import "std/android/player";
 import "std/android/session";
 import "std/android/text";
 import "std/android/ui/scene";
+import "std/android/watchnext";
 import "std/i18n";
 import "std/log";
 import "std/string";
@@ -123,9 +124,9 @@ pub struct Device {
   pip: (bool) => (),
   in_pip: () => bool,
   // Puts a video on the Watch Next row of Android TV: its key, title, kind
-  // (watchnext.MOVIE or EPISODE), place, length and poster address. And
+  // (Movie or Episode), place, length and poster address. And
   // takes the video of a key off the row.
-  watch_next: (string, string, i32, i64, i64, string) => (),
+  watch_next: (string, string, watchnext.Kind, i64, i64, string) => (),
   watch_next_drop: (string) => (),
   // Gives the channel row of the app on Android TV its items. A phone has
   // no such row, and this changes nothing.
@@ -425,7 +426,7 @@ pub struct App {
 
 // A download of an item: the ID that Android gave, the item as the server
 // sent it, the name of its file, and its last state.
-pub struct Saved { id: i64, item: plex.Item, file: string, status: i32, done: i64, total: i64 }
+pub struct Saved { id: i64, item: plex.Item, file: string, status: download.Status, done: i64, total: i64 }
 
 // The time between two reads of the progress of the downloads.
 const DOWNLOAD_MS: i64 = 1000i64;
@@ -1865,7 +1866,7 @@ function load_downloads(dev: Device, dir: string): Saved[] {
     if f.len() == 5 {
       if let Some(it) = plex.parse_item(dev.read(download_meta_path(dir, f[1]))) {
         let held = plex.file_item(it, plex.transcoded_file(it, f[2]));
-        out = out.append(Saved { id: num64(f[0]), item: plex.Item { ...held, offset_ms: num64(f[4]) }, file: f[2], status: num(f[3]), done: 0i64, total: -1i64 });
+        out = out.append(Saved { id: num64(f[0]), item: plex.Item { ...held, offset_ms: num64(f[4]) }, file: f[2], status: download.status_of(num(f[3])), done: 0i64, total: -1i64 });
       }
     }
   }
@@ -1878,7 +1879,7 @@ function save_downloads(s: App): () {
   }
   let lines: string[] = [];
   for d in s.downloads {
-    lines = lines.append([d.id.to_string(), d.item.key, d.file, d.status.to_string(), d.item.offset_ms.to_string()].join("\t"));
+    lines = lines.append([d.id.to_string(), d.item.key, d.file, d.status.code().to_string(), d.item.offset_ms.to_string()].join("\t"));
   }
   s.dev.write(downloads_path(s.dir), lines.join("\n") + "\n");
 }
@@ -1898,16 +1899,16 @@ function saved_at(s: App, key: string): i32 {
 // The row of the download `d` on the screen of the downloads.
 function saved_row(s: App, d: Saved): ui.SavedRow {
   let state = s.texts.text("Waiting");
-  if d.status == download.DONE {
+  if d.status == download.Done {
     state = s.texts.text("Done");
-  } else if d.status == download.FAILED {
+  } else if d.status == download.Failed {
     state = s.texts.text("The download failed");
-  } else if d.status == download.PAUSED {
+  } else if d.status == download.Paused {
     state = s.texts.text("Paused");
-  } else if d.status == download.RUNNING {
+  } else if d.status == download.Running {
     state = download_percent(s, d.item.key).to_string() + "%";
   }
-  ui.SavedRow { title: plex.card_title(d.item), detail: plex.episode_line(d.item), state: state, done: d.status == download.DONE, at: -1 }
+  ui.SavedRow { title: plex.card_title(d.item), detail: plex.episode_line(d.item), state: state, done: d.status == download.Done, at: -1 }
 }
 
 // The rows of the downloads that are not done, under the cards of the
@@ -1915,7 +1916,7 @@ function saved_row(s: App, d: Saved): ui.SavedRow {
 function waiting_rows(s: App): ui.SavedRow[] {
   let out: ui.SavedRow[] = [];
   for at in 0..s.downloads.len() {
-    if s.downloads[at].status != download.DONE {
+    if s.downloads[at].status != download.Done {
       out = out.append(ui.SavedRow { ...saved_row(s, s.downloads[at]), at: at });
     }
   }
@@ -1928,7 +1929,7 @@ function download_percent(s: App, key: string): i32 {
     return -1;
   }
   let d = s.downloads[at];
-  if d.status == download.DONE {
+  if d.status == download.Done {
     return 100;
   }
   if d.total <= 0i64 {
@@ -1939,7 +1940,7 @@ function download_percent(s: App, key: string): i32 {
 
 // True while a download is not done.
 function downloading(s: App): bool {
-  s.downloads.filter((d: Saved): bool => d.status != download.DONE).len() > 0
+  s.downloads.filter((d: Saved): bool => d.status != download.Done).len() > 0
 }
 
 // True when the play reads a downloaded file.
@@ -1950,7 +1951,7 @@ function on_disk(p: Play): bool {
 // The home screen with no server and with downloads that play: it shows
 // a note in place of the error of the connection.
 function offline_home(s: App): bool {
-  s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): bool => d.status == download.DONE).len() > 0
+  s.offline && s.screen == ui.HOME && s.downloads.filter((d: Saved): bool => d.status == download.Done).len() > 0
 }
 
 // The rows of the screen: on the home screen, the downloads that are done
@@ -1959,7 +1960,7 @@ function shown_hubs(s: App): plex.Hub[] {
   if s.screen == ui.SEARCH {
     return s.results;
   }
-  let done = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let done = s.downloads.filter((d: Saved): bool => d.status == download.Done).map((d: Saved): plex.Item => d.item);
   if s.screen == ui.DOWNLOADS {
     return saved_hubs(s, done);
   }
@@ -2007,7 +2008,7 @@ function saved_hubs(s: App, done: plex.Item[]): plex.Hub[] {
 // come from the phone. With a server, the metadata of a card that the
 // server knows gives the synopsis.
 function open_saved(own s: App, card: plex.Item): App {
-  let done = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let done = s.downloads.filter((d: Saved): bool => d.status == download.Done).map((d: Saved): plex.Item => d.item);
   let children: plex.Item[] = [];
   for sh in plex.shelves(done) {
     if sh.card.key == card.key && card.kind != "movie" && card.kind != "episode" {
@@ -2081,7 +2082,7 @@ function got_download(own t: App, r: plex.Reply): App {
     t.dev.write(download_meta_path(t.dir, it.key), r.text());
   }
   let held = plex.file_item(it, !direct);
-  let u = App { ...t, downloads: t.downloads.append(Saved { id: id, item: held, file: name, status: download.PENDING, done: 0i64, total: -1i64 }), downloads_at: 0i64, error: "" };
+  let u = App { ...t, downloads: t.downloads.append(Saved { id: id, item: held, file: name, status: download.Pending, done: 0i64, total: -1i64 }), downloads_at: 0i64, error: "" };
   save_downloads(u);
   // The text of each subtitle comes with the file, so it shows with no
   // server.
@@ -2181,7 +2182,7 @@ function browse_event(own s: App, b: browse.Event): App {
 // Answers a request at once from what the app has, or asks the server and
 // answers when it replies.
 function browse_asked(own s: App, parent: string, req: browse.Request): App {
-  let saved = s.downloads.filter((d: Saved): bool => d.status == download.DONE).map((d: Saved): plex.Item => d.item);
+  let saved = s.downloads.filter((d: Saved): bool => d.status == download.Done).map((d: Saved): plex.Item => d.item);
   if parent == browse.ROOT && (s.sections.len() > 0 || s.base.uri.len() == 0) {
     let ok = s.dev.browse_answer(req, browse_root(s.sections, saved, s.texts.text("Downloads")));
     return s;
@@ -2332,14 +2333,14 @@ function download_tick(own s: App, now: i64): App {
   let changed = false;
   let lost = false;
   for d in s.downloads {
-    if d.status == download.DONE {
+    if d.status == download.Done {
       out = out.append(d);
     } else {
       let p = s.dev.download_progress(d.id);
-      if p.status == download.FAILED {
+      if p.status == download.Failed {
         s.dev.download_remove(d.id);
         lost = true;
-      } else if p.status != download.GONE {
+      } else if p.status != download.Gone {
         out = out.append(Saved { ...d, status: p.status, done: p.done, total: p.total });
       }
       changed = changed || p.status != d.status;
@@ -2606,7 +2607,7 @@ function subtitles_text(s: App): string {
 // stream at quality `q`, and its tracks.
 function stream_of(s: App, it: plex.Item, session: string, q: plex.Quality): (plex.Item, plex.Stream, plex.Choice) {
   let saved = saved_at(s, it.key);
-  if saved >= 0 && s.downloads[saved].status == download.DONE && s.dev.downloads_dir.len() > 0 {
+  if saved >= 0 && s.downloads[saved].status == download.Done && s.dev.downloads_dir.len() > 0 {
     let d = s.downloads[saved];
     let held = plex.Item { ...d.item, offset_ms: it.offset_ms };
     let choice = tracks_for(s, held);
@@ -3057,7 +3058,7 @@ function stop_play(own s: App, completed: bool): App {
     if finished {
       t.dev.watch_next_drop(p.item.key);
     } else if pos > 0i64 {
-      let kind = if p.item.kind == "episode" { 3 } else { 0 };
+      let kind = if p.item.kind == "episode" { watchnext.Episode } else { watchnext.Movie };
       t.dev.watch_next(p.item.key, plex.card_title(p.item), kind, pos, p.duration, plex.image_url(t.base, plex.poster(p.item), 400, 600));
     }
   }
@@ -4115,7 +4116,7 @@ pub function act(own s: App, a: string, n: scene.Node, x: i32): App {
   }
   if a.starts_with("saved:") {
     let at = num(a.split_at(6).1);
-    if at < t.downloads.len() && t.downloads[at].status == download.DONE {
+    if at < t.downloads.len() && t.downloads[at].status == download.Done {
       let it = t.downloads[at].item;
       return start_play(t, it, []);
     }
@@ -4505,7 +4506,7 @@ pub function view(s: App): ui.View {
     texts: s.texts,
     top: s.top, bottom: s.bottom,
     screen: s.screen, tab: s.tab, title: s.title, scroll: s.scroll, rows: s.rows, hubs: hubs,
-    sections: s.sections, items: s.items, total: s.total, sort: s.sort, unwatched: s.unwatched, letters: s.letters, menu: s.menu, menu_download: download_percent(s, s.menu.key), menu_smart: s.smart.contains(s.menu.key), saved: waiting_rows(s), saved_done: s.downloads.filter((d: Saved): bool => d.status == download.DONE).len(), saved_total: s.downloads.len(), now_playing: if s.play.active && s.screen != ui.PLAYER { p.item.title + " · " + p.item.grandparent } else { "" }, users: s.users, pin_for: s.pin_for, pin_digits: s.pin_digits, item: s.item, children: s.children,
+    sections: s.sections, items: s.items, total: s.total, sort: s.sort, unwatched: s.unwatched, letters: s.letters, menu: s.menu, menu_download: download_percent(s, s.menu.key), menu_smart: s.smart.contains(s.menu.key), saved: waiting_rows(s), saved_done: s.downloads.filter((d: Saved): bool => d.status == download.Done).len(), saved_total: s.downloads.len(), now_playing: if s.play.active && s.screen != ui.PLAYER { p.item.title + " · " + p.item.grandparent } else { "" }, users: s.users, pin_for: s.pin_for, pin_digits: s.pin_digits, item: s.item, children: s.children,
     pin_code: s.pin.code, error: if offline_home(s) { "" } else { s.texts.text(s.error) }, offline: offline_home(s), servers: s.servers, server_states: s.states,
     has_voice: s.dev.has_voice, listening: s.listening, query: s.query, typing: s.typing, account: s.account, server_name: s.server.name,
     quality: plex.qualities()[s.quality].name, language: language_text(s), subtitles: subtitles_text(s), caption_size: s.texts.text(["Small", "Medium", "Large"][s.caption_size]), caption_back: s.texts.text(if s.caption_box { "Panel" } else { "Shadow" }), smart: s.texts.format("{0} episodes", [smart_counts()[s.smart_count].to_string()]), player: pv, base: s.base,

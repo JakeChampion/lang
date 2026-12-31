@@ -434,10 +434,10 @@ function fetch(ctx: usize): page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
       let p = download.progress(ctx, id);
-      if p.status == download.DONE {
+      if p.status == download.Done {
         return (page.FETCH_DONE, p.done);
       }
-      if p.status == download.FAILED || p.status == download.GONE {
+      if p.status == download.Failed || p.status == download.Gone {
         return (page.FETCH_FAILED, p.done);
       }
       (page.FETCH_RUNNING, p.done)
@@ -462,8 +462,8 @@ function app_main(ctx: usize): usize {
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);
   let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false), day: cell_new(None) };
-  notify.channel(ctx, notify.Channel { id: DAYS, name: "Summary of the day", importance: notify.DEFAULT });
-  notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.DEFAULT });
+  notify.channel(ctx, notify.Channel { id: DAYS, name: "Summary of the day", importance: notify.Default });
+  notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.Default });
   let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);
   if !listed {
     log.warn("ask: the launcher did not take the shortcuts");

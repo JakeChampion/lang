@@ -415,6 +415,7 @@ an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
 an_associated_function_of_an_impl_for_a_nested_pattern 0
+an_associated_function_of_a_recursive_generic_enum 0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
@@ -731,6 +732,7 @@ defer_block_form                                     0
 defer_control_flow                                   0
 defer_in_loop                                        0
 defer_runs_for_a_return_in_a_value_branch            0
+derive_arbitrary_makes_each_kind_of_type 0
 derive_debug                                         0
 derive_default                                       0
 derive_default_generic_enum                          0
@@ -1096,6 +1098,7 @@ let_else_variant_binding_outlives_stmt               0
 let_function_type_gives_lambda_result                0
 literal_composite_takes_the_type_of_a_nested_part    0
 literal_expression_takes_the_type_of_its_place       0
+literal_in_a_compared_composite_takes_the_other_type 0
 literal_local_read_at_two_widths                     0
 literal_local_settles_from_every_use                 0
 literal_local_takes_its_use_width                    0

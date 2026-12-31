@@ -308,7 +308,7 @@ function main(): i32 {
 		`import "std/filesystem";
 function main(): i32 {
   match (write_file("`+rmPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
-  match (remove_file("`+rmPath+`")) { Err(e) => { return 2; }, Ok(_) => {} }
+  match (filesystem.remove("`+rmPath+`")) { Err(e) => { return 2; }, Ok(_) => {} }
   match (filesystem.metadata("`+rmPath+`")) { Ok(fs) => { return 3; }, Err(e) => { return 7; } }
 }`,
 		7)
@@ -324,7 +324,7 @@ function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-t
 		7)
 
 	runCase("fs_builtins_lifecycle",
-		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(").Replace(fsBuiltinsProgram),
+		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(", "(remove_dir_all(", "(filesystem.remove_tree(").Replace(fsBuiltinsProgram),
 		42)
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")

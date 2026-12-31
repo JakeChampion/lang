@@ -62,6 +62,6 @@ function main(): i32 {
   if store.recover(directory, "test").is_ok() {
     return 15;
   }
-  let cleanup = remove_dir_all(directory);
+  let cleanup = filesystem.remove_tree(directory);
   0
 }

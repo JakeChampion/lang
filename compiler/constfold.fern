@@ -374,6 +374,101 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, bool) {
   }
 }
 
+const TASK_CURRENT_BUILTIN: string = "__task_cur";
+
+// The module with each read of the current task as the constant 0, and true,
+// when no function of the module makes a task. Only `__task_new` makes the
+// record of a task, so such a program has no current task. A function that the constant
+// makes a constant, `async.in_task` for one, is a constant at each call, and
+// the branch of each test that a constant decides is pruned.
+pub function fold_task_free(mod: ast.Module): (ast.Module, bool) {
+  let makes = util.name_index(["__task_new"]);
+  let reads = util.name_index([TASK_CURRENT_BUILTIN]);
+  let any = false;
+  for fd in mod.funcs {
+    if astwalk.names_any(fd.body, makes) {
+      return (mod, false);
+    }
+    any = any || astwalk.names_any(fd.body, reads);
+  }
+  if !any {
+    return (mod, false);
+  }
+  let funcs: ast.FuncDecl[] = [];
+  let names: string[] = [];
+  let values: ast.Expr[] = [];
+  for fd in mod.funcs {
+    if !astwalk.names_any(fd.body, reads) {
+      funcs = funcs.append(fd);
+      continue;
+    }
+    let body = prune_block(fold_block(astwalk.map_stmts(fd.body, no_current_task)));
+    if let Some(value) = constant_result(body) {
+      if fd.params.len() == 0 && fd.receiver_type.len() == 0 {
+        names = names.append(fd.name);
+        values = values.append(value);
+      }
+    }
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
+  }
+  if names.len() == 0 {
+    return (ast.Module { ...mod, funcs: funcs }, true);
+  }
+  let index = util.name_index(names);
+  let out: ast.FuncDecl[] = [];
+  for fd in funcs {
+    if astwalk.names_any(fd.body, index) {
+      let body = astwalk.map_stmts(fd.body, (e: ast.Expr): ast.Expr => constant_call(e, index, values));
+      out = out.append(ast.FuncDecl { ...fd, body: prune_block(fold_block(body)) });
+    } else {
+      out = out.append(fd);
+    }
+  }
+  (ast.Module { ...mod, funcs: out }, true)
+}
+
+function no_current_task(e: ast.Expr): ast.Expr {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(id) = c.callee {
+      if id.name == TASK_CURRENT_BUILTIN && c.args.len() == 0 {
+        return lit_int(0, "i32");
+      }
+    }
+  }
+  e
+}
+
+// The literal that a body returns when it is only `return <literal>;`, in an
+// `unsafe` block or not.
+function constant_result(body: ast.Stmt[]): Option[ast.Expr] {
+  if body.len() != 1 {
+    return None;
+  }
+  if let ast.StmtReturn(r) = body[0] {
+    if let ast.ExprBool(_) = r.value {
+      return Some(r.value);
+    }
+  }
+  if let ast.StmtIf(f) = body[0] {
+    if f.origin == ast.UnsafeIf && f.else_body.len() == 0 {
+      return constant_result(f.then_body);
+    }
+  }
+  None
+}
+
+function constant_call(e: ast.Expr, names: util.NameIndex, values: ast.Expr[]): ast.Expr {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(id) = c.callee {
+      let at = names.find(id.name);
+      if at >= 0 && c.args.len() == 0 {
+        return values[at];
+      }
+    }
+  }
+  e
+}
+
 pub function elide_asserts(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {

@@ -221,13 +221,13 @@ func TestSelfHostAsmArm64Bootstrap(t *testing.T) {
 		},
 		{
 			"small-builtins-roundtrip",
-			"import \"std/clock\";\nfunction main(): i32 { " +
+			"import \"std/clock\";\nimport \"std/filesystem\";\nfunction main(): i32 { " +
 				"let a: f64 = 3.5; " +
 				"if (f64_from_bits(f64_bits(a)) != a) { return 1; } " +
 				"let h: f32 = 3.5 as f32; " +
 				"if (f32_from_bits(f32_bits(h)) != h) { return 2; } " +
 				"clock.sleep_millis(0); " +
-				"match (remove_file(\"/tmp/lang-no-such-file-zzz\")) { Err(_) => {}, Ok(_) => { return 3; } } " +
+				"match (filesystem.remove(\"/tmp/lang-no-such-file-zzz\")) { Err(_) => {}, Ok(_) => { return 3; } } " +
 				"return 42; }",
 			42,
 			"",

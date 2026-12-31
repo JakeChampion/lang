@@ -180,8 +180,8 @@ function main(): i32 {
 }
 `
 
-var semDumpUpdate = regexp.MustCompile(`(?m)^\s*v\d+ = k-5 \[[0-9,]*\] imm=(\d+)\s*$`)
-var semDumpFieldRead = regexp.MustCompile(`(?m)^\s*v\d+ = k-6 \[(\d+),\] imm=\d+ (b|name)\s*$`)
+var semDumpUpdate = regexp.MustCompile(`(?m)^\s*v\d+ = record_new \[[0-9,]*\] imm=(\d+)\s*$`)
+var semDumpFieldRead = regexp.MustCompile(`(?m)^\s*v\d+ = record_get \[(\d+),\] imm=\d+ (b|name)\s*$`)
 
 func TestSelfHostSplicedUpdateNamesItsBase(t *testing.T) {
 	c := buildSelfHostCLI(t)
@@ -242,7 +242,7 @@ func TestSelfHostBuilderUpdateRuns(t *testing.T) {
 		semInlineWants("224\n230\n212\n241\n"))
 }
 
-var semDumpBuilderCall = regexp.MustCompile(`(?m)^\s*v\d+ = k-7 \[[0-9,]*\] imm=\d+ fresh\s*$`)
+var semDumpBuilderCall = regexp.MustCompile(`(?m)^\s*v\d+ = call \[[0-9,]*\] imm=\d+ fresh\s*$`)
 
 // A record update of the result of a builder reads only the fields of that
 // result. The body of the builder goes into the caller, and the update

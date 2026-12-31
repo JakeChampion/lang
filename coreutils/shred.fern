@@ -534,7 +534,7 @@ function remove_entry(path: string, s: Settings): bool {
   if s.how != how_unlink() {
     target = wipe_names(path, s);
   }
-  match remove_file(target) {
+  match filesystem.remove(target) {
     Err(e) => {
       gnu.error(path + ": " + gnu.io_error_text(e));
       return false;

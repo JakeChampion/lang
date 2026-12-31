@@ -1,7 +1,6 @@
 import "core/map";
 import "./ast";
 import "./platforms";
-import "./parser";
 import "./typeref";
 import "./typeinfo";
 import "./returninfer";
@@ -5680,7 +5679,7 @@ function emit_str_op_wat(o: ir.Op): string {
 }
 
 function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool): string {
-  let fn_name = parser.decl_key(fd);
+  let fn_name = ast.decl_key(fd);
   let body = ircore.body_for_emit(fn_name, r);
   emit_function_ir_named(ns, body, fn_name, result_wat(body, fd, structs), strs, caggs, structs, fn_table, funcs, vgate, san)
 }

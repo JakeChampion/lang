@@ -275,7 +275,7 @@ function replace_existing(cfg: Cfg, target: string, src: string, text: string, s
 }
 
 function drop_temp(path: string): () {
-  match remove_file(path) {
+  match filesystem.remove(path) {
     Ok(_) => {},
     Err(_) => {}
   }

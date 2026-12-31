@@ -51,6 +51,17 @@ function printable(rom: [u8], at: i32): bool {
   true
 }
 
+// The program of the header at `at` starts as most programs do: it stops the
+// interrupts, or it leaves the mode of the old processor. Homebrew ROMs can
+// have no other sign of the mapping.
+function starts(rom: [u8], at: i32, mapping: i32): bool {
+  let start = half(rom, at + 0x3C);
+  let base = at - PLACES[mapping];
+  let place = if mapping == 0 { start & 0x7FFF } else { PLACES[mapping] & 0x400000 | start };
+  let first = byte(rom, base + place);
+  first == 0x78 || first == 0x18
+}
+
 // How much the bytes at `at` look like a header for `mapping`. A true
 // header has 5 or more.
 function score(rom: [u8], at: i32, mapping: i32): i32 {
@@ -65,6 +76,9 @@ function score(rom: [u8], at: i32, mapping: i32): i32 {
     out += 4;
   }
   if printable(rom, at) {
+    out += 2;
+  }
+  if starts(rom, at, mapping) {
     out += 2;
   }
   let size = byte(rom, at + 0x17);

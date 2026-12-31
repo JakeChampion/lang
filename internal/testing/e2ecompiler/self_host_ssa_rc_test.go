@@ -641,7 +641,8 @@ function main(): i32 {
     let viaPlan = ssaunits.plan(viaFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!viaPlan.ok) { eprint(viaPlan.why); return 155; }
     let pushPlan = ssaunits.plan(appendFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
-    let table = ssaunits.grow_table(["push", "via"], [appendFunc, viaFunc], [pushPlan, viaPlan]);
+    let parts = ssaunits.grow_parts(["push", "via"], [appendFunc, viaFunc], [pushPlan, viaPlan]);
+    let table = ssaunits.grow_table(parts, [appendFunc, viaFunc], [pushPlan, viaPlan]);
     let sawPushRow: bool = false;
     let sawViaRow: bool = false;
     for row in table.rows {

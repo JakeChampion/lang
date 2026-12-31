@@ -1,6 +1,7 @@
 // Tests of std/android/text. The test font has 1000 units to the em: "A" is
 // 600 units wide and "V" is 850 with its side bearings, so at 10 pixels to
 // the em "AAAA" is 24 pixels wide.
+import "std/filesystem";
 import "std/android/fonts";
 import "std/android/text";
 import "std/array";
@@ -398,7 +399,7 @@ function test_emoji_sequences(): test.TestOutcome {
   let texts = ["🇬🇧", "👍🏽", "👩\u{200D}🚀", "1️⃣", "❤️", "🚀\u{200D}👍", "A❤️A", "👍"];
   let fs = plain.covering(0, texts.join(""), find);
   let again = fs.covering(0, texts.join(""), find).looked() == fs.looked();
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let one = "";
   for s in texts {
     one += if text.is_picture(fs, 0, s) { "y" } else { "n" };
@@ -427,7 +428,7 @@ function test_hidden_characters(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let same = count(plain, "A️A") == count(plain, "AA");
   test.assert_eq([same.to_string(), count(fs, "☁️"), clouds.has_colors(clouds.glyph(32)).to_string()].join(" "), "true 1/16 false")
 }

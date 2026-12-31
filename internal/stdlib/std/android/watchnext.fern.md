@@ -39,6 +39,7 @@ Declare `com.android.providers.tv.permission.WRITE_EPG_DATA` in the app manifest
 <<module introduction>>=
 // This module puts items on the Watch Next row and on a channel row of
 // Android TV.
+import "core/cmp";
 import "std/android";
 import "std/android/watchnext/bindings";
 import "std/clock";
@@ -53,19 +54,22 @@ The kinds are the values of `TYPE_MOVIE`, `TYPE_TV_SERIES`, `TYPE_TV_SEASON`, `T
 
 ```fern
 <<programs>>=
-pub const MOVIE: i32 = 0;
+// What a program of the home screen is.
+@derive(cmp.Eq)
+pub enum Kind { Movie, Series, Season, Episode, Track, Album, Artist }
 
-pub const SERIES: i32 = 1;
-
-pub const SEASON: i32 = 2;
-
-pub const EPISODE: i32 = 3;
-
-pub const TRACK: i32 = 7;
-
-pub const ALBUM: i32 = 8;
-
-pub const ARTIST: i32 = 9;
+// The TYPE_ value of `TvContract.PreviewPrograms` for `k`.
+function kind_code(k: Kind): i32 {
+  match k {
+    Movie => 0,
+    Series => 1,
+    Season => 2,
+    Episode => 3,
+    Track => 7,
+    Album => 8,
+    Artist => 9,
+  }
+}
 
 const CONTINUE: i32 = 0;
 
@@ -77,7 +81,7 @@ const CHANNELS: string = "content://android.media.tv/channel";
 
 const PREVIEWS: string = "content://android.media.tv/preview_program";
 
-pub struct Program { id: string, title: string, kind: i32, position_ms: i64, duration_ms: i64, poster: string, link: string }
+pub struct Program { id: string, title: string, kind: Kind, position_ms: i64, duration_ms: i64, poster: string, link: string }
 ```
 
 ### `calls`
@@ -109,7 +113,7 @@ pub function keep(ctx: usize, p: Program): bool {
 
 function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[(), jni.JavaError] {
   program_text(e, tv, values, p)?;
-  put_number(e, tv, values, "type", p.kind as i64)?;
+  put_number(e, tv, values, "type", kind_code(p.kind) as i64)?;
   put_number(e, tv, values, "watch_next_type", CONTINUE as i64)?;
   put_number(e, tv, values, "last_playback_position_millis", p.position_ms)?;
   put_number(e, tv, values, "duration_millis", p.duration_ms)?;
@@ -238,7 +242,7 @@ function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
 
 function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[(), jni.JavaError] {
   put_number(e, tv, values, "channel_id", channel)?;
-  put_number(e, tv, values, "type", p.kind as i64)?;
+  put_number(e, tv, values, "type", kind_code(p.kind) as i64)?;
   program_text(e, tv, values, p)?;
   if p.poster.len() > 0 {
     put_number(e, tv, values, "poster_art_aspect_ratio", POSTER as i64)?;

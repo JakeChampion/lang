@@ -1,0 +1,49 @@
+import "core/cmp";
+import "std/prop" as p;
+import "std/test";
+
+@derive(cmp.Debug, p.Arbitrary)
+struct Item { id: i32, tags: string[], next: Option[(i32, bool)] }
+
+// The simplest variant is Num, and not the first one.
+@derive(cmp.Debug, p.Arbitrary)
+enum Term { Add(Term, Term), Num(i32), Neg(Term) }
+
+@derive(cmp.Debug, p.Arbitrary)
+enum Tree[T] { Node(Tree[T], T, Tree[T]), Leaf }
+
+@derive(cmp.Debug, p.Arbitrary)
+struct Pair[A, B] { a: A, b: Result[B, A] }
+
+function eval(t: Term): i64 {
+  match t {
+    Add(a, b) => eval(a) + eval(b),
+    Num(n) => n as i64,
+    Neg(a) => 0 as i64 - eval(a),
+  }
+}
+
+function size[T](t: Tree[T]): i32 {
+  match t {
+    Leaf => 0,
+    Node(l, _, r) => size(l) + 1 + size(r),
+  }
+}
+
+// The line of the failure that has the shrunk value.
+function shrunk(outcome: test.TestOutcome): string {
+  if let test.Fail(m) = outcome {
+    return m.split("\n")[1];
+  }
+  "pass"
+}
+
+function main(): i32 {
+  let conf = p.config();
+  print(shrunk(p.check(conf, p.any[Item](), (i: Item): test.TestOutcome => test.assert_true(i.tags.len() < 2 || i.next.is_none()))));
+  print(shrunk(p.check(conf, p.any[Term](), (t: Term): test.TestOutcome => test.assert_true(eval(t) < 100 as i64))));
+  print(shrunk(p.check(conf, p.any[Term](), (t: Term): test.TestOutcome => test.assert_true(eval(Neg(Neg(t))) == eval(t)))));
+  print(shrunk(p.check(conf, p.any[Tree[(u8, string)]](), (t: Tree[(u8, string)]): test.TestOutcome => test.assert_true(size(t) < 2))));
+  print(shrunk(p.check(conf, p.any[Pair[bool, u8]](), (x: Pair[bool, u8]): test.TestOutcome => test.assert_true(!x.a))));
+  0
+}

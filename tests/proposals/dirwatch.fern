@@ -356,21 +356,21 @@ function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
       if !write_at(d, "keep.txt", "unchanged")
         || !write_at(d, "edit.txt", "before")
         || !write_at(d, "gone.txt", "doomed") {
-        let _w = remove_dir_all(d);
+        let _w = filesystem.remove_tree(d);
         return test.fail("could not write the initial files");
       }
       let before = snapshot(d);
       if before.len() != 3 {
-        let _w2 = remove_dir_all(d);
+        let _w2 = filesystem.remove_tree(d);
         return test.fail("the initial snapshot saw "
           + before.len().to_string() + " files, not 3");
       }
       let _e = write_at(d, "edit.txt", "aftr!!");
       let _n = write_at(d, "new.txt", "fresh");
-      let _r = remove_file(d + "/gone.txt");
+      let _r = filesystem.remove(d + "/gone.txt");
       let after = snapshot(d);
       let c = diff(before, after);
-      let _w3 = remove_dir_all(d);
+      let _w3 = filesystem.remove_tree(d);
 
       if c.created.len() != 1 || c.created[0] != "new.txt" {
         return test.fail("created = " + c.created.len().to_string()
@@ -400,7 +400,7 @@ function test_polling_an_unchanged_directory_is_silent(): test.TestOutcome {
       let first = snapshot(d);
       let second = snapshot(d);
       let c = diff(first, second);
-      let _w = remove_dir_all(d);
+      let _w = filesystem.remove_tree(d);
       if total(c) != 0 {
         return test.fail("two snapshots of an untouched directory"
           + " differ by " + total(c).to_string() + " changes");
@@ -440,7 +440,7 @@ function main(): i32 {
 
       let _d = write_at(d, "notes.md", "world");
       let _e = write_at(d, "fresh.log", "new");
-      let _f = remove_file(d + "/stale.tmp");
+      let _f = filesystem.remove(d + "/stale.tmp");
 
       let after = snapshot(d);
       let ch = diff(before, after);
@@ -450,7 +450,7 @@ function main(): i32 {
       eprint("  " + show("deleted", ch.deleted));
       eprint("  third poll (nothing touched): "
         + total(diff(after, snapshot(d))).to_string() + " changes");
-      let _g = remove_dir_all(d);
+      let _g = filesystem.remove_tree(d);
     }
   }
 

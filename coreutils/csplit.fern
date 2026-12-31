@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -680,7 +681,7 @@ function out_close(own st: St): St {
     cleanup_exit(s);
   }
   if s.written == 0 as i64 && s.s.elide {
-    match remove_file(s.name) {
+    match filesystem.remove(s.name) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -698,7 +699,7 @@ function delete_all(st: St): () {
   }
   let i = 0;
   while i < st.created {
-    match remove_file(st.s.prefix + fmt_apply(st.s.fmt, i)) {
+    match filesystem.remove(st.s.prefix + fmt_apply(st.s.fmt, i)) {
       Ok(_) => {},
       Err(_) => {}
     }

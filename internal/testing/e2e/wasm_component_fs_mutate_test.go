@@ -26,9 +26,9 @@ function main(): i32 {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }
-    match (remove_file(d + "/a.txt")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.remove(d + "/a.txt")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file(d + "/a.txt")) { Ok(s) => { return 1; }, Err(e) => {} }
-    match (remove_file(d + "/a.txt")) { Ok(_) => { return 1; }, Err(e) => {} }
+    match (filesystem.remove(d + "/a.txt")) { Ok(_) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {
@@ -217,9 +217,9 @@ function main(): i32 {
         Err(e) => { return 1; },
         Ok(names) => { if (names.len() != 1) { return 1; } }
     }
-    match (remove_dir_all(d)) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.remove_tree(d)) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.metadata(d)) { Ok(fs) => { return 1; }, Err(e) => {} }
-    match (remove_dir_all(d)) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.remove_tree(d)) { Err(e) => { return 1; }, Ok(_) => {} }
     return 0;
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {

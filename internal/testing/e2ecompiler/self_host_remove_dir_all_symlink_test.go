@@ -13,12 +13,13 @@ import (
 // remove_dir_all removes a link and does not follow it (#16840). The tree
 // holds a link to a directory outside it, a link to a file outside it, and a
 // link loop. A path below a file is an error, not a success.
-const removeDirAllSymlinkSrc = `function main(): i32 {
-    match (remove_dir_all("tree")) {
+const removeDirAllSymlinkSrc = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("tree")) {
         Err(_) => { return 1; },
         Ok(_) => {},
     }
-    match (remove_dir_all("plain.txt/below")) {
+    match (filesystem.remove_tree("plain.txt/below")) {
         Err(_) => {},
         Ok(_) => { return 2; },
     }

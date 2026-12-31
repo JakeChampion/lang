@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp4/alac";
 import "std/audio/mp4/file";
 import "std/audio/pcm";
@@ -56,7 +57,7 @@ function fixture(encoded: string, check: (Reader, [u8]) => Result[(), string]): 
   let Ok(writer) = open_exclusive(path) else {
     return Err("create fixture");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   let written = writer.write_bytes(bytes);
   let closed = writer.close();
   if written.is_err() || closed.is_err() {

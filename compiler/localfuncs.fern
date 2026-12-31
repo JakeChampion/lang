@@ -171,7 +171,7 @@ function hl_list_has_cycle(stmts: ast.Stmt[]): bool {
 }
 
 function hl_capture_list(lam: ast.ExprLambda, lifted: string[], enclosing: string[]): string[] {
-  let shadow = parser.param_names(lam.params);
+  let shadow = ast.param_names(lam.params);
   shadow = hl_append_str(shadow, hl_collect_var_names(lam.body));
   let caps: string[] = [];
   for i in 0..enclosing.len() {
@@ -236,7 +236,7 @@ pub function nested_fn_late_captures(stmts: ast.Stmt[]): LateCapture[] {
 struct HlScope { names: string[], env: typeinfer.MEnv, fns: monofns.MFns, owner: string }
 
 function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
-  let names = hl_append_str(hl_append_str(sc.names, parser.param_names(lam.params)), hl_collect_var_names(lam.body));
+  let names = hl_append_str(hl_append_str(sc.names, ast.param_names(lam.params)), hl_collect_var_names(lam.body));
   let pe = parser.me_env_from_params(lam.params);
   let env = typeinfer.MEnv { mnames: hl_append_str(sc.env.mnames, pe.mnames), mtypes: hl_append_str(sc.env.mtypes, pe.mtypes) };
   HlScope { ...sc, names: names, env: env }
@@ -422,7 +422,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
   let acc = hoisted;
   for m in 0..members.len() {
     let lam = members[m].lam;
-    let own_names = hl_append_str(parser.param_names(lam.params), hl_collect_var_names(lam.body));
+    let own_names = hl_append_str(ast.param_names(lam.params), hl_collect_var_names(lam.body));
     let fwd: string[] = [];
     let new_params = lam.params;
     for ci in 0..caps.len() {
@@ -433,13 +433,13 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
       fwd = fwd.append(pname);
       new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, default_value: None, sig: None, line: 0, col: 0 });
     }
-    let inner_encl = parser.param_names(new_params);
+    let inner_encl = ast.param_names(new_params);
     inner_encl = hl_append_str(inner_encl, hl_collect_var_names(lam.body));
     let inner = HlScope { ...sc, names: inner_encl, env: parser.me_env_from_params(new_params), owner: names[m] };
     let (lifted_body, ir_hoisted) = hl_rewrite(lam.body, inner, acc);
     acc = ir_hoisted;
     for y in 0..members.len() {
-      lifted_body = callsubst.subst_fn(lifted_body, cycle[y], names[y], hl_idents(fwd), hl_cap_bindings(members, caps, fwd), hl_fn_value(members[y].lam, names[y], fwd), parser.param_names(lam.params));
+      lifted_body = callsubst.subst_fn(lifted_body, cycle[y], names[y], hl_idents(fwd), hl_cap_bindings(members, caps, fwd), hl_fn_value(members[y].lam, names[y], fwd), ast.param_names(lam.params));
     }
     let notp: string[] = [];
     acc = acc.append(ast.FuncDecl {
@@ -631,7 +631,7 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     // Hoisting turns captured names into parameters. Box their shared
     // bindings while the nested function bodies still identify the writes.
     fn = box_captures(fn);
-    let encl = parser.param_names(fn.params);
+    let encl = ast.param_names(fn.params);
     encl = hl_append_str(encl, hl_collect_var_names(fn.body));
     let env = parser.me_env_from_params(fn.params);
     if fn.receiver_name.len() > 0 {

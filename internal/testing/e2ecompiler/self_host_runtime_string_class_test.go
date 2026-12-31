@@ -15,7 +15,7 @@ function main(): i32 {
         Ok(s) => { if (s != "abcdefgh") { return 2; } },
         Err(_) => { return 3; }
     }
-    let _ = remove_file(path);
+    let _ = filesystem.remove(path);
     match (read_file("/proc/self/stat")) {
         Ok(s) => { if (s.len() == 0) { return 4; } },
         Err(_) => { return 5; }

@@ -1,5 +1,6 @@
 import "./ast";
 import "./astwalk";
+import "./constfold";
 import "./lexer";
 import "./parser";
 import "./typeinfer";
@@ -292,9 +293,31 @@ function ts_open_tags(mod: ast.Module): util.NameIndex {
   util.name_index(names)
 }
 
-function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
+// The free names that a root can keep something by: the free functions, the
+// types, and the map constructor.
+function ts_free_targets(mod: ast.Module): util.NameIndex {
+  let names = ["map_new"];
+  for fd in mod.funcs {
+    if fd.receiver_type.len() == 0 {
+      names = names.append(fd.name);
+    }
+  }
+  for st in mod.structs {
+    names = names.append(st.name);
+    if st.enum_owner.len() > 0 {
+      names = names.append(st.enum_owner);
+    }
+  }
+  util.name_index(names)
+}
+
+// The roots that a function holds, and the types that it names.
+struct TsRefs { names: string[], types: string[] }
+
+// The references of `fd`. A free name that is not in `free` gives no root.
+function ts_func_refs(fd: ast.FuncDecl, free: util.NameIndex): TsRefs {
   let lt = local_types(fd);
-  function name_of(e: ast.Expr, own names: string[]): string[] {
+  function names_of(e: ast.Expr, own names: string[]): string[] {
     if let ast.ExprCall(c) = e {
       if let ast.ExprFieldAccess(fa) = c.callee {
         return typed_method_name_of(fa, c.args.len(), lt, names);
@@ -312,6 +335,65 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
     }
     ts_name_of(e, names)
   }
+  function refs_of(e: ast.Expr, own refs: TsRefs): TsRefs {
+    match e {
+      ast.ExprIdent(id) => {
+        if id.name != "exit" && !free.has(id.name) {
+          return refs;
+        }
+      },
+      ast.ExprLambda(_) => {
+        return TsRefs { ...refs, types: ts_expr_types(e, refs.types) };
+      },
+      ast.ExprStructLit(_) => {
+        return TsRefs { ...refs, types: ts_expr_types(e, refs.types) };
+      },
+      ast.ExprCall(_) => {},
+      ast.ExprBinary(_) => {},
+      ast.ExprUnary(_) => {},
+      ast.ExprBytes(_) => {
+        return refs;
+      },
+      ast.ExprNumber(_) => {
+        return refs;
+      },
+      ast.ExprString(_) => {
+        return refs;
+      },
+      ast.ExprBool(_) => {
+        return refs;
+      },
+      ast.ExprFieldAccess(_) => {
+        return refs;
+      },
+      ast.ExprArray(_) => {
+        return refs;
+      },
+      ast.ExprTuple(_) => {
+        return refs;
+      },
+      ast.ExprMapLit(_) => {
+        return refs;
+      },
+      ast.ExprFString(_) => {
+        return refs;
+      },
+      ast.ExprIndex(_) => {
+        return refs;
+      },
+      ast.ExprSlice(_) => {
+        return refs;
+      },
+      ast.ExprUnknown(_) => {
+        return refs;
+      },
+      ast.ExprZero(_) => {
+        return refs;
+      }
+    }
+    TsRefs { ...refs, names: names_of(e, refs.names) }
+  }
+  let acc: string[] = [];
   if fd.name == "inner" && util.base_type_name(fd.receiver_type) == "ndarray__NdArray" {
     acc = acc.append("ndarray__inner_kernel");
   }
@@ -319,10 +401,11 @@ function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
   if fd.import_iface == parser.CALLBACK_IFACE {
     acc = ts_ident_roots(fd.import_wit, acc);
   }
-  for i in 0..fd.body.len() {
-    acc = astwalk.fold_stmt(fd.body[i], acc, name_of);
+  let refs = TsRefs { names: acc, types: ts_signature_types(fd) };
+  for st in fd.body {
+    refs = astwalk.fold_stmt(st, refs, refs_of);
   }
-  acc
+  refs
 }
 
 function ts_interposed_method_name(name: string): string {
@@ -683,12 +766,13 @@ function ts_interposed_keys(fd: ast.FuncDecl): string[] {
   [im, ts_call_root(im), ts_arity_root(im, fd.params.len())]
 }
 
-struct TsGrown { rs: util.NameIndex, pending: i32[] }
+struct TsGrown { rs: util.NameIndex, pending: i32[], named: TsNamed }
 
 // A pending function becomes kept once one of its keys enters the set, so
 // each key wakes the functions that wait on it.
 function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pending0: i32[]): TsGrown {
   let open = ts_open_tags(mod);
+  let free = ts_free_targets(mod);
   let rs = rs0;
   let woken = util.filled(mod.funcs.len(), 0);
   let queue: i32[] = [];
@@ -706,11 +790,15 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
     }
   }
   let waiting = util.name_index(keys);
+  let named = ts_no_named(mod.funcs.len());
   let qi = 0;
   while qi < queue.len() {
-    let fd = mod.funcs[queue[qi]];
+    let fi = queue[qi];
+    let fd = mod.funcs[fi];
     qi += 1;
-    for name in ts_widened(ts_func_names(fd, []), open, fd) {
+    let refs = ts_func_refs(fd, free);
+    named = TsNamed { done: named.done.with(fi, true), types: named.types.with(fi, refs.types) };
+    for name in ts_widened(refs.names, open, fd) {
       if rs.has(name) {
         continue;
       }
@@ -731,7 +819,7 @@ function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pe
       pending = pending.append(fi);
     }
   }
-  TsGrown { rs: rs, pending: pending }
+  TsGrown { rs: rs, pending: pending, named: named }
 }
 
 // The types that each function names, read once per function.
@@ -875,11 +963,16 @@ function ts_mentions_map(types: string[]): bool {
   false
 }
 
-function ts_named_types(fd: ast.FuncDecl): string[] {
+function ts_signature_types(fd: ast.FuncDecl): string[] {
   let types: string[] = [fd.ret_type, fd.receiver_type];
   for p in fd.params {
     types = types.append(p.type_name);
   }
+  types
+}
+
+function ts_named_types(fd: ast.FuncDecl): string[] {
+  let types = ts_signature_types(fd);
   for st in fd.body {
     types = astwalk.fold_stmt(st, types, ts_expr_types);
   }
@@ -913,8 +1006,13 @@ pub function entry_roots(mod: ast.Module): string[] {
 }
 
 pub function treeshake(mod: ast.Module): ast.Module {
-  let roots = entry_roots(mod);
-  treeshake_roots(mod, roots)
+  let shaken = treeshake_roots(mod, entry_roots(mod));
+  // Only the functions that the program reaches tell if it enters a task.
+  let (folded, changed) = constfold.fold_task_free(shaken);
+  if !changed {
+    return shaken;
+  }
+  treeshake_roots(folded, entry_roots(folded))
 }
 
 pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
@@ -1017,7 +1115,7 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
 
   let keys = ts_all_kept_keys(mod);
   let grown = ts_grow(mod, keys, util.name_index(refs), pending);
-  let reach = ts_reaches_map(mod, keys, grown.rs, ts_no_named(mod.funcs.len()));
+  let reach = ts_reaches_map(mod, keys, grown.rs, grown.named);
   if reach.reaches {
     let rs0 = grown.rs;
     for root in ts_routed_map_roots() {

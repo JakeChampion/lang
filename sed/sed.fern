@@ -2175,7 +2175,7 @@ function stop(r: Run, msg: string, code: i32): () {
   if let Err(_) = r.outs[OUT_STDERR].w.write_bytes(buf_take_bytes(r.outs[OUT_STDERR].h)) {}
   say(msg.bytes());
   if let Some(e) = r.inp.edit {
-    if let Err(_) = remove_file(e.tmp) {}
+    if let Err(_) = filesystem.remove(e.tmp) {}
   }
   for k in 0..r.outs.len() {
     if k != OUT_EDIT && buf_len(r.outs[k].h) > 0 {

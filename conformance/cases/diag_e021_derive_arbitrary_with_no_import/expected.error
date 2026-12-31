@@ -1,0 +1,2 @@
+main.fern:6:1: error[E021]:
+cannot @derive(Arbitrary): the choices are std/prop's; import "std/prop"

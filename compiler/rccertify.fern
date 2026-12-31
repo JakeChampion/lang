@@ -3860,6 +3860,9 @@ function ended_at_exit(f: ssa.SFunc): ssa.SFunc {
 }
 
 function entry_row(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
+  if lv.in_n[bi] == 0 {
+    return p;
+  }
   let b = w.f.blocks[bi];
   let bases: i32[] = [];
   for pid in b.preds {
@@ -3868,13 +3871,18 @@ function entry_row(own p: Progress, w: Walk, lv: Live, bi: i32): Progress {
       bases = bases.append(edge_base(w, lv, pb, b.id));
     }
   }
-  let sides = edge_sides(w, b, bases.len(), p);
-  let c = join_key(w, bi);
+  // Only a slot that some edges hold and others do not reads the two.
+  let sides: i32[] = [];
+  let c = -2;
   let j = 0;
   while j < lv.in_n[bi] {
     let s = absent();
     for base in bases {
       s = meet(s, p.out[base + j]);
+    }
+    if s == maybe() && c == -2 {
+      sides = edge_sides(w, b, bases.len(), p);
+      c = join_key(w, bi);
     }
     if s == maybe() && sides.len() == bases.len() && c >= 0 {
       let t = side_twin(p, bases, sides, j, c);
@@ -5373,7 +5381,10 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
     let ins = b.insts[i];
     if ins.kind_tag != ssa.PhiIns && ins.kind_tag != ssa.ParamIns {
       for j in 0..2 {
-        p = read_box(p, w, addressed_box(w, box_read(ins, j)), b.id, "read by ", ssa.kind_name(ins.kind_tag));
+        let at = box_read(ins, j);
+        if at >= 0 {
+          p = read_box(p, w, addressed_box(w, at), b.id, "read by ", ssa.kind_name(ins.kind_tag));
+        }
       }
       if ins.result >= 0 {
         p = forget_key(p, w.root[ins.result]);
@@ -5391,11 +5402,17 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
 // The operand `i` of `ins`, of 0 and 1, if `ins` reads or writes memory at it,
 // or -1.
 function box_read(ins: ssa.SInst, i: i32): i32 {
+  if i >= ins.args.len() {
+    return -1;
+  }
   let k = ins.kind_tag;
   let copies = k == ssa.FlatOpIns && ins.str == "memcpy";
+  if i == 1 {
+    return if copies { ins.args[1] } else { -1 };
+  }
   let first = k == ssa.LdAtIns || k == ssa.ArrAtIns || k == ssa.StrAtIns || is_store(k) || k == ssa.LaneStoreIns || copies
     || k == ssa.UnaryIns && (ins.ir_kind == ir.VloadKind || ins.ir_kind == ir.VloadF32Kind) || k == ssa.FlatOpIns && ins.str == "memset";
-  if i < ins.args.len() && (i == 0 && first || i == 1 && copies) { ins.args[i] } else { -1 }
+  if first { ins.args[0] } else { -1 }
 }
 
 // The tracked box that the address `v` lies in, or -1. A program can add a

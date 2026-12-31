@@ -256,7 +256,7 @@ function with_file(content: string, term: i32, chunk: i32): string[] {
         }
       }
       let got = lines_of(path, term, chunk);
-      let _ = remove_file(path);
+      let _ = filesystem.remove(path);
       return got;
     },
     Err(_) => {
@@ -287,7 +287,7 @@ function test_buf_writer_close_writes(): test.TestOutcome {
           return test.fail("read back failed");
         }
       }
-      let _ = remove_file(path);
+      let _ = filesystem.remove(path);
       return test.assert_eq(held == 4 && got == "held", true);
     },
     Err(_) => {
@@ -430,7 +430,7 @@ function test_line_reader_answers_invalid_text(): test.TestOutcome {
         },
         Err(_) => {}
       }
-      let _ = remove_file(path);
+      let _ = filesystem.remove(path);
       return test.assert_true(ok);
     },
     Err(_) => {
