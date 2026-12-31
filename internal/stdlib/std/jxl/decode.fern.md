@@ -12,6 +12,8 @@ The result is one picture in sRGB with 8 bits for each channel. Of an animation,
 
 `decode` refuses a file with more than `max_pixels` pixels before it takes memory for them. The total size of all the frames has a limit too, so a small file cannot make the decoder work for a long time.
 
+`decode_small` gives a picture with one pixel for each 8 by 8 pixels, when the file has these means as a separate part. It reads only that part. The size is the size of `size_of` divided by 8, and rounded up. A file with losses in one frame has this part. For a file with no such part, with alpha, with layers, with patches or with splines, it gives the same picture as `decode`. A mean does not have the grain that `decode` adds to the picture.
+
 The decoder turns the picture as the file tells it to. `size_of` gives the size after the turn.
 
 ## Module assembly
@@ -404,11 +406,19 @@ function size_in(data: [u8]): Option[(i32, i32)] {
 }
 
 pub function decode(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
+  decode_file(file, max_pixels, false)
+}
+
+pub function decode_small(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
+  decode_file(file, max_pixels, true)
+}
+
+function decode_file(file: [u8], max_pixels: i64, small: bool): Result[Image, DecodeError] {
   if is_stream(file, 0) {
-    return decode_stream(file, max_pixels);
+    return decode_stream(file, max_pixels, small);
   }
   match stream_of(file) {
-    Some(data) => decode_stream(data, max_pixels),
+    Some(data) => decode_stream(data, max_pixels, small),
     None => Err(NotJxl),
   }
 }
@@ -421,7 +431,7 @@ function too_large(w: i32, h: i32, max_pixels: i64): bool {
   w < 1 || h < 1 || w as i64 * (h as i64) > max_pixels.min(500000000i64)
 }
 
-function decode_stream(data: [u8], max_pixels: i64): Result[Image, DecodeError] {
+function decode_stream(data: [u8], max_pixels: i64, small: bool): Result[Image, DecodeError] {
   let (p, profile, s) = header.read_picture(entropy.open(2, data.len()), data);
   if entropy.failed(s) {
     return Err(BadHeader);
@@ -436,7 +446,7 @@ function decode_stream(data: [u8], max_pixels: i64): Result[Image, DecodeError] 
     };
     at = all.ends;
   }
-  frames(data, at, p, profile, max_pixels)
+  frames(data, at, p, profile, max_pixels, small)
 }
 
 function frame_at(data: [u8], at: i32, p: header.Picture): Option[(header.Frame, header.Sections)] {
@@ -472,7 +482,7 @@ function colors_of(p: header.Picture, f: header.Frame, profile: [u8]): Colors {
 // A frame that ends the work, or what the later frames need.
 enum Step { Shown(Image), Kept(frame.Before) }
 
-function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pixels: i64): Result[Image, DecodeError] {
+function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pixels: i64, small: bool): Result[Image, DecodeError] {
   let at = from;
   let none = canvas.no_canvas();
   let empty = layer.no_layer();
@@ -487,6 +497,11 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
     };
     left = now;
     at = all.ends;
+    if small && has_means(p, f) {
+      if let Some(i) = means(data, p, f, all, profile, before) {
+        return Ok(turned(i, p.turn));
+      }
+    }
     match one_frame(data, p, f, all, profile, before) {
       Some(Shown(i)) => {
         return Ok(turned(i, p.turn));
@@ -499,6 +514,19 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
       }
     }
   }
+}
+
+// True when the means of the blocks of a frame are a small picture.
+function has_means(p: header.Picture, f: header.Frame): bool {
+  !f.modular && f.up == 1 && p.extras.len() == 0 && (f.last || f.duration > 0) && replaces_all(p, f)
+}
+
+function means(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, profile: [u8], before: frame.Before): Option[Image] {
+  let v = frame.decode_small(data, p, f, all, before)?;
+  let colors = colors_of(p, f, profile);
+  let w = v.w;
+  let h = v.h;
+  Some(Image { width: w, height: h, pixels: color.pixels(v, canvas.no_filters(), colors.first.concat(colors.next), p) })
 }
 
 function one_frame(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, profile: [u8], own before: frame.Before): Option[Step] {

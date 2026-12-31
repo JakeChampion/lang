@@ -2,6 +2,7 @@
 // phone of the tests has real JPEG and PNG files in a temporary directory.
 // With PHOTOS_UI_PNG set to a directory, the tests write the screens there
 // as PNG files.
+import "std/base64";
 import "core/iter";
 import "std/android";
 import "std/android/draw";
@@ -418,6 +419,24 @@ function test_edit_of_a_hard_photo(): test.TestOutcome {
   test.assert_eq(size + " " + p.calls.get().join(" ") + " " + gallery.copy_name("a.b.heic") + " " + gallery.copy_name("x"), "360x640 small 52 whole 52 whole 52 save a_edit.jpg  a.b_edit.jpg x_edit.jpg")
 }
 
+// A JPEG XL file with losses, of 64 by 48 pixels: red grows to the right,
+// and green grows to the bottom.
+const JXL: string = "/wrLQEJxIQE4A6tyCQCACpVRxg1ezvV8+aHDYtrGdYa22rawhLHZXhgkTECEolJU67lx+5wDgCRqTQxKzAEQfMUS7tNE56huAJGpkIZ1xQWtOgQMf9IgVRWEb6LSlRKAGiVCInSdhli4tn8RKzJ/iSmZUgQH6/hla1jbpAU87rVG4Ip+jpnm3YudcsbymwUOWOJfQsmFbCQuB06DoQmjEFUAkDd2IZmsWCAIVEiBs20q3sWL8S7GA5BdAAAMZNg/Um9KlQ4enZdbrF2RlLVK0Ss37N9AB9wR";
+
+// A small picture of a JPEG XL file comes from the means of its blocks.
+function test_jpeg_xl(): test.TestOutcome {
+  let file = base64.decode(JXL).unwrap_or([]);
+  let of = (o: Option[draw.Image], x: i32, y: i32): string => match o {
+    Some(i) => {
+      let k = 4 * (y * i.width + x);
+      f"{i.width}x{i.height} {i.pixels[k] >> 6} {i.pixels[k + 1] >> 6}"
+    },
+    None => "none",
+  };
+  let got = [of(picture.square(file, 6), 5, 0), of(picture.square(file, 40), 1, 38), of(picture.whole(file, 10000), 60, 2), of(picture.whole(file.take(60), 10000), 0, 0)];
+  test.assert_eq(got.join(", "), "")
+}
+
 // With PHOTOS_ICON set to a path, the test writes the icon there as a PNG
 // file: icon.png is that file.
 function test_icon(): test.TestOutcome {
@@ -454,6 +473,7 @@ function main(): i32 {
   r = r.it("a finger moves the sides of a cut", test_edit_frame);
   r = r.it("the page of an edit saves a copy", test_edit_page);
   r = r.it("Android decodes a HEIC photo for its copy", test_edit_of_a_hard_photo);
+  r = r.it("a JPEG XL photo", test_jpeg_xl);
   r = r.it("icon.png is the icon of icon.fern", test_icon);
   r.finish()
 }

@@ -284,7 +284,7 @@ function shown_one(m: Model, k: i32): Model {
 
 // Only the decoder of Android reads `i`.
 function hard(m: Model, i: photos.Item): bool {
-  i.is_video() || !["image/jpeg", "image/png", "image/webp", "image/gif"].contains(i.mime) || m.hard.contains(i.id)
+  i.is_video() || !["image/jpeg", "image/png", "image/webp", "image/gif", "image/jxl"].contains(i.mime) || m.hard.contains(i.id)
 }
 
 pub function small_of(m: Model, id: i64): Option[draw.Image] {

@@ -1164,8 +1164,12 @@ const JXL_LIMIT: i64 = 262144i64;
 // and the digest of the pixels.
 function jxl_summary(raw: u8[]): string {
   let (w, h) = jxl.size_of(raw).unwrap_or((0, 0));
+  let small = match jxl.decode_small(raw, JXL_LIMIT) {
+    Ok(i) => digest(i.pixels),
+    Err(e) => "none",
+  };
   match jxl.decode(raw, JXL_LIMIT) {
-    Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)}",
+    Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)} {small}",
     Err(e) => "jxl refused " + e.message(),
   }
 }
