@@ -61112,6 +61112,12 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
   if !ast.gives_integer(b.op) && !ast.is_comparison(b.op) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
   }
+  if ast.is_comparison(b.op) {
+    let (joined, found) = lit_compared_join(b, s, st);
+    if found {
+      return joined;
+    }
+  }
   if b.op != ast.ShlOp && b.op != ast.ShrOp {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
@@ -61230,6 +61236,41 @@ function lit_link_call_places(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer
     }
   }
   st
+}
+
+// lit_compared_join joins the composite operands of the comparison b as the
+// elements of an array literal join, when b compares a literal with an open
+// composite local, or with a generic call that only literals bind. Two such
+// calls join too. It is false for each other comparison.
+function lit_compared_join(b: ast.ExprBinary, s: Scope, st: LitInfer): (LitInfer, bool) {
+  let ast.ExprArray(pair) = astbuild.e_array_at([b.left, b.right], b.line, b.col) else {
+    return (st, false);
+  };
+  let lt = check_expr(b.left, s);
+  let rt = check_expr(b.right, s);
+  if !is_composite_type(lt) || !is_composite_type(rt) {
+    return (st, false);
+  }
+  let lp = lit_open_composite_place(b.left, s, st);
+  let rp = lit_open_composite_place(b.right, s, st);
+  if lp != rp {
+    if !lit_join_of_literals([if lp { b.right } else { b.left }], s, st) {
+      return (st, false);
+    }
+    let (_, joined, found) = lit_composite_local(ast.ExprArray(pair), s, st);
+    return (joined, found);
+  }
+  let call = (e: ast.Expr): bool => {
+    if let ast.ExprCall(c) = e {
+      return lit_whole_call(c, s);
+    }
+    false
+  };
+  if lp || !call(b.left) && !call(b.right) || !lit_join_of_literals(pair.elements, s, st) || int_part_meets_open_float(lt, rt) {
+    return (st, false);
+  }
+  let (_, joined, found) = lit_composite_array(pair, s, st);
+  (joined, found)
 }
 
 // lit_operand is lit_expr for an operand of an operator that opened the calls
@@ -65191,7 +65232,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (marked, st, true);
     }
   }
-  if lit_open_call_value(e, s) || lit_call_place(e, s) {
+  if lit_open_call_value(e, s) || lit_call_place(e, s) || lit_whole_call_value(e, s) {
     let (ct, cst, found) = lit_call_or_field_local(e, s, st);
     if found {
       return (ct, cst, true);
@@ -65479,7 +65520,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfe
     let first = st.wides.len();
     let (elem, out, any, agree) = lit_column(es, joined, s, LitInfer { ...st, open_wide: true });
     // A join of literals only has no typed value to settle a wide literal part.
-    let typed = if all_literal_only(es) || lit_all_trees(es, lit_keyed(s, out)) { t_unknown("a join of literals only") } else { joined };
+    let typed = if all_literal_only(es) || lit_all_trees(es, lit_keyed(s, out)) || lit_join_of_literals(es, s, st) { t_unknown("a join of literals only") } else { joined };
     return (elem, lit_close_wides(elem, typed, first, LitInfer { ...out, open_wide: false }), any, agree);
   }
   let first = lit_values_first(es, st);
@@ -65726,6 +65767,33 @@ function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Lit
     return (open, st, false);
   }
   lit_composite_part(e, s, st)
+}
+
+// lit_whole_call is true for a call that is not a value block and not a
+// variant.
+function lit_whole_call(c: ast.ExprCall, s: Scope): bool {
+  !ast.is_value_block(c) && !lit_variant_ctor(c, s)
+}
+
+function lit_whole_call_value(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(c) = e {
+    return lit_whole_call(c, s);
+  }
+  false
+}
+
+// lit_join_of_literals is true when each value of es is a literal, or a
+// generic call that lit_call_local gives a marked type. No typed value is
+// there to settle a wide literal part.
+function lit_join_of_literals(es: ast.Expr[], s: Scope, st: LitInfer): bool {
+  es.all((e: ast.Expr): bool => {
+    if let ast.ExprCall(c) = e {
+      if lit_whole_call(c, s) {
+        return lit_join_part(e, s, st).2;
+      }
+    }
+    literal_only(e)
+  })
 }
 
 // lit_close_wides settles the wide literal parts that a join of values of
