@@ -4,6 +4,7 @@
 // file gives it the device of the phone: the files of the app, the window
 // and the GPU that draws on it, the frames of the display, the audio stream, the fingers, the picker of
 // documents and the system calls of the activity.
+import "std/filesystem";
 import "std/android";
 import "std/android/audio";
 import "std/android/clipboard";
@@ -75,7 +76,7 @@ function write_text(path: string, text: string): () {
 
 // A file that is not there is not an error.
 function remove(path: string): () {
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
 }
 
 function write_bytes(path: string, bytes: u8[]): () {
@@ -186,7 +187,7 @@ function quiet(stream: Cell[audio.Buffered]): () {
 // with that name that an old download left goes first, because Android
 // gives the new file a different name if not.
 function fetch(ctx: usize, url: string, name: string, title: string): i64 {
-  let removed = remove_file(download.dir(ctx) + "/" + name);
+  let removed = filesystem.remove(download.dir(ctx) + "/" + name);
   download.start(ctx, url, [], name, title)
 }
 

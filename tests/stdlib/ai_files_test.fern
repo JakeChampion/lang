@@ -65,7 +65,7 @@ function loaded(bytes: u8[]): string {
     return "the test cannot write the file";
   };
   let got = listed(files.load(made.path));
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   got
 }
 
@@ -85,7 +85,7 @@ function test_load_without(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let got = [listed(files.load_without(made.path, ["a", "not in the file"])), listed(files.load_without(made.path, ["b", "a", "none"]))];
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   test.assert_eq(got.join("\n"), "2 tensors: b [2;] 1 -2, a is not there, none [0;3;], gone is not there\n0 tensors: b is not there, a is not there, none is not there, gone is not there")
 }
 
@@ -103,7 +103,7 @@ function test_load_of_parts(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let found = files.load(made.path);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let Ok(all) = found else {
     return test.fail("the file does not load");
   };
@@ -132,7 +132,7 @@ function test_load_of_half_matrix(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let found = files.load(made.path);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let Ok(all) = found else {
     return test.fail("the file does not load");
   };
@@ -247,7 +247,7 @@ function test_map(): test.TestOutcome {
     Ok(_) => "no error",
     Err(e) => e.message(),
   };
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let absent = match files.map("no/such/file.safetensors") {
     Ok(_) => "no error",
     Err(e) => e.message(),
@@ -278,8 +278,8 @@ function test_halve(): test.TestOutcome {
     Err(_) => -1i64,
   };
   let found = files.map(to);
-  let _ = remove_file(made.path);
-  let _ = remove_file(to);
+  let _ = filesystem.remove(made.path);
+  let _ = filesystem.remove(to);
   let Ok(_) = done else {
     return test.fail("the copy fails");
   };
@@ -320,7 +320,7 @@ function test_halve_faults(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy")
 }
 
@@ -341,7 +341,7 @@ function test_viewer_errors(): test.TestOutcome {
     Err(e) => e.message(),
   });
   for name in ["model.safetensors", "config.json"] {
-    let _ = remove_file(dir + "/" + name);
+    let _ = filesystem.remove(dir + "/" + name);
   }
   let _ = filesystem.remove_directory(dir);
   test.assert_eq(lines.join("\n"), "files: the program cannot open DIR/config.json\ntrue\nfiles: picture: the configuration has the model_type llama, which is not supported")
@@ -419,7 +419,7 @@ function block_loaded(bytes: u8[]): string {
     return "the test cannot write the file";
   };
   let found = files.load_blocks(made.path);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let all = match found {
     Ok(all) => all,
     Err(e) => {
@@ -534,7 +534,7 @@ function test_load_small_blocks(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let found = files.load_blocks(made.path);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let all = match found {
     Ok(all) => all,
     Err(e) => {

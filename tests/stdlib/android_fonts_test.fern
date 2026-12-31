@@ -83,7 +83,7 @@ function test_find_in(): test.TestOutcome {
   }
   // A family that the directory does not have takes Roboto.
   let got = found(dir, "Roboto", 700) + ", " + found(dir, "NotoSerif", 700) + ", " + found(dir, "Helvetica", 500) + ", " + found(dir + "/absent", "Roboto", 400);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   test.assert_eq(got, "/Roboto-Bold.ttf 700 0 0, /NotoSerif-Regular.ttf 400 0 0, /Roboto-Medium.ttf 500 0 0, none")
 }
 
@@ -95,12 +95,12 @@ function test_find_in_other_default(): test.TestOutcome {
     return test.fail("cannot write the font files");
   }
   let got = found(dir, "Roboto", 700);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   let Ok(empty) = filesystem.make_temporary_directory("fern-fonts") else {
     return test.fail("no temporary directory");
   };
   got = got + ", " + found(empty, "Roboto", 700);
-  let removed_empty = remove_dir_all(empty);
+  let removed_empty = filesystem.remove_tree(empty);
   test.assert_eq(got, "/NotoSans-Bold.ttf 700 0 0, none")
 }
 
@@ -146,7 +146,7 @@ function test_find_italic_in(): test.TestOutcome {
     return test.fail("cannot write the font files");
   }
   let got = found_italic(dir, "Roboto", 700) + ", " + found_italic(dir, "Helvetica", 400) + ", " + found_italic(plain, "Roboto", 700) + ", " + found_italic(dir + "/absent", "Roboto", 400);
-  let removed = remove_dir_all(dir).is_ok() && remove_dir_all(plain).is_ok();
+  let removed = filesystem.remove_tree(dir).is_ok() && filesystem.remove_tree(plain).is_ok();
   test.assert_eq(got, "/Roboto-BoldItalic.ttf 700 true, /Roboto-Italic.ttf 400 true, /Roboto-Bold.ttf 700 false, none")
 }
 

@@ -64,7 +64,7 @@ pub function commit(path: string, bytes: [u8]): Result[(), string] {
 }
 
 pub function remove_plain(dir: string, name: string): Result[(), string] {
-  match remove_file(dir + "/" + name) {
+  match filesystem.remove(dir + "/" + name) {
     Ok(_) => sync_dir(dir),
     Err(NotFound(_)) => Ok(()),
     Err(e) => Err(e.message()),

@@ -76,7 +76,7 @@ function test_round_trip(): test.TestOutcome {
   let listed = store.list(remote, "live").unwrap_or([]);
   let down = copied(remote, "live/Ünï up.bin", store.Local, dir + "/down.bin");
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   if up.is_err() || down.is_err() {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }

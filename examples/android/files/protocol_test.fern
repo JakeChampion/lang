@@ -408,7 +408,7 @@ function test_lock_round_trip(): test.TestOutcome {
   let no_folder = store.list(store.Local, dir + "/none").is_err() && store.list(store.Local, dir + "/wrong").is_err();
   let count = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/out", "pässword").unwrap_or(-1);
   let same = read_file(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && read_file(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
     test.assert_eq(packed, 2),
@@ -489,7 +489,7 @@ function test_seven(): test.TestOutcome {
     seven_text(dir, "bad-hidden", SEVEN_HIDDEN, "Open sesame"), seven_text(dir, "cut", SEVEN_PLAIN.take(300), ""),
     seven_text(dir, "text", "6e6f7420377a206174616c6c2c206f6e6c792074657874206f662061206c696e652e", ""),
   ];
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq_array(got, [good, good, good, good, good, good, good, good, good, good]),
     test.assert_eq_array(refused, [names + " | " + lock.NEEDS_PASSWORD, names + " | " + lock.WRONG_PASSWORD, lock.NEEDS_PASSWORD, lock.WRONG_PASSWORD, seven.NOT_SEVEN, seven.NOT_SEVEN]),
@@ -646,7 +646,7 @@ function test_copy(): test.TestOutcome {
   }
   let copy = read_file_bytes(dir + "/dst/in/big.bin").unwrap_or([]);
   let empty = read_file_bytes(dir + "/dst/in/empty");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     holds(made && wrote, "the files of the test are not there"),
     test.assert_eq(steps.len(), 3),
@@ -671,7 +671,7 @@ function test_short_copy(): test.TestOutcome {
   let restored = write_file_bytes(src, data).is_ok();
   let retry = store.advance(store.Local, store.Local, step, 0i64);
   let copied = read_file_bytes(dst).unwrap_or([]);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     holds(wrote && restored, "the test files were not written"),
     holds(first.is_err() && kept == [42u8], "a premature EOF replaced the destination"),
@@ -811,7 +811,7 @@ function test_folder_server(): test.TestOutcome {
   let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
   let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + filesystem.metadata(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
   let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(made && form, true),
     test.assert_eq(reads, "200 404 404 404 404"),
@@ -836,7 +836,7 @@ function test_folder_server_dav(): test.TestOutcome {
   let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
   let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
   let kept = filesystem.metadata(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(made, true),
     test.assert_eq(listed.len() == 2 && listed.contains("a & b.txt:6") && listed.contains("sub dir/"), true),
@@ -948,7 +948,7 @@ function test_office(): test.TestOutcome {
   let sheets = part_of(doc.read(store.Local, dir + "/book.xlsx", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 1)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 2)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 3));
   let talk = part_of(doc.read(store.Local, dir + "/talk.pptx", 0));
   let letter = part_of(doc.read(store.Local, dir + "/letter.docx", 0)).take(8) + " / " + part_of(doc.read(store.Local, dir + "/empty.docx", 0));
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(doc.word(word), "# Plan\n\nFish & chips éA\tx\n\n- one"),
     test.assert_eq(doc.slide(slide), "Title\n\na < b\nc"),
@@ -978,7 +978,7 @@ function test_comic(): test.TestOutcome {
   };
   let read = [text(0), text(1), text(2), text(3)].join(" ");
   let none = comic.read(store.Local, dir + "/none.cbz", 0, 1024).err().unwrap_or("");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(made, true),
     test.assert_eq(read, "one:3 two:3 ten:3 The comic has no such page."),
@@ -1060,7 +1060,7 @@ function test_retouch(): test.TestOutcome {
   };
   let bad = retouch.save(store.Local, dir, "c.jpg", [retouch.Right], 1000000).err().unwrap_or("");
   let large = retouch.save(store.Local, dir, "a.png", [retouch.Right], 10).err().unwrap_or("");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   let up = (value: i32): string => reds(retouch.apply_all(p, retouch.upright(value)));
   all([
     test.assert_eq(reds(p), "3x2:012345"),
@@ -1114,7 +1114,7 @@ function test_apk_signer(): test.TestOutcome {
   let found = [of("v2.apk"), of("both.apk"), of("plain.apk"), of("pad.apk")];
   let info = apkinfo.read(archive.file(store.Local, dir + "/v2.apk")).map((i: apkinfo.Info): string => i.package + " " + i.signer).unwrap_or("");
   let files_in = unpack.list(store.Local, dir + "/v2.apk", "").map((ms: archive.Member[]): i32 => ms.len()).unwrap_or(-1);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   let none = "The file has no signature of scheme v2 or v3.";
   all([
     test.assert_eq(wrote && made, true),
@@ -1139,7 +1139,7 @@ function test_trash_sweep(): test.TestOutcome {
   let count = store.sweep(top, now).unwrap_or(-1);
   let left = filesystem.entries(trash).unwrap_or([]);
   let none = store.sweep(top + "/absent", now).unwrap_or(-1);
-  let removed = remove_dir_all(top);
+  let removed = filesystem.remove_tree(top);
   all([
     test.assert_eq(made, true),
     test.assert_eq(count, 2),
@@ -1193,7 +1193,7 @@ function test_plan_rest(): test.TestOutcome {
   let same = read_file_bytes(dir + "/dst/film.bin").unwrap_or([]) == big && read_file(dir + "/dst/zoo/c.txt").unwrap_or("") == "four" && read_file(dir + "/dst/last.txt").unwrap_or("") == "three" && store.list(store.Local, dir + "/dst/album").unwrap_or([]).len() == 0;
   // A target that has each item needs no step.
   let none = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst").map((r: (store.Step[], i64)): i32 => r.0.len()).unwrap_or(-1);
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     holds(made && wrote, "the test files were not written"),
     test.assert_eq(planned, "film.bin last.txt zoo/ zoo/c.txt"),
@@ -1404,7 +1404,7 @@ function test_pdf_locked(): test.TestOutcome {
   let filler = "% 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789\n".repeat(600);
   let wrote = write_file(dir + "/open.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/end.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/start.pdf", "%PDF-1.4\n<< /Linearized 1 >> trailer << /Encrypt 4 0 R >>\n" + filler + "%%EOF\n").is_ok() && write_file(dir + "/middle.pdf", "%PDF-1.4\n" + filler + "(a text about /Encrypt)\n" + filler + "%%EOF\n").is_ok();
   let got = ["open", "end", "start", "middle", "none"].map((name: string): string => pdf.locked(dir + "/" + name + ".pdf").to_string()).join(" ");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([holds(wrote, "the test files were not written"), test.assert_eq(got, "false true true false false")])
 }
 
@@ -1477,7 +1477,7 @@ function test_apk_archive(): test.TestOutcome {
   let text = apkinfo.read(archive.file(store.Local, dir + "/text.apk")).is_err();
   let bare = apkinfo.read(archive.file(store.Local, dir + "/other.apk")).is_err();
   let gone = apkinfo.read(archive.file(store.Local, dir + "/none.apk")).is_err();
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote && other, true),
     test.assert_eq(read, SAMPLE),
@@ -1512,7 +1512,7 @@ function test_bundle(): test.TestOutcome {
   let parts = filesystem.entries(dir + "/out/parts").unwrap_or([]);
   let same = steps == 4 && read_file_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
   let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
     test.assert_eq(bundle.is_bundle("Game.XAPK") && bundle.is_bundle("a.apks") && bundle.is_bundle("a.apkm") && !bundle.is_bundle("a.apk"), true),
@@ -1567,7 +1567,7 @@ function test_tar(): test.TestOutcome {
   let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
   let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz", "").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
     test.assert_eq(listed[0], wanted),
@@ -1596,7 +1596,7 @@ function test_sum(): test.TestOutcome {
   let abc = store.sha256(store.Local, dir + "/abc.txt").unwrap_or_else((e: string): string => e);
   let empty = store.sha256(store.Local, dir + "/empty").unwrap_or_else((e: string): string => e);
   let gone = store.sha256(store.Local, dir + "/none").is_err();
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
     test.assert_eq(abc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),

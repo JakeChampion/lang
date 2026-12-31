@@ -74,7 +74,7 @@ function test_checks(): test.TestOutcome {
   let same_size = m.installed(to).to_string() + " " + outcome(m.verify(to));
   let _ = write_file(to + "/model.safetensors", "ab");
   let cut = m.installed(to).to_string() + " " + outcome(m.verify(to));
-  let _ = remove_file(to + "/tokenizer.json");
+  let _ = filesystem.remove(to + "/tokenizer.json");
   let gone = m.installed(to).to_string() + " " + outcome(m.verify(to));
   let got = [first, same_size, cut, gone, m.installed("").to_string()];
   test.assert_eq(got.join("|"), "installed|true install: model.safetensors is not the file of the model|false install: model.safetensors is not the file of the model|false install: there is no file tokenizer.json|false")
@@ -206,7 +206,7 @@ function test_adopt(): test.TestOutcome {
   let _ = write_file(bad + "/model.safetensors", "abd");
   let wrong = m.adopt(bad).to_string() + " " + names(m.missing(bad)) + " " + there(bad + "/model.safetensors") + " " + there(bad + "/tokenizer.json");
   let half = source("adopt-half");
-  let _ = remove_file(half + "/tokenizer.json");
+  let _ = filesystem.remove(half + "/tokenizer.json");
   let some = m.adopt(half).to_string() + " " + names(m.missing(half));
   let none = m.adopt(temp("adopt-none") + "/absent").to_string() + " " + m.adopt("").to_string();
   test.assert_eq([before, adopted, again, wrong, some, none].join("|"), "false tokenizer.json,model.safetensors false|true true true|true installed|false model.safetensors false true|false tokenizer.json|false false")

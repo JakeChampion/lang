@@ -1,6 +1,7 @@
 // The documents of Android for an app with no Java code: the picker of the
 // system lets the person choose one file, and the app reads its name and
 // its bytes. The app needs no permission for the file.
+import "std/filesystem";
 import "std/android";
 import "std/jni";
 import "std/result";
@@ -178,11 +179,11 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
     ok
   });
   if !copied {
-    let removed = remove_file(scratch);
+    let removed = filesystem.remove(scratch);
     return None;
   }
   let bytes = read_file_bytes(scratch);
-  let removed = remove_file(scratch);
+  let removed = filesystem.remove(scratch);
   match bytes {
     Ok(b) => Some((name.get(), b)),
     Err(_) => None,

@@ -352,7 +352,7 @@ pub function remove(place: Place, path: string, dir: bool): Result[(), string] {
       return Err(READ_ONLY);
     },
     Local => {
-      return done(if dir { remove_dir_all(path) } else { remove_file(path) });
+      return done(if dir { filesystem.remove_tree(path) } else { filesystem.remove(path) });
     },
     Remote(Smb(server)) => {
       return smb.remove(server, path, dir);
@@ -564,7 +564,7 @@ function put_whole(src: Place, step: Step, send: (string, string) => Result[(), 
     Ok(size) => send(step.to, held).map((x: ()): i64 => size),
     Err(text) => Err(text),
   };
-  let removed = remove_dir_all(dir);
+  let removed = filesystem.remove_tree(dir);
   sent
 }
 

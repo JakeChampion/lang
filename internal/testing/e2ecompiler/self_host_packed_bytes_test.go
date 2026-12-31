@@ -159,7 +159,7 @@ function main(): i32 {
                 },
                 Err(e) => { print("big read err"); }
             }
-            let _ = remove_dir_all(dir);
+            let _ = filesystem.remove_tree(dir);
         },
         Err(e) => { print("temp err"); }
     }

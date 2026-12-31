@@ -272,7 +272,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     if rc != 0 {
       eprint("per-module spawned: unit batch " + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + " failed (exit " + util.i32_to_string(rc) + "), falling back to the merged IR emit");
       let ce1 = 0;
-      match remove_dir_all(tmp) {
+      match filesystem.remove_tree(tmp) {
         Err(rr1) => {
           ce1 = 1;
         },
@@ -294,7 +294,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     if !present {
       eprint("per-module spawned: missing emitted unit " + vpath);
       let ce2 = 0;
-      match remove_dir_all(tmp) {
+      match filesystem.remove_tree(tmp) {
         Err(rr2) => {
           ce2 = 1;
         },
@@ -320,7 +320,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     if !read_ok {
       eprint("per-module spawned: unit vanished mid-stream: " + rpath);
       let ce3 = 0;
-      match remove_dir_all(tmp) {
+      match filesystem.remove_tree(tmp) {
         Err(rr3) => {
           ce3 = 1;
         },
@@ -330,7 +330,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     }
   }
   let ce4 = 0;
-  match remove_dir_all(tmp) {
+  match filesystem.remove_tree(tmp) {
     Err(rr4) => {
       ce4 = 1;
     },

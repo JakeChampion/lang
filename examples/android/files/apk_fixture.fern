@@ -100,7 +100,7 @@ pub function write(dir: string, name: string): bool {
   let wrote = filesystem.make_directories(parts).is_ok() && write_file_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && write_file(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
   let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
   let packed = pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
-  let removed = remove_dir_all(parts);
+  let removed = filesystem.remove_tree(parts);
   wrote && packed
 }
 

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/json";
 import "std/kv";
 import "./api";
@@ -28,6 +29,6 @@ pub function save(dir: string, data: string): bool {
 
 pub function clear(dir: string): () {
   if dir.len() > 0 {
-    let removed = remove_file(dir + "/yoto-library-index");
+    let removed = filesystem.remove(dir + "/yoto-library-index");
   }
 }

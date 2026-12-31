@@ -56,14 +56,14 @@ function main(): i32 {
 const removeDirAllFileSource = `import "std/filesystem";
 function main(): i32 {
     match (write_file("plain.txt", "x")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (remove_dir_all("plain.txt")) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.remove_tree("plain.txt")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.metadata("plain.txt")) { Ok(_) => { return 3; }, Err(_) => {} }
     match (filesystem.make_directories("d")) { Ok(_) => {}, Err(_) => { return 4; } }
     match (write_file("d/inner.txt", "y")) { Ok(_) => {}, Err(_) => { return 5; } }
-    match (remove_dir_all("d/inner.txt")) { Ok(_) => {}, Err(_) => { return 6; } }
+    match (filesystem.remove_tree("d/inner.txt")) { Ok(_) => {}, Err(_) => { return 6; } }
     match (filesystem.metadata("d/inner.txt")) { Ok(_) => { return 7; }, Err(_) => {} }
     match (filesystem.metadata("d")) { Ok(st) => { if (!st.is_dir) { return 8; } }, Err(_) => { return 9; } }
-    match (remove_dir_all("d")) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filesystem.remove_tree("d")) { Ok(_) => {}, Err(_) => { return 10; } }
     match (filesystem.metadata("d")) { Ok(_) => { return 11; }, Err(_) => {} }
     return 0;
 }

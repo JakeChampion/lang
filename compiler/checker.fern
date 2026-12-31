@@ -15568,6 +15568,12 @@ function stdlib_only_wrapper(name: string): string {
   if name == "read_dir_ino_all_bytes" {
     return "filesystem.all_entries_ino_bytes from \"std/filesystem\"";
   }
+  if name == "remove_file" {
+    return "filesystem.remove from \"std/filesystem\"";
+  }
+  if name == "remove_dir_all" {
+    return "filesystem.remove_tree from \"std/filesystem\"";
+  }
   if name == "stat" {
     return "filesystem.metadata from \"std/filesystem\"";
   }

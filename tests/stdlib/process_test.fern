@@ -40,7 +40,7 @@ function test_input_and_large_output(): test.TestOutcome {
     Ok(out) => out.stdout.len().to_string() + " " + out.stderr.len().to_string(),
     Err(_) => "error",
   };
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   test.assert_eq_array([small, big], ["one\ntwo\nend\n||0", "208890 228890"])
 }
 

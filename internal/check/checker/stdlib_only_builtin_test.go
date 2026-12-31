@@ -300,6 +300,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`read_dir_all("p")`, `filesystem.all_entries("p")`},
 		{`read_dir_ino_all("p")`, `filesystem.all_entries_ino("p")`},
 		{`read_dir_ino_all_bytes("p")`, `filesystem.all_entries_ino_bytes("p")`},
+		{`remove_file("p")`, `filesystem.remove("p")`},
+		{`remove_dir_all("p")`, `filesystem.remove_tree("p")`},
 		{`stat("p")`, `filesystem.metadata("p")`},
 		{`lstat("p")`, `filesystem.link_metadata("p")`},
 		{`rename("p", "q")`, `filesystem.replace("p", "q")`},

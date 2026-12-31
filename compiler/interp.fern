@@ -4578,9 +4578,9 @@ function call_host_fs(heap: interpheap.Heap, name: string, args: Value[]): Value
 
 function call_host_fs_path(name: string, path: string): Value {
   match name {
-    "remove_file" => void_result_value(remove_file(path)),
+    "remove_file" => void_result_value(filesystem.remove(path)),
     "remove_dir" => void_result_value(filesystem.remove_directory(path)),
-    "remove_dir_all" => void_result_value(remove_dir_all(path)),
+    "remove_dir_all" => void_result_value(filesystem.remove_tree(path)),
     _ => void_result_value(filesystem.make_directories(path)),
   }
 }

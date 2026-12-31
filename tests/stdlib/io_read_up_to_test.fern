@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/io";
 import "std/utf8";
@@ -25,7 +26,7 @@ function two_reads(held: string, n: i32, m: i32): string {
     }
   }
   let _ = r.close();
-  let _ = remove_file(t.path);
+  let _ = filesystem.remove(t.path);
   out
 }
 

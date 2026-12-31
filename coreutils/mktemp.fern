@@ -275,7 +275,7 @@ function undo(s: Settings, name: string): () {
     }
     return;
   }
-  match remove_file(name) {
+  match filesystem.remove(name) {
     Ok(_) => {},
     Err(_) => {}
   }

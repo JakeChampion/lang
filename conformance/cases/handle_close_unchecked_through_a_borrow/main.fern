@@ -17,7 +17,7 @@ function save(path: string): Result[(), IoError] {
   unsafe {
     r.close_unchecked()?;
   }
-  return remove_file(path);
+  return filesystem.remove(path);
 }
 
 function main(): i32 {

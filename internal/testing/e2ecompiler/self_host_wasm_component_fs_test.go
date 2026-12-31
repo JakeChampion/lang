@@ -243,16 +243,16 @@ function main(): i32 {
     unit("write top", write_file("top.txt", "x"));
     unit("remove_dir not empty", filesystem.remove_directory("d/b"));
     unit("remove_dir file", filesystem.remove_directory("top.txt"));
-    unit("remove_file", remove_file("top.txt"));
-    unit("remove_file again", remove_file("top.txt"));
-    unit("remove_file dir", remove_file("d"));
+    unit("remove_file", filesystem.remove("top.txt"));
+    unit("remove_file again", filesystem.remove("top.txt"));
+    unit("remove_file dir", filesystem.remove("d"));
     unit("remove_dir missing", filesystem.remove_directory("nope"));
     unit("write top", write_file("top.txt", "x"));
-    unit("remove_dir_all file", remove_dir_all("top.txt"));
+    unit("remove_dir_all file", filesystem.remove_tree("top.txt"));
     match (filesystem.metadata("top.txt")) { Ok(_) => { print("top.txt still there"); }, Err(e) => { print("top.txt " + kind(e)); } }
-    unit("remove_dir_all", remove_dir_all("d"));
+    unit("remove_dir_all", filesystem.remove_tree("d"));
     match (filesystem.metadata("d")) { Ok(_) => { print("d still there"); }, Err(e) => { print("d " + kind(e)); } }
-    unit("remove_dir_all missing", remove_dir_all("d"));
+    unit("remove_dir_all missing", filesystem.remove_tree("d"));
     unit("create_dir", filesystem.make_directory("e", 493));
     unit("remove_dir", filesystem.remove_directory("e"));
     return 0;
@@ -338,7 +338,7 @@ function main(): i32 {
         Ok(p) => {
             match (filesystem.metadata(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
             unit("write in temp", write_file(p + "/f", "x"));
-            unit("remove temp", remove_dir_all(p));
+            unit("remove temp", filesystem.remove_tree(p));
         },
         Err(e) => { print("temp_dir " + kind(e)); }
     }
@@ -407,9 +407,9 @@ function main(): i32 {
     match (filesystem.entries_ino(".")) { Ok(_) => { print("read_dir_ino ok"); }, Err(e) => { print("read_dir_ino " + kind(e)); } }
     unit("create_dir", filesystem.make_directory("d", 493));
     unit("create_dir_all", filesystem.make_directories("d/e"));
-    unit("remove_file", remove_file("f"));
+    unit("remove_file", filesystem.remove("f"));
     unit("remove_dir", filesystem.remove_directory("d"));
-    unit("remove_dir_all", remove_dir_all("d"));
+    unit("remove_dir_all", filesystem.remove_tree("d"));
     unit("rename", filesystem.replace("f", "g"));
     match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }
     unit("create_symlink", filesystem.symlink("f", "g"));

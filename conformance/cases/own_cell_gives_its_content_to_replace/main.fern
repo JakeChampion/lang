@@ -127,7 +127,7 @@ function main(): i32 {
       report("cell of an array of a local", cell_of_an_array_of_a_local(dir));
       report("assigned at the last read", assigned_at_the_last_read(dir));
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt", "k.txt", "l.txt", "m.txt", "n.txt", "o.txt"] {
-        let _ = remove_file(dir + "/" + name);
+        let _ = filesystem.remove(dir + "/" + name);
       }
       let _ = filesystem.remove_directory(dir);
       return 0;
