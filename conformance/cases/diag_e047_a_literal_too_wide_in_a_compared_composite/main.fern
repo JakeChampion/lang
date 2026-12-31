@@ -1,0 +1,22 @@
+import "core/cmp";
+
+function one(): Option[i32] {
+  Some(705032709)
+}
+
+function tup(): (i32, i32) {
+  (1, 705032709)
+}
+
+function pair(): Option[(i32, u8)] {
+  Some((1, 2))
+}
+
+function main(): i32 {
+  let a = one() == Some(5000000005);
+  let b = tup() != (1, 5000000005);
+  let c = Some((1, 300)) == pair();
+  let d = one() == Some(705032709);
+  print(f"{a} {b} {c} {d}");
+  0
+}

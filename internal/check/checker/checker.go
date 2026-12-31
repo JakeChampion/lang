@@ -16973,6 +16973,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				rt = c.postSettleType(n.Right, rt)
 			} else {
 				lt, rt = c.settleComparedArrayLiteral(n, lt, rt)
+				lt, rt = c.settleComparedComposite(n, lt, rt)
 			}
 			if lt != nil && rt != nil && c.holdsOpenPart(lt) && c.holdsOpenPart(rt) {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: neither side of %q gives a complete type", lt, rt, n.Op)

@@ -1880,7 +1880,7 @@ function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typein
     }
   }
   let left_want = want;
-  if comparison_verb(b.op) != "" && types.operands.len() == 2 && takes_compared_type(b.left, types, s) {
+  if comparison_verb(b.op) != "" && types.operands.len() == 2 && (takes_compared_type(b.left, types, s) || checker.literal_takes_right(b, s.scope)) {
     let r = settled_in(types.operands[1].whole, s);
     if !checker.holds_open_part(r) {
       left_want = r;
