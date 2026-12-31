@@ -154,6 +154,25 @@ function lines(): test.TestOutcome {
   test.assert_eq(levels + " " + shown + " " + order + " " + soft.line(0, 3), "001 abc|בא|(x) דג 5 4 ab")
 }
 
+// A text with no character from right to left: a soft hyphen is removed,
+// and the other characters keep their order.
+function plain(): test.TestOutcome {
+  let r = bidi.resolve("ab (c)\n1\u{00AD}2", bidi.Auto);
+  let order = r.order(7, 10).map((n: i32): string => n.to_string()).join(" ");
+  let levels = r.paragraph_level_at(0).to_string() + r.paragraph_level_at(7).to_string();
+  test.assert_eq(r.plain.to_string() + " " + levels + " " + r.line(0, 6) + "|" + r.line(7, 10) + " " + order, "true 00 ab (c)|12 7 9")
+}
+
+function ascii_classes(): test.TestOutcome {
+  let want = [bidi.L, bidi.EN, bidi.ES, bidi.ET, bidi.CS, bidi.WS, bidi.S, bidi.B, bidi.ON, bidi.BN, bidi.L];
+  let got = bidi.classes_of(bidi.code_points("z9+$, \t\n(\x01ª"));
+  let same = got.len() == want.len();
+  for i in 0..want.len().min(got.len()) {
+    same = same && got[i] == want[i];
+  }
+  test.assert_eq(same, true)
+}
+
 function mirrors(): test.TestOutcome {
   let got = [bidi.mirrored('(') as i32, bidi.mirrored(']') as i32, bidi.mirrored('a') as i32, bidi.mirrored('\u{226E}') as i32];
   test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "41 91 97 8815")
@@ -165,6 +184,8 @@ function main(): i32 {
   r = r.it("each case of BidiCharacterTest.txt", character_file);
   r = r.it("display orders a line and mirrors its brackets", display);
   r = r.it("resolve gives each line of each paragraph", lines);
+  r = r.it("a text with no character from right to left keeps its order", plain);
+  r = r.it("classes_of gives the class of each ASCII character", ascii_classes);
   r = r.it("mirrored gives the mirror glyph", mirrors);
   r.finish()
 }

@@ -69,14 +69,14 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
 }
 
 function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni.JavaError] {
-  let resolver = c.context.get_content_resolver(e, bindings.Context { ref: android.activity_object(ctx) })?;
+  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })?;
   if resolver.is_null() {
     return Ok([]);
   }
   let base = c.uri.parse(e, CONTACTS)?;
-  let columns = jni.Object { ref: jni.string_array(e, [NAME]).ref };
+  let columns = unsafe { jni.object_from_raw(jni.string_array(e, [NAME]).raw()) };
   jni.check(e)?;
-  let cursor = c.content_resolver.query(e, resolver, base, columns, None, jni.Object { ref: 0 as usize }, None)?;
+  let cursor = c.content_resolver.query(e, resolver, base, columns, None, unsafe { jni.object_from_raw(0 as usize) }, None)?;
   if cursor.is_null() {
     return Ok([]);
   }

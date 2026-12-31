@@ -51,11 +51,11 @@ function thread(ctx: usize): bool {
   if jni.check(e).is_err() || class.is_null() {
     return false;
   }
-  let echo = jni.call_object(e, class.ref, "newInstance", "()Ljava/lang/Object;", []);
+  let echo = jni.call_object(e, class.raw(), "newInstance", "()Ljava/lang/Object;", []);
   if jni.check(e).is_err() {
     return false;
   }
-  let Ok(h) = handler.on_thread(e, "nfctest", echo.ref) else {
+  let Ok(h) = handler.on_thread(e, "nfctest", echo.raw()) else {
     return false;
   };
   let sent = h.send(e, 7, 9, 0 as usize);

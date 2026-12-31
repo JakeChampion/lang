@@ -18,6 +18,8 @@ A local reference to an object is a `Local`, and one to a class is a `LocalClass
 
 A global reference to an object is a `Global`, one to a class is a `GlobalClass`, and a weak one is a `WeakGlobal`. Each one has its own function that deletes it, and that function takes no other reference. Delete each global reference one time. A call takes the `ref` of a global reference, or the `borrow` of a global class.
 
+Each type that holds a pointer, a reference or an ID of the JVM is opaque. A function of this module that calls the JVM gives one. A program that has a raw value from the JVM builds one with the `unsafe` function of the type, such as `local_from_raw`. That program is then responsible for the value. `raw` reads the value.
+
 ## Module assembly
 
 The root chunk preserves the declaration order. The chunks below contain the complete implementation.
@@ -49,21 +51,54 @@ import "std/utf8";
 // The JNIEnv* of a thread. It is valid on that thread only. A C import can
 // take one.
 @derive(ffi.CLayout)
-pub struct Env { ptr: usize }
+pub opaque struct Env { ptr: usize }
+
+// An `Env` from the JNIEnv pointer `ptr`. The caller makes sure
+// that `ptr` is the JNIEnv pointer of the current thread, or 0.
+pub unsafe function env_from_raw(ptr: usize): Env {
+  Env { ptr: ptr }
+}
+
+// The raw value, for a call of the JVM.
+pub function (e: Env) raw(): usize {
+  e.ptr
+}
 
 pub function (e: Env) is_null(): bool {
   e.ptr == 0 as usize
 }
 
 // The JavaVM of the process. Each thread can use it.
-pub struct JavaVm { ptr: usize }
+pub opaque struct JavaVm { ptr: usize }
+
+// A `JavaVm` from the JavaVM pointer `ptr`. The caller makes sure
+// that `ptr` is the JavaVM pointer of the process, or 0.
+pub unsafe function java_vm_from_raw(ptr: usize): JavaVm {
+  JavaVm { ptr: ptr }
+}
+
+// The raw value, for a call of the JVM.
+pub function (j: JavaVm) raw(): usize {
+  j.ptr
+}
 
 pub function (vm: JavaVm) is_null(): bool {
   vm.ptr == 0 as usize
 }
 
 // A reference to a Java class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// A `Class` from the class reference `ref`. The caller makes sure
+// that `ref` is a live reference to a class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (c: Class) raw(): usize {
+  c.ref
+}
 
 // True when no class was found.
 pub function (c: Class) is_null(): bool {
@@ -72,7 +107,18 @@ pub function (c: Class) is_null(): bool {
 
 // A local reference to an object, which the caller owns. It is valid on its
 // thread until `delete_local_ref`, or until its frame ends.
-pub struct Local { ref: usize }
+pub opaque struct Local { ref: usize }
+
+// A `Local` from the local reference `ref`. The caller makes sure
+// that `ref` is a live local reference of the current thread, or 0.
+pub unsafe function local_from_raw(ref: usize): Local {
+  Local { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (l: Local) raw(): usize {
+  l.ref
+}
 
 pub function (l: Local) is_null(): bool {
   l.ref == 0 as usize
@@ -80,7 +126,18 @@ pub function (l: Local) is_null(): bool {
 
 // A local reference to a class, which the caller owns. It is valid on its
 // thread until `delete_local_class`, or until its frame ends.
-pub struct LocalClass { ref: usize }
+pub opaque struct LocalClass { ref: usize }
+
+// A `LocalClass` from the local class reference `ref`. The caller makes sure
+// that `ref` is a live local reference to a class, or 0.
+pub unsafe function local_class_from_raw(ref: usize): LocalClass {
+  LocalClass { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (l: LocalClass) raw(): usize {
+  l.ref
+}
 
 // True when no class was found.
 pub function (l: LocalClass) is_null(): bool {
@@ -94,14 +151,36 @@ pub function (l: LocalClass) borrow(): Class {
 
 // A global reference to an object. It is valid on each thread until
 // `delete_global_ref`.
-pub struct Global { ref: usize }
+pub opaque struct Global { ref: usize }
+
+// A `Global` from the global reference `ref`. The caller makes sure
+// that `ref` is a live global reference, or 0.
+pub unsafe function global_from_raw(ref: usize): Global {
+  Global { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (g: Global) raw(): usize {
+  g.ref
+}
 
 pub function (g: Global) is_null(): bool {
   g.ref == 0 as usize
 }
 
 // A weak global reference. The collector can take its object at any time.
-pub struct WeakGlobal { ref: usize }
+pub opaque struct WeakGlobal { ref: usize }
+
+// A `WeakGlobal` from the weak global reference `ref`. The caller makes sure
+// that `ref` is a live weak global reference, or 0.
+pub unsafe function weak_global_from_raw(ref: usize): WeakGlobal {
+  WeakGlobal { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (w: WeakGlobal) raw(): usize {
+  w.ref
+}
 
 pub function (w: WeakGlobal) is_null(): bool {
   w.ref == 0 as usize
@@ -109,7 +188,18 @@ pub function (w: WeakGlobal) is_null(): bool {
 
 // A global reference to a class. It is valid on each thread until
 // `delete_global_class`.
-pub struct GlobalClass { ref: usize }
+pub opaque struct GlobalClass { ref: usize }
+
+// A `GlobalClass` from the global class reference `ref`. The caller makes sure
+// that `ref` is a live global reference to a class, or 0.
+pub unsafe function global_class_from_raw(ref: usize): GlobalClass {
+  GlobalClass { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (g: GlobalClass) raw(): usize {
+  g.ref
+}
 
 pub function (g: GlobalClass) is_null(): bool {
   g.ref == 0 as usize
@@ -121,14 +211,58 @@ pub function (g: GlobalClass) borrow(): Class {
 }
 
 // The ID of a method of an object, or of a constructor.
-pub struct MethodId { id: usize }
+pub opaque struct MethodId { id: usize }
 
-pub struct StaticMethodId { id: usize }
+// A `MethodId` from the method ID `id`. The caller makes sure
+// that `id` is a method ID that the JVM gave, or 0.
+pub unsafe function method_id_from_raw(id: usize): MethodId {
+  MethodId { id: id }
+}
+
+// The raw value, for a call of the JVM.
+pub function (m: MethodId) raw(): usize {
+  m.id
+}
+
+pub opaque struct StaticMethodId { id: usize }
+
+// A `StaticMethodId` from the static method ID `id`. The caller makes sure
+// that `id` is a static method ID that the JVM gave, or 0.
+pub unsafe function static_method_id_from_raw(id: usize): StaticMethodId {
+  StaticMethodId { id: id }
+}
+
+// The raw value, for a call of the JVM.
+pub function (s: StaticMethodId) raw(): usize {
+  s.id
+}
 
 // The ID of a field of an object.
-pub struct FieldId { id: usize }
+pub opaque struct FieldId { id: usize }
 
-pub struct StaticFieldId { id: usize }
+// A `FieldId` from the field ID `id`. The caller makes sure
+// that `id` is a field ID that the JVM gave, or 0.
+pub unsafe function field_id_from_raw(id: usize): FieldId {
+  FieldId { id: id }
+}
+
+// The raw value, for a call of the JVM.
+pub function (f: FieldId) raw(): usize {
+  f.id
+}
+
+pub opaque struct StaticFieldId { id: usize }
+
+// A `StaticFieldId` from the static field ID `id`. The caller makes sure
+// that `id` is a static field ID that the JVM gave, or 0.
+pub unsafe function static_field_id_from_raw(id: usize): StaticFieldId {
+  StaticFieldId { id: id }
+}
+
+// The raw value, for a call of the JVM.
+pub function (s: StaticFieldId) raw(): usize {
+  s.id
+}
 ```
 
 ### `2 pub function method_ptr(env: Env, index: i32): usize`
@@ -985,7 +1119,18 @@ The bindings that `std/jni/bind` writes use these functions. A JNI function that
 ```fern
 <<typed calls>>=
 // A Java object of a class that has no Fern type of its own.
-pub struct Object { ref: usize }
+pub opaque struct Object { ref: usize }
+
+// An `Object` from the object reference `ref`. The caller makes sure
+// that `ref` is a live reference to an object, or 0.
+pub unsafe function object_from_raw(ref: usize): Object {
+  Object { ref: ref }
+}
+
+// The raw value, for a call of the JVM.
+pub function (o: Object) raw(): usize {
+  o.ref
+}
 
 // The local reference for `delete_local_ref`. Use it only for an object
 // that a call gave to this program, not for an argument of a native method.

@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.nfc.cardemulation.HostApduService.
-pub struct HostApduService { ref: usize }
+pub opaque struct HostApduService { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function host_apdu_service_from_raw(ref: usize): HostApduService {
+  HostApduService { ref: ref }
+}
+
+pub function (x: HostApduService) raw(): usize {
+  x.ref
+}
 
 pub function (x: HostApduService) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: HostApduService) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: HostApduService) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.cardemulation.HostApduService and the IDs of its members.
@@ -37,7 +46,7 @@ pub function (c: HostApduServiceClass) release(e: jni.Env): () {
 // android.nfc.cardemulation.HostApduService.sendResponseApdu([B)V
 pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: HostApduService, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_send_response_apdu, args);
   jni.free_buffer(args);
   jni.check(e)?;

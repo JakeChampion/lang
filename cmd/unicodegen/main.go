@@ -1707,6 +1707,20 @@ func scriptRuns() []bidiRun {
 	return runs
 }
 
+// asciiBidi is the class of each ASCII character as one digit from '0'.
+func asciiBidi(classes []bidiRun) string {
+	out := make([]byte, 128)
+	for i := range out {
+		out[i] = '0'
+	}
+	for _, r := range classes {
+		for c := r.lo; c <= r.hi && c < 128; c++ {
+			out[c] = byte('0' + r.class)
+		}
+	}
+	return string(out)
+}
+
 func encodeBidi(classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune) (classT, bracketT, mirrorT string) {
 	var p, m strings.Builder
 	for _, r := range brackets {
@@ -1901,6 +1915,7 @@ import "std/utf8" as utf8;
 	emitTable(&b, "_wb_ranges", wbTable)
 
 	stats.tableBytes += emitIndexed(&b, "_bidi_ranges", "_bidi_index", bidiClassT, 3*fieldChars, 1)
+	emitTable(&b, "_bidi_ascii", asciiBidi(bidiClasses))
 	emitTable(&b, "_bidi_bracket_table", bidiBracketT)
 	stats.tableBytes += emitIndexed(&b, "_bidi_mirror_table", "_bidi_mirror_index", bidiMirrorT, 2*fieldChars, 0)
 	stats.tableBytes += emitStaged(&b, "_joining", stageTable("joining", false, func(r rune) int { return joinClass[r] }))
@@ -2775,6 +2790,7 @@ function _range_of(t: string, x: string, n: i32): i32 {
 
 // The number of the Bidi_Class of c, in the order of the enum Class of std/bidi.
 pub function bidi_class(c: char): i32 {
+    if (c as i32) < 128 { return _bidi_ascii()[c as i32] as i32 - 48; }
     let t = _bidi_ranges();
     let at = _range_of(t, _bidi_index(), c as i32);
     if at < 0 { return 0; }
