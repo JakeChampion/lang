@@ -2023,6 +2023,7 @@ a_long_chain_of_method_calls_checks_fast             0
 a_match_on_a_struct_literal_keeps_its_literals_open 0
 a_nested_struct_pattern_keeps_its_literals_open     0
 a_read_of_a_call_of_composite_literals_widens       0
+a_read_of_a_literal_gives_its_part_the_declared_type 0
 a_stored_match_value_widens_with_a_wide_literal     0
 a_tuple_match_value_widens_as_an_operand            0
 a_unit_result_before_a_lambda_body                   0

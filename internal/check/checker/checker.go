@@ -19529,7 +19529,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return t
 		}
 	case *ast.Index:
-		if t := c.settledReads[x]; t != nil {
+		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
 		}
 		if t := c.litPlaceType(x, prior); t != nil {
@@ -19541,7 +19541,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			}
 		}
 	case *ast.FieldAccess:
-		if t := c.settledReads[x]; t != nil {
+		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
 		}
 		if ll := c.litFields[x]; ll != nil && ll.fixed {
