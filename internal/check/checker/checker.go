@@ -16689,8 +16689,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if operandsShareType(n.Op) {
-			lt = c.fillOpenOperand(n.Left, lt, rt, s)
-			rt = c.fillOpenOperand(n.Right, rt, lt, s)
+			lt = c.fillOpenOperand(n.Left, n.Right, lt, rt, s)
+			rt = c.fillOpenOperand(n.Right, n.Left, rt, lt, s)
 			if c.settleOpenOperand(n.Left, rt) {
 				lt = c.checkExpr(n.Left, s)
 			}
@@ -18442,8 +18442,8 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 
 // fillOpenOperand checks the operand e again at the type of the other operand
 // when its own type t leaves a type argument open, as `None` in `None == o`.
-func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.Type {
-	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) {
+func (c *checker) fillOpenOperand(e, from ast.Expr, t, other ast.Type, s *scope) ast.Type {
+	if composedLiteral(e) && !givesOpenFloat(from, t, other) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) {
 		// The numbers in the literal take the widths of the other operand.
 		c.expectedType = other
 		c.setElemHintFor(e, other)
@@ -18473,6 +18473,35 @@ func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.T
 	c.elemHint = nil
 	c.refineCallTypeArgsFromDest(e, other)
 	return other
+}
+
+// givesOpenFloat reports that a float literal in from, of the type other, is at
+// a place where t has an integer. It has an open width, so it gives no type to
+// the integer literal of the other operand.
+func givesOpenFloat(from ast.Expr, t, other ast.Type) bool {
+	if tl, ok := from.(*ast.TupleLit); ok {
+		have, isTuple := t.(ast.TupleType)
+		want, asTuple := other.(ast.TupleType)
+		if isTuple && asTuple && len(have.Elems) == len(tl.Elems) && len(want.Elems) == len(tl.Elems) {
+			for k, elem := range tl.Elems {
+				if givesOpenFloat(elem, have.Elems[k], want.Elems[k]) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	if !intPartToFloat(t, other) {
+		return false
+	}
+	found := false
+	ast.Walk(from, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FloatLit); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // composedLiteral reports a tuple, a struct, an array or a variant written in place.
