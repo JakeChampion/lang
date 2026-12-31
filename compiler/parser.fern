@@ -157,7 +157,7 @@ pub function discard_name(name: string, line: i32, col: i32, nth: i32): string {
 
 function cast_result_name(u: ast.ExprUnary): string {
   let target = if u.cast == "float" { "f64" } else { u.cast };
-  return if u.op == ast.CHECKED_CAST { "Option[" + target + "]" } else { target };
+  return if u.op == ast.CheckedCastOp { "Option[" + target + "]" } else { target };
 }
 
 pub const BARE_RETURN: string = "bare-return";
@@ -632,7 +632,7 @@ function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: bool): (ast
       if !has_guard {
         return (cleared, pv.lit_cond, true);
       }
-      return (cleared, astbuild.e_binary("&&", pv.lit_cond, guard), true);
+      return (cleared, astbuild.e_binary(ast.AndOp, pv.lit_cond, guard), true);
     },
     _ => {
       return (pat, guard, has_guard);
@@ -2068,7 +2068,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
             p = p.advance();
             let (rv_expr, rv_p) = parse_delimited(p);
             p = rv_p;
-            args = args.append(ast.binary("__named_arg", ast.ExprIdent(ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false, slot: 0 }), rv_expr, aline, acol, ""));
+            args = args.append(ast.binary(ast.NamedArgOp, ast.ExprIdent(ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false, slot: 0 }), rv_expr, aline, acol, ""));
           } else {
             let (ra_expr, ra_p) = parse_delimited(p);
             p = ra_p;
@@ -2296,7 +2296,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
       let qline = p.peek_line();
       let qcol = p.peek_col();
       p = p.advance();
-      base = astbuild.e_unary_at("try_", base, qline, qcol);
+      base = astbuild.e_unary_at(ast.TryOp, base, qline, qcol);
     } else {
       break;
     }
@@ -2523,12 +2523,12 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
         let (bb_expr, bb_p) = parse_block_value(p, x.line, x.col);
         return parse_postfix(bb_p, bb_expr);
       }
-      if util.has_str(["-", "!", "~"], x.text) {
+      if let Some(op) = ast.prefix_operator(x.text) {
         let uline = p.peek_line();
         let ucol = p.peek_col();
         p = p.advance();
         let (operand_expr, operand_p) = parse_primary(p);
-        return (astbuild.e_unary_at(x.text, operand_expr, uline, ucol), operand_p);
+        return (astbuild.e_unary_at(op, operand_expr, uline, ucol), operand_p);
       }
       let badline = p.peek_line();
       let badcol = p.peek_col();
@@ -2587,7 +2587,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
           built = piece;
           has = true;
         } else {
-          built = astbuild.e_binary("+", built, piece);
+          built = astbuild.e_binary(ast.AddOp, built, piece);
         }
       }
       return parse_postfix(p, built);
@@ -2662,7 +2662,7 @@ function parse_binary_nested(p: Par, min_prec: i32): (ast.Expr, Par) {
     let (rhs_expr, rhs_p) = parse_binary(p, prec + 1);
     p = rhs_p;
     last = rhs_expr;
-    lhs_expr = astbuild.e_binary_at(op, lhs_expr, rhs_expr, opline, opcol);
+    lhs_expr = astbuild.e_binary_at(ast.operator_of(op), lhs_expr, rhs_expr, opline, opcol);
   }
   return (fault_expr(p.tables, nest_fault(), p.peek_line(), p.peek_col()), p.bail());
 }
@@ -2916,10 +2916,10 @@ function literal_arm_chain(arms: ast.LitArm[], first: i32, last: i32, scrut: ast
   }
   let cond = literal_arm_test(arms[first], scrut);
   for k in first + 1..last + 1 {
-    cond = astbuild.e_binary("||", cond, literal_arm_test(arms[k], scrut));
+    cond = astbuild.e_binary(ast.OrOp, cond, literal_arm_test(arms[k], scrut));
   }
   if a.has_guard {
-    cond = astbuild.e_binary("&&", cond, aguard);
+    cond = astbuild.e_binary(ast.AndOp, cond, aguard);
   }
   return [astbuild.s_if(cond, abody, else_body)];
 }
@@ -2938,13 +2938,13 @@ pub function shared_at_binding(arms: ast.LitArm[], first: i32, last: i32): strin
 
 function literal_arm_test(a: ast.LitArm, scrut: ast.Expr): ast.Expr {
   if !a.has_range {
-    return ast.binary("==", scrut, a.lit, a.line, a.col, "");
+    return ast.binary(ast.EqOp, scrut, a.lit, a.line, a.col, "");
   }
-  let hi_op = "<";
+  let hi_op = ast.LtOp;
   if a.range_inclusive {
-    hi_op = "<=";
+    hi_op = ast.LeOp;
   }
-  return astbuild.e_binary("&&", astbuild.e_binary(">=", scrut, a.lit), astbuild.e_binary(hi_op, scrut, a.range_hi));
+  return astbuild.e_binary(ast.AndOp, astbuild.e_binary(ast.GeOp, scrut, a.lit), astbuild.e_binary(hi_op, scrut, a.range_hi));
 }
 
 function with_match_sugar(st: ast.Stmt, sugar: ast.MatchSugar): ast.Stmt {
@@ -3123,9 +3123,9 @@ function wrap_tuple_pattern(path: ast.Stmt[], en: string, pat: ast.Pattern, line
   let has_ncond = false;
   for lk in 0..nk.len() {
     if nk[lk] == 2 {
-      let one = astbuild.e_binary_at("==", astbuild.e_ident(en + "_e" + util.i32_to_string(lk)), nl[lk], line, col);
+      let one = astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(en + "_e" + util.i32_to_string(lk)), nl[lk], line, col);
       if has_ncond {
-        ncond = astbuild.e_binary("&&", ncond, one);
+        ncond = astbuild.e_binary(ast.AndOp, ncond, one);
       } else {
         ncond = one;
       }
@@ -3175,7 +3175,7 @@ function done_flag_cond(done: string, first: bool): ast.Expr {
   if first {
     return astbuild.e_bool(true);
   }
-  return astbuild.e_unary("!", astbuild.e_ident(done));
+  return astbuild.e_unary(ast.NotOp, astbuild.e_ident(done));
 }
 
 // The body of an arm whose pattern has another number of elements than the
@@ -3253,7 +3253,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
     let ek = 0;
     while ek < a.elem_kinds.len() {
       if a.elem_kinds[ek] == 2 {
-        cond = astbuild.e_binary("&&", cond, astbuild.e_binary_at("==", astbuild.e_ident(base + "_e" + util.i32_to_string(ek)), a.lits[ek], a.line, a.col));
+        cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(base + "_e" + util.i32_to_string(ek)), a.lits[ek], a.line, a.col));
       }
       ek += 1;
     }
@@ -3391,7 +3391,7 @@ function nested_pattern_start(p: Par): bool {
 function struct_match_literal_cond(cond: ast.Expr, a: ast.StructArm, tmp: string): ast.Expr {
   for lk in 0..a.field_kinds.len() {
     if a.field_kinds[lk] == 2 {
-      cond = astbuild.e_binary("&&", cond, astbuild.e_binary_at("==", astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[lk], a.line, a.col), a.field_lits[lk], a.line, a.col));
+      cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[lk], a.line, a.col), a.field_lits[lk], a.line, a.col));
     }
   }
   return cond;
@@ -4314,7 +4314,7 @@ function pipe_is_hole(e: ast.Expr): bool {
 function pipe_fill(e: ast.Expr, left: ast.Expr): ast.Expr {
   match e {
     ast.ExprBinary(b) => {
-      if b.op == "__named_arg" {
+      if b.op == ast.NamedArgOp {
         return ast.binary(b.op, b.left, left, b.line, b.col, b.ty);
       }
     },
@@ -4408,7 +4408,7 @@ function parse_pipe(p: Par): (ast.Expr, Par) {
     let (right_expr, right_p) = parse_range(p);
     p = right_p;
     if p.verbatim {
-      acc = pipe_second_hole(p.tables, right_expr).unwrap_or(astbuild.e_binary("|>", acc, right_expr));
+      acc = pipe_second_hole(p.tables, right_expr).unwrap_or(astbuild.e_binary(ast.PipeOp, acc, right_expr));
       continue;
     }
     acc = pipe_desugar(p.tables, acc, right_expr, pipe_line, pipe_col);
@@ -5026,20 +5026,20 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
         } else {
           extra_bindings = extra_bindings.append(slot);
         }
-        let one = astbuild.e_binary("==", astbuild.e_ident(slot), lit_expr);
+        let one = astbuild.e_binary(ast.EqOp, astbuild.e_ident(slot), lit_expr);
         let rng = p.peek_punct();
         if rng == ".." || rng == "..=" {
           p = p.advance();
           let (hi_expr, hi_p) = parse_binary(p, pattern_min_prec());
           p = hi_p;
-          let hi_op = "<";
+          let hi_op = ast.LtOp;
           if rng == "..=" {
-            hi_op = "<=";
+            hi_op = ast.LeOp;
           }
-          one = astbuild.e_binary("&&", astbuild.e_binary(">=", astbuild.e_ident(slot), lit_expr), astbuild.e_binary(hi_op, astbuild.e_ident(slot), hi_expr));
+          one = astbuild.e_binary(ast.AndOp, astbuild.e_binary(ast.GeOp, astbuild.e_ident(slot), lit_expr), astbuild.e_binary(hi_op, astbuild.e_ident(slot), hi_expr));
         }
         if has_lit_cond {
-          lit_cond = astbuild.e_binary("&&", lit_cond, one);
+          lit_cond = astbuild.e_binary(ast.AndOp, lit_cond, one);
         } else {
           lit_cond = one;
         }
@@ -5093,7 +5093,7 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
     let sub = astbuild.p_wildcard();
     if sap.kinds[k] == 2 {
       slot = "__pl" + tag + dl_itoa(k);
-      lit_cond = and_cond(lit_cond, has_lit_cond, astbuild.e_binary("==", astbuild.e_ident(slot), sap.lits[k]));
+      lit_cond = and_cond(lit_cond, has_lit_cond, astbuild.e_binary(ast.EqOp, astbuild.e_ident(slot), sap.lits[k]));
       has_lit_cond = true;
     } else if sap.kinds[k] == 3 {
       slot = "__np" + tag + dl_itoa(k);
@@ -5116,7 +5116,7 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
 
 function and_cond(acc: ast.Expr, has_acc: bool, one: ast.Expr): ast.Expr {
   if has_acc {
-    return astbuild.e_binary("&&", acc, one);
+    return astbuild.e_binary(ast.AndOp, acc, one);
   }
   return one;
 }
@@ -5350,14 +5350,14 @@ function struct_match_base(m: ast.StmtMatch): string {
 
 function record_slot_literal(cond: ast.Expr, slot: string): Option[ast.Expr] {
   if let ast.ExprBinary(b) = cond {
-    if b.op == "&&" {
+    if b.op == ast.AndOp {
       if let Some(found) = record_slot_literal(b.left, slot) {
         return Some(found);
       }
       return record_slot_literal(b.right, slot);
     }
     if let ast.ExprIdent(id) = b.left {
-      if b.op == "==" && id.name == slot {
+      if b.op == ast.EqOp && id.name == slot {
         return Some(b.right);
       }
     }
@@ -5400,11 +5400,11 @@ pub function struct_record_head(arms: ast.MatchArm[]): string {
 // the arm. The checker reports a literal of the wrong type at that position.
 function slot_tests_at(tests: ast.Expr, line: i32, col: i32): ast.Expr {
   if let ast.ExprBinary(b) = tests {
-    if b.op == "&&" {
-      return astbuild.e_binary("&&", slot_tests_at(b.left, line, col), slot_tests_at(b.right, line, col));
+    if b.op == ast.AndOp {
+      return astbuild.e_binary(ast.AndOp, slot_tests_at(b.left, line, col), slot_tests_at(b.right, line, col));
     }
-    if b.op == "==" {
-      return astbuild.e_binary_at("==", b.left, b.right, line, col);
+    if b.op == ast.EqOp {
+      return astbuild.e_binary_at(ast.EqOp, b.left, b.right, line, col);
     }
   }
   return tests;
@@ -6687,7 +6687,7 @@ function parse_expression_stmt(p: Par): (ast.Stmt, Par) {
     if !is_compound {
       return (assign_to(e_expr, av_expr, aline, acol), p);
     }
-    let bin_op = slice_unchecked(assign_op, 0, assign_op.len() - 1).to_owned();
+    let bin_op = ast.operator_of(slice_unchecked(assign_op, 0, assign_op.len() - 1).to_owned());
     let st = assign_to(e_expr, astbuild.e_binary_at(bin_op, read_back(e_expr), av_expr, aline, acol), aline, acol);
     return (with_compound_op(st, bin_op), p);
   }
@@ -6745,10 +6745,10 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       }
       let as_text = astbuild.e_string("assertion failed");
       if as_has_msg {
-        as_text = astbuild.e_binary("+", astbuild.e_string("assertion failed: "), as_msg);
+        as_text = astbuild.e_binary(ast.AddOp, astbuild.e_string("assertion failed: "), as_msg);
       }
       let as_noelse: ast.Stmt[] = [];
-      return (astbuild.s_if_origin(astbuild.e_unary("!", as_cond), abort_body(as_text, "1"), as_noelse, ast.ORIGIN_ASSERT), asp);
+      return (astbuild.s_if_origin(astbuild.e_unary(ast.NotOp, as_cond), abort_body(as_text, "1"), as_noelse, ast.ORIGIN_ASSERT), asp);
     }
   }
   if p.peek_ident() == "todo" {
@@ -6779,7 +6779,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
       }
       let td_text = astbuild.e_string("todo: not implemented");
       if td_has_msg {
-        td_text = astbuild.e_binary("+", astbuild.e_string("todo: "), td_msg);
+        td_text = astbuild.e_binary(ast.AddOp, astbuild.e_string("todo: "), td_msg);
       }
       return (astbuild.s_if_tagged(abort_body(td_text, "101"), ast.ORIGIN_TODO), Par { ...tdp, todos: tdp.todos.append(td_site) });
     }
@@ -6948,7 +6948,7 @@ function assign_to(target: ast.Expr, rhs: ast.Expr, line: i32, col: i32): ast.St
   }
 }
 
-function with_compound_op(st: ast.Stmt, op: string): ast.Stmt {
+function with_compound_op(st: ast.Stmt, op: ast.Operator): ast.Stmt {
   if let ast.StmtAssign(a) = st {
     return ast.StmtAssign(ast.StmtAssign { ...a, op: op });
   }
@@ -10325,19 +10325,19 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
       return "(" + lps + ") => " + lret;
     },
     ast.ExprBinary(b) => {
-      if b.op == "==" || b.op == "!=" || b.op == "<" || b.op == "<=" || b.op == ">" || b.op == ">=" || b.op == "&&" || b.op == "||" {
+      if ast.gives_bool(b.op) {
         return "bool";
       }
       return mono_infer(b.left, env, funcs);
     },
     ast.ExprUnary(u) => {
-      if u.op == "!" {
+      if u.op == ast.NotOp {
         return "bool";
       }
-      if u.op == ast.CAST || u.op == ast.CHECKED_CAST {
+      if u.op == ast.CastOp || u.op == ast.CheckedCastOp {
         return cast_result_name(u);
       }
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         return try_payload_spelling(mono_infer(u.operand, env, funcs));
       }
       return mono_infer(u.operand, env, funcs);
@@ -11124,15 +11124,15 @@ function bc_binary(b: ast.ExprBinary, ctx: BoundUse): ast.Expr {
   if lt.len() == 0 {
     lt = mono_infer(b.right, ctx.env, ctx.funcs);
   }
-  if util.has_str(["<", "<=", ">", ">="], b.op) && util.has_str(ctx.ord, lt) {
+  if ast.is_ordering(b.op) && util.has_str(ctx.ord, lt) {
     let zero: ast.Expr = ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: b.line, col: b.col });
     return ast.binary(b.op, derive.dv_call1(left, bound_method(lt, "cmp", true, ctx), right), zero, b.line, b.col, b.ty);
   }
-  if b.op == "==" && util.has_str(ctx.eq, lt) {
+  if b.op == ast.EqOp && util.has_str(ctx.eq, lt) {
     return derive.dv_call1(left, bound_method(lt, "eq", true, ctx), right);
   }
-  if b.op == "!=" && util.has_str(ctx.eq, lt) {
-    return ast.unary("!", derive.dv_call1(left, bound_method(lt, "eq", true, ctx), right), b.line, b.col, "");
+  if b.op == ast.NeOp && util.has_str(ctx.eq, lt) {
+    return ast.unary(ast.NotOp, derive.dv_call1(left, bound_method(lt, "eq", true, ctx), right), b.line, b.col, "");
   }
   return ast.binary(b.op, left, right, b.line, b.col, b.ty);
 }
@@ -11996,7 +11996,7 @@ pub function is_name_pattern(pv: ast.PatVariant): bool {
 pub function is_named_marker(e: ast.Expr): bool {
   match e {
     ast.ExprBinary(b) => {
-      return b.op == "__named_arg";
+      return b.op == ast.NamedArgOp;
     },
     _ => {
       return false;
@@ -12123,11 +12123,6 @@ function irt_method_ret(funcs: ast.FuncDecl[], recv_type: string, name: string):
   return generic_recv_ret_of(funcs, recv_type, name);
 }
 
-function irt_is_cmp(op: string): bool {
-  return op == "<" || op == "<=" || op == ">" || op == ">="
-    || op == "==" || op == "!=" || op == "&&" || op == "||";
-}
-
 pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): string {
   match e {
     ast.ExprNumber(n) => {
@@ -12143,17 +12138,17 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return irt_param_type(params, id.name);
     },
     ast.ExprBinary(b) => {
-      if irt_is_cmp(b.op) {
+      if ast.gives_bool(b.op) {
         return "bool";
       }
       let left = irt_guess(b.left, params, funcs, structs, enums);
-      if b.op == "+" && left == "str" {
+      if b.op == ast.AddOp && left == "str" {
         let right = irt_guess(b.right, params, funcs, structs, enums);
         if right == "str" || right == "string" {
           return "string";
         }
       }
-      if ast.is_checked(b.operator) {
+      if ast.is_checked(b.op) {
         let right = irt_guess(b.right, params, funcs, structs, enums);
         let payload = irt_checked_integer(b, left, right);
         if payload == "" {
@@ -12232,16 +12227,16 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return me_field_type_of(structs, ot, fa.field);
     },
     ast.ExprUnary(u) => {
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         return try_payload_spelling(irt_guess(u.operand, params, funcs, structs, enums));
       }
-      if u.op == "!" {
+      if u.op == ast.NotOp {
         return "bool";
       }
-      if u.op == "-" || u.op == "+" || u.op == "~" {
+      if u.op == ast.NegOp || u.op == ast.ComplementOp {
         return irt_guess(u.operand, params, funcs, structs, enums);
       }
-      if u.op == ast.CAST || u.op == ast.CHECKED_CAST {
+      if u.op == ast.CastOp || u.op == ast.CheckedCastOp {
         return cast_result_name(u);
       }
       return "";

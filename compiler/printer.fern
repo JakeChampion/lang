@@ -202,67 +202,33 @@ function prec_primary(): i32 {
   return 16;
 }
 
-const BINARY_PREC_SET: string[] = ["<", "<=", ">", ">="];
-
-const BINARY_PREC_SET2: string[] = ["<<", ">>", "<<|", "<<?", ">>?"];
-
-const BINARY_PREC_SET3: string[] = ["+", "-", "+|", "-|", "+?", "-?"];
-
-const BINARY_PREC_SET4: string[] = ["*", "/", "%", "*|", "*?", "/?", "%?"];
-
-function binary_prec(op: string): i32 {
-  if op == "|>" {
-    return 2;
-  }
-  if op == "||" {
-    return 4;
-  }
-  if op == "&&" {
-    return 5;
-  }
-  if op == "==" || op == "!=" {
-    return 6;
-  }
-  if util.has_str(BINARY_PREC_SET, op) {
-    return 7;
-  }
-  if op == "|" {
-    return 8;
-  }
-  if op == "^" {
-    return 9;
-  }
-  if op == "&" {
-    return 10;
-  }
-  if util.has_str(BINARY_PREC_SET2, op) {
-    return 11;
-  }
-  if util.has_str(BINARY_PREC_SET3, op) {
-    return 12;
-  }
-  if util.has_str(BINARY_PREC_SET4, op) {
-    return 13;
-  }
-  return prec_lowest();
+function binary_prec(op: ast.Operator): i32 {
+  return match op {
+    ast.PipeOp => 2,
+    ast.OrOp => 4,
+    ast.AndOp => 5,
+    ast.EqOp | ast.NeOp => 6,
+    ast.LtOp | ast.LeOp | ast.GtOp | ast.GeOp => 7,
+    ast.BitOrOp => 8,
+    ast.BitXorOp => 9,
+    ast.BitAndOp => 10,
+    ast.ShlOp | ast.ShrOp | ast.SatShlOp | ast.CheckedShlOp | ast.CheckedShrOp => 11,
+    ast.AddOp | ast.SubOp | ast.SatAddOp | ast.SatSubOp | ast.CheckedAddOp | ast.CheckedSubOp => 12,
+    ast.MulOp | ast.DivOp | ast.RemOp | ast.SatMulOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp => 13,
+    ast.NoOp | ast.NamedArgOp => prec_lowest(),
+  };
 }
 
-function is_bitwise_op(op: string): bool {
-  return op == "&" || op == "|" || op == "^";
-}
-
-const IS_COMPARISON_OP_SET: string[] = ["==", "!=", "<", "<=", ">", ">="];
-
-function is_comparison_op(op: string): bool {
-  return util.has_str(IS_COMPARISON_OP_SET, op);
+function is_bitwise_op(op: ast.Operator): bool {
+  return op == ast.BitAndOp || op == ast.BitOrOp || op == ast.BitXorOp;
 }
 
 // The precedence to print `operand` of the binary `op` at. Where a bitwise
 // operator and a comparison meet, the operand keeps its parentheses, so the
 // grouping does not depend on the reader's memory of the table.
-function operand_prec(op: string, operand: ast.Expr, base: i32): i32 {
+function operand_prec(op: ast.Operator, operand: ast.Expr, base: i32): i32 {
   if let ast.ExprBinary(c) = operand {
-    if is_bitwise_op(op) && is_comparison_op(c.op) || is_comparison_op(op) && is_bitwise_op(c.op) {
+    if is_bitwise_op(op) && ast.is_comparison(c.op) || ast.is_comparison(op) && is_bitwise_op(c.op) {
       return prec_primary();
     }
   }
@@ -1160,8 +1126,8 @@ function print_expr_prec(e: ast.Expr, parent_prec: i32, depth: i32): string {
 function print_unary_c(u: ast.ExprUnary, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
   // Both cast forms are written after their operand. The checked form
   // uses the same precedence and parentheses as a plain cast.
-  let checked_cast = u.op == ast.CHECKED_CAST;
-  if checked_cast || u.op == ast.CAST {
+  let checked_cast = u.op == ast.CheckedCastOp;
+  if checked_cast || u.op == ast.CastOp {
     let (co, cf) = print_expr_c(u.operand, prec_unary(), depth, f);
     let cast_op = " as ";
     if checked_cast {
@@ -1173,12 +1139,12 @@ function print_unary_c(u: ast.ExprUnary, parent_prec: i32, depth: i32, f: Fmt): 
     }
     return (cinner, cf);
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     let (to, tf) = print_expr_c(u.operand, prec_unary(), depth, f);
     return (to + "?", tf);
   }
   let (uo, uf) = print_expr_c(u.operand, prec_unary(), depth, f);
-  let uinner = u.op + uo;
+  let uinner = ast.unary_text(u.op) + uo;
   if parent_prec >= prec_unary() {
     return ("(" + uinner + ")", uf);
   }
@@ -1221,7 +1187,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       return ("false", f);
     },
     ast.ExprBinary(b) => {
-      if b.op == "__named_arg" {
+      if b.op == ast.NamedArgOp {
         let (nl, nf) = print_expr_c(b.left, prec_lowest(), depth, f);
         let (nr, nf2) = print_expr_c(b.right, prec_lowest(), depth, nf);
         return (nl + " = " + nr, nf2);
@@ -1242,7 +1208,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         bf = tf;
       }
       let right = b.right;
-      if b.op == "|>" {
+      if b.op == ast.PipeOp {
         if let ast.ExprCall(c) = right {
           if c.args.len() == 0 && c.type_args.len() == 0 {
             if let ast.ExprIdent(_) = c.callee {
@@ -1254,7 +1220,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         }
       }
       let (br, bf2) = print_expr_c(right, operand_prec(b.op, right, p + 1), depth, bf);
-      let inner = bl + gap + b.op + " " + br;
+      let inner = bl + gap + ast.binary_text(b.op) + " " + br;
       if p < parent_prec {
         return ("(" + inner + ")", bf2);
       }
@@ -1695,8 +1661,8 @@ function first_part(e: ast.Expr): ast.Expr {
   }
 }
 
-function is_postfix_unary(op: string): bool {
-  return op == ast.CAST || op == ast.CHECKED_CAST || op == "try_";
+function is_postfix_unary(op: ast.UnaryOperator): bool {
+  return op == ast.CastOp || op == ast.CheckedCastOp || op == ast.TryOp;
 }
 
 function last_line(e: ast.Expr, spans: blockspans.BlockSpans): i32 {
@@ -1983,7 +1949,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
 function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
   match lo {
     ast.ExprBinary(lb) => {
-      if lb.op != ">=" {
+      if lb.op != ast.GeOp {
         return "";
       }
       match lb.left {
@@ -1998,7 +1964,7 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
       }
       match hi {
         ast.ExprBinary(hb) => {
-          if hb.op != "<" && hb.op != "<=" {
+          if hb.op != ast.LtOp && hb.op != ast.LeOp {
             return "";
           }
           match hb.left {
@@ -2012,7 +1978,7 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
             }
           }
           let sep = "..";
-          if hb.op == "<=" {
+          if hb.op == ast.LeOp {
             sep = "..=";
           }
           return print_lit(lb.right) + sep + print_lit(hb.right);
@@ -2031,7 +1997,7 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
 function range_slot_for(cond: ast.Expr, binder: string): string {
   match cond {
     ast.ExprBinary(b) => {
-      if b.op != "&&" {
+      if b.op != ast.AndOp {
         return "";
       }
       let here = range_pair(b.left, b.right, binder);
@@ -2068,14 +2034,14 @@ function payload_slot(pv: ast.PatVariant, binder: string): string {
 function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
   match cond {
     ast.ExprBinary(b) => {
-      if b.op == "&&" {
+      if b.op == ast.AndOp {
         let left = lit_cond_for(b.left, binder);
         if !expr_is_missing(left) {
           return left;
         }
         return lit_cond_for(b.right, binder);
       }
-      if b.op == "==" {
+      if b.op == ast.EqOp {
         match b.left {
           ast.ExprIdent(id) => {
             if id.name == binder {
@@ -2614,7 +2580,7 @@ function print_chain_assign(stmts: ast.Stmt[], depth: i32, f: Fmt): Option[(stri
   return Some((out + place + " = " + value + ";", vf));
 }
 
-struct AssignParts { place: ast.Expr, value: ast.Expr, op: string }
+struct AssignParts { place: ast.Expr, value: ast.Expr, op: ast.Operator }
 
 function ident_assign(a: ast.StmtAssign): AssignParts {
   return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), value: a.value, op: a.op };
@@ -2623,9 +2589,9 @@ function ident_assign(a: ast.StmtAssign): AssignParts {
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
   let (pv, pf) = print_expr_c(set.place, prec_lowest(), depth, f);
   if let ast.ExprBinary(b) = set.value {
-    if set.op.len() > 0 && b.op == set.op {
+    if set.op != ast.NoOp && b.op == set.op {
       let (rv, rf) = print_expr_c(b.right, prec_lowest(), depth, pf);
-      return (f"{pv} {set.op}= {rv};", rf);
+      return (f"{pv} {ast.binary_text(set.op)}= {rv};", rf);
     }
   }
   let (sv, sf) = print_expr_c(set.value, prec_lowest(), depth, pf);

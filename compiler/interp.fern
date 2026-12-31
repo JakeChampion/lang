@@ -1361,7 +1361,7 @@ function is_table_literal(e: ast.Expr): bool {
   }
   if let ast.ExprUnary(u) = e {
     if let ast.ExprNumber(_) = u.operand {
-      return u.op == "-";
+      return u.op == ast.NegOp;
     }
     return false;
   }
@@ -3580,11 +3580,11 @@ function lanes_map_bits(l: VLanes, flip: i64, clear: i64): Value {
   return VLanes(VLanes { width: l.width, kind: typeinfo.FloatLane, bits: bits });
 }
 
-function lane_arith(op: string, x: f64, y: f64): f64 {
+function lane_arith(op: ast.Operator, x: f64, y: f64): f64 {
   return match op {
-    "+" => x + y,
-    "-" => x - y,
-    "*" => x * y,
+    ast.AddOp => x + y,
+    ast.SubOp => x - y,
+    ast.MulOp => x * y,
     _ => x / y,
   };
 }
@@ -3927,20 +3927,19 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
 }
 
 function lanes_binary(code: ast.Operator, a: VLanes, rv: Value): Value {
-  let op = ast.binary_text(code);
   if let VLanes(b) = rv {
-    if a.kind != typeinfo.FloatLane && (op == "+" || op == "-" || op == "*") {
-      return integer_lanes_map(a, b, op);
+    if a.kind != typeinfo.FloatLane && (code == ast.AddOp || code == ast.SubOp || code == ast.MulOp) {
+      return integer_lanes_map(a, b, ast.binary_text(code));
     }
-    if util.has_str(["+", "-", "*", "/"], op) {
+    if ast.is_float_operator(code) {
       let bits: i64[] = [];
       for i in 0..a.bits.len() {
-        bits = bits.append(lane_bits(a.width, lane_arith(op, lane_at(a, i), lane_at(b, i))));
+        bits = bits.append(lane_bits(a.width, lane_arith(code, lane_at(a, i), lane_at(b, i))));
       }
       return VLanes(VLanes { width: a.width, kind: typeinfo.FloatLane, bits: bits });
     }
   }
-  return v_err("operator `" + op + "` on lane values");
+  return v_err("operator `" + ast.binary_text(code) + "` on lane values");
 }
 
 function lane_value(l: VLanes, i: i32): Value {
@@ -5690,9 +5689,9 @@ function checked_operand_type(b: ast.ExprBinary, lv: Value): string {
   return if right.len() > 0 { right } else { value_type_name(lv) };
 }
 
-function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
+function eval_checked(op: ast.Operator, lv: Value, rv: Value, ty: string): Value {
   if !is_int_like(lv) || !is_int_like(rv) {
-    return v_err("checked operator `" + op + "` on a non-integer");
+    return v_err("checked operator `" + ast.binary_text(op) + "` on a non-integer");
   }
   let k = ast.scalar_of(ty);
   let signed = k == ast.I16Scalar || k == ast.I32Scalar || k == ast.I64Scalar;
@@ -5707,7 +5706,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   let a = vint_as_i64(coerce_scalar(lv, k, ty));
   let b = vint_as_i64(coerce_scalar(rv, k, ty));
   let none_args: Value[] = [];
-  if op == "<<?" || op == ">>?" {
+  if op == ast.CheckedShlOp || op == ast.CheckedShrOp {
     if b < 0 || b >= width {
       return v_variant("None", none_args);
     }
@@ -5724,7 +5723,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   return v_variant("None", none_args);
 }
 
-function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): Option[i64] {
+function checked_narrow(op: ast.Operator, a: i64, b: i64, signed: bool, width: i64): Option[i64] {
   let minv: i64 = 0;
   let maxv: i64 = (1 as i64 << width) - 1;
   if signed {
@@ -5732,17 +5731,17 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
     maxv = (1 as i64 << width - 1) - 1;
   }
   let exact: i64 = 0;
-  if op == "+?" {
+  if op == ast.CheckedAddOp {
     exact = a + b;
-  } else if op == "-?" {
+  } else if op == ast.CheckedSubOp {
     exact = a - b;
-  } else if op == "*?" {
+  } else if op == ast.CheckedMulOp {
     exact = a * b;
-  } else if op == "/?" || op == "%?" {
+  } else if op == ast.CheckedDivOp || op == ast.CheckedRemOp {
     if b == 0 {
       return None;
     }
-    if op == "/?" {
+    if op == ast.CheckedDivOp {
       exact = a / b;
     } else {
       exact = a % b;
@@ -5750,7 +5749,7 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
     if signed && a == minv && b == -1 {
       return None;
     }
-  } else if op == "<<?" {
+  } else if op == ast.CheckedShlOp {
     exact = a << b;
   } else {
     exact = a >> b;
@@ -5761,23 +5760,23 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
   return Some(exact);
 }
 
-function checked_64(op: string, a: i64, b: i64, signed: bool): Option[i64] {
+function checked_64(op: ast.Operator, a: i64, b: i64, signed: bool): Option[i64] {
   let minv: i64 = -9223372036854775807 - 1;
-  if op == "+?" {
+  if op == ast.CheckedAddOp {
     let r = a + b;
     if signed && ((a ^ r) & (b ^ r)) < 0 || !signed && r as u64 < a as u64 {
       return None;
     }
     return Some(r);
   }
-  if op == "-?" {
+  if op == ast.CheckedSubOp {
     let r = a - b;
     if signed && ((a ^ b) & (a ^ r)) < 0 || !signed && a as u64 < b as u64 {
       return None;
     }
     return Some(r);
   }
-  if op == "*?" {
+  if op == ast.CheckedMulOp {
     let r = a * b;
     if a == 0 {
       return Some(r);
@@ -5790,22 +5789,22 @@ function checked_64(op: string, a: i64, b: i64, signed: bool): Option[i64] {
     }
     return Some(r);
   }
-  if op == "/?" || op == "%?" {
+  if op == ast.CheckedDivOp || op == ast.CheckedRemOp {
     if b == 0 || signed && a == minv && b == -1 {
       return None;
     }
     if !signed {
-      if op == "/?" {
+      if op == ast.CheckedDivOp {
         return Some((a as u64 / (b as u64)) as i64);
       }
       return Some((a as u64 % (b as u64)) as i64);
     }
-    if op == "/?" {
+    if op == ast.CheckedDivOp {
       return Some(a / b);
     }
     return Some(a % b);
   }
-  if op == "<<?" {
+  if op == ast.CheckedShlOp {
     let r = a << b;
     if signed && r >> b != a || !signed && (r as u64 >> b as u64) as i64 != a {
       return None;
@@ -6644,23 +6643,23 @@ function eval_unary_as_checked(target: string, ov: Value): Value {
   return v_variant("None", none);
 }
 
-function eval_unary(op: string, target: string, ov: Value): Value {
-  if op == ast.CAST {
+function eval_unary(op: ast.UnaryOperator, target: string, ov: Value): Value {
+  if op == ast.CastOp {
     return eval_cast(target, ov);
   }
-  if op == ast.CHECKED_CAST {
+  if op == ast.CheckedCastOp {
     return eval_checked_cast(target, ov);
   }
-  if op == "-" {
+  if op == ast.NegOp {
     return eval_unary_neg(ov);
   }
-  if op == "!" {
+  if op == ast.NotOp {
     return eval_unary_not(ov);
   }
-  if op == "~" {
+  if op == ast.ComplementOp {
     return bitwise_not(ov);
   }
-  return v_err("unknown unary op: " + op);
+  return v_err("unknown unary op: " + ast.unary_text(op));
 }
 
 // A cast to a type that is not a scalar here gives the value unchanged.
@@ -6954,13 +6953,13 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if is_err(lv) {
     return with_env(lv, env);
   }
-  if b.operator == ast.AndOp || b.operator == ast.OrOp {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     match lv {
       VBool(lb) => {
-        if b.operator == ast.AndOp && !lb.v {
+        if b.op == ast.AndOp && !lb.v {
           return with_env(v_bool(false), env);
         }
-        if b.operator == ast.OrOp && lb.v {
+        if b.op == ast.OrOp && lb.v {
           return with_env(v_bool(true), env);
         }
       },
@@ -6974,9 +6973,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     return with_env(rv, env);
   }
   let (bty, scalar) = binary_scalar(b.ty, b.scalar, env);
-  let group = ast.group_of(b.operator);
+  let group = ast.group_of(b.op);
   if both_i32(lv, rv) && group != ast.CheckedGroup {
-    return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
+    return with_env(eval_typed_binary(b.op, lv, rv, bty, scalar), env);
   }
   if float_width(rv).len() > 0 && (ast.is_unsettled_int_literal(b.left) || ast.float_literal_tree(b.left)) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
@@ -6993,7 +6992,7 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if group == ast.EqualGroup && (has_eq_method(lv, env.funcs, env.owners) || holds_elements(lv)) {
     let e = elements_equal(lv, rv, env);
     if let VBool(eb) = e {
-      if b.operator == ast.NeOp {
+      if b.op == ast.NeOp {
         return with_env(v_bool(!eb.v), env);
       }
     }
@@ -7004,9 +7003,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     if is_err(c) {
       return with_env(c, env);
     }
-    return with_env(eval_binary(b.operator, c, v_int(0)), env);
+    return with_env(eval_binary(b.op, c, v_int(0)), env);
   }
-  return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
+  return with_env(eval_typed_binary(b.op, lv, rv, bty, scalar), env);
 }
 
 // The type of an operator result and its scalar. An associated type of a
@@ -7075,33 +7074,11 @@ function float_operand(e: ast.Expr, other: ast.Expr, value: Value): ast.Expr {
   return literals.settle_int_tree(e, width);
 }
 
-function struct_op_method(op: string, lv: Value): string {
-  match lv {
-    VStruct(_) => {
-      return match op {
-        "+" => "add",
-        "-" => "sub",
-        "*" => "mul",
-        "/" => "div",
-        "%" => "rem",
-        _ => bit_op_method(op),
-      };
-    },
-    _ => {
-      return "";
-    }
+function struct_op_method(op: ast.Operator, lv: Value): string {
+  if let VStruct(_) = lv {
+    return ast.operator_method(op);
   }
-}
-
-function bit_op_method(op: string): string {
-  return match op {
-    "&" => "bitand",
-    "|" => "bitor",
-    "^" => "bitxor",
-    "<<" => "shl",
-    ">>" => "shr",
-    _ => "",
-  };
+  return "";
 }
 
 // The value of an expression and the environment that evaluated it.
@@ -7180,12 +7157,12 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
   if is_err(ov) {
     return with_env(ov, env);
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     if let VStruct(_) = ov {
       return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.owners, env.type_decls), env);
     }
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     return with_env(converted_residual(eval_unary_try(ov, env.owners), env), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
@@ -12929,7 +12906,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
           bodyEnv = cellify_env(bodyEnv, names);
         }
         if arm.has_guard {
-          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: "" });
+          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
           bodyEnv = cellify_env(bodyEnv, stmt_capture_names(guard_stmt, assigned));
         }
       }

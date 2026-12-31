@@ -12,7 +12,8 @@ import (
 // TestSelfHostOperator checks ast.operator_of against ast.binary_text: each
 // operator has a spelling that gives it back, and a spelling that is not an
 // operator gives ast.NoOp. It also checks the group of each operator, and
-// which operators ast.gives_integer and ast.is_total accept.
+// which operators ast.gives_integer and ast.is_total accept, and which
+// spellings ast.prefix_operator accepts.
 func TestSelfHostOperator(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	groups := []struct {
@@ -51,9 +52,23 @@ function row(spelling: string): () {
     if (ast.is_total(op)) { out = out + " total"; }
     print(out);
 }
+function prefix_row(spelling: string): () {
+    print(match (ast.prefix_operator(spelling)) {
+        Some(op) => "prefix " + ast.unary_text(op),
+        None => "no prefix",
+    });
+}
 function main(): i32 {
 `)
 	var want []string
+	for _, op := range []string{"-", "!", "~"} {
+		fmt.Fprintf(&src, "    prefix_row(%s);\n", strconv.Quote(op))
+		want = append(want, "prefix "+op)
+	}
+	for _, op := range []string{"", "+", "?", "as", "as?", "--"} {
+		fmt.Fprintf(&src, "    prefix_row(%s);\n", strconv.Quote(op))
+		want = append(want, "no prefix")
+	}
 	for _, g := range groups {
 		for _, op := range g.spell {
 			fmt.Fprintf(&src, "    row(%s);\n", strconv.Quote(op))

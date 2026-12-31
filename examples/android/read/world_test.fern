@@ -1,0 +1,268 @@
+// Tests of the pages of books in five languages: a picture of each page,
+// as text. The first book is that of the app, which has a picture. The
+// other four are those of world.fern, with the fonts of world_fonts.fern.
+import "std/android/draw";
+import "std/base64";
+import "std/epub/page";
+import "std/result";
+import "std/test";
+import "std/truetype";
+import "./book";
+import "./paint";
+import "./sample";
+import "./world";
+import "./world_fonts";
+
+const WIDTH: i32 = 320;
+
+const HEIGHT: i32 = 440;
+
+// The size of the part of a page that one character of a picture is for.
+const ACROSS: i32 = 8;
+
+const DOWN: i32 = 10;
+
+function font_of(bytes: u8[]): truetype.Font {
+  let Some(f) = truetype.parse(bytes) else {
+    exit(90);
+  };
+  return f;
+}
+
+function roboto(): truetype.Font {
+  let name = "paper/testfonts/Roboto-Regular.ttf";
+  return font_of(read_file_bytes("examples/android/" + name).unwrap_or(read_file_bytes("../" + name).unwrap_or([])));
+}
+
+function opened(bytes: u8[], fonts: page.Fonts): book.Reading {
+  let Ok(r) = book.open(bytes, fonts, book.View { width: WIDTH as f64, height: HEIGHT as f64 }) else {
+    exit(91);
+  };
+  return r;
+}
+
+// The book in the language `k` of `world.LANGUAGES`, with its font.
+function in_language(k: i32): book.Reading {
+  let own = font_of(base64.decode(world_fonts.fonts()[k]).unwrap_or([]));
+  return opened(world.file_of(world.LANGUAGES[k]), page.fonts().add("Own", 400, false, own).named("serif", "Own"));
+}
+
+// The part of the frame at `x` and `y` as one character. A darker part
+// has a character with more ink.
+function part(f: draw.Frame, x: i32, y: i32): string {
+  let ink = 0;
+  for j in y..y + DOWN {
+    for i in x..x + ACROSS {
+      let green = f.pixel(i, j) >> 8 & 255;
+      ink += (paint.day().paper >> 8 & 255) - green;
+    }
+  }
+  let level = (ink.max(0) + 700) / 1400;
+  return [" ", ".", ":", "-", "=", "+", "*", "#"][level.min(7)];
+}
+
+// The page `k` of the chapter of `r` as text, with no empty line at the
+// end.
+function picture(r: book.Reading, k: i32): string {
+  let f = draw.offscreen(WIDTH, HEIGHT);
+  f.fill(0, 0, WIDTH, HEIGHT, paint.day().paper);
+  let p = paint.new(1.0, paint.day()).page(f, r.chapter, k, 0, 0);
+  let out = "";
+  for y in 0..HEIGHT / DOWN {
+    let line = "";
+    for x in 0..WIDTH / ACROSS {
+      line += part(f, x * ACROSS, y * DOWN);
+    }
+    out += "\n" + line.trim_end();
+  }
+  draw.release(f);
+  return if p.kept() > 0 { out.trim_end() } else { "no glyph" };
+}
+
+function test_arabic(): test.TestOutcome {
+  return test.assert_eq(picture(in_language(0), 0), ARABIC);
+}
+
+function test_hebrew(): test.TestOutcome {
+  return test.assert_eq(picture(in_language(1), 0), HEBREW);
+}
+
+function test_hindi(): test.TestOutcome {
+  return test.assert_eq(picture(in_language(2), 0), HINDI);
+}
+
+function test_japanese(): test.TestOutcome {
+  return test.assert_eq(picture(in_language(3), 0), JAPANESE);
+}
+
+function test_english(): test.TestOutcome {
+  let r = opened(sample.book(), page.fonts().add("Roboto", 400, false, roboto()).named("serif", "Roboto"));
+  while r.chapter.pictures.len() == 0 {
+    r = r.next();
+  }
+  return test.assert_eq(picture(r, r.chapter.pages.count() - 1), ENGLISH);
+}
+
+const ENGLISH: string = "\n.:. ...:.:..: . ....: ::...... ... ....:"
+  + "\n--- --===-.:= -.:-=-= :-=:.-=:.-=-::-=-="
+  + "\n     .    . ..  .              .     .."
+  + "\n====-+.-=+=::=-=++=.-+ ++-++ +=+::--=+=+"
+  + "\n                  .     ."
+  + "\n+-=-=:==-=-==+-:-:=:-=:+-=-+=--==:+=-=-="
+  + "\n. . . ..     ..   .  . . . . .... ... ."
+  + "\n::::-::."
+  + "\n::.::.:."
+  + "\n   :::..-..:.:-.....::::...:-..::.. :-.."
+  + "\n   :---:--:-.:--.::--:-:--::--.---: .---"
+  + "\n.      .   .   .   .    . ."
+  + "\n+++=--===-==+--=+:+-+==:==-"
+  + "\n        ."
+  + "\n   ==--=--+=---==:=.+=-:"
+  + "\n     ..    . .  : .  .."
+  + "\n   ---..:-:::--: :-:..- .=-- ::-:---: -:"
+  + "\n   ..: .:::::::. :-.. : .:.: ::::.::. ::"
+  + "\n::-:...:: .:..:....:- ......:.:..:.....:"
+  + "\n-+::-.:-- ----=.-:--:.:=:=-.:-::.:=.:--:"
+  + "\n   .   . .  . .    .  :.    .    .   .."
+  + "\n+=-:*-.+=-=-+.=+::+=: :=+= ==+.==:-=:-=+"
+  + "\n.   ."
+  + "\n+--=:--===:==-=:-===.==+:==---=-=:===-=="
+  + "\n ..  . . . . .. ..   . .  .  ...  .:. .."
+  + "\n+:-:----.=:--- --=.=--.-----=:--.--:.--="
+  + "\n:....:...:.:::.:.: :...-:...:..: ::-.:.:"
+  + "\n.-....::.::.:...:.....:.:-.......:"
+  + "\n---.=:--::--.:--.---.=:::--::-=--:."
+  + "\n"
+  + "\n                   .."
+  + "\n                  ::::"
+  + "\n                  ::::";
+
+const ARABIC: string = "\n"
+  + "\n                          .:.-.-:.: .-.."
+  + "\n                          .:::--..--::::"
+  + "\n"
+  + "\n"
+  + "\n"
+  + "\n..::. :  : ..  ..:... .:  ..  ..: ..:."
+  + "\n.:.:..::..::: -::..::::. ::..:.::.::.:"
+  + "\n"
+  + "\n                       :--::=.-:--=...--"
+  + "\n                           : ..     .:"
+  + "\n  .  .      :. .               . .  .."
+  + "\n.:::-:-..=-.----:-:- :::--:::.:---.:--"
+  + "\n   .    : .      .   .        ."
+  + "\n   ... : . . :   : . ::  . .. . ..  ..:"
+  + "\n   :-.::.-:-.::--:.-.:--.-:-.:::--..---:"
+  + "\n"
+  + "\n::... :. -  :  .-. :.:.- ..:..- .-. -."
+  + "\n.::...:::. -. ::.:..:::. ......::. =::"
+  + "\n"
+  + "\n                                    :=::"
+  + "\n                                    .";
+
+const HEBREW: string = "\n"
+  + "\n                     .:=-::--:- -:-:-:-:"
+  + "\n                      ---.-+-=- --:-=-=-"
+  + "\n"
+  + "\n"
+  + "\n"
+  + "\n-::. :::: .:::: ::::..:::: :...:: ::.:"
+  + "\n.:::.:::- ..-:- -:--.:.:::..:...:.:-::"
+  + "\n"
+  + "\n                   .-::--:::=.:---:- ::-"
+  + "\n                   ....::......: ... :.:"
+  + "\n..    .."
+  + "\n--=-:.-:-==:.==---+==- .+-=-::-+=+ +--"
+  + "\n             .  ."
+  + "\n.... .: .:... .:.: .:......: :.:..: .:.."
+  + "\n:.=: =: :-.=: :=-- =::-.-:--   ----.:-.-"
+  + "\n"
+  + "\n                                    ::::"
+  + "\n                                    :-::"
+  + "\n"
+  + "\n                   .==--::==-:---::-=-"
+  + "\n                    .................:"
+  + "\n"
+  + "\n                   ......... ::::.:"
+  + "\n                  .:::=-:::=.-.:-::."
+  + "\n"
+  + "\n                         :--:.:--:-."
+  + "\n                         .:::.::.:.";
+
+const HINDI: string = "\n        .   .:."
+  + "\n=**=+++*+++.*==-++**-"
+  + "\n::-.:::::.. -...:-:-."
+  + "\n"
+  + "\n"
+  + "\n"
+  + "\n  -+=:=--:-=-=-:---=:-:-=-:+-.-:--=.+--="
+  + "\n  -...:.:.:..::..--. :..-..:..:..:. :.::"
+  + "\n    : ."
+  + "\n=+=++:+="
+  + "\n"
+  + "\n  :::::--:..:.::...:::=.:=.. --::.=::-.:"
+  + "\n  =--:------:-==: :=+--:-=.--:=--.-=-=:"
+  + "\n                  .."
+  + "\n--.=-::+-:+--:+:---::-+.=---=.----."
+  + "\n:-.--.::..-::.:.:-=:.--.:..-:.::::."
+  + "\n                  .       ...."
+  + "\n  =++::++=+ ==+: =+-.=+=+.---*==:-++.:=*"
+  + "\n  ::.. .:.. .. . ... -..     ...   .. ."
+  + "\n     .  :."
+  + "\n*=+*:*:++*:"
+  + "\n:       :";
+
+const JAPANESE: string = "\n                      :=     =*     -:-"
+  + "\n                   :: .=     :-  .. -.-"
+  + "\n                   *+ --  ..    :-:..-:"
+  + "\n                   ::  :  -: -= .-:.-=="
+  + "\n                   -.  .  :. -* .=:..-:"
+  + "\n                   =- .- .*- =+ :+-.-=-"
+  + "\n                   ::  :  :: --  -  :::"
+  + "\n                   --     =- := :-: =**"
+  + "\n                   :. :=  -:. -  :  :-="
+  + "\n                   :: .-  -  .:  .  --="
+  + "\n                      .:  =:: - .+. =--"
+  + "\n                   -: -=  :. .:  :"
+  + "\n                   =. :-  -::.:  -."
+  + "\n                   -: :-  =:. . .-."
+  + "\n                   :. .:  -. :- .-."
+  + "\n                   += :-  #-:=+"
+  + "\n                   .:  .. -: =- ..."
+  + "\n                   =-     -. -: .-:"
+  + "\n                   +=     -. -= :*:"
+  + "\n                   =-     =. -:  :"
+  + "\n                   --     =: :- :-:"
+  + "\n                   :.      : :.  =."
+  + "\n                   -.        :: .-."
+  + "\n                   ++    ..  := :.:"
+  + "\n                   ::     .  =+  -."
+  + "\n                   ::     -. :: .-."
+  + "\n                   +=    .+- ::   ."
+  + "\n                   --     =: ::"
+  + "\n                   -:     +: .: :+:"
+  + "\n                   -.     -:  .  =."
+  + "\n                   ::     -:    .:."
+  + "\n                    :     +:     -"
+  + "\n                          -.    .-."
+  + "\n                          ::     -."
+  + "\n                          -.    .+."
+  + "\n                          :.    .+:"
+  + "\n                           .     =."
+  + "\n                          :.     :"
+  + "\n                         .*-     -."
+  + "\n                          -:     -"
+  + "\n                          -     .:."
+  + "\n                          *-      ."
+  + "\n                          -:    .-."
+  + "\n                          -.    .+:";
+
+function main(): i32 {
+  let r = test.new("the pages of books in five languages");
+  r = r.it("a page in English with a picture", test_english);
+  r = r.it("a page in Arabic", test_arabic);
+  r = r.it("a page in Hebrew", test_hebrew);
+  r = r.it("a page in Hindi", test_hindi);
+  r = r.it("a page in Japanese", test_japanese);
+  return r.finish();
+}

@@ -1126,7 +1126,7 @@ function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type)
 
 function constant_byte_element(e: ast.Expr): Option[u8] {
   if let ast.ExprUnary(u) = e {
-    if u.op == ast.CAST && u.cast == "u8" {
+    if u.op == ast.CastOp && u.cast == "u8" {
       return constant_byte_element(u.operand);
     }
     return None;
@@ -1740,7 +1740,7 @@ function operand_type(t: typeinfo.Type): bool {
 }
 
 function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type, types: checker.OperatorTypes): typeinfo.Type {
-  if ast.is_checked(b.operator) {
+  if ast.is_checked(b.op) {
     expected = option_payload(expected);
   }
   if ast.int_literal_tree(e) && ssasem.is_integer(expected) {
@@ -1791,7 +1791,7 @@ function address_widen(v: Value, want: typeinfo.Type): Value {
 }
 
 function binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type): Value {
-  if b.op == "&&" || b.op == "||" {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     return logical(b, s, untyped());
   }
   return typed_binary(e, b, s, expected, checker.operator_types(e, s.scope));
@@ -1832,7 +1832,7 @@ function takes_compared_type(e: ast.Expr, types: checker.OperatorTypes, s: State
 }
 
 function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type, types: checker.OperatorTypes): Value {
-  if b.op == "&&" || b.op == "||" {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     return logical(b, s, types);
   }
   let want = operand_width(e, b, s, expected, types);
@@ -1878,7 +1878,7 @@ function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typein
   if arith != "" {
     return operator_method(left, [b.right], arith, s);
   }
-  if b.op == "+" && ssasem.is_string(s.values[left]) {
+  if b.op == ast.AddOp && ssasem.is_string(s.values[left]) {
     return append_text(b, left, b.right, s, want);
   }
   let right = address_widen(operand(b.right, s, want, types.operands[1]), want);
@@ -1894,7 +1894,7 @@ function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typein
 // place as it does for `(l + x) + y`.
 function append_text(b: ast.ExprBinary, left: i32, part: ast.Expr, s: State, want: typeinfo.Type): Value {
   if let ast.ExprBinary(inner) = part {
-    if inner.op == "+" && ssasem.is_string(checked(inner.left, s)) && ssasem.is_string(checked(part, s)) {
+    if inner.op == ast.AddOp && ssasem.is_string(checked(inner.left, s)) && ssasem.is_string(checked(part, s)) {
       let head = append_text(b, left, inner.left, s, want);
       if !head.s.ok {
         return head;
@@ -1933,14 +1933,14 @@ function arithmetic(b: ast.ExprBinary, left: i32, right: i32, s: State): Value {
     s = wide.s;
     right = wide.id;
   }
-  let ty = ssasem.binary_result(b.operator, s.values[left], s.values[right]);
+  let ty = ssasem.binary_result(b.op, s.values[left], s.values[right]);
   if !semtypes.concrete(ty, false) {
-    return refused(s, "operator contract: " + typeinfo.spelling(s.values[left]) + " " + b.op + " " + typeinfo.spelling(s.values[right]));
+    return refused(s, "operator contract: " + typeinfo.spelling(s.values[left]) + " " + ast.binary_text(b.op) + " " + typeinfo.spelling(s.values[right]));
   }
-  if let Some(v) = folded_value(s, b.operator, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
+  if let Some(v) = folded_value(s, b.op, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
     return v;
   }
-  return define_binary(s, [left, right], 0, b.operator, ty);
+  return define_binary(s, [left, right], 0, b.op, ty);
 }
 
 // An i32 or i64 operation on constants that the block just defined, folded.
@@ -2098,7 +2098,7 @@ function wide_literal(e: ast.Expr): bool {
   return false;
 }
 
-function composite_key(op: string, left: typeinfo.Type, s: State): string {
+function composite_key(op: ast.Operator, left: typeinfo.Type, s: State): string {
   let verb = comparison_verb(op);
   if verb != "" && array_method_prefix(left) != "" {
     let at = array_method_contract(left, verb, s.contracts);
@@ -2166,11 +2166,11 @@ function operator_method(recv: i32, args: ast.Expr[], key: string, s: State): Va
   return invoke_method(recv, args, contract, s, ssasem.unbound(), ssasem.unbound());
 }
 
-function comparison_verb(op: string): string {
-  if op == "==" || op == "!=" {
+function comparison_verb(op: ast.Operator): string {
+  if op == ast.EqOp || op == ast.NeOp {
     return "eq";
   }
-  if op == "<" || op == "<=" || op == ">" || op == ">=" {
+  if ast.is_ordering(op) {
     return "cmp";
   }
   return "";
@@ -2179,7 +2179,7 @@ function comparison_verb(op: string): string {
 function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State): Value {
   if word_equality(s, key, s.values[left]) {
     let right = expr(b.right, s, s.values[left]);
-    return if right.s.ok { same_variant(right.s, left, right.id, b.operator) } else { right };
+    return if right.s.ok { same_variant(right.s, left, right.id, b.op) } else { right };
   }
   let contract = s.contracts.list[ssasem.find_contract(s.contracts, key)];
   if contract.params.len() != 2 {
@@ -2194,7 +2194,7 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
     if !semtypes.equal(s.values[call.id], typeinfo.t_bool()) {
       return refused(s, "operator contract: " + key + " answers " + typeinfo.spelling(s.values[call.id]));
     }
-    if b.op == "==" {
+    if b.op == ast.EqOp {
       return call;
     }
     return define(s, ssa.UNARY, [call.id], 0, "!", typeinfo.t_bool());
@@ -2203,7 +2203,7 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
     return refused(s, "operator contract: " + key + " answers " + typeinfo.spelling(s.values[call.id]));
   }
   let zero = define(s, ssa.CONST_INT, [], 0, "", s.values[call.id]);
-  return define_binary(zero.s, [call.id, zero.id], 0, b.operator, typeinfo.t_bool());
+  return define_binary(zero.s, [call.id, zero.id], 0, b.op, typeinfo.t_bool());
 }
 
 // Reports that the method `key` is the derived `eq` of an enum whose value is
@@ -2237,8 +2237,8 @@ function same_variant(s: State, a: i32, b: i32, op: ast.Operator): Value {
   return if op == ast.EqOp { test } else { define(test.s, ssa.UNARY, [test.id], 0, "!", typeinfo.t_bool()) };
 }
 
-function shift_count(op: string, count: i32, s: State, value: typeinfo.Type): Value {
-  if op != "<<" && op != ">>" {
+function shift_count(op: ast.Operator, count: i32, s: State, value: typeinfo.Type): Value {
+  if op != ast.ShlOp && op != ast.ShrOp {
     return Value { s: s, id: count };
   }
   let t = s.values[count];
@@ -2249,17 +2249,17 @@ function shift_count(op: string, count: i32, s: State, value: typeinfo.Type): Va
 }
 
 function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     return try_expr(u, s, expected);
   }
-  if u.op == ast.CHECKED_CAST {
+  if u.op == ast.CheckedCastOp {
     return downcast(e, u, s);
   }
-  if ast.is_cast_op(u.op) {
+  if u.op == ast.CastOp {
     return cast(e, u, s);
   }
   let want = typeinfo.unchecked();
-  if u.op == "-" && operand_type(expected) {
+  if u.op == ast.NegOp && operand_type(expected) {
     want = expected;
   }
   let operand = expr(u.operand, s, want);
@@ -2267,10 +2267,10 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
   if !s.ok {
     return operand;
   }
-  if u.op == "~" {
+  if u.op == ast.ComplementOp {
     return bitwise_not(s, operand.id);
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     let neg = nominal_method_key("neg", s.values[operand.id], s);
     if neg != "" {
       return operator_method(operand.id, [], neg, s);
@@ -2287,7 +2287,7 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
   }
   let ty = ssasem.unary_result(u.op, s.values[operand.id]);
   if !semtypes.concrete(ty, false) {
-    return refused(s, "operator contract: " + u.op + " " + typeinfo.spelling(s.values[operand.id]));
+    return refused(s, "operator contract: " + ast.unary_text(u.op) + " " + typeinfo.spelling(s.values[operand.id]));
   }
   return unary_op(s, u.op, operand.id, ty, ast.literal_operand(u.operand));
 }
@@ -2314,15 +2314,15 @@ function bitwise_not(s: State, operand: i32): Value {
 }
 
 // A negation of an i32 constant that the block just defined is that constant.
-function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal: bool): Value {
-  if op == "-" && ssasem.is_i32(ty) {
+function unary_op(s: State, op: ast.UnaryOperator, operand: i32, ty: typeinfo.Type, literal: bool): Value {
+  if op == ast.NegOp && ssasem.is_i32(ty) {
     if let Some(a) = recent_constant(s, operand) {
       if let Some(v) = semunroll.folded_i32(ast.SubOp, 0, a) {
         return folded(s, v, ty, [operand], literal);
       }
     }
   }
-  if op == "-" {
+  if op == ast.NegOp {
     if let Some(v) = negated_wide(s, operand, ty, literal) {
       return v;
     }
@@ -2330,7 +2330,7 @@ function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal
       return v;
     }
   }
-  return define(s, ssa.UNARY, [operand], 0, op, ty);
+  return define(s, ssa.UNARY, [operand], 0, ast.unary_text(op), ty);
 }
 
 // The negation of an i16 literal, which is the literal 32768 for the least i16.
@@ -2704,10 +2704,10 @@ struct Cond { s: State, yes: i32[], no: i32[], yes_envs: i32[][], no_envs: i32[]
 
 function cond(e: ast.Expr, s: State, yes: i32, no: i32): Cond {
   if let ast.ExprBinary(b) = e {
-    if b.op == "&&" || b.op == "||" {
+    if b.op == ast.AndOp || b.op == ast.OrOp {
       let mid = s.next_block;
       s = State { ...s, next_block: mid + 1 };
-      if b.op == "&&" {
+      if b.op == ast.AndOp {
         let l = cond(b.left, s, mid, no);
         if !l.s.ok {
           return l;
@@ -2724,7 +2724,7 @@ function cond(e: ast.Expr, s: State, yes: i32, no: i32): Cond {
     }
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "!" {
+    if u.op == ast.NotOp {
       let n = cond(u.operand, s, no, yes);
       return Cond { s: n.s, yes: n.no, no: n.yes, yes_envs: n.no_envs, no_envs: n.yes_envs };
     }
@@ -2765,7 +2765,7 @@ function logical(b: ast.ExprBinary, s: State, types: checker.OperatorTypes): Val
   let skip = rhs + 1;
   let join = rhs + 2;
   s = State { ...s, next_block: join + 1 };
-  if b.op == "&&" {
+  if b.op == ast.AndOp {
     s = terminate(s, ssa.t_brif(left.id, rhs, skip));
   } else {
     s = terminate(s, ssa.t_brif(left.id, skip, rhs));
@@ -2781,7 +2781,7 @@ function logical(b: ast.ExprBinary, s: State, types: checker.OperatorTypes): Val
   let rhs_end = s.cur.id;
   let right_env = s.vals;
   s = terminate(s, ssa.t_br(join));
-  let short = define(open(State { ...s, vals: left_env }, skip, [pred]), 2, [], util.bool_i32(b.op == "||"), "", typeinfo.t_bool());
+  let short = define(open(State { ...s, vals: left_env }, skip, [pred]), 2, [], util.bool_i32(b.op == ast.OrOp), "", typeinfo.t_bool());
   s = terminate(short.s, ssa.t_br(join));
   return define(enter(s, join, [rhs_end, skip], [right_env, left_env]), 8, [right.id, short.id], 0, "", typeinfo.t_bool());
 }
@@ -5514,7 +5514,7 @@ function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.Name
 // checker reads such a guard as a pattern when it proves a match exhaustive.
 function literal_guard(e: ast.Expr): bool {
   if let ast.ExprBinary(b) = e {
-    if b.op == "&&" {
+    if b.op == ast.AndOp {
       return literal_guard(b.left) && literal_guard(b.right);
     }
     if let ast.ExprIdent(id) = b.left {
@@ -6039,7 +6039,7 @@ function discarded_tail(body: ast.Stmt[]): ast.Stmt[] {
     if parser.bare_return(r.value) {
       return body;
     }
-    return out.append(ast.StmtExpr(ast.StmtExpr { value: r.value, line: r.line, op: "" }));
+    return out.append(ast.StmtExpr(ast.StmtExpr { value: r.value, line: r.line, op: ast.NoOp }));
   }
   if let ast.StmtIf(f) = tail {
     return out.append(ast.StmtIf(ast.StmtIf { ...f, then_body: discarded_tail(f.then_body), else_body: discarded_tail(f.else_body) }));

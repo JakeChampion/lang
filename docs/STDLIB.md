@@ -356,6 +356,16 @@ The module does not read a WOFF2 file of a font collection.
 
 The module reads no file and it draws no pixel. A reader of PDF pages or of SVG pictures gives it paths, and `mask` of `std/android/draw` blends a mask into a frame.
 
+`std/raster` puts paint over the pixels of a picture: a `u8[]` with the red, the green, the blue and the alpha of each pixel.
+`raster.painted(out, width, mask, clip, color, alpha)` puts a colour over the pixels of a mask of `std/vector`.
+`raster.image(out, width, height, clip, samples, matrix, flat, alpha)` puts an image over them, with a transform.
+
+`std/svg` paints SVG drawings: shapes, paths, strokes, gradients, clips, masks, layers, images and the CSS of a drawing.
+`svg.parse(text)` gives a `Drawing` with its size in CSS pixels, and `drawing.render(width, height, images)` paints it at the size that the caller selects.
+`svg.source(document, sheets)` finds the drawings of an XHTML page, and `drawing.sources()` gives the images that a drawing refers to.
+`drawing.with_writer(write)` gives a drawing the program that writes its text, because the module has no fonts.
+The module does not paint patterns, markers and filters.
+
 `std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
 A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
 A rule of the `Stylesheet` is a number, and so is a selector.
@@ -406,6 +416,8 @@ It obeys the page breaks, the widows and the orphans of the flow.
 `words(pages, row)` and `span(pages, row)` give the text of a row and its bytes in the flow, for a search and for a voice.
 `boxes(pages, k, block, from, to)` gives the rectangles of a range of text on a page, for the marks of a search. `place_at(pages, k, x, y)` gives the place of the character at a point of a page, for the word that a person touches.
 `shape_again` then shapes only the blocks that changed.
+
+`fonts.outline(text, family, weight, italic, spacing, rtl)` gives a text on one line as one path, for the text of a drawing.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.

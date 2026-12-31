@@ -45,6 +45,7 @@ import "std/quic/frames";
 import "std/quic/packet";
 import "std/result";
 import "std/shape";
+import "std/svg";
 import "std/time";
 import "std/truetype";
 import "std/typeset";
@@ -57,6 +58,7 @@ import "std/tls/verify";
 import "std/tls/x509";
 import "std/url";
 import "std/utf8";
+import "std/vector";
 import "std/woff";
 import "std/xml";
 import "std/xz";
@@ -2469,10 +2471,39 @@ function page_summary(raw: u8[]): string {
   return "page ok " + counts + " crc " + crc32.of(all.as_bytes()).to_string() + (if holds { " holds" } else { " broken" });
 }
 
+// The size of the drawing of an SVG file, and a checksum of its picture. The
+// longer side of the picture has 200 pixels at most. "holds" tells that the
+// picture has four bytes for each pixel, and no level above the alpha.
+// A font for a drawing: each byte is a triangle.
+function triangles(w: svg.Words): svg.Written {
+  let p = vector.path();
+  let step = 0.6 + w.spacing;
+  for k in 0..w.text.len() {
+    let x = step * (k as f64);
+    p = p.move_to(x, 0.0).line_to(x + 0.5, 0.0).line_to(x + 0.25, -0.7).close();
+  }
+  return svg.Written { path: p, width: step * (w.text.len() as f64), ascent: 0.8, descent: 0.2 };
+}
+
+function svg_summary(raw: u8[]): string {
+  let Ok(d) = svg.parse(text_of(raw)) else {
+    return "svg refused";
+  };
+  let scale = (200.0 / d.width.max(d.height)).min(1.0);
+  let (w, h) = (((d.width * scale) as i32).max(1), ((d.height * scale) as i32).max(1));
+  let images = d.sources().map((name: string) => svg.Image { source: name, width: 2, height: 1, rgba: [255u8, 0u8, 0u8, 255u8, 0u8, 0u8, 255u8, 128u8] });
+  let p = d.with_writer(triangles).render(w, h, images);
+  let holds = p.width == w && p.height == h && p.rgba.len() == 4 * w * h;
+  for i in 0..p.rgba.len() {
+    holds = holds && p.rgba[i] <= p.rgba[i / 4 * 4 + 3];
+  }
+  return f"svg ok {w} {h} crc {crc32.of(p.rgba)}" + (if holds { " holds" } else { " broken" });
+}
+
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|icc|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2667,6 +2698,10 @@ function main(): i32 {
   }
   if av[1] == "page" {
     print(page_summary(raw));
+    return 0;
+  }
+  if av[1] == "svg" {
+    print(svg_summary(raw));
     return 0;
   }
   if av[1] == "url" {
