@@ -401,6 +401,9 @@ It also has the values for its lines and for the pages.
 `flow.options(width).in_language(tag)` gives the language of the text that no `lang` attribute applies to.
 `with_height(height)` of the options permits the vertical lines of a Japanese or a Chinese book.
 
+`Ref.fixed` of an entry of the spine of a book tells that its document is one page with a fixed layout.
+`flow.viewport(document)` gives the size of such a page, and `fixed(width, height)` of the options gives its flow.
+
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.
 `rubies` has the small text of each `ruby` element, and the part of the text that it is for.
@@ -411,6 +414,7 @@ The module gives no lines: `std/epub/page` breaks the text of a block.
 `page.shape(flow, fonts, natural, layout)` gives each part of the text a font from a table of families, and it shapes the text with `std/typeset`.
 `pages()` of its result breaks each block into lines and puts the lines on pages.
 It obeys the page breaks, the widows and the orphans of the flow.
+`painted(k)` gives the rows and the boxes of a page in the order to draw them.
 
 `ink(pages, row)` gives the glyphs of a row and the place of each on the page.
 `place` and `page_at` keep the place of a reader in the book when the size of the page changes.

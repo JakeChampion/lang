@@ -59,19 +59,31 @@ function one(sheet: string, body: string): book.Reading {
   with_files(sheet, body, [])
 }
 
+// A book with one page of the size of the column, with a fixed layout.
+function plated(sheet: string, body: string): book.Reading {
+  made(sheet, body, [], f"<meta name=\"viewport\" content=\"width={2 * WIDTH}, height={2 * HEIGHT}\"/>")
+}
+
 // The book of `one` with the files `more`, which the document can refer
 // to.
 function with_files(sheet: string, body: string, more: zip.File[]): book.Reading {
+  made(sheet, body, more, "")
+}
+
+// Such a book with `head` in the head of its document. The document has a
+// fixed layout when `head` is not empty.
+function made(sheet: string, body: string, more: zip.File[], head: string): book.Reading {
+  let fixed = if head == "" { "" } else { "<meta property=\"rendition:layout\">pre-paginated</meta>" };
   let items = "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/>";
   for k in 0..more.len() {
     items += f"<item id=\"f{k}\" href=\"{more[k].name}\" media-type=\"image/" + (if more[k].name.ends_with("svg") { "svg+xml" } else { "png" }) + "\"/>";
   }
-  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>" + items + "</manifest><spine><itemref idref=\"a\"/></spine></package>";
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata>" + fixed + "</metadata><manifest>" + items + "</manifest><spine><itemref idref=\"a\"/></spine></package>";
   let files = [
     file("mimetype", "application/epub+zip"),
     file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
     file("book.opf", package),
-    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>body { font-family: serif; margin: 0 } p { margin: 0 } " + sheet + "</style></head><body>" + body + "</body></html>"),
+    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>" + head + "<style>body { font-family: serif; margin: 0 } p { margin: 0 } " + sheet + "</style></head><body>" + body + "</body></html>"),
   ];
   let Ok(r) = book.open(zip.write(files.concat(more)).unwrap_or([]), fonts(), view()) else {
     exit(91);
@@ -286,6 +298,30 @@ function box_of(r: book.Reading, color: i32): string {
   f"{left} {top} {right} {bottom}: {s.found}"
 }
 
+// A page with a fixed layout in a column of half its size: a box with a
+// border, a box above it, and the colours at night.
+function test_fixed(): test.TestOutcome {
+  let boxes = "<div style='position:absolute;left:20px;top:40px;width:100px;height:60px;background:#c80000;border:10px solid #00c800'></div><div style='position:absolute;right:0;bottom:0;width:40px;height:20px;background:#0000c8'></div>";
+  let r = plated("body { background: #fff }", boxes);
+  let over = plated("", boxes + "<div style='position:absolute;left:0;top:0;width:100%;height:100%;background:#0a0b0c'></div>");
+  let text = plated("", "<p style='position:absolute;left:100px;top:100px;font-size:60px'>H</p>");
+  let day = seen(text, 0, 1.0, draw.rgb(0, 0, 0));
+  let night = seen_in(text, 0, 1.0, draw.rgb(0, 0, 0), paint.night());
+  let faint = seen(plated("", "<div style='width:400px;height:20px;border-top:1px solid #c80000'></div>"), 0, 1.0, draw.rgb(200, 0, 0));
+  let outside = plated("", "<div style='position:absolute;left:-50px;top:-50px;width:900px;height:900px;background:#c80000'></div>");
+  all_of([
+    test.assert_eq(r.count(), 1),
+    test.assert_eq(box_of(r, draw.rgb(200, 0, 0)), "15 25 65 55: 1500"),
+    test.assert_eq(box_of(r, draw.rgb(0, 200, 0)), "10 20 70 60: 900"),
+    test.assert_eq(box_of(r, draw.rgb(0, 0, 200)), f"{WIDTH - 20} {HEIGHT - 10} {WIDTH} {HEIGHT}: 200"),
+    test.assert_eq(seen(over, 0, 1.0, draw.rgb(10, 11, 12)).found, WIDTH * HEIGHT),
+    test.assert_gt(day.found, 20),
+    test.assert_eq(night.found, day.found),
+    test.assert_eq(faint.found, WIDTH),
+    test.assert_eq(seen(outside, 0, 1.0, draw.rgb(200, 0, 0)).found, WIDTH * HEIGHT),
+  ])
+}
+
 // The usual page of a cover: a drawing that fits the page and has one
 // image. The page is 200 by 300 CSS pixels.
 function test_cover(): test.TestOutcome {
@@ -388,6 +424,7 @@ function main(): i32 {
   r = r.it("the text of a line", test_text);
   r = r.it("the same page two times", test_again);
   r = r.it("the page of a cover", test_cover);
+  r = r.it("a page with a fixed layout", test_fixed);
   r = r.it("drawings in a document", test_drawings);
   r = r.it("drawings in files and in addresses", test_drawing_files);
   r = r.it("the text of a drawing", test_drawing_text);

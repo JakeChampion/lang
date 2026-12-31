@@ -44,6 +44,12 @@ A flow with `Flow.vertical` has vertical lines. The first line is at the right o
 
 A text with `Inline.across`, such as the two digits of a day, goes side by side in a vertical line. It is as high as one character. A text that is wider than 1.1 em gets a smaller font.
 
+### A fixed page
+
+A flow with areas is one page. `Pages.areas` has the place of each area, and the rows have their places in them. A row can be on top of a different row. `painted(0)` gives the rows and the areas in the order to draw them: a number that is 0 or more is a row, and `-1 - a` is the background and the borders of the area `a`. `row_at` gives the row at a point.
+
+`painted(k)` gives the rows of a page of each other flow in their order.
+
 ### The text of a ruby
 
 A Japanese book gives the sound of a word in a small text above it, or at its right in a vertical line. `Flow.rubies` has these texts. The small text goes in the middle of its base, and the two stay on one line. The one with less width gets more space between its characters when they are Chinese or Japanese. In an `Ink`, `runs[k]` is `-2 - j` for a glyph of the ruby `j`.
@@ -103,7 +109,7 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - A text with `Inline.across` that has a space in it, or more than 6 characters, is as each other text of the vertical line.
 - The text of a ruby does not go over the characters at the two sides of its base. When it is wider than its base, the line has free space there.
 - A picture in a line stands on the baseline. In a vertical line, its middle is on the center line.
-- A picture is not wider than the column of its block, and not higher than the page. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
+- A picture is not wider than the column of its block, and not higher than the page. On a fixed page, that is so only for a picture with no size in the document. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
 - A rule has no height. Its space is in the space above it and above the next block.
 - A group of rows that the rules keep on one page, but that is higher than a page, breaks between two rows. A row that is higher than a page goes below the end of its page.
 - `Flow.below` changes nothing.
@@ -115,6 +121,7 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - A rectangle of `boxes` starts at its first glyph and ends at the end of its last glyph. It has the height of its row. A range in two rows has one rectangle for each row. Text from right to left in a row from left to right can give more than one rectangle for a row.
 - `place_at` gives the character of a row of text that is nearest to the point. A point above, below or between the rows of text has no place.
 - `place`, `page_at`, `boxes`, `span` and `place_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
+- A part of a fixed page can go past the edges of the page. The program that draws the page cuts it there.
 - A document always has one page or more. A flow with no block has one page with no row.
 
 ## Speed
@@ -735,10 +742,11 @@ function positive(v: f64): f64 {
 
 // The size of the picture `p` in CSS pixels. `natural` is the size of its
 // file. The picture is not wider than `width` and not higher than
-// `height`.
-function size_of(p: flow.Picture, natural: Size, width: f64, height: f64): Size {
-  let nw = positive(natural.width);
-  let nh = positive(natural.height);
+// `height`. With `fixed`, that is so only for a picture whose size the
+// document does not give.
+function size_of(p: flow.Picture, natural: Size, width: f64, height: f64, fixed: bool): Size {
+  let nw = positive(natural.width * p.zoom);
+  let nh = positive(natural.height * p.zoom);
   let w = positive(p.width);
   let h = positive(p.height);
   if w == 0.0 && h == 0.0 {
@@ -749,14 +757,21 @@ function size_of(p: flow.Picture, natural: Size, width: f64, height: f64): Size 
   } else if h == 0.0 {
     h = if nw > 0.0 { w * nh / nw } else { 0.0 };
   }
+  let whole = Size { width: w, height: h };
+  if fixed && positive(p.width) + positive(p.height) > 0.0 { whole } else { fitted(whole, positive(width), positive(height)) }
+}
+
+// `s` at the largest scale of 1 at most at which it is not wider than
+// `width` and not higher than `height`.
+function fitted(s: Size, width: f64, height: f64): Size {
   let scale = 1.0;
-  if w > positive(width) {
-    scale = positive(width) / w;
+  if s.width > width {
+    scale = width / s.width;
   }
-  if h * scale > positive(height) {
-    scale = positive(height) / h;
+  if s.height * scale > height {
+    scale = height / s.height;
   }
-  Size { width: positive(w * scale), height: positive(h * scale) }
+  Size { width: positive(s.width * scale), height: positive(s.height * scale) }
 }
 ```
 
@@ -930,7 +945,7 @@ function picture_sizes(f: flow.Flow, natural: Size[], l: Layout): Known {
   let heights: i32[] = [];
   for k in 0..f.pictures.len() {
     let given = if k < natural.len() { natural[k] } else { Size { width: 0.0, height: 0.0 } };
-    let s = if f.vertical { size_of(f.pictures[k], given, l.width, column[k]) } else { size_of(f.pictures[k], given, column[k], l.height) };
+    let s = if f.vertical { size_of(f.pictures[k], given, l.width, column[k], false) } else { size_of(f.pictures[k], given, column[k], l.height, f.areas.len() > 0) };
     widths = widths.append(units(if f.vertical { s.height } else { s.width }));
     heights = heights.append(units(if f.vertical { s.width } else { s.height }));
   }
@@ -1237,7 +1252,7 @@ function shaped(old: Shaped, same: bool, f: flow.Flow, fonts: Fonts, natural: Si
 // the size of the file of the picture `k` of `f.pictures`. `l` is the
 // column of a page, and its width is the width that the flow got.
 pub function shape(f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
-  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], rubies: [], links: [], ids: [], places: [], below: 0.0, vertical: false };
+  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], rubies: [], links: [], ids: [], places: [], below: 0.0, vertical: false, areas: [] };
   shaped(metrics_of(fonts, none, Known { orders: [], sizes: [], widths: [], heights: [] }, l), false, f, fonts, natural, l)
 }
 ```
@@ -1629,7 +1644,9 @@ A chunk is a sequence of rows in which each row but the first is `GLUED`. A chun
 // The rows of the pages of a document. The rows of the page `k` are the
 // rows `starts[k]` to `starts[k + 1] - 1`. The other lists have one entry
 // for each row. `lines` has the lines of each block, and `first[b]` is
-// the place of the first line of the block `b`.
+// the place of the first line of the block `b`. `areas` has the place of
+// each area of a fixed page, and `order` has its rows and its areas in the
+// order of `painted`. For each other document, the two lists are empty.
 pub struct Pages {
   starts: i32[],
   block: i32[],
@@ -1641,6 +1658,8 @@ pub struct Pages {
   base: i32[],
   lines: typeset.Line[],
   first: i32[],
+  areas: Box[],
+  order: i32[],
 }
 
 // One row of a page: a line of text, a picture or a rule. The lengths
@@ -1761,6 +1780,9 @@ function (own f: Fill) put_chunk(r: Rows, from: i32, to: i32, height: i32): Fill
 // The pages of the document of `s`.
 pub function (s: Shaped) pages(): Pages {
   let r = rows_of(s);
+  if s.source.areas.len() > 0 {
+    return s.sheet(r);
+  }
   let f = Fill { starts: [0], y: [], count: 0, top: 0, kept: true };
   let from = 0;
   while from < r.block.len() {
@@ -1769,11 +1791,258 @@ pub function (s: Shaped) pages(): Pages {
     f = f.put_chunk(r, from, to, s.height);
     from = to;
   }
-  let height: i32[] = [];
+  let height = r.heights();
+  Pages { starts: f.starts.append(f.count), block: r.block, line: r.line, x: r.x, y: f.y, width: r.width, height: height, base: r.up, lines: r.all, first: r.first, areas: [], order: [] }
+}
+```
+
+## A fixed page
+
+The rows of a fixed page go in the areas of the flow, and all of them are on one page. The work has three steps.
+
+`fall` goes through the blocks in the order of the document, and it gives each row its distance from the top of its area. An area that is `InFlow` moves the content after it down by its height. At the end of an area, its height is known.
+
+`tops` then gives each area its place on the page. An area comes after its parent and after its holder in the list. Thus one pass from the first area to the last is sufficient, also for an area with a distance from the bottom of its holder.
+
+An area with no width is as wide as its widest line. `slack` is the space that no line of the area uses. A line in the middle moves to the left by one half of it, and a line at the right edge by all of it. An area that ends at the right edge then moves to the right by all of it.
+
+```fern
+<<a fixed page>>=
+// The heights of the rows of `r`.
+function (r: Rows) heights(): i32[] {
+  let out: i32[] = [];
   for k in 0..r.block.len() {
-    height = height.append(limited(r.up[k] as i64 + r.down[k] as i64));
+    out = out.append(limited(r.up[k] as i64 + r.down[k] as i64));
   }
-  Pages { starts: f.starts.append(f.count), block: r.block, line: r.line, x: r.x, y: f.y, width: r.width, height: height, base: r.up, lines: r.all, first: r.first }
+  out
+}
+
+// The areas in work. `y` is the distance of each row from the top of its
+// area, and `row_area` is its area. The other lists have one entry for
+// each area: `at` is the distance from the top of the parent, `next` is
+// the end of the content, `height` is that of the area, and `slack` is the
+// space that no row uses, or -1 for an area with no row. `items` has the
+// rows of each area that has a place in the layers, and -1 - k for the
+// background of the area `k`, in the order of the document. `layered` has
+// the area of `items` for each area.
+struct Fallen {
+  y: i64[],
+  row_area: i32[],
+  at: i64[],
+  next: i64[],
+  height: i64[],
+  slack: i32[],
+  items: i32[][],
+  layered: i32[],
+}
+
+function is_flowing(a: flow.Area): bool {
+  match a.anchor {
+    flow.InFlow => true,
+    _ => false,
+  }
+}
+
+// `f` at the start of the area `k`.
+function (own f: Fallen) entered(areas: flow.Area[], k: i32): Fallen {
+  let a = areas[k];
+  let up = if a.parent < 0 { 0 } else { f.next[a.parent] };
+  let none: i32[] = [];
+  let layer = if a.raised || a.parent < 0 { k } else { f.layered[a.parent] };
+  let items = f.items.append(none);
+  Fallen {
+    ...f,
+    at: f.at.append(up + units(a.at) as i64),
+    next: f.next.append(0),
+    height: f.height.append(0),
+    slack: f.slack.append(-1),
+    items: items.with(layer, items[layer].append(-1 - k)),
+    layered: f.layered.append(layer),
+  }
+}
+
+// `height` units before the scale of the area `a`.
+function unscaled(a: flow.Area, height: i64): i64 {
+  if a.grow == 1.0 { height } else { units(height as f64 / 64.0 / a.grow) as i64 }
+}
+
+// `f` at the end of the area `k`.
+function (own f: Fallen) left(areas: flow.Area[], k: i32): Fallen {
+  let a = areas[k];
+  let content = f.next[k] + units(a.below) as i64;
+  let height = if a.height < 0.0 || a.share != 0.0 { content.max(0) } else { units(a.height * a.grow) as i64 };
+  let done = Fallen { ...f, height: f.height.with(k, height) };
+  if a.parent < 0 || !is_flowing(a) {
+    return done;
+  }
+  Fallen { ...done, next: done.next.with(a.parent, done.at[k] + unscaled(a, height)) }
+}
+
+// `f` with the row `k` of `r`, which is in the area `a` and has `free`
+// units that it does not use.
+function (own f: Fallen) row(r: Rows, k: i32, a: i32, free: i32): Fallen {
+  let y = f.next[a] + r.gap[k] as i64;
+  let layer = f.layered[a];
+  Fallen {
+    ...f,
+    y: f.y.append(y),
+    row_area: f.row_area.append(a),
+    next: f.next.with(a, y + r.up[k] as i64 + r.down[k] as i64),
+    slack: f.slack.with(a, if f.slack[a] < 0 { free.max(0) } else { f.slack[a].min(free.max(0)) }),
+    items: f.items.with(layer, f.items[layer].append(k)),
+  }
+}
+
+// `f` in which the area `to` is the open one. `from` is the open area, and
+// `to` is an area that has it.
+function (own f: Fallen) back(areas: flow.Area[], from: i32, to: i32): Fallen {
+  let k = from;
+  while k != to && k >= 0 {
+    f = f.left(areas, k);
+    k = areas[k].parent;
+  }
+  f
+}
+
+// The rows `r` of `s` in their areas.
+function (s: Shaped) fallen(r: Rows): Fallen {
+  let areas = s.source.areas;
+  let f = Fallen { y: [], row_area: [], at: [], next: [], height: [], slack: [], items: [], layered: [] };
+  let open = -1;
+  let next = 0;
+  let row = 0;
+  for k in 0..s.source.blocks.len() + 1 {
+    while next < areas.len() && areas[next].first <= k {
+      f = f.back(areas, open, areas[next].parent).entered(areas, next);
+      open = next;
+      next += 1;
+    }
+    if k == s.source.blocks.len() {
+      break;
+    }
+    let b = s.source.blocks[k];
+    f = f.back(areas, open, b.area);
+    open = b.area;
+    let c = s.column_of(b);
+    while row < r.block.len() && r.block[row] == k {
+      f = f.row(r, row, open, (if r.line[row] == 0 { c.short } else { c.room }) - r.width[row]);
+      row += 1;
+    }
+  }
+  f.back(areas, open, -1)
+}
+
+// The part `part` of `whole` units.
+function part_of(part: f64, whole: i64): i64 {
+  limited((part * (whole as f64)).round() as i64) as i64
+}
+
+// The top of each area of `f` on the page. A height that is a part of the
+// height of a holder goes into `f`.
+function (own f: Fallen) tops(areas: flow.Area[]): (Fallen, i64[]) {
+  let out: i64[] = [];
+  for k in 0..areas.len() {
+    let a = areas[k];
+    let h = a.holder;
+    let above = if k == 0 { 0 } else { units(areas[h].borders[0]) as i64 };
+    let under = units(areas[h].borders[2]) as i64;
+    let whole = (f.height[h] - above - under).max(0);
+    if a.share != 0.0 {
+      let height = limited(((a.height + a.share * (whole as f64 / 64.0)) * 64.0 * a.grow) as i64).max(0);
+      f = Fallen { ...f, height: f.height.with(k, height as i64) };
+    }
+    let at = units(a.at) as i64 + part_of(a.rise, whole);
+    let base = match a.anchor {
+      flow.FromTop => (if k == 0 { 0 } else { out[h] + above }) + at,
+      flow.FromBottom => out[h] + f.height[h] - under - at - unscaled(a, f.height[k]),
+      _ => (if a.parent < 0 { 0 } else { out[a.parent] }) + f.at[k],
+    };
+    out = out.append(limited(base + units(a.shift) as i64 + part_of(a.lift, f.height[k])) as i64);
+  }
+  (f, out)
+}
+
+// How far the area `a` moves to the right, when no row uses `slack` units
+// of its width.
+function swayed(a: flow.Area, slack: i32): i32 {
+  match a.extent {
+    flow.Given => 0,
+    flow.FromLeft => part_of(a.sway, slack as i64) as i32,
+    flow.FromRight => limited(slack as i64 + part_of(a.sway, slack as i64)),
+  }
+}
+
+// How far the area `a` moves its rows of the side `side`, when no row uses
+// `slack` units of its width.
+function pulled(a: flow.Area, side: i32, slack: i32): i32 {
+  match a.extent {
+    flow.Given => 0,
+    _ => limited(swayed(a, slack) as i64 - slack as i64 * (side as i64) / 2),
+  }
+}
+
+// The place of the area `k` of `s` with its top at `top`.
+function (s: Shaped) box_of(f: Fallen, k: i32, top: i64): Box {
+  let a = s.source.areas[k];
+  let left = units(a.left);
+  let slack = f.slack[k].max(0);
+  let less = match a.extent {
+    flow.Given => 0,
+    _ => slack,
+  };
+  let from = limited(left as i64 + swayed(a, slack) as i64);
+  Box { x: from, y: limited(top), width: limited((s.width as i64 - left as i64 - units(a.right) as i64 - less as i64).max(0)), height: limited(f.height[k]) }
+}
+
+// The areas and the rows of `f` in the order of their layers: an area with
+// a layer less than 0 goes below the content of the area that has it, and
+// each other area goes above that content.
+function (f: Fallen) order(areas: flow.Area[]): i32[] {
+  let kids: i32[][] = areas.map((a: flow.Area): i32[] => []);
+  for k in 1..areas.len() {
+    if areas[k].raised {
+      let up = f.layered[areas[k].parent];
+      kids = kids.with(up, kids[up].append(k));
+    }
+  }
+  let out: i32[] = [];
+  // An entry `k` is an area to open, and -1 - k is the content of `k`.
+  let waiting: i32[] = [0];
+  while waiting.len() > 0 {
+    let k = waiting[waiting.len() - 1];
+    waiting = waiting.truncate(waiting.len() - 1);
+    if k < 0 {
+      for item in f.items[-1 - k] {
+        out = if item != k { out.append(item) } else { out };
+      }
+      continue;
+    }
+    out = out.append(-1 - k);
+    let sorted = cmp.sort_by(kids[k], (a: i32, b: i32): i32 => if areas[a].layer != areas[b].layer { areas[b].layer.cmp(areas[a].layer) } else { b - a });
+    let above = sorted.filter((j: i32): bool => areas[j].layer >= 0);
+    let below = sorted.filter((j: i32): bool => areas[j].layer < 0);
+    waiting = waiting.concat(above).append(-1 - k).concat(below);
+  }
+  out
+}
+
+// The fixed page with the rows `r`.
+function (s: Shaped) sheet(own r: Rows): Pages {
+  let areas = s.source.areas;
+  let (f, tops) = s.fallen(r).tops(areas);
+  let x: i32[] = [];
+  let y: i32[] = [];
+  for k in 0..r.block.len() {
+    let a = f.row_area[k];
+    x = x.append(limited(r.x[k] as i64 + pulled(areas[a], side_of(s.source.blocks[r.block[k]]), f.slack[a].max(0)) as i64));
+    y = y.append(limited(tops[a] + f.y[k]));
+  }
+  let boxes: Box[] = [];
+  for k in 0..areas.len() {
+    boxes = boxes.append(s.box_of(f, k, tops[k]));
+  }
+  let height = r.heights();
+  Pages { starts: [0, r.block.len()], block: r.block, line: r.line, x: x, y: y, width: r.width, height: height, base: r.up, lines: r.all, first: r.first, areas: boxes, order: f.order(areas) }
 }
 ```
 
@@ -1801,6 +2070,43 @@ pub function (p: Pages) rows(k: i32): Row[] {
     out = out.append(p.row(j));
   }
   out
+}
+
+// What a program draws for the page `k`, from the first thing to the last
+// one. A number that is 0 or more is a row. The number -1 - a is the
+// background of the area `a` of a fixed page: the colour `Area.color` in
+// the rectangle `Pages.areas[a]`, and its borders at the edges of it.
+pub function (p: Pages) painted(k: i32): i32[] {
+  if p.areas.len() > 0 {
+    return if k == 0 { p.order } else { [] };
+  }
+  let out: i32[] = [];
+  if k >= 0 && k < p.count() {
+    for row in p.starts[k]..p.starts[k + 1] {
+      out = out.append(row);
+    }
+  }
+  out
+}
+
+// Is the distance `across` between the top and the bottom of the row `row`?
+function (p: Pages) is_across(row: i32, across: i32): bool {
+  across >= p.y[row] && across < p.y[row] + p.height[row]
+}
+
+// The row of the page `k` at the point (along, across) of the lines, or
+// -1. On a page that is not fixed, `along` can be at a side of the row.
+// On a fixed page, a row of text comes before a picture, and the row that
+// a program draws last comes first.
+pub function (p: Pages) row_at(k: i32, along: i32, across: i32): i32 {
+  let at = p.painted(k).filter((row: i32): bool => row >= 0 && p.is_across(row, across));
+  if p.areas.len() == 0 {
+    return if at.len() > 0 { at[0] } else { -1 };
+  }
+  let inside = at.filter((row: i32): bool => along >= p.x[row] && along < p.x[row] + p.width[row]);
+  let texts = inside.filter((row: i32): bool => p.line[row] >= 0);
+  let best = if texts.len() > 0 { texts } else { inside };
+  if best.len() > 0 { best[best.len() - 1] } else { -1 }
 }
 
 // The page of the row `row`.
@@ -2305,12 +2611,8 @@ pub function (s: Shaped) place_at(p: Pages, k: i32, x: i32, y: i32): Option[Plac
     return None;
   }
   let (along, across) = s.in_lines(x, y);
-  for row in p.starts[k]..p.starts[k + 1] {
-    if across >= p.y[row] && across < p.y[row] + p.height[row] {
-      return s.place_in(p, row, along);
-    }
-  }
-  None
+  let row = p.row_at(k, along, across);
+  if row < 0 { None } else { s.place_in(p, row, along) }
 }
 ```
 
@@ -2349,6 +2651,7 @@ import "std/vector";
 <<rows>>
 <<pub struct Pages>>
 <<fill>>
+<<a fixed page>>
 <<readers>>
 <<ink>>
 <<marks>>
