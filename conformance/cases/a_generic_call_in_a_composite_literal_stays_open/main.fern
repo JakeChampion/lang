@@ -1,0 +1,35 @@
+import "std/option";
+
+// A generic call of a composite literal is a part of an outer literal. Its
+// number literals take the type that a later use of the local gives them.
+
+struct Holder[T] { v: T }
+
+function ident[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let tuple = (ident((2, 1)), 1);
+  print(tuple.0.0 + 5000000000);
+  let array = [ident((2, 1)), (5, 1)];
+  print(array[0].1 + 5000000000);
+  let nested = (ident([2]), 1);
+  print(nested.0[0] + 5000000000);
+  let holder = Holder { v: ident((2, 1)) };
+  print(holder.v.0 + 5000000000);
+  let some = Some(ident((2, 1)));
+  print(some.unwrap_or((1, 1)).0 + 5000000000);
+  let inner = Some(ident(Some(2)));
+  print(inner.unwrap_or(None).unwrap_or(1) + 5000000000);
+  let small = (ident((2, 2.5)), 1);
+  let byte: u8 = small.0.0;
+  let half: f32 = small.0.1;
+  print(byte);
+  print(half);
+  let wide = (ident((5000000000, 1)), 1);
+  print(wide.0.0 + 1);
+  let wides = Some(ident([5000000000]));
+  print(wides.unwrap_or([1])[0] + 1);
+  0
+}

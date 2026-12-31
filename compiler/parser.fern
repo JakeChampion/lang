@@ -30,27 +30,6 @@ import "std/option";
 
 struct ParamDestr { pattern: ast.Destr, synth: string, line: i32, col: i32 }
 
-pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
-  if mod.imports.len() == 0 {
-    return false;
-  }
-  let paths = "";
-  for i in 0..mod.imports.len() {
-    if i > 0 {
-      paths += ", ";
-    }
-    paths = paths + "\"" + mod.imports[i].path + "\"";
-  }
-  eprint("warning: " + driver + " has no module loader; UNRESOLVED imports: " + paths);
-  eprint("warning: any verdict below (ir/refused, exit code, eligibility bail) describes a BROKEN program, not the language.");
-  eprint("warning: to judge this program use a loading driver: `fern <prog> <stdlib-root>`, or asm_load_run.");
-  if util.debug_flag("FERN_DEBUG_STRICT_IMPORTS", "FERN_STRICT_IMPORTS") {
-    eprint("error: FERN_STRICT_IMPORTS refuses an unresolvable-import run");
-    exit(3);
-  }
-  true
-}
-
 pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, trait_line: i32, trait_col: i32, assoc_names: string[], assoc_values: string[] }
 
 pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
@@ -7934,28 +7913,6 @@ pub function array_element_expected(e: ast.Expr, expected: string): string {
 
 pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
   origin == ast.WrittenLambda || origin == ast.NestedFnLambda
-}
-
-pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.Stmt {
-  let at = util.i32_to_string(fr.line) + "_" + util.i32_to_string(col);
-  let it = "$it_" + at;
-  let step = "$at_" + at;
-  let body: ast.Stmt[] = [astbuild.s_assign(it, astbuild.e_field_access(astbuild.e_ident(step), "1"))];
-  if fr.destr.binds.len() > 0 {
-    body = body.append(astbuild.as_header(astbuild.s_destr_at(fr.destr, astbuild.e_field_access(astbuild.e_ident(step), "0"), 0, 0)));
-  } else if fr.var_name != "_" {
-    body = body.append(astbuild.as_header(astbuild.s_var(fr.var_name, "", astbuild.e_field_access(astbuild.e_ident(step), "0"))));
-  }
-  for st in fr.body {
-    body = body.append(st);
-  }
-  let arms: ast.MatchArm[] = [
-    ast.MatchArm { pattern: astbuild.p_variant("Some", step), body: body, line: 0, col: 0, guard: None, alt_cont: false },
-    ast.MatchArm { pattern: astbuild.p_variant("None", ""), body: [astbuild.s_break()], line: 0, col: 0, guard: None, alt_cont: false },
-  ];
-  let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
-  let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
-  astbuild.s_block([astbuild.s_var(it, "", subject), walk])
 }
 
 pub function named_marker_value(e: ast.Expr): ast.Expr {

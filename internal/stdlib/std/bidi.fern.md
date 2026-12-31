@@ -936,6 +936,19 @@ pub function resolve(text: string, direction: Direction): Resolved {
   Resolved { cps: cps, cls: cls, levels: ls, direction: direction, plain: true }
 }
 
+// True when each byte of `text` is a printable ASCII character, a tab or a
+// line feed. Each line of such a text is shown as it is written, from left
+// to right.
+pub function plain_ascii(text: string): bool {
+  for i in 0..text.len() {
+    let b = text[i] as i32;
+    if (b < 32 || b > 126) && b != 9 && b != 10 {
+      return false;
+    }
+  }
+  true
+}
+
 // True when a class in `cls` can give a level other than 0 to a paragraph
 // that is left to right. With none, each level is 0 or REMOVED.
 function has_rtl(cls: Class[]): bool {

@@ -13430,7 +13430,7 @@ function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult 
     subject = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: held, field: "iter", line: 0, col: 0, ty: "", const_read: false, display: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
   }
   let base = env.depth;
-  let step = eval_stmt(parser.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });
+  let step = eval_stmt(rangeloops.iterator_loop(f, subject, 0), unsafe { share_unchecked(scope_env(env, true).bind("$for_subject", iv)) });
   StepResult { env: trim_env(step.env, base), ret: step.ret, sig: step.sig }
 }
 

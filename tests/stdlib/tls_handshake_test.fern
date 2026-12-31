@@ -92,7 +92,7 @@ function pattern(start: i32, n: i32): u8[] {
 
 function trace_hello(): message.ClientHello {
   let rec = client_hello_record();
-  match message.decode(message.Raw { kind: 1, bytes: rec.drop(5) }) {
+  match message.decode(message.Raw { kind: message.KindClientHello, bytes: rec.drop(5) }) {
     Ok(m) => {
       match m {
         message.ClientHelloMsg(h) => {
@@ -502,7 +502,7 @@ function verified_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig
   if forget {
     let asked: message.Extension[] = [];
     for e in client.hello.extensions {
-      if e.kind != message.EXT_STATUS_REQUEST {
+      if e.kind != message.ExtStatusRequest {
         asked = asked.append(e);
       }
     }
@@ -570,7 +570,7 @@ function test_certificate_entry_extension_is_refused(): test.TestOutcome {
 // RFC 8446 section 4.4.2.1: a TLS 1.3 server does not staple in EncryptedExtensions.
 function test_status_request_in_encrypted_extensions_is_refused(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), extensions: [message.ext_status_request()] };
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), extensions: [message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] }] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), extensions: [message.Extension { kind: message.ExtStatusRequest, data: [] }] };
   match handshake_between(cc, sc) {
     Ok(_) => {
       return test.fail("connected");
@@ -585,16 +585,16 @@ function test_status_request_in_encrypted_extensions_is_refused(): test.TestOutc
 // RFC 8446 section 4.2: the extensions of CertificateRequest and of
 // NewSessionTicket.
 function test_extensions_of_request_and_ticket(): test.TestOutcome {
-  let algorithms = message.Extension { kind: message.EXT_SIGNATURE_ALGORITHMS, data: [] };
-  let early = message.Extension { kind: message.EXT_EARLY_DATA, data: [] };
-  let name = message.Extension { kind: message.EXT_SERVER_NAME, data: [] };
-  let unknown = message.Extension { kind: 0x7a7a, data: [] };
+  let algorithms = message.Extension { kind: message.ExtSignatureAlgorithms, data: [] };
+  let early = message.Extension { kind: message.ExtEarlyData, data: [] };
+  let name = message.Extension { kind: message.ExtServerName, data: [] };
+  let unknown = message.Extension { kind: message.ExtUnlisted(0x7a7a), data: [] };
   let got = "";
   for exts in [[algorithms, unknown], [algorithms, name], [algorithms, early]] {
-    got = got + handshake.extensions_placed(exts, message.EXT_SIGNATURE_ALGORITHMS).to_string() + " ";
+    got = got + handshake.extensions_placed(exts, message.ExtSignatureAlgorithms).to_string() + " ";
   }
   for exts in [[early, unknown], [early, name], [algorithms]] {
-    got = got + handshake.extensions_placed(exts, message.EXT_EARLY_DATA).to_string() + " ";
+    got = got + handshake.extensions_placed(exts, message.ExtEarlyData).to_string() + " ";
   }
   test.assert_eq(got, "true false false true false false ")
 }
@@ -628,7 +628,7 @@ function test_extensions_that_encrypted_extensions_cannot_hold(): test.TestOutco
   if refused_in_encrypted_extensions(message.ext_server_name("other.example")) != refused {
     return test.fail("a server_name with a name: " + refused_in_encrypted_extensions(message.ext_server_name("other.example")));
   }
-  let empty_name = message.Extension { kind: message.EXT_SERVER_NAME, data: [] };
+  let empty_name = message.Extension { kind: message.ExtServerName, data: [] };
   test.assert_eq(refused_in_encrypted_extensions(empty_name), "connected")
 }
 
@@ -836,7 +836,7 @@ function test_two_shares(): test.TestOutcome {
 function retry_record(group: i32, cookie: u8[]): u8[] {
   let exts: message.Extension[] = [message.ext_selected_version(message.TLS13), message.ext_retry_group(group)];
   if cookie.len() > 0 {
-    exts = exts.append(message.Extension { kind: message.EXT_COOKIE, data: cookie });
+    exts = exts.append(message.Extension { kind: message.ExtCookie, data: cookie });
   }
   record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: message.retry_random(), session_id: [], cipher_suite: 0x1301, extensions: exts })))
 }
@@ -870,18 +870,18 @@ function test_retry_cookie(): test.TestOutcome {
 }
 
 function second_hello_shape(rec: u8[]): string {
-  match message.decode(message.Raw { kind: 1, bytes: rec.drop(5) }) {
+  match message.decode(message.Raw { kind: message.KindClientHello, bytes: rec.drop(5) }) {
     Ok(m) => {
       match m {
         message.ClientHelloMsg(h) => {
           let shares: message.KeyShareEntry[] = [];
-          if let Some(d) = message.find(h.extensions, message.EXT_KEY_SHARE) {
+          if let Some(d) = message.find(h.extensions, message.ExtKeyShare) {
             if let Ok(v) = message.key_shares(d) {
               shares = v;
             }
           }
           let cookie = "none";
-          if let Some(c) = message.find(h.extensions, message.EXT_COOKIE) {
+          if let Some(c) = message.find(h.extensions, message.ExtCookie) {
             cookie = hex.encode(c);
           }
           if shares.len() != 1 || shares[0].group != 0x001d {
@@ -1032,7 +1032,7 @@ function test_client_refusals(): test.TestOutcome {
   test.assert_eq(client_refusal(sh.with(5 + 4 + 2 + 32 + 1 + 1, 0x04 as u8)), "47 tls handshake: illegal cipher suite")
 }
 
-function hello_without(kind: i32, add: message.Extension[]): u8[] {
+function hello_without(kind: message.ExtensionKind, add: message.Extension[]): u8[] {
   let h = trace_hello();
   let exts: message.Extension[] = [];
   let i = 0;
@@ -1073,14 +1073,14 @@ function test_server_refusals(): test.TestOutcome {
   if server_refusal(client_hello_record()) != "accepted sign" {
     return test.fail("the trace's ClientHello " + server_refusal(client_hello_record()));
   }
-  if server_refusal(hello_without(message.EXT_SUPPORTED_VERSIONS, [])) != "70 tls handshake: the peer does not speak TLS 1.3" {
+  if server_refusal(hello_without(message.ExtSupportedVersions, [])) != "70 tls handshake: the peer does not speak TLS 1.3" {
     return test.fail("no supported_versions");
   }
-  if server_refusal(hello_without(message.EXT_SIGNATURE_ALGORITHMS, [])) != "109 tls handshake: missing signature_algorithms" {
+  if server_refusal(hello_without(message.ExtSignatureAlgorithms, [])) != "109 tls handshake: missing signature_algorithms" {
     return test.fail("no signature_algorithms");
   }
   let stray = message.ext_key_shares([message.KeyShareEntry { group: 0x001d, key: pattern(3, 32) }, message.KeyShareEntry { group: 0x11ec, key: pattern(4, 1216) }]);
-  if server_refusal(hello_without(message.EXT_KEY_SHARE, [stray])) != "47 tls handshake: illegal key share for a group not in supported_groups" {
+  if server_refusal(hello_without(message.ExtKeyShare, [stray])) != "47 tls handshake: illegal key share for a group not in supported_groups" {
     return test.fail("a share outside supported_groups");
   }
   match handshake.server_new(handshake.server_config([], [sigscheme.RsaPssSha256]), zeros(104)) {
@@ -1415,7 +1415,7 @@ function secret_at(events: handshake.Event[], level: handshake.KeyEpoch, write: 
   []
 }
 
-function extension_data(exts: message.Extension[], kind: i32): u8[] {
+function extension_data(exts: message.Extension[], kind: message.ExtensionKind): u8[] {
   match message.find(exts, kind) {
     Some(d) => {
       return d;
@@ -1436,7 +1436,7 @@ function quic_server(alpn: string[], exts: message.Extension[]): handshake.Serve
 }
 
 function transport_parameters(data: u8[]): message.Extension {
-  message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: data }
+  message.Extension { kind: message.ExtQuicTransportParameters, data: data }
 }
 
 struct QuicPair { client: handshake.Client, server: handshake.Server, client_events: handshake.Event[], server_events: handshake.Event[], output: i32 }
@@ -1546,11 +1546,11 @@ function test_quic_ip_sni(): test.TestOutcome {
     let Ok(step) = handshake.client_start(cfg, pattern(1, handshake.client_entropy(cfg))) else {
       return test.fail("cannot start QUIC for " + name);
     };
-    let raw = message.Raw { kind: message.CLIENT_HELLO, bytes: crypto_at(step.events, handshake.InitialKeys) };
+    let raw = message.Raw { kind: message.KindClientHello, bytes: crypto_at(step.events, handshake.InitialKeys) };
     let Ok(message.ClientHelloMsg(hello)) = message.decode(raw) else {
       return test.fail("cannot decode ClientHello for " + name);
     };
-    match message.find(hello.extensions, message.EXT_SERVER_NAME) {
+    match message.find(hello.extensions, message.ExtServerName) {
       Some(data) => {
         if !dns || message.server_name(data).unwrap_or("") != "tls.example" {
           return test.fail("unexpected SNI for " + name);
@@ -1575,7 +1575,7 @@ function test_quic_handshake(): test.TestOutcome {
       if p.client.alpn() != "h3" || p.server.alpn != "h3" {
         return test.fail("alpn: " + p.client.alpn() + " " + p.server.alpn);
       }
-      if !extension_data(p.client.peer_extensions(), message.EXT_QUIC_TRANSPORT_PARAMETERS).eq([9 as u8]) || !extension_data(p.server.peer_extensions(), message.EXT_QUIC_TRANSPORT_PARAMETERS).eq([1 as u8, 2 as u8]) {
+      if !extension_data(p.client.peer_extensions(), message.ExtQuicTransportParameters).eq([9 as u8]) || !extension_data(p.server.peer_extensions(), message.ExtQuicTransportParameters).eq([1 as u8, 2 as u8]) {
         return test.fail("transport parameters did not cross");
       }
       let levels = [handshake.HandshakeKeys, handshake.ApplicationKeys];

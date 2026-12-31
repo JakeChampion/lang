@@ -981,25 +981,42 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
   let face = face_of(env, e);
   let size = fitted_px(env, e, face, room);
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
-  let r = bidi.resolve(e.content, bidi.Auto);
   let n = ranges.len();
   if e.lines > 0 {
     n = n.min(e.lines);
   }
-  let lines: string[] = [];
+  let (lines, levels) = shown_lines(e.content, ranges, n);
   let rtl: bool[] = [];
-  for i in 0..n {
-    let (a, b) = ranges[i];
-    let level = r.paragraph_level_at(a);
+  for level in levels {
     rtl = rtl.append(level == 1);
-    if i == n - 1 && n < ranges.len() {
-      let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, i), room);
-      lines = lines.append(bidi.display(rest, bidi.direction_of(level)));
-    } else {
-      lines = lines.append(r.line(a, b));
-    }
+  }
+  if n > 0 && n < ranges.len() {
+    let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, n - 1), room);
+    lines = lines.with(n - 1, bidi.display(rest, bidi.direction_of(levels[n - 1])));
   }
   Lines { lines: lines, rtl: rtl, px: size, face: face, line: text.line(env.fonts, face, size) }
+}
+
+// The first `n` lines of `s` at `ranges` in the order to show them, and the
+// level of the paragraph of each.
+function shown_lines(s: string, ranges: (i32, i32)[], n: i32): (string[], i32[]) {
+  let lines: string[] = [];
+  let levels: i32[] = [];
+  if bidi.plain_ascii(s) {
+    for i in 0..n {
+      let (a, b) = ranges[i];
+      lines = lines.append(s.slice_snap(a, b));
+      levels = levels.append(0);
+    }
+    return (lines, levels);
+  }
+  let r = bidi.resolve(s, bidi.Auto);
+  for i in 0..n {
+    let (a, b) = ranges[i];
+    lines = lines.append(r.line(a, b));
+    levels = levels.append(r.paragraph_level_at(a));
+  }
+  (lines, levels)
 }
 
 // The pixels of the em of the text `e` in a room of `room` pixels.
