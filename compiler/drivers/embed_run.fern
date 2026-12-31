@@ -393,12 +393,20 @@ function main(): i32 {
   if err10.len() != 0 {
     return 78;
   }
+  // An empty directory gives a block that holds a local of the array type.
   match e10 {
-    ast.ExprArray(arr2) => {
-      if arr2.elements.len() != 0 {
+    ast.ExprCall(block) => {
+      let body = ast.vb_body(block);
+      if !ast.is_value_block(block) || body.len() != 2 {
         return 79;
       }
-      if arr2.elem_ty != "(string, string)" {
+      let ast.StmtVar(held) = body[0] else {
+        return 80;
+      };
+      let ast.ExprArray(arr2) = held.init else {
+        return 80;
+      };
+      if held.type_name != "(string, string)[]" || arr2.elements.len() != 0 || arr2.elem_ty != "(string, string)" {
         return 80;
       }
     },

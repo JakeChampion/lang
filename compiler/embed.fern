@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/string";
 import "./ast";
+import "./astbuild";
 import "./astwalk";
 import "./util";
 import "core/cmp";
@@ -345,5 +346,13 @@ function resolve_all(c: ast.ExprCall, a: FoldAcc, name: string): (ast.Expr, Fold
   if is_bytes_form(name) {
     elem_ty = "(string, u8[])";
   }
-  (ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] }), a, true)
+  let all = ast.ExprArray(ast.ExprArray { elements: elems, elem_ty: elem_ty, line: c.line, col: c.col, lit_reads: [] });
+  if elems.len() > 0 {
+    return (all, a, true);
+  }
+  // An array literal with no element takes the element type of its
+  // destination. A local with the declared type does not.
+  let body = [astbuild.s_var_at("assets", elem_ty + "[]", all, c.line, c.col), astbuild.s_return_at(astbuild.e_ident_at("assets", c.line, c.col), c.line, c.col)];
+  let block = astbuild.e_lambda_at([], "", body, ast.BlockLambda, c.line, c.col, None, false);
+  (astbuild.e_call_at(block, [], c.line, c.col), a, true)
 }

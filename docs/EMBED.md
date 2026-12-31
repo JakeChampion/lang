@@ -81,6 +81,10 @@ strings could not be valid.
 Sorted order is deliberate: a filesystem-order walk would make the emitted
 program differ between hosts for identical input.
 
+A directory with no file gives an empty array of the same type. A program
+that type-checks with an empty directory also type-checks when the first
+asset is added.
+
 Enumeration puts **every** asset in the binary, whether or not any
 single-asset call names it. That is inherent — reaching assets whose
 names the program does not know is the whole point — so a bundle carrying
