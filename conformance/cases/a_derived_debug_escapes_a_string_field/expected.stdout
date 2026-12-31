@@ -1,0 +1,5 @@
+Line { text: "a\n\"b\"", n: 2 }
+Word("tab\there")
+Pair("back\\slash", 3)
+End
+Box { item: "q\"" }

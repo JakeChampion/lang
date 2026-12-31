@@ -10222,6 +10222,30 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns.MFn
   return typeref.spelling_without_own(callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field)));
 }
 
+// The type of a function that has no type parameter, when its name is a value.
+pub function function_value_spelling(funcs: monofns.MFns, name: string): string {
+  let at = funcs.free_at(name);
+  if at < 0 || funcs.decls[at].type_params.len() > 0 {
+    return "";
+  }
+  let fd = funcs.decls[at];
+  let params: string[] = [];
+  for p in fd.params {
+    params = params.append(param_spelling(p));
+  }
+  return "(" + params.join(", ") + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+}
+
+// The result of a call of a function value that an expression holds: an
+// element of an array or of a tuple, or the result of a call.
+function held_call_type(c: ast.ExprCall, env: MEnv, funcs: monofns.MFns): string {
+  let result = typeref.spelling_without_own(fn_spelling_ret(mono_infer(c.callee, env, funcs)));
+  if result.len() > 0 {
+    return result;
+  }
+  return stamped_type(c.ty);
+}
+
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match e {
     ast.ExprNumber(n) => {
@@ -10257,7 +10281,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           }
         }
       }
-      return et + "[]";
+      return typeref.array_of_spelling(et);
     },
     ast.ExprIdent(id) => {
       let local = env.elook(id.name);
@@ -10265,8 +10289,11 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         return local;
       }
       let held = const_type(id.name, funcs);
-      if held.len() > 0 || util.has_str(env.mnames, id.name) || funcs.pix.find(id.name) >= 0 {
+      if held.len() > 0 || util.has_str(env.mnames, id.name) {
         return held;
+      }
+      if funcs.pix.find(id.name) >= 0 {
+        return function_value_spelling(funcs, id.name);
       }
       return plain_variant_enum(funcs, id.name, "");
     },
@@ -10446,7 +10473,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           if brt.len() > 0 {
             return brt;
           }
-          return stamped_type(c.ty);
+          return held_call_type(c, env, funcs);
         },
         ast.ExprLambda(lm) => {
           let ret = lambda_ret_of(c.callee, env, funcs);
@@ -10456,7 +10483,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           return "";
         },
         _ => {
-          return stamped_type(c.ty);
+          return held_call_type(c, env, funcs);
         }
       }
     },
@@ -11797,7 +11824,7 @@ pub function me_tuple_elem_type(ty: string, field: string): string {
         while s2 < seg.len() && seg[s2] == b' ' {
           s2 += 1;
         }
-        return slice_unchecked(seg, s2, seg.len()).to_owned();
+        return typeref.ungrouped_fn(slice_unchecked(seg, s2, seg.len()).to_owned());
       }
       cur += 1;
       start = i + 1;

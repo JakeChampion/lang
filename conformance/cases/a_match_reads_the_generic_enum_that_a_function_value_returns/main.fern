@@ -1,0 +1,69 @@
+// A call through a function value gives an instance of a generic enum. A
+// match on that result names the variants with no type argument.
+struct Box[T] { item: T }
+
+enum Tree[T] { Leaf, Node(Box[T]) }
+
+enum Pair[A, B] { Neither, Both(A, B) }
+
+function maker(k: i32): (i32) => Tree[i32] {
+  return (n: i32): Tree[i32] => Node(Box { item: n + k });
+}
+
+function leaf(n: i32): Tree[i32] {
+  if n == 0 {
+    return Leaf;
+  }
+  return Node(Box { item: n });
+}
+
+function both(n: i32): Pair[i32, string] {
+  return Both(n, "s" + n.to_string());
+}
+
+struct Holder { make: (i32) => Tree[i32] }
+
+function held(): i32 {
+  let h = Holder { make: leaf };
+  let in_field = match h.make(4) { Leaf => 1, Node(b) => b.item };
+  let makers = [leaf, maker(1)];
+  let in_array = match makers[1](5) { Leaf => 1, Node(b) => b.item };
+  let pair = (leaf, 1);
+  let got = pair.0(7);
+  let in_tuple = match got { Leaf => 1, Node(b) => b.item };
+  return in_field * 100 + in_array * 10 + in_tuple;
+}
+
+function main(): i32 {
+  print(held().to_string());
+  let m = maker(3);
+  let t = m(4);
+  let first = match t { Leaf => 0, Node(b) => b.item };
+  print(first.to_string());
+
+  let named = leaf;
+  let second = match named(0) { Leaf => "leaf", Node(b) => b.item.to_string() };
+  print(second);
+  let kept = named(9);
+  let moved = kept;
+  print(match moved { Leaf => "leaf", Node(b) => b.item.to_string() });
+
+  let pairs: (i32) => Pair[i32, string] = both;
+  let third = match pairs(5) { Neither => 0, Both(n, s) => n + s.len() };
+  print(third.to_string());
+
+  let total = 0;
+  match m(10) {
+    Leaf => {
+      total = 1;
+    },
+    Node(b) => {
+      let read = (): i32 => b.item * 2;
+      total = read();
+    }
+  }
+  print(total.to_string());
+  let last = if let Node(b) = m(20) { b.item } else { 0 };
+  print(last.to_string());
+  return 0;
+}
