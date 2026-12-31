@@ -30,7 +30,7 @@ pub function run(): () {
   invalid(count.unknown(), 99);
   invalid(count.decrement(kept), 100);
   invalid(count.decrement(decremented), 101);
-  let malformed: count.Value[] = [count.Value { family: 0, delta: -1 }, count.Value { family: 1, delta: -1 }, count.Value { family: 1, delta: 1 }, count.Value { family: 2, delta: -2 }, count.Value { family: 2, delta: 1 }, count.Value { family: 3, delta: 0 }, count.Value { family: -1, delta: 0 }, count.Value { family: 2, delta: -2147483648 }];
+  let malformed: count.Value[] = [count.Value { family: count.UnknownCount, delta: -1 }, count.Value { family: count.PinnedCount, delta: -1 }, count.Value { family: count.PinnedCount, delta: 1 }, count.Value { family: count.SharedCount, delta: -2 }, count.Value { family: count.SharedCount, delta: 1 }, count.Value { family: count.SharedCount, delta: -2147483648 }];
   let code = 102;
   for v in malformed {
     invalid(v, code);

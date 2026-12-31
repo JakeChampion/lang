@@ -25,8 +25,8 @@ function equal(a: ir.Op[], b: ir.Op[]): bool {
   return true;
 }
 
-function fold64(a: i64, b: i64, verb: string, unsigned: bool): ir.Op[] {
-  return ir.fold_const_binaries([marked(constant64(a)), marked(constant64(b)), marked(ir.op_bin(verb,64,unsigned))]);
+function fold64(a: i64, b: i64, kind: ir.OpKind, unsigned: bool): ir.Op[] {
+  return ir.fold_const_binaries([marked(constant64(a)), marked(constant64(b)), marked(ir.op_bin(kind,64,unsigned))]);
 }
 
 function contract(): i32 {
@@ -40,37 +40,37 @@ function contract(): i32 {
     let want_cast=if(value<0){cast}else{[ir.op_const_i32(value)]};
     if (!equal(ir.fold_const_binaries(cast),want_cast)) { return 4; }
   }
-  if (!equal(fold64(9000000000i64,7i64,"add",false),[ir.op_const_i64_text("9000000007")])) { return 5; }
-  if (!equal(fold64(-9000000000i64,7i64,"mul",false),[ir.op_const_i64_text("-63000000000")])) { return 6; }
-  if (!equal(fold64(-16i64,66i64,"shr_s",false),[ir.op_const_i64_text("-4")])) { return 7; }
-  if (!equal(fold64(1i64,65i64,"shl",true),[ir.op_const_i64_text("2")])) { return 8; }
-  if (!equal(fold64(-1i64,-1i64,"eq",true),[ir.op_const_i32(1)])) { return 9; }
-  if (!equal(fold64(-1i64,0i64,"lt_s",false),[ir.op_const_i32(1)])) { return 10; }
+  if (!equal(fold64(9000000000i64,7i64,ir.AddKind,false),[ir.op_const_i64_text("9000000007")])) { return 5; }
+  if (!equal(fold64(-9000000000i64,7i64,ir.MulKind,false),[ir.op_const_i64_text("-63000000000")])) { return 6; }
+  if (!equal(fold64(-16i64,66i64,ir.ShrSKind,false),[ir.op_const_i64_text("-4")])) { return 7; }
+  if (!equal(fold64(1i64,65i64,ir.ShlKind,true),[ir.op_const_i64_text("2")])) { return 8; }
+  if (!equal(fold64(-1i64,-1i64,ir.EqKind,true),[ir.op_const_i32(1)])) { return 9; }
+  if (!equal(fold64(-1i64,0i64,ir.LtSKind,false),[ir.op_const_i32(1)])) { return 10; }
   let minimum=-9223372036854775807i64-1i64;
-  if (!equal(fold64(minimum,-1i64,"rem_s",false),[ir.op_const_i64_text("0")])) { return 11; }
-  for verb in ["div_s","rem_s"] {
-    let ops=[marked(constant64(7i64)),marked(constant64(0i64)),marked(ir.op_bin(verb,64,false))];
+  if (!equal(fold64(minimum,-1i64,ir.RemSKind,false),[ir.op_const_i64_text("0")])) { return 11; }
+  for kind in [ir.DivSKind,ir.RemSKind] {
+    let ops=[marked(constant64(7i64)),marked(constant64(0i64)),marked(ir.op_bin(kind,64,false))];
     if (!equal(ir.fold_const_binaries(ops),ops)) { return 12; }
   }
-  let overflow=[marked(constant64(minimum)),marked(constant64(-1i64)),marked(ir.op_bin("div_s",64,false))];
+  let overflow=[marked(constant64(minimum)),marked(constant64(-1i64)),marked(ir.op_bin(ir.DivSKind,64,false))];
   if (!equal(ir.fold_const_binaries(overflow),overflow)) { return 13; }
-  let unsigned_div=[marked(constant64(-1i64)),marked(constant64(3i64)),marked(ir.op_bin("div_u",64,true))];
+  let unsigned_div=[marked(constant64(-1i64)),marked(constant64(3i64)),marked(ir.op_bin(ir.DivUKind,64,true))];
   if (!equal(ir.fold_const_binaries(unsigned_div),unsigned_div)) { return 14; }
-  let unreadable=[marked(ir.op_const_i64_text("not-a-number")),marked(constant64(1i64)),marked(ir.op_bin("add",64,false))];
+  let unreadable=[marked(ir.op_const_i64_text("not-a-number")),marked(constant64(1i64)),marked(ir.op_bin(ir.AddKind,64,false))];
   if (!equal(ir.fold_const_binaries(unreadable),unreadable)) { return 15; }
   let prefix=marked(ir.op_load_local(3)); let suffix=marked(ir.op_return());
-  let identity=[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin("mul",0,false)),suffix];
+  let identity=[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin(ir.MulKind,0,false)),suffix];
   let alias=identity;
   let removed=ir.reduce_strength_ex(identity);
-  if (!removed.changed || !equal(removed.ops,[prefix,suffix]) || !equal(alias,[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin("mul",0,false)),suffix])) { return 16; }
-  let unchanged=[prefix,marked(ir.op_const_i32(7)),marked(ir.op_bin("add",0,false)),suffix];
+  if (!removed.changed || !equal(removed.ops,[prefix,suffix]) || !equal(alias,[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin(ir.MulKind,0,false)),suffix])) { return 16; }
+  let unchanged=[prefix,marked(ir.op_const_i32(7)),marked(ir.op_bin(ir.AddKind,0,false)),suffix];
   let declined=ir.reduce_strength_ex(unchanged);
   if (declined.changed || !equal(declined.ops,unchanged)) { return 17; }
-  let zero=ir.reduce_strength_ex([prefix,ir.op_const_i32(0),ir.op_bin("mul",0,false),suffix]);
+  let zero=ir.reduce_strength_ex([prefix,ir.op_const_i32(0),ir.op_bin(ir.MulKind,0,false),suffix]);
   if (!zero.changed || !equal(zero.ops,[prefix,ir.op_drop(),ir.op_const_i32(0),suffix])) { return 18; }
-  let power=ir.reduce_strength_ex([prefix,ir.op_const_i32(8),ir.op_bin("mul",0,false),suffix]);
-  if (!power.changed || !equal(power.ops,[prefix,ir.op_const_i32(3),ir.op_bin("shl",0,false),suffix])) { return 19; }
-  let wide=[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin("mul",64,false)),suffix];
+  let power=ir.reduce_strength_ex([prefix,ir.op_const_i32(8),ir.op_bin(ir.MulKind,0,false),suffix]);
+  if (!power.changed || !equal(power.ops,[prefix,ir.op_const_i32(3),ir.op_bin(ir.ShlKind,0,false),suffix])) { return 19; }
+  let wide=[prefix,marked(ir.op_const_i32(1)),marked(ir.op_bin(ir.MulKind,64,false)),suffix];
   let retained=ir.reduce_strength_ex(wide);
   if (retained.changed || !equal(retained.ops,wide)) { return 20; }
   return 0;

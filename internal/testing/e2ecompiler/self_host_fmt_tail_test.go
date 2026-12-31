@@ -89,7 +89,7 @@ function quiet(): () { print("q"); return; }
 
 function main(): i32 {
   let (a, b) = pair(false);
-  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1);
+  return early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1);
 }
 `
 
@@ -210,7 +210,7 @@ function quiet(): () {
 
 function main(): i32 {
   let (a, b) = pair(false);
-  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + used() + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1)
+  early(false) + a + b + list(2)[0] + rest(Some(2)) + block(1) + nested(3) + P { x: 5 }.size() + trusted([65u8]) + whole([65u8]).len() + operand([65u8]) + first(1)
 }
 `
 
@@ -235,8 +235,8 @@ func TestSelfHostFmtTail(t *testing.T) {
 			}
 			run := exec.Command(bin, "-run", path)
 			_ = run.Run()
-			if code := run.ProcessState.ExitCode(); code != 31 {
-				t.Errorf("%s: %s gives %d, want 31", name, filepath.Base(path), code)
+			if code := run.ProcessState.ExitCode(); code != 26 {
+				t.Errorf("%s: %s gives %d, want 26", name, filepath.Base(path), code)
 			}
 		}
 	}

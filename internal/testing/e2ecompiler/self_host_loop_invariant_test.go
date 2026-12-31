@@ -22,30 +22,31 @@ import (
 // field or to an address.
 func TestSelfHostLoopInvariantHoist(t *testing.T) {
 	const src = `import "./ir";
+import "./drivers/liftedinst";
 import "./ssa";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, op);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
+  return liftedinst.inst(kind, result, args, imm, op);
 }
 
 function graph(side_entry: bool): ssa.SFunc {
   let entry = if (side_entry) { ssa.t_brif(1, 1, 2) } else { ssa.t_br(1) };
   let body = [
-    inst(ssa.CONST_INT, 3, [], 8, ""),
-    inst(ssa.BINARY, 4, [0, 3], 32, "div_s"),
-    inst(ssa.BINARY, 5, [4, 2], 32, "add"),
-    inst(ssa.CONST_INT, 6, [], 0, ""),
-    inst(ssa.BINARY, 8, [0, 6], 32, "div_s"),
-    inst(ssa.BINARY, 9, [0, 1], 32, "div_s"),
-    inst(ssa.LD_AT, 10, [0], 0, ""),
-    inst(ssa.UNARY, 11, [4], 0, "int_extend"),
-    inst(ssa.BINARY, 12, [11, 1], 64, "mul"),
-    inst(ssa.BINARY, 13, [3, 6], 32, "add"),
-    inst(ssa.BINARY, 7, [5, 8], 32, "add")
+    inst(ssa.ConstIntIns, 3, [], 8, ""),
+    inst(ssa.BinaryIns, 4, [0, 3], 32, "div_s"),
+    inst(ssa.BinaryIns, 5, [4, 2], 32, "add"),
+    inst(ssa.ConstIntIns, 6, [], 0, ""),
+    inst(ssa.BinaryIns, 8, [0, 6], 32, "div_s"),
+    inst(ssa.BinaryIns, 9, [0, 1], 32, "div_s"),
+    inst(ssa.LdAtIns, 10, [0], 0, ""),
+    inst(ssa.UnaryIns, 11, [4], 0, "int_extend"),
+    inst(ssa.BinaryIns, 12, [11, 1], 64, "mul"),
+    inst(ssa.BinaryIns, 13, [3, 6], 32, "add"),
+    inst(ssa.BinaryIns, 7, [5, 8], 32, "add")
   ];
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: entry },
-    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PHI, 2, [1, 7], 0, "")], term: ssa.t_brif(2, 2, 3) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: entry },
+    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PhiIns, 2, [1, 7], 0, "")], term: ssa.t_brif(2, 2, 3) },
     ssa.SBlock { id: 2, preds: if (side_entry) { [1, 0] } else { [1] }, insts: body, term: ssa.t_br(1) },
     ssa.SBlock { id: 3, preds: [1], insts: [], term: ssa.t_ret(2) }
   ];
@@ -54,10 +55,10 @@ function graph(side_entry: bool): ssa.SFunc {
 
 function twin(): ssa.SFunc {
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
-    ssa.SBlock { id: 1, preds: [0, 3], insts: [inst(ssa.PHI, 2, [1, 9], 0, "")], term: ssa.t_brif(2, 2, 4) },
-    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssa.CONST_INT, 3, [], -8, ""), inst(ssa.BINARY, 4, [0, 3], 64, "add"), inst(ssa.ST_AT, -1, [4, 2], 0, "")], term: ssa.t_br(3) },
-    ssa.SBlock { id: 3, preds: [2], insts: [inst(ssa.BINARY, 6, [0, 3], 64, "add"), inst(ssa.ST_AT, -1, [6, 2], 0, ""), inst(ssa.BINARY, 9, [2, 6], 64, "sub")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 3], insts: [inst(ssa.PhiIns, 2, [1, 9], 0, "")], term: ssa.t_brif(2, 2, 4) },
+    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssa.ConstIntIns, 3, [], -8, ""), inst(ssa.BinaryIns, 4, [0, 3], 64, "add"), inst(ssa.StAtIns, -1, [4, 2], 0, "")], term: ssa.t_br(3) },
+    ssa.SBlock { id: 3, preds: [2], insts: [inst(ssa.BinaryIns, 6, [0, 3], 64, "add"), inst(ssa.StAtIns, -1, [6, 2], 0, ""), inst(ssa.BinaryIns, 9, [2, 6], 64, "sub")], term: ssa.t_br(1) },
     ssa.SBlock { id: 4, preds: [1], insts: [], term: ssa.t_ret(2) }
   ];
   return ssa.SFunc { name: "twin", nparams: 2, nvals: 10, blocks: blocks, entry: 0, takes_env: false };
@@ -65,20 +66,20 @@ function twin(): ssa.SFunc {
 
 function nested(): ssa.SFunc {
   let inner = [
-    inst(ssa.CONST_INT, 5, [], 3, ""),
-    inst(ssa.CONST_INT, 6, [], 3, ""),
-    inst(ssa.BINARY, 7, [0, 5], 32, "add"),
-    inst(ssa.BINARY, 10, [0, 6], 32, "mul"),
-    inst(ssa.BINARY, 11, [7, 10], 32, "add"),
-    inst(ssa.BINARY, 8, [3, 11], 32, "sub")
+    inst(ssa.ConstIntIns, 5, [], 3, ""),
+    inst(ssa.ConstIntIns, 6, [], 3, ""),
+    inst(ssa.BinaryIns, 7, [0, 5], 32, "add"),
+    inst(ssa.BinaryIns, 10, [0, 6], 32, "mul"),
+    inst(ssa.BinaryIns, 11, [7, 10], 32, "add"),
+    inst(ssa.BinaryIns, 8, [3, 11], 32, "sub")
   ];
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
-    ssa.SBlock { id: 1, preds: [0, 5], insts: [inst(ssa.PHI, 2, [1, 12], 0, "")], term: ssa.t_brif(2, 2, 6) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 5], insts: [inst(ssa.PhiIns, 2, [1, 12], 0, "")], term: ssa.t_brif(2, 2, 6) },
     ssa.SBlock { id: 2, preds: [1], insts: [], term: ssa.t_br(3) },
-    ssa.SBlock { id: 3, preds: [2, 4], insts: [inst(ssa.PHI, 3, [2, 8], 0, "")], term: ssa.t_brif(3, 4, 5) },
+    ssa.SBlock { id: 3, preds: [2, 4], insts: [inst(ssa.PhiIns, 3, [2, 8], 0, "")], term: ssa.t_brif(3, 4, 5) },
     ssa.SBlock { id: 4, preds: [3], insts: inner, term: ssa.t_br(3) },
-    ssa.SBlock { id: 5, preds: [3], insts: [inst(ssa.BINARY, 12, [2, 3], 32, "sub")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 5, preds: [3], insts: [inst(ssa.BinaryIns, 12, [2, 3], 32, "sub")], term: ssa.t_br(1) },
     ssa.SBlock { id: 6, preds: [1], insts: [], term: ssa.t_ret(2) }
   ];
   return ssa.SFunc { name: "nested", nparams: 2, nvals: 13, blocks: blocks, entry: 0, takes_env: false };
@@ -86,21 +87,21 @@ function nested(): ssa.SFunc {
 
 function lengths(stores: bool): ssa.SFunc {
   let head = [
-    inst(ssa.PHI, 2, [1, 8], 0, ""),
-    inst(ssa.LD_AT, 3, [0], 0, ""),
-    inst(ssa.UNARY, 4, [3], 0, "int_extend"),
-    inst(ssa.CONST_INT, 5, [], 3, ""),
-    inst(ssa.BINARY, 6, [4, 5], 32, "div_u"),
-    inst(ssa.LD_AT, 9, [1], 0, ""),
-    inst(ssa.UNARY, 10, [9], 0, "int_extend"),
-    inst(ssa.BINARY, 7, [2, 6], 32, "lt_s")
+    inst(ssa.PhiIns, 2, [1, 8], 0, ""),
+    inst(ssa.LdAtIns, 3, [0], 0, ""),
+    inst(ssa.UnaryIns, 4, [3], 0, "int_extend"),
+    inst(ssa.ConstIntIns, 5, [], 3, ""),
+    inst(ssa.BinaryIns, 6, [4, 5], 32, "div_u"),
+    inst(ssa.LdAtIns, 9, [1], 0, ""),
+    inst(ssa.UnaryIns, 10, [9], 0, "int_extend"),
+    inst(ssa.BinaryIns, 7, [2, 6], 32, "lt_s")
   ];
-  let step = [inst(ssa.BINARY, 8, [2, 10], 32, "add")];
+  let step = [inst(ssa.BinaryIns, 8, [2, 10], 32, "add")];
   if (stores) {
-    step = step.append(inst(ssa.ST_AT, -1, [0, 8], 0, ""));
+    step = step.append(inst(ssa.StAtIns, -1, [0, 8], 0, ""));
   }
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: ssa.t_br(1) },
     ssa.SBlock { id: 1, preds: [0, 2], insts: head, term: ssa.t_brif(7, 2, 3) },
     ssa.SBlock { id: 2, preds: [1], insts: step, term: ssa.t_br(1) },
     ssa.SBlock { id: 3, preds: [1], insts: [], term: ssa.t_ret(2) }
@@ -109,16 +110,16 @@ function lengths(stores: bool): ssa.SFunc {
 }
 
 function field(result: i32, base: i32, at: i32): ssa.SInst {
-  return ssa.SInst { ...inst(ssa.LD_AT, result, [base], at, ""), ir_kind: ir.K_STRUCT_GET };
+  return ssa.SInst { ...inst(ssa.LdAtIns, result, [base], at, ""), ir_kind: ir.StructGetKind };
 }
 
 // The head loads the field at 16 of the record in 0. The body loads the
 // fields at 8 and at 24, and the word at 0 with a load that is not of a field.
 function fields(store: ssa.SInst[]): ssa.SFunc {
-  let head = [inst(ssa.PHI, 2, [1, 9], 0, ""), field(3, 0, 16), inst(ssa.BINARY, 4, [2, 3], 32, "lt_s")];
-  let body = [field(5, 0, 8), field(6, 0, 24), inst(ssa.LD_AT, 7, [0], 0, ""), inst(ssa.BINARY, 8, [5, 6], 32, "add"), inst(ssa.BINARY, 9, [8, 7], 32, "add")];
+  let head = [inst(ssa.PhiIns, 2, [1, 9], 0, ""), field(3, 0, 16), inst(ssa.BinaryIns, 4, [2, 3], 32, "lt_s")];
+  let body = [field(5, 0, 8), field(6, 0, 24), inst(ssa.LdAtIns, 7, [0], 0, ""), inst(ssa.BinaryIns, 8, [5, 6], 32, "add"), inst(ssa.BinaryIns, 9, [8, 7], 32, "add")];
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: ssa.t_br(1) },
     ssa.SBlock { id: 1, preds: [0, 2], insts: head, term: ssa.t_brif(4, 2, 3) },
     ssa.SBlock { id: 2, preds: [1], insts: body.concat(store), term: ssa.t_br(1) },
     ssa.SBlock { id: 3, preds: [1], insts: [], term: ssa.t_ret(2) }
@@ -168,7 +169,7 @@ function main(): i32 {
     return 3;
   }
   let copy = f.blocks[0].insts[2];
-  if (copy.kind_tag != ssa.CONST_INT || copy.imm != 8 || !same(f.blocks[0].insts[3].args, [0, 14])) {
+  if (copy.kind_tag != ssa.ConstIntIns || copy.imm != 8 || !same(f.blocks[0].insts[3].args, [0, 14])) {
     return 7;
   }
   let side = ssa.hoisted_invariants(graph(true)).f;
@@ -205,11 +206,11 @@ function main(): i32 {
   if (!same(results(fl.blocks[2].insts), [6, 7, 8, 9])) {
     return 13;
   }
-  let stored = ssa.hoisted_invariants(fields([inst(ssa.ST_AT, -1, [8, 2], 0, "")])).f;
+  let stored = ssa.hoisted_invariants(fields([inst(ssa.StAtIns, -1, [8, 2], 0, "")])).f;
   if (stored.blocks[0].insts.len() != 2 || stored.blocks[2].insts.len() != 6) {
     return 14;
   }
-  let raw = ssa.hoisted_invariants(fields([inst(ssa.ST_IDX, -1, [8, 2, 1], 0, "")])).f;
+  let raw = ssa.hoisted_invariants(fields([inst(ssa.StIdxIns, -1, [8, 2, 1], 0, "")])).f;
   if (raw.blocks[0].insts.len() != 2 || raw.blocks[1].insts.len() != 3) {
     return 15;
   }
@@ -217,7 +218,7 @@ function main(): i32 {
 }`
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "ssa.fern")
+	copySelfHostDriver(t, dir, "drivers/liftedinst.fern")
 	if err := os.WriteFile(filepath.Join(dir, "loop-invariant.fern"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

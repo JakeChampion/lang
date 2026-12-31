@@ -936,7 +936,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(bl) = block.callee else {
     return test.fail("the value block has no body");
   };
-  if bl.origin != ast.ORIGIN_BLOCK || bl.body.len() != 1 {
+  if bl.origin != ast.BlockLambda || bl.body.len() != 1 {
     return test.fail("the value block does not end in one value");
   }
   let ast.StmtReturn(tail) = bl.body[0] else {
@@ -948,13 +948,13 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(vl) = value.callee else {
     return test.fail("the value if-let has no body");
   };
-  if vl.origin != ast.ORIGIN_IF_EXPR || vl.body.len() != 3 {
+  if vl.origin != ast.IfLambda || vl.body.len() != 3 {
     return test.fail("the tail is not a value if-let with a value local");
   }
   let ast.StmtMatch(m) = vl.body[1] else {
     return test.fail("the value if-let holds no match");
   };
-  if m.origin != "let_else" || m.arms.len() != 2 {
+  if m.origin != ast.LetElseMatch || m.arms.len() != 2 {
     return test.fail("the match is not a let-else with two arms");
   }
   let rest = m.arms[0].body;
@@ -971,7 +971,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.StmtMatch(sm) = stmt[0] else {
     return test.fail("a let-else statement is not a match");
   };
-  if sm.origin != "let_else" || sm.arms[0].body.len() != 1 {
+  if sm.origin != ast.LetElseMatch || sm.arms[0].body.len() != 1 {
     return test.fail("a let-else statement does not keep its rest as statements");
   }
   test.pass()
@@ -993,7 +993,7 @@ function check_let_else_lambda_tail(): test.TestOutcome {
   let ast.StmtMatch(m) = lm.body[0] else {
     return test.fail("the lambda body holds no match");
   };
-  if m.origin != "let_else" || m.arms[0].body.len() != 1 {
+  if m.origin != ast.LetElseMatch || m.arms[0].body.len() != 1 {
     return test.fail("the match is not a let-else with one statement after it");
   }
   let ast.StmtReturn(r) = m.arms[0].body[0] else {

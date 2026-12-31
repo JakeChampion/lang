@@ -1,3 +1,4 @@
+import "../ir";
 import "../ast";
 import "../ssa";
 import "../ssasem";
@@ -12,12 +13,12 @@ function require(ok: bool, code: i32): () {
   }
 }
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
-  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false }
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32): ssa.SInst {
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false }
 }
 
 function binary(op: ast.Operator, result: i32, args: i32[]): ssa.SInst {
-  ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false }
+  ssa.SInst { op: op, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: result, args: args, imm: 0, str: "", counted: false }
 }
 
 // `for i in 0..n { a[i]; }`, then a branch after the loop. The `value` of
@@ -27,10 +28,10 @@ function looped(): ssasem.Func {
   let flag = typeinfo.t_bool();
   let array: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: size, view: false });
   let blocks: ssa.SBlock[] = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0), inst(ssa.PARAM, 1, [], 1), inst(ssa.CONST_INT, 2, [], 0)], term: ssa.t_br(1) },
-    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PHI, 3, [2, 6], 0), binary(ast.LtOp, 4, [3, 1])], term: ssa.t_brif(4, 2, 3) },
-    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssasem.array_get(), 5, [0, 3], 0), inst(ssa.CONST_INT, 7, [], 1), binary(ast.AddOp, 6, [3, 7])], term: ssa.t_br(1) },
-    ssa.SBlock { id: 3, preds: [1], insts: [inst(ssa.CONST_BOOL, 8, [], 1)], term: ssa.STerm { ...ssa.t_brif(8, 4, 5), value: 6 } },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ConstIntIns, 2, [], 0)], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 2], insts: [inst(ssa.PhiIns, 3, [2, 6], 0), binary(ast.LtOp, 4, [3, 1])], term: ssa.t_brif(4, 2, 3) },
+    ssa.SBlock { id: 2, preds: [1], insts: [inst(ssa.ArrayGetSem, 5, [0, 3], 0), inst(ssa.ConstIntIns, 7, [], 1), binary(ast.AddOp, 6, [3, 7])], term: ssa.t_br(1) },
+    ssa.SBlock { id: 3, preds: [1], insts: [inst(ssa.ConstBoolIns, 8, [], 1)], term: ssa.STerm { ...ssa.t_brif(8, 4, 5), value: 6 } },
     ssa.SBlock { id: 4, preds: [3], insts: [], term: ssa.t_ret(3) },
     ssa.SBlock { id: 5, preds: [3], insts: [], term: ssa.t_ret(1) },
   ];
@@ -48,7 +49,7 @@ function main(): i32 {
   for b in v.f.graph.blocks {
     for ins in b.insts {
       // Only the header phi of the loop with the checks reads v6.
-      require(!(ins.kind_tag == ssa.PHI && ins.result != 3 && ins.args.contains(6)), 2);
+      require(!(ins.kind_tag == ssa.PhiIns && ins.result != 3 && ins.args.contains(6)), 2);
     }
   }
   0

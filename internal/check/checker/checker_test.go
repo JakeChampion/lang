@@ -8180,6 +8180,8 @@ func TestStrViewBorrowAllowed(t *testing.T) {
 		`function t(o: string): i32 { return o.len(); } function f(v: str): i32 { return t(v); }`,
 		`function f(): i32 { let vs: str[] = ["ab"]; return vs[0].len(); }`,
 		`function f(v: str): str { return v; }`,
+		`function f(v: str): i32 { match v { "a" => { return 1; }, w => { return w.len(); } } }`,
+		`function f(v: str): i32 { return match v { "a" => 1, _ => 2 }; }`,
 	} {
 		if err := checkSource(t, src); err != nil {
 			t.Errorf("%q: expected OK, got %v", src, err)

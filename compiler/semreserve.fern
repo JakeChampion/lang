@@ -8,6 +8,10 @@ import "./typeinfo";
 import "./sourcepos";
 import "./semarrayreport";
 import "./util";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
 import "core/cmp";
 
 pub struct Reserved { f: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }
@@ -57,8 +61,8 @@ pub function candidate(f: ssasem.Func): bool {
   let append = false;
   for b in f.graph.blocks {
     for ins in b.insts {
-      header = header || b.preds.len() == 2 && ins.kind_tag == ssa.PHI && typeinfo.is_owned_array(f.values[ins.result]);
-      append = append || ins.kind_tag == ssasem.append();
+      header = header || b.preds.len() == 2 && ins.kind_tag == ssa.PhiIns && typeinfo.is_owned_array(f.values[ins.result]);
+      append = append || ins.kind_tag == ssa.AppendSem;
     }
   }
   header && append
@@ -135,16 +139,16 @@ function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): bool {
     return false;
   }
   if let Some(ins) = definition(f, d, value) {
-    if ins.kind_tag == ssa.COPY && ins.args.len() == 1 {
+    if ins.kind_tag == ssa.CopyIns && ins.args.len() == 1 {
       return empty(f, d, ins.args[0], depth + 1);
     }
-    return ins.kind_tag == ssasem.array_new() && ins.args.len() == 0 || ins.kind_tag == ssasem.bytes_new() && ins.imm == 0;
+    return ins.kind_tag == ssa.ArrayNewSem && ins.args.len() == 0 || ins.kind_tag == ssa.BytesNewSem && ins.imm == 0;
   }
   false
 }
 
 function array_phi(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.PHI && ins.args.len() == 2 && typeinfo.is_owned_array(f.values[ins.result]) && (empty(f, d, ins.args[0], 0) || empty(f, d, ins.args[1], 0))
+  ins.kind_tag == ssa.PhiIns && ins.args.len() == 2 && typeinfo.is_owned_array(f.values[ins.result]) && (empty(f, d, ins.args[0], 0) || empty(f, d, ins.args[1], 0))
 }
 
 function first(f: ssasem.Func, index: util.NameIndex, bad: bool[]): Option[Plan] {
@@ -217,7 +221,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
     return p;
   }
   if let Some(compare) = definition(f, d, test.term.cond) {
-    if compare.kind_tag != ssa.BINARY || compare.op != ast.LtOp || compare.args.len() != 2 || compare.args[0] != c.iv {
+    if compare.kind_tag != ssa.BinaryIns || compare.op != ast.LtOp || compare.args.len() != 2 || compare.args[0] != c.iv {
       return p;
     }
     let n = compare.args[1];
@@ -247,7 +251,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
 // A read of an element or of the length sees the same array with or without
 // the reserved capacity.
 function array_read(ins: ssa.SInst, array: i32, appended: i32): bool {
-  if ins.kind_tag != ssasem.array_get() && ins.kind_tag != ssasem.length() || ins.args.len() == 0 || ins.args[0] != array && ins.args[0] != appended {
+  if ins.kind_tag != ssa.ArrayGetSem && ins.kind_tag != ssa.LengthSem || ins.args.len() == 0 || ins.args[0] != array && ins.args[0] != appended {
     return false;
   }
   for k in 1..ins.args.len() {
@@ -277,7 +281,7 @@ function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, be
     return None;
   }
   if let Some(len) = definition(f, d, n) {
-    if len.kind_tag != ssasem.length() || len.args.len() != 1 {
+    if len.kind_tag != ssa.LengthSem || len.args.len() != 1 {
       return None;
     }
     let a = len.args[0];
@@ -299,7 +303,7 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
     for bi in 0..f.graph.blocks.len() {
       if util.index_of_i32(inside, bi) < 0 {
         for ins in f.graph.blocks[bi].insts {
-          if ins.kind_tag == ssa.PHI && util.index_of_i32(built, ins.result) < 0 && takes_any(ins, built) {
+          if ins.kind_tag == ssa.PhiIns && util.index_of_i32(built, ins.result) < 0 && takes_any(ins, built) {
             built = built.append(ins.result);
             grew = true;
           }
@@ -310,7 +314,7 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
   for bi in 0..f.graph.blocks.len() {
     if util.index_of_i32(inside, bi) < 0 {
       for ins in f.graph.blocks[bi].insts {
-        if ins.kind_tag == ssasem.append() && ins.args.len() > 0 && util.index_of_i32(built, ins.args[0]) >= 0 {
+        if ins.kind_tag == ssa.AppendSem && ins.args.len() > 0 && util.index_of_i32(built, ins.args[0]) >= 0 {
           return true;
         }
       }
@@ -330,13 +334,13 @@ function takes_any(ins: ssa.SInst, values: i32[]): bool {
 
 function exact_append(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, phi: ssa.SInst): bool {
   if let Some(ins) = definition(f, d, phi.args[c.latch]) {
-    return ins.kind_tag == ssasem.append() && ins.args.len() == 2 && ins.args[0] == phi.result && util.index_of_i32(c.bodies, d.block[ins.result]) >= 0;
+    return ins.kind_tag == ssa.AppendSem && ins.args.len() == 2 && ins.args[0] == phi.result && util.index_of_i32(c.bodies, d.block[ins.result]) >= 0;
   }
   false
 }
 
-function safe_kind(k: i32): bool {
-  k >= ssa.CONST_INT && k <= ssa.UNARY || k == ssa.SELECT || k == ssasem.array_get() || k == ssasem.array_lend() || k == ssasem.arr_slice() || k == ssasem.length() || k == ssasem.cast() || k == ssasem.record_get() || k == ssasem.tuple_get() || k == ssasem.zero() || k == ssasem.append() || k == ssasem.array_new() || k == ssasem.bytes_new()
+function safe_kind(k: ssa.InstKind): bool {
+  ssa.is_plain(k) || k == ssa.SelectIns || k == ssa.ArrayGetSem || k == ssa.ArrayLendSem || k == ssa.ArrSliceSem || k == ssa.LengthSem || k == ssa.CastSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.ZeroSem || k == ssa.AppendSem || k == ssa.ArrayNewSem || k == ssa.BytesNewSem
 }
 
 function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index: util.NameIndex, bad: bool[]): Reason {
@@ -346,7 +350,7 @@ function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index
       if ins.result != phi.result && ins.result != appended && !array_read(ins, phi.result, appended) && (util.index_of_i32(ins.args, phi.result) >= 0 || util.index_of_i32(ins.args, appended) >= 0) {
         return ArrayObserved;
       }
-      if ins.kind_tag == ssasem.call() {
+      if ins.kind_tag == ssa.CallSem {
         let at = index.find(ins.str);
         if at < 0 || at >= bad.len() || bad[at] {
           return EffectBoundary;
@@ -378,13 +382,13 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let bound = p.bound;
   if let Some(array) = p.length_of {
     bound = value;
-    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.length(), result: bound, args: [array], imm: 0, str: "", counted: false }) };
+    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.LengthSem, result: bound, args: [array], imm: 0, str: "", counted: false }) };
     values = values.append(f.values[p.bound]);
     value += 1;
   }
-  let cond = ssa.SInst { op: ast.GtOp, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: "", counted: false };
+  let cond = ssa.SInst { op: ast.GtOp, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: value, args: [bound, p.zero], imm: 0, str: "", counted: false };
   before = ssa.SBlock { ...before, insts: before.insts.append(cond), term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
-  let reserve = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
+  let reserve = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrayReserveSem, result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let fresh = ssa.SBlock { id: next, insts: [reserve], term: jump(next + 1), preds: [before.id] };
   let insts: ssa.SInst[] = [];
   let original = -1;
@@ -395,7 +399,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
     }
     insts = insts.append(ins);
   }
-  let joined = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
+  let joined = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
   let entry = ssa.SBlock { id: next + 1, insts: [joined], term: jump(h.id), preds: [before.id, next] };
   h = ssa.SBlock { ...h, insts: insts, preds: h.preds.with(p.counted.entry, entry.id) };
   let blocks: ssa.SBlock[] = [];

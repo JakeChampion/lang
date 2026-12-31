@@ -1,26 +1,28 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssacapacityisa" as isa;
 import "./ssadecrementcount" as flags;
 
-struct Half { kind: i32, identity: i32, high: bool }
+struct Half { kind: holding.Holding, identity: i32, high: bool }
 
 struct Word { low: Half, high: Half }
 
 struct State { regs: Word[], flags: flags.Flags, ok: bool }
 
-function half(kind: i32, identity: i32, high: bool): Half {
+function half(kind: holding.Holding, identity: i32, high: bool): Half {
   Half { kind: kind, identity: identity, high: high }
 }
 
-function token(kind: i32, identity: i32): Word {
+function token(kind: holding.Holding, identity: i32): Word {
   Word { low: half(kind, identity, false), high: half(kind, identity, true) }
 }
 
 function zero(): Half {
-  half(6, 0, false)
+  half(holding.NumberWord, 0, false)
 }
 
 function pointer(family: i32): Word {
-  let w = token(2, family);
+  let w = token(holding.ObjectWord, family);
   if family == 2 { w } else { Word { ...w, high: zero() } }
 }
 
@@ -39,7 +41,7 @@ function unknown(): flags.Flags {
 function initial(family: i32, register_entry: bool): State {
   let regs: Word[] = [];
   for i in 0..16 {
-    regs = regs.append(if i == 4 { token(3, 0) } else { token(1, i) });
+    regs = regs.append(if i == 4 { token(holding.StackWord, 0) } else { token(holding.EntryRegisterWord, i) });
   }
   if register_entry {
     regs = regs.with(0, pointer(family));
@@ -56,12 +58,12 @@ function write(s: State, reg: i32, w: Word): State {
 }
 
 function load(s: State, family: i32, register_entry: bool, op: isa.Op): State {
-  if op.index >= 0 || !same_word(s.regs[op.base], token(3, 0)) {
+  if op.index >= 0 || !same_word(s.regs[op.base], token(holding.StackWord, 0)) {
     return State { ...s, ok: false };
   }
-  let argument = if register_entry { token(5, 0) } else { pointer(family) };
+  let argument = if register_entry { token(holding.EntryMemoryWord, 0) } else { pointer(family) };
   if op.offset == 0 || op.offset == 8 {
-    let w = if op.offset == 0 { token(4, 0) } else { argument };
+    let w = if op.offset == 0 { token(holding.ReturnWord, 0) } else { argument };
     return write(s, op.destination, narrowed(w, op.width));
   }
   load_high(s, argument, op)
@@ -69,7 +71,7 @@ function load(s: State, family: i32, register_entry: bool, op: isa.Op): State {
 
 function load_high(s: State, argument: Word, op: isa.Op): State {
   if op.width == 32 && (op.offset == 4 || op.offset == 12) {
-    let w = if op.offset == 4 { token(4, 0) } else { argument };
+    let w = if op.offset == 4 { token(holding.ReturnWord, 0) } else { argument };
     return write(s, op.destination, Word { low: w.high, high: zero() });
   }
   State { ...s, ok: false }
@@ -81,7 +83,7 @@ function test(s: State, op: isa.Op): State {
   if op.immediate == 0 {
     eq = 1;
   }
-  if op.immediate == 1 && low.kind == 2 && !low.high {
+  if op.immediate == 1 && low.kind == holding.ObjectWord && !low.high {
     eq = if low.identity == 0 { 1 } else { 0 };
   }
   let sign = if op.immediate < 128 { 0 } else { -1 };
@@ -101,11 +103,11 @@ function compare(s: State, family: i32, op: isa.Op): State {
 
 function step(s: State, family: i32, register_entry: bool, op: isa.Op): State {
   match op.kind {
-    1 => s,
-    2 => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
-    3 => load(s, family, register_entry, op),
-    26 => test(s, op),
-    16 => compare(s, family, op),
+    instruction.LabelIns => s,
+    instruction.MoveIns => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
+    instruction.LoadIns => load(s, family, register_entry, op),
+    instruction.Test8Ins => test(s, op),
+    instruction.CompareImmediateIns => compare(s, family, op),
     _ => State { ...s, ok: false },
   }
 }
@@ -185,7 +187,7 @@ function overflow(f: flags.Flags, name: string): i32 {
 
 function finished(s: State, family: i32): bool {
   for i in 0..16 {
-    let expected = if i == 0 { pointer(family) } else { if i == 4 { token(3, 0) } else { token(1, i) } };
+    let expected = if i == 0 { pointer(family) } else { if i == 4 { token(holding.StackWord, 0) } else { token(holding.EntryRegisterWord, i) } };
     if !same_word(s.regs[i], expected) {
       return false;
     }
@@ -210,10 +212,10 @@ function path(p: isa.ArrayProgram, family: i32, register_entry: bool): bool {
     }
     visited = visited.with(pc, true);
     let op = p.ops[pc];
-    if op.kind == 18 {
+    if op.kind == instruction.RetIns {
       return finished(s, family);
     }
-    if op.kind == 17 {
+    if op.kind == instruction.BranchIns {
       let taken = branch(s.flags, op.condition);
       if taken < 0 {
         return false;

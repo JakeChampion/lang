@@ -59,7 +59,7 @@ function hoist_block(insts: ssa.SInst[], f: ssasem.Func, own left: i32[]): (ssa.
 // `left` with `by` more reads of the value that `ins` reads a part of.
 function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
   let k = ins.kind_tag;
-  if (k == ssasem.array_get() || k == ssasem.length() || k == ssasem.record_get()) && ins.args[0] >= 0 {
+  if (k == ssa.ArrayGetSem || k == ssa.LengthSem || k == ssa.RecordGetSem) && ins.args[0] >= 0 {
     return left.with(ins.args[0], left[ins.args[0]] + by);
   }
   left
@@ -68,17 +68,17 @@ function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
 // The values that `ins` can consume: the receiver of a write, or each
 // argument of a call.
 function consumed(ins: ssa.SInst): i32[] {
-  if (ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap()) && ins.args.len() > 0 {
+  if (ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem) && ins.args.len() > 0 {
     return [ins.args[0]];
   }
-  if ins.kind_tag == ssasem.call() {
+  if ins.kind_tag == ssa.CallSem {
     return ins.args;
   }
   []
 }
 
 function first_read(insts: ssa.SInst[], p: i32, v: i32, f: ssasem.Func): i32[] {
-  let call = insts[p].kind_tag == ssasem.call();
+  let call = insts[p].kind_tag == ssa.CallSem;
   let q = p + 1;
   while q < insts.len() && passable(insts[q]) {
     if reads(insts[q], v, call, f) {
@@ -99,14 +99,14 @@ function reads(ins: ssa.SInst, v: i32, call: bool, f: ssasem.Func): bool {
   }
   let k = ins.kind_tag;
   if call {
-    return k == ssasem.record_get() && !ssasem.counted(f, f.values[ins.result]);
+    return k == ssa.RecordGetSem && !ssasem.counted(f, f.values[ins.result]);
   }
-  k == ssasem.array_get() || k == ssasem.length()
+  k == ssa.ArrayGetSem || k == ssa.LengthSem
 }
 
 function passable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  ssasem.reorderable(ins) || k == ssasem.array_get() || k == ssasem.with() || k == ssasem.append()
+  ssasem.reorderable(ins) || k == ssa.ArrayGetSem || k == ssa.WithSem || k == ssa.AppendSem
 }
 
 function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
@@ -166,7 +166,7 @@ function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {
 // terminator is one place after the last instruction. A phi reads its
 // argument at the end of the predecessor, two places after the last
 // instruction.
-struct Use { value: i32, block: i32, at: i32, slot: i32, kind: i32 }
+struct Use { value: i32, block: i32, at: i32, slot: i32, kind: ssa.InstKind }
 
 // writer has, for each value, the result of the one write that takes it, -1
 // for no write, and -2 for more than one write.
@@ -208,7 +208,7 @@ pub function forward(f: ssasem.Func): Hoisted {
 }
 
 function element_write(f: ssasem.Func, ins: ssa.SInst): bool {
-  ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.result >= 0 && ins.args[0] >= 0 && typeinfo.is_array(f.values[ins.args[0]])
+  ins.kind_tag == ssa.WithSem && ins.args.len() == 3 && ins.result >= 0 && ins.args[0] >= 0 && typeinfo.is_array(f.values[ins.args[0]])
 }
 
 function writers(f: ssasem.Func): i32[] {
@@ -228,7 +228,7 @@ function array_read(ins: ssa.SInst): bool {
   if ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0 {
     return false;
   }
-  ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 || ins.kind_tag == ssasem.length() && ins.args.len() == 1
+  ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 || ins.kind_tag == ssa.LengthSem && ins.args.len() == 1
 }
 
 function read_after_write(g: ssa.SFunc, writer: i32[]): bool {
@@ -261,7 +261,7 @@ function chain_uses(g: ssa.SFunc, writer: i32[], pos: i32[]): Use[] {
     }
     let v = ssa.term_operand(b.term);
     if v >= 0 && wanted[v] {
-      out = out.append(Use { value: v, block: bi, at: b.insts.len(), slot: 0, kind: ssasem.term_use() });
+      out = out.append(Use { value: v, block: bi, at: b.insts.len(), slot: 0, kind: ssa.NoIns });
     }
   }
   out
@@ -272,8 +272,8 @@ function inst_uses(own out: Use[], b: ssa.SBlock, bi: i32, k: i32, wanted: bool[
   for slot in 0..ins.args.len() {
     let v = ins.args[slot];
     if v >= 0 && v < wanted.len() && wanted[v] {
-      if ins.kind_tag == ssa.PHI {
-        out = out.append(Use { value: v, block: if slot < b.preds.len() { pos[b.preds[slot]] } else { bi }, at: 1 << 30, slot: slot, kind: ssa.PHI });
+      if ins.kind_tag == ssa.PhiIns {
+        out = out.append(Use { value: v, block: if slot < b.preds.len() { pos[b.preds[slot]] } else { bi }, at: 1 << 30, slot: slot, kind: ssa.PhiIns });
       } else {
         out = out.append(Use { value: v, block: bi, at: k, slot: slot, kind: ins.kind_tag });
       }
@@ -348,7 +348,7 @@ function newest(c: Chains, ins: ssa.SInst, bi: i32, k: i32): i32 {
 }
 
 function reads_array(u: Use): bool {
-  u.slot == 0 && (u.kind == ssasem.array_get() || u.kind == ssasem.length())
+  u.slot == 0 && (u.kind == ssa.ArrayGetSem || u.kind == ssa.LengthSem)
 }
 
 // True when the use `u` comes after the place (`bi`, `k`) on each path.
@@ -380,17 +380,17 @@ function offset_of(c: Chains, v: i32): Option[(i32, i32)] {
 }
 
 function sum(ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.AddOp || ins.op == ast.SubOp)
+  ins.kind_tag == ssa.BinaryIns && ins.args.len() == 2 && (ins.op == ast.AddOp || ins.op == ast.SubOp)
 }
 
 function small_constant(ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.imm > -(1 << 20) && ins.imm < 1 << 20
+  ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.imm > -(1 << 20) && ins.imm < 1 << 20
 }
 
 // True when the write and the read have no element in common. A test of an
 // index and a read of the length read no element.
 function apart(c: Chains, write: ssa.SInst, read: ssa.SInst): bool {
-  if read.kind_tag == ssasem.length() || read.imm == ssasem.check_only() {
+  if read.kind_tag == ssa.LengthSem || read.imm == ssasem.check_only() {
     return true;
   }
   let Some((wb, wc)) = offset_of(c, write.args[1]) else {

@@ -313,7 +313,7 @@ function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], func
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.closure_new() && ins.str != "" {
+        if ins.kind_tag == ssa.ClosureNewSem && ins.str != "" {
           closed = closed.append(ins.str);
         }
       }
@@ -403,9 +403,9 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
     for b in funcs[i].graph.blocks {
       for ins in b.insts {
         let callee: i32 = -1;
-        if ins.kind_tag == ssasem.call_value() || ins.kind_tag == ssasem.call() && ssasem.is_dyn_call(ins.str) {
+        if ins.kind_tag == ssa.CallValueSem || ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
           bad = bad.with(i, true);
-        } else if ins.kind_tag == ssasem.call() {
+        } else if ins.kind_tag == ssa.CallSem {
           callee = rows.find(ins.str);
           if effects.has(ins.str) && util.index_of_str(funcs[i].shadows, ins.str) < 0
             || callee < 0 && !util.is_reserved_name(ins.str) {
@@ -425,7 +425,7 @@ function any_map_call(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.call() && ins.str.starts_with("__arrm_map__") {
+        if ins.kind_tag == ssa.CallSem && ins.str.starts_with("__arrm_map__") {
           return true;
         }
       }
@@ -1038,16 +1038,12 @@ pub function build_opts(debug_lines: bool, size: bool, whole: bool, array_report
   semsource.BuildOpts { debug_lines: debug_lines, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() }
 }
 
-pub function target_substitution(typed: ast.Module, target: string, opts: semsource.BuildOpts): ircore.Sub {
-  if is_wasm(target) {
+pub function target_substitution(typed: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): ircore.Sub {
+  if platforms.isa(target) == platforms.Wasm32Isa {
     return substitution_of(wasm_gated(typed), semsource.BuildOpts { ...opts, debug_lines: false, stack_phi_joins: true, shape_slot: true, pack_fields: false });
   }
   let lifted = ircore.lift_lambdas_typed(typed);
   ircore.Sub { ...substitution_of(gated_module(lifted), opts), lifted: lifted, has_lifted: true }
-}
-
-function is_wasm(target: string): bool {
-  target.starts_with("wasm")
 }
 
 function wasm_gated(typed: ast.Module): ast.Module {
@@ -1063,32 +1059,31 @@ function substitution_of(im: ast.Module, opts: semsource.BuildOpts): ircore.Sub 
 
 pub struct Driven { full: ast.Module, sub: ircore.Sub }
 
-pub function driven(mod: ast.Module, target: string): Driven {
+pub function driven(mod: ast.Module, target: platforms.Target): Driven {
   driven_annotated(checker.annotate_module(mod), target)
 }
 
-pub function driven_annotated(annotated: ast.Module, target: string): Driven {
+pub function driven_annotated(annotated: ast.Module, target: platforms.Target): Driven {
   driven_with(annotated, target, build_opts(false, false, false, semarrayreport.from_env()))
 }
 
 // The program that per-module units come from. A function that `main` does not
 // reach can use what the target does not have, so it is not in the program.
-pub function driven_units(merged: ast.Module, target: string): Driven {
-  let desc = platforms.for_target(target);
-  let folded = constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
+pub function driven_units(merged: ast.Module, target: platforms.Target): Driven {
+  let folded = constfold.prune_literal_branches(constfold.fold_target_name(merged, target));
   driven_annotated(treeshake.treeshake(checker.annotate_module(folded)), target)
 }
 
-pub function driven_shaken(annotated: ast.Module, target: string): Driven {
+pub function driven_shaken(annotated: ast.Module, target: platforms.Target): Driven {
   driven_with(annotated, target, build_opts(false, false, true, semarrayreport.from_env()))
 }
 
-function driven_with(annotated: ast.Module, target: string, opts: semsource.BuildOpts): Driven {
+function driven_with(annotated: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): Driven {
   let typed = checked_typed(annotated, target);
   Driven { full: viewerase.erase_view_module(typed), sub: ircore.Sub { ...target_substitution(typed, target, opts), checked: true } }
 }
 
-function checked_typed(annotated: ast.Module, target: string): ast.Module {
+function checked_typed(annotated: ast.Module, target: platforms.Target): ast.Module {
   let t = typed_for(annotated, target);
   if t.errs.len() > 0 {
     eprint(util.format_diags(t.errs));
@@ -1099,9 +1094,8 @@ function checked_typed(annotated: ast.Module, target: string): ast.Module {
 
 struct Typed { mod: ast.Module, errs: util.Diag[] }
 
-function typed_for(annotated: ast.Module, target: string): Typed {
-  let desc = platforms.for_target(target);
-  let folded = constfold.fold_target_name(annotated, desc.environment, desc.isa);
+function typed_for(annotated: ast.Module, target: platforms.Target): Typed {
+  let folded = constfold.fold_target_name(annotated, target);
   let typed = astpasses.module_with_builtins_typed(folded);
   Typed { mod: typed, errs: asmcore.entry_check_errors(checker.ensure_annotated(viewerase.erase_view_module(typed))) }
 }
@@ -1110,11 +1104,11 @@ pub struct Verdict { ok: bool, errors: util.Diag[], rows: VerdictRow[] }
 
 pub struct VerdictRow { name: string, state: string, why: string }
 
-pub function verdict(mod: ast.Module, target: string): Verdict {
+pub function verdict(mod: ast.Module, target: platforms.Target): Verdict {
   verdict_annotated(checker.annotate_module(mod), target)
 }
 
-pub function verdict_ok(mod: ast.Module, target: string): bool {
+pub function verdict_ok(mod: ast.Module, target: platforms.Target): bool {
   let t = typed_for(checker.annotate_module(mod), target);
   if t.errs.len() > 0 {
     return false;
@@ -1129,14 +1123,14 @@ pub function verdict_ok(mod: ast.Module, target: string): bool {
   true
 }
 
-function verdict_module(mod: ast.Module, target: string): ast.Module {
-  if is_wasm(target) {
+function verdict_module(mod: ast.Module, target: platforms.Target): ast.Module {
+  if platforms.isa(target) == platforms.Wasm32Isa {
     return wasm_gated(mod);
   }
   gated_module(ircore.lift_lambdas_typed(mod))
 }
 
-pub function verdict_annotated(annotated: ast.Module, target: string): Verdict {
+pub function verdict_annotated(annotated: ast.Module, target: platforms.Target): Verdict {
   let t = typed_for(annotated, target);
   if t.errs.len() > 0 {
     return Verdict { ok: false, errors: t.errs, rows: [] };

@@ -8,6 +8,7 @@ import (
 
 func TestSelfHostSSALayoutReadySuccessor(t *testing.T) {
 	const src = `import "./ast";
+import "./ir";
 import "./ssa";
 import "./ssalayout";
 import "./ssadeps";
@@ -22,7 +23,7 @@ function ret(): ssa.STerm {
 }
 function block(id: i32, preds: i32[], term: ssa.STerm): ssa.SBlock {
   let insts: ssa.SInst[] = [];
-  if (id == 0) { insts = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 6, result: 0, args: [], imm: 0, str: "", counted: false }]; }
+  if (id == 0) { insts = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: 0, args: [], imm: 0, str: "", counted: false }]; }
   return ssa.SBlock { id: id, preds: preds, insts: insts, term: term };
 }
 function graph(blocks: ssa.SBlock[]): ssa.SFunc {

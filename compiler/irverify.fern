@@ -148,36 +148,36 @@ pub function index_tag(ix: NameIndex, name: string): Option[string] {
   None
 }
 
-function elem_width_kind(kt: i32): bool {
-  kt == ir.K_ARR_MAKE || kt == ir.K_ARR_GET || kt == ir.K_ARR_SET || kt == ir.K_ARR_SLICE
-    || kt == ir.K_ARR_RESERVE || kt == ir.K_ALLOC_U8
+function elem_width_kind(kt: ir.OpKind): bool {
+  kt == ir.ArrMakeKind || kt == ir.ArrGetKind || kt == ir.ArrSetKind || kt == ir.ArrSliceKind
+    || kt == ir.ArrReserveKind || kt == ir.AllocU8Kind
 }
 
 // The element widths that the backends read. Each other width is read as a word.
 // An alloc_u8 also gives 0 for the default and 1 for a boolean, both words.
-pub function elem_width_ok(kt: i32, w: i32): bool {
+pub function elem_width_ok(kt: ir.OpKind, w: i32): bool {
   if w == 8 || w == 16 || w == 32 || w == 64 || w == ir.width_ptr() {
     return true;
   }
-  kt == ir.K_ALLOC_U8 && (w == 0 || w == 1)
+  kt == ir.AllocU8Kind && (w == 0 || w == 1)
 }
 
 // The widths of a conversion that the backends read. An int_extend and an
 // int_wrap of the pointer width are no-ops on a 64-bit target. An i32_to_f64
 // or an int_to_f32 reads 64 as an i64 source and 0 or 32 as an i32 source. An f64_to_i64 reads
 // the pointer width as the pointer type. Each other conversion has no width.
-function conv_width_refusal(kt: i32, w: i32): string {
+function conv_width_refusal(kt: ir.OpKind, w: i32): string {
   let p = ir.width_ptr();
-  if kt == ir.K_INT_EXTEND {
+  if kt == ir.IntExtendKind {
     return if w == 64 || w == p { "" } else { "64 or the pointer width" };
   }
-  if kt == ir.K_INT_WRAP || kt == ir.K_F64_TO_I64 {
+  if kt == ir.IntWrapKind || kt == ir.F64ToI64Kind {
     return if w == 0 || w == p { "" } else { "0 or the pointer width" };
   }
-  if kt == ir.K_I32_TO_F64 || kt == ir.K_INT_TO_F32 {
+  if kt == ir.I32ToF64Kind || kt == ir.IntToF32Kind {
     return if w == 0 || w == 32 || w == 64 || w == p { "" } else { "0, 32, 64 or the pointer width" };
   }
-  if kt == ir.K_F64_TO_I32 || kt == ir.K_INT_CAST || kt == ir.K_U32_WRAP {
+  if kt == ir.F64ToI32Kind || kt == ir.IntCastKind || kt == ir.U32WrapKind {
     return if w == 0 { "" } else { "0" };
   }
   ""
@@ -187,14 +187,16 @@ function conv_width_refusal(kt: i32, w: i32): string {
 // only as the 16-bit load. The native backends read an MMIO width other than
 // 8, 16 or 32 as 64 bits, and wasm reads it as 32 bits. Each load or store of
 // a fixed size has no width.
-function mem_width_refusal(kt: i32, w: i32): string {
-  if kt == ir.K_LOAD {
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function mem_width_refusal(kt: ir.OpKind, w: i32): string {
+  if kt == ir.LoadKind {
     return if w == 16 { "" } else { "16" };
   }
-  if kt == ir.K_MMIO_LOAD || kt == ir.K_MMIO_STORE {
+  if kt == ir.MmioLoadKind || kt == ir.MmioStoreKind {
     return if w == 8 || w == 16 || w == 32 || w == 64 { "" } else { "8, 16, 32 or 64" };
   }
-  if kt >= ir.K_LOAD_I32 && kt <= ir.K_STORE_PTR || kt == ir.K_STORE_I64 || kt >= ir.K_RAW_STORE8 && kt <= ir.K_RAW_LOAD_PTR {
+  if let ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind | ir.StoreI64Kind | ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind = kt {
     return if w == 0 { "" } else { "0" };
   }
   ""
@@ -207,35 +209,23 @@ function mem_width_refusal(kt: i32, w: i32): string {
 // group access of packed bytes read no width. The integer lane ops have 8, 16
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
-function lane_widths(kt: i32, packed: bool): i32[] {
-  if kt == ir.K_VPACK || kt == ir.K_VFROMINT || kt == ir.K_VTOINT {
-    return [32];
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function lane_widths(kt: ir.OpKind, packed: bool): i32[] {
+  match kt {
+    ir.VpackKind | ir.VfromintKind | ir.VtointKind => [32],
+    ir.VloadF32Kind => [64],
+    ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind | ir.ViaddKind | ir.VisubKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind => [8, 16, 32, 64],
+    ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.ViabsKind | ir.VimulKind => [8, 16, 32],
+    ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind => [8, 16],
+    ir.VinarrowsKind | ir.VinarrowuKind => [16, 32],
+    ir.ViswizzleKind => [8],
+    ir.VgetKind | ir.VsetKind => if packed { [8, 16, 32, 64] } else { [32, 64] },
+    _ => [32, 64],
   }
-  if kt == ir.K_VLOAD_F32 {
-    return [64];
-  }
-  if kt >= ir.K_VAND && kt <= ir.K_VSELECT || kt == ir.K_VLOAD || kt == ir.K_VSTORE || (kt == ir.K_VGET || kt == ir.K_VSET) && packed {
-    return [8, 16, 32, 64];
-  }
-  if kt >= ir.K_VIADDS && kt <= ir.K_VIAVG || kt == ir.K_VIABS || kt == ir.K_VIMUL {
-    return [8, 16, 32];
-  }
-  if ir.is_lane_int_kind(kt) {
-    return [8, 16, 32, 64];
-  }
-  if kt >= ir.K_VIWIDENLOS && kt <= ir.K_VIWIDENHIU {
-    return [8, 16];
-  }
-  if kt == ir.K_VINARROWS || kt == ir.K_VINARROWU {
-    return [16, 32];
-  }
-  if kt == ir.K_VISWIZZLE {
-    return [8];
-  }
-  [32, 64]
 }
 
-function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
+function lane_width_refusal(kt: ir.OpKind, w: i32, packed: bool): string {
   let ws = lane_widths(kt, packed);
   let text = "";
   for i in 0..ws.len() {
@@ -250,12 +240,12 @@ function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
 
 // A lane op that names a lane must name one of the 128 / width lanes. A
 // permute mode of 4 to 7 moves 32-bit lanes.
-function lane_index_refusal(kt: i32, w: i32, imm: i32): string {
-  if kt == ir.K_VPERMUTE {
+function lane_index_refusal(kt: ir.OpKind, w: i32, imm: i32): string {
+  if kt == ir.VpermuteKind {
     let top = if w == 32 { 8 } else { 4 };
     return if imm >= 0 && imm < top { "" } else { "permute mode " + util.i32_to_string(imm) + " is not 0 to " + util.i32_to_string(top - 1) };
   }
-  let names = kt == ir.K_VEXTRACT || kt == ir.K_VREPLACE || kt == ir.K_VEXTRACT_BITS || kt == ir.K_VIEXTRACTS || kt == ir.K_VIEXTRACTU || kt == ir.K_VIREPLACE;
+  let names = kt == ir.VextractKind || kt == ir.VreplaceKind || kt == ir.VextractBitsKind || kt == ir.ViextractsKind || kt == ir.ViextractuKind || kt == ir.VireplaceKind;
   if !names || w <= 0 || imm >= 0 && imm < 128 / w {
     return "";
   }
@@ -266,8 +256,10 @@ function lane_index_refusal(kt: i32, w: i32, imm: i32): string {
 // pointer width, or else as 32 bits. Only 0 and 32 name the 32-bit form.
 // The backends have a bit-count op only for 32 and 64 bits.
 // The result is the widths that the op can have, or "" when `w` is one of them.
-function width_refusal(kt: i32, w: i32): string {
-  if kt >= ir.K_INT_EXTEND && kt <= ir.K_F64_TO_I64 {
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function width_refusal(kt: ir.OpKind, w: i32): string {
+  if let ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind = kt {
     return conv_width_refusal(kt, w);
   }
   let mem = mem_width_refusal(kt, w);
@@ -277,7 +269,7 @@ function width_refusal(kt: i32, w: i32): string {
   if ir.is_bit_count_or_swap(kt) {
     return if w == 32 || w == 64 { "" } else { "32 or 64" };
   }
-  if kt >= ir.K_ADD && kt <= ir.K_GE_U || kt == ir.K_MULHI_U || kt == ir.K_MULHI_S {
+  if let ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.NotKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.MulhiUKind | ir.MulhiSKind = kt {
     return if w == 0 || w == 32 || w == 64 || w == ir.width_ptr() { "" } else { "0, 32, 64 or the pointer width" };
   }
   ""
@@ -287,15 +279,15 @@ function width_refusal(kt: i32, w: i32): string {
 // stores of the result words can come between the call and the call_word.
 function capture_start(ops: ir.Op[], at: i32): i32 {
   let j = at - 1;
-  while j >= 0 && (ops[j].kind_tag == ir.K_CALL_WORD || ops[j].kind_tag == ir.K_STORE_LOCAL || ops[j].kind_tag == ir.K_TEE_LOCAL || ops[j].kind_tag == ir.K_DROP) {
+  while j >= 0 && (ops[j].kind_tag == ir.CallWordKind || ops[j].kind_tag == ir.StoreLocalKind || ops[j].kind_tag == ir.TeeLocalKind || ops[j].kind_tag == ir.DropKind) {
     j -= 1;
   }
   j
 }
 
 function word_source(ops: ir.Op[], at: i32): bool {
-  let k = if at >= 0 { ops[at].kind_tag } else { -1 };
-  k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT
+  let k = if at >= 0 { ops[at].kind_tag } else { ir.NoKind };
+  k == ir.CallDirectKind || k == ir.CallIndirectKind || k == ir.CallClosureDirectKind
 }
 
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
@@ -308,21 +300,21 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
     });
   }
 
-  let k_load = ir.K_LOAD_LOCAL;
-  let k_store = ir.K_STORE_LOCAL;
-  let k_tee = ir.K_TEE_LOCAL;
-  let k_block = ir.K_BLOCK;
-  let k_loop = ir.K_LOOP;
-  let k_if = ir.K_IF;
-  let k_else = ir.K_ELSE;
-  let k_end = ir.K_END;
-  let k_br = ir.K_BR;
-  let k_brif = ir.K_BRIF;
-  let k_calld = ir.K_CALL_DIRECT;
-  let k_calli = ir.K_CALL_INDIRECT;
-  let k_callc = ir.K_CALL_CLOSURE_DIRECT;
+  let k_load = ir.LoadLocalKind;
+  let k_store = ir.StoreLocalKind;
+  let k_tee = ir.TeeLocalKind;
+  let k_block = ir.BlockKind;
+  let k_loop = ir.LoopKind;
+  let k_if = ir.IfKind;
+  let k_else = ir.ElseKind;
+  let k_end = ir.EndKind;
+  let k_br = ir.BrKind;
+  let k_brif = ir.BrifKind;
+  let k_calld = ir.CallDirectKind;
+  let k_calli = ir.CallIndirectKind;
+  let k_callc = ir.CallClosureDirectKind;
 
-  let st_kind: i32[] = [];
+  let st_kind: ir.OpKind[] = [];
   let st_at: i32[] = [];
   let st_else: i32[] = [];
   let depth = 0;
@@ -401,7 +393,7 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
       } else {
         depth -= 1;
       }
-    } else if kt == k_br || kt == k_brif || kt == ir.K_BR_TABLE {
+    } else if kt == k_br || kt == k_brif || kt == ir.BrTableKind {
       if op.i32_imm < 0 || ir.branch_reach(op) > depth {
         out = out.append(Problem {
           fn_name: fn_name, op: i, kind: ir.kind_name(kt),
@@ -428,7 +420,7 @@ pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i
           }
         }
       }
-    } else if kt == ir.K_CALL_WORD {
+    } else if kt == ir.CallWordKind {
       let before = capture_start(ops, i);
       if !word_source(ops, before) {
         out = out.append(Problem { fn_name: fn_name, op: i, kind: "call_word", msg: "the op before the stores of the result words is " + (if before >= 0 { ir.kind_name(ops[before].kind_tag) } else { "the start of the function" }) + ", not a call" });
