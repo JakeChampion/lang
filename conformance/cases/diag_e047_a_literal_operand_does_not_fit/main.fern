@@ -1,0 +1,7 @@
+import "core/cmp";
+
+function main(): i32 {
+  let t: (u8, i32) = (1, 2);
+  print((t == (300, 2)).to_string());
+  return 0;
+}

@@ -1,0 +1,9 @@
+import "core/cmp";
+
+@derive(cmp.Eq)
+enum One[T] { Is(T), Not }
+
+function main(): i32 {
+  print((Not == Not).to_string());
+  return 0;
+}

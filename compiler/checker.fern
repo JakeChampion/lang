@@ -22215,8 +22215,20 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
   return out;
 }
 
+// Reports that the operand e of the operator b, a literal of the composite
+// type t, takes the type `other` of the other operand.
+function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
+  return b.op != ast.NamedArgOp && !type_eq(t, other) && is_composite_type(t) && is_composite_type(other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s);
+}
+
 function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
   let out: util.Diag[] = [];
+  if literal_fits(b, b.left, lt, rt, s) {
+    return int_dest_range_diags(b.left, rt, s);
+  }
+  if literal_fits(b, b.right, rt, lt, s) {
+    return int_dest_range_diags(b.right, lt, s);
+  }
   if !is_integer(lt) || !is_integer(rt) {
     return out;
   }
@@ -22402,6 +22414,11 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let (rdiags, brt) = operand_diags_typed(b.right, s);
   let out = util.append_diags(ldiags, rdiags);
   out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
+  if literal_fits(b, b.left, blt, brt, s) {
+    blt = brt;
+  } else if literal_fits(b, b.right, brt, blt, s) {
+    brt = blt;
+  }
   out = util.append_diags(out, tvar_operator_diags(b, blt, brt, s));
   if typeinfo.is_lanes(blt) || typeinfo.is_lanes(brt) {
     return (util.append_diags(out, lanes_operator_diags(b, blt, brt)), binary_result_type(b, blt, brt, s));
@@ -22425,6 +22442,8 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       && !int_beside_float_literal(b, blt, brt);
     if pattern_part_test(b) {
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
+    } else if (holds_open_enum(blt, s) || holds_open_array(b.left)) && (holds_open_enum(brt, s) || holds_open_array(b.right)) {
+      out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": neither side of \"" + ast.binary_text(b.op) + "\" gives a complete type", b.line, b.col));
     } else if !is_unknown(blt) && !is_unknown(brt) && !eq_widths {
       out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + ast.binary_text(b.op) + "\" must have the same type", b.line, b.col));
     } else if !is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", compared_type(blt, brt, s)) {
@@ -50956,6 +50975,13 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       if is_float(rt) && !is_poly_float(rt) && lit_read_number_side(b.left, s) {
         left = settle_number_side(left, rt, s);
         lt = rt;
+      }
+      if literal_fits(b, b.left, lt, rt, s) {
+        left = settle_at(left, rt, s);
+        lt = rt;
+      } else if literal_fits(b, b.right, rt, lt, s) {
+        right = settle_at(right, lt, s);
+        rt = lt;
       }
       let common = binary_numeric_join(b, lt, rt, s);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
