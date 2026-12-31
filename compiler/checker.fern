@@ -2793,6 +2793,9 @@ pub struct SigTable {
   index: util.NameIndex,
   raw: RawFloorSig[],
   raw_allowed: bool,
+  // The positions of the methods of an impl after the first of one trait
+  // for one type. Each has a name that parser.claim_method_name qualified.
+  qualified: i32[],
 }
 
 function sig_buckets(): i32 {
@@ -2801,10 +2804,14 @@ function sig_buckets(): i32 {
 
 function sig_table(sigs: FuncSig[]): SigTable {
   let names: string[] = [];
-  for sig in sigs {
-    names = names.append(sig.name);
+  let qualified: i32[] = [];
+  for i in 0..sigs.len() {
+    names = names.append(sigs[i].name);
+    if sigs[i].receiver.len() > 0 && sigs[i].name.contains("$") {
+      qualified = qualified.append(i);
+    }
   }
-  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true }
+  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true, qualified: qualified }
 }
 
 pub struct StructTable {
@@ -7603,6 +7610,11 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
       if !qhandled {
         let ah = assoc_call_req(fa.obj, fa.field, s, fa.const_read);
         if ah.found {
+          if let ast.ExprIdent(aoid) = fa.obj {
+            if let Some(other) = s.other_impl_sig_for_call(aoid.name, fa.field, c) {
+              return sig_call_type(other, c, dest, s);
+            }
+          }
           if ah.ret.len() == 0 {
             if let ast.ExprIdent(aoid) = fa.obj {
               if let Some(asig) = s.lookup_assoc_sig(aoid.name, fa.field) {
@@ -21191,7 +21203,10 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   let out: util.Diag[] = [];
   let pts: typeinfo.Type[] = [];
   let owns = h.param_own;
-  if h.owner.len() > 0 {
+  if let Some(other) = s.other_impl_sig_for_call(self_name, mfa.field, c) {
+    pts = other.param_types;
+    owns = other.param_own;
+  } else if h.owner.len() > 0 {
     let spellings: string[] = [];
     for ps in h.params {
       let spelling = typesubst.subst_self(ps, self_name);
@@ -22972,10 +22987,42 @@ function from_converts(s: Scope, from_t: typeinfo.Type, to: typeinfo.Type): bool
   let Some(sig) = s.lookup_assoc_sig(owner, "from") else {
     return false;
   };
-  if sig.param_types.len() != 1 {
-    return false;
+  if from_takes(sig, from_t) {
+    return true;
   }
-  !spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t)
+  s.assoc_sig_of_other_impl(owner, "from", from_t).is_some()
+}
+
+function from_takes(sig: FuncSig, from_t: typeinfo.Type): bool {
+  sig.param_types.len() == 1 && (!spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t))
+}
+
+// The associated function `field` of `tyname` that takes one `arg`, from an
+// impl whose trait the type implements more than once with different type
+// arguments. Each such impl after the first has a qualified function name.
+pub function (s: Scope) assoc_sig_of_other_impl(tyname: string, field: string, arg: typeinfo.Type): Option[FuncSig] {
+  let owner = receiver_namespace(tyname);
+  for at in s.sigs.qualified {
+    let sig = s.sigs.sigs[at];
+    if last_name_segment(sig.name) == field && assoc_receiver_matches(sig, owner) && sig.param_types.len() == 1 && type_eq(sig.param_types[0], arg) {
+      return Some(sig);
+    }
+  }
+  None
+}
+
+// The signature that the associated call `c` of `tyname.field` reaches when
+// the type implements one trait more than once and the type of the one
+// argument selects an impl after the first.
+pub function (s: Scope) other_impl_sig_for_call(tyname: string, field: string, c: ast.ExprCall): Option[FuncSig] {
+  if s.sigs.qualified.len() == 0 || c.args.len() != 1 {
+    return None;
+  }
+  let arg = check_expr(c.args[0], s);
+  if !spellable(arg) {
+    return None;
+  }
+  s.assoc_sig_of_other_impl(tyname, field, arg)
 }
 
 // array_literal_diags are the diagnostics of the array literal a, where its
@@ -28221,7 +28268,7 @@ function impl_declared_before(mod: ast.Module, keys: util.NameIndex, ii: i32): b
 function impl_keys(impls: ast.ImplInfo[]): util.NameIndex {
   let keys: string[] = [];
   for im in impls {
-    keys = keys.append(im.trait_module + " " + im.trait_name + " " + parser.receiver_namespace(im.impl_type));
+    keys = keys.append(im.trait_module + " " + im.trait_name + typeref.trait_ref_args(im.trait_ref) + " " + parser.receiver_namespace(im.impl_type));
   }
   util.name_index(keys)
 }
@@ -28280,7 +28327,7 @@ function same_method_decl(pe: ast.FuncDecl, f2: ast.FuncDecl): bool {
   if pe.impl_trait.len() == 0 && f2.impl_trait.len() == 0 && pe.module != f2.module && !iteration_protocol(pe) && !iteration_protocol(f2) {
     return false;
   }
-  pe.impl_trait == f2.impl_trait && parser.receiver_namespace(pe.receiver_type) == parser.receiver_namespace(f2.receiver_type)
+  pe.impl_trait == f2.impl_trait && pe.impl_args == f2.impl_args && parser.receiver_namespace(pe.receiver_type) == parser.receiver_namespace(f2.receiver_type)
 }
 
 // Map's iteration protocol method stays one per program, like a built-in method.
@@ -28574,7 +28621,8 @@ function collect_decl_diags(mod: ast.Module): util.Diag[] {
       } else if f2.receiver_type.len() == 0 {
         out = out.append(dg_at("E006", "function \"" + f2.name + "\" redeclared", f2.line, f2.col));
       } else {
-        out = out.append(dg_at("E006", "method \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
+        let kind = if f2.receiver_name.len() == 0 { "associated function" } else { "method" };
+        out = out.append(dg_at("E006", kind + " \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
       }
     }
     if !receiver_type_ok(f2.receiver_type, types) {
@@ -47591,13 +47639,13 @@ function e021_receivers(mod: ast.Module): util.NameIndex {
 
 // The method m on the receiver namespace ty, preferring the one that an impl of trait tr declares.
 // The parser renames the method of a second trait to `tr.m`.
-function e021_recv_method_idx(mod: ast.Module, recv: util.NameIndex, ty: string, m: string, tr: string): i32 {
+function e021_recv_method_idx(mod: ast.Module, recv: util.NameIndex, ty: string, m: string, tr: string, targs: string): i32 {
   let any = -1;
   let i = recv.chain(ty);
   while i >= 0 {
     let f = mod.funcs[i];
     if recv.names[i] == ty && f.receiver_type.len() > 0 {
-      if tr.len() > 0 && f.impl_trait == tr && (f.name == m || f.name == tr + "." + m) {
+      if tr.len() > 0 && f.impl_trait == tr && f.impl_args == targs && last_name_segment(f.name) == m {
         return i;
       }
       if any < 0 && f.name == m {
@@ -47881,7 +47929,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
         let reqs = trait_req.methods;
         let sigs = trait_req.req_sigs;
         for ri in 0..reqs.len() {
-          let midx = e021_recv_method_idx(mod, recv, im_space, reqs[ri], im.trait_name);
+          let midx = e021_recv_method_idx(mod, recv, im_space, reqs[ri], im.trait_name, typeref.trait_ref_args(im.trait_ref));
           if !name_in(reqs[ri], im.method_names) && midx < 0 {
             if ri < sigs.len() && sigs[ri].is_const {
               out = out.append(dg_at("E021", im.impl_type + " does not implement " + im.trait_name + ": missing associated constant \"" + reqs[ri] + "\"", im.line, im.col));
@@ -47905,7 +47953,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
           }
         }
         for ds in trait_req.default_sigs {
-          let didx = e021_recv_method_idx(mod, recv, im_space, ds.name, im.trait_name);
+          let didx = e021_recv_method_idx(mod, recv, im_space, ds.name, im.trait_name, typeref.trait_ref_args(im.trait_ref));
           let written = name_in(ds.name, im.method_names) && didx >= 0;
           if written && e021_const_kind_diags(ds, mod.funcs[didx], im).len() > 0 {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
@@ -47957,7 +48005,7 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
     return false;
   }
   for req in reqs {
-    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "") < 0 {
+    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "", "") < 0 {
       return false;
     }
   }

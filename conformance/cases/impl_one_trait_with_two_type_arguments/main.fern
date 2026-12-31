@@ -1,0 +1,66 @@
+import "core/convert";
+
+enum ReadError {
+  Missing(string),
+}
+
+enum ParseError {
+  NotANumber(string),
+}
+
+enum LoadError {
+  Read(ReadError),
+  Parse(ParseError),
+}
+
+// A type can implement one trait more than once when the type arguments differ.
+impl convert.From[ReadError] for LoadError {
+  function from(e: ReadError): Self {
+    return Read(e);
+  }
+}
+
+impl convert.From[ParseError] for LoadError {
+  function from(e: ParseError): Self {
+    return Parse(e);
+  }
+}
+
+function read(name: string): Result[string, ReadError] {
+  if name == "none" {
+    return Err(Missing(name));
+  }
+  return Ok(name);
+}
+
+function parse(text: string): Result[i32, ParseError] {
+  if text == "seven" {
+    return Ok(7);
+  }
+  return Err(NotANumber(text));
+}
+
+// Each `?` converts its error through the impl that takes that error.
+function load(name: string): Result[i32, LoadError] {
+  let text = read(name)?;
+  let n = parse(text)?;
+  return Ok(n);
+}
+
+function show(r: Result[i32, LoadError]): string {
+  return match r {
+    Ok(n) => f"ok {n}",
+    Err(Read(Missing(name))) => f"read: no {name}",
+    Err(Parse(NotANumber(text))) => f"parse: {text} is not a number",
+  };
+}
+
+function main(): i32 {
+  print(show(load("seven")));
+  print(show(load("none")));
+  print(show(load("eight")));
+  // The type of the argument selects the impl of an explicit call.
+  print(show(Err(LoadError.from(Missing("direct")))));
+  print(show(Err(LoadError.from(NotANumber("direct")))));
+  return 0;
+}

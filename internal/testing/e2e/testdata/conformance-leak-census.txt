@@ -997,6 +997,7 @@ if_let_struct_rename                                 0
 if_let_tuple_elems                                   0
 if_let_tuple_literal_elem_else                       0
 if_let_variant_pattern_rename_rest                   0
+impl_one_trait_with_two_type_arguments               0
 imported_enum_qualifies_its_variants                 0
 imported_struct_associated_functions                 0
 inclusive_range                                      0

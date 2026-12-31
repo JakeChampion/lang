@@ -2587,13 +2587,15 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// about methods.
 	declaredFunctions := make(map[string]bool, len(prog.Funcs))
 	c.consumingTypes = map[string]bool{}
+	c.keyLaterImpls(prog.Impls)
 	for _, fn := range prog.Funcs {
 		if declaredName(fn) == "main" && fn.Receiver == nil && fn.AssocType == "" && fn.Body != nil {
 			c.checkMainSignature(fn)
 		}
 		if fn.AssocType != "" {
 			typeName := fn.AssocType
-			switch kind, other := c.methodDeclConflict(typeName, fn.Name, fn.ImplTrait); kind {
+			implKey := methodTraitKey(fn)
+			switch kind, other := c.methodDeclConflict(typeName, fn.Name, implKey); kind {
 			case declDup:
 				c.report(fn.BodyModule(), fn.P, "E006", fmt.Sprintf("associated function %q on %s redeclared", fn.Name, typeName))
 				continue
@@ -2605,9 +2607,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			simpleName := fn.Name
 			fn.MethodRecv = typeName
 			fn.MethodSimpleName = simpleName
-			fn.Name = c.mangleMethodName("__assoc_", typeName, simpleName, fn.ImplTrait)
+			fn.Name = c.mangleMethodName("__assoc_", typeName, simpleName, implKey)
 			fn.AssocType = ""
-			c.registerMethod(typeName, simpleName, fn.ImplTrait, fn.Name, fn.SourceModule, fn.P)
+			c.registerMethod(typeName, simpleName, implKey, fn.Name, fn.SourceModule, fn.P)
 		} else if fn.Receiver != nil {
 			var typeName string
 			switch rt := fn.Receiver.Type.(type) {
@@ -2644,8 +2646,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			if typeName == "Map" && methodName == "__iterator" {
 				methodName = "iter"
 			}
+			implKey := methodTraitKey(fn)
 			suffix := c.inherentModuleSuffix(typeName, methodName, fn.ImplTrait, fn.SourceModule)
-			if kind, other := c.methodDeclConflict(typeName, methodName, fn.ImplTrait); kind != declOK && suffix == "" {
+			if kind, other := c.methodDeclConflict(typeName, methodName, implKey); kind != declOK && suffix == "" {
 				if kind == declDup {
 					c.report(fn.BodyModule(), fn.P, "E006", fmt.Sprintf("method %q on %s redeclared", fn.Name, typeName))
 				} else {
@@ -2660,7 +2663,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				}
 			}
 			simpleName := methodName
-			mangled := c.mangleMethodName("__method_", typeName, fn.Name, fn.ImplTrait) + suffix
+			mangled := c.mangleMethodName("__method_", typeName, fn.Name, implKey) + suffix
 			fn.Name = mangled
 			for _, n := range c.receiverConstParams(fn.Receiver.Type) {
 				if !slices.Contains(fn.ConstParams, n) {
@@ -2671,7 +2674,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			fn.MethodSimpleName = simpleName
 			fn.Params = append([]ast.Param{*fn.Receiver}, fn.Params...)
 			fn.Receiver = nil
-			c.registerMethod(typeName, simpleName, fn.ImplTrait, mangled, fn.SourceModule, fn.P)
+			c.registerMethod(typeName, simpleName, implKey, mangled, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, mangled)
 		} else if fn.MethodRecv != "" {
 			// A method hoisted by an earlier check keeps its receiver as its
@@ -2679,7 +2682,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			if len(fn.Params) > 0 && fn.Params[0].Own {
 				c.consumingTypes[fn.MethodRecv] = true
 			}
-			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, fn.ImplTrait, fn.Name, fn.SourceModule, fn.P)
+			c.registerMethod(fn.MethodRecv, fn.MethodSimpleName, methodTraitKey(fn), fn.Name, fn.SourceModule, fn.P)
 			c.recordMethodViewers(fn, fn.Name)
 		}
 		// A method's receiver is its first parameter once hoisted, as a second
@@ -2792,9 +2795,16 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		if c.info.Impls[impl.Trait] == nil {
 			c.info.Impls[impl.Trait] = map[string]bool{}
 		}
-		if c.info.Impls[impl.Trait][typeName] {
+		implKey := c.implKey(impl)
+		if c.laterImpls == nil {
+			c.laterImpls = map[string]bool{}
+		}
+		if implKey == impl.Trait && c.info.Impls[impl.Trait][typeName] || c.laterImpls[implKey+" "+typeName] {
 			c.report(impl.SourceModule, impl.P, "E006", fmt.Sprintf("duplicate impl: %s is already implemented for %s", demangle(impl.Trait), demangle(typeName)))
 			continue
+		}
+		if implKey != impl.Trait {
+			c.laterImpls[implKey+" "+typeName] = true
 		}
 		traitMethods := map[string]bool{}
 		for _, m := range td.Methods {
@@ -2816,7 +2826,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				prefix = "__assoc_"
 			}
 			mangled := prefix + typeName + "_" + m.Name
-			if got, _, found := c.resolveMethod(typeName, m.Name, []string{impl.Trait}); found && strings.HasPrefix(got, prefix) {
+			if got, _, found := c.resolveMethod(typeName, m.Name, []string{implKey}); found && strings.HasPrefix(got, prefix) {
 				mangled = got
 			}
 			sig, ok := c.info.FuncSigs[mangled]
@@ -2962,7 +2972,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				}
 			}
 		}
-		if conforms {
+		// The tables below hold one impl of a trait for a type: the first.
+		if conforms && implKey == impl.Trait {
 			c.info.Impls[impl.Trait][typeName] = true
 			if c.info.ImplDecls[impl.Trait] == nil {
 				c.info.ImplDecls[impl.Trait] = map[string]*ast.ImplDecl{}
@@ -3244,6 +3255,58 @@ func paramSig(params []ast.Param, result ast.Type, resultOwn bool) *ast.FuncType
 		owns[i] = p.Own
 	}
 	return &ast.FuncType{Params: types, ParamOwn: ast.OwnFlags(owns, len(types)), Result: result, ResultOwn: resultOwn}
+}
+
+// keyLaterImpls gives a key to each impl after the first of one trait for one
+// type, when its type arguments are not those of the first impl. The key has
+// the arguments in it, and the methods of the impl take it as their trait.
+func (c *checker) keyLaterImpls(impls []*ast.ImplDecl) {
+	first := map[string]string{}
+	c.implKeys = map[*ast.ImplDecl]string{}
+	for _, impl := range impls {
+		typeName, ok := methodTypeName(impl.Type)
+		if !ok || len(impl.TraitArgs) == 0 {
+			continue
+		}
+		spelled := make([]string, len(impl.TraitArgs))
+		for i, a := range impl.TraitArgs {
+			spelled[i] = a.String()
+		}
+		args := strings.Join(spelled, ",")
+		slot := impl.Trait + " " + typeName
+		if prev, seen := first[slot]; !seen {
+			first[slot] = args
+			continue
+		} else if prev == args {
+			continue
+		}
+		key := impl.Trait + "$" + strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+				return r
+			}
+			return '_'
+		}, args)
+		c.implKeys[impl] = key
+		for _, m := range impl.Methods {
+			m.ImplKey = key
+		}
+	}
+}
+
+// implKey is the trait identity of impl: its key from keyLaterImpls, or the
+// name of its trait.
+func (c *checker) implKey(impl *ast.ImplDecl) string {
+	if key, later := c.implKeys[impl]; later {
+		return key
+	}
+	return impl.Trait
+}
+
+func methodTraitKey(fn *ast.FuncDecl) string {
+	if fn.ImplKey != "" {
+		return fn.ImplKey
+	}
+	return fn.ImplTrait
 }
 
 func (c *checker) mangleMethodName(prefix, typeName, name, trait string) string {
@@ -3585,6 +3648,11 @@ func (in *Info) ResolveMethodFrom(fromModule, typeName, name string, prefer []st
 	}
 	best := make([]string, 0, len(owners))
 	for _, o := range owners {
+		// A later impl of one trait does not compete with the first impl:
+		// the argument of the call selects between them.
+		if base, _, later := strings.Cut(o, "$"); later && slices.Contains(owners, base) {
+			continue
+		}
 		if in.traitInScope(fromModule, o) {
 			best = append(best, o)
 		}
@@ -3601,6 +3669,25 @@ func (in *Info) ResolveMethodFrom(fromModule, typeName, name string, prefer []st
 		return m, best[0], best, true
 	}
 	return m, best[0], nil, true
+}
+
+// implForArgument gives the impl of the associated function typeName.name
+// that takes one argument of type arg, when the type implements a trait more
+// than once with different type arguments.
+func (in *Info) implForArgument(typeName, name string, arg ast.Type) (owner string, ok bool) {
+	key := typeName + "." + name
+	owners := in.MethodOwners[key]
+	later := slices.ContainsFunc(owners, func(o string) bool { return strings.Contains(o, "$") })
+	if !later || arg == nil {
+		return "", false
+	}
+	for _, o := range owners {
+		sig, found := in.FuncSigs[in.TraitMethods[o+"."+key]]
+		if found && len(sig.Params) == 1 && ast.Equal(sig.Params[0], arg) {
+			return o, true
+		}
+	}
+	return "", false
 }
 
 func (in *Info) methodCands(typeName, name string, traits []string) []methodCand {
@@ -6210,12 +6297,16 @@ type checker struct {
 	errors        []error
 	intrinsicSigs map[*ast.FuncType]IntrinsicKind
 	seenDiags     map[diagKey]bool
-	seededParams  map[string]bool
-	wideLits      []wideLit
-	wideSeen      map[*ast.NumberLit]bool
-	negatedLits   map[*ast.NumberLit]bool
-	litLocals     []*litLocal
-	litLocalOf    map[*ast.Var]*litLocal
+	// implKeys has the key of each impl that keyLaterImpls gave one, and
+	// laterImpls has each such key that the impl loop has seen for a type.
+	implKeys     map[*ast.ImplDecl]string
+	laterImpls   map[string]bool
+	seededParams map[string]bool
+	wideLits     []wideLit
+	wideSeen     map[*ast.NumberLit]bool
+	negatedLits  map[*ast.NumberLit]bool
+	litLocals    []*litLocal
+	litLocalOf   map[*ast.Var]*litLocal
 	// litRecvCalls maps a method call on an open literal receiver to the
 	// numeric arguments that wait for the method of the settled width.
 	litRecvCalls map[*ast.Call][]int
@@ -7786,6 +7877,9 @@ func (c *checker) tryConvertErrViaFrom(n *ast.TryOp, srcEnum, retEnum ast.EnumTy
 		return nil, false
 	}
 	sig, ok := c.info.FuncSigs["__assoc_"+tn+"_from"]
+	if impl, found := c.info.implForArgument(tn, "from", srcErr); found {
+		sig, ok = c.info.FuncSigs[c.info.TraitMethods[impl+"."+tn+".from"]]
+	}
 	if !ok || len(sig.Params) != 1 || !ast.Equal(sig.Params[0], srcErr) || !ast.Equal(sig.Result, fnErr) {
 		return nil, false
 	}
@@ -15560,6 +15654,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 						if owner == "()" {
 							owner = ast.TupleNamespace(0)
+						}
+						if prefer == nil && len(n.Args) == 1 && len(c.info.MethodOwners[owner+"."+fa.Field]) > 1 {
+							if impl, found := c.info.implForArgument(owner, fa.Field, c.checkExpr(n.Args[0], s)); found {
+								prefer = []string{impl}
+							}
 						}
 						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {
 							if len(tied) > 0 {
