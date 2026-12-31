@@ -18,13 +18,13 @@ The executable example below is such an app.
 
 Each element has a width and a height. `Hug` takes the size of what the element holds, and `Grow` takes a share of the room that is left. `Exact` is a size in dp. An element that hugs its height gives no room to an element in it that grows down: that element gets the height of what it holds. Thus a row is as high as its tallest element, and an element that grows across the row gets the height of the row. `square` makes an element the largest square that fits in its room, so a picture that grows keeps its shape on a short screen.
 
-The methods of `El` set them, and they set the padding, the gap, the background, the corners and the border. Sizes are in dp, and text sizes are in sp: a text grows with the font size that the person set for the system. `align` sets where a column or a row puts its elements across it, and `justify` sets where it puts them along it.
+The methods of `El` set them, and they set the padding, the gap, the background, the corners and the border. Sizes are in dp, and text sizes are in sp: a text grows with the font size that the person set for the system. `aligned` sets where a column or a row puts its elements across it, and `justified` sets where it puts them along it. `stretched` gives each element the whole size across, and `spread` puts the free room between the elements.
 
 `weighted` sets the weight of a text, and `italic` shows it in italics. A wrapped row of texts shows words of different forms on the same lines.
 
-A text shows each line in the order of the Unicode Bidirectional Algorithm, from `std/bidi`. The first strong letter of a paragraph sets its direction. Hebrew and Arabic paragraphs are right to left. Each line of such a paragraph is at the right of its box when the text has the alignment START. The text of a field does the same, and its caret follows the direction of the character next to it.
+A text shows each line in the order of the Unicode Bidirectional Algorithm, from `std/bidi`. The first strong letter of a paragraph sets its direction. Hebrew and Arabic paragraphs are right to left. Each line of such a paragraph is at the right of its box when the text has the alignment `Start`. The text of a field does the same, and its caret follows the direction of the character next to it.
 
-When the language of the person is written right to left, `Screen.rtl` is true and the layout mirrors, as Android mirrors a layout. A row puts its first element at the right, and START and END change sides. A list that scrolls across starts at the right, and a slider grows to the left.
+When the language of the person is written right to left, `Screen.rtl` is true and the layout mirrors, as Android mirrors a layout. A row puts its first element at the right, and `Start` and `End` change sides. A list that scrolls across starts at the right, and a slider grows to the left.
 
 The shell lays out as for a layout that is left to right. Then `on_screen` mirrors each node, and the shell mirrors the x of each touch. What a node draws in its box does not mirror, so a text keeps the order of its letters. `mirrored` gives a canvas another paint for such a layout, as the back arrow of `app_bar` has.
 
@@ -38,7 +38,7 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `on_move` lets a person move the rows of a `list`: a long press lifts a row, and the row goes with the finger. `on_swipe` lets a person drag a row across the list to take it out.
 
-A color is a pixel word of `std/android/draw`, or a role: `PRIMARY`, `ON_PRIMARY`, `INK`, `MUTED`, `SURFACE`, `OUTLINE`, `BACKGROUND`, `TRACK`, `ERROR` and `ACTION`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
+A `Color` is a role, or `Pixel` with a pixel word of `std/android/draw`. The roles are `Primary`, `OnPrimary`, `Ink`, `Muted`, `Surface`, `Outline`, `Background`, `Track`, `Error` and `Action`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
 
 A canvas gives its paint a color of `std/android/draw`. `tinted` makes a canvas whose paint gets the color of a role, so an icon of `std/android/icons` follows the theme.
 
@@ -141,6 +141,7 @@ function main(): i32 {
 <<module introduction>>=
 // This module makes the screens of a NativeActivity app from a tree of
 // elements.
+import "core/cmp";
 import "core/map";
 import "std/android";
 import "std/android/draw";
@@ -159,7 +160,7 @@ import "std/worker";
 
 ### `theme`
 
-The colors are the baseline colors of Material 3. A role is a pixel word with no alpha, which no shape can show, so a role and a color go in the same field.
+The colors are the baseline colors of Material 3. A `Color` names a role of the theme, or holds a pixel word.
 
 ```fern
 <<theme>>=
@@ -193,59 +194,28 @@ pub function theme(dark: bool): Theme {
   Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) }
 }
 
-pub const PRIMARY: i32 = 1;
+// The color of a part of an element. `Clear` shows nothing. `Pixel` is a pixel
+// word of `std/android/draw`, and each other color is a role, which takes its
+// color from the theme.
+@derive(cmp.Eq)
+pub enum Color { Clear, Primary, OnPrimary, Ink, Muted, Surface, Outline, Background, Track, Error, Action, Pixel(i32) }
 
-pub const ON_PRIMARY: i32 = 2;
-
-pub const INK: i32 = 3;
-
-pub const MUTED: i32 = 4;
-
-pub const SURFACE: i32 = 5;
-
-pub const OUTLINE: i32 = 6;
-
-pub const BACKGROUND: i32 = 7;
-
-pub const TRACK: i32 = 8;
-
-pub const ERROR: i32 = 9;
-
-pub const ACTION: i32 = 10;
-
-// The color of `c` in the theme `t`, when `c` is a role.
-pub function (t: Theme) color(c: i32): i32 {
-  if c == PRIMARY {
-    return t.primary;
+// The pixel word of `c` in the theme `t`.
+pub function (t: Theme) color(c: Color): i32 {
+  match c {
+    Clear => 0,
+    Primary => t.primary,
+    OnPrimary => t.on_primary,
+    Ink => t.ink,
+    Muted => t.muted,
+    Surface => t.surface,
+    Outline => t.outline,
+    Background => t.background,
+    Track => t.track,
+    Error => t.error,
+    Action => t.action,
+    Pixel(p) => p,
   }
-  if c == ON_PRIMARY {
-    return t.on_primary;
-  }
-  if c == INK {
-    return t.ink;
-  }
-  if c == MUTED {
-    return t.muted;
-  }
-  if c == SURFACE {
-    return t.surface;
-  }
-  if c == OUTLINE {
-    return t.outline;
-  }
-  if c == BACKGROUND {
-    return t.background;
-  }
-  if c == TRACK {
-    return t.track;
-  }
-  if c == ERROR {
-    return t.error;
-  }
-  if c == ACTION {
-    return t.action;
-  }
-  c
 }
 
 // The window of the app: its size in pixels, the pixels of one dp, the
@@ -272,35 +242,12 @@ pub function (s: Screen) height(): f64 {
 // of the room that is left. Exact is in dp.
 pub enum Size { Hug, Grow(f64), Exact(f64) }
 
-pub const COLUMN: i32 = 0;
+@derive(cmp.Eq)
+enum Kind { Column, Row, Stack, Text, Picture, Canvas, List, Field, Space }
 
-pub const ROW: i32 = 1;
-
-pub const STACK: i32 = 2;
-
-pub const TEXT: i32 = 3;
-
-pub const PICTURE: i32 = 4;
-
-pub const CANVAS: i32 = 5;
-
-pub const LIST: i32 = 6;
-
-pub const FIELD: i32 = 7;
-
-pub const SPACE: i32 = 8;
-
-pub const START: i32 = 0;
-
-pub const CENTER: i32 = 1;
-
-pub const END: i32 = 2;
-
-// Across a column or a row: each element takes the whole size.
-pub const STRETCH: i32 = 3;
-
-// Along a column or a row: the room that is left goes between the elements.
-pub const BETWEEN: i32 = 4;
+// Where an element goes in the room that is left.
+@derive(cmp.Eq)
+pub enum Align { Start, Center, End }
 
 // Padding in dp.
 pub struct Edges { left: f64, top: f64, right: f64, bottom: f64 }
@@ -313,17 +260,21 @@ pub struct Edges { left: f64, top: f64, right: f64, bottom: f64 }
 pub struct Finger { id: i32, x: f64, y: f64 }
 
 pub struct El[M] {
-  kind: i32,
+  kind: Kind,
   kids: El[M][],
   w: Size,
   h: Size,
   pad: Edges,
   gap: f64,
-  align: i32,
-  justify: i32,
-  bg: i32,
+  align: Align,
+  // The elements take the whole size across a column or a row.
+  stretch: bool,
+  justify: Align,
+  // The room that is left along a column or a row goes between the elements.
+  spread: bool,
+  bg: Color,
   radius: f64,
-  edge: i32,
+  edge: Color,
   edge_width: f64,
   // The messages of a tap and of a long press.
   tap: Option[M],
@@ -336,7 +287,7 @@ pub struct El[M] {
   content: string,
   size: f64,
   weight: i32,
-  ink: i32,
+  ink: Color,
   lines: i32,
   // A picture or a canvas: the key of its pixels.
   key: string,
@@ -385,56 +336,56 @@ pub struct El[M] {
   slant: bool,
 }
 
-function element[M](kind: i32, kids: El[M][]): El[M] {
-  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
+function element[M](kind: Kind, kids: El[M][]): El[M] {
+  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
 }
 
 // The elements one below the other.
 pub function column[M](kids: El[M][]): El[M] {
-  element(COLUMN, kids)
+  element(Column, kids)
 }
 
 // The elements side by side.
 pub function row[M](kids: El[M][]): El[M] {
-  element(ROW, kids)
+  element(Row, kids)
 }
 
 // The elements one over the other: the last one is on top.
 pub function stack[M](kids: El[M][]): El[M] {
-  element(STACK, kids)
+  element(Stack, kids)
 }
 
 // An empty rectangle.
 pub function box[M](): El[M] {
-  element(STACK, [])
+  element(Stack, [])
 }
 
 // An element that takes the room that is left in a column or a row.
 pub function space[M](): El[M] {
-  El { ...element(SPACE, []), w: Grow(1.0), h: Grow(1.0) }
+  El { ...element(Space, []), w: Grow(1.0), h: Grow(1.0) }
 }
 
 // The text `s`, at 14 sp in the ink of the theme.
 pub function text[M](s: string): El[M] {
-  El { ...element(TEXT, []), content: s }
+  El { ...element(Text, []), content: s }
 }
 
 // The image `img`, scaled to cover the box of the element. `key` names the
 // pixels of the image.
 pub function picture[M](key: string, img: draw.Image): El[M] {
-  El { ...element(PICTURE, []), key: key, image: Some(img) }
+  El { ...element(Picture, []), key: key, image: Some(img) }
 }
 
 // What `paint` draws in the box that it gets as x, y, width and height.
 // `key` names what it draws: a new key draws it again.
 pub function canvas[M](key: string, paint: (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
-  El { ...element(CANVAS, []), key: key, paint: Some(paint) }
+  El { ...element(Canvas, []), key: key, paint: Some(paint) }
 }
 
 // What `paint` draws in the color of the role `color`: a canvas that follows
 // the theme. The canvas draws again when the color changes.
-pub function tinted[M](key: string, color: i32, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
-  El { ...element(CANVAS, []), key: key, ink: color, tint: Some(paint) }
+pub function tinted[M](key: string, color: Color, paint: (i32) => (draw.Frame, i32, i32, i32, i32) => ()): El[M] {
+  El { ...element(Canvas, []), key: key, ink: color, tint: Some(paint) }
 }
 
 // The canvas `e` with `paint` in place of its own in a layout that is right
@@ -447,7 +398,7 @@ pub function (e: El[M]) mirrored(paint: (i32) => (draw.Frame, i32, i32, i32, i32
 // `build` makes the row of an index, and the list makes only the rows that
 // show.
 pub function list[M](name: string, count: i32, row: f64, build: (i32) => El[M]): El[M] {
-  El { ...element(LIST, []), list: name, count: count, row: row, build: Some(build), w: Grow(1.0), h: Grow(1.0) }
+  El { ...element(List, []), list: name, count: count, row: row, build: Some(build), w: Grow(1.0), h: Grow(1.0) }
 }
 
 // The list with content before and after a header that stays at the top.
@@ -474,7 +425,7 @@ pub const FIELD_ACTION: string = "std/android/ui.field:";
 // `value` is empty. A tap gives it the focus and shows the keyboard.
 // `on_edit` and `on_submit` give it its messages.
 pub function field[M](name: string, value: string, hint: string): El[M] {
-  El { ...element(FIELD, []), field: name, content: value, hint: hint, size: 16.0, w: Grow(1.0), h: Exact(56.0), pad: Edges { left: 16.0, top: 0.0, right: 16.0, bottom: 0.0 }, bg: SURFACE, radius: 4.0 }
+  El { ...element(Field, []), field: name, content: value, hint: hint, size: 16.0, w: Grow(1.0), h: Exact(56.0), pad: Edges { left: 16.0, top: 0.0, right: 16.0, bottom: 0.0 }, bg: Surface, radius: 4.0 }
 }
 
 // A text field of `rows` lines. Its text wraps, and the enter key of the
@@ -485,7 +436,7 @@ pub function area[M](name: string, value: string, hint: string, rows: i32): El[M
 
 // The field `name` in the tree `e`.
 function field_el[M](e: El[M], name: string): Option[El[M]] {
-  if e.kind == FIELD && e.field == name {
+  if e.kind == Field && e.field == name {
     return Some(e);
   }
   for k in e.kids {
@@ -498,7 +449,7 @@ function field_el[M](e: El[M], name: string): Option[El[M]] {
 
 // The first field in the tree `e` whose request for the focus is not `last`.
 function asking_el[M](e: El[M], last: i32): Option[El[M]] {
-  if e.kind == FIELD && e.ask > 0 && e.ask != last {
+  if e.kind == Field && e.ask > 0 && e.ask != last {
     return Some(e);
   }
   for k in e.kids {
@@ -594,25 +545,35 @@ pub function (e: El[M]) spaced(dp: f64): El[M] {
   El { ...e, gap: dp }
 }
 
-// Where a column or a row puts its elements across it: START, CENTER, END
-// or STRETCH. A stack puts its elements there from left to right.
-pub function (e: El[M]) aligned(a: i32): El[M] {
-  El { ...e, align: a }
+// Where a column or a row puts its elements across it. A stack puts its
+// elements there from left to right.
+pub function (e: El[M]) aligned(a: Align): El[M] {
+  El { ...e, align: a, stretch: false }
 }
 
-// Where a column or a row puts its elements along it: START, CENTER, END
-// or BETWEEN. A stack puts its elements there from top to bottom.
-pub function (e: El[M]) justified(j: i32): El[M] {
-  El { ...e, justify: j }
+// Each element takes the whole size across the column or the row.
+pub function (e: El[M]) stretched(): El[M] {
+  El { ...e, align: Start, stretch: true }
+}
+
+// Where a column or a row puts its elements along it. A stack puts its
+// elements there from top to bottom.
+pub function (e: El[M]) justified(j: Align): El[M] {
+  El { ...e, justify: j, spread: false }
+}
+
+// The room that is left along the column or the row goes between its elements.
+pub function (e: El[M]) spread(): El[M] {
+  El { ...e, justify: Start, spread: true }
 }
 
 // The elements go in the middle, along and across.
 pub function (e: El[M]) centered(): El[M] {
-  El { ...e, align: CENTER, justify: CENTER }
+  El { ...e, align: Center, stretch: false, justify: Center, spread: false }
 }
 
 // The color behind the element.
-pub function (e: El[M]) background(color: i32): El[M] {
+pub function (e: El[M]) background(color: Color): El[M] {
   El { ...e, bg: color }
 }
 
@@ -622,7 +583,7 @@ pub function (e: El[M]) rounded(dp: f64): El[M] {
 }
 
 // A line of `dp` in `color` along the edge.
-pub function (e: El[M]) border(color: i32, dp: f64): El[M] {
+pub function (e: El[M]) border(color: Color, dp: f64): El[M] {
   El { ...e, edge: color, edge_width: dp }
 }
 
@@ -703,7 +664,7 @@ pub function (e: El[M]) weighted(weight: i32): El[M] {
   El { ...e, weight: weight }
 }
 
-pub function (e: El[M]) colored(color: i32): El[M] {
+pub function (e: El[M]) colored(color: Color): El[M] {
   El { ...e, ink: color }
 }
 
@@ -740,45 +701,45 @@ A switch is 52 dp by 32 dp, as in Material 3. A button, a checkbox and a radio b
 
 ```fern
 <<widgets>>=
-function button_row[M](label: string, color: i32): El[M] {
+function button_row[M](label: string, color: Color): El[M] {
   row([text(label).weighted(500).colored(color).clamped(1)]).centered().padding_xy(24.0, 0.0).height(48.0).rounded(24.0)
 }
 
 // A button in the primary color. A tap gives the message `m`.
 pub function button[M](label: string, m: M): El[M] {
-  button_row(label, ON_PRIMARY).background(PRIMARY).on_tap(m)
+  button_row(label, OnPrimary).background(Primary).on_tap(m)
 }
 
 // A button with a border and no fill.
 pub function outlined_button[M](label: string, m: M): El[M] {
-  button_row(label, ACTION).border(OUTLINE, 1.0).on_tap(m)
+  button_row(label, Action).border(Outline, 1.0).on_tap(m)
 }
 
 // A button with its text only.
 pub function text_button[M](label: string, m: M): El[M] {
-  button_row(label, ACTION).padding_xy(12.0, 0.0).on_tap(m)
+  button_row(label, Action).padding_xy(12.0, 0.0).on_tap(m)
 }
 
 // The elements in a column on the surface color, with round corners.
 pub function card[M](kids: El[M][]): El[M] {
-  column(kids).padding(16.0).background(SURFACE).rounded(12.0)
+  column(kids).padding(16.0).background(Surface).rounded(12.0)
 }
 
 // A line of 1 dp across a column.
 pub function divider[M](): El[M] {
-  box().wide().height(1.0).background(OUTLINE)
+  box().wide().height(1.0).background(Outline)
 }
 
 // A switch that is on or off. A tap gives the message `m`. An accessibility
 // service reads `say` and the state of the switch.
 pub function toggle[M](on: bool, say: string, m: M): El[M] {
-  let track: El[M] = row([box().width(16.0).height(16.0).rounded(8.0).background(OUTLINE)]).padding(8.0).border(OUTLINE, 2.0);
+  let track: El[M] = row([box().width(16.0).height(16.0).rounded(8.0).background(Outline)]).padding(8.0).border(Outline, 2.0);
   let state = "off";
   if on {
-    track = row([box().width(24.0).height(24.0).rounded(12.0).background(ON_PRIMARY)]).padding(4.0).justified(END).background(PRIMARY);
+    track = row([box().width(24.0).height(24.0).rounded(12.0).background(OnPrimary)]).padding(4.0).justified(End).background(Primary);
     state = "on";
   }
-  track.aligned(CENTER).width(52.0).height(32.0).rounded(16.0).on_tap(m).described(say + ", " + state)
+  track.aligned(Center).width(52.0).height(32.0).rounded(16.0).on_tap(m).described(say + ", " + state)
 }
 
 // The width and the height of the thumb of a slider, in dp.
@@ -792,11 +753,11 @@ pub function slider[M](part: f64, slide: (f64) => M): El[M] {
   let at = part.max(0.0).min(1.0);
   let filled: El[M] = El { ...box(), w: Grow(at + 0.0001), h: Grow(1.0) };
   let rest: El[M] = El { ...box(), w: Grow(1.0001 - at), h: Grow(1.0) };
-  let track: El[M] = row([filled.background(PRIMARY).rounded(2.0), rest]).wide().height(4.0).background(TRACK).rounded(2.0);
+  let track: El[M] = row([filled.background(Primary).rounded(2.0), rest]).wide().height(4.0).background(Track).rounded(2.0);
   let before: El[M] = El { ...box(), w: Grow(at + 0.0001) };
   let after: El[M] = El { ...box(), w: Grow(1.0001 - at) };
-  let thumb: El[M] = box().width(THUMB_DP).height(THUMB_DP).rounded(THUMB_DP / 2.0).background(PRIMARY);
-  let bar: El[M] = stack([row([track]).aligned(CENTER).padding_xy(THUMB_DP / 2.0, 0.0).wide().tall(), row([before, thumb, after]).aligned(CENTER).wide().tall()]);
+  let thumb: El[M] = box().width(THUMB_DP).height(THUMB_DP).rounded(THUMB_DP / 2.0).background(Primary);
+  let bar: El[M] = stack([row([track]).aligned(Center).padding_xy(THUMB_DP / 2.0, 0.0).wide().tall(), row([before, thumb, after]).aligned(Center).wide().tall()]);
   bar.wide().height(48.0).on_slide(slide)
 }
 
@@ -805,16 +766,16 @@ pub function progress[M](part: f64): El[M] {
   let done = part.max(0.0).min(1.0);
   let filled: El[M] = El { ...box(), w: Grow(done + 0.0001), h: Grow(1.0) };
   let rest: El[M] = El { ...box(), w: Grow(1.0001 - done), h: Grow(1.0) };
-  row([filled.background(PRIMARY).rounded(2.0), rest]).wide().height(4.0).background(TRACK).rounded(2.0)
+  row([filled.background(Primary).rounded(2.0), rest]).wide().height(4.0).background(Track).rounded(2.0)
 }
 
 // The box of a checkbox, and how an accessibility service reads its state.
 function check_mark[M](on: bool): (El[M], string) {
   if on {
-    let checked: El[M] = tinted("check", ON_PRIMARY, icons.check);
-    return (checked.width(18.0).height(18.0).rounded(2.0).background(PRIMARY), "checked");
+    let checked: El[M] = tinted("check", OnPrimary, icons.check);
+    return (checked.width(18.0).height(18.0).rounded(2.0).background(Primary), "checked");
   }
-  let empty: El[M] = box().width(18.0).height(18.0).rounded(2.0).border(OUTLINE, 2.0);
+  let empty: El[M] = box().width(18.0).height(18.0).rounded(2.0).border(Outline, 2.0);
   (empty, "not checked")
 }
 
@@ -831,16 +792,16 @@ pub function checkbox[M](on: bool, say: string, m: M): El[M] {
 pub function labelled_checkbox[M](on: bool, label: string, m: M): El[M] {
   let (mark, state) = check_mark[M](on);
   let room: El[M] = row([mark]).centered().width(48.0).height(48.0);
-  row([room, text(label).wide()]).aligned(CENTER).wide().on_tap(m).described(label + ", " + state)
+  row([room, text(label).wide()]).aligned(Center).wide().on_tap(m).described(label + ", " + state)
 }
 
 // A radio button: one of a group of choices, selected or not. A tap gives
 // the message `m`. An accessibility service reads `say` and the state.
 pub function radio[M](on: bool, say: string, m: M): El[M] {
-  let ring: El[M] = box().width(20.0).height(20.0).rounded(10.0).border(OUTLINE, 2.0);
+  let ring: El[M] = box().width(20.0).height(20.0).rounded(10.0).border(Outline, 2.0);
   let state = "not selected";
   if on {
-    ring = row([box().width(10.0).height(10.0).rounded(5.0).background(PRIMARY)]).centered().width(20.0).height(20.0).rounded(10.0).border(PRIMARY, 2.0);
+    ring = row([box().width(10.0).height(10.0).rounded(5.0).background(Primary)]).centered().width(20.0).height(20.0).rounded(10.0).border(Primary, 2.0);
     state = "selected";
   }
   row([ring]).centered().width(48.0).height(48.0).on_tap(m).described(say + ", " + state)
@@ -853,15 +814,15 @@ pub function radio[M](on: bool, say: string, m: M): El[M] {
 pub function tabs[M](labels: string[], at: i32, pick: (i32) => M): El[M] {
   let kids: El[M][] = [];
   for i in 0..labels.len() {
-    let color = MUTED;
+    let color = Muted;
     let line: El[M] = box().wide().height(3.0);
     let state = "";
     if i == at {
-      color = PRIMARY;
-      line = line.background(PRIMARY);
+      color = Primary;
+      line = line.background(Primary);
       state = ", selected";
     }
-    let label: El[M] = row([text(labels[i]).weighted(500).colored(color).fitted().wide().aligned(CENTER)]).centered().padding_xy(2.0, 0.0).wide().grow(1.0);
+    let label: El[M] = row([text(labels[i]).weighted(500).colored(color).fitted().wide().aligned(Center)]).centered().padding_xy(2.0, 0.0).wide().grow(1.0);
     let say = labels[i] + ", tab " + (i + 1).to_string() + " of " + labels.len().to_string() + state;
     kids = kids.append(column([label, line]).grow((text.letters(labels[i]).len() + 4) as f64).height(48.0).on_tap(pick(i)).described(say));
   }
@@ -874,9 +835,9 @@ pub function tabs[M](labels: string[], at: i32, pick: (i32) => M): El[M] {
 pub function menu[M](items: string[], pick: (i32) => M): El[M] {
   let kids: El[M][] = [];
   for i in 0..items.len() {
-    kids = kids.append(row([text(items[i])]).aligned(CENTER).padding_xy(12.0, 0.0).height(48.0).on_tap(pick(i)));
+    kids = kids.append(row([text(items[i])]).aligned(Center).padding_xy(12.0, 0.0).height(48.0).on_tap(pick(i)));
   }
-  column(kids).aligned(STRETCH).padding_xy(0.0, 8.0).background(SURFACE).rounded(4.0).border(OUTLINE, 1.0).modal()
+  column(kids).stretched().padding_xy(0.0, 8.0).background(Surface).rounded(4.0).border(Outline, 1.0).modal()
 }
 
 // The bar at the top of a screen, 64 dp high, with the title `title`. With
@@ -886,7 +847,7 @@ pub function app_bar[M](title: string, back: Option[M], actions: El[M][]): El[M]
   let kids: El[M][] = [];
   let start = 16.0;
   if let Some(m) = back {
-    let arrow: El[M] = tinted("back", INK, icons.back).mirrored(icons.forward);
+    let arrow: El[M] = tinted("back", Ink, icons.back).mirrored(icons.forward);
     kids = kids.append(arrow.width(48.0).height(48.0).on_tap(m).described("Back"));
     start = 4.0;
   }
@@ -894,15 +855,15 @@ pub function app_bar[M](title: string, back: Option[M], actions: El[M][]): El[M]
   for a in actions {
     kids = kids.append(a);
   }
-  let bar: El[M] = row(kids).aligned(CENTER).spaced(4.0).wide().height(64.0);
+  let bar: El[M] = row(kids).aligned(Center).spaced(4.0).wide().height(64.0);
   El { ...bar, pad: Edges { left: start, top: 0.0, right: 4.0, bottom: 0.0 } }
 }
 
 // A short note at the bottom of a screen, in the colors of the ink. A tap on
 // `action` gives the message `m`.
 pub function snackbar[M](note: string, action: string, m: M): El[M] {
-  let act: El[M] = row([text(action).weighted(500).colored(BACKGROUND)]).centered().padding_xy(12.0, 0.0).height(48.0).rounded(24.0).on_tap(m);
-  row([text(note).colored(BACKGROUND).clamped(2).wide(), act]).aligned(CENTER).padding_xy(16.0, 4.0).wide().background(INK).rounded(4.0)
+  let act: El[M] = row([text(action).weighted(500).colored(Background)]).centered().padding_xy(12.0, 0.0).height(48.0).rounded(24.0).on_tap(m);
+  row([text(note).colored(Background).clamped(2).wide(), act]).aligned(Center).padding_xy(16.0, 4.0).wide().background(Ink).rounded(4.0)
 }
 
 // The stack of the pages of an app, with the page that shows on top.
@@ -1067,7 +1028,7 @@ function weight_along[M](k: El[M], across: bool): f64 {
 // The sizes `out` of the elements of `e`, with a share of `rest` pixels for
 // each element that grows. `total` is the sum of their weights.
 function shared[M](env: Env, e: El[M], own out: (i32, i32)[], rest: i32, total: f64, iw: i32, ih: i32): (i32, i32)[] {
-  let across = e.kind == ROW;
+  let across = e.kind == Row;
   let sized = out;
   for i in 0..e.kids.len() {
     let (w0, _) = sized[i];
@@ -1091,7 +1052,7 @@ function shared[M](env: Env, e: El[M], own out: (i32, i32)[], rest: i32, total: 
 // The size of each element of the column or the row `e`, in the room iw
 // by ih.
 function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
-  let across = e.kind == ROW;
+  let across = e.kind == Row;
   let room = ih;
   if across {
     room = iw;
@@ -1200,12 +1161,12 @@ function wrapped_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
 
 // The size of the elements of the column or the row `e`, with their gaps.
 function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
-  if e.wraps && e.kind == ROW && e.list.len() == 0 && bounded(iw) {
+  if e.wraps && e.kind == Row && e.list.len() == 0 && bounded(iw) {
     return wrapped_size(env, e, iw, ih);
   }
   let (rw, rh) = (iw, ih);
   if e.list.len() > 0 {
-    if e.kind == ROW {
+    if e.kind == Row {
       rw = UNBOUNDED;
     } else {
       rh = UNBOUNDED;
@@ -1218,8 +1179,8 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
     let (kw, kh) = ss[i];
     // A space takes room along the flow only, so it adds nothing to the
     // size of the flow across.
-    let across = e.kids[i].kind != SPACE;
-    if e.kind == ROW {
+    let across = e.kids[i].kind != Space;
+    if e.kind == Row {
       w += kw;
       if across {
         h = h.max(kh);
@@ -1231,7 +1192,7 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
       h += kh;
     }
   }
-  if e.kind == ROW {
+  if e.kind == Row {
     return (w + gaps, h);
   }
   (w, h + gaps)
@@ -1239,23 +1200,23 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
 
 // The size of what `e` holds, in the room iw by ih.
 function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
-  if e.kind == TEXT {
+  if e.kind == Text {
     return text_size(env, e, iw);
   }
-  if e.kind == PICTURE {
+  if e.kind == Picture {
     if let Some(img) = e.image {
       return (img.width, img.height);
     }
     return (0, 0);
   }
-  if e.kind == LIST {
+  if e.kind == List {
     let (before, header, after) = header_heights(env, e, iw, ih);
     return (0, before + header + after + e.count * px(env, e.row));
   }
-  if e.kind == FIELD {
+  if e.kind == Field {
     return (0, e.lines.max(1) * text.line(env.fonts, face_of(env, e), sp(env, e.size)));
   }
-  if e.kind == COLUMN || e.kind == ROW {
+  if e.kind == Column || e.kind == Row {
     return flow_size(env, e, iw, ih);
   }
   stack_size(env, e, iw, ih)
@@ -1423,27 +1384,23 @@ function clipped(n: scene.Node, clip: Clip): scene.Node {
   scene.Node { ...n, group: clip.group, clip0: clip.c0, clip1: clip.c1, left: clip.left, right: clip.right }
 }
 
-// The alignment `a` of a line of text: START and STRETCH are at the right
-// of a line that is right to left.
-function along_line(a: i32, rtl: bool): i32 {
-  if !rtl || a == CENTER {
-    return a;
+// The alignment `a` of a line of text. Start is at the right of a line that
+// is right to left.
+function along_line(a: Align, rtl: bool): Align {
+  match a {
+    Start => if rtl { End } else { Start },
+    Center => Center,
+    End => if rtl { Start } else { End },
   }
-  if a == END {
-    return START;
-  }
-  END
 }
 
 // Where `rest` pixels of free room go before an element, for an alignment.
-function shift(a: i32, rest: i32): i32 {
-  if a == CENTER {
-    return rest.max(0) / 2;
+function shift(a: Align, rest: i32): i32 {
+  match a {
+    Start => 0,
+    Center => rest.max(0) / 2,
+    End => rest.max(0),
   }
-  if a == END {
-    return rest.max(0);
-  }
-  0
 }
 
 // What the element shows of its own in the box x, y, w, h: its background,
@@ -1451,11 +1408,11 @@ function shift(a: i32, rest: i32): i32 {
 function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.Node[] {
   let r = px(env, e.radius);
   let ns: scene.Node[] = [];
-  if e.bg != 0 {
+  if e.bg != Clear {
     ns = ns.append(scene.node(x, y, w, h, scene.Fill(env.theme.color(e.bg), r)));
   }
   let line = px(env, e.edge_width);
-  if e.edge != 0 && line > 0 {
+  if e.edge != Clear && line > 0 {
     ns = ns.append(scene.node(x, y, w, h, scene.Outline(env.theme.color(e.edge), r, line)));
   }
   if let Some(img) = e.image {
@@ -1479,13 +1436,13 @@ function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.No
 
 // The element takes touches, or an accessibility service reads it.
 function takes_part[M](e: El[M]): bool {
-  e.tap.is_some() || e.long.is_some() || e.slide.is_some() || e.fingers.is_some() || e.kind == FIELD || e.barrier || e.say.len() > 0 || e.list.len() > 0
+  e.tap.is_some() || e.long.is_some() || e.slide.is_some() || e.fingers.is_some() || e.kind == Field || e.barrier || e.say.len() > 0 || e.list.len() > 0
 }
 
 // What an accessibility service reads for the element: a field with a
 // text has its hint and its text.
 function spoken[M](e: El[M]): string {
-  if e.kind == FIELD && e.say.len() == 0 && e.content.len() > 0 {
+  if e.kind == Field && e.say.len() == 0 && e.content.len() > 0 {
     if e.secret {
       return e.hint + ", " + text.letters(e.content).len().to_string() + " characters";
     }
@@ -1912,7 +1869,7 @@ function place_along[M](env: Env, e: El[M], ss: (i32, i32)[], left: i32, y: i32,
   let at = left;
   for i in 0..e.kids.len() {
     let (kw, kh) = ss[i];
-    if e.align == STRETCH {
+    if e.stretch {
       kh = h;
     }
     if at + kw > clip.left && at < clip.right {
@@ -1941,7 +1898,7 @@ function place_wrapped[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cl
       }
       at = x + shift(e.justify, w - lw);
     }
-    if e.align == STRETCH {
+    if e.stretch {
       kh = lh;
     }
     if top + lh > clip.c0 && top < clip.c1 {
@@ -1976,7 +1933,7 @@ function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
     let inner = Clip { ...clip, group: e.list, left: clip.left.max(x), right: clip.right.min(x + w) };
     return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: false }) });
   }
-  if e.justify == BETWEEN && n > 1 {
+  if e.spread && n > 1 {
     return place_along(env, e, ss, x, y, h, gap + (w - total).max(0) / (n - 1), clip, out);
   }
   place_along(env, e, ss, x + shift(e.justify, w - total), y, h, gap, clip, out)
@@ -1989,7 +1946,7 @@ function place_down[M](env: Env, e: El[M], ss: (i32, i32)[], x: i32, top: i32, w
   let at = top;
   for i in 0..e.kids.len() {
     let (kw, kh) = ss[i];
-    if e.align == STRETCH {
+    if e.stretch {
       kw = w;
     }
     if at + kh > clip.c0 && at < clip.c1 {
@@ -2022,7 +1979,7 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
     let at = if e.follows && env.offsets.get(e.list).unwrap_or(AT_END) >= limit { limit } else { offset_of(env, e.list, limit, h, 0) };
     return place_down(env, e, ss, x, y - at, w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: e.follows }) });
   }
-  if e.justify == BETWEEN && n > 1 {
+  if e.spread && n > 1 {
     return place_down(env, e, ss, x, y, w, gap + (h - total).max(0) / (n - 1), clip, out);
   }
   place_down(env, e, ss, x, y + shift(e.justify, h - total), w, gap, clip, out)
@@ -2032,7 +1989,7 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
 // element that takes each finger, and the tap action of its node. The
 // action of another element is `tap`.
 function with_touches[M](own out: Built[M], e: El[M], tap: scene.Action): (Built[M], scene.Action) {
-  if e.kind == FIELD {
+  if e.kind == Field {
     return (Built { ...out, fields: out.fields.append(FieldMessages { name: e.field, edit: e.edit, submit: e.submit }) }, scene.Action { name: FIELD_ACTION + e.field, arg: 0 });
   }
   if let Some(taken) = e.fingers {
@@ -2056,19 +2013,19 @@ function place[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip
   let iy = y + px(env, e.pad.top);
   let iw = (w - px(env, e.pad.left) - px(env, e.pad.right)).max(0);
   let ih = (h - px(env, e.pad.top) - px(env, e.pad.bottom)).max(0);
-  if e.kind == TEXT {
+  if e.kind == Text {
     return place_text(env, e, ix, iy, iw, clip, o);
   }
-  if e.kind == LIST {
+  if e.kind == List {
     return place_rows(env, e, ix, iy, iw, ih, clip, o);
   }
-  if e.kind == FIELD {
+  if e.kind == Field {
     return place_field(env, e, ix, iy, iw, ih, clip, o);
   }
-  if e.kind == COLUMN {
+  if e.kind == Column {
     return place_column(env, e, ix, iy, iw, ih, clip, o);
   }
-  if e.kind == ROW {
+  if e.kind == Row {
     return place_row(env, e, ix, iy, iw, ih, clip, o);
   }
   for k in e.kids {

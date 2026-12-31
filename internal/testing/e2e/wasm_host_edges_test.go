@@ -47,12 +47,12 @@ function main(): i32 {
     match (filesystem.make_directory("d", 493)) { Ok(_) => { print("create_dir ok"); }, Err(e) => { say("create_dir", e); } }
     match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { say("read_dir", e); } }
     match (filesystem.remove_directory("d")) { Ok(_) => { print("remove_dir ok"); }, Err(e) => { say("remove_dir", e); } }
-    match (rename("f", "g")) { Ok(_) => { print("rename ok"); }, Err(e) => { say("rename", e); } }
+    match (filesystem.replace("f", "g")) { Ok(_) => { print("rename ok"); }, Err(e) => { say("rename", e); } }
     match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { say("read_link", e); } }
     match (filesystem.symlink("f", "g")) { Ok(_) => { print("create_symlink ok"); }, Err(e) => { say("create_symlink", e); } }
     match (filesystem.resize("f", 0 as i64)) { Ok(_) => { print("truncate ok"); }, Err(e) => { say("truncate", e); } }
     match (filesystem.make_directories("d/e")) { Ok(_) => { print("create_dir_all ok"); }, Err(e) => { say("create_dir_all", e); } }
-    match (temp_dir("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { say("temp_dir", e); } }
+    match (filesystem.make_temporary_directory("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { say("temp_dir", e); } }
     match (remove_dir_all("d")) { Ok(_) => { print("remove_dir_all ok"); }, Err(e) => { say("remove_dir_all", e); } }
     match (filesystem.hard_link("f", "g")) { Ok(_) => { print("create_link ok"); }, Err(e) => { say("create_link", e); } }
     match (filetime.set_with("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0)) { Ok(_) => { print("set_file_times ok"); }, Err(e) => { say("set_file_times", e); } }

@@ -526,7 +526,7 @@ function local_exists(s: Store, name: string, mode: PackLookup): (Store, bool) {
   if i >= 0 {
     return (Store { ...s, hot: i }, true);
   }
-  (s, lstat(objects.loose_path(s.objects, name)).is_ok())
+  (s, filesystem.link_metadata(objects.loose_path(s.objects, name)).is_ok())
 }
 
 function verified_location(s: Store, name: string, mode: PackLookup): (i32, i64) {
@@ -707,7 +707,7 @@ pub function storage_details(s: Store, name: string, disk: bool, base: bool, loc
     None => packed_at(s, name, PreviouslyVerified),
   };
   if i < 0 {
-    if let Ok(st) = lstat(objects.loose_path(s.objects, name)) {
+    if let Ok(st) = filesystem.link_metadata(objects.loose_path(s.objects, name)) {
       return (now, if disk { st.size } else { 0i64 }, zero);
     }
     let others = other_stores(now);

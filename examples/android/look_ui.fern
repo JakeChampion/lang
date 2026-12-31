@@ -17,7 +17,7 @@ pub function theme(dark: bool): ui.Theme {
 }
 
 // Words of round dots, `high` dp high, in the color of the role `role`.
-pub function dots[M](text: string, high: f64, role: i32): ui.El[M] {
+pub function dots[M](text: string, high: f64, role: ui.Color): ui.El[M] {
   let wide = matrix.width(text, 100) as f64 / 100.0 * (high / (matrix.ROWS as f64));
   let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => { matrix.text(f, x, y, text, (h / matrix.ROWS).max(1), color); };
   ui.tinted("dots:" + text + ":" + high.to_string(), role, paint).width(wide.ceil() + 1.0).height(high).described(text)
@@ -37,7 +37,7 @@ function dots_high(text: string, high: f64, room: f64): Option[f64] {
 // The title of a screen in at most `room` dp, in dots where they fit.
 pub function title[M](text: string, high: f64, room: f64): ui.El[M] {
   if let Some(fits) = dots_high(text, high, room) {
-    return ui.row([dots[M](text, fits, ui.INK)]).aligned(ui.CENTER).wide();
+    return ui.row([dots[M](text, fits, ui.Ink)]).aligned(ui.Center).wide();
   }
   ui.text[M](text).sized(22.0).weighted(500).fitted().wide()
 }
@@ -45,7 +45,7 @@ pub function title[M](text: string, high: f64, room: f64): ui.El[M] {
 // The heading of a part of a screen, in dots where they fit.
 pub function heading[M](text: string): ui.El[M] {
   if let Some(fits) = dots_high(text, 12.0, 220.0) {
-    return ui.row([dots[M](text, fits, ui.MUTED)]).padding_xy(0.0, 6.0);
+    return ui.row([dots[M](text, fits, ui.Muted)]).padding_xy(0.0, 6.0);
   }
-  ui.text[M](text).weighted(500).colored(ui.MUTED)
+  ui.text[M](text).weighted(500).colored(ui.Muted)
 }

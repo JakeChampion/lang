@@ -340,7 +340,7 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
       let _ = remove_file(temp);
       return Err("unable to write " + temp + ": " + e.message());
     }
-    if let Err(e) = rename(temp, path) {
+    if let Err(e) = filesystem.replace(temp, path) {
       let _ = remove_file(temp);
       return Err("unable to write " + path + ": " + e.message());
     }

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -314,10 +315,13 @@ function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.
 		7)
 
 	runCase("temp_dir",
-		`function main(): i32 { match (temp_dir("fern-darwin-test")) { Ok(d) => { if (d.len() > 0) { return 7; } return 1; }, Err(e) => { return 2; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-test")) { Ok(d) => { if (d.len() > 0) { return 7; } return 1; }, Err(e) => { return 2; } } }`,
 		7)
 
-	runCase("fs_builtins_lifecycle", fsBuiltinsProgram, 42)
+	runCase("fs_builtins_lifecycle",
+		"import \"std/filesystem\";\n"+strings.Replace(fsBuiltinsProgram, "temp_dir(", "filesystem.make_temporary_directory(", 1),
+		42)
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")
 	runCase("chmod_roundtrip",

@@ -128,7 +128,7 @@ function home_of(root: string): string {
 }
 
 function new_dir(name: string): string {
-  let dir = temp_dir("ask").unwrap_or("/tmp") + "/" + name;
+  let dir = filesystem.make_temporary_directory("ask").unwrap_or("/tmp") + "/" + name;
   let made = filesystem.make_directories(dir);
   dir
 }

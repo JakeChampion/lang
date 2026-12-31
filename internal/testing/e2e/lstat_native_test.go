@@ -8,8 +8,9 @@ import (
 )
 
 func lstatProbeSource(file, linkToFile, linkToDir, dir string) string {
-	return fmt.Sprintf(`function kind(p: string): i32 {
-    match (lstat(p)) {
+	return fmt.Sprintf(`import "std/filesystem";
+function kind(p: string): i32 {
+    match (filesystem.link_metadata(p)) {
         Ok(s) => { if (s.is_dir) { return 1; } if (s.is_file) { return 2; } return 0; },
         Err(e) => { return 9; },
     }

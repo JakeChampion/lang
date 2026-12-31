@@ -21,7 +21,7 @@ function save(path: string): Result[(), IoError] {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-close-unchecked")) {
+  match (filesystem.make_temporary_directory("fern-close-unchecked")) {
     Err(_) => {
       return 1;
     },

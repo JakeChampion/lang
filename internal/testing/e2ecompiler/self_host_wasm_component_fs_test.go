@@ -199,9 +199,9 @@ function main(): i32 {
     match (stat("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
     match (stat("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
     unit("symlink", filesystem.symlink("a.txt", "d/link"));
-    match (lstat("d/link")) { Ok(s) => { print(f"lstat file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("lstat " + kind(e)); } }
+    match (filesystem.link_metadata("d/link")) { Ok(s) => { print(f"lstat file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("lstat " + kind(e)); } }
     match (stat("d/link")) { Ok(s) => { print(f"stat link file={s.is_file} size={s.size}"); }, Err(e) => { print("stat link " + kind(e)); } }
-    match (lstat("nope")) { Ok(_) => { print("lstat missing ok"); }, Err(e) => { print("lstat missing " + kind(e)); } }
+    match (filesystem.link_metadata("nope")) { Ok(_) => { print("lstat missing ok"); }, Err(e) => { print("lstat missing " + kind(e)); } }
     names("read_dir", read_dir("d"));
     names("read_dir_all", read_dir_all("d"));
     match (read_dir_ino("d")) {
@@ -278,7 +278,8 @@ remove_dir_all missing ok
 create_dir ok
 remove_dir ok
 `},
-	{name: "links and rename", src: `function main(): i32 {
+	{name: "links and rename", src: `import "std/filesystem";
+function main(): i32 {
     unit("write", write_file("a.txt", "hello"));
     unit("symlink", filesystem.symlink("a.txt", "s"));
     unit("symlink exists", filesystem.symlink("a.txt", "s"));
@@ -291,11 +292,11 @@ remove_dir ok
     match (stat("a.txt")) { Ok(s) => { print(f"nlink {s.nlink}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("hard link exists", filesystem.hard_link("a.txt", "h"));
     unit("hard link missing", filesystem.hard_link("nope", "h2"));
-    unit("rename", rename("h", "moved"));
+    unit("rename", filesystem.replace("h", "moved"));
     match (read_file("moved")) { Ok(s) => { print("moved [" + s + "]"); }, Err(e) => { print("moved " + kind(e)); } }
-    unit("rename missing", rename("h", "x"));
+    unit("rename missing", filesystem.replace("h", "x"));
     unit("write b", write_file("b.txt", "bye"));
-    unit("rename over", rename("moved", "b.txt"));
+    unit("rename over", filesystem.replace("moved", "b.txt"));
     match (stat("moved")) { Ok(_) => { print("moved still there"); }, Err(e) => { print("moved " + kind(e)); } }
     match (read_file("b.txt")) { Ok(s) => { print("b [" + s + "]"); }, Err(e) => { print("b " + kind(e)); } }
     return 0;
@@ -319,7 +320,8 @@ rename over ok
 moved NotFound
 b [hello]
 `},
-	{name: "truncate times and temp_dir", src: `function main(): i32 {
+	{name: "truncate times and temp_dir", src: `import "std/filesystem";
+function main(): i32 {
     unit("write", write_file("a.txt", "hello world"));
     unit("truncate", filesystem.resize("a.txt", 5 as i64));
     match (read_file("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
@@ -332,7 +334,7 @@ b [hello]
     unit("set_file_times omit atime", filetime.set_with("a.txt", 0 as i64, 0 as i64, 3000000 as i64, 0 as i64, 2));
     match (stat("a.txt")) { Ok(s) => { print(f"atime {s.atime} mtime {s.mtime}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("set_file_times missing", filetime.set_with("nope", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
-    match (temp_dir("tmp")) {
+    match (filesystem.make_temporary_directory("tmp")) {
         Ok(p) => {
             match (stat(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
             unit("write in temp", write_file(p + "/f", "x"));
@@ -340,7 +342,7 @@ b [hello]
         },
         Err(e) => { print("temp_dir " + kind(e)); }
     }
-    match (temp_dir("a/b")) { Ok(_) => { print("temp_dir slash ok"); }, Err(e) => { print("temp_dir slash " + kind(e)); } }
+    match (filesystem.make_temporary_directory("a/b")) { Ok(_) => { print("temp_dir slash ok"); }, Err(e) => { print("temp_dir slash " + kind(e)); } }
     return 0;
 }`, want: `write ok
 truncate ok
@@ -399,7 +401,7 @@ function main(): i32 {
     match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
     match (open_reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { print("open_reader_with " + kind(e)); } }
     match (stat("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { print("stat " + kind(e)); } }
-    match (lstat("f")) { Ok(_) => { print("lstat ok"); }, Err(e) => { print("lstat " + kind(e)); } }
+    match (filesystem.link_metadata("f")) { Ok(_) => { print("lstat ok"); }, Err(e) => { print("lstat " + kind(e)); } }
     match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { print("read_dir " + kind(e)); } }
     match (read_dir_all(".")) { Ok(_) => { print("read_dir_all ok"); }, Err(e) => { print("read_dir_all " + kind(e)); } }
     match (read_dir_ino(".")) { Ok(_) => { print("read_dir_ino ok"); }, Err(e) => { print("read_dir_ino " + kind(e)); } }
@@ -408,13 +410,13 @@ function main(): i32 {
     unit("remove_file", remove_file("f"));
     unit("remove_dir", filesystem.remove_directory("d"));
     unit("remove_dir_all", remove_dir_all("d"));
-    unit("rename", rename("f", "g"));
+    unit("rename", filesystem.replace("f", "g"));
     match (filesystem.link_target("f")) { Ok(_) => { print("read_link ok"); }, Err(e) => { print("read_link " + kind(e)); } }
     unit("create_symlink", filesystem.symlink("f", "g"));
     unit("create_link", filesystem.hard_link("f", "g"));
     unit("truncate", filesystem.resize("f", 0 as i64));
     unit("set_file_times", filetime.set_with("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
-    match (temp_dir("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { print("temp_dir " + kind(e)); } }
+    match (filesystem.make_temporary_directory("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { print("temp_dir " + kind(e)); } }
     return 0;
 }`, want: `open_reader NotFound
 open_writer NotFound

@@ -194,13 +194,13 @@ function points_unit(n: i32): string {
 }
 
 function card_view(m: Model): ui.El[Msg] {
-  let figure: ui.El[Msg] = ui.row([ui.text(m.card.points.to_string()).sized(56.0).weighted(700), ui.text(points_unit(m.card.points)).colored(ui.MUTED)]).spaced(8.0).aligned(ui.END);
+  let figure: ui.El[Msg] = ui.row([ui.text(m.card.points.to_string()).sized(56.0).weighted(700), ui.text(points_unit(m.card.points)).colored(ui.Muted)]).spaced(8.0).aligned(ui.End);
   let face: ui.El[Msg] = ui.card([
     ui.text(card.LABEL).weighted(500),
     figure,
-    ui.text(number_text(m.card.number)).sized(13.0).colored(ui.MUTED),
+    ui.text(number_text(m.card.number)).sized(13.0).colored(ui.Muted),
   ]).spaced(12.0).wide();
-  let rows: ui.El[Msg][] = [face, ui.text(state_text(m)).colored(ui.MUTED).wrapped()];
+  let rows: ui.El[Msg][] = [face, ui.text(state_text(m)).colored(ui.Muted).wrapped()];
   if m.card.points > 0 {
     rows = rows.append(ui.outlined_button("Set the points to zero", Reset));
   }

@@ -38,16 +38,16 @@ function main(): i32 {
     // the same number on every runner.
     filemode.set_mask(0);
     match (filesystem.make_node(%[1]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (lstat(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 2; } }, Err(_) => { return 3; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 2; } }, Err(_) => { return 3; } }
     // ...and a FIFO is not a file: stat has to say so, or every later
     // check is about something else.
-    match (lstat(%[1]q)) { Ok(st) => { if (st.is_file) { return 4; } if (st.is_dir) { return 5; } }, Err(_) => { return 6; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if (st.is_file) { return 4; } if (st.is_dir) { return 5; } }, Err(_) => { return 6; } }
 
     // The umask DOES apply, which is the whole difference from chmod:
     // this is a creation, and a mask is what filters one.
     filemode.set_mask(23);
     match (filesystem.make_node(%[3]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 7; } }
-    match (lstat(%[3]q)) { Ok(st) => { if ((st.mode as i64) != (%[4]d as i64)) { return 8; } }, Err(_) => { return 9; } }
+    match (filesystem.link_metadata(%[3]q)) { Ok(st) => { if ((st.mode as i64) != (%[4]d as i64)) { return 8; } }, Err(_) => { return 9; } }
     filemode.set_mask(0);
 
     // An existing name is EEXIST and reaches the caller.
@@ -63,12 +63,12 @@ function main(): i32 {
 		src += fmt.Sprintf(`    // A character node, with a pair the legacy 8+8 dev_t layout also
     // fits — so on its own it proves nothing about the packing.
     match (filesystem.make_node(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 13; } }
-    match (lstat(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 14; } }, Err(_) => { return 15; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 14; } }, Err(_) => { return 15; } }
     // A block node, which differs from the character one only in the
     // S_IFMT bits: a backend that masked the type away would make these
     // two the same entry.
     match (filesystem.make_node(%[5]q, %[6]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 16; } }
-    match (lstat(%[5]q)) { Ok(st) => { if ((st.mode as i64) != (%[6]d as i64)) { return 17; } }, Err(_) => { return 18; } }
+    match (filesystem.link_metadata(%[5]q)) { Ok(st) => { if ((st.mode as i64) != (%[6]d as i64)) { return 17; } }, Err(_) => { return 18; } }
     // The minor that does NOT fit in a byte. Linux splits it around the
     // major, so a legacy 8+8 packing lands a different node here and
     // every check above still passes.
@@ -89,7 +89,7 @@ function main(): i32 {
 		src += fmt.Sprintf(`    // This process may not create a device node, so what the probe can
     // show is the REFUSAL: an Err, and no entry left behind.
     match (filesystem.make_node(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => { return 13; }, Err(_) => {} }
-    match (lstat(%[1]q)) { Ok(_) => { return 14; }, Err(_) => {} }
+    match (filesystem.link_metadata(%[1]q)) { Ok(_) => { return 14; }, Err(_) => {} }
 `, p("chr"), mknodChr0600, mknodChrMajor, mknodChrMinor)
 	}
 	src += `    return 0;

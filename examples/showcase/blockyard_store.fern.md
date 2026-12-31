@@ -117,7 +117,7 @@ function atomic(path: string, directory: string, value: string): Result[(), stri
   let writer = open_writer(path + ".tmp").map_err((e: IoError): string => e.message())?;
   let written = writer.write(value);
   sync_close(writer, written)?;
-  rename(path + ".tmp", path).map_err((e: IoError): string => e.message())?;
+  filesystem.replace(path + ".tmp", path).map_err((e: IoError): string => e.message())?;
   sync_directory(directory)
 }
 

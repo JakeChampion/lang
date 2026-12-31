@@ -7,6 +7,9 @@ enum L { A, D }
 
 const FIRST: kinds.K = kinds.A;
 
+// A variant of kinds.K has the same name. The const is not in scope there.
+const C: string = "+c";
+
 const OWN: L = A;
 
 const QUAL: L = L.D;
@@ -49,6 +52,6 @@ function main(): i32 {
   if (c.kind == kinds.B && c.limit.is_none() && NOTHING.is_none()) {
     t += c.n * 100000;
   }
-  print((t + D).to_string());
+  print((t + D).to_string() + C);
   return 0;
 }

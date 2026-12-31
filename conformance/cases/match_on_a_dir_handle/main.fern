@@ -10,7 +10,7 @@ function dir_is_open(d: Dir): bool {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-match-dir")) {
+  match (filesystem.make_temporary_directory("fern-match-dir")) {
     Err(_) => {
       return 1;
     },
