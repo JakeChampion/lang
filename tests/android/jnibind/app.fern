@@ -35,7 +35,7 @@ function step(ctx: usize, s: App, e: android.Event): App {
   match e {
     android.Resume => {
       if !s.done {
-        match check(android.env(ctx), bindings.Activity { ref: android.activity_object(ctx) }) {
+        match check(android.env(ctx), unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }) {
           Ok(n) => {
             log.warn("jnibind: done " + n.to_string());
           },
@@ -190,7 +190,7 @@ function thrown_part(e: jni.Env): Result[(), jni.JavaError] {
 function throwable(e: jni.Env, name: string, text: string, cause: usize): jni.Local {
   let class = jni.find_class(e, name);
   let message = jni.new_string(e, text);
-  let args = jni.jvalues([message.ref, cause]);
+  let args = jni.jvalues([message.raw(), cause]);
   let made = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
   jni.free_buffer(args);
   jni.delete_local_ref(e, message);
@@ -203,9 +203,9 @@ function throwable(e: jni.Env, name: string, text: string, cause: usize): jni.Lo
 // second one.
 function caused(e: jni.Env): string {
   let inner = throwable(e, "java/lang/IllegalArgumentException", "fern inner", 0 as usize);
-  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.ref);
-  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.ref);
-  jni.throw(e, outer.ref);
+  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.raw());
+  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.raw());
+  jni.throw(e, outer.raw());
   let text = match jni.check(e) {
     Ok(_) => "no error",
     Err(err) => err.message(),

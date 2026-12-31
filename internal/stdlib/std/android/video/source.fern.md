@@ -222,7 +222,7 @@ pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64)
     return Err(frame.Platform);
   };
   defer c.release(env);
-  open_asset(env, c, bindings.Context { ref: context }, uri, maximum_bytes)
+  open_asset(env, c, unsafe { bindings.context_from_raw(context) }, uri, maximum_bytes)
 }
 
 function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context, uri: string, maximum: i64): Result[Source, frame.VideoError] {

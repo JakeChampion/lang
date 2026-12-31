@@ -17,36 +17,36 @@ func TestAndroidTile(t *testing.T) {
 import "std/android/tile";
 import "std/jni";
 pub function on_added(e: usize, service: usize): () {
-  tile.added(jni.Env { ptr: e }, service, 0 as usize);
+  tile.added(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
 }
 pub function on_removed(e: usize, service: usize): () {
-  tile.removed(jni.Env { ptr: e }, service, 0 as usize);
+  tile.removed(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
 }
 pub function on_listening(e: usize, service: usize): () {
-  tile.listening(jni.Env { ptr: e }, service, 0 as usize);
+  tile.listening(unsafe { jni.env_from_raw(e) }, service, 0 as usize);
 }
 pub function on_stopped(e: usize): () {
-  tile.stopped(jni.Env { ptr: e });
+  tile.stopped(unsafe { jni.env_from_raw(e) });
 }
 pub function on_click(e: usize): () {
-  tile.clicked(jni.Env { ptr: e });
+  tile.clicked(unsafe { jni.env_from_raw(e) });
 }
 pub function on_destroy(e: usize, service: usize): () {
-  tile.destroyed(jni.Env { ptr: e }, service);
+  tile.destroyed(unsafe { jni.env_from_raw(e) }, service);
 }
 pub function on_open(e: usize, service: usize): i32 {
-  return if (tile.open(jni.Env { ptr: e }, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
+  return if (tile.open(unsafe { jni.env_from_raw(e) }, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
 }
 pub function show_named(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
-  return if (tile.show(ctx, tile.Tile { held: jni.Global { ref: held } }, look)) { 1 } else { 0 };
+  return if (tile.show(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } }, look)) { 1 } else { 0 };
 }
 pub function show_plain(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.toggled(tile.Active), label: "", subtitle: "" };
-  return if (tile.show(ctx, tile.Tile { held: jni.Global { ref: held } }, look)) { 1 } else { 0 };
+  return if (tile.show(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } }, look)) { 1 } else { 0 };
 }
 pub function drop(ctx: usize, held: usize): () {
-  tile.release(ctx, tile.Tile { held: jni.Global { ref: held } });
+  tile.release(ctx, tile.Tile { held: unsafe { jni.global_from_raw(held) } });
 }
 `
 	const check = `#include <pthread.h>

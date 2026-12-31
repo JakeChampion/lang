@@ -99,15 +99,15 @@ const ENABLED: i32 = 2;
 
 // The commands report their results through the broadcasts, not a listener.
 function no_listener(): bindings.WifiP2pManager_ActionListener {
-  bindings.WifiP2pManager_ActionListener { ref: 0 as usize }
+  unsafe { bindings.wifi_p2p_manager_action_listener_from_raw(0 as usize) }
 }
 
 function manager_of(p: Manager): bindings.WifiP2pManager {
-  bindings.WifiP2pManager { ref: p.manager.ref }
+  unsafe { bindings.wifi_p2p_manager_from_raw(p.manager.raw()) }
 }
 
 function channel_of(p: Manager): bindings.WifiP2pManager_Channel {
-  bindings.WifiP2pManager_Channel { ref: p.channel.ref }
+  unsafe { bindings.wifi_p2p_manager_channel_from_raw(p.channel.raw()) }
 }
 
 function filter(e: jni.Env, c: bindings.Classes): Result[bindings.IntentFilter, jni.JavaError] {
@@ -124,7 +124,7 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  Ok(bindings.BroadcastReceiver { ref: instance.ref })
+  Ok(unsafe { bindings.broadcast_receiver_from_raw(instance.raw()) })
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
@@ -167,15 +167,15 @@ function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
   if service.is_null() {
     return Ok(None);
   }
-  let manager = bindings.WifiP2pManager { ref: service.ref };
+  let manager = unsafe { bindings.wifi_p2p_manager_from_raw(service.raw()) };
   let looper = c.context.get_main_looper(e, activity)?;
-  let channel = c.wifi_p2p_manager.initialize(e, manager, activity, looper, bindings.WifiP2pManager_ChannelListener { ref: 0 as usize })?;
+  let channel = c.wifi_p2p_manager.initialize(e, manager, activity, looper, unsafe { bindings.wifi_p2p_manager_channel_listener_from_raw(0 as usize) })?;
   if channel.is_null() {
     return Ok(None);
   }
   let receiver = new_receiver(e, c, activity, class)?;
   let filter = filter(e, c)?;
-  let Some(p) = kept(e, manager.ref, channel.ref, receiver.ref) else {
+  let Some(p) = kept(e, manager.raw(), channel.raw(), receiver.raw()) else {
     return Ok(None);
   };
   let Ok(_) = c.context.register_receiver(e, activity, receiver, filter) else {
@@ -198,7 +198,7 @@ pub function start(ctx: usize, class: string): Option[Manager] {
     return None;
   };
   defer c.release(e);
-  let Ok(p) = registered(e, c, bindings.Context { ref: android.activity_object(ctx) }, class) else {
+  let Ok(p) = registered(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class) else {
     return None;
   };
   p
@@ -258,7 +258,7 @@ pub function stop(ctx: usize, p: Manager): () {
     return;
   };
   defer c.release(e);
-  let removed = c.unregister_receiver(e, bindings.Context { ref: android.activity_object(ctx) }, bindings.BroadcastReceiver { ref: p.receiver.ref });
+  let removed = c.unregister_receiver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, unsafe { bindings.broadcast_receiver_from_raw(p.receiver.raw()) });
 }
 
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
@@ -276,7 +276,7 @@ pub function received(e: jni.Env, receiver: usize, intent: usize): () {
     return;
   };
   defer c.release(e);
-  let sent = broadcast(e, c, bindings.Intent { ref: intent });
+  let sent = broadcast(e, c, unsafe { bindings.intent_from_raw(intent) });
 }
 
 function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[(), jni.JavaError] {
@@ -285,11 +285,11 @@ function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Re
     let sent = android.tell(e, STATE, enabled(e, c, intent)?);
   } else if action == ACTIONS[1] {
     let list = c.intent.get_parcelable_extra(e, intent, "wifiP2pDeviceList")?;
-    let text = peers_text(e, c, bindings.WifiP2pDeviceList { ref: list.ref })?;
+    let text = peers_text(e, c, unsafe { bindings.wifi_p2p_device_list_from_raw(list.raw()) })?;
     let sent = android.tell(e, PEERS, android.text_buffer(text));
   } else if action == ACTIONS[2] {
     let info = c.intent.get_parcelable_extra(e, intent, "wifiP2pInfo")?;
-    let text = group_text(e, c, bindings.WifiP2pInfo { ref: info.ref })?;
+    let text = group_text(e, c, unsafe { bindings.wifi_p2p_info_from_raw(info.raw()) })?;
     let sent = android.tell(e, GROUP, android.text_buffer(text));
   }
   Ok(())
@@ -330,8 +330,8 @@ function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDevic
   }
   let devices = c.collection.to_array(e, c.wifi_p2p_device_list.get_device_list(e, list)?)?;
   let out = "";
-  for k in 0..jni.get_array_length(e, devices.ref) {
-    let d = bindings.WifiP2pDevice { ref: jni.get_object_array_element(e, devices.ref, k).ref };
+  for k in 0..jni.get_array_length(e, devices.raw()) {
+    let d = unsafe { bindings.wifi_p2p_device_from_raw(jni.get_object_array_element(e, devices.raw(), k).raw()) };
     let line = device_line(e, c, d);
     jni.delete_local_ref(e, d.local());
     out += line?;

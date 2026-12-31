@@ -81,11 +81,11 @@ function first_id(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Res
 
 function string_array(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
-  let class = jni.get_object_class(e, text.ref);
+  let class = jni.get_object_class(e, text.raw());
   jni.check(e)?;
-  let array = jni.new_object_array(e, 1, class.borrow(), text.ref);
+  let array = jni.new_object_array(e, 1, class.borrow(), text.raw());
   jni.check(e)?;
-  return Ok(jni.Object { ref: array.ref });
+  return Ok(unsafe { jni.object_from_raw(array.raw()) });
 }
 
 function query_id(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, base: bindings.Uri, path: string): Result[i64, jni.JavaError] {
@@ -108,21 +108,21 @@ function locate(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResol
       return c.content_uris.with_appended_id(e, base, id);
     }
   }
-  return Ok(bindings.Uri { ref: 0 as usize });
+  return Ok(unsafe { bindings.uri_from_raw(0 as usize) });
 }
 
 function lookup(e: jni.Env, context: usize, path: string): Result[usize, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let resolver = resolver_of(e, c, bindings.Context { ref: context })?;
+  let resolver = resolver_of(e, c, unsafe { bindings.context_from_raw(context) })?;
   let uri = locate(e, c, resolver, path)?;
-  return Ok(uri.ref);
+  return Ok(uri.raw());
 }
 
 // Returns a local reference in the caller's frame.
 pub function audio_uri(e: jni.Env, context: usize, path: string): jni.Local {
   if (!jni.push_local_frame(e, 48)) {
-    return jni.Local { ref: 0 as usize };
+    return unsafe { jni.local_from_raw(0 as usize) };
   }
   return jni.pop_local_frame(e, lookup(e, context, path).unwrap_or(0 as usize));
 }
@@ -137,7 +137,7 @@ function request(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, r
   if (sender.is_null()) {
     return Ok(false);
   }
-  c.activity.start_intent_sender_for_result(e, activity, sender, ASK_CODE, bindings.Intent { ref: 0 as usize }, 0, 0, 0)?;
+  c.activity.start_intent_sender_for_result(e, activity, sender, ASK_CODE, unsafe { bindings.intent_from_raw(0 as usize) }, 0, 0, 0)?;
   return Ok(true);
 }
 
@@ -161,7 +161,7 @@ pub function ask_write(ctx: usize, path: string): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return ask(e, bindings.Activity { ref: android.activity_object(ctx) }, path).unwrap_or(false);
+  return ask(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, path).unwrap_or(false);
 }
 
 function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -173,9 +173,9 @@ function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream
   let at = 0;
   while (at < bytes.len()) {
     let size = (bytes.len() - at).min(PART);
-    jni.set_byte_array_region(e, chunk.ref, 0, bytes[at:at + size]);
+    jni.set_byte_array_region(e, chunk.raw(), 0, bytes[at:at + size]);
     jni.check(e)?;
-    c.output_stream.write(e, out, jni.Object { ref: chunk.ref }, 0, size)?;
+    c.output_stream.write(e, out, unsafe { jni.object_from_raw(chunk.raw()) }, 0, size)?;
     at += size;
   }
   return Ok(true);
@@ -203,7 +203,7 @@ pub function write(e: jni.Env, context: usize, path: string, bytes: [u8]): bool 
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return replace(e, bindings.Context { ref: context }, path, bytes).unwrap_or(false);
+  return replace(e, unsafe { bindings.context_from_raw(context) }, path, bytes).unwrap_or(false);
 }
 
 <<new files>>
@@ -248,7 +248,7 @@ function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolve
 // Gives the content URI of the new file, or a null URI when Android does not
 // take the file.
 function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, name: string, mime: string, dir: string, bytes: [u8]): Result[bindings.Uri, jni.JavaError] {
-  let none = bindings.Uri { ref: 0 as usize };
+  let none = unsafe { bindings.uri_from_raw(0 as usize) };
   let base = collection(e, c, dir)?;
   if base.is_null() {
     return Ok(none);
@@ -264,7 +264,7 @@ function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResol
   if fill(e, c, resolver, uri, bytes).unwrap_or(false) {
     return Ok(uri);
   }
-  let removed = c.content_resolver.delete(e, resolver, uri, None, jni.Object { ref: 0 as usize })?;
+  let removed = c.content_resolver.delete(e, resolver, uri, None, unsafe { jni.object_from_raw(0 as usize) })?;
   Ok(none)
 }
 
@@ -281,7 +281,7 @@ pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: s
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  add(e, bindings.Context { ref: context }, name, mime, dir, bytes).unwrap_or(false)
+  add(e, unsafe { bindings.context_from_raw(context) }, name, mime, dir, bytes).unwrap_or(false)
 }
 
 function send(e: jni.Env, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[bool, jni.JavaError] {
@@ -296,7 +296,7 @@ function send(e: jni.Env, activity: bindings.Activity, name: string, mime: strin
   let typed = c.intent.set_type(e, intent, mime)?;
   let filled = c.intent.put_extra(e, intent, "android.intent.extra.STREAM", uri.as_parcelable())?;
   let flagged = c.intent.add_flags(e, intent, bindings.INTENT_FLAG_GRANT_READ_URI_PERMISSION)?;
-  let chooser = c.intent.create_chooser(e, intent, bindings.CharSequence { ref: 0 as usize })?;
+  let chooser = c.intent.create_chooser(e, intent, unsafe { bindings.char_sequence_from_raw(0 as usize) })?;
   if chooser.is_null() {
     return Ok(false);
   }
@@ -310,6 +310,6 @@ pub function share(ctx: usize, name: string, mime: string, dir: string, bytes: [
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  send(e, bindings.Activity { ref: android.activity_object(ctx) }, name, mime, dir, bytes).unwrap_or(false)
+  send(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, name, mime, dir, bytes).unwrap_or(false)
 }
 ```
