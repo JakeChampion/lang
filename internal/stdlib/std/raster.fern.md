@@ -260,6 +260,37 @@ pub function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color
   return painted_part(out, w, m, p, clip, c, alpha);
 }
 
+// The clip `c` with only the pixels that are also in the rectangle `box`.
+pub function within(c: Clip, box: vector.Region): Clip {
+  if c.all {
+    return clip_of(box);
+  }
+  let left = c.mask.left.max(box.left);
+  let top = c.mask.top.max(box.top);
+  let width = ((c.mask.left + c.mask.width).min(box.left + box.width) - left).max(0);
+  let height = ((c.mask.top + c.mask.height).min(box.top + box.height) - top).max(0);
+  return narrowed(c, clip_of(vector.Region { left: left, top: top, width: width, height: height }).mask);
+}
+
+// `out` with the picture `layer` over it, in the rectangle `box`. The two
+// have `w` pixels in a row. `alpha` is the alpha of the layer, and `clip`
+// has the part of each pixel of the box that the layer can change.
+pub function layered(own out: u8[], layer: [u8], w: i32, box: vector.Region, clip: Clip, alpha: i32): u8[] {
+  for y in box.top..box.top + box.height {
+    for x in box.left..box.left + box.width {
+      let i = 4 * (y * w + x);
+      if layer[i + 3] != 0u8 {
+        let a = (alpha * clip_at(clip, x, y) + 127) / 255;
+        let less = 255 - (layer[i + 3] as i32 * a + 127) / 255;
+        for k in i..i + 4 {
+          out = out.with(k, ((out[k] as i32 * less + layer[k] as i32 * a + 127) / 255).min(255) as u8);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // The clip `c` with only the part of each pixel that is also in the mask
 // `m`. The mask is in the rectangle of `c`.
 pub function narrowed(c: Clip, m: vector.Mask): Clip {
@@ -275,6 +306,26 @@ pub function narrowed(c: Clip, m: vector.Mask): Clip {
     }
   }
   return Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } };
+}
+
+// The places on the way from one circle to an other whose circles have
+// the point (u, v) on them, with the greater place first. `c` has the
+// center and the radius of the circle at the place 0, and of the circle at
+// the place 1. A place that does not exist is not a number.
+pub function circles(c: [f64], u: f64, v: f64): (f64, f64) {
+  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
+  let (px, py) = (u - c[0], v - c[1]);
+  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
+  let a = dx * dx + dy * dy - dr * dr;
+  let b = px * dx + py * dy + c[2] * dr;
+  let k = px * px + py * py - c[2] * c[2];
+  let none = 0.0 / 0.0;
+  if a == 0.0 {
+    return (if b == 0.0 { none } else { k / (2.0 * b) }, none);
+  }
+  let root = (b * b - a * k).sqrt();
+  let (first, second) = ((b + root) / a, (b - root) / a);
+  return if first > second { (first, second) } else { (second, first) };
 }
 ```
 

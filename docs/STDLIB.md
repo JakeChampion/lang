@@ -360,6 +360,11 @@ The module reads no file and it draws no pixel. A reader of PDF pages or of SVG 
 `raster.painted(out, width, mask, clip, color, alpha)` puts a colour over the pixels of a mask of `std/vector`.
 `raster.image(out, width, height, clip, samples, matrix, flat, alpha)` puts an image over them, with a transform.
 
+`std/svg` paints SVG drawings: shapes, paths, strokes, gradients, clips, masks, layers, images and the CSS of a drawing.
+`svg.parse(text)` gives a `Drawing` with its size in CSS pixels, and `drawing.render(width, height, images)` paints it at the size that the caller selects.
+`svg.source(document, sheets)` finds the drawings of an XHTML page, and `drawing.sources()` gives the images that a drawing refers to.
+The module does not paint text, patterns, markers and filters.
+
 `std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
 A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
 A rule of the `Stylesheet` is a number, and so is a selector.

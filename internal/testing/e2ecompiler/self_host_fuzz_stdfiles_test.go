@@ -782,12 +782,100 @@ func TestSelfHostStdPageCost(t *testing.T) {
 	}
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the ten readers, and each
+// svgFile is an SVG file of 40 by 40 units with the content body.
+func svgFile(body string) string {
+	return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 40">` + body + `</svg>`
+}
+
+// svgSeeds has a file for each part of a drawing that std/svg reads.
+func svgSeeds(testing.TB) [][]byte {
+	var seeds [][]byte
+	for _, body := range []string{
+		`<rect x="2" y="2" width="9" height="9" rx="3" fill="#c30"/><circle cx="20" cy="9" r="6"/><ellipse cx="30" cy="9" rx="5" ry="3"/><line x1="1" y1="20" x2="30" y2="22" stroke="red"/><polyline points="1,30 9,22 20,30"/><polygon points="22 30 30 22 39 39"/>`,
+		`<path d="M1 1h9v9H1zM12 2c3-3 6 6 9 0s6 6 9 0q3 9 6 0t3 3A5 7 20 1 0 30 30a3,3 0 014,4L1e1.5-3z" fill-rule="evenodd" stroke="#00f" stroke-width="2" stroke-dasharray="3 1 2" stroke-dashoffset="1" stroke-linecap="round" stroke-linejoin="bevel" stroke-miterlimit="2"/>`,
+		`<style>.a,g > rect{fill:hsl(9,80%,50%)} #b{stroke:lime!important}</style><g color="teal" transform="translate(3) rotate(9 5 5) skewX(3) matrix(1 0 .1 1 0 0)"><rect class="a" id="b" width="9" height="9" style="fill:currentColor;opacity:.5"/></g>`,
+		`<defs><linearGradient id="a"><stop offset=".2" stop-color="red"/><stop offset="70%" stop-opacity=".3"/></linearGradient><linearGradient id="b" href="#a" gradientUnits="userSpaceOnUse" x1="3" y2="9" spreadMethod="reflect"/><radialGradient id="c" xlink:href="#b" fx=".2" fr=".1" spreadMethod="repeat" gradientTransform="scale(.5)"/></defs><rect width="40" height="20" fill="url(#b)"/><rect y="20" width="40" height="20" fill="url(#c) red" stroke="url(#a)"/>`,
+		`<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".4"/></clipPath><mask id="m" maskContentUnits="objectBoundingBox" width=".9"><rect width="1" height="1" fill="#888"/></mask><g clip-path="url(#c)" opacity=".7"><rect width="30" height="30" mask="url(#m)"/><use href="#c"/></g>`,
+		`<defs><symbol id="s" viewBox="0 0 2 2" preserveAspectRatio="xMaxYMin slice"><path d="M0 0h2v2z"/></symbol></defs><use href="#s" x="3" y="3" width="50%" height="9mm"/><svg x="20" width="9" height="9" viewBox="0 0 1 1" overflow="visible"><rect width="2" height="2"/></svg><image href="a.png" width="9" height="9" preserveAspectRatio="none" opacity=".4"/><switch><a><rect width="3" height="3"/></a></switch>`,
+		`<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/><rect width="9" height="9" mask="url(#m)"/></g><mask id="m" mask="url(#m)"><use href="#a"/></mask>`,
+		`<rect x="-1e300" width="1e308" height="1e308" stroke="red" stroke-width="1e200" transform="scale(1e200) scale(1e200)"/><path d="M0 0L1e999 1e-999A1e300 1 9 1 1 5 5z" stroke="#000" stroke-dasharray="1e-9"/>`,
+		``,
+	} {
+		seeds = append(seeds, []byte(svgFile(body)))
+	}
+	return append(seeds, []byte(`<svg/>`), []byte(`<html/>`), []byte{})
+}
+
+// svgHolds requires that the picture has a level for each part of each pixel
+// and that no level is above the alpha.
+func svgHolds(r readerRun) string {
+	if strings.HasSuffix(r.summary, " broken") {
+		return fmt.Sprintf("svg reads %d bytes, and the picture does not hold: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdSVG feeds hostile SVG files to std/svg.
+func FuzzSelfHostStdSVG(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdSVGCost runs std/svg on drawings that are made to cost much.
+// The paint has a limit of work, so each run must end inside the budgets of a
+// fuzz run.
+func TestSelfHostStdSVGCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	// Each group uses the element before it ten times.
+	bomb := func(first, attributes string) string {
+		var b strings.Builder
+		b.WriteString("<defs>" + first)
+		for i := 1; i <= 12; i++ {
+			fmt.Fprintf(&b, "<g id='a%d' %s>%s</g>", i, attributes, strings.Repeat(fmt.Sprintf("<use href='#a%d'/>", i-1), 10))
+		}
+		return b.String() + "</defs>"
+	}
+	const all = "width='40' height='40'"
+	const rect = "<rect id='a0' " + all + "/>"
+	const mask = "<mask id='m'><rect " + all + " fill='#fff'/></mask>"
+	const use = "<use href='#a12'/>"
+	many := func(format string, n int) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, format, i, i+1)
+		}
+		return b.String()
+	}
+	repeat := func(n int, part string) string { return strings.Repeat(part, n) }
+	for _, c := range []struct{ name, body string }{
+		{"uses of a shape", bomb(rect, "") + use},
+		{"uses of nothing", bomb("<g id='a0'/>", "") + use},
+		{"uses in layers", bomb(rect, "opacity='.9'") + use},
+		{"the box of uses", bomb(rect, "") + mask + "<use href='#a12' mask='url(#m)'/>"},
+		{"uses of spaces", bomb("<path id='a0' d='"+repeat(1000000, " ")+"M0 0'/>", "") + use},
+		{"uses of empty lines", bomb("<path id='a0' d='"+repeat(200000, "M0 0")+"'/>", "") + use},
+		{"uses with many rules", "<style>" + many("* g > * rect.c%d, *.d%d{fill:red}", 3000) + "</style>" + bomb(rect, "") + use},
+		{"clips of clips", "<defs>" + many("<clipPath id='a%[2]d' clip-path='url(#a%[1]d)'><rect "+all+"/></clipPath>", 500) + "</defs>" + repeat(300, "<rect "+all+" clip-path='url(#a500)'/>")},
+		{"shapes of a clip", "<clipPath id='c'>" + repeat(20000, "<circle cx='20' cy='20' r='18'/>") + "</clipPath><rect " + all + " clip-path='url(#c)'/>"},
+		{"masks", mask + repeat(20000, "<rect "+all+" mask='url(#m)'/>")},
+		{"stops of a gradient", "<linearGradient id='g'>" + many("<stop offset='.%05d' stop-color='#%06x'/>", 50000) + "</linearGradient>" + repeat(3000, "<rect width='2' height='2' fill='url(#g)'/>")},
+		{"lines of a path", "<path d='M0 0" + repeat(100000, "L39 1 1 39 20 3") + "z' stroke='red'/>"},
+		{"very short dashes", "<path d='M0 0L1e9 1e9M0 0H40' stroke='#000' stroke-dasharray='1e-9 1e-9'/>"},
+		{"groups in masks", mask + repeat(40, "<g mask='url(#m)'>") + repeat(2000, "<rect width='2' height='2'/>") + repeat(40, "</g>")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if summary := runStdReader(t, bin, "svg", []byte(svgFile(c.body))); !strings.HasPrefix(summary, "svg ok 40 40 ") || !strings.HasSuffix(summary, " holds") {
+				t.Fatalf("the summary is %q", summary)
+			}
+		})
+	}
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the eleven readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow", "FuzzSelfHostStdPage"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow", "FuzzSelfHostStdPage", "FuzzSelfHostStdSVG"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0

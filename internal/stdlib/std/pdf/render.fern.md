@@ -4102,24 +4102,9 @@ function (s: Shade) circled(t: f64): f64 {
 
 // The parameter of the point (u, v) between the two circles of `s`.
 function (s: Shade) around(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
-  let (px, py) = (u - c[0], v - c[1]);
-  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
-  let a = dx * dx + dy * dy - dr * dr;
-  let b = px * dx + py * dy + c[2] * dr;
-  let k = px * px + py * py - c[2] * c[2];
-  if a == 0.0 {
-    return if b == 0.0 { NOWHERE } else { s.circled(k / (2.0 * b)) };
-  }
-  let under = b * b - a * k;
-  if !(under >= 0.0) {
-    return NOWHERE;
-  }
-  let root = under.sqrt();
-  let (first, second) = ((b + root) / a, (b - root) / a);
-  let large = s.circled(if first > second { first } else { second });
-  return if large >= 0.0 { large } else { s.circled(if first > second { second } else { first }) };
+  let (first, second) = raster.circles(s.numbers, u, v);
+  let large = s.circled(first);
+  return if large >= 0.0 { large } else { s.circled(second) };
 }
 
 // The colour of the ramp of `s` for the parameter `t`: a colour between
