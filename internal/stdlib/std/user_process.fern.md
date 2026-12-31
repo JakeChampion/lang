@@ -670,7 +670,7 @@ pub function serve_core(mailbox: usize): () {
 // Gives the process to the core, which runs it at EL0 until an event.
 pub function (p: Process) post(c: Core): () {
   raw.store_u64(c.mailbox + 8 as usize, p.frame as u64);
-  raw.store_u64(c.mailbox + 16 as usize, p.tables.root as u64);
+  raw.store_u64(c.mailbox + 16 as usize, p.tables.root() as u64);
   unsafe {
     __atomic_store_release(c.mailbox, CORE_POSTED);
   }
