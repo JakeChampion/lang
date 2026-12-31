@@ -166,7 +166,7 @@ function bit(b: bool): i64 {
 // answer of a control of a camera with that lens: the torch on and off,
 // the zoom a / 1000, the focus on the point (a, b) / 1000, and refocus.
 pub function control(request: usize, session: usize, what: i32, a: i32, b: i32): i64 {
-  let l = camera.lens(camera.BACK);
+  let l = camera.lens(camera.Back);
   let c = with_lens(request, session, l);
   return match (what) {
     0 => bit(l.torch),

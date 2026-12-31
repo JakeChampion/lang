@@ -533,7 +533,7 @@ function app_main(ctx: usize): usize {
     },
     offline.Output {
       start: (address: string, name: string, title: string): i64 => download.start_with_network(ctx, address, [], name, title, wifi_only.get()),
-      status: (id: i64): i32 => download.progress(ctx, id).status,
+      status: (id: i64): download.Status => download.progress(ctx, id).status,
       remove: (ids: i64[]): bool => download.remove_many(ctx, ids),
       save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
     },

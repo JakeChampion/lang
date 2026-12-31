@@ -34,6 +34,7 @@ Call each function on the loop thread, with the context that `launch.start` gave
 ```fern
 <<module introduction>>=
 // This module reads the sensors of the phone.
+import "core/cmp";
 import "std/android";
 import "std/android/sensors/bindings";
 import "std/jni";
@@ -45,27 +46,37 @@ The kinds are the sensor types of the NDK.
 
 ```fern
 <<kinds>>=
-pub const ACCELEROMETER: i32 = 1;
+@derive(cmp.Eq)
+pub enum Kind { Accelerometer, MagneticField, Gyroscope, Light, Pressure, Proximity, Gravity, LinearAcceleration, RotationVector, StepCounter }
 
-pub const MAGNETIC_FIELD: i32 = 2;
+// The ASENSOR_TYPE_ value of `k`.
+function kind_code(k: Kind): i32 {
+  match k {
+    Accelerometer => 1,
+    MagneticField => 2,
+    Gyroscope => 4,
+    Light => 5,
+    Pressure => 6,
+    Proximity => 8,
+    Gravity => 9,
+    LinearAcceleration => 10,
+    RotationVector => 11,
+    StepCounter => 19,
+  }
+}
 
-pub const GYROSCOPE: i32 = 4;
+const KINDS: Kind[] = [Accelerometer, MagneticField, Gyroscope, Light, Pressure, Proximity, Gravity, LinearAcceleration, RotationVector, StepCounter];
 
-pub const LIGHT: i32 = 5;
+function kind_of(code: i32): Option[Kind] {
+  for k in KINDS {
+    if kind_code(k) == code {
+      return Some(k);
+    }
+  }
+  None
+}
 
-pub const PRESSURE: i32 = 6;
-
-pub const PROXIMITY: i32 = 8;
-
-pub const GRAVITY: i32 = 9;
-
-pub const LINEAR_ACCELERATION: i32 = 10;
-
-pub const ROTATION_VECTOR: i32 = 11;
-
-pub const STEP_COUNTER: i32 = 19;
-
-pub struct Reading { kind: i32, values: f32[], ns: i64 }
+pub struct Reading { kind: Kind, values: f32[], ns: i64 }
 
 pub struct Sensors { manager: usize, queue: usize, events: usize }
 ```
@@ -118,14 +129,12 @@ const EVENT_SIZE: i32 = 104;
 const BATCH: i32 = 32;
 
 // The number of values of a reading of each kind.
-function value_count(kind: i32): i32 {
-  if kind == LIGHT || kind == PRESSURE || kind == PROXIMITY || kind == STEP_COUNTER {
-    return 1;
+function value_count(kind: Kind): i32 {
+  match kind {
+    Light | Pressure | Proximity | StepCounter => 1,
+    RotationVector => 5,
+    _ => 3,
   }
-  if kind == ROTATION_VECTOR {
-    return 5;
-  }
-  3
 }
 
 function manager_of(ctx: usize): usize {
@@ -154,14 +163,14 @@ function manager_of(ctx: usize): usize {
   }
 }
 
-pub function has(ctx: usize, kind: i32): bool {
+pub function has(ctx: usize, kind: Kind): bool {
   let m = manager_of(ctx);
   unsafe {
-    return m != 0 as usize && c_default_sensor(m, kind) != 0 as usize;
+    return m != 0 as usize && c_default_sensor(m, kind_code(kind)) != 0 as usize;
   }
 }
 
-pub function start(ctx: usize, kinds: i32[], period_us: i32): Option[Sensors] {
+pub function start(ctx: usize, kinds: Kind[], period_us: i32): Option[Sensors] {
   let m = manager_of(ctx);
   if m == 0 as usize {
     return None;
@@ -173,7 +182,7 @@ pub function start(ctx: usize, kinds: i32[], period_us: i32): Option[Sensors] {
     }
     let on = 0;
     for kind in kinds {
-      let sensor: usize = c_default_sensor(m, kind);
+      let sensor: usize = c_default_sensor(m, kind_code(kind));
       if sensor != 0 as usize && c_enable(queue, sensor) >= 0 {
         let rate: i32 = c_set_rate(queue, sensor, period_us);
         on += 1;
@@ -187,14 +196,16 @@ pub function start(ctx: usize, kinds: i32[], period_us: i32): Option[Sensors] {
   }
 }
 
-function reading_at(at: usize): Reading {
+// The reading of the event at `at`, or None for a kind that has no name
+// here.
+function reading_at(at: usize): Option[Reading] {
   unsafe {
-    let kind: i32 = __load_i32(at + 8 as usize);
+    let kind = kind_of(__load_i32(at + 8 as usize))?;
     let values: f32[] = [];
     for i in 0..value_count(kind) {
       values = values.append(f32_from_bits(__load_i32(at + (24 + 4 * i) as usize)));
     }
-    return Reading { kind: kind, values: values, ns: __load_i64(at + 16 as usize) };
+    return Some(Reading { kind: kind, values: values, ns: __load_i64(at + 16 as usize) });
   }
 }
 
@@ -218,7 +229,9 @@ function drained(s: Sensors): Reading[] {
         break;
       }
       for i in 0..n as i32 {
-        out = out.append(reading_at(s.events + (i * EVENT_SIZE) as usize));
+        if let Some(r) = reading_at(s.events + (i * EVENT_SIZE) as usize) {
+          out = out.append(r);
+        }
       }
       if n < BATCH as i64 {
         break;

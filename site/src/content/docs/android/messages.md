@@ -294,7 +294,7 @@ ID of a notification that shows changes that notification.
 ```fern
 import "std/android/notify";
 
-notify.channel(ctx, notify.Channel { id: "downloads", name: "Downloads", importance: notify.LOW });
+notify.channel(ctx, notify.Channel { id: "downloads", name: "Downloads", importance: notify.Low });
 let n = notify.note(1, "downloads", "Album", "Downloading");
 let shown = notify.post(ctx, notify.Note { ...n, progress: 40, ongoing: true });
 ```
@@ -315,7 +315,7 @@ values wait. `sensors.event` reads them.
 ```fern
 import "std/android/sensors";
 
-let on = sensors.start(ctx, [sensors.ACCELEROMETER], 20000);
+let on = sensors.start(ctx, [sensors.Accelerometer], 20000);
 
 // For each event of the loop:
 for r in sensors.event(s, e) {
@@ -444,7 +444,7 @@ opens a camera, and the loop then gives the event
 ```fern
 import "std/android/camera";
 
-let on = camera.start(ctx, camera.BACK, 640, 480);
+let on = camera.start(ctx, camera.Back, 640, 480);
 
 // For each event of the loop:
 if let Some(f) = camera.event(c, e) {
@@ -452,7 +452,7 @@ if let Some(f) = camera.event(c, e) {
 }
 ```
 
-`camera.sizes(camera.BACK)` gives the sizes that the camera can give.
+`camera.sizes(camera.Back)` gives the sizes that the camera can give.
 The app needs the permission `CAMERA`, and `camera.ask(ctx)` shows its
 dialog. Stop the camera at each Pause with `camera.stop`, because an open
 camera uses power and other apps cannot use it.

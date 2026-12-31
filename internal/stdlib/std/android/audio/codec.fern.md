@@ -17,7 +17,7 @@ PCM output is interleaved signed 16-bit or float32 in native byte order.
 `FormatChanged` gives the actual sample rate, channel count, encoding, and channel mask.
 The caller must check this format before playback. Other PCM encodings return `Unsupported`.
 
-`Config.pcm_encoding` accepts zero for the platform default, `PCM_I16`, or `PCM_F32`.
+`Config.pcm_encoding` is `None` for the platform default, or `I16` or `F32`.
 An explicit request sets `pcm-encoding` and rejects a different output encoding.
 Float PCM can preserve 24-bit integer precision. It cannot preserve every 32-bit integer sample.
 Use the Fern decoder when exact source precision exceeds the platform output format.
@@ -35,6 +35,7 @@ This module does not trim encoder delay, apply replay gain, resample, or perform
 ```fern
 <<*>>=
 // This module decodes audio packets through Android MediaCodec decoders.
+import "core/cmp";
 import "std/android/audio/capabilities";
 import "std/android/video/capabilities" as policy;
 import "std/android/video" as shared;
@@ -43,11 +44,11 @@ import "std/video/frame";
 
 pub struct Limits { max_packet_bytes: i32, max_output_bytes: i32, max_sample_rate: i32, max_channels: i32 }
 
-pub struct Config { request: capabilities.Request, csd0: u8[], csd1: u8[], csd2: u8[], pcm_encoding: i32 }
+pub struct Config { request: capabilities.Request, csd0: u8[], csd1: u8[], csd2: u8[], pcm_encoding: Option[Pcm] }
 
-pub struct Decoder { handle: usize, scratch: usize, limits: Limits, pcm_encoding: i32 }
+pub struct Decoder { handle: usize, scratch: usize, limits: Limits, pcm_encoding: Option[Pcm] }
 
-pub struct Format { sample_rate: i32, channels: i32, encoding: i32, channel_mask: i32 }
+pub struct Format { sample_rate: i32, channels: i32, encoding: Pcm, channel_mask: i32 }
 
 pub enum Output { Retry, BuffersChanged, FormatChanged(Format), Buffer(shared.OutputBuffer) }
 
@@ -57,9 +58,25 @@ pub struct Selected { decoder: Decoder, info: capabilities.CodecInfo, attempts: 
 
 pub struct OpenFailure { error: frame.VideoError, attempts: Attempt[] }
 
-pub const PCM_I16: i32 = 2;
+// The form of one sample of the PCM output.
+@derive(cmp.Eq)
+pub enum Pcm { I16, F32 }
 
-pub const PCM_F32: i32 = 4;
+// The ENCODING_PCM_ value of `AudioFormat` for `p`.
+function pcm_code(p: Pcm): i32 {
+  match p {
+    I16 => 2,
+    F32 => 4,
+  }
+}
+
+function pcm_of(code: i32): Option[Pcm] {
+  match code {
+    2 => Some(I16),
+    4 => Some(F32),
+    _ => None,
+  }
+}
 
 pub const FLAG_CODEC_CONFIG: u32 = 2u32;
 
@@ -73,14 +90,7 @@ function valid_limits(request: capabilities.Request, limits: Limits): bool {
   limits.max_packet_bytes > 0 && limits.max_output_bytes > 0 && limits.max_sample_rate >= request.sample_rate && limits.max_channels >= request.channels && limits.max_channels <= 8 && limits.max_sample_rate <= 768000
 }
 
-function valid_encoding(value: i32): bool {
-  value == PCM_I16 || value == PCM_F32
-}
-
 function validate(config: Config, name: string, limits: Limits): Result[(), frame.VideoError] {
-  if config.pcm_encoding != 0 && !valid_encoding(config.pcm_encoding) {
-    return Err(frame.Unsupported);
-  }
   if !capabilities.valid(config.request) || name.len() < 1 || name.len() > 512 {
     return Err(frame.Header);
   }
@@ -116,8 +126,8 @@ pub function open_named(config: Config, name: string, limits: Limits): Result[De
   shared.set_i32(format, "sample-rate", config.request.sample_rate);
   shared.set_i32(format, "channel-count", config.request.channels);
   shared.set_i32(format, "max-input-size", limits.max_packet_bytes);
-  if config.pcm_encoding != 0 {
-    shared.set_i32(format, "pcm-encoding", config.pcm_encoding);
+  if let Some(p) = config.pcm_encoding {
+    shared.set_i32(format, "pcm-encoding", pcm_code(p));
   }
   if config.request.profile > 0 {
     shared.set_i32(format, if config.request.mime == "audio/mp4a-latm" { "aac-profile" } else { "profile" }, config.request.profile);
@@ -205,23 +215,22 @@ function output_format(decoder: Decoder): Result[Format, frame.VideoError] {
   if format == 0 as usize {
     return Err(frame.Platform);
   }
-  let result = Format {
-    sample_rate: shared.get_i32_key(format, "sample-rate\x00", 0, decoder.scratch),
-    channels: shared.get_i32_key(format, "channel-count\x00", 0, decoder.scratch),
-    encoding: shared.get_i32_key(format, "pcm-encoding\x00", PCM_I16, decoder.scratch),
-    channel_mask: shared.get_i32_key(format, "channel-mask\x00", 0, decoder.scratch),
-  };
+  let sample_rate = shared.get_i32_key(format, "sample-rate\x00", 0, decoder.scratch);
+  let channels = shared.get_i32_key(format, "channel-count\x00", 0, decoder.scratch);
+  let encoding = shared.get_i32_key(format, "pcm-encoding\x00", pcm_code(I16), decoder.scratch);
+  let channel_mask = shared.get_i32_key(format, "channel-mask\x00", 0, decoder.scratch);
   let _ = shared.c_format_delete(format);
-  if result.sample_rate < 1 || result.channels < 1 {
+  if sample_rate < 1 || channels < 1 {
     return Err(frame.Platform);
   }
-  if result.sample_rate > decoder.limits.max_sample_rate || result.channels > decoder.limits.max_channels {
+  if sample_rate > decoder.limits.max_sample_rate || channels > decoder.limits.max_channels {
     return Err(frame.Limit);
   }
-  if !valid_encoding(result.encoding) || decoder.pcm_encoding != 0 && result.encoding != decoder.pcm_encoding {
+  let pcm = pcm_of(encoding).ok_or(frame.Unsupported)?;
+  if decoder.pcm_encoding.unwrap_or(pcm) != pcm {
     return Err(frame.Unsupported);
   }
-  Ok(result)
+  Ok(Format { sample_rate: sample_rate, channels: channels, encoding: pcm, channel_mask: channel_mask })
 }
 
 pub function (decoder: Decoder) output(timeout_us: i64): Result[Output, frame.VideoError] {

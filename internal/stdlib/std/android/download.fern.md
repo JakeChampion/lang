@@ -14,7 +14,7 @@ This module downloads a file through the `DownloadManager` of Android, into the 
 
 Call each function on the loop thread, with the context that `launch.start` gave the loop. The app needs the permission `android.permission.INTERNET`. The files directory needs no other permission.
 
-A status is one of `PENDING`, `RUNNING`, `PAUSED`, `DONE` and `FAILED`, the values of `DownloadManager.STATUS_*`. `GONE` is the status of an ID that Android does not know, for example after the user deleted the download. `start` gives -1 when Android does not take the download.
+A `Status` names the values of `DownloadManager.STATUS_*`. `Gone` is the status of an ID that Android does not know, for example after the user deleted the download. `start` gives -1 when Android does not take the download.
 
 ## Module assembly
 
@@ -34,6 +34,7 @@ A status is one of `PENDING`, `RUNNING`, `PAUSED`, `DONE` and `FAILED`, the valu
 ```fern
 <<module introduction>>=
 // This module downloads files through the DownloadManager of Android.
+import "core/cmp";
 import "std/android";
 import "std/jni";
 import "std/android/download/bindings";
@@ -44,21 +45,38 @@ import "std/result";
 
 ```fern
 <<states>>=
-pub const GONE: i32 = 0;
+// How far a download is. `Gone` is a download that Android does not know.
+@derive(cmp.Eq)
+pub enum Status { Gone, Pending, Running, Paused, Done, Failed }
 
-pub const PENDING: i32 = 1;
+// The STATUS_ value of `DownloadManager` for the status, or 0 for `Gone`.
+// An app can keep it in a file, and read it with `status_of`.
+pub function (s: Status) code(): i32 {
+  match s {
+    Gone => 0,
+    Pending => 1,
+    Running => 2,
+    Paused => 4,
+    Done => 8,
+    Failed => 16,
+  }
+}
 
-pub const RUNNING: i32 = 2;
-
-pub const PAUSED: i32 = 4;
-
-pub const DONE: i32 = 8;
-
-pub const FAILED: i32 = 16;
+// The status of the STATUS_ value `code`. It is `Gone` for each other value.
+pub function status_of(code: i32): Status {
+  match code {
+    1 => Pending,
+    2 => Running,
+    4 => Paused,
+    8 => Done,
+    16 => Failed,
+    _ => Gone,
+  }
+}
 
 // The status of a download, the bytes that came, and the size of the file
 // or -1.
-pub struct Progress { status: i32, done: i64, total: i64 }
+pub struct Progress { status: Status, done: i64, total: i64 }
 
 // DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED.
 const NOTIFY_COMPLETED: i32 = 1;
@@ -105,7 +123,7 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
 }
 
 pub function progress(ctx: usize, id: i64): Progress {
-  let gone = Progress { status: GONE, done: 0i64, total: -1i64 };
+  let gone = Progress { status: Gone, done: 0i64, total: -1i64 };
   let Some(s) = session(ctx) else {
     return gone;
   };
@@ -133,7 +151,7 @@ function query(s: Session, id: i64): Result[bindings.Cursor, jni.JavaError] {
 function row(s: Session, cursor: bindings.Cursor): Result[Progress, jni.JavaError] {
   let c = s.c.cursor;
   let at = c.get_column_index(s.e, cursor, "status")?;
-  let status = if at < 0 { 0 } else { c.get_int(s.e, cursor, at)? };
+  let status = if at < 0 { Gone } else { status_of(c.get_int(s.e, cursor, at)?) };
   let done = long_column(s, cursor, "bytes_so_far")?;
   let total = long_column(s, cursor, "total_size")?;
   Ok(Progress { status: status, done: done, total: if total > 0i64 { total } else { -1i64 } })
