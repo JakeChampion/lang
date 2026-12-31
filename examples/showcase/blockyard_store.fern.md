@@ -78,7 +78,7 @@ An absent file is a new world. Every other read failure remains an error.
 ```fern
 <<File operations>>=
 function text(path: string): Result[Option[string], string] {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(info) => {
       if info.size > 33554432 {
         return Err("World file exceeds its recovery limit.");

@@ -119,7 +119,7 @@ function apps_of(dir: string): apps.App[] {
     apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64 },
     apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64 },
   ];
-  all.filter((a: apps.App): bool => stat(a.path).is_ok())
+  all.filter((a: apps.App): bool => filesystem.metadata(a.path).is_ok())
 }
 
 function film_of(dir: string, playing: Cell[bool], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
@@ -239,7 +239,7 @@ function test_copy_and_move(): test.TestOutcome {
   if names(s) != "notes.txt,photo.jpg" || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n" {
     return test.fail("the copy gave " + names(s));
   }
-  if stat(dir + "/notes.txt").is_err() {
+  if filesystem.metadata(dir + "/notes.txt").is_err() {
     return test.fail("a copy must keep the source");
   }
   // The same items again get new names.
@@ -248,7 +248,7 @@ function test_copy_and_move(): test.TestOutcome {
   s = done(sim.back(s));
   s = done(sim.tap(s, "Download"));
   s = done(sim.tap(s, "Paste here"));
-  let moved = names(s) == "old,notes.txt" && stat(dir + "/Music/notes.txt").is_err() && stat(dir + "/Download/notes.txt").is_ok();
+  let moved = names(s) == "old,notes.txt" && filesystem.metadata(dir + "/Music/notes.txt").is_err() && filesystem.metadata(dir + "/Download/notes.txt").is_ok();
   let removed = remove_dir_all(dir);
   test.assert_eq(moved, true)
 }
@@ -265,7 +265,7 @@ function test_folder_rename_delete(): test.TestOutcome {
   s = sim.type_in(s, "name", "Trips");
   preview(s, "05-new-folder");
   s = done(sim.tap(s, "Save"));
-  if stat(dir + "/Trips").is_err() || names(s) != "Download,Music,Trips,notes.txt,photo.jpg" {
+  if filesystem.metadata(dir + "/Trips").is_err() || names(s) != "Download,Music,Trips,notes.txt,photo.jpg" {
     return test.fail("the new folder is not there: " + names(s));
   }
   s = sim.tap(s, "notes.txt");
@@ -273,7 +273,7 @@ function test_folder_rename_delete(): test.TestOutcome {
   s = sim.tap(s, "Rename");
   s = sim.type_in(s, "name", "todo.txt");
   s = done(sim.tap(s, "Save"));
-  if stat(dir + "/todo.txt").is_err() || stat(dir + "/notes.txt").is_ok() {
+  if filesystem.metadata(dir + "/todo.txt").is_err() || filesystem.metadata(dir + "/notes.txt").is_ok() {
     return test.fail("the rename did not move the file");
   }
   s = sim.tap(s, "todo.txt");
@@ -284,15 +284,15 @@ function test_folder_rename_delete(): test.TestOutcome {
   }
   s = sim.back(s);
   s = sim.tap(s, "Delete");
-  if stat(dir + "/todo.txt").is_err() || !sim.says(s, "Confirm delete") {
+  if filesystem.metadata(dir + "/todo.txt").is_err() || !sim.says(s, "Confirm delete") {
     return test.fail("the first tap of Delete must only ask");
   }
   s = done(sim.tap(s, "Confirm delete"));
-  let gone = stat(dir + "/todo.txt").is_err();
+  let gone = filesystem.metadata(dir + "/todo.txt").is_err();
   s = sim.hold(s, "Download");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  let folder_gone = stat(dir + "/Download").is_err() && names(s) == "Music,Trips,photo.jpg";
+  let folder_gone = filesystem.metadata(dir + "/Download").is_err() && names(s) == "Music,Trips,photo.jpg";
   let removed = remove_dir_all(dir);
   test.assert_eq(gone && folder_gone, true)
 }
@@ -718,7 +718,7 @@ function test_backup(): test.TestOutcome {
   s = far(s, "Save");
   s = sim.type_in(s, "backup-password", "short");
   s = sim.tap(s, "Save");
-  let refused = s.shell.app.fault == "Give a password of 8 characters or more for the backup." && stat(dir + "/Download/" + files.BACKUP_NAME).is_err();
+  let refused = s.shell.app.fault == "Give a password of 8 characters or more for the backup." && filesystem.metadata(dir + "/Download/" + files.BACKUP_NAME).is_err();
   s = sim.type_in(s, "backup-password", "long enough");
   s = sim.tap(s, "Save");
   let text = read_file(dir + "/Download/" + files.BACKUP_NAME).unwrap_or("");
@@ -757,10 +757,10 @@ function test_usage(): test.TestOutcome {
   s = sim.tap(s, "Keep " + second);
   s = sim.tap(s, "Delete the copy · 2.9 KB");
   let confirm = "Confirm: keep " + store.base(second);
-  let asked = sim.shows(s, confirm) && stat(dir + "/Stuff/film.mkv").is_ok() && stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  let asked = sim.shows(s, confirm) && filesystem.metadata(dir + "/Stuff/film.mkv").is_ok() && filesystem.metadata(dir + "/Stuff/deep/film copy.mkv").is_ok();
   s = done(sim.tap(s, confirm));
   let after = s.shell.app.usage;
-  let gone = second.len() > 0 && stat(dir + "/Stuff/" + second).is_ok() && stat(dir + "/Stuff/" + first).is_err();
+  let gone = second.len() > 0 && filesystem.metadata(dir + "/Stuff/" + second).is_ok() && filesystem.metadata(dir + "/Stuff/" + first).is_err();
   let none = sim.shows(s, "No file is a copy of another one.");
   s = done(sim.tap(s, "Go to deep/same size.bin"));
   let went = s.shell.app.path;
@@ -1041,7 +1041,7 @@ function test_sync(): test.TestOutcome {
   preview(s, "43-sync");
   let listed = sim.says(s, "Music → Backup") && sim.says(s, "IN STEP");
   s = copied(sim.tap(s, "Sync Music and Backup now"));
-  let again = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaaaa" && stat(dir + "/Music/extra.mp3").is_err();
+  let again = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaaaa" && filesystem.metadata(dir + "/Music/extra.mp3").is_err();
   s = copied(sim.tap(s, "Sync Music and Backup now"));
   let nothing = s.shell.app.note == "The two folders are in step already.";
   s = sim.tap(s, "Both ways for Music and Backup");
@@ -1060,7 +1060,7 @@ function test_sync(): test.TestOutcome {
   let hour = left > 0i64 && !files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS - 1i64) && files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS);
   t = sim.tap(t, "Remove: Music and Backup");
   t = done(sim.tap(t, "Confirm removal: Music and Backup"));
-  let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
+  let dropped = !sim.says(t, "IN STEP") && filesystem.metadata(dir + "/Backup/late.mp3").is_ok();
   let removed = remove_dir_all(dir);
   all_of([
     test.assert_eq(wrote && first, true),
@@ -1478,7 +1478,7 @@ function test_apk_signer_note(): test.TestOutcome {
 // The items of the folder `dir` that `paths` names and that are there, then
 // what the app told the person.
 function held(s: sim.Sim[files.Model, files.Msg], dir: string, paths: string[]): string {
-  paths.filter((p: string): bool => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note
+  paths.filter((p: string): bool => filesystem.metadata(dir + p).is_ok()).join(",") + "|" + s.shell.app.note
 }
 
 // Items go to the vault with a password, and leave their folder. A
@@ -1513,7 +1513,7 @@ function test_vault(): test.TestOutcome {
   again = done(sim.tap(again, "Take out of the vault"));
   let asks = again.shell.app.ask.is_some().to_string() + " " + held(again, dir, ["/.FernVault/Music.zip"]);
   again = done(sim.tap(sim.type_in(again, "secret", "key one"), "Continue"));
-  let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + stat(dir + "/.FernVault/Music.zip").is_err().to_string();
+  let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + filesystem.metadata(dir + "/.FernVault/Music.zip").is_err().to_string();
   let note = again.shell.app.note;
   let removed = remove_dir_all(dir);
   all_of([
@@ -1573,7 +1573,7 @@ function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
   let s = done(sim.tap(done(sim.send(simulator(dir, []), files.GoHome)), "Search the phone"));
-  let built = stat(dir + "/.cache/index.tsv").is_ok();
+  let built = filesystem.metadata(dir + "/.cache/index.tsv").is_ok();
   s = done(sim.type_in(s, "everywhere", "NOTES"));
   let hits = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len())).join(",");
   s = done(sim.type_in(s, "everywhere", "no such thing"));
@@ -1918,7 +1918,7 @@ function test_search_below(): test.TestOutcome {
   s = sim.type_in(s, "name", "may.txt");
   s = done(sim.tap(s, "Save"));
   // The filter stays, so the folder shows its one file with that text.
-  let renamed = stat(dir + "/Download/old/may.txt").is_ok() && names(s) == "notes.txt";
+  let renamed = filesystem.metadata(dir + "/Download/old/may.txt").is_ok() && names(s) == "notes.txt";
   let removed = remove_dir_all(dir);
   test.assert_eq(wrote && renamed, true)
 }
@@ -2207,7 +2207,7 @@ function test_copy_again(): test.TestOutcome {
   for i in 0..6 {
     s = done(s);
   }
-  let copied = read_file_bytes(dir + "/Music/photo.jpg").unwrap_or([]) == [1u8, 2u8, 3u8, 4u8] && read_file(dir + "/Music/notes (2).txt").unwrap_or("").contains("MILK") && stat(dir + "/Music/notes.txt").is_err();
+  let copied = read_file_bytes(dir + "/Music/photo.jpg").unwrap_or([]) == [1u8, 2u8, 3u8, 4u8] && read_file(dir + "/Music/notes (2).txt").unwrap_or("").contains("MILK") && filesystem.metadata(dir + "/Music/notes.txt").is_err();
   let ended = s.shell.app.task.is_none() && s.shell.app.left.is_none() && !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
   test.assert_eq([wrote, shown, copied, ended].map((b: bool): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.")
@@ -2222,7 +2222,7 @@ function test_trash(): test.TestOutcome {
   s = sim.tap(s, "photo.jpg");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  if names(s) != "Download,Music" || !sim.shows(s, "Moved to the trash.") || stat(dir + "/notes.txt").is_ok() {
+  if names(s) != "Download,Music" || !sim.shows(s, "Moved to the trash.") || filesystem.metadata(dir + "/notes.txt").is_ok() {
     return test.fail("the delete left " + names(s));
   }
   s = sim.back(s);
@@ -2241,7 +2241,7 @@ function test_trash(): test.TestOutcome {
   s = sim.hold(s, "photo.jpg");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  let emptied = files.shown(s.shell.app).len() == 0 && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0 && stat(dir + "/photo.jpg").is_err();
+  let emptied = files.shown(s.shell.app).len() == 0 && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0 && filesystem.metadata(dir + "/photo.jpg").is_err();
   let removed = remove_dir_all(dir);
   test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true")
 }
@@ -2254,24 +2254,24 @@ function test_undo(): test.TestOutcome {
   s = sim.hold(s, "notes.txt");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  let offered = sim.says(s, "Undo: Moved to the trash.") && stat(dir + "/notes.txt").is_err();
+  let offered = sim.says(s, "Undo: Moved to the trash.") && filesystem.metadata(dir + "/notes.txt").is_err();
   s = done(sim.tap(s, "Undo"));
   let restored = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && !sim.shows(s, "Undo") && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0;
   s = sim.tap(s, "notes.txt");
   s = sim.tap(s, "Rename");
   s = sim.type_in(s, "name", "todo.txt");
   s = done(sim.tap(s, "Save"));
-  let renamed = stat(dir + "/todo.txt").is_ok() && sim.says(s, "Undo: Renamed.");
+  let renamed = filesystem.metadata(dir + "/todo.txt").is_ok() && sim.says(s, "Undo: Renamed.");
   s = done(sim.tap(s, "Undo"));
-  let named_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/todo.txt").is_err();
+  let named_back = filesystem.metadata(dir + "/notes.txt").is_ok() && filesystem.metadata(dir + "/todo.txt").is_err();
   s = sim.hold(s, "notes.txt");
   s = sim.tap(s, "photo.jpg");
   s = sim.tap(s, "Move");
   s = done(sim.tap(s, "Music"));
   s = done(sim.tap(s, "Paste here"));
-  let moved = stat(dir + "/Music/photo.jpg").is_ok() && stat(dir + "/photo.jpg").is_err();
+  let moved = filesystem.metadata(dir + "/Music/photo.jpg").is_ok() && filesystem.metadata(dir + "/photo.jpg").is_err();
   s = done(sim.tap(s, "Undo"));
-  let moved_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/photo.jpg").is_ok() && read_dir(dir + "/Music").unwrap_or(["x"]).len() == 0;
+  let moved_back = filesystem.metadata(dir + "/notes.txt").is_ok() && filesystem.metadata(dir + "/photo.jpg").is_ok() && read_dir(dir + "/Music").unwrap_or(["x"]).len() == 0;
   // Music gets a file with the name of the file that moves in.
   let wrote = write_file(dir + "/Music/notes.txt", "other").is_ok();
   s = done(sim.back(s));

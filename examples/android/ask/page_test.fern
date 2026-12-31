@@ -382,14 +382,14 @@ function test_delete_the_model(): test.TestOutcome {
   let stale = write_file(private + "/" + library.WEIGHTS, "the weights of an early build");
   let s = until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, page.system(page.no_fetch())), page.READY);
   let weights = home_of(private) + "/" + library.WEIGHTS;
-  let copied = [stat(private + "/" + library.WEIGHTS).is_ok().to_string(), stat(weights).is_ok().to_string()];
+  let copied = [filesystem.metadata(private + "/" + library.WEIGHTS).is_ok().to_string(), filesystem.metadata(weights).is_ok().to_string()];
   s = settings(s, page.DROP_LABEL + CHECKPOINT);
   let named = sim.shows(s, page.IN_USE);
   s = sim.tap(s, page.DROP_LABEL + CHECKPOINT);
-  let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.DROP_SURE).to_string(), stat(weights).is_ok().to_string()];
+  let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.DROP_SURE).to_string(), filesystem.metadata(weights).is_ok().to_string()];
   s = sim.tap(s, page.DROP_SURE);
   let p = s.shell.app;
-  let gone = [p.phase.to_string(), p.setting.to_string(), p.model.is_none().to_string(), stat(home_of(private)).is_ok().to_string(), sim.shows(s, "Qwen3-0.6B" + page.CHOSEN).to_string()];
+  let gone = [p.phase.to_string(), p.setting.to_string(), p.model.is_none().to_string(), filesystem.metadata(home_of(private)).is_ok().to_string(), sim.shows(s, "Qwen3-0.6B" + page.CHOSEN).to_string()];
   s = sim.event(s, android.Destroy);
   let got = [copied.join(" "), named.to_string(), asked.join(" "), gone.join(" ")];
   let want = ["false true", "true", page.READY.to_string() + " true true", page.NO_MODEL.to_string() + " false true false true"];
@@ -404,7 +404,7 @@ function test_the_model_of_an_earlier_build(): test.TestOutcome {
   let put = library.fixture().copy(fixture_dir(), private);
   let _ = write_file(private + "/mark", "1");
   let s = until(started(page.Dirs { model: private, shared: "", talks: "" }), page.READY);
-  let got = [s.shell.app.loaded, stat(private).is_ok().to_string(), read_file(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
+  let got = [s.shell.app.loaded, filesystem.metadata(private).is_ok().to_string(), read_file(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
   s = sim.event(s, android.Destroy);
   test.assert_eq(got.join("|"), CHECKPOINT + "|false|1|" + CHECKPOINT)
 }
@@ -603,7 +603,7 @@ function test_download_a_second_model(): test.TestOutcome {
     steps += 1;
   }
   let p = s.shell.app;
-  let end = [p.phase.to_string(), p.loaded, p.note, p.have.join(","), stat(shared + "/config.json").is_ok().to_string(), (fetch.coming(library.coming_path(private)).ids.len() > 0).to_string()];
+  let end = [p.phase.to_string(), p.loaded, p.note, p.have.join(","), filesystem.metadata(shared + "/config.json").is_ok().to_string(), (fetch.coming(library.coming_path(private)).ids.len() > 0).to_string()];
   s = sim.event(s, android.Destroy);
   let ready = page.READY.to_string();
   let want = [ready + " true Qwen3-1.7B", "true", "Qwen3-1.7B 4", ready + "|Qwen3-0.6B|Qwen3-1.7B" + page.CAME + "|Qwen3-0.6B," + CHECKPOINT + "|false|false"];
@@ -621,9 +621,9 @@ function test_stop_a_download(): test.TestOutcome {
   let sys = page.system(downloads(shared, cell_new(-100000)));
   let s = sim.after(started_on(dirs, sys), 30i64);
   s = sim.tap(s, page.DOWNLOAD_LABEL);
-  let there = stat(shared + "/config.json").is_ok();
+  let there = filesystem.metadata(shared + "/config.json").is_ok();
   s = sim.after(sim.tap(s, page.STOP_LABEL), 30i64);
-  let first = [there.to_string(), s.shell.app.note, s.shell.app.phase.to_string(), stat(shared + "/config.json").is_ok().to_string(), fetch.coming(library.coming_path(private)).ids.len().to_string(), sim.shows(s, page.STOP_LABEL).to_string()];
+  let first = [there.to_string(), s.shell.app.note, s.shell.app.phase.to_string(), filesystem.metadata(shared + "/config.json").is_ok().to_string(), fetch.coming(library.coming_path(private)).ids.len().to_string(), sim.shows(s, page.STOP_LABEL).to_string()];
   s = sim.tap(s, page.DOWNLOAD_ANY_LABEL);
   let again = s.shell.app.phase == page.DOWNLOADING;
   s = sim.event(s, android.Destroy);
@@ -637,7 +637,7 @@ function test_stop_a_download(): test.TestOutcome {
   save_page(s, "download.png");
   s = sim.after(sim.tap(s, page.STOP_LABEL), 30i64);
   let p = s.shell.app;
-  let second = [p.phase.to_string(), p.progress, p.coming, p.fetching.len().to_string(), stat(shared + "/config.json").is_ok().to_string()];
+  let second = [p.phase.to_string(), p.progress, p.coming, p.fetching.len().to_string(), filesystem.metadata(shared + "/config.json").is_ok().to_string()];
   s = sim.after(sim.send(s, page.Get("Qwen3-4B", true)), 30i64);
   let other = s.shell.app.coming;
   s = sim.event(s, android.Destroy);
@@ -1436,11 +1436,11 @@ function test_the_file_of_the_reading(): test.TestOutcome {
   for msg in [page.Suggesting, page.Name("Ada"), page.Notes("Be brief."), page.Remembering] {
     let _ = write_file(file, "read");
     s = sim.send(s, msg);
-    got = got.append(stat(file).is_ok().to_string());
+    got = got.append(filesystem.metadata(file).is_ok().to_string());
   }
   let _ = write_file(file, "read");
   s = sim.send(sim.send(s, page.Forget), page.Forget);
-  got = got.append(stat(file).is_ok().to_string());
+  got = got.append(filesystem.metadata(file).is_ok().to_string());
   s = sim.event(s, android.Destroy);
   test.assert_eq(got.join(" "), "true true true true false")
 }

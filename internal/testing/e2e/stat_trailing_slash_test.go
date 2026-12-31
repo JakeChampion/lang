@@ -36,16 +36,16 @@ function dir(r: Result[FileStat, IoError]): bool {
 }
 
 function main(): i32 {
-  if (!notdir(stat("f/"))) {
+  if (!notdir(filesystem.metadata("f/"))) {
     return 1;
   }
-  if (!notdir(stat("lf/"))) {
+  if (!notdir(filesystem.metadata("lf/"))) {
     return 2;
   }
   if (!notdir(filesystem.link_metadata("lf/"))) {
     return 3;
   }
-  if (!dir(stat("ld/"))) {
+  if (!dir(filesystem.metadata("ld/"))) {
     return 4;
   }
   if (!dir(filesystem.link_metadata("ld/"))) {

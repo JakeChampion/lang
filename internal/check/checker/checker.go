@@ -10612,6 +10612,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"stat":                 "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":               "filesystem.replace from \"std/filesystem\"",
 	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",
@@ -14141,85 +14142,6 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	return result
 }
 
-func (c *checker) inferUseParam(fn *ast.FuncDecl, outer *scope) {
-	if len(fn.Params) == 0 || fn.UseSource == nil {
-		return
-	}
-	untyped := fn.Params[0].Type == nil
-	cbSig := c.useCallbackSlot(fn, outer, untyped)
-	if cbSig == nil {
-		return
-	}
-	if untyped {
-		if containsParamType(cbSig.Params[0]) {
-			id := fn.UseSource.Callee.(*ast.Ident)
-			c.errfCode(fn.P, "E032", "use: could not infer binding type for %q from its arguments — add an explicit `: TYPE` annotation", id.Name)
-			return
-		}
-		fn.Params[0].Type = cbSig.Params[0]
-	}
-	if cbSig.Result != nil && !containsParamType(cbSig.Result) {
-		fn.ReturnType = cbSig.Result
-		fn.ReturnOwn = cbSig.ResultOwn
-	}
-}
-
-func (c *checker) useCallbackSlot(fn *ast.FuncDecl, outer *scope, report bool) *ast.FuncType {
-	src := fn.UseSource
-	id, ok := src.Callee.(*ast.Ident)
-	if !ok {
-		if report {
-			c.errfCode(fn.P, "E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation")
-		}
-		return nil
-	}
-	var sig *ast.FuncType
-	if t, isValue := c.identValueBinding(id.Name, outer); isValue {
-		sig, _ = t.(*ast.FuncType)
-	} else if f, visible := c.visibleFuncSig(id.Name); visible {
-		sig = f
-	}
-	if sig == nil || len(sig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q has no signature; add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	last := sig.Params[len(sig.Params)-1]
-	cbSig, isFunc := last.(*ast.FuncType)
-	if !isFunc {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's last parameter isn't a function — add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	if len(cbSig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's callback takes no arguments — there's nothing to bind", id.Name)
-		}
-		return nil
-	}
-	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen {
-		return cbSig
-	}
-	sub := map[string]ast.Type{}
-	for i, arg := range src.Args {
-		if i >= len(sig.Params)-1 {
-			break
-		}
-		argType := c.checkExpr(arg, outer)
-		if argType == nil {
-			continue
-		}
-		c.unifyType(sig.Params[i], argType, sub)
-	}
-	resolved, _ := substituteType(cbSig, sub).(*ast.FuncType)
-	if resolved == nil {
-		return cbSig
-	}
-	return resolved
-}
-
 func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen || !c.funcVisibleHere(id.Name) {
 		return false
@@ -14324,6 +14246,21 @@ func rangeIndexIn(name string, s *scope) (found, ok bool) {
 		}
 	}
 	return false, false
+}
+
+// isLocalConst reports a name that a `const` in a body declares.
+func (c *checker) isLocalConst(name string, s *scope) bool {
+	if b := s.binder(name); b != nil {
+		return b.vars[name] != nil && b.vars[name].Const
+	}
+	for i := len(c.captureChain) - 1; i >= 0; i-- {
+		if ent := c.captureChain[i]; ent.scope != nil {
+			if b := ent.scope.binder(name); b != nil {
+				return b.vars[name] != nil && b.vars[name].Const
+			}
+		}
+	}
+	return false
 }
 
 func (c *checker) isConstParam(name string, s *scope) bool {
@@ -14632,9 +14569,6 @@ func paramTypeNotIn(t ast.Type, inScope map[string]bool) (string, bool) {
 }
 
 func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
-	if fn.UseSource != nil {
-		c.inferUseParam(fn, outer)
-	}
 	sig := paramSig(fn.Params, fn.ReturnType, fn.ReturnOwn)
 	outer.set(fn.Name, sig)
 	prevInfer := c.inferReturns
@@ -17137,6 +17071,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.isConstParam(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to const parameter %s: it is the constant its instance is made for", id.Name)
+		} else if ok && c.isLocalConst(id.Name, s) {
+			c.errfCode(id.Pos(), "E091", "cannot assign to const %s", id.Name)
 		} else if ok && c.isRangeIndex(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to range index %s: the loop sets it on each turn, so use a while loop to change it", id.Name)
 		}
@@ -20345,6 +20281,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		c.settleMapColumnCall(e, hint)
 		return
 	}
+	refused := map[int]map[string]ast.Type{}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 			// A float literal does not fit an integer literal part of the
@@ -20352,7 +20289,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
 				continue
 			}
-			if !c.errFloatArgs(call, fn, tp, whole) {
+			if !c.refuseFloatArgs(call, fn, tp, whole, refused) {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
 				if c.argsRefuseTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 					call.TypeArgs[i] = c.literalPartsAt(fn, call, tp, call.TypeArgs[i], whole)
@@ -20390,7 +20327,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if pinned {
 			continue
 		}
-		if !c.errFloatArgs(call, fn, tp, want) {
+		if !c.refuseFloatArgs(call, fn, tp, want, refused) {
 			for _, a := range bound {
 				c.settleNumeric(a, want)
 			}
@@ -20406,6 +20343,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		call.TypeArgs[i] = want
 	}
+	c.errRefusedArgs(call, fn, refused)
 }
 
 // mapColumn is the index of the type argument of the map that the call
@@ -20799,21 +20737,35 @@ func (c *checker) floatLitTree(e ast.Expr) bool {
 	return isFloat && !isInt
 }
 
-// errFloatArgs reports each argument of call that gives a float literal where
-// the destination of the call gives the type parameter tp of fn an integer
-// type, as want does. It is true when it reports one.
-func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+// refuseFloatArgs adds to refused each argument of call that gives a float
+// literal where the destination of the call gives the type parameter tp of fn an
+// integer type, as want does. refused gives the label of tp for the argument.
+// It is true when there is such an argument.
+func (c *checker) refuseFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
 	args := c.floatArgs(call, fn, tp, want)
 	for _, a := range args {
-		p := fn.Params[a.j]
 		// The destination refuses the float literals of a nested open call at that call.
-		if inner := signedOperand(call.Args[a.j]); isBareParam(p.Type) && c.openGenericCall(inner) {
+		if inner := signedOperand(call.Args[a.j]); isBareParam(fn.Params[a.j].Type) && c.openGenericCall(inner) {
 			c.settleGenericCallByHint(inner, want)
 			continue
 		}
-		c.errArgMismatch(call, a.j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: a.label}))
+		if refused[a.j] == nil {
+			refused[a.j] = map[string]ast.Type{}
+		}
+		refused[a.j][tp] = a.label
 	}
 	return len(args) > 0
+}
+
+// errRefusedArgs reports each argument in refused one time, with the type
+// arguments of call for the type parameters of fn.
+func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[int]map[string]ast.Type) {
+	want := declArgs(fn.TypeParams, call.TypeArgs)
+	for _, j := range slices.Sorted(maps.Keys(refused)) {
+		got := maps.Clone(want)
+		maps.Copy(got, refused[j])
+		c.errArgMismatch(call, j, false, substituteType(fn.Params[j].Type, want), substituteType(fn.Params[j].Type, got))
+	}
 }
 
 // floatArg is an argument j that gives a float literal where an integer

@@ -282,7 +282,7 @@ checker has already produced.
   evidence vector, no capture. If handlers ever come, that is the shape, and
   they layer over this vocabulary rather than replacing it.
 - **Not `throws[E]`.** `LANGUAGE-DIRECTION.md` already deprioritised error
-  effects: `use` plus postfix `?` cover the ergonomics.
+  effects: postfix `?` covers the ergonomics.
 - **Not `suspend`.** The concurrency decision is explicit — *"No function
   coloring — suspension is a property of the block, not the function
   signature."* An effect row must not re-introduce colouring through the

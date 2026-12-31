@@ -342,8 +342,8 @@ The user-facing slice. Parser-time desugar, **emitting the Phase-2
   `internal/syntax/lexer/lexer.go` **and** `compiler/lexer.fern`.
 - Parser: `parseConcurrent` (block), `spawn EXPR`, `await EXPR` — in
   `internal/syntax/parser/parser.go` **and** `compiler/parser.fern`.
-  Model on the existing `for..in` and `use <-` desugars, which
-  already build synthetic AST (nested functions, rewritten calls) at
+  Model on the existing `for..in` desugar, which
+  already builds synthetic AST (nested functions, rewritten calls) at
   parse time.
 - AST: `*ast.Concurrent`, `*ast.Spawn`, `*ast.Await` (Go) + parallel
   union variants (Fern).
@@ -519,7 +519,7 @@ protocol leak) and `await` can sit in arbitrary control flow.
   desugar must be mirrored there before the Go compiler retires.
   Deferred while the self-host SSA-by-default migration is in flight
   (it sits near that work).
-- **Formatter round-trip**: like `use` / `for..in`, the parse-time
+- **Formatter round-trip**: like `for..in`, the parse-time
   desugar means `fern -fmt` prints the expanded form, not
   `concurrent { … }`. Acceptable (consistent with the existing
   parse-time desugars); a faithful round-trip would need a retained

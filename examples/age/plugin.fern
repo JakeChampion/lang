@@ -3,6 +3,7 @@
 // to a plugin, and the client side of the recipient-v1 and identity-v1 state
 // machines. A port of age's plugin/client.go, plugin/encode.go and
 // plugin/tui.go.
+import "std/filesystem";
 import "std/poll";
 import "std/rand";
 import "./bech32";
@@ -249,7 +250,7 @@ function look_path(file: string): Result[string, string] {
   for dir in path.split(":") {
     let d = if dir.len() == 0 { "." } else { dir.to_owned() };
     let candidate = d + "/" + file;
-    if let Ok(st) = stat(candidate) {
+    if let Ok(st) = filesystem.metadata(candidate) {
       if !st.is_dir && (st.mode & 73u32) != 0u32 {
         if !candidate.starts_with("/") {
           return Err(f"exec: {q(file)}: cannot run executable found relative to current directory");

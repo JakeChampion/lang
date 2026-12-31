@@ -1,6 +1,7 @@
 // The signatures of commits and tags (gpg-interface.c of git): the payload
 // and the signature of a signed object, and the check of the signature
 // with gpg, gpgsm or ssh-keygen.
+import "std/filesystem";
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/process";
@@ -404,7 +405,7 @@ function check_ssh(p: Programs, file: string, payload_file: string, time: i64): 
       if end > line {
         let args = ["-Y", "verify", "-n", "git", "-f", p.allowed, "-I", objects.part(find.out, line, end), "-s", file, at];
         if p.revocation.len() > 0 {
-          if let Ok(_) = stat(p.revocation) {
+          if let Ok(_) = filesystem.metadata(p.revocation) {
             args = args.concat(["-r", p.revocation]);
           } else {
             eprint("warning: ssh signing revocation file configured but not found: " + p.revocation);

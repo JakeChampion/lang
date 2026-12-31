@@ -1,0 +1,9 @@
+// `use` has a meaning only in `pub use`. A callback is a lambda.
+function twice(n: i32, k: (i32) => i32): i32 {
+  k(n * 2)
+}
+
+function main(): i32 {
+  use v <- twice(21);
+  v
+}

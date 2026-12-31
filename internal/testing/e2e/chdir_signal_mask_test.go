@@ -13,7 +13,8 @@ import (
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 )
 
-const chdirSource = `import "std/workdir";
+const chdirSource = `import "std/filesystem";
+import "std/workdir";
 // Naming every variant forces chdir's Err payload to BE the IoError enum.
 // Matching Err(e) and then dropping e does not, which is how the builtin
 // shipped with its error declared as a STRUCT of that name: unusable by
@@ -32,7 +33,7 @@ function code_of(e: IoError): i32 {
 }
 
 function main(): i32 {
-    match (stat("dev")) {
+    match (filesystem.metadata("dev")) {
         Ok(v) => { return 61; },
         Err(e) => {}
     }
@@ -40,7 +41,7 @@ function main(): i32 {
         Ok(v) => {},
         Err(e) => { return 62; }
     }
-    match (stat("dev")) {
+    match (filesystem.metadata("dev")) {
         Ok(v) => {},
         Err(e) => { return 63; }
     }
@@ -52,7 +53,7 @@ function main(): i32 {
         }
     }
     // ...and a failed move leaves the process where it was.
-    match (stat("dev")) {
+    match (filesystem.metadata("dev")) {
         Ok(v) => {},
         Err(e) => { return 65; }
     }
@@ -64,7 +65,7 @@ function main(): i32 {
             if (code_of(e) != 7) { return 69; }
         }
     }
-    match (stat("dev")) {
+    match (filesystem.metadata("dev")) {
         Ok(v) => {},
         Err(e) => { return 67; }
     }

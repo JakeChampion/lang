@@ -24,8 +24,9 @@ function by_token(token: string): Option[string] {
 }
 
 function whoami(req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] {
-  use user <- auth.bearer(req, by_token);
-  return Ok(http.ok("you are " + user));
+  auth.bearer(req, by_token, (user: string) => {
+    return Ok(http.ok("you are " + user));
+  })
 }
 
 function main(): i32 {

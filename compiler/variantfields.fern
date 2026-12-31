@@ -291,7 +291,7 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
 function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
   match st {
     ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until });
     },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, decls), line: r.line, col: r.col });

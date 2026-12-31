@@ -212,7 +212,11 @@ func printStmt(b *strings.Builder, s ast.Stmt) {
 		}
 		b.WriteByte(';')
 	case *ast.Var:
-		b.WriteString("let ")
+		if x.Const {
+			b.WriteString("const ")
+		} else {
+			b.WriteString("let ")
+		}
 		b.WriteString(x.Name)
 		if x.Type != nil {
 			b.WriteString(": ")

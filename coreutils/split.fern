@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/errno";
 import "std/string";
 import "std/array";
@@ -583,7 +584,7 @@ function tmp_root(): string {
   match env("TMPDIR") {
     Some(d) => {
       if d.len() > 0 {
-        match stat(d) {
+        match filesystem.metadata(d) {
           Ok(st) => {
             if st.is_dir {
               return d;

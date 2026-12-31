@@ -194,7 +194,6 @@ the whole suite runs in ~5 seconds.
    - `resource Foo { … }` — assembled from a keyword in the parser's
      top-level dispatch. A resource declaration has no body: the supported
      form is `resource Foo;`.
-   - `use x = e;` — a guess. The real form is `use x <- e;`.
    - a bare `x => e` lambda — the parameter list is always
      parenthesized. This one was not merely inert: it made
      `when x == y => x + y` read `y => x + y` as a lambda, so the match
@@ -206,9 +205,9 @@ the whole suite runs in ~5 seconds.
    distinguishes a description of Fern from a guess about Fern.
 
 Where coverage found a rule that was real but untested, the corpus grew
-rather than the grammar shrinking — `pub use` re-exports, struct
-patterns, and the `use` bind each had **zero** conformance coverage
-before this, and now have a case each.
+rather than the grammar shrinking — `pub use` re-exports and struct
+patterns each had **zero** conformance coverage before this, and now
+have a case each.
 
 ## Changing the grammar
 
