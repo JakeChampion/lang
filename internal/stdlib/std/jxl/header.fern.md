@@ -159,6 +159,16 @@ pub struct Picture {
   eightfold: f32[],
 }
 
+// The number of the alpha channel, or -1.
+pub function (p: Picture) alpha(): i32 {
+  for i in 0..p.extras.len() {
+    if p.extras[i].kind == 0 {
+      return i;
+    }
+  }
+  -1
+}
+
 function wide_of(ratio: i32, h: i32): i32 {
   let top: i32[] = [1, 12, 4, 3, 16, 5, 2];
   let bottom: i32[] = [1, 10, 3, 2, 9, 4, 1];

@@ -4,7 +4,7 @@ This module decodes one frame of a JPEG XL file to planes of samples. `std/jxl/d
 
 ## Model
 
-A `Layer` has three planes of colors and one plane for each extra channel. The samples are 32-bit floats, and 1.0 is the largest value of an integer sample. The planes of colors are X, Y and B, or Cb, Y and Cr, or red, green and blue.
+The result is a `Layer` of `std/jxl/layer`. `Before` has what the frame uses from earlier frames.
 
 A frame has a global section, one section for each low group, and one section for each group and pass. A frame with one group and one pass has all of them in one section.
 
@@ -21,11 +21,16 @@ import "core/cmp";
 import "std/i32";
 import "std/jxl/blocks";
 import "std/jxl/canvas";
+import "std/jxl/enlarge";
 import "std/jxl/entropy";
 import "std/jxl/header";
+import "std/jxl/layer";
 import "std/jxl/modular";
+import "std/jxl/noise";
+import "std/jxl/patches";
+import "std/jxl/splines";
 
-<<layers>>
+<<earlier frames>>
 
 <<sections>>
 
@@ -38,15 +43,13 @@ import "std/jxl/modular";
 <<decoding>>
 ```
 
-### `layers`
+### `earlier frames`
 
 ```fern
-<<layers>>=
-pub struct Layer { w: i32, h: i32, x: f32[], y: f32[], b: f32[], extras: f32[][] }
-
-pub function no_layer(): Layer {
-  Layer { w: 0, h: 0, x: [], y: [], b: [], extras: [] }
-}
+<<earlier frames>>=
+// `lows` are the low images for the levels 1 to 4 and `slots` the four frames
+// that are kept. `number` counts the frames.
+pub struct Before { lows: layer.Layer[], slots: layer.Layer[], number: i32 }
 ```
 
 ### `sections`
@@ -234,24 +237,22 @@ function floats(px: [i32], d: header.Samples): f32[] {
   out
 }
 
-function layer_of(m: modular.Image, p: header.Picture, f: header.Frame, z: header.Sizes, quant: [f32]): Layer {
+function layer_of(m: modular.Image, p: header.Picture, f: header.Frame, z: header.Sizes, quant: [f32]): layer.Layer {
   let n = modular_colors(p, f);
-  let extras: f32[][] = [];
-  for i in 0..p.extras.len() {
-    extras = extras.append(floats(m.list[n + i].px, p.extras[i].samples));
-  }
-  let out = Layer { ...no_layer(), w: z.w, h: z.h, extras: extras };
+  let planes: f32[][] = [];
   if n == 0 {
-    return out;
+    planes = [[], [], []];
+  } else if p.xyb {
+    planes = [scaled(m.list[1].px, quant[0]), scaled(m.list[0].px, quant[1]), scaled_sum(m.list[2].px, m.list[0].px, quant[2])];
+  } else {
+    for c in 0..3 {
+      planes = planes.append(if c < n { floats(m.list[c].px, p.samples) } else { planes[0] });
+    }
   }
-  if p.xyb {
-    return Layer { ...out, x: scaled(m.list[1].px, quant[0]), y: scaled(m.list[0].px, quant[1]), b: scaled_sum(m.list[2].px, m.list[0].px, quant[2]) };
+  for i in 0..p.extras.len() {
+    planes = planes.append(floats(m.list[n + i].px, p.extras[i].samples));
   }
-  let x = floats(m.list[0].px, p.samples);
-  if n == 1 {
-    return Layer { ...out, x: x, y: x, b: x };
-  }
-  Layer { ...out, x: x, y: floats(m.list[1].px, p.samples), b: floats(m.list[2].px, p.samples) }
+  layer.Layer { w: z.w, h: z.h, raw: false, planes: planes }
 }
 ```
 
@@ -279,15 +280,48 @@ pub function count_of(f: header.Frame, z: header.Sizes): i64 {
   2i64 + z.low_columns as i64 * z.low_rows as i64 + groups * f.passes as i64
 }
 
+// What the frame draws over its samples.
+struct Over { patches: patches.Patch[], splines: splines.Spline[], noise: f32[] }
+
+const NOTHING: Over = Over { patches: [], splines: [], noise: [] };
+
+function read_over(own s: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes, before: Before): (Over, entropy.In) {
+  let cur = s;
+  let list: patches.Patch[] = [];
+  let lines: splines.Spline[] = [];
+  let table: f32[] = [];
+  if (f.flags & header.PATCHES) != 0 {
+    let (v, r) = patches.read(cur, data, p.extras.len(), z, before.slots);
+    list = v;
+    cur = r;
+  }
+  if (f.flags & header.SPLINES) != 0 && !cur.bad {
+    let (v, r) = splines.read(cur, data, z);
+    lines = v;
+    cur = r;
+  }
+  if (f.flags & header.NOISE) != 0 && !cur.bad {
+    let (v, r) = noise.read(cur, data);
+    table = v;
+    cur = r;
+  }
+  (Over { patches: list, splines: lines, noise: table }, cur)
+}
+
 // The part of a frame that all its sections use.
-struct Start { image: modular.Image, first: i32, quant: f32[], shared: modular.Shared, numbers: blocks.Global }
+struct Start { image: modular.Image, first: i32, quant: f32[], shared: modular.Shared, numbers: blocks.Global, over: Over }
 
-const NO_NUMBERS: blocks.Global = blocks.Global { scale: 1, low: 1, contexts: blocks.Contexts { lows: [], strengths: [], map: [], count: 0, places: 0 }, tints: blocks.Tints { unit: 0.0f32, x: 0.0f32, b: 0.0f32, low_x: 0.0f32, low_b: 0.0f32 } };
+// The numbers of a frame of integers.
+const NO_NUMBERS: blocks.Global = blocks.Global { scale: 1, low: 1, contexts: blocks.Contexts { lows: [], strengths: [], map: [], count: 0, places: 0 }, tints: blocks.Tints { unit: 0.0f32, x: 0.0f32, b: 1.0f32, low_x: 0.0f32, low_b: 0.0f32 } };
 
-function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes): (Start, entropy.In) {
-  let (quant, q) = low_quant(s, data);
+function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes, before: Before): (Start, entropy.In) {
+  let (over, o) = read_over(s, data, p, f, z, before);
+  let (quant, q) = low_quant(o, data);
   let (numbers, n) = if f.modular { (NO_NUMBERS, q) } else { blocks.read_global(q, data, p.xyb) };
-  let none = Start { image: modular.image([], 8), first: 0, quant: quant, shared: modular.nothing_shared(), numbers: numbers };
+  let none = Start { image: modular.image([], 8), first: 0, quant: quant, shared: modular.nothing_shared(), numbers: numbers, over: over };
+  if n.bad {
+    return (none, n);
+  }
   let t = entropy.bits(n, data, 1);
   let has_tree = t.v == 1;
   let list = channels_of(p, f, z);
@@ -301,17 +335,22 @@ function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.
   (Start { ...none, image: m, first: first, shared: shared }, cur)
 }
 
-// The planes of a frame of integers.
-pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[(modular.Image, f32[])] {
+// The planes of a picture that is one frame of integers.
+pub function decode_plain(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[modular.Image] {
+  let Some((m, _)) = decode_modular(data, p, f, all, Before { lows: [], slots: [], number: 0 }) else { return None; };
+  Some(m)
+}
+
+function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[(modular.Image, Start)] {
   let z = f.sizes();
-  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z);
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z, before);
   if entropy.failed(cur) {
     return None;
   }
   let shared = start.shared;
   let first = start.first;
   let m = start.image;
-  let quant = start.quant;
+  start = Start { ...start, image: modular.image([], 8) };
   let lows = z.low_columns * z.low_rows;
   for g in 0..lows {
     let (next, e) = read_group(m, part(cur, all, 1 + g), data, first, low_square(z, g), 1 + lows + g, shared);
@@ -333,7 +372,7 @@ pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all:
       }
     }
   }
-  Some((modular.undone(m), quant))
+  Some((modular.undone(m), start))
 }
 
 function low_square(z: header.Sizes, g: i32): Square {
@@ -345,11 +384,10 @@ function square(f: header.Frame, z: header.Sizes, g: i32, pass: i32): Square {
   Square { x: g % z.columns * z.side, y: g / z.columns * z.side, side: z.side, low: low, high: high }
 }
 
-// The planes of a frame of blocks. `below` is the low image of a frame that
-// has it in an earlier frame.
-function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, below: Layer): Option[Layer] {
+// The planes of a frame of blocks.
+function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[layer.Layer] {
   let z = f.sizes();
-  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z);
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z, before);
   if entropy.failed(cur) {
     return None;
   }
@@ -361,10 +399,15 @@ function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: head
   let q = blocks.squares(f, z);
   let separate = f.flags & header.LOW_FRAME != 0;
   if separate {
+    let below = before.lows[f.level];
     if below.w != z.across || below.h != z.down {
       return None;
     }
-    q = blocks.Squares { ...q, lows: [blocks.Plane { w: below.w, h: below.h, px: below.x }, blocks.Plane { w: below.w, h: below.h, px: below.y }, blocks.Plane { w: below.w, h: below.h, px: below.b }] };
+    let planes: blocks.Plane[] = [];
+    for c in 0..3 {
+      planes = planes.append(blocks.Plane { w: below.w, h: below.h, px: below.planes[c] });
+    }
+    q = blocks.Squares { ...q, lows: planes };
   }
   for g in 0..lows {
     cur = part(cur, all, 1 + g);
@@ -416,7 +459,7 @@ function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: head
   }
   let extra = layer_of(modular.undone(m), p, f, z, start.quant);
   let v = canvas.filtered(canvas.full(w.canvas, f), f.filter, q.edges, q.across);
-  Some(with_colors(extra, v))
+  finished(with_colors(extra, v), p, f, start, before)
 }
 
 // The part of the canvas that is in the frame.
@@ -431,8 +474,8 @@ function cut(v: canvas.Canvas, c: i32): f32[] {
   out
 }
 
-function with_colors(own l: Layer, v: canvas.Canvas): Layer {
-  Layer { ...l, x: cut(v, 0), y: cut(v, 1), b: cut(v, 2) }
+function with_colors(own l: layer.Layer, v: canvas.Canvas): layer.Layer {
+  layer.Layer { ...l, planes: l.planes.with(0, cut(v, 0)).with(1, cut(v, 1)).with(2, cut(v, 2)) }
 }
 
 function pasted_plane(own px: f32[], v: canvas.Canvas, c: i32, f: header.Frame, from: [f32]): f32[] {
@@ -447,7 +490,7 @@ function pasted_plane(own px: f32[], v: canvas.Canvas, c: i32, f: header.Frame, 
 }
 
 // Gives a frame of integers planes of its full size, and does its filters.
-function smoothed(own l: Layer, f: header.Frame): Layer {
+function smoothed(own l: layer.Layer, f: header.Frame): layer.Layer {
   if !f.filter.smooth && f.filter.edges == 0 && !blocks.subsampled(f) {
     return l;
   }
@@ -456,7 +499,7 @@ function smoothed(own l: Layer, f: header.Frame): Layer {
   let v = canvas.canvas(l.w, l.h, across, down);
   let px = v.px;
   v = canvas.Canvas { ...v, px: [] };
-  px = pasted_plane(pasted_plane(pasted_plane(px, v, 0, f, l.x), v, 1, f, l.y), v, 2, f, l.b);
+  px = pasted_plane(pasted_plane(pasted_plane(px, v, 0, f, l.planes[0]), v, 1, f, l.planes[1]), v, 2, f, l.planes[2]);
   let edges = __alloc_f32(across * down);
   for i in 0..across * down {
     edges = edges.with(i, -1.1715729f32 / f.filter.sigma);
@@ -464,11 +507,52 @@ function smoothed(own l: Layer, f: header.Frame): Layer {
   with_colors(l, canvas.filtered(canvas.full(canvas.Canvas { ...v, px: px }, f), f.filter, edges, across))
 }
 
-pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, below: Layer): Option[Layer] {
-  if !f.modular {
-    return decode_blocks(data, p, f, all, below);
+// Makes planes from `first` to `last` as large as the frame.
+function enlarged(own l: layer.Layer, p: header.Picture, f: header.Frame, first: i32, last: i32): layer.Layer {
+  let z = f.sizes();
+  let planes = l.planes;
+  for c in first..last {
+    let up = if c < 3 { f.up } else { f.extra_up[c - 3] };
+    if up > 1 {
+      let px = planes[c];
+      planes = planes.with(c, []);
+      planes = planes.with(c, enlarge.plane(px, header.over(z.full_w, up), header.over(z.full_h, up), p, up, z.full_w, z.full_h));
+    }
   }
-  let Some((m, quant)) = decode_modular(data, p, f, all) else { return None; };
-  Some(smoothed(layer_of(m, p, f, f.sizes(), quant), f))
+  layer.Layer { ...l, planes: planes }
+}
+
+// Draws the patches, the splines and the noise, and gives the full size.
+function finished(own l: layer.Layer, p: header.Picture, f: header.Frame, start: Start, before: Before): Option[layer.Layer] {
+  let z = f.sizes();
+  let count = 3 + f.extra_up.len();
+  let late = f.up > 1;
+  for up in f.extra_up {
+    late = late && up == f.up;
+  }
+  if !late {
+    l = enlarged(l, p, f, 3, count);
+  }
+  let over = start.over;
+  let tints = start.numbers.tints;
+  l = patches.draw(l, p, over.patches, before.slots);
+  if over.splines.len() > 0 {
+    let Some(drawn) = splines.draw(l, over.splines, tints.x, tints.b) else { return None; };
+    l = drawn;
+  }
+  l = enlarged(l, p, f, 0, if late { count } else { 3 });
+  l = layer.Layer { ...l, w: z.full_w, h: z.full_h };
+  if over.noise.len() > 0 {
+    l = noise.add(l, over.noise, z.side, before.number, tints.x, tints.b);
+  }
+  Some(l)
+}
+
+pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[layer.Layer] {
+  if !f.modular {
+    return decode_blocks(data, p, f, all, before);
+  }
+  let Some((m, start)) = decode_modular(data, p, f, all, before) else { return None; };
+  finished(smoothed(layer_of(m, p, f, f.sizes(), start.quant), f), p, f, start, before)
 }
 ```
