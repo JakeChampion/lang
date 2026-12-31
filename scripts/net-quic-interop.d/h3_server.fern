@@ -61,7 +61,7 @@ function served(s: Server, c: h3q.Conn): Server {
         answered += 1;
       },
       h3q.Ended(why) => {
-        print(f"fern h3 server: ended code={why.code} remote={why.remote} reason={why.reason}");
+        print(f"fern h3 server: ended code={why.code.code()} remote={why.remote} reason={why.reason}");
       },
       _ => {}
     }

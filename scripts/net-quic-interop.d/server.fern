@@ -53,7 +53,7 @@ function shown(step: conn.Conn): conn.Conn {
         print(f"fern server: connected alpn={step.alpn()}");
       },
       conn.Closed(why) => {
-        print(f"fern server: closed code={why.code} remote={why.remote} reason={why.reason}");
+        print(f"fern server: closed code={why.code.code()} remote={why.remote} reason={why.reason}");
       }
     }
   }

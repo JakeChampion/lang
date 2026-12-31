@@ -26,10 +26,12 @@ A `Picture` has four bytes for each pixel, as `std/raster` has them. `straight()
 - The properties from attributes, from the `style` attribute and from the rules of a style sheet, in the order of the CSS cascade.
 - A fill and a stroke with a colour, an alpha, dashes, caps and joins.
 - `linearGradient` and `radialGradient`, with a reference to a second gradient.
+- `pattern`, with a reference to a second pattern, a transform and a `viewBox`.
+- `marker` at the points of a `path`, a `line`, a `polyline` and a `polygon`. The paints `context-fill` and `context-stroke` give the paint of the shape in a marker, and the paint of the `use` element in its content.
 - `opacity`, `clipPath` and `mask`.
 - The text of the elements `text` and `tspan`, with the attributes `x`, `y`, `dx` and `dy`, and the properties `text-anchor`, `dominant-baseline`, `baseline-shift`, `direction` and `letter-spacing`.
 
-The module does not paint `textPath`, the attributes `rotate` and `textLength`, a line under a text and vertical text. The module does not paint markers, patterns, filters and `foreignObject`. A shape with a pattern gets the second colour of its `fill` property, or no paint. A `clip-path` property with a CSS shape has no effect. A `clip-path` property on an element in a `clipPath` element also has no effect. The module does no animation and no script.
+The module does not paint `textPath`, the attributes `rotate` and `textLength`, a line under a text and vertical text. The module does not paint filters and `foreignObject`. A shape with a pattern that has no size or no content gets the second colour of its `fill` property, or no paint. A `clip-path` property with a CSS shape has no effect. A `clip-path` property on an element in a `clipPath` element also has no effect. The module does no animation and no script.
 
 ## Contracts
 
@@ -37,6 +39,9 @@ The module does not paint `textPath`, the attributes `rotate` and `textLength`, 
 - A picture has `MAX_PIXELS` pixels at most. `render` gives a picture of 0 by 0 pixels for a larger one, and for a side less than 1.
 - The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. An element that refers to itself, and a small file that repeats an element very many times, thus come to an end.
 - The paint does not go into more than 64 elements, each in the one before it.
+- The content of a pattern has one paint, in a picture with about the pixels of one tile. A side of that picture has 4,096 pixels at most, thus a larger tile is not sharp. A tile that does not agree with the pixels of the drawing gets a mean of the 4 pixels around each point.
+- Patterns and markers are 8 deep at most together. A pattern in its own tile gives the second colour, and a marker in its own content gives no paint.
+- The clip of a marker has hard sides. A line of no length has the direction of the line before it.
 - A text with two styles is two calls of `write`. Thus letters with different styles do not join. The parts go from left to right, or from right to left when `direction` is `rtl`.
 - `baseline-shift` with the value `super` or `sub` moves the text by 0.58 of its font size, which is near the distance of a browser. `hanging` is 0.8 of the ascent.
 - Path data with an error gives the path before the error, as the SVG standard tells.
@@ -94,6 +99,10 @@ import "std/xml";
 <<shapes>>
 
 <<gradients>>
+
+<<patterns>>
+
+<<markers>>
 
 <<the text of a drawing>>
 
@@ -358,8 +367,16 @@ function repeated(letter: i32): i32 {
 // element. When the text has an error, the path has the commands before
 // the error.
 pub function path(data: string): vector.Path {
+  let (p, _) = commands(data, false);
+  p
+}
+
+// The path of `data`. When `keeps` is true, the second result has the
+// count of the verbs after each command: an arc has some verbs.
+function commands(data: string, keeps: bool): (vector.Path, i32[]) {
   let b = data.as_bytes();
   let p = vector.path();
+  let ends: i32[] = [];
   let o = Place { x: 0.0, y: 0.0, sx: 0.0, sy: 0.0, cx: 0.0, cy: 0.0, last: 0 };
   let v = __alloc_f64(7);
   let at = gap(b, 0);
@@ -373,20 +390,23 @@ pub function path(data: string): vector.Path {
     let kind = letter | 32;
     let n = count_of(kind);
     if n < 0 || letter == 0 || o.last == 0 && kind != 109 {
-      return p;
+      return (p, ends);
     }
     let (read, end) = arguments(data, b, at, kind, n, v);
     v = read;
     if end < 0 {
-      return p;
+      return (p, ends);
     }
     let (next, place) = stepped(p, o, kind, letter >= 97, v);
     p = next;
     o = place;
+    if keeps {
+      ends = ends.append(p.verbs.len());
+    }
     letter = repeated(letter);
     at = gap(b, end);
   }
-  p
+  (p, ends)
 }
 ```
 
@@ -488,6 +508,8 @@ function transform(text: string): vector.Matrix {
 // A rectangle in the coordinates of a user.
 struct Box { x: f64, y: f64, width: f64, height: f64 }
 
+const NO_BOX: Box = Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+
 // The rectangle of a `viewBox` attribute, or `None`.
 function view_box(text: string): Option[Box] {
   let v = numbers(text);
@@ -524,8 +546,14 @@ function fitted(from: Box, to: Box, aspect: string): vector.Matrix {
 ```fern
 <<the properties of an element>>=
 // The paint of a fill or of a stroke. A `Server` has the identifier of a
-// gradient, and the colour for a gradient that is not there.
-enum Paint { Nothing, Plain(css.Color), Server(string, Option[css.Color]) }
+// gradient or of a pattern, and the colour for one that is not there. An
+// `Around` is the fill of the shape that has the marker around the element
+// or of the `use` element around it, or the stroke for the value true.
+enum Paint { Nothing, Plain(css.Color), Server(string, Option[css.Color]), Around(bool) }
+
+// The identifiers of the markers at the first point of a shape, at its
+// last point and at the points between them. An identifier can be "".
+struct Marks { start: string, mid: string, end: string }
 
 // The properties that an element takes from its parent. `even` and
 // `clip_even` tell that the rule of the fill and of the clip is `evenodd`.
@@ -547,6 +575,7 @@ struct Look {
   seen: bool,
   size: f64,
   letters: Lettering,
+  marks: Marks,
 }
 
 // The properties of a text. `spacing` is the space after each character.
@@ -578,6 +607,7 @@ function plain_look(): Look {
     seen: true,
     size: 16.0,
     letters: Lettering { family: "", weight: 400, italic: false, spacing: 0.0, part: 0.0, rtl: false, raise: 0.0, line: "", kept: false },
+    marks: Marks { start: "", mid: "", end: "" },
   }
 }
 
@@ -645,6 +675,9 @@ function paint_of(own_properties: [css.Declaration], name: string, other: Paint,
   if text == "none" {
     return Nothing;
   }
+  if text == "context-fill" || text == "context-stroke" {
+    return Around(text == "context-stroke");
+  }
   if let Some((id, after)) = reference(text) {
     return Server(id, color_of(after, color));
   }
@@ -690,6 +723,26 @@ function is_value(own_properties: [css.Declaration], name: string, wanted: strin
     return other;
   };
   text == wanted
+}
+
+// The identifier of the marker of the property `name`, or `other` when the
+// element has no such property.
+function mark_of(own_properties: [css.Declaration], name: string, other: string): string {
+  let Some(text) = value(own_properties, name) else {
+    return other;
+  };
+  let Some((id, _)) = reference(text) else {
+    return "";
+  };
+  id
+}
+
+function (m: Marks) with(own_properties: [css.Declaration]): Marks {
+  Marks { start: mark_of(own_properties, "marker-start", m.start), mid: mark_of(own_properties, "marker-mid", m.mid), end: mark_of(own_properties, "marker-end", m.end) }
+}
+
+function (m: Marks) is_empty(): bool {
+  m.start == "" && m.mid == "" && m.end == ""
 }
 
 // The properties of the lines of `l` with those of an element.
@@ -785,6 +838,7 @@ function (l: Look) with(own_properties: [css.Declaration], port: Port): Look {
     seen: is_value(own_properties, "visibility", "visible", l.seen),
     size: size,
     letters: l.letters.with(own_properties, size),
+    marks: l.marks.with(own_properties),
   }
 }
 ```
@@ -804,8 +858,18 @@ const ELEMENT: i64 = 640i64;
 
 // An XML document with drawings. `rules` is the count of the rules in its
 // style sheets. `ids` has the element of each identifier. `above` has the
-// parent of each element. `write` gives the outline of the text.
-pub struct Source { document: xml.Document, styler: css.Styler, rules: i64, ids: Map[string, i32], above: Map[i32, i32], write: (Words) => Written }
+// parent of each element. `write` gives the outline of the text. `images`
+// has the images of a paint, and `names` has the index of each reference.
+pub struct Source {
+  document: xml.Document,
+  styler: css.Styler,
+  rules: i64,
+  ids: Map[string, i32],
+  above: Map[i32, i32],
+  write: (Words) => Written,
+  images: Image[],
+  names: Map[string, i32],
+}
 
 // Words of one style on one line. `family` is the value of the property
 // `font-family`, or "" for a drawing with no such property. `weight` is
@@ -894,7 +958,7 @@ pub function source(d: xml.Document, sheets: css.Stylesheet[]): Source {
     rules += sheet.rules.len();
     styler = styler.add(sheet, css.Author);
   }
-  Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: above, write: unwritten }
+  Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: above, write: unwritten, images: [], names: map_new(1) }
 }
 
 // `s` with a program that writes its text. With no such program, a
@@ -1015,20 +1079,26 @@ function (s: Source) properties(n: i32): css.Declaration[] {
     }
   }
   if s.rules > 0i64 {
-    return out.concat(with_font_parts(s.styler.declarations(s.document, s.way_to(n), style)));
+    return out.concat(with_parts(s.styler.declarations(s.document, s.way_to(n), style)));
   }
-  if style == "" { out } else { out.concat(with_font_parts(css.parse_declarations(style))) }
+  if style == "" { out } else { out.concat(with_parts(css.parse_declarations(style))) }
 }
 
-// `all` with the parts of each `font` property in the place of that
-// property.
-function with_font_parts(all: css.Declaration[]): css.Declaration[] {
-  if !all.any((d: css.Declaration) => d.name == "font") {
+// `all` with the parts of each `font` and each `marker` property in the
+// place of that property.
+function with_parts(all: css.Declaration[]): css.Declaration[] {
+  if !all.any((d: css.Declaration) => d.name == "font" || d.name == "marker") {
     return all;
   }
   let out: css.Declaration[] = [];
   for d in all {
-    out = if d.name == "font" { out.concat(css.expand(d)) } else { out.append(d) };
+    if d.name == "font" {
+      out = out.concat(css.expand(d));
+    } else if d.name == "marker" {
+      out = out.concat(["marker-start", "marker-mid", "marker-end"].map((name: string) => css.Declaration { ...d, name: name }));
+    } else {
+      out = out.append(d);
+    }
   }
   out
 }
@@ -1187,7 +1257,7 @@ function span_of(p: vector.Path, k: i32): Span {
 function box_of(p: vector.Path): Box {
   let (x, y) = (span_of(p, 0), span_of(p, 1));
   if !(x.high >= x.low && y.high >= y.low) {
-    return Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+    return NO_BOX;
   }
   Box { x: x.low, y: y.low, width: x.high - x.low, height: y.high - y.low }
 }
@@ -1208,10 +1278,11 @@ enum Spread { Pad, Reflect, Repeat }
 
 // A gradient for the pixels of a paint. `back` moves a pixel to the space
 // of the numbers. `numbers` has x1, y1, x2 and y2 of a line, or the center
-// and the radius of the first circle and of the last circle. `ramp` has
-// four bytes for each of `STEPS` + 1 places: the red, the green, the blue
-// and the alpha.
-struct Shade { radial: bool, back: vector.Matrix, numbers: f64[], spread: Spread, ramp: u8[] }
+// and the radius of the first circle and of the last circle. `ramp` has a
+// pixel for each of `STEPS` + 1 places, and then a pixel with no paint. The
+// low byte of a pixel is the red, and the green, the blue and the alpha
+// come after it.
+struct Shade { radial: bool, back: vector.Matrix, numbers: f64[], spread: Spread, ramp: i32[] }
 
 // A colour of a gradient at the place `at` from 0 to 1.
 struct Stop { at: f64, color: css.Color }
@@ -1234,8 +1305,8 @@ function color_at(stops: [Stop], k: i32, t: f64): css.Color {
 }
 
 // The ramp of the colours `stops`, which has one stop or more.
-function ramp_of(stops: [Stop]): u8[] {
-  let out = __alloc_u8(4 * (STEPS + 1));
+function ramp_of(stops: [Stop]): i32[] {
+  let out = __alloc_i32(STEPS + 2);
   let k = 0;
   for i in 0..STEPS + 1 {
     let t = i as f64 / (STEPS as f64);
@@ -1243,7 +1314,7 @@ function ramp_of(stops: [Stop]): u8[] {
       k += 1;
     }
     let c = color_at(stops, k, t);
-    out = out.with(4 * i, c.r).with(4 * i + 1, c.g).with(4 * i + 2, c.b).with(4 * i + 3, c.a);
+    out = out.with(i, c.r as i32 | c.g as i32 << 8 | c.b as i32 << 16 | c.a as i32 << 24);
   }
   out
 }
@@ -1364,61 +1435,371 @@ function (s: Source) shade(chain: [i32], box: Box, to: vector.Matrix, look: Look
   Some(Shade { radial: radial, back: back, numbers: numbers, spread: s.spread(chain), ramp: ramp_of(stops) })
 }
 
-// The place of the point (u, v) between the two circles of the gradient:
-// 0 on the first circle and 1 on the last. The result is not a number for
-// a point that no circle has.
-function (s: Shade) around(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (first, second) = raster.circles(c, u, v);
-  let grow = c[5] - c[2];
-  if c[2] + first * grow >= 0.0 {
-    return first;
-  }
-  if c[2] + second * grow >= 0.0 { second } else { 0.0 / 0.0 }
-}
-
-// The place of the point (u, v) on the line of the gradient.
-@inline
-function (s: Shade) along(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
-  ((u - c[0]) * dx + (v - c[1]) * dy) / (dx * dx + dy * dy)
-}
-
-// The index in the ramp of the place `t`, or -1 for a place that is not a
-// number.
+// The index in the ramp of the place `t`. A place that is not a number has
+// the pixel with no paint.
 function (s: Shade) step(t: f64): i32 {
   if !(t > -1000000000.0 && t < 1000000000.0) {
-    return if t > 0.0 { STEPS } else if t < 0.0 { 0 } else { -1 };
+    return if t > 0.0 { STEPS } else if t < 0.0 { 0 } else { STEPS + 1 };
   }
   let at = match s.spread {
     Pad => t.max(0.0).min(1.0),
     Repeat => t - t.floor(),
     Reflect => {
       let two = t - 2.0 * (t / 2.0).floor();
-      if two > 1.0 { 2.0 - two } else { two }
+      two.min(2.0 - two)
     },
   };
   (at * (STEPS as f64) + 0.5) as i32
 }
 
+// `row` with the pixels of `s` for the 4 places `t` from the pixel `col`.
+@inline
+function (s: Shade) four(own row: u8[], col: i32, t: f32x4): u8[] {
+  let one = __f32x4_splat(1.0f32);
+  let two = __f32x4_splat(2.0f32);
+  let at = match s.spread {
+    Pad => __f32x4_min(__f32x4_max(t, __f32x4_splat(0.0f32)), one),
+    Repeat => t - __f32x4_floor(t),
+    Reflect => {
+      let x = t - two * __f32x4_floor(t * __f32x4_splat(0.5f32));
+      __f32x4_min(x, two - x)
+    },
+  };
+  let k = __f32x4_to_i32(at * __f32x4_splat(STEPS as f32) + __f32x4_splat(0.5f32));
+  let pixels = __i32x4_of(s.ramp[__i32x4_lane(k, 0)], s.ramp[__i32x4_lane(k, 1)], s.ramp[__i32x4_lane(k, 2)], s.ramp[__i32x4_lane(k, 3)]);
+  __i32x4_with(row, 4 * col, pixels)
+}
+
+// The rows of the pixels of a gradient have a count of pixels that is a
+// multiple of 4. (x, y) is the first pixel of a row.
+
+// `row` with the pixels of a gradient on a line. The place changes by one
+// amount from each pixel to the next.
+function (s: Shade) line_row(own row: u8[], x: i32, y: i32): u8[] {
+  let (c, m) = (s.numbers, s.back);
+  let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
+  let size = dx * dx + dy * dy;
+  let (u, v) = m.apply(x as f64 + 0.5, y as f64 + 0.5);
+  let start = ((u - c[0]) * dx + (v - c[1]) * dy) / size;
+  let step = (m.a * dx + m.b * dy) / size;
+  let pad = match s.spread {
+    Pad => true,
+    Repeat | Reflect => false,
+  };
+  let more = __f32x4_of(0.0f32, step as f32, (2.0 * step) as f32, (3.0 * step) as f32);
+  for i in 0..row.len() / 16 {
+    let t = start + step * ((4 * i) as f64);
+    // A place near 0 keeps its precision in an f32.
+    let near = if pad { t } else { t - 2.0 * (t / 2.0).floor() };
+    row = s.four(row, 4 * i, __f32x4_splat(near as f32) + more);
+  }
+  row
+}
+
+// `row` with the pixels of a gradient between two circles.
+function (s: Shade) circle_row(own row: u8[], x: i32, y: i32): u8[] {
+  let (m, r) = (s.back, raster.rings(s.numbers));
+  let (u, v) = m.apply(x as f64 + 0.5, y as f64 + 0.5);
+  if r.nested() {
+    for i in 0..row.len() / 16 {
+      let at = (4 * i) as f64;
+      row = s.four(row, 4 * i, r.four(u + m.a * at, v + m.b * at, m.a, m.b));
+    }
+    return row;
+  }
+  for col in 0..row.len() / 4 {
+    let (first, second) = r.at(u + m.a * (col as f64), v + m.b * (col as f64));
+    let t = if r.radius(first) >= 0.0 { first } else if r.radius(second) >= 0.0 { second } else { 0.0 / 0.0 };
+    let p = s.ramp[s.step(t)];
+    row = row.with(4 * col, p as u8).with(4 * col + 1, (p >> 8) as u8).with(4 * col + 2, (p >> 16) as u8).with(4 * col + 3, (p >> 24) as u8);
+  }
+  row
+}
+
 // `out` with the gradient `s` over the pixels of the mask `m`.
 function shaded(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
+  let colours = __alloc_u8((4 * m.width + 15) / 16 * 16);
   for row in 0..m.height {
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if cover == 0 {
-        continue;
-      }
-      let (u, v) = s.back.apply((m.left + col) as f64 + 0.5, (m.top + row) as f64 + 0.5);
-      let k = 4 * s.step(if s.radial { s.around(u, v) } else { s.along(u, v) });
-      if k >= 0 {
-        let c = raster.Color { r: s.ramp[k] as i32, g: s.ramp[k + 1] as i32, b: s.ramp[k + 2] as i32, none: false };
-        out = raster.sampled(out, w, m.left + col, m.top + row, c, s.ramp[k + 3] as i32, cover, clip, alpha);
-      }
+    colours = if s.radial { s.circle_row(colours, m.left, m.top + row) } else { s.line_row(colours, m.left, m.top + row) };
+    out = raster.row_painted(out, w, m, row, colours, clip, alpha);
+  }
+  out
+}
+```
+
+### Patterns
+
+```fern
+<<patterns>>=
+// The tiles of a pattern. `node` is the element that has the content.
+// `size` is the size of a tile in the coordinates of the pattern, and `to`
+// moves a point of the tile at the start to the picture. `inside` moves a
+// point of the content to the tile, and `port` is the size for a
+// percentage in the content.
+struct Tile { node: i32, size: Port, to: vector.Matrix, inside: vector.Matrix, port: Port }
+
+// The tiles of the element `n` for the paint `k`. The result is `None` for
+// an element that is not a pattern, for tiles with no size or no content,
+// and for a pattern in its own tile.
+function (s: Source) tile(n: i32, k: Ink): Option[Tile] {
+  if n < 0 || !s.document.has_local(n, "pattern") || k.view.open.len() >= NEST {
+    return None;
+  }
+  let chain = s.chain(n);
+  let node = s.filled_one(chain);
+  let (b, user) = (k.box, s.first(chain, "patternUnits", "") == "userSpaceOnUse");
+  if node < 0 || k.view.open.contains(node) || !user && !(b.width > 0.0 && b.height > 0.0) {
+    return None;
+  }
+  let port = if user { k.view.port } else { Port { width: 1.0, height: 1.0 } };
+  let unit = if user { vector.identity() } else { unit_box(b) };
+  let (x, y) = unit.apply(s.measured(chain, "x", "0", port.width), s.measured(chain, "y", "0", port.height));
+  let size = Port { width: s.measured(chain, "width", "0", port.width) * unit.a, height: s.measured(chain, "height", "0", port.height) * unit.d };
+  if !(size.width > 0.0 && size.height > 0.0) {
+    return None;
+  }
+  let to = vector.translation(x, y).then(transform(s.first(chain, "patternTransform", ""))).then(k.view.to);
+  if let Some(shape) = view_box(s.first(chain, "viewBox", "")) {
+    let whole = Box { x: 0.0, y: 0.0, width: size.width, height: size.height };
+    let inside = fitted(shape, whole, s.first(chain, "preserveAspectRatio", ""));
+    return Some(Tile { node: node, size: size, to: to, inside: inside, port: Port { width: shape.width, height: shape.height } });
+  }
+  let part = s.first(chain, "patternContentUnits", "") == "objectBoundingBox";
+  Some(Tile { node: node, size: size, to: to, inside: if part { vector.scaling(b.width, b.height) } else { vector.identity() }, port: k.view.port })
+}
+
+// The first element of `chain` that has an element in it, or -1.
+function (s: Source) filled_one(chain: [i32]): i32 {
+  for n in chain {
+    if s.document.elements(n).len() > 0 {
+      return n;
+    }
+  }
+  -1
+}
+
+// The count of the pixels for the length `size`, from 1 to `most`. A size
+// that is very near a whole number is that number.
+function pixels_for(size: f64, most: i32): i32 {
+  ((size - 0.001).ceil().min(most as f64) as i32).max(1)
+}
+
+// `r` with the tiles `t` over the pixels of `m`. The content of a tile has
+// one paint, in a picture of its own with about the pixels of the tile.
+function (own r: Run) tiled(s: Source, m: vector.Mask, k: Ink, t: Tile): Run {
+  let Some(back) = t.to.inverse() else {
+    return r;
+  };
+  let (w, h) = (pixels_for(t.size.width * t.to.a.hypot(t.to.b), TILE), pixels_for(t.size.height * t.to.c.hypot(t.to.d), TILE));
+  let grown = vector.scaling(w as f64 / t.size.width, h as f64 / t.size.height);
+  let (over, left) = s.look_over(t.node, t.port, r.budget - 4i64 * (w as i64) * (h as i64));
+  let v = View { to: t.inside.then(grown), port: t.port, depth: k.view.depth + 1, open: k.view.open.append(t.node), around: [] };
+  let cell = Run { out: __alloc_u8(4 * w * h), w: w, h: h, clip: raster.no_clip(), budget: left };
+  let made = cell.contents(s, t.node, over.with(s.properties(t.node), t.port), v);
+  let Run { out, w: across, h: down, clip, budget: _ } = r;
+  let area = PIXEL * (m.width as i64) * (m.height as i64);
+  let next = raster.tiled(out, across, m, clip, raster.tile(w, h, made.out), back.then(grown), level_of(k.alpha));
+  Run { out: next, w: across, h: down, clip: clip, budget: made.budget - area }
+}
+```
+
+### Markers
+
+```fern
+<<markers>>=
+// The shapes that can have markers.
+const MARKED: string[] = ["path", "line", "polyline", "polygon"];
+
+// The direction of a line at a point. A line of no length has the
+// direction (0, 0).
+struct Toward { x: f64, y: f64 }
+
+const NOWHERE: Toward = Toward { x: 0.0, y: 0.0 };
+
+function (t: Toward) is_none(): bool {
+  t.x == 0.0 && t.y == 0.0
+}
+
+// A command of a path. It ends at (x, y), and it has the direction `first`
+// at its start and `last` at its end.
+struct Way { verb: u8, x: f64, y: f64, first: Toward, last: Toward }
+
+// The verb `verb` from the first point of `v` to the last one. The other
+// points of `v` are control points.
+function way_of(verb: u8, v: [f64]): Way {
+  let n = v.len();
+  let (first, last) = (NOWHERE, NOWHERE);
+  for i in 1..n / 2 {
+    if first.is_none() {
+      first = Toward { x: v[2 * i] - v[0], y: v[2 * i + 1] - v[1] };
+    }
+    if last.is_none() {
+      last = Toward { x: v[n - 2] - v[n - 2 - 2 * i], y: v[n - 1] - v[n - 1 - 2 * i] };
+    }
+  }
+  Way { verb: verb, x: v[n - 2], y: v[n - 1], first: first, last: last }
+}
+
+// The commands of the path `p`. `ends` is from `commands`, or it is empty
+// for a path with one verb for each command.
+function ways(p: vector.Path, ends: [i32]): Way[] {
+  let out: Way[] = [];
+  let (x, y, sx, sy) = (0.0, 0.0, 0.0, 0.0);
+  let (k, at) = (0, 0);
+  for i in 0..p.verbs.len() {
+    let verb = p.verbs[i];
+    let n = if verb == vector.CLOSE { 0 } else if verb == vector.CUBIC { 6 } else if verb == vector.QUAD { 4 } else { 2 };
+    let one = way_of(verb, if n == 0 { [x, y, sx, sy] } else { [x, y].concat(p.points[k:k + n]) });
+    k += n;
+    while at < ends.len() && ends[at] <= i {
+      at += 1;
+    }
+    let starts = ends.len() == 0 || i == (if at == 0 { 0 } else { ends[at - 1] });
+    if starts {
+      out = out.append(one);
+    } else {
+      let before = out[out.len() - 1];
+      out = out.with(out.len() - 1, Way { ...one, first: if before.first.is_none() { one.first } else { before.first } });
+    }
+    x = one.x;
+    y = one.y;
+    if verb == vector.MOVE {
+      sx = x;
+      sy = y;
     }
   }
   out
+}
+
+// A point of a shape where a marker can be. `angle` is the direction of
+// the shape there, in radians.
+struct Vertex { x: f64, y: f64, angle: f64 }
+
+// The angle between the direction `a` into a point and the direction `b`
+// out of it.
+function middle_angle(a: Toward, b: Toward): f64 {
+  if a.is_none() || b.is_none() {
+    return if a.is_none() { b.y.atan2(b.x) } else { a.y.atan2(a.x) };
+  }
+  let (into, out) = (a.y.atan2(a.x), b.y.atan2(b.x));
+  (into + out) / 2.0 + (if (into - out).abs() > math.PI { math.PI } else { 0.0 })
+}
+
+// For each command of `all`, its first direction. A line of no length has
+// the first direction of the next command of its subpath.
+function ahead(all: Way[]): Toward[] {
+  let out: Toward[] = [];
+  let next = NOWHERE;
+  for i in 0..all.len() {
+    let w = all[all.len() - 1 - i];
+    if w.verb == vector.MOVE || w.verb == vector.CLOSE || !w.first.is_none() {
+      next = if w.verb == vector.MOVE { NOWHERE } else { w.first };
+    }
+    out = out.append(next);
+  }
+  out.reverse()
+}
+
+// The points of the commands `all`. The two ends of a closed subpath have
+// one direction. A line of no length keeps the direction before it.
+function vertices(all: Way[]): Vertex[] {
+  let next = ahead(all);
+  let out: Vertex[] = [];
+  let into = NOWHERE;
+  let start = 0;
+  for i in 0..all.len() {
+    let w = all[i];
+    if w.verb == vector.MOVE {
+      into = NOWHERE;
+      start = i;
+    } else if !w.last.is_none() {
+      into = w.last;
+    }
+    let shuts = w.verb == vector.CLOSE && start + 1 < all.len();
+    let after = if shuts {
+      next[start + 1]
+    } else if i + 1 == all.len() || all[i + 1].verb == vector.MOVE {
+      NOWHERE
+    } else if all[i + 1].first.is_none() && !into.is_none() {
+      into
+    } else {
+      next[i + 1]
+    };
+    let angle = middle_angle(into, after);
+    out = out.append(Vertex { x: w.x, y: w.y, angle: angle });
+    if shuts {
+      out = out.with(start, Vertex { ...out[start], angle: angle });
+      start = i;
+    }
+  }
+  out
+}
+
+function (e: Subject) has_marks(): bool {
+  !e.look.marks.is_empty() && MARKED.contains(e.name)
+}
+
+// The rectangle of the content of a marker.
+function (l: Lengths) marker_box(): Box {
+  Box { x: 0.0, y: 0.0, width: l.at("markerWidth", l.port.width).unwrap_or(3.0), height: l.at("markerHeight", l.port.height).unwrap_or(3.0) }
+}
+
+// `r` with the markers of the shape `e`, whose path is `p`.
+function (own r: Run) marked(s: Source, e: Subject, p: vector.Path, box: Box, v: View): Run {
+  let ends: i32[] = [];
+  if e.name == "path" {
+    let (_, found) = commands(value(e.lengths.own_properties, "d").unwrap_or(""), true);
+    ends = found;
+  }
+  let at = vertices(ways(p, ends[:]));
+  let to = v.around_with(e.look, box);
+  let last = at.len() - 1;
+  if last < 0 {
+    return r;
+  }
+  let m = e.look.marks;
+  r.spent(at.len() as i64).marked_from(s, m.start, e.look.width, at, 0, 1, to).marked_from(s, m.mid, e.look.width, at, 1, last, to).marked_from(s, m.end, e.look.width, at, last, last + 1, to)
+}
+
+// The angle of the marker with the declarations `own_properties`, in
+// radians. `angle` is the direction of the shape. A marker at the start
+// can go in the opposite direction.
+function marker_angle(own_properties: [css.Declaration], angle: f64, starts: bool): f64 {
+  let text = value(own_properties, "orient").unwrap_or("");
+  if text == "auto-start-reverse" {
+    return if starts { angle + math.PI } else { angle };
+  }
+  let v = transform_numbers(text);
+  if text == "auto" { angle } else if v.len() == 0 { 0.0 } else { v[0] * math.PI / 180.0 }
+}
+
+// `r` with the marker `id` at the points `at` from `first` to before
+// `end`. `width` is the width of the stroke of the shape.
+function (own r: Run) marked_from(s: Source, id: string, width: f64, at: Vertex[], first: i32, end: i32, v: View): Run {
+  let n = s.ids.get(id).unwrap_or(-1);
+  if n < 0 || first >= end || !s.document.has_local(n, "marker") || v.open.contains(n) || v.open.len() >= NEST {
+    return r;
+  }
+  let own_properties = s.properties(n);
+  let (over, left) = s.look_over(n, v.port, r.budget);
+  r = Run { ...r, budget: left };
+  let look = over.with(own_properties, v.port);
+  let l = Lengths { own_properties: own_properties, size: look.size, port: v.port };
+  let box = l.marker_box();
+  let inside = if let Some(shape) = view_box(value(own_properties, "viewBox").unwrap_or("")) { fitted(shape, box, value(own_properties, "preserveAspectRatio").unwrap_or("")) } else { vector.identity() };
+  let (x, y) = inside.apply(l.x("refX"), l.y("refY"));
+  let scale = if is_value(own_properties, "markerUnits", "userSpaceOnUse", false) { 1.0 } else { width };
+  let base = vector.translation(0.0 - x, 0.0 - y).then(vector.scaling(scale, scale));
+  let to = View { ...v, depth: v.depth + 1, open: v.open.append(n) };
+  let e = Subject { node: n, name: "marker", lengths: l, look: look };
+  for k in first..end {
+    if r.budget < 0i64 {
+      return r;
+    }
+    let turn = vector.rotation(marker_angle(own_properties, at[k].angle, first == 0));
+    r = r.spent(s.cost(n)).effected(s, e, None, over, to.moved(base.then(turn).then(vector.translation(at[k].x, at[k].y))));
+  }
+  r
 }
 ```
 
@@ -1626,19 +2007,35 @@ pub const MAX_PIXELS: i32 = 16777216;
 // The most work of a picture. A pixel of a colour is about 1 unit.
 const WORK: i64 = 2147483648i64;
 
-// The work of a pixel of a gradient, of an image and of a layer.
+// The work of a pixel of a gradient, of a pattern, of an image and of a
+// layer.
 const PIXEL: i64 = 8i64;
+
+// The most pixels in a side of the picture of a tile, and the most
+// patterns and markers, each in the content of the one before it.
+const TILE: i32 = 4096;
+
+const NEST: i32 = 8;
 
 // The state of a paint. `out` has the pixels of a picture of `w` by `h`
 // pixels. `budget` is the work that the paint can do before it stops.
 struct Run { out: u8[], w: i32, h: i32, clip: raster.Clip, budget: i64 }
 
 // Where an element is: `to` moves a point of the user to the picture, and
-// `depth` is the count of the elements around the element.
-struct View { to: vector.Matrix, port: Port, depth: i32 }
+// `depth` is the count of the elements around the element. `open` has the
+// patterns and the markers whose content has the element. `around` has the
+// fill and the stroke of the shape of the nearest marker or of the nearest
+// `use` element, or no item.
+struct View { to: vector.Matrix, port: Port, depth: i32, open: i32[], around: Ink[] }
 
 function (v: View) moved(m: vector.Matrix): View {
-  View { to: m.then(v.to), port: v.port, depth: v.depth }
+  View { ...v, to: m.then(v.to) }
+}
+
+// The view of the content with the `viewBox` rectangle `shape` in the
+// rectangle `b` of `v`. `aspect` is as in `fitted`.
+function (v: View) framed(shape: Box, b: Box, aspect: string): View {
+  View { ...v.moved(fitted(shape, b, aspect)), port: Port { width: shape.width, height: shape.height } }
 }
 
 // The view of the elements in the element with the view `v`.
@@ -1679,13 +2076,24 @@ function (own r: Run) inked(s: Source, m: vector.Mask, k: Ink): Run {
     Nothing => r,
     Plain(c) => r.coloured(m, c, k.alpha),
     Server(id, other) => r.served(s, m, k, id, other),
+    Around(line) => if k.view.around.len() == 0 { r } else { r.inked(s, m, Ink { ...k.view.around[if line { 1 } else { 0 }], alpha: k.alpha }) },
   }
 }
 
-// `inked` for the gradient `id`, or for the colour `other` when the
-// document has no such gradient.
+// `v` for the content of an element with the look `look` and the box
+// `box`.
+function (v: View) around_with(look: Look, box: Box): View {
+  let fill = Ink { paint: look.fill, alpha: 1.0, box: box, look: look, view: v };
+  View { ...v, around: [fill, Ink { ...fill, paint: look.stroke }] }
+}
+
+// `inked` for the gradient or the pattern `id`, or for the colour `other`
+// when the document has no such element.
 function (own r: Run) served(s: Source, m: vector.Mask, k: Ink, id: string, other: Option[css.Color]): Run {
   let n = s.ids.get(id).unwrap_or(-1);
+  if let Some(t) = s.tile(n, k) {
+    return r.tiled(s, m, k, t);
+  }
   let chain = if n >= 0 && s.is_gradient(n) { s.chain(n) } else { [] };
   r = r.spent(s.stops_cost(chain) + 4i64 * (STEPS as i64));
   let shade = if chain.len() == 0 || r.budget < 0i64 { None } else { s.shade(chain, k.box, k.view.to, k.look, k.view.port) };
@@ -1837,9 +2245,18 @@ function (own r: Run) referred(s: Source, own_properties: [css.Declaration], box
   r.clipped(s, s.ids.get(id).unwrap_or(-1), box, v)
 }
 
-// `r` with a clip to the rectangle `b` of the user.
-function (own r: Run) boxed(b: Box, to: vector.Matrix): Run {
-  let m = vector.fill(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to), vector.NonZero, raster.region_of(r.clip, r.w, r.h));
+// `m` with a coverage of 0 or 255 for each pixel. The middle of a pixel
+// tells which one, and a middle on a side is in the shape.
+function hard(m: vector.Mask): vector.Mask {
+  vector.Mask { ...m, coverage: m.coverage.map((c: u8) => if c >= 120u8 { 255u8 } else { 0u8 }) }
+}
+
+// `r` with a clip to the rectangle `b` of the user. A soft clip has a part
+// of the pixels at the sides of the rectangle.
+function (own r: Run) boxed(b: Box, to: vector.Matrix, soft: bool): Run {
+  let area = raster.region_of(r.clip, r.w, r.h);
+  let m = vector.fill(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to), vector.NonZero, area);
+  m = if soft { m } else { hard(m) };
   let Run { out, w, h, clip, budget } = r;
   Run { out: out, w: w, h: h, clip: raster.narrowed(clip, m), budget: budget - m.width as i64 * (m.height as i64) }
 }
@@ -1869,7 +2286,7 @@ function (s: Source) extent(n: i32, look: Look, v: View, budget: i64): (Box, i64
     let t = s.typed(n, next, l, left);
     return (moved_box(t.box(), to), t.budget);
   }
-  let inside = View { to: to, port: v.port, depth: v.depth + 1 };
+  let inside = View { ...v, to: to, depth: v.depth + 1 };
   if name == "use" {
     return s.extent(s.used(n), next, inside.moved(offset(l)), left);
   }
@@ -1932,7 +2349,7 @@ function values_of(layer: [u8], w: i32, box: vector.Region, alpha: bool): raster
 
 // The values of the `mask` element `n` for an element with the box `box`,
 // and `r` after the work. The run `r` keeps its pixels.
-function (own r: Run) mask_values(s: Source, g: Pictures, n: i32, box: Box, v: View): (raster.Clip, Run) {
+function (own r: Run) mask_values(s: Source, n: i32, box: Box, v: View): (raster.Clip, Run) {
   let own_properties = s.properties(n);
   let user = is_value(own_properties, "maskUnits", "userSpaceOnUse", false);
   let l = Lengths { own_properties: own_properties, size: 16.0, port: if user { v.port } else { Port { width: 1.0, height: 1.0 } } };
@@ -1940,16 +2357,13 @@ function (own r: Run) mask_values(s: Source, g: Pictures, n: i32, box: Box, v: V
   let units = is_value(own_properties, "maskContentUnits", "objectBoundingBox", false);
   let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).deeper();
   let kept = r.clip;
-  let (below, over) = r.boxed(area, if user { v.to } else { unit_box(box).then(v.to) }).opened();
+  let (below, over) = r.boxed(area, if user { v.to } else { unit_box(box).then(v.to) }, true).opened();
   let (look, left) = s.look_over(n, v.port, over.budget);
-  over = Run { ...over, budget: left }.contents(s, g, n, look.with(own_properties, v.port), inside);
+  over = Run { ...over, budget: left }.contents(s, n, look.with(own_properties, v.port), inside);
   let Run { out: layer, w, h, clip, budget } = over;
   let values = values_of(layer, w, raster.region_of(clip, w, h), is_value(own_properties, "mask-type", "alpha", false));
   (values, Run { out: below, w: w, h: h, clip: kept, budget: budget })
 }
-
-// The images of a drawing with the index of each source.
-struct Pictures { images: Image[], names: Map[string, i32] }
 
 // The samples of an image for `std/raster`.
 function samples_of(i: Image): raster.Samples {
@@ -1966,12 +2380,12 @@ function samples_of(i: Image): raster.Samples {
 }
 
 // `r` with the image of the `image` element `n`.
-function (own r: Run) imaged(s: Source, g: Pictures, n: i32, l: Lengths, v: View, alpha: f64): Run {
-  let k = g.names.get(href(s.document, n)).unwrap_or(-1);
+function (own r: Run) imaged(s: Source, n: i32, l: Lengths, v: View, alpha: f64): Run {
+  let k = s.names.get(href(s.document, n)).unwrap_or(-1);
   if k < 0 {
     return r;
   }
-  let i = g.images[k];
+  let i = s.images[k];
   if i.width <= 0 || i.height <= 0 || i.rgba.len() < 4 * i.width * i.height {
     return r;
   }
@@ -1985,7 +2399,7 @@ function (own r: Run) imaged(s: Source, g: Pictures, n: i32, l: Lengths, v: View
   let aspect = value(l.own_properties, "preserveAspectRatio").unwrap_or("");
   let kept = r.clip;
   if aspect.contains("slice") {
-    r = r.boxed(place, v.to);
+    r = r.boxed(place, v.to, true);
   }
   // The first row of an image is at the side of the unit square where y
   // is 1.
@@ -1999,13 +2413,13 @@ function (own r: Run) imaged(s: Source, g: Pictures, n: i32, l: Lengths, v: View
 
 // `r` with the elements in the element `n`. A `switch` element has only
 // its first element.
-function (own r: Run) contents(s: Source, g: Pictures, n: i32, look: Look, v: View): Run {
+function (own r: Run) contents(s: Source, n: i32, look: Look, v: View): Run {
   let one = s.document.has_local(n, "switch");
   for e in s.document.elements(n) {
     if one && s.document.has_local(e, "foreignObject") {
       continue;
     }
-    r = r.drawn(s, g, e, look, v);
+    r = r.drawn(s, e, look, v);
     if one || r.budget < 0i64 {
       return r;
     }
@@ -2013,40 +2427,41 @@ function (own r: Run) contents(s: Source, g: Pictures, n: i32, look: Look, v: Vi
   r
 }
 
-// `r` with the content of the element `n`, an `svg` or a `symbol`, in the
-// box `b` of the view `v`.
-function (own r: Run) framed(s: Source, g: Pictures, n: i32, b: Box, look: Look, v: View): Run {
+// `r` with the content of the element `n`, an `svg`, a `symbol` or a
+// `marker`, in the box `b` of the view `v`. The clip of a marker has hard
+// sides, thus a shape that ends at a side of the box keeps its edge.
+function (own r: Run) framed(s: Source, n: i32, b: Box, look: Look, v: View): Run {
   if !(b.width > 0.0 && b.height > 0.0) {
     return r;
   }
   let d = s.document;
   let kept = r.clip;
   let own_properties = s.properties(n);
-  let next = if is_value(own_properties, "overflow", "visible", false) { r } else { r.boxed(b, v.to) };
+  let next = if is_value(own_properties, "overflow", "visible", false) { r } else { r.boxed(b, v.to, !d.has_local(n, "marker")) };
   let inside = if let Some(shape) = view_box(d.attribute(n, "viewBox").unwrap_or("")) {
-    View { to: fitted(shape, b, d.attribute(n, "preserveAspectRatio").unwrap_or("")).then(v.to), port: Port { width: shape.width, height: shape.height }, depth: v.depth }
+    v.framed(shape, b, d.attribute(n, "preserveAspectRatio").unwrap_or(""))
   } else {
-    View { to: vector.translation(b.x, b.y).then(v.to), port: Port { width: b.width, height: b.height }, depth: v.depth }
+    View { ...v.moved(vector.translation(b.x, b.y)), port: Port { width: b.width, height: b.height } }
   };
-  next.contents(s, g, n, look, inside).with_clip(kept)
+  next.contents(s, n, look, inside).with_clip(kept)
 }
 
 // `r` with the element that the `use` element with the lengths `l`
 // refers to.
-function (own r: Run) reused(s: Source, g: Pictures, n: i32, l: Lengths, look: Look, v: View): Run {
+function (own r: Run) reused(s: Source, n: i32, l: Lengths, look: Look, v: View): Run {
   let to = s.used(n);
   if to < 0 {
     return r;
   }
   let at = v.moved(offset(l));
   if !s.document.has_local(to, "symbol") && !s.document.has_local(to, "svg") {
-    return r.drawn(s, g, to, look, at);
+    return r.drawn(s, to, look, at);
   }
   let own_properties = s.properties(to);
   let inner = Lengths { own_properties: own_properties, size: l.size, port: l.port };
   let width = l.at("width", l.port.width).unwrap_or(inner.at("width", l.port.width).unwrap_or(l.port.width));
   let height = l.at("height", l.port.height).unwrap_or(inner.at("height", l.port.height).unwrap_or(l.port.height));
-  r.framed(s, g, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at)
+  r.framed(s, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at)
 }
 
 // The element that a paint works on: its number, its name, its lengths
@@ -2055,21 +2470,26 @@ struct Subject { node: i32, name: string, lengths: Lengths, look: Look }
 
 // `r` with the subject `e`, without its clip, its mask and its opacity.
 // `alpha` is the opacity of a shape or of an image that has no layer.
-function (own r: Run) inside(s: Source, g: Pictures, e: Subject, p: Option[vector.Path], v: View, alpha: f64): Run {
+function (own r: Run) inside(s: Source, e: Subject, p: Option[vector.Path], v: View, alpha: f64): Run {
   let l = e.lengths;
   if let Some(shape) = p {
     if !e.look.seen {
       return r;
     }
     let box = box_of(shape);
-    return r.filled(s, shape, box, e.look, v, alpha).stroked(s, shape, box, e.look, v, alpha);
+    let done = r.filled(s, shape, box, e.look, v, alpha).stroked(s, shape, box, e.look, v, alpha);
+    return if e.has_marks() { done.marked(s, e, shape, box, v) } else { done };
   }
   match e.name {
-    "image" => if e.look.seen { r.imaged(s, g, e.node, l, v, alpha) } else { r },
+    "image" => if e.look.seen { r.imaged(s, e.node, l, v, alpha) } else { r },
     "text" => r.written(s, e, v),
-    "use" => r.reused(s, g, e.node, l, e.look, v.deeper()),
-    "svg" => r.framed(s, g, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper()),
-    _ => r.contents(s, g, e.node, e.look, v.deeper()),
+    "marker" => r.framed(s, e.node, l.marker_box(), e.look, v),
+    "use" => {
+      let (box, left) = if is_server(e.look.fill) || is_server(e.look.stroke) { s.box_in(e, None, e.look, v, r.budget) } else { (NO_BOX, r.budget) };
+      Run { ...r, budget: left }.reused(s, e.node, l, e.look, v.around_with(e.look, box).deeper())
+    },
+    "svg" => r.framed(s, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper()),
+    _ => r.contents(s, e.node, e.look, v.deeper()),
   }
 }
 
@@ -2095,9 +2515,9 @@ function (s: Source) box_in(e: Subject, p: Option[vector.Path], look: Look, v: V
     return (box_of(shape), budget);
   }
   let Some(back) = transform_in(e.lengths.own_properties).inverse() else {
-    return (Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }, budget);
+    return (NO_BOX, budget);
   };
-  let (b, left) = s.extent(e.node, look, View { to: back, port: v.port, depth: v.depth }, budget);
+  let (b, left) = s.extent(e.node, look, View { ...v, to: back }, budget);
   (Box { ...b, width: b.width.max(0.0), height: b.height.max(0.0) }, left)
 }
 
@@ -2107,7 +2527,11 @@ function (e: Subject) is_layer(opacity: f64, shape: bool): bool {
   if opacity >= 1.0 || e.name == "image" {
     return false;
   }
-  !shape || !is_nothing(e.look.fill) && !is_nothing(e.look.stroke)
+  !shape || !is_nothing(e.look.fill) && !is_nothing(e.look.stroke) || e.has_marks()
+}
+
+function is_server(p: Paint): bool {
+  if let Server(_, _) = p { true } else { false }
 }
 
 function is_nothing(p: Paint): bool {
@@ -2119,7 +2543,7 @@ function is_nothing(p: Paint): bool {
 
 // `r` with the element `n` of the view `v`, whose parent has the look
 // `look`.
-function (own r: Run) drawn(s: Source, g: Pictures, n: i32, look: Look, v: View): Run {
+function (own r: Run) drawn(s: Source, n: i32, look: Look, v: View): Run {
   let name = s.document.local(n);
   if v.depth > DEPTH || r.budget < 0i64 {
     return r;
@@ -2136,11 +2560,11 @@ function (own r: Run) drawn(s: Source, g: Pictures, n: i32, look: Look, v: View)
     return r;
   }
   let e = Subject { node: n, name: name, lengths: l, look: next };
-  r.effected(s, g, e, shape, look, v.moved(transform_in(own_properties)))
+  r.effected(s, e, shape, look, v.moved(transform_in(own_properties)))
 }
 
 // `r` with the subject `e`, its clip, its mask and its opacity.
-function (own r: Run) effected(s: Source, g: Pictures, e: Subject, p: Option[vector.Path], look: Look, v: View): Run {
+function (own r: Run) effected(s: Source, e: Subject, p: Option[vector.Path], look: Look, v: View): Run {
   let own_properties = e.lengths.own_properties;
   let opacity = opacity_of(own_properties, "opacity", 1.0);
   let has_clip = reference(value(own_properties, "clip-path").unwrap_or("")).is_some();
@@ -2148,24 +2572,24 @@ function (own r: Run) effected(s: Source, g: Pictures, e: Subject, p: Option[vec
   let has_mask = mask >= 0 && s.document.has_local(mask, "mask");
   let layer = has_mask || e.is_layer(opacity, p.is_some());
   if !has_clip && !layer {
-    return r.inside(s, g, e, p, v, opacity);
+    return r.inside(s, e, p, v, opacity);
   }
   let kept = r.clip;
-  let (box, left) = if has_clip || has_mask { s.box_in(e, p, look, v, r.budget) } else { (Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }, r.budget) };
+  let (box, left) = if has_clip || has_mask { s.box_in(e, p, look, v, r.budget) } else { (NO_BOX, r.budget) };
   r = Run { ...r, budget: left };
   r = r.referred(s, own_properties, box, v);
   if !layer {
-    return r.inside(s, g, e, p, v, opacity).with_clip(kept);
+    return r.inside(s, e, p, v, opacity).with_clip(kept);
   }
   let values = raster.no_clip();
   if has_mask {
-    let (found, after) = r.mask_values(s, g, mask, box, v.deeper());
+    let (found, after) = r.mask_values(s, mask, box, v.deeper());
     values = found;
     let Run { out, w, h, clip, budget } = after;
     r = Run { out: out, w: w, h: h, clip: raster.within(clip, raster.region_of(found, w, h)), budget: budget };
   }
   let (below, over) = r.opened();
-  over.inside(s, g, e, p, v, 1.0).closed(below, values, level_of(opacity)).with_clip(kept)
+  over.inside(s, e, p, v, 1.0).closed(below, values, level_of(opacity)).with_clip(kept)
 }
 
 // The picture of the drawing with `width` by `height` pixels. `images`
@@ -2176,24 +2600,24 @@ pub function (g: Drawing) render(width: i32, height: i32, images: Image[]): Pict
   if width <= 0 || height <= 0 || width as i64 * (height as i64) > MAX_PIXELS as i64 {
     return Picture { width: 0, height: 0, rgba: [] };
   }
-  let s = g.source;
-  let (w, h) = (width as f64, height as f64);
   let names: Map[string, i32] = map_new(images.len() + 1);
   for k in 0..images.len() {
     names = names.insert(images[k].source, k);
   }
+  let s = Source { ...g.source, images: images, names: names };
+  let (w, h) = (width as f64, height as f64);
   let r = Run { out: __alloc_u8(4 * width * height), w: width, h: height, clip: raster.no_clip(), budget: WORK };
   let shape = view_box(s.document.attribute(g.node, "viewBox").unwrap_or(""));
   let view = if let Some(b) = shape {
     let to = fitted(b, Box { x: 0.0, y: 0.0, width: w, height: h }, s.document.attribute(g.node, "preserveAspectRatio").unwrap_or(""));
-    View { to: to, port: Port { width: b.width, height: b.height }, depth: 0 }
+    View { to: to, port: Port { width: b.width, height: b.height }, depth: 0, open: [], around: [] }
   } else {
-    View { to: vector.scaling(w / g.width, h / g.height), port: Port { width: g.width, height: g.height }, depth: 0 }
+    View { to: vector.scaling(w / g.width, h / g.height), port: Port { width: g.width, height: g.height }, depth: 0, open: [], around: [] }
   };
   let own_properties = s.properties(g.node);
   let (over, left) = s.look_over(g.node, view.port, r.budget);
   let look = over.with(own_properties, view.port);
-  let done = Run { ...r, budget: left }.contents(s, Pictures { images: images, names: names }, g.node, look, view);
+  let done = Run { ...r, budget: left }.contents(s, g.node, look, view);
   Picture { width: width, height: height, rgba: done.out }
 }
 ```

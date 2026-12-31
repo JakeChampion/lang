@@ -2051,8 +2051,7 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(reset.conn) }) };
     }
     if let Some(q) = c.q {
-      // H3_REQUEST_CANCELLED (RFC 9114 section 8.1).
-      r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(q.abort(id, 268)) }) };
+      r = Run { ...r, conns: r.conns.with(i, Conn { ...c, q: Some(q.abort(id, h3.RequestCancelled)) }) };
     }
   }
   if out.len() > 0 {
@@ -2187,7 +2186,7 @@ function h3_pump(own r: Run, i: i32): Run {
     }
   }
   if cur.done() {
-    let why = if let Some(close) = cur.quic().closed_with() { f"HTTP/3: the connection closed with code {close.code} {close.reason}" } else { "HTTP/3: the connection closed" };
+    let why = if let Some(close) = cur.quic().closed_with() { f"HTTP/3: the connection closed with code {close.code.code()} {close.reason}" } else { "HTTP/3: the connection closed" };
     return multiplexed_lost(r, i, why.trim());
   }
   if r.conns[i].open {
@@ -2202,10 +2201,10 @@ function h3_event(own r: Run, i: i32, e: h3q.Event, now: i64): Run {
       return stream_done(r, i, id, resp, now, options.HTTP_3);
     },
     h3q.StreamDropped(id, code) => {
-      return stream_failed(r, i, id, f"HTTP/3: the server reset the stream with code {code}");
+      return stream_failed(r, i, id, f"HTTP/3: the server reset the stream with code {code.code()}");
     },
     h3q.Ended(why) => {
-      return multiplexed_lost(r, i, f"HTTP/3: the connection closed with code {why.code}");
+      return multiplexed_lost(r, i, f"HTTP/3: the connection closed with code {why.code.code()}");
     },
     _ => {
       return r;

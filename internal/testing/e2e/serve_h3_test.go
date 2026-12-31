@@ -229,7 +229,7 @@ function asked(c: h3q.Conn, a: Asked): (h3q.Conn, Asked) {
         }
       },
       h3q.StreamDropped(id, code) => {
-        print("stream " + id.to_string() + " dropped " + code.to_string());
+        print("stream " + id.to_string() + " dropped " + code.code().to_string());
         next = Asked { ...next, got: next.got + 1 };
       },
       _ => {}
@@ -262,7 +262,7 @@ function stalled(c: h3q.Conn, got: i32, want: i32, ms: i64): string {
     if (cl.remote) {
       side = "remote";
     }
-    why = side + " close code=" + cl.code.to_string() + " frame=" + cl.frame_type.to_string() + " reason=" + cl.reason;
+    why = side + " close code=" + cl.code.code().to_string() + " frame=" + cl.frame_type.to_string() + " reason=" + cl.reason;
   }
   return "client: " + got.to_string() + " of " + want.to_string() + " answers after " + ms.to_string() + " ms, " + state + ", " + why;
 }

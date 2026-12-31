@@ -20,7 +20,11 @@ A `Fonts` is the table of the fonts that the program has. `fonts()` gives an emp
 
 `named(generic, family)` gives a family to a generic name of CSS, such as `serif`. `hyphenated(language, patterns)` gives the patterns of `std/hyphen` for the blocks of a language with `hyphens: auto`.
 
-A text gets the first family of its `font-family` that the table has. In that family it gets the font with the nearest weight, as CSS orders the weights. A character that the font does not have gets the font of the next family of the list. After the list, it gets the font of each other family of the table. Thus the first family of the table is the default family.
+A text gets the first family of its `font-family` that the table has. In that family it gets the font with the nearest weight, as CSS orders the weights.
+
+A family can have some fonts with one weight and one slope, each for a part of the characters. A character gets the last one of them that has it.
+
+A character that the font does not have gets the font of the next family of the list. After the list, it gets the font of each other family of the table. Thus the first family of the table is the default family.
 
 ### The size of the page
 
@@ -274,7 +278,10 @@ pub function fonts(): Fonts {
 }
 
 // `f` with `font` as the font of `family` for the weight `weight`, from 1
-// to 1000. `italic` tells that the font is italic or oblique.
+// to 1000. `italic` tells that the font is italic or oblique. Some fonts
+// can have the same family, weight and slope: a character gets the last
+// one of them that has it. `truetype.Font.only` makes a font for a part of
+// the characters.
 pub function (own f: Fonts) add(family: string, weight: i32, italic: bool, font: truetype.Font): Fonts {
   Fonts { ...f, families: f.families.append(family.trim().to_lower()), weights: f.weights.append(weight), italics: f.italics.append(italic), fonts: f.fonts.append(font.with_character_table()) }
 }
@@ -361,26 +368,28 @@ function weight_distance(want: i32, have: i32): i32 {
   if have > want { have - want } else { 2000 + want - have }
 }
 
-// The font of `family` that is nearest to the weight and to the slope, or
-// -1 for a family that the table does not have.
-function nearest(f: Fonts, family: string, weight: i32, italic: bool): i32 {
-  let best = -1;
+// `out` with the fonts of `family` that are nearest to the weight and to
+// the slope, the last one of the table first.
+function with_nearest(own out: i32[], f: Fonts, family: string, weight: i32, italic: bool): i32[] {
+  let best: i32[] = [];
   let least = 0;
   for k in 0..f.families.len() {
     if f.families[k] != family {
       continue;
     }
     let far = weight_distance(weight, f.weights[k]) + (if f.italics[k] != italic { 10000 } else { 0 });
-    if best < 0 || far < least {
-      best = k;
+    if best.len() == 0 || far < least {
+      best = [k];
       least = far;
+    } else if far == least {
+      best = best.append(k);
     }
   }
-  best
+  out.concat(best.reverse())
 }
 
-// The fonts for a text with the family list `names`, the best first: one
-// font of each family of the list that the table has, and then one font of
+// The fonts for a text with the family list `names`, the best first: the
+// fonts of each family of the list that the table has, and then those of
 // each other family of the table.
 function order_of(f: Fonts, names: string, weight: i32, italic: bool): i32[] {
   let out: i32[] = [];
@@ -390,15 +399,12 @@ function order_of(f: Fonts, names: string, weight: i32, italic: bool): i32[] {
     if used.contains(family) {
       continue;
     }
-    let k = nearest(f, family, weight, italic);
-    if k >= 0 {
-      out = out.append(k);
-      used = used.append(family);
-    }
+    out = with_nearest(out, f, family, weight, italic);
+    used = used.append(family);
   }
   for family in f.families {
     if !used.contains(family) {
-      out = out.append(nearest(f, family, weight, italic));
+      out = with_nearest(out, f, family, weight, italic);
       used = used.append(family);
     }
   }
@@ -560,6 +566,12 @@ function font_with(f: Fonts, order: i32[], c: i32): i32 {
     }
   }
   if order.len() > 0 { order[0] } else { -1 }
+}
+
+// The font of `order` that gives the height of a line with no text: the
+// first one that has a space, or the first one.
+function strut(f: Fonts, order: i32[]): i32 {
+  font_with(f, order, 32)
 }
 
 // Does `c` stay in the font `k` of the character before it?
@@ -880,7 +892,7 @@ function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flo
     let face = -1;
     let below = half_below(f, known.heights[r.picture]);
     if order.len() > 0 {
-      b = b.placed(fonts, order[0], "DFLT", size);
+      b = b.placed(fonts, strut(fonts, order), "DFLT", size);
       face = b.last;
     }
     return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture] - below, below) };
@@ -941,7 +953,7 @@ function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped
       tops = tops.append(0);
       continue;
     }
-    let font = fonts.fonts[order[0]];
+    let font = fonts.fonts[strut(fonts, order)];
     let em = (font.units_per_em as i64).max(1);
     let size = known.sizes[k] as i64;
     // The middle of the font is on the center of a vertical line.

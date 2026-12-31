@@ -3698,10 +3698,10 @@ function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32,
 }
 
 // __h3_body_left stops a body that the answer came before the end of, with
-// H3_REQUEST_CANCELLED.
+// `RequestCancelled`.
 function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: __Upload): h3q.Conn {
   if up.open {
-    return __h3_flush(tr, fd, h.abort(id, 268 as i64));
+    return __h3_flush(tr, fd, h.abort(id, h3.RequestCancelled));
   }
   h
 }
@@ -3755,7 +3755,7 @@ function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, 
       },
       h3q.StreamDropped(sid, code) => {
         if sid == id {
-          return Some(Err(Protocol("HTTP/3: the server reset the stream with code " + code.to_string())));
+          return Some(Err(Protocol("HTTP/3: the server reset the stream with code " + code.code().to_string())));
         }
       },
       h3q.PastLimit(sid) => {
@@ -3764,7 +3764,7 @@ function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, 
         }
       },
       h3q.Ended(why) => {
-        return Some(Err(Protocol("HTTP/3: the connection closed with code " + why.code.to_string() + " before the response ended")));
+        return Some(Err(Protocol("HTTP/3: the connection closed with code " + why.code.code().to_string() + " before the response ended")));
       },
       _ => {}
     }
@@ -3780,7 +3780,7 @@ function __h3_closed(h: h3q.Conn, during: string): FetchError {
   if why.remote {
     side = "the server";
   }
-  Protocol("HTTP/3: " + side + " closed the connection with code " + why.code.to_string() + " during " + during)
+  Protocol("HTTP/3: " + side + " closed the connection with code " + why.code.code().to_string() + " during " + during)
 }
 ```
 

@@ -1,0 +1,39 @@
+// A generic call that an integer literal binds takes the float of the
+// argument beside it, where no destination gives the outer call a width.
+struct P[T] { v: T, k: i64 }
+
+function idt[T](a: T): T {
+  a
+}
+
+function pr[T](a: T, b: T): T {
+  a
+}
+
+function half(x: f32): f32 {
+  x / 2.0
+}
+
+function main(): i32 {
+  if pr(idt(2), 2.5) == 2.0 {
+    print(1);
+  }
+  if pr(2.5, idt(2)) == 2.5 {
+    print(2);
+  }
+  if 2.0 == pr(idt(2), 2.5) {
+    print(3);
+  }
+  let a = idt(pr(idt(2), 2.5));
+  print(a + 0.5);
+  let p = P { v: pr([idt(2)], [2.5])[0], k: 1 };
+  print(p.v + 0.25);
+  let b = pr(pr(idt(2), 2.5), 3.5);
+  print(b + 1.5);
+  let c = idt(idt(pr(idt(2), 2.5)));
+  print(c + 2.5);
+  let e = idt(pr([idt(2)], [2.5])[0]);
+  print(e + 3.5);
+  print(half(pr(idt(3), 2.5)));
+  0
+}
