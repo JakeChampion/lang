@@ -2766,6 +2766,10 @@ func numberPartPaths(have, want ast.Type, path []int) ([][]int, bool) {
 		return numberPartPathsAll(h.Args, w.Args, path)
 	case ast.EnumType:
 		w, ok := want.(ast.EnumType)
+		if ok && w.Name == h.Name && len(h.Args) == 0 {
+			// No value gives the type arguments of an open enum, so want gives them.
+			return nil, true
+		}
 		if !ok || w.Name != h.Name || len(w.Args) != len(h.Args) {
 			return nil, false
 		}
