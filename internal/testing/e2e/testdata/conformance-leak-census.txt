@@ -50,6 +50,7 @@ a_cell_holds_an_array_of_each_number_type            0
 a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
+a_cast_operand_keeps_its_type_in_a_float_block       0
 a_comparison_gives_its_type_to_an_open_operand       0
 a_composite_argument_follows_its_literal_local       0
 a_composite_argument_of_a_composite_call_follows_the_local 0
@@ -106,6 +107,7 @@ a_lambda_takes_its_result_type_from_its_place        0
 a_lambda_takes_the_open_part_of_its_result_from_its_place 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
+a_literal_compares_at_the_float_type_of_a_local      0
 a_literal_operand_takes_the_widths_of_the_other_operand 0
 a_local_function_value_hides_a_function_of_its_name  0
 a_local_function_value_hides_a_function_of_the_entry_module 0
@@ -304,6 +306,7 @@ a_read_of_a_composite_literal_follows_its_destination 0
 a_read_of_a_composite_literal_follows_its_use 0
 a_read_of_a_composite_literal_in_a_generic_argument_takes_the_destination 0
 a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
+a_read_of_a_literal_takes_the_float_beside_it 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
 a_recursive_function_returns_an_enum_of_views 0
@@ -2007,6 +2010,7 @@ tuple_payload_pattern_expr                           0
 tuple_projection_of_a_fresh_call_is_owned            0
 tuple_return_union                                   0
 tuple_variant_payload_subpattern                     0
+two_bytes_make_a_16_bit_integer                      0
 two_composite_literals_compare_at_the_wider_type     0
 two_i64_literals                                     0
 two_nones_share_sentinel                             0

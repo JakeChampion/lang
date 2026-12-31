@@ -30,7 +30,7 @@ pub function dp(w: i32, h: i32, n: i32): i32 {
 // size in its place. True for a new frame.
 pub function sized(old: Option[draw.Frame], w: i32, h: i32): (draw.Frame, bool) {
   if let Some(f) = old {
-    if f.width == w && f.height == h {
+    if f.width() == w && f.height() == h {
       return (f, false);
     }
     draw.release(f);
@@ -62,8 +62,8 @@ pub function heading_end(w: i32, h: i32, top0: i32, name: string): i32 {
 // The head of the title of the game `name`, below the `top0` pixels that
 // the system covers. It gives the y below the head.
 pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let small = at_least(dp(w, h, 3), 1);
   let y = at_least(top0, dp(w, h, 12)) + h * 9 / 100;
   centred(f, w / 2, y, "FERN", small, look.muted());
@@ -75,8 +75,8 @@ pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
 // The table of the best scores from `y` down to `end` at most. The score
 // at `place` is red.
 pub function table(f: draw.Frame, y0: i32, end: i32, scores: [i32], place: i32): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let small = at_least(dp(w, h, 2), 1);
   let p = at_least(dp(w, h, 4), 1);
   let y = y0;
@@ -138,14 +138,14 @@ pub function sound_row(w: i32, h: i32): look.Rect {
 
 // The buttons of the title.
 pub function buttons(f: draw.Frame): () {
-  look.pill(f, button(f.width, f.height), "PLAY", look.ink(), look.bg());
-  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+  look.pill(f, button(f.width(), f.height()), "PLAY", look.ink(), look.bg());
+  look.outlined(f, settings_button(f.width(), f.height()), "SETTINGS", look.muted());
 }
 
 // The page of the settings. `sound` tells that the sound is on.
 pub function settings(f: draw.Frame, top0: i32, sound: bool): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let top = at_least(top0, dp(w, h, 12));
   let p = matrix.fit_pitch("SETTINGS", w * 84 / 100, dp(w, h, 6));
   centred(f, w / 2, top + h * 9 / 100, "SETTINGS", p, look.ink());
@@ -167,8 +167,8 @@ pub function settings(f: draw.Frame, top0: i32, sound: bool): () {
 // The page of the end of a game with `score`. `place` is the place of the
 // score in the table `scores`, or -1. `detail` is a line about the game.
 pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let top = at_least(top0, dp(w, h, 12));
   let small = at_least(dp(w, h, 2), 1);
   let y = top + h * 9 / 100;
@@ -207,8 +207,8 @@ pub function pause_card(w: i32, h: i32): look.Rect {
 // The card in the middle of the window, with the words `head` and two lines
 // below them.
 pub function message(f: draw.Frame, head: string, one: string, two: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let r = pause_card(w, h);
   look.card(f, r, look.outline());
   let small = at_least(dp(w, h, 2), 1);

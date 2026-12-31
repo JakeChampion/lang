@@ -9,8 +9,8 @@ function calls(): i32;
 
 function available(value: i32, position: i64, time_ns: i64, channels: i32): bool {
   mode(value);
-  let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
-  let stamp = if channels == 0 { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
+  let stream = unsafe { audio.stream_from_raw(123 as usize, 48000) };
+  let stamp = if channels == 0 { stream.timestamp() } else { (unsafe { audio.music_from_raw(stream.raw(), stream.rate(), channels) }.timestamp()) };
   let Some(anchor) = stamp else {
     return false;
   };
@@ -19,8 +19,8 @@ function available(value: i32, position: i64, time_ns: i64, channels: i32): bool
 
 function unavailable(value: i32, channels: i32): bool {
   mode(value);
-  let stream = audio.Stream { ptr: 123 as usize, rate: 48000 };
-  let stamp = if channels == 0 { stream.timestamp() } else { audio.Music { ptr: stream.ptr, rate: stream.rate, channels: channels }.timestamp() };
+  let stream = unsafe { audio.stream_from_raw(123 as usize, 48000) };
+  let stamp = if channels == 0 { stream.timestamp() } else { (unsafe { audio.music_from_raw(stream.raw(), stream.rate(), channels) }.timestamp()) };
   if let Some(_) = stamp {
     return false;
   }
@@ -62,20 +62,20 @@ function counters(written: i64, read: i64): ();
 
 function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bool {
   counters(written, read);
-  let mono = audio.Stream { ptr: ptr, rate: 48000 }.pending_frames();
+  let mono = unsafe { audio.stream_from_raw(ptr, 48000) }.pending_frames();
   let wanted_calls = if ptr == 0 as usize { 0 } else { 2 };
   if mono != expected || calls() != wanted_calls {
     return false;
   }
   counters(written, read);
-  let stereo = audio.Music { ptr: ptr, rate: 48000, channels: 2 }.pending_frames();
+  let stereo = unsafe { audio.music_from_raw(ptr, 48000, 2) }.pending_frames();
   stereo == expected && calls() == wanted_calls
 }
 
 function routed_devices(): bool {
   for ptr in [0 as usize, 123 as usize] {
-    let s = audio.Stream { ptr: ptr, rate: 48000 };
-    let music = audio.Music { ptr: ptr, rate: 48000, channels: 2 };
+    let s = unsafe { audio.stream_from_raw(ptr, 48000) };
+    let music = unsafe { audio.music_from_raw(ptr, 48000, 2) };
     for m in [0, 1, 2] {
       let expected = if ptr != 0 as usize && m == 0 { Some(42) } else { None };
       let wanted_calls = if ptr == 0 as usize { 0 } else { 1 };
@@ -95,8 +95,8 @@ function routed_devices(): bool {
 function format_readings(): bool {
   for m in [11, 12, 13] {
     for ptr in [0 as usize, 123 as usize] {
-      let s = audio.Stream { ptr: ptr, rate: 48000 };
-      let music = audio.Music { ptr: ptr, rate: 48000, channels: 1 };
+      let s = unsafe { audio.stream_from_raw(ptr, 48000) };
+      let music = unsafe { audio.music_from_raw(ptr, 48000, 1) };
       for stereo in [false, true] {
         mode(m);
         let f = if stereo { music.stream_format() } else { s.stream_format() };
@@ -134,7 +134,7 @@ function main(): i32 {
     for m in 0..4 {
       mode(m);
       let ptr = if m == 3 { 0 as usize } else { 123 as usize };
-      let count = if kind == 0 { audio.Stream { ptr: ptr, rate: 48000 }.xrun_count() } else if kind == 1 { audio.Music { ptr: ptr, rate: 48000, channels: 2 }.xrun_count() } else { audio.Buffered { ptr: ptr, rate: 48000, channels: 2, ring: 0 as usize }.xrun_count() };
+      let count = if kind == 0 { (unsafe { audio.stream_from_raw(ptr, 48000) }.xrun_count()) } else if kind == 1 { (unsafe { audio.music_from_raw(ptr, 48000, 2) }.xrun_count()) } else { (unsafe { audio.buffered_from_raw(ptr, 48000, 2, 0 as usize) }.xrun_count()) };
       if count != (if m == 0 { Some(0) } else if m == 1 { Some(17) } else { None }) || calls() != (if m == 3 { 0 } else { 1 }) {
         return 500 + kind * 4 + m;
       }
@@ -142,7 +142,7 @@ function main(): i32 {
   }
   for channels in [0, 1, 2] {
     mode(0);
-    let absent = if channels == 0 { audio.Stream { ptr: 0 as usize, rate: 0 }.timestamp() } else { audio.Music { ptr: 0 as usize, rate: 0, channels: channels }.timestamp() };
+    let absent = if channels == 0 { audio.no_stream().timestamp() } else { (unsafe { audio.music_from_raw(0 as usize, 0, channels) }.timestamp()) };
     if absent.is_some() || calls() != 0 {
       return 101;
     }

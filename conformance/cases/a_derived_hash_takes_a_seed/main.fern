@@ -13,7 +13,7 @@ enum Tag { A, B, C(string), D(i32, Key) }
 struct Box[T] { v: T, w: T[] }
 
 @derive(cmp.Eq, cmp.Hash)
-struct Empty {  }
+struct Empty {}
 
 function key(name: string, n: i64): Key {
   Key { name: name, n: n, ok: true, t: (1, "t"), xs: [1u8, 2u8], o: Some("o") }
@@ -29,7 +29,7 @@ function main(): i32 {
   print(Tag.C("x").hash_seeded(5) == seeded(Tag.C("x"), 5));
   print(Tag.D(1, key("a", 1)).hash_seeded(9) == seeded(Tag.D(1, key("a", 1)), 9));
   print(seeded(Box { v: "s", w: ["a"] }, 3) == seeded(Box { v: "s", w: ["a"] }, 3));
-  print(Empty {  }.hash_seeded(3) == seeded(Empty {  }, 3));
+  print(Empty {}.hash_seeded(3) == seeded(Empty {}, 3));
   // The seed and each field change the result.
   print(key("a", 1).hash_seeded(5) == key("a", 1).hash_seeded(6));
   print(key("a", 1).hash_seeded(5) == key("b", 1).hash_seeded(5));

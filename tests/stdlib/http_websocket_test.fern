@@ -51,12 +51,12 @@ function mask(): u8[] {
   [55 as u8, 250 as u8, 33 as u8, 61 as u8]
 }
 
-function masked(fin: bool, opcode: i32, payload: u8[]): u8[] {
+function masked(fin: bool, opcode: websocket.Opcode, payload: u8[]): u8[] {
   websocket.frame(fin, opcode, payload, mask())
 }
 
 function close_frame(code: i32, reason: string): u8[] {
-  masked(true, 8, [(code >> 8) as u8, (code & 255) as u8].concat(reason.bytes()))
+  masked(true, websocket.CloseFrame, [(code >> 8) as u8, (code & 255) as u8].concat(reason.bytes()))
 }
 
 function hex(bs: u8[]): string {
@@ -145,30 +145,30 @@ function test_handshake_response(): test.TestOutcome {
 }
 
 function test_echo_text_and_close(): test.TestOutcome {
-  let bytes = masked(true, 1, "Hello".bytes()).concat(close_frame(1000, "bye"));
+  let bytes = masked(true, websocket.TextFrame, "Hello".bytes()).concat(close_frame(1000, "bye"));
   test.assert_eq(echoed(bytes, 3), "810548656c6c6f" + "880203e8")
 }
 
 function test_echo_binary(): test.TestOutcome {
-  let bytes = masked(true, 2, [1 as u8, 2 as u8, 255 as u8]).concat(close_frame(1001, ""));
+  let bytes = masked(true, websocket.BinaryFrame, [1 as u8, 2 as u8, 255 as u8]).concat(close_frame(1001, ""));
   test.assert_eq(echoed(bytes, 1), "82030102ff" + "880203e9")
 }
 
 function test_fragments_and_ping(): test.TestOutcome {
-  let bytes = masked(false, 1, "Hel".bytes()).concat(masked(true, 9, "p".bytes())).concat(masked(false, 0, "lo ".bytes())).concat(masked(true, 0, "world".bytes())).concat(close_frame(1000, ""));
+  let bytes = masked(false, websocket.TextFrame, "Hel".bytes()).concat(masked(true, websocket.PingFrame, "p".bytes())).concat(masked(false, websocket.Continuation, "lo ".bytes())).concat(masked(true, websocket.Continuation, "world".bytes())).concat(close_frame(1000, ""));
   test.assert_eq(echoed(bytes, 5), "8a0170" + "810b48656c6c6f20776f726c64" + "880203e8")
 }
 
 function test_large_message(): test.TestOutcome {
   let big = "x".repeat(70000).bytes();
-  let bytes = masked(true, 2, big).concat(close_frame(1000, ""));
+  let bytes = masked(true, websocket.BinaryFrame, big).concat(close_frame(1000, ""));
   let out = session(bytes, 4096, websocket.Options { ...websocket.options(), max_message: 100000 }, websocket.handlers(echo));
   let head = hex(array.take(out, 10));
   test.assert_eq(head + " " + out.len().to_string(), "827f0000000000011170 70014")
 }
 
 function test_too_big(): test.TestOutcome {
-  let bytes = masked(true, 2, "x".repeat(200).bytes());
+  let bytes = masked(true, websocket.BinaryFrame, "x".repeat(200).bytes());
   let out = session(bytes, 50, websocket.Options { ...websocket.options(), max_message: 100 }, websocket.handlers(echo));
   test.assert_eq(hex(out), "880203f1")
 }
@@ -178,31 +178,31 @@ function violation(bytes: u8[]): string {
 }
 
 function test_violations(): test.TestOutcome {
-  let rsv = masked(true, 1, "a".bytes());
+  let rsv = masked(true, websocket.TextFrame, "a".bytes());
   rsv = rsv.with(0, (rsv[0] as i32 | 64) as u8);
   let none: u8[] = [];
-  let unmasked = websocket.frame(true, 1, "a".bytes(), none);
-  let opcode = masked(true, 3, "a".bytes());
-  let long_ping = masked(true, 9, "p".repeat(126).bytes());
-  let fragmented_ping = masked(false, 9, "p".bytes());
-  let lone_continuation = masked(true, 0, "a".bytes());
-  let nested = masked(false, 1, "a".bytes()).concat(masked(true, 1, "b".bytes()));
+  let unmasked = websocket.frame(true, websocket.TextFrame, "a".bytes(), none);
+  let opcode = masked(true, websocket.TextFrame, "a".bytes()).with(0, 131 as u8);
+  let long_ping = masked(true, websocket.PingFrame, "p".repeat(126).bytes());
+  let fragmented_ping = masked(false, websocket.PingFrame, "p".bytes());
+  let lone_continuation = masked(true, websocket.Continuation, "a".bytes());
+  let nested = masked(false, websocket.TextFrame, "a".bytes()).concat(masked(true, websocket.TextFrame, "b".bytes()));
   let got = violation(rsv) + "|" + violation(unmasked) + "|" + violation(opcode) + "|" + violation(long_ping) + "|" + violation(fragmented_ping) + "|" + violation(lone_continuation) + "|" + violation(nested);
   test.assert_eq(got, "880203ea|880203ea|880203ea|880203ea|880203ea|880203ea|880203ea")
 }
 
 function test_utf8(): test.TestOutcome {
-  let bad = masked(true, 1, [206 as u8, 186 as u8, 225 as u8, 189 as u8, 185 as u8, 207 as u8, 131 as u8, 206 as u8, 188 as u8, 206 as u8, 181 as u8, 237 as u8, 160 as u8, 128 as u8, 101 as u8, 100 as u8, 105 as u8, 116 as u8, 101 as u8, 100 as u8]);
-  let split = masked(false, 1, [206 as u8]).concat(masked(true, 0, [186 as u8]));
-  let cut = masked(false, 1, [206 as u8]).concat(masked(true, 0, "a".bytes()));
-  let early = masked(false, 1, [255 as u8]).concat(masked(true, 0, "a".bytes()));
+  let bad = masked(true, websocket.TextFrame, [206 as u8, 186 as u8, 225 as u8, 189 as u8, 185 as u8, 207 as u8, 131 as u8, 206 as u8, 188 as u8, 206 as u8, 181 as u8, 237 as u8, 160 as u8, 128 as u8, 101 as u8, 100 as u8, 105 as u8, 116 as u8, 101 as u8, 100 as u8]);
+  let split = masked(false, websocket.TextFrame, [206 as u8]).concat(masked(true, websocket.Continuation, [186 as u8]));
+  let cut = masked(false, websocket.TextFrame, [206 as u8]).concat(masked(true, websocket.Continuation, "a".bytes()));
+  let early = masked(false, websocket.TextFrame, [255 as u8]).concat(masked(true, websocket.Continuation, "a".bytes()));
   let good = violation(split.concat(close_frame(1000, "")));
   test.assert_eq(violation(bad) + "|" + good + "|" + violation(cut) + "|" + violation(early), "880203ef|8102ceba880203e8|880203ef|880203ef")
 }
 
 function test_close_frames(): test.TestOutcome {
-  let empty = violation(masked(true, 8, "".bytes()));
-  let one = violation(masked(true, 8, [3 as u8]));
+  let empty = violation(masked(true, websocket.CloseFrame, "".bytes()));
+  let one = violation(masked(true, websocket.CloseFrame, [3 as u8]));
   let reserved = violation(close_frame(1005, ""));
   let low = violation(close_frame(999, ""));
   let private = violation(close_frame(4000, "k"));
@@ -216,7 +216,7 @@ function test_handler_close_and_results(): test.TestOutcome {
     open: (c: websocket.Conn): () => { seen.set(seen.get() + "open " + c.path + ";"); },
     message: (c: websocket.Conn, m: websocket.Message): () => {
       let first = c.send_text("one");
-      c.close(1001, "going");
+      c.close(websocket.GoingAway, "going");
       let after = c.send_text("two");
       match after {
         Dropped => {
@@ -229,9 +229,9 @@ function test_handler_close_and_results(): test.TestOutcome {
       return;
     },
     drain: (c: websocket.Conn): () => {},
-    close: (c: websocket.Conn, code: i32, reason: string): () => { seen.set(seen.get() + "close " + code.to_string() + " " + reason + ";"); },
+    close: (c: websocket.Conn, code: websocket.CloseCode, reason: string): () => { seen.set(seen.get() + "close " + code.code().to_string() + " " + reason + ";"); },
   };
-  let bytes = masked(true, 1, "x".bytes()).concat(masked(true, 1, "ignored".bytes())).concat(close_frame(1000, "ok"));
+  let bytes = masked(true, websocket.TextFrame, "x".bytes()).concat(masked(true, websocket.TextFrame, "ignored".bytes())).concat(close_frame(1000, "ok"));
   let out = hex(session(bytes, 9, websocket.options(), h));
   test.assert_eq(seen.get() + " " + out, "open /ws;dropped;close 1000 ok; " + "81036f6e65" + "880703e9676f696e67")
 }
@@ -261,10 +261,10 @@ function test_backpressure(): test.TestOutcome {
       seen.set(seen.get() + shown);
     },
     drain: (c: websocket.Conn): () => { seen.set(seen.get() + "drained;"); },
-    close: (c: websocket.Conn, code: i32, reason: string): () => {},
+    close: (c: websocket.Conn, code: websocket.CloseCode, reason: string): () => {},
   };
   let opts = websocket.Options { ...websocket.options(), backpressure: 100, max_backpressure: 150 };
-  let bytes = masked(true, 1, "go".bytes()).concat(close_frame(1000, ""));
+  let bytes = masked(true, websocket.TextFrame, "go".bytes()).concat(close_frame(1000, ""));
   let out = session(bytes, 9, opts, h);
   test.assert_eq(seen.get() + " " + out.len().to_string(), "sent,pressure,dropped,drained; 128")
 }
@@ -275,13 +275,13 @@ function test_ended_without_close(): test.TestOutcome {
     open: (c: websocket.Conn): () => {},
     message: echo,
     drain: (c: websocket.Conn): () => {},
-    close: (c: websocket.Conn, code: i32, reason: string): () => { seen.set(code.to_string()); },
+    close: (c: websocket.Conn, code: websocket.CloseCode, reason: string): () => { seen.set(code.code().to_string()); },
   };
-  let out = hex(session(masked(true, 1, "hi".bytes()), 2, websocket.options(), h));
+  let out = hex(session(masked(true, websocket.TextFrame, "hi".bytes()), 2, websocket.options(), h));
   test.assert_eq(seen.get() + " " + out, "1006 81026869")
 }
 
-function compressed(fin: bool, opcode: i32, payload: u8[]): u8[] {
+function compressed(fin: bool, opcode: websocket.Opcode, payload: u8[]): u8[] {
   let packed = deflate.deflate_flushed(payload, 15);
   let f = masked(fin, opcode, array.take(packed, packed.len() - 4));
   f.with(0, (f[0] as i32 | 64) as u8)
@@ -333,17 +333,17 @@ function test_deflate_session(): test.TestOutcome {
   let text = "Hello, Hello, Hello, Hello!";
   let packed = deflate.deflate_flushed([1 as u8, 2 as u8, 3 as u8], 15);
   packed = array.take(packed, packed.len() - 4);
-  let first = masked(false, 2, array.take(packed, 2));
+  let first = masked(false, websocket.BinaryFrame, array.take(packed, 2));
   first = first.with(0, (first[0] as i32 | 64) as u8);
-  let rest = masked(true, 0, array.slice(packed, 2, packed.len()));
-  let bytes = compressed(true, 1, text.bytes()).concat(first).concat(rest).concat(close_frame(1000, ""));
+  let rest = masked(true, websocket.Continuation, array.slice(packed, 2, packed.len()));
+  let bytes = compressed(true, websocket.TextFrame, text.bytes()).concat(first).concat(rest).concat(close_frame(1000, ""));
   test.assert_eq(frames_of(deflated(bytes, 5)), "193:" + hex(text.bytes()) + "|194:010203|136:03e8|")
 }
 
 function test_deflate_context_takeover(): test.TestOutcome {
-  let first = masked(true, 1, [74 as u8, 206 as u8, 207 as u8, 43 as u8, 73 as u8, 173 as u8, 40 as u8, 81 as u8, 40 as u8, 73 as u8, 204 as u8, 78 as u8, 205 as u8, 47 as u8, 75 as u8, 45 as u8, 210 as u8, 81 as u8, 72 as u8, 70 as u8, 19 as u8, 1 as u8, 0 as u8]);
+  let first = masked(true, websocket.TextFrame, [74 as u8, 206 as u8, 207 as u8, 43 as u8, 73 as u8, 173 as u8, 40 as u8, 81 as u8, 40 as u8, 73 as u8, 204 as u8, 78 as u8, 205 as u8, 47 as u8, 75 as u8, 45 as u8, 210 as u8, 81 as u8, 72 as u8, 70 as u8, 19 as u8, 1 as u8, 0 as u8]);
   first = first.with(0, (first[0] as i32 | 64) as u8);
-  let second = masked(true, 1, [66 as u8, 231 as u8, 43 as u8, 2 as u8, 0 as u8]);
+  let second = masked(true, websocket.TextFrame, [66 as u8, 231 as u8, 43 as u8, 2 as u8, 0 as u8]);
   second = second.with(0, (second[0] as i32 | 64) as u8);
   let got = frames_of(deflated(first.concat(second).concat(close_frame(1000, "")), 5));
   test.assert_eq(got, "193:" + hex("context takeover, context takeover".bytes()) + "|193:" + hex("context takeover!".bytes()) + "|136:03e8|")
@@ -374,11 +374,11 @@ function frames_of(got: u8[]): string {
 }
 
 function test_deflate_refusals(): test.TestOutcome {
-  let plain = compressed(true, 1, "a".bytes());
-  let garbage = masked(true, 1, [7 as u8, 7 as u8, 7 as u8]);
+  let plain = compressed(true, websocket.TextFrame, "a".bytes());
+  let garbage = masked(true, websocket.TextFrame, [7 as u8, 7 as u8, 7 as u8]);
   garbage = garbage.with(0, (garbage[0] as i32 | 64) as u8);
-  let not_text = compressed(true, 1, [255 as u8, 254 as u8]);
-  let continued = masked(false, 1, "a".bytes()).concat(compressed(true, 0, "b".bytes()));
+  let not_text = compressed(true, websocket.TextFrame, [255 as u8, 254 as u8]);
+  let continued = masked(false, websocket.TextFrame, "a".bytes()).concat(compressed(true, websocket.Continuation, "b".bytes()));
   let got = hex(session(plain, 7, websocket.options(), websocket.handlers(echo)));
   got = got + "|" + hex(deflated(garbage, 7));
   got = got + "|" + hex(deflated(not_text, 7));
@@ -394,8 +394,8 @@ function test_close_reason_boundary(): test.TestOutcome {
     k += 1;
   }
   let reason = utf8.from_bytes_lossy(rb);
-  let h: websocket.Handlers = websocket.handlers((c: websocket.Conn, m: websocket.Message): () => { c.close(1000, reason); });
-  let bytes = masked(true, 1, "go".bytes());
+  let h: websocket.Handlers = websocket.handlers((c: websocket.Conn, m: websocket.Message): () => { c.close(websocket.NormalClosure, reason); });
+  let bytes = masked(true, websocket.TextFrame, "go".bytes());
   let out = hex(session(bytes, 9, websocket.options(), h));
   let body: u8[] = [(1000 >> 8) as u8, (1000 & 255) as u8].concat(array.take(rb, 122));
   test.assert_eq(out, "88" + __len_byte(body.len()) + hex(body))
@@ -430,6 +430,30 @@ function framing(bytes: u8[]): string {
   hex(session(bytes, 7, websocket.options(), websocket.handlers(echo)))
 }
 
+// The frame of a handler that closes with `code`.
+function closed_with(code: websocket.CloseCode): string {
+  let h = websocket.handlers((c: websocket.Conn, m: websocket.Message): () => { c.close(code, "r"); });
+  hex(session(masked(true, websocket.TextFrame, "go".bytes()), 9, websocket.options(), h))
+}
+
+// Each number that a close frame can hold gives a code with that number.
+function test_close_codes(): test.TestOutcome {
+  let accepted = 0;
+  for n in 0..65536 {
+    if let Some(c) = websocket.close_code(n) {
+      if c.code() != n {
+        return test.fail(f"the close code {n} has the number {c.code()}");
+      }
+      accepted += 1;
+    }
+  }
+  if accepted != 2012 || websocket.close_code(1005) != None || websocket.close_code(1006) != None {
+    return test.fail(f"{accepted} numbers are close codes");
+  }
+  let sent = closed_with(websocket.AppCode(4000)) + "|" + closed_with(websocket.NoCode) + "|" + closed_with(websocket.AbnormalClosure) + "|" + closed_with(websocket.AppCode(1006));
+  test.assert_eq(sent, "88030fa072|8800|8800|8800")
+}
+
 function main(): i32 {
   let r = test.new("std/http/websocket");
   r = r.it("computes the accept key", test_accept_key);
@@ -452,5 +476,6 @@ function main(): i32 {
   r = r.it("refuses what a compressed connection cannot take", test_deflate_refusals);
   r = r.it("cuts a close reason to a whole code point", test_close_reason_boundary);
   r = r.it("closes 1002 on a non-minimal or MSB-set length", test_length_framing);
+  r = r.it("sends only a close code that a frame can hold", test_close_codes);
   r.finish()
 }

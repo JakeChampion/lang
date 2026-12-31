@@ -60,7 +60,7 @@ import "./web";
 import "./stream";
 import "./vault";
 import "./video";
-import "./zoom";
+import "../zoom";
 
 // The first outcome that is a failure, or a pass.
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {

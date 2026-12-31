@@ -19,7 +19,7 @@ function empty(): app.App {
 }
 
 function close(own s: app.App, code: i32): i32 {
-  let _ = app.step_at(s, android.WindowDestroyed(android.Window { ptr: 0 as usize }), 34000000000i64);
+  let _ = app.step_at(s, android.WindowDestroyed(unsafe { android.window_from_raw(0 as usize) }), 34000000000i64);
   code
 }
 

@@ -1,0 +1,17 @@
+# The settings of `fern -apk` for the photo gallery. API level 30 has the
+# dialog that moves photos to the trash.
+[package]
+name = "photos"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.photos"
+label = "Fern Photos"
+# Android keeps the activity when the theme of the system changes, or
+# when a phone folds: the app draws again with the images that it has.
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
+icon = "icon.png"
+min_sdk = 30
+# Android 12 and earlier use READ_EXTERNAL_STORAGE. The third permission is
+# for a person who gives the app only some photos, on Android 14 and later.
+permissions = ["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE"]

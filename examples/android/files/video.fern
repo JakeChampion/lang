@@ -149,6 +149,6 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
   let matrix = s.matrix;
   let off_top = if s.full { 0 } else { top };
   let off_bottom = if s.full { 0 } else { bottom };
-  let draw = (c: gl.Canvas): () => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
+  let draw = (c: gl.Canvas): () => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width(), c.height(), off_top, off_bottom))); };
   (q, Some(draw))
 }

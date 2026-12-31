@@ -30,9 +30,9 @@ function audio_calls(): i32;
 function synchronize(own p: player.Player, channels: i32): player.Tick {
   let origin = playback_clock.AudioOrigin { frame_position: 0i64, media_us: 0i64 };
   if channels == 0 {
-    return p.synchronize_audio(audio.Stream { ptr: 123 as usize, rate: 48000 }, origin);
+    return p.synchronize_audio(unsafe { audio.stream_from_raw(123 as usize, 48000) }, origin);
   }
-  p.synchronize_music(audio.Music { ptr: 123 as usize, rate: 48000, channels: channels }, origin)
+  p.synchronize_music(unsafe { audio.music_from_raw(123 as usize, 48000, channels) }, origin)
 }
 
 function measure(own p: player.Player, channels: i32, unavailable: bool, rounds: i32): player.Player {
@@ -48,7 +48,7 @@ function measure(own p: player.Player, channels: i32, unavailable: bool, rounds:
   }
   let elapsed = clock.monotonic_nanos() - started;
   let count = bench.allocs_after(allocations);
-  if audio_calls() != rounds || p.decoder.scratch == 0 as usize || p.pending.is_some() {
+  if audio_calls() != rounds || p.decoder.scratch() == 0 as usize || p.pending.is_some() {
     exit(5);
   }
   if unavailable {

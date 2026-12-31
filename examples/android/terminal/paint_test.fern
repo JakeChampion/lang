@@ -57,7 +57,7 @@ function px(color: i32): i32 {
 // side, in magenta.
 function frame_for(p: paint.Painter, rows: i32, cols: i32): draw.Frame {
   let f = draw.offscreen(cols * p.m.cw + 16, rows * p.m.ch + 16);
-  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
   f
 }
 
@@ -114,8 +114,8 @@ function test_an_empty_screen(): test.TestOutcome {
   p = drawn(p, f, made(3, 6, "\x1b[?25l"));
   let cells = 3 * 6 * p.m.cw * p.m.ch;
   all_of([
-    test.assert_eq(count_in(f, 0, 0, f.width, f.height, view.theme().bg), cells),
-    test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - cells),
+    test.assert_eq(count_in(f, 0, 0, f.width(), f.height(), view.theme().bg), cells),
+    test.assert_eq(count_in(f, 0, 0, f.width(), f.height(), MAGENTA), f.width() * f.height() - cells),
   ])
 }
 
@@ -137,7 +137,7 @@ function test_a_character(): test.TestOutcome {
     test.assert_eq(count(f, m, 0, 1, th.bg), m.cw * m.ch),
     test.assert_eq(count(f, m, 1, 0, th.fg), 0),
     test.assert_true(count(f, m, 1, 0, 0x00cd00) > 20),
-    test.assert_eq(count_in(f, 0, 0, f.width, f.height, MAGENTA), f.width * f.height - 12 * m.cw * m.ch),
+    test.assert_eq(count_in(f, 0, 0, f.width(), f.height(), MAGENTA), f.width() * f.height() - 12 * m.cw * m.ch),
   ])
 }
 
@@ -208,15 +208,15 @@ function test_only_the_changed_rows(): test.TestOutcome {
   let v = view.new().update(t.screen, th, 0);
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
   t = term.Term { ...t, screen: t.screen.shown() };
-  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
   // Nothing changed: the painter draws no pixel.
   v = v.update(t.screen, th, 0);
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
-  let none = count_in(f, 0, 0, f.width, f.height, MAGENTA);
+  let none = count_in(f, 0, 0, f.width(), f.height(), MAGENTA);
   // With `all`, it draws each row.
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, true);
   let each = count_in(f, 8, 8, 6 * m.cw, 4 * m.ch, MAGENTA);
-  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
   // The program writes to the third row: the cursor goes from the first
   // row to the third.
   t = t.feed("\x1b[3;2Hx".as_bytes());
@@ -230,7 +230,7 @@ function test_only_the_changed_rows(): test.TestOutcome {
   }
   // The cursor goes to the fourth row and no text changes.
   t = term.Term { ...t, screen: t.screen.shown() };
-  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
   t = t.feed("\x1b[4;1H".as_bytes());
   v = v.update(t.screen, th, 0);
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
@@ -244,7 +244,7 @@ function test_only_the_changed_rows(): test.TestOutcome {
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
   // The program hides the cursor: the painter draws its row again.
   t = term.Term { ...t, screen: t.screen.shown() };
-  f.fill(0, 0, f.width, f.height, px(MAGENTA));
+  f.fill(0, 0, f.width(), f.height(), px(MAGENTA));
   t = t.feed("\x1b[?25l".as_bytes());
   v = v.update(t.screen, th, 0);
   p = p.paint(f, t.screen, th, v, view.cursor(t.screen, 0), 8, 8, false);
@@ -253,7 +253,7 @@ function test_only_the_changed_rows(): test.TestOutcome {
     hidden = hidden.append(count_in(f, 8, 8 + y * m.ch, 6 * m.cw, m.ch, MAGENTA));
   }
   all_of([
-    test.assert_eq_array([none, each], [f.width * f.height, 0]),
+    test.assert_eq_array([none, each], [f.width() * f.height(), 0]),
     test.assert_eq_array(rows, [0, row, 0, row]),
     test.assert_eq_array(went, [row, row, 0, 0]),
     test.assert_true(block > m.cw * m.ch / 2),

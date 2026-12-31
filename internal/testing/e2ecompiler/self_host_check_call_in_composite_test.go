@@ -92,3 +92,18 @@ func TestSelfHostCheckWideReceiverAgreesWithGo(t *testing.T) {
 		"print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);",
 	})
 }
+
+// A read of an array or a tuple literal does not give the type of a literal to
+// an open local beside it. A typed value gives its type.
+func TestSelfHostCheckReadOfAnOpenLocalInALiteralAgreesWithGo(t *testing.T) {
+	before := "function mk[U](xs: i32[], ys: U[]): U { ys[0] }\nfunction main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let o = mk([1], []); let n = [o, 1][0];",
+		"let o = mk([1], []); let n = (o, 1).0;",
+		"let o = mk([1], []); let n = [(o, 1)][0].0;",
+		"let o = mk([1], []); let n = [[o], [1]][0][0];",
+		"let o = mk([1], []); let n: i64 = [o, 1][0];",
+		"let o = mk([1], []); let n = [o, 1][0] + 5000000000;",
+		"let o = mk([1], []); let w: i64 = 2; let n = [o, w][0];",
+	})
+}

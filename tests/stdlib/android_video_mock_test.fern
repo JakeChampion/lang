@@ -108,7 +108,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
       };
       unsafe {
         for i in 4..32 {
-          __store_u8(d.scratch + i as usize, 165);
+          __store_u8(d.scratch() + i as usize, 165);
         }
       }
       let Ok(video.Retry) = d.output(0i64) else {
@@ -122,7 +122,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
       }
       unsafe {
         for i in 4..32 {
-          if __load_u8(d.scratch + i as usize) != 165 {
+          if __load_u8(d.scratch() + i as usize) != 165 {
             return 186;
           }
         }
@@ -178,7 +178,7 @@ function main(): i32 {
   let Ok(Some(slot)) = d.input(100i64) else {
     return 7;
   };
-  if slot.index != 3 || slot.capacity != 8 {
+  if slot.index() != 3 || slot.capacity() != 8 {
     return 8;
   }
   match d.submit(slot, [0, 1, 2, 3, 4, 5, 6, 7, 8], 0i64, 0u32) {

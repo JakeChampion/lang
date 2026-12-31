@@ -172,14 +172,14 @@ function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, clie
     let value = snapshot(room);
     let welcome = Snapshot { ...value, client_id: client_id };
     if let websocket.Dropped = connection.send_text(welcome.to_json()) {
-      connection.close(1013, "Project receiver is too slow.");
+      connection.close(websocket.TryAgainLater, "Project receiver is too slow.");
       return;
     }
   } else {
     for change in p.history {
       if change.revision > cursor.get() {
         if let websocket.Dropped = connection.send_text(change.to_json()) {
-          connection.close(1013, "Project receiver is too slow.");
+          connection.close(websocket.TryAgainLater, "Project receiver is too slow.");
           return;
         }
       }
@@ -206,13 +206,13 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
       match message {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
-            connection.close(1008, "Invalid project command.");
+            connection.close(websocket.PolicyViolation, "Invalid project command.");
             return;
           };
           let refill = (started - last.get()) / 5000000;
           let available = (credits.get() + refill).min(32i64);
           if input.seq <= sequence.get() || available <= 0 {
-            connection.close(1008, "Project commands exceed the connection limit.");
+            connection.close(websocket.PolicyViolation, "Project commands exceed the connection limit.");
             return;
           }
           sequence.set(input.seq);
@@ -227,7 +227,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
             },
             "program" => {
               if app != "circuit" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 0 || input.points[0] > 15 || input.values[0] < 0 || input.values[0] > 143 {
-                connection.close(1008, "Invalid processor instruction.");
+                connection.close(websocket.PolicyViolation, "Invalid processor instruction.");
                 return;
               }
               let old = state.projects.get()[room.at];
@@ -238,7 +238,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
             },
             "note" => {
               if app != "patchbay" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 36 || input.points[0] > 96 || input.values[0] < 0 || input.values[0] > 1 {
-                connection.close(1008, "Invalid live note.");
+                connection.close(websocket.PolicyViolation, "Invalid live note.");
                 return;
               }
               let p = state.projects.get()[room.at];
@@ -253,13 +253,13 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
                   pending(room, cursor, connection, subscription.listener.id);
                 },
                 Err(error) => {
-                  connection.close(1008, error.detail);
+                  connection.close(websocket.PolicyViolation, error.detail);
                 }
               }
             },
             _ => {
               if app != "foundry" || !control(room, input.kind) {
-                connection.close(1008, "Unknown project command.");
+                connection.close(websocket.PolicyViolation, "Unknown project command.");
                 return;
               }
               let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
@@ -268,12 +268,12 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
           }
         },
         Binary(_) => {
-          connection.close(1003, "Send a JSON project command.");
+          connection.close(websocket.UnsupportedData, "Send a JSON project command.");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 8192, backpressure: 524288, max_backpressure: 1048576 };
   match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
@@ -400,7 +400,7 @@ function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Co
   if cursor.get() != p.publication {
     let bytes = if cursor.get() == p.base_publication { p.delta } else { p.packet };
     if let websocket.Dropped = connection.send_binary(bytes) {
-      connection.close(1013, "Factory receiver is too slow.");
+      connection.close(websocket.TryAgainLater, "Factory receiver is too slow.");
       return;
     }
     cursor.set(p.publication);

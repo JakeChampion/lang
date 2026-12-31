@@ -1077,10 +1077,10 @@ function event(own s: App, e: android.Event): App {
 function window_event(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) | android.WindowResized(w) => {
-      return fitted(App { ...s, window: w.ptr });
+      return fitted(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, dirty: true };
+      return App { ...s, window: w.raw(), dirty: true };
     },
     android.WindowDestroyed(_) => {
       if let Some(f) = s.over {
@@ -2469,7 +2469,7 @@ function drawn(own s: App): App {
     return layered(s);
   }
   let f = s.dev.lock(s.window);
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   render(f, s);

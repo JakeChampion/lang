@@ -148,9 +148,9 @@ function flag_of(on: bool): i32 {
 function packed(ev: Event): (i32, Note) {
   match ev {
     Created(en, preview) => (CREATED, Note { ...note_of(en.slot), flag: flag_of(preview) }),
-    SurfaceCreated(en, w) => (SURFACE_CREATED, Note { ...note_of(en.slot), window: w.ptr }),
-    SurfaceChanged(en, w, width, height) => (SURFACE_CHANGED, Note { ...note_of(en.slot), window: w.ptr, width: width, height: height }),
-    SurfaceDestroyed(en, w) => (SURFACE_DESTROYED, Note { ...note_of(en.slot), window: w.ptr }),
+    SurfaceCreated(en, w) => (SURFACE_CREATED, Note { ...note_of(en.slot), window: w.raw() }),
+    SurfaceChanged(en, w, width, height) => (SURFACE_CHANGED, Note { ...note_of(en.slot), window: w.raw(), width: width, height: height }),
+    SurfaceDestroyed(en, w) => (SURFACE_DESTROYED, Note { ...note_of(en.slot), window: w.raw() }),
     Visible(en, on) => (VISIBLE, Note { ...note_of(en.slot), flag: flag_of(on) }),
     Moved(en, o) => (MOVED, Note { ...note_of(en.slot), x: o.x, y: o.y, x_step: o.x_step, y_step: o.y_step, x_pixels: o.x_pixels, y_pixels: o.y_pixels }),
     Destroyed(en) => (DESTROYED, note_of(en.slot)),
@@ -161,7 +161,7 @@ function packed(ev: Event): (i32, Note) {
 // The event of the kind `kind` that the note `n` carries.
 function unpacked(kind: i32, n: Note): Event {
   let en = Engine { slot: n.slot };
-  let w = android.Window { ptr: n.window };
+  let w = unsafe { android.window_from_raw(n.window) };
   if kind == CREATED {
     return Created(en, n.flag != 0);
   }
@@ -564,7 +564,7 @@ function drop_window(e: jni.Env, table: usize, slot: i32): () {
   if window == 0 as usize {
     return;
   }
-  let sent = send(e, SurfaceDestroyed(Engine { slot: slot }, android.Window { ptr: window }));
+  let sent = send(e, SurfaceDestroyed(Engine { slot: slot }, unsafe { android.window_from_raw(window) }));
   c_window_release(window);
   set_slot(table, slot, ref_at(table, slot), 0 as usize);
 }
@@ -581,7 +581,7 @@ pub function surface_created(e: jni.Env, engine: usize, holder: usize): () {
     return;
   }
   set_slot(table, slot, ref_at(table, slot), window);
-  let sent = send(e, SurfaceCreated(Engine { slot: slot }, android.Window { ptr: window }));
+  let sent = send(e, SurfaceCreated(Engine { slot: slot }, unsafe { android.window_from_raw(window) }));
 }
 
 // The onSurfaceChanged of the engine, with the new size of the surface.
@@ -590,7 +590,7 @@ pub function surface_changed(e: jni.Env, engine: usize, holder: usize, format: i
   if slot < 0 || window_at(table, slot) == 0 as usize {
     return;
   }
-  let sent = send(e, SurfaceChanged(Engine { slot: slot }, android.Window { ptr: window_at(table, slot) }, width, height));
+  let sent = send(e, SurfaceChanged(Engine { slot: slot }, unsafe { android.window_from_raw(window_at(table, slot)) }, width, height));
 }
 
 // The onSurfaceDestroyed of the engine. It returns after the step of the

@@ -1,0 +1,23 @@
+// A read of a literal that holds an integer local keeps the integer type of
+// the local. The error is at the read, not at the float beside it.
+struct Two[T] { a: T, b: T }
+
+function same[T](a: T): T {
+  a
+}
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let x = 1;
+  let a = Two { a: [-x, 2][0], b: 2.5 };
+  let b = Two { a: [x + 1, 2][0], b: 2.5 };
+  let c = Two { a: [same(x), 2][0], b: 2.5 };
+  let d = Two { a: [x, 2][0], b: 2.5 };
+  let e = Two { a: (-x, 2).0, b: 2.5 };
+  let f = pick([x, 2][0], 2.5);
+  let g = pick(if x > 0 { x } else { 2 }, 2.5);
+  0
+}

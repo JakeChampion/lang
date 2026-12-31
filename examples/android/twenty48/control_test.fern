@@ -21,13 +21,13 @@ const FRAME_NS: i64 = 16666667;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
@@ -74,7 +74,7 @@ function at(s: control.App, e: android.Event): control.App {
 // The app after its window shows.
 function shown(f: draw.Frame, l: Log): control.App {
   let s = at(control.new(fake(f, l), "/data"), android.Start);
-  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
+  at(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 function tap(s: control.App, x: i32, y: i32): control.App {
@@ -315,12 +315,12 @@ function test_stop_and_start(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("", "");
   let s = tap(shown(f, l), W / 2, H / 2);
-  let gone = at(at(s, android.WindowDestroyed(android.Window { ptr: 1 as usize })), android.Stop);
+  let gone = at(at(s, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) })), android.Stop);
   let posted = l.posted.get();
   let hidden = swipe(frames(gone, 3), 100, 0);
   let same = l.posted.get() == posted;
   l.game.set("not a game");
-  let here = at(at(hidden, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let here = at(at(hidden, android.Start), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   test.assert_eq(f"{same} {here.page} {here.game.now.cells == s.game.now.cells} {l.posted.get() > posted} {l.quiet.get()}", "true 1 true true 1")
 }
 
