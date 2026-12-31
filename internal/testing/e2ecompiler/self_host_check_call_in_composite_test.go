@@ -171,3 +171,26 @@ func TestSelfHostCheckConstructorOfACallJoinsAgreesWithGo(t *testing.T) {
 		"let k = 7; let r = Some(ident((k, 1)).0).unwrap_or(4) + 5000000000; let v: i64 = k;",
 	})
 }
+
+// A branch that holds a generic call of literals in a constructor takes the
+// type of the other branch (#22365).
+func TestSelfHostCheckConstructorOfACallInABranchAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"struct Box[T] {\n  v: T\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function main(): i32 {\n  let w: i32 = 7;\n  let q: i64 = 7;\n  let u: u8 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let r = if w > 3 { Some(ident((30, 1))) } else { Some((q, 1)) }; let v: Option[(i64, i32)] = r;",
+		"let r = if w > 3 { Some((q, 1)) } else { Some(ident((30, 1))) }; let v: Option[(i64, i32)] = r;",
+		"let r = if w > 3 { Some(ident(30)) } else { Some(q) }; let v: Option[i64] = r;",
+		"let r = if w > 3 { Box { v: ident((30, 1)) } } else { Box { v: (q, 1) } }; let v: i64 = r.v.0;",
+		"let r = match w { 7 => Some(ident((30, 1))), _ => Some((q, 1)) }; let v: Option[(i64, i32)] = r;",
+		"let r = if w > 3 { None } else if w > 2 { Some(ident((30, 1))) } else { Some((q, 1)) }; let v: Option[(i64, i32)] = r;",
+		"let r = if w > 3 { Some(ident((w, 1))) } else { Some((q, 1)) };",
+		"let r = if w > 3 { Some(ident((300, 1))) } else { Some((u, 1)) };",
+		"let r = if w > 3 { Some(ident(300)) } else { Some(u) };",
+		"let r = if w > 3 { Box { v: ident((300, 1)) } } else { Box { v: (u, 1) } };",
+		"let v: i64 = (if w > 3 { Some(ident((30, 1))) } else { Some((q, 1)) }).unwrap_or((1, 1)).0;",
+		"let r = (if w > 3 { Some(ident((300, 1))) } else { Some((u, 1)) }).unwrap_or((1, 1)).0;",
+	})
+}

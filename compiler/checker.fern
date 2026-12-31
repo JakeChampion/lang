@@ -17534,7 +17534,14 @@ function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
     }
   }
   struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true)
-    || !type_eq(from, to) && !is_primitive_type(from) && open_call_parts_take(e, from, to, s)
+    || !type_eq(from, to) && !is_primitive_type(from) && (open_call_parts_take(e, from, to, s) || constructor_parts_take(e, from, to, variants, s))
+}
+
+// constructor_parts_take is literal_parts_take for a struct literal, or with
+// variants a variant constructor, that holds an open call.
+function constructor_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, variants: bool, s: Scope): bool {
+  let constructs = if let ast.ExprCall(c) = e { variants && lit_variant_ctor(c, s) } else { is_struct_lit(e) };
+  constructs && number_change_alone(from, to) && lit_holds_open_call(e, s) && literal_parts_take(e, from, to, s)
 }
 
 // composite_parts_yield applies composite_lit_yields to each part of es. A
@@ -58170,7 +58177,7 @@ function lit_literal_block(e: ast.Expr, s: Scope): bool {
     return false;
   }
   for tail in value_tails(vb.body) {
-    if lit_ctor_literal(tail, s) || number_composite_literal(tail) || lit_plain_call(tail) && gcall_open(tail, lambda_body_scope(vb, s)) {
+    if lit_ctor_form(tail, s) || number_composite_literal(tail) || lit_open_payload(tail, lambda_body_scope(vb, s)) || lit_plain_call(tail) && gcall_open(tail, lambda_body_scope(vb, s)) {
       return true;
     }
   }
@@ -67491,7 +67498,7 @@ function lit_composite_value(v: ast.Expr, cur: Scope, types: typeinfo.Type[], st
         return (types.append(rt), rst, true);
       }
     }
-    if typed_composite_literal(v, cur) {
+    if typed_composite_literal(v, cur) || lit_ctor_composite(v, cur) {
       let (ct, cst, found) = lit_composite_part(v, cur, out);
       if found || !type_contains_unknown(ct) {
         return (types.append(ct), cst, true);
