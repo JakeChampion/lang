@@ -61775,7 +61775,7 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
       return joined;
     }
   }
-  if ast.is_comparison(b.op) && (lit_holds_open_call(b.left, s) || lit_holds_open_call(b.right, s)) {
+  if ast.is_comparison(b.op) && (lit_takes_compared(b.left, s) || lit_takes_compared(b.right, s)) {
     let both = compared_literal_type(b, check_expr(b.left, s), check_expr(b.right, s), s);
     if !is_unknown(both) {
       return lit_compared(b.right, both, s, lit_compared(b.left, both, s, st));
@@ -61821,7 +61821,24 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
 
 // lit_compared gives the type of a comparison to the open calls in the operand e.
 function lit_compared(e: ast.Expr, both: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if lit_holds_open_call(e, s) { lit_demand(e, both, s, st) } else { lit_operand(e, s, st) }
+  if lit_takes_compared(e, s) { lit_demand(e, both, s, st) } else { lit_operand(e, s, st) }
+}
+
+// lit_takes_compared is true when the operand e of a comparison takes the type
+// of the comparison. It holds an open call, or it is a call whose result has a
+// composite type with a number, such as `ident((f, 2))` for a typed f.
+function lit_takes_compared(e: ast.Expr, s: Scope): bool {
+  if lit_holds_open_call(e, s) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if !lit_whole_call(c, s) {
+    return false;
+  }
+  let t = check_expr(e, s);
+  !is_integer(t) && !is_float(t) && holds_number(t)
 }
 
 // lit_link_sides links the open number parts of two values that take one
