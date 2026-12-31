@@ -1,0 +1,282 @@
+// The rules of Fern 2048, on the host.
+import "std/string";
+import "std/test";
+import "./board";
+
+// A game with the powers `cells`.
+function game(cells: i32[]): board.Game {
+  let g = board.new_game(5);
+  board.Game { ...g, now: board.Position { ...g.now, cells: cells } }
+}
+
+// The powers of `cells`, one digit each, with a space between two rows.
+function shown(cells: [i32]): string {
+  let out = "";
+  for c in 0..cells.len() {
+    if c > 0 && c % board.SIDE == 0 {
+      out += " ";
+    }
+    out += cells[c].to_string();
+  }
+  out
+}
+
+// The tiles after the move `dir`, with no new tile.
+function slid(cells: i32[], dir: i32): string {
+  let g = board.moved(game(cells), dir);
+  let out = g.now.cells;
+  if g.sounds != 0 {
+    out = out.with(g.fresh[0], 0);
+  }
+  shown(out)
+}
+
+function count(cells: [i32]): i32 {
+  let n = 0;
+  for v in cells {
+    if v != 0 {
+      n += 1;
+    }
+  }
+  n
+}
+
+const ROWS: i32[] = [
+  1, 1, 1, 1,
+  2, 1, 1, 0,
+  0, 3, 0, 3,
+  1, 0, 2, 0,
+];
+
+// No tile of this board can move.
+const FULL: i32[] = [
+  1, 2, 1, 2,
+  2, 1, 2, 1,
+  1, 2, 1, 2,
+  2, 1, 2, 1,
+];
+
+function test_new_game(): test.TestOutcome {
+  let bad = 0;
+  for seed in 0..200 {
+    let g = board.new_game(seed as i64);
+    if count(g.now.cells) != 2 || g.fresh.len() != 2 || g.fresh[0] == g.fresh[1] || g.state != board.PLAY || g.now.score != 0 {
+      bad += 1;
+    }
+  }
+  test.assert_eq(bad, 0)
+}
+
+function test_left(): test.TestOutcome {
+  test.assert_eq(slid(ROWS, board.LEFT), "2200 2200 4000 1200")
+}
+
+function test_right(): test.TestOutcome {
+  test.assert_eq(slid(ROWS, board.RIGHT), "0022 0022 0004 0012")
+}
+
+const COLUMNS: i32[] = [
+  1, 2, 0, 1,
+  1, 1, 3, 0,
+  1, 1, 0, 2,
+  1, 0, 3, 0,
+];
+
+function test_up(): test.TestOutcome {
+  test.assert_eq(slid(COLUMNS, board.UP), "2241 2202 0000 0000")
+}
+
+function test_down(): test.TestOutcome {
+  test.assert_eq(slid(COLUMNS, board.DOWN), "0000 0000 2201 2242")
+}
+
+function test_one_merge_for_a_tile(): test.TestOutcome {
+  // 2 2 4 gives 4 4, not 8. Three equal tiles merge on the side to which
+  // they go.
+  let cells = [1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  test.assert_eq(slid(cells, board.LEFT) + " " + slid(cells, board.RIGHT), "2200 2100 0000 0000 0022 0012 0000 0000")
+}
+
+function test_score(): test.TestOutcome {
+  // The merges make 4, 4, 4 and 16.
+  let g = board.moved(game(ROWS), board.LEFT);
+  test.assert_eq(f"{g.now.score} {g.now.moves} {g.merged.len()} {board.largest_merge(g)}", "28 1 4 4")
+}
+
+function test_no_change_is_no_move(): test.TestOutcome {
+  let g = game([1, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  let t = board.moved(g, board.LEFT);
+  test.assert_eq(f"{t.sounds} {t.now.moves} {t.past.len()} {t.now.cells == g.now.cells}", "0 0 0 true")
+}
+
+function test_slides(): test.TestOutcome {
+  let g = board.moved(game([0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  let out = "";
+  for s in g.slides {
+    out += f"{s.from}-{s.to}:{s.power} ";
+  }
+  test.assert_eq(out + g.merged[0].to_string(), "1-0:1 3-0:1 0")
+}
+
+function test_new_tiles(): test.TestOutcome {
+  // Each move adds one tile in a cell that was empty. About one tile of 10
+  // is a 4, and each cell gets some tiles.
+  let start = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let fours = 0;
+  let seen = start.map((v: i32): i32 => 0);
+  let bad = 0;
+  for seed in 0..2000 {
+    let g = game(start);
+    let t = board.moved(board.Game { ...g, now: board.Position { ...g.now, seed: seed as i64 * 7919 } }, board.RIGHT);
+    let c = t.fresh[0];
+    if count(t.now.cells) != 2 || c == 3 {
+      bad += 1;
+    }
+    seen = seen.with(c, seen[c] + 1);
+    if t.now.cells[c] == 2 {
+      fours += 1;
+    }
+  }
+  let least = 2000;
+  for c in 0..board.CELLS {
+    if c != 3 && seen[c] < least {
+      least = seen[c];
+    }
+  }
+  test.assert_eq(f"{bad} {fours > 140 && fours < 260} {least > 80}", "0 true true")
+}
+
+function test_can_move(): test.TestOutcome {
+  let across = FULL.with(15, 2);
+  let down = FULL.with(12, 1);
+  // The end of a row and the start of the next row are not neighbors.
+  let wrapped = FULL.with(3, 5).with(4, 5);
+  test.assert_eq(f"{board.can_move(FULL)} {board.can_move(FULL.with(9, 0))} {board.can_move(across)} {board.can_move(down)} {board.can_move(wrapped)}", "false true true true false")
+}
+
+function test_over(): test.TestOutcome {
+  // The move left fills the last cell, and no tile can move after it.
+  let g = game([0, 5, 6, 7, 6, 7, 8, 9, 5, 6, 7, 8, 6, 7, 8, 9]);
+  let t = board.moved(g, board.LEFT);
+  test.assert_eq(f"{t.state} {(t.sounds & board.S_OVER) != 0} {board.moved(t, board.UP).sounds} {count(t.now.cells)}", "2 true 0 16")
+}
+
+function test_won(): test.TestOutcome {
+  let g = game([10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  let t = board.moved(g, board.LEFT);
+  let still = board.moved(t, board.RIGHT);
+  let on = board.gone_on(t);
+  // A second tile 2048 is not a second win.
+  let more = board.moved(game([11, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), board.LEFT);
+  test.assert_eq(f"{t.state} {t.now.score} {still.sounds} {on.state} {board.moved(on, board.RIGHT).now.moves} {more.state}", "1 2048 0 0 2 0")
+}
+
+// A game after `n` moves that change the board.
+function played(seed: i64, n: i32): board.Game {
+  let g = board.new_game(seed);
+  let k = 0;
+  while g.now.moves < n && g.state != board.OVER && k < 20000 {
+    g = board.gone_on(board.moved(g, k % 4));
+    k += 1;
+  }
+  g
+}
+
+function test_undo(): test.TestOutcome {
+  let g = played(9, 30);
+  let t = g;
+  for _ in 0..board.UNDOS {
+    t = board.undone(t);
+  }
+  let one = board.undone(g);
+  // The same move gives the same tile again.
+  let same = false;
+  for dir in 0..4 {
+    same = same || board.moved(one, dir).now.cells == g.now.cells;
+  }
+  test.assert_eq(f"{g.past.len()} {t.now.moves} {board.undone(t).now.moves} {same}", "10 20 20 true")
+}
+
+function test_undo_after_the_end(): test.TestOutcome {
+  let g = played(3, 20000);
+  let t = board.undone(g);
+  test.assert_eq(f"{g.state} {t.state} {t.now.moves == g.now.moves - 1}", "2 0 true")
+}
+
+function test_file(): test.TestOutcome {
+  let g = played(9, 30);
+  if let Some(t) = board.parse(board.text(g)) {
+    return test.assert_eq(f"{t.now.cells == g.now.cells} {t.now.score == g.now.score} {t.now.seed == g.now.seed} {t.past.len()} {board.text(t) == board.text(g)}", "true true true 10 true");
+  }
+  test.assert_eq("no game", "")
+}
+
+function test_bad_files(): test.TestOutcome {
+  let ok = "4 1 9 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
+  let bad = "";
+  for t in ["", "\n", "x", "4 1 9 1 0", ok.replace("4 1", "-4 1"), ok.replace("9 1", "9 18"), ok.replace("9 1", "9 0"), ok.replace("9 1", "9 x"), ok + "\nx\n"] {
+    if let Some(_) = board.parse(t) {
+      bad += "[" + t + "]";
+    }
+  }
+  let good = false;
+  if let Some(_) = board.parse(ok) {
+    good = true;
+  }
+  test.assert_eq(bad + good.to_string(), "true")
+}
+
+// In each game, a move keeps the sum of the tiles but for the new tile.
+function test_long_games(): test.TestOutcome {
+  let bad = 0;
+  let ended = 0;
+  for seed in 1..30 {
+    let g = board.new_game(seed as i64);
+    let k = 0;
+    while g.state != board.OVER && k < 20000 {
+      let t = board.moved(g, (k * 7 + k / 5) % 4);
+      if t.sounds != 0 && total(t) != total(g) + (1 << t.now.cells[t.fresh[0]]) {
+        bad += 1;
+      }
+      g = board.gone_on(t);
+      k += 1;
+    }
+    if g.state == board.OVER && !board.can_move(g.now.cells) {
+      ended += 1;
+    }
+  }
+  test.assert_eq(f"{bad} {ended}", "0 29")
+}
+
+function total(g: board.Game): i32 {
+  let sum = 0;
+  for v in g.now.cells {
+    if v > 0 {
+      sum += 1 << v;
+    }
+  }
+  sum
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 rules");
+  r = r.it("a new game", test_new_game);
+  r = r.it("a move left", test_left);
+  r = r.it("a move right", test_right);
+  r = r.it("a move up", test_up);
+  r = r.it("a move down", test_down);
+  r = r.it("one merge for a tile", test_one_merge_for_a_tile);
+  r = r.it("the score", test_score);
+  r = r.it("no change is no move", test_no_change_is_no_move);
+  r = r.it("the slides", test_slides);
+  r = r.it("the new tiles", test_new_tiles);
+  r = r.it("a board that can move", test_can_move);
+  r = r.it("the end of a game", test_over);
+  r = r.it("the tile 2048", test_won);
+  r = r.it("undo", test_undo);
+  r = r.it("undo after the end", test_undo_after_the_end);
+  r = r.it("the file of a game", test_file);
+  r = r.it("bad files", test_bad_files);
+  r = r.it("long games", test_long_games);
+  r.finish()
+}
