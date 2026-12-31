@@ -1,0 +1,50 @@
+// A local such as `let t = Some(3);` has an open number until a use settles
+// it. A wide literal beside it in a call or in an array widens it.
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let a = Some(3);
+  let b = two(a, Some(5000000000));
+  print(b.unwrap_or(1));
+  print(a.unwrap_or(1));
+  let c = Some((3, 1));
+  let d = two(c, Some((5000000001, 1)));
+  print(d.unwrap_or((1, 1)).0);
+  let e = [3];
+  print(two(e, [5000000002])[0]);
+  let f = (3, 1);
+  print(two((5000000003, 1), f).0);
+  let g = Some(3);
+  let h = Some(5000000004);
+  print(two(g, h).unwrap_or(1));
+  let i = Some(3);
+  match two(i, Some(5000000005)) {
+    Some(x) => {
+      print(x);
+    },
+    None => {}
+  }
+  let j = [3];
+  print([j, [5000000006]][1][0]);
+  let k = (3, 1);
+  print([(5000000007, 1), k][0].0);
+  let l = wrap(3);
+  print([l, wrap(5000000008)][1].v);
+  let m = Some(3);
+  print([m, Some(5000000009)][1].unwrap_or(1));
+  let n = Some(3);
+  print(two(n, Some(4)).unwrap_or(1));
+  return 0;
+}

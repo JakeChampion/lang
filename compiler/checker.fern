@@ -55833,7 +55833,11 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
       }
       out = next;
       if found {
-        out = lit_type_link(whole, at, out);
+        let (linked, joined) = lit_link_values(whole, at, st.parent.len(), out);
+        if !joined {
+          return (none, st, false);
+        }
+        out = linked;
         whole = joined_holes(whole, at);
       } else {
         whole = at;
@@ -55846,7 +55850,11 @@ function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st:
       }
       out = next;
       if found {
-        out = lit_type_link(whole, at, out);
+        let (linked, joined) = lit_link_values(whole, at, st.parent.len(), out);
+        if !joined {
+          return (none, st, false);
+        }
+        out = linked;
         whole = joined_holes(whole, at);
       } else {
         whole = at;
@@ -56020,13 +56028,28 @@ function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typei
 // the elements of an array, such as `first([(2, 3)])`. A variant argument
 // or a tuple that holds no number literal, such as `Err("x")`, gives its known
 // parts.
+// A wide literal part stays open while the arguments join, as in an array
+// literal.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if st.open_wide {
+    return lit_call_whole_open(c, sig, s, st);
+  }
+  let first = st.wides.len();
+  let (t, out, found) = lit_call_whole_open(c, sig, s, LitInfer { ...st, open_wide: true });
+  if !found {
+    return (t, st, false);
+  }
+  return (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), true);
+}
+
+function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not a whole literal call");
   let tp = sig.ret_type_name;
   let whole = none;
   let found = false;
   let out = st;
   let plain: typeinfo.Type[] = [];
+  let typed = none;
   for p in 0..c.args.len() {
     let elements = sig.param_type_names[p] == tp + "[]" && whole_literal_elements(c.args[p], s);
     if sig.param_type_names[p] == tp || elements {
@@ -56041,6 +56064,10 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
           plain = plain.append(pt);
           continue;
         }
+        if !elements && typed_place(c.args[p]) && given_part(pt, s) {
+          typed = pt;
+          continue;
+        }
         return (none, st, false);
       }
       if elements {
@@ -56048,7 +56075,11 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
       }
       out = next;
       if found {
-        out = lit_type_link(whole, at, out);
+        let (linked, joined) = lit_link_values(whole, at, st.parent.len(), out);
+        if !joined {
+          return (none, st, false);
+        }
+        out = linked;
         whole = joined_holes(whole, at);
       } else {
         whole = at;
@@ -56061,7 +56092,11 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
       }
       out = next;
       if found {
-        out = lit_type_link(whole, at, out);
+        let (linked, joined) = lit_link_values(whole, at, st.parent.len(), out);
+        if !joined {
+          return (none, st, false);
+        }
+        out = linked;
         whole = joined_holes(whole, at);
       } else {
         whole = at;
@@ -56078,7 +56113,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     }
     whole = joined_holes(whole, pt);
   }
-  return (whole, out, true);
+  return (whole, if is_unknown(typed) { out } else { lit_type_link(whole, typed, out) }, true);
 }
 
 // whole_literal_elements is true for an array literal whose elements are each
@@ -56099,10 +56134,14 @@ function whole_literal_elements(e: ast.Expr, s: Scope): bool {
 }
 
 // lit_whole_arg is the marked type of argument p of c when it is a composite
-// literal or a call that lit_call_whole takes.
+// literal, a local of one that no use has settled, or a call that
+// lit_call_whole takes.
 function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not a whole literal argument");
   let a = c.args[p];
+  if lit_open_composite_place(a, s, st) {
+    return (lit_marked_place_type(a, s, st), st, true);
+  }
   if let ast.ExprCall(ac) = a {
     if lit_whole_read(a, s) {
       return lit_call_local(ac, s, st);
@@ -59354,6 +59393,13 @@ function lit_marked_place_type(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Ty
     }
   }
   return lit_place_type(e, s);
+}
+
+// lit_open_composite_place is true for a composite local of literals, or a
+// part of one, that no use has settled, such as `t` after `let t = Some(3);`.
+function lit_open_composite_place(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  let place = lit_marked_place_type(e, s, st);
+  return lit_marked(place) && lit_id(place) < 0;
 }
 
 // lit_field_place is the marked type of a field read of a local of literals,
@@ -63823,6 +63869,13 @@ function lit_typed_join(ty: typeinfo.Type, joined: typeinfo.Type): typeinfo.Type
   return ty;
 }
 
+// lit_link_values links the parts of the values of types a and b. It is false
+// when the link makes an integer part of a local below first a float.
+function lit_link_values(a: typeinfo.Type, b: typeinfo.Type, first: i32, st: LitInfer): (LitInfer, bool) {
+  let linked = lit_type_link(a, b, st);
+  return (linked, !lit_local_made_float([a, b], first, st, linked));
+}
+
 // lit_local_made_float is true when the link from before to after makes an
 // integer part of a local in types a float. A local id is below first.
 function lit_local_made_float(types: typeinfo.Type[], first: i32, before: LitInfer, after: LitInfer): bool {
@@ -65034,6 +65087,12 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
+  if arr.elements.any((el: ast.Expr) => lit_open_composite_place(el, s, st)) {
+    let (_, joined, found) = lit_composite_local(ast.ExprArray(arr), s, st);
+    if found {
+      return joined;
+    }
+  }
   let out = lit_open_join(arr.elements, s, true, lit_spend_open_calls(arr.elements, s, st));
   let ids: i32[] = [];
   let sibling = t_unknown("no typed element");
@@ -65309,7 +65368,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
         let (whole, linked, found) = lit_composite_local(e, s, st);
         return linked;
       }
-      if wide_part_call(c) {
+      if wide_part_call(c) || c.args.any((a: ast.Expr) => lit_open_composite_place(a, s, st)) {
         let (_, joined, found) = lit_call_local(c, s, st);
         if found {
           return joined;

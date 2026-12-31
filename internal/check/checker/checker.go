@@ -11784,6 +11784,9 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.keepLitFuncValue(n.Init)
 		c.markLetJoins(n.Init)
+		if n.WasAnnotated {
+			c.markReadCallArgs(n.Init)
+		}
 		reported := len(c.errors)
 		got := c.checkExpr(n.Init, s)
 		if !n.WasAnnotated && len(c.errors) > reported {
@@ -15290,6 +15293,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
+		if w := c.wideBesideLitLocal(elemT, n.Elems); w != nil {
+			elemT = w
+		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
 			c.settleNumeric(el, elemT)
@@ -16401,6 +16407,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 			}
+			c.widenBesideLitLocals(n, genericFn, sub)
 			for i := range n.Args {
 				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0) {
 					if want := substituteType(ft.Params[i], sub); !containsParamType(want) {
