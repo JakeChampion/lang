@@ -36,35 +36,7 @@ func TestAndroidTwenty48Control(t *testing.T) {
 // colors of its parts. The launcher icon in the repository must be the
 // icon that ui.icon draws.
 func TestAndroidTwenty48UI(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skip("no self-host target runs natively on this host")
-	}
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "ui_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(twenty48App, "ui_test.fern"), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build ui_test.fern: %v\n%s", err, out)
-	}
-	icon := filepath.Join(dir, "icon.png")
-	run := exec.Command(bin)
-	run.Env = append(os.Environ(), "TWENTY48_ICON="+icon)
-	if out, err := run.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("# fail 0")) {
-		t.Fatalf("ui_test.fern: %v\n%s", err, out)
-	}
-	got, err := os.ReadFile(icon)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile(e2eharness.RepoPath(twenty48App, "icon.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("icon.png is not the icon that ui.icon draws; write it again with TWENTY48_ICON=%s", e2eharness.RepoPath(twenty48App, "icon.png"))
-	}
+	runAppUISuite(t, twenty48App)
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for

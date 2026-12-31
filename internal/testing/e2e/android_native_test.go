@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -15,21 +14,7 @@ import (
 const nativeApp = "examples/android/native"
 
 func TestAndroidNativeFace(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), "face_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(nativeApp, "face_test.fern"), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build face_test.fern: %v\n%s", err, out)
-	}
-	out, err := exec.Command(bin).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("face_test.fern: %v\n%s", err, out)
-	}
+	runAppSuite(t, nativeApp, "face_test.fern")
 }
 
 // The NativeActivity library exports ANativeActivity_onCreate and the

@@ -44,6 +44,12 @@ func TestAndroidDictateSettings(t *testing.T) {
 	runAppSuite(t, dictateApp, "settings_test.fern")
 }
 
+// predict_test.fern checks the prediction of words: the list of words, the
+// words that the keyboard learns, and the path of a finger over the keys.
+func TestAndroidDictatePredict(t *testing.T) {
+	runAppSuite(t, dictateApp, "predict_test.fern")
+}
+
 // maths_test.fern checks the result of an expression that the person
 // types.
 func TestAndroidDictateMaths(t *testing.T) {

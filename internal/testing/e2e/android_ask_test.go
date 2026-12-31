@@ -22,8 +22,8 @@ const askApp = "examples/android/ask"
 // the web with a scripted model, a stop of a search, and a model that
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
-	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 57\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	out := runAppSuite(t, askApp, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
+	if !bytes.Contains(out, []byte("# pass 57\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -31,8 +31,8 @@ func TestAndroidAskPage(t *testing.T) {
 // pictures_test.fern runs the screen for pictures with the small checkpoints
 // of two models that read a picture.
 func TestAndroidAskPictures(t *testing.T) {
-	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
-	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	out := runAppSuite(t, askApp, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
+	if !bytes.Contains(out, []byte("# pass 10\n")) {
 		t.Fatalf("pictures_test:\n%s", out)
 	}
 }
@@ -61,8 +61,8 @@ func TestAndroidAskModules(t *testing.T) {
 		{"websearch_test.fern", "# pass 6\n"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
-			out := askProgram(t, m.name)
-			if !bytes.Contains(out, []byte(m.pass)) || !bytes.Contains(out, []byte("# fail 0\n")) {
+			out := runAppSuite(t, askApp, m.name)
+			if !bytes.Contains(out, []byte(m.pass)) {
 				t.Fatalf("%s:\n%s", m.name, out)
 			}
 		})

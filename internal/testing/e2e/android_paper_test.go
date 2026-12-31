@@ -7,8 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -21,39 +19,6 @@ const paperApp = "examples/android/paper"
 var paperAssets = []string{"wallpaper.jpg"}
 
 // The last line of a program that the compiler built with FERN_LEAKCHECK.
-var leakCensus = regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)`)
-
-// runAppSuite builds one std/test suite of the app in the directory app
-// for the host, runs it from that directory, and requires that it passes
-// and that it frees each block that it allocates.
-func runAppSuite(t *testing.T, app, file string) {
-	t.Helper()
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), strings.TrimSuffix(file, ".fern"))
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(app, file), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv("FERN_LEAKCHECK=1")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build %s: %v\n%s", file, err, out)
-	}
-	run := exec.Command(bin)
-	run.Dir = e2eharness.RepoPath(app)
-	out, err := run.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("%s: %v\n%s", file, err, out)
-	}
-	census := leakCensus.FindSubmatch(out)
-	if census == nil {
-		t.Fatalf("%s: no leak census\n%s", file, out)
-	}
-	if !bytes.Equal(census[1], census[2]) || string(census[3]) != "0" {
-		t.Fatalf("%s leaves memory live: %s", file, census[0])
-	}
-}
-
 // The suites of Paper read the fonts from the directory of the app.
 func runPaperSuite(t *testing.T, file string) {
 	t.Helper()

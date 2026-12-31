@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -17,21 +16,7 @@ import (
 const stopwatchApp = "examples/android/stopwatch"
 
 func TestAndroidStopwatchLogic(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), "stopwatch_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(stopwatchApp, "stopwatch_test.fern"), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build stopwatch_test.fern: %v\n%s", err, out)
-	}
-	out, err := exec.Command(bin).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("stopwatch_test.fern: %v\n%s", err, out)
-	}
+	runAppSuite(t, stopwatchApp, "stopwatch_test.fern")
 }
 
 // control_test.fern gives the behaviour of the app a sequence of touches,
@@ -39,56 +24,13 @@ func TestAndroidStopwatchLogic(t *testing.T) {
 // stopwatch, a long press resets it, and a drag scrolls the settings. The
 // Android lane runs the same app on an emulator.
 func TestAndroidStopwatchControl(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), "control_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(stopwatchApp, "control_test.fern"), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build control_test.fern: %v\n%s", err, out)
-	}
-	out, err := exec.Command(bin).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("control_test.fern: %v\n%s", err, out)
-	}
+	runAppSuite(t, stopwatchApp, "control_test.fern")
 }
 
 // ui_test.fern draws each screen of the app on a frame in memory, and the
 // launcher icon it draws is the icon.png that the APK carries.
 func TestAndroidStopwatchUI(t *testing.T) {
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "ui_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(stopwatchApp, "ui_test.fern"), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build ui_test.fern: %v\n%s", err, out)
-	}
-	icon := filepath.Join(dir, "icon.png")
-	run := exec.Command(bin)
-	run.Env = append(os.Environ(), "STOPWATCH_ICON="+icon)
-	out, err := run.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("ui_test.fern: %v\n%s", err, out)
-	}
-	got, err := os.ReadFile(icon)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := os.ReadFile(e2eharness.RepoPath(stopwatchApp, "icon.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("icon.png is not the icon that ui.icon draws; write it again with STOPWATCH_ICON=%s", e2eharness.RepoPath(stopwatchApp, "icon.png"))
-	}
+	runAppUISuite(t, stopwatchApp)
 }
 
 // fern -apk builds the app, a NativeActivity with no Java code, with its
