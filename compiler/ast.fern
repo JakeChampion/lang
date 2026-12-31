@@ -26,8 +26,9 @@ pub struct ExprUnary { op: UnaryOperator, operand: Expr, line: i32, col: i32, ty
 pub struct ExprCall { callee: Expr, args: Expr[], line: i32, col: i32, type_args: string[], ty: string }
 
 // lit_reads names the literal locals whose type the array settles. A read of
-// one of them in the array reads as a literal.
-pub struct ExprArray { elements: Expr[], elem_ty: string, line: i32, col: i32, lit_reads: string[] }
+// one of them in the array reads as a literal. `typed` marks the array of an
+// embed bundle: its elem_ty is final, also when the array is empty.
+pub struct ExprArray { elements: Expr[], elem_ty: string, line: i32, col: i32, lit_reads: string[], typed: bool }
 
 pub struct ExprBytes { value: u8[], line: i32, col: i32 }
 

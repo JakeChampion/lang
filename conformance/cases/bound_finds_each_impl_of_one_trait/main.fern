@@ -1,0 +1,50 @@
+import "core/convert";
+
+struct Inches {
+  n: i32,
+}
+
+struct Feet {
+  n: i32,
+}
+
+struct Yards {
+  n: i32,
+}
+
+struct Length {
+  inches: i32,
+}
+
+impl convert.From[Inches] for Length {
+  function from(v: Inches): Self {
+    Length { inches: v.n }
+  }
+}
+
+impl convert.From[Feet] for Length {
+  function from(v: Feet): Self {
+    Length { inches: v.n * 12 }
+  }
+}
+
+impl convert.From[Yards] for Length {
+  function from(v: Yards): Self {
+    Length { inches: v.n * 36 }
+  }
+}
+
+// The bound `T: convert.From[S]` finds the impl that takes `S`.
+function convert_to[S, T: convert.From[S]](v: S): T {
+  T.from(v)
+}
+
+function main(): i32 {
+  let a: Length = convert_to(Inches { n: 5 });
+  let b: Length = convert_to(Feet { n: 2 });
+  let c: Length = convert_to(Yards { n: 1 });
+  print(a.inches);
+  print(b.inches);
+  print(c.inches);
+  0
+}

@@ -543,7 +543,12 @@ Plus: **at most one** `impl Trait for Type` across the whole program
 (duplicate impls are an error). The type arguments of the trait are part
 of the trait: `impl From[A] for E` and `impl From[B] for E` are two
 impls, and a second `impl From[A] for E` is a duplicate. This is the
-MoonBit/Rust law. It makes
+MoonBit/Rust law.
+
+When a type has two impls of one trait, the types of the arguments of a
+call select the impl. This applies to `E.from(x)`, to `x.add(y)`, to a
+`?` conversion and to a bound `T: From[S]`. A call whose arguments two
+impls accept is E074. It makes
 "which impl?" answerable without consulting the import graph, and it
 subsumes the `methodVisibleHere` stdlib carve-out — a coherent impl is
 unique regardless of who imports whom.
