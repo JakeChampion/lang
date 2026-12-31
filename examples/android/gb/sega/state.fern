@@ -87,6 +87,9 @@ pub const GAME_GEAR: i32 = 1;
 
 pub const FIRST: i32 = 2;
 
+// The Mega Drive, which has this processor for its sound.
+pub const DRIVE: i32 = 3;
+
 pub const KEYS: i32 = 33;
 
 // The byte that the program put in the port of the pads.

@@ -1,0 +1,342 @@
+// The lines of the display of the Mega Drive console: two layers with a
+// scroll, a window over the first one, and the sprites. A pixel of a layer is
+// the number of its colour from 0 to 63 and FRONT for one before the others.
+import "../block";
+import "./state";
+
+const FRONT: i32 = 0x40;
+
+// The rows of the layers and of the sprites. A row has room for a part of a
+// tile at each side.
+const SIDE: i32 = 32;
+
+const ROW_BYTES: i32 = 384;
+
+const LOW: i32 = state.ROWS + SIDE;
+
+const HIGH: i32 = state.ROWS + ROW_BYTES + SIDE;
+
+const SPRITES: i32 = state.ROWS + ROW_BYTES * 2 + SIDE;
+
+function reg(g: block.Block, n: i32): i32 {
+  block.get(g, state.VR + n)
+}
+
+// A program shows two half pictures of twice the lines.
+function tall(g: block.Block): i32 {
+  if (reg(g, 12) & 6) == 6 { 1 } else { 0 }
+}
+
+// The three brightnesses of a colour are the dark one, the usual one and the
+// bright one. A part of a colour has 7 steps, and each of the other two
+// brightnesses has half of them.
+function shade(v: i32, bright: i32): i32 {
+  let part = match bright {
+    0 => v,
+    1 => v * 2,
+    _ => v + 7,
+  };
+  (part * 31 + 7) / 14
+}
+
+// Sets the colour `n` to the 9 bits of `v`.
+pub function color(g: block.Block, n: i32, v: i32): () {
+  block.set_half(g, state.CRAM + n * 2, v & 0xEEE);
+  for bright in 0..3 {
+    let r = shade(v >> 1 & 7, bright);
+    let gr = shade(v >> 5 & 7, bright);
+    let b = shade(v >> 9 & 7, bright);
+    block.set_half(g, state.COLORS + bright * 128 + n * 2, 0x8000 | b << 10 | gr << 5 | r);
+  }
+}
+
+pub function colors(g: block.Block): () {
+  for n in 0..64 {
+    color(g, n, 0);
+  }
+}
+
+// Draws the 8 pixels of a row of a tile at the offset `to`. `at` is the
+// address of the row in the memory of the display, and `over` the colours and
+// FRONT.
+function tile(g: block.Block, to: i32, at: i32, over: i32, turned: bool): () {
+  let a = block.big(g, state.VRAM + at) << 16 | block.big(g, state.VRAM + at + 2);
+  for k in 0..8 {
+    let v = (if turned { a >> k * 4 } else { a >> 28 - k * 4 }) & 15;
+    block.set_byte(g, to + k, over | v);
+  }
+}
+
+// Draws the tile of the word `name` of a map, on the line `y` of the map.
+function named(g: block.Block, to: i32, name: i32, y: i32, high: i32): () {
+  let size = 8 << high;
+  let row = if (name & 0x1000) != 0 { size - 1 - (y & size - 1) } else { y & size - 1 };
+  let at = ((name & 0x7FF) << 5 + high) + row * 4 & 0xFFFC;
+  tile(g, to, at, name >> 9 & 0x70, (name & 0x800) != 0);
+}
+
+// The cells of the map of the layers in one direction, less 1.
+function cells(v: i32): i32 {
+  match v & 3 {
+    0 => 31,
+    1 => 63,
+    3 => 127,
+    _ => 31,
+  }
+}
+
+// Keeps the scroll for the line `line`. The display reads it when the line
+// starts, before the program can change it.
+pub function scroll(g: block.Block, line: i32): () {
+  for n in 0..2 {
+    block.set(g, state.SCROLLS + n, across(g, n, line));
+    block.set(g, state.SCROLLS + 2 + n, block.half(g, state.VSRAM + n * 2));
+  }
+}
+
+// The scroll to the right of the layer `n` on the line `line`.
+function across(g: block.Block, n: i32, line: i32): i32 {
+  let row = match reg(g, 11) & 3 {
+    0 => 0,
+    1 => line & 7,
+    2 => line & 0xF8,
+    _ => line,
+  };
+  block.big(g, state.VRAM + ((reg(g, 13) & 0x3F) << 10) + row * 4 + n * 2) & 0x3FF
+}
+
+// The scroll down of the layer `n` at the pair of columns `pair`.
+function down(g: block.Block, n: i32, pair: i32, wide: bool): i32 {
+  if (reg(g, 11) & 4) == 0 {
+    return block.get(g, state.SCROLLS + 2 + n);
+  }
+  if pair < 0 {
+    // A column that starts out of the picture has no scroll of its own.
+    return if wide { block.half(g, state.VSRAM + 76 + n * 2) & block.half(g, state.VSRAM + 78 + n * 2) } else { 0 };
+  }
+  block.half(g, state.VSRAM + pair * 4 + n * 2)
+}
+
+// Draws the layer `n` with the map at `base` in the row `row`.
+function layer(g: block.Block, n: i32, base: i32, row: i32, line: i32, wide: bool): () {
+  let high = tall(g);
+  let across_mask = cells(reg(g, 16));
+  let down_mask = if (reg(g, 16) & 3) == 3 { 31 } else if (reg(g, 16) & 3) == 1 { cells(reg(g, 16) >> 4) & 63 } else { cells(reg(g, 16) >> 4) };
+  let y = if high == 1 { line * 2 + block.get(g, state.ODD) } else { line };
+  let scroll = block.get(g, state.SCROLLS + n);
+  let part = scroll & 15;
+  let first = -(scroll >> 4);
+  let pairs = if wide { 20 } else { 16 };
+  for pair in if part == 0 { 0 } else { -1 }..pairs {
+    let at = y + down(g, n, pair, wide);
+    let names = base + (at >> 3 + high & down_mask) * (across_mask + 1) * 2;
+    let cell = (first + pair) * 2 & across_mask;
+    let to = row + pair * 16 + part;
+    named(g, to, block.big(g, state.VRAM + (names + cell * 2 & 0xFFFE)), at, high);
+    named(g, to + 8, block.big(g, state.VRAM + (names + cell * 2 + 2 & 0xFFFE)), at, high);
+  }
+}
+
+// The first column of the window on the line `line`, and the one after its
+// last. It takes whole lines, or the columns at one side.
+function covered(g: block.Block, line: i32, columns: i32): (i32, i32) {
+  let edge = (reg(g, 18) & 31) * 8;
+  let below = (reg(g, 18) & 0x80) != 0;
+  if if below { line >= edge } else { line < edge } {
+    return (0, columns);
+  }
+  let side = (reg(g, 17) & 31) * 2;
+  if side > columns {
+    side = columns;
+  }
+  if (reg(g, 17) & 0x80) != 0 { (side, columns) } else { (0, side) }
+}
+
+// Draws the window over the first layer.
+function window(g: block.Block, line: i32, wide: bool): () {
+  let (from, to) = covered(g, line, if wide { 40 } else { 32 });
+  let high = tall(g);
+  let y = if high == 1 { line * 2 + block.get(g, state.ODD) } else { line };
+  let base = (reg(g, 3) & (if wide { 0x3C } else { 0x3E })) << 10;
+  let names = base + (y >> 3 + high) * (if wide { 128 } else { 64 });
+  for c in from..to {
+    named(g, HIGH + c * 8, block.big(g, state.VRAM + (names + c * 2 & 0xFFFE)), y, high);
+  }
+}
+
+// Draws one row of a tile of a sprite. A pixel that a sprite before it has
+// stays. The result is the bit 5 when two sprites touch.
+function dots(g: block.Block, x: i32, at: i32, over: i32, turned: bool): i32 {
+  let a = block.big(g, state.VRAM + at) << 16 | block.big(g, state.VRAM + at + 2);
+  let touched = 0;
+  if a == 0 {
+    return 0;
+  }
+  for k in 0..8 {
+    let v = (if turned { a >> k * 4 } else { a >> 28 - k * 4 }) & 15;
+    if v != 0 {
+      let to = SPRITES + x + k;
+      if (block.byte(g, to) & 15) == 0 {
+        block.set_byte(g, to, over | v);
+      } else {
+        touched = 0x20;
+      }
+    }
+  }
+  touched
+}
+
+// Draws the row `row` of a sprite of `columns` by `lines` tiles, the first
+// `room` of its columns. The result is that of `dots`.
+function sprite(g: block.Block, x: i32, row: i32, columns: i32, lines: i32, name: i32, room: i32): i32 {
+  let high = tall(g);
+  let size = lines * (8 << high);
+  let y = if (name & 0x1000) != 0 { size - 1 - row } else { row };
+  let turned = (name & 0x800) != 0;
+  let first = (name & 0x7FF) + (y >> 3 + high);
+  let touched = 0;
+  for c in 0..if room < columns { room } else { columns } {
+    let left = x + c * 8;
+    if left > -8 && left < 320 {
+      let k = first + (if turned { columns - 1 - c } else { c }) * lines;
+      let at = (k << 5 + high) + (y & (8 << high) - 1) * 4 & 0xFFFC;
+      touched |= dots(g, left, at, name >> 9 & 0x70, turned);
+    }
+  }
+  touched
+}
+
+// Draws the sprites of a line, from the first one of the list. The result has
+// the bits of the status for sprites that touch and for too many sprites.
+// fern-lint: allow cyclomatic-complexity
+function sprites(g: block.Block, line: i32, wide: bool): i32 {
+  let high = tall(g);
+  let table = (reg(g, 5) & (if wide { 0x7E } else { 0x7F })) << 9;
+  let y = (if high == 1 { line * 2 + block.get(g, state.ODD) } else { line }) + (128 << high);
+  let left = if wide { 20 } else { 16 };
+  let room = if wide { 40 } else { 32 };
+  let before = block.get(g, state.FULL) != 0;
+  let found = 0;
+  let k = 0;
+  block.set(g, state.FULL, 0);
+  for _ in 0..if wide { 80 } else { 64 } {
+    let at = state.VRAM + table + k * 8;
+    let size = block.byte(g, at + 2);
+    let lines = (size & 3) + 1;
+    let row = y - (block.big(g, at) & (if high == 1 { 0x3FF } else { 0x1FF }));
+    if row >= 0 && row < lines * (8 << high) {
+      if left == 0 {
+        return found | 0x40;
+      }
+      left -= 1;
+      let x = block.big(g, at + 6) & 0x1FF;
+      if x != 0 {
+        before = true;
+      } else if before {
+        // A sprite at the place 0 hides those after it.
+        return found;
+      }
+      let columns = (size >> 2 & 3) + 1;
+      found |= sprite(g, x - 128, row, columns, lines, block.big(g, at + 4), room);
+      room -= columns;
+      if room <= 0 {
+        block.set(g, state.FULL, 1);
+        return if room < 0 { found | 0x40 } else { found };
+      }
+    }
+    k = block.byte(g, at + 3) & 0x7F;
+    if k == 0 || k >= (if wide { 80 } else { 64 }) {
+      return found;
+    }
+  }
+  found
+}
+
+// The pixel in front of the three `s`, `a` and `b`, or `back` when they are
+// all clear.
+function first(s: i32, a: i32, b: i32, back: i32): i32 {
+  if (s & FRONT) != 0 && (s & 15) != 0 {
+    return s & 63;
+  }
+  if (a & FRONT) != 0 && (a & 15) != 0 {
+    return a & 63;
+  }
+  if (b & FRONT) != 0 && (b & 15) != 0 {
+    return b & 63;
+  }
+  if (s & 15) != 0 {
+    return s & 63;
+  }
+  if (a & 15) != 0 {
+    return a & 63;
+  }
+  if (b & 15) != 0 { b & 63 } else { back }
+}
+
+// The number of the colour with its brightness, for a program with shadows.
+// A part with no layer before the others is dark. Two colours of the sprites
+// only change the brightness.
+function shadowed(s: i32, a: i32, b: i32, back: i32): i32 {
+  let bright = (a | b) >> 6 & 1;
+  let own = s & 63;
+  if own >= 62 {
+    let c = first(0, a, b, back);
+    if (s & FRONT) != 0 || first(s, a, b, back) == own {
+      return (if own == 63 { 0 } else { bright + 1 }) * 64 + c;
+    }
+    return bright * 64 + c;
+  }
+  let c = first(s, a, b, back);
+  if (s & 15) != 0 && c == own && first(s, a, b, 64) == first(s, 0, 0, 64) && ((s & FRONT) != 0 || (own & 15) == 14) {
+    bright = 1;
+  }
+  bright * 64 + c
+}
+
+function clear(g: block.Block, at: i32): () {
+  for k in 0..ROW_BYTES / 8 {
+    block.set_long(g, at - SIDE + k * 8, 0i64);
+  }
+}
+
+// Mixes the rows in the line `line` of the picture.
+function mix(g: block.Block, line: i32, wide: bool): () {
+  let to = state.BACK + line * state.LCD_W * 2;
+  let back = reg(g, 7) & 63;
+  let n = if wide { 320 } else { 256 };
+  let shadows = (reg(g, 12) & 8) != 0;
+  for x in 0..n {
+    let s = block.byte(g, SPRITES + x);
+    let a = block.byte(g, HIGH + x);
+    let b = block.byte(g, LOW + x);
+    let c = if shadows { shadowed(s, a, b, back) } else { 64 + first(s, a, b, back) };
+    block.set_half(g, to + x * 2, block.half(g, state.COLORS + c * 2));
+  }
+}
+
+// Colours `n` pixels of the line `line` with the colour behind the layers.
+function blank(g: block.Block, line: i32, n: i32): () {
+  let c = block.half(g, state.COLORS + 128 + (reg(g, 7) & 63) * 2);
+  for x in 0..n {
+    block.set_half(g, state.BACK + (line * state.LCD_W + x) * 2, c);
+  }
+}
+
+// Draws the line `line` of the picture. The result has bits of the status.
+pub function draw(g: block.Block, line: i32): i32 {
+  if (reg(g, 1) & 0x44) != 0x44 {
+    blank(g, line, state.LCD_W);
+    return 0;
+  }
+  let wide = (reg(g, 12) & 1) != 0;
+  layer(g, 1, (reg(g, 4) & 7) << 13, LOW, line, wide);
+  layer(g, 0, (reg(g, 2) & 0x38) << 10, HIGH, line, wide);
+  window(g, line, wide);
+  clear(g, SPRITES);
+  let found = sprites(g, line, wide);
+  mix(g, line, wide);
+  if (reg(g, 0) & 0x20) != 0 {
+    blank(g, line, 8);
+  }
+  found
+}
