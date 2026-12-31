@@ -91,7 +91,7 @@ names the program does not know is the whole point — so a bundle carrying
 files the program never serves pays for them in full.
 
 An embed directory holding no files is legitimate: the loop body simply
-never runs. The empty array carries a stamped element type, so it does not
+never runs. The empty array is a local with a declared type, so it does not
 demand the type annotation an empty `[]` normally would.
 
 ## Why it is free at run time
