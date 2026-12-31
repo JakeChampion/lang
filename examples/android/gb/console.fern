@@ -1,9 +1,11 @@
 // The machines of Fern GB behind one face: the first machine, for the ROMs
 // of the Game Boy and Game Boy Color consoles, the machine for the ROMs of
 // the Game Boy Advance console, and those for the ROMs of the NES, SNES and
-// Sega consoles. The header of a ROM tells which machine runs it.
+// Sega consoles. The Mega Drive console has a machine of its own. The header
+// of a ROM tells which machine runs it.
 import "./advance/gba";
 import "./advance/state";
+import "./drive/drive";
 import "./gb";
 import "./mem";
 import "./nes/nes";
@@ -11,7 +13,8 @@ import "./sega/sega";
 import "./snes/snes";
 
 // The buttons, as bits for `press`. The machines of the Game Boy Advance
-// and SNES consoles have L and R also, and that of the SNES has X and Y.
+// and SNES consoles have L and R also, and that of the SNES has X and Y. The
+// Mega Drive console has all of them.
 pub const RIGHT: i32 = gb.RIGHT;
 
 pub const LEFT: i32 = gb.LEFT;
@@ -40,7 +43,7 @@ pub const Y: i32 = 2048;
 // is a shade from 0 to 3.
 pub const COLOR_PIXEL: i32 = gb.COLOR_PIXEL;
 
-pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine), Snes(snes.Machine), Sega(sega.Machine) }
+pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine), Snes(snes.Machine), Sega(sega.Machine), Drive(drive.Machine) }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
 // second, or why no machine can run the ROM.
@@ -48,9 +51,17 @@ pub function load(rom: [u8], rate: i32): Result[Console, string] {
   if nes.fits(rom) {
     return Ok(Nes(nes.load(rom, rate)?));
   }
+  if drive.fits(rom) {
+    return Ok(Drive(drive.load(rom, rate)?));
+  }
   if gba.fits(rom) {
     return Ok(Advance(gba.load(rom, rate)));
   }
+  load_late(rom, rate)
+}
+
+// A machine for a ROM with its header after the start of its program.
+function load_late(rom: [u8], rate: i32): Result[Console, string] {
   if sega.fits(rom) {
     return Ok(Sega(sega.load(rom, rate)?));
   }
@@ -61,9 +72,9 @@ pub function load(rom: [u8], rate: i32): Result[Console, string] {
 }
 
 // The ROM of the document `document`, with its console at its end if only the
-// name of the document tells it.
+// name of the document tells it. A ROM that a copier split is whole again.
 pub function named(document: string, rom: u8[]): u8[] {
-  sega.marked(document, rom)
+  sega.marked(document, drive.joined(rom))
 }
 
 // The bytes that `named` put at the end of the ROM.
@@ -76,6 +87,9 @@ pub function mark(rom: [u8]): [u8] {
 pub function title(rom: [u8]): Result[string, string] {
   if nes.fits(rom) {
     return nes.title(rom);
+  }
+  if drive.fits(rom) {
+    return drive.title(rom);
   }
   if gba.fits(rom) {
     return Ok(gba.title(rom));
@@ -106,6 +120,9 @@ pub function release(c: Console): () {
     },
     Sega(m) => {
       sega.release(m);
+    },
+    Drive(m) => {
+      drive.release(m);
     }
   }
 }
@@ -118,14 +135,27 @@ pub function shoulders(c: Console): bool {
     Nes(m) => false,
     Snes(m) => true,
     Sega(m) => false,
+    Drive(m) => true,
   }
 }
 
 // The machine has the buttons X and Y.
 pub function four_buttons(c: Console): bool {
   match c {
-    Snes(m) => true,
+    Snes(_) | Drive(_) => true,
     _ => false,
+  }
+}
+
+// The names of A, B, X, Y, L, R and Select on the pad of the machine.
+pub const NAMES: string[] = ["A", "B", "X", "Y", "L", "R", "SELECT"];
+
+const DRIVE_NAMES: string[] = ["C", "B", "Y", "A", "X", "Z", "MODE"];
+
+pub function names(c: Console): string[] {
+  match c {
+    Drive(_) => DRIVE_NAMES,
+    _ => NAMES,
   }
 }
 
@@ -147,6 +177,7 @@ pub function width(c: Console): i32 {
     Nes(m) => nes.LCD_W,
     Snes(m) => snes.LCD_W,
     Sega(m) => sega.width(m),
+    Drive(m) => drive.width(m),
   }
 }
 
@@ -157,6 +188,7 @@ pub function height(c: Console): i32 {
     Nes(m) => nes.LCD_H,
     Snes(m) => snes.LCD_H,
     Sega(m) => sega.height(m),
+    Drive(m) => drive.height(m),
   }
 }
 
@@ -167,6 +199,10 @@ const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x2
 const NES_BITS: i32[] = [0x80, 0x40, 0x10, 0x20, 0x01, 0x02, 0x04, 0x08, 0, 0];
 
 const SNES_BITS: i32[] = [0x100, 0x200, 0x800, 0x400, 0x80, 0x8000, 0x2000, 0x1000, 0x20, 0x10, 0x40, 0x4000];
+
+// The two rows of buttons of the pad with six are A, B, C and X, Y, Z. Y, B
+// and A are A, B and C, and L, X and R are X, Y and Z. Select is Mode.
+const DRIVE_BITS: i32[] = [8, 4, 1, 2, 0x20, 0x10, 0x800, 0x80, 0x400, 0x100, 0x200, 0x40];
 
 const SEGA_BITS: i32[] = [0x08, 0x04, 0x01, 0x02, 0x20, 0x10, 0x40, 0x40, 0, 0];
 
@@ -204,6 +240,9 @@ pub function press_two(c: Console, keys: i32, two: i32): () {
     },
     Sega(m) => {
       sega.press(m, moved(keys, SEGA_BITS), moved(two, SEGA_BITS));
+    },
+    Drive(m) => {
+      drive.press(m, moved(keys, DRIVE_BITS), moved(two, DRIVE_BITS));
     }
   }
 }
@@ -225,6 +264,9 @@ pub function run(c: Console, seconds: f64): () {
     },
     Sega(m) => {
       sega.run(m, seconds);
+    },
+    Drive(m) => {
+      drive.run(m, seconds);
     }
   }
 }
@@ -238,6 +280,7 @@ pub function two_pads(c: Console): bool {
     Nes(m) => true,
     Snes(m) => true,
     Sega(m) => sega.two_pads(m),
+    Drive(m) => true,
   }
 }
 
@@ -270,7 +313,8 @@ pub function part(c: Console): () {
     },
     Nes(m) => {},
     Snes(m) => {},
-    Sega(m) => {}
+    Sega(m) => {},
+    Drive(m) => {}
   }
 }
 
@@ -296,6 +340,7 @@ pub function frames(c: Console): i32 {
     Nes(m) => nes.frames(m),
     Snes(m) => snes.frames(m),
     Sega(m) => sega.frames(m),
+    Drive(m) => drive.frames(m),
   }
 }
 
@@ -307,6 +352,7 @@ pub function pixel(c: Console, x: i32, y: i32): i32 {
     Nes(m) => nes.pixel(m, x, y),
     Snes(m) => snes.pixel(m, x, y),
     Sega(m) => sega.pixel(m, x, y),
+    Drive(m) => drive.pixel(m, x, y),
   }
 }
 
@@ -324,7 +370,8 @@ pub function time(c: Console, now: i64, zone: i32): () {
     },
     Nes(m) => {},
     Snes(m) => {},
-    Sega(m) => {}
+    Sega(m) => {},
+    Drive(m) => {}
   }
 }
 
@@ -336,6 +383,7 @@ pub function sound(c: Console): i32[] {
     Nes(m) => nes.sound(m),
     Snes(m) => snes.sound(m),
     Sega(m) => sega.sound(m),
+    Drive(m) => drive.sound(m),
   }
 }
 
@@ -348,6 +396,7 @@ pub function unsaved(c: Console): bool {
     Nes(m) => nes.unsaved(m),
     Snes(m) => snes.unsaved(m),
     Sega(m) => sega.unsaved(m),
+    Drive(m) => drive.unsaved(m),
   }
 }
 
@@ -359,6 +408,7 @@ pub function saved(c: Console): u8[] {
     Nes(m) => nes.saved(m),
     Snes(m) => snes.saved(m),
     Sega(m) => sega.saved(m),
+    Drive(m) => drive.saved(m),
   }
 }
 
@@ -370,6 +420,7 @@ pub function restore(c: Console, bytes: [u8]): bool {
     Nes(m) => nes.restore(m, bytes),
     Snes(m) => snes.restore(m, bytes),
     Sega(m) => sega.restore(m, bytes),
+    Drive(m) => drive.restore(m, bytes),
   }
 }
 
@@ -381,6 +432,7 @@ pub function serial(c: Console): string {
     Nes(m) => "",
     Snes(m) => "",
     Sega(m) => "",
+    Drive(m) => "",
   }
 }
 
@@ -392,6 +444,7 @@ pub function sum(c: Console): u32 {
     Nes(m) => nes.sum(m),
     Snes(m) => snes.sum(m),
     Sega(m) => sega.sum(m),
+    Drive(m) => drive.sum(m),
   }
 }
 
@@ -431,6 +484,9 @@ function kept(c: Console): () {
     },
     Sega(m) => {
       sega.kept(m);
+    },
+    Drive(m) => {
+      drive.kept(m);
     }
   }
 }
@@ -443,6 +499,7 @@ pub function snapshot(c: Console): u8[] {
     Nes(m) => nes.snapshot(m),
     Snes(m) => snes.snapshot(m),
     Sega(m) => sega.snapshot(m),
+    Drive(m) => drive.snapshot(m),
   }
 }
 
@@ -455,6 +512,7 @@ pub function resume(c: Console, bytes: [u8]): bool {
     Nes(m) => nes.resume(m, bytes),
     Snes(m) => snes.resume(m, bytes),
     Sega(m) => sega.resume(m, bytes),
+    Drive(m) => drive.resume(m, bytes),
   }
 }
 
@@ -469,6 +527,8 @@ pub const SNES: i32 = 3;
 
 pub const SEGA: i32 = 4;
 
+pub const DRIVE: i32 = 5;
+
 pub function kind(c: Console): i32 {
   match c {
     Classic(_) => CLASSIC,
@@ -476,6 +536,7 @@ pub function kind(c: Console): i32 {
     Nes(_) => NES,
     Snes(_) => SNES,
     Sega(_) => SEGA,
+    Drive(_) => DRIVE,
   }
 }
 
@@ -492,6 +553,7 @@ pub function peek(c: Console, a: i32): i32 {
     Nes(m) => nes.peek(m, a),
     Snes(m) => snes.peek(m, a),
     Sega(m) => sega.peek(m, a),
+    Drive(m) => drive.peek(m, a),
   }
 }
 
@@ -513,6 +575,9 @@ pub function poke(c: Console, a: i32, v: i32, bank: i32): () {
     },
     Sega(m) => {
       sega.poke(m, a, v);
+    },
+    Drive(m) => {
+      drive.poke(m, a, v);
     }
   }
 }
@@ -534,6 +599,7 @@ pub function patched(c: Console, a: i32, v: i32, was: i32): i32[] {
     Nes(m) => nes.patched(m, a, v, was),
     Snes(m) => snes.patched(m, a, v),
     Sega(m) => sega.patched(m, a, v, was),
+    Drive(m) => drive.patched(m, a, v),
   }
 }
 
@@ -553,6 +619,9 @@ pub function unpatched(c: Console, at: i32, old: i32): () {
     },
     Sega(m) => {
       sega.unpatched(m, at, old);
+    },
+    Drive(m) => {
+      drive.unpatched(m, at, old);
     }
   }
 }

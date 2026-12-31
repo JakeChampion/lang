@@ -1,14 +1,16 @@
 # Fern GB
 
-Fern GB is an emulator of eight game consoles for Android: the Game Boy,
-the Game Boy Color, the Game Boy Advance, the NES, the SNES, the Master
-System, the Game Gear and the SG-1000. It runs the program of a ROM file. The
+Fern GB is an emulator of nine game consoles for Android. They are the Game
+Boy, the Game Boy Color, the Game Boy Advance, the NES and the SNES. The
+others are the Mega Drive, the Master System, the Game Gear and the SG-1000.
+The app runs the program of a ROM file. The
 header of the ROM tells which machine runs it.
 
 The first machine is the Game Boy, with the display of four shades. It is
 the colour model for a ROM that asks for it. The second machine is the
 Game Boy Advance, the third machine is the NES, and the fourth machine is
-the SNES. The fifth machine is the three consoles of Sega.
+the SNES. The fifth machine is the three first consoles of Sega. The sixth
+machine is the Mega Drive, which has the name Genesis in America.
 
 Each machine has the processor, the display, the sound, the timers and the
 buttons of its console. Each part is Fern code.
@@ -38,8 +40,9 @@ run. Use only the ROM files that you have the right to use.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 - Tap FIND to look for a game by a part of its name.
 
-Many ROMs of the consoles of Sega do not name their console. Thus the name of
-such a file must end in `.sms`, `.gg` or `.sg`.
+Many ROMs of the first consoles of Sega do not name their console. Thus the
+name of such a file must end in `.sms`, `.gg` or `.sg`. A ROM of the Mega
+Drive names its console, so its file can have each name.
 
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
 the "open with" or the "share" of that app if the picker does not show the
@@ -122,6 +125,7 @@ on a cheat sets it on or off, and its cross deletes it.
 | NES | Game Genie (6 or 8 letters), and `AAAA:VV` |
 | SNES | Action Replay (`AAAAAAVV`), Game Genie (`XXXX-XXXX`), and `AAAAAA:VV` |
 | Master System, Game Gear, SG-1000 | Action Replay (`00AAAAVV`), Game Genie (`XXX-XXX-XXX`), and `AAAA:VV` |
+| Mega Drive | Game Genie (`XXXX-XXXX`), `AAAAAA:VVVV` and `AAAAAA:VV` |
 
 A code of the Game Boy Advance must not need a key of its own for each game.
 The app does not have the kinds of codes that use a button of the device of
@@ -131,8 +135,8 @@ that time.
 
 Two persons can play together with two phones. A cable joins two Game Boy
 consoles, or two Game Boy Advance consoles, so games such as Pokémon can
-exchange and battle. On the NES, the SNES, the Master System and the SG-1000,
-the two persons use one console, each with a pad. The Game Gear has no game of
+exchange and battle. On the NES, the SNES, the Mega Drive, the Master System
+and the SG-1000, the two persons use one console, each with a pad. The Game Gear has no game of
 two persons in this app.
 
 1. Connect both phones to the same Wi-Fi. The hotspot of one phone is good
@@ -215,6 +219,10 @@ The second machine and the fourth machine have the buttons L and R also.
 They are below the display. The fourth machine also has X and Y. On the fifth
 machine, B is the button 1, A is the button 2, and START is the start button
 or the pause button.
+
+On the sixth machine, the buttons show the names of its own pad. The table
+gives the keys of the other machines. There, Y is A, B is B, A is C, L is X, X
+is Y, R is Z, and SELECT is MODE.
 
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
@@ -354,6 +362,31 @@ The fifth machine does not have these parts:
 - The light gun, the wheel, the 3-D glasses and the cards.
 - A change of the scroll in the middle of a line.
 
+## What the sixth machine has
+
+| Part | What it does |
+|---|---|
+| Main processor | Each instruction of the 68000, with its flags and its time. |
+| Sound processor | The Z80 of the fifth machine, with its window to the ROM and the time that it waits there. |
+| Display | The two planes with the scroll of lines and columns, the window, the sprites with the limits of a line, the shadow and the light, and the pictures of 256 and 320 dots. It has the pictures of 224 and 240 lines, and those with two fields. |
+| Copies | The copies from the ROM and the memory, the fill, and the copy in the memory of the display. |
+| Sound | The chip YM2612 with its six channels, its samples and its timers, and the chip of the fifth machine. |
+| Pad | The six buttons and MODE. |
+| Cartridge | A ROM of up to 4 MB, a larger one with banks, and the memory for the saves, also the one with a serial line. A ROM of a copier (`.smd`) also starts. |
+
+The country in the header tells the speed of the console: 50 pictures a second
+for a ROM that is only for Europe, and 60 for the others.
+
+The sixth machine does not have these parts:
+
+- The additional consoles 32X and Mega-CD. The app refuses a ROM of the 32X.
+- The chip SVP, which one game has in its cartridge.
+- The memory with a serial line of the cartridges that do not have it in their
+  header. Such a game starts, but it does not keep its save.
+- A change of a colour in the middle of a line. The change shows from the next
+  line.
+- The mouse, the light gun, and the device for four pads.
+
 ## The settings
 
 The SETTINGS button on the list opens the page of the settings. A tap on
@@ -420,7 +453,7 @@ run of characters.
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
-| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third, the fourth and the fifth machine use it. |
+| `block.fern` | The block of memory of a machine, and the sound that waits in it. All machines from the third use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
 | `nes/ppu.fern`, `nes/apu.fern`, `nes/extra.fern` | The display and the sound of the third machine, and the sound that a chip of a cartridge adds. |
@@ -436,6 +469,10 @@ run of characters.
 | `sega/cpu.fern`, `sega/bus.fern`, `sega/state.fern` | The processor, the address space with the ports, and the block of memory of the fifth machine. |
 | `sega/vdp.fern`, `sega/classic.fern`, `sega/psg.fern` | The display, its first modes, and the sound of the fifth machine. |
 | `sega/cart.fern` | The header and the mark of a ROM of the fifth machine, and the places of its banks. |
+| `drive/drive.fern` | The sixth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
+| `drive/cpu.fern`, `drive/bus.fern`, `drive/port.fern`, `drive/state.fern` | The main processor, its address space, that of the sound processor with the ports of both, and the block of memory of the sixth machine. |
+| `drive/vdp.fern`, `drive/rows.fern`, `drive/fm.fern` | The display with its copies, the line of the picture, and the FM sound of the sixth machine. |
+| `drive/cart.fern`, `drive/serial.fern` | The header of a ROM of the sixth machine, its banks, and its memory with that of a serial line. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
 | `meter.fern` | The times of the line of TIMES. |
@@ -580,6 +617,17 @@ frames, with the same buttons as the emulator Genesis Plus GX. For 64 of
 them, all six pictures were the same in each dot. The others were a frame
 apart, had numbers that the game takes at random, or do not start on that
 emulator. Those ROM files are not in the repository.
+
+The sixth machine ran 90,000 random instructions of the 68000 and the same
+ones on a different emulator. The registers and the flags were the same, but
+for flags that the maker calls undefined.
+
+The sixth machine also ran 74 demos for 1495 frames, with the same buttons as
+the emulator Genesis Plus GX. For 14 of them, all six pictures were the same
+in each dot. Most of the others were some frames apart. A comparison by eye
+found one wrong picture and one wrong line, and both are correct now. The
+sound of the demos has the same mix of low and high notes, within 6 percent.
+Those ROM files are not in the repository.
 
 Random codes of cheats changed the memory of small programs on this app and
 on a different emulator: Gambatte, mGBA, Nestopia and Snes9x. For three of

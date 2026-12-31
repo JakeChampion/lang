@@ -1,0 +1,6 @@
+12:17: error[E038]: argument 1 to "first": expected f64[], got i32[]
+13:17: error[E038]: argument 1 to "first": expected (f64, i32), got (i32, i32)
+14:27: error[E038]: argument 2 to "first": expected (f64, i32), got (i32, i32)
+15:17: error[E038]: argument 1 to "first": expected (f64, string), got (i32, string)
+16:20: error[E043]: field "a": expected (f64, i32), got (i32, i32)
+17:20: error[E043]: field "a": expected f64[], got i32[]

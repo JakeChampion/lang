@@ -20,6 +20,7 @@ The decoder turns the picture as the file tells it to. `size_of` gives the size 
 <<*>>=
 // The decoder of JPEG XL.
 import "core/cmp";
+import "core/error";
 import "std/array";
 import "std/f32";
 import "std/i32";
@@ -66,6 +67,10 @@ pub function (e: DecodeError) message(): string {
 pub function (e: DecodeError) to_string(): string {
   e.message()
 }
+
+impl error.Error for DecodeError {}
+
+impl cmp.Display for DecodeError {}
 ```
 
 ### `the container`

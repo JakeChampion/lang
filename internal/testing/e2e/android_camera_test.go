@@ -36,7 +36,7 @@ func TestAndroidCameraFrame(t *testing.T) {
 
 function reader_of(reader: usize, w: i32, h: i32): camera.Camera {
   let none = 0 as usize;
-  return camera.Camera { manager: none, device: none, reader: reader, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: w, height: h, lens: camera.Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 } };
+  return unsafe { camera.camera_from_raw(none, none, reader, none, none, none, none, none, -1, none, w, h, camera.Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 }) };
 }
 
 function at(plane: u8[], i: i32): i64 {
@@ -155,7 +155,7 @@ func TestAndroidCameraControls(t *testing.T) {
 
 function with_lens(request: usize, session: usize, l: camera.Lens): camera.Camera {
   let none = 0 as usize;
-  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: request, session: session, pipe: -1, block: none, width: 1920, height: 1080, lens: l };
+  return unsafe { camera.camera_from_raw(none, none, none, none, none, none, request, session, -1, none, 1920, 1080, l) };
 }
 
 function bit(b: bool): i64 {

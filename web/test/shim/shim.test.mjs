@@ -158,12 +158,13 @@ describe("the exit code", () => {
 });
 
 // The page has no filesystem, so no preopened directory: a path resolves
-// against a descriptor that does not exist, and read_file fails as it does
+// against a descriptor that does not exist, and filesystem.read fails as it does
 // under a host given no --dir rather than trapping.
 describe("a path", () => {
   it("opens to EBADF", async () => {
-    const bin = compile("nofs", `function main(): i32 {
-  match (read_file("/etc/hostname")) {
+    const bin = compile("nofs", `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.read("/etc/hostname")) {
     Ok(_) => { return 1; },
     Err(_) => { return 7; },
   }
