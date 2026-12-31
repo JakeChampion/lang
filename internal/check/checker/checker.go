@@ -9150,6 +9150,11 @@ func (c *checker) valueTakesBoundType(e ast.Expr, want ast.Type, got *ast.Type, 
 }
 
 func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
+	if ft, ok := want.(ast.FloatType); ok && ft.Polymorphic && isInteger(got) && isPolymorphicNumeric(got) {
+		// An integer literal is a float beside a float literal.
+		c.promoteIntLiterals(*arg, want)
+		return true
+	}
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
 	if !c.argAssignable(want, got, own) {

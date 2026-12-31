@@ -21,3 +21,19 @@ function main(): i32 { let t = `
 		}
 	}
 }
+
+func TestIntegerLiteralIsAFloatBesideTheFloatOfAReceiver(t *testing.T) {
+	const head = `function (o: Option[T]) or_give(d: T): T { return match o { Some(v) => v, None => d }; }
+function main(): i32 { `
+	for _, c := range []struct{ stmt, code string }{
+		{`let r = Some(2.5).or_give(5);`, ""},
+		{`let r: f32 = Some(2.5).or_give(5);`, ""},
+		{`let o = Some(2.5); let r: f32 = o.or_give(5);`, ""},
+		{`let r = Some(5).or_give(2.5);`, "E038"},
+	} {
+		err := checkSource(t, head+c.stmt+` return 0; }`)
+		if got := firstErrCode(err); got != c.code {
+			t.Errorf("%s: code = %q, want %q: %v", c.stmt, got, c.code, err)
+		}
+	}
+}

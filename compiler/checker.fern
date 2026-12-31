@@ -55889,6 +55889,14 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     }
     return (bound[0], st, true);
   }
+  if lit_whole_variant_call(c.args[p], s) {
+    let (at, next, ok) = lit_call_or_field_local(c.args[p], s, st);
+    let (pok, parts) = lit_ref_part_types(sig_param_ref(sig, p), at, tp, []);
+    if !ok || !pok || parts.len() != 1 || lit_id(parts[0]) >= 0 || lit_type_ids(parts[0], []).len() == 0 {
+      return (none, st, false);
+    }
+    return (parts[0], next, true);
+  }
   // A literal part never settles an open call beside it (#20655).
   if !lit_composite(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
     return (none, st, false);
@@ -56119,7 +56127,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
       return lit_call_local(ac, s, st);
     }
   }
-  if !lit_whole_literal(a) && !lit_ctor_literal(a, s) || holds_open_element(a, s) {
+  if !lit_whole_literal(a) && !lit_ctor_composite(a, s) || holds_open_element(a, s) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
@@ -56308,7 +56316,8 @@ function any_ctor_literal(es: ast.Expr[], s: Scope): bool {
 }
 
 // lit_ctor_composite is true for lit_ctor_literal and for a constructor call
-// of a composite that can hold a literal local, such as `Some((k, 1))`.
+// of a literal local, or of a composite that can hold one, such as
+// `Some((k, 1))`.
 function lit_ctor_composite(e: ast.Expr, s: Scope): bool {
   if lit_ctor_literal(e, s) {
     return true;
@@ -56316,7 +56325,13 @@ function lit_ctor_composite(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  return c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_ctor_composite(arg, s));
+  return c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_open_number_local(arg, s) || lit_ctor_composite(arg, s));
+}
+
+// lit_open_number_local is true for a local of a number literal that no use
+// has settled.
+function lit_open_number_local(e: ast.Expr, s: Scope): bool {
+  return if let ast.ExprIdent(id) = e { lit_id(s.lookup(id.name)) >= 0 } else { false };
 }
 
 // lit_ctor_literal is true for a variant constructor call of literals or of
@@ -60194,9 +60209,33 @@ function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): 
 
 // lit_part_call is true when argument e of parameter k of sig is an open
 // generic call, and the parameter names tp in a part, such as `mk(250)` for
-// the parameter `b: Box[T]`.
+// the parameter `b: Box[T]`, or `two(Some(3), None)` for `o: Option[T]`.
 function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
-  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && gcall_open_result(e, s) || lit_call_place(e, s));
+  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && (gcall_open_result(e, s) || lit_whole_variant_call(e, s)) || lit_call_place(e, s));
+}
+
+// lit_whole_variant_call is true for a generic call whose result type
+// parameter only variants of number literals bind as a whole.
+function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
+  let ast.ExprCall(written) = e else {
+    return false;
+  };
+  let c = gcall_view(written, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  let tp = sig.ret_type_name;
+  if !util.has_str(sig.all_type_params, tp) {
+    return false;
+  }
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let whole = sig.param_type_names[k] == tp;
+    if (whole || lit_part_param(sig, k, tp)) && (lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s)) {
+      let t = check_expr(e, s);
+      return holds_poly_literal(t) || lit_marked(t);
+    }
+  }
+  return false;
 }
 
 // lit_part_place is true when argument e of parameter k of sig is a local, a

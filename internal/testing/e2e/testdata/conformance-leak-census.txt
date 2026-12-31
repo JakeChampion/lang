@@ -2021,6 +2021,7 @@ zero_width_slice                                     0
 a_nested_call_result_is_an_owned_argument            0
 a_long_chain_of_method_calls_checks_fast             0
 a_match_on_a_struct_literal_keeps_its_literals_open 0
+a_method_reads_a_number_of_a_variant_through_a_generic_call 0
 a_nested_struct_pattern_keeps_its_literals_open     0
 a_read_of_a_call_of_composite_literals_widens       0
 a_read_of_a_literal_gives_its_part_the_declared_type 0
