@@ -12,6 +12,7 @@ import "std/truetype";
 import "std/webp";
 import "std/zip";
 import "./book";
+import "./doc";
 import "./sample";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -557,6 +558,27 @@ function in_order(ps: book.Passage[], width: f64): bool {
   return true;
 }
 
+// The links and the passages of a vertical page have their places on the
+// page. The first line is at the right, and the text of a line goes down.
+function test_vertical(): test.TestOutcome {
+  let style = "style='margin:0;font-size:20px;line-height:30px'";
+  let body = f"<p {style}>one two <a href='x'>three</a></p><p {style}>four<br/>five</p>";
+  let Ok(r) = book.open(packed(ENGLISH, document(" style='writing-mode:vertical-rl'", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let all = r.passages();
+  let first = all[0];
+  let second = all[1];
+  return all_of([
+    test.assert_eq(texts(r), "one two three|four five|"),
+    test.assert_eq(f"{first.x} {first.y} {first.width} {first.height > first.width}", "330 0 30 true"),
+    test.assert_eq(f"{second.x} {second.y} {second.width}", "270 0 60"),
+    test.assert_eq(r.link_at(345.0, first.height - 5.0) + "|" + r.link_at(345.0, 5.0) + "|" + r.link_at(315.0, first.height - 5.0), "x||"),
+    test.assert_true(doc.Epub(r).turns_left()),
+    test.assert_false(doc.Epub(opened()).turns_left()),
+  ]);
+}
+
 // A page gives the text of each block as one passage. A word that a
 // hyphen breaks is one word.
 function test_passages(): test.TestOutcome {
@@ -765,6 +787,7 @@ function main(): i32 {
   r = r.it("the table of contents", test_contents);
   r = r.it("the links of a page", test_links);
   r = r.it("the passages of a page", test_passages);
+  r = r.it("a vertical page", test_vertical);
   r = r.it("the fonts of a book", test_fonts);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);

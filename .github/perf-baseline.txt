@@ -359,13 +359,13 @@ aarch64/jpeg_decode.dr	9051267
 aarch64/draw_image.text	2008
 aarch64/draw_image.ir	12916994
 aarch64/draw_image.dr	2219913
-aarch64/draw_scaled.text	2323
+aarch64/draw_scaled.text	2835
 aarch64/draw_scaled.ir	112024041
 aarch64/draw_scaled.dr	8281407
 x86_64/draw_image.text	1779
 x86_64/draw_image.ir	12519618
 x86_64/draw_image.dr	1298071
-x86_64/draw_scaled.text	2131
+x86_64/draw_scaled.text	2600
 x86_64/draw_scaled.ir	125019690
 x86_64/draw_scaled.dr	15150346
 x86_64/draw_shapes.text	3221

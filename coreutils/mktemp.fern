@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -215,7 +216,7 @@ function try_once(s: Settings, name: string): (Attempt, bool) {
     }
   }
   if s.make_dir {
-    match create_dir(name, dir_mode()) {
+    match filesystem.make_directory(name, dir_mode()) {
       Ok(_) => {
         return (Attempt { name: name, ok: true, text: "" }, false);
       },
@@ -268,7 +269,7 @@ function undo(s: Settings, name: string): () {
     return;
   }
   if s.make_dir {
-    match remove_dir(name) {
+    match filesystem.remove_directory(name) {
       Ok(_) => {},
       Err(_) => {}
     }

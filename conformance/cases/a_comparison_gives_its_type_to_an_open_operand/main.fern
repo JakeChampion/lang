@@ -1,0 +1,43 @@
+// An operand of a comparison that leaves a type argument open takes the type
+// of the other operand, on each side of the operator.
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Ord)
+enum One[T] {
+  Is(T),
+  Not,
+}
+
+@derive(cmp.Eq, cmp.Ord)
+enum Step[T, U] {
+  Done(T, U),
+  Wait(i32),
+}
+
+function variants(o: Option[i32], one: One[i32], deep: One[One[i32]], maybe: One[Option[string]]): () {
+  print(f"{None == o} {o == None} {None < o}");
+  print(f"{Not == one} {one != Not} {Not < one}");
+  print(f"{Is(Not) == deep} {deep == Is(Not)} {deep == Is(Is(1))}");
+  print(f"{Is(None) == maybe} {maybe == Is(None)} {Is(None) < maybe}");
+}
+
+function payloads(s: Step[string, i32[]], a: One[i32[]]): () {
+  print(f"{Wait(1) == s} {s == Wait(1)} {s < Wait(2)} {Wait(2) < s}");
+  print(f"{a == Is([])} {Is([]) != a}");
+}
+
+function parts(t: (Option[i32], i32), l: Option[i32][], n: One[i32][]): () {
+  print(f"{(None, 1) == t} {t == (None, 1)}");
+  print(f"{[None] == l} {l == [None]}");
+  print(f"{[] == n} {n == [Not]}");
+}
+
+function main(): i32 {
+  variants(Some(1), Is(2), Is(Is(1)), Is(Some("text")));
+  variants(None, Not, Is(Not), Is(None));
+  payloads(Wait(1), Is([]));
+  payloads(Done("a", [1]), Is([1]));
+  parts((None, 1), [None], [Not]);
+  parts((Some(2), 1), [Some(2)], []);
+  return 0;
+}

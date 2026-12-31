@@ -10,7 +10,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const errnoSource = `import "std/errno";
+const errnoSource = `import "std/filesystem";
+import "std/errno";
 import "std/i32";
 
 function report(label: string, r: Result[string, IoError]): () {
@@ -33,13 +34,13 @@ function unit(label: string, r: Result[(), IoError]): () {
 }
 
 function main(): i32 {
-    match (create_dir_all("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
     match (write_file("f.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     report("enoent", read_file("missing.txt"));
     report("enotdir", read_file("f.txt/x"));
     unit("eisdir", write_file("d", "x"));
     report("einval", temp_dir("a/b"));
-    unit("enotempty", remove_dir("d"));
+    unit("enotempty", filesystem.remove_directory("d"));
     print("unknown " + errno.of(Other("", "Unknown error 4095", 0)).to_string());
     if (errno.of(Unsupported) != errno.EOPNOTSUPP || errno.EOPNOTSUPP != errno.ENOTSUP) { return 3; }
     if (errno.of(PermissionDenied("p")) != errno.EACCES || errno.of(AlreadyExists("p")) != errno.EEXIST) { return 4; }

@@ -110,7 +110,7 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
   };
   let done = temp_file_in_steps(dir);
   let closed = dir.close();
-  let removed = remove_dir(root);
+  let removed = filesystem.remove_directory(root);
   match done {
     Ok(text) => {
       if !text.starts_with("in-") || !text.ends_with(" 3") {
@@ -280,7 +280,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
   match temp_dir("mkdirp-fixture") {
     Ok(dir) => {
       let leaf = dir + "/one/two/three";
-      match create_dir_all(leaf) {
+      match filesystem.make_directories(leaf) {
         Ok(_) => {},
         Err(_) => {
           match remove_dir_all(dir) {
@@ -327,7 +327,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
 function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
   match temp_dir("mkdirp-exists") {
     Ok(dir) => {
-      match create_dir_all(dir) {
+      match filesystem.make_directories(dir) {
         Ok(_) => {
           match remove_dir_all(dir) {
             Ok(_) => {},
@@ -355,7 +355,7 @@ function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
 function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestOutcome {
   match temp_dir("mkdirp-leaf") {
     Ok(dir) => {
-      let made = create_dir_all(dir + "/leaf").is_ok() && write_file(dir + "/leaf/f", "x").is_ok();
+      let made = filesystem.make_directories(dir + "/leaf").is_ok() && write_file(dir + "/leaf/f", "x").is_ok();
       match remove_dir_all(dir) {
         Ok(_) => {},
         Err(_) => {}
@@ -382,7 +382,7 @@ function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
           return test.fail("write blocker failed");
         }
       }
-      match create_dir_all(blocker + "/inner") {
+      match filesystem.make_directories(blocker + "/inner") {
         Ok(_) => {
           match remove_dir_all(dir) {
             Ok(_) => {},

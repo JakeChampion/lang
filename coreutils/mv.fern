@@ -373,7 +373,7 @@ function clear_target(dest: string): Option[string] {
     return None;
   }
   if info.is_dir {
-    match remove_dir(dest) {
+    match filesystem.remove_directory(dest) {
       Ok(_) => {
         return None;
       },
@@ -423,7 +423,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
     if status != 0 {
       return MoveOut { status: status, out: w, moved: false };
     }
-    match remove_dir(path) {
+    match filesystem.remove_directory(path) {
       Ok(_) => {
         return removed_line(cfg, path, true, w);
       },

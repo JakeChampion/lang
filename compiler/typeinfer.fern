@@ -2147,7 +2147,7 @@ function enum_seen_from(ed: ast.EnumDecl, from: Option[string]): bool {
   return ed.module == m || util.has_str(ed.visible_from, m);
 }
 
-function genum_owner_of_variant(funcs: monofns.MFns, vname: string): i32 {
+pub function genum_owner_of_variant(funcs: monofns.MFns, vname: string): i32 {
   let k = funcs.vix.chain(vname);
   while k >= 0 {
     if funcs.vix.names[k] == vname && enum_seen_from(funcs.enums[funcs.vat[k]], funcs.from) {

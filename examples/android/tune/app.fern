@@ -2,6 +2,7 @@
 // library and calls ANativeActivity_onCreate. std/android/ui/app runs the
 // program of tune.fern, and player.fern plays its tracks through
 // std/android/audio.
+import "std/filesystem";
 import "core/cmp";
 import "std/android";
 import "std/android/launch";
@@ -337,7 +338,7 @@ function demo(dir: string): string[] {
   for which in 0..3 {
     if let Ok(file) = library.demo_file(which) {
       let path = dir + "/" + library.demo_name(which);
-      let made = create_dir_all(path.take(path.len() - path.split("/").last().unwrap_or("").len() - 1));
+      let made = filesystem.make_directories(path.take(path.len() - path.split("/").last().unwrap_or("").len() - 1));
       if let Ok(_) = write_file_bytes(path, file) {
         out = out.append(path);
       }
@@ -440,8 +441,8 @@ function of_action(action: string, now: i64): tune.Msg[] {
 
 function app_main(ctx: usize): usize {
   let own_music = android.data_dir(ctx) + "/music";
-  let made = create_dir_all(own_music);
-  let covers = create_dir_all(android.data_dir(ctx) + "/covers");
+  let made = filesystem.make_directories(own_music);
+  let covers = filesystem.make_directories(android.data_dir(ctx) + "/covers");
   let roots = [own_music, "/sdcard/Music", "/sdcard/Download"];
   let media = Media { session: session.new(ctx, "dev.fern.tune.Controls", "Fern Tune"), token: jni.Global { ref: 0 as usize }, focus: focus.music(ctx, "dev.fern.tune.Focus"), noisy: noisy.start(ctx, "dev.fern.tune.Noisy") };
   if let Some(s) = media.session {

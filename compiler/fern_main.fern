@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./fern";
 import "./pkgfetch";
 import "./util";
@@ -46,7 +47,7 @@ function stdlib_root(): string {
   let tmp = root + ".tmp-" + suffix;
   for a in __fern_assets() {
     let path = tmp + "/" + a.0;
-    match create_dir_all(util.dir_of(path)) {
+    match filesystem.make_directories(util.dir_of(path)) {
       Ok(_) => {},
       Err(e) => {
         eprint("fern: cannot create " + util.dir_of(path) + ": " + e.message());

@@ -9,7 +9,8 @@ import (
 )
 
 func readDirAllSource(dots bool) string {
-	const src = `function has(names: string[], want: string): bool {
+	const src = `import "std/filesystem";
+function has(names: string[], want: string): bool {
     let i: i32 = 0;
     while (i < names.len()) {
         if (names[i] == want) { return true; }
@@ -19,7 +20,7 @@ func readDirAllSource(dots bool) string {
 }
 
 function main(): i32 {
-    match (create_dir_all("d")) { Err(_) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories("d")) { Err(_) => { return 1; }, Ok(_) => {} }
     match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     match (write_file("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
     let all: string[] = [];
@@ -113,8 +114,9 @@ func TestWASMReadDirAll(t *testing.T) {
 	}
 }
 
-const readDirAllWithRemoveSource = `function main(): i32 {
-    match (create_dir_all("d/sub")) { Ok(_) => {}, Err(_) => { return 1; } }
+const readDirAllWithRemoveSource = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_directories("d/sub")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (write_file("d/a.txt", "x")) { Ok(_) => {}, Err(_) => { return 2; } }
     let all: string[] = [];
     match (read_dir_all("d")) { Ok(es) => { all = es; }, Err(_) => { return 3; } }

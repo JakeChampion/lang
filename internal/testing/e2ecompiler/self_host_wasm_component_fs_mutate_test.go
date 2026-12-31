@@ -139,14 +139,15 @@ func TestSelfHostWasmComponentCreateDirAll(t *testing.T) {
 	requireWasmTools(t)
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
-    match (create_dir_all("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
+	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file("vendor/pkg/src/lib.fern")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }
-    match (create_dir_all("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
     return 0;
 }`)
 	checkDeclares(t, printed,

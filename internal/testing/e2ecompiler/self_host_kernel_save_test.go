@@ -99,8 +99,9 @@ function main(): i32 {
 }
 `
 
-const saveWriterSrc = `function main(): i32 {
-  match (create_dir_all("/data")) {
+const saveWriterSrc = `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.make_directories("/data")) {
     Ok(_) => {},
     Err(e) => {
       print("mkdir failed");
