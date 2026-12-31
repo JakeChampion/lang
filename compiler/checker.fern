@@ -51122,46 +51122,15 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, result_tag(ut, [ot]))), ty: ut, known: true };
     },
     ast.ExprCall(c) => {
-      let nargs: ast.Expr[] = [];
-      for arg in args_before_annotate(c, s) {
-        nargs = nargs.append(annotate_expr(arg, s));
-      }
-      if args_need_param_types(nargs) {
-        nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
-      }
-      nargs = stamped_args(c, nargs, s);
-      nargs = display_rewrite(c, nargs, s);
-      nargs = settle_shared_literal_typevars(c, nargs, s);
-      let ct = check_expr(e, s);
       let joined = if mlit_generic_entry(e, s) { mlit_joined_dest(e, s) } else { t_unknown("no destination") };
-      if is_unknown(ct) && !is_unknown(joined) {
-        ct = joined;
-      }
-      let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
-        call = stamped_at_dest(call, ct, s);
-      }
-      if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
-        call = settle_at(call, ct, s);
-      }
+      let out = annotate_call(c, joined, s);
       if let typeinfo.TypeMap(wm) = joined {
-        call = stamped_map_literal(call, wm, s);
+        return Typed { ...out, e: stamped_map_literal(out.e, wm, s) };
       }
-      return Typed { e: call, ty: ct, known: true };
+      return out;
     },
     ast.ExprFieldAccess(fa) => {
-      let oa = annotate_read(fa.obj, s);
-      let receiver = typed_type(oa, fa.obj, s);
-      let vqu = qual_variant_union(fa, s);
-      let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
-      let member = fa.field;
-      if member == "iter" && s.has_method("__iterator", "Map") {
-        if let typeinfo.TypeMap(_) = receiver {
-          member = "__iterator";
-        }
-      }
-      member = s.resolved_member(member, receiver);
-      return Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true };
+      return annotate_field_access(fa, annotate_read(fa.obj, s), s);
     },
     ast.ExprIndex(x) => {
       let aa = annotate_read(x.array, s);
@@ -51227,11 +51196,80 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// annotate_call is annotate_typed for the call c. When c is an entry of a map
+// literal, joined is the type that the entries of the full literal give to its
+// open calls, or unknown.
+function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+  let e = ast.ExprCall(c);
+  let nargs: ast.Expr[] = [];
+  for arg in args_before_annotate(c, s) {
+    nargs = nargs.append(annotate_expr(arg, s));
+  }
+  if args_need_param_types(nargs) {
+    nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
+  }
+  nargs = stamped_args(c, nargs, s);
+  nargs = display_rewrite(c, nargs, s);
+  nargs = settle_shared_literal_typevars(c, nargs, s);
+  let ct = check_expr(e, s);
+  if is_unknown(ct) && !is_unknown(joined) {
+    ct = joined;
+  }
+  let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(c, ct, s));
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
+  if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
+    call = stamped_at_dest(call, ct, s);
+  }
+  if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
+    call = settle_at(call, ct, s);
+  }
+  Typed { e: call, ty: ct, known: true }
+}
+
+// annotate_earlier_entries is the callee of c, an entry of a map literal after
+// the first one. It is None for each other call.
+function annotate_earlier_entries(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  if !literal_insert(c) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  let ast.ExprCall(before) = fa.obj else {
+    return None;
+  };
+  if !literal_insert(before) {
+    return None;
+  }
+  let entries = read_result(fa.obj, annotate_call(before, joined, s), s);
+  Some(annotate_field_access(fa, entries, s).e)
+}
+
+// annotate_field_access is annotate_typed for the field access fa, whose
+// annotated receiver is oa.
+function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Typed {
+  let receiver = typed_type(oa, fa.obj, s);
+  let vqu = qual_variant_union(fa, s);
+  let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
+  let member = fa.field;
+  if member == "iter" && s.has_method("__iterator", "Map") {
+    if let typeinfo.TypeMap(_) = receiver {
+      member = "__iterator";
+    }
+  }
+  member = s.resolved_member(member, receiver);
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+}
+
 // annotate_read is annotate_typed for a value that no destination settles
 // later: one that a field, an element or a slice is read from, or a statement.
 // A generic call there takes the default of each literal width.
 function annotate_read(e: ast.Expr, s: Scope): Typed {
-  let out = annotate_typed(e, s);
+  read_result(e, annotate_typed(e, s), s)
+}
+
+// read_result is what annotate_read gives for e, where out is e annotated.
+function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
   if let ast.ExprCall(c) = out.e {
     if c.type_args.len() == 0 {
       if let ast.ExprCall(written) = e {

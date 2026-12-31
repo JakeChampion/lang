@@ -256,7 +256,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 
 // The time to compile a map literal of N entries must grow with N, not with the
 // square of N. A map literal is a chain of N calls, and the receiver of each
-// call is the rest of the chain (#21646, #21951).
+// call is the rest of the chain (#21646, #21951, #22015).
 func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	// The time of the entries must be large beside the start of the compiler.
 	// The parser refuses a written chain of 2500 calls.
@@ -267,11 +267,13 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 1800},
 		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 1800},
 		{"nested", "Map {\n    \"none\": Map { 0: 0 },\n", "    \"key%d\": Map { %d: 1 },\n", "  };\n", 1800},
+		{"first entry generic", "Map {\n    \"none\": same(0),\n", "    \"key%d\": %d,\n", "  };\n", 1800},
+		{"generic", "Map {\n    \"none\": 0,\n", "    \"key%d\": same(%d),\n", "  };\n", 1800},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
 				var b strings.Builder
-				b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = " + tc.head)
+				b.WriteString("import \"core/map\";\nfunction same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let m = " + tc.head)
 				for i := range entries {
 					fmt.Fprintf(&b, tc.entry, i, i)
 				}
