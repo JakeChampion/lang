@@ -11,7 +11,7 @@ const closedHandleSource = `import "std/filesystem";
 import "std/io";
 
 function main(): i32 {
-    match (write_file("closed.txt", "hello\n")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write("closed.txt", "hello\n")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.reader("closed.txt")) {
         Err(_) => { return 2; },
         Ok(r) => {
@@ -56,11 +56,11 @@ function main(): i32 {
 
 const removeDirAllFileSource = `import "std/filesystem";
 function main(): i32 {
-    match (write_file("plain.txt", "x")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write("plain.txt", "x")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.remove_tree("plain.txt")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.metadata("plain.txt")) { Ok(_) => { return 3; }, Err(_) => {} }
     match (filesystem.make_directories("d")) { Ok(_) => {}, Err(_) => { return 4; } }
-    match (write_file("d/inner.txt", "y")) { Ok(_) => {}, Err(_) => { return 5; } }
+    match (filesystem.write("d/inner.txt", "y")) { Ok(_) => {}, Err(_) => { return 5; } }
     match (filesystem.remove_tree("d/inner.txt")) { Ok(_) => {}, Err(_) => { return 6; } }
     match (filesystem.metadata("d/inner.txt")) { Ok(_) => { return 7; }, Err(_) => {} }
     match (filesystem.metadata("d")) { Ok(st) => { if (!st.is_dir) { return 8; } }, Err(_) => { return 9; } }
@@ -73,7 +73,7 @@ function main(): i32 {
 const failedReadSource = `import "std/filesystem";
 function main(): i32 {
     match (stdin().read_chunk(8)) { Ok(_) => { return 1; }, Err(_) => {} }
-    match (write_file("empty.txt", "")) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.write("empty.txt", "")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.reader("empty.txt")) {
         Err(_) => { return 3; },
         Ok(r) => {

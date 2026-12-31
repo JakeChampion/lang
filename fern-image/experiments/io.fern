@@ -1,7 +1,7 @@
 import "std/filesystem";
 
 function main(): i32 {
-  if let Err(_) = write_file("build/io-probe.txt", "fern bytes") {
+  if let Err(_) = filesystem.write("build/io-probe.txt", "fern bytes") {
     return 1;
   }
   let Ok(text) = filesystem.read("build/io-probe.txt") else {

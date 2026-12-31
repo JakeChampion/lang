@@ -185,7 +185,7 @@ function upload_file(): string {
   for i in 0..300000 {
     data = data.append((i % 251) as u8);
   }
-  if let Err(e) = write_file_bytes(path, data) {
+  if let Err(e) = filesystem.write_bytes(path, data) {
     return "";
   }
   return path;

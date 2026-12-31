@@ -4851,8 +4851,9 @@ function main(): i32 {
 }
 
 func TestWASMWriteFileOk(t *testing.T) {
-	src := `function main(): i32 {
-		match (write_file("out.txt", "wrote it\n")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.write("out.txt", "wrote it\n")) {
 			Err(_) => { return 1; },
 			Ok(_) => { return 0; }
 		}
@@ -4871,7 +4872,7 @@ func TestWASMWriteFileOk(t *testing.T) {
 func TestWASMReadWriteFileRoundtrip(t *testing.T) {
 	src := `import "std/filesystem";
 function main(): i32 {
-		match (write_file("rt.txt", "round trip")) {
+		match (filesystem.write("rt.txt", "round trip")) {
 			Err(_) => { return 1; },
 			Ok(_) => {}
 		}
@@ -8669,8 +8670,9 @@ func TestCmdLangComponentWrapCliComposedFileWrite(t *testing.T) {
 		return compPath
 	}
 
-	wfe := build("wfe", `function main(): i32 {
-    match (write_file("wfe_out.txt", "composed!\n")) {
+	wfe := build("wfe", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("wfe_out.txt", "composed!\n")) {
         Err(e) => { exit(2); return 2; },
         Ok(_) => { exit(0); return 0; }
     }
@@ -8683,8 +8685,9 @@ func TestCmdLangComponentWrapCliComposedFileWrite(t *testing.T) {
 		t.Errorf("write_file+exit wrote %q (err %v), want %q", got, err, "composed!\n")
 	}
 
-	wfp := build("wfp", `function main(): i32 {
-    match (write_file("wfp_out.txt", "data\n")) {
+	wfp := build("wfp", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("wfp_out.txt", "data\n")) {
         Err(e) => { print("fail"); return 2; },
         Ok(_) => { print("ok"); return 0; }
     }
@@ -9004,8 +9007,9 @@ func TestCmdLangComponentWrapCliWithWriteFile(t *testing.T) {
 	dir := t.TempDir()
 	const n = 5000
 	srcPath := filepath.Join(dir, "wf.fern")
-	src := []byte(`function main(): i32 {
-    match (write_file("out.txt", "` + strings.Repeat("z", n) + `")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.write("out.txt", "` + strings.Repeat("z", n) + `")) {
         Err(e) => { return 1; },
         Ok(_) => { return 0; }
     }

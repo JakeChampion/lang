@@ -95,7 +95,7 @@ function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
     return;
   }
   eprint("cache-miss " + ns);
-  match write_file(cf, wasm_objfile.encode(obj)) {
+  match filesystem.write(cf, wasm_objfile.encode(obj)) {
     Err(werr) => {
       eprint("wasm per-module: cache write failed for " + ns);
     },

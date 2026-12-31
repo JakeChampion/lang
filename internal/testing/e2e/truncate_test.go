@@ -20,7 +20,7 @@ func truncateSource(prefix string) string {
 function main(): i32 {
     // SHRINK: the bytes past the new length are gone and the ones before it
     // are untouched.
-    match (write_file(%[1]q, "hello world\n")) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.write(%[1]q, "hello world\n")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.resize(%[1]q, 5)) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 5) { return 3; } }, Err(_) => { return 4; } }
     match (filesystem.read(%[1]q)) { Ok(s) => { if (s != "hello") { return 5; } }, Err(_) => { return 6; } }
@@ -60,7 +60,7 @@ function main(): i32 {
 
     // The length is 64 bits wide. Truncated to 32 it would be 1 here, and the
     // call would report success on a file a thousandth the size asked for.
-    match (write_file(%[3]q, "x")) { Ok(_) => {}, Err(_) => { return 21; } }
+    match (filesystem.write(%[3]q, "x")) { Ok(_) => {}, Err(_) => { return 21; } }
     match (filesystem.resize(%[3]q, %[4]d)) { Ok(_) => {}, Err(_) => { return 22; } }
     match (filesystem.metadata(%[3]q)) { Ok(st) => { if (st.size != %[4]d) { return 23; } }, Err(_) => { return 24; } }
     return 0;

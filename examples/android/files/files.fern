@@ -1921,7 +1921,7 @@ function server_update(own m: Model, msg: Msg): Model {
       // The public key is not a secret, so it goes to a file that
       // another app can read.
       let to = store.join(m.cache, "fern-files-key.pub");
-      if s.key.len() == 0 || write_file(to, ssh.public_line(s.key) + "\n").is_err() {
+      if s.key.len() == 0 || filesystem.write(to, ssh.public_line(s.key) + "\n").is_err() {
         return failed(m, "The app could not write the public key.");
       }
       return Model { ...m, launch: to, launch_as: Send, note: "", fault: "" };

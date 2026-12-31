@@ -53,7 +53,7 @@ function main(): i32 {
             Other(_, msg, _) => {
                 if (msg != "Function not implemented") { return 7; }
                 match (filesystem.metadata(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 8; } }, Err(_) => { return 9; } }
-                match (write_file(%[13]q, "")) { Ok(_) => {}, Err(_) => { return 7; } }
+                match (filesystem.write(%[13]q, "")) { Ok(_) => {}, Err(_) => { return 7; } }
             },
             _ => { return 7; }
         } }

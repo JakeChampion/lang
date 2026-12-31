@@ -4,6 +4,7 @@
 // frame in memory. Its workers run on the inline scheduler, so each poll
 // finds the reply. With PLEX_CONTROL_PNG set to a directory, the test writes
 // the last frame of each case there as a PNG file.
+import "std/filesystem";
 import "std/android";
 import "std/android/browse";
 import "std/android/download";
@@ -511,7 +512,7 @@ function save_png(f: draw.Frame, name: string): () {
     }
   }
   if let Ok(bytes) = png.encode_rgb8(f.width(), f.height(), rgb) {
-    let written = write_file_bytes(dir + "/" + name + ".png", bytes);
+    let written = filesystem.write_bytes(dir + "/" + name + ".png", bytes);
   }
 }
 

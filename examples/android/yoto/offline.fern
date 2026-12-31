@@ -183,7 +183,7 @@ pub function picture_until(dir: string, address: string, online: bool, cancel: i
   let data = api.cover_bytes_until(address, cancel);
   if data.len() > 0 {
     let temp = path + ".tmp";
-    if write_file_bytes(temp, data).is_ok() {
+    if filesystem.write_bytes(temp, data).is_ok() {
       let moved = filesystem.replace(temp, path);
     }
   }

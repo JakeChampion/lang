@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp4/alac";
 import "std/audio/wire";
 import "std/io";
@@ -17,7 +18,7 @@ function main(): i32 {
   for value in audio.samples {
     raw = wire.put_le(raw, value as u64, 4);
   }
-  if let Err(_) = write_file_bytes(argv[2], raw) {
+  if let Err(_) = filesystem.write_bytes(argv[2], raw) {
     return 4;
   }
   print("bits=" + audio.format.bits_per_sample.to_string());

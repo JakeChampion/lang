@@ -18,7 +18,7 @@ import "std/utf8" as utf8;
 // InvalidUtf8, 2 on any other error.
 function accepted(bytes: u8[]): i32 {
     let s: string = unsafe { string_from_bytes_unchecked(bytes) };
-    let wrote: i32 = match (write_file("probe.bin", s)) { Ok(_) => 1, Err(_) => 0 };
+    let wrote: i32 = match (filesystem.write("probe.bin", s)) { Ok(_) => 1, Err(_) => 0 };
     if (wrote == 0) { return fail(2); }
     return match (filesystem.read("probe.bin")) {
         Ok(_) => 1,

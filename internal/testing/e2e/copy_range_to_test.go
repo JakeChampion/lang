@@ -55,7 +55,7 @@ function main(): i32 {
         data = data + data;
         k = k + 1;
     }
-    match (write_file(%[1]q, data)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filesystem.write(%[1]q, data)) { Ok(_) => {}, Err(_) => { return 10; } }
 
     let Ok(r) = filesystem.reader(%[1]q) else { return 11; };
     let Ok(w) = filesystem.writer(%[2]q) else { return 12; };

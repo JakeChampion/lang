@@ -8,6 +8,7 @@
 // `flatten`, `clean`, `color_bt601`, `clean_color` and `find_color`.
 // Each step has its own loop, so that its input is in the cache.
 // scripts/bench-page runs it against OpenCV.
+import "std/filesystem";
 import "std/clock";
 import "std/f64";
 import "std/i64";
@@ -131,7 +132,7 @@ function main(): i32 {
   let Some(g) = frame(q) else {
     return 1;
   };
-  if let Err(_) = write_file_bytes(argv[1], pgm(g)) {
+  if let Err(_) = filesystem.write_bytes(argv[1], pgm(g)) {
     return 3;
   }
   let Some(found) = page.find(g) else {

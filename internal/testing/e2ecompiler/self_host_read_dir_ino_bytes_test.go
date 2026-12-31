@@ -61,11 +61,11 @@ function check(es: DirEntryBytes[]): i32 {
 
 function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
-    match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
+    match (filesystem.write("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     match (filesystem.symlink("a.txt", "d/lnk")) { Err(_) => { return 3; }, Ok(_) => {} }
     let want: i32 = 3;
     if (BAD) {
-        match (write_file("d/" + unsafe { string_from_bytes_unchecked(bad_name()) }, "y")) { Err(_) => { return 4; }, Ok(_) => {} }
+        match (filesystem.write("d/" + unsafe { string_from_bytes_unchecked(bad_name()) }, "y")) { Err(_) => { return 4; }, Ok(_) => {} }
         want = 103;
         match (filesystem.entries_ino("d")) { Err(InvalidUtf8(_)) => {}, _ => { return 5; } }
     }

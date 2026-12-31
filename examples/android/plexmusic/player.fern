@@ -215,7 +215,7 @@ function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.
       words = music.lyrics_text(sung.text());
     }
   }
-  let kept = write_file(info_path(dir, t), music.info_text(d, words));
+  let kept = filesystem.write(info_path(dir, t), music.info_text(d, words));
 }
 
 // The bytes `bytes` at the end of the file `path`.
@@ -263,7 +263,7 @@ function joined(head: string, tail: string, to: string): bool {
 // file, so the work starts again from the first byte.
 function made(open: (plex.Request, i32) => Flow, dir: string, c: plex.Client, b: plex.Base, t: music.Track, problem: string): jukebox.Msg {
   let part = part_path(dir, t);
-  if write_file_bytes(part, []).is_err() {
+  if filesystem.write_bytes(part, []).is_err() {
     return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
   }
   let flow = open(music.named(music.file(c, b, t, 0i64, -1i64)), 30);
@@ -390,7 +390,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
     }
     if reply.status == 200 {
       // The server gave the file from its start.
-      if write_file_bytes(path + ".all", reply.body).is_err() {
+      if filesystem.write_bytes(path + ".all", reply.body).is_err() {
         return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
       }
       part = path + ".all";
@@ -425,7 +425,7 @@ function pictured(send: (plex.Request, i32) => plex.Reply, dir: string, pictures
       let reply = send(plex.Request { method: "GET", url: p.url, headers: [], body: "" }, 20);
       if reply.ok() {
         bytes = reply.body;
-        let kept = write_file_bytes(path, bytes);
+        let kept = filesystem.write_bytes(path, bytes);
       }
     }
     out = out.append(jukebox.Raw { thumb: p.thumb, bytes: bytes });

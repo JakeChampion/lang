@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/png/png";
 import "../packages/pixels/pixels";
 import "../tests/fixtures/png" as fixtures;
@@ -9,7 +10,7 @@ function main(): i32 {
   let Ok(bytes) = png.encode(image, 10000) else {
     return 2;
   };
-  if let Err(_) = write_file_bytes("build/encoded.png", bytes) {
+  if let Err(_) = filesystem.write_bytes("build/encoded.png", bytes) {
     return 3;
   }
   0

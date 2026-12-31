@@ -147,9 +147,9 @@ func TestSelfHostEffects(t *testing.T) {
 	src := `struct Logger { path: string }
 
 function (l: Logger) log(msg: string): () {
-  match (write_file(l.path, msg)) {
-    Ok(_) => {},
-    Err(_) => {}
+  match (env(l.path)) {
+    Some(_) => {},
+    None => {}
   }
 }
 
@@ -189,11 +189,11 @@ function main(): i32 {
 }
 `
 	want := `== authority (caps) — what a dependency can reach ==
-Logger.log  fs  (example: Logger.log → write_file)
-save  fs  (example: save → Logger.log → write_file)
-apply  fs  (via a function value: fs)  (example: apply → (function value) → save → Logger.log → write_file)
-run  fs  (example: run → save → Logger.log → write_file)
-main  fs  (example: main → run → save → Logger.log → write_file)
+Logger.log  env  (example: Logger.log → env)
+save  env  (example: save → Logger.log → env)
+apply  env  (via a function value: env)  (example: apply → (function value) → save → Logger.log → env)
+run  env  (example: run → save → Logger.log → env)
+main  env  (example: main → run → save → Logger.log → env)
 
 7 functions; 5 reach an effect, of which 1 call a tagged builtin themselves and 4 only inherit
 1 are ` + "`pub`" + `, of which 1 reach an effect — the size of a "require a row on public signatures" rule
@@ -202,12 +202,12 @@ main  fs  (example: main → run → save → Logger.log → write_file)
   row size 1: 5 functions
 
 == host (platforms) — what the target must provide ==
-Logger.log  fs  (example: Logger.log → write_file)
-save  fs  (example: save → Logger.log → write_file)
+Logger.log  env  (example: Logger.log → env)
+save  env  (example: save → Logger.log → env)
 shout  log  (example: shout → print)
-apply  fs,log  (via a function value: fs,log)  (example: apply → (function value) → save → Logger.log → write_file)
-run  fs,log  (example: run → save → Logger.log → write_file)
-main  fs,log  (example: main → run → save → Logger.log → write_file)
+apply  env,log  (via a function value: env,log)  (example: apply → (function value) → save → Logger.log → env)
+run  env,log  (example: run → save → Logger.log → env)
+main  env,log  (example: main → run → save → Logger.log → env)
 
 7 functions; 6 reach an effect, of which 2 call a tagged builtin themselves and 4 only inherit
 1 are ` + "`pub`" + `, of which 1 reach an effect — the size of a "require a row on public signatures" rule
@@ -248,9 +248,9 @@ function (q: Quiet) log(msg: string): () {
 }
 
 function (l: Loud) log(msg: string): () {
-  match (write_file(l.path, msg)) {
-    Ok(_) => {},
-    Err(_) => {}
+  match (env(l.path)) {
+    Some(_) => {},
+    None => {}
   }
 }
 
@@ -264,16 +264,16 @@ function main(): i32 {
   return 0;
 }
 `
-	if out, _ := effectsRun(t, sameName); !strings.Contains(out, "Loud.log  fs") || strings.Contains(out, "save  fs") {
+	if out, _ := effectsRun(t, sameName); !strings.Contains(out, "Loud.log  env") || strings.Contains(out, "save  env") {
 		t.Errorf("a method call is charged with another type's method of the same name:\n%s", out)
 	}
 
 	methodFirst := `struct Loud { path: string }
 
 function (l: Loud) save(msg: string): () {
-  match (write_file(l.path, msg)) {
-    Ok(_) => {},
-    Err(_) => {}
+  match (env(l.path)) {
+    Some(_) => {},
+    None => {}
   }
 }
 
@@ -290,7 +290,7 @@ function main(): i32 {
   return 0;
 }
 `
-	if out, _ := effectsRun(t, methodFirst); !strings.Contains(out, "Loud.save  fs") || strings.Contains(out, "main  fs") || strings.Contains(out, "apply  fs") {
+	if out, _ := effectsRun(t, methodFirst); !strings.Contains(out, "Loud.save  env") || strings.Contains(out, "main  env") || strings.Contains(out, "apply  env") {
 		t.Errorf("a call of a free function is charged with an earlier method of the same name:\n%s", out)
 	}
 

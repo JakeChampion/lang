@@ -34,7 +34,7 @@ function test_input_and_large_output(): test.TestOutcome {
     return test.fail("no temporary directory");
   };
   let path = dir + "/input.txt";
-  let _ = write_file(path, "one\ntwo\n");
+  let _ = filesystem.write(path, "one\ntwo\n");
   let small = ran("sh", ["-c", "cat; echo end"], path);
   let big = match process.run("sh", ["-c", "i=0; while [ $i -lt 20000 ]; do echo line $i; echo noise $i >&2; i=$((i+1)); done"], "") {
     Ok(out) => out.stdout.len().to_string() + " " + out.stderr.len().to_string(),

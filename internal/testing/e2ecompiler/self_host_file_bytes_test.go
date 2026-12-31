@@ -59,11 +59,12 @@ func TestSelfHostFileBytesFullDevice(t *testing.T) {
 		t.Skip("requires Linux /dev/full")
 	}
 	cli, stdlib := witSelfHostCLI(t)
-	program := `function main(): i32 {
+	program := `import "std/filesystem";
+function main(): i32 {
   let bytes: u8[] = [255 as u8, 0 as u8, 128 as u8];
   let i: i32 = 0;
   while (i < 128) {
-    match (write_file_bytes("/dev/full", bytes)) {
+    match (filesystem.write_bytes("/dev/full", bytes)) {
       Ok(_) => { return 1; },
       Err(e) => { match (e) {
         Other(p, text, _) => { if (p != "/dev/full" || text != "No space left on device") { return 2; } },
@@ -72,7 +73,7 @@ func TestSelfHostFileBytesFullDevice(t *testing.T) {
     }
     i = i + 1;
   }
-  match (write_file_bytes("after.bin", bytes)) { Err(_) => { return 4; }, Ok(_) => {} }
+  match (filesystem.write_bytes("after.bin", bytes)) { Err(_) => { return 4; }, Ok(_) => {} }
   return 0;
 }`
 	src := filepath.Join(t.TempDir(), "full.fern")

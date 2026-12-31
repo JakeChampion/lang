@@ -36,7 +36,7 @@ func dupOntoSource(dir string, wasm bool) string {
 
 	return fmt.Sprintf(`import "std/filesystem";
 function main(): i32 {
-    match (write_file(%[1]q, "hello\n")) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filesystem.write(%[1]q, "hello\n")) { Ok(_) => {}, Err(_) => { return 10; } }
 
     // The Reader half: the same op reached through the other method name, so
     // a backend that wired only the Writer is caught here.

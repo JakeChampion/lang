@@ -138,5 +138,5 @@ function main(): i32 {
   for sample in audio.samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 }
+  match filesystem.write_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 }
 }

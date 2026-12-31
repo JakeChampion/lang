@@ -37,7 +37,8 @@ func TestSelfHostWriteFileIRX86_64(t *testing.T) {
 				return "function main(): i32 { match (write_file(\"" + path + "\", \"" + tc.src + "\")) { Err(_) => { return 1; }, Ok(_) => { return 0; } } }\n"
 			}
 
-			want := interpExit(t, interpBin, mk(interpOut))
+			// The oracle refuses the builtin in a program. The driver loads no module.
+			want := interpExit(t, interpBin, "import \"std/filesystem\";\n"+strings.Replace(mk(interpOut), "write_file(", "filesystem.write(", 1))
 			gotInterp, _ := os.ReadFile(interpOut)
 			if string(gotInterp) != tc.want {
 				t.Fatalf("interp wrote %q, want %q", gotInterp, tc.want)

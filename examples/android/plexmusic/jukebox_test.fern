@@ -318,7 +318,7 @@ function rig(name: string): Rig {
   for old in filesystem.entries(dir + "/art").unwrap_or([]) {
     let gone = filesystem.remove(dir + "/art/" + old);
   }
-  let cleared = write_file(ROOT + "/log.txt", "");
+  let cleared = filesystem.write(ROOT + "/log.txt", "");
   let none: i32[] = [];
   let no_text: string[] = [];
   Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text), wakes: cell_new(no_text) }
@@ -395,7 +395,7 @@ function device(r: Rig): player.Device {
     keep_session: (text: string): () => r.session.set(text),
     keep_prefs: (text: string): () => r.prefs.set(text),
     keep_place: (text: string): () => r.place.set(text),
-    write_text: (path: string, text: string): () => { let wrote = write_file(path, text); },
+    write_text: (path: string, text: string): () => { let wrote = filesystem.write(path, text); },
     to_back: (): () => r.backs.set(r.backs.get() + 1),
     show: (now: tune.Now): () => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
     quit: (title: string): () => {},
@@ -594,7 +594,7 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   for i in 0..600000 {
     head = head.append(all[i]);
   }
-  let wrote = write_file_bytes(dir + "/302.wav.part", head);
+  let wrote = filesystem.write_bytes(dir + "/302.wav.part", head);
   s = wait(r, s, 600i64);
   let some = s.shell.app.model;
   let during = flags([some.playing, !some.waiting, some.at_ms > 300i64]);
@@ -607,7 +607,7 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   let stalled = flags([held.playing, held.waiting, held.at_ms < 3400i64, held.spot == 1]);
   // A seek to a part that the phone does not have waits for it.
   s = wait(r, sim.send(s, jukebox.SeekMs(6000i64)), 100i64);
-  let renamed = write_file_bytes(dir + "/302.wav", all);
+  let renamed = filesystem.write_bytes(dir + "/302.wav", all);
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
   test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true")
@@ -632,7 +632,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
   };
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
-  let wrote = write_file_bytes(dir + "/302.wav.part", filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]));
+  let wrote = filesystem.write_bytes(dir + "/302.wav.part", filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]));
   s = wait(r, s, 200i64);
   let from = s.shell.app.model.at_ms;
   armed.set(true);
@@ -667,14 +667,14 @@ function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
   let all = filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]);
-  let wrote = write_file_bytes(dir + "/302.wav.part", array.slice(all, 0, 600000));
+  let wrote = filesystem.write_bytes(dir + "/302.wav.part", array.slice(all, 0, 600000));
   s = wait(r, s, 400i64);
   let start = filesystem.read(dir + "/jump.txt").unwrap_or("");
   s = wait(r, sim.send(s, jukebox.SeekMs(6500i64)), 200i64);
   let held = s.shell.app.model;
   // The samples of 6500 ms start at the byte 1146644 of the file.
   let asked = flags([start == "302 -1 0", filesystem.read(dir + "/jump.txt").unwrap_or("") == "302 1146644 1146644", held.at_ms < 1000i64]);
-  let far = write_file_bytes(dir + "/302.wav.part.1146644", rest_of(all, 1146644));
+  let far = filesystem.write_bytes(dir + "/302.wav.part.1146644", rest_of(all, 1146644));
   s = wait(r, s, 300i64);
   let there = s.shell.app.model;
   let jumped = flags([there.playing, !there.waiting, there.at_ms >= 6500i64 && there.at_ms < 7100i64, file_len(dir + "/302.wav") == 0i64]);
@@ -688,7 +688,7 @@ function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
 // before them, and makes one file of the two.
 function test_the_worker_gets_the_bytes_of_a_seek_first(): test.TestOutcome {
   let r = rig("far");
-  let asks = write_file(r.dir + "/jump.txt", "302 800000 800000");
+  let asks = filesystem.write(r.dir + "/jump.txt", "302 800000 800000");
   let s = open_album(r, started(r), "First Light");
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
   let order: string[] = [];
@@ -712,9 +712,9 @@ function test_a_file_that_the_server_makes_plays_while_it_comes(): test.TestOutc
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "Second Light");
   s = wait(r, settle(r, sim.tap(s, "3. Old Tape")), 200i64);
   let all = filesystem.read_bytes(ROOT + "/srv/906").unwrap_or([]);
-  let wrote = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 150000));
+  let wrote = filesystem.write_bytes(dir + "/305.mp3.part", array.slice(all, 0, 150000));
   s = wait(r, s, 200i64);
-  let more = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 300000));
+  let more = filesystem.write_bytes(dir + "/305.mp3.part", array.slice(all, 0, 300000));
   s = wait(r, s, 600i64);
   let some = s.shell.app.model;
   let during = flags([some.playing, !some.waiting, some.at_ms > 300i64]);
@@ -722,7 +722,7 @@ function test_a_file_that_the_server_makes_plays_while_it_comes(): test.TestOutc
   s = wait(r, sim.send(s, jukebox.SeekMs(6000i64)), 5000i64);
   let held = s.shell.app.model;
   let stalled = flags([held.playing, held.waiting, held.at_ms > 1000i64 && held.at_ms < 5000i64]);
-  let renamed = write_file_bytes(dir + "/305.mp3", all);
+  let renamed = filesystem.write_bytes(dir + "/305.mp3", all);
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
   test.assert_eq(during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms >= 5900i64 && whole.at_ms < 6700i64]), "true true true / true true true / true true true")
@@ -748,7 +748,7 @@ function test_a_file_that_does_not_come(): test.TestOutcome {
 // The server gives the first part of a file, and then no more of it.
 function test_a_file_that_stops_part_way(): test.TestOutcome {
   let r = rig("cut");
-  let cut = write_file(ROOT + "/cut", "1");
+  let cut = filesystem.write(ROOT + "/cut", "1");
   let before = asked("bytes=524288-");
   let s = open_album(r, started(r), "Second Light");
   s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 200i64);
@@ -767,14 +767,14 @@ function test_a_file_that_stops_part_way(): test.TestOutcome {
 // and does not ask without end.
 function test_a_library_that_stops(): test.TestOutcome {
   let r = rig("small");
-  let small = write_file(ROOT + "/small", "1");
+  let small = filesystem.write(ROOT + "/small", "1");
   let before = asked(BASE + "/hubs/sections/5");
   let s = wait(r, started(r), 2000i64);
   let m = s.shell.app.model;
   let error = "Den: TLS: the peer closed the connection inside a record";
   let told = flags([m.note == error && sim.shows(s, "a record"), m.unread.len() == 0, m.asked.len() == 0, asked(BASE + "/hubs/sections/5") == before + 4]);
   saved(s, "small");
-  let moved = write_file(ROOT + "/moved", "1");
+  let moved = filesystem.write(ROOT + "/moved", "1");
   let t = wait(r, started(rig("small-moved")), 2000i64);
   let n = t.shell.app.model;
   let gone = filesystem.remove(ROOT + "/small").is_ok() && filesystem.remove(ROOT + "/moved").is_ok();
@@ -787,8 +787,8 @@ function test_a_library_that_stops(): test.TestOutcome {
 function test_a_new_address(): test.TestOutcome {
   let r = rig("moved");
   let s = open_album(r, started(r), "Second Light");
-  let moved = write_file(ROOT + "/moved", "1");
-  let cut = write_file(ROOT + "/cut", "1");
+  let moved = filesystem.write(ROOT + "/moved", "1");
+  let cut = filesystem.write(ROOT + "/cut", "1");
   s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 3000i64);
   let gone = filesystem.remove(ROOT + "/cut").is_ok() && filesystem.remove(ROOT + "/moved").is_ok();
   let m = s.shell.app.model;
@@ -808,7 +808,7 @@ function test_the_downloads(): test.TestOutcome {
   let kept = jukebox.pin_keys(filesystem.read(player.pins_path(r.dir)).unwrap_or("")).join(",");
   let got = flags([before, file_len(r.dir + "/301.flac") > 0i64, file_len(r.dir + "/302.wav") > 0i64, m.spot < 0, sim.shows(s, "2 songs · On the phone"), sim.says(s, "Remove download")]);
   // A new start with no server: the lobby has the downloads.
-  let down = write_file(ROOT + "/down", "1");
+  let down = filesystem.write(ROOT + "/down", "1");
   let dev = device(r);
   let again = sim.start(player.wrap(player.with_pins(dev, jukebox.start("dev-1", "Pixel", session(), jukebox.no_prefs()))), player.program(dev), test_fonts(), 1080, 2400, 2.75);
   again = settle(r, again);
@@ -1016,7 +1016,7 @@ function test_the_texts_that_the_player_keeps(): test.TestOutcome {
 pub function main(): i32 {
   let made = filesystem.make_directories(ROOT + "/srv");
   for which in 0..3 {
-    let wrote = write_file_bytes(ROOT + "/srv/90" + (which + 1).to_string(), library.demo_file(which).unwrap_or([]));
+    let wrote = filesystem.write_bytes(ROOT + "/srv/90" + (which + 1).to_string(), library.demo_file(which).unwrap_or([]));
   }
   // The file that the server makes from a track: an MP3 file.
   let tune = demo.render(demo.melody(1), 120);
@@ -1024,7 +1024,7 @@ pub function main(): i32 {
   for v in tune {
     samples = samples.append(v as f32 / 32768.0f32);
   }
-  let coded = write_file_bytes(ROOT + "/srv/906", encoder.encode(samples, demo.RATE, 2, encoder.Options { bitrate: 320 }, pcm.default_limits()).unwrap_or([]));
+  let coded = filesystem.write_bytes(ROOT + "/srv/906", encoder.encode(samples, demo.RATE, 2, encoder.Options { bitrate: 320 }, pcm.default_limits()).unwrap_or([]));
   let r = test.new("plexmusic jukebox");
   r = r.it("a person signs in with a code, and the player finds the server and the library", test_the_sign_in);
   r = r.it("the tabs show the artists, the albums and the playlists of the library", test_the_library);

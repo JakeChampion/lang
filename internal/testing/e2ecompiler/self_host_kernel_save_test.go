@@ -108,7 +108,7 @@ function main(): i32 {
       return 1;
     }
   }
-  match (write_file("/data/note", "kept by fern")) {
+  match (filesystem.write("/data/note", "kept by fern")) {
     Ok(_) => {},
     Err(e) => {
       print("write failed");

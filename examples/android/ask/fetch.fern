@@ -168,7 +168,7 @@ pub function keep_coming(file: string, c: Coming): bool {
     return false;
   }
   let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
-  write_file(file, lines.join("\n")).is_ok()
+  filesystem.write(file, lines.join("\n")).is_ok()
 }
 
 pub function forget_coming(file: string): () {

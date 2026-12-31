@@ -62,10 +62,10 @@ function prepare(input_path: string, raw_path: string, prefix: string): Result[P
   let Ok(encoded) = qoi.encode(decoded.image, decoded.color_space, 16777216, never) else {
     return Err(5);
   };
-  if let Err(_) = write_file_bytes(prefix + ".qoi", encoded) {
+  if let Err(_) = filesystem.write_bytes(prefix + ".qoi", encoded) {
     return Err(2);
   }
-  if let Err(_) = write_file_bytes(prefix + ".raw", decoded.image.data) {
+  if let Err(_) = filesystem.write_bytes(prefix + ".raw", decoded.image.data) {
     return Err(2);
   }
   Ok(Prepared { input: input, decoded: decoded })

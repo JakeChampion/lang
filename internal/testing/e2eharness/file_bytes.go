@@ -8,23 +8,24 @@ import (
 	"testing"
 )
 
-const FileBytesProgram = `import "std/array";
+const FileBytesProgram = `import "std/filesystem";
+import "std/array";
 function main(): i32 {
   let payload: u8[] = [];
   let i: i32 = 0;
   while (i < 8193) { payload = payload.append((i % 256) as u8); i = i + 1; }
-  match (write_file_bytes("all.bin", payload)) { Err(_) => { return 1; }, Ok(_) => {} }
-  match (write_file_bytes("again.bin", payload)) { Err(_) => { return 2; }, Ok(_) => {} }
+  match (filesystem.write_bytes("all.bin", payload)) { Err(_) => { return 1; }, Ok(_) => {} }
+  match (filesystem.write_bytes("again.bin", payload)) { Err(_) => { return 2; }, Ok(_) => {} }
   if (payload.len() != 8193 || payload[255] != 255 || payload[8192] != 0) { return 3; }
   let empty: u8[] = [];
-  match (write_file_bytes("empty.bin", empty)) { Err(_) => { return 4; }, Ok(_) => {} }
-  match (write_file_bytes("temporary.bin", [255 as u8, 0 as u8, 128 as u8])) { Err(_) => { return 5; }, Ok(_) => {} }
-  match (write_file("mode-reference.bin", "reference")) { Err(_) => { return 12; }, Ok(_) => {} }
-  match (write_file_bytes("absent/file.bin", payload)) { Ok(_) => { return 6; }, Err(e) => {
+  match (filesystem.write_bytes("empty.bin", empty)) { Err(_) => { return 4; }, Ok(_) => {} }
+  match (filesystem.write_bytes("temporary.bin", [255 as u8, 0 as u8, 128 as u8])) { Err(_) => { return 5; }, Ok(_) => {} }
+  match (filesystem.write("mode-reference.bin", "reference")) { Err(_) => { return 12; }, Ok(_) => {} }
+  match (filesystem.write_bytes("absent/file.bin", payload)) { Ok(_) => { return 6; }, Err(e) => {
     match (e) { NotFound(p) => { if (p != "absent/file.bin") { return 7; } }, _ => { return 8; } }
   } }
-  match (write_file_bytes("directory", payload)) { Ok(_) => { return 9; }, Err(_) => {} }
-  match (write_file_bytes("victim\0suffix", payload)) { Ok(_) => { return 10; }, Err(_) => {} }
+  match (filesystem.write_bytes("directory", payload)) { Ok(_) => { return 9; }, Err(_) => {} }
+  match (filesystem.write_bytes("victim\0suffix", payload)) { Ok(_) => { return 10; }, Err(_) => {} }
   if (payload[1] != 1 || payload[255] != 255) { return 11; }
   return 0;
 }

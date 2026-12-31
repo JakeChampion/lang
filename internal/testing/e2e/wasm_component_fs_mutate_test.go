@@ -21,7 +21,7 @@ func TestCmdLangComponentTempDirRemoveFile(t *testing.T) {
 function main(): i32 {
     let d: string = "";
     match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
-    match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.read(d + "/a.txt")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
@@ -153,7 +153,7 @@ func TestCmdLangComponentReadAppend(t *testing.T) {
 	srcPath := filepath.Join(dir, "ra.fern")
 	src := []byte(`import "std/filesystem";
 function main(): i32 {
-    match (write_file("ra.txt", "one\n")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write("ra.txt", "one\n")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.appender("ra.txt")) {
         Err(e) => { return 1; },
         Ok(w) => { let _ = w.write("two\n"); let _ = w.close(); }
@@ -195,8 +195,8 @@ func TestCmdLangComponentReadDirRemoveDirAll(t *testing.T) {
 function main(): i32 {
     let d: string = "";
     match (filesystem.make_temporary_directory("rd")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
-    match (write_file(d + "/a.txt", "aaa")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (write_file(d + "/b.txt", "bb")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write(d + "/a.txt", "aaa")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write(d + "/b.txt", "bb")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.entries(d)) {
         Err(e) => { return 1; },
         Ok(names) => {
@@ -213,7 +213,7 @@ function main(): i32 {
     }
     let mid: string = d + "/mid";
     match (filesystem.make_directories(mid)) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (write_file(mid + "/deep.txt", "d")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write(mid + "/deep.txt", "d")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.entries(mid)) {
         Err(e) => { return 1; },
         Ok(names) => { if (names.len() != 1) { return 1; } }
@@ -300,7 +300,7 @@ func TestCmdLangComponentCreateDirAll(t *testing.T) {
 	src := []byte(`import "std/filesystem";
 function main(): i32 {
     match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (write_file("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.write("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (filesystem.read("vendor/pkg/src/lib.fern")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
