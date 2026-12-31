@@ -40,7 +40,7 @@ function drain(fd: i32, want: string, code: i32): i32 {
                     }
                 }
             }
-            r.close();
+            let _ = r.close();
             if (got != want) {
                 return code + 2;
             }
@@ -55,7 +55,7 @@ function drain(fd: i32, want: string, code: i32): i32 {
 function bad_descriptor(fd: i32, code: i32): i32 {
     match (process.reader_on(fd)) {
         Ok(r) => {
-            r.close();
+            let _ = r.close();
             return code;
         },
         Err(e) => {
@@ -175,7 +175,7 @@ func TestReaderFromFdRefused(t *testing.T) {
 function main(): i32 {
     match (process.reader_on(3)) {
         Ok(r) => {
-            r.close();
+            let _ = r.close();
             return 0;
         },
         Err(_) => {

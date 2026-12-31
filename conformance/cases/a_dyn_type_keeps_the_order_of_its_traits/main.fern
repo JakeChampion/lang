@@ -1,0 +1,31 @@
+trait Area {
+  function (self: Self) area(): i32;
+}
+
+trait Named {
+  function (self: Self) name(): string;
+}
+
+struct Square { side: i32 }
+
+impl Area for Square {
+  function (self: Square) area(): i32 {
+    return self.side * self.side;
+  }
+}
+
+impl Named for Square {
+  function (self: Square) name(): string {
+    return "square";
+  }
+}
+
+function show(d: dyn Named + Area): i32 {
+  print(d.name());
+  return d.area();
+}
+
+function main(): i32 {
+  print(show(Square { side: 3 }));
+  return 0;
+}

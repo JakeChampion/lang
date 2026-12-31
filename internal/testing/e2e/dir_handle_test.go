@@ -51,7 +51,7 @@ function rm_tree(d: Dir, name: string): i32 {
         },
         Err(_) => { return 0 - 4000; }
     }
-    c.close();
+    let _ = c.close();
     match (d.remove_dir(name)) { Ok(_) => {}, Err(_) => { return 0 - 5000; } }
     return n + 1;
 }

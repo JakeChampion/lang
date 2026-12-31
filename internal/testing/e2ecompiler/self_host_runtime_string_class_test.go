@@ -15,7 +15,7 @@ function main(): i32 {
         Ok(s) => { if (s != "abcdefgh") { return 2; } },
         Err(_) => { return 3; }
     }
-    remove_file(path);
+    let _ = remove_file(path);
     match (read_file("/proc/self/stat")) {
         Ok(s) => { if (s.len() == 0) { return 4; } },
         Err(_) => { return 5; }
@@ -29,7 +29,7 @@ function main(): i32 {
     while (i < 8) {
         pre = pre + "p";
         match (filesystem.make_temporary_directory(pre)) {
-            Ok(d) => { filesystem.remove_directory(d); },
+            Ok(d) => { let _ = filesystem.remove_directory(d); },
             Err(_) => { return 8; }
         }
         i = i + 1;

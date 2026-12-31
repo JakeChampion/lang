@@ -23,23 +23,23 @@ func TestSelfHostOpenFileIRX86_64(t *testing.T) {
 	excl := filepath.Join(t.TempDir(), "openfile_excl.txt")
 	prog := fmt.Sprintf(`function main(): i32 {
     match (open_writer("%s")) {
-        Ok(w) => { w.write("hello "); w.close(); },
+        Ok(w) => { let _ = w.write("hello "); let _ = w.close(); },
         Err(_) => { return 91; }
     }
     match (open_appender("%s")) {
-        Ok(a) => { a.write("world\n"); a.close(); },
+        Ok(a) => { let _ = a.write("world\n"); let _ = a.close(); },
         Err(_) => { return 93; }
     }
     match (open_reader("%s")) {
-        Ok(r) => { r.close(); },
+        Ok(r) => { let _ = r.close(); },
         Err(_) => { return 95; }
     }
     match (open_exclusive("%s")) {
-        Ok(x) => { x.write("EX"); x.close(); },
+        Ok(x) => { let _ = x.write("EX"); let _ = x.close(); },
         Err(_) => { return 98; }
     }
     match (open_exclusive("%s")) {
-        Ok(x2) => { x2.close(); return 99; },
+        Ok(x2) => { let _ = x2.close(); return 99; },
         Err(ex) => {
             match (ex) {
                 AlreadyExists(_) => {},
@@ -48,7 +48,7 @@ func TestSelfHostOpenFileIRX86_64(t *testing.T) {
         }
     }
     match (open_reader("%s")) {
-        Ok(r2) => { r2.close(); return 96; },
+        Ok(r2) => { let _ = r2.close(); return 96; },
         Err(e) => {
             match (e) {
                 NotFound(_) => {},

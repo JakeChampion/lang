@@ -610,7 +610,7 @@ function shred_type_ok(w: Writer, path: string): bool {
 function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_dash: bool): (bool, bool) {
   if !shred_type_ok(w, path) {
     if !is_dash {
-      w.close();
+      let _ = w.close();
     }
     return (false, false);
   }
@@ -618,21 +618,21 @@ function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_da
   if !sized.1 {
     gnu.error(path + ": failed to stat");
     if !is_dash {
-      w.close();
+      let _ = w.close();
     }
     return (false, false);
   }
   let wrote: (bool, bool) = write_passes(w, path, sized.0, s, rnd);
   if !wrote.0 {
     if !is_dash {
-      w.close();
+      let _ = w.close();
     }
     return (false, wrote.1);
   }
   if is_dash {
     return (dash_remove(w, s), false);
   }
-  w.close();
+  let _ = w.close();
   if s.remove {
     return (remove_entry(path, s), false);
   }

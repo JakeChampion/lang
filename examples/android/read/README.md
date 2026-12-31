@@ -15,7 +15,7 @@ uses no WebView.
 | The lines and the pages, and the places of a text on a page | `std/epub/page`, with `std/typeset` and `std/paragraph` |
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
-| The pictures | `std/png`, `std/jpeg`, `std/gif` and `std/webp` |
+| The pictures | `std/png`, `std/jpeg`, `std/gif`, `std/webp` and `std/svg` |
 | The objects, the pages and the outline of a PDF file | `std/pdf/read` |
 | The picture of a page of a PDF file | `std/pdf/render` |
 | The text of a page of a PDF file, for a voice and for a search | `std/pdf/text` |
@@ -192,6 +192,8 @@ the widths of the 14 standard fonts of PDF.
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
 | `fixture.fern` | A PDF file of four pages with an outline and links, a file with a page of much work, and a file whose page has a unit of two points, for the tests. |
+| `world.fern` | Four short books for the tests: in Arabic, in Hebrew, in Hindi, and in Japanese with vertical lines. |
+| `world_fonts.fern` | A part of a Noto font for each of those books. `scripts/gen-read-world-fonts.py` writes this file. The fonts have the SIL Open Font License 1.1, and each part keeps the notice and the license of its font. |
 
 `book.fern` reads one document of the spine at a time. `book.open` gives
 a `Reading` at the first page. `next` and `previous` turn the page. At the
@@ -295,7 +297,8 @@ page. `boxes_of` gives the rectangles of a range on the page, and
 `text_of` gives its text. A `book.Range` is in one document of the
 spine, and it can go across pages.
 
-The tests of each part run on the host. `control_test.fern` runs the app
+The tests of each part run on the host. `world_test.fern` compares a page
+of a book in five languages with a picture of the page, as text. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
 an emulator.
 
@@ -314,14 +317,53 @@ runs on one x86-64 host on 2026-12-28, with `-O`.
 One run of the two layouts needs 263 MB of memory at most. The
 documentation of `std/epub/page` has the time of each step.
 
+The next table has the time to paint one page of a PDF file.
+`scripts/bench-pdf-render` makes the files. Each page is A4 at 1083 by
+1533 pixels, which is the width of the screen of a usual phone. The time
+is the least of 12 runs on one x86-64 host on 2026-12-31, with `-O`,
+divided by the count of the pages. It includes the open of the file.
+
+| Page | Milliseconds |
+|---|---|
+| 50 lines of words in a TrueType font | 2.7 |
+| Fills with two patterns of tiles | 6.0 |
+| One scan of 2480 by 3508 samples, with Flate data | 9.0 |
+| 400 shapes with an alpha and with dashes | 12.1 |
+| The same scan, as a JPEG file | 17.0 |
+| 60 lines of 80 glyphs of Type 3 fonts | 23.6 |
+| A pattern and two shadings, one of them in a clip | 48.9 |
+
+## Hostile files
+
+A book and a PDF file can come from any app, so the readers of the files
+get hostile data. The nightly run of the repository gives each fuzz target
+20 minutes, and it keeps the corpus for the next night. The table has the
+full nights up to 2026-12-30.
+
+| Reader | Nights | Hours |
+|---|---|---|
+| `std/zip` and `std/truetype` | 47 | 15.7 for each |
+| `std/jpeg` | 53 | 17.7 |
+| `std/png` | 8 | 2.7 |
+| `std/pdf/read` | 4 | 1.3 |
+| `std/xml`, `std/woff` and `std/typeset` | 3 | 1 for each |
+| `std/epub/flow` and `std/epub/page` | 2 | 0.7 for each |
+| `std/css` | 1 | 0.3 |
+
+`std/svg`, `std/pdf/render`, `std/jbig2`, `std/jpeg2000` and `std/icc`
+have targets also, and they had no full night at that date.
+[FUZZING-AUDIT.md](../../../docs/security/FUZZING-AUDIT.md) has the first
+run of each target.
+
 ## What it does not have
 
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A choice of the theme. The app follows the theme of the system.
-- SVG pictures. An animated GIF or WebP picture shows its first frame
-  only.
+- The patterns, the markers and the filters of an SVG picture, and its
+  text on a path.
+- The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.

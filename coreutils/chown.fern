@@ -514,7 +514,7 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
             st = fail_quiet(st, s, "cannot read directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
           }
         }
-        d.close();
+        let _ = d.close();
       },
       Err(e) => {
         st = fail_quiet(st, s, "cannot read directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));

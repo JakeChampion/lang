@@ -30,7 +30,7 @@ var interpProgs = []struct {
 }{
 	{"raw-filesystem-byte-results", `function main(): i32 {
   let Ok(root) = temp_dir("fern-byte-results") else { return 1; };
-  defer { remove_dir_all(root); }
+  defer { let _ = remove_dir_all(root); }
   let raw = unsafe { string_from_bytes_unchecked([255u8, 254u8]) };
   let Ok(_) = write_file(root + "/" + raw, "x") else { return 2; };
   match (read_dir(root)) { Err(InvalidUtf8(_)) => {}, _ => { return 3; } }
@@ -44,7 +44,7 @@ var interpProgs = []struct {
     Ok(names) => { good = names.len() == 1 && names[0].len() == 2 && names[0][0] == 255u8 && names[0][1] == 254u8; },
     Err(_) => {}
   }
-  d.close();
+  let _ = d.close();
   if (!good) { return 7; }
   let Ok(_) = create_symlink(raw, root + "/link") else { return 8; };
   match (read_link_bytes(root + "/link")) {

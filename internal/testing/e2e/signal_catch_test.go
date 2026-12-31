@@ -134,7 +134,7 @@ function main(): i32 {
 
 func TestWASMSignalCatchCapability(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/signal";
-function main(): i32 { signal.catch(10); if (signal.taken(10)) { return 1; } return 0; }`)
+function main(): i32 { let _ = signal.catch(10); if (signal.taken(10)) { return 1; } return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

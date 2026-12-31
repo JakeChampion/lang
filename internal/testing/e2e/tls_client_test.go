@@ -284,7 +284,7 @@ function socket(roots: verify.Roots): string {
         Ok(sent) => {
           match (sent.read(time.duration_seconds(10 as i64))) {
             Ok(got) => {
-              got.conn.close();
+              let _ = got.conn.close();
               let line: string = sent.session.alpn() + " " + unsafe { string_from_bytes_unchecked(got.data) }.trim();
               return line + " / " + resumed_line(first, got.conn.tickets);
             },
@@ -350,7 +350,7 @@ function echoed(cfg: client.Config): string {
         Ok(sent) => {
           match (sent.read(time.duration_seconds(10 as i64))) {
             Ok(got) => {
-              got.conn.close();
+              let _ = got.conn.close();
               return unsafe { string_from_bytes_unchecked(got.data) }.trim();
             },
             Err(e) => {
@@ -385,7 +385,7 @@ function resumed_line(cfg: client.Config, tickets: client.Ticket[]): string {
         Ok(sent) => {
           match (sent.read(time.duration_seconds(10 as i64))) {
             Ok(got) => {
-              got.conn.close();
+              let _ = got.conn.close();
               return mode + " " + unsafe { string_from_bytes_unchecked(got.data) }.trim();
             },
             Err(e) => {
@@ -415,7 +415,7 @@ function drained(c: client.Connection): string {
       Ok(got) => {
         text = text + unsafe { string_from_bytes_unchecked(got.data) }.trim();
         if (got.ended) {
-          got.conn.close();
+          let _ = got.conn.close();
           return text + " / ended";
         }
         if (got.data.len() == 0) {
@@ -424,7 +424,7 @@ function drained(c: client.Connection): string {
         conn = got.conn;
       },
       Err(e) => {
-        conn.close();
+        let _ = conn.close();
         return text + " / " + e.message();
       }
     }

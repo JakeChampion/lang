@@ -278,7 +278,7 @@ pub function affirmative(reply: Option[string]): bool {
 // The prompt of -ok and -okdir, and its answer.
 pub function ask(argv: string[], arg: string): bool {
   let w = stderr();
-  w.write("< " + argv[0] + " ... " + arg + " > ? ");
+  let _ = w.write("< " + argv[0] + " ... " + arg + " > ? ");
   return affirmative(read_reply());
 }
 
@@ -310,9 +310,9 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
   if pid < 0 {
     return (-1, -pid);
   }
-  ep.w.close();
+  let _ = ep.w.close();
   let failed = read_errno(ep.r);
-  ep.r.close();
+  let _ = ep.r.close();
   if failed != 0 {
     process.wait_status(pid);
     return (pid, failed);
@@ -326,13 +326,13 @@ pub function start(argv: string[], dir: string, stdin_mode: i32, envp: string[])
 function reopen_tty(): () {
   match open_reader("/dev/tty") {
     Ok(tty) => {
-      tty.dup_onto(0);
+      let _ = tty.dup_onto(0);
     },
     Err(e) => {
       gnu.error(gnu.quote("/dev/tty") + ": " + gnu.io_error_text(e));
       gnu.error("xargs.c:1605: wait_for_proc_all: Assertion `getpid () == parent' failed.");
-      signal.default(6);
-      signal.raise(6);
+      let _ = signal.default(6);
+      let _ = signal.raise(6);
       exit(134);
     }
   }
@@ -353,10 +353,10 @@ pub function without_var(envp: string[], name: string): string[] {
 function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew: Writer): () {
   if stdin_mode == STDIN_CLOSE {
     let rd = stdin();
-    rd.close();
+    let _ = rd.close();
   } else if stdin_mode == STDIN_NULL {
     if let Ok(null) = open_reader("/dev/null") {
-      null.dup_onto(0);
+      let _ = null.dup_onto(0);
     }
   } else if stdin_mode == STDIN_TTY {
     reopen_tty();
@@ -368,7 +368,7 @@ function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew:
     }
   }
   let rc = gnu.exec_command(argv[0], argv, envp);
-  ew.write(rc.to_string());
+  let _ = ew.write(rc.to_string());
   exit(1);
 }
 

@@ -16,7 +16,7 @@ function parse(own s: St, k: i32): Got { return Got { st: St { ...s, n: s.n + k 
 @noinline
 function pick(k: i32): Result[(string, i64), string] { return if (k > 2) { Ok(("a", 3)) } else { Err("no") }; }
 @noinline
-function shut(own r: Reader): i32 { r.close(); return 1; }
+function shut(own r: Reader): i32 { let _ = r.close(); return 1; }
 `
 
 // A function whose result is a value match with a nested pattern in an arm.
@@ -151,6 +151,63 @@ function main(): i32 { return work(Names { names: [] }.add("a")); }
 	}
 }
 
+const nestedArmMethodDecls = `struct Src { can: (i32) => bool, files: Reader[] }
+struct Point { a: i32, b: string }
+struct Run { out: i32[], n: i32, src: Src }
+@noinline
+function (own r: Run) spent(k: i32): Run { return Run { ...r, n: r.n - k }; }
+@noinline
+function (own r: Run) fill(s: Src): Run { return if s.can(r.n) { Run { ...r, n: r.n + 1 } } else { r }; }
+@noinline
+function (own r: Run) keep(s: Src): Run { return Run { ...r, src: s }; }
+@noinline
+function none(): Src { return Src { can: (x: i32): bool => false, files: [] }; }
+`
+
+// A function whose result is a value match with a call of a method in an arm.
+// The body of the method decides if the result borrows the argument: the form
+// of the pattern does not. The argument can lend by its type, because it holds
+// a function value.
+func nestedArmMethodCases(t *testing.T, bin string, runner []string, dir string) {
+	t.Helper()
+	forms := []struct{ name, let, value string }{
+		{"text", ``, `match (k) { "a" => ARM, _ => r }`},
+		{"text-with-a-binding", ``, `match (k) { w @ "a" => ARM.spent(w.len()), _ => r }`},
+		{"text-with-alternatives", ``, `match (k) { "a" | "b" => ARM, _ => r }`},
+		{"text-of-a-call", ``, `match (k + "a") { "aa" => { let z = 1; ARM.spent(z) }, _ => r }`},
+		{"text-in-a-text", ``, `match (k) { "b" => r, _ => match (k + k) { "aa" => ARM, _ => r } }`},
+		{"number-ranges", ``, `match (k.len()) { 0 => r, 1..5 => if (k == "a") { ARM } else { r }, _ => r }`},
+		{"if-let-on-a-text", ``, `if let "a" = k { ARM } else { r }`},
+		{"tuple", `let o = (k, 1);`, `match (o) { ("a", _) => ARM, _ => r }`},
+		{"nested-variant", `let o: Option[Option[i32]] = Some(Some(1));`, `match (o) { Some(Some(1)) => ARM, Some(q) => r, _ => r }`},
+		{"record", `let o = Point { a: 1, b: k };`, `match (o) { Point { a: 1, b } => ARM, _ => r }`},
+		{"variant", `let o: Option[i32] = Some(1);`, `match (o) { Some(q) => ARM, _ => r }`},
+	}
+	for _, form := range forms {
+		for _, callee := range []struct {
+			name, call string
+			reject     bool
+		}{{"fresh", "r.fill(s)", false}, {"lent", "r.keep(s)", true}} {
+			name := "method/" + form.name + "/" + callee.name
+			t.Run(name, func(t *testing.T) {
+				source := nestedArmMethodDecls + `@noinline
+function (own r: Run) pick(s: Src, k: string): Run {
+  ` + form.let + `
+  return ` + strings.ReplaceAll(form.value, "ARM", callee.call) + `;
+}
+function work(s: Src): i32 {
+  let r = Run { out: [1], n: 1, src: none() };
+  let done = r.pick(s, "a").spent(1);
+  return done.n;
+}
+function main(): i32 { return work(none()); }
+`
+				checkNestedArmE051(t, bin, runner, name, source, callee.reject)
+			})
+		}
+	}
+}
+
 // The checker reports E051, and no other diagnostic, only when reject is set.
 func checkNestedArmE051(t *testing.T, bin string, runner []string, name, source string, reject bool) {
 	t.Helper()
@@ -181,6 +238,7 @@ func TestSelfHostNestedArmBorrowX86_64(t *testing.T) {
 	nestedArmBorrowCases(t, bin, runner, dir)
 	nestedArmLocalCases(t, bin, runner, dir)
 	nestedArmVariantCases(t, bin, runner, dir)
+	nestedArmMethodCases(t, bin, runner, dir)
 }
 
 func TestSelfHostNestedArmBorrowWasm(t *testing.T) {
@@ -190,4 +248,5 @@ func TestSelfHostNestedArmBorrowWasm(t *testing.T) {
 	nestedArmBorrowCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
 	nestedArmLocalCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
 	nestedArmVariantCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
+	nestedArmMethodCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
 }

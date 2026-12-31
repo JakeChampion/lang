@@ -367,18 +367,18 @@ function nearest(f: Fonts, family: string, weight: i32, italic: bool): i32 {
   return best;
 }
 
-// The fonts for the text of the style `s`, the best first: one font of
-// each family of the style that the table has, and then one font of each
-// other family of the table.
-function order_of(f: Fonts, s: flow.Inline): i32[] {
+// The fonts for a text with the family list `names`, the best first: one
+// font of each family of the list that the table has, and then one font of
+// each other family of the table.
+function order_of(f: Fonts, names: string, weight: i32, italic: bool): i32[] {
   let out: i32[] = [];
   let used: string[] = [];
-  for part in s.family.split(",") {
+  for part in names.split(",") {
     let family = family_of(f, bare(part.trim()).to_lower());
     if used.contains(family) {
       continue;
     }
-    let k = nearest(f, family, s.weight, s.italic);
+    let k = nearest(f, family, weight, italic);
     if k >= 0 {
       out = out.append(k);
       used = used.append(family);
@@ -386,7 +386,7 @@ function order_of(f: Fonts, s: flow.Inline): i32[] {
   }
   for family in f.families {
     if !used.contains(family) {
-      out = out.append(nearest(f, family, s.weight, s.italic));
+      out = out.append(nearest(f, family, weight, italic));
       used = used.append(family);
     }
   }
@@ -652,6 +652,54 @@ function unhyphenated(part: string): string {
 }
 ```
 
+## The outline of a text
+
+A program that paints text into a drawing needs one path for a text and not the rows of a page. `Fonts.outline` gives that path.
+
+```fern
+<<the outline of a text>>=
+// A text on one line as a path. An em is 1, and y goes down. The text
+// starts at (0, 0), which is on its baseline, and `width` is the distance
+// to its end. `ascent` is the height of its fonts above the baseline, and
+// `descent` is their depth below it.
+pub struct Outline { path: vector.Path, width: f64, ascent: f64, descent: f64 }
+
+// The units of an em of an outline.
+const EM: i32 = 16384;
+
+// The outline of `text` in the fonts of the list `family`, as the
+// `font-family` property has it. `spacing` is the space after each
+// character in ems. `rtl` tells that the text goes from right to left. A
+// glyph with no outline has its width only.
+pub function (f: Fonts) outline(text: string, family: string, weight: i32, italic: bool, spacing: f64, rtl: bool): Outline {
+  let space = (spacing * (EM as f64)).round() as i32;
+  let b = Build { ...build(false), text: typeset.text().spaced(space) }.written(f, text, order_of(f, family, weight, italic), EM);
+  let faces = b.faces_in_work();
+  let p = typeset.prepare(b.text, faces, typeset.Options { ...typeset.options(), direction: if rtl { bidi.Rtl } else { bidi.Ltr } });
+  let out = vector.path();
+  let (ascent, descent) = (0, 0);
+  // A line has no width for the spaces at its end. They are at its left
+  // when it goes from right to left.
+  let width = p.width_of(0, text.len());
+  for l in p.lines([LIMIT]) {
+    let g = p.glyphs(l);
+    let left = if l.rtl { width - l.width } else { 0 };
+    for k in 0..g.glyphs.len() {
+      if g.faces[k] >= 0 && g.glyphs[k] >= 0 {
+        let font = faces[g.faces[k]].shaper.font;
+        let one = 1.0 / (font.units_per_em as f64);
+        let (x, y) = ((left + g.xs[k]) as f64 / (EM as f64), g.ys[k] as f64 / (EM as f64));
+        out = out.with_path(font.path(g.glyphs[k]), vector.Matrix { a: one, b: 0.0, c: 0.0, d: 0.0 - one, e: x, f: 0.0 - y });
+      }
+    }
+    ascent = ascent.max(l.ascent);
+    descent = descent.max(l.descent);
+  }
+  let em = EM as f64;
+  return Outline { path: out, width: width as f64 / em, ascent: ascent as f64 / em, descent: descent as f64 / em };
+}
+```
+
 ## The pictures
 
 ```fern
@@ -790,7 +838,7 @@ function style_of(f: flow.Flow, k: i32): flow.Inline {
 function orders_of(fonts: Fonts, f: flow.Flow): i32[][] {
   let out: i32[][] = [];
   for s in f.styles {
-    out = out.append(order_of(fonts, s));
+    out = out.append(order_of(fonts, s.family, s.weight, s.italic));
   }
   return out;
 }
@@ -2251,6 +2299,7 @@ import "core/cmp";
 import "std/bidi";
 import "std/css";
 import "std/epub/flow";
+import "std/f64";
 import "std/hyphen";
 import "std/i32";
 import "std/i64";
@@ -2261,6 +2310,7 @@ import "std/truetype";
 import "std/typeset";
 import "std/unicode";
 import "std/utf8";
+import "std/vector";
 
 <<units>>
 <<fonts>>
@@ -2268,6 +2318,7 @@ import "std/utf8";
 <<tables>>
 <<the build>>
 <<the text of a block>>
+<<the outline of a text>>
 <<pictures>>
 <<pub struct Shaped>>
 <<shape>>

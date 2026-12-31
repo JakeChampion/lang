@@ -234,7 +234,7 @@ function try_once(s: Settings, name: string): (Attempt, bool) {
   }
   match open_exclusive(name) {
     Ok(w) => {
-      w.close();
+      let _ = w.close();
       return (Attempt { name: name, ok: true, text: "" }, false);
     },
     Err(e) => {

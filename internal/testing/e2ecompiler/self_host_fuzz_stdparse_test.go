@@ -127,6 +127,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdCSS", stdparse, "css", cssSeeds, cssRereads, false},
 	{"FuzzSelfHostStdFlow", stdparse, "flow", flowSeeds, flowHolds, false},
 	{"FuzzSelfHostStdPage", stdparse, "page", pageSeeds, pageHolds, false},
+	{"FuzzSelfHostStdSVG", stdparse, "svg", svgSeeds, svgHolds, false},
 	{"FuzzSelfHostToml", "pkg_fuzz_run", "toml", tomlSeeds, nil, false},
 	{"FuzzSelfHostLock", "pkg_fuzz_run", "lock", lockSeeds, nil, false},
 	{"FuzzSelfHostIndex", "pkg_fuzz_run", "index", indexSeeds, nil, false},

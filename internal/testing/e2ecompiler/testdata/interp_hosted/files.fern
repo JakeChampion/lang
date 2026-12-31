@@ -159,7 +159,7 @@ function main(): i32 {
         },
         Err(e) => { print("entries_ino_bytes: " + kind(e)); }
       }
-      h.close();
+      let _ = h.close();
     },
     Err(e) => { print("open_dir: " + kind(e)); }
   }

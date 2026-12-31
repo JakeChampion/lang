@@ -1,0 +1,69 @@
+// Gen[Self] holds an instance of the type that the impl is for.
+struct Gen[T] { v: T[] }
+
+enum Opt[T] { Yes(T), No }
+
+struct Box[T] { b: T }
+
+trait Arb {
+  function arb(): Gen[Self];
+}
+
+impl Arb for i32 {
+  function arb(): Gen[i32] {
+    return Gen { v: [4, 5] };
+  }
+}
+
+impl[T: Arb] Arb for Option[T] {
+  function arb(): Gen[Option[T]] {
+    let xs: Option[T][] = [];
+    for x in T.arb().v {
+      xs = xs.append(Some(x));
+    }
+    return Gen { v: xs };
+  }
+}
+
+impl[T: Arb] Arb for Opt[T] {
+  function arb(): Gen[Opt[T]] {
+    return Gen { v: [No, Yes(T.arb().v[0])] };
+  }
+}
+
+impl[T: Arb] Arb for Box[T] {
+  function arb(): Gen[Box[T]] {
+    return Gen { v: [Box { b: T.arb().v[0] }] };
+  }
+}
+
+impl[T: Arb] Arb for T[] {
+  function arb(): Gen[T[]] {
+    return Gen { v: [T.arb().v] };
+  }
+}
+
+function any[T: Arb](): Gen[T] {
+  return T.arb();
+}
+
+function main(): i32 {
+  match any[Option[i32]]().v[1] {
+    Some(n) => {
+      print(n);
+    },
+    None => {
+      print("none");
+    }
+  }
+  match any[Opt[Box[i32][]]]().v[1] {
+    Yes(boxes) => {
+      print(boxes[0].b);
+    },
+    No => {
+      print("no");
+    }
+  }
+  print(any[Box[Option[i32][]]]().v[0].b.len());
+  return 0;
+}

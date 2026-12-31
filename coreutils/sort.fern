@@ -1398,7 +1398,7 @@ function read_into(h: usize, path: string, name_list: bool): Result[i32, string]
   }
   let last = read_into_from(h, r, path, name_list);
   if path != "-" {
-    r.close();
+    let _ = r.close();
   }
   return last;
 }
@@ -1468,7 +1468,7 @@ function check_input(path: string): Result[(), IoError] {
   }
   match open_reader(path) {
     Ok(r) => {
-      r.close();
+      let _ = r.close();
       return Ok(());
     },
     Err(e) => {
@@ -1512,7 +1512,7 @@ function start_output(own w: Writer, a: Args): Result[Out, string] {
         Err(_) => true,
       };
       if regular {
-        w.close();
+        let _ = w.close();
         return Err(gnu.quotef(a.outfile) + ": error truncating: " + gnu.io_error_text(e));
       }
     }
@@ -2091,7 +2091,7 @@ function check_order(c: Conf, name: string, quiet: bool): i32 {
   }
   let status = check_reader(c, r, name, quiet);
   if name != "-" {
-    r.close();
+    let _ = r.close();
   }
   return status;
 }
@@ -2131,9 +2131,9 @@ function check_reader(c: Conf, r: Reader, name: string, quiet: bool): i32 {
         if d > 0 || c.unique && d == 0 {
           if !quiet {
             let w = stderr();
-            w.write(gnu.prog() + ": " + name + ":" + lineno.to_string() + ": disorder: ");
-            w.write_bytes(buf[at:end]);
-            w.write(term_string(c.term));
+            let _ = w.write(gnu.prog() + ": " + name + ":" + lineno.to_string() + ": disorder: ");
+            let _ = w.write_bytes(buf[at:end]);
+            let _ = w.write(term_string(c.term));
           }
           return 1;
         }
@@ -2602,7 +2602,7 @@ function random_seed(a: Args): Result[u8[], string] {
           }
         }
       }
-      r.close();
+      let _ = r.close();
       if failed.len() > 0 {
         return Err(gnu.quote(src) + failed);
       }
@@ -2740,7 +2740,7 @@ function sort_to(c: Conf, a: Args, files: string[], own w: Writer): i32 {
       Err(msg) => {
         buf_free(hb);
         if a.have_out {
-          w.close();
+          let _ = w.close();
         }
         gnu.error(msg);
         return sort_failure();
@@ -2898,7 +2898,7 @@ function merge_feeds(c: Conf, unique: bool, own m: Feeds, own bufs: u8[][], own 
   close_feeds(m);
   if failed {
     if !out.to_stdout {
-      out.w.into_writer().close();
+      let _ = out.w.into_writer().close();
     }
     return sort_failure();
   } else {
@@ -2911,7 +2911,7 @@ function close_feeds(own m: Feeds): () {
   let f = 0;
   for fed in m.rs {
     if m.names[f] != "-" {
-      fed.close();
+      let _ = fed.close();
     }
     f += 1;
   }

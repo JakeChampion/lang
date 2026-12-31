@@ -107,7 +107,7 @@ HANDLES    return 0;
                     Ok(es) => { if (check(es) != want) { return 12; } },
                 }
             }
-            d.close();
+            let _ = d.close();
         },
     }
 `

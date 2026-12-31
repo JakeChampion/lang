@@ -43,7 +43,7 @@ function main(): i32 {
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
 		"helper/lib.fern": `pub function save(s: string): () {
-  write_file("/tmp/fern-caps-out.txt", s);
+  let _ = write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	var out strings.Builder
@@ -87,7 +87,7 @@ function main(): i32 {
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
 		"helper/lib.fern": `pub function save(s: string): () {
-  write_file("/tmp/fern-caps-out.txt", s);
+  let _ = write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	err, warns := runEnforce(t, filepath.Join(root, "app", "main.fern"))
@@ -110,7 +110,7 @@ function main(): i32 {
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
 		"helper/lib.fern": `pub function save(s: string): () {
   let l = tcp_listen(0);
-  write_file("/tmp/fern-caps-out.txt", s);
+  let _ = write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	entry := filepath.Join(root, "app", "main.fern")
@@ -185,7 +185,7 @@ function main(): i32 {
 }`,
 		"helper/fern.toml": "[package]\nname = \"helper\"\n",
 		"helper/lib.fern": `pub function save(s: string): () {
-  write_file("/tmp/fern-caps-out.txt", s);
+  let _ = write_file("/tmp/fern-caps-out.txt", s);
 }`,
 	})
 	entry := filepath.Join(root, "app", "main.fern")
@@ -207,7 +207,7 @@ func TestEnforceCapabilitiesRootSilent(t *testing.T) {
 		"app/fern.toml": "[package]\nname = \"app\"\n",
 		"app/main.fern": `function main(): i32 {
   let l = tcp_listen(0);
-  write_file("/tmp/fern-caps-out.txt", "x");
+  let _ = write_file("/tmp/fern-caps-out.txt", "x");
   return 0;
 }`,
 		"bare.fern": `import "std/clock";
@@ -235,7 +235,7 @@ function main(): i32 {
 		"a/fern.toml": "[package]\nname = \"a\"\nlib = \"a.fern\"\n[dependencies]\nb = { path = \"../b\" }\n",
 		"a/a.fern": `import "b";
 pub function fetch(s: string): () {
-  write_file("/tmp/fern-caps-out.txt", s);
+  let _ = write_file("/tmp/fern-caps-out.txt", s);
   b.send(s);
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",

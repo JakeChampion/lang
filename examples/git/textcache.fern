@@ -129,7 +129,7 @@ pub function put(r: refs.Repo, name: string, command: string, oid: string, outpu
   if wrote && closed.is_ok() && filesystem.replace(lock, path).is_ok() {
     return;
   }
-  remove_file(lock);
+  let _ = remove_file(lock);
 }
 
 function identity(r: refs.Repo, role: string): Result[string, string] {

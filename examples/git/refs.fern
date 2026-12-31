@@ -363,7 +363,7 @@ function valid_head(head: string): bool {
     return false;
   };
   let chunk = reader.read_chunk_bytes(255);
-  reader.close();
+  let _ = reader.close();
   let Ok(bytes) = chunk else {
     return false;
   };

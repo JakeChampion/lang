@@ -114,7 +114,7 @@ function put(c: Copy, chunk: u8[]): Copy {
 function close_files(own c: Copy): () {
   for o in c.outs {
     if o.is_file {
-      o.w.close();
+      let _ = o.w.close();
     }
   }
 }
@@ -186,10 +186,10 @@ pub function main(): i32 {
   }
 
   if ignore_interrupts {
-    signal.ignore(signal.SIGINT);
+    let _ = signal.ignore(signal.SIGINT);
   }
   if mode != mode_sigpipe() {
-    signal.ignore(signal.SIGPIPE);
+    let _ = signal.ignore(signal.SIGPIPE);
   }
 
   let c = open_outs(g.operands(), append, mode);

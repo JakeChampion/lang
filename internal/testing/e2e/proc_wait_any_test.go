@@ -32,14 +32,14 @@ function spawn(code: i32, delay: i64): i32 {
 function poll_child(own gate: Pipe): i32 {
     let pid = process.fork();
     if (pid == 0) {
-        gate.w.close();
-        gate.r.read_chunk(1);
+        let _ = gate.w.close();
+        let _ = gate.r.read_chunk(1);
         exit(143);
     }
     if (pid < 0) { return 10; }
-    gate.r.close();
+    let _ = gate.r.close();
     let pending = process.wait_any_now();
-    gate.w.close();
+    let _ = gate.w.close();
     if (pending != 0) { return 11; }
     for n in 0..5000 {
         let r = process.wait_any_now();

@@ -1,10 +1,12 @@
 // Tests of the painter of a page, on a frame in memory, with the Roboto
 // fonts of the paper app.
 import "std/android/draw";
+import "std/base64";
 import "std/epub/page";
 import "std/option";
 import "std/png";
 import "std/result";
+import "std/string";
 import "std/test";
 import "std/truetype";
 import "std/zip";
@@ -54,15 +56,24 @@ function file(name: string, text: string): zip.File {
 // A book with one document, which has the style sheet `sheet` and the
 // body `body`.
 function one(sheet: string, body: string): book.Reading {
-  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
-    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>";
+  return with_files(sheet, body, []);
+}
+
+// The book of `one` with the files `more`, which the document can refer
+// to.
+function with_files(sheet: string, body: string, more: zip.File[]): book.Reading {
+  let items = "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/>";
+  for k in 0..more.len() {
+    items += f"<item id=\"f{k}\" href=\"{more[k].name}\" media-type=\"image/" + (if more[k].name.ends_with("svg") { "svg+xml" } else { "png" }) + "\"/>";
+  }
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>" + items + "</manifest><spine><itemref idref=\"a\"/></spine></package>";
   let files = [
     file("mimetype", "application/epub+zip"),
     file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
     file("book.opf", package),
     file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>body { font-family: serif; margin: 0 } p { margin: 0 } " + sheet + "</style></head><body>" + body + "</body></html>"),
   ];
-  let Ok(r) = book.open(zip.write(files).unwrap_or([]), fonts(), view()) else {
+  let Ok(r) = book.open(zip.write(files.concat(more)).unwrap_or([]), fonts(), view()) else {
     exit(91);
   };
   return r;
@@ -196,29 +207,20 @@ function test_rule(): test.TestOutcome {
   ]);
 }
 
+// The PNG file of a picture of `w` by `h` pixels with one colour.
+function plain(w: i32, h: i32, red: u8, green: u8, blue: u8): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..w * h {
+    pixels = pixels.append(red).append(green).append(blue).append(255u8);
+  }
+  return png.encode_rgba8(w, h, pixels).unwrap_or([]);
+}
+
 // A book with one document, which has two pictures of 40 by 40 pixels.
 function two_pictures(): book.Reading {
-  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
-    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"b\" href=\"b.png\" media-type=\"image/png\"/>"
-    + "<item id=\"c\" href=\"c.png\" media-type=\"image/png\"/></manifest><spine><itemref idref=\"a\"/></spine></package>";
-  let pixels: u8[] = [];
-  for _ in 0..40 * 40 {
-    pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(255u8);
-  }
-  let picture = png.encode_rgba8(40, 40, pixels).unwrap_or([]);
+  let picture = plain(40, 40, 0x33u8, 0x44u8, 0x55u8);
   let body = "<p><img src=\"b.png\" alt=\"\" width=\"40\" height=\"40\"/></p><p><img src=\"c.png\" alt=\"\" width=\"40\" height=\"40\"/></p>";
-  let files = [
-    file("mimetype", "application/epub+zip"),
-    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
-    file("book.opf", package),
-    zip.File { name: "b.png", data: picture },
-    zip.File { name: "c.png", data: picture },
-    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>body { margin: 0 } p { margin: 0 }</style></head><body>" + body + "</body></html>"),
-  ];
-  let Ok(r) = book.open(zip.write(files).unwrap_or([]), fonts(), view()) else {
-    exit(92);
-  };
-  return r;
+  return with_files("", body, [zip.File { name: "b.png", data: picture }, zip.File { name: "c.png", data: picture }]);
 }
 
 // The count of the pictures that a painter keeps after it drew the page
@@ -267,6 +269,94 @@ function test_picture(): test.TestOutcome {
   ]);
 }
 
+// The box of the pixels of a colour in the first page of `r`, and their
+// count.
+function box_of(r: book.Reading, color: i32): string {
+  let s = seen(r, 0, 1.0, color);
+  let (left, top, right, bottom) = (WIDTH, HEIGHT, 0, 0);
+  for at in 0..WIDTH * HEIGHT {
+    if draw.rgb(s.bytes[4 * at] as i32, s.bytes[4 * at + 1] as i32, s.bytes[4 * at + 2] as i32) == color {
+      let (x, y) = (at % WIDTH, at / WIDTH);
+      left = left.min(x);
+      top = top.min(y);
+      right = right.max(x + 1);
+      bottom = bottom.max(y + 1);
+    }
+  }
+  return f"{left} {top} {right} {bottom}: {s.found}";
+}
+
+// The usual page of a cover: a drawing that fits the page and has one
+// image. The page is 200 by 300 CSS pixels.
+function test_cover(): test.TestOutcome {
+  let body = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"100%\" height=\"100%\" viewBox=\"0 0 60 75\" preserveAspectRatio=\"xMidYMid meet\"><image width=\"60\" height=\"75\" xlink:href=\"images/cover.png\"/></svg>";
+  let cover = zip.File { name: "images/cover.png", data: plain(4, 5, 200u8, 90u8, 30u8) };
+  let r = with_files("", body, [cover]);
+  let height = WIDTH * 75 / 60;
+  return all_of([
+    test.assert_eq(r.chapter.pictures.len(), 1),
+    test.assert_eq(box_of(r, draw.rgb(200, 90, 30)), f"0 0 {WIDTH} {height}: {WIDTH * height}"),
+    test.assert_eq(seen(with_files("", body, []), 0, 1.0, NONE).ink, 0),
+  ]);
+}
+
+// The rules of the document apply to a drawing in it, and a drawing can
+// use a part of a different drawing.
+function test_drawings(): test.TestOutcome {
+  let red = draw.rgb(255, 0, 0);
+  let blue = draw.rgb(0, 0, 255);
+  let first = "<svg viewBox=\"0 0 10 10\" width=\"40\"><defs><rect id=\"r\" class=\"warm\" width=\"5\" height=\"10\"/></defs><use href=\"#r\" x=\"5\"/></svg>";
+  let second = "<svg width=\"30\" height=\"20\"><use href=\"#r\" fill=\"blue\"/><rect class=\"cold\" x=\"20\" width=\"10\" height=\"20\"/></svg>";
+  let r = one("svg{display:block} .warm{fill:red} .cold{fill:blue}", first + second);
+  return all_of([
+    test.assert_eq(r.chapter.pictures.len(), 2),
+    test.assert_eq(box_of(r, red), "0 0 40 50: 850"),
+    test.assert_eq(box_of(r, blue), "20 40 30 60: 200"),
+    // A drawing with only a ratio has the width of the column, and it is not
+    // higher than the page.
+    test.assert_eq(box_of(one("svg{display:block}", "<svg viewBox=\"0 0 4 1\"><rect width=\"4\" height=\"1\" fill=\"red\"/></svg>"), red), "0 0 200 50: 10000"),
+    test.assert_eq(box_of(one("svg{display:block}", "<svg viewBox=\"0 0 1 3\"><rect width=\"1\" height=\"3\" fill=\"red\"/></svg>"), red), "0 0 100 300: 30000"),
+    test.assert_eq(box_of(one("svg{display:block;height:20px}", "<svg viewBox=\"0 0 4 1\"><rect width=\"4\" height=\"1\" fill=\"red\"/></svg>"), red), "0 0 80 20: 1600"),
+    // The pages of a different size have the same drawings.
+    test.assert_eq(box_of(r.resized(book.View { width: 100.0, height: 200.0 }), red), "0 0 40 50: 850"),
+  ]);
+}
+
+// A drawing in a file, with an image that its address names from that
+// file, and pictures in a `data:` address.
+function test_drawing_files(): test.TestOutcome {
+  let green = draw.rgb(0, 128, 0);
+  let brown = draw.rgb(200, 90, 30);
+  let svg = "<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 10\"><rect width=\"10\" height=\"10\" fill=\"green\"/><image href=\"../b.png\" x=\"10\" width=\"10\" height=\"10\"/><image href=\"a.svg\" width=\"20\" height=\"10\"/></svg>";
+  let files = [file("figures/a.svg", svg), zip.File { name: "b.png", data: plain(1, 1, 200u8, 90u8, 30u8) }];
+  let r = with_files("img{display:block}", "<img src=\"figures/a.svg\" alt=\"\" width=\"60\"/>", files);
+  let png_text = base64.encode(plain(3, 2, 200u8, 90u8, 30u8));
+  let inside = "<svg viewBox=\"0 0 10 10\" width=\"20\"><image href=\"data:image/png;base64," + png_text.take(9) + "\n " + png_text.drop(9) + "\" width=\"10\" height=\"10\" preserveAspectRatio=\"none\"/></svg>";
+  let escaped = "<img src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='5'%3E%3Crect width='7' height='5' fill='green'/%3E%3C/svg%3E\" alt=\"\"/>";
+  let block = "svg,img{display:block}";
+  return all_of([
+    test.assert_eq(box_of(r, green), "0 0 30 30: 900"),
+    test.assert_eq(box_of(r, brown), "30 0 60 30: 900"),
+    test.assert_eq(box_of(one(block, inside), brown), "0 0 20 20: 400"),
+    test.assert_eq(box_of(one(block, "<img src=\"data:image/png;base64," + png_text + "\" alt=\"\"/>"), brown), "0 0 3 2: 6"),
+    test.assert_eq(box_of(one(block, escaped), green), "0 0 7 5: 35"),
+    test.assert_eq(seen(one(block, "<img src=\"data:,\" alt=\"\"/><img src=\"data:\" alt=\"\"/>"), 0, 1.0, NONE).found, 0),
+  ]);
+}
+
+// The text of a drawing is in the fonts of the reader. A bold text has more
+// ink than a text of the usual weight.
+function test_drawing_text(): test.TestOutcome {
+  let red = draw.rgb(255, 0, 0);
+  let of = (rule: string): Seen => seen(one("svg{display:block} body{font-family:Roboto} text{" + rule + "}", "<svg viewBox=\"0 0 100 50\" width=\"100\"><text x=\"50\" y=\"40\" font-size=\"20\" fill=\"red\">HH</text></svg>"), 0, 1.0, red);
+  let (s, middle, bold) = (of(""), of("text-anchor:middle"), of("font-weight:bold"));
+  return all_of([
+    test.assert_eq(f"{s.left} {s.top} {s.right} {s.bottom}", "51 25 76 39"),
+    test.assert_eq(f"{middle.left} {middle.top} {middle.right} {middle.bottom}", "37 25 62 39"),
+    test.assert_true(bold.found > s.found),
+  ]);
+}
+
 // A letter of Latin on a vertical page is on its side. The first line is
 // at the right of the page and starts at the top.
 function test_vertical(): test.TestOutcome {
@@ -297,6 +387,10 @@ function main(): i32 {
   let r = test.new("examples/android/read paint");
   r = r.it("the text of a line", test_text);
   r = r.it("the same page two times", test_again);
+  r = r.it("the page of a cover", test_cover);
+  r = r.it("drawings in a document", test_drawings);
+  r = r.it("drawings in files and in addresses", test_drawing_files);
+  r = r.it("the text of a drawing", test_drawing_text);
   r = r.it("two pixels for each CSS pixel", test_scale);
   r = r.it("colours and lines", test_colours);
   r = r.it("the colours of the night theme", test_night);

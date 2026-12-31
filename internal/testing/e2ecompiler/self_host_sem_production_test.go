@@ -2570,9 +2570,9 @@ function main(): i32 {
     let text: string = "";
     match (io.read_all_stdin()) { Ok(input) => { text = input; }, Err(_) => { return 253; } }
     let w: Writer = stdout();
-    w.write(text);
+    let _ = w.write(text);
     let e: Writer = stderr();
-    e.write("");
+    let _ = e.write("");
     return text.len();
 }
 `},
@@ -3004,7 +3004,7 @@ function sockets(): i32 {
         }
         if (tcp_close(listener) >= 0) { n = n + 1; }
     }
-    filesystem.flush();
+    let _ = filesystem.flush();
     match (identity.set_user(0i64)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
@@ -4751,7 +4751,7 @@ function main(): i32 {
     let alive: bool = process.is_alive(1);
     let pr: i32 = process.niceness();
     let old: i32 = filemode.set_mask(18);
-    filesystem.flush();
+    let _ = filesystem.flush();
     let score: i32 = bs.len();
     if (n > 0) { score = score + 10; }
     if (!tty) { score = score + 100; }
@@ -4771,7 +4771,7 @@ import "std/process";
 function mk(p: string): IoError { return NotFound(p + "!"); }
 function main(): i32 {
     let old: i32 = filemode.set_mask(18);
-    filesystem.flush();
+    let _ = filesystem.flush();
     let pr: i32 = process.niceness();
     let back: i32 = filemode.set_mask(old);
     let n: i32 = 0;
@@ -4811,8 +4811,8 @@ function missing(r: Result[(), IoError]): i32 {
 }
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_leaves";
-    remove_file(d + "/t");
-    filesystem.remove_directory(d);
+    let _ = remove_file(d + "/t");
+    let _ = filesystem.remove_directory(d);
     let n: i32 = 0;
     n = n + ok(filesystem.make_directory(d, 493));
     n = n + ok(filemode.set(d, 448));
@@ -4835,7 +4835,7 @@ function main(): i32 {
 import "std/filesystem";
 function main(): i32 {
     let d: string = "/tmp/fern_sem_fs_bundle";
-    remove_dir_all(d);
+    let _ = remove_dir_all(d);
     let n: i32 = 0;
     match (filesystem.make_directories(d + "/x/y")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }

@@ -341,7 +341,7 @@ function ready(s: Store, i: i32): Store {
   }
   if size <= LARGE_PACK {
     for r in file {
-      r.close();
+      let _ = r.close();
     }
     return loaded(s, i);
   }
@@ -576,7 +576,7 @@ function verified_pack(s: Store, p: Packed): bool {
   let header = read_at(readers, 0, 12, width).bytes;
   let trailer = if size >= 12 + width as i64 { read_at(readers, size - width as i64, width, width).bytes } else { "" };
   for reader in readers {
-    reader.close();
+    let _ = reader.close();
   }
   let path = s.shown_objects + objects.part(p.path, s.objects.len(), p.path.len());
   let prior = p.observed_size.get();
