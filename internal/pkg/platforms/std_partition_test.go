@@ -327,6 +327,7 @@ var stdlibModuleReach = map[string]string{
 	"std/encoding/indexes":                    "",
 	"std/envflag":                             "env",
 	"std/errno":                               "",
+	"std/exif":                                "",
 	"std/f32":                                 "",
 	"std/f64":                                 "",
 	"std/fax":                                 "",

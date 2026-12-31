@@ -262,6 +262,9 @@ Of an animation, it gives the first picture. `size_of(file)` gives the size from
 `decode_small(file, max_pixels)` reads only the means of the blocks of 8 by 8 pixels, when the file has them, for a small picture.
 `encode_rgb8` and `encode_rgba8` write a lossless file.
 
+`std/exif.orientation(data)` and `exif.place(data)` read the turn and the place of a photo from its EXIF data.
+`jpeg.exif_of(file)` finds that data in a JPEG file.
+
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
 
 `std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.

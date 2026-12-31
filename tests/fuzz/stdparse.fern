@@ -26,6 +26,7 @@ import "std/linebreak";
 import "std/paragraph";
 import "std/icc";
 import "std/jbig2";
+import "std/exif";
 import "std/jpeg";
 import "std/jpeg2000";
 import "std/jxl";
@@ -1132,6 +1133,11 @@ function protobuf_summary(raw: u8[]): string {
 const JPEG_LIMIT: i64 = 1048576i64;
 
 function jpeg_summary(raw: u8[]): string {
+  let turn = jpeg.orientation(raw);
+  let out = exif.place(jpeg.exif_of(raw)).map((p: exif.Place): bool => p.latitude.abs() > 90.0 || p.longitude.abs() > 180.0).unwrap_or(false);
+  if out || turn < 1 || turn > 8 {
+    return f"jpeg gives the turn {turn} or a place that is not on the earth";
+  }
   match jpeg.decode_image_limit(raw, JPEG_LIMIT) {
     Ok(img) => {
       return "jpeg ok " + img.width.to_string() + " " + img.height.to_string() + " " + digest(img.pixels);

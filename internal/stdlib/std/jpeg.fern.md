@@ -36,7 +36,7 @@ In a file with four components, a level of 255 is no ink and a level of 0 is all
 
 `size_of` gives the width and the height of the frame, and does not read the scans. It gives None for a file that the decoder refuses because of its frame.
 
-The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1.
+The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1. `exif_of` gives the EXIF data for the functions of `std/exif`, for example for the place of a photo.
 
 `encode_rgb8` and `encode_rgba8` write no EXIF segment and no colour profile. `with_details` puts those of a first file in a file that a program made from its pixels.
 
@@ -110,6 +110,7 @@ The root chunk keeps the order of the declarations.
 import "core/cmp";
 import "core/error";
 import "std/array";
+import "std/exif";
 import "std/f64";
 ```
 
@@ -581,41 +582,6 @@ function next_marker(b: [u8], at: i32): i32 {
   -1
 }
 
-function exif16(data: [u8], at: i32, little: bool): i32 {
-  if little { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 }
-}
-
-function exif32(data: [u8], at: i32, little: bool): i32 {
-  if little { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) }
-}
-
-// The first directory of the TIFF data of an EXIF segment, which is the
-// bytes of `data` from `from` to `to`: the index of its first entry, and
-// how many of its entries the data has. An entry has 12 bytes.
-function tiff_entries(data: [u8], from: i32, to: i32): (i32, i32) {
-  if to - from < 14 {
-    return (from, 0);
-  }
-  let little = data[from] == 73u8;
-  let dir = exif32(data, from + 4, little);
-  if dir < 8 || dir > to - from - 2 {
-    return (from, 0);
-  }
-  let first = from + dir + 2;
-  (first, exif16(data, from + dir, little).min((to - first) / 12))
-}
-
-// The index of the entry of the orientation in that TIFF data.
-function orientation_entry(data: [u8], from: i32, to: i32): Option[i32] {
-  let (first, count) = tiff_entries(data, from, to);
-  for i in 0..count {
-    if exif16(data, first + i * 12, data[from] == 73u8) == 0x0112 {
-      return Some(first + i * 12);
-    }
-  }
-  None
-}
-
 // True when the segment at the index `at` of `data` has the marker `marker`
 // and its data starts with `name`.
 function is_named(data: [u8], at: i32, marker: i32, name: string): bool {
@@ -630,8 +596,12 @@ function is_named(data: [u8], at: i32, marker: i32, name: string): bool {
   true
 }
 
+// The bytes of an EXIF segment before its TIFF data: the marker, the length,
+// the name and two zeros.
+const EXIF: i32 = 10;
+
 function is_exif(data: [u8], at: i32): bool {
-  is_named(data, at, 225, "Exif") && at + 10 <= data.len()
+  is_named(data, at, 225, "Exif") && at + EXIF <= data.len()
 }
 
 // The start and the end of each segment of `data` before the first scan.
@@ -639,7 +609,7 @@ function first_segments(data: [u8]): (i32, i32)[] {
   let out: (i32, i32)[] = [];
   let at = 2;
   while at + 4 <= data.len() && data[at] == 255u8 && data[at + 1] != 218u8 {
-    let end = at + 2 + exif16(data, at + 2, false);
+    let end = at + 2 + (data[at + 2] as i32 << 8 | data[at + 3] as i32);
     if end < at + 4 {
       return out;
     }
@@ -649,39 +619,21 @@ function first_segments(data: [u8]): (i32, i32)[] {
   out
 }
 
+// The EXIF data of the JPEG file `data`, for `std/exif`, or no bytes when the
+// file has none.
+pub function exif_of(data: [u8]): [u8] {
+  for (at, end) in first_segments(data) {
+    if is_exif(data, at) {
+      return data[at + EXIF:end.max(at + EXIF)];
+    }
+  }
+  data[0:0]
+}
+
 // The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
 // file that has none gives 1, which is an upright picture.
 pub function orientation(data: [u8]): i32 {
-  for (at, end) in first_segments(data) {
-    if is_exif(data, at) {
-      let Some(entry) = orientation_entry(data, at + 10, end) else {
-        return 1;
-      };
-      let value = exif16(data, entry + 8, data[at + 10] == 73u8);
-      return if value >= 1 && value <= 8 { value } else { 1 };
-    }
-  }
-  1
-}
-
-// The EXIF segment `seg` for an upright picture that changed: with the
-// orientation 1, and with no small picture. The second directory of the
-// TIFF data has the small picture, and the four bytes after the first
-// directory tell where the second one is.
-function exif_of_upright(own seg: u8[]): u8[] {
-  let to = seg.len();
-  if let Some(entry) = orientation_entry(seg, 10, to) {
-    let little = seg[10] == 73u8;
-    seg = seg.with(entry + 8, if little { 1u8 } else { 0u8 }).with(entry + 9, if little { 0u8 } else { 1u8 });
-  }
-  let (first, count) = tiff_entries(seg, 10, to);
-  let next = first + count * 12;
-  if count > 0 && next + 4 <= to {
-    for i in next..next + 4 {
-      seg = seg.with(i, 0u8);
-    }
-  }
-  seg
+  exif.orientation(exif_of(data))
 }
 
 // The JPEG file `file` with the EXIF data and the colour profile of the
@@ -694,7 +646,7 @@ pub function with_details(file: [u8], from: [u8]): u8[] {
   let out = part_of(file, 0, 2);
   for (at, end) in first_segments(from) {
     if is_exif(from, at) {
-      out = out.concat(exif_of_upright(part_of(from, at, end)));
+      out = out.concat(part_of(from, at, at + EXIF)).concat(exif.upright(part_of(from, at + EXIF, end)));
     } else if is_named(from, at, 226, "ICC_PROFILE") {
       out = out.concat(part_of(from, at, end));
     }

@@ -1,0 +1,136 @@
+// Tests of std/exif: the two byte orders, the place in each half of the
+// earth, and data that is damaged.
+import "core/cmp";
+import "std/array";
+import "std/exif";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/test";
+
+function two(n: i32, little: bool): u8[] {
+  let low = (n & 255) as u8;
+  let high = (n >> 8 & 255) as u8;
+  if little { [low, high] } else { [high, low] }
+}
+
+function four(n: i32, little: bool): u8[] {
+  let low = two(n & 65535, little);
+  let high = two(n >> 16 & 65535, little);
+  if little { low.concat(high) } else { high.concat(low) }
+}
+
+function entry(tag: i32, kind: i32, count: i32, value: u8[], little: bool): u8[] {
+  two(tag, little).concat(two(kind, little)).concat(four(count, little)).concat(value)
+}
+
+function angle(parts: i32[], little: bool): u8[] {
+  let out: u8[] = [];
+  for p in parts {
+    out = out.concat(four(p, little));
+  }
+  out
+}
+
+// EXIF data with the orientation 6 at 10 and the place at the offset 42. The
+// first directory has the offset 0x1234 of a small picture.
+function photo(north: u8, latitude: i32[], east: u8, longitude: i32[], little: bool): u8[] {
+  let head = (if little { [73u8, 73u8] } else { [77u8, 77u8] }).concat(two(42, little)).concat(four(8, little));
+  let first = two(2, little).concat(entry(0x0112, 3, 1, two(6, little).concat([0u8, 0u8]), little)).concat(entry(0x8825, 4, 1, four(38, little), little)).concat(four(0x1234, little));
+  let places = two(4, little).concat(entry(1, 2, 2, [north, 0u8, 0u8, 0u8], little)).concat(entry(2, 5, 3, four(92, little), little)).concat(entry(3, 2, 2, [east, 0u8, 0u8, 0u8], little)).concat(entry(4, 5, 3, four(116, little), little)).concat(four(0, little));
+  head.concat(first).concat(places).concat(angle(latitude, little)).concat(angle(longitude, little))
+}
+
+function said(p: Option[exif.Place]): string {
+  match p {
+    Some(p) => f"{(p.latitude * 100000.0).round() as i32} {(p.longitude * 100000.0).round() as i32}",
+    None => "none",
+  }
+}
+
+const N: u8 = 78u8;
+
+const S: u8 = 83u8;
+
+const E: u8 = 69u8;
+
+const W: u8 = 87u8;
+
+function test_place(): test.TestOutcome {
+  let paris = [48, 1, 51, 1, 2976, 100];
+  let there = [2, 1, 17, 1, 4020, 100];
+  let lines = [
+    said(exif.place(photo(N, paris, E, there, true))),
+    said(exif.place(photo(N, paris, E, there, false))),
+    said(exif.place(photo(S, paris, W, there, true))),
+    // Decimal minutes, and seconds with no divisor.
+    said(exif.place(photo(N, [10, 1, 305, 10, 0, 0], E, [20, 1, 15, 1, 0, 0], true))),
+  ];
+  test.assert_eq(lines.join("|"), "4885827 229450|4885827 229450|-4885827 -229450|1050833 2025000")
+}
+
+function test_no_place(): test.TestOutcome {
+  let good = [2, 1, 17, 1, 0, 1];
+  let zero = [0, 1, 0, 1, 0, 1];
+  let one_entry = [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, 6u8, 0u8, 0u8, 0u8];
+  let lines = [
+    said(exif.place(photo(N, zero, E, zero, true))),
+    said(exif.place(photo(N, zero, E, good, true))),
+    said(exif.place(photo(N, [91, 1, 0, 1, 0, 1], E, good, true))),
+    said(exif.place(photo(N, good, E, [181, 1, 0, 1, 0, 1], true))),
+    said(exif.place(photo(N, [2, 0, 1, 1, 1, 1], E, good, true))),
+    said(exif.place(one_entry)),
+    said(exif.place([])),
+  ];
+  test.assert_eq(lines.join("|"), "none|0 228333|none|none|none|none|none")
+}
+
+function test_upright(): test.TestOutcome {
+  let lines: string[] = [];
+  for little in [true, false] {
+    let data = photo(N, [2, 1, 17, 1, 0, 1], E, [2, 1, 17, 1, 0, 1], little);
+    let turned = exif.upright(data.take(data.len()));
+    let changed = 0;
+    for i in 0..data.len() {
+      if data[i] != turned[i] {
+        changed += 1;
+      }
+    }
+    lines = lines.append(f"{exif.orientation(data)} {exif.orientation(turned)} {turned.len() == data.len()} {changed} {said(exif.place(turned))}");
+  }
+  test.assert_eq(lines.join("|"), "6 1 true 3 228333 228333|6 1 true 3 228333 228333")
+}
+
+function test_orientation(): test.TestOutcome {
+  let with_value = (n: u8): i32 => exif.orientation(photo(N, [1, 1, 1, 1, 1, 1], E, [1, 1, 1, 1, 1, 1], true).with(18, n));
+  let got = [with_value(0u8), with_value(1u8), with_value(8u8), with_value(9u8), exif.orientation([]), exif.orientation([73u8, 73u8, 42u8])];
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "1 1 8 1 1 1")
+}
+
+// Each start of the data, and each byte with other values, gives an answer.
+function test_damage(): test.TestOutcome {
+  let data = photo(N, [48, 1, 51, 1, 30, 1], E, [2, 1, 17, 1, 40, 1], false);
+  let read = 0;
+  let look = (d: u8[]): i32 => {
+    let good = exif.place(d).map((p: exif.Place): bool => p.latitude.abs() <= 90.0 && p.longitude.abs() <= 180.0).unwrap_or(true);
+    let n = exif.orientation(d);
+    if good && n >= 1 && n <= 8 && exif.upright(d.take(d.len())).len() == d.len() { 1 } else { 0 }
+  };
+  for n in 0..data.len() {
+    read += look(data.take(n));
+    for v in [0u8, 1u8, 73u8, 127u8, 255u8] {
+      read += look(data.with(n, v));
+    }
+  }
+  test.assert_eq(read, 6 * data.len())
+}
+
+function main(): i32 {
+  let r = test.new("std/exif");
+  r = r.it("the place in the two byte orders and the four halves", test_place);
+  r = r.it("data with no place", test_no_place);
+  r = r.it("an upright picture", test_upright);
+  r = r.it("the orientation", test_orientation);
+  r = r.it("damaged data", test_damage);
+  r.finish()
+}
