@@ -203,6 +203,23 @@ function test_picture_covers_its_box(): test.TestOutcome {
   test.assert_eq(got + " " + (fr.pixel(10, 10) == blue).to_string() + " " + (fr.pixel(25, 25) == blue).to_string(), "true true true true true")
 }
 
+// The edge of a round fill is its radius, which is at most half of a side.
+// The edge of an outline is the larger of its radius and its width. The
+// key of the edge does not change with the size of the node.
+function test_edge(): test.TestOutcome {
+  let show = (n: scene.Node): string => f"{scene.edge(n)} {scene.edge_key(n)}";
+  let got = [
+    show(scene.node(0, 0, 400, 200, scene.Fill(7, 12))),
+    show(scene.node(5, 5, 90, 60, scene.Fill(7, 12))),
+    show(scene.node(0, 0, 90, 40, scene.Fill(7, 100))),
+    show(scene.node(0, 0, 90, 40, scene.Fill(7, 0))),
+    show(scene.node(0, 0, 90, 40, scene.Outline(7, 12, 3))),
+    show(scene.node(0, 0, 90, 40, scene.Outline(7, 0, 3))),
+    show(scene.node(0, 0, 90, 40, scene.Label("a", 12, 0, 0, 7))),
+  ];
+  test.assert_eq(got.join(", "), "12 edge|fill|7|12, 12 edge|fill|7|12, 20 edge|fill|7|20, 0 , 12 edge|outline|7|12|3, 3 edge|outline|7|0|3, 0 ")
+}
+
 // A Part fills its node with the pixels of its rectangle of the image. Its
 // key has the rectangle, so a different rectangle is a different frame.
 function test_part_fills_its_box(): test.TestOutcome {
@@ -265,6 +282,7 @@ function main(): i32 {
   r = r.it("a custom paint draws in its box", test_custom_paint_gets_its_box);
   r = r.it("a picture covers its box", test_picture_covers_its_box);
   r = r.it("a part of a picture fills its box", test_part_fills_its_box);
+  r = r.it("the edge of a round fill and of an outline", test_edge);
   r = r.it("the key of a frame follows what its nodes show, say and do", test_frame_key);
   r.finish()
 }

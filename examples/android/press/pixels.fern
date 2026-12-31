@@ -222,25 +222,3 @@ function down_columns(px: [u8], w: i32, h0: i32, t: Taps, h: i32): u8[] {
   }
   out
 }
-
-// The picture that compares `before` and `after`, of the same size: the
-// part of `before` left of `split`, from 0 to 1 of the width, the part of
-// `after` right of it, and a white line between them.
-pub function compared(before: draw.Image, after: draw.Image, split: f64): draw.Image {
-  if after.width != before.width || after.height != before.height {
-    return before;
-  }
-  let w = before.width;
-  let at = clamp((split * (w as f64)).round() as i32, 0, w);
-  let out = __alloc_u8(w * before.height * 4);
-  for y in 0..before.height {
-    let row = y * w * 4;
-    out = __bytes_into(out, row, before.pixels, row, at * 4);
-    out = __bytes_into(out, row + at * 4, after.pixels, row + at * 4, (w - at) * 4);
-    for x in clamp(at - 1, 0, w)..clamp(at + 1, 0, w) {
-      let p = row + x * 4;
-      out = out.with(p, 255u8).with(p + 1, 255u8).with(p + 2, 255u8).with(p + 3, 255u8);
-    }
-  }
-  draw.Image { width: w, height: before.height, pixels: out }
-}

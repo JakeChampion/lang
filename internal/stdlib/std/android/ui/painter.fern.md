@@ -4,7 +4,7 @@ This module draws the nodes of `std/android/ui/scene` on the window of a NativeA
 
 ## Model
 
-A `Painter` makes an image of each node one time, and keeps it on the GPU under the `paint_key` of the node. Each frame then draws the images at the positions of their nodes. So a scroll, a fling or a slide costs the CPU almost nothing.
+A `Painter` makes an image of each node one time, and keeps it on the GPU under the `paint_key` of the node. A round fill and an outline are an exception: one small image has the corners and one pixel of each side and of the middle, and the painter stretches it to each size of the node. Each frame then draws the images at the positions of their nodes. So a scroll, a fling or a slide costs the CPU almost nothing.
 
 A label draws from a glyph atlas. A new label costs only the glyphs that the atlas does not hold. A fill with square corners draws as one pixel that the GPU stretches.
 
@@ -316,7 +316,10 @@ function draw_node(own p: Painter, c0: gl.Canvas, n: scene.Node, dy: i32): Paint
       if r == 0 {
         return solid(p, c, n, color, dy);
       }
-      return draw_image(p, c, n, dy);
+      return draw_round(p, c, n, dy);
+    },
+    scene.Outline(_, _, _) => {
+      return draw_round(p, c, n, dy);
     },
     scene.Label(s, px, face, track, color) => {
       return draw_text(p, c, n, Text { s: s, px: px, face: face, track: track, color: color }, dy);
@@ -413,6 +416,50 @@ function draw_image(own p: Painter, c: gl.Canvas, n: scene.Node, dy: i32): Paint
   q
 }
 
+// A run of `size` pixels of an image from `at`, which fills `length` pixels
+// of a node from `to`.
+struct Cut { at: i32, size: i32, to: i32, length: i32 }
+
+// The cuts of an image of `2 * edge + 1` pixels that fill `length` pixels:
+// the first edge, the middle pixel across the room between the edges, and
+// the last edge.
+function cuts(edge: i32, length: i32): Cut[] {
+  if length == 2 * edge + 1 {
+    return [Cut { at: 0, size: length, to: 0, length: length }];
+  }
+  let first = Cut { at: 0, size: edge, to: 0, length: edge };
+  let last = Cut { at: edge + 1, size: edge, to: length - edge, length: edge };
+  if length == 2 * edge {
+    return [first, last];
+  }
+  [first, Cut { at: edge, size: 1, to: edge, length: length - 2 * edge }, last]
+}
+
+// Draws the round fill or the outline of node `n` from one small image of
+// its corners and its sides, which it makes the first time. Each size of
+// the node draws from the same image. A node that is too small for its
+// edges draws as the image of any other node.
+function draw_round(own p: Painter, c: gl.Canvas, n: scene.Node, dy: i32): Painter {
+  let edge = scene.edge(n);
+  let side = 2 * edge + 1;
+  let key = scene.edge_key(n);
+  if key.len() == 0 || n.w < 2 * edge || n.h < 2 * edge {
+    return draw_image(p, c, n, dy);
+  }
+  let q = p;
+  if q.images.get(key).is_none() {
+    q = make_image(q, scene.node(0, 0, side, side, n.paint), key);
+  }
+  if let Some(img) = q.images.get(key) {
+    for row in cuts(edge, n.h) {
+      for col in cuts(edge, n.w) {
+        c.draw_part(img.t, gl.Part { x: col.at, y: row.at, w: col.size, h: row.size }, gl.Part { x: n.x + col.to, y: n.y + dy + row.to, w: col.length, h: row.length }, 1.0, gl.no_fade(), n.clip0 + dy, n.clip1 + dy);
+      }
+    }
+  }
+  q
+}
+
 // The image of a Part, and the key of the texture of all of its pixels.
 struct Whole { key: string, image: draw.Image }
 
@@ -466,6 +513,7 @@ function evict(own p: Painter, passes: scene.Pass[]): Painter {
     for n in pass.nodes {
       if shows(p, n, dy) {
         used = used.insert(scene.paint_key(n), true);
+        used = used.insert(scene.edge_key(n), true);
         if let scene.Part(key, _, _, _, _, _) = n.paint {
           used = used.insert("whole|" + key, true);
         }

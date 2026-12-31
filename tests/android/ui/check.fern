@@ -108,8 +108,9 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 // scrolled, the page in the dark theme, the light page at half alpha over
 // the dark page, a frame that draws one time while it stays the same, and
 // the page after the painter gave its images back, and the images of
-// nodes that left the window, which the painter frees over its budget, and
-// two parts of one picture from one texture.
+// nodes that left the window, which the painter frees over its budget,
+// two parts of one picture from one texture, and round fills and outlines
+// of each size from one small image.
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
@@ -207,16 +208,41 @@ pub function check(): i32 {
   draw.release(want6);
   draw.release(got7);
   draw.release(want7);
+  // Round fills and outlines of different sizes draw from one small image
+  // for each colour, radius and width, as the CPU draws them.
+  let blue = draw.rgb(40, 80, 200);
+  let round = [
+    scene.node(10, 10, 400, 200, scene.Fill(blue, 12)),
+    scene.node(10, 230, 120, 60, scene.Fill(blue, 12)),
+    scene.node(150, 230, 25, 25, scene.Fill(blue, 12)),
+    scene.node(200, 230, 90, 40, scene.Fill(blue, 100)),
+    scene.node(10, 320, 300, 100, scene.Outline(blue, 12, 3)),
+    scene.node(330, 320, 80, 50, scene.Outline(blue, 12, 3)),
+    scene.node(10, 440, 60, 30, scene.Outline(blue, 0, 2)),
+    scene.node(100, 440, 20, 20, scene.Fill(blue, 12)),
+    scene.node(140, 440, 40, 5, scene.Outline(blue, 0, 3)),
+  ];
+  let (got8, p8) = gpu_frame(painter.trim(p7), [scene.Pass { nodes: round, dy: 0, alpha: 1.0 }], light.theme.background);
+  let want8 = cpu(fs, round, light.theme.background);
+  // The fills hold corners of 12, 20 and 10 pixels, and the outlines hold
+  // edges of 12 and 2 pixels. The last outline is too small for its edges,
+  // so it holds an image of its size.
+  let small = 25i64 * 25i64 + 41i64 * 41i64 + 21i64 * 21i64 + 25i64 * 25i64 + 5i64 * 5i64 + 40i64 * 5i64;
+  if p8.images.len() == 6 && p8.bytes == small * 4i64 && same(got8, want8, "round") {
+    n += 100000000;
+  }
+  draw.release(got8);
+  draw.release(want8);
   // Thirteen images of 8 MB each pass the budget of the painter. They stay
   // while their nodes show. When twelve nodes are below the window, the
   // painter frees their images.
   let large: scene.Node[] = [];
   let away: scene.Node[] = [];
   for i in 0..13 {
-    large = large.append(scene.node(0, 0, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
-    away = away.append(scene.node(0, if i == 0 { 0 } else { H + 100 }, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
+    large = large.append(scene.node(0, 0, 2048, 1024, scene.Custom("large" + i.to_string(), 0, dot)));
+    away = away.append(scene.node(0, if i == 0 { 0 } else { H + 100 }, 2048, 1024, scene.Custom("large" + i.to_string(), 0, dot)));
   }
-  let full = painter.present(painter.trim(p7), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
+  let full = painter.present(painter.trim(p8), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
   let held = full.bytes;
   let less = painter.present(full, [scene.Pass { nodes: away, dy: 0, alpha: 1.0 }], light.theme.background);
   if held == 13i64 * 2048i64 * 1024i64 * 4i64 && less.bytes == 2048i64 * 1024i64 * 4i64 {
