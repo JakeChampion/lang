@@ -5,6 +5,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./dyntraits";
 import "./typeinfer";
 import "./builtinenums";
 import "./astbuild";
@@ -4578,9 +4579,9 @@ function call_host_fs(heap: interpheap.Heap, name: string, args: Value[]): Value
 
 function call_host_fs_path(name: string, path: string): Value {
   match name {
-    "remove_file" => void_result_value(remove_file(path)),
+    "remove_file" => void_result_value(filesystem.remove(path)),
     "remove_dir" => void_result_value(filesystem.remove_directory(path)),
-    "remove_dir_all" => void_result_value(remove_dir_all(path)),
+    "remove_dir_all" => void_result_value(filesystem.remove_tree(path)),
     _ => void_result_value(filesystem.make_directories(path)),
   }
 }
@@ -8901,7 +8902,7 @@ function runtime_receiver_name(spelling: string): string {
 }
 
 function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Funcs): string {
-  let traits = parser.dyn_trait_set(decl_ty);
+  let traits = dyntraits.dyn_trait_set(decl_ty);
   if traits.len() == 0 {
     return name;
   }

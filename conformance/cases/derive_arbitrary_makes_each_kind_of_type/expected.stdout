@@ -1,0 +1,5 @@
+  value  Item { id: 0, tags: ["", ""], next: Some((0, false)) }
+  value  Num(100)
+pass
+  value  Node(Node(Leaf, (0, ""), Leaf), (0, ""), Leaf)
+  value  Pair { a: true, b: Ok(0) }

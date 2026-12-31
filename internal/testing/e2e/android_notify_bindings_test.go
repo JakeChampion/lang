@@ -15,8 +15,9 @@ pub function send_buttons(ctx: usize): bool {
   let buttons = [notify.Button { label: "Darker", action: "darker" }, notify.Button { label: "Lighter", action: "lighter" }];
   return notify.post(ctx, notify.Note { ...notify.note(42, "news", "Title", "Body"), buttons: buttons, service: "dev.fern.Buttons" });
 }
-pub function channel(ctx: usize): () {
-  notify.channel(ctx, notify.Channel { id: "news", name: "News", importance: notify.DEFAULT });
+pub function channel(ctx: usize, k: i32): () {
+  let levels: notify.Importance[] = [notify.Min, notify.Low, notify.Default, notify.High];
+  notify.channel(ctx, notify.Channel { id: "news", name: "News", importance: levels[k] });
 }
 pub function cancel(ctx: usize): () { notify.cancel(ctx, 42); }
 `
@@ -26,7 +27,7 @@ pub function cancel(ctx: usize): () { notify.cancel(ctx, 42); }
 #include <stdint.h>
 #include <string.h>
 
-static int frames, globals, posted, styles, actions, cancelled, channels, builders, buttons, services, aimed, legacy, enabled = 1, pending;
+static int frames, globals, posted, styles, actions, cancelled, channels, builders, buttons, services, aimed, legacy, enabled = 1, pending, level;
 static const char *fail;
 static uintptr_t push(uintptr_t e, int capacity) { assert(!frames); frames++; return 0; }
 static uintptr_t pop(uintptr_t e, uintptr_t keep) { assert(frames && !globals && !pending); frames--; return 0; }
@@ -61,6 +62,7 @@ static uintptr_t invoke(uintptr_t e, uintptr_t obj, const char *name, const uint
   assert(frames && globals && obj);
   if (!strcmp(name,"getCause")) return 0;
   if (!strcmp(name,"old") || !strcmp(name,"modern")) { builders++; assert(!strcmp(name,legacy ? "old" : "modern")); }
+  if (!strcmp(name,"channel")) level = (int)args[2];
   if (!strcmp(name,"setProgress")) assert(args[0] == 100 && args[1] == 100 && !args[2]);
   if (!strcmp(name,"notify")) { posted++; assert(args[0] == 42 && args[1]); }
   if (!strcmp(name,"setStyle")) { styles++; assert(args[0]); }
@@ -85,7 +87,8 @@ static void done(uintptr_t e, uintptr_t s, const char *p) {}
 int main(int argc, char **argv) {
   void *lib=dlopen(argv[1],RTLD_NOW); assert(lib);
   int (*send)(uintptr_t)=dlsym(lib,"send"), (*send_to)(uintptr_t)=dlsym(lib,"send_to"), (*send_buttons)(uintptr_t)=dlsym(lib,"send_buttons");
-  void (*channel)(uintptr_t)=dlsym(lib,"channel"), (*cancel)(uintptr_t)=dlsym(lib,"cancel");
+  void (*channel)(uintptr_t, int)=dlsym(lib,"channel");
+  void (*cancel)(uintptr_t)=dlsym(lib,"cancel");
   assert(send && send_to && send_buttons && channel && cancel);
   uintptr_t table[240] = {[6]=(uintptr_t)find,[15]=(uintptr_t)exception,[17]=(uintptr_t)clear,[19]=(uintptr_t)push,
     [20]=(uintptr_t)pop,[21]=(uintptr_t)global,[22]=(uintptr_t)release,[23]=(uintptr_t)drop,[30]=(uintptr_t)invoke,
@@ -94,7 +97,8 @@ int main(int argc, char **argv) {
     [169]=(uintptr_t)chars,[170]=(uintptr_t)done};
   uintptr_t env=(uintptr_t)table, activity[10]={[3]=100}, ctx[40]={[2]=(uintptr_t)activity,[4]=(uintptr_t)&env,[23]=26};
   uintptr_t context=(uintptr_t)ctx;
-  channel(context); assert(channels == 1);
+  for (int k = 0; k < 4; k++) { channel(context, k); assert(level == k + 1); }
+  assert(channels == 4);
   assert(send(context) && posted == 1 && builders == 1 && styles == 1 && !actions);
   assert(!buttons && send_buttons(context) && posted == 2 && buttons == 2 && services == 2 && aimed == 2 && !actions);
   posted = builders = styles = 1;
@@ -102,7 +106,7 @@ int main(int argc, char **argv) {
   fail="notify"; assert(!send(context) && posted == 2);
   fail=0; enabled=0; assert(!send(context) && builders == 3);
   legacy=1; enabled=1; ctx[23]=24;
-  channel(context); assert(channels == 1);
+  channel(context, 2); assert(channels == 4);
   assert(send(context) && posted == 3 && builders == 4);
   assert(send_to(context) && posted == 4 && actions == 1);
   cancel(context); assert(cancelled == 1 && !frames && !globals && !pending);

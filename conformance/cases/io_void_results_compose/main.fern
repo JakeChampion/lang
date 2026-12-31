@@ -25,7 +25,7 @@ function save_and_remove(path: string, body: string): Result[(), IoError] {
   w.close()?;
   let got: string = read_file(path)?;
   print("read back " + got);
-  remove_file(path)?;
+  filesystem.remove(path)?;
   return Ok(());
 }
 
@@ -50,7 +50,7 @@ function main(): i32 {
     },
     Ok(dir) => {
       report("save and remove", save_and_remove(dir + "/saved.txt", "hello"));
-      report("saved.txt removed again", remove_file(dir + "/saved.txt"));
+      report("saved.txt removed again", filesystem.remove(dir + "/saved.txt"));
       report("remove dir", filesystem.remove_directory(dir));
       return 0;
     }

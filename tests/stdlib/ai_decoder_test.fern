@@ -2,6 +2,7 @@
 // in ai_decoder_vectors.fern, of the cache against the forward pass, and of
 // the error of each configuration and each file that the module does not
 // run.
+import "std/filesystem";
 import "core/map";
 import "std/ai/decoder";
 import "std/ai/files";
@@ -239,7 +240,7 @@ function load_fault(config: string, bytes: u8[]): string {
     return "the test cannot write the file";
   };
   let found = files.load(made.path);
-  let _ = remove_file(made.path);
+  let _ = filesystem.remove(made.path);
   let all = match found {
     Ok(all) => all,
     Err(e) => {

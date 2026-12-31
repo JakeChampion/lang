@@ -77,8 +77,8 @@ pub struct Model {
   opaque: bool,
   settings: Settings,
   output: Option[Output],
-  shown: draw.Image,
-  shown_key: i32,
+  // The count of the images that the person chose.
+  opened: i32,
   split: f64,
   generation: i32,
   done: i32,
@@ -90,7 +90,7 @@ pub struct Model {
 }
 
 pub function start(): Model {
-  Model { source: None, opaque: true, settings: settings(), output: None, shown: no_image(), shown_key: 0, split: 0.5, generation: 0, done: 0, quiet: 0, busy: false, job: None, want: Nothing, note: "" }
+  Model { source: None, opaque: true, settings: settings(), output: None, opened: 0, split: 0.5, generation: 0, done: 0, quiet: 0, busy: false, job: None, want: Nothing, note: "" }
 }
 
 function no_image(): draw.Image {
@@ -156,13 +156,13 @@ pub function update(own m0: Model, msg: Msg): own Model {
       return Model { ...m, want: Pick, note: "" };
     },
     Opened(p) => {
-      return Model { ...m, source: Some(p), opaque: pixels.opaque(p.image), output: None, shown: p.preview, shown_key: m.shown_key + 1, split: 0.5, generation: m.generation + 1, quiet: QUIET_TICKS, note: "" };
+      return Model { ...m, source: Some(p), opaque: pixels.opaque(p.image), output: None, opened: m.opened + 1, split: 0.5, generation: m.generation + 1, quiet: QUIET_TICKS, note: "" };
     },
     OpenFailed(note) => {
       return Model { ...m, note: note };
     },
     Close => {
-      return Model { ...m, source: None, output: None, shown: no_image(), generation: m.generation + 1, done: m.generation + 1, note: "" };
+      return Model { ...m, source: None, output: None, generation: m.generation + 1, done: m.generation + 1, note: "" };
     },
     Format(f) => {
       if f == s.format {
@@ -201,7 +201,7 @@ pub function update(own m0: Model, msg: Msg): own Model {
       return changed(m, Settings { ...s, dither: !s.dither });
     },
     Split(part) => {
-      return show(Model { ...m, split: part.max(0.0).min(1.0) });
+      return Model { ...m, split: part.max(0.0).min(1.0) };
     },
     Tick => {
       return ticked(m);
@@ -344,19 +344,6 @@ pub function encoded(img: draw.Image, s: Settings, opaque: bool): u8[] {
   }
 }
 
-// The picture of the compare view: the original, and the output right of
-// the split when there is one.
-function show(own m: Model): Model {
-  let Some(p) = m.source else {
-    return m;
-  };
-  let shown = match m.output {
-    Some(out) => pixels.compared(p.preview, out.preview, m.split),
-    None => p.preview,
-  };
-  Model { ...m, shown: shown, shown_key: m.shown_key + 1 }
-}
-
 // Does what the state asks of the phone, and gives the state after it.
 pub function effects(m: Model, d: Device): Model {
   match m.want {
@@ -380,7 +367,7 @@ pub function effects(m: Model, d: Device): Model {
         return Model { ...m, want: Nothing, busy: false };
       };
       let preview = d.decode(out.bytes, p.preview.width, p.preview.height).unwrap_or(p.preview);
-      return show(Model { ...m, want: Nothing, busy: false, done: m.generation, output: Some(Output { ...out, preview: preview }) });
+      return Model { ...m, want: Nothing, busy: false, done: m.generation, output: Some(Output { ...out, preview: preview }) };
     },
     Keep => {
       let Some(out) = m.output else {
@@ -514,6 +501,33 @@ function welcome(m: Model): ui.El[Msg] {
   ui.column([ui.app_bar("Press", None, []), ui.column(kids).spaced(20.0).padding(24.0).wide()]).wide().tall()
 }
 
+// The original at `w` by `h` dp. With an output of the same size, it is
+// the part of the original left of the split, the part of the output right
+// of it, and a white line between them.
+function halves(m: Model, p: Picked, w: f64, h: f64): ui.El[Msg] {
+  let before: ui.El[Msg] = ui.picture("before-" + m.opened.to_string(), p.preview);
+  let Some(out) = m.output else {
+    return before.width(w).height(h);
+  };
+  let wide = p.preview.width;
+  let high = p.preview.height;
+  if out.preview.width != wide || out.preview.height != high || wide == 0 {
+    return before.width(w).height(h);
+  }
+  let at = ((m.split * (wide as f64)).round() as i32).max(0).min(wide);
+  let left = w * (at as f64) / (wide as f64);
+  let sides: ui.El[Msg][] = [];
+  if at > 0 {
+    sides = sides.append(before.part(0, 0, at, high).width(left).height(h));
+  }
+  if at < wide {
+    let after: ui.El[Msg] = ui.picture("after-" + m.opened.to_string() + "-" + m.done.to_string(), out.preview);
+    sides = sides.append(after.part(at, 0, wide - at, high).width(w - left).height(h));
+  }
+  let line = ui.row([ui.box[Msg]().width((left - 1.0).max(0.0).min(w - 2.0)).height(h), ui.box[Msg]().width(2.0).height(h).background(ui.Pixel(draw.rgb(255, 255, 255)))]);
+  ui.stack([ui.row(sides), line]).width(w).height(h)
+}
+
 // The picture that compares the original, left of the split, with the
 // output. A finger on it moves the split.
 function comparison(m: Model, p: Picked, s: ui.Screen): ui.El[Msg] {
@@ -526,7 +540,7 @@ function comparison(m: Model, p: Picked, s: ui.Screen): ui.El[Msg] {
     None => "…",
   };
   let labels = ui.row([label("Original"), ui.space(), label(after)]).padding(8.0).wide();
-  let picture: ui.El[Msg] = ui.picture("compare-" + m.shown_key.to_string(), m.shown).width(w).height(h).on_slide((part: f64): Msg => Split(part)).described("Comparison of the original and the " + format_name(m.settings.format) + " image");
+  let picture: ui.El[Msg] = halves(m, p, w, h).on_slide((part: f64): Msg => Split(part)).described("Comparison of the original and the " + format_name(m.settings.format) + " image");
   ui.row([ui.stack([picture, labels]).width(w).height(h)]).justified(ui.Center).wide()
 }
 

@@ -98,7 +98,7 @@ function open_under(top: Dir, sub: Dir, root: string): i32 {
         Err(_) => { return 88; }
     }
     match (g.close()) { Ok(_) => {}, Err(_) => { return 89; } }
-    match (remove_file(root + "/sub/g")) { Ok(_) => {}, Err(_) => { return 90; } }
+    match (filesystem.remove(root + "/sub/g")) { Ok(_) => {}, Err(_) => { return 90; } }
     match (filesystem.remove_directory(root + "/sub")) { Ok(_) => {}, Err(_) => { return 91; } }
     match (filesystem.replace(root + "/swap", root + "/sub")) { Ok(_) => {}, Err(_) => { return 92; } }
     return 0;

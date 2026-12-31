@@ -3349,7 +3349,7 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
       }
       return write_image_exec(out_path, image);
     }
-    match remove_file(out_path) {
+    match filesystem.remove(out_path) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -3371,8 +3371,24 @@ function built_for(merged: ast.Module, target: platforms.Target): ast.Module {
   constfold.prune_literal_branches(constfold.fold_target_name(merged, target))
 }
 
+// capability_diags for a module whose typed form, without the branches that
+// the target does not take, is `typed`. A type that is not known makes the
+// shaker keep more, so a shaken `typed` that makes no gated call needs no
+// other annotation.
+pub function typed_capability_diags(merged: ast.Module, typed: ast.Module, target: platforms.Target): util.Diag[] {
+  let out = target_mark_diags(merged, target);
+  if out.len() > 0 || platforms.enforce(typed, target).len() == 0 || platforms.enforce(treeshake.treeshake(typed), target).len() == 0 {
+    return out;
+  }
+  capability_diags(merged, target)
+}
+
+function target_mark_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
+  util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target))
+}
+
 pub function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
-  let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
+  let out = target_mark_diags(merged, target);
   if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
     return out;
   }
@@ -4070,7 +4086,7 @@ function run_vendor(start: string): i32 {
   }
 
   let vdir = mdir + "/vendor";
-  match remove_dir_all(vdir) {
+  match filesystem.remove_tree(vdir) {
     Ok(u) => {},
     Err(e) => {
       eprint(mode_message("-vendor", "clearing " + vdir));
@@ -4714,7 +4730,7 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
   let mt = checker.check_module_with_file(merged, util.path_base(entry_display(entry_path)));
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
-    bounds = errors_of(capability_diags(merged, target));
+    bounds = errors_of(if mt.all_well_typed { typed_capability_diags(merged, built_for(mt.typed, target), target) } else { capability_diags(merged, target) });
   }
   bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
@@ -6433,7 +6449,7 @@ function run_output(target: platforms.Target, emit: emitforms.Form, shared: bool
 function run_and_clean(target: platforms.Target, out: string, dir: string, prog_args: string[], qemu: string): i32 {
   let status = run_built(target, out, prog_args, qemu);
   if dir.len() > 0 {
-    let _ = remove_file(out);
+    let _ = filesystem.remove(out);
     let _ = filesystem.remove_directory(dir);
   }
   status
@@ -7086,7 +7102,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
       }
     }
   }
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   (libs, classes, status)
 }
 
@@ -7159,7 +7175,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
       }
     }
   }
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   (libs, status)
 }
 
@@ -8222,7 +8238,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
   let app = macapp.App { exec: lib, id: or_text(o.id, "dev.fern." + lib), name: or_text(o.name, lib), version: or_text(o.version, "1.0"), build: or_text(o.build, "1"), agent: o.agent, local_network: o.local_network };
   let contents = o.out + "/Contents/";
   if util.is_dir(o.out) {
-    if let Err(e) = remove_dir_all(o.out) {
+    if let Err(e) = filesystem.remove_tree(o.out) {
       eprint("fern: cannot remove the old bundle " + o.out + ": " + e.message());
       return 1;
     }
@@ -8264,7 +8280,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
   let what = macapp.seal(app, info, seal, list_names(o.entitlements), o.hardened);
   match macsign.sign_image(image, what, id) {
     Ok(signed) => {
-      let _ = remove_file(exe);
+      let _ = filesystem.remove(exe);
       if let Err(e) = write_image_exec(exe, signed) {
         eprint("fern: cannot write " + exe + ": " + e.message());
         return 1;
@@ -9071,7 +9087,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
   merged = provider_entries(exported_module, target);
-  if eprint_findings(st, errors_of(capability_diags(merged, target)), entry_path, b.files, b.maps) {
+  if eprint_findings(st, errors_of(typed_capability_diags(merged, merged, target)), entry_path, b.files, b.maps) {
     return 1;
   }
 

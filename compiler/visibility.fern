@@ -1,5 +1,4 @@
 import "./ast";
-import "./parser";
 import "./flatten";
 import "./typeref";
 import "./util";
@@ -786,7 +785,7 @@ function declares_const(mod: ast.Module, name: string): bool {
 // A pattern `m.NAME` reads the constant NAME of the module m.
 function pattern_const_diags(v: ast.PatVariant, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
   let (q, base) = qual_type_parts(v.type_name);
-  if q.len() == 0 || q.len() + 1 + base.len() != v.type_name.len() || !parser.is_name_pattern(v) {
+  if q.len() == 0 || q.len() + 1 + base.len() != v.type_name.len() || !ast.is_name_pattern(v) {
     return acc;
   }
   let Some(mi) = loaded_index(cx, q) else {

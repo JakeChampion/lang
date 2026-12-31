@@ -314,6 +314,74 @@ function enum_from_json_payload(json_alias: string, v: ast.StructDecl, k: i32, b
   [astbuild.s_match(get, [fj_arm("Ok", value, [inner]), fj_arm("Err", ebind, fj_in(json_alias, v.name, astbuild.e_ident(ebind)))])]
 }
 
+// Aliases holds the qualifiers of the modules that a derived function calls. A
+// module that the program does not import has an empty one.
+pub struct Aliases { json: string, prop: string }
+
+const ARBITRARY_SOURCE: string = "__s";
+
+function synth_arbitrary(alias: string, name: string, self_ty: string, body: ast.Stmt[]): ast.FuncDecl {
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: ARBITRARY_SOURCE, type_name: alias + ".Source", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
+  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "arbitrary", receiver_name: "", receiver_type: name, receiver_own: false, type_params: [], params: params, ret_own: false, ret_type: self_ty, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "Arbitrary", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
+}
+
+function arbitrary_part(alias: string, t: string): ast.Expr {
+  ast.ExprCall(ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(alias), "draw"), args: [astbuild.e_ident(ARBITRARY_SOURCE)], line: 0, col: 0, type_args: [t], ty: "" })
+}
+
+function synth_struct_arbitrary(alias: string, sd: ast.StructDecl): ast.FuncDecl {
+  let names: string[] = [];
+  let values: ast.Expr[] = [];
+  for f in sd.fields {
+    names = names.append(f.name);
+    values = values.append(arbitrary_part(alias, f.type_name));
+  }
+  let lit: ast.Expr = ast.ExprStructLit(ast.ExprStructLit { type_name: sd.name, field_names: names, field_lines: [], field_cols: [], field_values: values, base: None, line: 0, col: 0, written: derived_self_type(sd), enum_owner: "" });
+  synth_arbitrary(alias, sd.name, derived_self_type(sd), [astbuild.s_return(lit)])
+}
+
+function synth_enum_arbitrary(alias: string, ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let count = variants.len();
+  let pick = astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(ARBITRARY_SOURCE), "variant"), [arbitrary_index(count), arbitrary_index(simplest_variant(ename, variants))]);
+  let body: ast.Stmt[] = [astbuild.s_var("__k", "i32", pick)];
+  for i in 0..count {
+    let value = astbuild.e_ident(variants[i].name);
+    if variants[i].fields.len() > 0 {
+      value = astbuild.e_call(value, variants[i].fields.map((f: ast.StructFieldDecl): ast.Expr => arbitrary_part(alias, f.type_name)));
+    }
+    // The name of the value gives the variant its type arguments.
+    let made: ast.Stmt[] = [astbuild.s_var("__v", self_ty, value), astbuild.s_return(astbuild.e_ident("__v"))];
+    if i + 1 < count {
+      body = body.append(astbuild.s_if(astbuild.e_binary(ast.EqOp, astbuild.e_ident("__k"), arbitrary_index(i)), made, []));
+    } else {
+      body = body.concat(made);
+    }
+  }
+  synth_arbitrary(alias, ename, self_ty, body)
+}
+
+function arbitrary_index(n: i32): ast.Expr {
+  astbuild.e_number(util.i32_to_string(n), "", false)
+}
+
+// The variant with no payload, or the first one that does not hold the enum.
+function simplest_variant(ename: string, variants: ast.StructDecl[]): i32 {
+  let flat = -1;
+  for i in 0..variants.len() {
+    if variants[i].fields.len() == 0 {
+      return i;
+    }
+    if flat < 0 && !variants[i].fields.any((f: ast.StructFieldDecl): bool => names_type(typeref.parse_type_ref(f.type_name), ename)) {
+      flat = i;
+    }
+  }
+  flat.max(0)
+}
+
+function names_type(r: typeref.TypeRef, name: string): bool {
+  r.base == name || r.args.any((a: typeref.TypeRef): bool => names_type(a, name))
+}
+
 function synth_enum_display(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
   let arms: ast.MatchArm[] = [];
   for i in 0..variants.len() {
@@ -541,7 +609,7 @@ function synth_enum_default(ename: string, type_params: string[], variants: ast.
 
 // The derived methods of an enum, added to funcs. variants holds the declared
 // variants with each view type erased. kinds holds the simple trait names.
-pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], kinds: string[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
+pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
   for kind in kinds {
     if kind == "Display" {
       funcs = funcs.append(synth_enum_display(ename, variants));
@@ -558,7 +626,10 @@ pub function synth_enum_derives(ename: string, type_params: string[], declared: 
     if kind == "Hash" {
       funcs = funcs.append(synth_enum_hash(ename, variants));
     }
-    funcs = synth_enum_json_derive(kind, ename, type_params, variants, funcs, json_alias);
+    funcs = synth_enum_json_derive(kind, ename, type_params, variants, funcs, uses.json);
+    if kind == "Arbitrary" && uses.prop.len() > 0 {
+      funcs = funcs.append(synth_enum_arbitrary(uses.prop, ename, applied_type(ename, type_params), variants));
+    }
     if kind == "Default" {
       if enum_default_derivable(declared) {
         funcs = funcs.append(synth_enum_default(ename, type_params, variants));
@@ -817,7 +888,7 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
 
 // The derived methods of a struct, added to funcs. sd is the declared struct
 // with each view type erased. kinds holds the simple trait names.
-pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: string[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
+pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
   for kind in kinds {
     if kind == "Display" {
       funcs = funcs.append(synth_struct_display(sd));
@@ -837,9 +908,12 @@ pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: 
     if kind == "Json" {
       funcs = funcs.append(synth_struct_json(sd));
     }
-    if kind == "FromJson" && json_alias.len() > 0 {
-      funcs = funcs.append(synth_from_json_value(json_alias, sd));
-      funcs = funcs.append(synth_from_json_text(json_alias, sd.name, derived_self_type(sd)));
+    if kind == "FromJson" && uses.json.len() > 0 {
+      funcs = funcs.append(synth_from_json_value(uses.json, sd));
+      funcs = funcs.append(synth_from_json_text(uses.json, sd.name, derived_self_type(sd)));
+    }
+    if kind == "Arbitrary" && uses.prop.len() > 0 {
+      funcs = funcs.append(synth_struct_arbitrary(uses.prop, sd));
     }
     if kind == "Default" {
       if struct_default_derivable(declared) {

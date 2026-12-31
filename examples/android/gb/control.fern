@@ -930,7 +930,7 @@ function came(own s: App): App {
 
 // How far a download is, for the row of its game.
 function progress_line(p: download.Progress): string {
-  if p.status == download.PAUSED {
+  if p.status == download.Paused {
     return "WAITING FOR THE NETWORK - TAP TO STOP";
   }
   if p.total <= 0i64 {
@@ -949,10 +949,10 @@ function polled(own s: App): App {
     return s;
   }
   let p = s.dev.progress(s.job);
-  if p.status == download.DONE {
+  if p.status == download.Done {
     return came(s);
   }
-  if p.status == download.FAILED || p.status == download.GONE {
+  if p.status == download.Failed || p.status == download.Gone {
     let title = free.GAMES[s.game].title;
     return ended(s, title + " did not download.");
   }

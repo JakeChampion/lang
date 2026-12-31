@@ -370,13 +370,13 @@ pub function day(dir: string): i32 {
 // Deletes all that the app keeps in `dir`: each conversation, and what
 // the person told the app.
 pub function delete_all(dir: string): bool {
-  dir != "" && (remove_dir_all(dir).is_ok() || filesystem.metadata(dir).is_err())
+  dir != "" && (filesystem.remove_tree(dir).is_ok() || filesystem.metadata(dir).is_err())
 }
 
 // Deletes the conversation `id` of `dir`.
 pub function delete(dir: string, id: i32): bool {
-  let gone = remove_file(paper_path(dir, id));
-  remove_file(path(dir, id)).is_ok()
+  let gone = filesystem.remove(paper_path(dir, id));
+  filesystem.remove(path(dir, id)).is_ok()
 }
 
 // Keeps `turns` in `dir` as the most recent conversation, and returns its

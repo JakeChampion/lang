@@ -808,7 +808,7 @@ function add_typed(own s: App): App {
 // Forgets each learned word of each language, and removes the files.
 function forget(own s: App): App {
   for k in 0..language.SECOND.len() {
-    let gone = remove_file(learned_path(s.ctx, language.of(k)));
+    let gone = filesystem.remove(learned_path(s.ctx, language.of(k)));
   }
   draw_page(App { ...s, mine: s.mine.cleared(), unsaved: 0, hints: [], asked: false })
 }

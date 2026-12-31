@@ -137,7 +137,8 @@ function main(): i32 { match (filesystem.metadata("/tmp")) { Ok(s) => { return 1
 		},
 		{
 			"remove_file",
-			`function main(): i32 { match (remove_file("/nonexistent-xyz")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.remove("/nonexistent-xyz")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
 			"__fn___fern_remove_file",
 			[]string{"\n__fern_remove_file:"},
 		},
@@ -169,7 +170,8 @@ function main(): i32 { match (filesystem.entries("/tmp")) { Ok(es) => { return 0
 		},
 		{
 			"remove_dir_all",
-			`function main(): i32 { match (remove_dir_all("/nonexistent-fern-xyz")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.remove_tree("/nonexistent-fern-xyz")) { Ok(_) => { return 0; }, Err(e) => { return 1; } } }`,
 			"__fn___fern_remove_dir_all",
 			[]string{"\n__fern_remove_dir_all:", ".Lrda_copy", ".Lrda_it"},
 		},
@@ -233,11 +235,11 @@ function main(): i32 {
     let r: i32 = 0;
     match (filesystem.metadata("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (read_file("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
-    match (remove_file("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
+    match (filesystem.remove("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (write_file("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (filesystem.make_temporary_directory("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.entries("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
-    match (remove_dir_all("/nope-parent/deep/tree")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
+    match (filesystem.remove_tree("/nope-parent/deep/tree")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     return r;
 }`
 		got := cli.emit(t, "x86-64-linux", prog)

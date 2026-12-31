@@ -179,14 +179,60 @@ match filesystem.make_temporary_directory("my-fixture") {
 returns the path with the updated runner as a `(string, test.TestRunner)`
 pair.
 
-`finish()` runs `remove_dir_all(dir)` on every registered path
+`finish()` runs `filesystem.remove_tree(dir)` on every registered path
 regardless of test outcome. Cleanup errors print as TAP comments
 and shift the exit code to `2` (a "tests passed but cleanup leaked"
 sentinel) so CI can tell it apart from a real test failure.
 
 `filesystem.entries(path)` gives the names of the immediate children
-as a `Result[string[], IoError]`. The builtins `remove_file(path)` and
-`remove_dir_all(path)` return `Result[(), IoError]` (`Ok(())` on success).
+as a `Result[string[], IoError]`. `filesystem.remove(path)`
+and `filesystem.remove_tree(path)` return `Result[(), IoError]` (`Ok(())` on
+success).
+
+## Properties of typed values
+
+[`std/prop`](../../stdlib/prop/) tests a property with 100 generated
+values. `prop.any[T]()` makes the values of a type. `@derive(prop.Arbitrary)`
+gives a struct or an enum of your own such values, and `cmp.Debug` gives
+their text:
+
+```fern
+import "core/cmp";
+import "std/array";
+import "std/prop";
+import "std/test";
+
+@derive(cmp.Debug, prop.Arbitrary)
+enum Shape { Circle(i32), Box(i32, i32) }
+
+function main(): i32 {
+  return test.new("properties")
+    .property("two reversals change nothing", prop.any[i32[]](), (xs: i32[]): test.TestOutcome =>
+      test.assert_eq_array(xs.reverse().reverse(), xs))
+    .property("a box is never wide", prop.any[Shape](), (s: Shape): test.TestOutcome => match s {
+      Circle(_) => test.pass(),
+      Box(w, _) => test.assert_true(w <= 10),
+    })
+    .finish();
+}
+```
+
+The second property is false. The check makes the failing value as simple
+as it can, and gives the seed that makes the value again:
+
+```text
+not ok 2 - a box is never wide
+  ---
+  message: assert_true: condition was false
+  value  Box(11, 0)
+  before the shrink  Box(158274, -1002786)
+  seed 2, after 1 values that pass
+  ---
+```
+
+A range such as `prop.i32_between(1, 6)` limits the values. `map`,
+`filter`, `array`, `option` and `one_of` make a generator from others, and
+each value still shrinks. For raw bytes, use the fuzzer below.
 
 ## Fuzzing
 
@@ -362,8 +408,8 @@ in the repo:
 - `fuzz_example_test.fern` — three benign property fuzzers
   plus a trim-strips-spaces invariant
 - `wide_numerics_test.fern` — i64 / u32 / u64 assertions
-- `filesystem_ops_test.fern` — directory entries, `remove_file`
-  and `remove_dir_all`
+- `filesystem_ops_test.fern` — directory entries, `remove`
+  and `remove_tree`
 - `fern_binary_e2e_test.fern` — the canonical migration
   shape: spawn the `fern` binary itself, drive it through
   `-interp` / `-check` against tempdir fixtures, assert on

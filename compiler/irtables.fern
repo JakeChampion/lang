@@ -479,7 +479,7 @@ pub function dyn_arm_set(tag: string): util.NameIndex {
 }
 
 pub function dyn_arm_matches(fd: ast.FuncDecl, arms: util.NameIndex): bool {
-  arms.has(parser.decl_key(fd))
+  arms.has(ast.decl_key(fd))
 }
 
 // A value of the enum is the index of its variant: no variant holds a field,
@@ -1509,7 +1509,7 @@ function class_tag(r: LowerResult): string {
 }
 
 function sig_name(fn: ast.FuncDecl): string {
-  parser.decl_key(fn)
+  ast.decl_key(fn)
 }
 
 pub function lambda_has_no_captures(lam: ast.ExprLambda): bool {

@@ -1,0 +1,2 @@
+main.fern:4:1: error[E021]:
+cannot @derive(prop.Arbitrary) for Job: field run of type Cell[i32][] does not implement prop.Arbitrary, and no module can implement it for that type — remove the derive

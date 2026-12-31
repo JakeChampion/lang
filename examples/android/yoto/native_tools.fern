@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/android";
 import "std/base64";
 import "std/jni";
@@ -210,7 +211,7 @@ pub function record(ctx: usize): Result[Recorder, string] {
     && jni.call_void(e, obj.ref, "start", "()V", []);
   if !started {
     release(e, obj.ref);
-    let removed = remove_file(path);
+    let removed = filesystem.remove(path);
     return Err("Could not start recording.");
   }
   Ok(Recorder { object: jni.new_global_ref(e, obj.ref), path: path })
@@ -222,7 +223,7 @@ pub function stop(ctx: usize, recorder: Recorder, keep: bool): Result[api.LocalA
   release(e, recorder.object.ref);
   jni.delete_global_ref(e, recorder.object);
   if !stopped || !keep {
-    let removed = remove_file(recorder.path);
+    let removed = filesystem.remove(recorder.path);
     return Err("The recording is unavailable.");
   }
   Ok(api.LocalAudio { path: recorder.path, title: "Recording", mime: "audio/mp4", temporary: true })

@@ -436,7 +436,7 @@ function main(): i32 {
     }
   }
   ok("scratch", write_file("/home/user/scratch", "x"));
-  ok("remove", remove_file("/home/user/scratch"));
+  ok("remove", filesystem.remove("/home/user/scratch"));
   match (filesystem.entries("/home/user/.cache/fern")) {
     Ok(names) => {
       print("cache: " + names.join(","));

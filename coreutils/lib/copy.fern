@@ -354,7 +354,7 @@ function decide(cfg: Cfg, s: State, src_path: string, src: Info, dst: Info, dest
     return Replace { verdict: go(), backup: name, out: w, status: 0 };
   }
   if cfg.remove_destination {
-    match remove_file(dest) {
+    match filesystem.remove(dest) {
       Ok(_) => {
         if cfg.verbose {
           w = gnu.put(w, "removed " + gnu.quotea(dest) + "\n");
@@ -923,7 +923,7 @@ function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
       if !cfg.force || !existed {
         return DestOpen { w: None, err: Some("cannot create regular file " + gnu.quotea(dest) + ": " + create_error_text(dest, e)) };
       }
-      match remove_file(dest) {
+      match filesystem.remove(dest) {
         Err(re) => {
           return DestOpen { w: None, err: Some("cannot remove " + gnu.quotea(dest) + ": " + gnu.io_error_text(re)) };
         },
@@ -949,7 +949,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
     },
     Ok(target) => {
       if existed {
-        match remove_file(dest) {
+        match filesystem.remove(dest) {
           Ok(_) => {},
           Err(_) => {}
         }
@@ -980,7 +980,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
 function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool): State {
   let st = s;
   if existed {
-    match remove_file(dest) {
+    match filesystem.remove(dest) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -1198,7 +1198,7 @@ function make_symlink(s: State, target: string, dest: string, existed: bool): St
     return fail(st, dest + ": can make relative symbolic links only in current directory");
   }
   if existed {
-    match remove_file(dest) {
+    match filesystem.remove(dest) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -1216,7 +1216,7 @@ function make_symlink(s: State, target: string, dest: string, existed: bool): St
 function make_hardlink(s: State, target: string, dest: string, existed: bool, follow: bool): State {
   let st = s;
   if existed {
-    match remove_file(dest) {
+    match filesystem.remove(dest) {
       Ok(_) => {},
       Err(_) => {}
     }

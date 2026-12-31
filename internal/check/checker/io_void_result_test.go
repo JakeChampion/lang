@@ -25,7 +25,6 @@ func TestHandleVoidOperationsComposeWithQuestionMark(t *testing.T) {
 		r.dup_onto(0)?;
 		r.close()?;
 		d.close()?;
-		remove_file("x")?;
 		return Ok(1);
 	}`
 	if got := checkSrc(t, src); got != "" {

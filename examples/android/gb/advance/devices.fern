@@ -2,6 +2,7 @@
 // timers, the display and the sound. They go on in steps of many cycles,
 // to the next time that one of them changes what the processor sees.
 import "./audio";
+import "./spin";
 import "./state";
 import "./timer";
 import "./video";
@@ -12,6 +13,7 @@ import "./video";
 pub function sync(g: state.Gba): () {
   let cycles = state.get(g, state.LAG);
   state.set(g, state.LAG, 0);
+  spin.changed(g);
   if cycles > 0 {
     audio.tick(g, cycles);
     timer.tick(g, cycles);

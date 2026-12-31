@@ -2,6 +2,7 @@
 // its download, the microphone, and the text of what the person says. The
 // engine is that of Fern Dictate. This module has no Android code, so
 // ears_test.fern runs it on the host.
+import "std/filesystem";
 import "std/ai/install";
 import "dictate/endpoint";
 import "dictate/moonshine/engine";
@@ -130,7 +131,7 @@ pub function dropped(own s: State): own State {
   if let Some(m) = s.model {
     m.stop();
   }
-  let _ = remove_dir_all(s.dir);
+  let _ = filesystem.remove_tree(s.dir);
   State { ...s, model: None, have: UNKNOWN }
 }
 

@@ -697,13 +697,13 @@ function streamed(r: Run, src: Source, own rd: Reader, to_stdout: bool, outf: st
       if done.is_ok() && r.o.sync {
         if let Err(e) = w.fsync() {
           let _ = w.close();
-          let _ = remove_file(outf);
+          let _ = filesystem.remove(outf);
           return Err(gz.Fail { why: "sync error on " + outf + " (" + error_text(e) + ")", code: errno.of(e) });
         }
       }
       let _ = w.close();
       if done.is_err() {
-        let _ = remove_file(outf);
+        let _ = filesystem.remove(outf);
       }
       return done;
     },
@@ -1189,7 +1189,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
     }
     let _ = w.close();
     if failed {
-      let _ = remove_file(outf);
+      let _ = filesystem.remove(outf);
     }
   }
   let d = done?;
@@ -1256,7 +1256,7 @@ function finish(r0: Run, src: Source, h: gz.Header, outf: string): Result[Run, g
     if links > 1u32 && !o.force {
       r = complain(r, src.path + " has hard links -- not unlinking");
     } else {
-      let _ = remove_file(src.path);
+      let _ = filesystem.remove(src.path);
     }
   }
   if o.decode != 0 && (o.headis & 2) != 0 && h.stamp != 0i64 {

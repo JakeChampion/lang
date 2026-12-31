@@ -3,14 +3,14 @@
 
 import "./ast";
 import "./instkey";
-import "./parser";
+import "./dyntraits";
 import "./typeref";
 import "./util";
 
 // The result type that the traits of `ty`, a `dyn` spelling, give the method
 // `name`, at the type arguments and the pinned types of `ty`.
 pub function dyn_result(ty: string, name: string, reqs: ast.TraitReq[]): Option[string] {
-  for tr in parser.dyn_trait_set(ty) {
+  for tr in dyntraits.dyn_trait_set(ty) {
     let at = trait_index(util.base_type_name(tr), reqs);
     if at >= 0 {
       if let Some(m) = trait_method(reqs[at], name) {

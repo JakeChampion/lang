@@ -274,10 +274,10 @@ function main(): i32 {
     },
     Err(e) => { print("temp_dir: " + kind(e)); }
   }
-  done("remove_file", remove_file(d + "/clone"));
-  done("remove_file missing", remove_file(d + "/clone"));
+  done("remove_file", filesystem.remove(d + "/clone"));
+  done("remove_file missing", filesystem.remove(d + "/clone"));
   done("remove_dir", filesystem.remove_directory(d + "/sub"));
-  done("remove_dir_all", remove_dir_all(d + "/deep"));
+  done("remove_dir_all", filesystem.remove_tree(d + "/deep"));
   show_list("read_dir after", filesystem.entries(d));
   return 0;
 }

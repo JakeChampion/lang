@@ -123,24 +123,25 @@ function chosen(where: i32, inside: bool): bool {
   where == 3 || where == 1 && !inside || where == 2 && inside
 }
 
+// The registers of the sums of colours, for a line.
+struct Sums { control: i32, layers: i32, fixed: i32 }
+
 // The colour `c` with the colour `other`, by the rules for the main dot `v`
 // in front of the second dot `under`.
-function summed(g: block.Block, v: i32, under: i32, inside: bool, c: i32, other: i32): i32 {
-  let control = ppu.last(g, 0x30);
-  let sums = ppu.last(g, 0x31);
-  let black = chosen(control >> 6, inside);
+function summed(s: Sums, v: i32, under: i32, inside: bool, c: i32, other: i32): i32 {
+  let black = chosen(s.control >> 6, inside);
   let a = if black { 0 } else { c & 0x7FFF };
   let layer = v >> 16 & 7;
-  if layer == objects.PLAIN_OBJECT || (sums >> layer & 1) == 0 || chosen(control >> 4 & 3, inside) {
+  if layer == objects.PLAIN_OBJECT || (s.layers >> layer & 1) == 0 || chosen(s.control >> 4 & 3, inside) {
     return a;
   }
-  let half = (sums & 0x40) != 0 && !black;
-  let b = get(g, state.FIXED);
-  if (control & 2) != 0 {
+  let half = (s.layers & 0x40) != 0 && !black;
+  let b = s.fixed;
+  if (s.control & 2) != 0 {
     half = half && under != 0;
     b = if under != 0 { other & 0x7FFF } else { b };
   }
-  blended(a, b, (sums & 0x80) != 0, half)
+  blended(a, b, (s.layers & 0x80) != 0, half)
 }
 
 // The colour `c` with the light `light`, from 0 to 15.
@@ -178,6 +179,7 @@ function shown(g: block.Block, to: i32, double: bool): () {
     return;
   }
   let has = layer_window(g, state.MASK_2, 5);
+  let sums = Sums { control: ppu.last(g, 0x30), layers: ppu.last(g, 0x31), fixed: get(g, state.FIXED) };
   let old = objects.PLAIN_OBJECT << 16;
   let old_under = 0;
   let old_inside = false;
@@ -186,9 +188,9 @@ function shown(g: block.Block, to: i32, double: bool): () {
     v = if v == 0 { back } else { v };
     let under = get(g, row.SUB_AT + x);
     let inside = has && block.byte(g, state.MASK_2 + x) != 0;
-    let c = summed(g, v, under, inside, v, under);
+    let c = summed(sums, v, under, inside, v, under);
     if double {
-      c = mean(summed(g, old, old_under, old_inside, if under == 0 { back } else { under }, old), c);
+      c = mean(summed(sums, old, old_under, old_inside, if under == 0 { back } else { under }, old), c);
       old = v;
       old_under = under;
       old_inside = inside;

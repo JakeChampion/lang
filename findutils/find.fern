@@ -4505,7 +4505,7 @@ function eval_delete(own r: Run): Run {
     is_dir = r1.e.lhave == ST_OK && (r1.e.lst.mode & S_IFMT) == S_IFDIR;
     r = r1;
   }
-  let res = if is_dir { filesystem.remove_directory(e.path) } else { remove_file(e.path) };
+  let res = if is_dir { filesystem.remove_directory(e.path) } else { filesystem.remove(e.path) };
   match res {
     Ok(_) => {
       return set_ok(r, true);

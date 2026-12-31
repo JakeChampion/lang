@@ -14,7 +14,7 @@ func rawOwnerProbeSrc(work string, groups int) string {
 	for n := 1; n <= 20; n++ {
 		child := strings.Repeat("y", n)
 		fmt.Fprintf(&sb, `    match (filesystem.make_directories("%[1]s/t%[2]d/%[3]s")) { Ok(_) => {}, Err(e) => { return 8; } }
-    match (remove_dir_all("%[1]s/t%[2]d")) { Ok(_) => {}, Err(e) => { return 9; } }
+    match (filesystem.remove_tree("%[1]s/t%[2]d")) { Ok(_) => {}, Err(e) => { return 9; } }
     match (filesystem.metadata("%[1]s/t%[2]d")) { Ok(_) => { eprint("left behind: t%[2]d/%[3]s\n"); bad = bad + 1; }, Err(e) => {} }
 `, work, n, child)
 	}
@@ -24,7 +24,7 @@ func rawOwnerProbeSrc(work string, groups int) string {
 	}
 	for n := 1; n <= 40; n++ {
 		p := work + "/" + strings.Repeat("m", n)
-		for _, call := range []string{"read_file", "open_reader", "remove_file"} {
+		for _, call := range []string{"read_file", "open_reader", "filesystem.remove"} {
 			fmt.Fprintf(&sb, `    match (%[3]s("%[1]s")) { Ok(_) => { return 11; }, Err(e) => { match (e) { NotFound(p) => { if (p != "%[1]s") { eprint("%[3]s %[2]d: " + p + "\n"); bad = bad + 1; } }, _ => { return 12; } } } }
 `, p, n, call)
 		}

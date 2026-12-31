@@ -12,6 +12,7 @@ func TestSelfHostTypedViewEscape(t *testing.T) {
 	dir := copySelfHostTree(t)
 	const driver = `import "./lexer";
 import "./parser";
+import "./ast";
 import "./astpasses";
 import "./checker";
 import "./semsource";
@@ -27,7 +28,7 @@ function main(): i32 {
   }
   let i: i32 = 0;
   for p in built.decls {
-    print(parser.decl_key(mod.funcs[i]) + ":" + util.i32_to_string(p.view_escape));
+    print(ast.decl_key(mod.funcs[i]) + ":" + util.i32_to_string(p.view_escape));
     i = i + 1;
   }
   for p in built.instances { print(p.key + ":" + util.i32_to_string(p.view_escape)); }

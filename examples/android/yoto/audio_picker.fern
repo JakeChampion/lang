@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/android";
 import "std/base64";
 import "std/jni";
@@ -204,7 +205,7 @@ function read_audio(e: jni.Env, resolver: usize, uri: usize, dir: string, buffer
   defer jni.call_void(e, mode.ref, "close", "()V", []);
   let path = dir + "/story-import-" + base64.encode_url(rand.bytes(12));
   if !copy_bytes(e, mode.ref, path, buffer) {
-    let removed = remove_file(path);
+    let removed = filesystem.remove(path);
     return None;
   }
   Some(api.LocalAudio { path: path, title: if title.len() > 0 { title } else { "Audio file" }, mime: audio_mime, temporary: true })
@@ -266,7 +267,7 @@ pub function handle_import_message(e: jni.Env, self: usize, message: usize): u8 
   let ref = jni.new_global_ref(e, jni.string_array(e, values).ref);
   if !healthy(e, ref.ref) || !android.tell(e, COPIED, ref.ref) {
     for audio in files {
-      let removed = remove_file(audio.path);
+      let removed = filesystem.remove(audio.path);
     }
     jni.delete_global_ref(e, ref);
   }

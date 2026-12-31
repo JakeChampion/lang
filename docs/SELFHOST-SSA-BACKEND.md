@@ -768,6 +768,13 @@ A value with no gap can take a register from the values that hold it
 of those values together. Each of them then looks for a gap in another
 register. A value with a gain below `TAKE_LEAST` takes no register.
 
+A phi and its operands in one slot can each have no gain, because a register
+for one of them adds a move. They then take one register together
+(`ssa.shared_web`), and their gain together must be larger than the weight of
+the values that hold it. No two of them can be live at one position. An
+operand can end at the instruction that makes the next value, as the sum does
+in `sum += x` (`ssa.can_share`).
+
 A value in a frame slot has one home for its whole interval. Two splits
 give it a register in a part of the function.
 

@@ -85,18 +85,22 @@ function tile_line(g: block.Block, v: i32): i32 {
   at
 }
 
+// The low bit of each of 8 bytes.
+const ONES: i64 = 0x0101010101010101i64;
+
+// The 8 bits of `bits`, each in its own byte. The highest bit goes first.
+function spread(bits: i32): i64 {
+  bits as i64 * -9205322385119247871i64 >> 7i64 & ONES
+}
+
 // Puts the next tile of the background in the slot `slot` of its row.
 function tile(g: block.Block, slot: i32): () {
   let v = get(g, state.V);
   let from = tile_line(g, v);
-  let low = block.byte(g, from);
-  let high = block.byte(g, from + 8);
+  let low = spread(block.byte(g, from));
+  let high = spread(block.byte(g, from + 8));
   let colors = tile_palette(g, v) << 2;
-  let at = state.BACK_ROW + slot * 8;
-  for k in 0..8 {
-    let bits = low >> 7 - k & 1 | (high >> 7 - k & 1) << 1;
-    block.set_byte(g, at + k, if bits == 0 { 0 } else { bits | colors });
-  }
+  block.set_long(g, state.BACK_ROW + slot * 8, low | high << 1i64 | (low | high) * (colors as i64));
   set(g, state.V, if (v & 31) == 31 { v & ~31 ^ 0x400 } else { v + 1 });
 }
 
@@ -199,11 +203,20 @@ function objects(g: block.Block, line: i32): () {
   }
 }
 
+// The offset in the block of the colours for the tint of the register `mask`.
+function colors_at(mask: i32): i32 {
+  state.COLORS + (mask & 0xE0) * 4
+}
+
+// The bits of a byte of a palette that show with the register `mask`.
+function kept(mask: i32): i32 {
+  if (mask & 1) != 0 { 0x30 } else { 0x3F }
+}
+
 // The colour on the screen of the byte `index` of a palette.
 function color(g: block.Block, index: i32): i32 {
   let mask = get(g, state.MASK);
-  let shown = if (mask & 1) != 0 { index & 0x30 } else { index & 0x3F };
-  block.half(g, state.COLORS + (shown | (mask & 0xE0) << 1) * 2)
+  block.half(g, colors_at(mask) + (index & kept(mask)) * 2)
 }
 
 // The first x from which a layer shows: `layer` is its bit of MASK, and
@@ -231,13 +244,17 @@ function pixels(g: block.Block, line: i32, from: i32, to: i32): () {
   let front_x = first_x(g, 16, 4);
   let row = state.BACK + line * state.LCD_W * 2;
   let scrolled = state.BACK_ROW + get(g, state.FINE);
+  let mask = get(g, state.MASK);
+  let colors = colors_at(mask);
+  let bits = kept(mask);
   for x in from..to {
     let back = if x >= back_x { block.byte(g, scrolled + x) } else { 0 };
     let front = if x >= front_x { block.byte(g, state.FRONT_ROW + x) } else { 0 };
     if (front & FIRST) != 0 && back != 0 && x != 255 {
       set(g, state.STATUS, get(g, state.STATUS) | HIT);
     }
-    block.set_half(g, row + x * 2, color(g, block.byte(g, state.PALETTE + mixed(back, front))));
+    let index = block.byte(g, state.PALETTE + mixed(back, front)) & bits;
+    block.set_half(g, row + x * 2, block.half(g, colors + index * 2));
   }
 }
 
@@ -493,8 +510,7 @@ function data(g: block.Block): i32 {
     cart.passed(g, v);
   }
   if v >= 0x3F00 {
-    let kept = if (get(g, state.MASK) & 1) != 0 { 0x30 } else { 0x3F };
-    out = block.byte(g, palette_at(v)) & kept | get(g, state.LATCH) & 0xC0;
+    out = block.byte(g, palette_at(v)) & kept(get(g, state.MASK)) | get(g, state.LATCH) & 0xC0;
   }
   moved(g);
   out

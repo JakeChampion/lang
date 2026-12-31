@@ -1,5 +1,4 @@
 import "./sourcepos";
-import "./parser";
 import "./ast";
 import "./returninfer";
 import "./aborts";
@@ -6919,7 +6918,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
 }
 
 pub function emit_function_via_ir_pre(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, fd: ast.FuncDecl, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
-  emit_function_via_ir_named(r, selected, pre, parser.decl_key(fd), false, s, vgate)
+  emit_function_via_ir_named(r, selected, pre, ast.decl_key(fd), false, s, vgate)
 }
 
 pub function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalbody.Selected, pre: asmcore.Prelift, label_name: string, weak: bool, s: asmcore.EmitState, vgate: irverifygate.Gate): asmcore.EmitState {
@@ -8270,7 +8269,7 @@ function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asm
       continue;
     }
     if work.globl_defs {
-      let label = "__fn_" + asmcore.sanitize_label(parser.decl_key(work.funcs[fi]));
+      let label = "__fn_" + asmcore.sanitize_label(ast.decl_key(work.funcs[fi]));
       s = s.write(".globl " + label + "\n.globl " + label + ".k\n");
     }
     s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, work.vgate);
@@ -16272,7 +16271,8 @@ pub function emit_module_or_error_sub(mod: ast.Module, darwin: bool, sub: ircore
       return "";
     }
   }
-  let tm = checker.ensure_annotated(mod);
+  // Only the entry check and the lift read the annotation.
+  let tm = if sub.checked && sub.has_lifted { mod } else { checker.ensure_annotated(mod) };
   if !sub.checked {
     let check_errs = asmcore.parsed_entry_errors(tm);
     if check_errs.len() > 0 {

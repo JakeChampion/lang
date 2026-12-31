@@ -226,7 +226,7 @@ function settled(root: string): bool {
     return false;
   }
   let to = home(root, m.name);
-  if filesystem.metadata(to).is_ok() && remove_dir_all(to).is_err() {
+  if filesystem.metadata(to).is_ok() && filesystem.remove_tree(to).is_err() {
     return false;
   }
   filesystem.replace(root, to).is_ok()
@@ -312,22 +312,22 @@ pub function copied(from: string, root: string): string {
     return told(e);
   }
   // An early build had weights of 16 bits in this file.
-  let _ = remove_file(root + "/" + WEIGHTS);
+  let _ = filesystem.remove(root + "/" + WEIGHTS);
   ""
 }
 
 // Deletes the files of the model `name`.
 pub function deleted(root: string, name: string): bool {
   let dir = home(root, name);
-  root != "" && known().any((m: Model): bool => m.name == name) && (remove_dir_all(dir).is_ok() || filesystem.metadata(dir).is_err())
+  root != "" && known().any((m: Model): bool => m.name == name) && (filesystem.remove_tree(dir).is_ok() || filesystem.metadata(dir).is_err())
 }
 
 // Deletes what the models read before the first question of a
 // conversation.
 pub function forget_starts(root: string): () {
-  let _ = remove_file(root + "/" + files.START);
+  let _ = filesystem.remove(root + "/" + files.START);
   for m in known() {
-    let _ = remove_file(home(root, m.name) + "/" + files.START);
+    let _ = filesystem.remove(home(root, m.name) + "/" + files.START);
   }
 }
 

@@ -28,8 +28,9 @@ func compileRunX86_64WithSetup(t *testing.T, src string, setup func(dir string))
 }
 
 func TestX86_64RemoveDirAllNestedTree(t *testing.T) {
-	src := `function main(): i32 {
-    match (remove_dir_all("tree")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("tree")) {
         Err(e) => { return 40; },
         Ok(_) => { return 0; }
     }
@@ -47,8 +48,9 @@ func TestX86_64RemoveDirAllNestedTree(t *testing.T) {
 }
 
 func TestX86_64RemoveDirAllMissing(t *testing.T) {
-	src := `function main(): i32 {
-    match (remove_dir_all("no_such_dir")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("no_such_dir")) {
         Err(e) => { return 1; },
         Ok(_) => { return 0; }
     }
@@ -61,8 +63,9 @@ func TestX86_64RemoveDirAllMissing(t *testing.T) {
 }
 
 func TestX86_64RemoveDirAllFile(t *testing.T) {
-	src := `function main(): i32 {
-    match (remove_dir_all("a_file.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.remove_tree("a_file.txt")) {
         Err(e) => { return 2; },
         Ok(_) => { return 0; }
     }

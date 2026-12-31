@@ -59,12 +59,17 @@ struct Lent { f: ssasem.Func, of: i32[], merged: i32 }
 // reads become one read of the array length, just after the lend.
 function lent_reads(f: ssasem.Func): Lent {
   let owner = util.minus_ones(f.values.len());
+  let lends = false;
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.kind_tag == ssa.ArrayLendSem && ins.result >= 0 && ins.result < owner.len() {
         owner = owner.with(ins.result, ins.args[0]);
+        lends = true;
       }
     }
+  }
+  if !lends {
+    return Lent { f: f, of: identity(f.values.len()), merged: 0 };
   }
   let lens: ssa.SInst[] = [];
   let len_of = util.minus_ones(f.values.len());

@@ -4083,7 +4083,11 @@ function same_known(a: Known, b: Known): bool {
 struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: util.Groups, same: i32[] }
 
 function twins(defs: ssa.SInst[]): i32[] {
-  let t = Twins { same: util.minus_ones(defs.len()), heads: util.minus_ones(util.bucket_count(defs.len())), next: util.minus_ones(defs.len()) };
+  let reads = 0;
+  for d in defs {
+    reads += if twin_arity(d.kind_tag) > 0 { 1 } else { 0 };
+  }
+  let t = Twins { same: util.minus_ones(defs.len()), heads: util.minus_ones(util.bucket_count(reads)), next: util.minus_ones(defs.len()) };
   for v in 0..defs.len() {
     t = twin_into(defs, t, v);
   }
@@ -5201,7 +5205,7 @@ pub function called_names(f: Func): string[] {
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.kind_tag == ssa.CallSem && ins.str != "" && !out.has(ins.str) {
-        out = out.added(ins.str);
+        out = util.grown(out, ins.str);
       }
     }
   }

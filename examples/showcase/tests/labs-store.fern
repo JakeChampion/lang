@@ -53,6 +53,6 @@ function main(): i32 {
   if store.save(directory, "other", "clean").is_err() {
     return 16;
   }
-  let cleanup = remove_dir_all(directory);
+  let cleanup = filesystem.remove_tree(directory);
   0
 }

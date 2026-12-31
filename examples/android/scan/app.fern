@@ -27,12 +27,12 @@ function app_main_entry(): usize;
 // Starts the back camera with the size that is nearest to `width` by
 // `height`.
 function opened(ctx: usize, width: i32, height: i32): Option[scanner.Opened] {
-  let (w, h) = rules.nearest_size(camera.sizes(camera.BACK), width, height);
-  let Some(cam) = camera.start(ctx, camera.BACK, w, h) else {
+  let (w, h) = rules.nearest_size(camera.sizes(camera.Back), width, height);
+  let Some(cam) = camera.start(ctx, camera.Back, w, h) else {
     log.warn("scan: no camera");
     return None;
   };
-  let turn = camera.orientation(camera.BACK);
+  let turn = camera.orientation(camera.Back);
   log.info("scan: camera " + w.to_string() + " by " + h.to_string() + ", turn " + turn.to_string());
   Some(scanner.Opened { cam: cam, turn: turn })
 }

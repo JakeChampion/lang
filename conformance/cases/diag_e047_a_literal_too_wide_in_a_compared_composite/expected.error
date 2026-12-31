@@ -1,0 +1,3 @@
+main.fern:16:25: error[E047]: literal 5000000005 does not fit in i32
+main.fern:17:24: error[E047]: literal 5000000005 does not fit in i32
+main.fern:18:20: error[E047]: literal 300 does not fit in u8
