@@ -121,7 +121,7 @@ pub const ID_ENTROPY: u32 = 4;
 
 `negotiate` runs the status handshake: reset, acknowledge, driver, the features the driver wants of the ones the device offers, and the features-ok check. It gives the features the device accepted, or `None` when the device refused them. After the queues exist, `ready` starts the device.
 
-`Device` is opaque, so only `probe` builds one. `id` reads the device id.
+`Device` is opaque, so only `probe` builds one. `id` reads the device id. `base` reads the address of the transport, which finds the interrupt line of the device in a device tree.
 
 ```fern
 <<pub struct Device>>=
@@ -130,6 +130,11 @@ pub opaque struct Device { base: usize, id: u32 }
 // The device id that `probe` read.
 pub function (d: Device) id(): u32 {
   d.id
+}
+
+// The address of the transport that `probe` read.
+pub function (d: Device) base(): usize {
+  d.base
 }
 
 pub function probe(base: usize): Option[Device] {

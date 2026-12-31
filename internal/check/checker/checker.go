@@ -20073,8 +20073,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 				c.promoteCallArgs(root)
 			}
 		case *ast.ArrayLit:
-			// A read of an array literal has the literals of its elements.
-			if ix, ok := x.(*ast.Index); ok && ix.Array == root {
+			// A read of an array literal has the literals of its elements. An
+			// integer local in the array keeps the elements integers.
+			if ix, ok := x.(*ast.Index); ok && ix.Array == root && !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
 				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
 			}
 		}

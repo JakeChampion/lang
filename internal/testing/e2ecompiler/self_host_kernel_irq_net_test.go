@@ -149,7 +149,7 @@ import "std/http";
 import "std/tcp";
 `
 
-var kernelIRQMainSrc = kernelNetMain(kernelIRQImports, kernelIRQServeSrc+kernelIRQLineArm64Src, `  let line = net_line(t, d.base);
+var kernelIRQMainSrc = kernelNetMain(kernelIRQImports, kernelIRQServeSrc+kernelIRQLineArm64Src, `  let line = net_line(t, d.base());
   if (line < 32) {
     print("no interrupt line for the device");
     return 1;
@@ -162,7 +162,7 @@ var kernelIRQMainSrc = kernelNetMain(kernelIRQImports, kernelIRQServeSrc+kernelI
   print("listening on tcp 80 with irq line " + line.to_string());
   print(serve(l, n, line));`)
 
-var kernelIRQX86MainSrc = kernelNetX86Main(kernelIRQImports, kernelIRQServeSrc+kernelIRQLineX86Src, `  let gsi = net_gsi(cmdline, d.base);
+var kernelIRQX86MainSrc = kernelNetX86Main(kernelIRQImports, kernelIRQServeSrc+kernelIRQLineX86Src, `  let gsi = net_gsi(cmdline, d.base());
   if (gsi < 0) {
     print("no interrupt line for the device");
     return 1;
