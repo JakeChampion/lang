@@ -45,7 +45,7 @@ func TestSelfHostFmtCommentBeforeClosingBrace(t *testing.T) {
 		"\n" +
 		"impl U for P {\n" +
 		"  function (self: Self) a(): i32 {\n" +
-		"    return self.y;\n" +
+		"    self.y\n" +
 		"  }\n" +
 		"  // after the last body\n" +
 		"}\n" +
@@ -65,11 +65,11 @@ func TestSelfHostFmtCommentBeforeClosingBrace(t *testing.T) {
 		"    _ => 6,\n" +
 		"    // after the last value\n" +
 		"  };\n" +
-		"  return r;\n" +
+		"  r\n" +
 		"}\n" +
 		"\n" +
 		"function main(): i32 {\n" +
-		"  return f(1);\n" +
+		"  f(1)\n" +
 		"}\n"
 	const source = head + "struct Q { a: i32,\n" + tail
 	const want = head + "struct Q {\n  a: i32,\n" + tail

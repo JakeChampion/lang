@@ -27,6 +27,8 @@ A block of samples and the position of its first sample.
 
 ```fern
 pub function sample(b: Block, at: u16): i16
+  requires at >= b.start, "at is before the block"
+  ensures result <= PEAK
 ```
 
 The sample at `at`, or 0 past the end.

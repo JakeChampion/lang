@@ -1,0 +1,128 @@
+// This module lowers the contracts of a function: the requires and ensures
+// clauses between its signature and its body.
+import "./ast";
+import "./astbuild";
+import "std/array";
+import "std/string";
+
+// The suffix of the function that holds the body of a function with an
+// ensures clause.
+const BODY_SUFFIX: string = "$body";
+
+// The name of the result in an ensures clause.
+const RESULT: string = "result";
+
+// is_clause is true when st is a contract clause.
+pub function is_clause(st: ast.Stmt): bool {
+  if let ast.StmtIf(f) = st {
+    return f.origin == ast.RequiresIf || f.origin == ast.EnsuresIf;
+  }
+  false
+}
+
+function is_requires(st: ast.Stmt): bool {
+  if let ast.StmtIf(f) = st {
+    return f.origin == ast.RequiresIf;
+  }
+  false
+}
+
+// lower_contracts makes a check of each clause. A function with an ensures
+// clause becomes two functions. The first one has the name, checks the
+// requires clauses, calls the second one, which has the body, and checks the
+// ensures clauses. So a clause reads each parameter as the caller gave it.
+pub function lower_contracts(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
+  let out: ast.FuncDecl[] = [];
+  for fd in funcs {
+    let first = clause_at(fd.body);
+    if first < 0 {
+      out = out.append(fd);
+      continue;
+    }
+    let before = fd.body.take(first);
+    let after = fd.body.drop(first);
+    let requires: ast.Stmt[] = [];
+    let ensures: ast.Stmt[] = [];
+    while after.len() > 0 && is_clause(after[0]) {
+      if is_requires(after[0]) {
+        requires = requires.append(as_check(after[0]));
+      } else {
+        ensures = ensures.append(as_check(after[0]));
+      }
+      after = after.drop(1);
+    }
+    if ensures.len() == 0 {
+      out = out.append(ast.FuncDecl { ...fd, body: before.concat(requires).concat(after) });
+      continue;
+    }
+    if refused_kind(fd).len() > 0 {
+      out = out.append(ast.FuncDecl { ...fd, body: [refused(fd)] });
+      continue;
+    }
+    let body = ast.FuncDecl { ...fd, name: body_name(fd), body: before.concat(after), is_pub: false, is_package: false, impl_trait: "" };
+    out = out.append(ast.FuncDecl { ...fd, fip: false, fbip: false, fip_allowance: 0, body: before.concat(requires).concat(call_and_check(fd, ensures)) });
+    out = out.append(body);
+  }
+  out
+}
+
+// The index of the first clause of a body, or -1. Only the destructures of
+// the parameters come before it.
+pub function clause_at(body: ast.Stmt[]): i32 {
+  for i in 0..body.len() {
+    if is_clause(body[i]) {
+      return i;
+    }
+    if let ast.StmtVar(_) = body[i] {
+      continue;
+    }
+    return -1;
+  }
+  -1
+}
+
+function refused_kind(fd: ast.FuncDecl): string {
+  if fd.async {
+    return "an async function";
+  }
+  if fd.is_unsafe {
+    return "an unsafe function";
+  }
+  if fd.receiver_type.len() > 0 && fd.receiver_name.len() == 0 { "an impl function with no receiver" } else { "" }
+}
+
+// Two traits can give one type a method of one name, so the name of the body
+// of an impl method has the trait.
+function body_name(fd: ast.FuncDecl): string {
+  let trait_at = fd.impl_trait.split(".");
+  fd.name + BODY_SUFFIX + trait_at[trait_at.len() - 1]
+}
+
+function refused(fd: ast.FuncDecl): ast.Stmt {
+  let fault = ast.Fault { mark: "", code: "P001", message: refused_kind(fd) + " cannot have an ensures clause: " + fd.name };
+  ast.StmtUnknown(ast.StmtUnknown { fault: fault, line: fd.line, col: fd.col })
+}
+
+function as_check(st: ast.Stmt): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, origin: ast.AssertIf });
+  }
+  st
+}
+
+function call_and_check(fd: ast.FuncDecl, ensures: ast.Stmt[]): ast.Stmt[] {
+  let args = fd.params.map((p: ast.ParamDecl): ast.Expr => astbuild.e_ident_at(p.name, fd.line, fd.col));
+  let name = body_name(fd);
+  let callee = astbuild.e_ident_at(name, fd.line, fd.col);
+  let type_args = fd.all_type_params;
+  if fd.receiver_name.len() > 0 {
+    callee = astbuild.e_field_access_at(astbuild.e_ident_at(fd.receiver_name, fd.line, fd.col), name, fd.line, fd.col);
+    type_args = [];
+  }
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: args, line: fd.line, col: fd.col, type_args: type_args, ty: "" });
+  if fd.ret_type.len() == 0 || fd.ret_type == "()" {
+    return [astbuild.s_expr(call)].concat(ensures);
+  }
+  let kept: ast.Stmt[] = [astbuild.s_var_at(RESULT, "", call, fd.line, fd.col)];
+  kept.concat(ensures).append(astbuild.s_return_at(astbuild.e_ident_at(RESULT, fd.line, fd.col), fd.line, fd.col))
+}

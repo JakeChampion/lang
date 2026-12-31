@@ -2,6 +2,7 @@ import "./ast";
 import "./lexer";
 import "./parser";
 import "./blockspans";
+import "./contracts";
 import "./typevars";
 import "./typeref";
 import "./astbuild";
@@ -2470,6 +2471,39 @@ function print_assert(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   (out + ");", g)
 }
 
+// print_clauses gives the text between a signature and its body, with each
+// contract clause on its own line, and the body after the clauses.
+function print_clauses(body: ast.Stmt[], depth: i32, f: Fmt): (string, ast.Stmt[], Fmt) {
+  let out = "";
+  while body.len() > 0 && contracts.is_clause(body[0]) {
+    let (clause, next) = print_clause(body[0], f);
+    out += "\n" + indent_str(depth + 1) + clause;
+    f = next;
+    body = body.drop(1);
+  }
+  (if out.len() > 0 { out + "\n" + indent_str(depth) } else { " " }, body, f)
+}
+
+// The contract clauses of a verbatim body, each on its own line after the
+// signature.
+pub function contract_text(body: ast.Stmt[]): string {
+  let at = contracts.clause_at(body);
+  if at < 0 {
+    return "";
+  }
+  let (text, _, _) = print_clauses(body.drop(at), 0, empty_fmt());
+  text.trim_end()
+}
+
+// A requires or ensures clause, which has the shape of an assert.
+function print_clause(st: ast.Stmt, f: Fmt): (string, Fmt) {
+  let ast.StmtIf(ifs) = st else {
+    return ("", f);
+  };
+  let (text, g) = print_assert(ifs, 0, f);
+  ((if ifs.origin == ast.RequiresIf { "requires" } else { "ensures" }) + " " + slice_unchecked(text, 7, text.len() - 2).to_owned(), g)
+}
+
 function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
   if body.len() > 0 {
     if let ast.StmtExpr(se) = body[0] {
@@ -3099,8 +3133,10 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
   if fd.import_iface.len() > 0 {
     return (out + ";\n", f);
   }
-  let (body_text, g) = print_body(drop_prelude(fd.body, dpre), gives_value(fd.ret_type), 0, anchored(f, fd.line));
-  (out + " " + body_text + "\n", g)
+  let (clauses, body, cf) = print_clauses(drop_prelude(fd.body, dpre), 0, f);
+  out += clauses;
+  let (body_text, g) = print_body(body, gives_value(fd.ret_type), 0, anchored(cf, fd.line));
+  (out + body_text + "\n", g)
 }
 
 function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
@@ -3430,8 +3466,9 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   if m.body.len() == 0 {
     return (out + ";\n", f);
   }
-  let (body, g) = print_body(m.body, gives_value(m.ret_type), 1, f);
-  (out + " " + body + "\n", g)
+  let (clauses, written, cf) = print_clauses(m.body, 1, f);
+  let (body, g) = print_body(written, gives_value(m.ret_type), 1, cf);
+  (out + clauses + body + "\n", g)
 }
 
 function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {

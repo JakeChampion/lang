@@ -1,0 +1,2 @@
+main.fern:2:3: error[E009]:
+operator "!" requires bool, got i32
