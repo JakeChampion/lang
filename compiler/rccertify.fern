@@ -517,7 +517,7 @@ struct Walk {
   edge_at: i32[],
   tables: i32[][],
   insts: ssa.SInst[],
-  firsts: i32[][],
+  firsts: util.Groups,
   carried: i32[][],
   children: bool[],
   takes: Takes,
@@ -1184,7 +1184,7 @@ function writes_slot(w: Walk, mb: i32, i: i32, r: i32, ld: ssa.SInst): bool {
   false
 }
 
-function shell_taken(w: Walk, sh: Shells, dom: ssadeps.Dom, bi: i32, pos: i32, ld: ssa.SInst): bool {
+function shell_taken(w: Walk, sh: Shells, bi: i32, pos: i32, ld: ssa.SInst): bool {
   if ld.args.len() == 0 {
     return false;
   }
@@ -1202,29 +1202,14 @@ function shell_taken(w: Walk, sh: Shells, dom: ssadeps.Dom, bi: i32, pos: i32, l
   if es.escapes {
     return false;
   }
-  let reach: bool[] = [];
   for k in 0..sh.base.len() {
     if sh.base[k] == base || sh.phi[k] >= 0 && sh.phi[k] < es.boxed.len() && es.boxed[sh.phi[k]] {
-      let after = before(dom, bi, pos, sh.block[k], sh.at[k]);
-      if !after {
-        if reach.len() == 0 {
-          reach = reached_in(w.f, w.at, bi, -1);
-        }
-        after = reach[sh.block[k]];
-      }
-      if after && !between(w, dom, ld, bi, pos, sh.block[k], sh.at[k]) {
+      if !between(w, ld, bi, pos, sh.block[k], sh.at[k]) {
         return true;
       }
     }
   }
   false
-}
-
-function before(dom: ssadeps.Dom, bi: i32, pos: i32, sb: i32, at: i32): bool {
-  if sb == bi {
-    return at > pos;
-  }
-  ssadeps.dom_holds(dom, sb, bi)
 }
 
 function children_phi(w: Walk, regions: i32[][], out: bool[], b: ssa.SBlock, ins: ssa.SInst): bool {
@@ -1328,12 +1313,10 @@ function scalar_phis(w: Walk, own out: Origin[], pair_tag: i32[], pair_mask: i32
   let changed = true;
   while changed {
     changed = false;
-    for b in f.blocks {
-      for ins in b.insts {
-        if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && !holds[ins.result] && phi_holds(w, out, holds, b, ins, pair_tag, pair_mask) {
-          holds = holds.with(ins.result, true);
-          changed = true;
-        }
+    for p in w.phis {
+      if !holds[p] && phi_holds(w, out, holds, f.blocks[w.defs.block[p]], w.insts[p], pair_tag, pair_mask) {
+        holds = holds.with(p, true);
+        changed = true;
       }
     }
   }
@@ -1393,7 +1376,7 @@ function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Fo
   if overwritten(w, c.stores, c.dom, bi, pos, ins) {
     return child(OverwrittenSlot);
   }
-  if shell_taken(w, c.shells, c.dom, bi, pos, ins) {
+  if shell_taken(w, c.shells, bi, pos, ins) {
     return child(EmptiedShell);
   }
   plain(Borrowed)
@@ -1562,9 +1545,8 @@ function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Foun
   plain(NoUnit)
 }
 
-function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], children_box: bool[], dom: ssadeps.Dom): Origins {
+function origins(w: Walk, c: Context): Origins {
   let f = w.f;
-  let c = Context { regions: regions, openers: openers, children_box: children_box, dom: dom, stores: stores, shells: shells_of(w) };
   let out = util.filled(f.nvals, NoUnit);
   let why = util.filled(f.nvals, NotTaken);
   let opened = util.minus_ones(f.nvals);
@@ -1601,14 +1583,12 @@ function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], ch
   Origins { origin: scalar_phis(tagged, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words }
 }
 
-struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: bool[], by_base: i32[][] }
+struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: bool[], by_base: util.Groups }
 
 function stores_of(w: Walk): Stores {
   let f = w.f;
-  let out = Stores { base: [], key: [], block: [], at: [], zero: [], by_base: [] };
-  while out.by_base.len() < f.nvals {
-    out = Stores { ...out, by_base: out.by_base.append([]) };
-  }
+  let out = Stores { base: [], key: [], block: [], at: [], zero: [], by_base: util.Groups { first: [], items: [] } };
+  let items: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for i in 0..insts.len() {
@@ -1619,16 +1599,16 @@ function stores_of(w: Walk): Stores {
         if st.kind_tag == ssa.ArrStIns {
           key = index_key(w, st.args[1]);
         }
-        let n = out.base.len();
+        items = items.append(items.len());
         out = Stores {
           base: out.base.append(base), key: out.key.append(key), block: out.block.append(bi), at: out.at.append(i),
           zero: out.zero.append(zero_at(w, st.args[st.args.len() - 1])),
-          by_base: out.by_base.with(base, out.by_base[base].append(n)),
+          by_base: out.by_base,
         };
       }
     }
   }
-  out
+  Stores { ...out, by_base: util.grouped(out.base, items, f.nvals) }
 }
 
 function load_key(w: Walk, ld: ssa.SInst): i32 {
@@ -1755,7 +1735,8 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
     return false;
   }
   let base = w.root[ld.args[0]];
-  for k in st.by_base[base] {
+  for i in st.by_base.first[base]..st.by_base.first[base + 1] {
+    let k = st.by_base.items[i];
     if !same_slot(w, st, k, ld) || stores_back(w, st, k, ld) {
       continue;
     }
@@ -1763,10 +1744,10 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
       continue;
     }
     if st.block[k] == bi {
-      if st.at[k] > pos && !between(w, dom, ld, bi, pos, st.block[k], st.at[k]) {
+      if st.at[k] > pos && !between(w, ld, bi, pos, st.block[k], st.at[k]) {
         return !escapes(w, ld, bi, pos, 1);
       }
-    } else if ssadeps.dom_holds(dom, st.block[k], bi) && !between(w, dom, ld, bi, pos, st.block[k], st.at[k]) {
+    } else if ssadeps.dom_holds(dom, st.block[k], bi) && !between(w, ld, bi, pos, st.block[k], st.at[k]) {
       return !escapes(w, ld, bi, pos, 1);
     }
   }
@@ -1829,33 +1810,31 @@ function assumed_boxed(w: Walk, cands: i32[]): bool[] {
   boxed
 }
 
-function firsts_of(f: ssa.SFunc, root: i32[]): i32[][] {
-  let out: i32[][] = [];
-  while out.len() < f.nvals {
-    out = out.append([]);
-  }
+// The blocks that have an instruction with a first operand of each root.
+function firsts_of(f: ssa.SFunc, root: i32[]): util.Groups {
+  let roots: i32[] = [];
+  let blocks: i32[] = [];
+  let last = util.minus_ones(f.nvals);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
       if ins.args.len() > 0 && ins.args[0] >= 0 && ins.args[0] < root.len() {
         let r = root[ins.args[0]];
-        let n = out[r].len();
-        if n == 0 || out[r][n - 1] != bi {
-          out = out.with(r, out[r].append(bi));
+        if last[r] != bi {
+          last = last.with(r, bi);
+          roots = roots.append(r);
+          blocks = blocks.append(bi);
         }
       }
     }
   }
-  out
+  util.grouped(roots, blocks, f.nvals)
 }
 
 function slot_blocks(w: Walk, base: i32, phis: i32[]): bool[] {
   let out = __alloc_bool(w.f.blocks.len());
-  for b in w.firsts[base] {
-    out = out.with(b, true);
-  }
-  for p in phis {
-    for b in w.firsts[p] {
-      out = out.with(b, true);
+  for r in [base].concat(phis) {
+    for i in w.firsts.first[r]..w.firsts.first[r + 1] {
+      out = out.with(w.firsts.items[i], true);
     }
   }
   if base < w.defs.block.len() && w.defs.block[base] >= 0 {
@@ -1874,27 +1853,30 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
   if w.splits.returns[lb] {
     return Paths { escapes: true, edge: edge };
   }
+  let splits = w.splits;
+  let edge_at = w.edge_at;
   let seen = __alloc_bool(w.f.blocks.len());
   let stack: i32[] = [lb];
   let top = 1;
   while top > 0 {
     top -= 1;
     let b = stack[top];
-    for e in 0..ssa.edge_count(w.f.blocks[b].term) {
-      let si = w.splits.to[w.edge_at[b] + e];
-      if si >= 0 && token_zero_edge(w, b, e, boxed) {
-        si = -1;
+    let zero = if boxed.len() > 0 { token_zero_edge(w, b, boxed) } else { -1 };
+    for i in edge_at[b]..edge_at[b + 1] {
+      let si = splits.to[i];
+      if si < 0 || i == zero {
+        continue;
       }
-      if si >= 0 {
-        edge = took_edge(edge, w.edge_at[b] + e);
+      if edges {
+        edge = edge.with(i, true);
       }
       if si == lb {
         return Paths { escapes: true, edge: edge };
       }
-      if si >= 0 && !seen[si] {
+      if !seen[si] {
         seen = seen.with(si, true);
         if !(marks[si] && settles_in(w, ld, si, 0, w.f.blocks[si].insts.len(), mode, boxed)) {
-          if w.splits.returns[si] {
+          if splits.returns[si] {
             return Paths { escapes: true, edge: edge };
           }
           stack = util.pushed(stack, top, si);
@@ -1906,12 +1888,15 @@ function escape_paths(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, mode: i32, boxed
   Paths { escapes: false, edge: edge }
 }
 
-// The edge a test of a boxed token takes when the token is zero. A token stays
-// boxed only while every walked edge into it carries the shell, so no walked
-// path takes this edge.
-function token_zero_edge(w: Walk, b: i32, e: i32, boxed: bool[]): bool {
+// The edge out of block `b` that a boxed token takes when it is zero, or -1.
+// A token stays boxed only while every walked edge into it carries the shell,
+// so no walked path takes this edge.
+function token_zero_edge(w: Walk, b: i32, boxed: bool[]): i32 {
   let word = w.splits.word[b];
-  word >= 0 && boxed_token(w, boxed, word) && e == 1 == w.splits.on_true[b]
+  if word < 0 || !boxed_token(w, boxed, word) {
+    return -1;
+  }
+  w.edge_at[b] + (if w.splits.on_true[b] { 1 } else { 0 })
 }
 
 // The ends of the blocks, for the walks that follow the edges. For each
@@ -1972,13 +1957,6 @@ function edge_flags(w: Walk, edges: bool): bool[] {
     return [];
   }
   __alloc_bool(w.edge_at[w.f.blocks.len()])
-}
-
-function took_edge(own edge: bool[], i: i32): bool[] {
-  if edge.len() == 0 {
-    return edge;
-  }
-  edge.with(i, true)
 }
 
 function carried_of(w: Walk): i32[][] {
@@ -2114,7 +2092,7 @@ function store_key(w: Walk, st: ssa.SInst): i32 {
   index_key(w, st.args[1])
 }
 
-function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb: i32, sp: i32): bool {
+function between(w: Walk, ld: ssa.SInst, lb: i32, lp: i32, sb: i32, sp: i32): bool {
   let base = w.root[ld.args[0]];
   let marks = slot_blocks(w, base, w.carried[base]);
   if lb == sb && sp > lp && !(marks[lb] && event_in(w, ld, lb, lp + 1, sp)) {
@@ -2130,12 +2108,8 @@ function between(w: Walk, dom: ssadeps.Dom, ld: ssa.SInst, lb: i32, lp: i32, sb:
   while top > 0 {
     top -= 1;
     let b = stack[top];
-    for e in 0..ssa.edge_count(w.f.blocks[b].term) {
-      let sid = ssa.successor_id(w.f.blocks[b].term, e);
-      let si = -1;
-      if sid >= 0 {
-        si = w.at[sid];
-      }
+    for at in w.edge_at[b]..w.edge_at[b + 1] {
+      let si = w.splits.to[at];
       if si == sb {
         if !(marks[sb] && event_in(w, ld, sb, 0, sp)) {
           return false;
@@ -2562,14 +2536,27 @@ function reads_root(w: Walk, bi: i32, from: i32, root: i32): bool {
 }
 
 function reached_from(w: Walk, sb: i32): bool[] {
-  reached_in(w.f, w.at, sb, -1)
+  reached_avoiding(w, sb, -1)
 }
 
 function reached_avoiding(w: Walk, sb: i32, avoid: i32): bool[] {
-  reached_in(w.f, w.at, sb, avoid)
+  let seen = __alloc_bool(w.f.blocks.len());
+  let work: i32[] = [sb];
+  let i = 0;
+  while i < work.len() {
+    for at in w.edge_at[work[i]]..w.edge_at[work[i] + 1] {
+      let si = w.splits.to[at];
+      if si >= 0 && si != avoid && !seen[si] {
+        seen = seen.with(si, true);
+        work = work.append(si);
+      }
+    }
+    i += 1;
+  }
+  seen
 }
 
-function reached_in(f: ssa.SFunc, at: i32[], sb: i32, avoid: i32): bool[] {
+function reached_in(f: ssa.SFunc, at: i32[], sb: i32): bool[] {
   let n = f.blocks.len();
   let seen = __alloc_bool(n);
   let work: i32[] = [sb];
@@ -2578,7 +2565,7 @@ function reached_in(f: ssa.SFunc, at: i32[], sb: i32, avoid: i32): bool[] {
     let t = f.blocks[work[i]].term;
     for e in 0..ssa.edge_count(t) {
       let sid = ssa.successor_id(t, e);
-      if sid >= 0 && at[sid] >= 0 && at[sid] != avoid && !seen[at[sid]] {
+      if sid >= 0 && at[sid] >= 0 && !seen[at[sid]] {
         seen = seen.with(at[sid], true);
         work = work.append(at[sid]);
       }
@@ -2919,9 +2906,12 @@ function counted_doomed(w: Walk, doomed: bool[], hi: i32): bool {
   if t.kind_tag != ssa.BrIfTerm || t.t == t.f || w.at[t.t] < 0 || w.at[t.f] < 0 {
     return false;
   }
-  let body = loop_blocks(w, hi);
   let ti = w.at[t.t];
   let fi = w.at[t.f];
+  if !doomed[ti] && !doomed[fi] {
+    return false;
+  }
+  let body = loop_blocks(w, hi);
   if !body[hi] || body[ti] == body[fi] {
     return false;
   }
@@ -2946,24 +2936,27 @@ function counted_doomed(w: Walk, doomed: bool[], hi: i32): bool {
 function loop_blocks(w: Walk, hi: i32): bool[] {
   let body = __alloc_bool(w.f.blocks.len());
   let work: i32[] = [];
+  let top = 0;
   for p in w.f.blocks[hi].preds {
     let pi = w.at[p];
     if pi >= 0 && ssadeps.dom_holds(w.dom, pi, hi) {
       work = work.append(pi);
+      top += 1;
     }
   }
-  if work.len() == 0 {
+  if top == 0 {
     return body;
   }
   body = body.with(hi, true);
-  while work.len() > 0 {
-    let bi = work[work.len() - 1];
-    work = work.slice(0, work.len() - 1);
+  while top > 0 {
+    top -= 1;
+    let bi = work[top];
     if !body[bi] {
       body = body.with(bi, true);
       for p in w.f.blocks[bi].preds {
         if w.at[p] >= 0 {
-          work = work.append(w.at[p]);
+          work = util.pushed(work, top, w.at[p]);
+          top += 1;
         }
       }
     }
@@ -3689,7 +3682,7 @@ function put_backs(w: Walk, st: Stores, dom: ssadeps.Dom): bool[] {
       let lb = w.defs.block[val];
       if ld.kind_tag == ssa.LdAtIns && ld.args.len() > 0 && ld.imm == ins.imm && w.root[ld.args[0]] == w.held && lb >= 0 && w.origin[val] == Borrowed {
         if (lb == st.block[k] && w.defs.at[val] < st.at[k] || ssadeps.dom_holds(dom, st.block[k], lb))
-          && !between(w, dom, ld, lb, w.defs.at[val], st.block[k], st.at[k]) {
+          && !between(w, ld, lb, w.defs.at[val], st.block[k], st.at[k]) {
           out = out.with(val, true);
         } else {
           refused = refused.with(val, true);
@@ -4725,18 +4718,23 @@ function token_box(w: Walk, ins: ssa.SInst): i32 {
 // The box of each phi that is a token, by value, or -1. A token inside a
 // token counts to a depth of 8. The pass for depth d reads the table of
 // depth d + 1, so each phi is read one time for each depth, not one time for
-// each path through the phis that feed it.
+// each path through the phis that feed it. A pass that changes nothing gives
+// the table of each lower depth.
 function token_boxes(w: Walk): i32[] {
   let deeper: i32[] = [];
   for step in 0..9 {
     let depth = 8 - step;
     let at = util.minus_ones(w.insts.len());
-    for b in w.f.blocks {
-      for ins in b.insts {
-        if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && ins.result < at.len() {
-          at = at.with(ins.result, token_box_at(w, ins, depth, deeper));
-        }
+    let same = step > 0;
+    for p in w.phis {
+      if p < at.len() {
+        let box = token_box_at(w, w.insts[p], depth, deeper);
+        same = same && box == deeper[p];
+        at = at.with(p, box);
       }
+    }
+    if same {
+      break;
     }
     deeper = at;
   }
@@ -5289,15 +5287,15 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   p = feed(p, w, bi, sid);
   p = retire(p, w, lv, lv.die_at[w.edge_at[bi] + e], lv.die_n[w.edge_at[bi] + e], w.f.blocks[bi].id, "leaked where it dies");
   let base = lv.out_at[w.edge_at[bi] + e];
+  let from = lv.in_at[si];
+  let slots = lv.slots;
   let changed = false;
-  let j = 0;
-  while j < lv.in_n[si] {
-    let v = p.state[lv.slots[lv.in_at[si] + j]];
+  for j in 0..lv.in_n[si] {
+    let v = p.state[slots[from + j]];
     if p.out[base + j] != v {
       changed = true;
       p = Progress { ...p, out: p.out.with(base + j, v) };
     }
-    j += 1;
   }
   if changed {
     p = Progress { ...p, dirty: p.dirty.with(si, true) };
@@ -5307,10 +5305,9 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
 
 function row_values(p: Progress, lv: Live, bi: i32): i32[] {
   let out: i32[] = [];
-  let j = 0;
-  while j < lv.row_n[bi] {
-    out = out.append(p.state[lv.slots[lv.row_at[bi] + j]]);
-    j += 1;
+  let slots = lv.slots;
+  for j in lv.row_at[bi]..lv.row_at[bi] + lv.row_n[bi] {
+    out = out.append(p.state[slots[j]]);
   }
   out
 }
@@ -5328,13 +5325,12 @@ function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress
 }
 
 function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
-  let j = 0;
-  while j < lv.row_n[bi] {
-    let k = lv.slots[lv.row_at[bi] + j];
+  let slots = lv.slots;
+  for j in lv.row_at[bi]..lv.row_at[bi] + lv.row_n[bi] {
+    let k = slots[j];
     if p.state[k] != absent() {
       p = Progress { ...p, state: p.state.with(k, absent()) };
     }
-    j += 1;
   }
   p
 }
@@ -5645,8 +5641,8 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   walk_finished(walk_started(f, irops, self_abi, abis, sigs, ops, at, dom, reach, hold, base))
 }
 
-// A walk with its roots and origins, and the parts that walk_finished needs.
-struct Started { w: Walk, st: Stores, hold: Hold, base: Base }
+// A walk with its roots, and the parts that walk_finished needs.
+struct Started { w: Walk, c: Context, local: i32[], hold: Hold, base: Base }
 
 function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: bool[], hold: Hold, base: Base): Started {
   let defs = ssa.def_sites_of(f);
@@ -5666,21 +5662,20 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
-  let own_children = children_boxes(w, rg.roots);
-  let children = inherited_children(own_children, local, base);
-  let st = stores_of(w);
-  let o = inherited_origins(origins(w, st, rg.roots, rg.openers, children, dom), f, defs, base, local);
-  w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: rg.roots, openers: rg.openers, children: children };
-  w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
-  Started { w: w, st: st, hold: hold, base: base }
+  let c = Context { regions: rg.roots, openers: rg.openers, children_box: inherited_children(children_boxes(w, rg.roots), local, base), dom: dom, stores: stores_of(w), shells: shells_of(w) };
+  Started { w: w, c: c, local: local, hold: hold, base: base }
 }
 
-// The walk with its takes, debts and tracked roots.
+// The walk with its origins, takes, debts and tracked roots.
 function walk_finished(s: Started): Walk {
   let w = s.w;
+  let c = s.c;
+  let o = inherited_origins(origins(w, c), w.f, w.defs, s.base, s.local);
+  w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: c.regions, openers: c.openers, children: c.children_box };
+  w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
   let takes = inherited_takes(takes_of(w, w.dom), w, s.base);
   let taken = null_takes(w, takes);
-  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, less_paid_phis(w, touches(w, taken), taken)) };
+  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, c.stores, w.dom), idx: indexes(w, less_paid_phis(w, touches(w, taken), taken)) };
   w = Walk { ...w, tokens: token_boxes(w), below: below_params(w), read_phis: phis_read(w) };
   w = Walk { ...w, lent: phi_feeds(w) };
   let tracked = 0;
@@ -6366,9 +6361,8 @@ function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bo
 struct Assumed { ok: bool, w: Walk, p: Progress, rounds: i32 }
 
 // The token's region under one value of the token. `on` is false where
-// that value cannot reach the token's block. `w` has the roots and origins
-// of the region. Where `rest` has a value, `w` has no takes, debts or
-// tracked roots yet, and walk_finished gives them.
+// that value cannot reach the token's block. Where `rest` has a value, `w`
+// has only the roots of the region, and walk_finished gives the other parts.
 struct TokenRegion { on: bool, w: Walk, at: i32[], reach: bool[], rest: Option[Started] }
 
 function pruned_walk(w: Walk, tok: i32, hold: bool): TokenRegion {
@@ -6491,11 +6485,23 @@ function count_under(pr: TokenRegion, v: i32): i32 {
   if b < 0 || b >= pr.reach.len() || !pr.reach[b] {
     return no_side();
   }
-  let c = initial_count(pr.w.origin[v]);
+  let c = initial_count(load_origin_under(pr, b, v));
   if c < 0 || c > 1 {
     return -1;
   }
   c
+}
+
+// The origin of the load `v` in block `b` of the region. A walk that is not
+// finished finds only this one.
+function load_origin_under(pr: TokenRegion, b: i32, v: i32): Origin {
+  let Some(s) = pr.rest else {
+    return pr.w.origin[v];
+  };
+  if s.w.root[v] != v {
+    return NoUnit;
+  }
+  origin_of(s.w, s.c, b, s.w.defs.at[v], def_in(s.w, v)).origin
 }
 
 function any_token_load(loads: i32[]): bool {
@@ -6508,7 +6514,7 @@ function any_token_load(loads: i32[]): bool {
 }
 
 function extracted(f: ssa.SFunc, at: i32[], from: i32): ssa.SFunc {
-  let region = reached_in(f, at, from, -1).with(from, true);
+  let region = reached_in(f, at, from).with(from, true);
   let blocks: ssa.SBlock[] = [];
   let stubbed = __alloc_bool(f.blocks.len());
   let bi = 0;

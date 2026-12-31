@@ -2683,9 +2683,10 @@ function pie_refused(pie: bool, target: platforms.Target, shared: bool): bool {
   true
 }
 
-// The count of processes that emit code, or -1 for a value that -jobs does not
-// take. With no value it is the count of the processors, and not more than 4,
-// because each process adds to the memory of the compile.
+// The count of processes that check the program and emit code, or -1 for a
+// value that -jobs does not take. With no value it is the count of the
+// processors, and not more than 4, because each process adds to the memory of
+// the compile.
 function job_count(text: string): i32 {
   if text.len() == 0 {
     return system.cpus().max(1).min(4);
@@ -3093,7 +3094,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
-      cli_flag("-jobs", "N", "the largest number of processes that emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
+      cli_flag("-jobs", "N", "the largest number of processes that check the program and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
       sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
       sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
@@ -4745,7 +4746,7 @@ function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, 
   if ld.refused.len() > 0 {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
-  check_bundle(ld.b, entry_path, target, target_given)
+  check_bundle(ld.b, entry_path, target, target_given, 1)
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -4771,13 +4772,13 @@ function executable_entry_diags(mod: ast.Module, target: platforms.Target, share
   [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }]
 }
 
-function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool): Checked {
+function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if entry_diags.len() > 0 {
     return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false };
   }
-  let mt = checker.check_module_with_file(merged, util.path_base(entry_display(entry_path)));
+  let mt = checker.check_module_gated(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: [], jobs: jobs });
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(if mt.all_well_typed { typed_capability_diags(merged, built_for(mt.typed, target), target) } else { capability_diags(merged, target) });
@@ -6852,11 +6853,11 @@ function abs_dir(p: string): string {
 }
 
 pub function run_runtime(av: string[]): i32 {
-  run_with_gate(av, "", no_fetcher(), checker.build_runtime_gate_reached)
+  run_with_gate(av, "", no_fetcher(), true)
 }
 
 pub function run_with(av: string[], embedded_root: string, fetcher: Fetcher): i32 {
-  run_with_gate(av, embedded_root, fetcher, checker.build_gate_reached)
+  run_with_gate(av, embedded_root, fetcher, false)
 }
 
 function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
@@ -7110,7 +7111,7 @@ function apk_abis(): (string, string)[] {
   [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")]
 }
 
-function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
+function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
   let dex_path = dir + "/classes.dex";
@@ -7124,7 +7125,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
       }
     }
     if status == 0 {
-      status = run_with_gate(util.append_all(util.append_all([fern, "-target", abi.1, "-shared", "-export", "ANativeActivity_onCreate", "-o", so], flags), rest), embedded_root, fetcher, gate);
+      status = run_with_gate(util.append_all(util.append_all([fern, "-target", abi.1, "-shared", "-export", "ANativeActivity_onCreate", "-o", so], flags), rest), embedded_root, fetcher, raw_floor);
     }
     flags = [];
     match filesystem.read_bytes(so) {
@@ -7191,7 +7192,7 @@ function apk_program_names(programs: ApkProgram[]): string[] {
 // The executable of each program for each ABI. `rest` has the arguments of
 // the build of the app, and each build has the file of its program in the
 // position of `entry_path`.
-function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): (apk.Lib[], i32) {
+function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): (apk.Lib[], i32) {
   let libs: apk.Lib[] = [];
   if programs.len() == 0 {
     return (libs, 0);
@@ -7211,7 +7212,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
       for a in rest {
         args = args.append(if a == entry_path { p.path } else { a });
       }
-      status = run_with_gate(args, embedded_root, fetcher, gate);
+      status = run_with_gate(args, embedded_root, fetcher, raw_floor);
       if status == 0 {
         match filesystem.read_bytes(exe) {
           Ok(image) => {
@@ -8040,7 +8041,7 @@ function toml_path(dir: string, path: string): string {
 
 // fern -apk: builds the library of the app for each Android ABI, then
 // writes the signed APK.
-function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
+function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
   let (rest, bad) = mode_build_args(av, "-apk", "fern: -apk builds the library for both Android ABIs itself, so it takes no ");
   if bad.len() > 0 {
     eprint(bad);
@@ -8120,11 +8121,11 @@ function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root
     }
     abis = [device];
   }
-  let (app_libs, classes, status) = apk_libs(av[0], rest, o.out + ".lib", lib, abis, embedded_root, fetcher, gate);
+  let (app_libs, classes, status) = apk_libs(av[0], rest, o.out + ".lib", lib, abis, embedded_root, fetcher, raw_floor);
   if status != 0 {
     return status;
   }
-  let (program_libs, program_status) = apk_program_libs(av[0], rest, entry_path, o.out + ".program", programs, abis, embedded_root, fetcher, gate);
+  let (program_libs, program_status) = apk_program_libs(av[0], rest, entry_path, o.out + ".program", programs, abis, embedded_root, fetcher, raw_floor);
   if program_status != 0 {
     return program_status;
   }
@@ -8259,7 +8260,7 @@ function list_names(list: string): string[] {
 
 // fern -app: builds the executable for arm64-darwin into a new bundle, writes
 // the files beside it, and signs it with a seal of those files.
-function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
+function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
   let (rest, bad) = mode_build_args(av, "-app", "fern: -app builds the executable for arm64-darwin itself, so it takes no ");
   if bad.len() > 0 {
     eprint(bad);
@@ -8300,7 +8301,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
     }
   }
   let exe = contents + "MacOS/" + lib;
-  let status = run_with_gate(util.append_all([av[0], "-target", "arm64-darwin", "-o", exe], rest), embedded_root, fetcher, gate);
+  let status = run_with_gate(util.append_all([av[0], "-target", "arm64-darwin", "-o", exe], rest), embedded_root, fetcher, raw_floor);
   if status != 0 {
     return status;
   }
@@ -8786,14 +8787,14 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
   o
 }
 
-function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
-  run_gated(av, embedded_root, fetcher, gate, true, phasereport.off())
+function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
+  run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.off())
 }
 
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
-function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult, lean: bool, clock: phasereport.Clock): i32 {
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool, lean: bool, clock: phasereport.Clock): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if o.status >= 0 {
     return o.status;
@@ -8957,10 +8958,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
   if apk_opts.out.len() > 0 {
-    return run_apk(av, apk_opts, entry_path, embedded_root, fetcher, gate);
+    return run_apk(av, apk_opts, entry_path, embedded_root, fetcher, raw_floor);
   }
   if app_opts.out.len() > 0 {
-    return run_app(av, app_opts, entry_path, embedded_root, fetcher, gate);
+    return run_app(av, app_opts, entry_path, embedded_root, fetcher, raw_floor);
   }
 
   if command == CheckCommand && util.is_dir(entry_path) {
@@ -9082,7 +9083,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
 
   if command == EffectsCommand {
-    let c = check_bundle(b, entry_path, target, target_given);
+    let c = check_bundle(b, entry_path, target, target_given, jobs);
     if !c.ok {
       return report_checked(st, c);
     }
@@ -9091,7 +9092,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
 
   if command == CheckCommand {
-    let checked = check_bundle(b, entry_path, target, target_given);
+    let checked = check_bundle(b, entry_path, target, target_given, jobs);
     phasereport.finish(pc, "check");
     return report_checked(st, checked);
   }
@@ -9118,7 +9119,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     merged = treeshake.without_bodies(merged, unread);
   }
   let unread_at = treeshake.source_keys(merged, unread);
-  let gate_result = gate(merged, util.path_base(entry_display(entry_path)), unread);
+  let gate_result = checker.build_gate(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs });
   pc = phasereport.mark(pc, "check");
   if eprint_findings(st, errors_of(gate_result.diags), entry_path, b.files, b.maps) {
     return 1;
@@ -9161,7 +9162,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
 
   merged = treeshake.treeshake(merged);
   if treeshake.first_at(merged, unread_at).len() > 0 {
-    return run_gated(av, embedded_root, fetcher, gate, false, phasereport.mark(pc, "prepare"));
+    return run_gated(av, embedded_root, fetcher, raw_floor, false, phasereport.mark(pc, "prepare"));
   }
   let reached_bad = reached_native_refusal(merged, target, shared);
   if reached_bad.len() > 0 {

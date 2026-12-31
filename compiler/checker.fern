@@ -39,6 +39,8 @@ import "./consteval";
 import "./sysreg";
 import "core/cmp";
 import "std/array";
+import "std/i32";
+import "std/worker";
 import "std/option";
 import "std/string";
 
@@ -28260,18 +28262,18 @@ function build_gate_diags_with_file(mod: ast.Module, entry_file: string): util.D
 // The build gate's diagnostics, and the module the build lowers when there are none.
 pub struct GateResult { diags: util.Diag[], typed: ast.Module }
 
+// What the build gate reads apart from the module. `raw_floor` admits the raw
+// builtins. `unread` marks the functions whose body the caller removed: the
+// gate does not check the body of such a function. `jobs` is the largest
+// number of processes that check the module.
+pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32 }
+
+function one_process(entry_file: string, raw_floor: bool): GateInput {
+  GateInput { entry_file: entry_file, raw_floor: raw_floor, unread: [], jobs: 1 }
+}
+
 pub function build_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
-  gated(mod, entry_file, false, [])
-}
-
-// The gate for a module in which each function of `unread` has no body. The
-// gate does not check the body of such a function.
-pub function build_gate_reached(mod: ast.Module, entry_file: string, unread: bool[]): GateResult {
-  gated(mod, entry_file, false, unread)
-}
-
-pub function build_runtime_gate_reached(mod: ast.Module, entry_file: string, unread: bool[]): GateResult {
-  gated(mod, entry_file, true, unread)
+  build_gate(mod, one_process(entry_file, false))
 }
 
 pub function build_runtime_gate_diags(mod: ast.Module): util.Diag[] {
@@ -28283,15 +28285,15 @@ function build_runtime_gate_diags_with_file(mod: ast.Module, entry_file: string)
 }
 
 function build_runtime_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
-  gated(mod, entry_file, true, [])
+  build_gate(mod, one_process(entry_file, true))
 }
 
-function gated(mod: ast.Module, entry_file: string, raw_floor: bool, unread: bool[]): GateResult {
+pub function build_gate(mod: ast.Module, input: GateInput): GateResult {
   let cgd = const_init_diags(mod);
   if cgd.len() > 0 {
     return GateResult { diags: cgd, typed: mod };
   }
-  let mt = check_module_raw_floor(mod, entry_file, raw_floor, unread);
+  let mt = check_module_gated(mod, input);
   GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed }
 }
 
@@ -46013,7 +46015,17 @@ function own_bodies(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): ast
 
 // The facts of a module that the ownership pass reads in each function.
 // bodies holds the body of each function, as own_bodies gives it.
-struct OwnSetup { factories: OclFactoryState, bodies: ast.Stmt[][], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
+struct OwnFacts { mod: ast.Module, bodies: ast.Stmt[][], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders }
+
+// The facts of a module and the answers that the pass keeps. The answers are
+// in cells, so each worker starts with none.
+struct OwnSetup { facts: OwnFacts, factories: OclFactoryState, proofs: Cell[OwnDataProofs] }
+
+function own_setup_of(facts: OwnFacts, env: ModuleEnv, kinds: Cell[OwnKindProofs], proofs: Cell[OwnDataProofs]): OwnSetup {
+  let empty_names: string[] = [];
+  let factories = OclFactoryState { mod: facts.result_mod, env: env, kinds: kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: facts.decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
+  OwnSetup { facts: facts, factories: factories, proofs: proofs }
+}
 
 function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
@@ -46030,20 +46042,19 @@ function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnS
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  let empty_names: string[] = [];
-  let factories = OclFactoryState { mod: result_mod, env: env, kinds: kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
-  OwnSetup { factories: factories, bodies: bodies, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs }
+  let facts = OwnFacts { mod: mod, bodies: bodies, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods } };
+  own_setup_of(facts, env, kinds, proofs)
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
 // annotated.
 pub function interp_last_uses(mod: ast.Module): InterpLastUses {
   let s = own_setup(mod, module_env(mod), mod.funcs);
-  let methods = s.ofuncs.methods;
+  let methods = s.facts.ofuncs.methods;
   for name in ["append", "with", "truncate", "swap"] {
     methods = util.grown(methods, name);
   }
-  InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs }
+  InterpLastUses { setup: OwnSetup { ...s, facts: OwnFacts { ...s.facts, ofuncs: OwnFuncs { ...s.facts.ofuncs, methods: methods } } }, funcs: mod.funcs }
 }
 
 // The facts that keys_of reads.
@@ -46055,10 +46066,10 @@ pub struct InterpLastUses { setup: OwnSetup, funcs: ast.FuncDecl[] }
 // ("^") moves too. A key whose call reads the name again keeps its "~": the
 // interpreter orders the reads of an array update itself.
 pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
-  let s = lu.setup;
+  let s = lu.setup.facts;
   let fn = lu.funcs[i];
   let keys: string[] = [];
-  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true, false, s.proofs) {
+  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true, false, lu.setup.proofs) {
     if key.ends_with("^") {
       keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
     } else if key.ends_with("^~") {
@@ -46070,15 +46081,17 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
   util.name_index(keys)
 }
 
-// The ownership diagnostics of the functions from..to of mod. s is the setup
-// of mod.
-function own_diags(s: OwnSetup, mod: ast.Module, env: ModuleEnv, from: i32, to: i32): util.Diag[] {
-  let out: util.Diag[] = ow_value_diags(s.decls, s.proofs);
+// The ownership diagnostics of the functions from..to of the module of s.
+function own_diags(s: OwnSetup, from: i32, to: i32): util.Diag[] {
+  let facts = s.facts;
+  let mod = facts.mod;
+  let env = s.factories.env;
   let factories = s.factories;
+  let out: util.Diag[] = [];
   for i in from..to {
     let fn = mod.funcs[i];
     fn = ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) };
-    let lu_fn = ast.FuncDecl { ...fn, body: s.bodies[i] };
+    let lu_fn = ast.FuncDecl { ...fn, body: facts.bodies[i] };
     let resolved = lexical.resolve_func(fn);
     fn = resolved.func;
     let owned: string[] = [];
@@ -46095,7 +46108,7 @@ function own_diags(s: OwnSetup, mod: ast.Module, env: ModuleEnv, from: i32, to: 
         borrowed = borrowed.append(param.name);
       }
     }
-    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_layers(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: cell_new(OwnReplaced { known: false, body: fn.body, reads: [] }), sends: send_params(fn), lends: ow_fresh_lends() };
+    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: facts.ofuncs, structs: mod.structs, enums: mod.enums, snames: facts.snames, decls: facts.decls, admit: "", admit_fields: [], fresh: facts.fresh, fresh_methods: facts.fresh_methods, fresh_scrut: facts.fresh_scrut, bound: util.name_layers(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, facts.ofuncs, facts.handle_borrows, facts.lenders, facts.builtins, facts.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: facts.noret, loops: [], jumps: ow_fresh_jumps(), replaced: cell_new(OwnReplaced { known: false, body: fn.body, reads: [] }), sends: send_params(fn), lends: ow_fresh_lends() };
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
@@ -50199,8 +50212,12 @@ function generic_funcs(mod: ast.Module, s: Scope): Templates {
   Templates { funcs: gens, index: util.name_index(names), methods: util.name_index(methods) }
 }
 
+function no_clones(): Clones {
+  Clones { funcs: [], written: [], refused: [], keys: util.name_index([]) }
+}
+
 function instantiated_clones(mod: ast.Module, source: ast.Module, env: ModuleEnv): Clones {
-  let made = Clones { funcs: [], written: [], refused: [], keys: util.name_index([]) };
+  let made = no_clones();
   let msc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
   let gens = generic_funcs(mod, msc);
   if gens.funcs.len() == 0 {
@@ -50300,19 +50317,19 @@ pub function check_module(raw_mod: ast.Module): ModuleTypes {
 }
 
 pub function check_module_with_file(raw_mod: ast.Module, entry_file: string): ModuleTypes {
-  check_module_raw_floor(raw_mod, entry_file, false, [])
+  check_module_gated(raw_mod, one_process(entry_file, false))
 }
 
-function admission_env(mod: ast.Module, entry_file: string, raw_floor: bool): ModuleEnv {
-  let env = module_env_with_file(mod, entry_file);
-  if raw_floor {
+function admission_env(mod: ast.Module, input: GateInput): ModuleEnv {
+  let env = module_env_with_file(mod, input.entry_file);
+  if input.raw_floor {
     return env;
   }
   ModuleEnv { ...env, sigs: SigTable { ...env.sigs, raw_allowed: false } }
 }
 
-function check_module_raw_floor(raw_mod: ast.Module, entry_file: string, raw_floor: bool, unread: bool[]): ModuleTypes {
-  let mt = checked_module(raw_mod, entry_file, raw_floor, unread);
+pub function check_module_gated(raw_mod: ast.Module, input: GateInput): ModuleTypes {
+  let mt = checked_module(raw_mod, input);
   if mt.diags.len() == 0 {
     return mt;
   }
@@ -50377,7 +50394,67 @@ function with_mangled(out: string[], name: string, prefix: string): string[] {
   out.append(name)
 }
 
-function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool, unread: bool[]): ModuleTypes {
+// The ownership diagnostics of the functions of a module, and the diagnostics
+// of the instances of its generic functions.
+struct OwnPass { functions: util.Diag[], clones: util.Diag[] }
+
+// The ownership pass over the module of `work`, with the setup s of that
+// module and the instances `made`. `costs` has the cost of each function. This
+// process checks the instances when its functions have no diagnostic, and a
+// worker takes each other part of the functions.
+function own_pass(s: OwnSetup, work: PassWork, made: Clones, costs: i32[]): OwnPass {
+  let facts = s.facts;
+  let input = work.input;
+  // The checks of the instances read all functions again for some facts.
+  let total = 0;
+  if made.funcs.len() > 0 {
+    for c in costs {
+      total += c;
+    }
+  }
+  let bounds = worker_bounds([total / 2].concat(costs), input.jobs);
+  let running: worker.Worker[util.Diag[]][] = [];
+  for i in 1..bounds.len() - 1 {
+    let from = bounds[i] - 1;
+    let to = bounds[i + 1] - 1;
+    running = running.append(worker.spawn((): util.Diag[] => own_diags(own_setup_of(facts, admission_env(facts.mod, input), ow_no_kind_proofs(), cell_new(ow_no_data_proofs())), from, to)));
+  }
+  let functions = util.append_diags(ow_value_diags(facts.decls, s.proofs), own_diags(s, 0, bounds[1] - 1));
+  let clones = made.written;
+  if made.funcs.len() > 0 && functions.len() == 0 {
+    clones = clone_diags(s, work, made);
+  }
+  for w in running {
+    match w.outcome() {
+      Joined(diags) => {
+        functions = util.append_diags(functions, diags);
+      },
+      Ended(status) => {
+        exit(status);
+      }
+    }
+  }
+  OwnPass { functions: functions, clones: clones }
+}
+
+// The diagnostics of the instances `made`. The module of s has them after the
+// functions of the module of `work`.
+function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
+  let mod = s.facts.mod;
+  let env = s.factories.env;
+  let first = work.mod.funcs.len();
+  let functions = view_functions(mod, env, first, mod.funcs.len());
+  let names = made.funcs.map((cl: ast.FuncDecl): string => cl.name);
+  let cwork = PassWork { mod: mod, input: GateInput { ...work.input, unread: [] }, facts: pass_facts(mod, env, names), sums: view_summaries(mod, functions, work.sums), first: first, lends: work.lends };
+  let parts = joined_pass([pass_part(cwork, env, functions, first, first + 1, mod.funcs.len() + 2)], made.written);
+  let ownership: util.Diag[] = [];
+  if parts.owned {
+    ownership = own_diags(s, first, mod.funcs.len());
+  }
+  pass_diags(parts, ownership)
+}
+
+function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
   let mod = prepared_module(filled);
   let reserved = reserved_name_diags(mod);
@@ -50385,16 +50462,23 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
     let no_sigs: FuncSig[] = [];
     return ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod };
   }
-  let env = admission_env(mod, entry_file, raw_floor);
+  let env = admission_env(mod, input);
+  let sigs = env.sigs.sigs;
   mod = qualify_variants_in(mod, env, whole_focus(mod));
-  let typed = annotate_prepared(mod, module_env(mod), whole_focus(mod));
-  let parts = check_module_pass(mod, env, util.append_diags(fda_diags, written_depth_diags(filled)), [], unread);
+  let facts = pass_facts(mod, env, []);
+  if facts.const_inits.diags.len() > 0 {
+    return ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod };
+  }
+  let functions = view_functions(mod, env, 0, mod.funcs.len());
+  let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
+  let costs = body_costs(mod.funcs);
+  let (parts, typed) = checked_pass(work, env, functions, pass_bounds(costs, input.jobs), util.append_diags(fda_diags, written_depth_diags(filled)));
   if !pass_clean(parts) {
     let ownership: util.Diag[] = [];
     if parts.owned {
-      ownership = own_diags(own_setup(mod, env, typed.funcs), mod, env, 0, mod.funcs.len());
+      ownership = own_pass(own_setup(mod, env, typed.funcs), work, no_clones(), costs).functions;
     }
-    return pass_types(parts, ownership, typed);
+    return pass_types(parts, ownership, sigs, typed);
   }
   // One setup has the facts for the ownership rules of the functions and of
   // their instances. No function names an instance, so the instances do not
@@ -50402,30 +50486,20 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
   let made = instantiated_clones(mod, filled, env);
   let cmod = mod;
   let cenv = env;
-  let names: string[] = [];
   if made.funcs.len() > 0 {
     let funcs = mod.funcs;
     for cl in made.funcs {
       funcs = funcs.append(cl);
-      names = names.append(cl.name);
     }
     cmod = ast.Module { ...mod, funcs: funcs };
-    cenv = admission_env(cmod, entry_file, raw_floor);
+    cenv = admission_env(cmod, input);
   }
-  let setup = own_setup(cmod, cenv, typed.funcs);
-  let mt = pass_types(parts, own_diags(setup, cmod, env, 0, mod.funcs.len()), typed);
+  let own = own_pass(own_setup(cmod, cenv, typed.funcs), PassWork { ...work, lends: parts.lends }, made, costs);
+  let mt = pass_types(parts, own.functions, sigs, typed);
   if mt.diags.len() > 0 {
     return mt;
   }
-  let found = made.written;
-  if made.funcs.len() > 0 {
-    let cparts = check_module_pass(cmod, cenv, made.written, names, []);
-    let ownership: util.Diag[] = [];
-    if cparts.owned {
-      ownership = own_diags(setup, cmod, cenv, mod.funcs.len(), cmod.funcs.len());
-    }
-    found = pass_types(cparts, ownership, typed).diags;
-  }
+  let found = own.clones;
   if made.refused.len() > 0 {
     // Only the type limit diagnostics are true: the calls with no instance
     // are calls of the generic functions.
@@ -50457,107 +50531,38 @@ function prepared_module(filled: ast.Module): ast.Module {
 
 // What a pass finds in a module, apart from the ownership diagnostics.
 // `before` and `after` are the diagnostics on each side of them. `owned` is
-// false for a module that gets no ownership diagnostics. `raw` marks
-// diagnostics that are complete as they are.
-struct PassParts { sigs: FuncSig[], well_typed: bool, before: util.Diag[], after: util.Diag[], owned: bool, raw: bool }
+// false for a module that gets no ownership diagnostics.
+struct PassParts { well_typed: bool, before: util.Diag[], after: util.Diag[], owned: bool, lends: ViewSum[] }
 
 function pass_clean(p: PassParts): bool {
   p.owned && p.before.len() == 0 && p.after.len() == 0
 }
 
-// The types of a module that has the parts p and the ownership diagnostics.
-function pass_types(p: PassParts, ownership: util.Diag[], typed: ast.Module): ModuleTypes {
-  if p.raw {
-    return ModuleTypes { sigs: p.sigs, all_well_typed: false, diags: p.before, typed: typed };
-  }
-  let dd = thin_map_import_diags(util.append_diags(util.append_diags(p.before, ownership), p.after));
-  ModuleTypes { sigs: p.sigs, all_well_typed: p.well_typed && dd.len() == 0, diags: dd, typed: typed }
+function pass_diags(p: PassParts, ownership: util.Diag[]): util.Diag[] {
+  thin_map_import_diags(util.append_diags(util.append_diags(p.before, ownership), p.after))
 }
 
-// `unread` marks the functions of `mod` whose body the caller removed.
-function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag[], focus_names: string[], unread: bool[]): PassParts {
+// The types of a module that has the parts p and the ownership diagnostics.
+function pass_types(p: PassParts, ownership: util.Diag[], sigs: FuncSig[], typed: ast.Module): ModuleTypes {
+  let dd = pass_diags(p, ownership);
+  ModuleTypes { sigs: sigs, all_well_typed: p.well_typed && dd.len() == 0, diags: dd, typed: typed }
+}
+
+// The facts of a module that the checks of its functions share. An empty
+// `focus` is the whole module.
+struct PassFacts { focus: util.NameIndex, const_inits: ConstInit, const_names: string[], annots: Annot[][], mc_on: bool, mc_structs: ast.StructDecl[], mc_noret: util.NameIndex, derive_diags: util.Diag[], derive_keys: string[], e064_extra: string[], e064_traits: string[], e064_owners: ConstOwner[], e064_tn: TypeNames }
+
+function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[]): PassFacts {
   let focus = util.name_index(focus_names);
-  let imports = env.imports;
-  let rnames = env.structs.resources.names;
-  let st = env.sigs;
-  let stt = env.structs;
-  let ut = env.unions;
-  let methods = env.methods;
-  let sigs = st.sigs;
-  let structs = stt.structs;
-  let unions = ut.unions;
-  let union_names = ut.index.names;
-  let well_typed = true;
-  if !validate_union_sigs(unions, stt.index.names) {
-    well_typed = false;
-  }
-  let body_diags: util.Diag[] = [];
-  let ambig = ambiguous_variants(ut);
-  let mc_on = mc_any_marked(mod.structs, mod.enums);
-  let mc_structs = mc_marked_structs(mod.structs);
-  let mc_noret = if mc_on { lu_no_return_funcs(mod) } else { util.name_index([]) };
+  // The must-consume rule is a rule of the generic function, not of an instance.
+  let mc_on = focus_names.len() == 0 && mc_any_marked(mod.structs, mod.enums);
   let (derive_diags, derive_keys) = e021_derive_field_diags(mod);
-  let call_impls = env.impls;
-  let slc_functions: SlcFunction[] = [];
-  let slc_sums: ViewSum[] = [];
-  for cfn in mod.funcs {
-    let cscope = build_func_scope(cfn, st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
-    let cparams = view_positions(cfn);
-    slc_functions = slc_functions.append(SlcFunction { scope: cscope, params: cparams });
-    slc_sums = slc_sums.append(ViewSum { key: view_decl_key(cfn), flags: __alloc_bool(cparams.len()), fresh: false });
-  }
-  let slc_ix = view_index(slc_sums);
-  let slc_calls: util.NameIndex[] = [];
-  for cfn in mod.funcs {
-    slc_calls = slc_calls.append(util.name_index(slc_call_names(cfn)));
-  }
-  let slc_fn_names: string[] = [];
-  for cfn in mod.funcs {
-    slc_fn_names = slc_fn_names.append(cfn.name);
-  }
-  let slc_names = util.name_index(slc_fn_names);
-  let slc_changed_at = util.minus_ones(mod.funcs.len());
-  let slc_walked = util.minus_ones(mod.funcs.len());
-  let slc_order = util.callee_order(slc_calls.map((c: util.NameIndex): string[] => c.names), slc_names);
-  let slc_clock = 0;
-  let slc_again = true;
-  while slc_again {
-    slc_again = false;
-    for sj in slc_order {
-      if slc_walked[sj] >= 0 && !slc_stale(slc_calls[sj], slc_names, slc_changed_at, slc_walked[sj]) {
-        continue;
-      }
-      slc_clock += 1;
-      slc_walked = slc_walked.with(sj, slc_clock);
-      let sj_viewed = slice_viewed_params(mod.funcs[sj], slc_functions[sj], slc_sums, slc_ix);
-      let slc_positions = slc_functions[sj].params;
-      let slc_cur = slc_sums[sj];
-      let slc_next = slc_cur.flags;
-      let slc_changed = false;
-      let sp = 0;
-      while sp < slc_positions.len() && sp < slc_next.len() {
-        if !slc_next[sp] && name_in(slc_positions[sp], sj_viewed) {
-          slc_next = slc_next.with(sp, true);
-          slc_changed = true;
-        }
-        sp += 1;
-      }
-      if slc_changed {
-        slc_clock += 1;
-        slc_changed_at = slc_changed_at.with(slc_names.find(mod.funcs[sj].name), slc_clock);
-        slc_again = true;
-      }
-      slc_sums = slc_sums.with(sj, ViewSum { key: slc_cur.key, flags: slc_next, fresh: false });
-    }
-  }
-  let const_inits = const_init(mod);
   let const_names: string[] = [];
   for fd in mod.funcs {
     if fd.is_const && fd.receiver_type.len() == 0 {
       const_names = const_names.append(fd.name);
     }
   }
-  let annots = module_annots(mod, focus);
   let e064_extra: string[] = [];
   let e064_traits: string[] = [];
   for trait_req in mod.trait_reqs {
@@ -50573,15 +50578,199 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   for resource in mod.resources {
     e064_extra = e064_extra.append(resource.name);
   }
-  let e064_owners = const_owners(mod);
-  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), union_names, rnames), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
-  let i = 0;
-  while i < mod.funcs.len() {
-    if !in_focus(focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], derive_keys) || i < unread.len() && unread[i] {
+  let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), env.unions.index.names, env.structs.resources.names), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
+  PassFacts { focus: focus, const_inits: const_init(mod), const_names: const_names, annots: module_annots(mod, focus), mc_on: mc_on, mc_structs: mc_marked_structs(mod.structs), mc_noret: if mc_on { lu_no_return_funcs(mod) } else { util.name_index([]) }, derive_diags: derive_diags, derive_keys: derive_keys, e064_extra: e064_extra, e064_traits: e064_traits, e064_owners: const_owners(mod), e064_tn: e064_tn }
+}
+
+// The scope and the view parameters of the functions from..to of mod.
+function view_functions(mod: ast.Module, env: ModuleEnv, from: i32, to: i32): SlcFunction[] {
+  let out: SlcFunction[] = [];
+  for i in from..to {
+    let cfn = mod.funcs[i];
+    out = out.append(SlcFunction { scope: build_func_scope(cfn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), params: view_positions(cfn) });
+  }
+  out
+}
+
+// The view summary of each function of mod. `known` has the summaries of the
+// first functions, which do not call the other ones. `slc_functions` has the
+// other ones.
+function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: ViewSum[]): ViewSum[] {
+  let slc_sums = known;
+  let funcs: ast.FuncDecl[] = [];
+  for i in known.len()..mod.funcs.len() {
+    funcs = funcs.append(mod.funcs[i]);
+    slc_sums = slc_sums.append(ViewSum { key: view_decl_key(mod.funcs[i]), flags: __alloc_bool(slc_functions[i - known.len()].params.len()), fresh: false });
+  }
+  let slc_ix = view_index(slc_sums);
+  let slc_calls: util.NameIndex[] = [];
+  for cfn in funcs {
+    slc_calls = slc_calls.append(util.name_index(slc_call_names(cfn)));
+  }
+  let slc_fn_names: string[] = [];
+  for cfn in funcs {
+    slc_fn_names = slc_fn_names.append(cfn.name);
+  }
+  let slc_names = util.name_index(slc_fn_names);
+  let slc_changed_at = util.minus_ones(funcs.len());
+  let slc_walked = util.minus_ones(funcs.len());
+  let slc_order = util.callee_order(slc_calls.map((c: util.NameIndex): string[] => c.names), slc_names);
+  let slc_clock = 0;
+  let slc_again = true;
+  while slc_again {
+    slc_again = false;
+    for sj in slc_order {
+      if slc_walked[sj] >= 0 && !slc_stale(slc_calls[sj], slc_names, slc_changed_at, slc_walked[sj]) {
+        continue;
+      }
+      slc_clock += 1;
+      slc_walked = slc_walked.with(sj, slc_clock);
+      let sj_viewed = slice_viewed_params(funcs[sj], slc_functions[sj], slc_sums, slc_ix);
+      let slc_positions = slc_functions[sj].params;
+      let slc_cur = slc_sums[known.len() + sj];
+      let slc_next = slc_cur.flags;
+      let slc_changed = false;
+      let sp = 0;
+      while sp < slc_positions.len() && sp < slc_next.len() {
+        if !slc_next[sp] && name_in(slc_positions[sp], sj_viewed) {
+          slc_next = slc_next.with(sp, true);
+          slc_changed = true;
+        }
+        sp += 1;
+      }
+      if slc_changed {
+        slc_clock += 1;
+        slc_changed_at = slc_changed_at.with(slc_names.find(funcs[sj].name), slc_clock);
+        slc_again = true;
+      }
+      slc_sums = slc_sums.with(known.len() + sj, ViewSum { key: slc_cur.key, flags: slc_next, fresh: false });
+    }
+  }
+  slc_sums
+}
+
+// The input of a pass over a module. A worker makes the scopes again from it,
+// because a scope has a cell. `sums` has the view summary of each function,
+// and `lends` the summaries of the owned results for the functions before
+// `first`, which this pass does not check.
+struct PassWork { mod: ast.Module, input: GateInput, facts: PassFacts, sums: ViewSum[], first: i32, lends: ViewSum[] }
+
+// What the checks of the declarations find. `leading` goes before the
+// diagnostics of the bodies, `trailing` after them, and `after` follows the
+// ownership diagnostics.
+struct ModuleChecks { well_typed: bool, leading: util.Diag[], trailing: util.Diag[], after: util.Diag[], owned: bool, lends: ViewSum[] }
+
+// What a part of a pass finds. Only the last part has `module`.
+struct PassPart { well_typed: bool, diags: util.Diag[], module: Option[ModuleChecks] }
+
+// The items of a pass are the annotation of the module, each function, and the
+// checks of the declarations. This is the items from..to, without the
+// annotation. `functions` starts at the function `base`.
+function pass_part(work: PassWork, env: ModuleEnv, functions: SlcFunction[], base: i32, from: i32, to: i32): PassPart {
+  let n = work.mod.funcs.len();
+  let part = function_checks(work, env, functions, base, (from - 1).max(0), (to - 1).min(n));
+  if to < n + 2 {
+    return part;
+  }
+  PassPart { ...part, module: Some(module_checks(work, env, functions, base)) }
+}
+
+function pass_worker(work: PassWork, from: i32, to: i32): PassPart {
+  let env = admission_env(work.mod, work.input);
+  let n = work.mod.funcs.len();
+  let base = if to < n + 2 { from - 1 } else { 0 };
+  pass_part(work, env, view_functions(work.mod, env, base, (to - 1).min(n)), base, from, to)
+}
+
+// The parts of a pass in one. `first` has the diagnostics that go before all
+// of them.
+function joined_pass(parts: PassPart[], first: util.Diag[]): PassParts {
+  let well_typed = true;
+  let before: util.Diag[] = [];
+  let out = PassParts { well_typed: true, before: [], after: [], owned: true, lends: [] };
+  for part in parts {
+    well_typed = well_typed && part.well_typed;
+    before = util.append_diags(before, part.diags);
+    if let Some(m) = part.module {
+      out = PassParts { well_typed: well_typed && m.well_typed, before: util.append_diags(util.append_diags(first, m.leading), util.append_diags(before, m.trailing)), after: m.after, owned: m.owned, lends: m.lends };
+    }
+  }
+  out
+}
+
+// The statements of each body, as its cost for a check.
+function body_costs(funcs: ast.FuncDecl[]): i32[] {
+  let out: i32[] = [];
+  for fd in funcs {
+    let n = 0;
+    for st in fd.body {
+      n = astwalk.fold_stmt_spine(st, n, (_st: ast.Stmt, own n: i32): i32 => n + 1);
+    }
+    out = out.append(n);
+  }
+  out
+}
+
+// The bounds of the parts of the items with `costs`, which count statements.
+// A worker makes the scopes of the module again, so a small module stays in
+// one process.
+function worker_bounds(costs: i32[], jobs: i32): i32[] {
+  util.part_bounds(costs, if worker.parallel() { jobs } else { 1 }, 4000)
+}
+
+// The bounds of the parts of a pass, which has the annotation and the checks
+// of the declarations as its first item and its last item. Each of the two
+// takes about one third of the time of the bodies.
+function pass_bounds(costs: i32[], jobs: i32): i32[] {
+  let total = 0;
+  for c in costs {
+    total += c;
+  }
+  worker_bounds([total / 3].concat(costs).append(total / 3), jobs)
+}
+
+// The checks of the functions and the declarations of `work`, and the module
+// `typed` that annotate_prepared makes. This process annotates the module and
+// takes the first part. A worker takes each other part.
+function checked_pass(work: PassWork, env: ModuleEnv, functions: SlcFunction[], bounds: i32[], first: util.Diag[]): (PassParts, ast.Module) {
+  let running: worker.Worker[PassPart][] = [];
+  for i in 1..bounds.len() - 1 {
+    let from = bounds[i];
+    let to = bounds[i + 1];
+    running = running.append(worker.spawn((): PassPart => pass_worker(work, from, to)));
+  }
+  let typed = annotate_prepared(work.mod, module_env(work.mod), whole_focus(work.mod));
+  let parts = [pass_part(work, env, functions, 0, 0, bounds[1])];
+  for w in running {
+    match w.outcome() {
+      Joined(part) => {
+        parts = parts.append(part);
+      },
+      Ended(status) => {
+        exit(status);
+      }
+    }
+  }
+  (joined_pass(parts, first), typed)
+}
+
+// The diagnostics of the functions from..to in their bodies.
+function function_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[], base: i32, from: i32, to: i32): PassPart {
+  let mod = work.mod;
+  let facts = work.facts;
+  let ut = env.unions;
+  let unions = ut.unions;
+  let ambig = ambiguous_variants(ut);
+  let slc_ix = view_index(work.sums);
+  let well_typed = true;
+  let body_diags: util.Diag[] = [];
+  let i = from;
+  while i < to {
+    if !in_focus(facts.focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], facts.derive_keys) || i < work.input.unread.len() && work.input.unread[i] {
       i += 1;
       continue;
     }
-    let fsc = slc_functions[i].scope;
+    let fsc = functions[i - base].scope;
     if !check_func_body(mod.funcs[i], fsc) {
       well_typed = false;
     }
@@ -50595,7 +50784,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       // A return type that names an unknown type has its E064 only.
       let runknown = false;
       let rspelling = typeref.fn_tag_spelling(mod.funcs[i].ret_type, mod.funcs[i].ret_sig);
-      if e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i], e064_owners)).len() > 0 {
+      if e064_unknown_name(rspelling, facts.e064_tn, facts.e064_extra, e064_fn_tparams(mod.funcs[i], facts.e064_owners)).len() > 0 {
         rty = t_unknown("an unknown return type");
         runknown = true;
       }
@@ -50617,11 +50806,10 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       }
     }
     if returns_view_or_holder(mod.funcs[i], fsc) || slc_may_store(mod.funcs[i]) {
-      function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], slc_functions[i], slc_sums, slc_ix));
+      function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], functions[i - base], work.sums, slc_ix));
     }
-    // The must-consume rule is a rule of the generic function, not of an instance.
-    if mc_on && focus.names.len() == 0 {
-      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mc_structs, mod.enums, mc_noret));
+    if facts.mc_on {
+      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, facts.mc_structs, mod.enums, facts.mc_noret));
     }
     function_diags = util.append_diags(function_diags, lret_stmts(dbody, dsc, unions));
     function_diags = util.append_diags(function_diags, mx_stmts(dbody, dsc, unions, mod.enums));
@@ -50631,11 +50819,11 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     function_diags = util.append_diags(function_diags, stmts_assign_diags(dbody, dsc, unions));
     function_diags = util.append_diags(function_diags, loop_diags(dbody, false, [], "", []));
     function_diags = util.append_diags(function_diags, dupvar_diags(dbody));
-    function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut, const_names));
+    function_diags = util.append_diags(function_diags, match_diags(dbody, env.structs, ut, facts.const_names));
     let pdi = 0;
     while pdi < mod.funcs[i].params.len() {
       if let Some(value) = mod.funcs[i].params[pdi].default_value {
-        function_diags = util.append_diags(function_diags, keep_code(mx_expr(value, new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs), unions, mod.enums), "P002"));
+        function_diags = util.append_diags(function_diags, keep_code(mx_expr(value, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), unions, mod.enums), "P002"));
       }
       pdi += 1;
     }
@@ -50645,19 +50833,29 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       pai2 += 1;
     }
     function_diags = util.append_diags(function_diags, type_arity_diag(mod.funcs[i].ret_type, mod.structs, mod.enums));
-    for annot in annots[i] {
+    for annot in facts.annots[i] {
       function_diags = util.append_diags(function_diags, type_arity_diag(annot.type_name, mod.structs, mod.enums));
     }
     if ambig.names.len() > 0 {
       function_diags = util.append_diags(function_diags, vref_stmts(dbody, dsc, ambig));
     }
-    function_diags = util.append_diags(function_diags, deferred_const_diags(mod.funcs[i], const_inits, function_diags));
+    function_diags = util.append_diags(function_diags, deferred_const_diags(mod.funcs[i], facts.const_inits, function_diags));
     function_diags = util.append_diags(function_diags, unreported_faults(suffix_range_stmts(dbody), function_diags));
     body_diags = util.append_diags(body_diags, body_source_order(function_diags));
     i += 1;
   }
-  let tsc = new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs).for_diagnostics();
-  body_diags = util.append_diags(body_diags, unsafe_impl_diags(mod));
+  PassPart { well_typed: well_typed, diags: body_diags, module: None }
+}
+
+// The diagnostics of the declarations and the signatures of a module, and of
+// the rules that read the bodies of more than one function.
+function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[], base: i32): ModuleChecks {
+  let mod = work.mod;
+  let facts = work.facts;
+  let focus = facts.focus;
+  let unions = env.unions.unions;
+  let tsc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs).for_diagnostics();
+  let body_diags = unsafe_impl_diags(mod);
   for sd in mod.structs {
     for field in sd.fields {
       body_diags = util.append_diags(body_diags, type_arity_diag(field.type_name, mod.structs, mod.enums));
@@ -50667,29 +50865,29 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   for ei in 0..mod.funcs.len() {
     let efn = mod.funcs[ei];
     if in_focus(focus, efn) {
-      let efn_tps = e064_fn_tparams(efn, e064_owners);
+      let efn_tps = e064_fn_tparams(efn, facts.e064_owners);
       for param in efn.params {
-        let pu = e064_unknown_name(typeref.fn_tag_spelling(param.type_name, param.sig), e064_tn, e064_extra, efn_tps);
+        let pu = e064_unknown_name(typeref.fn_tag_spelling(param.type_name, param.sig), facts.e064_tn, facts.e064_extra, efn_tps);
         if pu.len() > 0 {
           let (pl, pc) = param_pos(param, efn.line, efn.col);
-          signature_diags = signature_diags.append(unknown_type_diag(pu, e064_traits, pl, pc));
+          signature_diags = signature_diags.append(unknown_type_diag(pu, facts.e064_traits, pl, pc));
         }
       }
-      let ru = e064_unknown_name(typeref.fn_tag_spelling(efn.ret_type, efn.ret_sig), e064_tn, e064_extra, efn_tps);
+      let ru = e064_unknown_name(typeref.fn_tag_spelling(efn.ret_type, efn.ret_sig), facts.e064_tn, facts.e064_extra, efn_tps);
       if ru.len() > 0 {
-        signature_diags = signature_diags.append(unknown_type_diag(ru, e064_traits, efn.line, efn.col));
+        signature_diags = signature_diags.append(unknown_type_diag(ru, facts.e064_traits, efn.line, efn.col));
       }
-      signature_diags = util.append_diags(signature_diags, e064_annot_diags(annots[ei], e064_tn, e064_extra, efn_tps, e064_traits));
+      signature_diags = util.append_diags(signature_diags, e064_annot_diags(facts.annots[ei], facts.e064_tn, facts.e064_extra, efn_tps, facts.e064_traits));
     }
     if in_focus(focus, efn) {
-      signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, annots[ei], tsc, e064_owners));
+      signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, facts.annots[ei], tsc, facts.e064_owners));
     }
   }
   if focus.names.len() == 0 {
-    signature_diags = util.append_diags(signature_diags, trait_signature_diags(mod.trait_reqs, e064_tn, e064_extra, e064_traits));
+    signature_diags = util.append_diags(signature_diags, trait_signature_diags(mod.trait_reqs, facts.e064_tn, facts.e064_extra, facts.e064_traits));
   }
-  signature_diags = util.append_diags(signature_diags, handle_type_diags(mod, focus, e064_tn, annots));
-  signature_diags = util.append_diags(signature_diags, const_kind_module_diags(mod, focus, annots));
+  signature_diags = util.append_diags(signature_diags, handle_type_diags(mod, focus, facts.e064_tn, facts.annots));
+  signature_diags = util.append_diags(signature_diags, const_kind_module_diags(mod, focus, facts.annots));
   let fip_names: string[] = [];
   let fbip_names: string[] = [];
   let str_ret_names: string[] = [];
@@ -50712,12 +50910,12 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
   }
   let e065_fns: ast.FuncDecl[] = [];
   let e065_scopes: Scope[] = [];
-  let e065_sums: ViewSum[] = [];
-  for sfi in 0..mod.funcs.len() {
+  let e065_sums = work.lends;
+  for sfi in work.first..mod.funcs.len() {
     let sfn = mod.funcs[sfi];
-    if e065_summarised(sfn, slc_functions[sfi].scope) {
+    if e065_summarised(sfn, functions[sfi - base].scope) {
       e065_fns = e065_fns.append(sfn);
-      e065_scopes = e065_scopes.append(slc_functions[sfi].scope);
+      e065_scopes = e065_scopes.append(functions[sfi - base].scope);
       e065_sums = e065_sums.append(ViewSum { key: view_decl_key(sfn), flags: __alloc_bool(view_positions(sfn).len()), fresh: false });
     }
   }
@@ -50728,7 +50926,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     for si in 0..e065_fns.len() {
       let sw = e065_diags(e065_fns[si], str_ret_names, e065_sums, e065_ix, e065_scopes[si]);
       let positions = view_positions(e065_fns[si]);
-      let cur_sum = e065_sums[si];
+      let cur_sum = e065_sums[work.lends.len() + si];
       let next_flags = cur_sum.flags;
       let pi = 0;
       while pi < positions.len() && pi < next_flags.len() {
@@ -50743,15 +50941,15 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
         e065_fresh = true;
         e065_changed = true;
       }
-      e065_sums = e065_sums.with(si, ViewSum { key: cur_sum.key, flags: next_flags, fresh: e065_fresh });
+      e065_sums = e065_sums.with(work.lends.len() + si, ViewSum { key: cur_sum.key, flags: next_flags, fresh: e065_fresh });
     }
   }
-  for xi in 0..mod.funcs.len() {
+  for xi in work.first..mod.funcs.len() {
     let xfn = mod.funcs[xi];
     if !in_focus(focus, xfn) {
       continue;
     }
-    let xsc = slc_functions[xi].scope;
+    let xsc = functions[xi - base].scope;
     for param in xfn.params {
       let (pl, pc) = param_pos(param, xfn.line, xfn.col);
       body_diags = util.append_diags(body_diags, e045_annot_diags(param.type_name, pl, pc, xsc));
@@ -50767,7 +50965,7 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       body_diags = util.append_diags(body_diags, e065_diags(xfn, str_ret_names, e065_sums, e065_ix, xsc).diags);
     }
   }
-  let fld_scope = new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
+  let fld_scope = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
   for esd in mod.structs {
     for field in esd.fields {
       let (fl, fc) = field_pos(field, esd.line, esd.col);
@@ -50785,32 +50983,27 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
       field_tparams = util.append_all(util.append_all(field_tparams, owner.type_params), owner.const_params);
     }
     for field in esd.fields {
-      let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.sig), e064_tn, e064_extra, field_tparams);
+      let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.sig), facts.e064_tn, facts.e064_extra, field_tparams);
       if fu.len() > 0 {
         unresolved_field = true;
         let (fl, fc) = field_pos(field, esd.line, esd.col);
-        body_diags = body_diags.append(unknown_type_diag(fu, e064_traits, fl, fc));
+        body_diags = body_diags.append(unknown_type_diag(fu, facts.e064_traits, fl, fc));
       }
     }
     body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, enames, enum_ix, fld_scope));
   }
-  body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, e064_tn, annots));
-  let cgd = const_inits.diags;
-  if cgd.len() > 0 {
-    return PassParts { sigs: sigs, well_typed: false, before: cgd, after: [], owned: false, raw: true };
-  }
+  body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, facts.e064_tn, facts.annots));
   let decl_diags: util.Diag[] = [];
-  if focus_names.len() == 0 {
-    decl_diags = util.append_diags(util.append_diags(collect_decl_diags(mod), util.append_diags(orphan_impl_diags(mod), util.append_diags(e021_diags(mod), bound_decl_diags(mod)))), derive_diags);
+  if focus.names.len() == 0 {
+    decl_diags = util.append_diags(util.append_diags(collect_decl_diags(mod), util.append_diags(orphan_impl_diags(mod), util.append_diags(e021_diags(mod), bound_decl_diags(mod)))), facts.derive_diags);
     decl_diags = util.append_diags(decl_diags, expanding_type_diags(mod));
   }
-  let leading = util.append_diags(fda_diags, decl_diags);
-  leading = util.append_diags(leading, signature_diags);
+  let leading = util.append_diags(decl_diags, signature_diags);
   leading = util.append_diags(leading, e021_object_safety_diags(mod, focus));
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
   // Callback ownership depends on the types of captures held in records, so
   // a field of an unknown type stops the ownership rules.
-  PassParts { sigs: sigs, well_typed: well_typed, before: util.append_diags(leading, body_diags), after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, raw: false }
+  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index.names), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
