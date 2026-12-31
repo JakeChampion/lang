@@ -141,7 +141,7 @@ function columns(e: jni.Env, projection: usize, usual: string[]): string[] {
   let out: string[] = [];
   for i in 0..jni.get_array_length(e, projection) {
     let item = jni.get_object_array_element(e, projection, i);
-    out = out.append(jni.string_of(e, item.ref));
+    out = out.append(jni.string_of(e, item.raw()));
     let item_ref = jni.delete_local_ref(e, item);
   }
   out
@@ -163,7 +163,7 @@ function boxed(e: jni.Env, value: Value): jni.Local {
       return out;
     },
     Empty => {
-      return jni.Local { ref: 0 as usize };
+      return unsafe { jni.local_from_raw(0 as usize) };
     }
   }
 }
@@ -172,7 +172,7 @@ function boxed(e: jni.Env, value: Value): jni.Local {
 function cursor(e: jni.Env, names: string[], rows: Value[][]): jni.Local {
   let class = jni.find_class(e, "android/database/MatrixCursor");
   let ctor = jni.get_method_id(e, class.borrow(), "<init>", "([Ljava/lang/String;)V");
-  let made = jni.jvalues([jni.string_array(e, names).ref]);
+  let made = jni.jvalues([jni.string_array(e, names).raw()]);
   let out = jni.new_object_a(e, class.borrow(), ctor, made);
   jni.free_buffer(made);
   let object = jni.find_class(e, "java/lang/Object");
@@ -180,12 +180,12 @@ function cursor(e: jni.Env, names: string[], rows: Value[][]): jni.Local {
     let values = jni.new_object_array(e, row.len(), object.borrow(), 0 as usize);
     for i in 0..row.len() {
       let cell = boxed(e, row[i]);
-      let set = jni.set_object_array_element(e, values.ref, i, cell.ref);
+      let set = jni.set_object_array_element(e, values.raw(), i, cell.raw());
       if !cell.is_null() {
         let cell_ref = jni.delete_local_ref(e, cell);
       }
     }
-    let added = jni.call_void(e, out.ref, "addRow", "([Ljava/lang/Object;)V", [values.ref]);
+    let added = jni.call_void(e, out.raw(), "addRow", "([Ljava/lang/Object;)V", [values.raw()]);
     let values_ref = jni.delete_local_ref(e, values);
   }
   out
@@ -195,9 +195,9 @@ function cursor(e: jni.Env, names: string[], rows: Value[][]): jni.Local {
 // the provider `provider` gives.
 function context_dir(e: jni.Env, provider: usize, method: string): string {
   let context = jni.call_object(e, provider, "getContext", "()Landroid/content/Context;", []);
-  let file = jni.call_object(e, context.ref, method, "()Ljava/io/File;", []);
-  let text = jni.call_object(e, file.ref, "getPath", "()Ljava/lang/String;", []);
-  jni.string_of(e, text.ref)
+  let file = jni.call_object(e, context.raw(), method, "()Ljava/io/File;", []);
+  let text = jni.call_object(e, file.raw(), "getPath", "()Ljava/lang/String;", []);
+  jni.string_of(e, text.raw())
 }
 
 function servers(e: jni.Env, provider: usize): files.Saved[] {
@@ -209,7 +209,7 @@ function servers(e: jni.Env, provider: usize): files.Saved[] {
 function missing(e: jni.Env, text: string): jni.Local {
   let class = jni.find_class(e, "java/io/FileNotFoundException");
   let thrown = jni.throw_new(e, class.borrow(), text);
-  jni.Local { ref: 0 as usize }
+  unsafe { jni.local_from_raw(0 as usize) }
 }
 
 // The answer to queryRoots: one root for each saved server.
@@ -329,13 +329,13 @@ function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Re
 function writer(e: jni.Env, copy: string, mode: string, record: Upload): jni.Local {
   let thread_class = jni.find_class(e, "android/os/HandlerThread");
   let thread_name = jni.new_string(e, "fern-upload");
-  let args = jni.jvalues([thread_name.ref]);
+  let args = jni.jvalues([thread_name.raw()]);
   let thread = jni.new_object_a(e, thread_class.borrow(), jni.get_method_id(e, thread_class.borrow(), "<init>", "(Ljava/lang/String;)V"), args);
   jni.free_buffer(args);
-  let started = jni.call_void(e, thread.ref, "start", "()V", []);
-  let looper = jni.call_object(e, thread.ref, "getLooper", "()Landroid/os/Looper;", []);
+  let started = jni.call_void(e, thread.raw(), "start", "()V", []);
+  let looper = jni.call_object(e, thread.raw(), "getLooper", "()Landroid/os/Looper;", []);
   let handler_class = jni.find_class(e, "android/os/Handler");
-  let looper_args = jni.jvalues([looper.ref]);
+  let looper_args = jni.jvalues([looper.raw()]);
   let handler = jni.new_object_a(e, handler_class.borrow(), jni.get_method_id(e, handler_class.borrow(), "<init>", "(Landroid/os/Looper;)V"), looper_args);
   jni.free_buffer(looper_args);
   let listener_class = jni.find_class(e, "dev/fern/files/Upload");
@@ -345,14 +345,14 @@ function writer(e: jni.Env, copy: string, mode: string, record: Upload): jni.Loc
   }
   let key = jni.new_string(e, UPLOAD_KEY);
   let value = jni.new_string(e, upload_text(record));
-  let kept = jni.call_object(e, listener.ref, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", [key.ref, value.ref]);
+  let kept = jni.call_object(e, listener.raw(), "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", [key.raw(), value.raw()]);
   let pfd = jni.find_class(e, "android/os/ParcelFileDescriptor");
   let mode_text = jni.new_string(e, mode);
-  let mode_args = jni.jvalues([mode_text.ref]);
+  let mode_args = jni.jvalues([mode_text.raw()]);
   let bits = jni.call_static_int_method_a(e, pfd.borrow(), jni.get_static_method_id(e, pfd.borrow(), "parseMode", "(Ljava/lang/String;)I"), mode_args);
   jni.free_buffer(mode_args);
   let file = open.file_of(e, copy);
-  let open_args = jni.jvalues([file.ref, bits as usize, handler.ref, listener.ref]);
+  let open_args = jni.jvalues([file.raw(), bits as usize, handler.raw(), listener.raw()]);
   let out = jni.call_static_object_method_a(e, pfd.borrow(), jni.get_static_method_id(e, pfd.borrow(), "open", "(Ljava/io/File;ILandroid/os/Handler;Landroid/os/ParcelFileDescriptor$OnCloseListener;)Landroid/os/ParcelFileDescriptor;"), open_args);
   jni.free_buffer(open_args);
   out
@@ -366,8 +366,8 @@ const UPLOAD_KEY: string = "upload";
 // listener then stops.
 pub function closed(e: jni.Env, listener: usize, failure: usize): () {
   let key = jni.new_string(e, UPLOAD_KEY);
-  let text = jni.call_object(e, listener, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", [key.ref]);
-  if let Some(u) = upload_of(if text.is_null() { "" } else { jni.string_of(e, text.ref) }) {
+  let text = jni.call_object(e, listener, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", [key.raw()]);
+  if let Some(u) = upload_of(if text.is_null() { "" } else { jni.string_of(e, text.raw()) }) {
     if failure == 0 as usize {
       let sent = sent_to_server(e, u);
     }
@@ -376,7 +376,7 @@ pub function closed(e: jni.Env, listener: usize, failure: usize): () {
   let looper_class = jni.find_class(e, "android/os/Looper");
   let looper = jni.call_static_object_method_a(e, looper_class.borrow(), jni.get_static_method_id(e, looper_class.borrow(), "myLooper", "()Landroid/os/Looper;"), 0 as usize);
   if !looper.is_null() {
-    let quit = jni.call_void(e, looper.ref, "quitSafely", "()V", []);
+    let quit = jni.call_void(e, looper.raw(), "quitSafely", "()V", []);
   }
 }
 

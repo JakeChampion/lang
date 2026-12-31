@@ -116,7 +116,7 @@ function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: 
   let c = bindings.classes(e)?;
   defer c.release(e);
   let manager = c.context.get_system_service(e, activity, "audio")?;
-  if manager.ref == 0 as usize {
+  if manager.raw() == 0 as usize {
     return Err(jni.JavaError { text: "audio service unavailable" });
   }
   let loader = c.context.get_class_loader(e, activity)?;
@@ -128,13 +128,13 @@ function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: 
   let attributes = c.audio_attributes_builder.build(e, content)?;
   let builder = c.audio_focus_request_builder.new(e, gain)?;
   let configured = c.audio_focus_request_builder.set_audio_attributes(e, builder, attributes)?;
-  let ready = c.audio_focus_request_builder.set_on_audio_focus_change_listener(e, configured, bindings.AudioManager_OnAudioFocusChangeListener { ref: listener.ref })?;
+  let ready = c.audio_focus_request_builder.set_on_audio_focus_change_listener(e, configured, unsafe { bindings.audio_manager_on_audio_focus_change_listener_from_raw(listener.raw()) })?;
   let request = c.audio_focus_request_builder.build(e, ready)?;
-  let m = keep(e, manager.ref)?;
+  let m = keep(e, manager.raw())?;
   errdefer jni.delete_global_ref(e, m);
-  let r = keep(e, request.ref)?;
+  let r = keep(e, request.raw())?;
   errdefer jni.delete_global_ref(e, r);
-  let l = keep(e, listener.ref)?;
+  let l = keep(e, listener.raw())?;
   Ok(Focus { manager: m, request: r, listener: l })
 }
 
@@ -158,7 +158,7 @@ function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Op
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  let Ok(f) = make_focus(e, bindings.Context { ref: android.activity_object(ctx) }, class, gain, purpose, kind) else {
+  let Ok(f) = make_focus(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class, gain, purpose, kind) else {
     return None;
   };
   Some(f)
@@ -175,7 +175,7 @@ pub function request(ctx: usize, f: Focus): bool {
     return false;
   };
   defer c.release(e);
-  let Ok(result) = c.request_audio_focus(e, bindings.AudioManager { ref: f.manager.ref }, bindings.AudioFocusRequest { ref: f.request.ref }) else {
+  let Ok(result) = c.request_audio_focus(e, unsafe { bindings.audio_manager_from_raw(f.manager.raw()) }, unsafe { bindings.audio_focus_request_from_raw(f.request.raw()) }) else {
     return false;
   };
   result == 1
@@ -192,7 +192,7 @@ pub function release(ctx: usize, f: Focus): () {
     return;
   };
   defer c.release(e);
-  let result = c.abandon_audio_focus_request(e, bindings.AudioManager { ref: f.manager.ref }, bindings.AudioFocusRequest { ref: f.request.ref });
+  let result = c.abandon_audio_focus_request(e, unsafe { bindings.audio_manager_from_raw(f.manager.raw()) }, unsafe { bindings.audio_focus_request_from_raw(f.request.raw()) });
 }
 
 // Gives the focus back and frees the request. Call it before Destroy.

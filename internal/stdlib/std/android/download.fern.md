@@ -116,7 +116,7 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
   }
   let label = jni.new_string(s.e, title);
   jni.check(s.e)?;
-  r.set_title(s.e, request, jni.Object { ref: label.ref })?;
+  r.set_title(s.e, request, unsafe { jni.object_from_raw(label.raw()) })?;
   r.set_notification_visibility(s.e, request, NOTIFY_COMPLETED)?;
   r.set_destination_in_external_files_dir(s.e, request, s.app, None, name)?;
   s.c.download_manager.enqueue(s.e, manager, request)
@@ -219,7 +219,7 @@ function session(ctx: usize): Option[Session] {
     jni.pop_local_frame(e, 0 as usize);
     return None;
   };
-  Some(Session { e: e, app: bindings.Context { ref: android.activity_object(ctx) }, c: c })
+  Some(Session { e: e, app: unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, c: c })
 }
 
 function close(s: Session): () {
@@ -236,14 +236,14 @@ function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError]
   if service.is_null() {
     return Err(jni.absent("download service"));
   }
-  Ok(bindings.DownloadManager { ref: service.ref })
+  Ok(unsafe { bindings.download_manager_from_raw(service.raw()) })
 }
 
 function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
   let ids = jni.new_long_array(e, input.len());
   jni.check(e)?;
-  jni.set_long_array_region(e, ids.ref, 0, input);
+  jni.set_long_array_region(e, ids.raw(), 0, input);
   jni.check(e)?;
-  Ok(jni.Object { ref: ids.ref })
+  Ok(unsafe { jni.object_from_raw(ids.raw()) })
 }
 ```

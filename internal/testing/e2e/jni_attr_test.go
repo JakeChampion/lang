@@ -260,7 +260,7 @@ function sample_text(k: i32): string {
 
 @jni("dev.fern.strtest.Strings", "static String sample(int)")
 pub function sample(env: jni.Env, cls: usize, k: i32): usize {
-  return jni.new_string(env, sample_text(k)).ref;
+  return jni.new_string(env, sample_text(k)).raw();
 }
 `
 	dir := t.TempDir()
@@ -475,11 +475,11 @@ struct Text { ref: usize }
 @jni("dev.fern.handle.Handle", "static String twice(String, int)")
 pub function twice(env: jni.Env, cls: jni.Class, s: Text, n: i32): Text {
   let found = jni.thread_env(jni.java_vm(env));
-  if (env.is_null() || cls.is_null() || !found.is_some() || found.unwrap_or(env).ptr != env.ptr) {
+  if (env.is_null() || cls.is_null() || !found.is_some() || found.unwrap_or(env).raw() != env.raw()) {
     return Text { ref: 0 as usize };
   }
   let text = jni.string_of(env, s.ref);
-  return Text { ref: jni.new_string(env, text + text + n.to_string()).ref };
+  return Text { ref: jni.new_string(env, text + text + n.to_string()).raw() };
 }
 `
 	const check = `package dev.fern.handle;

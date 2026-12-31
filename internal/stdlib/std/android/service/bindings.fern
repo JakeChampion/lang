@@ -3,18 +3,27 @@ import "std/jni";
 import "std/option";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const CONTEXT_NOTIFICATION_SERVICE: string = "notification";
@@ -89,7 +98,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -98,37 +107,37 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Context.startForegroundService(Landroid/content/Intent;)Landroid/content/ComponentName;
 pub function (c: ContextClass) start_foreground_service(e: jni.Env, self: Context, a0: Intent): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_start_foreground_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Context.startService(Landroid/content/Intent;)Landroid/content/ComponentName;
 pub function (c: ContextClass) start_service(e: jni.Env, self: Context, a0: Intent): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_start_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Context.stopService(Landroid/content/Intent;)Z
 pub function (c: ContextClass) stop_service(e: jni.Env, self: Context, a0: Intent): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 1, self.ref, c.id_stop_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -136,18 +145,27 @@ pub function (c: ContextClass) stop_service(e: jni.Env, self: Context, a0: Inten
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -173,7 +191,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -181,18 +199,27 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -211,18 +238,27 @@ pub function (c: ClassClass) release(e: jni.Env): () {
 }
 
 // A android.app.Service.
-pub struct Service { ref: usize }
+pub opaque struct Service { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function service_from_raw(ref: usize): Service {
+  Service { ref: ref }
+}
+
+pub function (x: Service) raw(): usize {
+  x.ref
+}
 
 pub function (x: Service) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Service) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Service) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Service) as_context(): Context {
@@ -256,7 +292,7 @@ pub function (c: ServiceClass) release(e: jni.Env): () {
 pub function (c: ServiceClass) start_foreground_int_notification(e: jni.Env, self: Service, a0: i32, a1: Notification): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_start_foreground_int_notification, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -275,7 +311,7 @@ pub function (c: ServiceClass) start_foreground_int_notification_int(e: jni.Env,
   };
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
@@ -293,18 +329,27 @@ pub function (c: ServiceClass) stop_self(e: jni.Env, self: Service): Result[(), 
 }
 
 // A android.content.pm.ServiceInfo.
-pub struct ServiceInfo { ref: usize }
+pub opaque struct ServiceInfo { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function service_info_from_raw(ref: usize): ServiceInfo {
+  ServiceInfo { ref: ref }
+}
+
+pub function (x: ServiceInfo) raw(): usize {
+  x.ref
+}
 
 pub function (x: ServiceInfo) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ServiceInfo) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ServiceInfo) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const SERVICE_INFO_FOREGROUND_SERVICE_TYPE_MANIFEST: i32 = -1;
@@ -325,18 +370,27 @@ pub function (c: ServiceInfoClass) release(e: jni.Env): () {
 }
 
 // A android.content.Intent.
-pub struct Intent { ref: usize }
+pub opaque struct Intent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_from_raw(ref: usize): Intent {
+  Intent { ref: ref }
+}
+
+pub function (x: Intent) raw(): usize {
+  x.ref
+}
 
 pub function (x: Intent) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -366,9 +420,9 @@ pub function (c: IntentClass) release(e: jni.Env): () {
 // android.content.Intent.<init>(Landroid/content/Context;Ljava/lang/Class;)V
 pub function (c: IntentClass) new(e: jni.Env, a0: Context, a1: Class): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Intent { ref: got })
@@ -379,11 +433,11 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_parcelable_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Intent.putExtra(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;
@@ -391,8 +445,8 @@ pub function (c: IntentClass) put_extra(e: jni.Env, self: Intent, a0: string, a1
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -404,7 +458,7 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -412,18 +466,27 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
 }
 
 // A android.content.pm.PackageManager.
-pub struct PackageManager { ref: usize }
+pub opaque struct PackageManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function package_manager_from_raw(ref: usize): PackageManager {
+  PackageManager { ref: ref }
+}
+
+pub function (x: PackageManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: PackageManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: PackageManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: PackageManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.pm.PackageManager and the IDs of its members.
@@ -449,7 +512,7 @@ pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_launch_intent_for_package, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -457,18 +520,27 @@ pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, 
 }
 
 // A android.app.PendingIntent.
-pub struct PendingIntent { ref: usize }
+pub opaque struct PendingIntent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function pending_intent_from_raw(ref: usize): PendingIntent {
+  PendingIntent { ref: ref }
+}
+
+pub function (x: PendingIntent) raw(): usize {
+  x.ref
+}
 
 pub function (x: PendingIntent) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: PendingIntent) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: PendingIntent) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const PENDING_INTENT_FLAG_IMMUTABLE: i32 = 67108864;
@@ -498,9 +570,9 @@ pub function (c: PendingIntentClass) release(e: jni.Env): () {
 // android.app.PendingIntent.getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
 pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i32, a2: Intent, a3: i32): Result[PendingIntent, jni.JavaError] {
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 2, a2.raw());
   jni.jvalue_set_int(args, 3, a3 as usize);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args);
   jni.free_buffer(args);
@@ -511,9 +583,9 @@ pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i
 // android.app.PendingIntent.getService(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
 pub function (c: PendingIntentClass) get_service(e: jni.Env, a0: Context, a1: i32, a2: Intent, a3: i32): Result[PendingIntent, jni.JavaError] {
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 2, a2.raw());
   jni.jvalue_set_int(args, 3, a3 as usize);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_service, args);
   jni.free_buffer(args);
@@ -522,18 +594,27 @@ pub function (c: PendingIntentClass) get_service(e: jni.Env, a0: Context, a1: i3
 }
 
 // A android.app.NotificationManager.
-pub struct NotificationManager { ref: usize }
+pub opaque struct NotificationManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_manager_from_raw(ref: usize): NotificationManager {
+  NotificationManager { ref: ref }
+}
+
+pub function (x: NotificationManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: NotificationManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NotificationManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NotificationManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const NOTIFICATION_MANAGER_IMPORTANCE_LOW: i32 = 2;
@@ -561,7 +642,7 @@ pub function (c: NotificationManagerClass) release(e: jni.Env): () {
 // android.app.NotificationManager.createNotificationChannel(Landroid/app/NotificationChannel;)V
 pub function (c: NotificationManagerClass) create_notification_channel(e: jni.Env, self: NotificationManager, a0: NotificationChannel): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_create_notification_channel, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -572,7 +653,7 @@ pub function (c: NotificationManagerClass) create_notification_channel(e: jni.En
 pub function (c: NotificationManagerClass) notify(e: jni.Env, self: NotificationManager, a0: i32, a1: Notification): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_notify, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -580,18 +661,27 @@ pub function (c: NotificationManagerClass) notify(e: jni.Env, self: Notification
 }
 
 // A android.app.NotificationChannel.
-pub struct NotificationChannel { ref: usize }
+pub opaque struct NotificationChannel { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_channel_from_raw(ref: usize): NotificationChannel {
+  NotificationChannel { ref: ref }
+}
+
+pub function (x: NotificationChannel) raw(): usize {
+  x.ref
+}
 
 pub function (x: NotificationChannel) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NotificationChannel) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NotificationChannel) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.app.NotificationChannel and the IDs of its members.
@@ -617,28 +707,37 @@ pub function (c: NotificationChannelClass) new(e: jni.Env, a0: string, a1: jni.O
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(NotificationChannel { ref: got })
 }
 
 // A android.app.Notification.
-pub struct Notification { ref: usize }
+pub opaque struct Notification { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_from_raw(ref: usize): Notification {
+  Notification { ref: ref }
+}
+
+pub function (x: Notification) raw(): usize {
+  x.ref
+}
 
 pub function (x: Notification) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Notification) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Notification) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.app.Notification and the IDs of its members.
@@ -657,18 +756,27 @@ pub function (c: NotificationClass) release(e: jni.Env): () {
 }
 
 // A android.app.Notification.Builder.
-pub struct Notification_Builder { ref: usize }
+pub opaque struct Notification_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_builder_from_raw(ref: usize): Notification_Builder {
+  Notification_Builder { ref: ref }
+}
+
+pub function (x: Notification_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: Notification_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Notification_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Notification_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.app.Notification.Builder and the IDs of its members.
@@ -712,9 +820,9 @@ pub function (c: Notification_BuilderClass) new(e: jni.Env, a0: Context, a1: str
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Notification_Builder { ref: got })
@@ -724,8 +832,8 @@ pub function (c: Notification_BuilderClass) new(e: jni.Env, a0: Context, a1: str
 pub function (c: Notification_BuilderClass) add_action_int_char_sequence_pending_intent(e: jni.Env, self: Notification_Builder, a0: i32, a1: jni.Object, a2: PendingIntent): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_add_action_int_char_sequence_pending_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -735,7 +843,7 @@ pub function (c: Notification_BuilderClass) add_action_int_char_sequence_pending
 // android.app.Notification.Builder.addAction(Landroid/app/Notification$Action;)Landroid/app/Notification$Builder;
 pub function (c: Notification_BuilderClass) add_action_notification_action(e: jni.Env, self: Notification_Builder, a0: jni.Object): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_add_action_notification_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -754,7 +862,7 @@ pub function (c: Notification_BuilderClass) build(e: jni.Env, self: Notification
 // android.app.Notification.Builder.setContentIntent(Landroid/app/PendingIntent;)Landroid/app/Notification$Builder;
 pub function (c: Notification_BuilderClass) set_content_intent(e: jni.Env, self: Notification_Builder, a0: PendingIntent): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -764,7 +872,7 @@ pub function (c: Notification_BuilderClass) set_content_intent(e: jni.Env, self:
 // android.app.Notification.Builder.setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 pub function (c: Notification_BuilderClass) set_content_text(e: jni.Env, self: Notification_Builder, a0: jni.Object): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -774,7 +882,7 @@ pub function (c: Notification_BuilderClass) set_content_text(e: jni.Env, self: N
 // android.app.Notification.Builder.setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 pub function (c: Notification_BuilderClass) set_content_title(e: jni.Env, self: Notification_Builder, a0: jni.Object): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_content_title, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -804,7 +912,7 @@ pub function (c: Notification_BuilderClass) set_small_icon(e: jni.Env, self: Not
 // android.app.Notification.Builder.setStyle(Landroid/app/Notification$Style;)Landroid/app/Notification$Builder;
 pub function (c: Notification_BuilderClass) set_style(e: jni.Env, self: Notification_Builder, a0: jni.Object): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_style, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -812,18 +920,27 @@ pub function (c: Notification_BuilderClass) set_style(e: jni.Env, self: Notifica
 }
 
 // A android.app.Notification.Action.Builder.
-pub struct Notification_Action_Builder { ref: usize }
+pub opaque struct Notification_Action_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_action_builder_from_raw(ref: usize): Notification_Action_Builder {
+  Notification_Action_Builder { ref: ref }
+}
+
+pub function (x: Notification_Action_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: Notification_Action_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Notification_Action_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Notification_Action_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.app.Notification.Action.Builder and the IDs of its members.
@@ -851,9 +968,9 @@ pub function (c: Notification_Action_BuilderClass) release(e: jni.Env): () {
 pub function (c: Notification_Action_BuilderClass) new(e: jni.Env, a0: i32, a1: jni.Object, a2: PendingIntent): Result[Notification_Action_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Notification_Action_Builder { ref: got })
@@ -865,7 +982,7 @@ pub function (c: Notification_Action_BuilderClass) build(e: jni.Env, self: Notif
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // False when the device does not have the member of `set_authentication_required`.
@@ -887,18 +1004,27 @@ pub function (c: Notification_Action_BuilderClass) set_authentication_required(e
 }
 
 // A android.app.Notification.MediaStyle.
-pub struct Notification_MediaStyle { ref: usize }
+pub opaque struct Notification_MediaStyle { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function notification_media_style_from_raw(ref: usize): Notification_MediaStyle {
+  Notification_MediaStyle { ref: ref }
+}
+
+pub function (x: Notification_MediaStyle) raw(): usize {
+  x.ref
+}
 
 pub function (x: Notification_MediaStyle) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Notification_MediaStyle) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Notification_MediaStyle) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.app.Notification.MediaStyle and the IDs of its members.
@@ -926,7 +1052,7 @@ pub function (c: Notification_MediaStyleClass) release(e: jni.Env): () {
 // android.app.Notification.MediaStyle.<init>()V
 pub function (c: Notification_MediaStyleClass) new(e: jni.Env): Result[Notification_MediaStyle, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(Notification_MediaStyle { ref: got })
@@ -935,7 +1061,7 @@ pub function (c: Notification_MediaStyleClass) new(e: jni.Env): Result[Notificat
 // android.app.Notification.MediaStyle.setMediaSession(Landroid/media/session/MediaSession$Token;)Landroid/app/Notification$MediaStyle;
 pub function (c: Notification_MediaStyleClass) set_media_session(e: jni.Env, self: Notification_MediaStyle, a0: jni.Object): Result[Notification_MediaStyle, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_media_session, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -945,7 +1071,7 @@ pub function (c: Notification_MediaStyleClass) set_media_session(e: jni.Env, sel
 // android.app.Notification.MediaStyle.setShowActionsInCompactView([I)Landroid/app/Notification$MediaStyle;
 pub function (c: Notification_MediaStyleClass) set_show_actions_in_compact_view(e: jni.Env, self: Notification_MediaStyle, a0: jni.Object): Result[Notification_MediaStyle, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_show_actions_in_compact_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -953,18 +1079,27 @@ pub function (c: Notification_MediaStyleClass) set_show_actions_in_compact_view(
 }
 
 // A android.os.PowerManager.
-pub struct PowerManager { ref: usize }
+pub opaque struct PowerManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function power_manager_from_raw(ref: usize): PowerManager {
+  PowerManager { ref: ref }
+}
+
+pub function (x: PowerManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: PowerManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: PowerManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: PowerManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const POWER_MANAGER_PARTIAL_WAKE_LOCK: i32 = 1;
@@ -993,7 +1128,7 @@ pub function (c: PowerManagerClass) new_wake_lock(e: jni.Env, self: PowerManager
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_new_wake_lock, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1001,18 +1136,27 @@ pub function (c: PowerManagerClass) new_wake_lock(e: jni.Env, self: PowerManager
 }
 
 // A android.os.PowerManager.WakeLock.
-pub struct PowerManager_WakeLock { ref: usize }
+pub opaque struct PowerManager_WakeLock { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function power_manager_wake_lock_from_raw(ref: usize): PowerManager_WakeLock {
+  PowerManager_WakeLock { ref: ref }
+}
+
+pub function (x: PowerManager_WakeLock) raw(): usize {
+  x.ref
+}
 
 pub function (x: PowerManager_WakeLock) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: PowerManager_WakeLock) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: PowerManager_WakeLock) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.PowerManager.WakeLock and the IDs of its members.
@@ -1054,18 +1198,27 @@ pub function (c: PowerManager_WakeLockClass) release_(e: jni.Env, self: PowerMan
 }
 
 // A android.net.wifi.WifiManager.
-pub struct WifiManager { ref: usize }
+pub opaque struct WifiManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_manager_from_raw(ref: usize): WifiManager {
+  WifiManager { ref: ref }
+}
+
+pub function (x: WifiManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const WIFI_MANAGER_WIFI_MODE_FULL_HIGH_PERF: i32 = 3;
@@ -1095,7 +1248,7 @@ pub function (c: WifiManagerClass) create_multicast_lock(e: jni.Env, self: WifiM
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_create_multicast_lock, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1108,7 +1261,7 @@ pub function (c: WifiManagerClass) create_wifi_lock(e: jni.Env, self: WifiManage
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_create_wifi_lock, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1116,18 +1269,27 @@ pub function (c: WifiManagerClass) create_wifi_lock(e: jni.Env, self: WifiManage
 }
 
 // A android.net.wifi.WifiManager.WifiLock.
-pub struct WifiManager_WifiLock { ref: usize }
+pub opaque struct WifiManager_WifiLock { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_manager_wifi_lock_from_raw(ref: usize): WifiManager_WifiLock {
+  WifiManager_WifiLock { ref: ref }
+}
+
+pub function (x: WifiManager_WifiLock) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiManager_WifiLock) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiManager_WifiLock) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiManager_WifiLock) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.WifiManager.WifiLock and the IDs of its members.
@@ -1169,18 +1331,27 @@ pub function (c: WifiManager_WifiLockClass) release_(e: jni.Env, self: WifiManag
 }
 
 // A android.net.wifi.WifiManager.MulticastLock.
-pub struct WifiManager_MulticastLock { ref: usize }
+pub opaque struct WifiManager_MulticastLock { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_manager_multicast_lock_from_raw(ref: usize): WifiManager_MulticastLock {
+  WifiManager_MulticastLock { ref: ref }
+}
+
+pub function (x: WifiManager_MulticastLock) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiManager_MulticastLock) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiManager_MulticastLock) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiManager_MulticastLock) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.WifiManager.MulticastLock and the IDs of its members.
@@ -1222,18 +1393,27 @@ pub function (c: WifiManager_MulticastLockClass) release_(e: jni.Env, self: Wifi
 }
 
 // A android.R.drawable.
-pub struct R_drawable { ref: usize }
+pub opaque struct R_drawable { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function r_drawable_from_raw(ref: usize): R_drawable {
+  R_drawable { ref: ref }
+}
+
+pub function (x: R_drawable) raw(): usize {
+  x.ref
+}
 
 pub function (x: R_drawable) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: R_drawable) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: R_drawable) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const R_DRAWABLE_ic_btn_speak_now: i32 = 17301668;
