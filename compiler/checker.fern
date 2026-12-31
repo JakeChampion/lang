@@ -22595,7 +22595,7 @@ pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typ
   if int_part_meets_open_float(lt, rt) || !settles_to(b.left, rt, s) || !settles_to(b.right, lt, s) {
     return none;
   }
-  let beside = check_expr(ast.ExprArray(ast.ExprArray { elements: [b.left, b.right], elem_ty: "", line: b.line, col: b.col, lit_reads: [] }), s);
+  let beside = check_expr(astbuild.e_array_at([b.left, b.right], b.line, b.col), s);
   if let typeinfo.TypeArray(both) = beside {
     let elem = settled_literal_parts(both.elem);
     if settled_type(elem) && !holds_open_enum(elem, s) {
