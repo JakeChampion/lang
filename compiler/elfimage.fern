@@ -1,4 +1,5 @@
 import "./arm64_native";
+import "./platforms";
 import "./elf";
 import "./util";
 import "./x86_native";
@@ -7,8 +8,8 @@ import "std/string";
 // The last step of a native compile: link the in-process assembler's output
 // at the image's addresses and write the ELF executable.
 
-pub function arm64_refusals(target: string, stage: string, unknown: string[]): u8[] {
-  let msg: string = "fern: -target " + target + ": in-process " + stage
+pub function arm64_refusals(target: platforms.Target, stage: string, unknown: string[]): u8[] {
+  let msg: string = "fern: -target " + platforms.name(target) + ": in-process " + stage
     + " refused " + util.i32_to_string(unknown.len()) + ": ";
   for i in 0..unknown.len() {
     if i > 0 {
@@ -23,7 +24,7 @@ pub function arm64_refusals(target: string, stage: string, unknown: string[]): u
 pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-linux", "assembler", p.unknown);
+    return arm64_refusals(platforms.Arm64LinuxTarget, "assembler", p.unknown);
   }
   let pa = p.asm;
   let text_len = pa.text.len();
@@ -46,19 +47,19 @@ pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, section
   p = arm64_native.arm64_relro_gap(p, gap);
   p = arm64_native.arm64_gas_link(p, tv, dv);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-linux", "linker", p.unknown);
+    return arm64_refusals(platforms.Arm64LinuxTarget, "linker", p.unknown);
   }
   p = arm64_relro_slots(p, tv, dv, pie);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-linux", "linker", p.unknown);
+    return arm64_refusals(platforms.Arm64LinuxTarget, "linker", p.unknown);
   }
   let pa2 = p.asm;
   let eoff = arm64_native.arm64_asm_label_off(pa2, "_start");
   if eoff < 0 {
-    return arm64_refusals("arm64-linux", "linker", ["no _start symbol"]);
+    return arm64_refusals(platforms.Arm64LinuxTarget, "linker", ["no _start symbol"]);
   }
   if eoff >= pa2.text.len() {
-    return arm64_refusals("arm64-linux", "linker", ["no code at _start"]);
+    return arm64_refusals(platforms.Arm64LinuxTarget, "linker", ["no code at _start"]);
   }
   let bin: u8[] = [];
   if pie {
@@ -98,7 +99,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
 pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-android", "assembler", p.unknown);
+    return arm64_refusals(platforms.Arm64AndroidTarget, "assembler", p.unknown);
   }
   let pa = p.asm;
   let tv = elf.elf_text_vaddr_pie(harden) as i64;
@@ -107,19 +108,19 @@ pub function arm64_elf_binary_pie(asm: string, words: u8[], emit_syms: bool, sec
   p = arm64_native.arm64_relro_gap(p, gap);
   p = arm64_native.arm64_gas_link(p, tv, dv);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-android", "linker", p.unknown);
+    return arm64_refusals(platforms.Arm64AndroidTarget, "linker", p.unknown);
   }
   p = arm64_relro_slots(p, tv, dv, true);
   if p.unknown.len() > 0 {
-    return arm64_refusals("arm64-android", "linker", p.unknown);
+    return arm64_refusals(platforms.Arm64AndroidTarget, "linker", p.unknown);
   }
   let pa2 = p.asm;
   let eoff = arm64_native.arm64_asm_label_off(pa2, "_start");
   if eoff < 0 {
-    return arm64_refusals("arm64-android", "linker", ["no _start symbol"]);
+    return arm64_refusals(platforms.Arm64AndroidTarget, "linker", ["no _start symbol"]);
   }
   if eoff >= pa2.text.len() {
-    return arm64_refusals("arm64-android", "linker", ["no code at _start"]);
+    return arm64_refusals(platforms.Arm64AndroidTarget, "linker", ["no code at _start"]);
   }
   let bin = elf.elf_image_pie(pa2.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, harden);
   return arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir);

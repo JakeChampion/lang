@@ -1,4 +1,5 @@
 import "./ast";
+import "./platforms";
 import "./astwalk";
 import "./constfold";
 import "./lexer";
@@ -18,12 +19,12 @@ pub function paths(): string[] {
   return util.append_all(util.append_all(rtbundle.paths(), rttemplates.paths()), rtwasm.paths());
 }
 
-pub function names(target: string): string[] {
+pub function names(target: platforms.Target): string[] {
   let all = rtbundle.names();
-  let indices = rtbundle.indices(target);
-  if target == "wasm32-wasi" || target == "wasm32-wasi-http" {
+  let indices = rtbundle.indices(platforms.name(target));
+  if target == platforms.Wasm32WasiTarget || target == platforms.Wasm32WasiHttpTarget {
     all = rtwasm.names();
-    indices = rtwasm.indices(target);
+    indices = rtwasm.indices(platforms.name(target));
   }
   let out: string[] = [];
   for i in 0..indices.len() {
@@ -34,12 +35,12 @@ pub function names(target: string): string[] {
   return out;
 }
 
-pub function load(target: string, roots: string): ast.Module {
+pub function load(target: platforms.Target, roots: string): ast.Module {
   return load_with(target, roots, rtprofile.recording(), rtprofile.output(), true);
 }
 
 // The files form one internal module. Each file declares one runtime symbol.
-pub function load_with(target: string, roots: string, recording: rtprofile.Recording, path: string, reuse: bool): ast.Module {
+pub function load_with(target: platforms.Target, roots: string, recording: rtprofile.Recording, path: string, reuse: bool): ast.Module {
   let keys = ["__FERN_PROFILE_MODE", "__FERN_PROFILE_PATH", "__FERN_RUNTIME_REUSE"];
   let values: ast.Expr[] = [
     astbuild.e_number(util.i32_to_string(rtprofile.code(recording)), "", false),
@@ -49,31 +50,31 @@ pub function load_with(target: string, roots: string, recording: rtprofile.Recor
   return load_bound(target, roots, keys, values);
 }
 
-pub function load_bound(target: string, roots: string, keys: string[], values: ast.Expr[]): ast.Module {
-  let files = Files { index: util.name_index(rtbundle.names()), indices: rtbundle.indices(target), contents: rtbundle.contents(), paths: rtbundle.paths(), offset: 0, target: target };
+pub function load_bound(target: platforms.Target, roots: string, keys: string[], values: ast.Expr[]): ast.Module {
+  let files = Files { index: util.name_index(rtbundle.names()), indices: rtbundle.indices(platforms.name(target)), contents: rtbundle.contents(), paths: rtbundle.paths(), offset: 0, label: platforms.name(target) };
   return load_files(files, roots, keys, values, false);
 }
 
 pub function template(roots: string, keys: string[], values: ast.Expr[]): ast.Module {
-  let files = Files { index: util.name_index(rttemplates.names()), indices: rttemplates.indices("compiler"), contents: rttemplates.contents(), paths: rttemplates.paths(), offset: rtbundle.paths().len(), target: "compiler" };
+  let files = Files { index: util.name_index(rttemplates.names()), indices: rttemplates.indices("compiler"), contents: rttemplates.contents(), paths: rttemplates.paths(), offset: rtbundle.paths().len(), label: "compiler" };
   return load_files(files, roots, keys, values, false);
 }
 
 // Keep native source contents outside the Wasm driver's dependency closure.
 // The backend calls only the roots by name, so each other function is marked
 // as reached by direct calls alone, and can go once its calls are spliced.
-pub function load_wasm(target: string, roots: string): ast.Module {
-  let files = Files { index: util.name_index(rtwasm.names()), indices: rtwasm.indices(target), contents: rtwasm.contents(), paths: rtwasm.paths(), offset: rtbundle.paths().len() + rttemplates.paths().len(), target: target };
+pub function load_wasm(target: platforms.Target, roots: string): ast.Module {
+  let files = Files { index: util.name_index(rtwasm.names()), indices: rtwasm.indices(platforms.name(target)), contents: rtwasm.contents(), paths: rtwasm.paths(), offset: rtbundle.paths().len() + rttemplates.paths().len(), label: platforms.name(target) };
   return load_files(files, roots, [], [], true);
 }
 
-struct Files { index: util.NameIndex, indices: i32[], contents: string[], paths: string[], offset: i32, target: string }
+struct Files { index: util.NameIndex, indices: i32[], contents: string[], paths: string[], offset: i32, label: string }
 
 function load_files(files: Files, roots: string, keys: string[], values: ast.Expr[], mark_direct: bool): ast.Module {
   let index = files.index;
   let indices = files.indices;
   if indices.len() == 0 {
-    eprint("fern: internal error: no runtime module for " + files.target);
+    eprint("fern: internal error: no runtime module for " + files.label);
     exit(3);
   }
   let pending: string[] = [];
@@ -81,7 +82,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
     if root.len() > 0 {
       let at = index.find(root);
       if at < 0 || indices[at] < 0 {
-        eprint("fern: internal error: no runtime declaration " + root + " for " + files.target);
+        eprint("fern: internal error: no runtime declaration " + root + " for " + files.label);
         exit(3);
       }
       pending = pending.append(root);

@@ -1,4 +1,5 @@
 import "./lexer";
+import "./platforms";
 import "./ast";
 import "./astwalk";
 import "./parser";
@@ -777,7 +778,7 @@ function package_owner(ov: Overlay, path: string): string {
   return manifest_dir(dirname(path));
 }
 
-pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, stdlib: string): ast.Module {
+pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, stdlib: string): ast.Module {
   // An overlay stdlib has stdlib:// idents and no directory on the disk.
   let root = "";
   if !overlay_gives_stdlib(ov) {

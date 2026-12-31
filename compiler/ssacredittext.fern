@@ -4,6 +4,7 @@ import "./ssadecrementtext" as text;
 import "./ssaprepare";
 import "./ssaproofnames" as names;
 import "./util";
+import "./platforms";
 import "std/string";
 
 pub struct Binding { rows: ssaprepare.Emitted[], lines: string[], error: string }
@@ -31,7 +32,7 @@ function matches(fragment: string, actual: string[], entry: string): bool {
 pub function resolve(output: ssaprepare.Output, name: string): Binding {
   let labels: string[] = [];
   for row in output.bodies {
-    if row.label_name == "" || row.context.architecture != "x86-64" || row.context.records {
+    if row.label_name == "" || row.context.architecture != platforms.X86Isa || row.context.records {
       return failure("unsupported retained text collection");
     }
     labels = labels.append(asmcore.sanitize_label(row.label_name));
@@ -39,7 +40,7 @@ pub function resolve(output: ssaprepare.Output, name: string): Binding {
   if names.index(labels).duplicate >= 0 {
     return failure("ambiguous retained text collection");
   }
-  let binding = bound.resolve(output.bodies, name, "x86-64");
+  let binding = bound.resolve(output.bodies, name, platforms.X86Isa);
   if binding.error != "" {
     return failure(binding.error);
   }

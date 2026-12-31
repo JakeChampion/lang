@@ -8,6 +8,7 @@ import "../typeinfo";
 import "../util";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainedreleaseresults" as release_results;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -15,7 +16,7 @@ function require(ok: bool, code: i32): () {
   }
 }
 
-function check(rows: ssaprepare.Emitted[], arch: string, ok: bool): () {
+function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, ok: bool): () {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
   if (p.error == "" && p.rows.len() == 2) != ok {
     print("selected release: " + p.error);
@@ -35,11 +36,11 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { producers: [m], origin: origin } } };
 }
 
-function controls(pair: ssaprepare.Emitted[], arch: string): () {
+function controls(pair: ssaprepare.Emitted[], arch: platforms.Isa): () {
   check(pair, arch, true);
   check([pair[1], pair[0]], arch, true);
   check([], arch, false);
-  check(pair, "wasm32-wasi", false);
+  check(pair, platforms.Wasm32Isa, false);
   let i = 0;
   for row in pair {
     check([row], arch, false);
@@ -74,7 +75,7 @@ function controls(pair: ssaprepare.Emitted[], arch: string): () {
   check([described(pair[0], None), described(pair[1], None)], arch, false);
 }
 
-pub function run(rows: ssaprepare.Emitted[], arch: string): () {
+pub function run(rows: ssaprepare.Emitted[], arch: platforms.Isa): () {
   let pair: ssaprepare.Emitted[] = [];
   for row in rows {
     if row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent" {

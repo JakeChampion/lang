@@ -5,7 +5,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -113,87 +113,66 @@ func TestSelfHostCapabilityProfilesMatch(t *testing.T) {
 	}
 }
 
+// selfHostArms reads the match arms of one function of the self-host: each
+// variant, and the text to the right of its arrow.
+func selfHostArms(t *testing.T, fn string) map[string]string {
+	t.Helper()
+	body := regexp.MustCompile(`(?s)\nfunction ` + fn + `\(.*?\n\}`).FindString(strings.ReplaceAll(readSelfHostPlatforms(t), "\npub function ", "\nfunction "))
+	arms := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^    ([A-Z][\w |\n]*) => (.*),$`).FindAllStringSubmatch(body, -1) {
+		for _, variant := range strings.Split(m[1], "|") {
+			arms[strings.TrimSpace(variant)] = m[2]
+		}
+	}
+	if len(arms) == 0 {
+		t.Fatalf("no match arms of %s() found in %s: the extraction pattern has gone stale", fn, selfHostPlatformsSrc)
+	}
+	return arms
+}
+
 func TestSelfHostTargetNamesMatch(t *testing.T) {
-	got := fernStringList(regexp.MustCompile(`(?s)pub function targets\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(readSelfHostPlatforms(t))[1])
-	if len(got) == 0 {
-		t.Fatalf("no targets() list found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
+	list := regexp.MustCompile(`(?s)pub function targets\(\): Target\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(readSelfHostPlatforms(t))
+	if list == nil {
+		t.Fatalf("no targets() list found in %s: the extraction pattern has gone stale", selfHostPlatformsSrc)
 	}
-	want := Targets()
-	sorted := append([]string(nil), got...)
-	sort.Strings(sorted)
-	if strings.Join(sorted, " ") != strings.Join(got, " ") {
-		t.Errorf("the self-host's targets() is not sorted: %v — `fern -targets` prints it in this order", got)
+	names := selfHostArms(t, "name")
+	var got []string
+	for _, variant := range regexp.MustCompile(`\w+`).FindAllString(list[1], -1) {
+		got = append(got, strings.Trim(names[variant], `"`))
 	}
-	for _, name := range want {
-		if slices.Contains(got, name) {
-			continue
-		}
-		t.Errorf("target %q exists here but not in the self-host's targets()", name)
-	}
-	for _, name := range got {
-		if !slices.Contains(want, name) {
-			t.Errorf("the self-host declares target %q, which does not exist here", name)
-		}
+	// `fern -targets` prints the targets in this order.
+	if want := Targets(); !slices.Equal(got, want) {
+		t.Errorf("the self-host's targets() is %v, want %v", got, want)
 	}
 }
 
 func TestSelfHostListingMatches(t *testing.T) {
-	src := readSelfHostPlatforms(t)
-	descBody := regexp.MustCompile(`(?s)pub function description\(name: string\): string \{(.*?)\n\}`).FindStringSubmatch(src)
-	if descBody == nil {
-		t.Fatalf("no description() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
+	names, descs, kinds := selfHostArms(t, "name"), selfHostArms(t, "description"), selfHostArms(t, "handler_kinds")
+	hosts, hostNames := selfHostArms(t, "host"), selfHostArms(t, "host_name")
+	isas, isaNames := selfHostArms(t, "isa"), selfHostArms(t, "isa_name")
+	shapes := selfHostArms(t, "entry_shape")
+	entries := map[EntryShape]string{EntryProcess: "ProcessEntry", EntryExports: "ExportsEntry", EntryReset: "ResetEntry"}
+	if len(names) != len(Targets()) {
+		t.Fatalf("name() has %d targets, want %d", len(names), len(Targets()))
 	}
-	descs := map[string]string{}
-	for _, m := range regexp.MustCompile(`"([^"]+)" => "([^"]*)",`).FindAllStringSubmatch(descBody[1], -1) {
-		descs[m[1]] = m[2]
-	}
-	kindsBody := regexp.MustCompile(`(?s)pub function handler_kinds\(name: string\): string\[\] \{(.*?)\n\}`).FindStringSubmatch(src)
-	if kindsBody == nil {
-		t.Fatalf("no handler_kinds() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
-	}
-	kinds := map[string][]string{}
-	for _, m := range regexp.MustCompile(`(?s)if ([^{]*) \{\s*return \[(.*?)\];`).FindAllStringSubmatch(kindsBody[1], -1) {
-		for _, env := range fernStringList(m[1]) {
-			kinds[env] = fernStringList(m[2])
-		}
-	}
-	if len(descs) == 0 || len(kinds) == 0 {
-		t.Fatalf("extracted %d descriptions and %d handler-kind lists from %s — the extraction pattern has gone stale", len(descs), len(kinds), selfHostPlatformsSrc)
-	}
-	for _, name := range Targets() {
+	for variant, quoted := range names {
+		name := strings.Trim(quoted, `"`)
 		d := ForTarget(name)
-		if descs[name] != d.Description {
-			t.Errorf("target %q: description here %q, in the self-host %q", name, d.Description, descs[name])
+		if descs[variant] != strconv.Quote(d.Description) {
+			t.Errorf("target %q: description here %q, in the self-host %s", name, d.Description, descs[variant])
 		}
-		if !slices.Equal(d.HandlerKinds, kinds[d.Environment]) {
-			t.Errorf("target %q: handler kinds here %v, in the self-host %v", name, d.HandlerKinds, kinds[d.Environment])
+		host := hosts[variant]
+		if hostNames[host] != strconv.Quote(d.Environment) {
+			t.Errorf("target %q: environment here %q, in the self-host %s", name, d.Environment, hostNames[host])
 		}
-	}
-}
-
-func TestSelfHostEntryShapesMatch(t *testing.T) {
-	body := regexp.MustCompile(`(?s)pub function entry_shape\(name: string\): string \{(.*?)\n\}`).FindStringSubmatch(readSelfHostPlatforms(t))
-	if body == nil {
-		t.Fatalf("no entry_shape() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
-	}
-	shapes := map[string]EntryShape{}
-	for _, m := range regexp.MustCompile(`(?s)if ([^{]*) \{\s*return "([^"]+)";`).FindAllStringSubmatch(body[1], -1) {
-		for _, env := range fernStringList(m[1]) {
-			shapes[env] = EntryShape(m[2])
+		if isaNames[isas[variant]] != strconv.Quote(d.ISA) {
+			t.Errorf("target %q: ISA here %q, in the self-host %s", name, d.ISA, isaNames[isas[variant]])
 		}
-	}
-	fallback := regexp.MustCompile(`\n  return "([^"]+)";\s*$`).FindStringSubmatch(body[1])
-	if len(shapes) == 0 || fallback == nil {
-		t.Fatalf("extracted %d entry shapes and fallback %v from %s — the extraction pattern has gone stale", len(shapes), fallback, selfHostPlatformsSrc)
-	}
-	for _, name := range Targets() {
-		d := ForTarget(name)
-		got, ok := shapes[d.Environment]
-		if !ok {
-			got = EntryShape(fallback[1])
+		if got := fernStringList(kinds[host]); !slices.Equal(d.HandlerKinds, got) {
+			t.Errorf("target %q: handler kinds here %v, in the self-host %v", name, d.HandlerKinds, got)
 		}
-		if got != d.Entry {
-			t.Errorf("target %q: entry shape here %q, in the self-host %q", name, d.Entry, got)
+		if shapes[host] != entries[d.Entry.OrDefault()] {
+			t.Errorf("target %q: entry shape here %q, in the self-host %s", name, d.Entry, shapes[host])
 		}
 	}
 }

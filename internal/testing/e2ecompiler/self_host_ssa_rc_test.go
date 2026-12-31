@@ -128,8 +128,9 @@ function main(): i32 {
     let av = args();
     // The rest of the program is the typed lowering's, as the emit entries
     // gate it; produce's body is the fixture's.
-    let d = semlower.driven(mod, av[1]);
-    let g = if (av[1] == "wasm32-wasi") {
+    let Some(target) = platforms.named(av[1]) else { return 2; };
+    let d = semlower.driven(mod, target);
+    let g = if (target == platforms.Wasm32WasiTarget) {
         let wm = ircore.with_records(wasm_ir.route_normalized(d.full), d.sub);
         let l = match (ircore.gate(wm, d.sub)) { Some(g) => g, None => { return 3; } };
         ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs, wm.enums), cache: l.cache, physical: l.physical }
@@ -144,9 +145,9 @@ function main(): i32 {
         else { cache = cache.append(g.cache[at]); }
         at = at + 1;
     }
-    if (av[1] == "x86-64-linux") {
+    if (target == platforms.X86LinuxTarget) {
         print(asm_ir.emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, 0 - 1, cache, g.physical, d.sub.rt_lower, 0 as usize, asmcore.env_switches()));
-    } else if (av[1] == "arm64-linux") {
+    } else if (target == platforms.Arm64LinuxTarget) {
         let state = asmcore.new_state();
         state = asmcore.EmitState { ...state, struct_decls: g.stab, funcs: g.im.funcs, rt_lower: d.sub.rt_lower };
         state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
@@ -190,7 +191,7 @@ import "./typeinfo"; import "./semrecords"; import "./parser"; import "./lexer";
 import "./ir"; import "./util"; import "./ssadeps";
 import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir";
 import "./wasmframing"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
-import "./semlower"; import "./ast";
+import "./semlower"; import "./platforms"; import "./ast";
 ` + source
 }
 

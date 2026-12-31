@@ -9,6 +9,7 @@ import "../ssacreditreuse" as reuse;
 import "../ssacredithelper" as helper;
 import "../util";
 import "./ssacreditsparse" as sparse_ids;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -201,7 +202,7 @@ function cycling(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks };
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let original = semlower.driven(boxed.parsed(source(true), ["parent", "replace", "handoff"]), target).sub;
   expect(check(original, body(original, "handoff")), "replace", "scalar call may exit with unproved caller obligations");
   let sub = semlower.driven(boxed.parsed(source(false), ["parent", "replace", "handoff"]), target).sub;
@@ -213,9 +214,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("checked wrapper continuation controls passed");
   return 0;
 }

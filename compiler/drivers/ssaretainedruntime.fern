@@ -5,7 +5,9 @@ import "../ircore";
 import "../semlower";
 import "../ssaruntimeunique" as unique;
 import "../util";
+import "../platforms";
 import "std/string";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -14,7 +16,7 @@ function require(ok: bool, code: i32): () {
 }
 
 function check(text: string, arm: bool, ok: bool): () {
-  let p = unique.check(text, if arm { "arm64" } else { "x86-64" });
+  let p = unique.check(text, if arm { platforms.Arm64Isa } else { platforms.X86Isa });
   if p.ok != ok || p.function_name != "__fn___fern_rc_is_unique" || p.message == "" {
     print(p.function_name + ": " + p.message);
     exit(95);
@@ -127,14 +129,14 @@ pub function run(output: string, arm: bool): () {
   check(text + "__fn___fern_rc_is_unique: ret\n", arm, false);
   check(change(text, ".Lshuniq_ret:", ".Lwrong:"), arm, false);
   check(change(text, "ret\n", ".Lcycle:\n" + (if arm { "b .Lcycle\n" } else { "jmp .Lcycle\n" })), arm, false);
-  require(!unique.check(text, "wasm32-wasi").ok, 98);
+  require(!unique.check(text, platforms.Wasm32Isa).ok, 98);
   indexed_paths(text, arm);
   feasible_paths(text, arm);
   instructions(text, arm);
 }
 
 pub function debug(g: ircore.Gated, arm: bool): () {
-  let sw = asmcore.Switches { backtrace: false, sanitize: true, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: true, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if arm {
     let out = asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, true, false, "", ["heap"], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true);
     check(out.text, arm, false);

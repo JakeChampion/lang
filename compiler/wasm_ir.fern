@@ -1,5 +1,6 @@
 import "core/map";
 import "./ast";
+import "./platforms";
 import "./parser";
 import "./typeref";
 import "./typeinfo";
@@ -10855,7 +10856,7 @@ pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (a
   if roots.len() == 0 {
     return units;
   }
-  let loaded = rtmodule.load_wasm("wasm32-wasi", roots);
+  let loaded = rtmodule.load_wasm(platforms.Wasm32WasiTarget, roots);
   let lowered = rt_lower(loaded);
   let mod = declared_runtime(loaded, util.name_index(lowered.declarations));
   let bodies = irtables.lowered_results(lowered.bodies);

@@ -804,7 +804,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
 function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_vaddr_pie(false));
   if p.unknown.len() > 0 {
-    return elfimage.arm64_refusals("arm64-kernel", "assembler", p.unknown);
+    return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "assembler", p.unknown);
   }
   let tv = base + elf.elf_text_vaddr_pie(false) as i64;
   let dv = base + elf.elf_data_vaddr_kernel(p.asm.text.len()) as i64;
@@ -812,7 +812,7 @@ function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
   p = arm64_native.arm64_relro_gap(p, gap);
   p = arm64_native.arm64_gas_link(p, tv, dv);
   if p.unknown.len() > 0 {
-    return elfimage.arm64_refusals("arm64-kernel", "linker", p.unknown);
+    return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "linker", p.unknown);
   }
   let eoff = arm64_native.arm64_asm_label_off(p.asm, "_start");
   return elf.elf_image_kernel(p.asm.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, base);
@@ -879,8 +879,8 @@ function shared_export_refusal(merged: ast.Module, names: string[]): string {
 // the library is a shared-object name such as "liblog.so" or "libc.so.6". A
 // WIT interface such as "wasi:http/types@0.2.0" names a wasm import instead.
 // The libraries that a C import of `target` can name.
-function c_library_names(target: string): string {
-  if target == "arm64-darwin" {
+function c_library_names(target: platforms.Target): string {
+  if target == platforms.Arm64DarwinTarget {
     return "an arm64-darwin import names a dylib or a framework by its absolute install name, such as /usr/lib/libSystem.B.dylib";
   }
   return "a native target imports only from a shared object with a name such as libc.so.6";
@@ -904,7 +904,7 @@ function c_import_floats(f: ast.FuncDecl): i32 {
   return n;
 }
 
-function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): string {
+function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: platforms.Target): string {
   let what = "@import " + f.name + ": ";
   if f.import_form.data && (f.params.len() > 0 || f.ret_type != "usize") {
     return what + "a declaration of a data symbol takes no parameters and returns usize, the address of the data";
@@ -921,7 +921,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: st
   return "";
 }
 
-pub function native_import_refusal(m: ast.Module, target: string): string {
+pub function native_import_refusal(m: ast.Module, target: platforms.Target): string {
   for f in m.funcs {
     if parser.is_c_library(f.import_iface) {
       let bad = c_import_refusal(f, m.structs, target);
@@ -939,21 +939,21 @@ pub function native_import_refusal(m: ast.Module, target: string): string {
 // arm64-darwin executable has one, dyld. A declaration that nothing reaches
 // is not refused, so a host program can use the types of a module for
 // Android.
-function reached_native_refusal(m: ast.Module, target: string, shared: bool): string {
-  let darwin = target == "arm64-darwin";
+function reached_native_refusal(m: ast.Module, target: platforms.Target, shared: bool): string {
+  let darwin = target == platforms.Arm64DarwinTarget;
   for f in m.funcs {
     if is_callback(f) && !is_native_target(target) {
       return "@callback " + f.name + ": a callback needs a native target";
     }
     if parser.is_c_library(f.import_iface) && !is_native_target(target) {
-      return "@import " + f.name + ": -target " + target + " cannot load the C library " + f.import_iface;
+      return "@import " + f.name + ": -target " + platforms.name(target) + " cannot load the C library " + f.import_iface;
     }
-    let other = !is_callback(f) && !target.starts_with("wasm") && f.import_iface.len() > 0;
+    let other = !is_callback(f) && platforms.isa(target) != platforms.Wasm32Isa && f.import_iface.len() > 0;
     if other && (!parser.is_c_library(f.import_iface) || darwin != parser.is_darwin_library(f.import_iface)) {
-      return "@import " + f.name + ": -target " + target + " cannot import " + f.import_wit + " from " + f.import_iface + "; " + c_library_names(target);
+      return "@import " + f.name + ": -target " + platforms.name(target) + " cannot import " + f.import_wit + " from " + f.import_iface + "; " + c_library_names(target);
     }
     if parser.is_c_library(f.import_iface) && !shared && !darwin {
-      return "@import " + f.name + ": an executable for -target " + target + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
+      return "@import " + f.name + ": an executable for -target " + platforms.name(target) + " has no dynamic loader; build a -shared object to import " + f.import_wit + " from " + f.import_iface;
     }
   }
   return "";
@@ -1017,7 +1017,7 @@ function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
 
 // The module where the callback declaration of a target with a struct in its
 // signature names a function that takes a register frame and calls the target.
-function callback_frames(m: ast.Module, target: string): ast.Module {
+function callback_frames(m: ast.Module, target: platforms.Target): ast.Module {
   if !is_native_target(target) {
     return m;
   }
@@ -1113,8 +1113,8 @@ function callback_entry(f: ast.FuncDecl, arm64: bool): string {
 // contents: the address that the dynamic loader writes there. Then the body
 // of each callback declaration. On arm64-darwin the slot names its symbol,
 // so the link makes a bind for it.
-function import_entries(merged: ast.Module, target: string): string {
-  let arm64 = target.starts_with("arm64");
+function import_entries(merged: ast.Module, target: platforms.Target): string {
+  let arm64 = platforms.isa(target) == platforms.Arm64Isa;
   let out = "";
   for f in merged.funcs {
     if is_callback(f) {
@@ -1123,7 +1123,7 @@ function import_entries(merged: ast.Module, target: string): string {
     if parser.is_c_library(f.import_iface) {
       let got = got_label(f.name);
       let slot = "0";
-      if target == "arm64-darwin" {
+      if target == platforms.Arm64DarwinTarget {
         slot = "_" + f.import_wit;
       }
       if arm64 {
@@ -1171,9 +1171,9 @@ function darwin_imports(merged: ast.Module): arm64_native.MachoImports {
   return imp;
 }
 
-function shared_environ_import(imp: elf.SoImports, slot: i32, target: string): elf.SoImports {
+function shared_environ_import(imp: elf.SoImports, slot: i32, target: platforms.Target): elf.SoImports {
   let libc = "libc.so.6";
-  if asmcore.is_android(target) {
+  if platforms.host(target) == platforms.AndroidHost {
     libc = "libc.so";
   }
   return elf.SoImports { libs: imp.libs.append(libc), syms: imp.syms.append("environ"), slots: imp.slots.append(slot), data: imp.data.append(true), weak: imp.weak.append(false) };
@@ -1199,7 +1199,7 @@ function stub_decl(f: ast.FuncDecl, k: i32): string {
 }
 
 // The source of the body that calls C import `f` through stub `k`.
-function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], target: string): string {
+function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], target: platforms.Target): string {
   if f.import_form.data {
     return "function body_" + util.i32_to_string(k) + "(): usize {\n  return " + import_stub(k) + "();\n}\n" + stub_decl(f, k);
   }
@@ -1239,8 +1239,8 @@ function has_c_imports(m: ast.Module): bool {
   return false;
 }
 
-pub function native_imports(m: ast.Module, target: string, shared: bool): ast.Module {
-  if !is_native_target(target) || !(shared || target == "arm64-darwin") || !has_c_imports(m) {
+pub function native_imports(m: ast.Module, target: platforms.Target, shared: bool): ast.Module {
+  if !is_native_target(target) || !(shared || target == platforms.Arm64DarwinTarget) || !has_c_imports(m) {
     return m;
   }
   let called = norc_callees(m);
@@ -1657,7 +1657,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
 // or the first refusal of either.
-function native_bindings(m: ast.Module, target: string, shared: bool, java_dir: string): (ast.Module, JniMethod[], string) {
+function native_bindings(m: ast.Module, target: platforms.Target, shared: bool, java_dir: string): (ast.Module, JniMethod[], string) {
   let none: JniMethod[] = [];
   let callback_bad = callback_refusal(m);
   if callback_bad.len() > 0 {
@@ -1677,7 +1677,7 @@ function native_bindings(m: ast.Module, target: string, shared: bool, java_dir: 
 
 // The JNI methods of a build, or a refusal: they need a native -shared
 // build, and -jni-java needs at least one.
-function jni_build_methods(m: ast.Module, target: string, shared: bool, java_dir: string): (JniMethod[], string) {
+function jni_build_methods(m: ast.Module, target: platforms.Target, shared: bool, java_dir: string): (JniMethod[], string) {
   let (jni, bad) = jni_methods(m);
   if bad.len() > 0 {
     return (jni, bad);
@@ -2067,7 +2067,7 @@ pub function freestanding_roots(merged: ast.Module, export_list: string): (ast.M
 
 // A provider of a capability that the target does not grant is an entry. The
 // runtime calls it, as an embedder calls an -export entry.
-pub function provider_entries(m: ast.Module, target: string): ast.Module {
+pub function provider_entries(m: ast.Module, target: platforms.Target): ast.Module {
   for pv in parser.marked(m, "provide") {
     if platforms.provider_used(target, pv.arg) {
       m = ast.Module { ...m, exports: m.exports.append(ast.ExportBinding { func_name: pv.func_name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
@@ -2367,7 +2367,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
   return (vals, sizes);
 }
 
-function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
+function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(target, "assembler", p.unknown);
@@ -2409,7 +2409,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
   return util.to_u8(so);
 }
 
-function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
+function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): u8[] {
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   let tv = elf.elf_text_off_so(note);
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);
@@ -2526,24 +2526,24 @@ function is_flag(a: string): bool {
 
 // A target with no host: its artifact is assembly that an embedder links and
 // calls through the -export functions.
-pub function is_freestanding(t: string): bool {
-  return platforms.for_target(t).environment == "freestanding";
+pub function is_freestanding(t: platforms.Target): bool {
+  return platforms.host(t) == platforms.NoHost;
 }
 
 // A target with no host under the program: freestanding or a kernel image.
-function is_hostless(t: string): bool {
-  return platforms.for_target(t).capabilities.len() == 0 && platforms.for_target(t).known;
+function is_hostless(t: platforms.Target): bool {
+  return platforms.for_target(t).capabilities.len() == 0;
 }
 
 // The targets with a native backend and a binary image.
-function is_native_target(t: string): bool {
-  return t == "x86-64-linux" || t == "arm64-linux" || t == "x86-64-android" || t == "arm64-android" || t == "arm64-darwin";
+function is_native_target(t: platforms.Target): bool {
+  return t == platforms.X86LinuxTarget || t == platforms.Arm64LinuxTarget || t == platforms.X86AndroidTarget || t == platforms.Arm64AndroidTarget || t == platforms.Arm64DarwinTarget;
 }
 
 // A target with no host refuses the build in the backend instead.
-function sanitize_warning(target: string): string {
-  if target == "wasm32-wasi-http" {
-    return "fern: warning: -sanitize on -target " + target + " prints the leak census at process exit, which a request handler never reaches";
+function sanitize_warning(target: platforms.Target): string {
+  if target == platforms.Wasm32WasiHttpTarget {
+    return "fern: warning: -sanitize on -target " + platforms.name(target) + " prints the leak census at process exit, which a request handler never reaches";
   }
   return "";
 }
@@ -2606,30 +2606,30 @@ function remap_path(remaps: PathRemap[], path: string): string {
   return path;
 }
 
-function harden_refused(harden: bool, target: string): bool {
-  if !harden || target == "arm64-linux" || target == "x86-64-linux" || asmcore.is_android(target) || target == "wasm32-wasi" || target == "wasm32-wasi-http" {
+function harden_refused(harden: bool, target: platforms.Target): bool {
+  if !harden || target == platforms.Arm64LinuxTarget || target == platforms.X86LinuxTarget || platforms.host(target) == platforms.AndroidHost || target == platforms.Wasm32WasiTarget || target == platforms.Wasm32WasiHttpTarget {
     return false;
   }
-  eprint("fern: -harden is only supported for -target arm64-linux, x86-64-linux, arm64-android, x86-64-android, wasm32-wasi and wasm32-wasi-http (got \"" + target + "\")");
+  eprint("fern: -harden is only supported for -target arm64-linux, x86-64-linux, arm64-android, x86-64-android, wasm32-wasi and wasm32-wasi-http (got \"" + platforms.name(target) + "\")");
   return true;
 }
 
 // The -harden, -pie, -heap-limit and -quarantine refusals as one answer; the
 // two size values are below zero after their own refusal.
-function switches_refused(harden: bool, pie: bool, target: string, shared: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64): bool {
+function switches_refused(harden: bool, pie: bool, target: platforms.Target, shared: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64): bool {
   return harden_refused(harden, target) || pie_refused(pie, target, shared) || heap_limit < 0i64 || quarantine < 0i64 || cpu_limit < 0i64;
 }
 
 // An Android executable is position independent with or without the flag.
-function pie_refused(pie: bool, target: string, shared: bool): bool {
-  if !pie || (target == "arm64-linux" || target == "x86-64-linux" || asmcore.is_android(target)) && !shared {
+function pie_refused(pie: bool, target: platforms.Target, shared: bool): bool {
+  if !pie || (target == platforms.Arm64LinuxTarget || target == platforms.X86LinuxTarget || platforms.host(target) == platforms.AndroidHost) && !shared {
     return false;
   }
   let with = "";
   if shared {
     with = " with -shared";
   }
-  eprint("fern: -pie is only supported for -target arm64-linux, x86-64-linux, arm64-android and x86-64-android executables (got \"" + target + "\"" + with + ")");
+  eprint("fern: -pie is only supported for -target arm64-linux, x86-64-linux, arm64-android and x86-64-android executables (got \"" + platforms.name(target) + "\"" + with + ")");
   return true;
 }
 
@@ -2650,12 +2650,12 @@ function job_count(text: string): i32 {
 
 // The -cpu-limit value in seconds: zero without the flag, below zero after a
 // refusal. Only the Linux kernel of a process target takes the limit at startup.
-function cpu_limit_seconds(text: string, target: string): i64 {
+function cpu_limit_seconds(text: string, target: platforms.Target): i64 {
   if text.len() == 0 {
     return 0i64;
   }
-  if !util.has_str(["x86-64-linux", "arm64-linux", "x86-64-android", "arm64-android"], target) {
-    eprint("fern: -cpu-limit is only supported for the Linux and Android targets (got \"" + target + "\")");
+  if platforms.host(target) != platforms.LinuxHost && platforms.host(target) != platforms.AndroidHost {
+    eprint("fern: -cpu-limit is only supported for the Linux and Android targets (got \"" + platforms.name(target) + "\")");
     return 0i64 - 1i64;
   }
   let value = 0i64;
@@ -2674,13 +2674,13 @@ function cpu_limit_seconds(text: string, target: string): i64 {
 }
 
 // The -heap-limit value in bytes: zero without the flag, below zero after a refusal.
-function heap_limit_bytes(text: string, target: string): i64 {
+function heap_limit_bytes(text: string, target: platforms.Target): i64 {
   if text.len() == 0 {
     return 0i64;
   }
-  let wasm = target.starts_with("wasm32-");
+  let wasm = platforms.isa(target) == platforms.Wasm32Isa;
   if !is_native_target(target) && !wasm {
-    eprint("fern: -heap-limit is only supported for the native and wasm targets (got \"" + target + "\")");
+    eprint("fern: -heap-limit is only supported for the native and wasm targets (got \"" + platforms.name(target) + "\")");
     return 0i64 - 1i64;
   }
   let value = size_bytes(text);
@@ -2698,16 +2698,16 @@ function heap_limit_bytes(text: string, target: string): i64 {
 // The -ram layout of a kernel image: its base and its size in bytes. The base
 // is a multiple of 64K, the end is in the 40-bit physical address space, and
 // the size holds the 1M stack and some heap.
-function ram_layout(text: string, target: string): (i64, i64, bool) {
-  let kernel = platforms.entry_shape(target) == "reset";
+function ram_layout(text: string, target: platforms.Target): (i64, i64, bool) {
+  let kernel = platforms.entry_shape(target) == platforms.ResetEntry;
   if text.len() == 0 {
     if kernel {
-      eprint("fern: -target " + target + " needs -ram BASE,SIZE, the RAM that the loader puts the image in");
+      eprint("fern: -target " + platforms.name(target) + " needs -ram BASE,SIZE, the RAM that the loader puts the image in");
     }
     return (0i64, 0i64, !kernel);
   }
   if !kernel {
-    eprint("fern: -ram is only for a kernel target such as arm64-kernel (got \"" + target + "\")");
+    eprint("fern: -ram is only for a kernel target such as arm64-kernel (got \"" + platforms.name(target) + "\")");
     return (0i64, 0i64, false);
   }
   let parts = text.split(",");
@@ -2728,15 +2728,15 @@ function ram_layout(text: string, target: string): (i64, i64, bool) {
 // The end of the RAM a kernel image can use. An arm64 image has the 40-bit
 // physical address space. An x86-64 image starts in 32-bit protected mode, and
 // its linker keeps 32-bit addresses.
-function ram_limit(target: string): i64 {
-  if platforms.target_isa(target) == "x86-64" {
+function ram_limit(target: platforms.Target): i64 {
+  if platforms.isa(target) == platforms.X86Isa {
     return 2147483648i64;
   }
   return 1099511627776i64;
 }
 
-function ram_limit_text(target: string): string {
-  if platforms.target_isa(target) == "x86-64" {
+function ram_limit_text(target: platforms.Target): string {
+  if platforms.isa(target) == platforms.X86Isa {
     return "2G";
   }
   return "1T";
@@ -2767,10 +2767,10 @@ function ram_number(text: string): i64 {
 
 // -stack-report: the report for the assembly `text`, and the exit code. The
 // failures of the check go to stderr.
-function run_stack_report(text: string, target: string, limit_text: string, bounds_path: string): i32 {
-  let isa = platforms.for_target(target).isa;
-  if isa == "wasm32" {
-    eprint("fern: -stack-report reads the code of a native target; -target " + target + " has none");
+function run_stack_report(text: string, target: platforms.Target, limit_text: string, bounds_path: string): i32 {
+  let isa = platforms.isa(target);
+  if isa == platforms.Wasm32Isa {
+    eprint("fern: -stack-report reads the code of a native target; -target " + platforms.name(target) + " has none");
     return 2;
   }
   let limit = 0i64;
@@ -2801,7 +2801,7 @@ function run_stack_report(text: string, target: string, limit_text: string, boun
       }
     }
   }
-  match stackuse.report(text, isa != "x86-64", given, limit) {
+  match stackuse.report(text, isa == platforms.Arm64Isa, given, limit) {
     Ok(r) => {
       write(r.text);
       for f in r.failures {
@@ -3265,12 +3265,10 @@ function run_manifest(path: string): i32 {
 }
 
 function list_targets(): i32 {
-  let all = platforms.targets();
-  for i in 0..all.len() {
-    let name = all[i];
-    let line = name + ": " + platforms.description(name) + "\n";
-    line = line + "    capabilities: " + bracket_words(platforms.for_target(name).capabilities) + "\n";
-    let kinds = platforms.handler_kinds(name);
+  for target in platforms.targets() {
+    let line = platforms.name(target) + ": " + platforms.description(target) + "\n";
+    line = line + "    capabilities: " + bracket_words(platforms.for_target(target).capabilities) + "\n";
+    let kinds = platforms.handler_kinds(target);
     if kinds.len() > 0 {
       line = line + "    handlers:     " + bracket_words(kinds) + "\n";
     }
@@ -3294,8 +3292,8 @@ function main(): i32 {
   return util.arr_push_cliff_report("fern", run());
 }
 
-function target_writes_binary(t: string, emit: string): bool {
-  if emit.len() > 0 {
+function target_writes_binary(t: platforms.Target, emit: emitforms.Form): bool {
+  if emit != emitforms.DefaultForm {
     return false;
   }
   return is_native_target(t);
@@ -3335,7 +3333,7 @@ function output_source(out_path: string, files: string[]): string {
 }
 
 // The output is the image when the build made one, and the text otherwise.
-function write_output(out_path: string, text: string, image: u8[], t: string, emit: string): Result[(), IoError] {
+function write_output(out_path: string, text: string, image: u8[], t: platforms.Target, emit: emitforms.Form): Result[(), IoError] {
   if image.len() == 0 {
     return write_file(out_path, text);
   }
@@ -3359,17 +3357,21 @@ function write_output(out_path: string, text: string, image: u8[], t: string, em
   return write_image_exec(out_path, image);
 }
 
-function host_target(): string {
-  return target_arch() + "-" + target_os();
+function host_target(): platforms.Target {
+  let name = target_arch() + "-" + target_os();
+  let Some(target) = platforms.named(name) else {
+    eprint("fern: internal error: the compiler runs on " + name + ", which is not a target");
+    exit(3);
+  };
+  return target;
 }
 
 // The module without the branches that a build for `target` does not take.
-function built_for(merged: ast.Module, target: string): ast.Module {
-  let desc = platforms.for_target(target);
-  return constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
+function built_for(merged: ast.Module, target: platforms.Target): ast.Module {
+  return constfold.prune_literal_branches(constfold.fold_target_name(merged, target));
 }
 
-pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
+pub function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
   let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
   if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
     return out;
@@ -4464,7 +4466,7 @@ function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: str
   return pkggrants.ModuleAt { dir: actual_dir, owner_dir: package_dir, name: package_name, stdlib: is_stdlib };
 }
 
-function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: string): Bundle {
+function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: platforms.Target): Bundle {
   let entry_path = s.paths[0];
   let entry_ident = flatten.module_ident(util.clean_path(entry_path));
   let dir = util.dir_of(entry_path);
@@ -4609,7 +4611,7 @@ function unloaded_error(rm: modloader.Resolved, ipath: string): string {
 
 struct Loaded { b: Bundle, refused: Finding[] }
 
-function load_checked(s: Sources, root: string, target: string, embed_dir: string): Loaded {
+function load_checked(s: Sources, root: string, target: platforms.Target, embed_dir: string): Loaded {
   let entry_mod = emitforms.entry_module(parser.parse_module(lexer.tokenize(s.srcs[0])), target);
   let b = load_bundle(s, entry_mod, root, target);
   if b.errs.len() > 0 {
@@ -4660,11 +4662,11 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
   return (Bundle { ...b, merged: folded.module }, errs);
 }
 
-function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, target_given: bool, embed_dir: string): Checked {
+function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, target_given: bool, embed_dir: string): Checked {
   return check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given);
 }
 
-function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: string, embed_dir: string): Loaded {
+function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, embed_dir: string): Loaded {
   let (s, err) = entry_sources(entry_path, src);
   if err.len() > 0 {
     let none = parser.parse_module(lexer.tokenize(""));
@@ -4673,7 +4675,7 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
   return load_checked(Sources { ...s, open: open }, root, target, embed_dir);
 }
 
-function check_loaded(ld: Loaded, entry_path: string, target: string, target_given: bool): Checked {
+function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool): Checked {
   if ld.refused.len() > 0 {
     return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
   }
@@ -4688,11 +4690,11 @@ function report_checked(st: DiagStyle, c: Checked): i32 {
   return 1;
 }
 
-function executable_entry_diags(mod: ast.Module, target: string, shared: bool, form: string): util.Diag[] {
-  if shared || form == "asm" || platforms.for_target(target).environment == "wasi-http" {
+function executable_entry_diags(mod: ast.Module, target: platforms.Target, shared: bool, form: emitforms.Form): util.Diag[] {
+  if shared || form == emitforms.AsmForm || platforms.host(target) == platforms.WasiHttpHost {
     return [];
   }
-  if platforms.for_target(target).isa == "wasm32" && mod.exports.len() > 0 {
+  if platforms.isa(target) == platforms.Wasm32Isa && mod.exports.len() > 0 {
     return [];
   }
   for fd in mod.funcs {
@@ -4703,7 +4705,7 @@ function executable_entry_diags(mod: ast.Module, target: string, shared: bool, f
   return [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }];
 }
 
-function check_bundle(b: Bundle, entry_path: string, target: string, target_given: bool): Checked {
+function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if entry_diags.len() > 0 {
@@ -4807,7 +4809,7 @@ function interp_status(v: interp.Value): (i32, string) {
   return (254, "");
 }
 
-function run_repl(root: string, target: string, st: DiagStyle): i32 {
+function run_repl(root: string, target: platforms.Target, st: DiagStyle): i32 {
   print("fern REPL — Ctrl+D to exit");
   let s = interp.new_session();
   if root.len() > 0 {
@@ -4892,7 +4894,7 @@ function repl_parse_error(m: ast.Module, st: DiagStyle, line_number: i32, length
   return has_error(fs);
 }
 
-function run_doctests(path: string, root: string, target: string, embed_dir: string): i32 {
+function run_doctests(path: string, root: string, target: platforms.Target, embed_dir: string): i32 {
   let (src, ok) = read_document(path);
   if !ok {
     return 1;
@@ -4937,7 +4939,7 @@ function run_doctests(path: string, root: string, target: string, embed_dir: str
   return 0;
 }
 
-function run_doctest(path: string, tc: literate.Doctest, root: string, target: string, embed_dir: string): string {
+function run_doctest(path: string, tc: literate.Doctest, root: string, target: platforms.Target, embed_dir: string): string {
   let st = DiagStyle { color: false, ascii: false, terse: false, json: false };
   let srcs = Sources { paths: [path], srcs: [tc.code], maps: [util.LineMap { doc: path, lits: tc.lits, shifts: tc.shifts }], open: modloader.no_buffers() };
   let ld = load_checked(srcs, root, target, embed_dir);
@@ -5270,7 +5272,7 @@ function flatten_path(p: string): string {
   return p.replace("/", "_");
 }
 
-function check_dir(st: DiagStyle, dir: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
+function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
   let mdir = find_manifest_dir(dir);
   if mdir.len() == 0 {
     eprint(mode_message("-check", dir + " is a directory with no fern.toml — pass a .fern file, or run inside a package"));
@@ -5316,7 +5318,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: string, tar
   return 0;
 }
 
-function check_file(st: DiagStyle, entry_path: string, root: string, target: string, target_given: bool, embed_dir: string): i32 {
+function check_file(st: DiagStyle, entry_path: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
   match read_source_file(entry_path, false) {
     Ok(src) => {
       return report_checked(st, check_source(entry_path, src, modloader.no_buffers(), root, target, target_given, embed_dir));
@@ -5331,7 +5333,7 @@ function check_file(st: DiagStyle, entry_path: string, root: string, target: str
 struct Server {
   root: string,
   stdlib: modloader.Buffers,
-  target: string,
+  target: platforms.Target,
   target_given: bool,
   embed_dir: string,
   uris: string[],
@@ -5343,7 +5345,7 @@ struct Server {
 
 struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
-function serve_lsp(pos: string[], embedded_root: string, target: string, target_given: bool, embed_dir: string): i32 {
+function serve_lsp(pos: string[], embedded_root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
   let root = embedded_root;
   if pos.len() > 1 || pos.len() == 1 && root.len() > 0 {
     return usage(embedded_root.len() > 0);
@@ -5354,7 +5356,7 @@ function serve_lsp(pos: string[], embedded_root: string, target: string, target_
   return run_lsp(Server { root: root, stdlib: modloader.no_buffers(), target: target, target_given: target_given, embed_dir: embed_dir, uris: [], srcs: [], published: [], docs: [], shutdown: false });
 }
 
-pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: string, target_given: bool): i32 {
+pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target: platforms.Target, target_given: bool): i32 {
   return run_lsp(Server { root: root, stdlib: stdlib, target: target, target_given: target_given, embed_dir: "", uris: [], srcs: [], published: [], docs: [], shutdown: false });
 }
 
@@ -5925,11 +5927,11 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
   return caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants };
 }
 
-function package_rows(merged: ast.Module, pkgs: caps.Pkg[], target: string): caps.Row[] {
+function package_rows(merged: ast.Module, pkgs: caps.Pkg[], target: platforms.Target): caps.Row[] {
   return caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs);
 }
 
-function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: string): Finding[] {
+function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: platforms.Target): Finding[] {
   let out: Finding[] = [];
   if !caps.enforceable(merged, pkgs) {
     return out;
@@ -6000,9 +6002,8 @@ function exec_and_wait(path: string, argv: string[]): i32 {
   return process.wait_code(pid);
 }
 
-function run_built(target: string, out: string, prog_args: string[], qemu: string): i32 {
-  let desc = platforms.for_target(target);
-  if desc.isa == "wasm32" {
+function run_built(target: platforms.Target, out: string, prog_args: string[], qemu: string): i32 {
+  if platforms.isa(target) == platforms.Wasm32Isa {
     let wt = find_on_path("wasmtime");
     if wt.len() == 0 {
       eprint("fern: -run: wasmtime is not on PATH");
@@ -6018,15 +6019,15 @@ function run_built(target: string, out: string, prog_args: string[], qemu: strin
   for a in prog_args {
     argv = argv.append(a);
   }
-  if desc.isa == target_arch() && desc.environment == target_os() {
+  if target == host_target() {
     return exec_and_wait(out, argv);
   }
-  if desc.environment == "darwin" {
+  if target == platforms.Arm64DarwinTarget {
     eprint("fern: -run: a Mach-O binary runs only on Apple Silicon macOS; the output at " + out + " is ready to run there");
     return 1;
   }
   let emu = qemu;
-  if desc.isa == "x86-64" && emu == "qemu-aarch64" {
+  if platforms.isa(target) == platforms.X86Isa && emu == "qemu-aarch64" {
     emu = "qemu-x86_64";
   }
   let emu_path = emu;
@@ -6051,7 +6052,7 @@ function print_version(root: string): i32 {
       commit = v.trim();
     }
   }
-  write("fern " + commit + "\nbuilt for " + host_target() + "\n");
+  write("fern " + commit + "\nbuilt for " + platforms.name(host_target()) + "\n");
   return 0;
 }
 
@@ -6176,46 +6177,88 @@ function cover_report(path: string, have_path: bool, as_lcov: bool): i32 {
   return 0;
 }
 
+// What one run of the compiler does. BuildCommand has no flag.
+@derive(cmp.Eq)
+enum Command {
+  BuildCommand,
+  CheckCommand,
+  InterpCommand,
+  ReplCommand,
+  FmtCommand,
+  CapabilitiesCommand,
+  ManifestCommand,
+  SignIndexCommand,
+  IndexKeygenCommand,
+  EffectsCommand,
+  TargetsCommand,
+  ResolveCommand,
+  TangleCommand,
+  DocCommand,
+  AddCommand,
+  VendorCommand,
+  FetchCommand,
+  LspCommand,
+  RunCommand,
+  VersionCommand,
+  ExplainCommand,
+  CoverReportCommand,
+  LintCommand,
+  LintRulesCommand,
+  WeaveCommand,
+  DoctestCommand,
+}
+
+// fern-lint: allow cyclomatic-complexity
+function command_of(flag: string): Option[Command] {
+  return match flag {
+    "-check" => Some(CheckCommand),
+    "-interp" => Some(InterpCommand),
+    "-repl" => Some(ReplCommand),
+    "-fmt" => Some(FmtCommand),
+    "-capabilities" => Some(CapabilitiesCommand),
+    "-manifest" => Some(ManifestCommand),
+    "-sign-index" => Some(SignIndexCommand),
+    "-index-keygen" => Some(IndexKeygenCommand),
+    "-effects" => Some(EffectsCommand),
+    "-targets" => Some(TargetsCommand),
+    "-resolve" => Some(ResolveCommand),
+    "-tangle" => Some(TangleCommand),
+    "-doc" => Some(DocCommand),
+    "-add" => Some(AddCommand),
+    "-vendor" => Some(VendorCommand),
+    "-fetch" => Some(FetchCommand),
+    "-lsp" => Some(LspCommand),
+    "-run" => Some(RunCommand),
+    "-version" => Some(VersionCommand),
+    "-explain" => Some(ExplainCommand),
+    "-cover-report" => Some(CoverReportCommand),
+    "-lint" => Some(LintCommand),
+    "-lint-rules" => Some(LintRulesCommand),
+    "-weave" => Some(WeaveCommand),
+    "-doctest" => Some(DoctestCommand),
+    _ => None,
+  };
+}
+
 struct ToolFlags {
-  run_it: bool,
   qemu: string,
-  version: bool,
-  explain: bool,
   explain_code: string,
-  cover_report: bool,
   lcov: bool,
   color_mode: string,
   ascii: bool,
   diag_format: string,
-  lint: bool,
-  lint_rules: bool,
   lint_sets: string[],
   lint_opts: string[],
   lint_cover: string,
-  weave: bool,
   html: bool,
-  doctest: bool,
   dex: string,
 }
 
 function tool_flag(f: CliArg): bool {
-  return f.name == "-run" || f.name == "-qemu" || f.name == "-version" || f.name == "-explain"
-    || f.name == "-cover-report" || f.name == "-lcov" || f.name == "-color" || f.name == "-ascii"
-    || f.name == "-q" || f.name == "-diag-format" || f.name == "-lint" || f.name == "-lint-rules" || f.name == "-lint-set"
-    || f.name == "-lint-opt" || f.name == "-lint-cover" || f.name == "-weave" || f.name == "-html"
-    || f.name == "-doctest" || f.name == "-dex";
+  return util.has_str(["-qemu", "-explain", "-lcov", "-color", "-ascii", "-q", "-diag-format", "-lint-set", "-lint-opt", "-lint-cover", "-html", "-dex"], f.name);
 }
 
 function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
-  if f.name == "-run" {
-    return (ToolFlags { ...tf, run_it: f.on }, 0);
-  }
-  if f.name == "-version" {
-    return (ToolFlags { ...tf, version: f.on }, 0);
-  }
-  if f.name == "-cover-report" {
-    return (ToolFlags { ...tf, cover_report: f.on }, 0);
-  }
   if f.name == "-lcov" {
     return (ToolFlags { ...tf, lcov: f.on }, 0);
   }
@@ -6233,20 +6276,8 @@ function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
     }
     return (ToolFlags { ...tf, diag_format: f.value }, 0);
   }
-  if f.name == "-lint" {
-    return (ToolFlags { ...tf, lint: f.on }, 0);
-  }
-  if f.name == "-lint-rules" {
-    return (ToolFlags { ...tf, lint_rules: f.on }, 0);
-  }
-  if f.name == "-weave" {
-    return (ToolFlags { ...tf, weave: f.on }, 0);
-  }
   if f.name == "-html" {
     return (ToolFlags { ...tf, html: f.on }, 0);
-  }
-  if f.name == "-doctest" {
-    return (ToolFlags { ...tf, doctest: f.on }, 0);
   }
   if f.name == "-dex" {
     return (ToolFlags { ...tf, dex: f.value }, 0);
@@ -6264,7 +6295,7 @@ function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
     return (ToolFlags { ...tf, qemu: f.value }, 0);
   }
   if f.name == "-explain" {
-    return (ToolFlags { ...tf, explain: true, explain_code: f.value }, 0);
+    return (ToolFlags { ...tf, explain_code: f.value }, 0);
   }
   if f.value != "auto" && f.value != "always" && f.value != "never" {
     eprint("fern: -color wants auto, always or never (got \"" + f.value + "\")");
@@ -6273,29 +6304,26 @@ function parse_tool_flag(tf: ToolFlags, f: CliArg): (ToolFlags, i32) {
   return (ToolFlags { ...tf, color_mode: f.value }, 0);
 }
 
-pub function target_refusal(target: string): string {
-  if platforms.for_target(target).known {
-    return "";
-  }
-  let msg = "fern: unknown -target: " + target + " (want one of:";
-  for t in platforms.targets() {
-    msg = msg + " " + t;
+pub function unknown_target(text: string): string {
+  let msg = "fern: unknown -target: " + text + " (want one of:";
+  for target in platforms.targets() {
+    msg = msg + " " + platforms.name(target);
   }
   return msg + ")";
 }
 
 // The world of a wasm32-wasi component: the fern world, or the world in the
 // file that -wit names. The string is the refusal, or "".
-function component_world(wit_path: string, target: string, emit: string): (emitforms.World, string) {
+function component_world(wit_path: string, target: platforms.Target, emit: emitforms.Form): (emitforms.World, string) {
   let fern_world = emitforms.fern_world();
   if wit_path.len() == 0 {
     return (fern_world, "");
   }
-  if target != "wasm32-wasi" {
-    return (fern_world, "fern: -wit gives the world of a wasm32-wasi component; -target " + target + " composes no component");
+  if target != platforms.Wasm32WasiTarget {
+    return (fern_world, "fern: -wit gives the world of a wasm32-wasi component; -target " + platforms.name(target) + " composes no component");
   }
-  if emit.len() > 0 {
-    return (fern_world, "fern: -wit gives the world of a component; -emit " + emit + " writes no component");
+  if emit != emitforms.DefaultForm {
+    return (fern_world, "fern: -wit gives the world of a component; -emit " + emitforms.form_name(emit) + " writes no component");
   }
   match read_file_bytes(wit_path) {
     Ok(b) => {
@@ -6318,56 +6346,57 @@ function component_world(wit_path: string, target: string, emit: string): (emitf
   }
 }
 
-pub function emit_refusal(target: string, emit: string): string {
-  if emit == "command-module" && target != "wasm32-wasi" {
-    return "fern: -emit command-module is not available for -target " + target + " (available for: wasm32-wasi)";
+pub function unknown_form(text: string): string {
+  return "fern: unknown -emit: " + text + " (want asm, core-module, command-module, image, or omit it for the target's default output form)";
+}
+
+pub function emit_refusal(target: platforms.Target, emit: emitforms.Form): string {
+  if emit == emitforms.CommandModuleForm && target != platforms.Wasm32WasiTarget {
+    return "fern: -emit command-module is not available for -target " + platforms.name(target) + " (available for: wasm32-wasi)";
   }
-  if emit.len() > 0 && emit != "asm" && emit != "core-module" && emit != "command-module" && emit != "image" {
-    return "fern: unknown -emit: " + emit + " (want asm, core-module, command-module, image, or omit it for the target's default output form)";
+  if emit == emitforms.ImageForm && target != platforms.Arm64KernelTarget {
+    return "fern: -emit image is the arm64 Linux Image form of -target arm64-kernel; -target " + platforms.name(target) + " has no image form";
   }
-  if emit == "image" && target != "arm64-kernel" {
-    return "fern: -emit image is the arm64 Linux Image form of -target arm64-kernel; -target " + target + " has no image form";
-  }
-  if emit == "core-module" && platforms.for_target(target).isa != "wasm32" {
-    return "fern: -emit core-module is a wasm output form; -target " + target + " has no core module to emit";
+  if emit == emitforms.CoreModuleForm && platforms.isa(target) != platforms.Wasm32Isa {
+    return "fern: -emit core-module is a wasm output form; -target " + platforms.name(target) + " has no core module to emit";
   }
   return "";
 }
 
-function output_form(target: string, emit: string, has_out: bool): (string, string) {
-  if is_freestanding(target) && has_out && emit != "asm" {
-    return ("", "-target " + target + " writes assembly only; pass -emit asm");
+function output_form(target: platforms.Target, emit: emitforms.Form, has_out: bool): (emitforms.Form, string) {
+  if is_freestanding(target) && has_out && emit != emitforms.AsmForm {
+    return (emitforms.DefaultForm, "-target " + platforms.name(target) + " writes assembly only; pass -emit asm");
   }
-  if has_out || emit == "asm" {
+  if has_out || emit == emitforms.AsmForm {
     return (core_form(emit), "");
   }
-  if platforms.for_target(target).isa != "wasm32" {
-    return ("asm", "");
+  if platforms.isa(target) != platforms.Wasm32Isa {
+    return (emitforms.AsmForm, "");
   }
-  if emit.len() > 0 {
-    return ("", "-emit " + emit + " for -target " + target + " writes a binary; pass -o OUTPUT");
+  if emit != emitforms.DefaultForm {
+    return (emitforms.DefaultForm, "-emit " + emitforms.form_name(emit) + " for -target " + platforms.name(target) + " writes a binary; pass -o OUTPUT");
   }
-  return ("", "-target " + target + " requires -o OUTPUT (the component is a binary)");
+  return (emitforms.DefaultForm, "-target " + platforms.name(target) + " requires -o OUTPUT (the component is a binary)");
 }
 
-pub function core_form(emit: string): string {
-  if emit == "command-module" {
-    return "core-module";
+pub function core_form(emit: emitforms.Form): emitforms.Form {
+  if emit == emitforms.CommandModuleForm {
+    return emitforms.CoreModuleForm;
   }
   return emit;
 }
 
-function run_output(target: string, emit: string, shared: bool, out_path: string): (string, string, i32) {
-  if emit == "asm" || shared {
+function run_output(target: platforms.Target, emit: emitforms.Form, shared: bool, out_path: string): (string, string, i32) {
+  if emit == emitforms.AsmForm || shared {
     eprint("fern: -run executes the built program; it cannot be combined with -emit asm or -shared");
     return ("", "", 2);
   }
-  if target == "wasm32-wasi-http" {
+  if target == platforms.Wasm32WasiHttpTarget {
     eprint("fern: -run cannot serve -target wasm32-wasi-http; build it with -o OUT.wasm and run `wasmtime serve OUT.wasm`");
     return ("", "", 2);
   }
   if is_hostless(target) {
-    eprint("fern: -run cannot run -target " + target + ": the target has no host to run it on");
+    eprint("fern: -run cannot run -target " + platforms.name(target) + ": the target has no host to run it on");
     return ("", "", 2);
   }
   if out_path.len() > 0 {
@@ -6395,13 +6424,13 @@ function run_output(target: string, emit: string, shared: bool, out_path: string
     }
   }
   let out = dir + "/prog";
-  if platforms.for_target(target).isa == "wasm32" {
+  if platforms.isa(target) == platforms.Wasm32Isa {
     out += ".wasm";
   }
   return (out, dir, 0);
 }
 
-function run_and_clean(target: string, out: string, dir: string, prog_args: string[], qemu: string): i32 {
+function run_and_clean(target: platforms.Target, out: string, dir: string, prog_args: string[], qemu: string): i32 {
   let status = run_built(target, out, prog_args, qemu);
   if dir.len() > 0 {
     let _ = remove_file(out);
@@ -6788,51 +6817,51 @@ function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_dif
   return code;
 }
 
-function coverage_refusal(cover_on: bool, mode_interp: bool, mode_check: bool, target: string): string {
-  if cover_on && mode_interp {
+function coverage_refusal(cover_on: bool, command: Command, target: platforms.Target): string {
+  if cover_on && command == InterpCommand {
     return "fern: -cover instruments compiled code; -interp does not lower, so it has no coverage to report";
   }
-  if cover_on && !mode_check && target != "x86-64-linux" && target != "arm64-linux" {
-    return "fern: -cover: -target " + target + " has no coverage instrumentation — build for x86-64-linux or arm64-linux, or drop -cover";
+  if cover_on && command != CheckCommand && target != platforms.X86LinuxTarget && target != platforms.Arm64LinuxTarget {
+    return "fern: -cover: -target " + platforms.name(target) + " has no coverage instrumentation — build for x86-64-linux or arm64-linux, or drop -cover";
   }
   return "";
 }
 
 // An x86 Android executable uses PIE, like its ARM counterpart.
-function executable_pie(pie: bool, target: string, shared: bool): bool {
-  return pie || target == "x86-64-android" && !shared;
+function executable_pie(pie: bool, target: platforms.Target, shared: bool): bool {
+  return pie || target == platforms.X86AndroidTarget && !shared;
 }
 
-function x86_executable_page_align(target: string): i32 {
-  if target == "x86-64-android" {
+function x86_executable_page_align(target: platforms.Target): i32 {
+  if target == platforms.X86AndroidTarget {
     return elf.elf_x86_android_page_align();
   }
   return elf.elf_x86_page_align();
 }
 
-function shared_refusal(shared: bool, target: string, out_path: string, emit: string): string {
+function shared_refusal(shared: bool, target: platforms.Target, out_path: string, emit: emitforms.Form): string {
   if !shared {
     return "";
   }
-  if !is_native_target(target) || target == "arm64-darwin" {
-    return "fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got \"" + target + "\")";
+  if !is_native_target(target) || target == platforms.Arm64DarwinTarget {
+    return "fern: -shared is only supported with -target x86-64-linux, arm64-linux, x86-64-android or arm64-android (got \"" + platforms.name(target) + "\")";
   }
-  if out_path.len() == 0 && emit != "asm" {
+  if out_path.len() == 0 && emit != emitforms.AsmForm {
     return "fern: -shared requires -o OUTPUT.so";
   }
   return "";
 }
 
-function cli_backend_refusal(backend: string, target: string): string {
+function cli_backend_refusal(backend: string, target: platforms.Target): string {
   if backend != "" && backend != "ssa" && backend != "flat" {
     return "fern: unknown -backend: " + backend + " (want flat or ssa, or omit it for the target's default emitter)";
   }
-  let ssa_isa = platforms.for_target(target).isa == "arm64" || platforms.for_target(target).isa == "x86-64";
+  let ssa_isa = platforms.isa(target) == platforms.Arm64Isa || platforms.isa(target) == platforms.X86Isa;
   if backend == "ssa" && !ssa_isa {
-    return "fern: -backend ssa is not available for -target " + target + " (available for: arm64-linux, arm64-darwin, arm64-android, x86-64-linux, x86-64-android)";
+    return "fern: -backend ssa is not available for -target " + platforms.name(target) + " (available for: arm64-linux, arm64-darwin, arm64-android, x86-64-linux, x86-64-android)";
   }
   if backend == "flat" && ssa_isa {
-    return "fern: -backend flat is not available for -target " + target + ": the stack machine's function emitter was retired, and the register path (-backend ssa, the default) is the only emitter on arm64 and x86-64";
+    return "fern: -backend flat is not available for -target " + platforms.name(target) + ": the stack machine's function emitter was retired, and the register path (-backend ssa, the default) is the only emitter on arm64 and x86-64";
   }
   return "";
 }
@@ -8296,7 +8325,7 @@ function apk_launch(adb: string, path: string, app: apk.App): i32 {
   return exec_and_wait(adb, [adb, "shell", script]);
 }
 
-function run_repl_paths(pos: string[], embedded_root: string, target: string, st: DiagStyle): i32 {
+function run_repl_paths(pos: string[], embedded_root: string, target: platforms.Target, st: DiagStyle): i32 {
   let embedded = embedded_root.len() > 0;
   if pos.len() > 1 || pos.len() == 1 && embedded {
     return usage(embedded);
@@ -8307,7 +8336,7 @@ function run_repl_paths(pos: string[], embedded_root: string, target: string, st
   return run_repl(embedded_root, target, st);
 }
 
-function run_document_mode(entry_path: string, have_entry: bool, embedded: bool, prog_args: string[], tf: ToolFlags, root: string, target: string, embed_dir: string, out_path: string, chunk: string): i32 {
+function run_document_mode(entry_path: string, have_entry: bool, embedded: bool, prog_args: string[], command: Command, html: bool, root: string, target: platforms.Target, embed_dir: string, out_path: string, chunk: string): i32 {
   if !have_entry {
     return usage(embedded);
   }
@@ -8315,13 +8344,13 @@ function run_document_mode(entry_path: string, have_entry: bool, embedded: bool,
     eprint("fern: one document expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\"");
     return 2;
   }
-  if tf.doctest {
+  if command == DoctestCommand {
     return run_doctests(entry_path, root, target, embed_dir);
   }
-  return run_tangle(entry_path, out_path, chunk, tf.weave, tf.html);
+  return run_tangle(entry_path, out_path, chunk, command == WeaveCommand, html);
 }
 
-function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: string, prog_args: string[]): i32 {
+function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: platforms.Target, prog_args: string[]): i32 {
   let merged = b.merged;
   if eprint_findings(st, errors_of(flatten.handler_serve_diags(b.entry, target)), entry_path, b.files, b.maps) {
     return 1;
@@ -8348,33 +8377,17 @@ struct CliFlags {
   root: string,
   have_root: bool,
   prog_args: string[],
-  target: string,
-  emit: string,
-  mode_check: bool,
-  mode_interp: bool,
+  target: platforms.Target,
+  emit: emitforms.Form,
+  command: Command,
   tf: ToolFlags,
-  mode_fmt: bool,
   fmt_write: bool,
   fmt_diff: bool,
-  mode_caps: bool,
-  mode_manifest: bool,
-  mode_sign_index: bool,
-  mode_index_keygen: bool,
   sign_key: string,
   profile_name: string,
-  mode_effects: bool,
-  mode_targets: bool,
-  mode_resolve: bool,
-  mode_tangle: bool,
   chunk: string,
   grant: string,
-  mode_doc: bool,
   doc_links: string,
-  mode_add: bool,
-  mode_vendor: bool,
-  mode_fetch: bool,
-  mode_lsp: bool,
-  mode_repl: bool,
   pos: string[],
   backend: string,
   embed_dir: string,
@@ -8407,41 +8420,26 @@ struct CliFlags {
   jobs_text: string,
   have_entry: bool,
   target_given: bool,
+  // The refusal of a -target or -emit value. Empty when the value is good.
+  bad_target: string,
+  bad_emit: string,
   prog_sep: bool,
   status: i32,
 }
 
-const CLI_FLAGS_1: string[] = ["-check"];
+const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
+const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds"];
 
-const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds"];
+const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
-const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-keygen", "-key", "-shared", "-export"];
+const CLI_FLAGS_4: string[] = ["-array-report", "-doc-source"];
 
-const CLI_FLAGS_5: string[] = ["-capabilities", "-effects", "-array-report", "-tangle", "-doc", "-doc-source", "-add", "-fetch", "-vendor"];
+const CLI_FLAGS_5: string[] = ["-chunk", "-grant", "-emit", "-O", "-target", "-embed", "-wit"];
 
-const CLI_FLAGS_6: string[] = ["-lsp", "-resolve", "-targets", "-chunk", "-grant", "-emit", "-O", "-target", "-embed", "-wit"];
-
-const CLI_FLAGS_7: string[] = ["-o", "-stdlib"];
+const CLI_FLAGS_6: string[] = ["-o", "-stdlib"];
 
 function cli_flags_1(o: CliFlags, f: CliArg): CliFlags {
-  if f.name == "-check" {
-    return CliFlags { ...o, mode_check: f.on };
-  }
-  return o;
-}
-
-function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
-  if f.name == "-interp" {
-    return CliFlags { ...o, mode_interp: f.on };
-  }
-  if f.name == "-repl" {
-    return CliFlags { ...o, mode_repl: f.on };
-  }
-  if f.name == "-fmt" {
-    return CliFlags { ...o, mode_fmt: f.on };
-  }
   if f.name == "-w" {
     return CliFlags { ...o, fmt_write: f.on };
   }
@@ -8466,7 +8464,7 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   return o;
 }
 
-function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
+function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-size" {
     return CliFlags { ...o, size: f.on };
   }
@@ -8504,7 +8502,7 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
     return CliFlags { ...o, jobs_text: f.value };
   }
   if f.name == "-stack-report" {
-    return CliFlags { ...o, stack_report: f.on, emit: if f.on { "asm" } else { o.emit } };
+    return CliFlags { ...o, stack_report: f.on, emit: if f.on { emitforms.AsmForm } else { o.emit } };
   }
   if f.name == "-stack-limit" {
     return CliFlags { ...o, stack_limit: f.value };
@@ -8515,18 +8513,9 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   return o;
 }
 
-function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
+function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-profile" {
     return CliFlags { ...o, profile_name: f.value };
-  }
-  if f.name == "-manifest" {
-    return CliFlags { ...o, mode_manifest: f.on };
-  }
-  if f.name == "-sign-index" {
-    return CliFlags { ...o, mode_sign_index: f.on };
-  }
-  if f.name == "-index-keygen" {
-    return CliFlags { ...o, mode_index_keygen: f.on };
   }
   if f.name == "-key" {
     return CliFlags { ...o, sign_key: f.value };
@@ -8540,50 +8529,20 @@ function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
   return o;
 }
 
-function cli_flags_5(o: CliFlags, f: CliArg): CliFlags {
-  if f.name == "-capabilities" {
-    return CliFlags { ...o, mode_caps: f.on };
-  }
-  if f.name == "-effects" {
-    return CliFlags { ...o, mode_effects: f.on };
-  }
+function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-array-report" {
     if f.on {
       return CliFlags { ...o, array_report: semarrayreport.Stdout };
     }
     return o;
   }
-  if f.name == "-tangle" {
-    return CliFlags { ...o, mode_tangle: f.on };
-  }
-  if f.name == "-doc" {
-    return CliFlags { ...o, mode_doc: f.on };
-  }
   if f.name == "-doc-source" {
     return CliFlags { ...o, doc_links: f.value };
-  }
-  if f.name == "-add" {
-    return CliFlags { ...o, mode_add: f.on };
-  }
-  if f.name == "-fetch" {
-    return CliFlags { ...o, mode_fetch: f.on };
-  }
-  if f.name == "-vendor" {
-    return CliFlags { ...o, mode_vendor: f.on };
   }
   return o;
 }
 
-function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
-  if f.name == "-lsp" {
-    return CliFlags { ...o, mode_lsp: f.on };
-  }
-  if f.name == "-resolve" {
-    return CliFlags { ...o, mode_resolve: f.on };
-  }
-  if f.name == "-targets" {
-    return CliFlags { ...o, mode_targets: f.on };
-  }
+function cli_flags_5(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-chunk" {
     return CliFlags { ...o, chunk: f.value };
   }
@@ -8591,13 +8550,19 @@ function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
     return CliFlags { ...o, grant: f.value };
   }
   if f.name == "-emit" {
-    return CliFlags { ...o, emit: f.value };
+    let Some(emit) = emitforms.form_named(f.value) else {
+      return CliFlags { ...o, bad_emit: unknown_form(f.value) };
+    };
+    return CliFlags { ...o, emit: emit, bad_emit: "" };
   }
   if f.name == "-O" {
     return CliFlags { ...o, optimize: f.on };
   }
   if f.name == "-target" {
-    return CliFlags { ...o, target: f.value, target_given: true };
+    let Some(target) = platforms.named(f.value) else {
+      return CliFlags { ...o, bad_target: unknown_target(f.value) };
+    };
+    return CliFlags { ...o, target: target, target_given: true, bad_target: "" };
   }
   if f.name == "-embed" {
     return CliFlags { ...o, embed_dir: f.value };
@@ -8608,7 +8573,7 @@ function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
   return o;
 }
 
-function cli_flags_7(o: CliFlags, f: CliArg): CliFlags {
+function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-o" {
     return CliFlags { ...o, out_path: f.value };
   }
@@ -8628,32 +8593,16 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     have_root: embedded,
     prog_args: [],
     target: host_target(),
-    emit: "",
-    mode_check: false,
-    mode_interp: false,
-    tf: ToolFlags { run_it: false, qemu: "qemu-aarch64", version: false, explain: false, explain_code: "", cover_report: false, lcov: false, color_mode: "auto", ascii: false, diag_format: diag_format_from_env(), lint: false, lint_rules: false, lint_sets: no_strs, lint_opts: no_strs, lint_cover: "", weave: false, html: false, doctest: false, dex: "" },
-    mode_fmt: false,
+    emit: emitforms.DefaultForm,
+    command: BuildCommand,
+    tf: ToolFlags { qemu: "qemu-aarch64", explain_code: "", lcov: false, color_mode: "auto", ascii: false, diag_format: diag_format_from_env(), lint_sets: no_strs, lint_opts: no_strs, lint_cover: "", html: false, dex: "" },
     fmt_write: false,
     fmt_diff: false,
-    mode_caps: false,
-    mode_manifest: false,
-    mode_sign_index: false,
-    mode_index_keygen: false,
     sign_key: "",
     profile_name: "",
-    mode_effects: false,
-    mode_targets: false,
-    mode_resolve: false,
-    mode_tangle: false,
     chunk: "",
     grant: "",
-    mode_doc: false,
     doc_links: "",
-    mode_add: false,
-    mode_vendor: false,
-    mode_fetch: false,
-    mode_lsp: false,
-    mode_repl: false,
     pos: [],
     backend: "",
     embed_dir: "",
@@ -8686,6 +8635,8 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     jobs_text: "",
     have_entry: false,
     target_given: false,
+    bad_target: "",
+    bad_emit: "",
     prog_sep: false,
     status: -1,
   };
@@ -8706,6 +8657,13 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
         return CliFlags { ...o, status: 2 };
       }
       i = f.last;
+      if let Some(command) = command_of(f.name) {
+        if f.on {
+          o = CliFlags { ...o, command: command };
+        } else if o.command == command {
+          o = CliFlags { ...o, command: BuildCommand };
+        }
+      }
     }
     if o.have_entry {
       if !o.have_root {
@@ -8731,30 +8689,31 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
       if f.on {
         return CliFlags { ...o, status: help(embedded) };
       }
-    } else if util.has_str(CLI_FLAGS_1, f.name) {
-      o = cli_flags_1(o, f);
     } else if tool_flag(f) {
       let (ntf, bad) = parse_tool_flag(o.tf, f);
       if bad != 0 {
         return CliFlags { ...o, status: bad };
       }
       o = CliFlags { ...o, tf: ntf };
+    } else if util.has_str(CLI_FLAGS_1, f.name) {
+      o = cli_flags_1(o, f);
     } else if util.has_str(CLI_FLAGS_2, f.name) {
       o = cli_flags_2(o, f);
     } else if util.has_str(CLI_FLAGS_3, f.name) {
       o = cli_flags_3(o, f);
-    } else if util.has_str(CLI_FLAGS_4, f.name) {
-      o = cli_flags_4(o, f);
     } else if is_android_flag(f.name) {
       o = CliFlags { ...o, apk_opts: android_flag(o.apk_opts, f) };
     } else if f.name == "-app" || f.name.starts_with("-app-") {
       o = CliFlags { ...o, app_opts: macos_flag(o.app_opts, f) };
+    } else if util.has_str(CLI_FLAGS_4, f.name) {
+      o = cli_flags_4(o, f);
     } else if util.has_str(CLI_FLAGS_5, f.name) {
       o = cli_flags_5(o, f);
     } else if util.has_str(CLI_FLAGS_6, f.name) {
       o = cli_flags_6(o, f);
-    } else if util.has_str(CLI_FLAGS_7, f.name) {
-      o = cli_flags_7(o, f);
+    }
+    if o.status >= 0 {
+      return o;
     }
     i += 1;
   }
@@ -8785,32 +8744,16 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let prog_args = o.prog_args;
   let target = o.target;
   let emit = o.emit;
-  let mode_check = o.mode_check;
-  let mode_interp = o.mode_interp;
+  let command = o.command;
   let no_strs: string[] = [];
   let tf = o.tf;
-  let mode_fmt = o.mode_fmt;
   let fmt_write = o.fmt_write;
   let fmt_diff = o.fmt_diff;
-  let mode_caps = o.mode_caps;
-  let mode_manifest = o.mode_manifest;
-  let mode_sign_index = o.mode_sign_index;
-  let mode_index_keygen = o.mode_index_keygen;
   let sign_key = o.sign_key;
   let profile_name = o.profile_name;
-  let mode_effects = o.mode_effects;
-  let mode_targets = o.mode_targets;
-  let mode_resolve = o.mode_resolve;
-  let mode_tangle = o.mode_tangle;
   let chunk = o.chunk;
   let grant = o.grant;
-  let mode_doc = o.mode_doc;
   let doc_links = o.doc_links;
-  let mode_add = o.mode_add;
-  let mode_vendor = o.mode_vendor;
-  let mode_fetch = o.mode_fetch;
-  let mode_lsp = o.mode_lsp;
-  let mode_repl = o.mode_repl;
   let pos = o.pos;
   let backend = o.backend;
   let embed_dir = o.embed_dir;
@@ -8854,68 +8797,67 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     eprint("fern: -profile takes safe, hardened, diagnostic or minimal (got \"" + profile_name + "\")");
     return 2;
   }
-  if mode_targets {
+  if command == TargetsCommand {
     return list_targets();
   }
-  if mode_manifest {
+  if command == ManifestCommand {
     return run_manifest(entry_path);
   }
-  if mode_sign_index {
+  if command == SignIndexCommand {
     return indexsign.run(entry_path, sign_key);
   }
-  if mode_index_keygen {
+  if command == IndexKeygenCommand {
     return indexsign.keygen(entry_path);
   }
-  if tf.version {
+  if command == VersionCommand {
     return print_version(root);
   }
-  if tf.explain {
+  if command == ExplainCommand {
     return explain_cli(pos, embedded_root, tf.explain_code);
   }
-  if tf.cover_report {
+  if command == CoverReportCommand {
     return cover_report(entry_path, have_entry, tf.lcov);
   }
-  if tf.lint_rules {
+  if command == LintRulesCommand {
     write(lint.rules_listing());
     return 0;
   }
   if tf.dex.len() > 0 {
     return run_dex(tf.dex, pos);
   }
-  if tf.lint {
+  if command == LintCommand {
     return run_lint(st, pos, tf.lint_sets, tf.lint_opts, tf.lint_cover);
   }
 
-  if mode_resolve {
+  if command == ResolveCommand {
     return run_resolve(abs_dir(entry_path), fetcher);
   }
 
-  if mode_fetch {
+  if command == FetchCommand {
     return run_fetch(abs_dir(entry_path), fetcher);
   }
 
-  if mode_vendor {
+  if command == VendorCommand {
     return run_vendor(abs_dir(entry_path));
   }
 
-  if mode_tangle || tf.weave || tf.doctest {
-    return run_document_mode(entry_path, have_entry, embedded, prog_args, tf, root, target, embed_dir, out_path, chunk);
+  if command == TangleCommand || command == WeaveCommand || command == DoctestCommand {
+    return run_document_mode(entry_path, have_entry, embedded, prog_args, command, tf.html, root, target, embed_dir, out_path, chunk);
   }
 
-  if mode_doc {
+  if command == DocCommand {
     if !have_entry {
       return usage(embedded);
     }
     return run_doc(entry_path, out_path, doc_links);
   }
 
-  if mode_add {
+  if command == AddCommand {
     return run_add(pos, grant, fetcher);
   }
 
-  let bad_target = target_refusal(target);
-  if bad_target.len() > 0 {
-    eprint(bad_target);
+  if o.bad_target.len() > 0 {
+    eprint(o.bad_target);
     return 2;
   }
 
@@ -8926,14 +8868,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   }
 
-  if mode_lsp {
+  if command == LspCommand {
     return serve_lsp(pos, embedded_root, target, target_given, embed_dir);
   }
-  if mode_repl {
+  if command == ReplCommand {
     return run_repl_paths(pos, embedded_root, target, st);
   }
 
-  if !have_entry && (mode_check || mode_interp) {
+  if !have_entry && (command == CheckCommand || command == InterpCommand) {
     entry_path = "-";
     have_entry = true;
   }
@@ -8951,16 +8893,16 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return run_app(av, app_opts, entry_path, embedded_root, fetcher, gate);
   }
 
-  if mode_check && util.is_dir(entry_path) {
+  if command == CheckCommand && util.is_dir(entry_path) {
     return check_dir(st, entry_path, root, target, target_given, embed_dir);
   }
 
-  let bad_cover = coverage_refusal(cover_on, mode_interp, mode_check, target);
+  let bad_cover = coverage_refusal(cover_on, command, target);
   if bad_cover.len() > 0 {
     eprint(bad_cover);
     return 2;
   }
-  let bad_emit = emit_refusal(target, emit);
+  let bad_emit = if o.bad_emit.len() > 0 { o.bad_emit } else { emit_refusal(target, emit) };
   if bad_emit.len() > 0 {
     eprint(bad_emit);
     return 2;
@@ -8971,7 +8913,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
   let run_dir = "";
-  if tf.run_it {
+  if command == RunCommand {
     let (rout, rdir, rcode) = run_output(target, emit, shared, out_path);
     if rcode != 0 {
       return rcode;
@@ -9004,7 +8946,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if !ram_ok {
     return 2;
   }
-  if emit == "image" && ram_base % 2097152i64 != 0i64 {
+  if emit == emitforms.ImageForm && ram_base % 2097152i64 != 0i64 {
     eprint("fern: -emit image needs a BASE of -ram that is a multiple of 2M: a loader puts an arm64 Image 2 MiB above the start of its RAM, which is on a 2 MiB boundary (got \"" + ram_text + "\")");
     return 2;
   }
@@ -9019,17 +8961,17 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
 
-  if mode_fmt {
+  if command == FmtCommand {
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
   let (form, refused) = output_form(target, emit, out_path.len() > 0);
-  if refused.len() > 0 && !(mode_check || mode_interp || mode_caps || mode_effects || array_report == semarrayreport.Stdout) {
+  if refused.len() > 0 && !(command == CheckCommand || command == InterpCommand || command == CapabilitiesCommand || command == EffectsCommand || array_report == semarrayreport.Stdout) {
     eprint("fern: " + refused);
     return 2;
   }
 
   let esrc = "";
-  match read_source_file(entry_path, mode_check || mode_interp) {
+  match read_source_file(entry_path, command == CheckCommand || command == InterpCommand) {
     Ok(src) => {
       esrc = src;
     },
@@ -9038,7 +8980,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       return 1;
     }
   }
-  if prog_args.len() > 0 && !mode_interp && !tf.run_it {
+  if prog_args.len() > 0 && command != InterpCommand && command != RunCommand {
     eprint("fern: one program expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\": only -run and -interp pass arguments to the program");
     return 2;
   }
@@ -9064,12 +9006,12 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 2;
   }
 
-  if mode_caps {
+  if command == CapabilitiesCommand {
     write(caps.format_rows(package_rows(merged, pkgs, target)));
     return 0;
   }
 
-  if mode_effects {
+  if command == EffectsCommand {
     let c = check_bundle(b, entry_path, target, target_given);
     if !c.ok {
       return report_checked(st, c);
@@ -9078,13 +9020,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 0;
   }
 
-  if mode_check {
+  if command == CheckCommand {
     let checked = check_bundle(b, entry_path, target, target_given);
     phasereport.finish(pc, "check");
     return report_checked(st, checked);
   }
 
-  if mode_interp {
+  if command == InterpCommand {
     return interpret_bundle(st, b, entry_path, target, prog_args);
   }
   emit = form;
@@ -9116,8 +9058,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
 
-  let desc = platforms.for_target(target);
-  merged = constfold.fold_target_name(merged, desc.environment, desc.isa);
+  merged = constfold.fold_target_name(merged, target);
   merged = constfold.prune_literal_branches(merged);
 
   let (exported_module, shared_roots, export_bad) = shared_exports(merged, shared || is_freestanding(target), export_list, jni);
@@ -9164,9 +9105,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
   pc = phasereport.mark(pc, "prepare");
-  let debug_lines = emit_syms && (target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-android" || target == "arm64-darwin");
+  let debug_lines = emit_syms && (target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64AndroidTarget || target == platforms.Arm64DarwinTarget);
   let opts = semlower.build_opts(debug_lines, size, true, array_report);
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;
@@ -9176,8 +9117,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
   let out_asm = "";
   let image: u8[] = [];
-  let emit_text = emit == "asm";
-  if target == "arm64-linux" {
+  let emit_text = emit == emitforms.AsmForm;
+  if target == platforms.Arm64LinuxTarget {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
     pc = phasereport.mark(pc, "emit");
@@ -9206,7 +9147,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     }
-  } else if target == "arm64-kernel" {
+  } else if target == platforms.Arm64KernelTarget {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
     pc = phasereport.mark(pc, "emit");
@@ -9218,14 +9159,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       if image.len() == 0 {
         return 2;
       }
-      if emit == "image" {
+      if emit == emitforms.ImageForm {
         image = arm64_linux_image(image, ram_base, ram_size);
         if image.len() == 0 {
           return 2;
         }
       }
     }
-  } else if target == "x86-64-kernel" {
+  } else if target == platforms.X86KernelTarget {
     let recs = word_buf(emit_text);
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, recs);
     pc = phasereport.mark(pc, "emit");
@@ -9238,14 +9179,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     }
-  } else if target == "arm64-freestanding" {
+  } else if target == platforms.Arm64FreestandingTarget {
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
       return 2;
     }
     out_asm = freestanding_exports(merged, shared_roots, true) + out_asm;
-  } else if target == "arm64-android" {
+  } else if target == platforms.Arm64AndroidTarget {
     let recs = word_buf(emit_text);
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, false, sub, recs);
     pc = phasereport.mark(pc, "emit");
@@ -9272,7 +9213,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
         return 2;
       }
     }
-  } else if target == "arm64-darwin" {
+  } else if target == platforms.Arm64DarwinTarget {
     out_asm = asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize);
     util.arr_push_cliff_report("darwin:emitted", 0);
     pc = phasereport.mark(pc, "emit");
@@ -9293,7 +9234,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       let prog = arm64_native.arm64_gas_program(out_asm);
       util.arr_push_cliff_report("darwin:assembled", 0);
       if prog.unknown.len() > 0 {
-        let _ar = elfimage.arm64_refusals("arm64-darwin", "assembler", prog.unknown);
+        let _ar = elfimage.arm64_refusals(platforms.Arm64DarwinTarget, "assembler", prog.unknown);
         return 2;
       }
       let pa = prog.asm;
@@ -9307,7 +9248,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       prog = arm64_native.arm64_gas_link_macho(prog, tv, dv);
       util.arr_push_cliff_report("darwin:linked", 0);
       if prog.unknown.len() > 0 {
-        let _lr = elfimage.arm64_refusals("arm64-darwin", "linker", prog.unknown);
+        let _lr = elfimage.arm64_refusals(platforms.Arm64DarwinTarget, "linker", prog.unknown);
         return 2;
       }
       let pa2 = prog.asm;
@@ -9329,14 +9270,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       image = util.to_u8(arm64_native.macho_executable_binds(pa2.text, arm64_native.arm64_code_len(prog), deh, prog.data, "fern", deoff, prog.bss_size, dreb, prog.bind_offs, prog.bind_syms, dimp, dsym_names, dsym_offs, dwarf));
       util.arr_push_cliff_report("darwin:image", 0);
     }
-  } else if target == "wasm32-wasi" && emit_text {
+  } else if target == platforms.Wasm32WasiTarget && emit_text {
     out_asm = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
-  } else if target == "wasm32-wasi" && emit == "core-module" {
+  } else if target == platforms.Wasm32WasiTarget && emit == emitforms.CoreModuleForm {
     let wat = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wat), sub.switches));
-  } else if target == "wasm32-wasi" {
+  } else if target == platforms.Wasm32WasiTarget {
     let comp = emitforms.wasm_component(full, sub, world);
     pc = phasereport.mark(pc, "emit");
     if comp.bytes.len() == 0 {
@@ -9346,17 +9287,17 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       return 2;
     }
     image = util.to_u8(comp.bytes);
-  } else if target == "wasm32-wasi-http" && emit_text {
+  } else if target == platforms.Wasm32WasiHttpTarget && emit_text {
     out_asm = emitforms.wasm_http_core(full, sub);
     pc = phasereport.mark(pc, "emit");
-  } else if target == "wasm32-wasi-http" && emit == "core-module" {
+  } else if target == platforms.Wasm32WasiHttpTarget && emit == emitforms.CoreModuleForm {
     let hwat = emitforms.wasm_http_core(full, sub);
     pc = phasereport.mark(pc, "emit");
     if hwat.len() == 0 {
       return 2;
     }
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(hwat), sub.switches));
-  } else if target == "wasm32-wasi-http" {
+  } else if target == platforms.Wasm32WasiHttpTarget {
     let hc = emitforms.wasm_http_component(full, sub);
     pc = phasereport.mark(pc, "emit");
     if hc.bytes.len() == 0 {
@@ -9366,7 +9307,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       return 2;
     }
     image = util.to_u8(hc.bytes);
-  } else if target == "x86-64-freestanding" {
+  } else if target == platforms.X86FreestandingTarget {
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
     pc = phasereport.mark(pc, "emit");
     if out_asm.len() == 0 {
@@ -9423,7 +9364,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
   phasereport.finish(pc, "write");
-  if tf.run_it {
+  if command == RunCommand {
     return run_and_clean(target, out_path, run_dir, prog_args, tf.qemu);
   }
   return 0;

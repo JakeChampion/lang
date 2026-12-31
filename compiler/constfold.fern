@@ -2,6 +2,7 @@ import "./ast";
 import "./astbuild";
 import "./util";
 import "./astwalk";
+import "./platforms";
 
 function lit_int(v: i64, suffix: string): ast.Expr {
   let s = util.i64_to_string(v);
@@ -308,13 +309,10 @@ const TARGET_ARCH_BUILTIN: string = "target_arch";
 
 const PTR_WIDTH_BUILTIN: string = "__ptr_width";
 
-struct TargetAcc { env: string, arch: string }
+struct TargetAcc { host: string, isa: platforms.Isa }
 
-pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.Module {
-  if env.len() == 0 {
-    return mod;
-  }
-  let acc = TargetAcc { env: env, arch: arch };
+pub function fold_target_name(mod: ast.Module, target: platforms.Target): ast.Module {
+  let acc = TargetAcc { host: platforms.host_name(platforms.host(target)), isa: platforms.isa(target) };
   let named = util.name_index([TARGET_OS_BUILTIN, TARGET_ARCH_BUILTIN, PTR_WIDTH_BUILTIN]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
@@ -329,9 +327,8 @@ pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.M
   return ast.Module { ...mod, funcs: funcs };
 }
 
-// The bytes of a word on the ISA `arch`.
-function ptr_width_of(arch: string): i64 {
-  if arch == "wasm32" {
+function ptr_width_of(isa: platforms.Isa): i64 {
+  if isa == platforms.Wasm32Isa {
     return 4;
   }
   return 8;
@@ -358,13 +355,13 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, bool) {
       match c.callee {
         ast.ExprIdent(id) => {
           if id.name == TARGET_OS_BUILTIN {
-            return (ast.ExprString(ast.ExprString { value: a.env, line: c.line, col: c.col }), a, true);
+            return (ast.ExprString(ast.ExprString { value: a.host, line: c.line, col: c.col }), a, true);
           }
           if id.name == TARGET_ARCH_BUILTIN {
-            return (ast.ExprString(ast.ExprString { value: a.arch, line: c.line, col: c.col }), a, true);
+            return (ast.ExprString(ast.ExprString { value: platforms.isa_name(a.isa), line: c.line, col: c.col }), a, true);
           }
           if id.name == PTR_WIDTH_BUILTIN {
-            return (lit_int(ptr_width_of(a.arch), ""), a, true);
+            return (lit_int(ptr_width_of(a.isa), ""), a, true);
           }
         },
         _ => {}

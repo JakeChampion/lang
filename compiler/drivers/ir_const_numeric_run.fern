@@ -10,6 +10,7 @@ import "../asm_arm64_ir";
 import "../wasm_ir";
 import "../wasmframing";
 import "../asmcore";
+import "../platforms";
 
 struct Rebuilt { cache: irtables.LowerResult[], i64s: i32, f64s: i32, value_f64s: i32 }
 
@@ -61,9 +62,12 @@ function main(): i32 {
     return 3;
   }
   let av = args();
-  let target = "x86-64-linux";
+  let target = platforms.X86LinuxTarget;
   if av.len() > 2 && av[1] == "-target" {
-    target = av[2];
+    let Some(asked) = platforms.named(av[2]) else {
+      return 2;
+    };
+    target = asked;
   }
   let mod = rundriver.parse_stdin("ir_const_numeric_run");
   if asmcore.refuse_parse_errors([mod]) {
@@ -71,9 +75,9 @@ function main(): i32 {
   }
   let d = semlower.driven(mod, target);
   let sub = rebuilt(d.sub);
-  if target == "wasm32-wasi" {
+  if target == platforms.Wasm32WasiTarget {
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, sub));
-  } else if target == "arm64-linux" {
+  } else if target == platforms.Arm64LinuxTarget {
     write(asm_arm64_ir.emit_module_or_error_sub(d.full, false, sub, 0 as usize));
   } else {
     write(asm_ir.emit_module_or_error_sub(d.full, sub, 0 as usize));

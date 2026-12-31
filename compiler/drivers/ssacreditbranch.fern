@@ -7,6 +7,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -187,7 +188,7 @@ function credit(f: ssa.SFunc): ssa.SFunc {
   return ssa.SFunc { ...f, blocks: blocks };
 }
 
-pub function run(source: string, target: string): () {
+pub function run(source: string, target: platforms.Target): () {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let g = match ircore.gate_program(ircore.sub_lifted(driven.sub, driven.full), driven.sub) { Some(g) => g, None => { exit(97); } };
   let cache = ircore.inline_tiny_leaves(g.im, g.cache, driven.sub.physical_lent);

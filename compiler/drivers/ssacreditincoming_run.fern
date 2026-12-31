@@ -4,6 +4,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditincoming" as incoming;
 import "./ssacreditsparse" as sparse_ids;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -186,7 +187,7 @@ function source(): string {
     + "function main(): i32 { let c = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = handoff(true,c,c,c); return boxed_result(p); }\n";
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let sub = semlower.driven(boxed.parsed(source(), ["parent", "replace", "handoff"]), target).sub;
   let producers: ssa.SFunc[] = [];
   let consumers: ssa.SFunc[] = [];
@@ -209,9 +210,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("pre-call incoming capacity controls passed");
   return 0;
 }

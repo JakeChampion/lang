@@ -20,6 +20,7 @@ import "./physicalbody";
 import "./ssaprepare";
 import "./ssacreditbound" as retained_binding;
 import "./passing";
+import "./platforms";
 import "std/option";
 
 struct PhysicalBindings {
@@ -658,7 +659,7 @@ function producer_metadata_layout(metadata: physicalbody.Metadata, name: string)
   return ProducerLayout { shape: semrecords.name_of(record.ty), references: refs, error: "" };
 }
 
-pub function check_emitted_producer(rows: ssaprepare.Emitted[], name: string, architecture: string): origin.Origin {
+pub function check_emitted_producer(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): origin.Origin {
   let binding = retained_binding.resolve(rows, name, architecture);
   if binding.error != "" {
     return no_origin(name, binding.error);

@@ -1334,7 +1334,7 @@ TestSelfHostRouterAllocs 5
 TestSelfHostRunsCoreMapFunctions 2
 TestSelfHostRuntimeExportsPerModule 2
 TestSelfHostRuntimeHelpersAreFernIR 4
-TestSelfHostRuntimeKeys 5
+TestSelfHostRuntimeKernels 5
 TestSelfHostRuntimeNeedRegistration 5
 TestSelfHostRuntimePayloadContracts 104
 TestSelfHostRuntimeUnitMetadataScope 66

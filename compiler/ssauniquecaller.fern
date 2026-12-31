@@ -14,6 +14,7 @@ import "./semrecords";
 import "./typeinfo";
 import "./asmcore";
 import "./passing";
+import "./platforms";
 import "std/string";
 
 struct Program { lines: string[], labels: string[], ops: isa.Op[], targets: i32[], entry: i32, register_entry: i32, ok: bool }
@@ -240,15 +241,15 @@ function cases(p: Program, b: flow.Boundary, m: semantics.Meaning, views: bool):
   return ok;
 }
 
-pub function check_lines(lines: string[], architecture: string, f: ssa.SFunc): helper.Proof {
+pub function check_lines(lines: string[], architecture: platforms.Isa, f: ssa.SFunc): helper.Proof {
   return check(lines, architecture, f, true);
 }
 
-function check(lines: string[], architecture: string, f: ssa.SFunc, views: bool): helper.Proof {
-  let arm = architecture == "arm64";
+function check(lines: string[], architecture: platforms.Isa, f: ssa.SFunc, views: bool): helper.Proof {
+  let arm = architecture == platforms.Arm64Isa;
   let m = semantics.check(f);
   let p = program(lines, f.name, arm);
-  let ok = m.ok && p.ok && (arm || architecture == "x86-64");
+  let ok = m.ok && p.ok && (arm || architecture == platforms.X86Isa);
   let b = flow.Boundary { arm: arm, input: if arm { "x0" } else { "%rax" }, result: if arm { "x0" } else { "%rax" }, flags: false };
   if ok {
     ok = cases(p, b, m, views);
@@ -256,7 +257,7 @@ function check(lines: string[], architecture: string, f: ssa.SFunc, views: bool)
   return helper.Proof { ok: ok, function_name: f.name, message: if ok { "" } else { "unproved uniqueness caller body" } };
 }
 
-pub function check_body(text: string, architecture: string, f: ssa.SFunc): helper.Proof {
+pub function check_body(text: string, architecture: platforms.Isa, f: ssa.SFunc): helper.Proof {
   return check_lines(text.split("\n"), architecture, f);
 }
 
@@ -386,7 +387,7 @@ function signature(row: ssaprepare.Emitted, c: ssasem.Contract): bool {
   return false;
 }
 
-pub function check_selected(rows: ssaprepare.Emitted[], name: string, architecture: string): helper.Proof {
+pub function check_selected(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): helper.Proof {
   let binding = bound.resolve(rows, name, architecture);
   if binding.error != "" {
     return helper.Proof { ok: false, function_name: name, message: binding.error };
@@ -394,7 +395,7 @@ pub function check_selected(rows: ssaprepare.Emitted[], name: string, architectu
   return selected_lines(binding.rows[0].assembly.split("\n"), binding.rows[0], architecture);
 }
 
-pub function check_selected_lines(lines: string[], rows: ssaprepare.Emitted[], name: string, architecture: string): helper.Proof {
+pub function check_selected_lines(lines: string[], rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): helper.Proof {
   let binding = bound.resolve(rows, name, architecture);
   if binding.error != "" {
     return helper.Proof { ok: false, function_name: name, message: binding.error };
@@ -402,7 +403,7 @@ pub function check_selected_lines(lines: string[], rows: ssaprepare.Emitted[], n
   return selected_lines(lines, binding.rows[0], architecture);
 }
 
-function selected_lines(lines: string[], row: ssaprepare.Emitted, architecture: string): helper.Proof {
+function selected_lines(lines: string[], row: ssaprepare.Emitted, architecture: platforms.Isa): helper.Proof {
   let contracts = selected.contracts(row);
   if contracts.len() != 1 || !signature(row, contracts[0]) {
     return helper.Proof { ok: false, function_name: row.label_name, message: "unsupported selected uniqueness signature" };

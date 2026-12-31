@@ -14,7 +14,9 @@ import "../ssaconstructorbound" as boundary;
 import "../ssacreditselected" as selected;
 import "../ssacredittext" as retained;
 import "../passing";
+import "../platforms";
 import "std/string";
+import "std/option";
 
 function require(ok: bool, group: string): () {
   if !ok {
@@ -114,7 +116,7 @@ function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
     at += 1;
   }
   require(changed_count == 5, "all allocation, shape and field effects controlled");
-  let contexts = [ssaprepare.Context { ...row.context, rc_free_debug: true }, ssaprepare.Context { ...row.context, sanitize: true }, ssaprepare.Context { ...row.context, leak_check: true }, ssaprepare.Context { ...row.context, architecture: "arm64" }, ssaprepare.Context { ...row.context, records: true }];
+  let contexts = [ssaprepare.Context { ...row.context, rc_free_debug: true }, ssaprepare.Context { ...row.context, sanitize: true }, ssaprepare.Context { ...row.context, leak_check: true }, ssaprepare.Context { ...row.context, architecture: platforms.Arm64Isa }, ssaprepare.Context { ...row.context, records: true }];
   for context in contexts {
     check(ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, context: context }] }, false, "unsupported runtime or target");
   }
@@ -127,8 +129,8 @@ function single(): () {
   let source = "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } function main(): i32 { return 0; }";
   let m = parser.parse_module(lexer.tokenize(source));
   require(!asmcore.refuse_parse_errors([m]), "single source parsed");
-  let g = semlower.program(semlower.driven(m, "x86-64-linux"));
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   let output = asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
   let bound = check(output, true, "actual one-field constructor");
   require(bound.words == 1 && bound.fields.len() == 1 && bound.fields[0] == "only", "single-field extent");

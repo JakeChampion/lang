@@ -314,11 +314,11 @@ import "./lexer";
 import "./parser";
 import "./wasm_ir";
 import "./wasmframing";
-import "./semlower";
+import "./semlower"; import "./platforms";
 function main(): i32 {
     let src: string = "";
     match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }
-    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), "wasm32-wasi");
+    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), platforms.Wasm32WasiTarget);
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, d.sub));
     return 0;
 }
@@ -330,11 +330,11 @@ import "./lexer";
 import "./parser";
 import "./wasm_ir";
 import "./wasmframing";
-import "./semlower";
+import "./semlower"; import "./platforms";
 function main(): i32 {
     let src: string = "";
     match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }
-    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), "wasm32-wasi");
+    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), platforms.Wasm32WasiTarget);
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.PureFraming, d.sub));
     return 0;
 }
@@ -536,11 +536,11 @@ import "./lexer";
 import "./parser";
 import "./wasm_ir";
 import "./wasmframing";
-import "./semlower";
+import "./semlower"; import "./platforms";
 function main(): i32 {
     let src: string = "";
     match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }
-    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), "wasm32-wasi");
+    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), platforms.Wasm32WasiTarget);
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.HostFraming, d.sub));
     return 0;
 }
@@ -778,11 +778,11 @@ import "./lexer";
 import "./parser";
 import "./wasm_ir";
 import "./wasmframing";
-import "./semlower";
+import "./semlower"; import "./platforms";
 function main(): i32 {
     let src: string = "";
     match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }
-    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), "wasm32-wasi");
+    let d: semlower.Driven = semlower.driven(parser.parse_module(lexer.tokenize(src)), platforms.Wasm32WasiTarget);
     write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.HostFraming, d.sub));
     return 0;
 }

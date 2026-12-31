@@ -4,6 +4,7 @@ import "../ast";
 import "../ssa";
 import "../ssa_lift";
 import "../ssacreditorigin" as origin;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -165,7 +166,7 @@ function sparse_controls(f: ssa.SFunc, shape: string, refs: bool[]): () {
   }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let source = "struct Leaf { n: i32[] }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction leaf(own n: i32[]): Leaf { return Leaf { n: n }; }\n@noinline\nfunction parent(own left: Leaf, own right: Leaf): Parent { return Parent { left: left, right: right }; }\n@noinline\nfunction boxed_result(p: Parent): i32 { return p.left.n[0] + p.right.n[0] - 3; }\nfunction main(): i32 { let p = parent(leaf([1]), leaf([2])); return boxed_result(p); }\n";
   let sub = semlower.driven(boxed.parsed(source, ["leaf", "parent"]), target).sub;
   let count = 0;
@@ -187,9 +188,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("physical allocation origin controls passed");
   return 0;
 }

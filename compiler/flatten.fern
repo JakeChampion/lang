@@ -381,8 +381,8 @@ pub function module_ident(mpath: string): string {
   return mpath;
 }
 
-pub function handler_serve_diags(entry: ast.Module, target: string): util.Diag[] {
-  if top_fn_index(entry, "main").is_some() || platforms.for_target(target).environment == "wasi-http" {
+pub function handler_serve_diags(entry: ast.Module, target: platforms.Target): util.Diag[] {
+  if top_fn_index(entry, "main").is_some() || platforms.host(target) == platforms.WasiHttpHost {
     return [];
   }
   let Some(hi) = top_fn_index(entry, "handle") else {
@@ -394,14 +394,14 @@ pub function handler_serve_diags(entry: ast.Module, target: string): util.Diag[]
   return [util.Diag { code: "E001", message: "a top-level `handle` requires `std/serve`: add `import \"std/serve\";`", line: entry.funcs[hi].line, col: entry.funcs[hi].col, length: 0, related: [], fix: None }];
 }
 
-pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
+pub function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Module {
   if handler_serve_diags(entry, target).len() > 0 {
     return entry;
   }
   if top_fn_index(entry, "main").is_some() {
     return entry;
   }
-  if platforms.for_target(target).environment == "wasi-http" {
+  if platforms.host(target) == platforms.WasiHttpHost {
     return entry;
   }
   let Some(hi) = top_fn_index(entry, "handle") else {
@@ -451,7 +451,7 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
   } else if init_index.is_some() && init_kind == 0 {
     body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: ast.NoOp }));
   }
-  let supervised = target.len() == 0 || platforms.has_capability(target, "proc");
+  let supervised = platforms.has_capability(target, "proc");
   let entry_name = "run";
   if supervised {
     entry_name = "supervise";
@@ -1714,11 +1714,11 @@ pub function qualified_name(q: Qualifiers, alias: string, name: string): string 
   return decltypes.follow_reexports(util.mangled(q.prefixes[i], name), q.reexport_keys, q.reexport_targets);
 }
 
-pub function bundle(entry0: ast.Module, imports0: LoadedModule[], target: string): ast.Module {
+pub function bundle(entry0: ast.Module, imports0: LoadedModule[], target: platforms.Target): ast.Module {
   return variantfields.resolve_variant_fields_module(bundle_with_prefixes(entry0, imports0, target, assign_prefixes(imports0)));
 }
 
-pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], target: string, pfxs: string[]): ast.Module {
+pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], target: platforms.Target, pfxs: string[]): ast.Module {
   let (entry, imports) = desugar_imported_trait_params(with_handler_main(entry0, target), imports0);
   let funcs: ast.FuncDecl[] = [];
   let structs: ast.StructDecl[] = [];
@@ -1961,7 +1961,7 @@ function mangled_tail(mangled: string): string {
 
 pub struct PerModule { ns: string, ident: string, mod: ast.Module, is_entry: bool }
 
-pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], target: string): PerModule[] {
+pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], target: platforms.Target): PerModule[] {
   let (entry, imports) = desugar_imported_trait_params(with_handler_main(entry0, target), imports0);
   let ids = module_ids(imports);
   let pfxs = assign_prefixes(imports);

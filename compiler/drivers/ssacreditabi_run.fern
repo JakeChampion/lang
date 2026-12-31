@@ -11,6 +11,7 @@ import "../ssacreditabi" as abi;
 import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
+import "../platforms";
 
 function partial_sibling_controls(sub: ircore.Sub): () {
   partial_expect(sub, "partial_left", 1, false, "field differs from incoming", 198);
@@ -443,7 +444,7 @@ function source(mode: i32): string {
     + "function main(): i32 { let l = " + value + "; let p = " + init + "; return " + result + "; }\n";
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let reasons = ["", "", "user finalizer", "user finalizer", "child is not a flat", "exactly the result child", "", "user finalizer", "", "user finalizer"];
   for mode in 0..10 {
     let driven = semlower.driven(boxed.parsed(source(mode), ["extract"]), target);
@@ -535,7 +536,7 @@ function replacement_source(mode: i32): string {
     + "function main(): i32 { let l: " + child_type + " = " + value + "; let p = " + init + "; return " + result + "; }\n";
 }
 
-function replacement_checks(target: string): () {
+function replacement_checks(target: platforms.Target): () {
   let reasons = ["", "user finalizer", "user finalizer", "child is not a flat", "exactly the incoming child", ""];
   for mode in 0..6 {
     let sub = semlower.driven(boxed.parsed(replacement_source(mode), ["replace"]), target).sub;
@@ -616,7 +617,7 @@ function selected_source(mode: i32): string {
     + "function main(): i32 { let l = Leaf { n: 7, a:7, b:7, c:7, d:7 }; let p = Parent { left: l, marker: 9, right: " + value + " }; return extract_left(p).n; }\n";
 }
 
-function selected_checks(target: string): () {
+function selected_checks(target: platforms.Target): () {
   for mode in 0..4 {
     let sub = semlower.driven(boxed.parsed(selected_source(mode), ["extract_left", "extract_right"]), target).sub;
     let left_reason = "";
@@ -778,7 +779,7 @@ function partial_read(sub: ircore.Sub, name: string, field: i32, mode: i32): irc
   return ircore.Sub { ...sub, bodies: bodies };
 }
 
-function partial_checks(target: string): () {
+function partial_checks(target: platforms.Target): () {
   let reasons = ["", "", "", "sibling type or user finalizer", "sibling is not a flat", "nominal type or user finalizer", "nominal type or user finalizer", "exactly two child fields"];
   for mode in 0..8 {
     let sub = semlower.driven(boxed.parsed(partial_source(mode), ["partial_left", "partial_right"]), target).sub;
@@ -810,7 +811,7 @@ function assertion_expect(sub: ircore.Sub, name: string, ok: bool, reason: strin
   }
 }
 
-function assertion_checks(target: string): () {
+function assertion_checks(target: platforms.Target): () {
   let source = "@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\nfunction main(): i32 { assertion(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   assertion_expect(sub, "assertion", true, "proved scalar", 210);
@@ -864,7 +865,7 @@ function assertion_checks(target: string): () {
   assertion_expect(sub, "assertion", true, "proved scalar", 227);
 }
 
-function caller_controls(target: string): () {
+function caller_controls(target: platforms.Target): () {
   let text = partial_source(0) + "\n@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(boxed.parsed(text, ["partial_left", "partial_right"]), target).sub;
   for field in [0, 1] {
@@ -949,7 +950,7 @@ function producer_source(mode: i32): string {
     + "function main(): i32 { let ps: Map[i32, Parent] = Map { 0: parent(leaf(" + value + "), " + right_value + ") }; return ps.len() - 1; }\n";
 }
 
-function producer_checks(target: string): () {
+function producer_checks(target: platforms.Target): () {
   let reasons = ["", "", "", "unsupported producer result or finalizer", "unsupported producer child or finalizer", "producer child is not flat", "unsupported producer layout or ABI arity"];
   let mode = 0;
   for why in reasons {
@@ -1019,7 +1020,7 @@ function origin_caller_expect(sub: ircore.Sub, name: string, why: string): () {
   }
 }
 
-function origin_caller_checks(target: string): () {
+function origin_caller_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let leaf = if generic { "struct Leaf[T] { n: T, a: i32, b: i32, c: i32, d: i32 }\n" } else { "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\n" };
     let child = if generic { "Leaf[i32]" } else { "Leaf" };
@@ -1045,31 +1046,31 @@ function origin_caller_checks(target: string): () {
 }
 
 function main(): i32 {
-  origin_caller_checks("arm64-darwin");
-  origin_caller_checks("x86-64-linux");
-  origin_caller_checks("wasm32-wasi");
-  producer_checks("arm64-darwin");
-  producer_checks("x86-64-linux");
-  producer_checks("wasm32-wasi");
-  caller_controls("arm64-darwin");
-  caller_controls("x86-64-linux");
-  caller_controls("wasm32-wasi");
-  assertion_checks("arm64-darwin");
-  assertion_checks("x86-64-linux");
-  assertion_checks("wasm32-wasi");
+  origin_caller_checks(platforms.Arm64DarwinTarget);
+  origin_caller_checks(platforms.X86LinuxTarget);
+  origin_caller_checks(platforms.Wasm32WasiTarget);
+  producer_checks(platforms.Arm64DarwinTarget);
+  producer_checks(platforms.X86LinuxTarget);
+  producer_checks(platforms.Wasm32WasiTarget);
+  caller_controls(platforms.Arm64DarwinTarget);
+  caller_controls(platforms.X86LinuxTarget);
+  caller_controls(platforms.Wasm32WasiTarget);
+  assertion_checks(platforms.Arm64DarwinTarget);
+  assertion_checks(platforms.X86LinuxTarget);
+  assertion_checks(platforms.Wasm32WasiTarget);
   runtime_checks();
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
-  replacement_checks("arm64-darwin");
-  replacement_checks("x86-64-linux");
-  replacement_checks("wasm32-wasi");
-  selected_checks("arm64-darwin");
-  selected_checks("x86-64-linux");
-  selected_checks("wasm32-wasi");
-  partial_checks("arm64-darwin");
-  partial_checks("x86-64-linux");
-  partial_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
+  replacement_checks(platforms.Arm64DarwinTarget);
+  replacement_checks(platforms.X86LinuxTarget);
+  replacement_checks(platforms.Wasm32WasiTarget);
+  selected_checks(platforms.Arm64DarwinTarget);
+  selected_checks(platforms.X86LinuxTarget);
+  selected_checks(platforms.Wasm32WasiTarget);
+  partial_checks(platforms.Arm64DarwinTarget);
+  partial_checks(platforms.X86LinuxTarget);
+  partial_checks(platforms.Wasm32WasiTarget);
   print("typed physical containment: layouts, finalizers and replacement ABI checked");
   return 0;
 }

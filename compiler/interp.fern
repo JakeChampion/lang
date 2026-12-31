@@ -3472,7 +3472,7 @@ function call_host(heap: interpheap.Heap, name: string, args: Value[]): Value {
 }
 
 function playground_provides(name: string, cap: string): bool {
-  if cap.len() > 0 && !platforms.has_capability("wasm32-wasi", cap) {
+  if cap.len() > 0 && !platforms.has_capability(platforms.Wasm32WasiTarget, cap) {
     return false;
   }
   return !util.has_str(["tcp", "reactor"], cap) && !util.has_str(["poll", "sleep_ms", "sleep_ns"], name);

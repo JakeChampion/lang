@@ -10,6 +10,7 @@ import "../irtables";
 import "../ircore";
 import "../semlower";
 import "../util";
+import "../platforms";
 
 function slice_funcs(fs: ast.FuncDecl[], lo: i32, hi: i32): ast.FuncDecl[] {
   let out: ast.FuncDecl[] = [];
@@ -55,7 +56,7 @@ function main(): i32 {
     return 1;
   }
 
-  let d = semlower.driven(mod, "wasm32-wasi");
+  let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
   let im = ircore.with_records(returninfer.infer_ret_types_module(wasm_ir.route_normalized(d.full)), d.sub);
 
   let n = im.funcs.len();

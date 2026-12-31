@@ -6,6 +6,7 @@ import "../parser";
 import "../semlower";
 import "../ssacreditguard" as guard;
 import "../ssacreditphi" as phi;
+import "../platforms";
 
 function built(r: Result[guard.Built, guard.BuildError]): guard.Built {
   return match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
@@ -224,7 +225,7 @@ function unit_checks(): () {
   require(match low { Some(value) => value == -2147483648, None => false } && match high { Some(value) => value == 2147483647, None => false }, 38);
 }
 
-function actual_checks(target: string): () {
+function actual_checks(target: platforms.Target): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\nfunction main(): i32 { return 0; }\n";
   let lowered = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let graphs: ssa.SFunc[] = [];
@@ -288,9 +289,9 @@ function actual_checks(target: string): () {
 function main(): i32 {
   mapping_checks();
   unit_checks();
-  actual_checks("arm64-darwin");
-  actual_checks("x86-64-linux");
-  actual_checks("wasm32-wasi");
+  actual_checks(platforms.Arm64DarwinTarget);
+  actual_checks(platforms.X86LinuxTarget);
+  actual_checks(platforms.Wasm32WasiTarget);
   print("guarded physical phi identity controls passed\n");
   return 0;
 }

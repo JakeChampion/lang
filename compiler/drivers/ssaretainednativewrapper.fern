@@ -11,6 +11,7 @@ import "../ssacreditemitted" as emitted;
 import "../ssacreditselected" as selected;
 import "../util";
 import "./ssaretainedmutations" as mutations;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -18,7 +19,7 @@ function require(ok: bool, code: i32): () {
   }
 }
 
-pub function check(rows: ssaprepare.Emitted[], arch: string, ok: bool): () {
+pub function check(rows: ssaprepare.Emitted[], arch: platforms.Isa, ok: bool): () {
   let p = emitted.check_wrapper_native(rows, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"], arch);
   if p.ok != ok || p.function_name == "" || p.message == "" {
     print("native wrapper: " + p.function_name + ": " + p.message);
@@ -45,7 +46,7 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
 }
 
-function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string): () {
+function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: platforms.Isa): () {
   if row.release_entry.unique_drop == "" {
     return;
   }
@@ -61,7 +62,7 @@ function shortcut(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: str
   check(rest.append(ssaprepare.Emitted { ...row, context: context, release_entry: entry }), arch, true);
 }
 
-function helper_schema(rows: ssaprepare.Emitted[], arch: string): () {
+function helper_schema(rows: ssaprepare.Emitted[], arch: platforms.Isa): () {
   let changed: ssaprepare.Emitted[] = [];
   for row in rows {
     if row.label_name == "__sem_release_Parent" || row.label_name == "__sem_drop_Parent" {
@@ -93,7 +94,7 @@ function helper_schema(rows: ssaprepare.Emitted[], arch: string): () {
   check(changed, arch, false);
 }
 
-function boundary(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: string): () {
+function boundary(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: platforms.Isa): () {
   let rest = without(rows, row.label_name);
   check(rest, arch, false);
   check(rows.append(row), arch, false);
@@ -111,10 +112,10 @@ function boundary(rows: ssaprepare.Emitted[], row: ssaprepare.Emitted, arch: str
   }
 }
 
-pub function run(rows: ssaprepare.Emitted[], arch: string): () {
+pub function run(rows: ssaprepare.Emitted[], arch: platforms.Isa): () {
   check(rows, arch, true);
   check([], arch, false);
-  check(rows, "wasm32-wasi", false);
+  check(rows, platforms.Wasm32Isa, false);
   let own: ssaprepare.Emitted[] = [];
   for row in rows {
     if wanted(row.label_name) {

@@ -5,10 +5,11 @@ import "./ssacreditselected" as selection;
 import "./ssacredithelper" as helper;
 import "./typeinfo";
 import "./semtypes";
+import "./platforms";
 
 pub struct Binding { rows: ssaprepare.Emitted[], error: string }
 
-pub function resolve(rows: ssaprepare.Emitted[], name: string, architecture: string): Binding {
+pub function resolve(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): Binding {
   let result = binding(rows, name, architecture);
   if result.error != "" {
     return result;
@@ -19,7 +20,7 @@ pub function resolve(rows: ssaprepare.Emitted[], name: string, architecture: str
   return result;
 }
 
-function binding(rows: ssaprepare.Emitted[], name: string, architecture: string): Binding {
+function binding(rows: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): Binding {
   let found: ssaprepare.Emitted[] = [];
   let label = asmcore.sanitize_label(name);
   for row in rows {
@@ -37,12 +38,12 @@ function binding(rows: ssaprepare.Emitted[], name: string, architecture: string)
   return target_binding(found, name, architecture);
 }
 
-function target_binding(found: ssaprepare.Emitted[], name: string, architecture: string): Binding {
+function target_binding(found: ssaprepare.Emitted[], name: string, architecture: platforms.Isa): Binding {
   let row = found[0];
   if row.label_name != name || row.body.formed.f.name != name {
     return Binding { rows: [], error: "mismatched emitted label" };
   }
-  if architecture != "arm64" && architecture != "x86-64" || row.context.architecture != architecture {
+  if architecture != platforms.Arm64Isa && architecture != platforms.X86Isa || row.context.architecture != architecture {
     return Binding { rows: [], error: "mismatched native architecture" };
   }
   let c = row.context;
@@ -53,13 +54,13 @@ function target_binding(found: ssaprepare.Emitted[], name: string, architecture:
   return Binding { rows: found, error: "" };
 }
 
-pub function release(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: string, parent: typeinfo.Type): Binding {
+pub function release(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: platforms.Isa, parent: typeinfo.Type): Binding {
   let r = binding(rows, name, architecture);
   let d = resolve(rows, drop, architecture);
   return release_pair(r, d, parent);
 }
 
-pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: string): Binding {
+pub function release_selected(rows: ssaprepare.Emitted[], name: string, drop: string, architecture: platforms.Isa): Binding {
   let r = binding(rows, name, architecture);
   let d = resolve(rows, drop, architecture);
   if r.error != "" {

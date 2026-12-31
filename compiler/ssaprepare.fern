@@ -10,6 +10,7 @@ import "./ssasame";
 import "./ssasingle";
 import "./ssaholeaddr";
 import "./ssaholecell";
+import "./platforms";
 
 pub struct Body {
   lowered: irtables.Lowered,
@@ -21,7 +22,7 @@ pub struct Body {
 }
 
 pub struct Context {
-  architecture: string,
+  architecture: platforms.Isa,
   reg_entries: irtables.SigReg,
   leaves: ssa.Leaves,
   records: bool,

@@ -11,6 +11,7 @@ import "../ssacreditabi" as abi;
 import "../ssacreditincoming" as incoming;
 import "../util";
 import "../passing";
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -203,7 +204,7 @@ function emitted_controls(sub: ircore.Sub, mode: i32): ircore.Sub {
   return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let sub = semlower.driven(boxed.parsed(source(generic), ["parent", "replace", "handoff"]), target).sub;
     expect(sub, "handoff", "replace", "");
@@ -223,9 +224,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("typed incoming capacity controls passed");
   return 0;
 }

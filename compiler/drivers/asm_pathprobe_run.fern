@@ -1,10 +1,11 @@
 import "../parser";
 import "./rundriver";
 import "../semlower";
+import "../platforms";
 
 function main(): i32 {
   let mod = rundriver.parse_stdin("asm_pathprobe_run");
-  if semlower.verdict_ok(mod, "x86-64-linux") {
+  if semlower.verdict_ok(mod, platforms.X86LinuxTarget) {
     print("ir\n");
   } else {
     print("refused\n");

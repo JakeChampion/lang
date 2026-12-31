@@ -11,6 +11,7 @@ import "../ssa";
 import "../passing";
 import "./ssauniqueselectedunit" as finalproof;
 import "./ssauniqueunion" as unionproof;
+import "../platforms";
 import "std/string";
 
 function require(ok: bool): () {
@@ -199,8 +200,8 @@ function boundaries(row: ssaprepare.Emitted): () {
   let arch = row.context.architecture;
   require(!caller.check_selected([], name, arch).ok);
   require(!caller.check_selected([row, row], name, arch).ok);
-  require(!caller.check_selected([row], name, "wasi").ok);
-  require(!caller.check_selected([row], name, if arch == "arm64" { "x86-64" } else { "arm64" }).ok);
+  require(!caller.check_selected([row], name, platforms.Wasm32Isa).ok);
+  require(!caller.check_selected([row], name, if arch == platforms.Arm64Isa { platforms.X86Isa } else { platforms.Arm64Isa }).ok);
   let s = row.body.selected;
   for index in [-1, s.producers.len(), 2147483647] {
     let changed = physicalbody.Selected { ...s, origin: physicalbody.Origin { ...s.origin, producer: index } };
@@ -259,7 +260,7 @@ pub function run(row: ssaprepare.Emitted): () {
   unionproof.run(row);
   boundaries(row);
   annotations(row);
-  let arm = row.context.architecture == "arm64";
+  let arm = row.context.architecture == platforms.Arm64Isa;
   let load = if arm { "    ldr x0, [sp, #0]\n" } else { "    movq 8(%rsp), %rax\n" };
   check(text(row, load, ""), false);
   check(text(row, "__fn_" + row.label_name + ".r:\n", "__fn_" + row.label_name + ".r:\n    " + (if arm { "mov x0, #0" } else { "movq $0, %rax" }) + "\n"), false);

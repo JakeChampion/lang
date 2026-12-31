@@ -5,6 +5,7 @@ import "./util";
 import "./ssaproofnames" as names;
 import "./ssaprepare";
 import "./asmcore";
+import "./platforms";
 import "std/string";
 
 struct Unit { lines: string[], ok: bool }
@@ -17,8 +18,8 @@ function empty_pools(): string {
   return ".section .data\n.balign 8\n.Lfern_relanchor:\n.quad .Lfern_relanchor\n.section .data\n.balign 8\n.Lfern_sbox_begin:\n.Lfern_sbox_end:\n.balign 8\n.Lfern_cfn_begin:\n.Lfern_cfn_end:\n.balign 8\n.Lfern_cref_begin:\n.Lfern_cref_end:\n.text\n";
 }
 
-function pools_match(tail: string[], architecture: string): bool {
-  let expected = if architecture == "arm64" { empty_pools().split("\n") } else { [""] };
+function pools_match(tail: string[], architecture: platforms.Isa): bool {
+  let expected = if architecture == platforms.Arm64Isa { empty_pools().split("\n") } else { [""] };
   if tail.len() != expected.len() - 1 {
     return false;
   }
@@ -30,7 +31,7 @@ function pools_match(tail: string[], architecture: string): bool {
   return true;
 }
 
-function text_unit(output: string, architecture: string): Unit {
+function text_unit(output: string, architecture: platforms.Isa): Unit {
   let lines: string[] = [];
   let labels: string[] = [];
   for raw in output.split("\n") {
@@ -43,7 +44,7 @@ function text_unit(output: string, architecture: string): Unit {
     }
   }
   // An arm64 unit starts with the .arch line of the baseline.
-  let head = if architecture == "arm64" { 1 } else { 0 };
+  let head = if architecture == platforms.Arm64Isa { 1 } else { 0 };
   if names.index(labels).duplicate >= 0 || lines.len() < head + 2 || lines[head] != ".text" {
     return Unit { lines: [], ok: false };
   }
@@ -70,11 +71,11 @@ function text_unit(output: string, architecture: string): Unit {
   return Unit { lines: body, ok: true };
 }
 
-pub function check_collection(output: string, architecture: string, functions: ssa.SFunc[]): helper.Proof {
+pub function check_collection(output: string, architecture: platforms.Isa, functions: ssa.SFunc[]): helper.Proof {
   return collection(output, architecture, functions, []);
 }
 
-pub function check_selected_collection(output: string, architecture: string, rows: ssaprepare.Emitted[]): helper.Proof {
+pub function check_selected_collection(output: string, architecture: platforms.Isa, rows: ssaprepare.Emitted[]): helper.Proof {
   if rows.len() == 0 {
     return refuse("");
   }
@@ -93,14 +94,14 @@ pub function check_selected_collection(output: string, architecture: string, row
   return collection(output, architecture, functions, rows);
 }
 
-function body_proof(body: string[], architecture: string, f: ssa.SFunc, rows: ssaprepare.Emitted[], position: i32): helper.Proof {
+function body_proof(body: string[], architecture: platforms.Isa, f: ssa.SFunc, rows: ssaprepare.Emitted[], position: i32): helper.Proof {
   if rows.len() > 0 {
     return caller.check_selected_lines(body, [rows[position]], f.name, architecture);
   }
   return caller.check_lines(body, architecture, f);
 }
 
-function collection(output: string, architecture: string, functions: ssa.SFunc[], rows: ssaprepare.Emitted[]): helper.Proof {
+function collection(output: string, architecture: platforms.Isa, functions: ssa.SFunc[], rows: ssaprepare.Emitted[]): helper.Proof {
   let unit = text_unit(output, architecture);
   if !unit.ok || functions.len() == 0 {
     return refuse("");
@@ -151,7 +152,7 @@ function collection(output: string, architecture: string, functions: ssa.SFunc[]
   return helper.Proof { ok: true, function_name: "", message: "" };
 }
 
-pub function check_unit(output: string, architecture: string, f: ssa.SFunc): helper.Proof {
+pub function check_unit(output: string, architecture: platforms.Isa, f: ssa.SFunc): helper.Proof {
   let proof = check_collection(output, architecture, [f]);
   return helper.Proof { ...proof, function_name: f.name };
 }

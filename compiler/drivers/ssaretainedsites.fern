@@ -1,6 +1,7 @@
 import "../asmcore";
 import "../ssa";
 import "../ssaprepare";
+import "../platforms";
 import "std/string";
 
 function require(ok: bool, code: i32): () {
@@ -100,7 +101,7 @@ pub function pressure(row: ssaprepare.Emitted): () {
   let previous_spill = -1;
   require(row.sites.len() == 25, 158);
   for site in row.sites {
-    if previous_spill >= 0 && row.context.architecture == "x86-64" {
+    if previous_spill >= 0 && row.context.architecture == platforms.X86Isa {
       require(site.cached == previous_spill, 162);
       cached_results += 1;
     }
@@ -116,14 +117,14 @@ pub function pressure(row: ssaprepare.Emitted): () {
     }
   }
   require(input_spills > 0 && result_spills > 0, 161);
-  require(row.context.architecture != "x86-64" || cached_results > 0, 163);
+  require(row.context.architecture != platforms.X86Isa || cached_results > 0, 163);
 }
 
 pub function spill_address(row: ssaprepare.Emitted, home: i32): string {
   let a = row.allocation;
   let slot = ssa.spill_slot(home);
   let offset = -(8 * (slot + 1)) - a.save_bytes;
-  if row.context.architecture == "arm64" {
+  if row.context.architecture == platforms.Arm64Isa {
     let record = if a.frame_record_bytes > 16 { 16 } else { 0 };
     return "[sp, #" + (a.frame_bytes + a.save_bytes + offset + record).to_string() + "]";
   }

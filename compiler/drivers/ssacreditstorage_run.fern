@@ -11,6 +11,7 @@ import "../util";
 import "./ssacreditboxed" as boxed;
 import "./ssacreditsparse" as sparse;
 import "./ssacreditbranch" as branch;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -191,7 +192,7 @@ function unsafe_storage(name: string, unique: bool): ssa.SFunc {
   return ssa.SFunc { name: name, nparams: 2, nvals: 5, blocks: [entry, yes, no], entry: 0, takes_env: false };
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let sub = semlower.driven(boxed.parsed(source(), ["parent", "replace", "handoff"]), target).sub;
   branch.run(source_with_assertion("function require(ok: bool, code: i32): () { return; }\n"), target);
   let f = body(sub, "replace");
@@ -210,9 +211,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("checked storage invocation controls passed");
   return 0;
 }

@@ -26,6 +26,7 @@ import "./ssalargearrayvalues" as largearrayvalues;
 import "./ssaretainedtext" as retainedtext;
 import "./ssaconstructorisas" as constructorisas;
 import "./ssasmallcallerflows" as smallcallerflows;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -67,7 +68,7 @@ function selection(g: ircore.Gated, arm: bool): () {
   require(on.bodies[0].body.lowered.ops[0].i32_imm == 37, 12);
   require(on.bodies[1].body.lowered.ops[0].i32_imm == 37 && on.bodies[1].body.selected.origin.symbol == "tail-first", 13);
   require(on.bodies[0].body.selected.origin.symbol == g.physical.rows[0].symbol, 14);
-  require(on.bodies[0].context.architecture == (if arm { "arm64" } else { "x86-64" }), 15);
+  require(on.bodies[0].context.architecture == (if arm { platforms.Arm64Isa } else { platforms.X86Isa }), 15);
   require(irtables.sig_reg_has_exact(on.bodies[0].context.reg_entries, "first"), 16);
   let next = retained.emit(g, cache, physical, arm, true, false, 1, 2);
   require(count(next.bodies, "first") == 0 && count(next.bodies, "second") == 1 && count(next.bodies, "retained_tail") == 1, 17);

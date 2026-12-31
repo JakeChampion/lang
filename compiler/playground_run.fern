@@ -78,7 +78,7 @@ function report_diags(diags: util.Diag[], files: string[]): bool {
   return diags.len() > 0;
 }
 
-function check(merged: ast.Module, files: string[], target: string, target_given: bool): i32 {
+function check(merged: ast.Module, files: string[], target: platforms.Target, target_given: bool): i32 {
   if report_diags(asmcore.parse_errors(merged), files) {
     return 1;
   }
@@ -248,23 +248,25 @@ function read_stdin_bytes(n: i32): Result[u8[], string] {
 
 function run(): i32 {
   let o = parse_argv(args());
-  let target = o.target;
-  let bad_target = fern.target_refusal(target);
-  if bad_target.len() > 0 {
-    eprint(bad_target);
+  let Some(target) = platforms.named(o.target) else {
+    eprint(fern.unknown_target(o.target));
     return 2;
-  }
+  };
   if o.lsp {
     return fern.serve_lsp_in_memory(LSP_STDLIB_ROOT, embedded_stdlib_files(LSP_STDLIB_ROOT), target, o.target_given);
   }
-  let bad_emit = fern.emit_refusal(target, o.form);
+  let Some(emit_form) = emitforms.form_named(o.form) else {
+    eprint(fern.unknown_form(o.form));
+    return 2;
+  };
+  let bad_emit = fern.emit_refusal(target, emit_form);
   if bad_emit.len() > 0 {
     eprint(bad_emit);
     return 2;
   }
-  let form = fern.core_form(o.form);
-  if form.len() == 0 && platforms.for_target(target).isa != "wasm32" {
-    form = "asm";
+  let form = fern.core_form(emit_form);
+  if form == emitforms.DefaultForm && platforms.isa(target) != platforms.Wasm32Isa {
+    form = emitforms.AsmForm;
   }
   let src = "";
   match read_source(o.source_bytes) {
@@ -317,17 +319,17 @@ function run(): i32 {
   return emit(merged, files, target, form);
 }
 
-function native_output(full: ast.Module, sub: ircore.Sub, target: string): string {
-  if platforms.for_target(target).isa == "x86-64" {
+function native_output(full: ast.Module, sub: ircore.Sub, target: platforms.Target): string {
+  if platforms.isa(target) == platforms.X86Isa {
     return asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
   }
-  if target == "arm64-darwin" {
+  if target == platforms.Arm64DarwinTarget {
     return asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize));
   }
   return asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
 }
 
-function emit(merged: ast.Module, files: string[], target: string, form: string): i32 {
+function emit(merged: ast.Module, files: string[], target: platforms.Target, form: emitforms.Form): i32 {
   if report_diags(asmcore.parse_errors(merged), files) {
     return 1;
   }
@@ -341,8 +343,7 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
   if report_diags(errs, files) {
     return 1;
   }
-  let desc = platforms.for_target(target);
-  merged = constfold.fold_target_name(merged, desc.environment, desc.isa);
+  merged = constfold.fold_target_name(merged, target);
   merged = constfold.prune_literal_branches(merged);
   let roots: string[] = [];
   if fern.is_freestanding(target) {
@@ -365,18 +366,18 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
 
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(false, false, true, semarrayreport.Off)), switches: asmcore.Switches { ...asmcore.env_switches(), target: target } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(false, false, true, semarrayreport.Off)), switches: asmcore.Switches { ...asmcore.env_switches(), target: Some(target) } };
   if report_diags(sub.refused, files) {
     return 1;
   }
   let out = "";
   let image: u8[] = [];
-  if desc.isa == "x86-64" || desc.isa == "arm64" {
+  if platforms.isa(target) != platforms.Wasm32Isa {
     out = native_output(full, sub, target);
-  } else if target == "wasm32-wasi-http" {
-    if form == "asm" {
+  } else if target == platforms.Wasm32WasiHttpTarget {
+    if form == emitforms.AsmForm {
       out = emitforms.wasm_http_core(full, sub);
-    } else if form == "core-module" {
+    } else if form == emitforms.CoreModuleForm {
       let hwat = emitforms.wasm_http_core(full, sub);
       if hwat.len() == 0 {
         return 2;
@@ -392,9 +393,9 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
       }
       image = util.to_u8(hc.bytes);
     }
-  } else if form == "asm" {
+  } else if form == emitforms.AsmForm {
     out = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
-  } else if form == "core-module" {
+  } else if form == emitforms.CoreModuleForm {
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub)), sub.switches));
   } else {
     let comp = emitforms.wasm_component(full, sub, emitforms.fern_world());
@@ -417,7 +418,7 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
     return 2;
   }
   if fern.is_freestanding(target) {
-    out = fern.freestanding_exports(merged, roots, desc.isa == "arm64") + out;
+    out = fern.freestanding_exports(merged, roots, platforms.isa(target) == platforms.Arm64Isa) + out;
   }
   write(out);
   return 0;

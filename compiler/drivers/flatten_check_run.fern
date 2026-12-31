@@ -3,6 +3,7 @@ import "../flatten";
 import "../lexer";
 import "../parser";
 import "../util";
+import "../platforms";
 import "std/test";
 
 function flatten_source(src: string): ast.Module {
@@ -313,7 +314,7 @@ function test_bundle(): test.TestOutcome {
   ));
   let loaded: flatten.LoadedModule[] = [];
   loaded = loaded.append(flatten.LoadedModule { name: "a", ident: "", mod: amod });
-  let merged = flatten.bundle(emod, loaded, "");
+  let merged = flatten.bundle(emod, loaded, platforms.X86LinuxTarget);
 
   if merged.imports.len() != 1 || merged.imports[0].path != "./a" {
     return test.fail("merged.imports.len() != 1 || merged.imports[0].path != \"./a\"");
@@ -371,7 +372,7 @@ function test_reexport(): test.TestOutcome {
   let rxloaded: flatten.LoadedModule[] = [];
   rxloaded = rxloaded.append(flatten.LoadedModule { name: "facade", ident: "", mod: fmod });
   rxloaded = rxloaded.append(flatten.LoadedModule { name: "helpers", ident: "", mod: hmod });
-  let rxmerged = flatten.bundle(rxmod, rxloaded, "");
+  let rxmerged = flatten.bundle(rxmod, rxloaded, platforms.X86LinuxTarget);
   let fi = 0;
   let found_main = false;
   while fi < rxmerged.funcs.len() {
@@ -437,7 +438,7 @@ function test_const_pattern(): test.TestOutcome {
     "import \"./k\"; function main(): i32 { match (2) { k.ONE => { return 1; }, k.Red => { return 2; }, k.ONE(x) => { return 3; }, _ => { return 0; } } }",
   ));
   let loaded: flatten.LoadedModule[] = [flatten.LoadedModule { name: "k", ident: "", mod: kmod }];
-  let merged = flatten.bundle(emod, loaded, "");
+  let merged = flatten.bundle(emod, loaded, platforms.X86LinuxTarget);
   for fd in merged.funcs {
     if fd.name == "main" {
       return test.assert_eq(arm_kind(fd.body, 0) + " " + arm_kind(fd.body, 1) + " " + arm_kind(fd.body, 2), "literal variant variant");

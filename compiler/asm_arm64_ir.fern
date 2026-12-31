@@ -26,6 +26,7 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
 import "./ssastride";
+import "./platforms";
 import "std/string";
 import "std/worker";
 
@@ -3870,7 +3871,7 @@ function ssa_load32(s: asmcore.EmitState, signed: bool, d: string, base: string,
 // arguments in registers. Darwin replaces the bundled monotonic clock with
 // an assembly body that has only the stack entry.
 function ssa_register_runtime(ins: ssa.SInst, reg_of: i32[], target: string, s: asmcore.EmitState): bool {
-  if s.runtime_target == "arm64-darwin" && target == "__fern_monotonic_ns" {
+  if s.kernel == asmcore.Arm64DarwinKernel && target == "__fern_monotonic_ns" {
     return false;
   }
   for a in ins.args {
@@ -3878,7 +3879,7 @@ function ssa_register_runtime(ins: ssa.SInst, reg_of: i32[], target: string, s: 
       return false;
     }
   }
-  return util.has_str(rtmodule.names(asmcore.runtime_files(s, s.runtime_target)), target);
+  return util.has_str(rtmodule.names(asmcore.runtime_files(s, s.kernel)), target);
 }
 
 function ssa_str_call(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -6849,8 +6850,8 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let prepared = ssaprepare.with_selects(certified);
-  let context = asmcore.preparation_context(s, "arm64");
-  let entry = ircore.release_entry(r, "arm64", s.rc_free_debug, s.reg_entries);
+  let context = asmcore.preparation_context(s, platforms.Arm64Isa);
+  let entry = ircore.release_entry(r, platforms.Arm64Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_arm64(prepared, label_name, entry, context, s);
   let emit_ms: i64 = (ircore.report_clock(timed) - t_emit) / 1000000i64;
   if timed && lift_ms + emit_ms > 200i64 {
@@ -7352,7 +7353,7 @@ function emit_arm64_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitSt
 // the other process, and each write to one of them copies a page. macOS
 // keeps no such record.
 function fork_reclaim(s: asmcore.EmitState): bool {
-  return s.has_need("proc_fork") && s.runtime_target != "arm64-darwin" && asmcore.process_entry(s);
+  return s.has_need("proc_fork") && s.kernel != asmcore.Arm64DarwinKernel && asmcore.process_entry(s);
 }
 
 // x0 holds the result of the fork. Each process that the fork gives records
@@ -7409,7 +7410,7 @@ function emit_large_reclaim(s: asmcore.EmitState): asmcore.EmitState {
 // after those parts, and all of them where the call fails, on macOS, and on
 // a target with no host.
 function arm64_zero_freelist(s: asmcore.EmitState): asmcore.EmitState {
-  if s.runtime_target == "arm64-darwin" || !asmcore.process_entry(s) {
+  if s.kernel == asmcore.Arm64DarwinKernel || !asmcore.process_entry(s) {
     return arm64_zero_words(s, "__fern_freelist", 65536);
   }
   s = s.write("    adrp x10, __fern_freelist\n    add x10, x10, :lo12:__fern_freelist\n");
@@ -7896,7 +7897,7 @@ function emit_start_args_linux(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    add x1, x1, :lo12:__fern_envp\n");
     s = s.write("    str x0, [x1]\n");
   }
-  if asmcore.vdso_wanted(s, "arm64-linux") {
+  if asmcore.vdso_wanted(s, asmcore.Arm64LinuxKernel) {
     s = emit_vdso_scan(s);
   }
   return s;
@@ -8614,7 +8615,7 @@ function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
   if at >= 0 {
     return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
   }
-  let m = rtmodule.load(asmcore.runtime_files(s, s.runtime_target), roots);
+  let m = rtmodule.load(asmcore.runtime_files(s, s.kernel), roots);
   let lowered = s.lower_runtime(m);
   return emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered));
 }
@@ -8810,11 +8811,10 @@ pub function emit_rodata_pools_arm64(s: asmcore.EmitState, darwin: bool): asmcor
 }
 
 function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
-  if !darwin && asmcore.vdso_wanted(s, "arm64-linux") {
+  if !darwin && asmcore.vdso_wanted(s, asmcore.Arm64LinuxKernel) {
     s = s.need("ccall:__c_call2").need("vdso");
   }
   s = emit_ccall_shims_arm64(s);
-  let ctgt = rt_key(darwin);
   if s.any_need([
     "monotonic_ns", "now_unix_ms", "now_ns", "stat", "lstat", "dir_stat",
     "read_file", "read_file_bytes", "read_file_bytes_u8", "random_i32", "sleep_ms",
@@ -8835,7 +8835,7 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.Em
     if darwin && s.any_need(["hostname", "uname_field"]) {
       minimum = 400;
     }
-    s = s.write("    .section .bss\n    .align 8\n__fern_scratch: .skip " + asmcore.scratch_size(ctgt, s.has_need("statfs"), minimum) + "\n    .section .text\n");
+    s = s.write("    .section .bss\n    .align 8\n__fern_scratch: .skip " + asmcore.scratch_size(s.kernel, s.has_need("statfs"), minimum) + "\n    .section .text\n");
   }
   if !darwin && s.any_need(["reader_splice", "raw_splice_pipe"]) {
     s = s.write("    .section .bss\n    .p2align 3\n__fern_splice_pipe: .quad 0, 0\n    .text\n");
@@ -8858,7 +8858,7 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.Em
   if s.has_need("eprint") {
     s = emit_log_write("__fern_eprint_str", s);
   }
-  return emit_rt_clocks(s, darwin, ctgt);
+  return emit_rt_clocks(s, darwin);
 }
 
 // A string write for print or eprint. With a `log` provider it passes the bytes
@@ -8873,7 +8873,7 @@ function emit_log_write(name: string, s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    ldr x0, [x29, #16]\n" + rt_unframe_of(s, 32) + "    ret\n");
 }
 
-function emit_rt_clocks(s: asmcore.EmitState, darwin: bool, ctgt: string): asmcore.EmitState {
+function emit_rt_clocks(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
   if s.has_need("now_unix_ms") {
     s = emit_runtime("__fern_now_unix_ms", s);
   }
@@ -11177,7 +11177,7 @@ function emit_rt_report(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    mov x0, #2\n");
   s = s.write("    mov x8, #64\n");
   s = s.svc(64);
-  if asmcore.is_android(s.build_target) {
+  if asmcore.android_build(s) {
     s = s.write("    str x19, [sp, #-16]!\n    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n");
     s = s.write("    mov x9, #7\n    str x9, [sp, #-16]!\n    bl __fn___fern_logcat\n");
     s = s.write("    add sp, sp, #48\n    ldr x19, [sp], #16\n");
@@ -11264,7 +11264,7 @@ function arena_huge_pages(s: asmcore.EmitState): asmcore.EmitState {
 // Linux and Android ignore the top byte of a data address, which holds the
 // memory tag. A free strips it, so the block enters its list untagged.
 function top_byte_ignored(s: asmcore.EmitState): bool {
-  return s.runtime_target != "arm64-darwin" && asmcore.process_entry(s);
+  return s.kernel != asmcore.Arm64DarwinKernel && asmcore.process_entry(s);
 }
 
 // Writes `src` with its memory tag cleared to `dst`, for an arena comparison.
@@ -12783,7 +12783,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    b .Lstrfree_ret\n");
   if s.has_need("map_file") {
     s = s.write(".Lstrfree_mapped:\n    stp x0, x1, [sp, #-48]!\n    stp x9, x16, [sp, #16]\n    str x8, [sp, #32]\n    ldr x1, [x0, #8]\n    ldr x0, [x0]\n");
-    if s.runtime_target == "arm64-darwin" {
+    if s.kernel == asmcore.Arm64DarwinKernel {
       s = s.write("    mov x16, #73\n    svc #0x80\n");
     } else {
       s = s.write("    mov x8, #215\n").svc(215);
@@ -12895,15 +12895,14 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
-function rt_key(darwin: bool): string {
+function kernel(darwin: bool): asmcore.Kernel {
   if darwin {
-    return "arm64-darwin";
+    return asmcore.Arm64DarwinKernel;
   }
-  return "arm64-linux";
+  return asmcore.Arm64LinuxKernel;
 }
 
 function emit_rt_fs(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
-  let tgt = rt_key(darwin);
   s = s.write("    .section .bss\n");
   s = s.write("    .align 8\n");
   s = s.write("__fern_envp: .quad 0\n");
@@ -13044,7 +13043,7 @@ function emit_rt_heap(own s: asmcore.EmitState, darwin: bool): asmcore.EmitState
   }
   s = asmcore.emit_build_manifest(s);
   s = emit_rt_report(s);
-  if asmcore.is_android(s.build_target) {
+  if asmcore.android_build(s) {
     s = emit_runtime("__fern_logcat", s);
   }
   if s.shared {
@@ -13310,7 +13309,6 @@ function emit_rt_collections_and_proc_part_4(s: asmcore.EmitState, darwin: bool)
 }
 
 function emit_rt_collections_and_proc_part_5(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
-  let tgt = rt_key(darwin);
   if needs_fs_runtime(s) {
     let fs_roots = "__fern_path_copy __fern_io_error";
     if s.has_need("uname_field") {
@@ -16146,7 +16144,6 @@ function emit_profile_alloc_runtime(s: asmcore.EmitState): asmcore.EmitState {
 
 function emit_profile_runtime(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
   s = s.write("    .bss\n    .p2align 3\n.Lprofile_ring: .zero 4337832\n    .data\n    .p2align 3\n");
-  let target = rt_key(darwin);
   if darwin {
     s = s.write(".Lprofile_action: .quad __fern_profile_signal, __fern_profile_trampoline\n    .long 0, 66\n");
   } else {
@@ -16248,7 +16245,7 @@ function emit_module_ir_flat(mod: ast.Module, stab: irtables.StructTab, darwin: 
     return "";
   }
   let s = asmcore.new_state();
-  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, runtime_target: rt_key(darwin), struct_decls: stab, rt_lower: rt, recs: recs, memo: irverifygate.open_memo("arm64") }, sw), mod), mod.funcs);
+  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, kernel: kernel(darwin), struct_decls: stab, rt_lower: rt, recs: recs, memo: irverifygate.open_memo("arm64") }, sw), mod), mod.funcs);
   s = s.write("    " + arch_line(s) + "\n");
   s = emit_body(mod, s, darwin, cache, physical);
   s = emit_ir_runtime_settled(s, darwin);

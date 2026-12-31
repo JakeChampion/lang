@@ -5,6 +5,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditoriginflow" as flow;
 import "./ssacreditsparse" as sparse_ids;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -240,7 +241,7 @@ function controls(f: ssa.SFunc, producer: ssa.SFunc): () {
   expect(f, [producer], "", 50);
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; }\n@noinline\nfunction select_parent(flag: bool, a: Leaf, b: Leaf): Parent { let chosen = if (flag) { parent(a, b) } else { parent(b, a) }; return chosen; }\n@noinline\nfunction boxed_result(p: Parent): i32 { return p.left.n + p.right.n - 3; }\nfunction main(): i32 { let p = select_parent(true, Leaf { n: 1, a: 0, b: 0, c: 0, d: 0 }, Leaf { n: 2, a: 0, b: 0, c: 0, d: 0 }); return boxed_result(p); }\n";
   let sub = semlower.driven(boxed.parsed(source, ["parent", "select_parent"]), target).sub;
   let producers: ssa.SFunc[] = [];
@@ -261,9 +262,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("caller allocation origin controls passed");
   return 0;
 }

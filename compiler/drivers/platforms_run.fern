@@ -2,13 +2,14 @@ import "../lexer";
 import "../parser";
 import "../platforms";
 import "../util";
+import "std/option";
 import "std/string";
 
-function violations(src: string, target: string): platforms.Violation[] {
+function violations(src: string, target: platforms.Target): platforms.Violation[] {
   return platforms.enforce(parser.parse_module(lexer.tokenize(src)), target);
 }
 
-function count(src: string, target: string): i32 {
+function count(src: string, target: platforms.Target): i32 {
   return violations(src, target).len();
 }
 
@@ -16,7 +17,7 @@ function reach_of(src: string): string[] {
   return platforms.reach(parser.parse_module(lexer.tokenize(src)));
 }
 
-function first_msg(src: string, target: string): string {
+function first_msg(src: string, target: platforms.Target): string {
   let vs = violations(src, target);
   if vs.len() == 0 {
     return "";
@@ -25,92 +26,83 @@ function first_msg(src: string, target: string): string {
 }
 
 function main(): i32 {
-  let wasm = platforms.for_target("wasm32-wasi");
-  if !wasm.known {
+  if platforms.named("wasm32-wasi") != Some(platforms.Wasm32WasiTarget) {
     return 1;
   }
-  if wasm.isa != "wasm32" || wasm.environment != "wasi" {
+  let wasm = platforms.for_target(platforms.Wasm32WasiTarget);
+  if wasm.isa != platforms.Wasm32Isa || wasm.host != platforms.WasiHost {
     return 2;
   }
 
-  let x86 = platforms.for_target("x86-64-linux");
-  if x86.isa != "x86-64" || x86.environment != "linux" {
+  let x86 = platforms.for_target(platforms.X86LinuxTarget);
+  if x86.isa != platforms.X86Isa || x86.host != platforms.LinuxHost {
     return 3;
   }
 
-  if platforms.for_target("vax-11").known {
+  if platforms.named("vax-11").is_some() {
     return 4;
   }
   for t in platforms.targets() {
-    if !t.starts_with(platforms.for_target(t).isa + "-") {
-      eprint(t + ": the descriptor names the ISA " + platforms.for_target(t).isa);
-      return 4;
+    let name = platforms.isa_name(platforms.isa(t)) + "-" + platforms.host_name(platforms.host(t));
+    if platforms.name(t) != name || platforms.named(name) != Some(t) {
+      eprint(platforms.name(t) + ": its ISA and host give the name " + name);
+      return 5;
     }
   }
-  if platforms.forbidden_gates("vax-11", []).len() != 0 {
-    return 5;
-  }
-
-  if !platforms.for_target("arm64-freestanding").known {
-    return 6;
-  }
-  let bare = platforms.for_target("arm64-freestanding").capabilities;
+  let bare = platforms.for_target(platforms.Arm64FreestandingTarget).capabilities;
   if bare.len() != 2 || bare[0] != "mmio" || bare[1] != "atomics" {
     return 7;
   }
-  if platforms.entry_shape("arm64-freestanding") != "exports" {
+  if platforms.entry_shape(platforms.Arm64FreestandingTarget) != platforms.ExportsEntry {
     return 8;
   }
-  if platforms.entry_shape("arm64-linux") != "process" {
+  if platforms.entry_shape(platforms.Arm64LinuxTarget) != platforms.ProcessEntry {
     return 9;
   }
 
-  if !platforms.has_capability("wasm32-wasi", "fs") {
+  if !platforms.has_capability(platforms.Wasm32WasiTarget, "fs") {
     return 10;
   }
-  if !platforms.has_capability("wasm32-wasi", "tcp") {
+  if !platforms.has_capability(platforms.Wasm32WasiTarget, "tcp") {
     return 11;
   }
-  if platforms.has_capability("wasm32-wasi", "proc") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "proc") {
     return 12;
   }
-  if platforms.has_capability("wasm32-wasi", "arena") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "arena") {
     return 13;
   }
-  if !platforms.has_capability("x86-64-linux", "proc") {
+  if !platforms.has_capability(platforms.X86LinuxTarget, "proc") {
     return 14;
   }
-  if !platforms.has_capability("arm64-darwin", "arena") {
+  if !platforms.has_capability(platforms.Arm64DarwinTarget, "arena") {
     return 15;
   }
-  if !platforms.has_capability("x86-64-linux", "subprocess") {
+  if !platforms.has_capability(platforms.X86LinuxTarget, "subprocess") {
     return 16;
   }
-  if platforms.has_capability("wasm32-wasi", "subprocess") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "subprocess") {
     return 19;
   }
-  if !platforms.has_capability("x86-64-linux", "pollfd") {
+  if !platforms.has_capability(platforms.X86LinuxTarget, "pollfd") {
     return 80;
   }
-  if platforms.has_capability("wasm32-wasi", "pollfd") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "pollfd") {
     return 81;
   }
-  if !platforms.has_capability("x86-64-linux", "fsmode") {
+  if !platforms.has_capability(platforms.X86LinuxTarget, "fsmode") {
     return 82;
   }
-  if platforms.has_capability("wasm32-wasi", "fsmode") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "fsmode") {
     return 83;
   }
-  if !platforms.has_capability("x86-64-linux", "cabi") {
+  if !platforms.has_capability(platforms.X86LinuxTarget, "cabi") {
     return 84;
   }
-  if platforms.has_capability("wasm32-wasi", "cabi") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "cabi") {
     return 85;
   }
-  if platforms.has_capability("vax-11", "fs") {
-    return 17;
-  }
-  if platforms.has_capability("wasm32-wasi", "telepathy") {
+  if platforms.has_capability(platforms.Wasm32WasiTarget, "telepathy") {
     return 18;
   }
 
@@ -129,10 +121,10 @@ function main(): i32 {
   if platforms.gated_capability("wasm_timer_pollable") != "pollable" || platforms.gated_capability("wasm_block") != "pollable" {
     return 87;
   }
-  if !platforms.has_capability("wasm32-wasi", "pollable") || !platforms.has_capability("wasm32-wasi-http", "pollable") {
+  if !platforms.has_capability(platforms.Wasm32WasiTarget, "pollable") || !platforms.has_capability(platforms.Wasm32WasiHttpTarget, "pollable") {
     return 90;
   }
-  if platforms.has_capability("x86-64-linux", "pollable") || platforms.has_capability("arm64-darwin", "pollable") {
+  if platforms.has_capability(platforms.X86LinuxTarget, "pollable") || platforms.has_capability(platforms.Arm64DarwinTarget, "pollable") {
     return 91;
   }
   if platforms.gated_capability("poll") != "now" {
@@ -170,77 +162,74 @@ function main(): i32 {
   }
 
   let forks = "function f(): i32 { return proc_fork(); }\nfunction main(): i32 { return f(); }\n";
-  if count(forks, "wasm32-wasi") != 1 {
+  if count(forks, platforms.Wasm32WasiTarget) != 1 {
     return 30;
   }
-  if count(forks, "x86-64-linux") != 0 {
+  if count(forks, platforms.X86LinuxTarget) != 0 {
     return 31;
   }
   let prints = "function main(): i32 { print(\"hi\"); return 0; }\n";
-  if count(forks, "arm64-freestanding") != 1 {
+  if count(forks, platforms.Arm64FreestandingTarget) != 1 {
     return 32;
   }
-  if count(prints, "arm64-freestanding") != 1 {
+  if count(prints, platforms.Arm64FreestandingTarget) != 1 {
     return 33;
   }
-  if count(prints, "x86-64-linux") != 0 {
+  if count(prints, platforms.X86LinuxTarget) != 0 {
     return 39;
-  }
-  if count(forks, "vax-11") != 0 {
-    return 34;
   }
 
   let spawns = "function main(): i32 { return subprocess(\"ls\"); }\n";
-  if count(spawns, "wasm32-wasi") != 1 {
+  if count(spawns, platforms.Wasm32WasiTarget) != 1 {
     return 35;
   }
-  if count(spawns, "x86-64-linux") != 0 {
+  if count(spawns, platforms.X86LinuxTarget) != 0 {
     return 36;
   }
 
   let rings = "function main(): i32 { return ring_new(1) as i32; }\n";
-  if count(rings, "arm64-android") != 1 || count(rings, "x86-64-android") != 1 {
+  if count(rings, platforms.Arm64AndroidTarget) != 1 || count(rings, platforms.X86AndroidTarget) != 1 {
     return 93;
   }
-  if count(rings, "arm64-linux") != 0 || count(rings, "x86-64-linux") != 0 {
+  if count(rings, platforms.Arm64LinuxTarget) != 0 || count(rings, platforms.X86LinuxTarget) != 0 {
     return 94;
   }
 
   let twice = "function f(): i32 { let a: i32 = proc_fork(); return a + proc_fork(); }\n";
-  if count(twice, "wasm32-wasi") != 1 {
+  if count(twice, platforms.Wasm32WasiTarget) != 1 {
     return 37;
   }
   let two_fns = "function f(): i32 { return proc_fork(); }\nfunction g(): i32 { return proc_fork(); }\n";
-  if count(two_fns, "wasm32-wasi") != 2 {
+  if count(two_fns, platforms.Wasm32WasiTarget) != 2 {
     return 38;
   }
 
   let shadow = "function main(): i32 { let env: i32 = 3; return env; }\n";
-  if count(shadow, "wasm32-wasi") != 0 {
+  if count(shadow, platforms.Wasm32WasiTarget) != 0 {
     return 40;
   }
 
   let method = "struct S { n: i32 }\nfunction (s: S) stat(): i32 { return s.n; }\nfunction main(): i32 { let s: S = S { n: 1 }; return s.stat(); }\n";
-  if count(method, "wasm32-wasi") != 0 {
+  if count(method, platforms.Wasm32WasiTarget) != 0 {
     return 41;
   }
 
   let ungated = "function main(): i32 { return __heap_bump_bytes(); }\n";
-  if count(ungated, "wasm32-wasi") != 0 {
+  if count(ungated, platforms.Wasm32WasiTarget) != 0 {
     return 42;
   }
 
   let in_lambda = "function main(): i32 { let f: () => i32 = (): i32 => { return proc_fork(); }; return f(); }\n";
-  if count(in_lambda, "wasm32-wasi") != 1 {
+  if count(in_lambda, platforms.Wasm32WasiTarget) != 1 {
     return 50;
   }
 
   let nested = "function id(x: i32): i32 { return x; }\nfunction main(): i32 { if (id(proc_fork()) > 0) { return 1; } return 0; }\n";
-  if count(nested, "wasm32-wasi") != 1 {
+  if count(nested, platforms.Wasm32WasiTarget) != 1 {
     return 51;
   }
 
-  let m = first_msg(forks, "wasm32-wasi");
+  let m = first_msg(forks, platforms.Wasm32WasiTarget);
   if !util.contains(m, "target \"wasm32-wasi\" does not provide `proc`") {
     return 60;
   }
@@ -254,7 +243,7 @@ function main(): i32 {
     return 63;
   }
 
-  let ms = first_msg(spawns, "wasm32-wasi");
+  let ms = first_msg(spawns, platforms.Wasm32WasiTarget);
   if !util.contains(ms, "does not provide `subprocess`") {
     return 64;
   }
@@ -286,7 +275,7 @@ function main(): i32 {
     return 73;
   }
 
-  if count(forks, "x86-64-linux") != 0 {
+  if count(forks, platforms.X86LinuxTarget) != 0 {
     return 74;
   }
   if reach_of(forks).len() != 1 {

@@ -15,6 +15,7 @@ import "./ssacreditorigins" as origins;
 import "./ssacreditunits" as units;
 import "./ssacreditprepare" as preparation;
 import "../passing";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -183,7 +184,7 @@ function continuation_controls(sub: ircore.Sub): () {
   }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let original = semlower.driven(boxed.parsed(source(generic, true), ["parent", "replace", "handoff"]), target).sub;
     check(original, "replace", "scalar call may exit with unproved caller obligations");
@@ -212,9 +213,9 @@ function main(): i32 {
   preparation.run();
   runtime_binding.run(source(false, false), false);
   runtime_binding.run(source(false, true), true);
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("typed wrapper continuation controls passed");
   return 0;
 }

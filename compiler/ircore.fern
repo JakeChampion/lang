@@ -23,15 +23,16 @@ import "./semrecords";
 import "./physicalbody";
 import "./ssaprepare";
 import "./valueclass";
+import "./platforms";
 import "std/string";
 import "std/clock";
 
-pub function release_entry(r: irtables.Lowered, architecture: string, debug: bool, entries: irtables.SigReg): ssaprepare.ReleaseEntry {
+pub function release_entry(r: irtables.Lowered, architecture: platforms.Isa, debug: bool, entries: irtables.SigReg): ssaprepare.ReleaseEntry {
   if debug || !counted_release_body(r) {
     return ssaprepare.ReleaseEntry { counted: false, unique_drop: "" };
   }
   let drop = "";
-  if architecture == "x86-64" {
+  if architecture == platforms.X86Isa {
     let candidate = nominal_release_drop(r);
     if candidate != "" && irtables.sig_reg_has_exact(entries, asmcore.sanitize_label(candidate)) {
       drop = candidate;

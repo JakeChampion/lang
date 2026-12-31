@@ -24,6 +24,7 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./platforms";
 import "std/string";
 import "std/worker";
 import "core/cmp";
@@ -5442,7 +5443,7 @@ function emit_report(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq $2, %rdi\n");
   s = s.write("    movq $1, %rax\n");
   s = s.syscall(1);
-  if asmcore.is_android(s.build_target) {
+  if asmcore.android_build(s) {
     s = s.write("    pushq %r15\n    pushq %rdx\n    pushq %rsi\n    pushq $7\n    call __fn___fern_logcat\n");
     s = s.write("    addq $24, %rsp\n    popq %r15\n");
   }
@@ -11546,7 +11547,7 @@ function ssa_register_runtime(ins: ssa.SInst, reg_of: i32[], target: string, s: 
       return false;
     }
   }
-  return util.has_str(rtmodule.names(asmcore.runtime_files(s, "x86-64-linux")), target);
+  return util.has_str(rtmodule.names(asmcore.runtime_files(s, asmcore.X86LinuxKernel)), target);
 }
 
 function ssa_str_call(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -14926,8 +14927,8 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   let certified = s.finish(pre, r, selected, lifted);
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let prepared = ssaprepare.with_selects(certified);
-  let context = asmcore.preparation_context(s, "x86-64");
-  let entry = ircore.release_entry(r, "x86-64", s.rc_free_debug, s.reg_entries);
+  let context = asmcore.preparation_context(s, platforms.X86Isa);
+  let entry = ircore.release_entry(r, platforms.X86Isa, s.rc_free_debug, s.reg_entries);
   s = emit_ssa_function_x86(prepared, label_name, entry, context, s);
   let emit_ms: i64 = (ircore.report_clock(timed) - t_emit) / 1000000i64;
   if timed && lift_ms + emit_ms > 200i64 {
@@ -15529,7 +15530,7 @@ function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
   if at >= 0 {
     return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
   }
-  let m = rtmodule.load(asmcore.runtime_files(s, "x86-64-linux"), roots);
+  let m = rtmodule.load(asmcore.runtime_files(s, asmcore.X86LinuxKernel), roots);
   let lowered = s.lower_runtime(m);
   return emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered));
 }
@@ -15836,7 +15837,7 @@ function emit_process_entry(mod: ast.Module, own s: asmcore.EmitState): asmcore.
     s = s.write("    leaq 16(%rsp,%rax,8), %rax\n");
     s = s.write("    movq %rax, __fern_envp(%rip)\n");
   }
-  if asmcore.vdso_wanted(s, "x86-64-linux") {
+  if asmcore.vdso_wanted(s, asmcore.X86LinuxKernel) {
     s = emit_vdso_scan(s);
   }
   if !s.shared {
@@ -16471,7 +16472,7 @@ function emit_vdso_scan(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_rt_clocks(s: asmcore.EmitState): asmcore.EmitState {
-  let vdso = asmcore.vdso_wanted(s, "x86-64-linux");
+  let vdso = asmcore.vdso_wanted(s, asmcore.X86LinuxKernel);
   if vdso {
     s = s.need("ccall:__c_call2");
   }
@@ -16488,7 +16489,7 @@ function emit_rt_clocks(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_logcat_runtime(s: asmcore.EmitState): asmcore.EmitState {
-  if asmcore.is_android(s.build_target) {
+  if asmcore.android_build(s) {
     return emit_runtime("__fern_logcat", s);
   }
   return s;
@@ -16551,7 +16552,7 @@ function emit_entry_environment(s: asmcore.EmitState): asmcore.EmitState {
       s = emit_san_shadow(s);
     }
   }
-  if asmcore.vdso_wanted(s, "x86-64-linux") {
+  if asmcore.vdso_wanted(s, asmcore.X86LinuxKernel) {
     s = s.need("ccall:__c_call2");
   }
   if any_ccall_need(s) {
@@ -16760,7 +16761,7 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
     "fd_stat", "raw_scratch",
     "clock_resolution", "clock_set", "ct_mark",
   ]) {
-    s = s.write("    .section .bss\n    .align 8\n__fern_scratch: .skip " + asmcore.scratch_size("x86-64-linux", s.has_need("statfs"), 256) + "\n    .text\n");
+    s = s.write("    .section .bss\n    .align 8\n__fern_scratch: .skip " + asmcore.scratch_size(asmcore.X86LinuxKernel, s.has_need("statfs"), 256) + "\n    .text\n");
   }
   if s.any_need(["reader_splice", "raw_splice_pipe"]) {
     s = s.write("    .section .bss\n    .align 8\n__fern_splice_pipe: .quad 0, 0\n    .text\n");

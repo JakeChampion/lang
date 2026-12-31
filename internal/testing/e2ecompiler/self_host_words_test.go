@@ -11,7 +11,7 @@ import (
 
 const wordsDriver = `import "./parser"; import "./lexer"; import "./checker"; import "./asm_arm64_ir"; import "./arm64_native";
 import "./asm_ir"; import "./x86_native"; import "./util";
-import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower";
+import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower"; import "./platforms";
 function first_diff(a: i32[], b: i32[]): i32 {
     let n: i32 = a.len();
     if (b.len() < n) { n = b.len(); }
@@ -90,7 +90,7 @@ function report(records: i32, text: i32, code: i32, unknown: string[], code_diff
 }
 function main(): i32 {
     let av = args();
-    let target: string = av[1];
+    let Some(target) = platforms.named(av[1]) else { return 2; };
     let src: string = "";
     match (read_file(av[2])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
     let entry = parser.parse_module(lexer.tokenize(src));
@@ -101,11 +101,11 @@ function main(): i32 {
     if (modloader.report_unresolved(missing, "words")) {
         return 2;
     }
-    let merged = flatten.bundle(entry, loaded, "");
+    let merged = flatten.bundle(entry, loaded, target);
     let shaken = treeshake.treeshake(checker.annotate_module(merged));
     let d = semlower.driven_annotated(shaken, target);
     let recs: usize = buf_new(4096);
-    if (target == "arm64-linux") {
+    if (target == platforms.Arm64LinuxTarget) {
         let text: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, 0 as usize);
         let mixed: string = asm_arm64_ir.emit_module_or_error_sub(d.full, false, d.sub, recs);
         let words: u8[] = buf_take_bytes(recs);

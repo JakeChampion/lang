@@ -1,5 +1,6 @@
 import "std/string";
 import "std/envflag";
+import "./platforms";
 import "std/option";
 import "core/cmp";
 
@@ -77,7 +78,7 @@ function file_error(r: Recording): string {
   return "";
 }
 
-pub function error(asked: Option[Recording], target: string, shared: bool): string {
+pub function error(asked: Option[Recording], target: platforms.Target, shared: bool): string {
   let Some(r) = asked else {
     return "fern: FERN_PROFILE must be cpu, alloc, cpu-pprof, alloc-pprof, or an off value (empty, 0, false, off, no)";
   };
@@ -87,8 +88,8 @@ pub function error(asked: Option[Recording], target: string, shared: bool): stri
   return file_error(r);
 }
 
-function native_target(target: string): bool {
-  return target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-darwin";
+function native_target(target: platforms.Target): bool {
+  return target == platforms.X86LinuxTarget || target == platforms.Arm64LinuxTarget || target == platforms.Arm64DarwinTarget;
 }
 
 pub function symbols(asked: bool, r: Recording): bool {

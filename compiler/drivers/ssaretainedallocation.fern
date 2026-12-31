@@ -20,6 +20,8 @@ import "./ssauniqueselectedunit" as selectedproof;
 import "../lexer";
 import "../parser";
 import "../ast";
+import "../platforms";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -43,7 +45,7 @@ pub function consistent(row: ssaprepare.Emitted): () {
   require(a.alloc.def_pos.len() == f.nvals && a.alloc.hi.len() == f.nvals, 111);
   require(a.fusions.len() == f.blocks.len(), 112);
   require(a.frame_bytes >= local_slots(a) * 8 && (a.framed || a.frame_bytes == 0), 113);
-  let arm = row.context.architecture == "arm64";
+  let arm = row.context.architecture == platforms.Arm64Isa;
   require(a.save_bytes == (if arm { (a.saved.len() + 1) / 2 * 16 } else { a.saved.len() * 8 }), 114);
   require(!arm || a.framed == sites.arm_frame_record(row, false), 115);
   unfused(a.fusions);
@@ -59,7 +61,7 @@ function unfused(fusions: ssaprepare.Fusion[]): () {
 }
 
 function emit(g: ircore.Gated, r: irtables.LowerResult, arm: bool, retain: bool): ssaprepare.Output {
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   let cache = g.cache.with(0, r);
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, sw, retain);
@@ -167,7 +169,7 @@ function selected_uniqueness(arm: bool): () {
 
 function selected_parameter(arm: bool, prelude: string, parameter: string): () {
   let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
-  let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
+  let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
   if prelude == "" && parameter == "i32[]" {
     selected_dotted(g, arm);
   }

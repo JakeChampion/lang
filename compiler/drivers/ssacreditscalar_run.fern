@@ -5,6 +5,7 @@ import "../ast";
 import "../ssa";
 import "../ssa_lift";
 import "../ssacreditscalar" as scalar;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -266,7 +267,7 @@ function control_form(f: ssa.SFunc, phi_form: ssa.SFunc, i: i32): ssa.SFunc {
   return f;
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let source = "@noinline\nfunction require(ok: bool, id: i32): () { if (!ok) { exit(id); } }\nfunction main(): i32 { require(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let funcs: ssa.SFunc[] = [];
@@ -334,9 +335,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("scalar assertion effect controls passed");
   return 0;
 }

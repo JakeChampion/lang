@@ -11,6 +11,7 @@ import "../ssacredithelper" as helper;
 import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -145,7 +146,7 @@ function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
   return ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts };
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let paired = semlower.driven(parser.parse_module(lexer.tokenize(source(generic, false, false))), target).sub;
     check(paired, "handoff", "origin callee proof refused: unsupported allocation producer effect");
@@ -167,9 +168,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("typed storage invocation controls passed");
   return 0;
 }

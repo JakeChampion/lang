@@ -3,6 +3,7 @@ import "./ssaproofnames" as names;
 import "std/string";
 import "./ssacredithelper" as helper;
 import "./ssaruntimeuniqueflow" as flow;
+import "./platforms";
 
 function verdict(ok: bool, message: string): helper.Proof {
   return helper.Proof { ok: ok, function_name: "__fn___fern_rc_is_unique", message: message };
@@ -102,8 +103,8 @@ function program(all: names.Names, code: string[], arm: bool): Program {
   return Program { ops: ops, error: "" };
 }
 
-pub function check(text: string, architecture: string): helper.Proof {
-  if architecture != "x86-64" && architecture != "arm64" {
+pub function check(text: string, architecture: platforms.Isa): helper.Proof {
+  if architecture != platforms.X86Isa && architecture != platforms.Arm64Isa {
     return verdict(false, "unsupported uniqueness architecture");
   }
   let all = lines(text);
@@ -115,11 +116,11 @@ pub function check(text: string, architecture: string): helper.Proof {
   if all[start] != "__fn___fern_rc_is_unique:" {
     return verdict(false, "unsupported uniqueness entry definition");
   }
-  let p = program(ix, body(all, start), architecture == "arm64");
+  let p = program(ix, body(all, start), architecture == platforms.Arm64Isa);
   if p.error != "" {
     return verdict(false, p.error);
   }
-  return paths(p.ops, architecture == "arm64");
+  return paths(p.ops, architecture == platforms.Arm64Isa);
 }
 
 function paths(ops: flow.Op[], arm: bool): helper.Proof {

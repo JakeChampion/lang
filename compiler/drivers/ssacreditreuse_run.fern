@@ -8,6 +8,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -410,7 +411,7 @@ function shallow_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, 
   }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\nfunction main(): i32 { return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let bodies: irtables.LowerResult[] = [];
@@ -506,7 +507,7 @@ function target_checks(target: string): () {
   expect(f, d, r, true, "proved guarded two-child partial replacement", 37);
 }
 
-function right_checks(target: string): () {
+function right_checks(target: platforms.Target): () {
   let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction replace_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let bodies: irtables.LowerResult[] = [];
@@ -599,7 +600,7 @@ function named_body(rows: irtables.LowerResult[], name: string): ssa.SFunc {
   return lift(matches[0]);
 }
 
-function caller_controls(target: string): () {
+function caller_controls(target: platforms.Target): () {
   let text = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, right: Leaf }\n@noinline\nfunction partial_left(own p: Parent, child: Leaf): Parent { return Parent { ...p, left: child }; }\n@noinline\nfunction partial_right(own p: Parent, child: Leaf): Parent { return Parent { ...p, right: child }; }\nfunction main(): i32 { return 0; }\n" + "\n@noinline\nfunction assertion(ok: bool, id: i32): () { if (!ok) { exit(id); } }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(text)), target).sub;
   let d = named_body(sub.extra, "__sem_drop_Parent");
@@ -705,16 +706,16 @@ function caller_controls(target: string): () {
 }
 
 function main(): i32 {
-  caller_controls("arm64-darwin");
-  caller_controls("x86-64-linux");
-  caller_controls("wasm32-wasi");
+  caller_controls(platforms.Arm64DarwinTarget);
+  caller_controls(platforms.X86LinuxTarget);
+  caller_controls(platforms.Wasm32WasiTarget);
   runtime_checks();
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
-  right_checks("arm64-darwin");
-  right_checks("x86-64-linux");
-  right_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
+  right_checks(platforms.Arm64DarwinTarget);
+  right_checks(platforms.X86LinuxTarget);
+  right_checks(platforms.Wasm32WasiTarget);
   print("guarded physical partial replacement controls passed");
   return 0;
 }

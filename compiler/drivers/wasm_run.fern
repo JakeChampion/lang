@@ -28,14 +28,14 @@ function main(): i32 {
     return 1;
   }
   let denied: util.Diag[] = [];
-  for v in platforms.enforce(mod, "wasm32-wasi") {
+  for v in platforms.enforce(mod, platforms.Wasm32WasiTarget) {
     denied = denied.append(platforms.violation_diag(v));
   }
   if denied.len() > 0 {
     eprint(util.format_diags(denied));
     return 1;
   }
-  let d = semlower.driven(mod, "wasm32-wasi");
+  let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
   if decide {
     let plm = wasm_ir.route_normalized(d.full);
     if wasm_ir.ir_route_ok(plm, wasmframing.CoreFraming, d.sub) {

@@ -1,4 +1,5 @@
 import "./asmcore";
+import "./platforms";
 import "./ircore";
 import "./modmerge";
 import "./ast";
@@ -11,9 +12,34 @@ import "./wit_compose";
 import "./wit_decode";
 import "./wit_fern_world";
 import "./wit_proxy_world";
+import "core/cmp";
 
-pub function entry_module(entry: ast.Module, target: string): ast.Module {
-  if target != "wasm32-wasi-http" {
+// The form that a build writes. DefaultForm is the output form of the target.
+@derive(cmp.Eq)
+pub enum Form { DefaultForm, AsmForm, CoreModuleForm, CommandModuleForm, ImageForm }
+
+// The name that -emit takes, or "" for the default form.
+pub function form_name(form: Form): string {
+  return match form {
+    DefaultForm => "",
+    AsmForm => "asm",
+    CoreModuleForm => "core-module",
+    CommandModuleForm => "command-module",
+    ImageForm => "image",
+  };
+}
+
+pub function form_named(text: string): Option[Form] {
+  for form in [DefaultForm, AsmForm, CoreModuleForm, CommandModuleForm, ImageForm] {
+    if form_name(form) == text {
+      return Some(form);
+    }
+  }
+  return None;
+}
+
+pub function entry_module(entry: ast.Module, target: platforms.Target): ast.Module {
+  if target != platforms.Wasm32WasiHttpTarget {
     return entry;
   }
   let stub = rtmodule.template("__wasi_http_handle", [], []);
@@ -22,9 +48,9 @@ pub function entry_module(entry: ast.Module, target: string): ast.Module {
 
 // http_entry_refused is why a wasm32-wasi-http entry cannot be built, or a
 // diagnostic with no message when it can.
-pub function http_entry_refused(entry: ast.Module, target: string): util.Diag {
+pub function http_entry_refused(entry: ast.Module, target: platforms.Target): util.Diag {
   let none = util.Diag { related: [], length: 0, code: "", message: "", line: 0, col: 0, fix: None };
-  if target != "wasm32-wasi-http" {
+  if target != platforms.Wasm32WasiHttpTarget {
     return none;
   }
   let i = 0;

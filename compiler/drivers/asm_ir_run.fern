@@ -8,6 +8,7 @@ import "../asmcore";
 import "../asm_arm64_ir";
 import "../ircore";
 import "../semlower";
+import "../platforms";
 
 function main(): i32 {
   return util.rc_underflow_guard("asm_ir_run", run());
@@ -21,11 +22,11 @@ function run(): i32 {
   let needs_probe = false;
   let extra: string[] = [];
   let sig_paths: string[] = [];
-  let target = "x86-64-linux";
+  let target_name = "x86-64-linux";
   let ai = 1;
   while ai < av.len() {
     if av[ai] == "-target" && ai + 1 < av.len() {
-      target = av[ai + 1];
+      target_name = av[ai + 1];
       ai += 1;
     }
     if av[ai] == "-ir-probe" {
@@ -52,10 +53,9 @@ function run(): i32 {
     }
     ai += 1;
   }
-  if target != "x86-64-linux" && target != "arm64-linux" && target != "arm64-darwin" {
-    eprint("asm_ir_run: unknown -target: " + target + " (want x86-64-linux, arm64-linux, arm64-darwin)");
+  let Some(target) = rundriver.target("asm_ir_run", target_name, [platforms.X86LinuxTarget, platforms.Arm64LinuxTarget, platforms.Arm64DarwinTarget]) else {
     return 2;
-  }
+  };
   let mod = rundriver.parse_stdin("asm_ir_run");
   if asmcore.refuse_parse_errors([mod]) {
     return 1;
@@ -88,12 +88,12 @@ function run(): i32 {
     }
     return 0;
   }
-  if target == "arm64-linux" {
+  if target == platforms.Arm64LinuxTarget {
     let d64 = semlower.driven(mod, target);
     print(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, 0 as usize));
     return 0;
   }
-  if target == "arm64-darwin" {
+  if target == platforms.Arm64DarwinTarget {
     let dd = semlower.driven(mod, target);
     print(asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(dd.full, true, dd.sub, 0 as usize)));
     return 0;
@@ -107,7 +107,7 @@ function run(): i32 {
   return 0;
 }
 
-function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns: string, extra: string[], target: string): string {
+function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns: string, extra: string[], target: platforms.Target): string {
   let t = typed_units(mod, siblings, target);
   ircore.refuse_claims(t.d.sub.refused);
   let needs: string[] = [];
@@ -119,7 +119,7 @@ function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns:
 
 struct TypedUnits { d: semlower.Driven, g: ircore.Gated, u: ircore.Units }
 
-function typed_units(mod: ast.Module, siblings: ast.Module[], target: string): TypedUnits {
+function typed_units(mod: ast.Module, siblings: ast.Module[], target: platforms.Target): TypedUnits {
   let d = semlower.driven(with_siblings(mod, siblings), target);
   let g = semlower.program(d);
   let parts: ast.Module[] = [mod];

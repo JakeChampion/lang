@@ -14,14 +14,16 @@ func internalRuntimeSource(t *testing.T, target, roots string, mode int, reuse b
 	dir := copySelfHostTree(t)
 	const driver = `import "./rtmodule";
 import "./rtprofile";
+import "./platforms";
 import "./printer";
 function main(): i32 {
   let av = args();
+  let Some(target) = platforms.named(av[1]) else { return 2; };
   let mode = rtprofile.CpuRecording;
   if (av[3] == "2") { mode = rtprofile.AllocRecording; }
   if (av[3] == "3") { mode = rtprofile.CpuPprofRecording; }
   if (av[3] == "4") { mode = rtprofile.AllocPprofRecording; }
-  print(printer.print_module(rtmodule.load_with(av[1], av[2], mode, "", av[4] == "true")));
+  print(printer.print_module(rtmodule.load_with(target, av[2], mode, "", av[4] == "true")));
   return 0;
 }`
 	if err := os.WriteFile(filepath.Join(dir, "runtime_source.fern"), []byte(driver), 0o644); err != nil {

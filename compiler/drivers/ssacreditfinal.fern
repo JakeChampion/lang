@@ -12,6 +12,7 @@ import "../ssasem";
 import "../ssacreditabi" as abi;
 import "./ssacreditsparse" as sparse;
 import "../util";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -157,7 +158,7 @@ function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): () {
   }
 }
 
-pub function run(source: string, target: string, exiting: bool): () {
+pub function run(source: string, target: platforms.Target, exiting: bool): () {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let sub = driven.sub;
   let initial: ssa.SFunc[] = [];

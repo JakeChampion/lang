@@ -4,6 +4,7 @@ import "./ssaproofnames" as names;
 import "./ssacredithelper" as helper;
 import "./ssainlineuniqueisa" as isa;
 import "./ssainlineuniqueflow" as flow;
+import "./platforms";
 import "std/string";
 
 struct Program { ops: isa.Op[], targets: i32[], ok: bool }
@@ -117,10 +118,10 @@ function paths(p: Program, b: flow.Boundary): bool {
   return true;
 }
 
-pub function check_fragment(text: string, architecture: string, input: string, result: string, flags: bool): helper.Proof {
-  let arm = architecture == "arm64";
+pub function check_fragment(text: string, architecture: platforms.Isa, input: string, result: string, flags: bool): helper.Proof {
+  let arm = architecture == platforms.Arm64Isa;
   let b = flow.Boundary { arm: arm, input: input, result: result, flags: flags };
-  let supported = architecture == "arm64" || architecture == "x86-64";
+  let supported = architecture == platforms.Arm64Isa || architecture == platforms.X86Isa;
   let valid = supported && location(input, arm, true) && (if flags { result == "" } else { location(result, arm) });
   if !valid {
     return helper.Proof { ok: false, function_name: "inline __fern_rc_is_unique", message: "unsupported uniqueness machine boundary" };
