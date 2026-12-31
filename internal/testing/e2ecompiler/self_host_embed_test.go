@@ -313,6 +313,64 @@ func TestSelfHostEmbedMatchesNative(t *testing.T) {
 	}
 }
 
+// The empty array of a bundle with no file has the element type of each other
+// bundle. Both checkers give the same diagnostics, with a file and without one.
+func TestSelfHostEmptyBundleKeepsItsType(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	oracle := buildFernCLIBin(t)
+	dir := t.TempDir()
+	empty, one := filepath.Join(dir, "empty"), filepath.Join(dir, "one")
+	for _, d := range []string{empty, one} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(one, "a.txt"), []byte("A"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const decls = "struct Held { xs: i32[] }\n" +
+		"const FILES: (string, string)[] = __fern_assets();\n" +
+		"function numbers(xs: [i32]): i32 { xs.len() }\n" +
+		"function pairs(xs: [(string, string)]): i32 { xs.len() }\n" +
+		"function same[T](x: T): T { x }\n"
+	for _, c := range []struct {
+		name, body, code string
+	}{
+		{"let", "let xs: i32[] = __fern_assets(); xs.len()", "E003"},
+		{"let-bytes", "let xs: i32[] = __fern_assets_bytes(); xs.len()", "E003"},
+		{"assignment", "let xs: i32[] = [1]; xs = __fern_assets(); xs.len()", "E003"},
+		{"tuple", "let t: (i32[], i32) = (__fern_assets(), 3); t.1", "E003"},
+		{"array", "let t: i32[][] = [__fern_assets()]; t.len()", "E003"},
+		{"payload", "let o: Option[i32[]] = Some(__fern_assets()); match o { Some(xs) => xs.len(), None => 0 }", "E003"},
+		{"argument", "numbers(__fern_assets())", "E038"},
+		{"field", "Held { xs: __fern_assets() }.xs.len()", "E043"},
+		{"array-join", "let xs = [[1], __fern_assets()]; xs.len()", "E034"},
+		{"if-join", "let xs: i32[] = if 1 < 2 { __fern_assets() } else { [1] }; xs.len()", "E003"},
+		{"right-let", "let xs: (string, string)[] = __fern_assets(); xs.len()", ""},
+		{"right-const", "FILES.len()", ""},
+		{"right-argument", "pairs(__fern_assets())", ""},
+		{"right-generic", "same(__fern_assets()).len()", ""},
+		{"right-if-join", "let xs = if 1 < 2 { __fern_assets() } else { [] }; xs.len()", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "p.fern")
+			if err := os.WriteFile(src, []byte(decls+"function main(): i32 { "+c.body+" }\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, bundle := range []string{empty, one} {
+				want, wantErr := exec.Command(oracle, "-check", "-embed", bundle, src).CombinedOutput()
+				got, gotErr := exec.Command(h.cli, "-check", "-embed", bundle, src, h.stdlib).CombinedOutput()
+				if string(got) != string(want) || (gotErr == nil) != (wantErr == nil) {
+					t.Errorf("%s: the compiler says\n%s\nthe Go checker says\n%s", filepath.Base(bundle), got, want)
+				}
+				if (gotErr == nil) != (c.code == "") || !strings.Contains(string(got), c.code) {
+					t.Errorf("%s: want the code %q, got\n%s", filepath.Base(bundle), c.code, got)
+				}
+			}
+		})
+	}
+}
+
 func TestSelfHostEmbedCarriesTheStdlib(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the self-host CLI; skipped under -short")
