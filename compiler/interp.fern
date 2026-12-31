@@ -8891,6 +8891,9 @@ function dispatch_type_name(v: Value): string {
   if let VTuple(tv) = v {
     return typeref.tuple_arity_namespace(tv.elements.len());
   }
+  if let VCell(_) = v {
+    return "Cell";
+  }
   value_type_name(v)
 }
 
@@ -9246,7 +9249,9 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
       return call_assoc(heap, tv.name, name, args, type_args, expect, funcs, owners, type_decls);
     },
     VCell(uc) => {
-      return cell_method(uc, name, args);
+      if checker.CELL_METHODS.contains(name) {
+        return cell_method(uc, name, args);
+      }
     },
     VHandle(hv) => {
       if is_handle_method(handle_kind(hv), name) {

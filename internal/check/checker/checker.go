@@ -196,9 +196,11 @@ type TryShape struct {
 }
 
 type DynCoercion struct {
-	Trait    string
-	Traits   []string
+	Trait  string
+	Traits []string
+	// Concrete is empty when Type is a type parameter.
 	Concrete string
+	Type     ast.Type
 }
 
 func IsReservedName(name string) bool {
@@ -8959,21 +8961,25 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 	return nil
 }
 
+func (c *checker) recordDynCoercion(e ast.Expr, dt ast.DynTraitType, concrete string, src ast.Type) {
+	if c.info.DynCoercions == nil {
+		c.info.DynCoercions = map[ast.Expr]DynCoercion{}
+	}
+	c.info.DynCoercions[e] = DynCoercion{Trait: dt.Trait0(), Traits: dt.Traits, Concrete: concrete, Type: src}
+}
+
+// BindTypeParams gives each type parameter in t its type in sub.
+func BindTypeParams(t ast.Type, sub map[string]ast.Type) ast.Type { return substByName(t, sub) }
+
 func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
 	if holder == nil || *holder == nil {
 		return srcType
 	}
 	if dt, ok := dst.(ast.DynTraitType); ok {
 		if _, isDyn := srcType.(ast.DynTraitType); !isDyn {
-			if tn, ok := c.dynTypeName(dt, srcType); ok && c.canBoxInto(dt, srcType) {
-				if c.info.DynCoercions == nil {
-					c.info.DynCoercions = map[ast.Expr]DynCoercion{}
-				}
-				c.info.DynCoercions[*holder] = DynCoercion{
-					Trait:    dt.Trait0(),
-					Traits:   dt.Traits,
-					Concrete: tn,
-				}
+			tn, ok := receiverNamespace(srcType)
+			if _, isParam := srcType.(ast.ParamType); (ok || isParam) && c.canBoxInto(dt, srcType) {
+				c.recordDynCoercion(*holder, dt, tn, srcType)
 			}
 		}
 		return srcType
@@ -9078,26 +9084,10 @@ func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast
 	return true
 }
 
-// dynTypeName is the namespace whose impls make a value of type t a dt. A
-// generic impl for a tuple or an array makes no such value.
-func (c *checker) dynTypeName(dt ast.DynTraitType, t ast.Type) (string, bool) {
-	switch t.(type) {
-	case ast.TupleType, ast.ArrayType:
-		tn, _ := receiverNamespace(t)
-		for _, tr := range dt.Traits {
-			if impl := c.info.ImplDecls[tr][tn]; impl == nil || len(impl.TypeParams) > 0 {
-				return "", false
-			}
-		}
-		return tn, true
-	}
-	return methodTypeName(t)
-}
-
 func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 	param, isParam := src.(ast.ParamType)
 	if !isParam {
-		tn, ok := c.dynTypeName(dt, src)
+		tn, ok := receiverNamespace(src)
 		return ok && c.implementsAllDynTraits(dt, tn, src)
 	}
 	decl := c.typeParamDecl(param.Name)
@@ -9129,7 +9119,7 @@ func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 }
 
 func (c *checker) missingDynTraits(dt ast.DynTraitType, src ast.Type) string {
-	if _, ok := c.dynTypeName(dt, src); !ok {
+	if _, ok := receiverNamespace(src); !ok {
 		if _, param := src.(ast.ParamType); !param {
 			return demangle(dt.Trait0())
 		}
@@ -15690,12 +15680,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					dynPayloadOK := false
 					if dt, ok := substituteType(vr.payloads[i], sub).(ast.DynTraitType); ok {
 						if _, srcDyn := at.(ast.DynTraitType); !srcDyn && c.assignable(dt, at) {
-							if tn, ok2 := methodTypeName(at); ok2 {
+							if tn, ok2 := receiverNamespace(at); ok2 {
 								dynPayloadOK = true
-								if c.info.DynCoercions == nil {
-									c.info.DynCoercions = map[ast.Expr]DynCoercion{}
-								}
-								c.info.DynCoercions[a] = DynCoercion{Trait: dt.Trait0(), Traits: dt.Traits, Concrete: tn}
+								c.recordDynCoercion(a, dt, tn, at)
 							}
 						}
 					}

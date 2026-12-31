@@ -629,6 +629,8 @@ function is_wide_map_ref(r: typeref.TypeRef): bool {
   r.base == "Map" && r.args.len() > 2
 }
 
+pub const CELL_METHODS: string[] = ["get", "replace", "set"];
+
 function cell_method_type(recv: typeinfo.Type, name: string, argc: i32): typeinfo.Type {
   if !typeinfo.is_cell(recv) {
     return t_unknown("not a cell method call");
@@ -4032,33 +4034,22 @@ function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string
   false
 }
 
-// A generic impl for a tuple or an array makes no `dyn` value.
-function impl_boxes(imp: ast.ImplInfo, from: typeinfo.Type): bool {
-  if imp.all_type_params.len() == 0 {
-    return true;
-  }
-  if let typeinfo.TypeTuple(_) = from {
-    return false;
-  }
-  !typeinfo.is_array(from)
-}
-
-function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr: string): bool {
+function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tr: string): bool {
   let key = util.base_type_name(tr);
   let implemented = false;
-  let base = typeref.receiver_base(tyname);
+  let base = typeref.receiver_base(type_label(from));
   let at = s.impls.by_recv.chain(base);
   while at >= 0 {
     let imp = s.impls.list[at];
     if s.impls.by_recv.names[at] == base && parser.impl_trait_key(imp) == key {
-      if impl_boxes(imp, from) && impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
+      if impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr) {
         return true;
       }
       implemented = true;
     }
     at = s.impls.by_recv.next[at];
   }
-  !implemented && derives_instance(s, from, tyname, typeref.derive_simple_name(key))
+  !implemented && derives_instance(s, from, base, typeref.derive_simple_name(key))
 }
 
 // impl_pins reports whether the implementation gives the trait, for the type
@@ -5729,7 +5720,7 @@ function preregistered_methods(ns: string): string[] {
     "slice" => ["len"],
     "string" => ["as_bytes", "len"],
     "Map" => ["cleared", "contains", "get", "get_or", "insert", "keys", "len", "remove", "values"],
-    "Cell" => ["get", "replace", "set"],
+    "Cell" => CELL_METHODS,
     _ => [],
   }
 }
@@ -6176,15 +6167,11 @@ function dyn_conforms(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
   if typeinfo.is_array_view(from) || typeinfo.is_array(from) && holds_open_part(from) || holds_open_enum(from, s) {
     return false;
   }
-  let tn = type_label(from);
-  if !typeinfo.is_array(from) {
-    tn = util.base_type_name(tn);
-  }
-  if tn.len() == 0 {
+  if type_label(from).len() == 0 {
     return true;
   }
   for tr in parser.dyn_trait_set("dyn " + traits) {
-    if !conforms_to_dyn_trait(s, from, tn, tr) {
+    if !conforms_to_dyn_trait(s, from, tr) {
       return false;
     }
   }
@@ -21376,7 +21363,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     want = 1;
   }
   if want < 0 {
-    return [access_fix(s.handle_member_diag("Cell", mfa.field, recv, mfa.line, mfa.col), mfa, ["get", "replace", "set"])];
+    return [access_fix(s.handle_member_diag("Cell", mfa.field, recv, mfa.line, mfa.col), mfa, CELL_METHODS)];
   }
   if c.args.len() != want {
     return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];
@@ -22236,7 +22223,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = util.append_diags(out, dyn_call_diags(c, mfa, d.traits, s));
     },
     typeinfo.TypeStruct(sn) => {
-      if typeinfo.is_cell(recv) {
+      if typeinfo.is_cell(recv) && (CELL_METHODS.contains(mfa.field) || s.scoped_method(mfa.field, sn.name).is_none()) {
         out = util.append_diags(out, cell_call_diags(c, mfa, recv, s));
       } else {
         out = util.append_diags(out, ambiguous_call_diags(mfa, sn.name, s));
@@ -22925,13 +22912,12 @@ function try_residual_diags(s: Scope, src: typeinfo.Type, u: ast.ExprUnary): uti
 
 function unimplemented_traits(s: Scope, src: typeinfo.Type, traits: string): string {
   let set = parser.dyn_trait_set("dyn " + traits);
-  if typeinfo.is_owned_array(src) || typeinfo.is_array_view(src) || typeinfo.is_dyn(src) {
+  if typeinfo.is_array_view(src) || typeinfo.is_dyn(src) {
     return set[0];
   }
-  let tn = util.base_type_name(type_label(src));
   let missing = "";
   for tr in set {
-    if !conforms_to_dyn_trait(s, src, tn, tr) {
+    if !conforms_to_dyn_trait(s, src, tr) {
       if missing.len() > 0 {
         missing += " + ";
       }

@@ -1,3 +1,4 @@
+import "./dynbox";
 import "./ast";
 import "./sourcepos";
 import "./ir";
@@ -980,9 +981,9 @@ function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scrat
       r = emit(r, ir.op_end());
       continue;
     }
-    if let typeinfo.TypeStruct(rs) = c {
+    if let typeinfo.TypeStruct(_) = c {
       r = emit(r, ir.op_load_local(slot));
-      r = emit(r, ir.op_variant_is(rs.name));
+      r = emit(r, ir.op_variant_is(record_name(c)));
       r = emit(r, ir.op_if(0));
       r = helper(r, slot, drop_helper_name(c));
       r = emit(r, ir.op_end());
@@ -7875,7 +7876,9 @@ function dyn_site(own r: irtables.LowerState, ins: ssa.SInst, structs: irtables.
     tags = dyn_tags(all, structs, false);
     shapes = dyn_table_shapes(tags, structs);
   }
-  if tags.len() <= DYN_CHAIN {
+  // The chain finds its arms in the declared functions, which do not include an
+  // instance.
+  if tags.len() <= DYN_CHAIN && !util.any_str(all, dynbox.is_method) {
     r = emit(r, ir.op_dyn_dispatch(all, ins.args[0], ins.args.len()));
     return emit(r, ir.op_store_local(ins.result));
   }
