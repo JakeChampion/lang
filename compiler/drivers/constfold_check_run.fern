@@ -29,10 +29,10 @@ function shape(e: ast.Expr): string {
       return "string " + s.value;
     },
     ast.ExprBinary(b) => {
-      return "binary " + b.op;
+      return "binary " + ast.binary_text(b.op);
     },
     ast.ExprUnary(u) => {
-      return "unary " + u.op + " " + shape(u.operand);
+      return "unary " + ast.unary_text(u.op) + " " + shape(u.operand);
     },
     _ => {
       return "another expression";

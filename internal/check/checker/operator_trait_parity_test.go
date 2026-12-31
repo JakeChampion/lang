@@ -34,14 +34,24 @@ func TestOperatorTraitsMatchCompiler(t *testing.T) {
 	}
 	src := string(raw)
 
-	body := fernFunctionBody(t, src, "pub function operator_method(op: string): string {\n")
-	arm := regexp.MustCompile(`(?m)^\s*"([^"]+)" => "([a-z]+)",$`)
+	spelling := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^\s*([A-Za-z]+) => "([^"]+)",$`).
+		FindAllStringSubmatch(fernFunctionBody(t, src, "pub function binary_text(op: Operator): string {\n"), -1) {
+		spelling[m[1]] = m[2]
+	}
+
+	body := fernFunctionBody(t, src, "pub function operator_method(op: Operator): string {\n")
+	arm := regexp.MustCompile(`(?m)^\s*([A-Za-z]+) => "([a-z]+)",$`)
 	methods := map[string]string{}
 	for _, m := range arm.FindAllStringSubmatch(body, -1) {
-		if _, dup := methods[m[1]]; dup {
-			t.Errorf("operator_method names %q two times", m[1])
+		op, ok := spelling[m[1]]
+		if !ok {
+			t.Fatalf("binary_text gives no spelling for %s", m[1])
 		}
-		methods[m[1]] = m[2]
+		if _, dup := methods[op]; dup {
+			t.Errorf("operator_method names %q two times", op)
+		}
+		methods[op] = m[2]
 	}
 	if n := strings.Count(body, " => "); n != len(methods)+1 {
 		t.Fatalf("operator_method has %d arms, but this test reads %d and the default", n, len(methods))

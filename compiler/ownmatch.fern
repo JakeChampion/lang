@@ -139,7 +139,7 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
     let ast.StmtAssign(a) = arm.body[arm.body.len() - 1] else {
       return st;
     };
-    if a.target != local || a.op.len() > 0 {
+    if a.target != local || a.op != ast.NoOp {
       return st;
     }
     let body: ast.Stmt[] = [];

@@ -428,10 +428,10 @@ function test_rtl_paragraph(fx: Fixture): test.TestOutcome {
   let p = typeset.prepare(t, fx.faces, typeset.options());
   // With the direction from left to right, the three words keep their
   // order, and each Hebrew word goes from right to left.
-  let ltr = typeset.prepare(t, fx.faces, typeset.Options { ...typeset.options(), direction: bidi.LTR });
+  let ltr = typeset.prepare(t, fx.faces, typeset.Options { ...typeset.options(), direction: bidi.Ltr });
   // A Latin text in a paragraph from right to left keeps its order: the
   // space between two Latin words goes from left to right also.
-  let latin = one_face(fx, "ab cd", 0, typeset.Options { ...typeset.options(), direction: bidi.RTL });
+  let latin = one_face(fx, "ab cd", 0, typeset.Options { ...typeset.options(), direction: bidi.Rtl });
   return all_of([
     test.assert_eq(line_report(p, 9000, 0), "96,97,98,66,67,98,97,96 0,600,1200,2050,2550,3300,3900,4500 14,12,10,7,8,4,2,0 3,3,3,0,0,3,3,3 5100 true"),
     test.assert_eq(line_report(ltr, 9000, 0), "98,97,96,66,67,96,97,98 0,600,1200,2050,2550,3300,3900,4500 4,2,0,7,8,14,12,10 3,3,3,0,0,3,3,3 5100 false"),
@@ -623,7 +623,7 @@ function test_held(fx: Fixture): test.TestOutcome {
   let ragged = typeset.Options { ...typeset.options(), justify: false };
   let word = typeset.prepare(typeset.text().add("aa ", 0).add("bb cc", 0).held(3, 3250).add(" dd", 0), fx.faces, ragged);
   let same = typeset.prepare(typeset.text().add("aa bb", 0).held(3, 900), fx.faces, ragged);
-  let back = typeset.prepare(typeset.text().add("aabb", 0).held(0, 2600), fx.faces, typeset.Options { ...ragged, direction: bidi.RTL });
+  let back = typeset.prepare(typeset.text().add("aabb", 0).held(0, 2600), fx.faces, typeset.Options { ...ragged, direction: bidi.Rtl });
   let turned = typeset.prepare(typeset.text().add("\u{202E}ab", 0).held(3, 1400), fx.faces, ragged);
   let faces = [typeset.vertical_face(font, "kana", 1000)];
   let kana = typeset.prepare(typeset.text().add("日あ", 0).held(0, 2600).add("日", 0).held(6, 1100).add("あA日", 0).held(9, 0), faces, ragged);
@@ -872,6 +872,30 @@ function placed(p: typeset.Prepared, l: typeset.Line): string {
 // baseline and 500 units from its left edge. The center line is 380 units
 // above the baseline. The letter A has 500 units and turns, and an accent
 // on it turns also. The face 1 has two times the size.
+// In a justified line, the free space goes between the ideographs where a
+// line can end, and not before a comma or between letters.
+function test_ideographs(): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let faces = [typeset.face(font, "kana", 1000)];
+  let xs = (text: string, justify: bool, width: i32): string => {
+    let p = typeset.prepare(typeset.text().add(text, 0), faces, typeset.Options { ...typeset.options(), justify: justify });
+    let out: string[] = [];
+    for l in p.lines([width]) {
+      out = out.append(p.glyphs(l).xs.map((x: i32): string => x.to_string()).join(" ") + "=" + l.width.to_string());
+    }
+    return out.join("|");
+  };
+  return all_of([
+    test.assert_eq(xs("日日日日日", true, 3300), "0 1150 2300=3300|0 1000=2000"),
+    test.assert_eq(xs("日日日日日", false, 3300), "0 1000 2000=3000|0 1000=2000"),
+    test.assert_eq(xs("日日、日日日", true, 4300), "0 1150 2150 3300=4300|0 1000=2000"),
+    test.assert_eq(xs("日日日", true, 3300), "0 1000 2000=3000"),
+    test.assert_eq(xs("한한한한한", true, 3300) == xs("한한한한한", false, 3300), true),
+  ]);
+}
+
 // Two digits across a vertical line are upright and side by side, and
 // they are as long in the line as `add_across` tells.
 function test_across(): test.TestOutcome {
@@ -984,6 +1008,7 @@ function main(): i32 {
   r = r.it("parts in which no line ends", () => test_joined(fx));
   r = r.it("a group", () => test_held(fx));
   r = r.it("a store of the words that are known", () => test_known_words(fx));
+  r = r.it("a justified line of ideographs", test_ideographs);
   r = r.it("text across a vertical line", test_across);
   r = r.it("vertical lines", test_vertical);
   r = r.it("a long text", () => test_cost(fx));

@@ -4986,7 +4986,7 @@ function binary_kind(op: ast.Operator): string {
     ast.GeOp => "ge_s",
     ast.EqOp => "eq",
     ast.NeOp => "ne",
-    ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp => "",
+    ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => "",
   };
 }
 

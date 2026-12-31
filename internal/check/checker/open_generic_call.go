@@ -554,7 +554,8 @@ func bindOpenParams(pattern, got ast.Type, tpSet map[string]bool, sub map[string
 // receiver from expected. Where expected does not bind them all, the
 // arguments of the method bind them. It is nil when they do not all bind.
 func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected ast.Type, s *scope) ast.Type {
-	if _, ok := fa.Target.(*ast.Call); !ok {
+	lit, isMap := fa.Target.(*ast.MapLit)
+	if _, ok := fa.Target.(*ast.Call); !ok && (!isMap || len(lit.Entries) == 0) {
 		return nil
 	}
 	open := c.callNominal(fa.Target, true, s)
@@ -581,6 +582,9 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	}
 	sub := map[string]ast.Type{}
 	bindOpenParams(ft.Result, expected, tpSet, sub)
+	if isMap && len(sub) > 0 {
+		c.bindMapEntry(lit, recvArgs, sub, s)
+	}
 	if len(sub) == len(tpSet) {
 		want := substituteType(ft.Params[0], sub)
 		if _, escaped := paramTypeNotIn(want, c.typeParamsInScope()); !escaped {
@@ -608,11 +612,31 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	return nil
 }
 
+// bindMapEntry gives each type parameter that sub does not bind the type of
+// the key or the value of the first entry of lit. The receiver type of a map
+// method has the arguments params.
+func (c *checker) bindMapEntry(lit *ast.MapLit, params []ast.Type, sub map[string]ast.Type, s *scope) {
+	entry := []ast.Expr{lit.Entries[0].Key, lit.Entries[0].Value}
+	for i, a := range params {
+		p, ok := a.(ast.ParamType)
+		if !ok || i >= len(entry) || sub[p.Name] != nil {
+			continue
+		}
+		if t := settledLiteralType(c.checkExpr(entry[i], s)); t != nil && !containsParamType(t) {
+			sub[p.Name] = t
+		}
+	}
+}
+
 // callNominal names the struct or enum that a generic call gives, directly
-// or through the receivers of a chain of method calls. With open, the call
+// or through the receivers of a chain of method calls. A map literal can
+// start such a chain. With open, the call
 // must leave a type parameter that no argument binds. It is "" for each
 // other expression.
 func (c *checker) callNominal(e ast.Expr, open bool, s *scope) string {
+	if _, ok := e.(*ast.MapLit); ok && !open {
+		return "Map"
+	}
 	call, ok := e.(*ast.Call)
 	if !ok {
 		return ""

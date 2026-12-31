@@ -1,0 +1,61 @@
+import "core/int";
+
+// A copy to a view changes the array that the view reads.
+
+function show(b: [u8]): string {
+  let out = "";
+  for x in b {
+    out += " " + (x as i32).to_string();
+  }
+  return out;
+}
+
+@noinline
+function fill(dst: [u8], from: usize, n: i32): () {
+  unsafe {
+    __memcpy(__bytes_data(dst), from, n);
+  }
+}
+
+@noinline
+function rows(n: i32, width: i32): u8[] {
+  let out = __alloc_u8(n * width);
+  unsafe {
+    let line = __alloc(width);
+    for y in 0..n {
+      __memset(line, y + 1, width);
+      __memcpy(__bytes_data(out[y * width:(y + 1) * width]), line, width);
+    }
+    __free(line, width);
+  }
+  return out;
+}
+
+function main(): i32 {
+  print(show(rows(3, 2)));
+  let xs = __alloc_u8(6);
+  unsafe {
+    let p = __alloc(4);
+    __memset(p, 7, 4);
+    // The first write goes through a slice, not from the start of the array.
+    __memcpy(__bytes_data(xs[2:5]), p, 2);
+    print(show(xs));
+    // A slice of a slice, and a view that a function takes.
+    let mid = xs[1:6];
+    __memset(p, 9, 4);
+    fill(mid[3:5], p, 2);
+    print(show(xs) + " | " + show(mid));
+    // From a view to a view.
+    let from: u8[] = [1u8, 2u8, 3u8];
+    __memcpy(__bytes_data(xs[0:2]), __bytes_data(from[1:3]), 2);
+    print(show(xs));
+    // No bytes, and the whole array.
+    fill(xs[6:6], p, 0);
+    fill(xs, p, 4);
+    print(show(xs));
+    __free(p, 4);
+  }
+  let changed = xs.with(0, 5u8);
+  print(show(changed) + " " + changed.len().to_string());
+  return 0;
+}

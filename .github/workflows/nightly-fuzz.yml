@@ -512,6 +512,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: css, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdCSS, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: flow, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdFlow, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: page, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPage, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: svg, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdSVG, wasmtime: "false" }
     name: nightly-fuzz-${{ matrix.slug }}-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 65
