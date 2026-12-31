@@ -16,7 +16,7 @@ import "std/jni";
 // fails. ` + "`tag`" + ` is the reference of a tag.
 pub function reader(ctx: usize, tag: usize): i32 {
   let Some(a) = nfc.open(ctx) else { return 0; };
-  let done = session(ctx, a, nfc.Tag { held: jni.Global { ref: tag } });
+  let done = session(ctx, a, nfc.Tag { held: unsafe { jni.global_from_raw(tag) } });
   nfc.shut(ctx, a);
   return done;
 }
@@ -46,12 +46,12 @@ function same(ev: nfc.Event): bool {
 }
 
 function plain(held: usize): nfc.Seen {
-  return nfc.Seen { tag: nfc.Tag { held: jni.Global { ref: held } }, id: [], techs: [], a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None };
+  return nfc.Seen { tag: nfc.Tag { held: unsafe { jni.global_from_raw(held) } }, id: [], techs: [], a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None };
 }
 
 function full(): nfc.Seen {
   return nfc.Seen {
-    tag: nfc.Tag { held: jni.Global { ref: 281474976710655 as usize } },
+    tag: nfc.Tag { held: unsafe { jni.global_from_raw(281474976710655 as usize) } },
     id: [4u8, 161u8, 178u8, 195u8],
     techs: ["IsoDep", "NfcA", "MifareClassic", "Ndef"],
     a: Some(nfc.TypeA { atqa: [68u8, 0u8], sak: 32 }),
@@ -67,7 +67,7 @@ function full(): nfc.Seen {
 function fields(): bool {
   let (kind, text) = nfc.encode(nfc.Found(full()));
   let Some(nfc.Found(s)) = nfc.decode(kind, text) else { return false; };
-  if (s.tag.held.ref != 281474976710655 as usize || s.id.len() != 4 || s.id[3] != 195u8 || s.techs.len() != 4 || s.techs[2] != "MifareClassic") { return false; }
+  if (s.tag.held.raw() != 281474976710655 as usize || s.id.len() != 4 || s.id[3] != 195u8 || s.techs.len() != 4 || s.techs[2] != "MifareClassic") { return false; }
   if (!s.has(nfc.IsoDep) || !s.has(nfc.Ndef) || s.has(nfc.NfcV) || s.has(nfc.Ultralight) || s.ultralight != 2) { return false; }
   let Some(a) = s.a else { return false; };
   let Some(b) = s.b else { return false; };
@@ -81,8 +81,8 @@ function fields(): bool {
 
 // The number of the first check of the text form that fails, or 0.
 pub function codec(ctx: usize): i32 {
-  let l = nfc.Link { held: jni.Global { ref: 4096 as usize }, tech: nfc.IsoDep };
-  let n = nfc.Link { held: jni.Global { ref: 8192 as usize }, tech: nfc.Formatable };
+  let l = nfc.Link { held: unsafe { jni.global_from_raw(4096 as usize) }, tech: nfc.IsoDep };
+  let n = nfc.Link { held: unsafe { jni.global_from_raw(8192 as usize) }, tech: nfc.Formatable };
   let events = [
     nfc.Found(plain(1 as usize)),
     nfc.Found(full()),
