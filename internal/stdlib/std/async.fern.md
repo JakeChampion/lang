@@ -1457,6 +1457,13 @@ pub function wait_any(set: i32[], until: Option[time.Instant]): Wake {
   }
 }
 
+// Parks the calling task until the clock of its scheduler reaches `until`.
+// Outside a task nothing parks, and the answer is Cancelled.
+pub function park_until(until: time.Instant): Wake {
+  let none: i32[] = [];
+  __park(none, Some(until))
+}
+
 // The wake of a wait on a compacted set, with the pair index that `at` gives
 // in the set before compaction.
 function __uncompacted(at: i32[], wake: Wake): Wake {
