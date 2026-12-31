@@ -1,0 +1,28 @@
+// A number literal in a variant stays open when a generic call gives the
+// variant to a method, so the use of the result gives the number its type.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  print(two(None, Some(3)).unwrap_or(2) + 5000000000);
+  print(two(two(Some(4), None), None).unwrap_or(2) + 5000000000);
+  let a = Some(Some(5)).unwrap_or(None).unwrap_or(2);
+  print(a + 5000000000);
+  let b = two(None, Some((6, 1))).unwrap_or((2, 5000000000));
+  print(b.0 + 5000000000);
+  let k = 7;
+  let c = two(None, Some(k)).unwrap_or(2);
+  print(c + 5000000000);
+  let d = two(Some(8), None).unwrap_or(5000000000);
+  print(d);
+  let m: u8 = 9;
+  print(two(Some(3), None).unwrap_or(m) + 246);
+  print(two(None, Some([10, 1])).unwrap_or([2])[0]);
+  print(Some(2.5).unwrap_or(5));
+  let e: f32 = two(Some(1.5), None).unwrap_or(5);
+  print(e);
+  0
+}

@@ -1,6 +1,10 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"slices"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // losslessNumericWiden permits only scalar conversions that preserve every
 // source value. Pointer widths need a target and keep their separate rules.
@@ -206,6 +210,41 @@ func (c *checker) widenOpenGenericCalls(body *ast.Block) {
 		}
 		return true
 	})
+}
+
+// widenBesideLitLocals gives i64 to each open part of a type argument in sub
+// that a wide literal argument binds beside an open composite local, such as
+// `t` in `two(t, Some(5000000000))`. The call settles the local, so the local
+// takes the width of the literal.
+func (c *checker) widenBesideLitLocals(call *ast.Call, fn *ast.FuncDecl, sub map[string]ast.Type) {
+	for _, tp := range fn.TypeParams {
+		if t := sub[tp]; t == nil || !holdsPolymorphicNumeric(t) {
+			continue
+		}
+		var es []ast.Expr
+		for j, p := range fn.Params {
+			if j < len(call.Args) {
+				parts, _ := c.paramBoundParts(p.Type, call.Args[j], tp)
+				es = append(es, parts...)
+			}
+		}
+		if w := c.wideBesideLitLocal(sub[tp], es); w != nil {
+			sub[tp] = w
+		}
+	}
+}
+
+// wideBesideLitLocal is the type t of the values es with i64 at each open
+// part that a wide literal binds, when one of es is an open composite local
+// that takes its type now. Otherwise it is nil.
+func (c *checker) wideBesideLitLocal(t ast.Type, es []ast.Expr) ast.Type {
+	if !slices.ContainsFunc(es, func(e ast.Expr) bool {
+		id, ok := e.(*ast.Ident)
+		return ok && !c.letJoins[id] && c.openCompositeRead(id)
+	}) {
+		return nil
+	}
+	return c.widenCompositeByLiterals(t, es...)
 }
 
 // wideLiteralTypeArgs gives i64 to each open integer type argument that an
