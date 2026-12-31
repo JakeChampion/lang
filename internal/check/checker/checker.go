@@ -11053,6 +11053,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	c.checkBlock(fn.Body, root)
 	c.settleLitLocals(fn.Body)
 	c.widenOpenGenericCalls(fn.Body)
+	c.settleReadArrayLiterals(fn.Body)
 	c.finishOpenEnumLocals()
 	c.errOpenTypeArgs(fn.Body)
 	if infer {
@@ -19821,6 +19822,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
+			if al, ok := x.Array.(*ast.ArrayLit); ok {
+				c.settleArrayLiteral(al, hf)
+			}
 			c.settleLitRead(x, hf)
 			c.settleWholeElement(x, hf)
 		}
