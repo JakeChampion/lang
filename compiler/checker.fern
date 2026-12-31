@@ -56902,7 +56902,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       if c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK {
         return (false, [], st);
       }
-      if value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_composite_stores(lm, lit_typed_scope(s, st))) {
+      if value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_stores_no_number(lm, lit_typed_scope(s, st))) {
         return (false, [], st);
       }
       let bs = lambda_body_scope(lm, s);
@@ -57240,6 +57240,9 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return st;
   };
   if !ast.is_value_block(c) || !lit_walkable(lm.body) {
+    return st;
+  }
+  if value_local_body(lm.body) && lit_stores_no_number(lm, lit_typed_scope(s, st)) {
     return st;
   }
   let (out, ok) = lit_walk_arms(lm.body, lambda_body_scope(lm, s), st);
@@ -59448,14 +59451,18 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   return lit_expr(e, s, at);
 }
 
-function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
+// lit_binary infers the operands of b. opened is true when the walk of an outer
+// operator opened the calls that the operands read.
+function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): LitInfer {
   if !int_operand_op(b.op) && !lit_is_cmp(b.op) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
   }
   if b.op != "<<" && b.op != ">>" {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
-  st = lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st));
+  if !opened {
+    st = lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st));
+  }
   let (ls, lids, lst) = lit_whole_tree_at(b.left, s, st);
   let (rs, rids, rst) = lit_whole_tree_at(b.right, s, lst);
   if ls && rs {
@@ -59468,21 +59475,30 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   let lo = open_tree(b.left, s);
   let ro = open_tree(b.right, s);
   if ls {
-    return lit_expr(b.right, s, lit_beside(lids, b.right, ro, s, rst));
+    return lit_operand(b.right, s, lit_beside(lids, b.right, ro, s, rst));
   }
   if rs {
-    return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
+    return lit_operand(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
   if lo && !ro {
-    return lit_expr(b.right, s, demand_typed(b.left, check_expr(b.right, s), s, rst));
+    return lit_operand(b.right, s, demand_typed(b.left, check_expr(b.right, s), s, rst));
   }
   if ro && !lo {
-    return lit_expr(b.left, s, demand_typed(b.right, check_expr(b.left, s), s, rst));
+    return lit_operand(b.left, s, demand_typed(b.right, check_expr(b.left, s), s, rst));
   }
   if lo && ro && (open_wide(b.left, s) || open_wide(b.right, s)) {
     rst = demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, rst));
   }
-  return lit_expr(b.right, s, lit_expr(b.left, s, rst));
+  return lit_operand(b.right, s, lit_operand(b.left, s, rst));
+}
+
+// lit_operand is lit_expr for an operand of an operator that opened the calls
+// of its operands.
+function lit_operand(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprBinary(b) = e {
+    return lit_binary(b, int_operand_op(b.op), s, st);
+  }
+  return lit_expr(e, s, st);
 }
 
 // lit_open_read_parts is lit_open_call_results for each field or element of a
@@ -62160,11 +62176,12 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
   return want;
 }
 
-// lit_composite_stores is true when a store of the `if let` value vb is a
-// tuple, a struct, an enum or an array. Its hidden local then holds no literal.
-function lit_composite_stores(vb: ast.ExprLambda, s: Scope): bool {
+// lit_stores_no_number is true when a store of the value block vb has a known
+// type that is not a number. Its hidden local then holds no literal.
+function lit_stores_no_number(vb: ast.ExprLambda, s: Scope): bool {
   for store in vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s)) {
-    if is_composite_type(store.t) {
+    let number = is_integer(store.t) || is_float(store.t) || holds_lit_marker(store.t) || holds_open_marker(store.t);
+    if is_composite_type(store.t) || !is_unknown(store.t) && !number {
       return true;
     }
   }
@@ -64901,7 +64918,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return lit_settle_func_value(s.lookup(id.name), st);
     },
     ast.ExprBinary(b) => {
-      return lit_binary(b, s, st);
+      return lit_binary(b, false, s, st);
     },
     ast.ExprUnary(u) => {
       return lit_arg(u.operand, s, st);
