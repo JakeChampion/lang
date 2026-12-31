@@ -3,6 +3,7 @@
 // `match` or a block expression gives a handle, the result of a generic call
 // and the result of a method are usable before the close of the handle that
 // they borrow from.
+import "std/filesystem";
 struct Sink {
   out: Writer,
   n: i32,
@@ -75,7 +76,7 @@ function main(): i32 {
         }
       }
       let _ = remove_file(dir + "/a.txt");
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

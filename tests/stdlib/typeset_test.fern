@@ -15,6 +15,7 @@ import "std/truetype";
 import "std/typeset";
 import "std/utf8";
 import "./shape_vectors";
+import "./shape_vertical_vectors";
 import "./typeset_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -612,6 +613,43 @@ function test_spacing(fx: Fixture): test.TestOutcome {
 // No line ends in the parts that come after `joined(true)`, or between
 // two of them. A line can end before the first of them and after the
 // last of them, and a line feed in them ends a line.
+// A group has the width that it asks for, and no line ends in it. The
+// free space goes between two characters of Japanese text, and at the
+// two ends for each other text.
+function test_held(fx: Fixture): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let ragged = typeset.Options { ...typeset.options(), justify: false };
+  let word = typeset.prepare(typeset.text().add("aa ", 0).add("bb cc", 0).held(3, 3250).add(" dd", 0), fx.faces, ragged);
+  let same = typeset.prepare(typeset.text().add("aa bb", 0).held(3, 900), fx.faces, ragged);
+  let back = typeset.prepare(typeset.text().add("aabb", 0).held(0, 2600), fx.faces, typeset.Options { ...ragged, direction: bidi.Rtl });
+  let turned = typeset.prepare(typeset.text().add("\u{202E}ab", 0).held(3, 1400), fx.faces, ragged);
+  let faces = [typeset.vertical_face(font, "kana", 1000)];
+  let kana = typeset.prepare(typeset.text().add("日あ", 0).held(0, 2600).add("日", 0).held(6, 1100).add("あA日", 0).held(9, 0), faces, ragged);
+  let column = kana.lines([2700]);
+  let plain = typeset.prepare(typeset.text().add("日あ日", 0), faces, ragged);
+  let tops = (p: typeset.Prepared, l: typeset.Line): string => joined(p.glyphs(l).xs);
+  let empty = typeset.text().held(0, 500).held(-4, 500);
+  return all_of([
+    test.assert_eq(shown(word, word.lines([4000])), "aa|bb cc|dd"),
+    test.assert_eq(widths_of(word.lines([4000])), "1000,3250,1000"),
+    test.assert_eq(joined(word.glyphs(word.lines([4000])[1]).xs), "500,1000,1500,1750,2250"),
+    test.assert_eq(word.width_of(3, 8), 3250),
+    test.assert_eq(word.width_of(0, 2), 1000),
+    test.assert_eq(word.width_of(8, 3), 0),
+    test.assert_eq(widths_of(same.lines([9000])), "2250"),
+    test.assert_eq(joined(back.glyphs(back.lines([9000])[0]).xs), "300,800,1300,1800"),
+    test.assert_eq(joined(turned.glyphs(turned.lines([9000])[0]).xs), "0,200,700"),
+    test.assert_eq(shown(kana, column), "日あ|日|あA日"),
+    test.assert_eq(widths_of(column), "2600,1100,2500"),
+    test.assert_eq(tops(kana, column[0]), "1030,2330"),
+    test.assert_eq(tops(kana, column[1]), "930"),
+    test.assert_eq(tops(plain, plain.lines([9000])[0]), "880,1880,2880"),
+    test.assert_eq(empty.groups.len(), 0),
+  ]);
+}
+
 function test_joined(fx: Fixture): test.TestOutcome {
   let ragged = typeset.Options { ...typeset.options(), justify: false };
   let plain = typeset.prepare(typeset.text().add("aaaa bbbb cccc dddd", 0), fx.faces, ragged);
@@ -819,6 +857,74 @@ function same_glyphs(a: typeset.Prepared, b: typeset.Prepared): bool {
   return a.glyph == b.glyph && a.face == b.face && a.at == b.at && a.dx == b.dx && a.dy == b.dy && a.pen == b.pen;
 }
 
+// The glyphs of a line, each one with its places, and with `r` for one that
+// turns.
+function placed(p: typeset.Prepared, l: typeset.Line): string {
+  let g = p.glyphs(l);
+  let out: string[] = [];
+  for k in 0..g.glyphs.len() {
+    out = out.append(f"{g.glyphs[k]}:{g.xs[k]}:{g.ys[k]}" + (if g.sides[k] { "r" } else { "" }));
+  }
+  return out.join(" ");
+}
+
+// In the font, the vertical origin of a character is 880 units above the
+// baseline and 500 units from its left edge. The center line is 380 units
+// above the baseline. The letter A has 500 units and turns, and an accent
+// on it turns also. The face 1 has two times the size.
+// Two digits across a vertical line are upright and side by side, and
+// they are as long in the line as `add_across` tells.
+function test_across(): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let faces = [typeset.vertical_face(font, "kana", 1000), typeset.vertical_face(font, "kana", 500)];
+  let o = typeset.Options { ...typeset.options(), justify: false };
+  let t = typeset.text().add("日", 0).add_across("AA", 0, 1000).add("日日", 0).add_across("A", 1, 1000).add_across("", 0, 5);
+  let p = typeset.prepare(t, faces, o);
+  let day = font.glyph(0x65E5);
+  let a = font.glyph(0x41);
+  let wide = font.advance(a);
+  let flat = typeset.prepare(typeset.text().add_across("AA", 0, 900), [typeset.face(font, "latn", 1000)], o);
+  return all_of([
+    test.assert_eq(placed(p, p.lines([90000])[0]), f"{day}:880:-500 {a}:1880:{0 - wide} {a}:1880:0 {day}:2880:-500 {day}:3880:-500 {a}:4690:{0 - wide / 4}"),
+    test.assert_eq(shown(p, p.lines([2100])), "日AA|日日|A"),
+    test.assert_eq(p.width_of(3, 5), 1000),
+    test.assert_eq(widths_of(flat.lines([90000])), (2 * wide).to_string()),
+  ]);
+}
+
+function test_vertical(): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let faces = [typeset.vertical_face(font, "kana", 1000), typeset.vertical_face(font, "kana", 2000)];
+  let o = typeset.Options { ...typeset.options(), justify: false };
+  let one = (t: typeset.Text): string => {
+    let p = typeset.prepare(t, faces, o);
+    return placed(p, p.lines([90000])[0]);
+  };
+  let day = font.glyph(0x65E5);
+  let a = font.glyph(0x3042);
+  let letter = font.glyph(0x41);
+  let accent = font.glyph(0x301);
+  let column = typeset.prepare(typeset.text().add("日あ日、あA日", 0), faces, o);
+  let lines = column.lines([3000]);
+  let (first, words) = typeset.prepare_with(typeset.text().add("A日A", 0), faces, o, typeset.words(), [0, 1]);
+  let (second, _) = typeset.prepare_with(typeset.text().add("A日A", 0), faces, o, words, [0, 1]);
+  return all_of([
+    test.assert_eq(one(typeset.text().add("日Aあ", 0)), f"{day}:880:-500 {letter}:1000:-380r {a}:2380:-500"),
+    test.assert_eq(one(typeset.text().add("A", 0).add("日", 1)), f"{letter}:0:-380r {day}:2260:-1000"),
+    test.assert_eq(one(typeset.text().add("Á", 0)), f"{letter}:0:-380r {accent}:510:-400r"),
+    test.assert_eq(one(typeset.text().add_box(0, 700, 400, 300).add("日", 0)), f"-1:0:0 {day}:1580:-500"),
+    test.assert_eq(one(typeset.text().add("\u{202E}日あ", 0)).split(" ").reverse().take(2).join(" "), f"{day}:1880:-500 {a}:880:-500"),
+    test.assert_eq(shown(column, lines), "日あ|日、あ|A日"),
+    test.assert_eq(sizes_of(lines), "2000/500/500,3000/500/500,1500/500/500"),
+    test.assert_eq(placed(first, first.lines([9000])[0]), placed(second, second.lines([9000])[0])),
+    test.assert_eq(column.glyphs(lines[0]).sides.len(), 2),
+  ]);
+}
+
 // The texts of a long document with one store of words, at two sizes, give
 // the glyphs of each text alone. The kerning of the font has the space:
 // `A` and the space, and the space and `V`. A text can start and end with
@@ -876,7 +982,10 @@ function main(): i32 {
   r = r.it("boxes in a line", () => test_boxes(fx));
   r = r.it("a space after each character", () => test_spacing(fx));
   r = r.it("parts in which no line ends", () => test_joined(fx));
+  r = r.it("a group", () => test_held(fx));
   r = r.it("a store of the words that are known", () => test_known_words(fx));
+  r = r.it("text across a vertical line", test_across);
+  r = r.it("vertical lines", test_vertical);
   r = r.it("a long text", () => test_cost(fx));
   let seeds = [[0x50u8, 0x61u8, 0x20u8, 0x62u8, 0x63u8, 0x0au8, 0x64u8], [0x13u8, 0x68u8, 0x79u8, 0x70u8, 0x68u8, 0x65u8, 0x6eu8, 0x61u8, 0x74u8, 0x69u8, 0x6fu8, 0x6eu8], [0xffu8, 0xe6u8, 0x97u8, 0xa5u8, 0x2du8, 0xc2u8, 0xadu8, 0x66u8, 0x69u8]];
   r = r.fuzz("any text gives lines in order", seeds, fuzz.DEFAULT_ITERATIONS, (input: u8[]) => check_any(fx, input));

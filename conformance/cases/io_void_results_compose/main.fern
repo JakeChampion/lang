@@ -2,6 +2,7 @@
 
 
 
+import "std/filesystem";
 function kind(e: IoError): string {
   match (e) {
     NotFound(_) => {
@@ -50,7 +51,7 @@ function main(): i32 {
     Ok(dir) => {
       report("save and remove", save_and_remove(dir + "/saved.txt", "hello"));
       report("saved.txt removed again", remove_file(dir + "/saved.txt"));
-      report("remove dir", remove_dir(dir));
+      report("remove dir", filesystem.remove_directory(dir));
       return 0;
     }
   }

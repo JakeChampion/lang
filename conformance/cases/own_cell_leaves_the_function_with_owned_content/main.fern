@@ -3,6 +3,7 @@
 // store gave it an owned value, or a value that comes from its own content.
 // A cell that borrows its content can stay in the function.
 
+import "std/filesystem";
 struct Pool { live: Cell[Writer[]] }
 
 function shut(own w: Writer): i32 {
@@ -142,7 +143,7 @@ function main(): i32 {
       for name in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt"] {
         let _ = remove_file(dir + "/" + name);
       }
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

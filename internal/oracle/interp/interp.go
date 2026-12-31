@@ -243,6 +243,8 @@ type Struct struct {
 	// holdsElems is true for a struct literal, which counts as a holder of
 	// each of its fields.
 	holdsElems bool
+	// addr is what structAddr gave the struct, or 0.
+	addr uint32
 }
 
 type Enum struct {
@@ -7683,6 +7685,10 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 				}
 				n := saturateFloatToInt(src.V, sw, tgt.IsSigned())
 				return Number(narrowInt(n, tw, !tgt.IsSigned())), nil
+			}
+			if src, ok := v.(*Struct); ok && tgt.IsPointerWidth() {
+				addr, err := i.raw.structAddr(src)
+				return Number(addr), err
 			}
 		}
 		if tgt, ok := x.Target.(ast.FloatType); ok {

@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-const readDirLargeSource = `function main(): i32 {
-    match (create_dir_all("d")) { Err(_) => { return 1; }, Ok(_) => {} }
+const readDirLargeSource = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_directories("d")) { Err(_) => { return 1; }, Ok(_) => {} }
     let al: string[] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"];
     let pad: string = "";
     while (pad.len() < 250) { pad = pad + "x"; }

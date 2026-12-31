@@ -10,6 +10,34 @@ import (
 )
 
 const rawMemSrc = `
+struct Pair { a: i32, b: i32 }
+
+function same_place(x: Pair, y: Pair): i32 {
+  unsafe {
+    if x as usize == y as usize { return 1; }
+  }
+  return 0;
+}
+
+function struct_has_one_address(): i32 {
+  let p = Pair { a: 1, b: 2 };
+  let q = p;
+  return same_place(p, q) + same_place(q, p);
+}
+
+function structs_have_two_addresses(): i32 {
+  return same_place(Pair { a: 1, b: 2 }, Pair { a: 1, b: 2 });
+}
+
+function read_struct_address(): i32 {
+  let p = Pair { a: 1, b: 2 };
+  let n: i32 = 0;
+  unsafe {
+    n = __load_i32(p as usize);
+  }
+  return n;
+}
+
 function byte_zero_extends(): i32 {
   let n: i32 = 0;
   unsafe {
@@ -223,6 +251,8 @@ func TestRawMemoryReadsBackWhatItStores(t *testing.T) {
 			{"copy_moves_bytes", 70000},
 			{"copy_view_prefix", 7 << 8},
 			{"copy_empty", 0},
+			{"struct_has_one_address", 2},
+			{"structs_have_two_addresses", 0},
 		} {
 			v, err := i.CallByName(c.fn, nil)
 			if err != nil {
@@ -261,6 +291,7 @@ func TestRawMemoryRefusesABrokenObligation(t *testing.T) {
 		{"read_past_end", "run past the end of the 6-byte block"},
 		{"read_after_free", "in a freed block"},
 		{"read_null", "not in a block from __alloc"},
+		{"read_struct_address", "not in a block from __alloc"},
 		{"overlapping_copy", "overlap"},
 		{"copy_past_view", "source view bounds"},
 		{"copy_past_destination", "destination view bounds"},

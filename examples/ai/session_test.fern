@@ -9,6 +9,7 @@
 // testdata/expected.txt, testdata/viewer-expected.txt and
 // testdata/scene-expected.txt.
 
+import "std/filesystem";
 import "std/ai/files";
 import "std/ai/picture";
 import "std/ai/sample";
@@ -236,7 +237,7 @@ function test_a_worker_reads_before_the_question(): test.TestOutcome {
 // A new directory with the files of the small checkpoint.
 function copy_of_dir(name: string): string {
   let to = temp_dir("session").unwrap_or("/tmp") + "/" + name;
-  let _ = create_dir_all(to);
+  let _ = filesystem.make_directories(to);
   for f in read_dir(dir()).unwrap_or([]) {
     let _ = write_file_bytes(to + "/" + f, read_file_bytes(dir() + "/" + f).unwrap_or([]));
   }

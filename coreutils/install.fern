@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -336,7 +337,7 @@ function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool
   if ids.uid >= 0 || ids.gid >= 0 {
     initial = want & 448;
   }
-  match create_dir(path, initial) {
+  match filesystem.make_directory(path, initial) {
     Ok(_) => {},
     Err(e) => {
       w = gnu.error_out(w, "cannot create directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));

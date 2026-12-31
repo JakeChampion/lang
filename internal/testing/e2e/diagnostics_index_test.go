@@ -68,15 +68,17 @@ func TestDiagnosticsIndexIsAccurate(t *testing.T) {
 					diagIndexPath, r.code, cases[0])
 			}
 		default:
-			name := strings.Trim(r.pin, "`")
-			if _, ok := emitted[name]; !ok {
-				t.Errorf("%s: %s names conformance case %q, which is neither a compile-error nor a "+
-					"lowering-error case", diagIndexPath, r.code, name)
-				continue
-			}
-			if !contains(emitted[name], r.code) {
-				t.Errorf("%s: %s claims to be pinned by %s, but that case emits %s",
-					diagIndexPath, r.code, name, strings.Join(emitted[name], ", "))
+			for _, cell := range strings.Split(r.pin, ", ") {
+				name := strings.Trim(cell, "`")
+				if _, ok := emitted[name]; !ok {
+					t.Errorf("%s: %s names conformance case %q, which is neither a compile-error nor a "+
+						"lowering-error case", diagIndexPath, r.code, name)
+					continue
+				}
+				if !contains(emitted[name], r.code) {
+					t.Errorf("%s: %s claims to be pinned by %s, but that case emits %s",
+						diagIndexPath, r.code, name, strings.Join(emitted[name], ", "))
+				}
 			}
 		}
 	}

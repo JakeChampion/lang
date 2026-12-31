@@ -10574,6 +10574,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
+	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
+	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
 	"mknod":                "filesystem.make_node from \"std/filesystem\"",
 	"rlimit_nofile":        "process.max_open_files from \"std/process\"",
 	"disable_core_dumps":   "process.disable_dumps from \"std/process\"",
@@ -14879,7 +14882,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if _, innerIsChar := inner.(ast.CharType); innerIsChar && targetIsNum {
 			return n.Target
 		}
-		if nt, ok := n.Target.(ast.NumberType); ok && !descriptorType(inner) && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
+		if nt, ok := n.Target.(ast.NumberType); ok && !descriptorType(inner) && nt.IsPointerWidth() {
 			switch inner.(type) {
 			case ast.ArrayType, ast.SliceType, ast.StringType, ast.StructType:
 				c.checkPointerCast(n, inner)
