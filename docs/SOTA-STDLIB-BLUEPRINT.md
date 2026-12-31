@@ -216,8 +216,8 @@ which is the whole of the practical hash-flooding attack, because the colliding
 set has to be computed against a seed drawn per process. It does NOT defeat an
 attacker with an online timing oracle — the hash is invertible, so enough
 per-request feedback recovers the seed. SipHash-1-3 behind the same seed slot is
-the upgrade, and it is a drop-in: `__map_str_hash` is the only consumer of the
-seed, so nothing outside it depends on how the seed is used.
+the upgrade, and it is a drop-in: `cmp.__hash_str` is the only function that
+mixes the seed into the bytes of a string, for `Map` and for `hash_seeded`.
 
 The seed must change each collision. The hash before #14979 multiplied 32-bit
 words, and a change of bit 31 in an even number of words gave one hash for each

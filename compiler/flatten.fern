@@ -1571,7 +1571,12 @@ function module_trait_defaults(mod: ast.Module, ctx: RewriteCtx, acc: TraitDefau
 
 function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDefaultIn[]): ast.Module {
   let funcs = mod.funcs;
-  for im in mod.impls {
+  let impls = dyntraits.impls_with_derives(mod);
+  for ii in 0..impls.len() {
+    let im = impls[ii];
+    if ii >= mod.impls.len() {
+      im = dyntraits.applied_derive_impl(im);
+    }
     if im.trait_name.len() > 0 && im.trait_module != own {
       let key = dyntraits.impl_trait_key(im);
       for d in defaults {

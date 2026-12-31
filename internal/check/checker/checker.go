@@ -4695,7 +4695,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			if c.preCheckDeriveFields(dc, td, dn, kind, sd.Name, sd.P, labels, types, sd.TypeParams) {
 				continue
 			}
-			var method *ast.FuncDecl
+			var method, seeded *ast.FuncDecl
 			switch kind {
 			case "Eq":
 				method = synthEq(sd, recvType)
@@ -4707,6 +4707,9 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				method = synthOrd(sd, recvType)
 			case "Hash":
 				method = synthHash(sd, recvType)
+				if td.SourceModule == "core/cmp" {
+					seeded = synthHashSeeded(sd, recvType)
+				}
 			case "Json":
 				method = synthJson(sd, recvType)
 			case "FromJson":
@@ -4726,13 +4729,22 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			}
-			method.SourceModule = sd.SourceModule
-			method.ImplTrait = dn
-			bindDeriveTypeParams(method, implTypeParams, dn)
-			prog.Funcs = append(prog.Funcs, method)
+			names := []string{method.Name}
+			for _, m := range []*ast.FuncDecl{method, seeded} {
+				if m == nil {
+					continue
+				}
+				m.SourceModule = sd.SourceModule
+				m.ImplTrait = dn
+				bindDeriveTypeParams(m, implTypeParams, dn)
+				prog.Funcs = append(prog.Funcs, m)
+			}
+			if seeded != nil {
+				names = append(names, seeded.Name)
+			}
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: sd.P, Trait: dn, TraitPos: sd.P, Type: recvType, TypePos: sd.P,
-				MethodNames: []string{method.Name}, SourceModule: sd.SourceModule,
+				MethodNames: names, SourceModule: sd.SourceModule,
 				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
@@ -4777,7 +4789,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			if c.preCheckDeriveFields(dc, td, dn, deriveKind(dn), ed.Name, ed.P, labels, types, ed.TypeParams) {
 				continue
 			}
-			var method *ast.FuncDecl
+			var method, seeded *ast.FuncDecl
 			switch deriveKind(dn) {
 			case "Eq":
 				method = synthEnumEq(ed, recvType)
@@ -4789,6 +4801,9 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				method = synthEnumOrd(ed, recvType)
 			case "Hash":
 				method = synthEnumHash(ed, recvType)
+				if td.SourceModule == "core/cmp" {
+					seeded = synthEnumHashSeeded(ed, recvType)
+				}
 			case "Json":
 				method = synthEnumJson(ed, recvType)
 			case "FromJson":
@@ -4811,13 +4826,22 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
-			method.SourceModule = ed.SourceModule
-			method.ImplTrait = dn
-			bindDeriveTypeParams(method, implTypeParams, dn)
-			prog.Funcs = append(prog.Funcs, method)
+			names := []string{method.Name}
+			for _, m := range []*ast.FuncDecl{method, seeded} {
+				if m == nil {
+					continue
+				}
+				m.SourceModule = ed.SourceModule
+				m.ImplTrait = dn
+				bindDeriveTypeParams(m, implTypeParams, dn)
+				prog.Funcs = append(prog.Funcs, m)
+			}
+			if seeded != nil {
+				names = append(names, seeded.Name)
+			}
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: ed.P, Trait: dn, TraitPos: ed.P, Type: recvType, TypePos: ed.P,
-				MethodNames: []string{method.Name}, SourceModule: ed.SourceModule,
+				MethodNames: names, SourceModule: ed.SourceModule,
 				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
@@ -5582,6 +5606,59 @@ func synthEnumHash(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 		Name: "hash", Receiver: &ast.Param{Name: "self", Type: recv},
 		ReturnType: ast.NumberType{}, Body: body,
 	}
+}
+
+// hashSeededFold makes the hash of one part the seed of the next part.
+func hashSeededFold(stmts []ast.Stmt, e ast.Expr) []ast.Stmt {
+	return append(stmts, &ast.ExprStmt{Expr: &ast.Assign{
+		Target: &ast.Ident{Name: "__h"},
+		Value:  methodCall(e, "hash_seeded", &ast.Ident{Name: "__h"}),
+	}})
+}
+
+func hashSeededDecl(recv ast.Type, body *ast.Block) *ast.FuncDecl {
+	return &ast.FuncDecl{
+		Name:       "hash_seeded",
+		Receiver:   &ast.Param{Name: "self", Type: recv},
+		Params:     []ast.Param{{Name: "seed", Type: ast.NumberType{}}},
+		ReturnType: ast.NumberType{},
+		Body:       body,
+	}
+}
+
+func synthHashSeeded(sd *ast.StructDecl, recv ast.StructType) *ast.FuncDecl {
+	stmts := []ast.Stmt{
+		&ast.Var{Name: "__h", Type: ast.NumberType{}, Init: &ast.Ident{Name: "seed"}},
+	}
+	for _, f := range sd.Fields {
+		stmts = hashSeededFold(stmts, selfField(f.Name))
+	}
+	stmts = append(stmts, &ast.Return{Value: &ast.Ident{Name: "__h"}})
+	return hashSeededDecl(recv, &ast.Block{Stmts: stmts})
+}
+
+func synthEnumHashSeeded(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
+	arms := make([]*ast.MatchArm, 0, len(ed.Variants))
+	for i, v := range ed.Variants {
+		bind := make([]string, len(v.Payloads))
+		for k := range v.Payloads {
+			bind[k] = fmt.Sprintf("__p%d", k)
+		}
+		// The index of the variant is the first part.
+		stmts := []ast.Stmt{
+			&ast.Var{Name: "__v", Type: ast.NumberType{}, Init: &ast.NumberLit{Value: int64(i)}},
+			&ast.Var{Name: "__h", Type: ast.NumberType{}, Init: methodCall(&ast.Ident{Name: "__v"}, "hash_seeded", &ast.Ident{Name: "seed"})},
+		}
+		for k := range v.Payloads {
+			stmts = hashSeededFold(stmts, &ast.Ident{Name: bind[k]})
+		}
+		stmts = append(stmts, &ast.Return{Value: &ast.Ident{Name: "__h"}})
+		arms = append(arms, &ast.MatchArm{VariantName: v.Name, Bindings: bind, Body: &ast.Block{Stmts: stmts}})
+	}
+	return hashSeededDecl(recv, &ast.Block{Stmts: []ast.Stmt{
+		&ast.Match{Tag: &ast.Ident{Name: "self"}, Arms: arms},
+		&ast.Return{Value: &ast.Ident{Name: "seed"}},
+	}})
 }
 
 func defaultDeriveExpr(t ast.Type) (ast.Expr, bool) {

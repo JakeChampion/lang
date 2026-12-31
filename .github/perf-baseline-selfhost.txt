@@ -61,7 +61,7 @@ selfhost/arm64-linux/map_int.emit	5274
 selfhost/arm64-linux/map_probe_chain.emit	5284
 selfhost/arm64-linux/map_string.emit	6634
 selfhost/arm64-linux/ordmap_insert.emit	6756
-selfhost/arm64-linux/pmap_insert.emit	4266
+selfhost/arm64-linux/pmap_insert.emit	4360
 selfhost/arm64-linux/pvec_with.emit	3694
 selfhost/arm64-linux/record_update.emit	1431
 selfhost/arm64-linux/sort_inplace.emit	1915
@@ -75,8 +75,8 @@ selfhost/arm64-linux/string_scan.emit	2733
 selfhost/arm64-linux/string_slice.emit	1355
 selfhost/arm64-linux/struct_drop.emit	3088
 selfhost/arm64-linux/tokenize.emit	1479
-selfhost/arm64-linux/utf8_ingest_unchecked.emit	10155
-selfhost/arm64-linux/utf8_ingest_validated.emit	10907
+selfhost/arm64-linux/utf8_ingest_unchecked.emit	10146
+selfhost/arm64-linux/utf8_ingest_validated.emit	10898
 selfhost/wasm32-wasi/array_append.emit	510
 selfhost/wasm32-wasi/array_index.emit	511
 selfhost/wasm32-wasi/array_scale_f64.emit	566
@@ -95,7 +95,7 @@ selfhost/wasm32-wasi/map_int.emit	9166
 selfhost/wasm32-wasi/map_probe_chain.emit	9189
 selfhost/wasm32-wasi/map_string.emit	10037
 selfhost/wasm32-wasi/ordmap_insert.emit	7322
-selfhost/wasm32-wasi/pmap_insert.emit	4069
+selfhost/wasm32-wasi/pmap_insert.emit	4010
 selfhost/wasm32-wasi/pvec_with.emit	2724
 selfhost/wasm32-wasi/record_update.emit	603
 selfhost/wasm32-wasi/sort_inplace.emit	976
@@ -109,8 +109,8 @@ selfhost/wasm32-wasi/string_scan.emit	1403
 selfhost/wasm32-wasi/string_slice.emit	514
 selfhost/wasm32-wasi/struct_drop.emit	1534
 selfhost/wasm32-wasi/tokenize.emit	892
-selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10828
-selfhost/wasm32-wasi/utf8_ingest_validated.emit	12118
+selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10822
+selfhost/wasm32-wasi/utf8_ingest_validated.emit	12112
 selfhost/x86-64-linux/array_append.emit	1304
 selfhost/x86-64-linux/array_index.emit	1311
 selfhost/x86-64-linux/array_scale_f64.emit	1493
@@ -129,7 +129,7 @@ selfhost/x86-64-linux/map_int.emit	5415
 selfhost/x86-64-linux/map_probe_chain.emit	5421
 selfhost/x86-64-linux/map_string.emit	6697
 selfhost/x86-64-linux/ordmap_insert.emit	6418
-selfhost/x86-64-linux/pmap_insert.emit	4013
+selfhost/x86-64-linux/pmap_insert.emit	4110
 selfhost/x86-64-linux/pvec_with.emit	3440
 selfhost/x86-64-linux/record_update.emit	1189
 selfhost/x86-64-linux/sort_inplace.emit	1735
@@ -143,8 +143,8 @@ selfhost/x86-64-linux/string_scan.emit	2431
 selfhost/x86-64-linux/string_slice.emit	1119
 selfhost/x86-64-linux/struct_drop.emit	2800
 selfhost/x86-64-linux/tokenize.emit	1215
-selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9782
-selfhost/x86-64-linux/utf8_ingest_validated.emit	10447
+selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9755
+selfhost/x86-64-linux/utf8_ingest_validated.emit	10420
 selfhost/x86-64-linux/perceus_cfold.emit	2330
 selfhost/arm64-linux/perceus_cfold.emit	2599
 selfhost/wasm32-wasi/perceus_cfold.emit	2050
