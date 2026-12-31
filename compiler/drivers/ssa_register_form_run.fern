@@ -232,6 +232,11 @@ function check(ok: bool, what: string, failures: i32): i32 {
   return failures + 1;
 }
 
+// The weight of each block, where a block outside each loop weighs 1.
+function weights_of(f: ssa.SFunc): i32[] {
+  return ssa.block_loop_weights(f).map((w: i32): i32 => w / ssa.WEIGHT_UNIT);
+}
+
 function main(): i32 {
   let failures = 0;
   let folded = ssa.fold_extensions(counted());
@@ -267,18 +272,18 @@ function main(): i32 {
   failures = check(other_step.repl.len() == 0 || other_step.repl[6] == 6, "a call of another function reads each bit of its argument", failures);
   let wide_step = ssa.drop_low_wraps(stepped("stepped", true));
   failures = check(wide_step.repl.len() == 0 || wide_step.repl[6] == 6, "a parameter that the function returns needs each bit of the argument", failures);
-  let w = ssa.block_loop_weights(counted());
+  let w = weights_of(counted());
   failures = check(w[0] == 1 && w[1] == 8 && w[2] == 8 && w[3] == 1, "a loop weighs 8", failures);
   let f = counted();
   let b1 = ssa.SBlock { ...f.blocks[1], insts: [inst(ssa.PHI, 2, [1, 4, 4], ""), inst(ssa.BINARY, 5, [2, 0], "lt_s")], preds: [0, 2, 3] };
   let b3 = ssa.SBlock { ...f.blocks[3], term: branch(9, 1, 4) };
   let b4 = ssa.SBlock { id: 4, insts: [], term: ret(9), preds: [3] };
   let twice = ssa.SFunc { ...f, blocks: [f.blocks[0], b1, f.blocks[2], b3, b4] };
-  let tw = ssa.block_loop_weights(twice);
+  let tw = weights_of(twice);
   failures = check(tw[1] == 8 && tw[2] == 8 && tw[3] == 8 && tw[4] == 1, "a loop with two back edges weighs 8", failures);
-  let nested = ssa.block_loop_weights(shared_latches());
+  let nested = weights_of(shared_latches());
   failures = check(nested[0] == 1 && nested[1] == 8 && nested[2] == 64 && nested[3] == 512 && nested[4] == 4096 && nested[5] == 64 && nested[6] == 1, "shared latches end all their loops after the block", failures);
-  let deep = ssa.block_loop_weights(six_loops());
+  let deep = weights_of(six_loops());
   failures = check(deep[3] == 512 && deep[4] == 4096 && deep[5] == 32768 && deep[8] == 4096 && deep[11] == 8 && deep[12] == 1, "each of the first five loops weighs 8 times the loop around it", failures);
   failures = check(deep[6] == 32768 && deep[7] == 32768, "a sixth loop weighs as the fifth", failures);
   let so = ssa.shared_sum_offsets(shared_offsets());
