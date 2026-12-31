@@ -23,9 +23,12 @@ import "std/xml";
 // The column of a page in CSS pixels.
 pub struct View { width: f64, height: f64 }
 
-// A picture of a document: red, green, blue and alpha for each pixel, row
-// by row. A picture that the app cannot read has no pixel.
-pub struct Picture { width: i32, height: i32, pixels: u8[] }
+// A picture of a document: the width and the height of its image, and the
+// bytes of its file. A picture that the app cannot read has a width of 0.
+pub struct Picture { width: i32, height: i32, file: u8[] }
+
+// Red, green, blue and alpha for each pixel of an image, row by row.
+pub struct Pixels { width: i32, height: i32, bytes: u8[] }
 
 // The most pixels of one picture of a book.
 const MOST_PIXELS: i32 = 16777216;
@@ -183,41 +186,66 @@ function styles_of(d: xml.Document, sheets: css.Stylesheet[], v: View): css.Styl
 }
 
 function no_picture(): Picture {
-  Picture { width: 0, height: 0, pixels: [] }
+  Picture { width: 0, height: 0, file: [] }
 }
 
-// The picture of the bytes of a WebP file. An animated file gives its
-// first frame.
-function webp_picture(bytes: u8[]): Picture {
-  let Ok((w, h)) = webp.size_of(bytes) else {
-    return no_picture();
-  };
-  if w as i64 * (h as i64) > MOST_PIXELS as i64 {
+// The size of the image of a PNG file, of a JPEG file, of a GIF file or
+// of a WebP file, with the bytes of the file. The function reads no
+// pixel, so a file with an error after its size keeps its room on the
+// page. A file of a different type, or with more than `MOST_PIXELS`
+// pixels, gives a picture with a width of 0.
+pub function picture(bytes: u8[]): Picture {
+  let size = (0, 0);
+  if let Ok(s) = png.size_of(bytes[:]) {
+    size = s;
+  } else if let Some(s) = jpeg.size_of(bytes[:]) {
+    size = s;
+  } else if let Ok(s) = gif.size_of(bytes[:]) {
+    size = s;
+  } else if let Ok(s) = webp.size_of(bytes) {
+    size = s;
+  }
+  let (w, h) = size;
+  if w <= 0 || h <= 0 || w as i64 * (h as i64) > MOST_PIXELS as i64 {
     return no_picture();
   }
-  let first = cell_new(no_picture());
+  Picture { width: w, height: h, file: bytes }
+}
+
+// The first frame of the WebP file `bytes`.
+function webp_pixels(bytes: u8[]): Pixels {
+  let first = cell_new(Pixels { width: 0, height: 0, bytes: [] });
   let keep = (f: webp.Frame): () => {
     if first.get().width == 0 {
-      first.set(Picture { width: f.image.width, height: f.image.height, pixels: f.image.pixels });
+      first.set(Pixels { width: f.image.width, height: f.image.height, bytes: f.image.pixels });
     }
   };
   let _ = webp.visit_animation(bytes, keep);
   first.get()
 }
 
-// The picture of the bytes of a PNG file, of a JPEG file, of a GIF file
-// or of a WebP file. An animated GIF file gives its first frame.
-pub function decoded(bytes: u8[]): Picture {
-  if let Ok(p) = png.decode_rgba8(bytes, MOST_PIXELS) {
-    return Picture { width: p.width, height: p.height, pixels: p.rgba };
+// The pixels of `p` for a draw at `w` by `h` pixels. A JPEG file gives the
+// smallest of its sizes that is not smaller than the draw. A file of a
+// different type gives each pixel of its image. An animated file gives
+// its first frame. A file with an error gives a width of 0.
+pub function (p: Picture) pixels(w: i32, h: i32): Pixels {
+  if p.width <= 0 {
+    return Pixels { width: 0, height: 0, bytes: [] };
   }
-  if let Ok(j) = jpeg.decode_image_limit(bytes, MOST_PIXELS as i64) {
-    return Picture { width: j.width, height: j.height, pixels: j.pixels };
+  if let Ok(img) = png.decode_rgba8(p.file[:], MOST_PIXELS) {
+    return Pixels { width: img.width, height: img.height, bytes: img.rgba };
   }
-  if let Ok(g) = gif.decode(bytes, MOST_PIXELS as i64) {
-    return Picture { width: g.width, height: g.height, pixels: g.pixels };
+  let shrink = 1;
+  while shrink < 8 && p.width / (shrink * 2) >= w && p.height / (shrink * 2) >= h {
+    shrink *= 2;
   }
-  webp_picture(bytes)
+  if let Ok(j) = jpeg.decode_image_smaller(p.file[:], MOST_PIXELS as i64, shrink) {
+    return Pixels { width: j.width, height: j.height, bytes: j.pixels };
+  }
+  if let Ok(g) = gif.decode(p.file[:], MOST_PIXELS as i64) {
+    return Pixels { width: g.width, height: g.height, bytes: g.pixels };
+  }
+  webp_pixels(p.file)
 }
 
 function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {
@@ -225,7 +253,7 @@ function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {
   for p in f.pictures {
     let (target, _) = epub.resolve(path, p.source);
     if let Ok(bytes) = b.read_path(target) {
-      out = out.append(decoded(bytes));
+      out = out.append(picture(bytes));
     } else {
       out = out.append(no_picture());
     }

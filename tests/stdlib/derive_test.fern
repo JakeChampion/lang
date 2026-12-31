@@ -5,6 +5,9 @@ import "std/test";
 @derive(cmp.Eq, cmp.Display, cmp.Ord, cmp.Hash, json.Json)
 struct Point { x: i32, y: i32 }
 
+@derive(cmp.Eq, cmp.Display, cmp.Default)
+struct Sizes { at: usize, len: usize, half: u16 }
+
 @derive(cmp.Eq, cmp.Display)
 struct Inner { n: i32 }
 
@@ -173,6 +176,11 @@ function test_json_array_scalar(): test.TestOutcome {
   test.assert_eq(empty.to_json(), "[]")
 }
 
+function test_default_usize(): test.TestOutcome {
+  let want = Sizes { at: 0 as usize, len: 0 as usize, half: 0 };
+  test.assert_eq(Sizes.default(), want)
+}
+
 function main(): i32 {
   let r = test.new("derive");
   r = r.it("eq reflexive", test_eq_reflexive);
@@ -197,5 +205,6 @@ function main(): i32 {
   r = r.it("json enum unit", test_json_enum_unit);
   r = r.it("json array struct", test_json_array_struct);
   r = r.it("json array scalar", test_json_array_scalar);
+  r = r.it("default usize", test_default_usize);
   r.finish()
 }

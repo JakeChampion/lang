@@ -61,6 +61,33 @@ function test_limit(): test.TestOutcome {
 }
 
 // The encoder of this module and the decoder agree.
+// `size_of` gives the size that the decoder gives for each file, and the
+// error of the signature or of the IHDR chunk for a file that is not valid.
+function test_size_of(): test.TestOutcome {
+  let wrong = "";
+  for (name, data, want) in png_vectors.images() {
+    let Ok(bytes) = base64.decode(data) else {
+      return test.fail("base64");
+    };
+    let got = match png.size_of(bytes[:]) {
+      Ok((w, h)) => f"{w}x{h}",
+      Err(e) => error_name(e),
+    };
+    if got != want.split(":")[0] {
+      wrong = wrong + name + " gave " + got + ", ";
+    }
+  }
+  let none: u8[] = [];
+  let Ok(small) = base64.decode(png_vectors.small()) else {
+    return test.fail("base64");
+  };
+  let errors = [png.size_of(none[:]), png.size_of(small[0:20]), png.size_of(small[1:])].map((r: Result[(i32, i32), png.DecodeError]): string => match r {
+    Ok(_) => "Ok",
+    Err(e) => error_name(e),
+  }).join(" ");
+  test.assert_eq(wrong + errors, "NotPng Truncated NotPng")
+}
+
 function test_round_trip(): test.TestOutcome {
   let px: u8[] = [];
   for k in 0..5 * 4 * 4 {
@@ -84,6 +111,7 @@ function main(): i32 {
   r = r.it("each color type and bit depth", test_images);
   r = r.it("a file that is not valid", test_errors);
   r = r.it("the limit on the pixels", test_limit);
+  r = r.it("the size without the pixels", test_size_of);
   r = r.it("the encoder and the decoder agree", test_round_trip);
   r.finish()
 }

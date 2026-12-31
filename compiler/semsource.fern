@@ -2117,6 +2117,9 @@ function composite_key(op: string, left: typeinfo.Type, s: State): string {
 // method_owner names the namespace of a struct, an enum, a tuple or a
 // built-in handle receiver.
 function method_owner(t: typeinfo.Type): string {
+  if typeinfo.is_void(t) {
+    return typeref.tuple_arity_namespace(0);
+  }
   if let typeinfo.TypeTuple(tup) = t {
     return typeref.tuple_arity_namespace(tup.elements.len());
   }
@@ -3342,7 +3345,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   s = lent.s;
   recv = lent.id;
   if !semtypes.equal(s.values[recv], contract.params[0]) {
-    return refused(s, "call receiver type");
+    return refused(s, "call receiver type: " + typeinfo.spelling(s.values[recv]) + " at " + typeinfo.spelling(contract.params[0]));
   }
   let ids: i32[] = [recv];
   for i in 0..c.args.len() {
@@ -4100,6 +4103,10 @@ function type_head(obj: ast.Expr, s: State): string {
       if semtypes.concrete(actual, false) {
         return typeref.receiver_base(typeinfo.spelling(actual));
       }
+    }
+    let tuple = typeref.tuple_namespace(id.name);
+    if tuple.len() > 0 {
+      return tuple;
     }
     return declared_type_head(checker.receiver_namespace(id.name), s);
   }

@@ -81,6 +81,43 @@ function test_sets(): test.TestOutcome {
   test.assert_true(same(array.union(a, b), a |> array.union(b)))
 }
 
+function test_sets_keep_the_first_of_equal_elements(): test.TestOutcome {
+  let a: i32[] = [3, 1, 3, 2, 1];
+  let b: i32[] = [2, 9, 3, 9];
+  if !same(a.union(b), [3, 1, 2, 9]) || !same(a.intersection(b), [3, 2]) || !same(a.difference(b), [1]) {
+    return test.fail("union, intersection or difference with repeated elements");
+  }
+  let words: string[] = ["b", "a", "b", "", "a"];
+  if words.distinct().join(",") != "b,a," || words.distinct_count() != 3 || words.difference(["a"]).join(",") != "b," {
+    return test.fail("distinct, distinct_count or difference of strings");
+  }
+  test.assert_true(same(a.distinct(), [3, 1, 2]))
+}
+
+function test_sets_of_empty_arrays(): test.TestOutcome {
+  let a: i32[] = [3, 1, 3];
+  let none: i32[] = [];
+  if !same(none.union(none), none) || !same(none.distinct(), none) || !same(a.intersection(none), none) {
+    return test.fail("union, distinct or intersection with an empty array");
+  }
+  test.assert_true(same(a.difference(none), [3, 1]) && same(none.union(a), [3, 1]))
+}
+
+// 50,000 elements take seconds when each one is compared with each kept one.
+function test_sets_of_large_arrays(): test.TestOutcome {
+  let n = 50000;
+  let xs: i32[] = [];
+  let ys: i32[] = [];
+  for i in 0..n {
+    xs = xs.append(i).append(i);
+    ys = ys.append(i + n / 2);
+  }
+  if xs.distinct().len() != n || xs.union(ys).len() != n + n / 2 {
+    return test.fail("distinct or union of a large array");
+  }
+  test.assert_true(xs.intersection(ys).len() == n / 2 && xs.difference(ys).len() == n / 2)
+}
+
 function test_bounded(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let ys: i32[] = [1, 2, 3];
@@ -95,6 +132,9 @@ function main(): i32 {
   r = r.it("find_map and find_indices", test_find_map_indices);
   r = r.it("running_max and running_min", test_running);
   r = r.it("union, intersection and difference", test_sets);
+  r = r.it("the set operations keep the first of equal elements", test_sets_keep_the_first_of_equal_elements);
+  r = r.it("the set operations take empty arrays", test_sets_of_empty_arrays);
+  r = r.it("the set operations take large arrays", test_sets_of_large_arrays);
   r = r.it("bounded", test_bounded);
   r.finish()
 }

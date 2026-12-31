@@ -287,6 +287,9 @@ function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if type_name == "usize" {
     return v_usize(0);
   }
+  if type_name == "()" {
+    return v_void();
+  }
   v_int(0)
 }
 
@@ -1083,8 +1086,9 @@ function slice_abort(cause: string, what: string, lo: i32, hi: i32, n: i32): Val
   v_abort(cause, what + " [" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "], length " + util.i32_to_string(n))
 }
 
+// The unit value is the tuple with no elements.
 function v_void(): Value {
-  v_int(0)
+  v_tuple([])
 }
 
 function v_absent(): Value {
@@ -6769,6 +6773,9 @@ function cast_i32_value(v: Value): Value {
 }
 
 function eval_number_literal(n: ast.ExprNumber): Value {
+  if ast.is_unit_literal(n) {
+    return v_void();
+  }
   if n.is_float {
     return coerce_int_width(v_float(f64_from_bits(n.bits)), n.suffix);
   }

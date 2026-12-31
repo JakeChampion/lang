@@ -182,6 +182,11 @@ pub function (t: Tree) here(): i32 {
   buf_len(t.b)
 }
 
+// The length of the text of a tree that `finish` gave.
+pub function (t: Tree) text_len(): i32 {
+  t.text.len()
+}
+
 // The byte builder that holds the text while the tree grows.
 pub function (t: Tree) bytes(): usize {
   t.b

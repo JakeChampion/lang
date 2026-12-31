@@ -31,25 +31,31 @@ pub function night(): Theme {
 // A painter of the pages of one chapter at one size. `scale` is the count
 // of the pixels of the frame for one CSS pixel. `glyphs` has each bitmap
 // that the painter made, and `pictures` has each picture at its size on
-// the page. `spine`, `width` and `height` name the chapter that the two
-// lists are for.
+// the page, in `held` bytes. `spine`, `width` and `height` name the
+// chapter that the two lists are for.
 pub struct Painter {
   scale: f64,
   theme: Theme,
   glyphs: Map[i64, truetype.Bitmap],
   pictures: Map[i64, draw.Image],
+  held: i64,
   spine: i32,
   width: i32,
   height: i32,
 }
 
 pub function new(scale: f64, theme: Theme): Painter {
-  Painter { scale: scale, theme: theme, glyphs: map_new(512), pictures: map_new(16), spine: -1, width: 0, height: 0 }
+  Painter { scale: scale, theme: theme, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: -1, width: 0, height: 0 }
 }
 
 // The count of the bitmaps that the painter keeps.
 pub function (p: Painter) kept(): i32 {
   p.glyphs.len()
+}
+
+// The count of the pictures that the painter keeps.
+pub function (p: Painter) pictures_kept(): i32 {
+  p.pictures.len()
 }
 
 // `p` for the chapter `c`. The numbers of the faces and of the pictures
@@ -59,7 +65,7 @@ function (own p: Painter) of(c: book.Chapter): Painter {
   if p.spine == c.spine && p.width == c.shaped.width && p.height == c.shaped.height {
     return p;
   }
-  Painter { ...p, glyphs: map_new(512), pictures: map_new(16), spine: c.spine, width: c.shaped.width, height: c.shaped.height }
+  Painter { ...p, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: c.spine, width: c.shaped.width, height: c.shaped.height }
 }
 
 // `units` units of the page in pixels of the frame.
@@ -99,9 +105,10 @@ function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
 // The picture `src` with each colour multiplied by its alpha, at `w` by
 // `h` pixels.
 function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
-  let pixels = src.pixels;
-  let n = src.width * src.height * 4;
-  if pixels.len() < n {
+  let book.Pixels { width, height, bytes } = src.pixels(w, h);
+  let pixels = bytes;
+  let n = width * height * 4;
+  if n == 0 || pixels.len() < n {
     return draw.Image { width: 0, height: 0, pixels: [] };
   }
   let k = 0;
@@ -112,11 +119,12 @@ function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
     }
     k += 4;
   }
-  draw.Image { width: src.width, height: src.height, pixels: pixels }.scaled(w, h)
+  draw.Image { width: width, height: height, pixels: pixels }.scaled(w, h)
 }
 
 // Draws the picture `k` of `c` with its top left corner at (x, y), at `w`
-// by `h` pixels.
+// by `h` pixels. When the pictures of the painter have more bytes than 4
+// frames, the painter keeps only this one.
 function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i32, y: i32, w: i32, h: i32): Painter {
   if k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4 {
     return p;
@@ -128,7 +136,12 @@ function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i3
   }
   let img = fitted(c.pictures[k], w, h);
   fr.blend(x, y, img.width, img.height, img.pixels);
-  Painter { ...p, pictures: p.pictures.insert(key, img) }
+  let size = img.pixels.len() as i64;
+  if p.held + size > fr.width as i64 * (fr.height as i64) * 16i64 {
+    let only: Map[i64, draw.Image] = map_new(16);
+    return Painter { ...p, pictures: only.insert(key, img), held: size };
+  }
+  Painter { ...p, pictures: p.pictures.insert(key, img), held: p.held + size }
 }
 
 // The bitmap of the glyph `g` of the face `face` of `c`. Its pen is

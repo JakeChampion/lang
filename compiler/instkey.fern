@@ -89,7 +89,7 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
         if reserved.is_reserved_enum_name(cand) || reserved.reserved_generic_params(cand) > 0 {
           return Grouped { pieces: [cand + "[" + typeref.subst_ty_join(args.pieces, ",", [], []) + "]"], at: args.at };
         }
-        return Grouped { pieces: [instance_name(cand, join_dunder(args.pieces, 0, params))], at: args.at };
+        return Grouped { pieces: [instance_name(cand, args.pieces.join(";"))], at: args.at };
       }
     }
     span = declared_span(tokens, at, k, structs, enums);

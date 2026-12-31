@@ -5,6 +5,7 @@ import "./coverreport";
 import "./lexer";
 import "./parser";
 import "./printer";
+import "./typeinfo";
 import "./util";
 import "core/cmp";
 import "std/string";
@@ -321,13 +322,11 @@ function expr_forks(e: ast.Expr): i32 {
 
 pub function display_name(fd: ast.FuncDecl): string {
   let t = fd.receiver_type;
-  if t.len() == 0 || util.index_of_sub(t, "[") >= 0 || util.has_str(PRIMITIVES, t) {
+  if t.len() == 0 || util.index_of_sub(t, "[") >= 0 || typeinfo.is_primitive_type_name(t) {
     return fd.name;
   }
   t + "." + fd.name
 }
-
-const PRIMITIVES: string[] = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "f32", "f64", "bool", "char", "string", "str"];
 
 struct Suppressions {
   file_rules: string[],

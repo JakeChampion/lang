@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Regenerate bididata.txt — the source data of the Unicode Bidirectional
-Algorithm (UAX #9), the joining types that Arabic shaping needs, and the
-East Asian widths (UAX #11) that a grid of character cells needs.
+Algorithm (UAX #9), the joining types that Arabic shaping needs, the East
+Asian widths (UAX #11) that a grid of character cells needs, and the
+orientations of characters in vertical text (UAX #50).
 
 Neither Go's `unicode` package nor CPython's `unicodedata` gives the
 paired brackets or the mirrored glyphs, so the data is read from the
@@ -12,7 +13,8 @@ Run:  python3 cmd/unicodegen/gen_bididata.py 17.0.0 > cmd/unicodegen/bididata.tx
 
 The UCD files are fetched from unicode.org; `--ucd DIR` reads
 DerivedBidiClass.txt, BidiBrackets.txt, BidiMirroring.txt,
-DerivedJoiningType.txt and EastAsianWidth.txt from DIR instead.
+DerivedJoiningType.txt, EastAsianWidth.txt and VerticalOrientation.txt
+from DIR instead.
 
 Only the code points whose Bidi_Class is not L are emitted: L is the
 default of most of the code space. The defaults of the `@missing` lines
@@ -124,6 +126,7 @@ def main() -> None:
     out.write("# M;<cp>;<mirror>       Bidi_Mirroring_Glyph\n")
     out.write("# J;<lo>;<hi>;<type>    Joining_Type (not U only)\n")
     out.write("# W;<lo>;<hi>;<width>   East_Asian_Width (not N only)\n")
+    out.write("# V;<lo>;<hi>;<value>   Vertical_Orientation (not R only)\n")
     for lo, hi, v in runs(classes, skip="L"):
         out.write("B;%04X;%04X;%s\n" % (lo, hi, v))
     for cp, pair, rest in pairs(ucd_file(version, ucd_dir, "BidiBrackets.txt")):
@@ -136,6 +139,9 @@ def main() -> None:
     widths = values(ucd_file(version, ucd_dir, "EastAsianWidth.txt"), "N")
     for lo, hi, v in runs(widths, skip="N"):
         out.write("W;%04X;%04X;%s\n" % (lo, hi, v))
+    turns = values(ucd_file(version, ucd_dir, "VerticalOrientation.txt"), "R")
+    for lo, hi, v in runs(turns, skip="R"):
+        out.write("V;%04X;%04X;%s\n" % (lo, hi, v))
 
 
 if __name__ == "__main__":

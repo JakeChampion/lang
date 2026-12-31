@@ -42,6 +42,8 @@ The matching of a lookup skips a default ignorable glyph, such as a ZWJ, when th
 
 A font whose GDEF table has no glyph classes gives each glyph of a run the class in its properties, from the bit `CLASS_SHIFT`. The shaper gives each glyph the class of its character, and a ligature or a multiple substitution changes it as in HarfBuzz. `class_at` gives the class of a glyph of a run in each font. A lookup whose mark filtering set is not in GDEF does not filter the marks.
 
+`vertical_advance` and `vertical_origin` give the metrics of a glyph in a vertical line, from the tables `vmtx`, `VORG` and `VVAR`. `with_vertical_advances` gives the glyphs of a run these metrics.
+
 `with_advances` gives each glyph of a run its advance. Then `position_lookups` gives the GPOS lookups of a feature, and `position` applies one lookup. It reads the lookups of the types 1 to 9: single and pair adjustments, cursive joins, marks on bases, on ligatures and on marks, contexts and extensions. The contour points and the device tables of anchors and of value records have no effect.
 
 `with_kern_table` applies the `kern` table of a font, of OpenType or of Apple, as the section `kern table` tells. `extents` gives the box of the ink of a glyph, for the fallback positioning of the marks in `std/shape`.
@@ -125,8 +127,9 @@ import "std/vector";
 // `gsub`, `gpos`, `gdef`, `colr` and `cpal` are the offsets of the GSUB,
 // GPOS, GDEF, COLR and CPAL tables, or -1. `cbdt`, `cblc` and `sbix` are
 // the offsets of the tables of the color bitmaps, or -1.
-// `fvar`, `avar`, `gvar` and `hvar` are the offsets of the tables of a
-// variable font, or -1. `coords` holds the place of the font on each axis,
+// `vorg` is the offset of the `VORG` table, or -1.
+// `fvar`, `avar`, `gvar`, `hvar` and `vvar` are the offsets of the tables of
+// a variable font, or -1. `coords` holds the place of the font on each axis,
 // from -1 to 1, and is empty at the default design.
 ```
 
@@ -164,6 +167,12 @@ pub struct Font {
   avar: i32,
   gvar: i32,
   hvar: i32,
+  // The offset of `vmtx` and the count of its records with an advance. The
+  // offset is -1 for a font with no metrics for vertical lines.
+  vmtx: i32,
+  vmetrics: i32,
+  vorg: i32,
+  vvar: i32,
   // The offsets of the start and of the end of the `post` table, or -1.
   post: i32,
   post_end: i32,
@@ -312,7 +321,16 @@ function parsed(data: u8[], index: i32, program: bool): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
+  let (vmtx, vmetrics) = vertical_metrics(b, base);
+  Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), vmtx: vmtx, vmetrics: vmetrics, vorg: table(b, base, "VORG"), vvar: table(b, base, "VVAR"), post: table(b, base, "post"), post_end: table_end(b, base, "post"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
+}
+
+// The offset of the `vmtx` table of the font at `base`, and the count of
+// its records with an advance, or (-1, 0) for a font with no such records.
+function vertical_metrics(b: [u8], base: i32): (i32, i32) {
+  let (vhea, vmtx) = (table(b, base, "vhea"), table(b, base, "vmtx"));
+  let count = if vhea < 0 || vmtx < 0 { 0 } else { u16_at(b, vhea + 34) };
+  if count == 0 { (-1, 0) } else { (vmtx, count) }
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -674,7 +692,76 @@ pub function (f: Font) advance(g: i32): i32 {
   if f.coords.len() == 0 {
     return base;
   }
-  base + (advance_delta(f, g) + 0.5).floor() as i32
+  base + (advance_delta(f, g, false) + 0.5).floor() as i32
+}
+
+// The advance of glyph `g` down a vertical line, in font units. In a font
+// with no `vmtx` table, it is the distance from the ascender to the
+// descender.
+pub function (f: Font) vertical_advance(g: i32): i32 {
+  if f.vmtx < 0 {
+    return f.ascender - f.descender;
+  }
+  let base = u16_at(f.data, f.vmtx + 4 * g.min(f.vmetrics - 1));
+  if f.coords.len() == 0 {
+    return base;
+  }
+  base + (advance_delta(f, g, true) + 0.5).floor() as i32
+}
+
+// The height above the baseline of the point of glyph `g` that goes on the
+// pen in a vertical line, in font units. The pen is on the center line of
+// the text, so the point has the half of the advance of `g` as its x.
+//
+// The `VORG` table gives the height, or else the top side bearing of `vmtx`
+// above a glyph of `glyf`. In a font with no such table, the ink of the
+// glyph is in the center of its advance.
+pub function (f: Font) vertical_origin(g: i32): i32 {
+  if f.vorg >= 0 {
+    let moved = if f.vvar >= 0 && f.coords.len() > 0 { mapped_delta(f, f.vvar, 20, g) } else { 0.0 };
+    return listed_origin(f.data, f.vorg, g) + (moved + 0.5).floor() as i32;
+  }
+  if f.vmtx >= 0 && f.glyf >= 0 {
+    return top_point(f, g);
+  }
+  let Some(e) = f.extents(g) else {
+    return f.ascender;
+  };
+  e.y_bearing + (f.ascender - f.descender + e.height >> 1)
+}
+
+// The height of the vertical origin of glyph `g` in the `VORG` table at
+// `at`: that of its record, or that of the font.
+function listed_origin(b: [u8], at: i32, g: i32): i32 {
+  let (lo, hi) = (0, u16_at(b, at + 6) - 1);
+  while lo <= hi {
+    let mid = (lo + hi) / 2;
+    let r = at + 8 + 4 * mid;
+    let here = u16_at(b, r);
+    if here == g {
+      return i16_at(b, r + 2);
+    }
+    if here < g {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  i16_at(b, at + 4)
+}
+
+// The height of the top point of glyph `g` of `glyf`: the top of its box and
+// its top side bearing in `vmtx`, moved by `gvar`.
+function top_point(f: Font, g: i32): i32 {
+  let b = f.data;
+  let at = if g < f.vmetrics { f.vmtx + 4 * g + 2 } else { f.vmtx + 4 * f.vmetrics + 2 * (g - f.vmetrics) };
+  let (box, _) = glyph_span(f, g);
+  let top = i16_at(b, at) + (if box < 0 { 0 } else { i16_at(b, box + 8) });
+  if f.coords.len() == 0 {
+    return top;
+  }
+  let (_, dy, n) = point_deltas(f, g);
+  (top as f64 + dy[n + 2] + 0.5).floor() as i32
 }
 ```
 
@@ -929,8 +1016,9 @@ pub const MANUAL_ZWJ: i32 = 4;
 // The place of each glyph of a run in font units: its advance, and its
 // offset from its pen. A glyph that GPOS attaches has the distance to its
 // parent glyph in `chain`, and `attach` is 1 for a mark and 2 for a
-// cursive join. `rtl` is the direction of the run.
-pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], attach: i32[], rtl: bool }
+// cursive join. `rtl` is the direction of the run. With `down`, the run is
+// a vertical line, and each advance moves the pen down.
+pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], attach: i32[], rtl: bool, down: bool }
 
 // A GSUB or GPOS lookup: its type, its flags, its offset, its count of
 // subtables, the offset of the coverage of its mark filtering set or -1,
@@ -1035,13 +1123,27 @@ pub function run_of(glyphs: i32[], clusters: i32[], masks: i32[]): Run {
   let none: i32[] = [];
   let zeros = __alloc_i32(glyphs.len());
   let n = glyphs.len().min(MAX_GLYPHS);
-  Run { glyphs: glyphs, clusters: clusters, masks: masks, ligs: zeros, props: zeros, vars: zeros, serial: 0, pos: Positions { advances: none, dx: none, dy: none, chain: none, attach: none, rtl: false }, max_len: (n * LEN_FACTOR).max(MIN_LIMIT).min(MAX_GLYPHS), ops: (n * OPS_FACTOR).max(MIN_LIMIT) }
+  Run { glyphs: glyphs, clusters: clusters, masks: masks, ligs: zeros, props: zeros, vars: zeros, serial: 0, pos: Positions { advances: none, dx: none, dy: none, chain: none, attach: none, rtl: false, down: false }, max_len: (n * LEN_FACTOR).max(MIN_LIMIT).min(MAX_GLYPHS), ops: (n * OPS_FACTOR).max(MIN_LIMIT) }
 }
 
 // The GSUB lookups of the feature `feature` for the script `script`, in
 // the order of their indices, each one time.
 pub function (f: Font) feature_lookups(script: string, feature: string): i32[] {
   layout_lookups(f.data, f.gsub, script, feature)
+}
+
+// The GSUB lookups of the first feature with the tag `feature`, of all of
+// the scripts of the font.
+pub function (f: Font) feature_lookups_anywhere(feature: string): i32[] {
+  let (b, t) = (f.data, f.gsub);
+  let features = t + u16_at(b, t + 6);
+  for k in 0..if t < 0 { 0 } else { u16_at(b, features) } {
+    let r = features + 2 + 6 * k;
+    if tag_is(b, r, feature) {
+      return listed_lookups(b, [features + u16_at(b, r + 4)]);
+    }
+  }
+  []
 }
 
 // The GPOS lookups of the feature `feature` for the script `script`, as
@@ -1082,8 +1184,14 @@ pub function (f: Font) has_position_feature(script: string, feature: string): bo
 // The lookups of the feature `feature` for the script `script` in the GSUB
 // or GPOS table at `t`.
 function layout_lookups(b: [u8], t: i32, script: string, feature: string): i32[] {
+  listed_lookups(b, feature_tables(b, t, script, feature))
+}
+
+// The lookups of the feature tables at `tables`, in the order of their
+// indices, each one time.
+function listed_lookups(b: [u8], tables: i32[]): i32[] {
   let all: i32[] = [];
-  for ft in feature_tables(b, t, script, feature) {
+  for ft in tables {
     for k in 0..u16_at(b, ft + 2) {
       all = all.append(u16_at(b, ft + 4 + 2 * k));
     }
@@ -3349,7 +3457,23 @@ pub function (f: Font) with_advances(r: Run, rtl: bool): Run {
     advances = advances.with(i, if fixed { u16_at(f.data, f.hmtx + 4 * (if g < f.hmetrics { g } else { f.hmetrics - 1 })) } else { f.advance(g) });
   }
   let none = __alloc_i32(r.glyphs.len());
-  Run { ...r, pos: Positions { advances: advances, dx: none, dy: none, chain: none, attach: none, rtl: rtl } }
+  Run { ...r, pos: Positions { advances: advances, dx: none, dy: none, chain: none, attach: none, rtl: rtl, down: false } }
+}
+
+// `r` with the advance of each glyph down a vertical line from the font, and
+// no attachments. The offset of each glyph puts its vertical origin on the
+// pen.
+pub function (f: Font) with_vertical_advances(r: Run): Run {
+  let n = r.glyphs.len();
+  let (advances, dx, dy) = (__alloc_i32(n), __alloc_i32(n), __alloc_i32(n));
+  for i in 0..n {
+    let g = r.glyphs[i];
+    advances = advances.with(i, f.vertical_advance(g));
+    dx = dx.with(i, -(f.advance(g) / 2));
+    dy = dy.with(i, -f.vertical_origin(g));
+  }
+  let none = __alloc_i32(n);
+  Run { ...r, pos: Positions { advances: advances, dx: dx, dy: dy, chain: none, attach: none, rtl: false, down: true } }
 }
 
 // `r` after the GPOS subtable `st` of type 1 to 6 at the glyph at `i`, whose
@@ -3373,7 +3497,7 @@ function positioned(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32
 
 // `p` with the value record of `format` at `at` added to the glyph at `i`.
 function valued(own p: Positions, b: [u8], at: i32, format: i32, i: i32): Positions {
-  if format == 4 {
+  if format == 4 && !p.down {
     let v = i16_at(b, at);
     return if v == 0 { p } else { Positions { ...p, advances: p.advances.with(i, p.advances[i] + v) } };
   }
@@ -3382,7 +3506,7 @@ function valued(own p: Positions, b: [u8], at: i32, format: i32, i: i32): Positi
   }
   let dx = p.dx.with(i, p.dx[i] + value_field(b, at, format, 1));
   let dy = p.dy.with(i, p.dy[i] + value_field(b, at, format, 2));
-  Positions { ...p, advances: p.advances.with(i, p.advances[i] + value_field(b, at, format, 4)), dx: dx, dy: dy }
+  Positions { ...p, advances: p.advances.with(i, p.advances[i] + value_field(b, at, format, if p.down { 8 } else { 4 })), dx: dx, dy: dy }
 }
 
 // A single adjustment: one value record for each glyph, or one for all.
@@ -4411,18 +4535,36 @@ function delta_index(b: [u8], m: i32, g: i32): (i32, i32) {
 
 // The change to the advance of glyph `g` at the place of the font: from the
 // `HVAR` table, or from the points of `gvar` in a font with no such table.
-function advance_delta(f: Font, g: i32): f64 {
-  let b = f.data;
-  if f.hvar >= 0 {
-    let map = u32_at(b, f.hvar + 8);
-    let (outer, inner) = (0, g);
-    if map != 0 {
-      let (o, i) = delta_index(b, f.hvar + map, g);
-      outer = o;
-      inner = i;
-    }
-    return store_delta(f, f.hvar + u32_at(b, f.hvar + 4), outer, inner);
+// With `down`, it is the change to the advance down a vertical line, and the
+// table is `VVAR`.
+function advance_delta(f: Font, g: i32, down: bool): f64 {
+  let at = if down { f.vvar } else { f.hvar };
+  if at >= 0 {
+    return mapped_delta(f, at, 8, g);
   }
+  let (dx, dy, n) = point_deltas(f, g);
+  if down { dy[n + 2] - dy[n + 3] } else { dx[n + 1] - dx[n] }
+}
+
+// The change to a metric of glyph `g` in the `HVAR` or `VVAR` table at
+// `at`. The offset of the map of the metric is at `field` in the table. The
+// advances have a record for each glyph when the table has no such map, and
+// each other metric then has no change.
+function mapped_delta(f: Font, at: i32, field: i32, g: i32): f64 {
+  let map = u32_at(f.data, at + field);
+  if map == 0 && field != 8 {
+    return 0.0;
+  }
+  let (outer, inner) = if map == 0 { (0, g) } else { delta_index(f.data, at + map, g) };
+  store_delta(f, at + u32_at(f.data, at + 4), outer, inner)
+}
+
+// The changes that `gvar` makes to the points of glyph `g`, and the count of
+// the points of its outline. The four points after them are the left and
+// the right end of the advance, and the top and the bottom end of the
+// advance in a vertical line.
+function point_deltas(f: Font, g: i32): (f64[], f64[], i32) {
+  let b = f.data;
   let (at, end) = glyph_span(f, g);
   let o = Outline { xs: [], ys: [], flags: [], ends: [] };
   if at >= 0 && i16_at(b, at) < 0 {
@@ -4430,8 +4572,8 @@ function advance_delta(f: Font, g: i32): f64 {
   } else if at >= 0 {
     o = simple(b, at, end, i16_at(b, at));
   }
-  let (dx, _, _) = glyph_deltas(f, g, o, MAX_GLYPH_POINTS);
-  dx[o.xs.len() + 1] - dx[o.xs.len()]
+  let (dx, dy, _) = glyph_deltas(f, g, o, MAX_GLYPH_POINTS);
+  (dx, dy, o.xs.len())
 }
 ```
 
@@ -5538,7 +5680,7 @@ pub function parse_cff(data: u8[]): Option[Font] {
   if glyphs <= 0 || cff.charstrings < 0 {
     return None;
   }
-  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
+  Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 })
 }
 
 // Whether the font has a CID-keyed CFF table.

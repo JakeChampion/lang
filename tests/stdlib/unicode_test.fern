@@ -293,6 +293,14 @@ function test_east_asian_width_ranges(): test.TestOutcome {
   test.assert_eq(f"{none} {count > 300} {full}", "0 true 12288 12288 65281 65376 65504 65510")
 }
 
+// An ideograph and a kana stay upright in a vertical line, and a letter of
+// Latin turns. A small kana and a comma have a vertical form or stay
+// upright. A bracket has a vertical form or turns.
+function test_vertical_orientation(): test.TestOutcome {
+  let got = [0x41, 0x4E00, 0x3042, 0x3041, 0x3001, 0x300C, 0x30FC, 0xFF08, 0xFF21, 0xFF71, 0x1F600, 0x20000, 0x10FFFF].map((c: i32): string => unicode.vertical_orientation(c as char).to_string());
+  test.assert_eq(got.join(" "), "0 1 1 2 2 3 3 3 1 0 1 1 0")
+}
+
 function test_is_digit(): test.TestOutcome {
   test.assert_true((48 as char).is_digit() && (0x0669 as char).is_digit()
     && !(97 as char).is_digit())
@@ -416,6 +424,7 @@ function main(): i32 {
   r = r.it("script_runs with bytes that are not UTF-8", test_script_runs_invalid);
   r = r.it("east_asian_width", test_east_asian_width);
   r = r.it("east_asian_width_ranges", test_east_asian_width_ranges);
+  r = r.it("vertical_orientation", test_vertical_orientation);
   r = r.it("is_digit", test_is_digit);
   r = r.it("is_alphanumeric/space", test_is_alnum_whitespace);
   r = r.it("is_upper/lower", test_is_upper_lower);

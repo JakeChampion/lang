@@ -1,6 +1,7 @@
 import "std/string";
 import "./ast";
 import "./astbuild";
+import "./typeinfo";
 import "./typeref";
 import "./util";
 
@@ -43,16 +44,11 @@ function synth_struct_display(sd: ast.StructDecl): ast.FuncDecl {
   ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
 }
 
-function dv_is_debug_scalar(t: string): bool {
-  t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64"
-    || t == "f32" || t == "f64" || t == "bool"
-}
-
 function dv_debug_render(value: ast.Expr, t: string): ast.Expr {
   if t == "string" {
     return astbuild.e_binary("+", astbuild.e_binary("+", astbuild.e_string("\""), value), astbuild.e_string("\""));
   }
-  if dv_is_debug_scalar(t) {
+  if t != "char" && typeinfo.is_scalar_type_name(t) {
     return dv_call0(value, "to_string");
   }
   dv_call0(value, "to_debug")
@@ -581,14 +577,14 @@ function synth_enum_json_derive(kind: string, ename: string, type_params: string
   funcs
 }
 
-// A number, a bool, a string, a struct, an enum and a type parameter have a
-// default. An array, a view, a tuple, a function, a char, an Option, a Result,
+// A number, a bool, a string, `()`, a struct, an enum and a type parameter have
+// a default. An array, a view, a tuple, a function, a char, an Option, a Result,
 // a Map and a Cell have none.
 pub function dv_default_derivable(t: string): bool {
-  if dv_is_scalar(t) || t == "usize" {
+  if dv_is_scalar(t) || t == "()" {
     return true;
   }
-  if t.len() == 0 || t == "str" || t == "char" || t == "fn" || t == "()" {
+  if t.len() == 0 || t == "str" || t == "char" || t == "fn" {
     return false;
   }
   let r = typeref.parse_type_ref(t);
@@ -855,9 +851,9 @@ pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: 
   funcs
 }
 
+// Reports a string or a scalar other than `char`: a type with a literal default.
 pub function dv_is_scalar(t: string): bool {
-  t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64"
-    || t == "f32" || t == "f64" || t == "bool" || t == "string"
+  t == "string" || t != "char" && typeinfo.is_scalar_type_name(t)
 }
 
 pub function dv_default_expr(t: string): ast.Expr {
@@ -870,8 +866,11 @@ pub function dv_default_expr(t: string): ast.Expr {
   if t == "f32" || t == "f64" {
     return astbuild.e_number("0.0", t, true);
   }
-  if dv_is_scalar(t) || t == "usize" {
+  if dv_is_scalar(t) {
     return astbuild.e_number("0", t, false);
+  }
+  if t == "()" {
+    return astbuild.e_unit_at(0, 0);
   }
   let noargs: ast.Expr[] = [];
   astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(t), "default"), noargs)

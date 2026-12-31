@@ -1505,6 +1505,10 @@ function truetype_summary(raw: u8[]): string {
   pixels += heavy.render(heavy.glyph(65), 12.0, 0.0).coverage.len();
   // The GSUB lookups of the font, for an Arabic word and a Latin one.
   let shaped = shape.shape(f, "السَّلام", "arab").glyphs.len() + shape.shape(f, "office", "latn").glyphs.len();
+  // A vertical line, with the metrics of `vmtx`, `VORG` and `VVAR`.
+  for g in shape.vertical_shaper(heavy, "kana").shape("日「あ」、ー").pos.dy {
+    advance += g & 0xffff;
+  }
   // The prepared shapers and the character table agree with the searches.
   for script in ["arab", "latn", "deva"] {
     if !shaper_agrees(f, "السَّلام office कर्म", script) {

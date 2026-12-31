@@ -1,0 +1,61 @@
+// A program can implement its own trait for (). The method is in reach of a
+// value, a field, a bound and an associated call.
+import "core/cmp";
+
+trait Count {
+  function (self: Self) count(by: i32): i32;
+  function start(): i32;
+  function (self: Self) twice(): i32 {
+    return self.count(2) * 2;
+  }
+}
+
+impl Count for () {
+  function (self: ()) count(by: i32): i32 {
+    return by + 4;
+  }
+  function start(): i32 {
+    return 10;
+  }
+}
+
+impl Count for bool {
+  function (self: bool) count(by: i32): i32 {
+    return by + 5;
+  }
+  function start(): i32 {
+    return 20;
+  }
+}
+
+@derive(cmp.Default)
+struct Row { u: (), n: i32 }
+
+@derive(cmp.Default)
+enum Step { Done((), string), Wait(i32) }
+
+function counted[T: Count](v: T): i32 {
+  return v.count(1) + T.start();
+}
+
+function nothing(): () {
+  return;
+}
+
+function main(): i32 {
+  let u = ();
+  let row: Row = Row.default();
+  print(f"{u.count(1)} {().twice()} {row.u.count(3)} {nothing().count(5)} {row.n}");
+  print(f"{counted(u)} {counted(true)} {counted(row.u)}");
+  let us: ()[] = [(), u];
+  print(us[1].count(6).to_string());
+  match Step.default() {
+    Done(v, s) => {
+      print(f"{v.count(0)} {s.len()}");
+    },
+    Wait(n) => {
+      print("wait");
+    }
+  }
+  return 0;
+}

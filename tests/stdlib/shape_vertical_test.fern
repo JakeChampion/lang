@@ -1,0 +1,131 @@
+// Tests of std/shape and std/truetype for vertical lines. The fonts and the
+// glyphs that HarfBuzz gives come from scripts/gen-shape-vertical-vectors.py.
+import "std/array";
+import "std/base64";
+import "std/shape";
+import "std/test";
+import "std/truetype";
+import "./shape_vertical_vectors";
+
+// The font of the entry `entry` of `fonts`, at its place on the axis.
+function font_of(entry: string[]): Option[truetype.Font] {
+  let Ok(b) = base64.decode(entry[3]) else {
+    return None;
+  };
+  let Some(f) = truetype.parse(b) else {
+    return None;
+  };
+  Some(if entry[2] == "0" { f } else { f.at_axis("wght", 580.0) })
+}
+
+// The glyphs of `r` as the vectors have them.
+function listed(r: truetype.Run): string {
+  let out: string[] = [];
+  for i in 0..r.glyphs.len() {
+    out = out.append(f"{r.glyphs[i]}:{r.clusters[i]}:{r.pos.advances[i]}:{r.pos.dx[i]}:{r.pos.dy[i]}");
+  }
+  out.join(" ")
+}
+
+// Each case of the font `k` that does not give the glyphs of HarfBuzz.
+function differences(k: i32): string {
+  let entry = shape_vertical_vectors.fonts()[k];
+  let Some(f) = font_of(entry) else {
+    return "the font did not parse";
+  };
+  let shaper = shape.vertical_shaper(f, entry[1]);
+  let out = "";
+  let count = 0;
+  for line in shape_vertical_vectors.cases()[k].split("\n") {
+    let parts = line.split("\t");
+    let got = listed(shaper.shape(parts[0]));
+    count += 1;
+    if got != parts[1] {
+      out += entry[0] + " " + parts[0] + ": " + got + ", want " + parts[1] + "\n";
+    }
+  }
+  if count < 30 { "too few cases" } else { out }
+}
+
+function test_harfbuzz(): test.TestOutcome {
+  let fonts = shape_vertical_vectors.fonts().len();
+  let bad = "";
+  for k in 0..fonts {
+    bad += differences(k);
+  }
+  if fonts < 10 { test.fail("too few fonts") } else { test.assert_eq(bad, "") }
+}
+
+// The font `name` of the vectors.
+function named(name: string): Option[truetype.Font] {
+  for entry in shape_vertical_vectors.fonts() {
+    if entry[0] == name {
+      return font_of(entry);
+    }
+  }
+  None
+}
+
+// A kana stays upright and a letter of Latin turns. A bracket and a long
+// vowel mark stay upright only when the font has a vertical form of them.
+function test_orientation(): test.TestOutcome {
+  let turns = (name: string, text: string): string => match named(name) {
+    Some(f) => {
+      let shaper = shape.vertical_shaper(f, "kana");
+      text.chars().map((c: char): string => if shaper.stays_upright(c) { "U" } else { "R" }).join("")
+    },
+    None => "no font",
+  };
+  let text = "日あぁ、ーA—「（";
+  test.assert_eq(turns("vmtx", text) + " " + turns("bare", text), "UUUUURRUR UUUURRRRU")
+}
+
+// The metrics of a glyph with the tables and without them.
+function test_metrics(): test.TestOutcome {
+  let metrics = (name: string, cp: i32): string => match named(name) {
+    Some(f) => f"{f.vertical_advance(f.glyph(cp))} {f.vertical_origin(f.glyph(cp))}",
+    None => "no font",
+  };
+  let got = [metrics("vmtx", 0x3041), metrics("bare", 0x3041), metrics("vorg", 0x3042), metrics("vorg", 0x3041), metrics("vorg", 0x20), metrics("bare", 0x20)];
+  test.assert_eq(got.join("|"), "900 880|1000 725|1000 820|900 870|1000 870|1000 500")
+}
+
+// A usual shaper of the same font gives a horizontal line.
+function test_horizontal(): test.TestOutcome {
+  let Some(f) = named("vmtx") else {
+    return test.fail("the font did not parse");
+  };
+  let r = shape.shape(f, "日、A", "kana");
+  test.assert_eq(f"{listed(r)} {r.pos.down} {shape.vertical_shaper(f, "kana").shape("日").pos.down}", f"{f.glyph(0x65E5)}:0:1000:0:0 {f.glyph(0x3001)}:1:1000:0:0 {f.glyph(0x41)}:2:500:0:0 false true")
+}
+
+// The tables of a font that ends too early give no metric outside of it.
+function test_cut_tables(): test.TestOutcome {
+  for entry in shape_vertical_vectors.fonts() {
+    let Ok(b) = base64.decode(entry[3]) else {
+      return test.fail("the data is not base64");
+    };
+    let n = b.len() - 1;
+    while n > 0 {
+      let part: u8[] = b.take(n);
+      if let Some(f) = truetype.parse(part) {
+        let r = shape.vertical_shaper(f.at_axis("wght", 580.0), entry[1]).shape("日あ、「Á");
+        if r.glyphs.len() == 0 {
+          return test.fail("no glyph");
+        }
+      }
+      n -= 61;
+    }
+  }
+  test.pass()
+}
+
+function main(): i32 {
+  let r = test.new("std/shape in a vertical line");
+  r = r.it("the glyphs of HarfBuzz", test_harfbuzz);
+  r = r.it("the characters that stay upright", test_orientation);
+  r = r.it("the metrics of a glyph", test_metrics);
+  r = r.it("a horizontal line does not change", test_horizontal);
+  r = r.it("a font that ends too early", test_cut_tables);
+  r.finish()
+}

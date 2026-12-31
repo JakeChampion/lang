@@ -4417,6 +4417,9 @@ function impl_type_name(t: typeinfo.Type): string {
     typeinfo.TypeTuple(tup) => {
       return typeref.tuple_arity_namespace(tup.elements.len());
     },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
+    },
     _ => {
       return "";
     }
@@ -6786,6 +6789,9 @@ pub function receiver_key(t: typeinfo.Type): string {
     },
     typeinfo.TypeTuple(tup) => {
       return typeref.tuple_arity_namespace(tup.elements.len());
+    },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
     },
     _ => {
       return "";
@@ -21275,6 +21281,9 @@ function scalar_receiver_name(t: typeinfo.Type): string {
     typeinfo.TypeFloat(f) => {
       return float_label(f);
     },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
+    },
     _ => {
       return "";
     }
@@ -21963,6 +21972,12 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("bool", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
       out = util.append_diags(out, declared_method_diags(c, recv, "bool", mfa.field, s, dest));
+    },
+    typeinfo.TypeVoid(_) => {
+      if s.method_missing(recv, mfa.field) {
+        out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("()", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
+      }
+      out = util.append_diags(out, declared_method_diags(c, recv, typeref.tuple_arity_namespace(0), mfa.field, s, dest));
     },
     typeinfo.TypeLanes(l) => {
       let lanes = typeinfo.lanes_spelling(l.width, l.kind);
@@ -27414,7 +27429,7 @@ function receiver_type_ok(rt: string, types: typevars.TypeNames): bool {
   if rt.len() == 0 {
     return true;
   }
-  if rt == "i32" || rt == "i64" || rt == "u8" || rt == "u16" || rt == "i16" || rt == "u32" || rt == "u64" || rt == "usize" || rt == "bool" || rt == "string" || rt == "str" || rt == "f64" || rt == "f32" || rt == "char" || typeinfo.lanes_width(rt) > 0 {
+  if typeinfo.is_primitive_type_name(rt) && rt != "()" {
     return true;
   }
   for ch in rt {
@@ -31084,8 +31099,7 @@ function ow_is_owned(ctx: OwnCtx, name: string): bool {
 }
 
 function ow_ownable_type(type_name: string): bool {
-  let scalars: string[] = ["bool", "i32", "i64", "u8", "u16", "i16", "u32", "u64", "f64", "f32", "char", "usize", "()"];
-  !util.has_str(scalars, type_name)
+  type_name != "()" && !typeinfo.is_scalar_type_name(type_name)
 }
 
 function ow_nested_ctx(ctx: OwnCtx, lm: ast.ExprLambda, repeatable: bool): OwnCtx {
@@ -45074,13 +45088,7 @@ function e049_append_nt(a: NameTy[], b: NameTy[]): NameTy[] {
 }
 
 function e049_is_ref(tn: string): bool {
-  if tn.len() == 0 {
-    return false;
-  }
-  if tn == "i32" || tn == "i64" || tn == "u8" || tn == "u16" || tn == "i16" || tn == "u32" || tn == "u64" || tn == "usize" || tn == "bool" || tn == "f64" || tn == "f32" || tn == "char" {
-    return false;
-  }
-  true
+  tn.len() > 0 && !typeinfo.is_scalar_type_name(tn)
 }
 
 function e049_ref_capture(enclosing: NameTy[][], name: string): bool {
@@ -47821,12 +47829,12 @@ function e021_diags(mod: ast.Module): util.Diag[] {
   out
 }
 
-function e021_derive_scalar(fty: string): bool {
-  fty == "i32" || fty == "i64" || fty == "u8" || fty == "u16" || fty == "i16" || fty == "u32" || fty == "u64" || fty == "f32" || fty == "f64" || fty == "bool" || fty == "char" || fty == "string"
+function string_or_scalar(name: string): bool {
+  name == "string" || typeinfo.is_scalar_type_name(name)
 }
 
 function e021_derive_field_known(mod: ast.Module, fty: string): bool {
-  if e021_derive_scalar(fty) {
+  if string_or_scalar(fty) || fty == "()" {
     return true;
   }
   for sd in mod.structs {
@@ -47851,7 +47859,7 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
     return false;
   }
   for req in reqs {
-    if e021_recv_method_idx(mod, recv, fty, req, "") < 0 {
+    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "") < 0 {
       return false;
     }
   }
@@ -48027,7 +48035,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
       }
       return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + shown + " does not implement " + tr + ", and no module can implement it for that type — remove the derive", ln, cl)];
     }
-    let checked = kind != "Default" || !e021_derive_scalar(fty);
+    let checked = kind != "Default" || !string_or_scalar(fty) && fty != "()";
     if checked && !name_in(fty, tps) && e021_derive_field_known(mod, fty) {
       if !e021_derive_conforms(mod, recv, tr, tidx, fty) {
         return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + fty + " does not implement " + tr + " — add `impl " + tr + " for " + fty + "` (or remove the derive)", ln, cl)];
@@ -48454,10 +48462,6 @@ function e060_set_of_name(dyns: DynLocals, name: string): string {
   dyns.sets[at]
 }
 
-function e060_is_primitive_name(t: string): bool {
-  t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64" || t == "f32" || t == "f64" || t == "bool" || t == "string" || t == "str" || t == "usize" || t == "char"
-}
-
 function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, acc: util.Diag[]): util.Diag[] {
   function at_node(n: ast.Expr, own out: util.Diag[]): util.Diag[] {
     match n {
@@ -48469,7 +48473,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, ac
               if set.len() > 0 {
                 let tgt = u.cast;
                 // The type tag of a trait object names the declaration, not its type arguments.
-                if e060_is_primitive_name(tgt) || util.contains(tgt, "[") {
+                if typeinfo.is_primitive_type_name(tgt) || util.contains(tgt, "[") {
                   return out.append(dg_at("E060", "'as?' downcast target must be a concrete struct or enum type (slice 1), got " + tgt, u.line, u.col));
                 }
                 if e060_decl_is_plain_struct(mod, tgt) || e060_decl_is_enum(mod, tgt) {
@@ -52790,11 +52794,7 @@ function vb_local_tag(t: typeinfo.Type): string {
     return "";
   }
   let tag = type_to_irtag(t);
-  if tag == "string" || tag == "bool" || tag == "f64" || tag == "f32" || tag == "char"
-    || tag == "i32" || tag == "i64" || tag == "u32" || tag == "u64" || tag == "u8" || tag == "u16" || tag == "i16" {
-    return tag;
-  }
-  ""
+  if string_or_scalar(tag) { tag } else { "" }
 }
 
 function vb_annotation_of(t: typeinfo.Type, s: Scope): string {

@@ -22,6 +22,8 @@ The table has the time for each glyph in nanoseconds on one x86-64 host on 2026-
 
 A position is the advance of the glyph and its offset from its pen, in font units. A glyph goes at its pen and its offset, and the pen then moves by its advance. In a right-to-left run, the glyph that is last in logical order goes first, at the left.
 
+`vertical_shaper(font, script)` makes a shaper for a vertical line, for Han, the kana, Hangul and the other scripts whose characters stay upright. The section "Vertical lines" tells the difference.
+
 Shaping has these steps, in the order of HarfBuzz:
 
 1. Each character starts a cluster. A mark, a ZWJ and the other characters that continue a grapheme take the cluster of the character before them.
@@ -61,6 +63,18 @@ Each script has the configuration that HarfBuzz gives it: its virama, where its 
 7. The features `init`, `pres`, `abvs`, `blws`, `psts`, `haln`, `rlig`, `calt`, `clig` and `rclt` apply in one stage. The GPOS features follow.
 
 The clusters join as HarfBuzz joins them when glyphs move. The tags of the Universal Shaping Engine, such as `dev3`, are not used. The table holds the blocks that HarfBuzz gives the Indic shaper: the nine Indic blocks, Vedic Extensions and Devanagari Extended, and the placeholders and joiners of Basic Latin, Latin-1 and General Punctuation.
+
+## Vertical lines
+
+In a vertical line, the pen is on the center line of the text and moves down. A `Run` for such a line has `pos.down`, and each advance is the way that the pen moves down. The offset of a glyph goes from the pen to the usual origin of the glyph. It is thus the half of its advance to the left, and the height of its vertical origin down.
+
+The feature `vert` gives the vertical form of a glyph, such as that of a comma or of a bracket. When the script has no such feature, the feature of another script in the font applies. In a font with no feature `vert`, a character takes the vertical form of Unicode, such as U+FE35, when the font has its glyph.
+
+These features do not apply in a vertical line: `calt`, `clig`, `liga`, `rclt`, `curs`, `dist`, `kern` and the features of the direction. The `kern` table does not apply also.
+
+Not each character stays upright. `stays_upright(c)` of a vertical shaper tells it for one character, by the property Vertical_Orientation of UAX #50. A letter of Latin turns by 90 degrees clockwise, and thus it goes in a text for a usual shaper. A bracket stays upright only when the font has a vertical form of it.
+
+`tests/stdlib/shape_vertical_test.fern` compares the glyphs and the positions with those of HarfBuzz for the default shaper and the Hangul shaper. The other shapers do not have such a test.
 
 ## Contracts
 
@@ -728,15 +742,16 @@ function with_space_widths(f: truetype.Font, r: truetype.Run): truetype.Run {
     let n = r.vars[i] >> CP_SHIFT;
     let w = space_width(n);
     if w != NO_SPACE && w != 0 && f.glyph(n) == 0 && (r.props[i] & truetype.LIGATED) == 0 {
-      p = truetype.Positions { ...p, advances: p.advances.with(i, fallback_advance(f, w, p.advances[i])) };
+      p = truetype.Positions { ...p, advances: p.advances.with(i, fallback_advance(f, w, p.advances[i], p.down)) };
     }
   }
   truetype.Run { ...r, pos: p }
 }
 
 // The advance of a space of the width `w` in `f`, from the advance
-// `advance` of the space.
-function fallback_advance(f: truetype.Font, w: i32, advance: i32): i32 {
+// `advance` of the space. With `down`, it is the advance down a vertical
+// line.
+function fallback_advance(f: truetype.Font, w: i32, advance: i32, down: bool): i32 {
   let em = f.units_per_em;
   if w > 0 {
     return (em + w / 2) / w;
@@ -749,8 +764,9 @@ function fallback_advance(f: truetype.Font, w: i32, advance: i32): i32 {
   }
   let chars = if w == FIGURE_SPACE { [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39] } else { [0x2E, 0x2C] };
   for c in chars {
-    if f.glyph(c) != 0 {
-      return f.advance(f.glyph(c));
+    let g = f.glyph(c);
+    if g != 0 {
+      return if down { f.vertical_advance(g) } else { f.advance(g) };
     }
   }
   advance
@@ -1371,6 +1387,42 @@ function direction_features(rtl: bool): Feature[] {
   [feature("ltra", GLOBAL, 0), feature("ltrm", GLOBAL, 0)]
 }
 
+// The features that apply only in a horizontal line.
+const HORIZONTAL_FEATURES: string[] = ["ltra", "ltrm", "rtla", "rtlm", "calt", "clig", "liga", "rclt", "curs", "dist", "kern"];
+
+// The features of `stages` that apply in a vertical line, and the feature
+// `vert` in the last stage.
+function downward(stages: Feature[][]): Feature[][] {
+  let out = stages.map((fs: Feature[]): Feature[] => fs.filter((ft: Feature): bool => !HORIZONTAL_FEATURES.contains(ft.tag)));
+  let last = out.len() - 1;
+  out.with(last, out[last].append(feature("vert", GLOBAL, 0)))
+}
+
+// The characters with a vertical form in Unicode: pairs of a character and
+// its form.
+const VERTICAL_FORMS: i32[] = [0x2013, 0xFE32, 0x2014, 0xFE31, 0x2025, 0xFE30, 0x2026, 0xFE19, 0x3001, 0xFE11, 0x3002, 0xFE12, 0x3008, 0xFE3F, 0x3009, 0xFE40, 0x300A, 0xFE3D, 0x300B, 0xFE3E, 0x300C, 0xFE41, 0x300D, 0xFE42, 0x300E, 0xFE43, 0x300F, 0xFE44, 0x3010, 0xFE3B, 0x3011, 0xFE3C, 0x3014, 0xFE39, 0x3015, 0xFE3A, 0x3016, 0xFE17, 0x3017, 0xFE18, 0xFE4F, 0xFE34, 0xFF01, 0xFE15, 0xFF08, 0xFE35, 0xFF09, 0xFE36, 0xFF0C, 0xFE10, 0xFF1A, 0xFE13, 0xFF1B, 0xFE14, 0xFF1F, 0xFE16, 0xFF3B, 0xFE47, 0xFF3D, 0xFE48, 0xFF3F, 0xFE33, 0xFF5B, 0xFE37, 0xFF5D, 0xFE38];
+
+// The lookups of the feature `vert` for the script `script` in the font `f`.
+// As in HarfBuzz, a script with no such feature takes the one of another
+// script.
+function vert_lookups(f: truetype.Font, script: string): i32[] {
+  let own = f.feature_lookups(script, "vert");
+  if own.len() > 0 { own } else { f.feature_lookups_anywhere("vert") }
+}
+
+// `cs` with the vertical form of each character that has one in the font
+// `f`. That is the way for a font with no feature `vert`.
+function with_vertical_forms(f: truetype.Font, cs: Chars): Chars {
+  let out = cs;
+  for i in 0..cs.cps.len() {
+    let form = pair_value(VERTICAL_FORMS, cs.cps[i] as i32, 0);
+    if form != 0 && f.glyph(form) != 0 {
+      out = Chars { ...out, cps: out.cps.with(i, form as char), shown: out.shown.with(i, form) };
+    }
+  }
+  out
+}
+
 // The stage of `rlig` in Arabic, which the Arabic fallback follows.
 const RLIG_STAGE: i32 = 7;
 
@@ -1412,7 +1464,8 @@ enum Kind { Default, Khmer, Hangul, Myanmar, Universal, Indic(IndicRules) }
 // GSUB in the order of the shaper, and `positioning` is the stage of GPOS.
 // `fallback` is the stage of the Arabic fallback in the font `forms`, or
 // has no lookups. `marks` has the ranges of the general category Mn for a
-// font with no glyph classes.
+// font with no glyph classes. With `verticals`, the characters take their
+// vertical forms of Unicode.
 pub struct Shaper {
   font: truetype.Font,
   script: string,
@@ -1425,6 +1478,7 @@ pub struct Shaper {
   fallback: Stage,
   marks: i32[],
   apart: bool,
+  verticals: bool,
 }
 
 // Whether the words of a text have the same glyphs in each text. With true,
@@ -1452,29 +1506,49 @@ function words_apart(shaper: Shaper): bool {
 // OpenType tag such as "arab", "deva" or "latn". For more than one text,
 // make a shaper with `shaper`.
 pub function shape(f: truetype.Font, text: string, script: string): truetype.Run {
-  shaper_of(f, script, false).shape(text)
+  shaper_of(f, script, false, false).shape(text)
 }
 
 // The shaper of the script `script` in the font `f`. It keeps the lookups of
 // the script, so that `shaper.shape(text)` does not read them again for each
 // text.
 pub function shaper(f: truetype.Font, script: string): Shaper {
-  shaper_of(f, script, true)
+  shaper_of(f, script, true, false)
+}
+
+// The shaper of the script `script` in the font `f` for a vertical line. Its
+// glyphs are upright, and each advance moves the pen down. The pen is on the
+// center line of the text.
+pub function vertical_shaper(f: truetype.Font, script: string): Shaper {
+  shaper_of(f, script, true, true)
+}
+
+// Whether the character `c` stays upright in a vertical line, and thus goes
+// in a text for the vertical shaper `shaper`. Each other character turns by
+// 90 degrees clockwise, and goes in a text for a usual shaper.
+pub function (shaper: Shaper) stays_upright(c: char): bool {
+  let turn = unicode.vertical_orientation(c);
+  if turn != unicode.VO_FORM_OR_ROTATED {
+    return turn != unicode.VO_ROTATED;
+  }
+  let glyphs = shaper.shape(c.to_string()).glyphs;
+  glyphs.len() != 1 || glyphs[0] != shaper.font.glyph(c as i32)
 }
 
 // The shaper of `script` in `font`. With `prepare`, it keeps the tables that
-// make each run faster.
-function shaper_of(font: truetype.Font, script: string, prepare: bool): Shaper {
+// make each run faster. With `down`, it is for a vertical line.
+function shaper_of(font: truetype.Font, script: string, prepare: bool, down: bool): Shaper {
   let f = if prepare { font.with_glyph_classes().with_character_table() } else { font };
   let (kind, gsub, gpos) = kind_of(f, script, prepare);
   let stages: Stage[] = [];
-  for features in shaper_features(f, kind, script) {
+  let all = shaper_features(f, kind, script);
+  for features in if down { downward(all) } else { all } {
     stages = stages.append(stage_lookups(f, gsub, features, false, prepare));
   }
   let none = Stage { lookups: [], masks: [], opts: [], prepared: [] };
-  let placing = placing_of(f, kind, script, gpos);
-  let positioning = if placing.gpos { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
-  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if f.has_glyph_classes() { [] } else { nonspacing_marks() }, apart: false };
+  let placing = placing_of(f, kind, script, gpos, down);
+  let positioning = if placing.gpos { stage_lookups(f, gpos, if down { position_features().filter((ft: Feature): bool => !HORIZONTAL_FEATURES.contains(ft.tag)) } else { position_features() }, true, prepare) } else { none };
+  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if f.has_glyph_classes() { [] } else { nonspacing_marks() }, apart: false, verticals: down && vert_lookups(f, gsub).len() == 0 };
   if script == "arab" {
     return with_arabic_fallback(shaper, prepare);
   }
@@ -1566,7 +1640,8 @@ function default_shaped(shaper: Shaper, text: string): truetype.Run {
   let script = shaper.script;
   let arabic = script == "arab";
   let n = Normalizer { script: script, indic: false, forms: script == "hebr" && !f.has_feature(script, "mark"), splits_all: false, marks_stay: false, none: false };
-  let cs = normalized(f, preprocessed(f, characters(text), script, shaper.placing.rtl), n);
+  let chars = preprocessed(f, characters(text), script, shaper.placing.rtl);
+  let cs = normalized(f, if shaper.verticals { with_vertical_forms(f, chars) } else { chars }, n);
   let r = run_of_chars(f, cs, masks_of(cs, arabic), [], shaper.marks);
   for k in 0..shaper.stages.len() {
     r = staged(shaper, r, k);
@@ -1640,7 +1715,7 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
     let ms: i32[] = [];
     let os: i32[] = [];
     let at = 0;
-    for li in if gpos { f.position_lookups(script, ft.tag) } else { f.feature_lookups(script, ft.tag) } {
+    for li in if gpos { f.position_lookups(script, ft.tag) } else if ft.tag == "vert" { vert_lookups(f, script) } else { f.feature_lookups(script, ft.tag) } {
       while at < n && lookups[at] < li {
         ls = ls.append(lookups[at]);
         ms = ms.append(masks[at]);
@@ -4339,7 +4414,8 @@ function zero_width(f: truetype.Font, u: i32): bool {
 function hangul_shaped(shaper: Shaper, text: string): truetype.Run {
   let f = shaper.font;
   let n = Normalizer { script: "hang", indic: false, forms: false, splits_all: false, marks_stay: false, none: true };
-  let cs = normalized(f, hangul_preprocessed(f, characters(text)), n);
+  let chars = hangul_preprocessed(f, characters(text));
+  let cs = normalized(f, if shaper.verticals { with_vertical_forms(f, chars) } else { chars }, n);
   let masks: i32[] = [];
   for i in 0..cs.cps.len() {
     masks = masks.append(cs.masks[i] | (if is_jamo(cs.cps[i] as i32) { 0 } else { CALT }));
@@ -4539,21 +4615,23 @@ const ZERO_LATE: i32 = 2;
 // the kern table. `zeroing` tells when the marks lose their advance, and
 // with `shift` they also move back by it. With `bases`, the marks go on
 // their bases by the boxes of the glyphs, and `marks` has the ranges of Mn.
-// `rtl` is the direction of the run.
-struct Placing { gpos: bool, kern: bool, zeroing: i32, shift: bool, bases: bool, rtl: bool, marks: i32[] }
+// `rtl` is the direction of the run, and with `down` the run is a vertical
+// line.
+struct Placing { gpos: bool, kern: bool, zeroing: i32, shift: bool, bases: bool, rtl: bool, down: bool, marks: i32[] }
 
 // The positioning of `shaper` for `script` in the font `f`, with the GPOS
 // lookups of the script `gpos`. Only the default shaper and the Hangul
 // shaper apply the kern table, when the GPOS table does not apply or has no
 // feature `kern`. They also put the marks on their bases in a font with no
-// GPOS table, but not in Thai and Lao.
-function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string): Placing {
+// GPOS table, but not in Thai and Lao. With `down`, the kern table does not
+// apply, and the run does not go from right to left.
+function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string, down: bool): Placing {
   let (zero, fallback) = zeroing_of(kind, script);
   let positioned = is_positioned(f, script);
-  let kern = fallback && f.has_kern_table() && !(positioned && f.has_position_feature(gpos, "kern"));
+  let kern = !down && fallback && f.has_kern_table() && !(positioned && f.has_position_feature(gpos, "kern"));
   let adjust = !positioned && !(kern && f.has_cross_kern());
-  let rtl = rtl(script);
-  Placing { gpos: positioned, kern: kern, zeroing: if kern && f.has_kern_machine() { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl, marks: if adjust && fallback { nonspacing_marks() } else { [] } }
+  let rtl = !down && rtl(script);
+  Placing { gpos: positioned, kern: kern, zeroing: if kern && f.has_kern_machine() { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl, down: down, marks: if adjust && fallback { nonspacing_marks() } else { [] } }
 }
 
 // Whether the GPOS table of `f` applies to `script`. In Hebrew, it applies
@@ -4579,7 +4657,7 @@ function zeroing_of(kind: Kind, script: string): (i32, bool) {
 function placed(shaper: Shaper, r0: truetype.Run): truetype.Run {
   let f = shaper.font;
   let p = shaper.placing;
-  let r = with_space_widths(f, f.with_advances(r0, p.rtl));
+  let r = with_space_widths(f, if p.down { f.with_vertical_advances(r0) } else { f.with_advances(r0, p.rtl) });
   r = if p.zeroing == ZERO_EARLY { marks_zeroed(f, r, p.shift) } else { r };
   r = if p.gpos { apply_lookups(f, r, shaper.positioning, true) } else { r };
   r = if p.kern { f.with_kern_table(r) } else { r };
@@ -4593,7 +4671,8 @@ function finished(r: truetype.Run): truetype.Run {
   let p = r.pos;
   for i in 0..r.glyphs.len() {
     if truetype.is_ignorable(r.props[i]) {
-      p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, 0), dy: p.dy.with(i, 0) };
+      let dx = if p.down { p.dx } else { p.dx.with(i, 0) };
+      p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: dx, dy: p.dy.with(i, 0) };
     }
   }
   let n = r.glyphs.len();
@@ -4618,11 +4697,21 @@ function marks_zeroed(f: truetype.Font, r: truetype.Run, shift: bool): truetype.
       continue;
     }
     if f.class_at(r, i) == 3 {
-      let back = if shift { p.advances[i] } else { 0 };
-      p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, p.dx[i] - back) };
+      p = zeroed(p, i, shift);
     }
   }
   truetype.Run { ...r, pos: p }
+}
+
+// `p` with no advance for the glyph at `i`. With `shift`, the glyph also
+// moves back by its advance.
+function zeroed(own p: truetype.Positions, i: i32, shift: bool): truetype.Positions {
+  let back = if shift { p.advances[i] } else { 0 };
+  let advances = p.advances.with(i, 0);
+  if p.down {
+    return truetype.Positions { ...p, advances: advances, dy: p.dy.with(i, p.dy[i] + back) };
+  }
+  truetype.Positions { ...p, advances: advances, dx: p.dx.with(i, p.dx[i] - back) }
 }
 
 // The classes that the fallback positioning of HarfBuzz gives the marks of
@@ -4764,7 +4853,8 @@ function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shi
   let box = truetype.Extents { ...e, x_bearing: 0, y_bearing: e.y_bearing + p.dy[base], width: f.advance(r.glyphs[base]) };
   let id = truetype.lig_id(r.ligs[base]);
   let parts = truetype.lig_parts(f, r, base);
-  let (x, y) = (if p.rtl { 0 } else { -p.advances[base] }, 0);
+  // The way from the pen of a mark back to the pen of the base.
+  let back = if p.rtl { 0 } else { p.advances[base] };
   let part_box = box;
   let last_part = -1;
   let last_class = 255;
@@ -4772,7 +4862,7 @@ function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shi
   for i in base + 1..end {
     let cc = placing_class(r, i, mn);
     if cc == 0 {
-      x = if p.rtl { x + p.advances[i] } else { x - p.advances[i] };
+      back = if p.rtl { back - p.advances[i] } else { back + p.advances[i] };
       continue;
     }
     if parts > 1 {
@@ -4790,6 +4880,7 @@ function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shi
     }
     let (next_box, q) = mark_placed(f, p, cluster_box, r.glyphs[i], i, cc);
     cluster_box = next_box;
+    let (x, y) = if q.down { (0, back) } else { (-back, 0) };
     p = truetype.Positions { ...q, advances: q.advances.with(i, 0), dx: q.dx.with(i, q.dx[i] + x), dy: q.dy.with(i, q.dy[i] + y) };
   }
   p
@@ -4810,8 +4901,7 @@ function nonspacing_zeroed(r: truetype.Run, start: i32, end: i32, shift: bool, m
   let p = r.pos;
   for i in start..end {
     if nonspacing_at(r, i, mn) {
-      let back = if shift { p.advances[i] } else { 0 };
-      p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, p.dx[i] - back) };
+      p = zeroed(p, i, shift);
     }
   }
   p
@@ -5007,6 +5097,13 @@ function propagated(own p: truetype.Positions, i: i32, depth: i32): truetype.Pos
     return truetype.Positions { ...out, dy: out.dy.with(i, out.dy[i] + out.dy[j]) };
   }
   let dx = out.dx[i] + out.dx[j];
+  if out.down {
+    let dy = out.dy[i];
+    for k in j..i {
+      dy += out.advances[k];
+    }
+    return truetype.Positions { ...out, dx: out.dx.with(i, dx), dy: out.dy.with(i, dy) };
+  }
   let (from, to, sign) = if out.rtl { (j + 1, i + 1, 1) } else { (j, i, -1) };
   for k in from..to {
     dx += sign * out.advances[k];

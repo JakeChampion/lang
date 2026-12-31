@@ -31,10 +31,10 @@ var noRCIntrinsics = map[string]bool{
 	"__fma_f64": true, "__fma_f32": true,
 }
 
-// noRCScalars are the scalar types. compiler/norc.fern's scalar() holds the
-// same set.
+// noRCScalars are the scalar types. is_scalar_type_name in
+// compiler/typeinfo.fern holds the same set.
 var noRCScalars = map[string]bool{
-	"i8": true, "i16": true, "i32": true, "i64": true, "u8": true, "u16": true, "u32": true, "u64": true,
+	"i16": true, "i32": true, "i64": true, "u8": true, "u16": true, "u32": true, "u64": true,
 	"usize": true, "f32": true, "f64": true, "bool": true, "char": true,
 }
 
