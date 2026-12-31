@@ -206,28 +206,20 @@ func TestSelfHostWorkerImageFreeKeepsCensus(t *testing.T) {
 	}
 }
 
-// The worker writes its pid to a file and spins without end. The parent prints
-// the pid and then ends, by exit or by a bounds abort, while the worker runs.
-const workerOrphanProg = `import "std/string";
-import "std/worker";
+// The worker spins without end. The parent prints the pid of the worker and
+// then ends, by exit or by a bounds abort, while the worker runs.
+const workerOrphanProg = `import "std/worker";
 
-function spin(path: string): i32 {
-  let stat = match read_file("/proc/self/stat") { Ok(s) => s, Err(_) => "" };
-  let _ = write_file(path, stat.split(" ")[0] + "\n");
+function spin(): i32 {
   let n: i64 = 0;
   while (true) { n += 1; }
   return 0;
 }
 
 function main(): i32 {
-  let path = args()[1];
-  let w = worker.spawn((): i32 => spin(path));
-  let pid = "";
-  while (!pid.ends_with("\n")) {
-    pid = match read_file(path) { Ok(s) => s, Err(_) => "" };
-  }
-  print(pid.trim());
-  if (args().len() > 2) {
+  let (w, pid) = worker.spawn((): i32 => spin()).pid();
+  print(match pid { Some(n) => n, None => 0 });
+  if (args().len() > 1) {
     let none: i32[] = [];
     print(none[3]);
   }
@@ -243,9 +235,9 @@ func TestSelfHostWorkerEndsWithItsParent(t *testing.T) {
 		bin := compileCPUProfile(t, cli, workerOrphanProg, target, "")
 		for _, how := range []string{"exit", "abort"} {
 			t.Run(target+"/"+how, func(t *testing.T) {
-				args := []string{filepath.Join(t.TempDir(), "pid")}
+				var args []string
 				if how == "abort" {
-					args = append(args, "abort")
+					args = []string{"abort"}
 				}
 				var cmd *exec.Cmd
 				if target == "arm64-linux" {

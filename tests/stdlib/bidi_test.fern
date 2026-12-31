@@ -9,6 +9,8 @@ import "./bidi_vectors";
 
 const NAMES: string[] = ["L", "R", "AL", "EN", "ES", "ET", "AN", "CS", "NSM", "BN", "B", "S", "WS", "ON", "LRE", "LRO", "RLE", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"];
 
+const CLASSES: bidi.Class[] = [bidi.L, bidi.R, bidi.AL, bidi.EN, bidi.ES, bidi.ET, bidi.AN, bidi.CS, bidi.NSM, bidi.BN, bidi.B, bidi.S, bidi.WS, bidi.ON, bidi.LRE, bidi.LRO, bidi.RLE, bidi.RLO, bidi.PDF, bidi.LRI, bidi.RLI, bidi.FSI, bidi.PDI];
+
 function unpacked(data: string): string {
   let Ok(packed) = base64.decode(data) else {
     return "";
@@ -41,9 +43,17 @@ function hex(s: string): i32 {
   return v;
 }
 
+function name_of(d: bidi.Direction): string {
+  return match d {
+    bidi.Ltr => "Ltr",
+    bidi.Rtl => "Rtl",
+    bidi.Auto => "Auto",
+  };
+}
+
 // The levels after the rule L1, and the visual order, as the files write
 // them.
-function resolved(cps: i32[], cls: i32[], dir: i32, para: i32): string {
+function resolved(cps: i32[], cls: bidi.Class[], dir: bidi.Direction, para: i32): string {
   let ls = bidi.levels_of(cps, cls, dir);
   let got: string[] = [];
   for l in bidi.line_levels(cls, ls, para) {
@@ -70,23 +80,23 @@ function class_file(): test.TestOutcome {
       want = levels + "; " + line.remove_prefix("@Reorder:").trim();
     } else if line.len() > 0 && !line.starts_with("@") {
       let f = line.split(";");
-      let cls: i32[] = [];
+      let cls: bidi.Class[] = [];
       let cps: i32[] = [];
       for n in f[0].trim().split(" ") {
-        cls = cls.append(class_id(n));
+        cls = cls.append(CLASSES[class_id(n)]);
         cps = cps.append(65);
       }
       let bits = 0;
       for c in f[1].trim().chars() {
         bits = bits * 10 + c as i32 - 48;
       }
-      for dir in [bidi.AUTO, bidi.LTR, bidi.RTL] {
-        let bit = if dir == bidi.AUTO { 1 } else if dir == bidi.LTR { 2 } else { 4 };
+      for dir in [bidi.Auto, bidi.Ltr, bidi.Rtl] {
+        let bit = if dir == bidi.Auto { 1 } else if dir == bidi.Ltr { 2 } else { 4 };
         if (bits & bit) != 0 {
           total += 1;
           let got = resolved(cps, cls, dir, bidi.paragraph_level_of(cls, dir));
           if got != want {
-            return test.fail(line + " in direction " + dir.to_string() + ": " + got + ", want " + want);
+            return test.fail(line + " in direction " + name_of(dir) + ": " + got + ", want " + want);
           }
         }
       }
@@ -107,7 +117,7 @@ function character_file(): test.TestOutcome {
         cps = cps.append(hex(h));
       }
       let cls = bidi.classes_of(cps);
-      let dir = hex(f[1].trim());
+      let dir = [bidi.Ltr, bidi.Rtl, bidi.Auto][hex(f[1].trim())];
       let para = hex(f[2].trim());
       if bidi.paragraph_level_of(cls, dir) != para {
         return test.fail(line + ": paragraph level " + bidi.paragraph_level_of(cls, dir).to_string());
@@ -127,20 +137,20 @@ function character_file(): test.TestOutcome {
 // paragraph and then in a right-to-left one.
 function display(): test.TestOutcome {
   let text = "car (שלום)";
-  let ltr = bidi.display(text, bidi.LTR);
-  let rtl = bidi.display(text, bidi.RTL);
-  let flags = [bidi.paragraph_level(text, bidi.AUTO) == 0, bidi.paragraph_level("ש car", bidi.AUTO) == 1, bidi.paragraph_level("123", bidi.AUTO) == 0];
+  let ltr = bidi.display(text, bidi.Ltr);
+  let rtl = bidi.display(text, bidi.Rtl);
+  let flags = [bidi.paragraph_level(text, bidi.Auto) == 0, bidi.paragraph_level("ש car", bidi.Auto) == 1, bidi.paragraph_level("123", bidi.Auto) == 0];
   return test.assert_eq(ltr + "|" + rtl + "|" + flags.map((b: bool): string => b.to_string()).join(" "), "car (םולש)|(םולש) car|true true true");
 }
 
 // Two paragraphs: "abc", then the Hebrew letters alef and bet, a space,
 // gimel and dalet, as two lines, and then "(x)".
 function lines(): test.TestOutcome {
-  let r = bidi.resolve("abc\nאב גד (x)", bidi.AUTO);
+  let r = bidi.resolve("abc\nאב גד (x)", bidi.Auto);
   let levels = r.paragraph_level_at(0).to_string() + r.paragraph_level_at(3).to_string() + r.paragraph_level_at(4).to_string();
   let shown = [r.line(0, 3), r.line(4, 6), r.line(7, 13)].join("|");
   let order = r.order(4, 6).map((n: i32): string => n.to_string()).join(" ");
-  let soft = bidi.resolve("a\u{00AD}b", bidi.AUTO);
+  let soft = bidi.resolve("a\u{00AD}b", bidi.Auto);
   return test.assert_eq(levels + " " + shown + " " + order + " " + soft.line(0, 3), "001 abc|בא|(x) דג 5 4 ab");
 }
 

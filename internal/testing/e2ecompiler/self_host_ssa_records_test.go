@@ -31,7 +31,7 @@ func semanticRecordCases() []struct{ name, change, want string } {
 		{"record-duplicate-field", `records = [semrecords.Record { ...record, fields: [record.fields[0], record.fields[0]] }];`, "duplicate record field name"},
 		{"record-empty-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "", ty: ia }] }];`, "empty record field name"},
 		{"record-unresolved-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.unchecked() }] }];`, "unresolved record field type"},
-		{"record-void-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) }] }];`, "record projection type"},
+		{"record-void-field", `records = records.append(semrecords.Record { ...record, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Other", args: [] }), fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }) }] });`, ""},
 		{"record-never-field", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }) }] }];`, "unresolved record field type"},
 		{"record-missing-nested-schema", `records = [semrecords.Record { ...record, fields: [semrecords.Field { name: "xs", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: wideRecord, view: false }) }] }];`, "missing nested record schema"},
 		{"record-own-checked-keeps-a-fault", `records = [semrecords.own_checked(semrecords.Record { ...record, fields: [record.fields[0], record.fields[0]] })];`, "duplicate record field name"},

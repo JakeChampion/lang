@@ -36,7 +36,7 @@ A Japanese or a Chinese book can have vertical lines. `vertical_face(font, scrip
 
 A mark goes with the character before it. A vertical line has a center line in place of a baseline. The middle of each face is on it. Thus a line with one face has the same ascent and descent. In a `Glyphs`, `xs[k]` goes down from the start of the line, and `ys[k]` goes to the right from the center line. `sides[k]` tells which glyphs turn.
 
-`Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
+`Options.direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or `bidi.Auto` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
 
 A program can call `lines` many times for one `Prepared`. When the size of all the text changes, the program does not have to shape the text again. A paragraph that is prepared with the size 1000 has widths in units of 1/1000 of an em. For a column of 600 pixels and a text of 20 pixels, the width of a line is 30000 of these units. For a text of 24 pixels it is 25000. The program multiplies each place by the size of the text in pixels and divides by 1000.
 
@@ -52,8 +52,8 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
 - A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
 - The width that `held` gives is the least width of its group. A group that is wider keeps its width. A character that ends a line does so in a group also.
-- A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
-- A text with no character from U+0590 has no level, unless the direction is `bidi.RTL`. The module then does no work for the direction.
+- A line feed starts a new paragraph for the direction. With `bidi.Auto`, each such paragraph has the direction of its own first strong letter.
+- A text with no character from U+0590 has no level, unless the direction is `bidi.Rtl`. The module then does no work for the direction.
 - The spaces of a justified line change in a line from right to left also. The module does not make an Arabic line wider with kashidas.
 - A line does not show the spaces at its end. It does not show the spaces at its start. But it shows the spaces at the start of the paragraph and those after a mandatory break. No line ends in such spaces.
 - A tab has no width when a line can end after it. A program that uses tab stops replaces each tab before it adds the text.
@@ -423,14 +423,14 @@ pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): 
 // `active` is 256, which is more than a line of usual text needs and which
 // limits the time for a paragraph that is made to cost much.
 //
-// `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
-// `bidi.AUTO` for the direction of its first strong letter.
-pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
+// `direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or
+// `bidi.Auto` for the direction of its first strong letter.
+pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: bidi.Direction }
 
 // Justified lines with no hyphenation, the costs of Plain TeX, and the
 // direction of the first strong letter.
 pub function options(): Options {
-  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.AUTO };
+  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.Auto };
 }
 ```
 
@@ -495,7 +495,7 @@ function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para
 
 // The code point after the paragraph of `std/bidi` that starts at the code
 // point `a`. A paragraph ends after a character of the class B.
-function paragraph_end(cls: i32[], a: i32): i32 {
+function paragraph_end(cls: bidi.Class[], a: i32): i32 {
   for b in a..cls.len() {
     if cls[b] == bidi.B {
       return b + 1;
@@ -515,9 +515,9 @@ function flat(lv: i32[]): bool {
 }
 
 // The levels of `text` in a paragraph of the direction `direction`.
-function levels_of(text: string, direction: i32): Levels {
+function levels_of(text: string, direction: bidi.Direction): Levels {
   let none = Levels { of: [], starts: [], paras: [] };
-  if direction != bidi.RTL && !may_turn(text.as_bytes()) {
+  if direction != bidi.Rtl && !may_turn(text.as_bytes()) {
     return none;
   }
   let r = bidi.resolve(text, direction);
@@ -1977,12 +1977,16 @@ function pieces_of(p: Prepared, l: Line): Pieces {
 
 // The order of the pieces with the levels `levels` from left to right.
 function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
-  let plain: i32[] = [];
-  for k in 0..levels.len() {
-    plain = plain.append(if p.level.len() == 0 { k } else { bidi.L });
-  }
   if p.level.len() == 0 {
-    return plain;
+    let order: i32[] = [];
+    for k in 0..levels.len() {
+      order = order.append(k);
+    }
+    return order;
+  }
+  let plain: bidi.Class[] = [];
+  for k in 0..levels.len() {
+    plain = plain.append(bidi.L);
   }
   return bidi.visual_order_of(plain, levels, if l.rtl { 1 } else { 0 });
 }
