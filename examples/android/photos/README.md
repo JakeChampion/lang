@@ -18,6 +18,9 @@ permission, so they stay on the phone.
 - Delete moves the photos to the trash of Android. Android asks the person
   first, so the app needs no permission to write. Android deletes the files
   after 30 days.
+- Edit turns a photo, cuts it with a frame, and changes its light, its
+  contrast and its colour. Save puts a copy in `Pictures/Fern Photos`, and
+  the photo stays as it is.
 - From Android 14, the person can give the app only some photos. The app
   then says so and shows a button that changes them.
 
@@ -38,6 +41,19 @@ file that no decoder reads, use the small picture that Android keeps
 An animated GIF or WebP shows its first picture. The large picture has at
 most 8 million pixels.
 
+## Edits
+
+An edit is seven numbers and a count of turns, so a change of the mind loses
+nothing. The page shows it on a picture of at most 1.5 million pixels. The
+light of the scene doubles for each 50 steps of the Light slider.
+
+For the copy, a worker decodes the file again, with up to 50 million pixels.
+It makes the edit and writes a JPEG file with quality 92. The copy of a JPEG
+file keeps its EXIF data and its colour profile (`with_details` of
+`std/jpeg`). So the copy stands beside the photo in the grid, on the same
+day. Android decodes a HEIC or AVIF file for its copy, and that copy has no
+EXIF data.
+
 ## Memory
 
 The program keeps at most 96 MB of small pictures. The oldest ones go first,
@@ -51,6 +67,7 @@ builds only the rows that show.
   A `Device` gives the functions that need the phone.
 - `days.fern` divides the photos into days and rows.
 - `picture.fern` decodes a file, with its top up.
+- `edit.fern` has the edit, its pixels, and the frame of the cut.
 - `../zoom.fern` has the view that two fingers change. The Files app uses it
   too.
 - `app.fern` gives the program its device.
@@ -68,5 +85,5 @@ builds only the rows that show.
   permissions.
 
 `emulator_check.py` drives the APK on an emulator in CI. It puts two photos
-and a video on the device, requires them in the grid, and moves one photo to
-the trash.
+and a video on the device and requires them in the grid. It saves a turned
+copy of one photo, and it moves that photo to the trash.

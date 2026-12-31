@@ -23,6 +23,7 @@ import "std/string";
 import "std/test";
 import "std/tz";
 import "./days";
+import "./edit";
 import "./gallery";
 import "./icon";
 import "./picture";
@@ -73,7 +74,7 @@ function jpeg_of(img: draw.Image): u8[] {
 
 // The phone of the tests: its photos, its access, the number of its last
 // change, and what the program asked for.
-struct Phone { items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]] }
+struct Phone { items: Cell[photos.Item[]], access: Cell[photos.Access], changed: Cell[i64], given: Cell[i32], calls: Cell[string[]], file: Cell[u8[]] }
 
 function item(id: i64, path: string, mime: string, taken: i64, video: bool): photos.Item {
   photos.Item { id: id, kind: if video { photos.Video } else { photos.Photo }, path: path, mime: mime, taken: taken, width: 320, height: 240, size: 2400000i64, length: if video { 75000i64 } else { 0i64 } }
@@ -99,7 +100,7 @@ function phone(): Phone {
   out = out.append(item(50i64, shot, "image/png", start - DAY_MS + 30000000i64, false));
   out = out.append(item(51i64, dir + "/VID_1.mp4", "video/mp4", start + 39000000i64, true));
   out = out.append(item(52i64, dir + "/other/a.heic", "image/heic", start - DAY_MS + 20000000i64, false));
-  Phone { items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]) }
+  Phone { items: cell_new(out), access: cell_new(photos.All), changed: cell_new(1i64), given: cell_new(0), calls: cell_new([]), file: cell_new([]) }
 }
 
 function called(p: Phone, what: string, items: photos.Item[]): bool {
@@ -135,6 +136,11 @@ function device(p: Phone): gallery.Device {
     share: (items: photos.Item[]): bool => called(p, "share", items),
     show: (i: photos.Item): bool => called(p, "show", [i]),
     trash: (items: photos.Item[]): bool => called(p, "trash", items),
+    save: (name: string, file: u8[]): bool => {
+      let ok = called(p, "save " + name, []);
+      p.file.set(file);
+      ok
+    },
     today: (): i32 => TODAY,
     zone: tz.utc_zone(),
   }
@@ -323,6 +329,95 @@ function test_words(): test.TestOutcome {
   test.assert_eq(got.join(" "), "-1 1 1:01 1:02:05 Yesterday")
 }
 
+// The quarter turns of an edit keep the cut on the same part of the photo.
+function test_edit_turns(): test.TestOutcome {
+  let e = edit.Edit { ...edit.none(), left: 0.25, top: 0.0, right: 1.0, bottom: 0.5 };
+  let img = draw.Image { width: 4, height: 2, pixels: (0..8).collect().flat_map((k: i32): u8[] => [k as u8, k as u8, k as u8, 255u8]) };
+  let out: string[] = [];
+  for n in 0..4 {
+    let got = edit.applied(img, e);
+    let px = (0..got.width * got.height).collect().map((k: i32): string => got.pixels[4 * k].to_string());
+    out = out.append(got.width.to_string() + "x" + got.height.to_string() + ":" + px.join(""));
+    e = e.turned();
+  }
+  test.assert_eq(out.join(" ") + " " + (e.turns == 0 && e.left == 0.25 && e.bottom == 0.5).to_string(), "3x1:123 1x3:123 3x1:321 1x3:321 true")
+}
+
+// Two stops of light, a contrast that goes away, and a colour that does.
+function test_edit_tones(): test.TestOutcome {
+  let one = (r: i32, g: i32, b: i32, e: edit.Edit): string => {
+    let img = edit.applied(draw.Image { width: 1, height: 1, pixels: [r as u8, g as u8, b as u8, 255u8] }, e);
+    [0, 1, 2, 3].map((k: i32): string => img.pixels[k].to_string()).join(",")
+  };
+  let none = edit.none();
+  let got = [
+    one(100, 150, 200, none),
+    one(60, 60, 60, edit.Edit { ...none, light: 1.0 }),
+    one(60, 60, 60, edit.Edit { ...none, light: -1.0 }),
+    one(28, 128, 228, edit.Edit { ...none, contrast: -1.0 }),
+    one(28, 128, 228, edit.Edit { ...none, contrast: 1.0 }),
+    one(200, 100, 50, edit.Edit { ...none, color: -1.0 }),
+  ];
+  test.assert_eq(got.join(" "), "100,150,200,255 118,118,118,255 28,28,28,255 98,128,158,255 0,129,255,255 124,124,124,255")
+}
+
+// A finger on a corner of the cut moves two sides, one inside it moves the
+// cut, and a cut keeps a width.
+function test_edit_frame(): test.TestOutcome {
+  let at = (x: f64, y: f64): ui.Finger => ui.Finger { id: 0, x: x, y: y };
+  let go = (e: edit.Edit, a: ui.Finger, b: ui.Finger): edit.Edit => edit.dragged(e, edit.held(e, a, 560.0, 560.0), b, 560.0, 560.0);
+  let say = (e: edit.Edit): string => [e.left, e.top, e.right, e.bottom].map((v: f64): string => ((v * 100.0).round() as i32).to_string()).join(",");
+  let small = go(edit.none(), at(0.01, 0.02), at(0.31, 0.22));
+  let side = go(small, at(1.0, 0.6), at(0.8, 0.9));
+  let inside = go(side, at(0.5, 0.6), at(0.9, 0.5));
+  let least = go(side, at(0.8, 0.6), at(0.0, 0.6));
+  test.assert_eq([say(small), say(side), say(inside), say(least)].join(" "), "30,20,100,100 30,20,80,100 50,10,100,90 30,20,40,100")
+}
+
+function test_edit_page(): test.TestOutcome {
+  let p = phone();
+  let s = settled(sim.tap(started(p), "Photo, Today"));
+  s = sim.tap(s, "Edit");
+  let before = sim.shows(s, "Save").to_string();
+  s = sim.tap(s, "Turn");
+  s = sim.slide(s, "Light", 0.7);
+  s = sim.slide(s, "Colour", 0.9);
+  s = settled(s);
+  let Some((x, y)) = sim.place_of(s, "The cut of the photo", 0) else {
+    return test.fail("no photo to cut");
+  };
+  // The turned photo is 240 by 320 pixels. The finger takes its right side.
+  let Some(d) = s.shell.app.draft else {
+    return test.fail("no draft");
+  };
+  s = settled(sim.drag(s, x + 460, y, x + 180, y, 100i64));
+  saved(s, "edit");
+  s = settled(sim.tap(s, "Save"));
+  let e = d.edit;
+  let shape = s.shell.app.draft.is_none().to_string() + " " + sim.shows(s, "The copy is in Pictures/Fern Photos.").to_string();
+  let file = p.file.get();
+  let Some((w, h)) = jpeg.size_of(file) else {
+    return test.fail("no file: " + p.calls.get().join(" "));
+  };
+  let size = (w > 120 && w < 230).to_string() + " " + h.to_string();
+  test.assert_eq([before, e.turns.to_string(), (e.light > 0.3 && e.color > 0.7).to_string(), shape, size, p.calls.get().drop(2).join(" ")].join("/"), "false/1/true/true true/true 320/save IMG_0_edit.jpg ")
+}
+
+// Android decodes a HEIC photo again for its copy, and a worker writes the
+// file. A copy that the phone refuses keeps the edit.
+function test_edit_of_a_hard_photo(): test.TestOutcome {
+  let p = phone();
+  let heic = p.items.get().filter((i: photos.Item): bool => i.mime == "image/heic");
+  p.items.set(heic);
+  let s = settled(sim.tap(started(p), "Photo, Yesterday"));
+  s = settled(sim.tap(sim.tap(sim.tap(s, "Edit"), "Turn"), "Save"));
+  let size = match jpeg.size_of(p.file.get()) {
+    Some((w, h)) => w.to_string() + "x" + h.to_string(),
+    None => "none",
+  };
+  test.assert_eq(size + " " + p.calls.get().join(" ") + " " + gallery.copy_name("a.b.heic") + " " + gallery.copy_name("x"), "360x640 small 52 whole 52 whole 52 save a_edit.jpg  a.b_edit.jpg x_edit.jpg")
+}
+
 // With PHOTOS_ICON set to a path, the test writes the icon there as a PNG
 // file: icon.png is that file.
 function test_icon(): test.TestOutcome {
@@ -354,6 +449,11 @@ function main(): i32 {
   r = r.it("the app asks for access", test_access);
   r = r.it("a long list keeps some small pictures", test_a_long_list);
   r = r.it("the words for days and times", test_words);
+  r = r.it("the turns of an edit keep its cut", test_edit_turns);
+  r = r.it("the light, the contrast and the colour", test_edit_tones);
+  r = r.it("a finger moves the sides of a cut", test_edit_frame);
+  r = r.it("the page of an edit saves a copy", test_edit_page);
+  r = r.it("Android decodes a HEIC photo for its copy", test_edit_of_a_hard_photo);
   r = r.it("icon.png is the icon of icon.fern", test_icon);
   r.finish()
 }

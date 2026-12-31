@@ -10,7 +10,8 @@ the permissions, and the grid must then show the colours of the two photos,
 with the red half of the turned photo above its blue half. Android must give
 the app a small picture of the video.
 
-A tap on the PNG photo shows it alone. Delete must show the dialog of
+A tap on the PNG photo shows it alone. The check turns it on the page Edit
+and saves a copy, which the MediaStore must have. Delete must show the dialog of
 Android. The check agrees, and the photo must go from the app and from the
 MediaStore. The back key closes the app. It fails on a crash in logcat.
 OUT_DIR gets the frames, the trees of the screen and logcat.
@@ -161,6 +162,21 @@ def wait_named(out, step, name, timeout=30):
     return False
 
 
+def save_copy(out):
+    """Saves a turned copy of the photo on the page Edit."""
+    for name in ("Edit", "Turn", "Save"):
+        if not tap(out, "edit-" + name.lower(), name):
+            fail(f"the page Edit has no {name}")
+            return
+        time.sleep(2)
+    screen(out, "copy")
+    deadline = time.time() + 30
+    while time.time() < deadline and "green_edit.jpg" not in names():
+        time.sleep(1)
+    if "green_edit.jpg" not in names():
+        fail("the MediaStore does not have the copy")
+
+
 def remove_photo(out):
     """Moves the PNG photo, the first one of the grid, to the trash."""
     if not tap(out, "grid", "Photo, "):
@@ -169,6 +185,7 @@ def remove_photo(out):
     if not wait_named(out, "photo", "green.png"):
         fail("the tap did not show the PNG photo")
         return
+    save_copy(out)
     if not tap(out, "bar", "Delete"):
         fail("the photo has no Delete")
         return

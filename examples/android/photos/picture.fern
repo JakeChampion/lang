@@ -115,7 +115,7 @@ pub function whole(data: [u8], most: i32): Option[draw.Image] {
   let shrink = 1;
   if let Some((w, h)) = jpeg.size_of(data) {
     while shrink < 8 && (w / shrink) as i64 * ((h / shrink) as i64) > most as i64 {
-      shrink = shrink * 2;
+      shrink *= 2;
     }
   }
   let img = upright(data, decoded(data, shrink)?);

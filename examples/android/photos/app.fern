@@ -5,6 +5,7 @@ import "std/android";
 import "std/android/draw";
 import "std/android/image";
 import "std/android/launch";
+import "std/android/media";
 import "std/android/photos";
 import "std/android/ui/app";
 import "std/clock";
@@ -36,8 +37,8 @@ function whole(ctx: usize, i: photos.Item, most: i32): Option[draw.Image] {
   let bytes = read_file_bytes(i.path).unwrap_or([]);
   let (w, h) = image.size(bytes).unwrap_or((0, 0));
   while w as i64 * (h as i64) > most as i64 {
-    w = w / 2;
-    h = h / 2;
+    w /= 2;
+    h /= 2;
   }
   let img = if w > 0 && h > 0 { image.decode_cover(bytes, w, h) } else { None };
   img.or_else((): Option[draw.Image] => photos.thumbnail(ctx, i, VIDEO_SIDE, VIDEO_SIDE))
@@ -78,6 +79,7 @@ function device(ctx: usize, reading: Cell[Option[photos.Reader]]): gallery.Devic
     share: (items: photos.Item[]): bool => photos.share(ctx, items),
     show: (i: photos.Item): bool => photos.show(ctx, i),
     trash: (items: photos.Item[]): bool => photos.trash(ctx, items),
+    save: (name: string, file: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, "image/jpeg", gallery.FOLDER, file),
     today: (): i32 => days.day_of(clock.unix_millis(), zone),
     zone: zone,
   }

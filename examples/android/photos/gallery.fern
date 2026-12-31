@@ -20,6 +20,7 @@ import "std/worker";
 import "../look_ui";
 import "../zoom";
 import "./days";
+import "./edit";
 import "./picture";
 
 // What the program asks of the phone. `small` gives a picture of at most
@@ -35,6 +36,7 @@ pub struct Device {
   share: (photos.Item[]) => bool,
   show: (photos.Item) => bool,
   trash: (photos.Item[]) => bool,
+  save: (string, u8[]) => bool,
   today: () => i32,
   zone: tz.Zone,
 }
@@ -54,6 +56,15 @@ const MOST_BYTES: i32 = 104857600;
 
 const MOST_PIXELS: i32 = 8388608;
 
+// The most pixels of a photo that the app edits, and those of the picture
+// that shows the edit.
+const EDIT_PIXELS: i32 = 50000000;
+
+const DRAFT_PIXELS: i32 = 1500000;
+
+// The folder of the copies in the shared storage.
+pub const FOLDER: string = "Pictures/Fern Photos";
+
 // The bytes of the small pictures that the program keeps.
 const SMALL_BYTES: i32 = 100663296;
 
@@ -63,8 +74,16 @@ pub struct Album { folder: string, name: string, count: i32, first: i32 }
 
 pub struct Shot { id: i64, image: draw.Image }
 
+// The edit of the photo that shows. `base` is the photo after the turns, and
+// `draft` has the light and the colours too. `made` counts the drafts.
+pub struct Draft { edit: edit.Edit, base: draw.Image, draft: draw.Image, made: i32, hold: Option[edit.Hold], saving: bool }
+
+// A copy to make: the photo with an edit. `image` has the pixels that
+// Android decoded.
+pub struct Copy { item: photos.Item, edit: edit.Edit, image: Option[draw.Image] }
+
 // What the program asks of the device after an update.
-pub enum Want { Nothing, Ask, Share(photos.Item[]), Show(photos.Item), Trash(photos.Item[]) }
+pub enum Want { Nothing, Ask, Share(photos.Item[]), Show(photos.Item), Trash(photos.Item[]), Save(photos.Item, u8[]) }
 
 // `items` and `days` are the photos that show, and `coming` has those of a
 // reading that did not end. `shown` has the indexes of the photos of the
@@ -96,6 +115,10 @@ pub struct Model {
   whole_hard: Option[photos.Item],
   zoomed: zoom.View,
   picked: i64[],
+  draft: Option[Draft],
+  copy_hard: Option[Copy],
+  copy_next: Option[Copy],
+  copy_start: Option[Copy],
   want: Want,
   note: string,
 }
@@ -118,6 +141,15 @@ pub enum Msg {
   Share,
   Trash,
   Play,
+  Edit,
+  Turn,
+  Reset,
+  Light(f64),
+  Contrast(f64),
+  Color(f64),
+  Frame(ui.Finger[], f64, f64),
+  Save,
+  MadeCopy(photos.Item, u8[]),
 }
 
 pub function start(): Model {
@@ -148,6 +180,10 @@ pub function start(): Model {
     whole_hard: None,
     zoomed: zoom.whole(),
     picked: [],
+    draft: None,
+    copy_hard: None,
+    copy_next: None,
+    copy_start: None,
     want: Nothing,
     note: "",
   }
@@ -240,7 +276,7 @@ function one(m: Model): Option[photos.Item] {
 function shown_one(m: Model, k: i32): Model {
   let item = m.items[m.shown[k]];
   let pages = if let One(_) = m.pages.top() { m.pages.pop() } else { m.pages };
-  let next = Model { ...m, pages: pages.push(One(item.id)), zoomed: zoom.whole(), whole: None, whole_start: None, whole_hard: None, note: "" };
+  let next = Model { ...m, pages: pages.push(One(item.id)), zoomed: zoom.whole(), whole: None, whole_start: None, whole_hard: None, draft: None, note: "" };
   if hard(m, item) { Model { ...next, whole_hard: Some(item) } } else { Model { ...next, whole_start: Some(item) } }
 }
 
@@ -370,6 +406,9 @@ function touched(m: Model, fingers: ui.Finger[]): Model {
 }
 
 function gone_back(m: Model): Model {
+  if m.draft.is_some() {
+    return Model { ...m, draft: None, note: "" };
+  }
   if m.picked.len() > 0 {
     return Model { ...m, picked: [] };
   }
@@ -394,8 +433,94 @@ function whole_made(m: Model, item: photos.Item, image: Option[draw.Image]): Mod
   }
   match image {
     Some(img) => Model { ...m, whole: Some(Shot { id: id, image: img }) },
-    None => Model { ...m, whole_hard: Some(item) },
+    None => Model { ...m, whole_hard: Some(item), hard: m.hard.append(id) },
   }
+}
+
+// --- the edit
+
+// The photo that shows, when the app can edit it.
+function editable(m: Model): Option[draw.Image] {
+  let shot = m.whole?;
+  if one(m)?.is_video() || shot.image.width == 1 { None } else { Some(shot.image) }
+}
+
+// `img` with at most `most` pixels.
+function at_most(own img: draw.Image, most: i32): draw.Image {
+  let n = img.width as f64 * (img.height as f64);
+  if n <= most as f64 {
+    return img;
+  }
+  let part = (most as f64 / n).sqrt();
+  img.scaled(((img.width as f64 * part) as i32).max(1), ((img.height as f64 * part) as i32).max(1))
+}
+
+function opened(m: Model): Model {
+  match editable(m) {
+    Some(img) => {
+      let base = at_most(img, DRAFT_PIXELS);
+      Model { ...m, note: "", draft: Some(Draft { edit: edit.none(), base: base, draft: base, made: 0, hold: None, saving: false }) }
+    },
+    None => m,
+  }
+}
+
+// `d` with the edit `e`, and its picture again.
+function redrawn(d: Draft, e: edit.Edit): Draft {
+  let base = edit.turn(d.base, (e.turns - d.edit.turns + 4) % 4);
+  Draft { ...d, edit: e, base: base, draft: edit.toned(base, e), made: d.made + 1 }
+}
+
+// `d` after the fingers `fingers` on its picture of `w` by `h` dp.
+function framed(d: Draft, fingers: ui.Finger[], w: f64, h: f64): Draft {
+  if fingers.len() == 0 {
+    return Draft { ...d, hold: None };
+  }
+  let f = fingers[0];
+  match d.hold {
+    Some(hold) => Draft { ...d, edit: edit.dragged(d.edit, hold, f, w, h), hold: Some(edit.Hold { ...hold, last: f }) },
+    None => Draft { ...d, hold: Some(edit.held(d.edit, f, w, h)) },
+  }
+}
+
+// `d` after a message of the edit page.
+function edited(d: Draft, msg: Msg): Draft {
+  let e = d.edit;
+  match msg {
+    Turn => redrawn(d, e.turned()),
+    Reset => redrawn(d, edit.none()),
+    Light(v) => redrawn(d, edit.Edit { ...e, light: v }),
+    Contrast(v) => redrawn(d, edit.Edit { ...e, contrast: v }),
+    Color(v) => redrawn(d, edit.Edit { ...e, color: v }),
+    Frame(fingers, w, h) => framed(d, fingers, w, h),
+    _ => d,
+  }
+}
+
+function redrafted(m: Model, msg: Msg): Model {
+  match m.draft {
+    Some(d) => if d.saving { m } else { Model { ...m, draft: Some(edited(d, msg)) } },
+    None => m,
+  }
+}
+
+function saving(m: Model): Model {
+  let (Some(d), Some(item)) = (m.draft, one(m)) else {
+    return m;
+  };
+  if d.saving || !d.edit.changes() {
+    return m;
+  }
+  let copy = Copy { item: item, edit: d.edit, image: None };
+  let next = Model { ...m, note: "", draft: Some(Draft { ...d, saving: true }) };
+  if hard(m, item) { Model { ...next, copy_hard: Some(copy) } } else { Model { ...next, copy_next: Some(copy) } }
+}
+
+// The name of a copy of the file `name`.
+pub function copy_name(name: string): string {
+  let parts = name.split(".");
+  let stem = if parts.len() > 1 { parts.take(parts.len() - 1).join(".") } else { name };
+  stem + "_edit.jpg"
 }
 
 function asked(m: Model, want: Want): Model {
@@ -421,12 +546,16 @@ function acted(m: Model, msg: Msg): Model {
     Ask => asked(m, Ask),
     Share => asked(m, Share(picked_items(m))),
     Trash => asked(m, Trash(picked_items(m))),
+    Edit => opened(m),
+    Turn | Reset | Light(_) | Contrast(_) | Color(_) | Frame(_, _, _) => redrafted(m, msg),
+    Save => saving(m),
+    MadeCopy(item, file) => asked(m, Save(item, file)),
     Play => if let Some(item) = one(m) { asked(m, Show(item)) } else { m },
   }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  supplied(acted(Model { ...m, start: [], whole_start: None }, msg))
+  supplied(acted(Model { ...m, start: [], whole_start: None, copy_start: m.copy_next, copy_next: None }, msg))
 }
 
 // --- the device
@@ -446,6 +575,26 @@ function performed(m: Model, d: Device): Model {
     Share(items) => said(next, d.share(items), "No app can take these photos."),
     Show(item) => said(next, d.show(item), "No app can play this video."),
     Trash(items) => said(next, d.trash(items), "Android does not move these files to the trash."),
+    Save(item, file) => saved(next, d, item, file),
+  }
+}
+
+// Puts the copy `file` of `item` in the MediaStore. The page of the photo
+// then shows again, and the program looks for the new photo.
+function saved(m: Model, d: Device, item: photos.Item, file: u8[]): Model {
+  if file.len() > 0 && d.save(copy_name(item.name()), file) {
+    return Model { ...m, look: true, draft: None, note: "The copy is in " + FOLDER + "." };
+  }
+  let draft = m.draft.map((was: Draft): Draft => Draft { ...was, saving: false });
+  Model { ...m, draft: draft, note: "The app did not save the copy." }
+}
+
+// The pixels of a photo that only Android reads, for its copy.
+function decoded_copy(m: Model, d: Device, copy: Copy): Model {
+  let next = Model { ...m, copy_hard: None };
+  match d.whole(copy.item, EDIT_PIXELS) {
+    Some(img) => Model { ...next, copy_next: Some(Copy { ...copy, image: Some(img) }) },
+    None => Model { ...next, want: Save(copy.item, []) },
   }
 }
 
@@ -492,6 +641,9 @@ pub function effects(own m: Model, d: Device): own Model {
     let image = d.whole(item, MOST_PIXELS).unwrap_or(empty());
     return Model { ...next, whole_hard: None, whole: Some(Shot { id: item.id, image: image }) };
   }
+  if let Some(copy) = next.copy_hard {
+    return decoded_copy(next, d, copy);
+  }
   if next.reading {
     return read(next, d);
   }
@@ -503,7 +655,11 @@ pub function effects(own m: Model, d: Device): own Model {
 
 // The loop runs again at once while the device has work.
 pub function wait(m: Model): i32 {
-  if m.look || m.reading || m.whole_hard.is_some() || next_hard(m).is_some() { 0 } else { -1 }
+  let copies = m.copy_hard.is_some() || m.copy_next.is_some() || match m.want {
+    Nothing => false,
+    _ => true,
+  };
+  if m.look || m.reading || copies || m.whole_hard.is_some() || next_hard(m).is_some() { 0 } else { -1 }
 }
 
 // --- the workers
@@ -524,7 +680,21 @@ pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
   if let Some(item) = m.whole_start {
     out = out.append(worker.spawn((): Msg => MadeWhole(item, picture.whole(file_of(item), MOST_PIXELS))));
   }
+  if let Some(copy) = m.copy_start {
+    out = out.append(worker.spawn((): Msg => MadeCopy(copy.item, copied(copy))));
+  }
   out
+}
+
+function copied(copy: Copy): u8[] {
+  if let Some(img) = copy.image {
+    return edit.file_of(img, copy.edit, []);
+  }
+  let file = file_of(copy.item);
+  match picture.whole(file, EDIT_PIXELS) {
+    Some(img) => edit.file_of(img, copy.edit, file),
+    None => [],
+  }
 }
 
 // --- the screens
@@ -711,16 +881,93 @@ function photo(m: Model, item: photos.Item, wide: f64, high: f64): ui.El[Msg] {
 
 function photo_page(m: Model, item: photos.Item, screen: ui.Screen): ui.El[Msg] {
   let k = place_of(m, item.id);
-  let actions = if item.is_video() { [ui.text_button("Play", Play)].concat(tools(m)) } else { tools(m) };
+  let actions = if item.is_video() { [ui.text_button("Play", Play)].concat(tools(m)) } else if editable(m).is_some() { [ui.text_button("Edit", Edit)].concat(tools(m)) } else { tools(m) };
   let bar = ui.app_bar(days.words(m.days[m.shown[k]], m.today), Some(Back), actions);
   let info = ui.column([ui.text[Msg](if m.note.len() > 0 { m.note } else { item.name() }).clamped(1), ui.text[Msg](details(item)).sized(12.0).colored(ui.Muted)]).spaced(2.0).height(BAR).padding_xy(16.0, 10.0).wide();
   let middle = ui.column([photo(m, item, screen.width(), screen.height() - 2.0 * BAR)]).centered().wide().grow(1.0);
   ui.column([bar, middle, info]).wide().tall().background(ui.Background)
 }
 
+// --- the page of the edit
+
+// The width in dp of the settings of the edit beside the photo, on a wide
+// screen.
+const SETTINGS: f64 = 320.0;
+
+// Their height in dp below the photo, on a high screen.
+const TOOLS: f64 = 240.0;
+
+function dim(w: f64, h: f64): ui.El[Msg] {
+  ui.box[Msg]().width(w).height(h).background(ui.Pixel(draw.rgba(0, 0, 0, 170)))
+}
+
+// A frame of `w` by `h` dp with a mark at each corner.
+function frame_box(w: f64, h: f64): ui.El[Msg] {
+  let white = ui.Pixel(draw.rgb(255, 255, 255));
+  let mark = (): ui.El[Msg] => ui.box[Msg]().width(14.0).height(14.0).background(white);
+  let marks = (): ui.El[Msg] => ui.row([mark(), ui.box[Msg]().grow(1.0), mark()]).wide();
+  ui.stack([ui.box[Msg]().width(w).height(h).border(white, 2.0), ui.column([marks(), ui.box[Msg]().grow(1.0), marks()]).width(w).height(h)]).width(w).height(h)
+}
+
+// The draft in a box of `wide` by `high` dp, with its cut in a frame.
+function draft_view(d: Draft, wide: f64, high: f64): ui.El[Msg] {
+  let (w, h) = fitted(d.draft.width, d.draft.height, wide, high);
+  let e = d.edit;
+  let (left, top) = (w * e.left, h * e.top);
+  let (across, down) = (w * e.right - left, h * e.bottom - top);
+  let middle = ui.row([dim(left, down), frame_box(across, down), dim(w - left - across, down)]);
+  let over = ui.column([dim(w, top), middle, dim(w, h - top - down)]);
+  let picture = ui.picture[Msg]("draft:" + d.made.to_string(), d.draft).width(w).height(h);
+  ui.stack([picture, over]).width(w).height(h).on_fingers("frame", (all: ui.Finger[]): Msg => Frame(all, w, h)).described("The cut of the photo")
+}
+
+// A slider for a value from -1 to 1. The middle is 0, and a thumb near the
+// middle goes there.
+function setting(name: string, v: f64, say: (f64) => Msg): ui.El[Msg] {
+  let slide = (part: f64): Msg => say(if (part - 0.5).abs() < 0.03 { 0.0 } else { 2.0 * part - 1.0 });
+  let words = (if v > 0.0 { "+" } else { "" }) + ((v * 100.0).round() as i32).to_string();
+  ui.row([ui.text[Msg](name).width(72.0), ui.slider(v / 2.0 + 0.5, slide).described(name).grow(1.0).height(48.0), ui.text[Msg](words).width(44.0)]).aligned(ui.Center).spaced(8.0).wide()
+}
+
+function settings(m: Model, d: Draft): ui.El[Msg] {
+  let e = d.edit;
+  let note = ui.text[Msg](if m.note.len() > 0 { m.note } else { "The app saves a copy. The photo stays as it is." }).sized(12.0).colored(ui.Muted);
+  ui.column([
+    ui.row([ui.text_button("Turn", Turn), ui.text_button("Reset", Reset)]).spaced(8.0),
+    setting("Light", e.light, (v: f64): Msg => Light(v)),
+    setting("Contrast", e.contrast, (v: f64): Msg => Contrast(v)),
+    setting("Colour", e.color, (v: f64): Msg => Color(v)),
+    note,
+  ]).padding_xy(16.0, 8.0)
+}
+
+function save_button(d: Draft): ui.El[Msg][] {
+  if d.saving {
+    return [ui.text[Msg]("Saving…").colored(ui.Muted).padding_xy(12.0, 0.0)];
+  }
+  if d.edit.changes() { [ui.text_button("Save", Save)] } else { [] }
+}
+
+function edit_page(m: Model, d: Draft, screen: ui.Screen): ui.El[Msg] {
+  let bar = ui.app_bar("Edit", Some(Back), save_button(d));
+  // The space beside the photo lets a finger find its sides.
+  let edge = 24.0;
+  let page = if screen.width() > screen.height() {
+    let photo = ui.column([draft_view(d, screen.width() - SETTINGS - 2.0 * edge, screen.height() - BAR - 2.0 * edge)]).centered().grow(1.0).tall();
+    ui.row([photo, settings(m, d).width(SETTINGS)]).wide().grow(1.0)
+  } else {
+    let photo = ui.column([draft_view(d, screen.width() - 2.0 * edge, screen.height() - BAR - TOOLS - 2.0 * edge)]).centered().wide().grow(1.0);
+    ui.column([photo, settings(m, d).wide().height(TOOLS)]).wide().grow(1.0)
+  };
+  ui.column([bar, page]).wide().tall().background(ui.Background)
+}
+
 pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
   if let photos.Nothing = m.access {
     return if m.look { ui.box[Msg]().wide().tall() } else { permission(m) };
+  }
+  if let Some(d) = m.draft {
+    return edit_page(m, d, screen);
   }
   match one(m) {
     Some(item) => photo_page(m, item, screen),
