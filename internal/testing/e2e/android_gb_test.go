@@ -52,6 +52,14 @@ func TestAndroidGbSegaMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "sega_test.fern")
 }
 
+// drive_test.fern checks the machine of the Mega Drive console: the header and
+// the order of a ROM, the two processors on small programs, the interrupts,
+// the display with its copies, the pad with six buttons, the two sound chips,
+// the banks and the memory of a cartridge, and the state of the machine.
+func TestAndroidGbDriveMachine(t *testing.T) {
+	runAppSuite(t, gbApp, "drive_test.fern")
+}
+
 // patch_test.fern makes a new ROM with a patch of each format, damages the
 // patches, and takes a ROM out of a ZIP file.
 func TestAndroidGbPatches(t *testing.T) {

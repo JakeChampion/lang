@@ -1,0 +1,201 @@
+// The cartridge of the Mega Drive console: the header of a ROM, its banks,
+// and the memory that keeps the saves.
+import "std/string";
+import "../block";
+import "./state";
+
+// The console that a ROM needs: `slow` for 50 pictures a second, and `abroad`
+// for one from a country other than Japan.
+pub struct Header { slow: bool, abroad: bool }
+
+const NAME: string = "SEGA";
+
+// The page of the memory for the saves.
+const SAVE_PLACE: i32 = 0x20;
+
+function byte(rom: [u8], at: i32): i32 {
+  if at >= 0 && at < rom.len() { rom[at] as i32 } else { 0 }
+}
+
+// The bytes of `rom` from `at` are those of `text`.
+function reads(rom: [u8], at: i32, text: string): bool {
+  let bytes = text.as_bytes();
+  for k in 0..bytes.len() {
+    if byte(rom, at + k) != bytes[k] as i32 {
+      return false;
+    }
+  }
+  true
+}
+
+// The file `rom` is a ROM of this console. The name of the console starts at
+// one of two places.
+pub function fits(rom: [u8]): bool {
+  reads(rom, 0x100, NAME) || reads(rom, 0x101, NAME)
+}
+
+const HALF_BANK: i32 = 0x2000;
+
+// A copier put 512 bytes before the ROM, and it split each 16 KB in two
+// halves: first the odd bytes, and then the even bytes.
+function split(rom: [u8]): bool {
+  rom.len() % (HALF_BANK * 2) == 0x200 && byte(rom, 8) == 0xAA && byte(rom, 9) == 0xBB && byte(rom, 10) == 6
+}
+
+// The ROM with its bytes in the order of the cartridge.
+pub function joined(rom: u8[]): u8[] {
+  if !split(rom) {
+    return rom;
+  }
+  let out: u8[] = [];
+  for bank in 0..rom.len() / (HALF_BANK * 2) {
+    let at = 0x200 + bank * HALF_BANK * 2;
+    for k in 0..HALF_BANK {
+      out = out.append(rom[at + HALF_BANK + k]).append(rom[at + k]);
+    }
+  }
+  out
+}
+
+// The text of a header between two places, with one space between its words.
+function text(rom: [u8], from: i32, to: i32): string {
+  let out: string[] = [];
+  let word = "";
+  for k in from..to {
+    let c = byte(rom, k);
+    if c > 32 && c < 127 {
+      word += unsafe { string_from_bytes_unchecked([c as u8]) };
+    } else if word != "" {
+      out = out.append(word);
+      word = "";
+    }
+  }
+  if word != "" {
+    out = out.append(word);
+  }
+  out.join(" ")
+}
+
+// The title in the header: the one for all countries, or that for Japan.
+pub function title(rom: [u8]): string {
+  let world = text(rom, 0x150, 0x180);
+  if world == "" { text(rom, 0x120, 0x150) } else { world }
+}
+
+// The bits of a country are 1 for Japan, 4 for America and 8 for Europe.
+function letter(c: i32): i32 {
+  match c {
+    0x4A => 1,
+    0x55 => 4,
+    0x45 => 8,
+    _ => 0,
+  }
+}
+
+// A later header has the bits of all its countries as one digit.
+function digit(c: i32): i32 {
+  if c >= 0x30 && c < 0x3A { c - 0x30 } else if c > 0x40 && c < 0x47 { c - 55 } else { 4 }
+}
+
+// The bits of the countries of a ROM, from the letters or the digit.
+function countries(rom: [u8]): i32 {
+  if reads(rom, 0x1F0, "EUR") {
+    return 8;
+  }
+  let bits = 0;
+  for k in 0x1F0..0x1F3 {
+    bits |= letter(byte(rom, k));
+  }
+  if bits == 0 { digit(byte(rom, 0x1F0)) } else { bits }
+}
+
+// The header of the ROM `rom`, or why the machine cannot run the ROM.
+pub function header(rom: [u8]): Result[Header, string] {
+  if !fits(rom) || rom.len() > 0x800000 {
+    return Err("This file is not a ROM.");
+  }
+  if reads(rom, 0x105, "32X") {
+    return Err("This ROM needs the 32X.");
+  }
+  let bits = countries(rom);
+  Ok(Header { slow: (bits & 5) == 0 && (bits & 8) != 0, abroad: (bits & 12) != 0 })
+}
+
+// The bytes of the ROM in the block: a whole count of pages.
+pub function rom_bytes(rom: [u8]): i32 {
+  (rom.len() + 0xFFFF) / 0x10000 * 0x10000
+}
+
+pub function insert(g: block.Block, h: Header, rom: [u8]): () {
+  block.put(g, state.ROM, rom);
+  block.set(g, state.ROM_BYTES, rom_bytes(rom));
+  block.set(g, state.SLOW, if h.slow { 1 } else { 0 });
+  block.set(g, state.ABROAD, if h.abroad { 1 } else { 0 });
+  for page in 0..256 {
+    block.set(g, state.PAGES + page, if page >= 0xE0 { state.RAM } else { -1 });
+    block.set(g, state.WRITES + page, if page >= 0xE0 { state.RAM } else { -1 });
+  }
+  for bank in 0..8 {
+    show(g, bank, bank);
+  }
+  saves(g, rom);
+}
+
+// The place of the memory for the saves. A ROM that uses its addresses shows
+// the memory only when the program asks for it.
+function saves(g: block.Block, rom: [u8]): () {
+  let from = SAVE_PLACE << 16;
+  let to = from | 0xFFFF;
+  if reads(rom, 0x1B0, "RA") {
+    let a = byte(rom, 0x1B5) << 16 | byte(rom, 0x1B6) << 8 | byte(rom, 0x1B7);
+    let b = byte(rom, 0x1B9) << 16 | byte(rom, 0x1BA) << 8 | byte(rom, 0x1BB);
+    if a >> 16 == SAVE_PLACE && b >> 16 == SAVE_PLACE && a < b {
+      from = a;
+      to = b;
+    }
+  }
+  block.set(g, state.SAVE_FROM, from);
+  block.set(g, state.SAVE_TO, to);
+  if block.get(g, state.ROM_BYTES) <= from {
+    shown(g, true);
+  }
+}
+
+// Shows the memory for the saves, or the ROM in its place.
+function shown(g: block.Block, is: bool): () {
+  block.set(g, state.SAVE_ON, if is { 1 } else { 0 });
+  if is {
+    block.set(g, state.PAGES + SAVE_PLACE, state.SAVE);
+  } else {
+    show(g, 4, 4);
+  }
+}
+
+// The 512 KB from the place `slot` show the bank `bank` of the ROM.
+function show(g: block.Block, slot: i32, bank: i32): () {
+  let size = block.get(g, state.ROM_BYTES);
+  for k in 0..8 {
+    let at = (bank * 8 + k) * 0x10000;
+    block.set(g, state.PAGES + slot * 8 + k, if at < size { state.ROM + at } else { -1 });
+  }
+}
+
+// The program writes the byte `v` at `a`, which is not memory of the console.
+pub function write(g: block.Block, a: i32, v: i32): () {
+  if a >> 16 == SAVE_PLACE && block.get(g, state.SAVE_ON) != 0 {
+    block.set_byte(g, state.SAVE + (a & 0xFFFF), v);
+    block.set(g, state.RAM_DIRTY, 1);
+  }
+}
+
+// The program writes one of the registers from 0xA130F0. The first one shows
+// the memory for the saves, and the others choose a bank of a large ROM.
+pub function control(g: block.Block, n: i32, v: i32): () {
+  if n == 1 {
+    if block.get(g, state.ROM_BYTES) > SAVE_PLACE << 16 {
+      shown(g, (v & 1) != 0);
+    }
+  } else if (n & 1) != 0 {
+    show(g, n >> 1, v & 63);
+  }
+}

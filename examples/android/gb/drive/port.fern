@@ -1,0 +1,89 @@
+// The address space of the sound processor of the Mega Drive console, after
+// its own memory: the two sound chips, and a window of 32 KB on the address
+// space of the main processor.
+import "../block";
+import "../sega/psg";
+import "../sega/state" as pair;
+import "./fm";
+import "./state";
+import "./vdp";
+
+// The address in the window of the main processor.
+function through(g: block.Block, a: i32): i32 {
+  block.get(g, state.WINDOW) << 15 | a & 0x7FFF
+}
+
+// Each use of the window takes the bus of the main processor. The sound
+// processor waits for about 3 1/3 cycles, and the main processor for 11.
+function borrow(g: block.Block): () {
+  let uses = block.get(g, state.BORROWS) + 1;
+  block.set(g, state.BORROWS, uses % 3);
+  block.set(g, pair.CYCLES, block.get(g, pair.CYCLES) + 3 + uses / 3);
+  block.set(g, state.CYCLES, block.get(g, state.CYCLES) + 11);
+}
+
+pub function read(g: block.Block, a: i32): i32 {
+  if a >= 0x8000 {
+    borrow(g);
+    let to = through(g, a);
+    let page = block.get(g, state.PAGES + (to >> 16));
+    return if page < 0 { 0xFF } else { block.byte(g, page + (to & 0xFFFF)) };
+  }
+  if a < 0x6000 {
+    return fm.status(g);
+  }
+  if a < 0x7F00 {
+    return 0xFF;
+  }
+  let v = shown(g, a & 30);
+  if (a & 1) == 0 { v >> 8 & 255 } else { v & 255 }
+}
+
+// A word from the ports of the display.
+pub function shown(g: block.Block, a: i32): i32 {
+  if a < 4 { vdp.data(g) } else if a < 8 { vdp.status(g) } else if a < 16 { vdp.counters(g) } else { 0xFFFF }
+}
+
+pub function write(g: block.Block, a: i32, v: i32): () {
+  if a < 0x4000 {
+    block.set_byte(g, state.Z_RAM + (a & 0x1FFF), v);
+  } else if a < 0x6000 {
+    sound(g, a, v);
+  } else if a < 0x6100 {
+    block.set(g, state.WINDOW, block.get(g, state.WINDOW) >> 1 | (v & 1) << 8);
+  } else if a >= 0x8000 {
+    borrow(g);
+    write_through(g, through(g, a), v);
+  } else if a >= 0x7F00 {
+    display(g, a & 31, v);
+  }
+}
+
+// The four addresses of the FM sound.
+pub function sound(g: block.Block, a: i32, v: i32): () {
+  if (a & 1) == 0 {
+    fm.choose(g, a >> 1 & 1, v);
+  } else {
+    fm.write(g, v);
+  }
+}
+
+// A byte for the ports of the display, which fills both halves of a word.
+pub function display(g: block.Block, a: i32, v: i32): () {
+  if a < 4 {
+    vdp.set_data(g, v << 8 | v);
+  } else if a < 8 {
+    vdp.control(g, v << 8 | v);
+  } else if a >= 16 && a < 24 && (a & 1) != 0 {
+    psg.write(g, v);
+  }
+}
+
+function write_through(g: block.Block, to: i32, v: i32): () {
+  let page = block.get(g, state.WRITES + (to >> 16));
+  if page >= 0 {
+    block.set_byte(g, page + (to & 0xFFFF), v);
+  } else if to >> 16 == 0xC0 {
+    display(g, to & 31, v);
+  }
+}

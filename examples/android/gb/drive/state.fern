@@ -1,0 +1,184 @@
+// The parts of the block of the machine for the Mega Drive console. The block
+// starts with the words of the processor and of the sound chip that this
+// console shares with the Master System, at the places that sega/state.fern
+// gives them. The words of the other parts follow.
+
+// The cycles of the main processor in one second. The clock of the console
+// has 7 steps in such a cycle, and 15 in a cycle of the sound processor.
+pub const CLOCK: i32 = 7670453;
+
+// The registers of the main processor: D0 to D7 and then A0 to A7.
+pub const D: i32 = 384;
+
+pub const A: i32 = 392;
+
+// The stack that the processor does not use now.
+pub const OTHER: i32 = 400;
+
+pub const PC: i32 = 401;
+
+// The two bytes of the status register.
+pub const SYSTEM: i32 = 402;
+
+pub const FLAGS: i32 = 403;
+
+// The level of the interrupt that waits, or 0.
+pub const LEVEL: i32 = 404;
+
+// 1 after the instruction STOP.
+pub const STOPPED: i32 = 405;
+
+// The cycles from the start, and the cycle at which the other parts of the
+// console have their turn.
+pub const CYCLES: i32 = 406;
+
+pub const UNTIL: i32 = 407;
+
+pub const SIZE: i32 = 408;
+
+pub const FORM: i32 = 409;
+
+pub const KEYS: i32 = 410;
+
+pub const KEYS2: i32 = 411;
+
+// The three data ports and the three control ports of the pads, and the
+// steps of the six button pads.
+pub const PORTS: i32 = 412;
+
+pub const STEPS: i32 = 418;
+
+pub const STEP_TIMES: i32 = 420;
+
+// 1 when the main processor has the bus of the sound processor, 1 while the
+// sound processor is off, and the bank of its window.
+pub const HELD: i32 = 422;
+
+pub const OFF: i32 = 423;
+
+pub const WINDOW: i32 = 424;
+
+// The cycle of each of the two processors at the start of this line, and the
+// part of a cycle that is left over.
+pub const LINE_AT: i32 = 425;
+
+pub const LINE_Z: i32 = 426;
+
+pub const PART: i32 = 427;
+
+// 1 for a console of a country with 50 pictures a second, and 1 for one
+// from a country other than Japan.
+pub const SLOW: i32 = 428;
+
+pub const ABROAD: i32 = 429;
+
+// The words of the cartridge: the bytes of the ROM, the first and the last
+// address of its memory, the step between two of its bytes, and 1 when the
+// program changed it.
+pub const ROM_BYTES: i32 = 430;
+
+pub const SAVE_FROM: i32 = 431;
+
+pub const SAVE_TO: i32 = 432;
+
+pub const SAVE_ON: i32 = 433;
+
+pub const RAM_DIRTY: i32 = 434;
+
+// The words of the display.
+pub const LINE: i32 = 440;
+
+pub const FRAMES: i32 = 441;
+
+pub const AT: i32 = 442;
+
+pub const CODE: i32 = 443;
+
+pub const SECOND: i32 = 444;
+
+pub const STATUS: i32 = 445;
+
+pub const COUNT: i32 = 446;
+
+// 1 for each of the two interrupts that waits.
+pub const LINE_IRQ: i32 = 447;
+
+pub const FRAME_IRQ: i32 = 448;
+
+// 1 while a write of the data port fills the memory.
+pub const FILLS: i32 = 449;
+
+// 1 for the second of two half pictures.
+pub const ODD: i32 = 450;
+
+// The width and the height of the last whole picture.
+pub const SHOWN_W: i32 = 451;
+
+pub const SHOWN_H: i32 = 452;
+
+// The sprites of a line did not fit in the line before it.
+pub const FULL: i32 = 453;
+
+// 1 before the pixels of the line start.
+pub const SOON: i32 = 455;
+
+// The uses of the window since the last wait of 4 cycles.
+pub const BORROWS: i32 = 456;
+
+// The steady level of the two sides of the sound, times 1024.
+pub const LEVELS: i32 = 457;
+
+// The scroll to the right and then down of each layer in this line.
+pub const SCROLLS: i32 = 459;
+
+// The cycle at which a copy inside the display ends.
+pub const BUSY: i32 = 454;
+
+// The registers of the display.
+pub const VR: i32 = 464;
+
+// The place of each 64 KB of the address space for a read and for a write,
+// or -1 for one that is not memory.
+pub const PAGES: i32 = 512;
+
+pub const WRITES: i32 = 768;
+
+// The byte offsets of the memories. The first is that of the sound
+// processor.
+pub const Z_RAM: i32 = 0x1000;
+
+// The words of the FM sound, as a byte offset.
+pub const FM: i32 = 0x3000;
+
+pub const FM_BYTES: i32 = 0x1000;
+
+// The colours, their pixels at each of the three brightnesses, the vertical
+// scroll, and the rows of a line.
+pub const CRAM: i32 = 0x4000;
+
+pub const COLORS: i32 = 0x4080;
+
+pub const VSRAM: i32 = 0x4200;
+
+pub const ROWS: i32 = 0x4280;
+
+pub const SAVE: i32 = 0x8000;
+
+pub const SAVE_BYTES: i32 = 0x10000;
+
+pub const VRAM: i32 = 0x18000;
+
+pub const RAM: i32 = 0x28000;
+
+// sega/state.fern has the sound of the first chip from 0x4B000.
+pub const SOUND: i32 = 0x53000;
+
+pub const LCD_W: i32 = 320;
+
+pub const LCD_H: i32 = 240;
+
+pub const BACK: i32 = 0x5B000;
+
+pub const FRONT: i32 = 0x80800;
+
+pub const ROM: i32 = 0xA6000;
