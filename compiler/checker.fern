@@ -59207,7 +59207,10 @@ function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     out = next;
     g = lit_id(t);
   } else {
-    let (seed, ids, next) = lit_seed(e, s, st);
+    // A wide literal stays open for a typed sibling branch, with i64 as its default.
+    // A read of st after lit_new makes lit_new copy each group.
+    let was_open = st.open_wide;
+    let (seed, ids, next) = lit_seed(e, s, LitInfer { ...st, open_wide: true });
     if !seed {
       return st;
     }
@@ -59216,7 +59219,7 @@ function lit_open_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     if lit_float_group(out, ids) || value_leaf_any(e, (x: ast.Expr) => lit_float_leaf(x, s)) {
       out = LitInfer { ...out, width: out.width.with(g, LIT_FLOAT_LITERAL_WIDTH) };
     }
-    out = lit_link(out, ids.append(g));
+    out = LitInfer { ...lit_link_tree(out, ids, g), open_wide: was_open };
   }
   out.with_lit_place(LitPlace { site: lit_call_result_site(e), held: lit_marker(g), settles: false })
 }
@@ -59713,11 +59716,21 @@ function builds_from_open_literal(e: ast.Expr, s: Scope, st: LitInfer): bool {
   false
 }
 
+// lit_integer_call is true for a generic call that only integer literals bind,
+// such as `id(5)`, with a literal group or not.
+function lit_integer_call(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  if !open_literal_call(e, s) {
+    return false;
+  }
+  let t = check_expr(e, s);
+  is_integer(t) || lit_id(t) >= 0 || lit_open_tail_id(e, lit_keyed(s, st)) >= 0
+}
+
 // lit_note_tail notes a value e of a branch value block: whether it is open,
 // as a value with an open literal local in it or a value that a match binds to
 // an open argument, or else e as a value that can give the type.
 function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st) {
+  if lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st) || lit_integer_call(e, s, st) {
     return LitInfer { ...st, sib_open: true };
   }
   // A generic call that struct literals of literals bind is open too.
