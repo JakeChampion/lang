@@ -1368,7 +1368,7 @@ function draw(s: App): App {
   }
   let w: android.Window = unsafe { android.window_from_raw(s.window) };
   let f: android.Frame = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   ui.render(f, view(s, label));

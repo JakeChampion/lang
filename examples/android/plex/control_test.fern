@@ -27,13 +27,13 @@ const H: i32 = 1200;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
@@ -504,13 +504,13 @@ function save_png(f: draw.Frame, name: string): () {
     return;
   };
   let rgb: u8[] = [];
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       let p = f.pixel(x, y);
       rgb = rgb.append((p & 255) as u8).append((p >> 8 & 255) as u8).append((p >> 16 & 255) as u8);
     }
   }
-  if let Ok(bytes) = png.encode_rgb8(f.width, f.height, rgb) {
+  if let Ok(bytes) = png.encode_rgb8(f.width(), f.height(), rgb) {
     let written = write_file_bytes(dir + "/" + name + ".png", bytes);
   }
 }

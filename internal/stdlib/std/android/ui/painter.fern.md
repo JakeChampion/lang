@@ -252,10 +252,10 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
 // `background`, and shows the frame.
 pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], background: i32): Painter {
   let f = unsafe { android.window_from_raw(window) }.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return p;
   }
-  f.fill(0, 0, f.width, f.height, background);
+  f.fill(0, 0, f.width(), f.height(), background);
   let cache = scene.render(f, p.fonts, p.cache, nodes);
   android.post(f);
   Painter { ...p, cache: cache, frames: p.frames + 1i64, shown: 0 as u64 }

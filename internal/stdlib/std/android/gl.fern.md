@@ -883,10 +883,10 @@ function blank(width: i32, height: i32): Texture {
 
 // A texture of the premultiplied pixels of the offscreen frame `f`.
 pub function texture(f: draw.Frame): Texture {
-  if f.width <= 0 || f.height <= 0 || f.stride != f.width {
+  if f.width() <= 0 || f.height() <= 0 || f.stride() != f.width() {
     return Texture { id: 0, width: 0, height: 0 };
   }
-  upload(f.bits, f.width, f.height)
+  upload(f.bits(), f.width(), f.height())
 }
 
 function upload(pixels: usize, width: i32, height: i32): Texture {
@@ -936,12 +936,12 @@ pub function most_side(): i32 {
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame
 // must have the size of the texture. False when the texture did not change.
 pub function (t: Texture) update(f: draw.Frame): bool {
-  if t.id == 0 || f.width != t.width || f.height != t.height || f.stride != f.width {
+  if t.id == 0 || f.width() != t.width || f.height() != t.height || f.stride() != f.width() {
     return false;
   }
   gl_bind_texture(GL_TEXTURE_2D, t.id);
   gl_pixel_store(3317, 4);
-  gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits);
+  gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits());
   true
 }
 
@@ -961,15 +961,15 @@ pub function free(t: Texture): () {
 // top row first. Release the frame with `draw.release`.
 pub function (c: Canvas) read(): draw.Frame {
   let f = draw.offscreen(c.width, c.height);
-  if f.width == 0 {
+  if f.width() == 0 {
     return f;
   }
   gl_finish();
   let up = draw.offscreen(c.width, c.height);
-  gl_read_pixels(0, 0, c.width, c.height, GL_RGBA, GL_UNSIGNED_BYTE, up.bits);
+  gl_read_pixels(0, 0, c.width, c.height, GL_RGBA, GL_UNSIGNED_BYTE, up.bits());
   // OpenGL gives the bottom row first.
   for row in 0..c.height {
-    f.blit(draw.Frame { ...up, bits: up.bits + ((c.height - 1 - row) * c.width * 4) as usize, height: 1 }, 0, row);
+    f.blit(unsafe { draw.frame_from_raw(up.window(), up.buffer(), up.bits() + ((c.height - 1 - row) * c.width * 4) as usize, up.width(), 1, up.stride()) }, 0, row);
   }
   draw.release(up);
   f

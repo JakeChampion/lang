@@ -4728,10 +4728,10 @@ pub function (w: Window) lock(): draw.Frame {
     let buffer: usize = __alloc(WindowBuffer.c_size() as i32);
     if c_window_lock(w.ptr, buffer, 0 as usize) != 0 {
       __free(buffer, WindowBuffer.c_size() as i32);
-      return draw.Frame { window: w.ptr, buffer: 0 as usize, bits: 0 as usize, width: 0, height: 0, stride: 0 };
+      return unsafe { draw.frame_from_raw(w.ptr, 0 as usize, 0 as usize, 0, 0, 0) };
     }
     let b = WindowBuffer.c_load(buffer);
-    return draw.Frame { window: w.ptr, buffer: buffer, bits: b.bits, width: b.width, height: b.height, stride: b.stride };
+    return unsafe { draw.frame_from_raw(w.ptr, buffer, b.bits, b.width, b.height, b.stride) };
   }
 }
 
@@ -4772,12 +4772,12 @@ pub function (w: Window) surface(e: jni.Env): jni.Local {
 
 // Shows the pixels of the frame and unlocks its window.
 pub function post(f: draw.Frame): () {
-  if f.buffer == 0 as usize {
+  if f.buffer() == 0 as usize {
     return;
   }
-  let posted: i32 = c_window_post(f.window);
+  let posted: i32 = c_window_post(f.window());
   unsafe {
-    __free(f.buffer, WindowBuffer.c_size() as i32);
+    __free(f.buffer(), WindowBuffer.c_size() as i32);
   }
 }
 ```

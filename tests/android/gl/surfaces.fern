@@ -42,7 +42,7 @@ function shows(c: gl.Canvas, bg: i32, width: i32, height: i32): bool {
   }
   let f = c.read();
   let half = draw.over(draw.rgba(0, 0, 255, 128), bg);
-  let ok = f.width == width && f.height == height && near(f.pixel(0, 0), bg) && near(f.pixel(4, 2), BLUE) && near(f.pixel(5, 3), BLUE) && near(f.pixel(6, 2), bg) && near(f.pixel(0, 5), half) && near(f.pixel(1, 6), half) && near(f.pixel(2, 5), bg) && near(f.pixel(width - 1, height - 1), bg);
+  let ok = f.width() == width && f.height() == height && near(f.pixel(0, 0), bg) && near(f.pixel(4, 2), BLUE) && near(f.pixel(5, 3), BLUE) && near(f.pixel(6, 2), bg) && near(f.pixel(0, 5), half) && near(f.pixel(1, 6), half) && near(f.pixel(2, 5), bg) && near(f.pixel(width - 1, height - 1), bg);
   draw.release(f);
   ok
 }

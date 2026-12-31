@@ -212,15 +212,15 @@ pub function display(g: pinball.Game): string {
 // The place of the display: the room between the bar and the table. A
 // window with no such room has no display.
 pub function display_rect(f: draw.Frame, l: Layout): look.Rect {
-  let m = arcade.dp(f.width, f.height, 16);
+  let m = arcade.dp(f.width(), f.height(), 16);
   let y = l.bar_y + l.bar_h + m / 2;
-  look.Rect { x: m, y: y, w: f.width - 2 * m, h: l.y0 - y - m / 2 }
+  look.Rect { x: m, y: y, w: f.width() - 2 * m, h: l.y0 - y - m / 2 }
 }
 
 // The display is red for a thing that does not stay long.
 function panel(f: draw.Frame, l: Layout, g: pinball.Game): () {
   let r = display_rect(f, l);
-  if r.h < arcade.dp(f.width, f.height, 36) {
+  if r.h < arcade.dp(f.width(), f.height(), 36) {
     return;
   }
   let color = look.ink();
@@ -232,8 +232,8 @@ function panel(f: draw.Frame, l: Layout, g: pinball.Game): () {
 }
 
 function bar(f: draw.Frame, l: Layout, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let m = arcade.dp(w, h, 16);
   let small = arcade.at_least(arcade.dp(w, h, 2), 1);
   let big = arcade.at_least(arcade.dp(w, h, 3), 1);
@@ -266,8 +266,8 @@ pub const NAME: string = "PINBALL";
 
 // The title: the name, 3 bumpers with a ball, and the table of scores.
 function title(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
   if w > h {
@@ -288,7 +288,7 @@ function title(f: draw.Frame, v: View): () {
 
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   if v.page == arcade.TITLE {
     title(f, v);
     return;
@@ -301,7 +301,7 @@ pub function render(f: draw.Frame, v: View): () {
     arcade.settings(f, v.top, v.sound);
     return;
   }
-  let l = layout(f.width, f.height, v.top);
+  let l = layout(f.width(), f.height(), v.top);
   table(f, l, v.game);
   panel(f, l, v.game);
   bar(f, l, v);
@@ -313,7 +313,7 @@ pub function render(f: draw.Frame, v: View): () {
 // The launcher icon on a square frame: 3 bumpers, a red ball and two
 // flippers on a black disc, with transparent corners.
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   let c = n / 2;
   f.store(0, 0, n, n, 0);
   f.disc(c, c, c, look.bg());

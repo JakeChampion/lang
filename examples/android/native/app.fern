@@ -91,15 +91,15 @@ function draw(s: App): App {
   }
   let w: android.Window = unsafe { android.window_from_raw(s.window) };
   let f: android.Frame = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+  f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
   let color: i32 = android.rgb(110, 110, 110);
   if s.running {
     color = android.rgb(80, 200, 120);
   }
-  for r in face.face_rects(elapsed_ms(s), f.width, f.height) {
+  for r in face.face_rects(elapsed_ms(s), f.width(), f.height()) {
     f.fill(r.x, r.y, r.w, r.h, color);
   }
   android.post(f);

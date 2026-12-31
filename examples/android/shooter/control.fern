@@ -329,7 +329,7 @@ function drawn(own s: App): App {
     return s;
   }
   let f = s.dev.lock(s.window);
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   ui.render(f, view(s));

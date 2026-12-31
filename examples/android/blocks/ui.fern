@@ -151,8 +151,8 @@ pub function same(a: blocks.Game, b: blocks.Game): bool {
 // The bar: the score, the next piece and the best score. The line below
 // it has the level and the count of the rows.
 function bar(f: draw.Frame, l: Layout, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let m = arcade.dp(w, h, 16);
   let small = arcade.at_least(arcade.dp(w, h, 2), 1);
   let big = arcade.at_least(arcade.dp(w, h, 3), 1);
@@ -196,8 +196,8 @@ function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): () {
 
 // The title: the name, some blocks, and the table of scores.
 function title(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
   if w > h {
@@ -213,7 +213,7 @@ function title(f: draw.Frame, v: View): () {
 
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   if v.page == arcade.TITLE {
     title(f, v);
     return;
@@ -226,7 +226,7 @@ pub function render(f: draw.Frame, v: View): () {
     arcade.settings(f, v.top, v.sound);
     return;
   }
-  let l = layout(f.width, f.height, v.top, blocks.rows_of(v.game));
+  let l = layout(f.width(), f.height(), v.top, blocks.rows_of(v.game));
   well(f, l, v.game);
   bar(f, l, v);
   if v.page == arcade.PAUSED {
@@ -237,7 +237,7 @@ pub function render(f: draw.Frame, v: View): () {
 // The launcher icon on a square frame: blocks, a bomb and a piece that
 // falls on a black disc, with transparent corners.
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());
   let side = n * 12 / 100;

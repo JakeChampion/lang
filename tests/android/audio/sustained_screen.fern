@@ -72,12 +72,12 @@ function drawn(s: App): App {
     return s;
   }
   let f = unsafe { android.window_from_raw(s.window) }.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  let scale = (f.width / 540).max(1);
-  let y = f.height / 5;
+  f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
+  let scale = (f.width() / 540).max(1);
+  let y = f.height() / 5;
   f.text(24, y, "Fern sound check", scale + 1, android.rgb(255, 255, 255));
   y += 56 * scale;
   for line in s.lines {

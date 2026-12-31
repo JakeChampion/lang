@@ -35,13 +35,13 @@ const FRAME_NS: i64 = 16666667;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
@@ -135,7 +135,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     write_bytes: (path: string, bytes: u8[]): () => put(l, path, bytes),
     remove: (path: string): () => take(l, path),
     size: (window: usize): (i32, i32) => if l.wide.get() { (H, W) } else { (W, H) },
-    lock: (window: usize): draw.Frame => if l.wide.get() { draw.Frame { ...f, width: H, height: W, stride: H } } else { f },
+    lock: (window: usize): draw.Frame => if l.wide.get() { unsafe { draw.frame_from_raw(f.window(), f.buffer(), f.bits(), H, W, H) } } else { f },
     post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
     layered: (window: usize): bool => l.layers.get(),
     show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => showed(f, l, over, changed, small, to),

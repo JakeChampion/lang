@@ -432,10 +432,10 @@ function test_node_images_match(): test.TestOutcome {
     let img = draw.offscreen(n.w + 2 * mg, n.h + 2 * mg);
     c = scene.raster(img, fs, c, n, mg);
     let direct = draw.offscreen(n.w + 2 * mg, n.h + 2 * mg);
-    direct.store(0, 0, direct.width, direct.height, bg);
+    direct.store(0, 0, direct.width(), direct.height(), bg);
     c = scene.render(direct, fs, c, [scene.Node { ...n, x: mg, y: mg }]);
-    for y in 0..img.height {
-      for x in 0..img.width {
+    for y in 0..img.height() {
+      for x in 0..img.width() {
         worst = worst.max(channel_gap(over_premultiplied(img.pixel(x, y), bg), direct.pixel(x, y)));
       }
     }

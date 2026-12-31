@@ -22,7 +22,7 @@ const FRAME_NS: i64 = 16666667;
 
 function frame(): draw.Frame {
   unsafe {
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: __alloc(W * H * 4), width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, __alloc(W * H * 4), W, H, W) };
   }
 }
 

@@ -48,7 +48,7 @@ function (g: Gpu) loaded(pixels: [u32], width: i32, height: i32, shown: i64): Gp
   }
   let f = draw.offscreen(width, height);
   if let Some(old) = g.frame {
-    if old.width == width && old.height == height {
+    if old.width() == width && old.height() == height {
       draw.release(f);
       f = old;
     } else {
@@ -84,7 +84,7 @@ pub function (g: Gpu) draw(width: i32, height: i32, pixels: [u32], w0: i32, h0: 
   };
   if next.cross.id == 0 {
     let f = draw.offscreen(2 * ARM, 2 * ARM);
-    f.store(0, 0, f.width, f.height, 0);
+    f.store(0, 0, f.width(), f.height(), 0);
     cross(f, ARM, ARM);
     next = Gpu { ...next, cross: gl.texture(f) };
     draw.release(f);
@@ -99,7 +99,7 @@ pub function (g: Gpu) message(width: i32, height: i32, text: string): Gpu {
   let next = g.sized(width, height);
   if next.note.id == 0 || next.text != text {
     let f = draw.offscreen(draw.text_width(text, 2).max(1), draw.text_height(2));
-    f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+    f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
     f.text(0, 0, text, 2, android.rgb(200, 200, 200));
     gl.free(next.note);
     next = Gpu { ...next, note: gl.texture(f), text: text };

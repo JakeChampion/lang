@@ -912,8 +912,8 @@ function test_the_look_of_the_player(): test.TestOutcome {
   let red = 0;
   let others = 0;
   let paper = light.background & 16777215;
-  for y in 0..fr.height {
-    for x in 0..fr.width {
+  for y in 0..fr.height() {
+    for x in 0..fr.width() {
       let c = fr.pixel(x, y) & 16777215;
       if c == paper {
         back += 1;
@@ -924,7 +924,7 @@ function test_the_look_of_the_player(): test.TestOutcome {
       }
     }
   }
-  let size = fr.width * fr.height;
+  let size = fr.width() * fr.height();
   draw.release(fr);
   let flags = [dark.background == draw.rgb(0, 0, 0), dark.primary == look.red(), light.primary == look.red(), tune.no_prefs().tint == false, back * 2 > size, red > 0, others * 100 < size];
   test.assert_eq(flags.map((b: bool): string => b.to_string()).join(","), "true,true,true,true,true,true,true")

@@ -844,12 +844,12 @@ function (a: App) bar_ground(f: draw.Frame, top: i32): () {
   let size = a.dp(BAR);
   let line = a.dp(1).max(1);
   if top == a.top {
-    f.fill(0, 0, f.width, top + size, a.theme.paper);
-    f.fill(0, top + size, f.width, line, a.quiet());
+    f.fill(0, 0, f.width(), top + size, a.theme.paper);
+    f.fill(0, top + size, f.width(), line, a.quiet());
     return;
   }
-  f.fill(0, top, f.width, f.height - top, a.theme.paper);
-  f.fill(0, top - line, f.width, line, a.quiet());
+  f.fill(0, top, f.width(), f.height() - top, a.theme.paper);
+  f.fill(0, top - line, f.width(), line, a.quiet());
 }
 
 // Draws the bar with its buttons. The bar has the title of the book.
@@ -858,11 +858,11 @@ function (a: App) bar_ground(f: draw.Frame, top: i32): () {
 // start of its text.
 function with_bar(own a: App, f: draw.Frame): App {
   let size = a.dp(BAR);
-  let top = a.bar_top(f.height);
+  let top = a.bar_top(f.height());
   let base = top + size / 2 + a.dp(6);
   a.bar_ground(f, top);
   let ink = a.theme.ink;
-  let buttons = a.bar(f.width);
+  let buttons = a.bar(f.width());
   for b in buttons {
     a = a.centred(f, b.label, 700, 15, b.x + b.width / 2, base, ink);
   }
@@ -979,30 +979,30 @@ function with_contents(own a: App, f: draw.Frame): App {
   let Some(r) = a.reader else {
     return a;
   };
-  f.fill(0, 0, f.width, f.height, a.theme.paper);
+  f.fill(0, 0, f.width(), f.height(), a.theme.paper);
   let row = a.dp(ENTRY);
   let here = r.entry();
   let ink = a.theme.ink;
   let x = a.left + a.dp(SIDE);
   for k in 0..a.kept_rows() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
-    if top + row > a.list_top() && top < f.height {
+    if top + row > a.list_top() && top < f.height() {
       let (words, depth, bold) = a.row(r, k, here);
       let from = x + depth * a.dp(16);
       let base = top + row / 2 + a.dp(6);
-      let room = f.width - a.right - a.dp(SIDE) - from;
+      let room = f.width() - a.right - a.dp(SIDE) - from;
       a.row_sign(f, k, x, top);
       a = a.written(f, words, if bold { 700 } else { 400 }, 16, from, base, room, ink);
     }
   }
-  f.fill(0, 0, f.width, a.list_top(), a.theme.paper);
-  f.fill(0, a.list_top(), f.width, a.dp(1).max(1), a.quiet());
+  f.fill(0, 0, f.width(), a.list_top(), a.theme.paper);
+  f.fill(0, a.list_top(), f.width(), a.dp(1).max(1), a.quiet());
   let base = a.top + a.dp(BAR) / 2 + a.dp(6);
   let label = a.mark_label();
-  let middle = a.mark_left(f.width) + a.dp(MARK) / 2;
+  let middle = a.mark_left(f.width()) + a.dp(MARK) / 2;
   let theme = a.theme_label();
-  let theme_middle = a.theme_left(f.width) + a.dp(THEME) / 2;
-  let room = a.theme_left(f.width) - x;
+  let theme_middle = a.theme_left(f.width()) + a.dp(THEME) / 2;
+  let room = a.theme_left(f.width()) - x;
   a = a.centred(f, label, 700, 15, middle, base, ink);
   a = a.centred(f, theme, 700, 15, theme_middle, base, ink);
   a.written(f, "Contents", 700, 17, x, base, room, ink)
@@ -1011,7 +1011,7 @@ function with_contents(own a: App, f: draw.Frame): App {
 // Draws the screen of the app on `f`. The bar of a selection does not
 // show while the finger that selects is on the screen.
 pub function picture(own a: App, f: draw.Frame): App {
-  f.fill(0, 0, f.width, f.height, a.theme.paper);
+  f.fill(0, 0, f.width(), f.height(), a.theme.paper);
   match a.layer {
     Contents => with_contents(a, f),
     Bar => with_bar(with_page(a, f), f),
@@ -1240,7 +1240,7 @@ function drawn(own a: App): App {
     return a;
   }
   let f = a.dev.lock(a.window);
-  if f.width == 0 {
+  if f.width() == 0 {
     return a;
   }
   a = picture(a, f);

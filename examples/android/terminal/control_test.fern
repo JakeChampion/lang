@@ -512,7 +512,7 @@ function test_a_window_of_a_new_size(): test.TestOutcome {
   r = after(r, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }));
   let (rows, cols) = r.app.painter.size(W / 2, H / 2);
   let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
-  let picture = if let Some(f) = r.app.picture { (f.width, f.height) } else { (0, 0) };
+  let picture = if let Some(f) = r.app.picture { (f.width(), f.height()) } else { (0, 0) };
   let status = closed(r, "size");
   all_of([
     same("the rows", size.0, rows),

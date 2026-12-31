@@ -249,11 +249,11 @@ function message(window: usize, text: string): () {
   }
   let w = unsafe { android.window_from_raw(window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  f.text(24, f.height / 2, text, 2, android.rgb(200, 200, 200));
+  f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
+  f.text(24, f.height() / 2, text, 2, android.rgb(200, 200, 200));
   android.post(f);
 }
 
@@ -667,11 +667,11 @@ function draw(own s: App): App {
     gpu.show(s.screen, g.draw(w.width(), w.height(), v.pixels, v.format.width, v.format.height, v.shown, box, room(s), pointer));
   } else {
     let f = w.lock();
-    if f.width == 0 {
+    if f.width() == 0 {
       return s;
     }
     let part = screen.visible(box, room(s));
-    f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+    f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
     f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, box, part) });
     if let Some((x, y)) = pointer {
       gpu.cross(f, x, y);

@@ -634,7 +634,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   let dir = made_dir("wallpaper", "", "");
   let held = write_file(dir + "/hold", "1");
   let r = opened(dir);
-  let first = r.s.wall.width.to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
+  let first = r.s.wall.width().to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
   let released = write_file(dir + "/hold", "");
   let steps = 0;
   while r.s.wall_job.is_some() && steps < 3000 {
@@ -642,7 +642,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
     r = at(r, 10, android.Tick);
     steps += 1;
   }
-  let then = r.s.wall.width.to_string() + " " + (control.timeout(r.s, r.now) > 20).to_string();
+  let then = r.s.wall.width().to_string() + " " + (control.timeout(r.s, r.now) > 20).to_string();
   control.close(r.s);
   test.assert_eq(first + ", " + then, "0 true true, " + W.to_string() + " true")
 }

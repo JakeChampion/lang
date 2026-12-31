@@ -153,7 +153,7 @@ function scrolled(own a: App, back: i32): App {
 // A picture of the size of the window. A picture of that size stays.
 function with_picture(own a: App, w: i32, h: i32): App {
   if let Some(old) = a.picture {
-    if old.width == w && old.height == h {
+    if old.width() == w && old.height() == h {
       return a;
     }
     draw.release(old);
@@ -260,7 +260,7 @@ function drawn(own a: App): App {
     return a;
   };
   let f = a.dev.lock(a.window);
-  if f.width == 0 {
+  if f.width() == 0 {
     return a;
   }
   f.blit(picture, 0, 0);

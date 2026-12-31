@@ -505,12 +505,12 @@ function sheeted(own s: App): App {
 function plain_sheet(own s: App): App {
   let w = unsafe { android.window_from_raw(s.window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   // The picture is premultiplied, so its copy with no blend is the picture
   // over black.
-  f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
+  f.fill(0, 0, f.width(), f.height(), draw.rgb(0, 0, 0));
   let l = s.sheet.layout;
   let rows = sheet.frame(s.fs, s.mt, l, s.walls.paper.prefs, s.sheet.pressed);
   f.blit(rows, l.x, l.y);
@@ -905,12 +905,12 @@ function rewalled(own s: App): App {
 function plain(own s: App): App {
   let w = unsafe { android.window_from_raw(s.window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
-  f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
+  f.fill(0, 0, f.width(), f.height(), draw.rgb(0, 0, 0));
   let note = overlay.note_frame(s.fs, s.mt, screen.UNFIT);
-  f.blit(note, (f.width - note.width) / 2, (f.height - note.height) / 2);
+  f.blit(note, (f.width() - note.width()) / 2, (f.height() - note.height()) / 2);
   draw.release(note);
   android.post(f);
   s

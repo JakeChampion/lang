@@ -135,7 +135,7 @@ function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
 // by `h` pixels. When the pictures of the painter have more bytes than 4
 // frames, the painter keeps only this one.
 function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i32, y: i32, w: i32, h: i32): Painter {
-  if k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4 {
+  if k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width() * 4 || h > fr.height() * 4 {
     return p;
   }
   let key = k as i64 << 40 | w as i64 << 20 | h as i64;
@@ -146,7 +146,7 @@ function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i3
   let img = fitted(c.pictures[k], w, h);
   fr.blend(x, y, img.width, img.height, img.pixels);
   let size = img.pixels.len() as i64;
-  if p.held + size > fr.width as i64 * (fr.height as i64) * 16i64 {
+  if p.held + size > fr.width() as i64 * (fr.height() as i64) * 16i64 {
     let only: Map[i64, draw.Image] = map_new(16);
     return Painter { ...p, pictures: only.insert(key, img), held: size };
   }
@@ -337,7 +337,7 @@ function (own p: Painter) layers(fr: draw.Frame, c: book.Chapter, x0: i32, y0: i
 // size of the page cuts what goes past an edge.
 function (own p: Painter) plate_page(fr: draw.Frame, c: book.Chapter, x0: i32, y0: i32): Painter {
   let (x, y, w, h) = p.box(c, 0);
-  if w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4 {
+  if w <= 0 || h <= 0 || w > fr.width() * 4 || h > fr.height() * 4 {
     return p;
   }
   let theme = p.theme;

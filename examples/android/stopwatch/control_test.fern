@@ -22,13 +22,13 @@ const EPOCH: i64 = 1767225600000;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 

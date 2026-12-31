@@ -856,7 +856,7 @@ function draw_keys(own s: App): App {
     return tell(s);
   }
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   let glyphs = screen.paint(s.glyphs, f, s.fonts, s.theme, s.model, s.hints, dots, s.popup, s.below);
@@ -904,7 +904,7 @@ function draw_page(own s: App): App {
     return s;
   }
   let f = unsafe { android.window_from_raw(s.page) }.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   if s.listing >= 0 {
