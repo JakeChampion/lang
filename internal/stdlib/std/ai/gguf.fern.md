@@ -172,7 +172,7 @@ function type_name(number: i64): string {
   if number >= 0i64 && number < TYPES.len() as i64 {
     return TYPES[number as i32];
   }
-  return "type " + number.to_string();
+  "type " + number.to_string()
 }
 
 function kind_of(number: i64): Option[Kind] {
@@ -194,7 +194,7 @@ function kind_of(number: i64): Option[Kind] {
   if number == 14i64 {
     return Some(Q6);
   }
-  return None;
+  None
 }
 ```
 
@@ -254,7 +254,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -273,7 +273,7 @@ pub struct Entry { name: string, kind: Kind, shape: i32[], start: i64, count: i3
 // The number of bytes of the data of the tensor.
 pub function (e: Entry) size(): i64 {
   let (values, bytes) = e.kind.block();
-  return bytes as i64 * ((e.count / values) as i64);
+  bytes as i64 * ((e.count / values) as i64)
 }
 
 // Whether `tensors` keeps the blocks of the tensor. It is a matrix of
@@ -326,7 +326,7 @@ pub struct Header { entries: Entry[], places: Map[string, i32] }
 
 // The number of tensors.
 pub function (h: Header) len(): i32 {
-  return h.entries.len();
+  h.entries.len()
 }
 
 // The tensor with the name `name`.
@@ -334,7 +334,7 @@ pub function (h: Header) find(name: string): Option[Entry] {
   let Some(i) = h.places.get(name) else {
     return None;
   };
-  return Some(h.entries[i]);
+  Some(h.entries[i])
 }
 ```
 
@@ -358,7 +358,7 @@ function number(bytes: [u8], at: i32, width: i32, part: string): Result[i64, Err
   for i in 0..width {
     n |= bytes[at + i] as i64 << (8 * i) as i64;
   }
-  return Ok(n);
+  Ok(n)
 }
 
 // The number of `number` when it is from 0 to `most`.
@@ -367,7 +367,7 @@ function small(bytes: [u8], at: i32, width: i32, most: i32, part: string): Resul
   if n > most as i64 {
     return Err(Bad(part));
   }
-  return Ok(n as i32);
+  Ok(n as i32)
 }
 
 // A header has less than 1 GiB, so a length in it is less than that.
@@ -379,7 +379,7 @@ function text_span(bytes: [u8], at: i32, part: string): Result[(i32, i32), Error
   if size > bytes.len() - at - 8 {
     return Err(TooShort);
   }
-  return Ok((at + 8, at + 8 + size));
+  Ok((at + 8, at + 8 + size))
 }
 
 // The text at `at`, and the first byte after it.
@@ -388,7 +388,7 @@ function text(bytes: [u8], at: i32, part: string): Result[(string, i32), Error] 
   let Ok(value) = utf8.from_bytes(bytes[from:to]) else {
     return Err(Bad(part));
   };
-  return Ok((value, to));
+  Ok((value, to))
 }
 ```
 
@@ -424,7 +424,7 @@ function after_array(bytes: [u8], at: i32, depth: i32): Result[i32, Error] {
   for i in 0..count {
     next = after_value(bytes, next, kind, depth + 1)?;
   }
-  return Ok(next);
+  Ok(next)
 }
 
 // The first byte after the value of the type `kind` at `at`.
@@ -439,7 +439,7 @@ function after_value(bytes: [u8], at: i32, kind: i32, depth: i32): Result[i32, E
   if at > bytes.len() - WIDTHS[kind] {
     return Err(TooShort);
   }
-  return Ok(at + WIDTHS[kind]);
+  Ok(at + WIDTHS[kind])
 }
 
 // The alignment of the data when a file does not give one.
@@ -461,7 +461,7 @@ function fields(bytes: [u8], at: i32, count: i32): Result[(i32, i32), Error] {
     }
     next = after_value(bytes, value + 4, kind, 0)?;
   }
-  return Ok((alignment, next));
+  Ok((alignment, next))
 }
 ```
 
@@ -482,7 +482,7 @@ function shape_of(bytes: [u8], at: i32, count: i32, name: string): Result[(i32[]
     shape = shape.append(extent as i32);
     values *= extent as i32;
   }
-  return Ok((shape, values));
+  Ok((shape, values))
 }
 
 // The entry at `at` with its start from the first byte of the data, and
@@ -497,7 +497,7 @@ function entry(bytes: [u8], at: i32): Result[(Entry, i32), Error] {
     return Err(Unsupported(name, type_name(number_of)));
   };
   let start = number(bytes, after + 4, 8, "place of the tensor " + name)?;
-  return Ok((in_blocks(Entry { name: name, kind: kind, shape: shape, start: start, count: count })?, after + 12));
+  Ok((in_blocks(Entry { name: name, kind: kind, shape: shape, start: start, count: count })?, after + 12))
 }
 
 // The entry `e` when each row of a tensor of blocks is a number of
@@ -510,7 +510,7 @@ function in_blocks(e: Entry): Result[Entry, Error] {
   if e.start > 9223372036854775807i64 - e.size() {
     return Err(Outside(e.name));
   }
-  return Ok(e);
+  Ok(e)
 }
 
 // `entries` in the order of their data, with `data` added to each start.
@@ -530,7 +530,7 @@ function placed(entries: Entry[], data: i64): Result[Entry[], Error] {
     let before: Entry[] = [];
     out = before.concat(out[0:at]).append(moved).concat(out[at:out.len()]);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The header with the entries `entries` in the order of their data.
@@ -550,7 +550,7 @@ function header_of(entries: Entry[], length: i64): Result[Header, Error] {
     }
     places = places.insert(e.name, i);
   }
-  return Ok(Header { entries: entries, places: places });
+  Ok(Header { entries: entries, places: places })
 }
 ```
 
@@ -574,7 +574,7 @@ function counts(bytes: [u8]): Result[(i32, i32), Error] {
   if version != 3i64 {
     return Err(Version(version));
   }
-  return Ok((small(bytes, 8, 8, MOST_PARTS, "number of tensors")?, small(bytes, 16, 8, MOST_PARTS, "number of fields")?));
+  Ok((small(bytes, 8, 8, MOST_PARTS, "number of tensors")?, small(bytes, 16, 8, MOST_PARTS, "number of fields")?))
 }
 
 // The header of a file of `length` bytes that starts with `bytes`.
@@ -588,19 +588,19 @@ function header_in(bytes: [u8], length: i64): Result[Header, Error] {
     next = after;
   }
   let data = (next as i64 + alignment as i64 - 1i64) / (alignment as i64) * (alignment as i64);
-  return header_of(placed(entries, data)?, length);
+  header_of(placed(entries, data)?, length)
 }
 
 // The header of the file that starts with `bytes`. The function does not
 // know the length of the file, so it does not check that the data of each
 // tensor is inside the file.
 pub function header(bytes: [u8]): Result[Header, Error] {
-  return header_in(bytes, 9223372036854775807i64);
+  header_in(bytes, 9223372036854775807i64)
 }
 
 // The header of the file `bytes`. It reads no data of a tensor.
 pub function parse(bytes: [u8]): Result[Header, Error] {
-  return header_in(bytes, bytes.len() as i64);
+  header_in(bytes, bytes.len() as i64)
 }
 ```
 
@@ -612,17 +612,17 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 // multiple of the values of a block of the type.
 pub function (k: Kind) size(count: i32): i32 {
   let (values, bytes) = k.block();
-  return count / values * bytes;
+  count / values * bytes
 }
 
 // The F16 value at the index `at` of `bytes`.
 function half_at(bytes: [u8], at: i32): f32 {
-  return tensor.half_value(bytes[at] as i32 | bytes[at + 1] as i32 << 8);
+  tensor.half_value(bytes[at] as i32 | bytes[at + 1] as i32 << 8)
 }
 
 // The signed byte at the index `at` of `bytes`.
 function signed_at(bytes: [u8], at: i32): i32 {
-  return (bytes[at] as i32 ^ 128) - 128;
+  (bytes[at] as i32 ^ 128) - 128
 }
 
 // 1.5 times 2 to the power 23, and its bits. The sum of the bits with a
@@ -642,7 +642,7 @@ function with_scaled(own out: f32[], to: i32, n: u8x16, scale: f32, bits: u32x4,
   out = __f32x4_with(out, to, by * (__f32x4_from_bits(__u16x8_widen_lo(low) + bits) - whole));
   out = __f32x4_with(out, to + 4, by * (__f32x4_from_bits(__u16x8_widen_hi(low) + bits) - whole));
   out = __f32x4_with(out, to + 8, by * (__f32x4_from_bits(__u16x8_widen_lo(high) + bits) - whole));
-  return __f32x4_with(out, to + 12, by * (__f32x4_from_bits(__u16x8_widen_hi(high) + bits) - whole));
+  __f32x4_with(out, to + 12, by * (__f32x4_from_bits(__u16x8_widen_hi(high) + bits) - whole))
 }
 
 // `out` with the 32 values of the Q4_0 block at `from`, from the index
@@ -653,7 +653,7 @@ function fill_four(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   let bits = __u32x4_splat(LARGE_BITS - 8u32);
   let whole = __f32x4_splat(LARGE);
   out = with_scaled(out, to, __u8x16_and(both, __u8x16_splat(15u8)), scale, bits, whole);
-  return with_scaled(out, to + 16, __u8x16_shr(both, 4), scale, bits, whole);
+  with_scaled(out, to + 16, __u8x16_shr(both, 4), scale, bits, whole)
 }
 
 // `out` with the 32 values of the Q4_1 block at `from`, from the index
@@ -669,7 +669,7 @@ function fill_least(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   for k in 0..8 {
     out = __f32x4_with(out, to + 4 * k, __f32x4_load(out, to + 4 * k) + least);
   }
-  return out;
+  out
 }
 
 // `out` with the 256 values of the Q6_K block at `from`, from the index
@@ -702,7 +702,7 @@ function fill_six(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
     out = with_scaled(out, start + 64, __u8x16_or(__u8x16_shr(a, 4), __u8x16_and(pairs, two)), sc, bits, whole);
     out = with_scaled(out, start + 96, __u8x16_or(__u8x16_shr(b, 4), __u8x16_and(__u8x16_shr(pairs, 2), two)), sd, bits, whole);
   }
-  return out;
+  out
 }
 
 // `out` with `count` values from the index `to`: the values of the type
@@ -754,7 +754,7 @@ const AT_ONCE: i32 = 8192;
 
 // The number of bytes of the blocks of 8 bits for the matrix of the entry.
 pub function (e: Entry) made_size(): i64 {
-  return e.count as i64 / 32i64 * 34i64;
+  e.count as i64 / 32i64 * 34i64
 }
 
 // `out` with the blocks of 8 bits of `count` values from the index `to`:
@@ -769,7 +769,7 @@ pub function fill_blocks(own out: u8[], to: i32, bytes: [u8], at: i32, count: i3
     out = tensor.with_blocks(out, to + done / 32 * 34, values[0:some]);
     done += some;
   }
-  return out;
+  out
 }
 
 // All the tensors of the file `bytes`, with the names of the file.
@@ -787,7 +787,7 @@ pub function tensors(bytes: [u8]): Result[safetensors.Tensors, Error] {
       all = all.append(tensor.of(e.shape, fill(__alloc_f32(e.count), 0, bytes, start, e.count, e.kind)));
     }
   }
-  return Ok(safetensors.Tensors { places: h.places, tensors: all });
+  Ok(safetensors.Tensors { places: h.places, tensors: all })
 }
 ```
 
@@ -821,7 +821,7 @@ function paired(pairs: string[], name: string): Option[string] {
     }
     i += 2;
   }
-  return None;
+  None
 }
 
 // The name for the tensor `rest` of a block, which has the number of the
@@ -834,7 +834,7 @@ function block_name(rest: string, parts: string[], to: string): Option[string] {
   let Some((of, kind)) = part.split_once(".") else {
     return None;
   };
-  return paired(parts, of).map((known: string): string => to + block + "." + known + "." + kind);
+  paired(parts, of).map((known: string): string => to + block + "." + known + "." + kind)
 }
 
 function eyes_name(name: string): Option[string] {
@@ -844,7 +844,7 @@ function eyes_name(name: string): Option[string] {
   if let Some(rest) = name.strip_prefix("v.deepstack.") {
     return block_name(rest, IN_DEEPSTACK, "model.visual.deepstack.");
   }
-  return paired(EYES, name);
+  paired(EYES, name)
 }
 
 // The name in a checkpoint for the name `name` of a file. A name that the
@@ -865,6 +865,6 @@ pub function model_name(name: string): string {
     };
     return "model.layers." + block + "." + known;
   };
-  return whole;
+  whole
 }
 ```

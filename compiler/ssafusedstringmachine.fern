@@ -6,11 +6,11 @@ import "./ssacapacitymachine" as capacity;
 import "./ssalargepushwidemachine" as large;
 
 function base_at(grown: bool): i32 {
-  return if grown { -16 } else { -8 };
+  if grown { -16 } else { -8 }
 }
 
 function base_cell(grown: bool): i32 {
-  return if grown { 22 } else { 0 };
+  if grown { 22 } else { 0 }
 }
 
 function initial(r: value.Interval, register_entry: bool, grown: bool): machine.State {
@@ -36,7 +36,7 @@ function initial(r: value.Interval, register_entry: bool, grown: bool): machine.
     let held = machine.numeric(r, value.words(r));
     cells = cells.append(held.low).append(held.high);
   }
-  return machine.initial(regs, cells, grown, 0);
+  machine.initial(regs, cells, grown, 0)
 }
 
 function simple_address(w: machine.Word, offset: i32, width: i32, grown: bool): i32 {
@@ -53,7 +53,7 @@ function simple_address(w: machine.Word, offset: i32, width: i32, grown: bool): 
   if machine.pointer(w, 6) && machine.extent(at, 8, 16, width) {
     return 2 + at as i32 / 4;
   }
-  return -1;
+  -1
 }
 
 function address(s: machine.State, r: value.Interval, op: isa.Op): i32 {
@@ -70,14 +70,14 @@ function address(s: machine.State, r: value.Interval, op: isa.Op): i32 {
   if value.expected_class(r, !s.grown) != -3 {
     return -1;
   }
-  return if machine.same_word(s.regs[op.index], machine.numeric(r, value.expected_small(r, !s.grown))) { 20 + op.offset / 4 } else { -1 };
+  if machine.same_word(s.regs[op.index], machine.numeric(r, value.expected_small(r, !s.grown))) { 20 + op.offset / 4 } else { -1 }
 }
 
 function heap_store(s: machine.State, r: value.Interval, at: i32, width: i32, w: machine.Word): machine.State {
   if at == 0 && width == 32 && s.zeros == 0 && s.links == 0 && machine.same_half(w.low, machine.zero(r)) {
     return machine.put(machine.State { ...s, zeros: 1 }, at, width, w);
   }
-  return link_store(s, at, width, w);
+  link_store(s, at, width, w)
 }
 
 function link_store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.State {
@@ -90,7 +90,7 @@ function link_store(s: machine.State, at: i32, width: i32, w: machine.Word): mac
   if at == 20 && s.slots == 0 && machine.same_word(w, machine.identity(6, base_at(s.grown))) {
     return machine.put(machine.State { ...s, slots: 1 }, at, width, w);
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -107,7 +107,7 @@ function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.St
     return machine.State { ...s, ok: false };
   }
   let loaded = machine.read(s, r, simple_address(s.regs[4], 0, 64, false), 64);
-  return machine.write(machine.write(s, 4, machine.identity(3, sp + 8)), op.destination, loaded);
+  machine.write(machine.write(s, 4, machine.identity(3, sp + 8)), op.destination, loaded)
 }
 
 function pointer_lea(s: machine.State, op: isa.Op): machine.State {
@@ -119,7 +119,7 @@ function pointer_lea(s: machine.State, op: isa.Op): machine.State {
   if machine.pointer(w, 3) && at >= -(40 as i64) && at <= 8 as i64 {
     return machine.write(s, op.destination, machine.identity(3, at as i32));
   }
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -133,7 +133,7 @@ function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.St
   }
   let order = value.compare(r, v, op.immediate as i64);
   let signed = if machine.positive_signed(r, v, op.width) { order } else { condition.unknown_order() };
-  return machine.State { ...s, flags: condition.Flags { order: order, signed: signed, sign: signed.less } };
+  machine.State { ...s, flags: condition.Flags { order: order, signed: signed, sign: signed.less } }
 }
 
 function test(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
@@ -142,22 +142,22 @@ function test(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
     return machine.State { ...s, flags: condition.unknown_flags() };
   }
   let cmp = value.compare(r, v, 0 as i64);
-  return machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } };
+  machine.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } }
 }
 
 function words(r: value.Interval, grown: bool): value.Value {
-  return if grown { value.words(r) } else { value.add(r, value.words(r), 3 as i64) };
+  if grown { value.words(r) } else { value.add(r, value.words(r), 3 as i64) }
 }
 
 function bytes(r: value.Interval, grown: bool): value.Value {
-  return value.times_eight(r, words(r, grown));
+  value.times_eight(r, words(r, grown))
 }
 
 function dependency_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
   if s.call_return >= 0 || s.links != 0 || s.slots != 0 {
     return machine.State { ...s, ok: false };
   }
-  return if op.symbol == "__fern_capw" { capacity_call(s, r, pc) } else { large_call(s, r, pc, op) };
+  if op.symbol == "__fern_capw" { capacity_call(s, r, pc) } else { large_call(s, r, pc, op) }
 }
 
 function capacity_call(s: machine.State, r: value.Interval, pc: i32): machine.State {
@@ -170,7 +170,7 @@ function capacity_call(s: machine.State, r: value.Interval, pc: i32): machine.St
   called = machine.put(called, 8, 64, s.regs[1]);
   called = machine.put(called, 6, 64, s.regs[2]);
   called = machine.put(called, 14, 64, machine.numeric(r, value.expected_small(r, !s.grown)));
-  return machine.State { ...called, call_return: next, flags: condition.unknown_flags() };
+  machine.State { ...called, call_return: next, flags: condition.unknown_flags() }
 }
 
 function large_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): machine.State {
@@ -190,7 +190,7 @@ function large_call(s: machine.State, r: value.Interval, pc: i32, op: isa.Op): m
     called = machine.write(machine.write(called, 1, old), 2, machine.identity(10, 0));
     called = machine.State { ...called, links: 1, slots: 1 };
   }
-  return machine.State { ...called, call_return: pc + 1, flags: condition.unknown_flags() };
+  machine.State { ...called, call_return: pc + 1, flags: condition.unknown_flags() }
 }
 
 function expected_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
@@ -198,12 +198,12 @@ function expected_register(r: value.Interval, reg: i32, grown: bool): machine.Wo
   if class == -3 {
     return small_register(r, reg, grown);
   }
-  return match reg {
+  match reg {
     0 => if class >= 0 { machine.numeric(r, value.number(r, class as i64)) } else { machine.identity(6, 0) },
     1 => if class >= 0 { machine.identity(8, 0) } else { machine.identity(6, base_at(grown)) },
     2 => if class >= 0 { machine.identity(10, 0) } else { machine.numeric(r, words(r, grown)) },
     _ => large_register(r, reg, grown),
-  };
+  }
 }
 
 function large_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
@@ -213,11 +213,11 @@ function large_register(r: value.Interval, reg: i32, grown: bool): machine.Word 
   if reg == 8 {
     return machine.identity(6, base_at(grown));
   }
-  return if reg == 4 { machine.identity(3, 0) } else { machine.identity(2, reg) };
+  if reg == 4 { machine.identity(3, 0) } else { machine.identity(2, reg) }
 }
 
 function small_register(r: value.Interval, reg: i32, grown: bool): machine.Word {
-  return match reg {
+  match reg {
     0 => machine.identity(6, 0),
     1 => machine.identity(6, base_at(grown)),
     2 => machine.numeric(r, value.expected_small(r, !grown)),
@@ -225,7 +225,7 @@ function small_register(r: value.Interval, reg: i32, grown: bool): machine.Word 
     6 => machine.identity(8, 0),
     8 => machine.identity(7, 0),
     _ => machine.identity(2, reg),
-  };
+  }
 }
 
 function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
@@ -240,11 +240,11 @@ function expected_scratch(s: machine.State, r: value.Interval): machine.Half[] {
     expected = machine.put(expected, 12, 64, machine.identity(9, s.call_return));
     expected = machine.put(expected, 14, 64, machine.numeric(r, value.expected_small(r, !s.grown)));
   }
-  return expected.cells;
+  expected.cells
 }
 
 function big(r: value.Interval, grown: bool): bool {
-  return r.low + (if grown { 0 } else { 3 }) as i64 > 256 as i64;
+  r.low + (if grown { 0 } else { 3 }) as i64 > 256 as i64
 }
 
 function final_registers(s: machine.State, r: value.Interval): bool {
@@ -253,12 +253,12 @@ function final_registers(s: machine.State, r: value.Interval): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function final_counts(s: machine.State, r: value.Interval): bool {
   let recycled = if value.expected_class(r, !s.grown) == -2 { 0 } else { 1 };
-  return s.zeros == 1 && s.links == recycled && s.slots == recycled && big(r, s.grown) == s.call_return >= 0;
+  s.zeros == 1 && s.links == recycled && s.slots == recycled && big(r, s.grown) == s.call_return >= 0
 }
 
 function finished(s: machine.State, r: value.Interval, register_entry: bool): bool {
@@ -279,7 +279,7 @@ function finished(s: machine.State, r: value.Interval, register_entry: bool): bo
       return false;
     }
   }
-  return true;
+  true
 }
 
 function unguarded(s: machine.State, original: machine.State, r: value.Interval): machine.State {
@@ -299,16 +299,16 @@ function unguarded(s: machine.State, original: machine.State, r: value.Interval)
       return machine.State { ...s, ok: false };
     }
   }
-  return machine.State { ...s, regs: regs, flags: condition.unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 && s.call_return == -1 };
+  machine.State { ...s, regs: regs, flags: condition.unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 && s.call_return == -1 }
 }
 
 function reject_heap_operation(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  return machine.State { ...s, ok: false };
+  machine.State { ...s, ok: false }
 }
 
 function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, grown: bool): bool {
   let ops = machine.Instructions { address: address, heap_store: heap_store, stack_step: stack_step, pointer_lea: pointer_lea, comparison: comparison, test: test, dependency_call: dependency_call, heap_operation: reject_heap_operation };
-  return machine.path(p, r, register_entry, initial(r, register_entry, grown), unguarded, ops, finished);
+  machine.path(p, r, register_entry, initial(r, register_entry, grown), unguarded, ops, finished)
 }
 
 pub function check(output: string): bool {
@@ -326,5 +326,5 @@ pub function check(output: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }

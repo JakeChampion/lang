@@ -4,19 +4,19 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function evaluate(kind: i32, values: i32[], input: f64): Result[f64, affine_inverse.InvertError] {
-  return affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never);
+  affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, input, never)
 }
 
 function exact(result: Result[f64, affine_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false }
 }
 
 function close(result: Result[f64, affine_inverse.InvertError], expected: f64): bool {
-  return match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false };
+  match result { Ok(value) => (value - expected).abs() <= 1e-12, _ => false }
 }
 
 function identities(): test.TestOutcome {
@@ -33,14 +33,14 @@ function identities(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function arithmetic(): test.TestOutcome {
-  return test.assert_true(exact(evaluate(1, [131072, 65536, 0], 0.25), 0.5)
+  test.assert_true(exact(evaluate(1, [131072, 65536, 0], 0.25), 0.5)
     && exact(evaluate(1, [131072, 65536, -16384], 0.25), 0.75)
     && exact(evaluate(2, [131072, 65536, -16384, 16384], 0.5), 0.75)
-    && exact(evaluate(1, [131072, 131072, -65536], 0.25), 0.75));
+    && exact(evaluate(1, [131072, 131072, -65536], 0.25), 0.75))
 }
 
 function flats_and_range(): test.TestOutcome {
@@ -58,7 +58,7 @@ function flats_and_range(): test.TestOutcome {
       return test.fail("initial and terminal flats and nearest range values");
     }
   }
-  return test.assert_true(close(evaluate(2, [131072, 65536, 0, 32768], 1.0), 0.7071067811865475));
+  test.assert_true(close(evaluate(2, [131072, 65536, 0, 32768], 1.0), 0.7071067811865475))
 }
 
 function admission(): test.TestOutcome {
@@ -86,7 +86,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = affine_inverse.invert(tag_data.ParametricData { function_type: kind, coefficients: values }, 0.5, (): bool => {
       polls.set(polls.get() + 1);
-      return true;
+      true
     });
     if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("affine inverse admission before callbacks");
@@ -97,7 +97,7 @@ function admission(): test.TestOutcome {
       return test.fail("finite normalized inverse input");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -106,7 +106,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = affine_inverse.invert(tag_data.ParametricData { function_type: 2, coefficients: values }, 1.0, (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if stop < 3 {
         if polls.get() != stop || match result { Err(affine_inverse.InvertError.Cancelled) => false, _ => true } {
@@ -117,7 +117,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -125,9 +125,9 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(values);
   let result = affine_inverse.invert(tag_data.ParametricData { function_type: 1, coefficients: values }, 0.25, (): bool => {
     shared.set(shared.get().with(0, 65536));
-    return false;
+    false
   });
-  return test.assert_true(exact(result, 0.5) && values[0] == 131072 && shared.get()[0] == 65536 && exact(evaluate(1, shared.get(), 0.25), 0.25) && exact(evaluate(1, values, 0.25), 0.5));
+  test.assert_true(exact(result, 0.5) && values[0] == 131072 && shared.get()[0] == 65536 && exact(evaluate(1, shared.get(), 0.25), 0.25) && exact(evaluate(1, values, 0.25), 0.5))
 }
 
 @noinline
@@ -135,15 +135,15 @@ function ordinary_range(input: f64): f64 {
   let white = 1.0 / 65536.0;
   let maximum = 0.5 + white.pow(4.0);
   let target = if input > maximum { maximum } else { input };
-  return ((target - 0.5).pow(0.25) + 16383.0 / 65536.0) / 0.25;
+  ((target - 0.5).pow(0.25) + 16383.0 / 65536.0) / 0.25
 }
 
 function range_phase(): test.TestOutcome {
   let next = f64_from_bits(0x3fe0000000000001);
   let values = [262144, 16384, -16383, 32768];
-  return test.assert_true((ordinary_range(next) - 1.0).abs() > 1e-12 && exact(evaluate(2, values, next), 1.0)
+  test.assert_true((ordinary_range(next) - 1.0).abs() > 1e-12 && exact(evaluate(2, values, next), 1.0)
     && exact(evaluate(2, values, 0.5), 0.99993896484375)
-    && exact(evaluate(2, values, f64_from_bits(0x3fdfffffffffffff)), 0.99993896484375));
+    && exact(evaluate(2, values, f64_from_bits(0x3fdfffffffffffff)), 0.99993896484375))
 }
 
 function boundaries(): test.TestOutcome {
@@ -159,7 +159,7 @@ function boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function main(): i32 {
@@ -172,5 +172,5 @@ pub function main(): i32 {
   runner = runner.it("ICC affine inverse COW and fresh calls", ownership);
   runner = runner.it("ICC affine inverse exact range phase", range_phase);
   runner = runner.it("ICC affine inverse domain boundaries", boundaries);
-  return runner.finish();
+  runner.finish()
 }

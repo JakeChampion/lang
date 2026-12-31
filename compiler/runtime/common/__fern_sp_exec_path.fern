@@ -40,7 +40,7 @@ function __fern_sp_exec_path(cmdz: usize, clen: i32, argv: usize, envp: usize): 
   if denied {
     return -13;
   }
-  return -2;
+  -2
 }
 
 // The entry `PATH=...` of `envp`, or 0.
@@ -58,7 +58,7 @@ function __fern_sp_path_entry(envp: usize): usize {
     idx += 1;
     entry = __raw_load_ptr(envp, idx);
   }
-  return 0 as usize;
+  0 as usize
 }
 
 // Tries `cmdz` in the directory of `dlen` bytes at `dir`. An empty directory
@@ -76,5 +76,5 @@ function __fern_sp_exec_in(dir: usize, dlen: i32, cmdz: usize, clen: i32, argv: 
   __raw_store8(pre, dlen, 47);
   let rc = __fern_sp_exec_at(pre, dlen + 1, cmdz, clen, argv, envp);
   let pre_own = __raw_string(pre, dlen + 1);
-  return rc;
+  rc
 }

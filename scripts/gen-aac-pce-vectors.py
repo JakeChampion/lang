@@ -201,8 +201,8 @@ def main():
         for layout in UNSUPPORTED:
             stream, _ = encode(layout)
             unsupported.append(f'    "{packed(stream)}"')
-    text += 'pub function vectors(): aac_vectors.Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n\n'
-    text += 'pub function unsupported(): string[] {\n  return [\n' + ',\n'.join(unsupported) + ',\n  ];\n}\n'
+    text += 'pub function vectors(): aac_vectors.Vector[] {\n  [\n' + ',\n'.join(rows) + ',\n  ]\n}\n\n'
+    text += 'pub function unsupported(): string[] {\n  [\n' + ',\n'.join(unsupported) + ',\n  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_pce_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

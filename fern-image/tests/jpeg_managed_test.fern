@@ -15,46 +15,46 @@ import "./fixtures/jpeg_headers" as headers;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function append(output: u8[], input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function segment(marker: i32, data: [u8]): u8[] {
   let length = data.len() + 2;
-  return append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data);
+  append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data)
 }
 
 function insert(input: [u8], at: i32, data: [u8]): u8[] {
-  return append(append(append([], input[:at]), data), input[at:]);
+  append(append(append([], input[:at]), data), input[at:])
 }
 
 function frozen(): u8[] {
-  return match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
+  match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] }
 }
 
 function be32(input: u8[], at: i32, value: i32): u8[] {
-  return input.with(at, (value >> 24 & 255) as u8).with(at + 1, (value >> 16 & 255) as u8).with(at + 2, (value >> 8 & 255) as u8).with(at + 3, (value & 255) as u8);
+  input.with(at, (value >> 24 & 255) as u8).with(at + 1, (value >> 16 & 255) as u8).with(at + 2, (value >> 8 & 255) as u8).with(at + 3, (value & 255) as u8)
 }
 
 function column(input: u8[], at: i32, x: i32, y: i32, z: i32): u8[] {
-  return be32(be32(be32(input, at + 8, x), at + 12, y), at + 16, z);
+  be32(be32(be32(input, at + 8, x), at + 12, y), at + 16, z)
 }
 
 // Wide colorants in the rXYZ, gXYZ, and bXYZ tags of the frozen profile.
 function wide(): u8[] {
-  return column(column(column(frozen(), 460, 33758, 15807, -72), 500, 19130, 45364, 2746), 480, 10302, 4365, 51387);
+  column(column(column(frozen(), 460, 33758, 15807, -72), 500, 19130, 45364, 2746), 480, 10302, 4365, 51387)
 }
 
 // One APP2 payload: the identifier, the sequence number, the total, and the data.
 function app2(sequence: i32, total: i32, data: [u8]): u8[] {
   let bytes = append([b'I', b'C', b'C', b'_', b'P', b'R', b'O', b'F', b'I', b'L', b'E', 0], [sequence as u8, total as u8]);
-  return append(bytes, data);
+  append(bytes, data)
 }
 
 // The profile in `chunks` APP2 segments, last chunk first.
@@ -67,16 +67,16 @@ function segments(profile: [u8], chunks: i32): u8[] {
     let end = if sequence == chunks { profile.len() } else { start + size };
     output = append(output, segment(226, app2(sequence, chunks, profile[start:end])));
   }
-  return output;
+  output
 }
 
 // The JFIF segment of each fixture ends at byte 20.
 function tagged(plain: [u8], profile: [u8], chunks: i32): u8[] {
-  return insert(plain, 20, segments(profile, chunks));
+  insert(plain, 20, segments(profile, chunks))
 }
 
 function exif_segment(): u8[] {
-  return segment(225, [b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 165, 90, 0, 0, 0, 0]);
+  segment(225, [b'E', b'x', b'i', b'f', 0, 0, b'M', b'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 165, 90, 0, 0, 0, 0])
 }
 
 function equal(actual: [u8], wanted: [u8]): bool {
@@ -88,11 +88,11 @@ function equal(actual: [u8], wanted: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_layout(a: pixels.Layout, b: pixels.Layout): bool {
-  return a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes && pixels.channels(a.format) == pixels.channels(b.format);
+  a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes && pixels.channels(a.format) == pixels.channels(b.format)
 }
 
 // The composition of qualified parts: strict decode, model, tables, and image transform.
@@ -100,16 +100,16 @@ function composed(plain: [u8], profile: [u8], filter: chroma.Filter): Result[pix
   let stored = match rgb.decode(plain, filter, rgb.default_limits(), never) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Decode(e)); } };
   let data = match matrix_model.read(profile, envelope.Intent.Relative, matrix_model.default_limits(), never) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Model(e)); } };
   let tables = match srgb_image.prepare(data, matrix_trc_eval.default_limits(), srgb_image.table_bytes(), never) { Ok(v) => v, Err(e) => { return Err(managed.ManagedError.Transform(e)); } };
-  return match srgb_image.apply(tables, stored, srgb_image.default_limits(), never) { Ok(v) => Ok(v), Err(e) => Err(managed.ManagedError.Transform(e)) };
+  match srgb_image.apply(tables, stored, srgb_image.default_limits(), never) { Ok(v) => Ok(v), Err(e) => Err(managed.ManagedError.Transform(e)) }
 }
 
 function decode(input: [u8], filter: chroma.Filter): Result[managed.ManagedImage, managed.ManagedError] {
-  return managed.decode(input, filter, envelope.Intent.Relative, managed.default_limits(), never);
+  managed.decode(input, filter, envelope.Intent.Relative, managed.default_limits(), never)
 }
 
 function rejected(input: [u8], wanted: managed.ManagedError): bool {
   let planned = match managed.inspect(input, envelope.Intent.Relative, managed.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false };
-  return planned && match decode(input, chroma.Filter.Nearest) { Err(e) => e == wanted, Ok(_) => false };
+  planned && match decode(input, chroma.Filter.Nearest) { Err(e) => e == wanted, Ok(_) => false }
 }
 
 function compositions(): test.TestOutcome {
@@ -142,11 +142,11 @@ function compositions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function be_value(input: [u8], at: i32): i32 {
-  return input[at] as i32 << 24 | input[at + 1] as i32 << 16 | input[at + 2] as i32 << 8 | input[at + 3] as i32;
+  input[at] as i32 << 24 | input[at + 1] as i32 << 16 | input[at + 2] as i32 << 8 | input[at + 3] as i32
 }
 
 function wide_changes_pixels(): test.TestOutcome {
@@ -157,7 +157,7 @@ function wide_changes_pixels(): test.TestOutcome {
   let Ok(result) = decode(tagged(plain, wide()[:], 2), chroma.Filter.Nearest) else {
     return test.fail("managed decode");
   };
-  return test.assert_true(result.managed && !equal(result.image.data, stored.data));
+  test.assert_true(result.managed && !equal(result.image.data, stored.data))
 }
 
 function absence(): test.TestOutcome {
@@ -177,7 +177,7 @@ function absence(): test.TestOutcome {
       return test.fail("a file with no profile gives its device RGB");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exif_and_icc(): test.TestOutcome {
@@ -197,7 +197,7 @@ function exif_and_icc(): test.TestOutcome {
   let Ok(spread) = decode(insert(insert(input, 20 + exif_segment().len(), comment), input.len() - plain.len() + 20 + comment.len(), segment(254, [b'y'])), chroma.Filter.Nearest) else {
     return test.fail("comments between the APP2 segments");
   };
-  return test.assert_true(equal(spread.image.data, wanted.data));
+  test.assert_true(equal(spread.image.data, wanted.data))
 }
 
 function strict_entry_points(): test.TestOutcome {
@@ -216,7 +216,7 @@ function strict_entry_points(): test.TestOutcome {
     return test.fail("strict decode");
   };
   let bytes = match raw.icc { Some(v) => equal(v, frozen()), None => false };
-  return test.assert_true(bytes && equal(raw.image.data, stored.data));
+  test.assert_true(bytes && equal(raw.image.data, stored.data))
 }
 
 function metadata_errors(): test.TestOutcome {
@@ -242,7 +242,7 @@ function metadata_errors(): test.TestOutcome {
     return test.fail("a forward LUT stays unsupported without a matrix fallback");
   }
   let gray = insert(headers.gray(), 20, segments(profile[:], 1));
-  return test.assert_true(rejected(gray, managed.ManagedError.Decode(rgb.RgbError.Unsupported)));
+  test.assert_true(rejected(gray, managed.ManagedError.Decode(rgb.RgbError.Unsupported)))
 }
 
 function intents(): test.TestOutcome {
@@ -252,14 +252,14 @@ function intents(): test.TestOutcome {
       let polls = cell_new(0);
       let result = managed.decode(source, chroma.Filter.Nearest, intent, managed.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       if polls.get() != 0 || match result { Err(managed.ManagedError.Model(matrix_model.ModelError.Intent)) => false, _ => true } {
         return test.fail("only Relative intent, before callbacks");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -298,19 +298,19 @@ function limits(): test.TestOutcome {
     let polls = cell_new(0);
     let result = managed.decode(input, chroma.Filter.Nearest, envelope.Intent.Relative, less, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     let planning = cell_new(0);
     let _ = managed.inspect(input, envelope.Intent.Relative, less, (): bool => {
       planning.set(planning.get() + 1);
-      return false;
+      false
     });
     if polls.get() != planning.get() || match result { Err(e) => e != transform_limit, Ok(_) => true } {
       return test.fail("one-less transform admission precedes the pixel decode");
     }
   }
   let none = managed.ManagedLimits { ...exact, max_table_bytes: 0, image: srgb_image.ImageLimits { ...exact.image, max_planned_bytes: 0 } };
-  return test.assert_true(match managed.decode(plain, chroma.Filter.Nearest, envelope.Intent.Relative, none, never) { Ok(v) => !v.managed, Err(_) => false });
+  test.assert_true(match managed.decode(plain, chroma.Filter.Nearest, envelope.Intent.Relative, none, never) { Ok(v) => !v.managed, Err(_) => false })
 }
 
 function framing(): test.TestOutcome {
@@ -320,7 +320,7 @@ function framing(): test.TestOutcome {
       return test.fail("every truncated stream prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -328,7 +328,7 @@ function cancellation(): test.TestOutcome {
   let count = cell_new(0);
   let success = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): bool => {
     count.set(count.get() + 1);
-    return false;
+    false
   });
   if match success { Ok(_) => false, Err(_) => true } || count.get() < 2560 {
     return test.fail("complete managed decode poll coverage");
@@ -337,13 +337,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = managed.decode(input, chroma.Filter.Bilinear, envelope.Intent.Relative, managed.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(managed.ManagedError.Cancelled) => false, _ => true } {
       return test.fail(f"managed decode cancellation poll {stop}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -358,5 +358,5 @@ function main(): i32 {
   runner = runner.it("exact and one-less APP2, profile, and transform admission", limits);
   runner = runner.it("all stream prefixes", framing);
   runner = runner.it("every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

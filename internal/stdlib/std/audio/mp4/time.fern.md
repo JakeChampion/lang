@@ -51,7 +51,7 @@ pub function clock(input: [u8], box: boxes.Box): Result[Clock, pcm.AudioError] {
   if duration > 9223372036854775807u64 {
     return Err(pcm.Limit);
   }
-  return Ok(Clock { scale: scale, duration: duration as i64 });
+  Ok(Clock { scale: scale, duration: duration as i64 })
 }
 
 // Check both track-header versions before reading their identifier and flags.
@@ -80,7 +80,7 @@ pub function track_id(input: [u8], box: boxes.Box): Result[TrackId, pcm.AudioErr
   if id == 0u32 {
     return Err(pcm.Header);
   }
-  return Ok(TrackId { id: id, enabled: (input[box.data + 3] & 1u8) != 0u8 });
+  Ok(TrackId { id: id, enabled: (input[box.data + 3] & 1u8) != 0u8 })
 }
 
 // Validate the optional edit hierarchy and both signed media-time encodings.
@@ -117,7 +117,7 @@ pub function edits(input: [u8], track: [boxes.Box], budget: boxes.Budget, maximu
     }
     out = out.append(Edit { duration: duration as i64, media_time: media_time });
   }
-  return Ok((next, out));
+  Ok((next, out))
 }
 
 pub function rescale(value: i64, to: u32, from: u32): Result[i64, pcm.AudioError] {
@@ -133,7 +133,7 @@ pub function rescale(value: i64, to: u32, from: u32): Result[i64, pcm.AudioError
   let Some(total) = high +? low else {
     return Err(pcm.Limit);
   };
-  return Ok(total);
+  Ok(total)
 }
 
 pub function nearest(value: i64, to: u32, from: u32): Result[i64, pcm.AudioError] {
@@ -145,6 +145,6 @@ pub function nearest(value: i64, to: u32, from: u32): Result[i64, pcm.AudioError
   let Some(rounded) = total +? 1i64 else {
     return Err(pcm.Limit);
   };
-  return Ok(rounded);
+  Ok(rounded)
 }
 ```

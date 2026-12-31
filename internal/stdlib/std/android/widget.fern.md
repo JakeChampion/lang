@@ -70,13 +70,13 @@ pub function action(e: jni.Env, intent: usize): string {
     return "";
   };
   defer c.release(e);
-  return c.get_action(e, bindings.Intent { ref: intent }).unwrap_or("");
+  c.get_action(e, bindings.Intent { ref: intent }).unwrap_or("")
 }
 
 function set_text(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[(), jni.JavaError] {
   let label = jni.checked_string(e, text)?;
   defer jni.delete_local_ref(e, label);
-  return c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label.ref });
+  c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label.ref })
 }
 
 function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[(), jni.JavaError] {
@@ -89,7 +89,7 @@ function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.Remot
     return Ok(());
   }
   defer jni.delete_local_ref(e, pending.local());
-  return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
+  c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending)
 }
 
 function launch_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, request: i32, intent: bindings.Intent): Result[(), jni.JavaError] {
@@ -98,7 +98,7 @@ function launch_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteVi
     return Ok(());
   }
   defer jni.delete_local_ref(e, pending.local());
-  return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
+  c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending)
 }
 
 function action_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, launch: bindings.Intent, name: string): Result[(), jni.JavaError] {
@@ -106,7 +106,7 @@ function action_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteVi
   defer jni.delete_local_ref(e, intent.local());
   let aimed = c.intent.set_action(e, intent, name)?;
   defer jni.delete_local_ref(e, aimed.local());
-  return launch_button(e, c, views, context, item, 128 + item, intent);
+  launch_button(e, c, views, context, item, 128 + item, intent)
 }
 
 function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, look: Look): Result[bool, jni.JavaError] {
@@ -134,7 +134,7 @@ function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, 
       }
     }
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, provider: string, look: Look): Result[bool, jni.JavaError] {
@@ -150,7 +150,7 @@ function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, prov
   }
   let component = c.component_name.new(e, package, provider)?;
   c.app_widget_manager.update_app_widget(e, manager, component, views)?;
-  return Ok(true);
+  Ok(true)
 }
 
 // Shows the layout on every widget for the given provider.
@@ -163,6 +163,6 @@ pub function show(e: jni.Env, context: usize, provider: string, look: Look): boo
     return false;
   };
   defer c.release(e);
-  return update(e, c, bindings.Context { ref: context }, provider, look).unwrap_or(false);
+  update(e, c, bindings.Context { ref: context }, provider, look).unwrap_or(false)
 }
 ```

@@ -31,7 +31,7 @@ pub opaque struct Decoder { rate: i32, channels: i32, free: i32, history: f32[],
 pub struct Frame { sample_rate: i32, channels: i32, bytes_read: i32, samples: f32[] }
 
 pub function decoder(): Decoder {
-  return Decoder { rate: 0, channels: 0, free: 0, history: spectral.zeros(960), bands: spectral.zeros(1152), lines: spectral.zeros(1728), transform: spectral.zeros(128), widths: __alloc_u8(64), scales: spectral.zeros(64) };
+  Decoder { rate: 0, channels: 0, free: 0, history: spectral.zeros(960), bands: spectral.zeros(1152), lines: spectral.zeros(1728), transform: spectral.zeros(128), widths: __alloc_u8(64), scales: spectral.zeros(64) }
 }
 
 struct Header { rate: i32, channels: i32, separate: i32, bytes: i32, free: i32, crc: bool }
@@ -41,18 +41,18 @@ const RATES: i32[] = [44100, 48000, 32000];
 const LOW_BITRATES: i32[] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
 
 function invalid_header(input: [u8], a: i32, version: i32, rate_index: i32, bitrate_index: i32): bool {
-  return input[0] != 255u8 || a >> 5 != 7 || version == 1 || (a & 6) == 0 || rate_index == 3 || bitrate_index == 15 || (input[3] & 3u8) == 2u8;
+  input[0] != 255u8 || a >> 5 != 7 || version == 1 || (a & 6) == 0 || rate_index == 3 || bitrate_index == 15 || (input[3] & 3u8) == 2u8
 }
 
 function frame_length(bitrate: i32, rate: i32, base: i32, padding: i32): i32 {
   if bitrate != 0 {
     return 4 * (12000 * bitrate / rate + padding);
   }
-  return if base > 0 { base + 4 * padding } else { 0 };
+  if base > 0 { base + 4 * padding } else { 0 }
 }
 
 function separate_bands(mode: i32, flags: u8): i32 {
-  return if mode == 1 { 4 * (1 + (flags as i32 >> 4 & 3)) } else { 32 };
+  if mode == 1 { 4 * (1 + (flags as i32 >> 4 & 3)) } else { 32 }
 }
 
 // A free-format header has zero bytes until its unpadded extent is known.
@@ -81,21 +81,21 @@ function parsed(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioE
     return Err(pcm.Limit);
   }
   let bytes = frame_length(bitrate, rate, base, padding);
-  return Ok(Header { rate: rate, channels: if mode == 3 { 1 } else { 2 }, separate: separate_bands(mode, input[3]), bytes: bytes, free: base, crc: crc });
+  Ok(Header { rate: rate, channels: if mode == 3 { 1 } else { 2 }, separate: separate_bands(mode, input[3]), bytes: bytes, free: base, crc: crc })
 }
 
 // Return the encoded frame length from its header, or zero when a free-format
 // frame needs lookahead. A known free extent excludes the four-byte padding slot.
 pub function frame_bytes(input: [u8], free: i32, maximum: i32): Result[i32, pcm.AudioError] {
   let h = packet_header(input, free, maximum)?;
-  return Ok(h.bytes);
+  Ok(h.bytes)
 }
 
 function packet_header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
   if free < 0 || free % 4 != 0 || free > 1073741820 {
     return Err(pcm.Header);
   }
-  return parsed(input, free, maximum);
+  parsed(input, free, maximum)
 }
 
 function header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
@@ -108,7 +108,7 @@ function header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioE
   if h.bytes > input.len() {
     return Err(pcm.Truncated);
   }
-  return Ok(h);
+  Ok(h)
 }
 
 // Decode a frame whose byte extent was established by a container or stream reader.
@@ -127,7 +127,7 @@ pub function (own state: Decoder) decode_packet_into(packet: [u8], own output: f
   if let Err(e) = pcm.check_input(packet, limits) {
     return (state, Err(e));
   }
-  return decode_header_into(state, packet, h, output, limits);
+  decode_header_into(state, packet, h, output, limits)
 }
 
 function allocation(data: [u8], h: Header, own widths: u8[]): (u8[], Result[i32, pcm.AudioError]) {
@@ -152,7 +152,7 @@ function allocation(data: [u8], h: Header, own widths: u8[]): (u8[], Result[i32,
       widths = widths.with(2 * band + ch, width as u8);
     }
   }
-  return (widths, Ok(pos));
+  (widths, Ok(pos))
 }
 
 // Sample fields are 2–15 bits. Their complete extent is checked once
@@ -167,7 +167,7 @@ function sample_code(data: [u8], pos: i32, width: i32): i32 {
   if end > 16 {
     value |= data[at + 2] as i32;
   }
-  return value >> 24 - end & (1 << width) - 1;
+  value >> 24 - end & (1 << width) - 1
 }
 
 function scales_for(frame: [u8], data: [u8], h: Header, own widths: u8[], own scales: f32[]): (u8[], f32[], Result[i32, pcm.AudioError]) {
@@ -196,7 +196,7 @@ function scales_for(frame: [u8], data: [u8], h: Header, own widths: u8[], own sc
   if (pos + slot_bits * 12 + 7) / 8 > data.len() {
     return (widths, scales, Err(pcm.Truncated));
   }
-  return (widths, scales, Ok(pos));
+  (widths, scales, Ok(pos))
 }
 
 function decode_slots(data: [u8], h: Header, widths: [u8], scales: [f32], pos: i32, own samples: f32[]): f32[] {
@@ -219,7 +219,7 @@ function decode_slots(data: [u8], h: Header, widths: [u8], scales: [f32], pos: i
       }
     }
   }
-  return samples;
+  samples
 }
 
 function render(own state: Decoder, input: [u8], h: Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -236,7 +236,7 @@ function render(own state: Decoder, input: [u8], h: Header, own output: f32[]): 
   };
   bands = decode_slots(data, h, next_widths, next_scales, pos, bands);
   let (next, samples, next_bands, next_lines, next_transform) = synthesis.granule12_into(history, bands, h.channels, output, 0, lines, transform);
-  return (Decoder { rate: h.rate, channels: h.channels, free: if h.free > 0 { h.free } else { free }, history: next, bands: next_bands, lines: next_lines, transform: next_transform, widths: next_widths, scales: next_scales }, Ok(Frame { sample_rate: h.rate, channels: h.channels, bytes_read: h.bytes, samples: samples }));
+  (Decoder { rate: h.rate, channels: h.channels, free: if h.free > 0 { h.free } else { free }, history: next, bands: next_bands, lines: next_lines, transform: next_transform, widths: next_widths, scales: next_scales }, Ok(Frame { sample_rate: h.rate, channels: h.channels, bytes_read: h.bytes, samples: samples }))
 }
 
 pub function (own state: Decoder) decode_frame_into(input: [u8], own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -244,7 +244,7 @@ pub function (own state: Decoder) decode_frame_into(input: [u8], own output: f32
     return (state, Err(e));
   }
   let h = match header(input, state.free, limits.max_input_bytes) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
-  return decode_header_into(state, input, h, output, limits);
+  decode_header_into(state, input, h, output, limits)
 }
 
 function decode_header_into(own state: Decoder, input: [u8], h: Header, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -252,12 +252,12 @@ function decode_header_into(own state: Decoder, input: [u8], h: Header, own outp
   if output.len() < count {
     return (state, Err(pcm.Buffer));
   }
-  return render(state, input, h, output);
+  render(state, input, h, output)
 }
 
 // Decode an MPEG file with optional leading ID3v2 and trailing APE/ID3v1 tags.
 pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
-  return seek.with_audio(input, limits, (audio: [u8], _: i32): Result[Decoded, pcm.AudioError] => decode_raw(audio, limits));
+  seek.with_audio(input, limits, (audio: [u8], _: i32): Result[Decoded, pcm.AudioError] => decode_raw(audio, limits))
 }
 
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
@@ -292,22 +292,22 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
       return Err(pcm.Header);
     }
   }
-  return Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: samples });
+  Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: samples })
 }
 
 pub opaque struct SeekIndex { index: seek.Index }
 
 function seek_frame(input: [u8], free: i32, limits: pcm.Limits): Result[seek.Frame, pcm.AudioError] {
   let h = header(input, free, limits.max_input_bytes)?;
-  return Ok(seek.Frame { rate: h.rate, channels: h.channels, bytes: h.bytes, free: free.max(h.free) });
+  Ok(seek.Frame { rate: h.rate, channels: h.channels, bytes: h.bytes, free: free.max(h.free) })
 }
 
 pub function seek_index(input: [u8], max_entries: i32, limits: pcm.Limits): Result[SeekIndex, pcm.AudioError] {
-  return Ok(SeekIndex { index: seek.build(input, 384, max_entries, limits, seek_frame)? });
+  Ok(SeekIndex { index: seek.build(input, 384, max_entries, limits, seek_frame)? })
 }
 
 pub function (value: SeekIndex) frames(): i64 {
-  return value.index.frames();
+  value.index.frames()
 }
 
 pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i32, own output: f32[]): Result[f32[], pcm.AudioError] {
@@ -333,6 +333,6 @@ pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i3
     written = after;
     output = filled;
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

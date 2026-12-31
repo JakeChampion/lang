@@ -31,7 +31,7 @@ function complete(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_bytes(reader: memory.Source, bytes: [u8], packet: tables.Packet): Result[(), string] {
@@ -45,7 +45,7 @@ function packet_bytes(reader: memory.Source, bytes: [u8], packet: tables.Packet)
       return Err("original AAC packet bytes");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function packets(): test.TestOutcome {
@@ -65,12 +65,12 @@ function packets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("bounded native AAC MP4 file input");
   r = r.it("all complete-view configurations, clocks, edits, and packets", complete);
   r = r.it("bounded packet windows preserve original AAC bytes", packets);
-  return r.finish();
+  r.finish()
 }

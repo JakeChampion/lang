@@ -31,16 +31,16 @@ pub fip function submit(own s: storage_core.State, kind: i32, page: i32, offset:
   s = storage_core.State { ...s, due: s.due.with(i, 0i64) };
   s = storage_core.State { ...s, completion_status: s.completion_status.with(i, 0) };
   s = storage_core.State { ...s, completion_value: s.completion_value.with(i, 0i64) };
-  return storage_core.State {
+  storage_core.State {
     ...s, serial: ticket, outstanding: s.outstanding + 1,
     status: 0, result_slot: i, result_ticket: ticket, result_value: 0i64,
-  };
+  }
 }
 
 fip function finish(own s: storage_core.State, slot: i32, status: i32, value: i64): storage_core.State {
   s = storage_core.State { ...s, completion_status: s.completion_status.with(slot, status) };
   s = storage_core.State { ...s, completion_value: s.completion_value.with(slot, value) };
-  return storage_core.State { ...s, phase: s.phase.with(slot, 3) };
+  storage_core.State { ...s, phase: s.phase.with(slot, 3) }
 }
 
 fip function dispatch(own s: storage_core.State, slot: i32): storage_core.State {
@@ -72,7 +72,7 @@ fip function dispatch(own s: storage_core.State, slot: i32): storage_core.State 
   s = storage_core.State { ...s, frame_pin: s.frame_pin.with(frame, slot + 1) };
   s = storage_core.State { ...s, page_pin: s.page_pin.with(page, slot + 1) };
   s = storage_core.State { ...s, due: s.due.with(slot, s.tick + s.delay[slot] as i64) };
-  return storage_core.State { ...s, phase: s.phase.with(slot, 2) };
+  storage_core.State { ...s, phase: s.phase.with(slot, 2) }
 }
 
 fip function load(own s: storage_core.State, frame: i32, page: i32): storage_core.State {
@@ -82,7 +82,7 @@ fip function load(own s: storage_core.State, frame: i32, page: i32): storage_cor
     i += 1;
   }
   s = storage_core.State { ...s, mapped: s.mapped.with(frame, page) };
-  return storage_core.State { ...s, dirty: s.dirty.with(frame, 0) };
+  storage_core.State { ...s, dirty: s.dirty.with(frame, 0) }
 }
 
 fip function flush(own s: storage_core.State, frame: i32, page: i32): storage_core.State {
@@ -93,7 +93,7 @@ fip function flush(own s: storage_core.State, frame: i32, page: i32): storage_co
       i += 1;
     }
   }
-  return storage_core.State { ...s, dirty: s.dirty.with(frame, 0) };
+  storage_core.State { ...s, dirty: s.dirty.with(frame, 0) }
 }
 
 fip function complete(own s: storage_core.State, slot: i32): storage_core.State {
@@ -125,7 +125,7 @@ fip function complete(own s: storage_core.State, slot: i32): storage_core.State 
     touched = 0i64;
   }
   s = storage_core.State { ...s, touched: s.touched.with(frame, touched) };
-  return finish(s, slot, 0, result);
+  finish(s, slot, 0, result)
 }
 
 pub fip function advance(own s: storage_core.State): storage_core.State {
@@ -148,7 +148,7 @@ pub fip function advance(own s: storage_core.State): storage_core.State {
     s = storage_core.State { ...s, cursor: (slot + 1) % s.capacity, work: s.work + 1 };
     i += 1;
   }
-  return storage_core.result(s, 0, -1, 0i64, 0i64);
+  storage_core.result(s, 0, -1, 0i64, 0i64)
 }
 
 pub fip function collect(own s: storage_core.State, slot: i32, ticket: i64): storage_core.State {
@@ -165,5 +165,5 @@ pub fip function collect(own s: storage_core.State, slot: i32, ticket: i64): sto
   let value = s.completion_value[slot];
   s = storage_core.State { ...s, phase: s.phase.with(slot, 0) };
   s = storage_core.State { ...s, outstanding: s.outstanding - 1 };
-  return storage_core.result(s, status, slot, ticket, value);
+  storage_core.result(s, status, slot, ticket, value)
 }

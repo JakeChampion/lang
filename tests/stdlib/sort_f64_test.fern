@@ -6,7 +6,7 @@ function near(a: f64, b: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.0001;
+  d < 0.0001
 }
 
 function test_ascending(): test.TestOutcome {
@@ -18,7 +18,7 @@ function test_ascending(): test.TestOutcome {
   if !near(asc[1], 1.2) {
     return test.fail("second");
   }
-  return test.assert_true(near(asc[5], 5.9));
+  test.assert_true(near(asc[5], 5.9))
 }
 
 function test_descending(): test.TestOutcome {
@@ -27,7 +27,7 @@ function test_descending(): test.TestOutcome {
   if !near(desc[0], 5.9) {
     return test.fail("max first");
   }
-  return test.assert_true(near(desc[5], 1.1));
+  test.assert_true(near(desc[5], 1.1))
 }
 
 function test_immutable(): test.TestOutcome {
@@ -36,7 +36,7 @@ function test_immutable(): test.TestOutcome {
   if !near(xs[0], 3.5) {
     return test.fail("input mutated");
   }
-  return test.assert_true(near(sorted[0], 1.2));
+  test.assert_true(near(sorted[0], 1.2))
 }
 
 function test_edge_cases(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_edge_cases(): test.TestOutcome {
     return test.fail("single");
   }
   let empty: f64[] = [];
-  return test.assert_true(cmp.sort(empty).len() == 0);
+  test.assert_true(cmp.sort(empty).len() == 0)
 }
 
 function test_negatives(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_negatives(): test.TestOutcome {
   if !near(nasc[0], 0.0 - 3.0) {
     return test.fail("most negative first");
   }
-  return test.assert_true(near(nasc[3], 2.0));
+  test.assert_true(near(nasc[3], 2.0))
 }
 
 function main(): i32 {
@@ -64,5 +64,5 @@ function main(): i32 {
   r = r.it("immutable", test_immutable);
   r = r.it("edge cases", test_edge_cases);
   r = r.it("negatives", test_negatives);
-  return r.finish();
+  r.finish()
 }

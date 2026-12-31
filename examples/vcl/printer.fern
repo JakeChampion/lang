@@ -4,15 +4,15 @@ import "std/array";
 import "./ast";
 
 function indent(n: i32): string {
-  return "    ".repeat(n);
+  "    ".repeat(n)
 }
 
 function quote(s: ast.StrLit): string {
-  return match s.form { "brace" => f"{{\"{s.value}\"}}", "triple" => f"\"\"\"{s.value}\"\"\"", _ => f"\"{s.value}\"" };
+  match s.form { "brace" => f"{{\"{s.value}\"}}", "triple" => f"\"\"\"{s.value}\"\"\"", _ => f"\"{s.value}\"" }
 }
 
 function join_args(args: ast.Expr[]): string {
-  return array.map(args, print_expr).join(", ");
+  array.map(args, print_expr).join(", ")
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -58,7 +58,7 @@ function print_return(r: ast.ReturnStmt): string {
   if r.has_args {
     return f"return ({r.action}({join_args(r.args)}));";
   }
-  return f"return ({r.action});";
+  f"return ({r.action});"
 }
 
 function print_if(s: ast.IfStmt, depth: i32): string {
@@ -75,7 +75,7 @@ function print_if(s: ast.IfStmt, depth: i32): string {
   if s.has_else {
     out += " else " + print_block(s.else_blk, depth);
   }
-  return out;
+  out
 }
 
 pub function print_block(b: ast.Block, depth: i32): string {
@@ -86,7 +86,7 @@ pub function print_block(b: ast.Block, depth: i32): string {
   for stmt in b.stmts {
     out += print_stmt(stmt, depth + 1) + "\n";
   }
-  return out + indent(depth) + "}";
+  out + indent(depth) + "}"
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -138,7 +138,7 @@ function print_props(p: ast.PropBlock, depth: i32): string {
       }
     }
   }
-  return out + indent(depth) + "}";
+  out + indent(depth) + "}"
 }
 
 function print_acl_entry(e: ast.AclEntry): string {
@@ -150,7 +150,7 @@ function print_acl_entry(e: ast.AclEntry): string {
   if e.parens {
     body = f"( {body} )";
   }
-  return f"{bang}{body};";
+  f"{bang}{body};"
 }
 
 function print_acl(a: ast.AclDecl): string {
@@ -158,14 +158,14 @@ function print_acl(a: ast.AclDecl): string {
   for entry in a.entries {
     out += f"{indent(1)}{print_acl_entry(entry)}\n";
   }
-  return out + "}";
+  out + "}"
 }
 
 function print_backend(b: ast.BackendDecl): string {
   if b.none {
     return f"backend {b.name} none;";
   }
-  return f"backend {b.name} {print_props(b.props, 0)}";
+  f"backend {b.name} {print_props(b.props, 0)}"
 }
 
 pub function print_decl(d: ast.Decl): string {
@@ -201,7 +201,7 @@ pub function print_decl(d: ast.Decl): string {
 }
 
 function decl_kind(d: ast.Decl): string {
-  return match d { DVcl(_) => "vcl", DImport(_) => "import", DInclude(_) => "include", _ => "block" };
+  match d { DVcl(_) => "vcl", DImport(_) => "import", DInclude(_) => "include", _ => "block" }
 }
 
 pub function print_program(decls: ast.Decl[]): string {
@@ -215,5 +215,5 @@ pub function print_program(decls: ast.Decl[]): string {
     }
     out += print_decl(decls[i]) + "\n";
   }
-  return out;
+  out
 }

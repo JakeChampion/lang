@@ -5,14 +5,14 @@ struct P { n: i32 }
 function two(n: i32): (E, P) {
   let xs: i32[] = [];
   xs = xs.append(n);
-  return (E { v: xs }, P { n: n });
+  (E { v: xs }, P { n: n })
 }
 
 function grab(n: i32): i32 {
   let (inner_expr, inner_p) = two(n);
   let elems: E[] = [];
   elems = elems.append(inner_expr);
-  return elems[0].v[0] + inner_p.n;
+  elems[0].v[0] + inner_p.n
 }
 
 function main(): i32 {
@@ -22,5 +22,5 @@ function main(): i32 {
     acc += grab(i % 3);
     i += 1;
   }
-  return acc % 7;
+  acc % 7
 }

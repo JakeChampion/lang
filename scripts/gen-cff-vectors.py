@@ -238,7 +238,7 @@ def main() -> None:
     ]
     for name, data in [("cff", cff), ("cid", cid), ("ttf", ttf), ("cff2", cff2), ("ttc", ttc)]:
         parts.append("pub function %s(): string {" % name)
-        parts.append('  return "%s";' % base64.b64encode(data).decode("ascii"))
+        parts.append('  "%s"' % base64.b64encode(data).decode("ascii"))
         parts.append("}")
         parts.append("")
     OUT.write_text("\n".join(parts))

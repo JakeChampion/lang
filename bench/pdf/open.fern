@@ -19,7 +19,7 @@ function count_of(text: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The sum of the widths of the pages, in points.
@@ -30,7 +30,7 @@ function pages(d: read.Document): f64 {
       total += p.crop.right - p.crop.left;
     }
   }
-  return total;
+  total
 }
 
 // The numbers of the objects that are streams.
@@ -41,7 +41,7 @@ function stream_numbers(d: read.Document): i32[] {
       out = out.append(n);
     }
   }
-  return out;
+  out
 }
 
 // The count of the bytes of the streams `numbers` after their filters.
@@ -52,7 +52,7 @@ function streams(d: read.Document, numbers: [i32]): i64 {
       bytes += got.bytes.len() as i64;
     }
   }
-  return bytes;
+  bytes
 }
 
 function main(): i32 {
@@ -94,5 +94,5 @@ function main(): i32 {
     }
     print(["ok", d.page_count().to_string(), d.object_count().to_string(), numbers.len().to_string(), total.to_string(), opened.to_string(), paged.to_string(), decoded.to_string(), (width as i64).to_string()].join(" "));
   }
-  return 0;
+  0
 }

@@ -10,16 +10,16 @@ import "./engine";
 import "./fixture";
 
 function limits(): pcm.Limits {
-  return pcm.Limits { max_input_bytes: 1073741824, max_samples: 4194304 };
+  pcm.Limits { max_input_bytes: 1073741824, max_samples: 4194304 }
 }
 
 function stereo(): pcm.Format {
-  return pcm.Format { sample_rate: demo.RATE, channels: 2, bits_per_sample: 16 };
+  pcm.Format { sample_rate: demo.RATE, channels: 2, bits_per_sample: 16 }
 }
 
 // One second of sound: four notes at 240 beats a minute.
 function tune(): i32[] {
-  return demo.render([demo.Note { pitch: 3, beats: 1.0 }, demo.Note { pitch: 7, beats: 1.0 }, demo.Note { pitch: 10, beats: 1.0 }, demo.Note { pitch: 15, beats: 1.0 }], 240);
+  demo.render([demo.Note { pitch: 3, beats: 1.0 }, demo.Note { pitch: 7, beats: 1.0 }, demo.Note { pitch: 10, beats: 1.0 }, demo.Note { pitch: 15, beats: 1.0 }], 240)
 }
 
 // Each sample of the deck, and the number of its parts.
@@ -35,7 +35,7 @@ function drained(own d: engine.Deck): (i32[], i32, engine.Deck) {
     }
     parts += 1;
   }
-  return (all, parts, deck);
+  (all, parts, deck)
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -47,7 +47,7 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function test_wav_plays_each_sample(): test.TestOutcome {
@@ -60,7 +60,7 @@ function test_wav_plays_each_sample(): test.TestOutcome {
   };
   let head = d.kind.to_string() + " " + d.rate.to_string() + " " + d.channels.to_string() + " " + d.duration_ms().to_string();
   let (all, parts, end) = drained(d);
-  return test.assert_eq(head + " " + same(all, samples).to_string() + " " + (parts > 2).to_string() + " " + end.position_ms().to_string(), "0 44100 2 1000 true true 1000");
+  test.assert_eq(head + " " + same(all, samples).to_string() + " " + (parts > 2).to_string() + " " + end.position_ms().to_string(), "0 44100 2 1000 true true 1000")
 }
 
 function test_flac_plays_each_sample(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_flac_plays_each_sample(): test.TestOutcome {
   };
   let head = d.kind.to_string() + " " + d.duration_ms().to_string() + " " + (file.len() < samples.len() * 2).to_string();
   let (all, parts, end) = drained(d);
-  return test.assert_eq(head + " " + same(all, samples).to_string() + " " + (parts > 2).to_string(), "1 1000 true true true");
+  test.assert_eq(head + " " + same(all, samples).to_string() + " " + (parts > 2).to_string(), "1 1000 true true true")
 }
 
 function test_seek(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_seek(): test.TestOutcome {
     let ended = next.seek(1.0).pull();
     got = got + (at >= 22050i64 && at < 22050i64 + 8192i64).to_string() + " " + right.to_string() + " " + ended.0.done.to_string() + " ";
   }
-  return test.assert_eq(got.trim(), "true true true true true true");
+  test.assert_eq(got.trim(), "true true true true true true")
 }
 
 // The samples of a deck that reads `file` a window at a time, the most
@@ -117,7 +117,7 @@ function streamed(file: u8[], window: i32): Option[Streamed] {
     for i in at as i32..(at as i32 + n).min(bytes.len()) {
       out = out.append(bytes[i]);
     }
-    return out;
+    out
   };
   let Some(d) = engine.open_file(file.len() as i64, source, window) else {
     return None;
@@ -136,7 +136,7 @@ function streamed(file: u8[], window: i32): Option[Streamed] {
     parts += 1;
   }
   let (seeked, after) = deck.seek(0.5).pull();
-  return Some(Streamed { samples: all, most: most, half: seeked.at - (after.len() / seeked.channels.max(1)) as i64, after: after });
+  Some(Streamed { samples: all, most: most, half: seeked.at - (after.len() / seeked.channels.max(1)) as i64, after: after })
 }
 
 // The bytes of `b` from `from` to `to`.
@@ -145,7 +145,7 @@ function range(b: u8[], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 // A deck that reads a WAV, a FLAC or an MP3 file a window at a time gives
@@ -180,7 +180,7 @@ function test_a_file_plays_from_a_window(): test.TestOutcome {
     };
     got = got.append([same(part.samples, whole.samples) && part.samples.len() > 40000, part.most <= 32768, part.half == whole.half && same(part.after, whole.after)].map((b: bool): string => b.to_string()).join(","));
   }
-  return test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true");
+  test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true")
 }
 
 // An M4A file with AAC or ALAC sound, an Ogg Vorbis and an Opus file play
@@ -199,13 +199,13 @@ function test_indexed_files_play_from_a_window(): test.TestOutcome {
     };
     got = got.append([same(part.samples, whole.samples) && part.samples.len() >= 4000, part.most < file.len(), part.half == whole.half && same(part.after, whole.after)].map((b: bool): string => b.to_string()).join(","));
   }
-  return test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true");
+  test.assert_eq(got.join(" "), "true,true,true true,true,true true,true,true true,true,true true,true,true")
 }
 
 function test_other_bytes_do_not_open(): test.TestOutcome {
   let text: u8[] = [104u8, 101u8, 108u8, 108u8, 111u8, 32u8, 102u8, 101u8, 114u8, 110u8];
   let empty: u8[] = [];
-  return test.assert_eq(engine.open(text).is_none().to_string() + " " + engine.open(empty).is_none().to_string(), "true true");
+  test.assert_eq(engine.open(text).is_none().to_string() + " " + engine.open(empty).is_none().to_string(), "true true")
 }
 
 // 100 frames of 1152 samples at 44100 Hz: the deck tells 2612 ms, and
@@ -216,7 +216,7 @@ function test_mp3_length(): test.TestOutcome {
   };
   let length = deck.duration_ms();
   let (all, parts, last) = drained(deck);
-  return test.assert_eq(length.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "2612 230400 2612");
+  test.assert_eq(length.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "2612 230400 2612")
 }
 
 // A file that grows opens from its first bytes, and plays to its end
@@ -229,7 +229,7 @@ function test_a_file_that_grows(): test.TestOutcome {
     for i in at as i32..(at as i32 + n).min(have.get()) {
       out = out.append(file[i]);
     }
-    return out;
+    out
   };
   let early = engine.open_file(engine.GROWING, source, 4096).is_none();
   have.set(file.len() / 2);
@@ -239,7 +239,7 @@ function test_a_file_that_grows(): test.TestOutcome {
   let unknown = deck.duration_ms();
   have.set(file.len());
   let (all, parts, last) = drained(deck.ended_at(file.len()));
-  return test.assert_eq(early.to_string() + " " + unknown.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "true 0 230400 2612");
+  test.assert_eq(early.to_string() + " " + unknown.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "true 0 230400 2612")
 }
 
 // The byte that a deck reads first after a seek.
@@ -250,7 +250,7 @@ function test_the_byte_of_a_seek(): test.TestOutcome {
   let Some(deck) = engine.open(file) else {
     return test.fail("the WAV file did not open");
   };
-  return test.assert_eq(deck.byte_of(0.0).to_string() + " " + (deck.byte_of(1.0) == file.len() as i64).to_string() + " " + ((deck.byte_of(0.5) - 44i64) % 4i64).to_string(), "44 true 0");
+  test.assert_eq(deck.byte_of(0.0).to_string() + " " + (deck.byte_of(1.0) == file.len() as i64).to_string() + " " + ((deck.byte_of(0.5) - 44i64) % 4i64).to_string(), "44 true 0")
 }
 
 // A file of one second: the deck tells its rate and its length, plays its
@@ -271,15 +271,15 @@ function played(file: u8[]): string {
     return "none";
   };
   let (half, n, last) = drained(again.seek(0.5));
-  return head + " " + near((all.len() / end.channels) as i64 * 1000i64 / (end.rate as i64), 1000i64, 120i64).to_string() + " " + (loud > all.len() / 4).to_string() + " " + near((half.len() / last.channels) as i64 * 1000i64 / (last.rate as i64), 500i64, 120i64).to_string();
+  head + " " + near((all.len() / end.channels) as i64 * 1000i64 / (end.rate as i64), 1000i64, 120i64).to_string() + " " + (loud > all.len() / 4).to_string() + " " + near((half.len() / last.channels) as i64 * 1000i64 / (last.rate as i64), 500i64, 120i64).to_string()
 }
 
 function near(got: i64, want: i64, by: i64): bool {
-  return got >= want - by && got <= want + by;
+  got >= want - by && got <= want + by
 }
 
 function test_m4a_ogg_and_opus_play(): test.TestOutcome {
-  return test.assert_eq(played(fixture.m4a()) + " | " + played(fixture.ogg()) + " | " + played(fixture.opus()), "22050 1 true true true true | 22050 1 true true true true | 48000 1 true true true true");
+  test.assert_eq(played(fixture.m4a()) + " | " + played(fixture.ogg()) + " | " + played(fixture.opus()), "22050 1 true true true true | 22050 1 true true true true | 48000 1 true true true true")
 }
 
 // An M4A file with ALAC sound plays as one with AAC sound does. A 24-bit
@@ -295,7 +295,7 @@ function test_alac_plays(): test.TestOutcome {
     most = most.max(v).max(-v);
   }
   let wide = (most > 8000 && most < 32768).to_string() + " " + near((all.len() / 2) as i64 * 1000i64 / 8000i64, 250i64, 40i64).to_string();
-  return test.assert_eq(played(fixture.alac16()) + " | " + head + " " + wide, "8000 1 true true true true | 8000 2 true true true");
+  test.assert_eq(played(fixture.alac16()) + " | " + head + " " + wide, "8000 1 true true true true | 8000 2 true true true")
 }
 
 function test_long_pre_skip(): test.TestOutcome {
@@ -303,7 +303,7 @@ function test_long_pre_skip(): test.TestOutcome {
     return test.fail("the Opus file did not open");
   };
   let (samples, _, last) = drained(deck);
-  return test.assert_true(last.done && samples.len() == 4120 && last.at == 4120i64);
+  test.assert_true(last.done && samples.len() == 4120 && last.at == 4120i64)
 }
 
 function test_chained_opus(): test.TestOutcome {
@@ -330,7 +330,7 @@ function test_chained_opus(): test.TestOutcome {
     }
   }
   let (tail, _, sought) = drained(end.seek(0.9375));
-  return test.assert_true(tail.len() == 6750 && sought.at == 54000i64 && sought.done);
+  test.assert_true(tail.len() == 6750 && sought.at == 54000i64 && sought.done)
 }
 
 function main(): i32 {
@@ -348,5 +348,5 @@ function main(): i32 {
   r = r.it("a file plays from a window of it", test_a_file_plays_from_a_window);
   r = r.it("Opus pre-skip can span more than 64 packets", test_long_pre_skip);
   r = r.it("chained Opus links share one playback and seek timeline", test_chained_opus);
-  return r.finish();
+  r.finish()
 }

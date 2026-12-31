@@ -5,7 +5,7 @@ function vector(): f64[] {
   for i in 0..4096 {
     xs = xs.append((i % 17) as f64 + 0.5);
   }
-  return xs;
+  xs
 }
 
 function main(): i32 {
@@ -16,5 +16,5 @@ function main(): i32 {
     let ys = xs.scale(k);
     acc += ys[r % 4096] as i64;
   }
-  return (acc % 97i64) as i32;
+  (acc % 97i64) as i32
 }

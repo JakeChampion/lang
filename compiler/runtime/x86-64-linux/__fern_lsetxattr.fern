@@ -35,5 +35,5 @@ function __fern_lsetxattr(path: string, name: string, value: string): Result[(),
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

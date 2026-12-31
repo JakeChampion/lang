@@ -26,7 +26,7 @@ function frames_of(input: [u8]): f32[][] {
     }
     out = out.append(frame);
   }
-  return out;
+  out
 }
 
 function packets_of(input: [u8]): Option[u8[][]] {
@@ -48,7 +48,7 @@ function packets_of(input: [u8]): Option[u8[][]] {
     out = out.append(packet);
     i += n;
   }
-  return Some(out);
+  Some(out)
 }
 
 function encode_all(frames: [f32[]], bitrate: i32, voice: bool, dump: bool): i64 {
@@ -66,7 +66,7 @@ function encode_all(frames: [f32[]], bitrate: i32, voice: bool, dump: bool): i64
       print(hex.encode(out.packet));
     }
   }
-  return checksum;
+  checksum
 }
 
 function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
@@ -91,7 +91,7 @@ function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
       print(if ranges { f"{final_range} {samples}" } else { samples });
     }
   }
-  return checksum;
+  checksum
 }
 
 function main(): i32 {
@@ -128,5 +128,5 @@ function main(): i32 {
   if !dump {
     print(elapsed.to_string() + " " + checksum.to_string());
   }
-  return 0;
+  0
 }

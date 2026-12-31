@@ -28,7 +28,7 @@ function grammar(a: i32, b: i32, c: i32): Result[(), pcm.AudioError] {
   if (a & 6) != 4 || (a >> 3 & 3) == 0 {
     return Err(pcm.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
@@ -52,7 +52,7 @@ pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
   let mode = c >> 6;
   let padding = b >> 1 & 1;
   let bytes = if bitrate == 0 { 0 } else { 144000 * bitrate / rate + padding };
-  return Ok(Header { version: version, channels: if mode == 3 { 1 } else { 2 }, sample_rate: rate, bitrate: bitrate, bytes: bytes, crc: (a & 1) == 0, mode: mode, mode_ext: c >> 4 & 3, rate_index: rate_index, padding: padding });
+  Ok(Header { version: version, channels: if mode == 3 { 1 } else { 2 }, sample_rate: rate, bitrate: bitrate, bytes: bytes, crc: (a & 1) == 0, mode: mode, mode_ext: c >> 4 & 3, rate_index: rate_index, padding: padding })
 }
 
 // `base` is a known unpadded free-format extent, or zero to discover one in `input` after `at`.
@@ -74,10 +74,10 @@ pub function resolve(input: [u8], at: i32, h: Header, base: i32, maximum: i32): 
   if bytes < 4 + (if h.crc { 2 } else { 0 }) {
     return Err(pcm.Header);
   }
-  return Ok(Header { ...h, bytes: bytes });
+  Ok(Header { ...h, bytes: bytes })
 }
 
 pub function extent(h: Header, previous: i32): i32 {
-  return if h.bitrate == 0 { h.bytes - h.padding } else { previous };
+  if h.bitrate == 0 { h.bytes - h.padding } else { previous }
 }
 ```

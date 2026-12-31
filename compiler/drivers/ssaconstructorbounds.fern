@@ -29,19 +29,19 @@ function check(output: ssaprepare.Output, ok: bool, group: string): boundary.Bou
   if !ok {
     require(b.shape == "" && b.tag == 0i64 && b.fields.len() == 0 && b.words == 0, "refused data empty");
   }
-  return b;
+  b
 }
 
 function metadata(output: ssaprepare.Output, row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Output {
   let s = row.body.selected;
   let changed = physicalbody.Selected { ...s, producers: s.producers.with(s.origin.producer, m) };
-  return ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: changed } }] };
+  ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: changed } }] }
 }
 
 function coherent(output: ssaprepare.Output, row: ssaprepare.Emitted, from: string, to: string): ssaprepare.Output {
   require(output.text.contains(from) && row.assembly.contains(from), "coherent mutation present " + from);
   let changed = ssaprepare.Emitted { ...row, assembly: row.assembly.split(from).join(to) };
-  return ssaprepare.Output { text: output.text.split(from).join(to), bodies: [changed] };
+  ssaprepare.Output { text: output.text.split(from).join(to), bodies: [changed] }
 }
 
 function declarations(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
@@ -61,7 +61,7 @@ function declarations(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
 }
 
 function tag_store(name: string, tag: i64, offset: i32): string {
-  return name + " $" + util.i64_to_string(tag) + ", " + util.i32_to_string(offset) + "(%rax)";
+  name + " $" + util.i64_to_string(tag) + ", " + util.i32_to_string(offset) + "(%rax)"
 }
 
 function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): () {

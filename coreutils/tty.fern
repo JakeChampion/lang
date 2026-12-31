@@ -4,15 +4,15 @@ import "./lib/gnu";
 import "./lib/tty";
 
 function opt_silent(): i32 {
-  return 1;
+  1
 }
 
 function usage_status(): i32 {
-  return 2;
+  2
 }
 
 function write_status(): i32 {
-  return 3;
+  3
 }
 
 function help_text(): string {
@@ -23,7 +23,7 @@ function help_text(): string {
   out += "  -s, --silent, --quiet   print nothing, only return an exit status\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {

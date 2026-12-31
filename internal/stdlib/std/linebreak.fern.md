@@ -86,7 +86,7 @@ The rules read the class of a character and two more properties: an East Asian w
 // `true` when the byte `c` is not the first byte of a character.
 @inline
 function is_tail(c: i32): bool {
-  return (c & 0xc0) == 0x80;
+  (c & 0xc0) == 0x80
 }
 
 // The code point of the 3 bytes at `i`, as `decoded` gives it.
@@ -97,7 +97,7 @@ function decoded3(b: [u8], i: i32): i32 {
   if !is_tail(c1) || !is_tail(c2) || cp < 0x800 || cp >= 0xd800 && cp <= 0xdfff {
     return BAD;
   }
-  return cp << 3 | 3;
+  cp << 3 | 3
 }
 
 // The code point of the 4 bytes at `i`, as `decoded` gives it.
@@ -109,7 +109,7 @@ function decoded4(b: [u8], i: i32): i32 {
   if !is_tail(c1) || !is_tail(c2) || !is_tail(c3) || cp < 0x10000 || cp > 0x10ffff {
     return BAD;
   }
-  return cp << 3 | 4;
+  cp << 3 | 4
 }
 
 // The code point at `i` of `b` times 8, plus the count of its bytes. The
@@ -130,13 +130,13 @@ function decoded(b: [u8], i: i32): i32 {
   if c < 0xf0 {
     return if room < 3 { BAD } else { decoded3(b, i) };
   }
-  return if room < 4 { BAD } else { decoded4(b, i) };
+  if room < 4 { BAD } else { decoded4(b, i) }
 }
 
 // The symbol of the code point `cp`.
 @inline
 function symbol_of(cp: i32): i32 {
-  return table.BLOCKS[table.PAGES[cp >> 8] as i32 << 8 | cp & 255] as i32;
+  table.BLOCKS[table.PAGES[cp >> 8] as i32 << 8 | cp & 255] as i32
 }
 
 // The symbol of the character at `i` of `b` times 8, plus the count of its
@@ -148,7 +148,7 @@ function symbol_at(b: [u8], i: i32): i32 {
     return table.BLOCKS[c] as i32 << 3 | 1;
   }
   let d = decoded(b, i);
-  return symbol_of(d >> 3) << 3 | d & 7;
+  symbol_of(d >> 3) << 3 | d & 7
 }
 ```
 
@@ -232,7 +232,7 @@ function quiet(b: [u8], from: i32, state: i32): i64 {
     }
     s = next;
   }
-  return i as i64 << 8 | s as i64;
+  i as i64 << 8 | s as i64
 }
 
 // The places where a line of `text` can break, in order. A value is the
@@ -278,18 +278,18 @@ pub function breaks(text: string): i32[] {
     }
     i += size;
   }
-  return if n > 0 { out.append(n << 1 | 1) } else { out };
+  if n > 0 { out.append(n << 1 | 1) } else { out }
 }
 
 // The byte offset of a value of `breaks`.
 @inline
 pub function offset(found: i32): i32 {
-  return found >> 1;
+  found >> 1
 }
 
 // `true` when a value of `breaks` is a mandatory break.
 @inline
 pub function mandatory(found: i32): bool {
-  return (found & 1) != 0;
+  (found & 1) != 0
 }
 ```

@@ -23,7 +23,7 @@ function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
   }
   let elapsed = clock.monotonic_nanos() - start;
   print("{\"frames\":" + frames.to_string() + ",\"checksum\":" + checksum.to_string() + ",\"elapsed_ns\":" + elapsed.to_string() + ",\"allocations\":null}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -53,5 +53,5 @@ function main(): i32 {
     }
     return measure(c, pixels, frames);
   }
-  return 1;
+  1
 }

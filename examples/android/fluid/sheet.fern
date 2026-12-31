@@ -19,65 +19,65 @@ pub const INTRO: string = "These settings change the live wallpaper. The app kee
 pub enum Row { Hues, Drift, Thrift }
 
 pub function rows(): Row[] {
-  return [Hues, Drift, Thrift];
+  [Hues, Drift, Thrift]
 }
 
 // The word of the row `r` in the log.
 pub function word(r: Row): string {
-  return match r {
+  match r {
     Hues => "palette",
     Drift => "drift",
     Thrift => "thrift",
-  };
+  }
 }
 
 pub function name(r: Row): string {
-  return match r {
+  match r {
     Hues => "Palette",
     Drift => "Splats with no touch",
     Thrift => "Slow down with the battery saver",
-  };
+  }
 }
 
 pub function describe(r: Row): string {
-  return match r {
+  match r {
     Hues => "The colours of the dye. The Quick Settings tile changes them too.",
     Drift => "Add a soft splat each 2.5 seconds, so that the wallpaper always shows dye.",
     Thrift => "Draw 20 frames in a second, with less detail, while the battery saver is on.",
-  };
+  }
 }
 
 // The setting of the row `r` is on in `s`. The row of the palette is on
 // for each palette of one hue.
 pub function is_on(s: paper.Prefs, r: Row): bool {
-  return match r {
+  match r {
     Hues => paper.one_hue(s.palette),
     Drift => s.drift,
     Thrift => s.thrift,
-  };
+  }
 }
 
 // The text at the end of the row `r`: the value of its setting in `s`.
 pub function value(s: paper.Prefs, r: Row): string {
-  return match r {
+  match r {
     Hues => paper.palette_name(s.palette),
     Drift => if s.drift { "On" } else { "Off" },
     Thrift => if s.thrift { "On" } else { "Off" },
-  };
+  }
 }
 
 // The settings `s` after a tap on the row `r`.
 pub function tapped(s: paper.Prefs, r: Row): paper.Prefs {
-  return match r {
+  match r {
     Hues => paper.Prefs { ...s, palette: paper.next_palette(s.palette) },
     Drift => paper.Prefs { ...s, drift: !s.drift },
     Thrift => paper.Prefs { ...s, thrift: !s.thrift },
-  };
+  }
 }
 
 // The background of the screen.
 pub function back(): i32 {
-  return draw.rgb(12, 16, 20);
+  draw.rgb(12, 16, 20)
 }
 
 // The place of the column of the screen on the window, and the place of
@@ -85,7 +85,7 @@ pub function back(): i32 {
 pub struct Layout { x: i32, y: i32, w: i32, h: i32, rows: fluid.Rect[] }
 
 pub function no_layout(): Layout {
-  return Layout { x: 0, y: 0, w: 0, h: 0, rows: [] };
+  Layout { x: 0, y: 0, w: 0, h: 0, rows: [] }
 }
 
 // The sizes of the parts of the column, in pixels.
@@ -93,13 +93,13 @@ struct Sizes { title_px: i32, intro_px: i32, name_px: i32, desc_px: i32, pad_x: 
 
 function sizes(mt: overlay.Metrics, w: i32): Sizes {
   let pad_x = mt.dp(12.0);
-  return Sizes { title_px: mt.sp(22.0), intro_px: mt.sp(15.0), name_px: mt.sp(15.0), desc_px: mt.sp(13.0), pad_x: pad_x, pad_y: mt.dp(10.0), gap: mt.dp(2.0), text_w: w - 2 * pad_x - mt.dp(104.0) };
+  Sizes { title_px: mt.sp(22.0), intro_px: mt.sp(15.0), name_px: mt.sp(15.0), desc_px: mt.sp(13.0), pad_x: pad_x, pad_y: mt.dp(10.0), gap: mt.dp(2.0), text_w: w - 2 * pad_x - mt.dp(104.0) }
 }
 
 // The height of the title and of the first lines, above the first row.
 function head(fs: text.Fonts, mt: overlay.Metrics, z: Sizes, w: i32): i32 {
   let intro = text.wrap(fs, overlay.REGULAR, z.intro_px, INTRO, w).len() * text.line(fs, overlay.REGULAR, z.intro_px);
-  return text.line(fs, overlay.BOLD, z.title_px) + mt.dp(8.0) + intro + mt.dp(16.0);
+  text.line(fs, overlay.BOLD, z.title_px) + mt.dp(8.0) + intro + mt.dp(16.0)
 }
 
 // The place of the column and of each row on the window of `mt`.
@@ -115,7 +115,7 @@ pub function layout(fs: text.Fonts, mt: overlay.Metrics): Layout {
     places = places.append(fluid.Rect { x: 0, y: y, w: w, h: h });
     y += h + mt.dp(8.0);
   }
-  return Layout { x: (mt.width - w) / 2, y: mt.top + edge, w: w, h: y - mt.dp(8.0), rows: places };
+  Layout { x: (mt.width - w) / 2, y: mt.top + edge, w: w, h: y - mt.dp(8.0), rows: places }
 }
 
 // The index of the row of `l` at the pixel `x` and `y` of the window, or
@@ -126,13 +126,13 @@ pub function (l: Layout) at(x: f64, y: f64): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The middle of the row `i` of `l` on the window.
 pub function (l: Layout) middle(i: i32): (i32, i32) {
   let r = l.rows[i];
-  return (l.x + r.x + r.w / 2, l.y + r.y + r.h / 2);
+  (l.x + r.x + r.w / 2, l.y + r.y + r.h / 2)
 }
 
 // The picture of the column of `l` for the settings `s`: the title, the
@@ -169,7 +169,7 @@ pub function frame(fs: text.Fonts, mt: overlay.Metrics, l: Layout, s: paper.Pref
     let sx = r.x + r.w - z.pad_x - text.width(fs, overlay.BOLD, z.desc_px, state);
     cache = text.text(cache, f, fs, overlay.BOLD, z.desc_px, 0, sx, r.y + (r.h - desc_h) / 2 + text.ascent(fs, overlay.BOLD, z.desc_px), state, ink);
   }
-  return f;
+  f
 }
 
 // The id of the item of the title in the tree of the accessibility service,
@@ -188,7 +188,7 @@ pub function items(l: Layout, s: paper.Prefs): android.AccessItem[] {
     let r = l.rows[i];
     out = out.append(android.AccessItem { id: ITEM_ROW + i, x: l.x + r.x, y: l.y + r.y, w: r.w, h: r.h, text: name(all[i]) + ", " + value(s, all[i]) + ". " + describe(all[i]), actions: android.ACCESS_CLICK });
   }
-  return out;
+  out
 }
 
 // The row of the item `id` of `items`, or None.
@@ -198,7 +198,7 @@ pub function row_of(id: i32): Option[Row] {
   if i < 0 || i >= all.len() {
     return None;
   }
-  return Some(all[i]);
+  Some(all[i])
 }
 
 // The screen on a window. `pressed` is the index of the row below the
@@ -206,7 +206,7 @@ pub function row_of(id: i32): Option[Row] {
 pub struct Sheet { layout: Layout, pressed: i32 }
 
 pub function new(): Sheet {
-  return Sheet { layout: no_layout(), pressed: -1 };
+  Sheet { layout: no_layout(), pressed: -1 }
 }
 
 // The screen after a touch at `x` and `y` of the window, with the action of
@@ -229,5 +229,5 @@ pub function (t: Sheet) touched(action: i32, x: f64, y: f64): (Sheet, Option[Row
   if action == 3 {
     return (Sheet { ...t, pressed: -1 }, None);
   }
-  return (t, None);
+  (t, None)
 }

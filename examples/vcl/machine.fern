@@ -45,7 +45,7 @@ function prop_string(props: ast.PropBlock, name: string): string {
       return match e { EString(sl) => sl.value, ENumber(n) => n.text, _ => "" };
     }
   }
-  return "";
+  ""
 }
 
 pub function backends_of(decls: ast.Decl[]): Backend[] {
@@ -58,23 +58,23 @@ pub function backends_of(decls: ast.Decl[]): Backend[] {
       out = out.append(Backend { name: b.name, host: host, port: port });
     }
   }
-  return out;
+  out
 }
 
 pub function interpreting(decls: ast.Decl[]): Driver {
   let ctx = eval.Ctx { decls: decls };
   let runner = (name: string, t: runtime.Txn): eval.ExecOut => eval.run_sub(ctx, t, name);
-  return Driver { run_sub: runner, backends: backends_of(decls), fetch: mock_fetch };
+  Driver { run_sub: runner, backends: backends_of(decls), fetch: mock_fetch }
 }
 
 struct Run { txn: runtime.Txn, cache: runtime.Cache, steps: string[], ok: bool, err: string }
 
 function fail(r: Run, msg: string): Run {
-  return Run { ...r, ok: false, err: msg };
+  Run { ...r, ok: false, err: msg }
 }
 
 function max_restarts(): i32 {
-  return 4;
+  4
 }
 
 struct Staged { run: Run, act: eval.Action }
@@ -91,11 +91,11 @@ function run_stage(ctx: Driver, r: Run, name: string): Staged {
       return Staged { run: next, act: a };
     }
   }
-  return Staged { run: next, act: eval.action("") };
+  Staged { run: next, act: eval.action("") }
 }
 
 function known_methods(): string[] {
-  return ["GET", "HEAD", "PUT", "POST", "TRACE", "OPTIONS", "DELETE"];
+  ["GET", "HEAD", "PUT", "POST", "TRACE", "OPTIONS", "DELETE"]
 }
 
 function builtin_recv(t: runtime.Txn): string {
@@ -112,21 +112,21 @@ function builtin_recv(t: runtime.Txn): string {
   if t.req.headers.has("Authorization") || t.req.headers.has("Cookie") {
     return "pass";
   }
-  return "hash";
+  "hash"
 }
 
 function builtin_backend_response(r: Run): string {
   if r.txn.beresp_ttl <= 0.0 {
     return "deliver-uncacheable";
   }
-  return "deliver";
+  "deliver"
 }
 
 function resolve(act: eval.Action, fallback: string): string {
   if act.name == "" {
     return fallback;
   }
-  return act.name;
+  act.name
 }
 
 pub function mock_fetch(b: Backend, t: runtime.Txn): FetchOut {
@@ -140,7 +140,7 @@ pub function mock_fetch(b: Backend, t: runtime.Txn): FetchOut {
     }
   }
   let h = runtime.headers_new().set("Content-Type", "text/plain").set("X-Backend", b.name);
-  return FetchOut { status: status, reason: reason, headers: h, body: f"mock origin {b.name} {url}\n", ttl: -1.0, ok: true, err: "" };
+  FetchOut { status: status, reason: reason, headers: h, body: f"mock origin {b.name} {url}\n", ttl: -1.0, ok: true, err: "" }
 }
 
 function apply_fetch(ctx: Driver, r: Run, b: Backend): Run {
@@ -151,7 +151,7 @@ function apply_fetch(ctx: Driver, r: Run, b: Backend): Run {
   let resp = runtime.Msg { method: "", url: "", proto: "HTTP/1.1", status: out.status, reason: out.reason, headers: out.headers, body: out.body };
   let ttl = if out.ttl >= 0.0 { out.ttl } else { 120.0 };
   let t = runtime.Txn { ...r.txn, beresp: resp, beresp_ttl: ttl, beresp_uncacheable: false };
-  return Run { ...r, txn: t.note(f"fetch {b.name} -> {out.status}") };
+  Run { ...r, txn: t.note(f"fetch {b.name} -> {out.status}") }
 }
 
 function backend_for(ctx: Driver, t: runtime.Txn): Backend {
@@ -165,36 +165,36 @@ function backend_for(ctx: Driver, t: runtime.Txn): Backend {
   if ctx.backends.len() > 0 {
     return ctx.backends[0];
   }
-  return Backend { name: "", host: "127.0.0.1", port: 80 };
+  Backend { name: "", host: "127.0.0.1", port: 80 }
 }
 
 function hash_key(t: runtime.Txn): string {
   if t.hash_parts.len() == 0 {
     return f"{t.req.url}|{value.to_str(t.req.headers.get("Host"))}";
   }
-  return t.hash_parts.join("|");
+  t.hash_parts.join("|")
 }
 
 function start_bereq(r: Run): Run {
   let b = runtime.Msg { method: r.txn.req.method, url: r.txn.req.url, proto: r.txn.req.proto, status: 0, reason: "", headers: r.txn.req.headers, body: r.txn.req.body };
-  return Run { ...r, txn: runtime.Txn { ...r.txn, bereq: b } };
+  Run { ...r, txn: runtime.Txn { ...r.txn, bereq: b } }
 }
 
 function deliver_from_beresp(r: Run): Run {
   let resp = runtime.Msg { method: "", url: "", proto: r.txn.beresp.proto, status: r.txn.beresp.status, reason: r.txn.beresp.reason, headers: r.txn.beresp.headers, body: r.txn.beresp.body };
-  return Run { ...r, txn: runtime.Txn { ...r.txn, resp: resp } };
+  Run { ...r, txn: runtime.Txn { ...r.txn, resp: resp } }
 }
 
 function deliver_from_obj(r: Run, e: runtime.CacheEntry): Run {
   let obj = runtime.Msg { method: "", url: "", proto: "HTTP/1.1", status: e.status, reason: e.reason, headers: e.headers, body: e.body };
   let resp = runtime.Msg { ...obj };
   let t = runtime.Txn { ...r.txn, obj: obj, resp: resp, obj_ttl: e.ttl, obj_hits: e.hits };
-  return Run { ...r, txn: t };
+  Run { ...r, txn: t }
 }
 
 function store_object(r: Run, key: string): Run {
   let e = runtime.CacheEntry { key: key, status: r.txn.beresp.status, reason: r.txn.beresp.reason, headers: r.txn.beresp.headers, body: r.txn.beresp.body, ttl: r.txn.beresp_ttl, hits: 0 };
-  return Run { ...r, cache: r.cache.store(e), txn: r.txn.note(f"store {key} ttl={r.txn.beresp_ttl.to_string_prec(3)}") };
+  Run { ...r, cache: r.cache.store(e), txn: r.txn.note(f"store {key} ttl={r.txn.beresp_ttl.to_string_prec(3)}") }
 }
 
 function synth(ctx: Driver, r: Run, a: eval.Action): Outcome {
@@ -205,15 +205,15 @@ function synth(ctx: Driver, r: Run, a: eval.Action): Outcome {
   if !s.run.ok {
     return outcome_err(s.run);
   }
-  return done(s.run, "synth", false);
+  done(s.run, "synth", false)
 }
 
 function outcome_err(r: Run): Outcome {
-  return Outcome { txn: r.txn, cache: r.cache, disposition: "error", hit: false, steps: r.steps, ok: false, err: r.err };
+  Outcome { txn: r.txn, cache: r.cache, disposition: "error", hit: false, steps: r.steps, ok: false, err: r.err }
 }
 
 function done(r: Run, disposition: string, hit: bool): Outcome {
-  return Outcome { txn: r.txn, cache: r.cache, disposition: disposition, hit: hit, steps: r.steps, ok: true, err: "" };
+  Outcome { txn: r.txn, cache: r.cache, disposition: disposition, hit: hit, steps: r.steps, ok: true, err: "" }
 }
 
 function backend_side(ctx: Driver, r0: Run, key: string, store: bool): Outcome {
@@ -243,14 +243,14 @@ function backend_side(ctx: Driver, r0: Run, key: string, store: bool): Outcome {
   }
 
   let stored = if should_store(act, store, br.run.txn) { store_object(br.run, key) } else { br.run };
-  return client_deliver(ctx, deliver_from_beresp(stored), false);
+  client_deliver(ctx, deliver_from_beresp(stored), false)
 }
 
 function should_store(act: string, inserts: bool, t: runtime.Txn): bool {
   if act != "deliver" || !inserts {
     return false;
   }
-  return !t.beresp_uncacheable && t.beresp_ttl > 0.0;
+  !t.beresp_uncacheable && t.beresp_ttl > 0.0
 }
 
 function client_deliver(ctx: Driver, r: Run, hit: bool): Outcome {
@@ -262,7 +262,7 @@ function client_deliver(ctx: Driver, r: Run, hit: bool): Outcome {
   if act == "synth" {
     return synth(ctx, d.run, d.act);
   }
-  return done(d.run, "deliver", hit);
+  done(d.run, "deliver", hit)
 }
 
 function lookup_side(ctx: Driver, r: Run, key: string): Outcome {
@@ -307,7 +307,7 @@ function purge(ctx: Driver, r: Run, key: string): Outcome {
   if !p.run.ok {
     return outcome_err(p.run);
   }
-  return synth(ctx, p.run, eval.Action { name: "synth", status: 200, reason: "Purged" });
+  synth(ctx, p.run, eval.Action { name: "synth", status: 200, reason: "Purged" })
 }
 
 function dispatch(ctx: Driver, r: Run, act: string, a: eval.Action): Outcome {
@@ -339,7 +339,7 @@ function dispatch(ctx: Driver, r: Run, act: string, a: eval.Action): Outcome {
     }
     return backend_side(ctx, ps.run, key, false);
   }
-  return lookup_side(ctx, hashed.run, key);
+  lookup_side(ctx, hashed.run, key)
 }
 
 function one_pass(ctx: Driver, r: Run): Outcome {
@@ -351,15 +351,15 @@ function one_pass(ctx: Driver, r: Run): Outcome {
   if act == "restart" {
     return done(recv.run, "restart", false);
   }
-  return dispatch(ctx, recv.run, act, recv.act);
+  dispatch(ctx, recv.run, act, recv.act)
 }
 
 pub function run_request(ctx: Driver, method: string, url: string, client_ip: string, names: string[], values: string[], body: string, cache: runtime.Cache): Outcome {
-  return run_inner(ctx, method, url, client_ip, names, values, body, cache);
+  run_inner(ctx, method, url, client_ip, names, values, body, cache)
 }
 
 pub function run_with(ctx: Driver, method: string, url: string, client_ip: string, names: string[], values: string[], cache: runtime.Cache): Outcome {
-  return run_inner(ctx, method, url, client_ip, names, values, "", cache);
+  run_inner(ctx, method, url, client_ip, names, values, "", cache)
 }
 
 function run_inner(ctx: Driver, method: string, url: string, client_ip: string, names: string[], values: string[], body: string, cache: runtime.Cache): Outcome {
@@ -380,14 +380,14 @@ function run_inner(ctx: Driver, method: string, url: string, client_ip: string, 
     }
     r = Run { txn: runtime.Txn { ...o.txn, hash_parts: empty }, cache: o.cache, steps: o.steps, ok: true, err: "" };
   }
-  return Outcome { txn: r.txn, cache: r.cache, disposition: "error", hit: false, steps: r.steps, ok: false, err: "too many restarts" };
+  Outcome { txn: r.txn, cache: r.cache, disposition: "error", hit: false, steps: r.steps, ok: false, err: "too many restarts" }
 }
 
 pub function run_with_headers(decls: ast.Decl[], method: string, url: string, client_ip: string, names: string[], values: string[], cache: runtime.Cache): Outcome {
-  return run_with(interpreting(decls), method, url, client_ip, names, values, cache);
+  run_with(interpreting(decls), method, url, client_ip, names, values, cache)
 }
 
 pub function run(decls: ast.Decl[], method: string, url: string, client_ip: string, cache: runtime.Cache): Outcome {
   let none: string[] = [];
-  return run_with_headers(decls, method, url, client_ip, none, none, cache);
+  run_with_headers(decls, method, url, client_ip, none, none, cache)
 }

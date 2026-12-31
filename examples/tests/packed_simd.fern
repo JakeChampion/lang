@@ -27,5 +27,5 @@ function main(): i32 {
   let packed = __f32x4_with_bytes(__alloc_u8(16), 0, values);
   require(packed[2] == 128u8 && packed[3] == 63u8 && packed[15] == 128u8);
   require(__f32x4_lane(__f32x4_load_bytes(packed, 0), 2) == 3.0 as f32);
-  return 0;
+  0
 }

@@ -29,7 +29,7 @@ function test_deadline_some_and_none(): test.TestOutcome {
       return test.fail("early slot timed out under a 25ms deadline");
     }
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64)
 }
 
 function test_deadline_all_in_time(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_deadline_all_in_time(): test.TestOutcome {
   if sum != 42 {
     return test.fail("wrong values gathered");
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 20000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 20000000 as i64)
 }
 
 function __tie_winner(seed: i64): i32 {
@@ -95,7 +95,7 @@ function test_race_tie_lower_index(): test.TestOutcome {
       return test.fail("seed " + seed.to_string() + " broke a tie to the higher index");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Between tasks the seed breaks a tie: the first task to run on wins the race for `order`.
@@ -109,14 +109,14 @@ function __first_of(seed: i64): i32 {
       if order.get() < 0 {
         order.set(0);
       }
-      return 0;
+      0
     },
     (): i32 => {
       let moved = d.advance_to(at);
       if order.get() < 0 {
         order.set(1);
       }
-      return 1;
+      1
     },
   ];
   for st in sim.run_tasks(d, entries, [None, None]) {
@@ -125,7 +125,7 @@ function __first_of(seed: i64): i32 {
       Suspended(_) => {}
     }
   }
-  return order.get();
+  order.get()
 }
 
 function test_task_tie_seeded(): test.TestOutcome {
@@ -145,7 +145,7 @@ function test_task_tie_seeded(): test.TestOutcome {
   if saw[0] == 0 || saw[1] == 0 {
     return test.fail("twenty seeds broke a tie the same way");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_gather_out_of_order(): test.TestOutcome {
@@ -159,7 +159,7 @@ function test_gather_out_of_order(): test.TestOutcome {
   if got[0] != 10 || got[1] != 20 || got[2] != 30 {
     return test.fail("results not in input order");
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 30000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 30000000 as i64)
 }
 
 function test_chain_resolves_after_resuspensions(): test.TestOutcome {
@@ -169,7 +169,7 @@ function test_chain_resolves_after_resuspensions(): test.TestOutcome {
   if got[0] != 9 {
     return test.fail("chain resolved to wrong value");
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 25000000 as i64)
 }
 
 function test_chain_suspension_count(): test.TestOutcome {
@@ -206,7 +206,7 @@ function test_chain_suspension_count(): test.TestOutcome {
     guard += 1;
   }
   async.cancel(f);
-  return test.fail("chain never resolved");
+  test.fail("chain never resolved")
 }
 
 function test_time_only_advances_when_driven(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_time_only_advances_when_driven(): test.TestOutcome {
   if v != 1 {
     return test.fail("the future did not resolve");
   }
-  return test.assert_eq(d.elapsed().as_nanos(), 90000000 as i64);
+  test.assert_eq(d.elapsed().as_nanos(), 90000000 as i64)
 }
 
 function __draws(seed: i64): string {
@@ -231,7 +231,7 @@ function __draws(seed: i64): string {
     out = out + (s.next_i32() & 255).to_string() + " ";
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_seed_replays_its_draws(): test.TestOutcome {
@@ -244,22 +244,22 @@ function test_seed_replays_its_draws(): test.TestOutcome {
   if __draws(1) == __draws(2) {
     return test.fail("seeds 1 and 2 drew identical values");
   }
-  return test.assert_eq(__draws(1), "127 54 76 67 ");
+  test.assert_eq(__draws(1), "127 54 76 67 ")
 }
 
 function __not_seven(seed: i64): bool {
-  return seed != 7;
+  seed != 7
 }
 
 function __always(seed: i64): bool {
-  return true;
+  true
 }
 
 function test_sweep_finds_first_failing_seed(): test.TestOutcome {
   if sim.sweep_seeds(20, __always) != 0 as i64 {
     return test.fail("a property that always holds reported a failing seed");
   }
-  return test.assert_eq(sim.sweep_seeds(20, __not_seven), 7 as i64);
+  test.assert_eq(sim.sweep_seeds(20, __not_seven), 7 as i64)
 }
 
 function main(): i32 {
@@ -274,5 +274,5 @@ function main(): i32 {
   r = r.it("time only advances when a future is driven", test_time_only_advances_when_driven);
   r = r.it("a seed replays its draws, another diverges", test_seed_replays_its_draws);
   r = r.it("sweep_seeds answers the first failing seed", test_sweep_finds_first_failing_seed);
-  return r.finish();
+  r.finish()
 }

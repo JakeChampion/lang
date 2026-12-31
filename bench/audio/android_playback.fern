@@ -67,5 +67,5 @@ pub function main(): i32 {
   let _ = decoder.release(buffer);
   let _ = decoder.close();
   stream.close();
-  return 0;
+  0
 }

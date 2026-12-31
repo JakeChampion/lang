@@ -15,11 +15,11 @@ function signal(frames: i32, cc: i32): i32[] {
     }
     samples = samples.append(v);
   }
-  return samples;
+  samples
 }
 
 function cases(): Case[] {
-  return [Case { frames: 10241, channels: 2 }, Case { frames: 5121, channels: 3 }, Case { frames: 777, channels: 8 }];
+  [Case { frames: 10241, channels: 2 }, Case { frames: 5121, channels: 3 }, Case { frames: 777, channels: 8 }]
 }
 
 function encoded(c: Case): Result[(u8[], i32[]), string] {
@@ -30,13 +30,13 @@ function encoded(c: Case): Result[(u8[], i32[]), string] {
   let Ok(clean) = qoa.decode(bytes, pcm.default_limits()) else {
     return Err("clean decode");
   };
-  return Ok((bytes, clean.samples));
+  Ok((bytes, clean.samples))
 }
 
 function next(seed: u32): u32 {
   let s = seed ^ seed << 13;
   s ^= s >> 17;
-  return s ^ s << 5;
+  s ^ s << 5
 }
 
 // Decode each frame into a buffer that holds stale samples. A frame that holds the flipped byte must give 16-bit samples. Each other frame must give the clean samples.
@@ -62,7 +62,7 @@ function frames(bytes: [u8], clean: [i32], c: Case, flipped: i32): Result[i32, s
     at += frame.bytes_read;
     decoded += 1;
   }
-  return Ok(decoded);
+  Ok(decoded)
 }
 
 // Flip seeded bits after the file header. Only the frame that holds the bit can change, because each frame carries its own predictor state.
@@ -96,7 +96,7 @@ function slice_flips(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Flip each bit of seeded frame headers. A whole-file decode fails, except for a sample rate flip in a file of one frame. A frame decode fails for a flip of the size.
@@ -129,7 +129,7 @@ function header_flips(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Cut each stream at seeded lengths. A cut stream never decodes, and a cut frame reports truncation.
@@ -160,7 +160,7 @@ function truncations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -168,5 +168,5 @@ function main(): i32 {
   runner = runner.it("a seeded bit flip changes only the frame that holds it", slice_flips);
   runner = runner.it("seeded frame header bit flips", header_flips);
   runner = runner.it("seeded truncations", truncations);
-  return runner.finish();
+  runner.finish()
 }

@@ -52,7 +52,7 @@ function ranges(reader: Reader): test.TestOutcome {
   let Ok(position) = reader.seek(0i64, 1) else {
     return test.fail("range position");
   };
-  return test.assert_eq(position, 30i64);
+  test.assert_eq(position, 30i64)
 }
 
 function file_ranges(): test.TestOutcome {
@@ -72,16 +72,16 @@ function file_ranges(): test.TestOutcome {
     return test.fail("open fixture");
   };
   defer reader.close();
-  return ranges(reader);
+  ranges(reader)
 }
 
 function inspect(reader: Reader, container: i32): Result[linear.Index, source.ReadError] {
-  return match container {
+  match container {
     0 => file.inspect_aiff(reader, aiff.default_limits()),
     1 => file.inspect_au(reader, pcm.default_limits()),
     2 => file.inspect_caf(reader, caf_linear.default_limits()),
     _ => file.inspect_wav(reader, pcm.default_limits()),
-  };
+  }
 }
 
 function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[(), string] {
@@ -115,7 +115,7 @@ function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[()
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(), string] {
@@ -148,7 +148,7 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
     }
     return Err("invalid container extent");
   }
-  return check_vector(reader, v);
+  check_vector(reader, v)
 }
 
 // Describe mono 16-bit PCM at 44100 Hz in either container.
@@ -176,7 +176,7 @@ function aiff_fixture(compressed: bool, frames: u8, aligned: bool): u8[] {
     }
     bytes = bytes.with(7, (bytes.len() - 8) as u8);
   }
-  return bytes;
+  bytes
 }
 
 function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOutcome {
@@ -238,7 +238,7 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   let Ok(block) = file.read_integer_into(reader, d, 0, 0, [71], pcm.default_limits()) else {
     return test.fail("read empty sound");
   };
-  return test.assert_eq(block.samples[0], 71);
+  test.assert_eq(block.samples[0], 71)
 }
 
 function optional_sound(): test.TestOutcome {
@@ -256,7 +256,7 @@ function optional_sound(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function reference_files(): test.TestOutcome {
@@ -274,7 +274,7 @@ function reference_files(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count, 134);
+  test.assert_eq(count, 134)
 }
 
 function main(): i32 {
@@ -282,5 +282,5 @@ function main(): i32 {
   runner = runner.it("inspect only the AU header and seek directly to bounded sample ranges", file_ranges);
   runner = runner.it("seek and compare all samples in each FFmpeg fixture", reference_files);
   runner = runner.it("empty and block-aligned sound extents in AIFF and AIFC", optional_sound);
-  return runner.finish();
+  runner.finish()
 }

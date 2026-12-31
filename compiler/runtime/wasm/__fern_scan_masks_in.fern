@@ -38,5 +38,5 @@ function __fern_scan_masks_in(data: usize, len: i32, from: i32, m: usize): i32 {
     }
     at += 1;
   }
-  return -1;
+  -1
 }

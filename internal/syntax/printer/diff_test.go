@@ -7,7 +7,7 @@ import (
 )
 
 func TestUnifiedDiffEmptyWhenIdentical(t *testing.T) {
-	src := "function f(): i32 {\n  return 1;\n}\n"
+	src := "function f(): i32 {\n  1\n}\n"
 	got := UnifiedDiff(src, src, "a.fern", "b.fern")
 	if got != "" {
 		t.Errorf("expected empty diff for identical inputs, got:\n%s", got)

@@ -7,201 +7,201 @@ import "core/cmp";
 struct Point { x: i32, y: i32 }
 
 function test_format_positional(): test.TestOutcome {
-  return test.assert_eq(format.format("{} + {} = {}", ["1", "2", "3"]), "1 + 2 = 3");
+  test.assert_eq(format.format("{} + {} = {}", ["1", "2", "3"]), "1 + 2 = 3")
 }
 
 function test_format_width_counts_code_points(): test.TestOutcome {
-  return test.assert_eq(format.format("[{:>4}] [{:<3}]", ["éé", "日"]), "[  éé] [日  ]");
+  test.assert_eq(format.format("[{:>4}] [{:<3}]", ["éé", "日"]), "[  éé] [日  ]")
 }
 
 function test_format_no_placeholders(): test.TestOutcome {
-  return test.assert_eq(format.format("plain text", []), "plain text");
+  test.assert_eq(format.format("plain text", []), "plain text")
 }
 
 function test_format_escaped_braces(): test.TestOutcome {
-  return test.assert_eq(format.format("{{}} literal", []), "{} literal");
+  test.assert_eq(format.format("{{}} literal", []), "{} literal")
 }
 
 function test_format_values_ints(): test.TestOutcome {
-  return test.assert_eq(format.values("{} + {} = {}", [40, 2, 42]), "40 + 2 = 42");
+  test.assert_eq(format.values("{} + {} = {}", [40, 2, 42]), "40 + 2 = 42")
 }
 
 function test_format_values_floats(): test.TestOutcome {
-  return test.assert_eq(format.values("{} and {}", [0.5, 1.25]), "0.5 and 1.25");
+  test.assert_eq(format.values("{} and {}", [0.5, 1.25]), "0.5 and 1.25")
 }
 
 function test_format1(): test.TestOutcome {
-  return test.assert_eq(format.format1("n={}", 7), "n=7");
+  test.assert_eq(format.format1("n={}", 7), "n=7")
 }
 
 function test_format2_mixed(): test.TestOutcome {
-  return test.assert_eq(format.format2("{} {}", 3, "cats"), "3 cats");
+  test.assert_eq(format.format2("{} {}", 3, "cats"), "3 cats")
 }
 
 function test_format3_mixed(): test.TestOutcome {
-  return test.assert_eq(format.format3("{} {} {}", 3, "cats", true), "3 cats true");
+  test.assert_eq(format.format3("{} {} {}", 3, "cats", true), "3 cats true")
 }
 
 function test_format4_mixed(): test.TestOutcome {
-  return test.assert_eq(format.format4("{}/{}/{}/{}", 1, "a", true, 0.5), "1/a/true/0.5");
+  test.assert_eq(format.format4("{}/{}/{}/{}", 1, "a", true, 0.5), "1/a/true/0.5")
 }
 
 function test_format_derived_struct(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     format.format1("at {}", Point { x: 1, y: 2 }),
     "at Point { x: 1, y: 2 }",
-  );
+  )
 }
 
 function test_format_raw_with_spec(): test.TestOutcome {
-  return test.assert_eq(format.format1("[{:>5}]", 42), "[   42]");
+  test.assert_eq(format.format1("[{:>5}]", 42), "[   42]")
 }
 
 function test_format_right_align(): test.TestOutcome {
-  return test.assert_eq(format.format("{:>5}", ["42"]), "   42");
+  test.assert_eq(format.format("{:>5}", ["42"]), "   42")
 }
 
 function test_format_left_align(): test.TestOutcome {
-  return test.assert_eq(format.format("{:<5}", ["42"]), "42   ");
+  test.assert_eq(format.format("{:<5}", ["42"]), "42   ")
 }
 
 function test_format_center_align(): test.TestOutcome {
-  return test.assert_eq(format.format("{:^8}", ["hi"]), "   hi   ");
+  test.assert_eq(format.format("{:^8}", ["hi"]), "   hi   ")
 }
 
 function test_format_custom_fill_center(): test.TestOutcome {
-  return test.assert_eq(format.format("{:*^9}", ["ab"]), "***ab****");
+  test.assert_eq(format.format("{:*^9}", ["ab"]), "***ab****")
 }
 
 function test_format_custom_fill_right(): test.TestOutcome {
-  return test.assert_eq(format.format("{:.>5}", ["x"]), "....x");
+  test.assert_eq(format.format("{:.>5}", ["x"]), "....x")
 }
 
 function test_format_multibyte_fill(): test.TestOutcome {
-  return test.assert_eq(format.format("{:é>4}", ["ab"]), "ééab");
+  test.assert_eq(format.format("{:é>4}", ["ab"]), "ééab")
 }
 
 function test_format_sign_plus(): test.TestOutcome {
-  return test.assert_eq(format.format("{:+}", ["42"]), "+42");
+  test.assert_eq(format.format("{:+}", ["42"]), "+42")
 }
 
 function test_format_sign_negative_untouched(): test.TestOutcome {
-  return test.assert_eq(format.format("{:+}", ["-42"]), "-42");
+  test.assert_eq(format.format("{:+}", ["-42"]), "-42")
 }
 
 function test_format_sign_nonnumeric_untouched(): test.TestOutcome {
-  return test.assert_eq(format.format("{:+}", ["ok"]), "ok");
+  test.assert_eq(format.format("{:+}", ["ok"]), "ok")
 }
 
 function test_format_zero_pad(): test.TestOutcome {
-  return test.assert_eq(format.format("{:05}", ["42"]), "00042");
+  test.assert_eq(format.format("{:05}", ["42"]), "00042")
 }
 
 function test_format_zero_pad_negative(): test.TestOutcome {
-  return test.assert_eq(format.format("{:05}", ["-42"]), "-0042");
+  test.assert_eq(format.format("{:05}", ["-42"]), "-0042")
 }
 
 function test_format_sign_zero_pad(): test.TestOutcome {
-  return test.assert_eq(format.format("{:+06}", ["42"]), "+00042");
+  test.assert_eq(format.format("{:+06}", ["42"]), "+00042")
 }
 
 function test_format_zero_pad_overrides_align(): test.TestOutcome {
-  return test.assert_eq(format.format("{:<05}", ["42"]), "00042");
+  test.assert_eq(format.format("{:<05}", ["42"]), "00042")
 }
 
 function test_precision_float_truncating(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:.2}", 3.14159), "3.14");
+  test.assert_eq(format.format1("{:.2}", 3.14159), "3.14")
 }
 
 function test_precision_float_rounds_up(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:.2}", 3.999), "4.00");
+  test.assert_eq(format.format1("{:.2}", 3.999), "4.00")
 }
 
 function test_precision_carry_widens(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:.0}", 9.9), "10");
+  test.assert_eq(format.format1("{:.0}", 9.9), "10")
 }
 
 function test_precision_zero_places(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:.0}", 3.7), "4");
+  test.assert_eq(format.format1("{:.0}", 3.7), "4")
 }
 
 function test_precision_pads_integer(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:.2}", 3), "3.00");
+  test.assert_eq(format.format1("{:.2}", 3), "3.00")
 }
 
 function test_precision_negative(): test.TestOutcome {
-  return test.assert_eq(format.format1("{:>8.2}", 0.0 - 2.5), "   -2.50");
+  test.assert_eq(format.format1("{:>8.2}", 0.0 - 2.5), "   -2.50")
 }
 
 function test_precision_string_truncates(): test.TestOutcome {
-  return test.assert_eq(format.format("{:>8.3}", ["hello"]), "     hel");
+  test.assert_eq(format.format("{:>8.3}", ["hello"]), "     hel")
 }
 
 function test_precision_string_snaps_multibyte(): test.TestOutcome {
-  return test.assert_eq(format.format("{:.2}", ["héllo"]), "h");
+  test.assert_eq(format.format("{:.2}", ["héllo"]), "h")
 }
 
 function test_bytes_below_kib(): test.TestOutcome {
-  return test.assert_eq(format.bytes(0), "0 B");
+  test.assert_eq(format.bytes(0), "0 B")
 }
 
 function test_bytes_just_below_kib(): test.TestOutcome {
-  return test.assert_eq(format.bytes(1023), "1023 B");
+  test.assert_eq(format.bytes(1023), "1023 B")
 }
 
 function test_bytes_one_kib(): test.TestOutcome {
-  return test.assert_eq(format.bytes(1024), "1 KiB");
+  test.assert_eq(format.bytes(1024), "1 KiB")
 }
 
 function test_bytes_one_mib(): test.TestOutcome {
-  return test.assert_eq(format.bytes(1048576), "1 MiB");
+  test.assert_eq(format.bytes(1048576), "1 MiB")
 }
 
 function test_bytes_negative(): test.TestOutcome {
-  return test.assert_eq(format.bytes(-2048), "-2 KiB");
+  test.assert_eq(format.bytes(-2048), "-2 KiB")
 }
 
 function test_bytes_past_two_gib(): test.TestOutcome {
   let n: i64 = 5368709120;
-  return test.assert_eq(format.bytes(n), "5 GiB");
+  test.assert_eq(format.bytes(n), "5 GiB")
 }
 
 function test_bytes_i64_min(): test.TestOutcome {
   let n: i64 = -9223372036854775807 - 1;
-  return test.assert_eq(format.bytes(n), "-8388608 TiB");
+  test.assert_eq(format.bytes(n), "-8388608 TiB")
 }
 
 function test_bytes_tib(): test.TestOutcome {
   let n: i64 = 3298534883328;
-  return test.assert_eq(format.bytes(n), "3 TiB");
+  test.assert_eq(format.bytes(n), "3 TiB")
 }
 
 function test_duration_zero(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(0)), "0ms");
+  test.assert_eq(format.duration(time.duration_millis(0)), "0ms")
 }
 
 function test_duration_sub_second(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(500)), "500ms");
+  test.assert_eq(format.duration(time.duration_millis(500)), "500ms")
 }
 
 function test_duration_seconds_and_ms(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(1500)), "1s 500ms");
+  test.assert_eq(format.duration(time.duration_millis(1500)), "1s 500ms")
 }
 
 function test_duration_minutes(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(65000)), "1m 5s");
+  test.assert_eq(format.duration(time.duration_millis(65000)), "1m 5s")
 }
 
 function test_duration_full(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(3661001)), "1h 1m 1s 1ms");
+  test.assert_eq(format.duration(time.duration_millis(3661001)), "1h 1m 1s 1ms")
 }
 
 function test_duration_past_i32(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(2592000001)), "720h 1ms");
+  test.assert_eq(format.duration(time.duration_millis(2592000001)), "720h 1ms")
 }
 
 function test_duration_negative(): test.TestOutcome {
-  return test.assert_eq(format.duration(time.duration_millis(-1500)), "-1s 500ms");
+  test.assert_eq(format.duration(time.duration_millis(-1500)), "-1s 500ms")
 }
 
 function test_duration_round_trips_parse(): test.TestOutcome {
@@ -220,10 +220,10 @@ function test_format_mixed_long(): test.TestOutcome {
     "user={} role={} {{n}}={} cfg={\"k\":1} tail={} name={} done",
     ["alice", "admin", "7", "Þórin"],
   );
-  return test.assert_eq(
+  test.assert_eq(
     got,
     "user=alice role=admin {n}=7 cfg={\"k\":1} tail=Þórin name={} done",
-  );
+  )
 }
 
 function main(): i32 {
@@ -278,5 +278,5 @@ function main(): i32 {
   r = r.it("duration round-trips parse", test_duration_round_trips_parse);
   r = r.it("format mixed long", test_format_mixed_long);
   r = r.it("width counts code points", test_format_width_counts_code_points);
-  return r.finish();
+  r.finish()
 }

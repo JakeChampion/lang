@@ -83,23 +83,23 @@ A radix-2 stage always comes after a radix-4 stage, so it has `m` equal to 4. A 
 const TW: f32 = 0.7071067690849304f32;
 
 function tw_r(twiddles: [f32], j: i32): f32 {
-  return twiddles[2 * j];
+  twiddles[2 * j]
 }
 
 function tw_i(twiddles: [f32], j: i32): f32 {
-  return twiddles[2 * j + 1];
+  twiddles[2 * j + 1]
 }
 
 // The product of the complex value at `a` and the twiddle `j`.
 function cmul(f: [f32], a: i32, j: i32, twiddles: [f32]): (f32, f32) {
   let r = f[a];
   let i = f[a + 1];
-  return (r * tw_r(twiddles, j) - i * tw_i(twiddles, j), r * tw_i(twiddles, j) + i * tw_r(twiddles, j));
+  (r * tw_r(twiddles, j) - i * tw_i(twiddles, j), r * tw_i(twiddles, j) + i * tw_r(twiddles, j))
 }
 
 function set(own f: f32[], a: i32, r: f32, i: f32): f32[] {
   f = f.with(a, r);
-  return f.with(a + 1, i);
+  f.with(a + 1, i)
 }
 
 // The value at `a` minus `t` goes to `b`, and the value at `a` plus `t` goes
@@ -108,7 +108,7 @@ function cross(own f: f32[], a: i32, b: i32, tr: f32, ti: f32): f32[] {
   let ar = f[a];
   let ai = f[a + 1];
   f = set(f, b, ar - tr, ai - ti);
-  return set(f, a, ar + tr, ai + ti);
+  set(f, a, ar + tr, ai + ti)
 }
 
 function bfly2(own f: f32[], at: i32, n: i32): f32[] {
@@ -127,7 +127,7 @@ function bfly2(own f: f32[], at: i32, n: i32): f32[] {
     f = cross(f, o + 4, o + 12, r2, i2);
     f = cross(f, o + 6, o + 14, r3, i3);
   }
-  return f;
+  f
 }
 
 function bfly4_unit(own f: f32[], at: i32, n: i32): f32[] {
@@ -146,7 +146,7 @@ function bfly4_unit(own f: f32[], at: i32, n: i32): f32[] {
     f = set(f, o + 2, s0r + di, s0i - dr);
     f = set(f, o + 6, s0r - di, s0i + dr);
   }
-  return f;
+  f
 }
 
 function bfly4(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twiddles: [f32]): f32[] {
@@ -173,7 +173,7 @@ function bfly4(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twi
       f = set(f, o + 6 * m, s5r - s4i, s5i + s4r);
     }
   }
-  return f;
+  f
 }
 
 function bfly3(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twiddles: [f32]): f32[] {
@@ -196,7 +196,7 @@ function bfly3(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twi
       f = set(f, o + 2 * m, mr - ei, mi + er);
     }
   }
-  return f;
+  f
 }
 
 // The five outputs of one radix-5 butterfly. `ya` and `yb` are the twiddles of
@@ -233,7 +233,7 @@ function five(own f: f32[], o: i32, m: i32, fstride: i32, u: i32, twiddles: [f32
   f = set(f, o + 2 * m, s5r - s6r, s5i - s6i);
   f = set(f, o + 8 * m, s5r + s6r, s5i + s6i);
   f = set(f, o + 4 * m, s11r + s12r, s11i + s12i);
-  return set(f, o + 6 * m, s11r - s12r, s11i - s12i);
+  set(f, o + 6 * m, s11r - s12r, s11i - s12i)
 }
 
 function bfly5(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twiddles: [f32]): f32[] {
@@ -242,7 +242,7 @@ function bfly5(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twi
       f = five(f, at + 2 * (i * mm + u), m, fstride, u, twiddles);
     }
   }
-  return f;
+  f
 }
 ```
 
@@ -259,11 +259,11 @@ function zeros(n: i32): f32[] {
   for i in 0..n {
     x = x.append(0.0f32);
   }
-  return x;
+  x
 }
 
 function factor(s: i32, i: i32): i32 {
-  return modes.FFT_FACTORS[16 * s + i];
+  modes.FFT_FACTORS[16 * s + i]
 }
 
 function stage(own f: f32[], at: i32, s: i32, i: i32, m: i32, stride: i32, twiddles: [f32]): f32[] {
@@ -285,7 +285,7 @@ function stage(own f: f32[], at: i32, s: i32, i: i32, m: i32, stride: i32, twidd
   if p == 3 {
     return bfly3(f, at, stride << shift, m, stride, m2, twiddles);
   }
-  return bfly5(f, at, stride << shift, m, stride, m2, twiddles);
+  bfly5(f, at, stride << shift, m, stride, m2, twiddles)
 }
 
 // The FFT of size index `s`, in place, on the complex values from `at`.
@@ -308,13 +308,13 @@ function fft_table(own f: f32[], at: i32, s: i32, twiddles: [f32]): f32[] {
     }
     i -= 1;
   }
-  return f;
+  f
 }
 
 // Cache one twiddle array for all butterfly calls in this transform.
 pub function fft_impl(own f: f32[], at: i32, s: i32): f32[] {
   let twiddles = modes.FFT_TWIDDLES;
-  return fft_table(f, at, s, twiddles);
+  fft_table(f, at, s, twiddles)
 }
 
 // The forward FFT of the `modes.FFT_SIZE[s]` complex values of `input`,
@@ -326,7 +326,7 @@ pub function fft(input: [f32], s: i32): f32[] {
   for i in 0..n {
     out = set(out, 2 * modes.FFT_BITREV[BITREV_AT[s] + i], scale * input[2 * i], scale * input[2 * i + 1]);
   }
-  return fft_impl(out, 0, s);
+  fft_impl(out, 0, s)
 }
 ```
 
@@ -339,11 +339,11 @@ The forward MDCT folds the windowed input into `n / 2` values, rotates them, run
 const TRIG_AT: i32[] = [0, 960, 1440, 1680];
 
 function trig(at: i32, i: i32): f32 {
-  return modes.MDCT_TWIDDLES[at + i];
+  modes.MDCT_TWIDDLES[at + i]
 }
 
 function win(i: i32): f32 {
-  return modes.WINDOW[i];
+  modes.WINDOW[i]
 }
 
 // The window, shuffle and fold of the four quarters of the input.
@@ -379,7 +379,7 @@ function fold(x: [f32], at: i32, n2: i32, n4: i32): f32[] {
     wp1 += 2;
     wp2 -= 2;
   }
-  return y;
+  y
 }
 
 // The rotation before the FFT, with the scale of the FFT, into bit-reverse
@@ -396,7 +396,7 @@ function pre_rotate(f: [f32], shift: i32, n4: i32, mdct_twiddles: [f32], scale: 
     let yi = im * t0 + re * t1;
     out = set(out, 2 * modes.FFT_BITREV[BITREV_AT[shift] + i], scale * yr, scale * yi);
   }
-  return out;
+  out
 }
 
 // The forward MDCT of size `modes.MDCT_SIZE >> shift`.
@@ -412,14 +412,14 @@ function forward_table(input: [f32], in_at: i32, own out: f32[], out_at: i32, sh
     out = out.with(out_at + 2 * stride * i, fi * mdct_twiddles[t + n4 + i] - fr * mdct_twiddles[t + i]);
     out = out.with(out_at + stride * (n2 - 1) - 2 * stride * i, fr * mdct_twiddles[t + n4 + i] + fi * mdct_twiddles[t + i]);
   }
-  return out;
+  out
 }
 
 // Current reference transform for general MDCT use and decoder qualification.
 pub function forward(input: [f32], in_at: i32, own out: f32[], out_at: i32, shift: i32, stride: i32): f32[] {
   let fft_twiddles = modes.FFT_TWIDDLES;
   let mdct_twiddles = modes.MDCT_TWIDDLES;
-  return forward_table(input, in_at, out, out_at, shift, stride, fft_twiddles, mdct_twiddles, modes.FFT_SCALE[shift]);
+  forward_table(input, in_at, out, out_at, shift, stride, fft_twiddles, mdct_twiddles, modes.FFT_SCALE[shift])
 }
 
 // Keep the libopus 1.5.2 encoder's quantization decisions stable.
@@ -431,7 +431,7 @@ pub function forward_encoder(input: [f32], in_at: i32, own out: f32[], out_at: i
     fft_twiddles = fft_twiddles.with(indices[i], values[i]);
   }
   let mdct_twiddles = encoder_modes.MDCT_TWIDDLES;
-  return forward_table(input, in_at, out, out_at, shift, stride, fft_twiddles, mdct_twiddles, encoder_modes.FFT_SCALE[shift]);
+  forward_table(input, in_at, out, out_at, shift, stride, fft_twiddles, mdct_twiddles, encoder_modes.FFT_SCALE[shift])
 }
 
 // The rotation after the FFT of the inverse MDCT, from both ends of the
@@ -456,7 +456,7 @@ function unrotate(own out: f32[], yp: i32, t: i32, n2: i32, n4: i32): f32[] {
     p0 += 2;
     p1 -= 2;
   }
-  return out;
+  out
 }
 
 // The mirror of the overlap, with the window on it, for the time-domain
@@ -472,7 +472,7 @@ function mirror(own out: f32[], at: i32): f32[] {
     out = out.with(b, win(ov - 1 - i) * x2 - win(i) * x1);
     out = out.with(a, win(i) * x2 + win(ov - 1 - i) * x1);
   }
-  return out;
+  out
 }
 
 // The inverse MDCT of size `modes.MDCT_SIZE >> shift`.
@@ -491,6 +491,6 @@ pub function backward(input: [f32], in_at: i32, own out: f32[], out_at: i32, shi
   }
   out = fft_impl(out, yp, shift);
   out = unrotate(out, yp, t, n2, n4);
-  return mirror(out, out_at);
+  mirror(out, out_at)
 }
 ```

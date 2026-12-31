@@ -7,7 +7,7 @@ import "../blockyard_world" as model;
 import "../voxel";
 
 function memory_world(): model.World {
-  return model.world("test", map_new(4), 0, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => Ok(()));
+  model.world("test", map_new(4), 0, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => Ok(()))
 }
 
 function input(seq: i64, flags: i32, x: i32, z: i32, pitch: i32): u8[] {
@@ -17,7 +17,7 @@ function input(seq: i64, flags: i32, x: i32, z: i32, pitch: i32): u8[] {
   }
   bytes = bytes.with(0, 1).with(1, flags as u8).with(2, x as u8).with(3, z as u8);
   bytes = model.put16(bytes, 8, pitch);
-  return model.put32(bytes, 10, seq);
+  model.put32(bytes, 10, seq)
 }
 
 function edit(nonce: i64, action: i32, x: i32, y: i32, z: i32): u8[] {
@@ -29,7 +29,7 @@ function edit(nonce: i64, action: i32, x: i32, y: i32, z: i32): u8[] {
   bytes = model.put16(bytes, 4, x);
   bytes = model.put16(bytes, 6, y);
   bytes = model.put16(bytes, 8, z);
-  return model.put32(bytes, 10, nonce);
+  model.put32(bytes, 10, nonce)
 }
 
 function seats_and_interest(): test.TestOutcome {
@@ -87,14 +87,14 @@ function seats_and_interest(): test.TestOutcome {
   for seat in seats {
     model.release(world, seat);
   }
-  return test.assert_eq(world.count.get(), 0);
+  test.assert_eq(world.count.get(), 0)
 }
 
 function edit_authority(): test.TestOutcome {
   let commits = cell_new(0);
   let world = model.world("build", map_new(4), 0, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => {
     commits.set(commits.get() + changes.len());
-    return Ok(());
+    Ok(())
   });
   let Ok(seat) = model.reserve(world, 0) else {
     return test.fail("no seat");
@@ -133,7 +133,7 @@ function edit_authority(): test.TestOutcome {
     return test.fail("event cursor differs");
   }
   model.release(world, overlap.seat);
-  return test.pass();
+  test.pass()
 }
 
 function storage_failure(): test.TestOutcome {
@@ -153,7 +153,7 @@ function storage_failure(): test.TestOutcome {
     return test.fail("a faulted world accepted another participant");
   }
   model.release(world, seat);
-  return test.pass();
+  test.pass()
 }
 
 function jump_edge(): test.TestOutcome {
@@ -173,7 +173,7 @@ function jump_edge(): test.TestOutcome {
     return test.fail("a quick jump disappeared or remained pending after its tick");
   }
   model.release(world, seat);
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -182,5 +182,5 @@ function main(): i32 {
   runner = runner.it("ray visibility, collision, edit order, and commit", edit_authority);
   runner = runner.it("storage failure never confirms an edit", storage_failure);
   runner = runner.it("a jump press survives release before the next tick", jump_edge);
-  return runner.finish();
+  runner.finish()
 }

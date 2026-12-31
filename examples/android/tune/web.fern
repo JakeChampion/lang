@@ -24,7 +24,7 @@ function file(f: Files, path: string): u8[] {
       return f.bytes.get()[i];
     }
   }
-  return [];
+  []
 }
 
 // Makes the three tunes of the player, and gives their paths.
@@ -35,7 +35,7 @@ function demo(f: Files): string[] {
       f.bytes.set(f.bytes.get().append(made));
     }
   }
-  return f.paths.get();
+  f.paths.get()
 }
 
 // The stream of the page. `written` and `played` count frames. `played`
@@ -52,7 +52,7 @@ function played(st: Stream): i64 {
     return st.played.get();
   }
   let more = (clock.monotonic_nanos() - st.since.get()) * (st.rate.get() as i64) / 1000000000i64;
-  return (st.played.get() + more).min(st.written.get());
+  (st.played.get() + more).min(st.written.get())
 }
 
 // Starts or stops the count of the frames that the page plays.
@@ -83,7 +83,7 @@ function wrote(st: Stream, s: tune.Sound, samples: [i32]): i32 {
   st.written.set(st.written.get() + (n / s.channels) as i64);
   let all = st.heard.get().concat(samples[0:n]);
   st.heard.set(array.slice(all, (all.len() - 4096).max(0), all.len()));
-  return n;
+  n
 }
 
 // The picture of a JPEG file. The device has no decoder for a PNG file.
@@ -91,7 +91,7 @@ function decoded(bytes: u8[]): Option[draw.Image] {
   let Ok(img) = jpeg.decode_image(bytes) else {
     return None;
   };
-  return Some(draw.Image { width: img.width, height: img.height, pixels: img.pixels });
+  Some(draw.Image { width: img.width, height: img.height, pixels: img.pixels })
 }
 
 function device(): player.Device {
@@ -100,7 +100,7 @@ function device(): player.Device {
   let no_samples: i32[] = [];
   let f = Files { paths: cell_new(no_paths), bytes: cell_new(no_bytes) };
   let st = Stream { rate: cell_new(44100), written: cell_new(0i64), played: cell_new(0i64), since: cell_new(0i64), playing: cell_new(false), heard: cell_new(no_samples) };
-  return player.Device {
+  player.Device {
     grant: (): () => {},
     roots: ["music"],
     names: (at: string): string[] => [],
@@ -134,7 +134,7 @@ function device(): player.Device {
       st.played.set(0i64);
       st.playing.set(false);
       eprint("sound open " + rate.to_string() + " " + channels.to_string());
-      return tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize };
+      tune.Sound { ptr: 1 as usize, rate: rate, channels: channels, ring: 0 as usize }
     },
     rerouted: (s: tune.Sound): tune.Sound => s,
     start: (s: tune.Sound): () => {
@@ -159,11 +159,11 @@ function device(): player.Device {
     queued: (s: tune.Sound): i32 => (st.written.get() - played(st)) as i32,
     recent: (s: tune.Sound, n: i32): i32[] => {
       let all = st.heard.get();
-      return array.slice(all, (all.len() - n).max(0), all.len());
+      array.slice(all, (all.len() - n).max(0), all.len())
     },
-  };
+  }
 }
 
 function main(): i32 {
-  return web.run(player.wrap(tune.start([])), player.program(device()));
+  web.run(player.wrap(tune.start([])), player.program(device()))
 }

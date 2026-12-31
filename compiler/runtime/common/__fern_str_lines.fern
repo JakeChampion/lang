@@ -22,5 +22,5 @@ function __fern_str_lines(s: string): string[] {
       start = i + 1;
     }
   }
-  return out;
+  out
 }

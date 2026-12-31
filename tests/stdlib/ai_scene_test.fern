@@ -27,12 +27,12 @@ function apart(got: [f32], want: [f32]): f32 {
   for i in 0..got.len() {
     most = most.max((got[i] - want[i]).abs());
   }
-  return most;
+  most
 }
 
 function near(got: [f32], want: [f32]): bool {
   let off = apart(got, want);
-  return off >= 0.0f32 && off < 0.00005f32;
+  off >= 0.0f32 && off < 0.00005f32
 }
 
 function said[T](r: Result[T, picture.Error]): Result[T, string] {
@@ -53,11 +53,11 @@ function tensors(): Result[safetensors.Tensors, string] {
   let Ok(all) = safetensors.tensors(bytes) else {
     return Err("the weights do not parse");
   };
-  return Ok(all);
+  Ok(all)
 }
 
 function eyes(): Result[scene.Model, string] {
-  return said(scene.model(said(scene.config(ai_scene_vectors.config()))?, tensors()?));
+  said(scene.model(said(scene.config(ai_scene_vectors.config()))?, tensors()?))
 }
 
 function words(): Result[decoder.Model, string] {
@@ -73,7 +73,7 @@ function words(): Result[decoder.Model, string] {
 }
 
 function shot(): picture.Shaped {
-  return picture.Shaped { width: 24, height: 16, rgb: hex.decode(ai_scene_vectors.picture()).unwrap_or([]) };
+  picture.Shaped { width: 24, height: 16, rgb: hex.decode(ai_scene_vectors.picture()).unwrap_or([]) }
 }
 
 function joined(numbers: [i32]): string {
@@ -81,7 +81,7 @@ function joined(numbers: [i32]): string {
   for n in numbers {
     parts = parts.append(n.to_string());
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 function test_config(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_config(): test.TestOutcome {
   let Ok(w) = picture.words_config(ai_scene_vectors.config()) else {
     return test.fail("the configuration of the language model does not parse");
   };
-  return test.assert_eq(joined([c.hidden, c.layers, c.heads, c.mlp, c.patch, c.side, c.group, c.out, c.mark, w.hidden, w.head_dim, w.turns]) + "|" + joined(c.taps), "16 3 2 24 4 3 2 24 60 24 12 2|0 2");
+  test.assert_eq(joined([c.hidden, c.layers, c.heads, c.mlp, c.patch, c.side, c.group, c.out, c.mark, w.hidden, w.head_dim, w.turns]) + "|" + joined(c.taps), "16 3 2 24 4 3 2 24 60 24 12 2|0 2")
 }
 
 function changed(from: string, to: string): string {
@@ -105,10 +105,10 @@ function changed(from: string, to: string): string {
       return e.message();
     }
   }
-  return match picture.words_config(text.replace(from, to)) {
+  match picture.words_config(text.replace(from, to)) {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_bad_configs(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_bad_configs(): test.TestOutcome {
     "picture: decoder: the configuration has no correct mrope_section",
     "picture: decoder: the configuration has no correct mrope_section",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_view(): test.TestOutcome {
@@ -165,7 +165,7 @@ function test_view(): test.TestOutcome {
     });
   }
   let bad = "picture: the picture does not have the size of the configuration";
-  return test.assert_eq(joined([v.high, v.wide]) + " " + got.map((b: bool): string => b.to_string()).join(" ") + "\n" + faults.join("\n"), "2 3 true true true\n" + bad + "\n" + bad + "\n" + bad);
+  test.assert_eq(joined([v.high, v.wide]) + " " + got.map((b: bool): string => b.to_string()).join(" ") + "\n" + faults.join("\n"), "2 3 true true true\n" + bad + "\n" + bad + "\n" + bad)
 }
 
 // The scores after `tokens`, when the model reads them in parts of `part`
@@ -208,7 +208,7 @@ function answer(part: i32): Result[(f32[], i32[]), string] {
     };
     made = made.append(id);
   }
-  return Ok((scores, made));
+  Ok((scores, made))
 }
 
 // A part can start or end in the picture.
@@ -221,7 +221,7 @@ function test_answer(): test.TestOutcome {
     });
   }
   let want = "true " + joined(ai_scene_vectors.greedy());
-  return test.assert_eq(got.join("\n"), want + "\n" + want + "\n" + want);
+  test.assert_eq(got.join("\n"), want + "\n" + want + "\n" + want)
 }
 
 // The cache keeps the picture when it keeps a part of the tokens.
@@ -258,7 +258,7 @@ function test_kept(): test.TestOutcome {
     };
     got = got.append(near(scores, ai_scene_vectors.scores()).to_string());
   }
-  return test.assert_eq(got.join(" "), "true true true");
+  test.assert_eq(got.join(" "), "true true true")
 }
 
 // A picture whose added rows do not fill its places is an error.
@@ -272,10 +272,10 @@ function test_bad_rows(): test.TestOutcome {
   let Ok(x) = w.embedded([3, 4]) else {
     return test.fail("there are no embeddings");
   };
-  return test.assert_eq(match w.advance_rows(decoder.showing(cache, decoder.Picture { first: 0, high: 1, wide: 2, more: [[1.0f32]] }), x) {
+  test.assert_eq(match w.advance_rows(decoder.showing(cache, decoder.Picture { first: 0, high: 1, wide: 2, more: [[1.0f32]] }), x) {
     Ok(_) => "a row",
     Err(e) => e.message(),
-  }, "decoder: tensor: advance_rows: the added values are not the rows of the picture");
+  }, "decoder: tensor: advance_rows: the added values are not the rows of the picture")
 }
 
 // The tensors of the fixture with the names and the shapes of a GGUF file
@@ -336,7 +336,7 @@ function test_names(): test.TestOutcome {
   let Ok(v) = m.view(shot()) else {
     return test.fail("the encoder does not run");
   };
-  return test.assert_eq(near(v.rows, ai_scene_vectors.rows()).to_string() + " " + half, "true picture: the tensor model.visual.patch_embed.proj.weight does not have the shape of the configuration");
+  test.assert_eq(near(v.rows, ai_scene_vectors.rows()).to_string() + " " + half, "true picture: the tensor model.visual.patch_embed.proj.weight does not have the shape of the configuration")
 }
 
 function model_fault(name: string, shape: i32[]): string {
@@ -354,10 +354,10 @@ function model_fault(name: string, shape: i32[]): string {
       kept = kept.append(if key == name { tensor.of(shape, all.tensors[at].data) } else { all.tensors[at] });
     }
   }
-  return match scene.model(c, safetensors.Tensors { places: places, tensors: kept }) {
+  match scene.model(c, safetensors.Tensors { places: places, tensors: kept }) {
     Ok(_) => "a model",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_bad_weights(): test.TestOutcome {
@@ -378,7 +378,7 @@ function test_bad_weights(): test.TestOutcome {
     "picture: the weights have no tensor model.visual.deepstack_merger_list.1.linear_fc2.bias",
     "picture: the weights have no tensor model.visual.merger.norm.weight",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_resized(): test.TestOutcome {
@@ -390,7 +390,7 @@ function test_resized(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  return test.assert_eq(got.join(" "), "true true true");
+  test.assert_eq(got.join(" "), "true true true")
 }
 
 // The sizes that the image processor of the transformers library gives.
@@ -400,7 +400,7 @@ function test_size(): test.TestOutcome {
     let (wide, high) = scene.size(w, h, 32, 65536, 262144);
     got = got.append(wide.to_string() + "x" + high.to_string());
   }
-  return test.assert_eq(got.join(" "), "576x416 416x576 448x224 256x256 576x416 32x3008 224x352 384x320");
+  test.assert_eq(got.join(" "), "576x416 416x576 448x224 256x256 576x416 32x3008 224x352 384x320")
 }
 
 // A file of 64 by 32 pixels with a red left half.
@@ -420,7 +420,7 @@ function test_fitted(): test.TestOutcome {
     Err(e) => e.message(),
   };
   let last = p.width - 1;
-  return test.assert_eq(joined([p.width, p.height, p.rgb[0] as i32, p.rgb[last * 3] as i32]) + "|" + bad, "32 16 220 20|picture: the file is not a picture that the module reads: jpeg: not a JPEG file");
+  test.assert_eq(joined([p.width, p.height, p.rgb[0] as i32, p.rgb[last * 3] as i32]) + "|" + bad, "32 16 220 20|picture: the file is not a picture that the module reads: jpeg: not a JPEG file")
 }
 
 // The picture is in the first question only, and a mark in the words of
@@ -429,7 +429,7 @@ function test_asked(): test.TestOutcome {
   let turns = [picture.Turn { question: "What <image> is it?", answer: "A fern." }];
   let text = scene.asked(turns, "Why <image>?");
   let want = "<|im_start|>user\n<image>What image is it?<|im_end|>\n<|im_start|>assistant\nA fern.<|im_end|>\n<|im_start|>user\nWhy image?<|im_end|>\n<|im_start|>assistant\n";
-  return test.assert_eq(text + scene.shown("<image>", 2), want + "<|vision_start|><|image_pad|><|image_pad|><|vision_end|>");
+  test.assert_eq(text + scene.shown("<image>", 2), want + "<|vision_start|><|image_pad|><|image_pad|><|vision_end|>")
 }
 
 function main(): i32 {
@@ -446,5 +446,5 @@ function main(): i32 {
   r = r.it("the size of a picture for the encoder", test_size);
   r = r.it("the picture of a file with its shape", test_fitted);
   r = r.it("the text of a conversation", test_asked);
-  return r.finish();
+  r.finish()
 }

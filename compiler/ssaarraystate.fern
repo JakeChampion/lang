@@ -8,7 +8,7 @@ import "./ssaaffinehalf" as half;
 pub use "./ssaaffinehalf".{Half, token, same_half};
 
 function in_program(p: isa.ArrayProgram, pc: i32): bool {
-  return pc >= 0 && pc < p.ops.len();
+  pc >= 0 && pc < p.ops.len()
 }
 
 pub struct Instructions {
@@ -34,7 +34,7 @@ function comparison(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instru
   let order = ops.compare(r, v, op.immediate as i64);
   let high = v.factor as i64 * (r.high as i64) + v.offset;
   let signed = if high <= 2147483647 as i64 { order } else { condition.unknown_order() };
-  return shared.State { ...s, flags: condition.Flags { order: order, signed: signed, sign: signed.less } };
+  shared.State { ...s, flags: condition.Flags { order: order, signed: signed, sign: signed.less } }
 }
 
 function test(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instructions): shared.State {
@@ -43,7 +43,7 @@ function test(s: shared.State, r: affine.Interval, op: isa.Op, ops: Instructions
     return shared.State { ...s, flags: condition.unknown_flags() };
   }
   let cmp = ops.compare(r, v, 0 as i64);
-  return shared.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } };
+  shared.State { ...s, flags: condition.Flags { order: condition.Comparison { less: 0, equal: cmp.equal, less_equal: cmp.equal }, signed: cmp, sign: 0 } }
 }
 
 pub function final_registers(s: shared.State, r: affine.Interval, expected_register: (affine.Interval, i32) => shared.Word): bool {
@@ -52,7 +52,7 @@ pub function final_registers(s: shared.State, r: affine.Interval, expected_regis
       return false;
     }
   }
-  return true;
+  true
 }
 
 function unguarded(s: shared.State, original: shared.State, r: affine.Interval, expected_register: (affine.Interval, i32) => shared.Word): shared.State {
@@ -72,7 +72,7 @@ function unguarded(s: shared.State, original: shared.State, r: affine.Interval, 
       return shared.State { ...s, ok: false };
     }
   }
-  return shared.State { ...s, regs: regs, flags: condition.unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 && s.call_return == -1 };
+  shared.State { ...s, regs: regs, flags: condition.unknown_flags(), ok: s.ok && s.zeros == 0 && s.links == 0 && s.slots == 0 && s.call_return == -1 }
 }
 
 function step(s: shared.State, r: affine.Interval, pc: i32, op: isa.Op, ops: Instructions): shared.State {
@@ -94,7 +94,7 @@ function step(s: shared.State, r: affine.Interval, pc: i32, op: isa.Op, ops: Ins
   if op.kind == 23 {
     return test(s, r, op, ops);
   }
-  return ops.extended(s, r, pc, op);
+  ops.extended(s, r, pc, op)
 }
 
 pub function path(p: isa.ArrayProgram, r: affine.Interval, register_entry: bool, s: shared.State, ops: Instructions, expected_register: (affine.Interval, i32) => shared.Word, finished: (shared.State, affine.Interval, bool) => bool): bool {
@@ -130,5 +130,5 @@ pub function path(p: isa.ArrayProgram, r: affine.Interval, register_entry: bool,
       pc += 1;
     }
   }
-  return false;
+  false
 }

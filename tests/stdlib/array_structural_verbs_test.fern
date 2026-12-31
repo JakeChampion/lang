@@ -10,17 +10,17 @@ function test_reverse(): test.TestOutcome {
   if r[0] != 5 {
     return test.fail("reverse[0] should be the last element");
   }
-  return test.assert_eq(r[4], 1);
+  test.assert_eq(r[4], 1)
 }
 
 function test_reverse_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_eq(array.reverse(xs).len(), 0);
+  test.assert_eq(array.reverse(xs).len(), 0)
 }
 
 function test_reverse_single(): test.TestOutcome {
   let xs: i32[] = [42];
-  return test.assert_eq(array.reverse(xs)[0], 42);
+  test.assert_eq(array.reverse(xs)[0], 42)
 }
 
 function test_take(): test.TestOutcome {
@@ -29,17 +29,17 @@ function test_take(): test.TestOutcome {
   if t.len() != 2 {
     return test.fail("take(2) should yield 2 elements");
   }
-  return test.assert_eq(t[1], 2);
+  test.assert_eq(t[1], 2)
 }
 
 function test_take_zero(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_eq(array.take(xs, 0).len(), 0);
+  test.assert_eq(array.take(xs, 0).len(), 0)
 }
 
 function test_take_over_len(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_eq(array.take(xs, 99).len(), 3);
+  test.assert_eq(array.take(xs, 99).len(), 3)
 }
 
 function test_drop(): test.TestOutcome {
@@ -48,12 +48,12 @@ function test_drop(): test.TestOutcome {
   if d.len() != 2 {
     return test.fail("drop(3) should leave 2 elements");
   }
-  return test.assert_eq(d[0], 4);
+  test.assert_eq(d[0], 4)
 }
 
 function test_drop_over_len(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_eq(array.drop(xs, 99).len(), 0);
+  test.assert_eq(array.drop(xs, 99).len(), 0)
 }
 
 function test_swap_at(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_swap_at(): test.TestOutcome {
   if rest.len() != 3 || rest[0] != 1 || rest[2] != 3 {
     return test.fail("swap_at should keep the other elements in place");
   }
-  return test.assert_eq(rest[1], 9);
+  test.assert_eq(rest[1], 9)
 }
 
 function test_swap_at_method(): test.TestOutcome {
@@ -74,12 +74,12 @@ function test_swap_at_method(): test.TestOutcome {
   if old != "a" {
     return test.fail("swap_at method should return the element it replaced");
   }
-  return test.assert_eq(rest[0] + rest[1], "zb");
+  test.assert_eq(rest[0] + rest[1], "zb")
 }
 
 function test_drop_zero(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
-  return test.assert_eq(array.drop(xs, 0).len(), 3);
+  test.assert_eq(array.drop(xs, 0).len(), 3)
 }
 
 function test_take_drop_complement(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_take_drop_complement(): test.TestOutcome {
   if joined[0] != 10 {
     return test.fail("take ++ drop reordered head");
   }
-  return test.assert_eq(joined[3], 40);
+  test.assert_eq(joined[3], 40)
 }
 
 // A clone holds the same elements in a new buffer: a change to either array
@@ -101,7 +101,7 @@ function test_clone(): test.TestOutcome {
   let ys = xs.clone();
   ys = ys.with(0, 9).append(4);
   xs = xs.append(5);
-  return test.assert_eq(xs[0].to_string() + xs.len().to_string() + xs[3].to_string() + " " + ys[0].to_string() + ys.len().to_string() + ys[3].to_string(), "145 944");
+  test.assert_eq(xs[0].to_string() + xs.len().to_string() + xs[3].to_string() + " " + ys[0].to_string() + ys.len().to_string() + ys[3].to_string(), "145 944")
 }
 
 function test_clone_empty_and_strings(): test.TestOutcome {
@@ -109,7 +109,7 @@ function test_clone_empty_and_strings(): test.TestOutcome {
   let words = ["a", "b"];
   let copy = array.clone(words);
   copy = copy.with(1, "c");
-  return test.assert_eq(none.clone().len().to_string() + words[1] + copy[1], "0bc");
+  test.assert_eq(none.clone().len().to_string() + words[1] + copy[1], "0bc")
 }
 
 function test_bounded(): test.TestOutcome {
@@ -120,7 +120,7 @@ function test_bounded(): test.TestOutcome {
   let words = [13, 21, 34];
   let original = words;
   let kept = array.bounded(words, 64).with(1, 55);
-  return test.assert_eq(xs[0].to_string() + " " + small[0].to_string() + " " + empty.len().to_string() + " " + original[1].to_string() + " " + kept[1].to_string(), "7 9 0 21 55");
+  test.assert_eq(xs[0].to_string() + " " + small[0].to_string() + " " + empty.len().to_string() + " " + original[1].to_string() + " " + kept[1].to_string(), "7 9 0 21 55")
 }
 
 function test_concat(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_concat(): test.TestOutcome {
   if c[1] != 2 {
     return test.fail("concat head wrong");
   }
-  return test.assert_eq(c[2], 3);
+  test.assert_eq(c[2], 3)
 }
 
 function test_concat_empty(): test.TestOutcome {
@@ -142,14 +142,14 @@ function test_concat_empty(): test.TestOutcome {
   if array.concat(e, a).len() != 2 {
     return test.fail("concat([], a) wrong");
   }
-  return test.assert_eq(array.concat(a, e).len(), 2);
+  test.assert_eq(array.concat(a, e).len(), 2)
 }
 
 function test_concat_method(): test.TestOutcome {
   let a: i32[] = [1, 2];
   let b: i32[] = [3];
   let c = a.concat(b);
-  return test.assert_eq(c.len(), 3);
+  test.assert_eq(c.len(), 3)
 }
 
 function main(): i32 {
@@ -172,5 +172,5 @@ function main(): i32 {
   r = r.it("concat method form", test_concat_method);
   r = r.it("clone is a separate buffer", test_clone);
   r = r.it("clone of an empty array and of strings", test_clone_empty_and_strings);
-  return r.finish();
+  r.finish()
 }

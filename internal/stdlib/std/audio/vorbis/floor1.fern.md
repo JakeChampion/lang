@@ -28,11 +28,11 @@ pub struct Setup { partitions: i32[], classes: Class[], multiplier: i32, x: i32[
 pub struct Data { used: bool, points: i32, y: i32[], active: i32[] }
 
 pub function data(): Data {
-  return Data { used: false, points: 0, y: [], active: [] };
+  Data { used: false, points: 0, y: [], active: [] }
 }
 
 function put(own values: i32[], at: i32, value: i32): i32[] {
-  return if at < values.len() { values.with(at, value) } else { values.append(value) };
+  if at < values.len() { values.with(at, value) } else { values.append(value) }
 }
 
 function class(input: [u8], reader: bits.Reader, books: i32): Result[(bits.Reader, Class), pcm.AudioError] {
@@ -58,7 +58,7 @@ function class(input: [u8], reader: bits.Reader, books: i32): Result[(bits.Reade
     }
     values = values.append(index);
   }
-  return Ok((reader, Class { dimensions: dimensions as i32 + 1, subclass_bits: subclasses as i32, master: master, books: values }));
+  Ok((reader, Class { dimensions: dimensions as i32 + 1, subclass_bits: subclasses as i32, master: master, books: values }))
 }
 
 // Keep implicit and explicit point validation beside neighbor and order construction.
@@ -133,11 +133,11 @@ pub function setup(input: [u8], reader: bits.Reader, books: i32): Result[(bits.R
       j -= 1;
     }
   }
-  return Ok((reader, Setup { partitions: partitions, classes: classes, multiplier: raw_multiplier as i32 + 1, x: x, low: low, high: high, order: order }));
+  Ok((reader, Setup { partitions: partitions, classes: classes, multiplier: raw_multiplier as i32 + 1, x: x, low: low, high: high, order: order }))
 }
 
 function range(multiplier: i32): i32 {
-  return match multiplier { 1 => 256, 2 => 128, 3 => 86, 4 => 64, _ => 0 };
+  match multiplier { 1 => 256, 2 => 128, 3 => 86, 4 => 64, _ => 0 }
 }
 
 // Keep subclass decoding beside range and point-count checks.
@@ -200,14 +200,14 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
   if points != setup.x.len() {
     return Err(pcm.Header);
   }
-  return Ok((reader, Data { used: true, points: points, y: y, active: active }));
+  Ok((reader, Data { used: true, points: points, y: y, active: active }))
 }
 
 function predicted(x0: i32, y0: i32, x1: i32, y1: i32, x: i32): i32 {
   let dy = y1 - y0;
   let absolute = if dy < 0 { -dy } else { dy };
   let offset = absolute * (x - x0) / (x1 - x0);
-  return if dy < 0 { y0 - offset } else { y0 + offset };
+  if dy < 0 { y0 - offset } else { y0 + offset }
 }
 
 // Keep the specification unfolding cases beside neighbor and amplitude bounds.
@@ -246,7 +246,7 @@ function reconstruct(own data: Data, setup: Setup): Result[Data, pcm.AudioError]
       y = y.with(i, prediction);
     }
   }
-  return Ok(Data { used: used, points: points, y: y, active: active });
+  Ok(Data { used: used, points: points, y: y, active: active })
 }
 
 // Keep integer line steps beside clipping and inverse-decibel table bounds.
@@ -282,7 +282,7 @@ function line(own output: f32[], n: i32, x0: i32, y0: i32, x1: i32, y1: i32): Re
     }
     output = output.with(x, tables.INVERSE_DB[y]);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // Check active-point indices and render only the valid spectral prefix.
@@ -319,6 +319,6 @@ pub function synth(own data: Data, setup: Setup, n: i32, own output: f32[]): Res
   if x < n {
     output = line(output, n, x, value, n, value)?;
   }
-  return Ok((output, points));
+  Ok((output, points))
 }
 ```

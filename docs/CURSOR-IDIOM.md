@@ -41,7 +41,7 @@ shape two different ways would itself be incorrect.
 function stream_read_byte(s: ByteStream): (Option[i32], ByteStream) {
     if s.pos >= s.data.len() { return (None, s); }
     let b: i32 = s.data[s.pos] as i32;
-    return (Some(b), ByteStream { ...s, pos: s.pos + 1 });
+    (Some(b), ByteStream { ...s, pos: s.pos + 1 })
 }
 //   let (b, s) = stream_read_byte(s);   // rebinds s
 ```

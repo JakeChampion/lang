@@ -8,11 +8,11 @@ struct Value { kind: i32, identity: i32, rc: count.Value }
 struct State { regs: Value[], heap: memory.Memory, flags: count.Flags, zero: bool, increments: i32, ok: bool }
 
 function token(kind: i32, identity: i32): Value {
-  return Value { kind: kind, identity: identity, rc: count.unknown() };
+  Value { kind: kind, identity: identity, rc: count.unknown() }
 }
 
 function unknown_flags(): count.Flags {
-  return count.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 };
+  count.Flags { zero: -1, negative: -1, carry: -1, overflow: -1, signed_less: -1 }
 }
 
 function initial(shared: bool, register_entry: bool, zero: bool): State {
@@ -23,19 +23,19 @@ function initial(shared: bool, register_entry: bool, zero: bool): State {
   if register_entry {
     regs = regs.with(0, token(2, 0));
   }
-  return State { regs: regs, heap: memory.initial(shared), flags: unknown_flags(), zero: zero, increments: 0, ok: true };
+  State { regs: regs, heap: memory.initial(shared), flags: unknown_flags(), zero: zero, increments: 0, ok: true }
 }
 
 function word(v: Value): count.Value {
-  return if v.kind == 5 { v.rc } else { count.unknown() };
+  if v.kind == 5 { v.rc } else { count.unknown() }
 }
 
 function counted(v: count.Value): Value {
-  return Value { kind: 5, identity: 0, rc: v };
+  Value { kind: 5, identity: 0, rc: v }
 }
 
 function write(s: State, reg: i32, v: Value): State {
-  return State { ...s, regs: s.regs.with(reg, v) };
+  State { ...s, regs: s.regs.with(reg, v) }
 }
 
 function load(s: State, op: isa.Op, register_entry: bool): State {
@@ -55,7 +55,7 @@ function load(s: State, op: isa.Op, register_entry: bool): State {
       return write(s, op.destination, token(if register_entry { 0 } else { 2 }, 0));
     }
   }
-  return State { ...s, ok: false };
+  State { ...s, ok: false }
 }
 
 function store(s: State, op: isa.Op): State {
@@ -63,20 +63,20 @@ function store(s: State, op: isa.Op): State {
     return State { ...s, ok: false };
   }
   let heap = memory.store(s.heap, op.offset, 4, word(s.regs[op.source]));
-  return State { ...s, heap: heap, ok: memory.valid(heap) };
+  State { ...s, heap: heap, ok: memory.valid(heap) }
 }
 
 function zero_flags(immediate: i32): count.Flags {
   let over = immediate == -2147483648;
   let neg = immediate > 0 || over;
-  return count.Flags { zero: if immediate == 0 { 1 } else { 0 }, negative: if neg { 1 } else { 0 }, carry: if immediate != 0 { 1 } else { 0 }, overflow: if over { 1 } else { 0 }, signed_less: if immediate > 0 { 1 } else { 0 } };
+  count.Flags { zero: if immediate == 0 { 1 } else { 0 }, negative: if neg { 1 } else { 0 }, carry: if immediate != 0 { 1 } else { 0 }, overflow: if over { 1 } else { 0 }, signed_less: if immediate > 0 { 1 } else { 0 } }
 }
 
 function pointer_flags(s: State, op: isa.Op, v: Value): State {
   if (op.kind == 6 || op.kind == 8) && v.kind == 2 {
     return State { ...s, flags: count.Flags { zero: if op.kind == 6 { 1 } else { -1 }, negative: 0, carry: 0, overflow: 0, signed_less: 0 } };
   }
-  return State { ...s, flags: unknown_flags() };
+  State { ...s, flags: unknown_flags() }
 }
 
 function flags(s: State, op: isa.Op): State {
@@ -90,7 +90,7 @@ function flags(s: State, op: isa.Op): State {
   if op.kind == 7 {
     return State { ...s, flags: count.compare(word(v), op.immediate) };
   }
-  return pointer_flags(s, op, v);
+  pointer_flags(s, op, v)
 }
 
 function arithmetic(s: State, op: isa.Op): State {
@@ -105,7 +105,7 @@ function arithmetic(s: State, op: isa.Op): State {
   if op.kind == 12 && s.zero && s.increments == 0 {
     return State { ...s, increments: 1, flags: count.Flags { ...unknown_flags(), carry: s.flags.carry } };
   }
-  return State { ...s, ok: false };
+  State { ...s, ok: false }
 }
 
 function step(s: State, op: isa.Op, register_entry: bool): State {
@@ -122,18 +122,18 @@ function step(s: State, op: isa.Op, register_entry: bool): State {
   if op.kind == 4 {
     return store(s, op);
   }
-  return arithmetic(s, op);
+  arithmetic(s, op)
 }
 
 function invert(flag: i32): i32 {
-  return if flag < 0 { -1 } else { 1 - flag };
+  if flag < 0 { -1 } else { 1 - flag }
 }
 
 function either(a: i32, b: i32): i32 {
   if a == 1 || b == 1 {
     return 1;
   }
-  return if a == 0 && b == 0 { 0 } else { -1 };
+  if a == 0 && b == 0 { 0 } else { -1 }
 }
 
 function signed_branch(f: count.Flags, name: string): i32 {
@@ -149,17 +149,17 @@ function signed_branch(f: count.Flags, name: string): i32 {
   if name == "jg" || name == "jnle" {
     return invert(either(f.zero, f.signed_less));
   }
-  return -1;
+  -1
 }
 
 function status_branch(f: count.Flags, name: string): i32 {
-  return match name {
+  match name {
     "js" => f.negative,
     "jns" => invert(f.negative),
     "jo" => f.overflow,
     "jno" => invert(f.overflow),
     _ => signed_branch(f, name),
-  };
+  }
 }
 
 function carry_branch(f: count.Flags, name: string): i32 {
@@ -169,7 +169,7 @@ function carry_branch(f: count.Flags, name: string): i32 {
   if name == "jae" || name == "jnb" || name == "jnc" {
     return invert(f.carry);
   }
-  return status_branch(f, name);
+  status_branch(f, name)
 }
 
 function branch(f: count.Flags, name: string): i32 {
@@ -182,11 +182,11 @@ function branch(f: count.Flags, name: string): i32 {
   if name == "jne" || name == "jnz" {
     return invert(f.zero);
   }
-  return carry_branch(f, name);
+  carry_branch(f, name)
 }
 
 function heap_finished(s: State): bool {
-  return if s.zero { s.increments == 1 } else { memory.finished(s.heap) };
+  if s.zero { s.increments == 1 } else { memory.finished(s.heap) }
 }
 
 function finished(s: State): bool {
@@ -198,15 +198,15 @@ function finished(s: State): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function in_program(pc: i32, length: i32): bool {
-  return pc >= 0 && pc < length;
+  pc >= 0 && pc < length
 }
 
 function same_value(a: Value, b: Value): bool {
-  return a.kind == b.kind && a.identity == b.identity && a.rc.family == b.rc.family && a.rc.delta == b.rc.delta;
+  a.kind == b.kind && a.identity == b.identity && a.rc.family == b.rc.family && a.rc.delta == b.rc.delta
 }
 
 function unguarded(s: State, original: State): State {
@@ -217,7 +217,7 @@ function unguarded(s: State, original: State): State {
   }
   let regs = if same_value(s.regs[1], original.regs[1]) { s.regs } else { s.regs.with(1, original.regs[1]) };
   let same_heap = s.heap.shared == original.heap.shared && s.heap.stored.family == original.heap.stored.family && s.heap.stored.delta == original.heap.stored.delta;
-  return State { ...s, regs: regs, flags: unknown_flags(), ok: s.ok && same_heap && s.increments == 0 };
+  State { ...s, regs: regs, flags: unknown_flags(), ok: s.ok && same_heap && s.increments == 0 }
 }
 
 function path(p: isa.Program, shared: bool, register_entry: bool, zero: bool): bool {
@@ -254,7 +254,7 @@ function path(p: isa.Program, shared: bool, register_entry: bool, zero: bool): b
       pc += 1;
     }
   }
-  return false;
+  false
 }
 
 pub function check(output: string, entry: string): bool {
@@ -269,7 +269,7 @@ pub function check(output: string, entry: string): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 pub function check_zero(output: string, entry: string): bool {
@@ -280,5 +280,5 @@ pub function check_zero(output: string, entry: string): bool {
   if p.error != "" {
     return false;
   }
-  return path(p, false, false, true) && path(p, false, true, true);
+  path(p, false, false, true) && path(p, false, true, true)
 }

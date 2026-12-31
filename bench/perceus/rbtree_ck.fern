@@ -6,7 +6,7 @@ pub enum Tree { Leaf, Node(Color, Tree, i64, bool, Tree) }
 pub enum Trees { NoTrees, Cons(Tree, Trees) }
 
 pub function fold(t: Tree, acc: i64, f: (i64, bool, i64) => i64): i64 {
-  return match t { Leaf => acc, Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, acc, f)), f) };
+  match t { Leaf => acc, Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, acc, f)), f) }
 }
 
 function balance1(kv: i64, vv: bool, t: Tree, s: Tree): Tree {
@@ -87,14 +87,14 @@ function ins(t: Tree, kx: i64, vx: bool): Tree {
 }
 
 function set_black(t: Tree): Tree {
-  return match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
+  match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t }
 }
 
 pub function insert(t: Tree, k: i64, v: bool): Tree {
   if is_red(t) {
     return set_black(ins(t, k, v));
   }
-  return ins(t, k, v);
+  ins(t, k, v)
 }
 
 function make_tree_aux(freq: i64, n: i64, t: Tree, acc: Trees): Trees {
@@ -105,28 +105,28 @@ function make_tree_aux(freq: i64, n: i64, t: Tree, acc: Trees): Trees {
   if n % freq == 0i64 {
     return make_tree_aux(freq, n - 1i64, next, Cons(next, acc));
   }
-  return make_tree_aux(freq, n - 1i64, next, acc);
+  make_tree_aux(freq, n - 1i64, next, acc)
 }
 
 pub function make_tree(freq: i64, n: i64): Trees {
-  return make_tree_aux(freq, n, Leaf, NoTrees);
+  make_tree_aux(freq, n, Leaf, NoTrees)
 }
 
 pub function count_true(t: Tree): i64 {
-  return fold(t, 0i64, (k: i64, v: bool, r: i64): i64 => {
+  fold(t, 0i64, (k: i64, v: bool, r: i64): i64 => {
     if v {
       return r + 1i64;
     }
-    return r;
-  });
+    r
+  })
 }
 
 pub function count_head(trees: Trees): i64 {
-  return match trees { Cons(t, _) => count_true(t), NoTrees => count_true(Leaf) };
+  match trees { Cons(t, _) => count_true(t), NoTrees => count_true(Leaf) }
 }
 
 // The count of the trees that make_tree kept. A driver reads it, so that the
 // compiler cannot remove the list as a value that nothing reads.
 pub function length(trees: Trees, n: i64): i64 {
-  return match trees { Cons(_, rest) => length(rest, n + 1i64), NoTrees => n };
+  match trees { Cons(_, rest) => length(rest, n + 1i64), NoTrees => n }
 }

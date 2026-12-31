@@ -4,7 +4,7 @@ import "std/test";
 // Rows of x, sin x, cos x, tan x and 2 to the power x, as the bits of a
 // binary32. mpmath gives the exact values, and each is the nearest f32.
 function rows(): i32[] {
-  return [
+  [
     1065353216, 1062693540, 1057640768, 1070029091, 1073741824,
     -1082130432, -1084790108, 1057640768, -1077454557, 1056964608,
     1056964608, 1056274244, 1063299392, 1057741435, 1068827891,
@@ -53,14 +53,14 @@ function rows(): i32[] {
     -1128083442, -1128084645, 1065348472, -1128081035, 1065078933,
     1864083912, -1098680562, 1064790729, -1098381685, 2139095040,
     -861512654, -1096759003, -1082979166, 1051286112, 0,
-  ];
+  ]
 }
 
 function named(what: string, bits: i32, got: f32, want: i32): string {
   if f32_bits(got) == want {
     return "";
   }
-  return f"{what} of the bits {bits} is {f32_bits(got)}, not {want}; ";
+  f"{what} of the bits {bits} is {f32_bits(got)}, not {want}; "
 }
 
 function test_nearest(): test.TestOutcome {
@@ -71,7 +71,7 @@ function test_nearest(): test.TestOutcome {
     let x = f32_from_bits(t[at]);
     wrong += named("sin", t[at], x.sin(), t[at + 1]) + named("cos", t[at], x.cos(), t[at + 2]) + named("tan", t[at], x.tan(), t[at + 3]) + named("exp2", t[at], x.exp2(), t[at + 4]);
   }
-  return test.assert_eq(wrong, "");
+  test.assert_eq(wrong, "")
 }
 
 function test_whole_powers(): test.TestOutcome {
@@ -80,7 +80,7 @@ function test_whole_powers(): test.TestOutcome {
       return test.fail(f"exp2 of {n} is not exact");
     }
   }
-  return test.assert_eq(f32_bits((-149.0f32).exp2()), 1);
+  test.assert_eq(f32_bits((-149.0f32).exp2()), 1)
 }
 
 function test_specials(): test.TestOutcome {
@@ -97,16 +97,16 @@ function test_specials(): test.TestOutcome {
   if f32.INFINITY.exp2() != f32.INFINITY || f32.NEG_INFINITY.exp2() != 0.0f32 || 128.0f32.exp2() != f32.INFINITY || (-150.0f32).exp2() != 0.0f32 {
     return test.fail("exp2 is wrong at its limits");
   }
-  return test.assert_eq(0.0f32.cos(), 1.0f32);
+  test.assert_eq(0.0f32.cos(), 1.0f32)
 }
 
 @norc
 function all(x: f32): f32 {
-  return x.sin() + x.cos() + x.tan() + x.exp2();
+  x.sin() + x.cos() + x.tan() + x.exp2()
 }
 
 function test_norc(): test.TestOutcome {
-  return test.assert_eq(all(0.0f32), 2.0f32);
+  test.assert_eq(all(0.0f32), 2.0f32)
 }
 
 function main(): i32 {
@@ -115,5 +115,5 @@ function main(): i32 {
   r = r.it("exp2 of a whole number is exact", test_whole_powers);
   r = r.it("NaN, infinities, zeros and limits", test_specials);
   r = r.it("a @norc function calls them", test_norc);
-  return r.finish();
+  r.finish()
 }

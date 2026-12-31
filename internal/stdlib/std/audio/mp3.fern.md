@@ -72,28 +72,28 @@ pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32
 pub struct Decoded { sample_rate: i32, channels: i32, samples: f32[] }
 
 pub function decoder(): Decoder {
-  return Decoder { reservoir: [], main: [], pos0: [], pos1: [], overlap: spectral.zeros(576), qmf: spectral.zeros(960), lines: [], spectrum: [], transform: [], sample_rate: 0, channels: 0, version: 0, free_bytes: 0 };
+  Decoder { reservoir: [], main: [], pos0: [], pos1: [], overlap: spectral.zeros(576), qmf: spectral.zeros(960), lines: [], spectrum: [], transform: [], sample_rate: 0, channels: 0, version: 0, free_bytes: 0 }
 }
 
 pub function (own d: Decoder) reset(): Decoder {
-  return decoder();
+  decoder()
 }
 
 pub function inspect(input: [u8], at: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
-  return inspect_cached(input, at, 0, limits);
+  inspect_cached(input, at, 0, limits)
 }
 
 pub function inspect_cached(input: [u8], at: i32, free_bytes: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
   pcm.check_input(input, limits)?;
   let h = header.parse(input, at)?;
-  return framing.resolve(input, at, h, free_bytes, limits.max_input_bytes);
+  framing.resolve(input, at, h, free_bytes, limits.max_input_bytes)
 }
 
 function current_header(d: Decoder, input: [u8], at: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
   pcm.check_input(input, limits)?;
   let h = header.parse(input, at)?;
   let base = if d.sample_rate == 0 || d.sample_rate == h.sample_rate && d.version == h.version { d.free_bytes } else { 0 };
-  return framing.resolve(input, at, h, base, limits.max_input_bytes);
+  framing.resolve(input, at, h, base, limits.max_input_bytes)
 }
 
 // Writes the unread bytes of `data`, at most 511, into the capacity of `reservoir`.
@@ -106,7 +106,7 @@ function keep_reservoir(own reservoir: u8[], data: [u8], pos: i32): u8[] {
   for i in start..data.len() {
     reservoir = reservoir.append(data[i]);
   }
-  return reservoir;
+  reservoir
 }
 
 // 40 zero scalefactor positions in the capacity of `positions`.
@@ -117,7 +117,7 @@ function cleared_positions(own positions: i32[]): i32[] {
   for i in 0..40 {
     positions = positions.with(i, 0);
   }
-  return positions;
+  positions
 }
 
 // Writes the last `begin` reservoir bytes and the main data of the frame into the capacity of `main`.
@@ -130,7 +130,7 @@ function main_data(own main: u8[], reservoir: [u8], begin: i32, input: [u8], fro
   for i in from..to {
     main = main.append(input[i]);
   }
-  return main;
+  main
 }
 
 function xing_position(input: [u8], at: i32, h: header.Header): i32 {
@@ -139,7 +139,7 @@ function xing_position(input: [u8], at: i32, h: header.Header): i32 {
   if h.crc && at + h.bytes - tag >= 8 && (wire.tag(input, tag, "Xing") || wire.tag(input, tag, "Info")) {
     return tag;
   }
-  return end;
+  end
 }
 
 // Protected LAME metadata can overlap the final two side-info bytes.
@@ -160,7 +160,7 @@ function frame_side(input: [u8], at: i32, h: header.Header, start: i32, end: i32
     }
     return spectral.side_info(zeros, h);
   }
-  return spectral.side_info(input[start:end], h);
+  spectral.side_info(input[start:end], h)
 }
 
 // Frame decode keeps reservoir, granule, and synthesis state in stream order.
@@ -267,7 +267,7 @@ function decode_resolved(own d: Decoder, input: [u8], at: i32, h: header.Header,
     }
   }
   let state = Decoder { reservoir: keep_reservoir(reservoir, main, b.pos), main: main, pos0: pos0, pos1: pos1, overlap: overlap, qmf: qmf, lines: lines, spectrum: spectrum, transform: transform, sample_rate: h.sample_rate, channels: h.channels, version: h.version, free_bytes: free_bytes };
-  return Ok((state, Frame { sample_rate: h.sample_rate, channels: h.channels, frames: h.frames, bytes_read: h.bytes, needs_history: false, samples: output }));
+  Ok((state, Frame { sample_rate: h.sample_rate, channels: h.channels, frames: h.frames, bytes_read: h.bytes, needs_history: false, samples: output }))
 }
 
 function checked_frame(own d: Decoder, input: [u8], at: i32, own output: f32[], limits: pcm.Limits, allocate: bool): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -276,22 +276,22 @@ function checked_frame(own d: Decoder, input: [u8], at: i32, own output: f32[], 
   if allocate {
     output = spectral.zeros(count);
   }
-  return match decode_resolved(d, input, at, h, count, output) {
+  match decode_resolved(d, input, at, h, count, output) {
     Ok((next, frame)) => (next, Ok(frame)),
     Err(e) => (decoder(), Err(e)),
-  };
+  }
 }
 
 pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  return checked_frame(d, input, at, output, limits, false);
+  checked_frame(d, input, at, output, limits, false)
 }
 
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  return checked_frame(d, input, at, [], limits, true);
+  checked_frame(d, input, at, [], limits, true)
 }
 
 pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
-  return metadata.audio_start(input, limits);
+  metadata.audio_start(input, limits)
 }
 
 // Raw stream decode checks format and cumulative limits at each frame boundary.
@@ -342,7 +342,7 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   if rate == 0 {
     return Err(pcm.Truncated);
   }
-  return Ok(Decoded { sample_rate: rate, channels: cc, samples: samples });
+  Ok(Decoded { sample_rate: rate, channels: cc, samples: samples })
 }
 
 pub struct Track { sample_rate: i32, channels: i32, data_offset: i32, data_end: i32, declared_frames: u32, skip_frames: i32, padding_frames: i32, free_bytes: i32 }
@@ -368,7 +368,7 @@ function xing_fields(input: [u8], start: i32, end: i32, flags: u32): Result[(i32
       cursor += size;
     }
   }
-  return Ok((cursor, declared));
+  Ok((cursor, declared))
 }
 
 function gapless_fields(input: [u8], cursor: i32, end: i32): Result[(i32, i32), pcm.AudioError] {
@@ -381,7 +381,7 @@ function gapless_fields(input: [u8], cursor: i32, end: i32): Result[(i32, i32), 
     let padding = if pad > DECODER_DELAY { pad - DECODER_DELAY } else { 0 };
     return Ok((delay + DECODER_DELAY, padding));
   }
-  return Ok((0, 0));
+  Ok((0, 0))
 }
 
 function xing_side(input: [u8], at: i32, h: header.Header): Result[(), pcm.AudioError] {
@@ -399,7 +399,7 @@ function xing_side(input: [u8], at: i32, h: header.Header): Result[(), pcm.Audio
       return Err(pcm.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function inspect_track(input: [u8], limits: pcm.Limits): Result[Track, pcm.AudioError] {
@@ -412,11 +412,11 @@ pub function inspect_track(input: [u8], limits: pcm.Limits): Result[Track, pcm.A
   if h.bytes > end - at {
     return Err(pcm.Truncated);
   }
-  return track_at(input, at, end, h, 0);
+  track_at(input, at, end, h, 0)
 }
 
 pub function inspect_first_frame(input: [u8], at: i32, limits: pcm.Limits): Result[Track, pcm.AudioError] {
-  return inspect_first_frame_cached(input, at, 0, limits);
+  inspect_first_frame_cached(input, at, 0, limits)
 }
 
 pub function inspect_first_frame_cached(input: [u8], at: i32, free_bytes: i32, limits: pcm.Limits): Result[Track, pcm.AudioError] {
@@ -424,7 +424,7 @@ pub function inspect_first_frame_cached(input: [u8], at: i32, free_bytes: i32, l
   if h.bytes > input.len() - at {
     return Err(pcm.Truncated);
   }
-  return track_at(input, at, at + h.bytes, h, free_bytes);
+  track_at(input, at, at + h.bytes, h, free_bytes)
 }
 
 function track_at(input: [u8], at: i32, end: i32, h: header.Header, free_bytes: i32): Result[Track, pcm.AudioError] {
@@ -446,7 +446,7 @@ function track_at(input: [u8], at: i32, end: i32, h: header.Header, free_bytes: 
     padding = encoder_padding;
     data_at += h.bytes;
   }
-  return Ok(Track { sample_rate: h.sample_rate, channels: h.channels, data_offset: data_at, data_end: end, declared_frames: declared, skip_frames: skip, padding_frames: padding, free_bytes: framing.extent(h, free_bytes) });
+  Ok(Track { sample_rate: h.sample_rate, channels: h.channels, data_offset: data_at, data_end: end, declared_frames: declared, skip_frames: skip, padding_frames: padding, free_bytes: framing.extent(h, free_bytes) })
 }
 
 // Gapless decode checks frame totals before copying the trimmed sample interval.
@@ -523,6 +523,6 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioE
     scratch = buffer;
     at += bytes_read;
   }
-  return Ok(Decoded { sample_rate: track.sample_rate, channels: track.channels, samples: output });
+  Ok(Decoded { sample_rate: track.sample_rate, channels: track.channels, samples: output })
 }
 ```

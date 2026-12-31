@@ -86,16 +86,16 @@ pub function pick(ctx: usize, request: i32): bool {
     return false;
   }
   let e = android.env(ctx);
-  return within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
+  within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
     let intent = c.intent.new(e, "android.intent.action.OPEN_DOCUMENT_TREE")?;
     c.intent.add_flags(e, intent, READ_AND_KEEP)?;
     c.activity.start_activity_for_result(e, bindings.Activity { ref: android.activity_object(ctx) }, intent, request)?;
-    return Ok(true);
-  }).unwrap_or(false);
+    Ok(true)
+  }).unwrap_or(false)
 }
 
 function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bindings.ContentResolver, jni.JavaError] {
-  return c.context.get_content_resolver(e, bindings.Context { ref: context });
+  c.context.get_content_resolver(e, bindings.Context { ref: context })
 }
 
 // The result `result` with the Intent `data` that onActivityResult of
@@ -112,7 +112,7 @@ pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
       return Ok("");
     }
     c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity)?, uri, READ)?;
-    return c.uri.to_string(e, uri);
+    c.uri.to_string(e, uri)
   }).unwrap_or("");
   if address != "" {
     let sent = android.tell_text(e, CHOSEN, address);
@@ -125,7 +125,7 @@ pub function event(e: android.Event): Option[string] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  return if kind == CHOSEN { Some(android.taken_text(arg)) } else { None };
+  if kind == CHOSEN { Some(android.taken_text(arg)) } else { None }
 }
 
 // Gives the right to read `folder` back to Android.
@@ -162,7 +162,7 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor, before: 
   while out.len() < most && c.cursor.move_to_next(e, cursor)? {
     out = out.append(File { id: c.cursor.get_string(e, cursor, 0)?, name: before + c.cursor.get_string(e, cursor, 1)?, mime: c.cursor.get_string(e, cursor, 2)?, size: c.cursor.get_long(e, cursor, 3)?, changed: c.cursor.get_long(e, cursor, 4)? });
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The files and the folders in the folder with the number `id`, or in the
@@ -183,9 +183,9 @@ function children(ctx: usize, folder: string, id: string, before: string, most: 
     }
     let read = rows(e, c, cursor, before, most);
     c.cursor.close(e, cursor)?;
-    return Ok(Some(read?));
+    Ok(Some(read?))
   });
-  return found.unwrap_or(None);
+  found.unwrap_or(None)
 }
 
 // The files of `folder`, an address that `event` gave, and of the folders
@@ -211,7 +211,7 @@ pub function files(ctx: usize, folder: string): Option[File[]] {
     level = next;
     depth += 1;
   }
-  return Some(out);
+  Some(out)
 }
 
 // A descriptor to read the file with the number `id` of `folder`, or None
@@ -219,6 +219,6 @@ pub function files(ctx: usize, folder: string): Option[File[]] {
 pub function open(ctx: usize, folder: string, id: string): Option[i32] {
   let e = android.env(ctx);
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => c.uri.to_string(e, c.documents_contract.build_document_uri_using_tree(e, c.uri.parse(e, folder)?, id)?))?;
-  return intents.open(ctx, address);
+  intents.open(ctx, address)
 }
 ```

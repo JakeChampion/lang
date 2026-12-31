@@ -19,11 +19,11 @@ function reference(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Independent ALAC interpreter smoke");
   runner = runner.it("exact signed samples and reusable output", reference);
-  return runner.finish();
+  runner.finish()
 }

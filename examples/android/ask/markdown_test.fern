@@ -14,7 +14,7 @@ function span(s: markdown.Span): string {
   if s.link != "" {
     form += "L(" + s.link + ")";
   }
-  return if form == "" { s.text } else { "{" + form + ":" + s.text + "}" };
+  if form == "" { s.text } else { "{" + form + ":" + s.text + "}" }
 }
 
 function line(spans: markdown.Span[]): string {
@@ -22,7 +22,7 @@ function line(spans: markdown.Span[]): string {
   for s in spans {
     out += span(s);
   }
-  return out;
+  out
 }
 
 function shown(text: string): string {
@@ -43,7 +43,7 @@ function shown(text: string): string {
       markdown.Rule => "R",
     });
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 function test_spans(): test.TestOutcome {
@@ -67,27 +67,27 @@ function test_spans(): test.TestOutcome {
     "truefalsefalse",
     "{BI:both} and {I:one }{IL(https://a.example):link}",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A mark with no end applies to the end of the line, and a link with no
 // end is text.
 function test_incomplete_spans(): test.TestOutcome {
   let got = [line(markdown.spans("It is **Bra")), line(markdown.spans("Run `fern -o")), line(markdown.spans("See [the site](https://fern")), line(markdown.spans("An odd *")), line(markdown.spans(""))];
-  return test.assert_eq(got.join("\n"), "It is {B:Bra}\nRun {C:fern -o}\nSee [the site](https://fern\nAn odd *\n");
+  test.assert_eq(got.join("\n"), "It is {B:Bra}\nRun {C:fern -o}\nSee [the site](https://fern\nAn odd *\n")
 }
 
 function test_blocks(): test.TestOutcome {
   let text = "# Ferns\n\nA fern is a plant.\nIt has **fronds**.\n\n- one\n- two\n  - deep\n1. first\n2) second\n\n---\n### Small\n```fern\nlet a = 1;\n\n  print(a);\n```\nThe end.";
   let want = "H1 Ferns\nP A fern is a plant. / It has {B:fronds}.\nI0 • one\nI0 • two\nI1 • deep\nI0 1. first\nI0 2. second\nR\nH3 Small\nC[fern] let a = 1; /  /   print(a);\nP The end.";
-  return test.assert_eq(shown(text), want);
+  test.assert_eq(shown(text), want)
 }
 
 // Code with no end is code, a line of marks that are not Markdown is
 // text, and an empty text has no blocks.
 function test_odd_blocks(): test.TestOutcome {
   let got = [shown("Start\n```\ncode"), shown("#hashtag\n-5 degrees\n1.5 litres\n2026. A year"), markdown.blocks("").len().to_string(), markdown.blocks("\n\n").len().to_string()];
-  return test.assert_eq(got.join("\n--\n"), "P Start\nC[] code\n--\nP #hashtag / -5 degrees / 1.5 litres / 2026. A year\n--\n0\n--\n0");
+  test.assert_eq(got.join("\n--\n"), "P Start\nC[] code\n--\nP #hashtag / -5 degrees / 1.5 litres / 2026. A year\n--\n0\n--\n0")
 }
 
 // A table has a header, a line of dashes and rows. Each row has the
@@ -110,12 +110,12 @@ function test_tables(): test.TestOutcome {
     "P | / |---|",
     "Plant, Height\nFern, 1 m",
   ];
-  return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
+  test.assert_eq(got.join("\n--\n"), want.join("\n--\n"))
 }
 
 function test_spoken(): test.TestOutcome {
   let got = markdown.spoken("# The **fern**\n\nA fern is a *plant*.\nIt has `fronds`.\n\n- one [link](https://example.com)\n- two\n\n```\nlet x = 1;\n```\n\n---\nThe end.");
-  return test.assert_eq(got, "The fern\nA fern is a plant. It has fronds.\none link\ntwo\nThe end.");
+  test.assert_eq(got, "The fern\nA fern is a plant. It has fronds.\none link\ntwo\nThe end.")
 }
 
 // A text that stays the same is parsed one time. A text that changes, and
@@ -129,7 +129,7 @@ function test_forms_parse_a_text_one_time(): test.TestOutcome {
   let other = f.at(0, "three").len();
   let kept = f.at(2, "# One\n\ntwo").len() + f.at(0, "three").len() + f.at(1, "").len();
   let got = [first, again, once, grown, other, kept, f.parsed.get()];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "1 1 1 2 1 3 3");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "1 1 1 2 1 3 3")
 }
 
 function main(): i32 {
@@ -141,5 +141,5 @@ function main(): i32 {
   r = r.it("a table has a header and rows of the same width", test_tables);
   r = r.it("the words of a text for a voice", test_spoken);
   r = r.it("the forms of a page parse a text one time", test_forms_parse_a_text_one_time);
-  return r.finish();
+  r.finish()
 }

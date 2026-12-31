@@ -18,21 +18,21 @@ function characteristic(service: string, id: string): Option[queue.Characteristi
   let Ok(c) = uuid.parse(id) else {
     return None;
   };
-  return Some(queue.Characteristic { service: s, id: c });
+  Some(queue.Characteristic { service: s, id: c })
 }
 
 function gatt(address: string, event: queue.Event): Option[hub.Input] {
-  return Some(hub.Input.Gatt { address: address, event: event });
+  Some(hub.Input.Gatt { address: address, event: event })
 }
 
 // The input for the event that `make` gives for the characteristic of `t`.
 function on(t: ble.Target, make: (queue.Characteristic) => queue.Event): Option[hub.Input] {
   let ch = characteristic(t.service, t.characteristic)?;
-  return gatt(t.address, make(ch));
+  gatt(t.address, make(ch))
 }
 
 function advert(d: ble.Device): hub.Advert {
-  return hub.Advert { address: d.address, name: d.name, rssi: d.rssi, services: uuids(d.services) };
+  hub.Advert { address: d.address, name: d.name, rssi: d.rssi, services: uuids(d.services) }
 }
 
 // The UUIDs of `texts` that are valid.
@@ -43,7 +43,7 @@ function uuids(texts: string[]): uuid.Uuid[] {
       out = out.append(u);
     }
   }
-  return out;
+  out
 }
 
 function parts(found: ble.Characteristic[]): hub.Part[] {
@@ -53,7 +53,7 @@ function parts(found: ble.Characteristic[]): hub.Part[] {
       out = out.append(hub.Part { ch: ch, properties: c.properties, descriptors: uuids(c.descriptors) });
     }
   }
-  return out;
+  out
 }
 
 // The input of the hub for an event of the radio. An event with a UUID
@@ -97,7 +97,7 @@ pub function input(e: ble.Event): Option[hub.Input] {
 
 // The services of the sensors that the scan looks for.
 function wanted(): string[] {
-  return [uuid.HEART_RATE.to_string(), uuid.CYCLING_SPEED_AND_CADENCE.to_string(), uuid.RUNNING_SPEED_AND_CADENCE.to_string(), uuid.ENVIRONMENTAL_SENSING.to_string()];
+  [uuid.HEART_RATE.to_string(), uuid.CYCLING_SPEED_AND_CADENCE.to_string(), uuid.RUNNING_SPEED_AND_CADENCE.to_string(), uuid.ENVIRONMENTAL_SENSING.to_string()]
 }
 
 // Starts or stops the scan. It is false when the phone has no radio, or
@@ -110,7 +110,7 @@ pub function scan(ctx: usize, r: Option[ble.Radio], on: bool): bool {
     return ble.scan(ctx, radio, wanted(), ble.SCAN_LOW_LATENCY);
   }
   ble.stop_scan(ctx, radio);
-  return true;
+  true
 }
 
 function link_of(links: ble.Link[], address: string): Option[ble.Link] {
@@ -119,7 +119,7 @@ function link_of(links: ble.Link[], address: string): Option[ble.Link] {
       return Some(l);
     }
   }
-  return None;
+  None
 }
 
 function without(links: ble.Link[], address: string): ble.Link[] {
@@ -129,17 +129,17 @@ function without(links: ble.Link[], address: string): ble.Link[] {
       out = out.append(l);
     }
   }
-  return out;
+  out
 }
 
 function started(ctx: usize, l: ble.Link, op: queue.Operation): bool {
-  return match op {
+  match op {
     queue.Discover => ble.discover(ctx, l),
     queue.Read(ch) => ble.read(ctx, l, ch.service.to_string(), ch.id.to_string()),
     queue.Write { ch, value, response } => ble.write(ctx, l, ch.service.to_string(), ch.id.to_string(), value, response),
     queue.Subscribe { ch, mode } => ble.subscribe(ctx, l, ch.service.to_string(), ch.id.to_string(), mode != queue.Off),
     queue.RequestMtu(mtu) => ble.request_mtu(ctx, l, mtu),
-  };
+  }
 }
 
 // Does the command of the queue for the device with this address. `links`
@@ -175,7 +175,7 @@ pub function command(ctx: usize, r: Option[ble.Radio], links: Cell[ble.Link[]], 
       ble.disconnect(ctx, l);
     }
   }
-  return true;
+  true
 }
 
 // Closes each link, and lets the radio go.

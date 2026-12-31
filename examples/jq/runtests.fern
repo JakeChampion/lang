@@ -17,7 +17,7 @@ function (l: Lines) read(): (Lines, Option[string]) {
   if l.next >= l.all.len() {
     return (l, None);
   }
-  return (Lines { ...l, next: l.next + 1 }, Some(l.all[l.next]));
+  (Lines { ...l, next: l.next + 1 }, Some(l.all[l.next]))
 }
 
 function split_lines(text: string): string[] {
@@ -34,7 +34,7 @@ function split_lines(text: string): string[] {
   if from < text.len() {
     out = out.append(slice_unchecked(text, from, text.len()).to_owned());
   }
-  return out;
+  out
 }
 
 // jq's skipline: spaces and tabs, then a comment, a line feed or the end.
@@ -43,19 +43,19 @@ function skipline(s: string): bool {
   while p < s.len() && (s[p] == b' ' || s[p] == b'\t') {
     p += 1;
   }
-  return p == s.len() || s[p] == b'#' || s[p] == b'\n';
+  p == s.len() || s[p] == b'#' || s[p] == b'\n'
 }
 
 // A line that ends the data of a skipped test.
 function blank_line(s: string): bool {
-  return s == "\n" || s.starts_with("\r\n");
+  s == "\n" || s.starts_with("\r\n")
 }
 
 function chomp(s: string): string {
   if s.len() > 0 && s[s.len() - 1] == b'\n' {
     return slice_unchecked(s, 0, s.len() - 1).to_owned();
   }
-  return s;
+  s
 }
 
 // The value of a line, as jv_parse reads it: exactly one value.
@@ -64,7 +64,7 @@ function parse_one(s: string): Option[json.JsonValue] {
   if st.error.len() > 0 || st.texts.len() != 1 {
     return None;
   }
-  return Some(st.texts[0].value);
+  Some(st.texts[0].value)
 }
 
 // C `atoi`.
@@ -83,7 +83,7 @@ function atoi(s: string): i32 {
     n = n * 10 + (s[i] - b'0') as i32;
     i += 1;
   }
-  return if negative { -n } else { n };
+  if negative { -n } else { n }
 }
 
 function out(s: string): () {
@@ -132,15 +132,15 @@ pub function run(library: string[], argv: string[]): i32 {
       Err(_) => {}
     }
   }
-  return tests(library, Lines { all: split_lines(text), next: 0 }, skip, take);
+  tests(library, Lines { all: split_lines(text), next: 0 }, skip, take)
 }
 
 function io_text(e: IoError): string {
-  return match e {
+  match e {
     NotFound(_) => "No such file or directory",
     PermissionDenied(_) => "Permission denied",
     _ => e.message(),
-  };
+  }
 }
 
 function tests(library: string[], lines0: Lines, skip0: i32, take0: i32): i32 {
@@ -195,7 +195,7 @@ function tests(library: string[], lines0: Lines, skip0: i32, take0: i32): i32 {
     out("WARN: skipped past the end of file, exiting with status 2\n");
     return 2;
   }
-  return if r.passed != r.tests { 1 } else { 0 };
+  if r.passed != r.tests { 1 } else { 0 }
 }
 
 // The lines of a test up to a blank line.
@@ -213,7 +213,7 @@ function skip_data(lines0: Lines, r0: Run): (Lines, Run) {
       break;
     }
   }
-  return (lines, r);
+  (lines, r)
 }
 
 // One test: the program `prog`, and the lines after it. Gives true when
@@ -307,7 +307,7 @@ function one(library: string[], lines0: Lines, r0: Run, prog: string): (Lines, R
   if pass {
     r = Run { ...r, passed: r.passed + 1 };
   }
-  return (lines, r, false);
+  (lines, r, false)
 }
 
 function first_line(s: string): string {
@@ -315,7 +315,7 @@ function first_line(s: string): string {
   while i < s.len() && s[i] != b'\n' {
     i += 1;
   }
-  return slice_unchecked(s, 0, i).to_owned();
+  slice_unchecked(s, 0, i).to_owned()
 }
 
 // The number of lines before the next line that ends the outputs of a test:
@@ -327,7 +327,7 @@ function expected_count(lines: Lines): i32 {
     n += 1;
     i += 1;
   }
-  return n;
+  n
 }
 
 // The first `limit` outputs of the program for `v`. As jq_next does, an
@@ -339,8 +339,8 @@ function pull(c: modules.Compiled, vars: eval.Env, v: json.JsonValue, limit: i32
     if t.items.len() >= limit {
       return eval.St { ...t, sig: eval.HALT };
     }
-    return t;
+    t
   };
   let s = eval.evaluate(c.ast, v, env, k, eval.state(input.empty()));
-  return s.items;
+  s.items
 }

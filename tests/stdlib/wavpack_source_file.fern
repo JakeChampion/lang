@@ -9,7 +9,7 @@ function expected(): Result[u8[], string] {
       return ref.unpack(vector.pcm);
     }
   }
-  return Err("missing reference PCM");
+  Err("missing reference PCM")
 }
 
 function sequential(reader: Reader, expected: [u8]): Result[(), string] {
@@ -84,7 +84,7 @@ function decode(path: string): Result[(), string] {
   }
   let closed = reader.close();
   result?;
-  return match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) };
+  match closed { Ok(_) => Ok(()), Err(e) => Err(e.message()) }
 }
 
 function main(): i32 {
@@ -96,5 +96,5 @@ function main(): i32 {
     eprint(message);
     return 1;
   }
-  return 0;
+  0
 }

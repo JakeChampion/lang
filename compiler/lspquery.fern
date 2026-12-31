@@ -16,21 +16,21 @@ pub struct Program { merged: ast.Module, entry: ast.Module, loaded: flatten.Load
 pub struct View { types: checker.QueryView, quals: flatten.Qualifiers[] }
 
 pub function program(merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[]): Program {
-  return Program { merged: merged, entry: entry, loaded: loaded, srcs: srcs, view: None };
+  Program { merged: merged, entry: entry, loaded: loaded, srcs: srcs, view: None }
 }
 
 pub function viewed(p: Program): Program {
   if let Some(_) = p.view {
     return p;
   }
-  return Program { ...p, view: Some(view_of(p)) };
+  Program { ...p, view: Some(view_of(p)) }
 }
 
 pub function view_of(p: Program): View {
   if let Some(v) = p.view {
     return v;
   }
-  return View { types: checker.query_view(p.merged), quals: flatten.bundle_qualifiers(p.entry, p.loaded) };
+  View { types: checker.query_view(p.merged), quals: flatten.bundle_qualifiers(p.entry, p.loaded) }
 }
 
 pub struct Hover { text: string, line: i32, col: i32, len: i32 }
@@ -43,7 +43,7 @@ pub function hover(p: Program, line: i32, col: i32): Option[Hover] {
   if text.len() == 0 {
     return None;
   }
-  return Some(Hover { text: written(q.quals, util.show_type_vars(text)), line: q.site.line, col: q.site.col, len: q.site.len });
+  Some(Hover { text: written(q.quals, util.show_type_vars(text)), line: q.site.line, col: q.site.col, len: q.site.len })
 }
 
 pub function hover_doc(p: Program, line: i32, col: i32): string {
@@ -56,7 +56,7 @@ pub function hover_doc(p: Program, line: i32, col: i32): string {
     return "";
   }
   let comments = lexer.tokenize_full(p.srcs[m]).comments;
-  return ferndoc.take_doc(comments, 0, d.line - util.line_base(m - 1)).doc;
+  ferndoc.take_doc(comments, 0, d.line - util.line_base(m - 1)).doc
 }
 
 function names_a_parameter(p: Program, line: i32, col: i32): bool {
@@ -69,14 +69,14 @@ function names_a_parameter(p: Program, line: i32, col: i32): bool {
     let fd = q.v.mod.funcs[f.fd];
     return match binding_of(fd, q.site) { Some(b) => is_param(b, fd), None => false };
   }
-  return false;
+  false
 }
 
 pub function definition(p: Program, line: i32, col: i32): Option[SourceSpan] {
   let q: Query = match query(p, line, col) { Some(value) => value, None => { return None; } };
   let f: Found = match q.f { Some(value) => value, None => { return type_def(p, q.v, checker.module_scope(q.v), type_candidates(q)); } };
   let fd = q.v.mod.funcs[f.fd];
-  return node_def(p, q.v, scope_at(q.v, fd, q.site), fd, f, q.site);
+  node_def(p, q.v, scope_at(q.v, fd, q.site), fd, f, q.site)
 }
 
 pub struct Query { v: checker.QueryView, site: Site, quals: flatten.Qualifiers, f: Option[Found] }
@@ -90,7 +90,7 @@ pub function query(p: Program, line: i32, col: i32): Option[Query] {
   if let None = found {
     found = source_constant(p, view.types, quals, site);
   }
-  return Some(Query { v: view.types, site: site, quals: quals, f: found });
+  Some(Query { v: view.types, site: site, quals: quals, f: found })
 }
 
 function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i32] {
@@ -100,7 +100,7 @@ function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function constant_declaration(v: checker.QueryView, target: string): bool {
@@ -109,7 +109,7 @@ function constant_declaration(v: checker.QueryView, target: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Constant substitution removes reference nodes from the checked tree.
@@ -122,7 +122,7 @@ function source_constant(p: Program, v: checker.QueryView, quals: flatten.Qualif
   if !constant_declaration(v, target) {
     return None;
   }
-  return constant_source_node(p, v, site, target);
+  constant_source_node(p, v, site, target)
 }
 
 function constant_source_node(p: Program, v: checker.QueryView, site: Site, target: string): Option[Found] {
@@ -140,7 +140,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
       }
     }
   }
-  return None;
+  None
 }
 
 pub struct Tok { text: string, ident: bool, line: i32, col: i32 }
@@ -153,14 +153,14 @@ pub function module_toks(p: Program, m: i32): Tok[] {
   for t in lexer.tokenize_from(p.srcs[m], util.line_base(m - 1) + 1) {
     out = append_tok(out, t);
   }
-  return out;
+  out
 }
 
 pub function parsed_module(p: Program, m: i32): ast.Module {
   if m > 0 && m <= p.loaded.len() {
     return p.loaded[m - 1].mod;
   }
-  return p.entry;
+  p.entry
 }
 
 function append_tok(own out: Tok[], t: lexer.Token): Tok[] {
@@ -203,7 +203,7 @@ pub function quals_of(v: View, m: i32): flatten.Qualifiers {
   if m >= 0 && m < v.quals.len() {
     return v.quals[m];
   }
-  return flatten.Qualifiers { aliases: [], prefixes: [], own: "", reexport_keys: [], reexport_targets: [] };
+  flatten.Qualifiers { aliases: [], prefixes: [], own: "", reexport_keys: [], reexport_targets: [] }
 }
 
 pub struct Site { name: string, qual: string, target: string, line: i32, col: i32, len: i32, name_col: i32, dot_col: i32, prev: string }
@@ -230,7 +230,7 @@ pub function site_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): O
   if target.len() == 0 {
     return Some(site);
   }
-  return Some(Site { ...site, qual: qt.text, target: target, col: qt.col, len: t.col + t.text.len() - qt.col, prev: text_at(toks, i - 3) });
+  Some(Site { ...site, qual: qt.text, target: target, col: qt.col, len: t.col + t.text.len() - qt.col, prev: text_at(toks, i - 3) })
 }
 
 function ident_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Option[i32] {
@@ -240,26 +240,26 @@ function ident_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Opti
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function names_something(t: Tok, q: flatten.Qualifiers): bool {
-  return t.ident || util.has_str(q.aliases, t.text);
+  t.ident || util.has_str(q.aliases, t.text)
 }
 
 pub function text_at(toks: Tok[], i: i32): string {
   if i < 0 || i >= toks.len() {
     return "";
   }
-  return toks[i].text;
+  toks[i].text
 }
 
 pub function punct_before(toks: Tok[], i: i32, text: string): bool {
-  return i >= 1 && !toks[i - 1].ident && toks[i - 1].text == text && toks[i - 1].line == toks[i].line;
+  i >= 1 && !toks[i - 1].ident && toks[i - 1].text == text && toks[i - 1].line == toks[i].line
 }
 
 function dot_ident_after(toks: Tok[], i: i32): bool {
-  return i + 2 < toks.len() && toks[i + 2].ident && punct_before(toks, i + 2, ".") && toks[i + 1].line == toks[i].line;
+  i + 2 < toks.len() && toks[i + 2].ident && punct_before(toks, i + 2, ".") && toks[i + 1].line == toks[i].line
 }
 
 // The kinds of a node at a site. A later kind takes the place of an earlier
@@ -272,7 +272,7 @@ struct Node { kind: SiteKind, expr: ast.Expr }
 struct Probe { site: Site, node: Option[Node] }
 
 function probe(site: Site): Probe {
-  return Probe { site: site, node: None };
+  Probe { site: site, node: None }
 }
 
 function probe_expr(e: ast.Expr, own p: Probe): Probe {
@@ -282,11 +282,11 @@ function probe_expr(e: ast.Expr, own p: Probe): Probe {
       return Probe { ...p, node: Some(Node { kind: k, expr: e }) };
     }
   }
-  return p;
+  p
 }
 
 function probe_stmt(st: ast.Stmt, own p: Probe): Probe {
-  return p;
+  p
 }
 
 function node_kind(e: ast.Expr, site: Site): Option[SiteKind] {
@@ -313,7 +313,7 @@ function node_kind(e: ast.Expr, site: Site): Option[SiteKind] {
     },
     _ => {}
   }
-  return None;
+  None
 }
 
 function ident_kind(id: ast.ExprIdent, site: Site): Option[SiteKind] {
@@ -329,16 +329,16 @@ function ident_kind(id: ast.ExprIdent, site: Site): Option[SiteKind] {
   if id.col == site.name_col && names(id.name, site.name) {
     return Some(IdentSite);
   }
-  return None;
+  None
 }
 
 function after_dot(fa: ast.ExprFieldAccess, site: Site): bool {
-  return site.dot_col > 0 && site.qual.len() == 0 && fa.line == site.line && fa.col == site.dot_col && names(fa.field, site.name);
+  site.dot_col > 0 && site.qual.len() == 0 && fa.line == site.line && fa.col == site.dot_col && names(fa.field, site.name)
 }
 
 function names(n: string, name: string): bool {
   let s = lexical.source_name(n);
-  return s == name || util.has_mangled_tail(s, name);
+  s == name || util.has_mangled_tail(s, name)
 }
 
 pub struct Found { kind: SiteKind, expr: ast.Expr, fd: i32 }
@@ -354,7 +354,7 @@ function locate(v: checker.QueryView, site: Site): Option[Found] {
       }
     }
   }
-  return None;
+  None
 }
 
 function probe_all(stmts: ast.Stmt[], site: Site): Probe {
@@ -362,20 +362,20 @@ function probe_all(stmts: ast.Stmt[], site: Site): Probe {
   for st in stmts {
     p = astwalk.fold_stmt_nodes(st, p, probe_stmt, probe_expr, astwalk.descend_all);
   }
-  return p;
+  p
 }
 
 function holds(stmts: ast.Stmt[], site: Site): bool {
-  return match probe_all(stmts, site).node { Some(_) => true, None => false };
+  match probe_all(stmts, site).node { Some(_) => true, None => false }
 }
 
 function holds_expr(e: ast.Expr, site: Site): bool {
-  return match astwalk.fold_expr_nodes(e, probe(site), probe_stmt, probe_expr, astwalk.descend_all).node { Some(_) => true, None => false };
+  match astwalk.fold_expr_nodes(e, probe(site), probe_stmt, probe_expr, astwalk.descend_all).node { Some(_) => true, None => false }
 }
 
 pub function access_site(fa: ast.ExprFieldAccess): Site {
   let name = lexical.source_name(fa.field);
-  return Site { name: name, qual: "", target: "", line: fa.line, col: fa.col + 1, len: name.len(), name_col: fa.col + 1, dot_col: fa.col, prev: "." };
+  Site { name: name, qual: "", target: "", line: fa.line, col: fa.col + 1, len: name.len(), name_col: fa.col + 1, dot_col: fa.col, prev: "." }
 }
 
 // None permits a module fallback.
@@ -405,7 +405,7 @@ pub function call_parts(v: checker.QueryView, site: Site): Option[Option[Parts]]
     },
     _ => {}
   }
-  return Some(None);
+  Some(None)
 }
 
 pub function enclosing(mod: ast.Module, toks: Tok[], m: i32, line: i32, col: i32): Option[i32] {
@@ -422,19 +422,19 @@ pub function enclosing(mod: ast.Module, toks: Tok[], m: i32, line: i32, col: i32
       return best;
     }
   }
-  return None;
+  None
 }
 
 pub function declared_in(line: i32, m: i32): bool {
-  return line > 0 && util.pos_file_index(line) == m;
+  line > 0 && util.pos_file_index(line) == m
 }
 
 pub function before(l0: i32, c0: i32, l1: i32, c1: i32): bool {
-  return l0 < l1 || l0 == l1 && c0 < c1;
+  l0 < l1 || l0 == l1 && c0 < c1
 }
 
 pub function scope_at(v: checker.QueryView, fd: ast.FuncDecl, site: Site): checker.Scope {
-  return scope_in(fd.body, checker.func_scope(v, fd), site);
+  scope_in(fd.body, checker.func_scope(v, fd), site)
 }
 
 function scope_in(stmts: ast.Stmt[], s: checker.Scope, site: Site): checker.Scope {
@@ -444,7 +444,7 @@ function scope_in(stmts: ast.Stmt[], s: checker.Scope, site: Site): checker.Scop
     }
     s = checker.bind_stmt(st, s);
   }
-  return s;
+  s
 }
 
 function scope_in_stmt(st: ast.Stmt, s: checker.Scope, site: Site): checker.Scope {
@@ -506,11 +506,11 @@ function scope_in_match(m: ast.StmtMatch, s: checker.Scope, site: Site): checker
       return scope_in(arm.body, a, site);
     }
   }
-  return scope_in_expr(m.scrutinee, s, site);
+  scope_in_expr(m.scrutinee, s, site)
 }
 
 pub function lambdas(e: ast.Expr): ast.ExprLambda[] {
-  return astwalk.fold_expr_nodes(e, [], astwalk.keep_lambdas, astwalk.collect_lambda, astwalk.not_lambda);
+  astwalk.fold_expr_nodes(e, [], astwalk.keep_lambdas, astwalk.collect_lambda, astwalk.not_lambda)
 }
 
 function scope_in_expr(e: ast.Expr, s: checker.Scope, site: Site): checker.Scope {
@@ -519,7 +519,7 @@ function scope_in_expr(e: ast.Expr, s: checker.Scope, site: Site): checker.Scope
       return scope_in(lm.body, checker.lambda_body_scope(lm, s), site);
     }
   }
-  return s;
+  s
 }
 
 pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
@@ -534,7 +534,7 @@ pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
       }
     }
   }
-  return None;
+  None
 }
 
 pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): bool {
@@ -548,7 +548,7 @@ pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): string {
@@ -572,7 +572,7 @@ function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): st
     },
     _ => {}
   }
-  return "";
+  ""
 }
 
 function ident_text(s: checker.Scope, fd: ast.FuncDecl, name: string, site: Site): string {
@@ -581,7 +581,7 @@ function ident_text(s: checker.Scope, fd: ast.FuncDecl, name: string, site: Site
   if is_param(b, fd) {
     kind = "(parameter) ";
   }
-  return kind + site.name + ": " + checker.type_label(checker.scope_type(s, name));
+  kind + site.name + ": " + checker.type_label(checker.scope_type(s, name))
 }
 
 function global_text(s: checker.Scope, name: string, shown: string): string {
@@ -595,7 +595,7 @@ function global_text(s: checker.Scope, name: string, shown: string): string {
     }
     return func_text(shown, sig);
   }
-  return type_text(s, name);
+  type_text(s, name)
 }
 
 function qualified_text(s: checker.Scope, name: string, site: Site): string {
@@ -604,7 +604,7 @@ function qualified_text(s: checker.Scope, name: string, site: Site): string {
       return "(from " + site.qual + ") " + func_text(site.name, sig);
     }
   }
-  return global_text(s, name, site.name);
+  global_text(s, name, site.name)
 }
 
 function type_text(s: checker.Scope, name: string): string {
@@ -620,7 +620,7 @@ function type_text(s: checker.Scope, name: string): string {
   if let Some(u) = checker.enum_sig(s, name) {
     return enum_text(s, u);
   }
-  return "";
+  ""
 }
 
 pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
@@ -629,7 +629,7 @@ pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
       return q.name;
     }
   }
-  return "";
+  ""
 }
 
 function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): string {
@@ -639,7 +639,7 @@ function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): s
   if called {
     return method_text(s, fa);
   }
-  return field_text(s, fa);
+  field_text(s, fa)
 }
 
 function field_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
@@ -652,7 +652,7 @@ function field_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
       return "(field) " + fa.field + ": " + label(st.field_types[i], st.field_type_names[i]);
     }
   }
-  return "";
+  ""
 }
 
 function method_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
@@ -662,21 +662,21 @@ function method_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
     owner = "Array";
   }
   let parts: Parts = match member_parts(s, t, fa.field) { Some(value) => value, None => { return ""; } };
-  return "(method on " + owner + ") " + parts_text(fa.field, parts);
+  "(method on " + owner + ") " + parts_text(fa.field, parts)
 }
 
 pub struct Parts { params: string[], ret: string }
 
 pub function parts_text(name: string, parts: Parts): string {
-  return "function " + name + "(" + parts.params.join(", ") + "): " + parts.ret;
+  "function " + name + "(" + parts.params.join(", ") + "): " + parts.ret
 }
 
 pub function func_parts(sig: checker.FuncSig): Parts {
-  return Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: label(sig.ret_type, sig.ret_type_name) };
+  Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: label(sig.ret_type, sig.ret_type_name) }
 }
 
 pub function method_parts(ms: checker.MethodSig): Parts {
-  return Parts { params: label_list(ms.param_types, ms.param_type_names, 0), ret: label(ms.ret_type, ms.ret_type_name) };
+  Parts { params: label_list(ms.param_types, ms.param_type_names, 0), ret: label(ms.ret_type, ms.ret_type_name) }
 }
 
 function member_parts(s: checker.Scope, t: typeinfo.Type, field: string): Option[Parts] {
@@ -693,14 +693,14 @@ function member_parts(s: checker.Scope, t: typeinfo.Type, field: string): Option
     }
     return Some(method_parts(ms));
   }
-  return builtin_parts(recv, field);
+  builtin_parts(recv, field)
 }
 
 pub function builtin_parts(recv: string, name: string): Option[Parts] {
   if let typeinfo.TypeFunc(f) = checker.builtin_method_sig(recv, name) {
     return Some(Parts { params: label_list(f.param_types, [], 0), ret: checker.type_label(f.ret_type) });
   }
-  return None;
+  None
 }
 
 pub function array_parts(s: checker.Scope, a: typeinfo.TypeArray, field: string): Option[Parts] {
@@ -713,16 +713,16 @@ pub function array_parts(s: checker.Scope, a: typeinfo.TypeArray, field: string)
   if field == "len" {
     return Some(Parts { params: [], ret: "i32" });
   }
-  return None;
+  None
 }
 
 pub function func_text(name: string, sig: checker.FuncSig): string {
-  return parts_text(name, func_parts(sig));
+  parts_text(name, func_parts(sig))
 }
 
 pub function variant_text(s: checker.Scope, name: string, owner: string): string {
   let u: checker.UnionSig = match checker.enum_sig(s, owner) { Some(sig) => sig, None => { return "(variant of " + owner + ") " + name; } };
-  return "(variant of " + owner + ") " + util.unqualified(name, u.module) + payload(s, name, u);
+  "(variant of " + owner + ") " + util.unqualified(name, u.module) + payload(s, name, u)
 }
 
 function payload(s: checker.Scope, name: string, u: checker.UnionSig): string {
@@ -736,7 +736,7 @@ function payload(s: checker.Scope, name: string, u: checker.UnionSig): string {
   if slot >= 0 && slot < u.type_params.len() {
     return "(" + u.type_params[slot] + ")";
   }
-  return "";
+  ""
 }
 
 function struct_text(st: checker.StructSig): string {
@@ -747,7 +747,7 @@ function struct_text(st: checker.StructSig): string {
     }
     out = out + " " + st.field_names[i] + ": " + label(st.field_types[i], st.field_type_names[i]);
   }
-  return closed(out, st.field_names.len());
+  closed(out, st.field_names.len())
 }
 
 function enum_text(s: checker.Scope, u: checker.UnionSig): string {
@@ -758,25 +758,25 @@ function enum_text(s: checker.Scope, u: checker.UnionSig): string {
     }
     out = out + " " + util.unqualified(u.variants[i], u.module) + payload(s, u.variants[i], u);
   }
-  return closed(out, u.variants.len());
+  closed(out, u.variants.len())
 }
 
 function closed(out: string, members: i32): string {
   if members > 0 {
     return out + " }";
   }
-  return out + "}";
+  out + "}"
 }
 
 pub function label(t: typeinfo.Type, spelling: string): string {
   if spelling.len() > 0 {
     return spelling;
   }
-  return checker.type_label(t);
+  checker.type_label(t)
 }
 
 function labels(ts: typeinfo.Type[], spellings: string[]): string {
-  return label_list(ts, spellings, 0).join(", ");
+  label_list(ts, spellings, 0).join(", ")
 }
 
 function label_list(ts: typeinfo.Type[], spellings: string[], from: i32): string[] {
@@ -788,7 +788,7 @@ function label_list(ts: typeinfo.Type[], spellings: string[], from: i32): string
     }
     out = out.append(label(ts[i], sp));
   }
-  return out;
+  out
 }
 
 // written spells each bundle name in `label` as the module's source does:
@@ -807,7 +807,7 @@ pub function written(q: flatten.Qualifiers, label: string): string {
     out += written_name(q, slice_unchecked(label, i, j).to_owned());
     i = j;
   }
-  return out;
+  out
 }
 
 function written_name(q: flatten.Qualifiers, name: string): string {
@@ -816,11 +816,11 @@ function written_name(q: flatten.Qualifiers, name: string): string {
       return q.aliases[k] + "." + slice_unchecked(name, q.prefixes[k].len() + util.NAME_SEP.len(), name.len());
     }
   }
-  return util.unqualified(name, q.own);
+  util.unqualified(name, q.own)
 }
 
 function word_byte(b: u8): bool {
-  return b == b'_' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b >= b'0' && b <= b'9';
+  b == b'_' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b >= b'0' && b <= b'9'
 }
 
 const TYPE_CANDIDATES_SET: string[] = ["struct", "enum", "type", "trait", "function", "resource"];
@@ -839,7 +839,7 @@ pub function type_candidates(q: Query): string[] {
   if q.quals.own.len() > 0 {
     return [util.mangled(q.quals.own, q.site.name), q.site.name];
   }
-  return [q.site.name];
+  [q.site.name]
 }
 
 function type_ref_text(s: checker.Scope, candidates: string[]): string {
@@ -851,7 +851,7 @@ function type_ref_text(s: checker.Scope, candidates: string[]): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): Option[SourceSpan] {
@@ -877,11 +877,11 @@ function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.Fu
     },
     _ => {}
   }
-  return None;
+  None
 }
 
 pub function local_def(p: Program, b: lexical.Binding, param: bool, name: string): Option[SourceSpan] {
-  return binding_decl(module_toks(p, util.pos_file_index(b.line)), b, param, name);
+  binding_decl(module_toks(p, util.pos_file_index(b.line)), b, param, name)
 }
 
 pub function binding_decl(toks: Tok[], b: lexical.Binding, param: bool, name: string): Option[SourceSpan] {
@@ -893,7 +893,7 @@ pub function binding_decl(toks: Tok[], b: lexical.Binding, param: bool, name: st
     }
     at = first_ident(toks, i + 1, name);
   }
-  return tok_answer(toks, at, b.line, b.col, name);
+  tok_answer(toks, at, b.line, b.col, name)
 }
 
 function global_def(p: Program, v: checker.QueryView, s: checker.Scope, name: string): Option[SourceSpan] {
@@ -906,7 +906,7 @@ function global_def(p: Program, v: checker.QueryView, s: checker.Scope, name: st
       return decl_def(p, fd.line, fd.col, name);
     }
   }
-  return type_decl_def(p, v, name);
+  type_decl_def(p, v, name)
 }
 
 pub function type_decl_def(p: Program, v: checker.QueryView, name: string): Option[SourceSpan] {
@@ -920,7 +920,7 @@ pub function type_decl_def(p: Program, v: checker.QueryView, name: string): Opti
       return decl_def(p, ed.line, ed.col, name);
     }
   }
-  return None;
+  None
 }
 
 pub function variant_def(p: Program, v: checker.QueryView, owner: string, name: string): Option[SourceSpan] {
@@ -930,7 +930,7 @@ pub function variant_def(p: Program, v: checker.QueryView, owner: string, name: 
       return decl_def(p, at.line, at.col + at.len, name);
     }
   }
-  return None;
+  None
 }
 
 function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[SourceSpan] {
@@ -941,7 +941,7 @@ function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.
   if called {
     return method_def(p, v, s, fa);
   }
-  return field_def(p, v, s, fa);
+  field_def(p, v, s, fa)
 }
 
 pub function field_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess): Option[SourceSpan] {
@@ -952,7 +952,7 @@ pub function field_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: a
       return tok_answer(toks, field_tok(toks, after(toks, at.line, at.col + at.len), fa.field), at.line, at.col, fa.field);
     }
   }
-  return None;
+  None
 }
 
 function method_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess): Option[SourceSpan] {
@@ -960,7 +960,7 @@ function method_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.
   if let typeinfo.TypeArray(a) = t {
     return method_decl_def(p, checker.array_method_sig(s, fa.field, a.view), fa.field);
   }
-  return method_decl_def(p, checker.method_sig(s, fa.field, checker.receiver_key(t)), fa.field);
+  method_decl_def(p, checker.method_sig(s, fa.field, checker.receiver_key(t)), fa.field)
 }
 
 function method_decl_def(p: Program, found: Option[checker.MethodSig], name: string): Option[SourceSpan] {
@@ -970,7 +970,7 @@ function method_decl_def(p: Program, found: Option[checker.MethodSig], name: str
     }
     return decl_def(p, ms.line, ms.col, name);
   }
-  return None;
+  None
 }
 
 function type_def(p: Program, v: checker.QueryView, s: checker.Scope, candidates: string[]): Option[SourceSpan] {
@@ -982,7 +982,7 @@ function type_def(p: Program, v: checker.QueryView, s: checker.Scope, candidates
       }
     }
   }
-  return None;
+  None
 }
 
 pub function decl_def(p: Program, line: i32, col: i32, name: string): Option[SourceSpan] {
@@ -992,7 +992,7 @@ pub function decl_def(p: Program, line: i32, col: i32, name: string): Option[Sou
   let m = util.pos_file_index(line);
   let shown = util.unqualified(name, quals_of(view_of(p), m).own);
   let toks = module_toks(p, m);
-  return tok_answer(toks, first_ident(toks, after(toks, line, col), shown), line, col, shown);
+  tok_answer(toks, first_ident(toks, after(toks, line, col), shown), line, col, shown)
 }
 
 function tok_answer(toks: Tok[], at: Option[i32], line: i32, col: i32, name: string): Option[SourceSpan] {
@@ -1002,7 +1002,7 @@ function tok_answer(toks: Tok[], at: Option[i32], line: i32, col: i32, name: str
   if line <= 0 {
     return None;
   }
-  return Some(SourceSpan { line: line, col: col, len: name.len() });
+  Some(SourceSpan { line: line, col: col, len: name.len() })
 }
 
 pub function tok_at(toks: Tok[], line: i32, col: i32): Option[i32] {
@@ -1010,7 +1010,7 @@ pub function tok_at(toks: Tok[], line: i32, col: i32): Option[i32] {
   if i < toks.len() && toks[i].line == line && toks[i].col == col {
     return Some(i);
   }
-  return None;
+  None
 }
 
 pub function pattern_end(toks: Tok[], from: i32): i32 {
@@ -1023,22 +1023,22 @@ pub function pattern_end(toks: Tok[], from: i32): i32 {
     depth += bracket_step(toks[i]);
     i += 1;
   }
-  return i;
+  i
 }
 
 function ends_pattern(t: Tok): bool {
-  return !t.ident && (t.text == "=>" || t.text == "=" || t.text == "if");
+  !t.ident && (t.text == "=>" || t.text == "=" || t.text == "if")
 }
 
 function bracket_step(t: Tok): i32 {
   if t.ident {
     return 0;
   }
-  return match t.text {
+  match t.text {
     "(" | "[" | "{" => 1,
     ")" | "]" | "}" => -1,
     _ => 0,
-  };
+  }
 }
 
 pub function after(toks: Tok[], line: i32, col: i32): i32 {
@@ -1052,7 +1052,7 @@ pub function after(toks: Tok[], line: i32, col: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 pub function body_end(toks: Tok[], from: i32): Option[i32] {
@@ -1072,7 +1072,7 @@ pub function body_end(toks: Tok[], from: i32): Option[i32] {
       return Some(closing_brace(toks, i));
     }
   }
-  return None;
+  None
 }
 
 function closing_brace(toks: Tok[], open: i32): i32 {
@@ -1087,7 +1087,7 @@ function closing_brace(toks: Tok[], open: i32): i32 {
       }
     }
   }
-  return toks.len() - 1;
+  toks.len() - 1
 }
 
 pub function field_tok(toks: Tok[], from: i32, name: string): Option[i32] {
@@ -1099,7 +1099,7 @@ pub function field_tok(toks: Tok[], from: i32, name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function first_ident(toks: Tok[], from: i32, name: string): Option[i32] {
@@ -1110,5 +1110,5 @@ pub function first_ident(toks: Tok[], from: i32, name: string): Option[i32] {
     }
     i += 1;
   }
-  return None;
+  None
 }

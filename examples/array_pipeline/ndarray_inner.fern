@@ -12,7 +12,7 @@ function input(rows: i32, columns: i32, bias: i32): ndarray.NdArray[f64] {
   for i in 0..rows * columns {
     data = data.append((i % 127 + bias) as f64 * 0.125);
   }
-  return ndarray.from_flat(data, [rows, columns]);
+  ndarray.from_flat(data, [rows, columns])
 }
 
 @noinline
@@ -38,12 +38,12 @@ function packed_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f6
     }
     i += 1;
   }
-  return ndarray.from_flat(out, [rows, columns]);
+  ndarray.from_flat(out, [rows, columns])
 }
 
 @noinline
 function ordinary_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64): ndarray.NdArray[f64] {
-  return a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);
+  a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y)
 }
 
 @noinline
@@ -54,17 +54,17 @@ function run_inner(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64, 
   if mode == 1 {
     return packed_inner(a, b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);
   }
-  return ordinary_inner(a, b, init);
+  ordinary_inner(a, b, init)
 }
 
 @noinline
 function multiply(x: f64, y: f64): f64 {
-  return x * y;
+  x * y
 }
 
 @noinline
 function plus(x: f64, y: f64): f64 {
-  return x + y;
+  x + y
 }
 
 function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64): bool {
@@ -98,7 +98,7 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
       }
     }
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -131,5 +131,5 @@ function main(): i32 {
   let calls = __heap_alloc_count() - mark_calls;
   let bytes = __heap_bump_bytes() - mark_bytes;
   print("{\"rows\":" + rows.to_string() + ",\"extent\":" + extent.to_string() + ",\"columns\":" + columns.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"mode\":" + mode.to_string() + ",\"alloc_calls\":" + calls.to_string() + ",\"fresh_bytes\":" + bytes.to_string() + ",\"ns_per_inner\":" + (elapsed / (rounds as i64)).to_string() + "}");
-  return 0;
+  0
 }

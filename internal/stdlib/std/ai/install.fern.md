@@ -133,7 +133,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -147,7 +147,7 @@ pub function (m: Manifest) file(name: string): Option[File] {
       return Some(f);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -164,16 +164,16 @@ const TAKEN: string = "import";
 const RECORD: string = "installed.sha256";
 
 function path_of(dir: string, name: string): string {
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 function part_of(dir: string, name: string): string {
-  return dir + "/" + name + ".part";
+  dir + "/" + name + ".part"
 }
 
 // The line of the file `f` in the record.
 function line_of(f: File): string {
-  return f.sha256 + "  " + f.name;
+  f.sha256 + "  " + f.name
 }
 
 // The lines of the record of the directory `dir`. There are none when the
@@ -188,7 +188,7 @@ function recorded(dir: string): string[] {
       out = out.append(line);
     }
   }
-  return out;
+  out
 }
 
 // The lines `lines` without the line of each file of `files`.
@@ -203,7 +203,7 @@ function without(lines: string[], files: File[]): string[] {
       out = out.append(line);
     }
   }
-  return out;
+  out
 }
 
 // Writes the lines `lines` as the record of the directory `dir`. A
@@ -218,7 +218,7 @@ function record(dir: string, lines: string[]): bool {
     return true;
   }
   let _ = remove_file(part);
-  return false;
+  false
 }
 
 // Writes the line of each file of `files` in the record of `dir`.
@@ -227,21 +227,21 @@ function note(dir: string, files: File[]): bool {
   for f in files {
     lines = lines.append(line_of(f));
   }
-  return record(dir, lines);
+  record(dir, lines)
 }
 
 // True if the file `f` is in the directory `dir` with its size.
 function sized(dir: string, f: File): bool {
-  return match stat(path_of(dir, f.name)) {
+  match stat(path_of(dir, f.name)) {
     Ok(st) => st.is_file && st.size == f.size,
     Err(_) => false,
-  };
+  }
 }
 
 // True if each file of the manifest is in the directory `dir` with its
 // size and with its line in the record. No file of the model is read.
 pub function (m: Manifest) installed(dir: string): bool {
-  return dir != "" && m.missing(dir).len() == 0;
+  dir != "" && m.missing(dir).len() == 0
 }
 
 // The files of the manifest that are not in the directory `dir` with
@@ -255,7 +255,7 @@ pub function (m: Manifest) missing(dir: string): File[] {
       out = out.append(f);
     }
   }
-  return out;
+  out
 }
 
 // The number of bytes of `r` to its end, and their SHA-256. None if a
@@ -273,7 +273,7 @@ function summed(r: Reader): Option[(i64, string)] {
     sum = sum.update(chunk);
     size += chunk.len() as i64;
   }
-  return Some((size, hex.encode(sum.finish())));
+  Some((size, hex.encode(sum.finish())))
 }
 
 // Reads the file `f` in the directory `dir` and compares its size and
@@ -290,7 +290,7 @@ function agrees(dir: string, f: File): Result[(), Error] {
   if size != f.size || sum != f.sha256 {
     return Err(WrongFile(f.name));
   }
-  return Ok(());
+  Ok(())
 }
 
 // Reads each file of the manifest in the directory `dir` and compares
@@ -303,7 +303,7 @@ pub function (m: Manifest) verify(dir: string): Result[(), Error] {
   if !note(dir, m.files) {
     return Err(CannotWrite(RECORD));
   }
-  return Ok(());
+  Ok(())
 }
 
 // Reads each file of the manifest that is in the directory `dir` with its
@@ -332,7 +332,7 @@ pub function (m: Manifest) adopt(dir: string): bool {
   if good.len() > 0 {
     let _ = note(dir, good);
   }
-  return m.installed(dir);
+  m.installed(dir)
 }
 ```
 
@@ -354,7 +354,7 @@ function (m: Manifest) ready(dir: string): Result[(), Error] {
     return Err(NoDirectory(dir));
   }
   m.clean(dir);
-  return Ok(());
+  Ok(())
 }
 
 // Writes the bytes of `r` to the file `part`, and gives their number and
@@ -391,7 +391,7 @@ function drained(r: Reader, part: string, name: string): Result[(i64, string), E
   if !closed {
     return Err(CannotWrite(name));
   }
-  return Ok((size, hex.encode(sum.finish())));
+  Ok((size, hex.encode(sum.finish())))
 }
 
 // Gives the file `part` the name of the file `f` in `dir`, and writes the
@@ -404,7 +404,7 @@ function settled(dir: string, part: string, f: File): Result[(), Error] {
   if !note(dir, [f]) {
     return Err(CannotWrite(f.name));
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -426,7 +426,7 @@ function placed(dir: string, f: File, r: Reader): Result[(), Error] {
     let _ = remove_file(part);
     return Err(WrongFile(f.name));
   }
-  return settled(dir, part, f);
+  settled(dir, part, f)
 }
 
 // Installs the file `name` of the manifest in the directory `dir` from
@@ -436,7 +436,7 @@ pub function (m: Manifest) put(dir: string, name: string, r: Reader): Result[(),
     return Err(Unknown);
   };
   m.ready(dir)?;
-  return placed(dir, f, r);
+  placed(dir, f, r)
 }
 
 // Installs the file `name` of the manifest in the directory `dir` from
@@ -464,7 +464,7 @@ pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Re
     let _ = remove_file(part);
     return Err(CannotWrite(f.name));
   }
-  return settled(dir, part, f);
+  settled(dir, part, f)
 }
 
 // Installs the bytes of `r` in the directory `dir` when they are a file
@@ -487,7 +487,7 @@ pub function (m: Manifest) take(dir: string, r: Reader): Result[string, Error] {
     }
   }
   let _ = remove_file(part);
-  return Err(Unknown);
+  Err(Unknown)
 }
 
 // Installs each file of the manifest from the directory `from` in the
@@ -503,7 +503,7 @@ pub function (m: Manifest) copy(from: string, to: string): Result[(), Error] {
     let _ = r.close();
     done?;
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -525,6 +525,6 @@ pub function (m: Manifest) remove(dir: string): Result[(), Error] {
       return Err(CannotWrite(f.name));
     }
   }
-  return Ok(());
+  Ok(())
 }
 ```

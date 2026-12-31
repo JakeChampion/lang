@@ -18,7 +18,7 @@ pub function copy(input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function blocked(media: [tables.Media], at: i64, count: i32): bool {
@@ -27,7 +27,7 @@ function blocked(media: [tables.Media], at: i64, count: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function memory(segments: Segment[], media: tables.Media[], short: i32): Source {
@@ -39,7 +39,7 @@ pub function memory(segments: Segment[], media: tables.Media[], short: i32): Sou
   let seek = (at: i64): Result[i64, IoError] => {
     position.set(at);
     seeks.set(seeks.get() + 1);
-    return Ok(at);
+    Ok(at)
   };
   let read = (requested: i32): Result[u8[], IoError] => {
     reads.set(reads.get() + 1);
@@ -65,15 +65,15 @@ pub function memory(segments: Segment[], media: tables.Media[], short: i32): Sou
         return Ok(copy(segment.bytes[offset:offset + count]));
       }
     }
-    return Ok([]);
+    Ok([])
   };
   let counts = (): Counts => Counts { seeks: seeks.get(), reads: reads.get(), bytes: total.get(), largest: largest.get() };
-  return Source { seek: seek, read: read, counts: counts };
+  Source { seek: seek, read: read, counts: counts }
 }
 
 pub function top(input: [u8]): Result[boxes.Box[], pcm.AudioError] {
   let (_, values) = boxes.children(input, 0, input.len(), boxes.Budget { boxes: 0, maximum: 1000 })?;
-  return Ok(values);
+  Ok(values)
 }
 
 pub function media(input: [u8]): Result[tables.Media[], pcm.AudioError] {
@@ -83,7 +83,7 @@ pub function media(input: [u8]): Result[tables.Media[], pcm.AudioError] {
       ranges = ranges.append(tables.Media { start: box.data as i64, end: box.end as i64 });
     }
   }
-  return Ok(ranges);
+  Ok(ranges)
 }
 
 pub function fixture(name: string): Result[u8[], string] {
@@ -92,7 +92,7 @@ pub function fixture(name: string): Result[u8[], string] {
       return match hex.decode(v.bytes) { Ok(value) => Ok(value), Err(_) => Err("fixture hex") };
     }
   }
-  return Err("missing fixture");
+  Err("missing fixture")
 }
 
 function bytes_equal(a: [u8], b: [u8]): bool {
@@ -104,7 +104,7 @@ function bytes_equal(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_edits(x: mp4.Track, y: mp4.Track): bool {
@@ -116,7 +116,7 @@ function same_edits(x: mp4.Track, y: mp4.Track): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_descriptions(x: mp4.Track, y: mp4.Track): bool {
@@ -130,7 +130,7 @@ function same_descriptions(x: mp4.Track, y: mp4.Track): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_packets(x: mp4.Track, y: mp4.Track, shift: i64): bool {
@@ -144,11 +144,11 @@ function same_packets(x: mp4.Track, y: mp4.Track, shift: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_track(x: mp4.Track, y: mp4.Track, shift: i64): bool {
-  return x.id == y.id && x.enabled == y.enabled && x.clock.scale == y.clock.scale && x.clock.duration == y.clock.duration && same_edits(x, y) && same_descriptions(x, y) && same_packets(x, y, shift);
+  x.id == y.id && x.enabled == y.enabled && x.clock.scale == y.clock.scale && x.clock.duration == y.clock.duration && same_edits(x, y) && same_descriptions(x, y) && same_packets(x, y, shift)
 }
 
 pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
@@ -160,7 +160,7 @@ pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function reference(v: video_mp4_vectors.Vector, short: i32): Result[(), string] {
@@ -179,5 +179,5 @@ pub function reference(v: video_mp4_vectors.Vector, short: i32): Result[(), stri
   if value.bytes != bytes.len() as i64 || !same(value, expected, 0i64) || io.counts().largest > 31 {
     return Err("metadata, packet index, or read bound differs");
   }
-  return Ok(());
+  Ok(())
 }

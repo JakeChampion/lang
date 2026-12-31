@@ -326,12 +326,12 @@ pub function builtin_index(name: string): Option[i32] {
   if lo < BUILTIN_SIGS.len() && BUILTIN_SIGS[lo].name == name {
     return Some(lo);
   }
-  return None;
+  None
 }
 
 // Whether a builtin has the name `name`.
 pub function is_builtin(name: string): bool {
-  return builtin_index(name).is_some();
+  builtin_index(name).is_some()
 }
 
 // The result type of builtin `name`, or "".
@@ -339,12 +339,12 @@ pub function builtin_result(name: string): string {
   let Some(i) = builtin_index(name) else {
     return "";
   };
-  return BUILTIN_SIGS[i].result;
+  BUILTIN_SIGS[i].result
 }
 
 // The receiver types that have `__method_` rows.
 function builtin_method_owners(): string[] {
-  return ["Dir", "Reader", "Writer", "bool", "string"];
+  ["Dir", "Reader", "Writer", "bool", "string"]
 }
 
 // Whether a builtin receiver type has a method `field`.
@@ -354,7 +354,7 @@ pub function is_builtin_method(field: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The result type of method `field` of builtin receiver `recv`, or "".
@@ -362,20 +362,20 @@ pub function builtin_method_result(recv: string, field: string): string {
   if recv.len() == 0 {
     return "";
   }
-  return builtin_result("__method_" + recv + "_" + field);
+  builtin_result("__method_" + recv + "_" + field)
 }
 
 // An intrinsic that reaches a device or raw memory: an MMIO, raw memory or
 // port access, __fence, or a privileged op. No pass removes, merges or moves
 // one.
 pub function device_intrinsic(name: string): bool {
-  return access_width(name) > 0 || port_intrinsic(name) || name == "__fence" || privileged_intrinsic(name);
+  access_width(name) > 0 || port_intrinsic(name) || name == "__fence" || privileged_intrinsic(name)
 }
 
 // A port access: __port_in8 to __port_in32 read a port, and __port_out8 to
 // __port_out32 write one. Only x86-64 has an I/O port space.
 pub function port_intrinsic(name: string): bool {
-  return util.has_str(["__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32"], name);
+  util.has_str(["__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32"], name)
 }
 
 // A privileged op that only a kernel environment grants. __hvc and __smc call
@@ -392,7 +392,7 @@ pub function port_intrinsic(name: string): bool {
 // compare-and-swap, which give the old value. __secondary_entry gives the
 // address where PSCI CPU_ON starts another core.
 pub function privileged_intrinsic(name: string): bool {
-  return util.has_str(["__wfi", "__hvc", "__smc", "__boot_info", "__cache_clean", "__cache_flush", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__user_run", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry"], name) || sysreg.intrinsic(name);
+  util.has_str(["__wfi", "__hvc", "__smc", "__boot_info", "__cache_clean", "__cache_flush", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__user_run", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry"], name) || sysreg.intrinsic(name)
 }
 
 // The bit width of an MMIO intrinsic, such as 32 for __mmio_load32, or 0 for any
@@ -413,7 +413,7 @@ pub function mmio_width(name: string): i32 {
   if name == "__mmio_load64" || name == "__mmio_store64" {
     return 64;
   }
-  return 0;
+  0
 }
 
 // The bit width of a raw memory intrinsic, such as 32 for __mem_load32, or 0
@@ -436,7 +436,7 @@ pub function mem_width(name: string): i32 {
   if name == "__mem_load64" || name == "__mem_store64" {
     return 64;
   }
-  return 0;
+  0
 }
 
 // The bit width of an MMIO or raw memory access, or 0 for any other name.
@@ -445,22 +445,22 @@ pub function access_width(name: string): i32 {
   if w > 0 {
     return w;
   }
-  return mem_width(name);
+  mem_width(name)
 }
 
 // Whether an MMIO or raw memory access is a store.
 pub function access_store(name: string): bool {
-  return name.starts_with("__mmio_store") || name.starts_with("__mem_store");
+  name.starts_with("__mmio_store") || name.starts_with("__mem_store")
 }
 
 // A task intrinsic, which lowers to a call of the runtime's `__fern_task_*`
 // function of the same name.
 pub function task_intrinsic(name: string): bool {
-  return util.has_str(["__task_cancelled", "__task_cur", "__task_enter", "__task_fd_gen", "__task_free", "__task_gen", "__task_inline", "__task_leave", "__task_new", "__task_park", "__task_park_until", "__task_set_cancelled", "__task_set_ready", "__task_timeout", "__task_until", "__task_wait"], name);
+  util.has_str(["__task_cancelled", "__task_cur", "__task_enter", "__task_fd_gen", "__task_free", "__task_gen", "__task_inline", "__task_leave", "__task_new", "__task_park", "__task_park_until", "__task_set_cancelled", "__task_set_ready", "__task_timeout", "__task_until", "__task_wait"], name)
 }
 
 pub function builtin_function_names(): string[] {
-  return [
+  [
     "print", "write", "eprint", "putchar",
     "exit", "args", "set_args", "env", "config_get", "subprocess",
     "proc_fork", "proc_waitpid", "proc_waitpid_nohang", "proc_exec",
@@ -524,9 +524,9 @@ pub function builtin_function_names(): string[] {
     "udp_sendmmsg",
     "udp_recvmmsg",
     "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv", "ring_send_zc", "tcp_recv_into", "tcp_ktls", "udp_multicast", "udp_bind_shared", "tcp_sendfile", "tcp_send_buf",
-  ];
+  ]
 }
 
 pub function is_builtin_function(name: string): bool {
-  return util.index_of_str(builtin_function_names(), name) >= 0;
+  util.index_of_str(builtin_function_names(), name) >= 0
 }

@@ -4,15 +4,15 @@ import "std/binary";
 import "std/hex";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function name(error: entropy_writer.EncodeError): string {
-  return match error {
+  match error {
     entropy_writer.Shape => "Shape", entropy_writer.Table => "Table",
     entropy_writer.MissingSymbol => "MissingSymbol", entropy_writer.Coefficient => "Coefficient",
     entropy_writer.Limit => "Limit", entropy_writer.Cancelled => "Cancelled",
-  };
+  }
 }
 
 function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTable, restart: i32, limit: i32): Result[u8[], entropy_writer.EncodeError] {
@@ -23,10 +23,10 @@ function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTabl
       for i in 0..source.len() / 64 {
         consume(source[i * 64:i * 64 + 64])?;
       }
-      return Ok(());
+      Ok(())
     },
   );
-  return match result { Ok(v) => Ok(v), Err(entropy_writer.ProducerEncode(e)) => Err(e), Err(entropy_writer.ProducerSource(e)) => Err(e) };
+  match result { Ok(v) => Ok(v), Err(entropy_writer.ProducerEncode(e)) => Err(e), Err(entropy_writer.ProducerSource(e)) => Err(e) }
 }
 
 function equal(left: Result[u8[], entropy_writer.EncodeError], right: Result[u8[], entropy_writer.EncodeError]): bool {
@@ -110,7 +110,7 @@ function emit_case(path: string): i32 {
       print(path + " error " + name(error));
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -124,5 +124,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

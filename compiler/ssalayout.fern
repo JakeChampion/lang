@@ -22,7 +22,7 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
     }
     out = out.append(row);
   }
-  return out;
+  out
 }
 
 // The blocks of the loop of h, which the back edges from `tails` close.
@@ -48,7 +48,7 @@ function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: bool[
       }
     }
   }
-  return (util.sorted_by(found, (a: i32, b: i32): bool => a > b), mark);
+  (util.sorted_by(found, (a: i32, b: i32): bool => a > b), mark)
 }
 
 function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
@@ -81,7 +81,7 @@ function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
       members = members.append([]);
     }
   }
-  return Loops { n: n, header: header, members: members, at: at, succ: succ };
+  Loops { n: n, header: header, members: members, at: at, succ: succ }
 }
 
 // The state of the region in hand, by block. A region writes each row of its
@@ -94,10 +94,10 @@ function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
 struct Work { owner: i32[], rep: i32[], inner: bool[], first: i32[], next: i32[], index: i32[], pending: i32[], done: bool[] }
 
 function no_work(n: i32): Work {
-  return Work {
+  Work {
     owner: util.minus_ones(n), rep: __alloc_i32(n), inner: __alloc_bool(n), first: __alloc_i32(n),
     next: __alloc_i32(n), index: __alloc_i32(n), pending: __alloc_i32(n), done: __alloc_bool(n),
-  };
+  }
 }
 
 function claimed(own w: Work, list: i32[], root: i32): Work {
@@ -113,7 +113,7 @@ function claimed(own w: Work, list: i32[], root: i32): Work {
     pending = pending.with(x, 0);
     done = done.with(x, false);
   }
-  return Work { ...w, owner: owner, rep: rep, inner: inner, first: first, index: index, pending: pending, done: done };
+  Work { ...w, owner: owner, rep: rep, inner: inner, first: first, index: index, pending: pending, done: done }
 }
 
 function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
@@ -142,7 +142,7 @@ function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
     next = next.with(x, first[rep[x]]);
     first = first.with(rep[x], x);
   }
-  return Work { ...w, inner: inner, rep: rep, first: first, next: next };
+  Work { ...w, inner: inner, rep: rep, first: first, next: next }
 }
 
 function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
@@ -154,7 +154,7 @@ function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
       }
     }
   }
-  return Work { ...w, pending: pending };
+  Work { ...w, pending: pending }
 }
 
 // The positions in the list of the blocks that no edge waits for, the least
@@ -166,7 +166,7 @@ function ready_positions(list: i32[], w: Work): i32[] {
       heap = heap.append(i);
     }
   }
-  return heap;
+  heap
 }
 
 function heap_pushed(own heap: i32[], v: i32): i32[] {
@@ -176,7 +176,7 @@ function heap_pushed(own heap: i32[], v: i32): i32[] {
     heap = heap.with(i, heap[(i - 1) / 2]);
     i = (i - 1) / 2;
   }
-  return heap.with(i, v);
+  heap.with(i, v)
 }
 
 function heap_popped(own heap: i32[]): i32[] {
@@ -196,7 +196,7 @@ function heap_popped(own heap: i32[]): i32[] {
     heap = heap.with(i, heap[c]);
     i = c;
   }
-  return heap.with(i, v);
+  heap.with(i, v)
 }
 
 // Takes the edges from the blocks of `chosen` out of the counts. The heap gets
@@ -216,7 +216,7 @@ function released(l: Loops, root: i32, chosen: i32, own heap: i32[], own w: Work
     }
     x = w.next[x];
   }
-  return (Work { ...w, pending: pending }, heap);
+  (Work { ...w, pending: pending }, heap)
 }
 
 // A block that `previous` jumps to stays in the heap when it is taken first.
@@ -233,7 +233,7 @@ function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], 
       return (x, heap);
     }
   }
-  return (-1, heap);
+  (-1, heap)
 }
 
 function complete(list: i32[], w: Work): bool {
@@ -242,7 +242,7 @@ function complete(list: i32[], w: Work): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The blocks and the inner loops of a region in their order, a loop by its
@@ -264,7 +264,7 @@ function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) 
   if !complete(list, w) {
     return ([], w);
   }
-  return (parts, w);
+  (parts, w)
 }
 
 function region_order(l: Loops, list: i32[], root: i32, own out: Layout, own w: Work): (Layout, Work) {
@@ -289,18 +289,18 @@ function region_order(l: Loops, list: i32[], root: i32, own out: Layout, own w: 
   if l.header[root] {
     out = Layout { ...out, loop_end: out.loop_end.with(start, out.order.len() - 1) };
   }
-  return (out, w);
+  (out, w)
 }
 
 function irreducible(): Layout {
-  return Layout { ok: false, order: [], loop_end: [] };
+  Layout { ok: false, order: [], loop_end: [] }
 }
 
 pub function compute(f: ssa.SFunc, dom: ssadeps.Dom): Layout {
   let reachable = ssadeps.reachable_blocks(f);
   let l = find_loops(f, reachable, dom);
   let (out, _) = region_order(l, marked(reachable), ssa.position_of(l.at, f.entry), Layout { ok: true, order: [], loop_end: [] }, no_work(l.n));
-  return out;
+  out
 }
 
 function marked(region: bool[]): i32[] {
@@ -310,5 +310,5 @@ function marked(region: bool[]): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }

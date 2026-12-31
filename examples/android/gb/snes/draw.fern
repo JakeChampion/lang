@@ -12,7 +12,7 @@ import "./state";
 const BEHIND: i32 = 5;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -21,17 +21,17 @@ function set(g: block.Block, word: i32, v: i32): () {
 
 // The dot `x` is in the window that the 2 bits `bits` choose.
 function in_window(g: block.Block, n: i32, x: i32): bool {
-  return x >= ppu.last(g, 0x26 + n * 2) && x <= ppu.last(g, 0x27 + n * 2);
+  x >= ppu.last(g, 0x26 + n * 2) && x <= ppu.last(g, 0x27 + n * 2)
 }
 
 // Two windows go together with OR, AND, XOR or XNOR.
 function together(a: bool, b: bool, how: i32): bool {
-  return match how {
+  match how {
     0 => a || b,
     1 => a && b,
     2 => a != b,
     _ => a == b,
-  };
+  }
 }
 
 // Puts 1 in the mask at `to` for each dot in the window of a layer. `bits`
@@ -49,7 +49,7 @@ function window(g: block.Block, to: i32, bits: i32, how: i32): bool {
     let inside = if one && two { together(a, b, how) } else if one { a } else { b };
     block.set_byte(g, to + x, if inside { 1 } else { 0 });
   }
-  return true;
+  true
 }
 
 // The window of the layer `n`: a background, the objects, or 5 for the
@@ -57,7 +57,7 @@ function window(g: block.Block, to: i32, bits: i32, how: i32): bool {
 function layer_window(g: block.Block, to: i32, n: i32): bool {
   let bits = ppu.last(g, 0x23 + (n >> 1)) >> (n & 1) * 4 & 15;
   let how = if n < 4 { ppu.last(g, 0x2A) >> n * 2 & 3 } else { ppu.last(g, 0x2B) >> (n - 4) * 2 & 3 };
-  return window(g, to, bits, how);
+  window(g, to, bits, how)
 }
 
 // Puts the row at `from` in the row at `to`, with `step` words from one
@@ -114,13 +114,13 @@ function blended(a: i32, b: i32, minus: bool, half: bool): i32 {
     v = if v < 0 { 0 } else if half { v >> 1 } else { v };
     out |= (if v > 31 { 31 } else { v }) << k * 5;
   }
-  return out;
+  out
 }
 
 // The dot is in the part of the line that the 2 bits `where` choose: no
 // part, outside the window, inside it, or all of the line.
 function chosen(where: i32, inside: bool): bool {
-  return where == 3 || where == 1 && !inside || where == 2 && inside;
+  where == 3 || where == 1 && !inside || where == 2 && inside
 }
 
 // The colour `c` with the colour `other`, by the rules for the main dot `v`
@@ -140,7 +140,7 @@ function summed(g: block.Block, v: i32, under: i32, inside: bool, c: i32, other:
     half = half && under != 0;
     b = if under != 0 { other & 0x7FFF } else { b };
   }
-  return blended(a, b, (sums & 0x80) != 0, half);
+  blended(a, b, (sums & 0x80) != 0, half)
 }
 
 // The colour `c` with the light `light`, from 0 to 15.
@@ -151,11 +151,11 @@ function lit(c: i32, light: i32): i32 {
   let red = (c & 31) * (light + 1) >> 4;
   let green = (c >> 5 & 31) * (light + 1) >> 4;
   let blue = (c >> 10 & 31) * (light + 1) >> 4;
-  return red | green << 5 | blue << 10;
+  red | green << 5 | blue << 10
 }
 
 function mean(a: i32, b: i32): i32 {
-  return ((a ^ b) & 0x7BDE) / 2 + (a & b);
+  ((a ^ b) & 0x7BDE) / 2 + (a & b)
 }
 
 // The main row goes to the picture at `to`, with no sums of colours.

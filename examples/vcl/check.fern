@@ -11,15 +11,15 @@ pub struct Problem { msg: string, line: i32, col: i32, entry: string }
 struct Ck { decls: ast.Decl[], entry: string }
 
 pub function (p: Problem) render(path: string): string {
-  return f"{path}:{p.line}:{p.col}: [{p.entry}] {p.msg}";
+  f"{path}:{p.line}:{p.col}: [{p.entry}] {p.msg}"
 }
 
 function problem(c: Ck, msg: string, line: i32, col: i32): Problem {
-  return Problem { msg: msg, line: line, col: col, entry: c.entry };
+  Problem { msg: msg, line: line, col: col, entry: c.entry }
 }
 
 pub function entry_points(): string[] {
-  return ["vcl_init", "vcl_recv", "vcl_pipe", "vcl_pass", "vcl_hash", "vcl_purge", "vcl_miss", "vcl_hit", "vcl_deliver", "vcl_synth", "vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error", "vcl_fini"];
+  ["vcl_init", "vcl_recv", "vcl_pipe", "vcl_pass", "vcl_hash", "vcl_purge", "vcl_miss", "vcl_hit", "vcl_deliver", "vcl_synth", "vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error", "vcl_fini"]
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -81,7 +81,7 @@ function check_name(c: Ck, name: string, line: i32, col: i32, out: Problem[]): P
   if name == "true" || name == "false" {
     return out;
   }
-  return out.append(problem(c, f"unknown name '{name}'", line, col));
+  out.append(problem(c, f"unknown name '{name}'", line, col))
 }
 
 function check_call(c: Ck, callee: string, line: i32, col: i32, out: Problem[]): Problem[] {
@@ -91,7 +91,7 @@ function check_call(c: Ck, callee: string, line: i32, col: i32, out: Problem[]):
   if callee == "hash_data" && c.entry != "vcl_hash" {
     return out.append(problem(c, "hash_data() is only meaningful in vcl_hash", line, col));
   }
-  return out;
+  out
 }
 
 function check_exprs(c: Ck, es: ast.Expr[], out: Problem[]): Problem[] {
@@ -99,7 +99,7 @@ function check_exprs(c: Ck, es: ast.Expr[], out: Problem[]): Problem[] {
   for e in es {
     acc = check_expr(c, e, acc);
   }
-  return acc;
+  acc
 }
 
 function check_expr(c: Ck, e: ast.Expr, out: Problem[]): Problem[] {
@@ -138,7 +138,7 @@ function check_set(c: Ck, s: ast.SetStmt, out: Problem[]): Problem[] {
   if !cmp.contains(spec.write_in, c.entry) {
     return acc.append(problem(c, f"'{s.target}' is not writable in {c.entry}", s.line, s.col));
   }
-  return acc;
+  acc
 }
 
 function check_unset(c: Ck, s: ast.UnsetStmt, out: Problem[]): Problem[] {
@@ -151,7 +151,7 @@ function check_unset(c: Ck, s: ast.UnsetStmt, out: Problem[]): Problem[] {
   if !cmp.contains(spec.write_in, c.entry) {
     return out.append(problem(c, f"'{s.target}' is not writable in {c.entry}", s.line, s.col));
   }
-  return out;
+  out
 }
 
 function check_return(c: Ck, s: ast.ReturnStmt, in_custom: bool, out: Problem[]): Problem[] {
@@ -166,7 +166,7 @@ function check_return(c: Ck, s: ast.ReturnStmt, in_custom: bool, out: Problem[])
   if cmp.contains(allowed, s.action) {
     return acc;
   }
-  return acc.append(problem(c, f"'{s.action}' is not a valid return from {c.entry} (expected one of: {allowed.join(", ")})", s.line, s.col));
+  acc.append(problem(c, f"'{s.action}' is not a valid return from {c.entry} (expected one of: {allowed.join(", ")})", s.line, s.col))
 }
 
 function check_if(c: Ck, s: ast.IfStmt, in_custom: bool, depth: i32, out: Problem[]): Problem[] {
@@ -178,7 +178,7 @@ function check_if(c: Ck, s: ast.IfStmt, in_custom: bool, depth: i32, out: Proble
   if s.has_else {
     acc = check_block(c, s.else_blk, in_custom, depth, acc);
   }
-  return acc;
+  acc
 }
 
 function check_call_stmt(c: Ck, s: ast.CallStmt, depth: i32, out: Problem[]): Problem[] {
@@ -189,7 +189,7 @@ function check_call_stmt(c: Ck, s: ast.CallStmt, depth: i32, out: Problem[]): Pr
   if depth <= 0 {
     return out.append(problem(c, f"subroutine calls nest too deeply at '{s.name}'", s.line, s.col));
   }
-  return check_block(c, body, true, depth - 1, out);
+  check_block(c, body, true, depth - 1, out)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -236,7 +236,7 @@ function check_block(c: Ck, b: ast.Block, in_custom: bool, depth: i32, out: Prob
   for stmt in b.stmts {
     acc = check_stmt(c, stmt, in_custom, depth, acc);
   }
-  return acc;
+  acc
 }
 
 function check_declarations(decls: ast.Decl[], out: Problem[]): Problem[] {
@@ -254,11 +254,11 @@ function check_declarations(decls: ast.Decl[], out: Problem[]): Problem[] {
       }
     }
   }
-  return acc;
+  acc
 }
 
 function max_call_depth(): i32 {
-  return 32;
+  32
 }
 
 pub function check(decls: ast.Decl[]): Problem[] {
@@ -271,7 +271,7 @@ pub function check(decls: ast.Decl[]): Problem[] {
       out = check_block(c, body, false, max_call_depth(), out);
     }
   }
-  return out;
+  out
 }
 
 pub function unreachable_subs(decls: ast.Decl[]): string[] {
@@ -290,7 +290,7 @@ pub function unreachable_subs(decls: ast.Decl[]): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function mark_reached(ctx: eval.Ctx, b: ast.Block, reached: string[], depth: i32): string[] {
@@ -301,7 +301,7 @@ function mark_reached(ctx: eval.Ctx, b: ast.Block, reached: string[], depth: i32
   for stmt in b.stmts {
     acc = mark_reached_stmt(ctx, stmt, acc, depth);
   }
-  return acc;
+  acc
 }
 
 function mark_reached_stmt(ctx: eval.Ctx, s: ast.Stmt, reached: string[], depth: i32): string[] {

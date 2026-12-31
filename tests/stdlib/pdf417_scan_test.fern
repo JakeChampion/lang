@@ -14,7 +14,7 @@ function canvas(width: i32, height: i32, light: i32): vision.Gray {
   for i in 0..width * height {
     pixels = pixels.with(i, light as u8);
   }
-  return vision.Gray { width: width, height: height, pixels: pixels };
+  vision.Gray { width: width, height: height, pixels: pixels }
 }
 
 // The four corners of a rectangle of `wide` by `high` pixels with its
@@ -29,7 +29,7 @@ function placed(wide: f64, high: f64, cx: f64, cy: f64, degrees: f64, lean: f64)
     let ry = dx * a.sin() + dy * a.cos();
     out = out.append((cx + rx * (1.0 + lean * 2.0 * ry / high), cy + ry * (1.0 + lean * rx / wide)));
   }
-  return out;
+  out
 }
 
 function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32, i32) {
@@ -44,7 +44,7 @@ function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32
     top = top.min(y);
     bottom = bottom.max(y);
   }
-  return ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y));
+  ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y))
 }
 
 // The number of the four parts of the pixel (x, y) that are in a dark
@@ -62,7 +62,7 @@ function covered(code: pdf417.Code, t: vision.Transform, x: i32, y: i32): i32 {
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // `c` with the symbol `code` between `corners`: top left, top right, bottom
@@ -84,7 +84,7 @@ function draw(c: vision.Gray, code: pdf417.Code, corners: (f64, f64)[], light: i
       }
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Gives each pixel of the rectangle from (left, top) to before (right,
@@ -96,7 +96,7 @@ function filled(c: vision.Gray, left: i32, top: i32, right: i32, bottom: i32, va
       pixels = pixels.with(y * c.width + x, value as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Multiplies the brightness by a factor that goes from `from` percent in
@@ -110,7 +110,7 @@ function shade(c: vision.Gray, from: i32): vision.Gray {
       pixels = pixels.with(at, (pixels[at] as i32 * percent / 100) as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Adds noise in the range from -reach to reach, with more values near 0.
@@ -126,7 +126,7 @@ function noise(c: vision.Gray, reach: i32, seed: i64): vision.Gray {
     let value = pixels[at] as i32 + (sum - 2046) * reach / 2046;
     pixels = pixels.with(at, value.max(0).min(255) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Each pixel becomes the mean of 3 pixels with the weights 1, 2 and 1,
@@ -142,13 +142,13 @@ function blur(c: vision.Gray): vision.Gray {
   for at in c.width..c.width * (c.height - 1) {
     pixels = pixels.with(at, ((rows[at - c.width] as i32 + 2 * (rows[at] as i32) + rows[at + c.width] as i32 + 2) / 4) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // The symbol of `text` with `cols` data columns and the error correction
 // level `level`. 0 columns and the level -1 are automatic.
 function code_of(text: string, cols: i32, level: i32): pdf417.Code {
-  return pdf417.encode_with(text.as_bytes(), pdf417.Options { cols: cols, level: level }).unwrap_or(pdf417.Code { rows: 0, cols: 0, level: 0, width: 0, modules: [] });
+  pdf417.encode_with(text.as_bytes(), pdf417.Options { cols: cols, level: level }).unwrap_or(pdf417.Code { rows: 0, cols: 0, level: 0, width: 0, modules: [] })
 }
 
 // The text of each symbol of the picture, with `|` between them.
@@ -157,7 +157,7 @@ function texts(found: [scan.Symbol]): string {
   for s in found {
     out = out.append(utf8.from_bytes_lossy(s.reading.bytes()));
   }
-  return out.join("|");
+  out.join("|")
 }
 
 // The largest distance, in tenths of a pixel, between a corner that the
@@ -169,7 +169,7 @@ function corner_error(s: scan.Symbol, corners: (f64, f64)[]): i32 {
     let (wx, wy) = corners[k];
     worst = worst.max(((x - wx) * (x - wx) + (y - wy) * (y - wy)).sqrt());
   }
-  return (worst * 10.0).round() as i32;
+  (worst * 10.0).round() as i32
 }
 
 // The width and the height of the smallest picture that holds a rectangle
@@ -192,7 +192,7 @@ function fitted(wide: f64, tall: f64, degrees: f64, lean: f64, border: f64): (i3
   for (x, y) in around {
     corners = corners.append((x - left + border, y - top + border));
   }
-  return ((right - left + 2.0 * border).ceil() as i32, (bottom - top + 2.0 * border).ceil() as i32, corners);
+  ((right - left + 2.0 * border).ceil() as i32, (bottom - top + 2.0 * border).ceil() as i32, corners)
 }
 
 // A symbol with `scale` pixels for each module and rows of `high` modules,
@@ -200,7 +200,7 @@ function fitted(wide: f64, tall: f64, degrees: f64, lean: f64, border: f64): (i3
 // border of 12 modules and 8 pixels around the symbol.
 function picture(code: pdf417.Code, scale: f64, high: f64, degrees: f64, lean: f64): (vision.Gray, (f64, f64)[]) {
   let (width, height, corners) = fitted(code.width as f64 * scale, code.rows as f64 * scale * high, degrees, lean, 12.0 * scale + 8.0);
-  return (draw(canvas(width, height, 235), code, corners, 235, 30), corners);
+  (draw(canvas(width, height, 235), code, corners, 235, 30), corners)
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -209,7 +209,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The outcome of a picture that must give the one symbol `code` of `text`
@@ -226,14 +226,14 @@ function reads(what: string, c: vision.Gray, text: string, code: pdf417.Code, co
   if corner_error(found[0], corners) > (scale * 20.0) as i32 {
     return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The outcome of the symbol `code` of `text` at one scale, rotation and
 // lean, with rows of 3 modules.
 function shown(what: string, text: string, code: pdf417.Code, scale: f64, degrees: f64, lean: f64): test.TestOutcome {
   let (c, corners) = picture(code, scale, 3.0, degrees, lean);
-  return reads(f"{what}, scale {scale}, {degrees} degrees, lean {lean}", c, text, code, corners, scale);
+  reads(f"{what}, scale {scale}, {degrees} degrees, lean {lean}", c, text, code, corners, scale)
 }
 
 const SHORT: string = "Fern 2026";
@@ -246,7 +246,7 @@ function large(lines: i32): string {
   for i in 0..lines {
     out += f"Line {i} of the text that the symbol holds, with 0123456789. ";
   }
-  return out;
+  out
 }
 
 // One upright symbol at each width of a module, and widths where the
@@ -257,7 +257,7 @@ function test_upright(): test.TestOutcome {
     out = out.append(shown("short", SHORT, code_of(SHORT, 0, -1), scale, 0.0, 0.0));
     out = out.append(shown("4 columns", TEXT, code_of(TEXT, 4, 2), scale, 0.0, 0.0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A picture that the caller made gives the symbols of its grey picture,
@@ -266,7 +266,7 @@ function test_prepared(): test.TestOutcome {
   let (c, _) = picture(code_of(TEXT, 4, 2), 3.0, 3.0, 30.0, 0.0);
   let local = scan.symbols_in(vision.picture(c));
   let global = scan.symbols_in(vision.levels_global(c).picture(c));
-  return all_of([test.assert_eq(texts(scan.symbols(c)), TEXT), test.assert_eq(texts(local), TEXT), test.assert_eq(texts(global), TEXT)]);
+  all_of([test.assert_eq(texts(scan.symbols(c)), TEXT), test.assert_eq(texts(local), TEXT), test.assert_eq(texts(global), TEXT)])
 }
 
 // Each rotation in steps of 15 degrees: a tall symbol and a wide symbol in
@@ -285,7 +285,7 @@ function test_rotations(): test.TestOutcome {
       out = out.append(shown("wide", TEXT, wide, 2.0, degrees + 7.0, 0.0));
     }
   }
-  return all_of([test.assert_eq(wide.rows, 5), all_of(out)]);
+  all_of([test.assert_eq(wide.rows, 5), all_of(out)])
 }
 
 // Symbols from 1 data column to 30 data columns, from 3 rows to 33 rows,
@@ -301,7 +301,7 @@ function test_shapes(): test.TestOutcome {
   for degrees in [0.0, 10.0, 170.0, 275.0] {
     out = out.append(shown("3 rows", "abc", small, 3.0, degrees, 0.0));
   }
-  return all_of([test.assert_eq(small.rows, 3), all_of(out)]);
+  all_of([test.assert_eq(small.rows, 3), all_of(out)])
 }
 
 // Rows of 2 modules, which is less than the standard permits, and rows of
@@ -315,7 +315,7 @@ function test_row_heights(): test.TestOutcome {
       out = out.append(reads(f"rows of {high} modules at {degrees} degrees", c, TEXT, code, corners, 3.0));
     }
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A camera at an angle: one side of the symbol is larger than the opposite
@@ -333,7 +333,7 @@ function test_perspective(): test.TestOutcome {
       out = out.append(shown("wide", large(2), wide, 2.0, degrees, lean / 2.0));
     }
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A mirror puts the start pattern on the right. The corners are those of
@@ -346,7 +346,7 @@ function test_mirror(): test.TestOutcome {
     let corners = [p[1], p[0], p[3], p[2]];
     out = out.append(reads(f"mirror at {degrees} degrees", draw(canvas(width, height, 235), code, corners, 235, 30), text, code, corners, 3.0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // Three symbols in one picture, each with a different rotation.
@@ -368,7 +368,7 @@ function test_three_symbols(): test.TestOutcome {
       }
     }
   }
-  return all_of([test.assert_eq(found.len(), 3), test.assert_eq(got.join("|"), texts_of.join("|"))]);
+  all_of([test.assert_eq(found.len(), 3), test.assert_eq(got.join("|"), texts_of.join("|"))])
 }
 
 // Dark modules that are not much darker than the light modules, and a
@@ -379,14 +379,14 @@ function test_low_contrast(): test.TestOutcome {
   let corners = placed(wide, code.rows as f64 * 9.0, 280.0, 150.0, 12.0, 0.0);
   let grey = reads("low contrast", draw(canvas(560, 300, 150), code, corners, 150, 110), TEXT, code, corners, 3.0);
   let dark = reads("dark picture", draw(canvas(560, 300, 60), code, corners, 60, 10), TEXT, code, corners, 3.0);
-  return all_of([grey, dark]);
+  all_of([grey, dark])
 }
 
 // A picture that is much darker on one side.
 function test_gradient(): test.TestOutcome {
   let code = code_of(large(3), 6, 3);
   let (c, corners) = picture(code, 3.0, 3.0, 8.0, 0.0);
-  return reads("gradient", shade(c, 35), large(3), code, corners, 3.0);
+  reads("gradient", shade(c, 35), large(3), code, corners, 3.0)
 }
 
 function test_noise(): test.TestOutcome {
@@ -396,7 +396,7 @@ function test_noise(): test.TestOutcome {
     let (c, corners) = picture(code, scale, 3.0, 31.0, 0.0);
     out = out.append(reads(f"noise of {reach} at scale {scale}", noise(c, reach, 7i64), text, code, corners, scale));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A blur makes the narrow bars lighter and the narrow spaces darker.
@@ -410,7 +410,7 @@ function test_blur(): test.TestOutcome {
   let (c, corners) = picture(code, 3.0, 3.0, 10.0, 0.0);
   out = out.append(reads("two blurs", blur(blur(c)), TEXT, code, corners, 3.0));
   out = out.append(reads("blur and noise", noise(blur(c), 30, 9i64), TEXT, code, corners, 3.0));
-  return all_of(out);
+  all_of(out)
 }
 
 // A mark on the data of a symbol. The error correction repairs the
@@ -429,7 +429,7 @@ function test_damage(): test.TestOutcome {
     out = out.append(test.assert_eq(found.len() == 1 && found[0].reading.corrected > 0, true));
   }
   out = out.append(test.assert_eq(scan.symbols(c)[0].reading.corrected, 0));
-  return all_of(out);
+  all_of(out)
 }
 
 // A light mark on 4 codewords of a symbol of the level 2, which has 8
@@ -447,7 +447,7 @@ function test_erasures(): test.TestOutcome {
   let marked = filled(c, left + 68 * 3, top + 2 * 9, left + 102 * 3, top + 4 * 9, 235);
   let found = scan.symbols(marked);
   let seen = if found.len() == 1 { f"{found[0].reading.corrected} {found[0].reading.spare}" } else { "" };
-  return all_of([reads("a mark on 4 codewords", marked, TEXT, code, corners, 3.0), test.assert_eq(seen, "6 2")]);
+  all_of([reads("a mark on 4 codewords", marked, TEXT, code, corners, 3.0), test.assert_eq(seen, "6 2")])
 }
 
 // A light scratch of 4 pixels along the rows divides each wide bar into two
@@ -463,7 +463,7 @@ function test_scratch(): test.TestOutcome {
     let cut = if degrees == 90.0 { filled(c, x - 2, top - 9, x + 2, bottom + 9, 235) } else { filled(c, left - 9, y - 2, right + 9, y + 2, 235) };
     out = out.append(reads(f"scratch at {degrees} degrees", cut, TEXT, code, corners, 3.0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A dark frame at 2 modules from the symbol on each side.
@@ -474,7 +474,7 @@ function test_small_quiet_zone(): test.TestOutcome {
   let c = canvas(wide + 80, tall + 80, 30);
   c = filled(c, 34, 34, wide + 46, tall + 46, 235);
   let corners = [(40.0, 40.0), ((wide + 40) as f64, 40.0), ((wide + 40) as f64, (tall + 40) as f64), (40.0, (tall + 40) as f64)];
-  return reads("quiet zone of 2 modules", draw(c, code, corners, 235, 30), TEXT, code, corners, 3.0);
+  reads("quiet zone of 2 modules", draw(c, code, corners, 235, 30), TEXT, code, corners, 3.0)
 }
 
 // A picture that is cut at the two patterns: the symbol has no quiet zone,
@@ -496,7 +496,7 @@ function test_no_border(): test.TestOutcome {
     let corners = [(b, 0.0), (b + wide as f64, 0.0), (b + wide as f64, tall as f64), (b, tall as f64)];
     out = out.append(reads(f"a border of {border} pixels", draw(canvas(wide + 2 * border, tall, 235), code, corners, 235, 30), TEXT, code, corners, 3.0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // Bytes that are not text, and the fields of the reading.
@@ -518,7 +518,7 @@ function test_bytes(): test.TestOutcome {
   for i in 0..r.bytes().len().min(256) {
     same = same && r.bytes()[i] == i as u8;
   }
-  return all_of([test.assert_eq(same, true), test.assert_eq(r.rows, code.rows), test.assert_eq(r.cols, code.cols), test.assert_eq(r.level, code.level), test.assert_eq(r.append.is_none(), true)]);
+  all_of([test.assert_eq(same, true), test.assert_eq(r.rows, code.rows), test.assert_eq(r.cols, code.cols), test.assert_eq(r.level, code.level), test.assert_eq(r.append.is_none(), true)])
 }
 
 // A mark that is larger than the error correction can repair gives no
@@ -532,7 +532,7 @@ function test_too_much_damage(): test.TestOutcome {
   for value in [235, 30] {
     out = out.append(test.assert_eq(scan.symbols(filled(c, x - 50, top, x + 50, bottom, value)).len(), 0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // Pictures with no symbol: one brightness, stripes, and squares of random
@@ -562,7 +562,7 @@ function test_no_symbol(): test.TestOutcome {
   out = out.append(test.assert_eq(scan.symbols(wide).len(), 0));
   out = out.append(test.assert_eq(scan.symbols(squares).len(), 0));
   out = out.append(test.assert_eq(scan.symbols(noise(canvas(320, 240, 128), 100, 5i64)).len(), 0));
-  return all_of(out);
+  all_of(out)
 }
 
 // The start pattern and the stop pattern with no symbol characters between
@@ -574,7 +574,7 @@ function test_patterns_only(): test.TestOutcome {
   // The start pattern is 17 modules and the stop pattern is 18 modules.
   let empty = filled(c, left + 17 * 3, top, right - 18 * 3, bottom, 235);
   let alone = filled(c, left + 17 * 3, top, right, bottom, 235);
-  return all_of([test.assert_eq(scan.symbols(empty).len(), 0), test.assert_eq(scan.symbols(alone).len(), 0)]);
+  all_of([test.assert_eq(scan.symbols(empty).len(), 0), test.assert_eq(scan.symbols(alone).len(), 0)])
 }
 
 // The columns from `from` to before `to` of the modules of `code`, with
@@ -587,14 +587,14 @@ function part(code: pdf417.Code, from: i32, to: i32, bar: bool): pdf417.Code {
       modules = modules.with(y * width + x, x >= to - from || code.dark(from + x, y));
     }
   }
-  return pdf417.Code { ...code, width: width, modules: modules };
+  pdf417.Code { ...code, width: width, modules: modules }
 }
 
 // The point at the part `t` of the way from `a` to `b`.
 function between(a: (f64, f64), b: (f64, f64), t: f64): (f64, f64) {
   let (ax, ay) = a;
   let (bx, by) = b;
-  return (ax + (bx - ax) * t, ay + (by - ay) * t);
+  (ax + (bx - ax) * t, ay + (by - ay) * t)
 }
 
 // The corners of the columns from `from` to before `to` of a symbol of
@@ -602,7 +602,7 @@ function between(a: (f64, f64), b: (f64, f64), t: f64): (f64, f64) {
 function columns(corners: (f64, f64)[], width: i32, from: i32, to: i32): (f64, f64)[] {
   let a = from as f64 / (width as f64);
   let b = to as f64 / (width as f64);
-  return [between(corners[0], corners[1], a), between(corners[0], corners[1], b), between(corners[3], corners[2], b), between(corners[3], corners[2], a)];
+  [between(corners[0], corners[1], a), between(corners[0], corners[1], b), between(corners[3], corners[2], b), between(corners[3], corners[2], a)]
 }
 
 // A picture of the columns from `from` to before `to` of `code`, with 3
@@ -611,7 +611,7 @@ function cut(code: pdf417.Code, from: i32, to: i32, bar: bool, degrees: f64, mir
   let (width, height, p) = fitted(code.width as f64 * 3.0, code.rows as f64 * 9.0, degrees, 0.0, 44.0);
   let corners = if mirror { [p[1], p[0], p[3], p[2]] } else { p };
   let shown = part(code, from, to, bar);
-  return (draw(canvas(width, height, 235), shown, columns(corners, code.width, from, from + shown.width), 235, 30), corners);
+  (draw(canvas(width, height, 235), shown, columns(corners, code.width, from, from + shown.width), 235, 30), corners)
 }
 
 // A symbol with one pattern: the picture does not have the other pattern,
@@ -629,7 +629,7 @@ function test_one_pattern(): test.TestOutcome {
       out = out.append(reads(f"no start pattern, {cols} columns at {degrees} degrees", no_start, text, code, corners, 3.0));
     }
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // A compact symbol has no right row indicator, and one bar is its stop
@@ -643,7 +643,7 @@ function test_compact(): test.TestOutcome {
       out = out.append(reads(f"compact, {code.cols} columns at {degrees} degrees", c, text, code, columns(corners, code.width, 0, code.width - 34), 3.0));
     }
   }
-  return all_of(out);
+  all_of(out)
 }
 
 // `code` with a different codeword in each of the first `count` data
@@ -653,7 +653,7 @@ function changed(code: pdf417.Code, count: i32): pdf417.Code {
   for x in 34..34 + 17 * count {
     modules = modules.with(code.width + x, code.dark(x, 4));
   }
-  return pdf417.Code { ...code, modules: modules };
+  pdf417.Code { ...code, modules: modules }
 }
 
 // A symbol with one pattern must have 2 check codewords that the repair
@@ -665,12 +665,12 @@ function test_one_pattern_repair(): test.TestOutcome {
   let (four, _) = cut(changed(code, 4), 0, code.width - 12, false, 0.0, false);
   let (pair, _) = cut(changed(code, 4), 0, code.width, false, 0.0, false);
   let found = scan.symbols(three);
-  return all_of([
+  all_of([
     reads("3 codewords", three, large(2), code, corners, 3.0),
     test.assert_eq(found.len() == 1 && found[0].reading.corrected == 3, true),
     test.assert_eq(scan.symbols(four).len(), 0),
     reads("4 codewords and two patterns", pair, large(2), code, corners, 3.0),
-  ]);
+  ])
 }
 
 // A symbol in a picture of random squares, which give many dark runs.
@@ -688,7 +688,7 @@ function test_symbol_in_squares(): test.TestOutcome {
   let code = code_of(TEXT, 4, 2);
   c = filled(c, 120, 100, 560, 320, 235);
   let corners = placed(code.width as f64 * 3.0, code.rows as f64 * 9.0, 340.0, 210.0, 15.0, 0.0);
-  return reads("squares", draw(c, code, corners, 235, 30), TEXT, code, corners, 3.0);
+  reads("squares", draw(c, code, corners, 235, 30), TEXT, code, corners, 3.0)
 }
 
 // Pictures that are smaller than a symbol.
@@ -699,7 +699,7 @@ function test_small_picture(): test.TestOutcome {
     out = out.append(test.assert_eq(scan.symbols(canvas(side, 3, 235)).len(), 0));
     out = out.append(test.assert_eq(scan.symbols(canvas(3, side, 30)).len(), 0));
   }
-  return all_of(out);
+  all_of(out)
 }
 
 function main(): i32 {
@@ -730,5 +730,5 @@ function main(): i32 {
   r = r.it("gives no symbol for patterns with no data", test_patterns_only);
   r = r.it("reads a symbol between random squares", test_symbol_in_squares);
   r = r.it("gives no symbol for a small picture", test_small_picture);
-  return r.finish();
+  r.finish()
 }

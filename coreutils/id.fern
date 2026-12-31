@@ -7,35 +7,35 @@ import "./lib/pwdb";
 import "./lib/selinux";
 
 function opt_context(): i32 {
-  return 1;
+  1
 }
 
 function opt_group(): i32 {
-  return 2;
+  2
 }
 
 function opt_groups(): i32 {
-  return 3;
+  3
 }
 
 function opt_name(): i32 {
-  return 4;
+  4
 }
 
 function opt_real(): i32 {
-  return 5;
+  5
 }
 
 function opt_user(): i32 {
-  return 6;
+  6
 }
 
 function opt_zero(): i32 {
-  return 7;
+  7
 }
 
 function opt_ignored(): i32 {
-  return 8;
+  8
 }
 
 function help_text(): string {
@@ -55,7 +55,7 @@ function help_text(): string {
   out += "                   not permitted in default format\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function process_context(): string {
@@ -70,7 +70,7 @@ function process_context(): string {
 }
 
 function is_blank_byte(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 function operand_uid(spec: string): Result[i64, string] {
@@ -113,7 +113,7 @@ function operand_uid(spec: string): Result[i64, string] {
   if v >= 4294967295 as i64 {
     return Err("");
   }
-  return Ok(v);
+  Ok(v)
 }
 
 function exceeds_ulong(s: string, from: i32, to: i32): bool {
@@ -128,7 +128,7 @@ function exceeds_ulong(s: string, from: i32, to: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function lookup_user(spec: string): Result[pwdb.User, string] {
@@ -177,14 +177,14 @@ function print_user(o: Out, uid: i64, use_name: bool): Out {
     return Out { w: gnu.put(o.w, uid.to_string()), ok: o.ok };
   }
   let name = pwdb.user_name(uid);
-  return name_or_number(o, uid, name, "user");
+  name_or_number(o, uid, name, "user")
 }
 
 function print_group(o: Out, gid: i64, use_name: bool): Out {
   if !use_name {
     return Out { w: gnu.put(o.w, gid.to_string()), ok: o.ok };
   }
-  return name_or_number(o, gid, pwdb.group_name(gid), "group");
+  name_or_number(o, gid, pwdb.group_name(gid), "group")
 }
 
 function group_list_ids(rgid: i64, egid: i64, all: i64[]): i64[] {
@@ -199,7 +199,7 @@ function group_list_ids(rgid: i64, egid: i64, all: i64[]): i64[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function print_group_list(o: Out, ids: i64[], use_name: bool, delim: string): Out {
@@ -212,7 +212,7 @@ function print_group_list(o: Out, ids: i64[], use_name: bool, delim: string): Ou
     acc = print_group(acc, ids[i], use_name);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function id_with_name(id: i64, name: Option[string]): string {
@@ -228,7 +228,7 @@ function id_with_name(id: i64, name: Option[string]): string {
 
 function user_field(label: string, uid: i64): string {
   let name = pwdb.user_name(uid);
-  return label + id_with_name(uid, name);
+  label + id_with_name(uid, name)
 }
 
 function print_full_info(o: Out, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string): Out {
@@ -253,14 +253,14 @@ function print_full_info(o: Out, ruid: i64, rgid: i64, euid: i64, egid: i64, all
   if context.len() > 0 {
     line = line + " context=" + context;
   }
-  return Out { w: gnu.put(o.w, line), ok: o.ok };
+  Out { w: gnu.put(o.w, line), ok: o.ok }
 }
 
 pub struct Mode { user: bool, group: bool, groups: bool, context: bool, name: bool, real: bool, zero: bool }
 
 // The output after the message of an operand that names no user.
 function failed(own o: Out, msg: string): Out {
-  return Out { w: gnu.error_out(o.w, msg), ok: false };
+  Out { w: gnu.error_out(o.w, msg), ok: false }
 }
 
 function print_one(o: Out, m: Mode, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string, term: string, extra: bool): Out {
@@ -292,7 +292,7 @@ function print_one(o: Out, m: Mode, ruid: i64, rgid: i64, euid: i64, egid: i64, 
   if m.groups && m.zero && extra {
     acc = Out { w: gnu.put(acc.w, term), ok: acc.ok };
   }
-  return acc;
+  acc
 }
 
 function parse_mode(argv: string[]): (Mode, string[]) {
@@ -333,7 +333,7 @@ function parse_mode(argv: string[]): (Mode, string[]) {
       }
     }
   }
-  return (m, g.operands());
+  (m, g.operands())
 }
 
 function check_mode(m: Mode): string {
@@ -367,7 +367,7 @@ function check_mode(m: Mode): string {
   if (only == 0 || m.context) && selinux.enabled() {
     return process_context();
   }
-  return "";
+  ""
 }
 
 pub function main(): i32 {
@@ -410,5 +410,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

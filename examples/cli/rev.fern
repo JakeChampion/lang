@@ -11,7 +11,7 @@ function reversed(s: string): string {
     out += slice_unchecked(s, start, end);
     end = start;
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -35,5 +35,5 @@ function main(): i32 {
       }
     }
   }
-  return status;
+  status
 }

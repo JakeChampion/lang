@@ -239,12 +239,12 @@ def main():
         + version
         + ".\n"
     )
-    text += "pub struct Vector { name: string, depth: i32, channels: i32, rate: i32, block: i32, order: i32, pcm: string, encoded: string }\n\npub function all(): Vector[] {\n  return [\n"
-    text += "\n".join(rows) + "\n  ];\n}\n"
+    text += "pub struct Vector { name: string, depth: i32, channels: i32, rate: i32, block: i32, order: i32, pcm: string, encoded: string }\n\npub function all(): Vector[] {\n  [\n"
+    text += "\n".join(rows) + "\n  ]\n}\n"
     text += (
-        "\npub function smoke(): Vector {\n  return "
+        "\npub function smoke(): Vector {\n  "
         + rows[12].strip()[0:-1]
-        + ";\n}\n"
+        + "\n}\n"
     )
     sources = [
         ROOT / "internal/stdlib/std/audio/flac" / name

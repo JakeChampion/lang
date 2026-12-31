@@ -31,7 +31,7 @@ function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function test_fonts(): text.Fonts {
@@ -40,7 +40,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 function text_bytes(s: string): u8[] {
@@ -48,7 +48,7 @@ function text_bytes(s: string): u8[] {
   for i in 0..s.len() {
     out = out.append(s[i]);
   }
-  return out;
+  out
 }
 
 // A WAV file with a LIST chunk of the type INFO after its sound.
@@ -79,7 +79,7 @@ function tagged(file: u8[], title: string, artist: string, album: string, number
   for b in info {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // The files of the test: the three tunes of the player in the directories
@@ -112,17 +112,17 @@ function read(path: string): u8[] {
   if path.ends_with("x1.wav") {
     return tagged(library.demo_file(2).unwrap_or([]), "Tagged Song", "Ada", "Numbers", "2", "2020");
   }
-  return [110u8, 111u8, 116u8, 32u8, 115u8, 111u8, 117u8, 110u8, 100u8];
+  [110u8, 111u8, 116u8, 32u8, 115u8, 111u8, 117u8, 110u8, 100u8]
 }
 
 function paths(): string[] {
-  return ["music/" + library.demo_name(2), "music/loose/x1.wav", "music/" + library.demo_name(0), "music/" + library.demo_name(1), "music/Fern/cover.mp3"];
+  ["music/" + library.demo_name(2), "music/loose/x1.wav", "music/" + library.demo_name(0), "music/" + library.demo_name(1), "music/Fern/cover.mp3"]
 }
 
 // A directory that the library of the test does not have at its start: an
 // album with an image file, and a file with a picture in its tag.
 function boxed(): string[] {
-  return ["extra/Box/01 Boxed.wav", "extra/Box/cover.jpg", "extra/Painted.mp3"];
+  ["extra/Box/01 Boxed.wav", "extra/Box/cover.jpg", "extra/Painted.mp3"]
 }
 
 // The names in the directory `at` of the files of the test.
@@ -136,7 +136,7 @@ function names_in(at: string): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The directories of the test: music has Fern and loose, and Fern has two
@@ -148,7 +148,7 @@ function dirs_of(at: string): string[] {
   if at == "music/Fern" {
     return ["First Light", "Second Light"];
   }
-  return [];
+  []
 }
 
 // The device of the test decodes the bytes that start as a JPEG file: the
@@ -163,7 +163,7 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
   for i in 0..side * side * 4 {
     pixels = pixels.append(200u8);
   }
-  return Some(draw.Image { width: side, height: side, pixels: pixels });
+  Some(draw.Image { width: side, height: side, pixels: pixels })
 }
 
 // The stream of the device holds two fifths of a second of samples. It plays them as
@@ -177,9 +177,9 @@ function device_at(clock: Cell[i64]): player.Device {
     let played = (clock.get() - seen.get()) * ((s.rate * s.channels) as i64) / 1000i64;
     seen.set(clock.get());
     held.set((held.get() - played).max(0i64));
-    return held.get();
+    held.get()
   };
-  return player.Device {
+  player.Device {
     grant: (): () => {},
     roots: ["music"],
     names: (at: string): string[] => names_in(at),
@@ -218,32 +218,32 @@ function device_at(clock: Cell[i64]): player.Device {
       held.set(held.get() + n as i64);
       let all = heard.get().concat(samples[0:n]);
       heard.set(array.slice(all, (all.len() - 4096).max(0), all.len()));
-      return n;
+      n
     },
     queued: (s: tune.Sound): i32 => (waiting(s) / (s.channels.max(1) as i64)) as i32,
     recent: (s: tune.Sound, n: i32): i32[] => {
       let all = heard.get();
-      return array.slice(all, (all.len() - n).max(0), all.len());
+      array.slice(all, (all.len() - n).max(0), all.len())
     },
-  };
+  }
 }
 
 // The program of the player on `dev`, whose clock moves by the time of
 // each Beat.
 function timed(clock: Cell[i64], dev: player.Device): ui.Program[player.Player, tune.Msg] {
   let p = player.program(dev);
-  return ui.Program { ...p, update: (own s: player.Player, m: tune.Msg): own player.Player => {
+  ui.Program { ...p, update: (own s: player.Player, m: tune.Msg): own player.Player => {
     if let tune.Beat = m {
       clock.set(clock.get() + tune.beat(s.model) as i64);
     }
-    return p.update(s, m);
-  } };
+    p.update(s, m)
+  } }
 }
 
 // The program of the player on a device with its own clock.
 function plain(): ui.Program[player.Player, tune.Msg] {
   let clock: Cell[i64] = cell_new(0i64);
-  return timed(clock, device_at(clock));
+  timed(clock, device_at(clock))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, after the
@@ -251,11 +251,11 @@ function plain(): ui.Program[player.Player, tune.Msg] {
 // then Morning Fern and Slow Water on First Light, then Quick Light on
 // Second Light.
 function started_from(own m: tune.Model): sim.Sim[player.Player, tune.Msg] {
-  return sim.after(sim.start(player.wrap(m), plain(), test_fonts(), 1080, 2400, 2.75), 50i64);
+  sim.after(sim.start(player.wrap(m), plain(), test_fonts(), 1080, 2400, 2.75), 50i64)
 }
 
 function started(): sim.Sim[player.Player, tune.Msg] {
-  return started_from(tune.start(paths()));
+  started_from(tune.start(paths()))
 }
 
 function saved(s: sim.Sim[player.Player, tune.Msg], name: string): () {
@@ -267,7 +267,7 @@ function saved(s: sim.Sim[player.Player, tune.Msg], name: string): () {
 }
 
 function near(got: i64, want: i64, by: i64): bool {
-  return got >= want - by && got <= want + by;
+  got >= want - by && got <= want + by
 }
 
 function titles(m: tune.Model): string {
@@ -275,7 +275,7 @@ function titles(m: tune.Model): string {
   for t in m.tracks {
     out = out.append(t.title);
   }
-  return out.join("|");
+  out.join("|")
 }
 
 function test_scan_reads_tags_and_paths(): test.TestOutcome {
@@ -286,7 +286,7 @@ function test_scan_reads_tags_and_paths(): test.TestOutcome {
   let ada = m.tracks[0];
   let fern = m.tracks[2];
   let got = reading.to_string() + " " + titles(m) + " " + m.scan.len().to_string() + " / " + ada.artist + "," + ada.album + "," + ada.number.to_string() + "," + ada.year.to_string() + " / " + fern.artist + "," + fern.album + "," + fern.number.to_string() + "," + fern.format;
-  return test.assert_eq(got, "true Tagged Song|Morning Fern|Slow Water|Quick Light 0 / Ada,Numbers,2,2020 / Fern,First Light,2,WAV");
+  test.assert_eq(got, "true Tagged Song|Morning Fern|Slow Water|Quick Light 0 / Ada,Numbers,2,2020 / Fern,First Light,2,WAV")
 }
 
 function test_songs_and_search(): test.TestOutcome {
@@ -296,7 +296,7 @@ function test_songs_and_search(): test.TestOutcome {
   let one = sim.shows(s, "1 song").to_string() + " " + sim.shows(s, "Slow Water").to_string() + " " + sim.shows(s, "Morning Fern").to_string();
   // The search looks at the artist and the album too.
   s = sim.type_in(s, "search", "numbers");
-  return test.assert_eq(all + " " + one + " " + sim.shows(s, "Tagged Song").to_string(), "true true true true true false true");
+  test.assert_eq(all + " " + one + " " + sim.shows(s, "Tagged Song").to_string(), "true true true true true false true")
 }
 
 function test_artists_and_albums(): test.TestOutcome {
@@ -315,7 +315,7 @@ function test_artists_and_albums(): test.TestOutcome {
   let top = sim.shows(s, "2 artists").to_string() + " " + sim.finished(s).to_string();
   s = sim.tap(s, "Albums");
   let all = sim.shows(s, "3 albums").to_string() + " " + sim.shows(s, "Ada · 1 song · 2020").to_string();
-  return test.assert_eq(artists + " / " + albums + " / " + songs + " / " + up + " / " + top + " / " + all, "true true true / true true true false / true true false / Fern, / true false / true true");
+  test.assert_eq(artists + " / " + albums + " / " + songs + " / " + up + " / " + top + " / " + all, "true true true / true true true false / true true false / Fern, / true false / true true")
 }
 
 function test_a_tap_plays_a_track(): test.TestOutcome {
@@ -325,7 +325,7 @@ function test_a_tap_plays_a_track(): test.TestOutcome {
   s = sim.after(s, 1000i64);
   saved(s, "tune-library");
   let at = s.shell.app.model.at_ms;
-  return test.assert_eq(first + " " + near(at, 1000i64, 250i64).to_string() + " " + sim.says(s, "Pause").to_string(), "3 true 44100 2 true true true");
+  test.assert_eq(first + " " + near(at, 1000i64, 250i64).to_string() + " " + sim.says(s, "Pause").to_string(), "3 true 44100 2 true true true")
 }
 
 function test_pause_and_seek(): test.TestOutcome {
@@ -341,7 +341,7 @@ function test_pause_and_seek(): test.TestOutcome {
   let sought = near(s.shell.app.model.at_ms, length / 2i64, 300i64);
   s = sim.after(sim.tap(s, "Play"), 400i64);
   let after = near(s.shell.app.model.at_ms, length / 2i64 + 400i64, 300i64);
-  return test.assert_eq(still.to_string() + " " + sim.shows(s, "First Light").to_string() + " " + sought.to_string() + " " + after.to_string(), "true true true true");
+  test.assert_eq(still.to_string() + " " + sim.shows(s, "First Light").to_string() + " " + sought.to_string() + " " + after.to_string(), "true true true true")
 }
 
 function test_the_next_track_plays_at_the_end(): test.TestOutcome {
@@ -355,7 +355,7 @@ function test_the_next_track_plays_at_the_end(): test.TestOutcome {
   let quick = s.shell.app.model.length_ms;
   s = sim.after(s, quick + 300i64);
   // The player tells that it cannot play the file, and stops.
-  return test.assert_eq(next + " " + s.shell.app.model.current.to_string() + " " + s.shell.app.model.playing.to_string() + " " + sim.shows(s, "Tune cannot play Gone").to_string(), "3 true 4 false true");
+  test.assert_eq(next + " " + s.shell.app.model.current.to_string() + " " + s.shell.app.model.playing.to_string() + " " + sim.shows(s, "Tune cannot play Gone").to_string(), "3 true 4 false true")
 }
 
 function test_repeat_and_previous(): test.TestOutcome {
@@ -367,7 +367,7 @@ function test_repeat_and_previous(): test.TestOutcome {
   s = sim.tap(s, "Previous");
   let before = s.shell.app.model.current;
   s = sim.tap(sim.after(s, 3500i64), "Previous");
-  return test.assert_eq(repeated + " " + before.to_string() + " " + s.shell.app.model.current.to_string() + " " + near(s.shell.app.model.at_ms, 0i64, 100i64).to_string(), "3 true 2 2 true");
+  test.assert_eq(repeated + " " + before.to_string() + " " + s.shell.app.model.current.to_string() + " " + near(s.shell.app.model.at_ms, 0i64, 100i64).to_string(), "3 true 2 2 true")
 }
 
 // The back key closes the screen of the track. Then, while a track plays,
@@ -385,7 +385,7 @@ function test_back_closes_the_track_then_the_app(): test.TestOutcome {
   s = sim.back(s);
   let away = !sim.finished(s) && s.shell.app.model.playing && backs == 1;
   s = sim.back(sim.send(s, tune.Play(false)));
-  return test.assert_eq([open, closed, away, sim.finished(s)].map((b: bool): string => b.to_string()).join(" "), "true true true true");
+  test.assert_eq([open, closed, away, sim.finished(s)].map((b: bool): string => b.to_string()).join(" "), "true true true true")
 }
 
 // The person connects a headset while a track plays. The player starts the
@@ -404,7 +404,7 @@ function test_a_new_device_plays_on(): test.TestOutcome {
   s = sim.after(s, 200i64);
   let m = s.shell.app.model;
   let after = starts.get().map((p: i32): string => p.to_string()).join(",") + " " + (m.sound.ptr as i64).to_string() + " " + m.playing.to_string() + " " + (m.at_ms > at).to_string();
-  return test.assert_eq(first + " | " + after, "1 1 | 1,2 2 true true");
+  test.assert_eq(first + " | " + after, "1 1 | 1,2 2 true true")
 }
 
 function test_a_player_with_no_files_looks_for_them(): test.TestOutcome {
@@ -413,7 +413,7 @@ function test_a_player_with_no_files_looks_for_them(): test.TestOutcome {
   let s = sim.start(player.wrap(tune.start([])), plain(), test_fonts(), 1080, 2400, 2.75);
   let first = sim.shows(s, "0 songs").to_string() + " " + s.shell.app.model.tracks.len().to_string();
   s = sim.after(s, 500i64);
-  return test.assert_eq(first + " " + s.shell.app.model.tracks.len().to_string() + " " + sim.shows(s, "4 songs").to_string(), "true 0 4 true");
+  test.assert_eq(first + " " + s.shell.app.model.tracks.len().to_string() + " " + sim.shows(s, "4 songs").to_string(), "true 0 4 true")
 }
 
 function test_a_scan_adds_no_track_two_times(): test.TestOutcome {
@@ -421,7 +421,7 @@ function test_a_scan_adds_no_track_two_times(): test.TestOutcome {
   // again.
   let s = sim.tap(started(), "Slow Water");
   s = sim.after(sim.tap(sim.tap(s, "Settings"), "Scan"), 50i64);
-  return test.assert_eq(s.shell.app.model.tracks.len().to_string() + " " + s.shell.app.model.scan.len().to_string() + " " + s.shell.app.model.current.to_string() + " " + s.shell.app.model.playing.to_string(), "4 0 2 true");
+  test.assert_eq(s.shell.app.model.tracks.len().to_string() + " " + s.shell.app.model.scan.len().to_string() + " " + s.shell.app.model.current.to_string() + " " + s.shell.app.model.playing.to_string(), "4 0 2 true")
 }
 
 // The Folder button shows the directories of the phone. The person goes
@@ -439,7 +439,7 @@ function test_a_person_chooses_the_folder_of_the_library(): test.TestOutcome {
   let up = c.shell.app.model.dir;
   let d = sim.after(sim.tap(c, "Use Fern"), 50i64);
   let m = d.shell.app.model;
-  return test.assert_eq(all.to_string() + " " + at_home.to_string() + " " + deep + " " + up + " | " + m.folder + " " + m.choosing.to_string() + " " + titles(m) + " " + m.tracks[2].album, "4 true music/Fern/First Light true music/Fern | music/Fern false Morning Fern|Slow Water|Quick Light Second Light");
+  test.assert_eq(all.to_string() + " " + at_home.to_string() + " " + deep + " " + up + " | " + m.folder + " " + m.choosing.to_string() + " " + titles(m) + " " + m.tracks[2].album, "4 true music/Fern/First Light true music/Fern | music/Fern false Morning Fern|Slow Water|Quick Light Second Light")
 }
 
 // The media buttons of Android give Play and SeekMs. The player tells
@@ -456,7 +456,7 @@ function test_the_media_buttons_of_android(): test.TestOutcome {
   let moved = sim.send(held, tune.SeekMs(length / 2i64));
   let at = moved.shell.app.model.at_ms;
   let back = sim.send(moved, tune.Play(true));
-  return test.assert_eq(on + " | " + same.to_string() + " | " + off + " | " + near(at, length / 2i64, 200i64).to_string() + " " + back.shell.app.model.playing.to_string() + " " + back.shell.app.model.told, "2|true true | true | 2|false false false | true true 2|true");
+  test.assert_eq(on + " | " + same.to_string() + " | " + off + " | " + near(at, length / 2i64, 200i64).to_string() + " " + back.shell.app.model.playing.to_string() + " " + back.shell.app.model.told, "2|true true | true | 2|false false false | true true 2|true")
 }
 
 // A call takes the sound of the phone: the player stops, and plays again
@@ -468,7 +468,7 @@ function test_the_audio_focus(): test.TestOutcome {
   let again = sim.send(away, tune.Focus(true));
   let plays = again.shell.app.model.playing;
   let held = sim.send(sim.send(again, tune.Play(false)), tune.Focus(true));
-  return test.assert_eq(stopped.to_string() + " " + plays.to_string() + " " + held.shell.app.model.playing.to_string(), "false true false");
+  test.assert_eq(stopped.to_string() + " " + plays.to_string() + " " + held.shell.app.model.playing.to_string(), "false true false")
 }
 
 function order(m: tune.Model): string {
@@ -476,7 +476,7 @@ function order(m: tune.Model): string {
   for i in m.queue {
     out = out.append(i.to_string());
   }
-  return out.join(",") + "@" + m.spot.to_string();
+  out.join(",") + "@" + m.spot.to_string()
 }
 
 // A long press on a song shows its menu. The first song of the menu
@@ -496,7 +496,7 @@ function test_the_queue(): test.TestOutcome {
   s = sim.send(s, tune.Drop(3));
   let less = order(s.shell.app.model);
   s = sim.send(sim.send(s, tune.Jump(2)), tune.Finished);
-  return test.assert_eq(first + " | " + built + " | " + shows.to_string() + " " + less + " | " + order(s.shell.app.model) + " " + s.shell.app.model.playing.to_string(), "0@0 true | 0,1,3,2@0 | true 0,1,3@1 | 0,1,3@2 false");
+  test.assert_eq(first + " | " + built + " | " + shows.to_string() + " " + less + " | " + order(s.shell.app.model) + " " + s.shell.app.model.playing.to_string(), "0@0 true | 0,1,3,2@0 | true 0,1,3@1 | 0,1,3@2 false")
 }
 
 // A tap on a song of an album makes the album the queue. Shuffle puts the
@@ -510,7 +510,7 @@ function test_a_list_is_the_queue(): test.TestOutcome {
   let mixed = sim.send(all, tune.Shuffled);
   let m = mixed.shell.app.model;
   let back = sim.send(mixed, tune.Shuffled);
-  return test.assert_eq(album + " | " + whole + " | " + m.queue.len().to_string() + " " + m.queue[1].to_string() + " " + m.spot.to_string() + " " + cmp.sort(m.queue).len().to_string() + " | " + order(back.shell.app.model), "1,2@0 | 0,1,2,3@1 | 4 1 1 4 | 0,1,2,3@1");
+  test.assert_eq(album + " | " + whole + " | " + m.queue.len().to_string() + " " + m.queue[1].to_string() + " " + m.spot.to_string() + " " + cmp.sort(m.queue).len().to_string() + " | " + order(back.shell.app.model), "1,2@0 | 0,1,2,3@1 | 4 1 1 4 | 0,1,2,3@1")
 }
 
 // The player reads the directory "extra" with the music of the phone. An
@@ -531,7 +531,7 @@ function test_the_picture_of_an_album(): test.TestOutcome {
     art = img.width;
   }
   let plain = started().shell.app.model;
-  return test.assert_eq(titles(m) + " " + keys.join(",") + " " + m.pictures.len().to_string() + " " + art.to_string() + " | " + plain.covers.len().to_string() + " " + plain.bare.len().to_string(), "Tagged Song|Boxed|Morning Fern|Slow Water|Quick Light|Painted Unknown artist/extra:1,extra/Box:1 1 7 | 0 3");
+  test.assert_eq(titles(m) + " " + keys.join(",") + " " + m.pictures.len().to_string() + " " + art.to_string() + " | " + plain.covers.len().to_string() + " " + plain.bare.len().to_string(), "Tagged Song|Boxed|Morning Fern|Slow Water|Quick Light|Painted Unknown artist/extra:1,extra/Box:1 1 7 | 0 3")
 }
 
 // Android destroys the activity while a track plays: the player gives the
@@ -539,7 +539,7 @@ function test_the_picture_of_an_album(): test.TestOutcome {
 // The sound, the wake locks and the deck of the player, as a text.
 function held(s: sim.Sim[player.Player, tune.Msg]): string {
   let m = s.shell.app.model;
-  return (m.sound.ptr != 0 as usize).to_string() + " " + (!m.awake.wake.is_null()).to_string() + " " + s.shell.app.deck.is_some().to_string();
+  (m.sound.ptr != 0 as usize).to_string() + " " + (!m.awake.wake.is_null()).to_string() + " " + s.shell.app.deck.is_some().to_string()
 }
 
 // When Android destroys the activity, a track that plays keeps the loop
@@ -552,7 +552,7 @@ function test_the_player_gives_the_device_back(): test.TestOutcome {
   let on = held(t) + " " + t.shell.app.model.current.to_string() + " " + t.shell.app.model.playing.to_string();
   let u = sim.event(sim.kept(sim.send(t, tune.Play(false)), false), android.Destroy);
   let fresh = sim.event(started(), android.Destroy);
-  return test.assert_eq([before, on, held(u), held(fresh)].join(" | "), "true true true | true true true 2 true | false false false | false false false");
+  test.assert_eq([before, on, held(u), held(fresh)].join(" | "), "true true true | true true true 2 true | false false false | false false false")
 }
 
 // The player starts with the library that it saved. A track whose file is
@@ -565,7 +565,7 @@ function test_the_saved_library(): test.TestOutcome {
   let before = titles(first.shell.app.model) + " " + first.shell.app.model.wanted.len().to_string();
   let s = sim.after(first, 500i64);
   let m = s.shell.app.model;
-  return test.assert_eq(before + " | " + titles(m) + " " + m.dirty.to_string() + " " + m.walking.to_string() + " " + m.wanted.len().to_string() + " " + m.bare.len().to_string(), "Morning Fern|Old 2 | Tagged Song|Morning Fern|Slow Water|Quick Light false false 0 3");
+  test.assert_eq(before + " | " + titles(m) + " " + m.dirty.to_string() + " " + m.walking.to_string() + " " + m.wanted.len().to_string() + " " + m.bare.len().to_string(), "Morning Fern|Old 2 | Tagged Song|Morning Fern|Slow Water|Quick Light false false 0 3")
 }
 
 function lists(m: tune.Model): string {
@@ -573,7 +573,7 @@ function lists(m: tune.Model): string {
   for p in m.playlists {
     out = out.append(p.name + ":" + p.paths.len().to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The scan makes a playlist from an M3U file. The menu of a song puts it
@@ -601,11 +601,11 @@ function test_playlists(): test.TestOutcome {
   s = sim.tap(sim.tap(s, "Now playing, Slow Water"), "Favorite on");
   let after = lists(s.shell.app.model);
   let gone = sim.tap(sim.tap(s, "Library"), "Delete");
-  return test.assert_eq(found + " | " + made + " | " + liked + " | " + kept + " | " + shown.to_string() + " " + wrote + " " + queue + " | " + after + " | " + lists(gone.shell.app.model) + " " + gone.shell.app.model.list.len().to_string(), "mix:3 | mix:3,Road:1 | mix:3,Road:1,Favorites:1 true | mix:3,Road:4,Favorites:1 | true Tune wrote music/mix.m3u 2,0@0 | mix:2,Road:4,Favorites:1 | Road:4,Favorites:1 0");
+  test.assert_eq(found + " | " + made + " | " + liked + " | " + kept + " | " + shown.to_string() + " " + wrote + " " + queue + " | " + after + " | " + lists(gone.shell.app.model) + " " + gone.shell.app.model.list.len().to_string(), "mix:3 | mix:3,Road:1 | mix:3,Road:1,Favorites:1 true | mix:3,Road:4,Favorites:1 | true Tune wrote music/mix.m3u 2,0@0 | mix:2,Road:4,Favorites:1 | Road:4,Favorites:1 0")
 }
 
 function song(path: string, title: string, artist: string, by: string, album: string, year: i32, ms: i64, genre: string): tune.Track {
-  return tune.Track { ...tune.plain(path, title, "MP3", ms), artist: artist, album: album, by: by, year: year, genre: genre, artists: tune.names(artist) };
+  tune.Track { ...tune.plain(path, title, "MP3", ms), artist: artist, album: album, by: by, year: year, genre: genre, artists: tune.names(artist) }
 }
 
 function tallies(groups: tune.Group[]): string {
@@ -613,7 +613,7 @@ function tallies(groups: tune.Group[]): string {
   for g in groups {
     out = out.append(g.name + ":" + g.songs.to_string() + "/" + g.albums.to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 function numbers(xs: i32[]): string {
@@ -621,7 +621,7 @@ function numbers(xs: i32[]): string {
   for x in xs {
     out = out.append(x.to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // A track with two artists is under each of them. A genre and a directory
@@ -652,7 +652,7 @@ function test_groups_and_orders(): test.TestOutcome {
   let s = sim.tap(sim.tap(started(), "Genres"), "Unknown genre");
   saved(s, "tune-genre");
   let shown = sim.shows(s, "Unknown genre") && sim.shows(s, "Tagged Song") && !sim.shows(s, "Genres");
-  return test.assert_eq([groups, bo, album, up, rock, place, orders.join(" "), m.sort.to_string(), shown.to_string()].join(" | "), "Ada:2/1,Bo:2/2,Cy:1/1 Rock:2/1,Unknown genre:1/1 /m/x:2/1,/m/y:1/1 | One:1/1,Two:1/1 0,2 | 0,1 | Bo | 0,1true | 2 | 0,1,2:OneTwo 2,0,1:OneTwo 2,1,0:TwoOne 0,1,2:OneTwo | 0 | true");
+  test.assert_eq([groups, bo, album, up, rock, place, orders.join(" "), m.sort.to_string(), shown.to_string()].join(" | "), "Ada:2/1,Bo:2/2,Cy:1/1 Rock:2/1,Unknown genre:1/1 /m/x:2/1,/m/y:1/1 | One:1/1,Two:1/1 0,2 | 0,1 | Bo | 0,1true | 2 | 0,1,2:OneTwo 2,0,1:OneTwo 2,1,0:TwoOne 0,1,2:OneTwo | 0 | true")
 }
 
 // A tap on a song while the menu shows puts the song in the menu, and a
@@ -674,7 +674,7 @@ function test_the_menu_of_more_than_one_song(): test.TestOutcome {
   s = sim.tap(s, "Album");
   let album = s.shell.app.model.album + "/" + s.shell.app.model.album_by + " " + sim.shows(s, "Details").to_string();
   s = sim.tap(sim.hold(sim.tap(s, "Up"), "Quick Light"), "Artist");
-  return test.assert_eq([three.to_string(), two, queue, listed, detail.to_string(), album, s.shell.app.model.artist].join(" | "), "true | 0,3 | 0,3@0 0 | mix:4 | true | Numbers/Ada false | Fern");
+  test.assert_eq([three.to_string(), two, queue, listed, detail.to_string(), album, s.shell.app.model.artist].join(" | "), "true | 0,3 | 0,3@0 0 | mix:4 | true | Numbers/Ada false | Fern")
 }
 
 // At the speed 2 the track goes two times as fast, and the pitch buttons
@@ -698,7 +698,7 @@ function test_the_speed_and_the_pitch(): test.TestOutcome {
   for i in 0..5 {
     s = sim.send(s, tune.Pitch);
   }
-  return test.assert_eq([near(plain, 1000i64, 150i64).to_string(), label.to_string(), near(fast, 2000i64, 300i64).to_string(), high.to_string(), moved.to_string(), s.shell.app.model.pitch.to_string()].join(" "), "true true true 2 true 0");
+  test.assert_eq([near(plain, 1000i64, 150i64).to_string(), label.to_string(), near(fast, 2000i64, 300i64).to_string(), high.to_string(), moved.to_string(), s.shell.app.model.pitch.to_string()].join(" "), "true true true 2 true 0")
 }
 
 // The sleep timer counts the sound that plays, and stops the player at
@@ -713,7 +713,7 @@ function test_the_sleep_timer(): test.TestOutcome {
   let last = sim.says(s, "Sleep 1 min");
   s = sim.after(s, 1500i64);
   let m = s.shell.app.model;
-  return test.assert_eq([set, left, shown, last, m.playing, m.sleep_min == 0 && m.sleep_us == 0i64, sim.says(s, "Sleep off")].map((b: bool): string => b.to_string()).join(" "), "true true true true false true true");
+  test.assert_eq([set, left, shown, last, m.playing, m.sleep_min == 0 && m.sleep_us == 0i64, sim.says(s, "Sleep off")].map((b: bool): string => b.to_string()).join(" "), "true true true true false true true")
 }
 
 // A track with an LRC file shows its lyrics, and the line that the track
@@ -727,7 +727,7 @@ function test_the_lyrics_of_a_track(): test.TestOutcome {
   saved(s, "tune-lyrics");
   let m = s.shell.app.model;
   let shown = sim.shows(s, "Under the fern") && sim.shows(s, "Into the light") && sim.says(s, "Lyrics on");
-  return test.assert_eq([none.to_string(), m.lyrics.len().to_string(), first.to_string(), tune.line_at(m.lyrics, m.at_ms).to_string(), shown.to_string()].join(" "), "false 3 0 1 true");
+  test.assert_eq([none.to_string(), m.lyrics.len().to_string(), first.to_string(), tune.line_at(m.lyrics, m.at_ms).to_string(), shown.to_string()].join(" "), "false 3 0 1 true")
 }
 
 // The settings choose the theme and the tabs. A directory that the person
@@ -753,7 +753,7 @@ function test_the_settings(): test.TestOutcome {
   let again = s.shell.app.model.tracks.len().to_string() + " " + s.shell.app.model.hidden.len().to_string();
   let next = tune.start_with("music", "", [], [], tune.Prefs { look: tune.LOOK_LIGHT, sort: tune.BY_NAME, hidden: ["music/loose"], off: [tune.FOLDERS], level: tune.LEVEL_TRACK, tint: true, fade: 0, tone: [0, 0, 0, 0, 0] });
   let started = [next.look, next.sort, next.hidden.len(), next.off.len()].map((n: i32): string => n.to_string()).join("");
-  return test.assert_eq([light.to_string(), dark.to_string(), painted.to_string(), tabs.map((b: bool): string => b.to_string()).join(","), hidden, kept.to_string(), again, started].join(" | "), "true | true | true | true,false,true,false,true | music/loose 3 0 | 3 | 4 0 | 1111");
+  test.assert_eq([light.to_string(), dark.to_string(), painted.to_string(), tabs.map((b: bool): string => b.to_string()).join(","), hidden, kept.to_string(), again, started].join(" | "), "true | true | true | true,false,true,false,true | music/loose 3 0 | 3 | 4 0 | 1111")
 }
 
 // The shortcuts of the launcher play each track in an order that a number
@@ -766,7 +766,7 @@ function test_the_shortcuts_of_the_launcher(): test.TestOutcome {
   let other = order(sim.send(started(), tune.ShuffleAll(977)).shell.app.model);
   let none = order(sim.send(started(), tune.PlayList(tune.FAVORITES)).shell.app.model);
   let list = sim.send(started(), tune.PlayList("mix")).shell.app.model;
-  return test.assert_eq([all, (first != other).to_string(), none, order(list), list.playing.to_string(), tune.update(tune.start([]), tune.ShuffleAll(3)).playing.to_string()].join(" | "), "0123 truetrue | true | @-1 | 2,0@0 | true | false");
+  test.assert_eq([all, (first != other).to_string(), none, order(list), list.playing.to_string(), tune.update(tune.start([]), tune.ShuffleAll(3)).playing.to_string()].join(" | "), "0123 truetrue | true | @-1 | 2,0@0 | true | false")
 }
 
 // A tap on a shortcut while the app runs gives the activity a new intent.
@@ -779,7 +779,7 @@ function test_a_shortcut_reaches_the_player_that_runs(): test.TestOutcome {
     if asks == 2 {
       return [tune.ShuffleAll(41)];
     }
-    return [];
+    []
   } };
   let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   let before = s.shell.app.model.playing.to_string();
@@ -789,7 +789,7 @@ function test_a_shortcut_reaches_the_player_that_runs(): test.TestOutcome {
   let m = s.shell.app.model;
   let second = m.playing.to_string() + m.shuffle.to_string() + " " + asks.to_string();
   s = sim.send(sim.send(s, tune.Play(false)), tune.Returned);
-  return test.assert_eq([before, first, second, s.shell.app.model.playing.to_string()].join(" "), "false false truetrue 2 false");
+  test.assert_eq([before, first, second, s.shell.app.model.playing.to_string()].join(" "), "false false truetrue 2 false")
 }
 
 // The loudness of the settings goes from the same level for each track to
@@ -808,7 +808,7 @@ function test_the_same_loudness(): test.TestOutcome {
     got = got.append(sim.place_of(s, label, nth).is_some().to_string() + " " + m.level.to_string() + kept.to_string() + " " + tune.leveled(m, both).to_string() + " " + tune.leveled(m, lone).to_string());
     s = sim.tap_nth(s, label, nth);
   }
-  return test.assert_eq(got.join(" | ") + " | " + s.shell.app.model.level.to_string(), "true 11 -6 -6 | true 22 -8.5 -6 | true 00 0 0 | 1");
+  test.assert_eq(got.join(" | ") + " | " + s.shell.app.model.level.to_string(), "true 11 -6 -6 | true 22 -8.5 -6 | true 00 0 0 | 1")
 }
 
 function wanted(m: tune.Model): string {
@@ -816,7 +816,7 @@ function wanted(m: tune.Model): string {
   for w in m.wants {
     out = out.append(match w { tune.Load(i) => "load " + i.to_string(), tune.Follow(i) => "follow " + i.to_string(), _ => "other" });
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // A track that ends goes on to the next one in the same stream of sound.
@@ -832,7 +832,7 @@ function test_a_track_follows_the_one_that_ends(): test.TestOutcome {
   let next = tune.update(tune.Model { ...picked, wants: [] }, tune.Next);
   let again = tune.update(tune.Model { ...tune.update(picked, tune.Repeated), repeat: tune.REPEAT_ONE, wants: [] }, tune.Finished);
   let last = tune.update(tune.Model { ...ended, wants: [] }, tune.Finished);
-  return test.assert_eq([chosen, wanted(ended) + "@" + ended.current.to_string(), wanted(next), wanted(again), last.playing.to_string()].join(" | "), "load 0 | follow 1@1 | load 1 | follow 0 | false");
+  test.assert_eq([chosen, wanted(ended) + "@" + ended.current.to_string(), wanted(next), wanted(again), last.playing.to_string()].join(" | "), "load 0 | follow 1@1 | load 1 | follow 0 | false")
 }
 
 // A track that plays asks for a Beat that is shorter than the samples that
@@ -841,12 +841,12 @@ function test_the_beat_of_a_track_that_plays(): test.TestOutcome {
   let m = tune.update(tune.update(tune.start([]), tune.Found(song("/m/a.mp3", "A", "Ada", "Ada", "One", 2001, 3000i64, ""))), tune.Pick(0));
   let still = tune.update(tune.Model { ...m, fresh: false, scan: [], wanted: [] }, tune.Toggle);
   let bars = tune.update(tune.update(tune.Model { ...m, fresh: false, scan: [], wanted: [] }, tune.Settings(true)), tune.Tuning(true));
-  return test.assert_eq([tune.beat(tune.Model { ...m, fresh: false, scan: [], wanted: [] }).to_string(), tune.beat(still).to_string(), tune.beat(bars).to_string()].join(" "), "100 -1 20");
+  test.assert_eq([tune.beat(tune.Model { ...m, fresh: false, scan: [], wanted: [] }).to_string(), tune.beat(still).to_string(), tune.beat(bars).to_string()].join(" "), "100 -1 20")
 }
 
 // The middle of the first element that shows `label`, or (0, 0).
 function middle_of(s: sim.Sim[player.Player, tune.Msg], label: string): (i32, i32) {
-  return sim.place_of(s, label, 0).unwrap_or((0, 0));
+  sim.place_of(s, label, 0).unwrap_or((0, 0))
 }
 
 // On the screen of the queue, a long press and a drag move a song, and the
@@ -876,7 +876,7 @@ function test_rows_move_and_swipe(): test.TestOutcome {
   if let Some(p) = tune.playlist(l.shell.app.model, "mix") {
     paths = p.paths.join(",");
   }
-  return test.assert_eq(before + " | " + moved + " | " + swiped + " | " + paths, "0,1,3,2@1 | 1,3,0,2@0 Morning Fern | 1,3,0@0 | music/loose/x1.wav,music/Fern/First Light/02 Slow Water.wav,music/Fern/missing.mp3");
+  test.assert_eq(before + " | " + moved + " | " + swiped + " | " + paths, "0,1,3,2@1 | 1,3,0,2@0 Morning Fern | 1,3,0@0 | music/loose/x1.wav,music/Fern/First Light/02 Slow Water.wav,music/Fern/missing.mp3")
 }
 
 // Album colors are off at first, and the theme is the plain one. With
@@ -896,7 +896,7 @@ function test_the_theme_takes_the_color_of_the_cover(): test.TestOutcome {
   let bare = tune.theme(tune.Model { ...m, current: at }, true);
   let hue = draw.lch_of(draw.rgb(30, 160, 70)).h;
   let got = ((draw.lch_of(tinted.primary).h - hue).abs() < 0.1).to_string() + " " + (off.primary == tune.plain_theme(false).primary).to_string() + " " + (bare.primary == tune.plain_theme(true).primary).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 // The plain theme is a light grey or a black background, with red for
@@ -927,7 +927,7 @@ function test_the_look_of_the_player(): test.TestOutcome {
   let size = fr.width * fr.height;
   draw.release(fr);
   let flags = [dark.background == draw.rgb(0, 0, 0), dark.primary == look.red(), light.primary == look.red(), tune.no_prefs().tint == false, back * 2 > size, red > 0, others * 100 < size];
-  return test.assert_eq(flags.map((b: bool): string => b.to_string()).join(","), "true,true,true,true,true,true,true");
+  test.assert_eq(flags.map((b: bool): string => b.to_string()).join(","), "true,true,true,true,true,true,true")
 }
 
 // The mix of a crossfade keeps the end of a track at the start of the
@@ -940,7 +940,7 @@ function test_the_mix_of_a_crossfade(): test.TestOutcome {
   let half = player.crossed(a, b, 0.5, 0.5, 2);
   let short = player.crossed(a, [2000], 0.5, 0.5, 2);
   let show = (xs: i32[]): string => xs.map((v: i32): string => v.to_string()).join(",");
-  return test.assert_eq(show(start) + " | " + show(end) + " | " + show(half) + " | " + show(short), "1000,-1000,1000,-1000 | 2000,2000,2000,2000 | 2121,707,2121,707 | 2121,-707,707,-707");
+  test.assert_eq(show(start) + " | " + show(end) + " | " + show(half) + " | " + show(short), "1000,-1000,1000,-1000 | 2000,2000,2000,2000 | 2121,707,2121,707 | 2121,-707,707,-707")
 }
 
 // The track that follows is the next one of the queue, the first one again
@@ -954,7 +954,7 @@ function test_the_track_that_follows(): test.TestOutcome {
   let first = tune.update(m, tune.Pick(0));
   let last = tune.update(tune.Model { ...first, wants: [] }, tune.Finished);
   let got = [tune.following(first), tune.following(last), tune.following(tune.Model { ...last, repeat: tune.REPEAT_ALL }), tune.following(tune.Model { ...last, repeat: tune.REPEAT_ONE }), none];
-  return test.assert_eq(got.map((v: i32): string => v.to_string()).join(" "), "1 -1 0 1 -1");
+  test.assert_eq(got.map((v: i32): string => v.to_string()).join(" "), "1 -1 0 1 -1")
 }
 
 // With a crossfade, the next track opens in the last seconds of the track
@@ -976,7 +976,7 @@ function test_a_track_fades_into_the_next(): test.TestOutcome {
   let after = s.shell.app.model;
   let kept = library.prefs_from(library.prefs_text(tune.prefs(after))).fade;
   let got = [fade.to_string(), opened, (after.current == next).to_string(), (after.at_ms > 500i64).to_string(), s.shell.app.incoming.is_none().to_string(), kept.to_string()];
-  return test.assert_eq(got.join(" | "), "3 | true true | true | true | true | 3");
+  test.assert_eq(got.join(" | "), "3 | true true | true | true | true | 3")
 }
 
 // The equalizer of the settings has a slider for each band and the
@@ -994,7 +994,7 @@ function test_the_equalizer(): test.TestOutcome {
   let wide = tune.start_with("music", "", [], [], tune.Prefs { ...tune.no_prefs(), tone: [40, -40] }).tone.map((db: i32): string => db.to_string()).join(",");
   s = sim.back(s);
   let up = !s.shell.app.model.tuning && s.shell.app.model.settings && sim.shows(s, "Custom");
-  return test.assert_eq([shows.to_string(), bass, tone, kept, wide, up.to_string()].join(" | "), "true | Bass true | -12,4,12,0,0 | -12,4,12,0,0 | 12,-12,0,0,0 | true");
+  test.assert_eq([shows.to_string(), bass, tone, kept, wide, up.to_string()].join(" | "), "true | Bass true | -12,4,12,0,0 | -12,4,12,0,0 | 12,-12,0,0,0 | true")
 }
 
 // The equalizer follows the rate and the channels of the sound, and keeps
@@ -1009,7 +1009,7 @@ function test_the_equalizer_of_the_sound(): test.TestOutcome {
   let (after, out) = player.equalized(loud, [100, -100, 2000, -2000, 3000, 0, -500, 500], 2);
   let head = out[0] == 100 && out[1] == -100 && out[2] != 2000;
   let again = player.tuned(after, sound, [0, 0, 0, 12, 0]);
-  return test.assert_eq(made + " " + head.to_string() + " " + again.flat().to_string() + " " + player.tuned(again, tune.Sound { ...sound, rate: 48000 }, [0, 0, 0, 12, 0]).rate().to_string(), "44100x2 true true false 48000");
+  test.assert_eq(made + " " + head.to_string() + " " + again.flat().to_string() + " " + player.tuned(again, tune.Sound { ...sound, rate: 48000 }, [0, 0, 0, 12, 0]).rate().to_string(), "44100x2 true true false 48000")
 }
 
 // The screen of the equalizer shows the spectrum of the sound that plays.
@@ -1019,7 +1019,7 @@ function test_the_spectrum(): test.TestOutcome {
   let bars = s.shell.app.model.bars;
   let loud = bars.filter((b: f64): bool => b > 0.1).len();
   let falls = tune.fallen([1.0, 0.5, 0.0], [0.0, 0.9, 0.3]).map((b: f64): string => ((b * 100.0).round() as i32).to_string()).join(",");
-  return test.assert_eq(bars.len().to_string() + " " + (loud > 0).to_string() + " " + bottom_of(s, "bars").is_some().to_string() + " " + falls, "24 true true 92,90,30");
+  test.assert_eq(bars.len().to_string() + " " + (loud > 0).to_string() + " " + bottom_of(s, "bars").is_some().to_string() + " " + falls, "24 true true 92,90,30")
 }
 
 function wants_of(m: tune.Model): string {
@@ -1027,7 +1027,7 @@ function wants_of(m: tune.Model): string {
   for w in m.wants {
     out = out.append(match w { tune.KeepPlace => "place", tune.Hold => "hold", tune.Load(i) => "load " + i.to_string(), tune.Seek(_) => "seek", _ => "other" });
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The player keeps its place when it stops, when the app goes away, and
@@ -1051,7 +1051,7 @@ function test_the_player_keeps_its_place(): test.TestOutcome {
   let plays = sim.send(back, tune.Play(true)).shell.app.model.playing;
   let missing = tune.update(tune.Model { ...started().shell.app.model, wants: [] }, tune.Restore(tune.Place { ...kept, paths: ["/nowhere.mp3"], spot: 0 })).current;
   let lost = tune.update(tune.Model { ...started().shell.app.model, wants: [] }, tune.Restore(tune.Place { ...kept, paths: ["/nowhere.mp3", track], spot: 0, at_ms: 9000i64 }));
-  return test.assert_eq([stops, away, closes, same.to_string(), at, plays.to_string(), missing.to_string(), (lost.tracks[lost.current].path == track).to_string() + " " + lost.at_ms.to_string()].join(" | "), "hold,place | place | place place | true | true false | true | -1 | true 0");
+  test.assert_eq([stops, away, closes, same.to_string(), at, plays.to_string(), missing.to_string(), (lost.tracks[lost.current].path == track).to_string() + " " + lost.at_ms.to_string()].join(" | "), "hold,place | place | place place | true | true false | true | -1 | true 0")
 }
 
 // "Edit tags" of the details of a song shows its tags. Save writes them to
@@ -1075,7 +1075,7 @@ function test_the_tags_of_a_song_change(): test.TestOutcome {
   let refused = w.shell.app.model.editing >= 0 && sim.shows(w, "Tune cannot change the tags of 02 Slow Water.wav");
   w = sim.back(w);
   let closed = w.shell.app.model.editing == -1 && w.shell.app.model.tracks.filter((t: tune.Track): bool => t.title == "Water").len() == 0;
-  return test.assert_eq([shows.to_string(), (m.editing == -1 && m.dirty).to_string(), saved, refused.to_string(), closed.to_string()].join(" | "), "true | true | Fern Morning 7 Fern | true | true");
+  test.assert_eq([shows.to_string(), (m.editing == -1 && m.dirty).to_string(), saved, refused.to_string(), closed.to_string()].join(" | "), "true | true | Fern Morning 7 Fern | true | true")
 }
 
 // The tags of a song after Save on a device that writes the file when
@@ -1087,10 +1087,10 @@ function saved_with(writes: (i32) => bool, asks: bool): string {
   let clock: Cell[i64] = cell_new(0i64);
   let dev = player.Device { ...device_at(clock), write_bytes: (path: string, bytes: u8[]): bool => {
     tries += 1;
-    return writes(tries);
+    writes(tries)
   }, ask_write: (path: string): bool => {
     asked += 1;
-    return asks;
+    asks
   } };
   let s = sim.after(sim.start(player.wrap(tune.start(paths())), timed(clock, dev), test_fonts(), 1080, 2400, 2.75), 50i64);
   s = sim.tap(sim.tap(sim.hold(s, "Morning Fern"), "Details"), "Edit tags");
@@ -1099,7 +1099,7 @@ function saved_with(writes: (i32) => bool, asks: bool): string {
   s = sim.send(s, tune.Returned);
   let m = s.shell.app.model;
   let title = m.tracks.filter((t: tune.Track): bool => t.path.ends_with("Morning Fern.flac"))[0].title;
-  return [waiting.to_string(), tries.to_string(), asked.to_string(), title, (m.editing >= 0).to_string(), (m.asking == -1).to_string()].join(" ");
+  [waiting.to_string(), tries.to_string(), asked.to_string(), title, (m.editing >= 0).to_string(), (m.asking == -1).to_string()].join(" ")
 }
 
 // A file that the app cannot write makes the system ask the person. When
@@ -1110,7 +1110,7 @@ function test_the_person_lets_the_app_write_a_file(): test.TestOutcome {
   let yes = saved_with((n: i32): bool => n > 1, true);
   let no = saved_with((n: i32): bool => false, true);
   let none = saved_with((n: i32): bool => false, false);
-  return test.assert_eq([yes, no, none].join(" | "), "true 2 1 Fern Morning false true | true 2 1 Morning Fern true true | false 1 1 Morning Fern true true");
+  test.assert_eq([yes, no, none].join(" | "), "true 2 1 Fern Morning false true | true 2 1 Morning Fern true true | false 1 1 Morning Fern true true")
 }
 
 // The top of the label `t` on the screen, in pixels, or -1.
@@ -1125,7 +1125,7 @@ function top_of(s: sim.Sim[player.Player, tune.Msg], t: string): i32 {
       _ => {}
     }
   }
-  return -1;
+  -1
 }
 
 // The bottom of the canvas whose key starts with `key`, in pixels.
@@ -1140,7 +1140,7 @@ function bottom_of(s: sim.Sim[player.Player, tune.Msg], key: string): Option[i32
       _ => {}
     }
   }
-  return None;
+  None
 }
 
 // On a short screen, the record and the lyrics shrink to the room that
@@ -1156,7 +1156,7 @@ function test_the_track_screen_fits_a_short_screen(): test.TestOutcome {
   let t1 = top_of(s, "Slow Water");
   let words = top_of(s, "Under the fern");
   let got = [t0 > 0 && record > 0 && record <= t0, tools, words > 0, t1 > 0 && words < t1];
-  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true");
+  test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true")
 }
 
 function main(): i32 {
@@ -1205,5 +1205,5 @@ function main(): i32 {
   r = r.it("the tags of a song change, and its file has them", test_the_tags_of_a_song_change);
   r = r.it("the person lets the app write a file of another app", test_the_person_lets_the_app_write_a_file);
   r = r.it("a track that plays asks for ten Beats in a second", test_the_beat_of_a_track_that_plays);
-  return r.finish();
+  r.finish()
 }

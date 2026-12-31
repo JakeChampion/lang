@@ -1,9 +1,9 @@
 pub fip function wrap(value: i32): i32 {
-  return value & 4095;
+  value & 4095
 }
 
 pub fip function delta(to: i32, from: i32): i32 {
-  return (to - from + 2048 & 4095) - 2048;
+  (to - from + 2048 & 4095) - 2048
 }
 
 pub fip function steer(distance: i32, kind: i32): i32 {
@@ -13,7 +13,7 @@ pub fip function steer(distance: i32, kind: i32): i32 {
   if distance > 0 {
     return 1 + kind;
   }
-  return 0;
+  0
 }
 
 pub fip function target(previous: i32, index: i32, tick: i32, count: i32): i32 {
@@ -23,7 +23,7 @@ pub fip function target(previous: i32, index: i32, tick: i32, count: i32): i32 {
   if (index + tick) % 11 == 0 {
     return (index + tick) % count;
   }
-  return previous;
+  previous
 }
 
 pub fip function health(previous: i32, mode: i32, neighbors: i32, kind: i32): i32 {
@@ -45,7 +45,7 @@ pub fip function health(previous: i32, mode: i32, neighbors: i32, kind: i32): i3
   if next > 100 {
     return 100;
   }
-  return next;
+  next
 }
 
 pub fip function mode(previous: i32, health: i32, target: i32): i32 {
@@ -55,9 +55,9 @@ pub fip function mode(previous: i32, health: i32, target: i32): i32 {
   if target >= 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 pub fip function mix(hash: i64, value: i32): i64 {
-  return (hash * 65599i64 + value as i64) % 1000000007i64;
+  (hash * 65599i64 + value as i64) % 1000000007i64
 }

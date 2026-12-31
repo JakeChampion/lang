@@ -31,7 +31,7 @@ function game_physics(): test.TestOutcome {
     return test.fail("wall did not reflect overshoot");
   }
   let scored = rally.advance(rally.Game { ...game, x: 1.019, vx: 0.8 }, 0.5, 0.5, 0.02);
-  return test.assert_true(scored.left_score == 1 && scored.x == 0.5 && !initial.running);
+  test.assert_true(scored.left_score == 1 && scored.x == 0.5 && !initial.running)
 }
 
 function shared_board(): test.TestOutcome {
@@ -68,7 +68,7 @@ function shared_board(): test.TestOutcome {
   let Ok(image) = mosaic.export_png(room) else {
     return test.fail("PNG export failed");
   };
-  return test.assert_true(image.body_bytes()[0] == 137);
+  test.assert_true(image.body_bytes()[0] == 137)
 }
 
 function audio_format(): test.TestOutcome {
@@ -84,7 +84,7 @@ function audio_format(): test.TestOutcome {
   if bytes.len() != 96044 || bytes[0] != b'R' || bytes[8] != b'W' || bytes[20] != 1 || bytes[22] != 1 || bytes[34] != 16 {
     return test.fail("WAV header or sample count differs");
   }
-  return test.pass();
+  test.pass()
 }
 
 function nullable_metrics(): test.TestOutcome {
@@ -97,7 +97,7 @@ function nullable_metrics(): test.TestOutcome {
   if metrics.cpu_ticks("2 (name ) with spaces) R 0 0 0 0 0 0 0 0 0 0 23 7").unwrap_or(0) != 30 {
     return test.fail("proc command name changed CPU field offsets");
   }
-  return test.assert_true(metrics.status_number("", "VmRSS", 1024).is_none());
+  test.assert_true(metrics.status_number("", "VmRSS", 1024).is_none())
 }
 
 @derive(json.Json, json.FromJson)
@@ -114,7 +114,7 @@ function json_options(): test.TestOutcome {
   }
   let nested: Option[Option[i32]] = Some(Some(42));
   let empty: Option[i32] = None;
-  return test.assert_true(nested.to_json() == "42" && empty.to_json() == "null");
+  test.assert_true(nested.to_json() == "42" && empty.to_json() == "null")
 }
 
 function form_and_proxy(): test.TestOutcome {
@@ -126,7 +126,7 @@ function form_and_proxy(): test.TestOutcome {
     return test.fail("signed token verification differs");
   }
   let request = http.request("GET", "/").with_header("Accept-Encoding", "gzip").with_header("Netlify-Original-Accept-Encoding", "br, zstd");
-  return test.assert_true(encoding.request(request, "Netlify-Original-Accept-Encoding").headers.get("Accept-Encoding").unwrap_or("") == "br, zstd" && encoding.request(request, "").headers.get("Accept-Encoding").unwrap_or("") == "gzip");
+  test.assert_true(encoding.request(request, "Netlify-Original-Accept-Encoding").headers.get("Accept-Encoding").unwrap_or("") == "br, zstd" && encoding.request(request, "").headers.get("Accept-Encoding").unwrap_or("") == "gzip")
 }
 
 function literate_source(): test.TestOutcome {
@@ -135,7 +135,7 @@ function literate_source(): test.TestOutcome {
   let html = source.render_files(files[0], document, files);
   let pages = [source.Page { name: files[0], html: html }];
   let reexport = source.highlight_from("export { mountFullscreen } from \"/fractal/fullscreen.mjs\";", "showcase/web/shared/ui.mjs", ["fractal/web/fullscreen.mjs"]);
-  return test.assert_true(html.contains("A real lesson") && html.contains("href=\"/_src/showcase/common.fern.md\"") && html.contains("<span class=\"k\">return</span>") && source.serve(pages, "showcase/server.fern").status == 200 && reexport.contains("<a class=\"import\" href=\"/_src/fractal/web/fullscreen.mjs\""));
+  test.assert_true(html.contains("A real lesson") && html.contains("href=\"/_src/showcase/common.fern.md\"") && html.contains("<span class=\"k\">return</span>") && source.serve(pages, "showcase/server.fern").status == 200 && reexport.contains("<a class=\"import\" href=\"/_src/fractal/web/fullscreen.mjs\""))
 }
 
 function large_arena(): test.TestOutcome {
@@ -197,7 +197,7 @@ function large_arena(): test.TestOutcome {
   for seat in seats {
     gather.release(state, seat);
   }
-  return test.assert_eq(state.count.get(), 0);
+  test.assert_eq(state.count.get(), 0)
 }
 
 function streams_stay_lazy(): test.TestOutcome {
@@ -205,14 +205,14 @@ function streams_stay_lazy(): test.TestOutcome {
   for content_type in ["text/event-stream", "application/octet-stream"] {
     let stream = http.chunks(200, (index: i32): Option[u8[]] => {
       calls.set(calls.get() + 1);
-      return None;
+      None
     }).with_content_type(content_type);
     let response = compress.response(http.request("GET", "/").with_header("Accept-Encoding", "gzip, zstd"), stream, compress.options());
     if response.headers.has("Content-Encoding") || calls.get() != 0 {
       return test.fail("compression evaluated a stream producer");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -226,5 +226,5 @@ function main(): i32 {
   runner = runner.it("woven lessons and import aliases", literate_source);
   runner = runner.it("compression preserves lazy streams", streams_stay_lazy);
   runner = runner.it("512 arena seats, input validation, and lease isolation", large_arena);
-  return runner.finish();
+  runner.finish()
 }

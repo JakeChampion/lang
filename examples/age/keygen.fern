@@ -65,11 +65,11 @@ const NAMES: goflag.Names = goflag.Names { bools: ["version", "pq", "y"], values
 function fail(msg: string): i32 {
   eprint("age-keygen: error: " + msg);
   eprint("age-keygen: report unexpected or unhelpful errors at https://filippo.io/age/report");
-  return 1;
+  1
 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 struct Opts { version: bool, pq: bool, convert: bool, output: string }
@@ -88,7 +88,7 @@ function options(flags: goflag.Flag[]): Opts {
       goflag.ValueFlag(_, v) => Opts { ...o, output: v },
     };
   }
-  return o;
+  o
 }
 
 // age-keygen -y: the recipient of each key of the identity file.
@@ -109,13 +109,13 @@ function convert(input: Reader, name: string): Result[string, string] {
   for id in found {
     out += keys.identity_recipient(id) + "\n";
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The time now in the local time zone, as Go's time.RFC3339 writes it.
 function created(): string {
   let now = time.timestamp_from_unix(clock.unix_millis() / 1000i64);
-  return tz.local_zone().at(now).format_rfc3339();
+  tz.local_zone().at(now).format_rfc3339()
 }
 
 // The recipient and the secret key line of a new key pair.
@@ -128,15 +128,15 @@ function new_key(pq: bool): Result[(string, string), string] {
       Err(e) => Err("internal error: " + e.message()),
     };
   }
-  return match keys.key_of(rand.bytes(32)) {
+  match keys.key_of(rand.bytes(32)) {
     Ok(k) => Ok((keys.recipient_text(k.public), keys.secret_text(k.scalar))),
     Err(why) => Err("internal error: " + why),
-  };
+  }
 }
 
 // Go's error for a write to the output.
 function write_error(out_name: string, e: IoError): string {
-  return f"failed to write output: write {out_name}: {text.errno_text(e)}";
+  f"failed to write output: write {out_name}: {text.errno_text(e)}"
 }
 
 // A new key pair. The public key goes to the standard error too when out is
@@ -161,7 +161,7 @@ function generate(out: Writer, out_name: string, pq: bool): Option[string] {
   if let Err(e) = out.write(text_out) {
     return Some(write_error(out_name, e));
   }
-  return None;
+  None
 }
 
 // The input: the standard input for "" and "-".
@@ -169,10 +169,10 @@ function open_input(name: string): Result[Reader, string] {
   if name == "" || name == "-" {
     return Ok(stdin());
   }
-  return match open_reader(name) {
+  match open_reader(name) {
     Ok(r) => Ok(r),
     Err(e) => Err(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}"),
-  };
+  }
 }
 
 // The output: the standard output, or a new file.
@@ -180,14 +180,14 @@ function output(path: string): Result[Writer, string] {
   if path == "" {
     return Ok(stdout());
   }
-  return keys.create(path);
+  keys.create(path)
 }
 
 // The recipients of -y, read before the output opens, as age-keygen does.
 function converted(inputs: string[]): Result[string, string] {
   let name = if inputs.len() > 0 { inputs[0] } else { "" };
   let shown = if name == "" || name == "-" { "/dev/stdin" } else { name };
-  return convert(open_input(name)?, shown);
+  convert(open_input(name)?, shown)
 }
 
 // The work of age-keygen after the flags, or its message.
@@ -196,7 +196,7 @@ function recipients_text(o: Opts, inputs: string[]): Result[string, string] {
   if !o.convert {
     return Ok("");
   }
-  return converted(inputs);
+  converted(inputs)
 }
 
 // Writes the recipients of -y, or a new key pair.
@@ -205,10 +205,10 @@ function write_out(o: Opts, out: Writer, recipients: string): Option[string] {
   if !o.convert {
     return generate(out, out_name, o.pq);
   }
-  return match out.write(recipients) {
+  match out.write(recipients) {
     Ok(_) => None,
     Err(e) => Some(write_error(out_name, e)),
-  };
+  }
 }
 
 function work(o: Opts, inputs: string[]): Option[string] {
@@ -228,10 +228,10 @@ function work(o: Opts, inputs: string[]): Option[string] {
   if failed.is_some() || o.output == "" {
     return failed;
   }
-  return match out.close() {
+  match out.close() {
     Ok(_) => None,
     Err(e) => Some(f"failed to close output file {q(o.output)}: {text.errno_text(e)}"),
-  };
+  }
 }
 
 function run(o: Opts, inputs: string[]): i32 {
@@ -245,10 +245,10 @@ function run(o: Opts, inputs: string[]): i32 {
   if o.pq && o.convert {
     return fail("-pq cannot be used with -y");
   }
-  return match work(o, inputs) {
+  match work(o, inputs) {
     Some(why) => fail(why),
     None => 0,
-  };
+  }
 }
 
 function main(): i32 {

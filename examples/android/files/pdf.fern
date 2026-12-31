@@ -20,21 +20,21 @@ pub function fit(w: i32, h: i32, wide: i32): (i32, i32) {
     across = (across * 3 / 4).max(1);
     down = (down * 3 / 4).max(1);
   }
-  return (across, down);
+  (across, down)
 }
 
 function method(e: jni.Env, object: usize, name: string, sig: string): jni.MethodId {
   let class = jni.get_object_class(e, object);
   let id = jni.get_method_id(e, class.borrow(), name, sig);
   let class_ref = jni.delete_local_class(e, class);
-  return id;
+  id
 }
 
 function int_of(e: jni.Env, object: usize, name: string): i32 {
   let args = jni.jvalues([]);
   let out = jni.call_int_method_a(e, object, method(e, object, name, "()I"), args);
   jni.free_buffer(args);
-  return out;
+  out
 }
 
 function closed(e: jni.Env, object: usize, name: string): () {
@@ -64,7 +64,7 @@ function bitmap(e: jni.Env, w: i32, h: i32): jni.Local {
   let white = jni.jvalues([0xffffffff as usize]);
   let none = jni.call_void_method_a(e, out.ref, method(e, out.ref, "eraseColor", "(I)V"), white);
   jni.free_buffer(white);
-  return out;
+  out
 }
 
 // The bytes of the pixels of an ARGB_8888 bitmap: red, green, blue and
@@ -90,7 +90,7 @@ function pixels(e: jni.Env, bmp: usize, count: i32): u8[] {
   if jni.check(e).is_err() || array.is_null() {
     return [];
   }
-  return jni.byte_array_region(e, array.ref, 0, count);
+  jni.byte_array_region(e, array.ref, 0, count)
 }
 
 // The bytes at the start and at the end of a file that `locked` reads.
@@ -104,7 +104,7 @@ pub function locked(path: string): bool {
     return false;
   };
   let tail = store.read(store.Local, path, (head.size - EDGE as i64).max(0i64), EDGE).map((p: smb.Part): u8[] => p.data).unwrap_or([]);
-  return utf8.from_bytes_lossy(head.data).contains("/Encrypt") || utf8.from_bytes_lossy(tail).contains("/Encrypt");
+  utf8.from_bytes_lossy(head.data).contains("/Encrypt") || utf8.from_bytes_lossy(tail).contains("/Encrypt")
 }
 
 // The first Android that opens a PDF file with a password.
@@ -121,7 +121,7 @@ pub function page(ctx: usize, path: string, page: i32, wide: i32, password: stri
   }
   let out = drawn(e, path, page, wide, password);
   let frame = jni.pop_local_frame(e, 0 as usize);
-  return out;
+  out
 }
 
 // The `android.graphics.pdf.LoadParams` that hold `password`, or null.
@@ -141,7 +141,7 @@ function params(e: jni.Env, password: string): jni.Local {
   jni.free_buffer(text);
   let out = jni.call_object_method_a(e, builder.ref, jni.get_method_id(e, class.borrow(), "build", "()Landroid/graphics/pdf/LoadParams;"), none);
   jni.free_buffer(none);
-  return if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { out };
+  if jni.check(e).is_err() { jni.Local { ref: 0 as usize } } else { out }
 }
 
 // A PdfRenderer for the descriptor `file`, or null.
@@ -164,7 +164,7 @@ function renderer_of(e: jni.Env, file: usize, password: string): jni.Local {
   let made = jni.jvalues([file, with.ref]);
   let out = jni.new_object_a(e, class.borrow(), make, made);
   jni.free_buffer(made);
-  return out;
+  out
 }
 
 function drawn(e: jni.Env, path: string, page: i32, wide: i32, password: string): Option[(draw.Image, i32)] {
@@ -181,7 +181,7 @@ function drawn(e: jni.Env, path: string, page: i32, wide: i32, password: string)
   let out = page_of(e, renderer.ref, page, wide);
   // The renderer closes the descriptor.
   closed(e, renderer.ref, "close");
-  return out;
+  out
 }
 
 function page_of(e: jni.Env, renderer: usize, page: i32, wide: i32): Option[(draw.Image, i32)] {
@@ -212,5 +212,5 @@ function page_of(e: jni.Env, renderer: usize, page: i32, wide: i32): Option[(dra
   if bytes.len() != w * h * 4 {
     return None;
   }
-  return Some((draw.Image { width: w, height: h, pixels: bytes }, count));
+  Some((draw.Image { width: w, height: h, pixels: bytes }, count))
 }

@@ -42,20 +42,20 @@ function bogosqrt(n_in: i32): i32 {
     i <<= 1;
     n >>= 2;
   }
-  return i;
+  i
 }
 
 // The search of GNU diff for `n` and `m` lines: `-d` gives `minimal`, and
 // `-H` gives `heuristic`.
 pub function gnu_search(n: i32, m: i32, minimal: bool, heuristic: bool): Search {
   let t = bogosqrt(n + m + 3).max(4096);
-  return Search { kind: Gnu, heuristic: heuristic, too_expensive: if minimal { OFFSET_MAX } else { t } };
+  Search { kind: Gnu, heuristic: heuristic, too_expensive: if minimal { OFFSET_MAX } else { t } }
 }
 
 // The search of xdiff for `n` and `m` lines.
 pub function xdiff_search(n: i32, m: i32, minimal: bool): Search {
   let t = bogosqrt(n + m + 3).max(256);
-  return Search { kind: Xdiff, heuristic: true, too_expensive: if minimal { OFFSET_MAX } else { t } };
+  Search { kind: Xdiff, heuristic: true, too_expensive: if minimal { OFFSET_MAX } else { t } }
 }
 
 // The offsets of the vectors of the search in one array: the forward
@@ -67,11 +67,11 @@ function part(own v: i32[], sp: Space, x: i32, y: i32, lo_min: bool, hi_min: boo
   v = v.with(sp.ps, x);
   v = v.with(sp.ps + 1, y);
   v = v.with(sp.ps + 2, if lo_min { 1 } else { 0 });
-  return v.with(sp.ps + 3, if hi_min { 1 } else { 0 });
+  v.with(sp.ps + 3, if hi_min { 1 } else { 0 })
 }
 
 function abs_i64(v: i64): i64 {
-  return if v < 0i64 { -v } else { v };
+  if v < 0i64 { -v } else { v }
 }
 
 // The midpoint of a shortest edit script for the box [xoff, xlim) x
@@ -197,7 +197,7 @@ function worth(s: Search, progress: i64, dd: i64, c: i32): (i64, bool) {
     return (progress, progress > 12i64 * (c as i64 + abs_i64(dd)));
   }
   let v = progress - abs_i64(dd);
-  return (v, v > 4i64 * (c as i64));
+  (v, v > 4i64 * (c as i64))
 }
 
 // The forward diagonal that made the most progress, when it ends in a snake
@@ -226,7 +226,7 @@ function best_forward(v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim
     }
     d -= 2;
   }
-  return (best, bx, by);
+  (best, bx, by)
 }
 
 function best_backward(v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i32, yoff: i32, ylim: i32, bmin: i32, bmax: i32, bmid: i32, c: i32): (i64, i32, i32) {
@@ -253,7 +253,7 @@ function best_backward(v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xli
     }
     d -= 2;
   }
-  return (best, bx, by);
+  (best, bx, by)
 }
 
 // The search cost too much: give the point halfway between the best results
@@ -300,7 +300,7 @@ function give_up(own v: i32[], sp: Space, xoff: i32, xlim: i32, yoff: i32, ylim:
   if xlim + ylim - bxybest < fxybest - (xoff + yoff) {
     return part(v, sp, fxbest, fxybest - fxbest, true, false);
   }
-  return part(v, sp, bxbest, bxybest - bxbest, false, true);
+  part(v, sp, bxbest, bxybest - bxbest, false, true)
 }
 
 // Stack entries occupy five slots. A popped entry can be overwritten whole.
@@ -308,7 +308,7 @@ function push_box(own stack: i32[], top: i32, xoff: i32, xlim: i32, yoff: i32, y
   if top == stack.len() {
     return stack.append(xoff).append(xlim).append(yoff).append(ylim).append(minimal);
   }
-  return stack.with(top, xoff).with(top + 1, xlim).with(top + 2, yoff).with(top + 3, ylim).with(top + 4, minimal);
+  stack.with(top, xoff).with(top + 1, xlim).with(top + 2, yoff).with(top + 3, ylim).with(top + 4, minimal)
 }
 
 // The box [xoff, xlim) x [yoff, ylim) without the snakes at its two ends.
@@ -325,7 +325,7 @@ function without_snakes(xv: i32[], yv: i32[], xoff_in: i32, xlim_in: i32, yoff_i
     xlim -= 1;
     ylim -= 1;
   }
-  return (xoff, xlim, yoff, ylim);
+  (xoff, xlim, yoff, ylim)
 }
 
 // Marks the lines [from, to) of one sequence: the line `k` at
@@ -340,7 +340,7 @@ function mark_all(own flags: u8[], real: i32[], base: i32, from: i32, to: i32): 
   for k in from..to {
     flags = flags.with(base + real[k], 1 as u8);
   }
-  return flags;
+  flags
 }
 
 // Marks the lines that a shortest edit script of `xv` and `yv` deletes and
@@ -390,7 +390,7 @@ pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yre
       find_minimal = lo_min != 0;
     }
   }
-  return flags;
+  flags
 }
 
 // ---- The lines of a text ----
@@ -409,11 +409,11 @@ pub function lines_of(data: u8[]): Lines {
     at = if nl < 0 { n } else { nl + 1 };
     starts = starts.append(at);
   }
-  return Lines { data: data, starts: starts };
+  Lines { data: data, starts: starts }
 }
 
 pub function (l: Lines) count(): i32 {
-  return l.starts.len() - 1;
+  l.starts.len() - 1
 }
 
 function same_line(a: Lines, i: i32, b: Lines, j: i32): bool {
@@ -423,7 +423,7 @@ function same_line(a: Lines, i: i32, b: Lines, j: i32): bool {
   if b.starts[j + 1] - s2 != n {
     return false;
   }
-  return __mismatch_bytes(a.data, s1, b.data, s2, n) == n;
+  __mismatch_bytes(a.data, s1, b.data, s2, n) == n
 }
 
 function line_hash(l: Lines, i: i32): u64 {
@@ -431,7 +431,7 @@ function line_hash(l: Lines, i: i32): u64 {
   for k in l.starts[i]..l.starts[i + 1] {
     h = (h ^ l.data[k] as u64) * 1099511628211u64;
   }
-  return h ^ h >> 29;
+  h ^ h >> 29
 }
 
 // The class of each line of `a` and of `b`: two lines have the same class
@@ -484,7 +484,7 @@ function classify(a: Lines, b: Lines): Classes {
       }
     }
   }
-  return Classes { ha: ha, hb: hb, count: count };
+  Classes { ha: ha, hb: hb, count: count }
 }
 
 // ---- xdiff ----
@@ -498,7 +498,7 @@ pub enum Algorithm { Myers, Patience, Histogram }
 pub struct Options { algorithm: Algorithm, minimal: bool, indent_heuristic: bool }
 
 pub function defaults(): Options {
-  return Options { algorithm: Myers, minimal: false, indent_heuristic: true };
+  Options { algorithm: Myers, minimal: false, indent_heuristic: true }
 }
 
 // One change: `del` lines of the old text from line `i1`, for `ins` lines
@@ -511,11 +511,11 @@ pub struct Change { i1: i32, i2: i32, del: i32, ins: i32 }
 struct Env { a: Lines, b: Lines, ha: i32[], hb: i32[], n1: i32, n2: i32, rchg: u8[], count: i32, minimal: bool, scratch1: i32[], scratch2: i32[] }
 
 function base0(e: Env): i32 {
-  return 1;
+  1
 }
 
 function base1(e: Env): i32 {
-  return e.n1 + 3;
+  e.n1 + 3
 }
 
 const KPDIS_RUN: i32 = 4;
@@ -567,7 +567,7 @@ function clean_mmatch(dis: u8[], i: i32, s_in: i32, e_in: i32): bool {
   }
   rdis1 += rdis0;
   rpdis1 += rpdis0;
-  return rpdis1 * KPDIS_RUN < rpdis1 + rdis1;
+  rpdis1 * KPDIS_RUN < rpdis1 + rdis1
 }
 
 // The counts of the lines at the start and at the end of the two parts
@@ -582,7 +582,7 @@ function trim_ends(h1: i32[], lo1: i32, hi1: i32, h2: i32[], lo2: i32, hi2: i32)
   while tail < lim - start && h1[hi1 - 1 - tail] == h2[hi2 - 1 - tail] {
     tail += 1;
   }
-  return (start, tail);
+  (start, tail)
 }
 
 // For each line [dstart, dend) of one part, whose classes are `h`, from
@@ -594,7 +594,7 @@ function discards(h: i32[], other: i32[], lo: i32, dstart: i32, dend: i32, nrec:
     let nm = other[h[i]];
     dis = dis.with(i - lo, if nm == 0 { 0 as u8 } else if nm >= mlim { 2 as u8 } else { 1 as u8 });
   }
-  return dis;
+  dis
 }
 
 // The lines [dstart, dend) of one part that go to the search, as classes
@@ -612,7 +612,7 @@ function kept_records(own rchg: u8[], h: i32[], dis: u8[], lo: i32, dstart: i32,
       rchg = rchg.with(base + i, 1 as u8);
     }
   }
-  return (rchg, v, real);
+  (rchg, v, real)
 }
 
 // The Myers diff of the lines [lo1, hi1) of the old text and [lo2, hi2)
@@ -622,7 +622,7 @@ function myers(own e: Env, lo1: i32, hi1: i32, lo2: i32, hi2: i32): Env {
   let s1 = e.scratch1;
   let s2 = e.scratch2;
   let (rchg, c1, c2) = myers_of(r, s1, s2, Side { base: base0(e), n: e.n1, h: e.ha }, lo1, hi1, Side { base: base1(e), n: e.n2, h: e.hb }, lo2, hi2, e.minimal);
-  return Env { ...e, rchg: rchg, scratch1: c1, scratch2: c2 };
+  Env { ...e, rchg: rchg, scratch1: c1, scratch2: c2 }
 }
 
 // The Myers diff of the lines [lo1, hi1) of `x` and [lo2, hi2) of `y`, as
@@ -656,7 +656,7 @@ function myers_of(own r: u8[], own c1: i32[], own c2: i32[], x: Side, lo1: i32, 
   }
   let (r1, xv, xr) = kept_records(r, x.h, dis1, lo1, dstart1, dend1, x.base);
   let (r2, yv, yr) = kept_records(r1, y.h, dis2, lo2, dstart2, dend2, y.base);
-  return (compareseq(r2, xv, xr, yv, yr, x.base, y.base, minimal, xdiff_search(xv.len(), yv.len(), minimal)), c1, c2);
+  (compareseq(r2, xv, xr, yv, yr, x.base, y.base, minimal, xdiff_search(xv.len(), yv.len(), minimal)), c1, c2)
 }
 
 // Marks the lines [line, line + count) of one side, counted from 1.
@@ -666,7 +666,7 @@ function mark(own e: Env, side: i32, line: i32, count: i32): Env {
   for k in 0..count {
     rchg = rchg.with(b + line - 1 + k, 1 as u8);
   }
-  return Env { ...e, rchg: rchg };
+  Env { ...e, rchg: rchg }
 }
 
 // ---- Patience (xpatience.c) ----
@@ -708,7 +708,7 @@ function fill_hashmap(own e: Env, line1: i32, count1: i32, line2: i32, count2: i
   for k in 0..count2 {
     other = other.with(e.hb[line2 - 1 + k], 0);
   }
-  return (Env { ...e, scratch1: first, scratch2: other }, entry1, entry2, has_matches);
+  (Env { ...e, scratch1: first, scratch2: other }, entry1, entry2, has_matches)
 }
 
 // The lines (entry1, entry2) of each class in `order` with one line in
@@ -723,7 +723,7 @@ function unique_pairs(first: i32[], other: i32[], order: i32[]): (i32[], i32[]) 
       entry2 = entry2.append(l2);
     }
   }
-  return (entry1, entry2);
+  (entry1, entry2)
 }
 
 // The longest sequence of the pairs whose lines in the new part `entry2`
@@ -759,7 +759,7 @@ function longest_sequence(entry2: i32[]): i32[] {
     chain = chain.append(at);
     at = previous[at];
   }
-  return chain.reverse();
+  chain.reverse()
 }
 
 // The patience diff of the lines from `line1` (`count1` of them) and from
@@ -779,7 +779,7 @@ function patience(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32):
   if chain.len() == 0 {
     return myers(e1, line1 - 1, line1 - 1 + count1, line2 - 1, line2 - 1 + count2);
   }
-  return walk_common(e1, entry1, entry2, chain, line1, count1, line2, count2);
+  walk_common(e1, entry1, entry2, chain, line1, count1, line2, count2)
 }
 
 // The diff of the parts between the lines of the common sequence `chain`:
@@ -845,7 +845,7 @@ function scan_a(own e: Env, line1: i32, count1: i32): (Env, HistIndex) {
     rcnt = rcnt.with(c, rcnt[c] + 1);
     ptr -= 1;
   }
-  return (Env { ...e, scratch1: [], scratch2: [] }, HistIndex { rptr: rptr, rcnt: rcnt, next: next });
+  (Env { ...e, scratch1: [], scratch2: [] }, HistIndex { rptr: rptr, rcnt: rcnt, next: next })
 }
 
 // The best region of the search until now: (begin1, end1, begin2, end2)
@@ -912,7 +912,7 @@ function try_lcs(e: Env, ix: HistIndex, best_in: HistBest, b_ptr: i32, line1: i3
     }
     a_s = np;
   }
-  return (best, b_next);
+  (best, b_next)
 }
 
 // The longest common region of the two parts with the fewest repeats:
@@ -937,7 +937,7 @@ function find_lcs(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32):
     rcnt = rcnt.with(e1.ha[k - 1], 0);
   }
   let fall_back = if best.has_common && MAX_CHAIN_LENGTH < best.cnt { 1 } else { 0 };
-  return (Env { ...e1, scratch1: rptr, scratch2: rcnt }, fall_back, best.lcs);
+  (Env { ...e1, scratch1: rptr, scratch2: rcnt }, fall_back, best.lcs)
 }
 
 function histogram(own e: Env, line1_in: i32, count1_in: i32, line2_in: i32, count2_in: i32): Env {
@@ -1006,12 +1006,12 @@ const INDENT_HEURISTIC_MAX_SLIDING: i32 = 100;
 // `XDL_ISSPACE`: the `isspace` of git, which has no vertical tab and no
 // form feed.
 function is_space(c: u8): bool {
-  return c == b' ' || c == b'\t' || c == b'\n' || c == b'\r';
+  c == b' ' || c == b'\t' || c == b'\n' || c == b'\r'
 }
 
 // The `isalpha` of git: an ASCII letter.
 function is_alpha(c: u8): bool {
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z'
 }
 
 // The indent of the line `i`, a tab to the next multiple of 8, or -1 for
@@ -1032,7 +1032,7 @@ function get_indent(l: Lines, i: i32): i32 {
       return MAX_INDENT;
     }
   }
-  return -1;
+  -1
 }
 
 // The lines around the split before a line: the indent of that line, and
@@ -1074,7 +1074,7 @@ function measure_split(l: Lines, split: i32): Measure {
     }
     i += 1;
   }
-  return Measure { end_of_file: end_of_file, indent: indent, pre_blank: pre_blank, pre_indent: pre_indent, post_blank: post_blank, post_indent: post_indent };
+  Measure { end_of_file: end_of_file, indent: indent, pre_blank: pre_blank, pre_indent: pre_indent, post_blank: post_blank, post_indent: post_indent }
 }
 
 // The score of the measure `m`, (effective indent, penalty), added to
@@ -1112,7 +1112,7 @@ function score_add_split(m: Measure, score: (i32, i32)): (i32, i32) {
 
 function score_cmp(s1: (i32, i32), s2: (i32, i32)): i32 {
   let cmp_indents = if s1.0 > s2.0 { 1 } else if s1.0 < s2.0 { -1 } else { 0 };
-  return INDENT_WEIGHT * cmp_indents + (s1.1 - s2.1);
+  INDENT_WEIGHT * cmp_indents + (s1.1 - s2.1)
 }
 
 // A side of the compaction: the marks start at `base`, with `n` lines
@@ -1127,7 +1127,7 @@ function group_init(r: u8[], s: Side): Group {
   while r[s.base + end] != 0 as u8 {
     end += 1;
   }
-  return Group { start: 0, end: end };
+  Group { start: 0, end: end }
 }
 
 function group_next(r: u8[], s: Side, g: Group): (Group, bool) {
@@ -1139,7 +1139,7 @@ function group_next(r: u8[], s: Side, g: Group): (Group, bool) {
   while r[s.base + end] != 0 as u8 {
     end += 1;
   }
-  return (Group { start: start, end: end }, true);
+  (Group { start: start, end: end }, true)
 }
 
 function group_previous(r: u8[], s: Side, g: Group): (Group, bool) {
@@ -1151,7 +1151,7 @@ function group_previous(r: u8[], s: Side, g: Group): (Group, bool) {
   while r[s.base + start - 1] != 0 as u8 {
     start -= 1;
   }
-  return (Group { start: start, end: end }, true);
+  (Group { start: start, end: end }, true)
 }
 
 function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
@@ -1164,7 +1164,7 @@ function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
     }
     return (r, Group { start: g.start + 1, end: end }, true);
   }
-  return (r, g, false);
+  (r, g, false)
 }
 
 function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
@@ -1177,7 +1177,7 @@ function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
     }
     return (r, Group { start: start, end: g.end - 1 }, true);
   }
-  return (r, g, false);
+  (r, g, false)
 }
 
 // Moves each group of changes of `xs` up and down to merge it with the
@@ -1290,7 +1290,7 @@ function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: bool, rediff:
     let (gon, _) = group_next(r, os, go);
     go = gon;
   }
-  return Env { ...e, rchg: r, scratch1: c1, scratch2: c2 };
+  Env { ...e, rchg: r, scratch1: c1, scratch2: c2 }
 }
 
 // The changes that the marks give, in order.
@@ -1316,7 +1316,7 @@ function build_script(e: Env): Change[] {
     i1 += 1;
     i2 += 1;
   }
-  return out;
+  out
 }
 
 // The changes of xdiff from `a` to `b`: `xdl_diff` without its output.
@@ -1341,7 +1341,7 @@ pub function diff(a: Lines, b: Lines, o: Options): Change[] {
   let rediff = o.algorithm == Histogram;
   e = compact(e, a, s0, s1, o.indent_heuristic, rediff);
   e = compact(e, b, s1, s0, o.indent_heuristic, rediff);
-  return build_script(e);
+  build_script(e)
 }
 
 // Count equal trailing 1,024-byte blocks without crossing the caller's
@@ -1358,7 +1358,7 @@ pub function common_tail_blocks(a: u8[], b: u8[], limit: i32): i32 {
     }
     matched += block;
   }
-  return matched;
+  matched
 }
 
 // Git trims equal trailing blocks after the first line end in those blocks.
@@ -1368,7 +1368,7 @@ pub function common_tail(a: u8[], b: u8[]): i32 {
     return 0;
   }
   let newline = __memchr_bytes(a, 10, a.len() - trimmed);
-  return if newline < 0 { 0 } else { a.len() - newline - 1 };
+  if newline < 0 { 0 } else { a.len() - newline - 1 }
 }
 
 // ---- Hunks ----
@@ -1395,7 +1395,7 @@ function hunk_end(script: Change[], k: i32, em: Emit): i32 {
     last = j;
     j += 1;
   }
-  return last;
+  last
 }
 
 // The function line at line `i` of the old text, as `def_ff` of xdiff
@@ -1418,7 +1418,7 @@ function func_line(l: Lines, i: i32): Option[(i32, i32)] {
     }
     n -= 1;
   }
-  return Some((s, s + n));
+  Some((s, s + n))
 }
 
 // The function line at or above the line `start` of the old text, down
@@ -1441,7 +1441,7 @@ function get_func_line(a: Lines, start: i32, limit: i32, em: Emit): Option[(i32,
     }
     l -= 1;
   }
-  return None;
+  None
 }
 
 // Writes the header `@@ -s1,c1 +s2,c2 @@` of a hunk, with the bytes
@@ -1553,7 +1553,7 @@ pub struct Merge { diff: Options, level: Level, style: Style, favor: Favor, mark
 
 // The options of `git merge-file`.
 pub function merge_defaults(): Merge {
-  return Merge { diff: Options { algorithm: Myers, minimal: false, indent_heuristic: false }, level: ZealousAlnum, style: TwoSides, favor: NoSide, marker_size: 7, ours: "", base: "", theirs: "" };
+  Merge { diff: Options { algorithm: Myers, minimal: false, indent_heuristic: false }, level: ZealousAlnum, style: TwoSides, favor: NoSide, marker_size: 7, ours: "", base: "", theirs: "" }
 }
 
 // Where the lines of a region come from. Settled is a conflict whose sides are
@@ -1577,7 +1577,7 @@ function add_region(own c: Region[], r: Region): Region[] {
       return c.with(n - 1, Region { origin: origin, i0: m.i0, chg0: r.i0 + r.chg0 - m.i0, i1: m.i1, chg1: r.i1 + r.chg1 - m.i1, i2: m.i2, chg2: r.i2 + r.chg2 - m.i2 });
     }
   }
-  return c.append(r);
+  c.append(r)
 }
 
 function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): bool {
@@ -1586,17 +1586,17 @@ function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The region of a change `x` of the first side only. `shift` is the count
 // of lines that the second side has more than the base before the change.
 function ours_region(x: Change, shift: i32): Region {
-  return Region { origin: FromOurs, i0: x.i1, chg0: x.del, i1: x.i2, chg1: x.ins, i2: x.i1 + shift, chg2: x.del };
+  Region { origin: FromOurs, i0: x.i1, chg0: x.del, i1: x.i2, chg1: x.ins, i2: x.i1 + shift, chg2: x.del }
 }
 
 function theirs_region(y: Change, shift: i32): Region {
-  return Region { origin: FromTheirs, i0: y.i1, chg0: y.del, i1: y.i1 + shift, chg1: y.del, i2: y.i2, chg2: y.ins };
+  Region { origin: FromTheirs, i0: y.i1, chg0: y.del, i1: y.i1 + shift, chg1: y.del, i2: y.i2, chg2: y.ins }
 }
 
 // The conflict of the changes `x` and `y`, which touch: each side from
@@ -1622,13 +1622,13 @@ function conflict_region(x: Change, y: Change): Region {
   } else {
     chg2 += ffo;
   }
-  return Region { origin: Conflicting, i0: i0, chg0: chg0, i1: i1, chg1: chg1, i2: i2, chg2: chg2 };
+  Region { origin: Conflicting, i0: i0, chg0: chg0, i1: i1, chg1: chg1, i2: i2, chg2: chg2 }
 }
 
 // Reports whether the two sides make the same change. Minimal does
 // not compare them.
 function same_change(x: Change, y: Change, ours: Lines, theirs: Lines, level: Level): bool {
-  return level != Minimal && x.i1 == y.i1 && x.del == y.del && x.ins == y.ins && same_lines(ours, x.i2, theirs, y.i2, x.ins);
+  level != Minimal && x.i1 == y.i1 && x.del == y.del && x.ins == y.ins && same_lines(ours, x.i2, theirs, y.i2, x.ins)
 }
 
 // The regions of the changes `s1` from the base to `ours` and `s2` from
@@ -1666,11 +1666,11 @@ function regions(s1: Change[], s2: Change[], base: Lines, ours: Lines, theirs: L
   for k in b..s2.len() {
     c = add_region(c, theirs_region(s2[k], ours.count() - base.count()));
   }
-  return c;
+  c
 }
 
 function line_range(l: Lines, i: i32, count: i32): Lines {
-  return lines_of(l.data.slice(l.starts[i], l.starts[i + count]));
+  lines_of(l.data.slice(l.starts[i], l.starts[i + count]))
 }
 
 // Divides each conflict into the changes between its two sides
@@ -1691,7 +1691,7 @@ function refine_conflicts(c: Region[], ours: Lines, theirs: Lines, o: Options): 
       out = out.append(Region { origin: Conflicting, i0: m.i0, chg0: m.chg0, i1: ch.i1 + m.i1, chg1: ch.del, i2: ch.i2 + m.i2, chg2: ch.ins });
     }
   }
-  return out;
+  out
 }
 
 function has_alnum(l: Lines, begin: i32, end: i32): bool {
@@ -1701,7 +1701,7 @@ function has_alnum(l: Lines, begin: i32, end: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Joins two conflicts with 3 lines or fewer between them
@@ -1724,7 +1724,7 @@ function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
       out = out.with(n - 1, Region { ...m, chg1: next.i1 + next.chg1 - m.i1, chg2: next.i2 + next.chg2 - m.i2 });
     }
   }
-  return out;
+  out
 }
 
 // Removes the lines that start and that end the two sides of each
@@ -1752,7 +1752,7 @@ function trim_conflicts(c: Region[], ours: Lines, theirs: Lines): Region[] {
     }
     out = out.append(Region { ...m, i1: i1, chg1: chg1, i2: i2, chg2: chg2 });
   }
-  return out;
+  out
 }
 
 // The line end of the line `i` (`is_eol_crlf`): 1 for CR LF and 0 for LF
@@ -1770,7 +1770,7 @@ function eol_crlf(l: Lines, i: i32): i32 {
   if i == 0 {
     return -1;
   }
-  return if s - l.starts[i - 1] > 1 && l.data[s - 2] == b'\r' { 1 } else { 0 };
+  if s - l.starts[i - 1] > 1 && l.data[s - 2] == b'\r' { 1 } else { 0 }
 }
 
 // Reports whether the markers of the region end with CR LF: the line end
@@ -1783,7 +1783,7 @@ function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): bool {
   if cr != 0 {
     cr = eol_crlf(base, 0);
   }
-  return cr > 0;
+  cr > 0
 }
 
 function put_eol(out: usize, cr: bool): () {
@@ -1865,7 +1865,7 @@ function put_regions(out: usize, c: Region[], base: Lines, ours: Lines, theirs: 
     at = m.i1 + m.chg1;
   }
   put_lines(out, ours, at, ours.count() - at, false, false);
-  return conflicts;
+  conflicts
 }
 
 // Writes the merge of `ours` and `theirs`, which each change `base`, to
@@ -1890,5 +1890,5 @@ pub function merge(out: usize, base: Lines, ours: Lines, theirs: Lines, o: Merge
   } else if level == Zealous || level == ZealousAlnum {
     c = join_conflicts(refine_conflicts(c, ours, theirs, o.diff), ours, level == ZealousAlnum);
   }
-  return put_regions(out, c, base, ours, theirs, o);
+  put_regions(out, c, base, ours, theirs, o)
 }

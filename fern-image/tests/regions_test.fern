@@ -6,7 +6,7 @@ import "../packages/resize/resize";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function virtual_tile(): test.TestOutcome {
@@ -25,9 +25,9 @@ function virtual_tile(): test.TestOutcome {
   let Ok(p) = pixels.read_pixel(tile, 11, 4) else {
     return test.fail("pixel");
   };
-  return test.assert_true(plan.scratch_bytes == 16480 && plan.samples == 12560
+  test.assert_true(plan.scratch_bytes == 16480 && plan.samples == 12560
     && tile.layout.width == 12 && tile.layout.height == 5 && tile.layout.stride == 48 && tile.data.len() == 240
-    && p.r == 11 && p.g == 22 && p.b == 33 && p.a == 17);
+    && p.r == 11 && p.g == 22 && p.b == 33 && p.a == 17)
 }
 
 function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
@@ -38,7 +38,7 @@ function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageE
       image = pixels.write_pixel(image, x, y, color.rgba((x * 70) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function agrees(format: pixels.Format): bool {
@@ -73,18 +73,18 @@ function agrees(format: pixels.Format): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function eager_agreement(): test.TestOutcome {
-  return test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8));
+  test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8))
 }
 
 function small_graph(): Result[pipeline.Graph, pipeline.PipelineError] {
   let limits = pipeline.default_limits();
   let graph = pipeline.solid(4, 4, pixels.RGBA8, color.rgb(1, 2, 3), limits)?;
   graph = pipeline.bilinear(graph, 2, 2, limits)?;
-  return pipeline.bilinear(graph, 3, 3, limits);
+  pipeline.bilinear(graph, 3, 3, limits)
 }
 
 function dependencies(): test.TestOutcome {
@@ -100,11 +100,11 @@ function dependencies(): test.TestOutcome {
   let edge = match regions.dependency_rows(graph, 2, 2, limits) { Ok(Some(v)) => v.first == 1 && v.last == 1, _ => false };
   let at = match regions.dependency_rows(graph, 3, 0, limits) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
   let row = match regions.dependency_rows(graph, 2, 3, limits) { Err(e) => e == pipeline.PipelineError.Bounds, Ok(_) => false };
-  return test.assert_true(source && nearest && middle && edge && at && row);
+  test.assert_true(source && nearest && middle && edge && at && row)
 }
 
 function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
-  return match regions.render_tile(graph, region, limits, never_cancel) { Err(e) => e == error, Ok(_) => false };
+  match regions.render_tile(graph, region, limits, never_cancel) { Err(e) => e == error, Ok(_) => false }
 }
 
 function budgets(): test.TestOutcome {
@@ -115,12 +115,12 @@ function budgets(): test.TestOutcome {
   let limits = pipeline.Limits { ...pipeline.default_limits(), max_scratch_bytes: 128, max_samples: 50 };
   let plan = match regions.plan(graph, region, limits) { Ok(v) => v.scratch_bytes == 128 && v.samples == 50, Err(_) => false };
   let tile = match regions.render_tile(graph, region, limits, never_cancel) { Ok(v) => v.data.len() == 16, Err(_) => false };
-  return test.assert_true(plan && tile
+  test.assert_true(plan && tile
     && rejected(graph, region, pipeline.Limits { ...limits, max_scratch_bytes: 127 }, pipeline.Budget)
     && rejected(graph, region, pipeline.Limits { ...limits, max_samples: 49 }, pipeline.Budget)
     && rejected(graph, region, pipeline.Limits { ...limits, max_row_bytes: 15 }, pipeline.Budget)
     && rejected(graph, region, pipeline.Limits { ...limits, max_pixels: 15 }, pipeline.Budget)
-    && rejected(graph, region, pipeline.Limits { ...limits, max_nodes: 2 }, pipeline.InvalidGraph));
+    && rejected(graph, region, pipeline.Limits { ...limits, max_nodes: 2 }, pipeline.InvalidGraph))
 }
 
 function invalid_regions(): test.TestOutcome {
@@ -131,13 +131,13 @@ function invalid_regions(): test.TestOutcome {
   let limits = pipeline.default_limits();
   let image = pixels.Image { layout: pixels.Layout { width: 1, height: 1, stride: 4, format: pixels.RGBA8, bytes: 4 }, data: [] };
   let forged = pipeline.Graph { nodes: [pipeline.Node { width: 1, height: 1, format: pixels.RGBA8, operation: pipeline.ImageSource(image) }] };
-  return test.assert_true(rejected(graph, regions.Region { ...region, x: -1 }, limits, pipeline.PipelineError.Bounds)
+  test.assert_true(rejected(graph, regions.Region { ...region, x: -1 }, limits, pipeline.PipelineError.Bounds)
     && rejected(graph, regions.Region { ...region, y: 3 }, limits, pipeline.PipelineError.Bounds)
     && rejected(graph, regions.Region { ...region, width: 0 }, limits, pipeline.PipelineError.Dimensions)
     && rejected(graph, regions.Region { ...region, height: 0 }, limits, pipeline.PipelineError.Dimensions)
     && rejected(graph, regions.Region { ...region, x: 2147483647, width: 2147483647 }, limits, pipeline.PipelineError.Bounds)
     && rejected(graph, region, pipeline.Limits { ...limits, max_scratch_bytes: 0 }, pipeline.Budget)
-    && rejected(forged, region, limits, pipeline.Pixel(pixels.Storage)));
+    && rejected(forged, region, limits, pipeline.Pixel(pixels.Storage)))
 }
 
 function cancellation(): test.TestOutcome {
@@ -152,13 +152,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancelled = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() >= stop;
+      calls.get() >= stop
     };
     let during = match regions.render_tile(graph, region, limits, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && during && calls.get() == stop;
   }
   let after = match regions.render_tile(graph, region, limits, never_cancel) { Ok(v) => v.data.len() == 512, Err(_) => false };
-  return test.assert_true(good && after);
+  test.assert_true(good && after)
 }
 
 function span_boundaries(): test.TestOutcome {
@@ -190,7 +190,7 @@ function span_boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function isolation(): test.TestOutcome {
@@ -225,7 +225,7 @@ function isolation(): test.TestOutcome {
   let Ok(d) = pixels.read_pixel(source, 0, 0) else {
     return test.fail("source pixel");
   };
-  return test.assert_true(a.a == 0 && b.r == 255 && b.a == 255 && c.a == 0 && d.a == 0);
+  test.assert_true(a.a == 0 && b.r == 255 && b.a == 255 && c.a == 0 && d.a == 0)
 }
 
 function large_plans(): test.TestOutcome {
@@ -239,7 +239,7 @@ function large_plans(): test.TestOutcome {
     graph = match pipeline.bilinear(graph, 1, 1000000, limits) { Ok(v) => v, Err(_) => { return test.fail("deep graph"); } };
   }
   let work = match regions.plan(graph, regions.Region { x: 0, y: 0, width: 1, height: 1000000 }, limits) { Err(e) => e == pipeline.Budget, Ok(_) => false };
-  return test.assert_true(overflow && work);
+  test.assert_true(overflow && work)
 }
 
 function main(): i32 {
@@ -253,5 +253,5 @@ function main(): i32 {
   r = r.it("cropped packed bytes across copy boundaries", span_boundaries);
   r = r.it("retained tile and source values remain isolated", isolation);
   r = r.it("large output arithmetic and recursive work fail before allocation", large_plans);
-  return r.finish();
+  r.finish()
 }

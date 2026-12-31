@@ -19,7 +19,7 @@ pub const FILE: string = "index.tsv";
 // The line of the item `e` with the path `path`. A name with a tab or a
 // line end is not in the index.
 function line(path: string, e: smb.Entry): string {
-  return (if e.dir { "d" } else { "f" }) + "\t" + e.size.to_string() + "\t" + e.modified.to_string() + "\t" + path + "\n";
+  (if e.dir { "d" } else { "f" }) + "\t" + e.size.to_string() + "\t" + e.modified.to_string() + "\t" + path + "\n"
 }
 
 // The text of the index of the folders `roots` and all below them.
@@ -41,7 +41,7 @@ pub function text_of(roots: string[]): (string, i32) {
       lines = lines.append(line(path, e));
     }
   }
-  return (lines.join(""), lines.len());
+  (lines.join(""), lines.len())
 }
 
 // Writes the index of `roots` to the cache `cache`, and gives the number
@@ -54,7 +54,7 @@ pub function build(roots: string[], cache: string): Result[i32, string] {
   if write_file(to + ".new", text).is_err() || rename(to + ".new", to).is_err() {
     return Err("The app could not write the index.");
   }
-  return Ok(count);
+  Ok(count)
 }
 
 // The items of the index text `text` whose name has `needle`, in each
@@ -86,14 +86,14 @@ pub function hits(text: string, needle: string): smb.Entry[] {
       rest = rest.append(e);
     }
   }
-  return first.concat(rest).take(MOST_HITS);
+  first.concat(rest).take(MOST_HITS)
 }
 
 // The hits for `needle` in the index of the cache `cache`. An error when
 // the app did not write the index yet.
 pub function find(cache: string, needle: string): Result[smb.Entry[], string] {
-  return match read_file(store.join(cache, FILE)) {
+  match read_file(store.join(cache, FILE)) {
     Ok(text) => Ok(hits(text, needle)),
     Err(_) => Err("The app still reads the storage. Try again in a moment."),
-  };
+  }
 }

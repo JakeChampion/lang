@@ -111,11 +111,11 @@ pub struct Limits { parts: i32, part_bytes: i32, total_bytes: i32, header_bytes:
 ```fern
 <<4 pub function limits(): Limits>>=
 pub function limits(): Limits {
-  return limits_from(http.limits());
+  limits_from(http.limits())
 }
 
 pub function limits_from(l: http.HttpLimits): Limits {
-  return Limits { parts: l.header_fields, part_bytes: l.body, total_bytes: l.body, header_bytes: l.header_bytes };
+  Limits { parts: l.header_fields, part_bytes: l.body, total_bytes: l.body, header_bytes: l.header_bytes }
 }
 ```
 
@@ -140,7 +140,7 @@ pub enum MultipartError {
 ```fern
 <<6 pub function (e: MultipartError) to_string(): string>>=
 pub function (e: MultipartError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -266,7 +266,7 @@ pub function open(req: HttpRequest, limits: Limits): Result[Reader, MultipartErr
   if boundary.len() == 0 || boundary.len() > 70 {
     return Err(NoBoundary);
   }
-  return Ok(Reader { s: req.body_stream(), delim: ("\r\n--" + boundary).bytes(), carry: [13 as u8, 10 as u8], eof: false, limits: limits, parts: 0, total: 0, part_total: 0, in_part: false, after_delim: false });
+  Ok(Reader { s: req.body_stream(), delim: ("\r\n--" + boundary).bytes(), carry: [13 as u8, 10 as u8], eof: false, limits: limits, parts: 0, total: 0, part_total: 0, in_part: false, after_delim: false })
 }
 
 pub function (r: Reader) next(): Result[Step, MultipartError] {
@@ -280,7 +280,7 @@ pub function (r: Reader) next(): Result[Step, MultipartError] {
   }
   cur = __boundary_line_end(cur)?;
   let head = __part_head(cur)?;
-  return __opened(head.0, head.1);
+  __opened(head.0, head.1)
 }
 ```
 
@@ -289,14 +289,14 @@ pub function (r: Reader) next(): Result[Step, MultipartError] {
 ```fern
 <<13 function __closing(r: Reader): bool>>=
 function __closing(r: Reader): bool {
-  return r.carry.len() >= 2 && r.carry[0] == 45 as u8 && r.carry[1] == 45 as u8;
+  r.carry.len() >= 2 && r.carry[0] == 45 as u8 && r.carry[1] == 45 as u8
 }
 
 function __opened(part: Part, r: Reader): Result[Step, MultipartError] {
   if r.parts + 1 > r.limits.parts {
     return Err(TooManyParts(r.limits.parts));
   }
-  return Ok(NextPart(part, Reader { ...r, parts: r.parts + 1, part_total: 0, in_part: true, after_delim: false }));
+  Ok(NextPart(part, Reader { ...r, parts: r.parts + 1, part_total: 0, in_part: true, after_delim: false }))
 }
 ```
 
@@ -346,7 +346,7 @@ function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), Mul
     rest = rest.slice(r.delim.len(), rest.len());
     return Ok((bytes, true, Reader { ...r, carry: rest, part_total: r.part_total + take, in_part: false, after_delim: true }));
   }
-  return Ok((bytes, false, Reader { ...r, carry: rest, part_total: r.part_total + take }));
+  Ok((bytes, false, Reader { ...r, carry: rest, part_total: r.part_total + take }))
 }
 ```
 
@@ -364,7 +364,7 @@ pub function (r: Reader) content(): Result[(u8[], Reader), MultipartError] {
     done = piece.1;
     cur = piece.2;
   }
-  return Ok((out, cur));
+  Ok((out, cur))
 }
 
 pub function fields(req: HttpRequest, limits: Limits): Result[Map[string, string[]], MultipartError] {
@@ -485,7 +485,7 @@ function __header(h: HeaderMap, line: string): Result[HeaderMap, MultipartError]
   if colon == 0 {
     return Err(MalformedMultipart("a part header has no name"));
   }
-  return Ok(h.append(line.slice_snap(0, colon).trim(), line.slice_snap(colon + 1, line.len()).trim()));
+  Ok(h.append(line.slice_snap(0, colon).trim(), line.slice_snap(colon + 1, line.len()).trim()))
 }
 
 function __part(h: HeaderMap): Part {
@@ -503,7 +503,7 @@ function __part(h: HeaderMap): Part {
     },
     None => {}
   }
-  return Part { name: __param(disposition, "name"), filename: __param(disposition, "filename"), content_type: ct, headers: h };
+  Part { name: __param(disposition, "name"), filename: __param(disposition, "filename"), content_type: ct, headers: h }
 }
 
 function __media_type(ct: string): string {
@@ -511,7 +511,7 @@ function __media_type(ct: string): string {
   if let Some(semi) = ct.index_of(";") {
     kind = ct.slice_snap(0, semi);
   }
-  return kind.trim().to_lower();
+  kind.trim().to_lower()
 }
 ```
 
@@ -532,7 +532,7 @@ function __param(value: string, name: string): string {
     }
     i = end + 1;
   }
-  return "";
+  ""
 }
 
 function __param_end(bs: u8[], from: i32): i32 {
@@ -549,7 +549,7 @@ function __param_end(bs: u8[], from: i32): i32 {
     }
     i += 1;
   }
-  return bs.len();
+  bs.len()
 }
 
 function __unquote(v: string): string {
@@ -570,7 +570,7 @@ function __unquote(v: string): string {
     out = out.append(bs[i]);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function __need(r: Reader, n: i32): Result[Reader, MultipartError] {
@@ -578,7 +578,7 @@ function __need(r: Reader, n: i32): Result[Reader, MultipartError] {
   while cur.carry.len() < n && !cur.eof {
     cur = __pull(cur)?;
   }
-  return Ok(cur);
+  Ok(cur)
 }
 
 function __pull(r: Reader): Result[Reader, MultipartError] {
@@ -592,7 +592,7 @@ function __pull(r: Reader): Result[Reader, MultipartError] {
   if r.total + got.0.len() > r.limits.total_bytes {
     return Err(MultipartTooLarge(r.limits.total_bytes));
   }
-  return Ok(Reader { ...r, s: got.1, carry: r.carry.concat(got.0), total: r.total + got.0.len() });
+  Ok(Reader { ...r, s: got.1, carry: r.carry.concat(got.0), total: r.total + got.0.len() })
 }
 
 function __find(hay: u8[], needle: u8[], from: i32): i32 {
@@ -607,7 +607,7 @@ function __find(hay: u8[], needle: u8[], from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -623,33 +623,33 @@ pub struct Builder { boundary: string, body: u8[] }
 ```fern
 <<20 pub function builder(): Builder>>=
 pub function builder(): Builder {
-  return builder_with(hex.encode(random_bytes(16)));
+  builder_with(hex.encode(random_bytes(16)))
 }
 
 pub function builder_with(boundary: string): Builder {
-  return Builder { boundary: boundary, body: [] };
+  Builder { boundary: boundary, body: [] }
 }
 
 pub function (b: Builder) field(name: string, value: string): Builder {
   let head = "--" + b.boundary + "\r\nContent-Disposition: form-data; name=\"" + __escape(name) + "\"\r\n\r\n";
-  return Builder { ...b, body: b.body.concat(head.bytes()).concat(value.bytes()).concat([13 as u8, 10 as u8]) };
+  Builder { ...b, body: b.body.concat(head.bytes()).concat(value.bytes()).concat([13 as u8, 10 as u8]) }
 }
 
 pub function (b: Builder) file(name: string, filename: string, content_type: string, content: u8[]): Builder {
   let head = "--" + b.boundary + "\r\nContent-Disposition: form-data; name=\"" + __escape(name) + "\"; filename=\"" + __escape(filename) + "\"\r\nContent-Type: " + content_type + "\r\n\r\n";
-  return Builder { ...b, body: b.body.concat(head.bytes()).concat(content).concat([13 as u8, 10 as u8]) };
+  Builder { ...b, body: b.body.concat(head.bytes()).concat(content).concat([13 as u8, 10 as u8]) }
 }
 
 pub function (b: Builder) content_type(): string {
-  return "multipart/form-data; boundary=" + b.boundary;
+  "multipart/form-data; boundary=" + b.boundary
 }
 
 pub function (b: Builder) bytes(): u8[] {
-  return b.body.concat(("--" + b.boundary + "--\r\n").bytes());
+  b.body.concat(("--" + b.boundary + "--\r\n").bytes())
 }
 
 pub function (b: Builder) request(method: string, path: string): HttpRequest {
-  return HttpRequest { method: method, path: path, body: stream.from_bytes(b.bytes()), headers: headers.new().set("content-type", b.content_type()), trailers: headers.new() };
+  HttpRequest { method: method, path: path, body: stream.from_bytes(b.bytes()), headers: headers.new().set("content-type", b.content_type()), trailers: headers.new() }
 }
 ```
 
@@ -658,6 +658,6 @@ pub function (b: Builder) request(method: string, path: string): HttpRequest {
 ```fern
 <<21 function __escape(s: string): string>>=
 function __escape(s: string): string {
-  return s.replace("\\", "\\\\").replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A");
+  s.replace("\\", "\\\\").replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A")
 }
 ```

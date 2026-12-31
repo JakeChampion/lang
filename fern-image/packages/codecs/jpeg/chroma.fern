@@ -37,7 +37,7 @@ function validate(source: planes.SamplePlane, grid: FrameGrid, row: i32, max_out
   if max_output_bytes <= 0 || grid.width > max_output_bytes || grid.width > 67108864 {
     return Err(ChromaError.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Nominal factor spacing precedes frame-edge cropping.
@@ -51,12 +51,12 @@ function axis(index: i32, factor: i32, maximum: i32, length: i32): Axis {
     return Axis { first: length - 1, second: length - 1, weight: 0i64, scale: scale };
   }
   let first = (position / scale) as i32;
-  return Axis { first: first, second: first + 1, weight: position % scale, scale: scale };
+  Axis { first: first, second: first + 1, weight: position % scale, scale: scale }
 }
 
 function nearest(index: i32, factor: i32, maximum: i32, length: i32): i32 {
   let at = ((index as i64 * 2i64 + 1i64) * (factor as i64) / (maximum as i64 * 2i64)) as i32;
-  return if at >= length { length - 1 } else { at };
+  if at >= length { length - 1 } else { at }
 }
 
 function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
@@ -67,7 +67,7 @@ function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
   let total = (a * (x.scale - x.weight) + b * x.weight) * (y.scale - y.weight)
     + (c * (x.scale - x.weight) + d * x.weight) * y.weight;
   let scale = x.scale * y.scale;
-  return ((total + scale / 2i64) / scale) as u8;
+  ((total + scale / 2i64) / scale) as u8
 }
 
 pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i32, filter: Filter, max_output_bytes: i32, cancelled: () => bool): Result[u8[], ChromaError] {
@@ -151,5 +151,5 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
   if cancelled() {
     return Err(ChromaError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

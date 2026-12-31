@@ -23,16 +23,16 @@ pub function new_world(count: i32, clustered: bool): Option[World] {
   for i in 0..count {
     entities = entities.append(simulation_entity.initial(i, count, clustered));
   }
-  return Some(World {
+  Some(World {
     count: count, tick: 0, entities: entities,
     empty: simulation_entity.Entity { x: 0, y: 0, vx: 0, vy: 0, health: 0, kind: 0, target: -1, mode: 0 },
     heads: __alloc_i32(256), next: __alloc_i32(count), neighbors: __alloc_i32(count),
     candidates: 0i64, checksum: 0i64, refused: 0,
-  });
+  })
 }
 
 pub function get(w: World, index: i32): simulation_entity.Entity {
-  return w.entities.get_or(index, w.empty);
+  w.entities.get_or(index, w.empty)
 }
 
 pub function input_ai(own w: World): World {
@@ -49,7 +49,7 @@ pub function input_ai(own w: World): World {
     row = simulation_entity.input_ai(row, i, w.tick, target, tx, ty);
     w = World { ...w, entities: w.entities.with(i, row) };
   }
-  return w;
+  w
 }
 
 pub function move(own w: World): World {
@@ -58,7 +58,7 @@ pub function move(own w: World): World {
     row = simulation_entity.move(row);
     w = World { ...w, entities: w.entities.with(i, row) };
   }
-  return w;
+  w
 }
 
 pub function rebuild(own w: World): World {
@@ -72,7 +72,7 @@ pub function rebuild(own w: World): World {
     w = World { ...w, next: w.next.with(i, next) };
     w = World { ...w, heads: w.heads.with(cell, i) };
   }
-  return w;
+  w
 }
 
 pub function proximity(own w: World): World {
@@ -101,7 +101,7 @@ pub function proximity(own w: World): World {
     }
     w = World { ...w, neighbors: w.neighbors.with(i, neighbors) };
   }
-  return World { ...w, candidates: candidates };
+  World { ...w, candidates: candidates }
 }
 
 pub function update(own w: World): World {
@@ -110,7 +110,7 @@ pub function update(own w: World): World {
     row = simulation_entity.update(row, w.neighbors[i]);
     w = World { ...w, entities: w.entities.with(i, row) };
   }
-  return w;
+  w
 }
 
 pub function checksum(w: World): i64 {
@@ -118,7 +118,7 @@ pub function checksum(w: World): i64 {
   for i in 0..w.count {
     hash = simulation_entity.mix(hash, get(w, i), w.neighbors[i]);
   }
-  return hash;
+  hash
 }
 
 pub function step(own w: World): World {
@@ -132,5 +132,5 @@ pub function step(own w: World): World {
   w = update(w);
   w = World { ...w, tick: w.tick + 1 };
   let hash = checksum(w);
-  return World { ...w, checksum: hash };
+  World { ...w, checksum: hash }
 }

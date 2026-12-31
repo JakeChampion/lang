@@ -25,5 +25,5 @@ function __fern_environ(): string[] {
       idx += 1;
     }
   }
-  return out;
+  out
 }

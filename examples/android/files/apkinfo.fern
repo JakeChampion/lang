@@ -37,7 +37,7 @@ const TARGET_SDK: i64 = 0x01010270i64;
 
 // True when the file `name` is an Android app package.
 pub function is_apk(name: string): bool {
-  return name.to_lower().ends_with(".apk");
+  name.to_lower().ends_with(".apk")
 }
 
 // The API levels that started a version of Android, with its name.
@@ -53,12 +53,12 @@ pub function android_name(api: i32): string {
       name = v.1;
     }
   }
-  return if name.len() == 0 || api > 36 { "API " + api.to_string() } else { name };
+  if name.len() == 0 || api > 36 { "API " + api.to_string() } else { name }
 }
 
 // The name of a permission without the prefix of the permissions of Android.
 pub function short_permission(name: string): string {
-  return if name.starts_with("android.permission.") { name.drop(19) } else { name };
+  if name.starts_with("android.permission.") { name.drop(19) } else { name }
 }
 
 // The binary manifest of the APK `src`.
@@ -69,7 +69,7 @@ function manifest(src: archive.Source): Result[u8[], string] {
   let Some(member) = members.find((m: archive.Member): bool => m.name == "AndroidManifest.xml") else {
     return Err(NOT_APK);
   };
-  return archive.bytes(src, member, MOST_MANIFEST).map_err((e: string): string => NOT_APK);
+  archive.bytes(src, member, MOST_MANIFEST).map_err((e: string): string => NOT_APK)
 }
 
 // A length of a string pool at `at`: one unit, or two when the top bit of
@@ -87,7 +87,7 @@ function pool_length(xml: u8[], at: i32, wide: i32): (i32, i32) {
   if (first & 32768) == 0 {
     return (first, at + 2);
   }
-  return ((first & 32767) << 16 | ntlm.get16(xml, at + 2), at + 4);
+  ((first & 32767) << 16 | ntlm.get16(xml, at + 2), at + 4)
 }
 
 // The strings of the string pool chunk at `at`.
@@ -113,11 +113,11 @@ function pool(xml: u8[], at: i32): string[] {
       out = out.append(ntlm.text16(ntlm.part(xml, text, text + units * 2)));
     }
   }
-  return out;
+  out
 }
 
 function string_at(strings: string[], index: i64): string {
-  return if index >= 0i64 && index < strings.len() as i64 { strings[index as i32] } else { "" };
+  if index >= 0i64 && index < strings.len() as i64 { strings[index as i32] } else { "" }
 }
 
 // `info` with what the start tag at `at` gives.
@@ -152,7 +152,7 @@ function with_tag(xml: u8[], at: i32, strings: string[], ids: i64[], info: Info)
       out = Info { ...out, permissions: out.permissions.append(text) };
     }
   }
-  return out;
+  out
 }
 
 // What the binary manifest `xml` says, or None when it is not a manifest
@@ -185,7 +185,7 @@ pub function parse(xml: u8[]): Option[Info] {
     }
     at += size;
   }
-  return if info.package.len() > 0 { Some(info) } else { None };
+  if info.package.len() > 0 { Some(info) } else { None }
 }
 
 // What the APK `src` says about itself.
@@ -193,7 +193,7 @@ pub function read(src: archive.Source): Result[Info, string] {
   let Some(info) = parse(manifest(src)?) else {
     return Err(NOT_APK);
   };
-  return Ok(Info { ...info, signer: signer(src).unwrap_or("") });
+  Ok(Info { ...info, signer: signer(src).unwrap_or("") })
 }
 
 const SIGN_MAGIC: string = "APK Sig Block 42";
@@ -213,7 +213,7 @@ function sized(data: u8[], at: i32): Option[u8[]] {
   if size < 0i64 || size > (data.len() - at - 4) as i64 {
     return None;
   }
-  return Some(ntlm.part(data, at + 4, at + 4 + size as i32));
+  Some(ntlm.part(data, at + 4, at + 4 + size as i32))
 }
 
 // The first certificate of the value of a signature scheme: the first
@@ -222,7 +222,7 @@ function first_certificate(value: u8[]): Option[u8[]] {
   let signer = sized(sized(value, 0)?, 0)?;
   let signed = sized(signer, 0)?;
   let digests = sized(signed, 0)?;
-  return sized(sized(signed, 4 + digests.len())?, 0);
+  sized(sized(signed, 4 + digests.len())?, 0)
 }
 
 // The SHA-256 sum of the certificate that signed an APK, from the pairs
@@ -243,7 +243,7 @@ pub function signer_of(pairs: u8[]): Option[string] {
     }
     at += 8 + size as i32;
   }
-  return found.map((cert: u8[]): string => hex.encode(crypto.sha256(cert)));
+  found.map((cert: u8[]): string => hex.encode(crypto.sha256(cert)))
 }
 
 // The SHA-256 sum of the certificate that signed the APK `src`. The
@@ -260,8 +260,8 @@ pub function signer(src: archive.Source): Result[string, string] {
     return Err(none);
   }
   let pairs = archive.span(src, dir_at - size, (size - 24i64) as i32)?;
-  return match signer_of(pairs) {
+  match signer_of(pairs) {
     Some(sum) => Ok(sum),
     None => Err(none),
-  };
+  }
 }

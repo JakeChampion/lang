@@ -25,7 +25,7 @@ const CUT: string = "\n\n… the app shows the first part of this text.";
 
 // True for a name of a document that the app reads.
 pub function reads(name: string): bool {
-  return name.to_lower().ends_with_any(ENDS);
+  name.to_lower().ends_with_any(ENDS)
 }
 
 // The text of one part of a document, and the number of its parts. A
@@ -33,7 +33,7 @@ pub function reads(name: string): bool {
 pub struct Part { text: string, parts: i32 }
 
 function named(code: string): string {
-  return match code {
+  match code {
     "amp" => "&",
     "lt" => "<",
     "gt" => ">",
@@ -49,7 +49,7 @@ function named(code: string): string {
     "ldquo" => "“",
     "copy" => "©",
     _ => "",
-  };
+  }
 }
 
 function numbered(code: string): string {
@@ -60,7 +60,7 @@ function numbered(code: string): string {
   if point < 9 || point > 0x10ffff || point >= 0xd800 && point <= 0xdfff {
     return "";
   }
-  return utf8.encode(point as char);
+  utf8.encode(point as char)
 }
 
 // `text` with each XML entity as its character. An entity that the
@@ -78,7 +78,7 @@ pub function plain(text: string): string {
     let made = if code.starts_with("#") { numbered(code) } else { named(code) };
     out += if made.len() > 0 { made + part.drop(end + 1) } else { "&" + part };
   }
-  return out;
+  out
 }
 
 // The value of the attribute `name` of the tag `tag`, or "".
@@ -88,13 +88,13 @@ pub function attr(tag: string, name: string): string {
       return plain(after.split(quote)[0]);
     }
   }
-  return "";
+  ""
 }
 
 // The name of a tag: `/w:p` for `</w:p>`, and `w:br` for `<w:br/>`.
 function tag_name(tag: string): string {
   let name = tag.split(" ")[0].split("\n")[0].split("\t")[0];
-  return if name.len() > 1 && name.ends_with("/") { name.take(name.len() - 1) } else { name };
+  if name.len() > 1 && name.ends_with("/") { name.take(name.len() - 1) } else { name }
 }
 
 // Each tag of `xml` with the text that follows it.
@@ -107,16 +107,16 @@ function pieces(xml: string): (string, string)[] {
       None => (parts[at], ""),
     });
   }
-  return out;
+  out
 }
 
 function hashes(level: i32): string {
-  return "#".repeat(level.max(1).min(6)) + " ";
+  "#".repeat(level.max(1).min(6)) + " "
 }
 
 // The paragraphs of the text, with one empty line between them.
 function joined(lines: string[]): string {
-  return lines.filter((l: string): bool => l.trim().len() > 0).join("\n\n");
+  lines.filter((l: string): bool => l.trim().len() > 0).join("\n\n")
 }
 
 // The level of the title that a Word style names, or 0.
@@ -128,7 +128,7 @@ function title_level(style: string): i32 {
   if low.starts_with("heading") {
     return low.drop(7).trim().parse[i32]().unwrap_or(1);
   }
-  return 0;
+  0
 }
 
 // The text of the file `word/document.xml` of a Word document.
@@ -172,7 +172,7 @@ pub function word(xml: string): string {
       _ => {}
     }
   }
-  return joined(lines);
+  joined(lines)
 }
 
 // The text of one slide of a presentation.
@@ -195,7 +195,7 @@ pub function slide(xml: string): string {
       _ => {}
     }
   }
-  return joined(lines);
+  joined(lines)
 }
 
 // The text of the file `content.xml` of an OpenDocument text.
@@ -246,7 +246,7 @@ pub function open_text(xml: string): string {
       line += plain(text);
     }
   }
-  return joined(lines);
+  joined(lines)
 }
 
 // The texts of the file `xl/sharedStrings.xml` of a workbook.
@@ -275,7 +275,7 @@ pub function strings(xml: string): string[] {
     }
     out = out.append(text);
   }
-  return out;
+  out
 }
 
 // The rows of one sheet of a workbook, with a tab between two cells.
@@ -320,12 +320,12 @@ pub function sheet(xml: string, shared: string[]): string {
       _ => {}
     }
   }
-  return rows.join("\n");
+  rows.join("\n")
 }
 
 function spaced(text: string): string {
   let flat = utf8.from_bytes_lossy(text.bytes().map((b: u8): u8 => if b == 10u8 || b == 13u8 || b == 9u8 { 32u8 } else { b }));
-  return flat.split(" ").filter((word: string): bool => word.len() > 0).join(" ");
+  flat.split(" ").filter((word: string): bool => word.len() > 0).join(" ")
 }
 
 // The text of one XHTML file of a book.
@@ -360,7 +360,7 @@ pub function page(xhtml: string): string {
   if spaced(line).len() > 0 {
     lines = lines.append(lead + spaced(line));
   }
-  return joined(lines);
+  joined(lines)
 }
 
 // The path of the package file that `META-INF/container.xml` names.
@@ -370,7 +370,7 @@ pub function root_file(container: string): string {
       return attr(piece.0, "full-path");
     }
   }
-  return "";
+  ""
 }
 
 // The paths of the chapters of a book in their order, from the package
@@ -399,31 +399,31 @@ pub function spine(package: string, at: string): string[] {
       out = out.append(dir + paths[found].split("#")[0]);
     }
   }
-  return out;
+  out
 }
 
 // The number in a name such as `slide12.xml`.
 function number_of(name: string): i32 {
   let digits = utf8.from_bytes_lossy(store.base(name).bytes().filter((b: u8): bool => b >= 48u8 && b <= 57u8));
-  return digits.parse[i32]().unwrap_or(0);
+  digits.parse[i32]().unwrap_or(0)
 }
 
 // The members whose names start with `lead` and end with `.xml`, in the
 // order of their numbers.
 function numbered_members(all: archive.Member[], lead: string): archive.Member[] {
   let kept = all.filter((m: archive.Member): bool => m.name.starts_with(lead) && m.name.ends_with(".xml") && !m.name.drop(lead.len()).contains("/"));
-  return cmp.sort_by(kept, (a: archive.Member, b: archive.Member): i32 => number_of(a.name) - number_of(b.name));
+  cmp.sort_by(kept, (a: archive.Member, b: archive.Member): i32 => number_of(a.name) - number_of(b.name))
 }
 
 function xml_of(src: archive.Source, all: archive.Member[], name: string): Result[string, string] {
   let Some(found) = all.find((m: archive.Member): bool => m.name == name) else {
     return Err("The document has no file " + name + ".");
   };
-  return Ok(utf8.from_bytes_lossy(archive.bytes(src, found, MOST_XML)?));
+  Ok(utf8.from_bytes_lossy(archive.bytes(src, found, MOST_XML)?))
 }
 
 function cut(text: string): string {
-  return if text.len() > MOST_TEXT { text.take(MOST_TEXT) + CUT } else { text };
+  if text.len() > MOST_TEXT { text.take(MOST_TEXT) + CUT } else { text }
 }
 
 // The part `part` of the document at `path` of `place`. The first part
@@ -459,5 +459,5 @@ pub function read(place: store.Place, path: string, part: i32): Result[Part, str
   if part < 0 || part >= chapters.len() {
     return Err("The book has no such chapter.");
   }
-  return Ok(Part { text: cut(page(xml_of(src, all, chapters[part])?)), parts: chapters.len() });
+  Ok(Part { text: cut(page(xml_of(src, all, chapters[part])?)), parts: chapters.len() })
 }

@@ -1,12 +1,12 @@
 import "std/f64";
 
 function be32(input: [u8], at: i32): i64 {
-  return input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64;
+  input[at] as i64 << 24i64 | input[at + 1] as i64 << 16i64 | input[at + 2] as i64 << 8i64 | input[at + 3] as i64
 }
 
 function fixed(input: [u8], at: i32): f64 {
   let bits = be32(input, at);
-  return (if bits >= 2147483648i64 { bits - 4294967296i64 } else { bits }) as f64 / 65536.0;
+  (if bits >= 2147483648i64 { bits - 4294967296i64 } else { bits }) as f64 / 65536.0
 }
 
 // This probe checks primitives on one frozen profile. It is not an ICC parser.
@@ -52,5 +52,5 @@ function main(): i32 {
     return 8;
   }
   print("ICC primitive probe: 588 bytes, 11 tags, 3 curve aliases");
-  return 0;
+  0
 }

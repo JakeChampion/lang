@@ -15,7 +15,7 @@ function references(): test.TestOutcome {
       return test.fail(v.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed_and_limits(): test.TestOutcome {
@@ -37,12 +37,12 @@ function malformed_and_limits(): test.TestOutcome {
       return test.fail("index entry bound");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function range_matches(window: file.Window, seeks: i32, reads: i32): bool {
   let bytes = window.view();
-  return bytes.len() == 3 && bytes[0] == 1u8 && bytes[1] == 2u8 && bytes[2] == 3u8 && seeks == 1 && reads == 3;
+  bytes.len() == 3 && bytes[0] == 1u8 && bytes[1] == 2u8 && bytes[2] == 3u8 && seeks == 1 && reads == 3
 }
 
 function big_offsets(): test.TestOutcome {
@@ -56,7 +56,7 @@ function big_offsets(): test.TestOutcome {
   let seek = (offset: i64): Result[i64, IoError] => {
     seeks.set(seeks.get() + 1);
     position.set(offset);
-    return Ok(offset);
+    Ok(offset)
   };
   let read = (count: i32): Result[u8[], IoError] => {
     reads.set(reads.get() + 1);
@@ -65,7 +65,7 @@ function big_offsets(): test.TestOutcome {
     }
     let byte = (position.get() - 8589934592i64 + 1i64) as u8;
     position.set(position.get() + 1i64);
-    return Ok([byte]);
+    Ok([byte])
   };
   while !window.ready {
     let Ok(next) = window.step_with(seek, read) else {
@@ -82,7 +82,7 @@ function big_offsets(): test.TestOutcome {
   if let Err(source.ReadSize) = file.create(9223372036854775807i64, 1, limit) {} else {
     return test.fail("64-bit range overflow");
   }
-  return test.pass();
+  test.pass()
 }
 
 function read_failure(own window: file.Window, mode: i32): bool {
@@ -91,11 +91,11 @@ function read_failure(own window: file.Window, mode: i32): bool {
     return false;
   };
   let read = (_: i32): Result[u8[], IoError] => if mode == 2 { Err(IoError.Interrupted) } else { Ok([]) };
-  return match positioned.step_with(seek, read) {
+  match positioned.step_with(seek, read) {
     Err(source.ReadIo(Interrupted())) => mode == 2,
     Err(source.ReadAudio(pcm.Truncated)) => mode == 3,
     _ => false,
-  };
+  }
 }
 
 function range_failure(mode: i32): bool {
@@ -106,11 +106,11 @@ function range_failure(mode: i32): bool {
     return read_failure(window, mode);
   }
   let seek = (offset: i64): Result[i64, IoError] => if mode == 0 { Err(IoError.Interrupted) } else { Ok(offset + 1i64) };
-  return match window.step_with(seek, flac_file_check.no_read) {
+  match window.step_with(seek, flac_file_check.no_read) {
     Err(source.ReadIo(Interrupted())) => mode == 0,
     Err(source.ReadSize) => mode == 1,
     _ => false,
-  };
+  }
 }
 
 function range_errors(): test.TestOutcome {
@@ -119,7 +119,7 @@ function range_errors(): test.TestOutcome {
       return test.fail("file seek/read error category");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -128,5 +128,5 @@ function main(): i32 {
   runner = runner.it("invalid streams and index entry budgets", malformed_and_limits);
   runner = runner.it("file windows preserve 64-bit offsets and bound reads", big_offsets);
   runner = runner.it("file seek failures, wrong positions, read errors, and premature EOF", range_errors);
-  return runner.finish();
+  runner.finish()
 }

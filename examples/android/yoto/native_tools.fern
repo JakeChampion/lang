@@ -14,7 +14,7 @@ const MIC: string = "android.permission.RECORD_AUDIO";
 pub struct Recorder { object: jni.Global, path: string }
 
 function healthy(e: jni.Env, obj: usize): bool {
-  return jni.check(e).is_ok() && obj != 0 as usize;
+  jni.check(e).is_ok() && obj != 0 as usize
 }
 
 function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32): bool {
@@ -27,7 +27,7 @@ function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32)
   let args = jni.jvalues([value as usize]);
   let found = jni.call_boolean_method_a(e, capabilities, method, args);
   jni.free_buffer(args);
-  return jni.check(e).is_ok() && found != 0;
+  jni.check(e).is_ok() && found != 0
 }
 
 pub function on_wifi(ctx: usize): bool {
@@ -54,14 +54,14 @@ pub function on_wifi(ctx: usize): bool {
   defer jni.delete_local_ref(e, caps);
   let transport_wifi = 1;
   let capability_validated = 16;
-  return network_flag(e, caps.ref, "hasTransport", transport_wifi) && network_flag(e, caps.ref, "hasCapability", capability_validated);
+  network_flag(e, caps.ref, "hasTransport", transport_wifi) && network_flag(e, caps.ref, "hasCapability", capability_validated)
 }
 
 function create(e: jni.Env, cls: jni.Class): jni.Local {
   if !healthy(e, cls.ref) {
     return jni.Local { ref: 0 as usize };
   }
-  return jni.new_object_a(e, cls, jni.get_method_id(e, cls, "<init>", "()V"), 0 as usize);
+  jni.new_object_a(e, cls, jni.get_method_id(e, cls, "<init>", "()V"), 0 as usize)
 }
 
 function adapter(e: jni.Env, activity: usize): jni.Local {
@@ -74,7 +74,7 @@ function adapter(e: jni.Env, activity: usize): jni.Local {
   let obj = jni.call_static_object_method_a(e, cls.borrow(), get, args);
   jni.free_buffer(args);
   jni.delete_local_class(e, cls);
-  return if healthy(e, obj.ref) { obj } else { jni.Local { ref: 0 as usize } };
+  if healthy(e, obj.ref) { obj } else { jni.Local { ref: 0 as usize } }
 }
 
 pub function scan(ctx: usize, enabled: bool): bool {
@@ -103,7 +103,7 @@ pub function scan(ctx: usize, enabled: bool): bool {
   let ok = jni.call_void(e, nfc.ref, "enableReaderMode", "(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V", [activity, reader.ref, 15 as usize, 0 as usize]);
   jni.delete_local_ref(e, reader);
   jni.delete_local_class(e, cls);
-  return ok;
+  ok
 }
 
 function ndef_message(e: jni.Env, tag: usize): jni.Local {
@@ -115,7 +115,7 @@ function ndef_message(e: jni.Env, tag: usize): jni.Local {
   if !healthy(e, tech.ref) {
     return jni.Local { ref: 0 as usize };
   }
-  return jni.call_object(e, tech.ref, "getCachedNdefMessage", "()Landroid/nfc/NdefMessage;", []);
+  jni.call_object(e, tech.ref, "getCachedNdefMessage", "()Landroid/nfc/NdefMessage;", [])
 }
 
 function publish_scan(e: jni.Env, text: string): () {
@@ -148,7 +148,7 @@ function tag_id(e: jni.Env, tag: usize): string {
       result = result.append(__load_u8(memory + i as usize) as u8);
     }
   }
-  return base64.encode_url(result);
+  base64.encode_url(result)
 }
 
 @jni("dev.fern.storydeck.CardReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
@@ -213,7 +213,7 @@ pub function record(ctx: usize): Result[Recorder, string] {
     let removed = remove_file(path);
     return Err("Could not start recording.");
   }
-  return Ok(Recorder { object: jni.new_global_ref(e, obj.ref), path: path });
+  Ok(Recorder { object: jni.new_global_ref(e, obj.ref), path: path })
 }
 
 pub function stop(ctx: usize, recorder: Recorder, keep: bool): Result[api.LocalAudio, string] {
@@ -225,7 +225,7 @@ pub function stop(ctx: usize, recorder: Recorder, keep: bool): Result[api.LocalA
     let removed = remove_file(recorder.path);
     return Err("The recording is unavailable.");
   }
-  return Ok(api.LocalAudio { path: recorder.path, title: "Recording", mime: "audio/mp4", temporary: true });
+  Ok(api.LocalAudio { path: recorder.path, title: "Recording", mime: "audio/mp4", temporary: true })
 }
 
 pub function official_app(ctx: usize): bool {
@@ -244,5 +244,5 @@ pub function official_app(ctx: usize): bool {
     jni.delete_local_ref(e, ref);
   }
   jni.delete_local_class(e, cls);
-  return launched;
+  launched
 }

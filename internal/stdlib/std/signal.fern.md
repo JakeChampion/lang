@@ -61,7 +61,7 @@ pub function sigchld(): i32 {
   if target_os() == "darwin" {
     return 20;
   }
-  return 17;
+  17
 }
 ```
 
@@ -70,23 +70,23 @@ pub function sigchld(): i32 {
 ```fern
 <<3 pub function ignore(sig: i32): Result[(), IoError]>>=
 pub function ignore(sig: i32): Result[(), IoError] {
-  return __outcome(signal_ignore(sig));
+  __outcome(signal_ignore(sig))
 }
 
 pub function default(sig: i32): Result[(), IoError] {
-  return __outcome(signal_default(sig));
+  __outcome(signal_default(sig))
 }
 
 pub function catch(sig: i32): Result[(), IoError] {
-  return __outcome(signal_catch(sig));
+  __outcome(signal_catch(sig))
 }
 
 pub function catch_interrupting(sig: i32): Result[(), IoError] {
-  return __outcome(signal_catch_interrupting(sig));
+  __outcome(signal_catch_interrupting(sig))
 }
 
 pub function raise(sig: i32): Result[(), IoError] {
-  return __outcome(signal_raise(sig));
+  __outcome(signal_raise(sig))
 }
 
 // The error number for a signal that has no policy to change.
@@ -98,36 +98,36 @@ function __outcome(status: i32): Result[(), IoError] {
     return Ok(());
   }
   let what = if status == -EINVAL { "Invalid argument" } else { "Operation not supported" };
-  return Err(Other("signal", what, -status));
+  Err(Other("signal", what, -status))
 }
 
 // Sends `sig` to the process `pid`.
 pub function send(pid: i32, sig: i32): Result[(), IoError] {
-  return signal_send(pid, sig);
+  signal_send(pid, sig)
 }
 
 pub function taken(sig: i32): bool {
-  return signal_taken(sig);
+  signal_taken(sig)
 }
 
 pub function blocked(): i64 {
-  return signal_mask(HOW_BLOCK, 0 as i64);
+  signal_mask(HOW_BLOCK, 0 as i64)
 }
 
 pub function block(mask: i64): i64 {
-  return signal_mask(HOW_BLOCK, mask);
+  signal_mask(HOW_BLOCK, mask)
 }
 
 pub function unblock(mask: i64): i64 {
-  return signal_mask(HOW_UNBLOCK, mask);
+  signal_mask(HOW_UNBLOCK, mask)
 }
 
 pub function set_blocked(mask: i64): i64 {
-  return signal_mask(HOW_SETMASK, mask);
+  signal_mask(HOW_SETMASK, mask)
 }
 
 pub function bit(sig: i32): i64 {
-  return 1 as i64 << (sig - 1) as i64;
+  1 as i64 << (sig - 1) as i64
 }
 ```
 
@@ -147,12 +147,12 @@ pub enum Disposition { Default, Ignored, Caught }
 <<5 pub function disposition(sig: i32): Option[Disposition]>>=
 // The disposition of `sig`, or None for a signal that the host does not have.
 pub function disposition(sig: i32): Option[Disposition] {
-  return match signal_disposition(sig) {
+  match signal_disposition(sig) {
     0 => Some(Default),
     1 => Some(Ignored),
     2 => Some(Caught),
     _ => None,
-  };
+  }
 }
 ```
 

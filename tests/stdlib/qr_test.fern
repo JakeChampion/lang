@@ -198,7 +198,7 @@ const CI_SHA256: string[] = [
 ];
 
 function level(e: i32): qr.Ecc {
-  return match e { 0 => qr.Ecc.Low, 1 => qr.Ecc.Medium, 2 => qr.Ecc.Quartile, _ => qr.Ecc.High };
+  match e { 0 => qr.Ecc.Low, 1 => qr.Ecc.Medium, 2 => qr.Ecc.Quartile, _ => qr.Ecc.High }
 }
 
 function sample(v: i32, e: i32, n: i32): u8[] {
@@ -206,7 +206,7 @@ function sample(v: i32, e: i32, n: i32): u8[] {
   for i in 0..n {
     out = out.append((i * 37 + v * 11 + e * 101 + (i >> 3) & 255) as u8);
   }
-  return out;
+  out
 }
 
 function digest(c: qr.Code): string {
@@ -214,11 +214,11 @@ function digest(c: qr.Code): string {
   for i in 0..c.size * c.size {
     b = b.append(if c.modules[i] { 49 as u8 } else { 48 as u8 });
   }
-  return hex.encode(crypto.sha256(b));
+  hex.encode(crypto.sha256(b))
 }
 
 function name(e: i32, v: i32): string {
-  return "level " + e.to_string() + " version " + v.to_string();
+  "level " + e.to_string() + " version " + v.to_string()
 }
 
 function test_core_image_symbols(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_core_image_symbols(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_mask_selection(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_mask_selection(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_capacity(): test.TestOutcome {
@@ -265,7 +265,7 @@ function test_capacity(): test.TestOutcome {
       return test.fail("capacity of " + name(i % 4, v));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_smallest_version(): test.TestOutcome {
@@ -285,28 +285,28 @@ function test_smallest_version(): test.TestOutcome {
   let Ok(d) = qr.encode_with(sample(2, 1, 3), qr.Ecc.Medium, 5, 40, -1) else {
     return test.fail("minimum version");
   };
-  return test.assert_true(d.version == 5);
+  test.assert_true(d.version == 5)
 }
 
 function too_long(r: Result[qr.Code, qr.QrError]): i32 {
   if let Err(qr.QrError.TooLong(n)) = r {
     return n;
   }
-  return -1;
+  -1
 }
 
 function bad_version(r: Result[qr.Code, qr.QrError]): i32 {
   if let Err(qr.QrError.BadVersion(n)) = r {
     return n;
   }
-  return -1;
+  -1
 }
 
 function bad_mask(r: Result[qr.Code, qr.QrError]): i32 {
   if let Err(qr.QrError.BadMask(n)) = r {
     return n;
   }
-  return 99;
+  99
 }
 
 function test_errors(): test.TestOutcome {
@@ -328,7 +328,7 @@ function test_errors(): test.TestOutcome {
   if bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, 8)) != 8 {
     return test.fail("mask 8");
   }
-  return test.assert_true(bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, -2)) == -2);
+  test.assert_true(bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, -2)) == -2)
 }
 
 function test_error_text(): test.TestOutcome {
@@ -338,7 +338,7 @@ function test_error_text(): test.TestOutcome {
   if qr.QrError.BadVersion(41).to_string() != "qr: version 41 is not permitted" {
     return test.fail("BadVersion");
   }
-  return test.assert_eq(qr.QrError.BadMask(-2).to_string(), "qr: mask -2 is not in -1 to 7");
+  test.assert_eq(qr.QrError.BadMask(-2).to_string(), "qr: mask -2 is not in -1 to 7")
 }
 
 function test_text(): test.TestOutcome {
@@ -361,7 +361,7 @@ function test_text(): test.TestOutcome {
     return test.fail("modules outside the symbol are light");
   }
   let inverted = c.text(0, true).split("\n");
-  return test.assert_true(inverted[0].starts_with(" ▄▄▄▄▄ █"));
+  test.assert_true(inverted[0].starts_with(" ▄▄▄▄▄ █"))
 }
 
 function main(): i32 {
@@ -373,5 +373,5 @@ function main(): i32 {
   r = r.it("errors", test_errors);
   r = r.it("error text", test_error_text);
   r = r.it("text", test_text);
-  return r.finish();
+  r.finish()
 }

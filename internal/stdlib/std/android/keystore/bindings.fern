@@ -6,15 +6,15 @@ import "std/option";
 pub struct KeyStore { ref: usize }
 
 pub function (x: KeyStore) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: KeyStore) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: KeyStore) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.security.KeyStore and the IDs of its members.
@@ -35,7 +35,7 @@ pub function key_store_class(e: jni.Env): Result[KeyStoreClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_load = jni.get_method_id(e, class, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V");
   jni.check_lookup(e, held)?;
-  return Ok(KeyStoreClass { class: held, id_delete_entry: id_delete_entry, id_get_certificate_chain: id_get_certificate_chain, id_get_instance: id_get_instance, id_get_key: id_get_key, id_load: id_load });
+  Ok(KeyStoreClass { class: held, id_delete_entry: id_delete_entry, id_get_certificate_chain: id_get_certificate_chain, id_get_instance: id_get_instance, id_get_key: id_get_key, id_load: id_load })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -52,7 +52,7 @@ pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: str
   jni.invoke(e, 9, self.ref, c.id_delete_entry, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // java.security.KeyStore.getCertificateChain(Ljava/lang/String;)[Ljava/security/cert/Certificate;
@@ -64,7 +64,7 @@ pub function (c: KeyStoreClass) get_certificate_chain(e: jni.Env, self: KeyStore
   let got = jni.invoke(e, 0, self.ref, c.id_get_certificate_chain, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.security.KeyStore.getInstance(Ljava/lang/String;)Ljava/security/KeyStore;
@@ -76,7 +76,7 @@ pub function (c: KeyStoreClass) get_instance(e: jni.Env, a0: string): Result[Key
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyStore { ref: got });
+  Ok(KeyStore { ref: got })
 }
 
 // java.security.KeyStore.getKey(Ljava/lang/String;[C)Ljava/security/Key;
@@ -89,7 +89,7 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
   let got = jni.invoke(e, 0, self.ref, c.id_get_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.security.KeyStore.load(Ljava/security/KeyStore$LoadStoreParameter;)V
@@ -99,22 +99,22 @@ pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object)
   jni.invoke(e, 9, self.ref, c.id_load, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A javax.crypto.KeyGenerator.
 pub struct KeyGenerator { ref: usize }
 
 pub function (x: KeyGenerator) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: KeyGenerator) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: KeyGenerator) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class javax.crypto.KeyGenerator and the IDs of its members.
@@ -131,7 +131,7 @@ pub function key_generator_class(e: jni.Env): Result[KeyGeneratorClass, jni.Java
   jni.check_lookup(e, held)?;
   let id_init = jni.get_method_id(e, class, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
   jni.check_lookup(e, held)?;
-  return Ok(KeyGeneratorClass { class: held, id_generate_key: id_generate_key, id_get_instance: id_get_instance, id_init: id_init });
+  Ok(KeyGeneratorClass { class: held, id_generate_key: id_generate_key, id_get_instance: id_get_instance, id_init: id_init })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -145,7 +145,7 @@ pub function (c: KeyGeneratorClass) generate_key(e: jni.Env, self: KeyGenerator)
   let got = jni.invoke(e, 0, self.ref, c.id_generate_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // javax.crypto.KeyGenerator.getInstance(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;
@@ -160,7 +160,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenerator { ref: got });
+  Ok(KeyGenerator { ref: got })
 }
 
 // javax.crypto.KeyGenerator.init(Ljava/security/spec/AlgorithmParameterSpec;)V
@@ -170,22 +170,22 @@ pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni
   jni.invoke(e, 9, self.ref, c.id_init, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.security.KeyPairGenerator.
 pub struct KeyPairGenerator { ref: usize }
 
 pub function (x: KeyPairGenerator) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: KeyPairGenerator) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: KeyPairGenerator) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.security.KeyPairGenerator and the IDs of its members.
@@ -202,7 +202,7 @@ pub function key_pair_generator_class(e: jni.Env): Result[KeyPairGeneratorClass,
   jni.check_lookup(e, held)?;
   let id_initialize = jni.get_method_id(e, class, "initialize", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
   jni.check_lookup(e, held)?;
-  return Ok(KeyPairGeneratorClass { class: held, id_generate_key_pair: id_generate_key_pair, id_get_instance: id_get_instance, id_initialize: id_initialize });
+  Ok(KeyPairGeneratorClass { class: held, id_generate_key_pair: id_generate_key_pair, id_get_instance: id_get_instance, id_initialize: id_initialize })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -216,7 +216,7 @@ pub function (c: KeyPairGeneratorClass) generate_key_pair(e: jni.Env, self: KeyP
   let got = jni.invoke(e, 0, self.ref, c.id_generate_key_pair, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.security.KeyPairGenerator.getInstance(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;
@@ -231,7 +231,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyPairGenerator { ref: got });
+  Ok(KeyPairGenerator { ref: got })
 }
 
 // java.security.KeyPairGenerator.initialize(Ljava/security/spec/AlgorithmParameterSpec;)V
@@ -241,22 +241,22 @@ pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGene
   jni.invoke(e, 9, self.ref, c.id_initialize, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.security.keystore.KeyGenParameterSpec.Builder.
 pub struct KeyGenParameterSpec_Builder { ref: usize }
 
 pub function (x: KeyGenParameterSpec_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: KeyGenParameterSpec_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: KeyGenParameterSpec_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.security.keystore.KeyGenParameterSpec.Builder and the IDs of its members.
@@ -284,7 +284,7 @@ pub function key_gen_parameter_spec_builder_class(e: jni.Env): Result[KeyGenPara
   let id_set_unlocked_device_required = jni.optional_method_id(e, class, "setUnlockedDeviceRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
   let id_set_user_authentication_required = jni.get_method_id(e, class, "setUserAuthenticationRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(KeyGenParameterSpec_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_attestation_challenge: id_set_attestation_challenge, id_set_block_modes: id_set_block_modes, id_set_digests: id_set_digests, id_set_encryption_paddings: id_set_encryption_paddings, id_set_is_strong_box_backed: id_set_is_strong_box_backed, id_set_key_size: id_set_key_size, id_set_unlocked_device_required: id_set_unlocked_device_required, id_set_user_authentication_required: id_set_user_authentication_required });
+  Ok(KeyGenParameterSpec_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_attestation_challenge: id_set_attestation_challenge, id_set_block_modes: id_set_block_modes, id_set_digests: id_set_digests, id_set_encryption_paddings: id_set_encryption_paddings, id_set_is_strong_box_backed: id_set_is_strong_box_backed, id_set_key_size: id_set_key_size, id_set_unlocked_device_required: id_set_unlocked_device_required, id_set_user_authentication_required: id_set_user_authentication_required })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -302,7 +302,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: jni.Env, a0: string, a
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.build()Landroid/security/keystore/KeyGenParameterSpec;
@@ -311,12 +311,12 @@ pub function (c: KeyGenParameterSpec_BuilderClass) build(e: jni.Env, self: KeyGe
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // False when the device does not have the member of `set_attestation_challenge`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_attestation_challenge(): bool {
-  return c.id_set_attestation_challenge.is_some();
+  c.id_set_attestation_challenge.is_some()
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setAttestationChallenge([B)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -329,7 +329,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
   let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setBlockModes([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -339,7 +339,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: jni.Env, s
   let got = jni.invoke(e, 0, self.ref, c.id_set_block_modes, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setDigests([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -349,7 +349,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: jni.Env, self:
   let got = jni.invoke(e, 0, self.ref, c.id_set_digests, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setEncryptionPaddings([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -359,12 +359,12 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_encryption_paddings(e: jn
   let got = jni.invoke(e, 0, self.ref, c.id_set_encryption_paddings, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // False when the device does not have the member of `set_is_strong_box_backed`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_is_strong_box_backed(): bool {
-  return c.id_set_is_strong_box_backed.is_some();
+  c.id_set_is_strong_box_backed.is_some()
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setIsStrongBoxBacked(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -377,7 +377,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_is_strong_box_backed(e: j
   let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setKeySize(I)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -387,12 +387,12 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_key_size(e: jni.Env, self
   let got = jni.invoke(e, 0, self.ref, c.id_set_key_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // False when the device does not have the member of `set_unlocked_device_required`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_unlocked_device_required(): bool {
-  return c.id_set_unlocked_device_required.is_some();
+  c.id_set_unlocked_device_required.is_some()
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setUnlockedDeviceRequired(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -405,7 +405,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_unlocked_device_required(
   let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setUserAuthenticationRequired(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;
@@ -415,22 +415,22 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_user_authentication_requi
   let got = jni.invoke(e, 0, self.ref, c.id_set_user_authentication_required, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(KeyGenParameterSpec_Builder { ref: got });
+  Ok(KeyGenParameterSpec_Builder { ref: got })
 }
 
 // A javax.crypto.Cipher.
 pub struct Cipher { ref: usize }
 
 pub function (x: Cipher) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Cipher) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Cipher) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class javax.crypto.Cipher and the IDs of its members.
@@ -453,7 +453,7 @@ pub function cipher_class(e: jni.Env): Result[CipherClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_update_aad = jni.get_method_id(e, class, "updateAAD", "([B)V");
   jni.check_lookup(e, held)?;
-  return Ok(CipherClass { class: held, id_do_final: id_do_final, id_get_iv: id_get_iv, id_get_instance: id_get_instance, id_init_int_key: id_init_int_key, id_init_int_key_algorithm_parameter_spec: id_init_int_key_algorithm_parameter_spec, id_update_aad: id_update_aad });
+  Ok(CipherClass { class: held, id_do_final: id_do_final, id_get_iv: id_get_iv, id_get_instance: id_get_instance, id_init_int_key: id_init_int_key, id_init_int_key_algorithm_parameter_spec: id_init_int_key_algorithm_parameter_spec, id_update_aad: id_update_aad })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -468,7 +468,7 @@ pub function (c: CipherClass) do_final(e: jni.Env, self: Cipher, a0: jni.Object)
   let got = jni.invoke(e, 0, self.ref, c.id_do_final, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // javax.crypto.Cipher.getIV()[B
@@ -477,7 +477,7 @@ pub function (c: CipherClass) get_iv(e: jni.Env, self: Cipher): Result[jni.Objec
   let got = jni.invoke(e, 0, self.ref, c.id_get_iv, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // javax.crypto.Cipher.getInstance(Ljava/lang/String;)Ljavax/crypto/Cipher;
@@ -489,7 +489,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Cipher { ref: got });
+  Ok(Cipher { ref: got })
 }
 
 // javax.crypto.Cipher.init(ILjava/security/Key;)V
@@ -500,7 +500,7 @@ pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1
   jni.invoke(e, 9, self.ref, c.id_init_int_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // javax.crypto.Cipher.init(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V
@@ -512,7 +512,7 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, 
   jni.invoke(e, 9, self.ref, c.id_init_int_key_algorithm_parameter_spec, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // javax.crypto.Cipher.updateAAD([B)V
@@ -522,22 +522,22 @@ pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Objec
   jni.invoke(e, 9, self.ref, c.id_update_aad, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.security.Signature.
 pub struct Signature { ref: usize }
 
 pub function (x: Signature) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Signature) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Signature) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.security.Signature and the IDs of its members.
@@ -556,7 +556,7 @@ pub function signature_class(e: jni.Env): Result[SignatureClass, jni.JavaError] 
   jni.check_lookup(e, held)?;
   let id_update = jni.get_method_id(e, class, "update", "([B)V");
   jni.check_lookup(e, held)?;
-  return Ok(SignatureClass { class: held, id_get_instance: id_get_instance, id_init_sign: id_init_sign, id_sign: id_sign, id_update: id_update });
+  Ok(SignatureClass { class: held, id_get_instance: id_get_instance, id_init_sign: id_init_sign, id_sign: id_sign, id_update: id_update })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -573,7 +573,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Signature { ref: got });
+  Ok(Signature { ref: got })
 }
 
 // java.security.Signature.initSign(Ljava/security/PrivateKey;)V
@@ -583,7 +583,7 @@ pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.
   jni.invoke(e, 9, self.ref, c.id_init_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // java.security.Signature.sign()[B
@@ -592,7 +592,7 @@ pub function (c: SignatureClass) sign(e: jni.Env, self: Signature): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.security.Signature.update([B)V
@@ -602,22 +602,22 @@ pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Obj
   jni.invoke(e, 9, self.ref, c.id_update, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.security.cert.Certificate.
 pub struct Certificate { ref: usize }
 
 pub function (x: Certificate) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Certificate) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Certificate) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.security.cert.Certificate and the IDs of its members.
@@ -630,7 +630,7 @@ pub function certificate_class(e: jni.Env): Result[CertificateClass, jni.JavaErr
   let class = held.borrow();
   let id_get_encoded = jni.get_method_id(e, class, "getEncoded", "()[B");
   jni.check_lookup(e, held)?;
-  return Ok(CertificateClass { class: held, id_get_encoded: id_get_encoded });
+  Ok(CertificateClass { class: held, id_get_encoded: id_get_encoded })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -644,22 +644,22 @@ pub function (c: CertificateClass) get_encoded(e: jni.Env, self: Certificate): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_encoded, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A javax.crypto.spec.GCMParameterSpec.
 pub struct GCMParameterSpec { ref: usize }
 
 pub function (x: GCMParameterSpec) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: GCMParameterSpec) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: GCMParameterSpec) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class javax.crypto.spec.GCMParameterSpec and the IDs of its members.
@@ -672,7 +672,7 @@ pub function gcmparameter_spec_class(e: jni.Env): Result[GCMParameterSpecClass, 
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(I[B)V");
   jni.check_lookup(e, held)?;
-  return Ok(GCMParameterSpecClass { class: held, id_new: id_new });
+  Ok(GCMParameterSpecClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -688,22 +688,22 @@ pub function (c: GCMParameterSpecClass) new(e: jni.Env, a0: i32, a1: jni.Object)
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(GCMParameterSpec { ref: got });
+  Ok(GCMParameterSpec { ref: got })
 }
 
 // A java.util.Arrays.
 pub struct Arrays { ref: usize }
 
 pub function (x: Arrays) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Arrays) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Arrays) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.Arrays and the IDs of its members.
@@ -716,7 +716,7 @@ pub function arrays_class(e: jni.Env): Result[ArraysClass, jni.JavaError] {
   let class = held.borrow();
   let id_fill = jni.get_static_method_id(e, class, "fill", "([BB)V");
   jni.check_lookup(e, held)?;
-  return Ok(ArraysClass { class: held, id_fill: id_fill });
+  Ok(ArraysClass { class: held, id_fill: id_fill })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -732,7 +732,7 @@ pub function (c: ArraysClass) fill(e: jni.Env, a0: jni.Object, a1: i32): Result[
   jni.invoke_static(e, 9, c.class.borrow(), c.id_fill, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // The struct of IDs of each class of this module.
@@ -745,7 +745,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -771,7 +771,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let gcmparameter_spec = deleted_on_error(e, gcmparameter_spec_class(e), made)?;
   made = made.append(gcmparameter_spec.class);
   let arrays = deleted_on_error(e, arrays_class(e), made)?;
-  return Ok(Classes { key_store: key_store, key_generator: key_generator, key_pair_generator: key_pair_generator, key_gen_parameter_spec_builder: key_gen_parameter_spec_builder, cipher: cipher, signature: signature, certificate: certificate, gcmparameter_spec: gcmparameter_spec, arrays: arrays });
+  Ok(Classes { key_store: key_store, key_generator: key_generator, key_pair_generator: key_pair_generator, key_gen_parameter_spec_builder: key_gen_parameter_spec_builder, cipher: cipher, signature: signature, certificate: certificate, gcmparameter_spec: gcmparameter_spec, arrays: arrays })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

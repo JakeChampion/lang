@@ -8,7 +8,7 @@
 import os, random, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from limbgen import M64, Gen, fe_return, limbs, lit, run, write_region
+from limbgen import M64, Gen, fe_value, limbs, lit, run, write_region
 
 P = 2**256 - 2**224 + 2**192 + 2**96 - 1
 N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
@@ -148,7 +148,7 @@ def finish(g, name, params, t, pl):
     keep = g.let("0u64 - (%s & 1u64)" % under, "keep")
     out = ["%s ^ (%s ^ %s) & %s" % (d[j], d[j], t[j], keep) for j in range(4)]
     body = "\n".join(g.lines)
-    return "function %s(%s): Fe {\n%s\n  return Fe { l0: %s, l1: %s, l2: %s, l3: %s };\n}\n" % (name, params, body, out[0], out[1], out[2], out[3])
+    return "function %s(%s): Fe {\n%s\n  Fe { l0: %s, l1: %s, l2: %s, l3: %s }\n}\n" % (name, params, body, out[0], out[1], out[2], out[3])
 
 def mod_add(name, p):
     g = Gen()
@@ -180,7 +180,7 @@ def mod_sub(name, p):
         s, c = g.add(d[j], g.let("%s & %s" % (lit(pl[j]), mask), "q"), c)
         out.append(s)
     body = "\n".join(g.lines)
-    return "function %s(a: Fe, b: Fe): Fe {\n%s\n  return Fe { l0: %s, l1: %s, l2: %s, l3: %s };\n}\n" % (name, body, out[0], out[1], out[2], out[3])
+    return "function %s(a: Fe, b: Fe): Fe {\n%s\n  Fe { l0: %s, l1: %s, l2: %s, l3: %s }\n}\n" % (name, body, out[0], out[1], out[2], out[3])
 
 def n0_of(p):
     return (-pow(p, -1, 2**64)) % 2**64
@@ -192,11 +192,11 @@ def borrow_fn():
     bo = None
     for j in range(4):
         _, bo = g.sub(a[j], b[j], bo)
-    return "// __borrow returns 1 when `a < b` and 0 otherwise.\nfunction __borrow(a: Fe, b: Fe): u64 {\n%s\n  return %s;\n}\n" % ("\n".join(g.lines), bo)
+    return "// __borrow returns 1 when `a < b` and 0 otherwise.\nfunction __borrow(a: Fe, b: Fe): u64 {\n%s\n  %s\n}\n" % ("\n".join(g.lines), bo)
 
 def fe_fn(name, v):
     l = limbs(v)
-    return "function %s(): Fe {\n  return Fe { l0: %s, l1: %s, l2: %s, l3: %s };\n}\n" % (name, lit(l[0]), lit(l[1]), lit(l[2]), lit(l[3]))
+    return "function %s(): Fe {\n  Fe { l0: %s, l1: %s, l2: %s, l3: %s }\n}\n" % (name, lit(l[0]), lit(l[1]), lit(l[2]), lit(l[3]))
 
 def ec_add(a, b):
     if a is None:

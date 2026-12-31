@@ -27,7 +27,7 @@ pub function signature(input: [u8], kind: u8): Result[(), pcm.AudioError] {
   if input[0] != kind || !wire.tag(input, 1, "vorbis") {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Validate fixed identification fields before constructing stream state.
@@ -60,7 +60,7 @@ pub function identification(input: [u8], limits: types.Limits): Result[types.Inf
   if small < 6 || small > 13 || large < small || large > 13 || input[29] != 1u8 {
     return Err(pcm.Header);
   }
-  return Ok(types.Info { sample_rate: rate as i32, channels: channels, small_exponent: small, large_exponent: large, bitrate_upper: wire.le(input, 16, 4) as i32, bitrate_nominal: wire.le(input, 20, 4) as i32, bitrate_lower: wire.le(input, 24, 4) as i32 });
+  Ok(types.Info { sample_rate: rate as i32, channels: channels, small_exponent: small, large_exponent: large, bitrate_upper: wire.le(input, 16, 4) as i32, bitrate_nominal: wire.le(input, 20, 4) as i32, bitrate_lower: wire.le(input, 24, 4) as i32 })
 }
 
 function copied(input: [u8]): u8[] {
@@ -68,7 +68,7 @@ function copied(input: [u8]): u8[] {
   for byte in input {
     value = value.append(byte);
   }
-  return value;
+  value
 }
 
 function field(input: [u8], at: i32): Result[(u8[], i32), pcm.AudioError] {
@@ -84,7 +84,7 @@ function field(input: [u8], at: i32): Result[(u8[], i32), pcm.AudioError] {
     return Err(pcm.Truncated);
   }
   let end = start + count as i32;
-  return Ok((copied(input[start:end]), end));
+  Ok((copied(input[start:end]), end))
 }
 
 // Keep exact-byte metadata parsing beside count and extent bounds.
@@ -119,11 +119,11 @@ pub function comments(input: [u8], limits: types.Limits): Result[Tags, pcm.Audio
   if (input[at] & 1u8) == 0u8 {
     return Err(pcm.Header);
   }
-  return Ok(Tags { vendor: vendor, comments: comments });
+  Ok(Tags { vendor: vendor, comments: comments })
 }
 
 function folded(byte: u8): u8 {
-  return if byte >= 65u8 && byte <= 90u8 { byte + 32u8 } else { byte };
+  if byte >= 65u8 && byte <= 90u8 { byte + 32u8 } else { byte }
 }
 
 function named(comment: [u8], key: [u8]): bool {
@@ -135,7 +135,7 @@ function named(comment: [u8], key: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function values(tags: Tags, key: string): u8[][] {
@@ -146,6 +146,6 @@ pub function values(tags: Tags, key: string): u8[][] {
       out = out.append(copied(comment[name.len() + 1:]));
     }
   }
-  return out;
+  out
 }
 ```

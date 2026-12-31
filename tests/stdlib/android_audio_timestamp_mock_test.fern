@@ -14,7 +14,7 @@ function available(value: i32, position: i64, time_ns: i64, channels: i32): bool
   let Some(anchor) = stamp else {
     return false;
   };
-  return anchor.frame_position == position && anchor.monotonic_ns == time_ns && calls() == 1;
+  anchor.frame_position == position && anchor.monotonic_ns == time_ns && calls() == 1
 }
 
 function unavailable(value: i32, channels: i32): bool {
@@ -24,7 +24,7 @@ function unavailable(value: i32, channels: i32): bool {
   if let Some(_) = stamp {
     return false;
   }
-  return calls() == 1;
+  calls() == 1
 }
 
 function results(channels: i32): i32 {
@@ -42,7 +42,7 @@ function results(channels: i32): i32 {
       return 300 + value;
     }
   }
-  return 0;
+  0
 }
 
 function repeated(channels: i32): i32 {
@@ -54,7 +54,7 @@ function repeated(channels: i32): i32 {
       return 402;
     }
   }
-  return 0;
+  0
 }
 
 @import("libaaudio.so", "mock_timestamp_value")
@@ -69,7 +69,7 @@ function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bo
   }
   counters(written, read);
   let stereo = audio.Music { ptr: ptr, rate: 48000, channels: 2 }.pending_frames();
-  return stereo == expected && calls() == wanted_calls;
+  stereo == expected && calls() == wanted_calls
 }
 
 function routed_devices(): bool {
@@ -89,7 +89,7 @@ function routed_devices(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function format_readings(): bool {
@@ -113,7 +113,7 @@ function format_readings(): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -155,5 +155,5 @@ function main(): i32 {
       return repeat;
     }
   }
-  return 0;
+  0
 }

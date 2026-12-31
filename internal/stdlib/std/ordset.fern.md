@@ -66,7 +66,7 @@ pub struct OrdSet[T] { root: ordmap.OrdMap[T, i32] }
 <<4 pub function new[T](): OrdSet[T]>>=
 pub function new[T](): OrdSet[T] {
   let e: ordmap.OrdMap[T, i32] = ordmap.new();
-  return OrdSet { root: e };
+  OrdSet { root: e }
 }
 
 pub function of[T: cmp.Ord](xs: T[]): OrdSet[T] {
@@ -76,75 +76,75 @@ pub function of[T: cmp.Ord](xs: T[]): OrdSet[T] {
     s = s.insert(xs[i]);
     i += 1;
   }
-  return s;
+  s
 }
 
 pub function (s: OrdSet[T]) len(): i32 {
-  return s.root.len();
+  s.root.len()
 }
 
 pub function (s: OrdSet[T]) is_empty(): bool {
-  return s.root.is_empty();
+  s.root.is_empty()
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) insert(x: T): OrdSet[T] {
-  return OrdSet { root: s.root.insert(x, 0) };
+  OrdSet { root: s.root.insert(x, 0) }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) remove(x: T): OrdSet[T] {
-  return OrdSet { root: s.root.remove(x) };
+  OrdSet { root: s.root.remove(x) }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) contains(x: T): bool {
-  return s.root.contains(x);
+  s.root.contains(x)
 }
 
 pub function (s: OrdSet[T]) min(): Option[T] {
-  return s.root.min_key();
+  s.root.min_key()
 }
 
 pub function (s: OrdSet[T]) max(): Option[T] {
-  return s.root.max_key();
+  s.root.max_key()
 }
 
 pub function (s: OrdSet[T]) at(i: i32): Option[T] {
-  return s.root.key_at(i);
+  s.root.key_at(i)
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) index_of(x: T): Option[i32] {
-  return s.root.index_of(x);
+  s.root.index_of(x)
 }
 
 pub function (s: OrdSet[T]) iter(): iter.Mapped[ordmap.OrdIter[T, i32], (T, i32), T] {
-  return s.root.iter().map((e: (T, i32)): T => e.0);
+  s.root.iter().map((e: (T, i32)): T => e.0)
 }
 
 pub function (s: OrdSet[T]) to_array(): T[] {
-  return s.root.keys();
+  s.root.keys()
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) union(other: OrdSet[T]): OrdSet[T] {
-  return OrdSet { root: s.root.merge(other.root) };
+  OrdSet { root: s.root.merge(other.root) }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) intersection(other: OrdSet[T]): OrdSet[T] {
-  return OrdSet { root: s.root.intersection(other.root) };
+  OrdSet { root: s.root.intersection(other.root) }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) difference(other: OrdSet[T]): OrdSet[T] {
-  return OrdSet { root: s.root.difference(other.root) };
+  OrdSet { root: s.root.difference(other.root) }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): bool {
   if s.len() > other.len() {
     return false;
   }
-  return s.root.difference(other.root).is_empty();
+  s.root.difference(other.root).is_empty()
 }
 
 impl[T: cmp.Ord] cmp.Eq for OrdSet[T] {
   function (self: OrdSet[T]) eq(other: OrdSet[T]): bool {
-    return self.len() == other.len() && self.cmp(other) == 0;
+    self.len() == other.len() && self.cmp(other) == 0
   }
 }
 
@@ -161,13 +161,13 @@ impl[T: cmp.Ord] cmp.Ord for OrdSet[T] {
       }
       i += 1;
     }
-    return xs.len().cmp(ys.len());
+    xs.len().cmp(ys.len())
   }
 }
 
 impl[T: cmp.Hash] cmp.Hash for OrdSet[T] {
   function (self: OrdSet[T]) hash(): i32 {
-    return self.fold(17, (h: i32, x: T) => h * 31 + x.hash());
+    self.fold(17, (h: i32, x: T) => h * 31 + x.hash())
   }
 }
 
@@ -183,16 +183,16 @@ impl[T: cmp.Display] cmp.Display for OrdSet[T] {
       out += xs[i].to_string();
       i += 1;
     }
-    return out + "}";
+    out + "}"
   }
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) filter(pred: (T) => bool): OrdSet[T] {
-  return OrdSet { root: s.root.filter((k: T, v: i32) => pred(k)) };
+  OrdSet { root: s.root.filter((k: T, v: i32) => pred(k)) }
 }
 
 pub function (s: OrdSet[T]) fold[A](init: A, f: (A, T) => A): A {
-  return s.root.fold(init, (a: A, k: T, v: i32) => f(a, k));
+  s.root.fold(init, (a: A, k: T, v: i32) => f(a, k))
 }
 
 pub function (s: OrdSet[T]) for_each(f: (T) => ()): () {
@@ -200,18 +200,18 @@ pub function (s: OrdSet[T]) for_each(f: (T) => ()): () {
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) is_valid(): bool {
-  return s.root.is_valid();
+  s.root.is_valid()
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) is_superset(other: OrdSet[T]): bool {
-  return other.is_subset(s);
+  other.is_subset(s)
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) is_disjoint(other: OrdSet[T]): bool {
-  return s.intersection(other).is_empty();
+  s.intersection(other).is_empty()
 }
 
 pub function (s: OrdSet[T: cmp.Ord]) symmetric_difference(other: OrdSet[T]): OrdSet[T] {
-  return s.difference(other).union(other.difference(s));
+  s.difference(other).union(other.difference(s))
 }
 ```

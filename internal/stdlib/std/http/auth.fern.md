@@ -152,7 +152,7 @@ pub function token_eq(a: string, b: string): bool {
     diff |= x ^ y;
     i += 1;
   }
-  return diff == 0;
+  diff == 0
 }
 ```
 
@@ -166,11 +166,11 @@ function __has_control(bytes: u8[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __challenge(status: i32, detail: string, challenge: string): HttpResponse {
-  return http.problem(status, "", detail).with_header("WWW-Authenticate", challenge);
+  http.problem(status, "", detail).with_header("WWW-Authenticate", challenge)
 }
 
 function __user_pass(encoded: string): Option[(string, string)] {
@@ -211,15 +211,15 @@ function __token68(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function __token68_byte(c: i32): bool {
-  return __alnum(c) || c == 45 || c == 46 || c == 95 || c == 126 || c == 43 || c == 47;
+  __alnum(c) || c == 45 || c == 46 || c == 95 || c == 126 || c == 43 || c == 47
 }
 
 function __alnum(c: i32): bool {
-  return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 function __quoted(s: string): string {
@@ -230,6 +230,6 @@ function __quoted(s: string): string {
     }
     out = out.append(b);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 ```

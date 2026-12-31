@@ -1,5 +1,5 @@
 function magics(): i64[] {
-  return [
+  [
     0x5a3c69f0 as i64,
     0x61636673 as i64,
     0xadf5 as i64,
@@ -137,11 +137,11 @@ function magics(): i64[] {
     0x2fc12fc1 as i64,
     0x5a4f4653 as i64,
     0x58295829 as i64,
-  ];
+  ]
 }
 
 function names(): string[] {
-  return [
+  [
     "aafs",
     "acfs",
     "adfs",
@@ -279,7 +279,7 @@ function names(): string[] {
     "zfs",
     "zonefs",
     "zsmallocfs",
-  ];
+  ]
 }
 
 pub function name(magic: i64): Option[string] {
@@ -291,5 +291,5 @@ pub function name(magic: i64): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }

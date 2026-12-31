@@ -36,11 +36,11 @@ function encode(src: u8[]): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function fail_decode(out: u8[], why: string): Decoded {
-  return Decoded { ok: false, bytes: out, err: why };
+  Decoded { ok: false, bytes: out, err: why }
 }
 
 function decode(enc: u8[]): Decoded {
@@ -77,7 +77,7 @@ function decode(enc: u8[]): Decoded {
       }
     }
   }
-  return Decoded { ok: true, bytes: out, err: "" };
+  Decoded { ok: true, bytes: out, err: "" }
 }
 
 function bytes_equal(a: u8[], b: u8[]): bool {
@@ -91,7 +91,7 @@ function bytes_equal(a: u8[], b: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function is_prefix(p: u8[], whole: u8[]): bool {
@@ -105,7 +105,7 @@ function is_prefix(p: u8[], whole: u8[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function show(bs: u8[]): string {
@@ -121,7 +121,7 @@ function show(bs: u8[]): string {
   if bs.len() > 24 {
     out = out + " …(" + bs.len().to_string() + ")";
   }
-  return out;
+  out
 }
 
 function repeated(b: i32, n: i32): u8[] {
@@ -131,7 +131,7 @@ function repeated(b: i32, n: i32): u8[] {
     out = out.append(b as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function lcg_bytes(seed: i32, n: i32): u8[] {
@@ -147,7 +147,7 @@ function lcg_bytes(seed: i32, n: i32): u8[] {
     out = out.append(v as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function exhaustive(): u8[][] {
@@ -176,7 +176,7 @@ function exhaustive(): u8[][] {
     cur = next;
     len += 1;
   }
-  return out;
+  out
 }
 
 function edge_cases(): u8[][] {
@@ -211,7 +211,7 @@ function edge_cases(): u8[][] {
     }
     s += 1;
   }
-  return out;
+  out
 }
 
 function corpus(): u8[][] {
@@ -222,7 +222,7 @@ function corpus(): u8[][] {
     out = out.append(e[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_it_round_trips_the_whole_corpus(): test.TestOutcome {
@@ -243,7 +243,7 @@ function test_it_round_trips_the_whole_corpus(): test.TestOutcome {
   if cs.len() < 400 {
     return test.fail("the corpus is only " + cs.len().to_string() + " cases");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_byte_value_survives(): test.TestOutcome {
@@ -261,7 +261,7 @@ function test_every_byte_value_survives(): test.TestOutcome {
     }
     b += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_it_actually_compresses_runs(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_it_actually_compresses_runs(): test.TestOutcome {
   if !d.ok || !bytes_equal(d.bytes, run) {
     return test.fail("the compressed run did not round-trip");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_it_never_expands_past_the_bound(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_it_never_expands_past_the_bound(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_truncated_stream_is_rejected_or_a_prefix(): test.TestOutcome {
@@ -331,7 +331,7 @@ function test_a_truncated_stream_is_rejected_or_a_prefix(): test.TestOutcome {
   if checked < 500 {
     return test.fail("only " + checked.to_string() + " truncations were checked");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_reserved_header_is_rejected(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_the_reserved_header_is_rejected(): test.TestOutcome {
   if !is_prefix(d2.bytes, repeated(3, 4)) {
     return test.fail("the partial output before the bad header is wrong");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_input(): test.TestOutcome {
@@ -361,7 +361,7 @@ function test_the_empty_input(): test.TestOutcome {
   if !d.ok || d.bytes.len() != 0 {
     return test.fail("the empty encoding did not decode to nothing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_encoding_is_canonical(): test.TestOutcome {
@@ -380,7 +380,7 @@ function test_the_encoding_is_canonical(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -416,5 +416,5 @@ function main(): i32 {
   r = r.it("the reserved header is rejected", test_the_reserved_header_is_rejected);
   r = r.it("the empty input", test_the_empty_input);
   r = r.it("the encoding is canonical", test_the_encoding_is_canonical);
-  return r.finish();
+  r.finish()
 }

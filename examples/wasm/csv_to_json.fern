@@ -9,7 +9,7 @@ function row_to_object(headers: string[], row: string[]): json.JsonValue {
   for i in 0..headers.len().min(row.len()) {
     m = m.insert(headers[i].trim().to_owned(), JString(row[i].trim().to_owned()));
   }
-  return JObject(m);
+  JObject(m)
 }
 
 function main(): i32 {
@@ -30,5 +30,5 @@ function main(): i32 {
     }
   }
   print(json.encode(JArray(rows)));
-  return 0;
+  0
 }

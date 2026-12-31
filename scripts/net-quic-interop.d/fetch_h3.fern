@@ -30,7 +30,7 @@ function shown(label: string, r: Result[HttpResponse, fetch.FetchError]): string
       return f"fern fetch: {label} -> error {e.message()}";
     }
   }
-  return label;
+  label
 }
 
 function kept_h3(pool: fetch.Idle): i32 {
@@ -40,7 +40,7 @@ function kept_h3(pool: fetch.Idle): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function main(): i32 {
@@ -75,5 +75,5 @@ function main(): i32 {
   if first.is_ok() && again.is_ok() && posted.is_ok() && resumed.is_ok() {
     return 0;
   }
-  return 1;
+  1
 }

@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/headers";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function dimensions(width: i64, height: i64, preview: bool, offset: i32): bool {
@@ -25,7 +25,7 @@ function dimensions(width: i64, height: i64, preview: bool, offset: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function image_dimensions(): test.TestOutcome {
@@ -38,7 +38,7 @@ function image_dimensions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function all_ratios(): test.TestOutcome {
@@ -52,7 +52,7 @@ function all_ratios(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function preview_dimensions(): test.TestOutcome {
@@ -65,7 +65,7 @@ function preview_dimensions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function goldens(): test.TestOutcome {
@@ -94,7 +94,7 @@ function goldens(): test.TestOutcome {
       return test.fail("independent animation golden");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function animation(): test.TestOutcome {
@@ -123,7 +123,7 @@ function animation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -145,7 +145,7 @@ function invalid(): test.TestOutcome {
   if !match headers.dimension_fields(1i64, 5441i64, true) { Err(headers.Value) => true, _ => false } {
     return test.fail("unrepresentable preview height");
   }
-  return test.assert_true(match headers.read_dimensions([], -1i64, 0i64, false) { Err(headers.Input(bits.Bounds)) => true, _ => false });
+  test.assert_true(match headers.read_dimensions([], -1i64, 0i64, false) { Err(headers.Input(bits.Bounds)) => true, _ => false })
 }
 
 function main(): i32 {
@@ -156,5 +156,5 @@ function main(): i32 {
   suite = suite.it("independent dimension and animation goldens", goldens);
   suite = suite.it("animation tick rates, loops and timecodes", animation);
   suite = suite.it("malformed domains and unrepresentable values", invalid);
-  return suite.finish();
+  suite.finish()
 }

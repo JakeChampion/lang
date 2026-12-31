@@ -19,11 +19,11 @@ pub function entry(pkg: string, cls: string, original: string, name: string): En
   if name.len() > 0 {
     label = name;
   }
-  return Entry { key: pkg + "/" + cls, pkg: pkg, original: original, label: label, folded: fold(label), folded_original: fold(original) };
+  Entry { key: pkg + "/" + cls, pkg: pkg, original: original, label: label, folded: fold(label), folded_original: fold(original) }
 }
 
 pub function renamed(e: Entry): bool {
-  return e.label != e.original;
+  e.label != e.original
 }
 
 // `s` in lower case, with the accents of Latin letters taken off, for search
@@ -40,7 +40,7 @@ pub function fold(s: string): string {
       out += latin(cp);
     }
   }
-  return out;
+  out
 }
 
 // The base letter of a Latin-1 or Latin Extended-A letter, in lower case.
@@ -51,7 +51,7 @@ function latin(cp: i32): string {
   if i >= 0 && i < table.len() && table[i] != 42u8 {
     return table.slice_snap(i, i + 1);
   }
-  return (cp as char).to_lower().to_string();
+  (cp as char).to_lower().to_string()
 }
 
 // The apps with the names in `s`, sorted by the name that Paper shows.
@@ -60,7 +60,7 @@ pub function named(apps: Entry[], s: Settings): Entry[] {
   for a in apps {
     out = out.append(entry(a.pkg, a.key.split_at(a.pkg.len() + 1).1, a.original, name_of(s, a.key)));
   }
-  return sort_entries(out);
+  sort_entries(out)
 }
 
 function sort_entries(xs: Entry[]): Entry[] {
@@ -82,14 +82,14 @@ function sort_entries(xs: Entry[]): Entry[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 function before(a: Entry, b: Entry): bool {
   if a.folded != b.folded {
     return a.folded < b.folded;
   }
-  return a.key <= b.key;
+  a.key <= b.key
 }
 
 // How well `e` matches the folded query `q`: 0 for a prefix of the name, 1
@@ -104,7 +104,7 @@ pub function rank(e: Entry, q: string): i32 {
   if r < 0 {
     return -1;
   }
-  return r + 3;
+  r + 3
 }
 
 function rank_in(text: string, q: string): i32 {
@@ -117,7 +117,7 @@ function rank_in(text: string, q: string): i32 {
   if text.contains(q) {
     return 2;
   }
-  return -1;
+  -1
 }
 
 // List visible apps for an empty query. For a search, return matches in rank order.
@@ -139,7 +139,7 @@ pub function search(apps: Entry[], query: string, settings: Settings): Entry[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function find(apps: Entry[], key: string): Option[Entry] {
@@ -148,7 +148,7 @@ pub function find(apps: Entry[], key: string): Option[Entry] {
       return Some(a);
     }
   }
-  return None;
+  None
 }
 
 // The first app of package `pkg`.
@@ -158,7 +158,7 @@ pub function find_package(apps: Entry[], pkg: string): Option[Entry] {
       return Some(a);
     }
   }
-  return None;
+  None
 }
 
 // The packages that "Force stop other apps" stops: each package of `apps`
@@ -170,7 +170,7 @@ pub function stop_targets(apps: Entry[], s: Settings): string[] {
       out = out.append(a.pkg);
     }
   }
-  return out;
+  out
 }
 
 // --- lists of keys
@@ -181,7 +181,7 @@ pub function has(xs: string[], v: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function without(xs: string[], v: string): string[] {
@@ -191,14 +191,14 @@ pub function without(xs: string[], v: string): string[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 pub function toggle(xs: string[], v: string): string[] {
   if has(xs, v) {
     return without(xs, v);
   }
-  return xs.append(v);
+  xs.append(v)
 }
 
 // `xs` with `v` moved by `delta` places, when it stays in the list.
@@ -224,7 +224,7 @@ pub function moved(xs: string[], v: string, delta: i32): string[] {
   if to == out.len() {
     res = res.append(v);
   }
-  return res;
+  res
 }
 
 // --- settings
@@ -262,7 +262,7 @@ pub struct Settings {
 }
 
 pub function defaults(): Settings {
-  return Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false, weather: true, music_button: true, rotate: false, keep: [] };
+  Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false, weather: true, music_button: true, rotate: false, keep: [] }
 }
 
 pub function name_of(s: Settings, key: string): string {
@@ -271,7 +271,7 @@ pub function name_of(s: Settings, key: string): string {
       return n.name;
     }
   }
-  return "";
+  ""
 }
 
 // The settings with the name `name` for `key`. An empty name gives the app
@@ -287,7 +287,7 @@ pub function with_name(s: Settings, key: string, name: string): Settings {
   if clean.len() > 0 {
     names = names.append(Name { key: key, name: clean });
   }
-  return Settings { ...s, names: names };
+  Settings { ...s, names: names }
 }
 
 // The end of the block of `key`, or 0 when it is not blocked at `now`.
@@ -297,7 +297,7 @@ pub function blocked_until(s: Settings, key: string, now: i64): i64 {
       return b.until;
     }
   }
-  return 0i64;
+  0i64
 }
 
 // The settings with `key` blocked until `until`, or not blocked for 0. The
@@ -312,7 +312,7 @@ pub function with_block(s: Settings, key: string, until: i64, now: i64): Setting
   if until > now {
     out = out.append(Block { key: key, until: until });
   }
-  return Settings { ...s, blocks: out };
+  Settings { ...s, blocks: out }
 }
 
 // `units` resolved: true for Fahrenheit. `country` is the country of the
@@ -324,19 +324,19 @@ pub function fahrenheit(s: Settings, country: string): bool {
   if s.units == "c" {
     return false;
   }
-  return has(["US", "LR", "MM", "BS", "BZ", "KY", "PW"], country);
+  has(["US", "LR", "MM", "BS", "BZ", "KY", "PW"], country)
 }
 
 // `s` with no tab and no line break, for a field of a line.
 pub function flat(s: string): string {
-  return s.replace("\t", " ").replace("\r", " ").replace("\n", " ");
+  s.replace("\t", " ").replace("\r", " ").replace("\n", " ")
 }
 
 function bit(b: bool): string {
   if b {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 // The settings file: one setting on each line, with the fields after the
@@ -375,7 +375,7 @@ pub function format_settings(s: Settings): string {
   out += "weather\t" + bit(s.weather) + "\n";
   out += "music_button\t" + bit(s.music_button) + "\n";
   out += "rotate\t" + bit(s.rotate) + "\n";
-  return out;
+  out
 }
 
 pub function parse_settings(text: string): Settings {
@@ -425,7 +425,7 @@ pub function parse_settings(text: string): Settings {
       s = Settings { ...s, rotate: v == "1" };
     }
   }
-  return s;
+  s
 }
 
 // The digits at the start of `s` as a number, or 0.
@@ -437,7 +437,7 @@ pub function digits(s: string): i64 {
     }
     v = v * 10i64 + (c - 48u8) as i64;
   }
-  return v;
+  v
 }
 
 // --- notifications
@@ -448,7 +448,7 @@ pub function holds(s: Settings, own_pkg: string, pkg: string, category: string, 
   if !s.filter_on || pkg == own_pkg || has(s.allowed, pkg) || !clearable || ongoing {
     return false;
   }
-  return !has(["call", "alarm", "navigation", "transport"], category);
+  !has(["call", "alarm", "navigation", "transport"], category)
 }
 
 // A notification the filter took from the shade. `key` is the key of the
@@ -462,7 +462,7 @@ pub function format_held(items: Held[]): string {
   for h in items {
     out += flat(h.pkg) + "\t" + flat(h.app) + "\t" + flat(h.title) + "\t" + flat(h.text) + "\t" + h.posted.to_string() + "\t" + flat(h.key) + "\n";
   }
-  return out;
+  out
 }
 
 pub function parse_held(text: string): Held[] {
@@ -473,7 +473,7 @@ pub function parse_held(text: string): Held[] {
       out = out.append(Held { pkg: f[0], app: f[1], title: f[2], text: f[3], posted: digits(f[4]), key: f[5] });
     }
   }
-  return out;
+  out
 }
 
 // `items` with `h` first and at most MAX_HELD in all.
@@ -484,7 +484,7 @@ pub function add_held(items: Held[], h: Held): Held[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 pub function without_held(items: Held[], key: string): Held[] {
@@ -494,7 +494,7 @@ pub function without_held(items: Held[], key: string): Held[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 // The line of a held notification in the list: its title and its text.
@@ -505,7 +505,7 @@ pub function held_body(h: Held): string {
   if h.text.len() == 0 {
     return h.title;
   }
-  return h.title + ": " + h.text;
+  h.title + ": " + h.text
 }
 
 // --- weather
@@ -522,7 +522,7 @@ pub function weather_url(lat: f64, lon: f64, fahrenheit: bool): string {
   if fahrenheit {
     unit = "fahrenheit";
   }
-  return "https://api.open-meteo.com/v1/forecast?latitude=" + coord(lat) + "&longitude=" + coord(lon) + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=" + unit + "&timezone=auto&forecast_days=1";
+  "https://api.open-meteo.com/v1/forecast?latitude=" + coord(lat) + "&longitude=" + coord(lon) + "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=" + unit + "&timezone=auto&forecast_days=1"
 }
 
 // `v` with three decimals, which is about 100 metres.
@@ -541,7 +541,7 @@ function coord(v: f64): string {
   if neg {
     return "-" + out;
   }
-  return out;
+  out
 }
 
 // The weather in an Open-Meteo reply, or None when the reply has none.
@@ -567,14 +567,14 @@ pub function parse_weather(body: string): Option[Weather] {
   let Some(lo) = first_number(d, day, "temperature_2m_min") else {
     return None;
   };
-  return Some(Weather { temp: t, high: hi, low: lo, code: code as i32 });
+  Some(Weather { temp: t, high: hi, low: lo, code: code as i32 })
 }
 
 function number(d: json.Document, n: i32, key: string): Option[f64] {
   let Some(v) = d.get(n, key) else {
     return None;
   };
-  return d.as_f64(v);
+  d.as_f64(v)
 }
 
 function first_number(d: json.Document, n: i32, key: string): Option[f64] {
@@ -587,7 +587,7 @@ function first_number(d: json.Document, n: i32, key: string): Option[f64] {
   let Some(c) = d.first(a) else {
     return None;
   };
-  return d.as_f64(c);
+  d.as_f64(c)
 }
 
 pub function sky(w: Weather): Sky {
@@ -610,7 +610,7 @@ pub function sky(w: Weather): Sky {
   if c >= 95 {
     return Storm;
   }
-  return Rain;
+  Rain
 }
 
 pub function describe(w: Weather): string {
@@ -648,11 +648,11 @@ pub function describe(w: Weather): string {
   if c >= 95 {
     return "Thunderstorms";
   }
-  return "Weather";
+  "Weather"
 }
 
 pub function degrees(v: f64): string {
-  return (v.round() as i64).to_string();
+  (v.round() as i64).to_string()
 }
 
 // --- time
@@ -664,7 +664,7 @@ function floor_div(a: i64, b: i64): i64 {
   if a % b != 0i64 && a < 0i64 != b < 0i64 {
     return q - 1i64;
   }
-  return q;
+  q
 }
 
 // The year, month (1 to 12) and day of the days since 1970-01-01.
@@ -684,7 +684,7 @@ pub function civil(days: i64): (i64, i32, i32) {
   if m <= 2i64 {
     y += 1i64;
   }
-  return (y, m as i32, d);
+  (y, m as i32, d)
 }
 
 // The date line of the home screen, such as "Thursday, August 21", for the
@@ -695,7 +695,7 @@ pub function date_text(local_ms: i64): string {
   let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   let wd = (days % 7i64 + 7i64) % 7i64;
   let (_, m, d) = civil(days);
-  return weekdays[wd as i32] + ", " + months[m - 1] + " " + d.to_string();
+  weekdays[wd as i32] + ", " + months[m - 1] + " " + d.to_string()
 }
 
 // The time of the local time `local_ms`, such as "9:06", or "21:06" on a
@@ -715,16 +715,16 @@ pub function time_text(local_ms: i64, h24: bool): string {
   if m < 10 {
     mm = "0" + mm;
   }
-  return h.to_string() + ":" + mm;
+  h.to_string() + ":" + mm
 }
 
 // The Unix time of the next local midnight after `now`, with the offset
 // `offset` from UTC.
 pub function next_midnight(now: i64, offset: i64): i64 {
-  return (floor_div(now + offset, DAY_MS) + 1i64) * DAY_MS - offset;
+  (floor_div(now + offset, DAY_MS) + 1i64) * DAY_MS - offset
 }
 
 // The milliseconds to the next whole minute after `now`.
 pub function to_next_minute(now: i64): i64 {
-  return 60000i64 - (now % 60000i64 + 60000i64) % 60000i64;
+  60000i64 - (now % 60000i64 + 60000i64) % 60000i64
 }

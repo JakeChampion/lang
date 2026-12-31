@@ -6,5 +6,5 @@ pub function main(): i32 {
     return 180;
   }
   print("current caller class reference passed");
-  return 0;
+  0
 }

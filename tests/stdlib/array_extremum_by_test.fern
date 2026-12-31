@@ -2,11 +2,11 @@ import "std/test";
 import "std/array";
 
 function cmp_i(a: i32, b: i32): i32 {
-  return a - b;
+  a - b
 }
 
 function cmp_len(a: string, b: string): i32 {
-  return a.len() - b.len();
+  a.len() - b.len()
 }
 
 function test_max_by(): test.TestOutcome {
@@ -128,5 +128,5 @@ function main(): i32 {
   r = r.it("max_by ties first", test_max_by_ties_first);
   r = r.it("min_by ties first", test_min_by_ties_first);
   r = r.it("max_by single", test_max_by_single);
-  return r.finish();
+  r.finish()
 }

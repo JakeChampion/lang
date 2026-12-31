@@ -24,7 +24,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, posted_ns: -1i64, done: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => if s.posted_ns >= 0i64 && !s.done { 500 } else { -1 });
-  return 0 as usize;
+  0 as usize
 }
 
 function step(s: App, e: android.Event): App {
@@ -62,5 +62,5 @@ function post(s: App): App {
   let n = notify.note(ID, "fern-test", "Fern notify test", "posted by std/android/notify");
   log.warn("notifytest: posted " + notify.post(s.ctx, n).to_string());
   log.warn("notifytest: progress " + notify.post(s.ctx, notify.Note { ...n, text: "half done", progress: 50, ongoing: true }).to_string());
-  return App { ...s, posted_ns: clock.monotonic_nanos() };
+  App { ...s, posted_ns: clock.monotonic_nanos() }
 }

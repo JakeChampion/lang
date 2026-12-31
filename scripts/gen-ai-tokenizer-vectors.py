@@ -78,10 +78,10 @@ def trained():
 
 
 def cases(name, note, t):
-    print(f"// {note}\npub function {name}(): Case[] {{\n  return [")
+    print(f"// {note}\npub function {name}(): Case[] {{\n  [")
     for s, ids, whole, plain in rows(t):
         print(f'    Case {{ text: "{s.encode().hex()}", ids: [{", ".join(map(str, ids))}], whole: "{whole.encode().hex()}", plain: "{plain.encode().hex()}" }},')
-    print("  ];\n}\n")
+    print("  ]\n}\n")
 
 
 def main():
@@ -93,8 +93,8 @@ def main():
     whole = json.loads(t.to_str())
     print("// A small byte-level BPE tokenizer, and the tokens that the reference\n// library gives with it. scripts/gen-ai-tokenizer-vectors.py makes this\n// file. Do not edit it.\n")
     print("// One test string. `text`, `whole` and `plain` are UTF-8 in hexadecimal:\n// the string, its decoded tokens, and its decoded tokens with no special\n// tokens.\npub struct Case { text: string, ids: i32[], whole: string, plain: string }\n")
-    print("// The `model` part of the tokenizer file.\npub function model(): string {\n  return " + fern(json.dumps(whole["model"], ensure_ascii=True, separators=(",", ":"))) + ";\n}\n")
-    print("// The `added_tokens` part of the tokenizer file.\npub function added(): string {\n  return " + fern(json.dumps(whole["added_tokens"], ensure_ascii=True, separators=(",", ":"))) + ";\n}\n")
+    print("// The `model` part of the tokenizer file.\npub function model(): string {\n  " + fern(json.dumps(whole["model"], ensure_ascii=True, separators=(",", ":"))) + "\n}\n")
+    print("// The `added_tokens` part of the tokenizer file.\npub function added(): string {\n  " + fern(json.dumps(whole["added_tokens"], ensure_ascii=True, separators=(",", ":"))) + "\n}\n")
     cases("digits", "The tokens with the pre-tokenizer of SmolLM2: each digit apart, then byte level.", t)
     t.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=True)
     cases("bytes", "The tokens with the byte-level pre-tokenizer only, as GPT-2 has it.", t)

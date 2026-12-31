@@ -2,7 +2,7 @@ import "std/string";
 import "std/number_parse";
 
 function width_of(n: i32): i32 {
-  return n.to_string().len();
+  n.to_string().len()
 }
 
 function main(): i32 {
@@ -52,5 +52,5 @@ function main(): i32 {
   if count > 0 {
     print(out);
   }
-  return 0;
+  0
 }

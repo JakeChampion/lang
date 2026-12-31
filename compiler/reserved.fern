@@ -1,7 +1,7 @@
 import "./util";
 
 pub function is_reserved_enum_name(name: string): bool {
-  return name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault";
+  name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault"
 }
 
 pub function reserved_enum_tparams(name: string): string[] {
@@ -12,7 +12,7 @@ pub function reserved_enum_tparams(name: string): string[] {
     return ["T", "E"];
   }
   let none: string[] = [];
-  return none;
+  none
 }
 
 // The type parameters of a built-in generic struct, which has no
@@ -24,7 +24,7 @@ pub function reserved_generic_params(name: string): i32 {
   if name == "Cell" {
     return 1;
   }
-  return 0;
+  0
 }
 
 pub function is_reserved_struct_name(name: string): bool {
@@ -37,7 +37,7 @@ pub function is_reserved_struct_name(name: string): bool {
     "MountEntry", "Pipe", "ProcessResult", "Pty",
     "Reader", "Socket", "WinSize", "Writer",
   ];
-  return util.index_of_str(reserved, name) >= 0;
+  util.index_of_str(reserved, name) >= 0
 }
 
 pub function reserved_struct_tparams(name: string): string[] {
@@ -48,5 +48,5 @@ pub function reserved_struct_tparams(name: string): string[] {
     return ["K", "V"];
   }
   let none: string[] = [];
-  return none;
+  none
 }

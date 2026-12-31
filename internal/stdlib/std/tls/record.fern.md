@@ -134,7 +134,7 @@ pub enum RecordError {
 ```fern
 <<6 pub function (e: RecordError) to_string(): string>>=
 pub function (e: RecordError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -206,15 +206,15 @@ function __content_type(b: i32): Result[ContentType, RecordError] {
   if b == 23 {
     return Ok(ApplicationData);
   }
-  return Err(UnexpectedContentType(b));
+  Err(UnexpectedContentType(b))
 }
 
 function __needs_content(t: ContentType): bool {
-  return t.code() == 21 || t.code() == 22;
+  t.code() == 21 || t.code() == 22
 }
 
 function __copy(src: [u8], from: i32, len: i32): u8[] {
-  return __bytes_range(src, from, from + len);
+  __bytes_range(src, from, from + len)
 }
 
 // A protected fragment is copied with room behind it for the five header bytes open authenticates.
@@ -230,11 +230,11 @@ function __fragment(src: [u8], from: i32, len: i32, code: i32): u8[] {
 }
 
 function __put(own dst: u8[], at: i32, src: [u8]): u8[] {
-  return __bytes_into(dst, at, src, 0, src.len());
+  __bytes_into(dst, at, src, 0, src.len())
 }
 
 function __header(own dst: u8[], at: i32, t: i32, version: i32, len: i32): u8[] {
-  return dst.with(at, t as u8).with(at + 1, (version >> 8 & 255) as u8).with(at + 2, (version & 255) as u8).with(at + 3, (len >> 8 & 255) as u8).with(at + 4, (len & 255) as u8);
+  dst.with(at, t as u8).with(at + 1, (version >> 8 & 255) as u8).with(at + 2, (version & 255) as u8).with(at + 3, (len >> 8 & 255) as u8).with(at + 4, (len & 255) as u8)
 }
 ```
 
@@ -262,7 +262,7 @@ pub function deframe(buf: [u8]): Result[Deframed, RecordError] {
   if at == buf.len() {
     return Ok(Deframed { records: records, rest: [] });
   }
-  return Ok(Deframed { records: records, rest: __copy(buf, at, buf.len() - at) });
+  Ok(Deframed { records: records, rest: __copy(buf, at, buf.len() - at) })
 }
 
 // The end of the last whole record in buf, every header up to it checked.
@@ -287,22 +287,22 @@ pub function framed_end(buf: [u8]): Result[i32, RecordError] {
     }
     at = at + 5 + len;
   }
-  return Ok(at);
+  Ok(at)
 }
 
 pub function record_end(buf: [u8], at: i32): i32 {
-  return at + 5 + (buf[at + 3] as i32 << 8 | buf[at + 4] as i32);
+  at + 5 + (buf[at + 3] as i32 << 8 | buf[at + 4] as i32)
 }
 
 // The whole record at buf[at], its fragment copied out; a protected one with room for open's header.
 pub function record_at(buf: [u8], at: i32): Result[Record, RecordError] {
   let code = buf[at] as i32;
-  return Ok(Record { content_type: __content_type(code)?, version: buf[at + 1] as i32 << 8 | buf[at + 2] as i32, fragment: __fragment(buf, at + 5, record_end(buf, at) - at - 5, code) });
+  Ok(Record { content_type: __content_type(code)?, version: buf[at + 1] as i32 << 8 | buf[at + 2] as i32, fragment: __fragment(buf, at + 5, record_end(buf, at) - at - 5, code) })
 }
 
 // r with a fragment of its own, for a record still held where another holds its fragment.
 pub function (r: Record) owned(): Record {
-  return Record { content_type: r.content_type, version: r.version, fragment: __fragment(r.fragment, 0, r.fragment.len(), r.content_type.code()) };
+  Record { content_type: r.content_type, version: r.version, fragment: __fragment(r.fragment, 0, r.fragment.len(), r.content_type.code()) }
 }
 
 pub function frame(t: ContentType, legacy_version: i32, data: [u8]): u8[] {
@@ -320,7 +320,7 @@ pub function frame(t: ContentType, legacy_version: i32, data: [u8]): u8[] {
     at = at + 5 + len;
     from += len;
   }
-  return out;
+  out
 }
 ```
 
@@ -337,7 +337,7 @@ pub struct Protection { suite: keyschedule.CipherSuite, key: u8[], iv: u8[], seq
 <<14 pub function protection(suite: keyschedule.CipherSuite, traffic_secret: [u8]): Protection>>=
 pub function protection(suite: keyschedule.CipherSuite, traffic_secret: [u8]): Protection {
   let k = keyschedule.traffic_keys(suite, traffic_secret);
-  return Protection { suite: suite, key: k.key, iv: k.iv, seq: 0 as u64, gcm: __gcm(suite, k.key), chacha: __chacha(suite, k.key) };
+  Protection { suite: suite, key: k.key, iv: k.iv, seq: 0 as u64, gcm: __gcm(suite, k.key), chacha: __chacha(suite, k.key) }
 }
 ```
 
@@ -409,7 +409,7 @@ pub function (p: Protection) kernel_info(): u8[] {
     out = out.with(at + i, (p.seq >> (8 * (7 - i)) as u64 & 255 as u64) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -497,11 +497,11 @@ function __advanceable(p: Protection): Result[(), RecordError] {
   if p.seq == 0xffffffffffffffff as u64 {
     return Err(SequenceExhausted);
   }
-  return Ok(());
+  Ok(())
 }
 
 function __advanced(p: Protection): Protection {
-  return Protection { ...p, seq: p.seq + 1 as u64 };
+  Protection { ...p, seq: p.seq + 1 as u64 }
 }
 ```
 
@@ -536,7 +536,7 @@ pub function (p: Protection) seal(t: ContentType, content: [u8], padding: i32): 
     out = out.with(i, 0 as u8);
     i += 1;
   }
-  return Ok(Sealed { record: __seal(p, out, 5, n)?, next: __advanced(p) });
+  Ok(Sealed { record: __seal(p, out, 5, n)?, next: __advanced(p) })
 }
 ```
 
@@ -559,7 +559,7 @@ pub function (p: Protection) seal_framed(t: ContentType, own buf: u8[]): Result[
   __inner_type(t.code(), n)?;
   __advanceable(p)?;
   buf = __header(buf, 0, 23, 0x0303, n + 1 + TAG_LEN).with(5 + n, t.code() as u8);
-  return Ok(Sealed { record: __seal(p, buf, 5, n + 1)?, next: __advanced(p) });
+  Ok(Sealed { record: __seal(p, buf, 5, n + 1)?, next: __advanced(p) })
 }
 ```
 
@@ -600,7 +600,7 @@ pub function (p: Protection) open(own r: Record): Result[Opened, RecordError] {
 // Appends the record header behind the fragment, into the room deframe left there.
 function __header_behind(own fragment: u8[], version: i32): u8[] {
   let n = fragment.len();
-  return fragment.append(23 as u8).append((version >> 8 & 255) as u8).append((version & 255) as u8).append((n >> 8 & 255) as u8).append((n & 255) as u8);
+  fragment.append(23 as u8).append((version >> 8 & 255) as u8).append((version & 255) as u8).append((n >> 8 & 255) as u8).append((n & 255) as u8)
 }
 ```
 
@@ -619,7 +619,7 @@ function __content_end(inner: [u8]): Result[i32, RecordError] {
   if end < 0 {
     return Err(NoContentType);
   }
-  return Ok(end);
+  Ok(end)
 }
 
 function __inner_type(code: i32, len: i32): Result[ContentType, RecordError] {
@@ -630,6 +630,6 @@ function __inner_type(code: i32, len: i32): Result[ContentType, RecordError] {
   if len == 0 && __needs_content(t) {
     return Err(EmptyFragment);
   }
-  return Ok(t);
+  Ok(t)
 }
 ```

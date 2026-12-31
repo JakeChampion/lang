@@ -11,5 +11,5 @@ function main(): i32 {
       total += m.get_or(j * 7, 0) as i64;
     }
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

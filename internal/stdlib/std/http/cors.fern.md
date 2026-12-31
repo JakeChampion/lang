@@ -77,32 +77,32 @@ pub struct Policy { origins: string[], methods: string[], headers: string[], exp
 ```fern
 <<4 pub function policy(origins: string[]): Policy>>=
 pub function policy(origins: string[]): Policy {
-  return Policy { origins: origins, methods: ["GET", "HEAD", "POST"], headers: [], exposed: [], credentials: false, max_age: None };
+  Policy { origins: origins, methods: ["GET", "HEAD", "POST"], headers: [], exposed: [], credentials: false, max_age: None }
 }
 
 pub function any_origin(): Policy {
-  return policy(["*"]);
+  policy(["*"])
 }
 
 pub function (p: Policy) with_methods(methods: string[]): Policy {
-  return Policy { ...p, methods: methods };
+  Policy { ...p, methods: methods }
 }
 
 pub function (p: Policy) with_headers(names: string[]): Policy {
-  return Policy { ...p, headers: names };
+  Policy { ...p, headers: names }
 }
 
 pub function (p: Policy) with_exposed(names: string[]): Policy {
-  return Policy { ...p, exposed: names };
+  Policy { ...p, exposed: names }
 }
 
 pub function (p: Policy) with_credentials(): Policy {
-  return Policy { ...p, credentials: true };
+  Policy { ...p, credentials: true }
 }
 
 // How long a browser may cache the preflight answer; it is sent in whole seconds.
 pub function (p: Policy) with_max_age(d: time.Duration): Policy {
-  return Policy { ...p, max_age: Some(d) };
+  Policy { ...p, max_age: Some(d) }
 }
 
 pub function cors(req: HttpRequest, p: Policy, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
@@ -129,7 +129,7 @@ pub function (p: Policy) allows_origin(origin: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[HttpResponse] {
@@ -157,7 +157,7 @@ pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[Http
   if let Some(age) = p.max_age {
     out = out.with_header("Access-Control-Max-Age", age.as_seconds().to_string());
   }
-  return Some(out);
+  Some(out)
 }
 ```
 
@@ -177,7 +177,7 @@ function __admits(p: Policy, origin: string, method: string, asked: string[]): b
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -194,7 +194,7 @@ pub function allowed(resp: HttpResponse, origin: string, p: Policy): HttpRespons
   if p.exposed.len() > 0 {
     out = out.with_header("Access-Control-Expose-Headers", p.exposed.join(", "));
   }
-  return out;
+  out
 }
 ```
 
@@ -211,7 +211,7 @@ function __origin_headers(resp: HttpResponse, origin: string, p: Policy): HttpRe
   if p.credentials {
     out = out.with_header("Access-Control-Allow-Credentials", "true");
   }
-  return out;
+  out
 }
 
 function __asked_headers(req: HttpRequest): string[] {
@@ -224,7 +224,7 @@ function __asked_headers(req: HttpRequest): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function __wildcard_origin(pattern: string, origin: string): bool {
@@ -237,7 +237,7 @@ function __wildcard_origin(pattern: string, origin: string): bool {
     return false;
   }
   let host = origin.slice_snap(scheme.len(), origin.len() - domain.len());
-  return host.len() > 0 && !host.contains("/") && !host.contains(":");
+  host.len() > 0 && !host.contains("/") && !host.contains(":")
 }
 
 function __has_str(xs: string[], x: string): bool {
@@ -246,7 +246,7 @@ function __has_str(xs: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __has_ci(xs: string[], x: string): bool {
@@ -255,6 +255,6 @@ function __has_ci(xs: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```

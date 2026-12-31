@@ -21,7 +21,7 @@ pub function expand(log: i32): i32 {
   let value = tables.EXP[magnitude & 255] | 256u32;
   let exponent = magnitude >> 8;
   let decoded = if exponent <= 9 { value >> (9 - exponent) as u32 } else { value << (exponent - 9 & 31) as u32 };
-  return (if log < 0 { 0u32 - decoded } else { decoded }) as i32;
+  (if log < 0 { 0u32 - decoded } else { decoded }) as i32
 }
 
 pub function medians(input: [u8], at: i32, size: i32, channels: i32): Result[u32[], pcm.AudioError] {
@@ -36,7 +36,7 @@ pub function medians(input: [u8], at: i32, size: i32, channels: i32): Result[u32
     }
     out = out.append(expand(log) as u32);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function region(own levels: u32[], base: i32, quotient: u32): (u32[], u32, u32) {
@@ -74,18 +74,18 @@ function validate(channels: i32, count: i32, levels: [u32], output: [i32]): Resu
   if count % channels != 0 {
     return Err(pcm.Buffer);
   }
-  return Ok(());
+  Ok(())
 }
 
 function sparse(levels: [u32], holding_zero: bool, holding_one: u32): bool {
-  return levels[0] < 2u32 && levels[3] < 2u32 && !holding_zero && holding_one == 0u32;
+  levels[0] < 2u32 && levels[3] < 2u32 && !holding_zero && holding_one == 0u32
 }
 
 function clear_levels(own levels: u32[]): u32[] {
   for j in 0..6 {
     levels = levels.with(j, 0u32);
   }
-  return levels;
+  levels
 }
 
 function zero_run(input: [u8], at: i64, end: i64, previous: u32, remaining: i32): Result[(i64, u32), pcm.AudioError] {
@@ -96,7 +96,7 @@ function zero_run(input: [u8], at: i64, end: i64, previous: u32, remaining: i32)
   if run > remaining as u32 {
     return Err(pcm.Header);
   }
-  return Ok((next, run));
+  Ok((next, run))
 }
 
 function read_unary(input: [u8], at: i64, end: i64): Result[(i64, u32), pcm.AudioError] {
@@ -108,7 +108,7 @@ function read_unary(input: [u8], at: i64, end: i64): Result[(i64, u32), pcm.Audi
   if extended > 4294967279u32 {
     return Err(pcm.Header);
   }
-  return Ok((stop, unary + extended));
+  Ok((stop, unary + extended))
 }
 
 pub function decode(input: [u8], at: i64, end: i64, channels: i32, count: i32, own levels: u32[], own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -146,6 +146,6 @@ pub function decode(input: [u8], at: i64, end: i64, channels: i32, count: i32, o
     let value = low + offset;
     output = output.with(i, (value ^ 0u32 - sign) as i32);
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

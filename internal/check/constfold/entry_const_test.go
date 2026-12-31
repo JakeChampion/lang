@@ -7,10 +7,11 @@ import (
 	"github.com/jakechampion/lang/internal/pkg/modload"
 )
 
-func TestEntryConstDoesNotReachImportedBodies(t *testing.T) {
+func TestEntryConstDoesNotReachImportedModules(t *testing.T) {
 	for _, src := range []string{
 		"import \"std/dns\";\nconst A: i32 = 1;\nfunction main(): i32 { print(A.to_string()); return 0; }\n",
 		"import \"std/dns\";\nconst A = 1;\nfunction main(): i32 { print(A.to_string()); return 0; }\n",
+		"import \"std/bidi\";\nconst PDF: string = \"p\";\nfunction main(): i32 { print(PDF); return 0; }\n",
 	} {
 		prog, _, err := modload.LoadSource(src)
 		if err != nil {

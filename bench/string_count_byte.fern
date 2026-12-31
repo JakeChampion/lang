@@ -5,7 +5,7 @@ function haystack(): string {
   for _ in 0..10 {
     s = s + s;
   }
-  return s;
+  s
 }
 
 function main(): i32 {
@@ -14,5 +14,5 @@ function main(): i32 {
   for _ in 0..6000 {
     acc = acc + hay.count_byte(b'a') + hay.count_byte(b'b');
   }
-  return acc % 97;
+  acc % 97
 }

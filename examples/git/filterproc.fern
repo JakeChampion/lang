@@ -27,7 +27,7 @@ struct Live { cmd: string, child: process.Child, caps: i32 }
 pub struct Processes { live: Cell[Live[]], stopped: Cell[process.Child[]] }
 
 pub function new(): Processes {
-  return Processes { live: cell_new([]), stopped: cell_new([]) };
+  Processes { live: cell_new([]), stopped: cell_new([]) }
 }
 
 // The result of one request. With `ok` false, git keeps the input bytes.
@@ -77,7 +77,7 @@ pub function apply(p: Processes, cmd: string, top: string, path: string, input: 
   } else if status != "error" {
     errors = errors.append("error: external filter '" + cmd + "' failed\n").concat(stop(p, cmd));
   }
-  return Applied { ok: false, bytes: input, errors: errors, fatal: "" };
+  Applied { ok: false, bytes: input, errors: errors, fatal: "" }
 }
 
 // Closes each process and waits for it, as git does when it exits, and
@@ -92,7 +92,7 @@ pub function stop_all(p: Processes): string[] {
   for c in p.stopped.replace([]) {
     process.close(c);
   }
-  return errors;
+  errors
 }
 
 function running(p: Processes, cmd: string): bool {
@@ -101,7 +101,7 @@ function running(p: Processes, cmd: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function caps_of(p: Processes, cmd: string): i32 {
@@ -110,7 +110,7 @@ function caps_of(p: Processes, cmd: string): i32 {
       return l.caps;
     }
   }
-  return 0;
+  0
 }
 
 // The line of `wait_or_whine` of git for a child that a signal stopped.
@@ -118,7 +118,7 @@ function died(cmd: string, sig: i32): string[] {
   if sig == 0 || sig == signal.SIGINT || sig == signal.SIGQUIT || sig == signal.SIGPIPE {
     return [];
   }
-  return ["error: " + cmd + " died of signal " + sig.to_string() + "\n"];
+  ["error: " + cmd + " died of signal " + sig.to_string() + "\n"]
 }
 
 // `subprocess_stop` of git: SIGTERM, then the wait with the pipes open.
@@ -136,7 +136,7 @@ function stop(p: Processes, cmd: string): string[] {
     }
   }
   p.live.set(kept);
-  return errors;
+  errors
 }
 
 // The line of git for a command that does not start (`start_command`). The
@@ -148,7 +148,7 @@ pub function cannot_start(cmd: string, e: IoError): string {
       return "error: cannot run " + cmd + ": No such file or directory\n";
     }
   }
-  return "fatal: cannot exec '" + cmd + "': " + errno.text(errno.of(e)) + "\n";
+  "fatal: cannot exec '" + cmd + "': " + errno.text(errno.of(e)) + "\n"
 }
 
 // `subprocess_start` of git. A command with no character special to the
@@ -191,7 +191,7 @@ function start(p: Processes, cmd: string, top: string): (bool, string[], string)
     set = set.append(if l.cmd == cmd { Live { ...l, caps: caps } } else { l });
   }
   p.live.set(set);
-  return (true, [], "");
+  (true, [], "")
 }
 
 // `subprocess_handshake` of git for "git-filter", version 2, and the
@@ -204,7 +204,7 @@ function handshake(p: Processes, cmd: string): (i32, string[], string) {
       return handshake_with(l.child.stdin, l.child.stdout, cmd);
     }
   }
-  return (0, [], "");
+  (0, [], "")
 }
 
 function handshake_with(w: Writer, r: Reader, cmd: string): (i32, string[], string) {
@@ -227,7 +227,7 @@ function handshake_with(w: Writer, r: Reader, cmd: string): (i32, string[], stri
   if asked.len() > 0 {
     return (0, asked, "");
   }
-  return capabilities(r, cmd);
+  capabilities(r, cmd)
 }
 
 // Writes a packet for each line and then a flush. It gives the error lines
@@ -243,7 +243,7 @@ function send(w: Writer, lines: (string, string)[]): string[] {
   if !write_flush(w) {
     return [FLUSH_FAILED, "error: Could not write flush packet\n"];
   }
-  return [];
+  []
 }
 
 // The version that the process chooses (`handshake_version` of git).
@@ -261,17 +261,17 @@ function version_of(r: Reader, cmd: string): Result[i32, (string[], string)] {
   if !flush {
     return Err((["error: Unexpected line '" + after + "', expected flush\n"], ""));
   }
-  return Ok(version);
+  Ok(version)
 }
 
 // One line of the handshake, or "<flush packet>" and true for a flush.
 function handshake_line(r: Reader, cmd: string, what: string): Result[(string, bool), (string[], string)] {
-  return match read_line(r) {
+  match read_line(r) {
     Data(b) => Ok((text(b), false)),
     Flush => Ok(("<flush packet>", true)),
     End => Err((["error: could not read " + what + " from subprocess '" + cmd + "'\n"], "")),
     Bad(message) => Err(([], message)),
-  };
+  }
 }
 
 // The capabilities of the process (`handshake_capabilities` of git). A
@@ -320,7 +320,7 @@ function request(p: Processes, cmd: string, path: string, input: u8[], wanted: i
       return (status, ok, bytes, [], fatal);
     }
   }
-  return ("", false, [], [], "");
+  ("", false, [], [], "")
 }
 
 // Writes the request and the data, and gives the error lines of git for a
@@ -352,7 +352,7 @@ function send_request(w: Writer, path: string, input: u8[], wanted: i32, blob: s
   if !write_flush(w) {
     return [FLUSH_FAILED];
   }
-  return [];
+  []
 }
 
 // The answer of the filter: the last status, true for the bytes of a
@@ -380,7 +380,7 @@ function read_response(r: Reader): (string, bool, u8[], string) {
     }
   }
   let (last, ended_again, fatal_again) = read_status(r, status);
-  return (last, fatal_again == "" && !ended_again && last == "success", array.flatten(parts), fatal_again);
+  (last, fatal_again == "" && !ended_again && last == "success", array.flatten(parts), fatal_again)
 }
 
 // `subprocess_read_status` of git: the last "status=" line up to a flush
@@ -420,7 +420,7 @@ function read_line(r: Reader): Packet {
     return Flush;
   }
   let nul = __memchr_bytes(b, 0, 0);
-  return Data(array.slice(b, 0, if nul >= 0 && nul < n { nul } else { n }));
+  Data(array.slice(b, 0, if nul >= 0 && nul < n { nul } else { n }))
 }
 
 // One packet (`packet_read_with_status` of git). Its data is shorter than
@@ -452,7 +452,7 @@ function read_packet(r: Reader, size: i32): Packet {
   if body.len() < len - 4 {
     return End;
   }
-  return Data(body);
+  Data(body)
 }
 
 // Up to `n` bytes of `r`, fewer only at the end of the pipe.
@@ -469,21 +469,21 @@ function read_full(r: Reader, n: i32): u8[] {
     got += chunk.len();
     parts = parts.append(chunk);
   }
-  return if parts.len() == 1 { parts[0] } else { array.flatten(parts) };
+  if parts.len() == 1 { parts[0] } else { array.flatten(parts) }
 }
 
 function write_packet(w: Writer, data: u8[]): bool {
-  return w.write_bytes(header(data.len() + 4).concat(data)).is_ok();
+  w.write_bytes(header(data.len() + 4).concat(data)).is_ok()
 }
 
 function write_flush(w: Writer): bool {
-  return w.write_bytes("0000".bytes()).is_ok();
+  w.write_bytes("0000".bytes()).is_ok()
 }
 
 // The four hexadecimal digits of the length of a packet.
 function header(n: i32): u8[] {
   let digits = "0123456789abcdef";
-  return [digits[n >> 12 & 15], digits[n >> 8 & 15], digits[n >> 4 & 15], digits[n & 15]];
+  [digits[n >> 12 & 15], digits[n >> 8 & 15], digits[n >> 4 & 15], digits[n & 15]]
 }
 
 function hex_value(b: u8): i32 {
@@ -496,7 +496,7 @@ function hex_value(b: u8): i32 {
   if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 // `strtol_i` of git: an int in base 10 that fills the whole text, after
@@ -527,9 +527,9 @@ function strtol_i(s: string): Option[i32] {
   if signed > 2147483647 || signed < -2147483648 {
     return None;
   }
-  return Some(signed as i32);
+  Some(signed as i32)
 }
 
 function text(b: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }

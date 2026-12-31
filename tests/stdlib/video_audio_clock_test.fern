@@ -19,7 +19,7 @@ function reference(): test.TestOutcome {
       return test.fail("independent rational metadata");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -40,7 +40,7 @@ function invalid(): test.TestOutcome {
   if let Err(frame.Header) = playback_clock.from_audio(origin, 10i64, 48000, -1i64) {} else {
     return test.fail("negative monotonic time");
   }
-  return test.pass();
+  test.pass()
 }
 
 function overflow(): test.TestOutcome {
@@ -57,7 +57,7 @@ function overflow(): test.TestOutcome {
   if clock.media_us != 4294967298000000i64 {
     return test.fail("wide rational quotient");
   }
-  return test.pass();
+  test.pass()
 }
 
 function presentation(): test.TestOutcome {
@@ -80,7 +80,7 @@ function presentation(): test.TestOutcome {
   let Ok(after) = resumed.deadline(3100000i64) else {
     return test.fail("resumed deadline");
   };
-  return test.assert_true(after == deadline + 1000000000i64);
+  test.assert_true(after == deadline + 1000000000i64)
 }
 
 function main(): i32 {
@@ -89,5 +89,5 @@ function main(): i32 {
   r = r.it("invalid and stale anchors", invalid);
   r = r.it("overflow and wide quotient", overflow);
   r = r.it("video deadlines and pause after audio anchor", presentation);
-  return r.finish();
+  r.finish()
 }

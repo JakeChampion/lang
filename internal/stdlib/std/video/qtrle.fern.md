@@ -36,14 +36,14 @@ function bytes_per_pixel(depth: i32): Result[i32, frame.VideoError] {
   if depth == 32 {
     return Ok(4);
   }
-  return Err(frame.Unsupported);
+  Err(frame.Unsupported)
 }
 
 function pixel(input: [u8], at: i32, bpp: i32): u32 {
   if bpp == 4 {
     return wire.be(input, at, 4) as u32;
   }
-  return 4278190080u32 | wire.be(input, at, 3) as u32;
+  4278190080u32 | wire.be(input, at, 3) as u32
 }
 
 struct Span { at: i32, row: i32, end: i32 }
@@ -62,7 +62,7 @@ function decode_size(input: [u8]): Result[(), frame.VideoError] {
   if size != input.len() as u32 {
     return Err(frame.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 // The header after the size word: where the row data starts and which rows
@@ -87,7 +87,7 @@ function decode_span(input: [u8], format: frame.Format): Result[Span, frame.Vide
   if row > format.height || lines > format.height - row {
     return Err(frame.Header);
   }
-  return Ok(Span { at: 14, row: row, end: row + lines });
+  Ok(Span { at: 14, row: row, end: row + lines })
 }
 
 // A literal run of n pixels from the input, or one input pixel repeated n times.
@@ -102,7 +102,7 @@ function write_run(own pixels: u32[], dst: i32, n: i32, input: [u8], at: i32, bp
   for i in 0..n {
     pixels = pixels.with(dst + i, value);
   }
-  return pixels;
+  pixels
 }
 
 // Validate one code before a pixel write. A positive result is its byte count.
@@ -126,18 +126,18 @@ function code_bytes(input: [u8], at: i32, code: i32, remaining: i32, bpp: i32): 
   if bytes > input.len() - at {
     return -1;
   }
-  return bytes;
+  bytes
 }
 
 function code_pixels(input: [u8], at: i32, code: i32): i32 {
   if code == 0 {
     return input[at] as i32 - 1;
   }
-  return if code < 128 { code } else { 256 - code };
+  if code < 128 { code } else { 256 - code }
 }
 
 function code_error(bytes: i32): frame.VideoError {
-  return if bytes == -1 { frame.Truncated } else { frame.Header };
+  if bytes == -1 { frame.Truncated } else { frame.Header }
 }
 
 // One row, from its skip byte to its 255 terminator. A skip byte of zero
@@ -190,7 +190,7 @@ function decode_end(input: [u8], at0: i32): Result[(), frame.VideoError] {
   if at != input.len() {
     return Err(frame.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function decode_into(input: [u8], format: frame.Format, depth: i32, own pixels: u32[], limits: frame.Limits): Result[frame.Frame, frame.VideoError] {
@@ -213,11 +213,11 @@ pub function decode_into(input: [u8], format: frame.Format, depth: i32, own pixe
     row += 1;
   }
   decode_end(input, at)?;
-  return Ok(frame.Frame { format: format, pixels: pixels });
+  Ok(frame.Frame { format: format, pixels: pixels })
 }
 
 function put_pixel(own out: u8[], p: u32, bpp: i32): u8[] {
-  return wire.put_be(out, p as u64, bpp);
+  wire.put_be(out, p as u64, bpp)
 }
 
 function repeat_count(pixels: [u32], at: i32, end: i32): i32 {
@@ -225,7 +225,7 @@ function repeat_count(pixels: [u32], at: i32, end: i32): i32 {
   while n < 128 && n < end - at && pixels[at + n] == pixels[at] {
     n += 1;
   }
-  return n;
+  n
 }
 
 function row_equal(a: [u32], b: [u32], row: i32, width: i32): bool {
@@ -234,7 +234,7 @@ function row_equal(a: [u32], b: [u32], row: i32, width: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // How many pixels from `at` the previous frame already holds, at most 254.
@@ -243,7 +243,7 @@ function skip_len(pixels: [u32], previous: [u32], at: i32, end: i32): i32 {
   while n < 254 && n < end - at && previous[at + n] == pixels[at + n] {
     n += 1;
   }
-  return n;
+  n
 }
 
 // How many pixels from `at` a literal run covers before a skip or a repeat
@@ -256,7 +256,7 @@ function literal_len(pixels: [u32], previous: [u32], at: i32, end: i32): i32 {
     }
     n += 1;
   }
-  return n;
+  n
 }
 
 function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, width: i32, bpp: i32, budget: i32): Result[u8[], frame.VideoError] {
@@ -296,7 +296,7 @@ function encode_row(own out: u8[], pixels: [u32], previous: [u32], row: i32, wid
   if out.len() >= budget {
     return Err(frame.Limit);
   }
-  return Ok(out.append(255));
+  Ok(out.append(255))
 }
 
 // The frame buffer and, when a delta is asked, the previous one, each whole.
@@ -304,7 +304,7 @@ function buffers_ok(pixels: [u32], previous: [u32], count: i32): Result[(), fram
   if pixels.len() != count || previous.len() != 0 && previous.len() != count {
     return Err(frame.Buffer);
   }
-  return Ok(());
+  Ok(())
 }
 
 // RGB24 input must be opaque: the depth has no room for alpha.
@@ -317,7 +317,7 @@ function opaque(pixels: [u32], depth: i32): Result[(), frame.VideoError] {
       return Err(frame.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // The first row that differs from the previous frame, and one past the last.
@@ -333,7 +333,7 @@ function changed_rows(pixels: [u32], previous: [u32], format: frame.Format): (i3
   while end > first && row_equal(pixels, previous, end - 1, format.width) {
     end -= 1;
   }
-  return (first, end);
+  (first, end)
 }
 
 // The size word, left zero, and the header: empty for a whole frame, the
@@ -354,7 +354,7 @@ function header(first: i32, end: i32, format: frame.Format, limits: frame.Limits
   out = wire.put_be(out, first as u64, 2);
   out = wire.put_be(out, 0u64, 2);
   out = wire.put_be(out, (end - first) as u64, 2);
-  return Ok(wire.put_be(out, 0u64, 2));
+  Ok(wire.put_be(out, 0u64, 2))
 }
 
 // The frame terminator, then the size word written over the first four bytes.
@@ -370,7 +370,7 @@ function sized(own out: u8[], limits: frame.Limits): Result[u8[], frame.VideoErr
   for i in 0..4 {
     out = out.with(i, (size >> ((3 - i) * 8) as u32) as u8);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function encode(pixels: [u32], previous: [u32], format: frame.Format, depth: i32, limits: frame.Limits): Result[u8[], frame.VideoError] {
@@ -389,6 +389,6 @@ pub function encode(pixels: [u32], previous: [u32], format: frame.Format, depth:
     }
     out = encode_row(out, pixels, previous, row, format.width, bpp, limits.max_packet_bytes - 1)?;
   }
-  return sized(out, limits);
+  sized(out, limits)
 }
 ```

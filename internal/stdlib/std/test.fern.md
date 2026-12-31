@@ -154,7 +154,7 @@ pub enum TestOutcome {
 pub function new(suite: string): TestRunner {
   print("TAP version 13");
   print("# Suite: " + suite);
-  return TestRunner {
+  TestRunner {
     suite: suite,
     passed: 0,
     failed: 0,
@@ -169,12 +169,12 @@ pub function new(suite: string): TestRunner {
     filter: "",
     fail_fast: false,
     quiet: false,
-  };
+  }
 }
 
 pub function new_filtered(suite: string, filter: string): TestRunner {
   let r = new(suite);
-  return TestRunner { ...r, filter: filter };
+  TestRunner { ...r, filter: filter }
 }
 
 pub function parse_filter_from_args(argv: string[]): string {
@@ -189,16 +189,16 @@ pub function parse_filter_from_args(argv: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 pub function new_fail_fast(suite: string): TestRunner {
   let r = new(suite);
-  return r.with_fail_fast();
+  r.with_fail_fast()
 }
 
 pub function (r: TestRunner) with_fail_fast(): TestRunner {
-  return TestRunner { ...r, fail_fast: true };
+  TestRunner { ...r, fail_fast: true }
 }
 
 pub function parse_fail_fast_from_args(argv: string[]): bool {
@@ -209,16 +209,16 @@ pub function parse_fail_fast_from_args(argv: string[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function new_quiet(suite: string): TestRunner {
   let r = new(suite);
-  return r.with_quiet();
+  r.with_quiet()
 }
 
 pub function (r: TestRunner) with_quiet(): TestRunner {
-  return TestRunner { ...r, quiet: true };
+  TestRunner { ...r, quiet: true }
 }
 
 pub function parse_quiet_from_args(argv: string[]): bool {
@@ -229,12 +229,12 @@ pub function parse_quiet_from_args(argv: string[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function new_verbose(suite: string): TestRunner {
   let r = new(suite);
-  return TestRunner { ...r, verbose: true };
+  TestRunner { ...r, verbose: true }
 }
 
 pub function (r: TestRunner) it(name: string, body: () => TestOutcome): TestRunner {
@@ -274,14 +274,14 @@ pub function (r: TestRunner) skip(name: string, reason: string): TestRunner {
     print("ok " + idx.to_string() + " - " + display + " # SKIP " + reason);
   }
   let sr = r.skip_reasons.append(display + ": " + reason);
-  return TestRunner { ...r, skipped: r.skipped + 1, skip_reasons: sr };
+  TestRunner { ...r, skipped: r.skipped + 1, skip_reasons: sr }
 }
 
 pub function (r: TestRunner) skip_if(cond: bool, name: string, reason: string, body: () => TestOutcome): TestRunner {
   if cond {
     return r.skip(name, reason);
   }
-  return r.it(name, body);
+  r.it(name, body)
 }
 ```
 
@@ -290,7 +290,7 @@ pub function (r: TestRunner) skip_if(cond: bool, name: string, reason: string, b
 ```fern
 <<5 pub function (r: TestRunner) subsuite(name: string): TestRunner>>=
 pub function (r: TestRunner) subsuite(name: string): TestRunner {
-  return TestRunner {
+  TestRunner {
     ...r,
     passed: 0,
     failed: 0,
@@ -299,7 +299,7 @@ pub function (r: TestRunner) subsuite(name: string): TestRunner {
     skip_reasons: [],
     prefix: r.prefix + name + " / ",
     cleanup_paths: [],
-  };
+  }
 }
 ```
 
@@ -314,7 +314,7 @@ function __append_all(dst: string[], src: string[]): string[] {
     out = out.append(src[i]);
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -326,7 +326,7 @@ pub function (r: TestRunner) merge(child: TestRunner): TestRunner {
   let fs = __append_all(r.failures, child.failures);
   let sr = __append_all(r.skip_reasons, child.skip_reasons);
   let cl = __append_all(r.cleanup_paths, child.cleanup_paths);
-  return TestRunner {
+  TestRunner {
     ...r,
     passed: r.passed + child.passed,
     failed: r.failed + child.failed,
@@ -334,22 +334,22 @@ pub function (r: TestRunner) merge(child: TestRunner): TestRunner {
     failures: fs,
     skip_reasons: sr,
     cleanup_paths: cl,
-  };
+  }
 }
 
 pub function (r: TestRunner) defer_cleanup(path: string): TestRunner {
   let cl = r.cleanup_paths.append(path);
-  return TestRunner { ...r, cleanup_paths: cl };
+  TestRunner { ...r, cleanup_paths: cl }
 }
 
 pub function (r: TestRunner) log(msg: string): TestRunner {
   print("# " + msg);
-  return r;
+  r
 }
 
 pub function (r: TestRunner) log_kv[T: cmp.Display](key: string, value: T): TestRunner {
   print("# " + key + "=" + value.to_string());
-  return r;
+  r
 }
 
 pub function (r: TestRunner) finish(): i32 {
@@ -409,33 +409,33 @@ pub function (r: TestRunner) finish(): i32 {
   if cleanup_errored {
     return 2;
   }
-  return 0;
+  0
 }
 
 pub function pass(): TestOutcome {
-  return Pass;
+  Pass
 }
 
 pub function fail(msg: string): TestOutcome {
-  return Fail(msg);
+  Fail(msg)
 }
 
 pub function unreachable(label: string): TestOutcome {
-  return Fail("unreachable: " + label);
+  Fail("unreachable: " + label)
 }
 
 pub function assert_true(cond: bool): TestOutcome {
   if cond {
     return Pass;
   }
-  return Fail("assert_true: condition was false");
+  Fail("assert_true: condition was false")
 }
 
 pub function assert_false(cond: bool): TestOutcome {
   if !cond {
     return Pass;
   }
-  return Fail("assert_false: condition was true");
+  Fail("assert_false: condition was true")
 }
 ```
 
@@ -444,7 +444,7 @@ pub function assert_false(cond: bool): TestOutcome {
 ```fern
 <<8 function __quoted(s: string): string>>=
 function __quoted(s: string): string {
-  return "\"" + s + "\"";
+  "\"" + s + "\""
 }
 ```
 
@@ -456,48 +456,48 @@ pub function assert_eq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOut
   if actual.eq(expected) {
     return Pass;
   }
-  return Fail("assert_eq: expected " + __quoted(expected.to_string())
-    + ", got " + __quoted(actual.to_string()));
+  Fail("assert_eq: expected " + __quoted(expected.to_string())
+    + ", got " + __quoted(actual.to_string()))
 }
 
 pub function assert_neq[T: cmp.Eq + cmp.Display](actual: T, expected: T): TestOutcome {
   if !actual.eq(expected) {
     return Pass;
   }
-  return Fail("assert_neq: expected != " + __quoted(expected.to_string())
-    + ", got " + __quoted(actual.to_string()));
+  Fail("assert_neq: expected != " + __quoted(expected.to_string())
+    + ", got " + __quoted(actual.to_string()))
 }
 
 pub function assert_lt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
   if a.cmp(b) < 0 {
     return Pass;
   }
-  return Fail("assert_lt: expected " + __quoted(a.to_string())
-    + " < " + __quoted(b.to_string()));
+  Fail("assert_lt: expected " + __quoted(a.to_string())
+    + " < " + __quoted(b.to_string()))
 }
 
 pub function assert_le[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
   if a.cmp(b) <= 0 {
     return Pass;
   }
-  return Fail("assert_le: expected " + __quoted(a.to_string())
-    + " <= " + __quoted(b.to_string()));
+  Fail("assert_le: expected " + __quoted(a.to_string())
+    + " <= " + __quoted(b.to_string()))
 }
 
 pub function assert_gt[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
   if a.cmp(b) > 0 {
     return Pass;
   }
-  return Fail("assert_gt: expected " + __quoted(a.to_string())
-    + " > " + __quoted(b.to_string()));
+  Fail("assert_gt: expected " + __quoted(a.to_string())
+    + " > " + __quoted(b.to_string()))
 }
 
 pub function assert_ge[T: cmp.Ord + cmp.Display](a: T, b: T): TestOutcome {
   if a.cmp(b) >= 0 {
     return Pass;
   }
-  return Fail("assert_ge: expected " + __quoted(a.to_string())
-    + " >= " + __quoted(b.to_string()));
+  Fail("assert_ge: expected " + __quoted(a.to_string())
+    + " >= " + __quoted(b.to_string()))
 }
 
 pub function assert_eq_f64_near(actual: f64, expected: f64, epsilon: f64): TestOutcome {
@@ -517,13 +517,13 @@ pub function assert_eq_f64_near(actual: f64, expected: f64, epsilon: f64): TestO
   if diff <= epsilon {
     return Pass;
   }
-  return Fail("assert_eq_f64_near: |" + actual.to_string()
+  Fail("assert_eq_f64_near: |" + actual.to_string()
     + " - " + expected.to_string() + "| = " + diff.to_string()
-    + " > epsilon " + epsilon.to_string());
+    + " > epsilon " + epsilon.to_string())
 }
 
 pub function assert_eq_f32_near(actual: f32, expected: f32, epsilon: f32): TestOutcome {
-  return assert_eq_f64_near(actual as f64, expected as f64, epsilon as f64);
+  assert_eq_f64_near(actual as f64, expected as f64, epsilon as f64)
 }
 
 pub function assert_eq_f64_rel(actual: f64, expected: f64, rel_tol: f64): TestOutcome {
@@ -556,14 +556,14 @@ pub function assert_eq_f64_rel(actual: f64, expected: f64, rel_tol: f64): TestOu
   if ratio <= rel_tol {
     return Pass;
   }
-  return Fail("assert_eq_f64_rel: |" + actual.to_string()
+  Fail("assert_eq_f64_rel: |" + actual.to_string()
     + " - " + expected.to_string() + "| / |" + expected.to_string()
     + "| = " + ratio.to_string()
-    + " > rel_tol " + rel_tol.to_string());
+    + " > rel_tol " + rel_tol.to_string())
 }
 
 pub function assert_eq_f32_rel(actual: f32, expected: f32, rel_tol: f32): TestOutcome {
-  return assert_eq_f64_rel(actual as f64, expected as f64, rel_tol as f64);
+  assert_eq_f64_rel(actual as f64, expected as f64, rel_tol as f64)
 }
 
 pub function assert_eq_f64_exact(actual: f64, expected: f64): TestOutcome {
@@ -574,15 +574,15 @@ pub function assert_eq_f64_exact(actual: f64, expected: f64): TestOutcome {
     return Fail("assert_eq_f64_exact: NaN involved (actual="
       + actual.to_string() + ", expected=" + expected.to_string() + ")");
   }
-  return Fail("assert_eq_f64_exact: expected " + expected.to_string()
-    + ", got " + actual.to_string());
+  Fail("assert_eq_f64_exact: expected " + expected.to_string()
+    + ", got " + actual.to_string())
 }
 
 pub function assert_is_nan_f64(v: f64): TestOutcome {
   if v != v {
     return Pass;
   }
-  return Fail("assert_is_nan_f64: expected NaN, got " + v.to_string());
+  Fail("assert_is_nan_f64: expected NaN, got " + v.to_string())
 }
 ```
 
@@ -594,89 +594,89 @@ pub function assert_is_nan_f32(v: f32): TestOutcome {
   if v != v {
     return Pass;
   }
-  return Fail("assert_is_nan_f32: expected NaN, got " + v.to_string());
+  Fail("assert_is_nan_f32: expected NaN, got " + v.to_string())
 }
 
 pub function assert_contains(haystack: string, needle: string): TestOutcome {
   if haystack.contains(needle) {
     return Pass;
   }
-  return Fail("assert_contains: \"" + haystack + "\" does not contain \"" + needle + "\"");
+  Fail("assert_contains: \"" + haystack + "\" does not contain \"" + needle + "\"")
 }
 
 pub function assert_not_contains(haystack: string, needle: string): TestOutcome {
   if !haystack.contains(needle) {
     return Pass;
   }
-  return Fail("assert_not_contains: \"" + haystack + "\" contains \"" + needle + "\"");
+  Fail("assert_not_contains: \"" + haystack + "\" contains \"" + needle + "\"")
 }
 
 pub function assert_starts_with(s: string, prefix: string): TestOutcome {
   if s.starts_with(prefix) {
     return Pass;
   }
-  return Fail("assert_starts_with: \"" + s + "\" does not start with \"" + prefix + "\"");
+  Fail("assert_starts_with: \"" + s + "\" does not start with \"" + prefix + "\"")
 }
 
 pub function assert_ends_with(s: string, suffix: string): TestOutcome {
   if s.ends_with(suffix) {
     return Pass;
   }
-  return Fail("assert_ends_with: \"" + s + "\" does not end with \"" + suffix + "\"");
+  Fail("assert_ends_with: \"" + s + "\" does not end with \"" + suffix + "\"")
 }
 
 pub function assert_eq_string_ci(actual: string, expected: string): TestOutcome {
   if actual.eq_ignore_ascii_case(expected) {
     return Pass;
   }
-  return Fail("assert_eq_string_ci: expected \"" + expected
-    + "\" (case-insensitive), got \"" + actual + "\"");
+  Fail("assert_eq_string_ci: expected \"" + expected
+    + "\" (case-insensitive), got \"" + actual + "\"")
 }
 
 pub function assert_neq_string_ci(actual: string, expected: string): TestOutcome {
   if !actual.eq_ignore_ascii_case(expected) {
     return Pass;
   }
-  return Fail("assert_neq_string_ci: \"" + actual
-    + "\" matches \"" + expected + "\" (case-insensitive)");
+  Fail("assert_neq_string_ci: \"" + actual
+    + "\" matches \"" + expected + "\" (case-insensitive)")
 }
 
 pub function assert_contains_ci(haystack: string, needle: string): TestOutcome {
   if haystack.contains_ci(needle) {
     return Pass;
   }
-  return Fail("assert_contains_ci: \"" + haystack
-    + "\" does not contain \"" + needle + "\" (case-insensitive)");
+  Fail("assert_contains_ci: \"" + haystack
+    + "\" does not contain \"" + needle + "\" (case-insensitive)")
 }
 
 pub function assert_starts_with_ci(s: string, prefix: string): TestOutcome {
   if s.starts_with_ci(prefix) {
     return Pass;
   }
-  return Fail("assert_starts_with_ci: \"" + s
-    + "\" does not start with \"" + prefix + "\" (case-insensitive)");
+  Fail("assert_starts_with_ci: \"" + s
+    + "\" does not start with \"" + prefix + "\" (case-insensitive)")
 }
 
 pub function assert_ends_with_ci(s: string, suffix: string): TestOutcome {
   if s.ends_with_ci(suffix) {
     return Pass;
   }
-  return Fail("assert_ends_with_ci: \"" + s
-    + "\" does not end with \"" + suffix + "\" (case-insensitive)");
+  Fail("assert_ends_with_ci: \"" + s
+    + "\" does not end with \"" + suffix + "\" (case-insensitive)")
 }
 
 pub function assert_empty_string(s: string): TestOutcome {
   if s.len() == 0 {
     return Pass;
   }
-  return Fail("assert_empty_string: expected \"\", got \"" + s + "\"");
+  Fail("assert_empty_string: expected \"\", got \"" + s + "\"")
 }
 
 pub function assert_non_empty_string(s: string): TestOutcome {
   if s.len() > 0 {
     return Pass;
   }
-  return Fail("assert_non_empty_string: string was empty");
+  Fail("assert_non_empty_string: string was empty")
 }
 
 pub function assert_string_count(haystack: string, needle: string, n: i32): TestOutcome {
@@ -684,9 +684,9 @@ pub function assert_string_count(haystack: string, needle: string, n: i32): Test
   if got == n {
     return Pass;
   }
-  return Fail("assert_string_count: \"" + needle
+  Fail("assert_string_count: \"" + needle
     + "\" appears " + got.to_string()
-    + " times, expected " + n.to_string());
+    + " times, expected " + n.to_string())
 }
 
 pub function assert_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
@@ -698,7 +698,7 @@ pub function assert_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome 
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_sorted_desc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
@@ -710,7 +710,7 @@ pub function assert_sorted_desc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_strictly_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): TestOutcome {
@@ -722,7 +722,7 @@ pub function assert_strictly_sorted_asc[T: cmp.Ord + cmp.Display](arr: T[]): Tes
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 ```
 
@@ -742,7 +742,7 @@ pub function assert_unique[T: cmp.Eq + cmp.Display](arr: T[]): TestOutcome {
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_subset[T: cmp.Eq + cmp.Display](superset: T[], subset: T[]): TestOutcome {
@@ -770,7 +770,7 @@ pub function assert_subset[T: cmp.Eq + cmp.Display](superset: T[], subset: T[]):
     }
     j += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_set_eq[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]): TestOutcome {
@@ -803,7 +803,7 @@ pub function assert_set_eq[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]):
     }
     j += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_len[T](arr: T[], n: i32): TestOutcome {
@@ -811,8 +811,8 @@ pub function assert_len[T](arr: T[], n: i32): TestOutcome {
   if got == n {
     return Pass;
   }
-  return Fail("assert_len: expected length " + n.to_string()
-    + ", got " + got.to_string());
+  Fail("assert_len: expected length " + n.to_string()
+    + ", got " + got.to_string())
 }
 
 pub function assert_eq_array[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]): TestOutcome {
@@ -831,7 +831,7 @@ pub function assert_eq_array[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_at[T: cmp.Eq + cmp.Display](arr: T[], idx: i32, expected: T): TestOutcome {
@@ -843,9 +843,9 @@ pub function assert_at[T: cmp.Eq + cmp.Display](arr: T[], idx: i32, expected: T)
   if arr[idx].eq(expected) {
     return Pass;
   }
-  return Fail("assert_at: at index " + idx.to_string()
+  Fail("assert_at: at index " + idx.to_string()
     + " expected " + expected.to_string()
-    + ", got " + arr[idx].to_string());
+    + ", got " + arr[idx].to_string())
 }
 ```
 
@@ -861,9 +861,9 @@ pub function assert_array_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T)
     }
     i += 1;
   }
-  return Fail("assert_array_contains: "
+  Fail("assert_array_contains: "
     + needle.to_string() + " not found in array of length "
-    + arr.len().to_string());
+    + arr.len().to_string())
 }
 
 pub function assert_array_not_contains[T: cmp.Eq + cmp.Display](arr: T[], needle: T): TestOutcome {
@@ -876,7 +876,7 @@ pub function assert_array_not_contains[T: cmp.Eq + cmp.Display](arr: T[], needle
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_at_f64(arr: f64[], idx: i32, expected: f64, epsilon: f64): TestOutcome {
@@ -904,10 +904,10 @@ pub function assert_at_f64(arr: f64[], idx: i32, expected: f64, epsilon: f64): T
   if diff <= epsilon {
     return Pass;
   }
-  return Fail("assert_at_f64: at index " + idx.to_string()
+  Fail("assert_at_f64: at index " + idx.to_string()
     + " |" + a.to_string() + " - " + expected.to_string()
     + "| = " + diff.to_string()
-    + " > epsilon " + epsilon.to_string());
+    + " > epsilon " + epsilon.to_string())
 }
 
 pub function assert_at_f32(arr: f32[], idx: i32, expected: f32, epsilon: f32): TestOutcome {
@@ -935,9 +935,9 @@ pub function assert_at_f32(arr: f32[], idx: i32, expected: f32, epsilon: f32): T
   if diff <= epsilon as f64 {
     return Pass;
   }
-  return Fail("assert_at_f32: at index " + idx.to_string()
+  Fail("assert_at_f32: at index " + idx.to_string()
     + " |" + a.to_string() + " - " + expected.to_string()
-    + "| > epsilon " + epsilon.to_string());
+    + "| > epsilon " + epsilon.to_string())
 }
 
 pub function assert_eq_f64_array_near(actual: f64[], expected: f64[], epsilon: f64): TestOutcome {
@@ -969,7 +969,7 @@ pub function assert_eq_f64_array_near(actual: f64[], expected: f64[], epsilon: f
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 ```
 
@@ -1006,7 +1006,7 @@ pub function assert_eq_f32_array_near(actual: f32[], expected: f32[], epsilon: f
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_exit(actual: ProcessResult, expected: i32): TestOutcome {
@@ -1020,40 +1020,40 @@ pub function assert_exit(actual: ProcessResult, expected: i32): TestOutcome {
   if actual.stderr.len() > 0 {
     tail = tail + "\n  stderr: " + actual.stderr;
   }
-  return Fail("assert_exit: expected " + expected.to_string()
-    + ", got " + actual.exit_code.to_string() + tail);
+  Fail("assert_exit: expected " + expected.to_string()
+    + ", got " + actual.exit_code.to_string() + tail)
 }
 
 pub function assert_stdout_eq(actual: ProcessResult, expected: string): TestOutcome {
   if actual.stdout == expected {
     return Pass;
   }
-  return Fail("assert_stdout_eq: expected \"" + expected
-    + "\", got \"" + actual.stdout + "\"");
+  Fail("assert_stdout_eq: expected \"" + expected
+    + "\", got \"" + actual.stdout + "\"")
 }
 
 pub function assert_stderr_eq(actual: ProcessResult, expected: string): TestOutcome {
   if actual.stderr == expected {
     return Pass;
   }
-  return Fail("assert_stderr_eq: expected \"" + expected
-    + "\", got \"" + actual.stderr + "\"");
+  Fail("assert_stderr_eq: expected \"" + expected
+    + "\", got \"" + actual.stderr + "\"")
 }
 
 pub function assert_stdout_contains(actual: ProcessResult, needle: string): TestOutcome {
   if actual.stdout.contains(needle) {
     return Pass;
   }
-  return Fail("assert_stdout_contains: stdout does not contain \""
-    + needle + "\"\n  stdout: " + actual.stdout);
+  Fail("assert_stdout_contains: stdout does not contain \""
+    + needle + "\"\n  stdout: " + actual.stdout)
 }
 
 pub function assert_stderr_contains(actual: ProcessResult, needle: string): TestOutcome {
   if actual.stderr.contains(needle) {
     return Pass;
   }
-  return Fail("assert_stderr_contains: stderr does not contain \""
-    + needle + "\"\n  stderr: " + actual.stderr);
+  Fail("assert_stderr_contains: stderr does not contain \""
+    + needle + "\"\n  stderr: " + actual.stderr)
 }
 
 pub function assert_process(actual: ProcessResult, expected_exit: i32, stdout_substr: string): TestOutcome {
@@ -1065,26 +1065,26 @@ pub function assert_process(actual: ProcessResult, expected_exit: i32, stdout_su
       + " ok, but stdout missing \"" + stdout_substr
       + "\"\n  stdout: " + actual.stdout);
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_exit_zero(actual: ProcessResult): TestOutcome {
-  return assert_exit(actual, 0);
+  assert_exit(actual, 0)
 }
 
 pub function assert_exit_nonzero(actual: ProcessResult): TestOutcome {
   if actual.exit_code != 0 {
     return Pass;
   }
-  return Fail("assert_exit_nonzero: process exited 0, expected non-zero");
+  Fail("assert_exit_nonzero: process exited 0, expected non-zero")
 }
 
 pub function assert_stdout_lines(actual: ProcessResult, expected_lines: string[]): TestOutcome {
-  return assert_lines_eq(actual.stdout, expected_lines);
+  assert_lines_eq(actual.stdout, expected_lines)
 }
 
 pub function assert_stderr_lines(actual: ProcessResult, expected_lines: string[]): TestOutcome {
-  return assert_lines_eq(actual.stderr, expected_lines);
+  assert_lines_eq(actual.stderr, expected_lines)
 }
 
 pub function assert_stdout_line_count(actual: ProcessResult, n: i32): TestOutcome {
@@ -1092,8 +1092,8 @@ pub function assert_stdout_line_count(actual: ProcessResult, n: i32): TestOutcom
   if got == n {
     return Pass;
   }
-  return Fail("assert_stdout_line_count: got " + got.to_string()
-    + " lines, expected " + n.to_string());
+  Fail("assert_stdout_line_count: got " + got.to_string()
+    + " lines, expected " + n.to_string())
 }
 
 pub function assert_stderr_line_count(actual: ProcessResult, n: i32): TestOutcome {
@@ -1101,8 +1101,8 @@ pub function assert_stderr_line_count(actual: ProcessResult, n: i32): TestOutcom
   if got == n {
     return Pass;
   }
-  return Fail("assert_stderr_line_count: got " + got.to_string()
-    + " lines, expected " + n.to_string());
+  Fail("assert_stderr_line_count: got " + got.to_string()
+    + " lines, expected " + n.to_string())
 }
 ```
 
@@ -1119,7 +1119,7 @@ pub function assert_contains_all(haystack: string, needles: string[]): TestOutco
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_contains_any(haystack: string, needles: string[]): TestOutcome {
@@ -1133,8 +1133,8 @@ pub function assert_contains_any(haystack: string, needles: string[]): TestOutco
     }
     i += 1;
   }
-  return Fail("assert_contains_any: none of " + i.to_string()
-    + " needles matched in:\n  " + haystack);
+  Fail("assert_contains_any: none of " + i.to_string()
+    + " needles matched in:\n  " + haystack)
 }
 
 pub function assert_contains_in_order(haystack: string, needles: string[]): TestOutcome {
@@ -1150,7 +1150,7 @@ pub function assert_contains_in_order(haystack: string, needles: string[]): Test
     cursor = cursor + idx + needles[i].len();
     i += 1;
   }
-  return Pass;
+  Pass
 }
 ```
 
@@ -1175,7 +1175,7 @@ function __diff_lines(a: string, b: string): i32 {
   if a_lines.len() != b_lines.len() {
     return n + 1;
   }
-  return 0;
+  0
 }
 ```
 
@@ -1199,9 +1199,9 @@ pub function assert_eq_string_diff(actual: string, expected: string): TestOutcom
   if ix >= 0 && ix < e_lines.len() {
     expected_line = e_lines[ix];
   }
-  return Fail("assert_eq_string_diff: differ at line " + line_no.to_string()
+  Fail("assert_eq_string_diff: differ at line " + line_no.to_string()
     + "\n  expected: " + expected_line
-    + "\n  actual:   " + actual_line);
+    + "\n  actual:   " + actual_line)
 }
 
 pub function assert_lines_eq(actual: string, expected_lines: string[]): TestOutcome {
@@ -1221,7 +1221,7 @@ pub function assert_lines_eq(actual: string, expected_lines: string[]): TestOutc
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_in_range[T: cmp.Ord + cmp.Display](v: T, lo: T, hi: T): TestOutcome {
@@ -1237,7 +1237,7 @@ pub function assert_in_range[T: cmp.Ord + cmp.Display](v: T, lo: T, hi: T): Test
     return Fail("assert_in_range: " + __quoted(v.to_string())
       + " > upper bound " + __quoted(hi.to_string()));
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_file_exists(path: string): TestOutcome {
@@ -1444,7 +1444,7 @@ function __bench_sort_us(samples: i64[]): i64[] {
     taken = t2;
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -1481,7 +1481,7 @@ pub function (r: TestRunner) bench(name: string, iterations: i32, fn: () => ()):
     + "median=" + median_us.to_string() + "us "
     + "mean=" + mean_us.to_string() + "us "
     + "max=" + max_us.to_string() + "us");
-  return r.it(name, () => Pass);
+  r.it(name, () => Pass)
 }
 
 // Fails when the median iteration takes longer than `budget`.
@@ -1511,7 +1511,7 @@ pub function (r: TestRunner) bench_max(name: string, iterations: i32, fn: () => 
       + "us > budget " + max_us.to_string() + "us";
     return r.it(name, () => Fail(over_us));
   }
-  return r.it(name, () => Pass);
+  r.it(name, () => Pass)
 }
 
 pub function assert_elapsed_lt(start: time.Instant, limit: time.Duration): TestOutcome {
@@ -1519,8 +1519,8 @@ pub function assert_elapsed_lt(start: time.Instant, limit: time.Duration): TestO
   if elapsed.cmp(limit) < 0 {
     return Pass;
   }
-  return Fail("assert_elapsed_lt: " + elapsed.as_micros().to_string()
-    + "us elapsed, expected < " + limit.as_micros().to_string() + "us");
+  Fail("assert_elapsed_lt: " + elapsed.as_micros().to_string()
+    + "us elapsed, expected < " + limit.as_micros().to_string() + "us")
 }
 
 pub function assert_close_to_now(actual: time.Timestamp, max_skew: time.Duration): TestOutcome {
@@ -1532,8 +1532,8 @@ pub function assert_close_to_now(actual: time.Timestamp, max_skew: time.Duration
   if magnitude.cmp(max_skew) <= 0 {
     return Pass;
   }
-  return Fail("assert_close_to_now: skew " + skew.as_millis().to_string()
-    + "ms exceeds bound " + max_skew.as_millis().to_string() + "ms");
+  Fail("assert_close_to_now: skew " + skew.as_millis().to_string()
+    + "ms exceeds bound " + max_skew.as_millis().to_string() + "ms")
 }
 ```
 
@@ -1719,8 +1719,8 @@ pub function assert_map_len[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m:
   if got == n {
     return Pass;
   }
-  return Fail("assert_map_len: expected " + n.to_string()
-    + " entries, got " + got.to_string());
+  Fail("assert_map_len: expected " + n.to_string()
+    + " entries, got " + got.to_string())
 }
 
 pub function assert_map_has[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], k: K, v: V): TestOutcome {
@@ -1742,7 +1742,7 @@ pub function assert_map_lacks[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](
   if m.contains(k) {
     return Fail("assert_map_lacks: key " + k.to_string() + " unexpectedly present");
   }
-  return Pass;
+  Pass
 }
 ```
 
@@ -1781,7 +1781,7 @@ pub function assert_eq_map[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](act
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => bool): TestOutcome {
@@ -1791,7 +1791,7 @@ pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => bool): TestOutcom
         + i.to_string() + ": value " + __quoted(arr[i].to_string()));
     }
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_any[T](arr: T[], pred: (T) => bool): TestOutcome {
@@ -1800,8 +1800,8 @@ pub function assert_any[T](arr: T[], pred: (T) => bool): TestOutcome {
       return Pass;
     }
   }
-  return Fail("assert_any: no element of "
-    + arr.len().to_string() + " matched");
+  Fail("assert_any: no element of "
+    + arr.len().to_string() + " matched")
 }
 
 pub function assert_count[T](arr: T[], pred: (T) => bool, expected_count: i32): TestOutcome {
@@ -1814,9 +1814,9 @@ pub function assert_count[T](arr: T[], pred: (T) => bool, expected_count: i32): 
   if hits == expected_count {
     return Pass;
   }
-  return Fail("assert_count: expected "
+  Fail("assert_count: expected "
     + expected_count.to_string() + " matches, got "
-    + hits.to_string());
+    + hits.to_string())
 }
 ```
 
@@ -1835,8 +1835,8 @@ pub function assert_one_of[T: cmp.Eq + cmp.Display](actual: T, allowed: T[]): Te
     }
     rendered += __quoted(allowed[i].to_string());
   }
-  return Fail("assert_one_of: " + __quoted(actual.to_string())
-    + " not in allowed set " + rendered + "]");
+  Fail("assert_one_of: " + __quoted(actual.to_string())
+    + " not in allowed set " + rendered + "]")
 }
 
 pub function assert_none_of[T: cmp.Eq + cmp.Display](actual: T, forbidden: T[]): TestOutcome {
@@ -1844,21 +1844,21 @@ pub function assert_none_of[T: cmp.Eq + cmp.Display](actual: T, forbidden: T[]):
     return Fail("assert_none_of: " + __quoted(actual.to_string())
       + " matched forbidden value");
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_is_some[T](opt: Option[T]): TestOutcome {
   if opt.is_some() {
     return Pass;
   }
-  return Fail("assert_is_some: got None");
+  Fail("assert_is_some: got None")
 }
 
 pub function assert_is_none[T: cmp.Display](opt: Option[T]): TestOutcome {
   if let Some(v) = opt {
     return Fail("assert_is_none: got Some(" + __quoted(v.to_string()) + ")");
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_is_some_eq[T: cmp.Eq + cmp.Display](opt: Option[T], expected: T): TestOutcome {
@@ -1887,14 +1887,14 @@ pub function assert_is_ok[T, E](res: Result[T, E]): TestOutcome {
   if res.is_ok() {
     return Pass;
   }
-  return Fail("assert_is_ok: got Err");
+  Fail("assert_is_ok: got Err")
 }
 
 pub function assert_is_err[T, E](res: Result[T, E]): TestOutcome {
   if res.is_err() {
     return Pass;
   }
-  return Fail("assert_is_err: got Ok");
+  Fail("assert_is_err: got Ok")
 }
 
 pub function assert_is_ok_eq[T: cmp.Eq + cmp.Display, E](res: Result[T, E], expected: T): TestOutcome {
@@ -1926,8 +1926,8 @@ pub function assert_array_intersects[T: cmp.Eq + cmp.Display](a: T[], b: T[]): T
     }
     i += 1;
   }
-  return Fail("assert_array_intersects: no shared element between arrays of length "
-    + a.len().to_string() + " and " + b.len().to_string());
+  Fail("assert_array_intersects: no shared element between arrays of length "
+    + a.len().to_string() + " and " + b.len().to_string())
 }
 ```
 
@@ -1948,7 +1948,7 @@ pub function assert_array_disjoint[T: cmp.Eq + cmp.Display](a: T[], b: T[]): Tes
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_array_starts_with[T: cmp.Eq + cmp.Display](arr: T[], prefix: T[]): TestOutcome {
@@ -1968,7 +1968,7 @@ pub function assert_array_starts_with[T: cmp.Eq + cmp.Display](arr: T[], prefix:
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_array_ends_with[T: cmp.Eq + cmp.Display](arr: T[], suffix: T[]): TestOutcome {
@@ -1990,7 +1990,7 @@ pub function assert_array_ends_with[T: cmp.Eq + cmp.Display](arr: T[], suffix: T
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 ```
 
@@ -2024,7 +2024,7 @@ function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool {
     }
     start += 1;
   }
-  return false;
+  false
 }
 ```
 
@@ -2036,10 +2036,10 @@ pub function assert_array_contains_subseq[T: cmp.Eq + cmp.Display](arr: T[], nee
   if __match_subseq(arr, needle) {
     return Pass;
   }
-  return Fail("assert_array_contains_subseq: needle of length "
+  Fail("assert_array_contains_subseq: needle of length "
     + needle.len().to_string()
     + " not found in array of length "
-    + arr.len().to_string());
+    + arr.len().to_string())
 }
 ```
 
@@ -2057,7 +2057,7 @@ pub function assert_all_starts_with(arr: string[], prefix: string): TestOutcome 
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_all_ends_with(arr: string[], suffix: string): TestOutcome {
@@ -2070,7 +2070,7 @@ pub function assert_all_ends_with(arr: string[], suffix: string): TestOutcome {
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_all_contain(arr: string[], needle: string): TestOutcome {
@@ -2083,7 +2083,7 @@ pub function assert_all_contain(arr: string[], needle: string): TestOutcome {
     }
     i += 1;
   }
-  return Pass;
+  Pass
 }
 
 pub function assert_starts_with_any(s: string, prefixes: string[]): TestOutcome {
@@ -2094,9 +2094,9 @@ pub function assert_starts_with_any(s: string, prefixes: string[]): TestOutcome 
     }
     i += 1;
   }
-  return Fail("assert_starts_with_any: \"" + s
+  Fail("assert_starts_with_any: \"" + s
     + "\" matches none of " + prefixes.len().to_string()
-    + " prefixes");
+    + " prefixes")
 }
 
 pub function assert_ends_with_any(s: string, suffixes: string[]): TestOutcome {
@@ -2107,9 +2107,9 @@ pub function assert_ends_with_any(s: string, suffixes: string[]): TestOutcome {
     }
     i += 1;
   }
-  return Fail("assert_ends_with_any: \"" + s
+  Fail("assert_ends_with_any: \"" + s
     + "\" matches none of " + suffixes.len().to_string()
-    + " suffixes");
+    + " suffixes")
 }
 
 pub function assert_json_eq(actual: string, expected: string): TestOutcome {

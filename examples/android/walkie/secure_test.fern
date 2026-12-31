@@ -11,11 +11,11 @@ function bytes(seed: string, n: i32): u8[] {
   for k in 0..n {
     out = out.append(h[k % 32]);
   }
-  return out;
+  out
 }
 
 function party(initiator: bool, name: string): secure.Handshake {
-  return secure.start(initiator, bytes(name + " key", 32), bytes(name + " nonce", 16), bytes(name + " kem", secure.KEM_RANDOM));
+  secure.start(initiator, bytes(name + " key", 32), bytes(name + " nonce", 16), bytes(name + " kem", secure.KEM_RANDOM))
 }
 
 // A full handshake between `a` (the initiator) and `b`.
@@ -23,7 +23,7 @@ function pair(a: secure.Handshake, b: secure.Handshake): (secure.Handshake, secu
   let (b1, key_msg) = secure.receive(b, secure.first(a));
   let (a1, reveal) = secure.receive(a, key_msg);
   let (b2, none) = secure.receive(b1, reveal);
-  return (a1, b2);
+  (a1, b2)
 }
 
 function channels(a: secure.Handshake, b: secure.Handshake): (secure.Channel, secure.Channel) {
@@ -71,7 +71,7 @@ function test_handshake_agrees(): test.TestOutcome {
   let (b1, got) = secure.open_control(b, f1);
   let (b2, f2) = secure.seal_control(b1, "back".as_bytes());
   let (a2, back) = secure.open_control(a1, f2);
-  return test.assert_eq(opened(got) + " " + opened(back) + " " + (a.sas == b.sas && a.sas.len() == 6).to_string(), "ok:hello ok:back true");
+  test.assert_eq(opened(got) + " " + opened(back) + " " + (a.sas == b.sas && a.sas.len() == 6).to_string(), "ok:hello ok:back true")
 }
 
 // A third party in the middle makes one handshake with each side. The two
@@ -79,7 +79,7 @@ function test_handshake_agrees(): test.TestOutcome {
 function test_man_in_the_middle_shows_different_strings(): test.TestOutcome {
   let (a, m1) = channels(party(true, "alice"), party(false, "mallory one"));
   let (m2, b) = channels(party(true, "mallory two"), party(false, "bob"));
-  return test.assert_eq((a.sas == b.sas).to_string(), "false");
+  test.assert_eq((a.sas == b.sas).to_string(), "false")
 }
 
 // A reveal that does not match the commitment is ignored, so a third party
@@ -95,7 +95,7 @@ function test_reveal_must_match_commitment(): test.TestOutcome {
   let (b3, _) = secure.receive(b2, right);
   let same = sas_of(a1) == sas_of(b3);
   secure.close_handshake(other1);
-  return test.assert_eq(b2.failed.to_string() + " " + b2.done.to_string() + " " + none.len().to_string() + " " + b3.done.to_string() + " " + same.to_string(), "false false 0 true true");
+  test.assert_eq(b2.failed.to_string() + " " + b2.done.to_string() + " " + none.len().to_string() + " " + b3.done.to_string() + " " + same.to_string(), "false false 0 true true")
 }
 
 // The string of a finished handshake, or "" when it gives no keys.
@@ -105,7 +105,7 @@ function sas_of(h: secure.Handshake): string {
     secure.close_keys(k);
     return s;
   }
-  return "";
+  ""
 }
 
 // The three messages carry the ML-KEM-768 encapsulation key and ciphertext.
@@ -116,7 +116,7 @@ function test_hybrid_message_sizes(): test.TestOutcome {
   let (a1, reveal) = secure.receive(a, key_msg);
   secure.close_handshake(a1);
   secure.close_handshake(b1);
-  return test.assert_eq(commit.len().to_string() + " " + key_msg.len().to_string() + " " + reveal.len().to_string(), "1217 1137 49");
+  test.assert_eq(commit.len().to_string() + " " + key_msg.len().to_string() + " " + reveal.len().to_string(), "1217 1137 49")
 }
 
 // A party in the middle changes one byte of the ML-KEM ciphertext. The
@@ -129,7 +129,7 @@ function test_changed_ciphertext_changes_the_string(): test.TestOutcome {
   let (b2, none) = secure.receive(b1, reveal);
   let sa = sas_of(a1);
   let sb = sas_of(b2);
-  return test.assert_eq((sa.len() == 6 && sb.len() == 6 && sa != sb).to_string(), "true");
+  test.assert_eq((sa.len() == 6 && sb.len() == 6 && sa != sb).to_string(), "true")
 }
 
 // A party in the middle puts its own encapsulation key in the first
@@ -153,7 +153,7 @@ function test_swapped_encapsulation_key_changes_the_string(): test.TestOutcome {
   secure.close_handshake(mallory);
   let sa = sas_of(a1);
   let sb = sas_of(b2);
-  return test.assert_eq((sa.len() == 6 && sb.len() == 6 && sa != sb).to_string(), "true");
+  test.assert_eq((sa.len() == 6 && sb.len() == 6 && sa != sb).to_string(), "true")
 }
 
 // The ML-KEM secrets leave the handshake: after the keys, and after a failure.
@@ -166,14 +166,14 @@ function test_kem_secrets_are_erased(): test.TestOutcome {
   let c = party(false, "carol");
   let old = unsafe { share_unchecked(c) };
   secure.close_handshake(c);
-  return test.assert_eq(ka.kem.get().len().to_string() + " " + kb.kem.get().len().to_string() + " " + old.kem.get().len().to_string() + " " + (sa == sb).to_string(), "0 0 0 true");
+  test.assert_eq(ka.kem.get().len().to_string() + " " + kb.kem.get().len().to_string() + " " + old.kem.get().len().to_string() + " " + (sa == sb).to_string(), "0 0 0 true")
 }
 
 // The ML-KEM part needs all of its random bytes.
 function test_kem_random_is_required(): test.TestOutcome {
   let a = secure.start(true, bytes("key", 32), bytes("nonce", 16), bytes("kem", 32));
   let b = secure.start(false, bytes("key", 32), bytes("nonce", 16), []);
-  return test.assert_eq(a.failed.to_string() + " " + b.failed.to_string() + " " + a.private.get().len().to_string(), "true true 0");
+  test.assert_eq(a.failed.to_string() + " " + b.failed.to_string() + " " + a.private.get().len().to_string(), "true true 0")
 }
 
 function test_changed_frame_is_refused(): test.TestOutcome {
@@ -181,7 +181,7 @@ function test_changed_frame_is_refused(): test.TestOutcome {
   let (a1, f) = secure.seal_control(a, "push".as_bytes());
   let bad = f.with(f.len() - 1, f[f.len() - 1] ^ 1 as u8);
   let (b1, got) = secure.open_control(b, bad);
-  return test.assert_eq(opened(got), "refused");
+  test.assert_eq(opened(got), "refused")
 }
 
 // A control frame opens in any order, and after a lost one. A copy of a
@@ -196,7 +196,7 @@ function test_control_replay_is_refused_and_order_is_free(): test.TestOutcome {
   let (b2, first) = secure.open_control(b1, f1);
   let (b3, again) = secure.open_control(b2, f2);
   let (b4, fourth) = secure.open_control(b3, f4);
-  return test.assert_eq(opened(second) + " " + opened(first) + " " + opened(again) + " " + opened(fourth), "ok:two ok:one refused ok:four");
+  test.assert_eq(opened(second) + " " + opened(first) + " " + opened(again) + " " + opened(fourth), "ok:two ok:one refused ok:four")
 }
 
 function test_voice_window(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_voice_window(): test.TestOutcome {
     b = next;
     out = out + voiced(got) + " ";
   }
-  return test.assert_eq(out, "ok:v5@5 ok:v3@3 ok:v4@4 refused ok:v90@90 ok:v30@30 refused ok:v89@89 refused ");
+  test.assert_eq(out, "ok:v5@5 ok:v3@3 ok:v4@4 refused ok:v90@90 ok:v30@30 refused ok:v89@89 refused ")
 }
 
 function test_channels_are_separate(): test.TestOutcome {
@@ -223,7 +223,7 @@ function test_channels_are_separate(): test.TestOutcome {
   let (b1, as_voice) = secure.open_voice(b, ctl);
   let (a2, voice) = secure.seal_voice(a1, "audio".as_bytes());
   let (b2, as_ctl) = secure.open_control(b1, voice);
-  return test.assert_eq(voiced(as_voice) + " " + opened(as_ctl), "refused refused");
+  test.assert_eq(voiced(as_voice) + " " + opened(as_ctl), "refused refused")
 }
 
 // Acceptance test G: a third phone with its own handshake can neither read
@@ -235,7 +235,7 @@ function test_third_party_cannot_read_or_inject(): test.TestOutcome {
   let (y1, read) = secure.open_voice(y, voice);
   let (x1, forged) = secure.seal_voice(x, "inject".as_bytes());
   let (b1, injected) = secure.open_voice(b, forged);
-  return test.assert_eq(voiced(read) + " " + voiced(injected), "refused refused");
+  test.assert_eq(voiced(read) + " " + voiced(injected), "refused refused")
 }
 
 // A message out of order is ignored, and the exchange goes on.
@@ -246,7 +246,7 @@ function test_wrong_order_handshake_is_ignored(): test.TestOutcome {
   let (b2, key_msg) = secure.receive(b1, secure.first(a));
   secure.close_handshake(a);
   secure.close_handshake(b2);
-  return test.assert_eq(b1.failed.to_string() + " " + reply.len().to_string() + " " + (key_msg.len() > 0).to_string(), "false 0 true");
+  test.assert_eq(b1.failed.to_string() + " " + reply.len().to_string() + " " + (key_msg.len() > 0).to_string(), "false 0 true")
 }
 
 function test_close_consumes_the_channel(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_close_consumes_the_channel(): test.TestOutcome {
   let sas = a.sas;
   secure.close(a);
   secure.close(b);
-  return test.assert_eq(sas.len(), 6);
+  test.assert_eq(sas.len(), 6)
 }
 
 function test_sender_aliases_share_the_sequence(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_sender_aliases_share_the_sequence(): test.TestOutcome {
   let (b2, second) = secure.open_control(b1, two);
   secure.close(a2);
   secure.close(b2);
-  return test.assert_eq(opened(first) + " " + opened(second), "ok:one ok:two");
+  test.assert_eq(opened(first) + " " + opened(second), "ok:one ok:two")
 }
 
 function test_receiver_aliases_cannot_replay_a_frame(): test.TestOutcome {
@@ -277,7 +277,7 @@ function test_receiver_aliases_cannot_replay_a_frame(): test.TestOutcome {
   let (b2, again) = secure.open_voice(old, voice);
   secure.close(a1);
   secure.close(b2);
-  return test.assert_eq(voiced(first) + " " + voiced(again), "ok:voice@0 refused");
+  test.assert_eq(voiced(first) + " " + voiced(again), "ok:voice@0 refused")
 }
 
 function test_close_invalidates_channel_aliases(): test.TestOutcome {
@@ -289,7 +289,7 @@ function test_close_invalidates_channel_aliases(): test.TestOutcome {
   let (a2, incoming) = secure.open_control(a1, voice);
   secure.close(a2);
   secure.close(b1);
-  return test.assert_eq(outgoing.len().to_string() + " " + opened(incoming), "0 refused");
+  test.assert_eq(outgoing.len().to_string() + " " + opened(incoming), "0 refused")
 }
 
 function test_ephemeral_key_is_used_once(): test.TestOutcome {
@@ -311,7 +311,7 @@ function test_ephemeral_key_is_used_once(): test.TestOutcome {
     None => {}
   }
   secure.close_handshake(b);
-  return test.assert_eq(first.to_string() + " " + second.to_string(), "true false");
+  test.assert_eq(first.to_string() + " " + second.to_string(), "true false")
 }
 
 function test_cancelled_handshake_clears_aliases(): test.TestOutcome {
@@ -319,12 +319,12 @@ function test_cancelled_handshake_clears_aliases(): test.TestOutcome {
   let old = unsafe { share_unchecked(a) };
   secure.close_handshake(a);
   let (stopped, _) = secure.receive(old, [17 as u8]);
-  return test.assert_eq(old.private.get().len().to_string() + " " + stopped.failed.to_string(), "0 true");
+  test.assert_eq(old.private.get().len().to_string() + " " + stopped.failed.to_string(), "0 true")
 }
 
 function test_invalid_nonce_does_not_keep_a_private_key(): test.TestOutcome {
   let a = secure.start(true, bytes("key", 32), [], bytes("kem", secure.KEM_RANDOM));
-  return test.assert_eq(a.failed.to_string() + " " + a.private.get().len().to_string(), "true 0");
+  test.assert_eq(a.failed.to_string() + " " + a.private.get().len().to_string(), "true 0")
 }
 
 function test_key_bundle_creates_one_channel(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_key_bundle_creates_one_channel(): test.TestOutcome {
     None => {}
   }
   secure.close_handshake(b);
-  return test.assert_eq(sizes, "true 0");
+  test.assert_eq(sizes, "true 0")
 }
 
 function reject_aliased_keys(k: secure.Keys): i32 {
@@ -353,7 +353,7 @@ function reject_aliased_keys(k: secure.Keys): i32 {
   let (next, frame) = secure.seal_voice(c, "late".as_bytes());
   let size = frame.len();
   secure.close(next);
-  return size;
+  size
 }
 
 function test_rejected_key_bundle_clears_aliases(): test.TestOutcome {
@@ -366,7 +366,7 @@ function test_rejected_key_bundle_clears_aliases(): test.TestOutcome {
     None => {}
   }
   secure.close_handshake(b);
-  return test.assert_eq(size, 0);
+  test.assert_eq(size, 0)
 }
 
 // A voice frame of epoch 0 with sequence number `seq`, sealed by hand.
@@ -413,7 +413,7 @@ function test_sequence_boundaries_do_not_change_the_window(): test.TestOutcome {
   let (b1, got) = secure.open_voice(b, good);
   secure.close(a1);
   secure.close(b1);
-  return test.assert_eq(refused.to_string() + " " + voiced(got), "2 ok:ok@0");
+  test.assert_eq(refused.to_string() + " " + voiced(got), "2 ok:ok@0")
 }
 
 // One rekey of the direction from `speaker` to `listener`: the offer, the
@@ -424,7 +424,7 @@ function rekey(speaker: secure.Channel, listener: secure.Channel, seed: string):
   };
   let (l1, public) = secure.accept_offer(listener, o.epoch, o.public, bytes(seed + " listener", 32));
   let s1 = secure.complete_offer(speaker, o, o.epoch, public);
-  return (s1, l1);
+  (s1, l1)
 }
 
 // A rekey moves both sides to epoch 1. A frame that was in flight under the
@@ -441,7 +441,7 @@ function test_rekey_moves_the_voice_key(): test.TestOutcome {
   let (b5, got_last) = secure.open_voice(b4, last);
   let (b6, stale) = secure.open_voice(b5, early);
   let epochs = secure.send_epoch(a5).to_string() + "/" + secure.recv_epoch(b6).to_string();
-  return test.assert_eq(epochs + " " + voiced(got_late) + " " + voiced(got_early) + " " + voiced(got_last) + " " + voiced(stale), "2/2 ok:late@1 ok:early@0 ok:last@2 refused");
+  test.assert_eq(epochs + " " + voiced(got_late) + " " + voiced(got_early) + " " + voiced(got_last) + " " + voiced(stale), "2/2 ok:late@1 ok:early@0 ok:last@2 refused")
 }
 
 // An offer for another epoch, and a low-order public key, change nothing.
@@ -457,7 +457,7 @@ function test_rekey_refuses_a_wrong_offer(): test.TestOutcome {
   }
   let (b2, low) = secure.accept_offer(b1, o.epoch, zero, bytes("listener", 32));
   secure.close_offer(o);
-  return test.assert_eq(skipped.len().to_string() + " " + low.len().to_string() + " " + secure.recv_epoch(b2).to_string(), "0 0 0");
+  test.assert_eq(skipped.len().to_string() + " " + low.len().to_string() + " " + secure.recv_epoch(b2).to_string(), "0 0 0")
 }
 
 // An offer is used once: its private key is gone after the completion.
@@ -469,7 +469,7 @@ function test_offer_is_used_once(): test.TestOutcome {
   let (b1, public) = secure.accept_offer(b, o.epoch, o.public, bytes("listener", 32));
   let a1 = secure.complete_offer(a, o, o.epoch, public);
   let a2 = secure.complete_offer(a1, o, o.epoch, public);
-  return test.assert_eq(o.private.get().len().to_string() + " " + secure.send_epoch(a2).to_string(), "0 1");
+  test.assert_eq(o.private.get().len().to_string() + " " + secure.send_epoch(a2).to_string(), "0 1")
 }
 
 // The two directions rekey on their own, also at the same time.
@@ -489,14 +489,14 @@ function test_directions_rekey_on_their_own(): test.TestOutcome {
   let (b3, to_a) = secure.seal_voice(b2, "to a".as_bytes());
   let (b4, got_b) = secure.open_voice(b3, to_b);
   let (a4, got_a) = secure.open_voice(a3, to_a);
-  return test.assert_eq(voiced(got_b) + " " + voiced(got_a), "ok:to b@0 ok:to a@0");
+  test.assert_eq(voiced(got_b) + " " + voiced(got_a), "ok:to b@0 ok:to a@0")
 }
 
 function id_key(name: string): Option[ed25519.PrivateKey] {
   if let Ok(k) = ed25519.private_key(bytes(name + " identity", 32)) {
     return Some(k);
   }
-  return None;
+  None
 }
 
 // The key bundles of a finished handshake between `a` and `b`.
@@ -508,14 +508,14 @@ function bundles(a: string, b: string): Option[(secure.Keys, secure.Keys)] {
   let Some(kb) = secure.keys(hb) else {
     return None;
   };
-  return Some((ka, kb));
+  Some((ka, kb))
 }
 
 function shown(p: Option[u8[]], want: u8[]): string {
   if let Some(x) = p {
     return (x == want).to_string();
   }
-  return "refused";
+  "refused"
 }
 
 // A proof of identity opens on the other side, with the key, and not on
@@ -529,7 +529,7 @@ function test_identity_proof_opens(): test.TestOutcome {
   };
   let there = secure.check_proof(kb, secure.prove(ka, ida));
   let back = secure.check_proof(ka, secure.prove(ka, ida));
-  return test.assert_eq(shown(there, ida.public_point()) + " " + shown(back, ida.public_point()), "true refused");
+  test.assert_eq(shown(there, ida.public_point()) + " " + shown(back, ida.public_point()), "true refused")
 }
 
 // A proof is good for its exchange alone: a party in the middle cannot pass
@@ -548,7 +548,7 @@ function test_identity_proof_is_bound_to_its_exchange(): test.TestOutcome {
   let moved = secure.check_proof(kc, proof);
   let changed = secure.check_proof(kb, proof.with(20, proof[20] ^ 1 as u8));
   let kind = secure.check_proof(kb, proof.with(0, secure.TAG));
-  return test.assert_eq(shown(moved, ida.public_point()) + " " + shown(changed, ida.public_point()) + " " + shown(kind, ida.public_point()), "refused refused refused");
+  test.assert_eq(shown(moved, ida.public_point()) + " " + shown(changed, ida.public_point()) + " " + shown(kind, ida.public_point()), "refused refused refused")
 }
 
 // A tag names the identity only to a phone that knows the key. It does not
@@ -571,7 +571,7 @@ function test_identity_tag_needs_the_key(): test.TestOutcome {
   let strange = secure.recognize(kb, tag, [idb.public_point()]);
   let moved = secure.recognize(kc, tag, [ida.public_point()]);
   let not_proof = secure.check_proof(kb, tag);
-  return test.assert_eq(shown(known, ida.public_point()) + " " + shown(strange, ida.public_point()) + " " + shown(moved, ida.public_point()) + " " + shown(not_proof, ida.public_point()), "true refused refused refused");
+  test.assert_eq(shown(known, ida.public_point()) + " " + shown(strange, ida.public_point()) + " " + shown(moved, ida.public_point()) + " " + shown(not_proof, ida.public_point()), "true refused refused refused")
 }
 
 function test_identity_nonces(): test.TestOutcome {
@@ -599,7 +599,7 @@ function test_identity_nonces(): test.TestOutcome {
     return test.fail("reordered tags");
   }
   ka.next_id.set(9223372036854775807i64);
-  return test.assert_eq(secure.announce(copy, alice).len(), 0);
+  test.assert_eq(secure.announce(copy, alice).len(), 0)
 }
 
 // The identity on the channel is signed for the exchange of the channel.
@@ -626,7 +626,7 @@ function test_pin_message_is_bound_to_its_channel(): test.TestOutcome {
   secure.close(cb);
   secure.close(cc);
   secure.close_keys(km);
-  return test.assert_eq(got, "true false false");
+  test.assert_eq(got, "true false false")
 }
 
 function test_initiator_must_commit_before_a_key_reply(): test.TestOutcome {
@@ -636,7 +636,7 @@ function test_initiator_must_commit_before_a_key_reply(): test.TestOutcome {
   let (early, reply) = secure.receive(a, key_msg);
   secure.close_handshake(other);
   secure.close_handshake(b);
-  return test.assert_eq(early.failed.to_string() + " " + early.done.to_string() + " " + reply.len().to_string(), "false false 0");
+  test.assert_eq(early.failed.to_string() + " " + early.done.to_string() + " " + reply.len().to_string(), "false false 0")
 }
 
 function test_handshake_aliases_cannot_reuse_a_key_reply(): test.TestOutcome {
@@ -655,7 +655,7 @@ function test_handshake_aliases_cannot_reuse_a_key_reply(): test.TestOutcome {
     None => {}
   }
   secure.close_handshake(b);
-  return test.assert_eq(reply.len().to_string() + " " + twice.to_string() + " " + derived.to_string(), "0 false true");
+  test.assert_eq(reply.len().to_string() + " " + twice.to_string() + " " + derived.to_string(), "0 false true")
 }
 
 // A commitment with a key that ML-KEM refuses is ignored, and the real
@@ -671,7 +671,7 @@ function test_bad_encapsulation_key_is_ignored(): test.TestOutcome {
   let (b2, reply) = secure.receive(b1, real);
   secure.close_handshake(a);
   secure.close_handshake(b2);
-  return test.assert_eq(b1.failed.to_string() + " " + none.len().to_string() + " " + (reply.len() > 0).to_string(), "false 0 true");
+  test.assert_eq(b1.failed.to_string() + " " + none.len().to_string() + " " + (reply.len() > 0).to_string(), "false 0 true")
 }
 
 function main(): i32 {
@@ -712,5 +712,5 @@ function main(): i32 {
   r = r.it("a key reply before the commitment is ignored", test_initiator_must_commit_before_a_key_reply);
   r = r.it("handshake aliases cannot reuse a key reply", test_handshake_aliases_cannot_reuse_a_key_reply);
   r = r.it("identity frames share a sending counter", test_identity_nonces);
-  return r.finish();
+  r.finish()
 }

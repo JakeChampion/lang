@@ -168,7 +168,7 @@ func imageVectorJPEGs(f testing.TB) [][]byte {
 	if err != nil {
 		f.Fatal(err)
 	}
-	fn := regexp.MustCompile(`(?s)pub function jpeg_\w+\(\): u8\[\] \{\s*return \[(.*?)\];`)
+	fn := regexp.MustCompile(`(?s)pub function jpeg_\w+\(\): u8\[\] \{\s*\[(.*?)\]\n\}`)
 	num := regexp.MustCompile(`(\d+) as u8`)
 	var out [][]byte
 	for _, m := range fn.FindAllSubmatch(src, -1) {

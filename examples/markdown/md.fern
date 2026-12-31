@@ -46,7 +46,7 @@ function command(argv: string[]): Command {
     c = next;
     i = last + 1;
   }
-  return c;
+  c
 }
 
 // The command line with the argument at `i`, and the index of the last
@@ -66,7 +66,7 @@ function argument(c: Command, argv: string[], i: i32): (Command, i32) {
   if a.len() > 0 && a[0] == b'-' {
     return (flag(c, a), i);
   }
-  return (Command { ...c, files: c.files.append(a) }, i);
+  (Command { ...c, files: c.files.append(a) }, i)
 }
 
 // The command line with the option `a` and its value `v`: a width, or a
@@ -82,7 +82,7 @@ function value(c: Command, a: string, v: string): Command {
   if !FORMATS.contains(v) {
     return fail("Unknown format " + v + "\n");
   }
-  return Command { ...c, format: v };
+  Command { ...c, format: v }
 }
 
 // The command line with the option `a`, which takes no argument. When `a`
@@ -104,7 +104,7 @@ function flag(c: Command, a: string): Command {
     return Command { ...c, o: o };
   }
   write_out(USAGE);
-  return Command { ...c, done: true, code: 1 };
+  Command { ...c, done: true, code: 1 }
 }
 
 // The options with the option `a` of the renderer, and false when `a` is
@@ -137,12 +137,12 @@ function option(o: markdown.Options, a: string): (markdown.Options, bool) {
   if a == "--unsafe" {
     return (markdown.Options { ...o, unsafe_html: true }, true);
   }
-  return (o, a == "--safe");
+  (o, a == "--safe")
 }
 
 function fail(message: string): Command {
   write_err(message);
-  return Command { format: "", o: markdown.options(), files: [], validate: false, done: true, code: 1 };
+  Command { format: "", o: markdown.options(), files: [], validate: false, done: true, code: 1 }
 }
 
 // The number at the start of `s` and the rest of `s`, as C `strtol` reads
@@ -187,7 +187,7 @@ function c_sign(s: string): (i32, bool) {
   if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
     return (i + 1, s[i] == b'-');
   }
-  return (i, false);
+  (i, false)
 }
 
 // The bytes of the files one after the other, or of stdin when there is no
@@ -243,7 +243,7 @@ function read_input(files: string[]): Result[u8[], string] {
   }
   let bytes = buf_take_bytes(all);
   buf_free(all);
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function write_out(s: string): () {
@@ -303,5 +303,5 @@ function main(): i32 {
     write_err("md: could not write stdout: " + e.message() + "\n");
     return 1;
   }
-  return 0;
+  0
 }

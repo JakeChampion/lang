@@ -15,14 +15,14 @@ function inert_player(): player.Player {
   let request = capabilities.Request { mime: "video/avc", width: 128, height: 128, encoder: false, frame_rate: 30, bitrate: 0, profile: 0, level: 0, color_format: 0 };
   let info = capabilities.CodecInfo { name: "inert lifecycle control", request: request, implementation: capabilities.Unknown, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] };
   let clock = playback_clock.Clock { media_us: 0i64, monotonic_ns: 1000000000i64, paused_ns: 1300000000i64, paused: true };
-  return player.Player { reader: extractor.Extractor { handle: 0 as usize, tracks: 0, max_packet_bytes: 4096 }, decoder: video.Decoder { handle: 0 as usize, scratch: 0 as usize, max_packet_bytes: 4096, max_pixels: 16384 }, decoder_live: true, format: video.CodecFormat { handle: 0 as usize }, info: info, request: request, policy: capabilities.PreferHardware, limits: frame.default_limits(), window: 0 as usize, clock: Some(clock), pending: None, paused: true, input_eos: false, output_eos: false, failed: false, config_next: 0, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 3i64, dropped_frames: 0i64 };
+  player.Player { reader: extractor.Extractor { handle: 0 as usize, tracks: 0, max_packet_bytes: 4096 }, decoder: video.Decoder { handle: 0 as usize, scratch: 0 as usize, max_packet_bytes: 4096, max_pixels: 16384 }, decoder_live: true, format: video.CodecFormat { handle: 0 as usize }, info: info, request: request, policy: capabilities.PreferHardware, limits: frame.default_limits(), window: 0 as usize, clock: Some(clock), pending: None, paused: true, input_eos: false, output_eos: false, failed: false, config_next: 0, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 3i64, dropped_frames: 0i64 }
 }
 
 function close(s: app.App, code: i32): i32 {
   if let Some(sound) = s.sound {
     sound.close();
   }
-  return code;
+  code
 }
 
 function stopped(s: app.App): bool {
@@ -32,11 +32,11 @@ function stopped(s: app.App): bool {
   let Some(sound) = s.sound else {
     return false;
   };
-  return p.paused && sound.paused_ns.is_some() && !s.done;
+  p.paused && sound.paused_ns.is_some() && !s.done
 }
 
 function no_io(reads: Cell[i32], before: i32, writes: i32): bool {
-  return reads.get() == before && count(2) == writes;
+  reads.get() == before && count(2) == writes
 }
 
 function running(s: app.App): bool {
@@ -46,7 +46,7 @@ function running(s: app.App): bool {
   let Some(sound) = s.sound else {
     return false;
   };
-  return !p.paused && sound.paused_ns.is_none() && !s.done;
+  !p.paused && sound.paused_ns.is_none() && !s.done
 }
 
 function position(s: app.App, now: i64): i64 {
@@ -56,7 +56,7 @@ function position(s: app.App, now: i64): i64 {
   let Some(clock) = p.clock else {
     return -1i64;
   };
-  return match clock.position(now) { Ok(value) => value, Err(_) => -1i64 };
+  match clock.position(now) { Ok(value) => value, Err(_) => -1i64 }
 }
 
 function internal_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
@@ -73,7 +73,7 @@ function internal_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] 
   if !stopped(s) || !no_io(reads, before, writes) {
     return Err(close(s, 81));
   }
-  return internal_resume(s, reads, before, writes);
+  internal_resume(s, reads, before, writes)
 }
 
 function internal_resume(own s: app.App, reads: Cell[i32], before: i32, writes: i32): Result[app.App, i32] {
@@ -90,7 +90,7 @@ function internal_resume(own s: app.App, reads: Cell[i32], before: i32, writes: 
   if s.stage != 2 || !running(s) || position(s, 31500000000i64) != 300000i64 {
     return Err(close(s, 86));
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function running_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
@@ -113,10 +113,10 @@ function running_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   if s.started_ns != 62000000000i64 || p.paused || sound.paused_ns.is_some() || position(s, 62600000000i64) != 400000i64 {
     return Err(close(s, 90));
   }
-  return Ok(app.App { ...s, playback: None, stage: 0, resume_ns: 0i64 });
+  Ok(app.App { ...s, playback: None, stage: 0, resume_ns: 0i64 })
 }
 
 pub function run(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   let next = internal_pause(s, reads)?;
-  return running_pause(next, reads);
+  running_pause(next, reads)
 }

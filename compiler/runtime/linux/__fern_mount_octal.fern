@@ -10,5 +10,5 @@ function __fern_mount_octal(buf: usize, i: i32, b: i32): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }

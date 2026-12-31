@@ -70,7 +70,7 @@ import "std/vector";
 <<colours over pixels>>=
 @inline
 pub function black(): Color {
-  return Color { r: 0, g: 0, b: 0, none: false };
+  Color { r: 0, g: 0, b: 0, none: false }
 }
 
 // A colour with three levels from 0 to 255. A paint with a colour whose
@@ -84,7 +84,7 @@ pub struct Clip { all: bool, mask: vector.Mask }
 
 // The clip that has each pixel of the picture.
 pub function no_clip(): Clip {
-  return Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } };
+  Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } }
 }
 
 // The clip that has each pixel of the rectangle `box` and no other
@@ -94,7 +94,7 @@ pub function clip_of(box: vector.Region): Clip {
   for i in 0..coverage.len() {
     coverage = coverage.with(i, 255u8);
   }
-  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+  Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } }
 }
 
 // The rectangle of the clip `c` in a picture of `w` by `h` pixels.
@@ -102,7 +102,7 @@ pub function region_of(c: Clip, w: i32, h: i32): vector.Region {
   if c.all {
     return vector.Region { left: 0, top: 0, width: w, height: h };
   }
-  return vector.Region { left: c.mask.left, top: c.mask.top, width: c.mask.width, height: c.mask.height };
+  vector.Region { left: c.mask.left, top: c.mask.top, width: c.mask.width, height: c.mask.height }
 }
 
 // The coverage of the clip `c` at the pixel (x, y) of its rectangle.
@@ -111,13 +111,13 @@ pub function clip_at(c: Clip, x: i32, y: i32): i32 {
   if c.all {
     return 255;
   }
-  return c.mask.coverage[(y - c.mask.top) * c.mask.width + x - c.mask.left] as i32;
+  c.mask.coverage[(y - c.mask.top) * c.mask.width + x - c.mask.left] as i32
 }
 
 // The level `over` on the level `under`, with the alpha `a` from 0 to 255.
 @inline
 pub function mixed(under: u8, over: i32, a: i32): u8 {
-  return ((under as i32 * (255 - a) + over * a + 127) / 255) as u8;
+  ((under as i32 * (255 - a) + over * a + 127) / 255) as u8
 }
 
 // `out` with the colour `c` over the pixel whose bytes start at `i`. The
@@ -128,13 +128,13 @@ pub function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
     return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8).with(i + 3, 255u8);
   }
   let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
-  return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, mixed(out[i + 3], 255, a));
+  out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, mixed(out[i + 3], 255, a))
 }
 
 // Each lane of `x` divided by 255, for a lane from 0 to 65152.
 @inline
 pub function by_255(x: u16x8): u16x8 {
-  return __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8);
+  __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8)
 }
 
 // The 8 levels `under` with the levels `part` over them, as `mixed` gives
@@ -144,7 +144,7 @@ pub function by_255(x: u16x8): u16x8 {
 function mixed_lanes(under: u16x8, cover: u16x8, part: u16x8, alpha: u16x8): u16x8 {
   let half = __u16x8_splat(127);
   let a = by_255(cover * alpha + half);
-  return by_255(under * (__u16x8_splat(255) - a) + part * a + half);
+  by_255(under * (__u16x8_splat(255) - a) + part * a + half)
 }
 
 // `out` with a colour over the 4 pixels whose bytes start at `i`. The
@@ -157,7 +157,7 @@ function over_four(own out: u8[], i: i32, cover: u8x16, part: u16x8, alpha: u16x
   let d = __u8x16_load_view(out, i);
   let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), part, alpha);
   let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), part, alpha);
-  return __u8x16_with(out, i, __u16x8_narrow(lo, hi));
+  __u8x16_with(out, i, __u16x8_narrow(lo, hi))
 }
 
 // The 16 bytes of `cov` from the index `i`, with 0 for a byte at or after
@@ -167,7 +167,7 @@ function window(cov: [u8], i: i32, end: i32): u8x16 {
   let places = __u8x16_of(0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8);
   let back = (i + 16 - cov.len()).max(0);
   let bytes = __u8x16_swizzle(__u8x16_load_view(cov, i - back), places + __u8x16_splat(back as u8));
-  return __u8x16_and(bytes, __u8x16_lt(places, __u8x16_splat((end - i).min(16) as u8)));
+  __u8x16_and(bytes, __u8x16_lt(places, __u8x16_splat((end - i).min(16) as u8)))
 }
 
 // The part of a mask that a paint uses. The first pixel of the mask is
@@ -187,7 +187,7 @@ function painted_pixels(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cl
       out = over(out, 4 * (y * w + x), c, a);
     }
   }
-  return out;
+  out
 }
 
 // The last pixels of a row of `painted_fours`, from the pixel `x` to
@@ -204,7 +204,7 @@ function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i
     }
     x += 4;
   }
-  return (out, x.min(n));
+  (out, x.min(n))
 }
 
 // `painted_part` with no clip, 4 pixels at a time. 16 pixels with no
@@ -236,7 +236,7 @@ function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cli
       out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col + done);
     }
   }
-  return out;
+  out
 }
 
 // `out` with the colour `c` over the pixels of the part `p` of the mask
@@ -249,7 +249,7 @@ pub function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: 
   for row in p.row..p.rows {
     out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col);
   }
-  return out;
+  out
 }
 
 // `out` with the colour `c` over the pixels of the mask `m`, which is in
@@ -257,7 +257,7 @@ pub function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: 
 // `alpha` is from 0 to 255.
 pub function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, alpha: i32): u8[] {
   let p = Part { left: m.left, top: m.top, row: 0, rows: m.height, col: 0, cols: m.width };
-  return painted_part(out, w, m, p, clip, c, alpha);
+  painted_part(out, w, m, p, clip, c, alpha)
 }
 
 // The clip `c` with only the pixels that are also in the rectangle `box`.
@@ -269,7 +269,7 @@ pub function within(c: Clip, box: vector.Region): Clip {
   let top = c.mask.top.max(box.top);
   let width = ((c.mask.left + c.mask.width).min(box.left + box.width) - left).max(0);
   let height = ((c.mask.top + c.mask.height).min(box.top + box.height) - top).max(0);
-  return narrowed(c, clip_of(vector.Region { left: left, top: top, width: width, height: height }).mask);
+  narrowed(c, clip_of(vector.Region { left: left, top: top, width: width, height: height }).mask)
 }
 
 // `out` with the picture `layer` over it, in the rectangle `box`. The two
@@ -288,7 +288,7 @@ pub function layered(own out: u8[], layer: [u8], w: i32, box: vector.Region, cli
       }
     }
   }
-  return out;
+  out
 }
 
 // The clip `c` with only the part of each pixel that is also in the mask
@@ -305,7 +305,7 @@ pub function narrowed(c: Clip, m: vector.Mask): Clip {
       coverage = coverage.with(i, both as u8);
     }
   }
-  return Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } };
+  Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } }
 }
 
 // The places on the way from one circle to an other whose circles have
@@ -325,7 +325,7 @@ pub function circles(c: [f64], u: f64, v: f64): (f64, f64) {
   }
   let root = (b * b - a * k).sqrt();
   let (first, second) = ((b + root) / a, (b - root) / a);
-  return if first > second { (first, second) } else { (second, first) };
+  if first > second { (first, second) } else { (second, first) }
 }
 ```
 
@@ -342,7 +342,7 @@ pub struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[
 
 @inline
 pub function no_samples(): Samples {
-  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [], smooth: false };
+  Samples { width: 0, height: 0, parts: 0, data: [], alpha: [], smooth: false }
 }
 
 // `sums` with the sums of the columns of `rows` rows of `plane`. A row has
@@ -366,13 +366,13 @@ function columns_summed(own sums: u8[], plane: [u8], row: i32, count: i32, rows:
     }
     sums = sums.with(2 * i, (sum % 256) as u8).with(2 * i + 1, (sum / 256) as u8);
   }
-  return sums;
+  sums
 }
 
 // The sum of 16 bits at the place `i` of `sums`.
 @inline
 function sum_at(sums: [u8], i: i32): i32 {
-  return sums[2 * i] as i32 + sums[2 * i + 1] as i32 * 256;
+  sums[2 * i] as i32 + sums[2 * i + 1] as i32 * 256
 }
 
 // The count of the bits of a shift that divides by `count`, or -1 when
@@ -383,7 +383,7 @@ function shift_of(count: i32): i32 {
     count /= 2;
     bits += 1;
   }
-  return if count == 1 { bits } else { -1 };
+  if count == 1 { bits } else { -1 }
 }
 
 // The mean of `count` bytes with the sum `sum`, to the nearest number.
@@ -391,7 +391,7 @@ function shift_of(count: i32): i32 {
 @inline
 function mean_of(sum: i32, count: i32, shift: i32): u8 {
   let rounded = sum + count / 2;
-  return (if shift >= 0 { rounded >> shift } else { rounded / count }) as u8;
+  (if shift >= 0 { rounded >> shift } else { rounded / count }) as u8
 }
 
 // `out` with the means of the blocks from `first` to before `end` of one
@@ -409,7 +409,7 @@ function block_means(own out: u8[], to: i32, sums: [u8], n: i32, kx: i32, cols: 
       out = out.with(to + n * x + k, mean_of(sum, count, shift));
     }
   }
-  return out;
+  out
 }
 
 // `sums` with the sum of each two sums of its first `count` sums, at the
@@ -424,7 +424,7 @@ function pairs_summed(own sums: u8[], count: i32): u8[] {
     let back = __u32x4_and(b, low) + __u32x4_shr(b, 16);
     sums = __u16x8_with(sums, 16 * i, __u32x4_narrow(front, back));
   }
-  return sums;
+  sums
 }
 
 // `out` with the means of the first `count` sums of `sums`, from the byte
@@ -437,7 +437,7 @@ function means_stored(own out: u8[], to: i32, sums: [u8], count: i32, half: i32,
     let b = __u16x8_shr(__u16x8_load_view(sums, 32 * i + 16) + add, shift);
     out = __u8x16_with(out, to + 16 * i, __u16x8_narrow(a, b));
   }
-  return out;
+  out
 }
 
 // The count of the first samples of a row whose means `wide_means` can
@@ -448,7 +448,7 @@ function wide_samples(n: i32, w: i32, kx: i32, rows: i32): i32 {
   if n != 1 || kx < 2 || rows * kx > 256 || shift_of(kx) < 0 || shift_of(rows) < 0 {
     return 0;
   }
-  return w / (16 * kx) * 16 * kx;
+  w / (16 * kx) * 16 * kx
 }
 
 // `out` with the means of the blocks of the first `count` sums of `sums`,
@@ -460,7 +460,7 @@ function wide_means(own out: u8[], to: i32, own sums: u8[], count: i32, kx: i32,
     sums = pairs_summed(sums, left);
     left /= 2;
   }
-  return (means_stored(out, to, sums, left, rows * kx / 2, shift_of(rows * kx)), sums);
+  (means_stored(out, to, sums, left, rows * kx / 2, shift_of(rows * kx)), sums)
 }
 
 // `out` with one row of means from the byte `to`. `sums` has the sums of
@@ -473,7 +473,7 @@ function row_means(own out: u8[], to: i32, own sums: u8[], n: i32, w: i32, kx: i
   if w % kx != 0 {
     out = block_means(out, to, sums, n, kx, w % kx, rows, full, full + 1);
   }
-  return if wide == 0 { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) };
+  if wide == 0 { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) }
 }
 
 // The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
@@ -490,7 +490,7 @@ function reduced_plane(plane: [u8], n: i32, w: i32, h: i32, kx: i32, ky: i32): u
     out = next;
     sums = used;
   }
-  return out;
+  out
 }
 
 // The sums for the sample `x` of one row of blocks: the alpha, and each
@@ -508,7 +508,7 @@ function block_sums(s: Samples, at: i32, x: i32, kx: i32, rows: i32): i32[] {
       }
     }
   }
-  return sums;
+  sums
 }
 
 // The colours of `s`, which has an alpha, with one sample for each block
@@ -527,7 +527,7 @@ function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `s` with one sample for each block of `kx` columns and `ky` rows.
@@ -537,7 +537,7 @@ function (s: Samples) reduced(kx: i32, ky: i32): Samples {
     return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [], smooth: s.smooth };
   }
   let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
-  return Samples { width: width, height: height, parts: s.parts, data: if s.parts == 0 { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth };
+  Samples { width: width, height: height, parts: s.parts, data: if s.parts == 0 { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth }
 }
 
 // The count of the samples of one block: the largest power of two that
@@ -548,7 +548,7 @@ function block_of(ratio: f64, count: i32): i32 {
   while k < 64 && (2 * k) as f64 <= ratio && k < count {
     k = 2 * k;
   }
-  return k;
+  k
 }
 
 // `s` with fewer samples: less than two columns and less than two rows
@@ -561,14 +561,14 @@ function shrunk(own s: Samples, across: f64, down: f64): Samples {
     across /= kx as f64;
     down /= ky as f64;
   }
-  return s;
+  s
 }
 
 // The number of the column of `count` columns at the place `u`. A place
 // outside the image has the nearest column.
 @inline
 function column_at(u: f64, count: i32): i32 {
-  return if u > 0.0 { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
+  if u > 0.0 { (u.min(16777216.0) as i32).min(count - 1) } else { 0 }
 }
 
 // How the module finds the sample of a pixel. `to` moves a point of the
@@ -587,7 +587,7 @@ function near(u: f64, count: i32): (i32, i32, i32) {
   let t = if u > 0.0 { u.min(count as f64) - 0.5 } else { 0.0 - 0.5 };
   let low = t.floor();
   let first = low as i32;
-  return (first.max(0), (first + 1).min(count - 1), ((t - low) * 256.0) as i32);
+  (first.max(0), (first + 1).min(count - 1), ((t - low) * 256.0) as i32)
 }
 
 // The level between four levels. `a` and `b` are in one row, and `c` and
@@ -595,7 +595,7 @@ function near(u: f64, count: i32): (i32, i32, i32) {
 // and `wy` is the part of `c` and of `d`.
 @inline
 function level_between(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): i32 {
-  return (a * (256 - wx) + b * wx) * (256 - wy) + (c * (256 - wx) + d * wx) * wy + 32768 >> 16;
+  (a * (256 - wx) + b * wx) * (256 - wy) + (c * (256 - wx) + d * wx) * wy + 32768 >> 16
 }
 
 // The number of the sample of the image of `l` at the point (px, py) of
@@ -603,7 +603,7 @@ function level_between(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): i32 {
 @inline
 function (l: Lookup) at(px: f64, py: f64): i32 {
   let column = column_at(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
-  return column_at(l.to.b * px + l.to.d * py + l.to.f, l.s.height) * l.s.width + column;
+  column_at(l.to.b * px + l.to.d * py + l.to.f, l.s.height) * l.s.width + column
 }
 
 // The colour of the sample `i` of the image of `l`.
@@ -616,13 +616,13 @@ function (l: Lookup) color(i: i32): Color {
   if l.s.parts == 0 {
     return l.flat;
   }
-  return Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false };
+  Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false }
 }
 
 // The alpha of the sample `i` of the image of `l`.
 @inline
 function (l: Lookup) alpha(i: i32): i32 {
-  return if l.s.alpha.len() == 0 { 255 } else { l.s.alpha[i] as i32 };
+  if l.s.alpha.len() == 0 { 255 } else { l.s.alpha[i] as i32 }
 }
 
 // The colour and the alpha of the mean of the samples `a`, `b`, `c` and
@@ -640,7 +640,7 @@ function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
   if all == 0 {
     return (black(), 0);
   }
-  return (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4);
+  (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4)
 }
 
 // The colour and the alpha of the mean of the samples `a`, `b`, `c` and
@@ -658,7 +658,7 @@ function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
   let red = (data[3 * a] as i32 + data[3 * b] as i32 + data[3 * c] as i32 + data[3 * d] as i32 + 2) / 4;
   let green = (data[3 * a + 1] as i32 + data[3 * b + 1] as i32 + data[3 * c + 1] as i32 + data[3 * d + 1] as i32 + 2) / 4;
   let blue = (data[3 * a + 2] as i32 + data[3 * b + 2] as i32 + data[3 * c + 2] as i32 + data[3 * d + 2] as i32 + 2) / 4;
-  return (Color { r: red, g: green, b: blue, none: false }, 255);
+  (Color { r: red, g: green, b: blue, none: false }, 255)
 }
 
 // The colour between the samples `a`, `b`, `c` and `d` of the image of
@@ -666,7 +666,7 @@ function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
 @inline
 function (l: Lookup) blend(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): Color {
   let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
-  return Color { r: level_between(p.r, q.r, r.r, s.r, wx, wy), g: level_between(p.g, q.g, r.g, s.g, wx, wy), b: level_between(p.b, q.b, r.b, s.b, wx, wy), none: false };
+  Color { r: level_between(p.r, q.r, r.r, s.r, wx, wy), g: level_between(p.g, q.g, r.g, s.g, wx, wy), b: level_between(p.b, q.b, r.b, s.b, wx, wy), none: false }
 }
 
 // The mean of the levels `a`, `b`, `c` and `d`, where each level has a
@@ -674,7 +674,7 @@ function (l: Lookup) blend(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): Co
 @inline
 function parted(a: i32, b: i32, c: i32, d: i32, parts: [i32], all: i32): i32 {
   let sum = a as i64 * (parts[0] as i64) + b as i64 * (parts[1] as i64) + c as i64 * (parts[2] as i64) + d as i64 * (parts[3] as i64);
-  return ((sum + (all / 2) as i64) / (all as i64)) as i32;
+  ((sum + (all / 2) as i64) / (all as i64)) as i32
 }
 
 // `blend` for an image with an alpha, and the alpha between the samples.
@@ -686,7 +686,7 @@ function (l: Lookup) blend_alpha(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i3
     return (black(), 0);
   }
   let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
-  return (Color { r: parted(p.r, q.r, r.r, s.r, parts, all), g: parted(p.g, q.g, r.g, s.g, parts, all), b: parted(p.b, q.b, r.b, s.b, parts, all), none: false }, all + 32768 >> 16);
+  (Color { r: parted(p.r, q.r, r.r, s.r, parts, all), g: parted(p.g, q.g, r.g, s.g, parts, all), b: parted(p.b, q.b, r.b, s.b, parts, all), none: false }, all + 32768 >> 16)
 }
 
 // The colour and the alpha between the samples `a`, `b`, `c` and `d` of
@@ -696,7 +696,7 @@ function (l: Lookup) four(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Co
   if l.s.alpha.len() == 0 {
     return (l.blend(a, b, c, d, wx, wy), 255);
   }
-  return l.blend_alpha(a, b, c, d, wx, wy);
+  l.blend_alpha(a, b, c, d, wx, wy)
 }
 
 // The colour and the alpha between the samples about the point (px, py)
@@ -705,7 +705,7 @@ function (l: Lookup) about(px: f64, py: f64): (Color, i32) {
   let (left, right, wx) = near(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
   let (above, below, wy) = near(l.to.b * px + l.to.d * py + l.to.f, l.s.height);
   let w = l.s.width;
-  return l.four(above * w + left, above * w + right, below * w + left, below * w + right, wx, wy);
+  l.four(above * w + left, above * w + right, below * w + left, below * w + right, wx, wy)
 }
 
 // The colour and the alpha of the image of `l` at the pixel (x, y).
@@ -718,7 +718,7 @@ function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
     return (l.color(i), l.alpha(i));
   }
   let (left, top) = (x as f64 + 0.25, y as f64 + 0.25);
-  return l.mean(l.at(left, top), l.at(left + 0.5, top), l.at(left, top + 0.5), l.at(left + 0.5, top + 0.5));
+  l.mean(l.at(left, top), l.at(left + 0.5, top), l.at(left, top + 0.5), l.at(left + 0.5, top + 0.5))
 }
 
 // `out` with the colour `c` over the pixel (x, y), with the alpha `a` of
@@ -729,7 +729,7 @@ pub function sampled(own out: u8[], w: i32, x: i32, y: i32, c: Color, a: i32, co
     return over(out, 4 * (y * w + x), c, a);
   }
   let part = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
-  return over(out, 4 * (y * w + x), c, (part * a + 127) / 255);
+  over(out, 4 * (y * w + x), c, (part * a + 127) / 255)
 }
 
 // `out` with the image of `l` over the pixels of the mask `m`, which is
@@ -745,7 +745,7 @@ function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, 
       }
     }
   }
-  return out;
+  out
 }
 
 // `columns_of` for a colour between samples: the two columns about the
@@ -757,7 +757,7 @@ function columns_about(l: Lookup, m: vector.Mask): (i32[], i32[]) {
     out = out.with(2 * col, left).with(2 * col + 1, right);
     parts = parts.with(col, wx);
   }
-  return (out, parts);
+  (out, parts)
 }
 
 // The columns of the image of `l` for the columns of the mask `m`: two
@@ -774,7 +774,7 @@ function columns_of(l: Lookup, m: vector.Mask): (i32[], i32[]) {
     let middle = (m.left + col) as f64 + 0.5;
     out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
   }
-  return (out, []);
+  (out, [])
 }
 
 // The rows of the samples for one row of pixels of `pictured_upright`:
@@ -792,7 +792,7 @@ function (l: Lookup) rows_at(middle: f64): (i32, i32, i32) {
     return (above * l.s.width, below * l.s.width, wy);
   }
   let half = if l.taps == 1 { 0.0 } else { 0.25 };
-  return (column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width, column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width, 0);
+  (column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width, column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width, 0)
 }
 
 // The colour and the alpha of the image of `l` at the column `col` of a
@@ -806,7 +806,7 @@ function (l: Lookup) sample(at: Rows, col: i32): (Color, i32) {
   if l.taps == 4 {
     return l.four(at.above + left, at.above + right, at.below + left, at.below + right, at.parts[col], at.part);
   }
-  return l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
+  l.mean(at.above + left, at.above + right, at.below + left, at.below + right)
 }
 
 // A row of an image as the pixels of a row see it: for each byte of
@@ -828,7 +828,7 @@ function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide 
     let v = data[row + at.columns[2 * col]] as i32 * (256 - wx) + data[row + at.columns[2 * col + 1]] as i32 * wx;
     wide = wide.with(2 * col, (v & 255) as u8).with(2 * col + 1, (v >> 8) as u8);
   }
-  return Wide { row: row, wide: wide };
+  Wide { row: row, wide: wide }
 }
 
 // `widened` for an image with three bytes for each sample. A step reads
@@ -846,7 +846,7 @@ function widened_colours(own w: Wide, data: [u8], at: Rows, row: i32, width: i32
     let b = __u8x16_widen_lo(__u8x16_load_view(data, 3 * (row + at.columns[2 * col + 1])));
     wide = __u16x8_with(wide, 6 * col, a * __u16x8_splat((256 - wx) as u16) + b * __u16x8_splat(wx as u16));
   }
-  return Wide { row: row, wide: wide };
+  Wide { row: row, wide: wide }
 }
 
 // `levels` with the level between the rows `above` and `below` for each
@@ -865,7 +865,7 @@ function rows_between(own levels: u8[], above: [u8], below: [u8], part: i32, wid
     let v = __u32x4_narrow(low, high);
     levels = __u8x16_with(levels, 8 * step, __u16x8_narrow(v, v));
   }
-  return levels;
+  levels
 }
 
 // The arrays that `plain_row` uses again for each row. `levels` has room
@@ -884,7 +884,7 @@ function spare_between(own s: Spare, data: [u8], parts: i32, at: Rows, width: i3
   let above = if parts == 1 { widened(one, data, at, at.above, width) } else { widened_colours(one, data, at, at.above, width) };
   let below = if parts == 1 { widened(two, data, at, at.below, width) } else { widened_colours(two, data, at, at.below, width) };
   let next = rows_between(levels, above.wide, below.wide, at.part, parts * width);
-  return Spare { levels: next, first: above, second: below };
+  Spare { levels: next, first: above, second: below }
 }
 
 // `levels` with the gray level of each of the `width` pixels of a row.
@@ -901,7 +901,7 @@ function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32)
     let sum = data[at.above + left] as i32 + data[at.above + right] as i32 + data[at.below + left] as i32 + data[at.below + right] as i32;
     levels = levels.with(col, ((sum + 2) / 4) as u8);
   }
-  return levels;
+  levels
 }
 
 // `levels` with the three bytes of colour of each of the `width` pixels
@@ -924,7 +924,7 @@ function colour_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i3
     let v = __u16x8_shr(top + bottom + round, 2);
     levels = __u8x16_with(levels, 3 * col, __u16x8_narrow(v, v));
   }
-  return levels;
+  levels
 }
 
 // `levels` with the three bytes of colour of each of the `width` pixels
@@ -934,14 +934,14 @@ function colour_few(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
     let (c, _) = l.sample(at, col);
     levels = levels.with(3 * col, c.r as u8).with(3 * col + 1, c.g as u8).with(3 * col + 2, c.b as u8);
   }
-  return levels;
+  levels
 }
 
 // True when the image of `l` has 16 bytes or more after each sample of
 // the two rows of `at`. The image has three bytes for each sample.
 @inline
 function (l: Lookup) roomy(at: Rows): bool {
-  return 3 * (at.above.max(at.below) + l.s.width) + 16 <= l.s.data.len();
+  3 * (at.above.max(at.below) + l.s.width) + 16 <= l.s.data.len()
 }
 
 // `s` with the bytes of colour of a row of `width` pixels of an image
@@ -952,7 +952,7 @@ function spare_colours(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
   }
   let Spare { levels, first, second } = s;
   let next = if l.roomy(at) { colour_row(levels, l.s.data, at, width, l.taps) } else { colour_few(levels, l, at, width) };
-  return Spare { levels: next, first: first, second: second };
+  Spare { levels: next, first: first, second: second }
 }
 
 // `s` with the bytes of colour of a row of `width` pixels in its
@@ -967,7 +967,7 @@ function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
   }
   let Spare { levels, first, second } = s;
   let next = gray_row(levels, l.s.data, at, width, l.taps);
-  return Spare { levels: next, first: first, second: second };
+  Spare { levels: next, first: first, second: second }
 }
 
 // `out` with 16 pixels from the byte `to`. Each pixel has all its paint,
@@ -981,14 +981,14 @@ function levels_stored(own out: u8[], to: i32, levels: [u8], from: i32, parts: i
     let v = __u8x16_load_view(levels, from + 4 * parts * q);
     out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if parts == 1 { gray } else { colours }), full));
   }
-  return out;
+  out
 }
 
 // True when the 16 pixels from the index `i` of the coverage `cov` have
 // all their coverage.
 @inline
 function sixteen_full(cov: [u8], i: i32): bool {
-  return __u8x16_bitmask(__u8x16_eq(__u8x16_load_view(cov, i), __u8x16_splat(255u8))) == 65535;
+  __u8x16_bitmask(__u8x16_eq(__u8x16_load_view(cov, i), __u8x16_splat(255u8))) == 65535
 }
 
 // How `pictured_upright` paints: the picture has `w` pixels in a row, and
@@ -1007,7 +1007,7 @@ function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Ro
       out = sampled(out, k.w, m.left + x, y, c, a, cover, k.clip, k.alpha);
     }
   }
-  return out;
+  out
 }
 
 // `out` with the image of `l` in the pixels of the row `row` of the mask
@@ -1024,19 +1024,19 @@ function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l:
       out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
     }
   }
-  return (out, Spare { levels: levels, first: one, second: two });
+  (out, Spare { levels: levels, first: one, second: two })
 }
 
 // The arrays for the rows of a plain paint of the image of `l` in the
 // mask `m`.
 function spare_of(l: Lookup, m: vector.Mask): Spare {
   let wide = if l.taps == 4 { 2 * l.s.parts * m.width + 16 } else { 0 };
-  return Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } };
+  Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } }
 }
 
 // A `Spare` with no array, for a paint that is not plain.
 function no_spare(): Spare {
-  return Spare { levels: [], first: Wide { row: -1, wide: [] }, second: Wide { row: -1, wide: [] } };
+  Spare { levels: [], first: Wide { row: -1, wide: [] }, second: Wide { row: -1, wide: [] } }
 }
 
 // `pictured` for an image that the matrix does not turn: each row of
@@ -1056,7 +1056,7 @@ function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: 
       out = pictured_few(out, k, m, l, at, row, 0, m.width);
     }
   }
-  return out;
+  out
 }
 
 // `out` with the image `s` over the unit square, and the mask of the
@@ -1079,6 +1079,6 @@ pub function image(own out: u8[], w: i32, h: i32, clip: Clip, own s: Samples, to
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(to), vector.NonZero, region_of(clip, w, h));
   let l = Lookup { s: small, to: place, flat: flat, taps: taps };
   let next = if place.b == 0.0 && place.c == 0.0 { pictured_upright(out, w, m, clip, l, alpha) } else { pictured(out, w, m, clip, l, alpha) };
-  return (next, m);
+  (next, m)
 }
 ```

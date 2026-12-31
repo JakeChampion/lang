@@ -13,24 +13,24 @@ import "std/serve";
 import "std/platform";
 
 function hello(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(http.ok("hello"));
+  Ok(http.ok("hello"))
 }
 
 function user(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(http.json("{\"id\":" + params.values[0] + "}"));
+  Ok(http.json("{\"id\":" + params.values[0] + "}"))
 }
 
 function moved(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(http.redirect("/hello"));
+  Ok(http.redirect("/hello"))
 }
 
 function missing(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(http.problem(404, "Not Found", "there is no " + req.path));
+  Ok(http.problem(404, "Not Found", "there is no " + req.path))
 }
 
 function echo(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
   let body = req.body_text()?;
-  return Ok(http.text(200, body));
+  Ok(http.text(200, body))
 }
 
 function essay(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
@@ -39,32 +39,32 @@ function essay(req: HttpRequest, params: router.Params, plat: platform.Host): Re
   for i in 0..40 {
     text += f"Line {i}: the quick brown fox jumps over the lazy dog.\n";
   }
-  return Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"));
+  Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"))
 }
 
 function files(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(static.serve(req, static.dir(www(plat)), plat));
+  Ok(static.serve(req, static.dir(www(plat)), plat))
 }
 
 function fresh(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  return Ok(http.ok("fresh for a minute").with_header("Cache-Control", "max-age=60"));
+  Ok(http.ok("fresh for a minute").with_header("Cache-Control", "max-age=60"))
 }
 
 function www(plat: platform.Host): string {
-  return match plat.env("WWW") { Some(dir) => dir, None => "www" };
+  match plat.env("WWW") { Some(dir) => dir, None => "www" }
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function routes(): router.Router[platform.Host] {
-  return router.new[platform.Host]().get("/hello", hello).get("/users/{id}", user).get("/moved", moved).get("/missing", missing).post("/echo", echo).get("/essay", essay).get("/files/{path...}", files).get("/fresh", fresh);
+  router.new[platform.Host]().get("/hello", hello).get("/users/{id}", user).get("/moved", moved).get("/missing", missing).post("/echo", echo).get("/essay", essay).get("/files/{path...}", files).get("/fresh", fresh)
 }
 
 function main(): i32 {
-  return serve.exit_code(serve.run(port(), serve.config(), routes().handler()));
+  serve.exit_code(serve.run(port(), serve.config(), routes().handler()))
 }

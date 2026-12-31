@@ -3,7 +3,7 @@ import "std/http/multipart";
 import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
-  return http.respond(describe(req));
+  http.respond(describe(req))
 }
 
 function describe(req: HttpRequest): Result[HttpResponse, multipart.MultipartError] {
@@ -27,7 +27,7 @@ function describe(req: HttpRequest): Result[HttpResponse, multipart.MultipartErr
       }
     }
   }
-  return Ok(http.ok(out));
+  Ok(http.ok(out))
 }
 
 function sized(part: multipart.Part, r: multipart.Reader): Result[(string, multipart.Reader), multipart.MultipartError] {
@@ -43,7 +43,7 @@ function sized(part: multipart.Part, r: multipart.Reader): Result[(string, multi
       break;
     }
   }
-  return Ok((f"{part.name} = {part.filename} ({part.content_type}, {bytes} bytes in {pieces} pieces)\n", cur));
+  Ok((f"{part.name} = {part.filename} ({part.content_type}, {bytes} bytes in {pieces} pieces)\n", cur))
 }
 
 function main(): i32 {
@@ -53,5 +53,5 @@ function main(): i32 {
   if resp.status != 200 {
     return 1;
   }
-  return 0;
+  0
 }

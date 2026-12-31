@@ -2,7 +2,7 @@
 pub struct Vector { name: string, bytes: string, sps: string, values: i64[] }
 
 pub function vectors(): Vector[] {
-  return [
+  [
     Vector { name: "main-crop", bytes: "4401c171a912", sps: "4201010160000003009000000300000300ffa024839c9265959ae4cae6808000000300800000030304", values: [0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 1i64, 26i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 0i64, 2i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64] },
     Vector { name: "main10", bytes: "4401c171a912", sps: "4201010220000003009000000300000300ffa024839c92365959ae4cae68080000030008000003003040", values: [0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 1i64, 26i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 0i64, 2i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64] },
     Vector { name: "main12", bytes: "4401c171a912", sps: "42010104080000030099880000030000ffa024839c9214a5959ae4cae6808000000300800000030304", values: [0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 1i64, 26i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 0i64, 1i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 0i64, 2i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64] },
@@ -43,13 +43,13 @@ pub function vectors(): Vector[] {
     Vector { name: "range-max", bytes: "4401c075801600990c190c06032190c06032190c06032dc0", sps: "4201010408000003009000000300000300ba90010101834d32946c20f24852b590", values: [0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 26i64, 0i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 1i64, 5i64, 1i64, 1i64, 3i64, 6i64, 2i64, 2i64] },
     Vector { name: "range-mono", bytes: "4401c07180160078", sps: "4201010408000003009000000300000300bac020203069a658d841e490a56b20", values: [0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 26i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 1i64, 2i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64] },
     Vector { name: "transform4", bytes: "4401c07580160270", sps: "4201010408000003009000000300000300baa008080c1a69e3610793295ac8", values: [0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 26i64, 0i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 1i64, 1i64, 1i64, 1i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 2i64, 0i64, 1i64, 2i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64] },
-  ];
+  ]
 }
 
 pub struct Invalid { name: string, bytes: string, sps: string, error: string }
 
 pub function invalid(): Invalid[] {
-  return [
+  [
     Invalid { name: "picture-id", bytes: "4401020c07180120", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Header" },
     Invalid { name: "sequence-id", bytes: "44018440718012", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Header" },
     Invalid { name: "sequence-mismatch", bytes: "4401a01c600480", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Header" },
@@ -85,5 +85,5 @@ pub function invalid(): Invalid[] {
     Invalid { name: "extension-16", bytes: "4401c071801442", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Unsupported" },
     Invalid { name: "extension-1", bytes: "4401c071801406", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Unsupported" },
     Invalid { name: "overlong-ue", bytes: "4401000003000080", sps: "4201010408000003009000000300000300baa008080c1a69e36107924295ac80", error: "Limit" },
-  ];
+  ]
 }

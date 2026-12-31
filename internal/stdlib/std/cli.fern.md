@@ -99,11 +99,11 @@ pub struct CliArgs { opts: Map[string, string], positionals: string[], command: 
 pub struct CliError { reason: string }
 
 pub function (e: CliError) message(): string {
-  return e.reason;
+  e.reason
 }
 
 pub function (e: CliError) to_string(): string {
-  return e.reason;
+  e.reason
 }
 
 impl error.Error for CliError {}
@@ -120,19 +120,19 @@ struct CliStep { opts: Map[string, string], next: i32 }
 pub function new(name: string, about: string): CliSpec {
   let fs: CliFlag[] = [];
   let cs: CliSpec[] = [];
-  return CliSpec { name: name, about: about, flags: fs, commands: cs };
+  CliSpec { name: name, about: about, flags: fs, commands: cs }
 }
 
 pub function (s: CliSpec) option(long: string, short: string, help: string): CliSpec {
-  return CliSpec { ...s, flags: s.flags.append(CliFlag { long: long, short: short, takes_value: true, help: help }) };
+  CliSpec { ...s, flags: s.flags.append(CliFlag { long: long, short: short, takes_value: true, help: help }) }
 }
 
 pub function (s: CliSpec) flag(long: string, short: string, help: string): CliSpec {
-  return CliSpec { ...s, flags: s.flags.append(CliFlag { long: long, short: short, takes_value: false, help: help }) };
+  CliSpec { ...s, flags: s.flags.append(CliFlag { long: long, short: short, takes_value: false, help: help }) }
 }
 
 pub function (s: CliSpec) command(sub: CliSpec): CliSpec {
-  return CliSpec { ...s, commands: s.commands.append(sub) };
+  CliSpec { ...s, commands: s.commands.append(sub) }
 }
 ```
 
@@ -148,7 +148,7 @@ function __cli_find_long(s: CliSpec, name: string): Option[CliFlag] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function __cli_find_short_byte(s: CliSpec, b: i32): Option[CliFlag] {
@@ -159,7 +159,7 @@ function __cli_find_short_byte(s: CliSpec, b: i32): Option[CliFlag] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function __cli_find_command(s: CliSpec, name: string): Option[CliSpec] {
@@ -170,7 +170,7 @@ function __cli_find_command(s: CliSpec, name: string): Option[CliSpec] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function __cli_short_name_at(cluster: string, j: i32): string {
@@ -247,7 +247,7 @@ function __cli_cluster(s: CliSpec, opts: Map[string, string], argv: string[], i:
       }
     }
   }
-  return Ok(CliStep { opts: opts, next: i + 1 });
+  Ok(CliStep { opts: opts, next: i + 1 })
 }
 ```
 
@@ -299,7 +299,7 @@ function __cli_parse(s: CliSpec, argv: string[], start: i32, opts: Map[string, s
       i += 1;
     }
   }
-  return Ok(CliArgs { opts: opts, positionals: positionals, command: "" });
+  Ok(CliArgs { opts: opts, positionals: positionals, command: "" })
 }
 ```
 
@@ -309,11 +309,11 @@ function __cli_parse(s: CliSpec, argv: string[], start: i32, opts: Map[string, s
 <<6 pub function (s: CliSpec) parse(argv: string[]): Result[CliArgs, CliError]>>=
 pub function (s: CliSpec) parse(argv: string[]): Result[CliArgs, CliError] {
   let opts: Map[string, string] = map_new(8);
-  return __cli_parse(s, argv, 1, opts);
+  __cli_parse(s, argv, 1, opts)
 }
 
 pub function (a: CliArgs) value(name: string): Option[string] {
-  return a.opts.get(name);
+  a.opts.get(name)
 }
 
 pub function (a: CliArgs) value_or(name: string, fallback: string): string {
@@ -328,25 +328,25 @@ pub function (a: CliArgs) value_or(name: string, fallback: string): string {
 }
 
 pub function (a: CliArgs) is_set(name: string): bool {
-  return a.opts.contains(name);
+  a.opts.contains(name)
 }
 
 pub function (a: CliArgs) operands(): string[] {
-  return a.positionals;
+  a.positionals
 }
 
 pub function (a: CliArgs) operand(idx: i32): Option[string] {
   if idx < 0 || idx >= a.positionals.len() {
     return None;
   }
-  return Some(a.positionals[idx]);
+  Some(a.positionals[idx])
 }
 
 pub function (a: CliArgs) subcommand(): Option[string] {
   if a.command.len() == 0 {
     return None;
   }
-  return Some(a.command);
+  Some(a.command)
 }
 ```
 
@@ -375,7 +375,7 @@ function __cli_usage_flags(flags: CliFlag[], indent: string): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -407,7 +407,7 @@ pub function (s: CliSpec) usage(): string {
       i += 1;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -420,7 +420,7 @@ function __cli_roff(s: string): string {
   if out.len() > 0 && (out[0] as i32 == 46 || out[0] as i32 == 39) {
     out = "\\&" + out;
   }
-  return out;
+  out
 }
 
 function __cli_man_flags(flags: CliFlag[]): string {
@@ -443,7 +443,7 @@ function __cli_man_flags(flags: CliFlag[]): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -481,7 +481,7 @@ pub function (s: CliSpec) manpage(section: string): string {
       i += 1;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -490,15 +490,15 @@ pub function (s: CliSpec) manpage(section: string): string {
 ```fern
 <<11 function __cli_ident(name: string): string>>=
 function __cli_ident(name: string): string {
-  return name.replace("-", "_").replace(".", "_");
+  name.replace("-", "_").replace(".", "_")
 }
 
 function __cli_sq(s: string): string {
-  return "'" + s.replace("'", "'\\''") + "'";
+  "'" + s.replace("'", "'\\''") + "'"
 }
 
 function __cli_zsh_desc(s: string): string {
-  return s.replace("\\", "\\\\").replace("]", "\\]").replace(":", "\\:").replace("'", "'\"'\"'");
+  s.replace("\\", "\\\\").replace("]", "\\]").replace(":", "\\:").replace("'", "'\"'\"'")
 }
 
 function __cli_words(s: CliSpec): string {
@@ -519,7 +519,7 @@ function __cli_words(s: CliSpec): string {
   if out.len() == 0 {
     return "";
   }
-  return slice_unchecked(out, 1, out.len()) + "";
+  slice_unchecked(out, 1, out.len()) + ""
 }
 
 function __cli_completion_bash(s: CliSpec): string {
@@ -542,7 +542,7 @@ function __cli_completion_bash(s: CliSpec): string {
   out += "    COMPREPLY=($(compgen -W \"$words\" -- \"$cur\"))\n";
   out += "}\n";
   out = out + "complete -o default -F " + fn + " " + s.name + "\n";
-  return out;
+  out
 }
 
 function __cli_zsh_opts(s: CliSpec, indent: string): string {
@@ -561,7 +561,7 @@ function __cli_zsh_opts(s: CliSpec, indent: string): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __cli_completion_zsh(s: CliSpec): string {
@@ -598,7 +598,7 @@ function __cli_completion_zsh(s: CliSpec): string {
   }
   out += "}\n";
   out = out + fn + " \"$@\"\n";
-  return out;
+  out
 }
 
 function __cli_fish_flags(prog: string, s: CliSpec, cond: string): string {
@@ -619,7 +619,7 @@ function __cli_fish_flags(prog: string, s: CliSpec, cond: string): string {
     out = out + line + "\n";
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -643,7 +643,7 @@ function __cli_completion_fish(s: CliSpec): string {
     out += __cli_fish_flags(s.name, c, " -n " + __cli_sq("__fish_seen_subcommand_from " + c.name));
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -661,7 +661,7 @@ pub function (s: CliSpec) completion(shell: string): Option[string] {
   if shell == "fish" {
     return Some(__cli_completion_fish(s));
   }
-  return None;
+  None
 }
 
 pub function color_enabled(): bool {
@@ -685,7 +685,7 @@ pub function color_enabled(): bool {
     },
     None => {}
   }
-  return isatty(1);
+  isatty(1)
 }
 ```
 
@@ -694,35 +694,35 @@ pub function color_enabled(): bool {
 ```fern
 <<15 pub function red(s: string): string>>=
 pub function red(s: string): string {
-  return if color_enabled() { ansi.red(s) } else { s };
+  if color_enabled() { ansi.red(s) } else { s }
 }
 
 pub function green(s: string): string {
-  return if color_enabled() { ansi.green(s) } else { s };
+  if color_enabled() { ansi.green(s) } else { s }
 }
 
 pub function yellow(s: string): string {
-  return if color_enabled() { ansi.yellow(s) } else { s };
+  if color_enabled() { ansi.yellow(s) } else { s }
 }
 
 pub function blue(s: string): string {
-  return if color_enabled() { ansi.blue(s) } else { s };
+  if color_enabled() { ansi.blue(s) } else { s }
 }
 
 pub function magenta(s: string): string {
-  return if color_enabled() { ansi.magenta(s) } else { s };
+  if color_enabled() { ansi.magenta(s) } else { s }
 }
 
 pub function cyan(s: string): string {
-  return if color_enabled() { ansi.cyan(s) } else { s };
+  if color_enabled() { ansi.cyan(s) } else { s }
 }
 
 pub function bold(s: string): string {
-  return if color_enabled() { ansi.bold(s) } else { s };
+  if color_enabled() { ansi.bold(s) } else { s }
 }
 
 pub function dim(s: string): string {
-  return if color_enabled() { ansi.dim(s) } else { s };
+  if color_enabled() { ansi.dim(s) } else { s }
 }
 ```
 
@@ -731,7 +731,7 @@ pub function dim(s: string): string {
 ```fern
 <<16 function __cli_kdl(s: string): string>>=
 function __cli_kdl(s: string): string {
-  return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+  "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
 }
 
 function __cli_kdl_flag(f: CliFlag): string {
@@ -747,7 +747,7 @@ function __cli_kdl_flag(f: CliFlag): string {
   if f.help.len() > 0 {
     out = out + " help=" + __cli_kdl(f.help);
   }
-  return out;
+  out
 }
 
 function __cli_kdl_body(s: CliSpec, indent: string): string {
@@ -770,7 +770,7 @@ function __cli_kdl_body(s: CliSpec, indent: string): string {
     out = out + " {\n" + __cli_kdl_body(c, indent + "  ") + indent + "}\n";
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -783,6 +783,6 @@ pub function (s: CliSpec) usage_spec(): string {
   if s.about.len() > 0 {
     out = out + "about " + __cli_kdl(s.about) + "\n";
   }
-  return out + __cli_kdl_body(s, "");
+  out + __cli_kdl_body(s, "")
 }
 ```

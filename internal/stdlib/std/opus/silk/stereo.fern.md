@@ -94,7 +94,7 @@ pub function unmix(previous: State, mid: [i32], side: [i32], count: i32, rate: i
 pub struct Splitter { mid: i32[], side: i32[], prediction0: i32, prediction1: i32, amplitudes: i32[], smooth_width_q14: i32, width_q14: i32, silent_side: i32 }
 
 pub function splitter(): Splitter {
-  return Splitter { mid: [0, 0], side: [0, 0], prediction0: 0, prediction1: 0, amplitudes: [0, 1, 0, 1], smooth_width_q14: 16384, width_q14: 0, silent_side: 0 };
+  Splitter { mid: [0, 0], side: [0, 0], prediction0: 0, prediction1: 0, amplitudes: [0, 1, 0, 1], smooth_width_q14: 16384, width_q14: 0, silent_side: 0 }
 }
 
 // The coded form of the two prediction weights.
@@ -105,11 +105,11 @@ pub struct Weights { joint: i32, step0: i32, level0: i32, step1: i32, level1: i3
 pub struct Split { splitter: Splitter, mid: i32[], side: i32[], weights: Weights, only_mid: bool, mid_rate: i32, side_rate: i32 }
 
 pub function encode_weights(own e: range.Encoder, w: Weights): range.Encoder {
-  return e.icdf(w.joint, tables.ICDF_STEREO_WEIGHTS_STAGE_ONE, 8).icdf(w.step0, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level0, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8).icdf(w.step1, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level1, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8);
+  e.icdf(w.joint, tables.ICDF_STEREO_WEIGHTS_STAGE_ONE, 8).icdf(w.step0, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level0, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8).icdf(w.step1, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level1, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8)
 }
 
 pub function encode_only_mid(own e: range.Encoder, only_mid: bool): range.Encoder {
-  return e.icdf(if only_mid { 1 } else { 0 }, tables.ICDF_STEREO_MID_ONLY, 8);
+  e.icdf(if only_mid { 1 } else { 0 }, tables.ICDF_STEREO_MID_ONLY, 8)
 }
 
 // The nearest weight, its row and its level.
@@ -130,14 +130,14 @@ function nearest_weight(value: i32): (i32, i32, i32) {
       level = j;
     }
   }
-  return (weight, row, level);
+  (weight, row, level)
 }
 
 function quantize_weights(value0: i32, value1: i32): (Weights, i32, i32) {
   let (weight0, row0, level0) = nearest_weight(value0);
   let (weight1, row1, level1) = nearest_weight(value1);
   let weights = Weights { joint: 5 * (row0 / 3) + row1 / 3, step0: row0 % 3, level0: level0, step1: row1 % 3, level1: level1 };
-  return (weights, weight0 - weight1, weight1);
+  (weights, weight0 - weight1, weight1)
 }
 
 // The low band and the high band of `x` without its first and last samples.
@@ -149,7 +149,7 @@ function bands(x: [i32]): (i32[], i32[]) {
     low = low.append(sum);
     high = high.append(math.s16(x[i + 1] - sum));
   }
-  return (low, high);
+  (low, high)
 }
 
 struct Predictor { weight_q13: i32, ratio_q14: i32, mid: i32, residual: i32 }
@@ -177,7 +177,7 @@ function find_predictor(x: [i32], y: [i32], mid: i32, residual: i32, smooth_q16:
   y_energy += math.smulwb(x_energy, square) << 6;
   let next_residual = math.smlawb(residual, (math.sqrt_approx(y_energy) << scale) - residual, speed);
   let ratio = math.div32_varq(next_residual, if next_mid > 1 { next_mid } else { 1 }, 14);
-  return Predictor { weight_q13: weight, ratio_q14: math.clamp(0, ratio, 32767), mid: next_mid, residual: next_residual };
+  Predictor { weight_q13: weight, ratio_q14: math.clamp(0, ratio, 32767), mid: next_mid, residual: next_residual }
 }
 
 struct Rates { mid: i32, side: i32, width_q14: i32 }
@@ -189,7 +189,7 @@ function divide_rate(total: i32, minimum: i32, fraction_q16: i32): Rates {
   }
   let side = total - minimum;
   let width = math.div32_varq((side << 1) - minimum, math.smulwb(65536 + 3 * fraction_q16, minimum), 16);
-  return Rates { mid: minimum, side: side, width_q14: math.clamp(0, width, 16384) };
+  Rates { mid: minimum, side: side, width_q14: math.clamp(0, width, 16384) }
 }
 
 // How the frame codes its side channel.
@@ -214,7 +214,7 @@ function choose(st: Splitter, low: Predictor, high: Predictor, fraction_q16: i32
     return Choice { weights: weights, prediction0: prediction0, prediction1: prediction1, width_q14: 16384, only_mid: false };
   }
   let (weights, prediction0, prediction1) = quantize_weights(narrow0, narrow1);
-  return Choice { weights: weights, prediction0: prediction0, prediction1: prediction1, width_q14: smooth, only_mid: false };
+  Choice { weights: weights, prediction0: prediction0, prediction1: prediction1, width_q14: smooth, only_mid: false }
 }
 
 // The side channel without its prediction. The weights move from those of
@@ -243,7 +243,7 @@ function predicted_side(st: Splitter, c: Choice, mid: [i32], side: [i32], rate: 
     let value = math.smlawb(math.smlawb(math.smulwb(width, side[i + 1]), sum, p0), mid[i + 1] << 11, p1);
     out = out.append(math.sat16(math.rshift_round32(value, 8)));
   }
-  return out;
+  out
 }
 
 // Splits a frame of `left` and `right` at `rate` kHz. `activity_q8` is the
@@ -295,6 +295,6 @@ pub function split(st: Splitter, left: [i32], right: [i32], total_rate: i32, act
     mid: [mid[count], mid[count + 1]], side: [side[count], side[count + 1]], prediction0: choice.prediction0, prediction1: choice.prediction1,
     amplitudes: [low.mid, low.residual, high.mid, high.residual], smooth_width_q14: smooth_width, width_q14: choice.width_q14, silent_side: silent,
   };
-  return Split { splitter: next, mid: mid, side: coded_side, weights: choice.weights, only_mid: only_mid, mid_rate: rates.mid, side_rate: rates.side };
+  Split { splitter: next, mid: mid, side: coded_side, weights: choice.weights, only_mid: only_mid, mid_rate: rates.mid, side_rate: rates.side }
 }
 ```

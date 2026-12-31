@@ -87,7 +87,7 @@ Save this as `hello.fern`:
 ```fern
 function main(): i32 {
     print("hello, world");
-    return 0;
+    0
 }
 ```
 

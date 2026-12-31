@@ -70,7 +70,7 @@ pub enum Parsed {
 }
 
 pub function defaults(): Options {
-  return Options {
+  Options {
     level: 6,
     strategy: 0,
     block: 131072,
@@ -96,11 +96,11 @@ pub function defaults(): Options {
     splitlast: false,
     files: [],
     get: 0,
-  };
+  }
 }
 
 pub function help_text(): string {
-  return [
+  [
     "Usage: pigz [options] [files ...]",
     "  will compress files in place, adding the suffix '.gz'. If no files are",
     "  specified, stdin will be compressed to stdout. pigz does what gzip does,",
@@ -143,18 +143,18 @@ pub function help_text(): string {
     "  -Y  --synchronous    Force output file write to permanent storage",
     "  -z, --zlib           Compress to zlib (.zz) instead of gzip format",
     "  --                   All arguments after \"--\" are treated as files",
-  ].join("\n") + "\n";
+  ].join("\n") + "\n"
 }
 
 function license_text(): string {
-  return VERSION + "\nCopyright (C) 2007-2023 Mark Adler\nSubject to the terms of the zlib license.\nNo warranty is provided or implied.\n";
+  VERSION + "\nCopyright (C) 2007-2023 Mark Adler\nSubject to the terms of the zlib license.\nNo warranty is provided or implied.\n"
 }
 
 // The short option of each long option, as longopts of pigz.
 // A table with one arm for each long option of pigz.
 // fern-lint: allow cyclomatic-complexity
 function long_option(name: string): Option[string] {
-  return match name {
+  match name {
     "LZW" | "lzw" | "bits" => Some("Z"),
     "alias" => Some("A"),
     "ascii" => Some("a"),
@@ -192,7 +192,7 @@ function long_option(name: string): Option[string] {
     "huffman" => Some("H"),
     "rle" => Some("U"),
     _ => None,
-  };
+  }
 }
 
 // The result of one argument: the options after it, and whether it was an
@@ -233,7 +233,7 @@ function option(o: Options, arg: Option[string]): Step {
   if pending {
     return parameter(o, text);
   }
-  return Took(o, false);
+  Took(o, false)
 }
 
 // A run of one-letter options after a dash. The rest of the run after an
@@ -278,14 +278,14 @@ function shorts(o: Options, letters: string, i: i32): Step {
     }
     i += 1;
   }
-  return Took(o, true);
+  Took(o, true)
 }
 
 // One byte in a group of short options.
 // A table with one arm for each option letter of pigz.
 // fern-lint: allow cyclomatic-complexity
 function letter(o: Options, c: u8): Step {
-  return match c {
+  match c {
     b'A' => Took(Options { ...o, get: 6 }, true),
     b'C' => Took(Options { ...o, get: 7 }, true),
     b'F' => Took(Options { ...o, splitlast: true }, true),
@@ -321,11 +321,11 @@ function letter(o: Options, c: u8): Step {
     b'v' => Took(Options { ...o, verbosity: o.verbosity + 1 }, true),
     b'z' => Took(Options { ...o, form: 1, sufx: ".zz" }, true),
     _ => Failed(InvalidShort(c, o.verbosity)),
-  };
+  }
 }
 
 function digit(c: u8): bool {
-  return c >= b'0' && c <= b'9';
+  c >= b'0' && c <= b'9'
 }
 
 // num(): the decimal value of `text`, which holds only digits, in 64 bits.
@@ -338,7 +338,7 @@ function num(text: string): Result[u64, string] {
       return Ok(value);
     }
   }
-  return Err("invalid numeric parameter: " + text);
+  Err("invalid numeric parameter: " + text)
 }
 
 // The parameter of -b, -p, -S, -I, -J, -A or -C.
@@ -388,7 +388,7 @@ function parameter(o: Options, text: string): Step {
   if o.get == 4 {
     return Took(Options { ...next, iterations: value }, true);
   }
-  return Took(Options { ...next, maxsplits: value }, true);
+  Took(Options { ...next, maxsplits: value }, true)
 }
 
 // The options in the environment variable `name`, split on spaces and tabs.
@@ -469,7 +469,7 @@ pub function parse_args(o: Options, args: string[]): Parsed {
   for i in ended + 1..args.len() {
     files = files.append(Some(args[i]));
   }
-  return Run(Options { ...o, files: files });
+  Run(Options { ...o, files: files })
 }
 
 // The options as the name of the program sets them: unpigz and gunzip
@@ -482,20 +482,20 @@ pub function by_name(o: Options, prog: string): Options {
   if prog.len() > 2 && prog.ends_with("cat") {
     o = Options { ...decoding(o), pipeout: true };
   }
-  return o;
+  o
 }
 
 function decoding(o: Options): Options {
   if o.decode == 0 {
     return Options { ...o, headis: o.headis >> 2, decode: 1 };
   }
-  return Options { ...o, decode: 1 };
+  Options { ...o, decode: 1 }
 }
 
 // The suffixes that a decompression tries after a name that does not
 // exist, in the order of pigz.
 pub function suffixes(): string[] {
-  return [".z", "-z", "_z", ".Z", ".gz", "-gz", ".zz", "-zz", ".zip", ".ZIP", ".tgz"];
+  [".z", "-z", "_z", ".Z", ".gz", "-gz", ".zz", "-zz", ".zip", ".ZIP", ".tgz"]
 }
 
 // compressed_suffix(): the length of the compressed suffix of `name`, or 0.
@@ -524,7 +524,7 @@ pub function compressed_suffix(name: string): i32 {
   } else if n > 4 && (last == b'p' && name.ends_with(".zip") || last == b'P' && name.ends_with(".ZIP")) {
     return 4;
   }
-  return 0;
+  0
 }
 
 function basename_start(path: string): i32 {
@@ -532,7 +532,7 @@ function basename_start(path: string): i32 {
   while at > 0 && path[at - 1] != b'/' {
     at -= 1;
   }
-  return at;
+  at
 }
 
 // justname(): the last component of `path`.
@@ -541,7 +541,7 @@ pub function justname(path: string): string {
   if start == 0 {
     return path;
   }
-  return slice_unchecked(path, start, path.len()).to_owned();
+  slice_unchecked(path, start, path.len()).to_owned()
 }
 
 // The name that a decompression of `path` writes: the name in the header
@@ -562,19 +562,19 @@ pub function decompressed_name(path: string, header_name: Option[u8[]], restore_
   if suffix == 4 && path.ends_with(".tgz") {
     return base + ".tar";
   }
-  return base.to_owned();
+  base.to_owned()
 }
 
 function put16(own out: u8[], v: i64): u8[] {
-  return out.append((v & 255i64) as u8).append((v >> 8 & 255i64) as u8);
+  out.append((v & 255i64) as u8).append((v >> 8 & 255i64) as u8)
 }
 
 function put32(own out: u8[], v: i64): u8[] {
-  return put16(put16(out, v & 65535i64), v >> 16 & 65535i64);
+  put16(put16(out, v & 65535i64), v >> 16 & 65535i64)
 }
 
 function put64(own out: u8[], v: i64): u8[] {
-  return put32(put32(out, v & 4294967295i64), v >> 32 & 4294967295i64);
+  put32(put32(out, v & 4294967295i64), v >> 32 & 4294967295i64)
 }
 
 // The gzip header of pigz: the name, the time and the comment that the
@@ -599,14 +599,14 @@ pub function gzip_header(name: Option[string], mtime: i64, level: i32, comment: 
   if let Some(c) = comment {
     out = out.concat(c.bytes()).append(0 as u8);
   }
-  return out;
+  out
 }
 
 pub function gzip_trailer(check: u32, ulen: i64): u8[] {
-  return [
+  [
     check as u8, (check >> 8) as u8, (check >> 16) as u8, (check >> 24) as u8,
     ulen as u8, (ulen >> 8) as u8, (ulen >> 16) as u8, (ulen >> 24) as u8,
-  ];
+  ]
 }
 
 // The zlib header of pigz, with its clue of the level.
@@ -614,12 +614,12 @@ pub function zlib_header(level: i32): u8[] {
   let clue = if level >= 9 { 3 } else if level == 1 { 0 } else if level >= 6 { 1 } else { 2 };
   let head = 30720 + (clue << 6);
   head += 31 - head % 31;
-  return [(head >> 8) as u8, (head & 255) as u8];
+  [(head >> 8) as u8, (head & 255) as u8]
 }
 
 pub function zlib_trailer(check: u32): u8[] {
   let c = check as i64;
-  return [(c >> 24 & 255i64) as u8, (c >> 16 & 255i64) as u8, (c >> 8 & 255i64) as u8, (c & 255i64) as u8];
+  [(c >> 24 & 255i64) as u8, (c >> 16 & 255i64) as u8, (c >> 8 & 255i64) as u8, (c & 255i64) as u8]
 }
 
 // The local header of a zip entry, with a Zip64 extra field because the
@@ -633,7 +633,7 @@ pub function zip_header(name: string, mtime: i64, dos: i64): u8[] {
   out = out.concat(name.bytes());
   out = put64(put64(put16(put16(out, 1i64), 16i64), 0i64), 0i64);
   out = put16(put16(out, 21589i64), 5i64).append(1 as u8);
-  return put32(out, mtime);
+  put32(out, mtime)
 }
 
 // The data descriptor, the central directory and its end, after a zip
@@ -672,7 +672,7 @@ pub function zip_trailer(name: string, mtime: i64, dos: i64, comment: Option[str
   out = put16(put16(put32(out, 101010256i64), 0i64), 0i64);
   out = put16(put16(out, if far { 65535i64 } else { 1i64 }), if far { 65535i64 } else { 1i64 });
   out = put16(put32(put32(out, if far { low32 } else { size }), if far { low32 } else { at }), 0i64);
-  return out;
+  out
 }
 
 // The local time of a Unix time: the year, the month from 1, the day, the
@@ -688,12 +688,12 @@ pub struct Civil {
 }
 
 pub function local(t: i64): Civil {
-  return local_in(tz.local_zone(), t);
+  local_in(tz.local_zone(), t)
 }
 
 function local_in(zone: tz.Zone, t: i64): Civil {
   let off = zone.offset_at(time.timestamp_from_unix(t)) as i64;
-  return civil(t + off);
+  civil(t + off)
 }
 
 function floor_div(a: i64, b: i64): i64 {
@@ -701,7 +701,7 @@ function floor_div(a: i64, b: i64): i64 {
   if a % b != 0i64 && a < 0i64 != b < 0i64 {
     return q - 1i64;
   }
-  return q;
+  q
 }
 
 function civil(s: i64): Civil {
@@ -717,7 +717,7 @@ function civil(s: i64): Civil {
   let month = if mp < 10i64 { mp + 3i64 } else { mp - 9i64 };
   let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 });
   let weeks = floor_div(days + 4i64, 7i64);
-  return Civil { year: year, month: month, day: day, hour: rem / 3600i64, minute: rem / 60i64 % 60i64, second: rem % 60i64, weekday: days + 4i64 - weeks * 7i64 };
+  Civil { year: year, month: month, day: day, hour: rem / 3600i64, minute: rem / 60i64 % 60i64, second: rem % 60i64, weekday: days + 4i64 - weeks * 7i64 }
 }
 
 // The days from 1970-01-01 to a civil date.
@@ -728,7 +728,7 @@ function days_from_civil(y0: i64, m: i64, d: i64): i64 {
   let mp = if m > 2i64 { m - 3i64 } else { m + 9i64 };
   let doy = (153i64 * mp + 2i64) / 5i64 + d - 1i64;
   let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy;
-  return era * 146097i64 + doe - 719468i64;
+  era * 146097i64 + doe - 719468i64
 }
 
 // time2dos(): the MS-DOS date and time of `t` in local time, where 0 is
@@ -739,7 +739,7 @@ pub function time2dos(t: i64, now: i64): i64 {
   if years < 80i64 || years > 207i64 {
     return 0i64;
   }
-  return years - 80i64 << 25 | c.month << 21 | c.day << 16 | c.hour << 11 | c.minute << 5 | c.second + 1i64 >> 1;
+  years - 80i64 << 25 | c.month << 21 | c.day << 16 | c.hour << 11 | c.minute << 5 | c.second + 1i64 >> 1
 }
 
 // dos2time(): the Unix time of a local MS-DOS date and time, where 0 is
@@ -777,7 +777,7 @@ pub function dos2time(dos: i64, now: i64): i64 {
   if entry.dst != other_entry.dst {
     return if entry.dst { guess } else { other };
   }
-  return if guess > other { guess } else { other };
+  if guess > other { guess } else { other }
 }
 
 // ctime() without its newline, as "Thu Nov 14 13:25:01 2026".
@@ -785,16 +785,16 @@ pub function ctime(t: i64): string {
   let c = local(t);
   let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  return days[c.weekday as i32] + " " + month_day(c) + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string();
+  days[c.weekday as i32] + " " + month_day(c) + " " + two(c.hour) + ":" + two(c.minute) + ":" + two(c.second) + " " + c.year.to_string()
 }
 
 function month_day(c: Civil): string {
   let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ');
+  months[(c.month - 1i64) as i32] + " " + c.day.to_string().pad_start(2, ' ')
 }
 
 function two(v: i64): string {
-  return v.to_string().pad_start(2, '0');
+  v.to_string().pad_start(2, '0')
 }
 
 // A header as get_header() of pigz reads it. A method of 8 is deflate, 256
@@ -835,19 +835,19 @@ function get1(data: u8[], r: In): (i64, In) {
   if r.at >= data.len() {
     return (0i64, In { ...r, eof: true });
   }
-  return (data[r.at] as i64, In { ...r, at: r.at + 1 });
+  (data[r.at] as i64, In { ...r, at: r.at + 1 })
 }
 
 function get2(data: u8[], r: In): (i64, In) {
   let (a, r1) = get1(data, r);
   let (b, r2) = get1(data, r1);
-  return (a | b << 8, r2);
+  (a | b << 8, r2)
 }
 
 function get4(data: u8[], r: In): (i64, In) {
   let (a, r1) = get2(data, r);
   let (b, r2) = get2(data, r1);
-  return (a | b << 16, r2);
+  (a | b << 16, r2)
 }
 
 // SKIP: false when the input ends first.
@@ -855,16 +855,16 @@ function skip(data: u8[], r: In, n: i64): (bool, In) {
   if r.at as i64 + n > data.len() as i64 {
     return (false, In { at: data.len(), eof: true });
   }
-  return (true, In { ...r, at: r.at + n as i32 });
+  (true, In { ...r, at: r.at + n as i32 })
 }
 
 // tolong(): a 32-bit value as a signed number.
 function tolong(v: i64): i64 {
-  return (v & 2147483647i64) - (v & 2147483648i64);
+  (v & 2147483647i64) - (v & 2147483648i64)
 }
 
 function no_header(form: i32, at: i32): Header {
-  return Header { method: -1, form: form, next: at, stamp: 0i64, name: None, comment: None, zip_crc: 0i64, zip_clen: 0i64, zip_ulen: 0i64, zip64: false };
+  Header { method: -1, form: form, next: at, stamp: 0i64, name: None, comment: None, zip_crc: 0i64, zip_clen: 0i64, zip_ulen: 0i64, zip64: false }
 }
 
 // get_header() at data[at:]. `save` keeps the name, the comment and the
@@ -893,7 +893,7 @@ pub function get_header(data: u8[], at: i32, save: bool, form: i32, now: i64): H
   }
   // A memory feed is already at EOF and never calls a reader.
   let f = Feed { ...memory_feed(data), at: at };
-  return match gzip_fields(f, save, h) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } };
+  match gzip_fields(f, save, h) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } }
 }
 
 // It keeps the branches of get_header() of pigz in their order, to check against it.
@@ -953,7 +953,7 @@ function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): H
   if r12.eof {
     return Header { ...h2, method: -3, form: form, next: r12.at };
   }
-  return Header { ...h2, method: method, form: form, next: r12.at };
+  Header { ...h2, method: method, form: form, next: r12.at }
 }
 
 // read_extra(): the Zip64 lengths and the Unix time in a zip extra field.
@@ -1021,7 +1021,7 @@ function read_extra(data: u8[], r0: In, len0: i64, save: bool, h0: Header): (Hea
     }
   }
   let (_, rf) = skip(data, r, len);
-  return (h, rf);
+  (h, rf)
 }
 
 // Gzip's fixed prefix and optional length-delimited extra field fit in HEADER_NEED.
@@ -1049,12 +1049,12 @@ function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64,
     }
     r = r6;
   }
-  return (Header { ...h, method: method as i32 }, flags, r);
+  (Header { ...h, method: method as i32 }, flags, r)
 }
 
 function zero_at(data: u8[], from: i32): Option[i32] {
   let at = __memchr_bytes(data, 0, from);
-  return if at >= 0 { Some(at) } else { None };
+  if at >= 0 { Some(at) } else { None }
 }
 
 // The message that pigz prints for a header that get_header() refused,
@@ -1069,7 +1069,7 @@ pub function header_refusal(method: i32, path: string): string {
   if method < 0 {
     return path + " unrecognized format";
   }
-  return path + " unknown compression method";
+  path + " unknown compression method"
 }
 
 // One decompressed member, for a listing.
@@ -1096,7 +1096,7 @@ pub function tail_of(own feed: Feed, n: i32): Result[(i64, u8[]), Fail] {
     f = next;
   }
   let from = if f.buf.len() - n > f.at { f.buf.len() - n } else { f.at };
-  return Ok((f.start + f.buf.len() as i64, array.slice(f.buf, from, f.buf.len())));
+  Ok((f.start + f.buf.len() as i64, array.slice(f.buf, from, f.buf.len())))
 }
 
 pub struct Member {
@@ -1127,12 +1127,12 @@ pub struct Feed {
 const READ_SIZE: i32 = 262144;
 
 pub function feed_of(read: (i32) => Result[u8[], Fail]): Feed {
-  return Feed { buf: [], at: 0, ended: false, start: 0i64, read: read };
+  Feed { buf: [], at: 0, ended: false, start: 0i64, read: read }
 }
 
 // A feed of input that is all in memory.
 pub function memory_feed(data: u8[]): Feed {
-  return Feed { buf: data, at: 0, ended: true, start: 0i64, read: (n: i32): Result[u8[], Fail] => Ok([]) };
+  Feed { buf: data, at: 0, ended: true, start: 0i64, read: (n: i32): Result[u8[], Fail] => Ok([]) }
 }
 
 // The feed with at least `need` bytes after `at`, or with all of the input
@@ -1160,7 +1160,7 @@ pub function fill(own f: Feed, need: i32): Result[Feed, Fail] {
       rest = rest.concat(chunk);
     }
   }
-  return Ok(Feed { ...f, buf: rest, at: 0, ended: ended, start: f.start + f.at as i64 });
+  Ok(Feed { ...f, buf: rest, at: 0, ended: ended, start: f.start + f.at as i64 })
 }
 
 // The feed with all of the rest of the input after `at`.
@@ -1169,7 +1169,7 @@ pub function fill_all(own f: Feed): Result[Feed, Fail] {
     let need = f.buf.len() - f.at + READ_SIZE;
     f = fill(f, need)?;
   }
-  return Ok(f);
+  Ok(f)
 }
 
 // The input bytes left after `at`, through the end of the input, to `out`.
@@ -1207,18 +1207,18 @@ pub struct Decoded {
 }
 
 function decoded(members: Member[]): Decoded {
-  return Decoded { members: members, error: "", warning: "", keep: false, comment: None };
+  Decoded { members: members, error: "", warning: "", keep: false, comment: None }
 }
 
 function failed(members: Member[], why: string): Decoded {
-  return Decoded { ...decoded(members), error: why };
+  Decoded { ...decoded(members), error: why }
 }
 
 // The message of zlib for the inflate error of std/deflate.
 // A table with one arm for each inflate message.
 // fern-lint: allow cyclomatic-complexity
 function zlib_message(what: string): string {
-  return match what {
+  match what {
     "a reserved block type" => "invalid block type",
     "a stored block's length and its complement disagree" => "invalid stored block lengths",
     "too many length or distance codes" => "too many length or distance symbols",
@@ -1231,7 +1231,7 @@ function zlib_message(what: string): string {
     "a distance code past 29" | "a bit pattern that is no distance code" => "invalid distance code",
     "a distance before the start of the output" | "a distance before the available history" => "invalid distance too far back",
     _ => what,
-  };
+  }
 }
 
 const SIG: i64 = 134695760;
@@ -1248,7 +1248,7 @@ pub function read_header(own feed: Feed, save: bool, form: i32, now: i64): Resul
     return gzip_fields(f, save, no_header(form, at));
   }
   let h = get_header(f.buf, at, save, form, now);
-  return Ok((f, h));
+  Ok((f, h))
 }
 
 // Gzip names and comments end at a NUL and can span any number of reads.
@@ -1283,7 +1283,7 @@ function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, H
       h = if flag == 8i64 { Header { ...h, name: Some(value) } } else { Header { ...h, comment: Some(value) } };
     }
   }
-  return finish_gzip_header(f, h, checked, crc);
+  finish_gzip_header(f, h, checked, crc)
 }
 
 // None means the input ended before the terminating NUL.
@@ -1327,7 +1327,7 @@ function finish_gzip_header(own feed: Feed, h: Header, checked: bool, crc: crc32
   if end.eof {
     return Ok((f, Header { ...h, method: -3, next: end.at }));
   }
-  return Ok((f, Header { ...h, form: 0, next: f.at }));
+  Ok((f, Header { ...h, form: 0, next: f.at }))
 }
 
 // The check of data in parts: CRC-32, or Adler-32 for zlib.
@@ -1339,7 +1339,7 @@ struct Check {
 }
 
 function new_check(adler: bool): Check {
-  return Check { adler: adler, crc: crc32.new(), value: 1u32, len: 0i64 };
+  Check { adler: adler, crc: crc32.new(), value: 1u32, len: 0i64 }
 }
 
 function check_add(own c: Check, part: u8[]): Check {
@@ -1347,11 +1347,11 @@ function check_add(own c: Check, part: u8[]): Check {
     return Check { ...c, crc: c.crc.update(part), len: c.len + part.len() as i64 };
   }
   let value = zd.adler32_update(c.value, part);
-  return Check { ...c, value: value, len: c.len + part.len() as i64 };
+  Check { ...c, value: value, len: c.len + part.len() as i64 }
 }
 
 function check_value(c: Check): u32 {
-  return if c.adler { c.value } else { c.crc.finish() };
+  if c.adler { c.value } else { c.crc.finish() }
 }
 
 // The deflate data of one member at the feed, with its output to `out`.
@@ -1388,7 +1388,7 @@ function inflate_member(own feed: Feed, adler: bool, out: (u8[]) => Result[(), F
 // or one zlib stream or zip entry, with its trailer. The output goes to
 // `out` as it decodes, so the output before an error is there.
 pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now: i64, out: (u8[]) => Result[(), Fail]): Result[Decoded, Fail] {
-  return inflate_stream(feed, first, path, o, now, true, out);
+  inflate_stream(feed, first, path, o, now, true, out)
 }
 
 // Validate each trailer even when the caller does not need member statistics.
@@ -1447,14 +1447,14 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
   if o.verbosity > 1 && form == 0 && ret != -1 || form == 1 && rest.buf.len() > rest.at {
     return Ok(Decoded { ...d, warning: "warning: " + path + ": trailing junk was ignored" });
   }
-  return Ok(d);
+  Ok(d)
 }
 
 // The position after a member trailer, or the error in that trailer.
 struct Trailer { pos: i32, error: string }
 
 function trailer_error(why: string): Trailer {
-  return Trailer { pos: 0, error: why };
+  Trailer { pos: 0, error: why }
 }
 
 // The trailer of a zip entry: the data descriptor for form 3, with or
@@ -1499,7 +1499,7 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
   if zclen != (clen & low32) || zulen != (ulen & low32) {
     return trailer_error("corrupted entry -- length mismatch");
   }
-  return Trailer { pos: r.at, error: "" };
+  Trailer { pos: r.at, error: "" }
 }
 
 // The trailer of a zlib stream (form 1) or a gzip member.
@@ -1529,7 +1529,7 @@ function trailer_of(data: u8[], at: i32, form: i32, check: u32, ulen: i64): Trai
   if l != (ulen & 4294967295i64) {
     return trailer_error("corrupted -- length mismatch");
   }
-  return Trailer { pos: r2.at, error: "" };
+  Trailer { pos: r2.at, error: "" }
 }
 
 function inflate_refusal(e: deflate.InflateError): string {
@@ -1546,7 +1546,7 @@ function inflate_refusal(e: deflate.InflateError): string {
 // The comment lookup for an input already in memory.
 pub function zip_comment(data: u8[], at: i32, check: u32, find: bool): (bool, Option[u8[]]) {
   let feed = Feed { ...memory_feed(data), at: at };
-  return zip_entries(feed, check, find).unwrap_or((false, None));
+  zip_entries(feed, check, find).unwrap_or((false, None))
 }
 
 // Whether a second local header follows, and optionally the first entry’s comment.
@@ -1560,7 +1560,7 @@ pub function zip_entries(own f: Feed, check: u32, find: bool): Result[(bool, Opt
   if sig != 33639248i64 {
     f = Feed { ...f, at: r.at };
   }
-  return Ok((another, find_zip_comment(f, check)?));
+  Ok((another, find_zip_comment(f, check)?))
 }
 
 // Keep three possible signature bytes across reads, then bound the next
@@ -1606,7 +1606,7 @@ function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[
       }
     }
   }
-  return Ok(Some(bytes));
+  Ok(Some(bytes))
 }
 
 function central_at(data: u8[], from: i32): Option[i32] {
@@ -1625,15 +1625,15 @@ function central_at(data: u8[], from: i32): Option[i32] {
     // The final byte (2) cannot start or occur inside the three-byte prefix.
     i += 4;
   }
-  return None;
+  None
 }
 
 function le16(data: u8[], at: i32): i32 {
-  return data[at] as i32 | data[at + 1] as i32 << 8;
+  data[at] as i32 | data[at + 1] as i32 << 8
 }
 
 function le32(data: u8[], at: i32): i64 {
-  return le16(data, at) as i64 | le16(data, at + 2) as i64 << 16;
+  le16(data, at) as i64 | le16(data, at + 2) as i64 << 16
 }
 
 // The state of unlzw() between two reads: the feed and the output that is
@@ -1651,26 +1651,26 @@ function lzw_fill(own z: Lzw): Result[Lzw, Fail] {
     return Ok(z);
   }
   let f = fill(Feed { ...z.f, at: z.pos }, 64)?;
-  return Ok(Lzw { ...z, f: f, pos: f.at });
+  Ok(Lzw { ...z, f: f, pos: f.at })
 }
 
 // The end of the buffered input, or no end when more input follows.
 function lzw_end(z: Lzw): i32 {
-  return if z.f.ended { z.f.buf.len() } else { 2147483647 };
+  if z.f.ended { z.f.buf.len() } else { 2147483647 }
 }
 
 function lzw_flush(own z: Lzw, out: (u8[]) => Result[(), Fail]): Result[Lzw, Fail] {
   if z.pend.len() > 0 {
     out(z.pend)?;
   }
-  return Ok(Lzw { ...z, pend: [], total: z.total + z.pend.len() as i64 });
+  Ok(Lzw { ...z, pend: [], total: z.total + z.pend.len() as i64 })
 }
 
 // An error of unlzw(). As in pigz, the output that is not yet a full
 // buffer of LZW_OUT bytes does not go to the sink.
 function lzw_failed(why: string): Result[Decoded, Fail] {
   let none: Member[] = [];
-  return Ok(failed(none, why));
+  Ok(failed(none, why))
 }
 
 // The output buffer of unlzw() in pigz.
@@ -1837,7 +1837,7 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
   }
   let size = z.f.start + z.f.buf.len() as i64;
   z = lzw_flush(z, out)?;
-  return Ok(decoded([Member { form: -1, check: 0u32, clen: size - 3i64, ulen: z.total }]));
+  Ok(decoded([Member { form: -1, check: 0u32, clen: size - 3i64, ulen: z.total }]))
 }
 
 // The lines of a listing. `first` prints the title line before them.
@@ -1852,7 +1852,7 @@ pub struct ListingZone { zone: tz.Zone, year: i64 }
 
 pub function listing_time(now: i64): ListingTime {
   let empty: Option[ListingZone] = None;
-  return ListingTime { now: now, local: cell_new(empty) };
+  ListingTime { now: now, local: cell_new(empty) }
 }
 
 // One line of show_info(): `method` and `check` of the input, `clen` and
@@ -1868,7 +1868,7 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
   append_info(row, l.first, o, path, name, stamp, clock, form, method, check, clen, len, cont, comment);
   let text = buf_take_bytes(row);
   buf_free(row);
-  return Listing { first: false, text: text };
+  Listing { first: false, text: text }
 }
 
 // Append one visible row directly to the caller's output buffer.
@@ -1975,7 +1975,7 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
   if date.year != local.year {
     return day + "  " + date.year.to_string().take(4);
   }
-  return day + " " + two(date.hour) + ":" + two(date.minute);
+  day + " " + two(date.hour) + ":" + two(date.minute)
 }
 
 // The method and the check in a verbose listing.
@@ -2005,7 +2005,7 @@ pub function show_total(l: Listing, o: Options, check: u32, clen: i64, len: i64)
   append_total(row, o, check, clen, len);
   let text = buf_take_bytes(row);
   buf_free(row);
-  return Listing { ...l, text: text };
+  Listing { ...l, text: text }
 }
 
 pub function append_total(row: usize, o: Options, check: u32, clen: i64, len: i64): () {
@@ -2054,15 +2054,15 @@ function fixed1(x: f64): string {
     let bytes = text.bytes().with(end, text[end] - 1u8);
     return unsafe { string_from_bytes_unchecked(bytes) };
   }
-  return text;
+  text
 }
 
 pub function le32_of(data: u8[], at: i32): u32 {
-  return le32(data, at) as u32;
+  le32(data, at) as u32
 }
 
 pub function be32(data: u8[], at: i32): u32 {
-  return data[at] as u32 << 24u32 | data[at + 1] as u32 << 16u32 | data[at + 2] as u32 << 8u32 | data[at + 3] as u32;
+  data[at] as u32 << 24u32 | data[at + 1] as u32 << 16u32 | data[at + 2] as u32 << 8u32 | data[at + 3] as u32
 }
 
 // multmodp(): a times b modulo the CRC-32 polynomial.
@@ -2080,7 +2080,7 @@ function multmodp(a: u32, b0: u32): u32 {
     m >>= 1u32;
     b = if (b & 1u32) != 0u32 { b >> 1u32 ^ 3988292384u32 } else { b >> 1u32 };
   }
-  return p;
+  p
 }
 
 // x^(2^k) modulo the reflected CRC-32 polynomial, starting at x and
@@ -2131,5 +2131,5 @@ pub function crc_combine(check1: u32, check2: u32, len2: i64, adler: bool): u32 
   if sum2 >= base {
     sum2 -= base;
   }
-  return (sum1 | sum2 << 16) as u32;
+  (sum1 | sum2 << 16) as u32
 }

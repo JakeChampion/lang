@@ -42,7 +42,7 @@ const TIMES: i32[] = [
 ];
 
 function reg(g: block.Block, r: i32): i32 {
-  return block.get(g, r);
+  block.get(g, r)
 }
 
 function set(g: block.Block, r: i32, v: i32): () {
@@ -50,7 +50,7 @@ function set(g: block.Block, r: i32, v: i32): () {
 }
 
 function flag(g: block.Block, bit: i32): bool {
-  return (reg(g, state.SP) & bit) != 0;
+  (reg(g, state.SP) & bit) != 0
 }
 
 function set_flag(g: block.Block, bit: i32, up: bool): () {
@@ -77,7 +77,7 @@ function port_load(g: block.Block, a: i32): i32 {
   }
   let v = reg(g, state.S_READ + a - 0xFD);
   set(g, state.S_READ + a - 0xFD, 0);
-  return v;
+  v
 }
 
 // The register of the control starts the timers and clears the ports.
@@ -113,7 +113,7 @@ function load(g: block.Block, a: i32): i32 {
   if (a & 0xFFF0) == 0xF0 {
     return port_load(g, a);
   }
-  return block.byte(g, state.SOUND_RAM + a);
+  block.byte(g, state.SOUND_RAM + a)
 }
 
 function store(g: block.Block, a: i32, v: i32): () {
@@ -126,33 +126,33 @@ function store(g: block.Block, a: i32, v: i32): () {
 function fetch(g: block.Block): i32 {
   let pc = reg(g, state.SPC);
   set(g, state.SPC, pc + 1 & 0xFFFF);
-  return block.byte(g, state.SOUND_RAM + pc);
+  block.byte(g, state.SOUND_RAM + pc)
 }
 
 function fetch16(g: block.Block): i32 {
   let low = fetch(g);
-  return low | fetch(g) << 8;
+  low | fetch(g) << 8
 }
 
 function load16(g: block.Block, a: i32): i32 {
-  return load(g, a) | load(g, a + 1 & 0xFFFF) << 8;
+  load(g, a) | load(g, a + 1 & 0xFFFF) << 8
 }
 
 // The address `at` of the direct page, which is 0000 or 0100.
 function page(g: block.Block, at: i32): i32 {
-  return (reg(g, state.SP) & PAGE) << 3 | at & 0xFF;
+  (reg(g, state.SP) & PAGE) << 3 | at & 0xFF
 }
 
 function direct(g: block.Block): i32 {
-  return page(g, fetch(g));
+  page(g, fetch(g))
 }
 
 function direct_plus(g: block.Block, r: i32): i32 {
-  return page(g, fetch(g) + reg(g, r));
+  page(g, fetch(g) + reg(g, r))
 }
 
 function direct16(g: block.Block, at: i32): i32 {
-  return load(g, page(g, at)) | load(g, page(g, at + 1)) << 8;
+  load(g, page(g, at)) | load(g, page(g, at + 1)) << 8
 }
 
 function push(g: block.Block, v: i32): () {
@@ -164,7 +164,7 @@ function push(g: block.Block, v: i32): () {
 function pull(g: block.Block): i32 {
   let s = reg(g, state.SS) + 1 & 0xFF;
   set(g, state.SS, s);
-  return load(g, 0x100 | s);
+  load(g, 0x100 | s)
 }
 
 function push16(g: block.Block, v: i32): () {
@@ -174,7 +174,7 @@ function push16(g: block.Block, v: i32): () {
 
 function pull16(g: block.Block): i32 {
   let low = pull(g);
-  return low | pull(g) << 8;
+  low | pull(g) << 8
 }
 
 function set_nz(g: block.Block, v: i32): () {
@@ -193,7 +193,7 @@ function add(g: block.Block, a: i32, b: i32, carry: i32): i32 {
   set_flag(g, HALF, ((a ^ b ^ sum) & 0x10) != 0);
   set_flag(g, OVERFLOW, (~(a ^ b) & (a ^ sum) & 0x80) != 0);
   set_nz(g, sum);
-  return sum & 0xFF;
+  sum & 0xFF
 }
 
 function compared(g: block.Block, a: i32, b: i32): () {
@@ -217,13 +217,13 @@ function worked(g: block.Block, kind: i32, a: i32, b: i32): i32 {
     _ => a ^ b,
   };
   set_nz(g, out);
-  return out;
+  out
 }
 
 // The address of the operand of the main group, by the low 5 bits of the
 // opcode from 04 to 07 and from 14 to 17.
 function address(g: block.Block, form: i32): i32 {
-  return match form {
+  match form {
     0x04 => direct(g),
     0x05 => fetch16(g),
     0x06 => page(g, reg(g, state.SX)),
@@ -232,7 +232,7 @@ function address(g: block.Block, form: i32): i32 {
     0x15 => fetch16(g) + reg(g, state.SX) & 0xFFFF,
     0x16 => fetch16(g) + reg(g, state.SY) & 0xFFFF,
     _ => direct16(g, fetch(g)) + reg(g, state.SY) & 0xFFFF,
-  };
+  }
 }
 
 // The opcodes with 4 to 7 in the low 4 bits.
@@ -407,7 +407,7 @@ function add_word(g: block.Block, ya: i32, v: i32, minus: bool): i32 {
   let low = add(g, ya & 0xFF, other & 0xFF, if minus { 1 } else { 0 });
   let sum = add(g, ya >> 8, other >> 8 & 0xFF, reg(g, state.SP) & CARRY) << 8 | low;
   set_ya(g, sum);
-  return sum;
+  sum
 }
 
 // The opcodes with A in the low 4 bits, and a word of the direct page.
@@ -467,7 +467,7 @@ function shifted(g: block.Block, kind: i32, v: i32): i32 {
     set_flag(g, CARRY, (v & (if kind < 2 { 0x80 } else { 1 })) != 0);
   }
   set_nz(g, out);
-  return out & 0xFF;
+  out & 0xFF
 }
 
 // The opcodes with B or C in the low 4 bits.
@@ -829,7 +829,7 @@ pub function sync(g: block.Block): () {
 // The main processor reads and writes the four ports.
 pub function port_read(g: block.Block, k: i32): i32 {
   sync(g);
-  return reg(g, state.S_OUT + k);
+  reg(g, state.S_OUT + k)
 }
 
 pub function port_write(g: block.Block, k: i32, v: i32): () {

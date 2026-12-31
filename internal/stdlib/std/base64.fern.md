@@ -78,7 +78,7 @@ function __b64_alphabet(v: i32): i32 {
   if v == 62 {
     return 43;
   }
-  return 47;
+  47
 }
 
 function __b64_decode_char(c: i32, url: bool): i32 {
@@ -97,7 +97,7 @@ function __b64_decode_char(c: i32, url: bool): i32 {
   if c == (if url { 95 } else { 47 }) {
     return 63;
   }
-  return 0 - 1;
+  0 - 1
 }
 ```
 
@@ -200,7 +200,7 @@ function __b64_lanes(bs: [u8], own buf: u8[]): u8[] {
     i += 12;
     j += 16;
   }
-  return buf;
+  buf
 }
 ```
 
@@ -233,15 +233,15 @@ function __b64_std_to_url(s: string): string {
 ```fern
 <<6 pub function encode_url(input: [u8]): string>>=
 pub function encode_url(input: [u8]): string {
-  return __b64_std_to_url(encode(input));
+  __b64_std_to_url(encode(input))
 }
 
 pub function decode(input: string): Result[u8[], codec.DecodeError] {
-  return __b64_decode(input, false);
+  __b64_decode(input, false)
 }
 
 pub function decode_url(input: string): Result[u8[], codec.DecodeError] {
-  return __b64_decode(input, true);
+  __b64_decode(input, true)
 }
 ```
 
@@ -285,7 +285,7 @@ function __b64_decode(input: string, url: bool): Result[u8[], codec.DecodeError]
       at += 1;
     }
   }
-  return Ok(output.truncate(n / 4 * 3 + rem * 6 / 8));
+  Ok(output.truncate(n / 4 * 3 + rem * 6 / 8))
 }
 
 struct __B64Decoded { bytes: u8[], at: i32 }
@@ -319,7 +319,7 @@ function __b64_unlanes(chars: [u8], own bytes: u8[], url: bool): __B64Decoded {
     bytes = __u8x16_with(bytes, i / 4 * 3, __u8x16_or(left, right));
     i += 16;
   }
-  return __B64Decoded { bytes: bytes, at: i };
+  __B64Decoded { bytes: bytes, at: i }
 }
 
 // A lane of ones for each byte of `v` that is in the alphabet with the two
@@ -329,7 +329,7 @@ function __b64_valid(v: u8x16, plus: u8, slash: u8): u8x16 {
   let lower = __u8x16_lt(v - __u8x16_splat(97 as u8), __u8x16_splat(26 as u8));
   let digit = __u8x16_lt(v - __u8x16_splat(48 as u8), __u8x16_splat(10 as u8));
   let extra = __u8x16_or(__u8x16_eq(v, __u8x16_splat(plus)), __u8x16_eq(v, __u8x16_splat(slash)));
-  return __u8x16_or(__u8x16_or(upper, lower), __u8x16_or(digit, extra));
+  __u8x16_or(__u8x16_or(upper, lower), __u8x16_or(digit, extra))
 }
 
 // The 6-bit value of each character of `v`. A byte that is not in the
@@ -341,6 +341,6 @@ function __b64_sextets(v: u8x16, plus: u8, slash: u8): u8x16 {
   let value = __u8x16_select(upper, lower, __u8x16_lt(upper, __u8x16_splat(26 as u8)));
   value = __u8x16_select(digit, value, __u8x16_lt(v - __u8x16_splat(48 as u8), __u8x16_splat(10 as u8)));
   value = __u8x16_select(__u8x16_splat(62 as u8), value, __u8x16_eq(v, __u8x16_splat(plus)));
-  return __u8x16_select(__u8x16_splat(63 as u8), value, __u8x16_eq(v, __u8x16_splat(slash)));
+  __u8x16_select(__u8x16_splat(63 as u8), value, __u8x16_eq(v, __u8x16_splat(slash)))
 }
 ```

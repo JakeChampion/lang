@@ -88,7 +88,7 @@ def main():
         '// base64.',
     ]
     for name, data in fonts:
-        lines += ['', 'pub function %s(): string {' % name, '  return "%s";' % base64.b64encode(data).decode('ascii'), '}']
+        lines += ['', 'pub function %s(): string {' % name, '  "%s"' % base64.b64encode(data).decode('ascii'), '}']
     with open(OUT, 'w') as out:
         out.write('\n'.join(lines) + '\n')
 

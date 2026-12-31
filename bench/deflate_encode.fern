@@ -11,7 +11,7 @@ function text(n: i32): u8[] {
       out = out.append(w[i]);
     }
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -21,5 +21,5 @@ function main(): i32 {
     let z = deflate.deflate(input);
     acc = acc + z.len() + z[z.len() / 2] as i32;
   }
-  return acc % 97;
+  acc % 97
 }

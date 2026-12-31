@@ -49,135 +49,135 @@ import "std/i32";
 ```fern
 <<3 pub function sgr(code: string, s: string): string>>=
 pub function sgr(code: string, s: string): string {
-  return "\x1b[" + code + "m" + s + "\x1b[0m";
+  "\x1b[" + code + "m" + s + "\x1b[0m"
 }
 
 pub function black(s: string): string {
-  return sgr("30", s);
+  sgr("30", s)
 }
 
 pub function red(s: string): string {
-  return sgr("31", s);
+  sgr("31", s)
 }
 
 pub function green(s: string): string {
-  return sgr("32", s);
+  sgr("32", s)
 }
 
 pub function yellow(s: string): string {
-  return sgr("33", s);
+  sgr("33", s)
 }
 
 pub function blue(s: string): string {
-  return sgr("34", s);
+  sgr("34", s)
 }
 
 pub function magenta(s: string): string {
-  return sgr("35", s);
+  sgr("35", s)
 }
 
 pub function cyan(s: string): string {
-  return sgr("36", s);
+  sgr("36", s)
 }
 
 pub function white(s: string): string {
-  return sgr("37", s);
+  sgr("37", s)
 }
 
 pub function bright_black(s: string): string {
-  return sgr("90", s);
+  sgr("90", s)
 }
 
 pub function bright_red(s: string): string {
-  return sgr("91", s);
+  sgr("91", s)
 }
 
 pub function bright_green(s: string): string {
-  return sgr("92", s);
+  sgr("92", s)
 }
 
 pub function bright_yellow(s: string): string {
-  return sgr("93", s);
+  sgr("93", s)
 }
 
 pub function bright_blue(s: string): string {
-  return sgr("94", s);
+  sgr("94", s)
 }
 
 pub function bright_magenta(s: string): string {
-  return sgr("95", s);
+  sgr("95", s)
 }
 
 pub function bright_cyan(s: string): string {
-  return sgr("96", s);
+  sgr("96", s)
 }
 
 pub function bright_white(s: string): string {
-  return sgr("97", s);
+  sgr("97", s)
 }
 
 pub function bg_black(s: string): string {
-  return sgr("40", s);
+  sgr("40", s)
 }
 
 pub function bg_red(s: string): string {
-  return sgr("41", s);
+  sgr("41", s)
 }
 
 pub function bg_green(s: string): string {
-  return sgr("42", s);
+  sgr("42", s)
 }
 
 pub function bg_yellow(s: string): string {
-  return sgr("43", s);
+  sgr("43", s)
 }
 
 pub function bg_blue(s: string): string {
-  return sgr("44", s);
+  sgr("44", s)
 }
 
 pub function bg_magenta(s: string): string {
-  return sgr("45", s);
+  sgr("45", s)
 }
 
 pub function bg_cyan(s: string): string {
-  return sgr("46", s);
+  sgr("46", s)
 }
 
 pub function bg_white(s: string): string {
-  return sgr("47", s);
+  sgr("47", s)
 }
 
 pub function bold(s: string): string {
-  return sgr("1", s);
+  sgr("1", s)
 }
 
 pub function dim(s: string): string {
-  return sgr("2", s);
+  sgr("2", s)
 }
 
 pub function italic(s: string): string {
-  return sgr("3", s);
+  sgr("3", s)
 }
 
 pub function underline(s: string): string {
-  return sgr("4", s);
+  sgr("4", s)
 }
 
 pub function reverse(s: string): string {
-  return sgr("7", s);
+  sgr("7", s)
 }
 
 pub function strikethrough(s: string): string {
-  return sgr("9", s);
+  sgr("9", s)
 }
 
 pub function fg_256(n: i32, s: string): string {
-  return sgr("38;5;" + n.to_string(), s);
+  sgr("38;5;" + n.to_string(), s)
 }
 
 pub function bg_256(n: i32, s: string): string {
-  return sgr("48;5;" + n.to_string(), s);
+  sgr("48;5;" + n.to_string(), s)
 }
 ```
 
@@ -186,11 +186,11 @@ pub function bg_256(n: i32, s: string): string {
 ```fern
 <<4 pub function fg_rgb(r: i32, g: i32, b: i32, s: string): string>>=
 pub function fg_rgb(r: i32, g: i32, b: i32, s: string): string {
-  return sgr("38;2;" + r.to_string() + ";" + g.to_string() + ";" + b.to_string(), s);
+  sgr("38;2;" + r.to_string() + ";" + g.to_string() + ";" + b.to_string(), s)
 }
 
 pub function bg_rgb(r: i32, g: i32, b: i32, s: string): string {
-  return sgr("48;2;" + r.to_string() + ";" + g.to_string() + ";" + b.to_string(), s);
+  sgr("48;2;" + r.to_string() + ";" + g.to_string() + ";" + b.to_string(), s)
 }
 
 pub function strip(s: string): string {
@@ -211,6 +211,6 @@ pub function strip(s: string): string {
       i += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 ```

@@ -17,15 +17,15 @@ import "std/audio/pcm";
 pub struct Reader { at: i32, bit: i32 }
 
 pub function create(): Reader {
-  return Reader { at: 0, bit: 0 };
+  Reader { at: 0, bit: 0 }
 }
 
 pub function left(input: [u8], reader: Reader): i64 {
-  return (input.len() as i64 - reader.at as i64) * 8i64 - reader.bit as i64;
+  (input.len() as i64 - reader.at as i64) * 8i64 - reader.bit as i64
 }
 
 pub function valid(input: [u8], reader: Reader): bool {
-  return reader.at >= 0 && reader.at <= input.len() && reader.bit >= 0 && reader.bit < 8 && (reader.at < input.len() || reader.bit == 0);
+  reader.at >= 0 && reader.at <= input.len() && reader.bit >= 0 && reader.bit < 8 && (reader.at < input.len() || reader.bit == 0)
 }
 
 pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.AudioError] {
@@ -36,7 +36,7 @@ pub function skip(input: [u8], reader: Reader, count: i32): Result[Reader, pcm.A
     return Err(pcm.Truncated);
   }
   let tail = reader.bit + count % 8;
-  return Ok(Reader { at: reader.at + count / 8 + tail / 8, bit: tail % 8 });
+  Ok(Reader { at: reader.at + count / 8 + tail / 8, bit: tail % 8 })
 }
 
 pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32), pcm.AudioError] {
@@ -55,7 +55,7 @@ pub function read(input: [u8], reader: Reader, count: i32): Result[(Reader, u32)
     reader = Reader { at: reader.at + (reader.bit + width) / 8, bit: (reader.bit + width) % 8 };
     used += width;
   }
-  return Ok((reader, value));
+  Ok((reader, value))
 }
 
 pub function wide(input: [u8], reader: Reader, count: i32): Result[(Reader, u64), pcm.AudioError] {
@@ -68,6 +68,6 @@ pub function wide(input: [u8], reader: Reader, count: i32): Result[(Reader, u64)
     return Ok((next, low as u64));
   }
   let (end, high) = read(input, next, count - 32)?;
-  return Ok((end, low as u64 | high as u64 << 32u64));
+  Ok((end, low as u64 | high as u64 << 32u64))
 }
 ```

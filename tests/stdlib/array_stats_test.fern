@@ -25,12 +25,12 @@ function is_none(o: Option[f64]): bool {
 
 function test_variance(): test.TestOutcome {
   let xs: f64[] = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
-  return test.assert_eq_f64_near(unwrap(xs.variance()), 4.0, 0.0001);
+  test.assert_eq_f64_near(unwrap(xs.variance()), 4.0, 0.0001)
 }
 
 function test_stddev(): test.TestOutcome {
   let xs: f64[] = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
-  return test.assert_eq_f64_near(unwrap(xs.stddev()), 2.0, 0.0001);
+  test.assert_eq_f64_near(unwrap(xs.stddev()), 2.0, 0.0001)
 }
 
 function test_single(): test.TestOutcome {
@@ -38,12 +38,12 @@ function test_single(): test.TestOutcome {
   if !is_zero(unwrap(single.variance())) {
     return test.fail("variance of one");
   }
-  return test.assert_eq_f64_near(unwrap(single.stddev()), 0.0, 0.0001);
+  test.assert_eq_f64_near(unwrap(single.stddev()), 0.0, 0.0001)
 }
 
 function test_constant(): test.TestOutcome {
   let flat: f64[] = [3.0, 3.0, 3.0];
-  return test.assert_eq_f64_near(unwrap(flat.variance()), 0.0, 0.0001);
+  test.assert_eq_f64_near(unwrap(flat.variance()), 0.0, 0.0001)
 }
 
 function test_empty_none(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_empty_none(): test.TestOutcome {
   if !is_none(empty.variance()) {
     return test.fail("variance of empty");
   }
-  return test.assert_true(is_none(empty.stddev()));
+  test.assert_true(is_none(empty.stddev()))
 }
 
 function is_zero(x: f64): bool {
@@ -59,7 +59,7 @@ function is_zero(x: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.0001;
+  d < 0.0001
 }
 
 function main(): i32 {
@@ -69,5 +69,5 @@ function main(): i32 {
   r = r.it("single value", test_single);
   r = r.it("constant", test_constant);
   r = r.it("empty -> none", test_empty_none);
-  return r.finish();
+  r.finish()
 }

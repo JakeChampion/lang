@@ -19,12 +19,12 @@ function unpinned(): ssh.Server {
   if parts.len() != 4 {
     return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "", key: "" };
   }
-  return ssh.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" };
+  ssh.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" }
 }
 
 function server(): ssh.Server {
   let s = unpinned();
-  return ssh.Server { ...s, pin: ssh.fingerprint(s) };
+  ssh.Server { ...s, pin: ssh.fingerprint(s) }
 }
 
 // The server refuses a client that does not know its key, and the
@@ -35,7 +35,7 @@ function test_host_key(): test.TestOutcome {
   let wrong = sftp.list(ssh.Server { ...s, pin: "00" }, "").err().unwrap_or("");
   let shown = ssh.shown_fingerprint(ssh.fingerprint(s));
   let want = env("FILES_SFTP_FINGERPRINT").unwrap_or("");
-  return test.assert_eq(refused + " | " + wrong + " | " + (shown == want).to_string(), ssh.UNTRUSTED + " | " + ssh.UNTRUSTED + " | true");
+  test.assert_eq(refused + " | " + wrong + " | " + (shown == want).to_string(), ssh.UNTRUSTED + " | " + ssh.UNTRUSTED + " | true")
 }
 
 function test_wrong_password(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_round_trip(): test.TestOutcome {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
   let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64 && !listed[0].dir && listed[0].modified > 1700000000i64;
-  return test.assert_eq([wrote, sized, back == sent, part].map((b: bool): string => b.to_string()).join(" "), "true true true true");
+  test.assert_eq([wrote, sized, back == sent, part].map((b: bool): string => b.to_string()).join(" "), "true true true true")
 }
 
 function test_folders(): test.TestOutcome {
@@ -101,7 +101,7 @@ function test_folders(): test.TestOutcome {
   let below = store.list(store.Remote(store.Sftp(ssh.Server { ...s, root: "live/c" })), "b").unwrap_or([]).map((e: smb.Entry): string => e.name).join(" ");
   let missing = store.list(remote, "live/none").err().unwrap_or("");
   let gone = store.remove(remote, "live", true).is_ok() && store.list(remote, "live").is_err();
-  return test.assert_eq([made, renamed, gone].map((b: bool): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder.");
+  test.assert_eq([made, renamed, gone].map((b: bool): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder.")
 }
 
 // The key of the app signs the user in with no password. A key that the
@@ -113,7 +113,7 @@ function test_key(): test.TestOutcome {
   let other = ssh.new_key();
   let refused = sftp.list(ssh.Server { ...s, password: "", key: other }, "").err().unwrap_or("");
   let fell_back = sftp.list(ssh.Server { ...s, key: other }, "").is_ok();
-  return test.assert_eq(with_key.to_string() + " | " + refused + " | " + fell_back.to_string(), "true | The server does not take the key of the app. Put its public key in authorized_keys. | true");
+  test.assert_eq(with_key.to_string() + " | " + refused + " | " + fell_back.to_string(), "true | The server does not take the key of the app. Put its public key in authorized_keys. | true")
 }
 
 function main(): i32 {
@@ -132,5 +132,5 @@ function main(): i32 {
   r = r.it("the key of the app signs the user in", test_key);
   r = r.it("a file goes to the server and back with the same bytes", test_round_trip);
   r = r.it("folders rename and go with what they hold", test_folders);
-  return r.finish();
+  r.finish()
 }

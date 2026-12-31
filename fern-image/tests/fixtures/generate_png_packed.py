@@ -54,7 +54,7 @@ def main():
                 data, expected = vector(depth, width, padding)
                 rows.append((data, expected, width, depth))
     lines = ['import "std/hex";', '', 'pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32 }', '',
-             'pub function count(): i32 {', f'  return {len(rows)};', '}', '', 'pub function get(index: i32): Case {',
+             'pub function count(): i32 {', f'  {len(rows)}', '}', '', 'pub function get(index: i32): Case {',
              '  let (data, pixels, width, depth) = match index {']
     for index, (data, expected, width, depth) in enumerate(rows):
         lines.append(f'    {index} => ("{data.hex()}", "{expected.hex()}", {width}, {depth}),')
@@ -63,7 +63,7 @@ def main():
                   '    return Case { encoded: [], expected: [], width: 0, depth: 0 };', '  };',
                   '  let Ok(expected) = hex.decode(pixels) else {',
                   '    return Case { encoded: [], expected: [], width: 0, depth: 0 };', '  };',
-                  '  return Case { encoded: encoded, expected: expected, width: width, depth: depth };', '}', ''])
+                  '  Case { encoded: encoded, expected: expected, width: width, depth: depth }', '}', ''])
     source = '\n'.join(lines)
     if options.check:
         assert Path(__file__).with_name('png_packed.fern').read_text() == source

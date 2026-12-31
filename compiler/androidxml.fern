@@ -37,29 +37,29 @@ pub const COLOR_ARGB8: i32 = 28;
 pub const ANDROID_URI: string = "http://schemas.android.com/apk/res/android";
 
 pub function element(name: string, attrs: Attr[], kids: Element[]): Element {
-  return Element { name: name, attrs: attrs, kids: kids };
+  Element { name: name, attrs: attrs, kids: kids }
 }
 
 // A string attribute of the android namespace.
 pub function text_attr(name: string, id: i32, text: string): Attr {
-  return Attr { name: name, id: id, kind: STRING, data: 0, text: text };
+  Attr { name: name, id: id, kind: STRING, data: 0, text: text }
 }
 
 pub function int_attr(name: string, id: i32, kind: i32, data: i32): Attr {
-  return Attr { name: name, id: id, kind: kind, data: data, text: "" };
+  Attr { name: name, id: id, kind: kind, data: data, text: "" }
 }
 
 pub function bool_attr(name: string, id: i32, on: bool): Attr {
-  return int_attr(name, id, BOOLEAN, if on { -1 } else { 0 });
+  int_attr(name, id, BOOLEAN, if on { -1 } else { 0 })
 }
 
 // Little-endian encodings.
 pub function put16(out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8)
 }
 
 pub function put32(out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 24 & 255) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 24 & 255) as u8)
 }
 
 // The UTF-16 code units of `s`.
@@ -91,7 +91,7 @@ pub function utf16(s: string): i32[] {
     }
     i += n;
   }
-  return out;
+  out
 }
 
 // A string pool chunk of UTF-16 strings.
@@ -113,7 +113,7 @@ pub function string_pool(strings: string[]): u8[] {
   let head = put16(put16([], 1), 28);
   head = put32(head, 28 + offs.len() + data.len());
   head = put32(put32(put32(put32(put32(head, strings.len()), 0), 0), 28 + offs.len()), 0);
-  return util.append_bytes(util.append_bytes(head, offs), data);
+  util.append_bytes(util.append_bytes(head, offs), data)
 }
 
 // The binary XML encoding. The string pool starts with the names of the
@@ -142,7 +142,7 @@ function with_id(ids: i32[], names: string[], id: i32, name: string): (i32[], st
     out_ids = out_ids.append(id);
     out_names = out_names.append(name);
   }
-  return (out_ids, out_names);
+  (out_ids, out_names)
 }
 
 function framework_attrs(e: Element, ids: i32[], names: string[]): (i32[], string[]) {
@@ -158,14 +158,14 @@ function framework_attrs(e: Element, ids: i32[], names: string[]): (i32[], strin
     ids = more_ids;
     names = more_names;
   }
-  return (ids, names);
+  (ids, names)
 }
 
 function add(strings: string[], s: string): string[] {
   if util.has_str(strings, s) {
     return strings;
   }
-  return strings.append(s);
+  strings.append(s)
 }
 
 function other_strings(e: Element, strings: string[]): string[] {
@@ -181,29 +181,29 @@ function other_strings(e: Element, strings: string[]): string[] {
   for kid in e.kids {
     strings = other_strings(kid, strings);
   }
-  return strings;
+  strings
 }
 
 function pool_of(root: Element): Pool {
   let none: i32[] = [];
   let no_names: string[] = [];
   let (ids, names) = framework_attrs(root, none, no_names);
-  return Pool { ids: ids, strings: other_strings(root, names.append("android").append(ANDROID_URI)) };
+  Pool { ids: ids, strings: other_strings(root, names.append("android").append(ANDROID_URI)) }
 }
 
 function index(p: Pool, s: string): i32 {
-  return util.index_of_str(p.strings, s);
+  util.index_of_str(p.strings, s)
 }
 
 function node(out: u8[], kind: i32, size: i32, line: i32): u8[] {
-  return put32(put32(put32(put16(put16(out, kind), 16), size), line), -1);
+  put32(put32(put32(put16(put16(out, kind), 16), size), line), -1)
 }
 
 function attr_name(p: Pool, a: Attr): i32 {
   if a.id != 0 {
     return p.ids.binary_search(a.id).unwrap_or(-1);
   }
-  return index(p, a.name);
+  index(p, a.name)
 }
 
 function encode_element(out: u8[], p: Pool, e: Element, line: i32): (u8[], i32) {
@@ -232,7 +232,7 @@ function encode_element(out: u8[], p: Pool, e: Element, line: i32): (u8[], i32) 
     next = at;
   }
   out = put32(put32(node(out, 259, 24, next), -1), index(p, e.name));
-  return (out, next + 1);
+  (out, next + 1)
 }
 
 // The binary XML file of `root`, with the android namespace on it.
@@ -247,22 +247,22 @@ pub function binary(root: Element): u8[] {
     map = put32(map, id);
   }
   let rest = util.append_bytes(util.append_bytes(string_pool(p.strings), map), body);
-  return util.append_bytes(put32(put16(put16([], 3), 8), 8 + rest.len()), rest);
+  util.append_bytes(put32(put16(put16([], 3), 8), 8 + rest.len()), rest)
 }
 
 // The protocol buffer encoding: the XmlNode message of Resources.proto of
 // aapt2, which an Android App Bundle holds for each XML file.
 
 function message(number: i32, body: [u8]): u8[] {
-  return protobuf.bytes_field(number, body);
+  protobuf.bytes_field(number, body)
 }
 
 function uint32_field(number: i32, v: i32): u8[] {
-  return protobuf.varint_field(number, v as i64 & 4294967295i64);
+  protobuf.varint_field(number, v as i64 & 4294967295i64)
 }
 
 function fixed32_field(number: i32, v: i32): u8[] {
-  return put32(protobuf.encode_varint((number << 3 | 5) as i64), v);
+  put32(protobuf.encode_varint((number << 3 | 5) as i64), v)
 }
 
 // The Item message of the compiled value of `a`.
@@ -287,7 +287,7 @@ pub function item(a: Attr): u8[] {
   } else if a.kind == FLOAT {
     prim = fixed32_field(3, a.data);
   }
-  return message(7, prim);
+  message(7, prim)
 }
 
 // The text of the value of `a`, as aapt2 keeps it beside the compiled value.
@@ -298,7 +298,7 @@ function value_text(a: Attr): string {
   if a.kind == BOOLEAN {
     return if a.data != 0 { "true" } else { "false" };
   }
-  return util.i32_to_string(a.data);
+  util.i32_to_string(a.data)
 }
 
 function proto_attr(a: Attr): u8[] {
@@ -311,7 +311,7 @@ function proto_attr(a: Attr): u8[] {
   if a.id != 0 {
     out = util.append_bytes(out, uint32_field(5, a.id));
   }
-  return util.append_bytes(out, message(6, item(a)));
+  util.append_bytes(out, message(6, item(a)))
 }
 
 function proto_element(e: Element, root: bool): u8[] {
@@ -326,10 +326,10 @@ function proto_element(e: Element, root: bool): u8[] {
   for kid in e.kids {
     out = util.append_bytes(out, message(5, message(1, proto_element(kid, false))));
   }
-  return out;
+  out
 }
 
 // The XmlNode message of `root`, with the android namespace on it.
 pub function proto(root: Element): u8[] {
-  return message(1, proto_element(root, true));
+  message(1, proto_element(root, true))
 }

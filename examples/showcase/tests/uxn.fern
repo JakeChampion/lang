@@ -29,5 +29,5 @@ function main(): i32 {
   if code[0] != 1 {
     return 6;
   }
-  return 0;
+  0
 }

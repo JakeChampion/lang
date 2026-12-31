@@ -17,5 +17,5 @@ function __fern_reader_read_chunk_bytes_u8(fd: i32, n: i32): Result[i32[], IoErr
     __store_i64(raw, got as i64);
     return Ok(scratch);
   }
-  return Ok(__fern_reader_short_bytes(scratch, got));
+  Ok(__fern_reader_short_bytes(scratch, got))
 }

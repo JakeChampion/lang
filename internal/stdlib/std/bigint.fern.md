@@ -74,15 +74,15 @@ pub struct BigInt {
 ```fern
 <<3 function __bi_mask(): u64>>=
 function __bi_mask(): u64 {
-  return 4294967295 as u64;
+  4294967295 as u64
 }
 
 function __bi_base(): u64 {
-  return 4294967296 as u64;
+  4294967296 as u64
 }
 
 function __bi_sh32(): u64 {
-  return 32 as u64;
+  32 as u64
 }
 
 function __bi_trim(a: u64[]): u64[] {
@@ -99,11 +99,11 @@ function __bi_trim(a: u64[]): u64[] {
     out = out.append(a[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __bi_is_zero_mag(a: u64[]): bool {
-  return a.len() == 1 && a[0] == 0 as u64;
+  a.len() == 1 && a[0] == 0 as u64
 }
 
 function __bi_make(neg: bool, mag: u64[]): BigInt {
@@ -111,7 +111,7 @@ function __bi_make(neg: bool, mag: u64[]): BigInt {
   if __bi_is_zero_mag(m) {
     return BigInt { neg: false, mag: m };
   }
-  return BigInt { neg: neg, mag: m };
+  BigInt { neg: neg, mag: m }
 }
 
 function __bi_cmp_mag(a: u64[], b: u64[]): i32 {
@@ -131,7 +131,7 @@ function __bi_cmp_mag(a: u64[], b: u64[]): i32 {
     }
     i -= 1;
   }
-  return 0;
+  0
 }
 
 function __bi_add_mag(a: u64[], b: u64[]): u64[] {
@@ -161,7 +161,7 @@ function __bi_add_mag(a: u64[], b: u64[]): u64[] {
   if carry > 0 as u64 {
     out = out.append(carry);
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 
 function __bi_sub_mag(a: u64[], b: u64[]): u64[] {
@@ -185,7 +185,7 @@ function __bi_sub_mag(a: u64[], b: u64[]): u64[] {
     }
     i += 1;
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 ```
 
@@ -228,7 +228,7 @@ function __bi_mul_mag(a: u64[], b: u64[]): u64[] {
     }
     i += 1;
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 
 function __bi_mul_small(a: u64[], k: u64): u64[] {
@@ -246,7 +246,7 @@ function __bi_mul_small(a: u64[], k: u64): u64[] {
   if carry > 0 as u64 {
     out = out.append(carry);
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 
 function __bi_add_small(a: u64[], k: u64): u64[] {
@@ -265,7 +265,7 @@ function __bi_add_small(a: u64[], k: u64): u64[] {
     out = out.append(carry & mask);
     carry = carry >> sh;
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 
 function __bi_divmod_small(a: u64[], d: u64): (u64[], u64) {
@@ -286,7 +286,7 @@ function __bi_divmod_small(a: u64[], d: u64): (u64[], u64) {
     rem = cur % d;
     i -= 1;
   }
-  return (__bi_trim(q), rem);
+  (__bi_trim(q), rem)
 }
 ```
 
@@ -296,7 +296,7 @@ function __bi_divmod_small(a: u64[], d: u64): (u64[], u64) {
 <<5 pub function zero(): BigInt>>=
 pub function zero(): BigInt {
   let z: u64[] = [];
-  return BigInt { neg: false, mag: z.append(0 as u64) };
+  BigInt { neg: false, mag: z.append(0 as u64) }
 }
 
 pub function from_i64(v: i64): BigInt {
@@ -310,7 +310,7 @@ pub function from_i64(v: i64): BigInt {
   let m: u64[] = [];
   m = m.append(u & mask);
   m = m.append(u >> sh & mask);
-  return __bi_make(neg, m);
+  __bi_make(neg, m)
 }
 
 pub function parse(s: string): Result[BigInt, number_parse.ParseNumberError] {
@@ -350,15 +350,15 @@ pub function parse(s: string): Result[BigInt, number_parse.ParseNumberError] {
     mag = __bi_mul_small(mag, scale);
     mag = __bi_add_small(mag, chunk);
   }
-  return Ok(__bi_make(neg, mag));
+  Ok(__bi_make(neg, mag))
 }
 
 pub function (a: BigInt) is_zero(): bool {
-  return __bi_is_zero_mag(a.mag);
+  __bi_is_zero_mag(a.mag)
 }
 
 pub function (a: BigInt) is_negative(): bool {
-  return a.neg;
+  a.neg
 }
 
 pub function (a: BigInt) bit_length(): i32 {
@@ -372,7 +372,7 @@ pub function (a: BigInt) bit_length(): i32 {
     bits += 1;
     v >>= 1 as u64;
   }
-  return top * 32 + bits;
+  top * 32 + bits
 }
 
 pub function (a: BigInt) cmp(b: BigInt): i32 {
@@ -386,11 +386,11 @@ pub function (a: BigInt) cmp(b: BigInt): i32 {
   if a.neg {
     return -c;
   }
-  return c;
+  c
 }
 
 pub function (a: BigInt) eq(b: BigInt): bool {
-  return a.cmp(b) == 0;
+  a.cmp(b) == 0
 }
 
 pub function (a: BigInt) hash(): i32 {
@@ -403,15 +403,15 @@ pub function (a: BigInt) hash(): i32 {
     h = h * 31 + (a.mag[i] & __bi_mask()) as i32;
     i += 1;
   }
-  return h;
+  h
 }
 
 pub function (a: BigInt) negate(): BigInt {
-  return __bi_make(!a.neg, a.mag);
+  __bi_make(!a.neg, a.mag)
 }
 
 pub function (a: BigInt) abs(): BigInt {
-  return __bi_make(false, a.mag);
+  __bi_make(false, a.mag)
 }
 
 pub function (a: BigInt) add(b: BigInt): BigInt {
@@ -425,7 +425,7 @@ pub function (a: BigInt) add(b: BigInt): BigInt {
   if c > 0 {
     return __bi_make(a.neg, __bi_sub_mag(a.mag, b.mag));
   }
-  return __bi_make(b.neg, __bi_sub_mag(b.mag, a.mag));
+  __bi_make(b.neg, __bi_sub_mag(b.mag, a.mag))
 }
 ```
 
@@ -434,12 +434,12 @@ pub function (a: BigInt) add(b: BigInt): BigInt {
 ```fern
 <<6 pub function (a: BigInt) sub(b: BigInt): BigInt>>=
 pub function (a: BigInt) sub(b: BigInt): BigInt {
-  return a.add(b.negate());
+  a.add(b.negate())
 }
 
 pub function (a: BigInt) mul(b: BigInt): BigInt {
   let neg = a.neg != b.neg;
-  return __bi_make(neg, __bi_mul_mag(a.mag, b.mag));
+  __bi_make(neg, __bi_mul_mag(a.mag, b.mag))
 }
 
 pub function (a: BigInt) mul_pow10(k: i32): BigInt {
@@ -462,7 +462,7 @@ pub function (a: BigInt) mul_pow10(k: i32): BigInt {
     mag = __bi_mul_small(mag, scale);
     left -= step;
   }
-  return __bi_make(a.neg, mag);
+  __bi_make(a.neg, mag)
 }
 
 pub function (a: BigInt) mul_pow5(k: i32): BigInt {
@@ -485,7 +485,7 @@ pub function (a: BigInt) mul_pow5(k: i32): BigInt {
     mag = __bi_mul_small(mag, scale);
     left -= step;
   }
-  return __bi_make(a.neg, mag);
+  __bi_make(a.neg, mag)
 }
 
 pub function (a: BigInt) shl(k: i32): BigInt {
@@ -513,18 +513,18 @@ pub function (a: BigInt) shl(k: i32): BigInt {
   if carry > 0 as u64 {
     out = out.append(carry);
   }
-  return __bi_make(a.neg, out);
+  __bi_make(a.neg, out)
 }
 
 pub function from_u64(v: u64): BigInt {
   let m: u64[] = [];
   m = m.append(v & __bi_mask());
   m = m.append(v >> __bi_sh32() & __bi_mask());
-  return __bi_make(false, m);
+  __bi_make(false, m)
 }
 
 pub function (a: BigInt) low_u64(): u64 {
-  return a.word64(0);
+  a.word64(0)
 }
 
 pub function (a: BigInt) word64(i: i32): u64 {
@@ -539,7 +539,7 @@ pub function (a: BigInt) word64(i: i32): u64 {
   if lo + 1 < a.mag.len() {
     v |= a.mag[lo + 1] << __bi_sh32();
   }
-  return v;
+  v
 }
 
 pub function (a: BigInt) has_low_bits(k: i32): bool {
@@ -558,7 +558,7 @@ pub function (a: BigInt) has_low_bits(k: i32): bool {
     return false;
   }
   let mask = (1 as u64 << (k % 32) as u64) - 1 as u64;
-  return (a.mag[limbs] & mask) != 0 as u64;
+  (a.mag[limbs] & mask) != 0 as u64
 }
 
 pub function (a: BigInt) bit(i: i32): bool {
@@ -569,7 +569,7 @@ pub function (a: BigInt) bit(i: i32): bool {
   if limb >= a.mag.len() {
     return false;
   }
-  return (a.mag[limb] >> (i % 32) as u64 & 1 as u64) == 1 as u64;
+  (a.mag[limb] >> (i % 32) as u64 & 1 as u64) == 1 as u64
 }
 ```
 
@@ -598,7 +598,7 @@ pub function (a: BigInt) shr(k: i32): BigInt {
     out = out.append(cur);
     i += 1;
   }
-  return __bi_make(a.neg, out);
+  __bi_make(a.neg, out)
 }
 
 pub function (a: BigInt) pow(n: i32): BigInt {
@@ -614,7 +614,7 @@ pub function (a: BigInt) pow(n: i32): BigInt {
       base = base.mul(base);
     }
   }
-  return result;
+  result
 }
 
 // A division by zero answers the quotient 0 and the remainder `a`.
@@ -623,7 +623,7 @@ pub function (a: BigInt) divmod(b: BigInt): (BigInt, BigInt) {
     return (zero(), a);
   }
   let qr = __bi_divmod_mag(a.mag, b.mag);
-  return (__bi_make(a.neg != b.neg, qr.0), __bi_make(a.neg, qr.1));
+  (__bi_make(a.neg != b.neg, qr.0), __bi_make(a.neg, qr.1))
 }
 ```
 
@@ -712,7 +712,7 @@ function __bi_divmod_mag(a: u64[], b: u64[]): (u64[], u64[]) {
     rem = rem.append(u[k]);
     k += 1;
   }
-  return (__bi_trim(q), __bi_shr_limbs(__bi_trim(rem), s));
+  (__bi_trim(q), __bi_shr_limbs(__bi_trim(rem), s))
 }
 
 function __bi_shl_limbs(a: u64[], s: i32, extend: bool): u64[] {
@@ -731,7 +731,7 @@ function __bi_shl_limbs(a: u64[], s: i32, extend: bool): u64[] {
   if extend || carry > 0 as u64 {
     out = out.append(carry);
   }
-  return out;
+  out
 }
 
 function __bi_shr_limbs(a: u64[], s: i32): u64[] {
@@ -750,7 +750,7 @@ function __bi_shr_limbs(a: u64[], s: i32): u64[] {
     out = out.append(cur);
     i += 1;
   }
-  return __bi_trim(out);
+  __bi_trim(out)
 }
 ```
 
@@ -841,13 +841,13 @@ impl cmp.Hash for BigInt {}
 
 impl cmp.Default for BigInt {
   function default(): BigInt {
-    return zero();
+    zero()
   }
 }
 
 impl cmp.Debug for BigInt {
   function (self: BigInt) to_debug(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 ```

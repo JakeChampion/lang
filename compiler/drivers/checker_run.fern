@@ -13,5 +13,5 @@ function main(): i32 {
     return 0;
   }
   eprint(util.format_diags(mt.diags));
-  return 1;
+  1
 }

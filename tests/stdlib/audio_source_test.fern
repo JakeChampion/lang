@@ -2,7 +2,7 @@ import "std/audio/source";
 import "std/test";
 
 function no_read(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function limits(): test.TestOutcome {
@@ -19,7 +19,7 @@ function limits(): test.TestOutcome {
       return test.fail("window budget before source read");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function windows(): test.TestOutcome {
@@ -29,7 +29,7 @@ function windows(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (count: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if count == 4 { Ok([1u8, 2u8, 3u8]) } else if count == 3 { Ok([4u8, 5u8, 6u8]) } else { Err(IoError.Interrupted) };
+    if count == 4 { Ok([1u8, 2u8, 3u8]) } else if count == 3 { Ok([4u8, 5u8, 6u8]) } else { Err(IoError.Interrupted) }
   };
   let Ok((first, ready)) = buffer.ensure(4, read) else {
     return test.fail("short read");
@@ -52,7 +52,7 @@ function windows(): test.TestOutcome {
   let Ok(empty) = same.advance(4) else {
     return test.fail("consume all");
   };
-  return test.assert_true(ready && empty.bytes.len() == 0 && empty.position == 0);
+  test.assert_true(ready && empty.bytes.len() == 0 && empty.position == 0)
 }
 
 function eof(): test.TestOutcome {
@@ -65,7 +65,7 @@ function eof(): test.TestOutcome {
   let Ok((same, ready_again)) = ended.ensure(1, no_read) else {
     return test.fail("EOF read source");
   };
-  return test.assert_true(!ready && !ready_again && same.eof && same.available() == 0);
+  test.assert_true(!ready && !ready_again && same.eof && same.available() == 0)
 }
 
 function errors(): test.TestOutcome {
@@ -89,7 +89,7 @@ function errors(): test.TestOutcome {
       return test.fail("invalid consumed count");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function shared_chunks(): test.TestOutcome {
@@ -111,7 +111,7 @@ function shared_chunks(): test.TestOutcome {
   let Ok((next, ready)) = empty.ensure(2, (_: i32): Result[u8[], IoError] => Ok([4u8, 5u8])) else {
     return test.fail("replacement chunk");
   };
-  return test.assert_true(ready && next.bytes == [4u8, 5u8] && next.position == 0 && !next.eof && first.bytes == [1u8, 2u8, 3u8]);
+  test.assert_true(ready && next.bytes == [4u8, 5u8] && next.position == 0 && !next.eof && first.bytes == [1u8, 2u8, 3u8])
 }
 
 function main(): i32 {
@@ -121,5 +121,5 @@ function main(): i32 {
   runner = runner.it("EOF is permanent and never reads the source again", eof);
   runner = runner.it("I/O, callback, and advance errors remain distinct", errors);
   runner = runner.it("source chunks and buffer aliases retain independent values", shared_chunks);
-  return runner.finish();
+  runner.finish()
 }

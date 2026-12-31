@@ -43,5 +43,5 @@ function __fern_ring_recv_done(blk: usize, fd: i32, gen: i32, res: i32, flags: i
   if (__raw_load8(ent, 0) & 1) != 0 && (__fern_ring_u16(ent, 8) != 0 || __raw_load8(ent, 6) == 1 || __raw_load8(ent, 6) == 2) {
     __fern_ring_list(blk, ent, fd);
   }
-  return 0;
+  0
 }

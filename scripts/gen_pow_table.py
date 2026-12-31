@@ -156,15 +156,15 @@ def render_fern_region(g, indent):
 
     def array_fn(name, vals, per_line):
         w("function %s(): f64[] {" % name)
-        w("  return [")
+        w("  [")
         for k in range(0, len(vals), per_line):
             w("    " + " ".join(literal(v) + "," for v in vals[k : k + per_line]))
-        w("  ];")
+        w("  ]")
         w("}")
 
     def const_fn(name, v):
         w("function %s(): f64 {" % name)
-        w("  return %s;" % literal(v))
+        w("  %s" % literal(v))
         w("}")
         w()
 

@@ -9,7 +9,7 @@ function sequence(text: string): Result[avc.Sequence, frame.VideoError] {
   let Ok(bytes) = hex.decode(text) else {
     return Err(frame.Header);
   };
-  return avc.inspect_sps(bytes, frame.default_limits());
+  avc.inspect_sps(bytes, frame.default_limits())
 }
 
 function reference(): test.TestOutcome {
@@ -30,7 +30,7 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -68,7 +68,7 @@ function prefixes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -89,7 +89,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_syntax(): test.TestOutcome {
@@ -111,7 +111,7 @@ function invalid_syntax(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function context(): test.TestOutcome {
@@ -127,7 +127,7 @@ function context(): test.TestOutcome {
       return test.fail("inconsistent sequence context");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function headers(): test.TestOutcome {
@@ -153,7 +153,7 @@ function headers(): test.TestOutcome {
   if let Err(frame.Truncated) = avc.inspect_pps([0x68u8, 0, 0, 3], sps, frame.default_limits()) {} else {
     return test.fail("incomplete prevention");
   }
-  return test.pass();
+  test.pass()
 }
 
 function ceiling(): test.TestOutcome {
@@ -171,7 +171,7 @@ function ceiling(): test.TestOutcome {
   if let Err(frame.Limit) = avc.inspect_pps(bytes.append(255), sps, frame.default_limits()) {} else {
     return test.fail("PPS ceiling before copy");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -183,5 +183,5 @@ function main(): i32 {
   runner = runner.it("matching and valid sequence context", context);
   runner = runner.it("NAL headers and emulation prevention", headers);
   runner = runner.it("fixed PPS storage ceiling before copy", ceiling);
-  return runner.finish();
+  runner.finish()
 }

@@ -37,11 +37,11 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (value: ReadError) message(): string {
-  return match value { ReadIo(error) => error.message(), ReadVideo(error) => error.message() };
+  match value { ReadIo(error) => error.message(), ReadVideo(error) => error.message() }
 }
 
 pub function (value: ReadError) to_string(): string {
-  return value.message();
+  value.message()
 }
 
 pub struct Limits { annex: annex_b.Limits, input: source.Limits, max_temporal_units: i32, max_operations: i32 }
@@ -57,19 +57,19 @@ pub struct Stream { buffer: source.Buffer, phase: Phase, offset: i64, units: i32
 pub struct Step { stream: Stream, event: Event }
 
 pub function default_limits(): Limits {
-  return Limits { annex: annex_b.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777216 }, max_temporal_units: 1048576, max_operations: 4194304 };
+  Limits { annex: annex_b.default_limits(), input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777216 }, max_temporal_units: 1048576, max_operations: 4194304 }
 }
 
 function source_error(value: source.ReadError): ReadError {
-  return match value {
+  match value {
     source.ReadIo(error) => ReadIo(error),
     source.ReadAudio(error) => ReadVideo(match error { pcm.Truncated => frame.Truncated, pcm.Limit => frame.Limit, _ => frame.Header }),
     source.ReadSize => ReadVideo(frame.Limit),
-  };
+  }
 }
 
 function valid(limits: Limits): bool {
-  return limits.annex.video.max_pixels >= 0 && limits.annex.video.max_packet_bytes > 0 && limits.annex.max_frame_units >= 0 && limits.annex.max_obus >= 0 && limits.max_temporal_units >= 0 && limits.max_operations > 0;
+  limits.annex.video.max_pixels >= 0 && limits.annex.video.max_packet_bytes > 0 && limits.annex.max_frame_units >= 0 && limits.annex.max_obus >= 0 && limits.max_temporal_units >= 0 && limits.max_operations > 0
 }
 
 pub function create(limits: Limits): Result[Stream, ReadError] {
@@ -77,7 +77,7 @@ pub function create(limits: Limits): Result[Stream, ReadError] {
     return Err(ReadVideo(frame.Limit));
   }
   let buffer = match source.create(limits.input) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(Stream { buffer: buffer, phase: Header, offset: 0i64, units: 0, operations: 0, limits: limits });
+  Ok(Stream { buffer: buffer, phase: Header, offset: 0i64, units: 0, operations: 0, limits: limits })
 }
 
 function exact_read(own buffer: source.Buffer, needed: i32, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, ReadError] {
@@ -86,7 +86,7 @@ function exact_read(own buffer: source.Buffer, needed: i32, read: (i32) => Resul
   let count = if original.chunk_size < missing { original.chunk_size } else { missing };
   let pending = source.Buffer { ...buffer, limits: source.Limits { ...original, chunk_size: count } };
   let (buffer, _) = match pending.ensure(needed, read) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(source.Buffer { ...buffer, limits: original });
+  Ok(source.Buffer { ...buffer, limits: original })
 }
 
 function fill(own stream: Stream, needed: i32, read: (i32) => Result[u8[], IoError]): Result[Stream, ReadError] {
@@ -97,7 +97,7 @@ function fill(own stream: Stream, needed: i32, read: (i32) => Result[u8[], IoErr
     return Err(ReadVideo(frame.Limit));
   }
   let buffer = exact_read(stream.buffer, needed, read)?;
-  return Ok(Stream { ...stream, buffer: buffer, operations: stream.operations + 1 });
+  Ok(Stream { ...stream, buffer: buffer, operations: stream.operations + 1 })
 }
 
 function prefix(input: [u8]): i32 {
@@ -107,7 +107,7 @@ function prefix(input: [u8]): i32 {
       return i + 1;
     }
   }
-  return if count == 8 { -1 } else { 0 };
+  if count == 8 { -1 } else { 0 }
 }
 
 function incomplete_header(own stream: Stream): Result[Step, ReadError] {
@@ -120,7 +120,7 @@ function incomplete_header(own stream: Stream): Result[Step, ReadError] {
   if stream.buffer.available() == stream.limits.input.max_buffer_bytes {
     return Err(ReadVideo(frame.Limit));
   }
-  return Ok(Step { stream: stream, event: Waiting });
+  Ok(Step { stream: stream, event: Waiting })
 }
 
 function packet_bytes(stream: Stream, width: i32, size: u64): Result[i32, ReadError] {
@@ -136,7 +136,7 @@ function packet_bytes(stream: Stream, width: i32, size: u64): Result[i32, ReadEr
   let Some(_) = stream.offset +? count as i64 else {
     return Err(ReadVideo(frame.Limit));
   };
-  return Ok(count);
+  Ok(count)
 }
 
 function header(own stream: Stream, read: (i32) => Result[u8[], IoError]): Result[Step, ReadError] {
@@ -154,7 +154,7 @@ function header(own stream: Stream, read: (i32) => Result[u8[], IoError]): Resul
   }
   let (_, size) = match av1.leb128(stream.buffer.view()[:width], 0) { Ok(value) => value, Err(error) => { return Err(ReadVideo(error)); } };
   let bytes = packet_bytes(stream, width, size)?;
-  return Ok(Step { stream: Stream { ...stream, phase: Body(bytes) }, event: Waiting });
+  Ok(Step { stream: Stream { ...stream, phase: Body(bytes) }, event: Waiting })
 }
 
 function copy(input: [u8]): u8[] {
@@ -162,7 +162,7 @@ function copy(input: [u8]): u8[] {
   for byte in input {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function body(own stream: Stream, count: i32, read: (i32) => Result[u8[], IoError]): Result[Step, ReadError] {
@@ -177,14 +177,14 @@ function body(own stream: Stream, count: i32, read: (i32) => Result[u8[], IoErro
   };
   let packet = Packet { offset: stream.offset, bytes: copy(stream.buffer.view()[:count]), unit: unit };
   let buffer = match stream.buffer.advance(count) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(Step { stream: Stream { ...stream, buffer: buffer, offset: stream.offset + count as i64, units: stream.units + 1, phase: Header }, event: PacketReady(packet) });
+  Ok(Step { stream: Stream { ...stream, buffer: buffer, offset: stream.offset + count as i64, units: stream.units + 1, phase: Header }, event: PacketReady(packet) })
 }
 
 pub function (own stream: Stream) step_with(read: (i32) => Result[u8[], IoError]): Result[Step, ReadError] {
-  return match stream.phase { Header => header(stream, read), Body(count) => body(stream, count, read), Done => Ok(Step { stream: stream, event: End }) };
+  match stream.phase { Header => header(stream, read), Body(count) => body(stream, count, read), Done => Ok(Step { stream: stream, event: End }) }
 }
 
 pub function (own stream: Stream) step(reader: Reader): Result[Step, ReadError] {
-  return stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

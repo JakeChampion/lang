@@ -4,7 +4,7 @@ import "../packages/codecs/jpeg/planes";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function emit(path: string): i32 {
@@ -55,7 +55,7 @@ function emit(path: string): i32 {
     }
   }
   print("end " + path);
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -69,5 +69,5 @@ function main(): i32 {
       return result;
     }
   }
-  return 0;
+  0
 }

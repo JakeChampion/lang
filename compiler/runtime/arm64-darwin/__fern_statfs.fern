@@ -33,5 +33,5 @@ function __fern_statfs(path: string): Result[FsStat, IoError] {
   let p = __raw_alloc(n);
   __memcpy(p, buf + 72, n);
   let type_name = __raw_string(p, n);
-  return Ok(FsStat { block_size: __load_i32(buf + 0) as i64 & 4294967295 as i64, blocks: __load_i64(buf + 8), blocks_free: __load_i64(buf + 16), blocks_avail: __load_i64(buf + 24), files: __load_i64(buf + 32), files_free: __load_i64(buf + 40), fs_type: __load_i32(buf + 60) as i64 & 4294967295 as i64, fsid: (__load_i32(buf + 48) as i64 & 4294967295 as i64) << 32 as i64 | __load_i32(buf + 48 + 4) as i64 & 4294967295 as i64, frag_size: __load_i32(buf + 0) as i64 & 4294967295 as i64, name_max: nmax as i64, path_max: pmax as i64, fs_type_name: type_name });
+  Ok(FsStat { block_size: __load_i32(buf + 0) as i64 & 4294967295 as i64, blocks: __load_i64(buf + 8), blocks_free: __load_i64(buf + 16), blocks_avail: __load_i64(buf + 24), files: __load_i64(buf + 32), files_free: __load_i64(buf + 40), fs_type: __load_i32(buf + 60) as i64 & 4294967295 as i64, fsid: (__load_i32(buf + 48) as i64 & 4294967295 as i64) << 32 as i64 | __load_i32(buf + 48 + 4) as i64 & 4294967295 as i64, frag_size: __load_i32(buf + 0) as i64 & 4294967295 as i64, name_max: nmax as i64, path_max: pmax as i64, fs_type_name: type_name })
 }

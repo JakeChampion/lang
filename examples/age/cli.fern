@@ -82,29 +82,29 @@ const NAMES: goflag.Names = goflag.Names {
 };
 
 function set_bool(o: Opts, name: string, v: bool): Opts {
-  return match name {
+  match name {
     "e" | "encrypt" => Opts { ...o, encrypt: v },
     "d" | "decrypt" => Opts { ...o, decrypt: v },
     "p" | "passphrase" => Opts { ...o, passphrase: v },
     "a" | "armor" => Opts { ...o, armor: v },
     _ => Opts { ...o, version: v },
-  };
+  }
 }
 
 function set_value(o: Opts, name: string, v: string): Opts {
-  return match name {
+  match name {
     "o" | "output" => Opts { ...o, output: v },
     "r" | "recipient" => Opts { ...o, recipients: o.recipients.append(v) },
     "R" | "recipients-file" => Opts { ...o, recipient_files: o.recipient_files.append(v) },
     "i" | "identity" => Opts { ...o, identities: o.identities.append(v), id_flags: o.id_flags.append(IdFlag { plugin: false, value: v }) },
     _ => Opts { ...o, plugins: o.plugins.append(v), id_flags: o.id_flags.append(IdFlag { plugin: true, value: v }) },
-  };
+  }
 }
 
 // Go's flag.Parse over the arguments after the program name, with age's
 // flags.
 pub function parse(args: string[]): Parsed {
-  return match goflag.parse(NAMES, args) {
+  match goflag.parse(NAMES, args) {
     goflag.Help => Help,
     goflag.Bad(why) => Bad(why),
     goflag.Run(flags, rest) => {
@@ -117,24 +117,24 @@ pub function parse(args: string[]): Parsed {
       }
       Run(o)
     },
-  };
+  }
 }
 
 // A failure that age reports with "age: error: " and its hints.
 pub struct Fatal { msg: string, hints: string[] }
 
 pub function fatal(msg: string): Fatal {
-  return Fatal { msg: msg, hints: [] };
+  Fatal { msg: msg, hints: [] }
 }
 
 function hinted(msg: string, hints: string[]): Option[Fatal] {
-  return Some(Fatal { msg: msg, hints: hints });
+  Some(Fatal { msg: msg, hints: hints })
 }
 
 const SHELL_PUNCTUATION: string = "_@%+=:,./-";
 
 function alnum(c: u8): bool {
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9'
 }
 
 // An argument that a POSIX shell takes as it is: age's [\w@%+=:,./-]*.
@@ -144,7 +144,7 @@ function shell_safe(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // age's message for two or more INPUT arguments. argv has the program name.
@@ -165,7 +165,7 @@ function too_many(argv: string[], inputs: string[]): Fatal {
   }
   let at = argv.len() - inputs.len();
   let moved = array.slice(argv, 0, at).concat(array.slice(argv, at + 1, argv.len())).append(argv[at]);
-  return Fatal { msg: msg, hints: hints.append("did you mean:").append("    " + moved.join(" ")) };
+  Fatal { msg: msg, hints: hints.append("did you mean:").append("    " + moved.join(" ")) }
 }
 
 function decrypt_conflict(o: Opts): Option[Fatal] {
@@ -184,7 +184,7 @@ function decrypt_conflict(o: Opts): Option[Fatal] {
   if o.recipient_files.len() > 0 {
     return hinted("-R/--recipients-file can't be used with -d/--decrypt", ["did you mean to use -i/--identity to specify a private key?"]);
   }
-  return None;
+  None
 }
 
 function passphrase_conflict(o: Opts, ids: i32): Option[Fatal] {
@@ -197,7 +197,7 @@ function passphrase_conflict(o: Opts, ids: i32): Option[Fatal] {
   if ids > 0 {
     return Some(fatal("-p/--passphrase can't be combined with -i/--identity and -j"));
   }
-  return None;
+  None
 }
 
 function encrypt_conflict(o: Opts): Option[Fatal] {
@@ -211,7 +211,7 @@ function encrypt_conflict(o: Opts): Option[Fatal] {
   if o.passphrase {
     return passphrase_conflict(o, ids);
   }
-  return None;
+  None
 }
 
 // The checks that age makes after the flags, in its order.
@@ -222,5 +222,5 @@ pub function check(argv: string[], o: Opts): Option[Fatal] {
   if o.decrypt {
     return decrypt_conflict(o);
   }
-  return encrypt_conflict(o);
+  encrypt_conflict(o)
 }

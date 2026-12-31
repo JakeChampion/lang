@@ -15,7 +15,7 @@ pub function note_created(env: jni.Env, thiz: usize): () {
 
 @jni("dev.fern.dextest.Ping implements java.lang.Runnable", "int ping(int)")
 pub function ping(env: jni.Env, thiz: usize, n: i32): i32 {
-  return n * 6;
+  n * 6
 }
 
 @jni("dev.fern.dextest.Ping", "void run()")
@@ -25,49 +25,49 @@ pub function run(env: jni.Env, thiz: usize): () {}
 // superclass.
 @jni("dev.fern.dextest.Named(java.lang.String) extends java.lang.Thread", "int mark()")
 pub function named_mark(env: jni.Env, thiz: usize): i32 {
-  return 1;
+  1
 }
 
 // A long takes two registers of the constructor.
 @jni("dev.fern.dextest.Stamp(long) extends java.util.Date", "int mark()")
 pub function stamp_mark(env: jni.Env, thiz: usize): i32 {
-  return 2;
+  2
 }
 
 // Five registers, the most that invoke-direct names.
 @jni("dev.fern.dextest.Quiet(java.lang.String, java.lang.Throwable, boolean, boolean) extends java.lang.Exception", "int mark()")
 pub function quiet_mark(env: jni.Env, thiz: usize): i32 {
-  return 6;
+  6
 }
 
 // Six registers, so the constructor uses invoke-direct/range.
 @jni("dev.fern.dextest.Day(int, int, int, int, int) extends java.util.Date", "int mark()")
 pub function day_mark(env: jni.Env, thiz: usize): i32 {
-  return 3;
+  3
 }
 
 @jni("dev.fern.dextest.Sync extends java.util.concurrent.locks.AbstractQueuedSynchronizer", "int mark()")
 pub function sync_mark(env: jni.Env, thiz: usize): i32 {
-  return 4;
+  4
 }
 
 // The superclass is an inner class, so the first argument of the
 // constructor is its outer instance.
 @jni("dev.fern.dextest.Cond(outer java.util.concurrent.locks.AbstractQueuedSynchronizer) extends java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject", "int mark()")
 pub function cond_mark(env: jni.Env, thiz: usize): i32 {
-  return 5;
+  5
 }
 
 // Two native methods of one class with the same name. ART binds each one
 // to the export that has its parameter types in the symbol.
 @jni("dev.fern.dextest.Over", "static int pick(int)")
 pub function pick_int(env: jni.Env, cls: usize, n: i32): i32 {
-  return n + 1;
+  n + 1
 }
 
 @jni("dev.fern.dextest.Over", "static int pick(byte[], int)")
 pub function pick_bytes(env: jni.Env, cls: usize, bytes: usize, n: i32): i32 {
-  return n + 2;
+  n + 2
 }
 
 // Calls each overload of Over.pick, and logs the two results.
@@ -90,7 +90,7 @@ function made(env: jni.Env, loader: usize, load: jni.MethodId, name: string, sig
   let named: usize = jni.jvalues([jni.new_string(env, name).ref]);
   let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named).ref };
   jni.free_buffer(named);
-  return (jni.new_object_a(env, class, jni.get_method_id(env, class, "<init>", sig), args), class);
+  (jni.new_object_a(env, class, jni.get_method_id(env, class, "<init>", sig), args), class)
 }
 
 // The mark of `obj`, which its native method gives.
@@ -98,7 +98,7 @@ function mark_of(env: jni.Env, obj: usize, class: jni.Class): i32 {
   let none: usize = jni.jvalue_alloc(0);
   let got: i32 = jni.call_int_method_a(env, obj, jni.get_method_id(env, class, "mark", "()I"), none);
   jni.free_buffer(none);
-  return got;
+  got
 }
 
 // Makes an object of each class that has a constructor with parameters,

@@ -5,5 +5,5 @@ function __fern_disable_core_dumps(): i32 {
   if __syscall3(195, 4, lim as i64, 0) == 0 as i64 {
     return 1;
   }
-  return 0;
+  0
 }

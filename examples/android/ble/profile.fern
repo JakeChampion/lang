@@ -26,16 +26,16 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match e {
+  match e {
     Truncated => "the value ends before the end of a field",
     Excess(n) => f"the value has {n} bytes after its last field",
     Prohibited { field, value } => f"{value} is not a permitted {field}",
-  };
+  }
 }
 
 impl convert.From[binary.DecodeError] for Error {
   function from(e: binary.DecodeError): Error {
-    return Truncated;
+    Truncated
   }
 }
 
@@ -43,7 +43,7 @@ function byte(b: [u8], at: i32): Result[u8, Error] {
   if at >= b.len() {
     return Err(Truncated);
   }
-  return Ok(b[at]);
+  Ok(b[at])
 }
 
 // An error when `b` has bytes after its first `used` bytes.
@@ -51,7 +51,7 @@ function ended(b: [u8], used: i32): Result[(), Error] {
   if b.len() > used {
     return Err(Excess(b.len() - used));
   }
-  return Ok(());
+  Ok(())
 }
 
 // The contact of a heart rate sensor with the skin.
@@ -83,7 +83,7 @@ function contact(flags: u8): Contact {
   if (flags & HR_CONTACT_SUPPORTED) == 0 {
     return NotSupported;
   }
-  return if (flags & HR_CONTACT_DETECTED) != 0 { Detected } else { NotDetected };
+  if (flags & HR_CONTACT_DETECTED) != 0 { Detected } else { NotDetected }
 }
 
 pub function heart_rate(b: [u8]): Result[HeartRate, Error] {
@@ -113,7 +113,7 @@ pub function heart_rate(b: [u8]): Result[HeartRate, Error] {
     }
   }
   ended(b, at)?;
-  return Ok(HeartRate { bpm: bpm, contact: contact(flags), energy: energy, rr: rr });
+  Ok(HeartRate { bpm: bpm, contact: contact(flags), energy: energy, rr: rr })
 }
 
 // The bytes of the measurement. The heart rate has one byte when it fits.
@@ -141,13 +141,13 @@ pub function (m: HeartRate) encode(): u8[] {
   for interval in m.rr {
     out = binary.append_u16_le(out, interval);
   }
-  return out;
+  out
 }
 
 // The milliseconds of an RR interval or of an event time, which are in
 // units of 1/1024 second.
 pub function millis(ticks: u16): i32 {
-  return (ticks as i32 * 1000 + 512) / 1024;
+  (ticks as i32 * 1000 + 512) / 1024
 }
 
 // The place of a heart rate sensor on the body (0x2A38).
@@ -157,7 +157,7 @@ pub enum Location { Other, Chest, Wrist, Finger, Hand, EarLobe, Foot }
 pub function body_sensor_location(b: [u8]): Result[Location, Error] {
   let v = byte(b, 0)?;
   ended(b, 1)?;
-  return match v as i32 {
+  match v as i32 {
     0 => Ok(Other),
     1 => Ok(Chest),
     2 => Ok(Wrist),
@@ -166,11 +166,11 @@ pub function body_sensor_location(b: [u8]): Result[Location, Error] {
     5 => Ok(EarLobe),
     6 => Ok(Foot),
     n => Err(Prohibited { field: "body sensor location", value: n }),
-  };
+  }
 }
 
 pub function (l: Location) encode(): u8[] {
-  return match l {
+  match l {
     Other => [0u8],
     Chest => [1u8],
     Wrist => [2u8],
@@ -178,7 +178,7 @@ pub function (l: Location) encode(): u8[] {
     Hand => [4u8],
     EarLobe => [5u8],
     Foot => [6u8],
-  };
+  }
 }
 
 // The revolutions of a wheel from the start of the sensor, and the time of
@@ -212,7 +212,7 @@ pub function csc(b: [u8]): Result[Csc, Error] {
     at += 4;
   }
   ended(b, at)?;
-  return Ok(Csc { wheel: wheel, crank: crank });
+  Ok(Csc { wheel: wheel, crank: crank })
 }
 
 pub function (m: Csc) encode(): u8[] {
@@ -223,7 +223,7 @@ pub function (m: Csc) encode(): u8[] {
   if let Some(c) = m.crank {
     out = binary.append_u16_le(binary.append_u16_le(out.with(0, out[0] | CSC_CRANK), c.revolutions), c.time);
   }
-  return out;
+  out
 }
 
 // The event time of a sensor wraps after this time. Two samples that are
@@ -240,21 +240,21 @@ function turn(revolutions: i32, before: u16, after: u16): Option[Turn] {
   if ticks == 0 {
     return None;
   }
-  return Some(Turn { revolutions: revolutions, ticks: ticks });
+  Some(Turn { revolutions: revolutions, ticks: ticks })
 }
 
 // The turn of the wheel from the sample `before` to the sample `after`
 // that follows it, or None when the sensor saw no new revolution. The
 // revolutions are negative when the wheel went back.
 pub function wheel_turn(before: Wheel, after: Wheel): Option[Turn] {
-  return turn((after.revolutions - before.revolutions) as i32, before.time, after.time);
+  turn((after.revolutions - before.revolutions) as i32, before.time, after.time)
 }
 
 // The turn of the crank from the sample `before` to the sample `after`
 // that follows it, or None when the sensor saw no new revolution.
 pub function crank_turn(before: Crank, after: Crank): Option[Turn] {
   let revolutions: u16 = after.revolutions - before.revolutions;
-  return turn(revolutions, before.time, after.time);
+  turn(revolutions, before.time, after.time)
 }
 
 // `n / d` to the nearest number, with a half away from zero. `d` is
@@ -263,23 +263,23 @@ function rounded(n: i64, d: i64): i64 {
   if n < 0 {
     return -((d / 2 - n) / d);
   }
-  return (n + d / 2) / d;
+  (n + d / 2) / d
 }
 
 // The distance of the turn in millimetres, for a wheel with this
 // circumference.
 pub function (t: Turn) distance(circumference_mm: i32): i64 {
-  return t.revolutions as i64 * (circumference_mm as i64);
+  t.revolutions as i64 * (circumference_mm as i64)
 }
 
 // The speed of the turn in millimetres for each second.
 pub function (t: Turn) speed(circumference_mm: i32): i32 {
-  return rounded(t.distance(circumference_mm) * 1024, t.ticks) as i32;
+  rounded(t.distance(circumference_mm) * 1024, t.ticks) as i32
 }
 
 // The cadence of the turn in revolutions for each minute.
 pub function (t: Turn) cadence(): i32 {
-  return rounded(t.revolutions as i64 * 60 * 1024, t.ticks) as i32;
+  rounded(t.revolutions as i64 * 60 * 1024, t.ticks) as i32
 }
 
 // The features of a cycling sensor (0x2A5C).
@@ -289,7 +289,7 @@ pub struct CscFeature { wheel: bool, crank: bool, locations: bool }
 pub function csc_feature(b: [u8]): Result[CscFeature, Error] {
   let bits = binary.read_u16_le(b, 0)?;
   ended(b, 2)?;
-  return Ok(CscFeature { wheel: (bits & 1) != 0, crank: (bits & 2) != 0, locations: (bits & 4) != 0 });
+  Ok(CscFeature { wheel: (bits & 1) != 0, crank: (bits & 2) != 0, locations: (bits & 4) != 0 })
 }
 
 pub function (f: CscFeature) encode(): u8[] {
@@ -303,7 +303,7 @@ pub function (f: CscFeature) encode(): u8[] {
   if f.locations {
     bits |= 4;
   }
-  return binary.append_u16_le([], bits);
+  binary.append_u16_le([], bits)
 }
 
 // An RSC Measurement (0x2A53). `speed` is in units of 1/256 metre for each
@@ -334,7 +334,7 @@ pub function rsc(b: [u8]): Result[Rsc, Error] {
     at += 4;
   }
   ended(b, at)?;
-  return Ok(Rsc { speed: speed, cadence: cadence, stride: stride, distance: distance, running: (flags & RSC_RUNNING) != 0 });
+  Ok(Rsc { speed: speed, cadence: cadence, stride: stride, distance: distance, running: (flags & RSC_RUNNING) != 0 })
 }
 
 pub function (m: Rsc) encode(): u8[] {
@@ -346,12 +346,12 @@ pub function (m: Rsc) encode(): u8[] {
   if let Some(distance) = m.distance {
     out = binary.append_u32_le(out.with(0, out[0] | RSC_DISTANCE), distance);
   }
-  return out;
+  out
 }
 
 // The speed of the measurement in millimetres for each second.
 pub function (m: Rsc) speed_mm_s(): i32 {
-  return (m.speed as i32 * 1000 + 128) / 256;
+  (m.speed as i32 * 1000 + 128) / 256
 }
 
 // The number that tells that a temperature is not known.
@@ -371,7 +371,7 @@ pub function temperature(b: [u8]): Result[Option[i16], Error] {
   if v < TEMPERATURE_MIN {
     return Err(Prohibited { field: "temperature", value: v });
   }
-  return Ok(Some(v));
+  Ok(Some(v))
 }
 
 pub function encode_temperature(t: Option[i16]): Result[u8[], Error] {
@@ -379,7 +379,7 @@ pub function encode_temperature(t: Option[i16]): Result[u8[], Error] {
   if t.is_some() && v < TEMPERATURE_MIN {
     return Err(Prohibited { field: "temperature", value: v });
   }
-  return Ok(binary.append_u16_le([], v as u16));
+  Ok(binary.append_u16_le([], v as u16))
 }
 
 // The number that tells that a humidity is not known.
@@ -399,7 +399,7 @@ pub function humidity(b: [u8]): Result[Option[u16], Error] {
   if v > HUMIDITY_MAX {
     return Err(Prohibited { field: "humidity", value: v });
   }
-  return Ok(Some(v));
+  Ok(Some(v))
 }
 
 pub function encode_humidity(h: Option[u16]): Result[u8[], Error] {
@@ -407,18 +407,18 @@ pub function encode_humidity(h: Option[u16]): Result[u8[], Error] {
   if h.is_some() && v > HUMIDITY_MAX {
     return Err(Prohibited { field: "humidity", value: v });
   }
-  return Ok(binary.append_u16_le([], v));
+  Ok(binary.append_u16_le([], v))
 }
 
 // A Pressure (0x2A6D) in units of 0.1 pascal.
 pub function pressure(b: [u8]): Result[u32, Error] {
   let v = binary.read_u32_le(b, 0)?;
   ended(b, 4)?;
-  return Ok(v);
+  Ok(v)
 }
 
 pub function encode_pressure(p: u32): u8[] {
-  return binary.append_u32_le([], p);
+  binary.append_u32_le([], p)
 }
 
 // A Battery Level (0x2A19) in percent.
@@ -428,12 +428,12 @@ pub function battery_level(b: [u8]): Result[u8, Error] {
   if v > 100 {
     return Err(Prohibited { field: "battery level", value: v });
   }
-  return Ok(v);
+  Ok(v)
 }
 
 pub function encode_battery_level(percent: u8): Result[u8[], Error] {
   if percent > 100 {
     return Err(Prohibited { field: "battery level", value: percent });
   }
-  return Ok([percent]);
+  Ok([percent])
 }

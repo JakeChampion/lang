@@ -15,7 +15,7 @@ function compare(actual: [f32], count: i32, bytes: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function non_finite_reference(): test.TestOutcome {
@@ -24,7 +24,7 @@ function non_finite_reference(): test.TestOutcome {
   if compare([0.0f32], 1, nan, 0) || compare([0.0f32], 1, infinity, 0) {
     return test.fail("accepted non-finite reference PCM");
   }
-  return test.pass();
+  test.pass()
 }
 
 function transforms(): test.TestOutcome {
@@ -44,7 +44,7 @@ function transforms(): test.TestOutcome {
       return test.fail("C double equation at block exponent " + v.exponent.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function overlap(): test.TestOutcome {
@@ -96,7 +96,7 @@ function overlap(): test.TestOutcome {
       return test.fail("complete independent overlap data");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function channels(): test.TestOutcome {
@@ -127,7 +127,7 @@ function channels(): test.TestOutcome {
       nonzero = true;
     }
   }
-  return test.assert_true(nonzero);
+  test.assert_true(nonzero)
 }
 
 function bounds(): test.TestOutcome {
@@ -157,7 +157,7 @@ function bounds(): test.TestOutcome {
   if let Err(pcm.Sample) = dsp.synth(dsp.zeros(32).with(0, f32_from_bits(2143289344)), bad, 0, 1, 6, 6, 0) {} else {
     return test.fail("non-finite spectrum");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -167,5 +167,5 @@ function main(): i32 {
   runner = runner.it("all block transitions against whole-timeline window accumulation", overlap);
   runner = runner.it("independent interleaved channel histories", channels);
   runner = runner.it("block dimensions, caller storage, and non-finite input", bounds);
-  return runner.finish();
+  runner.finish()
 }

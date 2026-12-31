@@ -62,10 +62,10 @@ function sequential(path: string, size: string): i32 {
   };
   let result = streamed(reader, chunk);
   let closed = reader.close();
-  return match result {
+  match result {
     Ok(_) => match closed { Ok(_) => 0, Err(error) => { eprint(error.message()); return 3; } },
     Err(message) => { eprint(message); return 3; },
-  };
+  }
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
   if argv.len() == 4 && argv[1] == "--stream" {
     return sequential(argv[2], argv[3]);
   }
-  return 1;
+  1
 }

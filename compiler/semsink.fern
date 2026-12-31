@@ -22,7 +22,7 @@ pub function sink(f: ssasem.Func): Sunk {
   // A spend can justify a merge only after the call modes are inferred.
   let ru = reuse(f, false, facts);
   let sk = sink_rereads(ru.f, false, facts, ru.reads);
-  return Sunk { f: sk.f, reread: ru.reread + sk.reread };
+  Sunk { f: sk.f, reread: ru.reread + sk.reread }
 }
 
 // sink_to_uses moves a counted record or tuple field read down to the
@@ -47,12 +47,12 @@ pub function sink_to_uses(f: ssasem.Func): Sunk {
     f = s.f;
     n += s.reread;
   }
-  return Sunk { f: f, reread: n };
+  Sunk { f: f, reread: n }
 }
 
 // A counted record or tuple field read, which sink_to_uses can move.
 function sinkable(ins: ssa.SInst, values: typeinfo.Type[]): bool {
-  return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && counted_projection(ins, values);
+  (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && counted_projection(ins, values)
 }
 
 function any_sinkable(f: ssasem.Func): bool {
@@ -63,7 +63,7 @@ function any_sinkable(f: ssasem.Func): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function sink_to_uses_once(f: ssasem.Func, pos: i32[], dom: ssadeps.Dom): Sunk {
@@ -141,7 +141,7 @@ function sink_to_uses_once(f: ssasem.Func, pos: i32[], dom: ssadeps.Dom): Sunk {
   if n == 0 {
     return Sunk { f: f, reread: 0 };
   }
-  return Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n };
+  Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n }
 }
 
 // leading is the number of params and phis at the start of insts.
@@ -151,7 +151,7 @@ function leading(insts: ssa.SInst[]): i32 {
       return k;
     }
   }
-  return insts.len();
+  insts.len()
 }
 
 // The values whose uses sink_to_uses_once reads: the result and the source
@@ -169,7 +169,7 @@ function asked_uses(f: ssasem.Func): bool[] {
       }
     }
   }
-  return asked;
+  asked
 }
 
 // use_blocks is, per value that `asked` names, the block of each of its uses.
@@ -201,7 +201,7 @@ function use_blocks(g: ssa.SFunc, pos: i32[], n: i32, asked: bool[]): i32[][] {
       uses = uses.with(t.value, uses[t.value].append(bi));
     }
   }
-  return uses;
+  uses
 }
 
 // common_dominator is the nearest block that dominates each block in at,
@@ -219,7 +219,7 @@ function common_dominator(dom: ssadeps.Dom, at: i32[]): i32 {
       c = dom.idom[c];
     }
   }
-  return c;
+  c
 }
 
 // single_chain says each block on the dominator path below from, down to
@@ -232,7 +232,7 @@ function single_chain(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, from: i32, to:
     }
     c = dom.idom[c];
   }
-  return true;
+  true
 }
 
 // ancestors is v and the values it is a field read of, in turn.
@@ -249,7 +249,7 @@ function ancestors(g: ssa.SFunc, def: i32[], v: i32): i32[] {
     }
     up = up.append(ins.args[0]);
   }
-  return up;
+  up
 }
 
 function read_def(b: ssa.SBlock, v: i32): ssa.SInst {
@@ -258,7 +258,7 @@ function read_def(b: ssa.SBlock, v: i32): ssa.SInst {
       return ins;
     }
   }
-  return ssa.no_inst();
+  ssa.no_inst()
 }
 
 // spent_on_way says an instruction after i in from, or in a block of the
@@ -278,11 +278,11 @@ function spent_on_way(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, insts: ssa.SIn
     }
     c = dom.idom[c];
   }
-  return false;
+  false
 }
 
 function spends_any(ins: ssa.SInst, up: i32[]): bool {
-  return spends(ins) && touches(ins.args, up) || util.index_of_i32(up, ssasem.update_base(ins)) >= 0;
+  spends(ins) && touches(ins.args, up) || util.index_of_i32(up, ssasem.update_base(ins)) >= 0
 }
 
 // sink_past_lent merges a repeated read into a dominating read (`reuse`),
@@ -315,7 +315,7 @@ pub function sink_past_lent(f: ssasem.Func, facts: ssadeps.Facts): Sunk {
     facts = ssadeps.unchecked();
   }
   let late = semlatehold.reread_before_spends(above.f, facts);
-  return Sunk { f: late.f, reread: ru.reread + moved.reread + sk.reread + above.reread + late.reread };
+  Sunk { f: late.f, reread: ru.reread + moved.reread + sk.reread + above.reread + late.reread }
 }
 
 // A record that a call consumes in the block at position `block`, where a
@@ -351,7 +351,7 @@ function moves_above_spend(f: ssasem.Func): Sunk {
   if n == 0 {
     return Sunk { f: f, reread: 0 };
   }
-  return Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n };
+  Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n }
 }
 
 function spent_records(f: ssasem.Func): SpentRecord[] {
@@ -374,7 +374,7 @@ function spent_records(f: ssasem.Func): SpentRecord[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The parameters that the caller of f keeps. A call that consumes one gets a
@@ -387,7 +387,7 @@ function borrowed_params(f: ssasem.Func): i32[] {
       out = out.append(ins.result);
     }
   }
-  return out;
+  out
 }
 
 // The most counted fields to hold in place of their record.
@@ -432,7 +432,7 @@ function raised_reads(f: ssasem.Func, insts: ssa.SInst[], record: i32): ssa.SIns
   for ins in rest {
     out = out.append(ins);
   }
-  return out;
+  out
 }
 
 // The call consumes the record at one parameter and gets it at no other.
@@ -447,7 +447,7 @@ function takes_once(f: ssasem.Func, call: ssa.SInst, record: i32): bool {
       taken = true;
     }
   }
-  return taken;
+  taken
 }
 
 // moves_past_lent moves a record or tuple field read down to its first use
@@ -479,7 +479,7 @@ function moves_past_lent(f: ssasem.Func): Sunk {
   if n == 0 {
     return Sunk { f: f, reread: 0 };
   }
-  return Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n };
+  Sunk { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, reread: n }
 }
 
 // lent_target is the index of the first use of the field read at i, when
@@ -505,7 +505,7 @@ function lent_target(f: ssasem.Func, insts: ssa.SInst[], i: i32): i32 {
       return -1;
     }
   }
-  return -1;
+  -1
 }
 
 // parents_of is the parent of the field read at i, and the parents of that
@@ -520,7 +520,7 @@ function parents_of(insts: ssa.SInst[], i: i32): i32[] {
     }
     k -= 1;
   }
-  return up;
+  up
 }
 
 function touches(args: i32[], up: i32[]): bool {
@@ -529,7 +529,7 @@ function touches(args: i32[], up: i32[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // lends_only says the call borrows each of its arguments that is in up.
@@ -540,7 +540,7 @@ function lends_only(f: ssasem.Func, call: ssa.SInst, up: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function moved_down(insts: ssa.SInst[], i: i32, to: i32): ssa.SInst[] {
@@ -553,7 +553,7 @@ function moved_down(insts: ssa.SInst[], i: i32, to: i32): ssa.SInst[] {
       out = out.append(insts[k]);
     }
   }
-  return out;
+  out
 }
 
 // `reads` holds the reads of `f` where reuse found them and did not change `f`.
@@ -584,7 +584,7 @@ function reuse(f: ssasem.Func, inferred: bool, facts: ssadeps.Facts): Reused {
   if n == 0 {
     return Reused { f: f, reread: 0, reads: Some(rd) };
   }
-  return Reused { f: semcse.replaced(f, same), reread: n, reads: None };
+  Reused { f: semcse.replaced(f, same), reread: n, reads: None }
 }
 
 function counted_reads(g: ssa.SFunc, values: typeinfo.Type[]): ssa.SInst[] {
@@ -596,7 +596,7 @@ function counted_reads(g: ssa.SFunc, values: typeinfo.Type[]): ssa.SInst[] {
       }
     }
   }
-  return reads;
+  reads
 }
 
 function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa.SInst, bi: i32, same: i32[], values: typeinfo.Type[], inferred: bool): i32 {
@@ -610,13 +610,13 @@ function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa
     }
     i = slots.next[i];
   }
-  return -1;
+  -1
 }
 
 // The plan takes such a read past the live children of its twin only when it
 // owns their parent (`ssaunits.twin_holds`), and it never owns a read.
 function field_kept_apart(rd: Reads, r: ssa.SInst, bi: i32): bool {
-  return r.kind_tag == ssasem.record_get() && rd.field[r.args[0]] < 0 && !ssalive.live_out_has(rd.flow, bi, r.result);
+  r.kind_tag == ssasem.record_get() && rd.field[r.args[0]] < 0 && !ssalive.live_out_has(rd.flow, bi, r.result)
 }
 
 // `known` holds the reads of `f` with the same `lent` and `facts`, or none.
@@ -659,11 +659,11 @@ function sink_rereads(f: ssasem.Func, lent: bool, facts: ssadeps.Facts, known: O
     blocks = blocks.with(e.block, ssa.SBlock { ...b, insts: b.insts.with(e.phi, ssa.SInst { ...ins, args: ins.args.with(e.slot, e.value) }) });
   }
   let graph = ssa.SFunc { ...g, nvals: values.len(), blocks: blocks };
-  return Sunk { f: ssasem.Func { ...f, graph: graph, values: values }, reread: reread };
+  Sunk { f: ssasem.Func { ...f, graph: graph, values: values }, reread: reread }
 }
 
 function projection(kind: i32): bool {
-  return kind == ssasem.variant_get() || kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.array_get();
+  kind == ssasem.variant_get() || kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.array_get()
 }
 
 struct Tree { par: i32[], parent: bool[], kids: i32[][], first: i32[], field: i32[] }
@@ -682,7 +682,7 @@ function reads_of(f: ssasem.Func, at: i32[], lent: bool, facts: ssadeps.Facts): 
     dom = ssadeps.dominates_at(g, pos);
   }
   let flow = if facts.checked { ssalive.compute_checked_with_sites(g, deps, t.parent, pos, facts.defs, facts.positions) } else { ssalive.compute_kept_with_sites(g, deps, t.parent, pos, ssa.def_sites_of(g)) };
-  return Reads { dom: dom, par: t.par, at: at, flow: flow, pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), lent: lent, strict: cell_new(None), src: f, parent: t.parent, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values };
+  Reads { dom: dom, par: t.par, at: at, flow: flow, pos: pos, spent: spent_by(f, lent, t.parent, deps, pos), lent: lent, strict: cell_new(None), src: f, parent: t.parent, kids: t.kids, grown: grown_by(g, deps), updated: updated_by(g, deps, t.first), first: t.first, field: t.field, types: f.values }
 }
 
 function projection_tree(g: ssa.SFunc, values: typeinfo.Type[], deps: i32[][]): Tree {
@@ -705,7 +705,7 @@ function projection_tree(g: ssa.SFunc, values: typeinfo.Type[], deps: i32[][]): 
       }
     }
   }
-  return Tree { par: par, parent: parent, kids: kids, first: first, field: field };
+  Tree { par: par, parent: parent, kids: kids, first: first, field: field }
 }
 
 function twin_of(seen: ssa.SInst[], ins: ssa.SInst, first: i32[], values: typeinfo.Type[]): i32 {
@@ -714,7 +714,7 @@ function twin_of(seen: ssa.SInst[], ins: ssa.SInst, first: i32[], values: typein
       return first[s.result];
     }
   }
-  return ins.result;
+  ins.result
 }
 
 function grown_by(g: ssa.SFunc, deps: i32[][]): i32[][] {
@@ -728,7 +728,7 @@ function grown_by(g: ssa.SFunc, deps: i32[][]): i32[][] {
     }
     bi += 1;
   }
-  return grown;
+  grown
 }
 
 // An update of any read of a slot counts for that slot's first read.
@@ -748,7 +748,7 @@ function updated_by(g: ssa.SFunc, deps: i32[][], first: i32[]): i32[][] {
     }
     bi += 1;
   }
-  return updated;
+  updated
 }
 
 function spent_by(f: ssasem.Func, lent: bool, parent: bool[], deps: i32[][], pos: i32[]): i32[][] {
@@ -776,20 +776,20 @@ function spent_by(f: ssasem.Func, lent: bool, parent: bool[], deps: i32[][], pos
     spent = spend_phi_inputs(g, pos, b, spent, parent, bi);
     bi += 1;
   }
-  return spent;
+  spent
 }
 
 // lent_to says argument k is a record, a variant, an array or a map the
 // callee borrows. Inference counts a string only where the callee grows it, so
 // a borrowed string may still be one the callee keeps.
 function lent_to(f: ssasem.Func, modes: passing.Mode[], args: i32[], k: i32): bool {
-  return k < modes.len() && modes[k] == passing.Borrow && args[k] >= 0 && ssasem.owned_shape(f.values[args[k]]) && !ssasem.is_string(f.values[args[k]]);
+  k < modes.len() && modes[k] == passing.Borrow && args[k] >= 0 && ssasem.owned_shape(f.values[args[k]]) && !ssasem.is_string(f.values[args[k]])
 }
 
 // A comparison only reads its operands, strings included.
 function spends(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  return !projection(k) && k != ssasem.variant_is() && k != ssasem.length() && k != ssa.PHI && !(k == ssa.BINARY && ast.is_comparison(ins.op));
+  !projection(k) && k != ssasem.variant_is() && k != ssasem.length() && k != ssa.PHI && !(k == ssa.BINARY && ast.is_comparison(ins.op))
 }
 
 function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[][], parent: bool[], bi: i32): i32[][] {
@@ -804,30 +804,30 @@ function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[]
       }
     }
   }
-  return spent;
+  spent
 }
 
 function grows(kind: i32): bool {
-  return kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.arr_concat() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
+  kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.arr_concat() || kind == ssasem.truncate() || kind == ssasem.arr_swap()
 }
 
 function spend(own spent: i32[][], parent: bool[], v: i32, bi: i32): i32[][] {
   if v < 0 || v >= spent.len() || !parent[v] || util.index_of_i32(spent[v], bi) >= 0 {
     return spent;
   }
-  return spent.with(v, spent[v].append(bi));
+  spent.with(v, spent[v].append(bi))
 }
 
 function counted_projection(ins: ssa.SInst, values: typeinfo.Type[]): bool {
-  return projection(ins.kind_tag) && ins.args.len() == read_arity(ins.kind_tag) && ins.result >= 0 && ins.result < values.len()
-    && ssasem.reference(values[ins.result]);
+  projection(ins.kind_tag) && ins.args.len() == read_arity(ins.kind_tag) && ins.result >= 0 && ins.result < values.len()
+    && ssasem.reference(values[ins.result])
 }
 
 function read_arity(kind: i32): i32 {
   if kind == ssasem.array_get() {
     return 2;
   }
-  return 1;
+  1
 }
 
 function crossing_projections(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
@@ -847,7 +847,7 @@ function crossing_projections(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
     }
     bi += 1;
   }
-  return [];
+  []
 }
 
 function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): bool {
@@ -864,12 +864,12 @@ function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): b
     }
     slot += 1;
   }
-  return false;
+  false
 }
 
 function returns_across(b: ssa.SBlock, at: i32[], bi: i32): bool {
   let v = b.term.value;
-  return b.term.kind_tag == ssa.RetTerm && v >= 0 && v < at.len() && at[v] >= 0 && at[v] != bi;
+  b.term.kind_tag == ssa.RetTerm && v >= 0 && v < at.len() && at[v] >= 0 && at[v] != bi
 }
 
 function projection_blocks(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
@@ -891,7 +891,7 @@ function projection_blocks(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
     }
     bi += 1;
   }
-  return at;
+  at
 }
 
 function repeated_across(g: ssa.SFunc, values: typeinfo.Type[], at: i32[]): bool {
@@ -911,7 +911,7 @@ function repeated_across(g: ssa.SFunc, values: typeinfo.Type[], at: i32[]): bool
     }
     k += 1;
   }
-  return false;
+  false
 }
 
 function repeats_one(reads: ssa.SInst[], seen: i32[], ins: ssa.SInst, at: i32[]): bool {
@@ -921,7 +921,7 @@ function repeats_one(reads: ssa.SInst[], seen: i32[], ins: ssa.SInst, at: i32[])
       return true;
     }
   }
-  return false;
+  false
 }
 
 function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): bool {
@@ -947,7 +947,7 @@ function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 struct Sinking { b: ssa.SBlock, values: typeinfo.Type[], added: i32, edits: PhiEdit[] }
@@ -1017,14 +1017,14 @@ function sink_block(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock, values: typ
     out = out.append(insts[k]);
     k += 1;
   }
-  return Sinking { b: ssa.SBlock { ...b, insts: out, term: term }, values: r.values, added: r.insts.len(), edits: edits };
+  Sinking { b: ssa.SBlock { ...b, insts: out, term: term }, values: r.values, added: r.insts.len(), edits: edits }
 }
 
 // used_through says the plan can take what bi reads through ins: ins is not
 // a counted projection, or its result or a read off it in bi is spent in bi
 // or lives out of bi. A read that bi only measures needs no re-read.
 function used_through(rd: Reads, bi: i32, ins: ssa.SInst): bool {
-  return !counted_projection(ins, rd.types) || taken_in(rd, bi, ins.result, 0);
+  !counted_projection(ins, rd.types) || taken_in(rd, bi, ins.result, 0)
 }
 
 function taken_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
@@ -1036,7 +1036,7 @@ function taken_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // read_above says v can be read again in bi. With strict spends it says so
@@ -1051,7 +1051,7 @@ function read_above(rd: Reads, bi: i32, v: i32): bool {
   if child_kept_across(rd, bi, v) || twin_kept_across(rd, bi, v) || updated_elsewhere(rd, bi, v) {
     return false;
   }
-  return !rd.lent || !read_above_for(rd, strict_spends(rd), bi, v, v);
+  !rd.lent || !read_above_for(rd, strict_spends(rd), bi, v, v)
 }
 
 function strict_spends(rd: Reads): i32[][] {
@@ -1060,7 +1060,7 @@ function strict_spends(rd: Reads): i32[][] {
   }
   let s = spent_by(rd.src, false, rd.parent, empty_lists(rd.types.len()), rd.pos);
   rd.strict.set(Some(s));
-  return s;
+  s
 }
 
 function empty_lists(n: i32): i32[][] {
@@ -1068,7 +1068,7 @@ function empty_lists(n: i32): i32[][] {
   for _ in 0..n {
     out = out.append([]);
   }
-  return out;
+  out
 }
 
 // updated_elsewhere says another block rebuilds the record that v first
@@ -1084,7 +1084,7 @@ function updated_elsewhere(rd: Reads, bi: i32, v: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // child_kept_across says a read off the first read of v is live into bi and
@@ -1096,7 +1096,7 @@ function child_kept_across(rd: Reads, bi: i32, v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // twin_kept_across says another block's read of the field slot that v or
@@ -1116,7 +1116,7 @@ function twin_kept_across(rd: Reads, bi: i32, v: i32): bool {
     }
     a = rd.par[a];
   }
-  return false;
+  false
 }
 
 // An element read off the first read in a dominator, spent there, and
@@ -1145,7 +1145,7 @@ function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The update block reads the field of x that c reads.
@@ -1155,7 +1155,7 @@ function field_read_in(rd: Reads, bi: i32, x: i32, c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function read_in(rd: Reads, bi: i32, x: i32): bool {
@@ -1164,13 +1164,13 @@ function read_in(rd: Reads, bi: i32, x: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A descendant of the first read is spent in a block the first read
 // dominates, and is not live into bi.
 function child_spent_between(rd: Reads, bi: i32, v: i32, depth: i32): bool {
-  return child_spent_between_for(rd, bi, v, depth, false);
+  child_spent_between_for(rd, bi, v, depth, false)
 }
 
 // A path that leaves between the spend in `from` and bi still reads the
@@ -1195,7 +1195,7 @@ function kept_beside(rd: Reads, bi: i32, v: i32, from: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // With donors, only a direct field of the record counts, and not one the
@@ -1218,7 +1218,7 @@ function child_spent_between_for(rd: Reads, bi: i32, v: i32, depth: i32, donors:
       return true;
     }
   }
-  return false;
+  false
 }
 
 function child_used_above(rd: Reads, by: i32[][], bi: i32, v: i32, depth: i32): bool {
@@ -1235,7 +1235,7 @@ function child_used_above(rd: Reads, by: i32[][], bi: i32, v: i32, depth: i32): 
       return true;
     }
   }
-  return false;
+  false
 }
 
 function child_live_out(rd: Reads, bi: i32, v: i32, depth: i32): bool {
@@ -1247,7 +1247,7 @@ function child_live_out(rd: Reads, bi: i32, v: i32, depth: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A child that lives out of bi and that a block below bi spends is taken
@@ -1261,7 +1261,7 @@ function child_held_out(rd: Reads, bi: i32, v: i32, depth: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function spent_below(rd: Reads, bi: i32, c: i32): bool {
@@ -1270,7 +1270,7 @@ function spent_below(rd: Reads, bi: i32, c: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function read_above_for(rd: Reads, spent: i32[][], bi: i32, v: i32, leaf: i32): bool {
@@ -1293,7 +1293,7 @@ function read_above_for(rd: Reads, spent: i32[][], bi: i32, v: i32, leaf: i32): 
       return false;
     }
   }
-  return true;
+  true
 }
 
 // An ancestor of p is spent while leaf is live and p is not. A re-read of
@@ -1310,7 +1310,7 @@ function ancestor_spent_past(rd: Reads, spent: i32[][], p: i32, leaf: i32): bool
     }
     depth += 1;
   }
-  return false;
+  false
 }
 
 function reread(rd: Reads, g: ssa.SFunc, bi: i32, own r: Rereads, v: i32): Rereads {
@@ -1321,7 +1321,7 @@ function reread(rd: Reads, g: ssa.SFunc, bi: i32, own r: Rereads, v: i32): Rerea
   r = reread(rd, g, bi, r, def.args[0]);
   let id = r.values.len();
   let get = ssa.SInst { ...def, result: id, args: def.args.with(0, standing(r, def.args[0])) };
-  return Rereads { old: r.old.append(v), fresh: r.fresh.append(id), insts: r.insts.append(get), values: r.values.append(r.values[v]) };
+  Rereads { old: r.old.append(v), fresh: r.fresh.append(id), insts: r.insts.append(get), values: r.values.append(r.values[v]) }
 }
 
 function read_of(g: ssa.SFunc, rd: Reads, v: i32): ssa.SInst {
@@ -1330,7 +1330,7 @@ function read_of(g: ssa.SFunc, rd: Reads, v: i32): ssa.SInst {
       return ins;
     }
   }
-  return ssa.no_inst();
+  ssa.no_inst()
 }
 
 function standing(r: Rereads, v: i32): i32 {
@@ -1338,5 +1338,5 @@ function standing(r: Rereads, v: i32): i32 {
   if i >= 0 {
     return r.fresh[i];
   }
-  return v;
+  v
 }

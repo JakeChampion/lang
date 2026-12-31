@@ -15,5 +15,5 @@ function __fern_watch_parent_start(): i32 {
   if __syscall3(20, 0, 0, 0) as i32 != me {
     __fern_watch_parent(parent, me);
   }
-  return 0;
+  0
 }

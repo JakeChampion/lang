@@ -3,26 +3,26 @@ import "std/u64";
 import "../../coreutils/lib/ld" as ld;
 
 function none(): i64 {
-  return 0 as i64 - 1 as i64;
+  0 as i64 - 1 as i64
 }
 
 function hex(f: ld.Format, s: string): string {
   let p = f.strtold(s);
-  return f.hex(p.v, none(), false);
+  f.hex(p.v, none(), false)
 }
 
 function dec(f: ld.Format, s: string): string {
   let p = f.strtold(s);
   let d = p.v.dec();
-  return d.digits + "e" + (d.dp as i64).to_string();
+  d.digits + "e" + (d.dp as i64).to_string()
 }
 
 function div_hex(f: ld.Format, a: string, b: string): string {
-  return f.hex(f.div(f.strtold(a).v, f.strtold(b).v), none(), false);
+  f.hex(f.div(f.strtold(a).v, f.strtold(b).v), none(), false)
 }
 
 function whole(f: ld.Format, s: string): string {
-  return shown(f.strtold(s).v.as_i64());
+  shown(f.strtold(s).v.as_i64())
 }
 
 function shown(v: Option[i64]): string {
@@ -53,7 +53,7 @@ function test_x87_stores_its_integer_bit(): test.TestOutcome {
   if hex(f, "1.0000000000000000001") != "8.000000000000001p-3" {
     return test.fail("past 64 bits");
   }
-  return test.assert_eq(hex(f, "3.141592653589793238462643"), "c.90fdaa22168c235p-2");
+  test.assert_eq(hex(f, "3.141592653589793238462643"), "c.90fdaa22168c235p-2")
 }
 
 function test_binary128_implies_its_leading_one(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_binary128_implies_its_leading_one(): test.TestOutcome {
   if hex(f, "1e-5") != "1.4f8b588e368f08461f9f01b866e4p-17" {
     return test.fail("1e-5");
   }
-  return test.assert_eq(hex(f, "3.141592653589793238462643"), "1.921fb54442d18469898c89c7bdc9p+1");
+  test.assert_eq(hex(f, "3.141592653589793238462643"), "1.921fb54442d18469898c89c7bdc9p+1")
 }
 
 function test_binary64_is_darwins_long_double(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_binary64_is_darwins_long_double(): test.TestOutcome {
   if hex(f, "1.0000000000000000001") != "1p+0" {
     return test.fail("past 53 bits");
   }
-  return test.assert_eq(hex(f, "3.141592653589793238462643"), "1.921fb54442d18p+1");
+  test.assert_eq(hex(f, "3.141592653589793238462643"), "1.921fb54442d18p+1")
 }
 
 function test_subnormals_reach_where_the_format_ends(): test.TestOutcome {
@@ -118,7 +118,7 @@ function test_subnormals_reach_where_the_format_ends(): test.TestOutcome {
   if hex(d, "5e-324") != "0.0000000000001p-1022" {
     return test.fail("double least");
   }
-  return test.assert_eq(hex(d, "1e-400"), "0p+0");
+  test.assert_eq(hex(d, "1e-400"), "0p+0")
 }
 
 function test_overflow_is_the_formats_own(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_overflow_is_the_formats_own(): test.TestOutcome {
   if !q.strtold("1e4932").v.is_finite() {
     return test.fail("quad 1e4932");
   }
-  return test.assert_true(q.strtold("1e4933").v.is_inf());
+  test.assert_true(q.strtold("1e4933").v.is_inf())
 }
 
 function test_exact_decimal_is_the_significands_width(): test.TestOutcome {
@@ -148,11 +148,11 @@ function test_exact_decimal_is_the_significands_width(): test.TestOutcome {
   if dec(ld.x87(), "0.1") != "1000000000000000000013552527156068805425093160010874271392822265625e0" {
     return test.fail("x87");
   }
-  return test.assert_eq(
+  test.assert_eq(
     dec(ld.binary128(), "0.1"),
     "1000000000000000000000000000000000048148248609680896326399448564623182"
       + "963452541205384704880998469889163970947265625e0",
-  );
+  )
 }
 
 function test_strtold_reads_what_glibc_reads(): test.TestOutcome {
@@ -172,7 +172,7 @@ function test_strtold_reads_what_glibc_reads(): test.TestOutcome {
   if f.strtold("abc").end != 0 {
     return test.fail("no number");
   }
-  return test.assert_eq(f.strtold("1.5x").end, 3);
+  test.assert_eq(f.strtold("1.5x").end, 3)
 }
 
 function test_arithmetic_rounds_once_to_the_format(): test.TestOutcome {
@@ -196,7 +196,7 @@ function test_arithmetic_rounds_once_to_the_format(): test.TestOutcome {
     return test.fail("quad product");
   }
   let z = q.sub(qs, qs);
-  return test.assert_true(z.is_zero() && !z.neg);
+  test.assert_true(z.is_zero() && !z.neg)
 }
 
 function test_specials_and_ordering(): test.TestOutcome {
@@ -227,7 +227,7 @@ function test_specials_and_ordering(): test.TestOutcome {
   if !f.mul(ld.inf(false), f.zero(false)).is_nan() {
     return test.fail("inf times zero");
   }
-  return test.assert_true(f.add(ld.inf(false), one).is_inf());
+  test.assert_true(f.add(ld.inf(false), one).is_inf())
 }
 
 function test_hex_precision_rounds_half_to_even(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_hex_precision_rounds_half_to_even(): test.TestOutcome {
   if q.hex(q.strtold("0xf.ff8p0").v, 3 as i64, false) != "1.fffp+3" {
     return test.fail("quad no carry");
   }
-  return test.assert_eq(q.hex(q.strtold("1").v, 0 as i64, true), "1.p+0");
+  test.assert_eq(q.hex(q.strtold("1").v, 0 as i64, true), "1.p+0")
 }
 
 function test_division_rounds_to_the_format(): test.TestOutcome {
@@ -288,7 +288,7 @@ function test_division_rounds_to_the_format(): test.TestOutcome {
   if div_hex(d, "2", "7") != "1.2492492492492p-2" {
     return test.fail("double two sevenths");
   }
-  return test.assert_eq(div_hex(d, "1", "10"), "1.999999999999ap-4");
+  test.assert_eq(div_hex(d, "1", "10"), "1.999999999999ap-4")
 }
 
 function test_division_specials(): test.TestOutcome {
@@ -314,7 +314,7 @@ function test_division_specials(): test.TestOutcome {
   if !f.div(six.negate(), two).eq(three.negate()) {
     return test.fail("sign");
   }
-  return test.assert_true(f.div(ld.inf(false), two).is_inf());
+  test.assert_true(f.div(ld.inf(false), two).is_inf())
 }
 
 function test_round_modes(): test.TestOutcome {
@@ -352,7 +352,7 @@ function test_round_modes(): test.TestOutcome {
   if f.to_fixed(f.round_to_int(n, ld.round_nearest()), 0) != "-3" {
     return test.fail("nearest negative");
   }
-  return test.assert_eq(f.to_fixed(f.round_to_int(f.from_i64(7 as i64), ld.round_up()), 0), "7");
+  test.assert_eq(f.to_fixed(f.round_to_int(f.from_i64(7 as i64), ld.round_up()), 0), "7")
 }
 
 function test_format_digit_limits(): test.TestOutcome {
@@ -371,7 +371,7 @@ function test_format_digit_limits(): test.TestOutcome {
   if ld.binary128().max_exact_u64() != 18446744073709551615 as u64 {
     return test.fail("quad exact");
   }
-  return test.assert_true(ld.binary64().max_exact_u64() == 9007199254740991 as u64);
+  test.assert_true(ld.binary64().max_exact_u64() == 9007199254740991 as u64)
 }
 
 function test_whole_conversions(): test.TestOutcome {
@@ -398,14 +398,14 @@ function test_whole_conversions(): test.TestOutcome {
     return test.fail("g zero");
   }
   let d = ld.binary64();
-  return test.assert_eq(d.to_fixed(d.strtold("0.1").v, 25), "0.1000000000000000055511151");
+  test.assert_eq(d.to_fixed(d.strtold("0.1").v, 25), "0.1000000000000000055511151")
 }
 
 function body(b: ld.Body): string {
   if b.refused {
     return "refused";
   }
-  return b.head + "|" + b.zeros.to_string() + "|" + b.tail;
+  b.head + "|" + b.zeros.to_string() + "|" + b.tail
 }
 
 function test_huge_precision_is_a_count(): test.TestOutcome {
@@ -467,7 +467,7 @@ function test_huge_precision_is_a_count(): test.TestOutcome {
   if r.0 != "125" || r.1 {
     return test.fail("round_digits never pads");
   }
-  return test.assert_eq(ld.fixed(tenth, 5 as i64, false, 0 as i64).text(), "0.12500");
+  test.assert_eq(ld.fixed(tenth, 5 as i64, false, 0 as i64).text(), "0.12500")
 }
 
 function test_pow10(): test.TestOutcome {
@@ -482,7 +482,7 @@ function test_pow10(): test.TestOutcome {
     return test.fail("the last exact one");
   }
   let q = ld.binary128();
-  return test.assert_eq(q.to_fixed(q.pow10(30), 0), "1000000000000000000000000000000");
+  test.assert_eq(q.to_fixed(q.pow10(30), 0), "1000000000000000000000000000000")
 }
 
 function test_as_i64(): test.TestOutcome {
@@ -532,11 +532,11 @@ function test_as_i64(): test.TestOutcome {
     return test.fail("exact but past the type");
   }
   let d = ld.binary64();
-  return test.assert_eq(whole(d, "9007199254740993"), "9007199254740992");
+  test.assert_eq(whole(d, "9007199254740993"), "9007199254740992")
 }
 
 function next(state: u64): u64 {
-  return state * (6364136223846793005 as u64) + 1442695040888963407 as u64;
+  state * (6364136223846793005 as u64) + 1442695040888963407 as u64
 }
 
 function draw(f: ld.Format, seed: u64): ld.LD {
@@ -554,7 +554,7 @@ function draw(f: ld.Format, seed: u64): ld.LD {
     return v;
   }
   let r: (ld.LD, bool) = f.from_decimal(m.to_string(), k, neg);
-  return r.0;
+  r.0
 }
 
 function ok(r: test.TestOutcome): bool {
@@ -569,7 +569,7 @@ function ok(r: test.TestOutcome): bool {
 }
 
 function same(x: ld.LD, y: ld.LD): bool {
-  return x.kind == y.kind && x.neg == y.neg && x.hi == y.hi && x.lo == y.lo && x.e == y.e;
+  x.kind == y.kind && x.neg == y.neg && x.hi == y.hi && x.lo == y.lo && x.e == y.e
 }
 
 function shown_ld(f: ld.Format, v: ld.LD): string {
@@ -577,7 +577,7 @@ function shown_ld(f: ld.Format, v: ld.LD): string {
   if v.neg {
     return "-" + s;
   }
-  return s;
+  s
 }
 
 function paths_agree_in(f: ld.Format, name: string): test.TestOutcome {
@@ -609,7 +609,7 @@ function paths_agree_in(f: ld.Format, name: string): test.TestOutcome {
       return test.fail("div " + pair);
     }
   }
-  return test.assert_eq(i, 400);
+  test.assert_eq(i, 400)
 }
 
 function test_word_and_exact_paths_agree(): test.TestOutcome {
@@ -621,7 +621,7 @@ function test_word_and_exact_paths_agree(): test.TestOutcome {
   if !ok(r) {
     return r;
   }
-  return paths_agree_in(ld.binary128(), "binary128");
+  paths_agree_in(ld.binary128(), "binary128")
 }
 
 function fixed_via_expansion(f: ld.Format, v: ld.LD, prec: i32): string {
@@ -629,7 +629,7 @@ function fixed_via_expansion(f: ld.Format, v: ld.LD, prec: i32): string {
   if v.neg {
     sign = "-";
   }
-  return sign + ld.fixed(v.dec(), prec as i64, false, 0 as i64).text();
+  sign + ld.fixed(v.dec(), prec as i64, false, 0 as i64).text()
 }
 
 function to_fixed_agrees_in(f: ld.Format, name: string): test.TestOutcome {
@@ -644,7 +644,7 @@ function to_fixed_agrees_in(f: ld.Format, name: string): test.TestOutcome {
       return test.fail(name + " " + shown_ld(f, v) + " at " + prec.to_string());
     }
   }
-  return test.assert_eq(i, 300);
+  test.assert_eq(i, 300)
 }
 
 function test_to_fixed_matches_the_expansion(): test.TestOutcome {
@@ -698,11 +698,11 @@ function test_to_fixed_matches_the_expansion(): test.TestOutcome {
   if q.to_fixed(q.strtold("0.1").v, 40) != "0.1000000000000000000000000000000000048148" {
     return test.fail("quad tenth");
   }
-  return test.assert_eq(q.to_fixed(q.strtold("123456789012345678901234567890").v, 0), "123456789012345678901234567890");
+  test.assert_eq(q.to_fixed(q.strtold("123456789012345678901234567890").v, 0), "123456789012345678901234567890")
 }
 
 function rounded(f: ld.Format, s: string, mode: i32): string {
-  return f.to_fixed(f.round_to_int(f.strtold(s).v, mode), 0);
+  f.to_fixed(f.round_to_int(f.strtold(s).v, mode), 0)
 }
 
 function round_modes_in(f: ld.Format, name: string, big: string): test.TestOutcome {
@@ -760,7 +760,7 @@ function round_modes_in(f: ld.Format, name: string, big: string): test.TestOutco
   if rounded(f, "12345678.5", ld.round_nearest()) != "12345679" {
     return test.fail(name + " nearest carries");
   }
-  return test.assert_eq(rounded(f, "4611686018427387904.5", ld.round_nearest()), big);
+  test.assert_eq(rounded(f, "4611686018427387904.5", ld.round_nearest()), big)
 }
 
 function test_round_modes_on_every_format(): test.TestOutcome {
@@ -772,7 +772,7 @@ function test_round_modes_on_every_format(): test.TestOutcome {
   if !ok(r) {
     return r;
   }
-  return round_modes_in(ld.binary64(), "binary64", "4611686018427387904");
+  round_modes_in(ld.binary64(), "binary64", "4611686018427387904")
 }
 
 function test_cmp_abs_on_words(): test.TestOutcome {
@@ -802,7 +802,7 @@ function test_cmp_abs_on_words(): test.TestOutcome {
   if x.zero(true).cmp_abs(x.strtold("1e-4940").v) != 0 - 1 {
     return test.fail("zero against subnormal");
   }
-  return test.assert_eq(ld.inf(true).cmp_abs(x.strtold("1e4000").v), 1);
+  test.assert_eq(ld.inf(true).cmp_abs(x.strtold("1e4000").v), 1)
 }
 
 function test_dec_word_paths(): test.TestOutcome {
@@ -835,7 +835,7 @@ function test_dec_word_paths(): test.TestOutcome {
   if dec(q, "0.75") != "75e0" {
     return test.fail("quad three quarters");
   }
-  return test.assert_eq(dec(q, "36893488147419103232"), "36893488147419103232e20");
+  test.assert_eq(dec(q, "36893488147419103232"), "36893488147419103232e20")
 }
 
 function main(): i32 {
@@ -864,5 +864,5 @@ function main(): i32 {
   r = r.it("cmp_abs on words", test_cmp_abs_on_words);
   r = r.it("dec word paths", test_dec_word_paths);
   r.finish();
-  return 0;
+  0
 }

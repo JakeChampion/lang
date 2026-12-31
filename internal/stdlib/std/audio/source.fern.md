@@ -30,15 +30,15 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (e: ReadError) message(): string {
-  return match e {
+  match e {
     ReadIo(value) => value.message(),
     ReadAudio(value) => value.message(),
     ReadSize => "audio source read size is outside the configured limit",
-  };
+  }
 }
 
 pub function (e: ReadError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub struct Limits { chunk_size: i32, max_buffer_bytes: i32 }
@@ -46,22 +46,22 @@ pub struct Limits { chunk_size: i32, max_buffer_bytes: i32 }
 pub struct Buffer { bytes: u8[], position: i32, eof: bool, limits: Limits }
 
 pub function default_limits(): Limits {
-  return Limits { chunk_size: 16384, max_buffer_bytes: 65536 };
+  Limits { chunk_size: 16384, max_buffer_bytes: 65536 }
 }
 
 pub function create(limits: Limits): Result[Buffer, ReadError] {
   if limits.chunk_size < 1 || limits.chunk_size > 1048576 || limits.max_buffer_bytes < 1 {
     return Err(ReadSize);
   }
-  return Ok(Buffer { bytes: [], position: 0, eof: false, limits: limits });
+  Ok(Buffer { bytes: [], position: 0, eof: false, limits: limits })
 }
 
 pub function (buffer: Buffer) view(): [u8] {
-  return buffer.bytes[buffer.position:];
+  buffer.bytes[buffer.position:]
 }
 
 pub function (buffer: Buffer) available(): i32 {
-  return buffer.bytes.len() - buffer.position;
+  buffer.bytes.len() - buffer.position
 }
 
 pub function (own buffer: Buffer) advance(count: i32): Result[Buffer, ReadError] {
@@ -72,7 +72,7 @@ pub function (own buffer: Buffer) advance(count: i32): Result[Buffer, ReadError]
   if at == buffer.bytes.len() {
     return Ok(Buffer { ...buffer, bytes: [], position: 0 });
   }
-  return Ok(Buffer { ...buffer, position: at });
+  Ok(Buffer { ...buffer, position: at })
 }
 
 function compact(buffer: Buffer): u8[] {
@@ -80,7 +80,7 @@ function compact(buffer: Buffer): u8[] {
   for byte in buffer.view() {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function extend(own buffer: Buffer, own chunk: u8[], count: i32): Buffer {
@@ -93,7 +93,7 @@ function extend(own buffer: Buffer, own chunk: u8[], count: i32): Buffer {
   for byte in chunk {
     bytes = bytes.append(byte);
   }
-  return Buffer { bytes: bytes, position: 0, eof: chunk.len() == 0, limits: buffer.limits };
+  Buffer { bytes: bytes, position: 0, eof: chunk.len() == 0, limits: buffer.limits }
 }
 
 pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[], IoError]): Result[(Buffer, bool), ReadError] {
@@ -112,10 +112,10 @@ pub function (own buffer: Buffer) ensure(needed: i32, read: (i32) => Result[u8[]
   }
   let next = extend(buffer, chunk, count);
   let ready = next.available() >= needed;
-  return Ok((next, ready));
+  Ok((next, ready))
 }
 
 pub function (own buffer: Buffer) ensure_reader(needed: i32, reader: Reader): Result[(Buffer, bool), ReadError] {
-  return buffer.ensure(needed, (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  buffer.ensure(needed, (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

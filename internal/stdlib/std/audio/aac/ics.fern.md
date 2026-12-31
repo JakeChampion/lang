@@ -44,7 +44,7 @@ pub function valid_info(i: Info, grid: tables.Grid): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Keep window grouping and prediction-field validation in syntax order.
@@ -84,7 +84,7 @@ pub function info(input: [u8], reader: bits.Reader, grid: tables.Grid): Result[(
     }
     groups = groups.append(1);
   }
-  return Ok((reader, Info { sequence: sequence as i32, shape: shape as i32, max_sfb: maximum as i32, groups: groups }));
+  Ok((reader, Info { sequence: sequence as i32, shape: shape as i32, max_sfb: maximum as i32, groups: groups }))
 }
 
 function section_length(input: [u8], reader: bits.Reader, width: i32, maximum: i32): Result[(bits.Reader, i32), pcm.AudioError] {
@@ -104,7 +104,7 @@ function section_length(input: [u8], reader: bits.Reader, width: i32, maximum: i
   if count == 0 {
     return Err(pcm.Header);
   }
-  return Ok((reader, count));
+  Ok((reader, count))
 }
 
 function sections(input: [u8], reader: bits.Reader, i: Info): Result[(bits.Reader, i32[]), pcm.AudioError] {
@@ -124,7 +124,7 @@ function sections(input: [u8], reader: bits.Reader, i: Info): Result[(bits.Reade
       band += count;
     }
   }
-  return Ok((reader, books));
+  Ok((reader, books))
 }
 
 // Keep separate spectral, intensity, and noise scale accumulators in syntax order.
@@ -161,7 +161,7 @@ function scale(input: [u8], reader: bits.Reader, book: i32, state: Scales): Resu
   if value < 0 || value > 255 {
     return Err(pcm.Header);
   }
-  return Ok((reader, Scales { ...state, normal: value }, tables.NORMAL_SCF[value]));
+  Ok((reader, Scales { ...state, normal: value }, tables.NORMAL_SCF[value]))
 }
 
 function scales(input: [u8], reader: bits.Reader, books: i32[], gain: i32): Result[(bits.Reader, f32[]), pcm.AudioError] {
@@ -173,7 +173,7 @@ function scales(input: [u8], reader: bits.Reader, books: i32[], gain: i32): Resu
     state = current;
     values = values.append(value);
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 function pulse(input: [u8], reader: bits.Reader, i: Info): Result[(bits.Reader, Option[Pulse]), pcm.AudioError] {
@@ -199,7 +199,7 @@ function pulse(input: [u8], reader: bits.Reader, i: Info): Result[(bits.Reader, 
     offsets = offsets.append(offset as i32);
     amplitudes = amplitudes.append(amplitude as i32);
   }
-  return Ok((reader, Some(Pulse { start: start as i32, offsets: offsets, amplitudes: amplitudes })));
+  Ok((reader, Some(Pulse { start: start as i32, offsets: offsets, amplitudes: amplitudes })))
 }
 
 function escaped(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
@@ -216,7 +216,7 @@ function escaped(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), p
     }
   }
   let (end, value) = bits.read(input, reader, width)?;
-  return Ok((end, (1 << width) + value as i32));
+  Ok((end, (1 << width) + value as i32))
 }
 
 // Decode one signed spectral pair with its escape and range checks.
@@ -252,7 +252,7 @@ function pair(input: [u8], reader: bits.Reader, book: i32, symbol: i32): Result[
       b = value;
     }
   }
-  return Ok((reader, sign_a * a, sign_b * b));
+  Ok((reader, sign_a * a, sign_b * b))
 }
 
 function quad(input: [u8], reader: bits.Reader, book: i32, symbol: i32, own values: i32[], at: i32): Result[(bits.Reader, i32[]), pcm.AudioError] {
@@ -271,7 +271,7 @@ function quad(input: [u8], reader: bits.Reader, book: i32, symbol: i32, own valu
     values = values.with(at + j, value);
     divisor /= 3;
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 function spectral_band(input: [u8], reader: bits.Reader, book: i32, own values: i32[], start: i32, end: i32): Result[(bits.Reader, i32[]), pcm.AudioError] {
@@ -291,7 +291,7 @@ function spectral_band(input: [u8], reader: bits.Reader, book: i32, own values: 
       at += 2;
     }
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 function spectrum(input: [u8], reader: bits.Reader, i: Info, books: i32[], grid: tables.Grid): Result[(bits.Reader, i32[]), pcm.AudioError] {
@@ -312,7 +312,7 @@ function spectrum(input: [u8], reader: bits.Reader, i: Info, books: i32[], grid:
       }
     }
   }
-  return Ok((reader, values));
+  Ok((reader, values))
 }
 
 // Check pulse positions and quantized amplitudes before dequantization.
@@ -341,7 +341,7 @@ function apply_pulse(own values: i32[], p: Option[Pulse], i: Info, books: i32[],
     }
     values = values.with(at, value);
   }
-  return Ok(values);
+  Ok(values)
 }
 
 function noise(own values: f32[], start: i32, end: i32, scale: f32, seed: u32): (f32[], u32) {
@@ -356,14 +356,14 @@ function noise(own values: f32[], start: i32, end: i32, scale: f32, seed: u32): 
   for at in start..end {
     values = values.with(at, values[at] * gain);
   }
-  return (values, seed);
+  (values, seed)
 }
 
 function correlated(other: Option[Channel], mask: [i32], band: i32): bool {
   if band >= mask.len() || mask[band] == 0 {
     return false;
   }
-  return match other { Some(left) => band < left.books.len() && left.books[band] == 13, None => false };
+  match other { Some(left) => band < left.books.len() && left.books[band] == 13, None => false }
 }
 
 function copied_noise(own values: f32[], other: Option[Channel], band: i32, scale: f32, start: i32, end: i32): Result[f32[], pcm.AudioError] {
@@ -374,7 +374,7 @@ function copied_noise(own values: f32[], other: Option[Channel], band: i32, scal
   for at in start..end {
     values = values.with(at, left.coefficients[at] * ratio);
   }
-  return Ok(values);
+  Ok(values)
 }
 
 function inverse_band(own values: f32[], quants: [i32], start: i32, end: i32, scale: f32): f32[] {
@@ -383,7 +383,7 @@ function inverse_band(own values: f32[], quants: [i32], start: i32, end: i32, sc
     let absolute = if q < 0 { -q } else { q };
     values = values.with(at, (if q < 0 { -tables.POW43[absolute] } else { tables.POW43[absolute] }) * scale);
   }
-  return values;
+  values
 }
 
 function dequantize(quants: [i32], i: Info, books: i32[], scales: f32[], grid: tables.Grid, seed: u32, other: Option[Channel], mask: [i32]): Result[(f32[], u32), pcm.AudioError] {
@@ -411,7 +411,7 @@ function dequantize(quants: [i32], i: Info, books: i32[], scales: f32[], grid: t
       }
     }
   }
-  return Ok((values, seed));
+  Ok((values, seed))
 }
 
 // Read the ordered ICS syntax and retain the cursor at each checked step.
@@ -444,12 +444,12 @@ pub function decode(input: [u8], reader: bits.Reader, common: Option[Info], grid
   let (end, quantized) = spectrum(input, b7, i, books, grid)?;
   let values = apply_pulse(quantized, pulses, i, books, grid)?;
   let (coefficients, next_seed) = dequantize(values, i, books, factors, grid, seed, other, mask)?;
-  return Ok((end, Channel { info: i, books: books, scales: factors, coefficients: coefficients, filters: filters }, next_seed));
+  Ok((end, Channel { info: i, books: books, scales: factors, coefficients: coefficients, filters: filters }, next_seed))
 }
 
 pub function shape(own channel: Channel, grid: tables.Grid): Result[Channel, pcm.AudioError] {
   let Channel { info, books, scales, coefficients, filters } = channel;
   let output = tns.apply(coefficients, filters, grid, info.sequence == 2, info.max_sfb)?;
-  return Ok(Channel { info: info, books: books, scales: scales, coefficients: output, filters: filters });
+  Ok(Channel { info: info, books: books, scales: scales, coefficients: output, filters: filters })
 }
 ```

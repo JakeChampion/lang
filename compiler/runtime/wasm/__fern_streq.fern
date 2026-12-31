@@ -12,5 +12,5 @@ function __fern_streq(a: usize, b: usize): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }

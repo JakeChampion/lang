@@ -61,7 +61,7 @@ function __b32_alphabet(v: i32): i32 {
   if v < 26 {
     return v + 65;
   }
-  return v + 24;
+  v + 24
 }
 
 function __b32_decode_char(c: i32): i32 {
@@ -71,7 +71,7 @@ function __b32_decode_char(c: i32): i32 {
   if c >= 50 && c < 56 {
     return c - 24;
   }
-  return -1;
+  -1
 }
 ```
 
@@ -100,7 +100,7 @@ pub function encode(bs: [u8]): string {
   while out.len() % 8 != 0 {
     out = out.append(61 as u8);
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 pub function decode(input: string): Result[u8[], codec.DecodeError] {
@@ -135,6 +135,6 @@ pub function decode(input: string): Result[u8[], codec.DecodeError] {
       at += 1;
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

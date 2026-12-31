@@ -50,7 +50,7 @@ function contracts(row: ssaprepare.Emitted, cs: ssasem.Contract[]): ssaprepare.E
   let m = selected.metadata(row);
   let origin = physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None };
   let s = physicalbody.Selected { producers: [physicalbody.Metadata { ...m, contracts: cs }], origin: origin };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }
 }
 
 function text(row: ssaprepare.Emitted, old: string, replacement: string): ssaprepare.Emitted {
@@ -64,7 +64,7 @@ function text(row: ssaprepare.Emitted, old: string, replacement: string): ssapre
   for i in 1..parts.len() {
     out = out + replacement + parts[i];
   }
-  return ssaprepare.Emitted { ...row, assembly: out };
+  ssaprepare.Emitted { ...row, assembly: out }
 }
 
 function signatures(row: ssaprepare.Emitted): () {
@@ -124,7 +124,7 @@ function containers(row: ssaprepare.Emitted, c: ssasem.Contract): () {
 
 function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare.Emitted {
   let selected = physicalbody.Selected { producers: [m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
-  return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: selected } };
+  ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: selected } }
 }
 
 function record_schema(row: ssaprepare.Emitted, c: ssasem.Contract, record: semrecords.Record): () {
@@ -248,7 +248,7 @@ function tag_guard(row: ssaprepare.Emitted, arm: bool): string {
     }
     return "    tst x0, #1\n";
   }
-  return "    testb $1, %al\n";
+  "    testb $1, %al\n"
 }
 
 pub function run(row: ssaprepare.Emitted): () {

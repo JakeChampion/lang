@@ -29,5 +29,5 @@ pub function result(mode: i32, low: i64, high: i64, minimum: i32, maximum: i32):
     let r = rows[low as i32];
     return [rows.len() as i64, old, r.low, r.high, r.min_residue as i64, r.max_residue as i64];
   }
-  return [];
+  []
 }

@@ -5,21 +5,21 @@ import "./settings";
 const SECRET: string = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 function why(address: string, port: string, secret: string): string {
-  return match settings.parse(address, port, secret) {
+  match settings.parse(address, port, secret) {
     Ok(s) => "ok " + s.port.to_string() + " " + s.secret.len().to_string(),
     Err(e) => e,
-  };
+  }
 }
 
 function test_settings(): test.TestOutcome {
-  return test.assert_eq(why("10.0.2.2", "47611", SECRET) + " | " + why("10.0.2.2", "47611", ""), "ok 47611 32 | ok 47611 0");
+  test.assert_eq(why("10.0.2.2", "47611", SECRET) + " | " + why("10.0.2.2", "47611", ""), "ok 47611 32 | ok 47611 0")
 }
 
 function test_settings_that_are_not_valid(): test.TestOutcome {
   let got = why("host.example", "47611", SECRET) + " | " + why("10.0.2.2", "0", SECRET) + " | " + why("10.0.2.2", "65536", SECRET) + " | " + why("10.0.2.2", "x", SECRET) + " | " + why("10.0.2.2", "47611", "0011") + " | " + why("10.0.2.2", "47611", "zz");
   let port = "the port of the host is not valid";
   let secret = "the pairing secret is not valid";
-  return test.assert_eq(got, "the address of the host is not valid | " + port + " | " + port + " | " + port + " | " + secret + " | " + secret);
+  test.assert_eq(got, "the address of the host is not valid | " + port + " | " + port + " | " + port + " | " + secret + " | " + secret)
 }
 
 function started(s: settings.Settings, key: [u8], p: settings.Plan): string {
@@ -31,7 +31,7 @@ function started(s: settings.Settings, key: [u8], p: settings.Plan): string {
   };
   let open = end.peer.open();
   end.close();
-  return "open " + open.to_string();
+  "open " + open.to_string()
 }
 
 // A pairing and a connection to a kept host start with no wait. The
@@ -45,15 +45,15 @@ function test_a_session_starts(): test.TestOutcome {
   };
   let host = loopback.id(2).public_key;
   let got = started(s, [1u8, 2u8], settings.Pair) + " | " + started(s, loopback.fill(1), settings.Pair) + " | " + started(no_secret, loopback.fill(1), settings.Known(host)) + " | " + started(no_secret, loopback.fill(1), settings.Pair) + " | " + started(no_secret, loopback.fill(1), settings.Known([1u8]));
-  return test.assert_eq(got, "the key of this client is not valid | open false | open false | the pairing secret is not valid | the kept key of the host is not valid");
+  test.assert_eq(got, "the key of this client is not valid | open false | open false | the pairing secret is not valid | the kept key of the host is not valid")
 }
 
 function plan(p: Option[settings.Plan]): string {
-  return match p {
+  match p {
     Some(settings.Pair) => "pair",
     Some(settings.Known(_)) => "known",
     None => "none",
-  };
+  }
 }
 
 // A kept host that refuses the client gets a new pairing when the
@@ -67,21 +67,21 @@ function test_the_plan_after_a_failure(): test.TestOutcome {
   };
   let key = s.secret;
   let got = plan(s.retry(settings.Known(key))) + " " + plan(s.retry(settings.Pair)) + " " + plan(no_secret.retry(settings.Known(key)));
-  return test.assert_eq(got, "pair none none");
+  test.assert_eq(got, "pair none none")
 }
 
 const INVITE: string = "fern-remote:1?host=10.0.2.2&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 function from(text: string): string {
-  return match settings.from_invite(text) {
+  match settings.from_invite(text) {
     Ok(s) => "ok " + s.port.to_string() + " " + s.secret.len().to_string() + " " + s.host_key.len().to_string(),
     Err(e) => e,
-  };
+  }
 }
 
 function test_settings_from_an_invite(): test.TestOutcome {
   let got = from(INVITE) + " | " + from("fern-remote:2?x") + " | " + from(INVITE.replace("10.0.2.2", "host.example"));
-  return test.assert_eq(got, "ok 47611 32 32 | the invite is not valid | the address of the host is not valid");
+  test.assert_eq(got, "ok 47611 32 32 | the invite is not valid | the address of the host is not valid")
 }
 
 function test_the_key_of_the_invite(): test.TestOutcome {
@@ -94,7 +94,7 @@ function test_the_key_of_the_invite(): test.TestOutcome {
   let key = invited.host_key;
   let other = key.with(31, 0u8);
   let got = invited.expects(key).to_string() + " " + invited.expects(other).to_string() + " " + invited.expects([1u8]).to_string() + " " + plain.expects(other).to_string();
-  return test.assert_eq(got, "true false false true");
+  test.assert_eq(got, "true false false true")
 }
 
 function main(): i32 {
@@ -105,5 +105,5 @@ function main(): i32 {
   r = r.it("the plan after a failure", test_the_plan_after_a_failure);
   r = r.it("settings from an invite", test_settings_from_an_invite);
   r = r.it("the key of the invite", test_the_key_of_the_invite);
-  return r.finish();
+  r.finish()
 }

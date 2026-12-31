@@ -54,5 +54,5 @@ function __fern_arr_fill(own a: i32[], at: i32, n: i32, v: i64, shift: i32): i32
       __store_u8(p + 1, (v >> 8i64) as i32);
     }
   }
-  return out;
+  out
 }

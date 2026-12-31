@@ -9,7 +9,7 @@ pub struct Headers { names: string[], values: string[] }
 pub function headers_new(): Headers {
   let n: string[] = [];
   let v: string[] = [];
-  return Headers { names: n, values: v };
+  Headers { names: n, values: v }
 }
 
 function index_of(h: Headers, name: string): Option[i32] {
@@ -18,25 +18,25 @@ function index_of(h: Headers, name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function (h: Headers) get(name: string): value.Value {
   let Some(i) = index_of(h, name) else {
     return VNone;
   };
-  return VString(h.values[i]);
+  VString(h.values[i])
 }
 
 pub function (h: Headers) has(name: string): bool {
-  return index_of(h, name).is_some();
+  index_of(h, name).is_some()
 }
 
 pub function (h: Headers) set(name: string, v: string): Headers {
   let Some(i) = index_of(h, name) else {
     return Headers { names: h.names.append(name), values: h.values.append(v) };
   };
-  return Headers { names: h.names, values: h.values.with(i, v) };
+  Headers { names: h.names, values: h.values.with(i, v) }
 }
 
 pub function (h: Headers) unset(name: string): Headers {
@@ -48,21 +48,21 @@ pub function (h: Headers) unset(name: string): Headers {
       vals = vals.append(h.values[i]);
     }
   }
-  return Headers { names: names, values: vals };
+  Headers { names: names, values: vals }
 }
 
 pub struct Msg { method: string, url: string, proto: string, status: i64, reason: string, headers: Headers, body: string }
 
 pub function msg_new(): Msg {
-  return Msg { method: "", url: "", proto: "HTTP/1.1", status: 0, reason: "", headers: headers_new(), body: "" };
+  Msg { method: "", url: "", proto: "HTTP/1.1", status: 0, reason: "", headers: headers_new(), body: "" }
 }
 
 pub function request(method: string, url: string): Msg {
-  return Msg { method: method, url: url, proto: "HTTP/1.1", status: 0, reason: "", headers: headers_new(), body: "" };
+  Msg { method: method, url: url, proto: "HTTP/1.1", status: 0, reason: "", headers: headers_new(), body: "" }
 }
 
 pub function response(status: i64, reason: string): Msg {
-  return Msg { method: "", url: "", proto: "HTTP/1.1", status: status, reason: reason, headers: headers_new(), body: "" };
+  Msg { method: "", url: "", proto: "HTTP/1.1", status: status, reason: reason, headers: headers_new(), body: "" }
 }
 
 pub struct Txn {
@@ -86,15 +86,15 @@ pub struct Txn {
 
 pub function txn_new(method: string, url: string, client_ip: string): Txn {
   let empty: string[] = [];
-  return Txn { req: request(method, url), bereq: msg_new(), beresp: msg_new(), resp: msg_new(), obj: msg_new(), client_ip: client_ip, server_ip: "127.0.0.1", backend_hint: "", beresp_ttl: 0.0, beresp_grace: 10.0, beresp_keep: 0.0, beresp_uncacheable: false, obj_ttl: 0.0, obj_hits: 0, hash_parts: empty, log: empty };
+  Txn { req: request(method, url), bereq: msg_new(), beresp: msg_new(), resp: msg_new(), obj: msg_new(), client_ip: client_ip, server_ip: "127.0.0.1", backend_hint: "", beresp_ttl: 0.0, beresp_grace: 10.0, beresp_keep: 0.0, beresp_uncacheable: false, obj_ttl: 0.0, obj_hits: 0, hash_parts: empty, log: empty }
 }
 
 pub function (t: Txn) add_hash(part: string): Txn {
-  return Txn { ...t, hash_parts: t.hash_parts.append(part) };
+  Txn { ...t, hash_parts: t.hash_parts.append(part) }
 }
 
 pub function (t: Txn) note(line: string): Txn {
-  return Txn { ...t, log: t.log.append(line) };
+  Txn { ...t, log: t.log.append(line) }
 }
 
 pub struct CacheEntry { key: string, status: i64, reason: string, headers: Headers, body: string, ttl: f64, hits: i64 }
@@ -103,7 +103,7 @@ pub struct Cache { entries: CacheEntry[] }
 
 pub function cache_new(): Cache {
   let e: CacheEntry[] = [];
-  return Cache { entries: e };
+  Cache { entries: e }
 }
 
 function cache_index(c: Cache, key: string): Option[i32] {
@@ -112,21 +112,21 @@ function cache_index(c: Cache, key: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function (c: Cache) lookup(key: string): Option[CacheEntry] {
   let Some(i) = cache_index(c, key) else {
     return None;
   };
-  return Some(c.entries[i]);
+  Some(c.entries[i])
 }
 
 pub function (c: Cache) store(e: CacheEntry): Cache {
   let Some(i) = cache_index(c, e.key) else {
     return Cache { entries: c.entries.append(e) };
   };
-  return Cache { entries: c.entries.with(i, e) };
+  Cache { entries: c.entries.with(i, e) }
 }
 
 pub function (c: Cache) touch(key: string): Cache {
@@ -134,7 +134,7 @@ pub function (c: Cache) touch(key: string): Cache {
     return c;
   };
   let e = c.entries[i];
-  return Cache { entries: c.entries.with(i, CacheEntry { ...e, hits: e.hits + 1 }) };
+  Cache { entries: c.entries.with(i, CacheEntry { ...e, hits: e.hits + 1 }) }
 }
 
 pub function (c: Cache) evict(key: string): Cache {
@@ -144,5 +144,5 @@ pub function (c: Cache) evict(key: string): Cache {
       out = out.append(e);
     }
   }
-  return Cache { entries: out };
+  Cache { entries: out }
 }

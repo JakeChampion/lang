@@ -59,7 +59,7 @@ import "std/u64";
 pub struct Params { memory_kib: i32, passes: i32, lanes: i32, tag_len: i32, limit_kib: i32 }
 
 pub function defaults(): Params {
-  return Params { memory_kib: 65536, passes: 3, lanes: 4, tag_len: 32, limit_kib: 65540 };
+  Params { memory_kib: 65536, passes: 3, lanes: 4, tag_len: 32, limit_kib: 65540 }
 }
 
 pub enum ArgonError { Parameters, SaltLength, MemoryLimit }
@@ -69,15 +69,15 @@ impl error.Error for ArgonError {}
 impl cmp.Display for ArgonError {}
 
 pub function (e: ArgonError) message(): string {
-  return match e {
+  match e {
     Parameters => "argon2id: invalid memory, passes, lanes or tag length",
     SaltLength => "argon2id: the salt needs at least 8 bytes",
     MemoryLimit => "argon2id: the requested allocation exceeds the memory limit",
-  };
+  }
 }
 
 pub function (e: ArgonError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -87,7 +87,7 @@ pub function (e: ArgonError) to_string(): string {
 <<initial and variable-length hashes>>=
 // Prefix each input to H0 with its byte length.
 function field(h: crypto.Blake2b, data: [u8]): crypto.Blake2b {
-  return h.update(binary.append_u32_le([], data.len() as u32)).update(data);
+  h.update(binary.append_u32_le([], data.len() as u32)).update(data)
 }
 
 function initial(p: Params, password: [u8], salt: [u8], secret: [u8], data: [u8]): Result[u8[], ArgonError] {
@@ -102,13 +102,13 @@ function initial(p: Params, password: [u8], salt: [u8], secret: [u8], data: [u8]
   h = field(field(field(field(h, password), salt), secret), data);
   let digest = h.finish();
   crypto.erase(h.buf);
-  return Ok(digest);
+  Ok(digest)
 }
 
 function digest(own input: u8[], length: i32): Result[u8[], ArgonError] {
   let out = crypto.blake2b(input, length);
   crypto.erase(input);
-  return match out { Ok(bytes) => Ok(bytes), Err(_) => Err(Parameters) };
+  match out { Ok(bytes) => Ok(bytes), Err(_) => Err(Parameters) }
 }
 
 // Variable-length hash H' from RFC 9106 section 3.3.
@@ -139,7 +139,7 @@ function expand(data: [u8], length: i32): Result[u8[], ArgonError] {
   };
   out = __bytes_into(out, at, tail, 0, tail.len());
   crypto.erase(tail);
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -148,7 +148,7 @@ function expand(data: [u8], length: i32): Result[u8[], ArgonError] {
 ```fern
 <<block compression>>=
 function add(x: u64, y: u64): u64 {
-  return x + y + 2u64 * (x & 0xffffffffu64) * (y & 0xffffffffu64);
+  x + y + 2u64 * (x & 0xffffffffu64) * (y & 0xffffffffu64)
 }
 
 function mix(own m: i64[], ai: i32, bi: i32, ci: i32, di: i32): i64[] {
@@ -164,7 +164,7 @@ function mix(own m: i64[], ai: i32, bi: i32, ci: i32, di: i32): i64[] {
   d = (d ^ a).rotate_right(16);
   c = add(c, d);
   b = (b ^ c).rotate_right(63);
-  return m.with(ai, a as i64).with(bi, b as i64).with(ci, c as i64).with(di, d as i64);
+  m.with(ai, a as i64).with(bi, b as i64).with(ci, c as i64).with(di, d as i64)
 }
 
 // Each round takes eight pairs of adjacent words. The pairs are two words
@@ -186,7 +186,7 @@ function round(own m: i64[], base: i32, stride: i32): i64[] {
   m = mix(m, p0 + 1, p3, p5 + 1, p6);
   m = mix(m, p1, p3 + 1, p4, p6 + 1);
   m = mix(m, p1 + 1, p2, p4 + 1, p7);
-  return m;
+  m
 }
 
 function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accumulate: bool): i64[] {
@@ -206,7 +206,7 @@ function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accu
     }
     m = m.with(dest + i, word);
   }
-  return m;
+  m
 }
 ```
 
@@ -230,7 +230,7 @@ function reference(j: u64, pass: i32, slice: i32, lane: i32, index: i32, segment
   let relative = span - 1 - (span as u64 * (low * low >> 32u64) >> 32u64) as i32;
   let start = if pass == 0 { 0 } else { (slice + 1) % 4 * segment };
   let width = 4 * segment;
-  return other * width + (start + relative) % width;
+  other * width + (start + relative) % width
 }
 
 // The word of the previous block that selects the reference of Argon2d.
@@ -245,7 +245,7 @@ function __public_word(j: u64, own seen: u8[]): (u64, u8[]) {
   for b in 0..8 {
     out |= seen[b] as u64 << (8 * b) as u64;
   }
-  return (out, seen);
+  (out, seen)
 }
 
 function fill_segment(own m: i64[], pass: i32, slice: i32, lane: i32, segment: i32, p: Params): i64[] {
@@ -280,7 +280,7 @@ function fill_segment(own m: i64[], pass: i32, slice: i32, lane: i32, segment: i
     let ref_block = reference(j, pass, slice, lane, i, segment, p.lanes);
     m = compress(m, prev * 128, ref_block * 128, (lane * width + pos) * 128, tmp, pass != 0);
   }
-  return m;
+  m
 }
 ```
 
@@ -289,7 +289,7 @@ function fill_segment(own m: i64[], pass: i32, slice: i32, lane: i32, segment: i
 ```fern
 <<key derivation>>=
 pub function key(password: [u8], salt: [u8], p: Params): Result[u8[], ArgonError] {
-  return derive(password, salt, [], [], p);
+  derive(password, salt, [], [], p)
 }
 
 function fits_limit(blocks: i32, p: Params): bool {
@@ -297,7 +297,7 @@ function fits_limit(blocks: i32, p: Params): bool {
   let matrix = (blocks as i64 + 4i64) * 1024i64;
   // Fern array byte sizes and offsets must fit in i32, including the header.
   let largest = if matrix > p.tag_len as i64 { matrix } else { p.tag_len as i64 };
-  return largest <= budget && largest + 32i64 <= 2147483647i64;
+  largest <= budget && largest + 32i64 <= 2147483647i64
 }
 
 function segment_length(p: Params, salt_len: i32): Result[i32, ArgonError] {
@@ -312,7 +312,7 @@ function segment_length(p: Params, salt_len: i32): Result[i32, ArgonError] {
   if !fits_limit(blocks, p) {
     return Err(MemoryLimit);
   }
-  return Ok(segment);
+  Ok(segment)
 }
 
 function initialize(own h0: u8[], segment: i32, lanes: i32): Result[i64[], ArgonError] {
@@ -339,7 +339,7 @@ function initialize(own h0: u8[], segment: i32, lanes: i32): Result[i64[], Argon
     }
   }
   crypto.erase(h0);
-  return Ok(m);
+  Ok(m)
 }
 
 function finish(own m: i64[], p: Params, segment: i32): Result[u8[], ArgonError] {
@@ -356,7 +356,7 @@ function finish(own m: i64[], p: Params, segment: i32): Result[u8[], ArgonError]
   crypto.erase(m);
   let tag = expand(last, p.tag_len);
   crypto.erase(last);
-  return tag;
+  tag
 }
 
 pub function derive(password: [u8], salt: [u8], secret: [u8], data: [u8], p: Params): Result[u8[], ArgonError] {
@@ -370,6 +370,6 @@ pub function derive(password: [u8], salt: [u8], secret: [u8], data: [u8], p: Par
       }
     }
   }
-  return finish(m, p, segment);
+  finish(m, p, segment)
 }
 ```

@@ -14,7 +14,7 @@ function bound(ip: net.IpAddr): Option[Socket] {
       return None;
     }
   }
-  return None;
+  None
 }
 
 function port_of(sock: Socket): i32 {
@@ -26,7 +26,7 @@ function port_of(sock: Socket): i32 {
       return 0;
     }
   }
-  return 0;
+  0
 }
 
 function sent(sock: Socket, port: i32): bool {
@@ -39,7 +39,7 @@ function sent(sock: Socket, port: i32): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 function test_broadcast_needs_the_option(): test.TestOutcome {
@@ -86,11 +86,11 @@ function test_broadcast_needs_the_option(): test.TestOutcome {
   if again {
     return test.fail("a broadcast went out after the option was cleared");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("std/net broadcast");
   r = r.it("a broadcast needs set_broadcast", test_broadcast_needs_the_option);
-  return r.finish();
+  r.finish()
 }

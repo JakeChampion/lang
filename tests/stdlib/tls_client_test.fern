@@ -52,7 +52,7 @@ const NOT_BEFORE_MS: i64 = 1577836800000;
 const NOT_AFTER_MS: i64 = 4102444800000;
 
 function roots(der: string): verify.Roots {
-  return verify.roots([__codec_bytes(hex.decode(der))]);
+  verify.roots([__codec_bytes(hex.decode(der))])
 }
 
 function leaf_seed(): u8[] {
@@ -60,22 +60,22 @@ function leaf_seed(): u8[] {
   while out.len() < 32 {
     out = out.append(22 as u8);
   }
-  return out;
+  out
 }
 
 struct Pair { session: client.Session, server: handshake.Server }
 
 function begin(cfg: client.Config, now: i64): Result[client.Step, tls.TlsError] {
-  return client.start(cfg, rand.bytes(client.entropy(cfg)), time.timestamp_from_unix_millis(now));
+  client.start(cfg, rand.bytes(client.entropy(cfg)), time.timestamp_from_unix_millis(now))
 }
 
 function connect(cfg: client.Config, alpn: string[], forge: bool): Result[Pair, tls.TlsError] {
-  return connect_at(cfg, alpn, forge, WALL_MS);
+  connect_at(cfg, alpn, forge, WALL_MS)
 }
 
 function connect_at(cfg: client.Config, alpn: string[], forge: bool, now: i64): Result[Pair, tls.TlsError] {
   let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(LEAF))], [0x0807]), alpn: alpn };
-  return connect_to(cfg, sc, forge, now);
+  connect_to(cfg, sc, forge, now)
 }
 
 function connect_to(cfg: client.Config, sc: handshake.ServerConfig, forge: bool, now: i64): Result[Pair, tls.TlsError] {
@@ -105,11 +105,11 @@ function connect_to(cfg: client.Config, sc: handshake.ServerConfig, forge: bool,
   if !c1.session.connected() || !s3.server.connected() {
     return Err(tls.ClosedEarly);
   }
-  return Ok(Pair { session: c1.session, server: s3.server });
+  Ok(Pair { session: c1.session, server: s3.server })
 }
 
 function rd(s: client.Session, input: u8[]): Result[client.Step, tls.TlsError] {
-  return rd_at(s, input, WALL_MS);
+  rd_at(s, input, WALL_MS)
 }
 
 function rd_at(s: client.Session, input: u8[], now: i64): Result[client.Step, tls.TlsError] {
@@ -121,7 +121,7 @@ function rd_at(s: client.Session, input: u8[], now: i64): Result[client.Step, tl
       return Err(f.error);
     }
   }
-  return Err(tls.ClosedEarly);
+  Err(tls.ClosedEarly)
 }
 
 function srv[T](r: Result[T, handshake.HandshakeError]): Result[T, tls.TlsError] {
@@ -133,7 +133,7 @@ function srv[T](r: Result[T, handshake.HandshakeError]): Result[T, tls.TlsError]
       return Err(tls.HandshakeFailed(e));
     }
   }
-  return Err(tls.ClosedEarly);
+  Err(tls.ClosedEarly)
 }
 
 function signing(events: handshake.Event[]): u8[] {
@@ -145,7 +145,7 @@ function signing(events: handshake.Event[]): u8[] {
       _ => {}
     }
   }
-  return [];
+  []
 }
 
 function cat(a: u8[], b: u8[]): u8[] {
@@ -153,7 +153,7 @@ function cat(a: u8[], b: u8[]): u8[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 function outcome(r: Result[Pair, tls.TlsError]): string {
@@ -165,7 +165,7 @@ function outcome(r: Result[Pair, tls.TlsError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function exchange(s: client.Session, server: handshake.Server): Result[string, tls.TlsError] {
@@ -173,7 +173,7 @@ function exchange(s: client.Session, server: handshake.Server): Result[string, t
   let sr = srv(server.read(cw.output))?;
   let sw = srv(sr.server.write("pong".bytes()))?;
   let cr = rd(cw.session, sw.output)?;
-  return Ok(unsafe { string_from_bytes_unchecked(sr.data) } + " " + unsafe { string_from_bytes_unchecked(cr.data) });
+  Ok(unsafe { string_from_bytes_unchecked(sr.data) } + " " + unsafe { string_from_bytes_unchecked(cr.data) })
 }
 
 function exchanged(s: client.Session, server: handshake.Server): string {
@@ -185,7 +185,7 @@ function exchanged(s: client.Session, server: handshake.Server): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_tickets_have_a_limit(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_tickets_have_a_limit(): test.TestOutcome {
     held = client.more_tickets(held, [item.0]);
     n += 1;
   }
-  return test.assert_eq(held.len().to_string() + " " + held[0].wire_identity()[0].to_string() + " " + held[held.len() - 1].wire_identity()[0].to_string(), "8 5 12");
+  test.assert_eq(held.len().to_string() + " " + held[0].wire_identity()[0].to_string() + " " + held[held.len() - 1].wire_identity()[0].to_string(), "8 5 12")
 }
 
 function test_trusted(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_trusted(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function server_name(first: client.Step): string {
@@ -250,7 +250,7 @@ function server_name(first: client.Step): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function first_flight(name: string): string {
@@ -262,7 +262,7 @@ function first_flight(name: string): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_names(): test.TestOutcome {
@@ -272,7 +272,7 @@ function test_names(): test.TestOutcome {
   if outcome(connect(client.config("192.0.2.7", roots(ROOT)), [], false)) != "connected " {
     return test.fail("an address: " + outcome(connect(client.config("192.0.2.7", roots(ROOT)), [], false)));
   }
-  return test.assert_eq(outcome(connect(client.config("other.example", roots(ROOT)), [], false)), "the peer's certificate is not trusted: tls verify: the certificate is not valid for other.example");
+  test.assert_eq(outcome(connect(client.config("other.example", roots(ROOT)), [], false)), "the peer's certificate is not trusted: tls verify: the certificate is not valid for other.example")
 }
 
 function test_untrusted(): test.TestOutcome {
@@ -287,7 +287,7 @@ function test_untrusted(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function refusal_alert(): Result[string, tls.TlsError] {
@@ -319,7 +319,7 @@ function refusal_alert(): Result[string, tls.TlsError] {
       }
     }
   }
-  return Ok("");
+  Ok("")
 }
 
 function test_validity_window(): test.TestOutcome {
@@ -330,11 +330,11 @@ function test_validity_window(): test.TestOutcome {
   if outcome(connect_at(cfg, [], false, NOT_AFTER_MS + 1000)) != "the peer's certificate is not trusted: tls verify: certificate 0 has expired" {
     return test.fail("after notAfter: " + outcome(connect_at(cfg, [], false, NOT_AFTER_MS + 1000)));
   }
-  return test.assert_eq(outcome(connect_at(cfg, [], false, NOT_BEFORE_MS + 1000)) + "; " + outcome(connect_at(cfg, [], false, NOT_AFTER_MS - 1000)), "connected ; connected ");
+  test.assert_eq(outcome(connect_at(cfg, [], false, NOT_BEFORE_MS + 1000)) + "; " + outcome(connect_at(cfg, [], false, NOT_AFTER_MS - 1000)), "connected ; connected ")
 }
 
 function test_forged(): test.TestOutcome {
-  return test.assert_eq(outcome(connect(client.config("tls.example", roots(ROOT)), [], true)), "the peer's CertificateVerify does not verify");
+  test.assert_eq(outcome(connect(client.config("tls.example", roots(ROOT)), [], true)), "the peer's CertificateVerify does not verify")
 }
 
 // Without verification, a chain from an unknown root and another name
@@ -346,7 +346,7 @@ function test_without_verification(): test.TestOutcome {
     outcome(connect(client.config("tls.example", roots(OTHER_ROOT)).without_verification(), [], true)),
     outcome(connect(client.config("other.example", roots(OTHER_ROOT)), [], false)),
   ];
-  return test.assert_eq_array(got, ["connected ", "connected ", "the peer's CertificateVerify does not verify", "the peer's certificate is not trusted: tls verify: the certificate is not valid for other.example"]);
+  test.assert_eq_array(got, ["connected ", "connected ", "the peer's CertificateVerify does not verify", "the peer's certificate is not trusted: tls verify: the certificate is not valid for other.example"])
 }
 
 function test_save_restore(): test.TestOutcome {
@@ -394,7 +394,7 @@ function test_save_restore(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function closes(p: Pair): Result[string, tls.TlsError] {
@@ -405,7 +405,7 @@ function closes(p: Pair): Result[string, tls.TlsError] {
   if seen.closed && sr.events.len() == 1 {
     return Ok("both");
   }
-  return Ok("missed");
+  Ok("missed")
 }
 
 function test_a_close_before_the_handshake_ends(): test.TestOutcome {
@@ -424,7 +424,7 @@ function test_a_close_before_the_handshake_ends(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_close(): test.TestOutcome {
@@ -443,7 +443,7 @@ function test_close(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function has_resume(events: handshake.Event[]): bool {
@@ -455,11 +455,11 @@ function has_resume(events: handshake.Event[]): bool {
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 function issued(p: Pair, lifetime: u32): Result[(client.Ticket, u8[]), tls.TlsError] {
-  return issued_at(p, lifetime, "ticket-1".bytes(), WALL_MS);
+  issued_at(p, lifetime, "ticket-1".bytes(), WALL_MS)
 }
 
 function issued_at(p: Pair, lifetime: u32, wire_identity: u8[], now: i64): Result[(client.Ticket, u8[]), tls.TlsError] {
@@ -469,7 +469,7 @@ function issued_at(p: Pair, lifetime: u32, wire_identity: u8[], now: i64): Resul
   if cr.tickets.len() != 1 {
     return Err(tls.HandshakeFailed(handshake.Misuse("tickets")));
   }
-  return Ok((cr.tickets[0], srv(st.server.resumption_psk([0 as u8]))?));
+  Ok((cr.tickets[0], srv(st.server.resumption_psk([0 as u8]))?))
 }
 
 function connect_resumed(cfg: client.Config, psk: u8[]): Result[Pair, tls.TlsError] {
@@ -485,7 +485,7 @@ function connect_resumed(cfg: client.Config, psk: u8[]): Result[Pair, tls.TlsErr
   if !c1.session.connected() || !s3.server.connected() || !c1.session.resumed() {
     return Err(tls.ClosedEarly);
   }
-  return Ok(Pair { session: c1.session, server: s3.server });
+  Ok(Pair { session: c1.session, server: s3.server })
 }
 
 function test_ticket_authentication(): test.TestOutcome {
@@ -516,7 +516,7 @@ function test_ticket_authentication(): test.TestOutcome {
   if client.offered_for(ticket, cfg.server_name, time.timestamp_from_unix_millis(NOT_AFTER_MS + 1000), cfg.roots, true).is_some() {
     return test.fail("offered a ticket after certificate expiry");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_resumption(): test.TestOutcome {
@@ -576,7 +576,7 @@ function test_resumption(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function client_shown(events: handshake.Event[]): Option[handshake.Verification] {
@@ -588,7 +588,7 @@ function client_shown(events: handshake.Event[]): Option[handshake.Verification]
       _ => {}
     }
   }
-  return None;
+  None
 }
 
 function connect_asked(cfg: client.Config): Result[string, tls.TlsError] {
@@ -630,7 +630,7 @@ function connect_asked(cfg: client.Config): Result[string, tls.TlsError] {
   if !c1.session.connected() || !s4.server.connected() {
     return Err(tls.ClosedEarly);
   }
-  return Ok(shown);
+  Ok(shown)
 }
 
 function asked_outcome(cfg: client.Config): string {
@@ -642,7 +642,7 @@ function asked_outcome(cfg: client.Config): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_identity(): test.TestOutcome {
@@ -658,11 +658,11 @@ function test_identity(): test.TestOutcome {
   if asked_outcome(client.config("tls.example", roots(ROOT)).with_identity(id)) != "chain 1 verified" {
     return test.fail("with an identity: " + asked_outcome(client.config("tls.example", roots(ROOT)).with_identity(id)));
   }
-  return test.assert_eq(asked_outcome(client.config("tls.example", roots(ROOT))), "chain 0");
+  test.assert_eq(asked_outcome(client.config("tls.example", roots(ROOT))), "chain 0")
 }
 
 function pem_of(der_hex: string): string {
-  return pem.encode("CERTIFICATE", __codec_bytes(hex.decode(der_hex)));
+  pem.encode("CERTIFICATE", __codec_bytes(hex.decode(der_hex)))
 }
 
 // The alert of a read that the client refuses, or what the read did.
@@ -682,7 +682,7 @@ function header_alert(header: u8[]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_header_refused_before_its_record(): test.TestOutcome {
@@ -691,7 +691,7 @@ function test_header_refused_before_its_record(): test.TestOutcome {
   let part_of_a_hello: u8[] = [22, 3, 3, 0, 200, 2, 0, 0];
   let four_bytes: u8[] = [72, 84, 84, 80];
   let got = header_alert(plain_http) + " | " + header_alert(too_long) + " | " + header_alert(part_of_a_hello) + " | " + header_alert(four_bytes);
-  return test.assert_eq(got, "1503030002020a | 15030300020216 | held | held");
+  test.assert_eq(got, "1503030002020a | 15030300020216 | held | held")
 }
 
 // The outcome of a client with the policy p against a server that sends
@@ -707,7 +707,7 @@ function stapled_outcome(p: ocsp.Policy, leaf: string, response: string, now: i6
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function test_revocation(): test.TestOutcome {
@@ -729,7 +729,7 @@ function test_revocation(): test.TestOutcome {
       return test.fail("want " + want + ", got " + got);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // RFC 8446 section 6.2: certificate_revoked for a revoked certificate,
@@ -742,7 +742,7 @@ function test_revocation_alert(): test.TestOutcome {
     let sc = handshake.ServerConfig { ...handshake.server_config([__codec_bytes(hex.decode(leaf))], [0x0807]), ocsp_response: __codec_bytes(hex.decode(response)) };
     got = got + alert_of(cfg, sc).to_string() + " ";
   }
-  return test.assert_eq(got, "44 113 ");
+  test.assert_eq(got, "44 113 ")
 }
 
 // The alert description of the client's refusal, or 0.
@@ -773,7 +773,7 @@ function alert_of(cfg: client.Config, sc: handshake.ServerConfig): i32 {
       return -1;
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -794,7 +794,7 @@ function main(): i32 {
   r = r.it("an identity", test_identity);
   r = r.it("the revocation policy and a stapled OCSP response", test_revocation);
   r = r.it("the alert of a failed revocation check", test_revocation_alert);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
@@ -812,5 +812,5 @@ function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
 
 function signed_with(key_seed: [u8], msg: [u8]): Result[u8[], ed25519.Ed25519Error] {
   let k = ed25519.private_key(key_seed)?;
-  return Ok(k.sign(msg));
+  Ok(k.sign(msg))
 }

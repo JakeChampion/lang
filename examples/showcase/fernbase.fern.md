@@ -50,7 +50,7 @@ pub struct Output { rows: Row[], plan: string, comparisons: i32, changed: bool }
 pub struct Execution { database: Database, output: Output }
 
 pub function initial(): Database {
-  return Database { revision: 0, rows: [] };
+  Database { revision: 0, rows: [] }
 }
 ```
 
@@ -76,7 +76,7 @@ pub function lower_bound(rows: Row[], key: string): (i32, i32) {
       hi = mid;
     }
   }
-  return (lo, comparisons);
+  (lo, comparisons)
 }
 
 function put(rows: Row[], row: Row, insert_only: bool): Result[Row[], string] {
@@ -96,7 +96,7 @@ function put(rows: Row[], row: Row, insert_only: bool): Result[Row[], string] {
   if rows.len() >= 10000 {
     return Err("This database already has 10000 rows.");
   }
-  return Ok(array.take(rows, at).append(row).concat(array.drop(rows, at)));
+  Ok(array.take(rows, at).append(row).concat(array.drop(rows, at)))
 }
 ```
 
@@ -158,14 +158,14 @@ pub function tokens(sql: string): Result[string[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function literal(token: string): Result[string, string] {
   if !token.starts_with("'") {
     return Err("Use single quotes around text values.");
   }
-  return Ok(token.drop(1));
+  Ok(token.drop(1))
 }
 ```
 
@@ -214,7 +214,7 @@ function statement(db: Database, t: string[]): Result[Execution, string] {
     let rows = db.rows |> array.filter((row: Row): bool => row.key != key);
     return Ok(Execution { database: Database { ...db, rows: rows }, output: Output { ...output, changed: rows.len() != db.rows.len(), plan: "PRIMARY KEY DELETE" } });
   }
-  return Err("Use SELECT, EXPLAIN SELECT, INSERT, UPDATE, or DELETE on entries(key, value).");
+  Err("Use SELECT, EXPLAIN SELECT, INSERT, UPDATE, or DELETE on entries(key, value).")
 }
 ```
 
@@ -253,7 +253,7 @@ pub function execute(database: Database, sql: string): Result[Execution, string]
   if changed {
     db = Database { ...db, revision: database.revision + 1 };
   }
-  return Ok(Execution { database: db, output: Output { ...last, changed: changed } });
+  Ok(Execution { database: db, output: Output { ...last, changed: changed } })
 }
 ```
 

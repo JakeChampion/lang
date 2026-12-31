@@ -7,7 +7,7 @@ function valid(): test.TestOutcome {
     return test.fail("parse");
   };
   let zero = match linux_rss.parse_status("VmSize: 0 kB\nVmRSS: 0 kB\nVmHWM: 0 kB") { Ok(v) => v.hwm_bytes == 0i64, _ => false };
-  return test.assert_true(result.rss_bytes == 65536i64 && result.hwm_bytes == 131072i64 && result.virtual_bytes == 2097152i64 && zero);
+  test.assert_true(result.rss_bytes == 65536i64 && result.hwm_bytes == 131072i64 && result.virtual_bytes == 2097152i64 && zero)
 }
 
 function malformed(): test.TestOutcome {
@@ -20,11 +20,11 @@ function malformed(): test.TestOutcome {
   ] {
     good = good && match linux_rss.parse_status(status) { Err(linux_rss.Malformed) => true, _ => false };
   }
-  return test.assert_true(good);
+  test.assert_true(good)
 }
 
 function overflow(): test.TestOutcome {
-  return test.assert_true(match linux_rss.parse_status("VmSize: 9223372036854775807 kB\nVmRSS: 1 kB\nVmHWM: 1 kB") { Err(linux_rss.Overflow) => true, _ => false });
+  test.assert_true(match linux_rss.parse_status("VmSize: 9223372036854775807 kB\nVmRSS: 1 kB\nVmHWM: 1 kB") { Err(linux_rss.Overflow) => true, _ => false })
 }
 
 function main(): i32 {
@@ -32,5 +32,5 @@ function main(): i32 {
   r = r.it("kernel fields convert KiB to checked byte counts", valid);
   r = r.it("missing, duplicate, malformed, and inconsistent fields fail", malformed);
   r = r.it("byte conversion rejects i64 overflow", overflow);
-  return r.finish();
+  r.finish()
 }

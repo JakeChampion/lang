@@ -16,7 +16,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A PDF file with no cross-reference data. `read.open` finds its objects.
@@ -24,13 +24,13 @@ struct Made { text: string }
 
 // `m` with the object `number`, whose text is `body`.
 function (own m: Made) object(number: i32, body: string): Made {
-  return Made { text: m.text + number.to_string() + " 0 obj\n" + body + "\nendobj\n" };
+  Made { text: m.text + number.to_string() + " 0 obj\n" + body + "\nendobj\n" }
 }
 
 // `m` with the stream `number`. `keys` is the text of the keys of its
 // dictionary, without `Length`.
 function (own m: Made) stream(number: i32, keys: string, data: string): Made {
-  return m.object(number, "<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream");
+  m.object(number, "<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream")
 }
 
 // A file with one page as the objects 1 to 4. `resources` is the text of
@@ -39,7 +39,7 @@ function one_page(resources: string, content: string): Made {
   let m = Made { text: "%PDF-1.7\n" }.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
   m = m.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
   m = m.object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << " + resources + " >> >>");
-  return m.stream(4, "", content);
+  m.stream(4, "", content)
 }
 
 const HELVETICA: string = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
@@ -70,18 +70,18 @@ function text_with(m: Made, limit: i32): string {
 }
 
 function text_of(m: Made): string {
-  return text_with(m, read.LIMIT);
+  text_with(m, read.LIMIT)
 }
 
 // The text of a page with the content `content` and the font `F1`, which
 // is Helvetica with the widths of the standard font.
 function plain(content: string): string {
-  return text_of(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA));
+  text_of(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA))
 }
 
 function test_lines(): test.TestOutcome {
   let moves = "BT /F1 10 Tf 100 700 Td (Hello) Tj 30 0 Td (world) Tj 0 -12 Td (next) Tj 12 TL T* (third) Tj (a) ' 1 2 (b) \" ET";
-  return all_of([
+  all_of([
     test.assert_eq(plain(moves), "Hello world\nnext\nthird\na\nb"),
     // `TD` sets the leading that `T*` uses.
     test.assert_eq(plain("BT /F1 10 Tf 100 700 Td 0 -14 TD (a) Tj T* (b) Tj ET"), "a\nb"),
@@ -91,11 +91,11 @@ function test_lines(): test.TestOutcome {
     test.assert_eq(plain("BT /F1 10 Tf 1 0 0 1 100 700 Tm (a) Tj 1 0 0 1 105 700 Tm (b) Tj 1 0 0 1 120 700 Tm (c) Tj ET"), "ab c"),
     test.assert_eq(plain(""), ""),
     test.assert_eq(plain("BT (no font) Tj ET"), "no font"),
-  ]);
+  ])
 }
 
 function test_spaces(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(plain("BT /F1 10 Tf [(He) -50 (llo) -300 (wor) 20 (ld)] TJ ET"), "Hello world"),
     // A space of the document and a space of the module are one space.
     test.assert_eq(plain("BT /F1 10 Tf [(Hello ) -300 (world)] TJ ET"), "Hello world"),
@@ -111,18 +111,18 @@ function test_spaces(): test.TestOutcome {
     // A rise does not start a line.
     test.assert_eq(plain("BT /F1 10 Tf (x) Tj 4 Ts (2) Tj 0 Ts (y) Tj ET"), "x2y"),
     test.assert_eq(plain("BT /F1 10 Tf [(a) [1] << /K 2 >> (b) /N] TJ ET"), "ab"),
-  ]);
+  ])
 }
 
 // The text of the string `shown` in a font whose dictionary has the keys
 // `keys`.
 function in_font(keys: string, shown: string): string {
-  return text_of(one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf " + shown + " Tj ET").object(5, "<< /Type /Font " + keys + " >>"));
+  text_of(one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf " + shown + " Tj ET").object(5, "<< /Type /Font " + keys + " >>"))
 }
 
 function test_encodings(): test.TestOutcome {
   let named = "/Subtype /Type1 /BaseFont /Times-Roman /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [65 /alpha /uni0416 /f_f_i /u1F600 /g99 /Euro.alt 100 /uni00410042 /.notdef] >>";
-  return all_of([
+  all_of([
     test.assert_eq(in_font("/Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding", "<E99380>"), "é“€"),
     test.assert_eq(in_font("/Subtype /Type1 /BaseFont /Helvetica /Encoding /MacRomanEncoding", "<8ED2>"), "é“"),
     test.assert_eq(in_font("/Subtype /Type1 /BaseFont /Times-Roman", "<AE2760>"), "ﬁ’‘"),
@@ -136,13 +136,13 @@ function test_encodings(): test.TestOutcome {
     test.assert_eq(in_font(named, "<414243444546646547>"), "αЖffi😀�€AB�G"),
     // The encoding is a reference, and its differences are bad.
     test.assert_eq(in_font("/Subtype /Type1 /Encoding << /Differences [/A 999 /B -5 /C (x) 66 /C] >>", "(AB)"), "AC"),
-  ]);
+  ])
 }
 
 // A character map with the ranges of codes `spaces` and the entries
 // `entries`.
 function map(spaces: string, entries: string): string {
-  return "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/CMapName /Adobe-Identity-UCS def\n1 begincodespacerange " + spaces + " endcodespacerange\n" + entries + "\nendcmap CMapName currentdict /CMap defineresource pop end end";
+  "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/CMapName /Adobe-Identity-UCS def\n1 begincodespacerange " + spaces + " endcodespacerange\n" + entries + "\nendcmap CMapName currentdict /CMap defineresource pop end end"
 }
 
 function test_character_maps(): test.TestOutcome {
@@ -156,11 +156,11 @@ function test_character_maps(): test.TestOutcome {
   // A map with no entry, and a map that is not a stream.
   let empty = one_page("/Font << /F1 5 0 R /F2 7 0 R >>", "BT /F1 10 Tf (a) Tj /F2 10 Tf (b) Tj ET");
   empty = empty.object(5, "<< /Type /Font /Subtype /TrueType /ToUnicode 6 0 R >>").stream(6, "", "garbage ( <").object(7, "<< /Type /Font /Subtype /Type1 /ToUnicode 5 0 R >>");
-  return all_of([
+  all_of([
     test.assert_eq(text_of(simple), "AffabcX😀fifjA"),
     test.assert_eq(text_of(empty), "ab"),
     test.assert_eq(text_of(long), "XB"),
-  ]);
+  ])
 }
 
 // A composite font as the objects 5 to 7: the keys `keys` of the font,
@@ -168,7 +168,7 @@ function test_character_maps(): test.TestOutcome {
 function composite(content: string, keys: string, below: string, map: string): Made {
   let m = one_page("/Font << /F1 5 0 R >>", content);
   m = m.object(5, "<< /Type /Font /Subtype /Type0 /BaseFont /Sans /DescendantFonts [6 0 R] /ToUnicode 7 0 R " + keys + " >>");
-  return m.object(6, "<< /Type /Font /Subtype /CIDFontType2 " + below + " >>").stream(7, "", map);
+  m.object(6, "<< /Type /Font /Subtype /CIDFontType2 " + below + " >>").stream(7, "", map)
 }
 
 function test_composite_fonts(): test.TestOutcome {
@@ -179,7 +179,7 @@ function test_composite_fonts(): test.TestOutcome {
   // The glyph 9 has the usual width of 10, and no text.
   let usual = "BT /F1 10 Tf <0009> Tj 10 0 Td <0001> Tj 0 -20 Td <0009> Tj 13 0 Td <0001> Tj ET";
   let mixed = map("<00> <80> <8140> <9FFC>", "2 beginbfchar <41> <0041> <8140> <3042> endbfchar");
-  return all_of([
+  all_of([
     test.assert_eq(text_of(composite(joined, "/Encoding /Identity-H", widths, letters)), "HIJ K"),
     test.assert_eq(text_of(composite(usual, "/Encoding /Identity-H", widths, letters)), "�H\n� H"),
     // A font with no widths has the usual width of 1 for each glyph.
@@ -198,11 +198,11 @@ function test_composite_fonts(): test.TestOutcome {
     test.assert_eq(text_of(composite("BT /F1 10 Tf <000100> Tj ET", "/Encoding /Identity-H", widths, letters)), "H�"),
     // Vertical text goes down the page.
     test.assert_eq(text_of(composite("BT /F1 10 Tf 100 700 Td <0001> Tj 0 -10 Td <0002> Tj 0 -13 Td <0003> Tj 20 0 Td <0004> Tj ET", "/Encoding /Identity-V", "", letters)), "HI J\nK"),
-  ]);
+  ])
 }
 
 function test_graphics(): test.TestOutcome {
-  return all_of([
+  all_of([
     // `cm` scales the text, and `Q` restores the matrix.
     test.assert_eq(plain("q 2 0 0 2 0 0 cm BT /F1 10 Tf 10 10 Td (a) Tj ET Q BT /F1 10 Tf 31 20 Td (b) Tj ET"), "ab"),
     test.assert_eq(plain("q 2 0 0 2 0 0 cm BT /F1 10 Tf 10 10 Td (a) Tj ET BT /F1 10 Tf 31 20 Td (b) Tj ET Q"), "a\nb"),
@@ -214,7 +214,7 @@ function test_graphics(): test.TestOutcome {
     test.assert_eq(plain("BT /F1 -10 Tf -1 0 0 -1 100 100 Tm (ab) Tj 1 0 0 1 113 100 Tm /F1 10 Tf (c) Tj ET"), "ab c"),
     test.assert_eq(plain("BT /F1 10 Tf 0 0 0 0 0 0 Tm (ab) Tj 0 0 0 0 0 0 cm (c) Tj ET"), "abc"),
     test.assert_eq(plain("Q Q BT /F1 0 Tf (a) Tj (b) Tj ET"), "ab"),
-  ]);
+  ])
 }
 
 // The first page of `m` with the place of each glyph.
@@ -225,17 +225,17 @@ function placed_of(m: Made): Option[text.Placed] {
   let Some(p) = d.page(0) else {
     return None;
   };
-  return text.placed(d, p).ok();
+  text.placed(d, p).ok()
 }
 
 // The number `x` with two decimal places at most.
 function num(x: f64): string {
   let r = (x * 100.0).round() / 100.0;
-  return if r == 0.0 { "0" } else { r.to_string() };
+  if r == 0.0 { "0" } else { r.to_string() }
 }
 
 function cell_text(c: text.Cell): string {
-  return [num(c.x), num(c.y), num(c.ax), num(c.ay), num(c.bx), num(c.by)].join(" ");
+  [num(c.x), num(c.y), num(c.ax), num(c.ay), num(c.bx), num(c.by)].join(" ")
 }
 
 // The text of the first page of `m`, the bytes where the text of each
@@ -248,12 +248,12 @@ function places(m: Made, which: [i32]): string {
   for k in which {
     out = out.append(cell_text(t.cell(k)));
   }
-  return out.join(" | ");
+  out.join(" | ")
 }
 
 // As `places`, for a page with the content `content` in Helvetica.
 function plain_places(content: string, which: [i32]): string {
-  return places(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA), which);
+  places(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA), which)
 }
 
 // The cell of a glyph has its corner below the baseline by the descent
@@ -268,7 +268,7 @@ function test_places(): test.TestOutcome {
   let down = composite("BT /F1 10 Tf 100 700 Td <00010002> Tj ET", "/Encoding /Identity-V", "", letters);
   let falls = composite("BT /F1 10 Tf 100 700 Td <000100020001> Tj ET", "/Encoding /Identity-V", "/DW2 [880 -1500] /W2 [2 [-700 500 880]]", letters);
   let form = one_page("/Font << /F1 5 0 R >> /XObject << /X1 6 0 R >>", "/X1 Do").object(5, HELVETICA).stream(6, "/Subtype /Form /Matrix [2 0 0 2 0 -50]", "BT /F1 10 Tf 10 100 Td (a) Tj ET");
-  return all_of([
+  all_of([
     // Helvetica has no font descriptor here: 0.2 of the size is below
     // the baseline, and 0.8 is above it. The space is a glyph.
     test.assert_eq(plain_places("BT /F1 12 Tf 20 250 Td (Hello World) Tj ET", [0, 5]), "Hello World | 0 1 2 3 4 5 6 7 8 9 10 | 20 247.6 8.66 0 0 12 | 47.34 247.6 3.34 0 0 12"),
@@ -295,7 +295,7 @@ function test_places(): test.TestOutcome {
     // The matrix of a form.
     test.assert_eq(places(form, [0]), "a | 0 | 20 146 11.12 0 0 20"),
     test.assert_eq(plain_places("", []), " | "),
-  ]);
+  ])
 }
 
 // The cells of the bytes `from` to `to` of the text of a page with the
@@ -304,7 +304,7 @@ function runs(content: string, from: i32, to: i32): string {
   let Some(t) = placed_of(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA)) else {
     return "no text";
   };
-  return t.cells_of(from, to).map((c: text.Cell): string => cell_text(c)).join(" | ");
+  t.cells_of(from, to).map((c: text.Cell): string => cell_text(c)).join(" | ")
 }
 
 // The cells of a part of the text: one cell for the glyphs that continue
@@ -313,7 +313,7 @@ function test_cells_of(): test.TestOutcome {
   let hello = "BT /F1 12 Tf 20 250 Td (Hello World) Tj ET";
   let lines = "BT /F1 10 Tf 12 TL 20 250 Td (one) Tj T* (two) Tj ET";
   let columns = "BT /F1 10 Tf 20 250 Td (a) Tj 100 0 Td (b) Tj ET";
-  return all_of([
+  all_of([
     test.assert_eq(runs(hello, 0, 5), "20 247.6 27.34 0 0 12"),
     test.assert_eq(runs(hello, 6, 11), "50.67 247.6 31.33 0 0 12"),
     test.assert_eq(runs(hello, 0, 11), "20 247.6 62 0 0 12"),
@@ -330,7 +330,7 @@ function test_cells_of(): test.TestOutcome {
     test.assert_eq(runs("BT /F1 10 Tf 0 1 -1 0 100 50 Tm (Up) Tj ET", 0, 2), "102 50 0 12.78 -10 0"),
     // Glyphs of two sizes on one line are two cells.
     test.assert_eq(runs("BT /F1 10 Tf 20 250 Td (a) Tj /F1 20 Tf (b) Tj ET", 0, 2), "20 248 5.56 0 0 10 | 25.56 246 11.12 0 0 20"),
-  ]);
+  ])
 }
 
 function test_forms(): test.TestOutcome {
@@ -341,14 +341,14 @@ function test_forms(): test.TestOutcome {
   // The form with no resources has those of the form around it.
   m = m.stream(8, "/Subtype /Form", "BT /F1 10 Tf 10 20 Td (b) Tj ET");
   m = m.stream(9, "/Subtype /Image /Width 1 /Height 1", "BT (image) Tj ET");
-  return test.assert_eq(text_of(m), "a\nα\nβ\na");
+  test.assert_eq(text_of(m), "a\nα\nβ\na")
 }
 
 function test_inline_image(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(plain("BT /F1 10 Tf 10 100 Td (a) Tj ET BI /W 2 /H 2 /BPC 8 /CS /G ID (x) Tj EI BT 10 80 Td (b) Tj ET"), "a\nb"),
     test.assert_eq(plain("BT /F1 10 Tf (a) Tj ET BI /W 2 ID (x) Tj"), "a"),
-  ]);
+  ])
 }
 
 // A file whose forms 10 to 25 each paint the next form four times.
@@ -358,7 +358,7 @@ function wide_forms(): Made {
     let next = if n == 25 { "BT /F1 10 Tf (x) Tj ET" } else { "/X Do /X Do /X Do /X Do" };
     m = m.stream(n, "/Subtype /Form /Resources << /Font << /F1 5 0 R >> /XObject << /X " + (n + 1).to_string() + " 0 R >> >>", next);
   }
-  return m;
+  m
 }
 
 function test_hostile(): test.TestOutcome {
@@ -371,7 +371,7 @@ function test_hostile(): test.TestOutcome {
     fonts += "/F" + k.to_string() + " 10 Tf (" + (k % 10).to_string() + ") Tj ";
   }
   let loop_font = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf (ab) Tj ET").object(5, "<< /Type /Font /Subtype /Type0 /Encoding 5 0 R /DescendantFonts 5 0 R /ToUnicode 5 0 R /W 5 0 R >>");
-  return all_of([
+  all_of([
     test.assert_eq(plain("BT /F1 10 Tf (a) Tj (no end"), "a"),
     test.assert_eq(plain("BT /F1 10 Tf (a) Tj [(b) (no end"), "a"),
     test.assert_eq(plain("BT /F1 10 Tf (a) Tj <4 Tj > ] } ) Tj << /A Tj >> Tj TJ Tf Td Tm ' \" Tc Do cm (b) Tj"), "ab"),
@@ -386,7 +386,7 @@ function test_hostile(): test.TestOutcome {
     test.assert_eq(text_of(loop_font), "�"),
     // The budget of a small document stops the forms.
     test.assert_eq(text_with(wide_forms(), 100000).len() < 100, true),
-  ]);
+  ])
 }
 
 // A page that shows one letter in each of 20 fonts, and then `z`. Each
@@ -402,13 +402,13 @@ function many_fonts(keys: string): Made {
   for k in 0..20 {
     m = m.object(10 + k, "<< /Type /Font " + keys + " >>");
   }
-  return m;
+  m
 }
 
 // The count of the letters of the text of `m` for a large budget and for
 // a small one.
 function lengths(m: Made, large: i32, small: i32): string {
-  return text_with(m, large).len().to_string() + " " + (text_with(m, small).len() < 21).to_string();
+  text_with(m, large).len().to_string() + " " + (text_with(m, small).len() < 21).to_string()
 }
 
 // A read of an indirect object uses the budget for the bytes of the
@@ -422,7 +422,7 @@ function test_read_budget(): test.TestOutcome {
   let forms = one_page("/XObject << /X 6 0 R >>", "/X Do ".repeat(20) + "BT /F1 10 Tf (z) Tj ET").stream(6, "/Subtype /Form /Matrix 7 0 R", "").object(7, "[1 0 0 1 0 0" + wide + "]");
   let bomb = hex.encode(deflate.zlib_compress(" ".repeat(50000).bytes(), 6));
   let bombs = one_page("/XObject << /X 6 0 R >>", "/X Do ".repeat(20) + "BT /F1 10 Tf (z) Tj ET").stream(6, "/Subtype /Form /Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 2 /BitsPerComponent 4 >>]", bomb);
-  return all_of([
+  all_of([
     // The widths of each font are an array of 1000 bytes.
     test.assert_eq(lengths(many_fonts(simple + "/FirstChar 97 /Widths 5 0 R").object(5, "[" + wide + "500]"), 100000, 12000), "21 true"),
     // An encoding of 1000 bytes.
@@ -436,7 +436,7 @@ function test_read_budget(): test.TestOutcome {
     test.assert_eq(text_with(forms, 100000) + " " + text_with(forms, 30000), "z "),
     // A form whose 300 bytes make 50000 bytes, and then give an error.
     test.assert_eq(text_with(bombs, 2000000) + " " + text_with(bombs, 200000), "z "),
-  ]);
+  ])
 }
 
 // One array that refers 20000 times to an object of 200000 bytes. The
@@ -446,10 +446,10 @@ function test_many_references(): test.TestOutcome {
   let far = "[" + " ".repeat(200000) + "]";
   let widths = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf (a) Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /Widths " + refs + " >>");
   let filters = one_page("/Font << /F1 5 0 R >> /XObject << /X 6 0 R >>", "/X Do BT /F1 10 Tf (a) Tj ET").object(5, HELVETICA).stream(6, "/Subtype /Form /Filter " + refs, "");
-  return all_of([
+  all_of([
     test.assert_eq(text_with(widths.object(20, far), 150000).len() <= 1, true),
     test.assert_eq(text_with(filters.object(20, far), 150000), ""),
-  ]);
+  ])
 }
 
 // Opens the bytes and reads the text of its first pages. A file of any
@@ -467,7 +467,7 @@ function wrong_places(t: text.Placed): string {
     }
     last = start;
   }
-  return if t.cells_of(0, t.text.len()).len() > t.count() { "more cells than glyphs" } else { "" };
+  if t.cells_of(0, t.text.len()).len() > t.count() { "more cells than glyphs" } else { "" }
 }
 
 function check_text(bytes: u8[]): test.TestOutcome {
@@ -487,7 +487,7 @@ function check_text(bytes: u8[]): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_known_fonts(): test.TestOutcome {
@@ -511,7 +511,7 @@ function test_known_fonts(): test.TestOutcome {
     known = fonts;
     out += found + "|";
   }
-  return test.assert_eq(out, "α|β|");
+  test.assert_eq(out, "α|β|")
 }
 
 function main(): i32 {
@@ -536,5 +536,5 @@ function main(): i32 {
     (wide_forms().text + "trailer\n<< /Root 1 0 R >>\n").bytes(),
   ];
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_text);
-  return r.finish();
+  r.finish()
 }

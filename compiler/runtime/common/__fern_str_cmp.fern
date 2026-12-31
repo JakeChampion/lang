@@ -27,5 +27,5 @@ function __fern_str_cmp(a: string, b: string): i32 {
     p += 1;
     q += 1;
   }
-  return dl;
+  dl
 }

@@ -24,7 +24,7 @@ pub const REF_DELTA: i32 = 7;
 const MAX_CHAIN: i32 = 4096;
 
 function be32(b: u8[], at: i32): i64 {
-  return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
+  b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64
 }
 
 // The index of one packfile. `width` is the length of a name. `fanout` is the
@@ -69,17 +69,17 @@ pub function index_of(bytes: u8[], width: i32, path: string): Result[Index, stri
     return Err("wrong index v2 file size in " + path);
   }
   let c = count as i32;
-  return Ok(Index { bytes: bytes, version: 2, width: width, count: c, fanout: 8, names: 1032, stride: width, offsets: 1032 + c * (width + 4), large: 1032 + c * (width + 8) });
+  Ok(Index { bytes: bytes, version: 2, width: width, count: c, fanout: 8, names: 1032, stride: width, offsets: 1032 + c * (width + 4), large: 1032 + c * (width + 8) })
 }
 
 // The name of the object `i` of the index.
 pub function name_at(ix: Index, i: i32): u8[] {
   let at = ix.names + i * ix.stride;
-  return array.slice(ix.bytes, at, at + ix.width);
+  array.slice(ix.bytes, at, at + ix.width)
 }
 
 pub function hex_name_at(ix: Index, i: i32): string {
-  return hex.encode(name_at(ix, i));
+  hex.encode(name_at(ix, i))
 }
 
 // The offset in the packfile of the object `i`, or -1 when the table of
@@ -96,12 +96,12 @@ pub function offset_at(ix: Index, i: i32): i64 {
   if at < ix.large || at + 8 > ix.bytes.len() - 2 * ix.width {
     return -1;
   }
-  return be32(ix.bytes, at) << 32 | be32(ix.bytes, at + 4);
+  be32(ix.bytes, at) << 32 | be32(ix.bytes, at + 4)
 }
 
 // The CRC of the bytes of the object `i`, in an index of version 2.
 pub function crc_at(ix: Index, i: i32): i64 {
-  return be32(ix.bytes, 1032 + ix.count * ix.width + 4 * i);
+  be32(ix.bytes, 1032 + ix.count * ix.width + 4 * i)
 }
 
 // The verification error for a pack opened through this index, or an empty string.
@@ -124,13 +124,13 @@ pub function verification_error(ix: Index, path: string, size: i64, header: stri
   if size < ix.width as i64 {
     return "error reading from " + path + ": Invalid argument";
   }
-  return if trailer == text_of(pack_sum(ix)) { "" } else { "packfile " + path + " does not match index" };
+  if trailer == text_of(pack_sum(ix)) { "" } else { "packfile " + path + " does not match index" }
 }
 
 // The checksum of the packfile, at the end of the index.
 pub function pack_sum(ix: Index): u8[] {
   let n = ix.bytes.len();
-  return array.slice(ix.bytes, n - 2 * ix.width, n - ix.width);
+  array.slice(ix.bytes, n - 2 * ix.width, n - ix.width)
 }
 
 function compare(ix: Index, i: i32, name: u8[], prefix: i64): i32 {
@@ -149,14 +149,14 @@ function compare(ix: Index, i: i32, name: u8[], prefix: i64): i32 {
       return if b[at + k] < name[k] { -1 } else { 1 };
     }
   }
-  return 0;
+  0
 }
 
 // The first and the end of the objects whose name starts with `byte`.
 function bucket(ix: Index, byte: i32): (i32, i32) {
   let fan = ix.fanout;
   let lo = if byte == 0 { 0 } else { be32(ix.bytes, fan + (byte - 1) * 4) as i32 };
-  return (lo, be32(ix.bytes, fan + byte * 4) as i32);
+  (lo, be32(ix.bytes, fan + byte * 4) as i32)
 }
 
 // The place in the index of the object with the name `name`, or -1.
@@ -180,7 +180,7 @@ pub function find(ix: Index, name: u8[]): i32 {
       hi = mid;
     }
   }
-  return -1;
+  -1
 }
 
 // The value of the hexadecimal digit `c`, or 0.
@@ -191,7 +191,7 @@ function digit(c: u8): i32 {
   if c >= b'A' {
     return (c - b'A') as i32 + 10;
   }
-  return (c - b'0') as i32;
+  (c - b'0') as i32
 }
 
 // The order of the name at `at` of `bytes` against the digits `short`: 0
@@ -205,12 +205,12 @@ pub function compare_digits(bytes: u8[], at: i32, short: string): i32 {
       return if have < want { -1 } else { 1 };
     }
   }
-  return 0;
+  0
 }
 
 // The first name of `byte` for digits of two or more.
 pub function first_byte(short: string): i32 {
-  return digit(short[0]) * 16 + digit(short[1]);
+  digit(short[0]) * 16 + digit(short[1])
 }
 
 // The names in the index that start with the hexadecimal digits `short`, of
@@ -235,13 +235,13 @@ pub function with_prefix(ix: Index, short: string, limit: i32): string[] {
     found = found.append(hex_name_at(ix, lo));
     lo += 1;
   }
-  return found;
+  found
 }
 
 // The offset of the object `name` in the packfile of the index, or -1.
 pub function offset_of(ix: Index, name: u8[]): i64 {
   let i = find(ix, name);
-  return if i < 0 { -1 } else { offset_at(ix, i) };
+  if i < 0 { -1 } else { offset_at(ix, i) }
 }
 
 // ---- Objects of a packfile ----
@@ -252,7 +252,7 @@ pub function offset_of(ix: Index, name: u8[]): i64 {
 pub struct Entry { kind: i32, size: i64, data_at: i64, base_offset: i64, base_name: u8[], ok: bool }
 
 function no_entry(): Entry {
-  return Entry { kind: 0, size: 0, data_at: 0, base_offset: -1, base_name: [], ok: false };
+  Entry { kind: 0, size: 0, data_at: 0, base_offset: -1, base_name: [], ok: false }
 }
 
 // A part of a packfile: `bytes` starts at the offset `shift` of the file.
@@ -262,12 +262,12 @@ pub struct Window { bytes: string, shift: i64, width: i32 }
 
 // The whole packfile `data`, with names of `width` bytes.
 pub function whole(data: string, width: i32): Window {
-  return Window { bytes: data, shift: 0, width: width };
+  Window { bytes: data, shift: 0, width: width }
 }
 
 // The bytes `data` as the text of a part.
 pub function text_of(data: u8[]): string {
-  return unsafe { string_from_bytes_unchecked(data) };
+  unsafe { string_from_bytes_unchecked(data) }
 }
 
 // The bytes of a packfile for the reads of its objects. `part` gives a part
@@ -288,7 +288,7 @@ pub const LINK_BYTES: i32 = 64;
 
 // The source of the packfile `data` in memory.
 pub function memory(data: string, base: (u8[]) => i64, width: i32): Source {
-  return Source { part: (at: i64, most: i32): Window => whole(data, width), base: base };
+  Source { part: (at: i64, most: i32): Window => whole(data, width), base: base }
 }
 
 // The header of the object at the offset `offset` of the file. `data_at`
@@ -344,7 +344,7 @@ pub function entry_in(w: Window, offset: i64): Entry {
   if back <= 0 || back >= offset {
     return no_entry();
   }
-  return Entry { ...e, data_at: at as i64 + w.shift, base_offset: offset - back };
+  Entry { ...e, data_at: at as i64 + w.shift, base_offset: offset - back }
 }
 
 // The data of the entry: the inflated bytes of its zlib stream. The second
@@ -357,7 +357,7 @@ pub function inflated_in(w: Window, e: Entry): Result[(u8[], i64), string] {
   if from < 0 || from + 2 > w.bytes.len() as i64 {
     return Err("a packed object has no data");
   }
-  return match deflate.inflate_from(w.bytes.as_bytes(), from as i32 + 2, e.size as i32) {
+  match deflate.inflate_from(w.bytes.as_bytes(), from as i32 + 2, e.size as i32) {
     Ok(got) => {
       if got.out.len() as i64 != e.size {
         return Err("a packed object has a wrong size");
@@ -365,7 +365,7 @@ pub function inflated_in(w: Window, e: Entry): Result[(u8[], i64), string] {
       Ok((got.out, e.data_at + 2 + got.consumed as i64 + 4))
     },
     Err(why) => Err("a packed object is corrupt: " + why.message()),
-  };
+  }
 }
 
 // The place after the object at `offset` of `w`: after its zlib stream.
@@ -374,20 +374,20 @@ pub function end_of(w: Window, offset: i64): i64 {
   if !e.ok {
     return -1;
   }
-  return match inflated_in(w, e) {
+  match inflated_in(w, e) {
     Ok((_, end)) => end,
     Err(_) => -1,
-  };
+  }
 }
 
 pub function kind_name(kind: i32): string {
-  return match kind {
+  match kind {
     1 => "commit",
     2 => "tree",
     3 => "blob",
     4 => "tag",
     _ => "",
-  };
+  }
 }
 
 // A number of a delta: seven bits for each byte, the low bits first.
@@ -404,7 +404,7 @@ function delta_number(delta: u8[], from: i32): (i64, i32) {
       return (n, at);
     }
   }
-  return (-1, at);
+  (-1, at)
 }
 
 // The object that the delta makes from `base`. A copy instruction takes a
@@ -467,7 +467,7 @@ pub function apply_delta(base: u8[], delta: u8[]): Result[u8[], string] {
   if out.len() as i64 != size {
     return Err("a delta makes a wrong size");
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The offsets of the chain of the object at `offset`: the object, then its
@@ -494,7 +494,7 @@ pub function chain_in(src: Source, offset: i64): Result[i64[], string] {
     }
     chain = chain.append(at);
   }
-  return Err("a chain of deltas is too long");
+  Err("a chain of deltas is too long")
 }
 
 // The objects that were the base of a delta, by offset. A chain of deltas
@@ -505,7 +505,7 @@ pub struct Cache { at: Map[i64, objects.Object], bytes: i64 }
 const CACHE_BYTES: i64 = 100663296;
 
 pub function cache_new(): Cache {
-  return Cache { at: Map { }, bytes: 0 };
+  Cache { at: Map { }, bytes: 0 }
 }
 
 function cached(c: Cache, offset: i64, o: objects.Object): Cache {
@@ -516,7 +516,7 @@ function cached(c: Cache, offset: i64, o: objects.Object): Cache {
     let empty: Map[i64, objects.Object] = Map { };
     return Cache { at: empty.insert(offset, o), bytes: o.body.len() as i64 };
   }
-  return Cache { at: c.at.insert(offset, o), bytes: c.bytes + o.body.len() as i64 };
+  Cache { at: c.at.insert(offset, o), bytes: c.bytes + o.body.len() as i64 }
 }
 
 // The object at `offset`, with each delta applied, and the cache with the
@@ -579,7 +579,7 @@ pub function object_cached(src: Source, offset: i64, c: Cache): (Result[objects.
     now = objects.Object { kind: now.kind, body: body };
     i -= 1;
   }
-  return (Ok(now), cache);
+  (Ok(now), cache)
 }
 
 // The two numbers at the start of a delta have nine bytes each at most.
@@ -601,7 +601,7 @@ function delta_size(w: Window, e: Entry): i64 {
   }
   let (_, a) = delta_number(head, 0);
   let (size, _) = delta_number(head, a);
-  return size;
+  size
 }
 
 // The kind of the object that the chain of deltas from `e` starts at.
@@ -623,7 +623,7 @@ function base_kind(src: Source, e: Entry): Result[i32, string] {
     }
     steps += 1;
   }
-  return Ok(e.kind);
+  Ok(e.kind)
 }
 
 // The kind and the size of the object at `offset`, with no inflate of a
@@ -653,5 +653,5 @@ pub function info_in(src: Source, offset: i64): Result[(string, i64), string] {
   if name.len() == 0 || size < 0 {
     return Err("a packed object has an unknown kind");
   }
-  return Ok((name, size));
+  Ok((name, size))
 }

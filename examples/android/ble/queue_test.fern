@@ -29,7 +29,7 @@ function output_text(commands: queue.Command[], reports: queue.Report[]): string
   for r in reports {
     right = right.append(r.to_string());
   }
-  return (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") });
+  (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") })
 }
 
 // The queue after the events of `script`, and one line for each step.
@@ -40,29 +40,29 @@ function play(q: queue.Queue, script: (i64, queue.Event)[]): (queue.Queue, strin
     q = next;
     lines = lines.append(f"{now}: " + output_text(commands, reports));
   }
-  return (q, lines.join("\n"));
+  (q, lines.join("\n"))
 }
 
 function fresh(): queue.Queue {
-  return queue.new(queue.DEFAULTS);
+  queue.new(queue.DEFAULTS)
 }
 
 // A queue with a connection, at the time 10.
 function connected(): queue.Queue {
   let (q, _) = play(fresh(), [(0i64, queue.Open { auto: false }), (10i64, queue.Connected)]);
-  return q;
+  q
 }
 
 function read(tag: i32, ch: queue.Characteristic): queue.Event {
-  return queue.Submit { tag: tag, op: queue.Read(ch) };
+  queue.Submit { tag: tag, op: queue.Read(ch) }
 }
 
 function value(ch: queue.Characteristic, status: i32, bytes: u8[]): queue.Event {
-  return queue.CharacteristicRead { ch: ch, status: status, value: bytes };
+  queue.CharacteristicRead { ch: ch, status: status, value: bytes }
 }
 
 function deadline_text(q: queue.Queue): string {
-  return q.deadline().map((at: i64) => at.to_string()).unwrap_or("none");
+  q.deadline().map((at: i64) => at.to_string()).unwrap_or("none")
 }
 
 function test_one_at_a_time(): test.TestOutcome {
@@ -103,7 +103,7 @@ function test_one_at_a_time(): test.TestOutcome {
   if lines != want.join("\n") {
     return test.fail(lines);
   }
-  return test.assert_eq(f"{q.depth()} {q.mtu} {q.ready()} " + deadline_text(q), "0 247 true none");
+  test.assert_eq(f"{q.depth()} {q.mtu} {q.ready()} " + deadline_text(q), "0 247 true none")
 }
 
 // An event that is not the answer of the operation in progress does
@@ -137,7 +137,7 @@ function test_other_answers(): test.TestOutcome {
     "30: - | -",
     "31: - | 2 ok",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 function test_notifications(): test.TestOutcome {
@@ -170,7 +170,7 @@ function test_notifications(): test.TestOutcome {
     "17: close | down requested",
     "18: - | -",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // An operation with no answer ends the connection, because an answer that
@@ -196,13 +196,13 @@ function test_operation_timeout(): test.TestOutcome {
     "10200: close | down stalled",
     "10201: - | 4 not connected",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // An answer that comes with its time limit is in time.
 function test_answer_at_the_limit(): test.TestOutcome {
   let (q, lines) = play(connected(), [(100i64, read(1, BATTERY)), (10100i64, value(BATTERY, 0, [0x64u8])), (10101i64, queue.Tick)]);
-  return test.assert_eq(lines, ["100: read 2a19 | -", "10100: - | 1 value 64", "10101: - | -"].join("\n"));
+  test.assert_eq(lines, ["100: read 2a19 | -", "10100: - | 1 value 64", "10101: - | -"].join("\n"))
 }
 
 // GATT_ERROR gives a new try after 250 ms, then 500 ms, then 1000 ms.
@@ -244,7 +244,7 @@ function test_operation_retry(): test.TestOutcome {
   if first + "\n" + rest != want.join("\n") {
     return test.fail(first + "\n" + rest);
   }
-  return test.assert_eq(waits, "450");
+  test.assert_eq(waits, "450")
 }
 
 // A status that is not GATT_ERROR ends the operation at once.
@@ -258,7 +258,7 @@ function test_operation_failure(): test.TestOutcome {
   if lines != ["100: read 2a19 | -", "101: - | -", "110: mtu 517 | 1 failed 5", "120: - | 2 failed 257"].join("\n") {
     return test.fail(lines);
   }
-  return test.assert_eq(q.mtu, 23);
+  test.assert_eq(q.mtu, 23)
 }
 
 function test_connect_retry(): test.TestOutcome {
@@ -288,7 +288,7 @@ function test_connect_retry(): test.TestOutcome {
     "2000: close | 1 not connected, down refused 133",
     "2001: - | -",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 function test_connect_after_retry(): test.TestOutcome {
@@ -304,13 +304,13 @@ function test_connect_after_retry(): test.TestOutcome {
     (400i64, queue.Connected),
   ]);
   let want = ["0: connect | -", "5: - | -", "100: close | -", "200: - | -", "201: - | -", "202: - | -", "350: connect | -", "400: read 2a19 | up"];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // A status that is not GATT_ERROR gets no new try from the queue.
 function test_connect_refused(): test.TestOutcome {
   let (q, lines) = play(fresh(), [(0i64, queue.Open { auto: false }), (100i64, queue.Disconnected(62)), (101i64, queue.Open { auto: false })]);
-  return test.assert_eq(lines, ["0: connect | -", "100: close | down refused 62", "101: connect | -"].join("\n"));
+  test.assert_eq(lines, ["0: connect | -", "100: close | down refused 62", "101: connect | -"].join("\n"))
 }
 
 function test_connect_timeout(): test.TestOutcome {
@@ -330,7 +330,7 @@ function test_connect_timeout(): test.TestOutcome {
   if [direct, auto, later].join("\n") != want.join("\n") {
     return test.fail([direct, auto, later].join("\n"));
   }
-  return test.assert_eq(waits, "none");
+  test.assert_eq(waits, "none")
 }
 
 // The connection ends with operations in the queue.
@@ -354,7 +354,7 @@ function test_connection_lost(): test.TestOutcome {
   if lines != want.join("\n") {
     return test.fail(lines);
   }
-  return test.assert_eq(f"{q.depth()} {q.ready()} " + deadline_text(q), "0 false none");
+  test.assert_eq(f"{q.depth()} {q.ready()} " + deadline_text(q), "0 false none")
 }
 
 function test_shut(): test.TestOutcome {
@@ -384,12 +384,12 @@ function test_shut(): test.TestOutcome {
     "2030: close | down requested",
     "2031: - | -",
   ];
-  return test.assert_eq([idle, connecting, waiting, ready, silent].join("\n"), want.join("\n"));
+  test.assert_eq([idle, connecting, waiting, ready, silent].join("\n"), want.join("\n"))
 }
 
 function test_submit_with_no_connection(): test.TestOutcome {
   let (q, lines) = play(fresh(), [(0i64, read(1, BATTERY)), (1i64, queue.Open { auto: false }), (2i64, read(2, BATTERY)), (3i64, queue.Connected)]);
-  return test.assert_eq(lines, ["0: - | 1 not connected", "1: connect | -", "2: - | -", "3: read 2a19 | up"].join("\n"));
+  test.assert_eq(lines, ["0: - | 1 not connected", "1: connect | -", "2: - | -", "3: read 2a19 | up"].join("\n"))
 }
 
 // A device can change the MTU when no operation asked for that. A new
@@ -398,11 +398,11 @@ function test_mtu(): test.TestOutcome {
   let (q1, _) = play(connected(), [(20i64, queue.MtuChanged { mtu: 185, status: 0 })]);
   let (q2, _) = play(q1, [(21i64, queue.MtuChanged { mtu: 100, status: 133 })]);
   let (q3, _) = play(q2, [(30i64, queue.Disconnected(8)), (31i64, queue.MtuChanged { mtu: 99, status: 0 }), (40i64, queue.Open { auto: false }), (50i64, queue.Connected)]);
-  return test.assert_eq(f"{q1.mtu} {q2.mtu} {q3.mtu}", "185 185 23");
+  test.assert_eq(f"{q1.mtu} {q2.mtu} {q3.mtu}", "185 185 23")
 }
 
 function test_cccd_value(): test.TestOutcome {
-  return test.assert_eq(hex.encode(queue.Off.encode()) + " " + hex.encode(queue.Notify.encode()) + " " + hex.encode(queue.Indicate.encode()), "0000 0100 0200");
+  test.assert_eq(hex.encode(queue.Off.encode()) + " " + hex.encode(queue.Notify.encode()) + " " + hex.encode(queue.Indicate.encode()), "0000 0100 0200")
 }
 
 // The reports of the queue when Android refuses the command of `op`: the
@@ -416,7 +416,7 @@ function refusal(op: queue.Operation): string {
     return "no event";
   };
   let (after, more, reports) = queue.step(q, 101, event);
-  return output_text(more, reports) + f" depth={after.depth()} deadline=" + deadline_text(after);
+  output_text(more, reports) + f" depth={after.depth()} deadline=" + deadline_text(after)
 }
 
 function test_refused_commands(): test.TestOutcome {
@@ -436,36 +436,36 @@ function test_refused_commands(): test.TestOutcome {
     none.to_string(),
   ];
   let ended = "- | 4 failed 257 depth=0 deadline=none";
-  return test.assert_eq(got.join("\n"), [ended, ended, ended, ended, ended, "close | down refused 257", "true"].join("\n"));
+  test.assert_eq(got.join("\n"), [ended, ended, ended, ended, ended, "close | down refused 257", "true"].join("\n"))
 }
 
 // The event that answers the operation `op` with `status`.
 function answer(op: queue.Operation, status: i32): queue.Event {
-  return match op {
+  match op {
     queue.Discover => queue.ServicesDiscovered(status),
     queue.Read(ch) => queue.CharacteristicRead { ch: ch, status: status, value: [0x2au8] },
     queue.Write { ch, .. } => queue.CharacteristicWritten { ch: ch, status: status },
     queue.Subscribe { ch, .. } => queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status },
     queue.RequestMtu(mtu) => queue.MtuChanged { mtu: mtu, status: status },
-  };
+  }
 }
 
 function some_operation(k: i32): queue.Operation {
-  return match k {
+  match k {
     0 => queue.Discover,
     1 => queue.Read(BATTERY),
     2 => queue.Write { ch: CONTROL, value: [0x01u8], response: k % 2 == 0 },
     3 => queue.Subscribe { ch: RATE, mode: queue.Notify },
     _ => queue.RequestMtu(247),
-  };
+  }
 }
 
 function some_status(k: i32): i32 {
-  return match k {
+  match k {
     0 => 133,
     1 => 5,
     _ => 0,
-  };
+  }
 }
 
 // The model of the transport for the random test: what Android has in
@@ -475,7 +475,7 @@ function some_status(k: i32): i32 {
 struct Model { link: bool, up: bool, flying: Option[queue.Operation], submitted: i32[], done: i32[], kinds: i32[], fault: string }
 
 function (m: Model) took(c: queue.Command): Model {
-  return match c {
+  match c {
     queue.Connect { .. } => if m.link { Model { ...m, fault: "a Connect before the Close of the last connection" } } else { Model { ...m, link: true } },
     queue.Disconnect => if m.link { m } else { Model { ...m, fault: "a Disconnect with no connection" } },
     queue.Close => if m.link { Model { ...m, link: false, up: false, flying: None } } else { Model { ...m, fault: "a Close with no connection" } },
@@ -486,7 +486,7 @@ function (m: Model) took(c: queue.Command): Model {
     } else {
       Model { ...m, flying: Some(op) }
     },
-  };
+  }
 }
 
 function (m: Model) saw(r: queue.Report): Model {
@@ -499,7 +499,7 @@ function (m: Model) saw(r: queue.Report): Model {
     queue.TimedOut => 2,
     queue.NotConnected => 3,
   };
-  return Model { ...m, done: m.done.append(tag), kinds: m.kinds.with(kind, m.kinds[kind] + 1) };
+  Model { ...m, done: m.done.append(tag), kinds: m.kinds.with(kind, m.kinds[kind] + 1) }
 }
 
 // The next event of the random test, and the model after the transport
@@ -514,7 +514,7 @@ function next_event(m: Model, k: i32, tag: i32): (Model, queue.Event) {
       return (Model { ...m, up: true }, queue.Connected);
     }
   }
-  return match k % 16 {
+  match k % 16 {
     0 | 1 => (m, queue.Open { auto: k % 32 < 16 }),
     2 => (m, queue.Shut),
     3 | 4 | 5 | 6 | 7 => (Model { ...m, submitted: m.submitted.append(tag) }, queue.Submit { tag: tag, op: some_operation(k / 16 % 5) }),
@@ -524,7 +524,7 @@ function next_event(m: Model, k: i32, tag: i32): (Model, queue.Event) {
     // An answer that no operation waits for.
     11 when m.flying.is_none() => (m, answer(some_operation(k / 16 % 5), some_status(k / 16 % 3))),
     _ => (m, queue.Tick),
-  };
+  }
 }
 
 function tags(list: i32[]): string {
@@ -532,7 +532,7 @@ function tags(list: i32[]): string {
   for t in list {
     out = out.append(t.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // With any events, the queue has one operation in progress at most. Each
@@ -580,7 +580,7 @@ function test_random_events(): test.TestOutcome {
       return test.fail("the counts of the reports are " + tags(kinds));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -603,5 +603,5 @@ function main(): i32 {
   r = r.it("the descriptor value of each mode", test_cccd_value);
   r = r.it("a command that Android refuses ends its operation at once", test_refused_commands);
   r = r.it("random events keep the rules of the queue", test_random_events);
-  return r.finish();
+  r.finish()
 }

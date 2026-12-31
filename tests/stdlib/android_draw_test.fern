@@ -26,7 +26,7 @@ function count(f: draw.Frame, color: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // The disc covers about pi (r - 0.5)^2 pixels fully, has a smooth edge, and
@@ -40,7 +40,7 @@ function test_disc(): test.TestOutcome {
   let black: i32 = count(f, draw.rgb(0, 0, 0));
   let edge: i32 = 40 * 40 - full - black;
   let corners: bool = f.pixel(10, 10) == draw.rgb(0, 0, 0) && f.pixel(20, 20) == white;
-  return test.assert_eq((full > 260 && full < 300).to_string() + " " + (edge > 20).to_string() + " " + corners.to_string(), "true true true");
+  test.assert_eq((full > 260 && full < 300).to_string() + " " + (edge > 20).to_string() + " " + corners.to_string(), "true true true")
 }
 
 // A ring leaves its middle alone.
@@ -51,7 +51,7 @@ function test_ring(): test.TestOutcome {
   f.ring(20, 20, 15, 3, white);
   let middle: bool = f.pixel(20, 20) == draw.rgb(0, 0, 0);
   let band: bool = f.pixel(20, 6) == white && f.pixel(6, 20) == white;
-  return test.assert_eq(middle.to_string() + " " + band.to_string(), "true true");
+  test.assert_eq(middle.to_string() + " " + band.to_string(), "true true")
 }
 
 function test_large_disc_clips(): test.TestOutcome {
@@ -60,7 +60,7 @@ function test_large_disc_clips(): test.TestOutcome {
   let white = draw.rgb(255, 255, 255);
   f.disc(0, 0, 2147483647, white);
   f.ring(2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
-  return test.assert_eq(count(f, white), 35);
+  test.assert_eq(count(f, white), 35)
 }
 
 // A rounded rectangle fills its middle and its sides, and not the tips of
@@ -73,7 +73,7 @@ function test_round_rect(): test.TestOutcome {
   let inside: bool = f.pixel(30, 15) == white && f.pixel(30, 5) == white && f.pixel(5, 15) == white;
   let tips: bool = f.pixel(5, 5) == draw.rgb(0, 0, 0) && f.pixel(54, 24) == draw.rgb(0, 0, 0);
   let outside: bool = f.pixel(4, 15) == draw.rgb(0, 0, 0) && f.pixel(55, 15) == draw.rgb(0, 0, 0);
-  return test.assert_eq(inside.to_string() + " " + tips.to_string() + " " + outside.to_string(), "true true true");
+  test.assert_eq(inside.to_string() + " " + tips.to_string() + " " + outside.to_string(), "true true true")
 }
 
 function test_large_round_rect_clips(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_large_round_rect_clips(): test.TestOutcome {
   let white = draw.rgb(255, 255, 255);
   f.round_rect(-1000000, -1000000, 2000000, 2000000, 1000000, white);
   f.clip_corners(-1000000, -1000000, 2000000, 2000000, 1000000, draw.rgb(255, 0, 0));
-  return test.assert_eq(count(f, white), 35);
+  test.assert_eq(count(f, white), 35)
 }
 
 // Over a transparent pixel, a blend and a mask give the premultiplied
@@ -97,18 +97,18 @@ function test_premultiplied(): test.TestOutcome {
   let want = draw.rgba(100, 50, 25, 128);
   let got = (draw.over(half, 0) == want).to_string() + " " + (f.pixel(0, 0) == want).to_string() + " " + (f.pixel(1, 0) == draw.rgb(7, 8, 9)).to_string() + " " + f.pixel(2, 0).to_string();
   draw.release(f);
-  return test.assert_eq(got, "true true true 0");
+  test.assert_eq(got, "true true true 0")
 }
 
 function test_rgb(): test.TestOutcome {
-  return test.assert_eq(draw.rgb(1, 2, 3), -16777216 | 3 << 16 | 2 << 8 | 1);
+  test.assert_eq(draw.rgb(1, 2, 3), -16777216 | 3 << 16 | 2 << 8 | 1)
 }
 
 function test_rgba(): test.TestOutcome {
   let half = draw.rgba(200, 100, 50, 128);
   let got = (draw.rgba(1, 2, 3, 255) == draw.rgb(1, 2, 3)).to_string() + " " + (half >> 24 & 255).to_string() + " " + draw.over(half, draw.rgb(0, 0, 0)).to_string() + " " + draw.over(draw.rgba(9, 9, 9, 0), draw.rgb(1, 2, 3)).to_string();
   // 200 * 128 / 255 = 100, 100 * 128 / 255 = 50 and 50 * 128 / 255 = 25.
-  return test.assert_eq(got, "true 128 " + draw.rgb(100, 50, 25).to_string() + " " + draw.rgb(1, 2, 3).to_string());
+  test.assert_eq(got, "true 128 " + draw.rgb(100, 50, 25).to_string() + " " + draw.rgb(1, 2, 3).to_string())
 }
 
 // A shape with an alpha blends over the pixels under it: a fill, and the
@@ -121,7 +121,7 @@ function test_alpha_shapes(): test.TestOutcome {
   f.fill(0, 0, 10, 40, half);
   f.disc(30, 30, 6, half);
   let got = (f.pixel(5, 5) == draw.over(half, draw.rgb(0, 0, 200))).to_string() + " " + (f.pixel(5, 35) == draw.over(half, draw.rgb(0, 0, 0))).to_string() + " " + (f.pixel(30, 30) == draw.over(half, draw.rgb(0, 0, 0))).to_string() + " " + (f.pixel(15, 5) == draw.rgb(0, 0, 200)).to_string();
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 // `store_words` writes one opaque pixel for each word, and refuses words
@@ -129,12 +129,14 @@ function test_alpha_shapes(): test.TestOutcome {
 function test_store_words(): test.TestOutcome {
   let f = draw.offscreen(2, 2);
   defer draw.release(f);
+  let before = draw.rgb(1, 2, 3);
+  f.fill(0, 0, 2, 2, before);
   let short = f.store_words([1u32, 2u32, 3u32]);
-  let empty = f.pixel(0, 0);
+  let kept = f.pixel(0, 0) == before;
   let ok = f.store_words([0x102030u32, 0xFF0000u32, 0xFF00FF00u32, 255u32]);
   let want = [draw.rgb(16, 32, 48), draw.rgb(255, 0, 0), draw.rgb(0, 255, 0), draw.rgb(0, 0, 255)];
   let got = [f.pixel(0, 0), f.pixel(1, 0), f.pixel(0, 1), f.pixel(1, 1)];
-  return test.assert_eq(f"{short} {empty} {ok} {got == want}", "false 0 true true");
+  test.assert_eq(f"{short} {kept} {ok} {got == want}", "false true true true")
 }
 
 // `store` writes the pixel word with no blend, and clips to the frame.
@@ -145,7 +147,7 @@ function test_store(): test.TestOutcome {
   let clear = draw.rgba(255, 255, 255, 0);
   f.store(-3, -3, 5, 5, clear);
   let got = (f.pixel(1, 1) == clear).to_string() + " " + (f.pixel(2, 2) == draw.rgb(0, 0, 200)).to_string() + " " + count(f, clear).to_string();
-  return test.assert_eq(got, "true true 4");
+  test.assert_eq(got, "true true 4")
 }
 
 function test_fill_clips(): test.TestOutcome {
@@ -154,7 +156,7 @@ function test_fill_clips(): test.TestOutcome {
   let red = draw.rgb(255, 0, 0);
   f.fill(7, 5, 10, 10, red);
   f.fill(-5, -5, 6, 7, red);
-  return test.assert_eq(count(f, red), 3 * 3 + 1 * 2);
+  test.assert_eq(count(f, red), 3 * 3 + 1 * 2)
 }
 
 function test_text_draws_inside_its_cells(): test.TestOutcome {
@@ -175,14 +177,14 @@ function test_text_draws_inside_its_cells(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq((inside > 40).to_string() + " " + outside.to_string() + " " + (count(f, white) > 10).to_string(), "true 0 true");
+  test.assert_eq((inside > 40).to_string() + " " + outside.to_string() + " " + (count(f, white) > 10).to_string(), "true 0 true")
 }
 
 function test_space_draws_nothing(): test.TestOutcome {
   let f = frame(40, 40);
   defer free_frame(f);
   f.text(0, 0, "  ", 1, draw.rgb(255, 255, 255));
-  return test.assert_eq(count(f, draw.rgb(0, 0, 0)), 40 * 40);
+  test.assert_eq(count(f, draw.rgb(0, 0, 0)), 40 * 40)
 }
 
 function test_scale_grows_the_text(): test.TestOutcome {
@@ -193,7 +195,7 @@ function test_scale_grows_the_text(): test.TestOutcome {
   let white = draw.rgb(255, 255, 255);
   small.text(0, 0, "8", 1, white);
   big.text(0, 0, "8", 2, white);
-  return test.assert_eq(count(big, white) >= 3 * count(small, white), true);
+  test.assert_eq(count(big, white) >= 3 * count(small, white), true)
 }
 
 function test_scaled_text_preserves_coverage(): test.TestOutcome {
@@ -214,11 +216,11 @@ function test_scaled_text_preserves_coverage(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(true, true);
+  test.assert_eq(true, true)
 }
 
 function test_width_counts_characters(): test.TestOutcome {
-  return test.assert_eq(draw.text_width("abc", 2).to_string() + " " + draw.text_width("é", 1).to_string(), (3 * 2 * draw.text_width("a", 1)).to_string() + " " + draw.text_width("a", 1).to_string());
+  test.assert_eq(draw.text_width("abc", 2).to_string() + " " + draw.text_width("é", 1).to_string(), (3 * 2 * draw.text_width("a", 1)).to_string() + " " + draw.text_width("a", 1).to_string())
 }
 
 function test_text_outside_is_clipped(): test.TestOutcome {
@@ -232,7 +234,7 @@ function test_text_outside_is_clipped(): test.TestOutcome {
   }
   f.text(-200, -200, "W", 3, draw.rgb(255, 255, 255));
   f.text(15, 15, "W", 3, draw.rgb(255, 255, 255));
-  return test.assert_eq(f.pixel(19, 19) != 0, true);
+  test.assert_eq(f.pixel(19, 19) != 0, true)
 }
 
 // The pixels of `s` drawn alone in white, row by row.
@@ -246,7 +248,7 @@ function drawn(s: string): i32[] {
       out = out.append(f.pixel(x, y));
     }
   }
-  return out;
+  out
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -258,7 +260,7 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A Latin letter with an accent has a glyph of its own, and so do the dashes
@@ -273,7 +275,7 @@ function test_latin_letters_have_glyphs(): test.TestOutcome {
   if same(drawn("é"), drawn("e")) {
     return test.fail("é draws as e");
   }
-  return test.assert_eq(draw.text_width("Amélie – 2001", 1).to_string(), (13 * draw.text_width("a", 1)).to_string());
+  test.assert_eq(draw.text_width("Amélie – 2001", 1).to_string(), (13 * draw.text_width("a", 1)).to_string())
 }
 
 // A code point outside the font, and a byte that does not start a UTF-8
@@ -289,7 +291,7 @@ function test_unknown_code_points_draw_as_question_marks(): test.TestOutcome {
   if !same(drawn(stray), drawn("a?b")) {
     return test.fail("a stray continuation byte");
   }
-  return test.assert_eq(draw.text_cells(stray).to_string() + " " + draw.text_cells("漢字").to_string(), "3 2");
+  test.assert_eq(draw.text_cells(stray).to_string() + " " + draw.text_cells("漢字").to_string(), "3 2")
 }
 
 // An image of w by h whose pixel at x, y is rgb(x, y, 7).
@@ -300,14 +302,14 @@ function ramp(w: i32, h: i32): draw.Image {
       px = px.append(x as u8).append(y as u8).append(7u8).append(255u8);
     }
   }
-  return draw.Image { width: w, height: h, pixels: px };
+  draw.Image { width: w, height: h, pixels: px }
 }
 
 function test_cover_size_keeps_the_shape(): test.TestOutcome {
   let tall = draw.cover_size(200, 300, 100, 100);
   let wide = draw.cover_size(1920, 1080, 300, 450);
   let exact = draw.cover_size(240, 360, 240, 360);
-  return test.assert_eq(tall.0.to_string() + "x" + tall.1.to_string() + " " + wide.0.to_string() + "x" + wide.1.to_string() + " " + exact.0.to_string() + "x" + exact.1.to_string(), "100x150 800x450 240x360");
+  test.assert_eq(tall.0.to_string() + "x" + tall.1.to_string() + " " + wide.0.to_string() + "x" + wide.1.to_string() + " " + exact.0.to_string() + "x" + exact.1.to_string(), "100x150 800x450 240x360")
 }
 
 // The box shows the middle of a larger image, and the frame keeps its pixels
@@ -327,7 +329,7 @@ function test_image_copies_the_middle(): test.TestOutcome {
   if ramp(6, 4).pixel(3, 1) != draw.rgb(3, 1, 7) || ramp(6, 4).pixel(6, 0) != 0 {
     return test.fail("Image.pixel");
   }
-  return test.assert_eq(f.pixel(0, 29).to_string(), draw.rgb(3, 1, 7).to_string());
+  test.assert_eq(f.pixel(0, 29).to_string(), draw.rgb(3, 1, 7).to_string())
 }
 
 // Each pixel of the box is the pixel of the image at its place, alpha
@@ -360,7 +362,7 @@ function test_image_every_pixel(): test.TestOutcome {
     }
   }
   free_frame(f);
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 function test_image_full_width(): test.TestOutcome {
@@ -380,7 +382,7 @@ function test_image_full_width(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_clip_corners(): test.TestOutcome {
@@ -394,7 +396,7 @@ function test_clip_corners(): test.TestOutcome {
   }
   // Four corners of 8 - pi * 64 / 4 pixels go, and the edges blend.
   let n = count(f, white);
-  return test.assert_eq((n < 850 && n > 790).to_string() + " " + n.to_string(), "true " + n.to_string());
+  test.assert_eq((n < 850 && n > 790).to_string() + " " + n.to_string(), "true " + n.to_string())
 }
 
 function test_cover(): test.TestOutcome {
@@ -405,7 +407,7 @@ function test_cover(): test.TestOutcome {
   f.cover(5, 0, draw.rgb(255, 255, 255), 255);
   let got = [f.pixel(0, 0) & 255, f.pixel(1, 0) & 255, f.pixel(2, 0) & 255];
   free_frame(f);
-  return test.assert_eq(got[0].to_string() + " " + got[1].to_string() + " " + got[2].to_string(), "255 128 128");
+  test.assert_eq(got[0].to_string() + " " + got[1].to_string() + " " + got[2].to_string(), "255 128 128")
 }
 
 function test_scaled(): test.TestOutcome {
@@ -417,7 +419,7 @@ function test_scaled(): test.TestOutcome {
   for x in 0..4 {
     reds = reds.append((big.pixel(x, 1) & 255).to_string());
   }
-  return test.assert_eq(big.width.to_string() + "x" + big.height.to_string() + " " + reds.join(" "), "4x2 0 64 191 255");
+  test.assert_eq(big.width.to_string() + "x" + big.height.to_string() + " " + reds.join(" "), "4x2 0 64 191 255")
 }
 
 // `bytes` gives the pixels row after row, with no byte of the space
@@ -432,7 +434,7 @@ function test_bytes(): test.TestOutcome {
   for b in f.bytes() {
     got = got.append(b.to_string());
   }
-  return test.assert_eq(got.join(" "), "1 2 3 255 1 2 3 255 0 0 0 0 9 8 7 6");
+  test.assert_eq(got.join(" "), "1 2 3 255 1 2 3 255 0 0 0 0 9 8 7 6")
 }
 
 // Each channel of a pixel blends by itself, alpha included, and an image
@@ -446,7 +448,7 @@ function test_scaled_channels(): test.TestOutcome {
     got = got.append(f"{big.pixels[at]},{big.pixels[at + 1]},{big.pixels[at + 2]},{big.pixels[at + 3]}");
   }
   let same = img.scaled(2, 2).pixels == img.pixels;
-  return test.assert_eq(got.join(" ") + f" {same}", "200,0,40,255 150,25,40,205 50,75,40,105 0,100,40,55 true");
+  test.assert_eq(got.join(" ") + f" {same}", "200,0,40,255 150,25,40,205 50,75,40,105 0,100,40,55 true")
 }
 
 function test_offscreen_blit(): test.TestOutcome {
@@ -463,7 +465,7 @@ function test_offscreen_blit(): test.TestOutcome {
   for g in got {
     out = out.append(g.to_string());
   }
-  return test.assert_eq(out.join(" "), "10 200 200 0 0");
+  test.assert_eq(out.join(" "), "10 200 200 0 0")
 }
 
 function test_blend_frame(): test.TestOutcome {
@@ -475,20 +477,20 @@ function test_blend_frame(): test.TestOutcome {
   let got = (f.pixel(0, 0) & 255).to_string() + " " + (f.pixel(1, 0) & 255).to_string() + " " + (f.pixel(0, 0) >> 24 & 255).to_string();
   draw.release(layer);
   free_frame(f);
-  return test.assert_eq(got, "128 255 255");
+  test.assert_eq(got, "128 255 255")
 }
 
 // A pixel word from the seed `s`, with each of its four bytes set.
 function noise(s: i32): i32 {
   let x = s * 1103515245 + 12345;
-  return draw.rgba(x >> 7, x >> 13, x >> 19, x >> 3);
+  draw.rgba(x >> 7, x >> 13, x >> 19, x >> 3)
 }
 
 // One channel at `shift` of the opaque `src` over `dst` with the weight w
 // from 0 to 256.
 function channel(src: i32, dst: i32, shift: i32, w: i32): i32 {
   let s = if shift == 24 { 255 } else { src >> shift & 255 };
-  return s * w + (dst >> shift & 255) * (256 - w) >> 8 << shift;
+  s * w + (dst >> shift & 255) * (256 - w) >> 8 << shift
 }
 
 // A wide layer blends over each pixel it covers as each channel gives, at
@@ -529,14 +531,14 @@ function test_blend_frame_wide(): test.TestOutcome {
     }
   }
   draw.release(layer);
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 // One channel at `shift` of `color` over `under` with the weight w from 0
 // to 255.
 function covered(color: i32, under: i32, shift: i32, w: i32): i32 {
   let s = if shift == 24 { 255 } else { color >> shift & 255 };
-  return (s * w + (under >> shift & 255) * (255 - w)) / 255 << shift;
+  (s * w + (under >> shift & 255) * (255 - w)) / 255 << shift
 }
 
 // A translucent fill blends its color over each pixel it covers as each
@@ -569,14 +571,14 @@ function test_fill_wide(): test.TestOutcome {
       free_frame(f);
     }
   }
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 // One premultiplied channel `v` with the alpha `a` over the channel at
 // `shift` of `under`.
 function over_channel(v: i32, a: i32, under: i32, shift: i32): i32 {
   let c = v + ((under >> shift & 255) * (255 - a) + 127) / 255;
-  return (if c > 255 { 255 } else { c }) << shift;
+  (if c > 255 { 255 } else { c }) << shift
 }
 
 // Wide premultiplied pixels blend over each pixel they cover as each channel
@@ -616,7 +618,7 @@ function test_blend_wide(): test.TestOutcome {
     }
     free_frame(f);
   }
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 // A wide coverage map blends its color over each pixel as each channel
@@ -655,7 +657,7 @@ function test_mask_wide(): test.TestOutcome {
       free_frame(f);
     }
   }
-  return test.assert_eq(bad.join(" "), "");
+  test.assert_eq(bad.join(" "), "")
 }
 
 function test_mask(): test.TestOutcome {
@@ -668,7 +670,7 @@ function test_mask(): test.TestOutcome {
     got = got.append((p & 255).to_string() + "," + (p >> 8 & 255).to_string());
   }
   free_frame(f);
-  return test.assert_eq(got.join(" "), "255,0 128,0 0,0 255,0 31,128");
+  test.assert_eq(got.join(" "), "255,0 128,0 0,0 255,0 31,128")
 }
 
 // Premultiplied colors over black: opaque red stays red, half green
@@ -683,7 +685,7 @@ function test_blend(): test.TestOutcome {
     got = got.append((p & 255).to_string() + "," + (p >> 8 & 255).to_string() + "," + (p >> 16 & 255).to_string() + "," + (p >> 24 & 255).to_string());
   }
   free_frame(f);
-  return test.assert_eq(got.join(" "), "255,0,0,255 0,128,0,255 0,0,0,255");
+  test.assert_eq(got.join(" "), "255,0,0,255 0,128,0,255 0,0,0,255")
 }
 
 // A part of a picture of 4 by 3 pixels, whose red is 10 times the row and
@@ -710,7 +712,7 @@ function test_blend_part(): test.TestOutcome {
     }
   }
   free_frame(f);
-  return test.assert_eq(got.join(" "), "0 0 0 0 0 11 0 0 21");
+  test.assert_eq(got.join(" "), "0 0 0 0 0 11 0 0 21")
 }
 
 // An image of `w` by `h` pixels, each of the pixel word `color`.
@@ -719,7 +721,7 @@ function solid(w: i32, h: i32, color: i32): draw.Image {
   for i in 0..w * h {
     px = px.append((color & 255) as u8).append((color >> 8 & 255) as u8).append((color >> 16 & 255) as u8).append((color >> 24 & 255) as u8);
   }
-  return draw.Image { width: w, height: h, pixels: px };
+  draw.Image { width: w, height: h, pixels: px }
 }
 
 // The largest difference of one channel of two pixel words.
@@ -728,7 +730,7 @@ function channel_gap(a: i32, b: i32): i32 {
   for shift in [0, 8, 16] {
     gap = gap.max(((a >> shift & 255) - (b >> shift & 255)).abs());
   }
-  return gap;
+  gap
 }
 
 // A pixel word goes to OKLCH and back with each channel kept, white has a
@@ -741,7 +743,7 @@ function test_lch_round_trip(): test.TestOutcome {
   let white = draw.lch_of(draw.rgb(255, 255, 255));
   let grey = draw.lch_of(draw.rgb(128, 128, 128));
   let got = worst.to_string() + " " + ((white.l - 1.0).abs() < 0.001).to_string() + " " + (grey.c < 0.001).to_string();
-  return test.assert_eq(got, "0 true true");
+  test.assert_eq(got, "0 true true")
 }
 
 // A color that no pixel word shows keeps its lightness and its hue, with
@@ -750,7 +752,7 @@ function test_color_of_fits_a_wide_color(): test.TestOutcome {
   let wide = draw.Lch { l: 0.6, c: 0.5, h: 2.0 };
   let back = draw.lch_of(draw.color_of(wide));
   let got = ((back.l - 0.6).abs() < 0.02).to_string() + " " + ((back.h - 2.0).abs() < 0.05).to_string() + " " + (back.c < 0.5).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 // The key color of an image is the color of its pixels with the most
@@ -771,7 +773,7 @@ function test_key_color(): test.TestOutcome {
   let key = img.key_color().unwrap_or(0);
   let big = solid(100, 80, draw.rgb(20, 160, 60)).key_color().unwrap_or(0);
   let got = channel_gap(key, draw.rgb(200, 30, 40)).to_string() + " " + (channel_gap(big, draw.rgb(20, 160, 60)) <= 1).to_string() + " " + solid(4, 4, draw.rgb(90, 90, 90)).key_color().is_none().to_string();
-  return test.assert_eq(got, "0 true true");
+  test.assert_eq(got, "0 true true")
 }
 
 // The shapes as one test for each pixel of their box, the way that the
@@ -785,7 +787,7 @@ function ref_cover(d: f64, r: f64): i32 {
   if c >= 1.0 {
     return 15;
   }
-  return (c * 15.0) as i32;
+  (c * 15.0) as i32
 }
 
 function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): () {
@@ -899,7 +901,7 @@ function differences(a: draw.Frame, b: draw.Frame): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // Each pixel of a disc, a ring, a rounded rectangle and a clipped corner is
@@ -956,7 +958,7 @@ function test_shapes_every_pixel(): test.TestOutcome {
   bad += differences(got, want);
   free_frame(got);
   free_frame(want);
-  return test.assert_eq(bad, 0);
+  test.assert_eq(bad, 0)
 }
 
 function main(): i32 {
@@ -1003,5 +1005,5 @@ function main(): i32 {
   r = r.it("a color goes to OKLCH and back", test_lch_round_trip);
   r = r.it("color_of fits a color that no pixel word shows", test_color_of_fits_a_wide_color);
   r = r.it("key_color is the color with the most chroma", test_key_color);
-  return r.finish();
+  r.finish()
 }

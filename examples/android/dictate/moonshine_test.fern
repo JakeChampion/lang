@@ -17,17 +17,17 @@ import "./moonshine/vocabulary";
 
 function small(): model.Config {
   let side = model.Side { hidden: 24, heads: 3, head_dim: 8, layers: 2 };
-  return model.Config { workers: 4, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+  model.Config { workers: 4, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 }
 }
 
 function loaded(): Result[model.Model, string] {
-  return model.load(small(), "moonshine/testdata/tiny.safetensors");
+  model.load(small(), "moonshine/testdata/tiny.safetensors")
 }
 
 // A model whose encoder is not the size of its decoder.
 function uneven(): Result[model.Model, string] {
   let ears = model.Side { hidden: 20, heads: 2, head_dim: 8, layers: 2 };
-  return model.load(model.Config { ...small(), ears: ears }, "moonshine/testdata/uneven.safetensors");
+  model.load(model.Config { ...small(), ears: ears }, "moonshine/testdata/uneven.safetensors")
 }
 
 // The audio that the reference read: 24 frames of a tone with a changing
@@ -37,7 +37,7 @@ function audio(): f32[] {
   for i in 0..80 * 24 {
     out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
   }
-  return out;
+  out
 }
 
 function golden(file: string, name: string): Result[f32[], string] {
@@ -60,7 +60,7 @@ function golden(file: string, name: string): Result[f32[], string] {
     };
     out = out.append(x);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The largest difference between `got` and `want`, or a line that tells
@@ -76,25 +76,25 @@ function gap(got: f32[], want: f32[]): string {
   if worst < 0.0002f32 {
     return "near";
   }
-  return "a difference of " + worst.to_string();
+  "a difference of " + worst.to_string()
 }
 
 function told(r: Result[string, string]): string {
-  return match r {
+  match r {
     Ok(text) => text,
     Err(text) => text,
-  };
+  }
 }
 
 function encoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
-  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?));
+  Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?))
 }
 
 function test_encoder(): test.TestOutcome {
   let even = told(loaded().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "golden.json")));
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "uneven.json")));
-  return test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near");
+  test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near")
 }
 
 // The scores after the first token, the scores after 10 tokens, and the
@@ -121,13 +121,13 @@ function decoder_gap(m: model.Model, file: string): Result[string, string] {
       lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
     }
   }
-  return Ok(lines.join(", ") + ": " + ids.join(" "));
+  Ok(lines.join(", ") + ": " + ids.join(" "))
 }
 
 function test_decoder(): test.TestOutcome {
   let even = told(loaded().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "golden.json")));
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "uneven.json")));
-  return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
+  test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30")
 }
 
 // The tokens of the model `m` for each guess, each as text. They must be
@@ -142,7 +142,7 @@ function guessed(m: model.Model, most: i32): Result[string, string] {
     let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
     seen = seen.append(if got == want { "same" } else { got.len().to_string() + " tokens" });
   }
-  return Ok(want.len().to_string() + ": " + seen.join(" "));
+  Ok(want.len().to_string() + ": " + seen.join(" "))
 }
 
 function test_guesses(): test.TestOutcome {
@@ -150,7 +150,7 @@ function test_guesses(): test.TestOutcome {
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => guessed(m, 7)));
   // A model that stops at its last token before the limit.
   let ended = told(loaded().and_then((m: model.Model): Result[string, string] => guessed(model.Model { ...m, config: model.Config { ...small(), last_token: 4 } }, 10)));
-  return test.assert_eq([even, other, ended].join("|"), "10: same same same same same same|7: same same same same same same|5: same same same same same same");
+  test.assert_eq([even, other, ended].join("|"), "10: same same same same same same|7: same same same same same same|5: same same same same same same")
 }
 
 // `tokens` stops before the last token of the model, or at the limit.
@@ -160,18 +160,18 @@ function counts(): Result[string, string] {
   let limited = m.tokens(heard, frames, 4)?;
   let ending = model.Model { ...m, config: model.Config { ...small(), last_token: 4 } };
   let ended = ending.tokens(heard, frames, 10)?;
-  return Ok(limited.len().to_string() + " " + ended.len().to_string());
+  Ok(limited.len().to_string() + " " + ended.len().to_string())
 }
 
 function test_tokens(): test.TestOutcome {
-  return test.assert_eq(told(counts()), "4 5");
+  test.assert_eq(told(counts()), "4 5")
 }
 
 function why(bytes: u8[]): string {
-  return match model.from_bytes(small(), bytes) {
+  match model.from_bytes(small(), bytes) {
     Ok(m) => m.weights.len().to_string() + " tensors",
     Err(text) => text,
-  };
+  }
 }
 
 function file(header: string, data: i32): u8[] {
@@ -182,7 +182,7 @@ function file(header: string, data: i32): u8[] {
   for _ in 0..data {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // A file that std/ai/safetensors refuses gives its message, not a tensor.
@@ -193,7 +193,7 @@ function test_bad_files(): test.TestOutcome {
     why(file("{\"a\":{\"dtype\":\"F64\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F64, which is not supported|no tensor model.encoder.embedder.conv1.weight");
+  test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F64, which is not supported|no tensor model.encoder.embedder.conv1.weight")
 }
 
 // The marks of the model give no text, a piece of one byte gives its
@@ -207,7 +207,7 @@ function test_vocabulary(): test.TestOutcome {
     Ok(_) => "a vocabulary",
     Err(why) => why,
   };
-  return test.assert_eq(v.text([1, 5, 6, 7, 8, 3, 4, 9, 2, 40, 0 - 1]) + "|" + v.text([]) + "|" + bad, "And so, cafés||the token a has a number outside the vocabulary");
+  test.assert_eq(v.text([1, 5, 6, 7, 8, 3, 4, 9, 2, 40, 0 - 1]) + "|" + v.text([]) + "|" + bad, "And so, cafés||the token a has a number outside the vocabulary")
 }
 
 // The samples of the microphone become values from -1 to 1 at 16000
@@ -222,7 +222,7 @@ function test_sound(): test.TestOutcome {
   let fast = engine.sound([0, 16384], 8000);
   let none = engine.sound([], 16000).len() + engine.sound([1], 0).len();
   let got = [same.len().to_string(), same[1].to_string(), same[2].to_string(), slow.len().to_string(), (slow[3] * 32768.0f32).to_string(), fast.len().to_string(), fast[1].to_string(), none.to_string()];
-  return test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0");
+  test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0")
 }
 
 // A text while the person speaks is due after the time of the last text and
@@ -243,7 +243,7 @@ function test_live_due(): test.TestOutcome {
     engine.live(16000, 0, r, false, 0, 0),
     engine.live(5, 0, 0, true, 0, 0),
   ];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 14800 0 7680 0 18000 0 26000 0 16000 0");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 14800 0 7680 0 18000 0 26000 0 16000 0")
 }
 
 // Speech of one second and then quiet time, which comes in reads that are
@@ -269,15 +269,15 @@ function test_live_pause(): test.TestOutcome {
   if engine.last(have, r, (have - r) / 320 * 20, 1000) < passed {
     return test.fail("the last text is shorter than a live text");
   }
-  return test.assert_eq(texts.len().to_string() + " " + (passed >= r && passed <= r + 8000).to_string(), "1 true");
+  test.assert_eq(texts.len().to_string() + " " + (passed >= r && passed <= r + 8000).to_string(), "1 true")
 }
 
 function cut_name(c: engine.Cut): string {
-  return match c {
+  match c {
     engine.Go => "go",
     engine.Drop => "drop",
     engine.Part(keep) => "part " + keep.to_string(),
-  };
+  }
 }
 
 // A part ends at a pause when it is long, and always at its limit. The
@@ -298,13 +298,13 @@ function test_parts(): test.TestOutcome {
     engine.last(32000, 16000, 1800, 200).to_string(),
     engine.last(8000, 16000, 5000, 900).to_string(),
   ];
-  return test.assert_eq(got.join("|"), "go|go|part 76800|go|drop|part 400000|drop|go|11200|32000|0|0");
+  test.assert_eq(got.join("|"), "go|go|part 76800|go|drop|part 400000|drop|go|11200|32000|0|0")
 }
 
 function temp(name: string): string {
   let dir = "/tmp/fern-dictate-" + name + "-" + clock.unix_nanos().to_string();
   let made = filesystem.make_directories(dir);
-  return dir;
+  dir
 }
 
 function bytes_of(text: string): u8[] {
@@ -312,21 +312,21 @@ function bytes_of(text: string): u8[] {
   for b in text.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // A model of two files: "PQR" and "abc".
 function two_files(): install.Manifest {
   let words = install.File { name: engine.TOKENIZER, size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
   let weights = install.File { name: engine.WEIGHTS, size: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" };
-  return install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] };
+  install.Manifest { model: "test", revision: "1", licence: "MIT", files: [words, weights] }
 }
 
 function outcome(r: Result[(), string]): string {
-  return match r {
+  match r {
     Ok(_) => "installed",
     Err(why) => why,
-  };
+  }
 }
 
 // A file with a wrong checksum is not copied, and the model is installed
@@ -352,7 +352,7 @@ function test_install(): test.TestOutcome {
   let there = engine.megabytes(to, good).to_string() + " " + engine.megabytes(part, good).to_string();
   let gone = engine.remove(to, good).to_string() + " " + engine.installed(to, good).to_string() + " " + engine.megabytes(to, good).to_string();
   let links = [first, size.to_string(), second, there, gone];
-  return test.assert_eq(got.concat(links).join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true|https://huggingface.co/UsefulSensors/moonshine-streaming-tiny/resolve/f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a/model.safetensors?download=true|177||1 0|true false 0");
+  test.assert_eq(got.concat(links).join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true|https://huggingface.co/UsefulSensors/moonshine-streaming-tiny/resolve/f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a/model.safetensors?download=true|177||1 0|true false 0")
 }
 
 function taken(from: string, to: string, want: install.Manifest): string {
@@ -364,7 +364,7 @@ function taken(from: string, to: string, want: install.Manifest): string {
     Err(why) => why,
   };
   let closed = r.close();
-  return out;
+  out
 }
 
 // A file that another app gives is kept only when its checksum is the
@@ -380,7 +380,7 @@ function test_take_file(): test.TestOutcome {
   let half = engine.installed(to, good);
   let second = taken(from + "/b", to, good);
   let got = [wrote.to_string(), other, left.to_string(), first, half.to_string(), second, engine.installed(to, good).to_string()];
-  return test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true");
+  test.assert_eq(got.join("|"), "true|NOT A FILE OF THE SPEECH MODEL|false|model.safetensors|false|tokenizer.json|true")
 }
 
 // The text of a recording, from the files of a directory. The small
@@ -397,7 +397,7 @@ function model_dir(): Result[string, string] {
   if write_file_bytes(dir + "/" + engine.WEIGHTS, bytes).is_err() || write_file(dir + "/" + engine.TOKENIZER, "{\"model\":{\"vocab\":{" + pieces.join(",") + "}}}").is_err() {
     return Err("cannot write the model");
   }
-  return Ok(dir);
+  Ok(dir)
 }
 
 function heard_text(): Result[string, string] {
@@ -407,11 +407,11 @@ function heard_text(): Result[string, string] {
     Ok(text) => text,
     Err(why) => why,
   };
-  return Ok(engine.transcribe(dir, engine.Moonshine(small()), audio())? + "|" + engine.transcribe(dir, engine.Moonshine(small()), empty)? + "|" + missing);
+  Ok(engine.transcribe(dir, engine.Moonshine(small()), audio())? + "|" + engine.transcribe(dir, engine.Moonshine(small()), empty)? + "|" + missing)
 }
 
 function test_transcribe(): test.TestOutcome {
-  return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
+  test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL")
 }
 
 // The app makes the copy of the weights with 16-bit floats one time. The
@@ -434,16 +434,16 @@ function copied(): Result[string, string] {
   let half = model.load(small(), path)?;
   let tokens = (m: model.Model): Result[string, string] => {
     let (rows, frames) = m.encode(audio())?;
-    return Ok(m.tokens(rows, frames, 8)?.map((id: i32): string => id.to_string()).join(" "));
+    Ok(m.tokens(rows, frames, 8)?.map((id: i32): string => id.to_string()).join(" "))
   };
   let same = tokens(whole)? == tokens(half)?;
   let left = write_file(path + ".1.part", "x").is_ok();
   let gone = engine.remove(dir, engine.offers()[0].files) && read_dir(dir).unwrap_or(["?"]).len() == 0;
-  return Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string());
+  Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string())
 }
 
 function test_half_weights(): test.TestOutcome {
-  return test.assert_eq(told(copied()), "true true true true true");
+  test.assert_eq(told(copied()), "true true true true true")
 }
 
 // A sound of `frames` frames of 80 samples.
@@ -452,7 +452,7 @@ function long_audio(frames: i32): f32[] {
   for i in 0..80 * frames {
     out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
   }
-  return out;
+  out
 }
 
 // The largest difference between the rows of an encoder that reads the
@@ -478,7 +478,7 @@ function stepped_gap(all: f32[], step: i32): Result[string, string] {
   for i in 0..want.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  return Ok(worst.to_string() + " " + count.to_string() + " " + (kept > 0).to_string());
+  Ok(worst.to_string() + " " + count.to_string() + " " + (kept > 0).to_string())
 }
 
 // An encoder that reads a sound in steps gives exactly the rows of an
@@ -488,7 +488,7 @@ function stepped_gap(all: f32[], step: i32): Result[string, string] {
 function test_encoder_in_steps(): test.TestOutcome {
   let all = long_audio(400);
   let got = [told(stepped_gap(all, 80 * 40)), told(stepped_gap(all, 80 * 37)), told(stepped_gap(all, 2999))];
-  return test.assert_eq(got.join("|"), "0 100 true|0 100 true|0 100 true");
+  test.assert_eq(got.join("|"), "0 100 true|0 100 true|0 100 true")
 }
 
 // The 16-bit samples of the sound of `audio`.
@@ -497,11 +497,11 @@ function recording(): i32[] {
   for v in audio() {
     out = out.append((v * 32767.0f32) as i32);
   }
-  return out;
+  out
 }
 
 function shown(d: listener.Done): string {
-  return d.ok.to_string() + " " + d.text;
+  d.ok.to_string() + " " + d.text
 }
 
 // A listener loads the model one time. Each recording gets the text that
@@ -527,7 +527,7 @@ function test_listener(): test.TestOutcome {
     got = got.append(busy.to_string() + " " + shown(d));
   }
   l.stop();
-  return test.assert_eq(got.join("|"), ["false true " + want, "false true " + want_half, "false true ", "false true " + want].join("|"));
+  test.assert_eq(got.join("|"), ["false true " + want, "false true " + want_half, "false true ", "false true " + want].join("|"))
 }
 
 // A recording that grows by 0.2 seconds for each text gets, from a listener
@@ -555,7 +555,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
     want = want.append("true " + told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(so_far, engine.RATE))));
   }
   l.stop();
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 // A listener with no model gives the cause for each recording, and a
@@ -566,14 +566,14 @@ function test_listener_with_no_model(): test.TestOutcome {
   let (first, a) = idle.ask(recording(), engine.RATE).wait();
   let (second, b) = first.ask(recording(), engine.RATE).wait();
   second.stop();
-  return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
+  test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL")
 }
 
 function shape(k: engine.Kind): string {
-  return match k {
+  match k {
     engine.Moonshine(c) => c.ears.hidden.to_string() + "/" + c.words.hidden.to_string() + " " + c.back.len().to_string(),
     engine.Parakeet => "whole",
-  };
+  }
 }
 
 // The models that the keyboard offers have different directories, and the
@@ -600,7 +600,7 @@ function test_offers(): test.TestOutcome {
   lines = lines.append(weights.to_string() + " " + before.to_string() + " " + engine.installed(bare, good).to_string());
   lines = lines.append(all.map((o: engine.Offer): string => o.words).join(" "));
   lines = lines.concat([engine.about(all[2]), engine.about(all[3])]);
-  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|Parakeet parakeet 716 whole false|true true|true false true|moonshine-words.json moonshine-words.json moonshine-words.json parakeet-words.json|MIT licence, English, version 57b8436|CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9");
+  test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|Parakeet parakeet 716 whole false|true true|true false true|moonshine-words.json moonshine-words.json moonshine-words.json parakeet-words.json|MIT licence, English, version 57b8436|CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9")
 }
 
 // The encoder gives the same rows with one worker and with workers that
@@ -626,7 +626,7 @@ function test_workers(): test.TestOutcome {
       differ += 1;
     }
   }
-  return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
+  test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4")
 }
 
 // A recording that grows gives the rows of the full recording, when the
@@ -644,11 +644,11 @@ function grown(): Result[string, string] {
     h = m.hear(h, sound.slice(0, 80 * 4 * rows))?;
   }
   let (got, count) = m.rows(h)?;
-  return Ok(count.to_string() + " " + (got == want).to_string());
+  Ok(count.to_string() + " " + (got == want).to_string())
 }
 
 function test_grown(): test.TestOutcome {
-  return test.assert_eq(told(grown()), "150 true");
+  test.assert_eq(told(grown()), "150 true")
 }
 
 // The decoder gives the same tokens when one worker and when 4 workers
@@ -682,7 +682,7 @@ function test_decoder_workers(): test.TestOutcome {
   for i in 0..one.len().min(many.len()) {
     same = same && one[i] == many[i];
   }
-  return test.assert_eq(same.to_string() + " " + (many.len() > 0).to_string() + " " + m.config.workers.to_string(), "true true 4");
+  test.assert_eq(same.to_string() + " " + (many.len() > 0).to_string() + " " + m.config.workers.to_string(), "true true 4")
 }
 
 // The measures of a model test: no file gives 0 for its time, and the
@@ -691,7 +691,7 @@ function test_measured(): test.TestOutcome {
   let m = engine.measured("no/such/dir");
   let fair = m.file_ms == 0i64 && m.start_us >= 0i64 && m.plain > 0i64 && m.one > 0i64 && m.four > 0i64 && m.eight > 0i64;
   let line = engine.Measured { file_ms: 3i64, start_us: 1250i64, plain: 19i64, one: 21i64, four: 60i64, six: 70i64, eight: 80i64 }.line();
-  return test.assert_eq(fair.to_string() + "|" + line, "true|Worker 12 x 0.1 ms. Speed 19 and 21. Workers 4: 60, 6: 70, 8: 80");
+  test.assert_eq(fair.to_string() + "|" + line, "true|Worker 12 x 0.1 ms. Speed 19 and 21. Workers 4: 60, 6: 70, 8: 80")
 }
 
 function main(): i32 {
@@ -719,5 +719,5 @@ function main(): i32 {
   r = r.it("a listener with no model", test_listener_with_no_model);
   r = r.it("when a text is due while the person speaks", test_live_due);
   r = r.it("the last words are due at a pause", test_live_pause);
-  return r.finish();
+  r.finish()
 }

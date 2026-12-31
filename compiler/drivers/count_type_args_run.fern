@@ -18,5 +18,5 @@ function main(): i32 {
     out = out + label + " -> " + util.i32_to_string(checker.count_type_args(t)) + "\n";
   }
   write(out);
-  return 0;
+  0
 }

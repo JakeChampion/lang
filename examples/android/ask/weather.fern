@@ -17,20 +17,20 @@ pub struct Place { name: string, latitude: string, longitude: string }
 
 // The address of the request that finds the place `name`.
 pub function place_address(name: string): string {
-  return "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + url.form_encode(name);
+  "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + url.form_encode(name)
 }
 
 // The address of the request for the weather at `p`.
 pub function address(p: Place): string {
-  return "https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude + "&longitude=" + p.longitude + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3";
+  "https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude + "&longitude=" + p.longitude + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3"
 }
 
 function text_at(doc: json.JsonValue, path: string): string {
-  return match json.pointer(doc, path) {
+  match json.pointer(doc, path) {
     Some(json.JString(text)) => text,
     Some(json.JNumber(n)) => n,
     _ => "",
-  };
+  }
 }
 
 // The first place of the answer `body` of the service.
@@ -48,7 +48,7 @@ pub function place_of(body: string): Option[Place] {
       parts = parts.append(part);
     }
   }
-  return Some(Place { name: parts.join(", "), latitude: latitude, longitude: longitude });
+  Some(Place { name: parts.join(", "), latitude: latitude, longitude: longitude })
 }
 
 // The words for a weather code of the World Meteorological Organization.
@@ -63,7 +63,7 @@ pub function sky(code: string): string {
       return words;
     }
   }
-  return "unknown";
+  "unknown"
 }
 
 // A number of the service with no decimals, such as "5" for "5.4".
@@ -71,16 +71,16 @@ function whole(n: string): string {
   let Ok(x) = n.parse[f64]() else {
     return "?";
   };
-  return (x.round() as i64).to_string();
+  (x.round() as i64).to_string()
 }
 
 // The date `iso` of the service with its day, such as Friday 2026-12-25.
 // A model that gets no day can write a wrong one.
 function with_day(iso: string): string {
-  return match time.date_parse_iso(iso) {
+  match time.date_parse_iso(iso) {
     Ok(d) => d.weekday_name() + " " + iso,
     Err(_) => iso,
-  };
+  }
 }
 
 // The text that the model reads for the answer `body` of the service
@@ -100,7 +100,7 @@ pub function told(name: string, body: string): Option[string] {
       lines = lines.append(labels[i] + " (" + with_day(text_at(doc, "/daily/time" + at)) + "): " + sky(text_at(doc, "/daily/weather_code" + at)) + ", high " + whole(high) + " C, low " + whole(text_at(doc, "/daily/temperature_2m_min" + at)) + " C, chance of rain or snow " + whole(text_at(doc, "/daily/precipitation_probability_max" + at)) + "%.");
     }
   }
-  return Some(lines.join("\n"));
+  Some(lines.join("\n"))
 }
 
 // The weather at the place `name`, as the model reads it. The call waits
@@ -115,5 +115,5 @@ pub function weather(name: string): string {
   let Some(body) = websearch.page_at(address(place)) else {
     return FAILED;
   };
-  return told(place.name, body).unwrap_or(FAILED);
+  told(place.name, body).unwrap_or(FAILED)
 }

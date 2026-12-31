@@ -1,15 +1,15 @@
 import "std/test";
 
 function test_set_eq_i32_same_order(): test.TestOutcome {
-  return test.assert_set_eq([1, 2, 3], [1, 2, 3]);
+  test.assert_set_eq([1, 2, 3], [1, 2, 3])
 }
 
 function test_set_eq_i32_reversed(): test.TestOutcome {
-  return test.assert_set_eq([3, 2, 1], [1, 2, 3]);
+  test.assert_set_eq([3, 2, 1], [1, 2, 3])
 }
 
 function test_set_eq_i32_multiset(): test.TestOutcome {
-  return test.assert_set_eq([1, 1, 2], [2, 1, 1]);
+  test.assert_set_eq([1, 1, 2], [2, 1, 1])
 }
 
 function test_set_eq_i32_multiset_mismatch(): test.TestOutcome {
@@ -21,11 +21,11 @@ function test_set_eq_i32_multiset_mismatch(): test.TestOutcome {
       return test.fail("expected multiset mismatch to fail");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_set_eq_strings(): test.TestOutcome {
-  return test.assert_set_eq(["b", "a", "c"], ["c", "a", "b"]);
+  test.assert_set_eq(["b", "a", "c"], ["c", "a", "b"])
 }
 
 function test_set_eq_length_mismatch(): test.TestOutcome {
@@ -40,11 +40,11 @@ function test_set_eq_length_mismatch(): test.TestOutcome {
       return test.fail("expected length mismatch");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_subset_i32_pass(): test.TestOutcome {
-  return test.assert_subset([1, 2, 3, 4, 5], [4, 2]);
+  test.assert_subset([1, 2, 3, 4, 5], [4, 2])
 }
 
 function test_subset_i32_requires_multiplicity(): test.TestOutcome {
@@ -59,16 +59,16 @@ function test_subset_i32_requires_multiplicity(): test.TestOutcome {
       return test.fail("expected subset to need multiplicity");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_subset_string_pass(): test.TestOutcome {
-  return test.assert_subset(["apple", "banana", "cherry"], ["banana"]);
+  test.assert_subset(["apple", "banana", "cherry"], ["banana"])
 }
 
 function test_subset_empty_subset_always_passes(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_subset([1, 2, 3], empty);
+  test.assert_subset([1, 2, 3], empty)
 }
 
 function main(): i32 {
@@ -83,5 +83,5 @@ function main(): i32 {
   r = r.it("subset i32 multiplicity required", test_subset_i32_requires_multiplicity);
   r = r.it("subset string pass", test_subset_string_pass);
   r = r.it("subset empty is vacuous", test_subset_empty_subset_always_passes);
-  return r.finish();
+  r.finish()
 }

@@ -17,5 +17,5 @@ function __fern_random_i32(): i32 {
     }
     off += r;
   }
-  return __load_i32(p);
+  __load_i32(p)
 }

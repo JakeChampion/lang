@@ -12,5 +12,5 @@ function __fern_hostname(): string {
   let p = __raw_alloc(n);
   __memcpy(p, buf + 65, n);
   let buf_own = __raw_string(buf, 390);
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

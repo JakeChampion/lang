@@ -12,7 +12,7 @@ func TestFormatEscapesHiddenScalars(t *testing.T) {
 	const want = `function main(): i32 {
   let marks = "\u{FEFF}\u{200B}\u{202E}a\u{00A0}bé😀\u{2028}\u{0085}\u{E0041}—";
   let f = f"x\u{200D}{marks}\u{3000}";
-  return marks.len() + f.len();
+  marks.len() + f.len()
 }
 `
 	raw := strings.NewReplacer(

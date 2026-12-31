@@ -22,7 +22,7 @@ function count(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
   }
   let allocations = __heap_alloc_count() - before;
   print("{\"frames\":" + frames.to_string() + ",\"checksum\":" + checksum.to_string() + ",\"allocations\":" + allocations.to_string() + "}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -52,5 +52,5 @@ function main(): i32 {
     }
     return count(c, pixels, frames);
   }
-  return 1;
+  1
 }

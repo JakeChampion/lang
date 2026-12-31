@@ -45,7 +45,7 @@ function __fern_sp_collect(pid: i32, in_w: i32, out_r: i32, err_r: i32, input: s
   let obuf_own = __raw_string(obuf, ocap);
   let serr = __fern_sp_copy(ebuf, elen);
   let ebuf_own = __raw_string(ebuf, ecap);
-  return ProcessResult { stdout: sout, stderr: serr, exit_code: code };
+  ProcessResult { stdout: sout, stderr: serr, exit_code: code }
 }
 
 // Fills the block `st`. With input, the write end does not block and does not
@@ -86,7 +86,7 @@ function __fern_sp_send(st: usize, input: string, ipos: i32): i32 {
   if at >= ilen {
     __fern_sp_shut(st, 0);
   }
-  return at;
+  at
 }
 
 // Reads at most `room` bytes to `dst` when pollfd `k` is ready, and gives the
@@ -103,7 +103,7 @@ function __fern_sp_fill(st: usize, k: i32, dst: usize, room: i32): i32 {
   if n != -4 {
     __fern_sp_shut(st, k);
   }
-  return 0;
+  0
 }
 
 // Closes the pipe of pollfd `k`, and makes poll skip it.
@@ -126,7 +126,7 @@ function __fern_sp_reap(st: usize, pid: i32): i32 {
   if (w & 127) != 0 {
     return (w & 127) + 128;
   }
-  return w >> 8 & 255;
+  w >> 8 & 255
 }
 
 // A new `subprocess` output buffer of two times `cap` bytes that holds the
@@ -134,7 +134,7 @@ function __fern_sp_reap(st: usize, pid: i32): i32 {
 function __fern_sp_widen(buf: usize, len: i32, cap: i32): usize {
   let wider = __raw_alloc(cap * 2);
   __memcpy(wider, buf, len);
-  return wider;
+  wider
 }
 
 // A string of the `len` bytes of a `subprocess` output buffer.
@@ -144,5 +144,5 @@ function __fern_sp_copy(buf: usize, len: i32): string {
   }
   let b = __raw_alloc(len);
   __memcpy(b, buf, len);
-  return __raw_string(b, len);
+  __raw_string(b, len)
 }

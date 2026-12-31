@@ -9,7 +9,7 @@ struct Note { id: i32, text: string }
 // instantiated at `Note`, not at the Result around it.
 function made(req: HttpRequest): Result[HttpResponse, http.BodyError] {
   let n = http.body_json[Note](req)?;
-  return Ok(http.json_of_status(201, n));
+  Ok(http.json_of_status(201, n))
 }
 
 function test_payload_instantiates_the_callee(): test.TestOutcome {
@@ -22,17 +22,17 @@ function test_payload_instantiates_the_callee(): test.TestOutcome {
       return test.fail("the JSON body did not decode");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_error_passes_through(): test.TestOutcome {
   let req = http.request("POST", "/notes").with_text("{}");
-  return test.assert_eq(made(req).is_err(), true);
+  test.assert_eq(made(req).is_err(), true)
 }
 
 function main(): i32 {
   let r = test.new("try on an inferred generic call");
   r = r.it("the payload instantiates the callee", test_payload_instantiates_the_callee);
   r = r.it("an error passes through ?", test_error_passes_through);
-  return r.finish();
+  r.finish()
 }

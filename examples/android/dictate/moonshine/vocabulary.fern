@@ -36,7 +36,7 @@ pub function parse(text: string): Result[Vocabulary, string] {
     }
     pieces = pieces.with(id, piece);
   }
-  return Ok(Vocabulary { pieces: pieces });
+  Ok(Vocabulary { pieces: pieces })
 }
 
 function hex(b: u8): i32 {
@@ -46,7 +46,7 @@ function hex(b: u8): i32 {
   if b >= 65u8 && b <= 70u8 {
     return b as i32 - 55;
   }
-  return -1;
+  -1
 }
 
 // The byte of a piece of the form <0xNN>, or -1 for each other piece.
@@ -59,13 +59,13 @@ function lone_byte(piece: [u8]): i32 {
   if high < 0 || low < 0 {
     return -1;
   }
-  return high * 16 + low;
+  high * 16 + low
 }
 
 // A piece of the form <name> that is not a byte: a mark of the model, not
 // text.
 function mark(piece: [u8]): bool {
-  return piece.len() > 2 && piece[0] == 60u8 && piece[piece.len() - 1] == 62u8;
+  piece.len() > 2 && piece[0] == 60u8 && piece[piece.len() - 1] == 62u8
 }
 
 // The text of the tokens `ids`. The mark U+2581 of a piece is a space,
@@ -100,5 +100,5 @@ pub function (v: Vocabulary) text(ids: i32[]): string {
   if text.starts_with(" ") {
     return text.drop(1);
   }
-  return text;
+  text
 }
