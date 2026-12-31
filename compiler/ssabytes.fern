@@ -78,7 +78,7 @@ function element_name(): string {
   return "__sem_view_element";
 }
 
-function read_value(op: ir.Op, call_direct: i32): i32 {
+function read_value(op: ir.Op, call_direct: ir.OpKind): i32 {
   if op.kind_tag == call_direct && op.i64_imm > 0
     && (op.str == length_name() || op.str == data_name() || op.str == get_name(false) || op.str == get_name(true) || op.str == check_name() || word_bytes(op.str) > 0) {
     return (op.i64_imm - 1) as i32;
@@ -95,12 +95,12 @@ pub function read_data(value: i32): ir.Op {
 
 function decode(value: i32, base: i32): ir.Op[] {
   return [
-    ir.op_load_local(value), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0),
+    ir.op_load_local(value), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0),
     ir.op_load_local(value), ir.op_const_i32(-2), ir.op_raw_addr(), ir.view_string(ir.op_str_data()), ir.op_store_local(base),
     ir.op_load_local(value), ir.op_const_i32(-2), ir.op_raw_addr(), ir.view_string(ir.op_str_len()), ir.op_store_local(base + 1),
     ir.op_else(), ir.op_load_local(value), ir.op_const_i32(8), ir.op_raw_addr(), ir.op_store_local(base),
     ir.op_const_i32(0), ir.op_store_local(base + 1),
-    ir.op_load_local(value), ir.op_const_i32(0), ir.op_bin("ne", ir.width_ptr(), false), ir.op_if(0),
+    ir.op_load_local(value), ir.op_const_i32(0), ir.op_bin(ir.NeKind, ir.width_ptr(), false), ir.op_if(0),
     ir.op_load_local(value), ir.op_arr_len(), ir.op_store_local(base + 1), ir.op_end(), ir.op_end(),
   ];
 }
@@ -115,15 +115,15 @@ function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
   // No view length reaches 2^31, so a zero-extended index fails the check whenever the signed one does.
   let ops: ir.Op[] = [ir.op_u32_wrap(), ir.op_store_local(index), ir.op_drop()];
   if op.str == get_name(false) || op.str == check_name() || op.str == element_name() && op.i32_imm == 0 {
-    ops = joined(ops, [ir.op_load_local(index), ir.op_load_local(base + 1), ir.op_bin("ge_u", 0, false)]);
+    ops = joined(ops, [ir.op_load_local(index), ir.op_load_local(base + 1), ir.op_bin(ir.GeUKind, 0, false)]);
     ops = abort_if(ops);
   }
   // A lane read takes 16 bytes from the index of a view of bytes, and
   // otherwise one element for each lane. The index is below the length here,
   // so the sum does not wrap.
-  if op.str == element_name() && op.i32_imm == 0 && op.kind_tag == ir.kind_id("vget") {
+  if op.str == element_name() && op.i32_imm == 0 && op.kind_tag == ir.VgetKind {
     let span = if op.unsigned { 16 } else { 128 / op.width };
-    ops = joined(ops, [ir.op_load_local(index), ir.op_const_i32(span), ir.op_bin("add", 0, false), ir.op_load_local(base + 1), ir.op_bin("gt_u", 0, false)]);
+    ops = joined(ops, [ir.op_load_local(index), ir.op_const_i32(span), ir.op_bin(ir.AddKind, 0, false), ir.op_load_local(base + 1), ir.op_bin(ir.GtUKind, 0, false)]);
     ops = abort_if(ops);
   }
   if op.str == element_name() {
@@ -146,7 +146,7 @@ function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
 }
 
 pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState {
-  let call_direct = ir.K_CALL_DIRECT;
+  let call_direct = ir.CallDirectKind;
   let reads = false;
   for op in r.ops {
     if read_value(op, call_direct) >= 0 {
@@ -174,8 +174,8 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
   if next == r.n_locals {
     return r;
   }
-  let store_local = ir.K_STORE_LOCAL;
-  let tee_local = ir.K_TEE_LOCAL;
+  let store_local = ir.StoreLocalKind;
+  let tee_local = ir.TeeLocalKind;
   let ops: ir.Op[] = [];
   for i in 0..r.n_params {
     if slots[i] >= 0 {
@@ -196,7 +196,7 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
         waiting = joined(waiting, decode(op.i32_imm, slots[op.i32_imm]));
       }
     }
-    if waiting.len() > 0 && op.kind_tag != ir.K_CALL_WORD && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.K_CALL_WORD) {
+    if waiting.len() > 0 && op.kind_tag != ir.CallWordKind && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.CallWordKind) {
       ops = joined(ops, waiting);
       waiting = [];
     }
@@ -233,7 +233,7 @@ pub function scaled(width: i32): ir.Op[] {
     stride = [ir.op_const_i64((width / 8) as i64)];
   }
   let ops = joined([ir.op_int_extend(true)], stride);
-  return joined(ops, [ir.op_bin("mul", 64, false), ir.op_int_wrap_ptr()]);
+  return joined(ops, [ir.op_bin(ir.MulKind, 64, false), ir.op_int_wrap_ptr()]);
 }
 
 pub function release_name(): string {
@@ -249,7 +249,7 @@ function body(name: string, params: i32, locals: i32, ops: ir.Op[]): irtables.Lo
 }
 
 function tagged(): ir.Op[] {
-  return [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0)];
+  return [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)];
 }
 
 function string_base(): ir.Op[] {
@@ -292,16 +292,16 @@ function range_abort_if(own ops: ir.Op[]): ir.Op[] {
 }
 
 function slice(width: i32): irtables.LowerState {
-  let ops: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin("lt_s", 0, false)];
+  let ops: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin(ir.LtSKind, 0, false)];
   ops = range_abort_if(ops);
-  ops = joined(ops, [ir.op_load_local(2), ir.op_load_local(1), ir.op_bin("lt_s", 0, false)]);
+  ops = joined(ops, [ir.op_load_local(2), ir.op_load_local(1), ir.op_bin(ir.LtSKind, 0, false)]);
   ops = range_abort_if(ops);
-  ops = joined(ops, [ir.op_load_local(2), ir.op_load_local(0), ir.op_call_direct(length_name(), 1), ir.op_bin("gt_s", 0, false)]);
+  ops = joined(ops, [ir.op_load_local(2), ir.op_load_local(0), ir.op_call_direct(length_name(), 1), ir.op_bin(ir.GtSKind, 0, false)]);
   ops = range_abort_if(ops);
   ops = joined(ops, [ir.op_load_local(0), ir.op_call_direct(data_name(), 1), ir.op_load_local(1)]);
   ops = joined(ops, scaled(width));
   ops = joined(ops, [
-    ir.op_raw_addr(), ir.op_load_local(2), ir.op_load_local(1), ir.op_bin("sub", 0, false),
+    ir.op_raw_addr(), ir.op_load_local(2), ir.op_load_local(1), ir.op_bin(ir.SubKind, 0, false),
     ir.op_call_direct(borrow_name(), 2), ir.op_const_i32(2), ir.op_raw_addr(), ir.op_return(),
   ]);
   return body(slice_name(width), 3, 3, ops);
@@ -312,16 +312,16 @@ pub function borrow_name(): string {
 }
 
 pub function slice_frame(src: i32, lo: i32, hi: i32, width: i32): ir.Op[] {
-  let ops: ir.Op[] = [ir.op_load_local(lo), ir.op_const_i32(0), ir.op_bin("lt_s", 0, false)];
+  let ops: ir.Op[] = [ir.op_load_local(lo), ir.op_const_i32(0), ir.op_bin(ir.LtSKind, 0, false)];
   ops = range_abort_if(ops);
-  ops = joined(ops, [ir.op_load_local(hi), ir.op_load_local(lo), ir.op_bin("lt_s", 0, false)]);
+  ops = joined(ops, [ir.op_load_local(hi), ir.op_load_local(lo), ir.op_bin(ir.LtSKind, 0, false)]);
   ops = range_abort_if(ops);
-  ops = joined(ops, [ir.op_load_local(hi), ir.op_load_local(src), read(src, false, false), ir.op_bin("gt_s", 0, false)]);
+  ops = joined(ops, [ir.op_load_local(hi), ir.op_load_local(src), read(src, false, false), ir.op_bin(ir.GtSKind, 0, false)]);
   ops = range_abort_if(ops);
   ops = joined(ops, [ir.op_load_local(src), read_data(src), ir.op_load_local(lo)]);
   ops = joined(ops, scaled(width));
   return joined(ops, [
-    ir.op_raw_addr(), ir.op_load_local(hi), ir.op_load_local(lo), ir.op_bin("sub", 0, false),
+    ir.op_raw_addr(), ir.op_load_local(hi), ir.op_load_local(lo), ir.op_bin(ir.SubKind, 0, false),
     ir.op_raw_string_frame(0), ir.op_const_i32(2), ir.op_raw_addr(),
   ]);
 }
@@ -338,9 +338,9 @@ pub function crc32_ieee_name(): string {
 
 function crc32_view(name: string, string_op: ir.Op, array_op: ir.Op): irtables.LowerState {
   return body(name, 2, 2, [
-    ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin("eq", ir.width_ptr(), false), ir.op_if(0),
+    ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin(ir.EqKind, ir.width_ptr(), false), ir.op_if(0),
     ir.op_load_local(0), ir.op_return(), ir.op_end(),
-    ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0),
+    ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0),
     ir.op_load_local(0), ir.op_load_local(1), ir.op_const_i32(-2), ir.op_raw_addr(),
     string_op, ir.op_return(), ir.op_end(),
     ir.op_load_local(0), ir.op_load_local(1), ir.packed(array_op), ir.op_return(),
@@ -363,8 +363,8 @@ pub function mismatch_name(): string {
 function mismatch(): irtables.LowerState {
   let a: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(-2), ir.op_raw_addr()];
   let b: ir.Op[] = [ir.op_load_local(2), ir.op_const_i32(-2), ir.op_raw_addr()];
-  let ops: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0)];
-  ops = joined(ops, [ir.op_load_local(2), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0)]);
+  let ops: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)];
+  ops = joined(ops, [ir.op_load_local(2), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)]);
   ops = joined(ops, a);
   ops = joined(ops, [ir.op_load_local(1)]);
   ops = joined(ops, b);
@@ -372,7 +372,7 @@ function mismatch(): irtables.LowerState {
   ops = joined(ops, [ir.op_load_local(2), ir.op_load_local(3)]);
   ops = joined(ops, a);
   ops = joined(ops, [ir.op_load_local(1), ir.op_load_local(4), ir.packed(ir.op_mismatch_bytes_str()), ir.op_return(), ir.op_end()]);
-  ops = joined(ops, [ir.op_load_local(2), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0), ir.op_load_local(0), ir.op_load_local(1)]);
+  ops = joined(ops, [ir.op_load_local(2), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0), ir.op_load_local(0), ir.op_load_local(1)]);
   ops = joined(ops, b);
   ops = joined(ops, [ir.op_load_local(3), ir.op_load_local(4), ir.packed(ir.op_mismatch_bytes_str()), ir.op_return(), ir.op_end()]);
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_load_local(2), ir.op_load_local(3), ir.op_load_local(4)]);
@@ -424,7 +424,7 @@ function scan(name: string, string_op: ir.Op, array_op: ir.Op): irtables.LowerSt
 }
 
 function expanded(): irtables.LowerState {
-  let ops: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin("and", 0, false), ir.op_if(0)];
+  let ops: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(2), ir.op_bin(ir.AndKind, 0, false), ir.op_if(0)];
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_const_i32(-2), ir.op_raw_addr(), ir.op_load_local(2), ir.op_buf_push_expanded(), ir.op_return(), ir.op_end()]);
   ops = joined(ops, [ir.op_load_local(0), ir.op_load_local(1), ir.op_load_local(2), ir.op_buf_push_bytes_expanded(), ir.op_return()]);
   return body(expanded_name(), 3, 3, ops);

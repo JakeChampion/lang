@@ -73,9 +73,9 @@ function arm64_copy_words(s: asmcore.EmitState, src: string, dst: string, n: i32
 // The quotient or the remainder of the register `a` by the constant k, in
 // the register `d`. `a` keeps its value unless it is `d`. x5 and x6 are
 // scratch.
-function ssa_div_const(tag: i32, width: i32, k: i64, a: string, d: string, s: asmcore.EmitState): asmcore.EmitState {
-  let uns = tag == ir.K_DIV_U || tag == ir.K_REM_U;
-  let is_rem = tag == ir.K_REM_S || tag == ir.K_REM_U;
+function ssa_div_const(tag: ir.OpKind, width: i32, k: i64, a: string, d: string, s: asmcore.EmitState): asmcore.EmitState {
+  let uns = tag == ir.DivUKind || tag == ir.RemUKind;
+  let is_rem = tag == ir.RemSKind || tag == ir.RemUKind;
   if width == 64 {
     return ssa_div_const_body(uns, is_rem, k, 0, a, d, s);
   }
@@ -225,112 +225,112 @@ function fr_str(s: asmcore.EmitState, reg: string, off: i32): asmcore.EmitState 
   return s;
 }
 
-function ir_bin_asm(tag: i32, width: i32, d: string, r: string, t: string): string {
-  if tag == ir.K_ADD {
+function ir_bin_asm(tag: ir.OpKind, width: i32, d: string, r: string, t: string): string {
+  if tag == ir.AddKind {
     return "    add " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_SUB {
+  if tag == ir.SubKind {
     return "    sub " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_MUL {
+  if tag == ir.MulKind {
     return "    mul " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_DIV_S && width != 64 {
+  if tag == ir.DivSKind && width != 64 {
     return "    sdiv " + d + ", " + d + ", " + r + "\n    sxtw " + d + ", " + ssa_wreg(d) + "\n";
   }
-  if tag == ir.K_DIV_S {
+  if tag == ir.DivSKind {
     return "    sdiv " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_REM_S {
+  if tag == ir.RemSKind {
     return "    sdiv " + t + ", " + d + ", " + r + "\n    msub " + d + ", " + t + ", " + r + ", " + d + "\n";
   }
-  if tag == ir.K_DIV_U {
+  if tag == ir.DivUKind {
     return "    udiv " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_REM_U {
+  if tag == ir.RemUKind {
     return "    udiv " + t + ", " + d + ", " + r + "\n    msub " + d + ", " + t + ", " + r + ", " + d + "\n";
   }
-  if tag == ir.K_AND {
+  if tag == ir.AndKind {
     return "    and " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_OR {
+  if tag == ir.OrKind {
     return "    orr " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_XOR {
+  if tag == ir.XorKind {
     return "    eor " + d + ", " + d + ", " + r + "\n";
   }
-  if tag == ir.K_EQ {
+  if tag == ir.EqKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", eq\n";
   }
-  if tag == ir.K_NE {
+  if tag == ir.NeKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", ne\n";
   }
-  if tag == ir.K_LT_S {
+  if tag == ir.LtSKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", lt\n";
   }
-  if tag == ir.K_LE_S {
+  if tag == ir.LeSKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", le\n";
   }
-  if tag == ir.K_GT_S {
+  if tag == ir.GtSKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", gt\n";
   }
-  if tag == ir.K_GE_S {
+  if tag == ir.GeSKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", ge\n";
   }
-  if tag == ir.K_LT_U {
+  if tag == ir.LtUKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", lo\n";
   }
-  if tag == ir.K_LE_U {
+  if tag == ir.LeUKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", ls\n";
   }
-  if tag == ir.K_GT_U {
+  if tag == ir.GtUKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", hi\n";
   }
-  if tag == ir.K_GE_U {
+  if tag == ir.GeUKind {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", hs\n";
   }
-  return ircore.unsupported_op_refuse(tag, "arm64");
+  return ircore.unsupported_op_refuse(ir.kind_name(tag), "arm64");
 }
 
 // The condition for the flags of a signed or an unsigned compare.
-function ir_cmp_cond(tag: i32, when_true: bool): arm64_native.Cond {
+function ir_cmp_cond(tag: ir.OpKind, when_true: bool): arm64_native.Cond {
   let c = arm64_native.IfNe;
-  if tag == ir.K_EQ {
+  if tag == ir.EqKind {
     c = arm64_native.IfEq;
-  } else if tag == ir.K_NE {
+  } else if tag == ir.NeKind {
     c = arm64_native.IfNe;
-  } else if tag == ir.K_LT_S {
+  } else if tag == ir.LtSKind {
     c = arm64_native.IfLt;
-  } else if tag == ir.K_LE_S {
+  } else if tag == ir.LeSKind {
     c = arm64_native.IfLe;
-  } else if tag == ir.K_GT_S {
+  } else if tag == ir.GtSKind {
     c = arm64_native.IfGt;
-  } else if tag == ir.K_GE_S {
+  } else if tag == ir.GeSKind {
     c = arm64_native.IfGe;
-  } else if tag == ir.K_LT_U {
+  } else if tag == ir.LtUKind {
     c = arm64_native.IfLo;
-  } else if tag == ir.K_LE_U {
+  } else if tag == ir.LeUKind {
     c = arm64_native.IfLs;
-  } else if tag == ir.K_GT_U {
+  } else if tag == ir.GtUKind {
     c = arm64_native.IfHi;
-  } else if tag == ir.K_GE_U {
+  } else if tag == ir.GeUKind {
     c = arm64_native.IfHs;
   } else {
-    ircore.unsupported_op_refuse(tag, "arm64");
+    ircore.unsupported_op_refuse(ir.kind_name(tag), "arm64");
   }
   return if when_true { c } else { arm64_native.cond_not(c) };
 }
 
-function shift_imm_asm(tag: i32, width: i32, count: i64, d: string, a: string): string {
+function shift_imm_asm(tag: ir.OpKind, width: i32, count: i64, d: string, a: string): string {
   let k = count as i32 & 31;
   if width == 64 {
     k = count as i32 & 63;
   }
   let imm = " " + d + ", " + a + ", #" + util.i32_to_string(k) + "\n";
-  if tag == ir.K_SHL {
+  if tag == ir.ShlKind {
     return "    lsl" + imm;
   }
-  if tag == ir.K_SHR_S {
+  if tag == ir.ShrSKind {
     return "    asr" + imm;
   }
   return "    lsr" + imm;
@@ -361,7 +361,7 @@ function emit_scan_set_blocks(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.
 
 function scan_set_operands(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = flat_in(f, ["x0", "x1", "x2"], s);
-  if o.kind_tag == ir.K_SCAN_SET_BYTES || o.kind_tag == ir.K_SCAN_MASKS_BYTES {
+  if o.kind_tag == ir.ScanSetBytesKind || o.kind_tag == ir.ScanMasksBytesKind {
     return s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
   }
   return s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
@@ -429,12 +429,12 @@ function emit_mismatch_arm64(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.E
   let lb = mlo.name;
   s = mlo.state;
   s = flat_in(f, ["x0", "x1", "x2", "x3", "x4"], s);
-  if o.kind_tag == ir.K_MISMATCH_BYTES || o.kind_tag == ir.K_MISMATCH_BYTES_STR {
+  if o.kind_tag == ir.MismatchBytesKind || o.kind_tag == ir.MismatchBytesStrKind {
     s = s.write("    ldr x5, [x0]\n    add x0, x0, #8\n");
   } else {
     s = s.write("    ldr x5, [x0, #8]\n    ldr x0, [x0]\n");
   }
-  if o.kind_tag == ir.K_MISMATCH_BYTES {
+  if o.kind_tag == ir.MismatchBytesKind {
     s = s.write("    ldr x6, [x2]\n    add x2, x2, #8\n");
   } else {
     s = s.write("    ldr x6, [x2, #8]\n    ldr x2, [x2]\n");
@@ -448,7 +448,7 @@ function emit_mismatch_arm64(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.E
   s = s.write("    cmp x4, x6\n    csel x4, x6, x4, gt\n");
   s = s.write("    cmp x4, #0\n    b.ge " + lb + "_nok\n    mov x4, #0\n");
   s = s.write(lb + "_nok:\n");
-  if o.kind_tag == ir.K_MISMATCH_BYTES && !ir.is_packed(o) {
+  if o.kind_tag == ir.MismatchBytesKind && !ir.is_packed(o) {
     s = s.write("    add x8, x0, x1, lsl #3\n    add x9, x2, x3, lsl #3\n    mov x10, #0\n");
     s = s.write(lb + "_slots:\n    cmp x10, x4\n    b.ge " + lb + "_slots_done\n");
     s = s.write("    add x11, x8, x10, lsl #3\n    ldrb w11, [x11]\n    add x14, x9, x10, lsl #3\n    ldrb w14, [x14]\n");
@@ -577,14 +577,14 @@ function result_word_reg(word: i32): string {
 }
 
 function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
-  if o.kind_tag == ir.K_ARR_RESERVE {
+  if o.kind_tag == ir.ArrReserveKind {
     s = flat_in(f, ["x0"], s).write("    cmp w0, #0\n");
     s = ssa_trap_guard(s, arm64_native.IfGe, "__fern_oob_abort");
     s = s.write("    mov w0, w0\n");
     s = flat_out(f, "x0", s.write(reserve_words(o) + "    bl __fern_arr_box\n    str xzr, [x0]\n"));
     return s.need("heap");
   }
-  if o.kind_tag == ir.K_INNER_MUL_ADD_F64 {
+  if o.kind_tag == ir.InnerMulAddF64Kind {
     return emit_inner_mul_add_f64(f, s);
   }
   if ir.is_aes_gcm_op(o.kind_tag) {
@@ -597,10 +597,10 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_in(f, regs.truncate(ir.kernel_arity(o.kind_tag)), s);
     return flat_out(f, "x0", s.write("    bl " + ir.kernel_symbol(o.kind_tag) + "\n"));
   }
-  if o.kind_tag == ir.K_OUTER_MUL_F64 {
+  if o.kind_tag == ir.OuterMulF64Kind {
     return emit_outer_mul_f64(f, s);
   }
-  if o.kind_tag == ir.K_MEMCHR || o.kind_tag == ir.K_MEMCHR_BYTES {
+  if o.kind_tag == ir.MemchrKind || o.kind_tag == ir.MemchrBytesKind {
     let mlo = asmcore.fresh_label(s);
     let l_clamped = mlo.name;
     let mlo2 = asmcore.fresh_label(mlo.state);
@@ -623,7 +623,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let l_bytes = mlo10.name;
     s = mlo10.state;
     s = flat_in(f, ["x0", "x1", "x2"], s);
-    if o.kind_tag == ir.K_MEMCHR_BYTES {
+    if o.kind_tag == ir.MemchrBytesKind {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
       s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
@@ -631,7 +631,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    cmp x2, #0\n    b.ge " + l_clamped + "\n    mov x2, #0\n");
     s = s.write(l_clamped + ":\n");
     s = s.write("    cmp x1, #255\n    b.hi " + l_none + "\n");
-    if o.kind_tag == ir.K_MEMCHR_BYTES && !ir.is_packed(o) {
+    if o.kind_tag == ir.MemchrBytesKind && !ir.is_packed(o) {
       s = s.write(l_tail + ":\n    cmp x2, x3\n    b.ge " + l_none + "\n");
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.eq " + l_done + "\n");
       s = s.write("    add x2, x2, #1\n    b " + l_tail + "\n");
@@ -681,10 +681,10 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x2", s.write(l_done + ":\n"));
     return s;
   }
-  if o.kind_tag == ir.K_MISMATCH || o.kind_tag == ir.K_MISMATCH_BYTES || o.kind_tag == ir.K_MISMATCH_BYTES_STR {
+  if o.kind_tag == ir.MismatchKind || o.kind_tag == ir.MismatchBytesKind || o.kind_tag == ir.MismatchBytesStrKind {
     return emit_mismatch_arm64(o, f, s);
   }
-  if o.kind_tag == ir.K_RMEMCHR || o.kind_tag == ir.K_RMEMCHR_BYTES {
+  if o.kind_tag == ir.RmemchrKind || o.kind_tag == ir.RmemchrBytesKind {
     let rlo = asmcore.fresh_label(s);
     let r_ok = rlo.name;
     let rlo2 = asmcore.fresh_label(rlo.state);
@@ -705,7 +705,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let r_lane = rlo9.name;
     s = rlo9.state;
     s = flat_in(f, ["x0", "x1", "x2"], s);
-    if o.kind_tag == ir.K_RMEMCHR_BYTES {
+    if o.kind_tag == ir.RmemchrBytesKind {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
       s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
@@ -714,7 +714,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    sub x3, x3, #1\n    cmp x3, #0\n    b.lt " + r_none + "\n");
     s = s.write("    cmp x2, x3\n    b.le " + r_ok + "\n    mov x2, x3\n");
     s = s.write(r_ok + ":\n");
-    if o.kind_tag == ir.K_RMEMCHR_BYTES && !ir.is_packed(o) {
+    if o.kind_tag == ir.RmemchrBytesKind && !ir.is_packed(o) {
       s = s.write(r_tail + ":\n    cmp x2, #0\n    b.lt " + r_none + "\n");
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.eq " + r_done + "\n");
       s = s.write("    sub x2, x2, #1\n    b " + r_tail + "\n");
@@ -751,7 +751,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x2", s.write(r_done + ":\n"));
     return s;
   }
-  if o.kind_tag == ir.K_COUNT_BYTE || o.kind_tag == ir.K_COUNT_BYTE_BYTES {
+  if o.kind_tag == ir.CountByteKind || o.kind_tag == ir.CountByteBytesKind {
     let clo = asmcore.fresh_label(s);
     let c_vec = clo.name;
     let clo2 = asmcore.fresh_label(clo.state);
@@ -762,14 +762,14 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let c_done = clo4.name;
     s = clo4.state;
     s = flat_in(f, ["x0", "x1"], s);
-    if o.kind_tag == ir.K_COUNT_BYTE_BYTES {
+    if o.kind_tag == ir.CountByteBytesKind {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
       s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
     }
     s = s.write("    mov x7, #0\n");
     s = s.write("    cmp x1, #255\n    b.hi " + c_done + "\n");
-    if o.kind_tag == ir.K_COUNT_BYTE_BYTES && !ir.is_packed(o) {
+    if o.kind_tag == ir.CountByteBytesKind && !ir.is_packed(o) {
       s = s.write("    mov x2, #0\n");
       s = s.write(c_tail + ":\n    cmp x2, x3\n    b.ge " + c_done + "\n");
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.ne " + c_next + "\n");
@@ -812,10 +812,10 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x7", s.write(c_done + ":\n"));
     return s;
   }
-  if o.kind_tag == ir.K_COUNT_BELOW_U64 {
+  if o.kind_tag == ir.CountBelowU64Kind {
     return emit_count_below_u64_arm64(f, s);
   }
-  if o.kind_tag == ir.K_SCALE_F64 {
+  if o.kind_tag == ir.ScaleF64Kind {
     let flo = asmcore.fresh_label(s);
     let sf_loop = flo.name;
     let flo2 = asmcore.fresh_label(flo.state);
@@ -846,17 +846,17 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.need("heap");
     return s;
   }
-  if o.kind_tag == ir.K_STR_HASH {
+  if o.kind_tag == ir.StrHashKind {
     return flat_out(f, "x2", str_hash_kernel(flat_in(f, ["x0", "x1"], s), 0i64, false));
   }
-  if o.kind_tag == ir.K_BSD_SUM || o.kind_tag == ir.K_BSD_SUM_BYTES {
+  if o.kind_tag == ir.BsdSumKind || o.kind_tag == ir.BsdSumBytesKind {
     let blo = asmcore.fresh_label(s);
     let b_loop = blo.name;
     let blo2 = asmcore.fresh_label(blo.state);
     let b_done = blo2.name;
     s = blo2.state;
     s = flat_in(f, ["x0", "x1"], s);
-    if o.kind_tag == ir.K_BSD_SUM_BYTES {
+    if o.kind_tag == ir.BsdSumBytesKind {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
       s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
@@ -864,7 +864,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    and x1, x1, #0xffff\n    mov x2, #0\n");
     s = s.write(b_loop + ":\n");
     s = s.write("    cmp x2, x3\n    b.ge " + b_done + "\n");
-    if o.kind_tag == ir.K_BSD_SUM_BYTES && !ir.is_packed(o) {
+    if o.kind_tag == ir.BsdSumBytesKind && !ir.is_packed(o) {
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w6, [x5]\n");
     } else {
       s = s.write("    add x5, x0, x2\n    ldrb w6, [x5]\n");
@@ -875,7 +875,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x1", s.write(b_done + ":\n"));
     return s;
   }
-  if o.kind_tag == ir.K_COUNT_RUNS || o.kind_tag == ir.K_COUNT_RUNS_BYTES {
+  if o.kind_tag == ir.CountRunsKind || o.kind_tag == ir.CountRunsBytesKind {
     let clo = asmcore.fresh_label(s);
     let c_loop = clo.name;
     let clo2 = asmcore.fresh_label(clo.state);
@@ -884,7 +884,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let c_done = clo3.name;
     s = clo3.state;
     s = flat_in(f, ["x0", "x1", "x2"], s);
-    if o.kind_tag == ir.K_COUNT_RUNS_BYTES {
+    if o.kind_tag == ir.CountRunsBytesKind {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
       s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
@@ -893,7 +893,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    mov x1, #0\n    mov x8, #0\n    ldr x4, [x2]\n");
     s = s.write(c_loop + ":\n");
     s = s.write("    cmp x1, x3\n    b.ge " + c_done + "\n");
-    if o.kind_tag == ir.K_COUNT_RUNS_BYTES && !ir.is_packed(o) {
+    if o.kind_tag == ir.CountRunsBytesKind && !ir.is_packed(o) {
       s = s.write("    add x5, x0, x1, lsl #3\n    ldrb w6, [x5]\n");
     } else {
       s = s.write("    add x5, x0, x1\n    ldrb w6, [x5]\n");
@@ -908,13 +908,13 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x8", s.write(c_done + ":\n"));
     return s;
   }
-  if o.kind_tag == ir.K_SCAN_SET || o.kind_tag == ir.K_SCAN_SET_BYTES {
+  if o.kind_tag == ir.ScanSetKind || o.kind_tag == ir.ScanSetBytesKind {
     return emit_scan_set(o, f, s);
   }
-  if o.kind_tag == ir.K_SCAN_MASKS || o.kind_tag == ir.K_SCAN_MASKS_BYTES {
+  if o.kind_tag == ir.ScanMasksKind || o.kind_tag == ir.ScanMasksBytesKind {
     return flat_out(f, "x1", scan_set_operands(o, f, s).write("    bl __fern_scan_masks\n")).need("scan_masks");
   }
-  if o.kind_tag == ir.K_STR_FROM_BYTES_RANGE && !ir.is_packed(o) {
+  if o.kind_tag == ir.StrFromBytesRangeKind && !ir.is_packed(o) {
     let loop_label = asmcore.fresh_label(s);
     let done_label = asmcore.fresh_label(loop_label.state);
     s = done_label.state;
@@ -923,15 +923,15 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w6, [x5]\n    add w1, w1, w6\n    add x2, x2, #1\n    b " + loop_label.name + "\n");
     return flat_out(f, "x1", s.write(done_label.name + ":\n    sxtw x1, w1\n"));
   }
-  if o.kind_tag == ir.K_UTF8_BLOCKS {
+  if o.kind_tag == ir.Utf8BlocksKind {
     s = s.need("utf8_blocks");
     s = flat_in(f, ["x0", "x1", "x2"], s).write("    bl __fern_utf8_blocks\n");
     return flat_out(f, "x0", s);
   }
-  if o.kind_tag == ir.K_SUM_BYTES || o.kind_tag == ir.K_SUM_BYTES_ARRAY {
+  if o.kind_tag == ir.SumBytesKind || o.kind_tag == ir.SumBytesArrayKind {
     s = s.need("sum_bytes");
     s = flat_in(f, ["x0"], s);
-    if o.kind_tag == ir.K_SUM_BYTES_ARRAY {
+    if o.kind_tag == ir.SumBytesArrayKind {
       s = s.write("    ldr x6, [x0]\n    add x8, x0, #8\n    bl __fern_sum_bytes_data\n");
     } else {
       s = s.write("    bl __fern_sum_bytes\n");
@@ -939,7 +939,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x0", s.write("    sxtw x0, w0\n"));
     return s;
   }
-  if o.kind_tag == ir.K_CRC32_CKSUM_ARRAY && !ir.is_packed(o) {
+  if o.kind_tag == ir.Crc32CksumArrayKind && !ir.is_packed(o) {
     let loop_label = asmcore.fresh_label(s);
     let done_label = asmcore.fresh_label(loop_label.state);
     s = done_label.state;
@@ -955,14 +955,14 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
   }
   if ir.is_crc32_op(o.kind_tag) {
     let kernel = "crc32_cksum";
-    if o.kind_tag >= ir.K_CRC32_IEEE {
+    if o.kind_tag == ir.Crc32IeeeKind || o.kind_tag == ir.Crc32IeeeArrayKind {
       kernel = "crc32_ieee";
       s = s.need("crc32_ieee");
     } else {
       s = s.need("crc32_cksum");
     }
     s = flat_in(f, ["x0", "x1"], s);
-    if o.kind_tag == ir.K_CRC32_CKSUM_ARRAY || o.kind_tag == ir.K_CRC32_IEEE_ARRAY {
+    if o.kind_tag == ir.Crc32CksumArrayKind || o.kind_tag == ir.Crc32IeeeArrayKind {
       s = s.write("    ldr x6, [x1]\n    add x7, x1, #8\n    bl __fern_" + kernel + "_data\n");
     } else {
       s = s.write("    bl __fern_" + kernel + "\n");
@@ -970,7 +970,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x0", s.write("    sxtw x0, w0\n"));
     return s;
   }
-  if o.kind_tag == ir.K_ASCII_RUN {
+  if o.kind_tag == ir.AsciiRunKind {
     let alo = asmcore.fresh_label(s);
     let a_clamped = alo.name;
     let alo2 = asmcore.fresh_label(alo.state);
@@ -1022,7 +1022,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = flat_out(f, "x2", s.write(a_done + ":\n"));
     return s;
   }
-  ircore.unsupported_op_refuse(o.kind_tag, "arm64");
+  ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "arm64");
   return s;
 }
 
@@ -2016,37 +2016,37 @@ function ssa_read(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState):
   return ssa_load(reg_of, v, scratch, s);
 }
 
-function ssa_direct_bin(tag: i32): bool {
-  return tag == ir.K_ADD || tag == ir.K_SUB || tag == ir.K_MUL || tag == ir.K_AND || tag == ir.K_OR || tag == ir.K_XOR || tag == ir.K_MULHI_U || tag == ir.K_MULHI_S || ir.is_int_cmp_kind(tag);
+function ssa_direct_bin(tag: ir.OpKind): bool {
+  return tag == ir.AddKind || tag == ir.SubKind || tag == ir.MulKind || tag == ir.AndKind || tag == ir.OrKind || tag == ir.XorKind || tag == ir.MulhiUKind || tag == ir.MulhiSKind || ir.is_int_cmp_kind(tag);
 }
 
-function ssa_div_tag(tag: i32): bool {
-  return tag == ir.K_DIV_S || tag == ir.K_DIV_U || tag == ir.K_REM_S || tag == ir.K_REM_U;
+function ssa_div_tag(tag: ir.OpKind): bool {
+  return tag == ir.DivSKind || tag == ir.DivUKind || tag == ir.RemSKind || tag == ir.RemUKind;
 }
 
-function ssa_bin3_asm(tag: i32, d: string, a: string, b: string): string {
+function ssa_bin3_asm(tag: ir.OpKind, d: string, a: string, b: string): string {
   return match tag {
-    21 => "    add " + d + ", " + a + ", " + b + "\n",
-    22 => "    sub " + d + ", " + a + ", " + b + "\n",
-    23 => "    mul " + d + ", " + a + ", " + b + "\n",
-    28 => "    and " + d + ", " + a + ", " + b + "\n",
-    29 => "    orr " + d + ", " + a + ", " + b + "\n",
-    30 => "    eor " + d + ", " + a + ", " + b + "\n",
-    430 => "    umulh " + d + ", " + a + ", " + b + "\n",
-    484 => "    smulh " + d + ", " + a + ", " + b + "\n",
-    31 => "    lsl " + d + ", " + a + ", " + b + "\n",
-    32 => "    asr " + d + ", " + a + ", " + b + "\n",
-    33 => "    lsr " + d + ", " + a + ", " + b + "\n",
+    ir.AddKind => "    add " + d + ", " + a + ", " + b + "\n",
+    ir.SubKind => "    sub " + d + ", " + a + ", " + b + "\n",
+    ir.MulKind => "    mul " + d + ", " + a + ", " + b + "\n",
+    ir.AndKind => "    and " + d + ", " + a + ", " + b + "\n",
+    ir.OrKind => "    orr " + d + ", " + a + ", " + b + "\n",
+    ir.XorKind => "    eor " + d + ", " + a + ", " + b + "\n",
+    ir.MulhiUKind => "    umulh " + d + ", " + a + ", " + b + "\n",
+    ir.MulhiSKind => "    smulh " + d + ", " + a + ", " + b + "\n",
+    ir.ShlKind => "    lsl " + d + ", " + a + ", " + b + "\n",
+    ir.ShrSKind => "    asr " + d + ", " + a + ", " + b + "\n",
+    ir.ShrUKind => "    lsr " + d + ", " + a + ", " + b + "\n",
     _ => "    cmp " + a + ", " + b + "\n    cset " + d + ", " + arm64_native.cond_name(ir_cmp_cond(tag, true)) + "\n",
   };
 }
 
-function ssa_imm_right(): i32[] {
-  return [ir.K_ADD, ir.K_SUB, ir.K_EQ, ir.K_NE, ir.K_LT_S, ir.K_LE_S, ir.K_GT_S, ir.K_GE_S, ir.K_LT_U, ir.K_LE_U, ir.K_GT_U, ir.K_GE_U, ir.K_SHL, ir.K_SHR_S, ir.K_SHR_U, ir.K_DIV_S, ir.K_DIV_U, ir.K_REM_S, ir.K_REM_U, ir.K_VISHL, ir.K_VISHRU, ir.K_VISHRS];
+function ssa_imm_right(): ir.OpKind[] {
+  return [ir.AddKind, ir.SubKind, ir.EqKind, ir.NeKind, ir.LtSKind, ir.LeSKind, ir.GtSKind, ir.GeSKind, ir.LtUKind, ir.LeUKind, ir.GtUKind, ir.GeUKind, ir.ShlKind, ir.ShrSKind, ir.ShrUKind, ir.DivSKind, ir.DivUKind, ir.RemSKind, ir.RemUKind, ir.VishlKind, ir.VishruKind, ir.VishrsKind];
 }
 
-function ssa_imm_left(): i32[] {
-  return [ir.K_ADD, ir.K_EQ, ir.K_NE, ir.K_LT_S, ir.K_LE_S, ir.K_GT_S, ir.K_GE_S, ir.K_LT_U, ir.K_LE_U, ir.K_GT_U, ir.K_GE_U];
+function ssa_imm_left(): ir.OpKind[] {
+  return [ir.AddKind, ir.EqKind, ir.NeKind, ir.LtSKind, ir.LeSKind, ir.GtSKind, ir.GeSKind, ir.LtUKind, ir.LeUKind, ir.GtUKind, ir.GeUKind];
 }
 
 function ssa_rhs(fr: SsaFrame, reg_of: i32[], v: i32, scratch: string): string {
@@ -2102,7 +2102,7 @@ function ssa_bin_sized(ins: ssa.SInst, v: i32, size: i32, reg_of: i32[], fr: Ssa
   s = ssa_read(reg_of, a, "x4", s);
   let bx = ssa_rhs_scratch(reg_of, b, s);
   s = ssa_read_rhs(fr, reg_of, b, bx, s);
-  if tag == ir.K_MUL && fr.imm.is_imm[b] {
+  if tag == ir.MulKind && fr.imm.is_imm[b] {
     let wide = size != 32;
     s = s.write(mul_imm_asm(fr.imm.value[b], if wide { dh } else { ssa_wreg(dh) }, if wide { ssa_src(reg_of, a, "x4") } else { ssa_wreg(ssa_src(reg_of, a, "x4")) }));
     return ssa_store(reg_of, v, dh, s);
@@ -2115,8 +2115,8 @@ function ssa_bin_sized(ins: ssa.SInst, v: i32, size: i32, reg_of: i32[], fr: Ssa
     s = s.write(shift_imm_asm(tag, ins.imm, fr.imm.value[b], dh, ssa_src(reg_of, a, "x4")));
     return ssa_store(reg_of, v, dh, s);
   }
-  if s.records() && (tag == ir.K_ADD || tag == ir.K_SUB) {
-    let w = ssa_addsub_word(tag == ir.K_SUB, dh, ssa_src(reg_of, a, "x4"), fr, reg_of, b, bx);
+  if s.records() && (tag == ir.AddKind || tag == ir.SubKind) {
+    let w = ssa_addsub_word(tag == ir.SubKind, dh, ssa_src(reg_of, a, "x4"), fr, reg_of, b, bx);
     if w >= 0 {
       return ssa_store(reg_of, v, dh, s.word(w));
     }
@@ -2238,16 +2238,16 @@ function ssa_inst_known(ins: ssa.SInst): bool {
   if ssa.lane_inst(ins) {
     return true;
   }
-  if k == ssa.UNARY {
+  if k == ssa.UnaryIns {
     return asmcore.ssa_unary_known(ins);
   }
-  if k == ssa.TERNARY {
-    return ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32;
+  if k == ssa.TernaryIns {
+    return ins.ir_kind == ir.FfmaKind || ins.ir_kind == ir.Ffma32Kind;
   }
-  if k >= ssa.LD_AT && k <= ssa.DYN_DISPATCH {
+  if ssa.is_lifted(k) || k == ssa.LdScaledIns {
     return true;
   }
-  return k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.BINARY || k == ssa.CALL || k == ssa.LINE || k == ssa.FRAME_AREA;
+  return k == ssa.ConstIntIns || k == ssa.ConstI64Ins || k == ssa.ConstFloatIns || k == ssa.ParamIns || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.BinaryIns || k == ssa.CallIns || k == ssa.LineIns || k == ssa.FrameAreaIns;
 }
 
 function ssa_unsupported(f: ssa.SFunc): string {
@@ -2280,25 +2280,25 @@ function ssa_unary_asm(ins: ssa.SInst, d: string): string {
   if f != "" {
     return f;
   }
-  if ins.ir_kind == ir.K_LOAD_I32 {
+  if ins.ir_kind == ir.LoadI32Kind {
     return "    ldrsw " + d + ", [" + d + "]\n";
   }
-  if ins.ir_kind == ir.K_LOAD {
+  if ins.ir_kind == ir.LoadKind {
     return "    ldrh " + w + ", [" + d + "]\n";
   }
   let k = ins.ir_kind;
   let to = ssa.cast_target(ins);
-  if k == ir.K_NOT {
+  if k == ir.NotKind {
     return "    cmp " + d + ", #0\n    cset " + d + ", eq\n";
   }
-  if ins.ir_kind == ir.K_ROTR {
+  if ins.ir_kind == ir.RotrKind {
     let n = util.i32_to_string(ssa.rotr_count(ins));
     if ssa.rotr_width(ins) == 64 {
       return "    ror " + d + ", " + d + ", #" + n + "\n";
     }
     return "    ror " + w + ", " + w + ", #" + n + "\n";
   }
-  if k == ir.K_U32_WRAP || to == "u32" {
+  if k == ir.U32WrapKind || to == "u32" {
     return "    mov " + w + ", " + w + "\n";
   }
   if to == "u8" {
@@ -2313,7 +2313,7 @@ function ssa_unary_asm(ins: ssa.SInst, d: string): string {
   if to == "i32" {
     return "    sxtw " + d + ", " + w + "\n";
   }
-  if k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP {
+  if k == ir.IntExtendKind || k == ir.IntWrapKind {
     if ins.imm == 1 {
       return "    mov " + w + ", " + w + "\n";
     }
@@ -2323,27 +2323,27 @@ function ssa_unary_asm(ins: ssa.SInst, d: string): string {
 }
 
 function ssa_unary_load(ins: ssa.SInst): bool {
-  return ins.ir_kind == ir.K_LOAD_I32 || ins.ir_kind == ir.K_LOAD;
+  return ins.ir_kind == ir.LoadI32Kind || ins.ir_kind == ir.LoadKind;
 }
 
 function ssa_unary_from(ins: ssa.SInst, src: string, d: string): string {
   let w = ssa_wreg(d);
   let ws = ssa_wreg(src);
-  if ins.ir_kind == ir.K_LOAD_I32 {
+  if ins.ir_kind == ir.LoadI32Kind {
     return "    ldrsw " + d + ", [" + src + "]\n";
   }
-  if ins.ir_kind == ir.K_LOAD {
+  if ins.ir_kind == ir.LoadKind {
     return "    ldrh " + w + ", [" + src + "]\n";
   }
   let k = ins.ir_kind;
   let to = ssa.cast_target(ins);
-  if k == ir.K_NOT {
+  if k == ir.NotKind {
     return "    cmp " + src + ", #0\n    cset " + d + ", eq\n";
   }
   if asmcore.ssa_sext32(ins) {
     return "    sxtw " + d + ", " + ws + "\n";
   }
-  if k == ir.K_U32_WRAP || to == "u32" || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP {
+  if k == ir.U32WrapKind || to == "u32" || k == ir.IntExtendKind || k == ir.IntWrapKind {
     return "    mov " + w + ", " + ws + "\n";
   }
   if to == "u8" {
@@ -2355,14 +2355,14 @@ function ssa_unary_from(ins: ssa.SInst, src: string, d: string): string {
   if to == "i16" {
     return "    sxth " + d + ", " + ws + "\n";
   }
-  if ins.ir_kind == ir.K_ROTR {
+  if ins.ir_kind == ir.RotrKind {
     let n = util.i32_to_string(ssa.rotr_count(ins));
     if ssa.rotr_width(ins) == 64 {
       return "    ror " + d + ", " + src + ", #" + n + "\n";
     }
     return "    ror " + w + ", " + ws + ", #" + n + "\n";
   }
-  if k == ir.K_POPCOUNT {
+  if k == ir.PopcountKind {
     return "";
   }
   return ssa_bits_from(ins, src, d);
@@ -2377,19 +2377,19 @@ function ssa_bits_from(ins: ssa.SInst, src: string, d: string): string {
   if ssa.op_width(ins) == 0 {
     return "";
   }
-  if k == ir.K_CLZ {
+  if k == ir.ClzKind {
     return "    clz " + r + ", " + rs + "\n";
   }
-  if k == ir.K_CTZ {
+  if k == ir.CtzKind {
     return "    rbit " + r + ", " + rs + "\n    clz " + r + ", " + r + "\n";
   }
-  if k == ir.K_BSWAP && wide {
+  if k == ir.BswapKind && wide {
     return "    rev " + d + ", " + src + "\n";
   }
-  if k == ir.K_BSWAP {
+  if k == ir.BswapKind {
     return "    rev " + r + ", " + rs + "\n    sxtw " + d + ", " + r + "\n";
   }
-  if k == ir.K_POPCOUNT {
+  if k == ir.PopcountKind {
     let load = if wide { "    fmov d0, " + src + "\n" } else { "    fmov s0, " + rs + "\n" };
     return load + "    cnt v0.8b, v0.8b\n    addv b0, v0.8b\n    fmov " + ssa_wreg(d) + ", s0\n";
   }
@@ -2402,10 +2402,10 @@ function ssa_bits_asm(ins: ssa.SInst, d: string): string {
 
 function ssa_fconv_asm(ins: ssa.SInst, d: string): string {
   let w = ssa_wreg(d);
-  if ins.ir_kind == ir.K_F32_BITS {
+  if ins.ir_kind == ir.F32BitsKind {
     return "    fmov d0, " + d + "\n    fcvt s0, d0\n    fmov " + w + ", s0\n    sxtw " + d + ", " + w + "\n";
   }
-  if ins.ir_kind == ir.K_F32_FROM_BITS {
+  if ins.ir_kind == ir.F32FromBitsKind {
     return "    fmov s0, " + w + "\n    fcvt d0, s0\n    fmov " + d + ", d0\n";
   }
   return "";
@@ -2442,6 +2442,15 @@ function ssa_sreg(d: string): string {
   return "s" + slice_unchecked(d, 1, d.len());
 }
 
+function ssa_single_verb(kind: ir.OpKind): string {
+  return match kind {
+    ir.FsAddKind => "fadd",
+    ir.FsSubKind => "fsub",
+    ir.FsMulKind => "fmul",
+    _ => "fdiv",
+  };
+}
+
 function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_fread(reg_of, ins.args[0], "d0", s);
   s = ssa_fread(reg_of, ins.args[1], "d1", s);
@@ -2454,7 +2463,7 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   }
   if ssa.single_arith(ins.ir_kind) {
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    " + ir.kind_name(ins.ir_kind - ir.K_FS_ADD + ir.K_FADD) + " " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + "\n");
+    s = s.write("    " + ssa_single_verb(ins.ir_kind) + " " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   if ssa.float_pick(ins.ir_kind) {
@@ -2468,12 +2477,12 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
 
 // After fcmp, `gt` holds for greater and `mi` holds for less. Neither holds
 // for a NaN.
-function ssa_fpick(kind: i32, d: string, a: string, b: string): string {
-  let cc = if kind == ir.K_FGT_PICK || kind == ir.K_FS_GT_PICK { "gt" } else { "mi" };
+function ssa_fpick(kind: ir.OpKind, d: string, a: string, b: string): string {
+  let cc = if kind == ir.FgtPickKind || kind == ir.FsGtPickKind { "gt" } else { "mi" };
   if ssa.single_pick(kind) {
-    return ssa_fcmp(ir.K_FS_GT, a, b) + "    fcsel " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + ", " + cc + "\n";
+    return ssa_fcmp(ir.FsGtKind, a, b) + "    fcsel " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + ", " + cc + "\n";
   }
-  return ssa_fcmp(ir.K_FGT, a, b) + "    fcsel " + d + ", " + a + ", " + b + ", " + cc + "\n";
+  return ssa_fcmp(ir.FgtKind, a, b) + "    fcsel " + d + ", " + a + ", " + b + ", " + cc + "\n";
 }
 
 function ssa_lane_off(off: i32, s: asmcore.EmitState): bool {
@@ -2520,20 +2529,20 @@ function ssa_fr_q(s: asmcore.EmitState, load: bool, q: string, first: i32, pushe
 
 // The ops on integer lanes. `ins.imm` is the width of a lane: 8, 16, 32 or
 // 64 bits. An op that a width does not have is a refusal that names the op.
-function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_vint(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let id = ins.ir_kind;
   let w = ins.imm;
   // The other backends have no absolute value for lanes of 64 bits.
-  if w != 8 && w != 16 && w != 32 && w != 64 || w == 64 && b == ir.K_VIABS {
-    ircore.unsupported_op_refuse(id, "arm64");
+  if w != 8 && w != 16 && w != 32 && w != 64 || w == 64 && b == ir.ViabsKind {
+    ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
   }
-  if id >= ir.K_VISHL {
+  if id == ir.VishlKind || id == ir.VishrsKind || id == ir.VishruKind {
     return ssa_vint_shift(ins, b, reg_of, imm, s);
   }
-  if id < ir.K_VINEG || id == ir.K_VIMUL {
-    return ssa_vint_bin(ins, b, reg_of, s);
+  if let Some(form) = ssa_vint_form(b) {
+    return ssa_vint_bin(ins, form, reg_of, s);
   }
-  if b == ir.K_VISPLAT {
+  if b == ir.VisplatKind {
     if imm.is_imm[ins.args[0]] {
       let zero = ssa_fdst(reg_of, ins.result);
       return ssa_fput(reg_of, ins.result, zero, s.write("    movi " + ssa_vbytes(zero) + ", #0\n"));
@@ -2545,12 +2554,12 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
   }
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
-  if b == ir.K_VINEG || b == ir.K_VIABS {
+  if b == ir.VinegKind || b == ir.ViabsKind {
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    " + (if b == ir.K_VINEG { "neg " } else { "abs " }) + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + "\n");
+    s = s.write("    " + (if b == ir.VinegKind { "neg " } else { "abs " }) + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if b == ir.K_VIREPLACE {
+  if b == ir.VireplaceKind {
     s = ssa_load(reg_of, ins.args[1], "x16", s);
     let d = ssa_fdst(reg_of, ins.result);
     if a != d {
@@ -2560,10 +2569,10 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let d = ssa_dst(reg_of, ins.result);
-  if b == ir.K_VIBITMASK && w == 64 {
+  if b == ir.VibitmaskKind && w == 64 {
     // The top bit of each lane moves to bit 0 of the lane.
     s = s.write("    ushr v0.2d, " + ssa_viarr(a, w) + ", #63\n    umov x16, v0.d[0]\n    umov x17, v0.d[1]\n    orr " + d + ", x16, x17, lsl #1\n");
-  } else if b == ir.K_VIBITMASK {
+  } else if b == ir.VibitmaskKind {
     // One byte for each lane, then one bit of its place for each byte.
     // The sum of a half is the mask of that half.
     s = s.write("    cmlt " + ssa_viarr("d0", w) + ", " + ssa_viarr(a, w) + ", #0\n");
@@ -2585,7 +2594,7 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     s = s.write("    umov " + d + ", " + ssa_vi_lane(a, w, asmcore.ssa_lane_index(ins.str)) + "\n");
   } else {
     // An i32 fills its register with its sign.
-    let read = if b == ir.K_VIEXTRACTS { "smov " + d } else { "umov " + ssa_wreg(d) };
+    let read = if b == ir.ViextractsKind { "smov " + d } else { "umov " + ssa_wreg(d) };
     s = s.write("    " + read + ", " + ssa_vi_lane(a, w, asmcore.ssa_lane_index(ins.str)) + "\n");
   }
   return ssa_store(reg_of, ins.result, d, s);
@@ -2607,20 +2616,42 @@ function ssa_vi_scalar(w: i32): string {
   return if w == 64 { "x16" } else { "w16" };
 }
 
+// A binary op on integer lanes: its mnemonic, its operand mode and the lane
+// widths that it has.
+struct VIntForm { mnem: string, mode: i32, narrowest: i32, widest: i32 }
+
+function ssa_vint_form(kind: ir.OpKind): Option[VIntForm] {
+  return match kind {
+    ir.ViaddKind => Some(VIntForm { mnem: "add", mode: 0, narrowest: 8, widest: 64 }),
+    ir.VisubKind => Some(VIntForm { mnem: "sub", mode: 0, narrowest: 8, widest: 64 }),
+    ir.ViaddsKind => Some(VIntForm { mnem: "sqadd", mode: 0, narrowest: 8, widest: 16 }),
+    ir.ViadduKind => Some(VIntForm { mnem: "uqadd", mode: 0, narrowest: 8, widest: 16 }),
+    ir.VisubsKind => Some(VIntForm { mnem: "sqsub", mode: 0, narrowest: 8, widest: 16 }),
+    ir.VisubuKind => Some(VIntForm { mnem: "uqsub", mode: 0, narrowest: 8, widest: 16 }),
+    ir.ViminsKind => Some(VIntForm { mnem: "smin", mode: 0, narrowest: 8, widest: 32 }),
+    ir.ViminuKind => Some(VIntForm { mnem: "umin", mode: 0, narrowest: 8, widest: 32 }),
+    ir.VimaxsKind => Some(VIntForm { mnem: "smax", mode: 0, narrowest: 8, widest: 32 }),
+    ir.VimaxuKind => Some(VIntForm { mnem: "umax", mode: 0, narrowest: 8, widest: 32 }),
+    ir.ViavgKind => Some(VIntForm { mnem: "urhadd", mode: 0, narrowest: 8, widest: 16 }),
+    ir.VieqKind => Some(VIntForm { mnem: "cmeq", mode: 0, narrowest: 8, widest: 64 }),
+    ir.VineKind => Some(VIntForm { mnem: "cmeq", mode: 2, narrowest: 8, widest: 64 }),
+    ir.ViltsKind => Some(VIntForm { mnem: "cmgt", mode: 1, narrowest: 8, widest: 64 }),
+    ir.ViltuKind => Some(VIntForm { mnem: "cmhi", mode: 1, narrowest: 8, widest: 64 }),
+    ir.VimulKind => Some(VIntForm { mnem: "mul", mode: 0, narrowest: 16, widest: 32 }),
+    _ => None,
+  };
+}
+
 // A binary op on integer lanes. `mode` 1 has the operands in the other
 // order, and 2 gives the complement of the compare.
-function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let kinds: i32[] = [ir.K_VIADD, ir.K_VISUB, ir.K_VIADDS, ir.K_VIADDU, ir.K_VISUBS, ir.K_VISUBU, ir.K_VIMINS, ir.K_VIMINU, ir.K_VIMAXS, ir.K_VIMAXU, ir.K_VIAVG, ir.K_VIEQ, ir.K_VINE, ir.K_VILTS, ir.K_VILTU, ir.K_VIMUL];
-  let mnems: string[] = ["add", "sub", "sqadd", "uqadd", "sqsub", "uqsub", "smin", "umin", "smax", "umax", "urhadd", "cmeq", "cmeq", "cmgt", "cmhi", "mul"];
-  let modes: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 0];
-  let i = util.index_of_i32(kinds, b);
+function ssa_vint_bin(ins: ssa.SInst, form: VIntForm, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let w = ins.imm;
   // The other backends have no saturating form and no average for lanes
   // of 32 bits, and no multiply for lanes of 8 bits. Lanes of 64 bits have
   // only the add, the subtract and the compares. So this one refuses the
   // rest too.
-  if w == 32 && i >= 2 && i <= 5 || w == 32 && b == ir.K_VIAVG || w == 8 && b == ir.K_VIMUL || w == 64 && i >= 2 && i != 11 && i != 12 && i != 13 && i != 14 {
-    ircore.unsupported_op_refuse(ins.ir_kind, "arm64");
+  if w < form.narrowest || w > form.widest {
+    ircore.unsupported_op_refuse(ir.kind_name(ins.ir_kind), "arm64");
   }
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   s = ssa_fread(reg_of, ins.args[1], "d2", s);
@@ -2628,12 +2659,12 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   let vd = ssa_viarr(d, w);
   let va = ssa_viarr(ssa_fsrc(reg_of, ins.args[0], "d1"), w);
   let vb = ssa_viarr(ssa_fsrc(reg_of, ins.args[1], "d2"), w);
-  if modes[i] == 1 {
-    s = s.write("    " + mnems[i] + " " + vd + ", " + vb + ", " + va + "\n");
+  if form.mode == 1 {
+    s = s.write("    " + form.mnem + " " + vd + ", " + vb + ", " + va + "\n");
   } else {
-    s = s.write("    " + mnems[i] + " " + vd + ", " + va + ", " + vb + "\n");
+    s = s.write("    " + form.mnem + " " + vd + ", " + va + ", " + vb + "\n");
   }
-  if modes[i] == 2 {
+  if form.mode == 2 {
     s = s.write("    not " + ssa_vbytes(d) + ", " + ssa_vbytes(d) + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
@@ -2641,7 +2672,7 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
 
 // A shift of each lane by one count. The count is modulo the lane width.
 // A shift to the right is a shift to the left by the negative count.
-function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_vint_shift(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let w = ins.imm;
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
@@ -2650,7 +2681,7 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
     // A count that the compiler knows is in the instruction. A shift to
     // the right by 0 has no encoding, and it is a copy.
     let count = imm.value[ins.args[1]] as i32 & w - 1;
-    let mnem = if b == ir.K_VISHL { "shl " } else if b == ir.K_VISHRS { "sshr " } else { "ushr " };
+    let mnem = if b == ir.VishlKind { "shl " } else if b == ir.VishrsKind { "sshr " } else { "ushr " };
     if count == 0 {
       if a != d {
         s = s.write("    mov " + ssa_vbytes(d) + ", " + ssa_vbytes(a) + "\n");
@@ -2660,7 +2691,7 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
     }
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  let by_lanes = if b == ir.K_VISHRS { "sshl " } else { "ushl " };
+  let by_lanes = if b == ir.VishrsKind { "sshl " } else { "ushl " };
   if ins.str == ssa.lane_count_mark() {
     s = ssa_fread(reg_of, ins.args[1], "d2", s);
     s = s.write("    " + by_lanes + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr(ssa_fsrc(reg_of, ins.args[1], "d2"), w) + "\n");
@@ -2668,7 +2699,7 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
   }
   s = ssa_load(reg_of, ins.args[1], "x16", s);
   s = s.write("    and w16, w16, #" + util.i32_to_string(w - 1) + "\n");
-  if b != ir.K_VISHL {
+  if b != ir.VishlKind {
     s = s.write("    neg w16, w16\n");
   }
   s = s.write("    dup " + ssa_viarr("d2", w) + ", " + ssa_vi_scalar(w) + "\n    " + by_lanes + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr("d2", w) + "\n");
@@ -2677,42 +2708,42 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
 
 // A widen is a shift to the left by zero bits into lanes of two times the
 // width. The form with `2` reads the last half of the lanes.
-function arm64_lane_widen(b: i32, w: i32, a: string, d: string): string {
-  let low = b == ir.K_VIWIDENLOS || b == ir.K_VIWIDENLOU;
-  let mnem = (if b == ir.K_VIWIDENLOS || b == ir.K_VIWIDENHIS { "sshll" } else { "ushll" }) + (if low { " " } else { "2 " });
+function arm64_lane_widen(b: ir.OpKind, w: i32, a: string, d: string): string {
+  let low = b == ir.ViwidenlosKind || b == ir.ViwidenlouKind;
+  let mnem = (if b == ir.ViwidenlosKind || b == ir.ViwidenhisKind { "sshll" } else { "ushll" }) + (if low { " " } else { "2 " });
   let from = if low { ssa_vi_half(a, w) } else { ssa_viarr(a, w) };
   return "    " + mnem + ssa_viarr(d, w * 2) + ", " + from + ", #0\n";
 }
 
 // The ops that change the shape of integer lanes. `ins.imm` is the width
 // of a lane of the first value. v0 is the scratch register.
-function ssa_vint_shape(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+function ssa_vint_shape(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let id = ins.ir_kind;
   let w = ins.imm;
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
-  if id < ir.K_VINARROWS {
+  if let ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind = b {
     if w != 8 && w != 16 {
-      ircore.unsupported_op_refuse(id, "arm64");
+      ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
     }
     return ssa_fput(reg_of, ins.result, d, s.write(arm64_lane_widen(b, w, a, d)));
   }
   s = ssa_fread(reg_of, ins.args[1], "d2", s);
   let y = ssa_fsrc(reg_of, ins.args[1], "d2");
-  if b == ir.K_VISWIZZLE {
+  if b == ir.ViswizzleKind {
     if w != 8 {
-      ircore.unsupported_op_refuse(id, "arm64");
+      ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
     }
     // tbl gives zero for an index above 15.
     return ssa_fput(reg_of, ins.result, d, s.write("    tbl " + ssa_vbytes(d) + ", {" + ssa_vbytes(a) + "}, " + ssa_vbytes(y) + "\n"));
   }
   if w != 16 && w != 32 {
-    ircore.unsupported_op_refuse(id, "arm64");
+    ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
   }
   // The result can share a register with the second value, so the two
   // halves go to the scratch register first.
-  let mnem = if b == ir.K_VINARROWS { "sqxtn" } else { "sqxtun" };
+  let mnem = if b == ir.VinarrowsKind { "sqxtn" } else { "sqxtun" };
   s = s.write("    " + mnem + " " + ssa_vi_half("d0", w / 2) + ", " + ssa_viarr(a, w) + "\n    " + mnem + "2 " + ssa_viarr("d0", w / 2) + ", " + ssa_viarr(y, w) + "\n");
   return ssa_fput(reg_of, ins.result, d, s.write("    mov " + ssa_vbytes(d) + ", v0.16b\n"));
 }
@@ -2732,10 +2763,10 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if ir.is_lane_shape_kind(ins.ir_kind) {
     return ssa_vint_shape(ins, b, reg_of, s);
   }
-  if b == ir.K_VPERMUTE {
+  if b == ir.VpermuteKind {
     return ssa_vpermute(ins, reg_of, s);
   }
-  if b == ir.K_VEXTRACT_BITS {
+  if b == ir.VextractBitsKind {
     s = ssa_fread(reg_of, ins.args[0], "d1", s);
     let ar = ssa_fsrc(reg_of, ins.args[0], "d1");
     let a = "v" + slice_unchecked(ar, 1, ar.len());
@@ -2745,10 +2776,10 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
     s = s.write("    umov " + target + ", " + a + lane + util.i32_to_string(asmcore.ssa_lane_index(ins.str)) + "]\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if b == ir.K_VBITMASK {
+  if b == ir.VbitmaskKind {
     return ssa_vbitmask(ins, reg_of, s);
   }
-  if b == ir.K_VPACK {
+  if b == ir.VpackKind {
     s = ssa_fread(reg_of, ins.args[0], "d1", s);
     s = ssa_fread(reg_of, ins.args[1], "d2", s);
     let a = ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), 64);
@@ -2761,16 +2792,16 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
     }
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if b == ir.K_VSPLAT {
+  if b == ir.VsplatKind {
     return ssa_vsplat(ins, reg_of, s);
   }
-  if b == ir.K_VEXTRACT {
+  if b == ir.VextractKind {
     return ssa_vextract(ins, reg_of, s);
   }
-  if b == ir.K_VREPLACE {
+  if b == ir.VreplaceKind {
     return ssa_vreplace(ins, reg_of, s);
   }
-  if b == ir.K_VFMA || b == ir.K_VSELECT {
+  if b == ir.VfmaKind || b == ir.VselectKind {
     return ssa_vternary(ins, reg_of, s);
   }
   if ssa.lane_memory(b) {
@@ -2910,14 +2941,14 @@ function ssa_vbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let vd = ssa_varr(d, ins.imm);
   let va = ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), ins.imm);
   let vb = ssa_varr(ssa_fsrc(reg_of, ins.args[1], "d2"), ins.imm);
-  if b == ir.K_VMIN || b == ir.K_VMAX {
+  if b == ir.VminKind || b == ir.VmaxKind {
     // The mask of the lanes that take the second operand. It cannot replace an
     // operand, because the lanes that it selects come after it.
     let x = ssa_vbytes(ssa_fsrc(reg_of, ins.args[0], "d1"));
     let y = ssa_vbytes(ssa_fsrc(reg_of, ins.args[1], "d2"));
     let to = ssa_vbytes(d);
     let m = if to == x || to == y { "d0" } else { d };
-    let (more, less) = if b == ir.K_VMIN { (va, vb) } else { (vb, va) };
+    let (more, less) = if b == ir.VminKind { (va, vb) } else { (vb, va) };
     s = s.write("    fcmgt " + ssa_varr(m, ins.imm) + ", " + more + ", " + less + "\n");
     if to == x {
       s = s.write("    bit " + to + ", " + y + ", v0.16b\n");
@@ -2926,42 +2957,57 @@ function ssa_vbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     } else {
       s = s.write("    bsl " + to + ", " + y + ", " + x + "\n");
     }
-  } else if b == ir.K_VAND || b == ir.K_VOR || b == ir.K_VXOR || b == ir.K_VANDNOT {
-    let kinds: i32[] = [ir.K_VAND, ir.K_VOR, ir.K_VXOR, ir.K_VANDNOT];
-    let mnems: string[] = ["and", "orr", "eor", "bic"];
-    s = s.write("    " + mnems[util.index_of_i32(kinds, b)] + " " + ssa_vbytes(d) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[0], "d1")) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[1], "d2")) + "\n");
+  } else if b == ir.VandKind || b == ir.VorKind || b == ir.VxorKind || b == ir.VandnotKind {
+    let mnem = match b {
+      ir.VandKind => "and",
+      ir.VorKind => "orr",
+      ir.VxorKind => "eor",
+      _ => "bic",
+    };
+    s = s.write("    " + mnem + " " + ssa_vbytes(d) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[0], "d1")) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[1], "d2")) + "\n");
   } else {
     s = s.write(ssa_vbin_asm(b, vd, va, vb) + "\n");
-    if b == ir.K_VNE {
+    if b == ir.VneKind {
       s = s.write("    not " + ssa_vbytes(d) + ", " + ssa_vbytes(d) + "\n");
     }
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
-function ssa_vbin_asm(b: i32, vd: string, va: string, vb: string): string {
-  let kinds: i32[] = [ir.K_VADD, ir.K_VSUB, ir.K_VMUL, ir.K_VDIV, ir.K_VEQ, ir.K_VNE, ir.K_VLT, ir.K_VLE, ir.K_VGT, ir.K_VGE];
-  let mnems: string[] = ["fadd", "fsub", "fmul", "fdiv", "fcmeq", "fcmeq", "fcmgt", "fcmge", "fcmgt", "fcmge"];
-  let swapped: bool[] = [false, false, false, false, false, false, true, true, false, false];
-  let i = util.index_of_i32(kinds, b);
-  if swapped[i] {
-    return "    " + mnems[i] + " " + vd + ", " + vb + ", " + va;
-  }
-  return "    " + mnems[i] + " " + vd + ", " + va + ", " + vb;
+function ssa_vbin_asm(b: ir.OpKind, vd: string, va: string, vb: string): string {
+  let mnem = match b {
+    ir.VaddKind => "fadd",
+    ir.VsubKind => "fsub",
+    ir.VmulKind => "fmul",
+    ir.VdivKind => "fdiv",
+    ir.VeqKind | ir.VneKind => "fcmeq",
+    ir.VltKind | ir.VgtKind => "fcmgt",
+    _ => "fcmge",
+  };
+  let swapped = b == ir.VltKind || b == ir.VleKind;
+  return "    " + mnem + " " + vd + ", " + (if swapped { vb + ", " + va } else { va + ", " + vb });
 }
 
 function ssa_vunary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let kinds: i32[] = [ir.K_VSQRT, ir.K_VABS, ir.K_VNEG, ir.K_VFLOOR, ir.K_VCEIL, ir.K_VTRUNC, ir.K_VROUND, ir.K_VFROMINT, ir.K_VTOINT];
-  let mnems: string[] = ["fsqrt", "fabs", "fneg", "frintm", "frintp", "frintz", "frinta", "scvtf", "fcvtzs"];
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   let d = ssa_fdst(reg_of, ins.result);
-  let m = mnems[util.index_of_i32(kinds, ins.ir_kind)];
+  let m = match ins.ir_kind {
+    ir.VsqrtKind => "fsqrt",
+    ir.VabsKind => "fabs",
+    ir.VnegKind => "fneg",
+    ir.VfloorKind => "frintm",
+    ir.VceilKind => "frintp",
+    ir.VtruncKind => "frintz",
+    ir.VroundKind => "frinta",
+    ir.VfromintKind => "scvtf",
+    _ => "fcvtzs",
+  };
   s = s.write("    " + m + " " + ssa_varr(d, ins.imm) + ", " + ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), ins.imm) + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
 function ssa_lane_arm_at(ins: ssa.SInst, fr: SsaFrame): bool {
-  return ssa.lane_inst(ins) || ins.kind_tag == ssa.COPY && ins.result < fr.lanes.len() && fr.lanes[ins.result];
+  return ssa.lane_inst(ins) || ins.kind_tag == ssa.CopyIns && ins.result < fr.lanes.len() && fr.lanes[ins.result];
 }
 
 function ssa_lane_arm(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
@@ -2993,7 +3039,7 @@ function ssa_vternary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let c = ssa_fsrc(reg_of, ins.args[2], "d3");
   let home = ssa_fhome(reg_of, ins.result);
   let d = ssa_fdst(reg_of, ins.result);
-  let fma = ins.ir_kind == ir.K_VFMA;
+  let fma = ins.ir_kind == ir.VfmaKind;
   if c != d && (d == a || d == b) {
     if !fma {
       let form = if d == a { "    bif " + ssa_vbytes(d) + ", " + ssa_vbytes(b) } else { "    bit " + ssa_vbytes(d) + ", " + ssa_vbytes(a) };
@@ -3015,21 +3061,21 @@ function ssa_vternary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
-function ssa_lane_memory(ins: ssa.SInst, reg_of: i32[], b: i32, s: asmcore.EmitState): asmcore.EmitState {
-  if b == ir.K_VLOAD || b == ir.K_VLOAD_F32 {
+function ssa_lane_memory(ins: ssa.SInst, reg_of: i32[], b: ir.OpKind, s: asmcore.EmitState): asmcore.EmitState {
+  if b == ir.VloadKind || b == ir.VloadF32Kind {
     return ssa_vload(ins, reg_of, s);
   }
-  if b == ir.K_VSTORE {
+  if b == ir.VstoreKind {
     return ssa_vstore(ins, reg_of, s);
   }
-  return ssa_vgroup(ins, reg_of, b == ir.K_VSET, s);
+  return ssa_vgroup(ins, reg_of, b == ir.VsetKind, s);
 }
 
 function ssa_vload(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   let d = ssa_fdst(reg_of, ins.result);
-  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "x4"), 0, if ins.ir_kind == ir.K_VLOAD_F32 { 8 } else { 16 });
-  if ins.ir_kind == ir.K_VLOAD_F32 {
+  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "x4"), 0, if ins.ir_kind == ir.VloadF32Kind { 8 } else { 16 });
+  if ins.ir_kind == ir.VloadF32Kind {
     s = s.write("    ldr d1, [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n    fcvtl v0.2d, v1.2s\n    mov " + ssa_vbytes(d) + ", v0.16b\n");
   } else {
     s = s.write("    ldr " + ssa_vq(d) + ", [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n");
@@ -3100,25 +3146,35 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
 }
 
 // The compare of two float registers. A single compare reads each as an f32.
-function ssa_fcmp(kind: i32, a: string, b: string): string {
+function ssa_fcmp(kind: ir.OpKind, a: string, b: string): string {
   if ssa.single_cmp(kind) {
     return "    fcmp " + ssa_sreg(a) + ", " + ssa_sreg(b) + "\n";
   }
   return "    fcmp " + a + ", " + b + "\n";
 }
 
-function ssa_fcc(k: i32): string {
-  let kinds: i32[] = [ir.K_FLT, ir.K_FLE, ir.K_FGT, ir.K_FGE, ir.K_FEQ];
-  let conds: string[] = ["mi", "ls", "gt", "ge", "eq"];
-  let i = util.index_of_i32(kinds, k);
-  return if i < 0 { "ne" } else { conds[i] };
+function ssa_fcc(k: ir.OpKind): string {
+  return match k {
+    ir.FltKind => "mi",
+    ir.FleKind => "ls",
+    ir.FgtKind => "gt",
+    ir.FgeKind => "ge",
+    ir.FeqKind => "eq",
+    _ => "ne",
+  };
 }
 
-function ssa_fmath_op(k: i32): string {
-  let kinds: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FROUND, ir.K_FNEG, ir.K_FABS, ir.K_FS_SQRT, ir.K_FS_NEG, ir.K_FS_ABS];
-  let mnems: string[] = ["fsqrt", "frintm", "frintp", "frintz", "frinta", "fneg", "fabs", "fsqrt", "fneg", "fabs"];
-  let i = util.index_of_i32(kinds, k);
-  return if i < 0 { "" } else { mnems[i] };
+function ssa_fmath_op(k: ir.OpKind): string {
+  return match k {
+    ir.FsqrtKind | ir.FsSqrtKind => "fsqrt",
+    ir.FfloorKind => "frintm",
+    ir.FceilKind => "frintp",
+    ir.FtruncKind => "frintz",
+    ir.FroundKind => "frinta",
+    ir.FnegKind | ir.FsNegKind => "fneg",
+    ir.FabsKind | ir.FsAbsKind => "fabs",
+    _ => "",
+  };
 }
 
 function ssa_ffma(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -3127,7 +3183,7 @@ function ssa_ffma(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   s = ssa_fread(reg_of, ins.args[2], "d3", s);
   let d = ssa_fdst(reg_of, ins.result);
   // Each operand of ffma32 is an f64 that holds an f32 value.
-  if ins.ir_kind == ir.K_FFMA32 {
+  if ins.ir_kind == ir.Ffma32Kind {
     for k in 0..3 {
       let n = util.i32_to_string(k + 1);
       s = s.write("    fcvt s" + n + ", " + ssa_fsrc(reg_of, ins.args[k], "d" + n) + "\n");
@@ -3135,7 +3191,7 @@ function ssa_ffma(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     s = s.write("    fmadd s1, s1, s2, s3\n    fcvt " + d + ", s1\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if ins.ir_kind == ir.K_FS_FMA {
+  if ins.ir_kind == ir.FsFmaKind {
     s = s.write("    fmadd " + ssa_sreg(d) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[0], "d1")) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[1], "d2")) + ", " + ssa_sreg(ssa_fsrc(reg_of, ins.args[2], "d3")) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
@@ -3159,36 +3215,36 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     s = s.write("    " + ssa_fmath_op(k) + " " + d + ", " + ssa_fsrc(reg_of, v, "d0") + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if k == ir.K_F32_ROUND {
+  if k == ir.F32RoundKind {
     s = ssa_fread(reg_of, v, "d0", s);
     let d = ssa_fdst(reg_of, ins.result);
     s = s.write("    fcvt s0, " + ssa_fsrc(reg_of, v, "d0") + "\n    fcvt " + d + ", s0\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if k == ir.K_FS_NARROW || k == ir.K_FS_WIDEN {
+  if k == ir.FsNarrowKind || k == ir.FsWidenKind {
     s = ssa_fread(reg_of, v, "d0", s);
     let d = ssa_fdst(reg_of, ins.result);
     let from = ssa_fsrc(reg_of, v, "d0");
-    if k == ir.K_FS_NARROW {
+    if k == ir.FsNarrowKind {
       s = s.write("    fcvt " + ssa_sreg(d) + ", " + from + "\n");
     } else {
       s = s.write("    fcvt " + d + ", " + ssa_sreg(from) + "\n");
     }
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if k == ir.K_FS_FROM_BITS {
+  if k == ir.FsFromBitsKind {
     s = ssa_read(reg_of, v, "x4", s);
     let d = ssa_fdst(reg_of, ins.result);
     s = s.write("    fmov " + ssa_sreg(d) + ", " + ssa_wreg(ssa_src(reg_of, v, "x4")) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if k == ir.K_FS_BITS {
+  if k == ir.FsBitsKind {
     s = ssa_fread(reg_of, v, "d0", s);
     let d = ssa_dst(reg_of, ins.result);
     s = s.write("    fmov " + ssa_wreg(d) + ", " + ssa_sreg(ssa_fsrc(reg_of, v, "d0")) + "\n    sxtw " + d + ", " + ssa_wreg(d) + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if ssa.int_to_float(k) || k == ir.K_FS_FROM_INT {
+  if ssa.int_to_float(k) || k == ir.FsFromIntKind {
     s = ssa_read(reg_of, v, "x4", s);
     let src = ssa_src(reg_of, v, "x4");
     let op = "scvtf";
@@ -3199,9 +3255,9 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
       }
     }
     let d = ssa_fdst(reg_of, ins.result);
-    if k == ir.K_INT_TO_F32 {
+    if k == ir.IntToF32Kind {
       s = s.write("    " + op + " s0, " + src + "\n    fcvt " + d + ", s0\n");
-    } else if k == ir.K_FS_FROM_INT {
+    } else if k == ir.FsFromIntKind {
       s = s.write("    " + op + " " + ssa_sreg(d) + ", " + src + "\n");
     } else {
       s = s.write("    " + op + " " + d + ", " + src + "\n");
@@ -3211,9 +3267,9 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   s = ssa_fread(reg_of, v, "d0", s);
   let f = ssa_fsrc(reg_of, v, "d0");
   let d = ssa_dst(reg_of, ins.result);
-  if k == ir.K_F64_TO_I64 && unsigned {
+  if k == ir.F64ToI64Kind && unsigned {
     s = s.write("    fcvtzu " + d + ", " + f + "\n");
-  } else if k == ir.K_F64_TO_I64 {
+  } else if k == ir.F64ToI64Kind {
     s = s.write("    fcvtzs " + d + ", " + f + "\n");
   } else if unsigned {
     s = s.write("    fcvtzu " + ssa_wreg(d) + ", " + f + "\n");
@@ -3225,8 +3281,11 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 
 function ssa_funary_direct(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
-  return ssa_fmath_op(k) != "" || k == ir.K_F32_ROUND || ssa.int_to_float(k) && ssa.op_width(ins) != 0 || k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64
-    || k >= ir.K_FS_NARROW && k <= ir.K_FS_BITS || k == ir.K_FS_FROM_INT;
+  return match k {
+    ir.F32RoundKind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.FsNarrowKind | ir.FsWidenKind | ir.FsFromBitsKind |
+      ir.FsBitsKind | ir.FsFromIntKind => true,
+    _ => ssa_fmath_op(k) != "" || ssa.int_to_float(k) && ssa.op_width(ins) != 0,
+  };
 }
 
 function ssa_load_abi_args(reg_of: i32[], args: i32[], count: i32, s: asmcore.EmitState): asmcore.EmitState {
@@ -3616,45 +3675,45 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if ins.result >= 0 && ssa_fhome(reg_of, ins.result) != "" {
     d = ssa_fhome(reg_of, ins.result);
   }
-  if k == ssa.LD_AT {
+  if k == ssa.LdAtIns {
     s = san_read(s, a, "", 0, ins.imm as i64);
   }
-  if k == ssa.LD_AT && ins.str == "u8" {
+  if k == ssa.LdAtIns && ins.str == "u8" {
     return ssa_store(reg_of, ins.result, d, s.write("    ldrb " + ssa_wreg(d) + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
   }
-  if k == ssa.LD_AT && ins.str == "i32" {
+  if k == ssa.LdAtIns && ins.str == "i32" {
     return ssa_store(reg_of, ins.result, d, s.write("    ldrsw " + d + ", [" + a + ", #" + util.i32_to_string(ins.imm) + "]\n"));
   }
-  if k == ssa.LD_AT {
+  if k == ssa.LdAtIns {
     s = ssa_ldst(s, true, if ins.str == "u32" { ssa_wreg(d) } else { d }, a, ins.imm);
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if k >= ssa.ARR_AT && imm.is_imm[ins.args[1]] {
+  if k != ssa.StAtIns && imm.is_imm[ins.args[1]] {
     return ssa_mem_at(ins, reg_of, imm.value[ins.args[1]] as i32, a, d, s);
   }
-  if k == ssa.ST_AT {
+  if k == ssa.StAtIns {
     s = san_write(s, a, "", 0, ins.imm as i64);
   }
-  if k == ssa.ST_AT && ssa_fhome(reg_of, ins.args[1]) != "" {
+  if k == ssa.StAtIns && ssa_fhome(reg_of, ins.args[1]) != "" {
     return ssa_ldst(s, false, ssa_fhome(reg_of, ins.args[1]), a, ins.imm);
   }
   let b = ssa_src(reg_of, ins.args[1], "x5");
-  if k == ssa.ST_AT && imm.is_imm[ins.args[1]] {
+  if k == ssa.StAtIns && imm.is_imm[ins.args[1]] {
     // The one immediate that a store takes is zero (ssa.imm_operands).
     b = "xzr";
   } else {
     s = ssa_load(reg_of, ins.args[1], b, s);
   }
-  if k == ssa.ST_AT && ins.str == "i32" && ins.imm == 0 {
+  if k == ssa.StAtIns && ins.str == "i32" && ins.imm == 0 {
     return ssa_ldst0(s, false, ssa_wreg(b), a);
   }
-  if k == ssa.ST_AT && (ins.str == "i32" || ins.str == "u32") {
+  if k == ssa.StAtIns && (ins.str == "i32" || ins.str == "u32") {
     return ssa_ldst(s, false, ssa_wreg(b), a, ins.imm);
   }
-  if k == ssa.ST_AT && ssa_elem_bytes(ins.str) == 2 {
+  if k == ssa.StAtIns && ssa_elem_bytes(ins.str) == 2 {
     return ssa_half(s, "strh", ssa_wreg(b), a, ins.imm);
   }
-  if k == ssa.ST_AT && ins.str == "u8" {
+  if k == ssa.StAtIns && ins.str == "u8" {
     if ins.imm <= 4095 {
       return ssa_strb(s, ssa_wreg(b), a, ins.imm);
     }
@@ -3664,13 +3723,13 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     }
     return s.write("    strb " + ssa_wreg(b) + ", [" + a + ", x17]\n");
   }
-  if k == ssa.ST_AT {
+  if k == ssa.StAtIns {
     return ssa_ldst(s, false, b, a, ins.imm);
   }
-  if k != ssa.ARR_ST && ins.imm == 3 {
-    return ssa_trap_guard(ssa_cmp_imm(s.need("heap"), ssa_wreg(b), 0), arm64_native.IfGe, if k == ssa.STR_AT { "__fern_str_oob_abort" } else { "__fern_oob_abort" });
+  if k != ssa.ArrStIns && ins.imm == 3 {
+    return ssa_trap_guard(ssa_cmp_imm(s.need("heap"), ssa_wreg(b), 0), arm64_native.IfGe, if k == ssa.StrAtIns { "__fern_str_oob_abort" } else { "__fern_oob_abort" });
   }
-  if k == ssa.ARR_AT {
+  if k == ssa.ArrAtIns {
     if ins.imm != 1 {
       s = s.need("heap");
       s = ssa_ldst0(s, true, "x6", a);
@@ -3683,7 +3742,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = san_read(s, a, b, ssa_elem_shift(ins.str), 8i64);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
-  if k == ssa.STR_AT {
+  if k == ssa.StrAtIns {
     s = s.need("heap");
     if ins.imm != 1 {
       s = ssa_ldst(s, true, "x6", a, 8);
@@ -3787,36 +3846,36 @@ function ssa_elem_write_at(s: asmcore.EmitState, mark: string, v: string, a: str
 
 function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string, s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
-  if k != ssa.ARR_AT || ins.imm != 1 {
+  if k != ssa.ArrAtIns || ins.imm != 1 {
     s = s.need("heap");
   }
   // A constant index here is not negative.
-  if k != ssa.ARR_ST && ins.imm == 3 {
+  if k != ssa.ArrStIns && ins.imm == 3 {
     return s;
   }
   if ins.imm != 1 {
     let len_at = 0;
     let trap = "__fern_oob_abort";
-    if k == ssa.STR_AT {
+    if k == ssa.StrAtIns {
       len_at = 8;
       trap = "__fern_str_oob_abort";
     }
     s = ssa_cmp_imm(ssa_ldst(s, true, "x6", a, len_at), "x6", c);
-    if k != ssa.STR_AT {
+    if k != ssa.StrAtIns {
       s = san_outside(s, arm64_native.IfHi, a);
     }
     s = ssa_trap_guard(s, arm64_native.IfHi, trap);
   }
-  if k != ssa.ARR_ST && ins.imm == 2 {
+  if k != ssa.ArrStIns && ins.imm == 2 {
     return s;
   }
-  if k == ssa.STR_AT {
+  if k == ssa.StrAtIns {
     s = ssa_ldst0(s, true, "x6", a);
     s = ssa_ldrb(s, ssa_wreg(d), "x6", c);
     return ssa_store(reg_of, ins.result, d, s);
   }
   let at = (8 + ssa_elem_bytes(ins.str) * c) as i64;
-  if k == ssa.ARR_AT {
+  if k == ssa.ArrAtIns {
     s = san_read(s, a, "", 0, at);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
@@ -4204,7 +4263,7 @@ function ssa_device(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
   }
   if ins.str.starts_with("dev_port_") {
-    ircore.unsupported_op_refuse(ir.kind_id(slice_unchecked(ins.str, 4, util.index_of_sub(ins.str, ":")).to_owned()), "arm64");
+    ircore.unsupported_op_refuse(slice_unchecked(ins.str, 4, util.index_of_sub(ins.str, ":")).to_owned(), "arm64");
   }
   if !ins.str.starts_with("dev_mmio_") {
     return ssa_privileged(ins, reg_of, s);
@@ -4652,7 +4711,7 @@ struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry:
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
 // equality that the test makes, or -1.
-struct SsaFuse { n: i32, tag: i32, inverted: bool, a: i32, b: i32, unique: bool, aligned: bool, narrow: bool, shape: string, sign: bool, eq: i32 }
+struct SsaFuse { n: i32, tag: ir.OpKind, inverted: bool, a: i32, b: i32, unique: bool, aligned: bool, narrow: bool, shape: string, sign: bool, eq: i32 }
 
 // What deciding a fusion reads: the use counts and the immediates. The
 // allocator decides with it before a frame exists.
@@ -4663,7 +4722,7 @@ function ssa_fuse_view(fr: SsaFrame): FuseView {
 }
 
 function ssa_no_fuse(): SsaFuse {
-  return SsaFuse { n: 0, tag: 0, inverted: false, a: 0, b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
+  return SsaFuse { n: 0, tag: ir.NoKind, inverted: false, a: 0, b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
 }
 
 function ssa_retain_fusion(rows: ssaprepare.Fusion[], fu: SsaFuse, retain: bool): ssaprepare.Fusion[] {
@@ -4685,8 +4744,8 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
   let cmp = last;
   let n = 1;
   let inverted = false;
-  if last.kind_tag == ssa.UNARY && last.ir_kind == ir.K_NOT {
-    let value_test = SsaFuse { n: 1, tag: 0, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
+  if last.kind_tag == ssa.UnaryIns && last.ir_kind == ir.NotKind {
+    let value_test = SsaFuse { n: 1, tag: ir.NoKind, inverted: true, a: last.args[0], b: 0, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: -1 };
     if blk.insts.len() < 2 {
       return value_test;
     }
@@ -4701,10 +4760,10 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     inverted = true;
   }
   if ssa.unique_test(cmp) {
-    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), narrow: false, shape: "", sign: false, eq: -1 };
+    return SsaFuse { n: n, tag: ir.EqKind, inverted: inverted, a: cmp.args[0], b: 0, unique: true, aligned: ssa.aligned_count(cmp), narrow: false, shape: "", sign: false, eq: -1 };
   }
   if ssa.text_eq(cmp) {
-    return SsaFuse { n: n, tag: ir.K_EQ, inverted: inverted, a: cmp.args[0], b: if cmp.args.len() == 2 { cmp.args[1] } else { -1 }, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: blk.insts.len() - n };
+    return SsaFuse { n: n, tag: ir.EqKind, inverted: inverted, a: cmp.args[0], b: if cmp.args.len() == 2 { cmp.args[1] } else { -1 }, unique: false, aligned: false, narrow: false, shape: "", sign: false, eq: blk.insts.len() - n };
   }
   if !ssa_fusable_cmp(cmp) {
     return ssa_no_fuse();
@@ -4731,11 +4790,11 @@ function ssa_narrow_fuse(fv: FuseView, blk: ssa.SBlock, cmp: ssa.SInst, fu: SsaF
 // one reader. The test then needs no register for the tag.
 function ssa_shape_fuse(fv: FuseView, blk: ssa.SBlock, fu: SsaFuse): SsaFuse {
   let k = blk.insts.len() - fu.n - 1;
-  if k < 0 || fu.tag != ir.K_EQ && fu.tag != ir.K_NE {
+  if k < 0 || fu.tag != ir.EqKind && fu.tag != ir.NeKind {
     return fu;
   }
   let ins = blk.insts[k];
-  if ins.kind_tag != ssa.SHAPE_ADDR || fv.uses[ins.result] != 1 || fv.imm.is_imm[ins.result] {
+  if ins.kind_tag != ssa.ShapeAddrIns || fv.uses[ins.result] != 1 || fv.imm.is_imm[ins.result] {
     return fu;
   }
   if ins.result == fu.b {
@@ -4745,23 +4804,23 @@ function ssa_shape_fuse(fv: FuseView, blk: ssa.SBlock, fu: SsaFuse): SsaFuse {
 }
 
 function ssa_fusable_cmp(cmp: ssa.SInst): bool {
-  return cmp.kind_tag == ssa.BINARY && (ir.is_int_cmp_kind(cmp.ir_kind) || ssa.float_cmp(cmp.ir_kind));
+  return cmp.kind_tag == ssa.BinaryIns && (ir.is_int_cmp_kind(cmp.ir_kind) || ssa.float_cmp(cmp.ir_kind));
 }
 
 function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, own s: asmcore.EmitState): asmcore.EmitState {
   let ins = blk.insts[ii];
-  if ins.kind_tag == ssa.SELECT {
+  if ins.kind_tag == ssa.SelectIns {
     return ssa_select(ins, reg_of, fr, ssa_select_fuse(ssa_fuse_view(fr), blk, ii), s);
   }
-  if ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_AND_NOT {
+  if ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.AndNotKind {
     return ssa_and_not(ins, reg_of, s);
   }
-  if ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_LOW_BITS {
+  if ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.LowBitsKind {
     return ssa_low_bits(ins, reg_of, s);
   }
   let role = ssa.carry_role(fr.carry, ins);
   if role == ssa.HeadCarry {
-    return ssa_carried_sum(ins, ins.result, if ins.ir_kind == ir.K_SUB { "subs" } else { "adds" }, reg_of, fr, s);
+    return ssa_carried_sum(ins, ins.result, if ins.ir_kind == ir.SubKind { "subs" } else { "adds" }, reg_of, fr, s);
   }
   if role == ssa.LinkCarry {
     let t = blk.insts[ii - 1];
@@ -4776,7 +4835,7 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if role != ssa.NoCarry {
     return s;
   }
-  if ins.kind_tag == ssa.CARRY {
+  if ins.kind_tag == ssa.CarryIns {
     return ssa_carry(ins, reg_of, s);
   }
   if ssa.low_word_pair(blk, ii, fr.uses) {
@@ -4803,7 +4862,7 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if ssa_shift_add_pair(fr, blk, ii - 1) {
     return ssa_shift_add(blk.insts[ii - 1], ins, fr.imm.value[blk.insts[ii - 1].args[1]], reg_of, s);
   }
-  if ins.kind_tag == ssa.PARAM || ins.kind_tag == ssa.PHI || ssa_feeds_select(fr, blk, ii + 1) || ssa_shape_feeds_select(fr, blk, ii) {
+  if ins.kind_tag == ssa.ParamIns || ins.kind_tag == ssa.PhiIns || ssa_feeds_select(fr, blk, ii + 1) || ssa_shape_feeds_select(fr, blk, ii) {
     return s;
   }
   return ssa_inst(ins, reg_of, fr, lp, r, s);
@@ -4823,7 +4882,7 @@ function ssa_post_load_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i3
     return false;
   }
   let x = blk.insts[ii];
-  if x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_VGET || !ssa.lane_shared(x.str) || ssa.lane_distance(x.str) != -8 {
+  if x.kind_tag != ssa.BinaryIns || x.ir_kind != ir.VgetKind || !ssa.lane_shared(x.str) || ssa.lane_distance(x.str) != -8 {
     return false;
   }
   return ssa_moves_address(fr, reg_of, blk.insts[ii + 1], x.args[0]);
@@ -4832,7 +4891,7 @@ function ssa_post_load_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i3
 // `a` adds a constant in the reach of a post-index to the address `p`, and
 // its result has the register of `p`.
 function ssa_moves_address(fr: SsaFrame, reg_of: i32[], a: ssa.SInst, p: i32): bool {
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.imm != 64 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.imm != 64 || a.ir_kind != ir.AddKind && a.ir_kind != ir.SubKind {
     return false;
   }
   let by = a.args[1];
@@ -4848,7 +4907,7 @@ function ssa_one_register(reg_of: i32[], a: i32, b: i32): bool {
 
 function ssa_post_load(x: ssa.SInst, a: ssa.SInst, fr: SsaFrame, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let d = ssa_fdst(reg_of, x.result);
-  let by = util.i64_to_string(if a.ir_kind == ir.K_SUB { -fr.imm.value[a.args[1]] } else { fr.imm.value[a.args[1]] });
+  let by = util.i64_to_string(if a.ir_kind == ir.SubKind { -fr.imm.value[a.args[1]] } else { fr.imm.value[a.args[1]] });
   s = s.write("    ldr " + ssa_vq(d) + ", [" + ssa_reg(reg_of[x.args[0]]) + "], #" + by + "\n");
   return ssa_fput(reg_of, x.result, d, s);
 }
@@ -4862,10 +4921,10 @@ function ssa_mul_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   }
   let m = blk.insts[ii];
   let a = blk.insts[ii + 1];
-  if m.kind_tag != ssa.BINARY || m.ir_kind != ir.K_MUL || m.args.len() != 2 || m.result < 0 || fr.uses[m.result] != 1 {
+  if m.kind_tag != ssa.BinaryIns || m.ir_kind != ir.MulKind || m.args.len() != 2 || m.result < 0 || fr.uses[m.result] != 1 {
     return false;
   }
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.ir_kind != ir.AddKind && a.ir_kind != ir.SubKind {
     return false;
   }
   if ssa.carry_role(fr.carry, m) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_feeds_select(fr, blk, ii + 2) {
@@ -4873,7 +4932,7 @@ function ssa_mul_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   }
   // c - a * b is msub. a * b - c has no single instruction.
   let other = if a.args[1] == m.result { a.args[0] } else { a.args[1] };
-  if a.args[1] != m.result && (a.args[0] != m.result || a.ir_kind == ir.K_SUB) || other == m.result {
+  if a.args[1] != m.result && (a.args[0] != m.result || a.ir_kind == ir.SubKind) || other == m.result {
     return false;
   }
   return !fr.imm.is_imm[m.args[0]] && !fr.imm.is_imm[m.args[1]] && !fr.imm.is_imm[other];
@@ -4889,10 +4948,10 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   }
   let x = blk.insts[ii];
   let a = blk.insts[ii + 1];
-  if x.kind_tag != ssa.UNARY || !asmcore.ssa_sext32(x) || x.args.len() != 1 || x.result < 0 || fr.uses[x.result] != 1 || ssa_mul_add_pair(fr, blk, ii - 1) {
+  if x.kind_tag != ssa.UnaryIns || !asmcore.ssa_sext32(x) || x.args.len() != 1 || x.result < 0 || fr.uses[x.result] != 1 || ssa_mul_add_pair(fr, blk, ii - 1) {
     return false;
   }
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.ir_kind != ir.AddKind && a.ir_kind != ir.SubKind {
     return false;
   }
   if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii + 1) || ssa_feeds_select(fr, blk, ii + 2) {
@@ -4900,7 +4959,7 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   }
   // The extended operand is the right one. An addition takes it from either side.
   let other = if a.args[1] == x.result { a.args[0] } else { a.args[1] };
-  if a.args[1] != x.result && (a.args[0] != x.result || a.ir_kind == ir.K_SUB) || other == x.result {
+  if a.args[1] != x.result && (a.args[0] != x.result || a.ir_kind == ir.SubKind) || other == x.result {
     return false;
   }
   return !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
@@ -4916,10 +4975,10 @@ function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   }
   let x = blk.insts[ii];
   let a = blk.insts[ii + 1];
-  if x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_SHL || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1 {
+  if x.kind_tag != ssa.BinaryIns || x.ir_kind != ir.ShlKind || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1 {
     return false;
   }
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD || a.imm != x.imm {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.ir_kind != ir.AddKind || a.imm != x.imm {
     return false;
   }
   if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2) {
@@ -4948,7 +5007,7 @@ function ssa_extend_add(x: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.Em
   s = ssa_read(reg_of, other, "x4", s);
   s = ssa_read(reg_of, x.args[0], "x5", s);
   let d = ssa_dst(reg_of, a.result);
-  let op = if a.ir_kind == ir.K_SUB { "sub " } else { "add " };
+  let op = if a.ir_kind == ir.SubKind { "sub " } else { "add " };
   s = s.write("    " + op + d + ", " + ssa_src(reg_of, other, "x4") + ", " + ssa_wreg(ssa_src(reg_of, x.args[0], "x5")) + ", sxtw\n");
   return ssa_store(reg_of, a.result, d, s);
 }
@@ -4959,7 +5018,7 @@ function ssa_mul_add(m: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.EmitS
   s = ssa_read(reg_of, m.args[1], "x5", s);
   s = ssa_read(reg_of, other, "x6", s);
   let d = ssa_dst(reg_of, a.result);
-  let op = if a.ir_kind == ir.K_SUB { "msub " } else { "madd " };
+  let op = if a.ir_kind == ir.SubKind { "msub " } else { "madd " };
   s = s.write("    " + op + d + ", " + ssa_src(reg_of, m.args[0], "x4") + ", " + ssa_src(reg_of, m.args[1], "x5") + ", " + ssa_src(reg_of, other, "x6") + "\n");
   return ssa_store(reg_of, a.result, d, s);
 }
@@ -4993,7 +5052,7 @@ function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
 // The shape instruction before the compare at `at` that the compare of a
 // select takes in, past the constants for the select, or -1.
 function ssa_shape_before(fv: FuseView, blk: ssa.SBlock, at: i32, fu: SsaFuse): i32 {
-  if fu.tag != ir.K_EQ && fu.tag != ir.K_NE {
+  if fu.tag != ir.EqKind && fu.tag != ir.NeKind {
     return -1;
   }
   let k = ssa_before_constants(blk, at);
@@ -5002,7 +5061,7 @@ function ssa_shape_before(fv: FuseView, blk: ssa.SBlock, at: i32, fu: SsaFuse): 
   }
   let ins = blk.insts[k];
   let operand = ins.result == fu.a || ins.result == fu.b;
-  return if ins.kind_tag == ssa.SHAPE_ADDR && operand && fv.uses[ins.result] == 1 && !fv.imm.is_imm[ins.result] { k } else { -1 };
+  return if ins.kind_tag == ssa.ShapeAddrIns && operand && fv.uses[ins.result] == 1 && !fv.imm.is_imm[ins.result] { k } else { -1 };
 }
 
 function ssa_select_shape(fv: FuseView, blk: ssa.SBlock, at: i32, fu: SsaFuse): SsaFuse {
@@ -5015,7 +5074,7 @@ function ssa_select_shape(fv: FuseView, blk: ssa.SBlock, at: i32, fu: SsaFuse): 
 }
 
 function ssa_is_constant(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64;
+  return ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins;
 }
 
 // The last position before `at` that is not a constant, or -1.
@@ -5040,7 +5099,7 @@ function ssa_after_constants(blk: ssa.SBlock, from: i32): i32 {
 
 // A shape instruction that the fused compare of a select takes in has no code.
 function ssa_shape_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
-  if blk.insts[ii].kind_tag != ssa.SHAPE_ADDR {
+  if blk.insts[ii].kind_tag != ssa.ShapeAddrIns {
     return false;
   }
   let j = ssa_after_constants(blk, ii + 1);
@@ -5105,7 +5164,7 @@ function ssa_low_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
 // The add or the subtract of an instruction that reads the carry of the
 // flags. With `sets`, it also makes the flags for the carry after it.
 function ssa_carry_op(ins: ssa.SInst, sets: bool): string {
-  let op: string = if ins.ir_kind == ir.K_SUB { "sbc" } else { "adc" };
+  let op: string = if ins.ir_kind == ir.SubKind { "sbc" } else { "adc" };
   return if sets { op + "s" } else { op };
 }
 
@@ -5197,11 +5256,11 @@ function ssa_view_off(fr: SsaFrame, v: i32): i32 {
   return fr.compact - 8 * (first + 3) - fr.nsave;
 }
 
-// The shadow check of an LD_IDX, LD_SUM, ST_IDX or ST_BYTE with its base in `a`.
+// The shadow check of an LD_IDX, LD_SUM, LD_SCALED, ST_IDX or ST_BYTE with its base in `a`.
 function san_raw_probe(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, a: string, s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
-  let probe = if k == ssa.LD_IDX || k == ssa.LD_SUM { "rd" } else { "wr" };
-  let word = k == ssa.LD_IDX || k == ssa.ST_IDX;
+  let probe = if k == ssa.LdIdxIns || k == ssa.LdSumIns || k == ssa.LdScaledIns { "rd" } else { "wr" };
+  let word = k == ssa.LdIdxIns || k == ssa.StIdxIns;
   if imm.is_imm[ins.args[1]] {
     let offset = imm.value[ins.args[1]];
     if word {
@@ -5213,7 +5272,7 @@ function san_raw_probe(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, a: string, 
   if word {
     return san_probe(s, probe, a, b, 3, 0i64);
   }
-  if ins.ir_kind == ssa.SUM_SCALED {
+  if k == ssa.LdScaledIns || k == ssa.StByteIns && ins.str != "" {
     return san_probe(s, probe, a, b, ssa_elem_shift(ins.str), 0i64);
   }
   return san_probe(s, probe, a, b, 0, ins.imm as i64);
@@ -5224,7 +5283,7 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   let a = ssa_src(reg_of, ins.args[0], "x4");
   s = ssa_load(reg_of, ins.args[0], a, s);
   let offset = imm.value[ins.args[1]];
-  if k == ssa.LD_IDX || k == ssa.ST_IDX {
+  if k == ssa.LdIdxIns || k == ssa.StIdxIns {
     offset *= 8i64;
   }
   let at = "[" + a + ", #" + util.i64_to_string(offset) + "]";
@@ -5232,25 +5291,25 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     let b = ssa_src(reg_of, ins.args[1], "x5");
     s = ssa_load(reg_of, ins.args[1], b, s);
     at = "[" + a + ", " + b + "]";
-    if k == ssa.LD_IDX || k == ssa.ST_IDX {
+    if k == ssa.LdIdxIns || k == ssa.StIdxIns {
       at = "[" + a + ", " + b + ", lsl #3]";
     }
   }
   let d = ssa_dst(reg_of, ins.result);
   s = san_raw_probe(ins, reg_of, imm, a, s);
-  if k == ssa.LD_IDX {
+  if k == ssa.LdIdxIns {
     if ins.str == "array_word" && ssa_fhome(reg_of, ins.result) != "" {
       d = ssa_fhome(reg_of, ins.result);
     }
     s = s.write("    ldr " + d + ", " + at + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if k == ssa.LD_SUM && ins.ir_kind == ssa.SUM_SCALED {
+  if k == ssa.LdScaledIns {
     let shift = if ssa_elem_bytes(ins.str) == 2 { "1" } else { "2" };
     s = s.write("    " + ssa_sum_load(ins.str, d) + ", [" + a + ", " + ssa_src(reg_of, ins.args[1], "x5") + ", lsl #" + shift + "]\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if k == ssa.LD_SUM {
+  if k == ssa.LdSumIns {
     // No load has two registers and an offset in its address, and the
     // assembler has no load with the sign from two registers.
     if !imm.is_imm[ins.args[1]] && (ins.imm != 0 || ins.str == "i32") {
@@ -5260,7 +5319,7 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = s.write("    " + ssa_sum_load(ins.str, d) + ", " + at + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if k == ssa.ST_IDX {
+  if k == ssa.StIdxIns {
     let fp = ssa_fhome(reg_of, ins.args[2]);
     if fp != "" {
       return s.write("    str " + fp + ", " + at + "\n");
@@ -5268,10 +5327,10 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   }
   let c = ssa_src(reg_of, ins.args[2], "x6");
   s = ssa_load(reg_of, ins.args[2], c, s);
-  if k == ssa.ST_IDX {
+  if k == ssa.StIdxIns {
     return s.write("    str " + c + ", " + at + "\n");
   }
-  if ins.ir_kind == ssa.SUM_SCALED {
+  if ins.str != "" {
     let half = ssa_elem_bytes(ins.str) == 2;
     return s.write("    " + (if half { "strh " } else { "str " }) + ssa_wreg(c) + ", [" + a + ", " + ssa_src(reg_of, ins.args[1], "x5") + ", lsl #" + (if half { "1" } else { "2" }) + "]\n");
   }
@@ -5368,16 +5427,16 @@ function ssa_addr_inst(ins: ssa.SInst, reg_of: i32[], own s: asmcore.EmitState):
   s = asmcore.ssa_x0_forget(s);
   let k = ins.kind_tag;
   let label = "";
-  if k == ssa.FN_ADDR {
+  if k == ssa.FnAddrIns {
     label = "__fn_" + asmcore.sanitize_label(ins.str) + ".k";
     if s.harden {
       s = asmcore.with_cfi_stub(s, label, ins.imm);
       label = asmcore.cfi_stub_label(s, label);
     }
-  } else if k == ssa.SHAPE_ADDR {
+  } else if k == ssa.ShapeAddrIns {
     let d = ssa_dst(reg_of, ins.result);
     return ssa_store(reg_of, ins.result, d, s.write(mov_tag(ssa_wreg(d), asmcore.shape_tag(s, ins.str))));
-  } else if k == ssa.STR_LIT {
+  } else if k == ssa.StrLitIns {
     s = s.need("heap");
     let lo = asmcore.add_string_lit(s, ins.str);
     s = lo.state;
@@ -5407,117 +5466,117 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
   if ssa.alloc_inline(ins, s.size) {
     return ssa_alloc_inline(ins, reg_of, fr, lp, s);
   }
-  if k == ssa.CALL {
+  if k == ssa.CallIns {
     return ssa_call(ins, reg_of, lp, s);
   }
-  if k == ssa.FLAT_OP {
+  if k == ssa.FlatOpIns {
     return ssa_flat_op(ins, reg_of, r, fr.imm, s);
   }
-  if k == ssa.DYN_DISPATCH {
+  if k == ssa.DynDispatchIns {
     return ssa_dyn_dispatch(ins, reg_of, s);
   }
-  if k == ssa.STR_VIEW {
+  if k == ssa.StrViewIns {
     return ssa_str_view(ins, reg_of, ssa_view_off(fr, ins.result), s);
   }
-  if k == ssa.FRAME_CELL || k == ssa.FRAME_AREA {
+  if k == ssa.FrameCellIns || k == ssa.FrameAreaIns {
     let d = ssa_dst(reg_of, ins.result);
     let at = ssa_view_off(fr, ins.result);
-    if k == ssa.FRAME_CELL {
+    if k == ssa.FrameCellIns {
       at -= ssa.cell_offset(ins);
     }
     s = fr_address(s, d, at);
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if k == ssa.BOUND {
+  if k == ssa.BoundIns {
     let b = ssa_src(reg_of, ins.args[0], "x5");
     s = ssa_load(reg_of, ins.args[0], b, s);
     let n = ssa_src(reg_of, ins.args[1], "x6");
     s = ssa_load(reg_of, ins.args[1], n, s);
     return ssa_trap_guard(ssa_cmp_rr(s.need("heap"), b, n), arm64_native.IfLo, if ins.imm == 1 { "__fern_str_oob_abort" } else { "__fern_oob_abort" });
   }
-  if k >= ssa.LD_AT && k <= ssa.STR_AT {
+  if k == ssa.LdAtIns || k == ssa.StAtIns || k == ssa.ArrAtIns || k == ssa.ArrStIns || k == ssa.StrAtIns {
     return ssa_mem_inst(ins, reg_of, fr.imm, s);
   }
-  if k >= ssa.FN_ADDR && k <= ssa.ARR_BOX {
+  if k == ssa.FnAddrIns || k == ssa.ShapeAddrIns || k == ssa.StrLitIns || k == ssa.ArrBoxIns {
     return ssa_addr_inst(ins, reg_of, s);
   }
   if ssa.text_eq(ins) {
     return ssa_str_eq(ins, reg_of, lp, fr, s);
   }
-  if k == ssa.STR_CALL {
+  if k == ssa.StrCallIns {
     return ssa_str_call(ins, reg_of, s);
   }
-  if k == ssa.RT_CALL && asmcore.ssa_host_kind(ins.str) {
+  if k == ssa.RtCallIns && asmcore.ssa_host_kind(ins.str) {
     return ssa_host_call(ins, reg_of, fr.imm, s);
   }
-  if k == ssa.RT_CALL {
+  if k == ssa.RtCallIns {
     return ssa_rt_call(ins, reg_of, lp, SlowSaves { mask: ssa_cold_mask(fr, ins), base: fr.cold_base }, s);
   }
-  if k == ssa.SYM_ADDR {
+  if k == ssa.SymAddrIns {
     return ssa_sym_addr(ins, reg_of, s);
   }
-  if k >= ssa.LD_IDX && k <= ssa.ST_BYTE {
+  if k == ssa.LdIdxIns || k == ssa.StIdxIns || k == ssa.LdSumIns || k == ssa.StByteIns || k == ssa.LdScaledIns {
     return ssa_raw_inst(ins, reg_of, fr.imm, s);
   }
-  if k == ssa.CALL_IND {
+  if k == ssa.CallIndIns {
     return ssa_call_ind(ins, reg_of, s);
   }
-  if k == ssa.AGG_LIT {
+  if k == ssa.AggLitIns {
     return ssa_agg_lit(ins, reg_of, s);
   }
-  if k == ssa.LINE {
+  if k == ssa.LineIns {
     return asmcore.ssa_line_loc(sourcepos.SourcePos { line: ins.imm, col: ins.str, scope: 0 }, s);
   }
   if ssa_lane_arm_at(ins, fr) {
     return ssa_lane_arm(ins, reg_of, fr.imm, s);
   }
-  if (k == ssa.CONST_INT || k == ssa.CONST_I64) && fr.imm.is_imm[ins.result] {
+  if (k == ssa.ConstIntIns || k == ssa.ConstI64Ins) && fr.imm.is_imm[ins.result] {
     return s;
   }
-  if k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
+  if k == ssa.BinaryIns && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
     return ssa_fbin(ins, reg_of, s);
   }
-  if k == ssa.UNARY && ssa_funary_direct(ins) {
+  if k == ssa.UnaryIns && ssa_funary_direct(ins) {
     return ssa_funary(ins, reg_of, s);
   }
-  if k == ssa.TERNARY {
+  if k == ssa.TernaryIns {
     return ssa_ffma(ins, reg_of, s);
   }
-  if k == ssa.UNARY && (ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_F64_FROM_BITS) {
+  if k == ssa.UnaryIns && (ins.ir_kind == ir.F64BitsKind || ins.ir_kind == ir.F64FromBitsKind) {
     let rd = ssa_fhome(reg_of, ins.result);
     if rd == "" {
       rd = ssa_dst(reg_of, ins.result);
     }
     return ssa_store(reg_of, ins.result, rd, ssa_load(reg_of, ins.args[0], rd, s));
   }
-  if k == ssa.CONST_FLOAT && ssa_fhome(reg_of, ins.result) != "" {
+  if k == ssa.ConstFloatIns && ssa_fhome(reg_of, ins.result) != "" {
     return s.write("    ldr " + ssa_fhome(reg_of, ins.result) + ", =" + ins.str + "\n");
   }
   let d = ssa_dst(reg_of, ins.result);
-  if k == ssa.CONST_INT {
+  if k == ssa.ConstIntIns {
     s = ssa_const_reg(util.i32_to_string(ins.imm), d, s);
-  } else if k == ssa.CONST_I64 {
+  } else if k == ssa.ConstI64Ins {
     s = ssa_const_reg(ins.str, d, s);
-  } else if k == ssa.CONST_FLOAT {
+  } else if k == ssa.ConstFloatIns {
     s = s.write("    ldr " + d + ", =" + ins.str + "\n");
-  } else if k == ssa.COPY {
+  } else if k == ssa.CopyIns {
     s = ssa_load(reg_of, ins.args[0], d, s);
-  } else if k == ssa.BINARY && ssa_direct_bin(ins.ir_kind) {
+  } else if k == ssa.BinaryIns && ssa_direct_bin(ins.ir_kind) {
     return ssa_bin_in_place(ins, reg_of, fr, s);
-  } else if k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind) && (fr.imm.is_imm[ins.args[1]] || ins.imm == 64) {
+  } else if k == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) && (fr.imm.is_imm[ins.args[1]] || ins.imm == 64) {
     return ssa_bin_in_place(ins, reg_of, fr, s);
-  } else if k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind) {
+  } else if k == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) {
     let mode = if ins.result < fr.shift32.len() { fr.shift32[ins.result] } else { 0 };
     s = ssa_shift32(ins, reg_of, mode, d, s);
-  } else if k == ssa.BINARY && ssa_div_tag(ins.ir_kind) && fr.imm.konst[ins.args[1]] {
+  } else if k == ssa.BinaryIns && ssa_div_tag(ins.ir_kind) && fr.imm.konst[ins.args[1]] {
     s = ssa_read(reg_of, ins.args[0], "x4", s);
     s = ssa_div_const(ins.ir_kind, ins.imm, fr.imm.value[ins.args[1]], ssa_src(reg_of, ins.args[0], "x4"), d, s);
-  } else if k == ssa.BINARY {
+  } else if k == ssa.BinaryIns {
     d = "x4";
     s = ssa_load(reg_of, ins.args[0], "x4", s);
     s = ssa_load(reg_of, ins.args[1], "x5", s);
     s = s.write(ir_bin_asm(ins.ir_kind, ins.imm, "x4", "x5", "x6"));
-  } else if k == ssa.UNARY {
+  } else if k == ssa.UnaryIns {
     let src = "";
     if reg_of[ins.args[0]] >= 0 && ssa_reg(reg_of[ins.args[0]]) != d {
       src = ssa_reg(reg_of[ins.args[0]]);
@@ -5570,7 +5629,7 @@ function ssa_phi_moves(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], pred: i32, suc
   let imm_dsts: i32[] = [];
   let imm_vals: i64[] = [];
   for ins in tb.insts {
-    if ins.kind_tag != ssa.PHI || reg_of[ins.result] == -1 {
+    if ins.kind_tag != ssa.PhiIns || reg_of[ins.result] == -1 {
       continue;
     }
     if fr.imm.is_imm[ins.args[sl]] {
@@ -5739,7 +5798,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, from: i32, reg_of
     // The true side is the body of a loop whose exit is not the next block.
     // One branch goes to it, and the jump to the exit runs one time.
     let tl = ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t));
-    if fu.n > 0 && fu.tag == 0 {
+    if fu.n > 0 && fu.tag == ir.NoKind {
       s = ssa_cbz(s, false, tr, tl);
     } else if fu.n > 0 {
       s = ssa_fuse_branch(s, fr, fu, tr, !fu.inverted, tl);
@@ -5757,7 +5816,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, from: i32, reg_of
   }
   if !stub && ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, t.f, next) && !ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, t.t) {
     let tl = ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t));
-    if fu.n > 0 && fu.tag == 0 {
+    if fu.n > 0 && fu.tag == ir.NoKind {
       return ssa_cbz(s, false, tr, tl);
     }
     if fu.n > 0 {
@@ -5765,7 +5824,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, from: i32, reg_of
     }
     return ssa_cbz(s, true, tr, tl);
   }
-  if fu.n > 0 && fu.tag == 0 {
+  if fu.n > 0 && fu.tag == ir.NoKind {
     s = ssa_cbz(s, true, tr, fl);
   } else if fu.n > 0 {
     s = ssa_fuse_branch(s, fr, fu, tr, fu.inverted, fl);
@@ -5871,7 +5930,7 @@ function ssa_branch_to_true(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], blk: ssa.
 // Whether the fused test of a branch compares an integer with zero for
 // equality. The branch tests the register, so the test sets no flags.
 function ssa_fuse_zero(fr: SsaFrame, fu: SsaFuse): bool {
-  return fu.n > 0 && (fu.tag == ir.K_EQ || fu.tag == ir.K_NE) && !fu.unique && fu.eq < 0 && fu.shape == "" && fu.b >= 0
+  return fu.n > 0 && (fu.tag == ir.EqKind || fu.tag == ir.NeKind) && !fu.unique && fu.eq < 0 && fu.shape == "" && fu.b >= 0
     && !fr.imm.is_imm[fu.a] && fr.imm.is_imm[fu.b] && fr.imm.sym_at[fu.b] == 0 && fr.imm.value[fu.b] == 0i64;
 }
 
@@ -5909,7 +5968,7 @@ function ssa_tbz_reaches(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], from: i32, i
 // at index `from` emits. `a < 0` and `a >= 0` for a signed integer test the
 // sign bit when both targets are near, and then the test sets no flags.
 function ssa_sign_fuse(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], from: i32, h: ssa.SBlock, fu: SsaFuse): SsaFuse {
-  let sign = fu.n > 0 && (fu.tag == ir.K_LT_S || fu.tag == ir.K_GE_S) && !fu.unique && fu.shape == "" && fu.b >= 0
+  let sign = fu.n > 0 && (fu.tag == ir.LtSKind || fu.tag == ir.GeSKind) && !fu.unique && fu.shape == "" && fu.b >= 0
     && !fr.imm.is_imm[fu.a] && fr.imm.is_imm[fu.b] && fr.imm.sym_at[fu.b] == 0 && fr.imm.value[fu.b] == 0i64;
   if !sign || h.term.kind_tag != ssa.BrIfTerm {
     return fu;
@@ -5956,26 +6015,26 @@ function ssa_fuse_cond(fu: SsaFuse, when_true: bool): arm64_native.Cond {
   }
   let tag = ssa.double_cmp(fu.tag);
   let c = arm64_native.IfNe;
-  if tag == ir.K_FEQ {
+  if tag == ir.FeqKind {
     c = arm64_native.IfEq;
-  } else if tag == ir.K_FNE {
+  } else if tag == ir.FneKind {
     c = arm64_native.IfNe;
-  } else if tag == ir.K_FLT {
+  } else if tag == ir.FltKind {
     c = arm64_native.IfMi;
-  } else if tag == ir.K_FLE {
+  } else if tag == ir.FleKind {
     c = arm64_native.IfLs;
-  } else if tag == ir.K_FGT {
+  } else if tag == ir.FgtKind {
     c = arm64_native.IfGt;
-  } else if tag == ir.K_FGE {
+  } else if tag == ir.FgeKind {
     c = arm64_native.IfGe;
   } else {
-    ircore.unsupported_op_refuse(fu.tag, "arm64");
+    ircore.unsupported_op_refuse(ir.kind_name(fu.tag), "arm64");
   }
   return if when_true { c } else { arm64_native.cond_not(c) };
 }
 
 function ssa_fused_test_emit(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: string, s: asmcore.EmitState): asmcore.EmitState {
-  if fu.n > 0 && fu.tag == 0 {
+  if fu.n > 0 && fu.tag == ir.NoKind {
     return ssa_read(reg_of, fu.a, "x4", s);
   }
   if fu.n == 0 {
@@ -6071,7 +6130,7 @@ function ssa_only_test(fr: SsaFrame, h: ssa.SBlock): bool {
   let tail = h.insts.len() - fu.n;
   for k in 0..tail {
     let ins = h.insts[k];
-    if ins.kind_tag != ssa.PHI && !(asmcore.immediate_inst(ins) && fr.imm.is_imm[ins.result]) && !ssa_latch_constant(fr, ins) {
+    if ins.kind_tag != ssa.PhiIns && !(asmcore.immediate_inst(ins) && fr.imm.is_imm[ins.result]) && !ssa_latch_constant(fr, ins) {
       return false;
     }
   }
@@ -6090,7 +6149,7 @@ function ssa_latch_constants(fr: SsaFrame, h: ssa.SBlock, reg_of: i32[], s: asmc
     let ins = h.insts[k];
     if ssa_latch_constant(fr, ins) {
       let d = ssa_dst(reg_of, ins.result);
-      let text = if ins.kind_tag == ssa.CONST_INT { util.i32_to_string(ins.imm) } else { ins.str };
+      let text = if ins.kind_tag == ssa.ConstIntIns { util.i32_to_string(ins.imm) } else { ins.str };
       s = ssa_store(reg_of, ins.result, d, ssa_const_reg(text, d, s));
     }
   }
@@ -6200,7 +6259,7 @@ function ssa_reg_helper(sym: string, argc: i32): bool {
 
 function ssa_reg_call(ins: ssa.SInst, s: asmcore.EmitState): bool {
   let argc = ins.args.len();
-  if ins.kind_tag != ssa.CALL || argc == 0 || ssa.rc_inlined(ins) {
+  if ins.kind_tag != ssa.CallIns || argc == 0 || ssa.rc_inlined(ins) {
     return false;
   }
   if ircore.is_runtime_helper_call(ins.str, s) || ircore.is_c_call(ins.str) {
@@ -6222,7 +6281,7 @@ function ssa_float_calls(f: ssa.SFunc, s: asmcore.EmitState): bool[] {
 }
 
 function ssa_f64_call(ins: ssa.SInst, s: asmcore.EmitState): bool {
-  if ins.kind_tag != ssa.CALL || ins.result < 0 || ssa.rc_inlined(ins) || ircore.is_runtime_helper_call(ins.str, s) || ircore.is_c_call(ins.str) {
+  if ins.kind_tag != ssa.CallIns || ins.result < 0 || ssa.rc_inlined(ins) || ircore.is_runtime_helper_call(ins.str, s) || ircore.is_c_call(ins.str) {
     return false;
   }
   return asmcore.float_result(s.float_mask(asmcore.sanitize_label(ins.str)));
@@ -6307,7 +6366,7 @@ function ssa_logical_imms(f: ssa.SFunc, imm: ssa.Imms): ssa.Imms {
   }
   for blk in f.blocks {
     for ins in blk.insts {
-      let logical = ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.ir_kind == ir.K_AND || ins.ir_kind == ir.K_OR || ins.ir_kind == ir.K_XOR);
+      let logical = ins.kind_tag == ssa.BinaryIns && ins.args.len() == 2 && (ins.ir_kind == ir.AndKind || ins.ir_kind == ir.OrKind || ins.ir_kind == ir.XorKind);
       for a in 0..ins.args.len() {
         let v = ins.args[a];
         if v >= 0 && fit[v] && !(logical && !imm.konst[ins.args[1 - a]]) {
@@ -6371,7 +6430,7 @@ function ssa_mul_imms(f: ssa.SFunc, imm: ssa.Imms): ssa.Imms {
   }
   for blk in f.blocks {
     for ins in blk.insts {
-      let mul = ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && ins.ir_kind == ir.K_MUL;
+      let mul = ins.kind_tag == ssa.BinaryIns && ins.args.len() == 2 && ins.ir_kind == ir.MulKind;
       for a in 0..ins.args.len() {
         let v = ins.args[a];
         if v >= 0 && fit[v] && !(mul && !imm.konst[ins.args[1 - a]]) {
@@ -6748,11 +6807,11 @@ function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHo
   }
   for ins in blk.insts {
     let k = ins.kind_tag;
-    let plain = k == ssa.PARAM || k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.COPY || k == ssa.PHI || k == ssa.LD_AT || k == ssa.SHAPE_ADDR || k == ssa.LINE;
+    let plain = k == ssa.ParamIns || k == ssa.ConstIntIns || k == ssa.ConstI64Ins || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.LdAtIns || k == ssa.ShapeAddrIns || k == ssa.LineIns;
     if !plain && !ssa.no_trap_int_binary(ins) {
       return false;
     }
-    if k != ssa.PARAM && ins.result >= 0 && ssa_taken_home(early.late, reg_of[ins.result]) {
+    if k != ssa.ParamIns && ins.result >= 0 && ssa_taken_home(early.late, reg_of[ins.result]) {
       return false;
     }
     for a in ins.args {
@@ -6765,7 +6824,7 @@ function ssa_frameless(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], early: EarlyHo
     let ti = if t.kind_tag == ssa.RetTerm { -1 } else { ssa.block_index(fr.blk_pos, to) };
     if ti >= 0 {
       for ins in f.blocks[ti].insts {
-        if ins.kind_tag == ssa.PHI && ssa_taken_home(early.late, reg_of[ins.result]) {
+        if ins.kind_tag == ssa.PhiIns && ssa_taken_home(early.late, reg_of[ins.result]) {
           return false;
         }
       }
@@ -6876,11 +6935,11 @@ pub function emit_function_via_ir_named(r: irtables.LowerResult, selected: physi
 
 // fern-lint: allow cyclomatic-complexity
 function emit_flat_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
-  if o.kind_tag == ir.K_MEMCPY {
+  if o.kind_tag == ir.MemcpyKind {
     s = emit_arm64_op_memcpy(f, s);
-  } else if o.kind_tag == ir.K_MEMSET {
+  } else if o.kind_tag == ir.MemsetKind {
     s = emit_arm64_op_memset(f, s);
-  } else if o.kind_tag == ir.K_FREE {
+  } else if o.kind_tag == ir.FreeKind {
     s = flat_in(f, ["x0", "x1"], s);
     let owned = s.leak_check && s.rt_owned_allocs;
     if owned {
@@ -6894,23 +6953,23 @@ function emit_flat_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitStat
     s = s.need("heap");
   } else if ir.is_str_op_kind(o.kind_tag) {
     s = emit_str_op(o, f, s);
-  } else if o.kind_tag == ir.K_PROC_FORK {
+  } else if o.kind_tag == ir.ProcForkKind {
     s = s.need("proc_fork").need("heap");
     s = s.write("    bl __fn___fern_proc_fork\n");
     s = arm64_fork_mark(s);
     s = flat_out(f, "x0", s);
-  } else if o.kind_tag == ir.K_WORKER_REGION {
+  } else if o.kind_tag == ir.WorkerRegionKind {
     s = s.need("worker_region");
     s = flat_push(f, s).write("    bl __fn___fern_worker_region\n    ldr x1, [sp], #16\n");
     s = arm64_worker_region_size(s);
     s = arm64_worker_region_census(s);
     s = flat_out(f, "x0", s);
-  } else if o.kind_tag == ir.K_WORKER_EXIT {
+  } else if o.kind_tag == ir.WorkerExitKind {
     s = s.need("worker_exit");
     s = flat_in(f, ["x0", "x1"], s).write("    str x1, [x0]\n");
     s = arm64_worker_exit_census(s);
     s = flat_out(f, "x0", s.write("    bl __fn___fern_worker_exit\n"));
-  } else if o.kind_tag == ir.K_WORKER_REAP {
+  } else if o.kind_tag == ir.WorkerReapKind {
     s = s.need("worker_regions");
     s = flat_in(f, ["x0"], s);
     s = arm64_worker_reap_census(s);
@@ -6918,30 +6977,30 @@ function emit_flat_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitStat
       s = s.write(quar_addr("x1", "__fern_forget_lo") + "    str x0, [x1]\n    ldr x2, [x0, #40]\n    add x2, x2, x0\n" + quar_addr("x1", "__fern_forget_hi") + "    str x2, [x1]\n");
     }
     s = flat_out(f, "x0", s.write("    ldr x0, [x0]\n"));
-  } else if o.kind_tag == ir.K_WORKER_UNMAP {
+  } else if o.kind_tag == ir.WorkerUnmapKind {
     s = emit_arm64_worker_unmap(f, s);
-  } else if o.kind_tag == ir.K_HEAP_BUMP_BYTES {
+  } else if o.kind_tag == ir.HeapBumpBytesKind {
     s = emit_arm64_op_heap_bump_bytes(f, s);
-  } else if o.kind_tag == ir.K_HEAP_ALLOC_COUNT {
+  } else if o.kind_tag == ir.HeapAllocCountKind {
     s = emit_arm64_op_heap_alloc_count(f, s);
-  } else if o.kind_tag == ir.K_STACK_LEFT {
+  } else if o.kind_tag == ir.StackLeftKind {
     s = emit_arm64_op_stack_left(f, s);
-  } else if o.kind_tag == ir.K_HEAP_MARK {
+  } else if o.kind_tag == ir.HeapMarkKind {
     s = s.need("heap");
     s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
     s = arm64_copy_words(s, "__fern_freelist", "__fern_freelist_shadow", 65536);
     s = arm64_copy_words(s, "__fern_large_freelist", "__fern_large_freelist_shadow", 2560);
     s = flat_out(f, "x0", s);
-  } else if o.kind_tag == ir.K_HEAP_RELEASE_TO {
+  } else if o.kind_tag == ir.HeapReleaseToKind {
     s = emit_arm64_op_heap_release_to(f, s);
-  } else if o.kind_tag == ir.K_HEAP_ADOPT {
+  } else if o.kind_tag == ir.HeapAdoptKind {
     s = emit_arm64_op_heap_adopt(f, s);
-  } else if o.kind_tag == ir.K_VG_REQUEST {
+  } else if o.kind_tag == ir.VgRequestKind {
     s = flat_out(f, "x3", flat_in(f, ["x4"], s).write("    mov x3, #0\n    ror x12, x12, #3\n    ror x12, x12, #13\n    ror x12, x12, #51\n    ror x12, x12, #61\n    orr x10, x10, x10\n"));
-  } else if o.kind_tag == ir.K_SIGNAL_TAKEN {
+  } else if o.kind_tag == ir.SignalTakenKind {
     s = flat_out(f, "x0", flat_in(f, ["x0"], s).write("    bl __fern_signal_taken\n"));
     s = s.need("signal_taken");
-  } else if o.kind_tag == ir.K_DYN_BOX {
+  } else if o.kind_tag == ir.DynBoxKind {
     s = emit_arm64_op_dyn_box(o, f, s);
   } else {
     ircore.flat_arm_missing(o);
@@ -7056,45 +7115,45 @@ function str_hash_basis(): i64 {
 
 function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let kind = r.ops[ins.imm].kind_tag;
-  if kind == ir.K_STR_HASH && imm.is_imm[ins.args[1]] {
+  if kind == ir.StrHashKind && imm.is_imm[ins.args[1]] {
     s = ssa_load(reg_of, ins.args[0], "x0", asmcore.ssa_x0_forget(s));
     s = str_hash_kernel(s, imm.value[ins.args[1]], true);
     return ssa_store(reg_of, ins.result, "x2", asmcore.ssa_x0_forget(s));
   }
-  if kind == ir.K_RET_WORD || kind == ir.K_CALL_WORD {
+  if kind == ir.RetWordKind || kind == ir.CallWordKind {
     let reg = result_word_reg(r.ops[ins.imm].i32_imm);
     s = asmcore.ssa_x0_forget(s);
-    if kind == ir.K_RET_WORD {
+    if kind == ir.RetWordKind {
       s = ssa_load(reg_of, ins.args[0], reg, s);
     }
     return ssa_store(reg_of, ins.result, reg, s);
   }
-  if kind == ir.K_PTR_WIDTH || ir.is_sha_hw_op(kind) {
+  if kind == ir.PtrWidthKind || ir.is_sha_hw_op(kind) {
     if reg_of[ins.result] == -1 {
       return s;
     }
-    let value = if kind == ir.K_PTR_WIDTH { 8i64 } else { 1i64 };
+    let value = if kind == ir.PtrWidthKind { 8i64 } else { 1i64 };
     return ssa_imm_to(value, reg_of[ins.result], asmcore.ssa_x0_forget(s));
   }
-  if kind == ir.K_STORAGE_BYTES || kind == ir.K_ARR_RC {
+  if kind == ir.StorageBytesKind || kind == ir.ArrRcKind {
     let d = ssa_dst(reg_of, ins.result);
     let a = ssa_src(reg_of, ins.args[0], d);
     s = ssa_load(reg_of, ins.args[0], a, s);
-    if kind == ir.K_STORAGE_BYTES {
+    if kind == ir.StorageBytesKind {
       s = ssa_lsl(ssa_unscaled(s, true, d, a, -16), d, d, 3);
     } else {
       s = s.write("    ldursw " + d + ", [" + a + ", #-8]\n");
     }
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if kind == ir.K_AREA_GET {
+  if kind == ir.AreaGetKind {
     let d = ssa_dst(reg_of, ins.result);
     let a = ssa_src(reg_of, ins.args[0], d);
     s = ssa_load(reg_of, ins.args[0], a, s);
     s = ssa_ldst(s, true, d, a, 8 * r.ops[ins.imm].i32_imm);
     return ssa_store(reg_of, ins.result, d, s);
   }
-  if kind == ir.K_AREA_SET {
+  if kind == ir.AreaSetKind {
     let a = ssa_src(reg_of, ins.args[0], "x4");
     s = ssa_load(reg_of, ins.args[0], a, s);
     let b = ssa_src(reg_of, ins.args[1], "x5");
@@ -8229,8 +8288,8 @@ pub function emit_body(mod: ast.Module, s: asmcore.EmitState, darwin: bool, cach
     s = s.write("    .globl _start\n    .section .bss\n__fern_bss_start:\n");
   }
   s = s.write("    .text\n");
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
-  let unit = asmcore.unit_leaves(mod, 0, mod.funcs.len(), cache, s.kinds);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let unit = asmcore.unit_leaves(mod, 0, mod.funcs.len(), cache);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, 0, mod.funcs.len(), cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, 0, mod.funcs.len(), cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
@@ -8629,10 +8688,10 @@ pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s
   let previous_leaves = s.leaves;
   let previous_float = asmcore.FloatAbi { names: s.float_abi, masks: s.float_abi_masks };
   let cf0 = s.cfi_stubs.len();
-  let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies, s.kinds);
+  let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.abis(physical)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if !s.has_named(fns[i].name) {
@@ -14516,19 +14575,19 @@ function a64_ghash(s: asmcore.EmitState): string {
 
 function emit_aes_gcm_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("aes_gcm").need("heap");
-  if o.kind_tag == ir.K_AES_EXPAND_KEY {
+  if o.kind_tag == ir.AesExpandKeyKind {
     return flat_out(f, "x0", flat_in(f, ["x0"], s).write("    bl __fern_aes_expand_key\n"));
   }
-  if o.kind_tag == ir.K_AES_GCM_SEAL_INTO || o.kind_tag == ir.K_AES_GCM_OPEN_INTO {
-    let fused: string = if o.kind_tag == ir.K_AES_GCM_SEAL_INTO { "__fern_aes_gcm_seal_into" } else { "__fern_aes_gcm_open_into" };
+  if o.kind_tag == ir.AesGcmSealIntoKind || o.kind_tag == ir.AesGcmOpenIntoKind {
+    let fused: string = if o.kind_tag == ir.AesGcmSealIntoKind { "__fern_aes_gcm_seal_into" } else { "__fern_aes_gcm_open_into" };
     let regs: string[] = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8"];
     return flat_out(f, "x0", flat_in(f, regs, s).write("    bl " + fused + "\n"));
   }
-  if o.kind_tag == ir.K_AES_DEC_BLOCKS {
+  if o.kind_tag == ir.AesDecBlocksKind {
     return flat_out(f, "x0", flat_in(f, ["x0", "x1"], s).write("    bl __fern_aes_dec_blocks\n"));
   }
   let callee = "__fern_aes_ctr32";
-  if o.kind_tag == ir.K_GHASH {
+  if o.kind_tag == ir.GhashKind {
     callee = "__fern_ghash";
   }
   return flat_out(f, "x0", flat_in(f, ["x0", "x1", "x2"], s).write("    bl " + callee + "\n"));
@@ -16310,12 +16369,12 @@ pub function emit_module_ir_unit_arm64_prepared(mod: ast.Module, is_entry: bool,
       s = s.write(".globl " + name + "_leaf\n");
     }
   }
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), physicalbody.abis(physical)), s.switches.quick), s.memo);
   let hh = hi;
   if hh < 0 || hh > mod.funcs.len() {
     hh = mod.funcs.len();
   }
-  let unit = asmcore.unit_leaves(mod, lo, hh, cache, s.kinds);
+  let unit = asmcore.unit_leaves(mod, lo, hh, cache);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, lo, hh, cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, lo, hh, cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };

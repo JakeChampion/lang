@@ -1,29 +1,30 @@
 import "../ssa";
+import "./liftedinst";
 import "../ssasame";
 import "../util";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, str);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+  return liftedinst.inst(kind, result, args, imm, str);
 }
 
 function param(i: i32): ssa.SInst {
-  return inst(ssa.PARAM, i, [], i, "");
+  return inst(ssa.ParamIns, i, [], i, "");
 }
 
 function zero(result: i32): ssa.SInst {
-  return inst(ssa.CONST_INT, result, [], 0, "");
+  return inst(ssa.ConstIntIns, result, [], 0, "");
 }
 
 function test(result: i32, op: string, value: i32, against: i32, width: i32): ssa.SInst {
-  return inst(ssa.BINARY, result, [value, against], width, op);
+  return inst(ssa.BinaryIns, result, [value, against], width, op);
 }
 
 function call(result: i32, name: string, args: i32[]): ssa.SInst {
-  return inst(ssa.CALL, result, args, 0, name);
+  return inst(ssa.CallIns, result, args, 0, name);
 }
 
 function phi(result: i32, args: i32[]): ssa.SInst {
-  return inst(ssa.PHI, result, args, 0, "");
+  return inst(ssa.PhiIns, result, args, 0, "");
 }
 
 function jump(to: i32): ssa.STerm {
@@ -109,7 +110,7 @@ function joined(op: string, extra: bool): ssa.SFunc {
 
 function phi_args(f: ssa.SFunc, id: i32, result: i32): i32[] {
   for ins in find(f, id).insts {
-    if ins.kind_tag == ssa.PHI && ins.result == result {
+    if ins.kind_tag == ssa.PhiIns && ins.result == result {
       return ins.args;
     }
   }
@@ -129,7 +130,7 @@ function is_zero(f: ssa.SFunc, v: i32): bool {
   for b in f.blocks {
     for ins in b.insts {
       if ins.result == v {
-        return ins.kind_tag == ssa.CONST_INT && ins.imm == 0;
+        return ins.kind_tag == ssa.ConstIntIns && ins.imm == 0;
       }
     }
   }

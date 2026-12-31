@@ -1,3 +1,4 @@
+import "../ir";
 import "../lexer";
 import "../parser";
 import "../semlower";
@@ -23,7 +24,7 @@ function body(sub: ircore.Sub, name: string): ssa.SFunc {
   for b in util.append_all(sub.bodies, sub.extra) {
     if b.name == name {
       require(b.ok, 1);
-      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(2); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(2); } };
       return lifted.func;
     }
   }
@@ -68,7 +69,7 @@ function check(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): helper.Proo
 function reference_id(f: ssa.SFunc, allocation: bool): i32 {
   for b in f.blocks {
     for op in b.insts {
-      if allocation && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" || !allocation && op.kind_tag == ssa.PARAM && op.imm == 0 {
+      if allocation && op.kind_tag == ssa.CallIns && op.str == "__fern_alloc_reuse" || !allocation && op.kind_tag == ssa.ParamIns && op.imm == 0 {
         return op.result;
       }
     }
@@ -80,17 +81,17 @@ function reference_id(f: ssa.SFunc, allocation: bool): i32 {
 function extra_use(op: ssa.SInst, old: i32, mode: i32, id: i32): ssa.SInst {
   return match mode {
     4 => ssa.SInst { ...op, result: id },
-    5 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: id, args: [old], imm: 0, str: "", counted: false },
-    6 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: id, args: [old], imm: 0, str: "", counted: false },
-    7 => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: id, args: [old], imm: 0, str: "__fern_rc_is_unique", counted: false },
-    _ => ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: id, args: [old], imm: 0, str: "__sem_release_Parent", counted: false },
+    5 => ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CopyIns, result: id, args: [old], imm: 0, str: "", counted: false },
+    6 => ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.LdAtIns, result: id, args: [old], imm: 0, str: "", counted: false },
+    7 => ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: id, args: [old], imm: 0, str: "__fern_rc_is_unique", counted: false },
+    _ => ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: id, args: [old], imm: 0, str: "__sem_release_Parent", counted: false },
   };
 }
 
 struct Edit { op: ssa.SInst, changed: bool }
 
 function erased(op: ssa.SInst): Edit {
-  return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false }, changed: true };
+  return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false }, changed: true };
 }
 
 function call_edit(op: ssa.SInst, old: i32, mode: i32, count: i32): Edit {
@@ -98,7 +99,7 @@ function call_edit(op: ssa.SInst, old: i32, mode: i32, count: i32): Edit {
     return erased(op);
   }
   if mode == 3 && op.str == "__fern_rc_is_unique" {
-    return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 1, str: "", counted: false }, changed: true };
+    return Edit { op: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 1, str: "", counted: false }, changed: true };
   }
   return Edit { op: op, changed: false };
 }
@@ -116,16 +117,16 @@ function instruction_edit(op: ssa.SInst, old: i32, fresh: i32, mode: i32, count:
   if op.result == fresh && mode == 1 {
     return Edit { op: ssa.SInst { ...op, args: [1, op.args[1]] }, changed: true };
   }
-  if op.kind_tag == ssa.CONST_INT && op.imm == 2 && mode == 2 {
+  if op.kind_tag == ssa.ConstIntIns && op.imm == 2 && mode == 2 {
     return Edit { op: ssa.SInst { ...op, imm: 3 }, changed: true };
   }
-  if mode == 12 && op.kind_tag == ssa.SHAPE_ADDR {
+  if mode == 12 && op.kind_tag == ssa.ShapeAddrIns {
     return Edit { op: ssa.SInst { ...op, str: "Parent" }, changed: true };
   }
-  if op.kind_tag == ssa.CALL {
+  if op.kind_tag == ssa.CallIns {
     return call_edit(op, old, mode, count);
   }
-  if op.kind_tag == ssa.ST_AT {
+  if op.kind_tag == ssa.StAtIns {
     return store_edit(op, old, fresh, mode);
   }
   return Edit { op: op, changed: false };
@@ -176,16 +177,16 @@ function controls(sub: ircore.Sub, f: ssa.SFunc, assertion: ssa.SFunc): () {
 }
 
 function unsafe_storage(name: string, unique: bool): ssa.SFunc {
-  let p = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
+  let p = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: 0, args: [], imm: 0, str: "", counted: false };
   let c = ssa.SInst { ...p, result: 1, imm: 1 };
-  let size = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 2, args: [], imm: 3, str: "", counted: false };
-  let alloc = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 3, args: [0, 2], imm: 0, str: "__fern_alloc_reuse", counted: false };
+  let size = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 2, args: [], imm: 3, str: "", counted: false };
+  let alloc = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: 3, args: [0, 2], imm: 0, str: "__fern_alloc_reuse", counted: false };
   let ret = ssa.STerm { kind_tag: ssa.RetTerm, value: 3, target: 0, cond: 0, t: 0, f: 0, targets: [] };
   let entry = ssa.SBlock { id: 0, insts: [p, c, size, alloc], term: ret, preds: [] };
   if !unique {
     return ssa.SFunc { name: name, nparams: 2, nvals: 4, blocks: [entry], entry: 0, takes_env: false };
   }
-  let test = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: 4, args: [0], imm: 0, str: "__fern_rc_is_unique", counted: false };
+  let test = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: 4, args: [0], imm: 0, str: "__fern_rc_is_unique", counted: false };
   entry = ssa.SBlock { ...entry, insts: [p, c, size, test], term: ssa.STerm { ...ret, kind_tag: ssa.BrIfTerm, cond: 4, t: 1, f: 2 } };
   let yes = ssa.SBlock { id: 1, insts: [alloc], term: ret, preds: [0] };
   let no = ssa.SBlock { id: 2, insts: [], term: ssa.STerm { ...ret, value: 0 }, preds: [0] };

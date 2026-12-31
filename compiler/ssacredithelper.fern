@@ -12,16 +12,16 @@ function refused(f: ssa.SFunc, why: string): Proof {
   return Proof { ok: false, function_name: f.name, message: why };
 }
 
-function unary(op: ssa.SInst, kind: i32, value: i32, name: string): bool {
+function unary(op: ssa.SInst, kind: ssa.InstKind, value: i32, name: string): bool {
   return op.kind_tag == kind && op.args.len() == 1 && op.args[0] == value && op.str == name;
 }
 
 function zero(op: ssa.SInst): bool {
-  return op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.imm == 0 && op.str == "";
+  return op.kind_tag == ssa.ConstIntIns && op.args.len() == 0 && op.imm == 0 && op.str == "";
 }
 
 function parameter(op: ssa.SInst): bool {
-  return op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm == 0 && op.str == "";
+  return op.kind_tag == ssa.ParamIns && op.args.len() == 0 && op.imm == 0 && op.str == "";
 }
 
 function shape(f: ssa.SFunc): bool {
@@ -85,10 +85,10 @@ pub function drop_body_many(f: ssa.SFunc, layout: FlatChildren): Proof {
   while i < b.insts.len() - 1 {
     let load = b.insts[i];
     let dec = b.insts[i + 1];
-    if !unary(load, 40, p.result, "") || util.index_of_i32(seen, load.imm) < 0 || util.index_of_i32(released, load.imm) >= 0 {
+    if !unary(load, ssa.LdAtIns, p.result, "") || util.index_of_i32(seen, load.imm) < 0 || util.index_of_i32(released, load.imm) >= 0 {
       return refused(f, "child slot mismatch");
     }
-    if !unary(dec, 11, load.result, "__fern_rc_dec") || dec.imm != 0 {
+    if !unary(dec, ssa.CallIns, load.result, "__fern_rc_dec") || dec.imm != 0 {
       return refused(f, "child release mismatch");
     }
     released = released.append(load.imm);
@@ -118,7 +118,7 @@ pub function release_body_many(f: ssa.SFunc, drop: ssa.SFunc, layout: FlatChildr
   }
   let p = entry.insts[0];
   let test = entry.insts[1];
-  if !parameter(p) || !unary(test, 11, p.result, "__fern_rc_is_unique") || !ssa.aligned_count(test) || entry.term.cond != test.result {
+  if !parameter(p) || !unary(test, ssa.CallIns, p.result, "__fern_rc_is_unique") || !ssa.aligned_count(test) || entry.term.cond != test.result {
     return refused(f, "uniqueness subject mismatch");
   }
   return release_edges(f, drop, entry, p);
@@ -136,7 +136,7 @@ function release_edges(f: ssa.SFunc, drop: ssa.SFunc, entry: ssa.SBlock, p: ssa.
   if !single_pred(yes, entry.id) || yes.insts.len() != 1 || !direct && (!single_pred(no, entry.id) || no.insts.len() != 0) {
     return refused(f, "conditional child drop mismatch");
   }
-  if !unary(yes.insts[0], 11, p.result, drop.name) || yes.insts[0].imm != 0 {
+  if !unary(yes.insts[0], ssa.CallIns, p.result, drop.name) || yes.insts[0].imm != 0 {
     return refused(f, "drop callee or subject mismatch");
   }
   let target = no.term.target;
@@ -158,7 +158,7 @@ function release_edges(f: ssa.SFunc, drop: ssa.SFunc, entry: ssa.SBlock, p: ssa.
   }
   let dec = join.insts[0];
   let result = join.insts[1];
-  if !unary(dec, 11, p.result, "__fern_rc_dec") || dec.imm != 0 || !zero(result) {
+  if !unary(dec, ssa.CallIns, p.result, "__fern_rc_dec") || dec.imm != 0 || !zero(result) {
     return refused(f, "parent release mismatch");
   }
   if join.term.kind_tag != ssa.RetTerm || join.term.value != result.result {

@@ -7,6 +7,7 @@ import "./typeinfo";
 import "./rtbytecopy";
 import "./util";
 import "./passing";
+import "./ir";
 
 // A loop that writes an array it was handed checks the array's count at
 // every push or with, because the array may be shared on entry. One check
@@ -36,7 +37,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
       continue;
     }
     for k in 0..h.insts.len() {
-      if h.insts[k].kind_tag != ssa.PHI {
+      if h.insts[k].kind_tag != ssa.PhiIns {
         break;
       }
       let phi = blocks[hi].insts[k];
@@ -49,7 +50,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
         calls = calls.with_contract(ssasem.Contract { name: check, params: [t], modes: [passing.Counted], result: t });
         let pi = at[h.preds[entry]];
         let pre = blocks[pi];
-        blocks = blocks.with(pi, ssa.SBlock { ...pre, insts: pre.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [e], imm: 0, str: check, counted: false }) });
+        blocks = blocks.with(pi, ssa.SBlock { ...pre, insts: pre.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: v, args: [e], imm: 0, str: check, counted: false }) });
         let hb = blocks[hi];
         blocks = blocks.with(hi, ssa.SBlock { ...hb, insts: hb.insts.with(k, ssa.SInst { ...phi, args: phi.args.with(entry, v) }) });
         changed = true;
@@ -65,7 +66,7 @@ pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
 
 function carries_array(f: ssasem.Func, h: ssa.SBlock): bool {
   for ins in h.insts {
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       return false;
     }
     if typeinfo.is_owned_array(f.values[ins.result]) {
@@ -126,27 +127,27 @@ function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): bool {
       }
       seen = seen.with(v, true);
       let d = def_of(f, v);
-      if (d.kind_tag == ssasem.record_get() || keeps_receiver(d)) && d.args.len() > 0 {
+      if (d.kind_tag == ssa.RecordGetSem || keeps_receiver(d)) && d.args.len() > 0 {
         next = next.append(d.args[0]);
         continue;
       }
-      if d.kind_tag == ssa.PHI {
+      if d.kind_tag == ssa.PhiIns {
         next = util.append_all(next, d.args);
         continue;
       }
-      if d.kind_tag == ssasem.zero() {
+      if d.kind_tag == ssa.ZeroSem {
         return false;
       }
-      if d.kind_tag == ssasem.param() {
+      if d.kind_tag == ssa.ParamIns {
         if !(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted) {
           return false;
         }
         continue;
       }
-      if d.kind_tag == ssasem.call() {
+      if d.kind_tag == ssa.CallSem {
         next = lent_arrays(f, d, next);
       }
-      if !(d.result >= 0 && d.kind_tag != ssa.PHI && d.kind_tag != ssasem.variant_get() && d.kind_tag != ssasem.tuple_get() && d.kind_tag != ssasem.array_get()) {
+      if !(d.result >= 0 && d.kind_tag != ssa.PhiIns && d.kind_tag != ssa.VariantGetSem && d.kind_tag != ssa.TupleGetSem && d.kind_tag != ssa.ArrayGetSem) {
         return false;
       }
     }
@@ -171,7 +172,7 @@ function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
 }
 
 function keeps_receiver(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.arr_concat() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap();
+  return ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.ArrConcatSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem;
 }
 
 function def_of(f: ssasem.Func, v: i32): ssa.SInst {
@@ -189,8 +190,8 @@ function fresh(f: ssasem.Func, v: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.result == v {
-        return ins.kind_tag == ssasem.bytes_new() || ins.kind_tag == ssasem.array_new() || ins.kind_tag == ssasem.array_reserve() || ins.kind_tag == ssasem.array_zero()
-          || ins.kind_tag == ssasem.call() && (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str));
+        return ins.kind_tag == ssa.BytesNewSem || ins.kind_tag == ssa.ArrayNewSem || ins.kind_tag == ssa.ArrayReserveSem || ins.kind_tag == ssa.ArrayZeroSem
+          || ins.kind_tag == ssa.CallSem && (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str));
       }
     }
   }
@@ -247,7 +248,7 @@ function reads(b: ssa.SBlock, at: i32[], reached: bool[], v: i32, phi: i32): boo
     if ins.result == phi {
       continue;
     }
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       if util.has_i32(ins.args, v) {
         return true;
       }
@@ -276,7 +277,7 @@ function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): bool 
         continue;
       }
       for ins in g.blocks[i].insts {
-        if ins.kind_tag == ssa.PHI {
+        if ins.kind_tag == ssa.PhiIns {
           if ins.args.any((v: i32): bool => util.has_i32(held, v)) && !util.has_i32(held, ins.result) {
             held = held.append(ins.result);
           }
@@ -290,5 +291,5 @@ function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): bool 
 }
 
 function grows(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.append() || ins.kind_tag == ssasem.with() || ins.kind_tag == ssasem.truncate() || ins.kind_tag == ssasem.arr_swap() || ins.kind_tag == ssasem.call() && rtbytecopy.is_helper(ins.str);
+  return ins.kind_tag == ssa.AppendSem || ins.kind_tag == ssa.WithSem || ins.kind_tag == ssa.TruncateSem || ins.kind_tag == ssa.ArrSwapSem || ins.kind_tag == ssa.CallSem && rtbytecopy.is_helper(ins.str);
 }

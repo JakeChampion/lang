@@ -1,3 +1,4 @@
+import "./ssa";
 import "ssa";
 import "util";
 
@@ -180,7 +181,7 @@ function state_in(c: Ctx, outs: i32[][], bi: i32, entry: bool): i32[] {
     return acc;
   }
   for ins in blk.insts {
-    if ins.kind_tag == ssa.PHI {
+    if ins.kind_tag == ssa.PhiIns {
       acc = define(c, acc, ins);
     }
   }
@@ -214,7 +215,7 @@ function walk_block(c: Ctx, bi: i32, own st: i32[]): Walk {
     let pos = c.start[bi] + k;
     let before = mask_at(c.m.before, pos);
     st = without(st, c.m.before_first, before);
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       let bad = unread(c, st, operands(c, blk, k), bi, k);
       if bad >= 0 {
         return Walk { state: [], why: read_reason(c, st, bad, pos) };
@@ -234,7 +235,7 @@ function walk_block(c: Ctx, bi: i32, own st: i32[]): Walk {
     if fixed_result(c, ins, before) {
       return Walk { state: [], why: fixed_reason(c, ins.result, pos) };
     }
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       st = define(c, st, ins);
     }
   }
@@ -345,7 +346,7 @@ function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
     return -1;
   }
   for ins in next.insts {
-    if ins.kind_tag == ssa.PHI && slot < ins.args.len() {
+    if ins.kind_tag == ssa.PhiIns && slot < ins.args.len() {
       let bad = unread(c, st, [ins.args[slot]], bi, from.insts.len());
       if bad >= 0 {
         return bad;
@@ -381,7 +382,7 @@ function definition(c: Ctx, v: i32, bi: i32, k: i32): i32 {
       if insts[dk].result != v {
         continue;
       }
-      if di == bi && (dk < k || insts[dk].kind_tag == ssa.PHI) {
+      if di == bi && (dk < k || insts[dk].kind_tag == ssa.PhiIns) {
         return -2;
       }
       at = di;
@@ -432,7 +433,7 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
     st = after_call(c, st, if m.cold.len() == 0 { ssa.HardCall } else { m.cold[pos] });
   }
   st = without(st, m.clobber_first, mask_at(m.clobbers, pos));
-  if m.abi_reg >= 0 && ins.kind_tag == ssa.BINARY && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1) {
+  if m.abi_reg >= 0 && ins.kind_tag == ssa.BinaryIns && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1) {
     st = st.with(m.abi_reg, -1);
   }
   return st;

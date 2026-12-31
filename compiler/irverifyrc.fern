@@ -36,7 +36,7 @@ pub function rc_coverage_str(r: RcResult): string {
   return out;
 }
 
-function is_reuse_alloc(op: ir.Op, k_calld: i32): bool {
+function is_reuse_alloc(op: ir.Op, k_calld: ir.OpKind): bool {
   if op.kind_tag != k_calld {
     return false;
   }
@@ -44,7 +44,7 @@ function is_reuse_alloc(op: ir.Op, k_calld: i32): bool {
 }
 
 function is_call_named(op: ir.Op, name: string): bool {
-  return op.kind_tag == ir.K_CALL_DIRECT && op.str == name;
+  return op.kind_tag == ir.CallDirectKind && op.str == name;
 }
 
 function is_is_unique(op: ir.Op): bool {
@@ -56,7 +56,7 @@ function releases_operand(name: string): bool {
 }
 
 function is_rc_dec(op: ir.Op): bool {
-  if op.kind_tag != ir.K_CALL_DIRECT {
+  if op.kind_tag != ir.CallDirectKind {
     return false;
   }
   return releases_operand(op.str);
@@ -70,19 +70,19 @@ function match_if_backwards(ops: ir.Op[], end_at: i32): IfSpan {
   let i = end_at - 1;
   while i >= 0 {
     let k = ops[i].kind_tag;
-    if k == ir.K_END {
+    if k == ir.EndKind {
       depth += 1;
-    } else if k == ir.K_BLOCK || k == ir.K_LOOP {
+    } else if k == ir.BlockKind || k == ir.LoopKind {
       if depth == 0 {
         return IfSpan { ok: false, if_at: 0, else_at: -1, end_at: end_at };
       }
       depth -= 1;
-    } else if k == ir.K_IF {
+    } else if k == ir.IfKind {
       if depth == 0 {
         return IfSpan { ok: true, if_at: i, else_at: else_at, end_at: end_at };
       }
       depth -= 1;
-    } else if k == ir.K_ELSE {
+    } else if k == ir.ElseKind {
       if depth == 0 {
         else_at = i;
       }
@@ -95,10 +95,10 @@ function match_if_backwards(ops: ir.Op[], end_at: i32): IfSpan {
 struct SlotFind { ok: bool, slot: i32, at: i32 }
 
 function scope_delta(op: ir.Op): i32 {
-  if op.kind_tag == ir.K_BLOCK || op.kind_tag == ir.K_LOOP || op.kind_tag == ir.K_IF {
+  if op.kind_tag == ir.BlockKind || op.kind_tag == ir.LoopKind || op.kind_tag == ir.IfKind {
     return 1;
   }
-  if op.kind_tag == ir.K_END {
+  if op.kind_tag == ir.EndKind {
     return -1;
   }
   return 0;
@@ -115,7 +115,7 @@ function sole_token_source(ops: ir.Op[], from: i32, to: i32, token_slot: i32): S
       i += 1;
       continue;
     }
-    if depth != 0 || ops[i].kind_tag != ir.K_STORE_LOCAL || ops[i].i32_imm != token_slot {
+    if depth != 0 || ops[i].kind_tag != ir.StoreLocalKind || ops[i].i32_imm != token_slot {
       i += 1;
       continue;
     }
@@ -133,11 +133,11 @@ function sole_token_source(ops: ir.Op[], from: i32, to: i32, token_slot: i32): S
 }
 
 function read_token_operand(ops: ir.Op[], from: i32, at: i32): i32 {
-  if at - 1 >= from && ops[at - 1].kind_tag == ir.K_LOAD_LOCAL {
+  if at - 1 >= from && ops[at - 1].kind_tag == ir.LoadLocalKind {
     return ops[at - 1].i32_imm;
   }
-  if at - 3 >= from && ops[at - 1].kind_tag == ir.K_SUB
-    && ops[at - 2].kind_tag == ir.K_CONST_I32 && ops[at - 3].kind_tag == ir.K_LOAD_LOCAL {
+  if at - 3 >= from && ops[at - 1].kind_tag == ir.SubKind
+    && ops[at - 2].kind_tag == ir.ConstI32Kind && ops[at - 3].kind_tag == ir.LoadLocalKind {
     return ops[at - 3].i32_imm;
   }
   return -1;
@@ -160,7 +160,7 @@ function sole_decline(ops: ir.Op[], from: i32, to: i32): DeclineRead {
       i += 1;
       continue;
     }
-    if found.found || i - 1 < from || ops[i - 1].kind_tag != ir.K_LOAD_LOCAL {
+    if found.found || i - 1 < from || ops[i - 1].kind_tag != ir.LoadLocalKind {
       return DeclineRead { ok: false, found: false, slot: 0, at: 0 };
     }
     found = DeclineRead { ok: true, found: true, slot: ops[i - 1].i32_imm, at: i };
@@ -192,10 +192,10 @@ function site_skip(why: string): Site {
 
 function token_arg_slot(ops: ir.Op[], call: i32): i32 {
   let j = call - 1;
-  while j >= 0 && ops[j].kind_tag == ir.K_CONST_I32 {
+  while j >= 0 && ops[j].kind_tag == ir.ConstI32Kind {
     j -= 1;
   }
-  if j < 0 || ops[j].kind_tag != ir.K_LOAD_LOCAL {
+  if j < 0 || ops[j].kind_tag != ir.LoadLocalKind {
     return -1;
   }
   return j;
@@ -203,11 +203,11 @@ function token_arg_slot(ops: ir.Op[], call: i32): i32 {
 
 function select_end_at(ops: ir.Op[], token_at: i32): i32 {
   let k = token_at - 1;
-  if k >= 1 && ops[k].kind_tag == ir.K_STORE_LOCAL
-    && ops[k - 1].kind_tag == ir.K_CONST_I32 && ops[k - 1].i32_imm == 0 {
+  if k >= 1 && ops[k].kind_tag == ir.StoreLocalKind
+    && ops[k - 1].kind_tag == ir.ConstI32Kind && ops[k - 1].i32_imm == 0 {
     k -= 2;
   }
-  if k < 0 || ops[k].kind_tag != ir.K_END {
+  if k < 0 || ops[k].kind_tag != ir.EndKind {
     return -1;
   }
   return k;
@@ -223,7 +223,7 @@ function gate_slot(ops: ir.Op[], if_at: i32): GateRead {
   if at < 1 || !is_is_unique(ops[at]) {
     return GateRead { code: 1, slot: 0, at: 0 };
   }
-  if ops[at - 1].kind_tag != ir.K_LOAD_LOCAL && ops[at - 1].kind_tag != ir.K_TEE_LOCAL {
+  if ops[at - 1].kind_tag != ir.LoadLocalKind && ops[at - 1].kind_tag != ir.TeeLocalKind {
     return GateRead { code: 1, slot: 0, at: 0 };
   }
   return GateRead { code: 0, slot: ops[at - 1].i32_imm, at: at };
@@ -237,11 +237,11 @@ function flag_source(ops: ir.Op[], if_at: i32): i32 {
   if is_is_unique(ops[at]) {
     return at;
   }
-  if ops[at].kind_tag == ir.K_TEE_LOCAL {
+  if ops[at].kind_tag == ir.TeeLocalKind {
     return at - 1;
   }
-  if at >= 1 && ops[at].kind_tag == ir.K_LOAD_LOCAL
-    && ops[at - 1].kind_tag == ir.K_STORE_LOCAL && ops[at - 1].i32_imm == ops[at].i32_imm {
+  if at >= 1 && ops[at].kind_tag == ir.LoadLocalKind
+    && ops[at - 1].kind_tag == ir.StoreLocalKind && ops[at - 1].i32_imm == ops[at].i32_imm {
     return at - 2;
   }
   return -1;
@@ -258,32 +258,32 @@ function read_keep_site(ops: ir.Op[], call: i32, token_slot: i32): Site {
   }
   let result = ops[at].i32_imm;
   let shape = at + 1;
-  if ops[at].kind_tag == ir.K_STORE_LOCAL {
-    if shape >= ops.len() || ops[shape].kind_tag != ir.K_LOAD_LOCAL || ops[shape].i32_imm != result {
+  if ops[at].kind_tag == ir.StoreLocalKind {
+    if shape >= ops.len() || ops[shape].kind_tag != ir.LoadLocalKind || ops[shape].i32_imm != result {
       return no_keep();
     }
     shape += 1;
-  } else if ops[at].kind_tag != ir.K_TEE_LOCAL {
+  } else if ops[at].kind_tag != ir.TeeLocalKind {
     return no_keep();
   }
-  if shape + 1 >= ops.len() || ops[shape].kind_tag != ir.kind_id("struct_set_shape") || ops[shape + 1].kind_tag != ir.K_DROP {
+  if shape + 1 >= ops.len() || ops[shape].kind_tag != ir.StructSetShapeKind || ops[shape + 1].kind_tag != ir.DropKind {
     return no_keep();
   }
-  if call < 6 || ops[call - 3].kind_tag != ir.K_IF || ops[call - 4].kind_tag != ir.K_EQ
-    || ops[call - 5].kind_tag != ir.K_CONST_I32 || ops[call - 5].i32_imm != 0
-    || ops[call - 6].kind_tag != ir.K_LOAD_LOCAL || ops[call - 6].i32_imm != token_slot {
+  if call < 6 || ops[call - 3].kind_tag != ir.IfKind || ops[call - 4].kind_tag != ir.EqKind
+    || ops[call - 5].kind_tag != ir.ConstI32Kind || ops[call - 5].i32_imm != 0
+    || ops[call - 6].kind_tag != ir.LoadLocalKind || ops[call - 6].i32_imm != token_slot {
     return no_keep();
   }
   let fresh = match_if_forwards(ops, call - 3);
   if !fresh.ok || fresh.else_at != fresh.end_at - 3
-    || ops[fresh.else_at + 1].kind_tag != ir.K_LOAD_LOCAL || ops[fresh.else_at + 1].i32_imm != token_slot
-    || ops[fresh.else_at + 2].kind_tag != ir.K_STORE_LOCAL || ops[fresh.else_at + 2].i32_imm != result {
+    || ops[fresh.else_at + 1].kind_tag != ir.LoadLocalKind || ops[fresh.else_at + 1].i32_imm != token_slot
+    || ops[fresh.else_at + 2].kind_tag != ir.StoreLocalKind || ops[fresh.else_at + 2].i32_imm != result {
     return no_keep();
   }
   at = fresh.end_at + 1;
-  if at + 3 >= ops.len() || ops[at].kind_tag != ir.K_LOAD_LOCAL || ops[at].i32_imm != token_slot
-    || ops[at + 1].kind_tag != ir.K_CONST_I32 || ops[at + 1].i32_imm != 0 || ops[at + 2].kind_tag != ir.K_NE
-    || ops[at + 3].kind_tag != ir.K_IF {
+  if at + 3 >= ops.len() || ops[at].kind_tag != ir.LoadLocalKind || ops[at].i32_imm != token_slot
+    || ops[at + 1].kind_tag != ir.ConstI32Kind || ops[at + 1].i32_imm != 0 || ops[at + 2].kind_tag != ir.NeKind
+    || ops[at + 3].kind_tag != ir.IfKind {
     return no_keep();
   }
   let span = match_if_forwards(ops, at + 3);
@@ -292,8 +292,8 @@ function read_keep_site(ops: ir.Op[], call: i32, token_slot: i32): Site {
   }
   let k = call - 1;
   while k >= 2 {
-    if ops[k].kind_tag == ir.K_END && ops[k - 1].kind_tag == ir.K_STORE_LOCAL && ops[k - 1].i32_imm == token_slot
-      && ops[k - 2].kind_tag == ir.K_CONST_I32 && ops[k - 2].i32_imm == 0 {
+    if ops[k].kind_tag == ir.EndKind && ops[k - 1].kind_tag == ir.StoreLocalKind && ops[k - 1].i32_imm == token_slot
+      && ops[k - 2].kind_tag == ir.ConstI32Kind && ops[k - 2].i32_imm == 0 {
       let sel = match_if_backwards(ops, k);
       if !sel.ok || sel.else_at < 0 {
         return no_keep();
@@ -325,14 +325,14 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
   let else_at: i32 = -1;
   let depth = 0;
   for i in if_at + 1..ops.len() {
-    if ops[i].kind_tag == ir.K_BLOCK || ops[i].kind_tag == ir.K_LOOP || ops[i].kind_tag == ir.K_IF {
+    if ops[i].kind_tag == ir.BlockKind || ops[i].kind_tag == ir.LoopKind || ops[i].kind_tag == ir.IfKind {
       depth += 1;
-    } else if ops[i].kind_tag == ir.K_END {
+    } else if ops[i].kind_tag == ir.EndKind {
       if depth == 0 {
         return IfSpan { ok: true, if_at: if_at, else_at: else_at, end_at: i };
       }
       depth -= 1;
-    } else if ops[i].kind_tag == ir.K_ELSE && depth == 0 {
+    } else if ops[i].kind_tag == ir.ElseKind && depth == 0 {
       else_at = i;
     }
   }
@@ -341,8 +341,8 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
 
 // A reuse call whose token is the literal 0 allocates and claims no box.
 function null_token(ops: ir.Op[], call: i32): bool {
-  return call >= 2 && ops[call - 1].kind_tag == ir.K_CONST_I32
-    && ops[call - 2].kind_tag == ir.K_CONST_I32 && ops[call - 2].i32_imm == 0;
+  return call >= 2 && ops[call - 1].kind_tag == ir.ConstI32Kind
+    && ops[call - 2].kind_tag == ir.ConstI32Kind && ops[call - 2].i32_imm == 0;
 }
 
 function read_site(ops: ir.Op[], call: i32): Site {
@@ -416,21 +416,21 @@ function arg_local(ops: ir.Op[], i: i32, k: i32): i32 {
     net += ir.op_pushes(ops[j]) - ir.op_pops(ops[j]);
     j -= 1;
   }
-  if j < 0 || ops[j].kind_tag != ir.K_LOAD_LOCAL && ops[j].kind_tag != ir.K_TEE_LOCAL {
+  if j < 0 || ops[j].kind_tag != ir.LoadLocalKind && ops[j].kind_tag != ir.TeeLocalKind {
     return -1;
   }
   return ops[j].i32_imm;
 }
 
-function is_flow_kind(t: i32): bool {
-  return t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF || t == ir.K_ELSE || t == ir.K_END
-    || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
+function is_flow_kind(t: ir.OpKind): bool {
+  return t == ir.BlockKind || t == ir.LoopKind || t == ir.IfKind || t == ir.ElseKind || t == ir.EndKind
+    || t == ir.BrKind || t == ir.BrifKind || t == ir.BrTableKind || t == ir.ReturnKind;
 }
 
 // True when the call at i retains, releases or moves one of the locals in
 // held through one of its arguments.
 function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table): bool {
-  if ops[i].kind_tag != ir.K_CALL_DIRECT {
+  if ops[i].kind_tag != ir.CallDirectKind {
     return false;
   }
   let sig = sigs.lookup(ops[i].str);
@@ -467,11 +467,11 @@ function stays_open(ops: ir.Op[], i: i32, to: i32): bool {
 // each path from the store reaches to.
 function held_after(ops: ir.Op[], i: i32, to: i32, own held: i32[]): i32[] {
   let k = ops[i].kind_tag;
-  if k != ir.K_STORE_LOCAL && k != ir.K_TEE_LOCAL {
+  if k != ir.StoreLocalKind && k != ir.TeeLocalKind {
     return held;
   }
   let dst = ops[i].i32_imm;
-  let copied = i >= 1 && ops[i - 1].kind_tag == ir.K_LOAD_LOCAL && util.index_of_i32(held, ops[i - 1].i32_imm) >= 0;
+  let copied = i >= 1 && ops[i - 1].kind_tag == ir.LoadLocalKind && util.index_of_i32(held, ops[i - 1].i32_imm) >= 0;
   let at = util.index_of_i32(held, dst);
   if copied && at < 0 {
     return held.append(dst);
@@ -574,10 +574,10 @@ function held_skip(why: string): Held {
 // arm that ends with `const 0; store d`.
 function hold_gate(ops: ir.Op[], i: i32, d: i32): IfSpan {
   let none = IfSpan { ok: false, if_at: 0, else_at: -1, end_at: -1 };
-  if ops[i].kind_tag != ir.K_IF || i < 2 || !is_is_unique(ops[i - 1]) || ops[i - 2].i32_imm != d {
+  if ops[i].kind_tag != ir.IfKind || i < 2 || !is_is_unique(ops[i - 1]) || ops[i - 2].i32_imm != d {
     return none;
   }
-  if ops[i - 2].kind_tag != ir.K_LOAD_LOCAL && ops[i - 2].kind_tag != ir.K_TEE_LOCAL {
+  if ops[i - 2].kind_tag != ir.LoadLocalKind && ops[i - 2].kind_tag != ir.TeeLocalKind {
     return none;
   }
   let span = match_if_forwards(ops, i);
@@ -585,8 +585,8 @@ function hold_gate(ops: ir.Op[], i: i32, d: i32): IfSpan {
     return none;
   }
   let z = span.end_at;
-  if ops[z - 1].kind_tag != ir.K_STORE_LOCAL || ops[z - 1].i32_imm != d
-    || ops[z - 2].kind_tag != ir.K_CONST_I32 || ops[z - 2].i32_imm != 0 {
+  if ops[z - 1].kind_tag != ir.StoreLocalKind || ops[z - 1].i32_imm != d
+    || ops[z - 2].kind_tag != ir.ConstI32Kind || ops[z - 2].i32_imm != 0 {
     return none;
   }
   return span;
@@ -594,8 +594,8 @@ function hold_gate(ops: ir.Op[], i: i32, d: i32): IfSpan {
 
 function held_step(ops: ir.Op[], i: i32, d: i32, s: i32, sigs: rcsigs.Table): i32 {
   let k = ops[i].kind_tag;
-  if (k == ir.K_STORE_LOCAL || k == ir.K_TEE_LOCAL) && ops[i].i32_imm == d {
-    if i >= 1 && ops[i - 1].kind_tag == ir.K_CONST_I32 && ops[i - 1].i32_imm == 0 {
+  if (k == ir.StoreLocalKind || k == ir.TeeLocalKind) && ops[i].i32_imm == d {
+    if i >= 1 && ops[i - 1].kind_tag == ir.ConstI32Kind && ops[i - 1].i32_imm == 0 {
       return H_NULL;
     }
     return H_OTHER;
@@ -690,8 +690,8 @@ struct Claim { at: i32, donor: i32, from: i32 }
 
 function claim_of(ops: ir.Op[], call: i32, donor: i32): Claim {
   let tok = token_arg_slot(ops, call);
-  if tok >= 2 && ops[tok - 1].kind_tag == ir.K_STORE_LOCAL && ops[tok - 1].i32_imm == donor
-    && ops[tok - 2].kind_tag == ir.K_CONST_I32 && ops[tok - 2].i32_imm == 0 {
+  if tok >= 2 && ops[tok - 1].kind_tag == ir.StoreLocalKind && ops[tok - 1].i32_imm == donor
+    && ops[tok - 2].kind_tag == ir.ConstI32Kind && ops[tok - 2].i32_imm == 0 {
     return Claim { at: call, donor: donor, from: tok - 2 };
   }
   return Claim { at: call, donor: donor, from: call };
@@ -741,25 +741,25 @@ function flow_graph(ops: ir.Op[]): Flow {
     owner = owner.append(-1);
     owners = owners.append([]);
     up = up.append(if depth > 0 { stack[depth - 1] } else { -1 });
-    if ops[i].kind_tag == ir.K_BLOCK || ops[i].kind_tag == ir.K_LOOP || ops[i].kind_tag == ir.K_IF {
+    if ops[i].kind_tag == ir.BlockKind || ops[i].kind_tag == ir.LoopKind || ops[i].kind_tag == ir.IfKind {
       if depth < stack.len() {
         stack = stack.with(depth, i);
       } else {
         stack = stack.append(i);
       }
       depth += 1;
-    } else if ops[i].kind_tag == ir.K_END && depth > 0 {
+    } else if ops[i].kind_tag == ir.EndKind && depth > 0 {
       depth -= 1;
       ends = ends.with(stack[depth], i);
-    } else if ops[i].kind_tag == ir.K_ELSE && depth > 0 {
+    } else if ops[i].kind_tag == ir.ElseKind && depth > 0 {
       other = other.with(stack[depth - 1], i + 1);
       owner = owner.with(i, stack[depth - 1]);
-    } else if ops[i].kind_tag == ir.K_BR || ops[i].kind_tag == ir.K_BRIF {
+    } else if ops[i].kind_tag == ir.BrKind || ops[i].kind_tag == ir.BrifKind {
       let label = depth - 1 - ops[i].i32_imm;
       if label >= 0 && label < depth {
         owner = owner.with(i, stack[label]);
       }
-    } else if ops[i].kind_tag == ir.K_BR_TABLE {
+    } else if ops[i].kind_tag == ir.BrTableKind {
       let labels: i32[] = [];
       for d in ir.table_depths(ops[i]) {
         let label = depth - 1 - d;
@@ -770,29 +770,29 @@ function flow_graph(ops: ir.Op[]): Flow {
     i += 1;
   }
   for i in 0..ops.len() {
-    if ops[i].kind_tag == ir.K_IF && other[i] == ops.len() {
+    if ops[i].kind_tag == ir.IfKind && other[i] == ops.len() {
       other = other.with(i, ends[i] + 1);
-    } else if ops[i].kind_tag == ir.K_ELSE || ops[i].kind_tag == ir.K_BR || ops[i].kind_tag == ir.K_BRIF {
+    } else if ops[i].kind_tag == ir.ElseKind || ops[i].kind_tag == ir.BrKind || ops[i].kind_tag == ir.BrifKind {
       let target = branch_target(ops, ends, owner[i]);
-      if ops[i].kind_tag == ir.K_BRIF {
+      if ops[i].kind_tag == ir.BrifKind {
         other = other.with(i, target);
       } else {
         next = next.with(i, target);
       }
-    } else if ops[i].kind_tag == ir.K_BR_TABLE {
+    } else if ops[i].kind_tag == ir.BrTableKind {
       let targets: i32[] = [];
       for at in owners[i] {
         targets = targets.append(branch_target(ops, ends, at));
       }
       next = next.with(i, targets[targets.len() - 1]);
       table = table.with(i, targets.slice(0, targets.len() - 1));
-    } else if ops[i].kind_tag == ir.K_RETURN {
+    } else if ops[i].kind_tag == ir.ReturnKind {
       next = next.with(i, ops.len());
     }
   }
   let keeps = __alloc_i32(ops.len());
   for i in 0..ops.len() {
-    if ops[i].kind_tag != ir.K_IF || ends[i] >= ops.len() {
+    if ops[i].kind_tag != ir.IfKind || ends[i] >= ops.len() {
       continue;
     }
     let t = eq_test(ops, i);
@@ -824,7 +824,7 @@ function branch_target(ops: ir.Op[], ends: i32[], at: i32): i32 {
   if at < 0 {
     return ops.len();
   }
-  if ops[at].kind_tag == ir.K_LOOP {
+  if ops[at].kind_tag == ir.LoopKind {
     return at + 1;
   }
   return ends[at] + 1;
@@ -844,7 +844,7 @@ function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): bool
       return true;
     }
     seen = seen.with(i, true);
-    if (ops[i].kind_tag == ir.K_STORE_LOCAL || ops[i].kind_tag == ir.K_TEE_LOCAL) && ops[i].i32_imm == donor {
+    if (ops[i].kind_tag == ir.StoreLocalKind || ops[i].kind_tag == ir.TeeLocalKind) && ops[i].i32_imm == donor {
       continue;
     }
     work = util.append_all(work, successors(flow, i, ops.len()));
@@ -862,9 +862,9 @@ function carried_donor(ops: ir.Op[], call: i32): i32 {
   }
   let t = ops[tok].i32_imm;
   let d = ops[tok - 4].i32_imm;
-  if ops[tok - 4].kind_tag != ir.K_LOAD_LOCAL || ops[tok - 3].kind_tag != ir.K_STORE_LOCAL || ops[tok - 3].i32_imm != t
-    || ops[tok - 2].kind_tag != ir.K_CONST_I32 || ops[tok - 2].i32_imm != 0
-    || ops[tok - 1].kind_tag != ir.K_STORE_LOCAL || ops[tok - 1].i32_imm != d || d == t {
+  if ops[tok - 4].kind_tag != ir.LoadLocalKind || ops[tok - 3].kind_tag != ir.StoreLocalKind || ops[tok - 3].i32_imm != t
+    || ops[tok - 2].kind_tag != ir.ConstI32Kind || ops[tok - 2].i32_imm != 0
+    || ops[tok - 1].kind_tag != ir.StoreLocalKind || ops[tok - 1].i32_imm != d || d == t {
     return -1;
   }
   return tok - 4;
@@ -877,9 +877,9 @@ function cleared_after(ops: ir.Op[], call: i32, d: i32): bool {
   for j in call + 1..ops.len() {
     let op = ops[j];
     if writes_local(op, d) {
-      return op.kind_tag == ir.K_STORE_LOCAL && ops[j - 1].kind_tag == ir.K_CONST_I32 && ops[j - 1].i32_imm == 0;
+      return op.kind_tag == ir.StoreLocalKind && ops[j - 1].kind_tag == ir.ConstI32Kind && ops[j - 1].i32_imm == 0;
     }
-    if is_flow_kind(op.kind_tag) || op.kind_tag == ir.K_LOAD_LOCAL && op.i32_imm == d {
+    if is_flow_kind(op.kind_tag) || op.kind_tag == ir.LoadLocalKind && op.i32_imm == d {
       return false;
     }
   }
@@ -914,18 +914,18 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
 
 function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): bool {
   return if_at >= 2 && is_is_unique(ops[if_at - 1])
-    && (ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL || ops[if_at - 2].kind_tag == ir.K_TEE_LOCAL)
+    && (ops[if_at - 2].kind_tag == ir.LoadLocalKind || ops[if_at - 2].kind_tag == ir.TeeLocalKind)
     && ops[if_at - 2].i32_imm == donor;
 }
 
 function writes_local(op: ir.Op, slot: i32): bool {
-  return (op.kind_tag == ir.K_STORE_LOCAL || op.kind_tag == ir.K_TEE_LOCAL) && op.i32_imm == slot;
+  return (op.kind_tag == ir.StoreLocalKind || op.kind_tag == ir.TeeLocalKind) && op.i32_imm == slot;
 }
 
 // The flag local of an if on `flag != 0`, or -1.
 function nonzero_flag(ops: ir.Op[], if_at: i32): i32 {
-  if if_at < 3 || ops[if_at - 1].kind_tag != ir.K_NE || ops[if_at - 2].kind_tag != ir.K_CONST_I32
-    || ops[if_at - 2].i32_imm != 0 || ops[if_at - 3].kind_tag != ir.K_LOAD_LOCAL {
+  if if_at < 3 || ops[if_at - 1].kind_tag != ir.NeKind || ops[if_at - 2].kind_tag != ir.ConstI32Kind
+    || ops[if_at - 2].i32_imm != 0 || ops[if_at - 3].kind_tag != ir.LoadLocalKind {
     return -1;
   }
   return ops[if_at - 3].i32_imm;
@@ -938,14 +938,14 @@ function keep_select_end(ops: ir.Op[], at: i32, flag: i32, donor: i32): i32 {
   while k >= 0 && !writes_local(ops[k], flag) {
     k -= 1;
   }
-  if k < 2 || k + 1 >= ops.len() || ops[k + 1].kind_tag != ir.K_END {
+  if k < 2 || k + 1 >= ops.len() || ops[k + 1].kind_tag != ir.EndKind {
     return -1;
   }
   let sel = match_if_backwards(ops, k + 1);
   if !sel.ok || sel.else_at != sel.if_at + 3 || k != sel.else_at + 2 || !tests_unique(ops, sel.if_at, donor)
-    || ops[sel.if_at + 1].kind_tag != ir.K_LOAD_LOCAL || ops[sel.if_at + 1].i32_imm != donor
-    || !writes_local(ops[sel.if_at + 2], flag) || ops[sel.if_at + 2].kind_tag != ir.K_STORE_LOCAL
-    || ops[k - 1].kind_tag != ir.K_CONST_I32 || ops[k - 1].i32_imm != 0 {
+    || ops[sel.if_at + 1].kind_tag != ir.LoadLocalKind || ops[sel.if_at + 1].i32_imm != donor
+    || !writes_local(ops[sel.if_at + 2], flag) || ops[sel.if_at + 2].kind_tag != ir.StoreLocalKind
+    || ops[k - 1].kind_tag != ir.ConstI32Kind || ops[k - 1].i32_imm != 0 {
     return -1;
   }
   return k + 1;
@@ -958,7 +958,7 @@ function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bo
   let depth = 0;
   for j in from + 1..to {
     let t = ops[j].kind_tag;
-    if t == ir.K_RETURN || ir.branch_reach(ops[j]) >= depth
+    if t == ir.ReturnKind || ir.branch_reach(ops[j]) >= depth
       || writes_local(ops[j], donor) || writes_local(ops[j], flag) {
       return false;
     }
@@ -983,8 +983,8 @@ function carried_skip(why: string, donor: i32): Carried {
 struct EqTest { ok: bool, slot: i32, value: i32 }
 
 function eq_test(ops: ir.Op[], if_at: i32): EqTest {
-  if if_at < 3 || ops[if_at - 1].kind_tag != ir.K_EQ || ops[if_at - 2].kind_tag != ir.K_CONST_I32
-    || ops[if_at - 3].kind_tag != ir.K_LOAD_LOCAL {
+  if if_at < 3 || ops[if_at - 1].kind_tag != ir.EqKind || ops[if_at - 2].kind_tag != ir.ConstI32Kind
+    || ops[if_at - 3].kind_tag != ir.LoadLocalKind {
     return EqTest { ok: false, slot: 0, value: 0 };
   }
   return EqTest { ok: true, slot: ops[if_at - 3].i32_imm, value: ops[if_at - 2].i32_imm };
@@ -1072,10 +1072,10 @@ function can_be_at(ops: ir.Op[], flow: Flow, p: i32, held: i32, facts: Facts): b
 // fact of held does not let the local hold after the write.
 function facts_before_write(ops: ir.Op[], p: i32, held: i32, facts: Facts): FactStep {
   let op = ops[p];
-  if held == 0 || op.kind_tag != ir.K_STORE_LOCAL && op.kind_tag != ir.K_TEE_LOCAL {
+  if held == 0 || op.kind_tag != ir.StoreLocalKind && op.kind_tag != ir.TeeLocalKind {
     return FactStep { ok: true, held: held, facts: facts };
   }
-  let constant = p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32;
+  let constant = p >= 1 && ops[p - 1].kind_tag == ir.ConstI32Kind;
   let out = held;
   for k in 0..facts.slots.len() {
     if facts.slots[k] != op.i32_imm || (held & 1 << k) == 0 {
@@ -1122,11 +1122,11 @@ function reached_add(r: Reached, p: i32, held: i32): Reached {
 struct Word { base: i32, off: i32, at: i32 }
 
 function frame_word(ops: ir.Op[], at: i32): Word {
-  if at >= 2 && ops[at].kind_tag == ir.K_ADD && ops[at - 1].kind_tag == ir.K_CONST_I32
-    && ops[at - 2].kind_tag == ir.K_LOAD_LOCAL {
+  if at >= 2 && ops[at].kind_tag == ir.AddKind && ops[at - 1].kind_tag == ir.ConstI32Kind
+    && ops[at - 2].kind_tag == ir.LoadLocalKind {
     return Word { base: ops[at - 2].i32_imm, off: ops[at - 1].i32_imm, at: at - 2 };
   }
-  if at >= 0 && (ops[at].kind_tag == ir.K_LOAD_LOCAL || ops[at].kind_tag == ir.K_TEE_LOCAL) {
+  if at >= 0 && (ops[at].kind_tag == ir.LoadLocalKind || ops[at].kind_tag == ir.TeeLocalKind) {
     return Word { base: ops[at].i32_imm, off: 0, at: at };
   }
   return Word { base: -1, off: 0, at: -1 };
@@ -1152,8 +1152,8 @@ struct Restore { state: i32, off: i32 }
 
 function restore_of(ops: ir.Op[], p: i32): Restore {
   let none = Restore { state: -1, off: 0 };
-  if p < 3 || ops[p].kind_tag != ir.K_STORE_LOCAL || ops[p - 1].kind_tag != ir.K_INT_WRAP
-    || ops[p - 2].kind_tag != ir.K_LOAD_I64 {
+  if p < 3 || ops[p].kind_tag != ir.StoreLocalKind || ops[p - 1].kind_tag != ir.IntWrapKind
+    || ops[p - 2].kind_tag != ir.LoadI64Kind {
     return none;
   }
   let w = frame_word(ops, p - 3);
@@ -1161,8 +1161,8 @@ function restore_of(ops: ir.Op[], p: i32): Restore {
     return none;
   }
   let take = written_by(ops, w.at, w.base, "__fern_task_take");
-  if take < 6 || ops[take - 1].kind_tag != ir.K_CONST_I32 || ops[take - 2].kind_tag != ir.K_IF
-    || ops[take - 3].kind_tag != ir.K_EQ || ops[take - 4].kind_tag != ir.K_CONST_I32
+  if take < 6 || ops[take - 1].kind_tag != ir.ConstI32Kind || ops[take - 2].kind_tag != ir.IfKind
+    || ops[take - 3].kind_tag != ir.EqKind || ops[take - 4].kind_tag != ir.ConstI32Kind
     || ops[take - 4].i32_imm < 0 {
     return none;
   }
@@ -1181,8 +1181,8 @@ struct Save { at: i32, slot: i32, off: i32, state: i32, ret: i32 }
 function frame_saves(ops: ir.Op[]): Save[] {
   let out: Save[] = [];
   for i in 1..ops.len() - 2 {
-    if ops[i].kind_tag != ir.K_LOAD_LOCAL || ops[i + 1].kind_tag != ir.K_INT_EXTEND
-      || ops[i + 2].kind_tag != ir.K_STORE_I64 {
+    if ops[i].kind_tag != ir.LoadLocalKind || ops[i + 1].kind_tag != ir.IntExtendKind
+      || ops[i + 2].kind_tag != ir.StoreI64Kind {
       continue;
     }
     let w = frame_word(ops, i - 1);
@@ -1193,13 +1193,13 @@ function frame_saves(ops: ir.Op[]): Save[] {
     let ret: i32 = -1;
     for j in i + 3..ops.len() {
       if is_flow_kind(ops[j].kind_tag) {
-        if ops[j].kind_tag == ir.K_RETURN {
+        if ops[j].kind_tag == ir.ReturnKind {
           ret = j;
         }
         break;
       }
-      if state < 0 && j + 1 < ops.len() && ops[j].kind_tag == ir.K_CONST_I64 && ops[j].str == ""
-        && ops[j + 1].kind_tag == ir.K_STORE_I64 && frame_word(ops, j - 1).base == w.base {
+      if state < 0 && j + 1 < ops.len() && ops[j].kind_tag == ir.ConstI64Kind && ops[j].str == ""
+        && ops[j + 1].kind_tag == ir.StoreI64Kind && frame_word(ops, j - 1).base == w.base {
         state = ops[j].i64_imm as i32;
       }
     }
@@ -1245,7 +1245,7 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
       let p = preds.list[q];
       let op = ops[p];
       let pf = f;
-      if op.kind_tag == ir.K_IF {
+      if op.kind_tag == ir.IfKind {
         if j == p + 1 {
           if tests_unique(ops, p, donor) {
             gated = true;
@@ -1285,7 +1285,7 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
       }
       seen = reached_add(seen, p, pf);
       if writes_local(op, donor) {
-        if op.kind_tag == ir.K_STORE_LOCAL && p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32 && ops[p - 1].i32_imm == 0 {
+        if op.kind_tag == ir.StoreLocalKind && p >= 1 && ops[p - 1].kind_tag == ir.ConstI32Kind && ops[p - 1].i32_imm == 0 {
           continue;
         }
         let rs = restore_of(ops, p);
@@ -1371,7 +1371,7 @@ function double_claim_problems(fn_name: string, ops: ir.Op[], claims: Claim[]): 
 pub function verify_rc_fn(fn_name: string, ops: ir.Op[], n_params: i32, sigs: rcsigs.Table): RcResult {
   let r = rc_result_new();
   let claims: Claim[] = [];
-  let k_calld = ir.K_CALL_DIRECT;
+  let k_calld = ir.CallDirectKind;
   let flow = Flow { next: [], other: [], table: [], up: [], ends: [], keeps: [] };
   let preds = Preds { start: [], list: [] };
   let saves: Save[] = [];

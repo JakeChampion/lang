@@ -1,3 +1,4 @@
+import "../ir";
 import "../ast";
 import "../ssa";
 import "../ssasem";
@@ -12,12 +13,12 @@ function require(ok: bool, code: i32): () {
   }
 }
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32): ssa.SInst {
+  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
 }
 
 function binary(op: ast.Operator, result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false };
+  return ssa.SInst { op: op, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: result, args: args, imm: 0, str: "", counted: false };
 }
 
 // A loop with two cycles of phis and copies. Only v3 and v4 read each other.
@@ -26,15 +27,15 @@ function looped(): ssasem.Func {
   let size = typeinfo.t_i32();
   let flag = typeinfo.t_bool();
   let blocks: ssa.SBlock[] = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0), inst(ssa.CONST_INT, 1, [], 0)], term: ssa.t_br(1) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 0)], term: ssa.t_br(1) },
     ssa.SBlock {
       id: 1, preds: [0, 2],
-      insts: [inst(ssa.PHI, 2, [1, 5], 0), inst(ssa.PHI, 3, [1, 4], 0), inst(ssa.PHI, 6, [0, 7], 0), binary(ast.LtOp, 8, [2, 0])],
+      insts: [inst(ssa.PhiIns, 2, [1, 5], 0), inst(ssa.PhiIns, 3, [1, 4], 0), inst(ssa.PhiIns, 6, [0, 7], 0), binary(ast.LtOp, 8, [2, 0])],
       term: ssa.t_brif(8, 2, 3),
     },
     ssa.SBlock {
       id: 2, preds: [1],
-      insts: [inst(ssa.COPY, 4, [3], 0), inst(ssa.CONST_INT, 9, [], 1), binary(ast.AddOp, 5, [2, 9]), inst(ssa.COPY, 11, [6], 0), inst(ssa.COPY, 7, [11], 0)],
+      insts: [inst(ssa.CopyIns, 4, [3], 0), inst(ssa.ConstIntIns, 9, [], 1), binary(ast.AddOp, 5, [2, 9]), inst(ssa.CopyIns, 11, [6], 0), inst(ssa.CopyIns, 7, [11], 0)],
       term: ssa.t_br(1),
     },
     ssa.SBlock { id: 3, preds: [1], insts: [binary(ast.AddOp, 10, [2, 6])], term: ssa.t_ret(10) },

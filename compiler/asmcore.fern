@@ -65,7 +65,7 @@ pub struct EmitState {
   builtin_string: util.NameIndex,
   funcs_ix: util.NameIndex,
   methods_ix: util.NameIndex,
-  kinds: ssa_lift.KindTable,
+ 
   local_names: string[],
   local_ix: util.LastIndex,
   string_lits: string[],
@@ -494,7 +494,7 @@ pub function unit_labels(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
 }
 
 pub function tail_allocator(ins: ssa.SInst): string {
-  if ins.kind_tag == ssa.RT_CALL && ins.str == "raw_arr_box" && ins.args.len() == 1 {
+  if ins.kind_tag == ssa.RtCallIns && ins.str == "raw_arr_box" && ins.args.len() == 1 {
     return "__fern_arr_box";
   }
   return "";
@@ -584,7 +584,7 @@ pub function lane_result(mask: string): bool {
   return mask.len() > 0 && mask[mask.len() - 1] == b'v';
 }
 
-pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[], kt: ssa_lift.KindTable): UnitLeaves {
+pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): UnitLeaves {
   let out: ssa.Leaf[] = [];
   let pre: Prelift[] = [];
   for fi in 0..cache.len() {
@@ -598,7 +598,7 @@ pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
       if fi < mod.funcs.len() {
         name = parser.decl_key(mod.funcs[fi]);
       }
-      if let Ok(lifted) = ssa_lift.lift_with_lanes(kt, name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
+      if let Ok(lifted) = ssa_lift.lift_with_lanes(name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
         let f = ssa.form(lifted.func);
         for leaf in ssa.leaf_of(name, f.f) {
           out = out.append(leaf);
@@ -644,7 +644,7 @@ pub function (s: EmitState) lift(pre: Prelift, label_name: string, r: irtables.L
   if let Some(l) = pre.lifted {
     return Ok(l);
   }
-  return ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params);
+  return ssa_lift.lift_with_lanes(label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params);
 }
 
 pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted): ssaprepare.Body {
@@ -667,7 +667,7 @@ pub function new_state(): EmitState {
     builtin_string: util.name_index(builtin_string_names()),
     funcs_ix: util.name_index(ns),
     methods_ix: util.name_index(ns),
-    kinds: ssa_lift.kind_table(),
+   
     local_names: ns,
     local_ix: util.last_index_of(ns),
     string_lits: sl,
@@ -1161,18 +1161,18 @@ function buf_call_need(sym: string): string {
   return "";
 }
 
-pub function buf_helper(kind: i32): string {
+pub function buf_helper(kind: ir.OpKind): string {
   if ir.buf_arity(kind) == 0 {
     return "";
   }
   return "__fern_" + ir.kind_name(kind);
 }
 
-pub function buf_table_helper(kind: i32, packed: bool): string {
-  if packed && kind == ir.K_BUF_TAKE_BYTES {
+pub function buf_table_helper(kind: ir.OpKind, packed: bool): string {
+  if packed && kind == ir.BufTakeBytesKind {
     return "__fern_buf_take_bytes_u8";
   }
-  if packed && kind == ir.K_BUF_PUSH_BYTES_RANGE {
+  if packed && kind == ir.BufPushBytesRangeKind {
     return "__fern_buf_push_bytes_range_u8";
   }
   return buf_helper(kind);
@@ -6227,7 +6227,7 @@ pub function reset_stack_bytes(): i64 {
 
 pub function ssa_unary_known(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
-  if k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins) {
+  if k == ir.NotKind || k == ir.IntExtendKind || k == ir.IntWrapKind || k == ir.U32WrapKind || ssa.is_unary_load(ins) {
     return true;
   }
   let to = ssa.cast_target(ins);
@@ -6242,8 +6242,12 @@ function ssa_funary_known(ins: ssa.SInst): bool {
   if ssa.int_to_float(k) {
     return ssa.op_width(ins) != 0;
   }
-  let un: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FABS, ir.K_FROUND, ir.K_FNEG, ir.K_F64_TO_I32, ir.K_F64_TO_I64, ir.K_F32_BITS, ir.K_F32_FROM_BITS, ir.K_F32_ROUND, ir.K_F64_BITS, ir.K_F64_FROM_BITS];
-  return util.index_of_i32(un, k) >= 0;
+  return match k {
+    ir.FsqrtKind | ir.FfloorKind | ir.FceilKind | ir.FtruncKind | ir.FabsKind | ir.FroundKind | ir.FnegKind |
+      ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F32RoundKind | ir.F64BitsKind |
+      ir.F64FromBitsKind => true,
+    _ => false,
+  };
 }
 
 pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: bool, s: EmitState): EmitState {
@@ -6260,8 +6264,7 @@ pub function ssa_host_bare(op: string): bool {
   if op.starts_with("proc_") {
     return util.has_str(ir.proc_leaf_names(), op);
   }
-  let sock = ssa_socket_kind(op);
-  if sock >= 0 {
+  if let Some(sock) = ssa_socket_kind(op) {
     return !socket_needs_heap(sock);
   }
   return op == "tcp_local_port" || op == "tcp_socket_ctl" || op == "prctl_query" || op == "secret_map" || op == "secret_lock" || op == "secret_unmap" || op == "disable_core_dumps" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_catch" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
@@ -6298,9 +6301,10 @@ pub function ssa_host_need(op: string): string {
       return op;
     }
   }
-  let sock = ssa_socket_kind(op);
-  if sock >= 0 && socket_needs_heap(sock) {
-    return op;
+  if let Some(sock) = ssa_socket_kind(op) {
+    if socket_needs_heap(sock) {
+      return op;
+    }
   }
   if op == "read_chunk" || op == "reader_close" {
     return "reader";
@@ -6333,16 +6337,22 @@ pub function ssa_string_need(op: string): string {
   return if util.has_str(same, op) { op } else { "" };
 }
 
-// The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
-function ssa_socket_kind(op: string): i32 {
+// The kind of the socket call that a lifted call names. A packed form ends in `_u8`.
+function ssa_socket_kind(op: string): Option[ir.OpKind] {
   let n = op.len();
   let base = if n > 3 && op.ends_with("_u8") { slice_unchecked(op, 0, n - 3).to_owned() } else { op };
-  let t = ir.kind_id(base);
-  return if ir.is_socket_call(t) { t } else { -1 };
+  let Some(kind) = ir.kind_named(base) else {
+    return None;
+  };
+  return if ir.is_socket_call(kind) { Some(kind) } else { None };
 }
 
-function socket_needs_heap(t: i32): bool {
-  return t == ir.K_UDP_RECVFROM || t == ir.K_REACTOR_WAIT || t == ir.K_TCP_RECV_INTO || t == ir.K_TCP_SEND_BYTES || t == ir.K_UDP_SENDTO_BYTES || t == ir.K_UDP_SENDMMSG || t == ir.K_UDP_RECVMMSG || t >= ir.K_RING_WAIT && t <= ir.K_RING_RECV;
+function socket_needs_heap(t: ir.OpKind): bool {
+  return match t {
+    ir.UdpRecvfromKind | ir.ReactorWaitKind | ir.TcpRecvIntoKind | ir.TcpSendBytesKind | ir.UdpSendtoBytesKind |
+      ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.RingWaitKind | ir.TcpKtlsKind | ir.RingRecvKind => true,
+    _ => false,
+  };
 }
 
 pub function ssa_inline_back(s: EmitState): bool {
@@ -6351,7 +6361,7 @@ pub function ssa_inline_back(s: EmitState): bool {
 
 // A release whose count test is inline, so only its freeing call is slow.
 pub function ssa_inline_rc_dec(ins: ssa.SInst, s: EmitState): bool {
-  return ins.kind_tag == ssa.CALL && (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size && !ssa.sole_release(ins) && !ssa.rc_inlined(ins);
+  return ins.kind_tag == ssa.CallIns && (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size && !ssa.sole_release(ins) && !ssa.rc_inlined(ins);
 }
 
 pub function ssa_join(lp: string, blk: i32): string {
@@ -6435,11 +6445,11 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
 }
 
 pub function ssa_sext32(ins: ssa.SInst): bool {
-  return ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.K_INT_EXTEND || ins.ir_kind == ir.K_INT_WRAP) && ins.imm != 1;
+  return ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.IntExtendKind || ins.ir_kind == ir.IntWrapKind) && ins.imm != 1;
 }
 
-pub function ssa_shift_tag(tag: i32): bool {
-  return tag == ir.K_SHL || tag == ir.K_SHR_S || tag == ir.K_SHR_U;
+pub function ssa_shift_tag(tag: ir.OpKind): bool {
+  return tag == ir.ShlKind || tag == ir.ShrSKind || tag == ir.ShrUKind;
 }
 
 pub function ssa_still_read(srcs: string[], done: bool[], reg: string, self: i32): bool {
@@ -6504,7 +6514,7 @@ pub function emit_shuffle_masks(s: EmitState): EmitState {
 
 // An instruction that only names a constant. A backend gives an immediate no code.
 pub function immediate_inst(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.SHAPE_ADDR;
+  return ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.ShapeAddrIns;
 }
 
 // The position at or before `k` past the immediates, which emit nothing.
@@ -6523,7 +6533,7 @@ pub struct FusedCompare { n: i32, a: i32, b: i32, narrow: bool }
 // wrap to 32 bits next to the compare, which gives its value to no other
 // instruction, then has no effect, and the compare takes the value before the
 // wrap. The rule holds for the equality and the signed order conditions.
-pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ssa.SInst, tag: i32, c: FusedCompare): FusedCompare {
+pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ssa.SInst, tag: ir.OpKind, c: FusedCompare): FusedCompare {
   if cmp.imm != 0 || !signed_order(tag) || imm.is_imm[c.b] && ssa.imm_sym(imm, c.b) != "" {
     return c;
   }
@@ -6541,12 +6551,12 @@ pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ss
 // A wrap to 32 bits with the sign, of a value that is not an immediate, that
 // gives its value to one instruction.
 function lone_wrap(uses: i32[], imm: ssa.Imms, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1 {
+  if ins.kind_tag != ssa.UnaryIns || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1 {
     return false;
   }
-  return (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.K_INT_WRAP) && !imm.is_imm[ins.args[0]];
+  return (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.IntWrapKind) && !imm.is_imm[ins.args[0]];
 }
 
-function signed_order(tag: i32): bool {
-  return tag == ir.K_EQ || tag == ir.K_NE || tag == ir.K_LT_S || tag == ir.K_LE_S || tag == ir.K_GT_S || tag == ir.K_GE_S;
+function signed_order(tag: ir.OpKind): bool {
+  return tag == ir.EqKind || tag == ir.NeKind || tag == ir.LtSKind || tag == ir.LeSKind || tag == ir.GtSKind || tag == ir.GeSKind;
 }

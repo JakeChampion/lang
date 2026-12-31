@@ -12,6 +12,15 @@ import "./semdead";
 import "./ownership";
 import "./ssabytes";
 import "./passing";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
 import "std/string";
 import "std/option";
 
@@ -35,7 +44,7 @@ function code_blocks(g: ssa.SFunc): i32 {
 
 function only_constants(insts: ssa.SInst[]): bool {
   for ins in insts {
-    if ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.CONST_BOOL {
+    if ins.kind_tag != ssa.ConstIntIns && ins.kind_tag != ssa.ConstBoolIns {
       return false;
     }
   }
@@ -209,7 +218,7 @@ function returns_without_call(g: ssa.SFunc, id: i32): bool {
 
 function calls_any(b: ssa.SBlock): bool {
   for ins in b.insts {
-    if ins.kind_tag == ssasem.call() || ins.kind_tag == ssasem.call_value() {
+    if ins.kind_tag == ssa.CallSem || ins.kind_tag == ssa.CallValueSem {
       return true;
     }
   }
@@ -264,7 +273,7 @@ function dump_func(f: ssasem.Func): () {
       for a in ins.args {
         args = args + util.i32_to_string(a) + ",";
       }
-      eprint("  v" + util.i32_to_string(ins.result) + " = k" + util.i32_to_string(ins.kind_tag) + " [" + args + "] imm=" + util.i32_to_string(ins.imm) + " " + ins.str);
+      eprint("  v" + util.i32_to_string(ins.result) + " = " + ssa.kind_name(ins.kind_tag) + " [" + args + "] imm=" + util.i32_to_string(ins.imm) + " " + ins.str);
     }
     eprint("  TERM " + ssa.term_name(b.term.kind_tag) + " cond=" + util.i32_to_string(b.term.cond) + " target=" + util.i32_to_string(b.term.target) + " t=" + util.i32_to_string(b.term.t) + " f=" + util.i32_to_string(b.term.f) + " value=" + util.i32_to_string(b.term.value));
   }
@@ -541,7 +550,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
       if ins.result < 0 || !can_hold_word(f.values[ins.result]) {
         continue;
       }
-      if ins.kind_tag == ssasem.call_value() && bodies.len() == 0 {
+      if ins.kind_tag == ssa.CallValueSem && bodies.len() == 0 {
         bodies = closure_bodies(f, ix);
       }
       if numeric_load(ins, f) {
@@ -585,7 +594,7 @@ function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameI
       if ins.result < 0 || !can_hold_word(f.values[ins.result]) {
         continue;
       }
-      if ins.kind_tag == ssasem.call_value() && bodies.len() == 0 {
+      if ins.kind_tag == ssa.CallValueSem && bodies.len() == 0 {
         bodies = closure_bodies(f, ix);
       }
       if memory_read(ins, f, funcs, ix, words, owners, bodies) {
@@ -597,7 +606,7 @@ function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameI
 }
 
 function numeric_load(ins: ssa.SInst, f: ssasem.Func): bool {
-  return ins.kind_tag == ssasem.call() && (ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
+  return ins.kind_tag == ssa.CallSem && (ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() > 0 && !ssasem.is_usize(f.values[ins.result]);
 }
 
@@ -606,7 +615,7 @@ function marked_address(managed: u8[], value: i32): bool {
 }
 
 function numeric_store(ins: ssa.SInst, f: ssasem.Func): bool {
-  return ins.kind_tag == ssasem.call() && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
+  return ins.kind_tag == ssa.CallSem && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() == 2;
 }
 
@@ -630,16 +639,16 @@ function managed_addresses(f: ssasem.Func): u8[] {
 }
 
 function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): bool {
-  if ins.kind_tag == ssasem.call() && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data") {
+  if ins.kind_tag == ssa.CallSem && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data") {
     return !util.has_str(f.shadows, ins.str) && ins.args.len() > 0 && !can_hold_word(f.values[ins.args[0]]);
   }
-  if ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast() {
+  if ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem {
     return ins.args.len() == 1 && marked_address(managed, ins.args[0]);
   }
-  if ins.kind_tag == ssa.BINARY && (ins.op == ast.AddOp || ins.op == ast.SubOp) {
+  if ins.kind_tag == ssa.BinaryIns && (ins.op == ast.AddOp || ins.op == ast.SubOp) {
     return ins.args.len() == 2 && (marked_address(managed, ins.args[0]) || ins.op == ast.AddOp && marked_address(managed, ins.args[1]));
   }
-  if ins.kind_tag == ssa.PHI && ins.args.len() > 0 {
+  if ins.kind_tag == ssa.PhiIns && ins.args.len() > 0 {
     for a in ins.args {
       if !marked_address(managed, a) {
         return false;
@@ -818,7 +827,7 @@ function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, 
       return true;
     }
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() && sempair.pair_set_slot(ins.str) >= 0 && reads_any(ins.args, read) {
+      if ins.kind_tag == ssa.CallSem && sempair.pair_set_slot(ins.str) >= 0 && reads_any(ins.args, read) {
         return true;
       }
     }
@@ -888,7 +897,7 @@ function word_callees(f: ssasem.Func, ix: util.NameIndex): i32[] {
   for b in f.graph.blocks {
     for ins in b.insts {
       let at = called(ins, ix);
-      if at < 0 && ins.kind_tag == ssasem.call_value() {
+      if at < 0 && ins.kind_tag == ssa.CallValueSem {
         if bodies.len() == 0 {
           bodies = closure_bodies(f, ix);
         }
@@ -932,7 +941,7 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
   let managed: u8[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if !(ins.kind_tag == ssasem.call() && (!ssasem.scalar_primitive(ins.str) || util.has_str(f.shadows, ins.str)) || ins.kind_tag == ssasem.call_value()) || !reads_any(ins.args, read) {
+      if !(ins.kind_tag == ssa.CallSem && (!ssasem.scalar_primitive(ins.str) || util.has_str(f.shadows, ins.str)) || ins.kind_tag == ssa.CallValueSem) || !reads_any(ins.args, read) {
         continue;
       }
       // A number loaded from managed storage reads its owner at once, as an
@@ -956,19 +965,19 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
 // `bodies` is `closure_bodies(f, ix)` when `ins` is a call of a value.
 function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: bool[], owners: ResourceOwners, bodies: i32[]): bool {
   let k = ins.kind_tag;
-  if k == ssasem.call() && ssabytes.raw_word_read(ins.str) {
+  if k == ssa.CallSem && ssabytes.raw_word_read(ins.str) {
     return true;
   }
   // Pair operations transfer their input dependency without a new memory read.
-  if k == ssasem.call() && (sempair.pair_set_slot(ins.str) >= 0 || sempair.pair_word_slot(ins.str).is_some() || sempair.pair_lane_slot(ins.str).is_some() || ins.str.starts_with(sempair.word_as_prefix())) {
+  if k == ssa.CallSem && (sempair.pair_set_slot(ins.str) >= 0 || sempair.pair_word_slot(ins.str).is_some() || sempair.pair_lane_slot(ins.str).is_some() || ins.str.starts_with(sempair.word_as_prefix())) {
     return false;
   }
-  if k == ssasem.call() && !util.has_str(f.shadows, ins.str) && copied_scalar_result(ins.str) {
+  if k == ssa.CallSem && !util.has_str(f.shadows, ins.str) && copied_scalar_result(ins.str) {
     return false;
   }
-  if k == ssasem.call() || k == ssasem.call_value() {
+  if k == ssa.CallSem || k == ssa.CallValueSem {
     let at = called(ins, ix);
-    if at < 0 && k == ssasem.call_value() {
+    if at < 0 && k == ssa.CallValueSem {
       at = closure_callee(bodies, ins);
     }
     if at >= 0 && funcs[at].graph.blocks.len() > 0 {
@@ -984,7 +993,7 @@ function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: u
   }
   return !ssasem.reference(f.values[ins.result]) && ins.args.len() > 0
     && (ssasem.is_usize(f.values[ins.result]) || owns_resource(f.values[ins.args[0]], owners))
-    && (k == ssasem.record_get() || k == ssasem.variant_get() || k == ssasem.tuple_get() || k == ssasem.array_get() || k == ssasem.cell_get());
+    && (k == ssa.RecordGetSem || k == ssa.VariantGetSem || k == ssa.TupleGetSem || k == ssa.ArrayGetSem || k == ssa.CellGetSem);
 }
 
 // These kernels return counts, indices, or hashes, not borrowed addresses.
@@ -1026,7 +1035,7 @@ function unpacker(f: ssasem.Func): bool {
     return false;
   }
   for ins in f.graph.blocks[f.graph.entry].insts {
-    if ins.kind_tag == ssasem.param() && ins.result >= 0 && semrecords.find_enum(f.enums, f.values[ins.result]) >= 0 && only_taken_apart(f.graph, ins.result) {
+    if ins.kind_tag == ssa.ParamIns && ins.result >= 0 && semrecords.find_enum(f.enums, f.values[ins.result]) >= 0 && only_taken_apart(f.graph, ins.result) {
       return true;
     }
   }
@@ -1082,7 +1091,7 @@ function only_taken_apart(g: ssa.SFunc, v: i32): bool {
         if !holds_any(held, ins.args) {
           continue;
         }
-        if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY {
+        if ins.kind_tag == ssa.PhiIns || ins.kind_tag == ssa.CopyIns {
           if ins.result >= 0 && ins.result < held.len() && !held[ins.result] {
             held = held.with(ins.result, true);
             grew = true;
@@ -1107,7 +1116,7 @@ function taken_apart_values(g: ssa.SFunc): bool[] {
   let read = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY {
+      if ins.kind_tag == ssa.PhiIns || ins.kind_tag == ssa.CopyIns {
         continue;
       }
       if sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1 {
@@ -1130,7 +1139,7 @@ function taken_apart_values(g: ssa.SFunc): bool[] {
     grew = false;
     for b in g.blocks {
       for ins in b.insts {
-        if ins.kind_tag != ssa.PHI && ins.kind_tag != ssa.COPY || ins.result < 0 || ins.result >= g.nvals {
+        if ins.kind_tag != ssa.PhiIns && ins.kind_tag != ssa.CopyIns || ins.result < 0 || ins.result >= g.nvals {
           continue;
         }
         for a in ins.args {
@@ -1253,7 +1262,7 @@ struct Returned { ok: bool, boxed: bool }
 
 function returned(defs: Defs, v: i32, depth: i32): Returned {
   let d = def_inst(defs, ssa.copy_root(defs.insts, v));
-  if d.kind_tag == ssa.PHI && depth < 8 {
+  if d.kind_tag == ssa.PhiIns && depth < 8 {
     let boxed = false;
     for a in d.args {
       let r = returned(defs, a, depth + 1);
@@ -1267,8 +1276,8 @@ function returned(defs: Defs, v: i32, depth: i32): Returned {
   if !construction_kind(d.kind_tag) {
     return Returned { ok: false, boxed: false };
   }
-  let boxed: bool = d.kind_tag == ssasem.record_new() || d.kind_tag == ssasem.tuple_new() && d.args.len() != 2
-    || d.kind_tag == ssasem.variant_new() && d.args.len() > 0 || holds_construction(defs, d);
+  let boxed: bool = d.kind_tag == ssa.RecordNewSem || d.kind_tag == ssa.TupleNewSem && d.args.len() != 2
+    || d.kind_tag == ssa.VariantNewSem && d.args.len() > 0 || holds_construction(defs, d);
   return Returned { ok: true, boxed: boxed };
 }
 
@@ -1598,7 +1607,7 @@ function lends_view(f: ssasem.Func): bool {
 function loops_view(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && ssasem.is_view(f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && ssasem.is_view(f.values[ins.result]) {
         return true;
       }
     }
@@ -1692,7 +1701,7 @@ pub function own_roots(n: i32): i32[] {
 }
 
 function called(ins: ssa.SInst, ix: util.NameIndex): i32 {
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return -1;
   }
   return ix.find(ins.str);
@@ -1782,7 +1791,7 @@ pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: 
       for b in funcs[i].graph.blocks {
         for ins in b.insts {
           let j: i32 = -1;
-          if ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0 {
+          if ins.kind_tag == ssa.ClosureNewSem && ins.args.len() == 0 {
             j = ix.find(ins.str);
           }
           if j >= 0 && !picked[j] {
@@ -1944,9 +1953,9 @@ function scrutinee_reads(f: ssasem.Func): ssasem.Func {
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && ins.args[0] >= 0 && narrowed[ins.args[0]].result >= 0 {
+      if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 && ins.args[0] >= 0 && narrowed[ins.args[0]].result >= 0 {
         let n = narrowed[ins.args[0]];
-        insts = insts.append(ssa.SInst { ...ins, kind_tag: ssasem.variant_get(), args: [n.args[0]], str: n.str });
+        insts = insts.append(ssa.SInst { ...ins, kind_tag: ssa.VariantGetSem, args: [n.args[0]], str: n.str });
         changed = true;
       } else {
         insts = insts.append(ins);
@@ -1967,7 +1976,7 @@ function narrowings(f: ssasem.Func): ssa.SInst[] {
   let out: ssa.SInst[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.variant_as() && ins.args.len() == 1 && ins.args[0] >= 0 && ins.result >= 0 && ins.result < f.graph.nvals && member_read(f, ins) {
+      if ins.kind_tag == ssa.VariantAsSem && ins.args.len() == 1 && ins.args[0] >= 0 && ins.result >= 0 && ins.result < f.graph.nvals && member_read(f, ins) {
         if out.len() == 0 {
           let none = ssa.no_inst();
           while out.len() < f.graph.nvals {
@@ -1984,7 +1993,7 @@ function narrowings(f: ssasem.Func): ssa.SInst[] {
 // Kernel loops keep a call boundary so their expansion does not displace
 // a larger splice that removes a box.
 function leaf_call(f: ssasem.Func, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.call() && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph);
+  return ins.kind_tag == ssa.CallSem && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph);
 }
 
 function lane_or_number(t: typeinfo.Type): bool {
@@ -1994,7 +2003,7 @@ function lane_or_number(t: typeinfo.Type): bool {
 // A lane builtin that reads no memory and writes none: each operand and the
 // result is a number or a lane value, and no operand is an address.
 function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssasem.call() || !typeinfo.is_lane_builtin(ins.str) {
+  if ins.kind_tag != ssa.CallSem || !typeinfo.is_lane_builtin(ins.str) {
     return false;
   }
   let verb = typeinfo.lane_builtin_verb(ins.str);
@@ -2009,9 +2018,9 @@ function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): bool {
   return lane_or_number(f.values[ins.result]);
 }
 
-function leaf_kind(k: i32): bool {
-  return k >= ssa.CONST_INT && k <= ssa.UNARY && k != ssa.CONST_STR || k == ssasem.cast() || k == ssasem.tuple_new() || k == ssasem.tuple_get()
-    || k == ssasem.record_get() || k == ssasem.variant_is() || k == ssasem.variant_get() || k == ssasem.variant_new()
+function leaf_kind(k: ssa.InstKind): bool {
+  return ssa.is_plain(k) && k != ssa.ConstStrIns || k == ssa.CastSem || k == ssa.TupleNewSem || k == ssa.TupleGetSem
+    || k == ssa.RecordGetSem || k == ssa.VariantIsSem || k == ssa.VariantGetSem || k == ssa.VariantNewSem
     || line_mark(k);
 }
 
@@ -2019,7 +2028,7 @@ function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): bool {
   if leaf_element_read(f, ins) {
     return true;
   }
-  if ins.kind_tag != ssasem.append() && ins.kind_tag != ssasem.with() {
+  if ins.kind_tag != ssa.AppendSem && ins.kind_tag != ssa.WithSem {
     return false;
   }
   if let typeinfo.TypeArray(a) = f.values[ins.args[0]] {
@@ -2060,24 +2069,24 @@ function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): bool {
   if ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) && !ssasem.is_usize(f.values[ins.result]) {
     return false;
   }
-  if ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index() {
+  if ins.kind_tag == ssa.ArrayGetSem || ins.kind_tag == ssa.StrIndexSem {
     return ins.args.len() == 2;
   }
-  if ins.kind_tag == ssasem.length() {
+  if ins.kind_tag == ssa.LengthSem {
     return ins.args.len() == 1;
   }
-  return ins.kind_tag == ssasem.call() && ssabytes.word_read(ins.str);
+  return ins.kind_tag == ssa.CallSem && ssabytes.word_read(ins.str);
 }
 
 // A byte kernel reads its arguments and returns a count, an index or a hash.
 function kernel_read(f: ssasem.Func, ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.call() && !util.has_str(f.shadows, ins.str) && copied_scalar_result(ins.str);
+  return ins.kind_tag == ssa.CallSem && !util.has_str(f.shadows, ins.str) && copied_scalar_result(ins.str);
 }
 
 // An array lent as a view only to byte kernels ends its borrow inside the
 // leaf, as a read view parameter does.
 function lent_to_kernels(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssasem.array_lend() {
+  if ins.kind_tag != ssa.ArrayLendSem {
     return false;
   }
   for b in f.graph.blocks {
@@ -2096,7 +2105,7 @@ function lent_to_kernels(f: ssasem.Func, ins: ssa.SInst): bool {
 // A view parameter that only element, word and kernel reads use ends its
 // borrow inside the leaf, so the leaf may be spliced.
 function read_view_param(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssasem.param() {
+  if ins.kind_tag != ssa.ParamIns {
     return false;
   }
   for b in f.graph.blocks {
@@ -2120,7 +2129,7 @@ function term_reads(t: ssa.STerm, v: i32): bool {
 
 // Scalar fields carry no ownership units. Keep finalizers out of this rule.
 function leaf_record_build(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssasem.record_new() || ins.result < 0 || !scalar_record(f, f.values[ins.result]) {
+  if ins.kind_tag != ssa.RecordNewSem || ins.result < 0 || !scalar_record(f, f.values[ins.result]) {
     return false;
   }
   for arg in ins.args {
@@ -2134,7 +2143,7 @@ function leaf_record_build(f: ssasem.Func, ins: ssa.SInst): bool {
 // A scalar call can remain in a record builder after the builder is spliced.
 // Its operands carry no ownership units and its result cannot be this builder.
 function leaf_record_call(f: ssasem.Func, ins: ssa.SInst): bool {
-  if !typeinfo.is_record(f.result) || ins.kind_tag != ssasem.call() || ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) {
+  if !typeinfo.is_record(f.result) || ins.kind_tag != ssa.CallSem || ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) {
     return false;
   }
   for arg in ins.args {
@@ -2177,13 +2186,13 @@ function updater_shape(f: ssasem.Func): bool {
 
 function updater_role(f: ssasem.Func, ins: ssa.SInst): i32 {
   let k = ins.kind_tag;
-  if k == ssasem.param() || line_mark(k) {
+  if k == ssa.ParamIns || line_mark(k) {
     return 0;
   }
-  if literal_kind(k) || k == ssa.COPY || k == ssasem.record_get() || k == ssasem.with() || k == ssasem.append() {
+  if ssa.is_literal(k) || k == ssa.CopyIns || k == ssa.RecordGetSem || k == ssa.WithSem || k == ssa.AppendSem {
     return 1;
   }
-  if k == ssasem.record_new() && record_param(f, ssasem.update_base(ins)) {
+  if k == ssa.RecordNewSem && record_param(f, ssasem.update_base(ins)) {
     return 2;
   }
   return -1;
@@ -2194,7 +2203,7 @@ function record_param(f: ssasem.Func, v: i32): bool {
     return false;
   }
   for ins in f.graph.blocks[f.graph.entry].insts {
-    if ins.kind_tag == ssasem.param() && ins.result == v {
+    if ins.kind_tag == ssa.ParamIns && ins.result == v {
       return true;
     }
   }
@@ -2248,7 +2257,7 @@ function constructor_body(f: ssasem.Func): bool {
       if !constructor_kind(ins.kind_tag) && !negation(ins) {
         return false;
       }
-      if ins.kind_tag != ssasem.param() && !line_mark(ins.kind_tag) {
+      if ins.kind_tag != ssa.ParamIns && !line_mark(ins.kind_tag) {
         n += 1;
       }
     }
@@ -2256,34 +2265,30 @@ function constructor_body(f: ssasem.Func): bool {
   return returned >= 0 && (n <= max_leaf_insts() || f.params.len() == 0) && built_kind(defs_of(f.graph).insts[returned].kind_tag);
 }
 
-function constructor_kind(k: i32): bool {
-  return literal_kind(k) || k == ssasem.param() || k == ssa.COPY || line_mark(k) || k == ssasem.call() || built_kind(k);
+function constructor_kind(k: ssa.InstKind): bool {
+  return ssa.is_literal(k) || k == ssa.ParamIns || k == ssa.CopyIns || line_mark(k) || k == ssa.CallSem || built_kind(k);
 }
 
-function built_kind(k: i32): bool {
-  return construction_kind(k) || k == ssasem.variant_up();
+function built_kind(k: ssa.InstKind): bool {
+  return construction_kind(k) || k == ssa.VariantUpSem;
 }
 
 function negation(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.UNARY && ins.str == "-";
+  return ins.kind_tag == ssa.UnaryIns && ins.str == "-";
 }
 
-function line_mark(k: i32): bool {
-  return k == ssa.LINE;
+function line_mark(k: ssa.InstKind): bool {
+  return k == ssa.LineIns;
 }
 
-function construction_kind(k: i32): bool {
-  return k == ssasem.record_new() || k == ssasem.variant_new() || k == ssasem.tuple_new() || k == ssasem.array_new() || k == ssasem.bytes_new();
-}
-
-function literal_kind(k: i32): bool {
-  return k >= ssa.CONST_INT && k <= ssa.CONST_STR;
+function construction_kind(k: ssa.InstKind): bool {
+  return k == ssa.RecordNewSem || k == ssa.VariantNewSem || k == ssa.TupleNewSem || k == ssa.ArrayNewSem || k == ssa.BytesNewSem;
 }
 
 function calls_constructors(f: ssasem.Func, ix: util.NameIndex, ctors: bool[], self: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() {
+      if ins.kind_tag == ssa.CallSem {
         let j = ix.find(ins.str);
         if j < 0 || j == self || !ctors[j] {
           return false;
@@ -2307,7 +2312,7 @@ function literal_before(b: ssa.SBlock, k: i32, v: i32): bool {
   let j = k - 1;
   while j >= 0 {
     if b.insts[j].result == v {
-      return literal_kind(b.insts[j].kind_tag);
+      return ssa.is_literal(b.insts[j].kind_tag);
     }
     j -= 1;
   }
@@ -2369,15 +2374,15 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
       if !leaf_kind(ins.kind_tag) && !leaf_array_op(f, ins) && !leaf_record_build(f, ins) && !leaf_record_call(f, ins) && !leaf_call(f, ins) && !lent_to_kernels(f, ins) {
         return false;
       }
-      if (ins.kind_tag == ssasem.record_get() && !measured_field(f, ins) || ins.kind_tag == ssasem.variant_get() && member_read(f, ins)) && !ssasem.is_scalar(f.values[ins.result]) {
+      if (ins.kind_tag == ssa.RecordGetSem && !measured_field(f, ins) || ins.kind_tag == ssa.VariantGetSem && member_read(f, ins)) && !ssasem.is_scalar(f.values[ins.result]) {
         return false;
       }
-      if ins.kind_tag == ssasem.param() {
+      if ins.kind_tag == ssa.ParamIns {
         if ins.result != ignored && typeinfo.has_fields(f.values[ins.result]) {
           record_sources += 1;
         }
       } else if !line_mark(ins.kind_tag) {
-        if (ins.kind_tag == ssasem.variant_get() || ins.kind_tag == ssasem.record_new()) && typeinfo.has_fields(f.values[ins.result]) {
+        if (ins.kind_tag == ssa.VariantGetSem || ins.kind_tag == ssa.RecordNewSem) && typeinfo.has_fields(f.values[ins.result]) {
           record_sources += 1;
         }
         n += 1;
@@ -2395,7 +2400,7 @@ function ready_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex, ready:
   let j = called(ins, ix);
   if closures {
     j = -1;
-    if ins.kind_tag == ssasem.call_value() {
+    if ins.kind_tag == ssa.CallValueSem {
       j = closure_callee(closure_bodies(f, ix), ins);
     }
   }
@@ -2411,7 +2416,7 @@ function closure_bodies(f: ssasem.Func, ix: util.NameIndex): i32[] {
   let out = util.minus_ones(f.values.len());
   for b in f.graph.blocks {
     for d in b.insts {
-      if d.kind_tag == ssasem.closure_new() && d.args.len() == 0 && d.result >= 0 && d.result < out.len() {
+      if d.kind_tag == ssa.ClosureNewSem && d.args.len() == 0 && d.result >= 0 && d.result < out.len() {
         out = out.with(d.result, ix.find(d.str));
       }
     }
@@ -2421,7 +2426,7 @@ function closure_bodies(f: ssasem.Func, ix: util.NameIndex): i32[] {
 
 // `bodies` is `closure_bodies` of the function that has `ins`.
 function closure_callee(bodies: i32[], ins: ssa.SInst): i32 {
-  if ins.kind_tag != ssasem.call_value() || ins.args.len() == 0 {
+  if ins.kind_tag != ssa.CallValueSem || ins.args.len() == 0 {
     return -1;
   }
   let v = ins.args[0];
@@ -2603,7 +2608,7 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
     vmap = vmap.append(base + v);
   }
   for ins in cb.insts {
-    if ins.kind_tag == ssasem.param() {
+    if ins.kind_tag == ssa.ParamIns {
       vmap = vmap.with(ins.result, call.args[ins.imm]);
     }
   }
@@ -2615,7 +2620,7 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
   s = s.with_debug(callee, call.str, site, vmap, base);
   s = Small { ...s, nvals: base + callee.graph.nvals, values: grown(s.values, callee.values), count: s.count + 1 };
   for ins in cb.insts {
-    if ins.kind_tag != ssasem.param() {
+    if ins.kind_tag != ssa.ParamIns {
       s = s.with_inst(p, f, ssa.SInst { ...ssasem.mapped_inst(vmap, ins), result: mapped(vmap, ins.result) }, depth + 1);
     }
   }
@@ -2624,7 +2629,7 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
   }
   let ret = vmap[cb.term.value];
   if !semtypes.equal(s.values[call.result], s.values[ret]) {
-    return Small { ...s, insts: s.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: [ret], imm: 0, str: "", counted: false }) };
+    return Small { ...s, insts: s.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CopyIns, result: call.result, args: [ret], imm: 0, str: "", counted: false }) };
   }
   let swap = s.swap;
   while swap.len() <= call.result {
@@ -2761,7 +2766,7 @@ function returned_only(f: ssasem.Func, v: i32): bool {
   let returned = false;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag != ssa.COPY && (named_arg(ins.args, names) || util.index_of_i32(names, ssasem.update_base(ins)) >= 0) {
+      if ins.kind_tag != ssa.CopyIns && (named_arg(ins.args, names) || util.index_of_i32(names, ssasem.update_base(ins)) >= 0) {
         return false;
       }
     }
@@ -2787,7 +2792,7 @@ function aliases_of(f: ssasem.Func, v: i32, phis: bool): i32[] {
     grew = false;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if (ins.kind_tag == ssa.COPY || phis && ins.kind_tag == ssa.PHI) && named_arg(ins.args, names) && util.index_of_i32(names, ins.result) < 0 {
+        if (ins.kind_tag == ssa.CopyIns || phis && ins.kind_tag == ssa.PhiIns) && named_arg(ins.args, names) && util.index_of_i32(names, ins.result) < 0 {
           names = names.append(ins.result);
           grew = true;
         }
@@ -2812,7 +2817,7 @@ function takes_apart(f: ssasem.Func, v: i32): bool {
   }
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.variant_get() || ins.kind_tag == ssasem.record_get()) && ins.args.len() == 1
+      if (ins.kind_tag == ssa.VariantGetSem || ins.kind_tag == ssa.RecordGetSem) && ins.args.len() == 1
         && ins.args[0] >= 0 && semtypes.equal(f.values[ins.args[0]], f.values[v]) {
         return true;
       }
@@ -2832,7 +2837,7 @@ function reads_parts_of(f: ssasem.Func, v: i32): bool {
   let names = aliases_of(f, v, true);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.record_get() && named_arg(ins.args, names) {
+      if ins.kind_tag == ssa.RecordGetSem && named_arg(ins.args, names) {
         return true;
       }
     }
@@ -2853,7 +2858,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
   }
   for cb in callee.graph.blocks {
     for ins in cb.insts {
-      if ins.kind_tag == ssasem.param() {
+      if ins.kind_tag == ssa.ParamIns {
         vmap = vmap.with(ins.result, call.args[ins.imm]);
       }
     }
@@ -2868,7 +2873,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
     let cb = callee.graph.blocks[j];
     let insts: ssa.SInst[] = [];
     for ins in cb.insts {
-      if ins.kind_tag == ssasem.param() {
+      if ins.kind_tag == ssa.ParamIns {
         continue;
       }
       insts = insts.append(ssa.SInst { ...ssasem.mapped_inst(vmap, ins), result: mapped(vmap, ins.result) });
@@ -2898,12 +2903,9 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
   let swap = result_swap(call, rets, ret_vals, f.values, callee.values);
   let head: ssa.SInst[] = [];
   let tail: ssa.SInst[] = [];
-  let kind = 8;
-  if rets.len() == 1 {
-    kind = 7;
-  }
+  let kind = if rets.len() == 1 { ssa.CopyIns } else { ssa.PhiIns };
   if call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0 {
-    tail = tail.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    tail = tail.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in 0..b.insts.len() {
     if p < k {
@@ -2957,7 +2959,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
     vmap = vmap.append(base + v);
   }
   for ins in cb.insts {
-    if ins.kind_tag == ssasem.param() {
+    if ins.kind_tag == ssa.ParamIns {
       vmap = vmap.with(ins.result, call.args[ins.imm]);
     }
   }
@@ -2968,7 +2970,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
     p += 1;
   }
   for ins in cb.insts {
-    if ins.kind_tag == ssasem.param() {
+    if ins.kind_tag == ssa.ParamIns {
       continue;
     }
     insts = insts.append(ssa.SInst { ...ssasem.mapped_inst(vmap, ins), result: mapped(vmap, ins.result) });
@@ -2979,7 +2981,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   }
   let swap = result_swap(call, [0], ret_vals, f.values, callee.values);
   if call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CopyIns, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
@@ -3094,8 +3096,8 @@ function def_inst(defs: Defs, v: i32): ssa.SInst {
   return defs.insts[v];
 }
 
-function builds(k: i32): bool {
-  return k == ssasem.tuple_new() || k == ssasem.record_new() || k == ssasem.variant_new();
+function builds(k: ssa.InstKind): bool {
+  return k == ssa.TupleNewSem || k == ssa.RecordNewSem || k == ssa.VariantNewSem;
 }
 
 struct Part { ok: bool, value: i32, flag: i32, filler: bool }
@@ -3103,8 +3105,8 @@ struct Part { ok: bool, value: i32, flag: i32, filler: bool }
 function part(built: ssa.SInst, read: ssa.SInst): Part {
   let none = Part { ok: false, value: -1, flag: -1, filler: false };
   let k = read.kind_tag;
-  if k == ssasem.variant_is() {
-    if built.kind_tag != ssasem.variant_new() {
+  if k == ssa.VariantIsSem {
+    if built.kind_tag != ssa.VariantNewSem {
       return none;
     }
     let flag = 0;
@@ -3113,13 +3115,13 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
     }
     return Part { ok: true, value: -1, flag: flag, filler: false };
   }
-  let fits: bool = k == ssasem.tuple_get() && built.kind_tag == ssasem.tuple_new()
-    || k == ssasem.record_get() && built.kind_tag == ssasem.record_new()
-    || k == ssasem.variant_get() && built.kind_tag == ssasem.variant_new();
+  let fits: bool = k == ssa.TupleGetSem && built.kind_tag == ssa.TupleNewSem
+    || k == ssa.RecordGetSem && built.kind_tag == ssa.RecordNewSem
+    || k == ssa.VariantGetSem && built.kind_tag == ssa.VariantNewSem;
   if !fits {
     return none;
   }
-  if k == ssasem.variant_get() && built.str != read.str {
+  if k == ssa.VariantGetSem && built.str != read.str {
     return Part { ok: true, value: -1, flag: -1, filler: true };
   }
   if read.imm < 0 || read.imm >= built.args.len() {
@@ -3215,7 +3217,7 @@ function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crow
   let phied = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && carried_record(f, f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && ins.result < g.nvals && carried_record(f, f.values[ins.result]) {
         phied = phied.with(ins.result, true);
         for a in ins.args {
           root = joined(root, ins.result, a);
@@ -3243,16 +3245,16 @@ function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crow
   for bi in 0..g.blocks.len() {
     let b = g.blocks[bi];
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && crowded[bi] && !scalar_record(f, f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && crowded[bi] && !scalar_record(f, f.values[ins.result]) {
         ok = ok.with(root[ins.result], false);
       }
-      if ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && ins.kind_tag != ssa.PHI {
+      if ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && ins.kind_tag != ssa.PhiIns {
         let r = root[ins.result];
-        if ins.kind_tag == ssasem.record_new() {
+        if ins.kind_tag == ssa.RecordNewSem {
           built = built.with(r, built[r] || cy.on[bi]);
-        } else if ins.kind_tag == ssasem.param() {
+        } else if ins.kind_tag == ssa.ParamIns {
           ok = ok.with(r, ok[r] && (scalar_record(f, f.values[ins.result]) || owned_param(ins, modes)));
-        } else if ins.kind_tag != ssasem.zero() {
+        } else if ins.kind_tag != ssa.ZeroSem {
           ok = ok.with(r, false);
         }
       }
@@ -3337,10 +3339,10 @@ function joined(own root: i32[], a: i32, b: i32): i32[] {
 
 // A use that needs the record itself, not one of its fields.
 function whole_use(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY {
+  if ins.kind_tag == ssa.PhiIns || ins.kind_tag == ssa.CopyIns {
     return false;
   }
-  return !(ins.kind_tag == ssasem.record_get() && ins.result >= 0 && carried_field(f, ins));
+  return !(ins.kind_tag == ssa.RecordGetSem && ins.result >= 0 && carried_field(f, ins));
 }
 
 // A field read that a carried record can answer from its parts.
@@ -3428,7 +3430,7 @@ function crowded_blocks(cy: Cycles): bool[] {
 function carries_record(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < f.graph.nvals && carried_record(f, f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && ins.result < f.graph.nvals && carried_record(f, f.values[ins.result]) {
         return true;
       }
     }
@@ -3521,12 +3523,12 @@ function rebuilt_record(f: ssasem.Func, own values: typeinfo.Type[], own insts: 
   for i in 0..fields.len() {
     let nv = values.len();
     values = values.append(fields[i].ty);
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: nv, args: [v], imm: i, str: fields[i].name, counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: nv, args: [v], imm: i, str: fields[i].name, counted: false });
     parts = parts.append(nv);
   }
   let built = values.len();
   values = values.append(t);
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_new(), result: built, args: parts, imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordNewSem, result: built, args: parts, imm: 0, str: "", counted: false });
   return Rebuilt { values: values, insts: insts, value: built };
 }
 
@@ -3534,7 +3536,7 @@ function rebuilt_record(f: ssasem.Func, own values: typeinfo.Type[], own insts: 
 function webs_gone(g: ssa.SFunc, w: Webs): bool {
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && in_web(w, ins.result) {
+      if ins.kind_tag == ssa.PhiIns && in_web(w, ins.result) {
         return false;
       }
     }
@@ -3620,15 +3622,15 @@ function any_splittable(f: ssasem.Func, defs: Defs): bool {
   return false;
 }
 
-function can_split(f: ssasem.Func, k: i32, v: i32): bool {
-  if !builds(k) && k != ssa.PHI {
+function can_split(f: ssasem.Func, k: ssa.InstKind, v: i32): bool {
+  if !builds(k) && k != ssa.PhiIns {
     return false;
   }
   return !ssasem.holds_view(f, f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
 }
 
 function scalar_field(read: ssa.SInst, ty: typeinfo.Type): bool {
-  return ssasem.is_scalar(ty) && read.kind_tag != ssasem.variant_is() && read.kind_tag != ssasem.variant_get();
+  return ssasem.is_scalar(ty) && read.kind_tag != ssa.VariantIsSem && read.kind_tag != ssa.VariantGetSem;
 }
 
 // The value that a read takes apart. A read that this round swapped for a
@@ -3653,7 +3655,7 @@ function keep_counts(g: ssa.SFunc): i32[] {
   let keep = __alloc_i32(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
-      let joins = ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI;
+      let joins = ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns;
       if !sempair.reads_apart(ins.kind_tag) && (!joins || marked(kept, ins.result)) {
         for a in ins.args {
           keep = counted(keep, a);
@@ -3679,7 +3681,7 @@ function kept_values(g: ssa.SFunc): bool[] {
     let insts = g.blocks[bi].insts;
     for k in 0..insts.len() {
       let ins = insts[k];
-      if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.result >= 0 && ins.result < g.nvals {
+      if (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.PhiIns) && ins.result >= 0 && ins.result < g.nvals {
         copy_b = copy_b.with(ins.result, bi + 1);
         copy_k = copy_k.with(ins.result, k);
         if kept[ins.result] {
@@ -3708,7 +3710,7 @@ function used_whole(g: ssa.SFunc): bool[] {
   let kept = __alloc_bool(g.nvals);
   for b in g.blocks {
     for ins in b.insts {
-      if !sempair.reads_apart(ins.kind_tag) && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI {
+      if !sempair.reads_apart(ins.kind_tag) && ins.kind_tag != ssa.CopyIns && ins.kind_tag != ssa.PhiIns {
         kept = all_kept(kept, ins.args);
       }
     }
@@ -3819,8 +3821,8 @@ function stepped(f: ssasem.Func, e: Edits, own c: Counts): Counts {
   return c;
 }
 
-function joins(k: i32): bool {
-  return k == ssa.COPY || k == ssa.PHI;
+function joins(k: ssa.InstKind): bool {
+  return k == ssa.CopyIns || k == ssa.PhiIns;
 }
 
 // Whether the sweep after the round drops the definition of v when v has no
@@ -3876,7 +3878,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
   if builds(d.kind_tag) {
     return (part(d, read).ok, phis);
   }
-  if d.kind_tag != ssa.PHI || util.index_of_i32(phis, x) >= 0 {
+  if d.kind_tag != ssa.PhiIns || util.index_of_i32(phis, x) >= 0 {
     return (leaf_resolves(f, e, d, read, phis), phis);
   }
   let seen = phis.append(x);
@@ -3892,7 +3894,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
 
 // Whether the read has a value at `d`, where a walk through the phis `phis` ends.
 function leaf_resolves(f: ssasem.Func, e: Edits, d: ssa.SInst, read: ssa.SInst, phis: i32[]): bool {
-  if d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() {
+  if d.kind_tag == ssa.PhiIns || d.kind_tag == ssa.ZeroSem {
     return true;
   }
   if param_field(f, d, read) {
@@ -3905,8 +3907,8 @@ function leaf_resolves(f: ssasem.Func, e: Edits, d: ssa.SInst, read: ssa.SInst, 
 // A scalar field of the held record is read once, after the record. The
 // sweep then drops a construction with no other use.
 function held_field(f: ssasem.Func, e: Edits, d: ssa.SInst, read: ssa.SInst): bool {
-  let projects = d.kind_tag == ssasem.record_get() || d.kind_tag == ssasem.tuple_get();
-  let reads = read.kind_tag == ssasem.record_get() || read.kind_tag == ssasem.tuple_get();
+  let projects = d.kind_tag == ssa.RecordGetSem || d.kind_tag == ssa.TupleGetSem;
+  let reads = read.kind_tag == ssa.RecordGetSem || read.kind_tag == ssa.TupleGetSem;
   if !projects || !reads || d.result < 0 || d.result >= e.base || e.defs.blocks[d.result] < 0 {
     return false;
   }
@@ -3931,7 +3933,7 @@ function held_splits(e: Edits, v: i32): bool {
         let x = ssa.copy_root(e.defs.insts, a);
         let k = def_inst(e.defs, x).kind_tag;
         built = built || builds(k);
-        if k == ssa.PHI && util.index_of_i32(seen, x) < 0 {
+        if k == ssa.PhiIns && util.index_of_i32(seen, x) < 0 {
           seen = seen.append(x);
           next = next.append(x);
         }
@@ -3956,8 +3958,8 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let ty = f.values[read.result];
   let x = ssa.copy_root(w.e.defs.insts, v);
   let d = def_inst(w.e.defs, x);
-  if builds(d.kind_tag) || d.kind_tag == ssasem.zero() {
-    let p = Part { ok: true, value: -1, flag: 0, filler: read.kind_tag != ssasem.variant_is() };
+  if builds(d.kind_tag) || d.kind_tag == ssa.ZeroSem {
+    let p = Part { ok: true, value: -1, flag: 0, filler: read.kind_tag != ssa.VariantIsSem };
     if builds(d.kind_tag) {
       p = part(d, read);
     }
@@ -3990,7 +3992,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     cur = part_of(f, cur, read, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read, before: e1.last_head[x] }), last_head: e1.last_head.with(x, e1.heads.len()) }, value: nv };
@@ -3998,7 +4000,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
 
 // A phi can reach a record parameter. Its field is read once at entry.
 function param_field(f: ssasem.Func, d: ssa.SInst, read: ssa.SInst): bool {
-  return d.kind_tag == ssasem.param() && read.kind_tag == ssasem.record_get() && carried_field(f, read);
+  return d.kind_tag == ssa.ParamIns && read.kind_tag == ssa.RecordGetSem && carried_field(f, read);
 }
 
 // The read sits at entry, so its head has no block and only the memo sees it.
@@ -4060,7 +4062,7 @@ function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: pas
     let donor = rebuilt_from(f, defs, a, built.result);
     if donor >= 0 {
       let param = donor < f.graph.nparams && donor < modes.len();
-      return def_inst(defs, donor).kind_tag == ssasem.call() || param && modes[donor] == passing.Counted;
+      return def_inst(defs, donor).kind_tag == ssa.CallSem || param && modes[donor] == passing.Counted;
     }
   }
   return false;
@@ -4095,9 +4097,9 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstBoolIns, result: nv, args: [], imm: p.flag, str: "", counted: false };
   if p.filler {
-    ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
+    ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: nv, args: [], imm: 0, str: "", counted: false };
   }
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1), entry: e0.entry.append(ins) }, value: nv };
 }
@@ -4187,12 +4189,12 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[], followed: b
   let insts: ssa.SInst[] = [];
   let placed = entry.len() == 0;
   for ins in b.insts {
-    if !placed && ins.kind_tag != ssasem.param() {
+    if !placed && ins.kind_tag != ssa.ParamIns {
       insts = util.append_all(insts, entry);
       placed = true;
     }
     if ins.result >= 0 && ins.result < swap.len() && swap[ins.result] >= 0 {
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CopyIns, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
     }
@@ -4333,7 +4335,7 @@ function count_insts(g: ssa.SFunc): i32 {
   let stepped = read_by_steps(g);
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < read.len() && stepped[ins.result] && !read[ins.result] {
+      if ins.kind_tag == ssa.ConstIntIns && ins.result >= 0 && ins.result < read.len() && stepped[ins.result] && !read[ins.result] {
         n -= 1;
       }
     }
@@ -4388,7 +4390,7 @@ function mark_read(own read: bool[], v: i32): bool[] {
 function constructs(g: ssa.SFunc): bool {
   for b in g.blocks {
     for ins in b.insts {
-      if builds(ins.kind_tag) || ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0 {
+      if builds(ins.kind_tag) || ins.kind_tag == ssa.ClosureNewSem && ins.args.len() == 0 {
         return true;
       }
     }
@@ -4514,7 +4516,7 @@ function donor_root(defs: Defs, gone: bool[], v: i32): i32 {
         let d = def_inst(defs, x);
         if builds(d.kind_tag) {
           next = next.append(ssasem.update_base(d));
-        } else if d.kind_tag == ssa.PHI || d.kind_tag == ssa.COPY {
+        } else if d.kind_tag == ssa.PhiIns || d.kind_tag == ssa.CopyIns {
           for a in d.args {
             next = next.append(a);
           }

@@ -7,6 +7,8 @@ import "./semscalarreturn";
 import "./sourcepos";
 import "./typeinfo";
 import "./util";
+import "./ir";
+import "./ir";
 
 // A loop can access `a[i + c]`, where `i` counts up from `lo` while
 // `i < hi`, or down from `hi` while `i > lo`, and `c` is a sum of constants
@@ -136,10 +138,10 @@ function liftable(f: ssasem.Func, ix: Index, s: Shape, ins: ssa.SInst, done: i32
   if ins.result < 0 || ins.result >= f.values.len() || !ssasem.is_i32(f.values[ins.result]) {
     return false;
   }
-  if ins.kind_tag == ssa.CONST_INT {
+  if ins.kind_tag == ssa.ConstIntIns {
     return ins.str == "" && ins.args.len() == 0;
   }
-  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ast.is_total(ins.op) {
+  if ins.kind_tag != ssa.BinaryIns || ins.args.len() != 2 || !ast.is_total(ins.op) {
     return false;
   }
   for a in ins.args {
@@ -306,7 +308,7 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
   let d = ix.defs;
   let out: Counter[] = [];
   for ins in f.graph.blocks[ix.at[s.head]].insts {
-    if ins.kind_tag == ssa.PHI && ins.args.len() == 2 && ssasem.is_i32(f.values[ins.result]) && !home_in(ix, ins.args[1 - back], s.blocks) {
+    if ins.kind_tag == ssa.PhiIns && ins.args.len() == 2 && ssasem.is_i32(f.values[ins.result]) && !home_in(ix, ins.args[1 - back], s.blocks) {
       let step = step_of(d, ins.result, ins.args[back]);
       if step != 0 {
         let c = bounded(f, ix, s, Counter { phi: ins.result, init: ins.args[1 - back], step: step, bound: -1, inclusive: false, lead: 0, inside: -1, outside: [] });
@@ -322,7 +324,7 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
 // `n` when `next` is `phi + n` or `phi - -n` for a constant `n`, or 0.
 function step_of(d: ssa.SInst[], phi: i32, next: i32): i32 {
   let a = d[ssa.copy_root(d, next)];
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
     return 0;
   }
   for k in 0..2 {
@@ -365,7 +367,7 @@ function bounded(f: ssasem.Func, ix: Index, s: Shape, c: Counter): Counter {
 function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): Counter {
   let cmp = d[cond];
   let less = cmp.op == ast.LtOp || cmp.op == ast.LeOp;
-  if cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || !less && cmp.op != ast.GtOp && cmp.op != ast.GeOp {
+  if cmp.kind_tag != ssa.BinaryIns || cmp.args.len() != 2 || !less && cmp.op != ast.GtOp && cmp.op != ast.GeOp {
     return c;
   }
   let below = if less { 0 } else { 1 };
@@ -388,7 +390,7 @@ function lead_of(d: ssa.SInst[], c: Counter, v: i32): i32 {
     return 0;
   }
   let a = d[r];
-  if c.step < 0 || a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp {
+  if c.step < 0 || a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.op != ast.AddOp {
     return -1;
   }
   for k in 0..2 {
@@ -431,7 +433,7 @@ function in_order(g: ssa.SFunc, at: i32[], ids: i32[]): i32[] {
 // of the values that take the other words. Those values follow the call, so
 // the copy gives them new values in the same order.
 function capture_range(ins: ssa.SInst): (i32, i32) {
-  if ins.kind_tag != ssasem.call() && ins.kind_tag != ssasem.call_value() || ins.imm == 0 {
+  if ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem || ins.imm == 0 {
     return (-1, 0);
   }
   if ins.imm > 0 {
@@ -486,12 +488,12 @@ function home_in(ix: Index, v: i32, ids: i32[]): bool {
 
 function const_of(d: ssa.SInst[], v: i32, n: i32): bool {
   let c = d[ssa.copy_root(d, v)];
-  return c.kind_tag == ssa.CONST_INT && c.imm == n && c.str == "";
+  return c.kind_tag == ssa.ConstIntIns && c.imm == n && c.str == "";
 }
 
 function int_const(d: ssa.SInst[], v: i32): bool {
   let c = d[ssa.copy_root(d, v)];
-  return c.kind_tag == ssa.CONST_INT && c.str == "";
+  return c.kind_tag == ssa.ConstIntIns && c.str == "";
 }
 
 // The checked accesses of the loop that one test before it can cover.
@@ -519,27 +521,27 @@ function checked_access(ins: ssa.SInst): bool {
   if ins.imm != 0 && ins.imm != ssasem.below_proven() {
     return false;
   }
-  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && (ins.str == "" || ins.str == "lane_bytes") || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
+  return ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 && (ins.str == "" || ins.str == "lane_bytes") || ins.kind_tag == ssa.WithSem && ins.args.len() == 3;
 }
 
 // The check of a group of accesses that `ssabounds.grouped_accesses` makes.
 function group_probe(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.imm == ssasem.check_only();
+  return ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 && ins.imm == ssasem.check_only();
 }
 
 // The lowest index `lo` of a group check and the span `c` past it, from
 // its index `(lo + c) | (lo >> 31)`, or a value of -1.
 function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
   let or = d[ssa.copy_root(d, v)];
-  if or.kind_tag != ssa.BINARY || or.op != ast.BitOrOp || or.args.len() != 2 {
+  if or.kind_tag != ssa.BinaryIns || or.op != ast.BitOrOp || or.args.len() != 2 {
     return (-1, 0);
   }
   let sum = d[ssa.copy_root(d, or.args[0])];
   let sign = d[ssa.copy_root(d, or.args[1])];
-  if sum.kind_tag != ssa.BINARY || sum.op != ast.AddOp || sum.args.len() != 2 || !int_const(d, sum.args[1]) {
+  if sum.kind_tag != ssa.BinaryIns || sum.op != ast.AddOp || sum.args.len() != 2 || !int_const(d, sum.args[1]) {
     return (-1, 0);
   }
-  if sign.kind_tag != ssa.BINARY || sign.op != ast.ShrOp || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31 {
+  if sign.kind_tag != ssa.BinaryIns || sign.op != ast.ShrOp || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31 {
     return (-1, 0);
   }
   let lo = ssa.copy_root(d, sum.args[0]);
@@ -586,7 +588,7 @@ function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: bool, acc
     return Site { ...acc, terms: acc.terms.append(x), factors: acc.factors.append(1), minus: acc.minus.append(negative) };
   }
   let a = d[x];
-  if a.kind_tag == ssa.BINARY && a.args.len() == 2 && (a.op == ast.MulOp || a.op == ast.ShlOp) {
+  if a.kind_tag == ssa.BinaryIns && a.args.len() == 2 && (a.op == ast.MulOp || a.op == ast.ShlOp) {
     let (k, n) = scaled(d, s, a);
     if k >= 0 {
       return if acc.counter >= 0 { none } else { Site { ...acc, counter: k, scale: if negative { -n } else { n } } };
@@ -594,7 +596,7 @@ function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: bool, acc
     let (t, m) = fixed_product(f, ix, s, a);
     return if t < 0 { none } else { Site { ...acc, terms: acc.terms.append(t), factors: acc.factors.append(m), minus: acc.minus.append(negative) } };
   }
-  if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
     return none;
   }
   let left = sum_of(f, ix, s, a.args[0], negative, acc, depth + 1);
@@ -658,7 +660,7 @@ function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
     return if handed_on(f, ix, s, r) { -1 } else { r };
   }
   let p = d[r];
-  if p.kind_tag != ssa.PHI || p.args.len() != 2 || !home_in(ix, r, [s.head]) {
+  if p.kind_tag != ssa.PhiIns || p.args.len() != 2 || !home_in(ix, r, [s.head]) {
     return -1;
   }
   let h = f.graph.blocks[ix.at[s.head]];
@@ -673,7 +675,7 @@ function root(d: ssa.SInst[], v: i32): i32 {
   let r = ssa.copy_root(d, v);
   for steps in 0..64 {
     let w = d[r];
-    if w.kind_tag != ssasem.with() || w.args.len() != 3 {
+    if w.kind_tag != ssa.WithSem || w.args.len() != 3 {
       return r;
     }
     r = ssa.copy_root(d, w.args[0]);
@@ -686,7 +688,7 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): bool {
   for id in s.blocks {
     for ins in f.graph.blocks[ix.at[id]].insts {
       let k = ins.kind_tag;
-      if (k == ssasem.call() || k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && util.index_of_i32(ins.args, a) >= 0 {
+      if (k == ssa.CallSem || k == ssa.WithSem || k == ssa.AppendSem || k == ssa.TruncateSem || k == ssa.ArrSwapSem) && util.index_of_i32(ins.args, a) >= 0 {
         return true;
       }
     }
@@ -696,8 +698,8 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): bool {
 
 struct Built { insts: ssa.SInst[], values: typeinfo.Type[], next: i32 }
 
-function add(own b: Built, kind: i32, args: i32[], imm: i32, text: string, t: typeinfo.Type): Built {
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: b.next, args: args, imm: imm, str: text, counted: false };
+function add(own b: Built, kind: ssa.InstKind, args: i32[], imm: i32, text: string, t: typeinfo.Type): Built {
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: b.next, args: args, imm: imm, str: text, counted: false };
   return Built { insts: b.insts.append(ins), values: b.values.append(t), next: b.next + 1 };
 }
 
@@ -711,10 +713,10 @@ function last(b: Built): i32 {
 
 function wide(own b: Built, v: i32, d: ssa.SInst[]): Built {
   let c = d[ssa.copy_root(d, v)];
-  if c.kind_tag == ssa.CONST_INT && c.str == "" {
-    return add(b, ssa.CONST_INT, [], 0, util.i32_to_string(c.imm), typeinfo.t_i64());
+  if c.kind_tag == ssa.ConstIntIns && c.str == "" {
+    return add(b, ssa.ConstIntIns, [], 0, util.i32_to_string(c.imm), typeinfo.t_i64());
   }
-  return add(b, ssasem.cast(), [v], 0, "", typeinfo.t_i64());
+  return add(b, ssa.CastSem, [v], 0, "", typeinfo.t_i64());
 }
 
 // The test that selects the loop with the checks: the OR of `first` and
@@ -746,9 +748,9 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
         parts = parts.append(last(b));
       }
     }
-    b = add(b, ssasem.length(), [site.array], 0, "", typeinfo.t_i32());
+    b = add(b, ssa.LengthSem, [site.array], 0, "", typeinfo.t_i32());
     let n = last(b);
-    b = add(b, ssasem.cast(), [n], 0, "", typeinfo.t_i64());
+    b = add(b, ssa.CastSem, [n], 0, "", typeinfo.t_i64());
     let len = last(b);
     // A negative scale takes its lowest index from the highest value of the
     // counter, and its highest index from the lowest value.
@@ -769,7 +771,7 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
     b = add_binary(b, [acc, parts[k]], 0, ast.BitOrOp, typeinfo.t_i64());
     acc = last(b);
   }
-  b = add(b, ssa.CONST_INT, [], 0, "0", typeinfo.t_i64());
+  b = add(b, ssa.ConstIntIns, [], 0, "0", typeinfo.t_i64());
   let zero = last(b);
   return add_binary(b, [acc, zero], 0, ast.LtOp, typeinfo.t_bool());
 }
@@ -781,12 +783,12 @@ function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Buil
   if c.step > 0 {
     // The test adds `lead` to the counter after its last step.
     let top = 2147483647i64 - (r.end + c.lead - 1 + c.step) as i64;
-    b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(top), typeinfo.t_i64());
+    b = add(b, ssa.ConstIntIns, [], 0, util.i64_to_string(top), typeinfo.t_i64());
     let k = last(b);
     return add_binary(b, [k, end], 0, ast.SubOp, typeinfo.t_i64());
   }
   let floor = 2147483648i64 + (r.low + c.step) as i64;
-  b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(floor), typeinfo.t_i64());
+  b = add(b, ssa.ConstIntIns, [], 0, util.i64_to_string(floor), typeinfo.t_i64());
   let k = last(b);
   return add_binary(b, [low, k], 0, ast.AddOp, typeinfo.t_i64());
 }
@@ -795,7 +797,7 @@ function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Buil
 // its lead. When this is not negative, the first test does not wrap. Then
 // wrap_room keeps each later test in the range.
 function lead_room(own b: Built, c: Counter, low: i32): Built {
-  b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(2147483647i64 - c.lead as i64), typeinfo.t_i64());
+  b = add(b, ssa.ConstIntIns, [], 0, util.i64_to_string(2147483647i64 - c.lead as i64), typeinfo.t_i64());
   let k = last(b);
   return add_binary(b, [k, low], 0, ast.SubOp, typeinfo.t_i64());
 }
@@ -820,7 +822,7 @@ function times(own b: Built, v: i32, n: i32): (Built, i32) {
   if n == 1 {
     return (b, v);
   }
-  b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
+  b = add(b, ssa.ConstIntIns, [], 0, util.i32_to_string(n), typeinfo.t_i64());
   let k = last(b);
   b = add_binary(b, [v, k], 0, ast.MulOp, typeinfo.t_i64());
   let product = last(b);
@@ -833,7 +835,7 @@ function shifted(own b: Built, v: i32, delta: i32): (Built, i32) {
     return (b, v);
   }
   let n = if delta > 0 { delta } else { -delta };
-  b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
+  b = add(b, ssa.ConstIntIns, [], 0, util.i32_to_string(n), typeinfo.t_i64());
   let k = last(b);
   b = add_binary(b, [v, k], 0, if delta > 0 { ast.AddOp } else { ast.SubOp }, typeinfo.t_i64());
   let sum = last(b);
@@ -1041,7 +1043,7 @@ function split_exit(x: ssa.SBlock, vmap: i32[], own values: typeinfo.Type[]): Ex
   let fast: ssa.SInst[] = [];
   let joins: ssa.SInst[] = [];
   for ins in x.insts {
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       break;
     }
     let one = ins.args[0];
@@ -1091,7 +1093,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
     let uses: i32[] = [];
     let wheres: i32[] = [];
     for ins in b.insts {
-      if !(exit && ins.kind_tag == ssa.PHI) {
+      if !(exit && ins.kind_tag == ssa.PhiIns) {
         for k in 0..ins.args.len() {
           uses = uses.append(ins.args[k]);
           wheres = wheres.append(use_exit(b, ins, k, below, ix.at, pos));
@@ -1111,7 +1113,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
           let m = values.len();
           values = values.append(f.values[v]);
           renamed = renamed.with(k, renamed[k].with(v, m));
-          phis = phis.with(k, phis[k].append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: m, args: [v, vmap[v]], imm: 0, str: "", counted: false }));
+          phis = phis.with(k, phis[k].append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: m, args: [v, vmap[v]], imm: 0, str: "", counted: false }));
         }
       }
     }
@@ -1122,7 +1124,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
 // The exit over the use `k` of `ins` in `b`: a phi reads its operand at the
 // end of the predecessor of that operand.
 function use_exit(b: ssa.SBlock, ins: ssa.SInst, k: i32, below: i32[], at: i32[], pos: i32): i32 {
-  if ins.kind_tag == ssa.PHI && k < b.preds.len() {
+  if ins.kind_tag == ssa.PhiIns && k < b.preds.len() {
     return below[at[b.preds[k]]];
   }
   return below[pos];

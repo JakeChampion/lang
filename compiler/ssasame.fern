@@ -25,7 +25,7 @@ function no_test(): Test {
 }
 
 function is_zero(defs: ssa.SInst[], v: i32): bool {
-  return v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.CONST_INT && defs[v].imm == 0 && defs[v].str == "";
+  return v >= 0 && v < defs.len() && defs[v].kind_tag == ssa.ConstIntIns && defs[v].imm == 0 && defs[v].str == "";
 }
 
 function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
@@ -33,11 +33,11 @@ function test_of(defs: ssa.SInst[], term: ssa.STerm): Test {
     return no_test();
   }
   let c = defs[term.cond];
-  if c.kind_tag != ssa.BINARY || c.args.len() != 2 || c.ir_kind != ir.K_EQ && c.ir_kind != ir.K_NE {
+  if c.kind_tag != ssa.BinaryIns || c.args.len() != 2 || c.ir_kind != ir.EqKind && c.ir_kind != ir.NeKind {
     return no_test();
   }
   if is_zero(defs, c.args[1]) && !is_zero(defs, c.args[0]) {
-    return Test { value: c.args[0], eq: c.ir_kind == ir.K_EQ, width: c.imm };
+    return Test { value: c.args[0], eq: c.ir_kind == ir.EqKind, width: c.imm };
   }
   return no_test();
 }
@@ -108,7 +108,7 @@ function own_test(b: ssa.SBlock): i32 {
   }
   for k in 0..b.insts.len() {
     let ins = b.insts[k];
-    if ins.result == b.term.cond && ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE) {
+    if ins.result == b.term.cond && ins.kind_tag == ssa.BinaryIns && ins.args.len() == 2 && (ins.ir_kind == ir.EqKind || ins.ir_kind == ir.NeKind) {
       return k;
     }
   }
@@ -133,7 +133,7 @@ function tested_twice(f: ssa.SFunc): bool {
   let zeros = __alloc_bool(f.nvals);
   for b in f.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.CONST_INT && ins.imm == 0 && ins.str == "" && ins.result >= 0 {
+      if ins.kind_tag == ssa.ConstIntIns && ins.imm == 0 && ins.str == "" && ins.result >= 0 {
         zeros = zeros.with(ins.result, true);
       }
     }
@@ -213,7 +213,7 @@ function below(f: ssa.SFunc, dom: ssadeps.Dom, first: First, b: i32, target: i32
     for ins in blocks[k].insts {
       if ssa.reuse_alloc_call(ins) && ins.args[0] == first.test.value {
         if !changed {
-          insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: f.nvals + k, args: [], imm: 0, str: "", counted: false });
+          insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: f.nvals + k, args: [], imm: 0, str: "", counted: false });
         }
         insts = insts.append(ssa.SInst { ...ins, args: [f.nvals + k, ins.args[1]] });
         changed = true;
@@ -245,10 +245,10 @@ function reachable(f: ssa.SFunc): ssa.SFunc {
 // join reads a zero or the test.
 function only_tests(b: ssa.SBlock, uses: i32[]): bool {
   for ins in b.insts {
-    if ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.LINE {
+    if ins.kind_tag == ssa.PhiIns || ins.kind_tag == ssa.LineIns {
       continue;
     }
-    let pure = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.BINARY && ins.result == b.term.cond;
+    let pure = ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.BinaryIns && ins.result == b.term.cond;
     if !pure || ins.result < 0 || uses[ins.result] != 1 {
       return false;
     }
@@ -330,7 +330,7 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
   let ys = ssa.pred_slot(jb, f.blocks[y].id);
   let phis: ssa.SInst[] = [];
   for ins in jb.insts {
-    if ins.kind_tag == ssa.PHI {
+    if ins.kind_tag == ssa.PhiIns {
       phis = phis.append(ins);
     }
   }
@@ -356,7 +356,7 @@ function threaded(f: ssa.SFunc, j: i32, x: i32, y: i32, s: i32, r: i32): ssa.SFu
     rest_insts = rest_insts.append(ssa.SInst { ...phi, args: args });
   }
   for ins in rb.insts {
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       rest_insts = rest_insts.append(ins);
       continue;
     }

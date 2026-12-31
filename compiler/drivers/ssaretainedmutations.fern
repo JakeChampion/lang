@@ -1,3 +1,4 @@
+import "../ir";
 import "../ssaprepare";
 import "../ast";
 import "../ssa";
@@ -5,9 +6,9 @@ import "../util";
 
 function effect(name: string, op: ssa.SInst): bool {
   if name == "parent" {
-    return op.kind_tag == ssa.ST_AT;
+    return op.kind_tag == ssa.StAtIns;
   }
-  if op.kind_tag != ssa.CALL {
+  if op.kind_tag != ssa.CallIns {
     return false;
   }
   if name == "replace" {
@@ -28,7 +29,7 @@ pub function damaged(row: ssaprepare.Emitted): ssaprepare.Emitted {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
       if !changed && effect(f.name, op) {
-        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false });
         changed = true;
       } else {
         insts = insts.append(op);
@@ -40,7 +41,7 @@ pub function damaged(row: ssaprepare.Emitted): ssaprepare.Emitted {
       changed = true;
     }
     if f.name == "require" && !changed {
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
       changed = true;
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
@@ -65,7 +66,7 @@ pub function renamed(rows: ssaprepare.Emitted[], names: string[]): ssaprepare.Em
     for b in f.blocks {
       let insts: ssa.SInst[] = [];
       for op in b.insts {
-        insts = insts.append(if op.kind_tag == ssa.CALL { ssa.SInst { ...op, str: name_of(op.str, names) } } else { op });
+        insts = insts.append(if op.kind_tag == ssa.CallIns { ssa.SInst { ...op, str: name_of(op.str, names) } } else { op });
       }
       blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
     }

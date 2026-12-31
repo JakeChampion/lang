@@ -7,10 +7,10 @@ import "../util";
 // v2 = v0 - v1, then v3 = v0 + v2. v1 dies at the subtract and v0 lives on.
 function probe(nregs: i32, two_address: bool): ssa.Alloc {
   let ops: ssa.SInst[] = [
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 0, args: [], imm: 7, str: "", counted: false },
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 1, args: [], imm: 9, str: "", counted: false },
-    ssa.binary_inst(2, [0, 1], 0, ir.K_SUB),
-    ssa.binary_inst(3, [0, 2], 0, ir.K_ADD),
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 0, args: [], imm: 7, str: "", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 1, args: [], imm: 9, str: "", counted: false },
+    ssa.binary_inst(2, [0, 1], 0, ir.SubKind),
+    ssa.binary_inst(3, [0, 2], 0, ir.AddKind),
   ];
   let f = ssa.SFunc { name: "sub_right", nparams: 0, nvals: 4, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 3, targets: [] } }] };
   return ssa.regalloc_linear_fixed_costs(f, nregs, 0, -1, false, [false, false, false, false], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: two_address, two_address: two_address, spilled: [], stack_params: -1 });

@@ -9,7 +9,7 @@ function render(ops: ir.Op[]): string {
       s += " ; ";
     }
     s += ir.render_op(ops[i]);
-    if ops[i].kind_tag == ir.kind_id("dyn_dispatch") {
+    if ops[i].kind_tag == ir.DynDispatchKind {
       s = s + " from " + util.i32_to_string(ops[i].i32_imm);
     }
   }
@@ -54,7 +54,7 @@ function k(v: i32): ir.Op {
 }
 
 function add(): ir.Op {
-  return ir.op_bin("add", 0, false);
+  return ir.op_bin(ir.AddKind, 0, false);
 }
 
 function main(): i32 {

@@ -66,7 +66,7 @@ pub function pointers(f: ssa.SFunc): ssa.SFunc {
 }
 
 function lane_read(ins: ssa.SInst): bool {
-  return ssa.unchecked_lane_load(ins) || ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ssa.lane_shared(ins.str);
+  return ssa.unchecked_lane_load(ins) || ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.VgetKind && ins.args.len() == 2 && ssa.lane_shared(ins.str);
 }
 
 function reads_lanes(f: ssa.SFunc): bool {
@@ -244,11 +244,11 @@ function site_at(blk: ssa.SBlock, c: Facts, ins: ssa.SInst, s: Site): Site {
 // The site of the shared address s.addr, which only lane loads of blk read.
 function shared_site(blk: ssa.SBlock, c: Facts, s: Site): Site {
   let d = def_of(c, s.addr);
-  if !full(d, ir.K_ADD) || c.home[s.addr] != s.block || c.uses[s.addr] != 2 * shared_reads(blk, s.addr).len() {
+  if !full(d, ir.AddKind) || c.home[s.addr] != s.block || c.uses[s.addr] != 2 * shared_reads(blk, s.addr).len() {
     return no_site();
   }
   let scaled = def_of(c, d.args[1]);
-  if !full(scaled, ir.K_SHL) {
+  if !full(scaled, ir.ShlKind) {
     return stepped_site(c, Site { ...s, base: d.args[0], index: d.args[1] });
   }
   return match constant(c, scaled.args[1]) {
@@ -257,8 +257,8 @@ function shared_site(blk: ssa.SBlock, c: Facts, s: Site): Site {
   };
 }
 
-function full(d: ssa.SInst, kind: i32): bool {
-  return d.kind_tag == ssa.BINARY && d.ir_kind == kind && d.imm == 64 && d.args.len() == 2;
+function full(d: ssa.SInst, kind: ir.OpKind): bool {
+  return d.kind_tag == ssa.BinaryIns && d.ir_kind == kind && d.imm == 64 && d.args.len() == 2;
 }
 
 // The lane loads of blk that read the shared address addr.
@@ -310,10 +310,10 @@ function constant(c: Facts, v: i32): Option[i64] {
   if d.args.len() != 0 {
     return None;
   }
-  if d.kind_tag == ssa.CONST_INT {
+  if d.kind_tag == ssa.ConstIntIns {
     return Some(d.imm as i64);
   }
-  if d.kind_tag == ssa.CONST_I64 && d.str.len() > 0 {
+  if d.kind_tag == ssa.ConstI64Ins && d.str.len() > 0 {
     return Some(signed(util.lit_to_i64(d.str)));
   }
   return None;
@@ -329,7 +329,7 @@ function passes(d: ssa.SInst): bool {
   if d.args.len() != 1 {
     return false;
   }
-  return d.kind_tag == ssa.COPY || d.kind_tag == ssa.UNARY && (d.ir_kind == ir.K_U32_WRAP || d.str == "int_cast:i32" || d.str == "int_cast:u32");
+  return d.kind_tag == ssa.CopyIns || d.kind_tag == ssa.UnaryIns && (d.ir_kind == ir.U32WrapKind || d.str == "int_cast:i32" || d.str == "int_cast:u32");
 }
 
 function fixed(): Affine {
@@ -348,29 +348,29 @@ function affine(c: Facts, lp: Loop, v: i32, depth: i32): Affine {
   if depth > DEPTH {
     return not_affine();
   }
-  if d.kind_tag == ssa.PHI {
+  if d.kind_tag == ssa.PhiIns {
     return if step_of(c, lp, d).is_some() { Affine { ok: true, iv: v, coef: 1i64 } } else { not_affine() };
   }
   if passes(d) {
     return affine(c, lp, d.args[0], depth + 1);
   }
-  if d.kind_tag != ssa.BINARY || d.args.len() != 2 {
+  if d.kind_tag != ssa.BinaryIns || d.args.len() != 2 {
     return not_affine();
   }
   return affine_binary(c, lp, d, depth + 1);
 }
 
 function affine_binary(c: Facts, lp: Loop, d: ssa.SInst, depth: i32): Affine {
-  if d.ir_kind == ir.K_ADD || d.ir_kind == ir.K_SUB {
-    return affine_sum(affine(c, lp, d.args[0], depth), affine(c, lp, d.args[1], depth), d.ir_kind == ir.K_SUB);
+  if d.ir_kind == ir.AddKind || d.ir_kind == ir.SubKind {
+    return affine_sum(affine(c, lp, d.args[0], depth), affine(c, lp, d.args[1], depth), d.ir_kind == ir.SubKind);
   }
-  if d.ir_kind == ir.K_SHL {
+  if d.ir_kind == ir.ShlKind {
     return match constant(c, d.args[1]) {
       Some(n) => if n >= 0i64 && n < 32i64 { scaled(affine(c, lp, d.args[0], depth), 1i64 << n) } else { not_affine() },
       None => not_affine(),
     };
   }
-  if d.ir_kind == ir.K_MUL {
+  if d.ir_kind == ir.MulKind {
     return affine_product(c, lp, d, depth);
   }
   return not_affine();
@@ -400,7 +400,7 @@ function scaled(a: Affine, by: i64): Affine {
 
 // The constant that the loop adds to the phi `d` of its head in each pass.
 function step_of(c: Facts, lp: Loop, d: ssa.SInst): Option[i64] {
-  if d.kind_tag != ssa.PHI || d.args.len() != 2 || d.result < 0 || c.home[d.result] != lp.head {
+  if d.kind_tag != ssa.PhiIns || d.args.len() != 2 || d.result < 0 || c.home[d.result] != lp.head {
     return None;
   }
   let next = def_of(c, d.args[1 - lp.slot]);
@@ -415,14 +415,14 @@ function step_of(c: Facts, lp: Loop, d: ssa.SInst): Option[i64] {
 
 // The constant that `next` adds to the value `iv`.
 function added(c: Facts, next: ssa.SInst, iv: i32): Option[i64] {
-  if next.kind_tag != ssa.BINARY || next.args.len() != 2 {
+  if next.kind_tag != ssa.BinaryIns || next.args.len() != 2 {
     return None;
   }
   let first = ssa.copy_root(c.defs, next.args[0]) == iv;
-  if next.ir_kind == ir.K_SUB {
+  if next.ir_kind == ir.SubKind {
     return if first { taken(constant(c, next.args[1])) } else { None };
   }
-  if next.ir_kind != ir.K_ADD || !first && ssa.copy_root(c.defs, next.args[1]) != iv {
+  if next.ir_kind != ir.AddKind || !first && ssa.copy_root(c.defs, next.args[1]) != iv {
     return None;
   }
   return constant(c, next.args[if first { 1 } else { 0 }]);
@@ -442,10 +442,10 @@ function cloned(c: Facts, lp: Loop, v: i32, cl: Clone): Clone {
     return Clone { ...cl, value: v };
   }
   let d = def_of(c, v);
-  if d.kind_tag == ssa.PHI {
+  if d.kind_tag == ssa.PhiIns {
     return Clone { ...cl, value: d.args[lp.slot] };
   }
-  if d.kind_tag == ssa.COPY {
+  if d.kind_tag == ssa.CopyIns {
     return cloned(c, lp, d.args[0], cl);
   }
   let args: i32[] = [];
@@ -458,7 +458,7 @@ function cloned(c: Facts, lp: Loop, v: i32, cl: Clone): Clone {
 }
 
 function const_int(result: i32, n: i64): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n as i32, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: result, args: [], imm: n as i32, str: "", counted: false };
 }
 
 // `cl` with `ins` as its next instruction and its value.
@@ -467,7 +467,7 @@ function pushed(cl: Clone, ins: ssa.SInst): Clone {
 }
 
 // `cl` with the sum or the shift of its value and the constant `n`.
-function with_constant(cl: Clone, kind: i32, n: i64): Clone {
+function with_constant(cl: Clone, kind: ir.OpKind, n: i64): Clone {
   let left = cl.value;
   let k = pushed(cl, const_int(0, n));
   return pushed(k, ssa.binary_inst(0, [left, k.value], 64, kind));
@@ -480,16 +480,16 @@ function with_pointer(f: ssa.SFunc, c: Facts, s: Site): ssa.SFunc {
   let bias = bias_of(f.blocks[s.block], s);
   let cl = cloned(c, lp, s.index, Clone { insts: [], next: f.nvals, value: -1 });
   if s.shift > 0 {
-    cl = with_constant(cl, ir.K_SHL, s.shift as i64);
+    cl = with_constant(cl, ir.ShlKind, s.shift as i64);
   }
-  cl = pushed(cl, ssa.binary_inst(0, [s.base, cl.value], 64, ir.K_ADD));
+  cl = pushed(cl, ssa.binary_inst(0, [s.base, cl.value], 64, ir.AddKind));
   if bias != 0 {
-    cl = with_constant(cl, ir.K_ADD, bias as i64);
+    cl = with_constant(cl, ir.AddKind, bias as i64);
   }
   let p = cl.next;
   let moved = cl.next + 1;
   let args = if lp.slot == 0 { [cl.value, moved] } else { [moved, cl.value] };
-  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: p, args: args, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: p, args: args, imm: 0, str: "", counted: false };
   let blocks = f.blocks;
   blocks = blocks.with(s.block, stepped_block(blocks[s.block], s, p, bias));
   blocks = blocks.with(lp.head, ssa.SBlock { ...blocks[lp.head], insts: [phi].concat(blocks[lp.head].insts) });
@@ -545,7 +545,7 @@ function stepped_block(blk: ssa.SBlock, s: Site, p: i32, bias: i32): ssa.SBlock 
     }
     insts = insts.append(ins);
     if k == last {
-      insts = insts.append(ssa.binary_inst(p + 1, [p, p + 2], 64, if s.step < 0i64 { ir.K_SUB } else { ir.K_ADD }));
+      insts = insts.append(ssa.binary_inst(p + 1, [p, p + 2], 64, if s.step < 0i64 { ir.SubKind } else { ir.AddKind }));
     }
   }
   return ssa.SBlock { ...blk, insts: insts };

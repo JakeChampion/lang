@@ -63,15 +63,15 @@ function only_computes(f: ssasem.Func): bool {
   return true;
 }
 
-function computes(k: i32): bool {
-  return k == ssa.PARAM || k == ssa.PHI || k == ssa.COPY || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_FLOAT || k == ssa.BINARY || k == ssa.UNARY
-    || k == ssasem.cast() || k == ssasem.variant_new() || k == ssasem.variant_is() || k == ssasem.call();
+function computes(k: ssa.InstKind): bool {
+  return k == ssa.ParamIns || k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstFloatIns || k == ssa.BinaryIns || k == ssa.UnaryIns
+    || k == ssa.CastSem || k == ssa.VariantNewSem || k == ssa.VariantIsSem || k == ssa.CallSem;
 }
 
 function calls_only(f: ssasem.Func, rows: util.NameIndex): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() && !rows.has(ins.str) {
+      if ins.kind_tag == ssa.CallSem && !rows.has(ins.str) {
         return false;
       }
     }
@@ -86,7 +86,7 @@ function pure_calls(f: ssasem.Func, pure: util.NameIndex): Calls {
   let out = Calls { list: [], at: [] };
   for bi in 0..f.graph.blocks.len() {
     for ins in f.graph.blocks[bi].insts {
-      if ins.kind_tag == ssasem.call() && ins.result >= 0 && pure.has(ins.str) && !util.has_str(f.shadows, ins.str) {
+      if ins.kind_tag == ssa.CallSem && ins.result >= 0 && pure.has(ins.str) && !util.has_str(f.shadows, ins.str) {
         out = Calls { list: out.list.append(ins), at: out.at.append(bi) };
       }
     }
@@ -146,7 +146,7 @@ function depth_limit(): i32 {
 // A part of a value that cannot change: a constant, or a field of a record or
 // of a tuple.
 function field_read(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && ins.args.len() == 1;
+  return (ins.kind_tag == ssa.RecordGetSem || ins.kind_tag == ssa.TupleGetSem) && ins.args.len() == 1;
 }
 
 function same_arg(defs: ssa.SInst[], a: i32, b: i32, same: i32[], depth: i32): bool {
@@ -163,7 +163,7 @@ function same_arg(defs: ssa.SInst[], a: i32, b: i32, same: i32[], depth: i32): b
   if d.kind_tag != e.kind_tag || d.imm != e.imm || d.str != e.str {
     return false;
   }
-  return d.kind_tag == ssa.CONST_INT || field_read(d) && same_arg(defs, d.args[0], e.args[0], same, depth + 1);
+  return d.kind_tag == ssa.ConstIntIns || field_read(d) && same_arg(defs, d.args[0], e.args[0], same, depth + 1);
 }
 
 function call_hash(defs: ssa.SInst[], c: ssa.SInst, same: i32[]): i32 {
@@ -178,7 +178,7 @@ function arg_hash(defs: ssa.SInst[], a: i32, same: i32[], depth: i32): i32 {
   let x = semcse.stand_in(same, a);
   if x >= 0 && depth <= depth_limit() {
     let d = defs[x];
-    if d.kind_tag == ssa.CONST_INT {
+    if d.kind_tag == ssa.ConstIntIns {
       return d.imm & 65535;
     }
     if field_read(d) {

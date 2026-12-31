@@ -26,13 +26,14 @@ function main(): i32 {
     let mod: ast.Module = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
     let text: wasm_ir.WasmUnit = wasm_ir.WasmUnit { ns: "", text: "  (func $main (result i32) (i32.const 0))\n", strs: [], caggs: [], fns: [] };
     for op in wasm_ir.need_ops() {
-        let o: ir.Op = ir.Op { source: 0,  decl: 0 - 1, kind_tag: ir.kind_id(op), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+        let name = ir.kind_name(op);
+        let o: ir.Op = ir.Op { source: 0,  decl: 0 - 1, kind_tag: op, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
         let needs: string[] = wasm_ir.needs_of(unit(o));
-        if (util.index_of_str(needs, op) < 0) {
-            print("=== unrecorded: " + op);
-            needs = needs.append(op);
+        if (util.index_of_str(needs, name) < 0) {
+            print("=== unrecorded: " + name);
+            needs = needs.append(name);
         }
-        print("=== need: " + op);
+        print("=== need: " + name);
         print(wasm_ir.emit_ir_module_units(wasm_ir.with_runtime_units([text], needs, semlower.runtime_module_lowering, false, false), mod, needs, [], wasmframing.CoreFraming, asmcore.env_switches()));
     }
     return 0;

@@ -9,6 +9,29 @@ import "./semrecords";
 import "./typeinfo";
 import "./byteconst";
 import "./passing";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
 import "std/string";
 import "std/option";
 
@@ -309,7 +332,7 @@ pub function no_lends(): Lends {
 // The slots that the call `ins` of f reads through its argument k. An
 // argument that it does not borrow, or a call with no row, can read any slot.
 pub function lent_slots(f: Func, l: Lends, ins: ssa.SInst, k: i32): i32[] {
-  if ins.kind_tag != call() {
+  if ins.kind_tag != ssa.CallSem {
     return [-1];
   }
   let callee = l.rows.find(ins.str);
@@ -356,20 +379,16 @@ pub function anchored_of(deps: i32[][], nvals: i32): Anchored {
   return Anchored { start: start, at: at };
 }
 
-pub struct Uses { start: i32[], kinds: i32[], block: i32[], at: i32[], slot: i32[] }
-
-pub function term_use(): i32 {
-  return -1000;
-}
+pub struct Uses { start: i32[], kinds: ssa.InstKind[], block: i32[], at: i32[], slot: i32[] }
 
 pub function use_count(u: Uses, v: i32): i32 {
   return u.start[v + 1] - u.start[v];
 }
 
-pub function uses_only(u: Uses, v: i32, allowed: i32[]): bool {
+pub function uses_only(u: Uses, v: i32, allowed: ssa.InstKind[]): bool {
   let i = u.start[v];
   while i < u.start[v + 1] {
-    if util.index_of_i32(allowed, u.kinds[i]) < 0 {
+    if !allowed.contains(u.kinds[i]) {
       return false;
     }
     i += 1;
@@ -385,10 +404,10 @@ pub function read_after(u: Uses, bi: i32, pos: i32, v: i32): bool {
 }
 
 pub function string_append(f: Func, ins: ssa.SInst): bool {
-  if ins.kind_tag == append_range() {
+  if ins.kind_tag == ssa.AppendRangeSem {
     return true;
   }
-  return ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && is_string(f.values[ins.args[0]]);
+  return ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp && is_string(f.values[ins.args[0]]);
 }
 
 pub struct ConcatFold { f: Func, changed: bool }
@@ -411,7 +430,7 @@ pub function folded_concats(f: Func): ConcatFold {
       for k in 0..insts.len() {
         let ins = insts[k];
         if constant_concat(f, defs, ins) {
-          let made = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_STR, result: ins.result, args: [], imm: 0, str: defs[ins.args[0]].str + defs[ins.args[1]].str, counted: false };
+          let made = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: ins.result, args: [], imm: 0, str: defs[ins.args[0]].str + defs[ins.args[1]].str, counted: false };
           insts = insts.with(k, made);
           defs = defs.with(ins.result, made);
           edited = true;
@@ -436,9 +455,9 @@ function has_constant_concat(f: Func): bool {
   let constant = false;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.CONST_STR {
+      if ins.kind_tag == ssa.ConstStrIns {
         constant = true;
-      } else if ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && ins.result >= 0 && ins.result < f.values.len() && is_string(f.values[ins.result]) {
+      } else if ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp && ins.result >= 0 && ins.result < f.values.len() && is_string(f.values[ins.result]) {
         joins = true;
       }
       if joins && constant {
@@ -450,23 +469,23 @@ function has_constant_concat(f: Func): bool {
 }
 
 function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
-  if ins.kind_tag != ssa.BINARY || ins.op != ast.AddOp || ins.args.len() != 2 || ins.result < 0 || ins.result >= defs.len() {
+  if ins.kind_tag != ssa.BinaryIns || ins.op != ast.AddOp || ins.args.len() != 2 || ins.result < 0 || ins.result >= defs.len() {
     return false;
   }
   let a = ins.args[0];
   let b = ins.args[1];
   return a >= 0 && b >= 0 && a < defs.len() && b < defs.len()
-    && defs[a].kind_tag == ssa.CONST_STR && defs[b].kind_tag == ssa.CONST_STR
+    && defs[a].kind_tag == ssa.ConstStrIns && defs[b].kind_tag == ssa.ConstStrIns
     && is_string(f.values[a]) && is_string(f.values[b]) && is_string(f.values[ins.result]);
 }
 
 // `s + ""`: a string append whose right operand is the empty literal. It does not grow s.
 pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): bool {
-  if ins.kind_tag != ssa.BINARY || ins.args.len() < 2 {
+  if ins.kind_tag != ssa.BinaryIns || ins.args.len() < 2 {
     return false;
   }
   let tail = defs[ins.args[1]];
-  return tail.kind_tag == ssa.CONST_STR && tail.str == "";
+  return tail.kind_tag == ssa.ConstStrIns && tail.str == "";
 }
 
 // w, or a value anchored to it, is read after position pos of block bi.
@@ -517,7 +536,7 @@ function uses_of(f: Func): Uses {
   for v in 0..n {
     count = count.with(v + 1, count[v + 1] + count[v]);
   }
-  let kinds = __alloc_i32(count[n]);
+  let kinds = util.filled(count[n], ssa.NoIns);
   let block = __alloc_i32(count[n]);
   let at = __alloc_i32(count[n]);
   let slot = __alloc_i32(count[n]);
@@ -543,7 +562,7 @@ function uses_of(f: Func): Uses {
     let t = ssa.term_operand(b.term);
     if t >= 0 && t < n {
       let k = next[t];
-      kinds = kinds.with(k, term_use());
+      kinds = kinds.with(k, ssa.NoIns);
       block = block.with(k, bi);
       at = at.with(k, ii);
       next = next.with(t, k + 1);
@@ -551,34 +570,6 @@ function uses_of(f: Func): Uses {
     bi += 1;
   }
   return Uses { start: count, kinds: kinds, block: block, at: at, slot: slot };
-}
-
-pub function param(): i32 {
-  return ssa.PARAM;
-}
-
-pub function array_new(): i32 {
-  return ssa.SEM_ARRAY_NEW;
-}
-
-pub function bytes_new(): i32 {
-  return ssa.SEM_BYTES_NEW;
-}
-
-pub function array_reserve(): i32 {
-  return ssa.SEM_ARRAY_RESERVE;
-}
-
-pub function array_zero(): i32 {
-  return ssa.SEM_ARRAY_ZERO;
-}
-
-pub function tuple_new(): i32 {
-  return ssa.SEM_TUPLE_NEW;
-}
-
-pub function array_get(): i32 {
-  return ssa.SEM_ARRAY_GET;
 }
 
 pub function check_only(): i32 {
@@ -591,7 +582,7 @@ pub function span_of(values: typeinfo.Type[], ins: ssa.SInst): i32 {
   if ins.str == "lane_bytes" {
     return 16;
   }
-  let v = if ins.kind_tag == with() { ins.args[2] } else { ins.result };
+  let v = if ins.kind_tag == ssa.WithSem { ins.args[2] } else { ins.result };
   if let typeinfo.TypeLanes(l) = values[v] {
     return 128 / l.width;
   }
@@ -608,27 +599,11 @@ pub function below_proven(): i32 {
   return 4;
 }
 
-pub function tuple_get(): i32 {
-  return ssa.SEM_TUPLE_GET;
-}
-
-pub function record_new(): i32 {
-  return ssa.SEM_RECORD_NEW;
-}
-
 pub function update_base(ins: ssa.SInst): i32 {
-  if ins.kind_tag == record_new() && ins.imm > 0 {
+  if ins.kind_tag == ssa.RecordNewSem && ins.imm > 0 {
     return ins.imm - 1;
   }
   return -1;
-}
-
-pub function record_get(): i32 {
-  return ssa.SEM_RECORD_GET;
-}
-
-pub function call(): i32 {
-  return ssa.SEM_CALL;
 }
 
 // The call semunique places before a loop: the array itself when only this
@@ -709,205 +684,14 @@ pub function scalar_primitive(name: string): bool {
     || name == "__round_f64" || name == "__trunc_f64" || name == "__abs_f64" || name == "__fma_f64" || name == "__fma_f32";
 }
 
-pub function variant_new(): i32 {
-  return ssa.SEM_VARIANT_NEW;
-}
-
-pub function variant_is(): i32 {
-  return ssa.SEM_VARIANT_IS;
-}
-
-pub function variant_get(): i32 {
-  return ssa.SEM_VARIANT_GET;
-}
-
-pub function variant_up(): i32 {
-  return ssa.SEM_VARIANT_UP;
-}
-
-pub function variant_as(): i32 {
-  return ssa.SEM_VARIANT_AS;
-}
-
-pub function storage_bytes(): i32 {
-  return ssa.SEM_STORAGE_BYTES;
-}
-
-pub function length(): i32 {
-  return ssa.SEM_LENGTH;
-}
-
-pub function append(): i32 {
-  return ssa.SEM_APPEND;
-}
-
-pub function slice(): i32 {
-  return ssa.SEM_SLICE;
-}
-
-pub function str_index(): i32 {
-  return ssa.SEM_STR_INDEX;
-}
-
-pub function cast(): i32 {
-  return ssa.SEM_CAST;
-}
-
-pub function str_as(): i32 {
-  return ssa.SEM_STR_AS;
-}
-
-pub function with(): i32 {
-  return ssa.SEM_WITH;
-}
-
-pub function closure_new(): i32 {
-  return ssa.SEM_CLOSURE_NEW;
-}
-
-pub function call_value(): i32 {
-  return ssa.SEM_CALL_VALUE;
-}
-
-pub function cell_new(): i32 {
-  return ssa.SEM_CELL_NEW;
-}
-
-pub function cell_get(): i32 {
-  return ssa.SEM_CELL_GET;
-}
-
-pub function cell_set(): i32 {
-  return ssa.SEM_CELL_SET;
-}
-
-pub function map_new(): i32 {
-  return ssa.SEM_MAP_NEW;
-}
-
-pub function map_insert(): i32 {
-  return ssa.SEM_MAP_INSERT;
-}
-
-pub function map_has(): i32 {
-  return ssa.SEM_MAP_HAS;
-}
-
-pub function map_get_or(): i32 {
-  return ssa.SEM_MAP_GET_OR;
-}
-
-pub function map_len(): i32 {
-  return ssa.SEM_MAP_LEN;
-}
-
-pub function map_get(): i32 {
-  return ssa.SEM_MAP_GET;
-}
-
-// `map_slot(m, k)`: the address of the value slot of the entry of `k` in `m`,
-// or 0 when `m` has no entry of `k`. The address is good while `m` lives.
-pub function map_slot(): i32 {
-  return ssa.SEM_MAP_SLOT;
-}
-
-// `map_slot_get(m, slot)`: the value in a slot that `map_slot` gave for `m`,
-// or the zero of the value type when the slot is 0.
-pub function map_slot_get(): i32 {
-  return ssa.SEM_MAP_SLOT_GET;
-}
-
-pub function map_keys(): i32 {
-  return ssa.SEM_MAP_KEYS;
-}
-
-pub function map_values(): i32 {
-  return ssa.SEM_MAP_VALUES;
-}
-
-pub function map_delete(): i32 {
-  return ssa.SEM_MAP_DELETE;
-}
-
-pub function map_cleared(): i32 {
-  return ssa.SEM_MAP_CLEARED;
-}
-
-pub function zero(): i32 {
-  return ssa.SEM_ZERO;
-}
-
-pub function str_bytes(): i32 {
-  return ssa.SEM_STR_BYTES;
-}
-
-pub function arr_join(): i32 {
-  return ssa.SEM_ARR_JOIN;
-}
-
-pub function arr_slice(): i32 {
-  return ssa.SEM_ARR_SLICE;
-}
-
-pub function arr_concat(): i32 {
-  return ssa.SEM_ARR_CONCAT;
-}
-
-pub function truncate(): i32 {
-  return ssa.SEM_TRUNCATE;
-}
-
-// `xs.swap(i, j)`: the array with elements i and j exchanged. The elements
-// stay in the box, so no count changes. imm 1 says that both indices are in
-// range.
-pub function arr_swap(): i32 {
-  return ssa.SEM_ARR_SWAP;
-}
-
 // An element that a frame local holds as one untyped word on every target.
 // The lowering of arr_swap keeps its two elements in such locals.
 pub function word_elem(t: typeinfo.Type): bool {
   return !is_wide(t) && !is_float(t) && !typeinfo.is_lanes(t);
 }
 
-pub function dyn_up(): i32 {
-  return ssa.SEM_DYN_UP;
-}
-
-pub function dyn_box(): i32 {
-  return ssa.SEM_DYN_BOX;
-}
-
-pub function dyn_is(): i32 {
-  return ssa.SEM_DYN_IS;
-}
-
-pub function dyn_as(): i32 {
-  return ssa.SEM_DYN_AS;
-}
-
-pub function hole_at(): i32 {
-  return ssa.SEM_HOLE_AT;
-}
-
-pub function hole_fill(): i32 {
-  return ssa.SEM_HOLE_FILL;
-}
-
-pub function array_lend(): i32 {
-  return ssa.SEM_ARRAY_LEND;
-}
-
-pub function str_byte_view(): i32 {
-  return ssa.SEM_STR_BYTE_VIEW;
-}
-
-pub function append_range(): i32 {
-  return ssa.SEM_APPEND_RANGE;
-}
-
-pub function is_hole_op(kind: i32): bool {
-  return kind == hole_at() || kind == hole_fill();
+pub function is_hole_op(kind: ssa.InstKind): bool {
+  return kind == ssa.HoleAtSem || kind == ssa.HoleFillSem;
 }
 
 pub function refused_analysis(why: string): Analysis {
@@ -929,7 +713,7 @@ pub function is_i32(t: typeinfo.Type): bool {
 pub function param_value(f: Func, index: i32): i32 {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == param() && ins.imm == index {
+      if ins.kind_tag == ssa.ParamIns && ins.imm == index {
         return ins.result;
       }
     }
@@ -1179,8 +963,8 @@ pub function boxed_enum_dyns(f: Func): Func {
     let insts = blocks[b].insts;
     for i in 0..insts.len() {
       let ins = insts[i];
-      if ins.kind_tag == dyn_up() && immediate_enum(f, f.values[ins.args[0]]) {
-        insts = insts.with(i, ssa.SInst { ...ins, kind_tag: dyn_box(), str: typeinfo.spelling(f.values[ins.args[0]]) });
+      if ins.kind_tag == ssa.DynUpSem && immediate_enum(f, f.values[ins.args[0]]) {
+        insts = insts.with(i, ssa.SInst { ...ins, kind_tag: ssa.DynBoxSem, str: typeinfo.spelling(f.values[ins.args[0]]) });
       }
     }
     blocks = blocks.with(b, ssa.SBlock { ...blocks[b], insts: insts });
@@ -1647,7 +1431,7 @@ function parameter_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
 }
 
 function copy_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == ssa.COPY && ins.args.len() != 1 || ins.kind_tag == ssa.PHI && ins.args.len() == 0 {
+  if ins.kind_tag == ssa.CopyIns && ins.args.len() != 1 || ins.kind_tag == ssa.PhiIns && ins.args.len() == 0 {
     return "copy or phi arity";
   }
   for arg in ins.args {
@@ -1699,16 +1483,16 @@ function constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
   if ins.args.len() != 0 {
     return "constant arity";
   }
-  if ins.kind_tag == ssa.CONST_INT && is_float(result) {
+  if ins.kind_tag == ssa.ConstIntIns && is_float(result) {
     return float_constant_error(ins);
   }
-  if ins.kind_tag == ssa.CONST_INT {
+  if ins.kind_tag == ssa.ConstIntIns {
     return integer_constant_error(ins, result);
   }
-  if ins.kind_tag == ssa.CONST_BOOL && (!is_bool(result) || ins.imm != 0 && ins.imm != 1) {
+  if ins.kind_tag == ssa.ConstBoolIns && (!is_bool(result) || ins.imm != 0 && ins.imm != 1) {
     return "bool constant type or value";
   }
-  if ins.kind_tag == ssa.CONST_STR && !is_text(result) {
+  if ins.kind_tag == ssa.ConstStrIns && !is_text(result) {
     return "string constant type";
   }
   return "";
@@ -2257,43 +2041,43 @@ function call_value_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   return "";
 }
 
-pub function is_function_op(kind: i32): bool {
-  return kind == closure_new() || kind == call_value();
+pub function is_function_op(kind: ssa.InstKind): bool {
+  return kind == ssa.ClosureNewSem || kind == ssa.CallValueSem;
 }
 
 function function_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == closure_new() {
+  if ins.kind_tag == ssa.ClosureNewSem {
     return closure_error(ins, f, result);
   }
   return call_value_error(ins, f, result);
 }
 
 function variant_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == variant_new() {
+  if ins.kind_tag == ssa.VariantNewSem {
     return variant_construction_error(ins, f, result);
   }
-  if ins.kind_tag == variant_is() {
+  if ins.kind_tag == ssa.VariantIsSem {
     return variant_test_error(ins, f, result);
   }
-  if ins.kind_tag == variant_up() {
+  if ins.kind_tag == ssa.VariantUpSem {
     return widening_error(ins, f, result);
   }
-  if ins.kind_tag == dyn_up() {
+  if ins.kind_tag == ssa.DynUpSem {
     return dyn_widening_error(ins, f, result);
   }
-  if ins.kind_tag == dyn_box() {
+  if ins.kind_tag == ssa.DynBoxSem {
     return dyn_box_error(ins, f, result);
   }
-  if ins.kind_tag == dyn_is() {
+  if ins.kind_tag == ssa.DynIsSem {
     return dyn_test_error(ins, f, result);
   }
-  if ins.kind_tag == dyn_as() {
+  if ins.kind_tag == ssa.DynAsSem {
     return dyn_narrowing_error(ins, f, result);
   }
-  if ins.kind_tag == str_as() {
+  if ins.kind_tag == ssa.StrAsSem {
     return retag_error(ins, f, result);
   }
-  if ins.kind_tag == array_lend() {
+  if ins.kind_tag == ssa.ArrayLendSem {
     if ins.args.len() != 1 {
       return "array lend arity";
     }
@@ -2302,7 +2086,7 @@ function variant_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
     }
     return "";
   }
-  if ins.kind_tag == variant_as() {
+  if ins.kind_tag == ssa.VariantAsSem {
     return narrowing_error(ins, f, result);
   }
   return variant_projection_error(ins, f, result);
@@ -2359,7 +2143,7 @@ function swap_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
 }
 
 function arr_helper_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == arr_concat() {
+  if ins.kind_tag == ssa.ArrConcatSem {
     return arr_concat_error(ins, f, result);
   }
   return arr_join_error(ins, f, result);
@@ -2435,22 +2219,22 @@ function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   return "";
 }
 
-function is_builtin_op(kind: i32): bool {
-  return kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
-    || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || kind == arr_swap() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
+function is_builtin_op(kind: ssa.InstKind): bool {
+  return kind == ssa.StorageBytesSem || kind == ssa.LengthSem || kind == ssa.AppendSem || kind == ssa.WithSem || kind == ssa.SliceSem || kind == ssa.StrIndexSem
+    || kind == ssa.AppendRangeSem || kind == ssa.StrBytesSem || kind == ssa.StrByteViewSem || kind == ssa.ArrSliceSem || kind == ssa.TruncateSem || kind == ssa.ArrSwapSem || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
 }
 
-pub function is_arr_helper_op(kind: i32): bool {
-  return kind == arr_join() || kind == arr_concat();
+pub function is_arr_helper_op(kind: ssa.InstKind): bool {
+  return kind == ssa.ArrJoinSem || kind == ssa.ArrConcatSem;
 }
 
-pub function is_cell_op(kind: i32): bool {
-  return kind == cell_new() || kind == cell_get() || kind == cell_set();
+pub function is_cell_op(kind: ssa.InstKind): bool {
+  return kind == ssa.CellNewSem || kind == ssa.CellGetSem || kind == ssa.CellSetSem;
 }
 
-pub function is_map_op(kind: i32): bool {
-  return kind == map_new() || kind == map_insert() || kind == map_has() || kind == map_get_or() || kind == map_len() || kind == map_get()
-    || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared() || kind == map_slot() || kind == map_slot_get();
+pub function is_map_op(kind: ssa.InstKind): bool {
+  return kind == ssa.MapNewSem || kind == ssa.MapInsertSem || kind == ssa.MapHasSem || kind == ssa.MapGetOrSem || kind == ssa.MapLenSem || kind == ssa.MapGetSem
+    || kind == ssa.MapKeysSem || kind == ssa.MapValuesSem || kind == ssa.MapDeleteSem || kind == ssa.MapClearedSem || kind == ssa.MapSlotSem || kind == ssa.MapSlotGetSem;
 }
 
 function str_bytes_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2461,7 +2245,7 @@ function str_bytes_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
     return "str bytes receiver";
   }
   if let typeinfo.TypeArray(a) = result {
-    if a.view == (ins.kind_tag == str_byte_view()) && is_u8(a.elem) {
+    if a.view == (ins.kind_tag == ssa.StrByteViewSem) && is_u8(a.elem) {
       return "";
     }
   }
@@ -2490,37 +2274,37 @@ function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if is_arr_helper_op(ins.kind_tag) {
     return arr_helper_error(ins, f, result);
   }
-  if ins.kind_tag == truncate() {
+  if ins.kind_tag == ssa.TruncateSem {
     return truncate_error(ins, f, result);
   }
-  if ins.kind_tag == arr_swap() {
+  if ins.kind_tag == ssa.ArrSwapSem {
     return swap_error(ins, f, result);
   }
-  if ins.kind_tag == storage_bytes() {
+  if ins.kind_tag == ssa.StorageBytesSem {
     if ins.args.len() != 1 || !typeinfo.is_owned_array(f.values[ins.args[0]]) || !is_i32(result) {
       return "storage size type";
     }
     return "";
   }
-  if ins.kind_tag == length() {
+  if ins.kind_tag == ssa.LengthSem {
     return length_error(ins, f, result);
   }
-  if ins.kind_tag == slice() {
+  if ins.kind_tag == ssa.SliceSem {
     return slice_error(ins, f, result);
   }
-  if ins.kind_tag == append_range() {
+  if ins.kind_tag == ssa.AppendRangeSem {
     return append_range_error(ins, f, result);
   }
-  if ins.kind_tag == arr_slice() {
+  if ins.kind_tag == ssa.ArrSliceSem {
     return arr_slice_error(ins, f, result);
   }
-  if ins.kind_tag == str_index() {
+  if ins.kind_tag == ssa.StrIndexSem {
     return str_index_error(ins, f, result);
   }
-  if ins.kind_tag == str_bytes() || ins.kind_tag == str_byte_view() {
+  if ins.kind_tag == ssa.StrBytesSem || ins.kind_tag == ssa.StrByteViewSem {
     return str_bytes_error(ins, f, result);
   }
-  if ins.kind_tag == with() {
+  if ins.kind_tag == ssa.WithSem {
     return with_error(ins, f, result);
   }
   if is_cell_op(ins.kind_tag) {
@@ -2534,10 +2318,10 @@ function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
 }
 
 function cell_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == cell_new() {
+  if ins.kind_tag == ssa.CellNewSem {
     return cell_construction_error(ins, f, result);
   }
-  if ins.kind_tag == cell_get() {
+  if ins.kind_tag == ssa.CellGetSem {
     return cell_read_error(ins, f, result);
   }
   return cell_write_error(ins, f, result);
@@ -2588,37 +2372,37 @@ function cell_write_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
 }
 
 function map_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == map_new() {
+  if ins.kind_tag == ssa.MapNewSem {
     return map_construction_error(ins, f, result);
   }
-  if ins.kind_tag == map_insert() {
+  if ins.kind_tag == ssa.MapInsertSem {
     return map_insert_error(ins, f, result);
   }
-  if ins.kind_tag == map_has() {
+  if ins.kind_tag == ssa.MapHasSem {
     return map_has_error(ins, f, result);
   }
-  if ins.kind_tag == map_len() {
+  if ins.kind_tag == ssa.MapLenSem {
     return map_len_error(ins, f, result);
   }
-  if ins.kind_tag == map_get() {
+  if ins.kind_tag == ssa.MapGetSem {
     return map_get_error(ins, f, result);
   }
-  if ins.kind_tag == map_slot() {
+  if ins.kind_tag == ssa.MapSlotSem {
     return map_slot_error(ins, f, result);
   }
-  if ins.kind_tag == map_slot_get() {
+  if ins.kind_tag == ssa.MapSlotGetSem {
     return map_slot_get_error(ins, f, result);
   }
-  if ins.kind_tag == map_keys() {
+  if ins.kind_tag == ssa.MapKeysSem {
     return map_column_error(ins, f, result, true);
   }
-  if ins.kind_tag == map_values() {
+  if ins.kind_tag == ssa.MapValuesSem {
     return map_column_error(ins, f, result, false);
   }
-  if ins.kind_tag == map_delete() {
+  if ins.kind_tag == ssa.MapDeleteSem {
     return map_delete_error(ins, f, result);
   }
-  if ins.kind_tag == map_cleared() {
+  if ins.kind_tag == ssa.MapClearedSem {
     return map_cleared_error(ins, f, result);
   }
   return map_get_or_error(ins, f, result);
@@ -2796,14 +2580,14 @@ function map_operand_error(m: typeinfo.Type, key: typeinfo.Type, value: typeinfo
   return "";
 }
 
-function is_variant_op(kind: i32): bool {
-  return kind == variant_new() || kind == variant_is() || kind == variant_get()
-    || kind == variant_up() || kind == variant_as() || kind == str_as() || kind == array_lend() || kind == dyn_up() || kind == dyn_box()
-    || kind == dyn_is() || kind == dyn_as();
+function is_variant_op(kind: ssa.InstKind): bool {
+  return kind == ssa.VariantNewSem || kind == ssa.VariantIsSem || kind == ssa.VariantGetSem
+    || kind == ssa.VariantUpSem || kind == ssa.VariantAsSem || kind == ssa.StrAsSem || kind == ssa.ArrayLendSem || kind == ssa.DynUpSem || kind == ssa.DynBoxSem
+    || kind == ssa.DynIsSem || kind == ssa.DynAsSem;
 }
 
-function needs_guard(kind: i32): bool {
-  return kind == variant_get() || kind == variant_as() || kind == dyn_as();
+function needs_guard(kind: ssa.InstKind): bool {
+  return kind == ssa.VariantGetSem || kind == ssa.VariantAsSem || kind == ssa.DynAsSem;
 }
 
 pub struct Binding { ok: bool, why: string, names: string[], types: typeinfo.Type[] }
@@ -3464,17 +3248,9 @@ function address_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   return integer_result(op, t);
 }
 
-pub function checked_present(): i32 {
-  return ssa.SEM_CHECKED_PRESENT;
-}
-
-pub function checked_value(): i32 {
-  return ssa.SEM_CHECKED_VALUE;
-}
-
 function checked_scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   let arity = 2;
-  if ins.kind_tag == checked_value() {
+  if ins.kind_tag == ssa.CheckedValueSem {
     arity = 3;
   }
   if ins.args.len() != arity || !ast.is_checked(ins.op) {
@@ -3658,52 +3434,52 @@ pub function field_step(): i32 {
 }
 
 pub function is_field_step(ins: ssa.SInst): bool {
-  return (ins.kind_tag == ssa.BINARY || ins.kind_tag == cast()) && ins.imm == field_step();
+  return (ins.kind_tag == ssa.BinaryIns || ins.kind_tag == ssa.CastSem) && ins.imm == field_step();
 }
 
-pub function scalar_op(kind: i32): bool {
-  return kind == 9 || kind == 10 || kind == cast();
+pub function scalar_op(kind: ssa.InstKind): bool {
+  return kind == ssa.BinaryIns || kind == ssa.UnaryIns || kind == ssa.CastSem;
 }
 
 function scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag == ssa.BINARY {
+  if ins.kind_tag == ssa.BinaryIns {
     return binary_error(ins, f, result);
   }
-  if ins.kind_tag == ssa.UNARY {
+  if ins.kind_tag == ssa.UnaryIns {
     return unary_error(ins, f, result);
   }
   return cast_error(ins, f, result);
 }
 
-function is_aggregate_op(kind: i32): bool {
-  return kind == array_new() || kind == bytes_new() || kind == array_reserve() || kind == array_zero() || kind == tuple_new() || kind == array_get()
-    || kind == tuple_get() || kind == record_new() || kind == record_get();
+function is_aggregate_op(kind: ssa.InstKind): bool {
+  return kind == ssa.ArrayNewSem || kind == ssa.BytesNewSem || kind == ssa.ArrayReserveSem || kind == ssa.ArrayZeroSem || kind == ssa.TupleNewSem || kind == ssa.ArrayGetSem
+    || kind == ssa.TupleGetSem || kind == ssa.RecordNewSem || kind == ssa.RecordGetSem;
 }
 
 function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   let kind = ins.kind_tag;
-  if kind == bytes_new() {
+  if kind == ssa.BytesNewSem {
     return bytes_construction_error(ins, result);
   }
-  if kind == array_reserve() {
+  if kind == ssa.ArrayReserveSem {
     return reserve_error(ins, f, result);
   }
-  if kind == array_zero() {
+  if kind == ssa.ArrayZeroSem {
     return scalar_allocation_error(ins, f, result);
   }
-  if kind == array_new() {
+  if kind == ssa.ArrayNewSem {
     return array_construction_error(ins, f, result);
   }
-  if kind == tuple_new() {
+  if kind == ssa.TupleNewSem {
     return tuple_construction_error(ins, f, result);
   }
-  if kind == array_get() {
+  if kind == ssa.ArrayGetSem {
     return array_projection_error(ins, f, result);
   }
-  if kind == tuple_get() {
+  if kind == ssa.TupleGetSem {
     return tuple_projection_error(ins, f, result);
   }
-  if kind == record_new() {
+  if kind == ssa.RecordNewSem {
     return record_construction_error(ins, f, result);
   }
   return record_projection_error(ins, f, result);
@@ -3711,13 +3487,13 @@ function aggregate_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
 
 function composite_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   let kind = ins.kind_tag;
-  if kind == zero() {
+  if kind == ssa.ZeroSem {
     return zero_error(ins, result);
   }
   if is_aggregate_op(kind) {
     return aggregate_error(ins, f, result);
   }
-  if kind == call() {
+  if kind == ssa.CallSem {
     return call_error(ins, f, result);
   }
   if is_function_op(kind) {
@@ -3736,7 +3512,7 @@ function composite_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
 }
 
 function hole_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  if ins.kind_tag != hole_at() {
+  if ins.kind_tag != ssa.HoleAtSem {
     return hole_fill_error(ins, f, result);
   }
   if ins.args.len() != 1 {
@@ -3805,22 +3581,22 @@ function instruction_error(ins: ssa.SInst, f: Func): string {
   }
   let result = f.values[ins.result];
   let kind = ins.kind_tag;
-  if kind == checked_present() || kind == checked_value() {
+  if kind == ssa.CheckedPresentSem || kind == ssa.CheckedValueSem {
     return checked_scalar_error(ins, f, result);
   }
-  if kind == ssa.PARAM {
+  if kind == ssa.ParamIns {
     return parameter_error(ins, f, result);
   }
-  if kind == ssa.COPY || kind == ssa.PHI {
+  if kind == ssa.CopyIns || kind == ssa.PhiIns {
     return copy_error(ins, f, result);
   }
-  if kind == ssa.CONST_INT || kind == ssa.CONST_BOOL || kind == ssa.CONST_STR {
+  if kind == ssa.ConstIntIns || kind == ssa.ConstBoolIns || kind == ssa.ConstStrIns {
     return constant_error(ins, result);
   }
   if scalar_op(kind) {
     return scalar_error(ins, f, result);
   }
-  if kind == ssa.LINE {
+  if kind == ssa.LineIns {
     return line_error(ins, result);
   }
   return composite_error(ins, f, result);
@@ -4039,7 +3815,7 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
       if why != "" {
         return why;
       }
-      if ins.kind_tag == ssa.PARAM {
+      if ins.kind_tag == ssa.ParamIns {
         seen_params += 1;
       }
     }
@@ -4089,29 +3865,29 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
     }
   }
   let d = defs[v];
-  if d.kind_tag == ssa.PARAM {
+  if d.kind_tag == ssa.ParamIns {
     if util.index_of_i32(out.params, d.imm) < 0 {
       out = ViewSources { ...out, params: out.params.append(d.imm) };
     }
     return out;
   }
-  if d.kind_tag == ssa.CONST_STR || d.kind_tag == zero() {
+  if d.kind_tag == ssa.ConstStrIns || d.kind_tag == ssa.ZeroSem {
     return out;
   }
   // The chain r of a tail call modulo a constructor, with its open hole filled by the value.
-  if d.kind_tag == hole_fill() {
+  if d.kind_tag == ssa.HoleFillSem {
     return view_sources(f, defs, anchors, names, d.args[2], kind, view_sources(f, defs, anchors, names, d.args[0], kind, out));
   }
-  if d.kind_tag == dyn_up() && d.args.len() == 1 && !holds_view(f, f.values[d.args[0]]) {
+  if d.kind_tag == ssa.DynUpSem && d.args.len() == 1 && !holds_view(f, f.values[d.args[0]]) {
     return out;
   }
-  if d.kind_tag == ssa.PHI {
+  if d.kind_tag == ssa.PhiIns {
     for a in d.args {
       out = view_sources(f, defs, anchors, names, a, kind, out);
     }
     return out;
   }
-  if d.kind_tag != ssa.PHI && gathers_views(d.kind_tag) {
+  if d.kind_tag != ssa.PhiIns && gathers_views(d.kind_tag) {
     if !holds_view(f, f.values[v]) {
       return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
     }
@@ -4132,7 +3908,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
     }
     return out;
   }
-  if d.kind_tag == call() {
+  if d.kind_tag == ssa.CallSem {
     if !anchored(anchors, d.str) {
       if holds_view(f, f.values[v]) && util.index_of_str(names, d.str) >= 0 {
         return ViewSources { ...out, pending: true };
@@ -4276,7 +4052,7 @@ function value_test(g: Guards, term: ssa.STerm, value: i32): i32 {
     return -1;
   }
   let test = g.defs[term.cond];
-  if test.kind_tag != variant_is() && test.kind_tag != dyn_is() {
+  if test.kind_tag != ssa.VariantIsSem && test.kind_tag != ssa.DynIsSem {
     return -1;
   }
   if test.args[0] != value && twin_of(g, test.args[0]) != twin_of(g, value) {
@@ -4317,7 +4093,7 @@ function twins(defs: ssa.SInst[]): i32[] {
 struct Twins { same: i32[], heads: i32[], next: i32[] }
 
 function twin_bucket(d: ssa.SInst, parent: i32, buckets: i32): i32 {
-  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1;
+  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag.hash()) & buckets - 1;
 }
 
 function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
@@ -4359,25 +4135,25 @@ function same_sum(defs: ssa.SInst[], x: i32, y: i32, depth: i32): bool {
   if a.kind_tag != b.kind_tag || a.imm != b.imm || a.str != b.str {
     return false;
   }
-  if a.kind_tag == ssa.BINARY && a.op == b.op && a.ir_kind == b.ir_kind && a.args.len() == 2 && b.args.len() == 2 && depth < 4 {
+  if a.kind_tag == ssa.BinaryIns && a.op == b.op && a.ir_kind == b.ir_kind && a.args.len() == 2 && b.args.len() == 2 && depth < 4 {
     return same_sum(defs, a.args[0], b.args[0], depth + 1) && same_sum(defs, a.args[1], b.args[1], depth + 1);
   }
-  return a.kind_tag == ssa.CONST_INT;
+  return a.kind_tag == ssa.ConstIntIns;
 }
 
 // A checked read and a proven read of one element read the same value.
 function twin_imm(d: ssa.SInst): i32 {
-  if d.kind_tag == array_get() && (d.imm == 1 || d.imm == below_proven()) {
+  if d.kind_tag == ssa.ArrayGetSem && (d.imm == 1 || d.imm == below_proven()) {
     return 0;
   }
   return d.imm;
 }
 
-function twin_arity(kind: i32): i32 {
-  if kind == variant_get() || kind == variant_as() || kind == record_get() || kind == tuple_get() {
+function twin_arity(kind: ssa.InstKind): i32 {
+  if kind == ssa.VariantGetSem || kind == ssa.VariantAsSem || kind == ssa.RecordGetSem || kind == ssa.TupleGetSem {
     return 1;
   }
-  if kind == array_get() {
+  if kind == ssa.ArrayGetSem {
     return 2;
   }
   return 0;
@@ -4399,7 +4175,7 @@ function guards_of(f: Func, facts: ssadeps.Facts): Guards {
     let b = f.graph.blocks[pi];
     if b.term.kind_tag == ssa.BrIfTerm && b.term.t != b.term.f && b.term.cond >= 0 && b.term.cond < defs.len() {
       let k = defs[b.term.cond].kind_tag;
-      if k == variant_is() || k == dyn_is() {
+      if k == ssa.VariantIsSem || k == ssa.DynIsSem {
         blocks = blocks.append(pi);
         tested = tested.append(same[defs[b.term.cond].args[0]]);
       }
@@ -4456,7 +4232,7 @@ function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
       let t = f.graph.blocks[g.at[b.preds[0]]].term;
       if t.kind_tag == ssa.BrIfTerm && t.t == b.id && t.f != b.id && t.cond >= 0 && t.cond < g.defs.len() {
         let test = g.defs[t.cond];
-        if (test.kind_tag == variant_is() || test.kind_tag == dyn_is()) && test.str == ins.str && twin_of(g, test.args[0]) == twin {
+        if (test.kind_tag == ssa.VariantIsSem || test.kind_tag == ssa.DynIsSem) && test.str == ins.str && twin_of(g, test.args[0]) == twin {
           return true;
         }
       }
@@ -4483,7 +4259,7 @@ function joined_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
   let phi = g.defs[m];
   let at = -1;
   for pos in 0..f.graph.blocks.len() {
-    if at < 0 && f.graph.blocks[pos].insts.any((ins: ssa.SInst): bool => ins.kind_tag == ssa.PHI && ins.result == m) {
+    if at < 0 && f.graph.blocks[pos].insts.any((ins: ssa.SInst): bool => ins.kind_tag == ssa.PhiIns && ins.result == m) {
       at = pos;
     }
   }
@@ -4522,7 +4298,7 @@ function read_phi(g: Guards, value: i32): i32 {
     return -1;
   }
   let d = g.defs[value];
-  if d.kind_tag == ssa.PHI && d.result == value {
+  if d.kind_tag == ssa.PhiIns && d.result == value {
     return value;
   }
   if d.result != value || twin_arity(d.kind_tag) == 0 || d.args.len() != twin_arity(d.kind_tag) {
@@ -4665,14 +4441,14 @@ function guard_error(f: Func, facts: ssadeps.Facts): string {
   return "";
 }
 
-function projects(kind: i32): bool {
-  return kind == ssa.COPY || kind == array_get() || kind == tuple_get() || kind == record_get()
-    || kind == variant_get() || kind == variant_up() || kind == variant_as()
-    || kind == slice() || kind == arr_slice() || kind == str_as() || kind == array_lend() || kind == str_byte_view() || kind == dyn_up() || kind == dyn_as();
+function projects(kind: ssa.InstKind): bool {
+  return kind == ssa.CopyIns || kind == ssa.ArrayGetSem || kind == ssa.TupleGetSem || kind == ssa.RecordGetSem
+    || kind == ssa.VariantGetSem || kind == ssa.VariantUpSem || kind == ssa.VariantAsSem
+    || kind == ssa.SliceSem || kind == ssa.ArrSliceSem || kind == ssa.StrAsSem || kind == ssa.ArrayLendSem || kind == ssa.StrByteViewSem || kind == ssa.DynUpSem || kind == ssa.DynAsSem;
 }
 
 function borrows_storage(ins: ssa.SInst, f: Func): bool {
-  if ins.kind_tag != cast() {
+  if ins.kind_tag != ssa.CastSem {
     return false;
   }
   return reference(f.values[ins.args[0]]) && is_usize(f.values[ins.result]);
@@ -4686,9 +4462,9 @@ function borrows_box(f: Func, t: typeinfo.Type): bool {
 
 // These projections borrow stored values from an immutable container.
 // Their source retains the projected storage across a control-flow join.
-function stored_projection(kind: i32): bool {
-  return kind == ssa.COPY || kind == record_get() || kind == tuple_get() || kind == array_get()
-    || kind == variant_get() || kind == variant_up() || kind == variant_as();
+function stored_projection(kind: ssa.InstKind): bool {
+  return kind == ssa.CopyIns || kind == ssa.RecordGetSem || kind == ssa.TupleGetSem || kind == ssa.ArrayGetSem
+    || kind == ssa.VariantGetSem || kind == ssa.VariantUpSem || kind == ssa.VariantAsSem;
 }
 
 function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
@@ -4697,7 +4473,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   }
   let d = defs[v];
   let next = seen.with(v, true);
-  if d.kind_tag == str_as() && d.args.len() == 1 {
+  if d.kind_tag == ssa.StrAsSem && d.args.len() == 1 {
     return bytes_roots(f, defs, d.args[0], next);
   }
   if stored_projection(d.kind_tag) && d.args.len() > 0 && semtypes.needs_anchor(f.values[v]) {
@@ -4706,10 +4482,10 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   if !holds_view(f, f.values[v]) {
     return walk_roots(f, defs, v, next);
   }
-  if d.kind_tag == hole_fill() {
+  if d.kind_tag == ssa.HoleFillSem {
     return union_into(bytes_roots(f, defs, d.args[0], next), bytes_roots(f, defs, d.args[2], next));
   }
-  if d.kind_tag == ssa.CONST_STR || d.kind_tag == zero() || settled_viewless(d) || d.kind_tag == dyn_up() && d.args.len() == 1 && !holds_view(f, f.values[d.args[0]]) {
+  if d.kind_tag == ssa.ConstStrIns || d.kind_tag == ssa.ZeroSem || settled_viewless(d) || d.kind_tag == ssa.DynUpSem && d.args.len() == 1 && !holds_view(f, f.values[d.args[0]]) {
     return [];
   }
   if projects(d.kind_tag) && d.args.len() > 0 {
@@ -4723,7 +4499,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
     }
     return from;
   }
-  if d.kind_tag == call() {
+  if d.kind_tag == ssa.CallSem {
     if !anchored(f.anchors, d.str) {
       return [v];
     }
@@ -4740,7 +4516,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   }
   let roots: i32[] = [];
   for a in d.args {
-    if a < 0 || d.kind_tag != ssa.PHI && !holds_view(f, f.values[a]) {
+    if a < 0 || d.kind_tag != ssa.PhiIns && !holds_view(f, f.values[a]) {
       continue;
     }
     if counted_view(f, defs, a, next) {
@@ -4756,7 +4532,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
 // function cannot drop a part of a borrowed parameter.
 function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   let d = defs[v];
-  if d.kind_tag != ssa.PHI {
+  if d.kind_tag != ssa.PhiIns {
     return [v];
   }
   let roots: i32[] = [];
@@ -4764,7 +4540,7 @@ function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
     roots = union_into(roots, bytes_roots(f, defs, a, seen));
   }
   for r in roots {
-    if defs[r].kind_tag != ssa.PARAM || defs[r].str == "own" {
+    if defs[r].kind_tag != ssa.ParamIns || defs[r].str == "own" {
       return [v];
     }
   }
@@ -4772,10 +4548,10 @@ function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
 }
 
 function map_read_sources(d: ssa.SInst): i32[] {
-  if d.kind_tag == map_get_or() && d.args.len() == 3 {
+  if d.kind_tag == ssa.MapGetOrSem && d.args.len() == 3 {
     return [d.args[0], d.args[2]];
   }
-  if (d.kind_tag == map_get() || d.kind_tag == map_values()) && d.args.len() > 0 {
+  if (d.kind_tag == ssa.MapGetSem || d.kind_tag == ssa.MapValuesSem) && d.args.len() > 0 {
     return [d.args[0]];
   }
   return [];
@@ -4783,7 +4559,7 @@ function map_read_sources(d: ssa.SInst): i32[] {
 
 // A reserved array holds no element, so it holds no view.
 function settled_viewless(d: ssa.SInst): bool {
-  return d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve();
+  return d.kind_tag == ssa.DynAsSem && d.str == "" || d.kind_tag == ssa.ArrayReserveSem;
 }
 
 function union_into(own out: i32[], more: i32[]): i32[] {
@@ -4800,17 +4576,17 @@ function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
     return true;
   }
   let d = defs[v];
-  if d.kind_tag == ssa.CONST_STR {
+  if d.kind_tag == ssa.ConstStrIns {
     return true;
   }
-  if d.kind_tag == str_as() && d.args.len() == 1 {
+  if d.kind_tag == ssa.StrAsSem && d.args.len() == 1 {
     return !is_view(f.values[d.args[0]]);
   }
   // A member layout keeps its payload in place, so the payload carries the count.
-  if d.kind_tag == variant_up() && d.args.len() == 1 {
+  if d.kind_tag == ssa.VariantUpSem && d.args.len() == 1 {
     return counted_view(f, defs, d.args[0], seen.with(v, true));
   }
-  if d.kind_tag != ssa.PHI {
+  if d.kind_tag != ssa.PhiIns {
     return false;
   }
   let next = seen.with(v, true);
@@ -4822,9 +4598,9 @@ function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
   return true;
 }
 
-function gathers_views(kind: i32): bool {
-  return kind == ssa.PHI || kind == tuple_new() || kind == record_new() || kind == variant_new() || kind == array_new()
-    || kind == append() || kind == with() || kind == map_new() || kind == map_insert() || kind == dyn_box();
+function gathers_views(kind: ssa.InstKind): bool {
+  return kind == ssa.PhiIns || kind == ssa.TupleNewSem || kind == ssa.RecordNewSem || kind == ssa.VariantNewSem || kind == ssa.ArrayNewSem
+    || kind == ssa.AppendSem || kind == ssa.WithSem || kind == ssa.MapNewSem || kind == ssa.MapInsertSem || kind == ssa.DynBoxSem;
 }
 
 function view_roots(f: Func, parents: i32[][]): i32[][] {
@@ -4857,10 +4633,10 @@ function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   if ins.result < 0 {
     return -1;
   }
-  if ins.kind_tag == call() && ins.args.len() == 1 && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data") {
+  if ins.kind_tag == ssa.CallSem && ins.args.len() == 1 && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data") {
     return ins.args[0];
   }
-  if ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp {
+  if ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp {
     for a in ins.args {
       if a >= 0 && addresses[a] {
         return a;
@@ -4885,14 +4661,14 @@ function borrow_parents(f: Func): i32[][] {
         parents = parents.with(ins.result, [base]);
       }
       let anchors = projects(ins.kind_tag) && borrows_box(f, f.values[ins.result]);
-      if anchors || borrows_storage(ins, f) || ins.kind_tag == cell_get() && cell_borrowed(cells, ins.result) {
+      if anchors || borrows_storage(ins, f) || ins.kind_tag == ssa.CellGetSem && cell_borrowed(cells, ins.result) {
         parents = parents.with(ins.result, [ins.args[0]]);
       }
       let read = map_read_sources(ins);
       if read.len() > 0 && holds_view(f, f.values[ins.result]) {
         parents = parents.with(ins.result, read);
       }
-      if ins.kind_tag == call() && anchored(f.anchors, ins.str) {
+      if ins.kind_tag == ssa.CallSem && anchored(f.anchors, ins.str) {
         let args: i32[] = [];
         for k in anchor_params(f.anchors, ins.str) {
           if k < ins.args.len() && util.index_of_i32(args, ins.args[k]) < 0 {
@@ -4919,7 +4695,7 @@ function borrow_parents(f: Func): i32[][] {
 // each argument that an arm of a `dyn` call anchors its result to.
 function unnamed_view_sources(f: Func, ins: ssa.SInst): i32[] {
   let out: i32[] = [];
-  if ins.kind_tag == call_value() {
+  if ins.kind_tag == ssa.CallValueSem {
     for arg in ins.args {
       if arg >= 0 && (counted(f, f.values[arg]) || holds_view(f, f.values[arg])) && util.index_of_i32(out, arg) < 0 {
         out = out.append(arg);
@@ -4927,7 +4703,7 @@ function unnamed_view_sources(f: Func, ins: ssa.SInst): i32[] {
     }
     return out;
   }
-  if ins.kind_tag != call() || !is_dyn_call(ins.str) {
+  if ins.kind_tag != ssa.CallSem || !is_dyn_call(ins.str) {
     return out;
   }
   for arm in dyn_call_arms(ins.str) {
@@ -5100,7 +4876,7 @@ function inst_writes_cell(f: Func, ins: ssa.SInst, ok: bool[], ix: util.NameInde
   if writing_kind(ins.kind_tag) {
     return true;
   }
-  if ins.kind_tag != call() {
+  if ins.kind_tag != ssa.CallSem {
     return false;
   }
   if is_dyn_call(ins.str) {
@@ -5113,8 +4889,8 @@ function inst_writes_cell(f: Func, ins: ssa.SInst, ok: bool[], ix: util.NameInde
   return passes_code(f, ins.args);
 }
 
-function writing_kind(k: i32): bool {
-  return k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_slot() || k == map_delete();
+function writing_kind(k: ssa.InstKind): bool {
+  return k == ssa.CellSetSem || k == ssa.CallValueSem || k == ssa.MapInsertSem || k == ssa.MapHasSem || k == ssa.MapGetOrSem || k == ssa.MapGetSem || k == ssa.MapSlotSem || k == ssa.MapDeleteSem;
 }
 
 function unknown_arm(name: string, ok: bool[], ix: util.NameIndex): bool {
@@ -5165,7 +4941,7 @@ function called_rows(f: Func, ix: util.NameIndex): i32[] {
   let out: i32[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag != call() {
+      if ins.kind_tag != ssa.CallSem {
         continue;
       }
       let targets = [ins.str];
@@ -5216,7 +4992,7 @@ pub function cell_borrows(f: Func): bool[] {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
       let ins = b.insts[pos];
-      if ins.kind_tag != cell_get() || ins.result < 0 || ins.result >= f.graph.nvals || !borrows_box(f, f.values[ins.result]) {
+      if ins.kind_tag != ssa.CellGetSem || ins.result < 0 || ins.result >= f.graph.nvals || !borrows_box(f, f.values[ins.result]) {
         continue;
       }
       if quiet_cell_read(f.graph, bi, pos, ins.result) {
@@ -5241,8 +5017,8 @@ pub function cell_borrowed(cells: bool[], v: i32): bool {
   return v >= 0 && v < cells.len() && cells[v];
 }
 
-function replaces_cell(kind: i32): bool {
-  return kind == call() || kind == call_value() || kind == cell_set();
+function replaces_cell(kind: ssa.InstKind): bool {
+  return kind == ssa.CallSem || kind == ssa.CallValueSem || kind == ssa.CellSetSem;
 }
 
 // The position of the first write or call in b after pos, or the block's
@@ -5312,7 +5088,7 @@ function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): bool {
         if a < 0 || a >= off.len() || !off[a] {
           continue;
         }
-        if ins.kind_tag == ssa.PHI {
+        if ins.kind_tag == ssa.PhiIns {
           // A phi reads its operand on the edge from the predecessor its
           // slot names, so that block must end inside the region.
           if k >= b.preds.len() || b.preds[k] < 0 || b.preds[k] >= at.len() || at[b.preds[k]] < 0 {
@@ -5422,7 +5198,7 @@ pub function called_names(f: Func): string[] {
   let out = util.name_index([]);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == call() && ins.str != "" && !out.has(ins.str) {
+      if ins.kind_tag == ssa.CallSem && ins.str != "" && !out.has(ins.str) {
         out = out.added(ins.str);
       }
     }
@@ -5485,7 +5261,7 @@ pub function lent_param(t: Lenders, name: string): i32 {
 
 // The argument that the call `ins` lends its result from, or -1.
 pub function lent_arg(t: Lenders, ins: ssa.SInst): i32 {
-  if ins.kind_tag != call() || t.params.len() == 0 {
+  if ins.kind_tag != ssa.CallSem || t.params.len() == 0 {
     return -1;
   }
   let k = lent_param(t, ins.str);
@@ -5550,9 +5326,9 @@ pub function lent_of(a: Analysis, v: i32): i32 {
 
 pub function view_copy(first: i32, v: i32): ssa.SInst[] {
   return [
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_STR, result: first, args: [], imm: 0, str: "", counted: false },
-    ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: first + 1, args: [v, first], imm: 0, str: "", counted: false },
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: str_as(), result: first + 2, args: [first + 1], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: first, args: [], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.AddOp, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: first + 1, args: [v, first], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StrAsSem, result: first + 2, args: [first + 1], imm: 0, str: "", counted: false },
   ];
 }
 
@@ -5645,9 +5421,9 @@ struct CopySplice { values: typeinfo.Type[], done: ssa.SBlock[], id: i32, preds:
 
 struct Copied { s: CopySplice, value: i32 }
 
-function sp_emit(s: CopySplice, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Copied {
+function sp_emit(s: CopySplice, kind: ssa.InstKind, t: typeinfo.Type, args: i32[], imm: i32, str: string): Copied {
   let v = s.values.len();
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, value: v };
 }
 
@@ -5879,36 +5655,36 @@ function copy_record(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   let fields = f.records.list[semrecords.find(f.records, t)].fields;
   let parts: i32[] = [];
   for i in 0..fields.len() {
-    let g = sp_emit(s, record_get(), fields[i].ty, [v], i, fields[i].name);
+    let g = sp_emit(s, ssa.RecordGetSem, fields[i].ty, [v], i, fields[i].name);
     let c = deep_copy(f, g.s, g.value);
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, record_new(), t, parts, 0, "");
+  return sp_emit(s, ssa.RecordNewSem, t, parts, 0, "");
 }
 
 function copy_tuple(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elements: typeinfo.Type[]): Copied {
   let parts: i32[] = [];
   for i in 0..elements.len() {
-    let e = sp_emit(s, tuple_get(), elements[i], [v], i, "");
+    let e = sp_emit(s, ssa.TupleGetSem, elements[i], [v], i, "");
     let c = deep_copy(f, e.s, e.value);
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, tuple_new(), t, parts, 0, "");
+  return sp_emit(s, ssa.TupleNewSem, t, parts, 0, "");
 }
 
 function copy_array(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elem: typeinfo.Type): Copied {
   let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false });
-  let n = sp_emit(s, length(), i32_type(), [v], 0, "");
-  let acc0 = sp_emit(n.s, array_new(), owned, [], 0, "");
+  let n = sp_emit(s, ssa.LengthSem, i32_type(), [v], 0, "");
+  let acc0 = sp_emit(n.s, ssa.ArrayNewSem, owned, [], 0, "");
   let l = loop_enter(acc0.s, n.value, acc0.value, owned);
-  let e = sp_emit(l.s, array_get(), elem, [v, l.i], 0, "");
+  let e = sp_emit(l.s, ssa.ArrayGetSem, elem, [v, l.i], 0, "");
   let c = deep_copy(f, e.s, e.value);
-  let acc1 = sp_emit(c.s, append(), owned, [l.acc, c.value], 0, "");
+  let acc1 = sp_emit(c.s, ssa.AppendSem, owned, [l.acc, c.value], 0, "");
   let copied = loop_leave(l, acc1.s, acc1.value);
   if semtypes.lends_array(owned, t) {
-    return sp_emit(copied.s, array_lend(), t, [copied.value], 0, "");
+    return sp_emit(copied.s, ssa.ArrayLendSem, t, [copied.value], 0, "");
   }
   return copied;
 }
@@ -5916,24 +5692,24 @@ function copy_array(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, elem: type
 function copy_map(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   let kt = map_key(t);
   let vt = map_value(t);
-  let keys = sp_emit(s, map_keys(), typeinfo.TypeArray(typeinfo.TypeArray { elem: kt, view: false }), [v], 0, "");
-  let vals = sp_emit(keys.s, map_values(), typeinfo.TypeArray(typeinfo.TypeArray { elem: vt, view: false }), [v], 0, "");
-  let n = sp_emit(vals.s, length(), i32_type(), [keys.value], 0, "");
-  let acc0 = sp_emit(n.s, map_new(), t, [n.value], 0, "");
+  let keys = sp_emit(s, ssa.MapKeysSem, typeinfo.TypeArray(typeinfo.TypeArray { elem: kt, view: false }), [v], 0, "");
+  let vals = sp_emit(keys.s, ssa.MapValuesSem, typeinfo.TypeArray(typeinfo.TypeArray { elem: vt, view: false }), [v], 0, "");
+  let n = sp_emit(vals.s, ssa.LengthSem, i32_type(), [keys.value], 0, "");
+  let acc0 = sp_emit(n.s, ssa.MapNewSem, t, [n.value], 0, "");
   let l = loop_enter(acc0.s, n.value, acc0.value, t);
-  let k = sp_emit(l.s, array_get(), kt, [keys.value, l.i], 0, "");
+  let k = sp_emit(l.s, ssa.ArrayGetSem, kt, [keys.value, l.i], 0, "");
   let ck = deep_copy(f, k.s, k.value);
-  let x = sp_emit(ck.s, array_get(), vt, [vals.value, l.i], 0, "");
+  let x = sp_emit(ck.s, ssa.ArrayGetSem, vt, [vals.value, l.i], 0, "");
   let cx = deep_copy(f, x.s, x.value);
-  let acc1 = sp_emit(cx.s, map_insert(), t, [l.acc, ck.value, cx.value], 0, "");
+  let acc1 = sp_emit(cx.s, ssa.MapInsertSem, t, [l.acc, ck.value, cx.value], 0, "");
   return loop_leave(l, acc1.s, acc1.value);
 }
 
 struct CopyLoop { s: CopySplice, pre: i32, head: i32, exit: i32, head_at: i32, i: i32, acc: i32, cond: i32, zero: i32, one: i32, n: i32, acc0: i32 }
 
 function loop_enter(s: CopySplice, n: i32, acc0: i32, t: typeinfo.Type): CopyLoop {
-  let zero = sp_emit(s, 1, i32_type(), [], 0, "");
-  let one = sp_emit(zero.s, 1, i32_type(), [], 1, "");
+  let zero = sp_emit(s, ssa.ConstIntIns, i32_type(), [], 0, "");
+  let one = sp_emit(zero.s, ssa.ConstIntIns, i32_type(), [], 1, "");
   s = one.s;
   let head = s.next_block;
   let pre = s.id;
@@ -5951,9 +5727,9 @@ function loop_leave(l: CopyLoop, s: CopySplice, acc1: i32): Copied {
   let latch = s.id;
   s = sp_close(s, ssa.t_br(l.head));
   let header = ssa.SBlock { id: l.head, preds: [l.pre, latch], term: ssa.t_brif(l.cond, l.head + 1, l.exit), insts: [
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: [l.zero, i1.value], imm: 0, str: "", counted: false },
-    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: l.acc, args: [l.acc0, acc1], imm: 0, str: "", counted: false },
-    ssa.SInst { op: ast.LtOp, ir_kind: 0, kind_tag: ssa.BINARY, result: l.cond, args: [l.i, l.n], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: l.i, args: [l.zero, i1.value], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: l.acc, args: [l.acc0, acc1], imm: 0, str: "", counted: false },
+    ssa.SInst { op: ast.LtOp, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: l.cond, args: [l.i, l.n], imm: 0, str: "", counted: false },
   ] };
   s = CopySplice { ...s, done: inserted(s.done, l.head_at, header) };
   s = sp_open(s, l.exit, [l.head]);
@@ -5982,7 +5758,7 @@ function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   let built: i32[] = [];
   for k in 0..variants.len() {
     if k + 1 < variants.len() {
-      let test = sp_emit(s, variant_is(), boolean_type(), [v], 0, variants[k].name);
+      let test = sp_emit(s, ssa.VariantIsSem, boolean_type(), [v], 0, variants[k].name);
       s = test.s;
       let arm = s.next_block;
       let next = arm + 1;
@@ -6001,19 +5777,19 @@ function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   }
   s = sp_open(s, join, froms);
   let out = s.values.len();
-  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: out, args: built, imm: 0, str: "", counted: false };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
 }
 
 function rebuilt_variant(f: Func, s: CopySplice, v: i32, t: typeinfo.Type, variant: semrecords.Variant): Copied {
   let parts: i32[] = [];
   for j in 0..variant.fields.len() {
-    let g = sp_emit(s, variant_get(), variant.fields[j].ty, [v], j, variant.name);
+    let g = sp_emit(s, ssa.VariantGetSem, variant.fields[j].ty, [v], j, variant.name);
     let c = deep_copy(f, g.s, g.value);
     s = c.s;
     parts = parts.append(c.value);
   }
-  return sp_emit(s, variant_new(), t, parts, 0, variant.name);
+  return sp_emit(s, ssa.VariantNewSem, t, parts, 0, variant.name);
 }
 
 function copy_dyn(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
@@ -6023,24 +5799,24 @@ function copy_dyn(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   let built: i32[] = [];
   for c in dyn_view_concretes(f, t) {
     let name = shape_name(f, c);
-    let test = sp_emit(s, dyn_is(), boolean_type(), [v], 0, name);
+    let test = sp_emit(s, ssa.DynIsSem, boolean_type(), [v], 0, name);
     s = test.s;
     let arm = s.next_block;
     let at = s.id;
     s = sp_close(sp_blocks(s, 2), ssa.t_brif(test.value, arm, arm + 1));
-    let n = sp_emit(sp_open(s, arm, [at]), dyn_as(), c, [v], 0, name);
+    let n = sp_emit(sp_open(s, arm, [at]), ssa.DynAsSem, c, [v], 0, name);
     let cc = deep_copy(f, n.s, n.value);
-    let up = sp_emit(cc.s, dyn_up(), t, [cc.value], 0, "");
+    let up = sp_emit(cc.s, ssa.DynUpSem, t, [cc.value], 0, "");
     froms = froms.append(up.s.id);
     built = built.append(up.value);
     s = sp_open(sp_close(up.s, ssa.t_br(join)), arm + 1, [at]);
   }
-  let kept = sp_emit(s, dyn_as(), t, [v], 0, "");
+  let kept = sp_emit(s, ssa.DynAsSem, t, [v], 0, "");
   froms = froms.append(kept.s.id);
   built = built.append(kept.value);
   s = sp_open(sp_close(kept.s, ssa.t_br(join)), join, froms);
   let out = s.values.len();
-  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: out, args: built, imm: 0, str: "", counted: false };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
 }
 
@@ -6059,7 +5835,7 @@ pub function copy_helpers_called(f: Func): typeinfo.Type[] {
 }
 
 pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
-  let param = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
+  let param = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: 0, args: [], imm: 0, str: "", counted: false };
   let s = CopySplice { values: [t], done: [], id: 0, preds: [], insts: [param], next_block: 1, unfold: true, helpers: [] };
   let c = deep_copy(f, s, 0);
   s = sp_close(c.s, ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
@@ -6076,7 +5852,7 @@ function helper_call(s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   if !has_type(helpers, t) {
     helpers = helpers.append(t);
   }
-  return sp_emit(CopySplice { ...s, helpers: helpers }, call(), t, [v], 0, copy_helper(t));
+  return sp_emit(CopySplice { ...s, helpers: helpers }, ssa.CallSem, t, [v], 0, copy_helper(t));
 }
 
 function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
@@ -6237,7 +6013,7 @@ pub function merge_copies(f: Func): MergePlan {
   let m = MergeScan { at: at, dom: ssadeps.dominates_at(f.graph, at), home: ssa.def_sites_of(f.graph).block, none: none };
   for bi in 0..f.graph.blocks.len() {
     for ins in f.graph.blocks[bi].insts {
-      if ins.kind_tag == ssa.PHI && holds_view(f, f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && holds_view(f, f.values[ins.result]) {
         plan = operand_copies(f, defs, m, bi, ins.result, none, plan);
       }
     }
@@ -6248,7 +6024,7 @@ pub function merge_copies(f: Func): MergePlan {
 function has_view_phi(f: Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.PHI && holds_view(f, f.values[ins.result]) {
+      if ins.kind_tag == ssa.PhiIns && holds_view(f, f.values[ins.result]) {
         return true;
       }
     }
@@ -6274,7 +6050,7 @@ function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consum
   let d = defs[x];
   let next = seen.with(x, true);
   // A tail call chain keeps each of its boxes, so the copy goes to the parts.
-  if d.kind_tag == hole_fill() {
+  if d.kind_tag == ssa.HoleFillSem {
     return held_copies(f, defs, m, join, x, 2, d.args[2], next, plan);
   }
   if holed(f, x) {
@@ -6305,7 +6081,7 @@ function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consum
 function holed(f: Func, x: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == hole_at() && ins.args[0] == x {
+      if ins.kind_tag == ssa.HoleAtSem && ins.args[0] == x {
         return true;
       }
     }
@@ -6357,7 +6133,7 @@ function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot
     return plan;
   }
   let home = m.home[consumer];
-  let edge = defs[consumer].kind_tag == ssa.PHI;
+  let edge = defs[consumer].kind_tag == ssa.PhiIns;
   let at = home;
   if edge {
     let preds = f.graph.blocks[home].preds;
@@ -6435,7 +6211,7 @@ pub function rebuilt_variants(own f: Func): Func {
 
 // The value that the construction `ins` builds again, or -1.
 function rebuilt_from(f: Func, defs: ssa.SInst[], ins: ssa.SInst): i32 {
-  if ins.kind_tag != variant_new() || ins.result < 0 || ins.args.len() == 0 {
+  if ins.kind_tag != ssa.VariantNewSem || ins.result < 0 || ins.args.len() == 0 {
     return -1;
   }
   let whole = f.values[ins.result];
@@ -6445,7 +6221,7 @@ function rebuilt_from(f: Func, defs: ssa.SInst[], ins: ssa.SInst): i32 {
   let source = -1;
   for i in 0..ins.args.len() {
     let read = defs[ins.args[i]];
-    if read.kind_tag != variant_get() || read.imm != i || read.str != ins.str || read.args.len() != 1 {
+    if read.kind_tag != ssa.VariantGetSem || read.imm != i || read.str != ins.str || read.args.len() != 1 {
       return -1;
     }
     if i > 0 && read.args[0] != source {
@@ -6496,7 +6272,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
   let changed = false;
   for ji in 0..blocks.len() {
     let join = blocks[ji];
-    if join.term.kind_tag != ssa.RetTerm || join.insts.len() != 1 || join.insts[0].kind_tag != ssa.PHI || join.insts[0].result != join.term.value {
+    if join.term.kind_tag != ssa.RetTerm || join.insts.len() != 1 || join.insts[0].kind_tag != ssa.PhiIns || join.insts[0].result != join.term.value {
       continue;
     }
     let args: i32[] = [];
@@ -6535,13 +6311,13 @@ function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32,
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
-  return last.kind_tag == call() && last.str == name && last.args.len() == nparams && last.result == arg && arg >= 0 && arg < uses.len() && uses[arg] == 1;
+  return last.kind_tag == ssa.CallSem && last.str == name && last.args.len() == nparams && last.result == arg && arg >= 0 && arg < uses.len() && uses[arg] == 1;
 }
 
 function calls_itself(f: Func, name: string): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == call() && ins.str == name {
+      if ins.kind_tag == ssa.CallSem && ins.str == name {
         return true;
       }
     }
@@ -6648,24 +6424,24 @@ function crosses_jump(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): boo
     return false;
   }
   let k = defs[a].kind_tag;
-  return k == variant_get() || k == record_get() || k == tuple_get() || k == array_get();
+  return k == ssa.VariantGetSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.ArrayGetSem;
 }
 
 // The op that makes a view of type t from a part of a view of that type:
-// `slice` for a string view, `arr_slice` for an array view, 0 for no view.
-function view_slice_kind(t: typeinfo.Type): i32 {
+// `slice` for a string view, `arr_slice` for an array view, NoIns for no view.
+function view_slice_kind(t: typeinfo.Type): ssa.InstKind {
   if is_view(t) {
-    return slice();
+    return ssa.SliceSem;
   }
   if typeinfo.is_array_view(t) {
-    return arr_slice();
+    return ssa.ArrSliceSem;
   }
-  return 0;
+  return ssa.NoIns;
 }
 
 function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): bool {
   let kind = view_slice_kind(f.values[a]);
-  if kind == 0 || defs[a].kind_tag != kind {
+  if kind == ssa.NoIns || defs[a].kind_tag != kind {
     return false;
   }
   for p in parents[a] {
@@ -6690,7 +6466,7 @@ function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parent
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
-  if last.kind_tag != call() || last.str != name || last.args.len() != nparams {
+  if last.kind_tag != ssa.CallSem || last.str != name || last.args.len() != nparams {
     return false;
   }
   if !args_cross(f, last.args, parents, defs) {
@@ -6713,12 +6489,12 @@ function cons_call(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
     return -1;
   }
   let cons = b.insts[n - 1];
-  if cons.kind_tag != variant_new() || b.term.value != cons.result {
+  if cons.kind_tag != ssa.VariantNewSem || b.term.value != cons.result {
     return -1;
   }
   let at = n - 2;
-  while at >= 0 && !(b.insts[at].kind_tag == call() && b.insts[at].str == name) {
-    if !reorderable(b.insts[at]) && b.insts[at].kind_tag != variant_new() {
+  while at >= 0 && !(b.insts[at].kind_tag == ssa.CallSem && b.insts[at].str == name) {
+    if !reorderable(b.insts[at]) && b.insts[at].kind_tag != ssa.VariantNewSem {
       return -1;
     }
     at -= 1;
@@ -6739,10 +6515,10 @@ function cons_call(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
         uses += 1;
       }
     }
-    if uses == 0 && i < n - 1 && (reorderable(ins) || ins.kind_tag == variant_new() && ins.args.len() == 0) {
+    if uses == 0 && i < n - 1 && (reorderable(ins) || ins.kind_tag == ssa.VariantNewSem && ins.args.len() == 0) {
       continue;
     }
-    if uses != 1 || ins.kind_tag != variant_new() || !semtypes.equal(f.values[ins.result], f.result) {
+    if uses != 1 || ins.kind_tag != ssa.VariantNewSem || !semtypes.equal(f.values[ins.result], f.result) {
       return -1;
     }
     held = ins.result;
@@ -6770,11 +6546,11 @@ function cons_hole(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
 
 pub function reorderable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  if k == ssa.BINARY {
+  if k == ssa.BinaryIns {
     return ins.op != ast.DivOp && ins.op != ast.RemOp;
   }
-  return k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_STR || k == ssa.COPY || k == ssa.UNARY || k == zero() || k == cast()
-    || k == variant_get() || k == variant_is() || k == record_get() || k == tuple_get() || k == length();
+  return k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstStrIns || k == ssa.CopyIns || k == ssa.UnaryIns || k == ssa.ZeroSem || k == ssa.CastSem
+    || k == ssa.VariantGetSem || k == ssa.VariantIsSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.LengthSem;
 }
 
 function fresh_block_id(f: Func): i32 {
@@ -6936,20 +6712,20 @@ function chain_values(own values: typeinfo.Type[], result: typeinfo.Type, ch: Ch
 
 function chain_starts(own insts: ssa.SInst[], ch: Chain): ssa.SInst[] {
   if ch.holes.len() > 0 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: zero(), result: ch.r0, args: [], imm: 0, str: "", counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: zero(), result: ch.h0, args: [], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: ch.r0, args: [], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: ch.h0, args: [], imm: 0, str: "", counted: false });
   }
   if ch.i >= 0 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: ch.i0, args: [], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: ch.i0, args: [], imm: 0, str: "", counted: false });
   }
   return insts;
 }
 
 function fill(ch: Chain, result: i32, value: i32): ssa.SInst {
   if ch.i < 0 {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value], imm: ch.holes[0], str: "", counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.HoleFillSem, result: result, args: [ch.r, ch.h, value], imm: ch.holes[0], str: "", counted: false };
   }
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes), counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.HoleFillSem, result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes), counted: false };
 }
 
 function address(): typeinfo.Type {
@@ -6981,9 +6757,9 @@ function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: st
     firsts = firsts.append(p);
     if sliced_on_back_edge(f, s.rows, p) {
       let at = s.values.len();
-      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: at, args: [], imm: 0, str: "", counted: false });
-      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: length(), result: at + 1, args: [p], imm: 0, str: "", counted: false });
-      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: view_slice_kind(f.values[p]), result: at + 2, args: [p, at, at + 1], imm: 0, str: "", counted: false });
+      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: at, args: [], imm: 0, str: "", counted: false });
+      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.LengthSem, result: at + 1, args: [p], imm: 0, str: "", counted: false });
+      entry_insts = entry_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: view_slice_kind(f.values[p]), result: at + 2, args: [p, at, at + 1], imm: 0, str: "", counted: false });
       s = Splice { ...s, values: s.values.append(i32_type()).append(i32_type()).append(f.values[p]) };
       firsts = firsts.with(p, at + 2);
     }
@@ -7008,7 +6784,7 @@ function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: st
 
 function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): bool {
   let kind = view_slice_kind(f.values[p]);
-  if kind == 0 {
+  if kind == ssa.NoIns {
     return false;
   }
   let defs = ssa.inst_defs(f.graph);
@@ -7062,7 +6838,7 @@ function linked(own s: Splice, f: Func, b: ssa.SBlock, map: i32[], header: i32, 
   let at = s.values.len();
   let chain = at + 1;
   let called = b.insts.len() - 2;
-  while b.insts[called].kind_tag != call() {
+  while b.insts[called].kind_tag != ssa.CallSem {
     called -= 1;
   }
   let box = hole_box(b, called);
@@ -7072,19 +6848,19 @@ function linked(own s: Splice, f: Func, b: ssa.SBlock, map: i32[], header: i32, 
     let ins = b.insts[i];
     if i == called {
       row = mapped_list(map, ins.args);
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: zero(), result: ins.result, args: [], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: ins.result, args: [], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(mapped_inst(map, ins));
     }
     if i == box {
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: hole_at(), result: at, args: [ins.result], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.HoleAtSem, result: at, args: [ins.result], imm: 0, str: "", counted: false });
     }
   }
   insts = insts.append(fill(ch, chain, cons.result));
   row = row.append(chain).append(at);
   let values = s.values.append(address()).append(f.result);
   if ch.i >= 0 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: at + 2, args: [], imm: hole, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: at + 2, args: [], imm: hole, str: "", counted: false });
     row = row.append(at + 2);
     values = values.append(i32_type());
   }
@@ -7107,7 +6883,7 @@ function repointed(preds: i32[], from: i32, to: i32): i32[] {
 function kind_6(insts: ssa.SInst[]): ssa.SInst[] {
   let out: ssa.SInst[] = [];
   for ins in insts {
-    if ins.kind_tag == ssa.PARAM {
+    if ins.kind_tag == ssa.ParamIns {
       out = out.append(ins);
     }
   }
@@ -7117,7 +6893,7 @@ function kind_6(insts: ssa.SInst[]): ssa.SInst[] {
 function not_kind_6(insts: ssa.SInst[]): ssa.SInst[] {
   let out: ssa.SInst[] = [];
   for ins in insts {
-    if ins.kind_tag != ssa.PARAM {
+    if ins.kind_tag != ssa.ParamIns {
       out = out.append(ins);
     }
   }
@@ -7152,7 +6928,7 @@ function phi_over(result: i32, first: i32, rows: i32[][], at: i32): ssa.SInst {
   for row in rows {
     ops = ops.append(row[at]);
   }
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: ops, imm: 0, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: ops, imm: 0, str: "", counted: false };
 }
 
 // The renames of `swap` in f: `swap[v]` is the value that replaces v, or -1.

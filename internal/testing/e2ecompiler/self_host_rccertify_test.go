@@ -12,22 +12,22 @@ func rccertifyCasesSource() string {
 	return `import "./passing"; import "./rccertify"; import "./rcsigs"; import "./ast";
 import "./ssa"; import "./ir"; import "./util";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
     return ssa.SInst { op: ast.NoOp, ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
-function binary_kind(kind: i32, str: string): i32 {
-    if (kind != 9) { return 0; }
-    if (str == "eq") { return ir.K_EQ; }
-    if (str == "ne") { return ir.K_NE; }
-    if (str == "add") { return ir.K_ADD; }
-    return 0;
+function binary_kind(kind: ssa.InstKind, str: string): ir.OpKind {
+    if (kind != ssa.BinaryIns) { return ir.NoKind; }
+    if (str == "eq") { return ir.EqKind; }
+    if (str == "ne") { return ir.NeKind; }
+    if (str == "add") { return ir.AddKind; }
+    return ir.NoKind;
 }
-function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(11, result, args, 0, name); }
-function param(i: i32): ssa.SInst { return inst(6, i, [], i, ""); }
-function const_int(result: i32, v: i32): ssa.SInst { return inst(1, result, [], v, ""); }
-function fresh_box(result: i32): ssa.SInst { return inst(48, result, [], 48, ""); }
-function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(40, result, [base], off, ""), counted: true }; }
-function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(41, 0 - 1, [base, value], off, ""); }
+function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(ssa.CallIns, result, args, 0, name); }
+function param(i: i32): ssa.SInst { return inst(ssa.ParamIns, i, [], i, ""); }
+function const_int(result: i32, v: i32): ssa.SInst { return inst(ssa.ConstIntIns, result, [], v, ""); }
+function fresh_box(result: i32): ssa.SInst { return inst(ssa.ArrBoxIns, result, [], 48, ""); }
+function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(ssa.LdAtIns, result, [base], off, ""), counted: true }; }
+function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(ssa.StAtIns, 0 - 1, [base, value], off, ""); }
 function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }; }
 function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0 - 1, targets: [] }; }
 function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0 - 1, targets: [] }; }
@@ -63,9 +63,9 @@ function sparse(c: Case): Case {
 }
 
 function pair_word_case(callee: string): ssa.SFunc {
-    let b0: ssa.SBlock = block(0, [], [call(0, callee, []), inst(59, 1, [], 0, "call_word"), const_int(2, 0), inst(9, 3, [0, 2], 0, "eq")], brif(3, 1, 2));
+    let b0: ssa.SBlock = block(0, [], [call(0, callee, []), inst(ssa.FlatOpIns, 1, [], 0, "call_word"), const_int(2, 0), inst(ssa.BinaryIns, 3, [0, 2], 0, "eq")], brif(3, 1, 2));
     let b1: ssa.SBlock = block(1, [0], [call(4, "__fern_rc_dec", [1])], br(4));
-    let b2: ssa.SBlock = block(2, [0], [const_int(5, 1), inst(9, 6, [0, 5], 0, "eq")], brif(6, 3, 4));
+    let b2: ssa.SBlock = block(2, [0], [const_int(5, 1), inst(ssa.BinaryIns, 6, [0, 5], 0, "eq")], brif(6, 3, 4));
     let b3: ssa.SBlock = block(3, [2], [call(7, "__fern_rc_dec", [1])], br(4));
     let b4: ssa.SBlock = block(4, [1, 2, 3], [const_int(8, 0)], ret(8));
     return func(0, 9, [b0, b1, b2, b3, b4]);
@@ -140,7 +140,7 @@ function pick(name: string): Case {
     }
     if (name == "read-after-release" || name == "read-before-release") {
         // A plain load has no count of its own, but it reads the box.
-        let read = inst(40, 1, [0], 8, "");
+        let read = inst(ssa.LdAtIns, 1, [0], 8, "");
         let release = call(2, "__fern_rc_dec", [0]);
         let insts: ssa.SInst[] = if (name == "read-after-release") { [param(0), release, read] } else { [param(0), read, release] };
         return Case { f: one_block(1, 3, insts, ret(1)), modes: [counted], returns_unit: false };
@@ -148,8 +148,8 @@ function pick(name: string): Case {
     if (name == "read-at-a-distance-after-release" || name == "read-at-a-distance-before-release" || name == "copy-at-a-distance-after-release") {
         // The program adds a number that it computes to the address of the box.
         let release = call(3, "__fern_rc_dec", [1]);
-        let address = inst(9, 2, [1, 0], 0, "add");
-        let read = if (name == "copy-at-a-distance-after-release") { inst(59, 4, [0, 2, 0], 0, "memcpy") } else { inst(40, 4, [2], 8, "") };
+        let address = inst(ssa.BinaryIns, 2, [1, 0], 0, "add");
+        let read = if (name == "copy-at-a-distance-after-release") { inst(ssa.FlatOpIns, 4, [0, 2, 0], 0, "memcpy") } else { inst(ssa.LdAtIns, 4, [2], 8, "") };
         let insts: ssa.SInst[] = if (name == "read-at-a-distance-before-release") { [param(0), fresh_box(1), address, read, release] } else { [param(0), fresh_box(1), address, release, read] };
         return Case { f: one_block(1, 5, insts, ret(0)), modes: [value], returns_unit: false };
     }
@@ -158,7 +158,7 @@ function pick(name: string): Case {
     }
     if (name == "read-after-release-of-a-shared-box") {
         // The box that holds the second unit keeps the read box alive.
-        let insts: ssa.SInst[] = [param(0), fresh_box(1), call(2, "__fern_rc_inc", [1]), store(0, 8, 2), call(3, "__fern_rc_dec", [1]), inst(40, 4, [1], 8, "")];
+        let insts: ssa.SInst[] = [param(0), fresh_box(1), call(2, "__fern_rc_inc", [1]), store(0, 8, 2), call(3, "__fern_rc_dec", [1]), inst(ssa.LdAtIns, 4, [1], 8, "")];
         return Case { f: one_block(1, 5, insts, ret(4)), modes: [borrow], returns_unit: false };
     }
     if (name == "read-through-a-phi-after-release" || name == "read-through-a-phi-before-release") {
@@ -167,15 +167,15 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1)], brif(0, 1, 2));
         let b1: ssa.SBlock = block(1, [0], if (early) { [call(2, "__fern_rc_dec", [1])] } else { [] }, br(3));
         let b2: ssa.SBlock = block(2, [0], if (early) { [call(3, "__fern_rc_dec", [1])] } else { [] }, br(3));
-        let read: ssa.SInst[] = [inst(8, 4, [1, 7], 0, ""), const_int(5, 0), inst(42, 6, [4, 5], 2, "")];
+        let read: ssa.SInst[] = [inst(ssa.PhiIns, 4, [1, 7], 0, ""), const_int(5, 0), inst(ssa.ArrAtIns, 6, [4, 5], 2, "")];
         let b3: ssa.SBlock = block(3, [1, 2], if (early) { read } else { read.append(call(8, "__fern_rc_dec", [1])) }, ret(6));
-        return Case { f: func(1, 9, [ssa.SBlock { ...b0, insts: b0.insts.append(inst(47, 7, [], 0, "text")) }, b1, b2, b3]), modes: [value], returns_unit: false };
+        return Case { f: func(1, 9, [ssa.SBlock { ...b0, insts: b0.insts.append(inst(ssa.StrLitIns, 7, [], 0, "text")) }, b1, b2, b3]), modes: [value], returns_unit: false };
     }
     if (name == "release-before-a-read-through-a-phi") {
-        let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1), inst(47, 2, [], 0, "text")], brif(0, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1), inst(ssa.StrLitIns, 2, [], 0, "text")], brif(0, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 3, [1, 2], 0, ""), call(4, "__fern_rc_dec", [1]), inst(40, 5, [3], 8, "")], ret(5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 3, [1, 2], 0, ""), call(4, "__fern_rc_dec", [1]), inst(ssa.LdAtIns, 5, [3], 8, "")], ret(5));
         return Case { f: func(1, 6, [b0, b1, b2, b3]), modes: [value], returns_unit: false };
     }
     if (name == "taken-part-read-after-release" || name == "taken-part-read-before-release") {
@@ -184,11 +184,11 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [fresh_box(0), call(1, "__fern_rc_is_unique", [0])], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [const_int(2, 0)], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 3, [0, 2], 0, ""), counted_load(4, 0, 8), const_int(5, 0), inst(9, 6, [3, 5], 0, "eq")], brif(6, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 3, [0, 2], 0, ""), counted_load(4, 0, 8), const_int(5, 0), inst(ssa.BinaryIns, 6, [3, 5], 0, "eq")], brif(6, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(7, "__fern_rc_inc", [4]), call(8, "__sem_release_Ip", [0])], br(6));
         let b5: ssa.SBlock = block(5, [3], [call(9, "__fern_rc_dec", [0])], br(6));
         let release = call(10, "__fern_rc_dec", [4]);
-        let read = inst(40, 11, [4], 8, "");
+        let read = inst(ssa.LdAtIns, 11, [4], 8, "");
         let b6: ssa.SBlock = block(6, [4, 5], if (name == "taken-part-read-after-release") { [release, read] } else { [read, release] }, ret(11));
         return Case { f: func(0, 12, [b0, b1, b2, b3, b4, b5, b6]), modes: [], returns_unit: false };
     }
@@ -203,12 +203,12 @@ function pick(name: string): Case {
         return Case { f: one_block(1, 4, insts, ret(3)), modes: [borrow], returns_unit: false };
     }
     if (name == "address-into-a-borrow-stored") {
-        let insts: ssa.SInst[] = [param(0), const_int(1, 8), inst(9, 2, [0, 1], 0, "add"), fresh_box(3), store(3, 8, 2), call(4, "__fern_rc_dec", [3]), const_int(5, 0)];
+        let insts: ssa.SInst[] = [param(0), const_int(1, 8), inst(ssa.BinaryIns, 2, [0, 1], 0, "add"), fresh_box(3), store(3, 8, 2), call(4, "__fern_rc_dec", [3]), const_int(5, 0)];
         return Case { f: one_block(1, 6, insts, ret(5)), modes: [borrow], returns_unit: false };
     }
     if (name == "address-into-a-released-box-stored") {
         // The address outlives its box; the box's unit is still released once.
-        let insts: ssa.SInst[] = [fresh_box(0), const_int(1, 8), inst(9, 2, [0, 1], 0, "add"), call(3, "__fern_rc_dec", [0]), fresh_box(4), store(4, 8, 2), call(5, "__fern_rc_dec", [4]), const_int(6, 0)];
+        let insts: ssa.SInst[] = [fresh_box(0), const_int(1, 8), inst(ssa.BinaryIns, 2, [0, 1], 0, "add"), call(3, "__fern_rc_dec", [0]), fresh_box(4), store(4, 8, 2), call(5, "__fern_rc_dec", [4]), const_int(6, 0)];
         return Case { f: one_block(0, 7, insts, ret(6)), modes: [], returns_unit: false };
     }
     if (name == "unique-child-released") {
@@ -245,12 +245,12 @@ function pick(name: string): Case {
         // A box released as a shell (a call with imm 2) after two reads of
         // one slot: the release follows the second read, which takes the
         // payload; the first only borrowed it (#12189).
-        let insts: ssa.SInst[] = [param(0), counted_load(1, 0, 8), inst(40, 2, [1], 8, ""), counted_load(3, 0, 8),
-            inst(11, 4, [0], 2, "__fern_rc_dec"), call(5, "__fern_rc_dec", [3]), const_int(6, 0)];
+        let insts: ssa.SInst[] = [param(0), counted_load(1, 0, 8), inst(ssa.LdAtIns, 2, [1], 8, ""), counted_load(3, 0, 8),
+            inst(ssa.CallIns, 4, [0], 2, "__fern_rc_dec"), call(5, "__fern_rc_dec", [3]), const_int(6, 0)];
         return Case { f: one_block(1, 7, insts, ret(6)), modes: [counted], returns_unit: false };
     }
     if (name == "shell-payload-kept") {
-        let insts: ssa.SInst[] = [param(0), counted_load(1, 0, 8), inst(40, 2, [1], 8, ""), inst(11, 3, [0], 2, "__fern_rc_dec"), const_int(4, 0)];
+        let insts: ssa.SInst[] = [param(0), counted_load(1, 0, 8), inst(ssa.LdAtIns, 2, [1], 8, ""), inst(ssa.CallIns, 3, [0], 2, "__fern_rc_dec"), const_int(4, 0)];
         return Case { f: one_block(1, 5, insts, ret(4)), modes: [counted], returns_unit: false };
     }
     if (name == "shell-slot-read-through-a-reused-parent-phi") {
@@ -259,11 +259,11 @@ function pick(name: string): Case {
         let b2 = block(2, [0], [call(6, "__fern_rc_dec", [2])], br(6));
         let b3 = block(3, [1], [], br(5));
         let b4 = block(4, [1], [call(7, "__sem_release_T", [0])], br(5));
-        let b5 = block(5, [3, 4], [inst(8, 8, [0, 5], 0, ""), inst(9, 16, [8, 5], 0, "eq")], brif(16, 7, 8));
+        let b5 = block(5, [3, 4], [inst(ssa.PhiIns, 8, [0, 5], 0, ""), inst(ssa.BinaryIns, 16, [8, 5], 0, "eq")], brif(16, 7, 8));
         let b7 = block(7, [5], [], br(9));
         let b8 = block(8, [5], [], br(9));
         let b9 = block(9, [7, 8], [const_int(9, 2), call(10, "__fern_alloc_reuse", [8, 9]), store(10, 8, 2)], br(6));
-        let b6 = block(6, [2, 9], [inst(8, 11, [0, 10], 0, ""), counted_load(12, 11, 8), inst(11, 13, [11], 2, "__fern_rc_dec"), call(14, "__fern_rc_dec", [12]), const_int(15, 0)], ret(15));
+        let b6 = block(6, [2, 9], [inst(ssa.PhiIns, 11, [0, 10], 0, ""), counted_load(12, 11, 8), inst(ssa.CallIns, 13, [11], 2, "__fern_rc_dec"), call(14, "__fern_rc_dec", [12]), const_int(15, 0)], ret(15));
         return Case { f: func(2, 17, [b0, b1, b2, b3, b4, b5, b7, b8, b9, b6]), modes: [counted, value], returns_unit: false };
     }
     if (name == "shell-slot-read-again-through-a-carrying-phi") {
@@ -274,14 +274,14 @@ function pick(name: string): Case {
         // the later read, whichever name the box has there; the first read
         // only borrowed (#13989).
         let b0: ssa.SBlock = block(0, [], [param(0), const_int(3, 1)], br(1));
-        let b1: ssa.SBlock = block(1, [0, 8], [inst(8, 20, [0, 17], 0, ""), counted_load(1, 20, 8), inst(40, 2, [1], 8, "")], brif(3, 2, 7));
+        let b1: ssa.SBlock = block(1, [0, 8], [inst(ssa.PhiIns, 20, [0, 17], 0, ""), counted_load(1, 20, 8), inst(ssa.LdAtIns, 2, [1], 8, "")], brif(3, 2, 7));
         let b2: ssa.SBlock = block(2, [1], [call(4, "__fern_rc_is_unique", [20]), const_int(5, 0)], brif(4, 3, 4));
         let b3: ssa.SBlock = block(3, [2], [], br(5));
         let b4: ssa.SBlock = block(4, [2], [], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 6, [20, 5], 0, ""), counted_load(7, 20, 8), inst(9, 8, [6, 5], 0, "eq")], brif(8, 6, 9));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 6, [20, 5], 0, ""), counted_load(7, 20, 8), inst(ssa.BinaryIns, 8, [6, 5], 0, "eq")], brif(8, 6, 9));
         let b6: ssa.SBlock = block(6, [5], [call(9, "__fern_rc_inc", [7]), call(10, "__fern_rc_dec", [20])], br(9));
         let b7: ssa.SBlock = block(7, [1], [], br(8));
-        let b8: ssa.SBlock = block(8, [9, 7], [inst(8, 13, [12, 20], 0, ""), counted_load(14, 13, 8), const_int(15, 0), store(13, 8, 15), const_int(16, 2), call(17, "__fern_alloc_reuse", [13, 16]), store(17, 8, 14)], brif(3, 1, 10));
+        let b8: ssa.SBlock = block(8, [9, 7], [inst(ssa.PhiIns, 13, [12, 20], 0, ""), counted_load(14, 13, 8), const_int(15, 0), store(13, 8, 15), const_int(16, 2), call(17, "__fern_alloc_reuse", [13, 16]), store(17, 8, 14)], brif(3, 1, 10));
         let b9: ssa.SBlock = block(9, [5, 6], [const_int(11, 2), call(12, "__fern_alloc_reuse", [6, 11]), store(12, 8, 7)], br(8));
         let b10: ssa.SBlock = block(10, [8], [], ret(17));
         return Case { f: func(1, 21, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10]), modes: [counted], returns_unit: true };
@@ -289,7 +289,7 @@ function pick(name: string): Case {
     if (name == "null-guarded-release") {
         // A counted parameter that may be null is released only where it is
         // not, and the null arm owes nothing.
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(9, 2, [0, 1], 0, "eq")], brif(2, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(ssa.BinaryIns, 2, [0, 1], 0, "eq")], brif(2, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [const_int(3, 0)], ret(3));
         let b2: ssa.SBlock = block(2, [0], [call(4, "__fern_rc_dec", [0]), const_int(5, 0)], ret(5));
         return Case { f: func(1, 6, [b0, b1, b2]), modes: [counted], returns_unit: false };
@@ -353,14 +353,14 @@ function pick(name: string): Case {
     }
     if (name == "literal-phi-released" || name == "literal-phi-returned" || name == "literal-phi-leaked" || name == "literal-phi-released-twice" || name == "borrow-phi-released") {
         // v4 is a literal on one path and a fresh box on the other.
-        let lit: ssa.SInst = inst(47, 3, [], 0, "x");
-        if (name == "literal-phi-returned") { lit = inst(57, 3, [], 0, "&arr|"); }
+        let lit: ssa.SInst = inst(ssa.StrLitIns, 3, [], 0, "x");
+        if (name == "literal-phi-returned") { lit = inst(ssa.AggLitIns, 3, [], 0, "&arr|"); }
         let phi_args: i32[] = [2, 3];
         if (name == "borrow-phi-released") { phi_args = [2, 0]; }
         let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [fresh_box(2)], br(3));
         let b2: ssa.SBlock = block(2, [0], [lit], br(3));
-        let tail: ssa.SInst[] = [inst(8, 4, phi_args, 0, "")];
+        let tail: ssa.SInst[] = [inst(ssa.PhiIns, 4, phi_args, 0, "")];
         if (name == "literal-phi-released" || name == "borrow-phi-released") { tail = tail.append(call(5, "__fern_str_free", [4])); }
         if (name == "literal-phi-released-twice") { tail = tail.append(call(5, "__fern_str_free", [4])).append(call(6, "__fern_str_free", [4])); }
         tail = tail.append(const_int(7, 0));
@@ -375,11 +375,11 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [fresh_box(2)], br(5));
         let b2: ssa.SBlock = block(2, [0], [], brif(1, 3, 4));
-        let b3: ssa.SBlock = block(3, [2], [inst(57, 3, [], 0, "&arr|")], br(6));
-        let b4: ssa.SBlock = block(4, [2], [inst(57, 5, [], 0, "&arr|")], br(6));
-        let b6: ssa.SBlock = block(6, [3, 4], [inst(8, 6, [3, 5], 0, "")], br(5));
+        let b3: ssa.SBlock = block(3, [2], [inst(ssa.AggLitIns, 3, [], 0, "&arr|")], br(6));
+        let b4: ssa.SBlock = block(4, [2], [inst(ssa.AggLitIns, 5, [], 0, "&arr|")], br(6));
+        let b6: ssa.SBlock = block(6, [3, 4], [inst(ssa.PhiIns, 6, [3, 5], 0, "")], br(5));
         let r: i32 = 4;
-        let tail: ssa.SInst[] = [inst(8, 4, [2, 6], 0, "")];
+        let tail: ssa.SInst[] = [inst(ssa.PhiIns, 4, [2, 6], 0, "")];
         if (name == "literal-phi-of-literals-leaked") {
             tail = tail.append(const_int(7, 0));
             r = 7;
@@ -392,9 +392,9 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 5));
         let b5: ssa.SBlock = block(5, [0], [], brif(1, 2, 3));
         let b1: ssa.SBlock = block(1, [0], [fresh_box(2)], br(4));
-        let b2: ssa.SBlock = block(2, [5], [inst(47, 3, [], 0, "x")], br(4));
+        let b2: ssa.SBlock = block(2, [5], [inst(ssa.StrLitIns, 3, [], 0, "x")], br(4));
         let b3: ssa.SBlock = block(3, [5], [const_int(5, 0)], br(4));
-        let tail: ssa.SInst[] = [inst(8, 6, [3, 5, 2], 0, "")];
+        let tail: ssa.SInst[] = [inst(ssa.PhiIns, 6, [3, 5, 2], 0, "")];
         if (name == "literal-zero-and-box-phi-released") { tail = tail.append(call(7, "__fern_str_free", [6])); }
         tail = tail.append(const_int(8, 0));
         let b4: ssa.SBlock = block(4, [2, 3, 1], tail, ret(8));
@@ -407,9 +407,9 @@ function pick(name: string): Case {
         let b7: ssa.SBlock = block(7, [0], [const_int(5, 0)], br(6));
         let b1: ssa.SBlock = block(1, [0], [], brif(1, 2, 8));
         let b2: ssa.SBlock = block(2, [1], [fresh_box(2)], br(3));
-        let b8: ssa.SBlock = block(8, [1], [inst(47, 3, [], 0, "x")], br(3));
-        let b3: ssa.SBlock = block(3, [2, 8], [inst(8, 4, [2, 3], 0, "")], br(6));
-        let tail: ssa.SInst[] = [inst(8, 6, [5, 4], 0, "")];
+        let b8: ssa.SBlock = block(8, [1], [inst(ssa.StrLitIns, 3, [], 0, "x")], br(3));
+        let b3: ssa.SBlock = block(3, [2, 8], [inst(ssa.PhiIns, 4, [2, 3], 0, "")], br(6));
+        let tail: ssa.SInst[] = [inst(ssa.PhiIns, 6, [5, 4], 0, "")];
         if (name == "token-of-a-literal-or-fresh-box-released") { tail = tail.append(call(7, "__fern_str_free", [6])); }
         tail = tail.append(const_int(8, 0));
         let b6: ssa.SBlock = block(6, [7, 3], tail, ret(8));
@@ -427,7 +427,7 @@ function pick(name: string): Case {
     if (name == "pair-lane-holds-no-unit") {
         // A paired call's 64-bit lane (op 1) holds an integer, not a
         // reference, so the frame owes nothing for it under any tag.
-        let b0: ssa.SBlock = block(0, [], [call(0, "pair3", []), inst(59, 1, [], 1, "call_word"), const_int(2, 0)], ret(2));
+        let b0: ssa.SBlock = block(0, [], [call(0, "pair3", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word"), const_int(2, 0)], ret(2));
         return Case { f: func(0, 3, [b0]), modes: [], returns_unit: false };
     }
     if (name == "token-retain-under-test-consumed-after-join") {
@@ -439,7 +439,7 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(6, "__fern_rc_inc", [4]), call(10, "__fern_rc_dec", [0])], br(5));
         let b5: ssa.SBlock = block(5, [3, 4], [call(7, "take", [4]), const_int(8, 2), call(9, "__fern_alloc_reuse", [2, 8])], ret(9));
         return Case { f: func(1, 11, [b0, b1, b2, b3, b4, b5]), modes: [counted], returns_unit: true };
@@ -451,9 +451,9 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(6, "__fern_rc_inc", [4])], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(9, 7, [2, 3], 0, "eq")], brif(7, 6, 7));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.BinaryIns, 7, [2, 3], 0, "eq")], brif(7, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [call(8, "__fern_rc_dec", [4])], br(7));
         let b7: ssa.SBlock = block(7, [5, 6], [call(9, "__sem_release_T", [0]), const_int(10, 0)], ret(10));
         return Case { f: func(1, 11, [b0, b1, b2, b3, b4, b5, b6, b7]), modes: [counted], returns_unit: false };
@@ -468,11 +468,11 @@ function pick(name: string): Case {
         if (name != "two-names-take-a-field-of-one-box-unretained") {
             made = made.append(call(2, "__fern_rc_inc", [1]));
         }
-        made = made.append(inst(7, 3, [1], 0, "")).append(call(4, "__fern_rc_is_unique", [3])).append(const_int(5, 0));
+        made = made.append(inst(ssa.CopyIns, 3, [1], 0, "")).append(call(4, "__fern_rc_is_unique", [3])).append(const_int(5, 0));
         let b0: ssa.SBlock = block(0, [], made, brif(4, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 6, [3, 5], 0, ""), counted_load(7, 3, 8), inst(9, 8, [6, 5], 0, "eq")], brif(8, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 6, [3, 5], 0, ""), counted_load(7, 3, 8), inst(ssa.BinaryIns, 8, [6, 5], 0, "eq")], brif(8, 4, 5));
         let retained: ssa.SInst[] = [];
         if (name != "two-names-take-a-field-of-one-box-read-unretained") {
             retained = retained.append(call(9, "__fern_rc_inc", [7]));
@@ -481,13 +481,13 @@ function pick(name: string): Case {
         let b5: ssa.SBlock = block(5, [3, 4], [call(10, "__fern_rc_dec", [7]), call(11, "__fern_rc_is_unique", [1])], brif(11, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [], br(8));
         let b7: ssa.SBlock = block(7, [5], [], br(8));
-        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 12, [1, 5], 0, ""), counted_load(13, 1, 8), inst(9, 14, [12, 5], 0, "eq")], brif(14, 9, 10));
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(ssa.PhiIns, 12, [1, 5], 0, ""), counted_load(13, 1, 8), inst(ssa.BinaryIns, 14, [12, 5], 0, "eq")], brif(14, 9, 10));
         let b9: ssa.SBlock = block(9, [8], [call(15, "__fern_rc_inc", [13])], br(10));
-        let b10: ssa.SBlock = block(10, [8, 9], [inst(9, 16, [12, 5], 0, "ne")], brif(16, 11, 12));
-        let b11: ssa.SBlock = block(11, [10], [inst(11, 17, [1], 2, "__fern_rc_dec")], br(13));
+        let b10: ssa.SBlock = block(10, [8, 9], [inst(ssa.BinaryIns, 16, [12, 5], 0, "ne")], brif(16, 11, 12));
+        let b11: ssa.SBlock = block(11, [10], [inst(ssa.CallIns, 17, [1], 2, "__fern_rc_dec")], br(13));
         let b12: ssa.SBlock = block(12, [10], [call(18, "__sem_release_T", [1])], br(13));
-        let b13: ssa.SBlock = block(13, [11, 12], [call(19, "__fern_rc_dec", [13]), inst(9, 20, [6, 5], 0, "ne")], brif(20, 14, 15));
-        let b14: ssa.SBlock = block(14, [13], [inst(11, 21, [3], 2, "__fern_rc_dec")], br(16));
+        let b13: ssa.SBlock = block(13, [11, 12], [call(19, "__fern_rc_dec", [13]), inst(ssa.BinaryIns, 20, [6, 5], 0, "ne")], brif(20, 14, 15));
+        let b14: ssa.SBlock = block(14, [13], [inst(ssa.CallIns, 21, [3], 2, "__fern_rc_dec")], br(16));
         let b15: ssa.SBlock = block(15, [13], [call(22, "__sem_release_T", [3])], br(16));
         let b16: ssa.SBlock = block(16, [14, 15], [const_int(23, 0)], ret(23));
         return Case { f: func(0, 24, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16]), modes: [], returns_unit: false };
@@ -501,10 +501,10 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(6, "__fern_rc_inc", [4]), call(7, "__sem_release_T", [0])], br(6));
         let b5: ssa.SBlock = block(5, [3], [], br(6));
-        let b6: ssa.SBlock = block(6, [4, 5], [inst(8, 8, [3, 0], 0, ""), inst(9, 9, [8, 3], 0, "ne")], brif(9, 7, 8));
+        let b6: ssa.SBlock = block(6, [4, 5], [inst(ssa.PhiIns, 8, [3, 0], 0, ""), inst(ssa.BinaryIns, 9, [8, 3], 0, "ne")], brif(9, 7, 8));
         let b7: ssa.SBlock = block(7, [6], [call(10, "__fern_rc_dec", [8])], br(8));
         let b8: ssa.SBlock = block(8, [6, 7], [call(11, "__sem_release_U", [4]), const_int(12, 0)], ret(12));
         return Case { f: func(1, 13, [b0, b1, b2, b3, b4, b5, b6, b7, b8]), modes: [counted], returns_unit: false };
@@ -519,16 +519,16 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 3, 4));
         let b3: ssa.SBlock = block(3, [1], [], br(5));
         let b4: ssa.SBlock = block(4, [1], [], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(9, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(ssa.BinaryIns, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [call(7, "__fern_rc_inc", [5])], br(7));
-        let b7: ssa.SBlock = block(7, [5, 6], [call(8, "take", [5]), inst(9, 9, [4, 3], 0, "ne")], brif(9, 8, 9));
+        let b7: ssa.SBlock = block(7, [5, 6], [call(8, "take", [5]), inst(ssa.BinaryIns, 9, [4, 3], 0, "ne")], brif(9, 8, 9));
         let b8: ssa.SBlock = block(8, [7], [], br(11));
         let b9: ssa.SBlock = block(9, [7], [call(10, "__sem_release_T", [0])], br(11));
         let b2: ssa.SBlock = block(2, [0], [call(11, "__fern_rc_is_unique", [0]), const_int(12, 0)], brif(11, 12, 13));
         let b12: ssa.SBlock = block(12, [2], [call(13, "__sem_drop_T", [0])], br(14));
         let b13: ssa.SBlock = block(13, [2], [call(14, "__fern_rc_dec", [0])], br(14));
-        let b14: ssa.SBlock = block(14, [12, 13], [inst(8, 15, [0, 12], 0, "")], br(11));
-        let b11: ssa.SBlock = block(11, [8, 9, 14], [inst(8, 16, [4, 4, 15], 0, ""), const_int(17, 2), call(18, "__fern_alloc_reuse", [16, 17]), fresh_box(19), store(18, 8, 19)], ret(18));
+        let b14: ssa.SBlock = block(14, [12, 13], [inst(ssa.PhiIns, 15, [0, 12], 0, "")], br(11));
+        let b11: ssa.SBlock = block(11, [8, 9, 14], [inst(ssa.PhiIns, 16, [4, 4, 15], 0, ""), const_int(17, 2), call(18, "__fern_alloc_reuse", [16, 17]), fresh_box(19), store(18, 8, 19)], ret(18));
         return Case { f: func(2, 20, [b0, b1, b3, b4, b5, b6, b7, b8, b9, b2, b12, b13, b14, b11]), modes: [counted, value], returns_unit: true };
     }
     if (name == "reuse-through-a-phi-of-two-tokens" || name == "reuse-through-a-phi-of-two-tokens-leaked") {
@@ -539,15 +539,15 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 3, 4));
         let b3: ssa.SBlock = block(3, [1], [call(4, "__sem_drop_T", [0])], br(5));
         let b4: ssa.SBlock = block(4, [1], [call(5, "__fern_rc_dec", [0])], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 6, [0, 3], 0, "")], br(10));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 6, [0, 3], 0, "")], br(10));
         let b2: ssa.SBlock = block(2, [0], [call(7, "__fern_rc_is_unique", [0]), const_int(8, 0)], brif(7, 6, 7));
         let b6: ssa.SBlock = block(6, [2], [call(9, "__sem_drop_T", [0])], br(8));
         let b7: ssa.SBlock = block(7, [2], [call(10, "__fern_rc_dec", [0])], br(8));
         if (name == "reuse-through-a-phi-of-two-tokens-leaked") {
             b7 = block(7, [2], [], br(8));
         }
-        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 11, [0, 8], 0, "")], br(10));
-        let b10: ssa.SBlock = block(10, [5, 8], [inst(8, 12, [6, 11], 0, "")], br(11));
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(ssa.PhiIns, 11, [0, 8], 0, "")], br(10));
+        let b10: ssa.SBlock = block(10, [5, 8], [inst(ssa.PhiIns, 12, [6, 11], 0, "")], br(11));
         let b11: ssa.SBlock = block(11, [10], [const_int(13, 2), call(14, "__fern_alloc_reuse", [12, 13]), fresh_box(15), store(14, 8, 15)], ret(14));
         return Case { f: func(2, 16, [b0, b1, b3, b4, b5, b2, b6, b7, b8, b10, b11]), modes: [counted, value], returns_unit: true };
     }
@@ -561,14 +561,14 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 2, 3));
         let b2: ssa.SBlock = block(2, [1], [], br(4));
         let b3: ssa.SBlock = block(3, [1], [], br(4));
-        let b4: ssa.SBlock = block(4, [2, 3], [inst(8, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(9, 6, [4, 3], 0, "eq")], brif(6, 5, 6));
+        let b4: ssa.SBlock = block(4, [2, 3], [inst(ssa.PhiIns, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(ssa.BinaryIns, 6, [4, 3], 0, "eq")], brif(6, 5, 6));
         let b5: ssa.SBlock = block(5, [4], [call(7, "__fern_rc_inc", [5])], br(6));
-        let b6: ssa.SBlock = block(6, [4, 5], [inst(9, 8, [4, 3], 0, "ne")], brif(8, 7, 8));
+        let b6: ssa.SBlock = block(6, [4, 5], [inst(ssa.BinaryIns, 8, [4, 3], 0, "ne")], brif(8, 7, 8));
         let b7: ssa.SBlock = block(7, [6], [], br(9));
         let b8: ssa.SBlock = block(8, [6], [call(9, "__sem_release_T", [0])], br(9));
-        let b9: ssa.SBlock = block(9, [7, 8], [inst(8, 10, [0, 3], 0, ""), call(11, "__fern_rc_dec", [5])], br(12));
+        let b9: ssa.SBlock = block(9, [7, 8], [inst(ssa.PhiIns, 10, [0, 3], 0, ""), call(11, "__fern_rc_dec", [5])], br(12));
         let b10: ssa.SBlock = block(10, [0], [call(12, "__fern_rc_dec", [0]), const_int(13, 0)], br(12));
-        let b12: ssa.SBlock = block(12, [9, 10], [inst(8, 14, [10, 13], 0, ""), const_int(15, 2), call(16, "__fern_alloc_reuse", [14, 15]), fresh_box(17), store(16, 8, 17)], ret(16));
+        let b12: ssa.SBlock = block(12, [9, 10], [inst(ssa.PhiIns, 14, [10, 13], 0, ""), const_int(15, 2), call(16, "__fern_alloc_reuse", [14, 15]), fresh_box(17), store(16, 8, 17)], ret(16));
         return Case { f: func(2, 18, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b12]), modes: [counted, value], returns_unit: true };
     }
     if (name == "token-reuse-writes-the-slot-read") {
@@ -578,7 +578,7 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(6, "__fern_rc_inc", [4]), call(10, "__fern_rc_dec", [0])], br(5));
         let b5: ssa.SBlock = block(5, [3, 4], [call(7, "take", [4]), const_int(8, 2), call(9, "__fern_alloc_reuse", [2, 8]), fresh_box(11), store(9, 8, 11)], ret(9));
         return Case { f: func(1, 12, [b0, b1, b2, b3, b4, b5]), modes: [counted], returns_unit: true };
@@ -590,7 +590,7 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(6, "__fern_rc_inc", [4]), call(10, "__fern_rc_dec", [0])], br(5));
         let b5: ssa.SBlock = block(5, [3, 4], [call(7, "take", [4]), const_int(8, 2), call(9, "__fern_alloc_reuse", [2, 8]), fresh_box(11), store(9, 8, 11), counted_load(12, 9, 8), store(9, 8, 3), call(13, "__fern_rc_dec", [12])], ret(9));
         return Case { f: func(1, 14, [b0, b1, b2, b3, b4, b5]), modes: [counted], returns_unit: true };
@@ -602,7 +602,7 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(9, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 2, [0, 3], 0, ""), counted_load(4, 0, 8), inst(ssa.BinaryIns, 5, [2, 3], 0, "eq")], brif(5, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(10, "__fern_rc_dec", [0])], br(5));
         let b5: ssa.SBlock = block(5, [3, 4], [call(7, "take", [4]), const_int(8, 2), call(9, "__fern_alloc_reuse", [2, 8]), store(9, 8, 3)], ret(9));
         return Case { f: func(1, 11, [b0, b1, b2, b3, b4, b5]), modes: [counted], returns_unit: true };
@@ -611,19 +611,19 @@ function pick(name: string): Case {
         // A field read off the token's box is stored back into its own slot
         // of the reused box and into a second slot: the first store keeps
         // the slot's unit, the second needs the retain.
-        let second: ssa.SInst[] = [call(8, "__fern_rc_inc", [4]), inst(9, 9, [3, 5], 0, "eq")];
+        let second: ssa.SInst[] = [call(8, "__fern_rc_inc", [4]), inst(ssa.BinaryIns, 9, [3, 5], 0, "eq")];
         if (name == "token-reuse-puts-back-and-stores-elsewhere-unretained") {
-            second = [inst(9, 9, [3, 5], 0, "eq")];
+            second = [inst(ssa.BinaryIns, 9, [3, 5], 0, "eq")];
         }
         let b0: ssa.SBlock = block(0, [], [param(0), call(1, "__fern_rc_is_unique", [0])], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [const_int(2, 0)], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 3, [0, 2], 0, ""), counted_load(4, 0, 8), const_int(5, 0), inst(9, 6, [3, 5], 0, "eq")], brif(6, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 3, [0, 2], 0, ""), counted_load(4, 0, 8), const_int(5, 0), inst(ssa.BinaryIns, 6, [3, 5], 0, "eq")], brif(6, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(7, "__fern_rc_inc", [4])], br(5));
         let b5: ssa.SBlock = block(5, [3, 4], second, brif(9, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [const_int(10, 3), call(11, "__fern_alloc_reuse", [3, 10])], br(8));
         let b7: ssa.SBlock = block(7, [5], [], br(8));
-        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 12, [11, 3], 0, ""), inst(9, 13, [3, 5], 0, "ne")], brif(13, 9, 10));
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(ssa.PhiIns, 12, [11, 3], 0, ""), inst(ssa.BinaryIns, 13, [3, 5], 0, "ne")], brif(13, 9, 10));
         let b9: ssa.SBlock = block(9, [8], [counted_load(14, 0, 16), call(15, "__fern_rc_dec", [14])], br(11));
         let b10: ssa.SBlock = block(10, [8], [call(16, "__sem_release_T", [0])], br(11));
         let b11: ssa.SBlock = block(11, [9, 10], [store(12, 8, 4), store(12, 16, 4)], ret(12));
@@ -634,15 +634,15 @@ function pick(name: string): Case {
         // its token is tested, the field read off it is moved, and the box
         // is reused through a phi of the token for the next time round.
         let b0: ssa.SBlock = block(0, [], [param(0), param(1)], br(1));
-        let b1: ssa.SBlock = block(1, [0, 9], [inst(8, 2, [0, 12], 0, ""), call(3, "__fern_rc_is_unique", [2]), const_int(4, 0)], brif(3, 2, 3));
+        let b1: ssa.SBlock = block(1, [0, 9], [inst(ssa.PhiIns, 2, [0, 12], 0, ""), call(3, "__fern_rc_is_unique", [2]), const_int(4, 0)], brif(3, 2, 3));
         let b2: ssa.SBlock = block(2, [1], [], br(4));
         let b3: ssa.SBlock = block(3, [1], [], br(4));
-        let b4: ssa.SBlock = block(4, [2, 3], [inst(8, 5, [2, 4], 0, ""), counted_load(6, 2, 8), inst(9, 7, [5, 4], 0, "eq")], brif(7, 5, 6));
+        let b4: ssa.SBlock = block(4, [2, 3], [inst(ssa.PhiIns, 5, [2, 4], 0, ""), counted_load(6, 2, 8), inst(ssa.BinaryIns, 7, [5, 4], 0, "eq")], brif(7, 5, 6));
         let b5: ssa.SBlock = block(5, [4], [call(8, "__fern_rc_inc", [6])], br(6));
-        let b6: ssa.SBlock = block(6, [4, 5], [call(9, "take", [6]), inst(9, 10, [5, 4], 0, "ne")], brif(10, 7, 8));
+        let b6: ssa.SBlock = block(6, [4, 5], [call(9, "take", [6]), inst(ssa.BinaryIns, 10, [5, 4], 0, "ne")], brif(10, 7, 8));
         let b7: ssa.SBlock = block(7, [6], [], br(9));
         let b8: ssa.SBlock = block(8, [6], [call(11, "__sem_release_T", [2])], br(9));
-        let b9: ssa.SBlock = block(9, [7, 8], [inst(8, 13, [2, 4], 0, ""), const_int(14, 2), call(12, "__fern_alloc_reuse", [13, 14]), fresh_box(15), store(12, 8, 15)], brif(1, 1, 10));
+        let b9: ssa.SBlock = block(9, [7, 8], [inst(ssa.PhiIns, 13, [2, 4], 0, ""), const_int(14, 2), call(12, "__fern_alloc_reuse", [13, 14]), fresh_box(15), store(12, 8, 15)], brif(1, 1, 10));
         let b10: ssa.SBlock = block(10, [9], [], ret(12));
         return Case { f: func(2, 16, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10]), modes: [counted, value], returns_unit: true };
     }
@@ -650,13 +650,13 @@ function pick(name: string): Case {
         // #12326: a paired call's second word, made before the token's
         // block, is settled on the first word's tag inside the walk under
         // the token's value: the walk reads the word's tag off the base.
-        let b0: ssa.SBlock = block(0, [], [param(0), call(1, "pair1", []), inst(59, 2, [], 0, "call_word"), call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), call(1, "pair1", []), inst(ssa.FlatOpIns, 2, [], 0, "call_word"), call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [call(4, "__fern_rc_dec", [0]), const_int(5, 0)], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 6, [0, 5], 0, ""), const_int(7, 0), inst(9, 8, [1, 7], 0, "eq")], brif(8, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 6, [0, 5], 0, ""), const_int(7, 0), inst(ssa.BinaryIns, 8, [1, 7], 0, "eq")], brif(8, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(9, "__fern_rc_dec", [2])], br(6));
         let b5: ssa.SBlock = block(5, [3], [], br(6));
-        let b6: ssa.SBlock = block(6, [4, 5], [inst(9, 10, [6, 7], 0, "ne")], brif(10, 7, 8));
+        let b6: ssa.SBlock = block(6, [4, 5], [inst(ssa.BinaryIns, 10, [6, 7], 0, "ne")], brif(10, 7, 8));
         let b7: ssa.SBlock = block(7, [6], [], br(9));
         let b8: ssa.SBlock = block(8, [6], [], br(9));
         let b9: ssa.SBlock = block(9, [7, 8], [const_int(11, 2), call(12, "__fern_alloc_reuse", [6, 11]), fresh_box(13), store(12, 8, 13)], ret(12));
@@ -673,10 +673,10 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0, 9], [fresh_box(1), fresh_box(2), store(1, 8, 2), call(3, "__fern_rc_is_unique", [1])], brif(3, 2, 3));
         let b2: ssa.SBlock = block(2, [1], [], br(4));
         let b3: ssa.SBlock = block(3, [1], [const_int(4, 0)], br(4));
-        let b4: ssa.SBlock = block(4, [2, 3], [inst(8, 5, [1, 4], 0, ""), const_int(6, 0), inst(9, 7, [5, 6], 0, "eq")], brif(7, 5, 6));
+        let b4: ssa.SBlock = block(4, [2, 3], [inst(ssa.PhiIns, 5, [1, 4], 0, ""), const_int(6, 0), inst(ssa.BinaryIns, 7, [5, 6], 0, "eq")], brif(7, 5, 6));
         let b5: ssa.SBlock = block(5, [4], [const_int(8, 2), call(9, "__fern_alloc_reuse", [5, 8]), counted_load(10, 1, 8), call(11, "__fern_rc_inc", [10]), store(9, 8, 11)], br(7));
         let b6: ssa.SBlock = block(6, [4], [], br(7));
-        let b7: ssa.SBlock = block(7, [5, 6], [inst(8, 12, [9, 5], 0, ""), inst(9, 13, [5, 6], 0, "ne")], brif(13, 9, 8));
+        let b7: ssa.SBlock = block(7, [5, 6], [inst(ssa.PhiIns, 12, [9, 5], 0, ""), inst(ssa.BinaryIns, 13, [5, 6], 0, "ne")], brif(13, 9, 8));
         let b8: ssa.SBlock = block(8, [7], [call(14, "__sem_release_T", [1])], br(9));
         let b9: ssa.SBlock = block(9, [7, 8], [fresh_box(15), store(12, 16, 15), call(16, "take", [12])], br(1));
         return Case { f: func(1, 17, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9]), modes: [value], returns_unit: false };
@@ -691,14 +691,14 @@ function pick(name: string): Case {
         if (name == "loop-reuses-its-carried-box-leaked") { copied = []; }
         if (name == "loop-reuses-its-carried-box-released-twice") { reused = reused.append(call(18, "__sem_release_T", [2])); }
         let b0: ssa.SBlock = block(0, [], [param(0), param(1)], br(1));
-        let b1: ssa.SBlock = block(1, [0, 11], [inst(8, 2, [0, 12], 0, "")], brif(1, 2, 12));
+        let b1: ssa.SBlock = block(1, [0, 11], [inst(ssa.PhiIns, 2, [0, 12], 0, "")], brif(1, 2, 12));
         let b2: ssa.SBlock = block(2, [1], [call(3, "__fern_rc_is_unique", [2])], brif(3, 3, 4));
         let b3: ssa.SBlock = block(3, [2], [], br(5));
         let b4: ssa.SBlock = block(4, [2], [const_int(4, 0)], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 5, [2, 4], 0, ""), const_int(6, 0), inst(9, 7, [5, 6], 0, "eq")], brif(7, 6, 7));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 5, [2, 4], 0, ""), const_int(6, 0), inst(ssa.BinaryIns, 7, [5, 6], 0, "eq")], brif(7, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [const_int(8, 2), call(9, "__fern_alloc_reuse", [5, 8]), counted_load(10, 2, 8), call(11, "__fern_rc_inc", [10]), store(9, 8, 11)], br(8));
         let b7: ssa.SBlock = block(7, [5], [], br(8));
-        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 12, [9, 5], 0, ""), inst(9, 13, [5, 6], 0, "ne")], brif(13, 9, 10));
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(ssa.PhiIns, 12, [9, 5], 0, ""), inst(ssa.BinaryIns, 13, [5, 6], 0, "ne")], brif(13, 9, 10));
         let b9: ssa.SBlock = block(9, [8], reused, br(11));
         let b10: ssa.SBlock = block(10, [8], copied, br(11));
         let b11: ssa.SBlock = block(11, [9, 10], [fresh_box(17), store(12, 16, 17)], br(1));
@@ -712,13 +712,13 @@ function pick(name: string): Case {
         // the token. Without the release, v5 keeps its unit on that path.
         let shared: ssa.SInst[] = [call(7, "__fern_rc_dec", [5]), const_int(8, 0)];
         if (name == "unique-test-of-a-literal-phi-feeds-a-reuse-unreleased") { shared = [const_int(8, 0)]; }
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(9, 2, [0, 1], 0, "eq")], brif(2, 1, 2));
-        let b1: ssa.SBlock = block(1, [0], [inst(57, 3, [], 0, "&arr|")], br(3));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(ssa.BinaryIns, 2, [0, 1], 0, "eq")], brif(2, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [inst(ssa.AggLitIns, 3, [], 0, "&arr|")], br(3));
         let b2: ssa.SBlock = block(2, [0], [fresh_box(4)], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 5, [3, 4], 0, ""), call(6, "__fern_rc_is_unique", [5])], brif(6, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 5, [3, 4], 0, ""), call(6, "__fern_rc_is_unique", [5])], brif(6, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [], br(6));
         let b5: ssa.SBlock = block(5, [3], shared, br(6));
-        let b6: ssa.SBlock = block(6, [4, 5], [inst(8, 9, [5, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10])], ret(11));
+        let b6: ssa.SBlock = block(6, [4, 5], [inst(ssa.PhiIns, 9, [5, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10])], ret(11));
         return Case { f: func(1, 12, [b0, b1, b2, b3, b4, b5, b6]), modes: [passing.Value], returns_unit: true };
     }
     if (name == "loop-updates-a-literal-record-in-two-arms" || name == "loop-updates-a-literal-record-in-two-arms-unreleased") {
@@ -729,23 +729,23 @@ function pick(name: string): Case {
         // v2. Without the release in the first arm, v2 keeps its unit there.
         let release: ssa.SInst[] = [call(14, "__fern_rc_dec", [2])];
         if (name == "loop-updates-a-literal-record-in-two-arms-unreleased") { release = []; }
-        let b0: ssa.SBlock = block(0, [], [param(0), inst(57, 1, [], 0, "&arr|")], br(1));
-        let b1: ssa.SBlock = block(1, [0, 10], [inst(8, 2, [1, 20], 0, ""), const_int(3, 0), inst(9, 4, [0, 3], 0, "eq")], brif(4, 11, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), inst(ssa.AggLitIns, 1, [], 0, "&arr|")], br(1));
+        let b1: ssa.SBlock = block(1, [0, 10], [inst(ssa.PhiIns, 2, [1, 20], 0, ""), const_int(3, 0), inst(ssa.BinaryIns, 4, [0, 3], 0, "eq")], brif(4, 11, 2));
         let b11: ssa.SBlock = block(11, [1], [], ret(2));
-        let b2: ssa.SBlock = block(2, [1], [const_int(5, 1), inst(9, 6, [0, 5], 0, "eq")], brif(6, 3, 6));
+        let b2: ssa.SBlock = block(2, [1], [const_int(5, 1), inst(ssa.BinaryIns, 6, [0, 5], 0, "eq")], brif(6, 3, 6));
         let b3: ssa.SBlock = block(3, [2], [call(7, "__fern_rc_is_unique", [2])], brif(7, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [], br(12));
         let b5: ssa.SBlock = block(5, [3], [const_int(8, 0)], br(12));
-        let b12: ssa.SBlock = block(12, [4, 5], [inst(8, 9, [2, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10]), const_int(12, 0), inst(9, 13, [9, 12], 0, "ne")], brif(13, 14, 13));
+        let b12: ssa.SBlock = block(12, [4, 5], [inst(ssa.PhiIns, 9, [2, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10]), const_int(12, 0), inst(ssa.BinaryIns, 13, [9, 12], 0, "ne")], brif(13, 14, 13));
         let b13: ssa.SBlock = block(13, [12], release, br(14));
         let b14: ssa.SBlock = block(14, [12, 13], [], br(10));
         let b6: ssa.SBlock = block(6, [2], [call(15, "__fern_rc_dec", [2]), fresh_box(16), call(17, "__fern_rc_is_unique", [16])], brif(17, 7, 8));
         let b7: ssa.SBlock = block(7, [6], [], br(15));
         let b8: ssa.SBlock = block(8, [6], [const_int(18, 0)], br(15));
-        let b15: ssa.SBlock = block(15, [7, 8], [inst(8, 19, [16, 18], 0, ""), const_int(21, 2), call(22, "__fern_alloc_reuse", [19, 21]), const_int(23, 0), inst(9, 24, [19, 23], 0, "ne")], brif(24, 17, 16));
+        let b15: ssa.SBlock = block(15, [7, 8], [inst(ssa.PhiIns, 19, [16, 18], 0, ""), const_int(21, 2), call(22, "__fern_alloc_reuse", [19, 21]), const_int(23, 0), inst(ssa.BinaryIns, 24, [19, 23], 0, "ne")], brif(24, 17, 16));
         let b16: ssa.SBlock = block(16, [15], [call(25, "__fern_rc_dec", [16])], br(17));
         let b17: ssa.SBlock = block(17, [15, 16], [], br(10));
-        let b10: ssa.SBlock = block(10, [14, 17], [inst(8, 20, [11, 22], 0, "")], br(1));
+        let b10: ssa.SBlock = block(10, [14, 17], [inst(ssa.PhiIns, 20, [11, 22], 0, "")], br(1));
         return Case { f: func(1, 26, [b0, b1, b11, b2, b3, b4, b5, b12, b13, b14, b6, b7, b8, b15, b16, b17, b10]), modes: [passing.Value], returns_unit: true };
     }
     if (name == "loop-takes-a-field-under-each-arms-token" || name == "loop-takes-a-field-under-each-arms-token-unretained") {
@@ -757,24 +757,24 @@ function pick(name: string): Case {
         let retain_b: ssa.SInst[] = [call(29, "__fern_rc_inc", [26])];
         if (name == "loop-takes-a-field-under-each-arms-token-unretained") { retain_b = []; }
         let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1)], br(1));
-        let b1: ssa.SBlock = block(1, [0, 21, 18], [inst(8, 2, [1, 12, 26], 0, ""), const_int(3, 0), inst(9, 4, [0, 3], 0, "eq")], brif(4, 2, 19));
-        let b19: ssa.SBlock = block(19, [1], [const_int(6, 1), inst(9, 7, [0, 6], 0, "eq")], brif(7, 10, 20));
+        let b1: ssa.SBlock = block(1, [0, 21, 18], [inst(ssa.PhiIns, 2, [1, 12, 26], 0, ""), const_int(3, 0), inst(ssa.BinaryIns, 4, [0, 3], 0, "eq")], brif(4, 2, 19));
+        let b19: ssa.SBlock = block(19, [1], [const_int(6, 1), inst(ssa.BinaryIns, 7, [0, 6], 0, "eq")], brif(7, 10, 20));
         let b20: ssa.SBlock = block(20, [19], [], ret(2));
         let b2: ssa.SBlock = block(2, [1], [call(33, "take", [2]), fresh_box(8), call(9, "__fern_rc_is_unique", [8])], brif(9, 3, 4));
         let b3: ssa.SBlock = block(3, [2], [], br(5));
         let b4: ssa.SBlock = block(4, [2], [const_int(10, 0)], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 11, [8, 10], 0, ""), counted_load(12, 8, 8), const_int(13, 0), inst(9, 14, [11, 13], 0, "eq")], brif(14, 6, 7));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 11, [8, 10], 0, ""), counted_load(12, 8, 8), const_int(13, 0), inst(ssa.BinaryIns, 14, [11, 13], 0, "eq")], brif(14, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [call(15, "__fern_rc_inc", [12])], br(7));
-        let b7: ssa.SBlock = block(7, [5, 6], [inst(9, 16, [11, 13], 0, "ne")], brif(16, 8, 9));
+        let b7: ssa.SBlock = block(7, [5, 6], [inst(ssa.BinaryIns, 16, [11, 13], 0, "ne")], brif(16, 8, 9));
         let b8: ssa.SBlock = block(8, [7], [call(17, "__fern_rc_dec", [8])], br(21));
         let b9: ssa.SBlock = block(9, [7], [call(18, "__sem_release_T", [8])], br(21));
         let b21: ssa.SBlock = block(21, [8, 9], [], br(1));
         let b10: ssa.SBlock = block(10, [19], [call(34, "take", [2]), fresh_box(22), call(23, "__fern_rc_is_unique", [22])], brif(23, 11, 12));
         let b11: ssa.SBlock = block(11, [10], [], br(13));
         let b12: ssa.SBlock = block(12, [10], [const_int(24, 0)], br(13));
-        let b13: ssa.SBlock = block(13, [11, 12], [inst(8, 25, [22, 24], 0, ""), counted_load(26, 22, 8), const_int(27, 0), inst(9, 28, [25, 27], 0, "eq")], brif(28, 14, 15));
+        let b13: ssa.SBlock = block(13, [11, 12], [inst(ssa.PhiIns, 25, [22, 24], 0, ""), counted_load(26, 22, 8), const_int(27, 0), inst(ssa.BinaryIns, 28, [25, 27], 0, "eq")], brif(28, 14, 15));
         let b14: ssa.SBlock = block(14, [13], retain_b, br(15));
-        let b15: ssa.SBlock = block(15, [13, 14], [inst(9, 30, [25, 27], 0, "ne")], brif(30, 16, 17));
+        let b15: ssa.SBlock = block(15, [13, 14], [inst(ssa.BinaryIns, 30, [25, 27], 0, "ne")], brif(30, 16, 17));
         let b16: ssa.SBlock = block(16, [15], [call(31, "__fern_rc_dec", [22])], br(18));
         let b17: ssa.SBlock = block(17, [15], [call(32, "__sem_release_T", [22])], br(18));
         let b18: ssa.SBlock = block(18, [16, 17], [], br(1));
@@ -788,12 +788,12 @@ function pick(name: string): Case {
         // its unit where v10 is new.
         let release: ssa.SInst[] = [call(12, "__fern_rc_dec", [5])];
         if (name == "concat-onto-its-parameter-unreleased") { release = []; }
-        let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(2, 1), const_int(3, 8), const_int(4, 7), inst(50, 5, [0, 4], 0, "arr_push_u32"), inst(9, 6, [5, 0], 0, "eq")], brif(6, 1, 2));
-        let b1: ssa.SBlock = block(1, [0], [inst(11, 8, [2, 3, 4, 5], 0, "__fern_arr_concat")], br(5));
-        let b2: ssa.SBlock = block(2, [0], [inst(11, 10, [2, 3, 4, 5], 1, "__fern_arr_concat"), inst(9, 11, [10, 5], 0, "ne")], brif(11, 3, 4));
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(2, 1), const_int(3, 8), const_int(4, 7), inst(ssa.RtCallIns, 5, [0, 4], 0, "arr_push_u32"), inst(ssa.BinaryIns, 6, [5, 0], 0, "eq")], brif(6, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [inst(ssa.CallIns, 8, [2, 3, 4, 5], 0, "__fern_arr_concat")], br(5));
+        let b2: ssa.SBlock = block(2, [0], [inst(ssa.CallIns, 10, [2, 3, 4, 5], 1, "__fern_arr_concat"), inst(ssa.BinaryIns, 11, [10, 5], 0, "ne")], brif(11, 3, 4));
         let b3: ssa.SBlock = block(3, [2], release, br(4));
         let b4: ssa.SBlock = block(4, [2, 3], [], br(5));
-        let b5: ssa.SBlock = block(5, [1, 4], [inst(8, 13, [8, 10], 0, ""), inst(9, 14, [13, 0], 0, "eq")], brif(14, 6, 7));
+        let b5: ssa.SBlock = block(5, [1, 4], [inst(ssa.PhiIns, 13, [8, 10], 0, ""), inst(ssa.BinaryIns, 14, [13, 0], 0, "eq")], brif(14, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [call(15, "__fern_rc_inc", [13])], br(7));
         let b7: ssa.SBlock = block(7, [5, 6], [], ret(13));
         return Case { f: func(2, 16, [b0, b1, b2, b3, b4, b5, b6, b7]), modes: [borrow, value], returns_unit: true };
@@ -807,12 +807,12 @@ function pick(name: string): Case {
         let back: ssa.SInst[] = [call(12, "__fern_rc_inc", [5])];
         if (name == "loop-pushes-onto-its-parameter-unretained") { back = []; }
         let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(4, 7)], br(1));
-        let b1: ssa.SBlock = block(1, [0, 5], [inst(8, 5, [0, 9], 0, "")], brif(1, 2, 6));
-        let b2: ssa.SBlock = block(2, [1], [inst(9, 7, [5, 0], 0, "eq")], brif(7, 3, 4));
-        let b3: ssa.SBlock = block(3, [2], [inst(50, 8, [5, 4], 0, "arr_push_u32")], br(5));
-        let b4: ssa.SBlock = block(4, [2], [inst(50, 10, [5, 4], 0, "arr_push_owned_u32")], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 9, [8, 10], 0, "")], br(1));
-        let b6: ssa.SBlock = block(6, [1], [inst(9, 11, [5, 0], 0, "eq")], brif(11, 7, 8));
+        let b1: ssa.SBlock = block(1, [0, 5], [inst(ssa.PhiIns, 5, [0, 9], 0, "")], brif(1, 2, 6));
+        let b2: ssa.SBlock = block(2, [1], [inst(ssa.BinaryIns, 7, [5, 0], 0, "eq")], brif(7, 3, 4));
+        let b3: ssa.SBlock = block(3, [2], [inst(ssa.RtCallIns, 8, [5, 4], 0, "arr_push_u32")], br(5));
+        let b4: ssa.SBlock = block(4, [2], [inst(ssa.RtCallIns, 10, [5, 4], 0, "arr_push_owned_u32")], br(5));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.PhiIns, 9, [8, 10], 0, "")], br(1));
+        let b6: ssa.SBlock = block(6, [1], [inst(ssa.BinaryIns, 11, [5, 0], 0, "eq")], brif(11, 7, 8));
         let b7: ssa.SBlock = block(7, [6], back, br(8));
         let b8: ssa.SBlock = block(8, [6, 7], [], ret(5));
         return Case { f: func(2, 13, [b0, b1, b2, b3, b4, b5, b6, b7, b8]), modes: [borrow, value], returns_unit: true };
@@ -826,14 +826,14 @@ function pick(name: string): Case {
         let back: ssa.SInst[] = [call(13, "__fern_rc_inc", [11])];
         if (name == "push-joins-its-parameter-unretained") { back = []; }
         let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(4, 7)], brif(1, 1, 2));
-        let b1: ssa.SBlock = block(1, [0], [inst(50, 5, [0, 4], 0, "arr_push_u32"), inst(9, 6, [5, 0], 0, "ne")], brif(6, 3, 4));
+        let b1: ssa.SBlock = block(1, [0], [inst(ssa.RtCallIns, 5, [0, 4], 0, "arr_push_u32"), inst(ssa.BinaryIns, 6, [5, 0], 0, "ne")], brif(6, 3, 4));
         let b3: ssa.SBlock = block(3, [1], [], br(4));
         let b4: ssa.SBlock = block(4, [1, 3], [], br(5));
         let b2: ssa.SBlock = block(2, [0], [], br(5));
-        let b5: ssa.SBlock = block(5, [4, 2], [inst(8, 7, [5, 0], 0, ""), inst(9, 8, [7, 0], 0, "eq")], brif(8, 6, 7));
-        let b6: ssa.SBlock = block(6, [5], [inst(50, 9, [7, 4], 0, "arr_push_u32")], br(8));
-        let b7: ssa.SBlock = block(7, [5], [inst(50, 10, [7, 4], 0, "arr_push_owned_u32")], br(8));
-        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 11, [9, 10], 0, ""), inst(9, 12, [11, 0], 0, "eq")], brif(12, 9, 10));
+        let b5: ssa.SBlock = block(5, [4, 2], [inst(ssa.PhiIns, 7, [5, 0], 0, ""), inst(ssa.BinaryIns, 8, [7, 0], 0, "eq")], brif(8, 6, 7));
+        let b6: ssa.SBlock = block(6, [5], [inst(ssa.RtCallIns, 9, [7, 4], 0, "arr_push_u32")], br(8));
+        let b7: ssa.SBlock = block(7, [5], [inst(ssa.RtCallIns, 10, [7, 4], 0, "arr_push_owned_u32")], br(8));
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(ssa.PhiIns, 11, [9, 10], 0, ""), inst(ssa.BinaryIns, 12, [11, 0], 0, "eq")], brif(12, 9, 10));
         let b9: ssa.SBlock = block(9, [8], back, br(10));
         let b10: ssa.SBlock = block(10, [8, 9], [], ret(11));
         return Case { f: func(2, 14, [b0, b1, b3, b4, b2, b5, b6, b7, b8, b9, b10]), modes: [borrow, value], returns_unit: true };
@@ -845,8 +845,8 @@ function pick(name: string): Case {
         // A store into slot 2 leaves v2 with no unit where v0 is unique.
         let slot: i32 = 1;
         if (name == "element-taken-through-a-second-constant-other-slot") { slot = 2; }
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 1), ssa.SInst { ...inst(42, 2, [0, 1], 0, ""), counted: true }, call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
-        let b1: ssa.SBlock = block(1, [0], [const_int(4, slot), const_int(5, 0), inst(43, 0 - 1, [0, 4, 5], 0, "")], br(3));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 1), ssa.SInst { ...inst(ssa.ArrAtIns, 2, [0, 1], 0, ""), counted: true }, call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [const_int(4, slot), const_int(5, 0), inst(ssa.ArrStIns, 0 - 1, [0, 4, 5], 0, "")], br(3));
         let b2: ssa.SBlock = block(2, [0], [call(6, "__fern_rc_inc", [2])], br(3));
         let b3: ssa.SBlock = block(3, [1, 2], [call(7, "__fern_rc_dec", [0])], ret(2));
         return Case { f: func(1, 8, [b0, b1, b2, b3]), modes: [counted], returns_unit: true };
@@ -859,11 +859,11 @@ function pick(name: string): Case {
         // the store reads as unproved.
         let clear: ssa.SInst[] = [const_int(21, 0), store(0, 0, 21)];
         if (name == "push-onto-a-field-keeps-its-slot") { clear = []; }
-        let b0: ssa.SBlock = block(0, [], [param(0), param(1), counted_load(11, 0, 0), call(12, "__fern_rc_is_unique", [0]), const_int(13, 0), inst(9, 14, [12, 13], 0, "eq")], brif(14, 1, 3));
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1), counted_load(11, 0, 0), call(12, "__fern_rc_is_unique", [0]), const_int(13, 0), inst(ssa.BinaryIns, 14, [12, 13], 0, "eq")], brif(14, 1, 3));
         let b1: ssa.SBlock = block(1, [0], [call(15, "__fern_arr_share_inc", [11])], br(3));
-        let b3: ssa.SBlock = block(3, [0, 1], [inst(50, 16, [11, 1], 0, "arr_push_u32"), const_int(17, 0), inst(9, 18, [12, 17], 0, "eq")], brif(18, 4, 6));
+        let b3: ssa.SBlock = block(3, [0, 1], [inst(ssa.RtCallIns, 16, [11, 1], 0, "arr_push_u32"), const_int(17, 0), inst(ssa.BinaryIns, 18, [12, 17], 0, "eq")], brif(18, 4, 6));
         let b4: ssa.SBlock = block(4, [3], [call(19, "__fern_arr_share_dec", [11])], br(6));
-        let b6: ssa.SBlock = block(6, [3, 4], [inst(9, 20, [16, 11], 0, "eq")], brif(20, 7, 9));
+        let b6: ssa.SBlock = block(6, [3, 4], [inst(ssa.BinaryIns, 20, [16, 11], 0, "eq")], brif(20, 7, 9));
         let b7: ssa.SBlock = block(7, [6], clear, br(9));
         let b9: ssa.SBlock = block(9, [6, 7], [fresh_box(27), store(27, 0, 16)], ret(27));
         return Case { f: func(2, 28, [b0, b1, b3, b4, b6, b7, b9]), modes: [borrow, value], returns_unit: true };
@@ -873,12 +873,12 @@ function pick(name: string): Case {
         // token's walk inherits the copy: under the token holding the box,
         // the token phi is that copy, so the unit the base moved into the
         // phi is the box's again and the shell release spends it.
-        let b0: ssa.SBlock = block(0, [], [fresh_box(0), fresh_box(1), store(0, 8, 1), inst(7, 2, [0], 0, ""), call(3, "__fern_rc_is_unique", [2])], brif(3, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [fresh_box(0), fresh_box(1), store(0, 8, 1), inst(ssa.CopyIns, 2, [0], 0, ""), call(3, "__fern_rc_is_unique", [2])], brif(3, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [], br(3));
         let b2: ssa.SBlock = block(2, [0], [const_int(4, 0)], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 5, [2, 4], 0, ""), counted_load(6, 2, 8), const_int(7, 0), inst(9, 8, [5, 7], 0, "eq")], brif(8, 4, 5));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 5, [2, 4], 0, ""), counted_load(6, 2, 8), const_int(7, 0), inst(ssa.BinaryIns, 8, [5, 7], 0, "eq")], brif(8, 4, 5));
         let b4: ssa.SBlock = block(4, [3], [call(9, "__fern_rc_inc", [6])], br(5));
-        let b5: ssa.SBlock = block(5, [3, 4], [inst(9, 10, [5, 7], 0, "ne")], brif(10, 6, 7));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(ssa.BinaryIns, 10, [5, 7], 0, "ne")], brif(10, 6, 7));
         let b6: ssa.SBlock = block(6, [5], [call(11, "__fern_rc_dec", [2])], br(8));
         let b7: ssa.SBlock = block(7, [5], [call(12, "__sem_release_T", [2])], br(8));
         let b8: ssa.SBlock = block(8, [6, 7], [call(13, "__fern_rc_dec", [6]), const_int(14, 0)], ret(14));
@@ -893,14 +893,14 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 2, 3));
         let b2: ssa.SBlock = block(2, [1], [], br(4));
         let b3: ssa.SBlock = block(3, [1], [], br(4));
-        let b4: ssa.SBlock = block(4, [2, 3], [inst(8, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(9, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
+        let b4: ssa.SBlock = block(4, [2, 3], [inst(ssa.PhiIns, 4, [0, 3], 0, ""), counted_load(5, 0, 8), inst(ssa.BinaryIns, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
         let b6: ssa.SBlock = block(6, [4], [call(7, "__fern_rc_inc", [5])], br(7));
-        let b7: ssa.SBlock = block(7, [4, 6], [inst(9, 8, [4, 3], 0, "ne")], brif(8, 8, 9));
+        let b7: ssa.SBlock = block(7, [4, 6], [inst(ssa.BinaryIns, 8, [4, 3], 0, "ne")], brif(8, 8, 9));
         let b8: ssa.SBlock = block(8, [7], [], br(10));
         let b9: ssa.SBlock = block(9, [7], [call(9, "__sem_release_T", [0]), const_int(10, 0)], br(10));
-        let b10: ssa.SBlock = block(10, [8, 9], [inst(8, 11, [0, 10], 0, ""), call(12, "take", [5])], br(12));
+        let b10: ssa.SBlock = block(10, [8, 9], [inst(ssa.PhiIns, 11, [0, 10], 0, ""), call(12, "take", [5])], br(12));
         let b5: ssa.SBlock = block(5, [0], [call(13, "__fern_rc_dec", [0]), const_int(14, 0)], br(12));
-        let b12: ssa.SBlock = block(12, [5, 10], [inst(8, 15, [14, 11], 0, ""), const_int(16, 2), call(17, "__fern_alloc_reuse", [15, 16]), fresh_box(18), store(17, 8, 18)], ret(17));
+        let b12: ssa.SBlock = block(12, [5, 10], [inst(ssa.PhiIns, 15, [14, 11], 0, ""), const_int(16, 2), call(17, "__fern_alloc_reuse", [15, 16]), fresh_box(18), store(17, 8, 18)], ret(17));
         return Case { f: func(2, 19, [b0, b1, b2, b3, b4, b6, b7, b8, b9, b10, b5, b12]), modes: [counted, value], returns_unit: true };
     }
     if (name == "leak-in-a-loop-body") {
@@ -920,65 +920,65 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 2, 3));
         let b2: ssa.SBlock = block(2, [1], [fresh_box(19)], br(4));
         let b3: ssa.SBlock = block(3, [1], [], br(4));
-        let b4: ssa.SBlock = block(4, [2, 3], [inst(8, 4, [0, 3], 0, ""), inst(8, 20, [19, 3], 0, ""), counted_load(5, 0, 8), inst(9, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
+        let b4: ssa.SBlock = block(4, [2, 3], [inst(ssa.PhiIns, 4, [0, 3], 0, ""), inst(ssa.PhiIns, 20, [19, 3], 0, ""), counted_load(5, 0, 8), inst(ssa.BinaryIns, 6, [4, 3], 0, "eq")], brif(6, 6, 7));
         let b6: ssa.SBlock = block(6, [4], [call(7, "__fern_rc_inc", [5])], br(7));
-        let b7: ssa.SBlock = block(7, [4, 6], [inst(9, 8, [4, 3], 0, "ne")], brif(8, 8, 9));
+        let b7: ssa.SBlock = block(7, [4, 6], [inst(ssa.BinaryIns, 8, [4, 3], 0, "ne")], brif(8, 8, 9));
         let b8: ssa.SBlock = block(8, [7], [], br(10));
         let b9: ssa.SBlock = block(9, [7], [call(9, "__sem_release_T", [0]), const_int(10, 0)], br(10));
-        let b10: ssa.SBlock = block(10, [8, 9], [inst(8, 11, [0, 10], 0, ""), call(12, "take", [5]), inst(9, 21, [20, 3], 0, "eq")], brif(21, 13, 14));
+        let b10: ssa.SBlock = block(10, [8, 9], [inst(ssa.PhiIns, 11, [0, 10], 0, ""), call(12, "take", [5]), inst(ssa.BinaryIns, 21, [20, 3], 0, "eq")], brif(21, 13, 14));
         let b13: ssa.SBlock = block(13, [10], [], br(12));
         let b14: ssa.SBlock = block(14, [10], [call(22, "__fern_rc_dec", [20])], br(12));
         let b5: ssa.SBlock = block(5, [0], [call(13, "__fern_rc_dec", [0]), const_int(14, 0)], br(12));
-        let b12: ssa.SBlock = block(12, [5, 13, 14], [inst(8, 15, [14, 11, 11], 0, ""), const_int(16, 2), call(17, "__fern_alloc_reuse", [15, 16]), fresh_box(18), store(17, 8, 18)], ret(17));
+        let b12: ssa.SBlock = block(12, [5, 13, 14], [inst(ssa.PhiIns, 15, [14, 11, 11], 0, ""), const_int(16, 2), call(17, "__fern_alloc_reuse", [15, 16]), fresh_box(18), store(17, 8, 18)], ret(17));
         return Case { f: func(2, 23, [b0, b1, b2, b3, b4, b6, b7, b8, b9, b10, b13, b14, b5, b12]), modes: [counted, value], returns_unit: true };
     }
     if (name == "scalar-lanes-return-owned-primary") {
-        let b = block(0, [], [param(0), const_int(1, 7), inst(59, 2, [1], 3, "ret_word")], ret(0));
+        let b = block(0, [], [param(0), const_int(1, 7), inst(ssa.FlatOpIns, 2, [1], 3, "ret_word")], ret(0));
         return Case { f: func(1, 3, [b]), modes: [passing.Counted], returns_unit: true };
     }
     if (name == "scalar-lanes-leaked-primary") {
-        let b = block(0, [], [param(0), const_int(1, 7), inst(59, 2, [1], 3, "ret_word")], ret(1));
+        let b = block(0, [], [param(0), const_int(1, 7), inst(ssa.FlatOpIns, 2, [1], 3, "ret_word")], ret(1));
         return Case { f: func(1, 3, [b]), modes: [passing.Counted], returns_unit: false };
     }
     if (name == "scalar-lanes-call-owned-primary") {
-        let b = block(0, [], [call(0, "case", []), inst(59, 1, [], 1, "call_word")], ret(0));
+        let b = block(0, [], [call(0, "case", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word")], ret(0));
         return Case { f: func(0, 2, [b]), modes: [], returns_unit: true };
     }
     if (name == "scalar-lanes-call-primary-leaked") {
-        let b = block(0, [], [call(0, "primary", []), inst(59, 1, [], 1, "call_word"), const_int(2, 0)], ret(2));
+        let b = block(0, [], [call(0, "primary", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word"), const_int(2, 0)], ret(2));
         return Case { f: func(0, 3, [b]), modes: [], returns_unit: false };
     }
     if (name == "scalar-lanes-call-primary-released") {
-        let b = block(0, [], [call(0, "primary", []), inst(59, 1, [], 1, "call_word"), call(2, "__fern_rc_dec", [0]), const_int(3, 0)], ret(3));
+        let b = block(0, [], [call(0, "primary", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word"), call(2, "__fern_rc_dec", [0]), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b]), modes: [], returns_unit: false };
     }
     if (name == "scalar-lane-word-freed") {
         // A word of a result that holds no unit is a raw word, as a scalar
         // result is.
-        let b = block(0, [], [call(0, "primary", []), inst(59, 1, [], 1, "call_word"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), call(4, "__fern_rc_dec", [0]), const_int(5, 0)], ret(5));
+        let b = block(0, [], [call(0, "primary", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word"), const_int(2, 8), inst(ssa.FlatOpIns, 3, [1, 2], 0, "free"), call(4, "__fern_rc_dec", [0]), const_int(5, 0)], ret(5));
         return Case { f: func(0, 6, [b]), modes: [], returns_unit: false };
     }
     if (name == "pair-word-with-no-unit-freed") {
-        let b = block(0, [], [call(0, "take", []), inst(59, 1, [], 0, "call_word"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
+        let b = block(0, [], [call(0, "take", []), inst(ssa.FlatOpIns, 1, [], 0, "call_word"), const_int(2, 8), inst(ssa.FlatOpIns, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
         return Case { f: func(0, 5, [b]), modes: [], returns_unit: false };
     }
     if (name == "area-word-with-no-unit-freed") {
-        let b = block(0, [], [param(0), inst(59, 1, [0], 0, "area_get"), const_int(2, 8), inst(59, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
+        let b = block(0, [], [param(0), inst(ssa.FlatOpIns, 1, [0], 0, "area_get"), const_int(2, 8), inst(ssa.FlatOpIns, 3, [1, 2], 0, "free"), const_int(4, 0)], ret(4));
         return Case { f: func(1, 5, [b]), modes: [passing.Value], returns_unit: false };
     }
     if (name == "op-result-with-no-unit-freed") {
-        let b = block(0, [], [inst(59, 0, [], 0, "now"), const_int(1, 8), inst(59, 2, [0, 1], 0, "free"), const_int(3, 0)], ret(3));
+        let b = block(0, [], [inst(ssa.FlatOpIns, 0, [], 0, "now"), const_int(1, 8), inst(ssa.FlatOpIns, 2, [0, 1], 0, "free"), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b]), modes: [], returns_unit: false };
     }
     if (name == "mixed-lanes-primary-tag") {
-        let b = block(0, [], [call(0, "mixed", []), inst(59, 1, [], 1, "call_word"), inst(59, 2, [], 0, "call_word"), call(3, "__fern_rc_dec", [2]), const_int(4, 0)], ret(4));
+        let b = block(0, [], [call(0, "mixed", []), inst(ssa.FlatOpIns, 1, [], 1, "call_word"), inst(ssa.FlatOpIns, 2, [], 0, "call_word"), call(3, "__fern_rc_dec", [2]), const_int(4, 0)], ret(4));
         return Case { f: func(0, 5, [b]), modes: [], returns_unit: false };
     }
     if (name == "exit-ends-the-path") {
         // An inlined body that exits leaves a zero result that the dead
         // code after the exit takes apart.
         let b0 = block(0, [], [param(0), const_int(1, 1)], brif(1, 1, 2));
-        let b1 = block(1, [0], [const_int(2, 3), inst(50, 3, [2], 0, "exit"), const_int(4, 0), counted_load(5, 4, 8), call(6, "__fern_rc_dec", [5])], br(3));
+        let b1 = block(1, [0], [const_int(2, 3), inst(ssa.RtCallIns, 3, [2], 0, "exit"), const_int(4, 0), counted_load(5, 4, 8), call(6, "__fern_rc_dec", [5])], br(3));
         let b2 = block(2, [0], [call(7, "__fern_rc_dec", [0])], br(3));
         let b3 = block(3, [1, 2], [const_int(8, 0)], ret(8));
         return Case { f: func(1, 9, [b0, b1, b2, b3]), modes: [counted], returns_unit: false };
@@ -986,24 +986,24 @@ function pick(name: string): Case {
     if (name == "unit-held-into-an-exit") {
         let b0 = block(0, [], [param(0), const_int(1, 1)], brif(1, 1, 2));
         let b1 = block(1, [0], [const_int(2, 3)], br(3));
-        let b3 = block(3, [1], [inst(50, 3, [2], 0, "exit"), const_int(4, 0)], ret(4));
+        let b3 = block(3, [1], [inst(ssa.RtCallIns, 3, [2], 0, "exit"), const_int(4, 0)], ret(4));
         let b2 = block(2, [0], [call(5, "__fern_rc_dec", [0]), const_int(6, 0)], ret(6));
         return Case { f: func(1, 7, [b0, b1, b3, b2]), modes: [counted], returns_unit: false };
     }
     if (name == "borrow-released-before-an-exit") {
-        let insts: ssa.SInst[] = [param(0), call(1, "__fern_rc_dec", [0]), const_int(2, 1), inst(50, 3, [2], 0, "exit"), const_int(4, 0)];
+        let insts: ssa.SInst[] = [param(0), call(1, "__fern_rc_dec", [0]), const_int(2, 1), inst(ssa.RtCallIns, 3, [2], 0, "exit"), const_int(4, 0)];
         return Case { f: one_block(1, 5, insts, ret(4)), modes: [borrow], returns_unit: false };
     }
     if (name == "frame-view-kept") {
         // A view of a borrowed string in the frame, with no release.
-        let insts: ssa.SInst[] = [param(0), inst(51, 1, [0], 1, ""), const_int(2, 0)];
+        let insts: ssa.SInst[] = [param(0), inst(ssa.StrViewIns, 1, [0], 1, ""), const_int(2, 0)];
         return Case { f: one_block(1, 3, insts, ret(2)), modes: [borrow], returns_unit: false };
     }
     if (name == "loop-phi-borrows-a-held-box" || name == "loop-phi-borrows-a-box-never-released" || name == "loop-phi-released-with-its-box") {
         // The phi walks from the box to its children. Nothing spends the
         // phi in the first two cases, so the box keeps its unit.
         let b0 = block(0, [], [param(0), fresh_box(1)], br(1));
-        let b1 = block(1, [0, 2], [inst(8, 2, [1, 3], 0, "")], brif(0, 2, 3));
+        let b1 = block(1, [0, 2], [inst(ssa.PhiIns, 2, [1, 3], 0, "")], brif(0, 2, 3));
         let b2 = block(2, [1], [counted_load(3, 2, 8)], br(1));
         let end: ssa.SInst[] = [];
         if (name == "loop-phi-released-with-its-box") {
@@ -1021,14 +1021,14 @@ function pick(name: string): Case {
         let b0 = block(0, [], [param(0), const_int(1, 0)], brif(0, 1, 2));
         let b1 = block(1, [0], [fresh_box(2)], br(3));
         let b2 = block(2, [0], [], br(3));
-        let b3 = block(3, [1, 2], [inst(8, 3, [2, 1], 0, "")], ret(3));
+        let b3 = block(3, [1, 2], [inst(ssa.PhiIns, 3, [2, 1], 0, "")], ret(3));
         return Case { f: func(1, 4, [b0, b1, b2, b3]), modes: [value], returns_unit: false };
     }
     if (name == "concat-result-is-its-operand" || name == "concat-new-box-keeps-the-operand") {
         // v5 is v0 grown in place, or a new array that leaves v0 its unit.
         let release: ssa.SInst[] = [call(7, "__fern_rc_dec", [0])];
         if (name == "concat-new-box-keeps-the-operand") { release = []; }
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(2, 8), const_int(3, 1), const_int(4, 0), inst(11, 5, [2, 3, 4, 0], 1, "__fern_arr_concat"), inst(9, 6, [5, 0], 64, "ne")], brif(6, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(2, 8), const_int(3, 1), const_int(4, 0), inst(ssa.CallIns, 5, [2, 3, 4, 0], 1, "__fern_arr_concat"), inst(ssa.BinaryIns, 6, [5, 0], 64, "ne")], brif(6, 1, 2));
         let b1: ssa.SBlock = block(1, [0], release, br(2));
         let b2: ssa.SBlock = block(2, [0, 1], [], ret(5));
         return Case { f: func(1, 8, [b0, b1, b2]), modes: [passing.Counted], returns_unit: true };
@@ -1037,35 +1037,35 @@ function pick(name: string): Case {
         // v2 is the borrowed v0 grown in place, or a new array.
         let fix: ssa.SInst[] = [call(4, "__fern_rc_inc", [2])];
         if (name == "push-onto-a-borrow-released-as-its-own") { fix = [call(4, "__fern_rc_dec", [2])]; }
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 7), inst(50, 2, [0, 1], 0, "arr_push_u32"), inst(9, 3, [2, 0], 64, "eq")], brif(3, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 7), inst(ssa.RtCallIns, 2, [0, 1], 0, "arr_push_u32"), inst(ssa.BinaryIns, 3, [2, 0], 64, "eq")], brif(3, 1, 2));
         let b1: ssa.SBlock = block(1, [0], fix, br(2));
         let b2: ssa.SBlock = block(2, [0, 1], [], ret(2));
         return Case { f: func(1, 5, [b0, b1, b2]), modes: [passing.Borrow], returns_unit: true };
     }
     if (name == "push-on-the-shared-arm" || name == "push-on-the-shared-arm-keeps-the-retain") {
         // The arm where v0 has another holder copies it.
-        let shared: ssa.SInst[] = [inst(50, 5, [0, 1], 0, "arr_push_u32"), call(6, "__fern_rc_dec", [0])];
-        if (name == "push-on-the-shared-arm-keeps-the-retain") { shared = [inst(50, 5, [0, 1], 0, "arr_push_u32")]; }
+        let shared: ssa.SInst[] = [inst(ssa.RtCallIns, 5, [0, 1], 0, "arr_push_u32"), call(6, "__fern_rc_dec", [0])];
+        if (name == "push-on-the-shared-arm-keeps-the-retain") { shared = [inst(ssa.RtCallIns, 5, [0, 1], 0, "arr_push_u32")]; }
         let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 7), call(2, "__fern_rc_inc", [0]), call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
-        let b1: ssa.SBlock = block(1, [0], [inst(50, 4, [0, 1], 0, "arr_push_owned_u32")], br(3));
+        let b1: ssa.SBlock = block(1, [0], [inst(ssa.RtCallIns, 4, [0, 1], 0, "arr_push_owned_u32")], br(3));
         let b2: ssa.SBlock = block(2, [0], shared, br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 7, [4, 5], 0, "")], ret(7));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 7, [4, 5], 0, "")], ret(7));
         return Case { f: func(1, 8, [b0, b1, b2, b3]), modes: [passing.Borrow], returns_unit: true };
     }
     if (name == "call-result-is-the-borrow" || name == "call-result-is-the-borrow-released") {
         // v1 holds a unit, and it may be the borrowed v0 retained by the callee.
         let back: ssa.SInst[] = [call(5, "__fern_rc_inc", [1])];
         if (name == "call-result-is-the-borrow-released") { back = [call(5, "__fern_rc_dec", [1])]; }
-        let b0: ssa.SBlock = block(0, [], [param(0), call(1, "primary", [0]), inst(9, 2, [1, 0], 64, "eq")], brif(2, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), call(1, "primary", [0]), inst(ssa.BinaryIns, 2, [1, 0], 64, "eq")], brif(2, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [call(3, "__fern_rc_dec", [1])], br(2));
-        let b2: ssa.SBlock = block(2, [0, 1], [inst(9, 4, [1, 0], 64, "eq")], brif(4, 3, 4));
+        let b2: ssa.SBlock = block(2, [0, 1], [inst(ssa.BinaryIns, 4, [1, 0], 64, "eq")], brif(4, 3, 4));
         let b3: ssa.SBlock = block(3, [2], back, br(4));
         let b4: ssa.SBlock = block(4, [2, 3], [], ret(1));
         return Case { f: func(1, 6, [b0, b1, b2, b3, b4]), modes: [passing.Borrow], returns_unit: true };
     }
     if (name == "indirect-call-takes-its-operand") {
         // Operand 0 of the call through v1 hands its unit to the callee.
-        let b0: ssa.SBlock = block(0, [], [fresh_box(0), const_int(1, 0), inst(56, 2, [1, 0], 0, "1"), const_int(3, 0)], ret(3));
+        let b0: ssa.SBlock = block(0, [], [fresh_box(0), const_int(1, 0), inst(ssa.CallIndIns, 2, [1, 0], 0, "1"), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b0]), modes: [], returns_unit: false };
     }
     if (name == "indirect-call-reads-a-phi" || name == "indirect-call-takes-a-phi") {
@@ -1075,31 +1075,31 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [param(0), param(1), fresh_box(2)], brif(1, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [counted_load(3, 2, 8)], br(3));
         let b2: ssa.SBlock = block(2, [0], [], br(3));
-        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 5, [3, 2], 0, ""), inst(56, 4, [0, 5], 0, units), call(6, "__fern_rc_dec", [2]), const_int(7, 0)], ret(7));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(ssa.PhiIns, 5, [3, 2], 0, ""), inst(ssa.CallIndIns, 4, [0, 5], 0, units), call(6, "__fern_rc_dec", [2]), const_int(7, 0)], ret(7));
         return Case { f: func(2, 8, [b0, b1, b2, b3]), modes: [borrow, passing.Value], returns_unit: false };
     }
     if (name == "indirect-call-result-released" || name == "indirect-call-result-leaked") {
         // The result of the call through v0 holds a unit (ir.call_units_result).
         let release: ssa.SInst[] = [call(2, "__fern_rc_dec", [1])];
         if (name == "indirect-call-result-leaked") { release = []; }
-        let insts: ssa.SInst[] = [const_int(0, 0), inst(56, 1, [0], 0, "268435456")];
+        let insts: ssa.SInst[] = [const_int(0, 0), inst(ssa.CallIndIns, 1, [0], 0, "268435456")];
         for x in release { insts = insts.append(x); }
         let b0: ssa.SBlock = block(0, [], insts.append(const_int(3, 0)), ret(3));
         return Case { f: func(0, 4, [b0]), modes: [], returns_unit: false };
     }
     if (name == "slot-call-takes-its-operand") {
         // ssa.slot_calls keeps the contract of the call after "slot:".
-        let b0: ssa.SBlock = block(0, [], [fresh_box(0), const_int(1, 0), inst(56, 2, [1, 0], 0, "slot:1"), const_int(3, 0)], ret(3));
+        let b0: ssa.SBlock = block(0, [], [fresh_box(0), const_int(1, 0), inst(ssa.CallIndIns, 2, [1, 0], 0, "slot:1"), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b0]), modes: [], returns_unit: false };
     }
     if (name == "indirect-call-rewritten-by-a-pass") {
         // A slot call with no contract after "slot" leaves its operand and its result unproved.
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(56, 2, [1, 1, 0], 0, "slot"), const_int(3, 0)], ret(3));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(ssa.CallIndIns, 2, [1, 1, 0], 0, "slot"), const_int(3, 0)], ret(3));
         return Case { f: func(1, 4, [b0]), modes: [passing.Counted], returns_unit: false };
     }
     if (name == "indirect-call-with-no-contract") {
         // A raw call names no contract, so its result is unproved.
-        let b0: ssa.SBlock = block(0, [], [const_int(0, 0), inst(56, 1, [0], 0, ""), call(2, "__fern_rc_dec", [1]), const_int(3, 0)], ret(3));
+        let b0: ssa.SBlock = block(0, [], [const_int(0, 0), inst(ssa.CallIndIns, 1, [0], 0, ""), call(2, "__fern_rc_dec", [1]), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b0]), modes: [], returns_unit: false };
     }
     if (name == "unknown-callee-refused") {
@@ -1115,7 +1115,7 @@ function pick(name: string): Case {
     }
     if (name == "null-tested-against-an-i64-zero") {
         // A 64-bit zero is a constant whose text is its value.
-        let b0: ssa.SBlock = block(0, [], [call(0, "__fern_str_own", []), inst(3, 1, [], 64, "0"), inst(9, 2, [0, 1], 64, "ne")], brif(2, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [call(0, "__fern_str_own", []), inst(ssa.ConstI64Ins, 1, [], 64, "0"), inst(ssa.BinaryIns, 2, [0, 1], 64, "ne")], brif(2, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [call(3, "__fern_rc_dec", [0])], br(2));
         let b2: ssa.SBlock = block(2, [0, 1], [const_int(4, 0)], ret(4));
         return Case { f: func(0, 5, [b0, b1, b2]), modes: [], returns_unit: false };

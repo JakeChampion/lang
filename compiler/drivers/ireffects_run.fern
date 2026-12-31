@@ -1,6 +1,7 @@
 import "../ir";
 import "../ireffects";
 import "../util";
+import "std/option";
 
 // A pass that gives `after` from `before`. `why` is a part of the report, or
 // it is empty for a valid pass.
@@ -19,7 +20,7 @@ function store(at: i32): ir.Op[] {
 }
 
 function atomic(kind: string): ir.Op {
-  return ir.Op { ...word(0), kind_tag: ir.kind_id(kind) };
+  return ir.Op { ...word(0), kind_tag: ir.kind_named(kind).unwrap_or(ir.NoKind) };
 }
 
 function join(parts: ir.Op[][]): ir.Op[] {
@@ -112,8 +113,8 @@ struct Effect { op: ir.Op, bits: i32 }
 
 function table_agrees(): bool {
   let rows: Effect[] = [
-    Effect { op: ir.op_bin("add", 32, false), bits: 0 },
-    Effect { op: ir.op_float("fsqrt"), bits: 0 },
+    Effect { op: ir.op_bin(ir.AddKind, 32, false), bits: 0 },
+    Effect { op: ir.op_float(ir.FsqrtKind), bits: 0 },
     Effect { op: ir.op_load_i64(), bits: ireffects.READS },
     Effect { op: ir.op_store_i64(), bits: ireffects.WRITES },
     Effect { op: ir.op_raw_store8(), bits: ireffects.WRITES },
@@ -147,7 +148,7 @@ function passes_agree(): bool {
   let out = ireffects.optimize_ops("f", body, 0, 1);
   let kept: string[] = [];
   for o in out.ops {
-    if o.kind_tag == ir.K_CALL_DIRECT || o.kind_tag == ir.K_STORE_I32 {
+    if o.kind_tag == ir.CallDirectKind || o.kind_tag == ir.StoreI32Kind {
       kept = kept.append(ir.kind_name(o.kind_tag));
     }
   }

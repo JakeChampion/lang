@@ -94,24 +94,24 @@ function block_positions(f: ssa.SFunc): Graph {
 }
 
 function constant(op: ssa.SInst): bool {
-  return op.args.len() == 0 && op.str == "" && (op.imm == 0 || op.imm == 1 || op.kind_tag == ssa.CONST_INT && (op.imm == 7 || op.imm == 9));
+  return op.args.len() == 0 && op.str == "" && (op.imm == 0 || op.imm == 1 || op.kind_tag == ssa.ConstIntIns && (op.imm == 7 || op.imm == 9));
 }
 
 function unary(op: ssa.SInst): bool {
-  return op.args.len() == 1 && (op.kind_tag == ssa.COPY && op.str == "" || op.kind_tag == ssa.UNARY && op.str == "!" || op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique");
+  return op.args.len() == 1 && (op.kind_tag == ssa.CopyIns && op.str == "" || op.kind_tag == ssa.UnaryIns && op.str == "!" || op.kind_tag == ssa.CallIns && op.str == "__fern_rc_is_unique");
 }
 
 function operation(op: ssa.SInst, b: ssa.SBlock, entry: i32): bool {
-  if op.kind_tag == ssa.PARAM {
+  if op.kind_tag == ssa.ParamIns {
     return b.id == entry && op.imm == 0 && op.str == "" && op.args.len() == 0;
   }
-  if op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL {
+  if op.kind_tag == ssa.ConstIntIns || op.kind_tag == ssa.ConstBoolIns {
     return constant(op);
   }
-  if ssa.plain_imm(op) != 0 && !(ssa.aligned_count(op) && op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique") {
+  if ssa.plain_imm(op) != 0 && !(ssa.aligned_count(op) && op.kind_tag == ssa.CallIns && op.str == "__fern_rc_is_unique") {
     return false;
   }
-  if op.kind_tag == ssa.PHI {
+  if op.kind_tag == ssa.PhiIns {
     return b.preds.len() > 0 && op.args.len() == b.preds.len() && op.str == "";
   }
   return unary(op);
@@ -150,10 +150,10 @@ function definitions(f: ssa.SFunc, b: ssa.SBlock, prior: Graph): Graph {
     if op.result < 0 || op.result >= f.nvals || !operation(op, b, f.entry) {
       return bad;
     }
-    if op.kind_tag == ssa.PHI && body {
+    if op.kind_tag == ssa.PhiIns && body {
       return bad;
     }
-    if op.kind_tag != ssa.PHI {
+    if op.kind_tag != ssa.PhiIns {
       body = true;
     }
     values = values.append(op.result);
@@ -188,7 +188,7 @@ function declarations(f: ssa.SFunc): Graph {
       return bad;
     }
     for op in b.insts {
-      if op.kind_tag == ssa.PARAM {
+      if op.kind_tag == ssa.ParamIns {
         params += 1;
       }
     }
@@ -270,7 +270,7 @@ function available(f: ssa.SFunc, g: Graph): Graph {
     for op in b.insts {
       let i = 0;
       for arg in op.args {
-        let source = if op.kind_tag == ssa.PHI { rows[position(g.blocks, b.preds[i])] } else { row };
+        let source = if op.kind_tag == ssa.PhiIns { rows[position(g.blocks, b.preds[i])] } else { row };
         if !readable(source, g.slots, arg) {
           return Graph { ...g, ok: false };
         }
@@ -290,27 +290,27 @@ function constant_value(n: i32): i32 {
   return if n == 0 { 3 } else { if n == 1 { 4 } else { if n == 7 { 6 } else { 7 } } };
 }
 
-function unary_value(kind: i32, v: i32, unique: bool): i32 {
-  if kind == ssa.COPY || kind == ssa.PHI {
+function unary_value(kind: ssa.InstKind, v: i32, unique: bool): i32 {
+  if kind == ssa.CopyIns || kind == ssa.PhiIns {
     return v;
   }
-  if kind == ssa.UNARY && (v == 3 || v == 4) {
+  if kind == ssa.UnaryIns && (v == 3 || v == 4) {
     return if v == 3 { 4 } else { 3 };
   }
-  if kind == ssa.CALL && v == 1 {
+  if kind == ssa.CallIns && v == 1 {
     return if unique { 4 } else { 3 };
   }
   return 0;
 }
 
 function value(op: ssa.SInst, source: i32[], ids: IdIndex, phi_position: i32, unique: bool): i32 {
-  if op.kind_tag == ssa.PARAM {
+  if op.kind_tag == ssa.ParamIns {
     return 1;
   }
-  if op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL {
+  if op.kind_tag == ssa.ConstIntIns || op.kind_tag == ssa.ConstBoolIns {
     return constant_value(op.imm);
   }
-  let pos = if op.kind_tag == ssa.PHI { phi_position } else { 0 };
+  let pos = if op.kind_tag == ssa.PhiIns { phi_position } else { 0 };
   if pos < 0 {
     return 0;
   }
@@ -355,7 +355,7 @@ function run(f: ssa.SFunc, g: Graph, unique: bool): i32 {
     let incoming = values;
     let phi_position = position(g.preds[at], pred);
     for op in b.insts {
-      let v = value(op, if op.kind_tag == ssa.PHI { incoming } else { values }, g.slots, phi_position, unique);
+      let v = value(op, if op.kind_tag == ssa.PhiIns { incoming } else { values }, g.slots, phi_position, unique);
       if v == 0 {
         return 0;
       }

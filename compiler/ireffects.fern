@@ -30,54 +30,70 @@ pub function pinned(effects: i32): bool {
   return (effects & ~READS) != 0;
 }
 
-function is_control(t: i32): bool {
-  return t >= ir.K_BLOCK && t <= ir.K_BRIF || t == ir.K_BR_TABLE || t == ir.K_RETURN;
+function is_control(t: ir.OpKind): bool {
+  return match t {
+    ir.BlockKind | ir.LoopKind | ir.IfKind | ir.ElseKind | ir.EndKind | ir.BrKind | ir.BrifKind | ir.BrTableKind |
+      ir.ReturnKind => true,
+    _ => false,
+  };
 }
 
-function is_value(t: i32): bool {
-  return t >= ir.K_CONST_I32 && t <= ir.K_FROUND || t == ir.K_DROP || t == ir.K_LINE || is_control(t)
-    || t == ir.K_CONST_STRUCT || t == ir.K_AREA || t == ir.K_PTR_WIDTH || ir.is_bit_count_or_swap(t) || t == ir.K_BSWAP
-    || t == ir.K_MULHI_U || t == ir.K_MULHI_S || t == ir.K_FFMA || t == ir.K_FFMA32
-    || t == ir.K_F32_ROUND || t == ir.K_INT_TO_F32 || t >= ir.K_FS_ADD && t <= ir.K_FS_FMA
-    || ir.is_lane_kind(t) && !lane_memory(t);
+function is_value(t: ir.OpKind): bool {
+  return match t {
+    ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstI64Kind | ir.ConstF64Kind | ir.ConstStrKind | ir.ConstFuncKind |
+      ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.I32ToF64Kind | ir.F64ToI32Kind |
+      ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F64BitsKind | ir.F64FromBitsKind | ir.LoadLocalKind |
+      ir.StoreLocalKind | ir.TeeLocalKind | ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind |
+      ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind |
+      ir.NotKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind |
+      ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind | ir.FeqKind |
+      ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind | ir.FnegKind | ir.FabsKind | ir.FsqrtKind |
+      ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.DropKind | ir.LineKind | ir.ConstStructKind |
+      ir.AreaKind | ir.PtrWidthKind | ir.BswapKind | ir.MulhiUKind | ir.MulhiSKind | ir.FfmaKind | ir.Ffma32Kind |
+      ir.F32RoundKind | ir.IntToF32Kind | ir.FsAddKind | ir.FsSubKind | ir.FsMulKind | ir.FsDivKind |
+      ir.FsNarrowKind | ir.FsWidenKind | ir.FsFromBitsKind | ir.FsBitsKind | ir.FsEqKind | ir.FsNeKind | ir.FsLtKind |
+      ir.FsLeKind | ir.FsGtKind | ir.FsGeKind | ir.FsNegKind | ir.FsAbsKind | ir.FsSqrtKind | ir.FsFromIntKind |
+      ir.FsFmaKind => true,
+    _ => is_control(t) || ir.is_bit_count_or_swap(t) || ir.is_lane_kind(t) && !lane_memory(t),
+  };
 }
 
-function lane_memory(t: i32): bool {
-  return t == ir.K_VLOAD || t == ir.K_VLOAD_F32 || t == ir.K_VSTORE || t == ir.K_VGET || t == ir.K_VSET;
+function lane_memory(t: ir.OpKind): bool {
+  return t == ir.VloadKind || t == ir.VloadF32Kind || t == ir.VstoreKind || t == ir.VgetKind || t == ir.VsetKind;
 }
 
-function memory_effects(t: i32): i32 {
-  if t == ir.K_LOAD || t == ir.K_LOAD_I32 || t == ir.K_LOAD_I64 || t == ir.K_LOAD_PTR || t == ir.K_RAW_LOAD8 || t == ir.K_RAW_LOAD_PTR
-    || t == ir.K_ARR_LEN || t == ir.K_ARR_RC || t == ir.K_STR_LEN || t == ir.K_STR_DATA || t == ir.K_STR_EQ || t == ir.K_STR_CMP
-    || t == ir.K_STRUCT_GET || t == ir.K_TUPLE_GET || t == ir.K_OPT_TAG || t == ir.K_OPT_PAYLOAD
-    || t == ir.K_VARIANT_IS || t == ir.K_VARIANT_BELOW || t == ir.K_VARIANT_INDEX || t == ir.K_VLOAD || t == ir.K_VLOAD_F32 || t == ir.K_AREA_GET {
+function memory_effects(t: ir.OpKind): i32 {
+  if t == ir.LoadKind || t == ir.LoadI32Kind || t == ir.LoadI64Kind || t == ir.LoadPtrKind || t == ir.RawLoad8Kind || t == ir.RawLoadPtrKind
+    || t == ir.ArrLenKind || t == ir.ArrRcKind || t == ir.StrLenKind || t == ir.StrDataKind || t == ir.StrEqKind || t == ir.StrCmpKind
+    || t == ir.StructGetKind || t == ir.TupleGetKind || t == ir.OptTagKind || t == ir.OptPayloadKind
+    || t == ir.VariantIsKind || t == ir.VariantBelowKind || t == ir.VariantIndexKind || t == ir.VloadKind || t == ir.VloadF32Kind || t == ir.AreaGetKind {
     return READS;
   }
-  if t == ir.K_STORE || t == ir.K_STORE_I32 || t == ir.K_STORE_I64 || t == ir.K_STORE_PTR || t == ir.K_RAW_STORE8 || t == ir.K_RAW_STORE_PTR
-    || t == ir.K_MEMSET || t == ir.K_STRUCT_SET || t == ir.K_STRUCT_SET_SHAPE || t == ir.K_TUPLE_SET || t == ir.K_OPT_SET_PAYLOAD || t == ir.K_VSTORE || t == ir.K_AREA_SET {
+  if t == ir.StoreKind || t == ir.StoreI32Kind || t == ir.StoreI64Kind || t == ir.StorePtrKind || t == ir.RawStore8Kind || t == ir.RawStorePtrKind
+    || t == ir.MemsetKind || t == ir.StructSetKind || t == ir.StructSetShapeKind || t == ir.TupleSetKind || t == ir.OptSetPayloadKind || t == ir.VstoreKind || t == ir.AreaSetKind {
     return WRITES;
   }
-  if t == ir.K_MEMCPY {
+  if t == ir.MemcpyKind {
     return READS | WRITES;
   }
-  if t == ir.K_ARR_MAKE || t == ir.K_STRUCT_MAKE || t == ir.K_TUPLE_MAKE || t == ir.K_OPT_MAKE || t == ir.K_ALLOC || t == ir.K_RAW_ALLOC
-    || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT {
+  if t == ir.ArrMakeKind || t == ir.StructMakeKind || t == ir.TupleMakeKind || t == ir.OptMakeKind || t == ir.AllocKind || t == ir.RawAllocKind
+    || t == ir.AllocU8Kind || t == ir.AllocUninitKind {
     return ALLOCATES | WRITES | TRAPS;
   }
   return -1;
 }
 
-function ordered_effects(t: i32): i32 {
-  if t == ir.K_ATOMIC_LOAD_ACQUIRE || t == ir.K_MMIO_LOAD {
+function ordered_effects(t: ir.OpKind): i32 {
+  if t == ir.AtomicLoadAcquireKind || t == ir.MmioLoadKind {
     return READS | ORDERS;
   }
-  if t == ir.K_ATOMIC_STORE_RELEASE || t == ir.K_MMIO_STORE {
+  if t == ir.AtomicStoreReleaseKind || t == ir.MmioStoreKind {
     return WRITES | ORDERS;
   }
-  if t == ir.K_ATOMIC_FETCH_ADD || t == ir.K_ATOMIC_CAS {
+  if t == ir.AtomicFetchAddKind || t == ir.AtomicCasKind {
     return READS | WRITES | ORDERS;
   }
-  return if t == ir.K_FENCE { ORDERS } else { -1 };
+  return if t == ir.FenceKind { ORDERS } else { -1 };
 }
 
 function call_effects(o: ir.Op): i32 {
@@ -97,14 +113,14 @@ pub function effects_of(o: ir.Op): i32 {
   if is_value(t) {
     return 0;
   }
-  if t == ir.K_CALL_DIRECT {
+  if t == ir.CallDirectKind {
     return call_effects(o);
   }
   let trap = if o.i32_imm == 1 { 0 } else { TRAPS };
-  if t == ir.K_ARR_GET || t == ir.K_STR_INDEX || t == ir.K_VGET {
+  if t == ir.ArrGetKind || t == ir.StrIndexKind || t == ir.VgetKind {
     return READS | trap;
   }
-  if t == ir.K_ARR_SET || t == ir.K_VSET {
+  if t == ir.ArrSetKind || t == ir.VsetKind {
     return WRITES | trap;
   }
   let memory = memory_effects(t);
@@ -116,7 +132,7 @@ pub function effects_of(o: ir.Op): i32 {
 }
 
 function is_pinned(o: ir.Op): bool {
-  return o.kind_tag != ir.K_LOAD_LOCAL && o.kind_tag != ir.K_STORE_LOCAL && pinned(effects_of(o));
+  return o.kind_tag != ir.LoadLocalKind && o.kind_tag != ir.StoreLocalKind && pinned(effects_of(o));
 }
 
 function same_effect(a: ir.Op, b: ir.Op): bool {
@@ -159,7 +175,7 @@ function pinned_ops(ops: ir.Op[]): i32[] {
 // The end of the basic block that starts at `from`: the index after its last op.
 function block_end(ops: ir.Op[], from: i32): i32 {
   for i in from..ops.len() {
-    if is_control(ops[i].kind_tag) || ops[i].kind_tag == ir.K_EXIT {
+    if is_control(ops[i].kind_tag) || ops[i].kind_tag == ir.ExitKind {
       return i + 1;
     }
   }

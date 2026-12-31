@@ -8,7 +8,7 @@ import "std/envflag";
 import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-pub struct Memo { on: bool, path: string, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+pub struct Memo { on: bool, path: string, adds: usize, hits: usize, misses: usize, stamp: string }
 
 // Two digests of a function from two seeds: 128 bits, so a hit that names
 // another function is not a practical risk.
@@ -34,7 +34,7 @@ function entry_bytes(): i32 {
 }
 
 pub function off(): Memo {
-  return Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
+  return Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, stamp: "" };
 }
 
 function root(): string {
@@ -59,7 +59,7 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".table";
-  return Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
+  return Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), stamp: stamp };
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -205,7 +205,7 @@ pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rcc
   for o in ops {
     a = roll_op(a, o);
     b = roll_op(b, o);
-    if o.kind_tag == m.call_kind {
+    if o.kind_tag == ir.CallDirectKind {
       let callee = abis.lookup(o.str);
       a = roll_abi(a, callee);
       b = roll_abi(b, callee);
@@ -224,7 +224,7 @@ function head(seed: i64, m: Memo, fn_name: string, f: ssa.SFunc, own: rccertify.
 }
 
 function roll_op(d: i64, o: ir.Op): i64 {
-  let out = util.roll_flag(util.roll(util.roll(util.roll(util.roll(d, o.kind_tag), o.i32_imm), o.width), o.decl), o.unsigned);
+  let out = util.roll_flag(util.roll(util.roll(util.roll(util.roll(d, ir.kind_index(o.kind_tag)), o.i32_imm), o.width), o.decl), o.unsigned);
   return util.roll_text(util.roll_wide(util.roll_wide(out, o.i64_imm), f64_bits(o.f64_imm)), o.str);
 }
 

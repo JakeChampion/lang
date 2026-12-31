@@ -17,23 +17,23 @@ import "core/cmp";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, stack: irverifystack.StackTable, census: usize, memo: rcmemo.Memo, verify: bool, certify: i32 }
+pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, stack: irverifyclass.Shape[], census: usize, memo: rcmemo.Memo, verify: bool, certify: i32 }
 
-pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
-  let g = gate_unreported(sigs, kinds, abis);
+pub function gate(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
+  let g = gate_unreported(sigs, abis);
   if !report_on() {
     return g;
   }
   return Gate { ...g, seen: buf_new(64) };
 }
 
-pub function gate_unreported(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
+pub function gate_unreported(sigs: irverify.NameIndex, abis: rccertify.Abis): Gate {
   let certify = util.certify_mode();
   let census = 0 as usize;
   if certify == 1 || certify == 3 {
     census = buf_new(256);
   }
-  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, stack: irverifystack.stack_table(kinds.pops), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
+  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), stack: irverifyclass.shape_table(), census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
 }
 
 // External declarations keep their source arity when a unit has no lowered body.
@@ -229,7 +229,7 @@ pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32,
   if g.certify == 0 {
     return 0;
   }
-  match ssa_lift.lift_from_ir_prod(g.kinds, fn_name, n_params, n_locals, ops, false) {
+  match ssa_lift.lift_from_ir_prod(fn_name, n_params, n_locals, ops, false) {
     Ok(lifted) => {
       return certify_or_refuse(fn_name, ssa.form(lifted.func).f, ops, g);
     },
@@ -297,7 +297,7 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
     return -1;
   }
   let c = defs[t.cond];
-  if c.kind_tag != ssa.BINARY || c.args.len() != 2 {
+  if c.kind_tag != ssa.BinaryIns || c.args.len() != 2 {
     return -1;
   }
   let holds = -1;
@@ -306,7 +306,7 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
   } else {
     let a = defs[c.args[0]];
     let b = defs[c.args[1]];
-    if a.kind_tag != ssa.CONST_INT || b.kind_tag != ssa.CONST_INT || a.str != "" || b.str != "" {
+    if a.kind_tag != ssa.ConstIntIns || b.kind_tag != ssa.ConstIntIns || a.str != "" || b.str != "" {
       return -1;
     }
     holds = compared(c.ir_kind, c.imm, a.imm, b.imm);
@@ -322,11 +322,11 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
 
 // 1 when the comparison of IR kind `op` holds of a value and itself, 0 when
 // it fails, -1 when `op` is not a comparison.
-function compared_with_itself(op: i32): i32 {
-  if op == ir.K_EQ || op == ir.K_LE_S || op == ir.K_LE_U || op == ir.K_GE_S || op == ir.K_GE_U {
+function compared_with_itself(op: ir.OpKind): i32 {
+  if op == ir.EqKind || op == ir.LeSKind || op == ir.LeUKind || op == ir.GeSKind || op == ir.GeUKind {
     return 1;
   }
-  if op == ir.K_NE || op == ir.K_LT_S || op == ir.K_LT_U || op == ir.K_GT_S || op == ir.K_GT_U {
+  if op == ir.NeKind || op == ir.LtSKind || op == ir.LtUKind || op == ir.GtSKind || op == ir.GtUKind {
     return 0;
   }
   return -1;
@@ -335,11 +335,11 @@ function compared_with_itself(op: i32): i32 {
 // 1 when the comparison of IR kind `op` and `width` bits holds of the
 // constants `a` and `b`, 0 when it fails, -1 when it is not a comparison of 32
 // or 64 bits.
-function compared(op: i32, width: i32, a: i32, b: i32): i32 {
-  if op == ir.K_EQ {
+function compared(op: ir.OpKind, width: i32, a: i32, b: i32): i32 {
+  if op == ir.EqKind {
     return if a == b { 1 } else { 0 };
   }
-  if op == ir.K_NE {
+  if op == ir.NeKind {
     return if a != b { 1 } else { 0 };
   }
   if width != 32 && width != 64 || !ir.is_int_cmp_kind(op) {
@@ -347,7 +347,7 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
   }
   let x = a as i64;
   let y = b as i64;
-  let unsigned = op >= ir.K_LT_U;
+  let unsigned = op == ir.LtUKind || op == ir.LeUKind || op == ir.GtUKind || op == ir.GeUKind;
   if unsigned {
     if width == 32 {
       x &= 4294967295i64;
@@ -360,11 +360,11 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
     }
   }
   let holds = false;
-  if op == ir.K_LT_S || op == ir.K_LT_U {
+  if op == ir.LtSKind || op == ir.LtUKind {
     holds = x < y;
-  } else if op == ir.K_LE_S || op == ir.K_LE_U {
+  } else if op == ir.LeSKind || op == ir.LeUKind {
     holds = x <= y;
-  } else if op == ir.K_GT_S || op == ir.K_GT_U {
+  } else if op == ir.GtSKind || op == ir.GtUKind {
     holds = x > y;
   } else {
     holds = x >= y;
@@ -434,7 +434,7 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
       insts = insts.append(b.insts[j]);
     } else if kind == LoseRetain && ins.result >= 0 {
       // A retain's result names its operand, so the copy keeps each later read.
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CopyIns, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
     } else if kind == DoubleRelease {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });
@@ -478,7 +478,7 @@ function all_die(t: ssa.STerm, pos: i32[], dies: bool[]): bool {
 
 function calls_exit(b: ssa.SBlock): bool {
   for ins in b.insts {
-    if ins.kind_tag == ssa.RT_CALL && ins.str == "exit" {
+    if ins.kind_tag == ssa.RtCallIns && ins.str == "exit" {
       return true;
     }
   }
@@ -491,7 +491,7 @@ function literal_values(f: ssa.SFunc): i32[] {
   let lits: i32[] = [];
   for b in f.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.STR_LIT || ins.kind_tag == ssa.AGG_LIT {
+      if ins.kind_tag == ssa.StrLitIns || ins.kind_tag == ssa.AggLitIns {
         lits = lits.append(ins.result);
       }
     }
@@ -501,7 +501,7 @@ function literal_values(f: ssa.SFunc): i32[] {
     grew = false;
     for b in f.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssa.PHI && !lits.contains(ins.result) && phi_of_literals(ins, lits) {
+        if ins.kind_tag == ssa.PhiIns && !lits.contains(ins.result) && phi_of_literals(ins, lits) {
           lits = lits.append(ins.result);
           grew = true;
         }
@@ -521,7 +521,7 @@ function phi_of_literals(ins: ssa.SInst, lits: i32[]): bool {
 }
 
 function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): bool {
-  if ins.kind_tag != ssa.CALL || ins.args.len() == 0 {
+  if ins.kind_tag != ssa.CallIns || ins.args.len() == 0 {
     return false;
   }
   let s = g.rc.lookup(ins.str);

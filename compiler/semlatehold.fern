@@ -63,7 +63,7 @@ function graph_of(g: ssa.SFunc, facts: ssadeps.Facts): Graph {
         defs = defs.with(ins.result, k);
         def_block = def_block.with(ins.result, bi);
       }
-      if ins.kind_tag == ssa.PHI {
+      if ins.kind_tag == ssa.PhiIns {
         joined = marked(joined, ins.args);
       }
     }
@@ -147,7 +147,7 @@ function block_named(cands: Cand[], bi: i32): bool {
 // The arguments a call consumes, by its callee's contract.
 function spent_args(f: ssasem.Func, ins: ssa.SInst): i32[] {
   let out: i32[] = [];
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return out;
   }
   let c = f.calls.find(ins.str);
@@ -174,7 +174,7 @@ function counted_read(f: ssasem.Func, gr: Graph, v: i32): bool {
     return false;
   }
   let d = def(f, gr, v);
-  let kind = d.kind_tag == ssasem.record_get() && d.args.len() == 1 || d.kind_tag == ssasem.tuple_get() && d.args.len() == 1 || d.kind_tag == ssasem.array_get() && d.args.len() == 2;
+  let kind = d.kind_tag == ssa.RecordGetSem && d.args.len() == 1 || d.kind_tag == ssa.TupleGetSem && d.args.len() == 1 || d.kind_tag == ssa.ArrayGetSem && d.args.len() == 2;
   return kind && ssasem.reference(f.values[v]) && !ssasem.is_view(f.values[v]);
 }
 
@@ -259,7 +259,7 @@ function renamed_blocks(g: ssa.SFunc, gr: Graph, cands: Cand[], blocks: ssa.SBlo
     for ins in b.insts {
       match original_at(cands, bi, k) {
         Some(at) => {
-          if ins.kind_tag == ssa.PHI {
+          if ins.kind_tag == ssa.PhiIns {
             insts = insts.append(ssa.SInst { ...ins, args: renamed_phi_args(g, gr, cands, fresh, b, ins.args) });
           } else {
             insts = insts.append(ssa.SInst { ...ins, args: renamed_args(gr, cands, fresh, bi, at, ins.args) });

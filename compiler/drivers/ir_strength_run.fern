@@ -27,7 +27,7 @@ function base(): ir.Op {
   return ir.op_load_local(0);
 }
 
-function case_bin(label: string, k: i32, kind: string, width: i32): string {
+function case_bin(label: string, k: i32, kind: ir.OpKind, width: i32): string {
   let ops: ir.Op[] = [base(), ir.op_const_i32(k), ir.op_bin(kind, width, false)];
   return label + ": " + render(ir.reduce_strength(ops)) + "\n";
 }
@@ -35,66 +35,66 @@ function case_bin(label: string, k: i32, kind: string, width: i32): string {
 function main(): i32 {
   let out = "";
 
-  out += case_bin("mul_1", 1, "mul", 0);
-  out += case_bin("mul_0", 0, "mul", 0);
-  out += case_bin("mul_8", 8, "mul", 0);
-  out += case_bin("mul_2", 2, "mul", 0);
-  out += case_bin("mul_3", 3, "mul", 0);
-  out += case_bin("mul_neg8", -8, "mul", 0);
+  out += case_bin("mul_1", 1, ir.MulKind, 0);
+  out += case_bin("mul_0", 0, ir.MulKind, 0);
+  out += case_bin("mul_8", 8, ir.MulKind, 0);
+  out += case_bin("mul_2", 2, ir.MulKind, 0);
+  out += case_bin("mul_3", 3, ir.MulKind, 0);
+  out += case_bin("mul_neg8", -8, ir.MulKind, 0);
 
-  out += case_bin("add_0", 0, "add", 0);
-  out += case_bin("sub_0", 0, "sub", 0);
-  out += case_bin("or_0", 0, "or", 0);
-  out += case_bin("xor_0", 0, "xor", 0);
-  out += case_bin("shl_0", 0, "shl", 0);
-  out += case_bin("shr_s_0", 0, "shr_s", 0);
-  out += case_bin("shr_u_0", 0, "shr_u", 0);
-  out += case_bin("add_1", 1, "add", 0);
+  out += case_bin("add_0", 0, ir.AddKind, 0);
+  out += case_bin("sub_0", 0, ir.SubKind, 0);
+  out += case_bin("or_0", 0, ir.OrKind, 0);
+  out += case_bin("xor_0", 0, ir.XorKind, 0);
+  out += case_bin("shl_0", 0, ir.ShlKind, 0);
+  out += case_bin("shr_s_0", 0, ir.ShrSKind, 0);
+  out += case_bin("shr_u_0", 0, ir.ShrUKind, 0);
+  out += case_bin("add_1", 1, ir.AddKind, 0);
 
-  out += case_bin("and_0", 0, "and", 0);
-  out += case_bin("and_neg1", -1, "and", 0);
-  out += case_bin("and_7", 7, "and", 0);
+  out += case_bin("and_0", 0, ir.AndKind, 0);
+  out += case_bin("and_neg1", -1, ir.AndKind, 0);
+  out += case_bin("and_7", 7, ir.AndKind, 0);
 
-  out += case_bin("div_s_1", 1, "div_s", 0);
-  out += case_bin("div_s_8", 8, "div_s", 0);
-  out += case_bin("div_u_1", 1, "div_u", 0);
-  out += case_bin("div_u_8", 8, "div_u", 0);
-  out += case_bin("div_u_6", 6, "div_u", 0);
-  out += case_bin("rem_s_1", 1, "rem_s", 0);
-  out += case_bin("rem_s_8", 8, "rem_s", 0);
-  out += case_bin("rem_u_1", 1, "rem_u", 0);
-  out += case_bin("rem_u_8", 8, "rem_u", 0);
-  out += case_bin("rem_u_6", 6, "rem_u", 0);
+  out += case_bin("div_s_1", 1, ir.DivSKind, 0);
+  out += case_bin("div_s_8", 8, ir.DivSKind, 0);
+  out += case_bin("div_u_1", 1, ir.DivUKind, 0);
+  out += case_bin("div_u_8", 8, ir.DivUKind, 0);
+  out += case_bin("div_u_6", 6, ir.DivUKind, 0);
+  out += case_bin("rem_s_1", 1, ir.RemSKind, 0);
+  out += case_bin("rem_s_8", 8, ir.RemSKind, 0);
+  out += case_bin("rem_u_1", 1, ir.RemUKind, 0);
+  out += case_bin("rem_u_8", 8, ir.RemUKind, 0);
+  out += case_bin("rem_u_6", 6, ir.RemUKind, 0);
 
-  out += case_bin("div_s_0", 0, "div_s", 0);
-  out += case_bin("rem_u_0", 0, "rem_u", 0);
-  out += case_bin("rem_s_neg1", -1, "rem_s", 0);
-  out += case_bin("div_u_top", -2147483648, "div_u", 0);
-  out += case_bin("rem_u_top", -2147483648, "rem_u", 0);
+  out += case_bin("div_s_0", 0, ir.DivSKind, 0);
+  out += case_bin("rem_u_0", 0, ir.RemUKind, 0);
+  out += case_bin("rem_s_neg1", -1, ir.RemSKind, 0);
+  out += case_bin("div_u_top", -2147483648, ir.DivUKind, 0);
+  out += case_bin("rem_u_top", -2147483648, ir.RemUKind, 0);
 
-  out += case_bin("mul_8_w64", 8, "mul", 64);
-  out += case_bin("add_0_w64", 0, "add", 64);
+  out += case_bin("mul_8_w64", 8, ir.MulKind, 64);
+  out += case_bin("add_0_w64", 0, ir.AddKind, 64);
 
-  let textdec: ir.Op[] = [base(), ir.op_const_i32_text("8"), ir.op_bin("mul", 0, false)];
+  let textdec: ir.Op[] = [base(), ir.op_const_i32_text("8"), ir.op_bin(ir.MulKind, 0, false)];
   out = out + "mul_text_8: " + render(ir.reduce_strength(textdec)) + "\n";
-  let texthex: ir.Op[] = [base(), ir.op_const_i32_text("0x10"), ir.op_bin("mul", 0, false)];
+  let texthex: ir.Op[] = [base(), ir.op_const_i32_text("0x10"), ir.op_bin(ir.MulKind, 0, false)];
   out = out + "mul_text_hex: " + render(ir.reduce_strength(texthex)) + "\n";
 
   let chain: ir.Op[] = [
-    base(), ir.op_const_i32(4), ir.op_bin("mul", 0, false),
-    ir.op_const_i32(2), ir.op_bin("mul", 0, false),
+    base(), ir.op_const_i32(4), ir.op_bin(ir.MulKind, 0, false),
+    ir.op_const_i32(2), ir.op_bin(ir.MulKind, 0, false),
   ];
   out = out + "chain: " + render(ir.reduce_strength(chain)) + "\n";
 
   let fold_then: ir.Op[] = [
     base(), ir.op_const_i32(2), ir.op_const_i32(2),
-    ir.op_bin("add", 0, false), ir.op_bin("mul", 0, false),
+    ir.op_bin(ir.AddKind, 0, false), ir.op_bin(ir.MulKind, 0, false),
   ];
   out = out + "fold_then_strength: " + render(optimize(fold_then)) + "\n";
 
   let strength_then: ir.Op[] = [
-    base(), ir.op_const_i32(0), ir.op_bin("mul", 0, false),
-    ir.op_const_i32(5), ir.op_bin("add", 0, false),
+    base(), ir.op_const_i32(0), ir.op_bin(ir.MulKind, 0, false),
+    ir.op_const_i32(5), ir.op_bin(ir.AddKind, 0, false),
   ];
   let once = optimize(strength_then);
   out = out + "strength_then_fold: " + render(once) + "\n";
@@ -134,7 +134,7 @@ function main(): i32 {
   let ex: ir.Op[] = [ir.op_const_i32(3), ir.op_exit(), ir.op_drop(), ir.op_const_i32(0), ir.op_return()];
   out = out + "dce_exit_kept: " + render(ir.eliminate_dead_code(ex)) + "\n";
 
-  let live: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(1), ir.op_bin("add", 0, false), ir.op_return()];
+  let live: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(1), ir.op_bin(ir.AddKind, 0, false), ir.op_return()];
   out = out + "dce_live: " + render(ir.eliminate_dead_code(live)) + "\n";
 
   let dce_once = ir.eliminate_dead_code(arm);
@@ -146,7 +146,7 @@ function main(): i32 {
   out = out + "dce_idempotent=" + util.i32_to_string(dce_stable) + "\n";
 
   let both: ir.Op[] = [
-    ir.op_const_i32(2), ir.op_const_i32(2), ir.op_bin("add", 0, false),
+    ir.op_const_i32(2), ir.op_const_i32(2), ir.op_bin(ir.AddKind, 0, false),
     ir.op_return(), ir.op_const_i32(9), ir.op_drop(),
   ];
   out = out + "dce_in_optimize: " + render(optimize(both)) + "\n";
@@ -176,10 +176,10 @@ function main(): i32 {
   let tee_opt: ir.Op[] = [ir.op_const_i32(4), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()];
   out = out + "tee_in_optimize: " + render(optimize(tee_opt)) + "\n";
 
-  let cp_dead: ir.Op[] = [ir.op_const_i32(7), ir.op_tee_local(0), ir.op_const_i32(2), ir.op_bin("mul", 0, false)];
+  let cp_dead: ir.Op[] = [ir.op_const_i32(7), ir.op_tee_local(0), ir.op_const_i32(2), ir.op_bin(ir.MulKind, 0, false)];
   out = out + "cp_dead_tee: " + render(ir.propagate_copies(cp_dead)) + "\n";
 
-  let cp_read: ir.Op[] = [ir.op_const_i32(7), ir.op_tee_local(0), ir.op_load_local(0), ir.op_bin("add", 0, false)];
+  let cp_read: ir.Op[] = [ir.op_const_i32(7), ir.op_tee_local(0), ir.op_load_local(0), ir.op_bin(ir.AddKind, 0, false)];
   out = out + "cp_live_read: " + render(ir.propagate_copies(cp_read)) + "\n";
 
   let cp_store: ir.Op[] = [ir.op_const_i32(7), ir.op_tee_local(0), ir.op_const_i32(1), ir.op_store_local(0)];
@@ -193,13 +193,13 @@ function main(): i32 {
 
   let cp_pipeline: ir.Op[] = [
     ir.op_const_i32(7), ir.op_store_local(0), ir.op_load_local(0),
-    ir.op_const_i32(2), ir.op_bin("mul", 0, false), ir.op_return(),
+    ir.op_const_i32(2), ir.op_bin(ir.MulKind, 0, false), ir.op_return(),
   ];
   out = out + "cp_pipeline: " + render(optimize(cp_pipeline)) + "\n";
 
   let kp_far: ir.Op[] = [
     ir.op_const_i32(7), ir.op_store_local(0), ir.op_call_direct("side", 0), ir.op_drop(),
-    ir.op_load_local(0), ir.op_const_i32(3), ir.op_bin("add", 0, false),
+    ir.op_load_local(0), ir.op_const_i32(3), ir.op_bin(ir.AddKind, 0, false),
   ];
   out = out + "kp_far: " + render(ir.const_propagate(kp_far)) + "\n";
 
@@ -255,7 +255,7 @@ function main(): i32 {
   let kp_deep: ir.Op[] = [
     ir.op_const_i32(7), ir.op_store_local(0), ir.op_const_i32(1), ir.op_if(0),
     ir.op_block(0), ir.op_load_local(0), ir.op_const_i32(3),
-    ir.op_bin("add", 0, false), ir.op_drop(), ir.op_end(), ir.op_end(),
+    ir.op_bin(ir.AddKind, 0, false), ir.op_drop(), ir.op_end(), ir.op_end(),
     ir.op_return(),
   ];
   out = out + "kp_nested: " + render(ir.const_propagate(kp_deep)) + "\n";
@@ -311,28 +311,28 @@ function main(): i32 {
 
   let kp_opt: ir.Op[] = [
     ir.op_const_i32(7), ir.op_store_local(0), ir.op_const_i32(1), ir.op_if(0),
-    ir.op_load_local(0), ir.op_const_i32(3), ir.op_bin("add", 0, false),
+    ir.op_load_local(0), ir.op_const_i32(3), ir.op_bin(ir.AddKind, 0, false),
     ir.op_drop(), ir.op_end(), ir.op_return(),
   ];
   out = out + "kp_in_optimize: " + render(optimize(kp_opt)) + "\n";
 
-  let nf_zero: ir.Op[] = [ir.op_const_i32(0), ir.op_bin("not", 0, false)];
+  let nf_zero: ir.Op[] = [ir.op_const_i32(0), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_zero: " + render(ir.fold_const_binaries(nf_zero)) + "\n";
-  let nf_nonzero: ir.Op[] = [ir.op_const_i32(7), ir.op_bin("not", 0, false)];
+  let nf_nonzero: ir.Op[] = [ir.op_const_i32(7), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_nonzero: " + render(ir.fold_const_binaries(nf_nonzero)) + "\n";
 
-  let nf_text: ir.Op[] = [ir.op_const_i32_text("0"), ir.op_bin("not", 0, false)];
+  let nf_text: ir.Op[] = [ir.op_const_i32_text("0"), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_text: " + render(ir.fold_const_binaries(nf_text)) + "\n";
-  let nf_hex: ir.Op[] = [ir.op_const_i32_text("0x10"), ir.op_bin("not", 0, false)];
+  let nf_hex: ir.Op[] = [ir.op_const_i32_text("0x10"), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_hex_refused: " + render(ir.fold_const_binaries(nf_hex)) + "\n";
 
-  let nf_opaque: ir.Op[] = [ir.op_load_local(0), ir.op_bin("not", 0, false)];
+  let nf_opaque: ir.Op[] = [ir.op_load_local(0), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_opaque_refused: " + render(ir.fold_const_binaries(nf_opaque)) + "\n";
 
-  let nf_while: ir.Op[] = [ir.op_const_i32(1), ir.op_bin("not", 0, false), ir.op_brif(1)];
+  let nf_while: ir.Op[] = [ir.op_const_i32(1), ir.op_bin(ir.NotKind, 0, false), ir.op_brif(1)];
   out = out + "nf_while_true_test_gone: " + render(ir.fold_const_binaries(nf_while)) + "\n";
 
-  let nf_tail: ir.Op[] = [ir.op_load_local(0), ir.op_drop(), ir.op_const_i32(0), ir.op_bin("not", 0, false)];
+  let nf_tail: ir.Op[] = [ir.op_load_local(0), ir.op_drop(), ir.op_const_i32(0), ir.op_bin(ir.NotKind, 0, false)];
   out = out + "nf_at_tail: " + render(ir.fold_const_binaries(nf_tail)) + "\n";
 
   let pi_true: ir.Op[] = [
@@ -390,7 +390,7 @@ function main(): i32 {
     ir.op_const_i32(1), ir.op_if(0),
     ir.op_const_i32(0), ir.op_if(0), ir.op_const_i32(7), ir.op_drop(),
     ir.op_else(), ir.op_const_i32(2), ir.op_const_i32(3),
-    ir.op_bin("add", 0, false), ir.op_drop(), ir.op_end(),
+    ir.op_bin(ir.AddKind, 0, false), ir.op_drop(), ir.op_end(),
     ir.op_end(), ir.op_return(),
   ];
   out = out + "pi_nested_cascade: " + render(ir.fold_const_binaries(pi_nest)) + "\n";
@@ -402,7 +402,7 @@ function main(): i32 {
   }
   out = out + "pi_idempotent=" + util.i32_to_string(pi_stable) + "\n";
   let pw_loop: ir.Op[] = [
-    ir.op_loop(0), ir.op_const_i32(1), ir.op_bin("not", 0, false),
+    ir.op_loop(0), ir.op_const_i32(1), ir.op_bin(ir.NotKind, 0, false),
     ir.op_brif(1), ir.op_const_i32(7), ir.op_drop(), ir.op_br(0),
     ir.op_end(), ir.op_return(),
   ];
@@ -410,8 +410,8 @@ function main(): i32 {
 
   let wc_nested: ir.Op[] = [
     ir.op_const_i32(1), ir.op_const_i32(2), ir.op_const_i32(3),
-    ir.op_bin("mul", 0, false), ir.op_int_cast("i32"),
-    ir.op_bin("add", 0, false), ir.op_int_cast("i32"),
+    ir.op_bin(ir.MulKind, 0, false), ir.op_int_cast("i32"),
+    ir.op_bin(ir.AddKind, 0, false), ir.op_int_cast("i32"),
   ];
   out = out + "wc_nested: " + render(ir.fold_const_binaries(wc_nested)) + "\n";
 
@@ -509,21 +509,21 @@ function main(): i32 {
   }
   out = out + "zg_idempotent=" + util.i32_to_string(zg_stable) + "\n";
 
-  let f64_neg: ir.Op[] = [ir.op_const_i64_text("0"), ir.op_const_i64_text("3"), ir.op_bin("sub", 64, false)];
+  let f64_neg: ir.Op[] = [ir.op_const_i64_text("0"), ir.op_const_i64_text("3"), ir.op_bin(ir.SubKind, 64, false)];
   out = out + "f64_neg: " + render(ir.fold_const_binaries(f64_neg)) + "\n";
-  let f64_mul: ir.Op[] = [ir.op_const_i64_text("4294967296"), ir.op_const_i64_text("4294967296"), ir.op_bin("mul", 64, false)];
+  let f64_mul: ir.Op[] = [ir.op_const_i64_text("4294967296"), ir.op_const_i64_text("4294967296"), ir.op_bin(ir.MulKind, 64, false)];
   out = out + "f64_mul_wraps: " + render(ir.fold_const_binaries(f64_mul)) + "\n";
-  let f64_cmp: ir.Op[] = [ir.op_const_i64_text("5000000000"), ir.op_const_i64_text("7"), ir.op_bin("gt_s", 64, false)];
+  let f64_cmp: ir.Op[] = [ir.op_const_i64_text("5000000000"), ir.op_const_i64_text("7"), ir.op_bin(ir.GtSKind, 64, false)];
   out = out + "f64_cmp: " + render(ir.fold_const_binaries(f64_cmp)) + "\n";
-  let f64_div0: ir.Op[] = [ir.op_const_i64_text("7"), ir.op_const_i64_text("0"), ir.op_bin("div_s", 64, false)];
+  let f64_div0: ir.Op[] = [ir.op_const_i64_text("7"), ir.op_const_i64_text("0"), ir.op_bin(ir.DivSKind, 64, false)];
   out = out + "f64_div_zero_refused: " + render(ir.fold_const_binaries(f64_div0)) + "\n";
-  let f64_min: ir.Op[] = [ir.op_const_i64_text("-9223372036854775808"), ir.op_const_i64_text("-1"), ir.op_bin("div_s", 64, false)];
+  let f64_min: ir.Op[] = [ir.op_const_i64_text("-9223372036854775808"), ir.op_const_i64_text("-1"), ir.op_bin(ir.DivSKind, 64, false)];
   out = out + "f64_min_div_refused: " + render(ir.fold_const_binaries(f64_min)) + "\n";
-  let f64_minr: ir.Op[] = [ir.op_const_i64_text("-9223372036854775808"), ir.op_const_i64_text("-1"), ir.op_bin("rem_s", 64, false)];
+  let f64_minr: ir.Op[] = [ir.op_const_i64_text("-9223372036854775808"), ir.op_const_i64_text("-1"), ir.op_bin(ir.RemSKind, 64, false)];
   out = out + "f64_min_rem: " + render(ir.fold_const_binaries(f64_minr)) + "\n";
-  let f64_uns: ir.Op[] = [ir.op_const_i64_text("-8"), ir.op_const_i64_text("1"), ir.op_bin("shr_s", 64, true)];
+  let f64_uns: ir.Op[] = [ir.op_const_i64_text("-8"), ir.op_const_i64_text("1"), ir.op_bin(ir.ShrSKind, 64, true)];
   out = out + "f64_unsigned_refused: " + render(ir.fold_const_binaries(f64_uns)) + "\n";
-  let f64_hex: ir.Op[] = [ir.op_const_i64_text("0x10"), ir.op_const_i64_text("1"), ir.op_bin("add", 64, false)];
+  let f64_hex: ir.Op[] = [ir.op_const_i64_text("0x10"), ir.op_const_i64_text("1"), ir.op_bin(ir.AddKind, 64, false)];
   out = out + "f64_hex_refused: " + render(ir.fold_const_binaries(f64_hex)) + "\n";
   let f64_ext: ir.Op[] = [ir.op_const_i32(-1), ir.op_int_extend(false)];
   out = out + "f64_extend_s: " + render(ir.fold_const_binaries(f64_ext)) + "\n";
@@ -589,7 +589,7 @@ function main(): i32 {
   out = out + "ds_tee: " + render(ir.eliminate_dead_stores(ds_tee)) + "\n";
   let ds_chain: ir.Op[] = [ir.op_const_i32(1), ir.op_store_local(1), ir.op_const_i32(2), ir.op_store_local(2), ir.op_load_local(1), ir.op_load_local(2), ir.op_drop(), ir.op_drop(), ir.op_const_i32(0), ir.op_return()];
   out = out + "ds_chain: " + render(ir.eliminate_dead_stores(ds_chain)) + "\n";
-  let ds_not_top: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(1), ir.op_bin("add", 0, false), ir.op_drop(), ir.op_const_i32(0), ir.op_return()];
+  let ds_not_top: ir.Op[] = [ir.op_load_local(0), ir.op_const_i32(1), ir.op_bin(ir.AddKind, 0, false), ir.op_drop(), ir.op_const_i32(0), ir.op_return()];
   out = out + "ds_not_top: " + render(ir.eliminate_dead_stores(ds_not_top)) + "\n";
   let ds_scope: ir.Op[] = [ir.op_const_i32(1), ir.op_block(0), ir.op_drop(), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
   out = out + "ds_scope: " + render(ir.eliminate_dead_stores(ds_scope)) + "\n";
@@ -602,15 +602,15 @@ function main(): i32 {
   let ds_read_again: ir.Op[] = [ir.op_const_i32(7), ir.op_store_local(0), ir.op_load_local(0), ir.op_store_local(1), ir.op_load_local(0), ir.op_return()];
   out = out + "ds_read_again: " + render(ir.eliminate_dead_stores(ds_read_again)) + "\n";
 
-  let ds_permute: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at("vpermute", 32, 4), ir.op_drop()];
+  let ds_permute: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at(ir.VpermuteKind, 32, 4), ir.op_drop()];
   out += "ds_permute: " + render(ir.eliminate_dead_stores(ds_permute)) + "\n";
-  let ds_permute_nested: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at("vpermute", 32, 1), ir.op_load_local(2), ir.op_load_local(3), ir.op_lane_at("vpermute", 32, 2), ir.op_lane_at("vpermute", 32, 4), ir.op_drop()];
+  let ds_permute_nested: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at(ir.VpermuteKind, 32, 1), ir.op_load_local(2), ir.op_load_local(3), ir.op_lane_at(ir.VpermuteKind, 32, 2), ir.op_lane_at(ir.VpermuteKind, 32, 4), ir.op_drop()];
   out += "ds_permute_nested: " + render(ir.eliminate_dead_stores(ds_permute_nested)) + "\n";
-  let ds_permute_effect: ir.Op[] = [ir.op_call_direct("first", 0), ir.op_call_direct("second", 0), ir.op_lane_at("vpermute", 32, 4), ir.op_drop()];
+  let ds_permute_effect: ir.Op[] = [ir.op_call_direct("first", 0), ir.op_call_direct("second", 0), ir.op_lane_at(ir.VpermuteKind, 32, 4), ir.op_drop()];
   out += "ds_permute_effect: " + render(ir.eliminate_dead_stores(ds_permute_effect)) + "\n";
-  let ds_permute_trap: ir.Op[] = [ir.op_load_local(0), ir.op_lane("vload", 32), ir.op_load_local(1), ir.op_lane("vload", 32), ir.op_lane_at("vpermute", 32, 4), ir.op_drop()];
+  let ds_permute_trap: ir.Op[] = [ir.op_load_local(0), ir.op_lane(ir.VloadKind, 32), ir.op_load_local(1), ir.op_lane(ir.VloadKind, 32), ir.op_lane_at(ir.VpermuteKind, 32, 4), ir.op_drop()];
   out += "ds_permute_trap: " + render(ir.eliminate_dead_stores(ds_permute_trap)) + "\n";
-  let ds_permute_live: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at("vpermute", 32, 4), ir.op_return()];
+  let ds_permute_live: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_lane_at(ir.VpermuteKind, 32, 4), ir.op_return()];
   out += "ds_permute_live: " + render(ir.eliminate_dead_stores(ds_permute_live)) + "\n";
   let ds_f32_cast: ir.Op[] = [ir.op_load_local(0), ir.op_f32_bits(), ir.op_f32_from_bits(), ir.op_drop()];
   out += "ds_f32_cast: " + render(ir.eliminate_dead_stores(ds_f32_cast)) + "\n";

@@ -1,13 +1,13 @@
 import "../ir";
 import "../util";
 
-function op_of(id: i32, imm: i32): ir.Op {
-  return ir.Op { source: 0, kind_tag: id, i32_imm: imm, i64_imm: 0 as i64, f64_imm: 0.0, width: 0, unsigned: false, str: "", decl: -1 };
+function op_of(kind: ir.OpKind, imm: i32): ir.Op {
+  return ir.Op { source: 0, kind_tag: kind, i32_imm: imm, i64_imm: 0 as i64, f64_imm: 0.0, width: 0, unsigned: false, str: "", decl: -1 };
 }
 
-function pops_cell(id: i32): string {
-  let p0 = ir.op_pops(op_of(id, 0));
-  let p1 = ir.op_pops(op_of(id, 1));
+function pops_cell(kind: ir.OpKind): string {
+  let p0 = ir.op_pops(op_of(kind, 0));
+  let p1 = ir.op_pops(op_of(kind, 1));
   if p0 < 0 {
     return "—";
   }
@@ -21,12 +21,9 @@ function pops_cell(id: i32): string {
 }
 
 function main(): i32 {
-  for id in 1..1024 {
-    let name = ir.kind_name(id);
-    if name != "invalid" {
-      write("| `" + name + "` | " + util.i32_to_string(id) + " | " + pops_cell(id) + " | "
-        + util.i32_to_string(ir.op_pushes(op_of(id, 0))) + " |\n");
-    }
+  for kind in ir.all_kinds() {
+    write("| `" + ir.kind_name(kind) + "` | " + pops_cell(kind) + " | "
+      + util.i32_to_string(ir.op_pushes(op_of(kind, 0))) + " |\n");
   }
   return 0;
 }

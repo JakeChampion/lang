@@ -23,7 +23,7 @@ import "./wasmframing";
 // The error exit releases the units the frame holds first: the compile
 // runs the emitted-RC certifier, and a path that leaks is a finding.
 function check(own ops: ir.Op[], expected: i32, error: i32, held: i32): ir.Op[] {
-  ops = ops.append(ir.op_const_i32(expected)).append(ir.op_bin("ne", 0, false)).append(ir.op_if(0));
+  ops = ops.append(ir.op_const_i32(expected)).append(ir.op_bin(ir.NeKind, 0, false)).append(ir.op_if(0));
   let i: i32 = 0;
   while (i < held) {
     ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());

@@ -8,45 +8,45 @@ import (
 )
 
 const (
-	kConstI32     = 1
-	kConstI32Text = 2
-	kConstI64     = 3
-	kIntExtend    = 7
-	kIntWrap      = 8
-	kIntCast      = 9
-	kU32Wrap      = 10
-	kLoadLocal    = 18
-	kStoreLocal   = 19
-	kTeeLocal     = 20
-	kAdd          = 21
-	kSub          = 22
-	kMul          = 23
-	kDivS         = 24
-	kDivU         = 25
-	kRemS         = 26
-	kRemU         = 27
-	kAnd          = 28
-	kOr           = 29
-	kXor          = 30
-	kShl          = 31
-	kShrS         = 32
-	kShrU         = 33
-	kNot          = 34
-	kEq           = 35
-	kNe           = 36
-	kLtS          = 37
-	kLeS          = 38
-	kGtS          = 39
-	kGeS          = 40
-	kLtU          = 41
-	kLeU          = 42
-	kGtU          = 43
-	kGeU          = 44
-	kDrop         = 159
+	kConstI32     = "const_i32"
+	kConstI32Text = "const_i32_text"
+	kConstI64     = "const_i64"
+	kIntExtend    = "int_extend"
+	kIntWrap      = "int_wrap"
+	kIntCast      = "int_cast"
+	kU32Wrap      = "u32_wrap"
+	kLoadLocal    = "load_local"
+	kStoreLocal   = "store_local"
+	kTeeLocal     = "tee_local"
+	kAdd          = "add"
+	kSub          = "sub"
+	kMul          = "mul"
+	kDivS         = "div_s"
+	kDivU         = "div_u"
+	kRemS         = "rem_s"
+	kRemU         = "rem_u"
+	kAnd          = "and"
+	kOr           = "or"
+	kXor          = "xor"
+	kShl          = "shl"
+	kShrS         = "shr_s"
+	kShrU         = "shr_u"
+	kNot          = "not"
+	kEq           = "eq"
+	kNe           = "ne"
+	kLtS          = "lt_s"
+	kLeS          = "le_s"
+	kGtS          = "gt_s"
+	kGeS          = "ge_s"
+	kLtU          = "lt_u"
+	kLeU          = "le_u"
+	kGtU          = "gt_u"
+	kGeU          = "ge_u"
+	kDrop         = "drop"
 )
 
 func Modelled(op Op) bool {
-	switch op.Kind {
+	switch op.Name {
 	case kConstI32:
 		return op.Str == ""
 	case kConstI32Text:
@@ -64,8 +64,8 @@ func Modelled(op Op) bool {
 		return op.Str == "i32" || op.Str == "u32" || op.Str == "u8"
 	case kNot:
 		return op.Width == 0
-	}
-	if op.Kind >= kAdd && op.Kind <= kGeU {
+	case kAdd, kSub, kMul, kDivS, kDivU, kRemS, kRemU, kAnd, kOr, kXor, kShl, kShrS, kShrU,
+		kEq, kNe, kLtS, kLeS, kGtS, kGeS, kLtU, kLeU, kGtU, kGeU:
 		return op.Width == 0 || op.Width == 64
 	}
 	return false
@@ -227,7 +227,7 @@ func opWidth(op Op) int {
 }
 
 func (s *side) step(op Op) {
-	switch op.Kind {
+	switch op.Name {
 	case kConstI32:
 		s.push(value{term: lit(int64(op.I32), 32), width: 32, literal: true})
 	case kConstI32Text:
@@ -255,7 +255,7 @@ func (s *side) step(op Op) {
 }
 
 func (s *side) convert(op Op) {
-	switch op.Kind {
+	switch op.Name {
 	case kNot:
 		a := s.e.use(s.pop(), 32)
 		s.push(s.define(32, fmt.Sprintf("(ite (= %s %s) %s %s)", a, lit(0, 32), lit(1, 32), lit(0, 32))))
@@ -278,7 +278,7 @@ func (s *side) convert(op Op) {
 	default:
 		w := opWidth(op)
 		rhs := s.pop()
-		switch op.Kind {
+		switch op.Name {
 		case kDivS, kDivU, kRemS, kRemU:
 			if !rhs.literal {
 				s.e.symbolicDivisor = true
@@ -286,28 +286,28 @@ func (s *side) convert(op Op) {
 		}
 		b := s.e.use(rhs, w)
 		a := s.e.use(s.pop(), w)
-		expr, rw := binary(op.Kind, a, b, w)
+		expr, rw := binary(op.Name, a, b, w)
 		s.push(s.define(rw, expr))
 	}
 }
 
-func binary(kind int, a, b string, w int) (string, int) {
+func binary(kind, a, b string, w int) (string, int) {
 	zero := lit(0, w)
 	switch kind {
 	case kShl, kShrS, kShrU:
-		fn := map[int]string{kShl: "bvshl", kShrS: "bvashr", kShrU: "bvlshr"}[kind]
+		fn := map[string]string{kShl: "bvshl", kShrS: "bvashr", kShrU: "bvlshr"}[kind]
 		return fmt.Sprintf("(%s %s (bvand %s %s))", fn, a, b, lit(int64(w-1), w)), w
 	case kDivS, kDivU:
-		fn := map[int]string{kDivS: "bvsdiv", kDivU: "bvudiv"}[kind]
+		fn := map[string]string{kDivS: "bvsdiv", kDivU: "bvudiv"}[kind]
 		return fmt.Sprintf("(ite (= %s %s) %s (%s %s %s))", b, zero, zero, fn, a, b), w
 	case kRemS, kRemU:
-		fn := map[int]string{kRemS: "bvsrem", kRemU: "bvurem"}[kind]
+		fn := map[string]string{kRemS: "bvsrem", kRemU: "bvurem"}[kind]
 		return fmt.Sprintf("(ite (= %s %s) %s (%s %s %s))", b, zero, a, fn, a, b), w
 	}
-	if fn, ok := map[int]string{kAdd: "bvadd", kSub: "bvsub", kMul: "bvmul", kAnd: "bvand", kOr: "bvor", kXor: "bvxor"}[kind]; ok {
+	if fn, ok := map[string]string{kAdd: "bvadd", kSub: "bvsub", kMul: "bvmul", kAnd: "bvand", kOr: "bvor", kXor: "bvxor"}[kind]; ok {
 		return fmt.Sprintf("(%s %s %s)", fn, a, b), w
 	}
-	pred := map[int]string{
+	pred := map[string]string{
 		kEq: "(= %s %s)", kNe: "(not (= %s %s))",
 		kLtS: "(bvslt %s %s)", kLeS: "(bvsle %s %s)", kGtS: "(bvsgt %s %s)", kGeS: "(bvsge %s %s)",
 		kLtU: "(bvult %s %s)", kLeU: "(bvule %s %s)", kGtU: "(bvugt %s %s)", kGeU: "(bvuge %s %s)",

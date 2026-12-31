@@ -1,3 +1,4 @@
+import "../ir";
 import "../ast";
 import "../ssa";
 import "../ssa_lift";
@@ -57,7 +58,7 @@ function value(kind: i32, identity: i32, available: i32): phi.Value {
 }
 
 function inst(result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: result, args: args, imm: 0, str: "", counted: false };
 }
 
 function sparse_id(id: i32, nvals: i32): i32 {
@@ -212,7 +213,7 @@ function unit_checks(): () {
   reject(both(swapped.arena, block, [phi.Edge { ...yes, values: blank(2) }, no], 3), "invalid phi predecessor", 30);
   reject(both(swapped.arena, block, [phi.Edge { ...yes, predecessor: -1 }, no], 3), "invalid phi predecessor", 31);
   reject(both(swapped.arena, ssa.SBlock { ...block, preds: [7, 7] }, [yes, no], 3), "invalid phi predecessor", 32);
-  let nonphi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 3, args: [], imm: 0, str: "", counted: false };
+  let nonphi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 3, args: [], imm: 0, str: "", counted: false };
   reject(both(swapped.arena, ssa.SBlock { ...pair, insts: [nonphi, pair.insts[0]] }, [pair_yes, pair_no], 4), "phi predecessor arity or position", 33);
   reject(both(swapped.arena, block, [phi.Edge { ...yes, values: unique_values.with(0, value(1, old.id, old.id)) }, no], 3), "non-Boolean guarded mask", 34);
   require(is_failed(phi.is_null(swapped.arena, value(1, -1, one.id), one.id)), 35);
@@ -232,7 +233,7 @@ function actual_checks(target: platforms.Target): () {
   for body in lowered.sub.bodies {
     if body.name == "replace" {
       require(body.ok, 40);
-      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(41); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(body.name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(41); } };
       graphs = graphs.append(lifted.func);
     }
   }
@@ -241,11 +242,11 @@ function actual_checks(target: platforms.Target): () {
   let blocks: ssa.SBlock[] = [];
   let fresh_value = -1;
   for b in graph.blocks {
-    if b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PHI {
+    if b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PhiIns {
       blocks = blocks.append(b);
     }
     for op in b.insts {
-      if op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" {
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_alloc_reuse" {
         fresh_value = op.result;
       }
     }

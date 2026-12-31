@@ -17,7 +17,7 @@ function require(ok: bool, id: i32): () {
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let lifted = match ssa_lift.lift_from_ir_prod(r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   return lifted.func;
 }
 
@@ -32,7 +32,7 @@ function rename_call(r: irtables.LowerResult, from: string, to: string): irtable
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if op.kind_tag == ir.kind_id("call_direct") && op.str == from {
+    if op.kind_tag == ir.CallDirectKind && op.str == from {
       ops = ops.append(ir.op_call_direct(to, op.i32_imm));
       hits += 1;
     } else {
@@ -47,7 +47,7 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in r.ops {
-    if op.kind_tag == ir.kind_id("call_direct") && op.str == name {
+    if op.kind_tag == ir.CallDirectKind && op.str == name {
       ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct(name, 1)).append(ir.op_drop());
       hits += 1;
     }
@@ -84,7 +84,7 @@ function target_checks(target: platforms.Target): () {
   let wrong_slot: ir.Op[] = [];
   let fields = 0;
   for op in drop.ops {
-    if op.kind_tag == ir.kind_id("struct_get") {
+    if op.kind_tag == ir.StructGetKind {
       wrong_slot = wrong_slot.append(ir.Op { ...op, i32_imm: 1 });
       fields += 1;
     } else {
@@ -122,7 +122,7 @@ function target_checks(target: platforms.Target): () {
   for b in r.blocks {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
-      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_dec" {
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_rc_dec" {
         ops = ops.append(ssa.SInst { ...op, args: [op.result] });
       } else {
         ops = ops.append(op);
@@ -184,7 +184,7 @@ function many_checks(target: platforms.Target): () {
     let calls = 0;
     let fields = 0;
     for op in drop.ops {
-      if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
+      if op.kind_tag == ir.CallDirectKind && op.str == "__fern_rc_dec" {
         calls += 1;
         if calls == 2 && mutation == 0 {
           changed = changed.append(ir.op_call_direct("__fern_rc_is_unique", 1));
@@ -195,7 +195,7 @@ function many_checks(target: platforms.Target): () {
           changed = changed.append(op);
         }
       } else {
-        if op.kind_tag == ir.kind_id("struct_get") {
+        if op.kind_tag == ir.StructGetKind {
           fields += 1;
           if fields == 2 && mutation >= 2 {
             let field = 0;

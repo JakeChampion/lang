@@ -14,113 +14,93 @@ func TestSelfHostIRKindRegistry(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/ir_kind_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/ir_kind_run.fern", "ir_kind_run")
 
-	const want = "kind_count=633\n" +
-		"bijection_ok=582\n" +
-		"bijection_failures=0\n" +
-		"retired=51\n" +
-		"neg_ok=15\n" +
+	const want = "kinds=582\n" +
+		"failures=0\n" +
+		"neg_ok=16\n" +
 		"neg_failures=0\n" +
-		"unknown_id=0\n" +
-		"id0=invalid\n" +
-		"oob=invalid\n" +
-		"const_i32=1\n" +
-		"add=21\n" +
-		"call_direct=149\n" +
-		"return=160\n" +
-		"br_table=594\n" +
-		"variant_index=595\n" +
 		"is_const const_i32=1 const_str=1 add=0\n" +
 		"is_term return=1 br=1 exit=1 brif=0\n" +
 		"is_fold add=1 div_s=1 ge_s=1 fadd=0\n" +
 		"is_commute add=1 xor=1 sub=0 shl=0\n" +
 		"tag_consistency ok=291 bad=0\n"
-
-	table, err := os.ReadFile(filepath.Join("testdata", "ir-kind-ids.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	cmd := runX86_64Bin(runner, bin)
 	out, _ := cmd.Output()
 	if cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
 		t.Fatalf("ir_kind_run did not exit normally")
 	}
-	if got := string(out); got != want+string(table) {
-		t.Errorf("kind registry report mismatch:\n--- got ---\n%s\n--- want ---\n%s%s", got, want, table)
+	if got := string(out); got != want {
+		t.Errorf("kind registry report mismatch:\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 	if code := cmd.ProcessState.ExitCode(); code != 0 {
 		t.Errorf("ir_kind_run exit code = %d, want 0 (total registry failures)", code)
 	}
 }
 
+// kindVariant is the enum variant of the kind that the compiler prints as name.
+func kindVariant(name, suffix string) string {
+	var b strings.Builder
+	for _, part := range strings.Split(name, "_") {
+		b.WriteString(strings.ToUpper(part[:1]) + part[1:])
+	}
+	return b.String() + suffix
+}
+
+func compilerSource(t *testing.T, module string) string {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", module))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(src)
+}
+
 func TestSelfHostIROpConstructorTags(t *testing.T) {
-	table, err := os.ReadFile(filepath.Join("testdata", "ir-kind-ids.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(table)), "\n") {
-		name, id, _ := strings.Cut(line, "=")
-		ids[name] = id
-	}
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "ir.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	consts := map[string]string{}
-	for _, m := range regexp.MustCompile(`(?m)^pub const (K_\w+): i32 = (\d+);`).FindAllStringSubmatch(string(src), -1) {
-		consts[m[1]] = m[2]
-	}
-	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*return (?:Op \{\s*\.\.\.|counted\()?op0\((K_\w+)\)`)
-	matches := ctor.FindAllStringSubmatch(string(src), -1)
+	src := compilerSource(t, "ir.fern")
+	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*return (?:Op \{\s*\.\.\.|counted\()?op0\((\w+Kind)\)`)
+	matches := ctor.FindAllStringSubmatch(src, -1)
 	if len(matches) < 200 {
 		t.Fatalf("found %d op0 constructors in ir.fern, want at least 200 — the pattern no longer matches", len(matches))
 	}
 	for _, m := range matches {
-		kind := m[1]
-		want, ok := ids[kind]
-		if !ok {
-			t.Errorf("op_%s: no kind %q in ir-kind-ids.txt", m[1], kind)
-			continue
-		}
-		if consts[m[2]] != want {
-			t.Errorf("op_%s builds tag %s = %q, but %s is %s", m[1], m[2], consts[m[2]], kind, want)
+		if want := kindVariant(m[1], "Kind"); m[2] != want {
+			t.Errorf("op_%s builds %s, want %s", m[1], m[2], want)
 		}
 	}
-	if n := len(regexp.MustCompile(`\bop0\(`).FindAllString(string(src), -1)); n != len(matches)+1 {
+	if n := len(regexp.MustCompile(`\bop0\(`).FindAllString(src, -1)); n != len(matches)+1 {
 		t.Errorf("ir.fern has %d op0 uses but %d matched constructors (+ the definition): an unchecked call site", n, len(matches))
 	}
 }
 
-func TestSelfHostIRKindConstants(t *testing.T) {
-	table, err := os.ReadFile(filepath.Join("testdata", "ir-kind-ids.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(table)), "\n") {
-		name, id, _ := strings.Cut(line, "=")
-		ids[name] = id
-	}
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "compiler", "ir.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	konst := regexp.MustCompile(`(?m)^pub const K_(\w+): i32 = (\d+);`)
-	matches := konst.FindAllStringSubmatch(string(src), -1)
-	for _, m := range matches {
-		kind := strings.ToLower(m[1])
-		want, ok := ids[kind]
-		if !ok {
-			t.Errorf("K_%s: no kind %q in ir-kind-ids.txt", m[1], kind)
-			continue
+// The compiler checks that kind_name covers each variant. This checks that
+// each name agrees with its variant and that all_kinds lists each variant once.
+func TestSelfHostIRKindNames(t *testing.T) {
+	src := compilerSource(t, "ir.fern")
+	section := func(pattern string) string {
+		m := regexp.MustCompile(pattern).FindStringSubmatch(src)
+		if m == nil {
+			t.Fatalf("ir.fern has no %s", pattern)
 		}
-		if m[2] != want {
-			t.Errorf("K_%s is %s, but %s is %s", m[1], m[2], kind, want)
-		}
-		delete(ids, kind)
+		return m[1]
 	}
-	for kind := range ids {
-		t.Errorf("IR kind %q lacks its named constant K_%s", kind, strings.ToUpper(kind))
+	variant := regexp.MustCompile(`\b\w+Kind\b`)
+	missing := map[string]bool{}
+	for _, v := range variant.FindAllString(section(`(?s)pub enum OpKind \{(.*?)\n\}`), -1) {
+		missing[v] = v != "NoKind"
+	}
+	for _, m := range regexp.MustCompile(`(\w+Kind) => "(\w+)"`).FindAllStringSubmatch(section(`(?s)pub function kind_name\(.*?\{(.*?)\n\}`), -1) {
+		if want := kindVariant(m[2], "Kind"); m[1] != want && m[1] != "NoKind" {
+			t.Errorf("kind_name(%s) is %q, the name of %s", m[1], m[2], want)
+		}
+	}
+	for _, v := range variant.FindAllString(section(`(?s)pub function all_kinds\(.*?\{(.*?)\n\}`), -1) {
+		if !missing[v] {
+			t.Errorf("all_kinds lists %s twice, or it is not a kind", v)
+		}
+		missing[v] = false
+	}
+	for v, absent := range missing {
+		if absent {
+			t.Errorf("all_kinds does not list %s", v)
+		}
 	}
 }

@@ -37,8 +37,8 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
   return at;
 }
 
-// The kind of the instruction that defines `v`, or -1.
-function kind_of(row: ssaprepare.Emitted, v: i32): i32 {
+// The kind of the instruction that defines `v`, or ssa.NoIns.
+function kind_of(row: ssaprepare.Emitted, v: i32): ssa.InstKind {
   for block in row.body.formed.f.blocks {
     for ins in block.insts {
       if ins.result == v {
@@ -46,7 +46,7 @@ function kind_of(row: ssaprepare.Emitted, v: i32): i32 {
       }
     }
   }
-  return -1;
+  return ssa.NoIns;
 }
 
 // Whether `v` is a link loaded from a node, or a cell of the drop stack: a
@@ -56,9 +56,9 @@ function loaded_value(row: ssaprepare.Emitted, v: i32): bool {
   let loaded = false;
   for at in reached(row, v, []) {
     let kind = kind_of(row, at);
-    if kind == 40 {
+    if kind == ssa.LdAtIns {
       loaded = true;
-    } else if kind != 8 && kind != 1 && !(kind == 6 && at < row.body.formed.f.nparams) {
+    } else if kind != ssa.PhiIns && kind != ssa.ConstIntIns && !(kind == ssa.ParamIns && at < row.body.formed.f.nparams) {
       return false;
     }
   }
@@ -71,7 +71,7 @@ function reached(row: ssaprepare.Emitted, v: i32, seen: i32[]): i32[] {
     return seen;
   }
   let out = seen.append(v);
-  if kind_of(row, v) == 8 {
+  if kind_of(row, v) == ssa.PhiIns {
     for a in phi_args(row, v) {
       out = reached(row, a, out);
     }
@@ -94,7 +94,7 @@ function loaded_link(row: ssaprepare.Emitted): () {
   let calls = 0;
   for block in row.body.formed.f.blocks {
     for op in block.insts {
-      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique" {
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_rc_is_unique" {
         require(op.args.len() == 1, 203);
         require(loaded_value(row, op.args[0]), 204);
         calls += 1;

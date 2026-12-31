@@ -20,12 +20,12 @@ function require(ok: bool, id: i32): () {
 }
 
 function site_matches(b: irtables.LowerResult, site: incoming.Site): i32 {
-  let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(93); } };
+  let lifted = match ssa_lift.lift_from_ir_prod(b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(93); } };
   let found = 0;
   for block in lifted.func.blocks {
     for op in block.insts {
       if block.id == site.block && op.result == site.call {
-        require(op.kind_tag == ssa.CALL && op.str == site.consumer && op.args.len() == 2 && op.args[0] == site.argument && op.args[1] == site.incoming, 94);
+        require(op.kind_tag == ssa.CallIns && op.str == site.consumer && op.args.len() == 2 && op.args[0] == site.argument && op.args[1] == site.incoming, 94);
         found += 1;
       }
     }
@@ -165,7 +165,7 @@ function changed_name(name: string, mode: i32): string {
 }
 
 function changed_construction(op: ir.Op, mode: i32): ir.Op {
-  if op.kind_tag == ir.kind_id("struct_make") {
+  if op.kind_tag == ir.StructMakeKind {
     if mode == 3 {
       return ir.Op { ...op, i32_imm: 1 };
     }
@@ -179,11 +179,11 @@ function changed_construction(op: ir.Op, mode: i32): ir.Op {
 function changed_operations(b: irtables.LowerResult, mode: i32): ir.Op[] {
   let ops: ir.Op[] = [];
   for op in b.ops {
-    if b.name == "parent" && mode == 0 && op.kind_tag == ir.kind_id("return") {
+    if b.name == "parent" && mode == 0 && op.kind_tag == ir.ReturnKind {
       ops = ops.append(ir.op_call_direct("unknown_effect", 0)).append(ir.op_drop());
     }
     let changed = if b.name == "parent" { changed_construction(op, mode) } else { op };
-    if op.kind_tag == ir.kind_id("call_direct") {
+    if op.kind_tag == ir.CallDirectKind {
       let name = if b.name == "handoff" && mode == 1 { "unbound" } else { changed_name(op.str, mode) };
       changed = ir.Op { ...op, str: name };
     }

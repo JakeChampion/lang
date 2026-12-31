@@ -242,11 +242,11 @@ pub function reached(f: ssasem.Func, defs: ssa.SInst[], seeds: i32[], result: bo
       }
     }
     let d = defs[v];
-    if d.kind_tag == ssasem.call() {
+    if d.kind_tag == ssa.CallSem {
       if util.index_of_str(returns, d.str) < 0 {
         returns = returns.append(d.str);
       }
-    } else if d.kind_tag == ssasem.call_value() {
+    } else if d.kind_tag == ssa.CallValueSem {
       let spelling = typeinfo.spelling(f.values[v]);
       if util.index_of_str(indirect, spelling) < 0 {
         indirect = indirect.append(spelling);

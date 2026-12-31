@@ -64,9 +64,9 @@ function effects(row: ssaprepare.Emitted, architecture: platforms.Isa): () {
   let hits = 0;
   let insts: ssa.SInst[] = [];
   for op in b.insts {
-    if op.kind_tag == ssa.ST_AT {
+    if op.kind_tag == ssa.StAtIns {
       hits += 1;
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(op);
     }

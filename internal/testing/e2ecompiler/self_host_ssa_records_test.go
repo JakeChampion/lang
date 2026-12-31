@@ -10,9 +10,9 @@ records = [record];
 params = [recordType]; types = [recordType, ia, i32t, recordType, ia, i32t, i32t]; result = i32t;
 graph = ssa.SFunc { name: "replacement", nparams: 1, nvals: 7, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [
-        inst(6, 0, [], 0), field(1, 0, 0, "xs"), inst(1, 2, [], 1),
-        inst(ssasem.record_new(), 3, [1, 2], 0), field(4, 3, 0, "xs"),
-        inst(1, 5, [], 0), inst(ssasem.array_get(), 6, [4, 5], 0)
+        inst(ssa.ParamIns, 0, [], 0), field(1, 0, 0, "xs"), inst(ssa.ConstIntIns, 2, [], 1),
+        inst(ssa.RecordNewSem, 3, [1, 2], 0), field(4, 3, 0, "xs"),
+        inst(ssa.ConstIntIns, 5, [], 0), inst(ssa.ArrayGetSem, 6, [4, 5], 0)
     ], term: ret(6) }
 ] };
 `
@@ -41,14 +41,14 @@ func semanticRecordCases() []struct{ name, change, want string } {
 		{"record-unchecked-empty-field", `records = [semrecords.Record { ...record, fields: [record.fields[0], semrecords.Field { name: "", ty: i32t }] }];`, "empty record field name"},
 		{"record-inconsistent-instance-fields", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRecord, fields: [record.fields[1], record.fields[0]], checked: false });`, "inconsistent record instance schema"},
 		{"record-inconsistent-instance-arity", `records = records.append(semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] }), fields: record.fields, checked: false });`, "inconsistent record instance schema"},
-		{"record-projection-arity", `graph = change(graph, 1, inst(ssasem.record_get(), 1, [], 0));`, "record projection arity"},
+		{"record-projection-arity", `graph = change(graph, 1, inst(ssa.RecordGetSem, 1, [], 0));`, "record projection arity"},
 		{"record-negative-field-index", `graph = change(graph, 1, field(1, 0, 0 - 1, "xs"));`, "record projection index"},
 		{"record-large-field-index", `graph = change(graph, 1, field(1, 0, 2, "xs"));`, "record projection index"},
 		{"record-wrong-field-name", `graph = change(graph, 1, field(1, 0, 0, "n"));`, "record projection field identity"},
 		{"record-wrong-field-type", "types = types.with(1, sa);", "record projection type"},
-		{"record-scalar-field", `types = types.with(4, i32t); graph = change(graph, 4, field(4, 3, 1, "n")); graph = change(graph, 6, inst(7, 6, [4], 0));`, ""},
-		{"record-construction-arity", "graph = change(graph, 3, inst(ssasem.record_new(), 3, [1], 0));", "record construction arity"},
-		{"record-construction-field-type", "graph = change(graph, 3, inst(ssasem.record_new(), 3, [2, 1], 0));", "record field type"},
+		{"record-scalar-field", `types = types.with(4, i32t); graph = change(graph, 4, field(4, 3, 1, "n")); graph = change(graph, 6, inst(ssa.CopyIns, 6, [4], 0));`, ""},
+		{"record-construction-arity", "graph = change(graph, 3, inst(ssa.RecordNewSem, 3, [1], 0));", "record construction arity"},
+		{"record-construction-field-type", "graph = change(graph, 3, inst(ssa.RecordNewSem, 3, [2, 1], 0));", "record field type"},
 		{"record-construction-missing-instance", "types = types.with(3, wideRecord);", "missing record construction schema"},
 		{"record-construction-nonnominal", "types = types.with(3, ia);", "missing record construction schema"},
 	}
@@ -65,7 +65,7 @@ records = [semrecords.Record { flat: false, declared: [], secret: false, views: 
 ], checked: false }];
 params = [sa]; types = [sa, recordType]; result = recordType; modes = [passing.Counted];
 graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.record_new(), 1, [0, 0], 0)], term: ret(1) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.RecordNewSem, 1, [0, 0], 0)], term: ret(1) }
 ] };
 `
 
@@ -77,7 +77,7 @@ records = [semrecords.Record { flat: false, declared: [], secret: false, views: 
 calls = [contract("g", [ia], [passing.Borrow], ia), contract("h", [recordType, ia], [passing.Borrow, passing.Borrow], ia)];
 params = [recordType]; types = [recordType, ia, ia]; result = ia; modes = [passing.Borrow];
 graph = ssa.SFunc { name: "handed", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), field(1, 0, 0, "xs"), call_inst(2, "g", [1])], term: ret(2) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), field(1, 0, 0, "xs"), call_inst(2, "g", [1])], term: ret(2) }
 ] };
 `
 
@@ -101,12 +101,12 @@ if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.Move)) { r
 		{"record-recursive-return", unitRecordDuplicate + `
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: recordType, view: false }) }], checked: false }];
 params = [recordType]; types = [recordType]; modes = [passing.Borrow];
-graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
+graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0) }] };
 `, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.Retain)) { return 48; }`, "", ""},
 		{"record-empty-construction", unitRecordDuplicate + `
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [], checked: false }];
 params = []; types = [recordType]; modes = [];
-graph = ssa.SFunc { ...graph, nparams: 0, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssasem.record_new(), 0, [], 0)], term: ret(0) }] };
+graph = ssa.SFunc { ...graph, nparams: 0, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.RecordNewSem, 0, [], 0)], term: ret(0) }] };
 `, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.Move)) { return 49; }`, "", ""},
 		{"record-leaked-replacement", semanticRecord + "modes = [passing.Borrow];", "", `let s = find(p, 7, 6, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
 		{"record-missing-borrowed-supply", semanticRecord + "modes = [passing.Borrow];", "", `let s = find(p, 7, 3, 0 - 1); p = replace(p, ssaunits.Step { ...s, supplies: [] });`, "unit supply arity"},

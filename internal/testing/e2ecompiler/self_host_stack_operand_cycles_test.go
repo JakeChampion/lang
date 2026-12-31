@@ -30,7 +30,7 @@ func TestSelfHostStackOperandMoveCycles(t *testing.T) {
 
 const stackOperandCycleDriver = `
 function probe(homes: i32[]): () {
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 0, result: 0, args: [0,1,2,3], imm: 0, str: "", counted: false };
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.NoIns, result: 0, args: [0,1,2,3], imm: 0, str: "", counted: false };
   let destinations = ["%rax", "%rsi", "%rdi", "%r8"];
   let moves = ssa_arg_moves(ins, homes, destinations, asmcore.new_state());
   write("    movq $11, %rax\n    movq $22, %rsi\n    movq $33, %rdi\n    movq $44, %r8\n    movq $55, -8(%rbp)\n");

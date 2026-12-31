@@ -19,11 +19,11 @@ pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32
 }
 
 function scopes(ops: ir.Op[]): Scopes {
-  let k_block = ir.K_BLOCK;
-  let k_loop = ir.K_LOOP;
-  let k_if = ir.K_IF;
-  let k_else = ir.K_ELSE;
-  let k_end = ir.K_END;
+  let k_block = ir.BlockKind;
+  let k_loop = ir.LoopKind;
+  let k_if = ir.IfKind;
+  let k_else = ir.ElseKind;
+  let k_end = ir.EndKind;
   let scope_of: i32[] = [];
   let parent: i32[] = [0];
   let depth: i32[] = [0];
@@ -79,9 +79,9 @@ function common_scope(sc: Scopes, a: i32, b: i32): i32 {
 }
 
 function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
-  let k_load = ir.K_LOAD_LOCAL;
-  let k_store = ir.K_STORE_LOCAL;
-  let k_tee = ir.K_TEE_LOCAL;
+  let k_load = ir.LoadLocalKind;
+  let k_store = ir.StoreLocalKind;
+  let k_tee = ir.TeeLocalKind;
   let first = util.filled(n_locals, -1);
   let last = util.filled(n_locals, -1);
   let first_scope = util.filled(n_locals, 0);
@@ -112,7 +112,7 @@ function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
 }
 
 function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
-  let k_dyn = ir.K_DYN_DISPATCH;
+  let k_dyn = ir.DynDispatchKind;
   let pinned = filled_bool(n_locals, false);
   for o in ops {
     if o.kind_tag == k_dyn {
@@ -219,10 +219,10 @@ function slots_of_type(types: valueclass.Class[], ty: valueclass.Class): i32[] {
 }
 
 function rewrite(ops: ir.Op[], map: i32[]): ir.Op[] {
-  let k_load = ir.K_LOAD_LOCAL;
-  let k_store = ir.K_STORE_LOCAL;
-  let k_tee = ir.K_TEE_LOCAL;
-  let k_dyn = ir.K_DYN_DISPATCH;
+  let k_load = ir.LoadLocalKind;
+  let k_store = ir.StoreLocalKind;
+  let k_tee = ir.TeeLocalKind;
+  let k_dyn = ir.DynDispatchKind;
   let out: ir.Op[] = [];
   for o in ops {
     let k = o.kind_tag;

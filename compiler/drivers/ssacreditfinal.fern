@@ -1,3 +1,4 @@
+import "../ir";
 import "./ssacreditboxed" as boxed;
 import "../semlower";
 import "../ircore";
@@ -49,9 +50,9 @@ function assertion_names(fs: ssa.SFunc[]): string[] {
 
 function ownership_effect(name: string, op: ssa.SInst): bool {
   if name == "parent" {
-    return op.kind_tag == ssa.ST_AT;
+    return op.kind_tag == ssa.StAtIns;
   }
-  if op.kind_tag != ssa.CALL {
+  if op.kind_tag != ssa.CallIns {
     return false;
   }
   if name == "replace" {
@@ -67,7 +68,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
       if !changed && ownership_effect(f.name, op) {
-        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false });
         changed = true;
       } else {
         insts = insts.append(op);
@@ -79,7 +80,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
       changed = true;
     }
     if f.name == "require" && !changed {
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
       changed = true;
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
@@ -164,18 +165,18 @@ pub function run(source: string, target: platforms.Target, exiting: bool): () {
   let initial: ssa.SFunc[] = [];
   for b in util.append_all(sub.bodies, sub.extra) {
     if b.ok {
-      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(104); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(104); } };
       initial = initial.append(lifted.func);
     }
   }
   let g = match ircore.gate_program(ircore.sub_lifted(sub, driven.full), sub) { Some(g) => g, None => { exit(105); } };
   let cache = ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent);
-  let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache, ssa_lift.kind_table()).leaves;
+  let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache).leaves;
   let final: ssa.SFunc[] = [];
   let position = 0;
   for r in cache {
     if r.ok && !r.superseded {
-      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(106); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(106); } };
       final = final.append(ssaprepare.finish(ircore.body_for_emit(r.name, r), physicalbody.select(g.physical, position), lifted, leaves).formed.f);
     }
     position += 1;

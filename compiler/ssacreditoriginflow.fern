@@ -72,20 +72,20 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
       if active {
         for op in b.insts {
           let value = Value { kind: ScalarCredit, identity: 0, words: 0 };
-          if op.kind_tag == ssa.PHI {
+          if op.kind_tag == ssa.PhiIns {
             let pos = util.index_of_i32(b.preds, f.blocks[previous].id);
             value = rows[previous][util.index_of_i32(checked.values, op.args[pos])];
-          } else if op.kind_tag == ssa.PARAM {
+          } else if op.kind_tag == ssa.ParamIns {
             if op.imm == 0 {
               value = Value { ...value, identity: input };
             } else {
               value = Value { kind: RootCredit, identity: op.imm - 1, words: 0 };
             }
-          } else if op.kind_tag == ssa.CONST_INT {
+          } else if op.kind_tag == ssa.ConstIntIns {
             value = Value { ...value, identity: op.imm };
-          } else if op.kind_tag == ssa.COPY {
+          } else if op.kind_tag == ssa.CopyIns {
             value = row[util.index_of_i32(checked.values, op.args[0])];
-          } else if op.kind_tag == ssa.CALL {
+          } else if op.kind_tag == ssa.CallIns {
             for arg in op.args {
               let child = row[util.index_of_i32(checked.values, arg)];
               if child.kind != RootCredit || child.identity < 0 || child.identity > 1 || child.words != 0 || balance[child.identity] != 1 {

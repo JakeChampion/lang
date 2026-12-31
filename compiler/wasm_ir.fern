@@ -50,10 +50,10 @@ pub function str_values(cache: irtables.LowerResult[]): string[] {
   for fi in 0..cache.len() {
     let r = cache[fi];
     for i in 0..r.ops.len() {
-      if r.ops[i].kind_tag == ir.K_CONST_STR {
+      if r.ops[i].kind_tag == ir.ConstStrKind {
         vals = interned(vals, r.ops[i].str);
       }
-      if r.ops[i].kind_tag == ir.K_CONST_STRUCT {
+      if r.ops[i].kind_tag == ir.ConstStructKind {
         vals = nested_strs(vals, r.ops[i].str);
       }
     }
@@ -152,68 +152,69 @@ function need_open_file(needs: string[]): bool {
   return need(needs, "open_file") || need(needs, "open_with");
 }
 
-pub function need_ops(): string[] {
+pub function need_ops(): ir.OpKind[] {
   return [
-    "free", "args", "arr_reserve", "arr_push", "arr_push_f64", "arr_push_i64", "arr_push_owned", "arr_push_owned_i64",
-    "arr_push_owned_f64", "env", "environ", "eprint_str", "exit", "monotonic_ns", "now_ns", "now_unix_ms", "clock_resolution", "clock_set", "clone_file", "poll", "print_str", "putchar",
-    "random_bytes", "read_chunk", "read_chunk_bytes", "fd_stat", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache",
-    "fd_dup_onto", "reader_seek", "reader_splice", "reader_copy_range", "writer_splice_forever", "fd_flags", "writer_truncate", "writer_nonblocking", "writer_set_times", "read_dir", "read_dir_bytes",
-    "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_file", "read_file_bytes", "map_file",
-    "reader_close", "remove_dir_all", "remove_file", "create_dir_all", "create_dir",
-    "remove_dir", "create_link", "create_symlink", "rename", "read_link", "read_link_bytes", "set_file_times",
-    "truncate", "sleep_ms", "sleep_ns", "stat", "lstat", "str_bytes", "str_from_bytes", "str_from_bytes_range",
-    "str_split", "tcp_accept", "tcp_accept_with", "tcp_close", "tcp_listen", "tcp_listen_with",
-    "tcp_local_port", "tcp_pollable", "tcp_send_bytes", "tcp_socket_ctl", "tcp_addr_into", "temp_dir",
-    "udp_bind", "udp_bind_with", "udp_connect", "udp_recvfrom", "udp_sendto", "udp_sendto_bytes", "udp_sendmmsg", "udp_recvmmsg", "tcp_connect_with", "wasm_block",
-    "reactor_new", "reactor_ctl", "reactor_wait", "tcp_recv_into", "tcp_sendfile", "tcp_send_buf",
-    "wasm_poll", "wasm_pollable_drop", "wasm_timer_pollable", "wasm_name_lookup", "write_file", "write_file_bytes", "open_file",
-    "writer_write", "write_some", "write_bytes", "write_some_bytes", "buf_take_bytes", "buf_push_bytes_range",
-    "buf_new", "buf_push", "buf_push_range", "buf_push_mapped", "buf_push_filtered", "buf_push_expanded", "buf_push_bytes_mapped", "buf_push_bytes_filtered", "buf_push_bytes_expanded",
-    "buf_push_byte", "buf_push_u64", "buf_push_decimal", "buf_push_base64", "buf_push_base32", "buf_decode_base32", "buf_len", "buf_clear", "buf_take", "buf_free",
+    ir.FreeKind, ir.ArgsKind, ir.ArrReserveKind, ir.ArrPushKind, ir.ArrPushF64Kind, ir.ArrPushI64Kind, ir.ArrPushOwnedKind, ir.ArrPushOwnedI64Kind,
+    ir.ArrPushOwnedF64Kind, ir.EnvKind, ir.EnvironKind, ir.EprintStrKind, ir.ExitKind, ir.MonotonicNsKind, ir.NowNsKind, ir.NowUnixMsKind,
+    ir.ClockResolutionKind, ir.ClockSetKind, ir.CloneFileKind, ir.PollKind, ir.PrintStrKind, ir.PutcharKind, ir.RandomBytesKind, ir.ReadChunkKind,
+    ir.ReadChunkBytesKind, ir.FdStatKind, ir.FdFsyncKind, ir.FdFdatasyncKind, ir.FdSyncfsKind, ir.FdDropCacheKind, ir.FdDupOntoKind,
+    ir.ReaderSeekKind, ir.ReaderSpliceKind, ir.ReaderCopyRangeKind, ir.WriterSpliceForeverKind, ir.FdFlagsKind, ir.WriterTruncateKind,
+    ir.WriterNonblockingKind, ir.WriterSetTimesKind, ir.ReadDirKind, ir.ReadDirAllKind, ir.ReadDirInoKind, ir.ReadDirInoAllKind, ir.ReadFileKind,
+    ir.ReadFileBytesKind, ir.MapFileKind, ir.ReaderCloseKind, ir.RemoveDirAllKind, ir.RemoveFileKind, ir.CreateDirAllKind, ir.CreateDirKind,
+    ir.RemoveDirKind, ir.CreateLinkKind, ir.CreateSymlinkKind, ir.RenameKind, ir.ReadLinkKind, ir.SetFileTimesKind, ir.TruncateKind, ir.SleepMsKind,
+    ir.SleepNsKind, ir.StatKind, ir.LstatKind, ir.StrBytesKind, ir.StrFromBytesKind, ir.StrFromBytesRangeKind, ir.StrSplitKind, ir.TcpAcceptKind,
+    ir.TcpAcceptWithKind, ir.TcpCloseKind, ir.TcpListenKind, ir.TcpListenWithKind, ir.TcpLocalPortKind, ir.TcpPollableKind, ir.TcpSendBytesKind,
+    ir.TcpSocketCtlKind, ir.TcpAddrIntoKind, ir.TempDirKind, ir.UdpBindKind, ir.UdpBindWithKind, ir.UdpConnectKind, ir.UdpRecvfromKind,
+    ir.UdpSendtoKind, ir.UdpSendtoBytesKind, ir.UdpSendmmsgKind, ir.UdpRecvmmsgKind, ir.TcpConnectWithKind, ir.WasmBlockKind, ir.ReactorNewKind,
+    ir.ReactorCtlKind, ir.ReactorWaitKind, ir.TcpRecvIntoKind, ir.TcpSendfileKind, ir.TcpSendBufKind, ir.WasmPollKind, ir.WasmPollableDropKind,
+    ir.WasmTimerPollableKind, ir.WasmNameLookupKind, ir.WriteFileKind, ir.WriteFileBytesKind, ir.OpenFileKind, ir.WriterWriteKind, ir.WriteSomeKind,
+    ir.WriteBytesKind, ir.WriteSomeBytesKind, ir.BufTakeBytesKind, ir.BufPushBytesRangeKind, ir.BufNewKind, ir.BufPushKind, ir.BufPushRangeKind,
+    ir.BufPushMappedKind, ir.BufPushFilteredKind, ir.BufPushExpandedKind, ir.BufPushBytesMappedKind, ir.BufPushBytesFilteredKind,
+    ir.BufPushBytesExpandedKind, ir.BufPushByteKind, ir.BufPushU64Kind, ir.BufPushDecimalKind, ir.BufPushBase64Kind, ir.BufPushBase32Kind,
+    ir.BufDecodeBase32Kind, ir.BufLenKind, ir.BufClearKind, ir.BufTakeKind, ir.BufFreeKind,
   ];
 }
 
 pub function needs_of(cache: irtables.LowerResult[]): string[] {
   let (kinds, calls) = runtime_ops(cache);
   let out: string[] = [];
-  let ops = need_ops();
-  for oi in 0..ops.len() {
-    if ops[oi] == "arr_push" || ops[oi] == "arr_push_owned" {
+  for kind in need_ops() {
+    if kind == ir.ArrPushKind || kind == ir.ArrPushOwnedKind {
       for sfx in ["", "_u8", "_u16"] {
-        if module_emits_push(cache, ops[oi], sfx) {
-          out = out.append(ops[oi] + sfx);
+        if module_emits_push(cache, kind, sfx) {
+          out = out.append(ir.kind_name(kind) + sfx);
         }
       }
-    } else if has_kind(kinds, ops[oi]) {
-      out = out.append(ops[oi]);
+    } else if has_kind(kinds, kind) {
+      out = out.append(ir.kind_name(kind));
     }
   }
-  if has_kind(kinds, "random_i32") || has_kind(kinds, "map_hash_seed") || has_kind(kinds, "temp_dir") {
+  if has_kind(kinds, ir.RandomI32Kind) || has_kind(kinds, ir.MapHashSeedKind) || has_kind(kinds, ir.TempDirKind) {
     out = out.append("random_i32");
   }
-  if has_kind(kinds, "open_reader_with") || has_kind(kinds, "open_writer_with") {
+  if has_kind(kinds, ir.OpenReaderWithKind) || has_kind(kinds, ir.OpenWriterWithKind) {
     out = out.append("open_with");
   }
-  if has_kind(kinds, "udp_bind_with") && !has_kind(kinds, "udp_bind") {
+  if has_kind(kinds, ir.UdpBindWithKind) && !has_kind(kinds, ir.UdpBindKind) {
     out = out.append("udp_bind");
   }
   if calls.contains("__fern_set_args") {
     out = out.append("@calls_set_args");
   }
-  if has_kind(kinds, "heap_alloc_count") {
+  if has_kind(kinds, ir.HeapAllocCountKind) {
     out = out.append("@heap_alloc_count");
   }
-  if has_kind(kinds, "alloc") || has_kind(kinds, "free") {
+  if has_kind(kinds, ir.AllocKind) || has_kind(kinds, ir.FreeKind) {
     out = out.append("@raw_user");
   }
-  if has_kind(kinds, "ret_word") || has_kind(kinds, "call_word") {
+  if has_kind(kinds, ir.RetWordKind) || has_kind(kinds, ir.CallWordKind) {
     out = out.append("@ret_word");
   }
   if module_allocates(cache) {
     out = out.append("@allocates");
   }
-  if has_kind(kinds, "arr_get") || has_kind(kinds, "arr_set")
-    || has_kind(kinds, "vget") || has_kind(kinds, "vset")
+  if has_kind(kinds, ir.ArrGetKind) || has_kind(kinds, ir.ArrSetKind)
+    || has_kind(kinds, ir.VgetKind) || has_kind(kinds, ir.VsetKind)
     || calls.contains("__fern_alloc_size_abort") {
     out = out.append("@abort_checks");
   }
@@ -256,94 +257,94 @@ pub function needs_of(cache: irtables.LowerResult[]): string[] {
   if module_uses_i64_udivrem(cache) {
     out = out.append("@uses_i64_udivrem");
   }
-  if has_kind(kinds, "mulhi_u") {
+  if has_kind(kinds, ir.MulhiUKind) {
     out = out.append("@uses_mulhi_u");
   }
-  if has_kind(kinds, "mulhi_s") {
+  if has_kind(kinds, ir.MulhiSKind) {
     out = out.append("@uses_mulhi_s");
   }
-  if has_kind(kinds, "ffma") || has_kind(kinds, "vfma") {
+  if has_kind(kinds, ir.FfmaKind) || has_kind(kinds, ir.VfmaKind) {
     out = out.append("@uses_fma");
   }
-  if has_kind(kinds, "ffma32") || has_kind(kinds, "vfma") {
+  if has_kind(kinds, ir.Ffma32Kind) || has_kind(kinds, ir.VfmaKind) {
     out = out.append("@uses_fma32");
   }
-  if has_kind(kinds, "random_bytes") || has_kind(kinds, "random_i32") || has_kind(kinds, "map_hash_seed") || has_kind(kinds, "temp_dir") {
+  if has_kind(kinds, ir.RandomBytesKind) || has_kind(kinds, ir.RandomI32Kind) || has_kind(kinds, ir.MapHashSeedKind) || has_kind(kinds, ir.TempDirKind) {
     out = out.append("@uses_random");
   }
-  if has_kind(kinds, "str_to_upper") || has_kind(kinds, "str_to_lower") {
+  if has_kind(kinds, ir.StrToUpperKind) || has_kind(kinds, ir.StrToLowerKind) {
     out = out.append("@uses_str_case");
   }
-  if has_kind(kinds, "str_eq") {
+  if has_kind(kinds, ir.StrEqKind) {
     out = out.append("@uses_str_eq");
   }
-  if has_kind(kinds, "str_cmp") {
+  if has_kind(kinds, ir.StrCmpKind) {
     out = out.append("@uses_str_cmp");
   }
-  if has_kind(kinds, "str_lines") {
+  if has_kind(kinds, ir.StrLinesKind) {
     out = out.append("@uses_str_lines");
   }
-  if has_kind(kinds, "str_repeat") {
+  if has_kind(kinds, ir.StrRepeatKind) {
     out = out.append("@uses_str_repeat");
   }
-  if has_kind(kinds, "str_replace") {
+  if has_kind(kinds, ir.StrReplaceKind) {
     out = out.append("@uses_str_replace");
   }
-  if calls.contains("__fern_str_borrow") || has_kind(kinds, "str_slice") {
+  if calls.contains("__fern_str_borrow") || has_kind(kinds, ir.StrSliceKind) {
     out = out.append("@uses_str_borrow");
   }
-  if has_kind(kinds, "str_slice") {
+  if has_kind(kinds, ir.StrSliceKind) {
     out = out.append("@uses_str_view");
   }
   if module_uses_frame_window(cache) {
     out = out.append("@uses_frame_window");
   }
-  if has_kind(kinds, "memchr") {
+  if has_kind(kinds, ir.MemchrKind) {
     out = out.append("@uses_memchr");
   }
-  if has_kind(kinds, "count_byte_bytes") {
+  if has_kind(kinds, ir.CountByteBytesKind) {
     out = out.append("@uses_count_byte_bytes");
   }
-  if has_kind(kinds, "count_below_u64") {
+  if has_kind(kinds, ir.CountBelowU64Kind) {
     out = out.append("@uses_count_below_u64");
   }
-  if has_kind(kinds, "sum_bytes_array") {
+  if has_kind(kinds, ir.SumBytesArrayKind) {
     out = out.append("@uses_sum_bytes_array");
   }
-  if has_kind(kinds, "bsd_sum_bytes") {
+  if has_kind(kinds, ir.BsdSumBytesKind) {
     out = out.append("@uses_bsd_sum_bytes");
   }
-  if has_kind(kinds, "memchr_bytes") {
+  if has_kind(kinds, ir.MemchrBytesKind) {
     out = out.append("@uses_memchr_bytes");
   }
-  if has_kind(kinds, "rmemchr_bytes") {
+  if has_kind(kinds, ir.RmemchrBytesKind) {
     out = out.append("@uses_rmemchr_bytes");
   }
-  if has_kind(kinds, "count_runs_bytes") {
+  if has_kind(kinds, ir.CountRunsBytesKind) {
     out = out.append("@uses_count_runs_bytes");
   }
-  if has_kind(kinds, "scan_set_bytes") {
+  if has_kind(kinds, ir.ScanSetBytesKind) {
     out = out.append("@uses_scan_set_bytes");
   }
-  if has_kind(kinds, "mismatch_bytes") {
+  if has_kind(kinds, ir.MismatchBytesKind) {
     out = out.append("@uses_mismatch_bytes");
   }
-  if has_kind(kinds, "mismatch_bytes_str") {
+  if has_kind(kinds, ir.MismatchBytesStrKind) {
     out = out.append("@uses_mismatch_bytes_str");
   }
-  if has_kind(kinds, "rmemchr") {
+  if has_kind(kinds, ir.RmemchrKind) {
     out = out.append("@uses_rmemchr");
   }
-  if has_kind(kinds, "mismatch") {
+  if has_kind(kinds, ir.MismatchKind) {
     out = out.append("@uses_mismatch");
   }
-  if has_kind(kinds, "count_byte") {
+  if has_kind(kinds, ir.CountByteKind) {
     out = out.append("@uses_count_byte");
   }
-  if has_kind(kinds, "sum_bytes") {
+  if has_kind(kinds, ir.SumBytesKind) {
     out = out.append("@uses_sum_bytes");
   }
-  if has_kind(kinds, "scan_set") {
+  if has_kind(kinds, ir.ScanSetKind) {
     out = out.append("@uses_scan_set");
   }
   if any_op(cache, is_scan_masks) {
@@ -352,60 +353,60 @@ pub function needs_of(cache: irtables.LowerResult[]): string[] {
   if any_op(cache, is_scan_masks_bytes) {
     out = out.append("@uses_scan_masks_bytes");
   }
-  if has_kind(kinds, "count_runs") {
+  if has_kind(kinds, ir.CountRunsKind) {
     out = out.append("@uses_count_runs");
   }
-  if has_kind(kinds, "bsd_sum") {
+  if has_kind(kinds, ir.BsdSumKind) {
     out = out.append("@uses_bsd_sum");
   }
-  if has_kind(kinds, "str_hash") {
+  if has_kind(kinds, ir.StrHashKind) {
     out = out.append("@uses_str_hash");
   }
-  if has_kind(kinds, "scale_f64") {
+  if has_kind(kinds, ir.ScaleF64Kind) {
     out = out.append("@uses_scale_f64");
   }
-  if has_kind(kinds, "outer_mul_f64") {
+  if has_kind(kinds, ir.OuterMulF64Kind) {
     out = out.append("@uses_outer_mul_f64");
   }
-  if has_kind(kinds, "inner_mul_add_f64") {
+  if has_kind(kinds, ir.InnerMulAddF64Kind) {
     out = out.append("@uses_inner_mul_add_f64");
   }
-  if has_kind(kinds, "crc32_cksum") {
+  if has_kind(kinds, ir.Crc32CksumKind) {
     out = out.append("@uses_crc32_cksum");
   }
-  if has_kind(kinds, "crc32_cksum_array") {
+  if has_kind(kinds, ir.Crc32CksumArrayKind) {
     out = out.append("@uses_crc32_cksum_array");
   }
-  if has_kind(kinds, "crc32_ieee") || has_kind(kinds, "crc32_ieee_array") {
+  if has_kind(kinds, ir.Crc32IeeeKind) || has_kind(kinds, ir.Crc32IeeeArrayKind) {
     out = out.append("@uses_crc32_ieee");
   }
   let aes_gcm = uses_aes_gcm(kinds);
   if aes_gcm {
     out = out.append("@uses_aes_gcm");
   }
-  if has_kind(kinds, "sha256_hw_digest_block") {
+  if has_kind(kinds, ir.Sha256HwDigestBlockKind) {
     out = out.append("@uses_sha256_digest_block");
   }
   if uses_sha_hw_blocks(kinds) {
     out = out.append("@uses_sha_hw_blocks");
   }
-  if has_kind(kinds, "chacha20_xor_into") {
+  if has_kind(kinds, ir.Chacha20XorIntoKind) {
     out = out.append("@uses_chacha20");
   }
   out = limb_kernel_needs(kinds, out);
-  if has_kind(kinds, "poly1305_blocks") {
+  if has_kind(kinds, ir.Poly1305BlocksKind) {
     out = out.append("@uses_poly1305");
   }
-  if has_kind(kinds, "chacha20_poly1305_seal_into") || has_kind(kinds, "chacha20_poly1305_open_into") {
+  if has_kind(kinds, ir.Chacha20Poly1305SealIntoKind) || has_kind(kinds, ir.Chacha20Poly1305OpenIntoKind) {
     out = out.append("@uses_chacha20poly1305");
   }
-  if aes_gcm || has_kind(kinds, "bswap") {
+  if aes_gcm || has_kind(kinds, ir.BswapKind) {
     out = out.append("@uses_bswap");
   }
-  if has_kind(kinds, "ascii_run") {
+  if has_kind(kinds, ir.AsciiRunKind) {
     out = out.append("@uses_ascii_run");
   }
-  if has_kind(kinds, "str_trim") {
+  if has_kind(kinds, ir.StrTrimKind) {
     out = out.append("@uses_str_trim");
   }
   if uses_buf(kinds) {
@@ -423,23 +424,21 @@ function runtime_ops(cache: irtables.LowerResult[]): (i32[], Map[string, bool]) 
   let seen: i32[] = [];
   for r in cache {
     for o in r.ops {
-      if o.kind_tag == ir.K_CALL_DIRECT && o.str.starts_with("__fern_") {
+      if o.kind_tag == ir.CallDirectKind && o.str.starts_with("__fern_") {
         calls = calls.insert(o.str, true);
       }
-      if o.kind_tag < 0 {
-        continue;
-      }
-      while seen.len() <= o.kind_tag {
+      let at = ir.kind_index(o.kind_tag);
+      while seen.len() <= at {
         seen = seen.append(0);
       }
-      seen = seen.with(o.kind_tag, 1);
+      seen = seen.with(at, 1);
     }
   }
   return (seen, calls);
 }
 
-function has_kind(seen: i32[], kind: string): bool {
-  let k = ir.kind_id(kind);
+function has_kind(seen: i32[], kind: ir.OpKind): bool {
+  let k = ir.kind_index(kind);
   return k < seen.len() && seen[k] != 0;
 }
 
@@ -640,7 +639,7 @@ pub function const_agg_values(cache: irtables.LowerResult[]): string[] {
   for fi in 0..cache.len() {
     let r = cache[fi];
     for i in 0..r.ops.len() {
-      if r.ops[i].kind_tag == ir.K_CONST_STRUCT {
+      if r.ops[i].kind_tag == ir.ConstStructKind {
         vals = intern_const_agg(vals, r.ops[i].str);
       }
       if answers_empty_bytes(r.ops[i]) {
@@ -652,7 +651,7 @@ pub function const_agg_values(cache: irtables.LowerResult[]): string[] {
 }
 
 function answers_empty_bytes(o: ir.Op): bool {
-  return o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT || o.kind_tag == ir.K_ARR_SLICE || o.kind_tag == ir.K_CALL_DIRECT && (o.str == "__fern_bytes_owned" || o.str == "__fern_bytes_range");
+  return o.kind_tag == ir.AllocU8Kind || o.kind_tag == ir.AllocUninitKind || o.kind_tag == ir.ArrSliceKind || o.kind_tag == ir.CallDirectKind && (o.str == "__fern_bytes_owned" || o.str == "__fern_bytes_range");
 }
 
 function intern_const_agg(vals: util.NameIndex, packed: string): util.NameIndex {
@@ -746,58 +745,58 @@ pub function any_op(cache: irtables.LowerResult[], pred: (ir.Op) => bool): bool 
 
 pub function module_uses_strings(cache: irtables.LowerResult[]): bool {
   function is_string_use(o: ir.Op): bool {
-    return o.kind_tag == ir.K_CONST_STR || o.kind_tag == ir.K_STR_LEN || o.kind_tag == ir.K_STR_CONCAT
-      || o.kind_tag == ir.K_STR_EQ || o.kind_tag == ir.K_STR_CMP
-      || o.kind_tag == ir.K_STR_INDEX || o.kind_tag == ir.K_STR_SLICE;
+    return o.kind_tag == ir.ConstStrKind || o.kind_tag == ir.StrLenKind || o.kind_tag == ir.StrConcatKind
+      || o.kind_tag == ir.StrEqKind || o.kind_tag == ir.StrCmpKind
+      || o.kind_tag == ir.StrIndexKind || o.kind_tag == ir.StrSliceKind;
   }
   return any_op(cache, is_string_use);
 }
 
 function is_scan_masks(o: ir.Op): bool {
-  return o.kind_tag == ir.K_SCAN_MASKS;
+  return o.kind_tag == ir.ScanMasksKind;
 }
 
 function is_scan_masks_bytes(o: ir.Op): bool {
-  return o.kind_tag == ir.K_SCAN_MASKS_BYTES;
+  return o.kind_tag == ir.ScanMasksBytesKind;
 }
 
 function uses_aes_gcm(kinds: i32[]): bool {
-  return has_kind(kinds, "aes_expand_key") || has_kind(kinds, "aes_ctr32") || has_kind(kinds, "aes_dec_blocks") || has_kind(kinds, "ghash")
-    || has_kind(kinds, "aes_gcm_seal_into") || has_kind(kinds, "aes_gcm_open_into");
+  return has_kind(kinds, ir.AesExpandKeyKind) || has_kind(kinds, ir.AesCtr32Kind) || has_kind(kinds, ir.AesDecBlocksKind) || has_kind(kinds, ir.GhashKind)
+    || has_kind(kinds, ir.AesGcmSealIntoKind) || has_kind(kinds, ir.AesGcmOpenIntoKind);
 }
 
 function uses_sha_hw_blocks(kinds: i32[]): bool {
-  return has_kind(kinds, "sha256_hw_blocks") || has_kind(kinds, "sha1_hw_blocks")
-    || has_kind(kinds, "sha1x8_hw_blocks") || has_kind(kinds, "sha256x8_hw_blocks");
+  return has_kind(kinds, ir.Sha256HwBlocksKind) || has_kind(kinds, ir.Sha1HwBlocksKind)
+    || has_kind(kinds, ir.Sha1x8HwBlocksKind) || has_kind(kinds, ir.Sha256x8HwBlocksKind);
 }
 
 // The helper that runs a byte kernel op.
-function byte_kernel_name(tag: i32): string {
-  if tag == ir.K_SHA256_HW_DIGEST_BLOCK {
+function byte_kernel_name(tag: ir.OpKind): string {
+  if tag == ir.Sha256HwDigestBlockKind {
     return "$__fern_sha256_hw_digest_block";
   }
   if ir.is_aes_gcm_op(tag) {
     return wasm_aes.kernel_name(tag);
   }
-  if tag == ir.K_CHACHA20_XOR_INTO {
+  if tag == ir.Chacha20XorIntoKind {
     return "$__fern_chacha20_xor_into";
   }
-  if tag == ir.K_MONT_MUL {
+  if tag == ir.MontMulKind {
     return "$__fern_mont_mul";
   }
-  if tag == ir.K_SCRYPT_BLOCK_MIX {
+  if tag == ir.ScryptBlockMixKind {
     return "$__fern_scrypt_block_mix";
   }
   if ir.is_matrix_op(tag) {
     return "$" + ir.kernel_symbol(tag);
   }
-  if tag == ir.K_POLY1305_BLOCKS {
+  if tag == ir.Poly1305BlocksKind {
     return "$__fern_poly1305_blocks";
   }
-  if tag == ir.K_CHACHA20_POLY1305_SEAL_INTO {
+  if tag == ir.Chacha20Poly1305SealIntoKind {
     return "$__fern_chacha20_poly1305_seal_into";
   }
-  if tag == ir.K_CHACHA20_POLY1305_OPEN_INTO {
+  if tag == ir.Chacha20Poly1305OpenIntoKind {
     return "$__fern_chacha20_poly1305_open_into";
   }
   return "$__fern_sha_hw_blocks";
@@ -805,28 +804,28 @@ function byte_kernel_name(tag: i32): string {
 
 // The needs of the kernels over arrays of 64-bit words or of half-precision numbers.
 function limb_kernel_needs(kinds: i32[], own out: string[]): string[] {
-  if has_kind(kinds, "mont_mul") {
+  if has_kind(kinds, ir.MontMulKind) {
     out = out.append("@uses_mont_mul");
   }
-  if has_kind(kinds, "scrypt_block_mix") {
+  if has_kind(kinds, ir.ScryptBlockMixKind) {
     out = out.append("@uses_scrypt");
   }
-  if has_kind(kinds, "half_of") || has_kind(kinds, "half_rows") {
+  if has_kind(kinds, ir.HalfOfKind) || has_kind(kinds, ir.HalfRowsKind) {
     out = out.append("@uses_half");
   }
-  if has_kind(kinds, "block_rows") {
+  if has_kind(kinds, ir.BlockRowsKind) {
     out = out.append("@uses_blocks");
   }
-  if has_kind(kinds, "nibble_rows") {
+  if has_kind(kinds, ir.NibbleRowsKind) {
     out = out.append("@uses_nibbles");
   }
-  if has_kind(kinds, "bf16_rows") {
+  if has_kind(kinds, ir.Bf16RowsKind) {
     out = out.append("@uses_bf16");
   }
-  if has_kind(kinds, "attend_dots") {
+  if has_kind(kinds, ir.AttendDotsKind) {
     out = out.append("@uses_attend_dots");
   }
-  if has_kind(kinds, "attend_sums") {
+  if has_kind(kinds, ir.AttendSumsKind) {
     out = out.append("@uses_attend_sums");
   }
   return out;
@@ -898,201 +897,201 @@ function sha_hw_blocks_helper(): string {
     + "    (local.get $a))\n";
 }
 
-function wasm_binop(tag: i32): string {
-  if tag == ir.K_ADD {
+function wasm_binop(tag: ir.OpKind): string {
+  if tag == ir.AddKind {
     return "i32.add";
   }
-  if tag == ir.K_SUB {
+  if tag == ir.SubKind {
     return "i32.sub";
   }
-  if tag == ir.K_MUL {
+  if tag == ir.MulKind {
     return "i32.mul";
   }
-  if tag == ir.K_DIV_S {
+  if tag == ir.DivSKind {
     return "call $__fern_idiv";
   }
-  if tag == ir.K_REM_S {
+  if tag == ir.RemSKind {
     return "call $__fern_irem";
   }
-  if tag == ir.K_AND {
+  if tag == ir.AndKind {
     return "i32.and";
   }
-  if tag == ir.K_OR {
+  if tag == ir.OrKind {
     return "i32.or";
   }
-  if tag == ir.K_XOR {
+  if tag == ir.XorKind {
     return "i32.xor";
   }
-  if tag == ir.K_SHL {
+  if tag == ir.ShlKind {
     return "i32.shl";
   }
-  if tag == ir.K_SHR_S {
+  if tag == ir.ShrSKind {
     return "i32.shr_s";
   }
-  if tag == ir.K_SHR_U {
+  if tag == ir.ShrUKind {
     return "i32.shr_u";
   }
-  if tag == ir.K_DIV_U {
+  if tag == ir.DivUKind {
     return "call $__fern_udiv";
   }
-  if tag == ir.K_REM_U {
+  if tag == ir.RemUKind {
     return "call $__fern_urem";
   }
-  if tag == ir.K_EQ {
+  if tag == ir.EqKind {
     return "i32.eq";
   }
-  if tag == ir.K_NE {
+  if tag == ir.NeKind {
     return "i32.ne";
   }
-  if tag == ir.K_LT_S {
+  if tag == ir.LtSKind {
     return "i32.lt_s";
   }
-  if tag == ir.K_LE_S {
+  if tag == ir.LeSKind {
     return "i32.le_s";
   }
-  if tag == ir.K_GT_S {
+  if tag == ir.GtSKind {
     return "i32.gt_s";
   }
-  if tag == ir.K_GE_S {
+  if tag == ir.GeSKind {
     return "i32.ge_s";
   }
-  if tag == ir.K_LT_U {
+  if tag == ir.LtUKind {
     return "i32.lt_u";
   }
-  if tag == ir.K_LE_U {
+  if tag == ir.LeUKind {
     return "i32.le_u";
   }
-  if tag == ir.K_GT_U {
+  if tag == ir.GtUKind {
     return "i32.gt_u";
   }
-  if tag == ir.K_GE_U {
+  if tag == ir.GeUKind {
     return "i32.ge_u";
   }
-  return ircore.unsupported_op_refuse(tag, "wasm");
+  return ircore.unsupported_op_refuse(ir.kind_name(tag), "wasm");
 }
 
-function wasm_binop_w(tag: i32, width: i32): string {
+function wasm_binop_w(tag: ir.OpKind, width: i32): string {
   if width != 64 {
     return wasm_binop(tag);
   }
-  if tag == ir.K_ADD {
+  if tag == ir.AddKind {
     return "i64.add";
   }
-  if tag == ir.K_SUB {
+  if tag == ir.SubKind {
     return "i64.sub";
   }
-  if tag == ir.K_MUL {
+  if tag == ir.MulKind {
     return "i64.mul";
   }
-  if tag == ir.K_DIV_S {
+  if tag == ir.DivSKind {
     return "call $__fern_idiv64";
   }
-  if tag == ir.K_REM_S {
+  if tag == ir.RemSKind {
     return "call $__fern_irem64";
   }
-  if tag == ir.K_DIV_U {
+  if tag == ir.DivUKind {
     return "call $__fern_udiv64";
   }
-  if tag == ir.K_REM_U {
+  if tag == ir.RemUKind {
     return "call $__fern_urem64";
   }
-  if tag == ir.K_AND {
+  if tag == ir.AndKind {
     return "i64.and";
   }
-  if tag == ir.K_OR {
+  if tag == ir.OrKind {
     return "i64.or";
   }
-  if tag == ir.K_XOR {
+  if tag == ir.XorKind {
     return "i64.xor";
   }
-  if tag == ir.K_SHL {
+  if tag == ir.ShlKind {
     return "i64.shl";
   }
-  if tag == ir.K_SHR_S {
+  if tag == ir.ShrSKind {
     return "i64.shr_s";
   }
-  if tag == ir.K_SHR_U {
+  if tag == ir.ShrUKind {
     return "i64.shr_u";
   }
-  if tag == ir.K_EQ {
+  if tag == ir.EqKind {
     return "i64.eq";
   }
-  if tag == ir.K_NE {
+  if tag == ir.NeKind {
     return "i64.ne";
   }
-  if tag == ir.K_LT_S {
+  if tag == ir.LtSKind {
     return "i64.lt_s";
   }
-  if tag == ir.K_LE_S {
+  if tag == ir.LeSKind {
     return "i64.le_s";
   }
-  if tag == ir.K_GT_S {
+  if tag == ir.GtSKind {
     return "i64.gt_s";
   }
-  if tag == ir.K_GE_S {
+  if tag == ir.GeSKind {
     return "i64.ge_s";
   }
-  if tag == ir.K_LT_U {
+  if tag == ir.LtUKind {
     return "i64.lt_u";
   }
-  if tag == ir.K_LE_U {
+  if tag == ir.LeUKind {
     return "i64.le_u";
   }
-  if tag == ir.K_GT_U {
+  if tag == ir.GtUKind {
     return "i64.gt_u";
   }
-  if tag == ir.K_GE_U {
+  if tag == ir.GeUKind {
     return "i64.ge_u";
   }
-  if tag == ir.K_FADD {
+  if tag == ir.FaddKind {
     return "f64.add";
   }
-  if tag == ir.K_FSUB {
+  if tag == ir.FsubKind {
     return "f64.sub";
   }
-  if tag == ir.K_FMUL {
+  if tag == ir.FmulKind {
     return "f64.mul";
   }
-  if tag == ir.K_FDIV {
+  if tag == ir.FdivKind {
     return "f64.div";
   }
-  if tag == ir.K_FSQRT {
+  if tag == ir.FsqrtKind {
     return "f64.sqrt";
   }
-  if tag == ir.K_FFLOOR {
+  if tag == ir.FfloorKind {
     return "f64.floor";
   }
-  if tag == ir.K_FCEIL {
+  if tag == ir.FceilKind {
     return "f64.ceil";
   }
-  if tag == ir.K_FTRUNC {
+  if tag == ir.FtruncKind {
     return "f64.trunc";
   }
-  if tag == ir.K_FABS {
+  if tag == ir.FabsKind {
     return "f64.abs";
   }
-  if tag == ir.K_FNEG {
+  if tag == ir.FnegKind {
     return "f64.neg";
   }
-  if tag == ir.K_FEQ {
+  if tag == ir.FeqKind {
     return "f64.eq";
   }
-  if tag == ir.K_FNE {
+  if tag == ir.FneKind {
     return "f64.ne";
   }
-  if tag == ir.K_FLT {
+  if tag == ir.FltKind {
     return "f64.lt";
   }
-  if tag == ir.K_FLE {
+  if tag == ir.FleKind {
     return "f64.le";
   }
-  if tag == ir.K_FGT {
+  if tag == ir.FgtKind {
     return "f64.gt";
   }
-  if tag == ir.K_FGE {
+  if tag == ir.FgeKind {
     return "f64.ge";
   }
-  return ircore.unsupported_op_refuse(tag, "wasm");
+  return ircore.unsupported_op_refuse(ir.kind_name(tag), "wasm");
 }
 
 function slot_in_list(list: i32[], x: i32): bool {
@@ -1146,7 +1145,7 @@ function wasm_helper_symbol(name: string): string {
 
 pub function module_allocates(cache: irtables.LowerResult[]): bool {
   function needs_heap(o: ir.Op): bool {
-    return o.kind_tag == ir.K_TCP_CLOSE || ir.op_needs_heap(o);
+    return o.kind_tag == ir.TcpCloseKind || ir.op_needs_heap(o);
   }
   if any_op(cache, needs_heap) {
     return true;
@@ -1154,18 +1153,16 @@ pub function module_allocates(cache: irtables.LowerResult[]): bool {
   return module_uses_strings(cache);
 }
 
-pub function module_emits_op_cached(cache: irtables.LowerResult[], kind: string): bool {
-  let ktag: i32 = ir.kind_id(kind);
+pub function module_emits_op_cached(cache: irtables.LowerResult[], kind: ir.OpKind): bool {
   function is_kind(o: ir.Op): bool {
-    return o.kind_tag == ktag;
+    return o.kind_tag == kind;
   }
   return any_op(cache, is_kind);
 }
 
-function module_emits_push(cache: irtables.LowerResult[], kind: string, sfx: string): bool {
-  let ktag = ir.kind_id(kind);
+function module_emits_push(cache: irtables.LowerResult[], kind: ir.OpKind, sfx: string): bool {
   function is_push(o: ir.Op): bool {
-    return o.kind_tag == ktag && packed_suffix(o) == sfx;
+    return o.kind_tag == kind && packed_suffix(o) == sfx;
   }
   return any_op(cache, is_push);
 }
@@ -1212,13 +1209,13 @@ pub function module_uses_frame_window(cache: irtables.LowerResult[]): bool {
 }
 
 function is_frame_window(o: ir.Op): bool {
-  return ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.K_RAW_STRING || o.kind_tag == ir.K_STR_SLICE) || o.kind_tag == ir.K_AREA;
+  return ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.RawStringKind || o.kind_tag == ir.StrSliceKind) || o.kind_tag == ir.AreaKind;
 }
 
 // The words of the shadow-stack frame that a frame op takes: one for a
 // window, and the words of an area.
 function frame_words(o: ir.Op): i32 {
-  if o.kind_tag == ir.K_AREA {
+  if o.kind_tag == ir.AreaKind {
     return o.i32_imm;
   }
   return 1;
@@ -1227,7 +1224,7 @@ function frame_words(o: ir.Op): i32 {
 pub function module_uses_task(cache: irtables.LowerResult[]): bool {
   function is_task_call(o: ir.Op): bool {
     // A close counts in the table of the task runtime.
-    return o.kind_tag == ir.K_TCP_CLOSE || o.kind_tag == ir.K_CALL_DIRECT && ircore.is_task_runtime_fn(o.str);
+    return o.kind_tag == ir.TcpCloseKind || o.kind_tag == ir.CallDirectKind && ircore.is_task_runtime_fn(o.str);
   }
   return any_op(cache, is_task_call);
 }
@@ -1534,29 +1531,29 @@ function array_helper_parts(needs: string[], mod: ast.Module, own parts: string[
 }
 
 function uses_buf(kinds: i32[]): bool {
-  return has_kind(kinds, "buf_new") || has_kind(kinds, "buf_push")
-    || has_kind(kinds, "buf_push_range") || has_kind(kinds, "buf_push_byte")
-    || has_kind(kinds, "buf_push_mapped") || has_kind(kinds, "buf_push_filtered")
-    || has_kind(kinds, "buf_push_expanded")
-    || has_kind(kinds, "buf_push_bytes_mapped") || has_kind(kinds, "buf_push_bytes_filtered") || has_kind(kinds, "buf_push_bytes_expanded")
-    || has_kind(kinds, "buf_push_u64") || has_kind(kinds, "buf_push_decimal") || has_kind(kinds, "buf_push_base64") || has_kind(kinds, "buf_push_base32") || has_kind(kinds, "buf_decode_base32")
-    || has_kind(kinds, "buf_len") || has_kind(kinds, "buf_take")
-    || has_kind(kinds, "buf_take_bytes")
-    || has_kind(kinds, "buf_push_bytes_range")
-    || has_kind(kinds, "buf_clear")
-    || has_kind(kinds, "buf_free");
+  return has_kind(kinds, ir.BufNewKind) || has_kind(kinds, ir.BufPushKind)
+    || has_kind(kinds, ir.BufPushRangeKind) || has_kind(kinds, ir.BufPushByteKind)
+    || has_kind(kinds, ir.BufPushMappedKind) || has_kind(kinds, ir.BufPushFilteredKind)
+    || has_kind(kinds, ir.BufPushExpandedKind)
+    || has_kind(kinds, ir.BufPushBytesMappedKind) || has_kind(kinds, ir.BufPushBytesFilteredKind) || has_kind(kinds, ir.BufPushBytesExpandedKind)
+    || has_kind(kinds, ir.BufPushU64Kind) || has_kind(kinds, ir.BufPushDecimalKind) || has_kind(kinds, ir.BufPushBase64Kind) || has_kind(kinds, ir.BufPushBase32Kind) || has_kind(kinds, ir.BufDecodeBase32Kind)
+    || has_kind(kinds, ir.BufLenKind) || has_kind(kinds, ir.BufTakeKind)
+    || has_kind(kinds, ir.BufTakeBytesKind)
+    || has_kind(kinds, ir.BufPushBytesRangeKind)
+    || has_kind(kinds, ir.BufClearKind)
+    || has_kind(kinds, ir.BufFreeKind);
 }
 
 pub function module_uses_divrem(cache: irtables.LowerResult[]): bool {
   function is_divrem(o: ir.Op): bool {
-    return o.kind_tag == ir.K_DIV_S || o.kind_tag == ir.K_REM_S;
+    return o.kind_tag == ir.DivSKind || o.kind_tag == ir.RemSKind;
   }
   return any_op(cache, is_divrem);
 }
 
 pub function module_uses_arr_slice(cache: irtables.LowerResult[]): bool {
   function is_arr_slice(o: ir.Op): bool {
-    return o.kind_tag == ir.K_ARR_SLICE && o.width != 64 && packed_suffix(o) == "";
+    return o.kind_tag == ir.ArrSliceKind && o.width != 64 && packed_suffix(o) == "";
   }
   return any_op(cache, is_arr_slice);
 }
@@ -1564,14 +1561,14 @@ pub function module_uses_arr_slice(cache: irtables.LowerResult[]): bool {
 // The module slices an array whose elements pack with the suffix `sfx`.
 function module_uses_arr_slice_packed(cache: irtables.LowerResult[], sfx: string): bool {
   function is_arr_slice_packed(o: ir.Op): bool {
-    return o.kind_tag == ir.K_ARR_SLICE && packed_suffix(o) == sfx;
+    return o.kind_tag == ir.ArrSliceKind && packed_suffix(o) == sfx;
   }
   return any_op(cache, is_arr_slice_packed);
 }
 
 pub function module_uses_arr_slice8(cache: irtables.LowerResult[]): bool {
   function is_arr_slice8(o: ir.Op): bool {
-    return o.kind_tag == ir.K_ARR_SLICE && o.width == 64;
+    return o.kind_tag == ir.ArrSliceKind && o.width == 64;
   }
   return any_op(cache, is_arr_slice8);
 }
@@ -1585,16 +1582,16 @@ pub function module_uses_i64_udivrem(cache: irtables.LowerResult[]): bool {
 }
 
 function is_udivrem(o: ir.Op): bool {
-  return (o.kind_tag == ir.K_DIV_U || o.kind_tag == ir.K_REM_U) && o.width != 64;
+  return (o.kind_tag == ir.DivUKind || o.kind_tag == ir.RemUKind) && o.width != 64;
 }
 
 function is_i64_udivrem(o: ir.Op): bool {
-  return (o.kind_tag == ir.K_DIV_U || o.kind_tag == ir.K_REM_U) && o.width == 64;
+  return (o.kind_tag == ir.DivUKind || o.kind_tag == ir.RemUKind) && o.width == 64;
 }
 
 pub function module_uses_i64_divrem(cache: irtables.LowerResult[]): bool {
   function is_i64_divrem(o: ir.Op): bool {
-    return (o.kind_tag == ir.K_DIV_S || o.kind_tag == ir.K_REM_S) && o.width == 64;
+    return (o.kind_tag == ir.DivSKind || o.kind_tag == ir.RemSKind) && o.width == 64;
   }
   return any_op(cache, is_i64_divrem);
 }
@@ -4365,10 +4362,10 @@ function fn_value_index(cache: irtables.LowerResult[]): util.NameIndex {
   let out = util.name_index([]);
   for r in cache {
     for op in r.ops {
-      if op.kind_tag == ir.K_CONST_FUNC {
+      if op.kind_tag == ir.ConstFuncKind {
         out = interned(out, op.str);
       }
-      if op.kind_tag == ir.K_CONST_STRUCT {
+      if op.kind_tag == ir.ConstStructKind {
         let body = ir.const_struct_fn_body(op.str);
         if body.len() > 0 {
           out = interned(out, body);
@@ -4399,7 +4396,7 @@ pub function indirect_fn_sigs(cache: irtables.LowerResult[]): string[] {
   for fi in 0..cache.len() {
     let r = cache[fi];
     for i in 0..r.ops.len() {
-      if r.ops[i].kind_tag == ir.K_CALL_INDIRECT {
+      if r.ops[i].kind_tag == ir.CallIndirectKind {
         let nm = fn_type_name(r.ops[i]);
         let sg = r.ops[i].str;
         if sg.len() == 0 {
@@ -4511,148 +4508,148 @@ function emit_map_hash_seed_wat(): string {
     + "    i32.const " + seed_at + "\n    i32.load\n";
 }
 
-function is_host_op_kind(tag: i32): bool {
-  return tag == ir.K_PRINT_STR || tag == ir.K_EPRINT_STR || tag == ir.K_MONOTONIC_NS || tag == ir.K_NOW_UNIX_MS
-    || tag == ir.K_NOW_NS || tag == ir.K_CLOCK_RESOLUTION || tag == ir.K_CLOCK_SET || tag == ir.K_READ_FILE || tag == ir.K_READ_FILE_BYTES || tag == ir.K_WRITE_FILE || tag == ir.K_WRITE_FILE_BYTES
-    || tag == ir.K_OPEN_FILE || tag == ir.K_OPEN_READER_WITH || tag == ir.K_OPEN_WRITER_WITH || tag == ir.K_WRITER_WRITE || tag == ir.K_WRITE_SOME || tag == ir.K_ENV || tag == ir.K_STAT || tag == ir.K_LSTAT || tag == ir.K_REMOVE_FILE || tag == ir.K_CREATE_DIR_ALL
-    || tag == ir.K_READ_DIR || tag == ir.K_READ_DIR_ALL || tag == ir.K_READ_DIR_INO || tag == ir.K_READ_DIR_INO_ALL || tag == ir.K_REMOVE_DIR_ALL || tag == ir.K_ARGS || tag == ir.K_ENVIRON || tag == ir.K_EXIT
-    || tag == ir.K_CREATE_DIR || tag == ir.K_REMOVE_DIR || tag == ir.K_CREATE_LINK || tag == ir.K_CREATE_SYMLINK || tag == ir.K_READ_LINK
-    || tag == ir.K_RENAME || tag == ir.K_SET_FILE_TIMES || tag == ir.K_WRITER_SET_TIMES || tag == ir.K_TRUNCATE || tag == ir.K_CLONE_FILE || tag == ir.K_MAP_FILE;
+function is_host_op_kind(tag: ir.OpKind): bool {
+  return tag == ir.PrintStrKind || tag == ir.EprintStrKind || tag == ir.MonotonicNsKind || tag == ir.NowUnixMsKind
+    || tag == ir.NowNsKind || tag == ir.ClockResolutionKind || tag == ir.ClockSetKind || tag == ir.ReadFileKind || tag == ir.ReadFileBytesKind || tag == ir.WriteFileKind || tag == ir.WriteFileBytesKind
+    || tag == ir.OpenFileKind || tag == ir.OpenReaderWithKind || tag == ir.OpenWriterWithKind || tag == ir.WriterWriteKind || tag == ir.WriteSomeKind || tag == ir.EnvKind || tag == ir.StatKind || tag == ir.LstatKind || tag == ir.RemoveFileKind || tag == ir.CreateDirAllKind
+    || tag == ir.ReadDirKind || tag == ir.ReadDirAllKind || tag == ir.ReadDirInoKind || tag == ir.ReadDirInoAllKind || tag == ir.RemoveDirAllKind || tag == ir.ArgsKind || tag == ir.EnvironKind || tag == ir.ExitKind
+    || tag == ir.CreateDirKind || tag == ir.RemoveDirKind || tag == ir.CreateLinkKind || tag == ir.CreateSymlinkKind || tag == ir.ReadLinkKind
+    || tag == ir.RenameKind || tag == ir.SetFileTimesKind || tag == ir.WriterSetTimesKind || tag == ir.TruncateKind || tag == ir.CloneFileKind || tag == ir.MapFileKind;
 }
 
 function emit_host_op_wat(o: ir.Op): string {
-  if o.kind_tag == ir.K_PRINT_STR {
+  if o.kind_tag == ir.PrintStrKind {
     return "    call $__fern_print_str\n    i32.const 0\n";
   }
-  if o.kind_tag == ir.K_EPRINT_STR {
+  if o.kind_tag == ir.EprintStrKind {
     return "    call $__fern_eprint_str\n    i32.const 0\n";
   }
-  if o.kind_tag == ir.K_MONOTONIC_NS {
+  if o.kind_tag == ir.MonotonicNsKind {
     return "    call $__fern_monotonic_ns\n";
   }
-  if o.kind_tag == ir.K_NOW_UNIX_MS {
+  if o.kind_tag == ir.NowUnixMsKind {
     return "    call $__fern_now_unix_ms\n";
   }
-  if o.kind_tag == ir.K_NOW_NS {
+  if o.kind_tag == ir.NowNsKind {
     return "    call $__fern_now_ns\n";
   }
-  if o.kind_tag == ir.K_CLOCK_RESOLUTION {
+  if o.kind_tag == ir.ClockResolutionKind {
     return "    call $__fern_clock_resolution\n";
   }
-  if o.kind_tag == ir.K_CLOCK_SET {
+  if o.kind_tag == ir.ClockSetKind {
     return "    call $__fern_clock_set\n";
   }
-  if o.kind_tag == ir.K_CLONE_FILE {
+  if o.kind_tag == ir.CloneFileKind {
     return "    call $__fern_clone_file\n";
   }
-  if o.kind_tag == ir.K_READ_FILE {
+  if o.kind_tag == ir.ReadFileKind {
     return "    call $__fern_read_file\n";
   }
-  if o.kind_tag == ir.K_MAP_FILE {
+  if o.kind_tag == ir.MapFileKind {
     return "    call $__fern_map_file\n";
   }
-  if o.kind_tag == ir.K_READ_FILE_BYTES {
+  if o.kind_tag == ir.ReadFileBytesKind {
     return "    call $__fern_read_file_bytes\n";
   }
-  if o.kind_tag == ir.K_WRITE_FILE_BYTES {
+  if o.kind_tag == ir.WriteFileBytesKind {
     return "    call $__fern_write_file_bytes\n";
   }
-  if o.kind_tag == ir.K_WRITE_FILE {
+  if o.kind_tag == ir.WriteFileKind {
     return "    call $__fern_write_file\n";
   }
-  if o.kind_tag == ir.K_OPEN_FILE {
+  if o.kind_tag == ir.OpenFileKind {
     return "    i32.const " + util.i32_to_string(o.i32_imm) + "\n    call $__fern_open_file\n";
   }
-  if o.kind_tag == ir.K_OPEN_READER_WITH || o.kind_tag == ir.K_OPEN_WRITER_WITH {
+  if o.kind_tag == ir.OpenReaderWithKind || o.kind_tag == ir.OpenWriterWithKind {
     let open_write = 0;
-    if o.kind_tag == ir.K_OPEN_WRITER_WITH {
+    if o.kind_tag == ir.OpenWriterWithKind {
       open_write = 1;
     }
     return "    i32.const " + util.i32_to_string(open_write) + "\n    call $__fern_open_with\n";
   }
-  if o.kind_tag == ir.K_WRITE_SOME {
+  if o.kind_tag == ir.WriteSomeKind {
     return "    call $__fern_writer_write_some\n";
   }
-  if o.kind_tag == ir.K_WRITER_WRITE {
+  if o.kind_tag == ir.WriterWriteKind {
     return "    call $__fern_writer_write\n";
   }
-  if o.kind_tag == ir.K_ENV {
+  if o.kind_tag == ir.EnvKind {
     return "    call $__fern_env\n";
   }
-  if o.kind_tag == ir.K_STAT {
+  if o.kind_tag == ir.StatKind {
     return tid_get("FileStat") + "    call $__fern_stat\n";
   }
-  if o.kind_tag == ir.K_LSTAT {
+  if o.kind_tag == ir.LstatKind {
     return tid_get("FileStat") + "    call $__fern_lstat\n";
   }
-  if o.kind_tag == ir.K_REMOVE_FILE {
+  if o.kind_tag == ir.RemoveFileKind {
     return "    call $__fern_remove_file\n";
   }
-  if o.kind_tag == ir.K_CREATE_DIR {
+  if o.kind_tag == ir.CreateDirKind {
     return "    call $__fern_create_dir\n";
   }
-  if o.kind_tag == ir.K_REMOVE_DIR {
+  if o.kind_tag == ir.RemoveDirKind {
     return "    call $__fern_remove_dir\n";
   }
-  if o.kind_tag == ir.K_CREATE_LINK {
+  if o.kind_tag == ir.CreateLinkKind {
     return "    call $__fern_create_link\n";
   }
-  if o.kind_tag == ir.K_RENAME {
+  if o.kind_tag == ir.RenameKind {
     return "    call $__fern_rename\n";
   }
-  if o.kind_tag == ir.K_CREATE_SYMLINK {
+  if o.kind_tag == ir.CreateSymlinkKind {
     return "    call $__fern_create_symlink\n";
   }
-  if o.kind_tag == ir.K_TRUNCATE {
+  if o.kind_tag == ir.TruncateKind {
     return "    call $__fern_truncate\n";
   }
-  if o.kind_tag == ir.K_SET_FILE_TIMES || o.kind_tag == ir.K_WRITER_SET_TIMES {
-    let helper: string = if o.kind_tag == ir.K_WRITER_SET_TIMES { "writer_set_times" } else { "set_file_times" };
+  if o.kind_tag == ir.SetFileTimesKind || o.kind_tag == ir.WriterSetTimesKind {
+    let helper: string = if o.kind_tag == ir.WriterSetTimesKind { "writer_set_times" } else { "set_file_times" };
     return "    call $__fern_" + helper + "\n";
   }
-  if o.kind_tag == ir.K_READ_LINK {
+  if o.kind_tag == ir.ReadLinkKind {
     if o.i32_imm != 0 {
       return "    call $__fern_read_link_bytes\n";
     }
     return "    call $__fern_read_link\n";
   }
-  if o.kind_tag == ir.K_CREATE_DIR_ALL {
+  if o.kind_tag == ir.CreateDirAllKind {
     return "    call $__fern_create_dir_all\n";
   }
-  if o.kind_tag == ir.K_READ_DIR {
+  if o.kind_tag == ir.ReadDirKind {
     if o.i32_imm != 0 {
       return "    call $__fern_read_dir_bytes\n";
     }
     return "    call $__fern_read_dir\n";
   }
-  if o.kind_tag == ir.K_READ_DIR_ALL {
+  if o.kind_tag == ir.ReadDirAllKind {
     return "    call $__fern_read_dir_all\n";
   }
-  if o.kind_tag == ir.K_READ_DIR_INO {
+  if o.kind_tag == ir.ReadDirInoKind {
     if o.i32_imm != 0 {
       return tid_get("DirEntryBytes") + "    call $__fern_read_dir_ino_bytes\n";
     }
     return tid_get("DirEntry") + "    call $__fern_read_dir_ino\n";
   }
-  if o.kind_tag == ir.K_READ_DIR_INO_ALL {
+  if o.kind_tag == ir.ReadDirInoAllKind {
     if o.i32_imm != 0 {
       return tid_get("DirEntryBytes") + "    call $__fern_read_dir_ino_all_bytes\n";
     }
     return tid_get("DirEntry") + "    call $__fern_read_dir_ino_all\n";
   }
-  if o.kind_tag == ir.K_REMOVE_DIR_ALL {
+  if o.kind_tag == ir.RemoveDirAllKind {
     return "    call $__fern_remove_dir_all\n";
   }
-  if o.kind_tag == ir.K_ARGS {
+  if o.kind_tag == ir.ArgsKind {
     return "    call $__fern_args\n";
   }
-  if o.kind_tag == ir.K_ENVIRON {
+  if o.kind_tag == ir.EnvironKind {
     return "    call $__fern_environ\n";
   }
-  if o.kind_tag == ir.K_EXIT {
+  if o.kind_tag == ir.ExitKind {
     return "    call $__fern_proc_exit\n    i32.const 0\n";
   }
-  return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
+  return ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm");
 }
 
 function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast.FuncDecl[]): string {
@@ -4761,21 +4758,53 @@ function wasm_lane_const(width: i32, text: string): string {
   return "    f64.const " + text + "\n    f64x2.splat\n";
 }
 
+// The instruction of an op on integer lanes, without the shape of the lanes.
+function wasm_lane_verb(kind: ir.OpKind): string {
+  return match kind {
+    ir.ViaddKind => "add",
+    ir.VisubKind => "sub",
+    ir.ViaddsKind => "add_sat_s",
+    ir.ViadduKind => "add_sat_u",
+    ir.VisubsKind => "sub_sat_s",
+    ir.VisubuKind => "sub_sat_u",
+    ir.ViminsKind => "min_s",
+    ir.ViminuKind => "min_u",
+    ir.VimaxsKind => "max_s",
+    ir.VimaxuKind => "max_u",
+    ir.ViavgKind => "avgr_u",
+    ir.VieqKind => "eq",
+    ir.VineKind => "ne",
+    ir.ViltsKind => "lt_s",
+    ir.ViltuKind => "lt_u",
+    ir.VinegKind => "neg",
+    ir.ViabsKind => "abs",
+    ir.VisplatKind => "splat",
+    ir.ViextractsKind => "extract_lane_s",
+    ir.ViextractuKind => "extract_lane_u",
+    ir.VibitmaskKind => "bitmask",
+    ir.VireplaceKind => "replace_lane",
+    ir.VimulKind => "mul",
+    ir.VishlKind => "shl",
+    ir.VishrsKind => "shr_s",
+    ir.VishruKind => "shr_u",
+    _ => ircore.unsupported_op_refuse(ir.kind_name(kind), "wasm"),
+  };
+}
+
 // An op on integer lanes of 8, 16, 32 or 64 bits. An op that a width does
 // not have is a refusal that names the op. `vtmp` is a v128 local.
 function emit_wasm_lane_int(o: ir.Op, vtmp: string): string {
   let w = o.width;
   if w != 8 && w != 16 && w != 32 && w != 64 {
-    return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
+    return ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm");
   }
-  let verbs: string[] = ["add", "sub", "add_sat_s", "add_sat_u", "sub_sat_s", "sub_sat_u", "min_s", "min_u", "max_s", "max_u", "avgr_u", "eq", "ne", "lt_s", "lt_u", "neg", "abs", "splat", "extract_lane_s", "extract_lane_u", "bitmask", "replace_lane", "mul", "shl", "shr_s", "shr_u"];
-  let verb = verbs[o.kind_tag - ir.LANE_INT_FIRST];
+  let verb = wasm_lane_verb(o.kind_tag);
   // Lanes of 32 bits have no saturating form and no average, and lanes
   // of 8 bits have no multiply. The other backends have only the
   // add, the subtract, the negative, the compares and the shifts for
   // lanes of 64 bits.
   if w == 32 && (verb.contains("_sat_") || verb == "avgr_u") || w == 8 && verb == "mul" || w == 64 && (verb.contains("_sat_") || verb.starts_with("min") || verb.starts_with("max") || verb == "avgr_u" || verb == "abs" || verb == "mul") {
-    return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
+    return ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm");
   }
   if w == 64 && verb == "lt_u" {
     // i64x2.lt_s is a signed compare. Both sides have their top bit
@@ -4800,17 +4829,17 @@ function emit_wasm_lane_int(o: ir.Op, vtmp: string): string {
 function emit_wasm_lane_shape(o: ir.Op): string {
   let k = o.kind_tag;
   let w = o.width;
-  if k == ir.K_VISWIZZLE && w == 8 {
+  if k == ir.ViswizzleKind && w == 8 {
     return "    i8x16.swizzle\n";
   }
-  let sign = if k == ir.K_VIWIDENLOS || k == ir.K_VIWIDENHIS || k == ir.K_VINARROWS { "_s" } else { "_u" };
-  if k < ir.K_VINARROWS && (w == 8 || w == 16) {
-    return "    " + wasm_lane_widen(k == ir.K_VIWIDENLOS || k == ir.K_VIWIDENLOU, w) + sign + "\n";
+  let sign = if k == ir.ViwidenlosKind || k == ir.ViwidenhisKind || k == ir.VinarrowsKind { "_s" } else { "_u" };
+  if k != ir.VinarrowsKind && k != ir.VinarrowuKind && k != ir.ViswizzleKind && (w == 8 || w == 16) {
+    return "    " + wasm_lane_widen(k == ir.ViwidenlosKind || k == ir.ViwidenlouKind, w) + sign + "\n";
   }
-  if (k == ir.K_VINARROWS || k == ir.K_VINARROWU) && (w == 16 || w == 32) {
+  if (k == ir.VinarrowsKind || k == ir.VinarrowuKind) && (w == 16 || w == 32) {
     return "    " + (if w == 16 { "i8x16.narrow_i16x8" } else { "i16x8.narrow_i32x4" }) + sign + "\n";
   }
-  return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
+  return ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm");
 }
 
 function wasm_lane_widen(low: bool, w: i32): string {
@@ -4825,11 +4854,11 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   if ir.is_lane_shape_kind(o.kind_tag) {
     return emit_wasm_lane_shape(o);
   }
-  let k = ir.kind_name(o.kind_tag);
-  if k == "vextract_bits" {
+  let k = o.kind_tag;
+  if k == ir.VextractBitsKind {
     return "    " + (if o.width == 32 { "i32x4" } else { "i64x2" }) + ".extract_lane " + util.i32_to_string(o.i32_imm) + "\n";
   }
-  if k == "vpermute" {
+  if k == ir.VpermuteKind {
     let out = "    i8x16.shuffle";
     let bytes = o.width / 8;
     let lanes = 16 / bytes;
@@ -4844,7 +4873,7 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
     }
     return out + "\n";
   }
-  if k == "vbitmask" {
+  if k == ir.VbitmaskKind {
     if o.width == 32 {
       return "    i32x4.bitmask\n";
     }
@@ -4852,54 +4881,54 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   }
   let sh = wasm_lane_shape(o.width);
   let vtmp = util.i32_to_string(cx.base + 5);
-  if k == "vload_f32" {
+  if k == ir.VloadF32Kind {
     return san_span(cx, 8, false) + "    i64.load\n    i64x2.splat\n    f64x2.promote_low_f32x4\n";
   }
-  if k == "vload" {
+  if k == ir.VloadKind {
     return san_span(cx, 16, false) + "    v128.load\n";
   }
-  if k == "vstore" {
+  if k == ir.VstoreKind {
     return san_span(cx, 16, true) + "    v128.store\n";
   }
-  if k == "vfromint" {
+  if k == ir.VfromintKind {
     return "    f32x4.convert_i32x4_s\n";
   }
-  if k == "vtoint" {
+  if k == ir.VtointKind {
     return "    i32x4.trunc_sat_f32x4_s\n";
   }
-  if k == "vpack" {
+  if k == ir.VpackKind {
     return "    local.set " + vtmp + "\n    f32x4.demote_f64x2_zero\n    local.get " + vtmp + "\n    f32x4.demote_f64x2_zero\n    f64x2.extract_lane 0\n    f64x2.replace_lane 1\n";
   }
-  if k == "vsplat" {
+  if k == ir.VsplatKind {
     if o.width == 32 {
       return "    f32.demote_f64\n    f32x4.splat\n";
     }
     return "    f64x2.splat\n";
   }
-  if k == "vextract" {
+  if k == ir.VextractKind {
     let out = "    " + sh + ".extract_lane " + util.i32_to_string(o.i32_imm) + "\n";
     if o.width == 32 {
       return out + "    f64.promote_f32\n";
     }
     return out;
   }
-  if k == "vreplace" {
+  if k == ir.VreplaceKind {
     let pre = "";
     if o.width == 32 {
       pre = "    f32.demote_f64\n";
     }
     return pre + "    " + sh + ".replace_lane " + util.i32_to_string(o.i32_imm) + "\n";
   }
-  if k == "vfma" {
+  if k == ir.VfmaKind {
     return emit_wasm_lane_fma(cx.base + 5, o.width);
   }
-  if k == "vround" {
+  if k == ir.VroundKind {
     return emit_wasm_lane_round(o.width, sh, vtmp);
   }
-  if util.has_str(["vget", "vset"], k) {
-    return emit_wasm_lane_group(cx, o.width, k == "vset", o.unsigned, o.i32_imm == 1);
+  if k == ir.VgetKind || k == ir.VsetKind {
+    return emit_wasm_lane_group(cx, o.width, k == ir.VsetKind, o.unsigned, o.i32_imm == 1);
   }
-  return "    " + wasm_lane_verb(k, sh) + "\n";
+  return "    " + wasm_float_lane_verb(k, sh) + "\n";
 }
 
 function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: bool, packed: bool, unchecked: bool): string {
@@ -4937,14 +4966,43 @@ function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: bool, packed: bool
   return out + at + san_span(cx, 16, false) + "    v128.load\n";
 }
 
-function wasm_lane_verb(k: string, sh: string): string {
-  let names: string[] = ["vadd", "vsub", "vmul", "vdiv", "vmin", "vmax", "vsqrt", "vabs", "vneg", "vfloor", "vceil", "vtrunc", "veq", "vne", "vlt", "vle", "vgt", "vge", "vand", "vor", "vxor", "vandnot", "vselect"];
-  let verbs: string[] = ["add", "sub", "mul", "div", "pmin", "pmax", "sqrt", "abs", "neg", "floor", "ceil", "trunc", "eq", "ne", "lt", "le", "gt", "ge", "v128.and", "v128.or", "v128.xor", "v128.andnot", "v128.bitselect"];
-  let v = verbs[util.index_of_str(names, k)];
-  if v.starts_with("v128.") {
-    return v;
-  }
-  return sh + "." + v;
+// A socket op that calls the runtime function with the name of its kind.
+function calls_same_name(kind: ir.OpKind): bool {
+  return match kind {
+    ir.UdpBindKind | ir.UdpConnectKind | ir.UdpSendtoKind | ir.UdpRecvfromKind | ir.TcpConnectWithKind |
+      ir.ReactorNewKind | ir.ReactorCtlKind | ir.ReactorWaitKind | ir.TcpRecvIntoKind | ir.UdpBindWithKind => true,
+    _ => false,
+  };
+}
+
+function wasm_float_lane_verb(kind: ir.OpKind, sh: string): string {
+  let verb = match kind {
+    ir.VaddKind => "add",
+    ir.VsubKind => "sub",
+    ir.VmulKind => "mul",
+    ir.VdivKind => "div",
+    ir.VminKind => "pmin",
+    ir.VmaxKind => "pmax",
+    ir.VsqrtKind => "sqrt",
+    ir.VabsKind => "abs",
+    ir.VnegKind => "neg",
+    ir.VfloorKind => "floor",
+    ir.VceilKind => "ceil",
+    ir.VtruncKind => "trunc",
+    ir.VeqKind => "eq",
+    ir.VneKind => "ne",
+    ir.VltKind => "lt",
+    ir.VleKind => "le",
+    ir.VgtKind => "gt",
+    ir.VgeKind => "ge",
+    ir.VandKind => "v128.and",
+    ir.VorKind => "v128.or",
+    ir.VxorKind => "v128.xor",
+    ir.VandnotKind => "v128.andnot",
+    ir.VselectKind => "v128.bitselect",
+    _ => ircore.unsupported_op_refuse(ir.kind_name(kind), "wasm"),
+  };
+  return if verb.starts_with("v128.") { verb } else { sh + "." + verb };
 }
 
 // wasm has no fused multiply-add, so each f64 lane calls the runtime form. The
@@ -5010,13 +5068,13 @@ function wasm_text_const(o: ir.Op): string {
 // linear memory, and a fence has nothing to order. A store and a fence leave the
 // void placeholder. No wasm environment grants a privileged op.
 function mmio_wat(o: ir.Op): string {
-  if o.kind_tag == ir.K_FENCE {
+  if o.kind_tag == ir.FenceKind {
     return "    i32.const 0\n";
   }
-  if ir.is_privileged_kind(o.kind_tag) || o.kind_tag == ir.K_PORT_IN || o.kind_tag == ir.K_PORT_OUT {
+  if ir.is_privileged_kind(o.kind_tag) || o.kind_tag == ir.PortInKind || o.kind_tag == ir.PortOutKind {
     return "    unreachable\n";
   }
-  if o.kind_tag == ir.K_MMIO_LOAD {
+  if o.kind_tag == ir.MmioLoadKind {
     return match o.width {
       8 => "    i32.load8_u\n",
       16 => "    i32.load16_u\n",
@@ -5048,27 +5106,27 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   let f64tmp = cx.base + 2;
   let i64tmp = cx.base + 3;
   let bctmp = cx.base + 4;
-  if o.kind_tag == ir.K_AREA {
+  if o.kind_tag == ir.AreaKind {
     parts = parts.append("    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(cx.window) + "\n    i32.add\n");
-  } else if o.kind_tag == ir.K_CONST_I32 {
+  } else if o.kind_tag == ir.ConstI32Kind {
     parts = parts.append("    i32.const " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_CONST_I32_TEXT {
+  } else if o.kind_tag == ir.ConstI32TextKind {
     parts = parts.append("    i32.const " + wat_integer_text(wasm_text_const(o)) + "\n");
-  } else if o.kind_tag == ir.K_CONST_I64 {
+  } else if o.kind_tag == ir.ConstI64Kind {
     parts = parts.append("    i64.const " + wat_integer_text(ir.const_i64_text(o)) + "\n");
-  } else if o.kind_tag == ir.K_CONST_F64 {
+  } else if o.kind_tag == ir.ConstF64Kind {
     parts = parts.append("    i64.const " + util.i64_to_string(ir.const_f64_bits(o)) + "\n    f64.reinterpret_i64\n");
-  } else if o.kind_tag == ir.K_I32_TO_F64 {
+  } else if o.kind_tag == ir.I32ToF64Kind {
     parts = emit_wasm_i32_to_f64(o, parts);
-  } else if o.kind_tag == ir.K_INT_TO_F32 {
+  } else if o.kind_tag == ir.IntToF32Kind {
     parts = emit_wasm_int_to_f32(o, parts);
-  } else if o.kind_tag == ir.K_F64_TO_I32 {
+  } else if o.kind_tag == ir.F64ToI32Kind {
     if o.unsigned {
       parts = parts.append("    i32.trunc_sat_f64_u\n");
     } else {
       parts = parts.append("    i32.trunc_sat_f64_s\n");
     }
-  } else if o.kind_tag == ir.K_F64_TO_I64 {
+  } else if o.kind_tag == ir.F64ToI64Kind {
     if o.width == ir.width_ptr() {
       parts = parts.append("    i32.trunc_sat_f64_u\n");
     } else if o.unsigned {
@@ -5076,121 +5134,121 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     } else {
       parts = parts.append("    i64.trunc_sat_f64_s\n");
     }
-  } else if o.kind_tag == ir.K_F64_BITS {
+  } else if o.kind_tag == ir.F64BitsKind {
     parts = parts.append("    i64.reinterpret_f64\n");
-  } else if o.kind_tag == ir.K_F64_FROM_BITS {
+  } else if o.kind_tag == ir.F64FromBitsKind {
     parts = parts.append("    f64.reinterpret_i64\n");
-  } else if o.kind_tag == ir.K_F32_BITS {
+  } else if o.kind_tag == ir.F32BitsKind {
     parts = parts.append("    f32.demote_f64\n    i32.reinterpret_f32\n");
-  } else if o.kind_tag == ir.K_F32_FROM_BITS {
+  } else if o.kind_tag == ir.F32FromBitsKind {
     parts = parts.append("    f32.reinterpret_i32\n    f64.promote_f32\n");
-  } else if o.kind_tag == ir.K_F32_ROUND {
+  } else if o.kind_tag == ir.F32RoundKind {
     parts = parts.append("    f32.demote_f64\n    f64.promote_f32\n");
-  } else if o.kind_tag == ir.K_FROUND {
+  } else if o.kind_tag == ir.FroundKind {
     parts = emit_wasm_fround(f64tmp, parts);
-  } else if o.kind_tag == ir.K_WRITE_BYTES {
+  } else if o.kind_tag == ir.WriteBytesKind {
     parts = parts.append("    call $__fern_writer_write_bytes\n");
-  } else if o.kind_tag == ir.K_WRITE_SOME_BYTES {
+  } else if o.kind_tag == ir.WriteSomeBytesKind {
     parts = parts.append("    call $__fern_writer_write_some_bytes\n");
-  } else if o.kind_tag == ir.K_READ_CHUNK_BYTES {
+  } else if o.kind_tag == ir.ReadChunkBytesKind {
     parts = parts.append("    call $__fern_reader_read_chunk_bytes\n");
-  } else if o.kind_tag == ir.K_READ_CHUNK {
+  } else if o.kind_tag == ir.ReadChunkKind {
     parts = parts.append("    call $__fern_reader_read_chunk\n");
-  } else if o.kind_tag == ir.K_READER_CLOSE {
+  } else if o.kind_tag == ir.ReaderCloseKind {
     parts = parts.append("    call $__fern_reader_close\n");
-  } else if o.kind_tag == ir.K_FD_STAT {
+  } else if o.kind_tag == ir.FdStatKind {
     parts = parts.append(tid_get("FileStat") + "    call $__fern_fd_stat\n");
-  } else if o.kind_tag == ir.K_FD_FSYNC {
+  } else if o.kind_tag == ir.FdFsyncKind {
     parts = parts.append("    call $__fern_fd_fsync\n");
-  } else if o.kind_tag == ir.K_FD_FDATASYNC {
+  } else if o.kind_tag == ir.FdFdatasyncKind {
     parts = parts.append("    call $__fern_fd_fdatasync\n");
-  } else if o.kind_tag == ir.K_FD_DROP_CACHE {
+  } else if o.kind_tag == ir.FdDropCacheKind {
     parts = parts.append("    call $__fern_fd_drop_cache\n");
-  } else if o.kind_tag == ir.K_FD_SYNCFS {
+  } else if o.kind_tag == ir.FdSyncfsKind {
     parts = parts.append("    call $__fern_fd_syncfs\n");
-  } else if o.kind_tag == ir.K_FD_DUP_ONTO {
+  } else if o.kind_tag == ir.FdDupOntoKind {
     parts = parts.append("    call $__fern_fd_dup_onto\n");
-  } else if o.kind_tag == ir.K_SEND_ADOPT || o.kind_tag == ir.K_SEND_ROOT {
+  } else if o.kind_tag == ir.SendAdoptKind || o.kind_tag == ir.SendRootKind {
     parts = parts.append("");
-  } else if o.kind_tag == ir.K_WRITER_NONBLOCKING {
+  } else if o.kind_tag == ir.WriterNonblockingKind {
     parts = parts.append("    call $__fern_writer_nonblocking\n");
-  } else if o.kind_tag == ir.K_FD_FLAGS {
+  } else if o.kind_tag == ir.FdFlagsKind {
     parts = parts.append("    call $__fern_fd_flags\n");
-  } else if o.kind_tag == ir.K_READER_SPLICE {
+  } else if o.kind_tag == ir.ReaderSpliceKind {
     parts = parts.append("    call $__fern_reader_splice\n");
-  } else if o.kind_tag == ir.K_READER_COPY_RANGE {
+  } else if o.kind_tag == ir.ReaderCopyRangeKind {
     parts = parts.append("    call $__fern_reader_copy_range\n");
-  } else if o.kind_tag == ir.K_WRITER_SPLICE_FOREVER {
+  } else if o.kind_tag == ir.WriterSpliceForeverKind {
     parts = parts.append("    call $__fern_writer_splice_forever\n");
-  } else if o.kind_tag == ir.K_READER_SEEK {
+  } else if o.kind_tag == ir.ReaderSeekKind {
     parts = parts.append("    call $__fern_reader_seek\n");
-  } else if o.kind_tag == ir.K_WRITER_TRUNCATE {
+  } else if o.kind_tag == ir.WriterTruncateKind {
     parts = parts.append("    call $__fern_writer_truncate\n");
-  } else if o.kind_tag == ir.K_MAP_HASH_SEED {
+  } else if o.kind_tag == ir.MapHashSeedKind {
     parts = parts.append(emit_map_hash_seed_wat());
-  } else if o.kind_tag == ir.K_SLEEP_MS {
+  } else if o.kind_tag == ir.SleepMsKind {
     parts = parts.append("    call $__fern_sleep_ms\n");
-  } else if o.kind_tag == ir.K_SLEEP_NS {
+  } else if o.kind_tag == ir.SleepNsKind {
     parts = parts.append("    call $__fern_sleep_ns\n");
   } else if drops_to_zero(o.kind_tag) {
     parts = parts.append("    drop\n    i32.const 0\n");
-  } else if o.kind_tag == ir.K_SIGNAL_RAISE {
+  } else if o.kind_tag == ir.SignalRaiseKind {
     parts = emit_wasm_signal_raise(parts);
-  } else if o.kind_tag == ir.K_SIGNAL_MASK {
+  } else if o.kind_tag == ir.SignalMaskKind {
     parts = emit_wasm_signal_mask(parts);
-  } else if o.kind_tag == ir.K_HOSTNAME {
+  } else if o.kind_tag == ir.HostnameKind {
     parts = emit_wasm_hostname(bctmp, parts);
-  } else if o.kind_tag == ir.K_WASM_TIMER_POLLABLE {
+  } else if o.kind_tag == ir.WasmTimerPollableKind {
     parts = emit_wasm_wasm_timer_pollable(parts);
-  } else if o.kind_tag == ir.K_WASM_POLLABLE_DROP {
+  } else if o.kind_tag == ir.WasmPollableDropKind {
     parts = parts.append("    call $__fern_pollable_drop\n");
-  } else if o.kind_tag == ir.K_WASM_BLOCK {
+  } else if o.kind_tag == ir.WasmBlockKind {
     parts = emit_wasm_wasm_block(parts);
-  } else if o.kind_tag >= ir.K_UDP_BIND && o.kind_tag <= ir.K_TCP_CONNECT_WITH || o.kind_tag >= ir.K_REACTOR_NEW && o.kind_tag <= ir.K_TCP_RECV_INTO || o.kind_tag == ir.K_UDP_BIND_WITH {
+  } else if calls_same_name(o.kind_tag) {
     parts = parts.append("    call $__fern_" + ir.kind_name(o.kind_tag) + "\n");
-  } else if o.kind_tag == ir.K_TCP_LISTEN {
+  } else if o.kind_tag == ir.TcpListenKind {
     parts = parts.append("    call $__fern_tcp_listen\n");
-  } else if o.kind_tag == ir.K_TCP_LISTEN_WITH {
+  } else if o.kind_tag == ir.TcpListenWithKind {
     parts = parts.append("    call $__fern_tcp_listen_with\n");
-  } else if o.kind_tag == ir.K_TCP_SOCKET_CTL {
+  } else if o.kind_tag == ir.TcpSocketCtlKind {
     parts = parts.append("    call $__fern_tcp_socket_ctl\n");
-  } else if o.kind_tag == ir.K_TCP_ADDR_INTO {
+  } else if o.kind_tag == ir.TcpAddrIntoKind {
     parts = parts.append("    call $__fern_tcp_addr_into\n");
-  } else if o.kind_tag == ir.K_WASM_NAME_LOOKUP {
+  } else if o.kind_tag == ir.WasmNameLookupKind {
     parts = parts.append("    call $__fern_wasm_name_lookup\n");
-  } else if o.kind_tag == ir.K_TCP_SENDFILE {
+  } else if o.kind_tag == ir.TcpSendfileKind {
     parts = parts.append("    call $__fern_tcp_sendfile\n");
-  } else if o.kind_tag == ir.K_TCP_ACCEPT {
+  } else if o.kind_tag == ir.TcpAcceptKind {
     parts = parts.append("    call $__fern_tcp_accept\n");
-  } else if o.kind_tag == ir.K_TCP_ACCEPT_WITH {
+  } else if o.kind_tag == ir.TcpAcceptWithKind {
     parts = parts.append("    call $__fern_tcp_accept_with\n");
-  } else if o.kind_tag == ir.K_TCP_LOCAL_PORT {
+  } else if o.kind_tag == ir.TcpLocalPortKind {
     parts = parts.append("    call $__fern_tcp_local_port\n");
-  } else if o.kind_tag == ir.K_TCP_POLLABLE {
+  } else if o.kind_tag == ir.TcpPollableKind {
     parts = parts.append("    call $__fern_tcp_pollable\n");
-  } else if o.kind_tag == ir.K_TCP_SEND_BYTES {
+  } else if o.kind_tag == ir.TcpSendBytesKind {
     parts = parts.append("    call $__fern_tcp_send_bytes\n");
-  } else if o.kind_tag == ir.K_TCP_SEND_BUF {
+  } else if o.kind_tag == ir.TcpSendBufKind {
     parts = parts.append("    call $__fern_tcp_send_buf\n");
-  } else if o.kind_tag == ir.K_UDP_SENDTO_BYTES {
+  } else if o.kind_tag == ir.UdpSendtoBytesKind {
     parts = parts.append("    call $__fern_udp_sendto_bytes\n");
-  } else if o.kind_tag == ir.K_TCP_CLOSE {
+  } else if o.kind_tag == ir.TcpCloseKind {
     parts = parts.append("    call $__fern_tcp_close\n");
-  } else if o.kind_tag == ir.K_POLL {
+  } else if o.kind_tag == ir.PollKind {
     parts = parts.append("    call $__fern_poll\n");
-  } else if o.kind_tag == ir.K_WASM_POLL {
+  } else if o.kind_tag == ir.WasmPollKind {
     parts = emit_wasm_wasm_poll(parts);
-  } else if o.kind_tag == ir.K_TEMP_DIR {
+  } else if o.kind_tag == ir.TempDirKind {
     parts = emit_wasm_temp_dir(parts);
-  } else if o.kind_tag == ir.K_INT_EXTEND {
+  } else if o.kind_tag == ir.IntExtendKind {
     if o.unsigned {
       parts = parts.append("    i64.extend_i32_u\n");
     } else {
       parts = parts.append("    i64.extend_i32_s\n");
     }
-  } else if o.kind_tag == ir.K_INT_WRAP {
+  } else if o.kind_tag == ir.IntWrapKind {
     parts = parts.append("    i32.wrap_i64\n");
-  } else if o.kind_tag == ir.K_U32_WRAP {} else if o.kind_tag == ir.K_INT_CAST {
+  } else if o.kind_tag == ir.U32WrapKind {} else if o.kind_tag == ir.IntCastKind {
     if o.str == "u8" {
       parts = parts.append("    i32.const 255\n    i32.and\n");
     } else if o.str == "u16" {
@@ -5198,148 +5256,148 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     } else if o.str == "i16" {
       parts = parts.append("    i32.extend16_s\n");
     }
-  } else if o.kind_tag == ir.K_ARR_PUSH {
+  } else if o.kind_tag == ir.ArrPushKind {
     parts = parts.append("    call $__fern_arr_push" + packed_suffix(o) + "\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_OWNED {
+  } else if o.kind_tag == ir.ArrPushOwnedKind {
     parts = parts.append("    call $__fern_arr_push_owned" + packed_suffix(o) + "\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_I64 {
+  } else if o.kind_tag == ir.ArrPushI64Kind {
     parts = parts.append("    call $__fern_arr_push_i64\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_F64 {
+  } else if o.kind_tag == ir.ArrPushF64Kind {
     parts = parts.append("    call $__fern_arr_push_f64\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_OWNED_I64 {
+  } else if o.kind_tag == ir.ArrPushOwnedI64Kind {
     parts = parts.append("    call $__fern_arr_push_owned_i64\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_OWNED_F64 {
+  } else if o.kind_tag == ir.ArrPushOwnedF64Kind {
     parts = parts.append("    call $__fern_arr_push_owned_f64\n");
-  } else if o.kind_tag == ir.K_STR_FROM_BYTES {
+  } else if o.kind_tag == ir.StrFromBytesKind {
     parts = parts.append("    call $__fern_string_from_bytes\n");
-  } else if o.kind_tag == ir.K_STR_FROM_BYTES_RANGE {
+  } else if o.kind_tag == ir.StrFromBytesRangeKind {
     parts = parts.append("    call $__fern_string_from_bytes_range\n");
-  } else if o.kind_tag == ir.K_CLZ {
+  } else if o.kind_tag == ir.ClzKind {
     if o.width == 64 {
       parts = parts.append("    i64.clz\n    i32.wrap_i64\n");
     } else {
       parts = parts.append("    i32.clz\n");
     }
-  } else if o.kind_tag == ir.K_CTZ {
+  } else if o.kind_tag == ir.CtzKind {
     if o.width == 64 {
       parts = parts.append("    i64.ctz\n    i32.wrap_i64\n");
     } else {
       parts = parts.append("    i32.ctz\n");
     }
-  } else if o.kind_tag == ir.K_BSWAP {
+  } else if o.kind_tag == ir.BswapKind {
     if o.width == 64 {
       parts = parts.append("    call $__fern_bswap64\n");
     } else {
       parts = parts.append("    call $__fern_bswap32\n");
     }
-  } else if o.kind_tag == ir.K_POPCOUNT {
+  } else if o.kind_tag == ir.PopcountKind {
     if o.width == 64 {
       parts = parts.append("    i64.popcnt\n    i32.wrap_i64\n");
     } else {
       parts = parts.append("    i32.popcnt\n");
     }
-  } else if o.kind_tag == ir.K_HEAP_BUMP_BYTES {
+  } else if o.kind_tag == ir.HeapBumpBytesKind {
     parts = emit_wasm_heap_bump_bytes(parts);
-  } else if o.kind_tag == ir.K_STACK_LEFT {
+  } else if o.kind_tag == ir.StackLeftKind {
     parts = parts.append("    i64.const -1\n");
-  } else if o.kind_tag == ir.K_DROP_STATE {
+  } else if o.kind_tag == ir.DropStateKind {
     parts = parts.append("    i32.const " + util.i32_to_string(drop_state_addr()) + "\n");
-  } else if o.kind_tag == ir.K_HEAP_ALLOC_COUNT {
+  } else if o.kind_tag == ir.HeapAllocCountKind {
     parts = parts.append("    global.get $__fern_alloc_count\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_SHARED_BYTES {
+  } else if o.kind_tag == ir.ArrPushSharedBytesKind {
     parts = parts.append("    i32.const " + util.i32_to_string(arr_push_copied_addr()) + "\n    i64.load\n");
-  } else if o.kind_tag == ir.K_ARR_PUSH_SHARED_COUNT {
+  } else if o.kind_tag == ir.ArrPushSharedCountKind {
     parts = parts.append("    i32.const " + util.i32_to_string(arr_push_shared_addr()) + "\n    i32.load\n");
-  } else if o.kind_tag == ir.K_MEMCPY {
+  } else if o.kind_tag == ir.MemcpyKind {
     parts = parts.append(san_bulk(cx.san, true, arrtmp, eltmp, bctmp) + "    memory.copy\n    i32.const 0\n");
-  } else if o.kind_tag == ir.K_MEMSET {
+  } else if o.kind_tag == ir.MemsetKind {
     parts = parts.append(san_bulk(cx.san, false, arrtmp, eltmp, bctmp) + "    memory.fill\n    i32.const 0\n");
-  } else if o.kind_tag == ir.K_FREE {
+  } else if o.kind_tag == ir.FreeKind {
     parts = parts.append("    call $__fern_user_free\n    i32.const 0\n");
   } else if ir.is_device_kind(o.kind_tag) {
     parts = parts.append(mmio_wat(o));
-  } else if o.kind_tag == ir.K_LOAD_I32 || o.kind_tag == ir.K_LOAD_PTR {
+  } else if o.kind_tag == ir.LoadI32Kind || o.kind_tag == ir.LoadPtrKind {
     parts = parts.append(san_rd(cx.san) + "    i32.load\n");
-  } else if o.kind_tag == ir.K_LOAD && o.width == 16 {
+  } else if o.kind_tag == ir.LoadKind && o.width == 16 {
     parts = parts.append(san_rd(cx.san) + "    i32.load16_u\n");
-  } else if o.kind_tag == ir.K_LOAD_I64 {
+  } else if o.kind_tag == ir.LoadI64Kind {
     parts = parts.append(san_rd(cx.san) + "    i64.load\n");
-  } else if o.kind_tag == ir.K_STORE_I32 || o.kind_tag == ir.K_STORE_PTR {
+  } else if o.kind_tag == ir.StoreI32Kind || o.kind_tag == ir.StorePtrKind {
     parts = parts.append(san_wr(cx.san, eltmp) + "    i32.store\n    i32.const 0\n");
-  } else if o.kind_tag == ir.K_STORE_I64 {
+  } else if o.kind_tag == ir.StoreI64Kind {
     parts = parts.append(san_wr(cx.san, i64tmp) + "    i64.store\n    i32.const 0\n");
-  } else if o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT {
+  } else if o.kind_tag == ir.AllocU8Kind || o.kind_tag == ir.AllocUninitKind {
     parts = emit_wasm_alloc_u8(caggs, ns, arrtmp, eltmp, o, parts, cx.san);
-  } else if o.kind_tag == ir.K_ALLOC {
+  } else if o.kind_tag == ir.AllocKind {
     parts = parts.append("    call $__fern_user_alloc\n");
-  } else if o.kind_tag == ir.K_PTR_WIDTH {
+  } else if o.kind_tag == ir.PtrWidthKind {
     parts = parts.append("    i32.const 4\n");
   } else if ir.is_sha_hw_op(o.kind_tag) {
     parts = parts.append("    i32.const 0\n");
   } else if ir.is_view_string(o) {
     parts = parts.append(view_string_wat(o, eltmp));
-  } else if o.kind_tag == ir.K_STR_DATA {
+  } else if o.kind_tag == ir.StrDataKind {
     parts = parts.append(str_data_stack());
-  } else if o.kind_tag == ir.K_RAW_ADDR {
+  } else if o.kind_tag == ir.RawAddrKind {
     parts = parts.append("    i32.add\n");
-  } else if o.kind_tag == ir.K_LOAD_LOCAL {
+  } else if o.kind_tag == ir.LoadLocalKind {
     parts = parts.append("    local.get " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_STORE_LOCAL {
+  } else if o.kind_tag == ir.StoreLocalKind {
     parts = parts.append("    local.set " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_TEE_LOCAL {
+  } else if o.kind_tag == ir.TeeLocalKind {
     parts = parts.append("    local.tee " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_NOT {
+  } else if o.kind_tag == ir.NotKind {
     parts = parts.append("    i32.eqz\n");
-  } else if o.kind_tag == ir.K_RETURN {
+  } else if o.kind_tag == ir.ReturnKind {
     parts = parts.append("    return\n");
-  } else if o.kind_tag == ir.K_IF {
+  } else if o.kind_tag == ir.IfKind {
     parts = parts.append("    if\n");
-  } else if o.kind_tag == ir.K_ELSE {
+  } else if o.kind_tag == ir.ElseKind {
     parts = parts.append("    else\n");
-  } else if o.kind_tag == ir.K_BLOCK {
+  } else if o.kind_tag == ir.BlockKind {
     parts = parts.append("    block\n");
-  } else if o.kind_tag == ir.K_LOOP {
+  } else if o.kind_tag == ir.LoopKind {
     parts = parts.append("    loop\n");
-  } else if o.kind_tag == ir.K_END {
+  } else if o.kind_tag == ir.EndKind {
     parts = parts.append("    end\n");
-  } else if o.kind_tag == ir.K_BR {
+  } else if o.kind_tag == ir.BrKind {
     parts = parts.append("    br " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_BRIF {
+  } else if o.kind_tag == ir.BrifKind {
     parts = parts.append("    br_if " + util.i32_to_string(o.i32_imm) + "\n");
-  } else if o.kind_tag == ir.K_BR_TABLE {
+  } else if o.kind_tag == ir.BrTableKind {
     parts = parts.append("    br_table " + o.str + "\n");
-  } else if o.kind_tag == ir.K_DROP {
+  } else if o.kind_tag == ir.DropKind {
     parts = parts.append("    drop\n");
-  } else if o.kind_tag == ir.K_RAW_STORE_PTR {
+  } else if o.kind_tag == ir.RawStorePtrKind {
     parts = emit_wasm_raw_store_ptr(arrtmp, eltmp, parts, cx.san);
-  } else if o.kind_tag == ir.K_RAW_STORE8 {
+  } else if o.kind_tag == ir.RawStore8Kind {
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.add\n" + san_wr_top(cx.san));
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store8\n");
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
-  } else if o.kind_tag == ir.K_RAW_LOAD8 {
+  } else if o.kind_tag == ir.RawLoad8Kind {
     parts = parts.append("    i32.add\n" + san_rd(cx.san) + "    i32.load8_u\n");
-  } else if o.kind_tag == ir.K_RAW_LOAD_PTR {
+  } else if o.kind_tag == ir.RawLoadPtrKind {
     parts = parts.append("    i32.const 4\n    i32.mul\n    i32.add\n" + san_rd(cx.san) + "    i32.load\n");
-  } else if o.kind_tag == ir.K_RAW_STRING && o.i32_imm > 0 {
+  } else if o.kind_tag == ir.RawStringKind && o.i32_imm > 0 {
     parts = parts.append(frame_window_wat(cx, arrtmp, eltmp, bctmp));
-  } else if o.kind_tag == ir.K_STR_SLICE {
+  } else if o.kind_tag == ir.StrSliceKind {
     parts = parts.append(str_slice_wat(cx, o));
-  } else if o.kind_tag == ir.K_ARR_MAKE {
+  } else if o.kind_tag == ir.ArrMakeKind {
     parts = emit_wasm_arr_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
-  } else if o.kind_tag == ir.K_ARR_GET {
+  } else if o.kind_tag == ir.ArrGetKind {
     parts = emit_wasm_arr_get(arrtmp, bctmp, o, parts, cx.san);
-  } else if o.kind_tag == ir.K_ARR_SET {
+  } else if o.kind_tag == ir.ArrSetKind {
     parts = emit_wasm_arr_set(arrtmp, bctmp, eltmp, f64tmp, i64tmp, o, parts, cx.san);
-  } else if o.kind_tag == ir.K_ARR_LEN {
+  } else if o.kind_tag == ir.ArrLenKind {
     parts = parts.append("    i32.load\n");
-  } else if o.kind_tag == ir.K_STORAGE_BYTES {
+  } else if o.kind_tag == ir.StorageBytesKind {
     parts = parts.append("    i32.const 4\n    i32.sub\n    i32.load\n    i32.const 16\n    i32.sub\n");
-  } else if o.kind_tag == ir.K_ARR_RC {
+  } else if o.kind_tag == ir.ArrRcKind {
     parts = parts.append("    i32.const 8\n    i32.sub\n    i32.load\n");
-  } else if o.kind_tag == ir.K_CONST_STR {
+  } else if o.kind_tag == ir.ConstStrKind {
     parts = parts.append("    global.get " + str_base_global(ns) + "\n    i32.const "
       + util.i32_to_string(cx.strs.offset_of(o.str, "string literal") - str_region_base()) + "\n    i32.add\n");
-  } else if o.kind_tag == ir.K_STR_INDEX {
+  } else if o.kind_tag == ir.StrIndexKind {
     if o.i32_imm == 1 {
       parts = parts.append(str_index_stack(bctmp));
     } else {
@@ -5347,17 +5405,17 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     }
   } else if ir.is_str_op_kind(o.kind_tag) {
     parts = parts.append(emit_str_op_wat(o));
-  } else if o.kind_tag == ir.K_ARR_SLICE {
+  } else if o.kind_tag == ir.ArrSliceKind {
     if o.width == 64 {
       parts = parts.append("    call $__fern_arr_slice8\n");
     } else {
       parts = parts.append("    call $__fern_arr_slice" + packed_suffix(o) + "\n");
     }
-  } else if o.kind_tag == ir.K_RANDOM_BYTES {
+  } else if o.kind_tag == ir.RandomBytesKind {
     parts = parts.append("    call $__fern_random_bytes\n");
-  } else if o.kind_tag == ir.K_RANDOM_I32 {
+  } else if o.kind_tag == ir.RandomI32Kind {
     parts = parts.append("    call $__fern_random_i32\n");
-  } else if o.kind_tag == ir.K_OPT_MAKE && o.width == 64 {
+  } else if o.kind_tag == ir.OptMakeKind && o.width == 64 {
     if o.unsigned {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
     } else {
@@ -5372,59 +5430,59 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
       parts = parts.append("    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
     }
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n");
-  } else if o.kind_tag == ir.K_OPT_MAKE {
+  } else if o.kind_tag == ir.OptMakeKind {
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
     parts = parts.append("    i32.const 8\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(o.i32_imm) + "\n    i32.store\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n");
-  } else if o.kind_tag == ir.K_OPT_TAG {
+  } else if o.kind_tag == ir.OptTagKind {
     parts = parts.append("    i32.load\n");
-  } else if o.kind_tag == ir.K_OPT_PAYLOAD && o.width == 64 {
+  } else if o.kind_tag == ir.OptPayloadKind && o.width == 64 {
     parts = parts.append("    i32.const 8\n    i32.add\n");
     if o.unsigned {
       parts = parts.append("    i64.load\n");
     } else {
       parts = parts.append("    f64.load\n");
     }
-  } else if o.kind_tag == ir.K_OPT_PAYLOAD {
+  } else if o.kind_tag == ir.OptPayloadKind {
     parts = parts.append("    i32.const 4\n    i32.add\n    i32.load\n");
-  } else if o.kind_tag == ir.K_OPT_SET_PAYLOAD && o.width == 64 {
+  } else if o.kind_tag == ir.OptSetPayloadKind && o.width == 64 {
     if o.unsigned {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
     } else {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
     }
-  } else if o.kind_tag == ir.K_OPT_SET_PAYLOAD {
+  } else if o.kind_tag == ir.OptSetPayloadKind {
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.const 4\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
   } else if is_host_op_kind(o.kind_tag) {
     parts = parts.append(emit_host_op_wat(o));
-  } else if o.kind_tag == ir.K_PUTCHAR {
+  } else if o.kind_tag == ir.PutcharKind {
     parts = emit_wasm_putchar(eltmp, parts);
   } else if ir.buf_arity(o.kind_tag) > 0 {
     parts = emit_wasm_buf_op(o, parts);
-  } else if o.kind_tag == ir.K_STRUCT_MAKE {
+  } else if o.kind_tag == ir.StructMakeKind {
     parts = emit_wasm_struct_make(arrtmp, eltmp, f64tmp, i64tmp, o, structs, parts, cx.san);
-  } else if o.kind_tag == ir.K_CONST_STRUCT {
+  } else if o.kind_tag == ir.ConstStructKind {
     parts = emit_wasm_const_struct(caggs, ns, o, parts);
-  } else if o.kind_tag == ir.K_STRUCT_GET {
+  } else if o.kind_tag == ir.StructGetKind {
     parts = emit_wasm_struct_get(o, parts);
-  } else if o.kind_tag == ir.K_STRUCT_SET {
+  } else if o.kind_tag == ir.StructSetKind {
     parts = emit_wasm_struct_set(eltmp, f64tmp, i64tmp, o, parts);
-  } else if o.kind_tag == ir.K_TUPLE_SET {
+  } else if o.kind_tag == ir.TupleSetKind {
     parts = emit_wasm_tuple_set(eltmp, f64tmp, i64tmp, o, parts);
-  } else if o.kind_tag == ir.K_STRUCT_SET_SHAPE {
+  } else if o.kind_tag == ir.StructSetShapeKind {
     parts = parts.append("    local.tee " + util.i32_to_string(arrtmp) + "\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(cx.san, arrtmp, o.str));
-  } else if o.kind_tag == ir.K_VARIANT_IS {
+  } else if o.kind_tag == ir.VariantIsKind {
     parts = parts.append("    i32.load\n" + tid_get(o.str) + "    i32.eq\n");
-  } else if o.kind_tag == ir.K_VARIANT_BELOW {
+  } else if o.kind_tag == ir.VariantBelowKind {
     parts = parts.append("    i32.load\n" + tid_get(o.str) + "    i32.lt_u\n");
-  } else if o.kind_tag == ir.K_VARIANT_INDEX {
+  } else if o.kind_tag == ir.VariantIndexKind {
     parts = parts.append("    i32.load\n" + tid_get(ir.variant_first(o)) + "    i32.sub\n");
-  } else if o.kind_tag == ir.K_TUPLE_MAKE {
+  } else if o.kind_tag == ir.TupleMakeKind {
     parts = emit_wasm_tuple_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
-  } else if o.kind_tag == ir.K_TUPLE_GET {
+  } else if o.kind_tag == ir.TupleGetKind {
     parts = parts.append("    i32.const " + util.i32_to_string(o.i32_imm * 8) + "\n    i32.add\n");
     if o.width == 64 && o.unsigned {
       parts = parts.append("    i64.load\n");
@@ -5433,29 +5491,29 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     } else {
       parts = parts.append("    i32.load\n");
     }
-  } else if o.kind_tag == ir.K_CALL_DIRECT && o.str == "__fern_arr_share_inc" {
+  } else if o.kind_tag == ir.CallDirectKind && o.str == "__fern_arr_share_inc" {
     parts = emit_wasm_call_direct(parts);
-  } else if o.kind_tag == ir.K_CALL_DIRECT && o.str == "__fern_arr_share_dec" {
+  } else if o.kind_tag == ir.CallDirectKind && o.str == "__fern_arr_share_dec" {
     parts = parts.append("    call $__fern_arr_dec\n");
-  } else if o.kind_tag == ir.K_CALL_DIRECT && ircore.is_fern_helper(o.str) {
+  } else if o.kind_tag == ir.CallDirectKind && ircore.is_fern_helper(o.str) {
     parts = parts.append("    call " + wasm_helper_symbol(o.str) + "\n");
-  } else if o.kind_tag == ir.K_CALL_DIRECT {
+  } else if o.kind_tag == ir.CallDirectKind {
     parts = parts.append("    call $" + o.str + "\n");
-  } else if o.kind_tag == ir.K_DYN_DISPATCH {
+  } else if o.kind_tag == ir.DynDispatchKind {
     parts = parts.append(emit_dyn_dispatch_wat(o, structs, funcs));
-  } else if o.kind_tag == ir.K_DYN_BOX {
+  } else if o.kind_tag == ir.DynBoxKind {
     parts = emit_wasm_dyn_box(arrtmp, eltmp, f64tmp, i64tmp, o, parts, cx.san);
-  } else if o.kind_tag == ir.K_CONST_FUNC {
+  } else if o.kind_tag == ir.ConstFuncKind {
     parts = parts.append("    global.get " + fn_base_global(ns) + "\n    i32.const " + util.i32_to_string(fn_table.find(o.str) - fn_table_base()) + "\n    i32.add\n");
-  } else if o.kind_tag == ir.K_CALL_INDIRECT {
+  } else if o.kind_tag == ir.CallIndirectKind {
     parts = emit_wasm_call_indirect(o, parts);
-  } else if o.kind_tag == ir.K_MULHI_U {
+  } else if o.kind_tag == ir.MulhiUKind {
     parts = parts.append("    call $__fern_mulhi_u64\n");
-  } else if o.kind_tag == ir.K_MULHI_S {
+  } else if o.kind_tag == ir.MulhiSKind {
     parts = parts.append("    call $__fern_mulhi_s64\n");
-  } else if o.kind_tag == ir.K_FFMA {
+  } else if o.kind_tag == ir.FfmaKind {
     parts = parts.append("    call $__fern_fma_f64\n");
-  } else if o.kind_tag == ir.K_FFMA32 {
+  } else if o.kind_tag == ir.Ffma32Kind {
     parts = parts.append("    call $__fern_fma_f32\n");
   } else {
     parts = parts.append("    " + wasm_binop_w(o.kind_tag, o.width) + "\n");
@@ -5464,158 +5522,158 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
 }
 
 function emit_str_op_wat(o: ir.Op): string {
-  if o.kind_tag == ir.K_AREA_GET {
+  if o.kind_tag == ir.AreaGetKind {
     return "    i64.load offset=" + util.i32_to_string(8 * o.i32_imm) + "\n";
   }
-  if o.kind_tag == ir.K_AREA_SET {
+  if o.kind_tag == ir.AreaSetKind {
     return "    i64.store offset=" + util.i32_to_string(8 * o.i32_imm) + "\n    i32.const 0\n";
   }
-  if o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD {
+  if o.kind_tag == ir.RetWordKind || o.kind_tag == ir.CallWordKind {
     let name = "$__fern_ret_word";
     if o.width == 64 {
       name = "$__fern_scalar_word" + util.i32_to_string(o.i32_imm);
     } else if o.i32_imm > 0 {
       name += util.i32_to_string(o.i32_imm);
     }
-    if o.kind_tag == ir.K_CALL_WORD {
+    if o.kind_tag == ir.CallWordKind {
       return "    global.get " + name + "\n";
     }
     return "    global.set " + name + "\n    i32.const 0\n";
   }
-  if o.kind_tag == ir.K_ARR_RESERVE {
+  if o.kind_tag == ir.ArrReserveKind {
     let stride = narrow_elem(o).size;
     if o.width == 64 {
       stride = 8;
     }
     return "    i32.const " + util.i32_to_string(stride) + "\n    call $__fern_arr_reserve\n";
   }
-  if o.kind_tag == ir.K_OUTER_MUL_F64 {
+  if o.kind_tag == ir.OuterMulF64Kind {
     return "    call $__fern_outer_mul_f64\n";
   }
-  if o.kind_tag == ir.K_INNER_MUL_ADD_F64 {
+  if o.kind_tag == ir.InnerMulAddF64Kind {
     return "    call $__fern_inner_mul_add_f64\n";
   }
-  if o.kind_tag == ir.K_COUNT_BYTE_BYTES {
+  if o.kind_tag == ir.CountByteBytesKind {
     return "    call $__fern_count_byte_bytes\n";
   }
-  if o.kind_tag == ir.K_COUNT_BELOW_U64 {
+  if o.kind_tag == ir.CountBelowU64Kind {
     return "    call $__fern_count_below_u64\n";
   }
-  if o.kind_tag == ir.K_SUM_BYTES_ARRAY {
+  if o.kind_tag == ir.SumBytesArrayKind {
     return "    call $__fern_sum_bytes_array\n";
   }
-  if o.kind_tag == ir.K_BSD_SUM_BYTES {
+  if o.kind_tag == ir.BsdSumBytesKind {
     return "    call $__fern_bsd_sum_bytes\n";
   }
-  if o.kind_tag == ir.K_MEMCHR_BYTES {
+  if o.kind_tag == ir.MemchrBytesKind {
     return "    call $__fern_memchr_bytes\n";
   }
-  if o.kind_tag == ir.K_RMEMCHR_BYTES {
+  if o.kind_tag == ir.RmemchrBytesKind {
     return "    call $__fern_rmemchr_bytes\n";
   }
-  if o.kind_tag == ir.K_COUNT_RUNS_BYTES {
+  if o.kind_tag == ir.CountRunsBytesKind {
     return "    call $__fern_count_runs_bytes\n";
   }
-  if o.kind_tag == ir.K_SCAN_SET_BYTES {
+  if o.kind_tag == ir.ScanSetBytesKind {
     return "    call $__fern_scan_set_bytes\n";
   }
-  if o.kind_tag == ir.K_MISMATCH_BYTES {
+  if o.kind_tag == ir.MismatchBytesKind {
     return "    call $__fern_mismatch_bytes\n";
   }
-  if o.kind_tag == ir.K_MISMATCH_BYTES_STR {
+  if o.kind_tag == ir.MismatchBytesStrKind {
     return "    call $__fern_mismatch_bytes_str\n";
   }
-  if o.kind_tag == ir.K_STR_LEN {
+  if o.kind_tag == ir.StrLenKind {
     return str_len_stack();
   }
-  if o.kind_tag == ir.K_MEMCHR {
+  if o.kind_tag == ir.MemchrKind {
     return "    call $__fern_memchr\n";
   }
-  if o.kind_tag == ir.K_MISMATCH {
+  if o.kind_tag == ir.MismatchKind {
     return "    call $__fern_mismatch\n";
   }
-  if o.kind_tag == ir.K_RMEMCHR {
+  if o.kind_tag == ir.RmemchrKind {
     return "    call $__fern_rmemchr\n";
   }
-  if o.kind_tag == ir.K_COUNT_BYTE {
+  if o.kind_tag == ir.CountByteKind {
     return "    call $__fern_count_byte\n";
   }
-  if o.kind_tag == ir.K_SUM_BYTES {
+  if o.kind_tag == ir.SumBytesKind {
     return "    call $__fern_sum_bytes\n";
   }
-  if o.kind_tag == ir.K_SCAN_SET {
+  if o.kind_tag == ir.ScanSetKind {
     return "    call $__fern_scan_set\n";
   }
-  if o.kind_tag == ir.K_SCAN_MASKS {
+  if o.kind_tag == ir.ScanMasksKind {
     return "    call $__fern_scan_masks\n";
   }
-  if o.kind_tag == ir.K_SCAN_MASKS_BYTES {
+  if o.kind_tag == ir.ScanMasksBytesKind {
     return "    call $__fern_scan_masks_bytes\n";
   }
-  if o.kind_tag == ir.K_COUNT_RUNS {
+  if o.kind_tag == ir.CountRunsKind {
     return "    call $__fern_count_runs\n";
   }
-  if o.kind_tag == ir.K_STR_HASH {
+  if o.kind_tag == ir.StrHashKind {
     return "    call $__fern_str_hash\n";
   }
-  if o.kind_tag == ir.K_BSD_SUM {
+  if o.kind_tag == ir.BsdSumKind {
     return "    call $__fern_bsd_sum\n";
   }
-  if o.kind_tag == ir.K_SCALE_F64 {
+  if o.kind_tag == ir.ScaleF64Kind {
     return "    i32.const " + util.i32_to_string(o.i32_imm) + "\n    call $__fern_scale_f64\n";
   }
-  if o.kind_tag == ir.K_CRC32_CKSUM_ARRAY {
+  if o.kind_tag == ir.Crc32CksumArrayKind {
     return "    call $__fern_crc32_cksum_array\n";
   }
-  if o.kind_tag == ir.K_CRC32_IEEE {
+  if o.kind_tag == ir.Crc32IeeeKind {
     return "    call $__fern_crc32_ieee\n";
   }
-  if o.kind_tag == ir.K_CRC32_IEEE_ARRAY {
+  if o.kind_tag == ir.Crc32IeeeArrayKind {
     return "    call $__fern_crc32_ieee_array\n";
   }
   if ir.is_byte_kernel_op(o.kind_tag) {
     return "    call " + byte_kernel_name(o.kind_tag) + "\n";
   }
-  if o.kind_tag == ir.K_CRC32_CKSUM {
+  if o.kind_tag == ir.Crc32CksumKind {
     return "    call $__fern_crc32_cksum\n";
   }
-  if o.kind_tag == ir.K_ASCII_RUN {
+  if o.kind_tag == ir.AsciiRunKind {
     return "    call $__fern_ascii_run\n";
   }
-  if o.kind_tag == ir.K_STR_BYTES {
+  if o.kind_tag == ir.StrBytesKind {
     return "    call $__fern_str_bytes\n";
   }
-  if o.kind_tag == ir.K_STR_SPLIT {
+  if o.kind_tag == ir.StrSplitKind {
     return "    call $__fern_str_split\n";
   }
-  if o.kind_tag == ir.K_STR_TO_UPPER {
+  if o.kind_tag == ir.StrToUpperKind {
     return "    call $__fern_str_upper\n";
   }
-  if o.kind_tag == ir.K_STR_TO_LOWER {
+  if o.kind_tag == ir.StrToLowerKind {
     return "    call $__fern_str_lower\n";
   }
-  if o.kind_tag == ir.K_STR_REPEAT {
+  if o.kind_tag == ir.StrRepeatKind {
     return "    call $__fern_str_repeat\n";
   }
-  if o.kind_tag == ir.K_STR_TRIM {
+  if o.kind_tag == ir.StrTrimKind {
     return "    call $__fern_str_trim\n";
   }
-  if o.kind_tag == ir.K_STR_REPLACE {
+  if o.kind_tag == ir.StrReplaceKind {
     return "    call $__fern_str_replace\n";
   }
-  if o.kind_tag == ir.K_STR_LINES {
+  if o.kind_tag == ir.StrLinesKind {
     return "    call $__fern_str_lines\n";
   }
-  if o.kind_tag == ir.K_STR_CONCAT {
+  if o.kind_tag == ir.StrConcatKind {
     return "    call $__fern_strcat\n";
   }
-  if o.kind_tag == ir.K_STR_EQ {
+  if o.kind_tag == ir.StrEqKind {
     return "    call $__fern_streq\n";
   }
-  if o.kind_tag == ir.K_STR_CMP {
+  if o.kind_tag == ir.StrCmpKind {
     return "    call $__fern_strcmp\n";
   }
-  return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
+  return ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm");
 }
 
 function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool): string {
@@ -5770,22 +5828,22 @@ function frame_window_wat(cx: WasmOpCtx, data: i32, len: i32, at: i32): string {
 function view_string_wat(o: ir.Op, tmp: i32): string {
   let t = util.i32_to_string(tmp);
   let base = "    local.tee " + t + "\n    local.get " + t + "\n    i32.const 1\n    i32.and\n    i32.sub\n";
-  if o.kind_tag == ir.K_STR_LEN {
+  if o.kind_tag == ir.StrLenKind {
     return base + str_len_stack();
   }
   return base + str_data_stack();
 }
 
 function branch_only_if(ops: ir.Op[], i: i32): string {
-  if i + 3 >= ops.len() || ops[i].kind_tag != ir.K_IF || ops[i + 3].kind_tag != ir.K_END {
+  if i + 3 >= ops.len() || ops[i].kind_tag != ir.IfKind || ops[i + 3].kind_tag != ir.EndKind {
     return "";
   }
   let branch = ops[i + 1];
   let invert = false;
-  if branch.kind_tag == ir.K_ELSE && ops[i + 2].kind_tag == ir.K_BR {
+  if branch.kind_tag == ir.ElseKind && ops[i + 2].kind_tag == ir.BrKind {
     branch = ops[i + 2];
     invert = true;
-  } else if branch.kind_tag != ir.K_BR || ops[i + 2].kind_tag != ir.K_ELSE {
+  } else if branch.kind_tag != ir.BrKind || ops[i + 2].kind_tag != ir.ElseKind {
     return "";
   }
   if branch.i32_imm == 0 {
@@ -5805,20 +5863,20 @@ function only_returned(ops: ir.Op[], i: i32): bool {
   if i + 1 >= ops.len() {
     return false;
   }
-  if ops[i + 1].kind_tag == ir.K_RETURN {
+  if ops[i + 1].kind_tag == ir.ReturnKind {
     return true;
   }
-  if ops[i + 1].kind_tag != ir.K_STORE_LOCAL {
+  if ops[i + 1].kind_tag != ir.StoreLocalKind {
     return false;
   }
   let j = past_ends(ops, i + 2);
-  return j + 1 < ops.len() && ops[j].kind_tag == ir.K_LOAD_LOCAL && ops[j].i32_imm == ops[i + 1].i32_imm && ops[j + 1].kind_tag == ir.K_RETURN;
+  return j + 1 < ops.len() && ops[j].kind_tag == ir.LoadLocalKind && ops[j].i32_imm == ops[i + 1].i32_imm && ops[j + 1].kind_tag == ir.ReturnKind;
 }
 
 // The offset of the first op from `from` that is not the end of a block.
 function past_ends(ops: ir.Op[], from: i32): i32 {
   for j in from..ops.len() {
-    if ops[j].kind_tag != ir.K_END {
+    if ops[j].kind_tag != ir.EndKind {
       return j;
     }
   }
@@ -5834,10 +5892,10 @@ function tail_call_wat(ops: ir.Op[], i: i32, windows: i32): string {
     return "";
   }
   let o = ops[i];
-  if o.kind_tag == ir.K_CALL_INDIRECT {
+  if o.kind_tag == ir.CallIndirectKind {
     return "    return_call_indirect (type " + fn_type_name(o) + ")\n";
   }
-  if o.kind_tag == ir.K_CALL_DIRECT && o.str != "__fern_arr_share_inc" && o.str != "__fern_arr_share_dec" && !ircore.is_fern_helper(o.str) {
+  if o.kind_tag == ir.CallDirectKind && o.str != "__fern_arr_share_inc" && o.str != "__fern_arr_share_dec" && !ircore.is_fern_helper(o.str) {
     return "    return_call $" + o.str + "\n";
   }
   return "";
@@ -5918,7 +5976,7 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
     let o = f.ops[i];
     let k = util.index_of_i32(placed, i);
     let window: i32 = if k >= 0 { starts[k] * 8 } else { -8 };
-    if o.kind_tag == ir.K_RETURN {
+    if o.kind_tag == ir.ReturnKind {
       parts = parts.append(shadow_frame_pop(windows));
     }
     parts = parts.append(emit_ir_op(o, WasmOpCtx { ns: ns, strs: strs, caggs: caggs, structs: structs, fn_table: fn_table, funcs: funcs, base: f.n_locals, window: window, san: san }));
@@ -5933,7 +5991,7 @@ pub function emit_functions_view(ns: string, mod: ast.Module, cache: irtables.Lo
   let strs = placed_strs(str_values(cache));
   let caggs = placed_caggs(const_agg_values(cache), 0);
   let ft = fn_value_index(cache);
-  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), ssa_lift.kind_table(), physicalbody.abis(physical)), quick), irverifygate.open_memo("wasm32"));
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), physicalbody.abis(physical)), quick), irverifygate.open_memo("wasm32"));
   let parts: string[] = [];
   for fi in 0..mod.funcs.len() {
     if mod.funcs[fi].import_iface.len() == 0 && !cache[fi].superseded {
@@ -7936,7 +7994,7 @@ pub function arr_slice_helper(empty: i32): string {
 
 function emit_wasm_buf_op(o: ir.Op, parts: string[]): string[] {
   let call = "    call $" + asmcore.buf_helper(o.kind_tag) + "\n";
-  if o.kind_tag == ir.K_BUF_NEW || o.kind_tag == ir.K_BUF_LEN || o.kind_tag == ir.K_BUF_TAKE || o.kind_tag == ir.K_BUF_TAKE_BYTES || o.kind_tag == ir.K_BUF_DECODE_BASE32 {
+  if o.kind_tag == ir.BufNewKind || o.kind_tag == ir.BufLenKind || o.kind_tag == ir.BufTakeKind || o.kind_tag == ir.BufTakeBytesKind || o.kind_tag == ir.BufDecodeBase32Kind {
     return parts.append(call);
   }
   return parts.append(call + "    i32.const 0\n");
@@ -14019,7 +14077,7 @@ pub function lowered_shape(mod: ast.Module, sw: asmcore.Switches, bodies: irtabl
     return -1;
   }
   let shape = component_shape(mod, sw);
-  if shape >= 0 && !host_needs(mod, census_on(sw)).ex && module_emits_op_cached(bodies, "exit") {
+  if shape >= 0 && !host_needs(mod, census_on(sw)).ex && module_emits_op_cached(bodies, ir.ExitKind) {
     return -1;
   }
   return shape;
@@ -14180,9 +14238,9 @@ function emit_wasm_fround(f64tmp: i32, parts: string[]): string[] {
 }
 
 // On WASI each of these ops drops its operand and gives 0.
-function drops_to_zero(k: i32): bool {
-  return k == ir.K_ISATTY || k == ir.K_SIGNAL_IGNORE || k == ir.K_SIGNAL_DEFAULT || k == ir.K_SIGNAL_CATCH
-    || k == ir.K_SIGNAL_CATCH_INTERRUPTING || k == ir.K_SIGNAL_TAKEN || k == ir.K_CT_MARK || k == ir.K_SIGNAL_DISPOSITION;
+function drops_to_zero(k: ir.OpKind): bool {
+  return k == ir.IsattyKind || k == ir.SignalIgnoreKind || k == ir.SignalDefaultKind || k == ir.SignalCatchKind
+    || k == ir.SignalCatchInterruptingKind || k == ir.SignalTakenKind || k == ir.CtMarkKind || k == ir.SignalDispositionKind;
 }
 
 function emit_wasm_signal_raise(parts: string[]): string[] {
@@ -14253,7 +14311,7 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   parts = parts.append(n + "    i32.const " + util.i32_to_string(stride) + "\n    call $__fern_arr_elems\n    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + n + "    i32.store\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n" + n + "    i32.store\n");
-  if o.kind_tag != ir.K_ALLOC_UNINIT {
+  if o.kind_tag != ir.AllocUninitKind {
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n    i32.const 0\n" + bytes + "    memory.fill\n");
   } else if san {
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n" + bytes + "    call $__fern_san_fresh\n");

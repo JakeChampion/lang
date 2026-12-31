@@ -7,6 +7,9 @@ import "./rtbytecopy";
 import "./typeinfo";
 import "./sourcepos";
 import "./passing";
+import "./ir";
+import "./ir";
+import "./ir";
 
 function definition(f: ssasem.Func, value: i32): Option[ssa.SInst] {
   if value < f.graph.nparams {
@@ -29,21 +32,21 @@ function zero_value(f: ssasem.Func, value: i32, depth: i32): bool {
   let Some(ins) = definition(f, value) else {
     return false;
   };
-  if ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast() {
+  if ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem {
     return ins.args.len() == 1 && zero_value(f, ins.args[0], depth + 1);
   }
   return literal_zero(ins);
 }
 
 function literal_zero(ins: ssa.SInst): bool {
-  if ins.kind_tag == ssasem.zero() {
+  if ins.kind_tag == ssa.ZeroSem {
     return true;
   }
-  if ins.kind_tag == ssa.CONST_FLOAT {
+  if ins.kind_tag == ssa.ConstFloatIns {
     // Floating constants contain their bit pattern, including the sign of zero.
     return ins.str == "0";
   }
-  return (ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.CONST_BOOL) && ins.imm == 0 && (ins.str == "" || ins.str == "0" || ins.str == "0.0");
+  return (ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.ConstBoolIns) && ins.imm == 0 && (ins.str == "" || ins.str == "0" || ins.str == "0.0");
 }
 
 function scalar(t: typeinfo.Type): bool {
@@ -54,14 +57,14 @@ function loop_role(value: i32, iv: i32, phi: i32, step: i32, appended: i32, cond
   return value == phi || value == iv || value == step || value == appended || value == condition;
 }
 
-function constant_kind(kind: i32): bool {
-  return kind == ssa.CONST_INT || kind == ssa.CONST_BOOL || kind == ssa.CONST_I64 || kind == ssa.CONST_FLOAT || kind == ssa.LINE;
+function constant_kind(kind: ssa.InstKind): bool {
+  return kind == ssa.ConstIntIns || kind == ssa.ConstBoolIns || kind == ssa.ConstI64Ins || kind == ssa.ConstFloatIns || kind == ssa.LineIns;
 }
 
 // A string constant or an empty array. A fill of counted elements makes it
 // once and gives each element a count of it.
 function counted_literal(ins: ssa.SInst): bool {
-  return ins.kind_tag == ssa.CONST_STR || ins.kind_tag == ssasem.array_new() && ins.args.len() == 0;
+  return ins.kind_tag == ssa.ConstStrIns || ins.kind_tag == ssa.ArrayNewSem && ins.args.len() == 0;
 }
 
 function harmless(f: ssasem.Func, ins: ssa.SInst, iv: i32, phi: i32, step: i32, appended: i32, condition: i32): bool {
@@ -71,10 +74,10 @@ function harmless(f: ssasem.Func, ins: ssa.SInst, iv: i32, phi: i32, step: i32, 
   if constant_kind(ins.kind_tag) || counted_literal(ins) {
     return true;
   }
-  if ins.kind_tag == ssa.COPY {
+  if ins.kind_tag == ssa.CopyIns {
     return scalar(f.values[ins.result]);
   }
-  return (ins.kind_tag == ssasem.cast() || ins.kind_tag == ssasem.zero()) && zero_value(f, ins.result, 0);
+  return (ins.kind_tag == ssa.CastSem || ins.kind_tag == ssa.ZeroSem) && zero_value(f, ins.result, 0);
 }
 
 function marked(inner: bool[], value: i32): bool {
@@ -165,7 +168,7 @@ function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: ty
   let Some(ins) = definition(f, value) else {
     return if value < f.graph.nparams { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
   };
-  if ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 {
+  if ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins {
     return Some(Source { kernel: Some(kernel), made: Some(ins), value: value });
   }
   if made_inside(f, c, value) {
@@ -268,8 +271,8 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
     }
   }
   let value = f.values.len();
-  let condition = ssa.SInst { op: ast.GtOp, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, zero], imm: 0, str: "", counted: false };
-  let allocation = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.array_zero(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
+  let condition = ssa.SInst { op: ast.GtOp, ir_kind: ir.NoKind, kind_tag: ssa.BinaryIns, result: value, args: [bound, zero], imm: 0, str: "", counted: false };
+  let allocation = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrayZeroSem, result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let made = [allocation];
   let values = f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[phi]);
   let calls = f.calls;
@@ -280,12 +283,12 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       made = made.append(ssa.SInst { ...k, result: v });
       values = values.append(f.values[k.result]);
     }
-    made = made.append(ssa.SInst { ...append, result: values.len(), kind_tag: ssasem.call(), args: [value + 1, zero, bound, v], str: kernel.name, imm: 0 });
+    made = made.append(ssa.SInst { ...append, result: values.len(), kind_tag: ssa.CallSem, args: [value + 1, zero, bound, v], str: kernel.name, imm: 0 });
     values = values.append(f.values[phi]);
     calls = calls.with_contract(kernel);
   }
   let fresh = ssa.SBlock { id: next, insts: made, term: jump(next + 1), preds: [f.graph.blocks[before].id] };
-  let joined = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, made[made.len() - 1].result], imm: 0, str: "", counted: false };
+  let joined = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: phi, args: [original, made[made.len() - 1].result], imm: 0, str: "", counted: false };
   let join = ssa.SBlock { id: next + 1, insts: [joined], term: jump(c.exit), preds: [f.graph.blocks[before].id, next] };
   let blocks: ssa.SBlock[] = [];
   for i in 0..f.graph.blocks.len() {

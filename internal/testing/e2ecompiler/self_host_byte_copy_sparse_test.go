@@ -21,6 +21,7 @@ func TestSelfHostByteCopySparseBlockIDs(t *testing.T) {
 const byteCopySparseDriver = `import "./passing"; import "./ast";
 import "./semsource";
 import "./sembytecopy";
+import "./drivers/liftedinst";
 import "./ssa";
 import "./ssasem";
 import "./ssaunits";
@@ -28,8 +29,8 @@ import "./typeinfo";
 import "./parser";
 import "./lexer";
 
-function ins(kind: i32, result: i32, args: i32[], imm: i32, text: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, text);
+function ins(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, text: string): ssa.SInst {
+  return liftedinst.inst(kind, result, args, imm, text);
 }
 function term(kind: ssa.TermKind, target: i32): ssa.STerm {
   return ssa.STerm { kind_tag: kind, target: target, t: 0, f: 0, cond: 0, value: 0, targets: [] };
@@ -42,9 +43,9 @@ function main(): i32 {
   let u: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
   let values = [a, a, n, n, a, n, b, u, a, n, n];
   let blocks = [
-    ssa.SBlock { id: 100, preds: [], insts: [ins(6,0,[],0,""), ins(6,1,[],1,""), ins(6,2,[],2,""), ins(1,3,[],0,"")], term: term(ssa.BrTerm,500) },
-    ssa.SBlock { id: 500, preds: [100,700], insts: [ins(8,4,[0,8],0,""), ins(8,5,[3,10],0,""), ssa.semantic_binary(6, [5,2], 0, ast.LtOp)], term: ssa.STerm { ...term(ssa.BrIfTerm,0), cond: 6, t: 700, f: 900 } },
-    ssa.SBlock { id: 700, preds: [500], insts: [ins(ssasem.array_get(),7,[1,5],0,""), ins(ssasem.append(),8,[4,7],0,""), ins(1,9,[],1,""), ssa.semantic_binary(10, [5,9], 0, ast.AddOp)], term: term(ssa.BrTerm,500) },
+    ssa.SBlock { id: 100, preds: [], insts: [ins(ssa.ParamIns,0,[],0,""), ins(ssa.ParamIns,1,[],1,""), ins(ssa.ParamIns,2,[],2,""), ins(ssa.ConstIntIns,3,[],0,"")], term: term(ssa.BrTerm,500) },
+    ssa.SBlock { id: 500, preds: [100,700], insts: [ins(ssa.PhiIns,4,[0,8],0,""), ins(ssa.PhiIns,5,[3,10],0,""), ssa.semantic_binary(6, [5,2], 0, ast.LtOp)], term: ssa.STerm { ...term(ssa.BrIfTerm,0), cond: 6, t: 700, f: 900 } },
+    ssa.SBlock { id: 700, preds: [500], insts: [ins(ssa.ArrayGetSem,7,[1,5],0,""), ins(ssa.AppendSem,8,[4,7],0,""), ins(ssa.ConstIntIns,9,[],1,""), ssa.semantic_binary(10, [5,9], 0, ast.AddOp)], term: term(ssa.BrTerm,500) },
     ssa.SBlock { id: 900, preds: [500], insts: [], term: ssa.STerm { ...term(ssa.RetTerm,0), value: 4 } },
   ];
   f = ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, entry: 100, nvals: values.len() } };

@@ -313,7 +313,7 @@ function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], func
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.closure_new() && ins.str != "" {
+        if ins.kind_tag == ssa.ClosureNewSem && ins.str != "" {
           closed = closed.append(ins.str);
         }
       }
@@ -403,9 +403,9 @@ function pure_rows(keys: string[], funcs: ssasem.Func[]): util.NameIndex {
     for b in funcs[i].graph.blocks {
       for ins in b.insts {
         let callee: i32 = -1;
-        if ins.kind_tag == ssasem.call_value() || ins.kind_tag == ssasem.call() && ssasem.is_dyn_call(ins.str) {
+        if ins.kind_tag == ssa.CallValueSem || ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
           bad = bad.with(i, true);
-        } else if ins.kind_tag == ssasem.call() {
+        } else if ins.kind_tag == ssa.CallSem {
           callee = rows.find(ins.str);
           if effects.has(ins.str) && util.index_of_str(funcs[i].shadows, ins.str) < 0
             || callee < 0 && !util.is_reserved_name(ins.str) {
@@ -425,7 +425,7 @@ function any_map_call(funcs: ssasem.Func[]): bool {
   for f in funcs {
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssasem.call() && ins.str.starts_with("__arrm_map__") {
+        if ins.kind_tag == ssa.CallSem && ins.str.starts_with("__arrm_map__") {
           return true;
         }
       }

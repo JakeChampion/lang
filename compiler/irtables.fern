@@ -368,12 +368,12 @@ function place_after(a: TagPlace, b: TagPlace): bool {
 pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
   let places: TagPlace[] = [];
   for op in ops {
-    if op.kind_tag == ir.K_VARIANT_BELOW {
+    if op.kind_tag == ir.VariantBelowKind {
       places = places.append(TagPlace { read: op.i32_imm, now: shape_index(structs, op.str), shape: op.str });
     }
   }
   for op in ops {
-    if op.kind_tag == ir.K_VARIANT_INDEX {
+    if op.kind_tag == ir.VariantIndexKind {
       let shapes = ir.variant_shapes(op);
       for k in 0..shapes.len() {
         if shape_index(structs, shapes[k]) != op.i32_imm + k {
@@ -400,7 +400,7 @@ pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
 pub function with_variant_places(ops: ir.Op[], structs: StructTab): ir.Op[] {
   let out = ops;
   for k in 0..ops.len() {
-    if ops[k].kind_tag == ir.K_VARIANT_INDEX {
+    if ops[k].kind_tag == ir.VariantIndexKind {
       let at = shape_index(structs, ir.variant_first(ops[k]));
       if at >= 0 {
         out = out.with(k, ir.Op { ...ops[k], i32_imm: at });
@@ -588,7 +588,7 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
     ops = ops.append(ir.op_if(0));
     ops = sat_load(lslot, ops);
     ops = sat_const(kind, "zero", ops);
-    ops = ops.append(ir.op_bin("eq", w, false));
+    ops = ops.append(ir.op_bin(ir.EqKind, w, false));
     ops = ops.append(ir.op_if(0));
     ops = sat_const(kind, "zero", ops);
     ops = ops.append(ir.op_store_local(oslot));
@@ -599,7 +599,7 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
     } else {
       ops = sat_load(lslot, ops);
       ops = sat_const(kind, "zero", ops);
-      ops = ops.append(ir.op_bin("lt_s", w, false));
+      ops = ops.append(ir.op_bin(ir.LtSKind, w, false));
       ops = ops.append(ir.op_if(0));
       ops = sat_const(kind, "min", ops);
       ops = ops.append(ir.op_store_local(oslot));
@@ -610,7 +610,7 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
     }
     ops = ops.append(ir.op_end());
     ops = ops.append(ir.op_else());
-    ops = sat_op("shl", kind, w, lslot, rslot, ops);
+    ops = sat_op(ir.ShlKind, kind, w, lslot, rslot, ops);
     ops = ops.append(ir.op_store_local(oslot));
     ops = ops.append(ir.op_end());
     ops = sat_load(oslot, ops);
@@ -622,15 +622,15 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
       ops = sat_load(lslot, ops);
       ops = sat_const(kind, "max", ops);
       ops = sat_load(rslot, ops);
-      ops = sat_arith("sub", kind, w, ops);
-      ops = ops.append(ir.op_bin("gt_u", w, false));
+      ops = sat_arith(ir.SubKind, kind, w, ops);
+      ops = ops.append(ir.op_bin(ir.GtUKind, w, false));
       ops = ops.append(ir.op_if(0));
       ops = sat_const(kind, "max", ops);
       ops = ops.append(ir.op_store_local(oslot));
       ops = ops.append(ir.op_else());
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
-      ops = sat_arith("add", kind, w, ops);
+      ops = sat_arith(ir.AddKind, kind, w, ops);
       ops = ops.append(ir.op_store_local(oslot));
       ops = ops.append(ir.op_end());
       ops = sat_load(oslot, ops);
@@ -639,14 +639,14 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
     if op == ast.SatSubOp {
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
-      ops = ops.append(ir.op_bin("lt_u", w, false));
+      ops = ops.append(ir.op_bin(ir.LtUKind, w, false));
       ops = ops.append(ir.op_if(0));
       ops = sat_const(kind, "zero", ops);
       ops = ops.append(ir.op_store_local(oslot));
       ops = ops.append(ir.op_else());
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
-      ops = sat_arith("sub", kind, w, ops);
+      ops = sat_arith(ir.SubKind, kind, w, ops);
       ops = ops.append(ir.op_store_local(oslot));
       ops = ops.append(ir.op_end());
       ops = sat_load(oslot, ops);
@@ -659,7 +659,7 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
     ops = ops.append(ir.op_else());
     ops = sat_load(lslot, ops);
     ops = sat_load(rslot, ops);
-    ops = sat_arith("mul", kind, w, ops);
+    ops = sat_arith(ir.MulKind, kind, w, ops);
     ops = ops.append(ir.op_store_local(oslot));
     ops = ops.append(ir.op_end());
     ops = sat_load(oslot, ops);
@@ -667,15 +667,15 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   }
 
   if op == ast.SatAddOp || op == ast.SatSubOp {
-    let act = "add";
+    let act = ir.AddKind;
     if op == ast.SatSubOp {
-      act = "sub";
+      act = ir.SubKind;
     }
     ops = add_lost(act, kind, w, lslot, rslot, ops);
     ops = ops.append(ir.op_if(0));
     ops = sat_load(lslot, ops);
     ops = sat_const(kind, "zero", ops);
-    ops = ops.append(ir.op_bin("lt_s", w, false));
+    ops = ops.append(ir.op_bin(ir.LtSKind, w, false));
     ops = ops.append(ir.op_if(0));
     ops = sat_const(kind, "min", ops);
     ops = ops.append(ir.op_store_local(oslot));
@@ -695,11 +695,11 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   ops = ops.append(ir.op_if(0));
   ops = sat_load(lslot, ops);
   ops = sat_const(kind, "zero", ops);
-  ops = ops.append(ir.op_bin("lt_s", w, false));
+  ops = ops.append(ir.op_bin(ir.LtSKind, w, false));
   ops = sat_load(rslot, ops);
   ops = sat_const(kind, "zero", ops);
-  ops = ops.append(ir.op_bin("lt_s", w, false));
-  ops = ops.append(ir.op_bin("xor", 0, false));
+  ops = ops.append(ir.op_bin(ir.LtSKind, w, false));
+  ops = ops.append(ir.op_bin(ir.XorKind, 0, false));
   ops = ops.append(ir.op_if(0));
   ops = sat_const(kind, "min", ops);
   ops = ops.append(ir.op_store_local(oslot));
@@ -708,7 +708,7 @@ pub function sat_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   ops = ops.append(ir.op_store_local(oslot));
   ops = ops.append(ir.op_end());
   ops = ops.append(ir.op_else());
-  ops = sat_op("mul", kind, w, lslot, rslot, ops);
+  ops = sat_op(ir.MulKind, kind, w, lslot, rslot, ops);
   ops = ops.append(ir.op_store_local(oslot));
   ops = ops.append(ir.op_end());
   ops = sat_load(oslot, ops);
@@ -719,10 +719,10 @@ function sat_load(slot: i32, own ops: ir.Op[]): ir.Op[] {
   return ops.append(ir.op_load_local(slot));
 }
 
-function sat_op(k: string, kind: string, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+function sat_op(op: ir.OpKind, kind: string, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
   ops = sat_load(lslot, ops);
   ops = sat_load(rslot, ops);
-  return sat_arith(k, kind, w, ops);
+  return sat_arith(op, kind, w, ops);
 }
 
 function sat_const(kind: string, which: string, own ops: ir.Op[]): ir.Op[] {
@@ -773,9 +773,9 @@ function sat_const(kind: string, which: string, own ops: ir.Op[]): ir.Op[] {
   return ops;
 }
 
-function sat_arith(k: string, kind: string, w: i32, own ops: ir.Op[]): ir.Op[] {
-  ops = ops.append(ir.op_bin(k, w, false));
-  if k != "add" && k != "sub" && k != "mul" && k != "shl" {
+function sat_arith(op: ir.OpKind, kind: string, w: i32, own ops: ir.Op[]): ir.Op[] {
+  ops = ops.append(ir.op_bin(op, w, false));
+  if op != ir.AddKind && op != ir.SubKind && op != ir.MulKind && op != ir.ShlKind {
     return ops;
   }
   return match kind {
@@ -800,27 +800,24 @@ function shift_count_oor(kind: string, uns: bool, w: i32, rslot: i32, own ops: i
     ops = ops.append(ir.op_const_i32(31));
   }
   if uns {
-    return ops.append(ir.op_bin("gt_u", w, false));
+    return ops.append(ir.op_bin(ir.GtUKind, w, false));
   }
-  ops = ops.append(ir.op_bin("gt_s", w, false));
+  ops = ops.append(ir.op_bin(ir.GtSKind, w, false));
   ops = sat_load(rslot, ops);
   ops = sat_const(kind, "zero", ops);
-  ops = ops.append(ir.op_bin("lt_s", w, false));
-  return ops.append(ir.op_bin("or", 0, false));
+  ops = ops.append(ir.op_bin(ir.LtSKind, w, false));
+  return ops.append(ir.op_bin(ir.OrKind, 0, false));
 }
 
 function shl_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
-  let back = "shr_s";
-  if uns {
-    back = "shr_u";
-  }
+  let back = if uns { ir.ShrUKind } else { ir.ShrSKind };
   ops = shift_count_oor(kind, uns, w, rslot, ops);
-  ops = sat_op("shl", kind, w, lslot, rslot, ops);
+  ops = sat_op(ir.ShlKind, kind, w, lslot, rslot, ops);
   ops = sat_load(rslot, ops);
   ops = ops.append(ir.op_bin(back, w, false));
   ops = sat_load(lslot, ops);
-  ops = ops.append(ir.op_bin("ne", w, false));
-  return ops.append(ir.op_bin("or", 0, false));
+  ops = ops.append(ir.op_bin(ir.NeKind, w, false));
+  return ops.append(ir.op_bin(ir.OrKind, 0, false));
 }
 
 function chk_overflow(op: ast.Operator, kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
@@ -833,61 +830,61 @@ function chk_overflow(op: ast.Operator, kind: string, uns: bool, w: i32, lslot: 
   if op == ast.CheckedDivOp || op == ast.CheckedRemOp {
     ops = sat_load(rslot, ops);
     ops = sat_const(kind, "zero", ops);
-    ops = ops.append(ir.op_bin("eq", w, false));
+    ops = ops.append(ir.op_bin(ir.EqKind, w, false));
     if uns {
       return ops;
     }
     ops = sat_load(lslot, ops);
     ops = sat_const(kind, "min", ops);
-    ops = ops.append(ir.op_bin("eq", w, false));
+    ops = ops.append(ir.op_bin(ir.EqKind, w, false));
     ops = sat_load(rslot, ops);
     ops = sat_const(kind, "negone", ops);
-    ops = ops.append(ir.op_bin("eq", w, false));
-    ops = ops.append(ir.op_bin("and", 0, false));
-    return ops.append(ir.op_bin("or", 0, false));
+    ops = ops.append(ir.op_bin(ir.EqKind, w, false));
+    ops = ops.append(ir.op_bin(ir.AndKind, 0, false));
+    return ops.append(ir.op_bin(ir.OrKind, 0, false));
   }
   if uns {
     if op == ast.CheckedAddOp {
       ops = sat_load(lslot, ops);
       ops = sat_const(kind, "max", ops);
       ops = sat_load(rslot, ops);
-      ops = sat_arith("sub", kind, w, ops);
-      return ops.append(ir.op_bin("gt_u", w, false));
+      ops = sat_arith(ir.SubKind, kind, w, ops);
+      return ops.append(ir.op_bin(ir.GtUKind, w, false));
     }
     if op == ast.CheckedSubOp {
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
-      return ops.append(ir.op_bin("lt_u", w, false));
+      return ops.append(ir.op_bin(ir.LtUKind, w, false));
     }
     return mul_lost(kind, true, w, lslot, rslot, ops);
   }
   if op == ast.CheckedSubOp {
-    return add_lost("sub", kind, w, lslot, rslot, ops);
+    return add_lost(ir.SubKind, kind, w, lslot, rslot, ops);
   }
   if op == ast.CheckedAddOp {
-    return add_lost("add", kind, w, lslot, rslot, ops);
+    return add_lost(ir.AddKind, kind, w, lslot, rslot, ops);
   }
   return mul_lost(kind, false, w, lslot, rslot, ops);
 }
 
 // Whether a signed l + r or l - r wraps: the wrapped result has the wrong sign.
-function add_lost(act: string, kind: string, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
-  if act == "add" {
+function add_lost(act: ir.OpKind, kind: string, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+  if act == ir.AddKind {
     ops = sat_load(lslot, ops);
     ops = sat_op(act, kind, w, lslot, rslot, ops);
-    ops = ops.append(ir.op_bin("xor", w, false));
+    ops = ops.append(ir.op_bin(ir.XorKind, w, false));
     ops = sat_load(rslot, ops);
   } else {
     ops = sat_load(lslot, ops);
     ops = sat_load(rslot, ops);
-    ops = ops.append(ir.op_bin("xor", w, false));
+    ops = ops.append(ir.op_bin(ir.XorKind, w, false));
     ops = sat_load(lslot, ops);
   }
   ops = sat_op(act, kind, w, lslot, rslot, ops);
-  ops = ops.append(ir.op_bin("xor", w, false));
-  ops = ops.append(ir.op_bin("and", w, false));
+  ops = ops.append(ir.op_bin(ir.XorKind, w, false));
+  ops = ops.append(ir.op_bin(ir.AndKind, w, false));
   ops = sat_const(kind, "zero", ops);
-  return ops.append(ir.op_bin("lt_s", w, false));
+  return ops.append(ir.op_bin(ir.LtSKind, w, false));
 }
 
 // Whether l * r is out of range. At 64 bits the high half of the product
@@ -896,79 +893,57 @@ function mul_lost(kind: string, uns: bool, w: i32, lslot: i32, rslot: i32, own o
   if w == 64 && uns {
     ops = sat_load(lslot, ops);
     ops = sat_load(rslot, ops);
-    ops = ops.append(ir.op_bin("mulhi_u", 64, true));
+    ops = ops.append(ir.op_bin(ir.MulhiUKind, 64, true));
     ops = sat_const(kind, "zero", ops);
-    return ops.append(ir.op_bin("ne", w, false));
+    return ops.append(ir.op_bin(ir.NeKind, w, false));
   }
   if w == 64 {
     ops = sat_load(lslot, ops);
     ops = sat_load(rslot, ops);
-    ops = ops.append(ir.op_bin("mulhi_s", 64, false));
-    ops = sat_op("mul", kind, w, lslot, rslot, ops);
+    ops = ops.append(ir.op_bin(ir.MulhiSKind, 64, false));
+    ops = sat_op(ir.MulKind, kind, w, lslot, rslot, ops);
     ops = ops.append(ir.op_const_i64_text("63"));
-    ops = ops.append(ir.op_bin("shr_s", w, false));
-    return ops.append(ir.op_bin("ne", w, false));
+    ops = ops.append(ir.op_bin(ir.ShrSKind, w, false));
+    return ops.append(ir.op_bin(ir.NeKind, w, false));
   }
   ops = sat_load(lslot, ops);
   ops = sat_const(kind, "zero", ops);
-  ops = ops.append(ir.op_bin("ne", w, false));
+  ops = ops.append(ir.op_bin(ir.NeKind, w, false));
   if uns {
     ops = sat_load(rslot, ops);
     ops = sat_const(kind, "max", ops);
     ops = sat_load(lslot, ops);
-    ops = sat_arith("div_u", kind, w, ops);
-    ops = ops.append(ir.op_bin("gt_u", w, false));
-    return ops.append(ir.op_bin("and", 0, false));
+    ops = sat_arith(ir.DivUKind, kind, w, ops);
+    ops = ops.append(ir.op_bin(ir.GtUKind, w, false));
+    return ops.append(ir.op_bin(ir.AndKind, 0, false));
   }
-  ops = sat_op("mul", kind, w, lslot, rslot, ops);
+  ops = sat_op(ir.MulKind, kind, w, lslot, rslot, ops);
   ops = sat_load(lslot, ops);
-  ops = sat_arith("div_s", kind, w, ops);
+  ops = sat_arith(ir.DivSKind, kind, w, ops);
   ops = sat_load(rslot, ops);
-  ops = ops.append(ir.op_bin("ne", w, false));
+  ops = ops.append(ir.op_bin(ir.NeKind, w, false));
   ops = sat_load(lslot, ops);
   ops = sat_const(kind, "negone", ops);
-  ops = ops.append(ir.op_bin("eq", w, false));
+  ops = ops.append(ir.op_bin(ir.EqKind, w, false));
   ops = sat_load(rslot, ops);
   ops = sat_const(kind, "min", ops);
-  ops = ops.append(ir.op_bin("eq", w, false));
-  ops = ops.append(ir.op_bin("and", 0, false));
-  ops = ops.append(ir.op_bin("or", 0, false));
-  return ops.append(ir.op_bin("and", 0, false));
+  ops = ops.append(ir.op_bin(ir.EqKind, w, false));
+  ops = ops.append(ir.op_bin(ir.AndKind, 0, false));
+  ops = ops.append(ir.op_bin(ir.OrKind, 0, false));
+  return ops.append(ir.op_bin(ir.AndKind, 0, false));
 }
 
-function chk_base(op: ast.Operator, uns: bool): string {
-  let basek = "add";
-  if op == ast.CheckedSubOp {
-    basek = "sub";
-  }
-  if op == ast.CheckedMulOp {
-    basek = "mul";
-  }
-  if op == ast.CheckedDivOp {
-    if uns {
-      basek = "div_u";
-    } else {
-      basek = "div_s";
-    }
-  }
-  if op == ast.CheckedRemOp {
-    if uns {
-      basek = "rem_u";
-    } else {
-      basek = "rem_s";
-    }
-  }
-  if op == ast.CheckedShlOp {
-    basek = "shl";
-  }
-  if op == ast.CheckedShrOp {
-    if uns {
-      basek = "shr_u";
-    } else {
-      basek = "shr_s";
-    }
-  }
-  return basek;
+function chk_base(op: ast.Operator, uns: bool): ir.OpKind {
+  let kind = match op {
+    ast.CheckedSubOp => ir.SubKind,
+    ast.CheckedMulOp => ir.MulKind,
+    ast.CheckedDivOp => ir.DivSKind,
+    ast.CheckedRemOp => ir.RemSKind,
+    ast.CheckedShlOp => ir.ShlKind,
+    ast.CheckedShrOp => ir.ShrSKind,
+    _ => ir.AddKind,
+  };
+  return if uns { to_unsigned_kind(kind) } else { kind };
 }
 
 pub function chk_present_ops(op: ast.Operator, kind: string, wide: bool, lslot: i32, rslot: i32): ir.Op[] {
@@ -978,7 +953,7 @@ pub function chk_present_ops(op: ast.Operator, kind: string, wide: bool, lslot: 
   }
   let uns = unsigned_kind(kind);
   let ops = chk_overflow(op, kind, uns, w, lslot, rslot, []);
-  return ops.append(ir.op_bin("not", 0, false));
+  return ops.append(ir.op_bin(ir.NotKind, 0, false));
 }
 
 // A false presence flag produces a scalar zero without division or shifts.
@@ -1021,47 +996,47 @@ pub function chk_binary_ops(op: ast.Operator, kind: string, wide: bool, lslot: i
   return ops;
 }
 
-pub function to_unsigned_kind(kind: string): string {
+pub function to_unsigned_kind(kind: ir.OpKind): ir.OpKind {
   return match kind {
-    "lt_s" => "lt_u",
-    "gt_s" => "gt_u",
-    "le_s" => "le_u",
-    "ge_s" => "ge_u",
-    "shr_s" => "shr_u",
-    "div_s" => "div_u",
-    "rem_s" => "rem_u",
+    ir.LtSKind => ir.LtUKind,
+    ir.GtSKind => ir.GtUKind,
+    ir.LeSKind => ir.LeUKind,
+    ir.GeSKind => ir.GeUKind,
+    ir.ShrSKind => ir.ShrUKind,
+    ir.DivSKind => ir.DivUKind,
+    ir.RemSKind => ir.RemUKind,
     _ => kind,
   };
 }
 
-// The float IR kind of the operator, or "" when it has none.
-pub function map_fbinop(op: ast.Operator): string {
+// The float IR kind of the operator, or NoKind when it has none.
+pub function map_fbinop(op: ast.Operator): ir.OpKind {
   return match op {
-    ast.AddOp => "fadd",
-    ast.SubOp => "fsub",
-    ast.MulOp => "fmul",
-    ast.DivOp => "fdiv",
-    ast.LtOp => "flt",
-    ast.LeOp => "fle",
-    ast.GtOp => "fgt",
-    ast.GeOp => "fge",
-    ast.EqOp => "feq",
-    ast.NeOp => "fne",
-    ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => "",
+    ast.AddOp => ir.FaddKind,
+    ast.SubOp => ir.FsubKind,
+    ast.MulOp => ir.FmulKind,
+    ast.DivOp => ir.FdivKind,
+    ast.LtOp => ir.FltKind,
+    ast.LeOp => ir.FleKind,
+    ast.GtOp => ir.FgtKind,
+    ast.GeOp => ir.FgeKind,
+    ast.EqOp => ir.FeqKind,
+    ast.NeOp => ir.FneKind,
+    ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => ir.NoKind,
   };
 }
 
-pub function f64_math_builtin_kind(name: string): string {
+pub function f64_math_builtin_kind(name: string): Option[ir.OpKind] {
   return match name {
-    "__sqrt_f64" => "fsqrt",
-    "__floor_f64" => "ffloor",
-    "__ceil_f64" => "fceil",
-    "__trunc_f64" => "ftrunc",
-    "__abs_f64" => "fabs",
-    "__round_f64" => "fround",
-    "__fma_f64" => "ffma",
-    "__fma_f32" => "ffma32",
-    _ => "",
+    "__sqrt_f64" => Some(ir.FsqrtKind),
+    "__floor_f64" => Some(ir.FfloorKind),
+    "__ceil_f64" => Some(ir.FceilKind),
+    "__trunc_f64" => Some(ir.FtruncKind),
+    "__abs_f64" => Some(ir.FabsKind),
+    "__round_f64" => Some(ir.FroundKind),
+    "__fma_f64" => Some(ir.FfmaKind),
+    "__fma_f32" => Some(ir.Ffma32Kind),
+    _ => None,
   };
 }
 
@@ -1257,80 +1232,80 @@ pub function lower_result(r: LowerState): LowerResult {
   };
 }
 
-pub function lane_builtin_op(verb: string): string {
-  if verb == "load_ptr" {
-    return "vload";
-  }
-  if verb == "bitmask" {
-    return "vbitmask";
-  }
-  if verb == "from_i32" {
-    return "vfromint";
-  }
-  if verb == "to_i32" {
-    return "vtoint";
-  }
-  let verbs: string[] = ["splat", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "pack", "store"];
-  let i = util.index_of_str(verbs, verb);
-  if i < 0 {
-    return "";
-  }
-  return "v" + verb;
+pub function lane_builtin_op(verb: string): Option[ir.OpKind] {
+  return match verb {
+    "load_ptr" => Some(ir.VloadKind),
+    "bitmask" => Some(ir.VbitmaskKind),
+    "from_i32" => Some(ir.VfromintKind),
+    "to_i32" => Some(ir.VtointKind),
+    "splat" => Some(ir.VsplatKind),
+    "sqrt" => Some(ir.VsqrtKind),
+    "abs" => Some(ir.VabsKind),
+    "floor" => Some(ir.VfloorKind),
+    "round" => Some(ir.VroundKind),
+    "min" => Some(ir.VminKind),
+    "max" => Some(ir.VmaxKind),
+    "lt" => Some(ir.VltKind),
+    "ne" => Some(ir.VneKind),
+    "select" => Some(ir.VselectKind),
+    "pack" => Some(ir.VpackKind),
+    "store" => Some(ir.VstoreKind),
+    _ => None,
+  };
 }
 
-// The IR op of a builtin of an integer lane type, or "" for a builtin
+// The IR op of a builtin of an integer lane type, or NoKind for a builtin
 // with its own lowering.
-pub function integer_lane_builtin_op(verb: string, signed: bool): string {
-  let verbs: string[] = ["splat", "bitmask", "min", "max", "eq", "ne", "lt", "add_sat", "sub_sat", "avg", "and", "or", "xor", "select", "shl", "shr", "abs"];
-  let unsigned: string[] = ["visplat", "vibitmask", "viminu", "vimaxu", "vieq", "vine", "viltu", "viaddu", "visubu", "viavg", "vand", "vor", "vxor", "vselect", "vishl", "vishru", ""];
-  let signeds: string[] = ["visplat", "vibitmask", "vimins", "vimaxs", "vieq", "vine", "vilts", "viadds", "visubs", "", "vand", "vor", "vxor", "vselect", "vishl", "vishrs", "viabs"];
-  let i = util.index_of_str(verbs, verb);
-  if i < 0 {
-    return "";
-  }
-  return if signed { signeds[i] } else { unsigned[i] };
-}
-
-// The IR op of a builtin that changes the shape of integer lanes, or ""
-// for each other builtin.
-pub function lane_shape_builtin_op(verb: string, signed: bool): string {
-  if verb == "widen_lo" {
-    return if signed { "viwidenlos" } else { "viwidenlou" };
-  }
-  if verb == "widen_hi" {
-    return if signed { "viwidenhis" } else { "viwidenhiu" };
-  }
-  if verb == "narrow" && signed {
-    return "vinarrows";
-  }
-  if verb == "narrow_u" {
-    return "vinarrowu";
-  }
-  return if verb == "swizzle" { "viswizzle" } else { "" };
+pub function integer_lane_builtin_op(verb: string, signed: bool): ir.OpKind {
+  return match verb {
+    "splat" => ir.VisplatKind,
+    "bitmask" => ir.VibitmaskKind,
+    "min" => if signed { ir.ViminsKind } else { ir.ViminuKind },
+    "max" => if signed { ir.VimaxsKind } else { ir.VimaxuKind },
+    "eq" => ir.VieqKind,
+    "ne" => ir.VineKind,
+    "lt" => if signed { ir.ViltsKind } else { ir.ViltuKind },
+    "add_sat" => if signed { ir.ViaddsKind } else { ir.ViadduKind },
+    "sub_sat" => if signed { ir.VisubsKind } else { ir.VisubuKind },
+    "avg" => if signed { ir.NoKind } else { ir.ViavgKind },
+    "and" => ir.VandKind,
+    "or" => ir.VorKind,
+    "xor" => ir.VxorKind,
+    "select" => ir.VselectKind,
+    "shl" => ir.VishlKind,
+    "shr" => if signed { ir.VishrsKind } else { ir.VishruKind },
+    "abs" => if signed { ir.ViabsKind } else { ir.NoKind },
+    "widen_lo" => if signed { ir.ViwidenlosKind } else { ir.ViwidenlouKind },
+    "widen_hi" => if signed { ir.ViwidenhisKind } else { ir.ViwidenhiuKind },
+    "narrow" => if signed { ir.VinarrowsKind } else { ir.NoKind },
+    "narrow_u" => ir.VinarrowuKind,
+    "swizzle" => ir.ViswizzleKind,
+    _ => ir.NoKind,
+  };
 }
 
 // The IR op of an operator on integer lanes.
-pub function lane_int_operator(unary: bool, op: ast.Operator): string {
+pub function lane_int_operator(unary: bool, op: ast.Operator): ir.OpKind {
   if unary {
-    return "vineg";
+    return ir.VinegKind;
   }
   if op == ast.MulOp {
-    return "vimul";
+    return ir.VimulKind;
   }
-  return if op == ast.AddOp { "viadd" } else { "visub" };
+  return if op == ast.AddOp { ir.ViaddKind } else { ir.VisubKind };
 }
 
-pub function lane_operator(kind: i32, op: ast.Operator): string {
-  if kind == 10 {
-    return "vneg";
+pub function lane_operator(unary: bool, op: ast.Operator): ir.OpKind {
+  if unary {
+    return ir.VnegKind;
   }
   if op == ast.AddOp {
-    return "vadd";
+    return ir.VaddKind;
   }
   if op == ast.SubOp {
-    return "vsub";
+    return ir.VsubKind;
   }
-  return if op == ast.MulOp { "vmul" } else { "vdiv" };
+  return if op == ast.MulOp { ir.VmulKind } else { ir.VdivKind };
 }
 
 pub function local_decl_count(stmts: ast.Stmt[], name: string): i32 {

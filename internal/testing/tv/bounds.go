@@ -12,10 +12,10 @@ import (
 // Inst is one instruction of a bounds dump. A claim is an element access that
 // a pass left with no check, or with a part of its check.
 type Inst struct {
-	Kind, Result, Imm int
-	Type, Op, Str     string
-	Args              []int
-	Claim             bool
+	Kind, Type, Op, Str string
+	Result, Imm         int
+	Args                []int
+	Claim               bool
 }
 
 type Block struct {
@@ -110,7 +110,7 @@ func (f *BoundsFunc) add(w []string) error {
 		f.last().Term = Term{Kind: w[1], Cond: p.one(w[2]), Target: p.one(w[3]), Then: p.one(w[4]), Else: p.one(w[5]), Value: p.one(w[6]), Targets: p.list(w[7])}
 	case len(w) == 8 && (w[0] == "!" || w[0] == "."):
 		b := f.last()
-		b.Insts = append(b.Insts, Inst{Claim: w[0] == "!", Kind: p.one(w[1]), Result: p.one(w[2]), Type: w[3], Op: w[4], Imm: p.one(w[5]), Args: p.list(w[6]), Str: w[7]})
+		b.Insts = append(b.Insts, Inst{Claim: w[0] == "!", Kind: w[1], Result: p.one(w[2]), Type: w[3], Op: w[4], Imm: p.one(w[5]), Args: p.list(w[6]), Str: w[7]})
 	default:
 		return fmt.Errorf("unknown line")
 	}
@@ -174,37 +174,37 @@ func (f BoundsFunc) WithClaim(c Claim) (BoundsFunc, bool) {
 // compiler/ast.fern that the model has. The value of any other instruction is
 // unknown, which can only make a proof fail.
 const (
-	sConstInt  = 1
-	sConstBool = 2
-	sConstI64  = 3
-	sConstStr  = 5
-	sParam     = 6
-	sCopy      = 7
-	sPhi       = 8
-	sBinary    = 9
-	sUnary     = 10
-	sBound     = 64
+	sConstInt  = "const_int"
+	sConstBool = "const_bool"
+	sConstI64  = "const_i64"
+	sConstStr  = "const_str"
+	sParam     = "param"
+	sCopy      = "copy"
+	sPhi       = "phi"
+	sBinary    = "binary"
+	sUnary     = "unary"
+	sBound     = "bound"
 
-	semArrayNew    = -1
-	semTupleNew    = -2
-	semArrayGet    = -3
-	semTupleGet    = -4
-	semRecordNew   = -5
-	semRecordGet   = -6
-	semCall        = -7
-	semLength      = -13
-	semAppend      = -14
-	semStrIndex    = -16
-	semCast        = -17
-	semStrAs       = -18
-	semWith        = -19
-	semStrBytes    = -36
-	semArrayLend   = -50
-	semStrByteView = -51
-	semReserve     = -53
-	semBytesNew    = -55
-	semArrayZero   = -59
-	semArrSwap     = -61
+	semArrayNew    = "array_new"
+	semTupleNew    = "tuple_new"
+	semArrayGet    = "array_get"
+	semTupleGet    = "tuple_get"
+	semRecordNew   = "record_new"
+	semRecordGet   = "record_get"
+	semCall        = "call"
+	semLength      = "length"
+	semAppend      = "append"
+	semStrIndex    = "str_index"
+	semCast        = "cast"
+	semStrAs       = "str_as"
+	semWith        = "with"
+	semStrBytes    = "str_bytes"
+	semArrayLend   = "array_lend"
+	semStrByteView = "str_byte_view"
+	semReserve     = "array_reserve"
+	semBytesNew    = "bytes_new"
+	semArrayZero   = "array_zero"
+	semArrSwap     = "arr_swap"
 
 	accessChecked = 0
 	accessGroup   = 2

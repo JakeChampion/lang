@@ -126,10 +126,10 @@ function renamed(name: string): string {
 function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResult {
   let ops: ir.Op[] = [];
   for op in b.ops {
-    if !rename && b.name == "require" && op.kind_tag == ir.kind_id("return") {
+    if !rename && b.name == "require" && op.kind_tag == ir.ReturnKind {
       ops = ops.append(ir.op_call_direct("unknown_effect", 0)).append(ir.op_drop());
     }
-    ops = ops.append(if rename && op.kind_tag == ir.kind_id("call_direct") { ir.Op { ...op, str: renamed(op.str) } } else { op });
+    ops = ops.append(if rename && op.kind_tag == ir.CallDirectKind { ir.Op { ...op, str: renamed(op.str) } } else { op });
   }
   return irtables.LowerResult { ...b, name: if rename { renamed(b.name) } else { b.name }, ops: ops };
 }
