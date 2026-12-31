@@ -1,0 +1,41 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+struct Pair[A, B] { a: A, b: B }
+
+function id[T](p: T): T {
+  p
+}
+
+function bid[T](p: Box[T]): Box[T] {
+  p
+}
+
+function pid[A, B](p: Pair[A, B]): Pair[A, B] {
+  p
+}
+
+function fst[A, B](p: Pair[A, B]): A {
+  p.a
+}
+
+function main(): i32 {
+  let a: u8[] = id(id([1, 2]));
+  let b: Box[u8] = bid(bid(Box { v: 1 }));
+  let c: Box[u8[]] = bid(Box { v: [1, 2] });
+  let d: Box[u8[]] = bid(bid(Box { v: [1, 2] }));
+  let e: Pair[u8[], i64] = pid(Pair { a: [1, 2], b: 2 });
+  let f: Pair[u8[], i64] = pid(pid(Pair { a: [1, 2], b: 2 }));
+  let g: Box[(u8, i64)] = bid(bid(Box { v: (1, 2) }));
+  let h: Box[Option[u8]] = bid(bid(Box { v: Some(1) }));
+  let i: Box[u8[]] = bid(id(Box { v: [1, 2] }));
+  let j: Box[u8[]] = bid(bid(bid(Box { v: [1, 2] })));
+  let k: Box[Box[u8[]]] = bid(bid(Box { v: Box { v: [1, 2] } }));
+  let n: (u8[], i64) = id(id(([1, 2], 3)));
+  let o: Option[u8[]] = id(id(Some([1, 2])));
+  let q: u8[] = fst(pid(Pair { a: [1, 2], b: 2 }));
+  print(a[0] + b.v + c.v[0] + d.v[0] + e.a[0] + f.a[0] + g.v.0 + i.v[0] + j.v[0] + k.v.v[0] + n.0[0] + q[1]);
+  print(h.v.is_some() && o.is_some());
+  0
+}

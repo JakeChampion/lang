@@ -15,11 +15,17 @@ func TestReadOfAWideLiteralCallKeepsItsOwnInstance(t *testing.T) {
 		"function (self: Opt[T]) or(d: T): T { match self { Has(v) => v, No => d } }\n" +
 		"function ident[T](x: T): T { return x; }\n" +
 		"function no_of[T](): Opt[T] { No }\n" +
-		"function wide(x: u64): () {}\n"
+		"function wide(x: u64): () {}\n" +
+		"function some[T](x: T): Opt[T] { Has(x) }\n" +
+		"struct W[T] { v: T }\n" +
+		"function (self: W[T]) get(): T { self.v }\n"
 	const narrowArray = " let z = [3i32]; let q = ident(z);"
 	const narrowTuple = " let z: (i32, i32) = (3, 1); let q = ident(z);"
 	for _, tc := range []struct{ name, body string }{
 		{"method", "print(ident(Has(5000000000)).or(1)); let q = ident(no_of[i32]());"},
+		{"method on a struct", "print(ident(W { v: 5000000000 }).get()); let q = ident(W { v: 3i32 }).get();"},
+		{"method on a call in a call", "print(ident(some(5000000000)).or(1)); let q = ident(some(3i32)).or(1);"},
+		{"method on a method", "print(some(W { v: 5000000000 }).or(W { v: 1 }).get()); let q = some(W { v: 3i32 }).or(W { v: 1 }).get();"},
 		{"element", "print(ident([5000000000])[0]);" + narrowArray},
 		{"element method", "let s = ident([5000000000])[0].to_string();" + narrowArray},
 		{"element in an f-string", `let s = f"{ident([5000000000])[0]}";` + narrowArray},

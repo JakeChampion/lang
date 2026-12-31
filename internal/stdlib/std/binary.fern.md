@@ -8,7 +8,10 @@ The byte append helpers construct owned buffers. A `_be` function uses network b
 
 ## Contracts
 
-Readers borrow a byte view and validate the requested offset. An incomplete field returns `OutOfBounds` rather than a partial integer.
+Readers borrow a byte view. The two kinds of reader differ at the end of the view.
+
+- A `read_` function returns `OutOfBounds` for a field that is not complete. Use it when the caller does not know that the field is there.
+- An `_at` function traps on such a field. Use it after one test of the length, for the fields of a fixed header. The compiler then reads each field as one word.
 
 ## Executable example
 
@@ -22,6 +25,7 @@ function main(): i32 {
   let little = binary.append_u32_le([], 0x01020304 as u32);
   let Ok(same) = binary.read_u32_le(little, 0) else { return 3; };
   if (same != value || little[0] != 4 as u8) { return 4; }
+  if (bytes.len() < 4 || binary.u16_be_at(bytes, 2) != 0x0304 as u16) { return 5; }
   return 0;
 }
 ```
@@ -109,6 +113,46 @@ pub function append_u32_be(own output: u8[], value: u32): u8[] {
 pub function append_u64_be(own output: u8[], value: u64): u8[] {
   output = append_u32_be(output, (value >> 32) as u32);
   append_u32_be(output, value as u32)
+}
+
+/// The integer in the two bytes from `at`, in network byte order.
+/// Traps when a byte is outside the view.
+pub function u16_be_at(input: [u8], at: i32): u16 {
+  input[at] as u16 << 8 | input[at + 1] as u16
+}
+
+/// The integer in the four bytes from `at`, in network byte order.
+/// Traps when a byte is outside the view.
+pub function u32_be_at(input: [u8], at: i32): u32 {
+  input[at] as u32 << 24 | input[at + 1] as u32 << 16 | input[at + 2] as u32 << 8 | input[at + 3] as u32
+}
+
+/// The integer in the eight bytes from `at`, in network byte order.
+/// Traps when a byte is outside the view.
+pub function u64_be_at(input: [u8], at: i32): u64 {
+  input[at] as u64 << 56 | input[at + 1] as u64 << 48 | input[at + 2] as u64 << 40
+    | input[at + 3] as u64 << 32 | input[at + 4] as u64 << 24 | input[at + 5] as u64 << 16
+    | input[at + 6] as u64 << 8 | input[at + 7] as u64
+}
+
+/// The integer in the two bytes from `at`, in little-endian order.
+/// Traps when a byte is outside the view.
+pub function u16_le_at(input: [u8], at: i32): u16 {
+  input[at + 1] as u16 << 8 | input[at] as u16
+}
+
+/// The integer in the four bytes from `at`, in little-endian order.
+/// Traps when a byte is outside the view.
+pub function u32_le_at(input: [u8], at: i32): u32 {
+  input[at + 3] as u32 << 24 | input[at + 2] as u32 << 16 | input[at + 1] as u32 << 8 | input[at] as u32
+}
+
+/// The integer in the eight bytes from `at`, in little-endian order.
+/// Traps when a byte is outside the view.
+pub function u64_le_at(input: [u8], at: i32): u64 {
+  input[at + 7] as u64 << 56 | input[at + 6] as u64 << 48 | input[at + 5] as u64 << 40
+    | input[at + 4] as u64 << 32 | input[at + 3] as u64 << 24 | input[at + 2] as u64 << 16
+    | input[at + 1] as u64 << 8 | input[at] as u64
 }
 
 pub function read_u32_be(input: [u8], offset: i32): Result[u32, DecodeError] {

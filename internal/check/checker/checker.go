@@ -20729,11 +20729,18 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 // `b: Box[T]`. It is false when tp in pt is not a type parameter of the call.
 func (c *checker) callBoundParts(pt ast.Type, call *ast.Call, fn *ast.FuncDecl, declared ast.Type, tp string) ([]ast.Expr, bool) {
 	if whole, ok := declared.(ast.ParamType); ok && slices.Contains(fn.TypeParams, whole.Name) {
-		// The result is an argument as a whole, so tp binds through that argument.
+		// The result is a value that binds whole, so tp binds through that value.
 		var out []ast.Expr
 		for j, p := range fn.Params {
-			if bare, ok := p.Type.(ast.ParamType); ok && bare.Name == whole.Name && j < len(call.Args) {
-				got, ok := c.paramBoundParts(pt, call.Args[j], tp)
+			if j >= len(call.Args) {
+				break
+			}
+			values, ok := c.paramBoundParts(p.Type, call.Args[j], whole.Name)
+			if !ok {
+				return nil, false
+			}
+			for _, v := range values {
+				got, ok := c.paramBoundParts(pt, v, tp)
 				if !ok {
 					return nil, false
 				}

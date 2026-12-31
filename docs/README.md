@@ -39,6 +39,7 @@ which ones.
 | `STRINGS-SOTA.md` | [policy] | String state of the art and Fern's string decisions D1–D11 (UTF-8, byte indices, char, guaranteed validity), and the October 2026 migration audit. |
 | `NUMBER-PARSING.md` | [reference] | Typed numeric parsing, range checks, and shared integer formats. |
 | `ASSOCIATED-TYPES.md` | [reference] | Trait associated types and `Base::Name` projections (`Self::Item`, `T::Item`) as shipped. |
+| `BINARY-PATTERNS.md` | [record] | Bit patterns against functions on the DNS and QUIC headers; why Fern has no such syntax, and the direct readers of `std/binary`. |
 | `BYTE-API.md` | [reference] | Byte views at codec inputs, owned outputs, byte access and character fills. |
 | `BLOCK-EXPRESSIONS.md` | [reference] | Block-expression syntax and value rules. |
 | `CELL-TYPE-PLAN.md` | [reference] | `Cell[T]`, the one mutable slot: which element types it admits, why E057 refuses the rest, and how it is implemented. |

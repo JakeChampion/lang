@@ -62163,6 +62163,13 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       names = names.append(bn[i]);
       types = types.append(if hi >= 0 && !number_parts_only(ht[hi], bt[i]) { ht[hi] } else { bt[i] });
     }
+    // The arguments give each type parameter that is not in the result.
+    for i in 0..hn.len() {
+      if !util.has_str(names, hn[i]) && !type_contains_unknown(ht[i]) && lit_free(ht[i]) {
+        names = names.append(hn[i]);
+        types = types.append(settled_literal_parts(ht[i]));
+      }
+    }
     let out = lit_seed_lambda_args(ce, s, st);
     s = lit_keyed(s, out);
     for i in 0..bn.len() {

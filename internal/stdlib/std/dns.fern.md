@@ -230,6 +230,7 @@ import "std/async";
 import "std/number_parse";
 import "std/string";
 import "std/array";
+import "std/binary";
 import "core/error";
 import "core/cmp";
 ```
@@ -660,14 +661,6 @@ function header_flags(m: Message): i32 {
   }
   flags
 }
-
-function be16(m: u8[], i: i32): i32 {
-  m[i] as i32 << 8 | m[i + 1] as i32
-}
-
-function be32(m: u8[], i: i32): i32 {
-  be16(m, i) << 16 | be16(m, i + 2)
-}
 ```
 
 ### `14 pub struct NameAt`
@@ -806,7 +799,7 @@ function decode_question(msg: u8[], pos: i32): Result[QuestionAt, DnsError] {
   if n.next + 4 > msg.len() {
     return Err(Malformed);
   }
-  let q = Question { name: n.name, qtype: be16(msg, n.next), qclass: be16(msg, n.next + 2) };
+  let q = Question { name: n.name, qtype: binary.u16_be_at(msg, n.next) as i32, qclass: binary.u16_be_at(msg, n.next + 2) as i32 };
   Ok(QuestionAt { q: q, next: n.next + 4 })
 }
 ```
@@ -840,7 +833,7 @@ function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): 
     if target.next > at + rdlen {
       return Err(Malformed);
     }
-    return Ok(SRV(Srv { priority: be16(msg, at), weight: be16(msg, at + 2), port: be16(msg, at + 4), target: target.name }));
+    return Ok(SRV(Srv { priority: binary.u16_be_at(msg, at) as i32, weight: binary.u16_be_at(msg, at + 2) as i32, port: binary.u16_be_at(msg, at + 4) as i32, target: target.name }));
   }
   if rtype == TYPE_TXT {
     return Ok(decode_txt(raw));
@@ -898,10 +891,10 @@ function decode_record(msg: u8[], pos: i32, class_mask: i32): Result[RecordAt, D
   if p + 10 > msg.len() {
     return Err(Malformed);
   }
-  let rtype = be16(msg, p);
-  let rclass = be16(msg, p + 2);
-  let ttl = be32(msg, p + 4);
-  let rdlen = be16(msg, p + 8);
+  let rtype = binary.u16_be_at(msg, p) as i32;
+  let rclass = binary.u16_be_at(msg, p + 2) as i32;
+  let ttl = binary.u32_be_at(msg, p + 4) as i32;
+  let rdlen = binary.u16_be_at(msg, p + 8) as i32;
   p += 10;
   if p + rdlen > msg.len() {
     return Err(Malformed);
@@ -955,11 +948,11 @@ function decode_with(msg: u8[], class_mask: i32): Result[Message, DnsError] {
   if msg.len() < 12 {
     return Err(Malformed);
   }
-  let flags = be16(msg, 2);
-  let qd = be16(msg, 4);
-  let an = be16(msg, 6);
-  let ns = be16(msg, 8);
-  let ar = be16(msg, 10);
+  let flags = binary.u16_be_at(msg, 2) as i32;
+  let qd = binary.u16_be_at(msg, 4) as i32;
+  let an = binary.u16_be_at(msg, 6) as i32;
+  let ns = binary.u16_be_at(msg, 8) as i32;
+  let ar = binary.u16_be_at(msg, 10) as i32;
   let p = 12;
   let qs: Question[] = [];
   let i = 0;
@@ -973,7 +966,7 @@ function decode_with(msg: u8[], class_mask: i32): Result[Message, DnsError] {
   let authority = decode_records(msg, answers.next, ns, class_mask)?;
   let additional = decode_records(msg, authority.next, ar, class_mask)?;
   Ok(Message {
-    id: be16(msg, 0),
+    id: binary.u16_be_at(msg, 0) as i32,
     response: (flags & 32768) != 0,
     opcode: flags >> 11 & 15,
     authoritative: (flags & 1024) != 0,
@@ -1731,7 +1724,7 @@ function read_framed(sock: Socket, deadline: i64): Result[u8[], DnsError] {
     }
     buf = buf.concat(read_some(sock)?);
     if want < 0 && buf.len() >= 2 {
-      want = 2 + be16(buf, 0);
+      want = 2 + binary.u16_be_at(buf, 0) as i32;
     }
   }
   Ok(buf.drop(2).take(want - 2))
@@ -3154,10 +3147,6 @@ pub enum NetdReply {
   NetdDone(Result[net.IpAddr[], DnsError]),
 }
 
-function netd_word(b: [u8], at: i32): i32 {
-  b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32
-}
-
 // The reply code in the first 4 bytes: 3 ASCII digits and a NUL byte.
 function netd_code(b: [u8]): i32 {
   if b[3] != 0u8 {
@@ -3189,7 +3178,7 @@ pub function netd_reply(b: [u8]): NetdReply {
   if b.len() < 8 {
     return NetdMore;
   }
-  NetdDone(Err(netd_error(netd_word(b, 4))))
+  NetdDone(Err(netd_error(binary.u32_be_at(b, 4) as i32)))
 }
 
 // The DnsError of a getaddrinfo error code of bionic.
@@ -3215,7 +3204,7 @@ function netd_record(b: [u8], at: i32): NetdRecord {
   if b.len() < at + 24 {
     return more;
   }
-  let addr_len = netd_word(b, at + 20);
+  let addr_len = binary.u32_be_at(b, at + 20) as i32;
   if addr_len < 0 || addr_len > 128 {
     return NetdRecord { ...more, more: false, bad: true };
   }
@@ -3223,11 +3212,11 @@ function netd_record(b: [u8], at: i32): NetdRecord {
   if b.len() < addr + addr_len + 4 {
     return more;
   }
-  let name_len = netd_word(b, addr + addr_len);
+  let name_len = binary.u32_be_at(b, addr + addr_len) as i32;
   if name_len < 0 || name_len > 1025 {
     return NetdRecord { ...more, more: false, bad: true };
   }
-  let ip = sockaddr_ip(b, addr, addr_len, netd_word(b, at + 8));
+  let ip = sockaddr_ip(b, addr, addr_len, binary.u32_be_at(b, at + 8) as i32);
   NetdRecord { more: false, bad: false, next: addr + addr_len + 4 + name_len, ip: ip }
 }
 
@@ -3238,7 +3227,7 @@ function netd_records(b: [u8]): NetdReply {
     if b.len() < at + 4 {
       return NetdMore;
     }
-    if netd_word(b, at) == 0 {
+    if binary.u32_be_at(b, at) as i32 == 0 {
       return netd_found(found);
     }
     let r = netd_record(b, at);
