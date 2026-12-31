@@ -26,7 +26,7 @@ func WritePinkyByteFixture(t testing.TB) string {
 	}
 	dir := t.TempDir()
 	CopyCoreutilsLib(t, dir, "gnu")
-	fixture := "import \"std/io_buffered\";\nimport \"./gnu\";\n" + source[start:end] + `
+	fixture := "import \"std/filesystem\";\nimport \"std/io_buffered\";\nimport \"./gnu\";\n" + source[start:end] + `
 function main(): i32 {
   let out: io_buffered.BufWriter = gnu.out_new();
   out = dot_file(out, "Project: ", ".", "project");

@@ -141,6 +141,7 @@ a_declared_type_settles_a_call_of_open_arguments    0
 a_struct_literal_with_a_function_field_builds_its_instance 0
 a_literal_below_an_open_local_follows_a_later_wide_use 0
 a_literal_beside_an_open_call_binds_its_type_parameter 0
+a_literal_call_beside_a_float_takes_the_float 0
 a_destructured_literal_part_follows_its_use          0
 a_drop_frees_a_node_that_both_fields_hold            0
 a_dyn_call_gives_its_owned_operands_to_the_implementation 0
@@ -167,6 +168,7 @@ a_generic_function_takes_an_owned_callback_result 0
 a_generic_call_follows_the_literal_part_of_an_argument_local 0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
+a_generic_call_of_a_literal_beside_a_float_takes_the_float 0
 a_generic_call_of_a_literal_variant_with_an_unbound_part_runs 0
 a_generic_call_of_an_open_method_result_follows_its_use 0
 a_generic_call_of_literals_takes_a_plain_parameter_type 0
@@ -1988,6 +1990,7 @@ tuple_payload_pattern_expr                           0
 tuple_projection_of_a_fresh_call_is_owned            0
 tuple_return_union                                   0
 tuple_variant_payload_subpattern                     0
+two_composite_literals_compare_at_the_wider_type     0
 two_i64_literals                                     0
 two_nones_share_sentinel                             0
 two_traits_give_one_type_a_method_of_one_name        0

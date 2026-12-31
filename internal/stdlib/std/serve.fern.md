@@ -6412,7 +6412,7 @@ function __h3_producer_failed(own c: __Conns, pi: i32): __Conns {
   let i: i32 = __h3_at(q, p.serial);
   let conns: h3q.Conn[] = q.conns;
   if i >= 0 {
-    conns = conns.with(i, conns[i].abort(p.stream, h3.H3_INTERNAL_ERROR));
+    conns = conns.with(i, conns[i].abort(p.stream, h3.InternalError));
   }
   __Conns { ...c, quic: __Quic { ...q, conns: conns, producers: __h3_producers_without(q.producers, pi) } }
 }

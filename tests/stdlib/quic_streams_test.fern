@@ -33,7 +33,7 @@ function fed(s: streams.Streams, fs: frames.Frame[]): Result[streams.Streams, st
   for f in fs {
     cur = cur.on_frame(f);
     if let Some(e) = cur.failed {
-      return Err(e.code.to_string() + "/" + e.frame_type.to_string());
+      return Err(e.code.code().to_string() + "/" + e.frame_type.to_string());
     }
   }
   Ok(cur)
@@ -225,7 +225,7 @@ function test_reassembly_gap_limit(): test.TestOutcome {
   }
   let failed = "none";
   if let Some(e) = s.failed {
-    failed = e.code.to_string() + "/" + e.frame_type.to_string();
+    failed = e.code.code().to_string() + "/" + e.frame_type.to_string();
   }
   test.assert_eq(full + " | " + joined + " | " + r.overrun.to_string() + " | " + failed, "false 1000 | false 1001 | true | 1/8")
 }

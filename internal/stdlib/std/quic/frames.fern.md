@@ -75,6 +75,7 @@ import "std/i64";
 import "std/array";
 import "std/option";
 import "std/utf8";
+import "std/tls/alert";
 import "core/error";
 import "core/cmp";
 ```
@@ -133,41 +134,105 @@ pub const CONNECTION_CLOSE_APP: i64 = 29;
 
 pub const HANDSHAKE_DONE: i64 = 30;
 
-pub const NO_ERROR: i64 = 0;
+/// Why QUIC itself ends a connection: the codes of RFC 9000 section 20.1.
+/// `CryptoError` has the TLS alert of a handshake that fails. `Unlisted` is a
+/// code that the RFC does not name.
+@derive(cmp.Eq)
+pub enum TransportError {
+  NoError,
+  InternalError,
+  ConnectionRefused,
+  FlowControlError,
+  StreamLimitError,
+  StreamStateError,
+  FinalSizeError,
+  FrameEncodingError,
+  TransportParameterError,
+  ConnectionIdLimitError,
+  ProtocolViolation,
+  InvalidToken,
+  ApplicationError,
+  CryptoBufferExceeded,
+  KeyUpdateError,
+  AeadLimitReached,
+  NoViablePath,
+  CryptoError(alert.Alert),
+  Unlisted(i64),
+}
 
-pub const INTERNAL_ERROR: i64 = 1;
+/// The number of the error in a frame.
+// A table with one row for each code.
+// fern-lint: allow cyclomatic-complexity
+pub function (e: TransportError) code(): i64 {
+  match e {
+    NoError => 0,
+    InternalError => 1,
+    ConnectionRefused => 2,
+    FlowControlError => 3,
+    StreamLimitError => 4,
+    StreamStateError => 5,
+    FinalSizeError => 6,
+    FrameEncodingError => 7,
+    TransportParameterError => 8,
+    ConnectionIdLimitError => 9,
+    ProtocolViolation => 10,
+    InvalidToken => 11,
+    ApplicationError => 12,
+    CryptoBufferExceeded => 13,
+    KeyUpdateError => 14,
+    AeadLimitReached => 15,
+    NoViablePath => 16,
+    CryptoError(a) => 256 + a.code() as i64,
+    Unlisted(n) => n,
+  }
+}
 
-pub const CONNECTION_REFUSED: i64 = 2;
+/// The error that has the number `n` in a frame.
+// A table with one row for each code.
+// fern-lint: allow cyclomatic-complexity
+pub function transport_error(n: i64): TransportError {
+  match n {
+    0 => NoError,
+    1 => InternalError,
+    2 => ConnectionRefused,
+    3 => FlowControlError,
+    4 => StreamLimitError,
+    5 => StreamStateError,
+    6 => FinalSizeError,
+    7 => FrameEncodingError,
+    8 => TransportParameterError,
+    9 => ConnectionIdLimitError,
+    10 => ProtocolViolation,
+    11 => InvalidToken,
+    12 => ApplicationError,
+    13 => CryptoBufferExceeded,
+    14 => KeyUpdateError,
+    15 => AeadLimitReached,
+    16 => NoViablePath,
+    _ => if n >= 256 && n < 512 { CryptoError(alert.from_code((n - 256) as i32)) } else { Unlisted(n) },
+  }
+}
 
-pub const FLOW_CONTROL_ERROR: i64 = 3;
+/// Why a connection closes. `TransportClose` is an error of QUIC.
+/// `ApplicationClose` has a code of the protocol that QUIC carries.
+@derive(cmp.Eq)
+pub enum CloseCode { TransportClose(TransportError), ApplicationClose(i64) }
 
-pub const STREAM_LIMIT_ERROR: i64 = 4;
+/// The number of the code in a CONNECTION_CLOSE frame.
+pub function (c: CloseCode) code(): i64 {
+  match c {
+    TransportClose(e) => e.code(),
+    ApplicationClose(n) => n,
+  }
+}
 
-pub const STREAM_STATE_ERROR: i64 = 5;
-
-pub const FINAL_SIZE_ERROR: i64 = 6;
-
-pub const FRAME_ENCODING_ERROR: i64 = 7;
-
-pub const TRANSPORT_PARAMETER_ERROR: i64 = 8;
-
-pub const CONNECTION_ID_LIMIT_ERROR: i64 = 9;
-
-pub const PROTOCOL_VIOLATION: i64 = 10;
-
-pub const INVALID_TOKEN: i64 = 11;
-
-pub const APPLICATION_ERROR: i64 = 12;
-
-pub const CRYPTO_BUFFER_EXCEEDED: i64 = 13;
-
-pub const KEY_UPDATE_ERROR: i64 = 14;
-
-pub const AEAD_LIMIT_REACHED: i64 = 15;
-
-pub const NO_VIABLE_PATH: i64 = 16;
-
-pub const CRYPTO_ERROR: i64 = 256;
+/// Whether the protocol that QUIC carries closed the connection.
+pub function (c: CloseCode) from_app(): bool {
+  match c {
+    TransportClose(_) => false,
+    ApplicationClose(_) => true,
+  }
+}
 
 // The types of packet that carry frames (RFC 9000 section 12.4).
 @derive(cmp.Eq)
@@ -271,7 +336,7 @@ pub struct StreamData { stream: i64, offset: i64, data: u8[], fin: bool }
 
 pub struct NewConnectionId { sequence: i64, retire_prior_to: i64, id: u8[], reset_token: u8[] }
 
-pub struct ConnectionClose { code: i64, frame_type: i64, reason: string, app: bool }
+pub struct ConnectionClose { code: CloseCode, frame_type: i64, reason: string }
 
 pub enum Frame {
   Padding(i32),
@@ -296,7 +361,7 @@ pub enum Frame {
   HandshakeDone,
 }
 
-pub struct FrameError { code: i64, frame_type: i64, reason: string }
+pub struct FrameError { code: TransportError, frame_type: i64, reason: string }
 ```
 
 ### `6 pub function (e: FrameError) to_string(): string`
@@ -322,7 +387,7 @@ impl cmp.Display for FrameError {}
 ```fern
 <<8 pub function (e: FrameError) message(): string>>=
 pub function (e: FrameError) message(): string {
-  "quic frame: error " + e.code.to_string() + " in frame type " + e.frame_type.to_string() + ": " + e.reason
+  "quic frame: error " + e.code.code().to_string() + " in frame type " + e.frame_type.to_string() + ": " + e.reason
 }
 ```
 
@@ -331,7 +396,7 @@ pub function (e: FrameError) message(): string {
 ```fern
 <<9 function __bad(kind: i64, reason: string): FrameError>>=
 function __bad(kind: i64, reason: string): FrameError {
-  FrameError { code: FRAME_ENCODING_ERROR, frame_type: kind, reason: reason }
+  FrameError { code: FrameEncodingError, frame_type: kind, reason: reason }
 }
 ```
 
@@ -488,7 +553,7 @@ pub function read(payload: u8[], at: i32): Result[(Frame, i32), FrameError] {
 
 pub function read_all(payload: u8[]): Result[Frame[], FrameError] {
   if payload.len() == 0 {
-    return Err(FrameError { code: PROTOCOL_VIOLATION, frame_type: 0, reason: "a packet with no frames" });
+    return Err(FrameError { code: ProtocolViolation, frame_type: 0, reason: "a packet with no frames" });
   }
   let r = __reader(payload, 0);
   let fs: Frame[] = [];
@@ -807,8 +872,8 @@ function __close(own r: Reader): Reader {
     return r;
   }
   let reason = utf8.from_bytes_lossy(r.bytes);
-  let app = r.kind == CONNECTION_CLOSE_APP;
-  __done(r, ConnectionCloseFrame(ConnectionClose { code: code, frame_type: frame_type, reason: reason, app: app }))
+  let why = if r.kind == CONNECTION_CLOSE_APP { ApplicationClose(code) } else { TransportClose(transport_error(code)) };
+  __done(r, ConnectionCloseFrame(ConnectionClose { code: why, frame_type: frame_type, reason: reason }))
 }
 
 function __new_connection_id(own r: Reader): Reader {
@@ -936,10 +1001,11 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
     },
     ConnectionCloseFrame(cc) => {
       let reason = cc.reason.bytes();
-      if cc.app {
-        return put_varint(put_varint(put_varint(out, CONNECTION_CLOSE_APP), cc.code), reason.len() as i64).concat(reason);
-      }
-      return put_varint(put_varint(put_varint(put_varint(out, CONNECTION_CLOSE), cc.code), cc.frame_type), reason.len() as i64).concat(reason);
+      out = match cc.code {
+        ApplicationClose(n) => put_varint(put_varint(out, CONNECTION_CLOSE_APP), n),
+        TransportClose(e) => put_varint(put_varint(put_varint(out, CONNECTION_CLOSE), e.code()), cc.frame_type),
+      };
+      return put_varint(out, reason.len() as i64).concat(reason);
     },
     _ => {
       return out;
@@ -1054,7 +1120,7 @@ pub function (f: Frame) permitted(packet: PacketType): bool {
       return true;
     },
     ConnectionCloseFrame(cc) => {
-      return packet == ZeroRttPacket || !cc.app;
+      return packet == ZeroRttPacket || !cc.code.from_app();
     },
     AckFrame(_) => {
       return packet != ZeroRttPacket;

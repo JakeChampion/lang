@@ -1884,10 +1884,15 @@ function typed_binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typein
     }
   }
   let left_want = want;
-  if comparison_verb(b.op) != "" && types.operands.len() == 2 && (takes_compared_type(b.left, types, s) || checker.literal_takes_right(b, s.scope)) {
-    let r = settled_in(types.operands[1].whole, s);
-    if !checker.holds_open_part(r) {
-      left_want = r;
+  if comparison_verb(b.op) != "" && types.operands.len() == 2 {
+    let both = checker.compared_literal_type(b, types.operands[0].whole, types.operands[1].whole, s.scope);
+    if !checker.is_unknown(both) {
+      left_want = settled_in(both, s);
+    } else if takes_compared_type(b.left, types, s) || checker.literal_takes_right(b, s.scope) {
+      let r = settled_in(types.operands[1].whole, s);
+      if !checker.holds_open_part(r) {
+        left_want = r;
+      }
     }
   }
   let produced = address_widen(operand(b.left, s, left_want, types.operands[0]), left_want);
