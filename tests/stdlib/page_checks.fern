@@ -89,6 +89,12 @@ pub function everything(s: page.Shaped): string {
   for k in 0..s.widths.len() {
     out += px(s.widths[k]) + "x" + px(s.heights[k]) + " ";
   }
+  if p.areas.len() > 0 {
+    for a in p.areas {
+      out += px(a.x) + "," + px(a.y) + " " + px(a.width) + "x" + px(a.height) + ";";
+    }
+    out += p.painted(0).map((k: i32): string => k.to_string()).join(" ");
+  }
   out
 }
 
@@ -190,6 +196,35 @@ function wrong_ink(s: page.Shaped, p: page.Pages): string {
   ""
 }
 
+// "" when `p` is one page with a fixed layout, whose order has each row
+// and each area one time.
+function wrong_sheet(s: page.Shaped, p: page.Pages): string {
+  if p.count() != 1 || p.areas.len() != s.source.areas.len() {
+    return "a fixed document is not one page with its areas";
+  }
+  let seen: bool[] = [];
+  for _ in 0..p.areas.len() + p.block.len() {
+    seen = seen.append(false);
+  }
+  for k in p.painted(0) {
+    let at = k + p.areas.len();
+    if at < 0 || at >= seen.len() || seen[at] {
+      return "the order has a row or an area that is not there, or two times";
+    }
+    seen = seen.with(at, true);
+  }
+  if seen.contains(false) {
+    return "the order does not have each row and each area";
+  }
+  for k in 0..p.block.len() {
+    let order = wrong_order(s, p, k);
+    if order != "" {
+      return order;
+    }
+  }
+  ""
+}
+
 // "" when `s` and its pages hold: the rows are in order and on their
 // pages, the glyphs are there, and the place of each page is on that
 // page.
@@ -199,7 +234,7 @@ pub function wrong(s: page.Shaped): string {
   if lists != "" {
     return lists;
   }
-  let rows = wrong_rows(s, p);
+  let rows = if p.areas.len() > 0 { wrong_sheet(s, p) } else { wrong_rows(s, p) };
   if rows != "" {
     return rows;
   }

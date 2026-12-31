@@ -217,6 +217,40 @@ function test_ncx(): test.TestOutcome {
   ])
 }
 
+// The layout of each document of a book: `f` for a fixed page. `metadata`
+// is in the package document, and `options` is the file of Apple.
+function layouts(metadata: string, first: string, second: string, options: string): string {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata>" + metadata + "</metadata>"
+    + "<manifest><item id=\"one\" href=\"one.html\" media-type=\"application/xhtml+xml\"/><item id=\"two\" href=\"two.html\" media-type=\"application/xhtml+xml\"/></manifest>"
+    + "<spine><itemref idref=\"one\"" + first + "/><itemref idref=\"two\"" + second + "/></spine></package>";
+  let files = [
+    file("META-INF/container.xml", CONTAINER.replace("OPS/book.opf", "content.opf")),
+    file("content.opf", package),
+    file("one.html", "<html/>"),
+    file("two.html", "<html/>"),
+  ];
+  if options != "" {
+    files = files.append(file("META-INF/com.apple.ibooks.display-options.xml", options));
+  }
+  opened(archive(files)).spine.map((r: epub.Ref): string => if r.fixed { "f" } else { "-" }).join("")
+}
+
+function test_layout(): test.TestOutcome {
+  let fixed = "<meta property=\"rendition:layout\">pre-paginated</meta>";
+  let apple = (v: string): string => "<display_options><platform name=\"*\"><option name=\"fixed-layout\">" + v + "</option></platform></display_options>";
+  all_of([
+    test.assert_eq(layouts("", "", "", ""), "--"),
+    test.assert_eq(layouts(fixed, "", "", ""), "ff"),
+    test.assert_eq(layouts(fixed, " properties=\"page-spread-left rendition:layout-reflowable\"", "", ""), "-f"),
+    test.assert_eq(layouts("", "", " properties=\"rendition:layout-pre-paginated\"", ""), "-f"),
+    test.assert_eq(layouts("<meta property=\"rendition:layout\">reflowable</meta>", "", "", ""), "--"),
+    test.assert_eq(layouts("<meta name=\"fixed-layout\" content=\"true\"/>", "", "", ""), "ff"),
+    test.assert_eq(layouts("", "", "", apple("true")), "ff"),
+    test.assert_eq(layouts("", "", "", apple("false")), "--"),
+    test.assert_eq(layouts("", "", "", "<display_options>"), "--"),
+  ])
+}
+
 // `plain` with its first `count` bytes XORed with `key`.
 function masked(plain: u8[], key: u8[], count: i32): u8[] {
   let out = plain;
@@ -395,6 +429,7 @@ function main(): i32 {
   r = r.it("the files of a book", (): test.TestOutcome => test_read(book));
   r = r.it("references", test_references);
   r = r.it("an EPUB 2 book and its NCX file", test_ncx);
+  r = r.it("documents with a fixed layout", test_layout);
   r = r.it("obfuscated fonts", test_fonts);
   r = r.it("books that do not open", test_refusals);
   r = r.it("books that are made to cost much", test_hostile);

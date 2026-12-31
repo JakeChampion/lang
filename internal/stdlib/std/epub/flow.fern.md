@@ -14,6 +14,10 @@ The padding of a list is on the side where its lines start: the sheet gives it w
 
 A Japanese or a Chinese book can ask for vertical lines with the property `writing-mode`. `options(width).with_height(height)` permits them, and `Flow.vertical` then tells that the lines of the document are vertical. Such a flow has its lengths as the lines see them. The left of a block is where its lines start, which is the top of the page. The space above a block is at its right on the page. The width of the column is then `height`.
 
+A document can have a fixed layout: it is one page with a size, and `position: absolute` gives each part its place. `epub.Ref.fixed` tells it, and `viewport(d)` gives the size of the page. `options(width).with_height(height).fixed(page_width, page_height)` gives the flow of such a page. The page is as large as `width` and `height` permit, and it is in the middle. The styler gets the size of the page and not that of the column.
+
+`Flow.areas` then has the boxes of the page. `Block.area` is the box that a block is in. A flow of a different document has no area.
+
 A `Block` is one box that goes below the box before it:
 
 - A `Text` block has lines of text. It is a paragraph, a heading, a list item, or a part of text between two blocks.
@@ -53,7 +57,7 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 - The module opens no file. A reference of a picture or of a link is the text of its attribute. `resolve` of `std/epub` gives its file.
 - A percentage of a margin, a padding or a width is a part of the width of the box that the element is in. `margin-left: auto` and `margin-right: auto` with a `width` put a block in the middle or at an edge.
 - `margin-inline-start`, `margin-inline-end`, `padding-inline-start` and `padding-inline-end` give a side of an element for its direction. `margin-block-start`, `margin-block-end`, `padding-block-start` and `padding-block-end` give the sides before and after its lines. Each wins over the property of that side, also when that property comes after it in the style sheet.
-- `float` and `position` change nothing: the element stays in the flow. `visibility` changes nothing.
+- `float` and `visibility` change nothing. `position` changes nothing in a document that is not a fixed page: the element stays in the flow.
 - A block is not wider than the box that it is in.
 - A table gives the blocks of its cells in the order of the document. Each cell has the full width of the table.
 - The module makes no box for `::before`, `::after`, `::first-line` and `::first-letter`. It keeps no counter but the counter of the items of a list. A list with `reversed` counts up.
@@ -63,8 +67,11 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 - An `rt` element is for text of one block and of one line. With a `br` element in that text, it is for the text after the `br` element.
 - `monospace` has no smaller font size, which it has in a browser.
 - An `svg` element is a picture with the source "". `Picture.node` is its element.
-- A border and a background of a block give no box to draw. The width of a border is space.
-- `height` gives space only for an element with no block in it.
+- A border and a background of a block give no box to draw, except on a fixed page. The width of a border is space.
+- `height` gives space only for an element with no block in it, except on a fixed page.
+- A fixed page has horizontal lines. A `transform` moves an element and changes its size. The size changes by the same factor in the two directions, and a turn and a skew do nothing. `background-image`, `overflow` and `clip` do nothing.
+- On a fixed page, an element with `position: absolute` in a paragraph ends the line before it, and the text after it starts a new line. `position: relative` does not move a picture.
+- On a fixed page, `z-index: auto` is as `z-index: 0`. A percentage of the height of a box whose height comes from its lines applies only to an element that is not in the flow. The padding of such an element is not in its least height.
 - The module does not know the height of a line. A browser gives the content of an element a height of 0 when negative margins put its end above its start. The module does that only for an element with no block in it.
 - `Picture.width` and `Picture.height` are 0 when the document gives no size.
 
@@ -79,7 +86,7 @@ The table has the time for the document of `scripts/bench-css`: 13921 elements w
 
 No other program does only this step: a browser and a reader of books do it together with the layout of the lines. Thus the table has no time of a different program.
 
-The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They agree also for 2000 random documents with vertical lines, and for the cases of `tests/stdlib/epub_flow_test.fern`. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`. A logical property with the property of its side after it is one more.
+The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They agree also for 2000 random documents with vertical lines, and for the cases of `tests/stdlib/epub_flow_test.fern`. The boxes of the fixed pages of `tests/stdlib/epub_fixed_test.fern` agree with it also, to 1/25 of a CSS pixel. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`. A logical property with the property of its side after it is one more.
 
 ## Executable example
 
@@ -138,6 +145,7 @@ import "std/xml";
 <<styles>>
 <<boxes>>
 <<blocks>>
+<<areas>>
 <<text>>
 <<elements>>
 <<the flow>>
@@ -225,7 +233,8 @@ pub enum Hyphens {
 // the runs. The lengths are in CSS pixels. `picture` is a place in the
 // pictures for a `Picture` block, or -1. `style` is the style of the
 // element of the block: the style of its marker, and its font size is
-// the size that `Times` multiplies for a line with no larger text.
+// the size that `Times` multiplies for a line with no larger text. `area`
+// is a place in the areas of a fixed page, or 0.
 pub struct Block {
   kind: Kind,
   node: i32,
@@ -246,6 +255,7 @@ pub struct Block {
   marker: string,
   picture: i32,
   style: i32,
+  area: i32,
 }
 
 // Text of one style. `from` and `to` are byte offsets in the text of the
@@ -278,8 +288,9 @@ pub struct Inline {
 }
 
 // A picture. `source` is its reference in the document. `width` and
-// `height` are in CSS pixels, or 0.
-pub struct Picture { node: i32, source: string, alt: string, width: f64, height: f64 }
+// `height` are in CSS pixels, or 0. `zoom` multiplies the size of the file
+// of the picture.
+pub struct Picture { node: i32, source: string, alt: string, width: f64, height: f64, zoom: f64 }
 
 // The small text of an `rt` element, which goes at the side of the bytes
 // `from` to `to` of the text of the flow. The bytes are in one block, and
@@ -288,9 +299,72 @@ pub struct Picture { node: i32, source: string, alt: string, width: f64, height:
 // of the character.
 pub struct Ruby { from: i32, to: i32, text: string, style: i32, node: i32, mark: bool }
 
+// How an area of a fixed page gets its top. `InFlow` is the place after
+// the content before it, and the content after it goes below it.
+// `Standing` is the same place, but the area takes no space there.
+// `FromTop` and `FromBottom` are a distance from an edge of its holder.
+pub enum Anchor {
+  InFlow,
+  Standing,
+  FromTop,
+  FromBottom,
+}
+
+// How an area gets its width. `Given` is a width that the document gives.
+// An area with a different extent is as wide as its widest line, and it
+// starts at the left edge of its place or it ends at the right edge.
+pub enum Extent {
+  Given,
+  FromLeft,
+  FromRight,
+}
+
+// A box of a fixed page. The areas are in the order of the document, and
+// `first` is the first block after the start of the area. `parent` is the
+// area that has this one, and the area 0 is the page, whose parent is -1.
+// `holder` is the area that `at` is a distance from for `FromTop` and
+// `FromBottom`. For the other anchors, `at` is the space above the area.
+// `shift` moves the area down after that. `height` is -1 for an area that
+// is as high as its content, and `below` is the space after its last
+// block. `grow` is the scale of the element: the area is `height * grow`
+// high, and it takes `height` in the flow. `borders` has the width of the
+// border at the top, at the right, at the bottom and at the left, and
+// `hues` has their colours. `left` and `right` are the distances of the
+// area from the edges of the column. The other parts of a place are for a
+// size that only the lines give. `rise` and `share` are parts of the
+// height between the borders of the holder: `rise` of it is a part of
+// `at`, and a `share` that is not 0 is a part of `height`. Then `height`
+// can be less than 0. The area moves to the right by `sway` of the width
+// that its lines do not use, and down by `lift` of its own height. An area with `raised` goes above the content of
+// its parent, or below it with a `layer` less than 0. `color` is that of
+// its background.
+pub struct Area {
+  parent: i32,
+  holder: i32,
+  first: i32,
+  anchor: Anchor,
+  extent: Extent,
+  at: f64,
+  rise: f64,
+  shift: f64,
+  sway: f64,
+  lift: f64,
+  grow: f64,
+  height: f64,
+  share: f64,
+  below: f64,
+  borders: f64[],
+  hues: css.Color[],
+  left: f64,
+  right: f64,
+  raised: bool,
+  layer: i32,
+  color: css.Color,
+}
+
 // `places[k]` is the block of the element with the id `ids[k]`. `rubies`
 // is in the order of the text, and no two of them have a byte that is the
-// same.
+// same. `areas` is empty for a document that is not a fixed page.
 pub struct Flow {
   text: string,
   blocks: Block[],
@@ -303,20 +377,28 @@ pub struct Flow {
   places: i32[],
   below: f64,
   vertical: bool,
+  areas: Area[],
 }
 
-pub struct Options { width: f64, height: f64, language: string }
+pub struct Options { width: f64, height: f64, language: string, page_width: f64, page_height: f64 }
 
 // The options for a column of `width` CSS pixels. The lines of each
 // document are horizontal.
 pub function options(width: f64): Options {
-  Options { width: width, height: 0.0, language: "" }
+  Options { width: width, height: 0.0, language: "", page_width: 0.0, page_height: 0.0 }
 }
 
 // `o` for a column of `height` CSS pixels from the top to the bottom. A
 // document that asks for vertical lines gets them.
 pub function (o: Options) with_height(height: f64): Options {
   Options { ...o, height: height }
+}
+
+// `o` for a document that is one page of `width` by `height` CSS pixels.
+// The page goes in the middle of the column, as large as the column and
+// its height permit.
+pub function (o: Options) fixed(width: f64, height: f64): Options {
+  Options { ...o, page_width: width, page_height: height }
 }
 
 // `o` in which `tag` is the language of the text that no `lang` attribute
@@ -425,6 +507,26 @@ const P_MARK: i32 = 61;
 
 const P_MARK_COLOR: i32 = 62;
 
+const P_POSITION: i32 = 63;
+
+const P_TOP: i32 = 64;
+
+const P_RIGHT: i32 = 65;
+
+const P_BOTTOM: i32 = 66;
+
+const P_LEFT: i32 = 67;
+
+const P_LAYER: i32 = 68;
+
+const P_TURN: i32 = 69;
+
+const P_ORIGIN: i32 = 70;
+
+const P_BACK: i32 = 71;
+
+const P_BORDER_COLOR: i32 = 72;
+
 const NAMES: string[] = [
   "display", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
@@ -438,13 +540,16 @@ const NAMES: string[] = [
   "-webkit-margin-end", "padding-inline-start", "padding-inline-end", "-webkit-padding-start", "-webkit-padding-end",
   "margin-block-start", "margin-block-end", "-webkit-margin-before", "-webkit-margin-after", "padding-block-start",
   "padding-block-end", "-webkit-padding-before", "-webkit-padding-after", "max-height", "writing-mode",
-  "text-combine-upright", "text-emphasis-style", "text-emphasis-color",
+  "text-combine-upright", "text-emphasis-style", "text-emphasis-color", "position", "top",
+  "right", "bottom", "left", "z-index", "transform",
+  "transform-origin", "background-color", "border-top-color", "border-right-color", "border-bottom-color",
+  "border-left-color",
 ];
 
 // A second name of a property, and the number of the property.
-const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode", "-webkit-text-combine", "-epub-text-combine", "-webkit-text-emphasis-style", "-epub-text-emphasis-style", "-webkit-text-emphasis-color", "-epub-text-emphasis-color"];
+const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode", "-webkit-text-combine", "-epub-text-combine", "-webkit-text-emphasis-style", "-epub-text-emphasis-style", "-webkit-text-emphasis-color", "-epub-text-emphasis-color", "-webkit-transform", "-webkit-transform-origin"];
 
-const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59, 60, 60, 61, 61, 62, 62];
+const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59, 60, 60, 61, 61, 62, 62, 69, 70];
 
 // For each name of `names`, the number of its property, or -1.
 function keys(names: string[]): i32[] {
@@ -470,12 +575,16 @@ A `Frame` has the values of one open element. An element takes the frame of its 
 // or -1 before a text needs it. `left`, `right` and `width` are those of
 // the content of the nearest block. `bottom` is the bottom margin of a
 // block, and `solid` its bottom border and padding. `first` is the number
-// of blocks before the element. `edged` tells that the place of the top
+// of boxes of the flow before the element. `edged` tells that the place of the top
 // of the content of a block is known, and `base` is then the space
 // before that place. `counter` is the number of the next list item in
 // the element, and `counted` tells that the element had an item. `whole`
 // is the first block of the outermost
-// element with `break-inside: avoid`, or -1.
+// element with `break-inside: avoid`, or -1. `area` is the area of the
+// element of a fixed page, or -1, and `hold` is the area that a place in
+// the element is a distance from. `tall` is the height of the content of
+// the nearest block, or -1. `zoom` is the scale of the element on the
+// page.
 struct Frame {
   node: i32,
   style: i32,
@@ -523,6 +632,10 @@ struct Frame {
   counter: i32,
   counted: bool,
   whole: i32,
+  area: i32,
+  hold: i32,
+  tall: f64,
+  zoom: f64,
 }
 
 // The state of the spaces of the open block: at the start of a line,
@@ -549,7 +662,12 @@ enum Space { LineStart, AfterText, SpaceWaits, OwnSpaceWaits }
 // block yet. `bases` has the open `ruby` elements, and `starts` the starts of their
 // texts. `rubies` has the text
 // of each `rt` element, and the space at the ends of its bytes is not
-// yet removed.
+// yet removed. `flowed` is the count of the boxes of the open area.
+// `fixed` tells that the document is a fixed page, and `zoom` is the scale
+// of the element in work. `rooms` has an entry for each area, and `held`
+// one for each open area but the page. The areas from `loose` to the open
+// one have no content yet, and the space above their first content is
+// above all of them. `loose` is -1 for no such area.
 struct Walk {
   keys: i32[],
   texts: string[],
@@ -590,6 +708,14 @@ struct Walk {
   brk: i32,
   marker: string,
   marked: i32,
+  fixed: bool,
+  zoom: f64,
+  flowed: i32,
+  area: i32,
+  areas: Area[],
+  rooms: Room[],
+  held: Held[],
+  loose: i32,
 }
 
 // The frame of the root: the initial value of each inherited property.
@@ -641,6 +767,10 @@ function root_frame(width: f64, lang: string): Frame {
     counter: 1,
     counted: false,
     whole: -1,
+    area: -1,
+    hold: 0,
+    tall: -1.0,
+    zoom: 1.0,
   }
 }
 
@@ -684,7 +814,8 @@ function (own w: Walk) read(st: css.Styles, k: i32): Walk {
   }
   let hue = vals[P_COLOR];
   let mark = vals[P_MARK_COLOR];
-  Walk { ...w, vals: vals, touched: touched }.hued(hue).hued(mark)
+  let at = Walk { ...w, vals: vals, touched: touched }.hued(hue).hued(mark);
+  if at.fixed { at.hued_box() } else { at }
 }
 
 // Does the element in work have an entry for the property `p`?
@@ -760,7 +891,10 @@ function bound(v: f64): f64 {
 // The CSS pixels of the length `l`. `em` is the font size, and `whole`
 // is the length that a percentage is a part of.
 function (w: Walk) pixels(l: css.Length, em: f64, whole: f64): f64 {
-  bound(l.pixels(em, w.root, whole, w.media))
+  if w.zoom == 1.0 {
+    return bound(l.pixels(em, w.root, whole, w.media));
+  }
+  bound(l.pixels(em / w.zoom, w.root, whole / w.zoom, w.media) * w.zoom)
 }
 
 // The CSS pixels of the property `p`, or `none` when the element has no
@@ -982,6 +1116,8 @@ function (w: Walk) inherited(up: Frame, n: i32, size: f64): Frame {
     base: 0.0,
     counter: 1,
     counted: false,
+    area: -1,
+    zoom: w.zoom,
   };
   if w.touched.len() == 0 {
     return f;
@@ -1166,6 +1302,12 @@ function (w: Walk) paddings(rtl: bool, em: f64, whole: f64): Sides {
   Sides { top: at(0), right: at(1), bottom: at(2), left: at(3) }
 }
 
+// The border and the padding of each side.
+function (w: Walk) inner(rtl: bool, em: f64, whole: f64): Sides {
+  let pad = w.paddings(rtl, em, whole);
+  Sides { top: pad.top.max(0.0) + w.border(0, em), right: pad.right.max(0.0) + w.border(1, em), bottom: pad.bottom.max(0.0) + w.border(2, em), left: pad.left.max(0.0) + w.border(3, em) }
+}
+
 // Is the margin of the side `k` `auto`?
 function (w: Walk) is_auto(k: i32, rtl: bool): bool {
   w.given(w.side_property(P_MARGIN, P_MARGIN_START, P_MARGIN_BEFORE, k, rtl)) == "auto"
@@ -1180,9 +1322,9 @@ function (w: Walk) border(side: i32, em: f64): f64 {
   }
   let text = w.given(P_BORDER + k);
   if text == "thin" {
-    return 1.0;
+    return w.zoom;
   }
-  if text == "thick" { 5.0 } else { w.size(P_BORDER + k, em, 0.0, 3.0).max(0.0) }
+  if text == "thick" { 5.0 * w.zoom } else { w.size(P_BORDER + k, em, 0.0, 3.0 * w.zoom).max(0.0) }
 }
 
 // `w` with the margin `m` among the margins that touch.
@@ -1197,6 +1339,7 @@ function (own w: Walk) settled(space: f64, barrier: bool): Walk {
   if space <= 0.0 && !barrier {
     return w;
   }
+  w = w.anchored();
   let at = w.solid + w.pos + w.neg;
   while w.based < w.stack.len() {
     let k = w.based;
@@ -1245,7 +1388,7 @@ enum Display { NoBox, Inline, Block, ListItem, Cell, Contents }
 function (w: Walk) display(): Display {
   let text = w.given(P_DISPLAY);
   if text == "" || text.starts_with("inline") || text.starts_with("ruby") {
-    return Inline;
+    return if w.fixed && w.position() >= ABSOLUTE { Block } else { Inline };
   }
   match text {
     "none" | "table-column" | "table-column-group" => NoBox,
@@ -1266,8 +1409,7 @@ function stronger(a: i32, b: i32): i32 {
 function (own w: Walk) block_top(own f: Frame, kind: Display): (Walk, Frame) {
   let up = w.stack[f.cont];
   let m = w.margins(f.rtl, f.size, up.width);
-  let pad = w.paddings(f.rtl, f.size, up.width);
-  let inner = Sides { top: pad.top.max(0.0) + w.border(0, f.size), right: pad.right.max(0.0) + w.border(1, f.size), bottom: pad.bottom.max(0.0) + w.border(2, f.size), left: pad.left.max(0.0) + w.border(3, f.size) };
+  let inner = w.inner(f.rtl, f.size, up.width);
   let barrier = kind == Cell || w.has(P_OVERFLOW) && w.given(P_OVERFLOW) != "visible" && w.given(P_OVERFLOW) != "";
   let avoid = BREAK_KINDS[w.pick(P_INSIDE, BREAKS, 0)] == B_AVOID;
   let boxed = w.placed(
@@ -1281,7 +1423,8 @@ function (own w: Walk) block_top(own f: Frame, kind: Display): (Walk, Frame) {
       barrier: barrier,
       after: BREAK_KINDS[w.pick(P_AFTER, BREAKS, 0)],
       height: w.size(if w.vertical { P_WIDTH } else { P_HEIGHT }, f.size, 0.0, 0.0),
-      first: w.blocks.len(),
+      first: w.flowed,
+      tall: -1.0,
       whole: if f.whole < 0 && avoid { w.blocks.len() } else { f.whole },
     },
     up, m, inner,
@@ -1304,7 +1447,7 @@ function (own w: Walk) floored(base: f64, closed: bool): Walk {
 
 // `w` at the bottom edge of the block of the frame `f`.
 function (own w: Walk) block_bottom(f: Frame): Walk {
-  if w.blocks.len() > f.first {
+  if w.flowed > f.first {
     let after = w.settled(f.solid, f.barrier).margin(f.bottom);
     return Walk { ...after, brk: stronger(after.brk, f.after) };
   }
@@ -1342,7 +1485,7 @@ function leading_of(f: Frame): Leading {
 // block takes the space and the break that wait, and the marker.
 function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): Walk {
   let at = w.top().cont;
-  w = w.styled_at(at);
+  w = w.styled_at(at).anchored();
   let c = w.stack[at];
   let inside = c.whole >= 0 && w.blocks.len() > c.whole;
   let b = Block {
@@ -1365,8 +1508,9 @@ function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): 
     marker: w.marker,
     picture: picture,
     style: c.style,
+    area: w.area,
   };
-  Walk { ...w, blocks: w.blocks.append(b), pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, marker: "", marked: -1 }
+  Walk { ...w, blocks: w.blocks.append(b), flowed: w.flowed + 1, pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, marker: "", marked: -1 }
 }
 
 // `w` with no open block of text. An open block with a run becomes a
@@ -1390,6 +1534,660 @@ function (own w: Walk) opened(): Walk {
     return w;
   }
   Walk { ...w, open: true, first: w.runs.len(), space: LineStart, word: false }
+}
+```
+
+## Fixed pages
+
+A document with a fixed layout is one page with a size, and `position: absolute` gives a part of the document its place on the page. `Options.fixed` gives the size of the page. The flow then has areas. An area is a box with a place: its blocks go one below the other from its top, and `Block.area` names it.
+
+The left and the right edge of a block are known without the lines of the text. Thus `Block.left` and `Block.right` have the place on the page, as in a different document. The top of an area can depend on the height of the lines before it. Thus `Area` tells how to find it, and `std/epub/page` finds it.
+
+An area with no border and no padding at its top has no space above its first content: the margins go through it. `Walk.loose` keeps the first such area until some content comes.
+
+An element gets an area when it has a `position`, a `height`, a `transform`, a border or a colour behind its text. The state of the margins of the area is its own. `Held` has the state of the content outside the area until the area ends.
+
+`zoom` is the scale of the page in the column, and `transform: scale` of an element multiplies it. A length of the document is multiplied with it when the module reads the length. Thus each length of the result is in pixels of the column.
+
+```fern
+<<areas>>=
+// The place of the padding box of an area: its left edge, its width and
+// its height, or -1 for a height that is not known.
+struct Room { left: f64, width: f64, height: f64 }
+
+// The state of the walk outside an open area.
+struct Held { area: i32, flowed: i32, pos: f64, neg: f64, solid: f64, based: i32, brk: i32, marker: string, marked: i32, loose: i32 }
+
+const POSITIONS: string[] = ["static", "relative", "absolute", "fixed"];
+
+const ABSOLUTE: i32 = 2;
+
+// The place in `POSITIONS` of the position of the element in work.
+function (w: Walk) position(): i32 {
+  w.pick(P_POSITION, POSITIONS, 0)
+}
+
+const CLEAR: css.Color = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 0u8 };
+
+// The colour behind the element in work.
+function (w: Walk) backdrop(): css.Color {
+  let id = w.vals[P_BACK];
+  if id >= 0 && w.colored[id] == 2u8 { w.colors[id] } else { CLEAR }
+}
+
+// `w` in which the page has the colour behind its element `n`, when that
+// is the root element or the `body` element.
+function (own w: Walk) painted(d: xml.Document, n: i32): Walk {
+  let back = w.backdrop();
+  if back.a == 0u8 || n != d.root() && !d.has_local(n, "body") {
+    return w;
+  }
+  Walk { ...w, areas: w.areas.with(0, Area { ...w.areas[0], color: back }), vals: w.vals.with(P_BACK, ABSENT) }
+}
+
+// `w` with the colours of the box of the element in work.
+function (own w: Walk) hued_box(): Walk {
+  let back = w.vals[P_BACK];
+  w = w.hued(back);
+  for k in 0..4 {
+    let side = w.vals[P_BORDER_COLOR + k];
+    w = w.hued(side);
+  }
+  w
+}
+
+// The colour of the border at the side `k`. `ink` is the colour of the
+// text.
+function (w: Walk) hue_of(k: i32, ink: css.Color): css.Color {
+  let id = w.vals[P_BORDER_COLOR + k];
+  if id >= 0 && w.colored[id] == 2u8 { w.colors[id] } else { ink }
+}
+
+function (w: Walk) bordered(): bool {
+  for k in 0..4 {
+    let style = w.given(P_BORDER_STYLE + k);
+    if style != "" && style != "none" && style != "hidden" {
+      return true;
+    }
+  }
+  false
+}
+
+// Does the element in work get an area? `what` is that of `replaced`. A
+// picture gets one only when it is not in the flow.
+function (w: Walk) has_area(what: i32): bool {
+  let at = w.position();
+  if what != 0 {
+    return what == 2 && at >= ABSOLUTE;
+  }
+  if at > 0 || w.backdrop().a != 0u8 || w.bordered() {
+    return true;
+  }
+  let turn = w.given(P_TURN);
+  w.given(P_HEIGHT) != "" && w.given(P_HEIGHT) != "auto" || turn != "" && turn != "none"
+}
+
+// The length of the property `p`, or `None` for no length and for a part
+// of a length `whole` that is not known.
+function (w: Walk) known(p: i32, em: f64, whole: f64): Option[f64] {
+  let id = w.vals[p];
+  if id < 0 || !w.lengths[id] {
+    return None;
+  }
+  let part = match w.lens[id].unit {
+    css.Percent => true,
+    _ => false,
+  };
+  if part && whole < 0.0 { None } else { Some(w.pixels(w.lens[id], em, whole)) }
+}
+
+// What a `transform` does: it multiplies each length by `grow`, and it
+// moves the box by (x, y).
+struct Turn { grow: f64, x: f64, y: f64 }
+
+// The length `k` of the arguments `args`, or `none`.
+function (w: Walk) argument(args: string[], k: i32, em: f64, whole: f64, none: f64): f64 {
+  if k >= args.len() {
+    return none;
+  }
+  let Some(l) = css.length(args[k].trim()) else {
+    return none;
+  };
+  w.pixels(l, em, whole)
+}
+
+// The number `k` of the arguments `args`, or `none`.
+function number_at(args: string[], k: i32, none: f64): f64 {
+  if k >= args.len() {
+    return none;
+  }
+  match css.length(args[k].trim()) {
+    Some(l) => l.number,
+    None => none,
+  }
+}
+
+// The scale of the function `name` of a `transform`: the square root of
+// how much larger it makes an area.
+function scale_of(name: string, args: string[]): f64 {
+  let area = match name {
+    "scale" => number_at(args, 0, 1.0) * number_at(args, 1, number_at(args, 0, 1.0)),
+    "scalex" | "scaley" => number_at(args, 0, 1.0),
+    "matrix" => number_at(args, 0, 1.0) * number_at(args, 3, 1.0) - number_at(args, 1, 0.0) * number_at(args, 2, 0.0),
+    _ => 1.0,
+  };
+  area.abs().sqrt()
+}
+
+// The scales of one element and of the whole page are in these limits.
+const LEAST: f64 = 0.0001;
+
+const MOST: f64 = 10000.0;
+
+// `grow` in the limits, and 1 for a value that is not a number.
+function scale_in(grow: f64): f64 {
+  if grow != grow { 1.0 } else { grow.max(LEAST).min(MOST) }
+}
+
+// What the `transform` of the element in work does to a box of `width` by
+// `height`. A turn and a skew do nothing.
+function (w: Walk) turn(em: f64, width: f64, height: f64): Turn {
+  let t = Turn { grow: 1.0, x: 0.0, y: 0.0 };
+  for part in css.parts(w.given(P_TURN)) {
+    let Some(open) = part.index_of("(") else {
+      continue;
+    };
+    let name = slice_unchecked(part, 0, open).to_ascii_lower();
+    let args = slice_unchecked(part, open + 1, part.len() - (if part.ends_with(")") { 1 } else { 0 })).split(",");
+    let (x, y) = match name {
+      "translate" => (w.argument(args, 0, em, width, 0.0), w.argument(args, 1, em, height, 0.0)),
+      "translatex" => (w.argument(args, 0, em, width, 0.0), 0.0),
+      "translatey" => (0.0, w.argument(args, 0, em, height, 0.0)),
+      "matrix" => (number_at(args, 4, 0.0) * w.zoom, number_at(args, 5, 0.0) * w.zoom),
+      _ => (0.0, 0.0),
+    };
+    t = Turn { grow: scale_in(t.grow * scale_of(name, args)), x: bound(t.x + t.grow * x), y: bound(t.y + t.grow * y) };
+  }
+  t
+}
+
+// The part `text` of a `transform-origin` for a side of the length
+// `whole`.
+function (w: Walk) origin(text: string, em: f64, whole: f64): f64 {
+  if text == "left" || text == "top" {
+    return 0.0;
+  }
+  if text == "right" || text == "bottom" {
+    return whole;
+  }
+  w.argument([text], 0, em, whole, whole / 2.0)
+}
+
+// How far the `transform` of the element in work moves the top left corner
+// of its box of `width` by `height`.
+function (w: Walk) drift(em: f64, width: f64, height: f64): (f64, f64) {
+  let t = w.turn(em, width, height);
+  let parts = css.parts(w.given(P_ORIGIN));
+  let first = if parts.len() > 0 { parts[0] } else { "center" };
+  let second = if parts.len() > 1 { parts[1] } else { "center" };
+  let swapped = first == "top" || first == "bottom" || second == "left" || second == "right";
+  let (across, down) = if swapped { (second, first) } else { (first, second) };
+  (w.origin(across, em, width) * (1.0 - t.grow) + t.x, w.origin(down, em, height) * (1.0 - t.grow) + t.y)
+}
+```
+
+A box that is not in the flow gets its place from `left`, `right` and `width`. CSS 2.1 tells how in section 10.3.7. With no `width` and with only one of the two sides, the box is as wide as its widest line. `std/epub/page` knows the lines, so `Extent` tells it.
+
+```fern
+<<areas>>=
+// The left edge and the width of the content of a box.
+struct Spot { left: f64, width: f64, extent: Extent }
+
+// `Given` for a width that the document gives, and `other` for a width
+// that the lines give.
+function either(given: bool, other: Extent): Extent {
+  if given { Given } else { other }
+}
+
+// The place of the content of a box that is not in the flow. `r` is that
+// of its holder, `c` is the block that the element is in, and `given` is
+// its width or -1.
+function (w: Walk) spot(r: Room, c: Frame, m: Sides, inner: Sides, given: f64, rtl: bool, em: f64): Spot {
+  let around = m.left + m.right + inner.left + inner.right;
+  let right = w.known(P_RIGHT, em, r.width);
+  if let Some(from) = w.known(P_LEFT, em, r.width) {
+    let start = r.left + from + m.left + inner.left;
+    let room = r.width - from - around - right.unwrap_or(0.0);
+    if given >= 0.0 {
+      let middle = right.is_some() && w.is_auto(3, rtl) && w.is_auto(1, rtl);
+      return Spot { left: if middle { start + (room - given).max(0.0) / 2.0 } else { start }, width: given, extent: Given };
+    }
+    return Spot { left: start, width: room.max(0.0), extent: either(right.is_some(), FromLeft) };
+  }
+  if let Some(from) = right {
+    let end = r.left + r.width - from - m.right - inner.right;
+    let width = if given >= 0.0 { given } else { (r.width - from - around).max(0.0) };
+    return Spot { left: end - width, width: width, extent: either(given >= 0.0, FromRight) };
+  }
+  Spot { left: c.left + m.left + inner.left, width: if given >= 0.0 { given } else { (c.width - around).max(0.0) }, extent: either(given >= 0.0, FromLeft) }
+}
+
+// The place of the content of a box that is in the flow, whose element has
+// the frame `f`.
+function (w: Walk) flowing_spot(f: Frame, c: Frame, m: Sides, inner: Sides, em: f64): Spot {
+  let box = w.placed(Frame { ...f, size: em }, c, m, inner);
+  let by = w.known(P_LEFT, em, c.width).unwrap_or_else(() => -w.known(P_RIGHT, em, c.width).unwrap_or(0.0));
+  Spot { left: box.left + (if w.position() == 1 { by } else { 0.0 }), width: box.width, extent: Given }
+}
+
+// A length of `fixed` pixels and of the part `share` of a height that the
+// lines give.
+struct Line { fixed: f64, share: f64 }
+
+// The length of the property `p` in a height `whole`, which is -1 when the
+// lines give it.
+function (w: Walk) line(p: i32, em: f64, whole: f64): Option[Line] {
+  if let Some(v) = w.known(p, em, whole) {
+    return Some(Line { fixed: v, share: 0.0 });
+  }
+  w.known(p, em, 1.0).map((v: f64): Line => Line { fixed: 0.0, share: v })
+}
+
+// How the top of an area is found, and the distance for it.
+struct Fall { anchor: Anchor, at: Line, shift: f64 }
+
+// The top of the area of the element in work. `out` tells that the element
+// is not in the flow, and `whole` is the height of its holder or of the
+// block that it is in.
+function (w: Walk) fall(out: bool, m: Sides, em: f64, whole: f64): Fall {
+  let here = if w.loose < 0 { w.solid + w.pos + w.neg } else { 0.0 };
+  if !out {
+    let by = w.known(P_TOP, em, whole).unwrap_or_else(() => -w.known(P_BOTTOM, em, whole).unwrap_or(0.0));
+    return Fall { anchor: InFlow, at: Line { fixed: here, share: 0.0 }, shift: if w.position() == 1 { by } else { 0.0 } };
+  }
+  if let Some(by) = w.line(P_TOP, em, whole) {
+    return Fall { anchor: FromTop, at: Line { ...by, fixed: by.fixed + m.top }, shift: 0.0 };
+  }
+  if let Some(by) = w.line(P_BOTTOM, em, whole) {
+    return Fall { anchor: FromBottom, at: Line { ...by, fixed: by.fixed + m.bottom }, shift: 0.0 };
+  }
+  Fall { anchor: Standing, at: Line { fixed: here + m.top, share: 0.0 }, shift: 0.0 }
+}
+
+// `w` in which each open area has its top. The space above the content
+// that comes next is above the first of the loose areas.
+function (own w: Walk) anchored(): Walk {
+  if w.loose < 0 {
+    return w;
+  }
+  let first = w.loose;
+  let area = Area { ...w.areas[first], at: bound(w.solid + w.pos + w.neg) };
+  Walk { ...w, areas: w.areas.with(first, area), pos: 0.0, neg: 0.0, solid: 0.0, loose: -1 }
+}
+
+// The width of the column.
+function (w: Walk) column(): f64 {
+  let root = w.stack[0];
+  root.left + root.width + root.right
+}
+
+// `f` with its lengths in the scale `grow` of the element below it.
+function grown(f: Frame, grow: f64): Frame {
+  if grow == 1.0 {
+    return f;
+  }
+  Frame { ...f, spacing: f.spacing * grow, indent: if f.indent_part { f.indent } else { f.indent * grow }, lead_by: if f.lead == 2 { f.lead_by * grow } else { f.lead_by } }
+}
+
+// The height of the content of the element in work, or -1. `whole` is the
+// height of the holder of a box that is not in the flow, and `around` is
+// the space between the edges of its content and of its place. A height
+// with a `share` is for a box whose holder has a height from its lines.
+function (w: Walk) high(out: bool, em: f64, whole: f64, around: f64): Line {
+  let none = Line { fixed: -1.0, share: 0.0 };
+  if !out {
+    return w.known(P_HEIGHT, em, whole).map((v: f64): Line => Line { fixed: v, share: 0.0 }).unwrap_or(none);
+  }
+  if let Some(given) = w.line(P_HEIGHT, em, whole) {
+    return given;
+  }
+  let Some(top) = w.line(P_TOP, em, whole) else {
+    return none;
+  };
+  let Some(bottom) = w.line(P_BOTTOM, em, whole) else {
+    return none;
+  };
+  let left = -top.fixed - bottom.fixed - around;
+  if whole < 0.0 { Line { fixed: left, share: 1.0 - top.share - bottom.share } } else { Line { fixed: (whole + left).max(0.0), share: 0.0 } }
+}
+
+// The box of an element that gets an area. `out` tells that it is not in
+// the flow, and `open` that the top margin of its first content goes
+// through its top. `hold` is its holder. `em`, `m`, `inner`, `spot` and
+// `lines` are in the scale of its parent, and `lines` is the height of its
+// content. `box` is the border box, with a height of -1 for a height that
+// the lines give. `down`, `sway` and `lift` tell how a `transform` moves
+// it, as `Area` has them.
+struct Fit {
+  out: bool,
+  open: bool,
+  hold: i32,
+  grow: f64,
+  em: f64,
+  m: Sides,
+  inner: Sides,
+  spot: Spot,
+  lines: Line,
+  box: Room,
+  down: f64,
+  sway: f64,
+  lift: f64,
+}
+
+// The holder of an area of the element of the frame `f`.
+function (w: Walk) holder(f: Frame): i32 {
+  if w.position() > ABSOLUTE { 0 } else { f.hold }
+}
+
+// The height of the box that has the element of `f`, for a box that is
+// `out` of the flow or not, or -1.
+function (w: Walk) whole(f: Frame, out: bool, hold: i32): f64 {
+  if out { w.rooms[hold].height } else { w.stack[f.cont].tall }
+}
+
+// The box of the element of the frame `f`. `width` is that of its content,
+// or -1, and `grow` is its scale. The lengths of the frame `f` are in that
+// scale.
+function (w: Walk) fit(f: Frame, kind: Display, grow: f64, width: f64): Fit {
+  let c = w.stack[f.cont];
+  let out = w.position() >= ABSOLUTE;
+  let hold = w.holder(f);
+  let r = w.rooms[hold];
+  let em = f.size / grow;
+  let across = if out { r.width } else { c.width };
+  let m = w.margins(f.rtl, em, across);
+  let inner = w.inner(f.rtl, em, across);
+  let spot = if out { w.spot(r, c, m, inner, width, f.rtl, em) } else { w.flowing_spot(f, c, m, inner, em) };
+  let lines = w.high(out, em, w.whole(f, out, hold), m.top + m.bottom + inner.top + inner.bottom);
+  let given = lines.share == 0.0 && lines.fixed >= 0.0;
+  let wide = spot.width + inner.left + inner.right;
+  let high = if given { lines.fixed + inner.top + inner.bottom } else { 0.0 };
+  let (dx, dy) = w.drift(em, wide, high);
+  let part = w.drift(em, wide + 1.0, high + 1.0);
+  Fit {
+    out: out,
+    open: !out && grow == 1.0 && inner.top <= 0.0 && kind != Cell,
+    hold: hold,
+    grow: grow,
+    em: em,
+    m: m,
+    inner: inner,
+    spot: spot,
+    lines: lines,
+    box: Room { left: bound(spot.left - inner.left + dx), width: wide, height: if given { high } else { -1.0 } },
+    down: dy,
+    sway: (dx - part.0) / grow,
+    lift: if given { 0.0 } else { (part.1 - dy) / grow },
+  }
+}
+
+// The area of the element of the frame `f` with the box `b`.
+function (w: Walk) area_of(f: Frame, b: Fit): Area {
+  let fall = w.fall(b.out, b.m, b.em, w.whole(f, b.out, b.hold));
+  Area {
+    parent: w.area,
+    holder: b.hold,
+    first: w.blocks.len(),
+    anchor: fall.anchor,
+    extent: b.spot.extent,
+    at: bound(fall.at.fixed),
+    rise: bound(fall.at.share),
+    shift: bound(fall.shift + b.down),
+    sway: bound(b.sway),
+    lift: bound(b.lift),
+    grow: b.grow,
+    height: if b.lines.share == 0.0 { b.box.height } else { bound(b.lines.fixed + b.inner.top + b.inner.bottom) },
+    share: bound(b.lines.share),
+    below: 0.0,
+    borders: [w.border(0, b.em) * b.grow, w.border(1, b.em) * b.grow, w.border(2, b.em) * b.grow, w.border(3, b.em) * b.grow],
+    hues: [w.hue_of(0, f.color), w.hue_of(1, f.color), w.hue_of(2, f.color), w.hue_of(3, f.color)],
+    left: b.box.left,
+    right: bound(w.column() - b.box.left - b.box.width * b.grow),
+    raised: w.position() > 0,
+    layer: w.layer(),
+    color: w.backdrop(),
+  }
+}
+
+// The place inside the borders of the area `a` with the box `b`.
+function room_of(a: Area, b: Fit): Room {
+  let high = if b.box.height < 0.0 { -1.0 } else { (b.box.height * b.grow - a.borders[0] - a.borders[2]).max(0.0) };
+  Room { left: a.left + a.borders[3], width: (b.box.width * b.grow - a.borders[1] - a.borders[3]).max(0.0), height: high }
+}
+
+// The state of `w` for the end of an area. After an area that is in the
+// flow, no space is left over from the content before it.
+function (w: Walk) outside(out: bool): Held {
+  let held = Held { area: w.area, flowed: w.flowed, pos: w.pos, neg: w.neg, solid: w.solid, based: w.based, brk: w.brk, marker: w.marker, marked: w.marked, loose: w.loose };
+  if out { held } else { Held { ...held, flowed: w.flowed + 1, pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, loose: -1 } }
+}
+
+// The frame of the content of the area `a` with the box `b`, for the
+// element of the frame `f`.
+function (w: Walk) content_of(f: Frame, b: Fit, a: i32, kind: Display): Frame {
+  let from = b.box.left + b.inner.left * b.grow;
+  let tall = if b.box.height < 0.0 { -1.0 } else { b.lines.fixed * b.grow };
+  Frame {
+    ...f,
+    cont: w.stack.len(),
+    block: true,
+    item: kind == ListItem,
+    left: from,
+    right: w.column() - from - b.spot.width * b.grow,
+    width: b.spot.width * b.grow,
+    bottom: if b.out { 0.0 } else { b.m.bottom },
+    solid: b.inner.bottom * b.grow,
+    barrier: !b.open || tall >= 0.0,
+    edged: true,
+    base: b.inner.top * b.grow,
+    area: a,
+    hold: if w.position() > 0 { a } else { f.hold },
+    tall: tall,
+  }
+}
+
+// `w` in a new area for the element of the frame `f` with the box `b`, and
+// the frame of its content.
+function (own w: Walk) area_top(f: Frame, b: Fit, kind: Display): (Walk, Frame) {
+  if !b.out {
+    w = w.margin(b.m.top);
+  }
+  if !b.out && !b.open {
+    w = w.anchored();
+  }
+  let area = w.area_of(f, b);
+  let room = room_of(area, b);
+  let held = w.outside(b.out);
+  let a = w.areas.len();
+  let content = w.content_of(f, b, a, kind);
+  let loose = if w.loose < 0 { a } else { w.loose };
+  let next = Walk { ...w, areas: w.areas.append(area), rooms: w.rooms.append(room), held: w.held.append(held), area: a, flowed: 0, based: content.cont + 1, brk: 0, marker: "", marked: -1 };
+  (if b.open { Walk { ...next, loose: loose } } else { Walk { ...next, pos: 0.0, neg: 0.0, solid: content.base, loose: -1 } }, content)
+}
+
+// The place of the element in work in the order of the layers.
+function (w: Walk) layer(): i32 {
+  let id = w.vals[P_LAYER];
+  if id < 0 || !w.lengths[id] { 0 } else { w.lens[id].number.max(-1000000000.0).min(1000000000.0) as i32 }
+}
+
+// `w` after the area of the frame `f`, whose content ended.
+function (own w: Walk) area_bottom(f: Frame): Walk {
+  // The bottom margin of the last content goes through the bottom of an
+  // area with no height, no border and no padding there.
+  let through = !f.barrier && f.solid <= 0.0 && w.loose < 0;
+  w = w.anchored();
+  let last = w.held.len() - 1;
+  let h = w.held[last];
+  let area = Area { ...w.areas[f.area], below: if through { w.solid } else { w.solid + w.pos + w.neg + f.solid } };
+  Walk {
+    ...w,
+    areas: w.areas.with(f.area, area),
+    held: w.held.truncate(last),
+    loose: h.loose,
+    area: h.area,
+    flowed: h.flowed,
+    pos: if through { w.pos } else { h.pos },
+    neg: if through { w.neg } else { h.neg },
+    solid: h.solid,
+    based: h.based,
+    brk: h.brk,
+    marker: h.marker,
+    marked: h.marked,
+  }.margin(f.bottom)
+}
+
+// `w` at the start of the element `n`, which gets an area, and true when
+// the walk goes to its children. `size` is the font size of the element
+// in the document.
+function (own w: Walk) entered_area(d: xml.Document, n: i32, what: i32, kind: Display, size: f64): (Walk, bool) {
+  let up = w.top();
+  let grow = scale_in(up.zoom * w.turn(16.0, 0.0, 0.0).grow) / up.zoom;
+  let inside = Walk { ...w, zoom: up.zoom * grow };
+  let own_frame = inside.inherited(grown(up, grow), n, bound(size * inside.zoom));
+  let (at, f) = Walk { ...inside, zoom: up.zoom }.attributed(d, n, own_frame);
+  if what != 0 {
+    return (at.standing_picture(d, n, f, grow), false);
+  }
+  let em = f.size / grow;
+  let out = at.position() >= ABSOLUTE;
+  let r = at.rooms[at.holder(f)];
+  let width = if out { at.wide(em, r.width, r.width) } else { -1.0 };
+  let box = at.fit(f, kind, grow, width);
+  let (next, content) = at.area_top(f, box, kind);
+  let listed = if kind == ListItem { next.item(d, n, f.list, up.cont) } else { next };
+  (Walk { ...listed, stack: listed.stack.append(content) }, true)
+}
+
+// `w` after the picture of the element `n`, which is not in the flow.
+function (own w: Walk) standing_picture(d: xml.Document, n: i32, f: Frame, grow: f64): Walk {
+  let em = f.size / grow;
+  let r = w.rooms[w.holder(f)];
+  let width = w.measure(d, n, "width", P_WIDTH, em, r.width);
+  let height = w.measure(d, n, "height", P_HEIGHT, em, r.height.max(0.0));
+  let p = Picture { node: n, source: source_of(d, n), alt: d.attribute(n, "alt").unwrap_or(""), width: width * grow, height: height * grow, zoom: w.zoom * grow };
+  let k = w.pictures.len();
+  let box = w.fit(f, Block, grow, if width > 0.0 { width } else { -1.0 });
+  let (next, content) = Walk { ...w, pictures: w.pictures.append(p) }.area_top(f, box, Block);
+  let depth = next.stack.len();
+  let inside = Walk { ...next, stack: next.stack.append(Frame { ...content, align: 2 }) };
+  let from = inside.runs.len();
+  let after = inside.emitted(Picture, n, from, k);
+  Walk { ...after, stack: after.stack.truncate(depth), based: after.based.min(depth) }.area_bottom(content)
+}
+
+// `w` at the start of a fixed page. `root` is the frame of the column of
+// `o`.
+function (own w: Walk) on_sheet(root: Frame, o: Options): Walk {
+  let (width, height) = (bound(o.page_width), bound(o.page_height));
+  let zoom = root.width / width;
+  if o.height > 0.0 {
+    zoom = zoom.min(bound(o.height) / height);
+  }
+  zoom = scale_in(zoom);
+  let side = (root.width - width * zoom) / 2.0;
+  let top = if o.height > 0.0 { (bound(o.height) - height * zoom) / 2.0 } else { 0.0 };
+  let page = Area {
+    parent: -1,
+    holder: 0,
+    first: 0,
+    anchor: FromTop,
+    extent: Given,
+    at: top,
+    rise: 0.0,
+    shift: 0.0,
+    sway: 0.0,
+    lift: 0.0,
+    grow: 1.0,
+    height: height * zoom,
+    share: 0.0,
+    below: 0.0,
+    borders: [0.0, 0.0, 0.0, 0.0],
+    hues: [CLEAR, CLEAR, CLEAR, CLEAR],
+    left: side,
+    right: side,
+    raised: false,
+    layer: 0,
+    color: CLEAR,
+  };
+  let frame = Frame { ...root, left: side, right: side, width: width * zoom, tall: height * zoom, zoom: zoom, size: 16.0 * zoom };
+  Walk { ...w, fixed: true, zoom: zoom, media: css.screen(width, height), areas: [page], rooms: [Room { left: side, width: width * zoom, height: height * zoom }], stack: [frame] }
+}
+```
+
+`viewport` finds the size of the page. An XHTML document gives it with a `meta` element, and an SVG document with its root element.
+
+```fern
+<<areas>>=
+// The value of `name` in the `content` of a `meta` element with the name
+// `viewport`, or 0.
+function viewport_part(content: string, name: string): f64 {
+  for part in content.replace(";", ",").replace(" ", ",").split(",") {
+    let Some(at) = part.index_of("=") else {
+      continue;
+    };
+    if slice_unchecked(part, 0, at) == name {
+      return match css.length(slice_unchecked(part, at + 1, part.len()).to_owned()) {
+        Some(l) => l.number,
+        None => 0.0,
+      };
+    }
+  }
+  0.0
+}
+
+// The width and the height of the content of a `meta` element, when both
+// are more than 0.
+function sizes_in(content: string): Option[(f64, f64)] {
+  let packed = content.to_ascii_lower().replace(" =", "=").replace("= ", "=");
+  let (width, height) = (viewport_part(packed, "width"), viewport_part(packed, "height"));
+  if width > 0.0 && height > 0.0 { Some((bound(width), bound(height))) } else { None }
+}
+
+// The size of the `svg` element `n`: that of its `viewBox`, or its `width`
+// and its `height`.
+function svg_size(d: xml.Document, n: i32): Option[(f64, f64)] {
+  let sides: f64[] = [];
+  for part in d.attribute(n, "viewBox").unwrap_or("").replace(",", " ").split(" ") {
+    if let Some(l) = css.length(part.trim()) {
+      sides = sides.append(l.number);
+    }
+  }
+  if sides.len() == 4 && sides[2] > 0.0 && sides[3] > 0.0 {
+    return Some((bound(sides[2]), bound(sides[3])));
+  }
+  let width = number_at([d.attribute(n, "width").unwrap_or("")], 0, 0.0);
+  let height = number_at([d.attribute(n, "height").unwrap_or("")], 0, 0.0);
+  if width > 0.0 && height > 0.0 { Some((bound(width), bound(height))) } else { None }
+}
+
+// The width and the height in CSS pixels that the document `d` gives for
+// its page, or `None`.
+pub function viewport(d: xml.Document): Option[(f64, f64)] {
+  if d.has_local(d.root(), "svg") {
+    return svg_size(d, d.root());
+  }
+  for head in d.elements(d.root()) {
+    if !d.has_local(head, "head") {
+      continue;
+    }
+    for n in d.elements(head) {
+      if d.has_local(n, "meta") && d.attribute(n, "name").unwrap_or("") == "viewport" {
+        return sizes_in(d.attribute(n, "content").unwrap_or(""));
+      }
+    }
+  }
+  None
 }
 ```
 
@@ -1726,13 +2524,17 @@ function (own w: Walk) boxed(m: Sides, rule: bool): Walk {
 // U+FFFC, the character that is in the place of an object.
 const OBJECT: string = "￼";
 
+// The reference of the picture of the element `n`.
+function source_of(d: xml.Document, n: i32): string {
+  if d.has_local(n, "svg") { "" } else { d.attribute(n, "src").unwrap_or("") }
+}
+
 // `w` with the picture of the element `n`: a block, or a run in the open
 // block.
 function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: Display): Walk {
   let c = w.stack[up.cont];
-  let svg = d.has_local(n, "svg");
-  let source = if svg { "" } else { d.attribute(n, "src").unwrap_or("") };
-  let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, if w.vertical { 0.0 } else { c.width }), height: w.measure(d, n, "height", P_HEIGHT, up.size, if w.vertical { c.width } else { 0.0 }) };
+  let source = source_of(d, n);
+  let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, if w.vertical { 0.0 } else { c.width }), height: w.measure(d, n, "height", P_HEIGHT, up.size, if w.vertical { c.width } else { c.tall.max(0.0) }), zoom: w.zoom };
   let k = w.pictures.len();
   let m = w.margins(up.rtl, up.size, c.width);
   let with = Walk { ...w, pictures: w.pictures.append(p) };
@@ -2014,6 +2816,24 @@ function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: 
   w.rule(n, f)
 }
 
+// `w` after the element `n` of the frame `f`, which has no content for the
+// walk. `what` is that of `replaced`.
+function (own w: Walk) with_atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: Display): Walk {
+  let pushed = Walk { ...w, stack: w.stack.append(f) }.atom(d, n, what, f, kind);
+  let depth = pushed.stack.len() - 1;
+  Walk { ...pushed, stack: pushed.stack.truncate(depth), based: pushed.based.min(depth) }
+}
+
+// `w` at the start of the block element `n` of the frame `f`, which is in
+// the block of the frame `cont`.
+function (own w: Walk) with_block(d: xml.Document, n: i32, own f: Frame, kind: Display, cont: i32): Walk {
+  let style = f.list;
+  let (edged, boxed) = w.block_top(f, kind);
+  let listed = if kind == ListItem { edged.item(d, n, style, cont) } else { edged };
+  let based = listed.based + (if boxed.edged { 1 } else { 0 });
+  Walk { ...listed, stack: listed.stack.append(boxed), based: based }
+}
+
 // `w` at the start of the element `n`, and true when the walk goes to
 // its children. The element then has a frame on the stack.
 function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, bool) {
@@ -2025,25 +2845,22 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   }
   let level = kind != Inline && kind != Contents;
   let ready = if level { read.closed() } else { read };
-  let up = ready.top();
-  let own_frame = ready.inherited(up, n, bound(st.size_at(k)));
-  let (at, f) = ready.attributed(d, n, own_frame);
   let name = replaced(d, n);
-  let what = if name == 4 && at.bases.len() == 0 { 0 } else { name };
+  let what = if name == 4 && ready.bases.len() == 0 { 0 } else { name };
+  if ready.fixed {
+    ready = ready.painted(d, n);
+  }
+  if ready.fixed && level && ready.has_area(what) {
+    return ready.entered_area(d, n, what, kind, st.size_at(k));
+  }
+  let up = ready.top();
+  let zoomed = Walk { ...ready, zoom: up.zoom };
+  let own_frame = zoomed.inherited(up, n, bound(st.size_at(k) * up.zoom));
+  let (at, f) = zoomed.attributed(d, n, own_frame);
   if what != 0 {
-    let with = Walk { ...at, stack: at.stack.append(f) };
-    let pushed = with.atom(d, n, what, f, kind);
-    let depth = pushed.stack.len() - 1;
-    return (Walk { ...pushed, stack: pushed.stack.truncate(depth), based: pushed.based.min(depth) }, false);
+    return (at.with_atom(d, n, what, f, kind), false);
   }
-  if !level {
-    return (Walk { ...at, stack: at.stack.append(f) }.based_at(d, n), true);
-  }
-  let style = f.list;
-  let (edged, boxed) = at.block_top(f, kind);
-  let listed = if kind == ListItem { edged.item(d, n, style, up.cont) } else { edged };
-  let based = listed.based + (if boxed.edged { 1 } else { 0 });
-  (Walk { ...listed, stack: listed.stack.append(boxed), based: based }, true)
+  (if level { at.with_block(d, n, f, kind, up.cont) } else { Walk { ...at, stack: at.stack.append(f) }.based_at(d, n) }, true)
 }
 
 // `w` at the end of the element of the top frame.
@@ -2060,7 +2877,7 @@ function (own w: Walk) left(): Walk {
   let bare = if done.stack[depth].item && done.marked == done.stack[depth].node { done.bare() } else { done };
   let f = bare.stack[depth];
   let popped = Walk { ...bare, stack: bare.stack.truncate(depth), based: bare.based.min(depth) };
-  popped.block_bottom(f)
+  if f.area >= 0 { popped.area_bottom(f) } else { popped.block_bottom(f) }
 }
 ```
 
@@ -2146,6 +2963,9 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let bases: Bases[] = [];
   let rubies: Ruby[] = [];
   let names: string[] = [];
+  let areas: Area[] = [];
+  let rooms: Room[] = [];
+  let held: Held[] = [];
   let start = Walk {
     keys: keys(styles.names()),
     texts: texts,
@@ -2186,16 +3006,27 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     brk: 0,
     marker: "",
     marked: -1,
+    fixed: false,
+    zoom: 1.0,
+    flowed: 0,
+    area: 0,
+    areas: areas,
+    rooms: rooms,
+    held: held,
+    loose: -1,
   };
-  if o.height > 0.0 {
+  let fixed = o.page_width > 0.0 && o.page_height > 0.0;
+  if o.height > 0.0 && !fixed {
     start = start.turned(d, styles);
   }
   let width = if start.vertical { o.height } else { o.width };
-  let w = Walk { ...start, stack: [root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language)] }.walked(d, styles, d.top()).closed();
+  let root = root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language);
+  start = if fixed { start.on_sheet(root, o) } else { Walk { ...start, stack: [root] } };
+  let w = start.walked(d, styles, d.top()).closed();
   let text = buf_take(w.h);
   buf_free(w.h);
   let (styles_of, small) = styles_with_marks(w.inlines);
   let noted = with_marks(text, w.runs, styles_of, small, rubies_of(text, w.rubies));
-  Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical }
+  Flow { text: text, blocks: w.blocks, runs: w.runs, styles: styles_of, pictures: w.pictures, rubies: noted, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical, areas: w.areas }
 }
 ```

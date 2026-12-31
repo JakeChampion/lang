@@ -2443,6 +2443,16 @@ function page_first(s: page.Shaped): (string, string, bool) {
   (page_checks.everything(s), p.count().to_string() + " rows " + p.block.len().to_string(), page_checks.wrong(s) == "")
 }
 
+// The options for pages of `width` by `height`. A document that gives its
+// size is a page with a fixed layout.
+function page_options(d: xml.Document, width: f64, height: f64): flow.Options {
+  let o = flow.options(width).with_height(height);
+  match flow.viewport(d) {
+    Some(v) => o.fixed(v.0, v.1),
+    None => o,
+  }
+}
+
 // The count of the pages and of the rows of the pages of a document, and a
 // checksum of all that a program reads of them. The first byte gives the
 // width of the page, and the second byte gives its height. The bytes after
@@ -2462,8 +2472,8 @@ function page_summary(raw: u8[]): string {
   let st = css.styler(css.screen(width, height)).add(flow.sheet(), css.Agent).add(css.parse_bytes(raw[2:cut]), css.Author);
   let styles = st.style(d);
   let fonts = page_checks.fonts();
-  let f = flow.flow(d, styles, flow.options(width).with_height(height));
-  let wide = flow.flow(d, styles, flow.options(400.0).with_height(600.0));
+  let f = flow.flow(d, styles, page_options(d, width, height));
+  let wide = flow.flow(d, styles, page_options(d, 400.0, 600.0));
   let (all, counts, right) = page_first(page.shape(f, fonts, [], page.layout(width, height)));
   let other = page.shape(wide, fonts, [], page.layout(400.0, 600.0));
   let again = page.shape_again(other, f, fonts, [], page.layout(width, height));

@@ -10,6 +10,8 @@ An EPUB book is a ZIP archive. The file `META-INF/container.xml` names the packa
 
 An `Item` is one entry of the manifest. `Item.path` is the name of its file in the archive. `Book.spine` has the items of the reading order, as indexes in `Book.items`. `Book.toc` has the table of contents as a list of `Point` values in the order of the book. `Point.depth` is 0 for a top entry. `Book.cover` is the item of the cover image, or -1.
 
+A document of the spine with a fixed layout is one page: the document gives each part its place. A comic and a book for children frequently have such pages. `Ref.fixed` tells it. `rendition:layout` of the package gives it for each document, and the properties of an entry of the spine change it for one document. An EPUB 2 book gives it with the file `META-INF/com.apple.ibooks.display-options.xml`, or with a `meta` element with the name `fixed-layout`.
+
 The table of contents comes from the navigation document of EPUB 3. A book with no navigation document gives the table of its NCX file.
 
 `Book.read(index)` gives the bytes of an item, and `Book.document(index)` gives a content document as an `xml.Document`. `Book.read_path(path)` reads a file that the manifest does not name. `Book.find(path)` gives the item of a file.
@@ -293,8 +295,9 @@ pub struct Item { id: string, href: string, path: string, media_type: string, pr
 
 // One entry of the spine. `item` is an index in `Book.items`. `linear` is
 // false for a document that is not a part of the reading order, for
-// example a note.
-pub struct Ref { item: i32, linear: bool }
+// example a note. `fixed` is true for a document that is one page with a
+// fixed layout.
+pub struct Ref { item: i32, linear: bool, fixed: bool }
 
 // One entry of the table of contents. `path` and `fragment` name the
 // place in the book, and `item` is the index of the file in `Book.items`,
@@ -562,13 +565,56 @@ function by_path(items: Item[]): ordmap.OrdMap[string, i32] {
   out
 }
 
+// The file in which a book for Apple Books tells that its pages have a
+// fixed layout.
+const DISPLAY_OPTIONS: string = "META-INF/com.apple.ibooks.display-options.xml";
+
+// Does an `option` element of the file `DISPLAY_OPTIONS` ask for a fixed
+// layout? A file that is not well-formed asks for nothing.
+function (s: Source) displays_fixed(): bool {
+  if !s.names.contains(DISPLAY_OPTIONS) {
+    return false;
+  }
+  let Ok(d) = s.parsed(DISPLAY_OPTIONS, DEPTH) else {
+    return false;
+  };
+  for platform in kids(d, d.root(), "platform") {
+    for option in kids(d, platform, "option") {
+      if attr(d, option, "name") == "fixed-layout" && squeezed(d.text(option)) == "true" {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// Do the documents of the book have a fixed layout when their entries of
+// the spine do not tell it? `metadata` is the `metadata` element.
+function (s: Source) fixed_by_default(d: xml.Document, metadata: Option[i32]): bool {
+  let Some(m) = metadata else {
+    return s.displays_fixed();
+  };
+  let layout = meta_property(d, m, "rendition:layout");
+  if layout != "" {
+    return layout == "pre-paginated";
+  }
+  for n in kids(d, m, "meta") {
+    if attr(d, n, "name") == "fixed-layout" {
+      return attr(d, n, "content") == "true";
+    }
+  }
+  s.displays_fixed()
+}
+
 // The entries of the `spine` element `s`. An entry that names no item is
-// not in the result.
-function spine_of(d: xml.Document, s: i32, ids: ordmap.OrdMap[string, i32]): Ref[] {
+// not in the result. `fixed` is the layout of an entry that tells none.
+function spine_of(d: xml.Document, s: i32, ids: ordmap.OrdMap[string, i32], fixed: bool): Ref[] {
   let out: Ref[] = [];
   for n in kids(d, s, "itemref") {
     if let Some(item) = ids.get(attr(d, n, "idref")) {
-      out = out.append(Ref { item: item, linear: attr(d, n, "linear") != "no" });
+      let properties = attr(d, n, "properties");
+      let layout = has_word(properties, "rendition:layout-pre-paginated") || fixed && !has_word(properties, "rendition:layout-reflowable");
+      out = out.append(Ref { item: item, linear: attr(d, n, "linear") != "no", fixed: layout });
     }
   }
   out
@@ -959,7 +1005,7 @@ pub function open_with(bytes: u8[], o: Options): Result[Book, EpubError] {
     direction: direction_of(d, spine),
     items: items,
     spine: match spine {
-      Some(s) => spine_of(d, s, ids),
+      Some(s) => spine_of(d, s, ids, source.fixed_by_default(d, metadata)),
       None => [],
     },
     toc: toc,
