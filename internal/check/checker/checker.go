@@ -20071,8 +20071,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
-			c.settleReadArray(x, hf)
+			// The read takes hf only while the elements of the array are open.
 			c.settleLitRead(x, hf)
+			c.settleReadArray(x, hf)
 			c.settleWholeElement(x, hf)
 		}
 	}
