@@ -316,7 +316,7 @@ function mtls(roots: verify.Roots): string {
   let cfg: client.Config = client.config("localhost", roots).with_alpn(["fern-echo"]);
   let cert: string = "";
   let key: string = "";
-  match (read_file("@CLIENT_CERT@")) {
+  match (filesystem.read("@CLIENT_CERT@")) {
     Ok(t) => {
       cert = t;
     },
@@ -324,7 +324,7 @@ function mtls(roots: verify.Roots): string {
       return "no cert file";
     }
   }
-  match (read_file("@CLIENT_KEY@")) {
+  match (filesystem.read("@CLIENT_KEY@")) {
     Ok(t) => {
       key = t;
     },

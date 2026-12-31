@@ -76,11 +76,12 @@ function main(): i32 { match (make()) { Ok(v) => { assert(v == 2147483648i64); }
 function main(): i32 { assert(make() == 3i64); return 0; }`},
 		{"literal-context", `function make(): Result[i64, string] { let o = Ok(3); return o; }
 function main(): i32 { match (make()) { Ok(v) => { assert(v == 3i64); }, Err(_) => { return 1; } } return 0; }`},
-		{"empty-array-result-join", `import "std/result";
+		{"empty-array-result-join", `import "std/filesystem";
+import "std/result";
 struct Status { failed: bool }
 function check(flag: bool): () {
-  let left = if (flag) { read_file_bytes("") } else { Ok([]) };
-  let right = if (flag) { Ok([]) } else { read_file_bytes("") };
+  let left = if (flag) { filesystem.read_bytes("") } else { Ok([]) };
+  let right = if (flag) { Ok([]) } else { filesystem.read_bytes("") };
   let a = Status { failed: left.is_err() };
   let b = Status { failed: right.is_err() };
   assert(a.failed == flag);

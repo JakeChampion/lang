@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/number_parse";
 import "std/string";
 import "std/io";
@@ -56,7 +57,7 @@ function run(argv: string[]): Result[i32, string] {
   if command == "decode" && argv.len() > 6 || command != "encode-abr" && argv.len() > 6 || argv.len() > 7 {
     return Ok(usage());
   }
-  let input = read_file_bytes(argv[2]).map_err((e: IoError): string => e.message())?;
+  let input = filesystem.read_bytes(argv[2]).map_err((e: IoError): string => e.message())?;
   if command == "info" {
     let h = audio.header(input)?;
     print("ULC2: " + h.rate.to_string() + " Hz, " + h.channels.to_string() + " channels, block size " + h.block_size.to_string() + ", " + h.blocks.to_string() + " blocks");

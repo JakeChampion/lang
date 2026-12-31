@@ -614,7 +614,7 @@ function read_to_nul(ctx: Ctx, path: string): Result[u8[], IoError] {
       }
     }
   }
-  read_file_bytes(path)
+  filesystem.read_bytes(path)
 }
 
 // The bytes to search for the file of `it`, or the message of an error.
@@ -638,7 +638,7 @@ function haystack(ctx: Ctx, it: walk.Item, name: string): Result[Haystack, strin
       Err(e) => Err(ignore.os_error(e)),
     };
   }
-  let bytes = match if quits_at_nul(ctx, it) { read_to_nul(ctx, path) } else { read_file_bytes(path) } {
+  let bytes = match if quits_at_nul(ctx, it) { read_to_nul(ctx, path) } else { filesystem.read_bytes(path) } {
     Ok(b) => b,
     Err(e) => {
       return Err(ignore.os_error(e));
@@ -658,7 +658,7 @@ function decompressed(cmd: string[], path: string, name: string): Result[Haystac
       return Ok(Haystack { read_ends: [], text: raw(out.stdout), prefix: "", late: late, stderr_empty: out.stderr.len() == 0, piped: true, log: "" });
     },
     Err(e) => {
-      let bytes = match read_file_bytes(path) {
+      let bytes = match filesystem.read_bytes(path) {
         Ok(b) => b,
         Err(why) => {
           return Err(ignore.os_error(why));

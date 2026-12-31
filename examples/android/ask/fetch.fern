@@ -179,7 +179,7 @@ pub function forget_coming(file: string): () {
 // name and no files.
 pub function coming(file: string): Coming {
   let none = Coming { name: "", since: 0i64, wifi: true, ids: [] };
-  let lines = read_file(file).unwrap_or("").split("\n");
+  let lines = filesystem.read(file).unwrap_or("").split("\n");
   if lines.len() < 4 {
     return none;
   }

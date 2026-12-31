@@ -134,7 +134,7 @@ function verified(dir: string, sums: string): Result[(), string] {
 }
 
 function text_of(path: string): Result[string, string] {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(text) => {
       return Ok(text);
     },
@@ -148,7 +148,7 @@ function text_of(path: string): Result[string, string] {
 // The peak resident memory of this process as ` peak_kb=N`. The text is
 // empty on a system that does not tell it.
 function peak_memory(): string {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return "";
   };
   for line in status.split("\n") {
@@ -314,7 +314,7 @@ function run_picture(a: cli.CliArgs, dir: string, path: string, question: string
   let v = told(files.open_viewer(dir))?;
   let l = v.words;
   let t1 = clock.monotonic_nanos();
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return Err("cannot read " + path);
   };
   let view = told(v.eyes.view(data))?;

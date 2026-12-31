@@ -16,6 +16,7 @@ post-quantum hybrid X25519MLKEM768 for key exchange. Load a certificate
 chain and key from PEM, then check the ticket secret and TLS configuration before serving.
 
 ```fern
+import "std/filesystem";
 import "std/http";
 import "std/serve";
 import "std/tls/identity";
@@ -28,11 +29,11 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 }
 
 function main(): i32 {
-    let Ok(cert) = read_file("cert.pem") else {
+    let Ok(cert) = filesystem.read("cert.pem") else {
         eprint("no cert.pem");
         return 2;
     };
-    let Ok(key) = read_file("key.pem") else {
+    let Ok(key) = filesystem.read("key.pem") else {
         eprint("no key.pem");
         return 2;
     };

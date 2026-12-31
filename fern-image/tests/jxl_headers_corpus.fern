@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jxl/bits";
 import "../packages/codecs/jxl/headers";
 import "std/hex";
@@ -34,7 +35,7 @@ function emit(fields: [bits.Field], budget: i32, prefix: i32, path: string, inde
 }
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(packet) = read_file_bytes(path) else {
+  let Ok(packet) = filesystem.read_bytes(path) else {
     return 1;
   };
   if packet.len() < 52 {

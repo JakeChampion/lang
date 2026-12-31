@@ -6,6 +6,7 @@
 // and the length of the path, and the path. Version 3 adds 2 bytes of
 // flags when the extended bit is set. Version 4 keeps only the end of each
 // path: a count of bytes to take off the path before it, and the rest.
+import "std/filesystem";
 import "std/array";
 import "core/cmp";
 import "std/hex";
@@ -23,7 +24,7 @@ function be32(b: u8[], at: i32): i32 {
 // sound file.
 pub function read(path: string, gitdir: string, width: i32): Index {
   let none = Index { entries: [], extensions_at: 0 };
-  let Ok(b) = read_file_bytes(path) else {
+  let Ok(b) = filesystem.read_bytes(path) else {
     return none;
   };
   let overlay = parse(b, width);
@@ -35,7 +36,7 @@ pub function read(path: string, gitdir: string, width: i32): Index {
   if hash.trim_start_matches("0") == "" {
     return overlay;
   }
-  let Ok(shared) = read_file_bytes(gitdir + "/sharedindex." + hash) else {
+  let Ok(shared) = filesystem.read_bytes(gitdir + "/sharedindex." + hash) else {
     return none;
   };
   if shared.len() < width || hex.encode(array.slice(shared, shared.len() - width, shared.len())) != hash {

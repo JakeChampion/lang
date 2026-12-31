@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/text";
@@ -42,7 +43,7 @@ function score(flags: bool[]): string {
 // The font of the tests: Roboto, from the files of the Paper app.
 function test_fonts(): text.Fonts {
   let found = [fonts.find_in("../paper/testfonts", "Roboto", 500)];
-  text.load(found, [500], (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, [500], (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 function paint(f: draw.Frame, m: board.Model, below: i32): () {

@@ -17,10 +17,12 @@ import (
 const (
 	renameFlagsRawCalls = `function rename_new(a: string, b: string): Result[(), IoError] { return rename_noreplace(a, b); }
 function exchange(a: string, b: string): Result[(), IoError] { return rename_exchange(a, b); }
+function load(p: string): Result[string, IoError] { return read_file(p); }
 `
 	renameFlagsStdCalls = `import "std/filesystem";
 function rename_new(a: string, b: string): Result[(), IoError] { return filesystem.rename_new(a, b); }
 function exchange(a: string, b: string): Result[(), IoError] { return filesystem.exchange(a, b); }
+function load(p: string): Result[string, IoError] { return filesystem.read(p); }
 `
 )
 
@@ -31,10 +33,10 @@ func selfHostRenameFlagsSource(dir, calls string) string {
     match (write_file(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
     match (rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
     match (exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
-    match (read_file(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
-    match (read_file(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
+    match (load(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
+    match (load(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
     match (rename_new(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
-    match (read_file(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
+    match (load(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
     match (exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
     return 0;
 }

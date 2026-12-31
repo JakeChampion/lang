@@ -53,7 +53,7 @@ function test_save_png(): test.TestOutcome {
   let ok = testkit.save_png(f, path);
   draw.release(f);
   let signature = false;
-  if let Ok(bytes) = read_file_bytes(path) {
+  if let Ok(bytes) = filesystem.read_bytes(path) {
     signature = bytes.len() > 8 && bytes[1] == 80u8 && bytes[2] == 78u8 && bytes[3] == 71u8;
   }
   let got = px[0].to_string() + " " + px[3].to_string() + " " + px[4].to_string() + " " + px[7].to_string() + " " + ok.to_string() + " " + signature.to_string();

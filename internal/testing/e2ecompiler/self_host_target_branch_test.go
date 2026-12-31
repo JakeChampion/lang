@@ -5,14 +5,15 @@ import (
 	"testing"
 )
 
-const targetBranchHandlerSrc = `import "std/http";
+const targetBranchHandlerSrc = `import "std/filesystem";
+import "std/http";
 import "std/serve";
 import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if (target_os() == "wasi-http") {
         return http.ok("hosted arm");
     } else {
-        match (read_file("/etc/hostname")) {
+        match (filesystem.read("/etc/hostname")) {
             Ok(text) => { return http.ok("dialled arm " + text); },
             Err(e) => { return http.ok("dialled arm"); }
         }

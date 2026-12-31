@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../fern_toml";
 import "../mvs";
 import "../pkgarchive";
@@ -23,7 +24,7 @@ function main(): i32 {
     return 2;
   }
   let raw: u8[] = [];
-  match read_file_bytes(av[2]) {
+  match filesystem.read_bytes(av[2]) {
     Ok(b) => {
       raw = b;
     },

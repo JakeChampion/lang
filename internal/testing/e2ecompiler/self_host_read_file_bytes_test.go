@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-const readFileBytesSrc = `function check(path: string, n: i32): i32 {
-  if let Ok(b) = read_file_bytes(path) {
+const readFileBytesSrc = `import "std/filesystem";
+function check(path: string, n: i32): i32 {
+  if let Ok(b) = filesystem.read_bytes(path) {
     if (b.len() != n) {
       return 1;
     }
@@ -24,8 +25,8 @@ const readFileBytesSrc = `function check(path: string, n: i32): i32 {
 }
 
 function same_as_text(path: string): i32 {
-  if let Ok(s) = read_file(path) {
-    if let Ok(b) = read_file_bytes(path) {
+  if let Ok(s) = filesystem.read(path) {
+    if let Ok(b) = filesystem.read_bytes(path) {
       if (s.len() == 0 || b.len() != s.len()) {
         return 1;
       }
@@ -54,7 +55,7 @@ function main(): i32 {
   if (r != 0) {
     return 30 + r;
   }
-  if let Ok(_) = read_file_bytes(%q) {
+  if let Ok(_) = filesystem.read_bytes(%q) {
     return 40;
   }
   return 0;

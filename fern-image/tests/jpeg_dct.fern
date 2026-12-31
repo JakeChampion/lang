@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/dct";
 import "std/f64";
 
@@ -11,7 +12,7 @@ function main(): i32 {
     return 1;
   }
   for i in 1..paths.len() {
-    let Ok(data) = read_file_bytes(paths[i]) else {
+    let Ok(data) = filesystem.read_bytes(paths[i]) else {
       return 2;
     };
     let Ok(coefficients) = dct.forward(data, never) else {

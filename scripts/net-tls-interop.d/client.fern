@@ -15,6 +15,7 @@
 // A body is shown by its first line: the whole of a hello, the heading of
 // a page of connection details. The protocol ALPN agreed on follows the
 // socket cases' answers when there is one.
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/fetch";
@@ -66,10 +67,10 @@ function line(answer: Result[HttpResponse, fetch.FetchError]): string {
 }
 
 function identity_from(cert_path: string, key_path: string): Result[identity.Identity, string] {
-  let Ok(cert) = read_file(cert_path) else {
+  let Ok(cert) = filesystem.read(cert_path) else {
     return Err("cannot read " + cert_path);
   };
-  let Ok(key) = read_file(key_path) else {
+  let Ok(key) = filesystem.read(key_path) else {
     return Err("cannot read " + key_path);
   };
   match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) }

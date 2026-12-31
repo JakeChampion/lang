@@ -16,6 +16,7 @@
 // With --use, the tool runs one function of tools.fern with no model, and
 // prints the text that the model reads and the sources. An example is
 // --use "web_search=fern news".
+import "std/filesystem";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/cli";
@@ -40,7 +41,7 @@ function result_of(results: Option[string], u: tools.Use): string {
   if u.name != tools.SEARCH && u.name != tools.WEATHER {
     return tools.run(u).text;
   }
-  read_file(path).unwrap_or(websearch.FAILED)
+  filesystem.read(path).unwrap_or(websearch.FAILED)
 }
 
 // The form that the arguments ask for. None when the seed is not a

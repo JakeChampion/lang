@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "core/cmp";
 import "std/deflate";
 import "std/number_parse";
@@ -11,7 +12,7 @@ function median(xs: i64[]): i64 {
 }
 
 function load(path: string): u8[] {
-  let Ok(b) = read_file_bytes(path) else {
+  let Ok(b) = filesystem.read_bytes(path) else {
     eprint("fbench: cannot read " + path);
     exit(2);
     return [];

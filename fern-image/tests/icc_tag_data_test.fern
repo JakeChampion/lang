@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/tag_data";
 import "std/test";
 
@@ -53,7 +54,7 @@ function xyz_values(): test.TestOutcome {
       return test.fail("signed fixed-point extremes remain integer numerators");
     }
   }
-  let Ok(real) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(real) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return test.fail("frozen profile");
   };
   test.assert_true(match tag_data.read_xyz_triplet(real[460:480], never) { Ok(v) => v.x == 28576 && v.y == 14581 && v.z == 912, Err(_) => false })
@@ -100,7 +101,7 @@ function parametric_forms(): test.TestOutcome {
       }
     }
   }
-  let Ok(real) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(real) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return test.fail("frozen profile");
   };
   test.assert_true(match tag_data.read_curve(real[520:552], tag_data.default_curve_limits(), never) { Ok(tag_data.Parametric(v)) => v.function_type == 3 && v.coefficients.len() == 5 && v.coefficients[0] == 157286, _ => false })

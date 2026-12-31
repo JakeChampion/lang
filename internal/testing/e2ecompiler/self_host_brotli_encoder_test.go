@@ -46,10 +46,11 @@ func TestSelfHostBrotliEncoderIndependent(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "main.fern")
-	const source = `import "std/brotli";
+	const source = `import "std/filesystem";
+import "std/brotli";
 import "std/result";
 function main(): i32 {
- let Ok(input) = read_file_bytes(args()[1]) else {return 1;};
+ let Ok(input) = filesystem.read_bytes(args()[1]) else {return 1;};
  let encoded = brotli.compress(input);
  let Ok(_) = write_file_bytes(args()[2], encoded) else {return 2;};
  return 0;

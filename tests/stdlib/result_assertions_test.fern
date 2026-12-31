@@ -15,12 +15,12 @@ function test_is_ok_string_pass(r: test.TestRunner): test.TestRunner {
   }
   rr.it(
     "is_ok_string after successful read",
-    () => test.assert_is_ok(read_file(path)),
+    () => test.assert_is_ok(filesystem.read(path)),
   )
 }
 
 function test_is_ok_string_err_fails(): test.TestOutcome {
-  match test.assert_is_ok(read_file(
+  match test.assert_is_ok(filesystem.read(
     "/tmp/lang-no-such-file-batch30-zztop",
   )) {
     Pass => {
@@ -36,7 +36,7 @@ function test_is_ok_string_err_fails(): test.TestOutcome {
 }
 
 function test_is_err_pass(): test.TestOutcome {
-  test.assert_is_err(read_file(
+  test.assert_is_err(filesystem.read(
     "/tmp/lang-no-such-file-batch30-zztop",
   ))
 }
@@ -53,7 +53,7 @@ function test_is_err_ok_fails(r: test.TestRunner): test.TestRunner {
     },
     Ok(_) => {}
   }
-  match test.assert_is_err(read_file(path)) {
+  match test.assert_is_err(filesystem.read(path)) {
     Pass => {
       return rr.it("Ok should fail is_err", () => test.fail("missed"));
     },
@@ -83,7 +83,7 @@ function test_is_ok_eq_string_pass(r: test.TestRunner): test.TestRunner {
   }
   rr.it(
     "is_ok_eq_string matches",
-    () => test.assert_is_ok_eq(read_file(path), "exact-value"),
+    () => test.assert_is_ok_eq(filesystem.read(path), "exact-value"),
   )
 }
 
@@ -99,7 +99,7 @@ function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
     },
     Ok(_) => {}
   }
-  match test.assert_is_ok_eq(read_file(path), "expected") {
+  match test.assert_is_ok_eq(filesystem.read(path), "expected") {
     Pass => {
       return rr.it(
         "wrong-value should fail",
@@ -121,7 +121,7 @@ function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
 
 function test_is_ok_eq_string_err_distinct_diag(): test.TestOutcome {
   match test.assert_is_ok_eq(
-    read_file(
+    filesystem.read(
       "/tmp/lang-no-such-file-batch30-zztop",
     ),
     "expected",

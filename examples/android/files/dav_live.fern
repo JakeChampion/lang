@@ -121,7 +121,7 @@ function test_pinned(): test.TestOutcome {
 // The most memory that this process held, in bytes: the VmHWM line of
 // /proc/self/status.
 function most_memory(): i64 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0i64;
   };
   for line in status.split("\n") {

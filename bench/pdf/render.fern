@@ -6,6 +6,7 @@
 // the count of the pixels for 100 units of a page. A file that does not
 // open gives `bad`. scripts/bench-pdf-render runs it and compares the
 // time with PDFium and MuPDF.
+import "std/filesystem";
 import "std/clock";
 import "std/option";
 import "std/pdf/read";
@@ -70,7 +71,7 @@ function run(own bytes: u8[], scale: f64): Option[Run] {
 function line_of(path: string, runs: i32, scale: f64): string {
   let least = Run { pages: 0, pixels: 0i64, ink: 0i64, nanos: 0i64 };
   for n in 0..runs {
-    let Ok(bytes) = read_file_bytes(path) else {
+    let Ok(bytes) = filesystem.read_bytes(path) else {
       return "bad";
     };
     let Some(got) = run(bytes, scale) else {

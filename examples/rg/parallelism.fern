@@ -25,14 +25,14 @@ function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
   let dir = if group == "/" { root } else { root + group };
   loop {
     if unified {
-      if let Ok(text) = read_file(dir + "/cpu.max") {
+      if let Ok(text) = filesystem.read(dir + "/cpu.max") {
         let fields = text.fields();
         if fields.len() == 2 {
           count = capped(count, fields[0], fields[1]);
         }
       }
-    } else if let Ok(limit) = read_file(dir + "/cpu.cfs_quota_us") {
-      if let Ok(period) = read_file(dir + "/cpu.cfs_period_us") {
+    } else if let Ok(limit) = filesystem.read(dir + "/cpu.cfs_quota_us") {
+      if let Ok(period) = filesystem.read(dir + "/cpu.cfs_period_us") {
         count = capped(count, limit.trim(), period.trim());
       }
     }
@@ -54,7 +54,7 @@ function legacy(group: string, root: string, mountinfo: string, cpus: i32): i32 
       }
     }
   }
-  let Ok(table) = read_file(mountinfo) else {
+  let Ok(table) = filesystem.read(mountinfo) else {
     return cpus;
   };
   for line in table.lines() {
@@ -109,7 +109,7 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
 pub function available(): i32 {
   let cpus = (system.cpus() as i32).max(1).min(12);
   if cpus > 1 && target_os() == "linux" {
-    if let Ok(groups) = read_file("/proc/self/cgroup") {
+    if let Ok(groups) = filesystem.read("/proc/self/cgroup") {
       return linux_limit(groups, "/sys/fs/cgroup", "/proc/self/mountinfo", cpus);
     }
   }

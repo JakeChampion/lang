@@ -1,10 +1,11 @@
+import "std/filesystem";
 import "std/audio/mp3";
 import "std/bench";
 import "std/number_parse";
 import "std/string";
 
 function peak_rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {

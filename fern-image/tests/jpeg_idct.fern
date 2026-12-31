@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/idct";
 import "std/f64";
 import "std/i32";
@@ -7,7 +8,7 @@ function never(): bool {
 }
 
 function emit_case(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() != 192 {

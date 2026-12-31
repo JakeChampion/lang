@@ -49,29 +49,29 @@ function lines(path: string): i32 {
     return -2;
 }
 function file(path: string): i32 {
-    match (read_file(path)) { Ok(s) => { return s.len(); }, Err(_) => { return -1; } }
+    match (filesystem.read(path)) { Ok(s) => { return s.len(); }, Err(_) => { return -1; } }
     return -2;
 }
 function filebytes(path: string): i32 {
-    match (read_file_bytes(path)) { Ok(b) => { return b.len(); }, Err(_) => { return -1; } }
+    match (filesystem.read_bytes(path)) { Ok(b) => { return b.len(); }, Err(_) => { return -1; } }
     return -2;
 }
 function take(path: string): string {
-    match (read_file(path)) { Ok(s) => { return s; }, Err(_) => { return ""; } }
+    match (filesystem.read(path)) { Ok(s) => { return s; }, Err(_) => { return ""; } }
     return "";
 }
 function discard(path: string): i32 {
-    match (read_file(path)) { Ok(_) => { return 1; }, Err(_) => { return 0; } }
+    match (filesystem.read(path)) { Ok(_) => { return 1; }, Err(_) => { return 0; } }
     return 0;
 }
 function iflet(path: string): i32 {
-    if let Ok(s) = read_file(path) { return s.len(); } else { return -1; }
+    if let Ok(s) = filesystem.read(path) { return s.len(); } else { return -1; }
 }
 function kept(path: string): i32 {
     let all: string[] = [];
     let i: i32 = 0;
     while (i < 3) {
-        match (read_file(path)) { Ok(s) => { all = all.append(s); }, Err(_) => { return -1; } }
+        match (filesystem.read(path)) { Ok(s) => { all = all.append(s); }, Err(_) => { return -1; } }
         i = i + 1;
     }
     return all[0].len() + all[2].len();
@@ -107,7 +107,8 @@ function main(): i32 {
     return 0;
 }`
 
-const ownedPayloadEscapeSrc = `import "std/i32";
+const ownedPayloadEscapeSrc = `import "std/filesystem";
+import "std/i32";
 import "std/string";
 function put(path: string, content: string): i32 {
     match (write_file(path, content)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
@@ -118,7 +119,7 @@ function main(): i32 {
     let kept: string[] = [];
     let i: i32 = 0;
     while (i < 20) {
-        match (read_file("e.txt")) {
+        match (filesystem.read("e.txt")) {
             Ok(s) => { kept = kept.append(s); },
             Err(_) => { return 91; }
         }

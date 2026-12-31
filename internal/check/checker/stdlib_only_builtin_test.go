@@ -308,6 +308,8 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`open_writer_with("p", 0)`, `filesystem.writer_with("p", 0)`},
 		{`open_reader("p")`, `filesystem.reader("p")`},
 		{`open_writer("p")`, `filesystem.writer("p")`},
+		{`read_file("p")`, `filesystem.read("p")`},
+		{`read_file_bytes("p")`, `filesystem.read_bytes("p")`},
 		{`stat("p")`, `filesystem.metadata("p")`},
 		{`lstat("p")`, `filesystem.link_metadata("p")`},
 		{`rename("p", "q")`, `filesystem.replace("p", "q")`},

@@ -1,6 +1,7 @@
 
 
 
+import "std/filesystem";
 import "core/error";
 import "std/fetch";
 import "core/cmp";
@@ -10,7 +11,7 @@ function load(path: string, url: string): Result[i32, dyn error.Error] {
     let r: HttpResponse = fetch.send(fetch.get(url))?;
     return Ok(r.status);
   }
-  let text: string = read_file(path)?;
+  let text: string = filesystem.read(path)?;
   return Ok(text.len());
 }
 

@@ -28,7 +28,7 @@ function emit(position: i64, frames: i32, channels: i32, samples: [f32]): () {
 }
 
 function complete(path: string, track: Option[i32]): Result[(), string] {
-  let input = match read_file_bytes(path) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
+  let input = match filesystem.read_bytes(path) { Ok(value) => value, Err(value) => { return Err(value.message()); } };
   let limits = mp4.default_limits();
   let decoded = match track {
     None => mp4.decode(input, limits),

@@ -36,8 +36,8 @@ function unit(label: string, r: Result[(), IoError]): () {
 function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Err(_) => { return 1; }, Ok(_) => {} }
     match (write_file("f.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
-    report("enoent", read_file("missing.txt"));
-    report("enotdir", read_file("f.txt/x"));
+    report("enoent", filesystem.read("missing.txt"));
+    report("enotdir", filesystem.read("f.txt/x"));
     unit("eisdir", write_file("d", "x"));
     report("einval", filesystem.make_temporary_directory("a/b"));
     unit("enotempty", filesystem.remove_directory("d"));

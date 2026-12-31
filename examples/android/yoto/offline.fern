@@ -172,7 +172,7 @@ pub function picture_until(dir: string, address: string, online: bool, cancel: i
   }
   let key = base64.encode_url(crypto.sha256(address.bytes()));
   let path = dir + "/story-deck-art-" + key;
-  if let Ok(data) = read_file_bytes(path) {
+  if let Ok(data) = filesystem.read_bytes(path) {
     if data.len() > 0 && data.len() <= 2000000 {
       return data;
     }

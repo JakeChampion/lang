@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/matrix_model";
 import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
@@ -72,7 +73,7 @@ function report(path: string, polls: i32, data: matrix_model.ForwardData): () {
 }
 
 function emit(path: string): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 2;
   };
   if input.len() < 28 || input.len() > 16777244 || input[0] != b'F' || input[1] != b'M' || input[2] != b'D' || input[3] != b'1' {

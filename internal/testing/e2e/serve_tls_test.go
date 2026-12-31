@@ -76,7 +76,8 @@ func newServeTLSWorld(t *testing.T) *serveTLSWorld {
 	return w
 }
 
-const serveTLSSource = `import "std/http";
+const serveTLSSource = `import "std/filesystem";
+import "std/http";
 import "std/number_parse";
 import "std/platform";
 import "std/serve";
@@ -138,7 +139,7 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 function main(): i32 {
   let cert: string = "";
   let key: string = "";
-  match (read_file("@CERT@")) {
+  match (filesystem.read("@CERT@")) {
     Ok(t) => {
       cert = t;
     },
@@ -146,7 +147,7 @@ function main(): i32 {
       return 2;
     }
   }
-  match (read_file("@KEY@")) {
+  match (filesystem.read("@KEY@")) {
     Ok(t) => {
       key = t;
     },

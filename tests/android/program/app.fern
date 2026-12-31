@@ -3,6 +3,7 @@
 // output and its exit status. It also copies the program to the data
 // directory of the app and starts the copy, which Android refuses. It
 // writes each result to logcat. The back key ends the activity.
+import "std/filesystem";
 import "std/android";
 import "std/android/launch";
 import "std/filemode";
@@ -53,7 +54,7 @@ function ran(program: string): string {
 // permission to execute it, or "".
 function copied(ctx: usize, program: string): string {
   let copy = android.data_dir(ctx) + "/tool";
-  let Ok(image) = read_file_bytes(program) else {
+  let Ok(image) = filesystem.read_bytes(program) else {
     return "";
   };
   if let Err(e) = write_file_bytes(copy, image) {

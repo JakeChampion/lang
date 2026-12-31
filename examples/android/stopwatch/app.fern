@@ -2,6 +2,7 @@
 // holds its behaviour. This file gives it the device of the phone: the
 // clocks, the files of the app, the window, the beeper and the system calls
 // of the activity.
+import "std/filesystem";
 import "std/android";
 import "std/android/launch";
 import "std/android/audio";
@@ -24,7 +25,7 @@ function mono_ms(): i64 {
 }
 
 function read_text(path: string): string {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""

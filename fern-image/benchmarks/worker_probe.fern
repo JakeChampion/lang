@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/pixels/pixels";
 import "../packages/codecs/png/png";
 import "../packages/pipeline/pipeline";
@@ -10,7 +11,7 @@ function never_cancel(): bool {
 
 function configuration(): i32 {
   for name in ["memory.max", "memory.swap.max", "cpu.max", "pids.max", "memory.peak", "memory.events"] {
-    let Ok(value) = read_file("/sys/fs/cgroup/" + name) else {
+    let Ok(value) = filesystem.read("/sys/fs/cgroup/" + name) else {
       return 2;
     };
     print(f"cgroup {name}\n{value}");
@@ -130,10 +131,10 @@ function main(): i32 {
   if av.len() != 2 || av[1] != "valid" && av[1] != "oom" && av[1] != "busy" && av[1] != "pressure-busy" && av[1] != "pressure-cancel" {
     return 1;
   }
-  let Ok(maximum) = read_file("/sys/fs/cgroup/memory.max") else {
+  let Ok(maximum) = filesystem.read("/sys/fs/cgroup/memory.max") else {
     return 24;
   };
-  let Ok(swap) = read_file("/sys/fs/cgroup/memory.swap.max") else {
+  let Ok(swap) = filesystem.read("/sys/fs/cgroup/memory.swap.max") else {
     return 24;
   };
   if maximum != "67108864\n" || swap != "0\n" {

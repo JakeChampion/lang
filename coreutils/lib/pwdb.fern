@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/identity";
@@ -7,7 +8,7 @@ pub struct User { name: string, uid: i64, gid: i64, gecos: string, dir: string, 
 pub struct Group { gid: i64, name: string }
 
 function slurp(path: string): string {
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(bs) => {
       return unsafe { string_from_bytes_unchecked(bs) };
     },

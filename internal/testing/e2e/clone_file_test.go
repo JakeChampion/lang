@@ -17,7 +17,7 @@ import "std/filesystem";
 function main(): i32 {
   match (filesystem.clone("src.txt", "dst.txt")) {
     Ok(_) => {
-      match (read_file("dst.txt")) {
+      match (filesystem.read("dst.txt")) {
         Ok(text) => {
           if (text != "hello\n") {
             return 1;

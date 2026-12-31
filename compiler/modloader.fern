@@ -126,7 +126,7 @@ function read_text(bufs: Buffers, path: string): Result[string, IoError] {
   if i >= 0 {
     return Ok(bufs.srcs[i]);
   }
-  read_file(path)
+  filesystem.read(path)
 }
 
 pub function read_module(bufs: Buffers, path: string): Resolved {
@@ -233,7 +233,7 @@ function import_manifest(from: string, path: string): Option[(string, fern_toml.
     return None;
   }
   let dir = manifest_dir(from);
-  match read_file(dir + "fern.toml") {
+  match filesystem.read(dir + "fern.toml") {
     Ok(src) => {
       return Some((dir, fern_toml.parse(src)));
     },
@@ -349,7 +349,7 @@ function manifest_dir(dir: string): string {
 pub function find_manifest(dir: string): Option[string] {
   let d = dir;
   for steps in 0..64 {
-    match read_file(d + "fern.toml") {
+    match filesystem.read(d + "fern.toml") {
       Ok(src) => {
         return Some(d);
       },
@@ -369,7 +369,7 @@ pub function find_manifest(dir: string): Option[string] {
 
 function load_lib(ov: Overlay, depdir: string): Resolved {
   let deplib = "lib.fern";
-  match read_file(depdir + "fern.toml") {
+  match filesystem.read(depdir + "fern.toml") {
     Ok(src) => {
       deplib = fern_toml.parse(src).lib;
     },
@@ -432,7 +432,7 @@ function vendor_dir(dir: string, name: string): Option[string] {
 function workspace_member_dir(dir: string, name: string): Option[string] {
   let d = dir;
   for steps in 0..64 {
-    match read_file(d + "fern.toml") {
+    match filesystem.read(d + "fern.toml") {
       Ok(src) => {
         let wm = fern_toml.parse(src);
         if wm.members.len() > 0 {
@@ -460,7 +460,7 @@ function workspace_member_dir(dir: string, name: string): Option[string] {
 }
 
 function member_name(memdir: string): string {
-  match read_file(memdir + "fern.toml") {
+  match filesystem.read(memdir + "fern.toml") {
     Ok(src) => {
       return fern_toml.parse(src).name;
     },
@@ -471,7 +471,7 @@ function member_name(memdir: string): string {
 }
 
 function locked_dir(dir: string, name: string, minimum: string): Result[string, string] {
-  match read_file(dir + "fern.lock") {
+  match filesystem.read(dir + "fern.lock") {
     Ok(src) => {
       let entries: fern_toml.LockEntry[] = match fern_toml.parse_lock(src) { Ok(lock) => lock.entries, Err(message) => { return Err(dir + message); } };
       for entry in entries {
@@ -794,7 +794,7 @@ pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: 
 }
 
 pub function merge_builtins(dir: string, merged: ast.Module): ast.Module {
-  match read_file(dir + "builtins.fern") {
+  match filesystem.read(dir + "builtins.fern") {
     Ok(bsrc) => {
       let bmod = parser.parse_module(lexer.tokenize(bsrc));
       return ast.Module {

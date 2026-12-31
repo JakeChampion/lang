@@ -51,7 +51,7 @@ function paper_path(dir: string, id: i32): string {
 
 // The file that the conversation `id` of `dir` is about.
 pub function paper(dir: string, id: i32): Option[Paper] {
-  let Ok(all) = read_file(paper_path(dir, id)) else {
+  let Ok(all) = filesystem.read(paper_path(dir, id)) else {
     return None;
   };
   let (name, text) = all.split_once("\n")?;
@@ -139,7 +139,7 @@ function conversation_in(value: json.JsonValue): Option[Kept] {
 // The conversation `id` of `dir`. None when the app has no such
 // conversation, or cannot read it.
 pub function kept(dir: string, id: i32): Option[Kept] {
-  let Ok(text) = read_file(path(dir, id)) else {
+  let Ok(text) = filesystem.read(path(dir, id)) else {
     return None;
   };
   let Ok(value) = json.parse(text) else {
@@ -270,7 +270,7 @@ function person_path(dir: string): string {
 // What the person told the app, from its file in `dir`.
 pub function person(dir: string): tools.Person {
   let none = tools.nobody();
-  let Ok(text) = read_file(person_path(dir)) else {
+  let Ok(text) = filesystem.read(person_path(dir)) else {
     return none;
   };
   let Ok(value) = json.parse(text) else {
@@ -364,7 +364,7 @@ pub function keep_day(dir: string, id: i32): bool {
 
 // The conversation of the last summary of the day, or 0.
 pub function day(dir: string): i32 {
-  read_file(dir + "/day").unwrap_or("").parse[i32]().unwrap_or(0)
+  filesystem.read(dir + "/day").unwrap_or("").parse[i32]().unwrap_or(0)
 }
 
 // Deletes all that the app keeps in `dir`: each conversation, and what

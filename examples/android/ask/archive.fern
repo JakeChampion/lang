@@ -68,7 +68,7 @@ function item_of(value: json.JsonValue): Option[Item] {
 // The index that the app keeps in `dir`.
 pub function kept(dir: string): Index {
   let none = Index { address: "", items: [] };
-  let Ok(text) = read_file(state(dir)) else {
+  let Ok(text) = filesystem.read(state(dir)) else {
     return none;
   };
   let Ok(json.JObject(o)) = json.parse(text) else {
@@ -183,7 +183,7 @@ function parts_of(dir: string): Parts {
     if item.words == 0 {
       continue;
     }
-    for part in passages.split(read_file(text_path(dir, item.number)).unwrap_or("")) {
+    for part in passages.split(filesystem.read(text_path(dir, item.number)).unwrap_or("")) {
       texts = texts.append(item.file.name.replace("/", " ").replace(".", " ").replace("\n", " ") + "\n" + part);
       names = names.append(item.file.name);
     }

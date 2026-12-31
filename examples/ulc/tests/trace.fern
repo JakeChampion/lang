@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/binary";
 import "std/io";
@@ -10,7 +11,7 @@ function run(): Result[i32, string] {
   if argv.len() != 3 {
     return Err("expected raw input and trace output");
   }
-  let data = read_file_bytes(argv[1]).map_err((e: IoError): string => e.message())?;
+  let data = filesystem.read_bytes(argv[1]).map_err((e: IoError): string => e.message())?;
   if data.len() < 16 {
     return Err("short trace header");
   }

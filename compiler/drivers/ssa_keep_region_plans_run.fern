@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../ssakeepregion";
 import "../ssaunits";
 import "../ssasem";
@@ -97,7 +98,7 @@ function main(): i32 {
     return 1;
   }
   let src = "";
-  match read_file(args()[1]) {
+  match filesystem.read(args()[1]) {
     Ok(text) => {
       src = text;
     },

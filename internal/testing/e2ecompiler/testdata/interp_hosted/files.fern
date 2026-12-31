@@ -66,20 +66,20 @@ function show_stat(what: string, r: Result[FileStat, IoError]): () {
 function main(): i32 {
   let d: string = args()[1];
   done("write_file", write_file(d + "/a.txt", "hello\nworld\n"));
-  match (read_file(d + "/a.txt")) {
+  match (filesystem.read(d + "/a.txt")) {
     Ok(s) => { write("read_file: " + s); },
     Err(e) => { print("read_file: " + kind(e)); }
   }
-  match (read_file(d + "/missing")) {
+  match (filesystem.read(d + "/missing")) {
     Ok(_) => { print("read_file missing: ok"); },
     Err(e) => { print("read_file missing: " + kind(e)); }
   }
   done("write_file_bytes", write_file_bytes(d + "/b.bin", [104u8, 105u8, 255u8]));
-  match (read_file_bytes(d + "/b.bin")) {
+  match (filesystem.read_bytes(d + "/b.bin")) {
     Ok(b) => { print(f"read_file_bytes: {b.len()} {b[2]}"); },
     Err(e) => { print("read_file_bytes: " + kind(e)); }
   }
-  match (read_file(d + "/b.bin")) {
+  match (filesystem.read(d + "/b.bin")) {
     Ok(_) => { print("read_file bytes: ok"); },
     Err(e) => { print("read_file bytes: " + kind(e)); }
   }

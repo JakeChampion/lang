@@ -1,6 +1,7 @@
 // The URLs of the requests: one URL, a URL drawn from a regular expression
 // (--rand-regex-url), or a URL drawn from the lines of a file
 // (--urls-from-file). Each request draws its URL.
+import "std/filesystem";
 import "std/array";
 import "std/rand";
 import "std/regex";
@@ -34,7 +35,7 @@ pub function source(o: options.Options): Result[Source, string] {
   if o.urls != options.URL_FILE {
     return Ok(base);
   }
-  let text = match read_file(o.url) {
+  let text = match filesystem.read(o.url) {
     Ok(t) => t,
     Err(e) => {
       return Err(f"--urls-from-file {o.url}: {e.message()}");

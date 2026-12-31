@@ -23,8 +23,8 @@ func TestSelfHostWasmIoErrorOwnsPath(t *testing.T) {
 		{"open with", `filesystem.reader_with(p, 0)`},
 		{"write open", `filesystem.writer(p)`},
 		{"write open with", `filesystem.writer_with(p, 0)`},
-		{"read text", `read_file(p)`},
-		{"read bytes", `read_file_bytes(p)`},
+		{"read text", `filesystem.read(p)`},
+		{"read bytes", `filesystem.read_bytes(p)`},
 		{"write", `write_file(p, "content")`},
 		{"stat", `filesystem.metadata(p)`},
 		{"lstat", `filesystem.link_metadata(p)`},
@@ -85,8 +85,9 @@ function main(): i32 {
 				t.Run("component", func(t *testing.T) {
 					componentSource := source
 					if tc.name == "write" {
-						componentSource = strings.Replace(source, "function main(): i32 {", `function main(): i32 {
-  match (read_file("1")) { Ok(s) => { if (s != "file") { return 9; } }, Err(_) => { return 10; } }`, 1)
+						componentSource = strings.Replace(source, "function main(): i32 {", `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.read("1")) { Ok(s) => { if (s != "file") { return 9; } }, Err(_) => { return 10; } }`, 1)
 					}
 					componentSrc := filepath.Join(t.TempDir(), "main.fern")
 					if err := os.WriteFile(componentSrc, []byte(componentSource), 0o644); err != nil {

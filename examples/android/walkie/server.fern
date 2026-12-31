@@ -7,6 +7,7 @@
 // gets one reply line, and then the server closes the connection. Before it
 // accepts new clients, the server reads the two PEM files again, so a
 // certificate that an ACME client renews takes effect with no restart.
+import "std/filesystem";
 import "std/async";
 import "std/clock";
 import "std/net";
@@ -64,11 +65,11 @@ function say(text: string): () {
 struct Pem { cert: string, key: string }
 
 function read_pem(cert_path: string, key_path: string): Option[Pem] {
-  let Ok(cert_text) = read_file(cert_path) else {
+  let Ok(cert_text) = filesystem.read(cert_path) else {
     say("cannot read " + cert_path);
     return None;
   };
-  let Ok(key_text) = read_file(key_path) else {
+  let Ok(key_text) = filesystem.read(key_path) else {
     say("cannot read " + key_path);
     return None;
   };

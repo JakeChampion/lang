@@ -35,7 +35,7 @@ function main(): i32 {
             let _ = w.close();
         }
     }
-    match (read_file(%[1]q)) {
+    match (filesystem.read(%[1]q)) {
         Err(_) => { return 8; },
         Ok(s) => { if (s != "hello world!") { return 9; } }
     }

@@ -35,7 +35,7 @@ function run(): Result[i32, IoError] {
         },
         Err(_) => { return Ok(5); }
     }
-    match (read_file(path)) {
+    match (filesystem.read(path)) {
         Ok(s) => {
             let _ = filesystem.remove(path);
             if (s != "abcdefgh") { return Ok(6); }

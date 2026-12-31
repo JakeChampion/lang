@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/icc_app2";
 import "../packages/codecs/icc/envelope";
 import "std/test";
@@ -179,7 +180,7 @@ function ownership(): test.TestOutcome {
 }
 
 function profile_separation(): test.TestOutcome {
-  let Ok(profile) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(profile) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return test.fail("frozen offline profile");
   };
   let parts = [payload(3, 3, profile[300:]), payload(1, 3, profile[:1]), payload(2, 3, profile[1:300])];

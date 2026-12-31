@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/system";
@@ -15,7 +16,7 @@ function help_text(): string {
 }
 
 function stored_id(): Option[i64] {
-  match read_file_bytes("/etc/hostid") {
+  match filesystem.read_bytes("/etc/hostid") {
     Ok(bs) => {
       if bs.len() < 4 {
         return None;

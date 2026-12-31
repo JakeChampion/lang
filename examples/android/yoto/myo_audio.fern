@@ -28,7 +28,7 @@ function read_audio(audio: api.LocalAudio): Result[Samples, string] {
   if info.size < 1i64 || info.size > cap.max_input_bytes as i64 {
     return Err("This file is too large for the audio editor.");
   }
-  let Ok(data) = read_file_bytes(audio.path) else {
+  let Ok(data) = filesystem.read_bytes(audio.path) else {
     return Err("Could not read this audio file.");
   };
   if data.take(4) == "RIFF".bytes() {

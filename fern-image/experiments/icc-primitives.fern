@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/f64";
 
 function be32(input: [u8], at: i32): i64 {
@@ -11,7 +12,7 @@ function fixed(input: [u8], at: i32): f64 {
 
 // This probe checks primitives on one frozen profile. It is not an ICC parser.
 function main(): i32 {
-  let Ok(input) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(input) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return 1;
   };
   if input.len() != 588 || be32(input, 0) != input.len() as i64 || be32(input, 36) != 1633907568i64 {

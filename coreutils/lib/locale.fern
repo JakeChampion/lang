@@ -405,7 +405,7 @@ function alias_word(line: string, from: i32): (i32, i32) {
 
 function aliases(): Alias[] {
   let out: Alias[] = [];
-  let Ok(bytes) = read_file_bytes("/usr/share/locale/locale.alias") else {
+  let Ok(bytes) = filesystem.read_bytes("/usr/share/locale/locale.alias") else {
     return out;
   };
   let text = unsafe { string_from_bytes_unchecked(bytes) };
@@ -599,7 +599,7 @@ function darwin_numeric(name: string, grouping: bool): Numeric {
   let need = darwin_need(name, "LC_NUMERIC");
   if need.file != "" && load_darwin(false) {
     for dir in darwin_dirs(env("PATH_LOCALE")) {
-      if let Ok(bytes) = read_file_bytes(dir + "/" + need.file) {
+      if let Ok(bytes) = filesystem.read_bytes(dir + "/" + need.file) {
         let fields = unsafe { string_from_bytes_unchecked(bytes) }.split("\n");
         if fields.len() >= 3 {
           return Numeric { point: if fields[0] == "" { "." } else { fields[0] }, separator: if grouping { fields[1] } else { "" }, groups: if grouping { darwin_groups(fields[2]) } else { "" } };
