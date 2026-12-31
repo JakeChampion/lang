@@ -64,13 +64,9 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
   ast.Module { ...mod, funcs: funcs }
 }
 
-pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
-  let qualifiers: string[] = [];
-  for imp in mod.imports {
-    qualifiers = qualifiers.append(ast.import_qualifier(imp));
-  }
+pub function rewrite_assoc_const_reads(mod: ast.Module, qualifiers: string[]): ast.Module {
   let types: string[] = [];
-  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
+  for prim in ["Self", "i32", "i64", "u8", "i16", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
     if !util.has_str(qualifiers, prim) {
       types = types.append(prim);
     }

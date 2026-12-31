@@ -8826,13 +8826,6 @@ pub function array_method_var(receiver: string): string {
   ""
 }
 
-pub function generic_array_method_name(receiver: string, method: string): string {
-  if typeref.spelling_is_view(receiver) {
-    return "__viewm_" + method;
-  }
-  "__arrm_" + method
-}
-
 // The name of the free function that an array or slice method folds into, or "" for any other declaration.
 pub function array_method_symbol(fd: ast.FuncDecl): string {
   if fd.receiver_name.len() == 0 {
@@ -8846,7 +8839,7 @@ pub function array_method_symbol(fd: ast.FuncDecl): string {
     return typeinfer.concrete_array_method_name(fd.receiver_type, fd.name);
   }
   if array_method_var(fd.receiver_type).len() > 0 {
-    return generic_array_method_name(fd.receiver_type, fd.name);
+    return typeinfer.generic_array_method_name(fd.receiver_type, fd.name);
   }
   ""
 }
@@ -9144,17 +9137,6 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
   }
 }
 
-pub function receiver_namespace(receiver: string): string {
-  let r = typeref.parse_type_ref(receiver);
-  if r.array_depth > 0 {
-    return "Array";
-  }
-  if r.is_view {
-    return "slice";
-  }
-  typeref.receiver_base(receiver)
-}
-
 pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for sd in sds {
@@ -9275,7 +9257,7 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own 
 }
 
 pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): bool {
-  fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, traits, method)
+  fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, fd.name, traits, method)
 }
 
 // The function is the `drop` of its receiver type.
@@ -10877,7 +10859,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     let inferred = consttable.substituted_const_names(funcs);
     let nothing: string[] = [];
     parsed = consttable.substitute_const_refs(parsed, consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] }));
-    parsed = consttable.rewrite_assoc_const_reads(parsed);
+    parsed = consttable.rewrite_assoc_const_reads(parsed, parsed.imports.map((im: ast.Import): string => ast.import_qualifier(im)));
     parsed = ast.Module { ...parsed, funcs: typeinfer.settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
     parsed = traitparams.desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
