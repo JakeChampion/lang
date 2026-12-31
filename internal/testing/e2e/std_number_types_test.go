@@ -23,6 +23,8 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a stream reset frame with its numbers in the wrong order", "http/h2/frame", "function f(id: i32): frame.Frame { return frame.RstStream(frame.Cancel, id); }", "variant RstStream payload 0 type frame.ErrorCode, expected i32"},
 		{"a size as the push setting", "http/h2/frame", "function f(): frame.Setting { return frame.EnablePush(4096); }", "variant EnablePush payload 0 type i32, expected bool"},
 		{"a number as a TLS alert", "tls/ktls", "function f(s: Socket): () { ktls.send_alert(s, 20); }", "expected alert.Alert, got i32"},
+		{"a stream identifier as an HTTP/3 error", "http/h3", "function f(s: h3.Session, id: i64): h3.Session { return s.abort(id, id); }", "expected h3.ErrorCode, got i64"},
+		{"a frame type as a QUIC error", "quic/frames", "function f(): frames.CloseCode { return frames.TransportClose(frames.CRYPTO); }", "variant TransportClose payload 0 type i64, expected frames.TransportError"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")

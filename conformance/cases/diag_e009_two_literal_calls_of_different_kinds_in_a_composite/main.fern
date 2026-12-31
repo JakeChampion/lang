@@ -1,0 +1,9 @@
+function id[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let row = [id(2.5) + id(3), 2.5];
+  let pair = (id(3) * id(2.5), 1);
+  0
+}

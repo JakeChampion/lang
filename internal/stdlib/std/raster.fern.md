@@ -208,11 +208,13 @@ function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i
 }
 
 // `painted_part` with no clip, 4 pixels at a time. 16 pixels with no
-// coverage are one step. Only the last 3 pixels of `out`, and a mask with
+// coverage are one step. 16 pixels with all their coverage are one step for
+// a colour with the alpha 255. Only the last 3 pixels of `out`, and a mask with
 // less than 16 pixels, use `painted_pixels`.
 function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
   let part = __u16x8_of(c.r, c.g, c.b, 255, c.r, c.g, c.b, 255);
   let weight = __u16x8_splat(alpha);
+  let solid = __u16x8_narrow(part, part);
   let n = p.cols - p.col;
   for row in p.row..p.rows {
     let to = 4 * ((p.top + row) * w + p.left + p.col);
@@ -222,6 +224,13 @@ function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cli
       let cover = __u8x16_load_view(m.coverage, from + x);
       let found = __u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8)));
       if found == 0 && x + 16 <= n {
+        x += 16;
+        continue;
+      }
+      if found == 65535 && alpha == 255 && x + 16 <= n && sixteen_full(m.coverage, from + x) {
+        let i = to + 4 * x;
+        out = __u8x16_with(__u8x16_with(out, i, solid), i + 16, solid);
+        out = __u8x16_with(__u8x16_with(out, i + 32, solid), i + 48, solid);
         x += 16;
         continue;
       }
@@ -260,6 +269,199 @@ pub function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color
   painted_part(out, w, m, p, clip, c, alpha)
 }
 
+// The 4 pixels of `out` whose bytes start at `i`, with the 4 pixels
+// `colours` over them. The fourth byte of a pixel of `colours` is its
+// alpha. The first 4 lanes of `cover` have the coverage of the pixels.
+@inline
+function over_colours(own out: u8[], i: i32, colours: u8x16, cover: u8x16, weight: u16x8): u8[] {
+  let full = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
+  let part = __u8x16_or(colours, full);
+  let a = __u8x16_swizzle(colours, __u8x16_of(3u8, 3u8, 3u8, 3u8, 7u8, 7u8, 7u8, 7u8, 11u8, 11u8, 11u8, 11u8, 15u8, 15u8, 15u8, 15u8));
+  let c = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
+  let half = __u16x8_splat(127);
+  let d = __u8x16_load_view(out, i);
+  let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), __u8x16_widen_lo(part), by_255(__u8x16_widen_lo(c) * weight + half));
+  let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), __u8x16_widen_hi(part), by_255(__u8x16_widen_hi(c) * weight + half));
+  __u8x16_with(out, i, __u16x8_narrow(lo, hi))
+}
+
+// Do the 4 pixels `four` hide the pixels below them? `cover` and `alpha`
+// have the coverage of the pixels and the alpha of the paint.
+@inline
+function is_opaque(four: u8x16, cover: u8x16, alpha: i32): bool {
+  let full = __u8x16_splat(255u8);
+  alpha == 255 && (__u8x16_bitmask(__u8x16_eq(cover, full)) & 15) == 15 && (__u8x16_bitmask(__u8x16_eq(four, full)) & 34952) == 34952
+}
+
+// `out` with the pixels `colours` over the pixels of the row `row` of the
+// mask `m`, which is in the rectangle of `clip`. `colours` has 4 bytes for
+// each column of the mask: the red, the green, the blue and the alpha. The
+// picture has `w` pixels in a row, and `alpha` is from 0 to 255.
+pub function row_painted(own out: u8[], w: i32, m: vector.Mask, row: i32, colours: [u8], clip: Clip, alpha: i32): u8[] {
+  let y = m.top + row;
+  let to = 4 * (y * w + m.left);
+  let from = row * m.width;
+  let weight = __u16x8_splat(alpha);
+  let col = 0;
+  while clip.all && col + 4 <= m.width && from + col + 16 <= m.coverage.len() {
+    let cover = __u8x16_load_view(m.coverage, from + col);
+    if (__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0 {
+      let four = __u8x16_load_view(colours, 4 * col);
+      if is_opaque(four, cover, alpha) {
+        out = __u8x16_with(out, to + 4 * col, four);
+      } else {
+        out = over_colours(out, to + 4 * col, four, cover, weight);
+      }
+    }
+    col += 4;
+  }
+  for x in col..m.width {
+    let cover = m.coverage[from + x] as i32;
+    if cover != 0 {
+      let c = Color { r: colours[4 * x] as i32, g: colours[4 * x + 1] as i32, b: colours[4 * x + 2] as i32, none: false };
+      out = sampled(out, w, m.left + x, y, c, colours[4 * x + 3] as i32, cover, clip, alpha);
+    }
+  }
+  out
+}
+
+// A picture that repeats in the two directions. `pixels` has the 4 bytes
+// of each pixel in one number, with the red in the low byte. The levels
+// are multiplied by the alpha. Each row has its first pixel again at its
+// end, and the first row is there again after the last one.
+pub struct Tile { width: i32, height: i32, pixels: i32[] }
+
+// The tile of the picture `rgba` with `width` by `height` pixels.
+pub function tile(width: i32, height: i32, rgba: [u8]): Tile {
+  let pixels = __alloc_i32((width + 1) * (height + 1));
+  for row in 0..height + 1 {
+    for col in 0..width + 1 {
+      let i = 4 * (row % height * width + col % width);
+      let p = rgba[i] as i32 | rgba[i + 1] as i32 << 8 | rgba[i + 2] as i32 << 16 | rgba[i + 3] as i32 << 24;
+      pixels = pixels.with(row * (width + 1) + col, p);
+    }
+  }
+  Tile { width: width, height: height, pixels: pixels }
+}
+
+// The place `u` in a side of `count` pixels that repeats, in parts of
+// 1/65536 of a pixel.
+function wrapped(u: f64, count: i32): i32 {
+  let all = count << 16;
+  (((u - (u / (count as f64)).floor() * (count as f64)) * 65536.0 + 0.5) as i32).max(0) % all
+}
+
+// The levels of the 4 pixels `a` and `b` in proportion: `part` of 256
+// parts are of `b`.
+@inline
+function between(a: i32x4, b: i32x4, part: i32x4): i32x4 {
+  let two = __i32x4_splat(16711935);
+  let half = __i32x4_splat(8388736);
+  let rest = __i32x4_splat(256) - part;
+  let low = __i32x4_shr(__i32x4_and(a, two) * rest + __i32x4_and(b, two) * part + half, 8);
+  let high = __i32x4_and(__i32x4_shr(a, 8), two) * rest + __i32x4_and(__i32x4_shr(b, 8), two) * part + half;
+  __i32x4_or(__i32x4_and(low, two), __i32x4_and(high, __i32x4_splat(-16711936)))
+}
+
+// The 4 pixels of `t` that are `by` pixels after the pixels `k`.
+@inline
+function (t: Tile) pixels_at(k: i32x4, by: i32): i32x4 {
+  __i32x4_of(t.pixels[__i32x4_lane(k, 0) + by], t.pixels[__i32x4_lane(k, 1) + by], t.pixels[__i32x4_lane(k, 2) + by], t.pixels[__i32x4_lane(k, 3) + by])
+}
+
+// The 4 pixels of `t` at the places (x, y) in parts of 1/65536 of a pixel.
+// Each one is a mean of the 4 pixels around its place.
+@inline
+function (t: Tile) four(x: i32x4, y: i32x4): i32x4 {
+  let next = t.width + 1;
+  let first = __i32x4_shr(y, 16) * __i32x4_splat(next) + __i32x4_shr(x, 16);
+  let part = __i32x4_splat(65535);
+  let half = __i32x4_splat(128);
+  let across = __i32x4_shr(__i32x4_and(x, part) + half, 8);
+  let down = __i32x4_shr(__i32x4_and(y, part) + half, 8);
+  if __i32x4_bitmask(__i32x4_ne(__i32x4_or(across, down), __i32x4_splat(0))) == 0 {
+    return t.pixels_at(first, 0);
+  }
+  let upper = between(t.pixels_at(first, 0), t.pixels_at(first, 1), across);
+  let lower = between(t.pixels_at(first, next), t.pixels_at(first, next + 1), across);
+  between(upper, lower, down)
+}
+
+// The row of `t` at the place `y`, as `four` gives its pixels. The result
+// has one row.
+function (t: Tile) line(y: i32): Tile {
+  let (first, next) = ((y >> 16) * (t.width + 1), t.width + 1);
+  let down = __i32x4_splat((y & 65535) + 128 >> 8);
+  let pixels = __alloc_i32((t.width + 4) / 4 * 4);
+  for i in 0..pixels.len() / 4 {
+    let col = __i32x4_of(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3);
+    let k = __i32x4_splat(first) + __i32x4_min(col, __i32x4_splat(t.width));
+    pixels = __i32x4_with_elems(pixels, 4 * i, between(t.pixels_at(k, 0), t.pixels_at(k, next), down));
+  }
+  Tile { width: t.width, height: 1, pixels: pixels }
+}
+
+// The 4 pixels at the places `x` of the first row of `t`.
+@inline
+function (t: Tile) across(x: i32x4): i32x4 {
+  let first = __i32x4_shr(x, 16);
+  let part = __i32x4_shr(__i32x4_and(x, __i32x4_splat(65535)) + __i32x4_splat(128), 8);
+  between(t.pixels_at(first, 0), t.pixels_at(first, 1), part)
+}
+
+// The places `x` after a step of `step` in a side of `all` parts.
+@inline
+function round_by(x: i32x4, step: i32x4, all: i32x4): i32x4 {
+  let next = x + step;
+  __i32x4_select(next, next - all, __i32x4_lt(next, all))
+}
+
+// `row` with the pixels of `t` from the place (u, v), where `m` moves a
+// point of the picture to the tile. `row` has a count of pixels that is a
+// multiple of 4. A row with a step of one pixel of the tile repeats.
+function (t: Tile) row(own row: u8[], u: f64, v: f64, m: vector.Matrix): u8[] {
+  let (w, h) = (t.width, t.height);
+  let x = __i32x4_of(wrapped(u, w), wrapped(u + m.a, w), wrapped(u + 2.0 * m.a, w), wrapped(u + 3.0 * m.a, w));
+  let y = __i32x4_of(wrapped(v, h), wrapped(v + m.b, h), wrapped(v + 2.0 * m.b, h), wrapped(v + 3.0 * m.b, h));
+  let across = __i32x4_splat(wrapped(4.0 * m.a, w));
+  let down = __i32x4_splat(wrapped(4.0 * m.b, h));
+  let wide = __i32x4_splat(w << 16);
+  let high = __i32x4_splat(h << 16);
+  let repeats = w >= 4 && wrapped(m.a, w) == 65536 && wrapped(m.b, h) == 0;
+  let end = if repeats { row.len().min(4 * w + 15) / 16 } else { row.len() / 16 };
+  if m.b == 0.0 && w < 4 * end {
+    let line = t.line(__i32x4_lane(y, 0));
+    for i in 0..end {
+      row = __i32x4_with(row, 16 * i, line.across(x));
+      x = round_by(x, across, wide);
+    }
+  } else {
+    for i in 0..end {
+      row = __i32x4_with(row, 16 * i, t.four(x, y));
+      x = round_by(x, across, wide);
+      y = round_by(y, down, high);
+    }
+  }
+  for i in end..row.len() / 16 {
+    row = __u8x16_with(row, 16 * i, __u8x16_load_view(row, 16 * i - 4 * w));
+  }
+  row
+}
+
+// `out` with the tile `t` over the pixels of the mask `m`, which is in the
+// rectangle of `clip`. `back` moves a point of the picture to the pixels of
+// the tile. The picture has `w` pixels in a row, and `alpha` is from 0 to
+// 255.
+pub function tiled(own out: u8[], w: i32, m: vector.Mask, clip: Clip, t: Tile, back: vector.Matrix, alpha: i32): u8[] {
+  let colours = __alloc_u8((4 * m.width + 15) / 16 * 16);
+  for row in 0..m.height {
+    let (u, v) = back.apply(m.left as f64 + 0.5, (m.top + row) as f64 + 0.5);
+    colours = t.row(colours, u - 0.5, v - 0.5, back);
+    out = row_layered(out, w, m, row, colours, clip, alpha);
+  }
+  out
+}
+
 // The clip `c` with only the pixels that are also in the rectangle `box`.
 pub function within(c: Clip, box: vector.Region): Clip {
   if c.all {
@@ -272,20 +474,95 @@ pub function within(c: Clip, box: vector.Region): Clip {
   narrowed(c, clip_of(vector.Region { left: left, top: top, width: width, height: height }).mask)
 }
 
+// `out` with the pixel of `layer` whose bytes start at `from` over the
+// pixel whose bytes start at `i`. The part `a` of 255 parts of the pixel
+// of `layer` has effect. Its levels are multiplied by its alpha.
+@inline
+function pixel_layered(own out: u8[], i: i32, layer: [u8], from: i32, a: i32): u8[] {
+  if layer[from + 3] == 0u8 {
+    return out;
+  }
+  let less = 255 - (layer[from + 3] as i32 * a + 127) / 255;
+  for k in 0..4 {
+    out = out.with(i + k, ((out[i + k] as i32 * less + layer[from + k] as i32 * a + 127) / 255).min(255) as u8);
+  }
+  out
+}
+
+// The 8 levels `under` with the levels `part` of a layer over them, as
+// `pixel_layered` gives them. Each lane of `cover` has the alpha of the
+// pixel of the level, and each lane of `a` has the part of the pixel.
+@inline
+function layered_lanes(under: u16x8, cover: u16x8, part: u16x8, a: u16x8): u16x8 {
+  let half = __u16x8_splat(127);
+  let less = __u16x8_splat(255) - by_255(cover * a + half);
+  by_255(__u16x8_min(under * less + part * a + half, __u16x8_splat(65152)))
+}
+
+// `out` with the 4 pixels `layer` over the 4 pixels whose bytes start at
+// `i`. The first 4 lanes of `cover` have the coverage of the pixels, and
+// each lane of `weight` has the alpha of the layer.
+@inline
+function four_layered(own out: u8[], i: i32, layer: u8x16, cover: u8x16, weight: u16x8): u8[] {
+  if __u8x16_bitmask(__u8x16_ne(layer, __u8x16_splat(0u8))) == 0 {
+    return out;
+  }
+  let half = __u16x8_splat(127);
+  let a = __u8x16_swizzle(layer, __u8x16_of(3u8, 3u8, 3u8, 3u8, 7u8, 7u8, 7u8, 7u8, 11u8, 11u8, 11u8, 11u8, 15u8, 15u8, 15u8, 15u8));
+  let c = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
+  let d = __u8x16_load_view(out, i);
+  let lo = layered_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), __u8x16_widen_lo(layer), by_255(__u8x16_widen_lo(c) * weight + half));
+  let hi = layered_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), __u8x16_widen_hi(layer), by_255(__u8x16_widen_hi(c) * weight + half));
+  __u8x16_with(out, i, __u16x8_narrow(lo, hi))
+}
+
+// `out` with the pixels `layer` over the pixels of the row `row` of the
+// mask `m`. This is `row_painted` for pixels whose levels are multiplied
+// by their alpha.
+pub function row_layered(own out: u8[], w: i32, m: vector.Mask, row: i32, layer: [u8], clip: Clip, alpha: i32): u8[] {
+  let y = m.top + row;
+  let to = 4 * (y * w + m.left);
+  let from = row * m.width;
+  let weight = __u16x8_splat(alpha);
+  let col = 0;
+  while clip.all && col + 4 <= m.width && from + col + 16 <= m.coverage.len() {
+    let cover = __u8x16_load_view(m.coverage, from + col);
+    if (__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0 {
+      let four = __u8x16_load_view(layer, 4 * col);
+      if is_opaque(four, cover, alpha) {
+        out = __u8x16_with(out, to + 4 * col, four);
+      } else {
+        out = four_layered(out, to + 4 * col, four, cover, weight);
+      }
+    }
+    col += 4;
+  }
+  for x in col..m.width {
+    let a = ((m.coverage[from + x] as i32 * alpha + 127) / 255 * clip_at(clip, m.left + x, y) + 127) / 255;
+    if a != 0 {
+      out = pixel_layered(out, to + 4 * x, layer, 4 * x, a);
+    }
+  }
+  out
+}
+
 // `out` with the picture `layer` over it, in the rectangle `box`. The two
 // have `w` pixels in a row. `alpha` is the alpha of the layer, and `clip`
 // has the part of each pixel of the box that the layer can change.
 pub function layered(own out: u8[], layer: [u8], w: i32, box: vector.Region, clip: Clip, alpha: i32): u8[] {
+  let full = __u8x16_splat(255u8);
+  let weight = __u16x8_splat(alpha);
   for y in box.top..box.top + box.height {
-    for x in box.left..box.left + box.width {
+    let first = box.left;
+    let end = box.left + box.width;
+    while clip.all && first + 4 <= end {
+      let i = 4 * (y * w + first);
+      out = four_layered(out, i, __u8x16_load_view(layer, i), full, weight);
+      first += 4;
+    }
+    for x in first..end {
       let i = 4 * (y * w + x);
-      if layer[i + 3] != 0u8 {
-        let a = (alpha * clip_at(clip, x, y) + 127) / 255;
-        let less = 255 - (layer[i + 3] as i32 * a + 127) / 255;
-        for k in i..i + 4 {
-          out = out.with(k, ((out[k] as i32 * less + layer[k] as i32 * a + 127) / 255).min(255) as u8);
-        }
-      }
+      out = pixel_layered(out, i, layer, i, (alpha * clip_at(clip, x, y) + 127) / 255);
     }
   }
   out
@@ -308,24 +585,68 @@ pub function narrowed(c: Clip, m: vector.Mask): Clip {
   Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } }
 }
 
-// The places on the way from one circle to an other whose circles have
-// the point (u, v) on them, with the greater place first. `c` has the
-// center and the radius of the circle at the place 0, and of the circle at
-// the place 1. A place that does not exist is not a number.
-pub function circles(c: [f64], u: f64, v: f64): (f64, f64) {
-  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
-  let (px, py) = (u - c[0], v - c[1]);
-  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
-  let a = dx * dx + dy * dy - dr * dr;
-  let b = px * dx + py * dy + c[2] * dr;
-  let k = px * px + py * py - c[2] * c[2];
-  let none = 0.0 / 0.0;
-  if a == 0.0 {
+// The circles on the way from one circle to an other. The circle at the
+// place 0 has the center (x, y) and the radius `start`. `dx`, `dy` and
+// `grow` are the changes to the circle at the place 1. `part` is 1 divided
+// by `size`, the square of the distance of the centers without the square
+// of `grow`.
+pub struct Rings { x: f64, y: f64, start: f64, dx: f64, dy: f64, grow: f64, size: f64, part: f64 }
+
+// The circles between two circles. `c` has the center and the radius of
+// the circle at the place 0, and of the circle at the place 1.
+pub function rings(c: [f64]): Rings {
+  let (dx, dy, grow) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
+  let size = dx * dx + dy * dy - grow * grow;
+  Rings { x: c[0], y: c[1], start: c[2], dx: dx, dy: dy, grow: grow, size: size, part: 1.0 / size }
+}
+
+// The radius of the circle at the place `t`.
+@inline
+pub function (r: Rings) radius(t: f64): f64 {
+  r.start + t * r.grow
+}
+
+// True when the first circle is in the last circle. Each point is then on
+// one circle only.
+pub function (r: Rings) nested(): bool {
+  r.size < 0.0 && r.grow > 0.0
+}
+
+// The places whose circles have the 2 points (u, v) on them, for circles
+// that are nested.
+@inline
+function (r: Rings) pair(u: f64x2, v: f64x2): f64x2 {
+  let px = u - __f64x2_splat(r.x);
+  let py = v - __f64x2_splat(r.y);
+  let b = px * __f64x2_splat(r.dx) + py * __f64x2_splat(r.dy) + __f64x2_splat(r.start * r.grow);
+  let k = px * px + py * py - __f64x2_splat(r.start * r.start);
+  (b - __f64x2_sqrt(b * b - __f64x2_splat(r.size) * k)) * __f64x2_splat(r.part)
+}
+
+// The places of 4 points in a row, for circles that are nested. The first
+// point is (u, v), and (du, dv) is the way from each point to the next.
+@inline
+pub function (r: Rings) four(u: f64, v: f64, du: f64, dv: f64): f32x4 {
+  let us = __f64x2_of(u, u + du);
+  let vs = __f64x2_of(v, v + dv);
+  __f32x4_pack(r.pair(us, vs), r.pair(us + __f64x2_splat(2.0 * du), vs + __f64x2_splat(2.0 * dv)))
+}
+
+// The places whose circles have the point (u, v) on them, with the greater
+// place first. A place that does not exist is not a number.
+@inline
+pub function (r: Rings) at(u: f64, v: f64): (f64, f64) {
+  let (px, py) = (u - r.x, v - r.y);
+  // The point is on the circle of `t` when size * t * t - 2 * b * t + k is 0.
+  let b = px * r.dx + py * r.dy + r.start * r.grow;
+  let k = px * px + py * py - r.start * r.start;
+  if r.size == 0.0 {
+    let none = 0.0 / 0.0;
     return (if b == 0.0 { none } else { k / (2.0 * b) }, none);
   }
-  let root = (b * b - a * k).sqrt();
-  let (first, second) = ((b + root) / a, (b - root) / a);
-  if first > second { (first, second) } else { (second, first) }
+  let root = (b * b - r.size * k).sqrt();
+  let (first, second) = ((b + root) * r.part, (b - root) * r.part);
+  if r.size > 0.0 { (first, second) } else { (second, first) }
 }
 ```
 

@@ -8884,6 +8884,22 @@ func namedTypeArity(t ast.Type) (string, int, bool) {
 	return "", 0, false
 }
 
+// takeSettledParts is have, where each open number part takes the type that
+// from settles. The two types are equal, and ast.Equal does not see an open
+// part.
+func takeSettledParts(have, from ast.Type) ast.Type {
+	paths, ok := numberPartPaths(have, from, nil)
+	if !ok {
+		return have
+	}
+	for _, path := range paths {
+		if w := typeAt(from, path); isPolymorphicNumeric(typeAt(have, path)) && !isPolymorphicNumeric(w) {
+			have = withTypeAt(have, path, w)
+		}
+	}
+	return have
+}
+
 func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) bool {
 	if expected == nil || actual == nil {
 		return false
@@ -8901,6 +8917,9 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 				}
 			}
 			if ast.Equal(existing, actual) {
+				if !c.seededParams[p.Name] {
+					sub[p.Name] = takeSettledParts(existing, actual)
+				}
 				return true
 			}
 			// A typed argument decides the open number parts that a composite literal bound.
@@ -11053,6 +11072,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	c.checkBlock(fn.Body, root)
 	c.settleLitLocals(fn.Body)
 	c.widenOpenGenericCalls(fn.Body)
+	c.settleReadArrayLiterals(fn.Body)
 	c.finishOpenEnumLocals()
 	c.errOpenTypeArgs(fn.Body)
 	if infer {
@@ -16724,7 +16744,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.settleNumeric(n.Args[i], want)
 						// No destination, outer call or later use settles this call, so an
 						// integer literal part of a composite takes the float now.
-						if callExpected == nil && c.openArgDepth == 0 && !c.mayStayOpen(n) && openComposite(want) {
+						if c.givesNoWidth(callExpected) && c.openArgDepth == 0 && !c.mayStayOpen(n) && holdsUntypedFloat(want) {
 							c.promoteIntLiterals(n.Args[i], want)
 						}
 					}
@@ -16881,6 +16901,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if c.settleOpenOperand(n.Right, lt) {
 				rt = c.checkExpr(n.Right, s)
+			}
+		}
+		if operandsShareType(n.Op) && !isInteger(lt) {
+			// Two composite literals take the width that the wider one needs.
+			wide := c.widenCompositeByLiterals(lt, n.Left, n.Right)
+			if wide != nil && ast.Equal(wide, c.widenCompositeByLiterals(rt, n.Left, n.Right)) {
+				c.settleNumeric(n.Left, wide)
+				c.settleNumeric(n.Right, wide)
+				lt = c.postSettleType(n.Left, lt)
+				rt = c.postSettleType(n.Right, rt)
 			}
 		}
 		if ft, ok := lt.(ast.FloatType); ok && !ft.Polymorphic {
@@ -17115,6 +17145,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Left, common)
 					c.settleNumeric(n.Right, common)
 					n.FloatWidth = common.NormalWidth()
+				} else if ok {
+					c.promoteIntLiterals(n.Left, common)
+					c.promoteIntLiterals(n.Right, common)
 				}
 				return ast.BoolType{}
 			}
@@ -17220,6 +17253,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Left, common)
 					c.settleNumeric(n.Right, common)
 					n.FloatWidth = common.NormalWidth()
+				} else if ok {
+					c.promoteIntLiterals(n.Left, common)
+					c.promoteIntLiterals(n.Right, common)
 				}
 			}
 			if common, ok := commonIntegerWidth(lt, rt); ok && !common.Polymorphic {
@@ -19811,6 +19847,9 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
 		if !x.IsString && !x.IsSlice {
+			if al, ok := x.Array.(*ast.ArrayLit); ok {
+				c.settleArrayLiteral(al, hf)
+			}
 			c.settleLitRead(x, hf)
 			c.settleWholeElement(x, hf)
 		}
@@ -19879,6 +19918,12 @@ func (c *checker) instanceFieldTypes(sl *ast.StructLit, st ast.StructType) map[s
 		fieldT[f.Name] = substituteType(f.Type, sub)
 	}
 	return fieldT
+}
+
+// givesNoWidth reports an expected type that settles no float of a call: no
+// type, the type of an open literal, or a type parameter that is not in scope.
+func (c *checker) givesNoWidth(expected ast.Type) bool {
+	return expected == nil || isPolymorphicNumeric(expected) || !c.joinExpects(expected)
 }
 
 func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
@@ -19973,19 +20018,36 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
 		}
-	case *ast.FieldAccess:
-		// A field of the result of a generic call has the literals of the
-		// arguments of the call.
-		target := x.Target
-		for {
-			inner, ok := target.(*ast.FieldAccess)
-			if !ok {
-				break
+	case *ast.FieldAccess, *ast.Index:
+		// A field or an element of the result of a generic call has the
+		// literals of the arguments of the call.
+		switch root := readRoot(x).(type) {
+		case *ast.Call:
+			if slices.ContainsFunc(root.TypeArgs, openComposite) {
+				c.promoteCallArgs(root)
 			}
-			target = inner.Target
+		case *ast.ArrayLit:
+			// A read of an array literal has the literals of its elements.
+			if ix, ok := x.(*ast.Index); ok && ix.Array == root {
+				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
+			}
 		}
-		if call, ok := target.(*ast.Call); ok && slices.ContainsFunc(call.TypeArgs, openComposite) {
-			c.promoteCallArgs(call)
+	}
+}
+
+// readRoot is the value that a chain of field and element reads starts at.
+func readRoot(e ast.Expr) ast.Expr {
+	for {
+		switch x := e.(type) {
+		case *ast.FieldAccess:
+			e = x.Target
+		case *ast.Index:
+			if x.IsString || x.IsSlice {
+				return e
+			}
+			e = x.Array
+		default:
+			return e
 		}
 	}
 }
@@ -21012,12 +21074,18 @@ func (c *checker) promoteLiteralCallArgs(call *ast.Call) bool {
 				c.promoteIntLiterals(sum, ast.FloatType{Polymorphic: true})
 				continue
 			}
+			if readRoot(arg) != arg {
+				c.promoteIntLiterals(arg, ast.FloatType{Polymorphic: true})
+				continue
+			}
 			nested, isCall := arg.(*ast.Call)
 			if !isCall {
 				continue
 			}
 			if _, at := c.literalCallArgs(nested); at >= 0 && !isFloat(nested.TypeArgs[at]) {
 				c.promoteIntLiterals(nested, ast.FloatType{Polymorphic: true})
+			} else {
+				c.promoteLiteralCallArgs(nested)
 			}
 		}
 	}

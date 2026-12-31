@@ -260,7 +260,7 @@ function quic_frames_summary(raw: u8[]): string {
       return "frames " + fs.len().to_string();
     },
     Err(e) => {
-      return "frames refused " + e.code.to_string();
+      return "frames refused " + e.code.code().to_string();
     }
   }
 }

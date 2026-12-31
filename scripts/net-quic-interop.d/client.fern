@@ -5,6 +5,7 @@
 import "std/net";
 import "std/number_parse";
 import "std/quic/conn";
+import "std/quic/frames";
 import "std/tls/verify";
 import "std/async";
 import "std/clock";
@@ -65,7 +66,7 @@ function drain(c: conn.Conn, sock: Socket, buf: u8[]): conn.Conn {
           print(f"fern client: connected alpn={cur.alpn()}");
         },
         conn.Closed(why) => {
-          print(f"fern client: closed code={why.code} reason={why.reason}");
+          print(f"fern client: closed code={why.code.code()} reason={why.reason}");
         },
         _ => {}
       }
@@ -122,7 +123,7 @@ function echoed(c: conn.Conn, e: Echo): (conn.Conn, Echo) {
   let matched = same(got, e.sent);
   let verdict = if matched { "matches" } else { "DIFFERS" };
   print(f"fern client: echo of {got.len()} bytes {verdict}");
-  (r.0.close(0, "fern done", true, now()), Echo { ...e, got: got, matched: matched, closing: true })
+  (r.0.close(frames.ApplicationClose(0), "fern done", now()), Echo { ...e, got: got, matched: matched, closing: true })
 }
 
 function ran(c0: conn.Conn, sock: Socket, peer: net.SocketAddr, size: i32): bool {

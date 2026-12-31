@@ -168,6 +168,23 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 	al.ElemType = want
 }
 
+// settleReadArrayLiterals gives each array literal that an index reads the
+// default type of its open floats, when nothing in the function settled it. An
+// integer literal of `[2, 2.5][0]` is then a float.
+func (c *checker) settleReadArrayLiterals(body *ast.Block) {
+	if body == nil {
+		return
+	}
+	ast.Walk(body, func(n ast.Node) bool {
+		if ix, ok := n.(*ast.Index); ok {
+			if al, ok := ix.Array.(*ast.ArrayLit); ok && holdsUntypedFloat(al.ElemType) {
+				c.settleArrayLiteral(al, defaultLiteralParts(al.ElemType))
+			}
+		}
+		return true
+	})
+}
+
 // settleComparedArrayLiteral gives an array literal on one side of == or !=
 // the element type of the array on the other side, as an assignment does.
 func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type) (ast.Type, ast.Type) {

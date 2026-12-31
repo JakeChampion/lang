@@ -147,7 +147,7 @@ pub function defaults(): Params {
 ```fern
 <<5 function __bad(reason: string): frames.FrameError>>=
 function __bad(reason: string): frames.FrameError {
-  frames.FrameError { code: frames.TRANSPORT_PARAMETER_ERROR, frame_type: 0 as i64, reason: reason }
+  frames.FrameError { code: frames.TransportParameterError, frame_type: 0 as i64, reason: reason }
 }
 ```
 
