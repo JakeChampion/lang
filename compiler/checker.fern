@@ -60370,10 +60370,11 @@ function gcall_open_result(e: ast.Expr, s: Scope): bool {
 // place of tp, when the parameter names tp in a part. The argument is a
 // constructor call of literals, an open generic call, a place of a local or a
 // composite literal, such as `Some(250)` for `o: Option[T]`, `mk(250)` or `b`
-// for `b: Box[T]`, or `[[1, 2]]` for `xs: T[]`.
-function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+// for `b: Box[T]`, or `[[1, 2]]` for `xs: T[]`. The bindings names and types
+// give the other type parameters of the parameter type.
+function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let e = c.args[k];
-  let want = type_from_ref_subst(sig_param_ref(sig, k), [tp], [w], s.type_names());
+  let want = type_from_ref_subst(sig_param_ref(sig, k), [tp].concat(names), [w].concat(types), s.type_names());
   if lit_part_param(sig, k, tp) {
     let (demanded, found) = lit_block_demand(e, want, s, st);
     if found {
@@ -60397,7 +60398,7 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
     }
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
-  let passed = lit_part_param(sig, k, tp) && lit_plain_call(e) && gcall_yields_typevar(e, s);
+  let passed = lit_part_param(sig, k, tp) && lit_plain_call(e) && (gcall_yields_typevar(e, s) || settled_type(want) && lit_holds_int_literal(e));
   if !passed && !lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s) {
     return st;
   }
@@ -60870,6 +60871,14 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     };
     let (bn, bt) = gc_bind_param(sig_ret_ref(sig), lifted, sig.typevars, s.type_names(), [], []);
     let (hn, ht) = call_type_bindings(sig, c, s);
+    // The destination gives each type parameter that no typed argument gives.
+    let names: string[] = [];
+    let types: typeinfo.Type[] = [];
+    for i in 0..bn.len() {
+      let hi = util.index_of_str(hn, bn[i]);
+      names = names.append(bn[i]);
+      types = types.append(if hi >= 0 && !number_parts_only(ht[hi], bt[i]) { ht[hi] } else { bt[i] });
+    }
     let out = lit_seed_lambda_args(ce, s, st);
     s = lit_keyed(s, out);
     for i in 0..bn.len() {
@@ -60893,7 +60902,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         let failed = giver == ByLiteral && join_failed_arg(sig, c, k, s);
         if failed {
           // The literals of an array whose elements do not join take the destination.
-          out = gcall_settle_arg(c, sig, k, bn[i], bt[i], s, out);
+          out = gcall_settle_arg(c, sig, k, bn[i], bt[i], names, types, s, out);
         }
         floated = floated.append(failed || out.xkeys.len() > before);
       }
@@ -60911,9 +60920,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         w = float_parts_kept(ht[hi], w).0;
       }
       if (is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s) {
-        out = gcall_settle(c, sig, bn[i], w, floated, s, out);
+        out = gcall_settle(c, sig, bn[i], w, names, types, floated, s, out);
       } else {
-        out = gcall_demand_whole(c, sig, bn[i], w, floated, s, out);
+        out = gcall_demand_whole(c, sig, bn[i], w, names, types, floated, s, out);
       }
     }
     return out;
@@ -60983,7 +60992,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
 // binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and demands w of
 // each other argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
 // A typed argument that binds tp gives its own type in place of w.
-function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, floated: bool[], s: Scope, st: LitInfer): LitInfer {
+function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], floated: bool[], s: Scope, st: LitInfer): LitInfer {
   let typed = gcall_typed_arg(c, sig, tp, s, lit_typed_scope(s, st));
   if !is_unknown(typed) {
     w = typed;
@@ -61008,11 +61017,11 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
     } else if sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s) {
       st = lit_ctor_dest_literals(c.args[k], w, s, st);
     } else if sig.param_type_names[k] == tp && settled_number(w) && (lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && !(is_integer(w) && float_literal_tree(c.args[k])) && c.type_args.len() == 0 {
-      st = gcall_settle_arg(c, sig, k, tp, w, s, st);
+      st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
       st = lit_first_demand(c.args[k], w, s, st);
     } else {
-      st = lit_part_demand(c, sig, k, tp, w, s, st);
+      st = lit_part_demand(c, sig, k, tp, w, names, types, s, st);
     }
   }
   return st;
@@ -61276,18 +61285,18 @@ function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer 
   return st;
 }
 
-function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, floated: bool[], s: Scope, st: LitInfer): LitInfer {
+function gcall_settle(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], floated: bool[], s: Scope, st: LitInfer): LitInfer {
   let out = st;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if !floated[k] {
-      out = gcall_settle_arg(c, sig, k, tp, w, s, out);
+      out = gcall_settle_arg(c, sig, k, tp, w, names, types, s, out);
     }
   }
   return out;
 }
 
 // gcall_settle_arg settles the literals of argument k of c that bind tp to w.
-function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, s: Scope, out: LitInfer): LitInfer {
+function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], s: Scope, out: LitInfer): LitInfer {
   let tag = typeinfo.spelling(w);
   if sig.param_type_names[k] == tp {
     let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
@@ -61313,6 +61322,10 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   if g.len() > 0 {
     out = lit_fix(out, g, w);
   }
+  // The settled type of a parameter with more than one type parameter goes to the argument as a whole.
+  if names.len() > 1 && lit_part_literal(sig, k, tp, c.args[k], s) && settled_type(type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names())) {
+    return lit_part_demand(c, sig, k, tp, w, names, types, s, out);
+  }
   let (lids, next) = lit_part_literal_ids(c, sig, k, tp, s, out);
   if lids.len() > 0 {
     // An integer literal part takes a float, as a whole literal argument does.
@@ -61321,7 +61334,7 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
     }
     out = lit_fix(next, lids, w);
   }
-  return lit_part_demand(c, sig, k, tp, w, s, out);
+  return lit_part_demand(c, sig, k, tp, w, names, types, s, out);
 }
 
 // The argument index that names the receiver of an append or a with call on
@@ -67344,11 +67357,11 @@ function int_literal_branch(e: ast.Expr): bool {
 }
 
 // lit_any_literal_arg is true when an argument is a lit_number_arg, a
-// composite literal of literals, such as `(2, 3)`, or a read of one, such as
+// composite literal that holds a literal, such as `(2, x)`, or a read of one, such as
 // `[5, 3][1]`, or holds a composite of literals or a value block of them.
 function lit_any_literal_arg(args: ast.Expr[]): bool {
   for a in args {
-    if lit_number_arg(a) || composite_literal(a) || lit_read_parts(a).len() > 0 || literal_value_block(a) || lit_holds_composite(a) || mlit_is_desugared(a) {
+    if lit_number_arg(a) || composite_literal(a) || (lit_composite(a) || struct_lit_without_base(a)) && lit_holds_int_literal(a) || lit_read_parts(a).len() > 0 || literal_value_block(a) || lit_holds_composite(a) || mlit_is_desugared(a) {
       return true;
     }
   }

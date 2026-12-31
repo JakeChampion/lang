@@ -1,0 +1,47 @@
+struct Pair[A, B] { a: A, b: B }
+
+function pid[A, B](p: Pair[A, B]): Pair[A, B] {
+  return p;
+}
+
+function swap[A, B](p: Pair[A, B]): Pair[B, A] {
+  return Pair { a: p.b, b: p.a };
+}
+
+function both[A, B](p: (A, B)): (A, B) {
+  return p;
+}
+
+function turned[A, B](p: (A, B)): (B, A) {
+  return (p.1, p.0);
+}
+
+// Each function holds one kind of argument, because the checker looks at the
+// literals of each function on its own.
+function literals_only(): () {
+  let t: (u8, i64) = both((250, 5000000000));
+  let u: (u8, i64) = turned((5000000001, 251));
+  let v: (f32, i64) = both((1.5, 2));
+  let w: (u8, i64) = turned(turned((252, 3)));
+  print(f"{t.0} {t.1} {u.0} {u.1} {v.0} {v.1} {w.0} {w.1}");
+}
+
+function structs(m: i64): () {
+  let p: Pair[u8[], i64] = pid(Pair { a: [253], b: m });
+  let q: Pair[i64, u8[]] = swap(Pair { a: [254], b: 2 });
+  let r: Pair[u8[], i64] = pid(pid(Pair { a: [255], b: m }));
+  let s: Pair[string, i64] = pid(Pair { a: "k", b: 5000000002 });
+  print(f"{p.a[0]} {p.b} {q.a} {q.b[0]} {r.a[0]} {r.b} {s.a} {s.b}");
+}
+
+function beside_a_typed_value(m: i64): () {
+  let t: (u8, i64) = both((7, m));
+  print(f"{t.0} {t.1}");
+}
+
+function main(): i32 {
+  literals_only();
+  structs(4);
+  beside_a_typed_value(6);
+  return 0;
+}
