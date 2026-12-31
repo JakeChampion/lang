@@ -35,6 +35,8 @@ function main(): i32 {
 		{"a method of a tuple local", `let t = (f, 2); print(t.eq((true, 2))); print(t.1 + 5000000000);`, "true\n5000000002\n"},
 		{"a struct local", `let t = Box { v: 2 }; print(t == Box { v: 2 }); print(t.v + 5000000000);`, "true\n5000000002\n"},
 		{"a method of a wide part of a call", `print(same(ident((f, 705032704)), (f, 1)).to_string()); print(ident((705032704, f)).0.to_string()); print(ident(ident((5000000000, f))).0.to_string());`, "false\n705032704\n5000000000\n"},
+		{"a struct literal beside a local that takes f32", `let t = Box { v: 2.5 }; print(Box { v: 2.5 } == t); print(t == Box { v: 2.5 }); print(t.eq(Box { v: 1.5 })); let w: Box[f32] = t; print(w.v);`, "true\ntrue\nfalse\n2.5\n"},
+		{"a struct literal beside a local that takes i64", `let t = Box { v: 2 }; print(Box { v: 2 } == t); print(t == Box { v: 3 }); let w: Box[i64] = t; print(w.v);`, "true\nfalse\n2\n"},
 		{"two tuple locals", `let t = (f, 2); let w = (f, 3); print(t == w); print(t.1 + 5000000000); print(w.1);`, "false\n5000000002\n3\n"},
 		{"two array locals", `let t = [2]; let w = [2]; print(t == w); print(t[0] + 5000000000);`, "true\n5000000002\n"},
 	} {

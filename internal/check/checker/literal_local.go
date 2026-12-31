@@ -3446,7 +3446,8 @@ func (c *checker) retargetReceiver(call *ast.Call, recv ast.Type, args []ast.Typ
 	was := call.TypeArgs
 	call.TypeArgs = typeArgs
 	for k, tp := range fn.TypeParams {
-		if holdsPolymorphicNumeric(was[k]) && !holdsPolymorphicNumeric(typeArgs[k]) {
+		// A type argument that only float literals gave has the default f64 already.
+		if !holdsPolymorphicNumeric(typeArgs[k]) && (holdsPolymorphicNumeric(was[k]) || !ast.Equal(was[k], typeArgs[k])) {
 			c.settleOtherArgs(fn, call, 0, tp, typeArgs[k])
 		}
 	}
