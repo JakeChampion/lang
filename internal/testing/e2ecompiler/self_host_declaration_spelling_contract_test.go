@@ -28,10 +28,10 @@ func TestSelfHostDeclarationSpellingContracts(t *testing.T) {
 		{"missing result", "() => ", "||"},
 	}
 	var src strings.Builder
-	src.WriteString("import \"./lift\";\nimport \"std/option\";\nfunction main(): i32 {\n")
+	src.WriteString("import \"./lift\";\nimport \"./typeref\";\nimport \"std/option\";\nfunction main(): i32 {\n")
 	for i, tc := range cases {
 		fmt.Fprintf(&src, "let p%d = lift.fn_param_from_spelling(\"capture\", %s);\n", i, strconv.Quote(tc.spelling))
-		fmt.Fprintf(&src, "print(p%d.type_name + \"|\" + p%d.fn_param_types.join(\",\") + \"|\" + p%d.fn_ret);\n", i, i, i)
+		fmt.Fprintf(&src, "print(p%d.type_name + \"|\" + typeref.sig_params(p%d.sig).join(\",\") + \"|\" + typeref.sig_ret(p%d.sig));\n", i, i, i)
 		fmt.Fprintf(&src, "if (p%d.name != \"capture\" || p%d.own || p%d.default_value.is_some()) { return %d; }\n", i, i, i, i+1)
 	}
 	src.WriteString("return 0;\n}\n")

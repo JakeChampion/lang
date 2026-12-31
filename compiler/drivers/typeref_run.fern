@@ -27,6 +27,10 @@ function fn_value_mismatch(s: string): i32 {
   return 0;
 }
 
+function sig(ret: string, params: string[]): Option[typeref.FnSig] {
+  return Some(typeref.FnSig { ret: ret, params: params });
+}
+
 function main(): i32 {
   let corpus: string[] = [
     "i32", "u32", "string", "bool", "f64",
@@ -164,25 +168,25 @@ function main(): i32 {
     bad += 1;
   }
 
-  out = out + "tag fn=" + typeref.fn_tag_spelling("fn", "bool", ["T"]) + "\n";
-  out = out + "tag fn0=" + typeref.fn_tag_spelling("fn", "U", []) + "\n";
-  out = out + "tag fn2=" + typeref.fn_tag_spelling("fn", "(string, i32)", ["T", "Map[string, U]"]) + "\n";
-  out = out + "tag fnarr=" + typeref.fn_tag_spelling("fn[]", "U", ["T"]) + "\n";
-  out = out + "tag fnview=" + typeref.fn_tag_spelling("[fn]", "U", ["T"]) + "\n";
-  out = out + "tag opaque=" + typeref.fn_tag_spelling("fn", "", []) + "\n";
-  out = out + "tag plain=" + typeref.fn_tag_spelling("i32[]", "", []) + "\n";
-  let tagged = typeref.parse_type_ref(typeref.fn_tag_spelling("fn", "bool", ["T"]));
+  out = out + "tag fn=" + typeref.fn_tag_spelling("fn", sig("bool", ["T"])) + "\n";
+  out = out + "tag fn0=" + typeref.fn_tag_spelling("fn", sig("U", [])) + "\n";
+  out = out + "tag fn2=" + typeref.fn_tag_spelling("fn", sig("(string, i32)", ["T", "Map[string, U]"])) + "\n";
+  out = out + "tag fnarr=" + typeref.fn_tag_spelling("fn[]", sig("U", ["T"])) + "\n";
+  out = out + "tag fnview=" + typeref.fn_tag_spelling("[fn]", sig("U", ["T"])) + "\n";
+  out = out + "tag opaque=" + typeref.fn_tag_spelling("fn", None) + "\n";
+  out = out + "tag plain=" + typeref.fn_tag_spelling("i32[]", None) + "\n";
+  let tagged = typeref.parse_type_ref(typeref.fn_tag_spelling("fn", sig("bool", ["T"])));
   if !typeref.ref_is_fn_value(tagged) || typeref.ref_ungroup(tagged).args[0].base != "T" {
     bad += 1;
   }
-  let tagarr = typeref.parse_type_ref(typeref.fn_tag_spelling("fn[]", "U", ["T"]));
+  let tagarr = typeref.parse_type_ref(typeref.fn_tag_spelling("fn[]", sig("U", ["T"])));
   if typeref.ref_is_fn_value(tagarr) || tagarr.array_depth != 1 {
     bad += 1;
   }
   if !typeref.ref_is_fn_value(typeref.elem_type_ref(tagarr)) {
     bad += 1;
   }
-  let tagview = typeref.parse_type_ref(typeref.fn_tag_spelling("[fn]", "U", ["T"]));
+  let tagview = typeref.parse_type_ref(typeref.fn_tag_spelling("[fn]", sig("U", ["T"])));
   if !tagview.is_view || !typeref.ref_is_fn_value(tagview.args[0]) {
     bad += 1;
   }

@@ -97,9 +97,9 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
     ast.ExprLambda(lm) => {
       let lps: ast.ParamDecl[] = [];
       for lpd in lm.params {
-        lps = lps.append(ast.ParamDecl { ...lpd, type_name: typeref.subst_ty(lpd.type_name, tparams, cts), fn_ret: typeref.subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(lpd.fn_param_types, tparams, cts) });
+        lps = lps.append(ast.ParamDecl { ...lpd, type_name: typeref.subst_ty(lpd.type_name, tparams, cts), sig: typeref.subst_sig(lpd.sig, tparams, cts) });
       }
-      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: typeref.subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: typeref.subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
+      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, tparams, cts), ret_sig: typeref.subst_sig(lm.ret_sig, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
     },
     _ => {
       return e;
@@ -113,7 +113,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
     let st = stmts[i];
     match st {
       ast.StmtVar(v) => {
-        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: typeref.subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: typeref.subst_ty(v.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
+        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: typeref.subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, sig: typeref.subst_sig(v.sig, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
       },
       ast.StmtReturn(r) => {
         out = out.append(ast.StmtReturn(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col }));
@@ -229,7 +229,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
   let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
-    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
+    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), sig: typeref.subst_sig(fd.params[i].sig, tparams, cts) });
   }
   let notp: string[] = [];
   return ast.FuncDecl {
@@ -243,8 +243,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     bound_traits: notp,
     params: nparams,
     ret_type: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
-    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
-    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
+    ret_sig: typeref.subst_sig(fd.ret_sig, tparams, cts),
     body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
   };
 }

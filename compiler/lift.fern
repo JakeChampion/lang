@@ -27,24 +27,24 @@ function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamDecl 
 pub function fn_param_from_func(name: string, f: ast.FuncDecl, skip: i32): ast.ParamDecl {
   let tys: string[] = [];
   for i in skip..f.params.len() {
-    let ty = nested_fn_spelling(f.params[i].type_name, f.params[i].fn_ret, f.params[i].fn_param_types);
+    let ty = nested_fn_spelling(f.params[i].type_name, f.params[i].sig);
     if f.params[i].own {
       ty = "own " + ty;
     }
     tys = tys.append(ty);
   }
-  return fn_param_decl(name, tys, nested_fn_spelling(f.ret_type, f.ret_fn_ret, f.ret_fn_param_types));
+  return fn_param_decl(name, tys, nested_fn_spelling(f.ret_type, f.ret_sig));
 }
 
-function nested_fn_spelling(tag: string, fn_ret: string, fn_ptys: string[]): string {
-  if tag != "fn" || fn_ret.len() == 0 {
+function nested_fn_spelling(tag: string, sig: Option[typeref.FnSig]): string {
+  if tag != "fn" || sig.is_none() {
     return tag;
   }
-  return "(" + typeref.fn_tag_spelling(tag, fn_ret, fn_ptys) + ")";
+  return "(" + typeref.fn_tag_spelling(tag, sig) + ")";
 }
 
 pub function fn_spelling_of(p: ast.ParamDecl): string {
-  return "(" + p.fn_param_types.join(",") + ") => " + p.fn_ret;
+  return "(" + typeref.sig_params(p.sig).join(",") + ") => " + typeref.sig_ret(p.sig);
 }
 
 function fn_local_spelling_for(v: ast.StmtVar, funcs: ast.FuncDecl[]): string {
@@ -141,7 +141,7 @@ function lift_call_arg(e: ast.Expr, acc: LiftAcc): LiftExpr {
       if irtables.lambda_has_no_captures(lam) {
         let nm = parser.lambda_name(acc.counter);
         let tp: string[] = [];
-        let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+        let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
         let nacc = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
         return LiftExpr { expr: ast.ExprIdent(ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), acc: nacc };
       }
@@ -186,7 +186,7 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc)
     capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
   let nm = parser.lambda_name(acc.counter);
-  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
   let a = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
   let nargs: ast.Expr[] = [];
   for arg in c.args {
@@ -303,127 +303,123 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc): LiftExpr {
 
 struct DesugarRet { body: ast.Stmt[], counter: i32 }
 
-struct RetSig { tag: string, fn_ret: string, fn_ptys: string[] }
+struct RetSig { tag: string, sig: Option[typeref.FnSig] }
 
-function ret_sig_of(tag: string, fn_ret: string, fn_ptys: string[]): RetSig {
-  if !typeref.is_coarse_fn_tag(tag) || fn_ret.len() == 0 {
-    return RetSig { tag: "", fn_ret: "", fn_ptys: [] };
+function ret_sig_of(tag: string, sig: Option[typeref.FnSig]): RetSig {
+  if !typeref.is_coarse_fn_tag(tag) || sig.is_none() {
+    return RetSig { tag: "", sig: None };
   }
-  return RetSig { tag: tag, fn_ret: fn_ret, fn_ptys: fn_ptys };
+  return RetSig { tag: tag, sig: sig };
 }
 
 function lamret_slot(rn: string, value: ast.Expr, sig: RetSig, line: i32, col: i32): ast.Stmt {
   let init = value;
   if let ast.ExprLambda(lm) = value {
-    if lm.ret_type.len() == 0 && sig.fn_ret.len() > 0 && !typeref.is_coarse_fn_tag(sig.fn_ret) {
-      init = ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: sig.fn_ret });
+    let ret = typeref.sig_ret(sig.sig);
+    if lm.ret_type.len() == 0 && ret.len() > 0 && !typeref.is_coarse_fn_tag(ret) {
+      init = ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: ret });
     }
   }
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: rn, type_name: sig.tag, init: init, line: line, col: col, fn_ret: sig.fn_ret, fn_param_types: sig.fn_ptys, destr: ast.no_destr(), header: false, lit_until: [] });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: rn, type_name: sig.tag, init: init, line: line, col: col, sig: sig.sig, destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
-function contract_spelling(tag: string, fn_ret: string, fn_ptys: string[]): string {
+function contract_spelling(tag: string, sig: Option[typeref.FnSig]): string {
   if tag.len() == 0 {
     return "";
   }
-  let spelled = typeref.fn_tag_spelling(tag, fn_ret, fn_ptys);
+  let spelled = typeref.fn_tag_spelling(tag, sig);
   if typeref.is_coarse_fn_tag(spelled) {
     return "";
   }
   return spelled;
 }
 
-function returned_fn_contract(body: ast.Stmt[], shadowed: string[], mfuncs: MFuncs): (string, string[]) {
-  for i in 0..body.len() {
-    match body[i] {
+function returned_fn_contract(body: ast.Stmt[], shadowed: string[], mfuncs: MFuncs): Option[typeref.FnSig] {
+  for st in body {
+    match st {
       ast.StmtReturn(r) => {
-        let (vr, vp, found) = value_fn_contract(r.value, shadowed, mfuncs);
-        if found {
-          return (vr, vp);
+        let (sig, known) = value_fn_contract(r.value, shadowed, mfuncs);
+        if known {
+          return sig;
         }
       },
       ast.StmtIf(f) => {
-        let (tr, tp) = returned_fn_contract(f.then_body, shadowed, mfuncs);
-        if tr.len() > 0 {
-          return (tr, tp);
-        }
-        let (er, ep) = returned_fn_contract(f.else_body, shadowed, mfuncs);
-        if er.len() > 0 {
-          return (er, ep);
+        let sig = returned_fn_contract(f.then_body, shadowed, mfuncs).or_else(() => returned_fn_contract(f.else_body, shadowed, mfuncs));
+        if sig.is_some() {
+          return sig;
         }
       },
       ast.StmtMatch(m) => {
-        for a in 0..m.arms.len() {
-          let (mr, mp) = returned_fn_contract(m.arms[a].body, shadowed, mfuncs);
-          if mr.len() > 0 {
-            return (mr, mp);
+        for arm in m.arms {
+          let sig = returned_fn_contract(arm.body, shadowed, mfuncs);
+          if sig.is_some() {
+            return sig;
           }
         }
       },
       ast.StmtWhile(w) => {
-        let (wr, wp) = returned_fn_contract(w.body, shadowed, mfuncs);
-        if wr.len() > 0 {
-          return (wr, wp);
+        let sig = returned_fn_contract(w.body, shadowed, mfuncs);
+        if sig.is_some() {
+          return sig;
         }
       },
       ast.StmtFor(fo) => {
-        let (fr, fp) = returned_fn_contract(fo.body, shadowed, mfuncs);
-        if fr.len() > 0 {
-          return (fr, fp);
+        let sig = returned_fn_contract(fo.body, shadowed, mfuncs);
+        if sig.is_some() {
+          return sig;
         }
       },
       _ => {}
     }
   }
-  return ("", []);
+  return None;
 }
 
-function value_fn_contract(v: ast.Expr, shadowed: string[], mfuncs: MFuncs): (string, string[], bool) {
+// The signature of a function value, and whether `v` names one function.
+function value_fn_contract(v: ast.Expr, shadowed: string[], mfuncs: MFuncs): (Option[typeref.FnSig], bool) {
   match v {
     ast.ExprLambda(lm) => {
-      let (lr, lp) = params_fn_contract(lm.params, contract_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types));
-      return (lr, lp, true);
+      return (params_fn_contract(lm.params, contract_spelling(lm.ret_type, lm.ret_sig)), true);
     },
     ast.ExprIdent(id) => {
       if util.index_of_str(shadowed, id.name) >= 0 {
-        return ("", [], false);
+        return (None, false);
       }
       let di = first_free_decl(mfuncs, id.name, true);
       if di >= 0 {
         let d = mfuncs.decls[di];
-        let (dr, dp) = params_fn_contract(d.params, contract_spelling(d.ret_type, d.ret_fn_ret, d.ret_fn_param_types));
-        return (dr, dp, true);
+        return (params_fn_contract(d.params, contract_spelling(d.ret_type, d.ret_sig)), true);
       }
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(il) = c.callee {
         if c.args.len() == 0 && il.params.len() == 0 {
-          let (nr, np) = returned_fn_contract(il.body, shadowed, mfuncs);
-          return (nr, np, nr.len() > 0);
+          let sig = returned_fn_contract(il.body, shadowed, mfuncs);
+          return (sig, sig.is_some());
         }
       }
     },
     _ => {}
   }
-  return ("", [], false);
+  return (None, false);
 }
 
-function params_fn_contract(params: ast.ParamDecl[], res: string): (string, string[]) {
+function params_fn_contract(params: ast.ParamDecl[], res: string): Option[typeref.FnSig] {
   if res.len() == 0 {
-    return ("", []);
+    return None;
   }
   let ptys: string[] = [];
-  for k in 0..params.len() {
-    let pt = contract_spelling(params[k].type_name, params[k].fn_ret, params[k].fn_param_types);
+  for p in params {
+    let pt = contract_spelling(p.type_name, p.sig);
     if pt.len() == 0 {
-      return ("", []);
+      return None;
     }
-    if params[k].own && !typeref.spelling_is_own(pt) {
+    if p.own && !typeref.spelling_is_own(pt) {
       pt = "own " + pt;
     }
     ptys = ptys.append(pt);
   }
-  return (res, ptys);
+  return Some(typeref.FnSig { ret: res, params: ptys });
 }
 
 function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): DesugarRet {
@@ -483,7 +479,7 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
 }
 
 function desugar_lifted_lambda_returns(fd: ast.FuncDecl): ast.FuncDecl {
-  let sig = ret_sig_of(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+  let sig = ret_sig_of(fd.ret_type, fd.ret_sig);
   let ldr = desugar_lambda_returns(fd.body, 0, sig);
   if ldr.counter == 0 {
     return fd;
@@ -500,7 +496,7 @@ function lift_stmt(st: ast.Stmt, acc: LiftAcc): LiftStmts {
     },
     ast.StmtVar(v) => {
       let e = lift_expr_walk(v.init, acc);
-      let ns: ast.Stmt = ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: e.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
+      let ns: ast.Stmt = ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: e.expr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtExpr(s) => {
@@ -842,9 +838,9 @@ function lifted_fn(lam: ast.ExprLambda, fd: ast.FuncDecl, lname: string): Option
   let notp: string[] = [];
   let lbody = lam.body;
   if lam.origin == ast.NestedFnLambda {
-    lbody = desugar_lambda_returns(lbody, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body;
+    lbody = desugar_lambda_returns(lbody, 0, ret_sig_of(lam.ret_type, lam.ret_sig)).body;
   }
-  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: lname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: lparams, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lbody, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false });
+  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: lname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: lparams, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lbody, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false });
 }
 
 // Lifts the closure bound at idx to a function when each use of its name
@@ -1092,7 +1088,7 @@ function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: ast.FuncDecl, s
     }
     ctys = ctys.append(cty);
   }
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
@@ -1105,13 +1101,13 @@ function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: ast.FuncDecl, s
     if lam.once {
       read = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__env_take", line: 0, col: 0, ty: "", builtin: true, slot: 0 }), args: [env, at], line: 0, col: 0, type_args: [], ty: ctys[cj] });
     }
-    bd = bd.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: caps[cj], type_name: ctys[cj], init: read, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false, lit_until: [] }));
+    bd = bd.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: caps[cj], type_name: ctys[cj], init: read, line: 0, col: 0, sig: None, destr: ast.no_destr(), header: false, lit_until: [] }));
   }
   for bk in 0..lam.body.len() {
     bd = bd.append(lam.body[bk]);
   }
   let notp: string[] = [];
-  let clo = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: cloname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: bd, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+  let clo = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: cloname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: bd, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
   return Some(clo);
 }
 
@@ -1165,12 +1161,12 @@ function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoiste
 }
 
 function make_wrap_lambda_func(lam: ast.ExprLambda, wrapname: string): ast.FuncDecl {
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
   let notp: string[] = [];
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs): Option[ast.FuncDecl] {
@@ -1179,7 +1175,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
     return None;
   }
   let tgt = mfuncs.decls[fi];
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
   let args: ast.Expr[] = [];
   for pj in 0..tgt.params.len() {
     ps = ps.append(tgt.params[pj]);
@@ -1192,7 +1188,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
   }
   let bd: ast.Stmt[] = [body];
   let notp: string[] = [];
-  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: tgt.ret_own, ret_type: tgt.ret_type, body: bd, line: tgt.line, col: tgt.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: tgt.ret_fn_ret, ret_fn_param_types: tgt.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false });
+  return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: wrapname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: tgt.ret_own, ret_type: tgt.ret_type, body: bd, line: tgt.line, col: tgt.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: tgt.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false });
 }
 
 function named_wrap_name(fnname: string, fd: ast.FuncDecl, counter: i32, mfuncs: MFuncs): string {
@@ -1908,7 +1904,7 @@ function typed_callee_param_is_fn(callee: ast.Expr, idx: i32): bool {
     return false;
   }
   let signature = fn_param_from_spelling("", tag);
-  return signature.type_name == "fn" && spelled_param_is_fn(signature.fn_param_types, idx);
+  return signature.type_name == "fn" && spelled_param_is_fn(typeref.sig_params(signature.sig), idx);
 }
 
 function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd: ast.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): bool {
@@ -1941,7 +1937,7 @@ function call_argument_needs_box(call: ast.ExprCall, name: string, field: string
 function binding_param_is_fn(fd: ast.FuncDecl, vars: VarDecls, callee: string, idx: i32, mfuncs: MFuncs, depth: i32): bool {
   for p in fd.params {
     if p.name == callee {
-      return p.type_name == "fn" && spelled_param_is_fn(p.fn_param_types, idx);
+      return p.type_name == "fn" && spelled_param_is_fn(typeref.sig_params(p.sig), idx);
     }
   }
   let Some(d) = first_var_decl(vars, callee) else {
@@ -1956,7 +1952,7 @@ function var_param_is_fn(v: ast.StmtVar, fd: ast.FuncDecl, vars: VarDecls, idx: 
     ann = fn_param_from_spelling(v.name, v.type_name);
   }
   if ann.type_name == "fn" {
-    return spelled_param_is_fn(ann.fn_param_types, idx);
+    return spelled_param_is_fn(typeref.sig_params(ann.sig), idx);
   }
   match v.init {
     ast.ExprLambda(lm) => {
@@ -2614,15 +2610,9 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoisted,
   }
   let nm = parser.iife_name(parser.decl_key(fd), counter);
   let notp: string[] = [];
-  let fnret = lam.ret_fn_ret;
-  let fnptys = lam.ret_fn_param_types;
-  if fnret.len() == 0 {
-    let (armret, armptys) = returned_fn_contract(lam.body, caps, mfuncs);
-    fnret = armret;
-    fnptys = armptys;
-  }
-  let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", fnret, fnptys));
-  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: false, ret_type: "fn", body: dlr.body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: fnret, ret_fn_param_types: fnptys, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+  let sig = lam.ret_sig.or_else(() => returned_fn_contract(lam.body, caps, mfuncs));
+  let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", sig));
+  let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: false, ret_type: "fn", body: dlr.body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: sig, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
   let ncall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   return InlineCloRes { expr: ncall, funcs: funcs.added(nf), counter: counter + 1 };
 }
@@ -3154,7 +3144,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Va
         _ => {}
       }
       let er = lift_inline_closures_expr(v.init, fd, vars, fs, ct, structs, mfuncs);
-      return (ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: er.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: er.expr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtReturn(r) => {
       let rpre = r.value;
@@ -3469,13 +3459,13 @@ function wcaps_join(a: WCaps, b: WCaps): WCaps {
 
 function wcap_cell_decl(c: string, ty: string): ast.Stmt {
   let src: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: c, line: 0, col: 0, ty: "", builtin: false, slot: 0 });
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray(ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0, lit_reads: [] }), line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false, lit_until: [] });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray(ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0, lit_reads: [] }), line: 0, col: 0, sig: None, destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
 function wcap_cell_read(c: string, ty: string): ast.Stmt {
   let cell: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: wcap_cell_name(c), line: 0, col: 0, ty: "", builtin: false, slot: 0 });
   let idx: ast.Expr = ast.ExprIndex(ast.ExprIndex { array: cell, index: ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }), unchecked: false, ty: "", line: 0, col: 0 });
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false, lit_until: [] });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, sig: None, destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
 function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, acc: WCaps, atargets: string[], made: string[]): WCapExpr {
@@ -3622,7 +3612,7 @@ function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, acc: WCaps, atargets: string[
   match st {
     ast.StmtVar(v) => {
       let r = wcap_expr(v.init, fd, acc, atargets, made);
-      return WCapStmt { stmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: r.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), caps: r.caps, changed: r.changed };
+      return WCapStmt { stmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: r.expr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), caps: r.caps, changed: r.changed };
     },
     ast.StmtAssign(a) => {
       let r = wcap_expr(a.value, fd, acc, atargets, made);
@@ -4006,7 +3996,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[],
   let btypes = acc.types;
   for i in 0..stmts.len() {
     let lam_ok = false;
-    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: ast.WrittenLambda, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
+    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: ast.WrittenLambda, line: 0, col: 0, captures: [], captures_known: false, ret_sig: None, once: false };
     let nested: ast.ExprLambda[] = [];
     match stmts[i] {
       ast.StmtVar(v) => {
@@ -4227,7 +4217,7 @@ function unwrap_sole_iife_return(fd: ast.FuncDecl): ast.FuncDecl {
               if lam.params.len() != 0 {
                 return fd;
               }
-              return ast.FuncDecl { ...fd, body: desugar_lambda_returns(lam.body, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body };
+              return ast.FuncDecl { ...fd, body: desugar_lambda_returns(lam.body, 0, ret_sig_of(lam.ret_type, lam.ret_sig)).body };
             },
             _ => {
               return fd;
@@ -4333,7 +4323,7 @@ pub function lift_lambdas_view_typed(raw_mod: ast.Module, view: ast.FuncDecl[]):
     let wf = mod.funcs[wlcp];
     let resolved = lexical.resolve_func(wf);
     wf = deferlower.lower_defers_func(resolved.func);
-    let wdlr = desugar_lambda_returns(wf.body, 0, ret_sig_of(wf.ret_type, wf.ret_fn_ret, wf.ret_fn_param_types));
+    let wdlr = desugar_lambda_returns(wf.body, 0, ret_sig_of(wf.ret_type, wf.ret_sig));
     if wdlr.counter != 0 {
       wf = ast.FuncDecl { ...wf, body: wdlr.body };
     }

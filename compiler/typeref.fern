@@ -1,3 +1,4 @@
+import "std/option";
 import "std/string";
 import "./typeinfo";
 import "./util";
@@ -378,11 +379,43 @@ pub function is_fn_contract_tag(tag: string): bool {
   return tag == "fn" || tag == "fn[]" || tag == "[fn]";
 }
 
-pub function fn_tag_spelling(tag: string, ret: string, params: string[]): string {
-  if ret.len() == 0 || !is_fn_contract_tag(tag) {
+// The result and the parameters of a function type that has a tag for its name.
+pub struct FnSig { ret: string, params: string[] }
+
+pub function map_sig(sig: Option[FnSig], f: (string) => string): Option[FnSig] {
+  return sig.map((s: FnSig): FnSig => FnSig { ret: f(s.ret), params: s.params.map(f) });
+}
+
+// The spelling of the result, or "" with no signature.
+pub function sig_ret(sig: Option[FnSig]): string {
+  return if let Some(s) = sig { s.ret } else { "" };
+}
+
+pub function sig_params(sig: Option[FnSig]): string[] {
+  return if let Some(s) = sig { s.params } else { [] };
+}
+
+// The spelling of the result, then of each parameter.
+pub function sig_spellings(sig: Option[FnSig]): string[] {
+  return if let Some(s) = sig { [s.ret].concat(s.params) } else { [] };
+}
+
+pub function sig_any(sig: Option[FnSig], hit: (string) => bool): bool {
+  return if let Some(s) = sig { hit(s.ret) || s.params.any(hit) } else { false };
+}
+
+pub function subst_sig(sig: Option[FnSig], tparams: string[], cts: string[]): Option[FnSig] {
+  return map_sig(sig, (t: string): string => subst_ty(t, tparams, cts));
+}
+
+pub function fn_tag_spelling(tag: string, sig: Option[FnSig]): string {
+  let Some(s) = sig else {
+    return tag;
+  };
+  if !is_fn_contract_tag(tag) {
     return tag;
   }
-  let spelled: string = "(" + params.join(", ") + ") => " + ret;
+  let spelled: string = "(" + s.params.join(", ") + ") => " + s.ret;
   if tag == "fn[]" {
     return "(" + spelled + ")[]";
   }

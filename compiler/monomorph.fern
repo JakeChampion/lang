@@ -553,7 +553,7 @@ function me_method_ret_type(rty: string, name: string, funcs: monofns.MFns): str
     return parser.me_fn_ret_spelling(parser.me_field_type_in(funcs, rty, name));
   };
   let fd = funcs.decls[at];
-  return me_receiver_subst(fd, rty, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types), funcs);
+  return me_receiver_subst(fd, rty, typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), funcs);
 }
 
 function me_method_decl(funcs: monofns.MFns, rty: string, name: string): Option[i32] {
@@ -871,10 +871,10 @@ function literal_field_type(e: ast.Expr, env: parser.MEnv, funcs: monofns.MFns):
     return t;
   }
   let fd = funcs.decls[funcs.pat[k]];
-  if fd.ret_fn_ret.len() == 0 || fd.type_params.len() > 0 {
+  if fd.ret_sig.is_none() || fd.type_params.len() > 0 {
     return t;
   }
-  return typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+  return typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig);
 }
 
 // fn_name_spelling spells the function type of a value that names a function
@@ -898,7 +898,7 @@ function fn_name_spelling(e: ast.Expr, env: parser.MEnv, funcs: monofns.MFns): s
     }
     ps += parser.param_spelling(fd.params[i]);
   }
-  return "(" + ps + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
+  return "(" + ps + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig);
 }
 
 // literal_written is the type of a generic struct literal with its type
@@ -1241,12 +1241,12 @@ function for_elem_spelling(ity: string, fr: ast.StmtFor): string {
 function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: monofns.MFns, ins: parser.Insts, ret_ty: string): RStmtOne {
   match st {
     ast.StmtVar(v) => {
-      let iv = mono_call_expected(v.init, typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), env, funcs, ins);
-      let ty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
+      let iv = mono_call_expected(v.init, typeref.fn_tag_spelling(v.type_name, v.sig), env, funcs, ins);
+      let ty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if ty.len() == 0 {
         ty = parser.mono_infer(v.init, env, funcs);
       }
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
     },
     ast.StmtReturn(r) => {
       let rv = mono_call_expected(r.value, ret_ty, env, funcs, ins);
@@ -1475,7 +1475,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bounds, fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_fn_ret: fd.ret_fn_ret, ret_fn_param_types: fd.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -1548,7 +1548,7 @@ pub function register_map_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_fn_ret: fd.ret_fn_ret, ret_fn_param_types: fd.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -1581,7 +1581,7 @@ function receiver_param_names(recv: string, type_params: string[], const_params:
 
 // The receiver of the method fd as a parameter.
 pub function receiver_param(fd: ast.FuncDecl): ast.ParamDecl {
-  return ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: fd.receiver_line, col: fd.receiver_col };
+  return ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, default_value: None, sig: None, line: fd.receiver_line, col: fd.receiver_col };
 }
 
 // method_receiver_vars is the type variables of a method receiver type, in
@@ -1619,12 +1619,10 @@ function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   let all: string[] = [];
   for i in 0..fd.params.len() {
     all = typeref.type_str_vars(fd.params[i].type_name, all);
-    all = typeref.type_str_vars(fd.params[i].fn_ret, all);
-    all = parser.type_list_vars(fd.params[i].fn_param_types, all);
+    all = parser.type_list_vars(typeref.sig_spellings(fd.params[i].sig), all);
   }
   all = typeref.type_str_vars(fd.ret_type, all);
-  all = typeref.type_str_vars(fd.ret_fn_ret, all);
-  all = parser.type_list_vars(fd.ret_fn_param_types, all);
+  all = parser.type_list_vars(typeref.sig_spellings(fd.ret_sig), all);
   let own: string[] = [];
   for j in 0..all.len() {
     if !util.has_str(recv_vars, all[j]) {
@@ -1774,7 +1772,7 @@ pub function register_struct_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bnames, fip: false, fbip: false, fip_allowance: 0, async: fd.async,
         is_pub: true,
-        is_const: fd.is_const, ret_fn_ret: fd.ret_fn_ret, ret_fn_param_types: fd.ret_fn_param_types, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: fd.is_const, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -1908,7 +1906,7 @@ function body_names_value(body: ast.Stmt[], gnames: string[]): bool {
 }
 
 function signature_vars_complete(fd: ast.FuncDecl): bool {
-  let spelled = typeref.type_str_vars(typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types), []);
+  let spelled = typeref.type_str_vars(typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), []);
   for p in fd.params {
     spelled = typeref.type_str_vars(parser.param_spelling(p), spelled);
   }
@@ -2012,7 +2010,7 @@ function carries_erased_var(pd: ast.ParamDecl, evars: string[]): bool {
     return false;
   }
   for v in evars {
-    if parser.type_mentions_var(pd.fn_ret, v) || util.any_str(pd.fn_param_types, (t: string): bool => parser.type_mentions_var(t, v)) {
+    if typeref.sig_any(pd.sig, (t: string): bool => parser.type_mentions_var(t, v)) {
       return true;
     }
   }
@@ -2024,7 +2022,7 @@ function erased_vars_of(fd: ast.FuncDecl): string[] {
   for pd in fd.params {
     vs = typeref.type_str_vars(pd.type_name, vs);
     if typeref.is_fn_contract_tag(pd.type_name) {
-      vs = parser.type_list_vars(pd.fn_param_types, typeref.type_str_vars(pd.fn_ret, vs));
+      vs = parser.type_list_vars(typeref.sig_spellings(pd.sig), vs);
     }
   }
   let out: string[] = [];
@@ -2195,7 +2193,7 @@ function monomorphize_module(mod: ast.Module, erased: string[]): ast.Module {
       rewritten = rewritten.append(fd);
     } else {
       let env = parser.env_from_decl(fd);
-      let rb = mono_body(fd.body, env, parser.mfns_in(fns, fd), ins, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
+      let rb = mono_body(fd.body, env, parser.mfns_in(fns, fd), ins, typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig));
       ins = rb.rins3;
       rewritten = rewritten.append(ast.FuncDecl { ...fd, body: rb.rstmts });
     }
@@ -2220,7 +2218,7 @@ function monomorphize_module(mod: ast.Module, erased: string[]): ast.Module {
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: [astbuild.s_while(astbuild.e_bool(true), [])] });
       } else {
         let cenv = parser.env_from_params(cl.params);
-        let crb = mono_body(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, typeref.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
+        let crb = mono_body(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, typeref.fn_tag_spelling(cl.ret_type, cl.ret_sig));
         ins = crb.rins3;
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: crb.rstmts });
       }
@@ -2413,8 +2411,8 @@ function lane_map_decl(key: string): ast.FuncDecl {
     astbuild.s_while(astbuild.e_binary(ast.LtOp, i, len), tail),
     astbuild.s_return(out),
   ];
-  let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
-  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
+  let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 };
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
 function generic_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
@@ -2465,32 +2463,29 @@ function has_func_named(a: ast.FuncDecl[], b: ast.FuncDecl[], name: string): boo
 
 struct FRes { ffn: ast.FuncDecl, fins: parser.Insts }
 
-struct TysIns { tys: string[], mins: parser.Insts }
+struct SigIns { sig: Option[typeref.FnSig], mins: parser.Insts }
 
-function mg_ty_list(list: string[], gstructs: ast.StructDecl[], ins: parser.Insts): TysIns {
-  let cur = ins;
-  let out: string[] = [];
-  for t in list {
+function mg_sig(sig: Option[typeref.FnSig], gstructs: ast.StructDecl[], ins: parser.Insts): SigIns {
+  let Some(s) = sig else {
+    return SigIns { sig: None, mins: ins };
+  };
+  let ret = parser.mg_ty(s.ret, gstructs, ins);
+  let cur = ret.mins;
+  let params: string[] = [];
+  for t in s.params {
     let r = parser.mg_ty(t, gstructs, cur);
     cur = r.mins;
-    out = out.append(r.ty);
+    params = params.append(r.ty);
   }
-  return TysIns { tys: out, mins: cur };
+  return SigIns { sig: Some(typeref.FnSig { ret: ret.ty, params: params }), mins: cur };
 }
 
 function to_concrete_struct_ty(ty: string, base: string, mang: string, gstructs: ast.StructDecl[], ins: parser.Insts): parser.TyIns {
   return parser.mg_ty(replace_ident(ty, base, mang, true), gstructs, ins);
 }
 
-function to_concrete_struct_ty_list(list: string[], base: string, mang: string, gstructs: ast.StructDecl[], ins: parser.Insts): TysIns {
-  let out: string[] = [];
-  let cur = ins;
-  for t in list {
-    let r = to_concrete_struct_ty(t, base, mang, gstructs, cur);
-    cur = r.mins;
-    out = out.append(r.ty);
-  }
-  return TysIns { tys: out, mins: cur };
+function to_concrete_struct_sig(sig: Option[typeref.FnSig], base: string, mang: string, gstructs: ast.StructDecl[], ins: parser.Insts): SigIns {
+  return mg_sig(typeref.map_sig(sig, (t: string): string => replace_ident(t, base, mang, true)), gstructs, ins);
 }
 
 function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], env: parser.MEnv, funcs: monofns.MFns): string {
@@ -2647,16 +2642,12 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: parser.MEnv, gstructs:
   for pi in 0..lm.params.len() {
     let pt = parser.mg_ty(lm.params[pi].type_name, gstructs, pcur);
     pcur = pt.mins;
-    let pr = parser.mg_ty(lm.params[pi].fn_ret, gstructs, pcur);
+    let pr = mg_sig(lm.params[pi].sig, gstructs, pcur);
     pcur = pr.mins;
-    let pl = mg_ty_list(lm.params[pi].fn_param_types, gstructs, pcur);
-    pcur = pl.mins;
-    nparams = nparams.append(ast.ParamDecl { ...lm.params[pi], type_name: pt.ty, fn_ret: pr.ty, fn_param_types: pl.tys });
+    nparams = nparams.append(ast.ParamDecl { ...lm.params[pi], type_name: pt.ty, sig: pr.sig });
   }
-  let lrr = parser.mg_ty(lm.ret_fn_ret, gstructs, pcur);
+  let lrr = mg_sig(lm.ret_sig, gstructs, pcur);
   pcur = lrr.mins;
-  let lrl = mg_ty_list(lm.ret_fn_param_types, gstructs, pcur);
-  pcur = lrl.mins;
   for cap in lm.captures {
     pcur = parser.mg_ty(typeinfo.spelling(cap.ty), gstructs, pcur).mins;
   }
@@ -2674,7 +2665,7 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: parser.MEnv, gstructs:
   for cap in lm.captures {
     caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, struct_clone) });
   }
-  return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_fn_ret: lrr.ty, ret_fn_param_types: lrl.tys, body: bodyr.rstmts, use_infer: false, captures: caps }), rins: pcur };
+  return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_sig: lrr.sig, body: bodyr.rstmts, use_infer: false, captures: caps }), rins: pcur };
 }
 
 // member_lit_dest is the type of a literal of the struct `name` whose
@@ -3236,9 +3227,8 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       }
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
-      let vr = parser.mg_ty(v.fn_ret, gstructs, iv.rins);
-      let vl = mg_ty_list(v.fn_param_types, gstructs, vr.mins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
+      let vr = mg_sig(v.sig, gstructs, iv.rins);
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -3320,24 +3310,20 @@ function ms_func(fn: ast.FuncDecl, gstructs: ast.StructDecl[], funcs: monofns.MF
   for i in 0..fn.params.len() {
     let pt = parser.mg_ty(fn.params[i].type_name, gstructs, cur);
     cur = pt.mins;
-    let pr = parser.mg_ty(fn.params[i].fn_ret, gstructs, cur);
+    let pr = mg_sig(fn.params[i].sig, gstructs, cur);
     cur = pr.mins;
-    let pl = mg_ty_list(fn.params[i].fn_param_types, gstructs, cur);
-    cur = pl.mins;
-    nparams = nparams.append(ast.ParamDecl { ...fn.params[i], type_name: pt.ty, fn_ret: pr.ty, fn_param_types: pl.tys });
+    nparams = nparams.append(ast.ParamDecl { ...fn.params[i], type_name: pt.ty, sig: pr.sig });
   }
   let rt = parser.mg_ty(fn.ret_type, gstructs, cur);
   cur = rt.mins;
-  let rfr = parser.mg_ty(fn.ret_fn_ret, gstructs, rt.mins);
+  let rfr = mg_sig(fn.ret_sig, gstructs, rt.mins);
   cur = rfr.mins;
-  let rfl = mg_ty_list(fn.ret_fn_param_types, gstructs, cur);
-  cur = rfl.mins;
   let rcv = parser.mg_ty(fn.receiver_type, gstructs, cur);
   cur = rcv.mins;
   let br = ms_stmts(fn.body, parser.env_from_decl(fn), gstructs, funcs, cur, rt.ty);
   cur = br.rins3;
   return FRes {
-    ffn: ast.FuncDecl { ...fn, receiver_type: rcv.ty, params: nparams, ret_type: rt.ty, ret_fn_ret: rfr.ty, ret_fn_param_types: rfl.tys, body: br.rstmts },
+    ffn: ast.FuncDecl { ...fn, receiver_type: rcv.ty, params: nparams, ret_type: rt.ty, ret_sig: rfr.sig, body: br.rstmts },
     fins: cur,
   };
 }
@@ -3413,18 +3399,16 @@ function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstruct
   let nparams: ast.ParamDecl[] = [];
   for p in m.params {
     let pt = to_concrete_struct_ty(typeref.subst_ty(replace_struct_ident(p.type_name, bare_base, base), tparams, cts), base, mang, gstructs, cur);
-    let pr = to_concrete_struct_ty(typeref.subst_ty(p.fn_ret, tparams, cts), base, mang, gstructs, pt.mins);
-    let pl = to_concrete_struct_ty_list(typeref.subst_ty_each(p.fn_param_types, tparams, cts), base, mang, gstructs, pr.mins);
-    cur = pl.mins;
-    nparams = nparams.append(ast.ParamDecl { ...p, type_name: pt.ty, fn_ret: pr.ty, fn_param_types: pl.tys });
+    let pr = to_concrete_struct_sig(typeref.subst_sig(p.sig, tparams, cts), base, mang, gstructs, pt.mins);
+    cur = pr.mins;
+    nparams = nparams.append(ast.ParamDecl { ...p, type_name: pt.ty, sig: pr.sig });
   }
   let rt = to_concrete_struct_ty(typeref.subst_ty(replace_struct_ident(m.ret_type, bare_base, base), tparams, cts), base, mang, gstructs, cur);
-  let rr = to_concrete_struct_ty(typeref.subst_ty(m.ret_fn_ret, tparams, cts), base, mang, gstructs, rt.mins);
-  let rl = to_concrete_struct_ty_list(typeref.subst_ty_each(m.ret_fn_param_types, tparams, cts), base, mang, gstructs, rr.mins);
+  let rr = to_concrete_struct_sig(typeref.subst_sig(m.ret_sig, tparams, cts), base, mang, gstructs, rt.mins);
   let notp: string[] = [];
   return FRes {
-    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: own_erased_params(m, tparams), params: nparams, ret_type: rt.ty, ret_fn_ret: rr.ty, ret_fn_param_types: rl.tys, body: typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
-    fins: rl.mins,
+    ffn: ast.FuncDecl { ...m, receiver_type: mang, type_params: notp, all_type_params: own_erased_params(m, tparams), params: nparams, ret_type: rt.ty, ret_sig: rr.sig, body: typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tparams, cts, mod.trait_reqs, funcs), tparams, cts), tparams, cts), bound_traits: [] },
+    fins: rr.mins,
   };
 }
 
@@ -3448,7 +3432,7 @@ function ms_deferred_enums(mod: ast.Module, gstructs: ast.StructDecl[]): string[
       continue;
     }
     for f in sd.fields {
-      if ms_names_gstruct(f.type_name, gstructs) || ms_names_gstruct(f.fn_ret, gstructs) || util.any_str(f.fn_param_types, (t: string): bool => ms_names_gstruct(t, gstructs)) {
+      if ms_names_gstruct(f.type_name, gstructs) || typeref.sig_any(f.sig, (t: string): bool => ms_names_gstruct(t, gstructs)) {
         out = out.append(sd.enum_owner);
         break;
       }
@@ -3498,9 +3482,9 @@ function enum_clone_exists(enums: ast.EnumDecl[], name: string): bool {
 }
 
 function ms_fn_names_gstruct(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): bool {
-  let names = ms_names_gstruct(fd.ret_type, gstructs) || ms_names_gstruct(fd.ret_fn_ret, gstructs);
+  let names = ms_names_gstruct(fd.ret_type, gstructs) || typeref.sig_any(fd.ret_sig, (t: string): bool => ms_names_gstruct(t, gstructs));
   for p in fd.params {
-    if ms_names_gstruct(p.type_name, gstructs) || ms_names_gstruct(p.fn_ret, gstructs) {
+    if ms_names_gstruct(p.type_name, gstructs) || typeref.sig_any(p.sig, (t: string): bool => ms_names_gstruct(t, gstructs)) {
       names = true;
     }
   }
@@ -3532,7 +3516,7 @@ struct MsNames { gstructs: ast.StructDecl[], hit: bool }
 
 function ms_names_stmt(st: ast.Stmt, own u: MsNames): MsNames {
   if let ast.StmtVar(v) = st {
-    if ms_names_gstruct(v.type_name, u.gstructs) || ms_names_gstruct(v.fn_ret, u.gstructs) {
+    if ms_names_gstruct(v.type_name, u.gstructs) || typeref.sig_any(v.sig, (t: string): bool => ms_names_gstruct(t, u.gstructs)) {
       return MsNames { ...u, hit: true };
     }
   }
@@ -3588,7 +3572,7 @@ function ms_clone_method(mm: ast.FuncDecl, key: string, gstructs: ast.StructDecl
   let cr = clone_struct_method(mm, parser.strip_struct_base(mm.receiver_type), key, gstructs, mod, sfns, ins);
   let clm = cr.ffn;
   let menv = parser.env_from_decl(clm);
-  let mr = mono_body(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, typeref.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
+  let mr = mono_body(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, typeref.fn_tag_spelling(clm.ret_type, clm.ret_sig));
   let br2 = ms_stmts(mr.rstmts, menv, gstructs, sfns, mr.rins3, clm.ret_type);
   return FRes { ffn: ast.FuncDecl { ...clm, body: br2.rstmts }, fins: br2.rins3 };
 }
@@ -3817,10 +3801,9 @@ function ms_module(mod: ast.Module): ast.Module {
       let nf: ast.StructFieldDecl[] = [];
       for fj in 0..sd.fields.len() {
         let ft = parser.mg_ty(sd.fields[fj].type_name, gstructs, ins);
-        let ffr = parser.mg_ty(sd.fields[fj].fn_ret, gstructs, ft.mins);
-        let ffl = mg_ty_list(sd.fields[fj].fn_param_types, gstructs, ffr.mins);
-        ins = ffl.mins;
-        nf = nf.append(ast.StructFieldDecl { ...sd.fields[fj], type_name: ft.ty, fn_ret: ffr.ty, fn_param_types: ffl.tys });
+        let ffr = mg_sig(sd.fields[fj].sig, gstructs, ft.mins);
+        ins = ffr.mins;
+        nf = nf.append(ast.StructFieldDecl { ...sd.fields[fj], type_name: ft.ty, sig: ffr.sig });
       }
       nstructs = nstructs.append(ast.StructDecl { name: sd.name, fields: nf, type_params: [], const_params: [], derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: sd.is_pub, is_package: false, opaque: sd.opaque, module: sd.module });
     }
@@ -3864,7 +3847,7 @@ function ms_module(mod: ast.Module): ast.Module {
       let bgi = parser.bg_find(sfns, base);
       if bgi >= 0 && !has_func_named(mod.funcs, nfuncs, instkey.instance_name(base, key)) {
         let bcl = clone_bg(sfns.decls[bgi], key, mod.impls, mod.trait_reqs, sfns);
-        let bcr = mono_body(bcl.body, parser.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, typeref.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
+        let bcr = mono_body(bcl.body, parser.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, typeref.fn_tag_spelling(bcl.ret_type, bcl.ret_sig));
         ins = bcr.rins3;
         let bfr = ms_func(ast.FuncDecl { ...bcl, body: bcr.rstmts }, gstructs, sfns, ins);
         ins = bfr.fins;
@@ -3882,10 +3865,9 @@ function ms_module(mod: ast.Module): ast.Module {
       for cfi in 0..gd.fields.len() {
         let subbed = ms_enum_clone_ty(typeref.subst_ty(gd.fields[cfi].type_name, gd.type_params, cts), mod.enums);
         let ft2 = parser.mg_ty(subbed, gstructs, ins);
-        let gfr = parser.mg_ty(ms_enum_clone_ty(typeref.subst_ty(gd.fields[cfi].fn_ret, gd.type_params, cts), mod.enums), gstructs, ft2.mins);
-        let gfl = mg_ty_list(typeref.subst_ty_each(gd.fields[cfi].fn_param_types, gd.type_params, cts).map((t: string): string => ms_enum_clone_ty(t, mod.enums)), gstructs, gfr.mins);
-        ins = gfl.mins;
-        cf = cf.append(ast.StructFieldDecl { ...gd.fields[cfi], type_name: ft2.ty, fn_ret: gfr.ty, fn_param_types: gfl.tys });
+        let gfr = mg_sig(typeref.map_sig(gd.fields[cfi].sig, (t: string): string => ms_enum_clone_ty(typeref.subst_ty(t, gd.type_params, cts), mod.enums)), gstructs, ft2.mins);
+        ins = gfr.mins;
+        cf = cf.append(ast.StructFieldDecl { ...gd.fields[cfi], type_name: ft2.ty, sig: gfr.sig });
       }
       nstructs = nstructs.append(ast.StructDecl { name: mang, fields: cf, type_params: [], const_params: [], derives: gd.derives, line: gd.line, col: gd.col, enum_owner: gd.enum_owner, must_consume: gd.must_consume, secret: gd.secret, value_type: gd.value_type, variant_field_names: gd.variant_field_names, is_pub: true, is_package: false, opaque: gd.opaque, module: gd.module });
       let cms = ms_clone_methods(nfuncs, mod, base, key, gstructs, sfns, impls, ins);
@@ -4023,12 +4005,8 @@ function me_rewrite_ref(t: typeref.TypeRef, enums: ast.EnumDecl[]): typeref.Type
   return typeref.TypeRef { ...t, args: args };
 }
 
-function me_rewrite_list(list: string[], enums: ast.EnumDecl[]): string[] {
-  let out: string[] = [];
-  for seg in list {
-    out = out.append(me_rewrite_ty(seg, enums));
-  }
-  return out;
+function me_rewrite_sig(sig: Option[typeref.FnSig], enums: ast.EnumDecl[]): Option[typeref.FnSig] {
+  return typeref.map_sig(sig, (t: string): string => me_rewrite_ty(t, enums));
 }
 
 // The key of one type argument, with each enum instance in it by its name.
@@ -4039,10 +4017,10 @@ function ge_targ_key(arg: string, enums: ast.EnumDecl[]): string {
   return instkey.sanitize_key(me_rewrite_ty(arg, enums));
 }
 
-struct MeSlot { ty: string, fn_ret: string, fn_params: string[] }
+struct MeSlot { ty: string, sig: Option[typeref.FnSig] }
 
-function me_rewrite_slot(ty: string, fn_ret: string, fn_params: string[], enums: ast.EnumDecl[]): MeSlot {
-  return MeSlot { ty: me_rewrite_ty(ty, enums), fn_ret: me_rewrite_ty(fn_ret, enums), fn_params: me_rewrite_list(fn_params, enums) };
+function me_rewrite_slot(ty: string, sig: Option[typeref.FnSig], enums: ast.EnumDecl[]): MeSlot {
+  return MeSlot { ty: me_rewrite_ty(ty, enums), sig: me_rewrite_sig(sig, enums) };
 }
 
 function me_collect_anno(ty: string, enums: ast.EnumDecl[], ins: parser.Insts): parser.Insts {
@@ -4065,9 +4043,9 @@ function me_collect_ref(t: typeref.TypeRef, enums: ast.EnumDecl[], ins: parser.I
   return cur;
 }
 
-function me_collect_slot(ty: string, fn_ret: string, fn_params: string[], enums: ast.EnumDecl[], ins: parser.Insts): parser.Insts {
-  let cur = me_collect_anno(ty, enums, me_collect_anno(fn_ret, enums, ins));
-  for seg in fn_params {
+function me_collect_slot(ty: string, sig: Option[typeref.FnSig], enums: ast.EnumDecl[], ins: parser.Insts): parser.Insts {
+  let cur = me_collect_anno(ty, enums, ins);
+  for seg in typeref.sig_spellings(sig) {
     cur = me_collect_anno(seg, enums, cur);
   }
   return cur;
@@ -4290,7 +4268,7 @@ function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: 
 function me_block_at(c: ast.ExprCall, expected: string, enums: ast.EnumDecl[]): ast.Expr {
   if let ast.ExprLambda(lm) = c.callee {
     if ast.is_value_block(c) && me_rewrite_ty(expected, enums) != expected {
-      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: expected, ret_fn_ret: "", ret_fn_param_types: [] });
+      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: expected, ret_sig: None });
     }
   }
   return c.callee;
@@ -4481,11 +4459,11 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.Enu
     },
     ast.ExprLambda(lm) => {
       let lb = me_stmts(lm.body, parser.bind_params(env, lm.params), lm.ret_type, enums, structs, funcs, ins);
-      let lins = me_collect_slot(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types, enums, lb.rins3);
+      let lins = me_collect_slot(lm.ret_type, lm.ret_sig, enums, lb.rins3);
       for lp in lm.params {
-        lins = me_collect_slot(lp.type_name, lp.fn_ret, lp.fn_param_types, enums, lins);
+        lins = me_collect_slot(lp.type_name, lp.sig, enums, lins);
       }
-      let lret = me_rewrite_slot(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types, enums);
+      let lret = me_rewrite_slot(lm.ret_type, lm.ret_sig, enums);
       function enum_clone(t: typeinfo.Type): string {
         if let typeinfo.TypeUnion(_) = t {
           let sp = typeinfo.spelling(t);
@@ -4501,7 +4479,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.Enu
         lins = me_collect_anno(typeinfo.spelling(cap.ty), enums, lins);
         caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, enum_clone) });
       }
-      return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: me_rewrite_params(lm.params, enums), ret_type: lret.ty, ret_fn_ret: lret.fn_ret, ret_fn_param_types: lret.fn_params, body: lb.rstmts, captures: caps }), rins: lins };
+      return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: me_rewrite_params(lm.params, enums), ret_type: lret.ty, ret_sig: lret.sig, body: lb.rstmts, captures: caps }), rins: lins };
     },
     _ => {
       return RExpr { rexpr: e, rins: ins };
@@ -4572,7 +4550,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: ast.EnumDecl[],
           return "";
         },
         ast.ExprLambda(lm) => {
-          return typeref.fn_tag_spelling(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types);
+          return typeref.fn_tag_spelling(lm.ret_type, lm.ret_sig);
         },
         _ => {
           return parser.me_fn_ret_spelling(me_scrutinee_type(c.callee, env, enums, structs, funcs, ins));
@@ -4679,8 +4657,8 @@ function me_bind_pat_vars(pat: ast.Pattern, ed: ast.EnumDecl, cts: string[], str
       let e = env;
       let ni = 0;
       while ni < names.len() && ni < fs.len() {
-        if fs[ni].type_name == "fn" && fs[ni].fn_ret.len() > 0 {
-          e = e.ebind(names[ni], "fn => " + typeref.subst_ty(fs[ni].fn_ret, ed.type_params, cts));
+        if fs[ni].type_name == "fn" && fs[ni].sig.is_some() {
+          e = e.ebind(names[ni], "fn => " + typeref.subst_ty(typeref.sig_ret(fs[ni].sig), ed.type_params, cts));
         } else {
           e = e.ebind(names[ni], typeref.subst_ty(fs[ni].type_name, ed.type_params, cts));
         }
@@ -4698,9 +4676,9 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
   match st {
     ast.StmtVar(v) => {
       let iv = me_expr(v.init, v.type_name, env, enums, structs, funcs, ins);
-      let cins = me_collect_slot(v.type_name, v.fn_ret, v.fn_param_types, enums, iv.rins);
-      let nslot = me_rewrite_slot(v.type_name, v.fn_ret, v.fn_param_types, enums);
-      let vty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
+      let cins = me_collect_slot(v.type_name, v.sig, enums, iv.rins);
+      let nslot = me_rewrite_slot(v.type_name, v.sig, enums);
+      let vty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if vty == "fn" {
         match v.init {
           ast.ExprLambda(lm) => {
@@ -4732,7 +4710,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
         vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
       }
       let ninit = retype_enum_assoc(iv.rexpr, nslot.ty, enums, funcs);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, fn_ret: nslot.fn_ret, fn_param_types: nslot.fn_params, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, sig: nslot.sig, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
     },
     ast.StmtReturn(r) => {
       let rv = me_expr(r.value, ret_ty, env, enums, structs, funcs, ins);
@@ -4855,8 +4833,8 @@ function me_rewrite_params(params: ast.ParamDecl[], enums: ast.EnumDecl[]): ast.
   let out: ast.ParamDecl[] = [];
   for i in 0..params.len() {
     let p = params[i];
-    let slot = me_rewrite_slot(p.type_name, p.fn_ret, p.fn_param_types, enums);
-    out = out.append(ast.ParamDecl { ...p, type_name: slot.ty, fn_ret: slot.fn_ret, fn_param_types: slot.fn_params });
+    let slot = me_rewrite_slot(p.type_name, p.sig, enums);
+    out = out.append(ast.ParamDecl { ...p, type_name: slot.ty, sig: slot.sig });
   }
   return out;
 }
@@ -4884,16 +4862,14 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
   for i in 0..m.params.len() {
     let p = m.params[i];
     let pt = enum_self_ty(typeref.subst_ty(p.type_name, tps, scts), ed.name, recv);
-    let pr = enum_self_ty(typeref.subst_ty(p.fn_ret, tps, scts), ed.name, recv);
-    let pps = typeref.subst_ty_each(p.fn_param_types, tps, scts);
-    cur = me_collect_slot(pt, pr, pps, mod.enums, cur);
-    nparams = nparams.append(ast.ParamDecl { ...p, type_name: pt, fn_ret: pr, fn_param_types: pps });
+    let psig = typeref.map_sig(p.sig, (t: string): string => enum_self_ty(typeref.subst_ty(t, tps, scts), ed.name, recv));
+    cur = me_collect_slot(pt, psig, mod.enums, cur);
+    nparams = nparams.append(ast.ParamDecl { ...p, type_name: pt, sig: psig });
   }
   let rt = enum_self_ty(typeref.subst_ty(m.ret_type, tps, scts), ed.name, recv);
   cur = me_collect_anno(rt, mod.enums, cur);
-  let rfr = enum_self_ty(typeref.subst_ty(m.ret_fn_ret, tps, scts), ed.name, recv);
-  let rfps = typeref.subst_ty_each(m.ret_fn_param_types, tps, scts);
-  cur = me_collect_slot("", rfr, rfps, mod.enums, cur);
+  let rsig = typeref.map_sig(m.ret_sig, (t: string): string => enum_self_ty(typeref.subst_ty(t, tps, scts), ed.name, recv));
+  cur = me_collect_slot("", rsig, mod.enums, cur);
   let env = parser.me_env_from_params(nparams);
   if m.receiver_name.len() > 0 {
     env = env.ebind(m.receiver_name, recv);
@@ -4903,15 +4879,14 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
     menv = menv.ebind(m.receiver_name, recv);
   }
   let mfns = parser.mfns_in(efns, m);
-  let mb = mono_body(typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, typeref.fn_tag_spelling(rt, rfr, rfps));
+  let mb = mono_body(typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, typeref.fn_tag_spelling(rt, rsig));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, mfns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
     ...m, receiver_type: mname, type_params: notp, all_type_params: own_erased_params(m, tps), bound_traits: [],
     params: me_rewrite_params(nparams, mod.enums),
     ret_type: me_rewrite_ty(rt, mod.enums),
-    ret_fn_ret: me_rewrite_ty(rfr, mod.enums),
-    ret_fn_param_types: me_rewrite_list(rfps, mod.enums),
+    ret_sig: me_rewrite_sig(rsig, mod.enums),
     body: rb.rstmts,
   };
   return FRes { ffn: fn, fins: rb.rins3 };
@@ -5021,18 +4996,18 @@ function me_bg_step(gidx: i32, base: string, key: string, mod: ast.Module, efns:
 
 function me_clone_bg(fd: ast.FuncDecl, key: string, mod: ast.Module, efns: monofns.MFns, ins: parser.Insts): FRes {
   let cl = clone_bg(fd, key, mod.impls, mod.trait_reqs, efns);
-  let ret = typeref.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types);
+  let ret = typeref.fn_tag_spelling(cl.ret_type, cl.ret_sig);
   let clfns = parser.mfns_in(efns, cl);
   let mb = mono_body(cl.body, parser.env_from_params(cl.params), clfns, ins, ret);
   let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
   let cur = me_collect_anno(cl.ret_type, mod.enums, rb.rins3);
   for p in cl.params {
-    cur = me_collect_slot(p.type_name, p.fn_ret, p.fn_param_types, mod.enums, cur);
+    cur = me_collect_slot(p.type_name, p.sig, mod.enums, cur);
   }
-  let fslot = me_rewrite_slot(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types, mod.enums);
+  let fslot = me_rewrite_slot(cl.ret_type, cl.ret_sig, mod.enums);
   let fn = ast.FuncDecl {
     ...cl, receiver_name: "", receiver_type: "", params: me_rewrite_params(cl.params, mod.enums),
-    ret_type: fslot.ty, ret_fn_ret: fslot.fn_ret, ret_fn_param_types: fslot.fn_params, body: rb.rstmts,
+    ret_type: fslot.ty, ret_sig: fslot.sig, body: rb.rstmts,
   };
   return FRes { ffn: fn, fins: cur };
 }
@@ -5100,22 +5075,17 @@ function me_use_ref(r: typeref.TypeRef, own u: MeUses): MeUses {
   return u;
 }
 
-function me_use_list(list: string[], own u: MeUses): MeUses {
-  for seg in list {
-    u = me_use_spelling(typeref.spelling_without_own(seg), u);
+function me_use_slot(ty: string, sig: Option[typeref.FnSig], own u: MeUses): MeUses {
+  u = me_use_spelling(ty, u);
+  for t in typeref.sig_spellings(sig) {
+    u = me_use_spelling(typeref.spelling_without_own(t), u);
   }
   return u;
 }
 
-function me_use_slot(ty: string, fn_ret: string, fn_params: string[], own u: MeUses): MeUses {
-  u = me_use_spelling(ty, u);
-  u = me_use_spelling(fn_ret, u);
-  return me_use_list(fn_params, u);
-}
-
 function me_use_stmt(st: ast.Stmt, own u: MeUses): MeUses {
   if let ast.StmtVar(v) = st {
-    return me_use_slot(v.type_name, v.fn_ret, v.fn_param_types, u);
+    return me_use_slot(v.type_name, v.sig, u);
   }
   return u;
 }
@@ -5123,9 +5093,9 @@ function me_use_stmt(st: ast.Stmt, own u: MeUses): MeUses {
 function me_use_expr(e: ast.Expr, own u: MeUses): MeUses {
   if let ast.ExprLambda(lm) = e {
     for p in lm.params {
-      u = me_use_slot(p.type_name, p.fn_ret, p.fn_param_types, u);
+      u = me_use_slot(p.type_name, p.sig, u);
     }
-    return me_use_slot(lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types, u);
+    return me_use_slot(lm.ret_type, lm.ret_sig, u);
   }
   return u;
 }
@@ -5134,16 +5104,16 @@ function me_unkeyable_bases(mod: ast.Module): string[] {
   let u = MeUses { enums: mod.enums, bases: [] };
   for fd in mod.funcs {
     for p in fd.params {
-      u = me_use_slot(p.type_name, p.fn_ret, p.fn_param_types, u);
+      u = me_use_slot(p.type_name, p.sig, u);
     }
-    u = me_use_slot(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types, u);
+    u = me_use_slot(fd.ret_type, fd.ret_sig, u);
     for st in fd.body {
       u = astwalk.fold_stmt_nodes(st, u, me_use_stmt, me_use_expr, astwalk.descend_all);
     }
   }
   for sd in mod.structs {
     for f in sd.fields {
-      u = me_use_slot(f.type_name, f.fn_ret, f.fn_param_types, u);
+      u = me_use_slot(f.type_name, f.sig, u);
     }
   }
   return u.bases;
@@ -5191,15 +5161,15 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
     }
     let rb = me_stmts(fn.body, env, fn.ret_type, menums, mod.structs, parser.mfns_in(efns, fn), ins);
     ins = rb.rins3;
-    ins = me_collect_slot(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types, menums, ins);
+    ins = me_collect_slot(fn.ret_type, fn.ret_sig, menums, ins);
     for fp in fn.params {
-      ins = me_collect_slot(fp.type_name, fp.fn_ret, fp.fn_param_types, menums, ins);
+      ins = me_collect_slot(fp.type_name, fp.sig, menums, ins);
     }
-    let fret = me_rewrite_slot(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types, menums);
+    let fret = me_rewrite_slot(fn.ret_type, fn.ret_sig, menums);
     let rfn = ast.FuncDecl {
       ...fn,
       params: me_rewrite_params(fn.params, menums),
-      ret_type: fret.ty, ret_fn_ret: fret.fn_ret, ret_fn_param_types: fret.fn_params, body: rb.rstmts,
+      ret_type: fret.ty, ret_sig: fret.sig, body: rb.rstmts,
     };
     if owner.len() > 0 {
       held = held.append(enum_method_template(rfn, menums[parser.genum_index(menums, owner)]));
@@ -5211,7 +5181,7 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
   for sfi in 0..mod.structs.len() {
     let sfd = mod.structs[sfi].fields;
     for sfj in 0..sfd.len() {
-      ins = me_collect_slot(sfd[sfj].type_name, sfd[sfj].fn_ret, sfd[sfj].fn_param_types, menums, ins);
+      ins = me_collect_slot(sfd[sfj].type_name, sfd[sfj].sig, menums, ins);
     }
   }
 
@@ -5244,23 +5214,19 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
           for fj2 in 0..vs.fields.len() {
             let subbed = typeref.subst_ty(vs.fields[fj2].type_name, ed.type_params, cts);
             ins = me_collect_anno(subbed, menums, ins);
-            let sub_ret = typeref.subst_ty(vs.fields[fj2].fn_ret, ed.type_params, cts);
-            ins = me_collect_anno(sub_ret, menums, ins);
-            let f_ty = me_rewrite_ty(subbed, menums);
-            let f_ret = me_rewrite_ty(sub_ret, menums);
-            let f_ptys: string[] = [];
-            for pt0 in vs.fields[fj2].fn_param_types {
-              let pt = typeref.subst_ty(pt0, ed.type_params, cts);
-              ins = me_collect_anno(pt, menums, ins);
-              f_ptys = f_ptys.append(me_rewrite_ty(pt, menums));
+            let sub_sig = typeref.subst_sig(vs.fields[fj2].sig, ed.type_params, cts);
+            for t in typeref.sig_spellings(sub_sig) {
+              ins = me_collect_anno(t, menums, ins);
             }
+            let f_ty = me_rewrite_ty(subbed, menums);
+            let f_sig = me_rewrite_sig(sub_sig, menums);
             if parser.pk_is_fn_spelling(f_ty) {
-              f_ret = me_rewrite_ty(parser.fn_spelling_ret(f_ty), menums);
+              let f_ret = me_rewrite_ty(parser.fn_spelling_ret(f_ty), menums);
               ins = me_collect_anno(f_ret, menums, ins);
-              f_ptys = fn_spelling_params(f_ty);
+              f_sig = Some(typeref.FnSig { ret: f_ret, params: fn_spelling_params(f_ty) });
               f_ty = "fn";
             }
-            nf = nf.append(ast.StructFieldDecl { ...vs.fields[fj2], type_name: f_ty, fn_ret: f_ret, fn_param_types: f_ptys });
+            nf = nf.append(ast.StructFieldDecl { ...vs.fields[fj2], type_name: f_ty, sig: f_sig });
           }
           cl_structs = cl_structs.append(ast.StructDecl { name: util.mangled(vn0, key), fields: nf, type_params: [], const_params: [], derives: vs.derives, line: vs.line, col: vs.col, enum_owner: mname, must_consume: vs.must_consume, secret: vs.secret, value_type: vs.value_type, variant_field_names: vs.variant_field_names, is_pub: true, is_package: false, opaque: vs.opaque, module: vs.module });
         }
@@ -5300,8 +5266,8 @@ pub function monomorphize_enums(mod: ast.Module): ast.Module {
     if sd.enum_owner.len() == 0 || !util.has_str(instantiated, sd.enum_owner) {
       let rf: ast.StructFieldDecl[] = [];
       for rfj in 0..sd.fields.len() {
-        let fslot = me_rewrite_slot(sd.fields[rfj].type_name, sd.fields[rfj].fn_ret, sd.fields[rfj].fn_param_types, menums);
-        rf = rf.append(ast.StructFieldDecl { ...sd.fields[rfj], type_name: fslot.ty, fn_ret: fslot.fn_ret, fn_param_types: fslot.fn_params });
+        let fslot = me_rewrite_slot(sd.fields[rfj].type_name, sd.fields[rfj].sig, menums);
+        rf = rf.append(ast.StructFieldDecl { ...sd.fields[rfj], type_name: fslot.ty, sig: fslot.sig });
       }
       out_structs = out_structs.append(ast.StructDecl { name: sd.name, fields: rf, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: sd.is_pub, is_package: false, opaque: sd.opaque, module: sd.module });
     }

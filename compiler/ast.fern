@@ -1,5 +1,6 @@
 import "core/cmp";
 import "./typeinfo";
+import "./typeref";
 import "./util";
 import "std/string";
 
@@ -52,7 +53,7 @@ pub function range_call_name(iter: Expr): string {
   return "";
 }
 
-pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: LambdaOrigin, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
+pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], use_infer: bool, origin: LambdaOrigin, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_sig: Option[typeref.FnSig], once: bool }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
 
@@ -985,7 +986,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
   return v.destr.binds.len() > 0;
@@ -1131,7 +1132,7 @@ pub enum Stmt {
   StmtDefer(StmtDefer),
 }
 
-pub struct ParamDecl { name: string, type_name: string, own: bool, recv: bool, send: bool, default_value: Option[Expr], fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
+pub struct ParamDecl { name: string, type_name: string, own: bool, recv: bool, send: bool, default_value: Option[Expr], sig: Option[typeref.FnSig], line: i32, col: i32 }
 
 pub struct LitArm { is_wild: bool, lit: Expr, guard: Option[Expr], body: Stmt[], line: i32, col: i32, range: Option[RangeEnd], alt_cont: bool, at_binding: string }
 
@@ -1179,9 +1180,9 @@ pub function plain_import(): ImportForm {
 
 // `instance` marks a function that the checker made from a generic function
 // for one set of type arguments.
-pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_fn_ret: string, ret_fn_param_types: string[], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
+pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_sig: Option[typeref.FnSig], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
 
-pub struct StructFieldDecl { name: string, type_name: string, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
+pub struct StructFieldDecl { name: string, type_name: string, sig: Option[typeref.FnSig], line: i32, col: i32 }
 
 pub struct StructDecl { name: string, fields: StructFieldDecl[], type_params: string[], const_params: string[], derives: string[], line: i32, col: i32, enum_owner: string, must_consume: bool, secret: bool, value_type: bool, variant_field_names: string[], is_pub: bool, is_package: bool, opaque: bool, module: string }
 

@@ -1,3 +1,4 @@
+import "./typeref";
 import "./viewerase";
 import "./sourcepos";
 import "core/map";
@@ -765,7 +766,7 @@ function struct_table_text(structs: ast.StructDecl[]): string {
     }
     parts = parts.append("{");
     for f in sd.fields {
-      parts = parts.append(f.name + ":" + f.type_name + "/" + f.fn_ret + "/" + f.fn_param_types.join(",") + ",");
+      parts = parts.append(f.name + ":" + f.type_name + "/" + typeref.sig_ret(f.sig) + "/" + typeref.sig_params(f.sig).join(",") + ",");
     }
     parts = parts.append("}");
   }

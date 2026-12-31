@@ -14,7 +14,7 @@ pub function dyn_result(ty: string, name: string, reqs: ast.TraitReq[]): Option[
     let at = trait_index(util.base_type_name(tr), reqs);
     if at >= 0 {
       if let Some(m) = trait_method(reqs[at], name) {
-        return Some(at_trait_args(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), tr, reqs[at].type_params));
+        return Some(at_trait_args(typeref.fn_tag_spelling(m.ret_type, m.ret_sig), tr, reqs[at].type_params));
       }
     }
   }

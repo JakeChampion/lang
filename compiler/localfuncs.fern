@@ -316,7 +316,7 @@ function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Ex
   if lam.ret_type.len() == 0 || lam.ret_type == "()" {
     body = [astbuild.s_expr(call)];
   }
-  return astbuild.e_lambda_at(params, lam.ret_type, body, ast.WrittenLambda, lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own);
+  return astbuild.e_lambda_at(params, lam.ret_type, body, ast.WrittenLambda, lam.line, lam.col, lam.ret_sig, lam.ret_own);
 }
 
 function hl_idents(names: string[]): ast.Expr[] {
@@ -430,7 +430,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
         pname = "__cap_" + pname;
       }
       fwd = fwd.append(pname);
-      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 });
+      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, default_value: None, sig: None, line: 0, col: 0 });
     }
     let inner_encl = parser.param_names(new_params);
     inner_encl = hl_append_str(inner_encl, hl_collect_var_names(lam.body));
@@ -449,7 +449,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
       body: lifted_body, line: lam.line, col: lam.col,
       import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
       is_pub: true,
-      is_const: false, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
+      is_const: false, ret_sig: lam.ret_sig, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
     });
   }
   return HlHoist { hoisted: acc, names: names, caps: caps };

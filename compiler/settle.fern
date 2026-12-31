@@ -300,7 +300,7 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
   match st {
     ast.StmtVar(v) => {
       let init = settle_to_name(settle_expr(v.init, locals, fns, structs), v.type_name);
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, sig: v.sig, destr: v.destr, header: v.header, lit_until: v.lit_until });
     },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: settle_to_name(settle_expr(r.value, locals, fns, structs), ret_type), line: r.line, col: r.col });

@@ -44,6 +44,7 @@ func TestSelfHostDeclTypesX86_64(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./ast";
+import "./typeref";
 import "./decltypes";
 import "std/option";
 import "./typeinfo";
@@ -57,7 +58,7 @@ function sp(s: string): ast.ParamDecl { return decltypes.fn_param_from_spelling(
 function main(): i32 {
 `)
 	for i, tc := range cases {
-		fmt.Fprintf(&src, "let p%d = %s;\nprint(p%d.type_name + \"|\" + p%d.fn_param_types.join(\",\") + \"|\" + p%d.fn_ret);\n", i, tc.expr, i, i, i)
+		fmt.Fprintf(&src, "let p%d = %s;\nprint(p%d.type_name + \"|\" + typeref.sig_params(p%d.sig).join(\",\") + \"|\" + typeref.sig_ret(p%d.sig));\n", i, tc.expr, i, i, i)
 		fmt.Fprintf(&src, "if (p%d.name != %s || p%d.own || p%d.default_value.is_some()) { return %d; }\n", i, strconv.Quote("capture"), i, i, i+1)
 	}
 	src.WriteString("return 0;\n}\n")

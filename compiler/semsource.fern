@@ -291,11 +291,11 @@ function generic_decl(fd: ast.FuncDecl): bool {
   if fd.type_params.len() > 0 || fd.all_type_params.len() > 0 {
     return true;
   }
-  if spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || util.any_str(fd.ret_fn_param_types, (t: string): bool => spelled_typevar(t)) {
+  if spelled_typevar(fd.ret_type) || typeref.sig_any(fd.ret_sig, (t: string): bool => spelled_typevar(t)) {
     return true;
   }
   for p in fd.params {
-    if spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || util.any_str(p.fn_param_types, (t: string): bool => spelled_typevar(t)) {
+    if spelled_typevar(p.type_name) || typeref.sig_any(p.sig, (t: string): bool => spelled_typevar(t)) {
       return true;
     }
   }
@@ -6333,7 +6333,7 @@ function decl_param_mode(fd: ast.FuncDecl, at: i32, t: typeinfo.Type): passing.M
 }
 
 function coarse_fn_tag_without_contract(fd: ast.FuncDecl): bool {
-  return fd.ret_fn_ret.len() == 0 && typeref.is_coarse_fn_tag(fd.ret_type);
+  return fd.ret_sig.is_none() && typeref.is_coarse_fn_tag(fd.ret_type);
 }
 
 function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -6613,21 +6613,21 @@ function impls_of(list: ast.ImplInfo[]): Impls {
 function declared_dyn_implementers(mod: ast.Module, impls: Impls): string[] {
   let sets: string[] = [];
   for fd in mod.funcs {
-    sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.ret_fn_ret, spelled_dyn_sets(fd.receiver_type, sets)));
-    for t in fd.ret_fn_param_types {
+    sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.receiver_type, sets));
+    for t in typeref.sig_spellings(fd.ret_sig) {
       sets = spelled_dyn_sets(t, sets);
     }
     for p in fd.params {
-      sets = spelled_dyn_sets(p.type_name, spelled_dyn_sets(p.fn_ret, sets));
-      for t in p.fn_param_types {
+      sets = spelled_dyn_sets(p.type_name, sets);
+      for t in typeref.sig_spellings(p.sig) {
         sets = spelled_dyn_sets(t, sets);
       }
     }
   }
   for sd in mod.structs {
     for f in sd.fields {
-      sets = spelled_dyn_sets(f.type_name, spelled_dyn_sets(f.fn_ret, sets));
-      for t in f.fn_param_types {
+      sets = spelled_dyn_sets(f.type_name, sets);
+      for t in typeref.sig_spellings(f.sig) {
         sets = spelled_dyn_sets(t, sets);
       }
     }
@@ -8846,7 +8846,7 @@ function closure_fields(mod: ast.Module): string[] {
   let out: string[] = [];
   for sd in mod.structs {
     for f in sd.fields {
-      if f.fn_ret.len() > 0 || f.fn_param_types.len() > 0 {
+      if f.sig.is_some() {
         out = out.append(f.name);
       }
     }

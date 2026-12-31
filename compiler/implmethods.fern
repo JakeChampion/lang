@@ -40,9 +40,9 @@ pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_cons
   to = to.append(im.impl_type);
   let params: ast.ParamDecl[] = [];
   for pd in m.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, from, to), fn_ret: typeref.subst_ty(pd.fn_ret, from, to), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, from, to) });
+    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, from, to), sig: typeref.subst_sig(pd.sig, from, to) });
   }
-  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: typeref.subst_ty(m.ret_type, from, to), ret_fn_ret: typeref.subst_ty(m.ret_fn_ret, from, to), ret_fn_param_types: typeref.subst_ty_each(m.ret_fn_param_types, from, to), body: typesubst.trait_const_reads(m, typesubst.subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
+  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: typeref.subst_ty(m.ret_type, from, to), ret_sig: typeref.subst_sig(m.ret_sig, from, to), body: typesubst.trait_const_reads(m, typesubst.subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
   let modules: string[] = [];
   for i in 0..m.type_params.len() {
     let module = m.module;
