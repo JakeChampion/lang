@@ -353,7 +353,7 @@ function join_open_struct_args(a: typeinfo.Type[], b: typeinfo.Type[]): typeinfo
     let joined = join_result_types(a[i], b[i]);
     if unknown_with_reason(a[i], OPEN_STRUCT_ARGUMENT) {
       out = out.append(b[i]);
-    } else if holds_any_unknown(a[i]) && !is_unknown(joined) {
+    } else if (holds_any_unknown(a[i]) || holds_bare_enum(a[i])) && !is_unknown(joined) {
       out = out.append(joined);
     } else {
       out = out.append(a[i]);
@@ -6681,10 +6681,12 @@ function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk,
   false
 }
 
-// joined_open_parts is the join of the tuples or arrays a and b when one of
-// them has an open part that the other can give. In each other case it is a.
+// joined_open_parts is the join of the tuples, arrays or structs a and b when
+// one of them has an open part that the other can give. In each other case it
+// is a.
 function joined_open_parts(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
-  if (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b)) {
+  let tuples = (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b));
+  if tuples || typeinfo.is_record(b) && (holds_bare_enum(a) || holds_bare_enum(b)) {
     let joined = join_payload_types(a, b);
     return if is_unknown(joined) { a } else { joined };
   }
@@ -51272,7 +51274,8 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
   }
   if let ast.ExprStructLit(sl) = e {
-    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s) });
+    let written = if open_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
+    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   let ast.ExprCall(c) = e else {
     return e;
@@ -51318,12 +51321,36 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   for i in 0..c.args.len() {
     let arg = c.args[i];
     let open = if let ast.ExprCall(ac) = arg { open_type_argument(ac, s) } else { false };
-    if i < sig.param_type_names.len() && (open || open_argument(arg, s)) {
+    if i < sig.param_type_names.len() && (open || open_argument(arg, s) || generic_call_value(arg, s)) {
       arg = stamped_at_dest(arg, type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names()), s);
     }
     args = args.append(arg);
   }
   ast.ExprCall(ast.ExprCall { ...c, args: args, type_args: spelled })
+}
+
+// open_struct_lit is true for a literal of a generic struct whose fields give
+// a type argument with a bare `None`, such as `Box { v: None }`.
+function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
+  if sl.has_base {
+    return false;
+  }
+  let Some(sig) = s.literal_struct(sl) else {
+    return false;
+  };
+  sig.type_params.len() > 0 && struct_lit_args(sl, sig, s).any((arg: typeinfo.Type) => holds_open_enum(arg, s))
+}
+
+// struct_lit_instance is the spelling of dest when it is a settled instance of
+// the struct of sl. In each other case it is what sl writes.
+function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): string {
+  let typeinfo.TypeStruct(ts) = dest else {
+    return sl.written;
+  };
+  if ts.name != sl.type_name || holds_open_enum(dest, s) || width_open(dest) {
+    return sl.written;
+  }
+  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([dest], s)[0]))
 }
 
 // open_call_receiver is true when c is a method call on a generic call that
@@ -51338,8 +51365,9 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
 
 // generic_call_value is true when e, a part of e or a value that the value
 // block e gives is a call of a generic function with no type arguments, or a
-// method call on an open call. A part is an element of an array or tuple
-// literal, a field value of a struct literal or a payload of a variant.
+// method call on an open call, or an open_struct_lit. A part is an element of
+// an array or tuple literal, a field value of a struct literal or a payload of
+// a variant.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return any_generic_call_value(a.elements, s);
@@ -51348,7 +51376,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     return any_generic_call_value(t.elements, s);
   }
   if let ast.ExprStructLit(sl) = e {
-    return any_generic_call_value(sl.field_values, s);
+    return open_struct_lit(sl, s) || any_generic_call_value(sl.field_values, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
@@ -55098,6 +55126,11 @@ function holes_fit_all(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
     }
   }
   true
+}
+
+// holds_bare_enum is true when a part of t is the type of a `None` alone.
+function holds_bare_enum(t: typeinfo.Type): bool {
+  bare_type(t) || typeinfo.any_child(t, holds_bare_enum)
 }
 
 // holds_joinable_part is true when a part of t is open: an enum with an open
