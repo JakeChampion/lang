@@ -262,3 +262,24 @@ func bodyIdents(b *ast.Block) map[string]bool {
 	}
 	return out
 }
+
+func TestOrphanImplGivesNoErrorInTheTraitsDefaultBody(t *testing.T) {
+	const impl = `import "core/cmp";
+impl cmp.Hash for FileStat { function (self: FileStat) hash(): i32 { return 0; } }
+`
+	for name, src := range map[string]string{
+		"no call":            impl + "function main(): i32 { return 0; }\n",
+		"call of the method": impl + "function f(s: FileStat): i32 { return s.hash(); }\nfunction main(): i32 { return 0; }\n",
+		"call of a default":  impl + "function f(s: FileStat): i32 { return s.hash_seeded(3); }\nfunction main(): i32 { return 0; }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkModuleSource(t, src)
+			if err == nil {
+				t.Fatal("got no error, want the E021 of the orphan impl")
+			}
+			if msg := err.Error(); !strings.Contains(msg, "orphan impl") || strings.Contains(msg, "no field or method") {
+				t.Errorf("want the orphan impl error only, got:\n%v", err)
+			}
+		})
+	}
+}
