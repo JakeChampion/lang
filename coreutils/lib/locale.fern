@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "core/cmp";
 import "std/string";
 import "std/u8";
@@ -313,14 +314,14 @@ function glibc_dirs(): (string[], bool) {
 // The category data can be a file, or SYS_<category> inside a directory.
 function category_file(dir: string, category: string): string {
   let path = dir + "/" + category;
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return "";
   };
   if !st.is_dir {
     return path;
   }
   let nested = path + "/SYS_" + category;
-  if let Ok(_) = stat(nested) {
+  if let Ok(_) = filesystem.metadata(nested) {
     return nested;
   }
   ""
@@ -528,7 +529,7 @@ function glibc_category_file(category: string, index: i32): Option[CategoryFile]
     for d in dirs {
       let path = category_file(d + "/" + variant, category);
       if path != "" {
-        if let Ok(st) = stat(path) {
+        if let Ok(st) = filesystem.metadata(path) {
           return Some(CategoryFile { path: path, base: 0i64, length: st.size, name: name });
         }
       }
@@ -929,7 +930,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if category != "LC_CTYPE" && !p.has_codeset {
           return true;
         }
-        let Ok(st) = stat(path) else {
+        let Ok(st) = filesystem.metadata(path) else {
           return false;
         };
         let actual = category_codeset(path, 0i64, st.size, category);
@@ -1043,7 +1044,7 @@ pub function darwin_ctype_utf8(head: u8[]): bool {
 function darwin_file(dirs: string[], file: string, ctype: bool): bool {
   for d in dirs {
     let path = d + "/" + file;
-    if let Ok(st) = stat(path) {
+    if let Ok(st) = filesystem.metadata(path) {
       if !st.is_dir {
         if ctype {
           let Ok(rd) = open_reader(path) else {

@@ -34,7 +34,7 @@ function test_save_and_list(): test.TestOutcome {
   let two = shown(store.list(d));
   let again = store.save(d, a, [turn("What is a fern?", "A plant."), turn("Why?", "It grows.")], "");
   let moved = shown(store.list(d));
-  let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, read_dir(d).unwrap_or([]).len().to_string()];
+  let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, filesystem.entries(d).unwrap_or([]).len().to_string()];
   let gone = remove_dir_all(d);
   test.assert_eq(got.join("\n"), "\n1\n2\n2:Second \"question\" | 1:What is a fern?\n3\n3:What is a fern? | 2:Second \"question\"\n2")
 }
@@ -115,7 +115,7 @@ function test_person(): test.TestOutcome {
   let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
   let early = store.person(d);
   let spoiled = write_file(d + "/person.json", "[1]");
-  let got = [none.name + none.notes + none.facts.len().to_string() + none.memory.to_string(), who.facts.join(";") + who.memory.to_string() + who.suggests.to_string(), early.name + early.facts.len().to_string() + early.memory.to_string() + early.suggests.to_string(), kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), stat(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
+  let got = [none.name + none.notes + none.facts.len().to_string() + none.memory.to_string(), who.facts.join(";") + who.memory.to_string() + who.suggests.to_string(), early.name + early.facts.len().to_string() + early.memory.to_string() + early.suggests.to_string(), kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), filesystem.metadata(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
   test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"falsefalse|Bo0truetrue|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false")
 }
 

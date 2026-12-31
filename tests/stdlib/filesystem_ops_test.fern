@@ -138,7 +138,7 @@ function test_open_writer_with_private_bit(): test.TestOutcome {
   };
   let closed = w.close();
   let mode = 0u32;
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       mode = st.mode & 511u32;
     },
@@ -188,7 +188,7 @@ function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
           return test.fail("write c failed");
         }
       }
-      match read_dir(dir) {
+      match filesystem.entries(dir) {
         Ok(names) => {
           let sorted = cmp.sort(names);
           match remove_dir_all(dir) {
@@ -240,7 +240,7 @@ function test_remove_file_removes_a_single_file(): test.TestOutcome {
           return test.fail("remove_file returned Err");
         }
       }
-      match read_dir(dir) {
+      match filesystem.entries(dir) {
         Ok(names) => {
           match remove_dir_all(dir) {
             Ok(_) => {},
@@ -300,7 +300,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
           return test.fail("write into the created chain failed");
         }
       }
-      match read_dir(dir + "/one/two") {
+      match filesystem.entries(dir + "/one/two") {
         Ok(names) => {
           match remove_dir_all(dir) {
             Ok(_) => {},

@@ -85,8 +85,9 @@ function page(req: HttpRequest): HttpResponse {
 }
 
 function handle(req: HttpRequest, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  use req <- compress.compressed(req);
-  return Ok(page(req));
+  compress.compressed(req, (req: HttpRequest) => {
+    return Ok(page(req));
+  })
 }
 
 function main(): i32 {

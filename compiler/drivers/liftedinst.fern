@@ -1,0 +1,33 @@
+// Lifted SSA instructions from the text form of their names, for the tests.
+import "../ast";
+import "../ir";
+import "../ssa";
+import "std/option";
+import "std/string";
+
+// The IR kind that the lift gives an op of kind `kind_tag` named `name`. A UNARY
+// or TERNARY name can carry operands after a colon, as in "int_cast:u8". The
+// lift spells `not` as "!" and the 16-bit `load` as "load_u16".
+pub function kind(kind_tag: ssa.InstKind, name: string): ir.OpKind {
+  if kind_tag != ssa.BinaryIns && kind_tag != ssa.UnaryIns && kind_tag != ssa.TernaryIns {
+    return ir.NoKind;
+  }
+  let end = 0;
+  while end < name.len() && name[end] != b':' {
+    end += 1;
+  }
+  let base = slice_unchecked(name, 0, end).to_owned();
+  match base {
+    "!" => ir.NotKind,
+    "load_u16" => ir.LoadKind,
+    _ => ir.kind_named(base).unwrap_or(ir.NoKind),
+  }
+}
+
+// The lifted instruction of kind `kind_tag` named `name`. A binary op with an
+// IR kind holds no name in `str`.
+pub function inst(kind_tag: ssa.InstKind, result: i32, args: i32[], imm: i32, name: string): ssa.SInst {
+  let ir_kind = kind(kind_tag, name);
+  let text = if kind_tag == ssa.BinaryIns && ir_kind != ir.NoKind { "" } else { name };
+  ssa.SInst { op: ast.NoOp, kind_tag: kind_tag, result: result, args: args, imm: imm, str: text, ir_kind: ir_kind, counted: false }
+}

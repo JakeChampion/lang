@@ -15,6 +15,7 @@ import "./ssacreditorigins" as origins;
 import "./ssacreditunits" as units;
 import "./ssacreditprepare" as preparation;
 import "../passing";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -129,10 +130,10 @@ function renamed(name: string): string {
 function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResult {
   let ops: ir.Op[] = [];
   for op in b.ops {
-    if !rename && b.name == "require" && op.kind_tag == ir.kind_id("return") {
+    if !rename && b.name == "require" && op.kind_tag == ir.ReturnKind {
       ops = ops.append(ir.op_call_direct("unknown_effect", 0)).append(ir.op_drop());
     }
-    ops = ops.append(if rename && op.kind_tag == ir.kind_id("call_direct") { ir.Op { ...op, str: renamed(op.str) } } else { op });
+    ops = ops.append(if rename && op.kind_tag == ir.CallDirectKind { ir.Op { ...op, str: renamed(op.str) } } else { op });
   }
   irtables.LowerResult { ...b, name: if rename { renamed(b.name) } else { b.name }, ops: ops }
 }
@@ -154,7 +155,7 @@ function bad_return(sub: ircore.Sub, local: i32): ircore.Sub {
   for b in util.append_all(sub.bodies, sub.extra) {
     let ops: ir.Op[] = [];
     for op in b.ops {
-      if b.name == "handoff" && op.kind_tag == ir.kind_id("return") {
+      if b.name == "handoff" && op.kind_tag == ir.ReturnKind {
         ops = ops.append(ir.op_drop()).append(ir.op_load_local(local));
       }
       ops = ops.append(op);
@@ -183,7 +184,7 @@ function continuation_controls(sub: ircore.Sub): () {
   }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let original = semlower.driven(boxed.parsed(source(generic, true), ["parent", "replace", "handoff"]), target).sub;
     check(original, "replace", "scalar call may exit with unproved caller obligations");
@@ -212,9 +213,9 @@ function main(): i32 {
   preparation.run();
   runtime_binding.run(source(false, false), false);
   runtime_binding.run(source(false, true), true);
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("typed wrapper continuation controls passed");
   0
 }

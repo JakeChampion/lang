@@ -9,6 +9,7 @@ import "./parser";
 import "./util";
 import "core/cmp";
 import "std/string";
+import "std/option";
 
 // The first place where the output does not keep the program of the input.
 // A line of 0 says that the two are the same.
@@ -207,7 +208,8 @@ function items(lx: lexer.LexResult): Item[] {
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
-// forms become the short one, as does `x: (x)`.
+// forms become the short one, as does `x: (x)`. The base of a struct update
+// has the spelling `..s` or `...s`, and both become the second.
 function without_shorthand(xs: Item[]): Item[] {
   let out: Item[] = [];
   let next = 0;
@@ -215,7 +217,11 @@ function without_shorthand(xs: Item[]): Item[] {
     if i < next {
       continue;
     }
-    out = out.append(xs[i]);
+    let it = xs[i];
+    if it.key == "p.." && i > 0 && xs[i - 1].key == "p{" && i + 1 < xs.len() && xs[i + 1].key != "p}" {
+      it = Item { ...it, key: "p..." };
+    }
+    out = out.append(it);
     next = i + 1;
     if i + 2 < xs.len() && xs[i].key[0] == b'w' && xs[i + 1].key == "p:" {
       for at in i + 2..xs.len() {
@@ -611,7 +617,7 @@ function shape(pf: parser.ParsedFmt): Entry[] {
 }
 
 function param_shape(p: ast.ParamDecl): string {
-  " (" + unplaced(p.name) + ": " + p.type_name + flag("own", p.own) + flag("recv", p.recv) + flag("send", p.send) + flag("default", p.has_default) + ")"
+  " (" + unplaced(p.name) + ": " + p.type_name + flag("own", p.own) + flag("recv", p.recv) + flag("send", p.send) + flag("default", p.default_value.is_some()) + ")"
 }
 
 function params_shape(params: ast.ParamDecl[]): string {
@@ -627,8 +633,8 @@ function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
   let marks = flag("pub", f.is_pub) + flag("package", f.is_package) + flag("const", f.is_const) + flag("async", f.async) + flag("unsafe", f.is_unsafe) + flag("fip", f.fip) + flag("fbip", f.fbip) + flag("noinline", f.no_inline) + flag("inline", f.always_inline) + flag("weak", f.import_form.weak) + flag("data", f.import_form.data) + " " + f.import_form.fixed.to_string() + " " + f.import_iface + " " + f.import_wit;
   out = out.append(Entry { line: f.line, text: head + marks + " " + num(f.body.len()) });
   for p in f.params {
-    if p.has_default {
-      out = expr_shape(p.default_value, out);
+    if let Some(value) = p.default_value {
+      out = expr_shape(value, out);
     }
   }
   stmts_shape(f.body, out)
@@ -678,15 +684,15 @@ function pattern_shape(p: ast.Pattern): string {
       return "_";
     },
     ast.PatLiteral(l) => {
-      return "literal" + flag("range", l.has_range) + flag("inclusive", l.range_inclusive) + " @" + unplaced(l.at_binding);
+      return "literal" + flag("range", l.range.is_some()) + flag("inclusive", l.range.is_some_and((end: ast.RangeEnd): bool => end.inclusive)) + " @" + unplaced(l.at_binding);
     },
     ast.PatVariant(v) => {
-      let out: string[] = [v.type_name, " ", unplaced(v.binding), words(v.extra_bindings), " @", unplaced(v.at_binding), " {", words(v.field_names), "}", words(v.tup_binds), flag("record", v.record_syntax), flag("rest", v.rest_written), flag("bare", v.bare_name), flag("literal", v.has_lit_cond), " ["];
+      let out: string[] = [v.type_name, " ", unplaced(v.binding), words(v.extra_bindings), " @", unplaced(v.at_binding), " {", words(v.field_names), "}", words(astwalk.elem_binders(v.elems, [])), flag("record", v.record_syntax), flag("rest", v.rest_written), flag("bare", v.bare_name), flag("literal", v.lit_cond.is_some()), " ["];
       for n in v.nested {
         out = out.append(" ");
         out = out.append(pattern_shape(n));
       }
-      for n in v.tup_pats {
+      for n in astwalk.elem_patterns(v.elems) {
         out = out.append(" ");
         out = out.append(pattern_shape(n));
       }
@@ -720,7 +726,7 @@ function stmt_entry(st: ast.Stmt, own out: Entry[]): Entry[] {
     ast.StmtMatch(m) => {
       let arms: string[] = ["match"];
       for arm in m.arms {
-        arms = arms.append(" (" + pattern_shape(arm.pattern) + flag("if", arm.has_guard) + flag("or", arm.alt_cont) + " " + num(arm.body.len()) + ")");
+        arms = arms.append(" (" + pattern_shape(arm.pattern) + flag("if", arm.guard.is_some()) + flag("or", arm.alt_cont) + " " + num(arm.body.len()) + ")");
       }
       return out.append(Entry { line: line, text: util.str_join_chunks(arms) });
     },
@@ -779,7 +785,7 @@ function expr_entry(e: ast.Expr, own out: Entry[]): Entry[] {
       return out.append(Entry { line: line, text: "slice" + flag("open_start", s.open_start) + flag("open_end", s.open_end) });
     },
     ast.ExprStructLit(s) => {
-      return out.append(Entry { line: line, text: "record " + s.type_name + words(s.field_names) + flag("base", s.has_base) });
+      return out.append(Entry { line: line, text: "record " + s.type_name + words(s.field_names) + flag("base", s.base.is_some()) });
     },
     ast.ExprFieldAccess(fa) => {
       return out.append(Entry { line: line, text: "field ." + fa.field });

@@ -313,10 +313,11 @@ pub function routes[P: platform.Platform](): router.Router[P] {
 }
 
 function user[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
-  use logged <- accesslog.logged(req, plat);
-  let id: string = params.param("id")?;
-  let resp: HttpResponse = plat.http(fetch.get("http://directory.internal/users/" + id))?;
-  Ok(http.json_status(resp.status, resp.body_text_lossy()))
+  accesslog.logged(req, plat, (logged: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => {
+    let id: string = params.param("id")?;
+    let resp: HttpResponse = plat.http(fetch.get("http://directory.internal/users/" + id))?;
+    Ok(http.json_status(resp.status, resp.body_text_lossy()))
+  })
 }
 
 function main(): i32 {
@@ -330,8 +331,8 @@ refused when the router is built, and `handler()` reports it and exits
 before anything is served, never a surprise at the request. The handler
 fails with `?` on a missing parameter or a directory that did not answer,
 and the router turns each into its reply. The middleware
-is an ordinary function whose last parameter is the handler it wraps,
-composed with `use`; every request leaves one JSON line through `plat.log`.
+is an ordinary function whose last parameter is the handler it wraps.
+Every request leaves one JSON line through `plat.log`.
 
 Because the handler reaches the directory only through `plat`, it runs
 unchanged on a simulated platform, where the network is scripted and the

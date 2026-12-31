@@ -92,7 +92,7 @@ pub function size(m: install.Manifest): i64 {
 // `others` that has the same one, when `to` does not have it. The Moonshine
 // models have one tokenizer, so the person gets it one time.
 pub function lend_words(others: string[], to: string, m: install.Manifest): () {
-  if stat(to + "/" + TOKENIZER).is_ok() {
+  if filesystem.metadata(to + "/" + TOKENIZER).is_ok() {
     return;
   }
   for dir in others {
@@ -110,7 +110,7 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): () {
 // have it. Hugging Face gives the tokenizer as a page of text, so a browser
 // shows it and does not download it.
 pub function give_words(bytes: u8[], to: string, m: install.Manifest): () {
-  if stat(to + "/" + TOKENIZER).is_err() {
+  if filesystem.metadata(to + "/" + TOKENIZER).is_err() {
     let put = m.put_bytes(to, TOKENIZER, bytes);
   }
 }
@@ -137,10 +137,10 @@ function shown(r: Result[(), install.Error]): Result[(), string] {
 // Whether the file at `made` is there and is not older than the file at
 // `source`.
 function is_fresh(made: string, source: string): bool {
-  let Ok(m) = stat(made) else {
+  let Ok(m) = filesystem.metadata(made) else {
     return false;
   };
-  let Ok(s) = stat(source) else {
+  let Ok(s) = filesystem.metadata(source) else {
     return false;
   };
   m.mtime > s.mtime || m.mtime == s.mtime && m.mtime_nsec >= s.mtime_nsec
@@ -150,7 +150,7 @@ function is_fresh(made: string, source: string): bool {
 // such copies. False if one stays.
 function drop_half(dir: string): bool {
   let ok = true;
-  for name in read_dir(dir).unwrap_or([]) {
+  for name in filesystem.entries(dir).unwrap_or([]) {
     if name.starts_with(HALF) {
       ok = remove_file(dir + "/" + name).is_ok() && ok;
     }
@@ -184,7 +184,7 @@ pub function half_weights(dir: string): Option[string] {
 // The path of the weights that the processor reads faster.
 function best_weights(dir: string): string {
   let blocks = dir + "/" + BLOCKS;
-  if stat(blocks).is_ok() {
+  if filesystem.metadata(blocks).is_ok() {
     return blocks;
   }
   let full = dir + "/" + WEIGHTS;
@@ -337,7 +337,7 @@ pub function megabytes(dir: string, m: install.Manifest): i64 {
     names = names.append(f.name);
   }
   for name in names {
-    if let Ok(st) = stat(dir + "/" + name) {
+    if let Ok(st) = filesystem.metadata(dir + "/" + name) {
       total += st.size;
     }
   }
@@ -492,7 +492,7 @@ pub function load(dir: string, kind: Kind): Result[Loaded, string] {
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  if stat(path).is_err() {
+  if filesystem.metadata(path).is_err() {
     return Err("NO MODEL");
   }
   let ears = match kind {

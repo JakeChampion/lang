@@ -353,7 +353,7 @@ function stat_child(top: Frame, path: string, name: string): Result[FileStat, Io
       return d.stat(name);
     },
     None => {
-      return stat(path);
+      return filesystem.metadata(path);
     }
   }
 }
@@ -443,7 +443,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     if c.deref != deref_none() && is_symlink(st) {
       let resolved = false;
-      match stat(arg) {
+      match filesystem.metadata(arg) {
         Ok(s) => {
           st = s;
           resolved = true;
@@ -551,7 +551,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
           let held: Option[Dir] = None;
           let listed: Result[string[], IoError] = Err(Unsupported);
           if target_os() == "wasi" {
-            listed = canon.byte_dir_names(read_dir_bytes(p_path));
+            listed = canon.byte_dir_names(filesystem.entries_bytes(p_path));
           } else {
             match open_child(stack, sp, p_path, p_name, p_via_link) {
               Ok(d) => {

@@ -31,15 +31,15 @@ let types: typeinfo.Type[] = [root, i32t, saa, sa, st, st, sa, bt, ia, i32t, pai
 let params: typeinfo.Type[] = [root, i32t];
 let result: typeinfo.Type = st;
 let insts: ssa.SInst[] = [
-    inst(6, 0, [], 0), inst(6, 1, [], 1),
-    inst(ssasem.tuple_get(), 2, [0], 0),
-    inst(ssasem.array_get(), 3, [2, 1], 0),
-    inst(ssasem.array_get(), 4, [3, 1], 0),
-    inst(7, 5, [4], 0), inst(ssasem.array_new(), 6, [5], 0),
-    inst(ssasem.tuple_get(), 7, [0], 1),
-    inst(ssasem.array_new(), 8, [1], 0),
-    inst(ssasem.array_get(), 9, [8, 1], 0),
-    inst(ssasem.tuple_new(), 10, [5, 9], 0)
+    inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+    inst(ssa.TupleGetSem, 2, [0], 0),
+    inst(ssa.ArrayGetSem, 3, [2, 1], 0),
+    inst(ssa.ArrayGetSem, 4, [3, 1], 0),
+    inst(ssa.CopyIns, 5, [4], 0), inst(ssa.ArrayNewSem, 6, [5], 0),
+    inst(ssa.TupleGetSem, 7, [0], 1),
+    inst(ssa.ArrayNewSem, 8, [1], 0),
+    inst(ssa.ArrayGetSem, 9, [8, 1], 0),
+    inst(ssa.TupleNewSem, 10, [5, 9], 0)
 ];
 let graph = ssa.SFunc { name: "semantic", nparams: 2, nvals: 11, entry: 7, takes_env: false,
     blocks: [ssa.SBlock { id: 7, insts: insts, preds: [], term: ret(5) }] };
@@ -47,23 +47,23 @@ let graph = ssa.SFunc { name: "semantic", nparams: 2, nvals: 11, entry: 7, takes
 
 const semanticHelpers = `
 function field(value: i32, parent: i32, index: i32, name: string): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: value, args: [parent], imm: index, str: name, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: value, args: [parent], imm: index, str: name, counted: false };
 }
-function inst(kind: i32, value: i32, args: i32[], imm: i32): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
+function inst(kind: ssa.InstKind, value: i32, args: i32[], imm: i32): ssa.SInst {
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
 }
 function variant_make(value: i32, name: string, args: i32[]): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_new(), result: value, args: args, imm: 0, str: name, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: value, args: args, imm: 0, str: name, counted: false };
 }
 function variant_test(value: i32, subject: i32, name: string): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_is(), result: value, args: [subject], imm: 0, str: name, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantIsSem, result: value, args: [subject], imm: 0, str: name, counted: false };
 }
 function variant_field(value: i32, subject: i32, index: i32, name: string): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_get(), result: value, args: [subject], imm: index, str: name, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantGetSem, result: value, args: [subject], imm: index, str: name, counted: false };
 }
 function branch_on(cond: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrIfTerm, value: 0, cond: cond, target: 0, t: 17, f: 27, targets: [] }; }
 function call_inst(value: i32, callee: string, args: i32[]): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: value, args: args, imm: 0, str: callee, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: value, args: args, imm: 0, str: callee, counted: false };
 }
 function contract(name: string, params: typeinfo.Type[], modes: passing.Mode[], result: typeinfo.Type): ssasem.Contract {
     return ssasem.Contract { name: name, params: params, modes: modes, result: result };
@@ -132,10 +132,10 @@ function type_checks(): i32 {
 const semanticPhi = `
 params = [bt, st, st]; types = [bt, st, st, st]; result = st;
 graph = ssa.SFunc { name: "phi", nparams: 3, nvals: 4, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2)], term: branch() },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2)], term: branch() },
     ssa.SBlock { id: 27, preds: [7], insts: [], term: br(37) },
     ssa.SBlock { id: 17, preds: [7], insts: [], term: br(37) },
-    ssa.SBlock { id: 37, preds: [17, 27], insts: [inst(8, 3, [1, 2], 0)], term: ret(3) }
+    ssa.SBlock { id: 37, preds: [17, 27], insts: [inst(ssa.PhiIns, 3, [1, 2], 0)], term: ret(3) }
 ] };
 `
 
@@ -143,7 +143,7 @@ const semanticArrayLend = `
 let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true });
 params = [ia]; types = [ia, av]; result = av;
 graph = ssa.SFunc { name: "lend", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.array_lend(), 1, [0], 0)], term: ret(1) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ArrayLendSem, 1, [0], 0)], term: ret(1) }
 ] };
 `
 
@@ -152,7 +152,7 @@ let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned
 let bv: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true });
 params = [st]; types = [st, bv]; result = bv;
 graph = ssa.SFunc { name: "byte_view", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.str_byte_view(), 1, [0], 0)], term: ret(1) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.StrByteViewSem, 1, [0], 0)], term: ret(1) }
 ] };
 `
 
@@ -161,18 +161,18 @@ let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view
 let stored: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [ia, ia] });
 params = [stored, bt]; types = [stored, bt, i32t, ia, i32t, av, ia, i32t, av, av, i32t]; result = i32t;
 graph = ssa.SFunc { name: "projected_view_phi", nparams: 2, nvals: 11, entry: 7, takes_env: false, blocks: [
-  ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssa.CONST_INT, 2, [], 0)], term: branch_on(1) },
-  ssa.SBlock { id: 17, preds: [7], insts: [inst(ssasem.tuple_get(), 3, [0], 0), inst(ssasem.length(), 4, [3], 0), inst(ssasem.arr_slice(), 5, [3, 2, 4], 0)], term: br(37) },
-  ssa.SBlock { id: 27, preds: [7], insts: [inst(ssasem.tuple_get(), 6, [0], 1), inst(ssasem.length(), 7, [6], 0), inst(ssasem.arr_slice(), 8, [6, 2, 7], 0)], term: br(37) },
-  ssa.SBlock { id: 37, preds: [17, 27], insts: [inst(ssa.PHI, 9, [5, 8], 0), inst(ssasem.length(), 10, [9], 0)], term: ret(10) }
+  ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ConstIntIns, 2, [], 0)], term: branch_on(1) },
+  ssa.SBlock { id: 17, preds: [7], insts: [inst(ssa.TupleGetSem, 3, [0], 0), inst(ssa.LengthSem, 4, [3], 0), inst(ssa.ArrSliceSem, 5, [3, 2, 4], 0)], term: br(37) },
+  ssa.SBlock { id: 27, preds: [7], insts: [inst(ssa.TupleGetSem, 6, [0], 1), inst(ssa.LengthSem, 7, [6], 0), inst(ssa.ArrSliceSem, 8, [6, 2, 7], 0)], term: br(37) },
+  ssa.SBlock { id: 37, preds: [17, 27], insts: [inst(ssa.PhiIns, 9, [5, 8], 0), inst(ssa.LengthSem, 10, [9], 0)], term: ret(10) }
 ] };
 `
 
 const semanticAppendRange = `
 params = [st, view, i32t, i32t]; types = [st, view, i32t, i32t, st]; result = st;
 graph = ssa.SFunc { name: "append_range", nparams: 4, nvals: 5, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2), inst(6, 3, [], 3),
-        inst(ssasem.append_range(), 4, [0, 1, 2, 3], 0)], term: ret(4) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2), inst(ssa.ParamIns, 3, [], 3),
+        inst(ssa.AppendRangeSem, 4, [0, 1, 2, 3], 0)], term: ret(4) }
 ] };
 `
 
@@ -180,8 +180,8 @@ const semanticViewMutation = `
 let av: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true });
 params = [av, i32t, i32t]; types = [av, i32t, i32t, av]; result = av;
 graph = ssa.SFunc { name: "view_mutation", nparams: 3, nvals: 4, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
-        inst(ssasem.append(), 3, [0, 2], 0)], term: ret(3) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2),
+        inst(ssa.AppendSem, 3, [0, 2], 0)], term: ret(3) }
 ] };
 `
 
@@ -195,64 +195,64 @@ let blocks: ssa.SBlock[] = [];
 for block in graph.blocks {
   let code: ssa.SInst[] = [];
   for op in block.insts {
-    code = code.append(if (op.result == 3 || op.result == 6) { inst(ssasem.array_new(), op.result, [], 0) } else { op });
+    code = code.append(if (op.result == 3 || op.result == 6) { inst(ssa.ArrayNewSem, op.result, [], 0) } else { op });
   }
   blocks = blocks.append(ssa.SBlock { ...block, insts: code });
 }
 graph = ssa.SFunc { ...graph, blocks: blocks };
 `, "dependency unavailable at use"},
 		{"array-view-cannot-append", semanticViewMutation, "append receiver must own storage"},
-		{"array-view-cannot-update", semanticViewMutation + "graph = change(graph, 3, inst(ssasem.with(), 3, [0, 1, 2], 0));", "with receiver must own storage"},
-		{"array-view-needs-owned-construction", semanticArrayLend + "graph = change(graph, 1, inst(ssasem.array_new(), 1, [], 0));", "array construction must own storage"},
+		{"array-view-cannot-update", semanticViewMutation + "graph = change(graph, 3, inst(ssa.WithSem, 3, [0, 1, 2], 0));", "with receiver must own storage"},
+		{"array-view-needs-owned-construction", semanticArrayLend + "graph = change(graph, 1, inst(ssa.ArrayNewSem, 1, [], 0));", "array construction must own storage"},
 		{"append-range", semanticAppendRange, ""},
-		{"append-range-arity", semanticAppendRange + "graph = change(graph, 4, inst(ssasem.append_range(), 4, [0, 1, 2], 0));", "append range arity"},
+		{"append-range-arity", semanticAppendRange + "graph = change(graph, 4, inst(ssa.AppendRangeSem, 4, [0, 1, 2], 0));", "append range arity"},
 		{"append-range-view-receiver", semanticAppendRange + "types = types.with(0, view); params = params.with(0, view);", "append range string type"},
 		{"append-range-bound-type", semanticAppendRange + "types = types.with(2, st); params = params.with(2, st);", "append range bound type"},
 		{"byte-view", semanticByteView, ""},
 		{"byte-view-string-view", semanticByteView + "types = [view, bv]; params = [view];", ""},
 		{"byte-view-call", semanticByteView + `calls = [contract("lend", [st], [passing.Borrow], bv)]; anchors = [ssasem.Anchor { name: "lend", params: [0] }]; graph = change(graph, 1, call_inst(1, "lend", [0]));`, ""},
-		{"byte-view-literal", semanticByteView + `params = []; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 5, result: 0, args: [], imm: 0, str: "hello", counted: false });`, ""},
+		{"byte-view-literal", semanticByteView + `params = []; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: 0, args: [], imm: 0, str: "hello", counted: false });`, ""},
 		{"byte-view-local-source", semanticByteView + `params = []; calls = [contract("source", [], [], st)]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, call_inst(0, "source", []));`, ""},
-		{"array-view-local-source", semanticByteView + `let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); params = []; types = [owned, bv]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, inst(ssasem.array_new(), 0, [], 0)); graph = change(graph, 1, inst(ssasem.array_lend(), 1, [0], 0));`, ""},
-		{"byte-view-tuple", semanticByteView + `result = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [bv, bv] }); types = types.append(result); let b = graph.blocks[0]; graph = ssa.SFunc { ...graph, nvals: 3, blocks: [ssa.SBlock { ...b, insts: b.insts.append(inst(ssasem.tuple_new(), 2, [1, 1], 0)), term: ret(2) }] };`, ""},
-		{"byte-view-arity", semanticByteView + "graph = change(graph, 1, inst(ssasem.str_byte_view(), 1, [], 0));", "str bytes arity"},
+		{"array-view-local-source", semanticByteView + `let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); params = []; types = [owned, bv]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, inst(ssa.ArrayNewSem, 0, [], 0)); graph = change(graph, 1, inst(ssa.ArrayLendSem, 1, [0], 0));`, ""},
+		{"byte-view-tuple", semanticByteView + `result = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [bv, bv] }); types = types.append(result); let b = graph.blocks[0]; graph = ssa.SFunc { ...graph, nvals: 3, blocks: [ssa.SBlock { ...b, insts: b.insts.append(inst(ssa.TupleNewSem, 2, [1, 1], 0)), term: ret(2) }] };`, ""},
+		{"byte-view-arity", semanticByteView + "graph = change(graph, 1, inst(ssa.StrByteViewSem, 1, [], 0));", "str bytes arity"},
 		{"byte-view-receiver", semanticByteView + "types = [ia, bv]; params = [ia];", "str bytes receiver"},
 		{"byte-view-cannot-own", semanticByteView + "result = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); types = [st, result];", "str bytes result"},
 		{"byte-view-element-type", semanticByteView + "result = typeinfo.TypeArray(typeinfo.TypeArray { elem: i32t, view: true }); types = [st, result];", "str bytes result"},
-		{"byte-copy-cannot-view", semanticByteView + "graph = change(graph, 1, inst(ssasem.str_bytes(), 1, [0], 0));", "str bytes result"},
-		{"array-view-copy-needs-lend", semanticArrayLend + "graph = change(graph, 1, inst(7, 1, [0], 0));", "copy or phi type"},
+		{"byte-copy-cannot-view", semanticByteView + "graph = change(graph, 1, inst(ssa.StrBytesSem, 1, [0], 0));", "str bytes result"},
+		{"array-view-copy-needs-lend", semanticArrayLend + "graph = change(graph, 1, inst(ssa.CopyIns, 1, [0], 0));", "copy or phi type"},
 		{"array-lend-cannot-own", semanticArrayLend + "types = [av, ia]; params = [av]; result = ia;", "array lend type"},
 		{"array-lend-element-type", semanticArrayLend + "let wrong: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: st, view: true }); types = [ia, wrong]; result = types[1];", "array lend type"},
-		{"array-lend-arity", semanticArrayLend + "graph = change(graph, 1, inst(ssasem.array_lend(), 1, [], 0));", "array lend arity"},
+		{"array-lend-arity", semanticArrayLend + "graph = change(graph, 1, inst(ssa.ArrayLendSem, 1, [], 0));", "array lend arity"},
 		{"phi", semanticPhi, ""},
 		{"phi-view-mismatch", semanticPhi + "types = types.with(2, view); params = params.with(2, view);", "copy or phi type"},
 		{"branch-needs-bool", semanticPhi + "types = types.with(0, i32t); params = params.with(0, i32t);", "condition type"},
 		{"string-view-mismatch", "types = types.with(5, view);", "copy or phi type"},
 		{"projection-result", "types = types.with(4, view);", "array projection type"},
-		{"projection-arity", "graph = change(graph, 3, inst(ssasem.array_get(), 3, [2], 0));", "array projection arity"},
-		{"projection-container", "graph = change(graph, 3, inst(ssasem.array_get(), 3, [0, 1], 0));", "array container type"},
+		{"projection-arity", "graph = change(graph, 3, inst(ssa.ArrayGetSem, 3, [2], 0));", "array projection arity"},
+		{"projection-container", "graph = change(graph, 3, inst(ssa.ArrayGetSem, 3, [0, 1], 0));", "array container type"},
 		{"projection-index", "types = types.with(1, i64t); params = params.with(1, i64t);", "array index type"},
-		{"tuple-index-negative", "graph = change(graph, 2, inst(ssasem.tuple_get(), 2, [0], 0 - 1));", "tuple projection index"},
-		{"tuple-index-large", "graph = change(graph, 2, inst(ssasem.tuple_get(), 2, [0], 2));", "tuple projection index"},
-		{"array-element", "graph = change(graph, 6, inst(ssasem.array_new(), 6, [1], 0));", "array element type"},
-		{"tuple-element", "graph = change(graph, 10, inst(ssasem.tuple_new(), 10, [9, 5], 0));", "tuple element type"},
-		{"tuple-arity", "graph = change(graph, 10, inst(ssasem.tuple_new(), 10, [5], 0));", "tuple construction arity"},
+		{"tuple-index-negative", "graph = change(graph, 2, inst(ssa.TupleGetSem, 2, [0], 0 - 1));", "tuple projection index"},
+		{"tuple-index-large", "graph = change(graph, 2, inst(ssa.TupleGetSem, 2, [0], 2));", "tuple projection index"},
+		{"array-element", "graph = change(graph, 6, inst(ssa.ArrayNewSem, 6, [1], 0));", "array element type"},
+		{"tuple-element", "graph = change(graph, 10, inst(ssa.TupleNewSem, 10, [9, 5], 0));", "tuple element type"},
+		{"tuple-arity", "graph = change(graph, 10, inst(ssa.TupleNewSem, 10, [5], 0));", "tuple construction arity"},
 		{"parameter-type", "params = params.with(1, i64t);", "parameter type or identity"},
-		{"missing-parameter", "graph = change(graph, 1, inst(1, 1, [], 0));", "missing parameter definition"},
+		{"missing-parameter", "graph = change(graph, 1, inst(ssa.ConstIntIns, 1, [], 0));", "missing parameter definition"},
 		{"return-type", "result = view;", "return type"},
 		{"missing-return", "let b = graph.blocks[0]; b = ssa.SBlock { ...b, term: ret(0 - 1) }; graph = ssa.SFunc { ...graph, blocks: [b] };", "missing return value"},
 		{"unknown-type", "types = types.with(5, typeinfo.unchecked());", "unresolved value type"},
 		{"never-value", "types = types.with(5, typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));", "unresolved value type"},
 		{"polymorphic-type", "types = types.with(5, typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true }));", "unresolved value type"},
 		{"opaque-signature", "types = types.with(5, typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: st, params_known: false, once: false }));", "unresolved value type"},
-		{"string-constant", `graph = change(graph, 5, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 5, result: 5, args: [], imm: 0, str: "a", counted: false });`, ""},
-		{"string-constant-type", `graph = change(graph, 9, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 5, result: 9, args: [], imm: 0, str: "a", counted: false });`, "string constant type"},
+		{"string-constant", `graph = change(graph, 5, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: 5, args: [], imm: 0, str: "a", counted: false });`, ""},
+		{"string-constant-type", `graph = change(graph, 9, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: 9, args: [], imm: 0, str: "a", counted: false });`, "string constant type"},
 		{"string-concat", `graph = change(graph, 5, ssa.semantic_binary(5, [4, 4], 0, ast.AddOp));`, ""},
 		{"string-equality", `graph = change(graph, 7, ssa.semantic_binary(7, [4, 5], 0, ast.EqOp));`, ""},
 		{"string-ordering", `graph = change(graph, 7, ssa.semantic_binary(7, [4, 5], 0, ast.LtOp));`, ""},
 		{"string-concat-type", `graph = change(graph, 9, ssa.semantic_binary(9, [4, 4], 0, ast.AddOp));`, "binary operator contract"},
-		{"physical-allocation", "graph = change(graph, 6, inst(14, 6, [5], 0));", "unsupported semantic operation"},
-		{"physical-load", "graph = change(graph, 4, inst(15, 4, [3, 1], 32));", "unsupported semantic operation"},
+		{"physical-allocation", "graph = change(graph, 6, inst(ssa.AllocIns, 6, [5], 0));", "unsupported semantic operation"},
+		{"physical-load", "graph = change(graph, 4, inst(ssa.LoadElemIns, 4, [3, 1], 32));", "unsupported semantic operation"},
 		{"call", `calls = [contract("g", [sa], [passing.Borrow], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, ""},
 		{"call-argument-type", `calls = [contract("g", [ia], [passing.Counted], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call argument type"},
 		{"call-arity", `calls = [contract("g", [sa, i32t], [passing.Borrow, passing.Value], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call arity"},
@@ -268,7 +268,7 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 
 func semanticSource(indices []int) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./passing\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ast\";\n")
+	source.WriteString("import \"./passing\";\nimport \"./ir\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers)
 	main.WriteString("function main(): i32 { if (type_checks() != 0) { return 90; }\n")
 	for _, i := range indices {

@@ -109,9 +109,10 @@ function main(): i32 { unsafe {
 `
 
 const threeReferenceMetadata = `import "./passing"; import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
-import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util"; import "std/string";
-function inst(kind: i32,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return ssa.lifted_inst(kind, result, args, imm, str);}
-function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(11,result,args,0,name);}
+import "./rccertify"; import "./rcsigs"; import "./drivers/liftedinst";
+import "./ssa"; import "./ir"; import "./util"; import "std/string";
+function inst(kind: ssa.InstKind,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return liftedinst.inst(kind, result, args, imm, str);}
+function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(ssa.CallIns,result,args,0,name);}
 function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:ssa.RetTerm,cond:0,target:0,t:0,f:0,value:v, targets: [] };}
 function array_type(): typeinfo.Type {return typeinfo.TypeArray(typeinfo.TypeArray {elem:typeinfo.TypeString(typeinfo.TypeString {tag:0}),view:false});}
 function triple_type(): typeinfo.Type {return typeinfo.TypeTuple(typeinfo.TypeTuple {elements:[array_type(),array_type(),array_type()]});}
@@ -131,16 +132,16 @@ function main(): i32 {
  let ops: ir.Op[]=[ir.op_call_pair_word(0),ir.op_call_pair_word(1),ir.op_ret_pair_word(0),ir.op_ret_pair_word(1),ir.op_ret_scalar_word(1)];
  let ins: ssa.SInst[]=[];let term=ret(8);let np: i32=0;
  if (in_callee) {
-  np=3;ins=[inst(6,0,[],0,""),inst(6,1,[],1,""),inst(6,2,[],2,"")];
-  if (name!="callee-leak-secondary") {ins=ins.append(inst(59,3,[1],2,"ret_word"));}
-  if (name!="callee-leak-third") {ins=ins.append(inst(59,4,[2],if (name=="callee-scalar-cannot-own-third") {4} else {3},"ret_word"));}
+  np=3;ins=[inst(ssa.ParamIns,0,[],0,""),inst(ssa.ParamIns,1,[],1,""),inst(ssa.ParamIns,2,[],2,"")];
+  if (name!="callee-leak-secondary") {ins=ins.append(inst(ssa.FlatOpIns,3,[1],2,"ret_word"));}
+  if (name!="callee-leak-third") {ins=ins.append(inst(ssa.FlatOpIns,4,[2],if (name=="callee-scalar-cannot-own-third") {4} else {3},"ret_word"));}
   term=ret(0);
  } else {
-  ins=[call(0,"triple",[]),inst(59,1,[],0,"call_word"),inst(59,2,[],1,"call_word")];
+  ins=[call(0,"triple",[]),inst(ssa.FlatOpIns,1,[],0,"call_word"),inst(ssa.FlatOpIns,2,[],1,"call_word")];
   if (name!="call-leak-primary" && returned!=0) {ins=ins.append(call(3,"__fern_rc_dec",[0]));}
   if (name!="call-leak-secondary" && returned!=1) {ins=ins.append(call(4,"__fern_rc_dec",[1]));}
   if (name!="call-leak-third" && returned!=2) {ins=ins.append(call(5,"__fern_rc_dec",[2]));}
-  ins=ins.append(inst(1,8,[],0,""));if (returned>=0) {term=ret(returned);}
+  ins=ins.append(inst(ssa.ConstIntIns,8,[],0,""));if (returned>=0) {term=ret(returned);}
  }
  let f=ssa.SFunc {name:"case",nparams:np,nvals:9,blocks:[ssa.SBlock {id:0,insts:ins,term:term,preds:[]}],entry:0,takes_env:false};
  let r=rccertify.certify(f,ops,abis.lookup("case"),abis,rcsigs.table(),rcsigs.op_table());

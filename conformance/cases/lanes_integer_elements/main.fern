@@ -1,0 +1,124 @@
+// The element forms of the integer lane types: a load from a view of the
+// elements of a lane, and a write into an array of them. The view is an
+// array, a part of an array, and a part of a part.
+
+@noinline
+function first_u16(xs: [u16], at: i32): u16x8 {
+  __u16x8_load_elems(xs, at)
+}
+
+@noinline
+function halves(): string {
+  let xs: u16[] = [1, 65535, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  let ys: u16[] = __u16x8_with_elems(xs, 3, first_u16(xs, 1) + __u16x8_splat(2));
+  let zs: i16[] = [-1, 2, -32768, 4, 5, 6, 7, 32767, 9];
+  zs = __i16x8_with_elems(zs, 1, __i16x8_shr(__i16x8_load_elems(zs[1:9], 0), 1));
+  let out = "";
+  for x in xs {
+    out += x.to_string() + " ";
+  }
+  for y in ys {
+    out += y.to_string() + " ";
+  }
+  for z in zs {
+    out += z.to_string() + " ";
+  }
+  out
+}
+
+// The largest number of the lanes 0 and 7, with two loads for each step.
+@noinline
+function top(xs: [u16]): i32 {
+  let best = __u16x8_splat(0);
+  let i = 0;
+  while i + 16 <= xs.len() {
+    best = __u16x8_max(best, __u16x8_max(__u16x8_load_elems(xs, i), __u16x8_load_elems(xs, i + 8)));
+    i += 16;
+  }
+  __u16x8_lane(best, 0) * 10000 + __u16x8_lane(best, 7)
+}
+
+@noinline
+function sum(xs: [i32]): i32 {
+  let acc = __i32x4_splat(0);
+  let i = 0;
+  while i + 4 <= xs.len() {
+    acc = acc + __i32x4_load_elems(xs, i);
+    i += 4;
+  }
+  __i32x4_lane(acc, 0) + __i32x4_lane(acc, 1) + __i32x4_lane(acc, 2) + __i32x4_lane(acc, 3)
+}
+
+// `a[to + i] += a[from + i]` for `n` elements.
+@noinline
+function added(own a: i32[], to: i32, from: i32, n: i32): i32[] {
+  let i = 0;
+  while i + 4 <= n {
+    a = __i32x4_with_elems(a, to + i, __i32x4_load_elems(a, to + i) + __i32x4_load_elems(a, from + i));
+    i += 4;
+  }
+  while i < n {
+    a = a.with(to + i, a[to + i] + a[from + i]);
+    i += 1;
+  }
+  a
+}
+
+// Reads a scalar element after a lane write of it, and a lane value after
+// a scalar write of one of its elements.
+@noinline
+function mixed(own a: i32[], v: i32): i32 {
+  a = a.with(2, v);
+  let x = __i32x4_load_elems(a, 1);
+  a = __i32x4_with_elems(a, 0, x);
+  a[1] * 1000 + a[3]
+}
+
+@noinline
+function longs(own a: i64[], b: [u64]): string {
+  a = __i64x2_with_elems(a, 1, __i64x2_load_elems(a, 0) - __i64x2_splat(1i64));
+  let u = __u64x2_shr(__u64x2_load_elems(b, 1), 60);
+  let out = __u64x2_lane(u, 0).to_string() + " " + __u64x2_lane(u, 1).to_string();
+  for x in a {
+    out += " " + x.to_string();
+  }
+  out
+}
+
+@noinline
+function words(xs: [u32], own ys: u32[]): string {
+  ys = __u32x4_with_elems(ys, 1, __u32x4_max(__u32x4_load_elems(xs, 0), __u32x4_load_elems(ys, 1)));
+  let out = "";
+  for y in ys {
+    out += y.to_string() + " ";
+  }
+  out
+}
+
+function main(): i32 {
+  print(halves());
+  let hs: u16[] = [];
+  for k in 0..70 {
+    hs = hs.append((k * 97 % 1000) as u16);
+  }
+  print(top(hs).to_string() + " " + top(hs[5:60]).to_string());
+  let is: i32[] = [];
+  for k in 0..23 {
+    is = is.append(k * k - 40);
+  }
+  print(sum(is).to_string());
+  let part: [i32] = is[3:20];
+  print(sum(part).to_string());
+  print(sum(part[1:10]).to_string());
+  let kept = is;
+  let out = "";
+  for x in added(is, 1, 12, 11) {
+    out += x.to_string() + " ";
+  }
+  print(out);
+  print(kept[1].to_string() + " " + kept[12].to_string());
+  print(mixed([1, 2, 3, 4, 5, 6], 7).to_string());
+  print(longs([10i64, -9223372036854775807i64, 5i64, 6i64], [1u64, 18446744073709551615u64, 1152921504606846976u64]));
+  print(words([4000000000u32, 1u32, 2u32, 3u32], [9u32, 8u32, 7u32, 6u32, 5u32]));
+  0
+}

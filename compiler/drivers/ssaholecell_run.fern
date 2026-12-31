@@ -1,21 +1,22 @@
 import "../ssa";
+import "./liftedinst";
 import "../ssaholecell";
 import "../util";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  ssa.lifted_inst(kind, result, args, imm, str)
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+  liftedinst.inst(kind, result, args, imm, str)
 }
 
 function zero(result: i32): ssa.SInst {
-  inst(ssa.CONST_INT, result, [], 0, "")
+  inst(ssa.ConstIntIns, result, [], 0, "")
 }
 
 function call(result: i32, name: string, args: i32[]): ssa.SInst {
-  inst(ssa.CALL, result, args, 0, name)
+  inst(ssa.CallIns, result, args, 0, name)
 }
 
 function phi(result: i32, args: i32[]): ssa.SInst {
-  inst(ssa.PHI, result, args, 0, "")
+  inst(ssa.PhiIns, result, args, 0, "")
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
@@ -34,7 +35,7 @@ function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.
 // `at` tests h, `at + 1` is the null side, `at + 2` stores at offset 8, and
 // both jump to `join`. `v0` is the first of the two values the test needs.
 function fill_test(at: i32, preds: i32[], before: ssa.SInst[], h: i32, v0: i32): ssa.SBlock {
-  let insts = before.append(zero(v0)).append(inst(ssa.BINARY, v0 + 1, [h, v0], 64, "eq"));
+  let insts = before.append(zero(v0)).append(inst(ssa.BinaryIns, v0 + 1, [h, v0], 64, "eq"));
   block(at, preds, insts, branch(v0 + 1, at + 1, at + 2))
 }
 
@@ -43,7 +44,7 @@ function null_side(at: i32, join: i32): ssa.SBlock {
 }
 
 function store_side(at: i32, join: i32, h: i32, v: i32, result: i32): ssa.SBlock {
-  block(at + 2, [at], [inst(ssa.ST_AT, result, [h, v], 8, "")], ssa.t_br(join))
+  block(at + 2, [at], [inst(ssa.StAtIns, result, [h, v], 8, "")], ssa.t_br(join))
 }
 
 // A loop that fills its hole at each turn, and one more time before it
@@ -51,7 +52,7 @@ function store_side(at: i32, join: i32, h: i32, v: i32, result: i32): ssa.SBlock
 // result. `leak` gives the result of the first fill to a call. `early`
 // returns the carrier with no fill.
 function loop_of(leak: bool, early: bool): ssa.SFunc {
-  let b0 = block(0, [], [inst(ssa.PARAM, 0, [], 0, ""), zero(1), zero(2)], ssa.t_br(1));
+  let b0 = block(0, [], [inst(ssa.ParamIns, 0, [], 0, ""), zero(1), zero(2)], ssa.t_br(1));
   let b1 = block(1, [0, 5], [phi(3, [1, 8]), phi(4, [2, 10])], branch(0, 2, 6));
   let b2 = fill_test(2, [1], [call(8, "make", [])], 3, 5);
   let join: ssa.SInst[] = [phi(10, [8, 4])];
@@ -87,10 +88,10 @@ function def(f: ssa.SFunc, v: i32): ssa.SInst {
       }
     }
   }
-  inst(ssa.NONE, -1, [], 0, "")
+  inst(ssa.NoIns, -1, [], 0, "")
 }
 
-function count(f: ssa.SFunc, kind: i32): i32 {
+function count(f: ssa.SFunc, kind: ssa.InstKind): i32 {
   let n = 0;
   for b in f.blocks {
     for ins in b.insts {
@@ -104,7 +105,7 @@ function count(f: ssa.SFunc, kind: i32): i32 {
 
 function last(b: ssa.SBlock): ssa.SInst {
   if b.insts.len() == 0 {
-    return inst(ssa.NONE, -1, [], 0, "");
+    return inst(ssa.NoIns, -1, [], 0, "");
   }
   b.insts[b.insts.len() - 1]
 }
@@ -125,28 +126,28 @@ function filled(failures0: i32): i32 {
   let fill = last(find(a, 2));
   let read = def(a, find(a, 9).term.value);
   let sides_gone = find(a, 3).id < 0 && find(a, 4).id < 0 && find(a, 7).id < 0 && find(a, 8).id < 0;
-  failures = check(count(a, ssa.BINARY) == 0 && sides_gone, "each fill loses its test and its two sides", failures);
-  let at_cell = start.kind_tag == ssa.FRAME_CELL && ssa.cell_offset(start) == 8;
+  failures = check(count(a, ssa.BinaryIns) == 0 && sides_gone, "each fill loses its test and its two sides", failures);
+  let at_cell = start.kind_tag == ssa.FrameCellIns && ssa.cell_offset(start) == 8;
   failures = check(at_cell && last(find(a, 0)).result == start.result, "the hole starts at the cell, less the offset of the store", failures);
-  let stores = fill.kind_tag == ssa.ST_AT && fill.args[0] == 3 && fill.args[1] == 8 && fill.imm == 8;
+  let stores = fill.kind_tag == ssa.StAtIns && fill.args[0] == 3 && fill.args[1] == 8 && fill.imm == 8;
   failures = check(stores && find(a, 2).term.kind_tag == ssa.BrTerm && find(a, 2).term.target == 5, "the test block stores to the hole and jumps to the join", failures);
-  let same_cell = def(a, read.args[0]).kind_tag == ssa.FRAME_CELL && ssa.cell_number(def(a, read.args[0])) == ssa.cell_number(start);
-  failures = check(read.kind_tag == ssa.LD_AT && read.imm == 8 && same_cell, "the return reads the cell", failures);
-  check(count(a, ssa.PHI) == 1 && count(a, ssa.ST_AT) == 2, "the phis of the result are gone, and no store sets the cell to null", failures)
+  let same_cell = def(a, read.args[0]).kind_tag == ssa.FrameCellIns && ssa.cell_number(def(a, read.args[0])) == ssa.cell_number(start);
+  failures = check(read.kind_tag == ssa.LdAtIns && read.imm == 8 && same_cell, "the return reads the cell", failures);
+  check(count(a, ssa.PhiIns) == 1 && count(a, ssa.StAtIns) == 2, "the phis of the result are gone, and no store sets the cell to null", failures)
 }
 
 // A return with no fill before it.
 function early(failures: i32): i32 {
   let c = ssaholecell.cells(loop_of(false, true));
   let init = last(find(c, 0));
-  let nulls = init.kind_tag == ssa.ST_AT && init.imm == 8 && def(c, init.args[0]).kind_tag == ssa.FRAME_CELL && def(c, init.args[1]).kind_tag == ssa.CONST_INT;
-  check(count(c, ssa.FRAME_CELL) == 2 && nulls, "a return with no fill before it reads a cell that starts null", failures)
+  let nulls = init.kind_tag == ssa.StAtIns && init.imm == 8 && def(c, init.args[0]).kind_tag == ssa.FrameCellIns && def(c, init.args[1]).kind_tag == ssa.ConstIntIns;
+  check(count(c, ssa.FrameCellIns) == 2 && nulls, "a return with no fill before it reads a cell that starts null", failures)
 }
 
 function main(): i32 {
   let failures = filled(0);
   let b = ssaholecell.cells(loop_of(true, false));
-  failures = check(count(b, ssa.FRAME_CELL) == 0 && count(b, ssa.BINARY) == 2, "a result that a call reads keeps the loop as it is", failures);
+  failures = check(count(b, ssa.FrameCellIns) == 0 && count(b, ssa.BinaryIns) == 2, "a result that a call reads keeps the loop as it is", failures);
   failures = early(failures);
   print("failures=" + util.i32_to_string(failures));
   0

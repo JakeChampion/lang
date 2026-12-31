@@ -46,6 +46,7 @@ import "std/system";
 import "std/terminal";
 import "std/workdir";
 import "std/xattr";
+import "std/option";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -1135,7 +1136,7 @@ function unwrap_try(v: Value): Value {
 // names.
 pub struct TypeDecls { decls: ast.StructDecl[], names: util.NameIndex }
 
-pub function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
+function module_type_decls(structs: ast.StructDecl[]): TypeDecls {
   let all = builtinenums.inject_builtin_enums(structs);
   all = add_variant_decl(all, "Some", 1, "Option");
   all = add_variant_decl(all, "None", 0, "Option");
@@ -3474,7 +3475,7 @@ function call_host(heap: interpheap.Heap, name: string, args: Value[]): Value {
 }
 
 function playground_provides(name: string, cap: string): bool {
-  if cap.len() > 0 && !platforms.has_capability("wasm32-wasi", cap) {
+  if cap.len() > 0 && !platforms.has_capability(platforms.Wasm32WasiTarget, cap) {
     return false;
   }
   !util.has_str(["tcp", "reactor"], cap) && !util.has_str(["poll", "sleep_ms", "sleep_ns"], name)
@@ -3713,18 +3714,18 @@ function arr_with_lanes(heap: interpheap.Heap, own a: VArr, at: i32, l: VLanes):
 
 // True for a builtin that writes a lane value into an array.
 function is_lane_write(name: string): bool {
-  typeinfo.lane_builtin_width(name) > 0 && (name.ends_with("_with") || name.ends_with("_with_bytes"))
+  typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name))
 }
 
-// A lane write: `with` of a lane type, or `with_bytes`. It takes its
-// arguments, so it can change an array with no other holder in place. A
-// float lane is one element of its array, and each other write is 16 bytes.
+// A lane write: `with`, `with_bytes` or `with_elems` of a lane type. It
+// takes its arguments, so it can change an array with no other holder in
+// place.
 function lane_write(heap: interpheap.Heap, name: string, own args: Value[]): Value {
   if args.len() != 3 {
     return v_err("lane with: expected 3 arguments");
   }
   let width = typeinfo.lane_builtin_width(name);
-  let elements = typeinfo.lane_builtin_kind(name) == typeinfo.FloatLane && name.ends_with("_with");
+  let elements = typeinfo.is_lane_of_elements(name);
   let at = lane_window(if elements { width } else { 8 }, args);
   if at < 0 {
     return lane_abort(args);
@@ -3844,6 +3845,22 @@ function integer_lanes_memory(width: i32, kind: typeinfo.LaneKind, args: Value[]
   v_err("lane load: expected an array")
 }
 
+// The elements of an array from an index as the lanes of a lane value.
+function integer_lanes_elements(width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
+  let at = lane_window(width, args);
+  if at < 0 {
+    return lane_abort(args);
+  }
+  let VArr(a) = args[0] else {
+    return v_err("lane load: expected an array");
+  };
+  let xs: Value[] = [];
+  for k in 0..128 / width {
+    xs = xs.append(arr_at(a, at + k));
+  }
+  integer_lanes_of(width, kind, xs)
+}
+
 // The 16 bytes at an address as an integer lane value, or a lane value
 // written to them.
 function integer_lanes_raw(verb: string, width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
@@ -3903,6 +3920,9 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
   }
   if verb == "load" || verb == "load_view" {
     return integer_lanes_memory(width, kind, args);
+  }
+  if verb == "load_elems" {
+    return integer_lanes_elements(width, kind, args);
   }
   if verb == "load_ptr" || verb == "store" {
     return integer_lanes_raw(verb, width, kind, args);
@@ -4605,7 +4625,7 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
     "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
     "temp_dir" => string_result_value(filesystem.make_temporary_directory(path)),
-    "stat" => stat_result_value(stat(path)),
+    "stat" => stat_result_value(filesystem.metadata(path)),
     "lstat" => stat_result_value(filesystem.link_metadata(path)),
     _ => call_host_fs_list(heap, name, path),
   }
@@ -4613,13 +4633,13 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
 
 function call_host_fs_list(heap: interpheap.Heap, name: string, path: string): Value {
   match name {
-    "read_dir_bytes" => byte_arrays_result_value(heap, read_dir_bytes(path)),
-    "read_dir" => strings_result_value(heap, read_dir(path)),
-    "read_dir_all" => strings_result_value(heap, read_dir_all(path)),
-    "read_dir_ino" => dir_entries_result_value(heap, read_dir_ino(path)),
-    "read_dir_ino_all" => dir_entries_result_value(heap, read_dir_ino_all(path)),
-    "read_dir_ino_bytes" => byte_entries_result_value(heap, read_dir_ino_bytes(path)),
-    "read_dir_ino_all_bytes" => byte_entries_result_value(heap, read_dir_ino_all_bytes(path)),
+    "read_dir_bytes" => byte_arrays_result_value(heap, filesystem.entries_bytes(path)),
+    "read_dir" => strings_result_value(heap, filesystem.entries(path)),
+    "read_dir_all" => strings_result_value(heap, filesystem.all_entries(path)),
+    "read_dir_ino" => dir_entries_result_value(heap, filesystem.entries_ino(path)),
+    "read_dir_ino_all" => dir_entries_result_value(heap, filesystem.all_entries_ino(path)),
+    "read_dir_ino_bytes" => byte_entries_result_value(heap, filesystem.entries_ino_bytes(path)),
+    "read_dir_ino_all_bytes" => byte_entries_result_value(heap, filesystem.all_entries_ino_bytes(path)),
     _ => v_err("undefined function: " + name),
   }
 }
@@ -6591,14 +6611,14 @@ function converted_residual(r: Value, env: Env): Value {
   let target = typeref.render_type_ref(ret.args[1]);
   let e = sv.field_values[0];
   let source = value_base_name(e);
-  let to = checker.receiver_namespace(util.base_type_name(target));
+  let to = checker.receiver_namespace(typeref.receiver_base(target));
   if checker.receiver_namespace(source) == to {
     return r;
   }
   let at = env.funcs.first_named("from");
   while at >= 0 {
     let fd = env.funcs.decls[at];
-    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
+    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(typeref.receiver_base(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
       let converted = call_assoc_at(env.heap, at, target, "from", [e], [], target, env.funcs, env.owners, env.type_decls);
       if is_err(converted) {
         return converted;
@@ -7362,7 +7382,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             let written = env.static_type_of(fa.obj);
             let bounds = env.bounds_of(written);
             if bounds.len() > 0 {
-              name = parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
+              name = dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
             }
             recv_static = bound_type_spelling(written, env);
             name = dyn_method_name(name, recv_static, recv, env.funcs);
@@ -7942,12 +7962,12 @@ function eval_expr_slice(sl: ast.ExprSlice, own env: Env): ExprResult {
 function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
   let decl = literal_decl(sl, env);
   let targs = struct_targs(if sl.written.len() > 0 { sl.written } else { sl.type_name }, env);
-  if sl.has_base {
+  if let Some(base) = sl.base {
     // A base that is the last use of a name runs after the field values, as
     // the last-use keys of the checker order them. Another base runs first,
     // because a field value can hold the last use of the name of the base.
     let named = false;
-    if let ast.ExprIdent(bid) = sl.base {
+    if let ast.ExprIdent(bid) = base {
       named = env.moves.at.len() > 0 && env.moves.has(bid.line, bid.col);
     }
     let early: Value[] = [];
@@ -7962,7 +7982,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
         early = early.append(fv);
       }
     }
-    let bv_r = eval_expr(sl.base, env);
+    let bv_r = eval_expr(base, env);
     env = bv_r.env;
     let bv = bv_r.value;
     if is_err(bv) {
@@ -8139,7 +8159,7 @@ function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width
     return v;
   };
   let args = typeref.type_args_of(ty);
-  if sl.written.len() > 0 || sl.has_base || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name {
+  if sl.written.len() > 0 || sl.base.is_some() || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name {
     return v;
   }
   let values = sv.field_values;
@@ -8859,7 +8879,7 @@ function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Func
   if traits.len() == 0 {
     return name;
   }
-  parser.dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name)
+  dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name)
 }
 
 function dispatch_type_name(v: Value): string {
@@ -12834,14 +12854,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
           return step_stop(env, low);
         }
         matched = match_test_passes(eval_binary(ast.EqOp, sv, low));
-        if literal.has_range {
-          let high_r = eval_expr(float_operand(literal.range_hi, m.scrutinee, sv), env);
+        if let Some(end) = literal.range {
+          let high_r = eval_expr(float_operand(end.hi, m.scrutinee, sv), env);
           env = high_r.env;
           let high = high_r.value;
           if is_err(high) {
             return step_stop(env, high);
           }
-          let upper = if literal.range_inclusive { ast.LeOp } else { ast.LtOp };
+          let upper = if end.inclusive { ast.LeOp } else { ast.LtOp };
           matched = match_test_passes(eval_binary(ast.GeOp, sv, low)) && match_test_passes(eval_binary(upper, sv, high));
         }
         if matched && literal.at_binding.len() > 0 {
@@ -12942,14 +12962,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
         for names in plan {
           bodyEnv = cellify_env(bodyEnv, names);
         }
-        if arm.has_guard {
-          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
+        if let Some(guard) = arm.guard {
+          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: guard, line: arm.line, op: ast.NoOp });
           bodyEnv = cellify_env(bodyEnv, stmt_capture_names(guard_stmt, assigned));
         }
       }
       let pass = true;
-      if arm.has_guard {
-        let gv_r = eval_expr(arm.guard, unsafe { share_unchecked(bodyEnv) });
+      if let Some(guard) = arm.guard {
+        let gv_r = eval_expr(guard, unsafe { share_unchecked(bodyEnv) });
         bodyEnv = gv_r.env;
         let gv = gv_r.value;
         if is_err(gv) {
@@ -13313,7 +13333,7 @@ function bind_fn_group(body: ast.Stmt[], cycle: string[], own env: Env): Env {
   for st in body {
     if let ast.StmtVar(v) = st {
       if let ast.ExprLambda(lm) = v.init {
-        if lm.origin == ast.ORIGIN_NESTED_FN && util.has_str(cycle, v.name) {
+        if lm.origin == ast.NestedFnLambda && util.has_str(cycle, v.name) {
           members = members.append(closure_of(lm, captured, v.name));
           types = types.append(captured.static_type_of(v.init));
         }
@@ -13896,3 +13916,14 @@ const BUILTIN_GROUP_SCAN_SET_BYTES_NAMES: string[] = ["__scan_set_bytes", "__cou
 const BUILTIN_GROUP_SCALE_F64_NAMES: string[] = ["__scale_f64", "__scan_set", "__scan_masks", "__scan_masks_bytes", "__bsd_sum", "__str_hash", "__count_runs", "__memchr", "__count_byte", "__sum_bytes"];
 
 const BUILTIN_GROUP_RMEMCHR_NAMES: string[] = ["__rmemchr", "__crc32_cksum", "__mismatch", "__ascii_run", "__arr_set_len", "cell_new", "f64_bits", "f64_from_bits", "f32_bits"];
+
+function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string): string {
+  trait_provider_name(funcs, recv_type, traits, method, true)
+}
+
+function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
+  let Some(at) = typeinfer.trait_provider_index(funcs, recv_type, traits, method, receiver) else {
+    return method;
+  };
+  funcs[at].name
+}

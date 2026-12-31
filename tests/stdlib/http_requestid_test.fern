@@ -9,8 +9,7 @@ function header(resp: HttpResponse, name: string): string {
 }
 
 function echo(req: HttpRequest, plat: mock_platform.MockPlatform): Result[HttpResponse, dyn http.ToResponse] {
-  use req <- requestid.stamped(req, plat);
-  Ok(http.ok(requestid.of(req)))
+  requestid.stamped(req, plat, (req: HttpRequest) => Ok(http.ok(requestid.of(req))))
 }
 
 function plat(): mock_platform.MockPlatform {

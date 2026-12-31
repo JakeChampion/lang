@@ -610,10 +610,14 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 		{"index", "[1, 2, 3][(", "0", ") & 1]"},
 		{"constructor", "Some(", "3", ").unwrap_or(1)"},
 		{"branch in a payload", "un(Some(if k > 1 { ", "3", " } else { 2 }), 1)"},
+		{"call in a payload", "un(Some(id(", "3", ")), 1)"},
+		{"struct in a call", "ub(B { v: ", "3", " })"},
+		{"array in a call", "first([", "3", "])"},
 	} {
 		t.Run(nest.name, func(t *testing.T) {
 			_, long, _ := compileGrowth(t, func(levels int) string {
-				return "import \"std/option\";\nstruct B[T] { v: T }\nfunction un[T](x: Option[T], d: T): T { return x.unwrap_or(d); }\n@noinline\nfunction f(k: i32): i32 { return " +
+				return "import \"std/option\";\nstruct B[T] { v: T }\nfunction un[T](x: Option[T], d: T): T { return x.unwrap_or(d); }\n" +
+					"function id[T](x: T): T { return x; }\nfunction ub[T](x: B[T]): T { return x.v; }\nfunction first[T](x: T[]): T { return x[0]; }\n@noinline\nfunction f(k: i32): i32 { return " +
 					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
 					"function main(): i32 { return f(args().len()) % 7; }\n"
 			}, 5, 8)
@@ -845,5 +849,45 @@ func TestSelfHostValuesAcrossLoopNestsCompileInLessThanCubicTime(t *testing.T) {
 	// A scan of all the loops for each value gives 37.
 	if over {
 		t.Errorf("%d nests take %v and %d nests take %v: the time grows too fast", nests, short, 4*nests, long)
+	}
+}
+
+// The time to compile N statements that fold to one constant must grow with N.
+// A pass that folds one statement and leaves the next one for a new pass
+// gives the square.
+func TestSelfHostFoldedChainCompilesInLinearTime(t *testing.T) {
+	program := func(steps int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let s = 0;\n")
+		for i := range steps {
+			fmt.Fprintf(&b, "  s = (s * 3 + %d) %% 1000;\n", i)
+		}
+		b.WriteString("  return s & 63;\n}\n")
+		return b.String()
+	}
+	const steps = 1000
+	short, long, over := compileGrowth(t, program, steps, 8)
+	if over {
+		t.Errorf("%d steps take %v and %d steps take %v: the time grows faster than the count", steps, short, 4*steps, long)
+	}
+}
+
+// The time to compile N tests of one variable against rising thresholds must
+// grow with less than the square of N. The false arm of a test decides each
+// later test, so the dominance frontiers of the arms have N * N entries.
+func TestSelfHostRisingThresholdsCompileInLessThanSquareTime(t *testing.T) {
+	program := func(tests int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let x = args().len();\n  let s = 0;\n")
+		for i := range tests {
+			fmt.Fprintf(&b, "  if (x > %[1]d) { s += %[1]d; } else { s -= 1; }\n", i)
+		}
+		b.WriteString("  return s & 63;\n}\n")
+		return b.String()
+	}
+	const tests = 1000
+	short, long, over := compileGrowth(t, program, tests, 12)
+	if over {
+		t.Errorf("%d tests take %v and %d tests take %v: the time grows too fast", tests, short, 4*tests, long)
 	}
 }

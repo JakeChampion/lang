@@ -1871,6 +1871,7 @@ func generate() (string, genStats) {
 // Unicode versions: Go %s, normalization %s, grapheme boundaries %s, word boundaries %s, bidi %s.
 // Use `+"`go run ./cmd/unicodegen internal/stdlib/std/unicode.fern`"+` to regenerate this file.
 
+import "core/cmp";
 import "std/utf8" as utf8;
 
 `, unicode.Version, normDataVersion(), strings.Fields(gcbVersion)[0], strings.Fields(wbVersion)[0], strings.Fields(bidiVersion)[0])
@@ -2804,60 +2805,74 @@ pub function bidi_mirror(c: char): Option[char] {
     Some(_fld(t, at + 4) as char)
 }
 
-// The Joining_Type of c: 0 U (non-joining), 1 C (join causing), 2 D
-// (dual joining), 3 R (right joining), 4 L (left joining) or 5 T
-// (transparent).
-pub function joining_type(c: char): i32 {
-    _staged(_joining_index(), _joining_pages(), _joining_table(), c as i32)
+// The values of Joining_Type, from U to T in the order of ArabicShaping.txt.
+@derive(cmp.Eq, cmp.Debug)
+pub enum JoiningType { NonJoining, JoinCausing, DualJoining, RightJoining, LeftJoining, Transparent }
+
+// The Joining_Type of c.
+pub function joining_type(c: char): JoiningType {
+    match _staged(_joining_index(), _joining_pages(), _joining_table(), c as i32) {
+        1 => JoinCausing,
+        2 => DualJoining,
+        3 => RightJoining,
+        4 => LeftJoining,
+        5 => Transparent,
+        _ => NonJoining,
+    }
 }
 
 // The values of East_Asian_Width (UAX #11).
-pub const EA_NEUTRAL: i32 = 0;
-pub const EA_AMBIGUOUS: i32 = 1;
-pub const EA_HALFWIDTH: i32 = 2;
-pub const EA_WIDE: i32 = 3;
-pub const EA_FULLWIDTH: i32 = 4;
-pub const EA_NARROW: i32 = 5;
+@derive(cmp.Eq, cmp.Debug)
+pub enum EastAsianWidth { Neutral, Ambiguous, Halfwidth, Wide, Fullwidth, Narrow }
 
-// The East_Asian_Width of c: one of the EA_ constants.
-pub function east_asian_width(c: char): i32 {
+function _east_asian_width_of(n: i32): EastAsianWidth {
+    match n {
+        1 => Ambiguous,
+        2 => Halfwidth,
+        3 => Wide,
+        4 => Fullwidth,
+        5 => Narrow,
+        _ => Neutral,
+    }
+}
+
+// The East_Asian_Width of c.
+pub function east_asian_width(c: char): EastAsianWidth {
     let t = _width_ranges();
     let at = _range_of(t, _width_index(), c as i32);
-    if at < 0 { return EA_NEUTRAL; }
-    _fld(t, at + 8)
+    if at < 0 { return Neutral; }
+    _east_asian_width_of(_fld(t, at + 8))
 }
 
 // The values of Vertical_Orientation (UAX #50). In a vertical line, a
-// character turns by 90 degrees clockwise with VO_ROTATED, and it stays
-// upright with VO_UPRIGHT. With the other two, it takes the vertical form of
-// the font. When the font has none, it stays upright with
-// VO_FORM_OR_UPRIGHT, and it turns with VO_FORM_OR_ROTATED.
-pub const VO_ROTATED: i32 = 0;
+// Rotated character turns by 90 degrees clockwise, and an Upright one stays
+// upright. The other two take the vertical form of the font. When the font
+// has none, a FormOrUpright character stays upright, and a FormOrRotated one
+// turns.
+@derive(cmp.Eq, cmp.Debug)
+pub enum VerticalOrientation { Rotated, Upright, FormOrUpright, FormOrRotated }
 
-pub const VO_UPRIGHT: i32 = 1;
-
-pub const VO_FORM_OR_UPRIGHT: i32 = 2;
-
-pub const VO_FORM_OR_ROTATED: i32 = 3;
-
-// The Vertical_Orientation of c: one of the VO_ constants.
-pub function vertical_orientation(c: char): i32 {
+// The Vertical_Orientation of c.
+pub function vertical_orientation(c: char): VerticalOrientation {
     let t = _turn_ranges();
     let at = _range_of(t, _turn_index(), c as i32);
-    if (at < 0) {
-        return VO_ROTATED;
+    if at < 0 { return Rotated; }
+    match _fld(t, at + 8) {
+        1 => Upright,
+        2 => FormOrUpright,
+        3 => FormOrRotated,
+        _ => Rotated,
     }
-    return _fld(t, at + 8);
 }
 
 // east_asian_width_ranges gives the code points with the East_Asian_Width
-// ` + "`width`" + ` other than EA_NEUTRAL, as pairs of the first and the last code
+// ` + "`width`" + ` other than Neutral, as pairs of the first and the last code
 // point of each range in order.
-pub function east_asian_width_ranges(width: i32): i32[] {
+pub function east_asian_width_ranges(width: EastAsianWidth): i32[] {
     let t = _width_ranges();
     let out: i32[] = [];
     for r in 0..t.len() / 12 {
-        if _fld(t, r * 12 + 8) == width {
+        if _east_asian_width_of(_fld(t, r * 12 + 8)) == width {
             out = out.append(_fld(t, r * 12)).append(_fld(t, r * 12 + 4));
         }
     }

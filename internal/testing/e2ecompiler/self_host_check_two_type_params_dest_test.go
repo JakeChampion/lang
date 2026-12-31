@@ -23,5 +23,8 @@ func TestSelfHostCheckTwoTypeParamsDestAgreesWithGo(t *testing.T) {
 		"let w: (u8, i64) = tid((300, 2));",
 		"let w: (u8, i32) = tid((1, m));",
 		"let w: (u8, string) = tid((1, 2));",
+		"let w: (u8, i64) = tid((1, 2.5));",
+		"let w: (u8, i64) = tid((1.5, 2.5));",
+		"let w: (u8, (i64, i32)) = tid((1, (2.5, 3)));",
 	})
 }

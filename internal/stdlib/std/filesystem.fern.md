@@ -72,6 +72,12 @@ pub function exchange(a: string, b: string): Result[(), IoError] {
   rename_exchange(a, b)
 }
 
+// Gives the facts of the entry `path`. A symbolic link gives the facts of its
+// target.
+pub function metadata(path: string): Result[FileStat, IoError] {
+  stat(path)
+}
+
 // Gives the facts of the entry `path`. A symbolic link gives its own facts
 // and not the facts of its target.
 pub function link_metadata(path: string): Result[FileStat, IoError] {
@@ -90,6 +96,43 @@ pub function replace(from: string, to: string): Result[(), IoError] {
 // in `/tmp`.
 pub function make_temporary_directory(prefix: string): Result[string, IoError] {
   temp_dir(prefix)
+}
+
+// Gives the name of each entry in the directory `path`, but not `.` and `..`.
+// The names are in the order in which the system gives them. A name that is not
+// UTF-8 is an error.
+pub function entries(path: string): Result[string[], IoError] {
+  read_dir(path)
+}
+
+// Gives the names of `entries` as bytes, so each name is permitted.
+pub function entries_bytes(path: string): Result[u8[][], IoError] {
+  read_dir_bytes(path)
+}
+
+// Gives the names of `entries` with the inode number and the kind of each one.
+pub function entries_ino(path: string): Result[DirEntry[], IoError] {
+  read_dir_ino(path)
+}
+
+// Gives the entries of `entries_ino` with their names as bytes.
+pub function entries_ino_bytes(path: string): Result[DirEntryBytes[], IoError] {
+  read_dir_ino_bytes(path)
+}
+
+// Gives the names of `entries`, and also `.` and `..`.
+pub function all_entries(path: string): Result[string[], IoError] {
+  read_dir_all(path)
+}
+
+// Gives the entries of `entries_ino`, and also `.` and `..`.
+pub function all_entries_ino(path: string): Result[DirEntry[], IoError] {
+  read_dir_ino_all(path)
+}
+
+// Gives the entries of `all_entries_ino` with their names as bytes.
+pub function all_entries_ino_bytes(path: string): Result[DirEntryBytes[], IoError] {
+  read_dir_ino_all_bytes(path)
 }
 
 // Makes the directory `path`. `mode` has the permission bits, and the file

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -483,7 +484,7 @@ pub function main(): i32 {
       when_nsec = ns % (1000000000 as i64);
     }
   } else if has_reference {
-    match stat(reference) {
+    match filesystem.metadata(reference) {
       Ok(st) => {
         when_sec = st.mtime;
         when_nsec = st.mtime_nsec;

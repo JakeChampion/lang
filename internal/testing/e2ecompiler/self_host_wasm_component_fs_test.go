@@ -195,16 +195,16 @@ function names(label: string, r: Result[string[], IoError]): () {
 function main(): i32 {
     unit("create_dir_all", filesystem.make_directories("d/b"));
     unit("write", write_file("d/a.txt", "hello"));
-    match (stat("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
-    match (stat("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
-    match (stat("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
+    match (filesystem.metadata("d/a.txt")) { Ok(s) => { print(f"stat file={s.is_file} dir={s.is_dir} size={s.size} nlink={s.nlink} has_inode={s.ino != 0 as i64}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("d/b")) { Ok(s) => { print(f"stat dir file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("stat dir " + kind(e)); } }
+    match (filesystem.metadata("nope")) { Ok(_) => { print("stat missing ok"); }, Err(e) => { print("stat missing " + kind(e)); } }
     unit("symlink", filesystem.symlink("a.txt", "d/link"));
     match (filesystem.link_metadata("d/link")) { Ok(s) => { print(f"lstat file={s.is_file} dir={s.is_dir}"); }, Err(e) => { print("lstat " + kind(e)); } }
-    match (stat("d/link")) { Ok(s) => { print(f"stat link file={s.is_file} size={s.size}"); }, Err(e) => { print("stat link " + kind(e)); } }
+    match (filesystem.metadata("d/link")) { Ok(s) => { print(f"stat link file={s.is_file} size={s.size}"); }, Err(e) => { print("stat link " + kind(e)); } }
     match (filesystem.link_metadata("nope")) { Ok(_) => { print("lstat missing ok"); }, Err(e) => { print("lstat missing " + kind(e)); } }
-    names("read_dir", read_dir("d"));
-    names("read_dir_all", read_dir_all("d"));
-    match (read_dir_ino("d")) {
+    names("read_dir", filesystem.entries("d"));
+    names("read_dir_all", filesystem.all_entries("d"));
+    match (filesystem.entries_ino("d")) {
         Ok(es) => {
             let zero: i32 = 0;
             for e in es { if (e.ino == 0 as i64) { zero = zero + 1; } }
@@ -212,9 +212,9 @@ function main(): i32 {
         },
         Err(e) => { print("read_dir_ino " + kind(e)); }
     }
-    names("read_dir file", read_dir("d/a.txt"));
-    names("read_dir missing", read_dir("nope"));
-    names("read_dir_all missing", read_dir_all("nope"));
+    names("read_dir file", filesystem.entries("d/a.txt"));
+    names("read_dir missing", filesystem.entries("nope"));
+    names("read_dir_all missing", filesystem.all_entries("nope"));
     return 0;
 }`, want: `create_dir_all ok
 write ok
@@ -249,9 +249,9 @@ function main(): i32 {
     unit("remove_dir missing", filesystem.remove_directory("nope"));
     unit("write top", write_file("top.txt", "x"));
     unit("remove_dir_all file", remove_dir_all("top.txt"));
-    match (stat("top.txt")) { Ok(_) => { print("top.txt still there"); }, Err(e) => { print("top.txt " + kind(e)); } }
+    match (filesystem.metadata("top.txt")) { Ok(_) => { print("top.txt still there"); }, Err(e) => { print("top.txt " + kind(e)); } }
     unit("remove_dir_all", remove_dir_all("d"));
-    match (stat("d")) { Ok(_) => { print("d still there"); }, Err(e) => { print("d " + kind(e)); } }
+    match (filesystem.metadata("d")) { Ok(_) => { print("d still there"); }, Err(e) => { print("d " + kind(e)); } }
     unit("remove_dir_all missing", remove_dir_all("d"));
     unit("create_dir", filesystem.make_directory("e", 493));
     unit("remove_dir", filesystem.remove_directory("e"));
@@ -289,7 +289,7 @@ function main(): i32 {
     match (filesystem.link_target("a.txt")) { Ok(t) => { print("read_link file " + t); }, Err(e) => { print("read_link file " + kind(e)); } }
     match (filesystem.link_target("nope")) { Ok(t) => { print("read_link missing " + t); }, Err(e) => { print("read_link missing " + kind(e)); } }
     unit("hard link", filesystem.hard_link("a.txt", "h"));
-    match (stat("a.txt")) { Ok(s) => { print(f"nlink {s.nlink}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("a.txt")) { Ok(s) => { print(f"nlink {s.nlink}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("hard link exists", filesystem.hard_link("a.txt", "h"));
     unit("hard link missing", filesystem.hard_link("nope", "h2"));
     unit("rename", filesystem.replace("h", "moved"));
@@ -297,7 +297,7 @@ function main(): i32 {
     unit("rename missing", filesystem.replace("h", "x"));
     unit("write b", write_file("b.txt", "bye"));
     unit("rename over", filesystem.replace("moved", "b.txt"));
-    match (stat("moved")) { Ok(_) => { print("moved still there"); }, Err(e) => { print("moved " + kind(e)); } }
+    match (filesystem.metadata("moved")) { Ok(_) => { print("moved still there"); }, Err(e) => { print("moved " + kind(e)); } }
     match (read_file("b.txt")) { Ok(s) => { print("b [" + s + "]"); }, Err(e) => { print("b " + kind(e)); } }
     return 0;
 }`, want: `write ok
@@ -326,17 +326,17 @@ function main(): i32 {
     unit("truncate", filesystem.resize("a.txt", 5 as i64));
     match (read_file("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
     unit("truncate grow", filesystem.resize("a.txt", 7 as i64));
-    match (stat("a.txt")) { Ok(s) => { print(f"size {s.size}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("a.txt")) { Ok(s) => { print(f"size {s.size}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("truncate missing", filesystem.resize("nope", 0 as i64));
     unit("truncate dir", filesystem.resize(".", 0 as i64));
     unit("set_file_times", filetime.set_with("a.txt", 1000000 as i64, 5 as i64, 2000000 as i64, 7 as i64, 0));
-    match (stat("a.txt")) { Ok(s) => { print(f"atime {s.atime}.{s.atime_nsec} mtime {s.mtime}.{s.mtime_nsec}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("a.txt")) { Ok(s) => { print(f"atime {s.atime}.{s.atime_nsec} mtime {s.mtime}.{s.mtime_nsec}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("set_file_times omit atime", filetime.set_with("a.txt", 0 as i64, 0 as i64, 3000000 as i64, 0 as i64, 2));
-    match (stat("a.txt")) { Ok(s) => { print(f"atime {s.atime} mtime {s.mtime}"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("a.txt")) { Ok(s) => { print(f"atime {s.atime} mtime {s.mtime}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("set_file_times missing", filetime.set_with("nope", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0));
     match (filesystem.make_temporary_directory("tmp")) {
         Ok(p) => {
-            match (stat(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
+            match (filesystem.metadata(p)) { Ok(s) => { print(f"temp_dir dir={s.is_dir} prefix={p.starts_with("tmp-")}"); }, Err(e) => { print("temp_dir stat " + kind(e)); } }
             unit("write in temp", write_file(p + "/f", "x"));
             unit("remove temp", remove_dir_all(p));
         },
@@ -400,11 +400,11 @@ function main(): i32 {
     match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + kind(e)); } }
     match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
     match (open_reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { print("open_reader_with " + kind(e)); } }
-    match (stat("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { print("stat " + kind(e)); } }
+    match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { print("stat " + kind(e)); } }
     match (filesystem.link_metadata("f")) { Ok(_) => { print("lstat ok"); }, Err(e) => { print("lstat " + kind(e)); } }
-    match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { print("read_dir " + kind(e)); } }
-    match (read_dir_all(".")) { Ok(_) => { print("read_dir_all ok"); }, Err(e) => { print("read_dir_all " + kind(e)); } }
-    match (read_dir_ino(".")) { Ok(_) => { print("read_dir_ino ok"); }, Err(e) => { print("read_dir_ino " + kind(e)); } }
+    match (filesystem.entries(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { print("read_dir " + kind(e)); } }
+    match (filesystem.all_entries(".")) { Ok(_) => { print("read_dir_all ok"); }, Err(e) => { print("read_dir_all " + kind(e)); } }
+    match (filesystem.entries_ino(".")) { Ok(_) => { print("read_dir_ino ok"); }, Err(e) => { print("read_dir_ino " + kind(e)); } }
     unit("create_dir", filesystem.make_directory("d", 493));
     unit("create_dir_all", filesystem.make_directories("d/e"));
     unit("remove_file", remove_file("f"));

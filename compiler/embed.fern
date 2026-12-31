@@ -17,7 +17,7 @@ enum Entry { OtherEntry, DirEntry, FileEntry }
 
 pub function load(dir: string): Result[Assets, string] {
   let root_dir = false;
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Ok(st) => {
       root_dir = st.is_dir;
     },
@@ -38,7 +38,7 @@ pub function load(dir: string): Result[Assets, string] {
       sdir = dir + "/" + rel;
     }
     let entries: string[] = [];
-    match read_dir(sdir) {
+    match filesystem.entries(sdir) {
       Ok(ns) => {
         entries = ns;
       },

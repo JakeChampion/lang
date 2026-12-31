@@ -46,7 +46,10 @@ FuncMod     = 'fip' [ NUMBER ] | 'fbip' [ NUMBER ] | 'async' ;
 UnsafeMod   = 'unsafe' ;
 
 FuncDecl    = { FuncMod } [ UnsafeMod ] 'function' [ Receiver ] IDENT [ TypeParams ]
-              '(' [ ParamList ] ')' [ ':' FnResult ] ( Block | ';' ) ;
+              '(' [ ParamList ] ')' [ ':' FnResult ] ( { Clause } Block | ';' ) ;
+# `requires` and `ensures` are contextual: they open a clause only between a
+# signature and its body. The second expression is the message.
+Clause      = ( 'requires' | 'ensures' ) NoStructExpr [ ',' NoStructExpr ] ;
 # A method is written `function (self: T) name(...)`. The receiver
 # introduces the type parameters that its type names. A RecvBound writes the
 # bound of one of them, and only a receiver type can hold a RecvBound:
@@ -184,7 +187,7 @@ Stmt        = Block
             | ForStmt
             | MatchStmt
             | LetStmt
-            | UseStmt
+            | ConstDecl
             | ReturnStmt
             | BreakStmt
             | ContinueStmt
@@ -264,9 +267,6 @@ QualifiedPatternName
 LetNoSemi   = 'let' BindPattern '=' Expr
             | 'let' IDENT [ ':' Type ] '=' Expr
             ;
-
-# Callback-flattening bind. `<-` lexes as two punctuation tokens.
-UseStmt     = 'use' IDENT [ ':' Type ] '<' '-' Expr ';' ;
 
 ReturnStmt  = 'return' [ Expr ] ';' ;
 BreakStmt   = 'break' [ IDENT ] ';' ;
@@ -494,5 +494,5 @@ ArrayLit    = '[' [ Expr { ',' Expr } [ ',' ] ] ']' ;
 MapLit      = 'Map' '{' [ MapEntry { ',' MapEntry } [ ',' ] ] '}' ;
 MapEntry    = Expr ':' Expr ;
 StructLit   = QualName [ TypeArgs ] '{' [ LitField { ',' LitField } [ ',' ] ] '}' ;
-LitField    = '...' Expr | IDENT ':' Expr ;
+LitField    = ( '..' | '...' ) Expr | IDENT ':' Expr ;
 Name        = QualName | '_' ;

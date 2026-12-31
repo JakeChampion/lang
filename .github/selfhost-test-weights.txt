@@ -1334,7 +1334,7 @@ TestSelfHostRouterAllocs 5
 TestSelfHostRunsCoreMapFunctions 2
 TestSelfHostRuntimeExportsPerModule 2
 TestSelfHostRuntimeHelpersAreFernIR 4
-TestSelfHostRuntimeKeys 5
+TestSelfHostRuntimeKernels 5
 TestSelfHostRuntimeNeedRegistration 5
 TestSelfHostRuntimePayloadContracts 104
 TestSelfHostRuntimeUnitMetadataScope 66
@@ -1355,7 +1355,6 @@ TestSelfHostSSAExtraCallerRegisters 2
 TestSelfHostSSAFixedMemoryReads 3
 TestSelfHostSSAFrameSplit 2
 TestSelfHostSSAHoleCell 10
-TestSelfHostSSAKindRegistry 3
 TestSelfHostSSALayoutReadySuccessor 3
 TestSelfHostSSALifetimeDependencies 25
 TestSelfHostSSALifetimeIRArm64 13
@@ -1365,7 +1364,7 @@ TestSelfHostSSALifetimeInvalidMetadata 33
 TestSelfHostSSALiftAdmitsEveryOp 5
 TestSelfHostSSALiftDropsDeadRows 4
 TestSelfHostSSALiftGivesEachBlockOneID 15
-TestSelfHostSSALiftNamesANegativeKind 4
+TestSelfHostSSALiftNamesAnOpWithNoKind 4
 TestSelfHostSSALiftPtrWidthIsAConstant 4
 TestSelfHostSSALiftRefusesUnplacedSlot 4
 TestSelfHostSSALiftResultContracts 13

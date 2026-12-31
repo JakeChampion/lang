@@ -597,7 +597,7 @@ findings. Ranked by leverage.
 
       The same scope probes exposed an E013 mismatch for local function declarations.
       The Go checker lets a local function replace a name in the current scope.
-      `dupvar_diags` now applies that rule to declarations with `ORIGIN_NESTED_FN`.
+      `dupvar_diags` now applies that rule to declarations with the origin `NestedFnLambda`.
       Ordinary variable declarations still get the duplicate-name check.
       The regression gate tests both declaration orders and repeated function declarations.
 
@@ -1093,7 +1093,7 @@ findings. Ranked by leverage.
 
   Printer self-checks pass on native, ARM64, and Wasm.
   The native sanitizer reports 41,116 allocations and releases, with zero live bytes.
-  Forty paired probes per input cover valid programs with ordinary returns, `use` forms, and C-style loops.
+  Forty paired probes per input cover valid programs with ordinary returns and C-style loops.
   Their candidate/baseline time ratios range from 1.001 to 1.009, without a general compiler speed claim.
 
   Assignment recognition now returns `Option[AssignParts]` without placeholder expressions.

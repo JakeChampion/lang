@@ -128,3 +128,23 @@ func TestSelfHostRatchetIncludesLiterateSources(t *testing.T) {
 		t.Fatalf("literate complexity: %v\n%s", err, output)
 	}
 }
+
+// A function with the `allow` directive is in neither the excess nor the worst.
+func TestSelfHostRatchetHonoursAllowDirective(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	dir := t.TempDir()
+	copySelfHostDriver(t, dir, "drivers/lint_ratchet_run.fern")
+	bin := buildSelfHostBin(t, gcc, dir, "drivers/lint_ratchet_run.fern", "lint_ratchet_run")
+	input := t.TempDir()
+	body := func(tests int) string {
+		return "(n: i32): i32 {\n" + strings.Repeat("  if n > 0 { n = n - 1; }\n", tests) + "  return n;\n}\n"
+	}
+	source := "// One test for each case.\n// fern-lint: allow cyclomatic-complexity\nfunction table" + body(20) +
+		"\nfunction plain" + body(3)
+	if err := os.WriteFile(filepath.Join(input, "table.fern"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := runX86_64Bin(runner, bin, input).CombinedOutput(); err != nil || !strings.Contains(string(output), " worst plain 4 excess 0\n") {
+		t.Fatalf("complexity with an allowed function: %v\n%s", err, output)
+	}
+}

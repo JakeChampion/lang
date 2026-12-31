@@ -273,7 +273,7 @@ function test_halve(): test.TestOutcome {
     return test.fail("the test cannot write the file");
   };
   let done = files.halve(made.path, to);
-  let size = match stat(to) {
+  let size = match filesystem.metadata(to) {
     Ok(st) => st.size,
     Err(_) => -1i64,
   };

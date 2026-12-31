@@ -513,6 +513,47 @@ func gifControlled(in []byte) []bool {
 	return out
 }
 
+// gifEmptyApplication reports whether the file has an application extension
+// with a first block of no bytes. Go reads the blocks after it as part of
+// the extension. This decoder, Firefox, Wuffs and giflib end the extension
+// there, so the two readings of such a file are different files.
+func gifEmptyApplication(in []byte) bool {
+	if len(in) < 13 {
+		return false
+	}
+	at := 13
+	if in[10]&0x80 != 0 {
+		at += 3 * (2 << (in[10] & 7))
+	}
+	blocks := func() {
+		for at < len(in) && in[at] != 0 {
+			at += 1 + int(in[at])
+		}
+		at++
+	}
+	for at+2 < len(in) && in[at] != 0x3b {
+		if in[at] == 0x21 {
+			if in[at+1] == 0xff && in[at+2] == 0 {
+				return true
+			}
+			at += 2
+			blocks()
+			continue
+		}
+		if at+9 >= len(in) {
+			return false
+		}
+		flags := in[at+9]
+		at += 10
+		if flags&0x80 != 0 {
+			at += 3 * (2 << (flags & 7))
+		}
+		at++
+		blocks()
+	}
+	return false
+}
+
 // gifCanvases returns the canvas after each frame of g, one after the other,
 // as RGBA bytes. Go keeps the disposal method of a frame for the frames after
 // it. The decoder gives a frame with no graphic control extension no
@@ -553,7 +594,7 @@ func gifCanvases(in []byte, g *gif.GIF) []byte {
 // accept the file, the size of the canvas, the count of the frames, their
 // time and their canvases must agree.
 func gifAgreesWithGo(r readerRun) string {
-	if !strings.HasPrefix(r.summary, "gif ok ") {
+	if !strings.HasPrefix(r.summary, "gif ok ") || gifEmptyApplication(r.input) {
 		return ""
 	}
 	g, err := gif.DecodeAll(bytes.NewReader(r.input))
@@ -597,6 +638,20 @@ func TestSelfHostStdGIFAgainstGo(t *testing.T) {
 	}
 	if compared < 20 {
 		t.Errorf("Go accepts %d files, so the comparison covers too few", compared)
+	}
+
+	// An application extension with a first block of no bytes ends there.
+	still := written[0]
+	at := 13
+	if still[10]&0x80 != 0 {
+		at += 3 * (2 << (still[10] & 7))
+	}
+	empty := append(append(append([]byte{}, still[:at]...), 0x21, 0xff, 0x00), still[at:]...)
+	if !gifEmptyApplication(empty) || gifEmptyApplication(still) {
+		t.Fatal("gifEmptyApplication does not find the extension that this test adds")
+	}
+	if got, want := runStdReader(t, bin, "gif", empty), runStdReader(t, bin, "gif", still); got != want {
+		t.Errorf("with an empty application extension before the image, stdparse gif gives %q, want %q", got, want)
 	}
 }
 

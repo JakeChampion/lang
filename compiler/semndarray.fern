@@ -7,6 +7,18 @@ import "./util";
 import "./semndlayout";
 import "./semarrayreport";
 import "./passing";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
 
 pub struct Scaled { funcs: ssasem.Func[], rewritten: bool[], sites: semarrayreport.Site[] }
 
@@ -26,7 +38,7 @@ function definition(f: ssasem.Func, v: i32): Def {
       }
     }
   }
-  Def { found: false, ins: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.NONE, result: 0, args: [], imm: 0, str: "", counted: false } }
+  Def { found: false, ins: ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.NoIns, result: 0, args: [], imm: 0, str: "", counted: false } }
 }
 
 function contains(xs: i32[], x: i32): bool {
@@ -50,7 +62,7 @@ function uncopy(f: ssasem.Func, v: i32, seen: i32[]): i32 {
     return -1;
   }
   let d = definition(f, v);
-  if d.found && d.ins.kind_tag == ssa.COPY && d.ins.args.len() == 1 {
+  if d.found && d.ins.kind_tag == ssa.CopyIns && d.ins.args.len() == 1 {
     return uncopy(f, d.ins.args[0], seen.append(v));
   }
   v
@@ -79,12 +91,12 @@ function factor_signature(f: ssasem.Func): bool {
 }
 
 function is_multiply(d: Def): bool {
-  d.found && d.ins.kind_tag == ssa.BINARY && d.ins.op == ast.MulOp && d.ins.args.len() == 2
+  d.found && d.ins.kind_tag == ssa.BinaryIns && d.ins.op == ast.MulOp && d.ins.args.len() == 2
 }
 
 function factor_body(b: ssa.SBlock, result: i32): bool {
   for ins in b.insts {
-    if ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.COPY && ins.result != result {
+    if ins.kind_tag != ssa.ConstIntIns && ins.kind_tag != ssa.ParamIns && ins.kind_tag != ssa.CopyIns && ins.result != result {
       return false;
     }
   }
@@ -98,7 +110,7 @@ function literal_factor(f: ssasem.Func, mul: ssa.SInst): Factor {
   if !left.found || !right.found {
     return no;
   }
-  if left.ins.kind_tag == ssa.PARAM && left.ins.imm == f.params.len() - 1 && right.ins.kind_tag == ssa.CONST_INT && f64_type(f.values[right.ins.result]) {
+  if left.ins.kind_tag == ssa.ParamIns && left.ins.imm == f.params.len() - 1 && right.ins.kind_tag == ssa.ConstIntIns && f64_type(f.values[right.ins.result]) {
     return Factor { ok: true, literal: right.ins.str, reason: semarrayreport.Kernel.ScaleKernel };
   }
   no
@@ -121,7 +133,7 @@ function binary_element(f: ssasem.Func, add: bool): Factor {
   }
   let result = uncopy(f, b.term.value, []);
   let mul = definition(f, result);
-  if !mul.found || mul.ins.kind_tag != ssa.BINARY || mul.ins.op != op || mul.ins.args.len() != 2 || !factor_body(b, result) {
+  if !mul.found || mul.ins.kind_tag != ssa.BinaryIns || mul.ins.op != op || mul.ins.args.len() != 2 || !factor_body(b, result) {
     return no;
   }
   let left = definition(f, uncopy(f, mul.ins.args[0], []));
@@ -139,12 +151,12 @@ function binary_signature(f: ssasem.Func): bool {
 }
 
 function element_param(d: Def, index: i32): bool {
-  d.found && d.ins.kind_tag == ssasem.param() && d.ins.imm == index
+  d.found && d.ins.kind_tag == ssa.ParamIns && d.ins.imm == index
 }
 
 function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: util.NameIndex, usable: bool[], binary: bool, add: bool): Factor {
   let d = definition(f, uncopy(f, v, []));
-  if d.found && d.ins.kind_tag == ssasem.closure_new() {
+  if d.found && d.ins.kind_tag == ssa.ClosureNewSem {
     if d.ins.args.len() != 0 {
       return no_factor(semarrayreport.Kernel.ElementFnCaptures);
     }
@@ -229,7 +241,7 @@ function no_plan(reason: semarrayreport.Kernel): Plan {
 }
 
 function site_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
-  if ins.kind_tag != ssasem.call() || semndlayout.operation(ins.str) != "map" {
+  if ins.kind_tag != ssa.CallSem || semndlayout.operation(ins.str) != "map" {
     return semarrayreport.Kernel.UnsupportedOperation;
   }
   if ins.args.len() != 2 || ins.str != "__smm_ndarray__NdArray_map__f64__f64" {
@@ -359,7 +371,7 @@ function inner_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index:
 }
 
 function site_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool, products: bool): Plan {
-  if ins.kind_tag != ssasem.call() || !trusted.has(ins.str) {
+  if ins.kind_tag != ssa.CallSem || !trusted.has(ins.str) {
     return no_plan(semarrayreport.Kernel.UnsupportedOperation);
   }
   if semndlayout.operation(ins.str) == "outer" {
@@ -395,13 +407,13 @@ function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   let dims = shape_type();
   let contract = ssasem.Contract { name: "__outer_mul_f64", params: [data, data], modes: [passing.Borrow, passing.Borrow], result: data };
   values = values.append(data).append(data).append(dims).append(dims).append(dims).append(typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 })).append(data);
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 1, args: [ins.args[1]], imm: 0, str: "data", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 2, args: [ins.args[0]], imm: 1, str: "shape", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 3, args: [ins.args[1]], imm: 1, str: "shape", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: n + 4, args: [n + 2, n + 3], imm: 0, str: funcs[plan.join].graph.name, counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: n + 5, args: [n + 4], imm: 0, str: funcs[plan.check].graph.name, counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: n + 6, args: [n, n + 1], imm: 0, str: contract.name, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n + 1, args: [ins.args[1]], imm: 0, str: "data", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n + 2, args: [ins.args[0]], imm: 1, str: "shape", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n + 3, args: [ins.args[1]], imm: 1, str: "shape", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: n + 4, args: [n + 2, n + 3], imm: 0, str: funcs[plan.join].graph.name, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: n + 5, args: [n + 4], imm: 0, str: funcs[plan.check].graph.name, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: n + 6, args: [n, n + 1], imm: 0, str: contract.name, counted: false });
   insts = insts.append(ssa.SInst { ...ins, str: funcs[plan.ctor].graph.name, args: [n + 6, n + 4] });
   for c in [contract, helper_contract(funcs[plan.join]), helper_contract(funcs[plan.check]), helper_contract(funcs[plan.ctor])] {
     calls = calls.with_contract(c);
@@ -414,10 +426,10 @@ function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   let ctor = helper_contract(funcs[plan.ctor]);
   let n = values.len();
   values = values.append(contract.params[0]).append(shape_type()).append(contract.params[1]).append(contract.result);
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 1, args: [ins.args[0]], imm: 1, str: "shape", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: n + 2, args: [], imm: 0, str: plan.factor.literal, counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: n + 3, args: [n, n + 2], imm: 0, str: contract.name, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: n + 1, args: [ins.args[0]], imm: 1, str: "shape", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: n + 2, args: [], imm: 0, str: plan.factor.literal, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: n + 3, args: [n, n + 2], imm: 0, str: contract.name, counted: false });
   insts = insts.append(ssa.SInst { ...ins, str: ctor.name, args: [n + 3, n + 1] });
   for c in [contract, ctor] {
     calls = calls.with_contract(c);
@@ -435,7 +447,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
       let plan = site_plan(f, ins, funcs, index, trusted, usable, layouts, enabled, products);
-      if report && ins.kind_tag == ssasem.call() && trusted.has(ins.str) && algebra(ins.str) {
+      if report && ins.kind_tag == ssa.CallSem && trusted.has(ins.str) && algebra(ins.str) {
         sites = sites.append(kernel_site(f, ins, layouts, plan));
       }
       if plan.reason == semarrayreport.Kernel.InnerMulAddKernel {
@@ -467,7 +479,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
 function has_operation(f: ssasem.Func, report: bool): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() && (kernel_name(ins.str) || report && algebra(ins.str)) {
+      if ins.kind_tag == ssa.CallSem && (kernel_name(ins.str) || report && algebra(ins.str)) {
         return true;
       }
     }
@@ -503,7 +515,7 @@ function layout_name(layout: semndlayout.Layout): string {
 
 function element_name(f: ssasem.Func, value: i32): string {
   let d = definition(f, uncopy(f, value, []));
-  if d.found && d.ins.kind_tag == ssasem.closure_new() {
+  if d.found && d.ins.kind_tag == ssa.ClosureNewSem {
     return d.ins.str;
   }
   "unresolved@v" + util.i32_to_string(value)
@@ -511,7 +523,7 @@ function element_name(f: ssasem.Func, value: i32): string {
 
 function axis_text(f: ssasem.Func, value: i32): string {
   let d = definition(f, uncopy(f, value, []));
-  if d.found && d.ins.kind_tag == ssa.CONST_INT {
+  if d.found && d.ins.kind_tag == ssa.ConstIntIns {
     return util.i32_to_string(d.ins.imm);
   }
   "?"

@@ -61,7 +61,7 @@ pub function paper(dir: string, id: i32): Option[Paper] {
 // Keeps `p` as the file that the conversation `id` of `dir` is about. A
 // conversation that has a file keeps it.
 pub function keep_paper(dir: string, id: i32, p: Paper): bool {
-  if id <= 0 || stat(paper_path(dir, id)).is_ok() {
+  if id <= 0 || filesystem.metadata(paper_path(dir, id)).is_ok() {
     return id > 0;
   }
   let part = dir + "/part";
@@ -71,7 +71,7 @@ pub function keep_paper(dir: string, id: i32, p: Paper): bool {
 // The numbers of the conversations in `dir`, with the largest first.
 function ids(dir: string): i32[] {
   let out: i32[] = [];
-  for name in read_dir(dir).unwrap_or([]) {
+  for name in filesystem.entries(dir).unwrap_or([]) {
     if name.ends_with(".json") {
       if let Ok(id) = name.take(name.len() - 5).parse[i32]() {
         out = out.append(id);
@@ -370,7 +370,7 @@ pub function day(dir: string): i32 {
 // Deletes all that the app keeps in `dir`: each conversation, and what
 // the person told the app.
 pub function delete_all(dir: string): bool {
-  dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err())
+  dir != "" && (remove_dir_all(dir).is_ok() || filesystem.metadata(dir).is_err())
 }
 
 // Deletes the conversation `id` of `dir`.

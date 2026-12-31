@@ -1,0 +1,16 @@
+function f(n: i32): i32 {
+  const k: i32 = n;
+  k = 3;
+  k += 1;
+  let g = () => { k = 9; };
+  g();
+  {
+    let k = 1;
+    k += 1;
+  }
+  k
+}
+
+function main(): i32 {
+  f(4)
+}

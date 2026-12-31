@@ -225,7 +225,7 @@ function resolve_traversal(s0: Settings): Settings {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match stat("/") {
+  match filesystem.metadata("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -297,7 +297,7 @@ function process(st0: St, s: Settings, path: string, shown: string, top: bool): 
   let follow = s.walk == walk_logical() || top && s.walk == walk_comfollow();
   let looked = filesystem.link_metadata(path);
   if follow {
-    looked = stat(path);
+    looked = filesystem.metadata(path);
   }
   match looked {
     Ok(info) => {
@@ -310,7 +310,7 @@ function process(st0: St, s: Settings, path: string, shown: string, top: bool): 
       if !s.recursive {
         return change_one(st, s, path, shown);
       }
-      match read_dir(path) {
+      match filesystem.entries(path) {
         Ok(names) => {
           let i = 0;
           while i < names.len() {

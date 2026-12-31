@@ -349,7 +349,7 @@ function test_words(): test.TestOutcome {
   }
   let fs = test_fonts();
   for layer in [keys.Signs, keys.Others] {
-    for b in keys.typing(1080, 660, layer, 0, false, language.of(0), false) {
+    for b in keys.typing(1080, 660, layer, None, false, language.of(0), false) {
       if b.label.len() > 0 && text.width(fs, 0, 40, b.label) == 0 {
         return test.fail("the font of the keys does not draw \"" + b.label + "\"");
       }

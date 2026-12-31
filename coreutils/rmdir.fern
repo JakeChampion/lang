@@ -40,7 +40,7 @@ function errno_may_be_non_empty(n: i32): bool {
 }
 
 function is_non_empty_dir(dir: string): bool {
-  match read_dir(dir) {
+  match filesystem.entries(dir) {
     Ok(names) => {
       return names.len() > 0;
     },
@@ -76,7 +76,7 @@ function is_symlink_with_slash(dir: string): bool {
   if !ends_with_slash(dir) {
     return false;
   }
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Ok(_) => {},
     Err(e) => {
       if errno.of(e) == errno.ENOTDIR {

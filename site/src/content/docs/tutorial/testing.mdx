@@ -184,10 +184,9 @@ regardless of test outcome. Cleanup errors print as TAP comments
 and shift the exit code to `2` (a "tests passed but cleanup leaked"
 sentinel) so CI can tell it apart from a real test failure.
 
-Companion filesystem builtins:
-`read_dir(path) -> Result[string[], IoError]` lists immediate
-children; `remove_file(path)` and `remove_dir_all(path)` return
-`Result[(), IoError]` (`Ok(())` on success).
+`filesystem.entries(path)` gives the names of the immediate children
+as a `Result[string[], IoError]`. The builtins `remove_file(path)` and
+`remove_dir_all(path)` return `Result[(), IoError]` (`Ok(())` on success).
 
 ## Fuzzing
 
@@ -363,8 +362,8 @@ in the repo:
 - `fuzz_example_test.fern` — three benign property fuzzers
   plus a trim-strips-spaces invariant
 - `wide_numerics_test.fern` — i64 / u32 / u64 assertions
-- `filesystem_ops_test.fern` — read_dir / remove_file /
-  remove_dir_all builtins
+- `filesystem_ops_test.fern` — directory entries, `remove_file`
+  and `remove_dir_all`
 - `fern_binary_e2e_test.fern` — the canonical migration
   shape: spawn the `fern` binary itself, drive it through
   `-interp` / `-check` against tempdir fixtures, assert on
@@ -379,7 +378,7 @@ in the repo:
   contract is pinned by the Go-side
   `TestRunnerFuzzShrinkSurfacesMinimisedInput` gate
 - `batch7_test.fern` — wider-int relational, `f64_bits`
-  round-trips, `stat()` + file-state helpers, and
+  round-trips, `filesystem.metadata()` + file-state helpers, and
   `assert_json_eq` order-independent JSON equality
 - `batch8_test.fern` — argv passthrough, `--filter PATTERN`
   selection, golden-file assertions, Map receiver

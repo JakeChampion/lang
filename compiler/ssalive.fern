@@ -305,7 +305,7 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
       if ins.result < -1 || ins.result >= f.nvals {
         return "result value out of range";
       }
-      if ins.kind_tag == ssa.PHI && ins.args.len() != b.preds.len() {
+      if ins.kind_tag == ssa.PhiIns && ins.args.len() != b.preds.len() {
         return "phi predecessor arity";
       }
       for arg in ins.args {
@@ -472,7 +472,7 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
       }
       from_float = seen.len();
     }
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       for arg in ins.args {
         if arg >= 0 && !live[arg] {
           live = live.with(arg, true);
@@ -571,7 +571,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
     phi_from = phi_from.append(phi_at.len());
     let k = 0;
     for ins in b.insts {
-      if ins.kind_tag != ssa.PHI {
+      if ins.kind_tag != ssa.PhiIns {
         for arg in ins.args {
           up = exposed(up, def_b, def_k, bi, k, arg, dependencies);
         }
@@ -779,7 +779,7 @@ function live_lengths(f: ssa.SFunc, fl: Flow): i32[] {
     for k in 0..b.insts.len() {
       let ins = b.insts[k];
       let at = start + k;
-      if ins.kind_tag != ssa.PHI {
+      if ins.kind_tag != ssa.PhiIns {
         for a in ins.args {
           if a >= 0 && a < f.nvals {
             if seen[a] != bi {

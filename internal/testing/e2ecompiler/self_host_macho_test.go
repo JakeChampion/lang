@@ -173,13 +173,16 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 		2)
 
 	runCase("stat_file",
-		`function main(): i32 { match (stat("`+okPath+`")) { Ok(fs) => { if (fs.is_file) { return fs.size as i32; } return 1; }, Err(e) => { return 99; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.metadata("`+okPath+`")) { Ok(fs) => { if (fs.is_file) { return fs.size as i32; } return 1; }, Err(e) => { return 99; } } }`,
 		len(rfContent))
 	runCase("stat_dir",
-		`function main(): i32 { match (stat("`+dir+`")) { Ok(fs) => { if (fs.is_dir) { return 7; } return 1; }, Err(e) => { return 99; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.metadata("`+dir+`")) { Ok(fs) => { if (fs.is_dir) { return 7; } return 1; }, Err(e) => { return 99; } } }`,
 		7)
 	runCase("stat_missing",
-		`function main(): i32 { match (stat("`+filepath.Join(dir, "no_such_stat_zzz")+`")) { Ok(fs) => { return 1; }, Err(e) => { return 99; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.metadata("`+filepath.Join(dir, "no_such_stat_zzz")+`")) { Ok(fs) => { return 1; }, Err(e) => { return 99; } } }`,
 		99)
 
 	runCase("statfs",
@@ -228,7 +231,7 @@ function main(): i32 {
 		`import "std/filesystem";
 function main(): i32 {
   let root: i64 = 0 as i64;
-  match (stat("/")) { Ok(st) => { root = st.dev; }, Err(e) => { return 1; } }
+  match (filesystem.metadata("/")) { Ok(st) => { root = st.dev; }, Err(e) => { return 1; } }
   match (filesystem.mounted()) {
     Ok(ms) => {
       if (ms.len() == 0) { return 2; }
@@ -302,10 +305,11 @@ function main(): i32 {
 
 	rmPath := filepath.Join(dir, "rm_target.txt")
 	runCase("remove_file_lifecycle",
-		`function main(): i32 {
+		`import "std/filesystem";
+function main(): i32 {
   match (write_file("`+rmPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (remove_file("`+rmPath+`")) { Err(e) => { return 2; }, Ok(_) => {} }
-  match (stat("`+rmPath+`")) { Ok(fs) => { return 3; }, Err(e) => { return 7; } }
+  match (filesystem.metadata("`+rmPath+`")) { Ok(fs) => { return 3; }, Err(e) => { return 7; } }
 }`,
 		7)
 
@@ -320,16 +324,17 @@ function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-t
 		7)
 
 	runCase("fs_builtins_lifecycle",
-		"import \"std/filesystem\";\n"+strings.Replace(fsBuiltinsProgram, "temp_dir(", "filesystem.make_temporary_directory(", 1),
+		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(").Replace(fsBuiltinsProgram),
 		42)
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")
 	runCase("chmod_roundtrip",
-		`import "std/filemode";
+		`import "std/filesystem";
+import "std/filemode";
 function main(): i32 {
   match (write_file("`+chmodPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (filemode.set("`+chmodPath+`", 2541)) { Err(e) => { return 2; }, Ok(_) => {} }
-  match (stat("`+chmodPath+`")) { Ok(f) => { if ((f.mode & (4095 as u32)) != (2541 as u32)) { return 3; } }, Err(e) => { return 4; } }
+  match (filesystem.metadata("`+chmodPath+`")) { Ok(f) => { if ((f.mode & (4095 as u32)) != (2541 as u32)) { return 3; } }, Err(e) => { return 4; } }
   match (filemode.set("`+filepath.Join(dir, "no_such_chmod_zzz")+`", 420)) { Ok(_) => { return 5; }, Err(e) => {} }
   return 7;
 }`,
@@ -337,11 +342,12 @@ function main(): i32 {
 
 	sftPath := filepath.Join(dir, "sft_target.txt")
 	runCase("set_file_times_roundtrip",
-		`import "std/filetime";
+		`import "std/filesystem";
+import "std/filetime";
 function main(): i32 {
   match (write_file("`+sftPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
   match (filetime.set_with("`+sftPath+`", 1111111111, 222333444, 1444555666, 777888999, 0)) { Err(e) => { return 2; }, Ok(_) => {} }
-  match (stat("`+sftPath+`")) {
+  match (filesystem.metadata("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime != (1111111111 as i64)) { return 3; }
       if (f.atime_nsec != (222333444 as i64)) { return 4; }
@@ -351,7 +357,7 @@ function main(): i32 {
     Err(e) => { return 7; }
   }
   match (filetime.set_with("`+sftPath+`", 9, 9, 1777888999, 864213579, 2)) { Err(e) => { return 8; }, Ok(_) => {} }
-  match (stat("`+sftPath+`")) {
+  match (filesystem.metadata("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime != (1111111111 as i64)) { return 9; }
       if (f.mtime != (1777888999 as i64)) { return 10; }
@@ -361,7 +367,7 @@ function main(): i32 {
   }
   match (filetime.set_with("`+filepath.Join(dir, "no_such_sft_zzz")+`", 1, 0, 1, 0, 0)) { Ok(_) => { return 13; }, Err(e) => {} }
   match (filetime.set_with("`+sftPath+`", 5, 5, 5, 5, 12)) { Err(e) => { return 14; }, Ok(_) => {} }
-  match (stat("`+sftPath+`")) {
+  match (filesystem.metadata("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime <= (1750000000 as i64)) { return 15; }
       if (f.mtime != (1777888999 as i64)) { return 16; }
@@ -369,7 +375,7 @@ function main(): i32 {
     Err(e) => { return 17; }
   }
   match (filetime.set_with("`+sftPath+`", 5, 5, 5, 5, 24)) { Err(e) => { return 18; }, Ok(_) => {} }
-  match (stat("`+sftPath+`")) {
+  match (filesystem.metadata("`+sftPath+`")) {
     Ok(f) => {
       if (f.atime <= (1750000000 as i64)) { return 19; }
       if (f.mtime <= (1750000000 as i64)) { return 20; }

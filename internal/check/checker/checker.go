@@ -8965,7 +8965,7 @@ func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.T
 	}
 	if dt, ok := dst.(ast.DynTraitType); ok {
 		if _, isDyn := srcType.(ast.DynTraitType); !isDyn {
-			if tn, ok := methodTypeName(srcType); ok && c.canBoxInto(dt, srcType) {
+			if tn, ok := c.dynTypeName(dt, srcType); ok && c.canBoxInto(dt, srcType) {
 				if c.info.DynCoercions == nil {
 					c.info.DynCoercions = map[ast.Expr]DynCoercion{}
 				}
@@ -9078,10 +9078,26 @@ func (c *checker) implementsAllDynTraits(dt ast.DynTraitType, tn string, src ast
 	return true
 }
 
+// dynTypeName is the namespace whose impls make a value of type t a dt. A
+// generic impl for a tuple or an array makes no such value.
+func (c *checker) dynTypeName(dt ast.DynTraitType, t ast.Type) (string, bool) {
+	switch t.(type) {
+	case ast.TupleType, ast.ArrayType:
+		tn, _ := receiverNamespace(t)
+		for _, tr := range dt.Traits {
+			if impl := c.info.ImplDecls[tr][tn]; impl == nil || len(impl.TypeParams) > 0 {
+				return "", false
+			}
+		}
+		return tn, true
+	}
+	return methodTypeName(t)
+}
+
 func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 	param, isParam := src.(ast.ParamType)
 	if !isParam {
-		tn, ok := methodTypeName(src)
+		tn, ok := c.dynTypeName(dt, src)
 		return ok && c.implementsAllDynTraits(dt, tn, src)
 	}
 	decl := c.typeParamDecl(param.Name)
@@ -9113,7 +9129,7 @@ func (c *checker) canBoxInto(dt ast.DynTraitType, src ast.Type) bool {
 }
 
 func (c *checker) missingDynTraits(dt ast.DynTraitType, src ast.Type) string {
-	if _, ok := methodTypeName(src); !ok {
+	if _, ok := c.dynTypeName(dt, src); !ok {
 		if _, param := src.(ast.ParamType); !param {
 			return demangle(dt.Trait0())
 		}
@@ -10556,111 +10572,119 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
-	"udp_bind":             "net.udp_socket from \"std/net\"",
-	"udp_bind_shared":      "net.udp_socket_shared from \"std/net\"",
-	"udp_bind_with":        "net.udp_socket_with from \"std/net\"",
-	"udp_connect":          "net.set_peer from \"std/net\"",
-	"udp_multicast":        "net.join_group or net.leave_group from \"std/net\"",
-	"udp_recvfrom":         "net.recv_from from \"std/net\"",
-	"udp_recvmmsg":         "net.inbox from \"std/net\"",
-	"udp_sendmmsg":         "net.send_many from \"std/net\"",
-	"udp_sendto":           "net.send_to from \"std/net\"",
-	"udp_sendto_bytes":     "net.send_to from \"std/net\"",
-	"getuid":               "identity.user from \"std/identity\"",
-	"getgid":               "identity.group from \"std/identity\"",
-	"geteuid":              "identity.effective_user from \"std/identity\"",
-	"getegid":              "identity.effective_group from \"std/identity\"",
-	"getgroups":            "identity.groups from \"std/identity\"",
-	"setuid":               "identity.set_user from \"std/identity\"",
-	"setgid":               "identity.set_group from \"std/identity\"",
-	"setgroups":            "identity.set_groups from \"std/identity\"",
-	"isatty":               "terminal.is_terminal from \"std/terminal\"",
-	"window_size":          "terminal.size from \"std/terminal\"",
-	"set_window_size":      "terminal.set_size from \"std/terminal\"",
-	"termios_get":          "terminal.attributes from \"std/terminal\"",
-	"termios_set":          "terminal.set_attributes from \"std/terminal\"",
-	"set_extproc":          "terminal.set_external_processing from \"std/terminal\"",
-	"pty_open":             "pty.open from \"std/pty\"",
-	"proc_new_session":     "pty.new_session from \"std/pty\"",
-	"hostname":             "system.host_name from \"std/system\"",
-	"uname_field":          "system.uname from \"std/system\"",
-	"cpu_count":            "system.cpus from \"std/system\"",
-	"prctl_query":          "system.process_control from \"std/system\"",
-	"sysctl":               "system.kernel_variable from \"std/system\"",
-	"getcwd":               "workdir.current from \"std/workdir\"",
-	"chdir":                "workdir.change from \"std/workdir\"",
-	"chroot":               "workdir.change_root from \"std/workdir\"",
-	"umask":                "filemode.set_mask from \"std/filemode\"",
-	"chmod":                "filemode.set from \"std/filemode\"",
-	"chmod_at":             "filemode.set_at from \"std/filemode\"",
-	"chown_at":             "filemode.set_owner from \"std/filemode\"",
-	"access":               "filemode.check_access from \"std/filemode\"",
-	"getxattr":             "xattr.get from \"std/xattr\"",
-	"getxattr_bytes":       "xattr.get_bytes from \"std/xattr\"",
-	"lgetxattr":            "xattr.get from \"std/xattr\"",
-	"lgetxattr_bytes":      "xattr.get_bytes from \"std/xattr\"",
-	"setxattr":             "xattr.set from \"std/xattr\"",
-	"setxattr_bytes":       "xattr.set_bytes from \"std/xattr\"",
-	"lsetxattr":            "xattr.set from \"std/xattr\"",
-	"lsetxattr_bytes":      "xattr.set_bytes from \"std/xattr\"",
-	"statfs":               "filesystem.info from \"std/filesystem\"",
-	"mounts":               "filesystem.mounted from \"std/filesystem\"",
-	"sync":                 "filesystem.flush from \"std/filesystem\"",
-	"process_alive":        "process.is_alive from \"std/process\"",
-	"set_process_group":    "process.set_group from \"std/process\"",
-	"priority":             "process.niceness from \"std/process\"",
-	"set_priority":         "process.set_niceness from \"std/process\"",
-	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
-	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
-	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
-	"rename":               "filesystem.replace from \"std/filesystem\"",
-	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",
-	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
-	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
-	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
-	"mknod":                "filesystem.make_node from \"std/filesystem\"",
-	"rlimit_nofile":        "process.max_open_files from \"std/process\"",
-	"disable_core_dumps":   "process.disable_dumps from \"std/process\"",
-	"create_link":          "filesystem.hard_link from \"std/filesystem\"",
-	"create_symlink":       "filesystem.symlink from \"std/filesystem\"",
-	"read_link":            "filesystem.link_target from \"std/filesystem\"",
-	"read_link_bytes":      "filesystem.link_target_bytes from \"std/filesystem\"",
-	"clone_file":           "filesystem.clone from \"std/filesystem\"",
-	"truncate":             "filesystem.resize from \"std/filesystem\"",
-	"write_file_exec":      "filesystem.write_program from \"std/filesystem\"",
-	"set_file_times":       "filetime.set_with from \"std/filetime\"",
-	"config_get":           "platform.host().config from \"std/platform\"",
-	"tcp_ktls":             "ktls.install from \"std/tls/ktls\"",
-	"map_file_unchecked":   "filesystem.map_unchecked from \"std/filesystem\"",
-	"open_dir":             "filesystem.directory from \"std/filesystem\"",
-	"reader_from_fd":       "process.reader_on from \"std/process\"",
-	"set_args":             "process.set_arguments from \"std/process\"",
-	"poll":                 "poll.wait from \"std/poll\"",
-	"timer_fd":             "poll.timer from \"std/poll\"",
-	"tcp_pollable":         "poll.socket from \"std/poll\"",
-	"wasm_poll":            "poll.wait from \"std/poll\"",
-	"wasm_block":           "poll.wait from \"std/poll\"",
-	"wasm_timer_pollable":  "poll.timer from \"std/poll\"",
-	"wasm_pollable_drop":   "the close method of poll.Source from \"std/poll\"",
-	"reactor_new":          "reactor.open from \"std/reactor\"",
-	"reactor_ctl":          "the methods of reactor.Reactor from \"std/reactor\"",
-	"reactor_wait":         "the wait method of reactor.Reactor from \"std/reactor\"",
-	"ring_new":             "async.real_driver_io_uring from \"std/async\"",
-	"ring_ctl":             "the methods of async.RealDriver from \"std/async\"",
-	"ring_wait":            "the methods of async.RealDriver from \"std/async\"",
-	"ring_recv":            "the methods of async.RealDriver from \"std/async\"",
-	"ring_send_zc":         "the methods of async.RealDriver from \"std/async\"",
-	"subprocess":           "process.run_text from \"std/process\"",
-	"environ":              "process.environment from \"std/process\"",
-	"pipe":                 "process.new_pipe from \"std/process\"",
-	"proc_fork":            "process.fork from \"std/process\"",
-	"proc_exec":            "process.exec from \"std/process\"",
-	"proc_exec_as":         "process.exec_as from \"std/process\"",
-	"proc_waitpid":         "process.wait_code from \"std/process\"",
-	"proc_waitpid_nohang":  "process.wait_code_now from \"std/process\"",
-	"proc_waitpid_status":  "process.wait_status from \"std/process\"",
-	"proc_wait_any":        "process.wait_any from \"std/process\"",
-	"proc_wait_any_nohang": "process.wait_any_now from \"std/process\"",
+	"udp_bind":               "net.udp_socket from \"std/net\"",
+	"udp_bind_shared":        "net.udp_socket_shared from \"std/net\"",
+	"udp_bind_with":          "net.udp_socket_with from \"std/net\"",
+	"udp_connect":            "net.set_peer from \"std/net\"",
+	"udp_multicast":          "net.join_group or net.leave_group from \"std/net\"",
+	"udp_recvfrom":           "net.recv_from from \"std/net\"",
+	"udp_recvmmsg":           "net.inbox from \"std/net\"",
+	"udp_sendmmsg":           "net.send_many from \"std/net\"",
+	"udp_sendto":             "net.send_to from \"std/net\"",
+	"udp_sendto_bytes":       "net.send_to from \"std/net\"",
+	"getuid":                 "identity.user from \"std/identity\"",
+	"getgid":                 "identity.group from \"std/identity\"",
+	"geteuid":                "identity.effective_user from \"std/identity\"",
+	"getegid":                "identity.effective_group from \"std/identity\"",
+	"getgroups":              "identity.groups from \"std/identity\"",
+	"setuid":                 "identity.set_user from \"std/identity\"",
+	"setgid":                 "identity.set_group from \"std/identity\"",
+	"setgroups":              "identity.set_groups from \"std/identity\"",
+	"isatty":                 "terminal.is_terminal from \"std/terminal\"",
+	"window_size":            "terminal.size from \"std/terminal\"",
+	"set_window_size":        "terminal.set_size from \"std/terminal\"",
+	"termios_get":            "terminal.attributes from \"std/terminal\"",
+	"termios_set":            "terminal.set_attributes from \"std/terminal\"",
+	"set_extproc":            "terminal.set_external_processing from \"std/terminal\"",
+	"pty_open":               "pty.open from \"std/pty\"",
+	"proc_new_session":       "pty.new_session from \"std/pty\"",
+	"hostname":               "system.host_name from \"std/system\"",
+	"uname_field":            "system.uname from \"std/system\"",
+	"cpu_count":              "system.cpus from \"std/system\"",
+	"prctl_query":            "system.process_control from \"std/system\"",
+	"sysctl":                 "system.kernel_variable from \"std/system\"",
+	"getcwd":                 "workdir.current from \"std/workdir\"",
+	"chdir":                  "workdir.change from \"std/workdir\"",
+	"chroot":                 "workdir.change_root from \"std/workdir\"",
+	"umask":                  "filemode.set_mask from \"std/filemode\"",
+	"chmod":                  "filemode.set from \"std/filemode\"",
+	"chmod_at":               "filemode.set_at from \"std/filemode\"",
+	"chown_at":               "filemode.set_owner from \"std/filemode\"",
+	"access":                 "filemode.check_access from \"std/filemode\"",
+	"getxattr":               "xattr.get from \"std/xattr\"",
+	"getxattr_bytes":         "xattr.get_bytes from \"std/xattr\"",
+	"lgetxattr":              "xattr.get from \"std/xattr\"",
+	"lgetxattr_bytes":        "xattr.get_bytes from \"std/xattr\"",
+	"setxattr":               "xattr.set from \"std/xattr\"",
+	"setxattr_bytes":         "xattr.set_bytes from \"std/xattr\"",
+	"lsetxattr":              "xattr.set from \"std/xattr\"",
+	"lsetxattr_bytes":        "xattr.set_bytes from \"std/xattr\"",
+	"statfs":                 "filesystem.info from \"std/filesystem\"",
+	"mounts":                 "filesystem.mounted from \"std/filesystem\"",
+	"sync":                   "filesystem.flush from \"std/filesystem\"",
+	"process_alive":          "process.is_alive from \"std/process\"",
+	"set_process_group":      "process.set_group from \"std/process\"",
+	"priority":               "process.niceness from \"std/process\"",
+	"set_priority":           "process.set_niceness from \"std/process\"",
+	"rename_noreplace":       "filesystem.rename_new from \"std/filesystem\"",
+	"rename_exchange":        "filesystem.exchange from \"std/filesystem\"",
+	"read_dir":               "filesystem.entries from \"std/filesystem\"",
+	"read_dir_bytes":         "filesystem.entries_bytes from \"std/filesystem\"",
+	"read_dir_ino":           "filesystem.entries_ino from \"std/filesystem\"",
+	"read_dir_ino_bytes":     "filesystem.entries_ino_bytes from \"std/filesystem\"",
+	"read_dir_all":           "filesystem.all_entries from \"std/filesystem\"",
+	"read_dir_ino_all":       "filesystem.all_entries_ino from \"std/filesystem\"",
+	"read_dir_ino_all_bytes": "filesystem.all_entries_ino_bytes from \"std/filesystem\"",
+	"stat":                   "filesystem.metadata from \"std/filesystem\"",
+	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
+	"rename":                 "filesystem.replace from \"std/filesystem\"",
+	"temp_dir":               "filesystem.make_temporary_directory from \"std/filesystem\"",
+	"create_dir":             "filesystem.make_directory from \"std/filesystem\"",
+	"create_dir_all":         "filesystem.make_directories from \"std/filesystem\"",
+	"remove_dir":             "filesystem.remove_directory from \"std/filesystem\"",
+	"mknod":                  "filesystem.make_node from \"std/filesystem\"",
+	"rlimit_nofile":          "process.max_open_files from \"std/process\"",
+	"disable_core_dumps":     "process.disable_dumps from \"std/process\"",
+	"create_link":            "filesystem.hard_link from \"std/filesystem\"",
+	"create_symlink":         "filesystem.symlink from \"std/filesystem\"",
+	"read_link":              "filesystem.link_target from \"std/filesystem\"",
+	"read_link_bytes":        "filesystem.link_target_bytes from \"std/filesystem\"",
+	"clone_file":             "filesystem.clone from \"std/filesystem\"",
+	"truncate":               "filesystem.resize from \"std/filesystem\"",
+	"write_file_exec":        "filesystem.write_program from \"std/filesystem\"",
+	"set_file_times":         "filetime.set_with from \"std/filetime\"",
+	"config_get":             "platform.host().config from \"std/platform\"",
+	"tcp_ktls":               "ktls.install from \"std/tls/ktls\"",
+	"map_file_unchecked":     "filesystem.map_unchecked from \"std/filesystem\"",
+	"open_dir":               "filesystem.directory from \"std/filesystem\"",
+	"reader_from_fd":         "process.reader_on from \"std/process\"",
+	"set_args":               "process.set_arguments from \"std/process\"",
+	"poll":                   "poll.wait from \"std/poll\"",
+	"timer_fd":               "poll.timer from \"std/poll\"",
+	"tcp_pollable":           "poll.socket from \"std/poll\"",
+	"wasm_poll":              "poll.wait from \"std/poll\"",
+	"wasm_block":             "poll.wait from \"std/poll\"",
+	"wasm_timer_pollable":    "poll.timer from \"std/poll\"",
+	"wasm_pollable_drop":     "the close method of poll.Source from \"std/poll\"",
+	"reactor_new":            "reactor.open from \"std/reactor\"",
+	"reactor_ctl":            "the methods of reactor.Reactor from \"std/reactor\"",
+	"reactor_wait":           "the wait method of reactor.Reactor from \"std/reactor\"",
+	"ring_new":               "async.real_driver_io_uring from \"std/async\"",
+	"ring_ctl":               "the methods of async.RealDriver from \"std/async\"",
+	"ring_wait":              "the methods of async.RealDriver from \"std/async\"",
+	"ring_recv":              "the methods of async.RealDriver from \"std/async\"",
+	"ring_send_zc":           "the methods of async.RealDriver from \"std/async\"",
+	"subprocess":             "process.run_text from \"std/process\"",
+	"environ":                "process.environment from \"std/process\"",
+	"pipe":                   "process.new_pipe from \"std/process\"",
+	"proc_fork":              "process.fork from \"std/process\"",
+	"proc_exec":              "process.exec from \"std/process\"",
+	"proc_exec_as":           "process.exec_as from \"std/process\"",
+	"proc_waitpid":           "process.wait_code from \"std/process\"",
+	"proc_waitpid_nohang":    "process.wait_code_now from \"std/process\"",
+	"proc_waitpid_status":    "process.wait_status from \"std/process\"",
+	"proc_wait_any":          "process.wait_any from \"std/process\"",
+	"proc_wait_any_nohang":   "process.wait_any_now from \"std/process\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -13299,7 +13323,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		if litT != nil {
 			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
-			if !c.assignable(litT, tagT) {
+			if !c.assignable(litT, tagT) && !(isStringLike(litT) && isStringLike(tagT)) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
@@ -13694,7 +13718,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		if litT != nil {
 			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
-			if !c.assignable(litT, tagT) {
+			if !c.assignable(litT, tagT) && !(isStringLike(litT) && isStringLike(tagT)) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
@@ -14141,85 +14165,6 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	return result
 }
 
-func (c *checker) inferUseParam(fn *ast.FuncDecl, outer *scope) {
-	if len(fn.Params) == 0 || fn.UseSource == nil {
-		return
-	}
-	untyped := fn.Params[0].Type == nil
-	cbSig := c.useCallbackSlot(fn, outer, untyped)
-	if cbSig == nil {
-		return
-	}
-	if untyped {
-		if containsParamType(cbSig.Params[0]) {
-			id := fn.UseSource.Callee.(*ast.Ident)
-			c.errfCode(fn.P, "E032", "use: could not infer binding type for %q from its arguments — add an explicit `: TYPE` annotation", id.Name)
-			return
-		}
-		fn.Params[0].Type = cbSig.Params[0]
-	}
-	if cbSig.Result != nil && !containsParamType(cbSig.Result) {
-		fn.ReturnType = cbSig.Result
-		fn.ReturnOwn = cbSig.ResultOwn
-	}
-}
-
-func (c *checker) useCallbackSlot(fn *ast.FuncDecl, outer *scope, report bool) *ast.FuncType {
-	src := fn.UseSource
-	id, ok := src.Callee.(*ast.Ident)
-	if !ok {
-		if report {
-			c.errfCode(fn.P, "E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation")
-		}
-		return nil
-	}
-	var sig *ast.FuncType
-	if t, isValue := c.identValueBinding(id.Name, outer); isValue {
-		sig, _ = t.(*ast.FuncType)
-	} else if f, visible := c.visibleFuncSig(id.Name); visible {
-		sig = f
-	}
-	if sig == nil || len(sig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q has no signature; add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	last := sig.Params[len(sig.Params)-1]
-	cbSig, isFunc := last.(*ast.FuncType)
-	if !isFunc {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's last parameter isn't a function — add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	if len(cbSig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's callback takes no arguments — there's nothing to bind", id.Name)
-		}
-		return nil
-	}
-	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen {
-		return cbSig
-	}
-	sub := map[string]ast.Type{}
-	for i, arg := range src.Args {
-		if i >= len(sig.Params)-1 {
-			break
-		}
-		argType := c.checkExpr(arg, outer)
-		if argType == nil {
-			continue
-		}
-		c.unifyType(sig.Params[i], argType, sub)
-	}
-	resolved, _ := substituteType(cbSig, sub).(*ast.FuncType)
-	if resolved == nil {
-		return cbSig
-	}
-	return resolved
-}
-
 func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen || !c.funcVisibleHere(id.Name) {
 		return false
@@ -14324,6 +14269,21 @@ func rangeIndexIn(name string, s *scope) (found, ok bool) {
 		}
 	}
 	return false, false
+}
+
+// isLocalConst reports a name that a `const` in a body declares.
+func (c *checker) isLocalConst(name string, s *scope) bool {
+	if b := s.binder(name); b != nil {
+		return b.vars[name] != nil && b.vars[name].Const
+	}
+	for i := len(c.captureChain) - 1; i >= 0; i-- {
+		if ent := c.captureChain[i]; ent.scope != nil {
+			if b := ent.scope.binder(name); b != nil {
+				return b.vars[name] != nil && b.vars[name].Const
+			}
+		}
+	}
+	return false
 }
 
 func (c *checker) isConstParam(name string, s *scope) bool {
@@ -14632,9 +14592,6 @@ func paramTypeNotIn(t ast.Type, inScope map[string]bool) (string, bool) {
 }
 
 func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
-	if fn.UseSource != nil {
-		c.inferUseParam(fn, outer)
-	}
 	sig := paramSig(fn.Params, fn.ReturnType, fn.ReturnOwn)
 	outer.set(fn.Name, sig)
 	prevInfer := c.inferReturns
@@ -16916,6 +16873,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			} else {
 				lt, rt = c.settleComparedArrayLiteral(n, lt, rt)
 			}
+			if lt != nil && rt != nil && c.holdsOpenPart(lt) && c.holdsOpenPart(rt) {
+				c.errfCode(n.P, "E041", "cannot compare %s with %s: neither side of %q gives a complete type", lt, rt, n.Op)
+				return ast.BoolType{}
+			}
 			if lt != nil && rt != nil && !ast.Equal(lt, rt) && !(isStringLike(lt) && isStringLike(rt)) {
 				c.errfCode(n.P, "E041", "cannot compare %s with %s: both sides of %q must have the same type", lt, rt, n.Op)
 			}
@@ -17137,6 +17098,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.isConstParam(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to const parameter %s: it is the constant its instance is made for", id.Name)
+		} else if ok && c.isLocalConst(id.Name, s) {
+			c.errfCode(id.Pos(), "E091", "cannot assign to const %s", id.Name)
 		} else if ok && c.isRangeIndex(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to range index %s: the loop sets it on each turn, so use a while loop to change it", id.Name)
 		}
@@ -18360,6 +18323,19 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 // fillOpenOperand checks the operand e again at the type of the other operand
 // when its own type t leaves a type argument open, as `None` in `None == o`.
 func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.Type {
+	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) {
+		// The numbers in the literal take the widths of the other operand.
+		c.expectedType = other
+		c.setElemHintFor(e, other)
+		took := c.checkExpr(e, s)
+		c.expectedType = nil
+		c.elemHint = nil
+		c.settleNumeric(e, other)
+		if took = c.postSettleType(e, took); took != nil {
+			return took
+		}
+		return t
+	}
 	if isUnbound(t) || !c.holdsOpenPart(t) || c.holdsOpenPart(other) {
 		return t
 	}
@@ -18377,6 +18353,51 @@ func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.T
 	c.elemHint = nil
 	c.refineCallTypeArgsFromDest(e, other)
 	return other
+}
+
+// composedLiteral reports a tuple, a struct, an array or a variant written in place.
+func composedLiteral(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.TupleLit, *ast.StructLit, *ast.ArrayLit:
+		return true
+	case *ast.Call:
+		return x.IsVariantCall
+	}
+	return false
+}
+
+// sameButNumbers reports whether a and b differ only in the types of numbers.
+func sameButNumbers(a, b ast.Type) bool {
+	if (isInteger(a) || isFloat(a)) && (isInteger(b) || isFloat(b)) {
+		return true
+	}
+	xs, ys := []ast.Type(nil), []ast.Type(nil)
+	switch x := a.(type) {
+	case ast.TupleType:
+		y, ok := b.(ast.TupleType)
+		if !ok {
+			return false
+		}
+		xs, ys = x.Elems, y.Elems
+	case ast.StructType:
+		y, ok := b.(ast.StructType)
+		if !ok || x.Name != y.Name {
+			return false
+		}
+		xs, ys = x.Args, y.Args
+	case ast.EnumType:
+		y, ok := b.(ast.EnumType)
+		if !ok || x.Name != y.Name {
+			return false
+		}
+		xs, ys = x.Args, y.Args
+	case ast.ArrayType:
+		y, ok := b.(ast.ArrayType)
+		return ok && sameButNumbers(x.Elem, y.Elem)
+	default:
+		return ast.Equal(a, b)
+	}
+	return slices.EqualFunc(xs, ys, sameButNumbers)
 }
 
 func (c *checker) holdsOpenPart(t ast.Type) bool {
@@ -20345,6 +20366,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		c.settleMapColumnCall(e, hint)
 		return
 	}
+	refused := map[int]map[string]ast.Type{}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 			// A float literal does not fit an integer literal part of the
@@ -20352,7 +20374,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
 				continue
 			}
-			if !c.errFloatArgs(call, fn, tp, whole) {
+			if !c.refuseFloatArgs(call, fn, tp, whole, refused) {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
 				if c.argsRefuseTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 					call.TypeArgs[i] = c.literalPartsAt(fn, call, tp, call.TypeArgs[i], whole)
@@ -20390,7 +20412,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if pinned {
 			continue
 		}
-		if !c.errFloatArgs(call, fn, tp, want) {
+		if !c.refuseFloatArgs(call, fn, tp, want, refused) {
 			for _, a := range bound {
 				c.settleNumeric(a, want)
 			}
@@ -20406,6 +20428,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		call.TypeArgs[i] = want
 	}
+	c.errRefusedArgs(call, fn, refused)
 }
 
 // mapColumn is the index of the type argument of the map that the call
@@ -20799,21 +20822,35 @@ func (c *checker) floatLitTree(e ast.Expr) bool {
 	return isFloat && !isInt
 }
 
-// errFloatArgs reports each argument of call that gives a float literal where
-// the destination of the call gives the type parameter tp of fn an integer
-// type, as want does. It is true when it reports one.
-func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+// refuseFloatArgs adds to refused each argument of call that gives a float
+// literal where the destination of the call gives the type parameter tp of fn an
+// integer type, as want does. refused gives the label of tp for the argument.
+// It is true when there is such an argument.
+func (c *checker) refuseFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
 	args := c.floatArgs(call, fn, tp, want)
 	for _, a := range args {
-		p := fn.Params[a.j]
 		// The destination refuses the float literals of a nested open call at that call.
-		if inner := signedOperand(call.Args[a.j]); isBareParam(p.Type) && c.openGenericCall(inner) {
+		if inner := signedOperand(call.Args[a.j]); isBareParam(fn.Params[a.j].Type) && c.openGenericCall(inner) {
 			c.settleGenericCallByHint(inner, want)
 			continue
 		}
-		c.errArgMismatch(call, a.j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: a.label}))
+		if refused[a.j] == nil {
+			refused[a.j] = map[string]ast.Type{}
+		}
+		refused[a.j][tp] = a.label
 	}
 	return len(args) > 0
+}
+
+// errRefusedArgs reports each argument in refused one time, with the type
+// arguments of call for the type parameters of fn.
+func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[int]map[string]ast.Type) {
+	want := declArgs(fn.TypeParams, call.TypeArgs)
+	for _, j := range slices.Sorted(maps.Keys(refused)) {
+		got := maps.Clone(want)
+		maps.Copy(got, refused[j])
+		c.errArgMismatch(call, j, false, substituteType(fn.Params[j].Type, want), substituteType(fn.Params[j].Type, got))
+	}
 }
 
 // floatArg is an argument j that gives a float literal where an integer
@@ -21442,6 +21479,9 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 		verbs = append(verbs, "min", "max")
 	}
 	verbs = append(verbs, "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr")
+	if lt.Width > 8 {
+		verbs = append(verbs, "load_elems", "with_elems")
+	}
 	if lt.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if lt.Kind == ast.LaneUnsigned {
@@ -21472,24 +21512,31 @@ func (c *checker) registerIntegerLaneBuiltins() {
 	bytes := ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}
 	for _, lt := range ast.IntegerLanes {
 		e := lt.Elem()
+		elem := e
+		if lt.Width == 16 {
+			// A lane of 16 bits is an i32 outside its array.
+			elem = ast.NumberType{Width: 16, Signed: lt.Kind == ast.LaneSigned}
+		}
 		of := make([]ast.Type, lt.Lanes())
 		for i := range of {
 			of[i] = e
 		}
 		sigs := map[string]*ast.FuncType{
-			"splat":     {Params: []ast.Type{e}, Result: lt},
-			"of":        {Params: of, Result: lt},
-			"lane":      {Params: []ast.Type{lt, i32}, Result: e},
-			"bitmask":   {Params: []ast.Type{lt}, Result: i32},
-			"select":    {Params: []ast.Type{lt, lt, lt}, Result: lt},
-			"load":      {Params: []ast.Type{bytes, i32}, Result: lt},
-			"load_view": {Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}, i32}, Result: lt},
-			"with":      {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
-			"load_ptr":  {Params: []ast.Type{addr}, Result: lt},
-			"store":     {Params: []ast.Type{addr, lt}, Result: ast.VoidType{}},
-			"shl":       {Params: []ast.Type{lt, i32}, Result: lt},
-			"shr":       {Params: []ast.Type{lt, i32}, Result: lt},
-			"abs":       {Params: []ast.Type{lt}, Result: lt},
+			"splat":      {Params: []ast.Type{e}, Result: lt},
+			"of":         {Params: of, Result: lt},
+			"lane":       {Params: []ast.Type{lt, i32}, Result: e},
+			"bitmask":    {Params: []ast.Type{lt}, Result: i32},
+			"select":     {Params: []ast.Type{lt, lt, lt}, Result: lt},
+			"load":       {Params: []ast.Type{bytes, i32}, Result: lt},
+			"load_view":  {Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}, i32}, Result: lt},
+			"with":       {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
+			"load_elems": {Params: []ast.Type{ast.SliceType{Elem: elem}, i32}, Result: lt},
+			"with_elems": {Params: []ast.Type{ast.ArrayType{Elem: elem}, i32, lt}, Result: ast.ArrayType{Elem: elem}},
+			"load_ptr":   {Params: []ast.Type{addr}, Result: lt},
+			"store":      {Params: []ast.Type{addr, lt}, Result: ast.VoidType{}},
+			"shl":        {Params: []ast.Type{lt, i32}, Result: lt},
+			"shr":        {Params: []ast.Type{lt, i32}, Result: lt},
+			"abs":        {Params: []ast.Type{lt}, Result: lt},
 		}
 		wide := ast.LanesType{Width: lt.Width * 2, Kind: lt.Kind}
 		sigs["widen_lo"] = &ast.FuncType{Params: []ast.Type{lt}, Result: wide}

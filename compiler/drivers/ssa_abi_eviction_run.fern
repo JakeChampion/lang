@@ -1,22 +1,23 @@
 import "../ssa";
+import "./liftedinst";
 import "../util";
 
-function ins(k: i32, id: i32, args: i32[], text: string): ssa.SInst {
-  ssa.lifted_inst(k, id, args, 7, text)
+function ins(k: ssa.InstKind, id: i32, args: i32[], text: string): ssa.SInst {
+  liftedinst.inst(k, id, args, 7, text)
 }
 
 function probe(op: string, fixed: bool, regs: i32): i32 {
-  let ops: ssa.SInst[] = [ins(ssa.CONST_INT, 0, [], ""), ins(ssa.CONST_INT, 1, [], "")];
+  let ops: ssa.SInst[] = [ins(ssa.ConstIntIns, 0, [], ""), ins(ssa.ConstIntIns, 1, [], "")];
   let i = 2;
   while i < 12 {
-    ops = ops.append(ins(ssa.UNARY, i, [1], "clz"));
+    ops = ops.append(ins(ssa.UnaryIns, i, [1], "clz"));
     i += 1;
   }
-  ops = ops.append(ins(ssa.UNARY, 23, [0], "clz"));
-  ops = ops.append(ins(ssa.BINARY, 12, [1, 1], op));
+  ops = ops.append(ins(ssa.UnaryIns, 23, [0], "clz"));
+  ops = ops.append(ins(ssa.BinaryIns, 12, [1, 1], op));
   i = 13;
   while i < 23 {
-    ops = ops.append(ins(ssa.UNARY, i, [1], "clz"));
+    ops = ops.append(ins(ssa.UnaryIns, i, [1], "clz"));
     i += 1;
   }
   let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 24, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] } }] };

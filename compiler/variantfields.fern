@@ -1,6 +1,7 @@
 import "./ast";
 import "./astbuild";
 import "./util";
+import "std/option";
 
 // The declared field names of the variant a record pattern names. Where two
 // variants of the name declare different fields, or a struct has the name, the
@@ -188,12 +189,37 @@ function rvf_pattern(pat: ast.Pattern, decls: VariantDecls): ast.Pattern {
   match pat {
     ast.PatVariant(pv) => {
       let np = resolve_record_pattern(pv, variant_field_names_of(decls.structs, pv.type_name));
-      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, decls), tup_pats: rvf_patterns(np.tup_pats, decls) });
+      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, decls), elems: rvf_elems(np.elems, decls) });
     },
     _ => {
       return pat;
     }
   }
+}
+
+function rvf_elems(elems: ast.PatElem[], decls: VariantDecls): ast.PatElem[] {
+  let out: ast.PatElem[] = [];
+  for elem in elems {
+    let resolved: ast.PatElem = match elem {
+      ast.PatternElem(pat) => ast.PatternElem(rvf_pattern(pat, decls)),
+      ast.TupleElem(inner) => ast.TupleElem(rvf_elems(inner, decls)),
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => elem,
+    };
+    out = out.append(resolved);
+  }
+  out
+}
+
+function rvf_tests(tests: ast.FieldTest[], decls: VariantDecls): ast.FieldTest[] {
+  let out: ast.FieldTest[] = [];
+  for test in tests {
+    let resolved: ast.FieldTest = match test {
+      ast.PatternTest(pat) => ast.PatternTest(rvf_pattern(pat, decls)),
+      ast.NoTest | ast.LiteralTest(_) => test,
+    };
+    out = out.append(resolved);
+  }
+  out
 }
 
 function rvf_patterns(pats: ast.Pattern[], decls: VariantDecls): ast.Pattern[] {
@@ -209,15 +235,15 @@ function rvf_patterns(pats: ast.Pattern[], decls: VariantDecls): ast.Pattern[] {
 function rvf_sugar(sg: ast.MatchSugar, decls: VariantDecls): ast.MatchSugar {
   let tup: ast.TupArm[] = [];
   for t in sg.tup {
-    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
+    tup = tup.append(ast.TupArm { ...t, elems: rvf_elems(t.elems, decls), guard: t.guard.map((e: ast.Expr): ast.Expr => rvf_expr(e, decls)), body: rvf_block(t.body, decls) });
   }
   let strct: ast.StructArm[] = [];
   for t in sg.strct {
-    strct = strct.append(ast.StructArm { ...t, field_pats: rvf_patterns(t.field_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
+    strct = strct.append(ast.StructArm { ...t, tests: rvf_tests(t.tests, decls), guard: t.guard.map((e: ast.Expr): ast.Expr => rvf_expr(e, decls)), body: rvf_block(t.body, decls) });
   }
   let lits: ast.LitArm[] = [];
   for t in sg.lits {
-    lits = lits.append(ast.LitArm { ...t, guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
+    lits = lits.append(ast.LitArm { ...t, guard: t.guard.map((e: ast.Expr): ast.Expr => rvf_expr(e, decls)), body: rvf_block(t.body, decls) });
   }
   ast.MatchSugar { ...sg, scrut: rvf_expr(sg.scrut, decls), arms: rvf_arms(sg.arms, decls), tup: tup, strct: strct, lits: lits }
 }
@@ -225,7 +251,7 @@ function rvf_sugar(sg: ast.MatchSugar, decls: VariantDecls): ast.MatchSugar {
 function rvf_arms(arms: ast.MatchArm[], decls: VariantDecls): ast.MatchArm[] {
   let out: ast.MatchArm[] = [];
   for a in arms {
-    out = out.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls), body: rvf_block(a.body, decls), guard: rvf_expr(a.guard, decls) });
+    out = out.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls), body: rvf_block(a.body, decls), guard: a.guard.map((e: ast.Expr): ast.Expr => rvf_expr(e, decls)) });
   }
   out
 }
@@ -271,8 +297,8 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
         vals = vals.append(rvf_expr(st.field_values[v], decls));
       }
       let nbase = st.base;
-      if st.has_base {
-        nbase = rvf_expr(st.base, decls);
+      if let Some(base) = st.base {
+        nbase = Some(rvf_expr(base, decls));
       }
       return ast.ExprStructLit(variant_literal(decls, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
     },
@@ -291,7 +317,7 @@ function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
 function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
   match st {
     ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, sig: v.sig, destr: v.destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until });
     },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, decls), line: r.line, col: r.col });
@@ -317,7 +343,7 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
     ast.StmtMatch(m) => {
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }

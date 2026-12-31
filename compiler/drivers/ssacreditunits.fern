@@ -5,6 +5,7 @@ import "../semlower";
 import "../ircore";
 import "../physicalbody";
 import "./ssacredithelperorigins" as helpers;
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -74,7 +75,7 @@ function selected(g: ircore.Gated, u: ircore.Units): () {
   require(seen == g.im.funcs.len() && u.loose.len() == 1 && u.loose[0].name == "loose" && g.cache.len() > g.im.funcs.len(), 182);
 }
 
-function run_target(target: string): () {
+function run_target(target: platforms.Target): () {
   let source = "struct Token { n: i32 } trait Drop { function (self: Self) drop(): (); } impl Drop for Token { function (self: Self) drop(): () {} } @noinline function first(): i32 { return loose(); } @noinline function loose(): i32 { return 7; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let t = Token { n: 3 }; return first() + t.n; }";
   let d = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let g = semlower.program(d);
@@ -100,7 +101,7 @@ function run_target(target: string): () {
 }
 
 pub function run(): () {
-  for target in ["arm64-linux", "x86-64-linux", "wasm32-wasi"] {
+  for target in [platforms.Arm64LinuxTarget, platforms.X86LinuxTarget, platforms.Wasm32WasiTarget] {
     run_target(target);
     let d = semlower.driven(parser.parse_module(lexer.tokenize("")), target);
     let g = semlower.program(d);

@@ -163,7 +163,7 @@ function lstat_info(path: string): StatInfo {
 }
 
 function stat_info(path: string): StatInfo {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, mtime: st.mtime, mtime_nsec: st.mtime_nsec, errnum: 0, err: "" };
     },
@@ -401,7 +401,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
   }
   if info.is_dir {
     let names: string[] = [];
-    match canon.byte_dir_names(read_dir_bytes(path)) {
+    match canon.byte_dir_names(filesystem.entries_bytes(path)) {
       Ok(es) => {
         names = es;
       },

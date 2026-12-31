@@ -90,7 +90,7 @@ function filtered_log(path: string): Item {
 // Whether `path` is a directory or a link to one, which ripgrep does not
 // log.
 function points_to_dir(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => st.is_dir,
     Err(_) => false,
   }
@@ -150,7 +150,7 @@ function too_big(w: Walk, path: string): bool {
   if w.max_filesize < 0i64 {
     return false;
   }
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return false;
   };
   st.size > w.max_filesize
@@ -163,7 +163,7 @@ function is_stdout(w: Walk, path: string, e: DirEntry): bool {
   if w.stdout_ino == 0i64 || !may_follow && e.ino != w.stdout_ino {
     return false;
   }
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return false;
   };
   st.dev == w.stdout_dev && st.ino == w.stdout_ino
@@ -171,7 +171,7 @@ function is_stdout(w: Walk, path: string, e: DirEntry): bool {
 
 // The entries of `dir`, by name with --sort path.
 function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
-  let raw = read_dir_ino_bytes(dir)?;
+  let raw = filesystem.entries_ino_bytes(dir)?;
   let list: DirEntry[] = [];
   for e in raw {
     let name = unsafe { string_from_bytes_unchecked(e.name) };
@@ -201,7 +201,7 @@ function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[str
     if level.absolute {
       break;
     }
-    if let Ok(parent) = stat(level.dir) {
+    if let Ok(parent) = filesystem.metadata(level.dir) {
       if parent.dev == device && parent.ino == inode {
         return Some(level.dir);
       }
@@ -212,7 +212,7 @@ function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[str
 
 // The kind of the target of a link for -L, or an error message.
 function follow_kind(w: Walk, path: string, stack: ignore.Stack): Result[u32, string] {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       if st.is_dir {
         if let Some(ancestor) = ancestor_path(stack, st.dev, st.ino) {
@@ -275,7 +275,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
   }
   if too_big(w, path) {
     if w.log > 0 {
-      let size = match stat(path) {
+      let size = match filesystem.metadata(path) {
         Ok(st) => st.size,
         Err(_) => 0i64,
       };
@@ -296,7 +296,7 @@ function descend(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: 
 }
 
 function on_device(path: string, dev: i64): bool {
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return true;
   };
   st.dev == dev
@@ -360,7 +360,7 @@ function roots_of(w: Walk, roots: string[], later: Option[Cell[Pending[]]]): Ite
       items = items.append(file(root, true));
       continue;
     }
-    match stat(root) {
+    match filesystem.metadata(root) {
       Ok(st) => {
         if !st.is_dir {
           items = items.append(file(root, true));

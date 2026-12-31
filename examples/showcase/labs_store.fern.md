@@ -32,7 +32,7 @@ pub function load(directory: string, name: string): Result[Option[string], strin
     return Ok(None);
   }
   let path = f"{directory}/{name}.json";
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(info) => {
       if info.size > 16777216 {
         return Err("Saved project exceeds 16 MiB.");

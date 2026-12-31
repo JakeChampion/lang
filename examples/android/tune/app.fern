@@ -192,7 +192,7 @@ function read(path: string): u8[] {
 }
 
 function size(path: string): i64 {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       return s.size as i64;
     },
@@ -256,11 +256,11 @@ function rerouted(s: tune.Sound): tune.Sound {
 }
 
 function names(dir: string): string[] {
-  read_dir(dir).unwrap_or([])
+  filesystem.entries(dir).unwrap_or([])
 }
 
 function is_dir(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       return s.is_dir;
     },

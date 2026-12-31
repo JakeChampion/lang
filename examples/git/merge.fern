@@ -1637,9 +1637,9 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
 // A missing path or empty directory cannot contain a Git repository.
 // A .git file can point elsewhere, so preserve it for repository lookup.
 function missing_or_empty_dir(path: string): bool {
-  match read_dir(path) {
+  match filesystem.entries(path) {
     Ok(names) => names.len() == 0,
-    Err(_) => stat(path).is_err(),
+    Err(_) => filesystem.metadata(path).is_err(),
   }
 }
 
@@ -2189,7 +2189,7 @@ function directory_rename_of(st: State, m: Rename, dir_renames: Map[string, stri
   }
   let sources = c.sources.join(", ");
   if in_way {
-    let now = message(st, new_path, "CONFLICT (implicit dir rename): Existing file/dir at " + new_path + " in the way of implicit directory filesystem.replace(s) putting the following path(s) there: " + sources + ".");
+    let now = message(st, new_path, "CONFLICT (implicit dir rename): Existing file/dir at " + new_path + " in the way of implicit directory rename(s) putting the following path(s) there: " + sources + ".");
     return (now, collisions.insert(new_path, Collision { ...c, reported: true }), "");
   }
   if c.sources.len() > 1 {

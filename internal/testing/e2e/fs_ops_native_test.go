@@ -14,7 +14,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("fsops-native")) {
         Ok(dir) => {
             match (write_file(dir + "/probe.txt", "hello")) { Err(e) => { return 10; }, Ok(_) => { } }
-            match (stat(dir + "/probe.txt")) {
+            match (filesystem.metadata(dir + "/probe.txt")) {
                 Ok(fs) => {
                     if (fs.is_file) {
                         if (fs.size == 5) { } else { return 12; }
@@ -22,20 +22,20 @@ function main(): i32 {
                 },
                 Err(e) => { return 13; }
             }
-            match (stat(dir)) {
+            match (filesystem.metadata(dir)) {
                 Ok(fs) => {
                     if (fs.is_dir) { } else { return 21; }
                 },
                 Err(e) => { return 22; }
             }
-            match (read_dir(dir)) {
+            match (filesystem.entries(dir)) {
                 Ok(names) => { if (names.len() == 1) { } else { return 14; } },
                 Err(e) => { return 15; }
             }
             match (remove_file(dir + "/probe.txt")) { Err(e) => { return 16; }, Ok(_) => { } }
             match (remove_file(dir + "/probe.txt")) { Err(e) => { }, Ok(_) => { return 23; } }
             match (remove_dir_all(dir)) { Err(e) => { return 17; }, Ok(_) => { } }
-            match (stat(dir)) {
+            match (filesystem.metadata(dir)) {
                 Ok(fs) => { return 18; },
                 Err(e) => { return 0; }
             }
@@ -53,8 +53,9 @@ func TestX86_64FsOpsRoundTrip(t *testing.T) {
 }
 
 func TestX86_64ReadDirListsSeededEntries(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_dir("d")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.entries("d")) {
         Ok(names) => { return names.len(); },
         Err(e) => { return 99; }
     }
@@ -76,8 +77,9 @@ func TestX86_64ReadDirListsSeededEntries(t *testing.T) {
 }
 
 func TestX86_64StatMissingIsErr(t *testing.T) {
-	src := `function main(): i32 {
-    match (stat("no_such_path")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.metadata("no_such_path")) {
         Ok(fs) => { return 1; },
         Err(e) => { return 0; }
     }
@@ -162,17 +164,17 @@ func TestArm64ArithmeticTapLinksNatively(t *testing.T) {
 const createDirAllSrc = `import "std/filesystem";
 function main(): i32 {
     match (filesystem.make_directories("a/b/c")) { Err(e) => { return 10; }, Ok(_) => { } }
-    match (stat("a/b/c")) {
+    match (filesystem.metadata("a/b/c")) {
         Ok(fs) => { if (fs.is_dir) { } else { return 11; } },
         Err(e) => { return 12; }
     }
-    match (stat("a")) {
+    match (filesystem.metadata("a")) {
         Ok(fs) => { if (fs.is_dir) { } else { return 13; } },
         Err(e) => { return 14; }
     }
     match (filesystem.make_directories("a/b/c")) { Err(e) => { return 15; }, Ok(_) => { } }
     match (filesystem.make_directories("x//y/")) { Err(e) => { return 16; }, Ok(_) => { } }
-    match (stat("x/y")) {
+    match (filesystem.metadata("x/y")) {
         Ok(fs) => { if (fs.is_dir) { } else { return 17; } },
         Err(e) => { return 18; }
     }
@@ -194,7 +196,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("plain")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (remove_dir_all(d)) { Err(e) => { return 2; }, Ok(_) => { } }
     match (filesystem.make_temporary_directory("%s/inner")) { Ok(p) => { return 3; }, Err(e) => { } }
-    match (read_dir("%s")) {
+    match (filesystem.entries("%s")) {
         Err(e) => { return 4; },
         Ok(names) => { if (names.len() != 0) { return 5; } }
     }
