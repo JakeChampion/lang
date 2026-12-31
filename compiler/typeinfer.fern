@@ -2997,3 +2997,51 @@ function native_order_agrees(t: string): bool {
 function native_eq_agrees(t: string): bool {
   native_order_agrees(t) || t == "bool" || t == "char"
 }
+
+// The type variable that the fold of a generic array or slice method leads
+// with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
+// innermost element is not a bare type variable.
+pub function array_method_var(receiver: string): string {
+  let elem = array_method_element(receiver);
+  while elem.len() > 0 {
+    let inner = array_method_element(elem);
+    if inner.len() == 0 {
+      break;
+    }
+    elem = inner;
+  }
+  if typeref.looks_type_var(elem) {
+    return elem;
+  }
+  ""
+}
+
+// The name of the free function that an array or slice method folds into, or "" for any other declaration.
+pub function array_method_symbol(fd: ast.FuncDecl): string {
+  if fd.receiver_name.len() == 0 {
+    return "";
+  }
+  let elem = array_method_element(fd.receiver_type);
+  if elem.len() == 0 {
+    return "";
+  }
+  if typeref.type_str_vars(elem, []).len() == 0 {
+    return concrete_array_method_name(fd.receiver_type, fd.name);
+  }
+  if array_method_var(fd.receiver_type).len() > 0 {
+    return generic_array_method_name(fd.receiver_type, fd.name);
+  }
+  ""
+}
+
+pub function me_env_from_params(params: ast.ParamDecl[]): MEnv {
+  let e = MEnv { mnames: [], mtypes: [] };
+  for i in 0..params.len() {
+    let pt = params[i].type_name;
+    if pt == "fn" && params[i].sig.is_some() {
+      pt = typeref.fn_tag_spelling(pt, params[i].sig);
+    }
+    e = e.ebind(params[i].name, pt);
+  }
+  e
+}

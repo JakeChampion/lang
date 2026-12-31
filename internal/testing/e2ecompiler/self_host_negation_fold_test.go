@@ -11,11 +11,11 @@ import (
 
 // loweredArithmetic matches a negation or a binary minus in the graph that
 // seminline is handed, before the splices and the late fold.
-var loweredArithmetic = regexp.MustCompile(`= k(9 \[\d+,\d+,\]|10 \[\d+,\]) imm=0 -\n`)
+var loweredArithmetic = regexp.MustCompile(`= (binary \[\d+,\d+,\]|unary \[\d+,\]) imm=0 -\n`)
 
 // operandConstant matches the constants 1, 2 and 7 that minus and gap fold
 // away: each one is only an operand of the folded operation.
-var operandConstant = regexp.MustCompile(`= k1 \[\] imm=[127] \n`)
+var operandConstant = regexp.MustCompile(`= const_int \[\] imm=[127] \n`)
 
 // loweredInstruction matches one instruction line of a lowered dump.
 var loweredInstruction = regexp.MustCompile(`(?m)^  v\d+ = `)
@@ -116,7 +116,7 @@ func TestSelfHostNegationFold(t *testing.T) {
 		{"wide_least", "-9223372036854775808"},
 	} {
 		lowered := loweredDumpOf(t, h, src, tc.name)
-		if n := len(loweredInstruction.FindAllString(lowered, -1)); n != 1 || !strings.Contains(lowered, "= k1 [] imm=0 "+tc.value+"\n") {
+		if n := len(loweredInstruction.FindAllString(lowered, -1)); n != 1 || !strings.Contains(lowered, "= const_int [] imm=0 "+tc.value+"\n") {
 			t.Errorf("the lowering of %s is not the one i64 constant %s (%d instructions):\n%s", tc.name, tc.value, n, lowered)
 		}
 	}

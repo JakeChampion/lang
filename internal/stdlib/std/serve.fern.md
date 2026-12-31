@@ -2674,7 +2674,7 @@ function __h2_chunk(own a: __H2Answered, at: i32, pi: i32, chunk: Option[u8[]]):
 
 function __h2_producer_failed(own a: __H2Answered, at: i32, pi: i32): own __H2Answered {
   let p: __H2Producer = a.conns.producers[pi];
-  let step: h2.Step = a.conn.reset(p.stream, frame.CANCEL);
+  let step: h2.Step = a.conn.reset(p.stream, frame.Cancel);
   __h2_responded(__H2Answered { ...a, conn: step.conn, conns: __Conns { ...a.conns, producers: __producer_removed(a.conns.producers, pi) }, out: a.out.concat(step.output) }, at, p.stream)
 }
 ```

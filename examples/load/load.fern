@@ -12,6 +12,7 @@ import "std/dns";
 import "std/headers";
 import "std/http";
 import "std/http/h2";
+import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/net";
@@ -1919,7 +1920,7 @@ function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
       return stream_failed(r, i, id.number as i64, f"stream error received: {h2_reason(code)}");
     },
     h2.GoAway(code) => {
-      if code != 0 {
+      if code != frame.NoError {
         return multiplexed_lost(r, i, f"connection error received: {h2_reason(code)}");
       }
       return r;
@@ -1934,12 +1935,24 @@ function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
 }
 
 // The name of an error code of HTTP/2, as the h2 crate writes it.
-function h2_reason(code: i32): string {
-  let names = ["not a result of an error", "unspecific protocol error detected", "unexpected internal error encountered", "flow-control protocol violated", "settings ACK not received in timely manner", "received frame when stream half-closed", "frame with invalid size", "refused stream before processing any application logic", "stream no longer needed", "unable to maintain the header compression context", "connection established in response to a CONNECT request was reset or abnormally closed", "detected excessive load generating behavior", "security properties do not meet minimum requirements", "endpoint requires HTTP/1.1"];
-  if code >= 0 && code < names.len() {
-    return names[code];
+function h2_reason(code: frame.ErrorCode): string {
+  match code {
+    frame.NoError => "not a result of an error",
+    frame.ProtocolError => "unspecific protocol error detected",
+    frame.InternalError => "unexpected internal error encountered",
+    frame.FlowControlError => "flow-control protocol violated",
+    frame.SettingsTimeout => "settings ACK not received in timely manner",
+    frame.StreamClosed => "received frame when stream half-closed",
+    frame.FrameSizeError => "frame with invalid size",
+    frame.RefusedStream => "refused stream before processing any application logic",
+    frame.Cancel => "stream no longer needed",
+    frame.CompressionError => "unable to maintain the header compression context",
+    frame.ConnectError => "connection established in response to a CONNECT request was reset or abnormally closed",
+    frame.EnhanceYourCalm => "detected excessive load generating behavior",
+    frame.InadequateSecurity => "security properties do not meet minimum requirements",
+    frame.Http11Required => "endpoint requires HTTP/1.1",
+    frame.Unlisted(n) => f"unknown reason code {n}",
   }
-  f"unknown reason code {code}"
 }
 
 function stream_at(c: Conn, id: i64): i32 {
@@ -2033,7 +2046,7 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
     r = stream_failed(r, i, id, "timeout");
     let c = r.conns[i];
     if let Some(conn) = c.h2 {
-      let reset = conn.reset(h2.StreamId { number: id as i32 }, 8);
+      let reset = conn.reset(h2.StreamId { number: id as i32 }, frame.Cancel);
       out = out.concat(reset.output);
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(reset.conn) }) };
     }
