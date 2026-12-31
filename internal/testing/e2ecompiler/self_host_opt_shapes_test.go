@@ -889,7 +889,8 @@ const halfWordSrc = `
     return bs[o] as u16 << 8 | bs[o + 1] as u16;
 }
 function main(): i32 {
-    let b: u8[] = [1u8, 255u8, 254u8, 3u8];
+    let b: u8[] = [];
+    for v in [1u8, 255u8, 254u8, 3u8] { b = b.append(v); }
     if (half(b, 0) != 65281 || half(b, 2) != 1022 || bhalf(b, 1) != 65534 || bhalf(b, 0) != 511) { return 1; }
     if (ihalf(b, 0) != 0 - 255 || ihalf(b, 2) != 1022) { return 2; }
     return 0;
