@@ -305,6 +305,28 @@ function ramp(w: i32, h: i32): draw.Image {
   draw.Image { width: w, height: h, pixels: px }
 }
 
+// The letters of an image of 3 by 2 pixels, for each orientation: each
+// letter is the red channel of a pixel.
+function test_upright(): test.TestOutcome {
+  let px: u8[] = [];
+  for c in "abcdef".as_bytes() {
+    px = px.append(c).append(0u8).append(0u8).append(255u8);
+  }
+  let img = draw.Image { width: 3, height: 2, pixels: px };
+  let got = "";
+  for o in 0..10 {
+    let up = img.upright(o);
+    for y in 0..up.height {
+      for x in 0..up.width {
+        got = got + "abcdef"[(up.pixel(x, y) & 255) - 97:(up.pixel(x, y) & 255) - 96].unwrap_or("?");
+      }
+      got = got + "/";
+    }
+    got = got + " ";
+  }
+  test.assert_eq(got, "abc/def/ abc/def/ cba/fed/ fed/cba/ def/abc/ ad/be/cf/ da/eb/fc/ fc/eb/da/ cf/be/ad/ abc/def/ ")
+}
+
 function test_cover_size_keeps_the_shape(): test.TestOutcome {
   let tall = draw.cover_size(200, 300, 100, 100);
   let wide = draw.cover_size(1920, 1080, 300, 450);
@@ -1001,6 +1023,7 @@ function main(): i32 {
   r = r.it("the Latin letters and the punctuation have glyphs", test_latin_letters_have_glyphs);
   r = r.it("an unknown code point draws as a question mark", test_unknown_code_points_draw_as_question_marks);
   r = r.it("cover_size keeps the shape of an image", test_cover_size_keeps_the_shape);
+  r = r.it("an image turns to its EXIF orientation", test_upright);
   r = r.it("an image shows its middle in its box", test_image_copies_the_middle);
   r = r.it("an image copies each pixel of its box", test_image_every_pixel);
   r = r.it("full-width image copies keep the vertical crop and clip", test_image_full_width);

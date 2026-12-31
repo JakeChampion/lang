@@ -500,6 +500,34 @@ function test_list_builds_the_rows_that_show(): test.TestOutcome {
   test.assert_eq(got, "3999600 21 23 50000 -10 40")
 }
 
+// Each scroll of a list of 40 rows with headings shows the rows that a walk
+// from the first row finds, each at its place and with its height.
+function test_list_with_headings(): test.TestOutcome {
+  let heads = [0, 3, 4, 20, 39];
+  let root = ui.list("days", 40, 40.0, (i: i32): ui.El[Msg] => ui.box().wide().tall().on_tap(Pick(i))).headed(heads, 24.0);
+  let limit = laid(root).scrollers[0].limit;
+  for at in 0..limit + 1 {
+    let lay = scrolled(root, "days", at);
+    let want = "";
+    let top = -at;
+    for i in 0..40 {
+      let h = if heads.contains(i) { 24 } else { 40 };
+      if top + h > 0 && top < 400 {
+        want = want + i.to_string() + ":" + top.to_string() + ":" + h.to_string() + " ";
+      }
+      top += h;
+    }
+    let got = "";
+    for n in lay.nodes.drop(1) {
+      got = got + number_of(lay, n).to_string() + ":" + n.y.to_string() + ":" + n.h.to_string() + " ";
+    }
+    if got != want {
+      return test.assert_eq(at.to_string() + " " + got, want);
+    }
+  }
+  test.assert_eq(limit, 35 * 40 + 5 * 24 - 400)
+}
+
 function cells(n: i32): ui.El[Msg][] {
   let out: ui.El[Msg][] = [];
   for i in 0..n {
@@ -1859,6 +1887,7 @@ function main(): i32 {
   r = r.it("a button is 48 dp high", test_button);
   r = r.it("a column that scrolls clips and moves its rows", test_scroll_column);
   r = r.it("a list builds only the rows that show", test_list_builds_the_rows_that_show);
+  r = r.it("a list gives its headings their own height", test_list_with_headings);
   r = r.it("a row that is a list scrolls across", test_row_scrolls_across);
   r = r.it("a drag takes the list of its direction", test_a_drag_takes_the_list_of_its_direction);
   r = r.it("a list springs back from its end", test_a_list_springs_back_from_its_end);

@@ -38,6 +38,8 @@ In a file with four components, a level of 255 is no ink and a level of 0 is all
 
 The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1.
 
+`encode_rgb8` and `encode_rgba8` write no EXIF segment and no colour profile. `with_details` puts those of a first file in a file that a program made from its pixels.
+
 The encoder accepts a width and a height from 1 to 65535, and pixels with three or four bytes each. Other dimensions give `InvalidDimensions`, and pixels of a different length give `InvalidBufferLength`. A quality below 1 is 1, and a quality above 100 is 100.
 
 ## Executable example
@@ -587,37 +589,40 @@ function exif32(data: [u8], at: i32, little: bool): i32 {
   if little { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) }
 }
 
-// The orientation in the TIFF data of an EXIF segment, or 1. The data is
-// the bytes of `data` from `from` to `to`.
-function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
+// The first directory of the TIFF data of an EXIF segment, which is the
+// bytes of `data` from `from` to `to`: the index of its first entry, and
+// how many of its entries the data has. An entry has 12 bytes.
+function tiff_entries(data: [u8], from: i32, to: i32): (i32, i32) {
   if to - from < 14 {
-    return 1;
+    return (from, 0);
   }
   let little = data[from] == 73u8;
   let dir = exif32(data, from + 4, little);
   if dir < 8 || dir > to - from - 2 {
-    return 1;
+    return (from, 0);
   }
-  let count = exif16(data, from + dir, little);
-  for i in 0..count {
-    let at = from + dir + 2 + i * 12;
-    if at + 12 > to {
-      return 1;
-    }
-    if exif16(data, at, little) == 0x0112 {
-      return exif16(data, at + 8, little);
-    }
-  }
-  1
+  let first = from + dir + 2;
+  (first, exif16(data, from + dir, little).min((to - first) / 12))
 }
 
-// True when the segment at the index `at` of `data` is an EXIF segment.
-function is_exif(data: [u8], at: i32): bool {
-  if data[at + 1] != 225u8 || at + 10 > data.len() {
+// The index of the entry of the orientation in that TIFF data.
+function orientation_entry(data: [u8], from: i32, to: i32): Option[i32] {
+  let (first, count) = tiff_entries(data, from, to);
+  for i in 0..count {
+    if exif16(data, first + i * 12, data[from] == 73u8) == 0x0112 {
+      return Some(first + i * 12);
+    }
+  }
+  None
+}
+
+// True when the segment at the index `at` of `data` has the marker `marker`
+// and its data starts with `name`.
+function is_named(data: [u8], at: i32, marker: i32, name: string): bool {
+  if data[at + 1] as i32 != marker || at + 4 + name.len() > data.len() {
     return false;
   }
-  let name = [69u8, 120u8, 105u8, 102u8];
-  for i in 0..4 {
+  for i in 0..name.len() {
     if data[at + 4 + i] != name[i] {
       return false;
     }
@@ -625,22 +630,84 @@ function is_exif(data: [u8], at: i32): bool {
   true
 }
 
+function is_exif(data: [u8], at: i32): bool {
+  is_named(data, at, 225, "Exif") && at + 10 <= data.len()
+}
+
+// The start and the end of each segment of `data` before the first scan.
+function first_segments(data: [u8]): (i32, i32)[] {
+  let out: (i32, i32)[] = [];
+  let at = 2;
+  while at + 4 <= data.len() && data[at] == 255u8 && data[at + 1] != 218u8 {
+    let end = at + 2 + exif16(data, at + 2, false);
+    if end < at + 4 {
+      return out;
+    }
+    out = out.append((at, end.min(data.len())));
+    at = end;
+  }
+  out
+}
+
 // The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
 // file that has none gives 1, which is an upright picture.
 pub function orientation(data: [u8]): i32 {
-  let at = 2;
-  while at + 4 <= data.len() && data[at] == 255u8 {
-    let end = at + 2 + exif16(data, at + 2, false);
-    if data[at + 1] == 218u8 || end < at + 4 {
-      return 1;
-    }
+  for (at, end) in first_segments(data) {
     if is_exif(data, at) {
-      let value = tiff_orientation(data, at + 10, if end < data.len() { end } else { data.len() });
+      let Some(entry) = orientation_entry(data, at + 10, end) else {
+        return 1;
+      };
+      let value = exif16(data, entry + 8, data[at + 10] == 73u8);
       return if value >= 1 && value <= 8 { value } else { 1 };
     }
-    at = end;
   }
   1
+}
+
+// The EXIF segment `seg` for an upright picture that changed: with the
+// orientation 1, and with no small picture. The second directory of the
+// TIFF data has the small picture, and the four bytes after the first
+// directory tell where the second one is.
+function exif_of_upright(own seg: u8[]): u8[] {
+  let to = seg.len();
+  if let Some(entry) = orientation_entry(seg, 10, to) {
+    let little = seg[10] == 73u8;
+    seg = seg.with(entry + 8, if little { 1u8 } else { 0u8 }).with(entry + 9, if little { 0u8 } else { 1u8 });
+  }
+  let (first, count) = tiff_entries(seg, 10, to);
+  let next = first + count * 12;
+  if count > 0 && next + 4 <= to {
+    for i in next..next + 4 {
+      seg = seg.with(i, 0u8);
+    }
+  }
+  seg
+}
+
+// The JPEG file `file` with the EXIF data and the colour profile of the
+// JPEG file `from`. `file` is an upright picture that a program made from
+// the pixels of `from`, for example after an edit. Thus the file keeps the
+// date and the place of the photo, and its colours keep their meaning. The
+// EXIF data gets the orientation 1, and it loses its small picture, which
+// would show the photo before the edit.
+pub function with_details(file: [u8], from: [u8]): u8[] {
+  let out = part_of(file, 0, 2);
+  for (at, end) in first_segments(from) {
+    if is_exif(from, at) {
+      out = out.concat(exif_of_upright(part_of(from, at, end)));
+    } else if is_named(from, at, 226, "ICC_PROFILE") {
+      out = out.concat(part_of(from, at, end));
+    }
+  }
+  out.concat(part_of(file, 2, file.len()))
+}
+
+function part_of(data: [u8], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for i in from..to.min(data.len()) {
+    out = out.append(data[i]);
+  }
+  out
 }
 
 // The frame markers that this module decodes: baseline, extended and
