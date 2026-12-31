@@ -335,6 +335,10 @@ Two consequences (Rust's semantics):
 - **Conformance**: `impl Ord for P` is legal only if `impl Eq for P` also
   exists (checked transitively, and independent of impl order). The error
   reads `impl Ord for P also requires \`impl Eq for P\` (supertrait of Ord)`.
+  A generic impl and a derive also count. Their type and their bounds must
+  cover the type of the impl. In `impl[A: Ord] Ord for A[]`, `A: Ord` gives
+  `A: Eq`, so `impl[T: Eq] Eq for T[]` covers it. With no bound on `A`, the
+  impl is refused.
 - **Bound expansion**: a `T: Ord` bound also exposes the supertraits'
   methods, so a generic over `Ord` can call `eq`:
 
@@ -815,6 +819,8 @@ defers like a bounded method, with monomorph rewriting the target to the
 concrete type. `default` is an ordinary identifier, so `Type.default()`
 needs nothing special. This is what `@derive(Default)` builds on.
 Both front ends support associated functions and calls through bounded type parameters.
+When a module has the name of a builtin type, `i32.f` is the declaration `f` of
+the module. If the module has no `f`, `i32.f` is the member of the type.
 
 ## 7. Phasing
 

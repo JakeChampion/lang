@@ -8,6 +8,7 @@ import "./traitparams";
 import "./reserved";
 import "./dyntraits";
 import "./variantfields";
+import "./typeinfo";
 import "./typeref";
 import "./settle";
 import "./streamsig";
@@ -23,7 +24,16 @@ import "std/option";
 
 pub struct ImportedEnum { name: string, prefix: string }
 
-pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], method_paths: util.NameIndex, consts: util.NameIndex }
+// The members `m.f` of an imported module that do not name a declaration of
+// the module. `methods` has the calls that is_method_path accepts. `types` has
+// the members of a builtin type that has the name of the module.
+pub struct MemberPaths { methods: util.NameIndex, types: util.NameIndex }
+
+pub function no_member_paths(): MemberPaths {
+  MemberPaths { methods: util.name_index([]), types: util.name_index([]) }
+}
+
+pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], paths: MemberPaths, consts: util.NameIndex }
 
 function imported_enum_prefix(name: string, ctx: RewriteCtx): string {
   for en in ctx.imported_enums {
@@ -907,7 +917,7 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   if c.args.len() == 0 || parser.is_named_marker(c.args[0]) || ctx.locals.has(id.name) || !is_in(id.name, ctx.modnames) {
     return None;
   }
-  if !ctx.method_paths.has(util.mangled(resolve_prefix(id.name, ctx), fa.field)) {
+  if !ctx.paths.methods.has(util.mangled(resolve_prefix(id.name, ctx), fa.field)) {
     return None;
   }
   let rest: ast.Expr[] = [];
@@ -929,7 +939,7 @@ function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
     ast.ExprFieldAccess(fa) => {
       match fa.obj {
         ast.ExprIdent(id) => {
-          if is_in(id.name, ctx.modnames) && !ctx.locals.has(id.name) {
+          if is_in(id.name, ctx.modnames) && !ctx.locals.has(id.name) && !ctx.paths.types.has(resolve_prefix(id.name, ctx) + "." + fa.field) {
             let mangled = lookup_value(util.mangled(resolve_prefix(id.name, ctx), fa.field), ctx);
             // Primitive display bodies share the compiler's canonical ABI.
             if fa.field.starts_with("__primitive_") {
@@ -1404,7 +1414,7 @@ function mangle_enum_decls(enums: ast.EnumDecl[], ctx: RewriteCtx): ast.EnumDecl
   out
 }
 
-pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], method_paths: util.NameIndex, consts: util.NameIndex): ast.Module {
+pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], paths: MemberPaths, consts: util.NameIndex): ast.Module {
   let empty: string[] = [];
   let own = collect_decl_names(mod);
   let ivn: string[] = [];
@@ -1417,7 +1427,7 @@ pub function flatten_qualified(mod: ast.Module, ids: string[], pfxs: string[], s
   }
   let shadows = builtin_shadows(mod);
   let (names, prefixes) = rewrite_imports(mod, ids, pfxs);
-  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, method_paths: method_paths, consts: consts };
+  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, paths: paths, consts: consts };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1453,7 +1463,7 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
     return mod;
   }
   let empty: string[] = [];
-  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, method_paths: util.name_index(empty), consts: util.name_index(empty) };
+  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, paths: no_member_paths(), consts: util.name_index(empty) };
   rewrite_module_bodies(mod, ctx)
 }
 
@@ -1491,11 +1501,11 @@ function unique_prefix(base: string, used: string[]): string {
   cand
 }
 
-pub function mangle_module(mod: ast.Module, prefix: string, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], method_paths: util.NameIndex, consts: util.NameIndex): ast.Module {
-  rewrite_module_bodies(mod, module_ctx(mod, prefix, ids, pfxs, scope, ivars, reexport_keys, reexport_targets, imported, method_paths, consts))
+pub function mangle_module(mod: ast.Module, prefix: string, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], paths: MemberPaths, consts: util.NameIndex): ast.Module {
+  rewrite_module_bodies(mod, module_ctx(mod, prefix, ids, pfxs, scope, ivars, reexport_keys, reexport_targets, imported, paths, consts))
 }
 
-function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], method_paths: util.NameIndex, consts: util.NameIndex): RewriteCtx {
+function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string[], scope: string[], ivars: ImportedVariants, reexport_keys: string[], reexport_targets: string[], imported: ImportedEnum[], paths: MemberPaths, consts: util.NameIndex): RewriteCtx {
   let decls = collect_decl_names(mod);
   let (names, prefixes) = rewrite_imports(mod, ids, pfxs);
   RewriteCtx {
@@ -1512,7 +1522,7 @@ function module_ctx(mod: ast.Module, prefix: string, ids: string[], pfxs: string
     reexport_keys: reexport_keys,
     reexport_targets: reexport_targets,
     own_variants: variant_names(mod),
-    method_paths: method_paths,
+    paths: paths,
     consts: consts,
   }
 }
@@ -1560,7 +1570,7 @@ function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDef
 
 struct RenamedImports { mods: ast.Module[], defaults: TraitDefaultIn[] }
 
-function rename_imports(entry: ast.Module, imports: LoadedModule[], ids: string[], pfxs: string[], graph: ImportGraph, ivars: ImportedVariants, rx: ReexportTable, method_paths: util.NameIndex, consts: util.NameIndex): RenamedImports {
+function rename_imports(entry: ast.Module, imports: LoadedModule[], ids: string[], pfxs: string[], graph: ImportGraph, ivars: ImportedVariants, rx: ReexportTable, paths: MemberPaths, consts: util.NameIndex): RenamedImports {
   let imported = imported_enums(imports, pfxs);
   let ctxs: RewriteCtx[] = [];
   let closures: i32[][] = [];
@@ -1568,7 +1578,7 @@ function rename_imports(entry: ast.Module, imports: LoadedModule[], ids: string[
   for i in 0..imports.len() {
     let closure = import_closure(imports[i].mod, graph, ids, pfxs);
     closures = closures.append(closure);
-    let cx = module_ctx(imports[i].mod, pfxs[i], ids, pfxs, prefixes_at(closure, pfxs), ivars, rx.keys, rx.targets, imported, method_paths, consts);
+    let cx = module_ctx(imports[i].mod, pfxs[i], ids, pfxs, prefixes_at(closure, pfxs), ivars, rx.keys, rx.targets, imported, paths, consts);
     ctxs = ctxs.append(cx);
     defaults = module_trait_defaults(imports[i].mod, cx, defaults);
   }
@@ -1721,7 +1731,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
   let rx = build_reexports(imports, ids, pfxs);
   let graph = import_graph(imports, ids, pfxs);
   let inferred = mangled_substituted_consts(imports, pfxs, entry);
-  let paths = method_paths(imports, pfxs);
+  let paths = member_paths(entry, imports, pfxs);
   let consts = imported_consts(imports, pfxs);
   let renamed = rename_imports(entry, imports, ids, pfxs, graph, ivars, rx, paths, consts);
   let mclaims = util.name_index([]);
@@ -1805,7 +1815,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
-  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
+  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(merged, merged_const_table(funcs, inferred)), []);
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
   streamsig.lower_stream_signatures(typeinfer.route_inherited_defaults(dyntraits.resolve_dyn_traits(settled)))
 }
@@ -1860,7 +1870,6 @@ pub function is_method_path(mod: ast.Module, name: string): bool {
   true
 }
 
-// The mangled names `m.f` that is_method_path accepts.
 // The bundle names of the constants of the imported modules.
 function imported_consts(imports: LoadedModule[], pfxs: string[]): util.NameIndex {
   let names: string[] = [];
@@ -1874,6 +1883,67 @@ function imported_consts(imports: LoadedModule[], pfxs: string[]): util.NameInde
   util.name_index(names)
 }
 
+function member_paths(entry: ast.Module, imports: LoadedModule[], pfxs: string[]): MemberPaths {
+  MemberPaths { methods: method_paths(imports, pfxs), types: type_members(entry, imports, pfxs) }
+}
+
+// The associated functions and constants of each builtin type that has the
+// name of an imported module, as `key.f`. A name that the module declares is
+// the declaration.
+pub function type_members(entry: ast.Module, imports: LoadedModule[], keys: string[]): util.NameIndex {
+  let out: string[] = [];
+  for i in 0..imports.len() {
+    let ty = imports[i].name;
+    if !typeinfo.is_primitive_type_name(ty) {
+      continue;
+    }
+    let all = modules(imports).append(entry);
+    let names: string[] = [];
+    for m in all {
+      names = associated_names(m, ty, all, names);
+    }
+    let own = collect_decl_names(imports[i].mod);
+    for im in imports[i].mod.imports {
+      own = util.append_all(own, im.reexport_names);
+    }
+    for name in names {
+      if !own.contains(name) {
+        out = out.append(keys[i] + "." + name);
+      }
+    }
+  }
+  util.name_index(out)
+}
+
+// `out` with the associated functions and constants that the impls of `mod`
+// give to the type `ty`, and the defaults of their traits.
+function associated_names(mod: ast.Module, ty: string, all: ast.Module[], own out: string[]): string[] {
+  for fd in mod.funcs {
+    if fd.receiver_type == ty && fd.receiver_name.len() == 0 {
+      out = out.append(fd.name);
+    }
+  }
+  for im in mod.impls {
+    if im.impl_type != ty {
+      continue;
+    }
+    for m in all {
+      for req in m.trait_reqs {
+        if req.trait_name != im.trait_name {
+          continue;
+        }
+        for d in req.default_sigs {
+          if d.params.len() == 0 || !d.params[0].recv {
+            out = out.append(d.name);
+          }
+        }
+      }
+    }
+  }
+  out
+}
+
+// The mangled names `m.f` that is_method_path accepts.
 function method_paths(imports: LoadedModule[], pfxs: string[]): util.NameIndex {
   let keys = util.name_index([]);
   for i in 0..imports.len() {
@@ -1958,7 +2028,7 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let inferred = mangled_substituted_consts(imports, pfxs, entry);
   let mods: ast.Module[] = [];
   let all_funcs: ast.FuncDecl[] = [];
-  let paths = method_paths(imports, pfxs);
+  let paths = member_paths(entry, imports, pfxs);
   let consts = imported_consts(imports, pfxs);
   let renamed = rename_imports(entry, imports, ids, pfxs, graph, ivars, rx, paths, consts);
   let mclaims = util.name_index([]);
@@ -1975,9 +2045,9 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let table = merged_const_table(all_funcs, inferred);
   let out: PerModule[] = [];
   for j in 0..imports.len() {
-    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(mods[j], table))), is_entry: false });
+    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(mods[j], table), [])), is_entry: false });
   }
-  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table))), is_entry: true });
+  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table), [])), is_entry: true });
   out
 }
 

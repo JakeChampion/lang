@@ -380,6 +380,7 @@ struct VisCtx {
   loaded: flatten.LoadedModule[],
   priv: util.NameIndex,
   declared: util.NameIndex,
+  types: util.NameIndex,
   priv_consts: string[],
   pkg: util.NameIndex,
   src_pkg: string,
@@ -387,13 +388,13 @@ struct VisCtx {
   packages: string[],
 }
 
-function vis_ctx(src: ast.Module, src_ident: string, loaded: flatten.LoadedModule[], priv: util.NameIndex, priv_consts: string[], pkg: util.NameIndex, declared: util.NameIndex, owners: util.NameIndex, packages: string[]): VisCtx {
+function vis_ctx(src: ast.Module, src_ident: string, loaded: flatten.LoadedModule[], priv: util.NameIndex, priv_consts: string[], pkg: util.NameIndex, declared: util.NameIndex, types: util.NameIndex, owners: util.NameIndex, packages: string[]): VisCtx {
   let at = owners.find(src_ident);
   let own = "";
   if at >= 0 && at < packages.len() {
     own = packages[at];
   }
-  VisCtx { src: src, quals: import_quals(src), loaded: loaded, priv: priv, declared: declared, priv_consts: priv_consts, pkg: pkg, src_pkg: own, owners: owners, packages: packages }
+  VisCtx { src: src, quals: import_quals(src), loaded: loaded, priv: priv, declared: declared, types: types, priv_consts: priv_consts, pkg: pkg, src_pkg: own, owners: owners, packages: packages }
 }
 
 function owner_ident(src: ast.Module, qual: string): string {
@@ -487,6 +488,9 @@ function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[]
     return out;
   };
   let key = module_key(cx.loaded[mi]) + "." + r.name;
+  if cx.types.has(key) {
+    return out;
+  }
   if !cx.declared.has(key) {
     if r.call && r.args > 0 && flatten.is_method_path(cx.loaded[mi].mod, r.name) {
       return out;
@@ -516,13 +520,14 @@ pub function export_diags(entry: ast.Module, entry_ident: string, loaded: flatte
   }
   let owners = util.name_index(idents);
   let declared = util.name_index(declared_keys(loaded));
-  let ecx = vis_ctx(entry, entry_ident, loaded, priv, priv_consts, pkg, declared, owners, packages);
+  let types = flatten.type_members(entry, loaded, loaded.map((lm: flatten.LoadedModule): string => module_key(lm)));
+  let ecx = vis_ctx(entry, entry_ident, loaded, priv, priv_consts, pkg, declared, types, owners, packages);
   let out = module_diags(ecx);
   for d in type_diags(ecx) {
     out = out.append(d);
   }
   for lm in loaded {
-    let cx = vis_ctx(lm.mod, lm.ident, loaded, priv, priv_consts, pkg, declared, owners, packages);
+    let cx = vis_ctx(lm.mod, lm.ident, loaded, priv, priv_consts, pkg, declared, types, owners, packages);
     for d in module_diags(cx) {
       out = out.append(d);
     }

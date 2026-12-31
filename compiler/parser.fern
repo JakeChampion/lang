@@ -10894,7 +10894,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     let inferred = consttable.substituted_const_names(funcs);
     let nothing: string[] = [];
     parsed = consttable.substitute_const_refs(parsed, consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] }));
-    parsed = consttable.rewrite_assoc_const_reads(parsed);
+    parsed = consttable.rewrite_assoc_const_reads(parsed, parsed.imports.map((im: ast.Import): string => ast.import_qualifier(im)));
     parsed = ast.Module { ...parsed, funcs: typeinfer.settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
     parsed = traitparams.desugar_trait_params(parsed, trait_decl_names(traits), false);
   }

@@ -1,0 +1,49 @@
+// `i32` names the module and the type. A name that the module does not declare
+// is a member of the type.
+import "std/i16";
+import "std/i32";
+import "std/string";
+
+trait Blank {
+  function blank(): Self;
+  function pair(): (Self, Self) {
+    (Self.blank(), Self.blank())
+  }
+  const WIDTH: i32;
+}
+
+impl Blank for i32 {
+  function blank(): i32 {
+    4
+  }
+  const WIDTH: i32 = 32;
+}
+
+impl Blank for i16 {
+  function blank(): i16 {
+    2
+  }
+  const WIDTH: i32 = 16;
+}
+
+impl Blank for string {
+  function blank(): string {
+    "none"
+  }
+  const WIDTH: i32 = 0;
+}
+
+function blank_of[T: Blank](): T {
+  T.blank()
+}
+
+function main(): i32 {
+  let (a, b) = i32.pair();
+  print((a + b).to_string());
+  let (s, t) = string.pair();
+  print(s + t);
+  let z: i32 = blank_of();
+  print(z.abs_diff(10).to_string());
+  print((i32.WIDTH + i16.WIDTH + string.WIDTH).to_string());
+  0
+}
