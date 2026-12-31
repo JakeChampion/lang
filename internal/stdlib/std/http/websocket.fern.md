@@ -25,7 +25,7 @@ function main(): i32 {
   // The key and the accept value of RFC 6455 section 1.3.
   if (websocket.accept_key("dGhlIHNhbXBsZSBub25jZQ==") != "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") { return 1; }
   // A final text frame with no mask: the frame "Hello" of RFC 6455 section 5.7.
-  let frame = websocket.frame(true, 1, [72u8, 101u8, 108u8, 108u8, 111u8], []);
+  let frame = websocket.frame(true, websocket.TextFrame, [72u8, 101u8, 108u8, 108u8, 111u8], []);
   if (frame != [129u8, 5u8, 72u8, 101u8, 108u8, 108u8, 111u8]) { return 2; }
   return 0;
 }
@@ -55,6 +55,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<9 impl http.ToResponse for UpgradeError>>
 
+<<9a pub enum Opcode>>
+
 <<10 pub function handlers(message: (Conn, Message)>>
 
 <<11 pub struct Conn>>
@@ -65,7 +67,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<14 pub function accept_key(key: string): string>>
 
-<<15 function __frame(opcode: i32, payload: u8[]): u8[]>>
+<<15 function __frame(opcode: Opcode, payload: u8[]): u8[]>>
 
 <<16 struct __Reading>>
 
@@ -185,7 +187,118 @@ impl http.ToResponse for UpgradeError {
   }
 }
 
-pub struct Handlers { open: (Conn) => (), message: (Conn, Message) => (), drain: (Conn) => (), close: (Conn, i32, string) => () }
+pub struct Handlers { open: (Conn) => (), message: (Conn, Message) => (), drain: (Conn) => (), close: (Conn, CloseCode, string) => () }
+```
+
+### `9a pub enum Opcode`
+
+```fern
+<<9a pub enum Opcode>>=
+// The kind of a frame (RFC 6455 section 5.2).
+@derive(cmp.Eq)
+pub enum Opcode {
+  Continuation,
+  TextFrame,
+  BinaryFrame,
+  CloseFrame,
+  PingFrame,
+  PongFrame,
+}
+
+pub function (o: Opcode) code(): i32 {
+  match o {
+    Continuation => 0,
+    TextFrame => 1,
+    BinaryFrame => 2,
+    CloseFrame => 8,
+    PingFrame => 9,
+    PongFrame => 10,
+  }
+}
+
+function __opcode(n: i32): Option[Opcode] {
+  match n {
+    0 => Some(Continuation),
+    1 => Some(TextFrame),
+    2 => Some(BinaryFrame),
+    8 => Some(CloseFrame),
+    9 => Some(PingFrame),
+    10 => Some(PongFrame),
+    _ => None,
+  }
+}
+
+function (o: Opcode) __is_control(): bool {
+  match o {
+    CloseFrame | PingFrame | PongFrame => true,
+    Continuation | TextFrame | BinaryFrame => false,
+  }
+}
+
+// Why a connection closes (RFC 6455 section 7.4). The peer never sends NoCode or AbnormalClosure: they tell the
+// handler that the close frame had no code, or that no close frame came. AppCode holds a code from 3000 to 4999,
+// which an application or a library defines. A close with another number in AppCode sends no code.
+@derive(cmp.Eq)
+pub enum CloseCode {
+  NormalClosure,
+  GoingAway,
+  ProtocolFailure,
+  UnsupportedData,
+  NoCode,
+  AbnormalClosure,
+  InvalidPayload,
+  PolicyViolation,
+  MessageTooBig,
+  MissingExtension,
+  ServerFailure,
+  ServiceRestart,
+  TryAgainLater,
+  BadGateway,
+  AppCode(i32),
+}
+
+// A table with one row for each code.
+// fern-lint: allow cyclomatic-complexity
+pub function (c: CloseCode) code(): i32 {
+  match c {
+    NormalClosure => 1000,
+    GoingAway => 1001,
+    ProtocolFailure => 1002,
+    UnsupportedData => 1003,
+    NoCode => 1005,
+    AbnormalClosure => 1006,
+    InvalidPayload => 1007,
+    PolicyViolation => 1008,
+    MessageTooBig => 1009,
+    MissingExtension => 1010,
+    ServerFailure => 1011,
+    ServiceRestart => 1012,
+    TryAgainLater => 1013,
+    BadGateway => 1014,
+    AppCode(n) => n,
+  }
+}
+
+// The close code that has the number n, or None when a close frame must not hold it.
+// A table with one row for each code.
+// fern-lint: allow cyclomatic-complexity
+pub function close_code(n: i32): Option[CloseCode] {
+  match n {
+    1000 => Some(NormalClosure),
+    1001 => Some(GoingAway),
+    1002 => Some(ProtocolFailure),
+    1003 => Some(UnsupportedData),
+    1007 => Some(InvalidPayload),
+    1008 => Some(PolicyViolation),
+    1009 => Some(MessageTooBig),
+    1010 => Some(MissingExtension),
+    1011 => Some(ServerFailure),
+    1012 => Some(ServiceRestart),
+    1013 => Some(TryAgainLater),
+    1014 => Some(BadGateway),
+    _ => if n >= 3000 && n <= 4999 { Some(AppCode(n)) } else { None },
+  }
+}
 ```
 
 ### `10 pub function handlers(message: (Conn, Message)`
@@ -193,7 +306,7 @@ pub struct Handlers { open: (Conn) => (), message: (Conn, Message) => (), drain:
 ```fern
 <<10 pub function handlers(message: (Conn, Message)>>=
 pub function handlers(message: (Conn, Message) => ()): Handlers {
-  Handlers { open: (c: Conn): () => {}, message: message, drain: (c: Conn): () => {}, close: (c: Conn, code: i32, reason: string): () => {} }
+  Handlers { open: (c: Conn): () => {}, message: message, drain: (c: Conn): () => {}, close: (c: Conn, code: CloseCode, reason: string): () => {} }
 }
 ```
 
@@ -201,7 +314,11 @@ pub function handlers(message: (Conn, Message) => ()): Handlers {
 
 ```fern
 <<11 pub struct Conn>>=
-pub struct Conn { protocol: string, path: string, window: i32, opts: Options, out: Cell[u8[]], state: Cell[i32], code: Cell[i32], reason: Cell[string], pressured: Cell[i32], writing: Cell[bool], write: (u8[]) => i32 }
+// Closing: this side sent its close frame. Broken: a write failed.
+@derive(cmp.Eq)
+enum __State { Open, Closing, Broken }
+
+pub struct Conn { protocol: string, path: string, window: i32, opts: Options, out: Cell[u8[]], state: Cell[__State], code: Cell[CloseCode], reason: Cell[string], pressured: Cell[bool], writing: Cell[bool], write: (u8[]) => i32 }
 ```
 
 ### `12 pub function (c: Conn) send_text(s: string): SendResult`
@@ -209,29 +326,29 @@ pub struct Conn { protocol: string, path: string, window: i32, opts: Options, ou
 ```fern
 <<12 pub function (c: Conn) send_text(s: string): SendResult>>=
 pub function (c: Conn) send_text(s: string): SendResult {
-  __send(c, 1, s.bytes())
+  __send(c, TextFrame, s.bytes())
 }
 
 pub function (c: Conn) send_binary(b: u8[]): SendResult {
-  __send(c, 2, b)
+  __send(c, BinaryFrame, b)
 }
 
 pub function (c: Conn) ping(payload: u8[]): SendResult {
-  __send(c, 9, payload.take(125))
+  __send(c, PingFrame, payload.take(125))
 }
 
-pub function (c: Conn) close(code: i32, reason: string): () {
-  if c.state.get() != 0 {
+pub function (c: Conn) close(code: CloseCode, reason: string): () {
+  if c.state.get() != Open {
     return;
   }
-  c.state.set(1);
+  c.state.set(Closing);
   c.code.set(code);
   c.reason.set(reason);
-  c.out.set(c.out.get().concat(__frame(8, __close_payload(code, reason))));
+  c.out.set(c.out.get().concat(__frame(CloseFrame, __close_payload(code, reason))));
 }
 
 pub function (c: Conn) is_open(): bool {
-  c.state.get() == 0
+  c.state.get() == Open
 }
 
 pub function accept(req: HttpRequest, opts: Options, h: Handlers): Result[HttpResponse, UpgradeError] {
@@ -370,8 +487,8 @@ pub function accept_key(key: string): string {
   base64.encode(crypto.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()))
 }
 
-pub function frame(fin: bool, opcode: i32, payload: u8[], mask: u8[]): u8[] {
-  let b0 = opcode;
+pub function frame(fin: bool, opcode: Opcode, payload: u8[], mask: u8[]): u8[] {
+  let b0 = opcode.code();
   if fin {
     b0 |= 128;
   }
@@ -396,17 +513,17 @@ pub function frame(fin: bool, opcode: i32, payload: u8[], mask: u8[]): u8[] {
 }
 ```
 
-### `15 function __frame(opcode: i32, payload: u8[]): u8[]`
+### `15 function __frame(opcode: Opcode, payload: u8[]): u8[]`
 
 ```fern
-<<15 function __frame(opcode: i32, payload: u8[]): u8[]>>=
-function __frame(opcode: i32, payload: u8[]): u8[] {
+<<15 function __frame(opcode: Opcode, payload: u8[]): u8[]>>=
+function __frame(opcode: Opcode, payload: u8[]): u8[] {
   let none: u8[] = [];
   frame(true, opcode, payload, none)
 }
 
-function __frame_out(c: Conn, opcode: i32, payload: u8[]): u8[] {
-  if c.window == 0 || opcode > 2 || payload.len() == 0 {
+function __frame_out(c: Conn, opcode: Opcode, payload: u8[]): u8[] {
+  if c.window == 0 || opcode.__is_control() || payload.len() == 0 {
     return __frame(opcode, payload);
   }
   let packed = deflate.deflate_flushed(payload, c.window);
@@ -482,11 +599,11 @@ function __conn(req: HttpRequest, protocol: string, window: i32, opts: Options):
     },
     None => {}
   }
-  Conn { protocol: protocol, path: req.path, window: window, opts: opts, out: cell_new(none), state: cell_new(0), code: cell_new(1005), reason: cell_new(""), pressured: cell_new(0), writing: cell_new(false), write: write }
+  Conn { protocol: protocol, path: req.path, window: window, opts: opts, out: cell_new(none), state: cell_new(Open), code: cell_new(NoCode), reason: cell_new(""), pressured: cell_new(false), writing: cell_new(false), write: write }
 }
 
-function __send(c: Conn, opcode: i32, payload: u8[]): SendResult {
-  if c.state.get() != 0 {
+function __send(c: Conn, opcode: Opcode, payload: u8[]): SendResult {
+  if c.state.get() != Open {
     return Dropped;
   }
   let out = c.out.get();
@@ -496,7 +613,7 @@ function __send(c: Conn, opcode: i32, payload: u8[]): SendResult {
   }
   c.out.set(out.concat(f));
   if out.len() + f.len() > c.opts.backpressure {
-    c.pressured.set(1);
+    c.pressured.set(true);
     return Backpressure;
   }
   Sent
@@ -515,7 +632,7 @@ pub function (c: Conn) flush(): SendResult {
     let send = c.write;
     if send(bytes) < 0 {
       c.writing.set(false);
-      c.state.set(2);
+      c.state.set(Broken);
       return Dropped;
     }
   }
@@ -533,8 +650,8 @@ function __flush(c: Conn, h: Handlers): bool {
     },
     Sent => {}
   }
-  if c.pressured.get() == 1 {
-    c.pressured.set(0);
+  if c.pressured.get() {
+    c.pressured.set(false);
     let drain = h.drain;
     drain(c);
     return __flush(c, h);
@@ -547,11 +664,14 @@ function __flush(c: Conn, h: Handlers): bool {
 
 ```fern
 <<16 struct __Reading>>=
-struct __Reading { opcode: i32, parts: usize, compressed: bool, need: i32, lo: i32, hi: i32, history: u8[], peer_closed: bool, code: i32, reason: string }
+// message is the opcode of the message whose fragments arrive, or None between messages.
+struct __Reading { message: Option[Opcode], parts: usize, compressed: bool, need: i32, lo: i32, hi: i32, history: u8[], peer: Option[__Closed] }
 
-struct __Frame { fin: bool, opcode: i32, rsv1: bool, payload: u8[] }
+struct __Closed { code: CloseCode, reason: string }
 
-enum __Read { FrameRead(__Frame), BytesEnded, Violation(i32) }
+struct __Frame { fin: bool, opcode: Opcode, rsv1: bool, payload: u8[] }
+
+enum __Read { FrameRead(__Frame), BytesEnded, Violation(CloseCode) }
 ```
 
 ### `17 function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]]`
@@ -565,7 +685,7 @@ function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]] {
   let open = h.open;
   open(c);
   let none: u8[] = [];
-  let r = __Reading { opcode: 0, parts: buf_new(1024), compressed: false, need: 0, lo: 128, hi: 191, history: none, peer_closed: false, code: 1006, reason: "" };
+  let r = __Reading { message: None, parts: buf_new(1024), compressed: false, need: 0, lo: 128, hi: 191, history: none, peer: None };
   let s = body;
   let going = __flush(c, h);
   while going {
@@ -576,28 +696,19 @@ function __run(i: i32, c: Conn, body: ByteStream, h: Handlers): Option[u8[]] {
   }
   buf_free(r.parts);
   let closed = h.close;
-  closed(c, __final_code(c, r), __final_reason(c, r));
+  let end = __ended(c, r);
+  closed(c, end.code, end.reason);
   None
 }
 
-function __final_code(c: Conn, r: __Reading): i32 {
-  if r.peer_closed {
-    return r.code;
+function __ended(c: Conn, r: __Reading): __Closed {
+  if let Some(peer) = r.peer {
+    return peer;
   }
-  if c.state.get() == 1 {
-    return c.code.get();
+  if c.state.get() == Closing {
+    return __Closed { code: c.code.get(), reason: c.reason.get() };
   }
-  1006
-}
-
-function __final_reason(c: Conn, r: __Reading): string {
-  if r.peer_closed {
-    return r.reason;
-  }
-  if c.state.get() == 1 {
-    return c.reason.get();
-  }
-  ""
+  __Closed { code: AbnormalClosure, reason: "" }
 }
 
 function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, ByteStream, bool) {
@@ -621,75 +732,54 @@ function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, 
 }
 
 function __on_frame(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool) {
-  if f.opcode == 9 {
-    let pong = __frame(10, f.payload);
-    c.out.set(c.out.get().concat(pong));
-    return (r, true);
+  match f.opcode {
+    PingFrame => {
+      let pong = __frame(PongFrame, f.payload);
+      c.out.set(c.out.get().concat(pong));
+      (r, true)
+    },
+    PongFrame => (r, true),
+    CloseFrame => __on_close(c, r, f.payload),
+    Continuation | TextFrame | BinaryFrame => __on_data(c, h, r, f),
   }
-  if f.opcode == 10 {
-    return (r, true);
-  }
-  if f.opcode == 8 {
-    return __on_close(c, r, f.payload);
-  }
-  __on_data(c, h, r, f)
 }
 
 function __on_close(c: Conn, r: __Reading, payload: u8[]): (__Reading, bool) {
-  let parsed: (i32, string, i32) = __parse_close(payload);
-  if parsed.2 != 0 {
-    c.close(parsed.2, "");
-    return (r, false);
-  }
-  let closed = __Reading { ...r, peer_closed: true, code: parsed.0, reason: parsed.1 };
-  if c.state.get() == 0 {
-    let echo = parsed.0;
-    if echo == 1005 {
-      echo = 1000;
+  match __parse_close(payload) {
+    Ok(peer) => {
+      let echo = if peer.code == NoCode { NormalClosure } else { peer.code };
+      c.close(echo, "");
+      return (__Reading { ...r, peer: Some(peer) }, false);
+    },
+    Err(code) => {
+      return __violated(c, r, code);
     }
-    c.close(echo, "");
   }
-  (closed, false)
 }
 
-function __parse_close(payload: u8[]): (i32, string, i32) {
+function __parse_close(payload: u8[]): Result[__Closed, CloseCode] {
   if payload.len() == 0 {
-    return (1005, "", 0);
+    return Ok(__Closed { code: NoCode, reason: "" });
   }
   if payload.len() == 1 {
-    return (0, "", 1002);
+    return Err(ProtocolFailure);
   }
-  let code = payload[0] as i32 * 256 + payload[1] as i32;
-  if !__close_code_ok(code) {
-    return (0, "", 1002);
-  }
+  let Some(code) = close_code(payload[0] as i32 * 256 + payload[1] as i32) else {
+    return Err(ProtocolFailure);
+  };
   match utf8.from_bytes(payload.slice(2, payload.len())) {
-    Ok(reason) => {
-      return (code, reason, 0);
-    },
-    Err(_) => {
-      return (0, "", 1007);
-    }
+    Ok(reason) => Ok(__Closed { code: code, reason: reason }),
+    Err(_) => Err(InvalidPayload),
   }
 }
 
-function __close_code_ok(code: i32): bool {
-  if code >= 3000 && code <= 4999 {
-    return true;
-  }
-  if code >= 1000 && code <= 1003 {
-    return true;
-  }
-  code >= 1007 && code <= 1014
-}
-
-function __close_payload(code: i32, reason: string): u8[] {
-  let none: u8[] = [];
-  if code == 1005 {
-    return none;
+function __close_payload(code: CloseCode, reason: string): u8[] {
+  let n = code.code();
+  if close_code(n).is_none() {
+    return [];
   }
   let cut = utf8.floor_char_boundary(reason, 123);
-  [(code >> 8) as u8, (code & 255) as u8].concat(reason.bytes().take(cut))
+  [(n >> 8) as u8, (n & 255) as u8].concat(reason.bytes().take(cut))
 }
 ```
 
@@ -698,20 +788,19 @@ function __close_payload(code: i32, reason: string): u8[] {
 ```fern
 <<18 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool)>>=
 function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, bool) {
-  let opcode = __message_opcode(r, f);
-  if opcode < 0 {
-    return __violated(c, r, 1002);
-  }
+  let Some(opcode) = __message_opcode(r, f) else {
+    return __violated(c, r, ProtocolFailure);
+  };
   if buf_len(r.parts) + f.payload.len() > c.opts.max_message {
-    return __violated(c, r, 1009);
+    return __violated(c, r, MessageTooBig);
   }
   buf_push_bytes_range(r.parts, f.payload, 0, f.payload.len());
-  let next = __Reading { ...r, opcode: opcode, compressed: r.compressed || f.rsv1 };
-  if opcode == 1 && !next.compressed {
+  let next = __Reading { ...r, message: Some(opcode), compressed: r.compressed || f.rsv1 };
+  if opcode == TextFrame && !next.compressed {
     let checked = __text_checked(next, f);
     next = checked.0;
     if !checked.1 {
-      return __violated(c, r, 1007);
+      return __violated(c, r, InvalidPayload);
     }
   }
   if !f.fin {
@@ -720,7 +809,7 @@ function __on_data(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, 
   __message_done(c, h, next, opcode)
 }
 
-function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: i32): (__Reading, bool) {
+function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: Opcode): (__Reading, bool) {
   let data = buf_take_bytes(r.parts);
   let history = r.history;
   if r.compressed {
@@ -733,17 +822,17 @@ function __message_done(c: Conn, h: Handlers, r: __Reading, opcode: i32): (__Rea
       }
     }
     history = history.concat(data).take_last(32768);
-    if opcode == 1 && utf8.from_bytes(data).is_err() {
-      return __violated(c, r, 1007);
+    if opcode == TextFrame && utf8.from_bytes(data).is_err() {
+      return __violated(c, r, InvalidPayload);
     }
   }
-  if c.state.get() == 0 {
+  if c.state.get() == Open {
     __deliver(c, h, opcode, data);
   }
-  (__Reading { ...r, opcode: 0, compressed: false, need: 0, lo: 128, hi: 191, history: history }, true)
+  (__Reading { ...r, message: None, compressed: false, need: 0, lo: 128, hi: 191, history: history }, true)
 }
 
-function __inflated(c: Conn, history: u8[], parts: u8[]): Result[u8[], i32] {
+function __inflated(c: Conn, history: u8[], parts: u8[]): Result[u8[], CloseCode] {
   let closed = parts.concat([0 as u8, 0 as u8, 255 as u8, 255 as u8, 1 as u8, 0 as u8, 0 as u8, 255 as u8, 255 as u8]);
   match deflate.inflate_after(history, closed, c.opts.max_message) {
     Ok(got) => {
@@ -752,27 +841,23 @@ function __inflated(c: Conn, history: u8[], parts: u8[]): Result[u8[], i32] {
     Err(e) => {
       match e {
         deflate.OutputLimit => {
-          return Err(1009);
+          return Err(MessageTooBig);
         },
         _ => {
-          return Err(1007);
+          return Err(InvalidPayload);
         }
       }
     }
   }
 }
 
-function __message_opcode(r: __Reading, f: __Frame): i32 {
-  if f.opcode == 0 {
-    if r.opcode == 0 {
-      return -1;
-    }
-    return r.opcode;
+// The opcode of the message that f belongs to. A first fragment must not come inside a message, and a
+// continuation must come inside one.
+function __message_opcode(r: __Reading, f: __Frame): Option[Opcode] {
+  if f.opcode == Continuation {
+    return r.message;
   }
-  if r.opcode != 0 {
-    return -1;
-  }
-  f.opcode
+  if r.message.is_some() { None } else { Some(f.opcode) }
 }
 
 function __text_checked(r: __Reading, f: __Frame): (__Reading, bool) {
@@ -786,16 +871,16 @@ function __text_checked(r: __Reading, f: __Frame): (__Reading, bool) {
   checked
 }
 
-function __deliver(c: Conn, h: Handlers, opcode: i32, parts: u8[]): () {
+function __deliver(c: Conn, h: Handlers, opcode: Opcode, parts: u8[]): () {
   let message: (Conn, Message) => () = h.message;
-  if opcode == 1 {
+  if opcode == TextFrame {
     message(c, Text(utf8.from_bytes_lossy(parts)));
     return;
   }
   message(c, Binary(parts));
 }
 
-function __violated(c: Conn, r: __Reading, code: i32): (__Reading, bool) {
+function __violated(c: Conn, r: __Reading, code: CloseCode): (__Reading, bool) {
   c.close(code, "");
   (r, false)
 }
@@ -869,44 +954,49 @@ function __read_frame(s: ByteStream, max: i32, compressing: bool): (__Read, Byte
   }
   let b0 = head.0[0] as i32;
   let b1 = head.0[1] as i32;
-  let opcode = b0 & 15;
   let fin: bool = (b0 & 128) != 0;
-  if !__head_ok(b0, b1, compressing) {
-    return (Violation(1002), s);
+  let Some(opcode) = __opcode(b0 & 15) else {
+    return (Violation(ProtocolFailure), s);
+  };
+  if !__head_ok(b0, b1, opcode, compressing) {
+    return (Violation(ProtocolFailure), s);
   }
-  let len: (i32, ByteStream, i32) = __read_length(s, b1 & 127, max);
-  s = len.1;
-  if len.2 != 0 {
-    return (Violation(len.2), s);
+  let length = __read_length(s, b1 & 127, max);
+  s = length.1;
+  let len = 0;
+  match length.0 {
+    Ok(Some(n)) => {
+      len = n;
+    },
+    Ok(None()) => {
+      return (BytesEnded, s);
+    },
+    Err(code) => {
+      return (Violation(code), s);
+    }
   }
-  if len.0 < 0 {
-    return (BytesEnded, s);
+  if opcode.__is_control() && (len > 125 || !fin) {
+    return (Violation(ProtocolFailure), s);
   }
-  if opcode >= 8 && (len.0 > 125 || !fin) {
-    return (Violation(1002), s);
-  }
-  let rest: (u8[], ByteStream) = s.read_n(4 + len.0);
+  let rest: (u8[], ByteStream) = s.read_n(4 + len);
   s = rest.1;
-  if rest.0.len() < 4 + len.0 {
+  if rest.0.len() < 4 + len {
     return (BytesEnded, s);
   }
   (FrameRead(__Frame { fin: fin, opcode: opcode, rsv1: (b0 & 64) != 0, payload: __masked(rest.0.slice(4, rest.0.len()), rest.0.take(4)) }), s)
 }
 
-function __head_ok(b0: i32, b1: i32, compressing: bool): bool {
-  let opcode = b0 & 15;
+function __head_ok(b0: i32, b1: i32, opcode: Opcode, compressing: bool): bool {
   if (b0 & 48) != 0 || (b1 & 128) == 0 {
     return false;
   }
-  if (b0 & 64) != 0 && !(compressing && (opcode == 1 || opcode == 2)) {
-    return false;
-  }
-  opcode <= 2 || opcode >= 8 && opcode <= 10
+  (b0 & 64) == 0 || compressing && (opcode == TextFrame || opcode == BinaryFrame)
 }
 
-function __read_length(s: ByteStream, len7: i32, max: i32): (i32, ByteStream, i32) {
+// The length of a payload, or None when the bytes end before it does.
+function __read_length(s: ByteStream, len7: i32, max: i32): (Result[Option[i32], CloseCode], ByteStream) {
   if len7 < 126 {
-    return (len7, s, 0);
+    return (Ok(Some(len7)), s);
   }
   let width = 2;
   if len7 == 127 {
@@ -914,10 +1004,10 @@ function __read_length(s: ByteStream, len7: i32, max: i32): (i32, ByteStream, i3
   }
   let ext: (u8[], ByteStream) = s.read_n(width);
   if ext.0.len() < width {
-    return (-1, ext.1, 0);
+    return (Ok(None), ext.1);
   }
   if width == 8 && (ext.0[0] as i32 & 128) != 0 {
-    return (0, ext.1, 1002);
+    return (Err(ProtocolFailure), ext.1);
   }
   let n = 0 as i64;
   for b in ext.0 {
@@ -928,11 +1018,11 @@ function __read_length(s: ByteStream, len7: i32, max: i32): (i32, ByteStream, i3
     floor = 65536 as i64;
   }
   if n < floor {
-    return (0, ext.1, 1002);
+    return (Err(ProtocolFailure), ext.1);
   }
   if n > max as i64 {
-    return (0, ext.1, 1009);
+    return (Err(MessageTooBig), ext.1);
   }
-  (n as i32, ext.1, 0)
+  (Ok(Some(n as i32)), ext.1)
 }
 ```

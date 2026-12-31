@@ -299,7 +299,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       match message {
         Text(text) => {
           let Ok(msg) = json.parse(text) else {
-            connection.close(1008, "send JSON");
+            connection.close(websocket.PolicyViolation, "send JSON");
             return;
           };
           let action = json.get[string](msg, "action").unwrap_or("");
@@ -309,12 +309,12 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
           }
         },
         Binary(_) => {
-          connection.close(1003, "send JSON");
+          connection.close(websocket.UnsupportedData, "send JSON");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => {
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => {
       leave(state, conn);
       state.peers.set(state.peers.get() |> array.filter((peer: Peer): bool => peer.conn != conn));
       live.cancel(subscription);
