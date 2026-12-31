@@ -219,6 +219,12 @@ pub function resized[S, M](own s: Sim[S, M], w: i32, h: i32): Sim[S, M] {
   event(Sim { ...s, w: w, h: h }, android.WindowResized(android.Window { ptr: 1 as usize }))
 }
 
+// The simulator in the dark theme, or in the light theme, after a change
+// of the configuration that keeps the activity and its window.
+pub function reconfigured[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
+  event(Sim { ...s, dark: dark }, android.Posted(android.CONFIGURATION, 0 as usize))
+}
+
 // The simulator in the dark theme, or in the light theme.
 pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
   event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }))
@@ -227,7 +233,7 @@ pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
 
 ### `events`
 
-`themed`, `scaled` and `directed` send a new size of the window, because the shell reads the theme, the font size and the direction when the window changes.
+`themed`, `scaled` and `directed` send a new size of the window, because the shell reads the theme, the font size and the direction when the window changes. `reconfigured` changes the theme as Android does for an activity that it keeps: with `Posted(CONFIGURATION, 0)` and no new window.
 
 ```fern
 <<events>>=
