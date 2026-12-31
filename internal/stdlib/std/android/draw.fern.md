@@ -192,6 +192,7 @@ pub function (f: Frame) cover(x: i32, y: i32, color: i32, a: i32): () {
 
 // A frame of w by h pixels in plain memory, for a layer that a program
 // draws once and copies to the window with `blit`. Free it with `release`.
+// Its pixels have no defined value until the program draws them.
 pub function offscreen(w: i32, h: i32): Frame {
   unsafe {
     let n = w * h * 4;
