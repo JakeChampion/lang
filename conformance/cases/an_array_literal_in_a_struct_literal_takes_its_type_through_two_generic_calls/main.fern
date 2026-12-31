@@ -1,0 +1,21 @@
+struct Box[T] { v: T }
+struct Pair[A, B] { a: A, b: B }
+
+function id[T](p: Box[T]): Box[T] {
+  return p;
+}
+
+function same[A, B](p: Pair[A, B]): Pair[A, B] {
+  return p;
+}
+
+function main(): () {
+  let p: Box[u8[]] = id(id(Box { v: [1, 2] }));
+  print(p.v[0]);
+  let q: Pair[u8[], i64] = same(Pair { a: [3, 4], b: 5000000000 });
+  print(q.a[1]);
+  print(q.b);
+  let r: Pair[u8[], i64] = same(same(Pair { a: [5], b: 6 }));
+  print(r.a[0] + 250);
+  print(r.b);
+}
