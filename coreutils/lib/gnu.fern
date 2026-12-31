@@ -94,14 +94,14 @@ function is_closed(st: Result[FileStat, IoError]): bool {
 // Opens `fd` for the direction that its stream does not use.
 function open_contrary(fd: i32): Result[i32, IoError] {
   if fd != 0 {
-    let r = open_reader("/dev/null")?;
+    let r = filesystem.reader("/dev/null")?;
     let _ = r.dup_onto(fd);
     let _ = r.close();
     return Ok(fd);
   }
-  let w = match open_writer("/dev/full") {
+  let w = match filesystem.writer("/dev/full") {
     Ok(w) => w,
-    Err(_) => open_writer("/dev/null")?,
+    Err(_) => filesystem.writer("/dev/null")?,
   };
   let _ = w.dup_onto(fd);
   let _ = w.close();

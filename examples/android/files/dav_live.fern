@@ -134,7 +134,7 @@ function most_memory(): i64 {
 }
 
 function size_of(local: string): i64 {
-  let Ok(r) = open_reader(local) else {
+  let Ok(r) = filesystem.reader(local) else {
     return 0i64;
   };
   let size = match r.stat() {

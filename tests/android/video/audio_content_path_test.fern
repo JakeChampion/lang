@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./audio_content";
 import "./audio_pcm";
 import "./audio_path";
@@ -245,7 +246,7 @@ function asset(bytes: [u8], offset: i64): i32 {
 }
 
 function main(): i32 {
-  let Ok(reader) = open_reader(PATH) else {
+  let Ok(reader) = filesystem.reader(PATH) else {
     return 50;
   };
   let result = io.read_all_bytes(reader);

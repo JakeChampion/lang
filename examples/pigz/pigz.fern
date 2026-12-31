@@ -691,7 +691,7 @@ function streamed(r: Run, src: Source, own rd: Reader, to_stdout: bool, outf: st
     }
     return done;
   }
-  match open_writer(outf) {
+  match filesystem.writer(outf) {
     Ok(w) => {
       let done = compress_to(r, src, rd, w, outf);
       let _ = rd.close();
@@ -959,7 +959,7 @@ function open_source(r: Run, operand: Option[string]): Result[Opened, gz.Fail] {
     return Ok(Skip(complain(r, "skipping: " + inf + " does not have compressed suffix")));
   }
   let mtime = if (o.headis & 2) != 0 { st.mtime } else { 0i64 };
-  match open_reader(inf) {
+  match filesystem.reader(inf) {
     Ok(rd) => {
       return Ok(File(r, Source { path: inf, reader: Some(rd), st: Some(st), mtime: mtime }));
     },
@@ -1170,7 +1170,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
   let to_stdout = src.st.is_none() || r0.o.pipeout;
   let w = stdout();
   if !to_stdout {
-    match open_writer(outf) {
+    match filesystem.writer(outf) {
       Ok(file) => {
         w = file;
       },

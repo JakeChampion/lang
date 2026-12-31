@@ -1,8 +1,9 @@
 // spec: RH-51
 // An assignment on one branch replaces the holder on that branch only. The
 // other branch still holds the closed handle.
+import "std/filesystem";
 function check_branch(path: string, replace: bool): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let ws: Writer[] = [w];
   w.close()?;
   if (replace) {

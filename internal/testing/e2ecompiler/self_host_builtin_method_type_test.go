@@ -55,8 +55,8 @@ func TestSelfHostBuiltinMethodType(t *testing.T) {
 	for _, tc := range builtinMethodTypeCases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			src := "import \"std/array\";\n\nfunction main(): i32 {\n" +
-				"  let Ok(r) = open_reader(\"" + data + "\") else { return 8; };\n  " +
+			src := "import \"std/array\";\nimport \"std/filesystem\";\n\nfunction main(): i32 {\n" +
+				"  let Ok(r) = filesystem.reader(\"" + data + "\") else { return 8; };\n  " +
 				tc.body + "\n  return b.len() * 10 + (b[0] as i32 - 97);\n}\n"
 			entry := filepath.Join(dir, "bmt_"+tc.name+".fern")
 			if err := os.WriteFile(entry, []byte(src), 0o644); err != nil {

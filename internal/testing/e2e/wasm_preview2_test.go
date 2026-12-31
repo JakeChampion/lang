@@ -152,10 +152,11 @@ func TestWasmPreview2FileRoundtrip(t *testing.T) {
 
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "fs.fern")
-	if err := os.WriteFile(srcPath, []byte(`import "std/io";
+	if err := os.WriteFile(srcPath, []byte(`import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-    match (open_writer("out.txt")) {
+    match (filesystem.writer("out.txt")) {
         Ok(w) => {
             match (w.write("line 1\n")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.write("line 2\n")) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -163,7 +164,7 @@ function main(): i32 {
         },
         Err(_) => { return 4; }
     }
-    match (open_reader("out.txt")) {
+    match (filesystem.reader("out.txt")) {
         Ok(r) => {
             match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 5; } }
             match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 6; } }
@@ -310,8 +311,9 @@ func TestWasmPreview2FileCloseAdapterFree(t *testing.T) {
 	}
 
 	want := "close-via-drop\n"
-	writer := build("writer", `function main(): i32 {
-    match (open_writer("f.txt")) {
+	writer := build("writer", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("f.txt")) {
         Ok(w) => {
             match (w.write("close-via-drop\n")) { Err(_) => { return 1; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 2; }, Ok(_) => {} }
@@ -331,10 +333,11 @@ func TestWasmPreview2FileCloseAdapterFree(t *testing.T) {
 		t.Fatalf("on-disk = %q; want %q", string(onDisk), want)
 	}
 
-	reader := build("reader", `import "std/io";
+	reader := build("reader", `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
-    match (open_reader("f.txt")) {
+    match (filesystem.reader("f.txt")) {
         Ok(r) => {
             match (io.read_line(r)) { Ok(Some(line)) => { write(line); }, _ => { return 1; } }
             match (r.close()) { Err(_) => { return 2; }, Ok(_) => {} }

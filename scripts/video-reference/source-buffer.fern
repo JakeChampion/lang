@@ -1,4 +1,5 @@
 // Measure byte-source reads without a codec or platform decoder.
+import "std/filesystem";
 import "std/audio/source";
 import "std/number_parse";
 import "std/result";
@@ -28,7 +29,7 @@ function main(): i32 {
   if argv.len() != 3 {
     return 2;
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 3;
   };
   let chunk = argv[2].parse_radix[i32](10).unwrap_or(0);

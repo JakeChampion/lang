@@ -1058,7 +1058,7 @@ function open_src(c: Cfg, name: string, o: io_buffered.BufWriter): (Src, bool, i
     },
     Err(_) => {}
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => {
       return (Src { r: r, name: name, is_stdin: false, open: true, buf: [], pos: 0, eof: false, fatal: false, err: "", nlat: 0 - 1, ffat: 0 - 1, mtime: mt, mnsec: ns }, true, o);
     },

@@ -3,12 +3,13 @@
 // A read through the result after the close of the Reader is refused at
 // compile time.
 
+import "std/filesystem";
 function pass(r: Reader): Reader {
   return r;
 }
 
 function read_late(path: string): Result[(), IoError] {
-  let r: Reader = open_reader(path)?;
+  let r: Reader = filesystem.reader(path)?;
   let again = pass(r);
   r.close()?;
   again.read_chunk(16)?;

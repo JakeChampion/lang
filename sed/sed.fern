@@ -1179,7 +1179,7 @@ function open_wfile(c0: Comp): (Comp, i32) {
   if name == "/dev/stderr" {
     return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: stderr(), kind: KIND_STDERR }) }, k);
   }
-  match open_writer(name) {
+  match filesystem.writer(name) {
     Ok(w) => {
       return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: w, kind: KIND_FILE }) }, k);
     },
@@ -1731,7 +1731,7 @@ function make_rfiles(p: Prog): RFile[] {
       out = out.append(RFile { r: stdin(), ok: true, buf: [], pos: 0, eof: false });
       continue;
     }
-    match open_reader(name) {
+    match filesystem.reader(name) {
       Ok(r) => {
         out = out.append(RFile { r: r, ok: true, buf: [], pos: 0, eof: false });
       },
@@ -2315,7 +2315,7 @@ function open_next(p: Prog, own r: Run): Run {
     path = follow_links(fresh, name);
     inp = Inp { ...inp, name: path };
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(reader) => {
       if p.o.in_place {
         return start_edit(p, reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: reader, open: true } }), path);

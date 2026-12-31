@@ -8,7 +8,7 @@ import "std/filesystem";
 struct Sinks { writers: Writer[], n: i32 }
 
 function route(dir: string, keep: bool): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/a.txt")?;
+  let w: Writer = filesystem.writer(dir + "/a.txt")?;
   let sinks = Sinks { writers: [], n: 1 };
   if (keep) {
     sinks = Sinks { ...sinks, writers: [w] };
@@ -22,11 +22,11 @@ function route(dir: string, keep: bool): Result[i32, IoError] {
 }
 
 function rotate(dir: string, add: bool): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/b.txt")?;
+  let w: Writer = filesystem.writer(dir + "/b.txt")?;
   let sinks = Sinks { writers: [], n: 1 };
   if (!add) {
     w.close()?;
-    w = open_writer(dir + "/c.txt")?;
+    w = filesystem.writer(dir + "/c.txt")?;
   }
   if (add) {
     sinks = Sinks { ...sinks, writers: [w] };

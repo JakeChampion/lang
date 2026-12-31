@@ -686,7 +686,7 @@ function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
 
 // BufRead::lines validates just this line and strips a CR only before LF.
 function first_line(path: string, optional: bool): Result[Option[string], string] {
-  let reader = match open_reader(path) {
+  let reader = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => { return if optional { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
   };
@@ -1085,7 +1085,7 @@ pub function global(ci: bool): Loaded {
 pub function explicit_file(path: string): Loaded {
   let none: string[] = [];
   let l = Loaded { m: Matcher { ...empty(""), file: path }, errors: none };
-  let reader = match open_reader(path) {
+  let reader = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => { return Loaded { ...l, errors: [path + ": " + os_error(e)] }; },
   };

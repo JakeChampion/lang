@@ -505,7 +505,7 @@ function edit_with_editor(m: Merge, c: Change, how: i32): () {
     die(m, "fclose: " + gnu.io_error_text(e));
   }
   run_editor(m, name);
-  let edited = match open_reader(name) {
+  let edited = match filesystem.reader(name) {
     Ok(r) => r,
     Err(e) => {
       die(m, name + ": " + gnu.io_error_text(e));
@@ -534,7 +534,7 @@ function edit_with_editor(m: Merge, c: Change, how: i32): () {
 function temp_file(m: Merge): (string, Writer) {
   if m.tmp.get().len() > 0 {
     let name = m.tmp.get();
-    match open_writer(name) {
+    match filesystem.writer(name) {
       Ok(w) => {
         return (name, w);
       },
@@ -839,7 +839,7 @@ function expand_name(name: string, dir: bool, other: string): string {
 }
 
 function open_input(name: string): Reader {
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => r,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
@@ -862,7 +862,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   let rname = expand_name(ops[1], rightdir, ops[0]);
   let rfile = open_input(rname);
   let right = lines_from(rfile);
-  let w = match open_writer(cfg.output[0]) {
+  let w = match filesystem.writer(cfg.output[0]) {
     Ok(w) => w,
     Err(e) => {
       gnu.error(cfg.output[0] + ": " + gnu.io_error_text(e));

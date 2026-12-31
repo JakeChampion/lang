@@ -21,7 +21,8 @@ func TestAsyncGatherFileFds(t *testing.T) {
 		}
 	}
 
-	src := fmt.Sprintf(`import "std/async";
+	src := fmt.Sprintf(`import "std/filesystem";
+import "std/async";
 
 function woken(fd: i32, wake: async.Wake): async.Future[i32] {
     if let Woke(i) = wake { return Ready(fd); }
@@ -34,9 +35,9 @@ function start_io(fd: i32): async.Future[i32] {
 }
 
 function main(): i32 {
-    match (open_reader("%s")) {
+    match (filesystem.reader("%s")) {
         Ok(ra) => {
-            match (open_reader("%s")) {
+            match (filesystem.reader("%s")) {
                 Ok(rb) => {
                     let tasks: async.Future[i32][] = [start_io(ra.fd), start_io(rb.fd)];
                     let results: i32[] = async.block_on(async.gather(tasks)).unwrap_or([]);

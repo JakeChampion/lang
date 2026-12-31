@@ -245,7 +245,7 @@ pub function read_loose(objects: string, name: string): Result[Object, string] {
 // file: the header is at the start of the zlib stream. The error is
 // "missing" when the store has no such file.
 pub function loose_info(objects: string, name: string): Result[(string, i64), string] {
-  let Ok(r) = open_reader(loose_path(objects, name)) else {
+  let Ok(r) = filesystem.reader(loose_path(objects, name)) else {
     return Err("missing");
   };
   defer r.close();

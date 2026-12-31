@@ -1,4 +1,5 @@
 // Emit native HEVC access units for independent packet and pixel comparisons.
+import "std/filesystem";
 import "std/video/hevc_input";
 import "std/video/nal/input" as nals;
 import "std/audio/source";
@@ -33,7 +34,7 @@ function main(): i32 {
   if argv.len() != 2 {
     return 2;
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 3;
   };
   let result = emit(reader);

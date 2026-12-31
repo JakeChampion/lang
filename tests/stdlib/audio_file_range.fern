@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/file";
 import "std/audio/source";
 
@@ -22,7 +23,7 @@ function main(): i32 {
   if argv.len() != 2 {
     return 2;
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 3;
   };
   let result = range(reader);

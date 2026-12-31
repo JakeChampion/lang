@@ -1,4 +1,5 @@
 // Emit AV1 Annex B ranges and payloads for independent checks.
+import "std/filesystem";
 import "std/video/av1/annex_b";
 import "std/video/av1/annex_b/input";
 import "std/audio/source";
@@ -57,7 +58,7 @@ function sequential(path: string, size: string): i32 {
   let Ok(chunk) = size.parse[i32]() else {
     return 1;
   };
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return 2;
   };
   let result = streamed(reader, chunk);

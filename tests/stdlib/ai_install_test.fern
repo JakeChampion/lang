@@ -109,7 +109,7 @@ function test_failed_write(): test.TestOutcome {
 }
 
 function put(m: install.Manifest, to: string, name: string, from: string): string {
-  let Ok(r) = open_reader(from) else {
+  let Ok(r) = filesystem.reader(from) else {
     return "no reader";
   };
   let out = outcome(m.put(to, name, r));
@@ -118,7 +118,7 @@ function put(m: install.Manifest, to: string, name: string, from: string): strin
 }
 
 function taken(m: install.Manifest, to: string, from: string): string {
-  let Ok(r) = open_reader(from) else {
+  let Ok(r) = filesystem.reader(from) else {
     return "no reader";
   };
   let out = match m.take(to, r) {

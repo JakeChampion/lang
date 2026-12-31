@@ -10,7 +10,7 @@ import (
 
 const openCreateModeSrc = `import "std/filesystem";
 function main(): i32 {
-    match (open_writer("w.out")) {
+    match (filesystem.writer("w.out")) {
         Ok(w) => { let _ = w.close(); },
         Err(e) => { return 2; }
     }

@@ -80,7 +80,7 @@ function main(): i32 {
   print("exclusive link " + wkind(filesystem.new_writer(d + "/link")));
   print("exclusive dangling " + wkind(filesystem.new_writer(d + "/dangle")));
   print("nofollow link " + kind(filesystem.reader_with(d + "/link", 512)));
-  print("follow link " + kind(open_reader(d + "/link")));
+  print("follow link " + kind(filesystem.reader(d + "/link")));
   print("nofollow file " + kind(filesystem.reader_with(d + "/target", 512)));
   return 0;
 }
@@ -88,10 +88,11 @@ function main(): i32 {
 
 // The program keeps a file open and asks a child shell to list its own
 // descriptors. The file must not be among them.
-const cloexecSrc = `import "std/process";
+const cloexecSrc = `import "std/filesystem";
+import "std/process";
 function main(): i32 {
   let path: string = args()[1];
-  match (open_reader(path)) {
+  match (filesystem.reader(path)) {
     Ok(r) => {
       let child: ProcessResult = process.run_text("/bin/sh", ["-c", "ls -l /proc/self/fd"], "");
       print(child.stdout);
@@ -106,10 +107,11 @@ function main(): i32 {
 
 // The same probe through proc_fork and proc_exec, which subprocess does not
 // use. The child writes its listing to the stdout it shares with the parent.
-const cloexecForkSrc = `import "std/process";
+const cloexecForkSrc = `import "std/filesystem";
+import "std/process";
 function main(): i32 {
   let path: string = args()[1];
-  match (open_reader(path)) {
+  match (filesystem.reader(path)) {
     Ok(r) => {
       let pid: i32 = process.fork();
       if (pid == 0) {

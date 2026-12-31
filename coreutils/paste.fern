@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "std/io_buffered";
 import "std/utf8";
@@ -156,7 +157,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
     let opened = true;
     if !is_stdin {
       opened = false;
-      match open_reader(name) {
+      match filesystem.reader(name) {
         Ok(f) => {
           r = f;
           opened = true;
@@ -314,7 +315,7 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
     }
     let r = stdin();
     if !is_stdin {
-      match open_reader(name) {
+      match filesystem.reader(name) {
         Ok(f) => {
           r = f;
         },

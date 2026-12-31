@@ -10851,6 +10851,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_exclusive":         "filesystem.new_writer from \"std/filesystem\"",
 	"open_reader_with":       "filesystem.reader_with from \"std/filesystem\"",
 	"open_writer_with":       "filesystem.writer_with from \"std/filesystem\"",
+	"open_reader":            "filesystem.reader from \"std/filesystem\"",
+	"open_writer":            "filesystem.writer from \"std/filesystem\"",
 	"stat":                   "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                  "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":                 "filesystem.replace from \"std/filesystem\"",

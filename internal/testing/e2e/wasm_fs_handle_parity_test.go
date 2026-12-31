@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-const closedHandleSource = `import "std/io";
+const closedHandleSource = `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
     match (write_file("closed.txt", "hello\n")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (open_reader("closed.txt")) {
+    match (filesystem.reader("closed.txt")) {
         Err(_) => { return 2; },
         Ok(r) => {
             unsafe { match (r.close_unchecked()) { Err(_) => { return 3; }, Ok(_) => {} } }
@@ -27,7 +28,7 @@ function main(): i32 {
         }
     }
     let bs: u8[] = [120 as u8];
-    match (open_writer("closed.txt")) {
+    match (filesystem.writer("closed.txt")) {
         Err(_) => { return 20; },
         Ok(w) => {
             unsafe { match (w.close_unchecked()) { Err(_) => { return 21; }, Ok(_) => {} } }
@@ -69,10 +70,11 @@ function main(): i32 {
 }
 `
 
-const failedReadSource = `function main(): i32 {
+const failedReadSource = `import "std/filesystem";
+function main(): i32 {
     match (stdin().read_chunk(8)) { Ok(_) => { return 1; }, Err(_) => {} }
     match (write_file("empty.txt", "")) { Ok(_) => {}, Err(_) => { return 2; } }
-    match (open_reader("empty.txt")) {
+    match (filesystem.reader("empty.txt")) {
         Err(_) => { return 3; },
         Ok(r) => {
             match (r.read_chunk(8)) { Ok(s) => { if (s != "") { return 4; } }, Err(_) => { return 5; } }

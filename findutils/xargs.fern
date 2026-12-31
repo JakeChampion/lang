@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/i64";
 import "std/errno";
@@ -662,7 +663,7 @@ function confirm(own run: Run, argv: string[]): (bool, Run) {
   match tty {
     Some(_) => {},
     None => {
-      match open_reader("/dev/tty") {
+      match filesystem.reader("/dev/tty") {
         Ok(t) => {
           tty = Some(t);
         },
@@ -1060,7 +1061,7 @@ function open_input(o: Opts): Reader {
   if !o.has_arg_file {
     return stdin();
   }
-  match open_reader(o.arg_file) {
+  match filesystem.reader(o.arg_file) {
     Ok(r) => {
       return r;
     },

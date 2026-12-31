@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/flac";
 import "std/audio/flac/file";
 import "std/audio/pcm";
@@ -41,7 +42,7 @@ function decode(reader: Reader, ref: pcm.Block): Result[(), string] {
 }
 
 function read_file(path: string, ref: pcm.Block): Result[(), string] {
-  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, ref);
   let closed = reader.close();
   result?;

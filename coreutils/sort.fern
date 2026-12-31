@@ -1388,7 +1388,7 @@ function read_size(): i32 {
 function read_into(h: usize, path: string, name_list: bool): Result[i32, string] {
   let r = stdin();
   if path != "-" {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(f) => {
         r = f;
       },
@@ -1467,7 +1467,7 @@ function check_input(path: string): Result[(), IoError] {
   if target_os() != "wasi" {
     return filemode.check_access(path, 4);
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       let _ = r.close();
       return Ok(());
@@ -2080,7 +2080,7 @@ function numeric_locale_warnings(tab: i32, span: bool, general_span: bool): () {
 function check_order(c: Conf, name: string, quiet: bool): i32 {
   let r = stdin();
   if name != "-" {
-    match open_reader(name) {
+    match filesystem.reader(name) {
       Ok(f) => {
         r = f;
       },
@@ -2585,7 +2585,7 @@ function random_seed(a: Args): Result[u8[], string] {
   if a.have_rand {
     src = a.randsource;
   }
-  match open_reader(src) {
+  match filesystem.reader(src) {
     Ok(r) => {
       let got: u8[] = [];
       let failed = "";
@@ -2921,7 +2921,7 @@ function close_feeds(own m: Feeds): () {
 function open_feed(own m: Feeds, path: string, o_file: bool, o_dev: i64, o_ino: i64, term: i32): Feeds {
   let r = stdin();
   if path != "-" {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(fd) => {
         r = fd;
       },
