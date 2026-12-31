@@ -431,6 +431,8 @@ alloc_flat_under_reclaim                             0
 alloc_flat_writer_accumulator                        0
 alloc_grows_when_retained                            0
 alloc_size_wrapped_product_stops                     0
+an_address_of_a_string_keeps_its_storage_until_the_copy_ends 0
+an_address_of_bytes_keeps_its_storage_until_the_copy_ends 0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
 an_array_literal_in_a_struct_literal_takes_its_type_through_two_generic_calls 0
