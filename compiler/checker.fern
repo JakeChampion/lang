@@ -54507,13 +54507,16 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
 // an array literal, a tuple literal, a map literal or a call that has one as
 // a part.
 function holds_open_lambda(e: ast.Expr): bool {
-  match e {
-    ast.ExprLambda(_) => open_result_lambda(e),
-    ast.ExprArray(a) => a.elements.any(holds_open_lambda),
-    ast.ExprTuple(tp) => tp.elements.any(holds_open_lambda),
-    ast.ExprCall(c) => !ast.is_value_block(c) && (c.args.any(holds_open_lambda) || earlier_entry_holds(c)),
-    _ => false,
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(holds_open_lambda);
   }
+  if let ast.ExprTuple(tp) = e {
+    return tp.elements.any(holds_open_lambda);
+  }
+  if let ast.ExprCall(c) = e {
+    return !ast.is_value_block(c) && (c.args.any(holds_open_lambda) || earlier_entry_holds(c));
+  }
+  open_result_lambda(e)
 }
 
 function earlier_entry_holds(c: ast.ExprCall): bool {
@@ -54543,37 +54546,35 @@ function map_lambdas_at(e: ast.Expr, wm: typeinfo.TypeMap, s: Scope): ast.Expr {
 // the variant constructor e, with lambda_at on each part at the type that t
 // gives the part.
 function lambda_parts_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
-  match e {
-    ast.ExprArray(a) => {
-      if let typeinfo.TypeArray(at) = t {
-        return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => lambda_at(el, at.elem, s)) });
-      }
-    },
-    ast.ExprTuple(tp) => {
-      if let typeinfo.TypeTuple(tt) = t {
-        if tt.elements.len() == tp.elements.len() {
-          let parts: ast.Expr[] = [];
-          for i in 0..tp.elements.len() {
-            parts = parts.append(lambda_at(tp.elements[i], tt.elements[i], s));
-          }
-          return ast.ExprTuple(ast.ExprTuple { ...tp, elements: parts });
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => lambda_at(el, at.elem, s)) });
+    }
+  }
+  if let ast.ExprTuple(tp) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if tt.elements.len() == tp.elements.len() {
+        let parts: ast.Expr[] = [];
+        for i in 0..tp.elements.len() {
+          parts = parts.append(lambda_at(tp.elements[i], tt.elements[i], s));
         }
+        return ast.ExprTuple(ast.ExprTuple { ...tp, elements: parts });
       }
-    },
-    ast.ExprCall(c) => {
-      if let typeinfo.TypeMap(wm) = t {
-        return map_lambdas_at(e, wm, s);
-      }
-      if union_type(t) && variant_ctor_call(c, s) && constructor_destination(c, t, s) {
-        let vname = ctor_variant_name(c);
-        let payloads: ast.Expr[] = [];
-        for k in 0..c.args.len() {
-          payloads = payloads.append(lambda_at(c.args[k], variant_pattern_payload_type(s, vname, t, k), s));
-        }
-        return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
-      }
-    },
-    _ => {}
+    }
+  }
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  if let typeinfo.TypeMap(wm) = t {
+    return map_lambdas_at(e, wm, s);
+  }
+  if union_type(t) && variant_ctor_call(c, s) && constructor_destination(c, t, s) {
+    let vname = ctor_variant_name(c);
+    let payloads: ast.Expr[] = [];
+    for k in 0..c.args.len() {
+      payloads = payloads.append(lambda_at(c.args[k], variant_pattern_payload_type(s, vname, t, k), s));
+    }
+    return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
   }
   e
 }
