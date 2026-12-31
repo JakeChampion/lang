@@ -1,0 +1,23 @@
+// spec: AB-10
+// Two indices whose constants are far apart can both wrap into the array.
+// Neither proves anything about an index between them, so the read at x
+// still aborts.
+
+@noinline
+function ends(b: u8[], x: i32): i32 {
+  b[x + -2147483640] as i32 + b[x + 2147483640] as i32
+}
+
+@noinline
+function three(b: u8[], x: i32): i32 {
+  b[x + -2147483640] as i32 + b[x + 2147483640] as i32 + b[x] as i32
+}
+
+function main(): () {
+  let b: u8[] = [];
+  for i in 0..64 {
+    b = b.append(i as u8);
+  }
+  print(ends(b, -2147483636));
+  print(three(b, -2147483636));
+}

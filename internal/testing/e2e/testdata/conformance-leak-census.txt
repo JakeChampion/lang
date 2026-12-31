@@ -1302,6 +1302,7 @@ oob_empty_view_read                                  0
 oob_float_lane_view_load_past_view                   0
 oob_index_below_guard                                0
 oob_index_negative                                   0
+oob_index_offsets_far_apart                          0
 oob_index_read                                       0
 oob_index_wide_integer                               0
 oob_index_wrapped                                    0

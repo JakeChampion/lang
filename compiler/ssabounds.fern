@@ -2170,11 +2170,12 @@ function written_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 }
 
 // The index v as a value and the constants added to it, `(x + 1) + 3` as x
-// and 4. The value is -1 for a constant index.
+// and 4. The value is -1 for a constant index. A constant that is not small
+// stays in the value.
 function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
   let o = Offset { root: v, add: 0 };
   while true {
-    if constant_index(f, defs, o.root) {
+    if constant_index(f, defs, o.root) && small_offset(defs[o.root].imm) {
       return Offset { root: -1, add: defs[o.root].imm + o.add };
     }
     let Some(c) = constant_operand(f, defs, o.root) else {
@@ -2182,15 +2183,16 @@ function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
     };
     let args = defs[o.root].args;
     let n = defs[args[c]].imm;
-    if o.root != v && !(small_offset(n) && small_offset(o.add)) {
+    if !small_offset(n) || !small_offset(o.add) {
       return o;
     }
     o = Offset { root: args[1 - c], add: o.add + n };
   }
 }
 
+// A sum of two such constants, and a difference of two such sums, fit in i32.
 function small_offset(n: i32): bool {
-  n >= -65536 && n <= 65536
+  n >= -268435456 && n <= 268435456
 }
 
 // Two values that the same operation makes from the same operands, as the
@@ -2907,20 +2909,8 @@ function word_byte(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type):
   if !index_read(f.values, g) || !ssasem.is_u8(f.values[g.result]) {
     return None;
   }
-  let x = g.args[1];
-  let off = 0;
-  let a = defs[x];
-  if a.kind_tag == ssa.ConstIntIns {
-    return Some(WordByte { arr: g.args[0], x: -1, off: a.imm, shift: shift });
-  }
-  if a.kind_tag == ssa.BinaryIns && a.op == ast.AddOp {
-    let c = defs[a.args[1]];
-    if c.kind_tag == ssa.ConstIntIns {
-      x = a.args[0];
-      off = c.imm;
-    }
-  }
-  Some(WordByte { arr: g.args[0], x: x, off: off, shift: shift })
+  let o = index_offset(f, defs, g.args[1]);
+  Some(WordByte { arr: g.args[0], x: o.root, off: o.add, shift: shift })
 }
 
 function const_through_cast(defs: ssa.SInst[], v: i32): i32 {

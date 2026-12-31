@@ -226,6 +226,12 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 }
 
 var guardBoundsUnsafe = []struct{ name, src string }{
+	{"grouped_offsets_far_apart", `@noinline function three(b: u8[], x: i32): i32 { return b[x + -2147483640] as i32 + b[x + 2147483640] as i32 + b[x] as i32; }
+function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return three(xs, 0 - 2147483636); }`},
+	{"word_offsets_far_apart", `@noinline function word(b: u8[], x: i32): u32 { return b[x + -2147483640] as u32 | b[x + 2147483640] as u32 << 8 | b[x] as u32 << 16 | b[x + 1] as u32 << 24; }
+function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return word(xs, 0 - 2147483636) as i32; }`},
+	{"word_store_offsets_far_apart", `@noinline function put(own b: u8[], x: i32, v: u32): u8[] { return b.with(x + -2147483640, v as u8).with(x + 2147483640, (v >> 8) as u8).with(x, (v >> 16) as u8).with(x + 1, (v >> 24) as u8); }
+function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return put(xs, 0 - 2147483636, 67305985u32).len(); }`},
 	{"guard_on_another_array", `function pick(xs: i32[], ys: i32[], k: i32): i32 { if (k >= 0 && k < ys.len()) { return xs[k]; } return 0; }
 function main(): i32 { return pick([1], [1, 2, 3], 2); }`},
 	{"no_lower_bound", `function pick(xs: i32[], k: i32): i32 { if (k < xs.len()) { return xs[k]; } return 0; }
