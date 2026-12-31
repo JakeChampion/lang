@@ -850,9 +850,9 @@ function test_the_playlists_change(): test.TestOutcome {
 function test_a_media_browser(): test.TestOutcome {
   let r = rig("browser");
   let s = begin(r, device(r), session(), jukebox.no_prefs());
-  s = sim.send(sim.send(s, jukebox.Asked(1, jukebox.ROOT)), jukebox.Asked(2, "playlists"));
+  s = sim.send(s, jukebox.Asked(1, jukebox.ROOT));
   let early = r.answers.get().join(" ");
-  s = settle(r, s);
+  s = settle(r, sim.send(s, jukebox.Asked(2, "playlists")));
   s = settle(r, sim.send(sim.send(s, jukebox.Asked(3, "albums")), jukebox.Asked(4, "other")));
   let late = r.answers.get().drop(1).join(" ");
   s = wait(r, settle(r, sim.send(s, jukebox.PlayFrom("playlist:70"))), 200i64);
