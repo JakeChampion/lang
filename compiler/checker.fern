@@ -50639,12 +50639,13 @@ function view_functions(mod: ast.Module, env: ModuleEnv, from: i32, to: i32): Sl
 // first functions, which do not call the other ones. `slc_functions` has the
 // other ones.
 function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: ViewSum[]): ViewSum[] {
-  let slc_sums = known;
+  let added: ViewSum[] = [];
   let funcs: ast.FuncDecl[] = [];
   for i in known.len()..mod.funcs.len() {
     funcs = funcs.append(mod.funcs[i]);
-    slc_sums = slc_sums.append(ViewSum { key: view_decl_key(mod.funcs[i]), flags: __alloc_bool(slc_functions[i - known.len()].params.len()), fresh: false });
+    added = added.append(ViewSum { key: view_decl_key(mod.funcs[i]), flags: __alloc_bool(slc_functions[i - known.len()].params.len()), fresh: false });
   }
+  let slc_sums = known.concat(added);
   let slc_ix = view_index(slc_sums);
   let slc_calls: util.NameIndex[] = [];
   for cfn in funcs {
