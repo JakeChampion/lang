@@ -43360,8 +43360,8 @@ function ow_borrowed_params(fn: ast.FuncDecl, mod: ast.Module, ofuncs: OwnFuncs)
 // a method that consumes its receiver in the module that declares the type.
 // consumers has one such method for each name of consuming.
 // no_handle and handle hold the current declaration classification.
-// struct_keys has the name and the enum owner of each struct, and
-// struct_rows the struct of each key.
+// struct_keys has the name of each struct and the enum of each variant, and
+// struct_rows the struct of each key. The name of a variant is not a type.
 struct OwnDecls { structs: ast.StructDecl[], paths: callbackpaths.StructTable, struct_keys: util.NameIndex, struct_rows: i32[], snames: util.NameIndex, owned: util.PairIndex, consuming: util.NameIndex, consumers: string[], no_handle: util.NameIndex, handle: util.NameIndex, obligations: util.NameIndex, copy_results: util.NameIndex, slotted: util.NameIndex }
 
 function enum_owners(structs: ast.StructDecl[]): string[] {
@@ -43443,12 +43443,8 @@ function ow_decls(mod: ast.Module, snames: util.NameIndex): OwnDecls {
   let keys: string[] = [];
   let rows: i32[] = [];
   for i in 0..structs.len() {
-    keys = keys.append(structs[i].name);
+    keys = keys.append(if structs[i].enum_owner == "" { structs[i].name } else { structs[i].enum_owner });
     rows = rows.append(i);
-    if structs[i].enum_owner != structs[i].name {
-      keys = keys.append(structs[i].enum_owner);
-      rows = rows.append(i);
-    }
   }
   let dx = OwnDecls { structs: structs, paths: callbackpaths.struct_table(structs), struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, owned: util.pair_index(enum_owners(mod.structs), snames.names), consuming: util.name_index(names), consumers: consumers, no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
   ow_slotted_decls(ow_classify_decls(dx, decl_names))
