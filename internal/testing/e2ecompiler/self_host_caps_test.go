@@ -123,14 +123,14 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 		t.Fatalf("stdlib path: %v", err)
 	}
 
-	const reachesFS = "pub function save(s: string): i32 {\n  write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n"
+	const reachesFS = "pub function save(s: string): i32 {\n  let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n"
 	const reachesNothing = "pub function save(s: string): i32 {\n  return s.len();\n}\n"
 	// A parameter that shares its name with an app function is not a reference to it.
 	const shadowsAppFunction = "pub function save(source: string): i32 {\n  return source.len();\n}\n"
-	const appSource = "function source(): i32 {\n  write_file(\"/tmp/fern-caps-e2e.txt\", \"x\");\n  return main();\n}\n"
+	const appSource = "function source(): i32 {\n  let _ = write_file(\"/tmp/fern-caps-e2e.txt\", \"x\");\n  return main();\n}\n"
 	// A method call reaches the method of its receiver's type, not each method with that name.
 	const callsOwnMethod = "pub struct Counter { n: i32 }\nfunction (c: Counter) size(): i32 {\n  return c.n;\n}\npub function save(s: string): i32 {\n  let c: Counter = Counter { n: s.len() };\n  return c.size();\n}\n"
-	const appMethod = "struct Disk { path: string }\nfunction (d: Disk) size(): i32 {\n  write_file(d.path, \"x\");\n  return 0;\n}\n"
+	const appMethod = "struct Disk { path: string }\nfunction (d: Disk) size(): i32 {\n  let _ = write_file(d.path, \"x\");\n  return 0;\n}\n"
 	const deniedSave = "error helper fs write_file save → write_file lib.fern:1:5"
 	// A raw builtin in a package's own function needs the privileged grant.
 	const rawMemory = "pub function save(s: string): i32 {\n  unsafe {\n    let p = __alloc(8);\n    __store_u8(p, 33);\n    return __load_u8(p) as i32 + s.len();\n  }\n}\n"
@@ -142,8 +142,8 @@ func TestSelfHostPackageCapabilityDifferentialX86_64(t *testing.T) {
 	const deniedImport = "error helper privileged getpid c_getpid → getpid lib.fern:2:1"
 
 	// The build for Linux does not take the branch of another target.
-	const wasiBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
-	const linuxBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"linux\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
+	const wasiBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
+	const linuxBranch = "pub function save(s: string): i32 {\n  if (target_os() == \"linux\") {\n    let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return s.len();\n}\n"
 	// The wait of a worker has a branch for a kernel, which uses __mmio_load32.
 	const joinsWorker = "import \"std/worker\";\npub function save(s: string): i32 {\n  let w = worker.spawn((): i32 => 3);\n  return w.join() + s.len();\n}\n"
 
@@ -257,7 +257,7 @@ func TestSelfHostCapabilitiesReportAgreesWithNative(t *testing.T) {
 
 	proj := t.TempDir()
 	entry := writeCapsProject(t, proj, "helper = { path = \"../helper\" }",
-		"pub function save(s: string): i32 {\n  write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  tcp_close(tcp_listen(0));\n  return 0;\n}\n")
+		"pub function save(s: string): i32 {\n  let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  tcp_close(tcp_listen(0));\n  return 0;\n}\n")
 
 	oracleOut, err := exec.Command(oracleBin, "-capabilities", entry).CombinedOutput()
 	if err != nil {
@@ -323,7 +323,7 @@ func TestSelfHostCapsModuleBelowPackageRoot(t *testing.T) {
 		t.Fatalf("stdlib path: %v", err)
 	}
 
-	const helper = "pub function save(s: string): i32 {\n  write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n"
+	const helper = "pub function save(s: string): i32 {\n  let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n"
 	const viaHelper = "import \"helper\";\npub function run(): i32 {\n  return helper.save(\"x\");\n}\n"
 	for _, layout := range []struct {
 		name  string
@@ -340,7 +340,7 @@ func TestSelfHostCapsModuleBelowPackageRoot(t *testing.T) {
 		{"dependency-sibling", map[string]string{
 			"app/main.fern":     "import \"helper\";\nfunction main(): i32 {\n  return helper.save(\"x\");\n}\n",
 			"helper/lib.fern":   "import \"./store\";\npub function save(s: string): i32 {\n  return store.write(s);\n}\n",
-			"helper/store.fern": "pub function write(s: string): i32 {\n  write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n",
+			"helper/store.fern": "pub function write(s: string): i32 {\n  let _ = write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  return 0;\n}\n",
 		}, "app/main.fern"},
 	} {
 		for _, grant := range []struct {

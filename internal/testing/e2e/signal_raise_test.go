@@ -44,7 +44,7 @@ function main(): i32 {
         return 0;
     }
     print("raising");
-    signal.raise(15);
+    let _ = signal.raise(15);
     print("survived");
     return 8;
 }

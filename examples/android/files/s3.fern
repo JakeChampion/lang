@@ -274,7 +274,7 @@ pub function put_file(s: Server, path: string, local: string): Result[(), string
   let Ok(r) = open_reader(local) else {
     return Err("The file on the phone cannot be read.");
   };
-  r.close();
+  let _ = r.close();
   let reply = sent(asked(s, "PUT", key_of(path), [], [], UNSIGNED).with_body(BodyFile(local)), [200])?;
   return Ok(());
 }

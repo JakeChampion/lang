@@ -245,9 +245,9 @@ function realtime_number(bare: string): i32 {
 }
 
 pub function die_of(sig: i32): () {
-  signal.default(sig);
+  let _ = signal.default(sig);
   signal.unblock(signal.bit(sig));
-  signal.raise(sig);
+  let _ = signal.raise(sig);
   exit(128 + sig);
 }
 

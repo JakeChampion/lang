@@ -988,6 +988,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"mitigations", langSrcAbs(t, "tests/stdlib/mitigations_test.fern"), ""},
 		{"parse_limits", langSrcAbs(t, "tests/stdlib/parse_limits_test.fern"), ""},
 		{"worker", langSrcAbs(t, "tests/stdlib/worker_test.fern"), ""},
+		{"supervisor", langSrcAbs(t, "tests/stdlib/supervisor_test.fern"), ""},
 		{"sim_worker", langSrcAbs(t, "tests/stdlib/sim_worker_test.fern"), ""},
 		{"frames", langSrcAbs(t, "tests/stdlib/frames_test.fern"), ""},
 		{"pagetable", langSrcAbs(t, "tests/stdlib/pagetable_test.fern"), ""},

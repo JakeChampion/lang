@@ -633,7 +633,7 @@ function read_input(a: Args, path: string, rs0: Rand): (Lines, Rand) {
     out = Lines { ...out, bytes: bytes, spans: spans, n: spans.len() as u64 };
   }
   if path != "-" {
-    r.close();
+    let _ = r.close();
   }
   return (out, rs);
 }

@@ -164,7 +164,7 @@ function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32
   buf_push_byte(h, 10);
   let message = buf_take_bytes(h);
   buf_free(h);
-  stderr().write_bytes(message);
+  let _ = stderr().write_bytes(message);
 }
 
 function parse(text: u8[], name: string, term: string, colorterm: string, ls: bool): Parse {

@@ -71,14 +71,14 @@ function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
       },
       Err(e) => {
         if owned {
-          r.close();
+          let _ = r.close();
         }
         return Tally { checksum: 0 as i64, blocks: 0 as i64, err: Some(e), failed: true };
       }
     }
   }
   if owned {
-    r.close();
+    let _ = r.close();
   }
   return Tally { checksum: ctx_checksum(c), blocks: ctx_blocks(c), err: None, failed: false };
 }

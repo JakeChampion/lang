@@ -601,7 +601,7 @@ function proc_file(path: string, st: State, o: Opts, w: io_buffered.BufWriter): 
   match open_reader(path) {
     Ok(f) => {
       let e = proc_reader(f, path, st, o, w);
-      f.close();
+      let _ = f.close();
       return e;
     },
     Err(err) => {

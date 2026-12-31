@@ -17,7 +17,7 @@ func openOpRegisterCallSource(dir string) string {
         Err(_) => { return 2; },
         Ok(w) => {
             match (w.write("0123456789")) { Ok(_) => {}, Err(_) => { return 3; } }
-            w.close();
+            let _ = w.close();
         }
     }
     match (open_exclusive(%[1]q)) {
@@ -36,7 +36,7 @@ func openOpRegisterCallSource(dir string) string {
         Err(_) => { return 10; },
         Ok(w) => {
             match (w.write("ab")) { Ok(_) => {}, Err(_) => { return 11; } }
-            w.close();
+            let _ = w.close();
         }
     }
     match (open_reader_with(%[1]q, 0)) {
@@ -46,7 +46,7 @@ func openOpRegisterCallSource(dir string) string {
                 Ok(s) => { if (s.size != 10i64) { return 13; } },
                 Err(_) => { return 14; }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (open_reader(%[2]q)) {

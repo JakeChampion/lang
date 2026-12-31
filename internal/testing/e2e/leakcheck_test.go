@@ -1143,7 +1143,7 @@ func TestX86_64OpenPathCopyFreed(t *testing.T) {
     let errs: i32 = 0;
     while (i < ` + fmt.Sprint(n) + `) {
         match (open_reader("` + path + `")) {
-            Ok(r) => { r.close(); },
+            Ok(r) => { let _ = r.close(); },
             Err(e) => { errs = errs + 1; }
         }
         i = i + 1;

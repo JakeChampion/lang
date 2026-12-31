@@ -106,12 +106,12 @@ function digest(path: string): Result[string, string] {
         h = h.update(part);
       },
       Err(_) => {
-        r.close();
+        let _ = r.close();
         return Err("cannot read " + path);
       }
     }
   }
-  r.close();
+  let _ = r.close();
   return Ok(hex.encode(h.finish()));
 }
 

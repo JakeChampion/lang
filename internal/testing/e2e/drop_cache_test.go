@@ -17,7 +17,7 @@ func dropCacheSource(prefix string, kernel bool) string {
 	if kernel {
 		writerChecks = `match (w.drop_cache(0i64, 0i64 - 1i64)) { Ok(_) => { return 13; }, Err(_) => {} }`
 		readerChecks = `match (r.drop_cache(0i64, 0i64 - 1i64)) { Ok(_) => { return 23; }, Err(_) => {} }
-            unsafe { r.close_unchecked(); }
+            unsafe { let _ = r.close_unchecked(); }
             match (r.drop_cache(0i64, 0i64)) { Ok(_) => { return 24; }, Err(_) => {} }`
 	}
 	return fmt.Sprintf(`function main(): i32 {
@@ -27,7 +27,7 @@ func dropCacheSource(prefix string, kernel bool) string {
             match (w.drop_cache(0i64, 0i64)) { Ok(_) => {}, Err(_) => { return 11; } }
             match (w.drop_cache(0i64, 4i64)) { Ok(_) => {}, Err(_) => { return 12; } }
             %[2]s
-            w.close();
+            let _ = w.close();
         },
         Err(_) => { return 14; }
     }
