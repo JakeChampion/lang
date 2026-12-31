@@ -94,8 +94,14 @@ function valid(own data: u8[], name: string, rule: string): bool {
   data = [];
   match (parsed) {
     Ok(zone) => {
-      if (zone.first_abbr != name || zone.abbrs.len() != 2 || zone.rule.std_name != rule) { return false; }
-      if (!utf8.is_valid(zone.first_abbr) || !utf8.is_valid(zone.rule.std_name) || !utf8.is_valid(zone.rule.dst_name)) { return false; }
+      if (zone.first_abbr != name || zone.abbrs.len() != 2 || !utf8.is_valid(zone.first_abbr)) { return false; }
+      match (zone.rule) {
+        Some(r) => {
+          if (r.name != rule || !utf8.is_valid(r.name)) { return false; }
+          if let Some(d) = r.dst { if (!utf8.is_valid(d.name)) { return false; } }
+        },
+        None => { if (rule != "") { return false; } }
+      }
       let i: i32 = 0;
       while (i < zone.abbrs.len()) {
         if (zone.abbrs[i] != name || !utf8.is_valid(zone.abbrs[i])) { return false; }

@@ -135,6 +135,14 @@ function names(j: cookie.Jar, now: i64): string {
 
 const T0: i64 = 1000000;
 
+function test_jar_date_before_1970(): test.TestOutcome {
+  let j = cookie.jar();
+  set(j, "http://example.com/", "a=1", T0);
+  let kept = names(j, T0);
+  set(j, "http://example.com/", "a=1; Expires=Wed, 31 Dec 1969 23:59:59 GMT", T0);
+  test.assert_eq(kept + "|" + names(j, T0), "a|")
+}
+
 function test_jar_paths(): test.TestOutcome {
   let j = cookie.jar();
   let stored = set(j, "http://example.com/a/b", "sid=1", T0) + "|" + set(j, "http://example.com/", "root=2; Path=/", T0) + "|" + set(j, "http://example.com/x", "rel=3; Path=rel", T0);
@@ -270,6 +278,7 @@ function main(): i32 {
   r = r.it("the jar and a malformed cookie", test_jar_malformed);
   r = r.it("the jar's lifetimes", test_jar_lifetime);
   r = r.it("cookie-date formats", test_parse_date);
+  r = r.it("a date before 1970 removes the cookie", test_jar_date_before_1970);
   r = r.it("the header's order", test_jar_order);
   r = r.it("eviction", test_jar_eviction);
   r = r.it("the client's route with a jar", test_fetch_with_jar);
