@@ -27,9 +27,10 @@ func TestPollBuiltin(t *testing.T) {
 	}{
 		{
 			name: "single_ready",
-			src: fmt.Sprintf(`import "std/poll";
+			src: fmt.Sprintf(`import "std/filesystem";
+import "std/poll";
 function main(): i32 {
-    match (open_reader("%s")) {
+    match (filesystem.reader("%s")) {
         Ok(r) => { let fds: i32[] = [r.fd]; return poll.wait(fds, 0); },
         Err(e) => { return 99; }
     }
@@ -38,11 +39,12 @@ function main(): i32 {
 		},
 		{
 			name: "two_ready_first_wins",
-			src: fmt.Sprintf(`import "std/poll";
+			src: fmt.Sprintf(`import "std/filesystem";
+import "std/poll";
 function main(): i32 {
-    match (open_reader("%s")) {
+    match (filesystem.reader("%s")) {
         Ok(ra) => {
-            match (open_reader("%s")) {
+            match (filesystem.reader("%s")) {
                 Ok(rb) => { let fds: i32[] = [ra.fd, rb.fd]; return poll.wait(fds, 0); },
                 Err(e) => { return 98; }
             }
@@ -141,9 +143,10 @@ func TestPollUnwatchableFdIsReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := "import \"std/poll\";\nfunction main(): i32 {\n  let fds: i32[] = [1000];\n  return poll.wait(fds, 5000);\n}\n"
-	regular := fmt.Sprintf(`import "std/poll";
+	regular := fmt.Sprintf(`import "std/filesystem";
+import "std/poll";
 function main(): i32 {
-    match (open_reader("%s")) {
+    match (filesystem.reader("%s")) {
         Ok(r) => { let fds: i32[] = [-1, r.fd]; return poll.wait(fds, 5000); },
         Err(e) => { return 99; }
     }

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/errno";
 import "./lib/gnu";
 import "./lib/bre";
@@ -304,7 +305,7 @@ function tac_file(path: string, o: Out, s: Settings): Out {
   if is_stdin {
     name = "standard input";
   } else {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(f) => {
         r = f;
       },

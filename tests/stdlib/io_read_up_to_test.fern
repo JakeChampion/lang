@@ -11,7 +11,7 @@ function two_reads(held: string, n: i32, m: i32): string {
   };
   let _ = t.file.write_bytes(held.bytes());
   let _ = t.file.close();
-  let Ok(r) = open_reader(t.path) else {
+  let Ok(r) = filesystem.reader(t.path) else {
     return "no reader";
   };
   let out = "";

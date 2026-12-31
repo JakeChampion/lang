@@ -7,8 +7,9 @@ func ReaderBytesRetainedProgram(request, slotBytes, reads int, sanitize bool) st
 	if sanitize {
 		bound = ""
 	}
-	return fmt.Sprintf(`function main(): i32 {
-  let r: Reader = match (open_reader("input")) {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+  let r: Reader = match (filesystem.reader("input")) {
     Ok(reader) => { reader }, Err(_) => { return 1; }
   };
   let chunks: u8[][] = [];

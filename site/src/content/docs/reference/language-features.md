@@ -111,10 +111,11 @@ first-out** order — so cleanup unwinds in the reverse of acquisition.
 
 ```fern
 import "std/io";
+import "std/filesystem";
 import "std/option";
 
 function first_line(path: string): Result[string, IoError] {
-    let r: Reader = open_reader(path)?;
+    let r: Reader = filesystem.reader(path)?;
     defer r.close();          // runs on every exit path below
     Ok(io.read_line(r)?.unwrap_or(""))
 }
@@ -128,7 +129,7 @@ its own iteration left:
 
 ```fern
 for path in paths {
-    let r: Reader = open_reader(path)?;
+    let r: Reader = filesystem.reader(path)?;
     defer r.close();          // closes this iteration's reader, before the next
     lines = lines.append(io.read_line(r)?.unwrap_or(""));
 }

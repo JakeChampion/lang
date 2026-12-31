@@ -23,7 +23,7 @@ function run(): Result[i32, IoError] {
     if (c.buffered() != 0) { return Ok(3); }
 
     let path: string = "/tmp/fern_bufwriter_release_test.txt";
-    match (open_writer(path)) {
+    match (filesystem.writer(path)) {
         Ok(w) => {
             let f: io.BufWriter = io.buf_writer_new(w, 4);
             f = f.write_string("abcdef")?;

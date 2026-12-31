@@ -132,7 +132,7 @@ function direct_marked(mod: ast.Module, roots: util.NameIndex): ast.Module {
   let marks = mod.marks;
   for fd in mod.funcs {
     if !roots.has(fd.name) {
-      marks = marks.append(ast.FuncMark { attr: parser.DIRECT_MARK, arg: "", func_name: fd.name, line: fd.line, col: fd.col });
+      marks = marks.append(ast.FuncMark { attr: ast.DIRECT_MARK, arg: "", func_name: fd.name, line: fd.line, col: fd.col });
     }
   }
   ast.Module { ...mod, marks: marks }

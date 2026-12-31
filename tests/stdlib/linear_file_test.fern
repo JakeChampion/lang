@@ -69,7 +69,7 @@ function file_ranges(): test.TestOutcome {
   if wrote.is_err() || closed.is_err() {
     return test.fail("write fixture");
   }
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return test.fail("open fixture");
   };
   defer reader.close();
@@ -139,7 +139,7 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
   if wrote.is_err() || closed.is_err() {
     return Err("write fixture");
   }
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return Err("open fixture");
   };
   defer reader.close();
@@ -192,7 +192,7 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   if wrote.is_err() || closed.is_err() {
     return test.fail("write AIFF");
   }
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return test.fail("open AIFF");
   };
   defer reader.close();

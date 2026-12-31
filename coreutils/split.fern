@@ -644,7 +644,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
     }
   }
   let back = stdin();
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       back = r;
     },
@@ -1181,7 +1181,7 @@ function out_verbose(own o: Out, name: string): Out {
 }
 
 function open_out(name: string): Writer {
-  match open_writer(name) {
+  match filesystem.writer(name) {
     Ok(f) => {
       return f;
     },
@@ -1446,7 +1446,7 @@ function open_input(path: string): Reader {
   if path == "-" {
     return stdin();
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return r;
     },

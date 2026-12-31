@@ -54,7 +54,7 @@ function parse_int(s: string): Result[i32, ParseError] {
 }
 ```
 
-The built-in I/O functions (`read_file`, `open_reader`, …) fail with
+The built-in I/O functions (`read_file`, `filesystem.reader`, …) fail with
 `IoError`, a built-in enum: `NotFound(path)`, `PermissionDenied(path)`,
 `AlreadyExists(path)`, `InvalidUtf8(…)`, `Interrupted`, `Unsupported`, and
 `Other(…)` for the rest.

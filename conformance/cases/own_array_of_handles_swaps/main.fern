@@ -27,7 +27,7 @@ function close_all(own ws: Writer[]): i32 {
 }
 
 function handles(dir: string): Result[i32, IoError] {
-  let ws: Writer[] = [open_writer(dir + "/a.txt")?, open_writer(dir + "/b.txt")?];
+  let ws: Writer[] = [filesystem.writer(dir + "/a.txt")?, filesystem.writer(dir + "/b.txt")?];
   ws = ws.swap(0, 1);
   let _ = ws[0].write("first");
   return Ok(close_all(rev(ws)));

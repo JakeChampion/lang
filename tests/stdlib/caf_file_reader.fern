@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/caf";
 import "std/audio/caf/file";
 import "std/audio/pcm";
@@ -74,7 +75,7 @@ function decode(reader: Reader): Result[(), string] {
 }
 
 function read_file(path: string): Result[(), string] {
-  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader);
   let closed = reader.close();
   result?;

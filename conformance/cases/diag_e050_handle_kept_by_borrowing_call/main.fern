@@ -4,6 +4,7 @@
 // of the Writer is refused at compile time. Natively, that write reached the
 // next file that took the closed descriptor.
 
+import "std/filesystem";
 struct Holder { w: Writer }
 
 function keep(w: Writer): Holder {
@@ -11,7 +12,7 @@ function keep(w: Writer): Holder {
 }
 
 function write_late(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let h = keep(w);
   w.close()?;
   h.w.write("late")?;

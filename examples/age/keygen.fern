@@ -6,6 +6,7 @@
 //   $ age-keygen -o key.txt         # write a new X25519 key pair to key.txt
 //   $ age-keygen -pq -o key.txt     # write a new ML-KEM-768 + X25519 key pair
 //   $ age-keygen -y key.txt         # write the recipients of key.txt
+import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
 import "std/rand";
@@ -169,7 +170,7 @@ function open_input(name: string): Result[Reader, string] {
   if name == "" || name == "-" {
     return Ok(stdin());
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => Ok(r),
     Err(e) => Err(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}"),
   }

@@ -33,26 +33,26 @@ function stop_all(p: Pool): i32 {
 }
 
 function as_an_argument(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/a.txt")?;
+  let w = filesystem.writer(dir + "/a.txt")?;
   let c = cell_new(Some(w));
   return Ok(close_slot(c));
 }
 
 function as_a_capture(dir: string): Result[i32, IoError] {
-  let c = cell_new(Some(open_writer(dir + "/b.txt")?));
+  let c = cell_new(Some(filesystem.writer(dir + "/b.txt")?));
   let stop = (): i32 => close_slot(c);
   return Ok(stop());
 }
 
 function as_a_field(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/c.txt")?;
+  let w = filesystem.writer(dir + "/c.txt")?;
   let live = cell_new([w]);
   let p = Pool { live: live };
   return Ok(stop_all(p));
 }
 
 function new_cell_as_a_field(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/d.txt")?;
+  let w = filesystem.writer(dir + "/d.txt")?;
   let p = Pool { live: cell_new([w]) };
   return Ok(stop_all(p));
 }
@@ -73,8 +73,8 @@ function new_cell_as_a_result(own w: Writer): Cell[Option[Writer]] {
 
 function after_an_update_of_its_content(dir: string): Result[i32, IoError] {
   let live: Cell[Writer[]] = cell_new([]);
-  live.set(live.get().append(open_writer(dir + "/e.txt")?));
-  let w = open_writer(dir + "/f.txt")?;
+  live.set(live.get().append(filesystem.writer(dir + "/e.txt")?));
+  let w = filesystem.writer(dir + "/f.txt")?;
   live.set(live.get().append(w));
   for x in live.get() {
     x.write("held\n")?;
@@ -83,7 +83,7 @@ function after_an_update_of_its_content(dir: string): Result[i32, IoError] {
 }
 
 function after_a_set_of_a_variant(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/g.txt")?;
+  let w = filesystem.writer(dir + "/g.txt")?;
   let slots: Cell[Option[Writer][]] = cell_new([None]);
   slots.set(slots.get().with(0, Some(w)));
   let n = 0;
@@ -96,7 +96,7 @@ function after_a_set_of_a_variant(dir: string): Result[i32, IoError] {
 }
 
 function borrowed_content_stays_in_the_function(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/h.txt")?;
+  let w = filesystem.writer(dir + "/h.txt")?;
   let c = cell_new(w);
   c.get().write("kept\n")?;
   c.set(w);
@@ -129,7 +129,7 @@ function main(): i32 {
       print("new cell of a cast " + stop_all(new_cell_of_a_cast()).to_string());
       let tally = new_cell_of_an_operator(3);
       print("new cell of an operator " + (tally.last.get() + tally.sum.get()).to_string());
-      match (open_writer(dir + "/i.txt")) {
+      match (filesystem.writer(dir + "/i.txt")) {
         Ok(w) => {
           print("new cell as a result " + close_slot(new_cell_as_a_result(w)).to_string());
         },

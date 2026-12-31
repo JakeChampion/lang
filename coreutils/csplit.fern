@@ -640,7 +640,7 @@ function piece_name(st: St): string {
 
 function out_open(own st: St): St {
   let name = piece_name(st);
-  match open_writer(name) {
+  match filesystem.writer(name) {
     Ok(f) => {
       return St { ...st, out: io_buffered.buf_writer_new(f, read_size()), open: true, name: name, written: 0 as i64, created: st.created + 1 };
     },
@@ -897,7 +897,7 @@ function open_input(path: string): Reader {
   if path == "-" {
     return stdin();
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(f) => {
       return f;
     },

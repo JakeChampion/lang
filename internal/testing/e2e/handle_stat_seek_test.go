@@ -13,7 +13,7 @@ import (
 func handleStatSeekSource(path, out, app string) string {
 	return fmt.Sprintf(`import "std/filesystem";
 function main(): i32 {
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Err(_) => { return 30; },
         Ok(r) => {
             match (r.stat()) {
@@ -67,7 +67,7 @@ function main(): i32 {
         Err(_) => { return 21; },
         Ok(st) => { if (st.is_file) { return 22; } if (st.is_dir) { return 23; } }
     }
-    match (open_writer(%[2]q)) {
+    match (filesystem.writer(%[2]q)) {
         Err(_) => { return 40; },
         Ok(w) => {
             match (w.write("0123456789")) { Err(_) => { return 41; }, Ok(_) => {} }
@@ -158,7 +158,7 @@ function main(): i32 {
     // HERE. An inherited stdio handle is the one shape that differs (the
     // host answers for it, and wasmtime does not report the append bit its
     // own stdout was handed), so it is asked only for Ok.
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Err(_) => { return 90; },
         Ok(r) => {
             match (r.flags()) {
@@ -168,7 +168,7 @@ function main(): i32 {
             let _ = r.close();
         }
     }
-    match (open_writer(%[2]q)) {
+    match (filesystem.writer(%[2]q)) {
         Err(_) => { return 93; },
         Ok(w) => {
             match (w.flags()) {
@@ -196,7 +196,7 @@ function main(): i32 {
     // stdout of a test whose output is captured through a pipe. The other
     // answer needs a pty and lives in the coreutils corpus, where shred's
     // refusal of a terminal operand is what reads it.
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Err(_) => { return 100; },
         Ok(r) => {
             let t: bool = r.isatty();
@@ -204,7 +204,7 @@ function main(): i32 {
             if (t) { return 101; }
         }
     }
-    match (open_writer(%[2]q)) {
+    match (filesystem.writer(%[2]q)) {
         Err(_) => { return 102; },
         Ok(w) => {
             let t: bool = w.isatty();
@@ -280,7 +280,7 @@ func TestInterpHandleStatSeek(t *testing.T) {
 func handleStatSeekWasmSource() string {
 	return `import "std/filesystem";
 function main(): i32 {
-    match (open_reader("hello.txt")) {
+    match (filesystem.reader("hello.txt")) {
         Err(_) => { return 30; },
         Ok(r) => {
             match (r.stat()) {
@@ -342,7 +342,7 @@ function main(): i32 {
         Err(_) => { return 21; },
         Ok(st) => { if (st.is_file || st.is_dir || st.size != 0 as i64) { return 22; } }
     }
-    match (open_writer("out.txt")) {
+    match (filesystem.writer("out.txt")) {
         Err(_) => { return 40; },
         Ok(w) => {
             match (w.write("0123456789")) { Err(_) => { return 41; }, Ok(_) => {} }
@@ -430,7 +430,7 @@ function main(): i32 {
     // HERE. An inherited stdio handle is the one shape that differs (the
     // host answers for it, and wasmtime does not report the append bit its
     // own stdout was handed), so it is asked only for Ok.
-    match (open_reader("hello.txt")) {
+    match (filesystem.reader("hello.txt")) {
         Err(_) => { return 90; },
         Ok(r) => {
             match (r.flags()) {
@@ -440,7 +440,7 @@ function main(): i32 {
             let _ = r.close();
         }
     }
-    match (open_writer("out.txt")) {
+    match (filesystem.writer("out.txt")) {
         Err(_) => { return 93; },
         Ok(w) => {
             match (w.flags()) {
@@ -467,7 +467,7 @@ function main(): i32 {
     // isatty() on a file handle: preview 1 asks fd_fdstat_get for its
     // filetype, and preview 2 answers without asking anyone, since a
     // component has no fd table and nothing it holds is a terminal.
-    match (open_reader("hello.txt")) {
+    match (filesystem.reader("hello.txt")) {
         Err(_) => { return 100; },
         Ok(r) => {
             let t: bool = r.isatty();

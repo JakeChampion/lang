@@ -1,6 +1,7 @@
 // The way of a second model to the phone, such as the model for pictures:
 // the download by the system, and then the copy to the private directory
 // of the model. It has no Android code.
+import "std/filesystem";
 import "std/ai/install";
 import "std/clock";
 import "std/worker";
@@ -78,7 +79,7 @@ pub function (own p: Parcel) halt(f: fetch.Fetch): Parcel {
 // one. The result is the note for the person, or "".
 function copied(files: install.Manifest, shared: string, prefix: string, dir: string): string {
   for f in files.files {
-    let Ok(r) = open_reader(shared + "/" + prefix + f.name) else {
+    let Ok(r) = filesystem.reader(shared + "/" + prefix + f.name) else {
       return fetch.NOTE_DOWNLOAD_FAILED;
     };
     let put = files.put(dir, f.name, r);

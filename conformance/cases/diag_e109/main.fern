@@ -5,6 +5,7 @@
 // owned value. A result has the loans of the parameters, so a cell that a
 // call made from a borrowed argument borrows too.
 
+import "std/filesystem";
 struct Pool { live: Cell[Writer[]] }
 
 struct Slot { held: Cell[Writer] }
@@ -38,7 +39,7 @@ function twice(n: i32, f: (i32) => i32): i32 {
 }
 
 function as_an_argument(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(w);
   let n = close_slot(c);
   w.write("late")?;
@@ -46,7 +47,7 @@ function as_an_argument(path: string): Result[i32, IoError] {
 }
 
 function as_a_capture(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(w);
   let stop = (): i32 => close_slot(c);
   let n = stop();
@@ -55,7 +56,7 @@ function as_a_capture(path: string): Result[i32, IoError] {
 }
 
 function as_a_field(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(w);
   let s = Slot { held: c };
   let n = close_slot(s.held);
@@ -64,7 +65,7 @@ function as_a_field(path: string): Result[i32, IoError] {
 }
 
 function as_an_element(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(w);
   let cells = [c];
   let n = close_slot(cells[0]);
@@ -78,7 +79,7 @@ function lift(w: Writer): Cell[Writer] {
 }
 
 function from_a_call_that_borrows(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = lift(w);
   let n = close_slot(c);
   w.write("late")?;
@@ -86,7 +87,7 @@ function from_a_call_that_borrows(path: string): Result[i32, IoError] {
 }
 
 function through_an_alias(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(w);
   let d = c;
   let n = close_slot(d);
@@ -95,7 +96,7 @@ function through_an_alias(path: string): Result[i32, IoError] {
 }
 
 function after_a_set_of_a_live_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let c = cell_new(stdout());
   c.set(w);
   let n = close_slot(c);
@@ -111,14 +112,14 @@ function in_a_callback(w: Writer): i32 {
 }
 
 function new_cell_as_an_argument(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let n = close_slot(cell_new(w));
   w.write("late")?;
   return Ok(n);
 }
 
 function new_cell_as_a_field(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let p = Pool { live: cell_new([w]) };
   let n = stop_all(p);
   w.write("late")?;

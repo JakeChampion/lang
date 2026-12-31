@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1165,7 +1166,7 @@ function src_ensure(own s0: Src): Src {
     if name == "-" {
       s = Src { ...s, r: stdin(), open: true, is_stdin: true, opened: true, buf: [], pos: 0 };
     } else {
-      match open_reader(name) {
+      match filesystem.reader(name) {
         Ok(f) => {
           s = Src { ...s, r: f, open: true, is_stdin: false, opened: true, buf: [], pos: 0 };
         },

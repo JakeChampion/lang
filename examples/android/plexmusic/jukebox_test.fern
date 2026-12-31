@@ -325,7 +325,7 @@ function rig(name: string): Rig {
 }
 
 function part(path: string, at: i64, n: i32): u8[] {
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return [];
   };
   let out: u8[] = [];

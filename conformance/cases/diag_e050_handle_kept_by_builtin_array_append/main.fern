@@ -2,8 +2,9 @@
 // The array that `append` returns holds its argument, so a write through an
 // element after the close of the Writer is refused.
 
+import "std/filesystem";
 function write_late(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let none: Writer[] = [];
   let ws = none.append(w);
   w.close()?;

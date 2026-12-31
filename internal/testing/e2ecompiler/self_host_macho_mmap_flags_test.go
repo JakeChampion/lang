@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func movzX3(imm16 uint32) []byte {
@@ -38,7 +40,7 @@ func TestSelfHostArm64DarwinMmapFlags(t *testing.T) {
 	fernBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
 
 	srcPath := filepath.Join(dir, "mmapflags.fern")
-	src := "function main(): i32 { let s: string = \"a\" + \"b\"; let w = open_writer(s); return 0; }\n"
+	src := "import \"std/filesystem\";\nfunction main(): i32 { let s: string = \"a\" + \"b\"; let w = filesystem.writer(s); return 0; }\n"
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}
@@ -61,7 +63,7 @@ func TestSelfHostArm64DarwinMmapFlags(t *testing.T) {
 		tc := tc
 		t.Run(tc.target, func(t *testing.T) {
 			binPath := filepath.Join(dir, "mmapflags_"+tc.target+".bin")
-			out, err := exec.Command(fernBin, "-target", tc.target, "-o", binPath, srcPath).CombinedOutput()
+			out, err := exec.Command(fernBin, "-target", tc.target, "-o", binPath, srcPath, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput()
 			if err != nil {
 				t.Fatalf("self-host emit failed: %v\n%s", err, out)
 			}

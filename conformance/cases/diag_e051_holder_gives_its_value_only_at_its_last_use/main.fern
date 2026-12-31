@@ -2,6 +2,7 @@
 // local owns the value and no later code reads it. A cell goes to an `own`
 // parameter only when it owns what it holds and no later code reads it.
 
+import "std/filesystem";
 function shut(own w: Writer): i32 {
   match (w.close()) {
     Ok(_) => {
@@ -22,7 +23,7 @@ function shut_cell(own c: Cell[Writer]): i32 {
 }
 
 function tuple_read_after(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   let (k, n) = pair;
   let r = shut(k);
@@ -31,7 +32,7 @@ function tuple_read_after(path: string): Result[i32, IoError] {
 }
 
 function tuple_destructured_two_times(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   let (k, n) = pair;
   let (again, m) = pair;
@@ -39,7 +40,7 @@ function tuple_destructured_two_times(path: string): Result[i32, IoError] {
 }
 
 function part_closed_two_times(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   return Ok(shut(pair.0) + shut(pair.0));
 }
@@ -57,7 +58,7 @@ function alias_of_a_borrow(pair: (Writer, i32)): i32 {
 
 // The tuple is not the last read of the local, so it borrows from the local.
 function tuple_borrows_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   let (k, n) = pair;
   let r = shut(k);
@@ -66,7 +67,7 @@ function tuple_borrows_the_local(path: string): Result[i32, IoError] {
 }
 
 function destructure_in_a_loop(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   let r = 0;
   for _ in 0..2 {
@@ -77,7 +78,7 @@ function destructure_in_a_loop(path: string): Result[i32, IoError] {
 }
 
 function destructure_in_a_branch(path: string, early: bool): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let pair = (w, 1);
   let r = 0;
   if (early) {
@@ -89,7 +90,7 @@ function destructure_in_a_branch(path: string, early: bool): Result[i32, IoError
 }
 
 function cell_read_after(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let cell = cell_new(w);
   let r = shut_cell(cell);
   cell.get().write("late")?;
@@ -97,7 +98,7 @@ function cell_read_after(path: string): Result[i32, IoError] {
 }
 
 function cell_closed_two_times(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let cell = cell_new(w);
   return Ok(shut_cell(cell) + shut_cell(cell));
 }
@@ -112,14 +113,14 @@ function cell_of_a_borrow(w: Writer): i32 {
 
 // The cell is not the last read of the local, so it borrows from the local.
 function cell_borrows_the_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let r = shut_cell(cell_new(w));
   w.write("late")?;
   return Ok(r);
 }
 
 function snapshot_is_a_borrow(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let cell = cell_new(w);
   let snap = cell.get();
   return Ok(shut(snap));

@@ -787,7 +787,7 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
     return cl.st;
   }
   st = cl.st;
-  match open_reader(src_path) {
+  match filesystem.reader(src_path) {
     Err(e2) => {
       return fail(st, "cannot open " + gnu.quotea(src_path) + " for reading: " + gnu.io_error_text(e2));
     },
@@ -901,7 +901,7 @@ function create_new(dest: string): Result[Writer, IoError] {
 
 function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoError] {
   if existed {
-    return open_writer(dest);
+    return filesystem.writer(dest);
   }
   create_new(dest)
 }
@@ -929,7 +929,7 @@ function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
         },
         Ok(_) => {}
       }
-      match open_writer(dest) {
+      match filesystem.writer(dest) {
         Ok(w2) => {
           return DestOpen { w: Some(w2), err: None };
         },

@@ -73,7 +73,7 @@ function read_named(name: string, stdin_used: bool, limit: i32, open_failed: str
   let r = if name == "-" {
     stdin()
   } else {
-    match open_reader(name) {
+    match filesystem.reader(name) {
       Ok(r) => r,
       Err(e) => {
         return Err(f"{open_failed}: open {name}: {text.errno_text(e)}");
@@ -136,7 +136,7 @@ function pub_file(name: string): Result[ssh.Public, string] {
     return Err("failed to obtain public key for \"-\" SSH key\n\nUse a file for which the corresponding \".pub\" file exists, or " + RFC4716);
   }
   let path = name + ".pub";
-  let r = match open_reader(path) {
+  let r = match filesystem.reader(path) {
     Ok(r) => r,
     Err(e) => {
       return Err(f"failed to obtain public key for {q(name)} SSH key: open {path}: {text.errno_text(e)}\n\nEnsure {q(path)} exists, or convert the private key {q(name)} to a modern format with \"ssh-keygen -p -m RFC4716\"");
@@ -443,7 +443,7 @@ function sink_open(own k: Sink): Sink {
     Err(_) => false,
   };
   let temp = if direct { "" } else { directory_of(k.path) + ".age-" + hex.encode(rand.bytes(8)) + ".tmp" };
-  let opened = if direct { open_writer(k.path) } else { filesystem.new_writer(temp) };
+  let opened = if direct { filesystem.writer(k.path) } else { filesystem.new_writer(temp) };
   let path = k.path;
   match opened {
     Ok(w) => Sink { ...k, w: Some(w), temp: temp },
@@ -1320,7 +1320,7 @@ function open_input(name: string): Result[source.Raw, cli.Fatal] {
   if name == "" || name == "-" {
     return Ok(source.open_raw(stdin(), STDIN_NAME));
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => Ok(source.open_raw(r, name)),
     Err(e) => Err(cli.fatal(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}")),
   }

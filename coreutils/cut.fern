@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/array";
 import "core/cmp";
 import "std/string";
@@ -539,7 +540,7 @@ function run(files: string[], s: Settings): i32 {
               have_reader = true;
             } else {
               let opened = false;
-              match open_reader(name) {
+              match filesystem.reader(name) {
                 Ok(f) => {
                   r = f;
                   opened = true;

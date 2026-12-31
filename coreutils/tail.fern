@@ -48,6 +48,7 @@
 // A count, a PID, an interval or a stats count that does not parse
 // prints one line and exits 1 with NO `Try …` line; an unknown
 // `--follow` value lists the valid ones and adds it.
+import "std/filesystem";
 import "std/number_parse";
 import "std/string";
 import "std/array";
@@ -850,7 +851,7 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, 
   let spec = f;
   let r = stdin();
   if !spec.is_stdin {
-    match open_reader(spec.name) {
+    match filesystem.reader(spec.name) {
       Ok(fd) => {
         r = fd;
       },
@@ -921,7 +922,7 @@ function recheck(own f: File, s: Settings): File {
   let opened = true;
   let nr = stdin();
   if !spec.is_stdin {
-    match open_reader(spec.name) {
+    match filesystem.reader(spec.name) {
       Ok(fd) => {
         nr = fd;
       },

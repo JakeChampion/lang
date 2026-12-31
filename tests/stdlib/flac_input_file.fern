@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/flac/input";
 import "std/audio/source";
 import "std/hex";
@@ -33,7 +34,7 @@ function decode(reader: Reader, ref: pcm.Block, bytes: i32, cooperative: bool): 
 }
 
 function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: bool): Result[(), string] {
-  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match filesystem.reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = decode(reader, ref, bytes, cooperative);
   let closed = reader.close();
   result?;

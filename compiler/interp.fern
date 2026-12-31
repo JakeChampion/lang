@@ -4665,9 +4665,9 @@ function call_host_fs_paths(name: string, from: string, to: string): Value {
 function call_host_open(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   match name {
-    "open_reader" => reader_result_value(open_reader(path)),
+    "open_reader" => reader_result_value(filesystem.reader(path)),
     "open_reader_with" => reader_result_value(filesystem.reader_with(path, arg_i32(args, 1))),
-    "open_writer" => writer_result_value(open_writer(path)),
+    "open_writer" => writer_result_value(filesystem.writer(path)),
     "open_writer_with" => writer_result_value(filesystem.writer_with(path, arg_i32(args, 1))),
     "open_appender" => writer_result_value(filesystem.appender(path)),
     _ => writer_result_value(filesystem.new_writer(path)),
