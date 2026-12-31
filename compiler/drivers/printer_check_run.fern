@@ -65,7 +65,7 @@ function check_expressions_and_control_flow(): test.TestOutcome {
       }
       match v.init {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
         },

@@ -2205,6 +2205,9 @@ type FuncDecl struct {
 	// ScalarLayout marks a function of @derive(CLayout) that takes and returns
 	// scalars only, which a @norc function can call.
 	ScalarLayout bool
+	// VariantEq marks the derived eq of an enum with no payload: two values are
+	// equal when they are the same variant.
+	VariantEq bool
 	// Interrupt is the vector slot that @interrupt("irq") names. It implies NoRC.
 	Interrupt string
 	// Early is @early: the reset entry calls the function before the heap

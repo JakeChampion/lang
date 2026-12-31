@@ -17,7 +17,7 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// Each worker reports the pid of its process. An inline worker has pid 0.
+// Each worker has a process of its own. An inline worker has none.
 const darwinWorkerPidsProg = `import "std/worker";
 
 function work(n: i64): i64 {
@@ -27,9 +27,9 @@ function work(n: i64): i64 {
 }
 
 function main(): i32 {
-  let a = worker.spawn((): i64 => work(1 as i64));
-  let b = worker.spawn((): i64 => work(2 as i64));
-  print(a.pid > 0 && b.pid > 0 && a.pid != b.pid);
+  let (a, first) = worker.spawn((): i64 => work(1 as i64)).pid();
+  let (b, second) = worker.spawn((): i64 => work(2 as i64)).pid();
+  print(first != None && second != None && first != second);
   let x = a.join();
   let y = b.join();
   if (x == y) { return 1; }

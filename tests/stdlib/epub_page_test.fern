@@ -219,6 +219,24 @@ function test_weights(): test.TestOutcome {
   ]);
 }
 
+// The width of a text in ems. A letter of the plain font has one half of an
+// em, and a space has one quarter.
+function outlined(text: string, family: string, spacing: f64, rtl: bool): string {
+  let o = page_checks.fonts().outline(text, family, 400, false, spacing, rtl);
+  return f"{o.width} {(o.ascent * 100.0).round()} {(o.descent * 100.0).round()}";
+}
+
+function test_outline(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(outlined("ab c", "plain", 0.0, false), "1.75 80 20"),
+    test.assert_eq(outlined(" a  ", "plain", 0.0, false), "1.25 80 20"),
+    test.assert_eq(outlined("ab", "no such family, plain", 0.25, false), "1.5 80 20"),
+    test.assert_eq(outlined("ab c", "plain", 0.0, true), "1.75 80 20"),
+    test.assert_eq(outlined("", "plain", 0.0, false), "0 0 0"),
+    test.assert_eq(page.fonts().outline("ab", "plain", 400, false, 0.0, false).width, 0.0),
+  ]);
+}
+
 function test_ink(): test.TestOutcome {
   return all_of([
     test.assert_eq(ink_of("", "<p>ab c</p>", 0), "p0,16 p10,16 p25,16 "),
@@ -770,6 +788,7 @@ function main(): i32 {
   r = r.it("rows that stay on one page", test_kept);
   r = r.it("the family of a text", test_families);
   r = r.it("the weight and the slope of a font", test_weights);
+  r = r.it("the outline of a text", test_outline);
   r = r.it("the glyphs of a row", test_ink);
   r = r.it("the parts of a row", test_spans);
   r = r.it("the rectangles of a range of text", test_boxes);

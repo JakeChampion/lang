@@ -105,6 +105,9 @@ function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
 // The picture `src` with each colour multiplied by its alpha, at `w` by
 // `h` pixels.
 function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
+  if let Some(p) = src.drawn(w, h) {
+    return draw.Image { width: p.width, height: p.height, pixels: p.rgba };
+  }
   let book.Pixels { width, height, bytes } = src.pixels(w, h);
   let pixels = bytes;
   let n = width * height * 4;
