@@ -52540,17 +52540,14 @@ function annotate_prepared(rmod: ast.Module, env: ModuleEnv, focus: Focus): ast.
   ast.Module { funcs: nfuncs, structs: rmod.structs, imports: rmod.imports, faults: rmod.faults, enums: rmod.enums, resources: rmod.resources, exports: rmod.exports, marks: rmod.marks, impls: rmod.impls, trait_reqs: rmod.trait_reqs, trait_decls: rmod.trait_decls, substituted_consts: rmod.substituted_consts, todo_sites: rmod.todo_sites, sights: rmod.sights }
 }
 
-function unchecked_capture(e: ast.Expr, own found: bool): bool {
+function unchecked_capture(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
-    return found || !lm.captures_known;
+    return !lm.captures_known;
   }
-  found
+  false
 }
 
-function display_unrewritten(e: ast.Expr, own found: bool): bool {
-  if found {
-    return true;
-  }
+function display_unrewritten(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if c.args.len() != 1 {
       return false;
@@ -52571,15 +52568,53 @@ function display_unrewritten(e: ast.Expr, own found: bool): bool {
   false
 }
 
-function unannotated(stmts: ast.Stmt[]): bool {
-  let found = false;
-  for st in stmts {
-    found = astwalk.fold_stmt_nodes(st, found, unresolved_scalar_pattern, unchecked_or_unrewritten, astwalk.descend_all);
+// A body with a node that is not annotated.
+const BODY_UNANNOTATED: i32 = 1;
+
+// A body that calls an index expression, which can hold type arguments.
+const BODY_INDEX_CALL: i32 = 2;
+
+// The BODY_ bits of each function.
+function body_marks(mod: ast.Module): i32[] {
+  let out: i32[] = [];
+  for fd in mod.funcs {
+    let marks = 0;
+    for st in fd.body {
+      marks = astwalk.fold_stmt_nodes(st, marks, body_marks_stmt, body_marks_expr, astwalk.descend_all);
+    }
+    out = out.append(marks);
   }
-  found
+  out
 }
 
-function unresolved_scalar_pattern(st: ast.Stmt, own found: bool): bool {
+function body_marks_stmt(st: ast.Stmt, own marks: i32): i32 {
+  if marks & BODY_UNANNOTATED == 0 && unresolved_scalar_pattern(st) {
+    return marks | BODY_UNANNOTATED;
+  }
+  marks
+}
+
+function body_marks_expr(e: ast.Expr, own marks: i32): i32 {
+  if marks & BODY_UNANNOTATED == 0 && (unchecked_capture(e) || display_unrewritten(e)) {
+    marks = marks | BODY_UNANNOTATED;
+  }
+  if let ast.ExprCall(c) = e {
+    if typeargs.calls_index(c) {
+      marks = marks | BODY_INDEX_CALL;
+    }
+  }
+  marks
+}
+
+function marked(marks: i32[], bit: i32): bool[] {
+  let out: bool[] = [];
+  for m in marks {
+    out = out.append(m & bit != 0);
+  }
+  out
+}
+
+function unresolved_scalar_pattern(st: ast.Stmt): bool {
   if let ast.StmtMatch(m) = st {
     for arm in m.arms {
       if let ast.PatVariant(pv) = arm.pattern {
@@ -52589,19 +52624,7 @@ function unresolved_scalar_pattern(st: ast.Stmt, own found: bool): bool {
       }
     }
   }
-  found
-}
-
-function unchecked_or_unrewritten(e: ast.Expr, own found: bool): bool {
-  display_unrewritten(e, unchecked_capture(e, found))
-}
-
-function unannotated_focus(mod: ast.Module): Focus {
-  let funcs: bool[] = [];
-  for fd in mod.funcs {
-    funcs = funcs.append(unannotated(fd.body));
-  }
-  Focus { funcs: funcs }
+  false
 }
 
 function any_focus(f: Focus): bool {
@@ -52614,9 +52637,10 @@ function any_focus(f: Focus): bool {
 }
 
 pub function ensure_annotated(raw: ast.Module): ast.Module {
-  let focus = unannotated_focus(raw);
+  let marks = body_marks(raw);
+  let focus = Focus { funcs: marked(marks, BODY_UNANNOTATED) };
   if any_focus(focus) {
-    let mod = typeargs.retag_type_arg_indexes(raw);
+    let mod = typeargs.retag_type_arg_sites(raw, marked(marks, BODY_INDEX_CALL));
     return annotate_module_in(mod, module_env(mod), focus);
   }
   raw
@@ -52626,7 +52650,7 @@ pub function ensure_annotated_parts(mods: ast.Module[]): ast.Module[] {
   let needed = false;
   let focus: Focus[] = [];
   for mod in mods {
-    let f = unannotated_focus(mod);
+    let f = Focus { funcs: marked(body_marks(mod), BODY_UNANNOTATED) };
     if any_focus(f) {
       needed = true;
     }

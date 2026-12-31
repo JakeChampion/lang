@@ -8,31 +8,42 @@ import "std/array";
 import "std/option";
 
 function module_has_default_params(mod: ast.Module): bool {
-  for fi in 0..mod.funcs.len() {
-    let ps = mod.funcs[fi].params;
-    for pi in 0..ps.len() {
-      if ps[pi].default_value.is_some() {
-        return true;
-      }
+  for fd in mod.funcs {
+    if has_default_param(fd) {
+      return true;
     }
   }
   false
 }
 
 // The functions with no receiver, by name. The first function of a name is
-// the one that a call of the name means.
-pub struct FreeFuncs { funcs: ast.FuncDecl[], names: util.NameIndex, at: i32[] }
+// the one that a call of the name means. `defaulted` has the names of the
+// functions with a default parameter.
+pub struct FreeFuncs { funcs: ast.FuncDecl[], names: util.NameIndex, at: i32[], defaulted: util.NameIndex }
 
 pub function free_funcs(funcs: ast.FuncDecl[]): FreeFuncs {
   let names: string[] = [];
   let at: i32[] = [];
+  let defaulted: string[] = [];
   for i in 0..funcs.len() {
     if funcs[i].receiver_type.len() == 0 {
       names = names.append(funcs[i].name);
       at = at.append(i);
+      if has_default_param(funcs[i]) {
+        defaulted = defaulted.append(funcs[i].name);
+      }
     }
   }
-  FreeFuncs { funcs: funcs, names: util.name_index(names), at: at }
+  FreeFuncs { funcs: funcs, names: util.name_index(names), at: at, defaulted: util.name_index(defaulted) }
+}
+
+function has_default_param(fd: ast.FuncDecl): bool {
+  for p in fd.params {
+    if p.default_value.is_some() {
+      return true;
+    }
+  }
+  false
 }
 
 function (ff: FreeFuncs) params_of(name: string): ast.ParamDecl[] {
@@ -133,6 +144,37 @@ function fda_call_of(c: ast.ExprCall, funcs: FreeFuncs): ast.Expr {
     _ => {}
   }
   ast.ExprCall(ast.ExprCall { ...c, args: new_args })
+}
+
+// A body that has an index call, whose type arguments are not known yet.
+const FDA_INDEX_CALL: i32 = 1;
+
+// A body that has a call with a named argument, or a call of a function with
+// a default parameter.
+const FDA_FILL: i32 = 2;
+
+// The FDA_ bits of a body. The walk rewrites only a body with a bit set.
+function fda_marks(stmts: ast.Stmt[], funcs: FreeFuncs): i32 {
+  function marks_of(e: ast.Expr, own acc: i32): i32 {
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprIdent(id) = c.callee {
+        if acc & FDA_FILL == 0 && funcs.defaulted.has(id.name) {
+          acc = acc | FDA_FILL;
+        }
+      } else if typeargs.calls_index(c) {
+        acc = acc | FDA_INDEX_CALL;
+      }
+      if acc & FDA_FILL == 0 && fda_args_have_named(c.args) {
+        acc = acc | FDA_FILL;
+      }
+    }
+    acc
+  }
+  let marks = 0;
+  for st in stmts {
+    marks = astwalk.fold_stmt(st, marks, marks_of);
+  }
+  marks
 }
 
 struct FdaWalk { funcs: FreeFuncs, local: string[], diags: util.Diag[] }
@@ -258,6 +300,14 @@ function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, bool) {
 }
 
 pub function fill_stmts(stmts: ast.Stmt[], params: ast.ParamDecl[], funcs: FreeFuncs): (ast.Stmt[], util.Diag[]) {
+  let none: util.Diag[] = [];
+  if fda_marks(stmts, funcs) == 0 {
+    return (stmts, none);
+  }
+  fill_marked(stmts, params, funcs)
+}
+
+function fill_marked(stmts: ast.Stmt[], params: ast.ParamDecl[], funcs: FreeFuncs): (ast.Stmt[], util.Diag[]) {
   let none: util.Diag[] = [];
   let scope: string[] = [];
   let w = fda_bind_params(FdaWalk { funcs: funcs, local: scope, diags: none }, params);
@@ -391,27 +441,37 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
 
 pub function fill_with_diags(raw: ast.Module): (ast.Module, util.Diag[]) {
   let none: util.Diag[] = [];
-  raw = typeargs.retag_type_arg_indexes(raw);
+  let free = free_funcs(raw.funcs);
+  let sites: bool[] = [];
+  let marked: bool[] = [];
+  for fd in raw.funcs {
+    let marks = fda_marks(fd.body, free);
+    sites = sites.append(marks & FDA_INDEX_CALL != 0);
+    marked = marked.append(marks > 0);
+  }
+  raw = typeargs.retag_type_arg_sites(raw, sites);
   if !module_has_default_params(raw) {
-    if !module_has_named_args(raw) {
-      return (raw, none);
-    }
-    return fda_fill(raw);
+    return fda_fill(raw, marked);
   }
   let mod = fda_fold_default_consts(raw);
   let decl_diags = fda_decl_diags(mod);
   if decl_diags.len() > 0 {
     return (raw, decl_diags);
   }
-  fda_fill(mod)
+  fda_fill(mod, marked)
 }
 
-function fda_fill(mod: ast.Module): (ast.Module, util.Diag[]) {
+function fda_fill(mod: ast.Module, marked: bool[]): (ast.Module, util.Diag[]) {
   let free = free_funcs(mod.funcs);
   let funcs: ast.FuncDecl[] = [];
   let diags: util.Diag[] = [];
-  for fd in mod.funcs {
-    let (body, fdiags) = fill_stmts(fd.body, fd.params, free);
+  for i in 0..mod.funcs.len() {
+    let fd = mod.funcs[i];
+    if !marked[i] {
+      funcs = funcs.append(fd);
+      continue;
+    }
+    let (body, fdiags) = fill_marked(fd.body, fd.params, free);
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
     diags = util.append_diags(diags, fdiags);
   }
