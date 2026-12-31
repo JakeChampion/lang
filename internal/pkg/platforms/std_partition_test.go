@@ -279,6 +279,7 @@ var stdlibModuleReach = map[string]string{
 	"std/brotli":                              "",
 	"std/brotli/dictionary":                   "",
 	"std/brotli/encoder":                      "",
+	"std/builder":                             "",
 	"std/bzip2":                               "",
 	"std/classfile":                           "",
 	"std/cli":                                 "env",
