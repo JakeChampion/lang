@@ -270,28 +270,28 @@ function quic_frames_summary(raw: u8[]): string {
 // when the reader accepts the data or when no reader takes the kind.
 function extension_ok(e: message.Extension): bool {
   let k = e.kind;
-  if k == message.EXT_SERVER_NAME {
+  if k == message.ExtServerName {
     return message.server_name(e.data).is_ok();
   }
-  if k == message.EXT_SUPPORTED_VERSIONS {
+  if k == message.ExtSupportedVersions {
     return message.supported_versions(e.data).is_ok() || message.selected_version(e.data).is_ok();
   }
-  if k == message.EXT_SUPPORTED_GROUPS {
+  if k == message.ExtSupportedGroups {
     return message.supported_groups(e.data).is_ok();
   }
-  if k == message.EXT_SIGNATURE_ALGORITHMS {
+  if k == message.ExtSignatureAlgorithms {
     return message.signature_algorithms(e.data).is_ok();
   }
-  if k == message.EXT_KEY_SHARE {
+  if k == message.ExtKeyShare {
     return message.key_shares(e.data).is_ok() || message.key_share(e.data).is_ok() || message.retry_group(e.data).is_ok();
   }
-  if k == message.EXT_ALPN {
+  if k == message.ExtAlpn {
     return message.alpn(e.data).is_ok();
   }
-  if k == message.EXT_PRE_SHARED_KEY {
+  if k == message.ExtPreSharedKey {
     return message.pre_shared_key(e.data).is_ok() || message.selected_psk(e.data).is_ok();
   }
-  if k == message.EXT_PSK_KEY_EXCHANGE_MODES {
+  if k == message.ExtPskKeyExchangeModes {
     return message.psk_modes(e.data).is_ok();
   }
   true

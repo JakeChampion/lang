@@ -1,0 +1,31 @@
+struct Label { text: string }
+
+// The address is the last use of `l.text`.
+function (own l: Label) bytes(): u8[] {
+  let n = l.text.len();
+  let out: u8[] = __alloc_u8(n);
+  unsafe {
+    __memcpy(__bytes_data(out), __str_bytes(l.text, 0), n);
+  }
+  out
+}
+
+function label(n: i32): Label {
+  let s = "";
+  for i in 0..n {
+    s = s + "ab";
+  }
+  Label { text: s }
+}
+
+function main(): i32 {
+  let sum = 0;
+  for r in 0..50 {
+    let b = label(600 + r).bytes();
+    for i in 0..b.len() {
+      sum += b[i] as i32;
+    }
+  }
+  print(sum);
+  0
+}

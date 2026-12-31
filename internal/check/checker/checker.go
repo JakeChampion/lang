@@ -11380,7 +11380,7 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 	})
 	w := fn.ReturnType
 	for _, v := range vals {
-		if wide := c.widenGenericBinding(v, w); wide != nil {
+		if wide := c.widenGenericValue(v, w); wide != nil {
 			w = wide
 			break
 		}
@@ -12228,7 +12228,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				s.poisonVar(n.Name, n)
 				return
 			}
-			if widened := c.widenGenericBinding(n.Init, got); widened != nil {
+			if widened := c.widenGenericValue(n.Init, got); widened != nil {
 				got = widened
 			}
 			litLocal := false
@@ -12299,7 +12299,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			defer s.markHeaders(n)
 		}
 		got := c.checkExpr(n.Init, s)
-		if widened := c.widenGenericBinding(n.Init, got); widened != nil {
+		if widened := c.widenGenericValue(n.Init, got); widened != nil {
 			got = widened
 		}
 		if widened := c.widenCompositeByLiterals(got, n.Init); widened != nil {
@@ -13409,7 +13409,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 }
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
-	if widened := c.widenGenericBinding(tag, tagT); widened != nil {
+	if widened := c.widenGenericValue(tag, tagT); widened != nil {
 		tagT = widened
 	}
 	if widened := c.widenCompositeByLiterals(tagT, tag); widened != nil {
@@ -13419,25 +13419,16 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
-// widenGenericBinding is widenGenericValue for the value that a let binds or
-// that a match takes apart.
-// It also widens the wide literal parts of a composite type argument, such
-// as T in `first([(5000000000, 6)])`. No use of the value is checked yet.
-func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
-	if call, ok := e.(*ast.Call); ok {
-		return c.widenGenericCallByLiterals(call, true)
-	}
-	return c.widenGenericValue(e, t)
-}
-
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
-// that an element of a tuple literal e or a branch of e is. It gives the new
-// type of e, or nil when nothing widened.
+// that an element of a tuple literal e or a branch of e is. It also widens
+// the wide literal parts of a composite type argument, such as T in
+// `first([(5000000000, 6)])`. It gives the new type of e, or nil when nothing
+// widened.
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	switch x := e.(type) {
 	case *ast.Call:
-		return c.widenGenericCallByLiterals(x, false)
+		return c.widenGenericCallByLiterals(x)
 	case *ast.FieldAccess:
 		whole := c.widenGenericValue(x.Target, nil)
 		if whole == nil {
@@ -16277,6 +16268,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if dt, ok := tt.(ast.DynTraitType); ok {
 				return c.checkDynMethodCall(n, fa, dt, s)
 			}
+			// The width of a number receiver decides which method it has.
+			if isPolymorphicNumeric(tt) {
+				if w := c.widenGenericValue(fa.Target, tt); w != nil {
+					tt = w
+				}
+			}
 			var typeName string
 			switch t := tt.(type) {
 			case ast.StructType:
@@ -16393,7 +16390,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			callee = c.checkExpr(n.Callee, s)
 			c.callee = prevCallee
 			if inner, ok := n.Callee.(*ast.Call); ok {
-				if widened := c.widenGenericCallByLiterals(inner, false); widened != nil {
+				if widened := c.widenGenericCallByLiterals(inner); widened != nil {
 					callee = widened
 				}
 			}
@@ -16855,7 +16852,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.widenBesideLitLocals(n, genericFn, sub)
 			litRefused := false
 			for i := range n.Args {
-				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0) {
+				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0 && !isTuple(ft.Params[i])) {
 					want := substituteType(ft.Params[i], sub)
 					if !litRefused && c.errOpenArgLit(n.Args[i], want) {
 						litRefused = true
@@ -17013,8 +17010,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if operandsShareType(n.Op) {
-			lt = c.fillOpenOperand(n.Left, lt, n.Right, rt, s)
-			rt = c.fillOpenOperand(n.Right, rt, n.Left, lt, s)
+			lt = c.settleCompositeOperand(n.Left, lt, rt)
+			rt = c.settleCompositeOperand(n.Right, rt, lt)
+			lt, rt = c.fillOpenOperand(n.Left, lt, n.Right, rt, s)
+			rt, lt = c.fillOpenOperand(n.Right, rt, n.Left, lt, s)
 			if c.settleOpenOperand(n.Left, rt) {
 				lt = c.checkExpr(n.Left, s)
 			}
@@ -18799,11 +18798,20 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 
 // fillOpenOperand checks the operand e again at the type of the operand from
 // when its own type t leaves a type argument open, as `None` in `None == o`.
-func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) ast.Type {
+// It gives the types of e and from.
+func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) (ast.Type, ast.Type) {
 	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
-		other = defaultLiteralParts(fillOpenNumbers(other, t))
+		given := other
+		other = fillOpenNumbers(other, t)
+		if wide := c.widenCompositeByLiterals(other, e, from); wide != nil {
+			// A part that is open in the two operands takes the width of its widest literal.
+			other = wide
+			c.settleNumeric(from, wide)
+			given = c.postSettleType(from, given)
+		}
+		other = defaultLiteralParts(other)
 		c.expectedType = other
 		c.setElemHintFor(e, other)
 		took := c.checkExpr(e, s)
@@ -18811,19 +18819,19 @@ func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other a
 		c.elemHint = nil
 		c.settleNumeric(e, other)
 		if took = c.postSettleType(e, took); took != nil {
-			return took
+			return took, given
 		}
-		return t
+		return t, given
 	}
 	if isUnbound(t) || !c.holdsOpenPart(t) || c.holdsOpenPart(other) {
-		return t
+		return t, other
 	}
 	if filled, ok := c.fillOpenEnums(t, other); !ok || !ast.Equal(filled, other) {
-		return t
+		return t, other
 	}
 	if al, ok := e.(*ast.ArrayLit); ok && len(al.Elems) == 0 {
 		al.ElemType = other.(ast.ArrayType).Elem
-		return other
+		return other, other
 	}
 	c.expectedType = other
 	c.setElemHintFor(e, other)
@@ -18831,7 +18839,23 @@ func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other a
 	c.expectedType = nil
 	c.elemHint = nil
 	c.refineCallTypeArgsFromDest(e, other)
-	return other
+	return other, other
+}
+
+// settleCompositeOperand gives the open number parts of the literal local that
+// e reads the types of the other operand, such as `t` in `t == u` with
+// `u: (bool, i64)`. It gives the new type of e.
+func (c *checker) settleCompositeOperand(e ast.Expr, t, other ast.Type) ast.Type {
+	if t == nil || other == nil || !isCompositeType(t) || ast.Equal(t, other) || !sameButNumbers(t, other) || !c.openCompositeRead(e) {
+		return t
+	}
+	c.settleNumeric(e, other)
+	return c.postSettleType(e, t)
+}
+
+func isTuple(t ast.Type) bool {
+	_, ok := t.(ast.TupleType)
+	return ok
 }
 
 // composedLiteral reports a tuple, a struct, an array or a variant written in place.
@@ -20428,7 +20452,7 @@ func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 }
 
 func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type {
-	es = c.readSources(es)
+	es = c.calledValues(c.readSources(es))
 	switch tt := t.(type) {
 	case ast.NumberType:
 		if !tt.Polymorphic {
@@ -20439,11 +20463,14 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		}
 	case ast.TupleType:
 		elems := append([]ast.Type(nil), tt.Elems...)
+		names := make([]string, len(elems))
+		for i := range names {
+			names[i] = strconv.Itoa(i)
+		}
+		open := ast.TupleType{Elems: paramTypes(names)}
 		changed := false
 		for i := range elems {
-			open := make([]ast.Type, len(elems))
-			open[i] = ast.ParamType{Name: "T"}
-			parts := append(tupleElemExprs(es, i), c.calledPartExprs(es, ast.TupleType{Elems: open}, "T")...)
+			parts := append(tupleElemExprs(es, i), c.calledPartExprs(es, open, names[i])...)
 			if w := c.widenCompositeByLiterals(elems[i], parts...); w != nil {
 				elems[i], changed = w, true
 			}
@@ -20497,6 +20524,34 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		}
 	}
 	return nil
+}
+
+// calledValues gives es with the arguments that bind the result of a generic
+// call in place of the call, such as `(5000000000, 1)` for
+// `ident((5000000000, 1))`.
+func (c *checker) calledValues(es []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for _, e := range valueExprs(es) {
+		call, ok := e.(*ast.Call)
+		if !ok || c.genericCallOf(call) == nil || c.shadowedGenericCalls[call] {
+			out = append(out, e)
+			continue
+		}
+		fn := c.genericCallOf(call)
+		whole, ok := fn.ReturnType.(ast.ParamType)
+		if !ok {
+			out = append(out, e)
+			continue
+		}
+		var bound []ast.Expr
+		for j, p := range fn.Params {
+			if j < len(call.Args) {
+				bound = append(bound, c.paramExprs(p.Type, whole.Name, []ast.Expr{call.Args[j]})...)
+			}
+		}
+		out = append(out, c.calledValues(bound)...)
+	}
+	return out
 }
 
 // calledPartExprs is the arguments of the generic calls in es that give the
@@ -20608,14 +20663,22 @@ func (c *checker) callParamExprs(call *ast.Call, t ast.Type, tp string) []ast.Ex
 	}
 	var out []ast.Expr
 	for _, path := range paths {
-		inner, ok := typeAt(fn.ReturnType, path).(ast.ParamType)
-		if !ok {
-			continue
-		}
-		for j, p := range fn.Params {
-			if j < len(call.Args) {
-				out = append(out, c.paramExprs(p.Type, inner.Name, []ast.Expr{call.Args[j]})...)
+		for n := range len(path) + 1 {
+			inner, ok := typeAt(fn.ReturnType, path[:n]).(ast.ParamType)
+			if !ok {
+				continue
 			}
+			var binders []ast.Expr
+			for j, p := range fn.Params {
+				if j < len(call.Args) {
+					binders = append(binders, c.paramExprs(p.Type, inner.Name, []ast.Expr{call.Args[j]})...)
+				}
+			}
+			if n < len(path) {
+				binders = c.paramExprs(typeAt(t, path[:n]), tp, binders)
+			}
+			out = append(out, binders...)
+			break
 		}
 	}
 	return out
@@ -20685,7 +20748,7 @@ func arrayElemExprs(es []ast.Expr) []ast.Expr {
 	return out
 }
 
-func (c *checker) widenGenericCallByLiterals(call *ast.Call, wideParts bool) ast.Type {
+func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 	id, ok := call.Callee.(*ast.Ident)
 	if !ok || c.shadowedGenericCalls[call] {
 		return nil
@@ -20701,15 +20764,12 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call, wideParts bool) ast
 		if !holdsPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
-		if w := c.widenBareGenericArgs(call, fn, tp, wideParts); w != nil {
+		if w := c.widenBareGenericArgs(call, fn, tp); w != nil {
 			call.TypeArgs[i] = w
 			changed = true
 			continue
 		}
 		if !isPolymorphicNumeric(call.TypeArgs[i]) {
-			if !wideParts {
-				continue
-			}
 			if w, binders := c.widenCompositeTypeArg(call, fn, tp, call.TypeArgs[i]); w != nil {
 				call.TypeArgs[i] = w
 				for _, j := range binders {
@@ -20797,18 +20857,14 @@ func (c *checker) widenCompositeTypeArg(call *ast.Call, fn *ast.FuncDecl, tp str
 // call, such as `twice(4294967296)` in `twice(twice(4294967296))`. The widened
 // type is the type argument, and the open literals of the other bare tp
 // arguments settle to it. It is nil when no bare tp argument widens.
-func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string, wideParts bool) ast.Type {
-	widen := c.widenGenericValue
-	if wideParts {
-		widen = c.widenGenericBinding
-	}
+func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string) ast.Type {
 	var widened ast.Type
 	for j, p := range fn.Params {
 		if j >= len(call.Args) {
 			break
 		}
 		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
-			if w := widen(call.Args[j], nil); w != nil && widened == nil {
+			if w := c.widenGenericValue(call.Args[j], nil); w != nil && widened == nil {
 				widened = w
 			}
 		}
@@ -21699,28 +21755,41 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 // openCallPlace is true for an open generic call, or a field or an element
 // of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
 func (c *checker) openCallPlace(e ast.Expr) bool {
-	call, _, _ := c.genericCallProjection(e)
-	return call != nil && c.settledProjectionType(e) == nil
+	if call, _, _ := c.genericCallProjection(e); call != nil {
+		return c.settledProjectionType(e) == nil
+	}
+	part := c.partOfWhole(e)
+	return part != nil && holdsPolymorphicNumeric(part)
 }
 
 // settledPartOfWhole is the type of the element or the field e of a call whose
 // type parameter a composite binds as a whole, or nil while it is open.
 func (c *checker) settledPartOfWhole(e ast.Expr) ast.Type {
-	var part ast.Type
-	switch x := e.(type) {
-	case *ast.FieldAccess:
-		if whole := c.settledProjectionType(x.Target); whole != nil {
-			part = c.declaredFieldType(whole, x.Field)
-		}
-	case *ast.Index:
-		if whole, ok := c.settledProjectionType(x.Array).(ast.ArrayType); ok && !x.IsSlice {
-			part = whole.Elem
-		}
+	if part := c.partOfWhole(e); part != nil && !holdsPolymorphicNumeric(part) {
+		return part
 	}
-	if part == nil || holdsPolymorphicNumeric(part) {
+	return nil
+}
+
+// partOfWhole is settledPartOfWhole for a part that can hold open numbers.
+func (c *checker) partOfWhole(e ast.Expr) ast.Type {
+	target := readTarget(e)
+	if target == nil {
 		return nil
 	}
-	return part
+	var whole ast.Type
+	if call, _, _ := c.genericCallProjection(target); call != nil {
+		whole = c.settledProjectionType(target)
+	} else {
+		whole = c.partOfWhole(target)
+	}
+	if fa, ok := e.(*ast.FieldAccess); ok {
+		return c.declaredFieldType(whole, fa.Field)
+	}
+	if at, ok := whole.(ast.ArrayType); ok {
+		return at.Elem
+	}
+	return nil
 }
 
 func (c *checker) settledProjectionType(e ast.Expr) ast.Type {
@@ -21983,6 +22052,12 @@ func (c *checker) wholeBoundReadParts(e ast.Expr) []ast.Expr {
 			if fa, ok := e.(*ast.FieldAccess); ok {
 				if k, err := strconv.Atoi(fa.Field); err == nil && k >= 0 && k < len(lit.Elems) {
 					out = append(out, lit.Elems[k])
+				}
+			}
+		case *ast.StructLit:
+			if fa, ok := e.(*ast.FieldAccess); ok {
+				if v := c.litStructParamField(lit, fa.Field); v != nil {
+					out = append(out, v)
 				}
 			}
 		}

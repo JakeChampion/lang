@@ -1,0 +1,3 @@
+waiver: harness-limit
+reason: the interpreters have no __str_bytes. A string there is a value
+  of the host, and it has no address that __memcpy can read.

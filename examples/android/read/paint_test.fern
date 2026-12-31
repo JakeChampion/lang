@@ -239,6 +239,7 @@ function two_pictures(): book.Reading {
 // of `r` on a frame of `w` by `h` pixels.
 function pictures_kept(r: book.Reading, w: i32, h: i32): i32 {
   let fr = draw.offscreen(w, h);
+  fr.fill(0, 0, w, h, paint.day().paper);
   let p = paint.new(1.0, paint.day()).page(fr, r.chapter, 0, 0, 0);
   draw.release(fr);
   p.pictures_kept()

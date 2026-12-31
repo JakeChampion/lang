@@ -412,12 +412,12 @@ function __ticket_entropy(c: Config): i32 {
 ```fern
 <<8 function __tls_client_config(c: Config, scid: [u8], params_bytes: u8[]): handshake.ClientConfig>>=
 function __tls_client_config(c: Config, scid: [u8], params_bytes: u8[]): handshake.ClientConfig {
-  let ext = message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: params_bytes };
+  let ext = message.Extension { kind: message.ExtQuicTransportParameters, data: params_bytes };
   handshake.ClientConfig { ...handshake.client_config(c.server_name), alpn: c.alpn, shares: 2, quic: true, extensions: [ext] }
 }
 
 function __tls_server_config(c: Config, chain: u8[][], schemes: sigscheme.SignatureScheme[], params_bytes: u8[]): handshake.ServerConfig {
-  let ext = message.Extension { kind: message.EXT_QUIC_TRANSPORT_PARAMETERS, data: params_bytes };
+  let ext = message.Extension { kind: message.ExtQuicTransportParameters, data: params_bytes };
   handshake.ServerConfig { ...handshake.server_config(chain, schemes), alpn: c.alpn, quic: true, extensions: [ext], early_data: c.early_data }
 }
 
@@ -2251,7 +2251,7 @@ function (c: Conn) __peer_extensions(): message.Extension[] {
 }
 
 function (c: Conn) __peer_transport_params(): Result[params.Params, frames.FrameError] {
-  let Some(raw) = message.find(c.__peer_extensions(), message.EXT_QUIC_TRANSPORT_PARAMETERS) else {
+  let Some(raw) = message.find(c.__peer_extensions(), message.ExtQuicTransportParameters) else {
     return Err(__param_error("no transport parameters"));
   };
   let p = params.decode(raw, !c.server)?;
