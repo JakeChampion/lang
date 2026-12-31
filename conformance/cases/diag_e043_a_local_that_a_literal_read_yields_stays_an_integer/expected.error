@@ -1,0 +1,7 @@
+15:27: error[E043]: field "a": expected f64, got i32
+16:30: error[E043]: field "a": expected f64, got i32
+17:32: error[E043]: field "a": expected f64, got i32
+18:26: error[E043]: field "a": expected f64, got i32
+19:27: error[E043]: field "a": expected f64, got i32
+20:22: error[E038]: argument 1 to "pick": expected f64, got i32
+21:16: error[E038]: argument 1 to "pick": expected f64, got i32

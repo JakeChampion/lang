@@ -18103,6 +18103,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
+						} else {
+							c.promoteIntLiterals(f.Value, want)
 						}
 					}
 				}
@@ -20182,11 +20184,29 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		case *ast.ArrayLit:
 			// A read of an array literal has the literals of its elements. An
 			// integer local in the array keeps the elements integers.
-			if ix, ok := x.(*ast.Index); ok && ix.Array == root && !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
+			if ix, ok := x.(*ast.Index); !ok || ix.Array != root {
+				c.promoteReadParts(x, t)
+			} else if !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
 				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
 			}
+		case *ast.TupleLit, *ast.StructLit:
+			c.promoteReadParts(x, t)
 		}
 	}
+}
+
+// promoteReadParts makes each integer literal that the read e of a composite
+// literal can yield a float literal, where the read has the float type t.
+func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
+	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+		return
+	}
+	for _, p := range parts {
+		c.promoteIntLiterals(p, t)
+	}
+	c.retypeLitStructs(e)
+	c.noteSettledRead(e, t)
 }
 
 // readRoot is the value that a chain of field and element reads starts at.
