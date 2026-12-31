@@ -1,6 +1,7 @@
 // The files of the folder that the person chose: the app keeps the text of
 // each one in its private directory, and the model searches the texts. The
 // files stay on the phone.
+import "std/filesystem";
 import "core/cmp";
 import "std/android/folder";
 import "std/json";
@@ -90,7 +91,7 @@ function number(n: i64): json.JsonValue {
 
 // Keeps the index `x` in `dir`.
 pub function keep(dir: string, x: Index): bool {
-  if dir == "" || create_dir_all(dir).is_err() {
+  if dir == "" || filesystem.make_directories(dir).is_err() {
     return false;
   }
   let all: json.JsonValue[] = [];
@@ -151,7 +152,7 @@ pub function put(dir: string, x: Index, f: folder.File, text: string): Index {
     last = last.max(item.number);
   }
   let size = passages.count(text);
-  let fits = size > 0 && words(x) + size <= MOST_WORDS && create_dir_all(dir).is_ok() && write_file(text_path(dir, last + 1), text).is_ok();
+  let fits = size > 0 && words(x) + size <= MOST_WORDS && filesystem.make_directories(dir).is_ok() && write_file(text_path(dir, last + 1), text).is_ok();
   let next = Index { ...x, items: x.items.append(Item { file: f, number: last + 1, words: if fits { size } else { 0 } }) };
   let _ = keep(dir, next);
   return next;

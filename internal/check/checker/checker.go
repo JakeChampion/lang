@@ -10571,6 +10571,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
+	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
+	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
 	"mknod":                "filesystem.make_node from \"std/filesystem\"",
 	"rlimit_nofile":        "process.max_open_files from \"std/process\"",
 	"disable_core_dumps":   "process.disable_dumps from \"std/process\"",
@@ -14876,7 +14879,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if _, innerIsChar := inner.(ast.CharType); innerIsChar && targetIsNum {
 			return n.Target
 		}
-		if nt, ok := n.Target.(ast.NumberType); ok && !descriptorType(inner) && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
+		if nt, ok := n.Target.(ast.NumberType); ok && !descriptorType(inner) && nt.IsPointerWidth() {
 			switch inner.(type) {
 			case ast.ArrayType, ast.SliceType, ast.StringType, ast.StructType:
 				c.checkPointerCast(n, inner)
@@ -15065,6 +15068,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.ArrayLit:
 		hint := c.elemHint
 		c.elemHint = nil
+		if et, ok := n.ElemType.(ast.EnumType); ok && hint == nil && c.expectedType == nil && len(et.Args) > 0 && !c.holdsOpenPart(et) {
+			// The receiver of an `eq` call keeps the type that the comparison gave it.
+			hint = et
+		}
 		openArg := c.openArrayArg == n
 		c.openArrayArg = nil
 		var elemExpected ast.Type
@@ -16540,6 +16547,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		if operandsShareType(n.Op) {
+			lt = c.fillOpenOperand(n.Left, lt, rt, s)
+			rt = c.fillOpenOperand(n.Right, rt, lt, s)
 			if c.settleOpenOperand(n.Left, rt) {
 				lt = c.checkExpr(n.Left, s)
 			}
@@ -18278,6 +18287,32 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 		return nil
 	}
 	return joined
+}
+
+// fillOpenOperand checks the operand e again at the type of the other operand
+// when its own type t leaves a type argument open, as `None` in `None == o`.
+func (c *checker) fillOpenOperand(e ast.Expr, t, other ast.Type, s *scope) ast.Type {
+	if isUnbound(t) || !c.holdsOpenPart(t) || c.holdsOpenPart(other) {
+		return t
+	}
+	if filled, ok := c.fillOpenEnums(t, other); !ok || !ast.Equal(filled, other) {
+		return t
+	}
+	if al, ok := e.(*ast.ArrayLit); ok && len(al.Elems) == 0 {
+		al.ElemType = other.(ast.ArrayType).Elem
+		return other
+	}
+	c.expectedType = other
+	c.setElemHintFor(e, other)
+	c.checkExpr(e, s)
+	c.expectedType = nil
+	c.elemHint = nil
+	c.refineCallTypeArgsFromDest(e, other)
+	return other
+}
+
+func (c *checker) holdsOpenPart(t ast.Type) bool {
+	return c.holdsOpenEnum(t) || holdsOpenArrayPart(t)
 }
 
 func openEnumArg(t ast.Type) bool {

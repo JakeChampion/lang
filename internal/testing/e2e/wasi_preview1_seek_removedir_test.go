@@ -7,7 +7,8 @@ import (
 )
 
 func preview1RightsSource() string {
-	return `function main(): i32 {
+	return `import "std/filesystem";
+function main(): i32 {
     match (open_reader("hello.txt")) {
         Err(_) => { return 30; },
         Ok(r) => {
@@ -26,7 +27,7 @@ func preview1RightsSource() string {
             r.close();
         }
     }
-    match (create_dir("d", 493)) {
+    match (filesystem.make_directory("d", 493)) {
         Err(_) => { return 7; },
         Ok(_) => {}
     }

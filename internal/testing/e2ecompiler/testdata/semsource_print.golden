@@ -2732,7 +2732,7 @@ v0:string v1:Result[(), IoError] v2:bool v3:i32 v4:IoError v5:i32
 func made {
   b0:
     v0 = param 0
-    v1 = call create_dir_all v0
+    v1 = call filesystem__make_directories v0
     v2 = variant_is Ok v1
     brif v2 b2 b3
   b2:

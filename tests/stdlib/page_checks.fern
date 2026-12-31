@@ -157,7 +157,7 @@ function wrong_rows(s: page.Shaped, p: page.Pages): string {
 
 // Are the face, the run and the picture of the glyph `k` of `i` there?
 function glyph_is_there(s: page.Shaped, i: page.Ink, k: i32): bool {
-  if i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 || i.runs[k] >= s.source.runs.len() {
+  if i.faces[k] < -1 || i.faces[k] >= s.faces.len() || i.runs[k] < -1 - s.source.rubies.len() || i.runs[k] >= s.source.runs.len() {
     return false;
   }
   return i.glyphs[k] >= 0 || -1 - i.glyphs[k] < s.source.pictures.len();

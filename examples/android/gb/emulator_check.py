@@ -24,7 +24,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, failures, finish, logcat, save_log, screen, wait_for, wait_for_focus, wait_for_touch  # noqa: E402
+from emulator import adb, count, crashes, fail, failures, finish, lines, logcat, save_log, screen, wait_for, wait_for_focus, wait_for_touch, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.gb"
 ACTIVITY = PACKAGE + "/.MainActivity"
@@ -36,6 +36,9 @@ LIGHT_GREEN = (224, 248, 208)
 MIN_LIGHT_PART = 0.05
 # A row of the list is higher than MIN_ROW pixels.
 MIN_ROW = 20
+# The distance from a row to the next one. 1 dp is 1/400 of the short side
+# of the screen.
+ROW_PITCH = 60
 # The packages of the document picker of AOSP and of Google.
 PICKERS = ("com.android.documentsui", "com.google.android.documentsui")
 
@@ -115,28 +118,31 @@ def main(apk, out):
     if first_row(width, height, pixels) is None:
         fail("the page of the free games shows no row")
     back()
-    if not wait_for(r"gb: free games closed"):
+    if not wait_for(r"gb: page closed"):
         fail("the back key on the free games did not show the list")
 
-    # The SOUND row is at 38% of the
-    # height, and the SHADES row is below it. 1 dp is 1/400 of the short
-    # side.
     tap(int(width // 2 + 83 * dp), int(height - 42 * dp))
     if not wait_for(r"gb: settings"):
         fail("a tap on the SETTINGS button did not open the settings")
-    tap(width // 2, int(height * 0.38 + 32 * dp))
+    time.sleep(1)
+    _, _, pixels = screen(out, "1-settings")
+    sound = first_row(width, height, pixels)
+    if sound is None:
+        fail("the page of the settings shows no row")
+        sound = height // 3
+    tap(width // 2, sound)
     if not wait_for(r"gb: sound off"):
         fail("a tap on the SOUND row did not set the sound off")
-    tap(width // 2, int(height * 0.38 + 32 * dp))
+    tap(width // 2, sound)
     if not wait_for(r"gb: sound on"):
         fail("a second tap on the SOUND row did not set the sound on")
-    tap(width // 2, int(height * 0.38 + 108 * dp))
-    if not wait_for(r"gb: palette 1"):
+    # The SHADES row is below the SOUND row.
+    tap(width // 2, int(sound + ROW_PITCH * dp))
+    if not wait_for(r"gb: SHADES GREEN"):
         fail("a tap on the SHADES row did not change the shades")
-    time.sleep(1)
-    screen(out, "1-settings")
+    closed = len(lines(r"gb: page closed"))
     back()
-    if not wait_for(r"gb: settings closed"):
+    if not wait_more(r"gb: page closed", closed):
         fail("the back key on the settings did not show the list")
 
     # The OPEN A ROM button is above the SETTINGS button.

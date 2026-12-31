@@ -1,5 +1,6 @@
 // Tests of ears.fern on the host, with the tiny checkpoint of Fern Dictate
 // and a microphone that plays a recording.
+import "std/filesystem";
 import "std/ai/install";
 import "std/clock";
 import "std/crypto";
@@ -18,7 +19,7 @@ const WORDS: string = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c
 
 function new_dir(name: string): string {
   let dir = "/tmp/fern-ask-ears-" + clock.unix_nanos().to_string() + "-" + name;
-  let _ = create_dir_all(dir);
+  let _ = filesystem.make_directories(dir);
   return dir;
 }
 

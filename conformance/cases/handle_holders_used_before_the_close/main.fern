@@ -3,6 +3,7 @@
 // usable before the close of the handle that they borrow from. A destructured
 // name borrows only the element that it binds, so a name of plain data and a
 // name of another handle are usable after the close.
+import "std/filesystem";
 function wrap(w: Writer): Result[Writer, IoError] {
   return Ok(w);
 }
@@ -58,7 +59,7 @@ function main(): i32 {
       }
       let _ = remove_file(dir + "/a.txt");
       let _ = remove_file(dir + "/b.txt");
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

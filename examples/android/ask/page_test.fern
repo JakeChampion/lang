@@ -129,7 +129,7 @@ function home_of(root: string): string {
 
 function new_dir(name: string): string {
   let dir = temp_dir("ask").unwrap_or("/tmp") + "/" + name;
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   return dir;
 }
 
@@ -413,7 +413,7 @@ function test_the_model_of_an_earlier_build(): test.TestOutcome {
 // the record of an install. The model does not load.
 function pretend(root: string, m: library.Model): () {
   let dir = library.home(root, m.name);
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   let lines: string[] = [];
   for f in m.files.files {
     let _ = write_file(dir + "/" + f.name, "");

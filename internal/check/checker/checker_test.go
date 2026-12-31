@@ -8402,7 +8402,8 @@ func TestPointerReinterpretFromI32Rejected(t *testing.T) {
 	mustOK(`function f(k: usize): string { unsafe { return k as string; } } function main(): i32 { return 0; }`)
 	mustOK(`function f(k: usize): i32[] { unsafe { return k as i32[]; } } function main(): i32 { return 0; }`)
 	mustOK(`function main(): i32 { let a: i32 = 5; let b: usize = a as usize; return b as i32; }`)
-	mustOK(`function main(): i32 { let s: string = "x"; unsafe { return s as i32; } }`)
+	mustCode(`function main(): i32 { let s: string = "x"; unsafe { return s as i32; } }`, "E033")
+	mustCode(`struct P { x: i32 } function main(): i32 { let p = P { x: 1 }; unsafe { let n = p as u32; } return 0; }`, "E033")
 }
 
 // A cast between an integer and a heap value reads or forges an address, so
@@ -8412,7 +8413,7 @@ func TestPointerCastOutsideUnsafeRejected(t *testing.T) {
 		`function f(k: usize): string { return k as string; } function main(): i32 { return 0; }`,
 		`function f(k: usize): i32[] { return k as i32[]; } function main(): i32 { return 0; }`,
 		`struct P { x: i32 } function f(k: usize): P { return k as P; } function main(): i32 { return 0; }`,
-		`function main(): i32 { let s: string = "x"; return s as i32; }`,
+		`function main(): i32 { let s: string = "x"; let p: usize = s as usize; return 0; }`,
 		`function main(): i32 { let xs: i32[] = [1]; let p: usize = xs as usize; return 0; }`,
 		`function main(): i32 { let s: string = "x"; unsafe { let q: usize = s as usize; } let p: usize = s as usize; return 0; }`,
 	} {

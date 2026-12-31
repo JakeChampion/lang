@@ -4442,11 +4442,45 @@ function me_on_call_request(fa: ast.ExprFieldAccess, env: parser.MEnv, enums: as
   return ins.iadd_arg(inst.base + sfx, inst.key, genum_single_arg(ty));
 }
 
+// The types that the operands of a comparison take: that of the other operand
+// for a constructor, an array or a tuple, and "" for each other operand.
+function me_compared_types(b: ast.ExprBinary, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): (string, string) {
+  let group = ast.group_of(b.operator);
+  if group != ast.EqualGroup && group != ast.OrderGroup {
+    return ("", "");
+  }
+  let left = me_takes_type(b.left, env, funcs);
+  let right = me_takes_type(b.right, env, funcs);
+  if left == right {
+    return ("", "");
+  }
+  if left {
+    return (me_scrutinee_type(b.right, env, enums, structs, funcs, ins), "");
+  }
+  return ("", me_scrutinee_type(b.left, env, enums, structs, funcs, ins));
+}
+
+function me_takes_type(e: ast.Expr, env: parser.MEnv, funcs: monofns.MFns): bool {
+  if let ast.ExprArray(_) = e {
+    return true;
+  }
+  if let ast.ExprTuple(_) = e {
+    return true;
+  }
+  if let ast.ExprCall(c) = e {
+    let name = parser.ctor_variant_name(c.callee, env, funcs);
+    return name.len() > 0 && (parser.genum_owner_of_variant(funcs, name) >= 0 || name == "Some" || name == "Ok" || name == "Err");
+  }
+  let name = parser.ctor_variant_name(e, env, funcs);
+  return name.len() > 0 && parser.genum_owner_of_ctor(funcs, e, name) >= 0;
+}
+
 function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): RExpr {
   match e {
     ast.ExprBinary(b) => {
-      let l = me_expr(b.left, "", env, enums, structs, funcs, ins);
-      let r = me_expr(b.right, "", env, enums, structs, funcs, l.rins);
+      let (want_left, want_right) = me_compared_types(b, env, enums, structs, funcs, ins);
+      let l = me_expr(b.left, want_left, env, enums, structs, funcs, ins);
+      let r = me_expr(b.right, want_right, env, enums, structs, funcs, l.rins);
       return RExpr { rexpr: ast.binary(b.op, l.rexpr, r.rexpr, b.line, b.col, b.ty), rins: r.rins };
     },
     ast.ExprUnary(u) => {

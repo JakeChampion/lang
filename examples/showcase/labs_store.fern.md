@@ -19,6 +19,7 @@ Each checkpoint has a 16 MiB limit. Both success and failure paths close their d
 
 ```fern
 <<Checkpoint operations>>=
+import "std/filesystem";
 import "std/result";
 import "std/option";
 import "std/crypto";
@@ -59,7 +60,7 @@ pub function save(directory: string, name: string, payload: string): Result[(), 
   if payload.len() > 16777000 {
     return Err("Saved project exceeds 16 MiB.");
   }
-  create_dir_all(directory).map_err((e: IoError): string => e.message())?;
+  filesystem.make_directories(directory).map_err((e: IoError): string => e.message())?;
   let path = f"{directory}/{name}.json";
   let digest = hex.encode(crypto.sha256_new().update(payload.as_bytes()).finish());
   let record = f"{digest}\n{payload}";
