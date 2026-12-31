@@ -1,0 +1,39 @@
+// An open local, or an open receiver, takes the width of a number in another
+// argument of a generic call when a part of the result is read at once.
+import "std/option";
+
+struct Box[T] { v: T }
+
+function ident[T](x: T): T {
+  x
+}
+
+function two[T](x: T, y: T): T {
+  x
+}
+
+function main(): i32 {
+  let q: i64 = 5000000009;
+  let a = Box { v: 3 };
+  print(ident(a).v + 5000000000);
+  let b = Box { v: 4 };
+  print(two(b, Box { v: 5000000000 }).v);
+  let c = Box { v: 5 };
+  print(two(Box { v: 5000000000 }, c).v);
+  let d = Box { v: 6 };
+  print(two(Box { v: q }, d).v);
+  let e = [7];
+  print(two([q], e)[0]);
+  let f = Some(8);
+  print(two(Some(q), f).unwrap_or(1));
+  let g = Box { v: 9 };
+  let narrow: u8 = ident(g).v;
+  print(narrow);
+  print(Some((10, 1)).unwrap_or((5000000000, 2)).0);
+  print(Some((1, 11)).unwrap_or((5000000000, 2)).1 + 5000000000);
+  print(Some((12, 1)).unwrap_or((q, 2)).0);
+  print(Some(Some(13)).unwrap_or(Some(5000000000)).unwrap_or(1));
+  let h: Option[(i32, i32)] = None;
+  print(h.unwrap_or((14, 2)).0);
+  0
+}

@@ -480,6 +480,7 @@ an_io_error_pattern_beside_std_net                   0
 an_open_composite_local_joins_a_wide_literal        0
 an_open_composite_local_takes_the_type_of_the_other_operand 0
 an_open_literal_in_a_branch_value_takes_the_type_of_the_other_branch 0
+an_open_struct_local_takes_the_width_of_a_literal   0
 an_open_variant_local_settles_the_literal_variants_beside_it 0
 an_option_of_a_view_of_a_loop_body_local_outlives_the_loop 0
 an_open_argument_call_takes_a_type_parameter_of_the_enclosing_function 0

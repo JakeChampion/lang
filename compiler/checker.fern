@@ -56958,8 +56958,8 @@ function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInf
           plain = plain.append(pt);
           continue;
         }
-        // A settled local gives its type to the open parts beside it.
-        if !elements && typed_place(c.args[p]) && given_part(pt, s) {
+        // A settled argument gives its type to the open parts beside it.
+        if !elements && given_part(pt, s) && typed_source(c.args[p], s) {
           typed = pt;
           continue;
         }
@@ -57039,7 +57039,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
   let none = t_unknown("not a whole literal argument");
   let a = c.args[p];
   if lit_open_composite_place(a, s, st) {
-    return (lit_marked_place_type(a, s, st), st, true);
+    return (lit_marked_local_type(lit_marked_place_type(a, s, st), s, st), st, true);
   }
   if let ast.ExprCall(ac) = a {
     if lit_whole_read(a, s) {
@@ -60325,7 +60325,7 @@ function lit_marked_place_type(e: ast.Expr, s: Scope, st: LitInfer): typeinfo.Ty
 // lit_open_composite_place is true for a composite local of literals, or a
 // part of one, that no use has settled, such as `t` after `let t = Some(3);`.
 function lit_open_composite_place(e: ast.Expr, s: Scope, st: LitInfer): bool {
-  let place = lit_marked_place_type(e, s, st);
+  let place = lit_marked_local_type(lit_marked_place_type(e, s, st), s, st);
   lit_marked(place) && lit_id(place) < 0
 }
 
@@ -60337,6 +60337,10 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
     return false;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
+    // A wide or a typed part decides the same part of the receiver alone.
+    if c.args.any((a: ast.Expr) => holds_wide_part(a) || lit_composite(a) && lit_holds_int_literal(a) && holds_typed_part(a, s)) {
+      return true;
+    }
     if let ast.ExprCall(rc) = fa.obj {
       return c.args.len() > 0 && lit_joins_args(rc, s, st);
     }
@@ -61447,7 +61451,7 @@ function lit_variant_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s
 
 // lit_composite_place is true for a composite local with an open number part.
 function lit_composite_place(e: ast.Expr, s: Scope): bool {
-  let place = lit_place_type(e, s);
+  let place = lit_struct_marked(lit_place_type(e, s));
   lit_id(place) < 0 && lit_marked(place)
 }
 
@@ -63454,6 +63458,12 @@ function all_settled_types(ts: typeinfo.Type[]): bool {
   true
 }
 
+// typed_source is true for an argument that can give its type to a literal of
+// another argument.
+function typed_source(e: ast.Expr, s: Scope): bool {
+  typed_place(e) || (typed_composite_literal_tree(e) || typed_call(e)) && !lit_holds_open_call(e, s)
+}
+
 // typed_place is true for a read of a local, a field or an element. Its type
 // does not come from a literal default.
 function typed_place(e: ast.Expr): bool {
@@ -63484,7 +63494,7 @@ function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument. An open
       // part, such as the element of `[None]`, takes the type of the others.
-      if (settled_number(at) || given_part(at, s) && (typed_place(c.args[k]) || (typed_composite_literal_tree(c.args[k]) || typed_call(c.args[k])) && !lit_holds_open_call(c.args[k], s))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k) {
+      if (settled_number(at) || given_part(at, s) && typed_source(c.args[k], s)) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k) {
         return at;
       }
     }
