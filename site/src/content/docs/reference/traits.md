@@ -391,6 +391,33 @@ common traits so you rarely declare your own from scratch:
 The built-in primitives already implement them, so generic code bounded
 on `cmp.*` works for `i32`, `string`, and friends out of the box.
 
+`Hash` has a second method, `hash_seeded(self, seed: i32): i32`. A hashed
+container such as [`std/pmap`](../../stdlib/pmap/) calls it with a seed that
+the process draws at random, so a person outside the process cannot select
+keys that share a hash. `hash()` gives the same value in each run, and
+`hash_seeded` does not. The trait has a default body for `hash_seeded` that
+mixes the seed into `hash()`. That default cannot separate two values that
+have one `hash()`. Thus a type that holds a string, a 64-bit number or a
+value of such a type passes the seed to each part:
+
+```fern
+import "core/cmp";
+
+struct User { name: string, id: i64 }
+
+impl cmp.Hash for User {
+  function (self: User) hash(): i32 {
+    self.name.hash() * 31 + self.id.hash()
+  }
+
+  function (self: User) hash_seeded(seed: i32): i32 {
+    self.id.hash_seeded(self.name.hash_seeded(seed))
+  }
+}
+```
+
+`@derive(cmp.Hash)` writes the two methods.
+
 ## Deriving traits — `@derive`
 
 For the mechanical traits, writing the `impl` by hand is busywork — the

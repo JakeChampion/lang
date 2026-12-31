@@ -8925,10 +8925,14 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own 
   MethodClaim { fn: renamed_fd, keys: util.grown(keys, base + "." + renamed), traits: traits.append(claimed) }
 }
 
-function derive_kinds(derives: string[]): string[] {
+// The simple trait names of derives. "HashSeeded" follows the `Hash` of core/cmp.
+function derive_kinds(derives: string[], imports: ast.Import[]): string[] {
   let kinds: string[] = [];
   for d in derives {
     kinds = kinds.append(typeref.derive_simple_name(d));
+    if dyntraits.derives_std_hash(d, imports) {
+      kinds = kinds.append("HashSeeded");
+    }
   }
   kinds
 }
@@ -10355,7 +10359,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       flines = record_field_lines(flines, verbatim, sr_decl.name, sr_decl.line, field_lines(sr_decl.fields));
       let sr_derives = decl_attr_named(attrs, "derive").derives;
       structs = structs.append(ast.StructDecl { ...sr_decl, derives: sr_derives, must_consume: has_decl_attr(attrs, "must_consume"), secret: has_decl_attr(attrs, "secret"), value_type: has_decl_attr(attrs, "value"), is_pub: decl_pub, is_package: decl_package, opaque: decl_opaque });
-      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), derive_kinds(sr_derives), funcs, derive_aliases(imports));
+      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), derive_kinds(sr_derives, imports), funcs, derive_aliases(imports));
       continue;
     }
     if kw == "type" {
@@ -10372,7 +10376,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       for ei in 0..enr_variants.len() {
         structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
       }
-      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), derive_kinds(decl_attr_named(attrs, "derive").derives), funcs, derive_aliases(imports));
+      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), derive_kinds(decl_attr_named(attrs, "derive").derives, imports), funcs, derive_aliases(imports));
       continue;
     }
     if kw == "const" {

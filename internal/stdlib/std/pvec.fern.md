@@ -659,6 +659,10 @@ impl[T: cmp.Hash] cmp.Hash for PVec[T] {
   function (self: PVec[T]) hash(): i32 {
     self.fold(17, (h: i32, x: T) => h * 31 + x.hash())
   }
+
+  function (self: PVec[T]) hash_seeded(seed: i32): i32 {
+    self.fold(self.len().hash_seeded(seed), (h: i32, x: T) => x.hash_seeded(h))
+  }
 }
 
 impl[T: cmp.Display] cmp.Display for PVec[T] {

@@ -1,0 +1,26 @@
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Ord)
+struct Key { n: i32 }
+
+@derive(cmp.Eq, cmp.Ord)
+enum Tag { A, B(i32) }
+
+@derive(cmp.Eq, cmp.Ord)
+struct Box[T] { v: T }
+
+function prefix[T: cmp.Ord](x: T): u64 {
+  x.cmp_prefix(0)
+}
+
+function main(): i32 {
+  let k = Key { n: 1 };
+  print(k.cmp_prefix(0));
+  print(k.cmp_shared(k));
+  print(prefix(k));
+  print(Tag.B(2).cmp_prefix(0));
+  print(prefix(Tag.A));
+  print(Box { v: "s" }.cmp_shared(Box { v: "t" }));
+  print(prefix(Box { v: 1 }));
+  0
+}
