@@ -5,6 +5,7 @@
 // the request is due. A connection of HTTP/2 keeps -p requests in flight. A
 // connection stays open between requests. At the end, the tallies of the
 // reactors merge into one summary.
+import "std/filesystem";
 import "std/async";
 import "std/clock";
 import "std/dns";
@@ -627,7 +628,7 @@ function draw_live(own r: Run, now: i64): (Run, Option[i64]) {
     rows = size.rows as i32;
     cols = size.cols as i32;
   }
-  let files = match read_dir("/dev/fd") {
+  let files = match filesystem.entries("/dev/fd") {
     Ok(names) => names.len().to_string(),
     Err(_) => "Error",
   };

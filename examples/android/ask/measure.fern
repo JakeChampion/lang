@@ -11,6 +11,7 @@
 // date. With --plain, the model gets no system message and no function.
 // The program ends with the status 1 when a score is less than the
 // number of --least-function or of --least-answer.
+import "std/filesystem";
 import "std/ai/session";
 import "std/android/folder";
 import "std/cli";
@@ -50,7 +51,7 @@ function form_for(f: talk.Form, c: score.Case): talk.Form {
 // app does for a folder.
 function shelve(shelf: string, from: string): bool {
   let x = archive.Index { address: from, items: [] };
-  for name in read_dir(from).unwrap_or([]) {
+  for name in filesystem.entries(from).unwrap_or([]) {
     let text = read_file(path.join([from, name])).unwrap_or("");
     x = archive.put(shelf, x, folder.File { id: name, name: name, mime: "text/plain", size: text.len() as i64, changed: 1i64 }, text);
   }

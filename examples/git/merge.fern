@@ -1637,7 +1637,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
 // A missing path or empty directory cannot contain a Git repository.
 // A .git file can point elsewhere, so preserve it for repository lookup.
 function missing_or_empty_dir(path: string): bool {
-  match read_dir(path) {
+  match filesystem.entries(path) {
     Ok(names) => names.len() == 0,
     Err(_) => filesystem.metadata(path).is_err(),
   }

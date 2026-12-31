@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-const readDirNameLengthsProg = `function main(): i32 {
-    match (read_dir(args()[1])) {
+const readDirNameLengthsProg = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.entries(args()[1])) {
         Ok(names) => {
             for n in names {
                 print(n);
@@ -19,7 +20,7 @@ const readDirNameLengthsProg = `function main(): i32 {
         Err(_) => { return 2; }
     }
     print("--");
-    match (read_dir_ino(args()[1])) {
+    match (filesystem.entries_ino(args()[1])) {
         Ok(es) => {
             for e in es {
                 print(e.name);

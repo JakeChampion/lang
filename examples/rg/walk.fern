@@ -171,7 +171,7 @@ function is_stdout(w: Walk, path: string, e: DirEntry): bool {
 
 // The entries of `dir`, by name with --sort path.
 function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
-  let raw = read_dir_ino_bytes(dir)?;
+  let raw = filesystem.entries_ino_bytes(dir)?;
   let list: DirEntry[] = [];
   for e in raw {
     let name = unsafe { string_from_bytes_unchecked(e.name) };

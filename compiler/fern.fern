@@ -4236,7 +4236,7 @@ function copy_package(src: string, dst: string): string {
     }
     let entries: string[] = [];
     let listed = false;
-    match read_dir(sdir) {
+    match filesystem.entries(sdir) {
       Ok(ns) => {
         entries = ns;
         listed = true;
@@ -5146,7 +5146,7 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
     }
     let entries: string[] = [];
     let listed = false;
-    match read_dir(sdir) {
+    match filesystem.entries(sdir) {
       Ok(ns2) => {
         entries = ns2;
         listed = true;
@@ -6069,7 +6069,7 @@ function explain_cli(pos: string[], embedded_root: string, code: string): i32 {
 }
 
 function explanations_dir(root: string): string {
-  if let Ok(_) = read_dir(root + "/explanations") {
+  if let Ok(_) = filesystem.entries(root + "/explanations") {
     return root + "/explanations";
   }
   util.clean_path(root + "/../syntax/diag/explanations")
@@ -6077,7 +6077,7 @@ function explanations_dir(root: string): string {
 
 function explain(dir: string, code: string): i32 {
   let codes: string[] = [];
-  if let Ok(names) = read_dir(dir) {
+  if let Ok(names) = filesystem.entries(dir) {
     for n in names {
       if n.len() > 3 && n.ends_with(".md") {
         codes = codes.append(slice_unchecked(n, 0, n.len() - 3).to_owned());
@@ -6449,7 +6449,7 @@ function dir_sources(dir: string): string[] {
   while ti < todo.len() {
     let d = todo[ti];
     ti += 1;
-    if let Ok(names) = read_dir(d) {
+    if let Ok(names) = filesystem.entries(d) {
       for n in names {
         let child = d + "/" + n;
         if util.is_dir(child) {

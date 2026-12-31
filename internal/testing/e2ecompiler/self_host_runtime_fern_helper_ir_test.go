@@ -162,7 +162,8 @@ function main(): i32 { match (filesystem.make_temporary_directory("ferntest")) {
 		},
 		{
 			"read_dir",
-			`function main(): i32 { match (read_dir("/tmp")) { Ok(es) => { return 0; }, Err(e) => { return 1; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.entries("/tmp")) { Ok(es) => { return 0; }, Err(e) => { return 1; } } }`,
 			"__fn___fern_read_dir",
 			[]string{"\n__fern_read_dir:", ".Lrd_g", ".Lrd_p2"},
 		},
@@ -235,7 +236,7 @@ function main(): i32 {
     match (remove_file("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (write_file("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (filesystem.make_temporary_directory("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
-    match (read_dir("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
+    match (filesystem.entries("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (remove_dir_all("/nope-parent/deep/tree")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     return r;
 }`

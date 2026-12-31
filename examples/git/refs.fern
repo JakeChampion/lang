@@ -846,7 +846,7 @@ pub function all_refs(r: Repo): Resolved[] {
 // The names of the files below the directory `dir`, as `prefix/...`.
 function loose_names(dir: string, prefix: string): string[] {
   let out: string[] = [];
-  let Ok(names) = read_dir_bytes(dir) else {
+  let Ok(names) = filesystem.entries_bytes(dir) else {
     return out;
   };
   for bytes in names {

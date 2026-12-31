@@ -920,7 +920,7 @@ function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
       tops = tops.append(first);
     }
   }
-  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: filesystem.entries(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
   pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok()
 }
 
@@ -1137,7 +1137,7 @@ function test_trash_sweep(): test.TestOutcome {
   let young = store.trash_name(now - 29i64 * day, top, "young.txt");
   let made = filesystem.make_directories(trash + "/" + store.trash_name(now - 40i64 * day, top, "Old folder")).is_ok() && write_file(trash + "/" + old, "o").is_ok() && write_file(trash + "/" + young, "y").is_ok() && write_file(trash + "/1~not ours", "n").is_ok();
   let count = store.sweep(top, now).unwrap_or(-1);
-  let left = read_dir(trash).unwrap_or([]);
+  let left = filesystem.entries(trash).unwrap_or([]);
   let none = store.sweep(top + "/absent", now).unwrap_or(-1);
   let removed = remove_dir_all(top);
   all([
@@ -1509,7 +1509,7 @@ function test_bundle(): test.TestOutcome {
   for at in 1..steps {
     let done = bundle.unpack_step(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone", at);
   }
-  let parts = read_dir(dir + "/out/parts").unwrap_or([]);
+  let parts = filesystem.entries(dir + "/out/parts").unwrap_or([]);
   let same = steps == 4 && read_file_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
   let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
   let removed = remove_dir_all(dir);

@@ -24,8 +24,8 @@ function main(): i32 {
     match (write_file("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
     match (filesystem.symlink("a.txt", "d/lnk")) { Err(_) => { return 11; }, Ok(_) => {} }
     let names: string[] = [];
-    match (read_dir("d")) { Ok(ns) => { names = ns; }, Err(_) => { return 4; } }
-    match (read_dir_ino("d")) {
+    match (filesystem.entries("d")) { Ok(ns) => { names = ns; }, Err(_) => { return 4; } }
+    match (filesystem.entries_ino("d")) {
         Err(_) => { return 5; },
         Ok(es) => {
             if (es.len() != names.len()) { return 6; }
@@ -46,8 +46,8 @@ function main(): i32 {
         },
     }
     let all: string[] = [];
-    match (read_dir_all("d")) { Ok(ns) => { all = ns; }, Err(_) => { return 12; } }
-    match (read_dir_ino_all("d")) {
+    match (filesystem.all_entries("d")) { Ok(ns) => { all = ns; }, Err(_) => { return 12; } }
+    match (filesystem.all_entries_ino("d")) {
         Err(_) => { return 13; },
         Ok(es) => {
             if (es.len() != all.len()) { return 14; }
@@ -60,7 +60,7 @@ function main(): i32 {
         },
     }
     print("dots " + ((all.len() - names.len()) as i64).to_string());
-    match (read_dir_ino("missing")) {
+    match (filesystem.entries_ino("missing")) {
         Ok(_) => { return 9; },
         Err(e) => {
             match (e) {

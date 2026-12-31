@@ -34,7 +34,7 @@ function test_save_and_list(): test.TestOutcome {
   let two = shown(store.list(d));
   let again = store.save(d, a, [turn("What is a fern?", "A plant."), turn("Why?", "It grows.")], "");
   let moved = shown(store.list(d));
-  let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, read_dir(d).unwrap_or([]).len().to_string()];
+  let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, filesystem.entries(d).unwrap_or([]).len().to_string()];
   let gone = remove_dir_all(d);
   test.assert_eq(got.join("\n"), "\n1\n2\n2:Second \"question\" | 1:What is a fern?\n3\n3:What is a fern? | 2:Second \"question\"\n2")
 }
