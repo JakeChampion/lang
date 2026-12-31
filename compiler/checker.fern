@@ -63315,6 +63315,68 @@ function lit_callee(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   LitInfer { ...out, demanded: out.demanded.truncate(first) }
 }
 
+// lit_given_number is the number type that an earlier use gave the literal
+// group of have, or want when the group is open or have is no literal group.
+function lit_given_number(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer): typeinfo.Type {
+  let k = lit_id(have);
+  if k < 0 || !is_integer(want) && !is_float(want) {
+    return want;
+  }
+  let w = st.width[lit_find(st, k)];
+  if w == LIT_OPEN_WIDTH || is_poly_float(st.width_types[w]) {
+    return want;
+  }
+  st.width_types[w]
+}
+
+// gcall_given_number is the number type that an earlier use gave the type
+// parameter tp of the call c, through the literal group of an argument or of
+// the receiver. It is want when no such group has a type.
+function gcall_given_number(c: ast.ExprCall, sig: FuncSig, tp: string, want: typeinfo.Type, s: Scope, st: LitInfer): typeinfo.Type {
+  if !is_integer(want) && !is_float(want) {
+    return want;
+  }
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let at = check_expr(c.args[k], s);
+    if lit_type_ids(at, []).len() == 0 {
+      continue;
+    }
+    if let Some(part) = typevar_part(sig_param_ref(sig, k), at, tp) {
+      if lit_width_given(part, st) {
+        return lit_given_number(part, want, st);
+      }
+    }
+  }
+  want
+}
+
+// typevar_part is the part of the type t at the place of the type parameter
+// tp in the reference r, as the `u8` of `Option[u8]` for `T` in `Option[T]`.
+function typevar_part(r: typeref.TypeRef, t: typeinfo.Type, tp: string): Option[typeinfo.Type] {
+  if r.is_tuple || r.is_view || typeref.ref_is_fn_value(r) {
+    return None;
+  }
+  if r.array_depth > 0 {
+    if let typeinfo.TypeArray(a) = t {
+      return typevar_part(typeref.elem_type_ref(r), a.elem, tp);
+    }
+    return None;
+  }
+  if r.args.len() == 0 {
+    return if r.base == tp { Some(t) } else { None };
+  }
+  let args = nominal_args(t);
+  if args.len() != r.args.len() {
+    return None;
+  }
+  for j in 0..args.len() {
+    if let Some(part) = typevar_part(r.args[j], args[j], tp) {
+      return Some(part);
+    }
+  }
+  None
+}
+
 function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let (ce, lifted, ok) = gcall_of(e, want, s);
   if !ok {
@@ -63324,8 +63386,14 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     let Some(sig) = gcall_sig(c, s) else {
       return st;
     };
-    let (bn, bt) = gc_bind_param(sig_ret_ref(sig), lifted, sig.typevars, s.type_names(), [], []);
+    let (bn, from_dest) = gc_bind_param(sig_ret_ref(sig), lifted, sig.typevars, s.type_names(), [], []);
     let (hn, ht) = call_type_bindings(sig, c, s);
+    // A literal group that an earlier use settled keeps its type.
+    let bt: typeinfo.Type[] = [];
+    for i in 0..bn.len() {
+      let hi = util.index_of_str(hn, bn[i]);
+      bt = bt.append(if hi >= 0 { gcall_given_number(c, sig, bn[i], from_dest[i], s, st) } else { from_dest[i] });
+    }
     // The destination gives each type parameter that no typed argument gives.
     let names: string[] = [];
     let types: typeinfo.Type[] = [];
