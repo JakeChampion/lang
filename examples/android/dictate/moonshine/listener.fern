@@ -23,7 +23,7 @@ enum Held {
 // `engine.Hearing.parts`.
 pub struct Done { ok: bool, text: string, parts: i32[] }
 
-pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
+pub struct Listener { service: worker.Service, answer: Option[Done] }
 
 function held(dir: string, kind: engine.Kind, nice: i32): Held {
   if nice > 0 {
@@ -132,7 +132,7 @@ function done_of(part: [u8]): Done {
 // directory `dir`. The call does not wait for the load. With `nice` above
 // 0, the worker gives way to the other work of the phone.
 pub function start(dir: string, kind: engine.Kind, nice: i32): Listener {
-  Listener { service: worker.service((): Held => held(dir, kind, nice), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None }
+  Listener { service: worker.service((): own Held => held(dir, kind, nice), (own h: Held, request: u8[], out: worker.Outbox): own Held => serve(h, request, out)), answer: None }
 }
 
 // True from `ask` to the answer of `poll`.

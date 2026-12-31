@@ -224,7 +224,7 @@ function run(json: bool, inputs: string[]): i32 {
 }
 
 function print_raw(s: string): () {
-  stdout().write(s);
+  let _ = stdout().write(s);
 }
 
 function main(): i32 {

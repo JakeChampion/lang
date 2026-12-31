@@ -140,7 +140,7 @@ function size_of(local: string): i64 {
     Ok(st) => st.size,
     Err(_) => 0i64,
   };
-  r.close();
+  let _ = r.close();
   size
 }
 

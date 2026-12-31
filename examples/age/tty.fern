@@ -38,9 +38,9 @@ function terminal(): Result[Terminal, string] {
 }
 
 function close(own t: Terminal): () {
-  t.output.close();
+  let _ = t.output.close();
   if t.own_input {
-    t.input.close();
+    let _ = t.input.close();
   }
 }
 
@@ -87,7 +87,7 @@ function read_password(r: Reader): Result[u8[], string] {
     return Err(text.errno_text(e));
   }
   let line = password_line(r);
-  r.termios_set(0, saved);
+  let _ = r.termios_set(0, saved);
   line
 }
 
@@ -102,9 +102,9 @@ function prompt_text(prompt: string): string {
 // age's readSecret: the prompt, then a line with no echo.
 pub function read_secret(prompt: string): Result[u8[], string] {
   let t = terminal()?;
-  t.output.write(prompt_text(prompt));
+  let _ = t.output.write(prompt_text(prompt));
   let s = read_password(t.input);
-  t.output.write(CLEAR_LINE);
+  let _ = t.output.write(CLEAR_LINE);
   close(t);
   s
 }
@@ -575,7 +575,7 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
     }
     rest = array.slice(rest, i, rest.len());
     if e.out.len() > 0 {
-      w.write_bytes(e.out);
+      let _ = w.write_bytes(e.out);
       e = Edit { ...e, out: [] };
     }
     if let Some(line) = done {
@@ -600,16 +600,16 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
 // age's term.ReadPublic: the prompt, then a line that the terminal shows.
 pub function read_public(prompt: string): Result[u8[], string] {
   let t = terminal()?;
-  t.output.write(prompt_text(prompt));
+  let _ = t.output.write(prompt_text(prompt));
   let line = match make_raw(t.input) {
     Ok(saved) => {
       let l = edit_line(t.input, t.output);
-      t.input.termios_set(0, saved);
+      let _ = t.input.termios_set(0, saved);
       l
     },
     Err(why) => Err(why),
   };
-  t.output.write(CLEAR_LINE);
+  let _ = t.output.write(CLEAR_LINE);
   close(t);
   line
 }
@@ -617,16 +617,16 @@ pub function read_public(prompt: string): Result[u8[], string] {
 // age's term.ReadCharacter: the prompt, then one byte in raw mode.
 pub function read_character(prompt: string): Result[u8, string] {
   let t = terminal()?;
-  t.output.write(prompt_text(prompt));
+  let _ = t.output.write(prompt_text(prompt));
   let c = match make_raw(t.input) {
     Ok(saved) => {
       let b = read_byte(t.input);
-      t.input.termios_set(0, saved);
+      let _ = t.input.termios_set(0, saved);
       b
     },
     Err(why) => Err(why),
   };
-  t.output.write(CLEAR_LINE);
+  let _ = t.output.write(CLEAR_LINE);
   close(t);
   c
 }

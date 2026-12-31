@@ -841,7 +841,7 @@ function record(f: File, r: Reader, pos: i64, st: FileStat): File {
 function close_file(own f: File): File {
   let closed = File { ...f, r: stdin(), has_fd: false };
   if f.has_fd && !f.is_stdin {
-    f.r.close();
+    let _ = f.r.close();
   }
   closed
 }
@@ -873,7 +873,7 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, 
   }
   if !s.forever {
     if !spec.is_stdin {
-      r.close();
+      let _ = r.close();
     }
     return (spec, out);
   }
@@ -906,7 +906,7 @@ function tail_file(f: File, own o: gnu.Stream, s: Settings, show: bool): (File, 
   }
   spec = File { ...spec, ignore: !(s.retry && s.by_name) };
   if !spec.is_stdin {
-    r.close();
+    let _ = r.close();
   }
   (spec, out)
 }
@@ -972,7 +972,7 @@ function recheck(own f: File, s: Settings): File {
   let new_file = false;
   if !ok {
     if opened && !spec.is_stdin {
-      nr.close();
+      let _ = nr.close();
       nr = stdin();
     }
     spec = close_file(spec);
@@ -992,7 +992,7 @@ function recheck(own f: File, s: Settings): File {
     gnu.error(gnu.quotea(spec.pretty) + " has been replaced;  following new file");
   } else {
     if !spec.is_stdin {
-      nr.close();
+      let _ = nr.close();
       nr = stdin();
     }
   }

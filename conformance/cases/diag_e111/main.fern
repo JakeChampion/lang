@@ -1,0 +1,40 @@
+function save(path: string): Result[i32, string] {
+  if path.len() == 0 {
+    return Err("no path");
+  }
+  return Ok(1);
+}
+
+struct Store {
+  root: string,
+}
+
+function (s: Store) flush(): Result[(), string] {
+  return Ok(());
+}
+
+function run(s: Store): Result[i32, string] {
+  // A statement that is only a call drops the error.
+  save("");
+  s.flush();
+  if s.root.len() > 0 {
+    save(s.root);
+  }
+  // Each of these uses or discards the result in the source.
+  let _ = save("a");
+  let n = save("b")?;
+  defer s.flush();
+  let last = () => save("c");
+  let tail = save("d");
+  return match tail {
+    Ok(v) => Ok(v + n),
+    Err(why) => last(),
+  };
+}
+
+function main(): i32 {
+  return match run(Store { root: "r" }) {
+    Ok(_) => 0,
+    Err(_) => 1,
+  };
+}

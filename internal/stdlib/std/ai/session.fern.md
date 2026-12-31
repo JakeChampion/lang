@@ -791,18 +791,18 @@ The service gives its own `End` after the handler returns. The handler returns i
 // A model in a worker process.
 // `peak` is the memory of the worker that its last answer told, and
 // `context` is the number of tokens of the context that it told.
-pub struct Session { service: worker.Service[Held], peak: i32, context: i32 }
+pub struct Session { service: worker.Service, peak: i32, context: i32 }
 
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
+  Session { service: worker.service((): own Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
 }
 
 // Starts a worker that loads the checkpoint of a model that reads
 // pictures in the directory `dir`. The call does not wait for the load.
 pub function start_viewer(dir: string): Session {
-  Session { service: worker.service((): Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer_seen(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
+  Session { service: worker.service((): own Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): own Held => answer_seen(h, request, (part: u8[]): bool => out.emit(part), (): bool => !out.cancelled())), peak: 0, context: 0 }
 }
 
 // One answer of a scripted session: the worker writes `text` for a prompt
@@ -841,7 +841,7 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
 // the first line of `lines` for that prompt. A test of a program that
 // uses a session gives it the answers of a model in this way.
 pub function scripted(lines: Line[]): Session {
-  Session { service: worker.service((): Held => Held { dir: "", model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 }
+  Session { service: worker.service((): own Held => Held { dir: "", model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): own Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 }
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -907,7 +907,7 @@ pub function (own s: Session) cancel(): Session {
   Session { service: s.service.cancel(), peak: s.peak, context: s.context }
 }
 
-function turned(own service: worker.Service[Held], peak: i32, context: i32, event: worker.Event): (Session, Event) {
+function turned(own service: worker.Service, peak: i32, context: i32, event: worker.Event): (Session, Event) {
   match event {
     worker.Part(part) => {
       let out = event_of(part);

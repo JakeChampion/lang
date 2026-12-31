@@ -269,14 +269,14 @@ function write_synced(path: string, text: string): Result[(), IoError] {
   match w.write(text) {
     Ok(_) => {},
     Err(e) => {
-      w.close();
+      let _ = w.close();
       return Err(e);
     }
   }
   match w.fsync() {
     Ok(_) => {},
     Err(e) => {
-      w.close();
+      let _ = w.close();
       return Err(e);
     }
   }
@@ -290,7 +290,7 @@ pub function (s: Store) save(): Result[(), KvError] {
   match write_synced(tmp, s.encode()) {
     Ok(_) => {},
     Err(e) => {
-      remove_file(tmp);
+      let _ = remove_file(tmp);
       return Err(Io(e));
     }
   }

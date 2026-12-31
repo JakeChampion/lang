@@ -375,7 +375,7 @@ pub function create(path: string): Result[Writer, string] {
   };
   let mask = filemode.mask();
   if let Err(e) = filemode.set(path, 384 & ~mask) {
-    w.close();
+    let _ = w.close();
     return Err(f"failed to open output file {q(path)}: chmod {path}: {text.errno_text(e)}");
   }
   Ok(w)

@@ -33,7 +33,7 @@ The module does not paint `textPath`, the attributes `rotate` and `textLength`, 
 
 ## Contracts
 
-- A drawing with no `width` and no `height` has the size of its `viewBox`. With no `viewBox` also, its size is 300 by 150.
+- A drawing with no `width` and no `height` has the size of its `viewBox`, and `stretches` is true. A browser gives such a drawing the full width of its column. With no `viewBox` also, its size is 300 by 150.
 - A picture has `MAX_PIXELS` pixels at most. `render` gives a picture of 0 by 0 pixels for a larger one, and for a side less than 1.
 - The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. An element that refers to itself, and a small file that repeats an element very many times, thus come to an end.
 - The paint does not go into more than 64 elements, each in the one before it.
@@ -824,8 +824,10 @@ function unwritten(_w: Words): Written {
 }
 
 // The drawing of the `svg` element `node` of `source`. `width` and
-// `height` are its size in CSS pixels.
-pub struct Drawing { source: Source, node: i32, width: f64, height: f64 }
+// `height` are its size in CSS pixels. `stretches` tells that the drawing
+// gives only the ratio of its sides. A page then gives it the full width
+// of its column.
+pub struct Drawing { source: Source, node: i32, width: f64, height: f64, stretches: bool }
 
 // The pixels of a drawing. Each pixel has its red, its green, its blue
 // and its alpha, and the three levels are multiplied by the alpha.
@@ -919,13 +921,13 @@ pub function (s: Source) drawing(n: i32): Drawing {
   let shape = view_box(s.document.attribute(n, "viewBox").unwrap_or(""));
   let (w, h) = if let Some(b) = shape { (b.width, b.height) } else { (300.0, 150.0) };
   if width > 0.0 && height > 0.0 {
-    return Drawing { source: s, node: n, width: width, height: height };
+    return Drawing { source: s, node: n, width: width, height: height, stretches: false };
   }
   if shape.is_none() {
-    return Drawing { source: s, node: n, width: if width > 0.0 { width } else { w }, height: if height > 0.0 { height } else { h } };
+    return Drawing { source: s, node: n, width: if width > 0.0 { width } else { w }, height: if height > 0.0 { height } else { h }, stretches: false };
   }
   let scale = if width > 0.0 { width / w } else if height > 0.0 { height / h } else { 1.0 };
-  Drawing { source: s, node: n, width: w * scale, height: h * scale }
+  Drawing { source: s, node: n, width: w * scale, height: h * scale, stretches: width <= 0.0 && height <= 0.0 }
 }
 
 // The drawing of the text of an SVG file.

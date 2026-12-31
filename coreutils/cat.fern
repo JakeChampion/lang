@@ -447,7 +447,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
           Ok(pos) => {
             if pos < in_stat.size {
               if !stdin_input {
-                r.close();
+                let _ = r.close();
               }
               return fail(s, gnu.quotef(path) + ": input file is output file");
             }
@@ -458,7 +458,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
     },
     Err(e) => {
       if !stdin_input {
-        r.close();
+        let _ = r.close();
       }
       return fail(s, gnu.quotef(path) + ": " + gnu.io_error_text(e));
     }
@@ -502,7 +502,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
     }
   }
   if !stdin_input {
-    r.close();
+    let _ = r.close();
   }
   s = drain(s);
   State { ...s, w: gnu.flush(s.w) }

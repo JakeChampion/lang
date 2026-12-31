@@ -1242,7 +1242,7 @@ function compare_contents(run: Run, nested: bool, sides: Side[]): i32 {
   // GNU diff closes standard input after the comparison that reads it. A
   // captured run is a child process of GNU diff3, and its close is its own.
   if !run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN) {
-    stdin().close();
+    let _ = stdin().close();
   }
   let status = 0;
   for t in [t0, t1] {
@@ -1320,7 +1320,7 @@ function read_side(s: Side): Contents {
   match open_reader(s.name) {
     Ok(r) => {
       let c = read_contents(r, s);
-      r.close();
+      let _ = r.close();
       c
     },
     Err(e) => Contents { bytes: [], blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e), read_failed: false },
@@ -2566,16 +2566,16 @@ function paginate(run: Run, bytes: u8[]): () {
   };
   let pid = process.fork();
   if pid == 0 {
-    p.r.dup_onto(0);
+    let _ = p.r.dup_onto(0);
     let rc = process.exec_as(PR_PROGRAM, [PR_PROGRAM, "-h", run.pager.get()], process.environment());
     exit(if rc == -errno.ENOENT { 127 } else { 126 });
   }
   if pid < 0 {
     fatal(run, "fork: " + errno.text(-pid));
   }
-  p.r.close();
-  p.w.write_bytes(bytes);
-  p.w.close();
+  let _ = p.r.close();
+  let _ = p.w.write_bytes(bytes);
+  let _ = p.w.close();
   let st = process.wait_status(pid);
   let code = st >> 8 & 255;
   if (st & 127) == 0 && code == 0 {

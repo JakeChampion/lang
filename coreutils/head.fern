@@ -505,7 +505,7 @@ function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.St
     out = copy_head(r, out, s, name);
   }
   if !stdin_input {
-    r.close();
+    let _ = r.close();
   }
   out
 }

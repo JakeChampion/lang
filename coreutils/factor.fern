@@ -1033,7 +1033,7 @@ function handle_stdin(st: State, exponents: bool): State {
       buf_push_bytes_range(carry, chunk, lim, n);
     }
   }
-  r.close();
+  let _ = r.close();
   if carry != 0 as usize && buf_len(carry) > 0 {
     let start = buf_len(h);
     let token = buf_take_bytes(carry);

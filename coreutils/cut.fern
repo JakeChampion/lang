@@ -560,7 +560,7 @@ function run(files: string[], s: Settings): i32 {
             ok = false;
           }
           if !is_stdin {
-            r.close();
+            let _ = r.close();
             r = stdin();
           }
           have_reader = false;
@@ -593,7 +593,7 @@ function run(files: string[], s: Settings): i32 {
             got = chunk.len() > 0;
           } else {
             if !is_stdin {
-              r.close();
+              let _ = r.close();
               r = stdin();
             }
             have_reader = false;

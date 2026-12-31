@@ -491,7 +491,12 @@ pub function array_of_spelling(elem: string): string {
 }
 
 pub function elem_spelling(arr: string): string {
-  let el = slice_unchecked(arr, 0, arr.len() - 2).to_owned();
+  ungrouped_fn(slice_unchecked(arr, 0, arr.len() - 2).to_owned())
+}
+
+// A function type in parentheses, as it is as a part of an array or of a
+// tuple, gives the function type. Each other spelling is unchanged.
+pub function ungrouped_fn(el: string): string {
   if el.len() < 2 || el[0] != b'(' || el[el.len() - 1] != b')' {
     return el;
   }

@@ -32,14 +32,14 @@ function answer(c: server.Connection, echo: bool, answered: i32): string {
   match c.read(time.duration_seconds(5)) {
     Ok(got) => {
       if got.ended && got.data.len() == 0 {
-        got.conn.close();
+        let _ = got.conn.close();
         return f"answered {answered} then closed";
       }
       let reply = if echo { got.data } else { "HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nhello".bytes() };
       match got.conn.write(reply) {
         Ok(sent) => {
           if got.ended {
-            sent.close();
+            let _ = sent.close();
             return f"answered {answered + 1} then closed";
           }
           return answer(sent, echo, answered + 1);
@@ -50,7 +50,7 @@ function answer(c: server.Connection, echo: bool, answered: i32): string {
       }
     },
     Err(e) => {
-      c.close();
+      let _ = c.close();
       return "recv: " + e.message();
     }
   }

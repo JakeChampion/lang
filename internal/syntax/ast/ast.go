@@ -190,6 +190,9 @@ type DynTraitType struct {
 	Traits        []string
 	Args          [][]Type
 	AssocBindings [][]AssocBinding
+	// Written is the type in the order of the source. Only the parser sets
+	// it, and only the formatter reads it.
+	Written *DynTraitType
 }
 
 type AssocBinding struct {
@@ -997,6 +1000,16 @@ func ReceiverNamespace(t Type) (string, bool) {
 		return TupleNamespace(len(t.Elems)), true
 	}
 	return ReceiverTypeName(t)
+}
+
+// Structural reports a type with no name of its own: an array, a view or a
+// tuple.
+func Structural(t Type) bool {
+	switch t.(type) {
+	case ArrayType, SliceType, TupleType:
+		return true
+	}
+	return false
 }
 
 // TupleNamespace is the method namespace of a tuple with arity elements.

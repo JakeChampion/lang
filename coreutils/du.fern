@@ -595,7 +595,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
         stack = kept;
         match frame.dir {
           Some(d) => {
-            d.close();
+            let _ = d.close();
           },
           None => {}
         }
@@ -704,7 +704,7 @@ function slurp(path: string): Slurp {
   }
   let result = io.read_all_bytes(r);
   if path != "-" {
-    r.close();
+    let _ = r.close();
   }
   match result {
     Ok(bytes) => {
@@ -1049,7 +1049,7 @@ pub function main(): i32 {
 
   let code = walk(c, names, stream, files0);
   if have_files0 && files0 != "-" {
-    source.close();
+    let _ = source.close();
   }
   code
 }

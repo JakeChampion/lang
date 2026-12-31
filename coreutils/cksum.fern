@@ -199,14 +199,14 @@ function plain_reader(own r: Reader, sel: i32, owned: bool): Result[Plain, IoErr
       },
       Err(e) => {
         if owned {
-          r.close();
+          let _ = r.close();
         }
         return Err(e);
       }
     }
   }
   if owned {
-    r.close();
+    let _ = r.close();
   }
   Ok(p)
 }

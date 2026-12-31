@@ -138,17 +138,17 @@ function test_transforms(): test.TestOutcome {
 
 function sized(attributes: string): string {
   let d = drawing(attributes, "");
-  f"{d.width as i32} {d.height as i32}"
+  f"{d.width as i32} {d.height as i32}" + (if d.stretches { " stretches" } else { "" })
 }
 
 function test_size(): test.TestOutcome {
   all_of([
     test.assert_eq(sized("width='30' height='40'"), "30 40"),
     test.assert_eq(sized("width='1in' height='3pt'"), "96 4"),
-    test.assert_eq(sized("viewBox='0 0 50 80'"), "50 80"),
+    test.assert_eq(sized("viewBox='0 0 50 80'"), "50 80 stretches"),
     test.assert_eq(sized("viewBox='0 0 50 80' width='100'"), "100 160"),
     test.assert_eq(sized("viewBox='0,0,50,80' height='40'"), "25 40"),
-    test.assert_eq(sized("viewBox='0 0 50 80' width='100%' height='100%'"), "50 80"),
+    test.assert_eq(sized("viewBox='0 0 50 80' width='100%' height='100%'"), "50 80 stretches"),
     test.assert_eq(sized(""), "300 150"),
     test.assert_eq(sized("viewBox='0 0 0 9'"), "300 150"),
     test.assert_eq(sized("viewBox='0 0 9' height='-4'"), "300 150"),

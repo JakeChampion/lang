@@ -317,7 +317,7 @@ function slurp(path: string, w: io_buffered.BufWriter): u8[] {
     }
   }
   if path != "-" && path != "" {
-    r.close();
+    let _ = r.close();
   }
   let out = buf_take_bytes(h);
   buf_free(h);

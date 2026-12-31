@@ -467,7 +467,7 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64, info: Fi
 function release(own held: Option[Dir]): () {
   match held {
     Some(d) => {
-      d.close();
+      let _ = d.close();
     },
     None => {}
   }

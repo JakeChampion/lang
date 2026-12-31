@@ -40,7 +40,7 @@ function main(): () {
       print(e);
     }
   }
-  pick([Ok(9)], Err(1 as u8));
+  let _ = pick([Ok(9)], Err(1 as u8));
   let d = pick([Ok(1.5)], Err(1 as u8));
   match (d) {
     Ok(v) => {

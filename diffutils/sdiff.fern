@@ -386,7 +386,7 @@ function give_help(m: Merge): () {
   h += "s:\tSilently include common lines.\n";
   h += "v:\tVerbosely include common lines.\n";
   h += "q:\tQuit.\n";
-  stderr().write(h);
+  let _ = stderr().write(h);
 }
 
 // One command of the user: its letter, and the letter after 'e'.
@@ -660,9 +660,9 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
   let pid = process.fork();
   if pid == 0 {
     let _ = signal.default(signal.SIGPIPE);
-    p.r.close();
-    p.w.dup_onto(1);
-    p.w.close();
+    let _ = p.r.close();
+    let _ = p.w.dup_onto(1);
+    let _ = p.w.close();
     if cfg.program.len() == 0 {
       process.set_arguments(argv);
       exit(diff.run_diff(argv));
@@ -674,7 +674,7 @@ function forked_commands(cfg: Cfg, argv: string[]): Commands {
     gnu.error("fork: " + errno.text(-pid));
     exit(EXIT_TROUBLE);
   }
-  p.w.close();
+  let _ = p.w.close();
   Commands { lines: lines_from(p.r), pid: pid, status: 0 }
 }
 
@@ -683,7 +683,7 @@ function finish_commands(own c: Commands): i32 {
     let pid = c.pid;
     let lines = c.lines;
     if let Some(reader) = lines.source {
-      reader.close();
+      let _ = reader.close();
     }
     return process.wait_status(pid);
   }
@@ -883,8 +883,8 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   if let Err(e) = s.w.close() {
     quit(r.pid, "fclose: " + gnu.io_error_text(e));
   }
-  lfile.close();
-  rfile.close();
+  let _ = lfile.close();
+  let _ = rfile.close();
   let status = finish_commands(r);
   if !ok {
     return EXIT_TROUBLE;

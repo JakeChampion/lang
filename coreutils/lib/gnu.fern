@@ -95,16 +95,16 @@ function is_closed(st: Result[FileStat, IoError]): bool {
 function open_contrary(fd: i32): Result[i32, IoError] {
   if fd != 0 {
     let r = open_reader("/dev/null")?;
-    r.dup_onto(fd);
-    r.close();
+    let _ = r.dup_onto(fd);
+    let _ = r.close();
     return Ok(fd);
   }
   let w = match open_writer("/dev/full") {
     Ok(w) => w,
     Err(_) => open_writer("/dev/null")?,
   };
-  w.dup_onto(fd);
-  w.close();
+  let _ = w.dup_onto(fd);
+  let _ = w.close();
   Ok(fd)
 }
 
@@ -112,7 +112,7 @@ function open_contrary(fd: i32): Result[i32, IoError] {
 // writer keeps it, and close_stdout reports it.
 pub function error_out(o: io_buffered.BufWriter, msg: string): io_buffered.BufWriter {
   if stdout_open() {
-    o.flush();
+    let _ = o.flush();
   }
   error(msg);
   o
@@ -120,7 +120,7 @@ pub function error_out(o: io_buffered.BufWriter, msg: string): io_buffered.BufWr
 
 pub function error_out_bytes(o: io_buffered.BufWriter, msg: u8[]): io_buffered.BufWriter {
   if stdout_open() {
-    o.flush();
+    let _ = o.flush();
   }
   let h = buf_new(msg.len());
   buf_push(h, prog());
@@ -130,7 +130,7 @@ pub function error_out_bytes(o: io_buffered.BufWriter, msg: u8[]): io_buffered.B
   let bytes = buf_take_bytes(h);
   buf_free(h);
   let diagnostic = stderr();
-  diagnostic.write_bytes(bytes);
+  let _ = diagnostic.write_bytes(bytes);
   o
 }
 
@@ -1599,7 +1599,7 @@ function die_fault(g: Getopt, msg: string): () {
     eprint(g.hint);
   }
   if g.package == "sed" {
-    stderr().write(g.help);
+    let _ = stderr().write(g.help);
     exit(g.status);
   }
   try_help_in(g.package, g.status);
@@ -2150,7 +2150,7 @@ pub function move_to_backup(path: string, dest: string, control: i32, suffix: st
 
 pub function prompt(msg: string): bool {
   let w = stderr();
-  w.write(prog() + ": " + msg);
+  let _ = w.write(prog() + ": " + msg);
   yesno()
 }
 

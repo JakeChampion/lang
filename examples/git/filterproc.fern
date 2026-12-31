@@ -56,10 +56,10 @@ pub function apply(p: Processes, cmd: string, top: string, path: string, input: 
     return Applied { ok: false, bytes: input, errors: errors, fatal: "" };
   }
   let before = signal.disposition(signal.SIGPIPE);
-  signal.ignore(signal.SIGPIPE);
+  let _ = signal.ignore(signal.SIGPIPE);
   let (status, ok, output, request_errors, fatal) = request(p, cmd, path, input, wanted, blob);
   if before != Some(signal.Ignored) {
-    signal.default(signal.SIGPIPE);
+    let _ = signal.default(signal.SIGPIPE);
   }
   errors = errors.concat(request_errors);
   if fatal != "" {
@@ -175,10 +175,10 @@ function start(p: Processes, cmd: string, top: string): (bool, string[], string)
   };
   p.live.set(p.live.replace([]).append(Live { cmd: cmd, child: child, caps: 0 }));
   let before = signal.disposition(signal.SIGPIPE);
-  signal.ignore(signal.SIGPIPE);
+  let _ = signal.ignore(signal.SIGPIPE);
   let (caps, problem, fatal) = handshake(p, cmd);
   if before != Some(signal.Ignored) {
-    signal.default(signal.SIGPIPE);
+    let _ = signal.default(signal.SIGPIPE);
   }
   if fatal != "" {
     return (false, problem, fatal);

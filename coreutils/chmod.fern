@@ -458,7 +458,7 @@ function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: 
           st = unreachable(st, s, path, "cannot read directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
         }
       }
-      d.close();
+      let _ = d.close();
     },
     Err(e) => {
       st = unreachable(st, s, path, "cannot read directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));

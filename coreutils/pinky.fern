@@ -280,13 +280,13 @@ function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: st
         match r.read_chunk_bytes(4096) {
           Ok(chunk) => {
             if chunk.len() == 0 {
-              r.close();
+              let _ = r.close();
               return out;
             }
             out = gnu.check(out.write_bytes(chunk));
           },
           Err(_) => {
-            r.close();
+            let _ = r.close();
             return out;
           }
         }

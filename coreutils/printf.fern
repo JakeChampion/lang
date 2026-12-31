@@ -21,13 +21,13 @@ function load_ctype(own p: Pf): Pf {
 }
 
 function emit(own p: Pf, s: string): Pf {
-  p.o.write_string(s);
+  let _ = p.o.write_string(s);
   p
 }
 
 function emit_byte(own p: Pf, b: i32): Pf {
   buf_push_byte(p.o.handle(), b);
-  p.o.settle();
+  let _ = p.o.settle();
   p
 }
 
@@ -38,18 +38,18 @@ function emit_range(own p: Pf, s: string, lo: i32, hi: i32): Pf {
   if lo == 0 && hi == s.len() {
     return emit(p, s);
   }
-  p.o.write_range(s, lo, hi);
+  let _ = p.o.write_range(s, lo, hi);
   p
 }
 
 function diag(own p: Pf, msg: string): Pf {
-  p.o.flush();
+  let _ = p.o.flush();
   gnu.error(msg);
   p
 }
 
 function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suffix: string): Pf {
-  p.o.flush();
+  let _ = p.o.flush();
   let h = buf_new(prefix.len() + hi - lo + suffix.len());
   buf_push(h, gnu.prog());
   buf_push(h, ": ");
@@ -60,7 +60,7 @@ function diag_range(own p: Pf, prefix: string, s: string, lo: i32, hi: i32, suff
   let bytes = buf_take_bytes(h);
   buf_free(h);
   let w = stderr();
-  w.write_bytes(bytes);
+  let _ = w.write_bytes(bytes);
   p
 }
 

@@ -1191,7 +1191,7 @@ function small_branch(f: ssasem.Func, calls: i32, cycle: i32): bool {
 }
 
 function small_branch_body(f: ssasem.Func): bool {
-  ssasem.is_scalar(f.result) && spliceable(f, max_shared_insts()) && !loops(f.graph)
+  number_or_index(f, f.result) && spliceable(f, max_shared_insts()) && !loops(f.graph)
 }
 
 // A body called once stays out of a small branch that it would grow past the
@@ -1987,6 +1987,12 @@ function leaf_call(f: ssasem.Func, ins: ssa.SInst): bool {
   ins.kind_tag == ssasem.call() && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph)
 }
 
+// A value of an enum with no payload is the index of its variant, so it is a
+// word with no count, as a number is.
+function number_or_index(f: ssasem.Func, t: typeinfo.Type): bool {
+  ssasem.is_scalar(t) || ssasem.immediate_enum(f, t)
+}
+
 function lane_or_number(t: typeinfo.Type): bool {
   ssasem.is_scalar(t) || typeinfo.is_lanes(t)
 }
@@ -2054,10 +2060,10 @@ function measured_field(f: ssasem.Func, ins: ssa.SInst): bool {
   read
 }
 
-// A scalar element or word read, or a length, borrows its array, string or
-// view and carries no ownership units.
+// A read of a number, of the index of a variant or of a word, or a length,
+// borrows its array, string or view and carries no ownership units.
 function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) && !ssasem.is_usize(f.values[ins.result]) {
+  if ins.result < 0 || !number_or_index(f, f.values[ins.result]) && !ssasem.is_usize(f.values[ins.result]) {
     return false;
   }
   if ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index() {
@@ -2369,7 +2375,7 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
       if !leaf_kind(ins.kind_tag) && !leaf_array_op(f, ins) && !leaf_record_build(f, ins) && !leaf_record_call(f, ins) && !leaf_call(f, ins) && !lent_to_kernels(f, ins) {
         return false;
       }
-      if (ins.kind_tag == ssasem.record_get() && !measured_field(f, ins) || ins.kind_tag == ssasem.variant_get() && member_read(f, ins)) && !ssasem.is_scalar(f.values[ins.result]) {
+      if (ins.kind_tag == ssasem.record_get() && !measured_field(f, ins) || ins.kind_tag == ssasem.variant_get() && member_read(f, ins)) && !number_or_index(f, f.values[ins.result]) {
         return false;
       }
       if ins.kind_tag == ssasem.param() {

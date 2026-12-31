@@ -126,7 +126,7 @@ function main(): i32 {
     let r = stdin();
     let w = stdout();
     read_all(plugin.conn_of(r, w, "test"));
-    stdout().write(answer);
+    let _ = stdout().write(answer);
     if (mode() == "crash") {
       return 1;
     }

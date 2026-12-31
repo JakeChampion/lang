@@ -271,18 +271,18 @@ function temp_directory(): string {
 // unless AGEDEBUG asks for it, and the temporary directory. An exec that
 // fails writes its errno to the status pipe.
 function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin: Pipe, status: Pipe, debug: bool): () {
-  to_plugin.r.dup_onto(0);
-  from_plugin.w.dup_onto(1);
+  let _ = to_plugin.r.dup_onto(0);
+  let _ = from_plugin.w.dup_onto(1);
   if !debug {
     if let Ok(null) = open_writer("/dev/null") {
-      null.dup_onto(2);
+      let _ = null.dup_onto(2);
     }
   }
-  workdir.change(temp_directory());
-  signal.default(SIGPIPE);
+  let _ = workdir.change(temp_directory());
+  let _ = signal.default(SIGPIPE);
   let rc = process.exec_as(path, argv, process.environment());
   let code = 0 - rc;
-  status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
+  let _ = status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
   exit(127);
 }
 
@@ -316,21 +316,21 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
   let Ok(status) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
-  signal.ignore(SIGPIPE);
+  let _ = signal.ignore(SIGPIPE);
   let pid = process.fork();
   if pid == 0 {
     exec_plugin(path, [file, "--age-plugin=" + protocol], to_plugin, from_plugin, status, debug);
   }
-  to_plugin.r.close();
-  from_plugin.w.close();
-  status.w.close();
+  let _ = to_plugin.r.close();
+  let _ = from_plugin.w.close();
+  let _ = status.w.close();
   let failed = status.r.read_chunk_bytes(1);
-  status.r.close();
+  let _ = status.r.close();
   if let Ok(b) = failed {
     if b.len() == 1 {
       process.wait_code(pid);
-      to_plugin.w.close();
-      from_plugin.r.close();
+      let _ = to_plugin.w.close();
+      let _ = from_plugin.r.close();
       return Err(StartFailure { msg: f"fork/exec {path}: {errno_message(b[0] as i32)}", missing: false });
     }
   }
@@ -345,11 +345,11 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 // age's clientConnection.Close: close the pipes, interrupt the plugin and
 // wait for it.
 pub function close(own c: Conn): () {
-  c.w.close();
+  let _ = c.w.close();
   source.close(c.src);
-  signal.send(c.pid, SIGINT);
+  let _ = signal.send(c.pid, SIGINT);
   process.wait_code(c.pid);
-  signal.default(SIGPIPE);
+  let _ = signal.default(SIGPIPE);
 }
 
 // age's NotFoundError.
@@ -377,7 +377,7 @@ pub struct Wrapped { stanzas: format.Stanza[], labels: Option[string[]] }
 function handled(c: Conn, st: format.Stanza): Result[bool, string] {
   if st.kind == "msg" {
     let line = f"age: {c.name} plugin: {text.ascii(st.body)}";
-    stderr().write(if line.ends_with("\n") { line } else { line + "\n" });
+    let _ = stderr().write(if line.ends_with("\n") { line } else { line + "\n" });
     return written(send_plain(c, "ok", []));
   }
   if st.kind == "request-secret" || st.kind == "request-public" {

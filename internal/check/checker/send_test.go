@@ -107,7 +107,7 @@ function main(): i32 { let w = worker.spawn((): Cell[i32] => cell_new(1)); retur
 			`type argument T = Cell[i32] does not implement trait worker.Send required by worker.spawn`},
 		{"service_state_stays", `import "std/worker";
 struct Held { p: worker.Pool, n: i32 }
-function main(): i32 { let s = worker.service((): Held => Held { p: worker.pool(1, (b: u8[]): u8[] => b), n: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => h); return 0; }`, ""},
+function main(): i32 { let s = worker.service((): own Held => Held { p: worker.pool(1, (b: u8[]): u8[] => b), n: 0 }, (own h: Held, request: u8[], out: worker.Outbox): own Held => h); return 0; }`, ""},
 		{"bound_unsatisfied", twice + `function main(): i32 { let p: (Cell[i32], Cell[i32]) = twice(cell_new(1)); return p.0.get(); }`,
 			`type argument T = Cell[i32] does not implement trait worker.Send required by twice`},
 		{"impl_by_hand", `import "std/worker";

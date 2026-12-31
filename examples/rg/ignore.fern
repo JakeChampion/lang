@@ -690,7 +690,7 @@ function first_line(path: string, optional: bool): Result[Option[string], string
     Err(e) => { return if optional { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
   };
   let result = io.read_line(reader);
-  reader.close();
+  let _ = reader.close();
   let record = match result {
     Ok(value) => value,
     Err(InvalidUtf8(_)) => { return Err(path + ": stream did not contain valid UTF-8"); },

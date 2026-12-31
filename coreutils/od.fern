@@ -389,7 +389,7 @@ function byte_error(prefix: string, c: i32, suffix: string): () {
   buf_push_byte(h, 10);
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  stderr().write_bytes(bytes);
+  let _ = stderr().write_bytes(bytes);
 }
 
 function byte_str(c: i32): string {
@@ -1189,7 +1189,7 @@ function input_label(s: Src): string {
 function src_close(own s: Src): Src {
   let closed = Src { ...s, r: stdin(), open: false };
   if s.open && !s.is_stdin {
-    s.r.close();
+    let _ = s.r.close();
   }
   closed
 }

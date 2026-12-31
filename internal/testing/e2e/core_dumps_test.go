@@ -25,14 +25,14 @@ function main(): i32 {
     if (process.wait_status(a) != 1280) { return 3; }
     let b: i32 = process.fork();
     if (b == 0) {
-        signal.raise(15);
+        let _ = signal.raise(15);
         exit(9);
     }
     if (process.wait_status(b) != 15) { return 4; }
     if (process.wait_status(a) != 0 - 10) { return 5; }
     if (!process.disable_dumps()) { return 6; }
     if (args().len() > 1) { return 0; }
-    signal.raise(3);
+    let _ = signal.raise(3);
     return 7;
 }
 `

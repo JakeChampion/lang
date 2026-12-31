@@ -61,7 +61,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    eprint(\"x\");\n" +
 		"    let rd: Reader = stdin();\n" +
 		"    match (rd.read_chunk(64)) { Ok(_) => {}, Err(_) => {} }\n" +
-		"    rd.close();\n" +
+		"    let _ = rd.close();\n" +
 		"    return b.len();\n" +
 		"}\n"
 	srcFile := filepath.Join(t.TempDir(), "rb_ir.fern")
@@ -196,7 +196,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    eprint(\"x\");\n" +
 		"    let rd: Reader = stdin();\n" +
 		"    match (rd.read_chunk(64)) { Ok(_) => {}, Err(_) => {} }\n" +
-		"    rd.close();\n" +
+		"    let _ = rd.close();\n" +
 		"    return b.len();\n" +
 		"}\n"
 	srcFile := filepath.Join(t.TempDir(), "rb_darwin.fern")

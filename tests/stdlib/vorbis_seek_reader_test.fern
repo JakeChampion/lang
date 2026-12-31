@@ -74,7 +74,7 @@ function fixture(encoded: string, layout: string, golden: string): Result[(), st
   let Ok(writer) = open_exclusive(path) else {
     return Err("create fixture");
   };
-  defer { remove_file(path); }
+  defer { let _ = remove_file(path); }
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
   if wrote.is_err() || closed.is_err() {

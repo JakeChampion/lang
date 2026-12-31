@@ -180,7 +180,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
     return fail(f"failed to write output: write {if o.output.len() > 0 { o.output } else { "/dev/stdout" }}: {text.errno_text(e)}");
   }
   if o.output.len() > 0 {
-    out.close();
+    let _ = out.close();
   }
   0
 }

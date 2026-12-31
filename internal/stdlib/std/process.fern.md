@@ -123,8 +123,8 @@ function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
   let out = pipe()?;
   match pipe() {
     Err(e) => {
-      out.r.close();
-      out.w.close();
+      let _ = out.r.close();
+      let _ = out.w.close();
       return Err(e);
     },
     Ok(err) => {
@@ -133,10 +133,10 @@ function __proc_pipes(): Result[(Pipe, Pipe, Pipe), IoError] {
           return Ok((out, err, status));
         },
         Err(e) => {
-          out.r.close();
-          out.w.close();
-          err.r.close();
-          err.w.close();
+          let _ = out.r.close();
+          let _ = out.w.close();
+          let _ = err.r.close();
+          let _ = err.w.close();
           return Err(e);
         }
       }

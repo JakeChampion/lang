@@ -7,6 +7,7 @@ and it sets a live wallpaper with the wallpaper picker. A check imports
 this module from tests/android.
 """
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -34,6 +35,9 @@ CLASS_ERRORS = re.compile(r"NoSuchMethodError|NoSuchFieldError|NoClassDefFoundEr
 
 # The file of the device that gets each tree of UI Automator.
 TREE = "/sdcard/fern-ui.xml"
+
+# The files of the downloads in MediaStore.
+DOWNLOADS = "content://media/external/downloads"
 
 # The buttons of the wallpaper picker that set a wallpaper, from the one
 # that a check taps first. A picker shows the button of the preview, and
@@ -159,6 +163,27 @@ def read_until(read, shown, timeout=20):
         if shown(got) or time.monotonic() >= deadline:
             return got
         time.sleep(0.5)
+
+
+def media_id(rows):
+    """The id of the one row that a query of MediaStore gave, or None."""
+    m = re.fullmatch(r"Row: 0 _id=([0-9]+)", rows.strip())
+    return m.group(1) if m else None
+
+
+def downloaded(name, mime, data):
+    """Puts a file with the bytes `data` in the downloads of MediaStore, and
+    gives its content URI. None, with a failure, when it cannot."""
+    adb("shell", "rm", "-f", f"/sdcard/Download/{name}", check=False)
+    adb("shell", "content", "insert", "--uri", DOWNLOADS, "--bind", f"_display_name:s:{name}", "--bind", f"mime_type:s:{mime}")
+    rows = adb("shell", "content", "query", "--uri", DOWNLOADS, "--projection", "_id", "--where", shlex.quote(f"_display_name='{name}'"))
+    row = media_id(rows)
+    if not row:
+        fail(f"MediaStore did not give one row for {name}: {rows!r}")
+        return None
+    uri = f"{DOWNLOADS}/{row}"
+    subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri], input=data, check=True, capture_output=True, timeout=45)
+    return uri
 
 
 def ended_after(log, first, second):

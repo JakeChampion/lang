@@ -153,7 +153,7 @@ func TestCmdLangComponentReadAppend(t *testing.T) {
     match (write_file("ra.txt", "one\n")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (open_appender("ra.txt")) {
         Err(e) => { return 1; },
-        Ok(w) => { w.write("two\n"); w.close(); }
+        Ok(w) => { let _ = w.write("two\n"); let _ = w.close(); }
     }
     match (read_file("ra.txt")) {
         Err(e) => { return 1; },

@@ -107,7 +107,7 @@ function held(hold: string): page.System {
   page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
-      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): bool => {
+      service: worker.service((): own session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): own session.Held => session.answer(h, request, (part: u8[]): bool => {
         let sent = out.emit(part);
         if let session.Token(_, _) = session.event_of(part) {
           wait_at(hold, out);
@@ -1616,7 +1616,7 @@ function waits_first(hold: string, late: bool): page.System {
   page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
-      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): bool => out.emit(part) || late, (): bool => {
+      service: worker.service((): own session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): own session.Held => session.answer(h, request, (part: u8[]): bool => out.emit(part) || late, (): bool => {
         wait_at(hold, out);
         late || !out.cancelled()
       })),

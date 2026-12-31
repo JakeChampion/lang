@@ -392,7 +392,7 @@ function do_file(cfg: Cfg, name: string): bool {
       if got.1 {
         ok = resize(w, cfg, got.0, name);
       }
-      w.close();
+      let _ = w.close();
       return ok;
     },
     Err(e) => {
@@ -448,7 +448,7 @@ function reference_size(name: string): i64 {
       let end = match open_reader_with(name, 2) {
         Ok(r) => {
           let got = r.seek(0i64, 2);
-          r.close();
+          let _ = r.close();
           got
         },
         Err(e) => Err(e),

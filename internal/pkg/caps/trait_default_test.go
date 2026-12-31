@@ -20,7 +20,7 @@ type traitDefaultCase struct {
 var traitDefaultCases = []traitDefaultCase{
 	{"env", "env", `env("HOME");`, "", nil},
 	{"env", "hostname", `system.host_name();`, "import \"std/system\";\n", []string{"system__host_name"}},
-	{"fs", "read_file", `read_file("/etc/hostname");`, "", nil},
+	{"fs", "read_file", `let _ = read_file("/etc/hostname");`, "", nil},
 	{"net", "tcp_listen", `let s = tcp_listen(1);`, "", nil},
 	{"random", "random_i32", `rand.next_i32();`, "import \"std/rand\";\n", []string{"rand__next_i32"}},
 	{"subprocess", "subprocess", `process.run_text("/bin/true", [], "");`, "import \"std/process\";\n", []string{"process__run_text"}},
@@ -107,7 +107,7 @@ pub function run(): i32 {
 		"b/lib.fern": `pub trait Leaky {
   function (self: Self) tag(): i32;
   function (self: Self) grab(): i32 {
-    read_file("/etc/hostname");
+    let _ = read_file("/etc/hostname");
     return 0;
   }
 }`,

@@ -100,7 +100,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
   }
   let i = 0;
   while i < fwd.len() {
-    signal.ignore(fwd[i]);
+    let _ = signal.ignore(fwd[i]);
     i += 1;
   }
   duration.sleep_seconds(f, seconds);
@@ -181,7 +181,7 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bo
     gnu.error("sending signal " + shown + " to command " + diagnostic.quote(cmd));
   }
   if !foreground && sig != 0 {
-    signal.ignore(sig);
+    let _ = signal.ignore(sig);
   }
   send(cpid, sig);
   if foreground {
@@ -285,18 +285,18 @@ pub function main(): i32 {
   let fwd = forwarded(cfg.sig);
   let i = 0;
   while i < fwd.len() {
-    signal.catch_interrupting(fwd[i]);
+    let _ = signal.catch_interrupting(fwd[i]);
     i += 1;
   }
 
   // An inherited SIG_IGN for CHLD lets the kernel discard child exit statuses.
   let chld = signal.sigchld();
-  signal.default(chld);
+  let _ = signal.default(chld);
   signal.unblock(signal.bit(chld) | signal.bit(sig_alrm()));
   let ttin = signals.number("TTIN");
   let ttou = signals.number("TTOU");
-  signal.ignore(ttin);
-  signal.ignore(ttou);
+  let _ = signal.ignore(ttin);
+  let _ = signal.ignore(ttou);
 
   let cpid = process.fork();
   if cpid < 0 {
@@ -304,8 +304,8 @@ pub function main(): i32 {
     return status_canceled();
   }
   if cpid == 0 {
-    signal.default(ttin);
-    signal.default(ttou);
+    let _ = signal.default(ttin);
+    let _ = signal.default(ttou);
     run_child(cmd, argv);
     return 126;
   }

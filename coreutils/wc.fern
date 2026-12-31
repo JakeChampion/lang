@@ -567,7 +567,7 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
   }
   let res = if show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen { count_bytes(r, cfg) } else { count_stream(r, cfg) };
   if job.path != "-" {
-    r.close();
+    let _ = r.close();
   }
   let c = res.0;
   match res.1 {
@@ -723,7 +723,7 @@ pub function main(): i32 {
     i += 1;
   }
   if have_files0 && files0 != "-" {
-    list_reader.close();
+    let _ = list_reader.close();
   }
   let show_total = total_when == total_always() || total_when == total_only() || total_when == total_auto() && i > 1;
   if show_total {

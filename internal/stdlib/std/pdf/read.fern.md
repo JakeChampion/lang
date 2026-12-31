@@ -762,6 +762,7 @@ struct Above { resources: pdf.Object, media: pdf.Object, crop: pdf.Object, rotat
 // node above it.
 // `limit` is the limit of the options of `open_with`. `crypt` is the
 // encryption of the file.
+@value
 pub struct Document { bytes: u8[], places: Place[], packs: Pack[], trailer: pdf.Entry[], leaves: i32[], groups: i32[], aboves: Above[], limit: i32, crypt: Crypt }
 
 // A document with the places `places` and no pages.

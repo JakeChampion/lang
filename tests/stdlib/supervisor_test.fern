@@ -1,0 +1,215 @@
+import "std/clock";
+import "std/signal";
+import "std/supervisor";
+import "std/test";
+import "std/worker";
+
+// Counts its requests. The request 9 ends the worker with the status 3, and
+// the request 8 works until the worker is stopped.
+function counter(): own worker.Service {
+  worker.service((): own i32 => 0, (own n: i32, input: u8[], out: worker.Outbox): own i32 => {
+    if input[0] == 9 as u8 {
+      exit(3);
+    }
+    if input[0] == 8 as u8 {
+      let _ = out.emit([88 as u8]);
+      while true {}
+    }
+    let _ = out.emit([(n + 1) as u8]);
+    n + 1
+  })
+}
+
+// A service with a different state type.
+function joiner(): own worker.Service {
+  worker.service((): own string => "", (own text: string, input: u8[], out: worker.Outbox): own string => {
+    let after = text + input[0].to_string();
+    let _ = out.emit(after.bytes());
+    after
+  })
+}
+
+function fast(restarts: i32): supervisor.Limits {
+  supervisor.Limits { restarts: restarts, window_ms: 60000i64, first_delay_ms: 1i64, max_delay_ms: 4i64 }
+}
+
+function trio(strategy: supervisor.Strategy, limits: supervisor.Limits): supervisor.Supervisor {
+  supervisor.supervisor(strategy, limits).child("a", counter).child("b", counter).child("c", counter)
+}
+
+function text_of(notice: supervisor.Notice): string {
+  match notice {
+    supervisor.Part(name, bytes) => name + "=" + bytes[0].to_string(),
+    supervisor.End(name) => name + " end",
+    supervisor.Ended(name, e) => name + " ended " + e.status.to_string() + (if e.stopped { " stopped" } else { "" }) + (if e.lost.is_some() { " lost " + e.lost.unwrap_or([])[0].to_string() } else { "" }),
+    supervisor.GaveUp(name, status) => "gave up " + name + " " + status.to_string(),
+    supervisor.Nothing => "nothing",
+  }
+}
+
+// The next `n` events of the group.
+function events(own s: supervisor.Supervisor, n: i32): (supervisor.Supervisor, string) {
+  let seen: string[] = [];
+  for _ in 0..n {
+    let (after, notice) = s.wait();
+    s = after;
+    seen = seen.append(text_of(notice));
+  }
+  (s, seen.join(", "))
+}
+
+function test_a_child_runs_its_queue_in_order(): test.TestOutcome {
+  let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter);
+  s = s.request("a", [1 as u8]).request("a", [1 as u8]).request("a", [1 as u8]);
+  let (s1, seen) = events(s, 7);
+  s1.close();
+  test.assert_eq(seen, "a=1, a end, a=2, a end, a=3, a end, nothing")
+}
+
+function test_a_group_holds_different_states(): test.TestOutcome {
+  let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter).child("j", joiner);
+  let (s1, first) = events(s.request("a", [1 as u8]), 2);
+  let (s2, second) = events(s1.request("j", [7 as u8]), 2);
+  s2.close();
+  test.assert_eq(first + ", " + second, "a=1, a end, j=55, j end")
+}
+
+function run(strategy: supervisor.Strategy): string {
+  let (s, before) = events(trio(strategy, fast(3)).request("a", [1 as u8]), 2);
+  let (s1, middle) = events(s.request("b", [1 as u8]), 2);
+  let (s2, after) = events(s1.request("c", [1 as u8]), 2);
+  // The queue of `b` keeps its second request.
+  s2 = s2.request("b", [9 as u8]).request("b", [1 as u8]);
+  let n = match strategy {
+    supervisor.OneForOne => 3,
+    supervisor.OneForAll => 5,
+    supervisor.RestForOne => 4,
+  };
+  let (s3, ends) = events(s2, n);
+  let (s4, a) = events(s3.request("a", [1 as u8]), 2);
+  let (s5, c) = events(s4.request("c", [1 as u8]), 2);
+  let counts: string[] = [];
+  for i in s5.inspect() {
+    counts = counts.append(i.restarts.to_string());
+  }
+  s5.close();
+  if before + middle + after != "a=1, a endb=1, b endc=1, c end" {
+    return before + middle + after;
+  }
+  ends + " | " + a + ", " + c + " | " + counts.join(" ")
+}
+
+function test_one_for_one_starts_only_the_child(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  test.assert_eq(run(supervisor.OneForOne), "b ended 3 lost 9, b=1, b end | a=2, a end, c=2, c end | 0 1 0")
+}
+
+function test_one_for_all_starts_each_child(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  test.assert_eq(run(supervisor.OneForAll), "c ended 137 stopped, b ended 3 lost 9, a ended 137 stopped, b=1, b end | a=1, a end, c=1, c end | 1 1 1")
+}
+
+function test_rest_for_one_starts_the_later_children(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  test.assert_eq(run(supervisor.RestForOne), "c ended 137 stopped, b ended 3 lost 9, b=1, b end | a=2, a end, c=1, c end | 0 1 1")
+}
+
+function test_a_group_gives_up(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let s = supervisor.supervisor(supervisor.OneForOne, fast(2)).child("a", counter).child("b", counter);
+  for _ in 0..4 {
+    s = s.request("a", [9 as u8]);
+  }
+  let (s1, seen) = events(s, 6);
+  let (s2, later) = events(s1.request("b", [1 as u8]), 1);
+  let down = s2.inspect().map((i: supervisor.Info): bool => i.pid.is_none());
+  s2.close();
+  let ok = down[0] && down[1];
+  test.assert_eq(seen + " | " + later + " | " + ok.to_string(), "a ended 3 lost 9, a ended 3 lost 9, b ended 137 stopped, a ended 3 lost 9, gave up a 3, gave up a 3 | gave up a 3 | true")
+}
+
+// An idle child has no request, but it starts again when its worker ends.
+function test_an_idle_child_starts_again(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter);
+  let first = s.inspect()[0].pid.unwrap_or(0);
+  let _ = signal.send(first, 9);
+  let (s1, notice) = s.wait_for(60000);
+  let (s2, answer) = events(s1.request("a", [1 as u8]), 2);
+  let info = s2.inspect()[0];
+  s2.close();
+  let moved = info.pid.unwrap_or(0) != first && info.last_status.unwrap_or(0) == 137 && info.restarts == 1;
+  test.assert_eq(text_of(notice) + ", " + answer + ", " + moved.to_string(), "a ended 137, a=1, a end, true")
+}
+
+// The delay between two starts is two times longer each time.
+function test_the_delay_grows(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let slow = supervisor.Limits { restarts: 9, window_ms: 60000i64, first_delay_ms: 40i64, max_delay_ms: 80i64 };
+  let s = supervisor.supervisor(supervisor.OneForOne, slow).child("a", counter);
+  s = s.request("a", [9 as u8]).request("a", [9 as u8]).request("a", [9 as u8]).request("a", [1 as u8]);
+  let start = clock.monotonic_nanos();
+  let (s1, _) = events(s, 5);
+  s1.close();
+  let ms = (clock.monotonic_nanos() - start) / 1000000i64;
+  // 40 ms, 80 ms, and 80 ms again at the limit.
+  if ms >= 199i64 { test.pass() } else { test.fail("the delays took " + ms.to_string() + " ms") }
+}
+
+// `inspect` answers for a worker that does not.
+function test_inspect_reads_a_busy_child(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let s = supervisor.supervisor(supervisor.OneForOne, fast(3)).child("a", counter).child("b", counter);
+  let (s1, seen) = events(s.request("a", [8 as u8]).request("a", [1 as u8]).request("a", [1 as u8]), 1);
+  let a = s1.inspect()[0];
+  let b = s1.inspect()[1];
+  let _ = signal.send(a.pid.unwrap_or(0), 9);
+  let (s2, _) = events(s1, 5);
+  s2.close();
+  let shape = match a.condition {
+    supervisor.Busy => "busy",
+    _ => "not busy",
+  } + match b.condition {
+    supervisor.Idle => " idle",
+    _ => " not idle",
+  };
+  let line = supervisor.Info { ...a, pid: Some(41), memory_kib: Some(2048i64), last_status: Some(3), restarts: 1, uptime_ms: 5i64 }.to_line();
+  test.assert_eq([seen, shape, a.queued.to_string(), line].join(" | "), "a=88 | busy idle | 2 | a: busy, pid 41, 2 queued, 1 restart, 2048 KiB, last status 3, up 5 ms")
+}
+
+function test_wait_for_ends_with_no_event(): test.TestOutcome {
+  let s = supervisor.supervisor(supervisor.OneForOne, supervisor.limits()).child("a", counter);
+  let (s1, notice) = s.wait_for(5);
+  let (s2, now) = s1.poll();
+  s2.close();
+  test.assert_eq(text_of(notice) + ", " + text_of(now), "nothing, nothing")
+}
+
+function main(): i32 {
+  let r = test.new("std/supervisor");
+  r = r.it("a child runs its queue in order", test_a_child_runs_its_queue_in_order);
+  r = r.it("a group holds services with different states", test_a_group_holds_different_states);
+  r = r.it("one for one starts only the child", test_one_for_one_starts_only_the_child);
+  r = r.it("one for all starts each child", test_one_for_all_starts_each_child);
+  r = r.it("rest for one starts the later children", test_rest_for_one_starts_the_later_children);
+  r = r.it("a group gives up after too many restarts", test_a_group_gives_up);
+  r = r.it("an idle child starts again", test_an_idle_child_starts_again);
+  r = r.it("the delay grows", test_the_delay_grows);
+  r = r.it("inspect reads a busy child", test_inspect_reads_a_busy_child);
+  r = r.it("wait_for ends with no event", test_wait_for_ends_with_no_event);
+  r.finish()
+}
