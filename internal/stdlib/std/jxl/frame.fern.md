@@ -20,6 +20,7 @@ A frame has a global section, one section for each low group, and one section fo
 import "core/cmp";
 import "std/i32";
 import "std/jxl/blocks";
+import "std/jxl/canvas";
 import "std/jxl/entropy";
 import "std/jxl/header";
 import "std/jxl/modular";
@@ -414,18 +415,53 @@ function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: head
     }
   }
   let extra = layer_of(modular.undone(m), p, f, z, start.quant);
-  Some(Layer { ...extra, x: cut(w.planes[0], 8 * q.lows[0].w, z), y: cut(w.planes[1], 8 * q.lows[1].w, z), b: cut(w.planes[2], 8 * q.lows[2].w, z) })
+  let v = canvas.filtered(canvas.full(w.canvas, f), f.filter, q.edges, q.across);
+  Some(with_colors(extra, v))
 }
 
-// The samples of the frame, without the ends of the last blocks.
-function cut(px: [f32], stride: i32, z: header.Sizes): f32[] {
-  let out = __alloc_f32(z.w * z.h);
-  for y in 0..z.h {
-    for x in 0..z.w {
-      out = out.with(y * z.w + x, px[y * stride + x]);
+// The part of the canvas that is in the frame.
+function cut(v: canvas.Canvas, c: i32): f32[] {
+  let out = __alloc_f32(v.w * v.h);
+  for y in 0..v.h {
+    let from = canvas.at(v, c, y);
+    for x in 0..v.w {
+      out = out.with(y * v.w + x, v.px[from + x]);
     }
   }
   out
+}
+
+function with_colors(own l: Layer, v: canvas.Canvas): Layer {
+  Layer { ...l, x: cut(v, 0), y: cut(v, 1), b: cut(v, 2) }
+}
+
+function pasted_plane(own px: f32[], v: canvas.Canvas, c: i32, f: header.Frame, from: [f32]): f32[] {
+  let w = header.over(v.w, 1 << f.hs[c]);
+  for y in 0..header.over(v.h, 1 << f.vs[c]) {
+    let to = canvas.at(v, c, y);
+    for x in 0..w {
+      px = px.with(to + x, from[y * w + x]);
+    }
+  }
+  px
+}
+
+// Gives a frame of integers planes of its full size, and does its filters.
+function smoothed(own l: Layer, f: header.Frame): Layer {
+  if !f.filter.smooth && f.filter.edges == 0 && !blocks.subsampled(f) {
+    return l;
+  }
+  let across = f.sizes().across;
+  let down = f.sizes().down;
+  let v = canvas.canvas(l.w, l.h, across, down);
+  let px = v.px;
+  v = canvas.Canvas { ...v, px: [] };
+  px = pasted_plane(pasted_plane(pasted_plane(px, v, 0, f, l.x), v, 1, f, l.y), v, 2, f, l.b);
+  let edges = __alloc_f32(across * down);
+  for i in 0..across * down {
+    edges = edges.with(i, -1.1715729f32 / f.filter.sigma);
+  }
+  with_colors(l, canvas.filtered(canvas.full(canvas.Canvas { ...v, px: px }, f), f.filter, edges, across))
 }
 
 pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, below: Layer): Option[Layer] {
@@ -433,6 +469,6 @@ pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.
     return decode_blocks(data, p, f, all, below);
   }
   let Some((m, quant)) = decode_modular(data, p, f, all) else { return None; };
-  Some(layer_of(m, p, f, f.sizes(), quant))
+  Some(smoothed(layer_of(m, p, f, f.sizes(), quant), f))
 }
 ```

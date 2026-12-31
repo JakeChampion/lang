@@ -6,7 +6,7 @@ This module reads the blocks of a lossy JPEG XL frame and makes their samples. `
 
 The lossy frames divide the picture into blocks of 8 to 256 samples a side. The mean of each 8 by 8 square is an image of its own, the low image. The other coefficients of a block come later, in one or more passes.
 
-`Global` has the numbers for the whole frame. `Squares` has the low image, and the kind and the strength of each block. `High` has the tables and the codes of the coefficients. `Work` has the planes of samples and the space for one group.
+`Global` has the numbers for the whole frame. `Squares` has the low image, and the kind and the strength of each block. `High` has the tables and the codes of the coefficients. `Work` has the canvas and the space for one group.
 
 ## Contracts
 
@@ -20,6 +20,7 @@ Damaged data sets `bad` in the reader. The caller must look at it before the nex
 import "core/cmp";
 import "std/f32";
 import "std/i32";
+import "std/jxl/canvas";
 import "std/jxl/entropy";
 import "std/jxl/header";
 import "std/jxl/modular";
@@ -715,20 +716,16 @@ function drawn(own px: f32[], t: [f32], w: i32, h: i32, at: i32, stride: i32): f
 
 ### `groups`
 
-`Work` has the planes of the frame. `coefficients` has the numbers of one block, or of a whole group when there is more than one pass.
+`Work` has the canvas of the frame. `coefficients` has the numbers of one block, or of a whole group when there is more than one pass.
 
 ```fern
 <<groups>>=
-pub struct Work { planes: f32[][], coefficients: i32[], t: f32[], luma: f32[] }
+pub struct Work { canvas: canvas.Canvas, coefficients: i32[], t: f32[], luma: f32[] }
 
 // The numbers that make floats from the coefficients of each channel.
 struct Scales { by: f32[], ones: f32[], rest: f32 }
 
 pub function work(f: header.Frame, z: header.Sizes, q: Squares): Work {
-  let planes: f32[][] = [];
-  for c in 0..3 {
-    planes = planes.append(__alloc_f32(64 * q.lows[c].w * q.lows[c].h));
-  }
   let largest = 64;
   for k in 0..27 {
     if (q.used >> k & 1) == 1 {
@@ -736,7 +733,7 @@ pub function work(f: header.Frame, z: header.Sizes, q: Squares): Work {
     }
   }
   let kept = if f.passes > 1 { 65536 } else { largest };
-  Work { planes: planes, coefficients: __alloc_i32(3 * kept), t: __alloc_f32(transform.room(largest)), luma: __alloc_f32(largest) }
+  Work { canvas: canvas.canvas(z.w, z.h, z.across, z.down), coefficients: __alloc_i32(3 * kept), t: __alloc_f32(transform.room(largest)), luma: __alloc_f32(largest) }
 }
 
 function power(by: f32, n: i32): f32 {
@@ -767,11 +764,13 @@ function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: S
   let size = wide * tall;
   let tint = y / 8 * q.tints + x / 8;
   let form = 3 * weights.OF_KIND[kind];
-  let planes = w.planes;
+  let v = w.canvas;
+  let px = v.px;
   let coefficients = w.coefficients;
   let t = w.t;
   let luma = w.luma;
-  w = Work { planes: [], coefficients: [], t: [], luma: [] };
+  w = Work { canvas: canvas.no_canvas(), coefficients: [], t: [], luma: [] };
+  v = canvas.Canvas { ...v, px: [] };
   for c in [1, 0, 2] {
     if has_channel(f, c, x, y) {
       t = weighed(t, coefficients, at + c * gap, h.factors[form + c], u.by[c] / q.strengths[square] as f32, u.ones[c], u.rest);
@@ -785,13 +784,11 @@ function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: S
       let sy = y >> f.vs[c];
       t = transform.with_lows(t, kind, low.px, sy * low.w + sx, low.w, h.tables);
       t = transform.inverse(t, kind, h.tables);
-      let plane = planes[c];
-      planes = planes.with(c, []);
-      planes = planes.with(c, drawn(plane, t, wide, tall, 8 * low.w * 8 * sy + 8 * sx, 8 * low.w));
+      px = drawn(px, t, wide, tall, canvas.at(v, c, 8 * sy) + 8 * sx, v.stride);
     }
     coefficients = cleared(coefficients, at + c * gap, size);
   }
-  Work { planes: planes, coefficients: coefficients, t: t, luma: luma }
+  Work { canvas: canvas.Canvas { ...v, px: px }, coefficients: coefficients, t: t, luma: luma }
 }
 
 // Reads one pass of group `n`. The last pass makes the samples.
