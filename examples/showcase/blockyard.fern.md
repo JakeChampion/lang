@@ -236,7 +236,7 @@ struct Receipt { kind: string, nonce: i64 }
 function rejected(connection: websocket.Conn, nonce: i64, message: string): () {
   let result = connection.send_text(Rejection { kind: "reject", nonce: nonce, message: message }.to_json());
   if let websocket.Dropped = result {
-    connection.close(1013, "Cannot receive block results.");
+    connection.close(websocket.TryAgainLater, "Cannot receive block results.");
   }
 }
 
@@ -262,7 +262,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       match message {
         Binary(bytes) => {
           if bytes.len() != 16 {
-            connection.close(1008, "Send a sixteen-byte control or block packet.");
+            connection.close(websocket.PolicyViolation, "Send a sixteen-byte control or block packet.");
             return;
           }
           match bytes[0] {
@@ -270,11 +270,11 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
               match model.control(value, seat, bytes, started) {
                 Ok(seq) => {
                   if let websocket.Dropped = connection.send_binary(model.acknowledgement(seq, started)) {
-                    connection.close(1013, "Cannot receive input acknowledgements.");
+                    connection.close(websocket.TryAgainLater, "Cannot receive input acknowledgements.");
                   }
                 },
                 Err(error) => {
-                  connection.close(1008, error);
+                  connection.close(websocket.PolicyViolation, error);
                 }
               }
             },
@@ -294,17 +294,17 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
               }
             },
             _ => {
-              connection.close(1008, "Unknown control packet.");
+              connection.close(websocket.PolicyViolation, "Unknown control packet.");
             }
           }
         },
         Text(_) => {
-          connection.close(1003, "Send binary controls.");
+          connection.close(websocket.UnsupportedData, "Send binary controls.");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => {
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => {
       alive.set(false);
       model.release(value, seat);
     },
@@ -318,20 +318,20 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       }
       let now = clock.monotonic_nanos();
       if !model.owns(value, seat) || now - value.players.get()[seat.at].seen > 60000000000 {
-        connection.close(1001, "Participant inactive.");
+        connection.close(websocket.GoingAway, "Participant inactive.");
         let result = connection.flush();
         break;
       }
       model.advance(value, now);
       if value.fault.get() != "" {
-        connection.close(1011, "World storage is unavailable.");
+        connection.close(websocket.ServerFailure, "World storage is unavailable.");
         let result = connection.flush();
         break;
       }
       let player = value.players.get()[seat.at];
       if sent.get() != value.tick.get() {
         if let websocket.Dropped = connection.send_binary(model.packet(value, model.sector(player))) {
-          connection.close(1013, "Cannot receive world snapshots.");
+          connection.close(websocket.TryAgainLater, "Cannot receive world snapshots.");
           break;
         }
         sent.set(value.tick.get());
@@ -347,13 +347,13 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
           if event.lease == seat.key && event.error == "" && !model.visible(event.change, model.sector(player)) {
             let receipt = Receipt { kind: "receipt", nonce: event.change.nonce }.to_json();
             if let websocket.Dropped = connection.send_text(receipt) {
-              connection.close(1013, "Cannot receive block results.");
+              connection.close(websocket.TryAgainLater, "Cannot receive block results.");
             }
           }
           at += 1;
         }
         if let websocket.Dropped = connection.send_text(model.delta(value, model.sector(player), cursor.get())) {
-          connection.close(1013, "Cannot receive block updates.");
+          connection.close(websocket.TryAgainLater, "Cannot receive block updates.");
           break;
         }
         cursor.set(value.serial.get());

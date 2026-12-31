@@ -1,0 +1,5 @@
+function __fern_key_seed_i64(x: i64, seed: i32): i32 {
+  let k = 0x9e3779b97f4a7c15 as u64;
+  let s = ((seed as u32) as u64 | 1 as u64 << 32 as u64) * k;
+  __fern_key_mix((x as u64 ^ (s ^ s >> 29 as u64)) as i64)
+}

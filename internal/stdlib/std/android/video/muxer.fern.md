@@ -25,7 +25,14 @@ pub enum Container { MP4, WebM }
 @derive(cmp.Eq, cmp.Debug)
 pub enum State { Configuring, Started, Stopped }
 
-pub struct Muxer { handle: usize, state: usize, scratch: usize, max_packet_bytes: i32 }
+pub opaque struct Muxer { handle: usize, state: usize, scratch: usize, max_packet_bytes: i32 }
+
+// A `Muxer` from its parts. The caller makes sure that `handle` is a live
+// AMediaMuxer, or 0, and that each other address is one that this module
+// gave.
+pub unsafe function muxer_from_raw(handle: usize, state: usize, scratch: usize, max_packet_bytes: i32): Muxer {
+  Muxer { handle: handle, state: state, scratch: scratch, max_packet_bytes: max_packet_bytes }
+}
 
 // The block of a muxer that its methods change: its State, and the number
 // of its tracks.
@@ -79,10 +86,10 @@ pub function (muxer: Muxer) state(): State {
 }
 
 pub function (muxer: Muxer) add_track(format: video.CodecFormat): Result[i32, frame.VideoError] {
-  if muxer.state() != Configuring || format.handle == 0 as usize {
+  if muxer.state() != Configuring || format.raw() == 0 as usize {
     return Err(frame.State);
   }
-  let track = c_add(muxer.handle, format.handle);
+  let track = c_add(muxer.handle, format.raw());
   if track < 0i64 || track > 2147483646i64 {
     return Err(frame.Platform);
   }
@@ -122,7 +129,7 @@ pub function (muxer: Muxer) start(): Result[(), frame.VideoError] {
 }
 
 function valid_sample(track: i32, view: video.BufferView, presentation_time_us: i64, flags: u32): bool {
-  if track < 0 || view.size < 0 || presentation_time_us < 0i64 || (flags & 4294967290u32) != 0u32 || view.size > 0 && view.data == 0 as usize {
+  if track < 0 || view.size() < 0 || presentation_time_us < 0i64 || (flags & 4294967290u32) != 0u32 || view.size() > 0 && view.data() == 0 as usize {
     return false;
   }
   true
@@ -135,18 +142,18 @@ pub function (muxer: Muxer) write_view(track: i32, view: video.BufferView, prese
   if !valid_sample(track, view, presentation_time_us, flags) {
     return Err(frame.Header);
   }
-  if view.size > muxer.max_packet_bytes {
+  if view.size() > muxer.max_packet_bytes {
     return Err(frame.Limit);
   }
   unsafe {
     if track >= MuxerState.c_load_tracks(muxer.state) {
       return Err(frame.Header);
     }
-    if view.size == 0 {
+    if view.size() == 0 {
       return Ok(());
     }
-    video.BufferInfo { offset: 0, size: view.size, presentation_time_us: presentation_time_us, flags: flags & video.FLAG_KEY_FRAME }.c_store(muxer.scratch);
-    if c_write(muxer.handle, track as usize, view.data, muxer.scratch) != 0 {
+    video.BufferInfo { offset: 0, size: view.size(), presentation_time_us: presentation_time_us, flags: flags & video.FLAG_KEY_FRAME }.c_store(muxer.scratch);
+    if c_write(muxer.handle, track as usize, view.data(), muxer.scratch) != 0 {
       return Err(frame.Platform);
     }
   }

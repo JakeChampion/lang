@@ -299,7 +299,18 @@ An app adds a descriptor of its own with `watch`, such as a socket that does not
 
 ```fern
 <<events>>=
-pub struct Window { ptr: usize }
+pub opaque struct Window { ptr: usize }
+
+// A `Window` from the ANativeWindow pointer `ptr`. The caller makes sure
+// that `ptr` is a live ANativeWindow, or 0.
+pub unsafe function window_from_raw(ptr: usize): Window {
+  Window { ptr: ptr }
+}
+
+// The ANativeWindow pointer, for a call of the system.
+pub function (w: Window) raw(): usize {
+  w.ptr
+}
 
 pub enum Event {
   Start,
@@ -2102,7 +2113,7 @@ function message[S](lp: Loop, own state: S, step: (own S, Event) => S): (Loop, S
         state = step(state, Key(KEY_BACK, 0));
         state = step(state, Key(KEY_BACK, 1));
       }
-    } else if kind > 0 {
+    } else if kind != 0 {
       state = step(state, message_event(kind, arg));
     }
     let reply = 1;
@@ -4717,10 +4728,10 @@ pub function (w: Window) lock(): draw.Frame {
     let buffer: usize = __alloc(WindowBuffer.c_size() as i32);
     if c_window_lock(w.ptr, buffer, 0 as usize) != 0 {
       __free(buffer, WindowBuffer.c_size() as i32);
-      return draw.Frame { window: w.ptr, buffer: 0 as usize, bits: 0 as usize, width: 0, height: 0, stride: 0 };
+      return unsafe { draw.frame_from_raw(w.ptr, 0 as usize, 0 as usize, 0, 0, 0) };
     }
     let b = WindowBuffer.c_load(buffer);
-    return draw.Frame { window: w.ptr, buffer: buffer, bits: b.bits, width: b.width, height: b.height, stride: b.stride };
+    return unsafe { draw.frame_from_raw(w.ptr, buffer, b.bits, b.width, b.height, b.stride) };
   }
 }
 
@@ -4761,12 +4772,12 @@ pub function (w: Window) surface(e: jni.Env): jni.Local {
 
 // Shows the pixels of the frame and unlocks its window.
 pub function post(f: draw.Frame): () {
-  if f.buffer == 0 as usize {
+  if f.buffer() == 0 as usize {
     return;
   }
-  let posted: i32 = c_window_post(f.window);
+  let posted: i32 = c_window_post(f.window());
   unsafe {
-    __free(f.buffer, WindowBuffer.c_size() as i32);
+    __free(f.buffer(), WindowBuffer.c_size() as i32);
   }
 }
 ```

@@ -244,9 +244,9 @@ function packed(ev: Event): (i32, usize) {
   match ev {
     Started(ed) => (STARTED, stored(note_of(if ed.restarting { 1 } else { 0 }, ed.input_type, ed.options))),
     Finished => (FINISHED, 0 as usize),
-    SurfaceCreated(w) => (SURFACE_CREATED, stored(Note { ...note_of(0, 0, 0), window: w.ptr })),
-    SurfaceChanged(w, width, height) => (SURFACE_CHANGED, stored(Note { ...note_of(0, width, height), window: w.ptr })),
-    SurfaceDestroyed(w) => (SURFACE_DESTROYED, stored(Note { ...note_of(0, 0, 0), window: w.ptr })),
+    SurfaceCreated(w) => (SURFACE_CREATED, stored(Note { ...note_of(0, 0, 0), window: w.raw() })),
+    SurfaceChanged(w, width, height) => (SURFACE_CHANGED, stored(Note { ...note_of(0, width, height), window: w.raw() })),
+    SurfaceDestroyed(w) => (SURFACE_DESTROYED, stored(Note { ...note_of(0, 0, 0), window: w.raw() })),
     Touched(action, index, pointers) => (TOUCHED, stored(Note { ...note_of(action, index, pointers.len()), points: android.points_of(pointers) })),
     Before(text) => (BEFORE, android.text_buffer(text)),
     Destroyed => (DESTROYED, 0 as usize),
@@ -258,7 +258,7 @@ function packed(ev: Event): (i32, usize) {
 
 // The event of the kind `kind` that the note `n` carries.
 function unpacked(kind: i32, n: Note): Event {
-  let w = android.Window { ptr: n.window };
+  let w = unsafe { android.window_from_raw(n.window) };
   if kind == STARTED {
     return Started(Editor { input_type: n.width, options: n.height, restarting: n.flag != 0 });
   }
@@ -498,7 +498,7 @@ function drop_window(e: jni.Env, table: usize): () {
   if window == 0 as usize {
     return;
   }
-  let sent = send(e, SurfaceDestroyed(android.Window { ptr: window }));
+  let sent = send(e, SurfaceDestroyed(unsafe { android.window_from_raw(window) }));
   c_window_release(window);
   set_word(table, WINDOW, 0 as usize);
 }
@@ -690,7 +690,7 @@ pub function surface_created(e: jni.Env, view: usize, holder: usize): () {
     return;
   }
   set_word(table, WINDOW, window);
-  let sent = send(e, SurfaceCreated(android.Window { ptr: window }));
+  let sent = send(e, SurfaceCreated(unsafe { android.window_from_raw(window) }));
 }
 
 // The surfaceChanged of the view, with the new size of the surface.
@@ -699,7 +699,7 @@ pub function surface_changed(e: jni.Env, view: usize, holder: usize, format: i32
   if table == 0 as usize || word(table, WINDOW) == 0 as usize {
     return;
   }
-  let sent = send(e, SurfaceChanged(android.Window { ptr: word(table, WINDOW) }, width, height));
+  let sent = send(e, SurfaceChanged(unsafe { android.window_from_raw(word(table, WINDOW)) }, width, height));
 }
 
 // The surfaceDestroyed of the view. It returns after the step of the loop

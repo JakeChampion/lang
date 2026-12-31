@@ -1,0 +1,341 @@
+// Tests of the pages with a fixed layout of std/epub/flow and
+// std/epub/page: the places of the boxes, the width of a box with no
+// width, the order of the layers, and the size of the page. Chromium gave
+// the places of `CASES`.
+import "std/array";
+import "std/css";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/f64";
+import "std/fuzz";
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/xml";
+import "./page_checks";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  test.pass()
+}
+
+const HEAD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>";
+
+const TAIL: string = "</body></html>";
+
+const RED: string = "background:#f00";
+
+// The lines of a page of `width` by `height` CSS pixels in a column of
+// (across, down) CSS pixels. The text has a font size of 20 CSS pixels.
+function shaped_in(sheet: string, body: string, width: f64, height: f64, across: f64, down: f64): Option[page.Shaped] {
+  let Ok(d) = xml.parse(HEAD + body + TAIL) else {
+    return None;
+  };
+  let st = css.styler(css.screen(width, height)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0;font-size:20px;font-family:plain}p{margin:0}" + sheet), css.Author);
+  let f = flow.flow(d, st.style(d), flow.options(across).with_height(down).fixed(width, height));
+  let natural = [page.Size { width: 40.0, height: 25.0 }, page.Size { width: 700.0, height: 900.0 }];
+  Some(page.shape(f, page_checks.fonts(), natural, page.layout(across, down)))
+}
+
+function shaped(body: string): page.Shaped {
+  let Some(s) = shaped_in("", body, 400.0, 300.0, 400.0, 300.0) else {
+    exit(90);
+  };
+  s
+}
+
+struct Case { name: string, body: string, want: string }
+
+const CASES: Case[] = [
+  Case { name: "a distance from the right and from the bottom", body: "<div style='position:absolute;left:10px;top:20px;width:30px;height:40px'><div style='position:absolute;right:5px;bottom:6px;width:7px;height:8px'></div></div>", want: "10,20 30x40; 28,46 7x8" },
+  Case { name: "parts of the page", body: "<div style='position:absolute;left:10%;right:20%;top:10%;bottom:30%'><div style='height:50%'></div><div style='height:25%;margin:3px 10px'></div></div>", want: "40,30 280x180; 40,30 280x90; 50,123 260x45" },
+  Case { name: "margins that are auto", body: "<div style='position:absolute;left:10px;right:10px;width:100px;height:20px;margin:0 auto'></div><div style='position:absolute;right:10px;left:20px;top:5px;width:100px;height:20px;margin-left:4px'></div>", want: "150,0 100x20; 24,5 100x20" },
+  Case { name: "a margin at the top of a box", body: "<div style='margin-top:12px;position:relative'><div style='margin-top:20px;height:10px'></div><div style='position:absolute;left:3px;top:4px;width:5px;height:6px'></div></div><div style='height:9px;margin-top:7px'></div>", want: "0,20 400x10; 0,20 400x10; 3,24 5x6; 0,37 400x9" },
+  Case { name: "padding, a border and the place of a box in it", body: "<div style='position:relative;padding:5px;border:2px solid red;margin-bottom:8px'><div style='height:10px;margin:6px'></div><div style='position:absolute;left:0;top:0;width:100%;height:100%'></div><div style='position:absolute;right:0;bottom:0;width:1px;height:1px'></div></div><div style='height:5px;margin-top:3px'></div>", want: "0,0 400x36; 13,13 374x10; 2,2 396x32; 397,33 1x1; 0,44 400x5" },
+  Case { name: "a box with no place, and a box that moves", body: "<div style='height:50px;margin:10px'></div><div style='position:absolute;width:20px;height:20px;margin:3px'></div><div style='height:30px;position:relative;left:7px;top:-4px'></div><div style='height:10px'></div>", want: "10,10 380x50; 3,73 20x20; 7,66 400x30; 0,100 400x10" },
+  Case { name: "a scale from the corner", body: "<div style='position:absolute;left:0;top:0;width:200px;height:100px;transform:translate(10px,20px) scale(.5);transform-origin:0 0'><div style='position:absolute;left:20px;top:10px;width:100px;height:10%'></div></div>", want: "10,20 100x50; 20,25 50x5" },
+  Case { name: "a scale from the middle, and a scale in a scale", body: "<div style='position:absolute;left:50px;top:60px;width:200px;height:100px;transform:scale(.5)'><div style='position:absolute;left:20px;top:10px;width:50%;height:10px;transform:scale(.5) translateX(10px);transform-origin:right bottom'></div></div>", want: "100,85 100x50; 137.5,92.5 25x2.5" },
+  Case { name: "a matrix, and a move by a part of the size", body: "<div style='position:absolute;left:5px;top:5px;width:100px;height:50px;transform:matrix(2,0,0,2,30,40);transform-origin:left top'></div><div style='height:20px;transform:translate(-50%,50%)'></div><div style='height:7px'></div>", want: "35,45 200x100; -200,10 400x20; 0,20 400x7" },
+  Case { name: "a box with a fixed position", body: "<div style='position:relative;width:200px;margin:5px auto;height:40px'><div style='position:fixed;right:1px;bottom:2px;width:3px;height:4px'></div><div style='position:absolute;bottom:0;width:10px;height:5px'></div></div>", want: "100,5 200x40; 396,294 3x4; 100,40 10x5" },
+  Case { name: "margins that go through a box", body: "<div style='background:red'><div style='height:10px;margin-bottom:20px'></div></div><div style='height:10px;margin-top:5px'></div><div style='background:red'><div style='background:blue'><div style='margin-top:15px;height:3px'></div></div></div>", want: "0,0 400x10; 0,0 400x10; 0,30 400x10; 0,55 400x3; 0,55 400x3; 0,55 400x3" },
+  Case { name: "a box with a margin and padding", body: "<div style='position:absolute;top:30px;left:30px;width:50px;margin:2px;padding:3px'><div style='height:20px;margin:4px 0'></div></div>", want: "32,32 56x34; 35,39 50x20" },
+  Case { name: "parts of a height that the lines give", body: "<div style='position:relative;width:200px;border:3px solid;padding:4px'><div style='height:60px'></div><div style='position:absolute;top:25%;left:10%;bottom:10px;right:0;margin:2px;padding:1px'><div style='position:absolute;bottom:50%;height:50%;width:50%;left:0'></div></div></div>", want: "0,0 214x74; 7,7 200x60; 25.8,22 183.2x37; 25.8,22 91.59x18.5" },
+  Case { name: "the middle of a box, and a scale at the bottom", body: "<div style='position:relative;width:200px;border:3px solid;padding:4px'><div style='height:60px'></div><div style='position:absolute;top:50%;left:50%;width:30px;transform:translate(-50%,-50%)'><div style='height:20px'></div></div><div style='position:absolute;bottom:0;left:0;width:30px;transform:scale(.5)'><div style='height:20px'></div></div><div style='position:absolute;top:20px;bottom:10%;left:3px;width:3px;padding:2px'></div></div>", want: "0,0 214x74; 7,7 200x60; 92,27 30x20; 92,27 30x20; 10.5,56 15x10; 10.5,56 15x10; 6,23 7x41.2" },
+  Case { name: "parts in a box with a scale", body: "<div style='position:absolute;left:10px;top:10px;width:50px;transform:scale(.5);border:2px solid'><div style='position:absolute;top:50%;height:25%;width:9px;left:1px'></div><div style='height:40px'></div></div>", want: "23.5,21 27x22; 25,32 4.5x5; 24.5,22 25x20" },
+];
+
+function near(a: i32, b: f64): bool {
+  (a as f64 / 64.0 - b).abs() < 0.04
+}
+
+// Is `b` at the place `want`, which is "x,y widthxheight"?
+function is_at(b: page.Box, want: string): bool {
+  let v = want.replace(" ", ",").replace("x", ",").split(",").map((s: string): f64 => match css.length(s) {
+    Some(l) => l.number,
+    None => -99999.0,
+  });
+  v.len() == 4 && near(b.x, v[0]) && near(b.y, v[1]) && near(b.width, v[2]) && near(b.height, v[3])
+}
+
+function shown(b: page.Box): string {
+  page_checks.px(b.x) + "," + page_checks.px(b.y) + " " + page_checks.px(b.width) + "x" + page_checks.px(b.height)
+}
+
+function test_places(): test.TestOutcome {
+  for c in CASES {
+    let p = shaped(c.body).pages();
+    let want = c.want.split("; ");
+    if p.areas.len() != want.len() + 1 {
+      return test.fail(c.name + ": " + (p.areas.len() - 1).to_string() + " boxes");
+    }
+    for k in 0..want.len() {
+      if !is_at(p.areas[k + 1], want[k]) {
+        return test.fail(c.name + ": " + shown(p.areas[k + 1]) + " in place of " + want[k]);
+      }
+    }
+  }
+  test.pass()
+}
+
+// The rows of the page: the text of each row and its place.
+function rows(body: string): string {
+  let s = shaped(body);
+  let p = s.pages();
+  p.rows(0).map((r: page.Row): string => page_checks.px(r.x) + "," + page_checks.px(r.y) + " " + page_checks.px(r.width) + "x" + page_checks.px(r.height)).join("; ") + " in " + shown(p.areas[p.areas.len() - 1])
+}
+
+// An `a` is 10 CSS pixels wide, and a line of it is 20 high.
+function test_narrow(): test.TestOutcome {
+  let two = "aaaaaa<br/>aa</div>";
+  all_of([
+    test.assert_eq(rows("<div style='position:absolute;left:10px;top:5px'>" + two), "10,5 60x20; 10,25 20x20 in 10,5 60x40"),
+    test.assert_eq(rows("<div style='position:absolute;right:10px;top:5px'>" + two), "330,5 60x20; 330,25 20x20 in 330,5 60x40"),
+    test.assert_eq(rows("<div style='position:absolute;left:10px;top:5px;text-align:center'>" + two), "10,5 60x20; 30,25 20x20 in 10,5 60x40"),
+    test.assert_eq(rows("<div style='position:absolute;right:10px;bottom:5px;text-align:right;padding:2px'>" + two), "328,253 60x20; 368,273 20x20 in 326,251 64x44"),
+    test.assert_eq(rows("<div style='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)'>" + two), "170,130 60x20; 170,150 20x20 in 170,130 60x40"),
+    test.assert_eq(rows("<div style='position:absolute;left:10px;top:5px;transform:scale(2);transform-origin:0 0'>" + two), "10,5 120x40; 10,45 40x40 in 10,5 120x80"),
+    test.assert_eq(rows("<div style='position:absolute;left:10px;right:10px;top:5px;text-align:center'>" + two), "170,5 60x20; 190,25 20x20 in 10,5 380x40"),
+  ])
+}
+
+// The page in a column of a different shape is as large as the column
+// permits, and it is in the middle.
+function test_scale(): test.TestOutcome {
+  let at = (across: f64, down: f64): string => {
+    let Some(s) = shaped_in("", "<p style='position:absolute;left:10px;top:20px;width:100px;height:40px'>aa</p>", 400.0, 300.0, across, down) else {
+      return "no document";
+    };
+    let p = s.pages();
+    p.count().to_string() + " " + shown(p.areas[0]) + "; " + shown(p.areas[1]) + "; " + page_checks.px(p.width[0]) + "x" + page_checks.px(p.height[0])
+  };
+  all_of([
+    test.assert_eq(at(400.0, 300.0), "1 0,0 400x300; 10,20 100x40; 20x20"),
+    test.assert_eq(at(200.0, 300.0), "1 0,75 200x150; 5,85 50x20; 10x10"),
+    test.assert_eq(at(1000.0, 600.0), "1 100,0 800x600; 120,40 200x80; 40x40"),
+  ])
+}
+
+// The order of a page: an area as its number after a #, and a row as the
+// text of its block.
+function order(body: string): string {
+  let s = shaped(body);
+  let p = s.pages();
+  p.painted(0).map((k: i32): string => {
+    if k < 0 {
+      return "#" + (-1 - k).to_string();
+    }
+    s.words(p, k)
+  }).join(" ")
+}
+
+function test_layers(): test.TestOutcome {
+  let at = (z: string, text: string): string => "<div style='position:absolute;" + z + "'>" + text + "</div>";
+  let box = "<div style='" + RED + "'>";
+  all_of([
+    test.assert_eq(order("<p>a</p>" + box + "b</div><p>c</p>"), "#0 a #1 b c"),
+    test.assert_eq(order(at("", "a") + "<p>b</p>" + at("", "c")), "#0 b #1 a #2 c"),
+    test.assert_eq(order(at("z-index:2", "a") + at("z-index:1", "b") + at("z-index:-1", "c") + at("z-index:1", "d") + at("z-index:-2", "e") + "<p>f</p>"), "#0 #5 e #3 c f #2 b #4 d #1 a"),
+    test.assert_eq(order(at("z-index:1", "a" + at("z-index:9", "b")) + at("z-index:2", "c")), "#0 #1 a #2 b #3 c"),
+    test.assert_eq(order(box + "a" + at("z-index:-1", "b") + "</div><p>c</p>"), "#0 #2 b #1 a c"),
+  ])
+}
+
+// A picture has the size that the document gives, also when the size is
+// larger than the page.
+function test_pictures(): test.TestOutcome {
+  let size = (tag: string): string => {
+    let s = shaped(tag);
+    page_checks.px(s.widths[0]) + "x" + page_checks.px(s.heights[0])
+  };
+  all_of([
+    test.assert_eq(size("<img src='a'/>"), "40x25"),
+    test.assert_eq(size("<img src='a' style='position:absolute;width:800px'/>"), "800x500"),
+    test.assert_eq(size("<img src='a' style='width:100%;height:100%;display:block'/>"), "400x250"),
+    test.assert_eq(size("<div style='width:200px;height:100px'><img src='a' style='width:100%;height:50%'/></div>"), "200x50"),
+    test.assert_eq(size("<div style='width:200px;height:100px;transform:scale(.5)'><img src='a'/></div>"), "20x12.5"),
+  ])
+}
+
+// The place at a point is in the text at the top, also when a different
+// row is at the same height.
+function test_points(): test.TestOutcome {
+  let s = shaped("<div style='position:absolute;left:10px;top:5px'>aaaa</div><div style='position:absolute;left:200px;top:10px'>bbbb</div><div style='position:absolute;left:220px;top:10px'>cccc</div>");
+  let p = s.pages();
+  let at = (x: i32, y: i32): string => match s.place_at(p, 0, x * 64, y * 64) {
+    Some(a) => f"{a.block}:{a.at}",
+    None => "none",
+  };
+  all_of([
+    test.assert_eq(at(31, 15), "0:2"),
+    test.assert_eq(at(211, 15), "1:5"),
+    test.assert_eq(at(241, 15), "2:10"),
+    test.assert_eq(at(100, 15), "none"),
+    test.assert_eq(at(31, 200), "none"),
+    test.assert_eq(p.painted(1).len(), 0),
+  ])
+}
+
+function colour(c: css.Color): string {
+  f"{c.r} {c.g} {c.b} {c.a}"
+}
+
+function test_colours(): test.TestOutcome {
+  let s = shaped("<div style='background-color:#010203;border:2px solid;border-left:3px dashed #040506;color:#070809'>a</div>");
+  let a = s.source.areas[1];
+  let html = shaped_in("html{background:#111}body{background:#222}", "a", 100.0, 100.0, 100.0, 100.0);
+  let paper = html.map((h: page.Shaped): string => colour(h.source.areas[0].color)).unwrap_or("");
+  all_of([
+    test.assert_eq(colour(a.color), "1 2 3 255"),
+    test.assert_eq(a.borders.map((v: f64): string => v.to_string()).join(" "), "2 2 2 3"),
+    test.assert_eq(colour(a.hues[0]), "7 8 9 255"),
+    test.assert_eq(colour(a.hues[3]), "4 5 6 255"),
+    test.assert_eq(paper, "34 34 34 255"),
+  ])
+}
+
+function test_viewport(): test.TestOutcome {
+  let of = (document: string): string => match xml.parse(document) {
+    Ok(d) => flow.viewport(d).map((v: (f64, f64)): string => v.0.to_string() + "x" + v.1.to_string()).unwrap_or("none"),
+    Err(_) => "bad",
+  };
+  let page_with = (content: string): string => "<html><head><meta name='viewport' content='" + content + "'/></head><body/></html>";
+  all_of([
+    test.assert_eq(of(page_with("width=600, height=800")), "600x800"),
+    test.assert_eq(of(page_with("width = 600px;height=800px")), "600x800"),
+    test.assert_eq(of(page_with("width=600,height=800,initial-scale=1")), "600x800"),
+    test.assert_eq(of(page_with("width=device-width, height=device-height")), "none"),
+    test.assert_eq(of(page_with("width=600")), "none"),
+    test.assert_eq(of("<html><head/><body/></html>"), "none"),
+    test.assert_eq(of("<svg width='30' height='40'/>"), "30x40"),
+    test.assert_eq(of("<svg viewBox='0 0 50 60'/>"), "50x60"),
+  ])
+}
+
+const OPEN: string[] = ["<p>", "<div>", "<div class='a'>", "<div class='b'>", "<span class='c'>", "<div class='a c'>", "<ul>", "<li>", "<b>", "<table><tr><td>", "<div class='d'>"];
+
+const CLOSE: string[] = ["</p>", "</div>", "</div>", "</div>", "</span>", "</div>", "</ul>", "</li>", "</b>", "</td></tr></table>", "</div>"];
+
+const LEAF: string[] = ["a", " ", "bb cc", "<br/>", "<img src='i.png' width='9'/>", "<hr/>", "<img class='a' src='j'/>", "<img class='c' src='j' height='50%'/>", "dddddddddddd"];
+
+const RULES: string[] = [
+  ".a{position:absolute;left:10px}", ".a{top:20%}", ".a{right:5px;bottom:5px}", ".b{position:relative;top:-7px}", ".c{position:fixed;bottom:10%}",
+  ".b{transform:scale(.5)}", ".c{transform:translate(-50%,-50%) scale(2)}", ".a{z-index:-1}", ".c{z-index:3}", ".b{height:40px;background:red}",
+  ".d{border:3px solid;margin:9px}", ".a{height:50%;width:50%}", ".b{transform:scale(1e300)}", ".c{transform:scale(0)}", ".a{left:1e30px;top:-1e30px}",
+  "p{position:absolute}", "span{position:absolute;right:0}", ".d{height:1e30px}", ".b{text-align:center}", ".a{transform:matrix(1,2,3,4,1e30,6)}",
+  "div{padding:3px}", "b{position:relative}", "li,ul{position:absolute}", "html{writing-mode:vertical-rl}", ".d{height:0;margin:-20px}",
+];
+
+// The style sheet and the body that the bytes of `input` are for. A byte
+// of 255 starts the style sheet. Before it, a byte opens an element,
+// closes the last open element, or adds content.
+function made(input: u8[]): (string, string) {
+  let body = "";
+  let sheet = "";
+  let open: i32[] = [];
+  let rules = false;
+  for b in input {
+    let k = b as i32 / 3;
+    if rules {
+      sheet += RULES[b as i32 % RULES.len()];
+    } else if b == 255u8 {
+      rules = true;
+    } else if b % 3u8 == 0u8 {
+      body += OPEN[k % OPEN.len()];
+      open = open.append(k % OPEN.len());
+    } else if b % 3u8 == 1u8 && open.len() > 0 {
+      body += CLOSE[open[open.len() - 1]];
+      open = open.truncate(open.len() - 1);
+    } else {
+      body += LEAF[k % LEAF.len()];
+    }
+  }
+  while open.len() > 0 {
+    body += CLOSE[open[open.len() - 1]];
+    open = open.truncate(open.len() - 1);
+  }
+  (sheet, body)
+}
+
+// A page holds for each document: it has each row and each area one time
+// in its order, and all of them are on one page.
+function check_page(input: u8[]): test.TestOutcome {
+  let (sheet, body) = made(input);
+  for size in [(400.0, 300.0), (37.0, 1000.0)] {
+    let Some(s) = shaped_in(sheet, body, 400.0, 300.0, size.0, size.1) else {
+      return test.fail("no document for " + body);
+    };
+    let wrong = page_checks.wrong(s);
+    if wrong != "" {
+      return test.fail(wrong + " for " + sheet + " and " + body);
+    }
+  }
+  test.pass()
+}
+
+function test_hostile(): test.TestOutcome {
+  let deep = "";
+  let end = "";
+  for _ in 0..300 {
+    deep += "<div style='position:absolute;transform:scale(.5);z-index:-1'>";
+    end += "</div>";
+  }
+  let wrong = (body: string, width: f64, height: f64): string => match shaped_in("", body, width, height, 400.0, 300.0) {
+    Some(s) => page_checks.wrong(s),
+    None => "no document",
+  };
+  all_of([
+    test.assert_eq(wrong(deep + "a" + end, 400.0, 300.0), ""),
+    test.assert_eq(wrong("a", 1e308, 1e-308), ""),
+    test.assert_eq(wrong("a", 1e-308, 1e308), ""),
+    test.assert_eq(wrong("a", 1.0 / 0.0, 1.0 / 0.0), ""),
+    // A page with no size is not a fixed page.
+    test.assert_eq(wrong("a", 0.0, 300.0), ""),
+    test.assert_eq(wrong("a", 0.0 / 0.0, 300.0), ""),
+  ])
+}
+
+function main(): i32 {
+  let r = test.new("std/epub/page: pages with a fixed layout");
+  r = r.it("the places of boxes", test_places);
+  r = r.it("a box that is as wide as its widest line", test_narrow);
+  r = r.it("the scale of the page", test_scale);
+  r = r.it("the order of the layers", test_layers);
+  r = r.it("the size of a picture", test_pictures);
+  r = r.it("the place at a point", test_points);
+  r = r.it("colours and borders", test_colours);
+  r = r.it("the size of the page", test_viewport);
+  r = r.it("documents and sizes that are not trusted", test_hostile);
+  let seeds = [
+    [6u8, 2u8, 15u8, 8u8, 1u8, 9u8, 20u8, 1u8, 1u8, 0u8, 5u8, 255u8, 0u8, 1u8, 5u8, 9u8, 6u8],
+    [30u8, 6u8, 9u8, 12u8, 2u8, 1u8, 17u8, 255u8, 10u8, 11u8, 7u8, 8u8, 4u8, 12u8],
+    [18u8, 21u8, 26u8, 1u8, 21u8, 23u8, 1u8, 1u8, 27u8, 15u8, 11u8, 255u8, 22u8, 23u8, 24u8, 14u8, 19u8],
+  ];
+  r = r.fuzz("a page holds for each document", seeds, fuzz.DEFAULT_ITERATIONS, check_page);
+  r.finish()
+}

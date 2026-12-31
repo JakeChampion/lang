@@ -49,9 +49,9 @@ function inside(inner: fluid.Rect, outer: fluid.Rect): bool {
 
 // Draws the premultiplied frame `src` over the opaque frame `f`.
 pub function over(f: draw.Frame, src: draw.Frame, x: i32, y: i32, clip0: i32, clip1: i32): () {
-  for row in 0..src.height {
+  for row in 0..src.height() {
     if y + row >= clip0 && y + row < clip1 {
-      for col in 0..src.width {
+      for col in 0..src.width() {
         let p = src.pixel(col, row);
         let a = p >> 24 & 255;
         if a > 0 {
@@ -95,7 +95,7 @@ function screen(mt: overlay.Metrics, m: fluid.Model, now_ms: i64): draw.Frame {
   let note = m.note_at(now_ms);
   if note.len() > 0 {
     let n = overlay.note_frame(fs, mt, note);
-    over(f, n, (mt.width - n.width) / 2, mt.height - mt.bottom - n.height - 55, 0, mt.height);
+    over(f, n, (mt.width - n.width()) / 2, mt.height - mt.bottom - n.height() - 55, 0, mt.height);
     draw.release(n);
   }
   f
@@ -152,7 +152,7 @@ function test_kid_mode_shows_the_exit_and_the_note(): test.TestOutcome {
   let m2 = m.touched(0, (l.exit.x + 20) as f64, (l.exit.y + 20) as f64, 1000000000i64);
   let part = m2.held(2500i64);
   let ring = overlay.exit_frame(mt, part);
-  let c = ring.width / 2;
+  let c = ring.width() / 2;
   // The ring is 18 dp from the middle. At half of the hold, its right
   // side and its bottom have the accent colour, and its left side has not.
   let r = 50;

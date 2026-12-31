@@ -1,20 +1,83 @@
+import "core/cmp";
 import "./ast";
 import "./typeref";
 import "./util";
 
-pub function derive_method_name(kind: string): string {
-  match kind {
-    "Display" => "to_string",
-    "Debug" => "to_debug",
-    "Json" => "to_json",
-    "FromJson" => "from_json_value",
-    "Eq" => "eq",
-    "Ord" => "cmp",
-    "Hash" => "hash",
-    "Default" => "default",
-    "Arbitrary" => "arbitrary",
-    _ => "",
+// A trait that @derive accepts.
+@derive(cmp.Eq)
+pub enum Derivable {
+  EqDerive,
+  DisplayDerive,
+  DebugDerive,
+  OrdDerive,
+  HashDerive,
+  JsonDerive,
+  FromJsonDerive,
+  DefaultDerive,
+  ArbitraryDerive,
+  CLayoutDerive,
+}
+
+// Each derivable trait, in the order that E021 names them.
+pub function derivables(): Derivable[] {
+  [EqDerive, DisplayDerive, DebugDerive, OrdDerive, HashDerive, JsonDerive, FromJsonDerive, DefaultDerive, ArbitraryDerive, CLayoutDerive]
+}
+
+pub function derivable_name(d: Derivable): string {
+  match d {
+    EqDerive => "Eq",
+    DisplayDerive => "Display",
+    DebugDerive => "Debug",
+    OrdDerive => "Ord",
+    HashDerive => "Hash",
+    JsonDerive => "Json",
+    FromJsonDerive => "FromJson",
+    DefaultDerive => "Default",
+    ArbitraryDerive => "Arbitrary",
+    CLayoutDerive => "CLayout",
   }
+}
+
+// The derivable trait that the derive `written` names, with or without a qualifier.
+pub function derivable(written: string): Option[Derivable] {
+  let name = typeref.derive_simple_name(written);
+  for d in derivables() {
+    if derivable_name(d) == name {
+      return Some(d);
+    }
+  }
+  None
+}
+
+// The method of the trait. CLayout has several, and none stands for it.
+pub function derive_method_name(d: Derivable): Option[string] {
+  match d {
+    DisplayDerive => Some("to_string"),
+    DebugDerive => Some("to_debug"),
+    JsonDerive => Some("to_json"),
+    FromJsonDerive => Some("from_json_value"),
+    EqDerive => Some("eq"),
+    OrdDerive => Some("cmp"),
+    HashDerive => Some("hash"),
+    DefaultDerive => Some("default"),
+    ArbitraryDerive => Some("arbitrary"),
+    CLayoutDerive => None,
+  }
+}
+
+// True when the derive d names `Hash` of core/cmp, the trait that has `hash_seeded`.
+pub function derives_std_hash(d: string, imports: ast.Import[]): bool {
+  let name = typeref.derive_simple_name(d);
+  if name != "Hash" || d.len() == name.len() {
+    return false;
+  }
+  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1);
+  for im in imports {
+    if im.path == "core/cmp" && ast.import_qualifier(im) == qualifier {
+      return true;
+    }
+  }
+  false
 }
 
 // The impls of mod and one impl for each trait that a struct or an enum
@@ -30,8 +93,13 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
     }
     for d in sd.derives {
       let name = typeref.derive_simple_name(d);
-      let method = derive_method_name(name);
-      if method.len() == 0 || util.has_str(seen, owner + " " + d) {
+      let Some(trait_derived) = derivable(d) else {
+        continue;
+      };
+      let Some(method) = derive_method_name(trait_derived) else {
+        continue;
+      };
+      if util.has_str(seen, owner + " " + d) {
         continue;
       }
       seen = seen.append(owner + " " + d);
@@ -39,10 +107,28 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
       if d.len() > name.len() {
         module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
       }
-      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
+      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: if derives_std_hash(d, mod.imports) { [method, "hash_seeded"] } else { [method] }, trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
     }
   }
   out
+}
+
+// The impl of a derive in the form of a written impl: the type has its
+// parameters, and each parameter has the derived trait as its bound.
+pub function applied_derive_impl(im: ast.ImplInfo): ast.ImplInfo {
+  if im.all_type_params.len() == 0 {
+    return im;
+  }
+  let args = "";
+  let bounds: string[] = [];
+  for tp in im.all_type_params {
+    if args.len() > 0 {
+      args += ", ";
+    }
+    args += tp;
+    bounds = bounds.append(im.trait_spelling);
+  }
+  ast.ImplInfo { ...im, impl_type: im.impl_type + "[" + args + "]", type_params: im.all_type_params, bounds: bounds }
 }
 
 pub function resolve_dyn_traits(mod: ast.Module): ast.Module {

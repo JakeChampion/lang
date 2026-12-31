@@ -247,29 +247,29 @@ function message(window: usize, text: string): () {
   if window == 0 as usize {
     return;
   }
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  f.text(24, f.height / 2, text, 2, android.rgb(200, 200, 200));
+  f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
+  f.text(24, f.height() / 2, text, 2, android.rgb(200, 200, 200));
   android.post(f);
 }
 
 function idle_step(s: Idle, e: android.Event): Idle {
   match e {
     android.WindowCreated(w) => {
-      message(w.ptr, s.why);
-      return Idle { ...s, window: w.ptr };
+      message(w.raw(), s.why);
+      return Idle { ...s, window: w.raw() };
     },
     android.WindowResized(w) => {
-      message(w.ptr, s.why);
-      return Idle { ...s, window: w.ptr };
+      message(w.raw(), s.why);
+      return Idle { ...s, window: w.raw() };
     },
     android.WindowRedraw(w) => {
-      message(w.ptr, s.why);
-      return Idle { ...s, window: w.ptr };
+      message(w.raw(), s.why);
+      return Idle { ...s, window: w.raw() };
     },
     android.WindowDestroyed(_) => {
       return Idle { ...s, window: 0 as usize };
@@ -288,13 +288,13 @@ function step(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
       log.info("remote: window " + w.width().to_string() + "x" + w.height().to_string());
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowResized(w) => {
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return draw(App { ...s, window: w.ptr });
+      return draw(App { ...s, window: w.raw() });
     },
     android.WindowDestroyed(_) => {
       gpu.closed(s.screen);
@@ -352,7 +352,7 @@ function room(s: App): screen.Place {
   if s.window == 0 as usize {
     return screen.fit(0, 0, 0, 0);
   }
-  let w = android.Window { ptr: s.window };
+  let w = unsafe { android.window_from_raw(s.window) };
   screen.room(w.width(), w.height(), s.edges)
 }
 
@@ -632,7 +632,7 @@ function poll(own s: App): App {
 // Shows the message `text` in place of the picture.
 function told(s: App, text: string): () {
   if let Some(g) = gpu.attached(s.screen, s.window) {
-    let w = android.Window { ptr: s.window };
+    let w = unsafe { android.window_from_raw(s.window) };
     gpu.show(s.screen, g.message(w.width(), w.height(), text));
   } else {
     message(s.window, text);
@@ -656,7 +656,7 @@ function draw(own s: App): App {
     told(s, "Connecting");
     return s;
   }
-  let w = android.Window { ptr: s.window };
+  let w = unsafe { android.window_from_raw(s.window) };
   let box = place(s);
   let pointer: Option[(i32, i32)] = None;
   if s.pad.is_trackpad() {
@@ -667,11 +667,11 @@ function draw(own s: App): App {
     gpu.show(s.screen, g.draw(w.width(), w.height(), v.pixels, v.format.width, v.format.height, v.shown, box, room(s), pointer));
   } else {
     let f = w.lock();
-    if f.width == 0 {
+    if f.width() == 0 {
       return s;
     }
     let part = screen.visible(box, room(s));
-    f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+    f.fill(0, 0, f.width(), f.height(), android.rgb(0, 0, 0));
     f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, box, part) });
     if let Some((x, y)) = pointer {
       gpu.cross(f, x, y);

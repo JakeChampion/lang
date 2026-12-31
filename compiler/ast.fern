@@ -479,6 +479,14 @@ function number_class(n: ExprNumber): i32 {
   LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ | LIT_NUMBER
 }
 
+// A number literal with no suffix that fits `i32`.
+pub function small_int_literal(e: Expr): bool {
+  if let ExprNumber(n) = e {
+    return (number_class(n) & LIT_I32) != 0;
+  }
+  false
+}
+
 // An integer literal that the parser gave the float type of a destination.
 pub function float_settled_int(n: ExprNumber): bool {
   if !n.is_float || n.suffix.len() > 0 {
@@ -1450,4 +1458,19 @@ pub function reached_directly(mod: Module, name: string): bool {
 // An async export is named outside too: its lift wrapper calls it.
 pub function decl_named_outside(mod: Module, fd: FuncDecl): bool {
   fd.async && fd.import_iface == "" || named_outside(mod, fd.name)
+}
+
+pub const REPORTED: string = "reported";
+
+pub function s_unknown_at(f: Fault, line: i32, col: i32): Stmt {
+  StmtUnknown(StmtUnknown { fault: f, line: line, col: col })
+}
+
+// The P001 error of a node the parser could not read.
+pub function parse_fault(message: string): Fault {
+  coded_fault("P001", message)
+}
+
+pub function coded_fault(code: string, message: string): Fault {
+  Fault { mark: "", code: code, message: message }
 }

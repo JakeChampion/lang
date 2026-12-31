@@ -1,0 +1,53 @@
+// A float local with no type gives its type to the integer literals and the
+// open calls beside it, in a call and in an array. A later use still gives the
+// local its width.
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function same[T](a: T): T {
+  a
+}
+
+function above(n: i32, low: i32): bool {
+  n > low
+}
+
+function main(): i32 {
+  let on = above(2, 1);
+  let q = 2.5;
+  let ok = 0;
+  if pick(same(7), q) / 2.0 == 3.5 {
+    ok += 1;
+  }
+  if pick(1 + same(7), q) / 2.0 == 4.0 {
+    ok += 1;
+  }
+  if pick(q, if on { same(7) } else { 3 }) / 2.0 == 1.25 {
+    ok += 1;
+  }
+  if pick(same(7), q) / 2.0 == 3.5 {
+    ok += 1;
+  }
+  if (pick(if on { same(7) } else { 3 }, q), 1).0 / 2.0 == 3.5 {
+    ok += 1;
+  }
+  if [same(7), q][0] / 2.0 == 3.5 {
+    ok += 1;
+  }
+  if [q, if on { same(7) } else { 3 }][1] / 2.0 == 3.5 {
+    ok += 1;
+  }
+  let narrow = 0.1;
+  if pick(7, narrow) / 2.0 == 3.5 {
+    ok += 1;
+  }
+  if pick(same(7), narrow) / 2.0 == 3.5 {
+    ok += 1;
+  }
+  let r: f32 = narrow;
+  if r as f64 != 0.1 {
+    ok += 1;
+  }
+  if ok == 10 { 42 } else { ok }
+}

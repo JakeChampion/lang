@@ -2,7 +2,7 @@ struct Lx { src: string, i: i32 }
 
 struct TId { text: string }
 
-struct TEof {  }
+struct TEof {}
 
 enum Tok { TId(TId), TEof(TEof) }
 

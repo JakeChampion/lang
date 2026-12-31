@@ -46,7 +46,7 @@ import "./sync";
 import "./unpack";
 import "./usage";
 import "./web";
-import "./zoom";
+import "../zoom";
 import "./stream";
 import "../look_ui";
 import "std/clock";

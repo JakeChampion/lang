@@ -52,12 +52,14 @@ pub struct Library { app: page.Fonts, keys: string[], found: Option[truetype.Fon
 // and `path` is the name of its file. `language` is the language of the
 // book, for the text that has no language of its own. `pictures` has an
 // entry for each picture of the flow of `shaped`. `fonts` has the fonts
-// of the app and the fonts of the style sheets of this document.
+// of the app and the fonts of the style sheets of this document. `plate`
+// is the size of a document that is one page with a fixed layout.
 pub struct Chapter {
   spine: i32,
   path: string,
   language: string,
   document: xml.Document,
+  plate: Option[View],
   sheets: css.Stylesheet[],
   fonts: page.Fonts,
   library: Library,
@@ -417,10 +419,24 @@ function natural(ps: Picture[]): page.Size[] {
 }
 
 // A document of the spine before it is on pages: the name of its file,
-// its style sheets with the names of their files, and its flow.
-struct Source { path: string, document: xml.Document, sheets: css.Stylesheet[], files: string[], flow: flow.Flow }
+// its size when it is a fixed page, its style sheets with the names of
+// their files, and its flow.
+struct Source { path: string, document: xml.Document, plate: Option[View], sheets: css.Stylesheet[], files: string[], flow: flow.Flow }
 
-// The document `k` of the spine of `b` for pages of the size `v`.
+// The flow of the document `d` for pages of the size `v`. A document with
+// a fixed layout of the size `plate` is one page in the middle of `v`, and
+// its style sheets see the size `plate`.
+function flow_of(d: xml.Document, sheets: css.Stylesheet[], plate: Option[View], language: string, v: View): flow.Flow {
+  let o = flow.options(v.width).with_height(v.height).in_language(language);
+  match plate {
+    Some(p) => flow.flow(d, styles_of(d, sheets, p), o.fixed(p.width, p.height)),
+    None => flow.flow(d, styles_of(d, sheets, v), o),
+  }
+}
+
+// The document `k` of the spine of `b` for pages of the size `v`. A
+// document with a fixed layout and with no size for its page is not a
+// fixed page.
 function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   if k < 0 || k >= b.spine.len() {
     return Err("the book has no document " + k.to_string());
@@ -432,14 +448,16 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
   let path = b.items[item].path;
   let (sheets, files) = sheets_of(b, path, d);
-  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).with_height(v.height).in_language(b.metadata.language));
-  Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f })
+  let size = if b.spine[k].fixed { flow.viewport(d) } else { None };
+  let plate = size.map((s: (f64, f64)): View => View { width: s.0, height: s.1 });
+  let f = flow_of(d, sheets, plate, b.metadata.language, v);
+  Ok(Source { path: path, document: d, plate: plate, sheets: sheets, files: files, flow: f })
 }
 
 // The document `k` of the spine of `b` on pages of the size `v`.
 pub function chapter(b: epub.Book, k: i32, library: Library, v: View): Result[Chapter, string] {
-  let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
-  let faces = faces_of(sheets, files, v);
+  let Source { path, document, plate, sheets, files, flow } = source_of(b, k, v)?;
+  let faces = faces_of(sheets, files, plate.unwrap_or(v));
   let known = library.with_patterns(flow);
   let all = known.app;
   let weights = weights_in(flow);
@@ -451,13 +469,13 @@ pub function chapter(b: epub.Book, k: i32, library: Library, v: View): Result[Ch
   }
   let pictures = pictures_of(b, path, all, document, sheets, flow);
   let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
-  Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, library: known, pictures: pictures, shaped: shaped, pages: shaped.pages() })
+  Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, plate: plate, sheets: sheets, fonts: all, library: known, pictures: pictures, shaped: shaped, pages: shaped.pages() })
 }
 
 // `c` on pages of the size `v`. Only the blocks that the new size changes
 // are shaped again.
 pub function (c: Chapter) resized(v: View): Chapter {
-  let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).with_height(v.height).in_language(c.language));
+  let f = flow_of(c.document, c.sheets, c.plate, c.language, v);
   let shaped = page.shape_again(c.shaped, f, c.fonts, natural(c.pictures), page.layout(v.width, v.height));
   Chapter { ...c, shaped: shaped, pages: shaped.pages() }
 }
@@ -619,16 +637,8 @@ function link_in(c: Chapter, row: i32, px: i32): string {
 pub function (r: Reading) link_at(x: f64, y: f64): string {
   let c = r.chapter;
   let (along, across) = c.shaped.in_lines((x * 64.0) as i32, (y * 64.0) as i32);
-  if r.page < 0 || r.page >= c.pages.count() {
-    return "";
-  }
-  for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
-    let at = c.pages.row(row);
-    if across >= at.y && across < at.y + at.height {
-      return link_in(c, row, along);
-    }
-  }
-  ""
+  let row = c.pages.row_at(r.page, along, across);
+  if row < 0 { "" } else { link_in(c, row, along) }
 }
 
 // The text of the rows of one block on a page, and the rectangle of the

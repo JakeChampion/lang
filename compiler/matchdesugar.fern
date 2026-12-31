@@ -1,0 +1,762 @@
+import "./ast";
+import "./astbuild";
+import "./astwalk";
+import "./util";
+import "std/string";
+import "std/option";
+
+// The pattern without the tests of its literal payloads, and the guard with
+// those tests in front of it.
+pub function fold_lit_cond(pat: ast.Pattern, guard: Option[ast.Expr]): (ast.Pattern, Option[ast.Expr]) {
+  let ast.PatVariant(pv) = pat else {
+    return (pat, guard);
+  };
+  let Some(tests) = pv.lit_cond else {
+    return (pat, guard);
+  };
+  let cleared: ast.Pattern = ast.PatVariant(ast.PatVariant { ...pv, lit_cond: None, elems: [] });
+  (cleared, Some(guard.map_or(tests, (e: ast.Expr): ast.Expr => astbuild.e_binary(ast.AndOp, tests, e))))
+}
+
+// The first value of a value local. Each branch stores its value over it, and
+// the checker gives the local its type.
+pub function value_placeholder(): ast.Expr {
+  astbuild.e_number("0", "", false)
+}
+
+pub function value_arm_body(body: ast.Stmt[], val: string): ast.Stmt[] {
+  if body.len() == 0 {
+    return body;
+  }
+  match body[body.len() - 1] {
+    ast.StmtReturn(r) => {
+      let out: ast.Stmt[] = [];
+      for i in 0..body.len() - 1 {
+        out = out.append(body[i]);
+      }
+      if stmts_exit(out, false) {
+        return out;
+      }
+      if let Some(st) = exiting_if_tail(r.value) {
+        return out.append(st);
+      }
+      return out.append(astbuild.s_assign(val, r.value));
+    },
+    _ => {
+      return body;
+    }
+  }
+}
+
+// else_chained records that an if-let's else was written `else if`.
+pub function with_sugar_origin(st: ast.Stmt, origin: ast.MatchOrigin, else_chained: bool): ast.Stmt {
+  match st {
+    ast.StmtIf(i) => {
+      return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, origin: origin, else_chained: else_chained } });
+    },
+    ast.StmtMatch(m) => {
+      return ast.StmtMatch(ast.StmtMatch { ...m, origin: origin, else_chained: else_chained });
+    },
+    _ => {
+      return st;
+    }
+  }
+}
+
+function tuple_elem_pattern(prefix: string, n: i32): ast.Destr {
+  let names: string[] = [];
+  for k in 0..n {
+    names = names.append(prefix + "_e" + util.i32_to_string(k));
+  }
+  ast.tuple_destr(names)
+}
+
+function wrap_tuple_elems(path: ast.Stmt[], elems: ast.PatElem[], prefix: string, line: i32, col: i32): ast.Stmt[] {
+  let cur = path;
+  let wi = elems.len() - 1;
+  while wi >= 0 {
+    let en = prefix + "_e" + util.i32_to_string(wi);
+    match elems[wi] {
+      ast.PatternElem(pat) => {
+        cur = match_sub_pattern(cur, en, pat, line, col);
+      },
+      ast.TupleElem(inner) => {
+        cur = wrap_tuple_pattern(cur, en, inner, line, col);
+      },
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {}
+    }
+    wi -= 1;
+  }
+  cur
+}
+
+function wrap_tuple_pattern(path: ast.Stmt[], en: string, elems: ast.PatElem[], line: i32, col: i32): ast.Stmt[] {
+  let sub = wrap_tuple_elems(path, elems, en, line, col);
+  let body: ast.Stmt[] = [];
+  for bk in 0..elems.len() {
+    if let ast.NameElem(name) = elems[bk] {
+      body = body.append(astbuild.as_header(astbuild.s_var_at(name, "", astbuild.e_ident_at(en + "_e" + util.i32_to_string(bk), line, col), line, col)));
+    }
+  }
+  for si in 0..sub.len() {
+    body = body.append(sub[si]);
+  }
+  let ncond = astbuild.e_bool(true);
+  let has_ncond = false;
+  for lk in 0..elems.len() {
+    if let ast.LiteralElem(lit) = elems[lk] {
+      let one = astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(en + "_e" + util.i32_to_string(lk)), lit, line, col);
+      if has_ncond {
+        ncond = astbuild.e_binary(ast.AndOp, ncond, one);
+      } else {
+        ncond = one;
+      }
+      has_ncond = true;
+    }
+  }
+  let nwrap: ast.Stmt[] = [];
+  nwrap = nwrap.append(astbuild.s_destr_at(tuple_elem_pattern(en, elems.len()), astbuild.e_ident_at(en, line, col), line, col));
+  if has_ncond {
+    nwrap = nwrap.append(astbuild.s_if(ncond, body, []));
+  } else {
+    for ci in 0..body.len() {
+      nwrap = nwrap.append(body[ci]);
+    }
+  }
+  nwrap
+}
+
+pub function build_tuple_match(scrut: ast.Expr, arms: ast.TupArm[], mkline: i32, mkcol: i32): ast.Stmt {
+  if arms.len() == 0 {
+    return ast.s_unknown_at(ast.parse_fault("empty tuple match"), mkline, mkcol);
+  }
+  let n_elems = 0;
+  for ai in 0..arms.len() {
+    if !arms[ai].is_wild {
+      n_elems = arms[ai].elems.len();
+      break;
+    }
+  }
+  build_tuple_match_sized(scrut, arms, n_elems, mkline, mkcol)
+}
+
+// The test of an arm of a match lowered to a chain of ifs: no earlier arm
+// set done. The first arm tests true, because done is false there.
+pub function done_flag_cond(done: string, first: bool): ast.Expr {
+  if first {
+    return astbuild.e_bool(true);
+  }
+  astbuild.e_unary(ast.NotOp, astbuild.e_ident(done))
+}
+
+// The body of an arm whose pattern has another number of elements than the
+// value. Each name of the pattern gets no type, so the body has no E001 for it.
+function missized_arm_body(a: ast.TupArm): ast.Stmt[] {
+  let names: string[] = [a.at_binding];
+  names = astwalk.elem_binders(a.elems, names);
+  let out: ast.Stmt[] = [];
+  let declared: string[] = [];
+  for name in names {
+    if name.len() > 0 && name != "_" && !util.has_str(declared, name) {
+      declared = declared.append(name);
+      out = out.append(astbuild.as_header(astbuild.s_var_at(name, "", astbuild.e_unknown(ast.REPORTED), a.line, a.col)));
+    }
+  }
+  for st in a.body {
+    out = out.append(st);
+  }
+  out
+}
+
+pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elems: i32, mkline: i32, mkcol: i32): ast.Stmt {
+  if n_elems < 2 {
+    return ast.s_unknown_at(ast.parse_fault("tuple match with no tuple arm"), mkline, mkcol);
+  }
+  let base = "__tm" + util.i32_to_string(mkline) + "_" + util.i32_to_string(mkcol);
+  let done = base + "_d";
+  let whole = base + "_w";
+  let names = tuple_elem_pattern(base, n_elems);
+  let any_at = false;
+  for qi in 0..arms.len() {
+    if !arms[qi].is_wild && arms[qi].at_binding.len() > 0 {
+      any_at = true;
+    }
+  }
+  let outer: ast.Stmt[] = [];
+  if any_at {
+    outer = outer.append(astbuild.s_var_at(whole, "", scrut, mkline, mkcol));
+    outer = outer.append(astbuild.s_destr_at(names, astbuild.e_ident(whole), mkline, mkcol));
+  } else {
+    outer = outer.append(astbuild.s_destr_at(names, scrut, mkline, mkcol));
+  }
+  outer = outer.append(astbuild.s_var(done, "", astbuild.e_bool(false)));
+  let first = true;
+  let ai = 0;
+  while ai < arms.len() {
+    let a = arms[ai];
+    if !a.is_wild && a.elems.len() != n_elems {
+      outer = outer.append(astbuild.s_if(astbuild.e_bool(false), missized_arm_body(a), []));
+      ai += 1;
+      continue;
+    }
+    let cond = done_flag_cond(done, first);
+    first = false;
+    let inner: ast.Stmt[] = [];
+    if a.is_wild {
+      inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for wb in 0..a.body.len() {
+        inner = inner.append(a.body[wb]);
+      }
+      if let Some(guard) = a.guard {
+        inner = [astbuild.s_guard_if(guard, inner, [])];
+      }
+      outer = outer.append(astbuild.s_if(cond, inner, []));
+      ai += 1;
+      continue;
+    }
+    for ek in 0..a.elems.len() {
+      if let ast.LiteralElem(lit) = a.elems[ek] {
+        cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_ident(base + "_e" + util.i32_to_string(ek)), lit, a.line, a.col));
+      }
+    }
+    let binds: ast.Stmt[] = [];
+    if a.at_binding.len() > 0 {
+      binds = binds.append(astbuild.as_header(astbuild.s_var_at(a.at_binding, "", astbuild.e_ident_at(whole, a.line, a.col), a.line, a.col)));
+    }
+    for ek in 0..a.elems.len() {
+      if let ast.NameElem(name) = a.elems[ek] {
+        binds = binds.append(astbuild.as_header(astbuild.s_var_at(name, "", astbuild.e_ident_at(base + "_e" + util.i32_to_string(ek), a.line, a.col), a.line, a.col)));
+      }
+    }
+    if let Some(guard) = a.guard {
+      let guarded: ast.Stmt[] = [];
+      guarded = guarded.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for gb in 0..a.body.len() {
+        guarded = guarded.append(a.body[gb]);
+      }
+      for bi in 0..binds.len() {
+        inner = inner.append(binds[bi]);
+      }
+      inner = inner.append(astbuild.s_guard_if(guard, guarded, []));
+    } else {
+      inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for bi2 in 0..binds.len() {
+        inner = inner.append(binds[bi2]);
+      }
+      for ab in 0..a.body.len() {
+        inner = inner.append(a.body[ab]);
+      }
+    }
+    inner = wrap_tuple_elems(inner, a.elems, base, a.line, a.col);
+    outer = outer.append(astbuild.s_if(cond, inner, []));
+    ai += 1;
+  }
+  let no_struct: ast.StructArm[] = [];
+  astbuild.s_if_match(outer, ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: scrut, tup: arms, line: mkline, col: mkcol })
+}
+
+function struct_match_literal_cond(cond: ast.Expr, a: ast.StructArm, tmp: string): ast.Expr {
+  for lk in 0..a.tests.len() {
+    if let ast.LiteralTest(lit) = a.tests[lk] {
+      cond = astbuild.e_binary(ast.AndOp, cond, astbuild.e_binary_at(ast.EqOp, astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[lk], a.line, a.col), lit, a.line, a.col));
+    }
+  }
+  cond
+}
+
+function struct_match_bindings(a: ast.StructArm, tmp: string): ast.Stmt[] {
+  let binds: ast.Stmt[] = [];
+  if a.at_binding.len() > 0 {
+    binds = binds.append(astbuild.as_header(astbuild.s_var_at(a.at_binding, "", astbuild.e_ident(tmp), a.line, a.col)));
+  }
+  if a.fields.len() > 0 {
+    let pattern = astbuild.record_pattern(a.type_name, record_binding_list(a.binds, tmp), a.fields, "", a.rest_written);
+    binds = binds.append(astbuild.as_header(astbuild.s_destr_at(ast.Destr { ...pattern, struct_match: true }, astbuild.e_ident(tmp), a.line, a.col)));
+  }
+  binds
+}
+
+function build_struct_match_fields(scrut: ast.Expr, arms: ast.StructArm[], base: string, mkline: i32, mkcol: i32): ast.Stmt {
+  if arms.len() == 0 {
+    return ast.s_unknown_at(ast.parse_fault("empty struct match"), mkline, mkcol);
+  }
+  let tmp = base + "_v";
+  let done = base + "_d";
+  let outer: ast.Stmt[] = [];
+  outer = outer.append(astbuild.s_var(tmp, "", scrut));
+  outer = outer.append(astbuild.s_var(done, "", astbuild.e_bool(false)));
+  let ai = 0;
+  while ai < arms.len() {
+    let a = arms[ai];
+    let cond = done_flag_cond(done, ai == 0);
+    let inner: ast.Stmt[] = [];
+    if a.is_wild {
+      inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for wb in 0..a.body.len() {
+        inner = inner.append(a.body[wb]);
+      }
+      if let Some(guard) = a.guard {
+        inner = [astbuild.s_guard_if(guard, inner, [])];
+      }
+      outer = outer.append(astbuild.s_if(cond, inner, []));
+      ai += 1;
+      continue;
+    }
+    cond = struct_match_literal_cond(cond, a, tmp);
+    let binds = struct_match_bindings(a, tmp);
+    if let Some(guard) = a.guard {
+      let guarded: ast.Stmt[] = [];
+      guarded = guarded.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for gb in 0..a.body.len() {
+        guarded = guarded.append(a.body[gb]);
+      }
+      for bi in 0..binds.len() {
+        inner = inner.append(binds[bi]);
+      }
+      inner = inner.append(astbuild.s_guard_if(guard, guarded, []));
+    } else {
+      inner = inner.append(astbuild.s_assign(done, astbuild.e_bool(true)));
+      for bi2 in 0..binds.len() {
+        inner = inner.append(binds[bi2]);
+      }
+      for ab in 0..a.body.len() {
+        inner = inner.append(a.body[ab]);
+      }
+    }
+    inner = wrap_struct_fields(inner, a, tmp);
+    outer = outer.append(astbuild.s_if(cond, inner, []));
+    ai += 1;
+  }
+  astbuild.s_if_match(outer, ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: scrut, strct: arms, line: mkline, col: mkcol })
+}
+
+function wrap_struct_fields(path: ast.Stmt[], a: ast.StructArm, tmp: string): ast.Stmt[] {
+  let cur = path;
+  let wi = a.tests.len() - 1;
+  while wi >= 0 {
+    if let ast.PatternTest(pat) = a.tests[wi] {
+      let fv = tmp + "_f" + util.i32_to_string(wi);
+      let bind = astbuild.as_header(astbuild.s_var_at(fv, "", astbuild.e_field_access_at(astbuild.e_ident(tmp), a.fields[wi], a.line, a.col), a.line, a.col));
+      cur = [bind].concat(match_sub_pattern(cur, fv, pat, a.line, a.col));
+    }
+    wi -= 1;
+  }
+  cur
+}
+
+pub function stmts_exit(stmts: ast.Stmt[], loops: bool): bool {
+  if stmts.len() == 0 {
+    return false;
+  }
+  stmt_exits(stmts[stmts.len() - 1], loops)
+}
+
+function stmt_exits(st: ast.Stmt, loops: bool): bool {
+  match st {
+    ast.StmtReturn(_) => {
+      return true;
+    },
+    ast.StmtBreak(_) => {
+      return true;
+    },
+    ast.StmtContinue(_) => {
+      return true;
+    },
+    ast.StmtWhile(w) => {
+      return loops && w.is_loop;
+    },
+    ast.StmtIf(f) => {
+      if f.else_body.len() == 0 {
+        return false;
+      }
+      return stmts_exit(f.then_body, loops) && stmts_exit(f.else_body, loops);
+    },
+    ast.StmtMatch(m) => {
+      if m.arms.len() == 0 {
+        return false;
+      }
+      for i in 0..m.arms.len() {
+        if !stmts_exit(m.arms[i].body, loops) {
+          return false;
+        }
+      }
+      return true;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lam) = c.callee {
+      if lam.origin != ast.IfLambda || c.args.len() != 0 || lam.body.len() != 1 {
+        return None;
+      }
+      if let ast.StmtIf(f) = lam.body[0] {
+        if branch_exits_early(f.then_body) && branch_exits_early(f.else_body) {
+          return Some(ast.StmtIf(ast.StmtIf { ...f, then_body: astbuild.without_last(f.then_body), else_body: astbuild.without_last(f.else_body) }));
+        }
+      }
+    }
+  }
+  None
+}
+
+pub function branch_exits_early(body: ast.Stmt[]): bool {
+  body.len() >= 2 && stmt_exits(body[body.len() - 2], false)
+}
+
+pub function pv_name(pat: ast.Pattern): string {
+  match pat {
+    ast.PatVariant(v) => {
+      return v.type_name;
+    },
+    ast.PatWildcard => {
+      return "";
+    },
+    ast.PatLiteral(_) => {
+      return "";
+    }
+  }
+}
+
+pub function pattern_is_wildcard(pat: ast.Pattern): bool {
+  if let ast.PatWildcard = pat {
+    return true;
+  }
+  false
+}
+
+pub function pattern_needs_probe(pat: ast.Pattern): bool {
+  if let ast.PatLiteral(_) = pat {
+    return true;
+  }
+  if let ast.PatVariant(pv) = pat {
+    return pv.type_name.len() > 0 || pv.elems.len() > 0;
+  }
+  false
+}
+
+pub function arm_is_nested(arm: ast.MatchArm): bool {
+  match arm.pattern {
+    ast.PatVariant(v) => {
+      return v.nested.len() > 0 || v.elems.len() > 0;
+    },
+    ast.PatWildcard => {
+      return false;
+    },
+    ast.PatLiteral(_) => {
+      return false;
+    }
+  }
+}
+
+pub function clear_nested_pat(pv: ast.PatVariant): ast.Pattern {
+  let none: ast.Pattern[] = [];
+  ast.PatVariant(ast.PatVariant { ...pv, nested: none })
+}
+
+// The names that a struct pattern binds. A nested pattern has the position of
+// its arm, so the name of a discard comes from holder, the local that has the
+// value of this pattern.
+function record_binding_list(names: string[], holder: string): string[] {
+  let out: string[] = [];
+  let i = 0;
+  for name in names {
+    if name == "_" {
+      out = out.append("__discard_" + holder + "_" + util.i32_to_string(i));
+    } else {
+      out = out.append(name);
+    }
+    i += 1;
+  }
+  out
+}
+
+pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stmt {
+  let arms: ast.StructArm[] = [];
+  let written = m.arms;
+  if m.sugar.len() > 0 {
+    written = m.sugar;
+  }
+  for arm in written {
+    let fields: string[] = [];
+    let binds: string[] = [];
+    let at = "";
+    let name = "";
+    let rest = false;
+    let wild = true;
+    let tests: ast.FieldTest[] = [];
+    if let ast.PatVariant(pv) = arm.pattern {
+      wild = false;
+      fields = pv.field_names;
+      name = pv.type_name;
+      at = pv.at_binding;
+      rest = pv.rest_written;
+      for i in 0..fields.len() {
+        let bind = ast.payload_binder(pv, i);
+        binds = binds.append(bind);
+        let test: ast.FieldTest = ast.NoTest;
+        if let Some(found) = pv.lit_cond.and_then((e: ast.Expr): Option[ast.Expr] => record_slot_literal(e, bind)) {
+          test = ast.LiteralTest(found);
+        } else {
+          if i < pv.nested.len() && pattern_needs_probe(pv.nested[i]) {
+            test = ast.PatternTest(pv.nested[i]);
+          }
+        }
+        tests = tests.append(test);
+      }
+    }
+    let body = arm.body;
+    if value.len() > 0 {
+      body = value_arm_body(body, value);
+    }
+    arms = arms.append(ast.StructArm { is_wild: wild, type_name: name, binds: binds, fields: fields, tests: tests, at_binding: at, rest_written: rest, guard: arm.guard, body: body, line: arm.line, col: arm.col });
+  }
+  with_sugar_origin(build_struct_match_fields(m.scrutinee, arms, struct_match_base(m), m.line, m.col), m.origin, m.else_chained)
+}
+
+// A probe match has the position of its parent arm, so a name from the
+// position would shadow the temporaries of the parent. Its scrutinee is a
+// fresh temporary, so that name is unique.
+function struct_match_base(m: ast.StmtMatch): string {
+  if m.origin == ast.ProbeMatch {
+    if let ast.ExprIdent(id) = m.scrutinee {
+      return id.name;
+    }
+  }
+  "__sm" + util.i32_to_string(m.line) + "_" + util.i32_to_string(m.col)
+}
+
+function record_slot_literal(cond: ast.Expr, slot: string): Option[ast.Expr] {
+  if let ast.ExprBinary(b) = cond {
+    if b.op == ast.AndOp {
+      if let Some(found) = record_slot_literal(b.left, slot) {
+        return Some(found);
+      }
+      return record_slot_literal(b.right, slot);
+    }
+    if let ast.ExprIdent(id) = b.left {
+      if b.op == ast.EqOp && id.name == slot {
+        return Some(b.right);
+      }
+    }
+  }
+  None
+}
+
+pub function struct_record_value_body(m: ast.StmtMatch): ast.Stmt[] {
+  let value = "__sm" + util.i32_to_string(m.line) + "_" + util.i32_to_string(m.col) + "_r";
+  [astbuild.s_var(value, "", value_placeholder()), lower_struct_record_match(m, value), astbuild.s_return(astbuild.e_ident(value))]
+}
+
+// The tests of the literal payloads of a nested pattern, at the position of
+// the arm. The checker reports a literal of the wrong type at that position.
+function slot_tests_at(tests: ast.Expr, line: i32, col: i32): ast.Expr {
+  if let ast.ExprBinary(b) = tests {
+    if b.op == ast.AndOp {
+      return astbuild.e_binary(ast.AndOp, slot_tests_at(b.left, line, col), slot_tests_at(b.right, line, col));
+    }
+    if b.op == ast.EqOp {
+      return astbuild.e_binary_at(ast.EqOp, b.left, b.right, line, col);
+    }
+  }
+  tests
+}
+
+function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, line: i32, col: i32): ast.Stmt[] {
+  let body = path;
+  let flat = pat;
+  let tuple_slot = false;
+  match pat {
+    ast.PatVariant(pv) => {
+      if pv.elems.len() > 0 {
+        if pv.type_name.len() == 0 {
+          return wrap_tuple_pattern(path, scrut, pv.elems, line, col);
+        }
+        tuple_slot = true;
+      } else {
+        body = wrap_payload_pats(path, pv, line, col);
+        flat = clear_nested_pat(pv);
+      }
+    },
+    ast.PatWildcard => {},
+    ast.PatLiteral(_) => {}
+  }
+  let (mk_pat, mk_tests) = fold_lit_cond(flat, None);
+  let mk_guard = mk_tests.map((e: ast.Expr): ast.Expr => slot_tests_at(e, line, col));
+  let mk_arms: ast.MatchArm[] = [];
+  mk_arms = mk_arms.append(ast.MatchArm { pattern: mk_pat, body: body, line: line, col: col, guard: mk_guard, alt_cont: false });
+  let mk_skip: ast.Stmt[] = [];
+  mk_arms = mk_arms.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: mk_skip, line: line, col: col, guard: None, alt_cont: false });
+  if tuple_slot {
+    mk_arms = desugar_nested_arms(mk_arms, 0, scrut);
+  }
+  [astbuild.s_match_origin(astbuild.e_ident_at(scrut, line, col), mk_arms, line, col, ast.ProbeMatch)]
+}
+
+pub function wrap_payload_pats(path: ast.Stmt[], pv: ast.PatVariant, line: i32, col: i32): ast.Stmt[] {
+  let cur = path;
+  let wi = pv.nested.len() - 1;
+  while wi >= 0 {
+    if pattern_needs_probe(pv.nested[wi]) {
+      cur = match_sub_pattern(cur, ast.payload_binder(pv, wi), pv.nested[wi], line, col);
+    }
+    wi -= 1;
+  }
+  cur
+}
+
+pub function desugar_nested_arms(arms: ast.MatchArm[], depth: i32, tag: string): ast.MatchArm[] {
+  let seen_nested = false;
+  for s in 0..arms.len() {
+    if arm_is_nested(arms[s]) {
+      seen_nested = true;
+    }
+  }
+  if !seen_nested {
+    return arms;
+  }
+  let fall: Option[ast.Stmt[]] = None;
+  if arms.len() > 0 {
+    let last = arms[arms.len() - 1];
+    if pattern_is_wildcard(last.pattern) && last.guard.is_none() {
+      fall = Some(last.body);
+    }
+  }
+  let out: ast.MatchArm[] = [];
+  let i = 0;
+  while i < arms.len() {
+    let vn = pv_name(arms[i].pattern);
+    if vn == "" {
+      out = out.append(arms[i]);
+      i += 1;
+    } else {
+      let j = i;
+      while j < arms.len() && pv_name(arms[j].pattern) == vn {
+        j += 1;
+      }
+      let any_nested = false;
+      for k in i..j {
+        if arm_is_nested(arms[k]) {
+          any_nested = true;
+        }
+      }
+      if !any_nested {
+        for c in i..j {
+          out = out.append(arms[c]);
+        }
+      } else {
+        out = out.append(build_merged_arm(vn, arms, i, j, fall, depth, tag));
+      }
+      i = j;
+    }
+  }
+  out
+}
+
+function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): bool {
+  for i in lo..hi {
+    match arms[i].pattern {
+      ast.PatVariant(v) => {
+        if v.elems.len() > 0 {
+          return true;
+        }
+      },
+      ast.PatWildcard => {},
+      ast.PatLiteral(_) => {}
+    }
+  }
+  false
+}
+
+pub function tuple_elems_irrefutable(elems: ast.PatElem[]): bool {
+  for elem in elems {
+    match elem {
+      ast.LiteralElem(_) | ast.PatternElem(_) => {
+        return false;
+      },
+      ast.TupleElem(inner) => {
+        if !tuple_elems_irrefutable(inner) {
+          return false;
+        }
+      },
+      ast.NameElem(_) | ast.DiscardElem => {}
+    }
+  }
+  true
+}
+
+pub function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fall: Option[ast.Stmt[]], depth: i32, tag: string): ast.MatchArm {
+  let gp_line = arms[lo].line;
+  let gp_col = arms[lo].col;
+  let tmp = "__nest_" + util.i32_to_string(gp_line) + "_" + util.i32_to_string(gp_col) + "_" + util.i32_to_string(depth) + tag;
+  let inner: ast.MatchArm[] = [];
+  let has_inner_wild = false;
+  for k in lo..hi {
+    let g = arms[k];
+    let inner_pat = astbuild.p_wildcard();
+    let inner_body = g.body;
+    if let ast.PatVariant(gv) = g.pattern {
+      if gv.nested.len() > 0 {
+        inner_pat = gv.nested[0];
+      } else if gv.binding.len() > 0 && gv.binding != "_" {
+        inner_body = astbuild.prepend_stmt(astbuild.as_header(astbuild.s_var(gv.binding, "", astbuild.e_ident(tmp))), g.body);
+      }
+    }
+    if pattern_is_wildcard(inner_pat) && g.guard.is_none() {
+      has_inner_wild = true;
+    }
+    let (fn_pat, fn_g) = fold_lit_cond(inner_pat, g.guard);
+    inner = inner.append(ast.MatchArm { pattern: fn_pat, body: inner_body, line: g.line, col: g.col, guard: fn_g, alt_cont: false });
+  }
+  if !has_inner_wild {
+    if let Some(body) = fall {
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: body, line: gp_line, col: gp_col, guard: None, alt_cont: false });
+    }
+  }
+  if group_has_tuple(arms, lo, hi) {
+    let tarms: ast.TupArm[] = [];
+    let tuple_covers = false;
+    for q in lo..hi {
+      let ga = arms[q];
+      if let ast.PatVariant(gv2) = ga.pattern {
+        if gv2.elems.len() > 0 {
+          if ga.guard.is_none() && tuple_elems_irrefutable(gv2.elems) {
+            tuple_covers = true;
+          }
+          tarms = tarms.append(ast.TupArm { is_wild: false, elems: gv2.elems, at_binding: "", guard: ga.guard, body: ga.body, line: ga.line, col: ga.col, alt_cont: false });
+        } else {
+          let b2 = ga.body;
+          if gv2.binding.len() > 0 && gv2.binding != "_" {
+            b2 = astbuild.prepend_stmt(astbuild.as_header(astbuild.s_var(gv2.binding, "", astbuild.e_ident(tmp))), ga.body);
+          }
+          if ga.guard.is_none() {
+            tuple_covers = true;
+          }
+          tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: ga.guard, body: b2, line: ga.line, col: ga.col, alt_cont: false });
+        }
+      }
+    }
+    if !tuple_covers {
+      if let Some(body) = fall {
+        tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: None, body: body, line: gp_line, col: gp_col, alt_cont: false });
+      }
+    }
+    let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ast.ProbeMatch, false);
+    let t_no_extra: string[] = [];
+    let t_no_nested: ast.Pattern[] = [];
+    let t_merged: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: t_no_extra, nested: t_no_nested, at_binding: "", field_names: [], lit_cond: None, elems: [], rest_written: false });
+    let t_body: ast.Stmt[] = [tmatch];
+    return ast.MatchArm { pattern: t_merged, body: t_body, line: gp_line, col: gp_col, guard: None, alt_cont: false };
+  }
+  let inner_desugared = desugar_nested_arms(inner, depth + 1, tag);
+  let inner_match = astbuild.s_match_at(astbuild.e_ident(tmp), inner_desugared, gp_line, gp_col);
+  let no_extra: string[] = [];
+  let no_nested: ast.Pattern[] = [];
+  let merged_pat: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: None, elems: [], rest_written: false });
+  let body: ast.Stmt[] = [inner_match];
+  ast.MatchArm { pattern: merged_pat, body: body, line: gp_line, col: gp_col, guard: None, alt_cont: false }
+}

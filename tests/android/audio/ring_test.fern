@@ -68,7 +68,7 @@ function reports_a_stalled_device(): bool {
 }
 
 function reports_a_stream_that_did_not_open(): bool {
-  let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): () => {});
+  let report = ring.play(unsafe { audio.buffered_from_raw(0 as usize, 0, 2, 0 as usize) }, (): () => {});
   !report.started && report.wrote == 0
 }
 

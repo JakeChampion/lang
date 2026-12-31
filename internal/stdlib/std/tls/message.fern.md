@@ -18,7 +18,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<dependencies 1>>
 
-<<2 pub const CLIENT_HELLO: i32>>
+<<2 pub enum HandshakeKind>>
 
 <<3 pub function (e: MsgError) to_string(): string>>
 
@@ -28,7 +28,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub struct Extension>>
 
-<<7 pub function (m: Message) kind(): i32>>
+<<7 pub function (m: Message) kind(): HandshakeKind>>
 
 <<8 const RETRY_RANDOM: u8[]>>
 
@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 pub struct Split>>
 
-<<18 function __known(kind: i32): bool>>
+<<18 function __limit(kind: HandshakeKind): i32>>
 
 <<19 pub function split(buf: [u8]): Result[Split, MsgError]>>
 
@@ -74,70 +74,149 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 1>>=
 // This module reads and writes TLS records and handshake messages.
+import "std/tls/sigscheme";
 import "std/utf8";
 import "core/error";
 import "core/cmp";
 ```
 
-### `2 pub const CLIENT_HELLO: i32`
+### `2 pub enum HandshakeKind`
 
 ```fern
-<<2 pub const CLIENT_HELLO: i32>>=
-// HelloRequest, ServerKeyExchange, ServerHelloDone, ClientKeyExchange and CertificateStatus are TLS 1.2 messages: split and head
-// frame them for the TLS 1.2 client, and decode refuses them.
-pub const HELLO_REQUEST: i32 = 0;
+<<2 pub enum HandshakeKind>>=
+// The handshake messages of TLS 1.2 and TLS 1.3. HelloRequest, ServerKeyExchange, ServerHelloDone, ClientKeyExchange and
+// CertificateStatus are TLS 1.2 messages: split and head frame them for the TLS 1.2 client, and decode refuses them.
+@derive(cmp.Eq)
+pub enum HandshakeKind {
+  KindHelloRequest,
+  KindClientHello,
+  KindServerHello,
+  KindNewSessionTicket,
+  KindEndOfEarlyData,
+  KindEncryptedExtensions,
+  KindCertificate,
+  KindServerKeyExchange,
+  KindCertificateRequest,
+  KindServerHelloDone,
+  KindCertificateVerify,
+  KindClientKeyExchange,
+  KindFinished,
+  KindCertificateStatus,
+  KindKeyUpdate,
+}
 
-pub const CLIENT_HELLO: i32 = 1;
+// A table with one row for each kind.
+// fern-lint: allow cyclomatic-complexity
+pub function (k: HandshakeKind) code(): i32 {
+  match k {
+    KindHelloRequest => 0,
+    KindClientHello => 1,
+    KindServerHello => 2,
+    KindNewSessionTicket => 4,
+    KindEndOfEarlyData => 5,
+    KindEncryptedExtensions => 8,
+    KindCertificate => 11,
+    KindServerKeyExchange => 12,
+    KindCertificateRequest => 13,
+    KindServerHelloDone => 14,
+    KindCertificateVerify => 15,
+    KindClientKeyExchange => 16,
+    KindFinished => 20,
+    KindCertificateStatus => 22,
+    KindKeyUpdate => 24,
+  }
+}
 
-pub const SERVER_HELLO: i32 = 2;
+// The kind that has the code n, or None when no message has it.
+// A table with one row for each kind.
+// fern-lint: allow cyclomatic-complexity
+pub function handshake_kind(n: i32): Option[HandshakeKind] {
+  match n {
+    0 => Some(KindHelloRequest),
+    1 => Some(KindClientHello),
+    2 => Some(KindServerHello),
+    4 => Some(KindNewSessionTicket),
+    5 => Some(KindEndOfEarlyData),
+    8 => Some(KindEncryptedExtensions),
+    11 => Some(KindCertificate),
+    12 => Some(KindServerKeyExchange),
+    13 => Some(KindCertificateRequest),
+    14 => Some(KindServerHelloDone),
+    15 => Some(KindCertificateVerify),
+    16 => Some(KindClientKeyExchange),
+    20 => Some(KindFinished),
+    22 => Some(KindCertificateStatus),
+    24 => Some(KindKeyUpdate),
+    _ => None,
+  }
+}
 
-pub const NEW_SESSION_TICKET: i32 = 4;
+// The kinds of extension that TLS 1.2, TLS 1.3 and QUIC use here. ExtUnlisted holds a code that has no name here.
+@derive(cmp.Eq)
+pub enum ExtensionKind {
+  ExtServerName,
+  ExtStatusRequest,
+  ExtSupportedGroups,
+  ExtEcPointFormats,
+  ExtSignatureAlgorithms,
+  ExtAlpn,
+  ExtExtendedMasterSecret,
+  ExtPreSharedKey,
+  ExtEarlyData,
+  ExtSupportedVersions,
+  ExtCookie,
+  ExtPskKeyExchangeModes,
+  ExtKeyShare,
+  ExtQuicTransportParameters,
+  ExtRenegotiationInfo,
+  ExtUnlisted(i32),
+}
 
-pub const END_OF_EARLY_DATA: i32 = 5;
+// A table with one row for each kind.
+// fern-lint: allow cyclomatic-complexity
+pub function (k: ExtensionKind) code(): i32 {
+  match k {
+    ExtServerName => 0,
+    ExtStatusRequest => 5,
+    ExtSupportedGroups => 10,
+    ExtEcPointFormats => 11,
+    ExtSignatureAlgorithms => 13,
+    ExtAlpn => 16,
+    ExtExtendedMasterSecret => 23,
+    ExtPreSharedKey => 41,
+    ExtEarlyData => 42,
+    ExtSupportedVersions => 43,
+    ExtCookie => 44,
+    ExtPskKeyExchangeModes => 45,
+    ExtKeyShare => 51,
+    ExtQuicTransportParameters => 57,
+    ExtRenegotiationInfo => 0xff01,
+    ExtUnlisted(n) => n,
+  }
+}
 
-pub const ENCRYPTED_EXTENSIONS: i32 = 8;
-
-pub const CERTIFICATE: i32 = 11;
-
-pub const SERVER_KEY_EXCHANGE: i32 = 12;
-
-pub const CERTIFICATE_REQUEST: i32 = 13;
-
-pub const SERVER_HELLO_DONE: i32 = 14;
-
-pub const CERTIFICATE_VERIFY: i32 = 15;
-
-pub const CLIENT_KEY_EXCHANGE: i32 = 16;
-
-pub const FINISHED: i32 = 20;
-
-pub const CERTIFICATE_STATUS: i32 = 22;
-
-pub const KEY_UPDATE: i32 = 24;
-
-pub const EXT_SERVER_NAME: i32 = 0;
-
-pub const EXT_STATUS_REQUEST: i32 = 5;
-
-pub const EXT_SUPPORTED_GROUPS: i32 = 10;
-
-pub const EXT_SIGNATURE_ALGORITHMS: i32 = 13;
-
-pub const EXT_ALPN: i32 = 16;
-
-pub const EXT_PRE_SHARED_KEY: i32 = 41;
-
-pub const EXT_EARLY_DATA: i32 = 42;
-
-pub const EXT_SUPPORTED_VERSIONS: i32 = 43;
-
-pub const EXT_COOKIE: i32 = 44;
-
-pub const EXT_PSK_KEY_EXCHANGE_MODES: i32 = 45;
-
-pub const EXT_KEY_SHARE: i32 = 51;
-
-pub const EXT_QUIC_TRANSPORT_PARAMETERS: i32 = 57;
+// A table with one row for each kind.
+// fern-lint: allow cyclomatic-complexity
+pub function extension_kind(n: i32): ExtensionKind {
+  match n {
+    0 => ExtServerName,
+    5 => ExtStatusRequest,
+    10 => ExtSupportedGroups,
+    11 => ExtEcPointFormats,
+    13 => ExtSignatureAlgorithms,
+    16 => ExtAlpn,
+    23 => ExtExtendedMasterSecret,
+    41 => ExtPreSharedKey,
+    42 => ExtEarlyData,
+    43 => ExtSupportedVersions,
+    44 => ExtCookie,
+    45 => ExtPskKeyExchangeModes,
+    51 => ExtKeyShare,
+    57 => ExtQuicTransportParameters,
+    0xff01 => ExtRenegotiationInfo,
+    _ => ExtUnlisted(n),
+  }
+}
 
 pub const TLS13: i32 = 0x0304;
 
@@ -148,7 +227,7 @@ pub enum MsgError {
   IllegalParameter(string),
   ProtocolVersion(i32),
   UnexpectedMessage(i32),
-  TooLarge(i32, i32),
+  TooLarge(HandshakeKind, i32),
 }
 ```
 
@@ -189,7 +268,7 @@ pub function (e: MsgError) message(): string {
       return "tls message: unknown handshake message type " + t.to_string();
     },
     TooLarge(t, n) => {
-      return "tls message: a type " + t.to_string() + " message of " + n.to_string() + " bytes is over the limit";
+      return "tls message: a type " + t.code().to_string() + " message of " + n.to_string() + " bytes is over the limit";
     }
   }
 }
@@ -199,7 +278,7 @@ pub function (e: MsgError) message(): string {
 
 ```fern
 <<6 pub struct Extension>>=
-pub struct Extension { kind: i32, data: u8[] }
+pub struct Extension { kind: ExtensionKind, data: u8[] }
 
 pub struct ClientHello { random: u8[], session_id: u8[], cipher_suites: i32[], extensions: Extension[] }
 
@@ -213,7 +292,7 @@ pub struct CertificateEntry { data: u8[], extensions: Extension[] }
 
 pub struct Certificate { context: u8[], entries: CertificateEntry[] }
 
-pub struct CertificateVerify { scheme: i32, signature: u8[] }
+pub struct CertificateVerify { scheme: sigscheme.SignatureScheme, signature: u8[] }
 
 pub enum Message {
   ClientHelloMsg(ClientHello),
@@ -229,42 +308,42 @@ pub enum Message {
 }
 ```
 
-### `7 pub function (m: Message) kind(): i32`
+### `7 pub function (m: Message) kind(): HandshakeKind`
 
 ```fern
-<<7 pub function (m: Message) kind(): i32>>=
+<<7 pub function (m: Message) kind(): HandshakeKind>>=
 // fern-lint: allow cyclomatic-complexity
-pub function (m: Message) kind(): i32 {
+pub function (m: Message) kind(): HandshakeKind {
   match m {
     ClientHelloMsg(h) => {
-      return CLIENT_HELLO;
+      return KindClientHello;
     },
     ServerHelloMsg(h) => {
-      return SERVER_HELLO;
+      return KindServerHello;
     },
     NewSessionTicketMsg(t) => {
-      return NEW_SESSION_TICKET;
+      return KindNewSessionTicket;
     },
     EndOfEarlyData => {
-      return END_OF_EARLY_DATA;
+      return KindEndOfEarlyData;
     },
     EncryptedExtensions(e) => {
-      return ENCRYPTED_EXTENSIONS;
+      return KindEncryptedExtensions;
     },
     CertificateRequestMsg(r) => {
-      return CERTIFICATE_REQUEST;
+      return KindCertificateRequest;
     },
     CertificateMsg(c) => {
-      return CERTIFICATE;
+      return KindCertificate;
     },
     CertificateVerifyMsg(v) => {
-      return CERTIFICATE_VERIFY;
+      return KindCertificateVerify;
     },
     Finished(v) => {
-      return FINISHED;
+      return KindFinished;
     },
     KeyUpdate(r) => {
-      return KEY_UPDATE;
+      return KindKeyUpdate;
     }
   }
 }
@@ -353,7 +432,7 @@ function __ext_list(exts: Extension[]): u8[] {
   let out: u8[] = [];
   let i = 0;
   while i < exts.len() {
-    out = __vec16(__u16(out, exts[i].kind), exts[i].data);
+    out = __vec16(__u16(out, exts[i].kind.code()), exts[i].data);
     i += 1;
   }
   out
@@ -405,7 +484,7 @@ function __body(m: Message): u8[] {
       return __certificate_body(c);
     },
     CertificateVerifyMsg(v) => {
-      return __vec16(__u16([], v.scheme), v.signature);
+      return __vec16(__u16([], v.scheme.code()), v.signature);
     },
     Finished(v) => {
       return __bytes([], v);
@@ -426,7 +505,7 @@ function __body(m: Message): u8[] {
 <<11 pub function encode(m: Message): u8[]>>=
 pub function encode(m: Message): u8[] {
   let body = __body(m);
-  __bytes(__u24(__u8([], m.kind()), body.len()), body)
+  __bytes(__u24(__u8([], m.kind().code()), body.len()), body)
 }
 ```
 
@@ -516,12 +595,12 @@ function __read_exts(b: [u8]): Result[Extension[], MsgError] {
   let at = 0;
   while at < b.len() {
     __need(b, at, 2, "extension")?;
-    let kind = __get16(b, at);
+    let kind = extension_kind(__get16(b, at));
     let s = __vec(b, at + 2, 2, 0, 65535, "extension")?;
     let i = 0;
     while i < out.len() {
       if out[i].kind == kind {
-        return Err(IllegalParameter("repeated extension " + kind.to_string()));
+        return Err(IllegalParameter("repeated extension " + kind.code().to_string()));
       }
       i += 1;
     }
@@ -621,7 +700,7 @@ function __certificate_verify(b: [u8]): Result[Message, MsgError] {
   if sig.to != b.len() {
     return Err(__decode_error("CertificateVerify"));
   }
-  Ok(CertificateVerifyMsg(CertificateVerify { scheme: __get16(b, 0), signature: __copy(b, sig.from, sig.to) }))
+  Ok(CertificateVerifyMsg(CertificateVerify { scheme: sigscheme.from_code(__get16(b, 0)), signature: __copy(b, sig.from, sig.to) }))
 }
 
 function __key_update(b: [u8]): Result[Message, MsgError] {
@@ -639,7 +718,7 @@ function __key_update(b: [u8]): Result[Message, MsgError] {
 
 ```fern
 <<15 pub struct Raw>>=
-pub struct Raw { kind: i32, bytes: u8[] }
+pub struct Raw { kind: HandshakeKind, bytes: u8[] }
 ```
 
 ### `16 pub function decode(r: Raw): Result[Message, MsgError]`
@@ -649,41 +728,24 @@ pub struct Raw { kind: i32, bytes: u8[] }
 // fern-lint: allow cyclomatic-complexity
 pub function decode(r: Raw): Result[Message, MsgError] {
   let b = r.bytes[4:r.bytes.len()];
-  if r.kind == CLIENT_HELLO {
-    return __client_hello(b);
+  match r.kind {
+    KindClientHello => __client_hello(b),
+    KindServerHello => __server_hello(b),
+    KindNewSessionTicket => __new_session_ticket(b),
+    KindEndOfEarlyData => if b.len() == 0 { Ok(EndOfEarlyData) } else { Err(__decode_error("EndOfEarlyData")) },
+    KindEncryptedExtensions => __encrypted_extensions(b),
+    KindCertificateRequest => __certificate_request(b),
+    KindCertificate => __certificate(b),
+    KindCertificateVerify => __certificate_verify(b),
+    KindFinished => Ok(Finished(__copy(b, 0, b.len()))),
+    KindKeyUpdate => __key_update(b),
+    KindHelloRequest | KindServerKeyExchange | KindServerHelloDone | KindClientKeyExchange | KindCertificateStatus => Err(UnexpectedMessage(r.kind.code())),
   }
-  if r.kind == SERVER_HELLO {
-    return __server_hello(b);
-  }
-  if r.kind == NEW_SESSION_TICKET {
-    return __new_session_ticket(b);
-  }
-  if r.kind == END_OF_EARLY_DATA {
-    if b.len() != 0 {
-      return Err(__decode_error("EndOfEarlyData"));
-    }
-    return Ok(EndOfEarlyData);
-  }
-  if r.kind == ENCRYPTED_EXTENSIONS {
-    let ext = __whole(b, 2, 0, 65535, "EncryptedExtensions")?;
-    return Ok(EncryptedExtensions(__read_exts(b[ext.from:ext.to])?));
-  }
-  if r.kind == CERTIFICATE_REQUEST {
-    return __certificate_request(b);
-  }
-  if r.kind == CERTIFICATE {
-    return __certificate(b);
-  }
-  if r.kind == CERTIFICATE_VERIFY {
-    return __certificate_verify(b);
-  }
-  if r.kind == FINISHED {
-    return Ok(Finished(__copy(b, 0, b.len())));
-  }
-  if r.kind == KEY_UPDATE {
-    return __key_update(b);
-  }
-  Err(UnexpectedMessage(r.kind))
+}
+
+function __encrypted_extensions(b: [u8]): Result[Message, MsgError] {
+  let ext = __whole(b, 2, 0, 65535, "EncryptedExtensions")?;
+  Ok(EncryptedExtensions(__read_exts(b[ext.from:ext.to])?))
 }
 ```
 
@@ -692,27 +754,14 @@ pub function decode(r: Raw): Result[Message, MsgError] {
 ```fern
 <<17 pub struct Split>>=
 pub struct Split { messages: Raw[], rest: u8[] }
-
-const KINDS: i32[] = [HELLO_REQUEST, CLIENT_HELLO, SERVER_HELLO, NEW_SESSION_TICKET, END_OF_EARLY_DATA, ENCRYPTED_EXTENSIONS, CERTIFICATE, SERVER_KEY_EXCHANGE, CERTIFICATE_REQUEST, SERVER_HELLO_DONE, CERTIFICATE_VERIFY, CLIENT_KEY_EXCHANGE, FINISHED, CERTIFICATE_STATUS, KEY_UPDATE];
 ```
 
-### `18 function __known(kind: i32): bool`
+### `18 function __limit(kind: HandshakeKind): i32`
 
 ```fern
-<<18 function __known(kind: i32): bool>>=
-function __known(kind: i32): bool {
-  let i = 0;
-  while i < KINDS.len() {
-    if KINDS[i] == kind {
-      return true;
-    }
-    i += 1;
-  }
-  false
-}
-
-function __limit(kind: i32): i32 {
-  if kind == CERTIFICATE {
+<<18 function __limit(kind: HandshakeKind): i32>>=
+function __limit(kind: HandshakeKind): i32 {
+  if kind == KindCertificate {
     return 262144;
   }
   65536
@@ -727,49 +776,54 @@ pub function split(buf: [u8]): Result[Split, MsgError] {
   let out: Raw[] = [];
   let at = 0;
   while at + 4 <= buf.len() {
-    let n = __framed(buf, at)?;
-    if n < 0 {
+    let Some(f) = __framed(buf, at)? else {
       break;
-    }
-    out = out.append(Raw { kind: buf[at] as i32, bytes: __copy(buf, at, at + n) });
-    at += n;
+    };
+    out = out.append(__raw(buf, at, f));
+    at += f.size;
   }
   Ok(Split { messages: out, rest: __copy(buf, at, buf.len()) })
 }
 
-// The length of the first whole message in buf, 0 when there is none, with every whole header checked as split checks it.
-pub function head(buf: [u8]): Result[i32, MsgError] {
-  let first = 0;
+// The first whole message in buf, with every whole header checked as split checks it.
+pub function head(buf: [u8]): Result[Option[Raw], MsgError] {
+  let first: Option[Raw] = None;
   let at = 0;
   while at + 4 <= buf.len() {
-    let n = __framed(buf, at)?;
-    if n < 0 {
+    let Some(f) = __framed(buf, at)? else {
       break;
+    };
+    if at == 0 {
+      first = Some(__raw(buf, 0, f));
     }
-    if first == 0 {
-      first = n;
-    }
-    at += n;
+    at += f.size;
   }
   Ok(first)
 }
 
-function __framed(buf: [u8], at: i32): Result[i32, MsgError] {
-  let kind = buf[at] as i32;
-  if !__known(kind) {
-    return Err(UnexpectedMessage(kind));
-  }
+struct Frame { kind: HandshakeKind, size: i32 }
+
+function __raw(buf: [u8], at: i32, f: Frame): Raw {
+  Raw { kind: f.kind, bytes: __copy(buf, at, at + f.size) }
+}
+
+// The header at `at`, or None when buf ends before its message does.
+function __framed(buf: [u8], at: i32): Result[Option[Frame], MsgError] {
+  let code = buf[at] as i32;
+  let Some(kind) = handshake_kind(code) else {
+    return Err(UnexpectedMessage(code));
+  };
   let len = __get24(buf, at + 1);
   if len > __limit(kind) {
     return Err(TooLarge(kind, len));
   }
   if at + 4 + len > buf.len() {
-    return Ok(-1);
+    return Ok(None);
   }
-  Ok(4 + len)
+  Ok(Some(Frame { kind: kind, size: 4 + len }))
 }
 
-pub function find(exts: Extension[], kind: i32): Option[u8[]] {
+pub function find(exts: Extension[], kind: ExtensionKind): Option[u8[]] {
   let i = 0;
   while i < exts.len() {
     if exts[i].kind == kind {
@@ -782,7 +836,7 @@ pub function find(exts: Extension[], kind: i32): Option[u8[]] {
 
 pub function ext_server_name(host: string): Extension {
   let entry = __vec16(__u8([], 0), host.bytes());
-  Extension { kind: EXT_SERVER_NAME, data: __vec16([], entry) }
+  Extension { kind: ExtServerName, data: __vec16([], entry) }
 }
 
 pub function server_name(d: [u8]): Result[string, MsgError] {
@@ -807,7 +861,7 @@ pub function server_name(d: [u8]): Result[string, MsgError] {
 }
 
 pub function ext_supported_versions(versions: i32[]): Extension {
-  Extension { kind: EXT_SUPPORTED_VERSIONS, data: __vec8([], __u16s(versions)) }
+  Extension { kind: ExtSupportedVersions, data: __vec8([], __u16s(versions)) }
 }
 
 pub function supported_versions(d: [u8]): Result[i32[], MsgError] {
@@ -816,7 +870,7 @@ pub function supported_versions(d: [u8]): Result[i32[], MsgError] {
 }
 
 pub function ext_selected_version(v: i32): Extension {
-  Extension { kind: EXT_SUPPORTED_VERSIONS, data: __u16([], v) }
+  Extension { kind: ExtSupportedVersions, data: __u16([], v) }
 }
 
 pub function selected_version(d: [u8]): Result[i32, MsgError] {
@@ -827,7 +881,7 @@ pub function selected_version(d: [u8]): Result[i32, MsgError] {
 }
 
 pub function ext_supported_groups(groups: i32[]): Extension {
-  Extension { kind: EXT_SUPPORTED_GROUPS, data: __vec16([], __u16s(groups)) }
+  Extension { kind: ExtSupportedGroups, data: __vec16([], __u16s(groups)) }
 }
 
 pub function supported_groups(d: [u8]): Result[i32[], MsgError] {
@@ -835,13 +889,13 @@ pub function supported_groups(d: [u8]): Result[i32[], MsgError] {
   __read_u16s(d[s.from:s.to], "supported_groups")
 }
 
-pub function ext_signature_algorithms(schemes: i32[]): Extension {
-  Extension { kind: EXT_SIGNATURE_ALGORITHMS, data: __vec16([], __u16s(schemes)) }
+pub function ext_signature_algorithms(schemes: sigscheme.SignatureScheme[]): Extension {
+  Extension { kind: ExtSignatureAlgorithms, data: __vec16([], __u16s(schemes.map((s: sigscheme.SignatureScheme): i32 => s.code()))) }
 }
 
-pub function signature_algorithms(d: [u8]): Result[i32[], MsgError] {
+pub function signature_algorithms(d: [u8]): Result[sigscheme.SignatureScheme[], MsgError] {
   let s = __whole(d, 2, 2, 65534, "signature_algorithms")?;
-  __read_u16s(d[s.from:s.to], "signature_algorithms")
+  Ok(__read_u16s(d[s.from:s.to], "signature_algorithms")?.map(sigscheme.from_code))
 }
 ```
 
@@ -872,7 +926,7 @@ pub function ext_key_shares(entries: KeyShareEntry[]): Extension {
     list = __entry(list, entries[i]);
     i += 1;
   }
-  Extension { kind: EXT_KEY_SHARE, data: __vec16([], list) }
+  Extension { kind: ExtKeyShare, data: __vec16([], list) }
 }
 
 pub function key_shares(d: [u8]): Result[KeyShareEntry[], MsgError] {
@@ -897,7 +951,7 @@ pub function key_shares(d: [u8]): Result[KeyShareEntry[], MsgError] {
 }
 
 pub function ext_key_share(e: KeyShareEntry): Extension {
-  Extension { kind: EXT_KEY_SHARE, data: __entry([], e) }
+  Extension { kind: ExtKeyShare, data: __entry([], e) }
 }
 
 pub function key_share(d: [u8]): Result[KeyShareEntry, MsgError] {
@@ -910,7 +964,7 @@ pub function key_share(d: [u8]): Result[KeyShareEntry, MsgError] {
 }
 
 pub function ext_retry_group(group: i32): Extension {
-  Extension { kind: EXT_KEY_SHARE, data: __u16([], group) }
+  Extension { kind: ExtKeyShare, data: __u16([], group) }
 }
 
 pub function retry_group(d: [u8]): Result[i32, MsgError] {
@@ -927,7 +981,7 @@ pub function ext_alpn(protocols: string[]): Extension {
     list = __vec8(list, protocols[i].bytes());
     i += 1;
   }
-  Extension { kind: EXT_ALPN, data: __vec16([], list) }
+  Extension { kind: ExtAlpn, data: __vec16([], list) }
 }
 
 pub function alpn(d: [u8]): Result[string[], MsgError] {
@@ -970,7 +1024,7 @@ pub function ext_pre_shared_key(offer: OfferedPsks): Extension {
     ids = __u32(__vec16(ids, offer.identities[i].identity), offer.identities[i].obfuscated_age);
     i += 1;
   }
-  Extension { kind: EXT_PRE_SHARED_KEY, data: __vec16(__vec16([], ids), __binders(offer.binders)) }
+  Extension { kind: ExtPreSharedKey, data: __vec16(__vec16([], ids), __binders(offer.binders)) }
 }
 ```
 
@@ -1030,7 +1084,7 @@ pub function pre_shared_key(d: [u8]): Result[OfferedPsks, MsgError] {
 }
 
 pub function ext_selected_psk(index: i32): Extension {
-  Extension { kind: EXT_PRE_SHARED_KEY, data: __u16([], index) }
+  Extension { kind: ExtPreSharedKey, data: __u16([], index) }
 }
 
 pub function selected_psk(d: [u8]): Result[i32, MsgError] {
@@ -1043,14 +1097,14 @@ pub function selected_psk(d: [u8]): Result[i32, MsgError] {
 // ext_early_data is the empty early_data extension of a ClientHello or
 // EncryptedExtensions (RFC 8446 section 4.2.10).
 pub function ext_early_data(): Extension {
-  Extension { kind: EXT_EARLY_DATA, data: [] }
+  Extension { kind: ExtEarlyData, data: [] }
 }
 
 // ext_early_data_max is the early_data extension of a NewSessionTicket: the
 // most early data the ticket allows. QUIC requires 0xffffffff (RFC 9001
 // section 4.6.1).
 pub function ext_early_data_max(max: u32): Extension {
-  Extension { kind: EXT_EARLY_DATA, data: __u32([], max) }
+  Extension { kind: ExtEarlyData, data: __u32([], max) }
 }
 
 pub function early_data_max(d: [u8]): Result[u32, MsgError] {
@@ -1063,7 +1117,7 @@ pub function early_data_max(d: [u8]): Result[u32, MsgError] {
 // ext_status_request asks for an OCSP response with no responder IDs and no
 // request extensions (RFC 6066 section 8).
 pub function ext_status_request(): Extension {
-  Extension { kind: EXT_STATUS_REQUEST, data: [1u8, 0u8, 0u8, 0u8, 0u8] }
+  Extension { kind: ExtStatusRequest, data: [1u8, 0u8, 0u8, 0u8, 0u8] }
 }
 
 // asks_ocsp reads whether the status_request of a ClientHello asks for OCSP.
@@ -1074,7 +1128,7 @@ pub function asks_ocsp(d: [u8]): bool {
 // ext_certificate_status is a status_request of a TLS 1.3 CertificateEntry:
 // a CertificateStatus that holds a DER OCSP response.
 pub function ext_certificate_status(response: [u8]): Extension {
-  Extension { kind: EXT_STATUS_REQUEST, data: certificate_status(response) }
+  Extension { kind: ExtStatusRequest, data: certificate_status(response) }
 }
 
 // certificate_status is the body of a CertificateStatus (RFC 6066 section 8).
@@ -1101,7 +1155,7 @@ pub function ext_psk_modes(modes: i32[]): Extension {
     list = __u8(list, modes[i]);
     i += 1;
   }
-  Extension { kind: EXT_PSK_KEY_EXCHANGE_MODES, data: __vec8([], list) }
+  Extension { kind: ExtPskKeyExchangeModes, data: __vec8([], list) }
 }
 
 pub function psk_modes(d: [u8]): Result[i32[], MsgError] {

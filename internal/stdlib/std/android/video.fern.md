@@ -102,15 +102,80 @@ pub struct Config { codec: Codec, format: frame.Format, csd0: u8[], csd1: u8[], 
 
 pub const MAX_FORMAT_KEYS: i32 = 32;
 
-pub struct Decoder { handle: usize, scratch: usize, max_packet_bytes: i32, max_pixels: i32 }
+pub opaque struct Decoder { handle: usize, scratch: usize, max_packet_bytes: i32, max_pixels: i32 }
 
-pub struct Encoder { handle: usize, scratch: usize, max_packet_bytes: i32, input_surface: usize, input_bytes: i32, state: usize }
+// A `Decoder` from its parts. The caller makes sure that `handle` is a live
+// AMediaCodec, or 0, and that `scratch` is a block of this module.
+pub unsafe function decoder_from_raw(handle: usize, scratch: usize, max_packet_bytes: i32, max_pixels: i32): Decoder {
+  Decoder { handle: handle, scratch: scratch, max_packet_bytes: max_packet_bytes, max_pixels: max_pixels }
+}
+
+// The AMediaCodec pointer, or 0 for a decoder that is closed.
+pub function (d: Decoder) handle(): usize {
+  d.handle
+}
+
+// The address of the scratch storage of the decoder.
+pub function (d: Decoder) scratch(): usize {
+  d.scratch
+}
+
+// The most bytes of one packet.
+pub function (d: Decoder) max_packet_bytes(): i32 {
+  d.max_packet_bytes
+}
+
+// The most pixels of one frame.
+pub function (d: Decoder) max_pixels(): i32 {
+  d.max_pixels
+}
+
+pub opaque struct Encoder { handle: usize, scratch: usize, max_packet_bytes: i32, input_surface: usize, input_bytes: i32, state: usize }
+
+// An `Encoder` from its parts. The caller makes sure that `handle` is a live
+// AMediaCodec, or 0, and that each other address is one that this module
+// gave.
+pub unsafe function encoder_from_raw(handle: usize, scratch: usize, max_packet_bytes: i32, input_surface: usize, input_bytes: i32, state: usize): Encoder {
+  Encoder { handle: handle, scratch: scratch, max_packet_bytes: max_packet_bytes, input_surface: input_surface, input_bytes: input_bytes, state: state }
+}
+
+// The ANativeWindow pointer of the input surface, or 0.
+pub function (e: Encoder) input_surface(): usize {
+  e.input_surface
+}
 
 pub struct EncoderConfig { codec: Codec, format: frame.Format, bitrate: i32, frame_rate: i32, keyframe_interval: i32, color_format: i32, profile: i32, level: i32, bitrate_mode: i32, color_standard: i32, color_range: i32, color_transfer: i32 }
 
-pub struct CodecFormat { handle: usize }
+pub opaque struct CodecFormat { handle: usize }
 
-pub struct BufferView { data: usize, size: i32 }
+// A `CodecFormat` from its parts. The caller makes sure that `handle` is a
+// live AMediaFormat, or 0.
+pub unsafe function codec_format_from_raw(handle: usize): CodecFormat {
+  CodecFormat { handle: handle }
+}
+
+// The AMediaFormat pointer, or 0.
+pub function (f: CodecFormat) raw(): usize {
+  f.handle
+}
+
+pub opaque struct BufferView { data: usize, size: i32 }
+
+// A `BufferView` from its parts. The caller makes sure that `data` is the
+// address of `size` bytes that stay live.
+pub unsafe function buffer_view_from_raw(data: usize, size: i32): BufferView {
+  BufferView { data: data, size: size }
+}
+
+// The address of the bytes.
+pub function (v: BufferView) data(): usize {
+  v.data
+}
+
+// The count of the bytes.
+pub function (v: BufferView) size(): i32 {
+  v.size
+}
 
 pub struct Packet { bytes: u8[], size: i32, presentation_time_us: i64, flags: u32 }
 
@@ -124,7 +189,28 @@ pub struct SelectedDecoder { decoder: Decoder, info: capabilities.CodecInfo, att
 
 pub struct SelectedEncoder { encoder: Encoder, info: capabilities.CodecInfo, attempts: Attempt[] }
 
-pub struct InputBuffer { index: i32, data: usize, capacity: i32 }
+pub opaque struct InputBuffer { index: i32, data: usize, capacity: i32 }
+
+// An `InputBuffer` from its parts. The caller makes sure that `data` is the
+// address of `capacity` bytes of the input buffer `index`.
+pub unsafe function input_buffer_from_raw(index: i32, data: usize, capacity: i32): InputBuffer {
+  InputBuffer { index: index, data: data, capacity: capacity }
+}
+
+// The index of the input buffer in its codec.
+pub function (b: InputBuffer) index(): i32 {
+  b.index
+}
+
+// The address of the bytes.
+pub function (b: InputBuffer) data(): usize {
+  b.data
+}
+
+// The most bytes that the buffer holds.
+pub function (b: InputBuffer) capacity(): i32 {
+  b.capacity
+}
 
 pub struct OutputBuffer { index: i32, offset: i32, size: i32, presentation_time_us: i64, flags: u32 }
 

@@ -837,7 +837,15 @@ impl cmp.Eq for BigInt {}
 
 impl cmp.Ord for BigInt {}
 
-impl cmp.Hash for BigInt {}
+impl cmp.Hash for BigInt {
+  function (self: BigInt) hash_seeded(seed: i32): i32 {
+    let h = self.neg.hash_seeded(seed);
+    for limb in self.mag {
+      h = (limb & __bi_mask()).hash_seeded(h);
+    }
+    h
+  }
+}
 
 impl cmp.Default for BigInt {
   function default(): BigInt {

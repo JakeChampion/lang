@@ -1,6 +1,7 @@
 import "std/string";
 import "./ast";
 import "./astbuild";
+import "./dyntraits";
 import "./typeinfo";
 import "./typeref";
 import "./util";
@@ -110,15 +111,49 @@ function synth_struct_ord(sd: ast.StructDecl): ast.FuncDecl {
 function synth_struct_hash(sd: ast.StructDecl): ast.FuncDecl {
   let stmts: ast.Stmt[] = [astbuild.s_var("__h", "i32", astbuild.e_number("17", "", false))];
   for i in 0..sd.fields.len() {
-    let fs = dv_hash_stmts("__h", sd.fields[i].type_name, dv_self_field(sd.fields[i].name), util.i32_to_string(i));
-    for k in 0..fs.len() {
-      stmts = stmts.append(fs[k]);
-    }
+    stmts = stmts.append(dv_hash_stmt(dv_self_field(sd.fields[i].name)));
   }
   stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
   let notp: string[] = [];
   let noparams: ast.ParamDecl[] = [];
   ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
+}
+
+// The hash of one part is the seed of the next part.
+function dv_hash_seeded_stmt(recv: ast.Expr): ast.Stmt {
+  astbuild.s_assign("__h", dv_call1(recv, "hash_seeded", astbuild.e_ident("__h")))
+}
+
+function dv_hash_seeded_decl(owner: string, body: ast.Stmt[]): ast.FuncDecl {
+  let notp: string[] = [];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "seed", type_name: "i32", own: false, send: false, default_value: None, sig: None, line: 0, col: 0 }];
+  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash_seeded", receiver_name: "self", receiver_type: owner, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
+}
+
+function synth_struct_hash_seeded(sd: ast.StructDecl): ast.FuncDecl {
+  let stmts: ast.Stmt[] = [astbuild.s_var("__h", "i32", astbuild.e_ident("seed"))];
+  for f in sd.fields {
+    stmts = stmts.append(dv_hash_seeded_stmt(dv_self_field(f.name)));
+  }
+  dv_hash_seeded_decl(sd.name, stmts.append(astbuild.s_return(astbuild.e_ident("__h"))))
+}
+
+function synth_enum_hash_seeded(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    // The index of the variant is the first part.
+    let stmts: ast.Stmt[] = [
+      astbuild.s_var("__v", "i32", astbuild.e_number(util.i32_to_string(i), "", false)),
+      astbuild.s_var("__h", "i32", dv_call1(astbuild.e_ident("__v"), "hash_seeded", astbuild.e_ident("seed"))),
+    ];
+    for hj in 0..v.fields.len() {
+      stmts = stmts.append(dv_hash_seeded_stmt(astbuild.e_ident("__p" + util.i32_to_string(hj))));
+    }
+    stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: stmts, line: 0, col: 0, guard: None, alt_cont: false });
+  }
+  dv_hash_seeded_decl(ename, [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_ident("seed"))])
 }
 
 function synth_struct_json(sd: ast.StructDecl): ast.FuncDecl {
@@ -314,9 +349,10 @@ function enum_from_json_payload(json_alias: string, v: ast.StructDecl, k: i32, b
   [astbuild.s_match(get, [fj_arm("Ok", value, [inner]), fj_arm("Err", ebind, fj_in(json_alias, v.name, astbuild.e_ident(ebind)))])]
 }
 
-// Aliases holds the qualifiers of the modules that a derived function calls. A
-// module that the program does not import has an empty one.
-pub struct Aliases { json: string, prop: string }
+// What the derives of one declaration use of the imports: the qualifiers of
+// std/json and std/prop, and whether a derived `Hash` is the one of core/cmp,
+// which has `hash_seeded`.
+pub struct Uses { json: Option[string], prop: Option[string], seeded_hash: bool }
 
 const ARBITRARY_SOURCE: string = "__s";
 
@@ -520,10 +556,7 @@ function synth_enum_hash(ename: string, variants: ast.StructDecl[]): ast.FuncDec
     let v = variants[i];
     let stmts: ast.Stmt[] = [astbuild.s_var("__h", "i32", astbuild.e_number(util.i32_to_string(17 + i), "", false))];
     for hj in 0..v.fields.len() {
-      let fs = dv_hash_stmts("__h", v.fields[hj].type_name, astbuild.e_ident("__p" + util.i32_to_string(hj)), util.i32_to_string(i) + "_" + util.i32_to_string(hj));
-      for k in 0..fs.len() {
-        stmts = stmts.append(fs[k]);
-      }
+      stmts = stmts.append(dv_hash_stmt(astbuild.e_ident("__p" + util.i32_to_string(hj))));
     }
     stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
     arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: stmts, line: 0, col: 0, guard: None, alt_cont: false });
@@ -608,44 +641,49 @@ function synth_enum_default(ename: string, type_params: string[], variants: ast.
 }
 
 // The derived methods of an enum, added to funcs. variants holds the declared
-// variants with each view type erased. kinds holds the simple trait names.
-pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
-  for kind in kinds {
-    if kind == "Display" {
-      funcs = funcs.append(synth_enum_display(ename, variants));
+// variants with each view type erased.
+pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], derives: dyntraits.Derivable[], funcs: ast.FuncDecl[], uses: Uses): ast.FuncDecl[] {
+  let self_ty = applied_type(ename, type_params);
+  for d in derives {
+    match d {
+      dyntraits.DisplayDerive => {
+        funcs = funcs.append(synth_enum_display(ename, variants));
+      },
+      dyntraits.DebugDerive => {
+        funcs = funcs.append(synth_enum_debug(ename, variants));
+      },
+      dyntraits.EqDerive => {
+        funcs = funcs.append(synth_enum_eq(ename, self_ty, variants));
+      },
+      dyntraits.OrdDerive => {
+        funcs = funcs.append(synth_enum_ord(ename, self_ty, variants));
+      },
+      dyntraits.HashDerive => {
+        funcs = funcs.append(synth_enum_hash(ename, variants));
+        if uses.seeded_hash {
+          funcs = funcs.append(synth_enum_hash_seeded(ename, variants));
+        }
+      },
+      dyntraits.JsonDerive => {
+        funcs = funcs.append(synth_enum_json(ename, variants));
+      },
+      dyntraits.FromJsonDerive => {
+        if let Some(json) = uses.json {
+          funcs = funcs.append(synth_enum_from_json_value(json, ename, self_ty, variants)).append(synth_from_json_text(json, ename, self_ty));
+        }
+      },
+      dyntraits.ArbitraryDerive => {
+        if let Some(prop) = uses.prop {
+          funcs = funcs.append(synth_enum_arbitrary(prop, ename, self_ty, variants));
+        }
+      },
+      dyntraits.DefaultDerive => {
+        if enum_default_derivable(declared) {
+          funcs = funcs.append(synth_enum_default(ename, type_params, variants));
+        }
+      },
+      dyntraits.CLayoutDerive => {}
     }
-    if kind == "Debug" {
-      funcs = funcs.append(synth_enum_debug(ename, variants));
-    }
-    if kind == "Eq" {
-      funcs = funcs.append(synth_enum_eq(ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Ord" {
-      funcs = funcs.append(synth_enum_ord(ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Hash" {
-      funcs = funcs.append(synth_enum_hash(ename, variants));
-    }
-    funcs = synth_enum_json_derive(kind, ename, type_params, variants, funcs, uses.json);
-    if kind == "Arbitrary" && uses.prop.len() > 0 {
-      funcs = funcs.append(synth_enum_arbitrary(uses.prop, ename, applied_type(ename, type_params), variants));
-    }
-    if kind == "Default" {
-      if enum_default_derivable(declared) {
-        funcs = funcs.append(synth_enum_default(ename, type_params, variants));
-      }
-    }
-  }
-  funcs
-}
-
-function synth_enum_json_derive(kind: string, ename: string, type_params: string[], variants: ast.StructDecl[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
-  if kind == "Json" {
-    return funcs.append(synth_enum_json(ename, variants));
-  }
-  if kind == "FromJson" && json_alias.len() > 0 {
-    let self_ty = applied_type(ename, type_params);
-    return funcs.append(synth_enum_from_json_value(json_alias, ename, self_ty, variants)).append(synth_from_json_text(json_alias, ename, self_ty));
   }
   funcs
 }
@@ -685,33 +723,9 @@ function dv_cmp_stmts(vn: string, ty: string, lhs: ast.Expr, rhs: ast.Expr): ast
   [astbuild.s_var(vn, "i32", dv_call1(lhs, "cmp", rhs))]
 }
 
-function dv_hash_stmts(hv: string, ty: string, recv: ast.Expr, sfx: string): ast.Stmt[] {
-  let mul = astbuild.e_binary(ast.MulOp, astbuild.e_ident(hv), astbuild.e_number("31", "", false));
-  if ty == "string" {
-    let iv = "__hsi" + sfx;
-    let body: ast.Stmt[] = [astbuild.s_assign(hv, astbuild.e_binary(
-      ast.AddOp,
-      astbuild.e_binary(ast.MulOp, astbuild.e_ident(hv), astbuild.e_number("31", "", false)),
-      astbuild.e_cast("i32", astbuild.e_index(recv, astbuild.e_ident(iv), 0, 0)),
-    ))];
-    body = body.append(astbuild.s_assign(iv, astbuild.e_binary(ast.AddOp, astbuild.e_ident(iv), astbuild.e_number("1", "", false))));
-    let out: ast.Stmt[] = [astbuild.s_assign(hv, mul)];
-    out = out.append(astbuild.s_var(iv, "i32", astbuild.e_number("0", "", false)));
-    out = out.append(astbuild.s_while(astbuild.e_binary(ast.LtOp, astbuild.e_ident(iv), dv_call0(recv, "len")), body));
-    return out;
-  }
-  if ty == "bool" {
-    let t: ast.Stmt[] = [astbuild.s_assign(hv, astbuild.e_binary(ast.AddOp, astbuild.e_ident(hv), astbuild.e_number("1", "", false)))];
-    return [astbuild.s_assign(hv, mul), astbuild.s_if(recv, t, [])];
-  }
-  if dv_is_num_scalar(ty) {
-    let v = recv;
-    if ty != "i32" {
-      v = astbuild.e_cast("i32", recv);
-    }
-    return [astbuild.s_assign(hv, astbuild.e_binary(ast.AddOp, mul, v))];
-  }
-  [astbuild.s_assign(hv, astbuild.e_binary(ast.AddOp, mul, dv_call0(recv, "hash")))]
+function dv_hash_stmt(recv: ast.Expr): ast.Stmt {
+  let mul = astbuild.e_binary(ast.MulOp, astbuild.e_ident("__h"), astbuild.e_number("31", "", false));
+  astbuild.s_assign("__h", astbuild.e_binary(ast.AddOp, mul, dv_call0(recv, "hash")))
 }
 
 function struct_default_derivable(sd: ast.StructDecl): bool {
@@ -887,41 +901,51 @@ function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.Fu
 }
 
 // The derived methods of a struct, added to funcs. sd is the declared struct
-// with each view type erased. kinds holds the simple trait names.
-pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: string[], funcs: ast.FuncDecl[], uses: Aliases): ast.FuncDecl[] {
-  for kind in kinds {
-    if kind == "Display" {
-      funcs = funcs.append(synth_struct_display(sd));
-    }
-    if kind == "Debug" {
-      funcs = funcs.append(synth_struct_debug(sd));
-    }
-    if kind == "Eq" {
-      funcs = funcs.append(synth_struct_eq(sd));
-    }
-    if kind == "Ord" {
-      funcs = funcs.append(synth_struct_ord(sd));
-    }
-    if kind == "Hash" {
-      funcs = funcs.append(synth_struct_hash(sd));
-    }
-    if kind == "Json" {
-      funcs = funcs.append(synth_struct_json(sd));
-    }
-    if kind == "FromJson" && uses.json.len() > 0 {
-      funcs = funcs.append(synth_from_json_value(uses.json, sd));
-      funcs = funcs.append(synth_from_json_text(uses.json, sd.name, derived_self_type(sd)));
-    }
-    if kind == "Arbitrary" && uses.prop.len() > 0 {
-      funcs = funcs.append(synth_struct_arbitrary(uses.prop, sd));
-    }
-    if kind == "Default" {
-      if struct_default_derivable(declared) {
-        funcs = funcs.append(synth_struct_default(sd));
+// with each view type erased.
+pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, derives: dyntraits.Derivable[], funcs: ast.FuncDecl[], uses: Uses): ast.FuncDecl[] {
+  for d in derives {
+    match d {
+      dyntraits.DisplayDerive => {
+        funcs = funcs.append(synth_struct_display(sd));
+      },
+      dyntraits.DebugDerive => {
+        funcs = funcs.append(synth_struct_debug(sd));
+      },
+      dyntraits.EqDerive => {
+        funcs = funcs.append(synth_struct_eq(sd));
+      },
+      dyntraits.OrdDerive => {
+        funcs = funcs.append(synth_struct_ord(sd));
+      },
+      dyntraits.HashDerive => {
+        funcs = funcs.append(synth_struct_hash(sd));
+        if uses.seeded_hash {
+          funcs = funcs.append(synth_struct_hash_seeded(sd));
+        }
+      },
+      dyntraits.JsonDerive => {
+        funcs = funcs.append(synth_struct_json(sd));
+      },
+      dyntraits.FromJsonDerive => {
+        if let Some(json) = uses.json {
+          funcs = funcs.append(synth_from_json_value(json, sd)).append(synth_from_json_text(json, sd.name, derived_self_type(sd)));
+        }
+      },
+      dyntraits.ArbitraryDerive => {
+        if let Some(prop) = uses.prop {
+          funcs = funcs.append(synth_struct_arbitrary(prop, sd));
+        }
+      },
+      dyntraits.DefaultDerive => {
+        if struct_default_derivable(declared) {
+          funcs = funcs.append(synth_struct_default(sd));
+        }
+      },
+      dyntraits.CLayoutDerive => {
+        if struct_clayout_derivable(declared) {
+          funcs = synth_struct_clayout(declared, funcs);
+        }
       }
-    }
-    if kind == "CLayout" && struct_clayout_derivable(declared) {
-      funcs = synth_struct_clayout(declared, funcs);
     }
   }
   funcs

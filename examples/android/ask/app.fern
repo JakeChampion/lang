@@ -359,7 +359,7 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
 // The microphone of the phone for the speech model of the app. The system
 // asks the person for the permission to record.
 function microphone(ctx: usize): ears.Mic {
-  let none = audio.Stream { ptr: 0 as usize, rate: 0 };
+  let none = audio.no_stream();
   let at = cell_new(none);
   ears.Mic {
     open: (): i32 => {
@@ -373,11 +373,11 @@ function microphone(ctx: usize): ears.Mic {
         return -1;
       }
       at.set(mic);
-      mic.rate
+      mic.rate()
     },
     read: (): Option[i32[]] => {
       let mic = at.get();
-      if mic.disconnected() { None } else { Some(mic.read(mic.rate / 5, 0)) }
+      if mic.disconnected() { None } else { Some(mic.read(mic.rate() / 5, 0)) }
     },
     close: (): () => {
       at.get().close();

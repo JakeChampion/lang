@@ -5,7 +5,7 @@ import "std/test";
 function frame(w: i32, h: i32): draw.Frame {
   unsafe {
     let bits = __alloc((w + 3) * h * 4);
-    let f = draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: w, height: h, stride: w + 3 };
+    let f = unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, w, h, w + 3) };
     f.fill(0, 0, w, h, draw.rgb(0, 0, 0));
     return f;
   }
@@ -13,14 +13,14 @@ function frame(w: i32, h: i32): draw.Frame {
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
 function count(f: draw.Frame, color: i32): i32 {
   let n = 0;
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       if f.pixel(x, y) == color {
         n += 1;
       }
@@ -166,8 +166,8 @@ function test_text_draws_inside_its_cells(): test.TestOutcome {
   f.text(2, 3, "Hi", 1, white);
   let inside = 0;
   let outside = 0;
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       if f.pixel(x, y) != draw.rgb(0, 0, 0) {
         if x >= 2 && x < 2 + draw.text_width("Hi", 1) && y >= 3 && y < 3 + draw.text_height(1) {
           inside += 1;
@@ -205,12 +205,12 @@ function test_scaled_text_preserves_coverage(): test.TestOutcome {
   defer free_frame(big);
   let bg = draw.rgba(27, 59, 83, 99);
   let ink = draw.rgba(171, 43, 12, 191);
-  small.store(0, 0, small.width, small.height, bg);
-  big.store(0, 0, big.width, big.height, bg);
+  small.store(0, 0, small.width(), small.height(), bg);
+  big.store(0, 0, big.width(), big.height(), bg);
   small.text(0, 0, "8", 1, ink);
   big.text(-3, -7, "8", 4, ink);
-  for y in 0..big.height {
-    for x in 0..big.width {
+  for y in 0..big.height() {
+    for x in 0..big.width() {
       if big.pixel(x, y) != small.pixel((x + 3) / 4, (y + 7) / 4) {
         return test.assert_eq(false, true);
       }
@@ -229,7 +229,7 @@ function test_text_outside_is_clipped(): test.TestOutcome {
   let black = draw.rgb(0, 0, 0);
   // The second cell starts beyond i32, and cannot return to this frame.
   f.text(16, -2147483640, " W", 214748364, draw.rgb(255, 255, 255));
-  if count(f, black) != f.width * f.height {
+  if count(f, black) != f.width() * f.height() {
     return test.fail("scaled text wrapped back into the frame");
   }
   f.text(-200, -200, "W", 3, draw.rgb(255, 255, 255));
@@ -243,8 +243,8 @@ function drawn(s: string): i32[] {
   defer free_frame(f);
   f.text(0, 0, s, 1, draw.rgb(255, 255, 255));
   let out: i32[] = [];
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       out = out.append(f.pixel(x, y));
     }
   }
@@ -303,6 +303,28 @@ function ramp(w: i32, h: i32): draw.Image {
     }
   }
   draw.Image { width: w, height: h, pixels: px }
+}
+
+// The letters of an image of 3 by 2 pixels, for each orientation: each
+// letter is the red channel of a pixel.
+function test_upright(): test.TestOutcome {
+  let px: u8[] = [];
+  for c in "abcdef".as_bytes() {
+    px = px.append(c).append(0u8).append(0u8).append(255u8);
+  }
+  let img = draw.Image { width: 3, height: 2, pixels: px };
+  let got = "";
+  for o in 0..10 {
+    let up = img.upright(o);
+    for y in 0..up.height {
+      for x in 0..up.width {
+        got = got + "abcdef"[(up.pixel(x, y) & 255) - 97:(up.pixel(x, y) & 255) - 96].unwrap_or("?");
+      }
+      got = got + "/";
+    }
+    got = got + " ";
+  }
+  test.assert_eq(got, "abc/def/ abc/def/ cba/fed/ fed/cba/ def/abc/ ad/be/cf/ da/eb/fc/ fc/eb/da/ cf/be/ad/ abc/def/ ")
 }
 
 function test_cover_size_keeps_the_shape(): test.TestOutcome {
@@ -818,10 +840,10 @@ function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i3
   let hole = if inner < 0.5 { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
   let band = if inner < 0.0 { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
   let edge = (outer + 0.5) * (outer + 0.5);
-  let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
-  let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
-  let y0 = (cy as i64 - r as i64).clamp(0i64, f.height as i64) as i32;
-  let y1 = (cy as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  let x0 = (cx as i64 - r as i64).clamp(0i64, f.width() as i64) as i32;
+  let x1 = (cx as i64 + r as i64).clamp(0i64, f.width() as i64) as i32;
+  let y0 = (cy as i64 - r as i64).clamp(0i64, f.height() as i64) as i32;
+  let y1 = (cy as i64 + r as i64).clamp(0i64, f.height() as i64) as i32;
   for y in y0..y1 {
     let dy = y as f64 + 0.5 - cy as f64;
     let start = x0;
@@ -846,16 +868,16 @@ function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i3
 }
 
 function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): () {
-  let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
-  let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
-  let left = x0.clamp(0, f.width);
+  let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width() as i64) as i32;
+  let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height() as i64) as i32;
+  let left = x0.clamp(0, f.width());
   if left >= x1 {
     return;
   }
   let radius = r as f64;
   let inner = (radius - 0.5) * (radius - 0.5);
   let outer = (radius + 0.5) * (radius + 0.5);
-  for y in y0.clamp(0, f.height)..y1 {
+  for y in y0.clamp(0, f.height())..y1 {
     let dy = y as f64 + 0.5 - cy as f64;
     let start = left;
     for x in left..x1 {
@@ -912,8 +934,8 @@ function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32,
 // The pixels that differ between two frames of one size.
 function differences(a: draw.Frame, b: draw.Frame): i32 {
   let n = 0;
-  for y in 0..a.height {
-    for x in 0..a.width {
+  for y in 0..a.height() {
+    for x in 0..a.width() {
       if a.pixel(x, y) != b.pixel(x, y) {
         n += 1;
       }
@@ -1001,6 +1023,7 @@ function main(): i32 {
   r = r.it("the Latin letters and the punctuation have glyphs", test_latin_letters_have_glyphs);
   r = r.it("an unknown code point draws as a question mark", test_unknown_code_points_draw_as_question_marks);
   r = r.it("cover_size keeps the shape of an image", test_cover_size_keeps_the_shape);
+  r = r.it("an image turns to its EXIF orientation", test_upright);
   r = r.it("an image shows its middle in its box", test_image_copies_the_middle);
   r = r.it("an image copies each pixel of its box", test_image_every_pixel);
   r = r.it("full-width image copies keep the vertical crop and clip", test_image_full_width);

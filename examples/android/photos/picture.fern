@@ -1,0 +1,126 @@
+// The picture of a file, with the decoders of the standard library. A worker
+// can run them, because they call no C function. The formats that they do
+// not read are for the decoder of Android.
+import "std/android/draw";
+import "std/array";
+import "std/gif";
+import "std/i32";
+import "std/i64";
+import "std/jpeg";
+import "std/option";
+import "std/png";
+import "std/result";
+import "std/webp";
+
+// The most pixels of a file that is not a JPEG: 40 million.
+const MOST: i32 = 40000000;
+
+function starts(data: [u8], with: string): bool {
+  let bytes = with.as_bytes();
+  if data.len() < bytes.len() {
+    return false;
+  }
+  for i in 0..bytes.len() {
+    if data[i] != bytes[i] {
+      return false;
+    }
+  }
+  true
+}
+
+// `px` over black, with each alpha 255.
+function on_black(own px: u8[]): u8[] {
+  for i in 0..px.len() / 4 {
+    let a = px[4 * i + 3] as i32;
+    if a < 255 {
+      for c in 4 * i..4 * i + 3 {
+        px = px.with(c, ((px[c] as i32 * a + 127) / 255) as u8);
+      }
+      px = px.with(4 * i + 3, 255u8);
+    }
+  }
+  px
+}
+
+function other(data: [u8]): Option[draw.Image] {
+  if starts(data, "GIF8") {
+    let img = gif.decode(data, MOST as i64).ok()?;
+    return Some(draw.Image { width: img.width, height: img.height, pixels: on_black(img.pixels) });
+  }
+  if starts(data, "RIFF") {
+    let (w, h) = webp.size_of(data).ok()?;
+    if w as i64 * (h as i64) > MOST as i64 {
+      return None;
+    }
+    let img = webp.decode(data).ok()?;
+    return Some(draw.Image { width: img.width, height: img.height, pixels: on_black(img.pixels) });
+  }
+  let img = png.decode_rgba8(data, MOST).ok()?;
+  Some(draw.Image { width: img.width, height: img.height, pixels: on_black(img.rgba) })
+}
+
+// The picture of `data` as its file has it. A JPEG can be `shrink` times
+// smaller.
+function decoded(data: [u8], shrink: i32): Option[draw.Image] {
+  if !jpeg_file(data) {
+    return other(data);
+  }
+  let img = jpeg.decode_image_smaller(data, jpeg.MAX_PIXELS, shrink).ok()?;
+  Some(draw.Image { width: img.width, height: img.height, pixels: img.pixels })
+}
+
+function jpeg_file(data: [u8]): bool {
+  data.len() > 2 && data[0] == 255u8 && data[1] == 216u8
+}
+
+// The largest of 8, 4, 2 and 1 that `keeps` accepts, for a JPEG.
+function shrink_of(data: [u8], keeps: (i32, i32) => bool): i32 {
+  if !jpeg_file(data) {
+    return 1;
+  }
+  let Some((w, h)) = jpeg.size_of(data) else {
+    return 1;
+  };
+  for n in [8, 4, 2] {
+    if keeps(w / n, h / n) {
+      return n;
+    }
+  }
+  1
+}
+
+function upright(data: [u8], img: draw.Image): draw.Image {
+  if jpeg_file(data) { img.upright(jpeg.orientation(data)) } else { img }
+}
+
+// The middle of the picture of `data`, as a square of `side` pixels.
+pub function square(data: [u8], side: i32): Option[draw.Image] {
+  let img = decoded(data, shrink_of(data, (w: i32, h: i32): bool => w.min(h) >= side))?;
+  let least = img.width.min(img.height);
+  let cut = img.part((img.width - least) / 2, (img.height - least) / 2, least, least);
+  Some(upright(data, smaller(cut, side)))
+}
+
+// The square `img` at `side` pixels. A step to one half is the mean of
+// four pixels, so no pixel of the picture is lost.
+function smaller(own img: draw.Image, side: i32): draw.Image {
+  while img.width >= 2 * side {
+    img = img.scaled(img.width / 2, img.width / 2);
+  }
+  if img.width == side { img } else { img.scaled(side, side) }
+}
+
+// The picture of `data`, with at most `most` pixels.
+pub function whole(data: [u8], most: i32): Option[draw.Image] {
+  let shrink = 1;
+  if let Some((w, h)) = jpeg.size_of(data) {
+    while shrink < 8 && (w / shrink) as i64 * ((h / shrink) as i64) > most as i64 {
+      shrink *= 2;
+    }
+  }
+  let img = upright(data, decoded(data, shrink)?);
+  while img.width as i64 * (img.height as i64) > most as i64 {
+    img = img.scaled((img.width / 2).max(1), (img.height / 2).max(1));
+  }
+  Some(img)
+}

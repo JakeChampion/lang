@@ -89,7 +89,7 @@ pub function attached(p: Painter): bool {
 // The painter on the window `window`, which it draws on from now on. It
 // keeps the context and the images of the window before.
 pub function attach(p: Painter, window: usize): Painter {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   if let Some(c) = p.canvas {
     return Painter { ...p, canvas: Some(c.attach(w)), shown: 0 as u64 };
   }
@@ -240,7 +240,7 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
   match c.present() {
     gl.Lost => {
       gl.close(c);
-      return attach(forget(q), c.window);
+      return attach(forget(q), c.window());
     },
     _ => {
       return evict(Painter { ...q, frames: q.frames + 1i64 }, passes);
@@ -251,11 +251,11 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
 // Draws the nodes on the pixels of the window `window` with the CPU, over
 // `background`, and shows the frame.
 pub function present_cpu(own p: Painter, window: usize, nodes: scene.Node[], background: i32): Painter {
-  let f = android.Window { ptr: window }.lock();
-  if f.width == 0 {
+  let f = unsafe { android.window_from_raw(window) }.lock();
+  if f.width() == 0 {
     return p;
   }
-  f.fill(0, 0, f.width, f.height, background);
+  f.fill(0, 0, f.width(), f.height(), background);
   let cache = scene.render(f, p.fonts, p.cache, nodes);
   android.post(f);
   Painter { ...p, cache: cache, frames: p.frames + 1i64, shown: 0 as u64 }

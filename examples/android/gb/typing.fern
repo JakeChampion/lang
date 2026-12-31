@@ -104,8 +104,8 @@ pub function rows(w: i32, h: i32, line: look.Rect, end: i32): i32 {
 // Draws the line with the text `text`, or with `hint` when there is no text,
 // and the keys.
 pub function render(f: draw.Frame, line: look.Rect, end: i32, text: string, hint: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let side = arcade.dp(w, h, 20);
   let words = if text.len() == 0 { hint } else { text + "_" };
   let pitch = matrix.fit_pitch(words, line.w - 2 * side, arcade.at_least(arcade.dp(w, h, 3), 1));

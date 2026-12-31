@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
 import "std/crypto";
@@ -40,7 +41,7 @@ function test_ecdsa(): test.TestOutcome {
   let config = server.config_without_tickets(id);
   release_identity(id);
   let content = "configured identity".as_bytes();
-  let Ok(signature) = config.identity.key.sign(0x0403, content) else {
+  let Ok(signature) = config.identity.key.sign(sigscheme.EcdsaSha256, content) else {
     return test.fail("signature");
   };
   let valid = public.verify(sha2.Sha256, content, signature);
@@ -70,7 +71,7 @@ function test_ed25519(): test.TestOutcome {
   let config = server.config_without_tickets(id);
   release_identity(id);
   let content = "configured identity".as_bytes();
-  let Ok(signature) = config.identity.key.sign(0x0807, content) else {
+  let Ok(signature) = config.identity.key.sign(sigscheme.Ed25519, content) else {
     return test.fail("signature");
   };
   let valid = public.verify(content, signature);

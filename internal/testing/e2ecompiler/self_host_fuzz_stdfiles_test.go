@@ -581,6 +581,12 @@ func flowPage(body string) string {
 	return `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>` + body + `</body></html>`
 }
 
+// fixedPage is a document with the body `body` that is one page of 400 by 600
+// CSS pixels with a fixed layout.
+func fixedPage(body string) string {
+	return strings.Replace(flowPage(body), "<head>", `<head><meta name="viewport" content="width=400, height=600"/>`, 1)
+}
+
 // flowSeeds gives inputs of std/epub/flow: a style sheet, a byte of 0, and a
 // document.
 func flowSeeds(testing.TB) [][]byte {
@@ -696,6 +702,12 @@ func pageSeeds(t testing.TB) [][]byte {
 	} {
 		seeds = append(seeds, []byte("\x09\x07"+s[0]+"\x00"+flowPage(s[1])))
 	}
+	for _, s := range [][2]string{
+		{"div{position:absolute;background:red} .a{left:10%;top:20px;z-index:-1} .b{right:3px;bottom:50%;transform:translate(-50%,-50%) scale(.5)}", "<div class='a'>a b<div class='b'>c<br/>d</div></div><p>e</p><div class='b'>f</div>"},
+		{".a{position:relative;border:3px solid;margin:9px;padding:5%} .b{position:absolute;top:25%;height:50%;width:100%} img{height:40%}", "<div class='a'><p>a</p><div class='b'><img src='a' class='b'/>b</div></div><div style='height:40px;margin:-9px'><img src='b'/></div>"},
+	} {
+		seeds = append(seeds, []byte("\x63\x95"+s[0]+"\x00"+fixedPage(s[1])), []byte("\x09\x95"+s[0]+"\x00"+fixedPage(s[1])))
+	}
 	return append(seeds, []byte{}, []byte{7}, []byte{7, 7}, []byte{7, 7, 0})
 }
 
@@ -726,6 +738,10 @@ func TestSelfHostStdPageCost(t *testing.T) {
 	const n = 100000
 	const size = "\x63\x95"
 	const picture = "<img src='a' width='3' height='3'/>"
+	// A sheet with this text at its start is for a page with a fixed layout.
+	const fixed = "/*fixed*/"
+	// The XML reader takes 4096 elements in each other.
+	const depth = 4000
 	many := func(part string) string { return strings.Repeat(part, n) }
 	numbered := func(format string) string {
 		var b strings.Builder
@@ -766,9 +782,19 @@ func TestSelfHostStdPageCost(t *testing.T) {
 		{"blocks to keep on one page", size, "div{break-inside:avoid}", "<div>" + many("<p>a</p>") + "</div>", -1, n},
 		{"lines to keep on one page", size, "p{orphans:99999;widows:99999}", "<p>" + many("a ") + "</p>", -1, -1},
 		{"a page for each word", "\x00\x00", "", "<p>" + many("a ") + "</p>", n, n},
+		{"boxes of a fixed page", size, fixed + "p{position:absolute;left:3px}", many("<p>a</p>"), 1, n},
+		{"boxes with a colour in the flow", size, fixed + "p{background:red}", many("<p>a</p>"), 1, n},
+		{"boxes in the order of their layers", size, fixed + "p{position:absolute}", numbered("<p style='z-index:-%d'>a</p>"), 1, n},
+		{"boxes in boxes", size, fixed + "div{position:absolute;top:1%;height:99%}", strings.Repeat("<div>a", depth) + strings.Repeat("</div>", depth), 1, depth},
+		{"boxes with no content", size, fixed + "div{position:relative}", many("<div></div>") + "<p>a</p>", 1, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			summary := runStdReader(t, bin, "page", []byte(c.size+c.sheet+"\x00"+flowPage(c.body)))
+			document := flowPage(c.body)
+			sheet, isFixed := strings.CutPrefix(c.sheet, fixed)
+			if isFixed {
+				document = fixedPage(c.body)
+			}
+			summary := runStdReader(t, bin, "page", []byte(c.size+sheet+"\x00"+document))
 			var pages, rows int
 			var crc uint32
 			var state string

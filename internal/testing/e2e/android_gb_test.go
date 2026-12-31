@@ -43,6 +43,15 @@ func TestAndroidGbSnesMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "snes_test.fern")
 }
 
+// sega_test.fern checks the machine of the Master System, Game Gear and
+// SG-1000 consoles: the header and the mark of a ROM, the processor and its
+// time on small programs, the interrupts, the display with its first modes,
+// the buttons, the sound, the banks and the memory of a cartridge, and the
+// state of the machine.
+func TestAndroidGbSegaMachine(t *testing.T) {
+	runAppSuite(t, gbApp, "sega_test.fern")
+}
+
 // patch_test.fern makes a new ROM with a patch of each format, damages the
 // patches, and takes a ROM out of a ZIP file.
 func TestAndroidGbPatches(t *testing.T) {

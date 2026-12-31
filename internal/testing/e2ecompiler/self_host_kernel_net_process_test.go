@@ -27,7 +27,7 @@ function find_net(t: fdt.Tree): Option[virtio.Device] {
         };
         match (virtio.probe(r.address as usize)) {
           Some(d) => {
-            if (d.id == virtio.ID_NET) {
+            if (d.id() == virtio.ID_NET) {
               return Some(d);
             }
           },

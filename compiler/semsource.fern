@@ -12082,8 +12082,7 @@ function late_named(all: Produced[]): string[] {
       if !ssasem.is_map(t) || !ssasem.keyed_map_key(ssasem.map_key(t)) {
         continue;
       }
-      for which in ["eq", "hash"] {
-        let callee = ssasem.keyed_map_key_fn(ssasem.map_key(t), which);
+      for callee in ssasem.keyed_map_key_fns(ssasem.map_key(t)) {
         if util.index_of_str(out, callee) < 0 {
           out = out.append(callee);
         }

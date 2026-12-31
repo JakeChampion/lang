@@ -1,0 +1,49 @@
+import "std/json";
+import "std/pmap";
+import "std/option";
+import "core/cmp";
+
+@derive(cmp.Eq, cmp.Hash)
+struct Key { name: string, n: i64, ok: bool, t: (i32, string), xs: u8[], o: Option[string] }
+
+@derive(cmp.Eq, cmp.Hash)
+enum Tag { A, B, C(string), D(i32, Key) }
+
+@derive(cmp.Eq, cmp.Hash)
+struct Box[T] { v: T, w: T[] }
+
+@derive(cmp.Eq, cmp.Hash)
+struct Empty {}
+
+function key(name: string, n: i64): Key {
+  Key { name: name, n: n, ok: true, t: (1, "t"), xs: [1u8, 2u8], o: Some("o") }
+}
+
+function seeded[T: cmp.Hash](x: T, seed: i32): i32 {
+  x.hash_seeded(seed)
+}
+
+function main(): i32 {
+  // Equal values give one result for one seed.
+  print(key("a", 1).hash_seeded(5) == key("a", 1).hash_seeded(5));
+  print(Tag.C("x").hash_seeded(5) == seeded(Tag.C("x"), 5));
+  print(Tag.D(1, key("a", 1)).hash_seeded(9) == seeded(Tag.D(1, key("a", 1)), 9));
+  print(seeded(Box { v: "s", w: ["a"] }, 3) == seeded(Box { v: "s", w: ["a"] }, 3));
+  print(Empty {}.hash_seeded(3) == seeded(Empty {}, 3));
+  // The seed and each field change the result.
+  print(key("a", 1).hash_seeded(5) == key("a", 1).hash_seeded(6));
+  print(key("a", 1).hash_seeded(5) == key("b", 1).hash_seeded(5));
+  print(key("a", 1).hash_seeded(5) == key("a", 4294967297).hash_seeded(5));
+  print(Tag.A.hash_seeded(5) == Tag.B.hash_seeded(5));
+  print(seeded(Box { v: 1, w: [2] }, 3) == seeded(Box { v: 2, w: [1] }, 3));
+  // "Aa" and "BB" have one value in a hash that adds each byte to 31 times the state.
+  print(Tag.C("Aa").hash_seeded(77) == Tag.C("BB").hash_seeded(77));
+  // A type of an imported module that derives the trait.
+  let aa = json.JsonError { message: "Aa", offset: 1, line: 1, col: 1 };
+  let bb = json.JsonError { message: "BB", offset: 1, line: 1, col: 1 };
+  print(aa.hash_seeded(7) == bb.hash_seeded(7));
+  print(aa.hash_seeded(7) == seeded(aa, 7));
+  let p: pmap.PMap[Tag, i32] = pmap.new().insert(Tag.C("Aa"), 1).insert(Tag.C("BB"), 2).insert(Tag.A, 3).insert(Tag.D(1, key("z", 2)), 4);
+  print(p.get(Tag.C("Aa")).unwrap_or(0) + p.get(Tag.C("BB")).unwrap_or(0) * 10 + p.get(Tag.A).unwrap_or(0) * 100 + p.get(Tag.D(1, key("z", 2))).unwrap_or(0) * 1000);
+  0
+}

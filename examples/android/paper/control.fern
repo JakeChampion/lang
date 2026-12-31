@@ -1498,13 +1498,13 @@ function event(own s: App, e: android.Event): App {
       return home(App { ...s, shown: false });
     },
     android.WindowCreated(w) => {
-      return draw_now(placed(s, w.ptr));
+      return draw_now(placed(s, w.raw()));
     },
     android.WindowResized(w) => {
-      return draw_now(placed(s, w.ptr));
+      return draw_now(placed(s, w.raw()));
     },
     android.WindowRedraw(w) => {
-      return draw_now(App { ...s, window: w.ptr, dirty: true });
+      return draw_now(App { ...s, window: w.raw(), dirty: true });
     },
     android.WindowDestroyed(_) => {
       let p = s.dev.detach_gpu(s.painter);

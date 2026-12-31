@@ -61,9 +61,9 @@ pub function step_at[S](own s: S, step: (own S, android.Event) => S, e: android.
 // channel of red, green or blue.
 pub function differ(a: draw.Frame, b: draw.Frame, tolerance: i32): i32 {
   let n = 0;
-  for y in 0..a.height.max(b.height) {
-    for x in 0..a.width.max(b.width) {
-      if x >= a.width || x >= b.width || y >= a.height || y >= b.height || !near(a.pixel(x, y), b.pixel(x, y), tolerance) {
+  for y in 0..a.height().max(b.height()) {
+    for x in 0..a.width().max(b.width()) {
+      if x >= a.width() || x >= b.width() || y >= a.height() || y >= b.height() || !near(a.pixel(x, y), b.pixel(x, y), tolerance) {
         n += 1;
       }
     }
@@ -86,8 +86,8 @@ pub function near(p: i32, q: i32, tolerance: i32): bool {
 // channel apart from the alpha.
 pub function rgba(f: draw.Frame): u8[] {
   let out: u8[] = [];
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       let c = f.pixel(x, y);
       let a = c >> 24 & 255;
       for shift in [0, 8, 16] {
@@ -102,7 +102,7 @@ pub function rgba(f: draw.Frame): u8[] {
 // Writes `f` to `path` as a PNG file with an alpha channel. It is false
 // when the file cannot be written.
 pub function save_png(f: draw.Frame, path: string): bool {
-  match png.encode_rgba8(f.width, f.height, rgba(f)) {
+  match png.encode_rgba8(f.width(), f.height(), rgba(f)) {
     Ok(bytes) => {
       return write_file_bytes(path, bytes).is_ok();
     },

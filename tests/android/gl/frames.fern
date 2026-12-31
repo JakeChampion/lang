@@ -82,8 +82,8 @@ pub function check(): i32 {
   if c.next_frame() == -1i64 && same(c.frame_times(40i64), -1i64, -1i64, -1i64) {
     n += 1;
   }
-  let shown = gl.Canvas { ...c, window: 5 as usize, surface: 7 as usize, frame_id: frame_id_entry(), frame_times: frame_times_entry() };
-  if (shown.next_frame() == 41i64 && gl.Canvas { ...shown, surface: 8 as usize }.next_frame() == -1i64) {
+  let shown = unsafe { c.with_surface(5 as usize, 7 as usize, frame_id_entry(), frame_times_entry()) };
+  if (shown.next_frame() == 41i64 && unsafe { shown.with_surface(5 as usize, 8 as usize, frame_id_entry(), frame_times_entry()) }.next_frame() == -1i64) {
     n += 10;
   }
   if same(shown.frame_times(40i64), 100i64, 200i64, 300i64) && same(shown.frame_times(41i64), 400i64, 0i64, 0i64) && same(shown.frame_times(42i64), 500i64, 501i64, -1i64) && same(shown.frame_times(43i64), -1i64, -1i64, -1i64) && same(shown.frame_times(-1i64), -1i64, -1i64, -1i64) {

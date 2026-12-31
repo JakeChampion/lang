@@ -1,0 +1,32 @@
+function u16_le(b: [u8], at: i32): u16 {
+  b[at] as u16 | b[at + 1] as u16 << 8
+}
+
+function u16_be(b: [u8], at: i32): u16 {
+  b[at] as u16 << 8 | b[at + 1] as u16
+}
+
+function i16_le(b: [u8], at: i32): i16 {
+  b[at] as i16 | b[at + 1] as i16 << 8
+}
+
+function i16_be(b: [u8], at: i32): i16 {
+  b[at] as i16 << 8 | b[at + 1] as i16
+}
+
+function text_be(s: string, at: i32): u16 {
+  s[at] as u16 << 8 | s[at + 1] as u16
+}
+
+function main(): () {
+  let b: u8[] = [255, 254, 1, 128, 0];
+  for i in 0..4 {
+    print(u16_le(b, i));
+    print(u16_be(b, i));
+    print(i16_le(b, i));
+    print(i16_be(b, i));
+  }
+  print(u16_be(b, 0) as i32 + 1);
+  print(i16_be(b, 0) as i64 - 1i64);
+  print(text_be("Fern", 1));
+}

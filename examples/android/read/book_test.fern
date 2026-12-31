@@ -326,6 +326,37 @@ function packed_with(metadata: string, first: string, second: string, more: zip.
   zip.write(files.concat(more)).unwrap_or([])
 }
 
+// A document with a fixed layout is one page. Its style sheets see the
+// size of the page, and a link is only where its text is.
+function test_fixed(): test.TestOutcome {
+  let layout = "<metadata><meta property=\"rendition:layout\">pre-paginated</meta></metadata>";
+  let sheet = "<style>body { margin: 0 } p { position: absolute; margin: 0; top: 0 } @media (max-width: 500px) { p { left: 0 } } @media (min-width: 600px) { p { left: 200px } }</style>";
+  let page_with = (head: string): string => "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>" + head + sheet + "</head><body><p><a href=\"b.xhtml\">Second</a></p><p style=\"top:100px\">x</p></body></html>";
+  let open = (head: string): book.Reading => {
+    let Ok(r) = book.open(packed(layout, page_with(head), GOOD), fonts(), book.View { width: 400.0, height: 400.0 }) else {
+      exit(92);
+    };
+    r
+  };
+  let r = open("<meta name=\"viewport\" content=\"width=800, height=400\"/>");
+  let small = r.resized(book.View { width: 200.0, height: 400.0 });
+  let flowing = open("");
+  let row = r.chapter.pages.row(0);
+  let less = small.chapter.pages.row(0);
+  all_of([
+    test.assert_eq(r.count(), 1),
+    test.assert_eq(row.x / 64, 100),
+    test.assert_eq(row.y / 64, 100),
+    test.assert_eq(less.x / 64, 50),
+    test.assert_eq(less.y / 64, 150),
+    test.assert_eq(r.link_at(105.0, 104.0), "b.xhtml"),
+    test.assert_eq(r.link_at(300.0, 104.0), ""),
+    test.assert_true(flowing.chapter.plate.is_none()),
+    test.assert_eq(flowing.chapter.pages.areas.len(), 0),
+    test.assert_eq(where(r.next()), "2:0"),
+  ])
+}
+
 const GOOD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>p { text-align: center }</style><link rel=\"alternate stylesheet\" href=\"no.css\"/><link rel=\"stylesheet\" href=\"absent.css\"/></head><body><p>Text</p></body></html>";
 
 const BAD: string = "<html><body><p>not closed";
@@ -822,6 +853,7 @@ function main(): i32 {
   r = r.it("the links of a page", test_links);
   r = r.it("the passages of a page", test_passages);
   r = r.it("a vertical page", test_vertical);
+  r = r.it("a page with a fixed layout", test_fixed);
   r = r.it("the fonts of a book", test_fonts);
   r = r.it("a font for a part of the characters or for some weights", test_font_parts);
   r = r.it("a place in the book", test_marks);

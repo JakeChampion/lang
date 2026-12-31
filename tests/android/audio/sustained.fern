@@ -41,7 +41,7 @@ pub function start(): Option[Player] {
     return None;
   };
   let m = audio.buffered(44100, 2);
-  if m.ptr == 0 as usize {
+  if m.raw() == 0 as usize {
     return None;
   }
   let idle = m.queued();

@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/result";
 import "std/hex";
@@ -465,7 +466,7 @@ function test_header_refused_before_its_record(): test.TestOutcome {
 
 function test_no_common_scheme(): test.TestOutcome {
   let sc = fixture_config(identity_of(P256_LEAF, P256_PKCS8), rand.bytes(32));
-  let cc = handshake.ClientConfig { ...handshake.client_config("tls.example"), schemes: [0x0804] };
+  let cc = handshake.ClientConfig { ...handshake.client_config("tls.example"), schemes: [sigscheme.RsaPssSha256] };
   match handshake.client_start(cc, rand.bytes(handshake.client_entropy(cc))) {
     Ok(c0) => {
       match server.start(sc, rand.bytes(server.entropy(sc))) {

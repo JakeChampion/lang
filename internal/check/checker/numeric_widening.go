@@ -169,6 +169,21 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 	al.ElemType = want
 }
 
+// settledElemType is the element type of al, where each open float part takes
+// the type of an element that a destination settled through a read of al.
+func (c *checker) settledElemType(al *ast.ArrayLit) ast.Type {
+	t := al.ElemType
+	for _, el := range al.Elems {
+		if !holdsUntypedFloat(t) {
+			break
+		}
+		if got := c.postSettleType(el, t); got != nil {
+			t = takeSettledParts(t, got)
+		}
+	}
+	return t
+}
+
 // settleReadArray gives the array literal that ix reads the element type want.
 func (c *checker) settleReadArray(ix *ast.Index, want ast.Type) {
 	if al, ok := ix.Array.(*ast.ArrayLit); ok && !holdsPolymorphicNumeric(want) {
@@ -188,7 +203,7 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 	ast.Walk(body, func(n ast.Node) bool {
 		if ix, ok := n.(*ast.Index); ok {
 			if al, ok := ix.Array.(*ast.ArrayLit); ok && holdsUntypedFloat(al.ElemType) {
-				c.settleArrayLiteral(al, defaultLiteralParts(al.ElemType))
+				c.settleArrayLiteral(al, defaultLiteralParts(c.settledElemType(al)))
 			}
 		}
 		return true
@@ -198,9 +213,18 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 // settleComparedArrayLiteral gives an array literal on one side of == or !=
 // the element type of the array on the other side, as an assignment does.
 func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
+	if ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
+		return lt, rt
+	}
+	if c.settleComparedRead(n.Left, lt, rt) {
+		return rt, rt
+	}
+	if c.settleComparedRead(n.Right, rt, lt) {
+		return lt, lt
+	}
 	la, lok := lt.(ast.ArrayType)
 	ra, rok := rt.(ast.ArrayType)
-	if !lok || !rok || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
+	if !lok || !rok {
 		return lt, rt
 	}
 	if al, ok := n.Right.(*ast.ArrayLit); ok {
@@ -218,6 +242,16 @@ func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *
 	return lt, rt
 }
 
+// settleComparedRead gives the read e of a composite literal, such as
+// `[[0.1]][0]`, the type other of the other operand. It is true when e takes it.
+func (c *checker) settleComparedRead(e ast.Expr, t, other ast.Type) bool {
+	if !isCompositeType(other) || holdsPolymorphicNumeric(other) || len(c.litCompositeReadParts(e)) == 0 || !openPartsTake(t, other) {
+		return false
+	}
+	c.settleNumeric(e, other)
+	return ast.Equal(c.postSettleType(e, t), other)
+}
+
 func settledBranchJoin(a, b ast.Type) ast.Type {
 	if joined := unifyIfArms(a, b); joined != nil {
 		return joined
@@ -233,10 +267,44 @@ func (c *checker) widenOpenGenericCalls(body *ast.Block) {
 	}
 	ast.Walk(body, func(n ast.Node) bool {
 		if call, ok := n.(*ast.Call); ok {
-			c.widenGenericCallByLiterals(call, false)
+			c.widenGenericCallByLiterals(call)
+			c.settleOpenFloatCall(call)
 		}
 		return true
 	})
+}
+
+// settleOpenFloatCall settles the open arguments of a call to the float type
+// argument that they gave it, when no use of the call settled them. The inner
+// call of `pr(id(2), 2.5) == 2.0` then gives a float.
+func (c *checker) settleOpenFloatCall(call *ast.Call) {
+	fn := c.genericCallOf(call)
+	if fn == nil || c.shadowedGenericCalls[call] {
+		return
+	}
+	for i, tp := range fn.TypeParams {
+		if !isFloat(call.TypeArgs[i]) {
+			have := call.TypeArgs[i]
+			if wide, _ := c.widenCompositeTypeArg(call, fn, tp, have); wide != nil {
+				have = wide
+			}
+			if whole := defaultLiteralParts(have); holdsUntypedFloat(have) && c.openCompositeTypeArg(fn, call, tp, have, whole) {
+				c.settleCompositeTypeArg(fn, call, tp, whole)
+				call.TypeArgs[i] = whole
+			}
+			continue
+		}
+		bound, nested, open := c.openTypeArgBinders(call, fn, tp)
+		if !open {
+			continue
+		}
+		for _, a := range bound {
+			c.settleNumeric(a, call.TypeArgs[i])
+		}
+		for _, j := range nested {
+			c.settleParamParts(fn, call, j, tp, call.TypeArgs[i])
+		}
+	}
 }
 
 // widenBesideLitLocals gives i64 to each open part of a type argument in sub

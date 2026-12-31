@@ -82,7 +82,7 @@ function find_rng(f: frames.Frames, tables: pagetable.Tables): Option[virtio_rng
   for i in 0..8 {
     match (virtio.probe(board.VIRTIO + i as usize * 512 as usize)) {
       Some(d) => {
-        if (d.id == virtio.ID_ENTROPY) {
+        if (d.id() == virtio.ID_ENTROPY) {
           return virtio_rng.open(d, f, tables);
         }
       },

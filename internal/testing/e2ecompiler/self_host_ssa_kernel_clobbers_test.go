@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-const ssaKernelClobbersProg = `const DIGITS: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+const ssaKernelClobbersProg = `import "std/string";
+const DIGITS: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
     0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
     0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
     1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8];
@@ -80,6 +81,32 @@ function sparse(s: string, a: i32, b: i32, c: i32): i32 {
     }
     return acc + runs;
 }
+function lanes(b: [u8], s: string, k: u8): i32 {
+    let one = __u8x16_splat(k);
+    let two = __u8x16_splat(k + 1u8);
+    let i: i32 = 0;
+    let acc: i32 = 0;
+    while (i + 16 <= b.len()) {
+        let v = __u8x16_load_view(b, i);
+        acc = acc + __u8x16_bitmask(__u8x16_eq(v, one)) - __u8x16_bitmask(__u8x16_eq(v, two));
+        acc = acc + __ascii_run(s, i);
+        i = i + 16;
+    }
+    return acc;
+}
+function counted(b: [u8], s: string, k: u8): i32 {
+    let one = __u8x16_splat(k);
+    let two = __u8x16_splat(k + 1u8);
+    let i: i32 = 0;
+    let acc: i32 = 0;
+    while (i + 16 <= b.len()) {
+        let v = __u8x16_load_view(b, i);
+        acc = acc + __u8x16_bitmask(__u8x16_eq(v, one)) - __u8x16_bitmask(__u8x16_eq(v, two));
+        acc = acc + __count_byte(s, 97 + i);
+        i = i + 16;
+    }
+    return acc;
+}
 function main(): i32 {
     let hi: string = unsafe { string_from_bytes_unchecked([195 as u8]) };
     let s: string = "hello" + hi + "world, a longer run of ascii bytes, that passes one vector block" + hi + "x";
@@ -93,6 +120,10 @@ function main(): i32 {
     if (f != 171) { return 3; }
     if (g != 12572) { return 4; }
     if (digits(s + "12" + s + "3", 3, 5, 7) + digits(t, 1, 2, 3) != 449) { return 7; }
+    let v: i32 = lanes(s.bytes(), s, 97u8) - lanes(t.bytes(), t, 98u8);
+    if (v != 20688) { return 8; }
+    let w: i32 = counted(s.bytes(), s, 97u8) - counted(t.bytes(), t, 98u8);
+    if (w != 20477) { return 9; }
     return ((f + g) & 63) + 64;
 }
 `
@@ -104,7 +135,9 @@ var ssaKernelLine = regexp.MustCompile(`(?m)^\s+\d+: v\d+ (\w+) cold=(\w+)$`)
 // other caller registers. scan has seven values that live across
 // __ascii_run, and five saved registers: three of the values had a frame
 // slot, and each pass of the loop read them from the frame. The block form
-// of __scan_set, which digits calls, is a kernel as well.
+// of __scan_set, which digits calls, is a kernel as well. __count_byte and
+// __scan_set also change %xmm3, which can hold a value. __ascii_run does not,
+// so the lane values of lanes stay in registers across it.
 func TestSelfHostSSAKernelClobbers(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -112,11 +145,13 @@ func TestSelfHostSSAKernelClobbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	kernels := map[string][]string{
-		"scan":   {"ascii_run"},
-		"sparse": {"ascii_run"},
-		"fields": {"memchr", "rmemchr"},
-		"sums":   {"str_hash", "count_byte", "bsd_sum"},
-		"digits": {"scan_set"},
+		"scan":    {"ascii_run"},
+		"sparse":  {"ascii_run"},
+		"fields":  {"memchr", "rmemchr"},
+		"sums":    {"str_hash", "count_byte", "bsd_sum"},
+		"digits":  {"scan_set"},
+		"lanes":   {"ascii_run"},
+		"counted": {"count_byte"},
 	}
 	for fn, want := range kernels {
 		cmd := runX86_64Bin(cli.runner, cli.bin, "-target", "x86-64-linux", "-o", filepath.Join(t.TempDir(), "out"), src, cli.stdlib)
@@ -128,16 +163,26 @@ func TestSelfHostSSAKernelClobbers(t *testing.T) {
 		table := string(msg)
 		var got []string
 		for _, m := range ssaKernelLine.FindAllStringSubmatch(table, -1) {
-			if m[2] != "kernel" {
-				t.Errorf("%s: %s has cold=%s, want cold=kernel", fn, m[1], m[2])
+			if m[1] == "__fern_oob_abort" {
+				continue
+			}
+			cost := "kernel"
+			if m[1] == "count_byte" || m[1] == "scan_set" {
+				cost = "float_kernel"
+			}
+			if m[2] != cost {
+				t.Errorf("%s: %s has cold=%s, want cold=%s", fn, m[1], m[2], cost)
 			}
 			got = append(got, m[1])
 		}
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: kernels %v, want %v\n%s", fn, got, want, table)
 		}
-		if fn == "scan" && strings.Contains(table, " slot ") {
-			t.Errorf("scan has a value in a frame slot:\n%s", table)
+		if (fn == "scan" || fn == "lanes") && strings.Contains(table, " slot ") {
+			t.Errorf("%s has a value in a frame slot:\n%s", fn, table)
+		}
+		if fn == "counted" && !strings.Contains(table, " slot ") {
+			t.Errorf("counted keeps a lane value in a register that __count_byte changes:\n%s", table)
 		}
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {

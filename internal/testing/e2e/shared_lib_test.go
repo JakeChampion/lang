@@ -1794,13 +1794,13 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 		{"a global reference deleted as a weak one", "jni.delete_weak_global_ref(e, jni.new_global_ref(e, o))", "expected jni.WeakGlobal, got jni.Global"},
 		{"a local class deleted as a global one", "jni.delete_global_class(e, c)", "expected jni.GlobalClass, got jni.Class"},
 		{"an argument deleted as a local reference", "jni.delete_local_ref(e, o)", "expected jni.Local, got usize"},
-		{"an object deleted as a local one", "jni.delete_local_ref(e, jni.Object { ref: o })", "expected jni.Local, got jni.Object"},
+		{"an object deleted as a local one", "jni.delete_local_ref(e, unsafe { jni.object_from_raw(o) })", "expected jni.Local, got jni.Object"},
 		{"a global class deleted as a local one", "jni.delete_local_class(e, jni.new_global_class(e, c))", "expected jni.LocalClass, got jni.GlobalClass"},
 		{"a borrowed class deleted", "jni.delete_local_class(e, c)", "expected jni.LocalClass, got jni.Class"},
 		{"a local class deleted as an object", "jni.delete_local_ref(e, l)", "expected jni.Local, got jni.LocalClass"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
-		body := "import \"std/jni\";\nfunction f(e: jni.Env, o: usize): usize {\n  let l = " + class + ";\n  let c = l.borrow();\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(jni.Env { ptr: 0 as usize }, 0 as usize) as i32; }\n"
+		body := "import \"std/jni\";\nfunction f(e: jni.Env, o: usize): usize {\n  let l = " + class + ";\n  let c = l.borrow();\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(unsafe { jni.env_from_raw(0 as usize) }, 0 as usize) as i32; }\n"
 		if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

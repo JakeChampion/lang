@@ -1430,6 +1430,10 @@ impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for OrdMap[K, V] {
   function (self: OrdMap[K, V]) hash(): i32 {
     self.fold(17, (h: i32, k: K, v: V) => (h * 31 + k.hash()) * 31 + v.hash())
   }
+
+  function (self: OrdMap[K, V]) hash_seeded(seed: i32): i32 {
+    self.fold(seed, (h: i32, k: K, v: V) => v.hash_seeded(k.hash_seeded(h)))
+  }
 }
 
 impl[K: cmp.Display, V: cmp.Display] cmp.Display for OrdMap[K, V] {

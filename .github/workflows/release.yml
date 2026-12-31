@@ -279,6 +279,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-tune.apk -apk-key "$key" examples/android/tune/app.fern
           ./bin/fern -apk dist/apk/fern-loyalty.apk -apk-key "$key" examples/android/nfc/app.fern
           ./bin/fern -apk dist/apk/fern-press.apk -apk-key "$key" examples/android/press/app.fern
+          ./bin/fern -apk dist/apk/fern-photos.apk -apk-key "$key" examples/android/photos/app.fern
           ./bin/fern -apk dist/apk/fern-sensors.apk -apk-key "$key" examples/android/ble/app.fern
           ./bin/fern -apk dist/apk/fern-synth.apk -apk-key "$key" examples/android/synth/app.fern
           ./bin/fern -apk dist/apk/fern-breaker.apk -apk-key "$key" examples/android/breaker/app.fern
@@ -435,6 +436,7 @@ jobs:
             | A loyalty card and an NFC tool      | `fern-loyalty.apk`     |
             | Story Deck, for Yoto players        | `fern-story-deck.apk`  |
             | Press, an image converter           | `fern-press.apk`       |
+            | Photos, a photo gallery             | `fern-photos.apk`      |
             | A terminal emulator                 | `fern-terminal.apk`    |
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
