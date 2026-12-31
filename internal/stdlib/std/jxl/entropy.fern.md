@@ -902,6 +902,9 @@ function coded_map(own s: In, data: [u8], n: i32): (i32[], In) {
   let m = bits(s, data, 1);
   let moved = m.v == 1;
   let (c, r) = codes(m, data, 1, n > 2);
+  if r.bad {
+    return ([], r);
+  }
   let cur = start(r, data, c, 0);
   let map = __alloc_i32(n);
   for i in 0..n {

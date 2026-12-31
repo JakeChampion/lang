@@ -1201,6 +1201,11 @@ function read_scales(own s: entropy.In, data: [u8], p: Picture, own f: Frame): (
   (Frame { ...f, x_scale: a, b_scale: b.v }, b)
 }
 
+// True when a color channel has fewer samples than the frame.
+function (f: Frame) small_colors(): bool {
+  f.hs[0] + f.hs[1] + f.hs[2] + f.vs[0] + f.vs[1] + f.vs[2] > 0
+}
+
 pub function read_frame(own s: entropy.In, data: [u8], p: Picture): (Frame, entropy.In) {
   let f = plain_frame(p);
   let (plain, cur) = flag(s, data);
@@ -1256,6 +1261,9 @@ pub function read_frame(own s: entropy.In, data: [u8], p: Picture): (Frame, entr
   }
   let (slotted, k) = read_slot(cur, data, p, f);
   let (filter, e) = read_filter(skip_name(k, data), data, modular);
+  if !modular && slotted.flags & NO_SMOOTHING == 0 && slotted.small_colors() {
+    return (slotted, entropy.spoiled(e));
+  }
   (Frame { ...slotted, filter: filter }, extensions(e, data))
 }
 ```

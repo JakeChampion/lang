@@ -626,11 +626,12 @@ function marked(own counts: i32[], at: i32, w: i32, h: i32, v: i32): i32[] {
   counts
 }
 
-// Reads `left` coefficients and adds them to `out` from `at`. `log` is the
+// Reads `count` coefficients and adds them to `out` from `at`. `log` is the
 // binary logarithm of the squares of the block, and `first` is the first
-// context.
-function read_coefficients(own out: i32[], own s: entropy.In, data: [u8], c: entropy.Codes, order: [i32], at: i32, log: i32, first: i32, count: i32, shift: i32): (i32[], entropy.In) {
+// context. The second result has the bits of all the places with a number.
+function read_coefficients(own out: i32[], own s: entropy.In, data: [u8], c: entropy.Codes, order: [i32], at: i32, log: i32, first: i32, count: i32, shift: i32): (i32[], i32, entropy.In) {
   let left = count;
+  let seen = 0;
   let size = order.len();
   let up = (1 << log) - 1;
   let before = if left > size / 16 { 0 } else { 1 };
@@ -640,13 +641,14 @@ function read_coefficients(own out: i32[], own s: entropy.In, data: [u8], c: ent
     before = 0;
     if s.v != 0 {
       let i = at + order[k];
+      seen |= order[k];
       out = out.with(i, out[i] + (entropy.signed(s.v) << shift));
       before = 1;
       left -= 1;
     }
     k += 1;
   }
-  (out, if left != 0 { entropy.spoiled(s) } else { s })
+  (out, seen, if left != 0 { entropy.spoiled(s) } else { s })
 }
 ```
 
@@ -654,48 +656,81 @@ function read_coefficients(own out: i32[], own s: entropy.In, data: [u8], c: ent
 
 ```fern
 <<samples>>=
-// Changes the coefficients to floats in `t`, and makes them zero. A number of
-// 1 becomes `one`, and the others move to zero by `rest` divided by them.
-function weighed(own t: f32[], from: [i32], at: i32, factors: [f32], by: f32, one: f32, rest: f32): f32[] {
+// The part of a block that can have numbers: `rows` rows of `cols` numbers.
+// The other numbers are zero. The start of each row is `stride` after the
+// last one.
+struct Live { cols: i32, rows: i32, stride: i32 }
+
+// `seen` has the bits of all the places with a number.
+function live(kind: i32, seen: i32): Live {
+  let wide = transform.WIDE[kind];
+  let tall = transform.TALL[kind];
+  let long = 8 * wide.max(tall);
+  if CLASS[kind] == 1 {
+    return Live { cols: 8, rows: 8, stride: 8 };
+  }
+  Live { cols: above_all(seen & long - 1).max(wide.max(tall)), rows: above_all(seen / long).max(wide.min(tall)), stride: long }
+}
+
+// The least power of two that is larger than `v`.
+function above_all(v: i32): i32 {
+  if v == 0 { 1 } else { 1 << 32 - v.leading_zeros() }
+}
+
+// Changes the coefficients to floats in `t`. A number of 1 becomes `one`, and
+// the others move to zero by `rest` divided by them.
+function weighed(own t: f32[], from: [i32], at: i32, l: Live, factors: [f32], by: f32, one: f32, rest: f32): f32[] {
   let scale = __f32x4_splat(by);
   let ones = __f32x4_splat(one);
   let rests = __f32x4_splat(rest);
   let limit = __f32x4_splat(1.125f32);
-  let i = 0;
-  while i < factors.len() {
-    let v = __f32x4_from_i32(__i32x4_load_elems(from, at + i));
-    let moved = __f32x4_select(v * ones, v - rests / v, __f32x4_lt(__f32x4_abs(v), limit));
-    t = __f32x4_with(t, i, moved * scale * __f32x4_load_view(factors, i));
-    i += 4;
+  for y in 0..l.rows {
+    let i = y * l.stride;
+    let ends = i + l.cols;
+    while i < ends {
+      let v = __f32x4_from_i32(__i32x4_load_elems(from, at + i));
+      let moved = __f32x4_select(v * ones, v - rests / v, __f32x4_lt(__f32x4_abs(v), limit));
+      t = __f32x4_with(t, i, moved * scale * __f32x4_load_view(factors, i));
+      i += 4;
+    }
   }
   t
 }
 
-function cleared(own v: i32[], at: i32, n: i32): i32[] {
+function cleared(own v: i32[], at: i32, l: Live): i32[] {
   let zero = __i32x4_splat(0);
-  let i = at;
-  while i < at + n {
-    v = __i32x4_with_elems(v, i, zero);
-    i += 4;
+  for y in 0..l.rows {
+    let i = at + y * l.stride;
+    let ends = i + l.cols;
+    while i < ends {
+      v = __i32x4_with_elems(v, i, zero);
+      i += 4;
+    }
   }
   v
 }
 
-function tinted(own t: f32[], luma: [f32], n: i32, by: f32): f32[] {
+function tinted(own t: f32[], luma: [f32], l: Live, by: f32): f32[] {
   let k = __f32x4_splat(by);
-  let i = 0;
-  while i < n {
-    t = __f32x4_with(t, i, __f32x4_mul_add(__f32x4_load_view(luma, i), k, __f32x4_load(t, i)));
-    i += 4;
+  for y in 0..l.rows {
+    let i = y * l.stride;
+    let ends = i + l.cols;
+    while i < ends {
+      t = __f32x4_with(t, i, __f32x4_mul_add(__f32x4_load_view(luma, i), k, __f32x4_load(t, i)));
+      i += 4;
+    }
   }
   t
 }
 
-function copied(own out: f32[], from: [f32], n: i32): f32[] {
-  let i = 0;
-  while i < n {
-    out = __f32x4_with(out, i, __f32x4_load_view(from, i));
-    i += 4;
+function copied(own out: f32[], from: [f32], l: Live): f32[] {
+  for y in 0..l.rows {
+    let i = y * l.stride;
+    let ends = i + l.cols;
+    while i < ends {
+      out = __f32x4_with(out, i, __f32x4_load_view(from, i));
+      i += 4;
+    }
   }
   out
 }
@@ -755,13 +790,14 @@ function has_channel(f: header.Frame, c: i32, x: i32, y: i32): bool {
 }
 
 // Makes the samples of one block. `at` is the start of its coefficients, and
-// `gap` is the distance between the channels.
-function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: Scales, x: i32, y: i32, at: i32, gap: i32): Work {
+// `gap` is the distance between the channels. `seen` has the bits of the places
+// with a number for each channel.
+function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: Scales, x: i32, y: i32, at: i32, gap: i32, seen: [i32]): Work {
   let square = y * q.across + x;
   let kind = q.kinds[square] - 1;
   let wide = 8 * transform.WIDE[kind];
   let tall = 8 * transform.TALL[kind];
-  let size = wide * tall;
+  let y_live = live(kind, seen[1]);
   let tint = y / 8 * q.tints + x / 8;
   let form = 3 * weights.OF_KIND[kind];
   let v = w.canvas;
@@ -773,20 +809,21 @@ function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: S
   v = canvas.Canvas { ...v, px: [] };
   for c in [1, 0, 2] {
     if has_channel(f, c, x, y) {
-      t = weighed(t, coefficients, at + c * gap, h.factors[form + c], u.by[c] / q.strengths[square] as f32, u.ones[c], u.rest);
+      let l = if c == 1 { y_live } else { live(kind, seen[1] | seen[c]) };
+      t = weighed(t, coefficients, at + c * gap, l, h.factors[form + c], u.by[c] / q.strengths[square] as f32, u.ones[c], u.rest);
       if c == 1 {
-        luma = copied(luma, t, size);
+        luma = copied(luma, t, l);
       } else {
-        t = tinted(t, luma, size, if c == 0 { g.tints.x + q.tint_x[tint] as f32 * g.tints.unit } else { g.tints.b + q.tint_b[tint] as f32 * g.tints.unit });
+        t = tinted(t, luma, y_live, if c == 0 { g.tints.x + q.tint_x[tint] as f32 * g.tints.unit } else { g.tints.b + q.tint_b[tint] as f32 * g.tints.unit });
       }
       let low = q.lows[c];
       let sx = x >> f.hs[c];
       let sy = y >> f.vs[c];
       t = transform.with_lows(t, kind, low.px, sy * low.w + sx, low.w, h.tables);
-      t = transform.inverse(t, kind, h.tables);
+      t = transform.inverse(t, kind, l.cols, l.rows, h.tables);
       px = drawn(px, t, wide, tall, canvas.at(v, c, 8 * sy) + 8 * sx, v.stride);
     }
-    coefficients = cleared(coefficients, at + c * gap, size);
+    coefficients = cleared(coefficients, at + c * gap, live(kind, seen[c]));
   }
   Work { canvas: canvas.Canvas { ...v, px: px }, coefficients: coefficients, t: t, luma: luma }
 }
@@ -819,6 +856,8 @@ pub function read_group(own w: Work, own s: entropy.In, data: [u8], p: header.Pi
       let log = 31 - (wide * tall).leading_zeros();
       let size = 64 * wide * tall;
       let gap = if many { 65536 } else { size };
+      // More than one pass can write to a block, so all of it is live then.
+      let seen: i32[] = if many { [size - 1, size - 1, size - 1] } else { [0, 0, 0] };
       for c in [1, 0, 2] {
         if has_channel(f, c, x, y) {
           let place = 1024 * c + 32 * (y - top >> f.vs[c]) + (x - left >> f.hs[c]);
@@ -833,14 +872,15 @@ pub function read_group(own w: Work, own s: entropy.In, data: [u8], p: header.Pi
           if count > 0 {
             let numbers = w.coefficients;
             w = Work { ...w, coefficients: [] };
-            let (next, e) = read_coefficients(numbers, cur, data, codes, h.orders[39 * pass + 3 * CLASS[kind] + c], at + c * gap, log, base + g.contexts.count * 37 + 458 * context, count, f.shifts[pass]);
+            let (next, places, e) = read_coefficients(numbers, cur, data, codes, h.orders[39 * pass + 3 * CLASS[kind] + c], at + c * gap, log, base + g.contexts.count * 37 + 458 * context, count, f.shifts[pass]);
             w = Work { ...w, coefficients: next };
+            seen = seen.with(c, seen[c] | places);
             cur = e;
           }
         }
       }
       if last {
-        w = draw(w, f, q, g, h, u, x, y, at, gap);
+        w = draw(w, f, q, g, h, u, x, y, at, gap, seen);
       }
       if many {
         at += size;

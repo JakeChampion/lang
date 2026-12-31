@@ -162,32 +162,32 @@ function eight_in(own t: f32[], at: i32): f32[] {
 
 A long transform is two transforms of half the length: one for the even rows and one for the odd rows. `free` is the start of the space for the halves.
 
+Only the first `live` rows have numbers. The other rows are zero, and nothing has to write them. Most blocks of a picture have few numbers, so this saves much work.
+
 ```fern
 <<long transforms>>=
-function columns(own t: f32[], n: i32, at: i32, free: i32, halves: [f32]): f32[] {
-  if n == 8 {
-    return eight_in(t, at);
+function columns(own t: f32[], n: i32, live: i32, at: i32, free: i32, halves: [f32]): f32[] {
+  if live == 1 {
+    return repeated(t, at, n);
   }
-  if n == 4 {
-    return four_in(t, at);
-  }
-  if n == 2 {
-    return two(t, at);
-  }
-  if n == 1 {
-    return t;
+  if n <= 8 {
+    return short_columns(zeroed(t, at + 4 * live, n - live), n, at);
   }
   let half = n / 2;
   let odd = free + 4 * half;
+  let evens = live + 1 >> 1;
+  let odds = half.min((live >> 1) + 1);
+  for i in 0..evens {
+    t = __f32x4_with(t, free + 4 * i, __f32x4_load(t, at + 8 * i));
+  }
   let before = __f32x4_splat(0.0f32);
-  for i in 0..half {
-    let x = __f32x4_load(t, at + 8 * i + 4);
-    let y = if i == 0 { x * __f32x4_splat(1.4142135f32) } else { x + before };
-    t = __f32x4_with(__f32x4_with(t, free + 4 * i, __f32x4_load(t, at + 8 * i)), odd + 4 * i, y);
+  for i in 0..odds {
+    let x = if 2 * i + 1 < live { __f32x4_load(t, at + 8 * i + 4) } else { __f32x4_splat(0.0f32) };
+    t = __f32x4_with(t, odd + 4 * i, if i == 0 { x * __f32x4_splat(1.4142135f32) } else { x + before });
     before = x;
   }
-  let evens = columns(t, half, free, free + 4 * n, halves);
-  let both = columns(evens, half, odd, free + 4 * n, halves);
+  let first = columns(t, half, evens, free, free + 4 * n, halves);
+  let both = columns(first, half, odds, odd, free + 4 * n, halves);
   for i in 0..half {
     let e = __f32x4_load(both, free + 4 * i);
     let o = __f32x4_load(both, odd + 4 * i) * __f32x4_splat(halves[half + i]);
@@ -196,41 +196,73 @@ function columns(own t: f32[], n: i32, at: i32, free: i32, halves: [f32]): f32[]
   both
 }
 
+function short_columns(own t: f32[], n: i32, at: i32): f32[] {
+  match n {
+    8 => eight_in(t, at),
+    4 => four_in(t, at),
+    2 => two(t, at),
+    _ => t,
+  }
+}
+
+function zeroed(own t: f32[], at: i32, n: i32): f32[] {
+  for i in 0..n {
+    t = __f32x4_with(t, at + 4 * i, __f32x4_splat(0.0f32));
+  }
+  t
+}
+
+// Gives `n` rows the numbers of the first one.
+function repeated(own t: f32[], at: i32, n: i32): f32[] {
+  let v = __f32x4_load(t, at);
+  for i in 1..n {
+    t = __f32x4_with(t, at + 4 * i, v);
+  }
+  t
+}
+
 // Transforms the columns of `n` rows of `m` numbers at `from`. The rows of
-// the result are the columns at `to`.
-function across(own t: f32[], n: i32, m: i32, from: i32, to: i32, free: i32, halves: [f32]): f32[] {
-  for j in 0..m / 4 {
+// the result are the columns at `to`. The columns from `live_x` are zero, and
+// their rows are not written.
+function across(own t: f32[], n: i32, m: i32, live_x: i32, live: i32, from: i32, to: i32, free: i32, halves: [f32]): f32[] {
+  for j in 0..live_x + 3 >> 2 {
     let col = from + 4 * j;
-    for i in 0..n {
+    for i in 0..live {
       t = __f32x4_with(t, free + 4 * i, __f32x4_load(t, col + i * m));
     }
-    t = columns(t, n, free, free + 4 * n, halves);
-    for i in 0..n / 4 {
-      let a = __f32x4_load(t, free + 16 * i);
-      let b = __f32x4_load(t, free + 16 * i + 4);
-      let c = __f32x4_load(t, free + 16 * i + 8);
-      let d = __f32x4_load(t, free + 16 * i + 12);
-      let p = __f32x4_zip_lo(a, c);
-      let q = __f32x4_zip_hi(a, c);
-      let r = __f32x4_zip_lo(b, d);
-      let s = __f32x4_zip_hi(b, d);
-      let at = to + 4 * j * n + 4 * i;
-      t = __f32x4_with(t, at, __f32x4_zip_lo(p, r));
-      t = __f32x4_with(t, at + n, __f32x4_zip_hi(p, r));
-      t = __f32x4_with(t, at + 2 * n, __f32x4_zip_lo(q, s));
-      t = __f32x4_with(t, at + 3 * n, __f32x4_zip_hi(q, s));
-    }
+    t = columns(t, n, live, free, free + 4 * n, halves);
+    t = turned(t, n, free, to + 4 * j * n);
+  }
+  t
+}
+
+// Writes four columns at `free` as four rows of `n` numbers at `to`.
+function turned(own t: f32[], n: i32, free: i32, to: i32): f32[] {
+  for i in 0..n / 4 {
+    let a = __f32x4_load(t, free + 16 * i);
+    let b = __f32x4_load(t, free + 16 * i + 4);
+    let c = __f32x4_load(t, free + 16 * i + 8);
+    let d = __f32x4_load(t, free + 16 * i + 12);
+    let p = __f32x4_zip_lo(a, c);
+    let q = __f32x4_zip_hi(a, c);
+    let r = __f32x4_zip_lo(b, d);
+    let s = __f32x4_zip_hi(b, d);
+    let at = to + 4 * i;
+    t = __f32x4_with(t, at, __f32x4_zip_lo(p, r));
+    t = __f32x4_with(t, at + n, __f32x4_zip_hi(p, r));
+    t = __f32x4_with(t, at + 2 * n, __f32x4_zip_lo(q, s));
+    t = __f32x4_with(t, at + 3 * n, __f32x4_zip_hi(q, s));
   }
   t
 }
 
 // Transforms the columns of `n` rows of `m` numbers at `from`.
-function down(own t: f32[], n: i32, m: i32, from: i32, to: i32, free: i32, halves: [f32]): f32[] {
+function down(own t: f32[], n: i32, m: i32, live: i32, from: i32, to: i32, free: i32, halves: [f32]): f32[] {
   for j in 0..m / 4 {
-    for i in 0..n {
+    for i in 0..live {
       t = __f32x4_with(t, free + 4 * i, __f32x4_load(t, from + 4 * j + i * m));
     }
-    t = columns(t, n, free, free + 4 * n, halves);
+    t = columns(t, n, live, free, free + 4 * n, halves);
     for i in 0..n {
       t = __f32x4_with(t, to + 4 * j + i * m, __f32x4_load(t, free + 4 * i));
     }
@@ -238,16 +270,17 @@ function down(own t: f32[], n: i32, m: i32, from: i32, to: i32, free: i32, halve
   t
 }
 
-// Changes the coefficients at `at` to `rows` rows of `cols` samples.
-function cosine(own t: f32[], rows: i32, cols: i32, at: i32, halves: [f32]): f32[] {
+// Changes the coefficients at `at` to `rows` rows of `cols` samples. Only the
+// first `live_y` rows and `live_x` columns have numbers that are not zero.
+function cosine(own t: f32[], rows: i32, cols: i32, live_x: i32, live_y: i32, at: i32, halves: [f32]): f32[] {
   let size = rows * cols;
   let short = rows.min(cols);
   let long = rows.max(cols);
-  let half = across(t, short, long, at, at + size, at + 2 * size, halves);
+  let half = across(t, short, long, live_x, live_y, at, at + size, at + 2 * size, halves);
   if rows < cols {
-    return across(half, long, short, at + size, at, at + 2 * size, halves);
+    return across(half, long, short, short, live_x, at + size, at, at + 2 * size, halves);
   }
-  down(half, long, short, at + size, at, at + 2 * size, halves)
+  down(half, long, short, live_x, at + size, at, at + 2 * size, halves)
 }
 ```
 
@@ -376,7 +409,7 @@ function quarters(own t: f32[], halves: [f32]): f32[] {
     for i in 1..16 {
       t = t.with(64 + i, t[(k / 2 + i / 4 * 2) * 8 + k % 2 + i % 4 * 2]);
     }
-    t = placed(cosine(t.with(64, first[k]), 4, 4, 64, halves), 64, 4, 4, k % 2 * 4, k / 2 * 4);
+    t = placed(cosine(t.with(64, first[k]), 4, 4, 4, 4, 64, halves), 64, 4, 4, k % 2 * 4, k / 2 * 4);
   }
   moved(t)
 }
@@ -390,7 +423,7 @@ function both_halves(own t: f32[], beside: bool, halves: [f32]): f32[] {
       t = t.with(64 + i, t[(k + i / 8 * 2) * 8 + i % 8]);
     }
     t = t.with(64, if k == 0 { a + b } else { a - b });
-    t = if beside { placed(cosine(t, 8, 4, 64, halves), 64, 4, 8, 4 * k, 0) } else { placed(cosine(t, 4, 8, 64, halves), 64, 8, 4, 0, 4 * k) };
+    t = if beside { placed(cosine(t, 8, 4, 8, 4, 64, halves), 64, 4, 8, 4 * k, 0) } else { placed(cosine(t, 4, 8, 8, 4, 64, halves), 64, 8, 4, 0, 4 * k) };
   }
   moved(t)
 }
@@ -461,11 +494,11 @@ function corner(own t: f32[], right: bool, low: bool, halves: [f32]): f32[] {
   for i in 1..16 {
     r = r.with(64 + i, r[i / 4 * 16 + i % 4 * 2 + 1]);
   }
-  r = placed(cosine(r.with(64, first), 4, 4, 64, halves), 64, 4, 4, if right { 0 } else { 4 }, if low { 4 } else { 0 });
+  r = placed(cosine(r.with(64, first), 4, 4, 4, 4, 64, halves), 64, 4, 4, if right { 0 } else { 4 }, if low { 4 } else { 0 });
   for i in 1..32 {
     r = r.with(64 + i, r[(1 + i / 8 * 2) * 8 + i % 8]);
   }
-  moved(placed(cosine(r.with(64, second), 4, 8, 64, halves), 64, 8, 4, 0, if low { 0 } else { 4 }))
+  moved(placed(cosine(r.with(64, second), 4, 8, 8, 4, 64, halves), 64, 8, 4, 0, if low { 0 } else { 4 }))
 }
 ```
 
@@ -474,7 +507,9 @@ function corner(own t: f32[], right: bool, low: bool, halves: [f32]): f32[] {
 ```fern
 <<inverse>>=
 // Changes the coefficients at the start of `t` to rows of samples.
-pub function inverse(own t: f32[], kind: i32, with_tables: Tables): f32[] {
+// Only the first `live_y` rows and `live_x` columns of a cosine transform have
+// numbers that are not zero.
+pub function inverse(own t: f32[], kind: i32, live_x: i32, live_y: i32, with_tables: Tables): f32[] {
   let halves = with_tables.halves;
   match kind {
     1 => direct(t),
@@ -486,7 +521,7 @@ pub function inverse(own t: f32[], kind: i32, with_tables: Tables): f32[] {
     15 => corner(t, true, false, halves),
     16 => corner(t, false, true, halves),
     17 => corner(t, true, true, halves),
-    _ => cosine(t, 8 * TALL[kind], 8 * WIDE[kind], 0, halves),
+    _ => cosine(t, 8 * TALL[kind], 8 * WIDE[kind], live_x, live_y, 0, halves),
   }
 }
 ```
