@@ -263,7 +263,7 @@ function expr_array_left(a: ast.ExprArray, b: ast.ExprArray, left: i32): i32 {
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.elem_ty != b.elem_ty || a.lit_reads != b.lit_reads || a.typed != b.typed {
+  if a.line != b.line || a.col != b.col || a.elem_ty != b.elem_ty || a.lit_reads != b.lit_reads {
     return -1;
   }
   expr_list_left(a.elements, b.elements, left - 1)
