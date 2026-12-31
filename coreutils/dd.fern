@@ -816,7 +816,7 @@ function whole_seconds(ns: i64): i64 {
 
 function progress_line(bytes: i64, sec: i64): () {
   let w = stderr();
-  w.write("\r" + transfer_line(bytes, sec as f64));
+  let _ = w.write("\r" + transfer_line(bytes, sec as f64));
 }
 
 struct Cache { on: bool, start: i64, pending: i64 }
@@ -947,7 +947,7 @@ function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string,
     let (ic2, idue) = cache_advance(ic, got.data.len() as i64);
     ic = ic2;
     if idue {
-      r.drop_cache(ic.start, ic.pending);
+      let _ = r.drop_cache(ic.start, ic.pending);
       ic = cache_spent(ic);
     }
     let conv1: (Swab, u8[]) = convert_record(sw, tab, got.data, s, false);
@@ -969,7 +969,7 @@ function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string,
     let (oc2, odue) = cache_advance(oc, piece.len() as i64);
     oc = oc2;
     if odue {
-      k.w.drop_cache(oc.start, 0 as i64);
+      let _ = k.w.drop_cache(oc.start, 0 as i64);
       oc = cache_spent(oc);
     }
     if s.status == status_progress() {
@@ -1004,10 +1004,10 @@ function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string,
     return Run { c: k.c, status: 1, progressed: progressed, stopped: false };
   }
   if ic.on {
-    r.drop_cache(ic.start, 0 as i64);
+    let _ = r.drop_cache(ic.start, 0 as i64);
   }
   if oc.on {
-    k.w.drop_cache(oc.start, 0 as i64);
+    let _ = k.w.drop_cache(oc.start, 0 as i64);
   }
   let c = Counts { ...k.c, truncated: st.trunc };
   return Run { c: c, status: status, progressed: progressed, stopped: false };
@@ -1543,7 +1543,7 @@ function seek_output(w: Writer, s: Settings, name: string): bool {
   if !s.have_out {
     return true;
   }
-  w.truncate(want);
+  let _ = w.truncate(want);
   return true;
 }
 
@@ -1596,11 +1596,11 @@ pub function main(): i32 {
   let w = wo.0;
   let info = info_signal();
   if info > 0 {
-    signal.catch(info);
+    let _ = signal.catch(info);
   }
   let intr = interrupt_signal();
   if intr > 0 {
-    signal.catch_interrupting(intr);
+    let _ = signal.catch_interrupting(intr);
   }
   let started = clock.monotonic_nanos();
   let stop = Stop { intr: intr, s: s, started: started };
@@ -1651,10 +1651,10 @@ pub function main(): i32 {
   }
   report(run.c, s, secs);
   if s.have_out {
-    w.close();
+    let _ = w.close();
   }
   if s.have_in {
-    r.close();
+    let _ = r.close();
   }
   return status;
 }

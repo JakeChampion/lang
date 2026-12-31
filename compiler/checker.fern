@@ -24673,6 +24673,18 @@ function is_collection_mutator(field: string): bool {
   return field == "insert" || field == "remove" || field == "cleared" || field == "with" || field == "append" || field == "truncate" || field == "swap";
 }
 
+// A call that is a whole statement loses the error of its `Result`.
+function discarded_result_diag(e: ast.Expr, s: Scope): util.Diag[] {
+  if let ast.ExprCall(c) = e {
+    if let typeinfo.TypeUnion(tu) = check_expr(e, s) {
+      if tu.name == "Result" {
+        return [dg_at("E111", "the `Result` of this call is unused, so its error is lost: handle it with `?` or `match`, or write `let _ = ...;` to discard it", c.line, c.col)];
+      }
+    }
+  }
+  return [];
+}
+
 function e055_diag(e: ast.Expr, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
   match e {
@@ -26712,6 +26724,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
       ast.StmtExpr(x) => {
         out = util.append_diags(out, call_diags(x.value, cur));
         out = util.append_diags(out, e055_diag(x.value, cur));
+        out = util.append_diags(out, discarded_result_diag(x.value, cur));
       },
       ast.StmtAssign(a) => {
         out = util.append_diags(out, dest_call_diags(a.value, cur.lookup(a.target), cur));
@@ -26902,8 +26915,14 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
         }
       },
       ast.StmtDefer(d) => {
-        let one: ast.Stmt[] = [d.action];
-        out = util.append_diags(out, stmts_call_diags(one, cur));
+        if let ast.StmtExpr(x) = d.action {
+          // A deferred call has no caller to give its error to.
+          out = util.append_diags(out, call_diags(x.value, cur));
+          out = util.append_diags(out, e055_diag(x.value, cur));
+        } else {
+          let one: ast.Stmt[] = [d.action];
+          out = util.append_diags(out, stmts_call_diags(one, cur));
+        }
       },
       _ => {}
     }

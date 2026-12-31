@@ -26,7 +26,7 @@ func fdOpRegisterCallSource(dir string) string {
             match (w.drop_cache(0i64, 0i64 - 1i64)) { Ok(_) => { return 10; }, Err(_) => {} }
             match (w.dup_onto(9)) { Ok(_) => {}, Err(_) => { return 11; } }
             match (w.dup_onto(0 - 1)) { Ok(_) => { return 12; }, Err(_) => {} }
-            w.close();
+            let _ = w.close();
         }
     }
     sync();

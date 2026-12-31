@@ -16,7 +16,7 @@ function parse(own s: St, k: i32): Got { return Got { st: St { ...s, n: s.n + k 
 @noinline
 function pick(k: i32): Result[(string, i64), string] { return if (k > 2) { Ok(("a", 3)) } else { Err("no") }; }
 @noinline
-function shut(own r: Reader): i32 { r.close(); return 1; }
+function shut(own r: Reader): i32 { let _ = r.close(); return 1; }
 `
 
 // A function whose result is a value match with a nested pattern in an arm.

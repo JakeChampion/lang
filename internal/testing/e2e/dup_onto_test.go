@@ -21,14 +21,14 @@ func dupOntoSource(dir string, wasm bool) string {
 
 	readerArm := `match (r.dup_onto(7))    { Ok(_) => {}, Err(_) => { return 11; } }
             match (r.dup_onto(0 - 1)) { Ok(_) => { return 12; }, Err(_) => {} }`
-	closedArm := `unsafe { r.close_unchecked(); }
+	closedArm := `unsafe { let _ = r.close_unchecked(); }
             match (r.dup_onto(7))    { Ok(_) => { return 13; }, Err(_) => {} }`
 	writerArm := `match (w.dup_onto(1))    { Ok(_) => {}, Err(_) => { return 21; } }
             print("redirected");`
 	if wasm {
 		readerArm = `match (r.dup_onto(7))    { Ok(_) => { return 11; }, Err(_) => {} }
             match (r.dup_onto(0 - 1)) { Ok(_) => { return 12; }, Err(_) => {} }`
-		closedArm = `r.close();
+		closedArm = `let _ = r.close();
             // a dropped preview-2 descriptor traps rather than answering EBADF`
 		writerArm = `match (w.dup_onto(1))    { Ok(_) => { return 21; }, Err(_) => {} }`
 	}
@@ -51,7 +51,7 @@ func dupOntoSource(dir string, wasm bool) string {
     match (open_writer(%[4]q)) {
         Ok(w) => {
             %[5]s
-            w.close();
+            let _ = w.close();
         },
         Err(_) => { return 22; }
     }

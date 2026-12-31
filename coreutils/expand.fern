@@ -203,7 +203,7 @@ function run(files: string[], stops: tabs.Tabs, initial: bool): i32 {
             got = chunk.len() > 0;
           } else {
             if !is_stdin {
-              r.close();
+              let _ = r.close();
               r = stdin();
             }
             have_reader = false;

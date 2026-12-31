@@ -25,7 +25,7 @@ func fsChangeRegisterCallSource(dir string) string {
         Err(_) => { return 8; },
         Ok(w) => {
             match (w.set_times(1650000000, 123456789, 1650000001, 987654321, 0)) { Ok(_) => {}, Err(_) => { return 9; } }
-            w.close();
+            let _ = w.close();
         }
     }
     match (stat(%[2]q)) {

@@ -158,7 +158,7 @@ pub function close(own s: Src): () {
   let raw = s.raw;
   match raw.r {
     Some(r) => {
-      r.close();
+      let _ = r.close();
     },
     None => {}
   }
