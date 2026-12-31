@@ -39409,15 +39409,31 @@ function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: bool, fx
 
 // `let a = b` at the last use of b gives the value of b to a, unless a loop
 // reads b again. A destructure of b gives it to the names that it binds. Its
-// key carries "=". The interpreter does not read it.
-function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]): string[] {
-  if fx.interp {
+// key carries "=". The interpreter gets a plain key, and moves the value out
+// of the slot of b. For `let a = b.f` it gets the key of the field.
+function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, outer: ast.Expr, has_outer: bool, own acc: string[]): string[] {
+  if let ast.ExprFieldAccess(fa) = v.init {
+    if let ast.ExprIdent(q) = fa.obj {
+      if fx.interp && lu_field_dies(fx, v.init, fa, q, site) {
+        return acc.append(lu_field_key(fa, q));
+      }
+    }
     return acc;
   }
-  if let ast.ExprIdent(src) = v.init {
-    if !src.builtin && lu_is_local(fx, src.name) && !lu_repeats(site.frames, src.name) && lu_is_last(fx, src) {
-      return acc.append(lu_key(src.line, src.col) + "=");
+  let ast.ExprIdent(src) = v.init else {
+    return acc;
+  };
+  if src.builtin {
+    return acc;
+  }
+  if fx.interp {
+    if lu_dies_at(fx, v.init, src, outer, has_outer, site, false) {
+      return acc.append(lu_key(src.line, src.col));
     }
+    return acc;
+  }
+  if lu_is_local(fx, src.name) && !lu_repeats(site.frames, src.name) && lu_is_last(fx, src) {
+    return acc.append(lu_key(src.line, src.col) + "=");
   }
   acc
 }
@@ -39451,7 +39467,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
     match stmts[i] {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);
-        acc = lu_alias_take(fx, v, site, acc);
+        acc = lu_alias_take(fx, v, site, outer, has_outer, acc);
         if !sc.framed {
           sc = LuScope { ...sc, bindings: lu_value_local_lives(stmts[i], site, sc) };
         }
