@@ -3195,7 +3195,7 @@ function can_join(r: LiveRanges, shape: SlotShape, web: i32[], v: i32): bool {
 // where the instruction that makes one of them has the last read of the other.
 function can_share(r: LiveRanges, shape: SlotShape, a: i32, b: i32): bool {
   for i in r.start[a]..r.start[a + 1] {
-    for k in range_from(r, b, r.lo[i])..r.start[b + 1] {
+    for k in range_from(r, r.start[b], r.start[b + 1], r.lo[i])..r.start[b + 1] {
       if r.lo[k] > r.hi[i] {
         break;
       }
