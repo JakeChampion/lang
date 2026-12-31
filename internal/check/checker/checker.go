@@ -20922,6 +20922,29 @@ func (c *checker) holdsBareEnum(t ast.Type) bool {
 	})
 }
 
+// openTypeArgBinders gives the arguments of call that bind the type parameter tp of
+// fn: those of a bare tp parameter, and the indexes of those whose parameter
+// type names tp in a part. It is false when an argument has a fixed type.
+func (c *checker) openTypeArgBinders(call *ast.Call, fn *ast.FuncDecl, tp string) (bound []ast.Expr, nested []int, open bool) {
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
+			if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
+				return nil, nil, false
+			}
+			bound = append(bound, call.Args[j])
+		} else if typeMentionsParam(p.Type, tp) {
+			if !c.openParamParts(p.Type, tp, call.Args[j]) {
+				return nil, nil, false
+			}
+			nested = append(nested, j)
+		}
+	}
+	return bound, nested, true
+}
+
 func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
@@ -20962,26 +20985,8 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) && !isFloat(call.TypeArgs[i]) {
 			continue
 		}
-		var bound []ast.Expr
-		var nested []int
-		pinned := false
-		for j, p := range fn.Params {
-			if j >= len(call.Args) {
-				break
-			}
-			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
-					pinned = true
-				}
-				bound = append(bound, call.Args[j])
-			} else if typeMentionsParam(p.Type, tp) {
-				if !c.openParamParts(p.Type, tp, call.Args[j]) {
-					pinned = true
-				}
-				nested = append(nested, j)
-			}
-		}
-		if pinned {
+		bound, nested, open := c.openTypeArgBinders(call, fn, tp)
+		if !open {
 			continue
 		}
 		if !c.refuseFloatArgs(call, fn, tp, want, refused) {
