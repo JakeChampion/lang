@@ -1,0 +1,60 @@
+// What a register or a memory word holds in the runtime routine proofs.
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum Holding {
+  UnknownWord,
+  NumberWord,
+  // The value that a register had at the entry of the routine.
+  EntryRegisterWord,
+  // The value that a stack word had at the entry of the routine.
+  EntryMemoryWord,
+  StackWord,
+  // The return address of the routine.
+  ReturnWord,
+  // The return address that a call in the routine pushes.
+  CallReturnWord,
+  ArgumentWord,
+  // A register or a word that a call leaves with no known value.
+  ClobberedWord,
+  // A pointer to the object that the routine frees.
+  ObjectWord,
+  // A pointer to the buffer of a string that has a separate buffer.
+  BufferWord,
+  // The address of the table of free lists.
+  FreeListWord,
+  // The address of the table of free lists of large blocks.
+  LargeListWord,
+  // The first block of a free list.
+  ListHeadWord,
+  // The block that the first block of a free list links to.
+  NextLinkWord,
+  // A pointer to the block that a free list gives.
+  ListBlockWord,
+  // The first contents of the block that a free list gives.
+  ListMemoryWord,
+  // A pointer to memory that the allocator gives.
+  HeapWord,
+  // The first contents of memory that the allocator gives.
+  BlockMemoryWord,
+  // The first contents of a global of the heap.
+  HeapGlobalWord,
+  HeapStartWord,
+  HeapEndWord,
+  // The address in the heap where the request for huge pages starts.
+  HugePagesWord,
+  // The number of a 64 KiB line.
+  LineNumberWord,
+  // A number from 0 to its identity.
+  ColourWord,
+  // The end of a block plus a multiple of 64.
+  ColouredEndWord,
+  // A size above the largest size that the free lists hold.
+  OversizedWord,
+  NegativeLengthWord,
+  // A shape tag that is not the tag of a shape that the routine names.
+  OtherShapeWord,
+  CountWord,
+  // The count of an object with a header of zero.
+  ZeroCountWord,
+}

@@ -1,12 +1,13 @@
 import "./aborts";
 import "./util";
+import "./wasmframing";
 
 pub function texts(): string[] {
   [aborts.arr_oob() + "\n", aborts.str_oob() + "\n", aborts.slice_range() + "\n", aborts.alloc_size() + "\n", aborts.oom() + "\n", aborts.free_range() + "\n", aborts.double_free() + "\n", aborts.entropy() + "\n"]
 }
 
 // bytes_at[i] is the address of the first byte of the text of abort i.
-pub function helpers(bytes_at: i32[], mode: i32): string {
+pub function helpers(bytes_at: i32[], framing: wasmframing.Framing): string {
   let names: string[] = ["arr", "str", "slice", "alloc", "oom", "free_range", "double_free", "entropy"];
   let messages = texts();
   let out = "";
@@ -15,7 +16,7 @@ pub function helpers(bytes_at: i32[], mode: i32): string {
     if i < bytes_at.len() {
       let ptr = util.i32_to_string(bytes_at[i]);
       let len = util.i32_to_string(messages[i].len());
-      if mode == 0 {
+      if framing == wasmframing.CoreFraming {
         out = out + "    (i32.store (i32.const 0) (i32.const " + ptr + "))\n";
         out = out + "    (i32.store (i32.const 4) (i32.const " + len + "))\n";
         out += "    (drop (call $__fern_fd_write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 8)))\n";
@@ -38,7 +39,7 @@ pub function san_texts(): string[] {
 // $__fern_san_gap, $__fern_san_raf and $__fern_san_unwritten write their report to stderr. A core
 // module then exits with 124, as a native program does. A component has no
 // exit status but success or failure, so it traps.
-pub function san_helpers(bytes_at: i32[], mode: i32): string {
+pub function san_helpers(bytes_at: i32[], framing: wasmframing.Framing): string {
   let names: string[] = ["over", "uaf", "hbo", "waf", "gap", "raf", "unwritten"];
   let messages = san_texts();
   let out = "";
@@ -46,7 +47,7 @@ pub function san_helpers(bytes_at: i32[], mode: i32): string {
     out = out + "  (func $__fern_san_" + names[i] + "\n";
     let ptr = util.i32_to_string(bytes_at[i]);
     let len = util.i32_to_string(messages[i].len());
-    if mode == 0 {
+    if framing == wasmframing.CoreFraming {
       out = out + "    (i32.store (i32.const 0) (i32.const " + ptr + "))\n";
       out = out + "    (i32.store (i32.const 4) (i32.const " + len + "))\n";
       out += "    (drop (call $__fern_fd_write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 8)))\n";

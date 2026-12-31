@@ -10,6 +10,7 @@ import "./typeref";
 import "./astbuild";
 import "./util";
 import "std/string";
+import "std/option";
 
 function hl_append_str(a: string[], b: string[]): string[] {
   let out = a;
@@ -262,9 +263,9 @@ function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: ast.FuncDecl[]
   for a in 0..m.arms.len() {
     let arm = m.arms[a];
     let guard = arm.guard;
-    if arm.has_guard {
-      let (value, added) = hl_rewrite_expr(guard, sc, acc);
-      guard = value;
+    if let Some(e) = arm.guard {
+      let (value, added) = hl_rewrite_expr(e, sc, acc);
+      guard = Some(value);
       acc = added;
     }
     let (ar_stmts, ar_hoisted) = hl_rewrite(m.arms[a].body, sc, acc);
@@ -316,7 +317,7 @@ function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Ex
   if lam.ret_type.len() == 0 || lam.ret_type == "()" {
     body = [astbuild.s_expr(call)];
   }
-  astbuild.e_lambda_at(params, lam.ret_type, body, "", lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own)
+  astbuild.e_lambda_at(params, lam.ret_type, body, ast.WrittenLambda, lam.line, lam.col, lam.ret_sig, lam.ret_own)
 }
 
 function hl_idents(names: string[]): ast.Expr[] {
@@ -430,7 +431,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
         pname = "__cap_" + pname;
       }
       fwd = fwd.append(pname);
-      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 });
+      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, default_value: None, sig: None, line: 0, col: 0 });
     }
     let inner_encl = parser.param_names(new_params);
     inner_encl = hl_append_str(inner_encl, hl_collect_var_names(lam.body));
@@ -449,7 +450,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
       body: lifted_body, line: lam.line, col: lam.col,
       import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
       is_pub: true,
-      is_const: false, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
+      is_const: false, ret_sig: lam.ret_sig, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
     });
   }
   HlHoist { hoisted: acc, names: names, caps: caps }
@@ -609,7 +610,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
           out = out.append(parser.s_defer(dr_stmts[0]));
         }
       },
-      _ => {
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
         out = out.append(work[i]);
       }
     }

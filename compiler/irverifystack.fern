@@ -56,13 +56,6 @@ function fn_result_slots(): i32 {
   1
 }
 
-// The pops and the operand shapes of each kind tag that the pops table holds.
-pub struct StackTable { pops: i32[], shapes: irverifyclass.Shape[] }
-
-pub function stack_table(pops: i32[]): StackTable {
-  StackTable { pops: pops, shapes: irverifyclass.shape_table(pops.len()) }
-}
-
 function set_class(own cls: valueclass.Class[], at: i32, c: valueclass.Class): valueclass.Class[] {
   while cls.len() <= at {
     cls = cls.append(valueclass.Unknown);
@@ -70,11 +63,11 @@ function set_class(own cls: valueclass.Class[], at: i32, c: valueclass.Class): v
   cls.with(at, c)
 }
 
-pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr: irverifyclass.Frame): StackResult {
+pub function verify_stack_fn(fn_name: string, ops: ir.Op[], shapes: irverifyclass.Shape[], fr: irverifyclass.Frame): StackResult {
   let out: irverify.Problem[] = [];
   let none: irverify.Problem[] = [];
 
-  let fr_kind: i32[] = [0];
+  let fr_kind: ir.OpKind[] = [ir.NoKind];
   let fr_at: i32[] = [-1];
   let fr_height: i32[] = [0];
   let fr_unreach: i32[] = [0];
@@ -90,8 +83,8 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
     let base = fr_height[depth - 1];
     let unreach = fr_unreach[depth - 1] != 0;
 
-    if t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF {
-      if t == ir.K_IF {
+    if t == ir.BlockKind || t == ir.LoopKind || t == ir.IfKind {
+      if t == ir.IfKind {
         if height > base {
           out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
@@ -119,8 +112,8 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         fr_else = fr_else.append(0);
       }
       depth += 1;
-    } else if t == ir.K_ELSE {
-      if depth == 1 || fr_kind[depth - 1] != 154 || fr_else[depth - 1] != 0 {
+    } else if t == ir.ElseKind {
+      if depth == 1 || fr_kind[depth - 1] != ir.IfKind || fr_else[depth - 1] != 0 {
         return StackResult { problems: none, bail: "malformed else" };
       }
       if !unreach && height != base {
@@ -134,7 +127,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       fr_else = fr_else.with(depth - 1, 1);
       fr_unreach = fr_unreach.with(depth - 1, 0);
       height = base;
-    } else if t == ir.K_END {
+    } else if t == ir.EndKind {
       if depth == 1 {
         return StackResult { problems: none, bail: "end with no open scope" };
       }
@@ -148,7 +141,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       }
       height = base;
       depth -= 1;
-    } else if t == ir.K_BR_TABLE {
+    } else if t == ir.BrTableKind {
       if height > base {
         out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
         height -= 1;
@@ -165,8 +158,8 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       }
       fr_unreach = fr_unreach.with(depth - 1, 1);
       height = base;
-    } else if t == ir.K_BR || t == ir.K_BRIF {
-      if t == ir.K_BRIF {
+    } else if t == ir.BrKind || t == ir.BrifKind {
+      if t == ir.BrifKind {
         if height > base {
           out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
@@ -189,13 +182,13 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
             + util.i32_to_string(height - base) + " are available",
         });
       }
-      if t == ir.K_BR {
+      if t == ir.BrKind {
         fr_unreach = fr_unreach.with(depth - 1, 1);
         height = base;
       }
     } else {
-      let np = ir.op_pops_by(tab.pops, o);
-      let shape = irverifyclass.shape_of(tab.shapes, fr, o);
+      let np = ir.op_pops(o);
+      let shape = irverifyclass.shape_of(shapes, fr, o);
       if np < 0 {
         return StackResult { problems: none, bail: "unmodelled op " + ir.kind_name(t) };
       }
@@ -216,11 +209,11 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         height -= np;
       }
       // A tee of a local of no known class leaves the class of its operand.
-      if ir.op_pushes(o) == 1 && (t != ir.K_TEE_LOCAL || shape.result != valueclass.Unknown) {
+      if ir.op_pushes(o) == 1 && (t != ir.TeeLocalKind || shape.result != valueclass.Unknown) {
         cls = set_class(cls, height, shape.result);
       }
       height += ir.op_pushes(o);
-      if t == ir.K_RETURN {
+      if t == ir.ReturnKind {
         fr_unreach = fr_unreach.with(depth - 1, 1);
         height = fr_height[depth - 1];
       }

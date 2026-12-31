@@ -11,10 +11,11 @@ import (
 // itself. The driver prints which arm `irverifygate.decided` keeps: "t", "f",
 // or "both" when the comparison is not decided.
 func rccertifyDecidedSource() string {
-	return `import "./irverifygate"; import "./ssa";
+	return `import "./irverifygate"; import "./drivers/liftedinst";
+import "./ssa";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.lifted_inst(kind, result, args, imm, str);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+    return liftedinst.inst(kind, result, args, imm, str);
 }
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
     return ssa.SBlock { id: id, insts: insts, term: term, preds: preds };
@@ -25,7 +26,7 @@ function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_ta
 function kept(op: string, width: i32, a: i32, b: i32, same: bool): string {
     let rhs: i32 = 2;
     if (same) { rhs = 1; }
-    let b0: ssa.SBlock = block(0, [], [inst(1, 1, [], a, ""), inst(1, 2, [], b, ""), inst(9, 3, [1, rhs], width, op)], brif(3, 1, 2));
+    let b0: ssa.SBlock = block(0, [], [inst(ssa.ConstIntIns, 1, [], a, ""), inst(ssa.ConstIntIns, 2, [], b, ""), inst(ssa.BinaryIns, 3, [1, rhs], width, op)], brif(3, 1, 2));
     let b1: ssa.SBlock = block(1, [0], [], ret(1));
     let b2: ssa.SBlock = block(2, [0], [], ret(2));
     let f: ssa.SFunc = ssa.SFunc { name: "case", nparams: 0, nvals: 4, blocks: [b0, b1, b2], entry: 0, takes_env: false };

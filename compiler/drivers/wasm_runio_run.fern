@@ -2,8 +2,10 @@ import "../lexer";
 import "../parser";
 import "./rundriver";
 import "../wasm_ir";
+import "../wasmframing";
 import "../asmcore";
 import "../semlower";
+import "../platforms";
 
 function main(): i32 {
   let decide = false;
@@ -21,16 +23,16 @@ function main(): i32 {
   if asmcore.refuse_parse_errors([mod]) {
     return 1;
   }
-  let d = semlower.driven(mod, "wasm32-wasi");
+  let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
   if decide {
     let plm = wasm_ir.route_normalized(d.full);
-    if wasm_ir.ir_route_ok(plm, true, true, d.sub) {
+    if wasm_ir.ir_route_ok(plm, wasmframing.HostFraming, d.sub) {
       print("ir\n");
     } else {
       print("refused\n");
     }
     return 0;
   }
-  write(wasm_ir.emit_module_mode_or_error_sub(d.full, true, !reactor || wasm_ir.component_needs_host(d.full, d.sub.switches), d.sub));
+  write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.component(!reactor || wasm_ir.component_needs_host(d.full, d.sub.switches)), d.sub));
   0
 }

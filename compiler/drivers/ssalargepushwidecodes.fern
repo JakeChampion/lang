@@ -1,0 +1,28 @@
+import "../ssainstruction" as instruction;
+
+// The number that the generated reference gives an instruction.
+pub function reference_code(kind: instruction.Instruction): i32 {
+  match kind {
+    LabelIns => 1,
+    MoveIns => 2,
+    LoadIns => 3,
+    StoreIns => 4,
+    MoveImmediateIns => 5,
+    BitScanIns => 8,
+    SubtractIns => 9,
+    AddIns => 10,
+    AndIns => 11,
+    NegateIns => 12,
+    ShiftLeftByClIns => 13,
+    ShiftRightByClIns => 14,
+    LeaIns => 15,
+    CompareImmediateIns => 16,
+    BranchIns => 17,
+    RetIns => 18,
+    SymbolAddressIns => 19,
+    ShiftLeftIns => 20,
+    CompareIns => 28,
+    MoveWideIns => 41,
+    _ => -1,
+  }
+}

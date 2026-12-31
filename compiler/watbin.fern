@@ -1,6 +1,7 @@
 import "core/map";
 import "./util";
 import "std/string";
+import "core/cmp";
 
 function leb128_mask25(): i32 {
   33554431
@@ -56,7 +57,10 @@ function leb_i64(buf: i32[], value: i64): i32[] {
   buf
 }
 
-pub struct WatTok { kind: i32, text: string }
+@derive(cmp.Eq)
+pub enum WatKind { OpenParen, CloseParen, WatAtom, WatString }
+
+pub struct WatTok { kind: WatKind, text: string }
 
 function wat_is_space(c: i32): bool {
   c == 32 || c == 9 || c == 10 || c == 13
@@ -71,10 +75,10 @@ function wat_tokenize(src: string): WatTok[] {
     if wat_is_space(c) {
       i += 1;
     } else if c == 40 {
-      toks = toks.append(WatTok { kind: 0, text: "(" });
+      toks = toks.append(WatTok { kind: OpenParen, text: "(" });
       i += 1;
     } else if c == 41 {
-      toks = toks.append(WatTok { kind: 1, text: ")" });
+      toks = toks.append(WatTok { kind: CloseParen, text: ")" });
       i += 1;
     } else if c == 34 {
       let start = i + 1;
@@ -86,7 +90,7 @@ function wat_tokenize(src: string): WatTok[] {
           j += 1;
         }
       }
-      toks = toks.append(WatTok { kind: 3, text: slice_unchecked(src, start, j).to_owned() });
+      toks = toks.append(WatTok { kind: WatString, text: slice_unchecked(src, start, j).to_owned() });
       i = j + 1;
     } else {
       let astart = i;
@@ -97,29 +101,32 @@ function wat_tokenize(src: string): WatTok[] {
         }
         i += 1;
       }
-      toks = toks.append(WatTok { kind: 2, text: slice_unchecked(src, astart, i).to_owned() });
+      toks = toks.append(WatTok { kind: WatAtom, text: slice_unchecked(src, astart, i).to_owned() });
     }
   }
   toks
 }
 
-pub struct SExpr { kind: i32, text: string, items: SExpr[] }
+@derive(cmp.Eq)
+pub enum NodeKind { ListNode, AtomNode, StringNode }
+
+pub struct SExpr { kind: NodeKind, text: string, items: SExpr[] }
 
 pub struct ParseOne { node: SExpr, pos: i32 }
 
 function wat_parse_one(toks: WatTok[], i: i32): ParseOne {
   let t = toks[i];
-  if t.kind != 0 {
-    return ParseOne { node: SExpr { kind: t.kind, text: t.text, items: [] }, pos: i + 1 };
+  if t.kind != OpenParen {
+    return ParseOne { node: SExpr { kind: if t.kind == WatString { StringNode } else { AtomNode }, text: t.text, items: [] }, pos: i + 1 };
   }
   let children: SExpr[] = [];
   let j = i + 1;
-  while j < toks.len() && toks[j].kind != 1 {
+  while j < toks.len() && toks[j].kind != CloseParen {
     let r = wat_parse_one(toks, j);
     children = children.append(r.node);
     j = r.pos;
   }
-  ParseOne { node: SExpr { kind: 0, text: "", items: children }, pos: j + 1 }
+  ParseOne { node: SExpr { kind: ListNode, text: "", items: children }, pos: j + 1 }
 }
 
 function wat_parse(toks: WatTok[]): SExpr {
@@ -159,10 +166,10 @@ function global_valtype(gn: SExpr): string {
     return "i32";
   }
   let ty = gn.items[2];
-  if ty.kind == 2 {
+  if ty.kind == AtomNode {
     return ty.text;
   }
-  if node_head(ty) == "mut" && ty.items.len() > 1 && ty.items[1].kind == 2 {
+  if node_head(ty) == "mut" && ty.items.len() > 1 && ty.items[1].kind == AtomNode {
     return ty.items[1].text;
   }
   "i32"
@@ -203,7 +210,7 @@ function name_idx(names: util.NameIndex, n: string): i32 {
 }
 
 function node_head(n: SExpr): string {
-  if n.kind == 0 && n.items.len() > 0 && n.items[0].kind == 2 {
+  if n.kind == ListNode && n.items.len() > 0 && n.items[0].kind == AtomNode {
     return n.items[0].text;
   }
   ""
@@ -813,7 +820,7 @@ function bulk_mem_tail(out: i32[], idx: i32): i32[] {
 }
 
 function is_offset_atom(n: SExpr): bool {
-  if n.kind == 0 {
+  if n.kind == ListNode {
     return false;
   }
   if n.text.len() < 7 {
@@ -979,7 +986,7 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
   if op == "block" || op == "loop" {
     let bi = 1;
     let label = "";
-    if node.items[1].kind == 2 && node.items[1].text[0] == b'$' {
+    if node.items[1].kind == AtomNode && node.items[1].text[0] == b'$' {
       label = node.items[1].text;
       bi = 2;
     }
@@ -1417,7 +1424,7 @@ function emit_binary(mod: SExpr): i32[] {
       let mn = mod.items[i];
       let limits: i32[] = [];
       for j in 1..mn.items.len() {
-        if mn.items[j].kind == 2 && mn.items[j].text[0] != b'$' {
+        if mn.items[j].kind == AtomNode && mn.items[j].text[0] != b'$' {
           limits = limits.append(parse_dec(mn.items[j].text));
         }
       }
@@ -1477,7 +1484,7 @@ function emit_binary(mod: SExpr): i32[] {
     let lnames = util.name_index(local_names(fnode));
     let fbody = enc_locals_vec(local_decl_types(fnode));
     let instrs = body_instrs(fnode);
-    if instrs.len() > 0 && instrs[0].kind != 0 {
+    if instrs.len() > 0 && instrs[0].kind != ListNode {
       fbody = util.append_all(fbody, enc_flat_body(instrs, lnames, fnames, gnames, tnames));
     } else {
       for k in 0..instrs.len() {
@@ -1581,21 +1588,21 @@ function func_sig(fn: SExpr): string {
 }
 
 function rename_atoms(n: SExpr, from: util.NameIndex, to: string[]): SExpr {
-  if n.kind == 2 {
+  if n.kind == AtomNode {
     let k = from.find(n.text);
     if k >= 0 {
-      return SExpr { kind: 2, text: to[k], items: [] };
+      return SExpr { kind: AtomNode, text: to[k], items: [] };
     }
     return n;
   }
-  if n.kind != 0 {
+  if n.kind != ListNode {
     return n;
   }
   let out: SExpr[] = [];
   for i in 0..n.items.len() {
     out = out.append(rename_atoms(n.items[i], from, to));
   }
-  SExpr { kind: 0, text: n.text, items: out }
+  SExpr { kind: ListNode, text: n.text, items: out }
 }
 
 function merge_duplicate_imports(mod: SExpr): SExpr {
@@ -1899,7 +1906,7 @@ pub function component_full_io_eprint_exit(core: i32[]): i32[] {
   util.append_all(o, component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/stderr@0.2.0", "wasi:cli/exit@0.2.0"],
     [blocking_write_name(), "get-stdout", "get-stderr", "exit"],
-    [1, 0, 0, 0],
+    [MemoryImport, DirectImport, DirectImport, DirectImport],
     [1, 2, 3, 4],
     [[127, 127, 127, 127], none, none, none],
     [0, 0, 0, 0],
@@ -2186,26 +2193,52 @@ function comp_canon_lift_async(corefunc: i32, typeidx: i32): i32[] {
   wsection(8, b)
 }
 
-function comp_canon_typed(kind: i32, typeop: i32): i32[] {
-  if kind == 3 {
-    return comp_canon_resource_drop(typeop);
-  }
-  if kind == 4 {
-    return comp_canon_task_return(typeop);
-  }
-  if kind >= 11 {
-    let ops: i32[] = [14, 19, 20];
-    return wsection(8, leb_u32([1, ops[kind - 11]], typeop));
-  }
-  wsection(8, [1, typeop])
+// How a component supplies a function that its core imports.
+@derive(cmp.Eq)
+pub enum ImportKind {
+  // A lowered function with no memory and no realloc.
+  DirectImport,
+  MemoryImport,
+  // Also needs realloc, for a result on the heap.
+  ReallocImport,
+  ResourceDropImport,
+  TaskReturnImport,
+  AsyncImport,
+  AsyncReallocImport,
+  // waitable-set.wait.
+  WaitImport,
+  // A canonical built-in with no operand. The type operand is its opcode.
+  CanonImport,
+  StreamReadImport,
+  StreamWriteImport,
+  StreamNewImport,
+  ReadableDropImport,
+  WritableDropImport,
 }
 
-function trampolined(k: i32): bool {
-  k == 1 || k == 2 || k >= 5 && k <= 7 || k == 9 || k == 10
+function comp_canon_typed(kind: ImportKind, typeop: i32): i32[] {
+  match kind {
+    ResourceDropImport => comp_canon_resource_drop(typeop),
+    TaskReturnImport => comp_canon_task_return(typeop),
+    StreamNewImport => wsection(8, leb_u32([1, 14], typeop)),
+    ReadableDropImport => wsection(8, leb_u32([1, 19], typeop)),
+    WritableDropImport => wsection(8, leb_u32([1, 20], typeop)),
+    CanonImport => wsection(8, [1, typeop]),
+    DirectImport | MemoryImport | ReallocImport | AsyncImport | AsyncReallocImport | WaitImport | StreamReadImport | StreamWriteImport => wsection(8, [1, typeop]),
+  }
 }
 
-function lowers_realloc(k: i32): bool {
-  k == 2 || k == 6
+// Reports an import that needs the memory of the core that imports it, which
+// exists only after the import. A trampoline stands in for it until then.
+function trampolined(k: ImportKind): bool {
+  match k {
+    MemoryImport | ReallocImport | AsyncImport | AsyncReallocImport | WaitImport | StreamReadImport | StreamWriteImport => true,
+    DirectImport | ResourceDropImport | TaskReturnImport | CanonImport | StreamNewImport | ReadableDropImport | WritableDropImport => false,
+  }
+}
+
+function lowers_realloc(k: ImportKind): bool {
+  k == ReallocImport || k == AsyncReallocImport
 }
 
 pub function lowered_name(name: string): string {
@@ -2222,17 +2255,18 @@ pub function lowered_name(name: string): string {
   }
 }
 
-function suffix_memory_canon(o: i32[], k: i32, inst: i32, name: string, typeop: i32, n_cfunc: i32, realloc_f: i32): (i32[], i32) {
-  if k == 7 {
+function suffix_memory_canon(o: i32[], k: ImportKind, inst: i32, name: string, typeop: i32, n_cfunc: i32, realloc_f: i32): (i32[], i32) {
+  if k == WaitImport {
     return (util.append_all(o, wsection(8, [1, 32, 0, 0])), n_cfunc);
   }
-  if k == 9 || k == 10 {
-    return (util.append_all(o, wsection(8, util.append_all(leb_u32([1, k + 6], typeop), [2, 6, 3, 0]))), n_cfunc);
+  if k == StreamReadImport || k == StreamWriteImport {
+    let op = if k == StreamReadImport { 15 } else { 16 };
+    return (util.append_all(o, wsection(8, util.append_all(leb_u32([1, op], typeop), [2, 6, 3, 0]))), n_cfunc);
   }
   o = util.append_all(o, comp_alias_inst_func(inst, lowered_name(name)));
   let opts: i32[] = [3, 0];
   let n_opts = 1;
-  if k == 5 || k == 6 {
+  if k == AsyncImport || k == AsyncReallocImport {
     opts = [6, 3, 0];
     n_opts = 2;
   }
@@ -2267,7 +2301,7 @@ function suffix_group_find(order: string[], iface: string): i32 {
 
 struct SuffixWired { o: i32[], n_cfunc: i32, n_corefunc: i32, n_inst: i32, user_inst: i32, memory: bool, realloc: i32 }
 
-function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_inst0: i32, user_mod: i32): SuffixWired {
+function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kind: ImportKind[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_inst0: i32, user_mod: i32): SuffixWired {
   let n = imp_iface.len();
   let o: i32[] = [];
   let none: i32[] = [];
@@ -2312,7 +2346,7 @@ function component_suffix_wired(imp_iface: string[], imp_name: string[], imp_kin
   for i in 0..n {
     let k = imp_kind[i];
     let idx = 0;
-    if k == 0 {
+    if k == DirectImport {
       o = util.append_all(o, comp_alias_inst_func(imp_inst[i], imp_name[i]));
       let cf = n_cfunc;
       n_cfunc += 1;
@@ -2457,11 +2491,11 @@ function sync_exports(w: SuffixWired, own o: i32[], lifts: SyncLift[], async_cou
   o
 }
 
-pub function component_suffix(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string, lifts: AsyncLift[]): i32[] {
+pub function component_suffix(imp_iface: string[], imp_name: string[], imp_kind: ImportKind[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string, lifts: AsyncLift[]): i32[] {
   component_suffix_exports(imp_iface, imp_name, imp_kind, imp_inst, imp_params, imp_results, imp_typeop, n_type0, n_inst0, user_mod, core_export, lifts, [])
 }
 
-pub function component_suffix_exports(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string, lifts: AsyncLift[], sync: SyncLift[]): i32[] {
+pub function component_suffix_exports(imp_iface: string[], imp_name: string[], imp_kind: ImportKind[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string, lifts: AsyncLift[], sync: SyncLift[]): i32[] {
   let w = component_suffix_wired(imp_iface, imp_name, imp_kind, imp_inst, imp_params, imp_results, imp_typeop, n_inst0, user_mod);
   let o = w.o;
   let run_core_f = w.n_corefunc;
@@ -2481,7 +2515,7 @@ pub function component_suffix_exports(imp_iface: string[], imp_name: string[], i
   if sync.len() == 0 { o } else { sync_exports(w, o, sync, lifts.len()) }
 }
 
-pub function component_suffix_http(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, req_t: i32, out_t: i32): i32[] {
+pub function component_suffix_http(imp_iface: string[], imp_name: string[], imp_kind: ImportKind[], imp_inst: i32[], imp_params: i32[][], imp_results: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, req_t: i32, out_t: i32): i32[] {
   let w = component_suffix_wired(imp_iface, imp_name, imp_kind, imp_inst, imp_params, imp_results, imp_typeop, n_inst0, user_mod);
   let o = w.o;
   let handle_core_f = w.n_corefunc;
@@ -2505,7 +2539,7 @@ function no_results(n: i32): i32[][] {
   out
 }
 
-function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: i32[], imp_inst: i32[], imp_params: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string): i32[] {
+function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: ImportKind[], imp_inst: i32[], imp_params: i32[][], imp_typeop: i32[], n_type0: i32, n_inst0: i32, user_mod: i32, core_export: string): i32[] {
   let at = 0;
   let i = 0;
   while i < imp_iface.len() {
@@ -2517,7 +2551,7 @@ function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: 
   let none: i32[] = [];
   let iface: string[] = [];
   let name: string[] = [];
-  let kind: i32[] = [];
+  let kind: ImportKind[] = [];
   let inst: i32[] = [];
   let params: i32[][] = [];
   let res: i32[] = [];
@@ -2525,7 +2559,7 @@ function component_suffix_io(imp_iface: string[], imp_name: string[], imp_kind: 
     if i == at {
       iface = iface.append("wasi:io/error@0.2.0");
       name = name.append("[resource-drop]error");
-      kind = kind.append(3);
+      kind = kind.append(ResourceDropImport);
       inst = inst.append(0);
       params = params.append(none);
       res = res.append(1);
@@ -2551,7 +2585,7 @@ function component_suffix_stdout(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0"],
     [blocking_write_name(), "get-stdout"],
-    [1, 0],
+    [MemoryImport, DirectImport],
     [1, 2],
     [[127, 127, 127, 127], none],
     [0, 0],
@@ -2564,7 +2598,7 @@ function component_suffix_eprint(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/stderr@0.2.0"],
     [blocking_write_name(), "get-stdout", "get-stderr"],
-    [1, 0, 0],
+    [MemoryImport, DirectImport, DirectImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, none],
     [0, 0, 0],
@@ -2577,7 +2611,7 @@ function component_suffix_exit(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/exit@0.2.0"],
     [blocking_write_name(), "get-stdout", "exit"],
-    [1, 0, 0],
+    [MemoryImport, DirectImport, DirectImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, none],
     [0, 0, 0],
@@ -2590,7 +2624,7 @@ function component_suffix_fs_read(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "get-stdout"],
-    [2, 1, 1, 3, 1, 2, 3, 0],
+    [ReallocImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, DirectImport],
     [3, 2, 2, 2, 1, 1, 1, 4],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none],
     [0, 0, 0, 6, 0, 0, 4, 0],
@@ -2603,7 +2637,7 @@ function component_suffix_random(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:random/random@0.2.0"],
     [blocking_write_name(), "get-stdout", "get-random-u64"],
-    [1, 0, 0],
+    [MemoryImport, DirectImport, DirectImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, none],
     [0, 0, 0],
@@ -2616,7 +2650,7 @@ function component_suffix_env(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     [blocking_write_name(), "get-stdout", "get-environment"],
-    [1, 0, 2],
+    [MemoryImport, DirectImport, ReallocImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, [127]],
     [0, 0, 0],
@@ -2629,7 +2663,7 @@ function component_suffix_args(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     [blocking_write_name(), "get-stdout", "get-arguments"],
-    [1, 0, 2],
+    [MemoryImport, DirectImport, ReallocImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, [127]],
     [0, 0, 0],
@@ -2642,7 +2676,7 @@ function component_suffix_clock(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:clocks/wall-clock@0.2.0"],
     [blocking_write_name(), "get-stdout", "now"],
-    [1, 0, 1],
+    [MemoryImport, DirectImport, MemoryImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, [127]],
     [0, 0, 0],
@@ -2655,7 +2689,7 @@ function component_suffix_clock_mono(): i32[] {
   component_suffix_io(
     ["wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:clocks/monotonic-clock@0.2.0"],
     [blocking_write_name(), "get-stdout", "now"],
-    [1, 0, 0],
+    [MemoryImport, DirectImport, DirectImport],
     [1, 2, 3],
     [[127, 127, 127, 127], none, none],
     [0, 0, 0],
@@ -2668,7 +2702,7 @@ function component_suffix_random_write(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:random/random@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.write-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[resource-drop]output-stream", "get-stdout", "get-random-u64"],
-    [2, 1, 1, 3, 1, 3, 0, 0],
+    [ReallocImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ResourceDropImport, DirectImport, DirectImport],
     [3, 2, 2, 2, 1, 1, 4, 5],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], none, [127, 127, 127, 127], none, none, none],
     [0, 0, 0, 5, 0, 3, 0, 0],
@@ -2681,7 +2715,7 @@ function component_suffix_fs_write(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.write-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[resource-drop]output-stream", "get-stdout"],
-    [2, 1, 1, 3, 1, 3, 0],
+    [ReallocImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ResourceDropImport, DirectImport],
     [3, 2, 2, 2, 1, 1, 4],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], none, [127, 127, 127, 127], none, none],
     [0, 0, 0, 5, 0, 3, 0],
@@ -2694,7 +2728,7 @@ function component_suffix_fs_rw(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[method]descriptor.write-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "[resource-drop]output-stream", "get-stdout"],
-    [2, 1, 1, 1, 3, 1, 2, 3, 3, 0],
+    [ReallocImport, MemoryImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, ResourceDropImport, DirectImport],
     [3, 2, 2, 2, 2, 1, 1, 1, 1, 4],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none, none],
     [0, 0, 0, 0, 6, 0, 0, 4, 3, 0],
@@ -2707,7 +2741,7 @@ function component_suffix_fs_read_env(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "get-stdout", "get-environment"],
-    [2, 1, 1, 3, 1, 2, 3, 0, 2],
+    [ReallocImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, DirectImport, ReallocImport],
     [3, 2, 2, 2, 1, 1, 1, 4, 5],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none, [127]],
     [0, 0, 0, 6, 0, 0, 4, 0, 0],
@@ -2720,7 +2754,7 @@ function component_suffix_fs_rw_env(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[method]descriptor.write-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "[resource-drop]output-stream", "get-stdout", "get-environment"],
-    [2, 1, 1, 1, 3, 1, 2, 3, 3, 0, 2],
+    [ReallocImport, MemoryImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, ResourceDropImport, DirectImport, ReallocImport],
     [3, 2, 2, 2, 2, 1, 1, 1, 1, 4, 5],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none, none, [127]],
     [0, 0, 0, 0, 6, 0, 0, 4, 3, 0, 0],
@@ -2733,7 +2767,7 @@ function component_suffix_fs_args_read(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "get-stdout", "get-arguments"],
-    [2, 1, 1, 3, 1, 2, 3, 0, 2],
+    [ReallocImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, DirectImport, ReallocImport],
     [3, 2, 2, 2, 1, 1, 1, 4, 5],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none, [127]],
     [0, 0, 0, 6, 0, 0, 4, 0, 0],
@@ -2746,7 +2780,7 @@ function component_suffix_fs_rw_args(): i32[] {
   component_suffix_io(
     ["wasi:filesystem/preopens@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:filesystem/types@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:io/streams@0.2.0", "wasi:cli/stdout@0.2.0", "wasi:cli/environment@0.2.0"],
     ["get-directories", "[method]descriptor.open-at", "[method]descriptor.read-via-stream", "[method]descriptor.write-via-stream", "[resource-drop]descriptor", blocking_write_name(), "[method]input-stream.blocking-read", "[resource-drop]input-stream", "[resource-drop]output-stream", "get-stdout", "get-arguments"],
-    [2, 1, 1, 1, 3, 1, 2, 3, 3, 0, 2],
+    [ReallocImport, MemoryImport, MemoryImport, MemoryImport, ResourceDropImport, MemoryImport, ReallocImport, ResourceDropImport, ResourceDropImport, DirectImport, ReallocImport],
     [3, 2, 2, 2, 2, 1, 1, 1, 1, 4, 5],
     [[127], [127, 127, 127, 127, 127, 127, 127], [127, 126, 127], [127, 126, 127], none, [127, 127, 127, 127], [127, 126, 127], none, none, none, [127]],
     [0, 0, 0, 0, 6, 0, 0, 4, 3, 0, 0],

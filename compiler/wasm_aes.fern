@@ -1,4 +1,5 @@
 import "./util";
+import "./ir";
 
 function lget(n: string): string {
   "(local.get $" + n + ")"
@@ -529,13 +530,13 @@ function gcm_func(): string {
     + "  (func $__fern_aes_gcm_open_into " + params + " (result i32)\n    (call $__fern_aes_gcm_into " + args + " (i32.const 0)))\n"
 }
 
-pub function kernel_name(tag: i32): string {
+pub function kernel_name(tag: ir.OpKind): string {
   match tag {
-    402 => "$__fern_aes_expand_key",
-    403 => "$__fern_aes_ctr32",
-    575 => "$__fern_aes_dec_blocks",
-    444 => "$__fern_aes_gcm_seal_into",
-    445 => "$__fern_aes_gcm_open_into",
+    ir.AesExpandKeyKind => "$__fern_aes_expand_key",
+    ir.AesCtr32Kind => "$__fern_aes_ctr32",
+    ir.AesDecBlocksKind => "$__fern_aes_dec_blocks",
+    ir.AesGcmSealIntoKind => "$__fern_aes_gcm_seal_into",
+    ir.AesGcmOpenIntoKind => "$__fern_aes_gcm_open_into",
     _ => "$__fern_ghash",
   }
 }

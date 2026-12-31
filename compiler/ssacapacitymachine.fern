@@ -1,3 +1,6 @@
+import "./ssaholding" as holding;
+import "./ssareleasestate" as release;
+import "./ssainstruction" as instruction;
 import "./ssacapacityword" as capacityword;
 import "./ssaarraystate" as machine;
 import "./ssacondition" as condition;
@@ -9,20 +12,20 @@ function initial(r: value.Interval): machine.State {
   let cells: machine.Half[] = [];
   let i = 0;
   while i < 16 {
-    regs = regs.append(if i == 4 { machine.identity(3, 0) } else { machine.identity(2, i) });
+    regs = regs.append(if i == 4 { machine.identity(holding.StackWord, 0) } else { machine.identity(holding.EntryRegisterWord, i) });
     i += 1;
   }
   for i in 0..6 {
-    cells = cells.append(machine.token(5, i, 0));
+    cells = cells.append(machine.token(holding.EntryMemoryWord, i, 0));
   }
   let argument = capacityword.numeric(r, value.original(r));
-  cells = cells.append(machine.token(4, 0, 0)).append(machine.token(4, 0, 1)).append(argument.low).append(argument.high);
-  machine.initial(regs, cells, false, 0)
+  cells = cells.append(machine.token(holding.ReturnWord, 0, 0)).append(machine.token(holding.ReturnWord, 0, 1)).append(argument.low).append(argument.high);
+  machine.initial(regs, cells, false, release.NoFamily)
 }
 
 function address(s: machine.State, base: i32, offset: i32, width: i32): i32 {
   let w = s.regs[base];
-  if !machine.pointer(w, 3) {
+  if !machine.pointer(w, holding.StackWord) {
     return -1;
   }
   let at = w.low.identity as i64 + offset as i64;
@@ -40,34 +43,34 @@ function store(s: machine.State, at: i32, width: i32, w: machine.Word): machine.
 }
 
 function stack_step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if !machine.pointer(s.regs[4], 3) {
+  if !machine.pointer(s.regs[4], holding.StackWord) {
     return machine.State { ...s, ok: false };
   }
   let sp = s.regs[4].low.identity as i32;
-  if op.kind == 6 {
+  if op.kind == instruction.PushIns {
     let saved = s.regs[op.source];
     let at = address(s, 4, -8, 64);
     let pushed = store(s, at, 64, saved);
-    return machine.write(pushed, 4, machine.identity(3, sp - 8));
+    return machine.write(pushed, 4, machine.identity(holding.StackWord, sp - 8));
   }
   if op.destination == 4 {
     return machine.State { ...s, ok: false };
   }
   let loaded = capacityword.read(s, r, address(s, 4, 0, 64), 64);
-  machine.write(machine.write(s, 4, machine.identity(3, sp + 8)), op.destination, loaded)
+  machine.write(machine.write(s, 4, machine.identity(holding.StackWord, sp + 8)), op.destination, loaded)
 }
 
 function movement(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if op.kind == 2 {
+  if op.kind == instruction.MoveIns {
     return machine.write(s, op.destination, capacityword.narrowed(r, s.regs[op.source], op.width));
   }
-  if op.kind == 3 {
+  if op.kind == instruction.LoadIns {
     return machine.write(s, op.destination, capacityword.read(s, r, address(s, op.base, op.offset, op.width), op.width));
   }
-  if op.kind == 4 {
+  if op.kind == instruction.StoreIns {
     return store(s, address(s, op.base, op.offset, op.width), op.width, s.regs[op.source]);
   }
-  if op.kind == 5 {
+  if op.kind == instruction.MoveImmediateIns {
     let w = capacityword.numeric(r, value.number(r, op.immediate as i64));
     return machine.write(s, op.destination, capacityword.narrowed(r, w, op.width));
   }
@@ -110,28 +113,28 @@ function shifted(s: machine.State, r: value.Interval, op: isa.Op): machine.State
   let masked = value.number(r, count.offset % (op.width as i64));
   let flags = if masked.offset == 0 { s.flags.order } else { condition.unknown_order() };
   let v = capacityword.number(r, s.regs[op.destination], op.width);
-  let result = if masked.offset == 0 { capacityword.narrowed(r, s.regs[op.destination], op.width) } else { capacityword.numeric(r, shift(r, v, masked, op.kind == 13)) };
+  let result = if masked.offset == 0 { capacityword.narrowed(r, s.regs[op.destination], op.width) } else { capacityword.numeric(r, shift(r, v, masked, op.kind == instruction.ShiftLeftByClIns)) };
   machine.write(machine.with_order(s, flags), op.destination, result)
 }
 
 function calculated(s: machine.State, r: value.Interval, op: isa.Op): value.Value {
   let a = capacityword.number(r, s.regs[op.destination], op.width);
-  if op.kind == 12 {
+  if op.kind == instruction.NegateIns {
     return value.negate(r, a);
   }
   let b = arithmetic_source(s, r, op);
-  if op.kind == 11 {
+  if op.kind == instruction.AndIns {
     return if op.width == 64 { value.mask(r, a, b) } else { value.unknown() };
   }
-  add_sub(r, a, b, op.kind == 9, op.width)
+  add_sub(r, a, b, op.kind == instruction.SubtractIns, op.width)
 }
 
 function arithmetic(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if op.kind == 13 || op.kind == 14 {
+  if op.kind == instruction.ShiftLeftByClIns || op.kind == instruction.ShiftRightByClIns {
     return shifted(s, r, op);
   }
   let v = value.unknown();
-  if op.kind == 8 {
+  if op.kind == instruction.BitScanIns {
     let bit = value.bit_scan(r, capacityword.number(r, s.regs[op.source], op.width));
     if bit >= 0 {
       v = value.number(r, bit as i64);
@@ -162,19 +165,19 @@ function comparison(s: machine.State, r: value.Interval, op: isa.Op): machine.St
 }
 
 function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind >= 2 && op.kind <= 7 {
+  if instruction.moves_data(op.kind) {
     return movement(s, r, op);
   }
-  if op.kind >= 8 && op.kind <= 14 {
+  if instruction.computes(op.kind) {
     return arithmetic(s, r, op);
   }
-  if op.kind == 15 {
+  if op.kind == instruction.LeaIns {
     return lea(s, r, op);
   }
-  if op.kind == 16 {
+  if op.kind == instruction.CompareImmediateIns {
     return comparison(s, r, op);
   }
   machine.State { ...s, ok: false }
@@ -182,18 +185,18 @@ function step(s: machine.State, r: value.Interval, op: isa.Op): machine.State {
 
 function finished(s: machine.State, r: value.Interval): bool {
   for i in 0..16 {
-    let expected = if i == 4 { machine.identity(3, 0) } else { machine.identity(2, i) };
+    let expected = if i == 4 { machine.identity(holding.StackWord, 0) } else { machine.identity(holding.EntryRegisterWord, i) };
     if !machine.same_word(s.regs[i], expected) {
       return false;
     }
   }
   for reg in [2, 1, 0] {
     let at = (2 - reg) * 2;
-    if !machine.same_word(capacityword.read(s, r, at, 64), machine.identity(2, reg)) {
+    if !machine.same_word(capacityword.read(s, r, at, 64), machine.identity(holding.EntryRegisterWord, reg)) {
       return false;
     }
   }
-  machine.same_word(capacityword.read(s, r, 6, 64), machine.identity(4, 0)) && machine.same_word(capacityword.read(s, r, 8, 64), capacityword.numeric(r, value.expected(r)))
+  machine.same_word(capacityword.read(s, r, 6, 64), machine.identity(holding.ReturnWord, 0)) && machine.same_word(capacityword.read(s, r, 8, 64), capacityword.numeric(r, value.expected(r)))
 }
 
 function path(p: isa.Program, r: value.Interval): bool {
@@ -209,10 +212,10 @@ function path(p: isa.Program, r: value.Interval): bool {
     }
     visited = visited.with(pc, true);
     let op = p.ops[pc];
-    if op.kind == 18 {
+    if op.kind == instruction.RetIns {
       return finished(s, r);
     }
-    if op.kind == 17 {
+    if op.kind == instruction.BranchIns {
       let taken = condition.unsigned_branch(s.flags.order, op.condition);
       if taken < 0 {
         return false;

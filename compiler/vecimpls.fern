@@ -75,7 +75,7 @@ function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]
 function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
   let params: ast.ParamDecl[] = [];
   for pd in fd.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, names, cts), fn_ret: typeref.subst_ty(pd.fn_ret, names, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, names, cts) });
+    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, names, cts), sig: typeref.subst_sig(pd.sig, names, cts) });
   }
   let (tps, tbs) = without_params(fd.type_params, fd.bound_traits, names);
   let (all, _) = without_params(fd.all_type_params, [], names);
@@ -87,8 +87,7 @@ function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: 
     all_type_params: all,
     params: params,
     ret_type: typeref.subst_ty(fd.ret_type, names, cts),
-    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, names, cts),
-    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, names, cts),
+    ret_sig: typeref.subst_sig(fd.ret_sig, names, cts),
     body: typesubst.const_reads(fd, typesubst.subst_stmts(fd.body, names, cts), names, cts),
   }
 }

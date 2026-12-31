@@ -667,7 +667,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
   let bitcnt = s.bitcnt;
   let end = data.len();
   s = __State { ...s, out: [], lengths: [] };
-  let status = F_ROOM;
+  let status = HasRoom;
   while true {
     let fast = __fast(out, n, data, pos, bitbuf, bitcnt, max_out, lit, dtab);
     out = fast.out;
@@ -676,7 +676,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     bitbuf = fast.bitbuf;
     bitcnt = fast.bitcnt;
     status = fast.status;
-    if status != F_ROOM || pos > end - 8 || n > max_out - 3 || n <= out.len() - SLACK {
+    if status != HasRoom || pos > end - 8 || n > max_out - 3 || n <= out.len() - SLACK {
       break;
     }
     let before = out.len();
@@ -685,7 +685,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
       break;
     }
   }
-  while status == F_ROOM {
+  while status == HasRoom {
     while bitcnt <= 56 && pos < end {
       bitbuf |= data[pos] as u64 << bitcnt as u64;
       pos += 1;
@@ -694,7 +694,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     let e = lit[(bitbuf & LIT_MASK) as i32];
     if (e & E_SUB) != 0 {
       if LIT_BITS > bitcnt {
-        status = F_SHORT;
+        status = InputShort;
         break;
       }
       bitbuf >>= LIT_BITS as u64;
@@ -703,7 +703,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     }
     let used = e & 255;
     if used > bitcnt {
-      status = F_SHORT;
+      status = InputShort;
       break;
     }
     let saved = bitbuf;
@@ -711,7 +711,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     bitcnt -= used;
     if e < 0 {
       if n >= max_out {
-        status = F_LIMIT;
+        status = PastLimit;
         break;
       }
       if n >= out.len() {
@@ -734,7 +734,7 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     let d = dtab[(bitbuf & DIST_MASK) as i32];
     if (d & E_SUB) != 0 {
       if DIST_BITS > bitcnt {
-        status = F_SHORT;
+        status = InputShort;
         break;
       }
       bitbuf >>= DIST_BITS as u64;
@@ -743,22 +743,22 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
     }
     used = d & 255;
     if used > bitcnt {
-      status = F_SHORT;
+      status = InputShort;
       break;
     }
     if (d & E_FLAGS) != 0 {
-      status = F_NO_DISTANCE;
+      status = NoDistance;
       break;
     }
     let dist = (d >> 16) + (__low(bitbuf, used) >> (d >> 8 & 15) as u64) as i32;
     bitbuf >>= used as u64;
     bitcnt -= used;
     if dist > n {
-      status = F_TOO_FAR;
+      status = TooFar;
       break;
     }
     if n + len > max_out {
-      status = F_LIMIT;
+      status = PastLimit;
       break;
     }
     if n + len > out.len() {
@@ -784,26 +784,14 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
   }
 }
 
-struct __Fast { out: u8[], n: i32, pos: i32, bitbuf: u64, bitcnt: i32, status: i32 }
+struct __Fast { out: u8[], n: i32, pos: i32, bitbuf: u64, bitcnt: i32, status: __Status }
 
-const F_ROOM: i32 = 0;
-
-const F_END: i32 = 1;
-
-const F_NO_CODE: i32 = 2;
-
-const F_LENGTH_PAST: i32 = 3;
-
-const F_TOO_FAR: i32 = 4;
-
-const F_NO_DISTANCE: i32 = 5;
-
-const F_LIMIT: i32 = 6;
-
-const F_SHORT: i32 = 7;
+// Why a decode loop stops. `HasRoom` is a stop with no end and no fault.
+@derive(cmp.Eq)
+enum __Status { HasRoom, EndOfBlock, NoCode, LengthPast, TooFar, NoDistance, PastLimit, InputShort }
 
 // Decodes while eight input bytes and SLACK output bytes are left, and
-// stops with F_ROOM when they are not. The guard at the top is what lets
+// stops with HasRoom when they are not. The guard at the top is what lets
 // the bounds prover drop the checks on the input words and the two main
 // tables. `e` is the entry of the next code when the bits of the last
 // iteration found it, and zero when the next iteration reads it.
@@ -811,7 +799,7 @@ const F_SHORT: i32 = 7;
 function __fast(own out: u8[], n: i32, data: [u8], pos: i32, bitbuf: u64, bitcnt: i32, max_out: i32, lit: i32[], dtab: i32[]): __Fast {
   let fast_in = data.len() - 8;
   let room = out.len() - SLACK;
-  let status = F_ROOM;
+  let status = HasRoom;
   if pos < 0 || n < 0 || room > max_out - 3 || lit.len() < 1 << LIT_BITS || dtab.len() < 1 << DIST_BITS {
     return __Fast { out: out, n: n, pos: pos, bitbuf: bitbuf, bitcnt: bitcnt, status: status };
   }
@@ -881,7 +869,7 @@ function __fast(own out: u8[], n: i32, data: [u8], pos: i32, bitbuf: u64, bitcnt
     cnt -= used;
     if (d & E_FLAGS) != 0 {
       if (d & E_SUB) == 0 {
-        status = F_NO_DISTANCE;
+        status = NoDistance;
         break;
       }
       d = dtab[(d >> 16) + __low(bitbuf, d >> 8 & 15) as i32];
@@ -890,17 +878,17 @@ function __fast(own out: u8[], n: i32, data: [u8], pos: i32, bitbuf: u64, bitcnt
       bitbuf >>= used;
       cnt -= used;
       if (d & E_FLAGS) != 0 {
-        status = F_NO_DISTANCE;
+        status = NoDistance;
         break;
       }
     }
     let dist = (d >> 16 & 32767) + ((__low(saved, d & 255) >> (d >> 8 & 15) as u64) as i32 & 8191);
     if dist > n {
-      status = F_TOO_FAR;
+      status = TooFar;
       break;
     }
     if n + len > max_out {
-      status = F_LIMIT;
+      status = PastLimit;
       break;
     }
     out = __copy(out, n, dist, len);
@@ -963,36 +951,26 @@ function __copy_rest(own out: u8[], n: i32, back: i32, len: i32, k: i32): u8[] {
 }
 
 // The status of an entry with E_END, E_NO_CODE or E_PAST.
-function __end_status(e: i32): i32 {
+function __end_status(e: i32): __Status {
   if (e & E_END) != 0 {
-    return F_END;
+    return EndOfBlock;
   }
   if (e & E_NO_CODE) != 0 {
-    return F_NO_CODE;
+    return NoCode;
   }
-  F_LENGTH_PAST
+  LengthPast
 }
 
-function __status_error(status: i32): Option[InflateError] {
-  if status == F_NO_CODE {
-    return Some(Malformed("a bit pattern that is no literal/length code"));
+function __status_error(status: __Status): Option[InflateError] {
+  match status {
+    NoCode => Some(Malformed("a bit pattern that is no literal/length code")),
+    NoDistance => Some(Malformed("a bit pattern that is no distance code")),
+    LengthPast => Some(Malformed("a length code past 285")),
+    TooFar => Some(Malformed("a distance before the start of the output")),
+    PastLimit => Some(OutputLimit),
+    InputShort => Some(Truncated),
+    HasRoom | EndOfBlock => None,
   }
-  if status == F_NO_DISTANCE {
-    return Some(Malformed("a bit pattern that is no distance code"));
-  }
-  if status == F_LENGTH_PAST {
-    return Some(Malformed("a length code past 285"));
-  }
-  if status == F_TOO_FAR {
-    return Some(Malformed("a distance before the start of the output"));
-  }
-  if status == F_LIMIT {
-    return Some(OutputLimit);
-  }
-  if status == F_SHORT {
-    return Some(Truncated);
-  }
-  None
 }
 ```
 
@@ -2614,21 +2592,13 @@ const PART_OUT: i32 = 32768;
 // The input that a block header and its code lengths can take.
 const HEADER_NEED: i32 = 1024;
 
-const P_HEADER: i32 = 0;
-
-const P_STORED: i32 = 1;
-
-const P_CODES: i32 = 2;
-
-const P_DONE: i32 = 3;
-
 pub struct InflateStream {
   // The history in buf[0:n].
   buf: u8[],
   n: i32,
   bitbuf: i32,
   bitcnt: i32,
-  phase: i32,
+  phase: __ReadPhase,
   final_block: bool,
   // The bytes left in a stored block.
   remaining: i32,
@@ -2645,7 +2615,7 @@ pub struct InflatePart {
 }
 
 pub function inflate_stream(): InflateStream {
-  InflateStream { buf: __alloc_u8(32768 + PART_OUT + SLACK), n: 0, bitbuf: 0, bitcnt: 0, phase: P_HEADER, final_block: false, remaining: 0, literal: [], distance: [] }
+  InflateStream { buf: __alloc_u8(32768 + PART_OUT + SLACK), n: 0, bitbuf: 0, bitcnt: 0, phase: ReadHeader, final_block: false, remaining: 0, literal: [], distance: [] }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -2666,8 +2636,8 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
   let s = __State { pos: from, bitbuf: bitbuf, bitcnt: bitcnt, out: buf, n: keep, max_out: limit, last: 0, failed: false, error: Truncated, lengths: [], counts: [] };
   let lit = literal;
   let dist = distance;
-  while phase != P_DONE && !s.failed && s.n < room {
-    if phase == P_HEADER {
+  while phase != ReadEnd && !s.failed && s.n < room {
+    if phase == ReadHeader {
       if !last && input.len() - s.pos < HEADER_NEED {
         break;
       }
@@ -2689,21 +2659,21 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
         }
         s = __State { ...s, pos: s.pos + 4 };
         remaining = len;
-        phase = P_STORED;
+        phase = ReadStored;
       } else if kind == 1 {
         lit = FIXED_LIT_TABLE;
         dist = FIXED_DIST_TABLE;
-        phase = P_CODES;
+        phase = ReadCodes;
       } else if kind == 2 {
         let t = __dynamic_tables(s, input);
         s = t.state;
         lit = t.literal;
         dist = t.distance;
-        phase = P_CODES;
+        phase = ReadCodes;
       } else {
         s = __fail(s, Malformed("a reserved block type"));
       }
-    } else if phase == P_STORED {
+    } else if phase == ReadStored {
       let take = cmp.min(cmp.min(remaining, input.len() - s.pos), room - s.n);
       let out = s.out;
       let at = s.n;
@@ -2712,7 +2682,7 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
       s = __State { ...s, out: out, n: at + take, pos: s.pos + take };
       remaining -= take;
       if remaining == 0 {
-        phase = if final_block { P_DONE } else { P_HEADER };
+        phase = if final_block { ReadEnd } else { ReadHeader };
       } else if s.n < room {
         if last {
           s = __fail(s, Truncated);
@@ -2726,9 +2696,9 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
       let back = f.bitcnt >> 3;
       let cnt = f.bitcnt & 7;
       s = __State { ...s, out: f.out, n: f.n, pos: f.pos - back, bitbuf: __low(f.bitbuf, cnt) as i32, bitcnt: cnt };
-      if f.status == F_END {
-        phase = if final_block { P_DONE } else { P_HEADER };
-      } else if f.status != F_ROOM {
+      if f.status == EndOfBlock {
+        phase = if final_block { ReadEnd } else { ReadHeader };
+      } else if f.status != HasRoom {
         match __status_error(f.status) {
           Some(err) => {
             s = __fail(s, err);
@@ -2742,7 +2712,7 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
         s = __codes(__State { ...s, max_out: 2147483647 - SLACK }, input, lit, dist);
         s = __State { ...s, max_out: limit };
         if !s.failed {
-          phase = if final_block { P_DONE } else { P_HEADER };
+          phase = if final_block { ReadEnd } else { ReadHeader };
         }
       } else {
         break;
@@ -2752,7 +2722,7 @@ pub function inflate_part(own st: InflateStream, input: [u8], from: i32, last: b
   let out = __bytes_into(__alloc_u8(s.n - keep), 0, s.out, keep, s.n - keep);
   let error: Option[InflateError] = if s.failed { Some(s.error) } else { None };
   let next = InflateStream { buf: s.out, n: s.n, bitbuf: s.bitbuf, bitcnt: s.bitcnt, phase: phase, final_block: final_block, remaining: remaining, literal: lit, distance: dist };
-  InflatePart { stream: next, out: out, used: s.pos - from, done: phase == P_DONE && !s.failed, error: error }
+  InflatePart { stream: next, out: out, used: s.pos - from, done: phase == ReadEnd && !s.failed, error: error }
 }
 ```
 

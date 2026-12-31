@@ -46,6 +46,7 @@ import "std/system";
 import "std/terminal";
 import "std/workdir";
 import "std/xattr";
+import "std/option";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -3474,7 +3475,7 @@ function call_host(heap: interpheap.Heap, name: string, args: Value[]): Value {
 }
 
 function playground_provides(name: string, cap: string): bool {
-  if cap.len() > 0 && !platforms.has_capability("wasm32-wasi", cap) {
+  if cap.len() > 0 && !platforms.has_capability(platforms.Wasm32WasiTarget, cap) {
     return false;
   }
   !util.has_str(["tcp", "reactor"], cap) && !util.has_str(["poll", "sleep_ms", "sleep_ns"], name)
@@ -7942,12 +7943,12 @@ function eval_expr_slice(sl: ast.ExprSlice, own env: Env): ExprResult {
 function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
   let decl = literal_decl(sl, env);
   let targs = struct_targs(if sl.written.len() > 0 { sl.written } else { sl.type_name }, env);
-  if sl.has_base {
+  if let Some(base) = sl.base {
     // A base that is the last use of a name runs after the field values, as
     // the last-use keys of the checker order them. Another base runs first,
     // because a field value can hold the last use of the name of the base.
     let named = false;
-    if let ast.ExprIdent(bid) = sl.base {
+    if let ast.ExprIdent(bid) = base {
       named = env.moves.at.len() > 0 && env.moves.has(bid.line, bid.col);
     }
     let early: Value[] = [];
@@ -7962,7 +7963,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
         early = early.append(fv);
       }
     }
-    let bv_r = eval_expr(sl.base, env);
+    let bv_r = eval_expr(base, env);
     env = bv_r.env;
     let bv = bv_r.value;
     if is_err(bv) {
@@ -8139,7 +8140,7 @@ function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width
     return v;
   };
   let args = typeref.type_args_of(ty);
-  if sl.written.len() > 0 || sl.has_base || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name {
+  if sl.written.len() > 0 || sl.base.is_some() || args.len() == 0 || args.len() != sd.type_params.len() || util.base_type_name(ty) != sl.type_name {
     return v;
   }
   let values = sv.field_values;
@@ -12855,14 +12856,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
           return step_stop(env, low);
         }
         matched = match_test_passes(eval_binary(ast.EqOp, sv, low));
-        if literal.has_range {
-          let high_r = eval_expr(float_operand(literal.range_hi, m.scrutinee, sv), env);
+        if let Some(end) = literal.range {
+          let high_r = eval_expr(float_operand(end.hi, m.scrutinee, sv), env);
           env = high_r.env;
           let high = high_r.value;
           if is_err(high) {
             return step_stop(env, high);
           }
-          let upper = if literal.range_inclusive { ast.LeOp } else { ast.LtOp };
+          let upper = if end.inclusive { ast.LeOp } else { ast.LtOp };
           matched = match_test_passes(eval_binary(ast.GeOp, sv, low)) && match_test_passes(eval_binary(upper, sv, high));
         }
         if matched && literal.at_binding.len() > 0 {
@@ -12963,14 +12964,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
         for names in plan {
           bodyEnv = cellify_env(bodyEnv, names);
         }
-        if arm.has_guard {
-          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
+        if let Some(guard) = arm.guard {
+          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: guard, line: arm.line, op: ast.NoOp });
           bodyEnv = cellify_env(bodyEnv, stmt_capture_names(guard_stmt, assigned));
         }
       }
       let pass = true;
-      if arm.has_guard {
-        let gv_r = eval_expr(arm.guard, unsafe { share_unchecked(bodyEnv) });
+      if let Some(guard) = arm.guard {
+        let gv_r = eval_expr(guard, unsafe { share_unchecked(bodyEnv) });
         bodyEnv = gv_r.env;
         let gv = gv_r.value;
         if is_err(gv) {
@@ -13334,7 +13335,7 @@ function bind_fn_group(body: ast.Stmt[], cycle: string[], own env: Env): Env {
   for st in body {
     if let ast.StmtVar(v) = st {
       if let ast.ExprLambda(lm) = v.init {
-        if lm.origin == ast.ORIGIN_NESTED_FN && util.has_str(cycle, v.name) {
+        if lm.origin == ast.NestedFnLambda && util.has_str(cycle, v.name) {
           members = members.append(closure_of(lm, captured, v.name));
           types = types.append(captured.static_type_of(v.init));
         }

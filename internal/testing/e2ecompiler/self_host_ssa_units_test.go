@@ -43,7 +43,7 @@ const unitDuplicate = `
 let stored: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, sa] });
 params = [sa]; types = [sa, stored]; result = types[1]; modes = [passing.Counted];
 graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.tuple_new(), 1, [0, 0], 0)], term: ret(1) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.TupleNewSem, 1, [0, 0], 0)], term: ret(1) }
 ] };
 `
 
@@ -54,8 +54,8 @@ types = [st, i32t, i32t, view, st, bv]; params = [st]; result = bv; modes = [pas
 calls = [contract("borrow_bytes", [st], [passing.Borrow], bv)];
 anchors = [ssasem.Anchor { name: "borrow_bytes", params: [0] }];
 graph = ssa.SFunc { name: "return_byte_view", nparams: 1, nvals: 6, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 0), inst(1, 2, [], 3),
-        inst(ssasem.slice(), 3, [0, 1, 2], 0), inst(ssasem.str_as(), 4, [3], 0), call_inst(5, "borrow_bytes", [4])], term: ret(5) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 0), inst(ssa.ConstIntIns, 2, [], 3),
+        inst(ssa.SliceSem, 3, [0, 1, 2], 0), inst(ssa.StrAsSem, 4, [3], 0), call_inst(5, "borrow_bytes", [4])], term: ret(5) }
 ] };
 `
 
@@ -64,8 +64,8 @@ params = [sa, bt]; types = [sa, bt, sa]; result = sa; modes = [passing.Counted, 
 graph = ssa.SFunc { name: "loop", nparams: 2, nvals: 3, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(2) },
     ssa.SBlock { id: 27, preds: [17], insts: [], term: br(17) },
-    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 2, [0, 2], 0)], term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 1, t: 27, f: 37, target: 0, value: 0, targets: [] } },
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1)], term: br(17) }
+    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PhiIns, 2, [0, 2], 0)], term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 1, t: 27, f: 37, target: 0, value: 0, targets: [] } },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1)], term: br(17) }
 ] };
 `
 
@@ -74,14 +74,14 @@ let callee: ssasem.Contract = contract("g", [sa, sa], [passing.Borrow, passing.C
 calls = [callee];
 params = [sa, sa]; types = [sa, sa, sa, sa]; result = sa; modes = [passing.Counted, passing.Counted];
 graph = ssa.SFunc { name: "call", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), call_inst(2, "g", [0, 1]), call_inst(3, "g", [0, 0])], term: ret(3) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), call_inst(2, "g", [0, 1]), call_inst(3, "g", [0, 0])], term: ret(3) }
 ] };
 `
 
 const unitString = `
 params = [st]; types = [st, st, st]; result = st; modes = [passing.Borrow];
 graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.AddOp)], term: ret(0) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstStrIns, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.AddOp)], term: ret(0) }
 ] };
 `
 
@@ -89,14 +89,14 @@ const unitHeld = `
 let pt: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, st] });
 params = [sa, st, i32t]; types = [sa, st, i32t, st, sa, pt]; result = pt; modes = [passing.Counted, passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "held", nparams: 3, nvals: 6, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2), inst(ssasem.array_get(), 3, [0, 2], 0), inst(ssasem.with(), 4, [0, 2, 1], 0), inst(ssasem.tuple_new(), 5, [4, 3], 0)], term: ret(5) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2), inst(ssa.ArrayGetSem, 3, [0, 2], 0), inst(ssa.WithSem, 4, [0, 2, 1], 0), inst(ssa.TupleNewSem, 5, [4, 3], 0)], term: ret(5) }
 ] };
 `
 
 const unitHeldDies = `
 params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "dies", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), inst(ssasem.with(), 3, [0, 1, 2], 0)], term: ret(3) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ArrayGetSem, 2, [0, 1], 0), inst(ssa.WithSem, 3, [0, 1, 2], 0)], term: ret(3) }
 ] };
 `
 
@@ -104,7 +104,7 @@ const unitLentOwner = `
 calls = [contract("g", [st, sa], [passing.Borrow, passing.Counted], sa)];
 params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "lent", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), call_inst(3, "g", [2, 0])], term: ret(3) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ArrayGetSem, 2, [0, 1], 0), call_inst(3, "g", [2, 0])], term: ret(3) }
 ] };
 `
 
@@ -112,7 +112,7 @@ const unitLentOwnerKept = `
 calls = [contract("g", [st, sa], [passing.Borrow, passing.Counted], sa)];
 params = [sa, i32t]; types = [sa, i32t, st, sa, st]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "lentkept", nparams: 2, nvals: 5, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), call_inst(3, "g", [2, 0]), inst(ssasem.array_get(), 4, [0, 1], 0)], term: ret(3) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ArrayGetSem, 2, [0, 1], 0), call_inst(3, "g", [2, 0]), inst(ssa.ArrayGetSem, 4, [0, 1], 0)], term: ret(3) }
 ] };
 `
 
@@ -120,9 +120,9 @@ const unitLentPhi = `
 params = [pair, st, bt]; types = [pair, st, bt, st, st]; result = st; modes = [passing.Borrow, passing.Borrow, passing.Value];
 graph = ssa.SFunc { name: "lentphi", nparams: 3, nvals: 5, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(3) },
-    ssa.SBlock { id: 27, preds: [17], insts: [inst(ssasem.tuple_get(), 4, [0], 0)], term: br(17) },
-    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(8, 3, [1, 4], 0)], term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 2, t: 27, f: 37, target: 0, value: 0, targets: [] } },
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2)], term: br(17) }
+    ssa.SBlock { id: 27, preds: [17], insts: [inst(ssa.TupleGetSem, 4, [0], 0)], term: br(17) },
+    ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PhiIns, 3, [1, 4], 0)], term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 2, t: 27, f: 37, target: 0, value: 0, targets: [] } },
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2)], term: br(17) }
 ] };
 `
 
@@ -131,8 +131,8 @@ type unitCase struct{ name, setup, check, mutate, want string }
 const unitSameDestination = `
 params = [bt, st]; types = [bt, st, st]; result = st; modes = [passing.Value, passing.Counted];
 graph = ssa.SFunc { name: "same_destination", nparams: 2, nvals: 3, entry: 7, takes_env: false, blocks: [
-    ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1)], term: ssa.STerm { ...branch(), t: 17, f: 17 } },
-    ssa.SBlock { id: 17, preds: [7], insts: [inst(8, 2, [1], 0)], term: ret(2) }
+    ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1)], term: ssa.STerm { ...branch(), t: 17, f: 17 } },
+    ssa.SBlock { id: 17, preds: [7], insts: [inst(ssa.PhiIns, 2, [1], 0)], term: ret(2) }
 ] };
 `
 
@@ -189,10 +189,10 @@ if (!p.owned[3] || p.owned[4]) { return 60; }
 if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.Retain)) { return 61; }
 if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.Retain)) { return 62; }
 `, "", ""},
-		{"unused-parameter", unitDuplicate + `result = typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }); graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0 - 1) }] }; types = [sa];`, `if (!drops(find(p, 7, ssaunits.entry_point(), 0 - 1), [0])) { return 23; }`, "", ""},
+		{"unused-parameter", unitDuplicate + `result = typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }); graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0 - 1) }] }; types = [sa];`, `if (!drops(find(p, 7, ssaunits.entry_point(), 0 - 1), [0])) { return 23; }`, "", ""},
 		{"byte-view-handback", unitByteViewHandback, `if (p.frame_views[3]) { return 63; }`, "", ""},
 		{"byte-view-static-handback", unitByteViewHandback + `anchors = [ssasem.Anchor { name: "borrow_bytes", params: [] }];`, `if (!p.frame_views[3]) { return 64; }`, "", ""},
-		{"byte-view-direct-handback", unitByteViewHandback + `graph = change(graph, 5, inst(ssasem.str_byte_view(), 5, [4], 0));`, `if (p.frame_views[3]) { return 65; }`, "", ""},
+		{"byte-view-direct-handback", unitByteViewHandback + `graph = change(graph, 5, inst(ssa.StrByteViewSem, 5, [4], 0));`, `if (p.frame_views[3]) { return 65; }`, "", ""},
 		{"missing-supply", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, supplies: [] });`, "unit supply arity"},
 		{"wrong-slot", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, slot: 1 }, s.supplies[1]] });`, "unit supply identity or slot"},
 		{"double-move", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }, s.supplies[1]] });`, "move without counted unit"},
@@ -306,7 +306,7 @@ func unitReplayCases() []unitCase {
 
 func unitSource(indices []int, named bool) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./passing\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
+	source.WriteString("import \"./passing\";\nimport \"./ir\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers + unitHelpers)
 	main.WriteString("function main(): i32 {\n")
 	if named {
@@ -336,7 +336,7 @@ if (bad.ok || bad.steps.len() != 0 || bad.why != "scalar parameter mode") { retu
 let opaque_types: typeinfo.Type[] = [typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] })];
 for opaque in opaque_types {
     let g = ssa.SFunc { name: "opaque", nparams: 1, nvals: 1, entry: 7, takes_env: false, blocks: [
-        ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }
+        ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0) }
     ] };
     bad = ssaunits.plan(ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [opaque], params: [opaque], result: opaque, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() }, [passing.Counted], ssaunits.no_view());
     if (bad.ok || bad.steps.len() != 0 || bad.why != "unsupported counted-unit type") { return 34; }

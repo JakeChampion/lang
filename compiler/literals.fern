@@ -98,7 +98,7 @@ function value_branches_float_settleable(e: ast.Expr): bool {
       }
       match c.callee {
         ast.ExprLambda(lm) => {
-          if lm.params.len() == 0 && lm.origin == ast.ORIGIN_BLOCK {
+          if lm.params.len() == 0 && lm.origin == ast.BlockLambda {
             let (tv, t_ok) = settled_branch_value(lm.body);
             return t_ok && float_settleable(tv);
           }
@@ -218,7 +218,7 @@ function settle_float_value_branches(e: ast.Expr): ast.Expr {
 }
 
 function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
-  if lm.origin == ast.ORIGIN_BLOCK {
+  if lm.origin == ast.BlockLambda {
     return settle_branch_body(lm.body);
   }
   match lm.body[0] {

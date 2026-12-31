@@ -13394,7 +13394,7 @@ func (c *checker) checkLiteralMatch(n *ast.Match, tagT ast.Type, s *scope) {
 		if litT != nil {
 			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
-			if !c.assignable(litT, tagT) {
+			if !c.assignable(litT, tagT) && !(isStringLike(litT) && isStringLike(tagT)) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
@@ -13789,7 +13789,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		if litT != nil {
 			c.settlePattern(n.Tag, arm.Literal, tagT)
 			litT = c.postSettleType(arm.Literal, litT)
-			if !c.assignable(litT, tagT) {
+			if !c.assignable(litT, tagT) && !(isStringLike(litT) && isStringLike(tagT)) {
 				c.errfCode(arm.P, "E035", "literal pattern of type %s does not match scrutinee type %s", litT, tagT)
 			}
 		}
