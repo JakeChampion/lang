@@ -18,6 +18,7 @@ import "./asmcore";
 import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
+import "./wasmframing";
 
 // The error exit releases the units the frame holds first: the compile
 // runs the emitted-RC certifier, and a path that leaks is a finding.
@@ -82,7 +83,7 @@ function main(): i32 {
     state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
     state = asm_arm64_ir.emit_ir_runtime(state, false);
     print(state.take_text());
-  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, 0, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
+  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, wasmframing.CoreFraming, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
   return 0;
 }
 `

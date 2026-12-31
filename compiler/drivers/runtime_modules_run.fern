@@ -1,6 +1,7 @@
 import "../ast";
 import "../lexer";
 import "../rtmodule";
+import "../rtprofile";
 import "../semlower";
 import "../util";
 import "std/string";
@@ -23,7 +24,7 @@ function has(mod: ast.Module, name: string): bool {
 function check_target(target: string): () {
   let names = rtmodule.names(target);
   require(names.len() > 200, 1);
-  let all = rtmodule.load_with(target, names.join(" "), 1, "", true);
+  let all = rtmodule.load_with(target, names.join(" "), rtprofile.CpuRecording, "", true);
   let lowered = semlower.runtime_module_lowering(all);
   require(lowered.declarations.len() == all.funcs.len(), 2);
 
@@ -36,12 +37,12 @@ function check_target(target: string): () {
     require(file.len() > 0 && util.pos_line(fd.line) == 1, 6);
   }
 
-  let bytes = rtmodule.load_with(target, "__fern_bytes_append_range", 0, "", false);
+  let bytes = rtmodule.load_with(target, "__fern_bytes_append_range", rtprofile.NoRecording, "", false);
   require(has(bytes, "__fern_bytes_clone"), 7);
   require(!has(bytes, "__fern_bytes_append_back"), 8);
   semlower.runtime_module_lowering(bytes);
 
-  let profile = rtmodule.load_with(target, "__fern_profile_finish", 4, "a\"b\n", true);
+  let profile = rtmodule.load_with(target, "__fern_profile_finish", rtprofile.AllocPprofRecording, "a\"b\n", true);
   require(has(profile, "__fern_profile_pprof"), 9);
   semlower.runtime_module_lowering(profile);
   print(target + " runtime modules ok");

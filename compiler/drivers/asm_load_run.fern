@@ -8,6 +8,7 @@ import "../checker";
 import "../asm_arm64_ir";
 import "../asm_ir";
 import "../wasm_ir";
+import "../wasmframing";
 import "../asmcore";
 import "../treeshake";
 import "../constfold";
@@ -215,10 +216,10 @@ function main(): i32 {
         return 1;
       }
       let io = wasm_ir.lowered_shape(dw.full, dw.sub.switches, util.append_all(dw.sub.bodies, dw.sub.extra)) != 0;
-      write(wasm_ir.emit_module_mode_or_error_sub(dw.full, true, io, dw.sub));
+      write(wasm_ir.emit_module_mode_or_error_sub(dw.full, wasmframing.component(io), dw.sub));
       return 0;
     }
-    write(wasm_ir.emit_module_mode_or_error_sub(dw.full, false, false, dw.sub));
+    write(wasm_ir.emit_module_mode_or_error_sub(dw.full, wasmframing.CoreFraming, dw.sub));
     return 0;
   }
   if target == "arm64-linux" {

@@ -19,6 +19,7 @@ import "./asmcore";
 import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
+import "./wasmframing";
 
 // Locals 0..3 hold lane values: a = [3.0, -2.5], b = [1.5, 4.0], the f32x4
 // c = [1.5, 1.5, 1.5, -4.0], and a scratch.
@@ -458,7 +459,7 @@ function main(): i32 {
     state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
     state = asm_arm64_ir.emit_ir_runtime(state, false);
     print(state.take_text());
-  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, 0, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
+  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, wasmframing.CoreFraming, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
   return 0;
 }
 `

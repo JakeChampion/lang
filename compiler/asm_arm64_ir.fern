@@ -5,6 +5,7 @@ import "./returninfer";
 import "./aborts";
 import "./asmcore";
 import "./rtprofile";
+import "./cfikind";
 import "./rtmodule";
 import "./arm64_native";
 import "./checker";
@@ -1257,20 +1258,20 @@ function ssa_saved_slots(saved: i32[], load: bool, s: asmcore.EmitState, compact
   return s;
 }
 
-function ssa_cfi(s: asmcore.EmitState, kind: i32, reg: string, n: i32): asmcore.EmitState {
+function ssa_cfi(s: asmcore.EmitState, kind: cfikind.CfiKind, reg: string, n: i32): asmcore.EmitState {
   if s.records() {
     return s.cfi(kind, ssa_dwarf(reg), n);
   }
   return match kind {
-    1 => s.write("    .cfi_startproc\n"),
-    2 => s.write("    .cfi_endproc\n"),
-    3 => s.write("    .cfi_def_cfa_offset " + util.i32_to_string(n) + "\n"),
-    4 => s.write("    .cfi_def_cfa_register " + reg + "\n"),
-    5 => s.write("    .cfi_def_cfa " + reg + ", " + util.i32_to_string(n) + "\n"),
-    6 => s.write("    .cfi_offset " + reg + ", " + util.i32_to_string(n) + "\n"),
-    7 => s.write("    .cfi_remember_state\n"),
-    8 => s.write("    .cfi_restore_state\n"),
-    _ => s.write("    .cfi_negate_ra_state\n"),
+    cfikind.StartProcCfi => s.write("    .cfi_startproc\n"),
+    cfikind.EndProcCfi => s.write("    .cfi_endproc\n"),
+    cfikind.DefCfaOffsetCfi => s.write("    .cfi_def_cfa_offset " + util.i32_to_string(n) + "\n"),
+    cfikind.DefCfaRegisterCfi => s.write("    .cfi_def_cfa_register " + reg + "\n"),
+    cfikind.DefCfaCfi => s.write("    .cfi_def_cfa " + reg + ", " + util.i32_to_string(n) + "\n"),
+    cfikind.OffsetCfi => s.write("    .cfi_offset " + reg + ", " + util.i32_to_string(n) + "\n"),
+    cfikind.RememberStateCfi => s.write("    .cfi_remember_state\n"),
+    cfikind.RestoreStateCfi => s.write("    .cfi_restore_state\n"),
+    cfikind.NegateRaStateCfi => s.write("    .cfi_negate_ra_state\n"),
   };
 }
 
@@ -1295,20 +1296,20 @@ function ssa_emit_unwind(saved: i32[], canary: i32, s: asmcore.EmitState, tail: 
     s = ok.state;
     s = s.write("    adrp x16, __fern_canary\n    ldr x16, [x16, :lo12:__fern_canary]\n    cmp x16, x17\n    b.eq " + ok.name + "\n    b __fern_canary_fail\n" + ok.name + ":\n");
   }
-  s = ssa_cfi(s, 7, "", 0);
+  s = ssa_cfi(s, cfikind.RememberStateCfi, "", 0);
   s = ssa_saved_slots(saved, true, s, compact);
   if compact == 0 {
     s = ssa_mov_rr(s, "sp", "x29");
   }
   s = ssa_pair(s, true, 1, "x29", "x30", if compact > 0 { compact } else { 16 });
-  s = ssa_cfi(s, 5, "sp", 0);
+  s = ssa_cfi(s, cfikind.DefCfaCfi, "sp", 0);
   s = ssa_sign_ra(s, "autiasp");
   if tail == "" {
     s = ssa_ret(s);
   } else {
     s = ssa_b_sym(s, tail);
   }
-  return ssa_cfi(s, 8, "", 0);
+  return ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
 }
 
 function ssa_exit(fr: SsaFrame, s: asmcore.EmitState, tail: string): asmcore.EmitState {
@@ -1478,7 +1479,7 @@ function ssa_sign_ra(s: asmcore.EmitState, op: string): asmcore.EmitState {
   } else {
     s = s.write("    " + op + "\n");
   }
-  return ssa_cfi(s, 9, "", 0);
+  return ssa_cfi(s, cfikind.NegateRaStateCfi, "", 0);
 }
 
 function ssa_landing_pad(s: asmcore.EmitState): asmcore.EmitState {
@@ -1827,16 +1828,16 @@ const COLD_CLOBBERS: i32 = 1 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12;
 
 const COLD_SLOTS: i32 = 8;
 
-function ssa_cold_fixed(f: ssa.SFunc, r: irtables.Lowered, cold: i32[], deny: i64): ssafixed.Table {
+function ssa_cold_fixed(f: ssa.SFunc, r: irtables.Lowered, cold: ssa.CallCost[], deny: i64): ssafixed.Table {
   return ssafixed.with_deny(ssafixed.with_clobbers(ssafixed.table(0, ssa_nregs(), ssa_word_masks(f, r)), 0, ssa_nregs(), ssa_cold_clobbers(cold)), deny);
 }
 
 // For each position, the caller registers that a cold call there changes.
-function ssa_cold_clobbers(cold: i32[]): i32[] {
+function ssa_cold_clobbers(cold: ssa.CallCost[]): i32[] {
   let masks: i32[] = [];
   for kind in cold {
     let mask = 0;
-    if kind == ssa.COLD_SLOW || kind == ssa.COLD_BRANCH {
+    if kind == ssa.SlowCall || kind == ssa.BranchCall {
       mask = COLD_CLOBBERS;
     }
     masks = masks.append(mask);
@@ -1846,7 +1847,7 @@ function ssa_cold_clobbers(cold: i32[]): i32[] {
 
 // Stops the compile when the allocation of `f` fails the check of
 // ssaalloccheck.
-function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocated, carry: i32[], label_name: string, s: asmcore.EmitState): () {
+function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocated, carry: ssa.CarryRole[], label_name: string, s: asmcore.EmitState): () {
   let rules = ssaalloccheck.Rules {
     nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: ssa_nfsaved(), abi_reg: -1,
     before_first: 0, before: ssa_word_masks(f, r),
@@ -1881,7 +1882,7 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
   let pos = 0;
   for b in f.blocks {
     for ins in b.insts {
-      if pos < alloc.cold.len() && (alloc.cold[pos] == ssa.COLD_SLOW || alloc.cold[pos] == ssa.COLD_BRANCH) {
+      if pos < alloc.cold.len() && (alloc.cold[pos] == ssa.SlowCall || alloc.cold[pos] == ssa.BranchCall) {
         at = at.append(pos);
         results = results.append(ins.result);
       }
@@ -1896,7 +1897,7 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
     if mask != 0i64 {
       words = words.max(COLD_SLOTS + 2 * __popcount64((mask >> ssa_fbase() as i64) as u64));
     }
-    if alloc.cold[at[j]] == ssa.COLD_SLOW {
+    if alloc.cold[at[j]] == ssa.SlowCall {
       by_val = by_val.with(results[j], mask);
     } else {
       by_pos = by_pos.with(at[j], mask);
@@ -4252,7 +4253,7 @@ function ssa_host_call(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
     }
     s = s.write("    ldr x8, [sp], #16\n");
     let nr = ins.args[0];
-    if s.profile > 0 && imm.konst[nr] && imm.value[nr] == 94i64 {
+    if rtprofile.on(s.profile) && imm.konst[nr] && imm.value[nr] == 94i64 {
       s = s.write(profile_exit_asm(s));
       s = s.write("    mov x8, #94\n");
     }
@@ -4645,7 +4646,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -4758,20 +4759,20 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
     return ssa_low_bits(ins, reg_of, s);
   }
   let role = ssa.carry_role(fr.carry, ins);
-  if role == ssa.CARRY_HEAD {
+  if role == ssa.HeadCarry {
     return ssa_carried_sum(ins, ins.result, if ins.ir_kind == ir.K_SUB { "subs" } else { "adds" }, reg_of, fr, s);
   }
-  if role == ssa.CARRY_LINK {
+  if role == ssa.LinkCarry {
     let t = blk.insts[ii - 1];
     return ssa_carried_sum(t, ins.result, ssa_carry_op(t, ssa.carry_fed(fr.carry, blk, ii + 1)), reg_of, fr, s);
   }
-  if role == ssa.CARRY_READ {
+  if role == ssa.ReadCarry {
     return ssa_carry_reader(ins, blk.insts[ii - 1].result, ssa_carry_op(ins, ssa.carry_fed(fr.carry, blk, ii + 1)), reg_of, fr, s);
   }
-  if role == ssa.CARRY_KEEP {
+  if role == ssa.KeepCarry {
     return ssa_carry_set(ins, reg_of, s);
   }
-  if role != 0 {
+  if role != ssa.NoCarry {
     return s;
   }
   if ins.kind_tag == ssa.CARRY {
@@ -4780,7 +4781,7 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if ssa.low_word_pair(blk, ii, fr.uses) {
     return s;
   }
-  if ssa.low_word_pair(blk, ii - 1, fr.uses) && ssa.carry_role(fr.carry, blk.insts[ii - 1]) == 0 {
+  if ssa.low_word_pair(blk, ii - 1, fr.uses) && ssa.carry_role(fr.carry, blk.insts[ii - 1]) == ssa.NoCarry {
     return ssa_bin_sized(blk.insts[ii - 1], ins.result, 32, reg_of, fr, s);
   }
   if ssa_mul_add_pair(fr, blk, ii) {
@@ -4866,7 +4867,7 @@ function ssa_mul_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB {
     return false;
   }
-  if ssa.carry_role(fr.carry, m) != 0 || ssa.carry_role(fr.carry, a) != 0 || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_feeds_select(fr, blk, ii + 2) {
+  if ssa.carry_role(fr.carry, m) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_feeds_select(fr, blk, ii + 2) {
     return false;
   }
   // c - a * b is msub. a * b - c has no single instruction.
@@ -4893,7 +4894,7 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB {
     return false;
   }
-  if ssa.carry_role(fr.carry, x) != 0 || ssa.carry_role(fr.carry, a) != 0 || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii + 1) || ssa_feeds_select(fr, blk, ii + 2) {
+  if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii + 1) || ssa_feeds_select(fr, blk, ii + 2) {
     return false;
   }
   // The extended operand is the right one. An addition takes it from either side.
@@ -4920,7 +4921,7 @@ function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   if a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD || a.imm != x.imm {
     return false;
   }
-  if ssa.carry_role(fr.carry, x) != 0 || ssa.carry_role(fr.carry, a) != 0 || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2) {
+  if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2) {
     return false;
   }
   let other = if a.args[1] == x.result { a.args[0] } else { a.args[1] };
@@ -6399,7 +6400,7 @@ function ssa_arm64_imms(f: ssa.SFunc): ssa.Imms {
 }
 
 // The immediates, the calls and the registers of `f`.
-struct Allocated { imm: ssa.Imms, call_kinds: i32[], alloc: ssa.Alloc, floats: bool[] }
+struct Allocated { imm: ssa.Imms, call_kinds: ssa.CallCost[], alloc: ssa.Alloc, floats: bool[] }
 
 function ssa_allocated(f: ssa.SFunc, r: irtables.Lowered, s: asmcore.EmitState): Allocated {
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
@@ -6452,14 +6453,14 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let alloc = picked.alloc;
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
-  s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), 1, "", 0);
+  s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
   s = asmcore.ssa_entry_loc(r.source_positions, s);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let saved = ssa_saved_regs(reg_of);
   let views = ssa.view_slots(f);
-  let tails = ssa.tails_of(f, s.profile == 0);
-  let leaf = s.profile == 0 && ssa.spill_count(reg_of) == 0 && ssa.view_count(views) == 0 && saved.len() == 0 && !ssa_calls_besides_tails(f, s, tails) && util.index_of_i32(reg_of, 12) < 0;
+  let tails = ssa.tails_of(f, !rtprofile.on(s.profile));
+  let leaf = !rtprofile.on(s.profile) && ssa.spill_count(reg_of) == 0 && ssa.view_count(views) == 0 && saved.len() == 0 && !ssa_calls_besides_tails(f, s, tails) && util.index_of_i32(reg_of, 12) < 0;
   let canary = 0;
   if s.harden && !leaf {
     canary = ssa_save_bytes(saved) + 8;
@@ -6506,11 +6507,11 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fp_save = save - fr.compact;
   let dbg = asmcore.dbg_vars(fn_label, alloc, r, formed.repl, if s.var_rows { seen_vals } else { [] }, seen_slots, ssa_dbg_locs(reg_of, fp_save, seen_vals.len() > 0), ssa.position_count(f));
   let early_homes = ssa_early_homes(f, fr, reg_of, s);
-  let split = if !leaf && drop == 0 && s.profile == 0 { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
+  let split = if !leaf && drop == 0 && !rtprofile.on(s.profile) { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
   let fr_early = SsaFrame { ...fr, frameless: true };
   let cfi_framed = false;
   if split.early.len() > 0 {
-    s = ssa_cfi(s, 7, "", 0);
+    s = ssa_cfi(s, cfikind.RememberStateCfi, "", 0);
   } else if fr.compact > 0 {
     s = ssa_saved_frame(saved, s, fr.compact);
     drop = 0;
@@ -6604,7 +6605,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   }
   s = asmcore.close_inlines(asmcore.dbg_label(s, dbg, fn_label, end));
   if split.early.len() > 0 {
-    s = ssa_cfi(s, 8, "", 0);
+    s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
   }
   let framed = !leaf;
   if leaf {
@@ -6618,7 +6619,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     s = ssa_resolve_exits(text, framed, saved, s);
   }
   s = asmcore.EmitState { ...s, ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
-  s = asmcore.dbg_rows(ssa_cfi(s, 2, "", 0), dbg).write("    .ltorg\n");
+  s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg).write("    .ltorg\n");
   return ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, fusions);
 }
 
@@ -6789,20 +6790,20 @@ function ssa_taken_home(late: i32[], h: i32): bool {
 // The CFI rows of the frame record, for a block that follows text with no
 // frame.
 function ssa_cfi_frame_record(s: asmcore.EmitState, size: i32): asmcore.EmitState {
-  return ssa_cfi(ssa_cfi(ssa_cfi(s, 5, "x29", size), 6, "x29", -size), 6, "x30", 8 - size);
+  return ssa_cfi(ssa_cfi(ssa_cfi(s, cfikind.DefCfaCfi, "x29", size), cfikind.OffsetCfi, "x29", -size), cfikind.OffsetCfi, "x30", 8 - size);
 }
 
 // The CFI rows of the entry, which the emitter remembered there.
 function ssa_cfi_no_frame(s: asmcore.EmitState): asmcore.EmitState {
-  return ssa_cfi(ssa_cfi(s, 8, "", 0), 7, "", 0);
+  return ssa_cfi(ssa_cfi(s, cfikind.RestoreStateCfi, "", 0), cfikind.RememberStateCfi, "", 0);
 }
 
 function ssa_frame_record(s: asmcore.EmitState, size: i32 = 16): asmcore.EmitState {
   s = ssa_sign_ra(s, "paciasp");
   s = ssa_pair(s, false, 3, "x29", "x30", -size);
-  s = ssa_cfi(ssa_cfi(ssa_cfi(s, 3, "", size), 6, "x29", -size), 6, "x30", 8 - size);
+  s = ssa_cfi(ssa_cfi(ssa_cfi(s, cfikind.DefCfaOffsetCfi, "", size), cfikind.OffsetCfi, "x29", -size), cfikind.OffsetCfi, "x30", 8 - size);
   s = ssa_mov_rr(s, "x29", "sp");
-  return ssa_cfi(s, 4, "x29", 0);
+  return ssa_cfi(s, cfikind.DefCfaRegisterCfi, "x29", 0);
 }
 
 function ssa_retain_allocation(s: asmcore.EmitState, prepared: ssaprepare.Body, label_name: string, context: Option[ssaprepare.Context], entry: ssaprepare.ReleaseEntry, alloc: ssa.Alloc, fr: SsaFrame, frame: i32, framed: bool, fusions: ssaprepare.Fusion[]): asmcore.EmitState {
@@ -7902,7 +7903,7 @@ function emit_start_args_linux(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_start_profile(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
-  if s.profile > 0 {
+  if rtprofile.on(s.profile) {
     s = s.write("    adrp x0, .Lprofile_ring\n    add x0, x0, :lo12:.Lprofile_ring\n");
     if darwin {
       s = s.write("    adrp x13, __mh_execute_header\n    add x13, x13, :lo12:__mh_execute_header\n    str x13, [x0, #56]\n");
@@ -15932,7 +15933,7 @@ function needs_fs_runtime(s: asmcore.EmitState): bool {
 }
 
 function profile_exit_asm(s: asmcore.EmitState): string {
-  if s.profile <= 0 {
+  if !rtprofile.on(s.profile) {
     return "";
   }
   return rt_save_lr(s, "x0") + "    bl __fern_profile_flush\n" + rt_restore_lr(s, "x0");
@@ -16197,7 +16198,7 @@ function emit_ir_runtime_settled(s0: asmcore.EmitState, darwin: bool): asmcore.E
 }
 
 pub function emit_ir_runtime(s: asmcore.EmitState, darwin: bool): asmcore.EmitState {
-  if s.profile > 0 {
+  if rtprofile.on(s.profile) {
     s = emit_profile_runtime(s, darwin);
   }
   s = emit_rt_clock_and_print(s, darwin);

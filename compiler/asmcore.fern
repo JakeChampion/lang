@@ -18,6 +18,7 @@ import "./byteconst";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./cfikind";
 import "./rcmemo";
 import "./valueclass";
 import "std/envflag";
@@ -151,7 +152,7 @@ pub struct EmitState {
   sandbox: bool,
   leak_check: bool,
   backtrace: bool,
-  profile: i32,
+  profile: rtprofile.Recording,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
   ssa_report: bool,
@@ -218,7 +219,7 @@ pub function finish_native_text(s: EmitState, h: usize, outer: usize, sites: ssa
 }
 
 pub function (s: EmitState) syscall(nr: i32): EmitState {
-  if s.profile > 0 && nr == 231 {
+  if rtprofile.on(s.profile) && nr == 231 {
     s = s.write("    pushq %rax\n    pushq %rdi\n    call __fern_profile_flush\n    popq %rdi\n    popq %rax\n");
   }
   return record_syscall(s.write("    syscall\n"), nr);
@@ -736,7 +737,7 @@ pub function new_state(): EmitState {
     sandbox: false,
     leak_check: false,
     backtrace: false,
-    profile: rtprofile.mode(),
+    profile: rtprofile.recording(),
     ssa_deny: ssa_deny_env(),
     ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
     ssa_alloc: match util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC") { Some(v) => v, None => "" },
@@ -929,7 +930,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
       let above = if parent > 0 { number_text(s, "i", parent) } else { "0" };
       s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
     }
-    if s.profile > 0 {
+    if rtprofile.on(s.profile) {
       let names = if s.inlines.names.has(symbol) { s.inlines.names } else { s.inlines.names.added(symbol) };
       s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(symbol), parent: parent }) } };
     }
@@ -941,7 +942,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
 // are in different inlined calls.
 function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
   let scope = sourcepos.scope_of(to);
-  if s.profile == 0 || sourcepos.scope_of(from) == scope {
+  if !rtprofile.on(s.profile) || sourcepos.scope_of(from) == scope {
     return s;
   }
   let call = if scope > 0 { s.inlines.base + scope } else { 0 };
@@ -995,12 +996,12 @@ pub function build_manifest(s: EmitState): string {
 // The manifest of a wasm module, from the switches its build took. Its
 // heap_limit is the -heap-limit value, or 0 for a memory without a maximum.
 pub function switches_manifest(sw: Switches): string {
-  return manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], sw.heap_limit, sw.quarantine, sw.cpu_limit, rtprofile.mode());
+  return manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], sw.heap_limit, sw.quarantine, sw.cpu_limit, rtprofile.recording());
 }
 
 // flags: harden, pie, sanitize, backtrace, size, shared, sandbox, cover,
 // symbols, optimize, in that order. profiling is the FERN_PROFILE mode.
-function manifest_line(target: string, profile: string, flags: bool[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: i32): string {
+function manifest_line(target: string, profile: string, flags: bool[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: rtprofile.Recording): string {
   let names = ["harden", "pie", "sanitize", "backtrace", "size", "shared", "sandbox", "cover", "symbols", "optimize"];
   let out = "FERNBUILD1 target=" + target + " profile=" + profile;
   for i in 0..names.len() {
@@ -4373,8 +4374,8 @@ pub function (s: EmitState) lab_ref(payload: i64, l: Lab): EmitState {
   return s.mark("\x05", "");
 }
 
-pub function (s: EmitState) cfi(kind: i32, reg: i32, off: i32): EmitState {
-  buf_push_u64(s.recs, ((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | kind as i64) as u64);
+pub function (s: EmitState) cfi(kind: cfikind.CfiKind, reg: i32, off: i32): EmitState {
+  buf_push_u64(s.recs, ((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | cfikind.to_byte(kind) as i64) as u64);
   return s.mark("\x06", "");
 }
 

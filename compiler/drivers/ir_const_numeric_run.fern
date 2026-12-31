@@ -8,6 +8,7 @@ import "../semlower";
 import "../asm_ir";
 import "../asm_arm64_ir";
 import "../wasm_ir";
+import "../wasmframing";
 import "../asmcore";
 
 struct Rebuilt { cache: irtables.LowerResult[], i64s: i32, f64s: i32, value_f64s: i32 }
@@ -71,7 +72,7 @@ function main(): i32 {
   let d = semlower.driven(mod, target);
   let sub = rebuilt(d.sub);
   if target == "wasm32-wasi" {
-    write(wasm_ir.emit_module_mode_or_error_sub(d.full, false, false, sub));
+    write(wasm_ir.emit_module_mode_or_error_sub(d.full, wasmframing.CoreFraming, sub));
   } else if target == "arm64-linux" {
     write(asm_arm64_ir.emit_module_or_error_sub(d.full, false, sub, 0 as usize));
   } else {

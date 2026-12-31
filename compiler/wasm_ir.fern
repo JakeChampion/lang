@@ -25,6 +25,7 @@ import "./physicalbody";
 import "./wasmlocals";
 import "./rtbytecopy";
 import "./wasm_abort";
+import "./wasmframing";
 import "./valueclass";
 import "std/string";
 
@@ -1654,7 +1655,8 @@ pub function wasm_ir_deferrals_ok(cache: irtables.LowerResult[]): bool {
     && !module_erased_wide(cache);
 }
 
-pub function component_refused_need(needs: string[], io: bool, proxy: bool): string {
+pub function component_refused_need(needs: string[], framing: wasmframing.Framing, proxy: bool): string {
+  let io = framing == wasmframing.HostFraming;
   let i = 0;
   while i < needs.len() {
     let n = needs[i];
@@ -2628,22 +2630,22 @@ function read_dir_bytes_func_p2(): string {
     + "    (i32.store offset=4 (local.get $res) (local.get $out)) (local.get $res))\n";
 }
 
-function truncate_body(mode: i32): string {
-  if mode == 2 {
+function truncate_body(framing: wasmframing.Framing): string {
+  if framing == wasmframing.HostFraming {
     return truncate_func_p2();
   }
   return truncate_func();
 }
 
-function read_dir_body(fname: string, mode: i32, san: bool): string {
+function read_dir_body(fname: string, framing: wasmframing.Framing, san: bool): string {
   if fname.starts_with("__fern_read_dir_ino") {
     let raw = fname.ends_with("_bytes");
-    if mode == 2 {
+    if framing == wasmframing.HostFraming {
       return read_dir_ino_func_p2(fname, raw, san);
     }
     return read_dir_func_like(fname, !fname.starts_with("__fern_read_dir_ino_all"), true, raw, san);
   }
-  if mode == 2 {
+  if framing == wasmframing.HostFraming {
     return read_dir_func_p2(fname);
   }
   if fname == "__fern_read_dir_all" {
@@ -2707,7 +2709,7 @@ function read_dir_ino_func_p2(fname: string, raw: bool, san: bool): string {
   return o;
 }
 
-function need_push_owned(needs: string[], mode: i32): bool {
+function need_push_owned(needs: string[]): bool {
   return need(needs, "arr_push_owned") || need_dir_list(needs);
 }
 
@@ -3150,40 +3152,40 @@ pub function component_io_shims(needs: string[], stderr: bool, proxy: bool, lc: 
   return o;
 }
 
-pub function emit_ir_module_mode(mod: ast.Module, ir_cache: irtables.LowerResult[], mode: i32, sw: asmcore.Switches, physical: physicalbody.Collection, rt_lower: (ast.Module) => physicalbody.Lowered): string {
+pub function emit_ir_module_mode(mod: ast.Module, ir_cache: irtables.LowerResult[], framing: wasmframing.Framing, sw: asmcore.Switches, physical: physicalbody.Collection, rt_lower: (ast.Module) => physicalbody.Lowered): string {
   let sv = str_values(ir_cache);
   let cv = const_agg_values(ir_cache);
   let ft = fn_value_table(ir_cache);
-  let san = sw.sanitize && mode != 1;
+  let san = sw.sanitize && framing != wasmframing.PureFraming;
   let unit = emit_functions_ns("", mod, ir_cache, physical, san, sw.quick);
   let needs = needs_of(ir_cache);
-  if mode == 2 && module_is_proxy(mod) {
+  if framing == wasmframing.HostFraming && module_is_proxy(mod) {
     needs = needs.append("@proxy");
   }
-  if mode == 2 && calls_any(called_names(mod), stdin_builtins()) {
+  if framing == wasmframing.HostFraming && calls_any(called_names(mod), stdin_builtins()) {
     needs = needs.append("@stdin");
   }
   return emit_ir_module_units(
     with_runtime_units([WasmUnit { ns: "", text: unit, strs: sv, caggs: cv, fns: ft }], needs, rt_lower, san, sw.quick), mod,
-    needs, indirect_fn_sigs(ir_cache), mode, sw,
+    needs, indirect_fn_sigs(ir_cache), framing, sw,
   );
 }
 
-pub function ir_route_ok(lm: ast.Module, component: bool, io: bool, sub: ircore.Sub): bool {
-  return match ircore.gate(ircore.with_records(lm, sub), sub) { Some(g) => ir_route_final(g.cache, component, io, module_is_proxy(lm)), None => false };
+pub function ir_route_ok(lm: ast.Module, framing: wasmframing.Framing, sub: ircore.Sub): bool {
+  return match ircore.gate(ircore.with_records(lm, sub), sub) { Some(g) => ir_route_final(g.cache, framing, module_is_proxy(lm)), None => false };
 }
 
-pub function ir_route_final(cache: irtables.LowerResult[], component: bool, io: bool, proxy: bool): bool {
-  return wasm_ir_deferrals_ok(cache) && (!component || component_refused_need(needs_of(cache), io, proxy) == "");
+pub function ir_route_final(cache: irtables.LowerResult[], framing: wasmframing.Framing, proxy: bool): bool {
+  return wasm_ir_deferrals_ok(cache) && (framing == wasmframing.CoreFraming || component_refused_need(needs_of(cache), framing, proxy) == "");
 }
 
-pub function emit_module_mode_or_error_sub(mod: ast.Module, component: bool, io: bool, sub: ircore.Sub): string {
-  return emit_core_or_error_sub(mod, component, io, sub).wat;
+pub function emit_module_mode_or_error_sub(mod: ast.Module, framing: wasmframing.Framing, sub: ircore.Sub): string {
+  return emit_core_or_error_sub(mod, framing, sub).wat;
 }
 
 pub struct EmittedCore { wat: string, needs: string[] }
 
-pub function emit_core_or_error_sub(mod: ast.Module, component: bool, io: bool, sub: ircore.Sub): EmittedCore {
+pub function emit_core_or_error_sub(mod: ast.Module, framing: wasmframing.Framing, sub: ircore.Sub): EmittedCore {
   ircore.refuse_claims(sub.refused);
   let lm = ircore.with_records(route_normalized(mod), sub);
   let bad_import = wasm_unsupported_import(lm);
@@ -3191,20 +3193,13 @@ pub function emit_core_or_error_sub(mod: ast.Module, component: bool, io: bool, 
     eprint(bad_import);
     exit(1);
   }
-  let mode = 0;
-  if component {
-    mode = 1;
-    if io {
-      mode = 2;
-    }
-  }
   let g = match ircore.gate(lm, sub) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
   let cache = g.cache;
-  if ir_route_final(cache, component, io, module_is_proxy(lm)) {
-    return EmittedCore { wat: emit_ir_module_mode(lm, cache, mode, sub.switches, g.physical, sub.rt_lower), needs: runtime_needs(lm, needs_of(cache)) };
+  if ir_route_final(cache, framing, module_is_proxy(lm)) {
+    return EmittedCore { wat: emit_ir_module_mode(lm, cache, framing, sub.switches, g.physical, sub.rt_lower), needs: runtime_needs(lm, needs_of(cache)) };
   }
-  if component && wasm_ir_deferrals_ok(cache) {
-    eprint("fern: error: " + component_refused_need(needs_of(cache), io, module_is_proxy(lm))
+  if framing != wasmframing.CoreFraming && wasm_ir_deferrals_ok(cache) {
+    eprint("fern: error: " + component_refused_need(needs_of(cache), framing, module_is_proxy(lm))
       + " is not supported in a wasm component: the component framing has no import for it (build with -emit core-module for a preview1 module)");
     exit(1);
   }
@@ -10983,10 +10978,10 @@ function kernel_helper_parts(needs: string[], parts0: string[]): string[] {
   return parts;
 }
 
-function path_fs_bodies(parts: string[], needs: string[], mode: i32, san: bool): string[] {
+function path_fs_bodies(parts: string[], needs: string[], framing: wasmframing.Framing, san: bool): string[] {
   parts = path_fs_metadata_bodies(parts, needs, san);
-  parts = path_fs_link_bodies(parts, needs, mode);
-  return path_fs_directory_bodies(parts, needs, mode, san);
+  parts = path_fs_link_bodies(parts, needs, framing);
+  return path_fs_directory_bodies(parts, needs, framing, san);
 }
 
 function path_fs_metadata_bodies(parts: string[], needs: string[], san: bool): string[] {
@@ -11011,7 +11006,7 @@ function path_fs_metadata_bodies(parts: string[], needs: string[], san: bool): s
   return parts;
 }
 
-function path_fs_link_bodies(parts: string[], needs: string[], mode: i32): string[] {
+function path_fs_link_bodies(parts: string[], needs: string[], framing: wasmframing.Framing): string[] {
   if need(needs, "create_link") {
     parts = parts.append(create_link_func());
   }
@@ -11031,32 +11026,32 @@ function path_fs_link_bodies(parts: string[], needs: string[], mode: i32): strin
     parts = parts.append(writer_set_times_func());
   }
   if need(needs, "truncate") {
-    parts = parts.append(truncate_body(mode));
+    parts = parts.append(truncate_body(framing));
   }
   return parts;
 }
 
-function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, san: bool): string[] {
+function path_fs_directory_bodies(parts: string[], needs: string[], framing: wasmframing.Framing, san: bool): string[] {
   for name in ["read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all"] {
     if need(needs, name) {
-      parts = parts.append(read_dir_body("__fern_" + name, mode, san));
+      parts = parts.append(read_dir_body("__fern_" + name, framing, san));
       if name == "read_dir" {
-        if mode == 2 {
+        if framing == wasmframing.HostFraming {
           parts = parts.append(read_dir_bytes_func_p2());
         } else {
           parts = parts.append(read_dir_func_like("__fern_read_dir_bytes", true, false, true, false));
         }
       }
       if name == "read_dir_ino" || name == "read_dir_ino_all" {
-        parts = parts.append(read_dir_body("__fern_" + name + "_bytes", mode, san));
+        parts = parts.append(read_dir_body("__fern_" + name + "_bytes", framing, san));
       }
     }
   }
-  if mode != 2 && (need(needs, "read_dir_ino") || need(needs, "read_dir_ino_all")) {
+  if framing != wasmframing.HostFraming && (need(needs, "read_dir_ino") || need(needs, "read_dir_ino_all")) {
     parts = parts.append(wasi_kind_func());
   }
   if need(needs, "remove_dir_all") {
-    parts = parts.append(remove_dir_all_func(mode == 2));
+    parts = parts.append(remove_dir_all_func(framing == wasmframing.HostFraming));
   }
   if need(needs, "temp_dir") {
     parts = parts.append(temp_dir_func());
@@ -11064,24 +11059,24 @@ function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, s
   return parts;
 }
 
-pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: string[], fn_sigs: string[], mode: i32, sw: asmcore.Switches): string {
+pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: string[], fn_sigs: string[], framing: wasmframing.Framing, sw: asmcore.Switches): string {
   let lc = census_on(sw);
   needs = runtime_needs(mod, needs);
-  let reports_abort = mode != 1 && needs_abort(needs);
+  let reports_abort = framing != wasmframing.PureFraming && needs_abort(needs);
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   parts = parts.append("(module\n");
-  if mode == 0 {
+  if framing == wasmframing.CoreFraming {
     parts = parts.append(preview1_imports(needs, lc));
   }
   let stderr = component_uses_stderr(mod, needs) || lc;
-  if mode == 2 {
+  if framing == wasmframing.HostFraming {
     parts = parts.append(component_io_imports(needs, stderr, module_is_proxy(mod)));
     parts = parts.append(preview2_wasi_imports(needs, true));
   }
   parts = parts.append(extern_imports(mod));
   parts = parts.append(async_lower_imports(mod));
-  if lifts_async(mod, mode) {
+  if lifts_async(mod, framing) {
     parts = parts.append(async_lift_imports(mod));
   }
   let sv = unit_strs(units);
@@ -11092,7 +11087,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     }
   }
   let abort_to = sv.len();
-  let san = sw.sanitize && mode != 1;
+  let san = sw.sanitize && framing != wasmframing.PureFraming;
   if san {
     for text in wasm_abort.san_texts() {
       sv = sv.append(text);
@@ -11125,13 +11120,13 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   let shadow_lo = sandir + (if san { rawdir_cells() * 4 } else { 0 });
   let shadow = shadow_stack_bytes(needs);
   let heap_base = shadow_lo + shadow;
-  parts = parts.append(wasm_abort.helpers(abort_offsets, mode));
+  parts = parts.append(wasm_abort.helpers(abort_offsets, framing));
   if san {
     let san_at: i32[] = [];
     for i in 0..wasm_abort.san_texts().len() {
       san_at = san_at.append(str_literal_data(strs.offs[abort_to + i]));
     }
-    parts = parts.append(wasm_abort.san_helpers(san_at, mode));
+    parts = parts.append(wasm_abort.san_helpers(san_at, framing));
   }
   parts = parts.append("  (memory (export \"memory\") " + memory_limits(memory_min_pages(heap_base), sw.heap_limit) + ")\n");
   if shadow > 0 {
@@ -11175,7 +11170,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
       parts = parts.append("  (global $__fern_scalar_word" + util.i32_to_string(slot) + " (mut i64) (i64.const 0))\n");
     }
   }
-  let heaped = mode == 2 || module_extern_needs_heap(mod) || needs_fd_sync(needs) || need_open_file(needs) || need_any(needs, [
+  let heaped = framing == wasmframing.HostFraming || module_extern_needs_heap(mod) || needs_fd_sync(needs) || need_open_file(needs) || need_any(needs, [
     "free", "@allocates", "@uses_i32_to_string", "@uses_i64_to_string", "@uses_u64_to_string", "@uses_u32_to_string", "@uses_buf",
     "env", "stat", "lstat", "remove_file", "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "remove_dir_all", "temp_dir", "read_chunk", "read_chunk_bytes", "reader_close", "fd_stat", "reader_seek", "writer_truncate", "writer_set_times",
     "writer_write", "write_some", "write_bytes", "write_some_bytes", "wasm_poll", "wasm_name_lookup", "tcp_connect_with", "tcp_send_bytes", "tcp_send_buf", "tcp_listen", "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "tcp_accept", "tcp_accept_with", "tcp_local_port", "udp_bind", "udp_connect", "udp_sendto", "udp_sendto_bytes", "udp_recvfrom", "poll", "reactor_new", "reactor_ctl", "reactor_wait", "tcp_recv_into",
@@ -11193,9 +11188,9 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if need(needs, "@calls_set_args") {
     parts = parts.append(set_args_func());
   }
-  if mode == 2 {
+  if framing == wasmframing.HostFraming {
     parts = parts.append(component_io_shims(needs, stderr, module_is_proxy(mod), lc));
-  } else if mode == 1 && module_is_proxy(mod) && need(needs, "exit") {
+  } else if framing == wasmframing.PureFraming && module_is_proxy(mod) && need(needs, "exit") {
     parts = parts.append(proxy_exit_shim());
   }
   if need(needs, "@uses_buf") {
@@ -11238,30 +11233,30 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if need(needs, "@uses_u32_to_string") {
     parts = parts.append(u32_to_string_helper());
   }
-  if mode != 2 && (need(needs, "monotonic_ns") || need(needs, "now_unix_ms") || need(needs, "now_ns")) {
+  if framing != wasmframing.HostFraming && (need(needs, "monotonic_ns") || need(needs, "now_unix_ms") || need(needs, "now_ns")) {
     parts = parts.append(clock_funcs());
   }
-  if mode != 2 && need(needs, "clock_resolution") {
+  if framing != wasmframing.HostFraming && need(needs, "clock_resolution") {
     parts = parts.append(clock_resolution_func());
   }
-  if mode != 2 && need(needs, "args") {
+  if framing != wasmframing.HostFraming && need(needs, "args") {
     parts = parts.append(args_func(need(needs, "@calls_set_args")));
   }
-  if mode != 2 && need(needs, "env") {
+  if framing != wasmframing.HostFraming && need(needs, "env") {
     parts = parts.append(env_func());
   }
-  if mode != 2 && need(needs, "environ") {
+  if framing != wasmframing.HostFraming && need(needs, "environ") {
     parts = parts.append(environ_func());
   }
   if needs_io_error(needs) {
     parts = parts.append(build_io_error_func(strs, san));
   }
-  parts = path_fs_bodies(parts, needs, mode, san);
+  parts = path_fs_bodies(parts, needs, framing, san);
   if need(needs, "sleep_ms") {
-    parts = parts.append(sleep_ms_func(mode == 2));
+    parts = parts.append(sleep_ms_func(framing == wasmframing.HostFraming));
   }
   if need(needs, "sleep_ns") {
-    parts = parts.append(sleep_ns_func(mode == 2));
+    parts = parts.append(sleep_ns_func(framing == wasmframing.HostFraming));
   }
   if need(needs, "wasm_poll") {
     parts = parts.append(wasm_poll_func());
@@ -11274,7 +11269,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   }
   if module_has_extern_composite_result(mod) || export_needs_realloc(mod) || need_any(needs, [
     "wasm_poll", "poll", "tcp_send_bytes", "tcp_send_buf", "udp_recvfrom", "reactor_wait", "tcp_recv_into",
-  ]) || mode == 2 && (need_any(needs, ["env", "environ", "args"]) || need_preopen_p2(needs) || need_fd_read(needs)) {
+  ]) || framing == wasmframing.HostFraming && (need_any(needs, ["env", "environ", "args"]) || need_preopen_p2(needs) || need_fd_read(needs)) {
     parts = parts.append(cabi_realloc_helper());
   }
   if need_any(needs, ["tcp_connect_with", "tcp_listen", "tcp_listen_with", "udp_bind", "wasm_name_lookup"]) {
@@ -11369,22 +11364,22 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if need(needs, "read_file") || need(needs, "read_chunk") || need(needs, "read_dir") || need(needs, "read_dir_all") || need(needs, "read_dir_ino") || need(needs, "read_dir_ino_all") || need(needs, "read_link") {
     parts = parts.append(utf8_valid_func());
   }
-  if mode == 0 && p1_fd_read(needs) {
+  if framing == wasmframing.CoreFraming && p1_fd_read(needs) {
     parts = parts.append(fd_read_func());
   }
-  if mode != 2 && need(needs, "read_file") {
+  if framing != wasmframing.HostFraming && need(needs, "read_file") {
     parts = parts.append(readfile_func());
   }
-  if mode != 2 && need(needs, "map_file") {
+  if framing != wasmframing.HostFraming && need(needs, "map_file") {
     parts = parts.append(readfile_named("$__fern_map_file", false));
   }
-  if mode != 2 && need(needs, "read_file_bytes") {
+  if framing != wasmframing.HostFraming && need(needs, "read_file_bytes") {
     parts = parts.append(readfile_bytes_func());
   }
-  if mode != 2 && need(needs, "write_file") {
+  if framing != wasmframing.HostFraming && need(needs, "write_file") {
     parts = parts.append(writefile_func());
   }
-  if mode != 2 && need(needs, "write_file_bytes") {
+  if framing != wasmframing.HostFraming && need(needs, "write_file_bytes") {
     parts = parts.append(writefile_bytes_func(false));
   }
   if need_open_file(needs) {
@@ -11397,13 +11392,13 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     parts = parts.append(writer_write_func());
   }
   if need(needs, "write_some") {
-    parts = parts.append(writer_write_some_func(mode == 2));
+    parts = parts.append(writer_write_some_func(framing == wasmframing.HostFraming));
   }
   if need(needs, "write_bytes") {
-    parts = parts.append(writer_bytes_func(true, mode == 2));
+    parts = parts.append(writer_bytes_func(true, framing == wasmframing.HostFraming));
   }
   if need(needs, "write_some_bytes") {
-    parts = parts.append(writer_bytes_func(false, mode == 2));
+    parts = parts.append(writer_bytes_func(false, framing == wasmframing.HostFraming));
   }
   if need(needs, "read_chunk") {
     parts = parts.append(reader_read_chunk_func());
@@ -11412,13 +11407,13 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     parts = parts.append(reader_read_chunk_bytes_func());
   }
   if need(needs, "reader_close") {
-    parts = parts.append(reader_close_func(mode == 0 && need(needs, "reader_seek")));
+    parts = parts.append(reader_close_func(framing == wasmframing.CoreFraming && need(needs, "reader_seek")));
   }
   if need(needs, "fd_stat") {
     parts = parts.append(fd_stat_func(san));
   }
   parts = parts.append(fd_sync_funcs(needs));
-  if mode == 0 && need(needs, "reader_seek") {
+  if framing == wasmframing.CoreFraming && need(needs, "reader_seek") {
     parts = parts.append(fd_seek_func());
   }
   if need(needs, "reader_seek") {
@@ -11497,7 +11492,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if needs_arr_push && !split_emits_push {
     parts = parts.append(arr_push_helper());
   }
-  if need_push_owned(needs, mode) || split_emits_push {
+  if need_push_owned(needs) || split_emits_push {
     parts = parts.append(arr_push_owned_helper(heap_base));
   }
   if need(needs, "arr_push_i64") || need(needs, "arr_push_owned_i64") {
@@ -11524,10 +11519,10 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if need(needs, "arr_push_owned_u16") {
     parts = parts.append(arr_push_owned_wide_helper("u16", "i32", heap_base));
   }
-  if mode != 2 && need(needs, "random_bytes") {
+  if framing != wasmframing.HostFraming && need(needs, "random_bytes") {
     parts = parts.append(random_bytes_ir_func());
   }
-  if mode != 2 && need(needs, "random_i32") {
+  if framing != wasmframing.HostFraming && need(needs, "random_i32") {
     parts = parts.append(random_i32_func());
   }
   if need(needs, "print_str") {
@@ -11553,7 +11548,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   if !asmcore.has_main(mod) {
     parts = parts.append("  (func $main (result i32)\n    (i32.const 0))\n");
   }
-  if mode == 0 {
+  if framing == wasmframing.CoreFraming {
     parts = parts.append(lc_report_and_exit_wrapper(lc, sw.sanitize, quar, need(needs, "@calls_set_args"), need(needs, "reader_seek"), stab));
     parts = parts.append(xps);
     if lc {
@@ -11569,10 +11564,10 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   }
   parts = parts.append("  (export \"main\" (func $main))\n");
   parts = parts.append(xps);
-  if lifts_async(mod, mode) {
+  if lifts_async(mod, framing) {
     parts = parts.append(async_lift_wrappers(mod));
   }
-  parts = parts.append(component_run_entry(lc && !module_is_proxy(mod), sw.sanitize, quar, need(needs, "@calls_set_args"), mode == 2 && need_fd_table(needs), low_byte_wat(main_result_wat(mod)), stab));
+  parts = parts.append(component_run_entry(lc && !module_is_proxy(mod), sw.sanitize, quar, need(needs, "@calls_set_args"), framing == wasmframing.HostFraming && need_fd_table(needs), low_byte_wat(main_result_wat(mod)), stab));
   parts = parts.append("  (export \"_lang_run\" (func $__fern_lang_run)))\n");
   return util.str_join_chunks(parts);
 }
@@ -12978,8 +12973,8 @@ pub function extern_exports(mod: ast.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function lifts_async(mod: ast.Module, mode: i32): bool {
-  return mode == 2 && !module_is_proxy(mod) && async_exports(mod).len() > 0;
+function lifts_async(mod: ast.Module, framing: wasmframing.Framing): bool {
+  return framing == wasmframing.HostFraming && !module_is_proxy(mod) && async_exports(mod).len() > 0;
 }
 
 pub function async_exports(mod: ast.Module): ast.FuncDecl[] {

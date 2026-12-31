@@ -1,0 +1,45 @@
+// The CFI directives that the emitters write, as text or as a record.
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum CfiKind {
+  StartProcCfi,
+  EndProcCfi,
+  DefCfaOffsetCfi,
+  DefCfaRegisterCfi,
+  DefCfaCfi,
+  OffsetCfi,
+  RememberStateCfi,
+  RestoreStateCfi,
+  NegateRaStateCfi,
+}
+
+// The byte of a kind in a record.
+pub function to_byte(kind: CfiKind): i32 {
+  return match kind {
+    StartProcCfi => 1,
+    EndProcCfi => 2,
+    DefCfaOffsetCfi => 3,
+    DefCfaRegisterCfi => 4,
+    DefCfaCfi => 5,
+    OffsetCfi => 6,
+    RememberStateCfi => 7,
+    RestoreStateCfi => 8,
+    NegateRaStateCfi => 9,
+  };
+}
+
+pub function of_byte(byte: i32): Option[CfiKind] {
+  return match byte {
+    1 => Some(StartProcCfi),
+    2 => Some(EndProcCfi),
+    3 => Some(DefCfaOffsetCfi),
+    4 => Some(DefCfaRegisterCfi),
+    5 => Some(DefCfaCfi),
+    6 => Some(OffsetCfi),
+    7 => Some(RememberStateCfi),
+    8 => Some(RestoreStateCfi),
+    9 => Some(NegateRaStateCfi),
+    _ => None,
+  };
+}

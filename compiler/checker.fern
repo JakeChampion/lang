@@ -54146,25 +54146,22 @@ function shared_literal_variant(name: string, want: typeinfo.Type, s: Scope): Op
 // A parsed binding has a declaration ID within its source module. Generated
 // bindings keep their coordinates. A generated range also needs its loop line.
 // Each form keeps the binding name through copies and specialization.
-const LIT_NO_SITE: i32 = 0;
+@derive(cmp.Eq)
+enum LitSiteKind {
+  NoSite,
+  ParsedSite,
+  GeneratedSite,
+  RangeSite,
+  // The literal result of a lambda argument, at the position of the lambda.
+  LambdaSite,
+  // The literal result of an open generic call in a literal tree, or of a
+  // field of one, at the position of the call or the field.
+  CallSite,
+  // The scrutinee of a match, at its position.
+  ScrutineeSite,
+}
 
-const LIT_PARSED_BINDING: i32 = 1;
-
-const LIT_GENERATED_LOCAL: i32 = 2;
-
-const LIT_RANGE_SITE: i32 = 3;
-
-// The literal result of a lambda argument, at the position of the lambda.
-const LIT_LAMBDA_RESULT: i32 = 4;
-
-// The literal result of an open generic call in a literal tree, or of a
-// field of one, at the position of the call or the field.
-const LIT_CALL_RESULT: i32 = 5;
-
-struct LitBindingSite { name: string, kind: i32, position: i64, range_line: i32 }
-
-// The scrutinee of a match, at its position.
-const LIT_SCRUTINEE: i32 = 6;
+struct LitBindingSite { name: string, kind: LitSiteKind, position: i64, range_line: i32 }
 
 // A local that holds a composite of literals, or a scrutinee. Its type has
 // the marker of the group of each literal part. The rewrite gives the settled
@@ -54174,7 +54171,7 @@ struct LitPlace { site: LitBindingSite, held: typeinfo.Type, settles: bool }
 struct LitBindingIndex { sites: LitBindingSite[], heads: i32[], next: i32[] }
 
 function lit_no_binding(): LitBindingSite {
-  return LitBindingSite { name: "", kind: LIT_NO_SITE, position: 0i64, range_line: 0 };
+  return LitBindingSite { name: "", kind: NoSite, position: 0i64, range_line: 0 };
 }
 
 function lit_site_bucket(site: LitBindingSite, count: i32): i32 {
@@ -54188,7 +54185,7 @@ function lit_binding_index(sites: LitBindingSite[]): LitBindingIndex {
   let i = sites.len();
   while i > 0 {
     i -= 1;
-    if sites[i].kind == LIT_NO_SITE {
+    if sites[i].kind == NoSite {
       continue;
     }
     let bucket = lit_site_bucket(sites[i], heads.len());
@@ -54213,9 +54210,32 @@ function (ix: LitBindingIndex) find(site: LitBindingSite): i32 {
   return -1;
 }
 
-// The slot distinguishes call arguments and receiver facts. Float facts use
-// the expression kind and its name or operator to distinguish shared positions.
-struct LitExprSite { position: i64, slot: i32, detail: string }
+// What the literal of a LitExprSite is. The first four are a part of a call
+// or of a match, and the others are the form of a float expression.
+@derive(cmp.Eq)
+enum LitPart {
+  // The argument `slot` of a call. The receiver is the slot after the last
+  // argument.
+  ArgumentPart,
+  // The receiver of an append or a with call on an array literal.
+  StepReceiverPart,
+  // A value block whose branches take the joined type.
+  BlockValuePart,
+  // A struct literal that a match reads.
+  ScrutineePart,
+  IdentPart,
+  FieldPart,
+  IndexPart,
+  UnaryPart,
+  BinaryPart,
+  CallPart,
+  NumberPart,
+  OtherPart,
+}
+
+// `detail` has the name or the operator of a float expression, for two at one
+// position.
+struct LitExprSite { position: i64, part: LitPart, slot: i32, detail: string }
 
 struct LitExprIndex { sites: LitExprSite[], heads: i32[], next: i32[] }
 
@@ -54248,7 +54268,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
   let i = start;
   while i >= 0 {
     let site = ix.sites[i];
-    if site.position == wanted.position && site.slot == wanted.slot && site.detail == wanted.detail {
+    if site.position == wanted.position && site.part == wanted.part && site.slot == wanted.slot && site.detail == wanted.detail {
       return i;
     }
     i = ix.next[i];
@@ -56486,11 +56506,11 @@ function (st: LitInfer) with_lit_place(place: LitPlace): LitInfer {
 
 // lit_scrutinee_arg is the site of a composite literal that is a scrutinee.
 function lit_scrutinee_arg(e: ast.Expr): LitExprSite {
-  return LitExprSite { position: source_position(expr_line(e), expr_col(e)), slot: LIT_SCRUTINEE_ARG, detail: "" };
+  return LitExprSite { position: source_position(expr_line(e), expr_col(e)), part: ScrutineePart, slot: 0, detail: "" };
 }
 
 function lit_scrutinee_site(e: ast.Expr): LitBindingSite {
-  return LitBindingSite { name: "", kind: LIT_SCRUTINEE, position: source_position(expr_line(e), expr_col(e)), range_line: 0 };
+  return LitBindingSite { name: "", kind: ScrutineeSite, position: source_position(expr_line(e), expr_col(e)), range_line: 0 };
 }
 
 // lit_place_at is the type that the literal pass gave the place at site.
@@ -56525,13 +56545,13 @@ function keyed_id(s: Scope, st: LitInfer): i32 {
 
 function lit_call_result_site(e: ast.Expr): LitBindingSite {
   if let ast.ExprFieldAccess(fa) = e {
-    return LitBindingSite { name: ".", kind: LIT_CALL_RESULT, position: source_position(fa.line, fa.col), range_line: 0 };
+    return LitBindingSite { name: ".", kind: CallSite, position: source_position(fa.line, fa.col), range_line: 0 };
   }
   if let ast.ExprCall(c) = e {
-    return LitBindingSite { name: "()", kind: LIT_CALL_RESULT, position: source_position(c.line, c.col), range_line: 0 };
+    return LitBindingSite { name: "()", kind: CallSite, position: source_position(c.line, c.col), range_line: 0 };
   }
   if let ast.ExprIndex(ix) = e {
-    return LitBindingSite { name: "[]", kind: LIT_CALL_RESULT, position: source_position(ix.line, ix.col), range_line: 0 };
+    return LitBindingSite { name: "[]", kind: CallSite, position: source_position(ix.line, ix.col), range_line: 0 };
   }
   return lit_no_binding();
 }
@@ -56542,7 +56562,7 @@ function lit_call_result_site(e: ast.Expr): LitBindingSite {
 function lit_call_result_key(e: ast.Expr, s: Scope): i32 {
   let site = lit_call_result_site(e);
   let k = s.lit_keys.len() - 1;
-  while k >= 0 && (s.lit_keys[k].kind == LIT_CALL_RESULT || s.lit_keys[k].kind == LIT_NO_SITE) {
+  while k >= 0 && (s.lit_keys[k].kind == CallSite || s.lit_keys[k].kind == NoSite) {
     if lit_site_eq(s.lit_keys[k], site) {
       return k;
     }
@@ -56645,7 +56665,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 }
 
 function lit_lambda_site(lm: ast.ExprLambda): LitBindingSite {
-  return LitBindingSite { name: "", kind: LIT_LAMBDA_RESULT, position: source_position(lm.line, lm.col), range_line: 0 };
+  return LitBindingSite { name: "", kind: LambdaSite, position: source_position(lm.line, lm.col), range_line: 0 };
 }
 
 // lit_lambda_literal_result gives a group of its own to the result of the
@@ -57692,9 +57712,9 @@ function lit_joined_block(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
       if ast.is_value_block(c) {
-        let site = lit_arg_site(c, LIT_BLOCK_VALUE);
+        let site = lit_call_part(c, BlockValuePart);
         for i in 0..st.pargs.len() {
-          if st.pargs[i].slot == LIT_BLOCK_VALUE && st.pargs[i].position == site.position {
+          if st.pargs[i].part == BlockValuePart && st.pargs[i].position == site.position {
             return (st.ptypes[i], st, true);
           }
         }
@@ -59518,7 +59538,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     let (recv, arg, step) = array_step(c);
     if step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem)) || empty_array_rooted(recv)) {
       let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
-      return LitInfer { ...out, pargs: out.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
+      return LitInfer { ...out, pargs: out.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
     st = lit_type_demand(lit_place_type(array_step_root(e), s), typeinfo.TypeArray(wa), st);
   }
@@ -61273,18 +61293,12 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   return lit_part_demand(c, sig, k, tp, w, s, out);
 }
 
-// The argument index that names the receiver of an append or a with call on
-// an array literal.
-const LIT_STEP_RECV: i32 = -1;
-
-// The slot of a value block whose branches take the joined type.
-const LIT_BLOCK_VALUE: i32 = -2;
-
-// The slot of a struct literal that a match reads.
-const LIT_SCRUTINEE_ARG: i32 = -4;
-
 function lit_arg_site(c: ast.ExprCall, arg: i32): LitExprSite {
-  return LitExprSite { position: source_position(c.line, c.col), slot: arg, detail: "" };
+  return LitExprSite { position: source_position(c.line, c.col), part: ArgumentPart, slot: arg, detail: "" };
+}
+
+function lit_call_part(c: ast.ExprCall, part: LitPart): LitExprSite {
+  return LitExprSite { position: source_position(c.line, c.col), part: part, slot: 0, detail: "" };
 }
 
 // variant_payload_types is the payload types of a variant constructor call,
@@ -61755,7 +61769,7 @@ function lit_call(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 function lit_given_whole(c: ast.ExprCall, k: i32, st: LitInfer): typeinfo.Type {
   let site = lit_arg_site(c, k);
   for i in 0..st.pargs.len() {
-    if st.pargs[i].position == site.position && st.pargs[i].slot == k && settled_type(st.ptypes[i]) {
+    if st.pargs[i].position == site.position && st.pargs[i].part == ArgumentPart && st.pargs[i].slot == k && settled_type(st.ptypes[i]) {
       return st.ptypes[i];
     }
   }
@@ -62529,46 +62543,32 @@ function lit_float_needed(have: typeinfo.Type, want: typeinfo.Type): bool {
   return false;
 }
 
-const LIT_FLOAT_IDENT: i32 = 1;
-
-const LIT_FLOAT_FIELD: i32 = 2;
-
-const LIT_FLOAT_INDEX: i32 = 3;
-
-const LIT_FLOAT_UNARY: i32 = 4;
-
-const LIT_FLOAT_BINARY: i32 = 5;
-
-const LIT_FLOAT_CALL: i32 = 6;
-
-const LIT_FLOAT_NUMBER: i32 = 7;
-
 function lit_float_site(e: ast.Expr): LitExprSite {
   let pos = source_position(expr_line(e), expr_col(e));
   match e {
     ast.ExprIdent(id) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_IDENT, detail: id.name };
+      return LitExprSite { position: pos, part: IdentPart, slot: 0, detail: id.name };
     },
     ast.ExprFieldAccess(fa) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_FIELD, detail: fa.field };
+      return LitExprSite { position: pos, part: FieldPart, slot: 0, detail: fa.field };
     },
     ast.ExprIndex(_) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_INDEX, detail: "" };
+      return LitExprSite { position: pos, part: IndexPart, slot: 0, detail: "" };
     },
     ast.ExprUnary(u) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_UNARY, detail: ast.unary_text(u.op) };
+      return LitExprSite { position: pos, part: UnaryPart, slot: 0, detail: ast.unary_text(u.op) };
     },
     ast.ExprBinary(b) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_BINARY, detail: ast.binary_text(b.op) };
+      return LitExprSite { position: pos, part: BinaryPart, slot: 0, detail: ast.binary_text(b.op) };
     },
     ast.ExprCall(_) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_CALL, detail: "" };
+      return LitExprSite { position: pos, part: CallPart, slot: 0, detail: "" };
     },
     ast.ExprNumber(_) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_NUMBER, detail: "" };
+      return LitExprSite { position: pos, part: NumberPart, slot: 0, detail: "" };
     },
     _ => {
-      return LitExprSite { position: 0i64, slot: 0, detail: "" };
+      return LitExprSite { position: 0i64, part: OtherPart, slot: 0, detail: "" };
     }
   }
 }
@@ -63730,7 +63730,7 @@ function lit_float_join_group(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer 
 // lit_group_holds_local is true when the group r holds the group of a local.
 function lit_group_holds_local(st: LitInfer, r: i32): bool {
   for i in 0..st.parent.len() {
-    if st.keys[i].kind != LIT_NO_SITE && lit_find(st, i) == r {
+    if st.keys[i].kind != NoSite && lit_find(st, i) == r {
       return true;
     }
   }
@@ -63885,7 +63885,7 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
   }
   let (part, more, found) = lit_composite_part(arg, s, st);
   let linked = lit_type_link(elem, part, more);
-  return (whole, LitInfer { ...linked, pargs: linked.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: linked.ptypes.append(whole) }, any || found);
+  return (whole, LitInfer { ...linked, pargs: linked.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: linked.ptypes.append(whole) }, any || found);
 }
 
 // lit_value_composite gives the type of a value `if`, `match` or block whose
@@ -65380,14 +65380,14 @@ function lit_return_ids(stmts: ast.Stmt[], s: Scope, keys: LitBindingSite[], ids
 }
 
 function lit_parsed_site(name: string, line: i32, id: i32): LitBindingSite {
-  return LitBindingSite { name: name, kind: LIT_PARSED_BINDING, position: source_position(util.pos_file_index(line), id), range_line: 0 };
+  return LitBindingSite { name: name, kind: ParsedSite, position: source_position(util.pos_file_index(line), id), range_line: 0 };
 }
 
 function lit_var_site(v: ast.StmtVar): LitBindingSite {
   if v.decl_id > 0 {
     return lit_parsed_site(v.name, v.line, v.decl_id);
   }
-  return LitBindingSite { name: v.name, kind: LIT_GENERATED_LOCAL, position: source_position(v.line, v.col), range_line: 0 };
+  return LitBindingSite { name: v.name, kind: GeneratedSite, position: source_position(v.line, v.col), range_line: 0 };
 }
 
 function lit_range_site(fr: ast.StmtFor): LitBindingSite {
@@ -65395,7 +65395,7 @@ function lit_range_site(fr: ast.StmtFor): LitBindingSite {
     return lit_parsed_site(fr.var_name, fr.line, fr.decl_id);
   }
   let lo = lit_range_bounds(fr.iter)[0];
-  return LitBindingSite { name: fr.var_name, kind: LIT_RANGE_SITE, position: source_position(ast.expr_line(lo), ast.expr_col(lo)), range_line: fr.line };
+  return LitBindingSite { name: fr.var_name, kind: RangeSite, position: source_position(ast.expr_line(lo), ast.expr_col(lo)), range_line: fr.line };
 }
 
 function lit_range_bounds(iter: ast.Expr): ast.Expr[] {
@@ -65708,7 +65708,7 @@ function lit_for_site(fr: ast.StmtFor): LitBindingSite {
   if fr.decl_id > 0 && fr.line != 0 {
     return lit_parsed_site(fr.var_name, fr.line, fr.decl_id);
   }
-  return LitBindingSite { name: fr.var_name, kind: LIT_RANGE_SITE, position: source_position(ast.expr_line(fr.iter), ast.expr_col(fr.iter)), range_line: fr.line };
+  return LitBindingSite { name: fr.var_name, kind: RangeSite, position: source_position(ast.expr_line(fr.iter), ast.expr_col(fr.iter)), range_line: fr.line };
 }
 
 // lit_settle_to_ref gives each literal leaf of the array or tuple literal e
@@ -66406,7 +66406,7 @@ function lit_rewrites(st: LitInfer, s: Scope): LitRewrite {
   let ix = lit_binding_index(st.keys);
   for k in 0..st.keys.len() {
     let site = st.keys[k];
-    if site.kind == LIT_NO_SITE {
+    if site.kind == NoSite {
       tags = tags.append("");
       continue;
     }
@@ -66468,7 +66468,7 @@ function lit_rewrites(st: LitInfer, s: Scope): LitRewrite {
   let bindings = lit_binding_index(ok);
   let lambdas = false;
   for site in ok {
-    lambdas = lambdas || site.kind == LIT_LAMBDA_RESULT;
+    lambdas = lambdas || site.kind == LambdaSite;
   }
   if st.cargs.len() == 0 && st.eargs.len() == 0 && st.pargs.len() == 0 && st.fkeys.len() == 0 && st.xkeys.len() == 0 && st.rkeys.len() == 0 && st.operands.len() == 0 {
     let empty = LitExprIndex { sites: st.cargs, heads: [], next: [] };
@@ -66907,8 +66907,8 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
     return (e, rw, false);
   }
   if let ast.ExprCall(c) = e {
-    let scalar = lit_first_call_arg(rw.cargs, c, 0);
-    let composite = lit_first_call_arg(rw.pargs, c, LIT_BLOCK_VALUE);
+    let scalar = lit_first_call_arg(rw.cargs, c);
+    let composite = lit_first_call_arg(rw.pargs, c);
     if scalar >= 0 || composite >= 0 {
       return (lit_rewrite_call(c, rw, scalar, composite), rw, true);
     }
@@ -66986,13 +66986,13 @@ function lit_call_slots(c: ast.ExprCall): i32 {
 
 // All arguments of a call share a bucket. Keep the first applicable row for
 // subsequent lookups, including the receiver of a call with zero arguments.
-function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall, first: i32): i32 {
+function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall): i32 {
   let pos = source_position(c.line, c.col);
   let slots = lit_call_slots(c);
   let i = ix.first(pos);
   while i >= 0 {
     let site = ix.sites[i];
-    if site.position == pos && site.slot >= first && site.slot < slots {
+    if site.position == pos && site.part != ScrutineePart && (site.part != ArgumentPart || site.slot < slots) {
       return i;
     }
     i = ix.next[i];
@@ -67001,7 +67001,7 @@ function lit_first_call_arg(ix: LitExprIndex, c: ast.ExprCall, first: i32): i32 
 }
 
 function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composite: i32): ast.Expr {
-  let block = rw.pargs.find_from(lit_arg_site(c, LIT_BLOCK_VALUE), composite);
+  let block = rw.pargs.find_from(lit_call_part(c, BlockValuePart), composite);
   if block >= 0 {
     let t = rw.ptypes[block];
     if let Some(ast.ExprCall(settled)) = map_block_values(ast.ExprCall(c), typeinfo.spelling(t), (tail: ast.Expr) => lit_settle_part_arg(tail, t)) {
@@ -67039,7 +67039,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     callee = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj });
   }
   let (ce, ca, ch) = astwalk.map_expr_where(callee, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-  let rt = rw.pargs.find_from(lit_arg_site(c, LIT_STEP_RECV), composite);
+  let rt = rw.pargs.find_from(lit_call_part(c, StepReceiverPart), composite);
   if rt >= 0 {
     return settle_array_step(ast.ExprCall(ast.ExprCall { ...c, callee: ce, args: args }), rw.ptypes[rt]);
   }

@@ -794,13 +794,13 @@ pub function never_returns(ins: SInst): bool {
 
 // Whether a counted call of the kind `kind` clobbers the float registers. A
 // cold call saves the live ones, and an inline count changes none.
-pub function clobbers_floats(kind: i32): bool {
-  return kind != COLD_SLOW && kind != COLD_BRANCH && kind != COLD_INLINE;
+pub function clobbers_floats(kind: CallCost): bool {
+  return kind != SlowCall && kind != BranchCall && kind != InlineCount;
 }
 
 // For each position, whether a counted call there clobbers the float
 // registers.
-pub function float_call_positions(f: SFunc, cold: i32[]): bool[] {
+pub function float_call_positions(f: SFunc, cold: CallCost[]): bool[] {
   let out: bool[] = [];
   for blk in f.blocks {
     for k in 0..blk.insts.len() {
@@ -863,12 +863,12 @@ pub function counted_call(blk: SBlock, k: i32): bool {
 
 // For each position, whether a counted call there clobbers the caller
 // registers: a cold call saves what it needs itself.
-pub function hard_call_positions(f: SFunc, cold: i32[]): bool[] {
+pub function hard_call_positions(f: SFunc, cold: CallCost[]): bool[] {
   let out: bool[] = [];
   for blk in f.blocks {
     for k in 0..blk.insts.len() {
       let pos = out.len();
-      out = out.append(counted_call(blk, k) && (cold.len() == 0 || cold[pos] == COLD_NONE));
+      out = out.append(counted_call(blk, k) && (cold.len() == 0 || cold[pos] == HardCall));
     }
     out = out.append(false);
   }
@@ -969,30 +969,43 @@ pub function frame_split(f: SFunc, at: i32[], ok: bool[], tied: i32[], fwd: i32[
   return FrameSplit { early: early, sites: sites };
 }
 
-pub const COLD_NONE: i32 = 0;
+// What a call at a position costs the values that live across it.
+@derive(cmp.Eq)
+pub enum CallCost {
+  // The call changes each caller register.
+  HardCall,
+  // The call saves the registers that it needs.
+  SlowCall,
+  // The same, in a cold block or behind an inline test.
+  BranchCall,
+  InlineCount,
+  // A call of a routine that changes only the registers that `light_call`
+  // names. A value that lives across it keeps any other register, and the
+  // call saves nothing.
+  LightCall,
+  // An inline kernel. It calls nothing, and it changes only the registers that
+  // the emitter names for its position. A value that lives across it keeps any
+  // other register.
+  KernelCall,
+}
 
-pub const COLD_SLOW: i32 = 1;
+function call_cost_text(cost: CallCost): string {
+  return match cost {
+    HardCall => "no",
+    SlowCall => "slow",
+    BranchCall => "branch",
+    InlineCount => "inline",
+    LightCall => "light",
+    KernelCall => "kernel",
+  };
+}
 
-pub const COLD_BRANCH: i32 = 2;
-
-pub const COLD_INLINE: i32 = 3;
-
-// A call of a routine that changes only the registers that `light_call`
-// names. A value that lives across it keeps any other register, and the
-// call saves nothing.
-pub const COLD_LIGHT: i32 = 4;
-
-// An inline kernel. It calls nothing, and it changes only the registers that
-// the emitter names for its position. A value that lives across it keeps any
-// other register.
-pub const COLD_KERNEL: i32 = 5;
-
-// `cold` with COLD_KERNEL at each position that has a mask in `clobbers`.
+// `cold` with KernelCall at each position that has a mask in `clobbers`.
 // A kernel in a cold block is a kernel: it saves nothing.
-pub function with_kernels(cold: i32[], clobbers: i32[]): i32[] {
+pub function with_kernels(cold: CallCost[], clobbers: i32[]): CallCost[] {
   for pos in 0..cold.len() {
     if clobbers[pos] != 0 {
-      cold = cold.with(pos, COLD_KERNEL);
+      cold = cold.with(pos, KernelCall);
     }
   }
   return cold;
@@ -1000,15 +1013,15 @@ pub function with_kernels(cold: i32[], clobbers: i32[]): i32[] {
 
 // `light` says the box routines of the build change only the result and
 // their arguments.
-pub function cold_positions(f: SFunc, size: bool, back: bool, light: bool): i32[] {
+pub function cold_positions(f: SFunc, size: bool, back: bool, light: bool): CallCost[] {
   let cold = cold_blocks(f);
-  let out: i32[] = [];
+  let out: CallCost[] = [];
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     for k in 0..blk.insts.len() {
       out = out.append(cold_kind(blk, k, cold[bi], size, back, light));
     }
-    out = out.append(COLD_NONE);
+    out = out.append(HardCall);
   }
   return out;
 }
@@ -1053,27 +1066,27 @@ pub function inline_release(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && (ins.str == "__fern_rc_dec" && !sole_release(ins) && !static_release(ins) || ins.imm == 7 && ins.str.starts_with("__sem_release_"));
 }
 
-function cold_kind(blk: SBlock, k: i32, cold: bool, size: bool, back: bool, light: bool): i32 {
+function cold_kind(blk: SBlock, k: i32, cold: bool, size: bool, back: bool, light: bool): CallCost {
   let ins = blk.insts[k];
   if light && light_call(ins) {
-    return COLD_LIGHT;
+    return LightCall;
   }
   if !size && inline_release(ins) {
-    return COLD_BRANCH;
+    return BranchCall;
   }
   if cold_call(ins) || back && back_copy_call(ins) {
-    return COLD_SLOW;
+    return SlowCall;
   }
   if rc_inlined(ins) {
-    return if size { COLD_NONE } else { COLD_INLINE };
+    return if size { HardCall } else { InlineCount };
   }
   if cold_branch(blk, k, cold) {
-    return COLD_BRANCH;
+    return BranchCall;
   }
   if slow_reuse_call(ins, size) {
-    return COLD_SLOW;
+    return SlowCall;
   }
-  return COLD_NONE;
+  return HardCall;
 }
 
 // A call in a cold block, or an allocation for a null token.
@@ -1353,7 +1366,7 @@ function spans_clobber(c: Clobbering, lo: i32, hi: i32, v: i32): bool {
 
 // Whether each value needs a home that a call keeps. `floats` marks the
 // values of the float class.
-function hard_spans(f: SFunc, bw: i32[], cold: i32[], lo: i32[], hi: i32[], weight: i32[], floats: bool[], integer: Clobbering, floating: Clobbering): bool[] {
+function hard_spans(f: SFunc, bw: i32[], cold: CallCost[], lo: i32[], hi: i32[], weight: i32[], floats: bool[], integer: Clobbering, floating: Clobbering): bool[] {
   let out = __alloc_bool(f.nvals);
   let cost = if cold.len() == 0 { [] } else { cold_call_cost(f, cold, bw) };
   for v in 0..f.nvals {
@@ -1370,13 +1383,13 @@ function hard_spans(f: SFunc, bw: i32[], cold: i32[], lo: i32[], hi: i32[], weig
   return out;
 }
 
-function cold_call_cost(f: SFunc, cold: i32[], bw: i32[]): i32[] {
+function cold_call_cost(f: SFunc, cold: CallCost[], bw: i32[]): i32[] {
   let out: i32[] = [0];
   let total = 0;
   let pos = 0;
   for bi in 0..f.blocks.len() {
     for k in 0..=f.blocks[bi].insts.len() {
-      if pos < cold.len() && cold[pos] == COLD_BRANCH {
+      if pos < cold.len() && cold[pos] == BranchCall {
         total += bw[bi];
       }
       pos += 1;
@@ -1806,7 +1819,7 @@ function drop_active_at(a: i32[], k: i32): i32[] {
   return out;
 }
 
-pub struct Alloc { reg_of: i32[], def_pos: i32[], lo: i32[], hi: i32[], cold: i32[] }
+pub struct Alloc { reg_of: i32[], def_pos: i32[], lo: i32[], hi: i32[], cold: CallCost[] }
 
 // An integer add, subtract, bitwise op or compare. None of these can trap.
 pub function no_trap_int_binary(ins: SInst): bool {
@@ -2338,7 +2351,7 @@ function unhomed_call_results(f: SFunc, uses: i32[], own no_home: bool[]): bool[
   return no_home;
 }
 
-pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: bool[]): Alloc {
+pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: CallCost[], crossing: bool[]): Alloc {
   return regalloc_linear_fixed_costs(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, fixed, cold, crossing, [], [], SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
 }
 
@@ -2379,12 +2392,12 @@ function carry_reads(f: SFunc, uses: i32[], no_home: bool[]): CarryReads {
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       let role = carry_role(roles, ins);
-      if role == CARRY_FLAG || role == CARRY_SKIP {
+      if role == FlagCarry || role == SkipCarry {
         no_home = no_home.with(ins.result, true);
       }
-      if role == CARRY_FLAG || role == CARRY_KEEP {
+      if role == FlagCarry || role == KeepCarry {
         ins = SInst { ...ins, args: [] };
-      } else if role == CARRY_LINK {
+      } else if role == LinkCarry {
         ins = SInst { ...ins, args: blk.insts[k - 1].args };
       }
       insts = insts.append(ins);
@@ -2394,7 +2407,7 @@ function carry_reads(f: SFunc, uses: i32[], no_home: bool[]): CarryReads {
   return CarryReads { f: SFunc { ...f, blocks: blocks }, no_home: no_home };
 }
 
-pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: bool[], crossing_float: bool[], lens: i32[], costs: SpillCosts): Alloc {
+pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: CallCost[], crossing: bool[], crossing_float: bool[], lens: i32[], costs: SpillCosts): Alloc {
   let uses = use_counts(f);
   no_home = unhomed_call_results(f, uses, no_home);
   let reads = carry_reads(f, uses, no_home);
@@ -2490,13 +2503,13 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       if inst_is_call(ins) && !never_returns(ins) {
         if counted_call(blk, k) {
           all_calls = all_calls.append(pos);
-          let kind = COLD_NONE;
+          let kind = HardCall;
           if cold_calls {
             kind = cold[pos];
           }
-          if kind == COLD_NONE {
+          if kind == HardCall {
             calls = calls.append(pos);
-          } else if kind == COLD_BRANCH {
+          } else if kind == BranchCall {
             soft_calls = soft_calls.append(pos);
           }
           if clobbers_floats(kind) {
@@ -4318,12 +4331,12 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
   let los = order.map((k: i32): i32 => copies[k].lo);
   // After position i, the cold rows hold one row for each copy at or before
   // i, so their count gives the move of i.
-  let cold: i32[] = [];
+  let cold: CallCost[] = [];
   let bump: i32[] = [];
   for i in 0..a.cold.len() {
     for at in los {
       if at == i {
-        cold = cold.append(COLD_NONE);
+        cold = cold.append(HardCall);
       }
     }
     cold = cold.append(a.cold[i]);
@@ -4828,10 +4841,10 @@ function after_copy(xs: i32[], first: i32, extra: i32): i32[] {
 }
 
 pub function with_loop_allocation(a: Alloc, w: LoopHome): Alloc {
-  let cold: i32[] = [];
+  let cold: CallCost[] = [];
   for i in 0..a.cold.len() {
     if i == w.first {
-      cold = cold.append(COLD_NONE);
+      cold = cold.append(HardCall);
     }
     cold = cold.append(a.cold[i]);
   }
@@ -4870,11 +4883,11 @@ pub function print_alloc_costs(f: SFunc, a: Alloc, costs: SpillCosts): string {
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       if inst_is_call(ins) {
-        let kind = COLD_NONE;
+        let kind = HardCall;
         if start + k < a.cold.len() {
           kind = a.cold[start + k];
         }
-        out = out + "    " + util.i32_to_string(start + k) + ": v" + util.i32_to_string(ins.result) + " " + ins.str + " cold=" + util.i32_to_string(kind) + "\n";
+        out = out + "    " + util.i32_to_string(start + k) + ": v" + util.i32_to_string(ins.result) + " " + ins.str + " cold=" + call_cost_text(kind) + "\n";
       }
     }
     start = start + blk.insts.len() + 1;
@@ -6384,7 +6397,7 @@ pub function use_counts(f: SFunc): i32[] {
 // that defines it. Such a value is dead after that instruction. A carry that
 // takes the flags of the sum before it (`roles` from `carry_roles`) reads no
 // operand.
-pub function dies_where_defined(f: SFunc, uses: i32[], roles: i32[]): bool[] {
+pub function dies_where_defined(f: SFunc, uses: i32[], roles: CarryRole[]): bool[] {
   let def = __alloc_i32(f.nvals);
   let reads = uses;
   for bi in 0..f.blocks.len() {
@@ -6446,14 +6459,14 @@ pub function read_by_next(f: SFunc, imm: Imms): bool[] {
 }
 
 // `ins` is `0 - c` for a carry `c` in the flags, which is all ones when the flag is set.
-pub function carry_mask(roles: i32[], ins: SInst, konst: bool[], value: i64[]): bool {
+pub function carry_mask(roles: CarryRole[], ins: SInst, konst: bool[], value: i64[]): bool {
   let z = if ins.args.len() == 2 { ins.args[0] } else { -1 };
-  return carry_role(roles, ins) == CARRY_READ && ins.ir_kind == ir.K_SUB && z >= 0 && z < konst.len() && konst[z] && value[z] == 0i64;
+  return carry_role(roles, ins) == ReadCarry && ins.ir_kind == ir.K_SUB && z >= 0 && z < konst.len() && konst[z] && value[z] == 0i64;
 }
 
-function flag_carry(roles: i32[], ins: SInst): bool {
+function flag_carry(roles: CarryRole[], ins: SInst): bool {
   let role = carry_role(roles, ins);
-  return ins.kind_tag == CARRY && (role == CARRY_FLAG || role == CARRY_KEEP);
+  return ins.kind_tag == CARRY && (role == FlagCarry || role == KeepCarry);
 }
 
 function phi_sole_operand(ins: SInst, repl: i32[]): i32 {
@@ -15133,52 +15146,59 @@ function mask_bit(defs: SInst[], v: i32): i32 {
 // The roles of the instructions of a carry chain. The emitters keep the
 // carry of a chain in the flags, so no instruction between two members of a
 // chain can change the flags.
-//
-// - HEAD is an add or a subtract that makes the flags for the carry after it.
-// - FLAG is a carry that stays in the flags. KEEP also gets a register,
-//   because a reader that is not next in the chain uses it.
-// - SKIP and LINK are the two adds of `x + y + carry`. The second one adds
-//   the three operands with the carry of the flags.
-// - READ adds a carry to one operand.
-pub const CARRY_HEAD: i32 = 1;
+@derive(cmp.Eq)
+pub enum CarryRole {
+  NoCarry,
+  // An add or a subtract that makes the flags for the carry after it.
+  HeadCarry,
+  // A carry that stays in the flags.
+  FlagCarry,
+  // The same, and it also gets a register, because a reader that is not next
+  // in the chain uses it.
+  KeepCarry,
+  // The two adds of `x + y + carry`. The second one adds the three operands
+  // with the carry of the flags.
+  SkipCarry,
+  LinkCarry,
+  // Adds a carry to one operand.
+  ReadCarry,
+}
 
-pub const CARRY_FLAG: i32 = 2;
-
-pub const CARRY_KEEP: i32 = 3;
-
-pub const CARRY_SKIP: i32 = 4;
-
-pub const CARRY_LINK: i32 = 5;
-
-pub const CARRY_READ: i32 = 6;
+function no_roles(n: i32): CarryRole[] {
+  let roles: CarryRole[] = [];
+  for _ in 0..n {
+    roles = roles.append(NoCarry);
+  }
+  return roles;
+}
 
 // The role of each value in a carry chain, or an empty array for a function
 // with no carry.
-pub function carry_roles(f: SFunc, uses: i32[]): i32[] {
+pub function carry_roles(f: SFunc, uses: i32[]): CarryRole[] {
   if !has_carry(f) {
     return [];
   }
-  let roles = __alloc_i32(f.nvals);
+  let roles = no_roles(f.nvals);
   for blk in f.blocks {
     roles = block_carry_roles(blk.insts, uses, roles);
   }
   return roles;
 }
 
-pub function carry_role(roles: i32[], ins: SInst): i32 {
+pub function carry_role(roles: CarryRole[], ins: SInst): CarryRole {
   if ins.result < 0 || ins.result >= roles.len() {
-    return 0;
+    return NoCarry;
   }
   return roles[ins.result];
 }
 
 // The instruction at `ii` is a carry that reads the flags of the instruction before it.
-pub function carry_fed(roles: i32[], blk: SBlock, ii: i32): bool {
+pub function carry_fed(roles: CarryRole[], blk: SBlock, ii: i32): bool {
   if ii >= blk.insts.len() {
     return false;
   }
   let role = carry_role(roles, blk.insts[ii]);
-  return role == CARRY_FLAG || role == CARRY_KEEP;
+  return role == FlagCarry || role == KeepCarry;
 }
 
 function has_carry(f: SFunc): bool {
@@ -15199,14 +15219,14 @@ function block_has_carry(blk: SBlock): bool {
   return false;
 }
 
-function block_carry_roles(a: SInst[], uses: i32[], roles: i32[]): i32[] {
+function block_carry_roles(a: SInst[], uses: i32[], roles: CarryRole[]): CarryRole[] {
   for i in 1..a.len() {
     if sum_of(a[i - 1], a[i]) {
       let role = roles[a[i - 1].result];
-      if role == 0 {
-        roles = roles.with(a[i - 1].result, CARRY_HEAD);
+      if role == NoCarry {
+        roles = roles.with(a[i - 1].result, HeadCarry);
       }
-      if role == 0 || role == CARRY_READ {
+      if role == NoCarry || role == ReadCarry {
         roles = chain_roles(a, i, uses, roles);
       }
     }
@@ -15216,24 +15236,24 @@ function block_carry_roles(a: SInst[], uses: i32[], roles: i32[]): i32[] {
 
 // The carry at `first` is in the flags. Its role and the roles of the
 // instructions that read the flags after it.
-function chain_roles(a: SInst[], first: i32, uses: i32[], roles: i32[]): i32[] {
+function chain_roles(a: SInst[], first: i32, uses: i32[], roles: CarryRole[]): CarryRole[] {
   let at = first;
   while at >= 0 {
     let c = a[at];
     let read = 0;
     let next = -1;
     if at + 2 < a.len() && link_of(a[at + 1], a[at + 2], c, uses) {
-      roles = roles.with(a[at + 1].result, CARRY_SKIP).with(a[at + 2].result, CARRY_LINK);
+      roles = roles.with(a[at + 1].result, SkipCarry).with(a[at + 2].result, LinkCarry);
       read = 1;
       if at + 3 < a.len() && carry_out_of(a[at + 3], a[at + 1], c) {
         read = 2;
         next = at + 3;
       }
     } else if at + 1 < a.len() && reader_of(a[at + 1], c) {
-      roles = roles.with(a[at + 1].result, CARRY_READ);
+      roles = roles.with(a[at + 1].result, ReadCarry);
       read = if at + 2 < a.len() && sum_of(a[at + 1], a[at + 2]) { 2 } else { 1 };
     }
-    roles = roles.with(c.result, if uses[c.result] > read { CARRY_KEEP } else { CARRY_FLAG });
+    roles = roles.with(c.result, if uses[c.result] > read { KeepCarry } else { FlagCarry });
     at = next;
   }
   return roles;
@@ -15412,7 +15432,7 @@ function consts_first(a: SInst[]): SInst[] {
 // chain that first reads it. A chain starts at a HEAD, or at an instruction
 // outside a chain that follows another one.
 function consts_to_chains(a: SInst[], uses: i32[], nvals: i32): SInst[] {
-  let roles = block_carry_roles(a, uses, __alloc_i32(nvals));
+  let roles = block_carry_roles(a, uses, no_roles(nvals));
   let inputs = carry_inputs(a);
   let lead = first_body_inst(a);
   let anchor = util.minus_ones(a.len());
@@ -15513,15 +15533,15 @@ function reads_a_carry(carries: SInst[], ins: SInst): bool {
   return false;
 }
 
-function chain_start(a: SInst[], roles: i32[], r: i32, lead: i32): bool {
+function chain_start(a: SInst[], roles: CarryRole[], r: i32, lead: i32): bool {
   if is_const_inst(a[r]) {
     return false;
   }
   let role = carry_role(roles, a[r]);
-  if role == CARRY_HEAD {
+  if role == HeadCarry {
     return true;
   }
-  return role == 0 && (r == lead || carry_role(roles, a[r - 1]) == 0);
+  return role == NoCarry && (r == lead || carry_role(roles, a[r - 1]) == NoCarry);
 }
 
 function first_body_inst(a: SInst[]): i32 {

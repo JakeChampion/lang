@@ -69,8 +69,8 @@ function call_crossings(): bool {
   ];
   let b = ssa.SBlock { id: 0, insts: ops, term: ret(4), preds: [] };
   let f = ssa.SFunc { name: "call_crossings", nparams: 0, nvals: 5, blocks: [b], entry: 0, takes_env: false };
-  let slow: i32[] = [0, ssa.COLD_SLOW, 0, 0, 0, 0];
-  let light: i32[] = [0, ssa.COLD_LIGHT, 0, 0, 0, 0];
+  let slow: ssa.CallCost[] = [ssa.HardCall, ssa.SlowCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall];
+  let light: ssa.CallCost[] = [ssa.HardCall, ssa.LightCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall];
   let live = ssalive.lives(f, ssa.hard_call_positions(f, slow), ssa.float_call_positions(f, slow));
   let boxed = ssalive.lives(f, ssa.hard_call_positions(f, light), ssa.float_call_positions(f, light));
   let unmarked = ssalive.lives(f, [], ssa.float_call_positions(f, []));
@@ -106,7 +106,7 @@ function saved_loop_home_cases(): bool {
   let body = ssa.SBlock { id: 30, insts: [inst(ssa.ARR_AT, 5, [0, 2], "")], term: jump(20), preds: [20] };
   let end = ssa.SBlock { id: 40, insts: [inst(ssa.COPY, 6, [0], "")], term: ret(6), preds: [20] };
   let f = ssa.SFunc { name: "array_loop", nparams: 2, nvals: 7, entry: 8, takes_env: false, blocks: [entry, pre, head, body, end] };
-  let a = ssa.Alloc { reg_of: [-2, 10, 10, 0, 1, 2, 9], def_pos: [0, 1, 4, 5, 6, 8, 10], lo: [0, 1, 4, 5, 6, 8, 10], hi: [10, 3, 9, 6, 7, 9, 11], cold: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] };
+  let a = ssa.Alloc { reg_of: [-2, 10, 10, 0, 1, 2, 9], def_pos: [0, 1, 4, 5, 6, 8, 10], lo: [0, 1, 4, 5, 6, 8, 10], hi: [10, 3, 9, 6, 7, 9, 11], cold: [ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.SlowCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall, ssa.HardCall] };
   let saved = [9, 10];
   if let Some(w) = ssa.array_loop_home(f, a, saved) {
     let g = ssa.with_loop_home(f, w);
@@ -116,7 +116,7 @@ function saved_loop_home_cases(): bool {
       && g.blocks[2].insts[1].args == [7] && g.blocks[3].insts[0].args == [7, 2]
       && g.blocks[4].insts[0].args == [0];
     let homes = b.reg_of[0] == -2 && b.reg_of[7] == 9 && b.lo[7] == 3 && b.hi[7] == 10;
-    if ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != 1 {
+    if ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != ssa.SlowCall {
       return false;
     }
   } else {

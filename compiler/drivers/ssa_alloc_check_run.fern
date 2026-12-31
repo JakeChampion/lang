@@ -21,6 +21,14 @@ function one_block(insts: ssa.SInst[], ret: i32, nvals: i32): ssa.SFunc {
 // Registers 0 to 3 are caller registers and 4 and 5 are saved registers.
 // The float registers are 6 and 7 for the caller and 8 and 9 saved. A
 // division changes register 0.
+function hard_calls(n: i32): ssa.CallCost[] {
+  let cold: ssa.CallCost[] = [];
+  for _ in 0..n {
+    cold = cold.append(ssa.HardCall);
+  }
+  return cold;
+}
+
 function rules(): ssaalloccheck.Rules {
   return ssaalloccheck.Rules { nregs: 4, nsaved: 2, nf: 2, nfs: 2, abi_reg: 0, before_first: 0, before: [], clobber_first: 0, clobbers: [], deny: 0i64, cold: [], no_home: [], floats: [], carry: [] };
 }
@@ -60,7 +68,7 @@ function undefined_read(): ssa.SFunc {
 
 function cases(): Case[] {
   let call = across(ssa.CALL, "callee");
-  let cold = ssaalloccheck.Rules { ...rules(), cold: [ssa.COLD_NONE, ssa.COLD_SLOW, ssa.COLD_NONE, ssa.COLD_NONE, ssa.COLD_NONE], clobbers: [0, 1 | 1 << 1, 0, 0, 0] };
+  let cold = ssaalloccheck.Rules { ...rules(), cold: [ssa.HardCall, ssa.SlowCall, ssa.HardCall, ssa.HardCall, ssa.HardCall], clobbers: [0, 1 | 1 << 1, 0, 0, 0] };
   let before = ssaalloccheck.Rules { ...rules(), before_first: 2, before: [0, 1, 0] };
   let div: ssa.SFunc = one_block([konst(3), konst(0), inst(ssa.BINARY, 1, [3, 3], "div_s"), add(2, 0, 1)], 2, 4);
   let floats = ssaalloccheck.Rules { ...rules(), floats: [true, false, false] };
@@ -84,7 +92,7 @@ function cases(): Case[] {
     Case { name: "a kept register across a cold call", f: call, reg_of: [2, 0, 0, -1], m: cold, ok: true },
     Case { name: "a changed register across a cold call", f: call, reg_of: [1, 0, 0, -1], m: cold, ok: false },
     Case { name: "a caller float register across a cold call", f: call, reg_of: [6, 0, 0, -1], m: cold, ok: true },
-    Case { name: "a caller float register across a light call", f: call, reg_of: [6, 0, 0, -1], m: ssaalloccheck.Rules { ...cold, cold: [ssa.COLD_NONE, ssa.COLD_LIGHT, ssa.COLD_NONE, ssa.COLD_NONE, ssa.COLD_NONE] }, ok: false },
+    Case { name: "a caller float register across a light call", f: call, reg_of: [6, 0, 0, -1], m: ssaalloccheck.Rules { ...cold, cold: [ssa.HardCall, ssa.LightCall, ssa.HardCall, ssa.HardCall, ssa.HardCall] }, ok: false },
     Case { name: "an operand in a fixed register", f: overlap(), reg_of: [0, 1, 0], m: ssaalloccheck.Rules { ...rules(), before_first: 0, before: [0, 0, 1] }, ok: false },
     Case { name: "a result in a fixed register", f: overlap(), reg_of: [0, 2, 1], m: before, ok: false },
     Case { name: "a value across a fixed register", f: overlap(), reg_of: [2, 1, 0], m: before, ok: false },
@@ -108,7 +116,7 @@ function entry_copy(): string {
   let b2 = ssa.SBlock { id: 2, insts: [add(4, 0, 3)], term: ssa.t_brif(4, 1, 3), preds: [1] };
   let b3 = ssa.SBlock { id: 3, insts: [], term: ssa.t_ret(0), preds: [0, 2] };
   let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 5, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3] };
-  let a = ssa.Alloc { reg_of: [slot(0), 0, -1, 1, 1], def_pos: [0, 1, 2, 4, 6], lo: [0, 1, 2, 4, 6], hi: [8, 4, -1, 6, 7], cold: __alloc_i32(9) };
+  let a = ssa.Alloc { reg_of: [slot(0), 0, -1, 1, 1], def_pos: [0, 1, 2, 4, 6], lo: [0, 1, 2, 4, 6], hi: [8, 4, -1, 6, 7], cold: hard_calls(9) };
   let homes = ssa.entry_homes(f, a, [4], []);
   if homes.f.nvals != 6 {
     return "no entry copy";
@@ -138,7 +146,7 @@ function entry_copies_in_two_loops(): string {
   let b8 = ssa.SBlock { id: 8, insts: [add(7, 2, 2)], term: ssa.t_ret(7), preds: [0] };
   let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5, b6, b7, b8] };
   let at = [0, 1, 2, 5, 7, 10, 12, 15];
-  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 15, 7, 8, 12, 13, 16], cold: __alloc_i32(17) };
+  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 15, 7, 8, 12, 13, 16], cold: hard_calls(17) };
   let homes = ssa.entry_homes(f, a, [4], []);
   if homes.f.nvals != 10 {
     return "want two entry copies, got " + util.i32_to_string(homes.f.nvals - 8);
@@ -168,7 +176,7 @@ function entry_copy_not_in_a_held_register(): string {
   let b7 = ssa.SBlock { id: 7, insts: [], term: ssa.t_ret(0), preds: [6] };
   let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 7, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5, b6, b7] };
   let at = [0, 1, 2, 5, 7, 10, 12];
-  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 8, 7, 8, 12, 13], cold: __alloc_i32(15) };
+  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 8, 7, 8, 12, 13], cold: hard_calls(15) };
   let homes = ssa.entry_homes(f, a, [4], []);
   if homes.f.nvals != 8 {
     return "want one entry copy, got " + util.i32_to_string(homes.f.nvals - 7);

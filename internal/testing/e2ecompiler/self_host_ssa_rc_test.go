@@ -152,7 +152,7 @@ function main(): i32 {
         state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
         state = asm_arm64_ir.emit_ir_runtime(state, false);
         print(state.take_text());
-    } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, 0, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
+    } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, wasmframing.CoreFraming, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
     return 0;
 }
 `
@@ -188,7 +188,8 @@ func physicalRCSource(setup, modes string) string {
 import "./sourcepos"; import "./ssaunits"; import "./ssa";
 import "./typeinfo"; import "./semrecords"; import "./parser"; import "./lexer"; import "./irtables";
 import "./ir"; import "./util"; import "./ssadeps";
-import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
+import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir";
+import "./wasmframing"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
 import "./semlower"; import "./ast";
 ` + source
 }

@@ -22,6 +22,7 @@ import "./semlower";
 import "./treeshake";
 import "./util";
 import "./wasm_ir";
+import "./wasmframing";
 import "./watbin";
 import "./wit_compose";
 import "std/io";
@@ -392,9 +393,9 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
       image = util.to_u8(hc.bytes);
     }
   } else if form == "asm" {
-    out = wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub);
+    out = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
   } else if form == "core-module" {
-    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub)), sub.switches));
+    image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub)), sub.switches));
   } else {
     let comp = emitforms.wasm_component(full, sub, emitforms.fern_world());
     if comp.bytes.len() == 0 {

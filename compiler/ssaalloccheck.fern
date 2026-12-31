@@ -14,14 +14,14 @@ import "util";
 // and before it writes its result. `deny` has a bit for each register that
 // holds no value.
 //
-// `cold[p]` is the kind of the call at position p (ssa.COLD_NONE and the
-// others). An empty array means each call is ssa.COLD_NONE. `abi_reg` is the
+// `cold[p]` is the kind of the call at position p (ssa.HardCall and the
+// others). An empty array means each call is ssa.HardCall. `abi_reg` is the
 // register that a division or a high product changes, or -1.
 //
 // `no_home[v]` says the emitter does not read v from a home. `floats[v]`
 // says v is in the float class. `carry` has the role of each value in a
 // carry chain (ssa.carry_roles).
-pub struct Rules { nregs: i32, nsaved: i32, nf: i32, nfs: i32, abi_reg: i32, before_first: i32, before: i32[], clobber_first: i32, clobbers: i32[], deny: i64, cold: i32[], no_home: bool[], floats: bool[], carry: i32[] }
+pub struct Rules { nregs: i32, nsaved: i32, nf: i32, nfs: i32, abi_reg: i32, before_first: i32, before: i32[], clobber_first: i32, clobbers: i32[], deny: i64, cold: ssa.CallCost[], no_home: bool[], floats: bool[], carry: ssa.CarryRole[] }
 
 // `at` has the index of each block by id, and `start` the position of its
 // first instruction. `loc[v]` is the location of v: a register index, the
@@ -279,10 +279,10 @@ function operands(c: Ctx, blk: ssa.SBlock, k: i32): i32[] {
     return ins.args;
   }
   let role = ssa.carry_role(c.m.carry, ins);
-  if role == ssa.CARRY_FLAG || role == ssa.CARRY_KEEP {
+  if role == ssa.FlagCarry || role == ssa.KeepCarry {
     return [];
   }
-  if role == ssa.CARRY_LINK && k > 0 {
+  if role == ssa.LinkCarry && k > 0 {
     return blk.insts[k - 1].args;
   }
   return ins.args;
@@ -308,7 +308,7 @@ function held(c: Ctx, st: i32[], v: i32): bool {
     return true;
   }
   // A carry that stays in the flags, and the first add of `x + y + carry`.
-  return v < c.m.carry.len() && (c.m.carry[v] == ssa.CARRY_FLAG || c.m.carry[v] == ssa.CARRY_SKIP);
+  return v < c.m.carry.len() && (c.m.carry[v] == ssa.FlagCarry || c.m.carry[v] == ssa.SkipCarry);
 }
 
 // The terminator reads its operand. The moves of each edge out of the block
@@ -429,7 +429,7 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
   let ins = blk.insts[k];
   let m = c.m;
   if ssa.counted_call(blk, k) {
-    st = after_call(c, st, if m.cold.len() == 0 { ssa.COLD_NONE } else { m.cold[pos] });
+    st = after_call(c, st, if m.cold.len() == 0 { ssa.HardCall } else { m.cold[pos] });
   }
   st = without(st, m.clobber_first, mask_at(m.clobbers, pos));
   if m.abi_reg >= 0 && ins.kind_tag == ssa.BINARY && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1) {
@@ -438,9 +438,9 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
   return st;
 }
 
-function after_call(c: Ctx, own st: i32[], kind: i32): i32[] {
+function after_call(c: Ctx, own st: i32[], kind: ssa.CallCost): i32[] {
   let m = c.m;
-  if kind == ssa.COLD_NONE {
+  if kind == ssa.HardCall {
     st = without_range(st, 0, m.nregs);
   }
   if !ssa.clobbers_floats(kind) {

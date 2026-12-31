@@ -421,24 +421,43 @@ pub function arm64_rec_add_lo12(d: string, n: string): i64 {
   return arm64_addimm_word(rd, rn, 0);
 }
 
-function arm64_named_kind(top: u8): i32 {
+// How an instruction takes the address of a symbol. The last three take the
+// offset in the page: of an add, or of a load or store of 4 or 8 bytes.
+@derive(cmp.Eq)
+enum Arm64SymbolFixup { PageFixup, NearFixup, PageAddFixup, PageWordFixup, PageDwordFixup }
+
+// The fixup of a named record, or None for a branch.
+function arm64_named_fixup(top: u8): Option[Arm64SymbolFixup] {
   if top == 0x90 {
-    return 1;
+    return Some(PageFixup);
   }
   if top == 0x91 {
-    return 2;
+    return Some(PageAddFixup);
   }
-  return 0;
+  return None;
 }
 
-function arm64_branch_kind(top: u8): i32 {
+// The width of the offset of a branch: 26, 19 or 14 bits.
+@derive(cmp.Eq)
+enum Arm64Branch { JumpBranch, CompareBranch, TestBitBranch }
+
+// The two bits of a branch in a queued fixup or patch.
+function arm64_branch_bits(kind: Arm64Branch): i32 {
+  return match kind { JumpBranch => 0, CompareBranch => 1, TestBitBranch => 2 };
+}
+
+function arm64_branch_of_bits(bits: i32): Arm64Branch {
+  return if bits == 0 { JumpBranch } else if bits == 1 { CompareBranch } else { TestBitBranch };
+}
+
+function arm64_branch_kind(top: u8): Arm64Branch {
   if (top & 0x7c) == 0x14 {
-    return 0;
+    return JumpBranch;
   }
   if (top & 0x7e) == 0x36 {
-    return 2;
+    return TestBitBranch;
   }
-  return 1;
+  return CompareBranch;
 }
 
 function arm64_movz_word(rd: i32, imm16: i32, shift: i32): i64 {
@@ -752,37 +771,37 @@ function arm64_patch_bytes(own buf: u8[], at: i32, keep: i64, field: i64): u8[] 
   return buf;
 }
 
-function arm64_branch_keep(kind: i32): i64 {
-  if kind == 1 {
+function arm64_branch_keep(kind: Arm64Branch): i64 {
+  if kind == CompareBranch {
     return 0xff00001f;
   }
-  if kind == 2 {
+  if kind == TestBitBranch {
     return 0xfff8001f;
   }
   return 0xfc000000;
 }
 
-function arm64_branch_field(kind: i32, rel: i32): i64 {
-  if kind == 1 {
+function arm64_branch_field(kind: Arm64Branch, rel: i32): i64 {
+  if kind == CompareBranch {
     return (rel >> 2 & 0x7ffff) as i64 << 5;
   }
-  if kind == 2 {
+  if kind == TestBitBranch {
     return (rel >> 2 & 0x3fff) as i64 << 5;
   }
   return (rel >> 2 & 0x3ffffff) as i64;
 }
 
-function arm64_patch_branch(own buf: i32[], at: i32, kind: i32, rel: i32): i32[] {
+function arm64_patch_branch(own buf: i32[], at: i32, kind: Arm64Branch, rel: i32): i32[] {
   let w = arm64_read_word(buf, at) & arm64_branch_keep(kind) | arm64_branch_field(kind, rel);
   return arm64_write_word(buf, at, w);
 }
 
 function arm64_patch_b(own buf: i32[], at: i32, rel: i32): i32[] {
-  return arm64_patch_branch(buf, at, 0, rel);
+  return arm64_patch_branch(buf, at, JumpBranch, rel);
 }
 
 function arm64_patch_b19(own buf: i32[], at: i32, rel: i32): i32[] {
-  return arm64_patch_branch(buf, at, 1, rel);
+  return arm64_patch_branch(buf, at, CompareBranch, rel);
 }
 
 function arm64_bl_word(rel: i32): i64 {
@@ -960,11 +979,11 @@ pub function arm64_asm_label_off(a: Arm64Asm, name: string): i32 {
   return -1;
 }
 
-function arm64_branch_field_bits(kind: i32): i32 {
-  if kind == 1 {
+function arm64_branch_field_bits(kind: Arm64Branch): i32 {
+  if kind == CompareBranch {
     return 19;
   }
-  if kind == 2 {
+  if kind == TestBitBranch {
     return 14;
   }
   return 26;
@@ -990,14 +1009,18 @@ function arm64_oor_note(name: string, rel: i32, bits: i32): string {
 
 // Whether a conditional branch at `at` reaches `target` in its long form: the
 // inverted branch over an unconditional one.
-function arm64_far_form_fits(kind: i32, at: i32, target: i32): bool {
-  return kind != 0 && arm64_rel_fits(target - at - 4, 26);
+function arm64_far_form_fits(kind: Arm64Branch, at: i32, target: i32): bool {
+  return kind != JumpBranch && arm64_rel_fits(target - at - 4, 26);
 }
+
+// The bits of a queued patch that inverts a branch for its long form, in the
+// place of those of an Arm64Branch.
+const ARM64_FAR_PATCH: i32 = 3;
 
 // Gives the conditional branch at `at`, the last instruction, its long form.
 // The caller points the unconditional branch at `at + 4` to the target.
 function arm64_asm_far_branch(own a: Arm64Asm, at: i32): Arm64Asm {
-  a = arm64_queue_patch(a, at, 3, 0);
+  a = arm64_queue_patch_word(a, at, ARM64_FAR_PATCH);
   util.push_bytes(a.code, arm64_b([], 0));
   return a;
 }
@@ -1013,7 +1036,7 @@ function arm64_asm_forward_cond(own a: Arm64Asm, at: i32): Arm64Asm {
   return a;
 }
 
-function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: i32): Arm64Asm {
+function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: Arm64Branch): Arm64Asm {
   let at = buf_len(a.code) - 4;
   let target = arm64_asm_label_off(a, name);
   if target >= 0 {
@@ -1024,19 +1047,19 @@ function arm64_asm_fixup_or_patch(own a: Arm64Asm, name: string, kind: i32): Arm
     if !arm64_far_form_fits(kind, at, target) {
       return Arm64Asm { ...a, oor: a.oor.append(arm64_oor_note(name, target - at, bits)) };
     }
-    return arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, 0, target - at - 4);
+    return arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, JumpBranch, target - at - 4);
   }
   let queued = kind;
-  if a.relax && kind != 0 {
+  if a.relax && kind != JumpBranch {
     a = arm64_asm_forward_cond(a, at);
     if buf_len(a.code) - 4 != at {
       at += 4;
-      queued = 0;
+      queued = JumpBranch;
     }
   }
   let ref = a.fix_names.len();
   a = Arm64Asm { ...a, fix_names: a.fix_names.append(name) };
-  return arm64_queue_fixup(a, at, ref << 3 | queued << 1 | 1);
+  return arm64_queue_fixup(a, at, ref << 3 | arm64_branch_bits(queued) << 1 | 1);
 }
 
 function arm64_queue_fixup(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
@@ -1070,19 +1093,19 @@ function arm64_lid_off(a: Arm64Asm, id: i32): i32 {
   return a.lid_offs[id];
 }
 
-function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: i32): Arm64Asm {
+function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: Arm64Branch): Arm64Asm {
   let at = buf_len(a.code) - 4;
   let target = arm64_lid_off(a, id);
   if target < 0 {
     let queued = kind;
-    if a.relax && kind != 0 {
+    if a.relax && kind != JumpBranch {
       a = arm64_asm_forward_cond(a, at);
       if buf_len(a.code) - 4 != at {
         at += 4;
-        queued = 0;
+        queued = JumpBranch;
       }
     }
-    return arm64_queue_fixup(a, at, id << 3 | queued << 1);
+    return arm64_queue_fixup(a, at, id << 3 | arm64_branch_bits(queued) << 1);
   }
   let bits = arm64_branch_field_bits(kind);
   if arm64_rel_fits(target - at, bits) {
@@ -1091,40 +1114,44 @@ function arm64_asm_fixup_id(own a: Arm64Asm, id: i32, kind: i32): Arm64Asm {
   if !arm64_far_form_fits(kind, at, target) {
     return Arm64Asm { ...a, oor: a.oor.append(arm64_oor_note("#" + arm64_gas_dec(id), target - at, bits)) };
   }
-  return arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, 0, target - at - 4);
+  return arm64_queue_patch(arm64_asm_far_branch(a, at), at + 4, JumpBranch, target - at - 4);
 }
 
-function arm64_queue_patch(own a: Arm64Asm, at: i32, kind: i32, rel: i32): Arm64Asm {
+function arm64_queue_patch(own a: Arm64Asm, at: i32, kind: Arm64Branch, rel: i32): Arm64Asm {
+  return arm64_queue_patch_word(a, at, rel | arm64_branch_bits(kind));
+}
+
+function arm64_queue_patch_word(own a: Arm64Asm, at: i32, hi: i32): Arm64Asm {
   if a.patq == 0 as usize {
     a = Arm64Asm { ...a, patq: buf_new(8192) };
   }
-  buf_push_u64(a.patq, ((rel | kind) as i64 << 32 | at as i64 & 4294967295i64) as u64);
+  buf_push_u64(a.patq, (hi as i64 << 32 | at as i64 & 4294967295i64) as u64);
   return a;
 }
 
 function arm64_asm_b(own a: Arm64Asm, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_b([], 0));
-  return arm64_asm_fixup_or_patch(a, name, 0);
+  return arm64_asm_fixup_or_patch(a, name, JumpBranch);
 }
 
 function arm64_asm_bl(own a: Arm64Asm, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_bl([], 0));
-  return arm64_asm_fixup_or_patch(a, name, 0);
+  return arm64_asm_fixup_or_patch(a, name, JumpBranch);
 }
 
 function arm64_asm_bcond(own a: Arm64Asm, cond: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_bcond([], cond, 0));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  return arm64_asm_fixup_or_patch(a, name, CompareBranch);
 }
 
 function arm64_asm_cbz(own a: Arm64Asm, rt: i32, name: string, w: bool): Arm64Asm {
   util.push_bytes(a.code, arm64_cbz([], rt, 0, w));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  return arm64_asm_fixup_or_patch(a, name, CompareBranch);
 }
 
 function arm64_asm_cbnz(own a: Arm64Asm, rt: i32, name: string, w: bool): Arm64Asm {
   util.push_bytes(a.code, arm64_cbnz([], rt, 0, w));
-  return arm64_asm_fixup_or_patch(a, name, 1);
+  return arm64_asm_fixup_or_patch(a, name, CompareBranch);
 }
 
 // The word of a conditional branch with its condition inverted and its target
@@ -1201,15 +1228,15 @@ function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
     while q < nq {
       let at = pq[q] as i32 | pq[q + 1] as i32 << 8 | pq[q + 2] as i32 << 16 | pq[q + 3] as i32 << 24;
       let hi = pq[q + 4] as i32 | pq[q + 5] as i32 << 8 | pq[q + 6] as i32 << 16 | pq[q + 7] as i32 << 24;
-      let kind = hi & 3;
-      if kind == 3 {
+      if (hi & 3) == ARM64_FAR_PATCH {
         let far = arm64_far_cond_word(code[at] as i64 | code[at + 1] as i64 << 8 | code[at + 2] as i64 << 16 | code[at + 3] as i64 << 24);
         if far == 0 {
           a = Arm64Asm { ...a, oor: a.oor.append("a far target of an instruction with no long form") };
         }
         code = arm64_patch_bytes(code, at, 0, far);
       } else {
-        code = arm64_patch_bytes(code, at, arm64_branch_keep(kind), arm64_branch_field(kind, hi - kind));
+        let kind = arm64_branch_of_bits(hi & 3);
+        code = arm64_patch_bytes(code, at, arm64_branch_keep(kind), arm64_branch_field(kind, hi & ~3));
       }
       q += 8;
     }
@@ -1225,7 +1252,7 @@ function arm64_asm_resolve(own a: Arm64Asm): Arm64Asm {
   while i < nf {
     let at = fq[i] as i32 | fq[i + 1] as i32 << 8 | fq[i + 2] as i32 << 16 | fq[i + 3] as i32 << 24;
     let hi = fq[i + 4] as i32 | fq[i + 5] as i32 << 8 | fq[i + 6] as i32 << 16 | fq[i + 7] as i32 << 24;
-    let kind = hi >> 1 & 3;
+    let kind = arm64_branch_of_bits(hi >> 1 & 3);
     let target: i32 = -1;
     if (hi & 1) != 0 {
       target = arm64_asm_label_off(a, a.fix_names[hi >> 3]);
@@ -1531,12 +1558,12 @@ function arm64_tbnz(buf: i32[], rt: i32, bit: i32, rel: i32): i32[] {
 
 function arm64_asm_tbz(own a: Arm64Asm, rt: i32, bit: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_tbz([], rt, bit, 0));
-  return arm64_asm_fixup_or_patch(a, name, 2);
+  return arm64_asm_fixup_or_patch(a, name, TestBitBranch);
 }
 
 function arm64_asm_tbnz(own a: Arm64Asm, rt: i32, bit: i32, name: string): Arm64Asm {
   util.push_bytes(a.code, arm64_tbnz([], rt, bit, 0));
-  return arm64_asm_fixup_or_patch(a, name, 2);
+  return arm64_asm_fixup_or_patch(a, name, TestBitBranch);
 }
 
 function arm64_ldst_regext(buf: i32[], size: i32, load: bool, rt: i32, rn: i32, rm: i32, option: i32, scaled: bool): i32[] {
@@ -8331,7 +8358,7 @@ pub struct Arm64GasProg {
   dlab_tail: i32[],
   pf_sites: i32[],
   pf_syms: string[],
-  pf_kinds: i32[],
+  pf_kinds: Arm64SymbolFixup[],
   lit_sites: i32[],
   lit_vals: i64[],
   dref_offs: i32[],
@@ -8742,23 +8769,13 @@ function arm64_gas_page_load_symbol(ops: string[]): string {
   return arm64_gas_strip_lo12(arm64_gas_strip_at(parts[1]));
 }
 
-// Fixup kind 1 is a 64-bit load and kind 4 a 32-bit load of a page offset.
-function arm64_ldr_page_kind(dest: string): i32 {
-  if arm64_gas_is_w(dest) {
-    return 4;
-  }
-  return 1;
+function arm64_ldr_page_kind(dest: string): Arm64SymbolFixup {
+  return if arm64_gas_is_w(dest) { PageWordFixup } else { PageDwordFixup };
 }
 
 // The access size a page-offset fixup scales by: 1 for an add.
-function arm64_page_scale(kind: i32): i32 {
-  if kind == 1 {
-    return 8;
-  }
-  if kind == 4 {
-    return 4;
-  }
-  return 1;
+function arm64_page_scale(kind: Arm64SymbolFixup): i32 {
+  return if kind == PageDwordFixup { 8 } else if kind == PageWordFixup { 4 } else { 1 };
 }
 
 function arm64_gas_strip_lo12(tok: string): string {
@@ -9182,7 +9199,7 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   for i in 0..p.lit_sites.len() {
     let site = p.lit_sites[i];
     let rel = buf_len(aw.code) - site;
-    aw = arm64_queue_patch(aw, site, 1, rel);
+    aw = arm64_queue_patch(aw, site, CompareBranch, rel);
     arm64_push_word(aw.code, p.lit_vals[i]);
     arm64_push_word(aw.code, p.lit_vals[i] >> 32);
   }
@@ -9560,7 +9577,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   p = Arm64GasProg { ...p, asm: arm64_asm_vacant() };
   let pf_sites: i32[] = [];
   let pf_syms: string[] = [];
-  let pf_kinds: i32[] = [];
+  let pf_kinds: Arm64SymbolFixup[] = [];
   let section = 0;
   let nl_cnt = Arm64NumericLabels { names: [], counts: [] };
   let srcn = src.len();
@@ -9594,17 +9611,12 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       } else {
         buf_push_bytes_range(a.code, words, wi, wi + 4);
         if mark == 2 {
-          let nk = arm64_named_kind(words[wi + 3]);
-          if nk == 0 {
-            a = arm64_asm_fixup_or_patch(a, slice_unchecked(src, pos + 1, end).to_owned(), arm64_branch_kind(words[wi + 3]));
-          } else {
+          if let Some(fixup) = arm64_named_fixup(words[wi + 3]) {
             pf_sites = pf_sites.append(buf_len(a.code) - 4);
             pf_syms = pf_syms.append(slice_unchecked(src, pos + 1, end).to_owned());
-            let pk = 0;
-            if nk == 2 {
-              pk = 2;
-            }
-            pf_kinds = pf_kinds.append(pk);
+            pf_kinds = pf_kinds.append(fixup);
+          } else {
+            a = arm64_asm_fixup_or_patch(a, slice_unchecked(src, pos + 1, end).to_owned(), arm64_branch_kind(words[wi + 3]));
           }
         } else if mark == 5 {
           a = arm64_asm_fixup_id(a, base + gas.words_i32(words, wi + 4), arm64_branch_kind(words[wi + 3]));
@@ -9755,7 +9767,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       util.push_bytes(a.code, word);
       pf_sites = pf_sites.append(buf_len(a.code) - 4);
       pf_syms = pf_syms.append(sym);
-      pf_kinds = pf_kinds.append(if mnem == "adrp" { 0 } else { 3 });
+      pf_kinds = pf_kinds.append(if mnem == "adrp" { PageFixup } else { NearFixup });
       continue;
     }
     let page_off = arm64_gas_has_page_off(rest);
@@ -9785,7 +9797,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       util.push_bytes(a.code, arm64_addimm([], arm64_gas_page_add_reg(ops[0]), arm64_gas_page_add_reg(ops[1]), 0, arm64_gas_is_w(ops[0])));
       pf_sites = pf_sites.append(buf_len(a.code) - 4);
       pf_syms = pf_syms.append(sym);
-      pf_kinds = pf_kinds.append(2);
+      pf_kinds = pf_kinds.append(PageAddFixup);
       continue;
     }
     if page_off {
@@ -9936,10 +9948,10 @@ function arm64_gas_link_image(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: 
     }
     let target = res.addr;
     let kind = p.pf_kinds[i];
-    if kind == 0 {
+    if kind == PageFixup {
       let adrp_addr = text_vaddr + site as i64;
       code = arm64_patch_bytes(code, site, 0x9f00001f, arm64_adrp_field(arm64_page_delta(target, adrp_addr)));
-    } else if kind == 3 {
+    } else if kind == NearFixup {
       let delta = target - (text_vaddr + site as i64);
       if delta < -1048576 || delta >= 1048576 {
         p = Arm64GasProg { ...p, unknown: p.unknown.append("adr:range:" + p.pf_syms[i]) };

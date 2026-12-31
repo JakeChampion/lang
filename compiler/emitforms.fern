@@ -5,6 +5,7 @@ import "./ast";
 import "./rtmodule";
 import "./util";
 import "./wasm_ir";
+import "./wasmframing";
 import "./watbin";
 import "./wit_compose";
 import "./wit_decode";
@@ -63,7 +64,7 @@ pub function http_refused(why: string): string {
 pub function wasm_http_core(full: ast.Module, sub: ircore.Sub): string {
   let needs = wasm_ir.needs_of(util.append_all(sub.bodies, sub.extra));
   let host = wasm_ir.component_needs_host(full, sub.switches) || wasm_ir.needs_abort(needs) || wasm_ir.module_extern_needs_heap(full);
-  return wasm_ir.emit_module_mode_or_error_sub(full, true, host, sub);
+  return wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.component(host), sub);
 }
 
 pub function wasm_http_component(full: ast.Module, sub: ircore.Sub): wit_compose.Composed {
@@ -105,9 +106,9 @@ pub function wasm_component(full: ast.Module, sub: ircore.Sub, world: World): wi
   let shape = wasm_ir.lowered_shape(full, sub.switches, util.append_all(sub.bodies, sub.extra));
   let framed = world.embedded && shape >= 0 && !declares_extern(full) && ap.asy.lifts.len() == 0;
   if framed && shape == 0 {
-    return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, true, false, sub)), sub.switches)), refused: "" };
+    return wit_compose.Composed { bytes: watbin.component_full(stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.PureFraming, sub)), sub.switches)), refused: "" };
   }
-  let core = wasm_ir.emit_core_or_error_sub(full, true, true, sub);
+  let core = wasm_ir.emit_core_or_error_sub(full, wasmframing.HostFraming, sub);
   if core.wat.len() == 0 {
     return wit_compose.Composed { bytes: [], refused: "" };
   }

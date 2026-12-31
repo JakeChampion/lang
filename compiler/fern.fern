@@ -13,6 +13,7 @@ import "./flatten";
 import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
+import "./wasmframing";
 import "./checker";
 import "./interp";
 import "./printer";
@@ -8983,13 +8984,12 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     eprint(bad_shared);
     return 2;
   }
-  let profile_mode = rtprofile.mode();
-  let profile_error = rtprofile.error(profile_mode, target, shared);
+  let profile_error = rtprofile.error(rtprofile.requested(), target, shared);
   if profile_error.len() > 0 {
     eprint(profile_error);
     return 2;
   }
-  emit_syms = rtprofile.symbols(emit_syms, profile_mode);
+  emit_syms = rtprofile.symbols(emit_syms, rtprofile.recording());
   let heap_limit = heap_limit_bytes(heap_limit_text, target);
   let quarantine = quarantine_bytes(quarantine_text, sanitize_flag || asmcore.sanitize_on());
   let cpu_limit = cpu_limit_seconds(cpu_limit_text, target);
@@ -9330,10 +9330,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
       util.arr_push_cliff_report("darwin:image", 0);
     }
   } else if target == "wasm32-wasi" && emit_text {
-    out_asm = wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub);
+    out_asm = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
   } else if target == "wasm32-wasi" && emit == "core-module" {
-    let wat = wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub);
+    let wat = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wat), sub.switches));
   } else if target == "wasm32-wasi" {

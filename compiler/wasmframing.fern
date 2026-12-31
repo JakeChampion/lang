@@ -1,0 +1,16 @@
+// What surrounds a core module of the wasm target, and thus what it imports.
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum Framing {
+  // A preview1 core module.
+  CoreFraming,
+  // The core of a component that takes no host interface.
+  PureFraming,
+  // The core of a component that takes the preview2 host interfaces.
+  HostFraming,
+}
+
+pub function component(host: bool): Framing {
+  return if host { HostFraming } else { PureFraming };
+}

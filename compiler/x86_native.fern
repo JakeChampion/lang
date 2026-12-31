@@ -3,6 +3,7 @@ import "./util";
 import "./gas";
 import "std/string";
 import "std/option";
+import "core/cmp";
 
 function x86_rax(): i32 {
   return 0;
@@ -5613,35 +5614,35 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
   let mnem = l.mnem;
   let rest = l.rest;
   let k = l.kind;
-  if k == GK_VZEROUPPER {
+  if k == VzeroupperForm {
     return x86_gas_emit_packed(a, x86_pack3(197, 248, 119));
   }
-  if k == GK_VEX_THREE {
+  if k == VexThreeForm {
     return x86_gas_vex_three(a, mnem, rest);
   }
-  if k == GK_ANDN {
+  if k == AndnForm {
     return x86_gas_andn(a, mnem, l.ext, rest);
   }
-  if k == GK_RORX {
+  if k == RorxForm {
     return x86_gas_rorx(a, mnem, l.ext, rest);
   }
-  if k == GK_SHIFTX {
+  if k == ShiftxForm {
     return x86_gas_shiftx(a, mnem, l.ext, rest);
   }
-  if k == GK_PORT {
+  if k == PortForm {
     return x86_gas_port(a, mnem, l);
   }
-  if k == GK_MEMEXT {
+  if k == MemextForm {
     return x86_gas_memext(a, mnem, l);
   }
-  if k == GK_FIXED {
+  if k == FixedForm {
     return x86_gas_emit_packed(a, l.ext);
   }
-  if k == GK_ENDBR {
+  if k == EndbrForm {
     buf_push_byte(a.code, 243);
     return x86_gas_emit_packed(a, x86_pack3(15, 30, 250));
   }
-  if k == GK_REP {
+  if k == RepForm {
     let rpfx = l.ext;
     if !x86_gas_rep_ok(rest) {
       return x86_gas_bad(a, mnem + " " + rest);
@@ -5655,7 +5656,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     buf_push_byte(a.code, rpfx);
     return x86_gas_emit_packed(a, sop);
   }
-  if k == GK_LOCK {
+  if k == LockForm {
     let lsp = util.index_of_sub(rest, " ");
     let lm = rest;
     let lr = "";
@@ -5673,7 +5674,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     buf_push_byte(a.code, 240);
     return x86_gas_emit(a, lm, lr);
   }
-  if k == GK_SETCC {
+  if k == SetccForm {
     let r = x86_gas_reg8(rest);
     if r < 0 {
       return x86_gas_bad(a, mnem + " " + rest);
@@ -5681,7 +5682,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_setcc_reg8([], 144 + l.ext, r));
     return a;
   }
-  if k == GK_BRANCH {
+  if k == BranchForm {
     let ext = l.ext;
     if rest.len() > 0 && rest[0] == b'*' {
       let ind = slice_unchecked(rest, 1, rest.len()).trim();
@@ -5710,10 +5711,10 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     }
     return x86_call_label_at(a, rest, l.ref_idx);
   }
-  if k == GK_JCC {
+  if k == JccForm {
     return x86_jcc_label_at(a, l.ext, rest, l.ref_idx);
   }
-  if k == GK_PUSHQ {
+  if k == PushqForm {
     if rest.len() > 0 && rest[0] == b'$' {
       let pv = x86_gas_atoi(rest);
       if x86_imm_fits8(pv) {
@@ -5742,7 +5743,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     }
     return a;
   }
-  if k == GK_POPQ {
+  if k == PopqForm {
     if x86_gas_has_paren(rest) {
       let qm = x86_gas_parse_mem(rest);
       if qm.no_base {
@@ -5762,36 +5763,36 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     return a;
   }
   let sfx = l.sfx;
-  if k == GK_IMUL {
+  if k == ImulForm {
     return x86_gas_imul_family(a, mnem, sfx, rest);
   }
-  if k == GK_UNARY {
+  if k == UnaryForm {
     return x86_gas_unary_family(a, mnem, 246, l.ext, sfx, rest);
   }
-  if k == GK_INCDEC {
+  if k == IncdecForm {
     return x86_gas_unary_family(a, mnem, 254, l.ext, sfx, rest);
   }
-  if k == GK_BSWAP {
+  if k == BswapForm {
     return x86_gas_bswap(a, mnem, sfx, rest);
   }
-  if k == GK_SHLD {
+  if k == ShldForm {
     return x86_gas_shld_family(a, mnem, l.ext, sfx, rest);
   }
-  if k == GK_SSE_IMM3 {
+  if k == SseImm3Form {
     return x86_gas_sse_imm3(a, mnem, rest);
   }
-  if k == GK_PEXTR {
+  if k == PextrForm {
     return x86_gas_pextr(a, mnem, rest);
   }
-  if k == GK_PINSR {
+  if k == PinsrForm {
     return x86_gas_pinsr(a, mnem, rest);
   }
-  if k == GK_UNKNOWN1 {
+  if k == UnsplitForm {
     return X86Asm { ...a, unknown: a.unknown.append(mnem) };
   }
   let src = l.src;
   let dst = l.dst;
-  if k == GK_LEA {
+  if k == LeaForm {
     let lsz = l.ext;
     let ld = x86_gas_reg_w(dst, lsz);
     if ld < 0 {
@@ -5817,13 +5818,13 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_lea_load([], lsz, ld, m.base, m.has_index, m.index, m.scale, m.disp));
     return a;
   }
-  if k == GK_MOVQ {
+  if k == MovqForm {
     return x86_gas_movq_creg(a, src, dst);
   }
-  if k == GK_MOV {
+  if k == MovForm {
     return x86_gas_mov_rm(a, mnem, l.ext, src, dst);
   }
-  if k == GK_MOVABS {
+  if k == MovabsForm {
     let r = x86_gas_reg64(dst);
     if r < 0 || !src.starts_with("$") {
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
@@ -5831,20 +5832,20 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_movabsq([], r, x86_gas_atoi64(src)));
     return a;
   }
-  if k == GK_VEX_TWO {
+  if k == VexTwoForm {
     return x86_gas_vex_two(a, mnem, src, dst);
   }
-  if k == GK_MOVDQ {
+  if k == MovdqForm {
     return x86_gas_movdq(a, mnem, src, dst);
   }
-  if k == GK_MOV10 {
+  if k == Mov10Form {
     return x86_gas_sse_mov10(a, mnem, l.ext, src, dst);
   }
-  if k == GK_MOVMSK {
+  if k == MovmskForm {
     let mmk = l.ext;
     return x86_gas_movmsk(a, mnem, mmk / 256, mmk % 256, src, dst);
   }
-  if k == GK_BITSCAN {
+  if k == BitscanForm {
     let bsc = l.ext;
     let bsw = bsc % 256;
     let bsd = x86_gas_reg32(dst);
@@ -5859,14 +5860,14 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_bitscan_rr([], bsc / 65536, bsc / 256 % 256, bsw, bsd, bss));
     return a;
   }
-  if k == GK_MOVQD {
+  if k == MovqdForm {
     return x86_gas_movd(a, src, dst);
   }
-  if k == GK_MOVEXT {
+  if k == MovextForm {
     let mx = l.ext;
     return x86_gas_movext(a, mx / 256, mx % 256 * 8, src, dst);
   }
-  if k == GK_CVT2SI {
+  if k == Cvt2siForm {
     let f2i = l.ext;
     let cvw = 1;
     let cvd = x86_gas_reg32(dst);
@@ -5885,7 +5886,7 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_cvt_to_gpr([], f2i / 256, f2i % 256, cvw, cvd, cvx));
     return a;
   }
-  if k == GK_CVT2S {
+  if k == Cvt2sForm {
     let c2s = l.ext;
     let cpfx = c2s / 256;
     let cw = c2s % 256;
@@ -5918,41 +5919,41 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     util.push_bytes(a.code, x86_cvt_to_xmm([], cpfx, cw, cxd, crs));
     return a;
   }
-  if k == GK_ALU {
+  if k == AluForm {
     return x86_gas_alu_family(a, mnem, l.ext, sfx, src, dst);
   }
-  if k == GK_TEST {
+  if k == TestForm {
     return x86_gas_test_family(a, sfx, src, dst);
   }
-  if k == GK_SHIFT {
+  if k == ShiftForm {
     return x86_gas_shift_family(a, mnem, l.ext, sfx, src, dst);
   }
-  if k == GK_BT {
+  if k == BtForm {
     return x86_gas_bt_family(a, mnem, l.ext, sfx, src, dst);
   }
-  if k == GK_RMW {
+  if k == RmwForm {
     return x86_gas_rmw_family(a, mnem, l.ext, sfx, src, dst);
   }
-  if k == GK_XCHG {
+  if k == XchgForm {
     return x86_gas_xchg_family(a, mnem, sfx, src, dst);
   }
-  if k == GK_CRC32 {
+  if k == Crc32Form {
     return x86_gas_crc32_family(a, sfx, src, dst);
   }
-  if k == GK_CMOV {
+  if k == CmovForm {
     return x86_gas_cmov_family(a, mnem, src, dst);
   }
-  if k == GK_VSHIFT {
+  if k == VshiftForm {
     return x86_gas_vshift_imm(a, mnem, l.ext, src, dst);
   }
-  if k == GK_SSE {
+  if k == SseForm {
     let sse = l.ext;
     return x86_gas_sse_table(a, mnem, sse / 256, sse & 255, src, dst);
   }
-  if k == GK_SSE38 {
+  if k == Sse38Form {
     return x86_gas_sse38(a, mnem, l.ext, src, dst);
   }
-  if k == GK_MOVSXD {
+  if k == MovsxdForm {
     let r = x86_gas_reg64(dst);
     if r < 0 {
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
@@ -6871,133 +6872,85 @@ function x86_relax_carried(l: RelaxLayout, stretch: i32, j: i32, i: i32): i32 {
   return 0;
 }
 
-const GK_NONE: i32 = 0;
+// The operand form of an instruction, which selects its encoder.
+@derive(cmp.Eq)
+enum GasForm {
+  NoneForm,
+  VzeroupperForm,
+  VexThreeForm,
+  FixedForm,
+  RepForm,
+  LockForm,
+  SetccForm,
+  BranchForm,
+  JccForm,
+  PushqForm,
+  PopqForm,
+  ImulForm,
+  UnaryForm,
+  IncdecForm,
+  BswapForm,
+  ShldForm,
+  SseImm3Form,
+  PextrForm,
+  PinsrForm,
+  // Two operands are necessary, and the line has no comma.
+  UnsplitForm,
+  LeaForm,
+  MovqForm,
+  MovForm,
+  MovabsForm,
+  VexTwoForm,
+  MovdqForm,
+  Mov10Form,
+  MovmskForm,
+  BitscanForm,
+  MovqdForm,
+  MovextForm,
+  Cvt2siForm,
+  Cvt2sForm,
+  AluForm,
+  TestForm,
+  ShiftForm,
+  BtForm,
+  RmwForm,
+  XchgForm,
+  Crc32Form,
+  CmovForm,
+  VshiftForm,
+  SseForm,
+  Sse38Form,
+  MovsxdForm,
+  UnlistedForm,
+  RorxForm,
+  AndnForm,
+  // BMI2 shlx, shrx, sarx and bzhi; the extension holds the operand size and the VEX pp field.
+  ShiftxForm,
+  EndbrForm,
+  // Port I/O; the extension holds x86_gas_port_op's prefix and opcode.
+  PortForm,
+  // clflush and invlpg; the extension holds x86_gas_memext_op's ModRM extension and opcode.
+  MemextForm,
+}
 
-const GK_VZEROUPPER: i32 = 1;
-
-const GK_VEX_THREE: i32 = 2;
-
-const GK_FIXED: i32 = 3;
-
-const GK_REP: i32 = 4;
-
-const GK_LOCK: i32 = 5;
-
-const GK_SETCC: i32 = 6;
-
-const GK_BRANCH: i32 = 7;
-
-const GK_JCC: i32 = 8;
-
-const GK_PUSHQ: i32 = 9;
-
-const GK_POPQ: i32 = 10;
-
-const GK_IMUL: i32 = 11;
-
-const GK_UNARY: i32 = 12;
-
-const GK_INCDEC: i32 = 13;
-
-const GK_BSWAP: i32 = 14;
-
-const GK_SHLD: i32 = 15;
-
-const GK_SSE_IMM3: i32 = 16;
-
-const GK_PEXTR: i32 = 17;
-
-const GK_PINSR: i32 = 18;
-
-const GK_UNKNOWN1: i32 = 19;
-
-const GK_LEA: i32 = 20;
-
-const GK_MOVQ: i32 = 21;
-
-const GK_MOV: i32 = 22;
-
-const GK_MOVABS: i32 = 23;
-
-const GK_VEX_TWO: i32 = 24;
-
-const GK_MOVDQ: i32 = 25;
-
-const GK_MOV10: i32 = 26;
-
-const GK_MOVMSK: i32 = 27;
-
-const GK_BITSCAN: i32 = 28;
-
-const GK_MOVQD: i32 = 29;
-
-const GK_MOVEXT: i32 = 30;
-
-const GK_CVT2SI: i32 = 31;
-
-const GK_CVT2S: i32 = 32;
-
-const GK_ALU: i32 = 33;
-
-const GK_TEST: i32 = 34;
-
-const GK_SHIFT: i32 = 35;
-
-const GK_BT: i32 = 36;
-
-const GK_RMW: i32 = 37;
-
-const GK_XCHG: i32 = 38;
-
-const GK_CRC32: i32 = 39;
-
-const GK_CMOV: i32 = 40;
-
-const GK_VSHIFT: i32 = 41;
-
-const GK_SSE: i32 = 42;
-
-const GK_SSE38: i32 = 43;
-
-const GK_MOVSXD: i32 = 44;
-
-const GK_UNKNOWN2: i32 = 45;
-
-const GK_RORX: i32 = 46;
-
-const GK_ANDN: i32 = 47;
-
-// BMI2 shlx, shrx, sarx and bzhi; the extension holds the operand size and the VEX pp field.
-const GK_SHIFTX: i32 = 48;
-
-const GK_ENDBR: i32 = 49;
-
-// Port I/O; the extension holds x86_gas_port_op's prefix and opcode.
-const GK_PORT: i32 = 50;
-
-// clflush and invlpg; the extension holds x86_gas_memext_op's ModRM extension and opcode.
-const GK_MEMEXT: i32 = 51;
-
-const GP_TEXT: i32 = 0;
-
-const GP_BYTES: i32 = 1;
-
-const GP_LABEL: i32 = 2;
-
-const GP_JUMP: i32 = 3;
-
-const GP_CFI: i32 = 4;
-
-const GP_NAMED: i32 = 5;
-
-const GP_NAMED_ABS: i32 = 6;
+// What an entry of GasText is. The two numbers of the entry are in `args`.
+@derive(cmp.Eq)
+enum GasEntry {
+  TextEntry,
+  BytesEntry,
+  LabelEntry,
+  JumpEntry,
+  CfiEntry,
+  NamedRelEntry,
+  NamedAbsEntry,
+}
 
 struct GasLine {
   label: string,
   body: string,
   mnem: string,
   rest: string,
-  kind: i32,
+  kind: GasForm,
   ext: i32,
   sfx: i32,
   src: string,
@@ -7006,7 +6959,7 @@ struct GasLine {
   ref_idx: i32,
 }
 
-struct GasText { ops: i32[], lines: GasLine[], named: string[], nids: i32 }
+struct GasText { ops: GasEntry[], args: i32[], lines: GasLine[], named: string[], nids: i32 }
 
 struct GasLabels {
   names: string[],
@@ -7087,13 +7040,13 @@ function x86_gas_link_labels(own pl: GasLine[], labs: GasLabels): GasLine[] {
       ndef += 1;
     }
     let ref_idx: i32 = -1;
-    if l.kind == GK_JCC {
+    if l.kind == JccForm {
       ref_idx = x86_gas_label_lookup(labs, l.rest);
-    } else if l.kind == GK_BRANCH {
+    } else if l.kind == BranchForm {
       if l.rest.len() == 0 || l.rest[0] != b'*' {
         ref_idx = x86_gas_label_lookup(labs, l.rest);
       }
-    } else if l.kind == GK_NONE && l.body.starts_with(".quad") {
+    } else if l.kind == NoneForm && l.body.starts_with(".quad") {
       let qop = slice_unchecked(l.body, 6, l.body.len()).trim();
       if x86_gas_is_symbol(qop) {
         ref_idx = x86_gas_label_lookup(labs, qop);
@@ -7156,26 +7109,26 @@ function x86_line_memo_added(own m: LineMemo, raw: str, li: i32): LineMemo {
 }
 
 function x86_line_memoable(l: GasLine): bool {
-  if l.kind == GK_JCC {
+  if l.kind == JccForm {
     return false;
   }
-  if l.kind == GK_BRANCH && (l.rest.len() == 0 || l.rest[0] != b'*') {
+  if l.kind == BranchForm && (l.rest.len() == 0 || l.rest[0] != b'*') {
     return false;
   }
   return !util.contains(l.rest, "%rip");
 }
 
-struct MnemVerdict { vz: bool, fixed: i32, a_kind: i32, a_ext: i32, a_sfx: i32, sfx: i32, b_kind: i32, b_ext: i32, vshift: i32, c_kind: i32, c_ext: i32 }
+struct MnemVerdict { vz: bool, fixed: i32, a_kind: GasForm, a_ext: i32, a_sfx: i32, sfx: i32, b_kind: GasForm, b_ext: i32, vshift: i32, c_kind: GasForm, c_ext: i32 }
 
 function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
   if mnem == "andnl" || mnem == "andnq" || mnem == "mulxl" || mnem == "mulxq" {
-    return MnemVerdict { ...v, a_kind: GK_ANDN, a_ext: if mnem == "andnq" || mnem == "mulxq" { 64 } else { 32 } };
+    return MnemVerdict { ...v, a_kind: AndnForm, a_ext: if mnem == "andnq" || mnem == "mulxq" { 64 } else { 32 } };
   }
   if mnem == "rorxl" {
-    return MnemVerdict { ...v, a_kind: GK_RORX, a_ext: 32 };
+    return MnemVerdict { ...v, a_kind: RorxForm, a_ext: 32 };
   }
   if mnem == "bzhiq" {
-    return MnemVerdict { ...v, a_kind: GK_SHIFTX, a_ext: 64 };
+    return MnemVerdict { ...v, a_kind: ShiftxForm, a_ext: 64 };
   }
   let pp = x86_shiftx_pp(mnem);
   if pp > 0 {
@@ -7183,10 +7136,10 @@ function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
     if mnem[mnem.len() - 1] == b'q' {
       size = 64;
     }
-    return MnemVerdict { ...v, a_kind: GK_SHIFTX, a_ext: pp * 128 + size };
+    return MnemVerdict { ...v, a_kind: ShiftxForm, a_ext: pp * 128 + size };
   }
   if mnem == "rorxq" {
-    return MnemVerdict { ...v, a_kind: GK_RORX, a_ext: 64 };
+    return MnemVerdict { ...v, a_kind: RorxForm, a_ext: 64 };
   }
   return v;
 }
@@ -7194,27 +7147,27 @@ function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
 // The rep and lock prefixes, port I/O, and clflush and invlpg.
 function x86_gas_system_verdict(v: MnemVerdict, mnem: string): Option[MnemVerdict] {
   if let Some(rpfx) = x86_gas_rep_pfx(mnem) {
-    return Some(MnemVerdict { ...v, a_kind: GK_REP, a_ext: rpfx });
+    return Some(MnemVerdict { ...v, a_kind: RepForm, a_ext: rpfx });
   }
   if x86_gas_is_lock(mnem) {
-    return Some(MnemVerdict { ...v, a_kind: GK_LOCK });
+    return Some(MnemVerdict { ...v, a_kind: LockForm });
   }
   if let Some(port) = x86_gas_port_op(mnem) {
-    return Some(MnemVerdict { ...v, b_kind: GK_PORT, b_ext: port });
+    return Some(MnemVerdict { ...v, b_kind: PortForm, b_ext: port });
   }
   if let Some(memext) = x86_gas_memext_op(mnem) {
-    return Some(MnemVerdict { ...v, a_kind: GK_MEMEXT, a_ext: memext });
+    return Some(MnemVerdict { ...v, a_kind: MemextForm, a_ext: memext });
   }
   return None;
 }
 
 function x86_gas_mnem_verdict(mnem: string): MnemVerdict {
-  let v = MnemVerdict { vz: mnem == "vzeroupper", fixed: x86_gas_fixed_op(mnem), a_kind: GK_NONE, a_ext: -1, a_sfx: 0, sfx: 0, b_kind: GK_NONE, b_ext: -1, vshift: x86_gas_vshift_op(mnem), c_kind: GK_NONE, c_ext: -1 };
+  let v = MnemVerdict { vz: mnem == "vzeroupper", fixed: x86_gas_fixed_op(mnem), a_kind: NoneForm, a_ext: -1, a_sfx: 0, sfx: 0, b_kind: NoneForm, b_ext: -1, vshift: x86_gas_vshift_op(mnem), c_kind: NoneForm, c_ext: -1 };
   if x86_gas_vex_imm_tail(mnem) || x86_vex_three_op(mnem) >= 0 || x86_vex_shift_imm(mnem) >= 0 {
-    return MnemVerdict { ...v, a_kind: GK_VEX_THREE };
+    return MnemVerdict { ...v, a_kind: VexThreeForm };
   }
   let bmi = x86_gas_bmi_verdict(v, mnem);
-  if bmi.a_kind != GK_NONE {
+  if bmi.a_kind != NoneForm {
     return bmi;
   }
   if let Some(sys) = x86_gas_system_verdict(v, mnem) {
@@ -7223,7 +7176,7 @@ function x86_gas_mnem_verdict(mnem: string): MnemVerdict {
   if mnem.starts_with("set") {
     let scc = x86_gas_cc_code(slice_unchecked(mnem, 3, mnem.len()).to_owned());
     if scc >= 0 {
-      return MnemVerdict { ...v, a_kind: GK_SETCC, a_ext: scc };
+      return MnemVerdict { ...v, a_kind: SetccForm, a_ext: scc };
     }
   }
   if x86_gas_is_branch(mnem) {
@@ -7231,19 +7184,19 @@ function x86_gas_mnem_verdict(mnem: string): MnemVerdict {
     if mnem == "jmp" {
       bext = 4;
     }
-    return MnemVerdict { ...v, a_kind: GK_BRANCH, a_ext: bext };
+    return MnemVerdict { ...v, a_kind: BranchForm, a_ext: bext };
   }
   if mnem.starts_with("j") {
     let jcc = x86_gas_cc_code(slice_unchecked(mnem, 1, mnem.len()).to_owned());
     if jcc >= 0 {
-      return MnemVerdict { ...v, a_kind: GK_JCC, a_ext: jcc };
+      return MnemVerdict { ...v, a_kind: JccForm, a_ext: jcc };
     }
   }
   if x86_gas_is_pushpop(mnem) && mnem == "pushq" {
-    return MnemVerdict { ...v, a_kind: GK_PUSHQ };
+    return MnemVerdict { ...v, a_kind: PushqForm };
   }
   if x86_gas_is_pushpop(mnem) {
-    return MnemVerdict { ...v, a_kind: GK_POPQ };
+    return MnemVerdict { ...v, a_kind: PopqForm };
   }
   let sfx = x86_gas_suffix_size(mnem);
   v = MnemVerdict { ...v, a_sfx: sfx, sfx: sfx };
@@ -7251,108 +7204,108 @@ function x86_gas_mnem_verdict(mnem: string): MnemVerdict {
   if sfx > 0 {
     bse = x86_gas_strip_suffix(mnem);
     if x86_gas_is_imul(bse) {
-      return MnemVerdict { ...v, a_kind: GK_IMUL };
+      return MnemVerdict { ...v, a_kind: ImulForm };
     }
     if let Some(ue) = x86_gas_unary_ext(bse) {
-      return MnemVerdict { ...v, a_kind: GK_UNARY, a_ext: ue };
+      return MnemVerdict { ...v, a_kind: UnaryForm, a_ext: ue };
     }
     if let Some(ide) = x86_gas_incdec_ext(bse) {
-      return MnemVerdict { ...v, a_kind: GK_INCDEC, a_ext: ide };
+      return MnemVerdict { ...v, a_kind: IncdecForm, a_ext: ide };
     }
     if x86_gas_is_bswap(bse) {
-      return MnemVerdict { ...v, a_kind: GK_BSWAP };
+      return MnemVerdict { ...v, a_kind: BswapForm };
     }
     if let Some(sho) = x86_gas_shld_op(bse) {
-      return MnemVerdict { ...v, a_kind: GK_SHLD, a_ext: sho };
+      return MnemVerdict { ...v, a_kind: ShldForm, a_ext: sho };
     }
   }
   if x86_gas_is_bswap(mnem) {
-    return MnemVerdict { ...v, a_kind: GK_BSWAP };
+    return MnemVerdict { ...v, a_kind: BswapForm };
   }
   if x86_gas_imm3a_op(mnem).is_some() || x86_gas_shuf_op(mnem) >= 0 {
-    return MnemVerdict { ...v, a_kind: GK_SSE_IMM3 };
+    return MnemVerdict { ...v, a_kind: SseImm3Form };
   }
   if x86_gas_is_pextr(mnem) {
-    return MnemVerdict { ...v, a_kind: GK_PEXTR };
+    return MnemVerdict { ...v, a_kind: PextrForm };
   }
   if x86_gas_is_pinsr(mnem) {
-    return MnemVerdict { ...v, a_kind: GK_PINSR };
+    return MnemVerdict { ...v, a_kind: PinsrForm };
   }
   if let Some(lsz) = x86_gas_lea_size(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_LEA, b_ext: lsz };
+    return MnemVerdict { ...v, b_kind: LeaForm, b_ext: lsz };
   }
   let msz = x86_gas_mov_size(mnem);
   if msz == 64 {
-    return MnemVerdict { ...v, b_kind: GK_MOVQ };
+    return MnemVerdict { ...v, b_kind: MovqForm };
   }
   if msz >= 0 {
-    return MnemVerdict { ...v, b_kind: GK_MOV, b_ext: msz };
+    return MnemVerdict { ...v, b_kind: MovForm, b_ext: msz };
   }
   if x86_gas_is_movabs(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_MOVABS };
+    return MnemVerdict { ...v, b_kind: MovabsForm };
   }
   if x86_gas_is_vex_two(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_VEX_TWO };
+    return MnemVerdict { ...v, b_kind: VexTwoForm };
   }
   if x86_gas_movdq_pfx(mnem) >= 0 {
-    return MnemVerdict { ...v, b_kind: GK_MOVDQ };
+    return MnemVerdict { ...v, b_kind: MovdqForm };
   }
   if let Some(m10) = x86_gas_mov10_pfx(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_MOV10, b_ext: m10 };
+    return MnemVerdict { ...v, b_kind: Mov10Form, b_ext: m10 };
   }
   if let Some(mmk) = x86_gas_movmsk_op(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_MOVMSK, b_ext: mmk };
+    return MnemVerdict { ...v, b_kind: MovmskForm, b_ext: mmk };
   }
   if let Some(bsc) = x86_gas_bitscan_op(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_BITSCAN, b_ext: bsc };
+    return MnemVerdict { ...v, b_kind: BitscanForm, b_ext: bsc };
   }
   if x86_gas_is_movqd(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_MOVQD };
+    return MnemVerdict { ...v, b_kind: MovqdForm };
   }
   if let Some(mx) = x86_gas_extend_op(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_MOVEXT, b_ext: mx };
+    return MnemVerdict { ...v, b_kind: MovextForm, b_ext: mx };
   }
   if let Some(f2i) = x86_gas_cvt2si(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_CVT2SI, b_ext: f2i };
+    return MnemVerdict { ...v, b_kind: Cvt2siForm, b_ext: f2i };
   }
   if let Some(c2s) = x86_gas_cvt2s_op(mnem) {
-    return MnemVerdict { ...v, b_kind: GK_CVT2S, b_ext: c2s };
+    return MnemVerdict { ...v, b_kind: Cvt2sForm, b_ext: c2s };
   }
   if sfx > 0 {
     if let Some(ae) = x86_gas_alu_ext(bse) {
-      return MnemVerdict { ...v, b_kind: GK_ALU, b_ext: ae };
+      return MnemVerdict { ...v, b_kind: AluForm, b_ext: ae };
     }
     if x86_gas_is_test(bse) {
-      return MnemVerdict { ...v, b_kind: GK_TEST };
+      return MnemVerdict { ...v, b_kind: TestForm };
     }
     if let Some(she) = x86_gas_shift_ext(bse) {
-      return MnemVerdict { ...v, b_kind: GK_SHIFT, b_ext: she };
+      return MnemVerdict { ...v, b_kind: ShiftForm, b_ext: she };
     }
     if let Some(bti) = x86_gas_bt_idx(bse) {
-      return MnemVerdict { ...v, b_kind: GK_BT, b_ext: bti };
+      return MnemVerdict { ...v, b_kind: BtForm, b_ext: bti };
     }
     if let Some(rmw) = x86_gas_rmw_op(bse) {
-      return MnemVerdict { ...v, b_kind: GK_RMW, b_ext: rmw };
+      return MnemVerdict { ...v, b_kind: RmwForm, b_ext: rmw };
     }
     if x86_gas_is_xchg(bse) {
-      return MnemVerdict { ...v, b_kind: GK_XCHG };
+      return MnemVerdict { ...v, b_kind: XchgForm };
     }
     if x86_gas_is_crc32(bse) {
-      return MnemVerdict { ...v, b_kind: GK_CRC32 };
+      return MnemVerdict { ...v, b_kind: Crc32Form };
     }
   }
   if mnem.starts_with("cmov") {
-    return MnemVerdict { ...v, b_kind: GK_CMOV };
+    return MnemVerdict { ...v, b_kind: CmovForm };
   }
   let sse = x86_gas_sse_op(mnem);
   if sse >= 0 {
-    return MnemVerdict { ...v, c_kind: GK_SSE, c_ext: sse };
+    return MnemVerdict { ...v, c_kind: SseForm, c_ext: sse };
   }
   if let Some(s38) = x86_gas_sse38_op(mnem) {
-    return MnemVerdict { ...v, c_kind: GK_SSE38, c_ext: s38 };
+    return MnemVerdict { ...v, c_kind: Sse38Form, c_ext: s38 };
   }
   if x86_gas_is_movsxd(mnem) {
-    return MnemVerdict { ...v, c_kind: GK_MOVSXD };
+    return MnemVerdict { ...v, c_kind: MovsxdForm };
   }
   return v;
 }
@@ -7362,44 +7315,45 @@ function x86_gas_classify(mnem: string, rest: string): GasLine {
 }
 
 function x86_gas_classify_with(v: MnemVerdict, mnem: string, rest: string): GasLine {
-  let l = GasLine { label: "", body: "", mnem: mnem, rest: rest, kind: GK_UNKNOWN2, ext: -1, sfx: 0, src: "", dst: "", def_idx: -1, ref_idx: -1 };
+  let l = GasLine { label: "", body: "", mnem: mnem, rest: rest, kind: UnlistedForm, ext: -1, sfx: 0, src: "", dst: "", def_idx: -1, ref_idx: -1 };
   if v.vz && rest.len() == 0 {
-    return GasLine { ...l, kind: GK_VZEROUPPER };
+    return GasLine { ...l, kind: VzeroupperForm };
   }
-  if v.a_kind == GK_VEX_THREE {
-    return GasLine { ...l, kind: GK_VEX_THREE };
+  if v.a_kind == VexThreeForm {
+    return GasLine { ...l, kind: VexThreeForm };
   }
   if rest.len() == 0 && v.fixed >= 0 {
-    return GasLine { ...l, kind: GK_FIXED, ext: v.fixed };
+    return GasLine { ...l, kind: FixedForm, ext: v.fixed };
   }
   if rest.len() == 0 && mnem == "endbr64" {
-    return GasLine { ...l, kind: GK_ENDBR };
+    return GasLine { ...l, kind: EndbrForm };
   }
-  if v.a_kind != GK_NONE {
+  if v.a_kind != NoneForm {
     return GasLine { ...l, kind: v.a_kind, ext: v.a_ext, sfx: v.a_sfx };
   }
   l = GasLine { ...l, sfx: v.sfx };
   let ci = x86_gas_top_comma(rest);
   if ci < 0 {
-    return GasLine { ...l, kind: GK_UNKNOWN1 };
+    return GasLine { ...l, kind: UnsplitForm };
   }
   let src = slice_unchecked(rest, 0, ci).trim();
   let dst = slice_unchecked(rest, ci + 1, rest.len()).trim();
   l = GasLine { ...l, src: src, dst: dst };
-  if v.b_kind != GK_NONE {
+  if v.b_kind != NoneForm {
     return GasLine { ...l, kind: v.b_kind, ext: v.b_ext };
   }
   if v.vshift >= 0 && src.len() > 0 && src[0] == b'$' {
-    return GasLine { ...l, kind: GK_VSHIFT, ext: v.vshift };
+    return GasLine { ...l, kind: VshiftForm, ext: v.vshift };
   }
-  if v.c_kind != GK_NONE {
+  if v.c_kind != NoneForm {
     return GasLine { ...l, kind: v.c_kind, ext: v.c_ext };
   }
   return l;
 }
 
 function x86_gas_prepare(src: string, words: u8[]): GasText {
-  let ops: i32[] = [];
+  let ops: GasEntry[] = [];
+  let args: i32[] = [];
   let out: GasLine[] = [];
   let named: string[] = [];
   let nids = 0;
@@ -7423,11 +7377,13 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
       continue;
     }
     if run_at >= 0 {
-      ops = ops.append(GP_BYTES).append(run_at).append(run_end);
+      ops = ops.append(BytesEntry);
+      args = args.append(run_at).append(run_end);
       run_at = -1;
     }
     if pos < n && src[pos] == 1 {
-      ops = ops.append(GP_BYTES).append(-1).append(0);
+      ops = ops.append(BytesEntry);
+      args = args.append(-1).append(0);
       pos += 2;
       continue;
     }
@@ -7437,11 +7393,13 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
         nl7 = n;
       }
       if wi < words.len() && wi + 1 + words[wi] as i32 <= words.len() {
-        ops = ops.append(if src[pos] == 7 { GP_NAMED } else { GP_NAMED_ABS }).append(wi).append(named.len());
+        ops = ops.append(if src[pos] == 7 { NamedRelEntry } else { NamedAbsEntry });
+        args = args.append(wi).append(named.len());
         named = named.append(slice_unchecked(src, pos + 1, nl7).to_owned());
         wi = wi + 1 + words[wi] as i32;
       } else {
-        ops = ops.append(GP_BYTES).append(-1).append(0);
+        ops = ops.append(BytesEntry);
+        args = args.append(-1).append(0);
       }
       pos = nl7 + 1;
       continue;
@@ -7454,17 +7412,21 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
     }
     if pos < n && (src[pos] == 4 || src[pos] == 5 || src[pos] == 6) {
       if wi + 8 > words.len() {
-        ops = ops.append(GP_BYTES).append(-1).append(0);
+        ops = ops.append(BytesEntry);
+        args = args.append(-1).append(0);
       } else if src[pos] == 6 {
-        ops = ops.append(GP_CFI).append(wi).append(0);
+        ops = ops.append(CfiEntry);
+        args = args.append(wi).append(0);
       } else if src[pos] == 4 {
         let lid = base + gas.words_i32(words, wi);
         if lid >= nids {
           nids = lid + 1;
         }
-        ops = ops.append(GP_LABEL).append(lid).append(0);
+        ops = ops.append(LabelEntry);
+        args = args.append(lid).append(0);
       } else {
-        ops = ops.append(GP_JUMP).append(gas.words_i32(words, wi)).append(base + gas.words_i32(words, wi + 4));
+        ops = ops.append(JumpEntry);
+        args = args.append(gas.words_i32(words, wi)).append(base + gas.words_i32(words, wi + 4));
       }
       wi += 8;
       pos += 2;
@@ -7487,7 +7449,8 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
     } else {
       let mi0 = x86_line_memo_lookup(memo, raw);
       if mi0 >= 0 {
-        ops = ops.append(GP_TEXT).append(memo.at[mi0]).append(0);
+        ops = ops.append(TextEntry);
+        args = args.append(memo.at[mi0]).append(0);
         continue;
       }
       let hash = x86_gas_comment_start(raw);
@@ -7522,7 +7485,7 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
         rest = slice_unchecked(line, sp + 1, line.len()).trim();
       }
     }
-    let gl = GasLine { label: label, body: line, mnem: mnem, rest: rest, kind: GK_NONE, ext: -1, sfx: 0, src: "", dst: "", def_idx: -1, ref_idx: -1 };
+    let gl = GasLine { label: label, body: line, mnem: mnem, rest: rest, kind: NoneForm, ext: -1, sfx: 0, src: "", dst: "", def_idx: -1, ref_idx: -1 };
     if mnem.len() > 0 {
       let mi = x86_mnem_lookup(seen, mnem);
       if mi < 0 {
@@ -7535,16 +7498,19 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
     if label.len() == 0 && x86_line_memoable(gl) {
       memo = x86_line_memo_added(memo, raw, out.len());
     }
-    ops = ops.append(GP_TEXT).append(out.len()).append(0);
+    ops = ops.append(TextEntry);
+    args = args.append(out.len()).append(0);
     out = out.append(gl);
   }
   if run_at >= 0 {
-    ops = ops.append(GP_BYTES).append(run_at).append(run_end);
+    ops = ops.append(BytesEntry);
+    args = args.append(run_at).append(run_end);
   }
   if wi != words.len() {
-    ops = ops.append(GP_BYTES).append(-1).append(0);
+    ops = ops.append(BytesEntry);
+    args = args.append(-1).append(0);
   }
-  return GasText { ops: ops, lines: out, named: named, nids: nids };
+  return GasText { ops: ops, args: args, lines: out, named: named, nids: nids };
 }
 
 // X86_FILL_LIMIT bounds one zero fill in a data section. The compiler emits
@@ -7625,37 +7591,36 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
   let cfi = gas.cfi_new(cfi_profile_x86());
   let section = 0;
   let ops = prog.ops;
-  let oi = 0;
-  while oi < ops.len() {
+  let args = prog.args;
+  for oi in 0..ops.len() {
     let op = ops[oi];
-    let ox = ops[oi + 1];
-    let oy = ops[oi + 2];
-    oi += 3;
-    if op == GP_BYTES {
+    let ox = args[2 * oi];
+    let oy = args[2 * oi + 1];
+    if op == BytesEntry {
       a = x86_gas_bytes(a, words, ox, oy);
       continue;
     }
-    if op == GP_JUMP {
+    if op == JumpEntry {
       a = x86_gas_jump_id(a, labs, ox, oy);
       continue;
     }
-    if op == GP_LABEL {
+    if op == LabelEntry {
       a = x86_label_at(a, "", labs.names.len() + ox);
       continue;
     }
-    if op == GP_NAMED {
+    if op == NamedRelEntry {
       let name = prog.named[oy];
       a = x86_gas_bytes(a, words, ox, ox + 1 + words[ox] as i32);
       a = x86_queue_rel32_at(a, name, x86_gas_label_lookup(labs, name));
       continue;
     }
-    if op == GP_NAMED_ABS {
+    if op == NamedAbsEntry {
       let name = prog.named[oy];
       a = x86_gas_bytes(a, words, ox, ox + 1 + words[ox] as i32);
       a = x86_queue_abs32_at(a, name, x86_gas_label_lookup(labs, name));
       continue;
     }
-    if op == GP_CFI {
+    if op == CfiEntry {
       if section != 0 {
         a = X86Asm { ...a, unknown: a.unknown.append("a cfi record outside .text") };
       } else {

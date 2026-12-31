@@ -13,13 +13,14 @@ func internalRuntimeSource(t *testing.T, target, roots string, mode int, reuse b
 	gcc, runner := x86_64Tooling(t)
 	dir := copySelfHostTree(t)
 	const driver = `import "./rtmodule";
+import "./rtprofile";
 import "./printer";
 function main(): i32 {
   let av = args();
-  let mode = 1;
-  if (av[3] == "2") { mode = 2; }
-  if (av[3] == "3") { mode = 3; }
-  if (av[3] == "4") { mode = 4; }
+  let mode = rtprofile.CpuRecording;
+  if (av[3] == "2") { mode = rtprofile.AllocRecording; }
+  if (av[3] == "3") { mode = rtprofile.CpuPprofRecording; }
+  if (av[3] == "4") { mode = rtprofile.AllocPprofRecording; }
   print(printer.print_module(rtmodule.load_with(av[1], av[2], mode, "", av[4] == "true")));
   return 0;
 }`
