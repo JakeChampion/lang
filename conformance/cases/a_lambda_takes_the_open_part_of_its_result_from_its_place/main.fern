@@ -1,0 +1,64 @@
+// `Ok(x)` leaves the error type open. A lambda with only that value takes the
+// error type from the place that the lambda goes to.
+struct Bad { code: i32 }
+
+trait Say {
+  function (s: Self) say(): i32;
+}
+
+impl Say for Bad {
+  function (s: Bad) say(): i32 {
+    s.code
+  }
+}
+
+struct Wrap[T] { v: T }
+
+struct Holder { k: (i32) => Result[i32, Bad] }
+
+function call(n: i32, k: (i32) => Result[i32, Bad]): Result[i32, Bad] {
+  k(n)
+}
+
+function call_dyn(n: i32, k: (i32) => Result[i32, dyn Say]): Result[i32, dyn Say] {
+  k(n)
+}
+
+function apply[T, U](x: T, k: (T) => Result[U, Bad]): Result[U, Bad] {
+  k(x)
+}
+
+function through[T](x: T): Result[T, Bad] {
+  apply(x, (y: T) => Ok(y))
+}
+
+function (w: Wrap[i32]) run(k: (i32) => Result[i32, Bad]): Result[i32, Bad] {
+  k(w.v)
+}
+
+function made(): (i32) => Result[i32, Bad] {
+  (n: i32) => Ok(n)
+}
+
+function num(r: Result[i32, Bad]): i32 {
+  match r {
+    Ok(v) => v,
+    Err(e) => 90 + e.code,
+  }
+}
+
+function main(): i32 {
+  let total = num(call(1, (n: i32) => Ok(n)));
+  total += match call_dyn(2, (n: i32) => Ok(n)) {
+    Ok(v) => v,
+    Err(e) => 90 + e.say(),
+  };
+  total += num(apply(2, (n: i32) => Ok(n + 1)));
+  total += num(through(4));
+  total += num(Wrap { v: 5 }.run((n: i32) => Ok(n)));
+  let h = Holder { k: (n: i32) => Ok(n) };
+  let k = h.k;
+  total += num(k(6));
+  let m = made();
+  total + num(m(7))
+}

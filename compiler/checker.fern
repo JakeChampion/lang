@@ -6817,11 +6817,9 @@ pub function builtin_method_sig(recv_name: string, name: string): typeinfo.Type 
   t_unknown("not a builtin method: " + recv_name + "." + name)
 }
 
-function undeclared_call_type(name: string, s: Scope, args: ast.Expr[]): typeinfo.Type {
+function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
-    if bf.param_types.len() == args.len() {
-      return bf.ret_type;
-    }
+    return bf.ret_type;
   }
   let body = parser.mkclo_body(name);
   let at: i32 = -1;
@@ -7818,7 +7816,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
   if at < 0 {
-    return undeclared_call_type(name, s, c.args);
+    return undeclared_call_type(name, s);
   }
   sig_call_type(s.sigs.sigs[at], c, dest, s)
 }
@@ -52378,11 +52376,61 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   }
 }
 
-// settle_before_annotate gives two forms the types of the place t before
+// open_result_lambda is true for a lambda with no written result type.
+function open_result_lambda(e: ast.Expr): bool {
+  if let ast.ExprLambda(lm) = e {
+    return lm.ret_type.len() == 0 && !ast.is_value_block_origin(lm.origin);
+  }
+  false
+}
+
+// lambda_result_at gives lm the result type of the function type f when its
+// body leaves a part of the result open, as `Ok(x)` leaves the error type.
+function lambda_result_at(lm: ast.ExprLambda, f: typeinfo.TypeFunc, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprLambda(lm);
+  let typeinfo.TypeUnion(want) = f.ret_type else {
+    return e;
+  };
+  let typeinfo.TypeFunc(own_type) = check_expr(e, s) else {
+    return e;
+  };
+  let typeinfo.TypeUnion(got) = own_type.ret_type else {
+    return e;
+  };
+  if names_whole_type(own_type.ret_type, s) {
+    return e;
+  }
+  let whole = filled_union(want, got, s);
+  if !names_whole_type(whole, s) || spells_function(whole) {
+    return e;
+  }
+  ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(whole) })
+}
+
+// filled_union is the place type want, with each argument that want leaves
+// open from got.
+function filled_union(want: typeinfo.TypeUnion, got: typeinfo.TypeUnion, s: Scope): typeinfo.Type {
+  if want.name != got.name || want.args.len() != got.args.len() {
+    return typeinfo.TypeUnion(want);
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..want.args.len() {
+    if let typeinfo.TypeUnion(w) = want.args[i] {
+      if let typeinfo.TypeUnion(g) = got.args[i] {
+        args = args.append(filled_union(w, g, s));
+        continue;
+      }
+    }
+    args = args.append(if names_whole_type(want.args[i], s) { want.args[i] } else { got.args[i] });
+  }
+  t_union_g(want.name, args)
+}
+
+// settle_before_annotate gives three forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
-// place, and the entries of a map literal, at a Map place. The place can be a
-// field of a struct literal. Annotation
-// otherwise gives them the types of their first element or entry.
+// place, the entries of a map literal, at a Map place, and the open result of
+// a lambda, at a function place. The place can be a field of a struct literal.
+// Annotation otherwise gives them the types of their first element or entry.
 function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if let typeinfo.TypeMap(wm) = t {
     if mlit_is_desugared(e) {
@@ -52396,6 +52444,13 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
       fields = fields.append(if let Some(ft) = dests[i] { settle_before_annotate(sl.field_values[i], ft, s) } else { sl.field_values[i] });
     }
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: fields });
+  }
+  if open_result_lambda(e) {
+    if let ast.ExprLambda(lm) = e {
+      if let typeinfo.TypeFunc(f) = t {
+        return lambda_result_at(lm, f, s);
+      }
+    }
   }
   if !float_array_type(t) {
     return e;
@@ -52411,13 +52466,14 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
 // args_before_annotate is the arguments of c, each given the type of its
 // parameter with settle_before_annotate.
 function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
-  let blocks = false;
+  let settles = false;
   for arg in c.args {
+    settles = settles || open_result_lambda(arg);
     if let ast.ExprCall(ac) = arg {
-      blocks = blocks || ast.is_value_block(ac) || mlit_is_desugared(arg);
+      settles = settles || ast.is_value_block(ac) || mlit_is_desugared(arg);
     }
   }
-  if !blocks {
+  if !settles {
     return c.args;
   }
   let params = call_param_types(c, s);
