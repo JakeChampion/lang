@@ -11,10 +11,11 @@ import (
 // values. A chain that nothing reads goes. Two phis that only read each other
 // across the back edge of a loop go too.
 func TestSelfHostSSAPruneDead(t *testing.T) {
-	const src = `import "./ssa";
+	const src = `import "./drivers/liftedinst";
+import "./ssa";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, op);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
+  return liftedinst.inst(kind, result, args, imm, op);
 }
 
 function results(insts: ssa.SInst[]): i32[] {
@@ -34,9 +35,9 @@ function same(a: i32[], b: i32[]): bool {
 }
 
 function main(): i32 {
-  let entry = [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 5, ""), inst(ssa.BINARY, 3, [2, 0], 32, "add")];
-  let head = [inst(ssa.PHI, 4, [1, 7], 0, ""), inst(ssa.PHI, 5, [0, 8], 0, ""), inst(ssa.BINARY, 6, [4, 1], 32, "lt_s")];
-  let body = [inst(ssa.BINARY, 7, [4, 1], 32, "add"), inst(ssa.BINARY, 8, [5, 0], 32, "add"), inst(ssa.ST_AT, -1, [0, 4], 0, "")];
+  let entry = [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, ""), inst(ssa.ConstIntIns, 2, [], 5, ""), inst(ssa.BinaryIns, 3, [2, 0], 32, "add")];
+  let head = [inst(ssa.PhiIns, 4, [1, 7], 0, ""), inst(ssa.PhiIns, 5, [0, 8], 0, ""), inst(ssa.BinaryIns, 6, [4, 1], 32, "lt_s")];
+  let body = [inst(ssa.BinaryIns, 7, [4, 1], 32, "add"), inst(ssa.BinaryIns, 8, [5, 0], 32, "add"), inst(ssa.StAtIns, -1, [0, 4], 0, "")];
   let blocks = [
     ssa.SBlock { id: 0, preds: [], insts: entry, term: ssa.t_br(1) },
     ssa.SBlock { id: 1, preds: [0, 2], insts: head, term: ssa.t_brif(6, 2, 3) },
@@ -61,7 +62,7 @@ function main(): i32 {
 }`
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "ssa.fern")
+	copySelfHostDriver(t, dir, "drivers/liftedinst.fern")
 	if err := os.WriteFile(filepath.Join(dir, "prune-dead.fern"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -1,3 +1,4 @@
+import "../ssainstruction" as instruction;
 import "../ssacapacityisa" as isa;
 import "../ssadecrementtext" as text;
 import "../ssainlineuniqueisa" as registers;
@@ -20,7 +21,7 @@ function suffix(): string {
 
 function sample(line: string): isa.Op {
   let p = isa.string_program(prefix() + line + suffix());
-  require(p.error == "" && p.ops.len() == 4 && p.ops[0].kind == 1 && p.ops[2].kind == 18 && p.ops[3].kind == 1, "sample " + line);
+  require(p.error == "" && p.ops.len() == 4 && p.ops[0].kind == instruction.LabelIns && p.ops[2].kind == instruction.RetIns && p.ops[3].kind == instruction.LabelIns, "sample " + line);
   p.ops[1]
 }
 
@@ -31,12 +32,12 @@ function byte_tests(): () {
     for n in [0, 1, 127, 128, 255] {
       let line = "testb $" + n.to_string() + ", " + reg;
       let op = sample(line);
-      require(op.kind == 26 && op.width == 8 && op.source == i && op.immediate == n, line);
+      require(op.kind == instruction.Test8Ins && op.width == 8 && op.source == i && op.immediate == n, line);
     }
     i += 1;
   }
   let hex = sample("testb $0xFF, %r15b");
-  require(hex.kind == 26 && hex.immediate == 255 && hex.source == 15, "byte hex");
+  require(hex.kind == instruction.Test8Ins && hex.immediate == 255 && hex.source == 15, "byte hex");
 }
 
 function comparisons(): () {
@@ -49,7 +50,7 @@ function comparisons(): () {
       for dst in regs {
         let line = name + " " + src + ", " + dst;
         let op = sample(line);
-        require(op.kind == 28 && op.width == width && op.source == i && op.destination == j, line);
+        require(op.kind == instruction.CompareIns && op.width == width && op.source == i && op.destination == j, line);
         j += 1;
       }
       i += 1;
@@ -61,7 +62,7 @@ function wide_tests(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     let op = sample("testq " + reg + ", " + reg);
-    require(op.kind == 27 && op.width == 64 && op.source == i, "test64 " + reg);
+    require(op.kind == instruction.Test64Ins && op.width == 64 && op.source == i, "test64 " + reg);
     i += 1;
   }
 }
@@ -70,8 +71,8 @@ function heap_pair(symbol: string, reg: string, suffix: string, width: i32, i: i
   let load = sample("mov" + suffix + " " + symbol + "(%rip), " + reg);
   let cmp = sample("cmp" + suffix + " " + symbol + "(%rip), " + reg);
   let group = symbol + " " + reg;
-  require(load.kind == 29 && load.width == width && load.destination == i && load.symbol == symbol, "load " + group);
-  require(cmp.kind == 30 && cmp.width == width && cmp.source == i && cmp.symbol == symbol, "cmp " + group);
+  require(load.kind == instruction.LoadGlobalIns && load.width == width && load.destination == i && load.symbol == symbol, "load " + group);
+  require(cmp.kind == instruction.CompareGlobalIns && cmp.width == width && cmp.source == i && cmp.symbol == symbol, "cmp " + group);
 }
 
 function heap_bounds(): () {
@@ -90,17 +91,17 @@ function heap_bounds(): () {
 
 function fixed_load(): () {
   let load = sample("movq 24(%r8), %rsi");
-  require(load.kind == 3 && load.width == 64 && load.base == 8 && load.index == -1 && load.offset == 24 && load.destination == 6, "fixed slot load");
+  require(load.kind == instruction.LoadIns && load.width == 64 && load.base == 8 && load.index == -1 && load.offset == 24 && load.destination == 6, "fixed slot load");
 }
 
 function fixed_store(): () {
   let store = sample("movq %rdx, 24(%r8)");
-  require(store.kind == 4 && store.width == 64 && store.base == 8 && store.index == -1 && store.offset == 24 && store.source == 2, "fixed slot store");
+  require(store.kind == instruction.StoreIns && store.width == 64 && store.base == 8 && store.index == -1 && store.offset == 24 && store.source == 2, "fixed slot store");
 }
 
 function unsupported(): () {
   for line in ["testb $-1, %al", "testb $256, %al", "testb $0x100, %al", "testb $2147483648, %al", "testb $1, %ah", "testb $1, %eax", "testb $1, %rax", "testb %al, %al", "testb $1, (%rax)", "testb $1, %al, %cl", "testq %rax, %rcx", "testq %eax, %eax", "testq $1, %rax", "cmpq %eax, %rcx", "cmpl %rax, %ecx", "cmpq (%rax), %rcx", "cmpq %rax, (%rcx)", "cmpq %rax, %rcx, %rdx", "movq __fern_heap_base+0(%rip), %rax", "movq __fern_heap_base(%eip), %rax", "movq __fern_heap_base(%rax), %rax", "movq __fern_heap_base(%rip), %eax", "movl __fern_heap_end(%rip), %rax", "movb __fern_heap_end(%rip), %al", "cmpq __fern_heap_end+8(%rip), %rcx", "cmpq __other(%rip), %rcx", "movq __fern_freelist(%rip), %rax", "movq %rax, __fern_heap_base(%rip)", "leaq __fern_heap_base(%rip), %rax", "cmpq __fern_heap_end((%rip)), %rcx", "cmpq __fern_heap_end(%rip), %ecx", "call __fn___fern_str_free", "ret $8", "unknown_instruction"] {
-    require(sample(line).kind == 0, line);
+    require(sample(line).kind == instruction.UnknownIns, line);
   }
 }
 
@@ -109,8 +110,8 @@ function isolation(): () {
     let cap = isa.program(".text\n__fern_capw:\n" + line + "\nret\n");
     let large = isa.large_program(".text\n__fern_large_push:\n" + line + "\nret\n");
     let array = isa.array_program(".text\n__fn___fern_arr_dec:\n__fn___fern_arr_dec.r:\n" + line + "\nret\n__fn___fern_arr_dec.u:\n");
-    require(cap.error == "" && cap.ops[0].kind == 0 && large.error == "" && large.ops[0].kind == 0, "helper isolation " + line);
-    require(array.error == "" && array.ops[1].kind == 0, "array isolation " + line);
+    require(cap.error == "" && cap.ops[0].kind == instruction.UnknownIns && large.error == "" && large.ops[0].kind == instruction.UnknownIns, "helper isolation " + line);
+    require(array.error == "" && array.ops[1].kind == instruction.UnknownIns, "array isolation " + line);
   }
 }
 
@@ -126,12 +127,12 @@ function boundaries(): () {
   require(cycle.error == "" && cycle.ops[2].target == 1 && cycle.unguarded_entry == 3, "cycles are data");
   let empty = isa.string_program(prefix() + "__fn___fern_str_free.u:\n__next:\nret\n");
   require(empty.error == "" && empty.ops.len() == 2, "empty entry is data");
-  require(sample("call __fern_capw").kind == 25 && sample("call __fern_large_push").kind == 25, "calls are data");
+  require(sample("call __fern_capw").kind == instruction.CallIns && sample("call __fern_large_push").kind == instruction.CallIns, "calls are data");
 }
 
 function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32): () {
-  if op.kind == 17 {
-    require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == 1, "actual branch " + i.to_string());
+  if op.kind == instruction.BranchIns {
+    require(op.target >= 0 && op.target < p.ops.len() && p.ops[op.target].kind == instruction.LabelIns, "actual branch " + i.to_string());
     require(body.lines[i].ends_with(body.lines[op.target].split(":")[0]), "actual target " + i.to_string());
   }
 }
@@ -139,7 +140,7 @@ function actual_branch(op: isa.Op, p: isa.ArrayProgram, body: text.Body, i: i32)
 function actual(output: string): () {
   let body = text.select(output, "__fn___fern_str_free");
   let p = isa.string_program(output);
-  let kinds = [3, 1, 26, 17, 16, 17, 1, 3, 16, 17, 3, 16, 17, 16, 17, 16, 17, 3, 3, 29, 28, 17, 30, 17, 27, 17, 10, 21, 16, 17, 16, 17, 6, 25, 7, 1, 19, 3, 4, 4, 1, 22, 15, 19, 3, 4, 4, 17, 1, 2, 15, 6, 25, 7, 17, 1, 3, 15, 17, 1, 3, 10, 21, 10, 15, 1, 22, 16, 17, 1, 19, 3, 4, 4, 17, 1, 16, 17, 6, 25, 7, 17, 1, 2, 15, 25, 17, 1, 23, 17, 17, 9, 4, 18, 1, 24, 1, 18];
+  let kinds = [instruction.LoadIns, instruction.LabelIns, instruction.Test8Ins, instruction.BranchIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.LabelIns, instruction.LoadIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.LoadIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.LoadIns, instruction.LoadIns, instruction.LoadGlobalIns, instruction.CompareIns, instruction.BranchIns, instruction.CompareGlobalIns, instruction.BranchIns, instruction.Test64Ins, instruction.BranchIns, instruction.AddIns, instruction.ShiftRightIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.PushIns, instruction.CallIns, instruction.PopIns, instruction.LabelIns, instruction.SymbolAddressIns, instruction.LoadIns, instruction.StoreIns, instruction.StoreIns, instruction.LabelIns, instruction.StoreImmediateIns, instruction.LeaIns, instruction.SymbolAddressIns, instruction.LoadIns, instruction.StoreIns, instruction.StoreIns, instruction.BranchIns, instruction.LabelIns, instruction.MoveIns, instruction.LeaIns, instruction.PushIns, instruction.CallIns, instruction.PopIns, instruction.BranchIns, instruction.LabelIns, instruction.LoadIns, instruction.LeaIns, instruction.BranchIns, instruction.LabelIns, instruction.LoadIns, instruction.AddIns, instruction.ShiftRightIns, instruction.AddIns, instruction.LeaIns, instruction.LabelIns, instruction.StoreImmediateIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.LabelIns, instruction.SymbolAddressIns, instruction.LoadIns, instruction.StoreIns, instruction.StoreIns, instruction.BranchIns, instruction.LabelIns, instruction.CompareImmediateIns, instruction.BranchIns, instruction.PushIns, instruction.CallIns, instruction.PopIns, instruction.BranchIns, instruction.LabelIns, instruction.MoveIns, instruction.LeaIns, instruction.CallIns, instruction.BranchIns, instruction.LabelIns, instruction.Test32Ins, instruction.BranchIns, instruction.BranchIns, instruction.SubtractIns, instruction.StoreIns, instruction.RetIns, instruction.LabelIns, instruction.CountUnderflowIns, instruction.LabelIns, instruction.RetIns];
   require(p.error == "" && body.error == "" && p.ops.len() == kinds.len() && p.ops.len() == body.lines.len(), "actual length");
   require(p.register_entry == body.register_entry && p.register_entry == 1, "actual dual entry");
   require(p.unguarded_entry == body.unguarded_entry && p.unguarded_entry == 6, "actual unguarded entry past the tag and floor tests");

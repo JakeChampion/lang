@@ -43,7 +43,7 @@ function payload_size(fields: protobuf.Field[], number: i32): i32 {
   body.len()
 }
 
-function echo_status(fields: protobuf.Field[]): Option[(i32, string)] {
+function echo_status(fields: protobuf.Field[]): Option[(grpc.Code, string)] {
   let Some(bs) = protobuf.bytes(fields, 7) else {
     return None;
   };
@@ -52,7 +52,7 @@ function echo_status(fields: protobuf.Field[]): Option[(i32, string)] {
   };
   let code = match protobuf.varint(inner, 1) { Some(c) => c as i32, None => 0 };
   let message = match protobuf.bytes(inner, 2) { Some(m) => utf8.from_bytes_lossy(m), None => "" };
-  Some((code, message))
+  Some((grpc.code_of(code), message))
 }
 
 function messages(body: u8[]): u8[][] {
@@ -85,7 +85,7 @@ function unary(body: u8[]): HttpResponse {
       return grpc.response([protobuf.bytes_field(1, payload(size))], grpc.OK, "");
     },
     Err(e) => {
-      return grpc.error(grpc.INVALID_ARGUMENT, e.message());
+      return grpc.error(grpc.InvalidArgument, e.message());
     }
   }
 }
@@ -120,7 +120,7 @@ function output_stream(body: u8[]): HttpResponse {
       return grpc.response(output_responses(fields), grpc.OK, "");
     },
     Err(e) => {
-      return grpc.error(grpc.INVALID_ARGUMENT, e.message());
+      return grpc.error(grpc.InvalidArgument, e.message());
     }
   }
 }
@@ -135,7 +135,7 @@ function duplex(req: HttpRequest): HttpResponse {
   HttpResponse { ...resp, headers: grpc.headers() }
 }
 
-function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell[i32], message: Cell[string]): Option[u8[]] {
+function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell[grpc.Code], message: Cell[string]): Option[u8[]] {
   loop {
     match grpc.next_message(carry.get()) {
       Ok(Some(m)) => {
@@ -152,7 +152,7 @@ function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell
         carry.set(carry.get().concat(chunk));
       },
       Err(e) => {
-        status.set(grpc.UNIMPLEMENTED);
+        status.set(grpc.Unimplemented);
         message.set(e);
         return None;
       }
@@ -160,7 +160,7 @@ function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell
   }
 }
 
-function duplex_reply(m: u8[], status: Cell[i32], message: Cell[string]): u8[] {
+function duplex_reply(m: u8[], status: Cell[grpc.Code], message: Cell[string]): u8[] {
   match protobuf.decode(m) {
     Ok(fields) => {
       if let Some(st) = echo_status(fields) {
@@ -174,7 +174,7 @@ function duplex_reply(m: u8[], status: Cell[i32], message: Cell[string]): u8[] {
       return out;
     },
     Err(e) => {
-      status.set(grpc.INVALID_ARGUMENT);
+      status.set(grpc.InvalidArgument);
       message.set(e.message());
       return [];
     }
@@ -219,9 +219,9 @@ function answer(req: HttpRequest): HttpResponse {
     _ => {}
   }
   if req.path.starts_with("/grpc.testing.TestService/") {
-    return grpc.error(grpc.UNIMPLEMENTED, "method not implemented");
+    return grpc.error(grpc.Unimplemented, "method not implemented");
   }
-  grpc.error(grpc.UNIMPLEMENTED, "unknown service")
+  grpc.error(grpc.Unimplemented, "unknown service")
 }
 
 function port(): i32 {

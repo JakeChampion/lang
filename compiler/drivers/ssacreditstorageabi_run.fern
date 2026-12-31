@@ -11,6 +11,7 @@ import "../ssacredithelper" as helper;
 import "../util";
 import "./ssacreditboxed" as boxed;
 import "../passing";
+import "../platforms";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -125,10 +126,10 @@ function renamed(name: string): string {
 function changed_body(b: irtables.LowerResult, rename: bool): irtables.LowerResult {
   let ops: ir.Op[] = [];
   for op in b.ops {
-    if !rename && b.name == "require" && op.kind_tag == ir.kind_id("return") {
+    if !rename && b.name == "require" && op.kind_tag == ir.ReturnKind {
       ops = ops.append(ir.op_call_direct("unknown_effect", 0)).append(ir.op_drop());
     }
-    ops = ops.append(if rename && op.kind_tag == ir.kind_id("call_direct") { ir.Op { ...op, str: renamed(op.str) } } else { op });
+    ops = ops.append(if rename && op.kind_tag == ir.CallDirectKind { ir.Op { ...op, str: renamed(op.str) } } else { op });
   }
   irtables.LowerResult { ...b, name: if rename { renamed(b.name) } else { b.name }, ops: ops }
 }
@@ -145,7 +146,7 @@ function changed(sub: ircore.Sub, rename: bool): ircore.Sub {
   ircore.Sub { ...sub, bodies: rows, extra: [], physical_contracts: contracts }
 }
 
-function target_checks(target: string): () {
+function target_checks(target: platforms.Target): () {
   for generic in [false, true] {
     let paired = semlower.driven(parser.parse_module(lexer.tokenize(source(generic, false, false))), target).sub;
     check(paired, "handoff", "origin callee proof refused: unsupported allocation producer effect");
@@ -167,9 +168,9 @@ function target_checks(target: string): () {
 }
 
 function main(): i32 {
-  target_checks("arm64-darwin");
-  target_checks("x86-64-linux");
-  target_checks("wasm32-wasi");
+  target_checks(platforms.Arm64DarwinTarget);
+  target_checks(platforms.X86LinuxTarget);
+  target_checks(platforms.Wasm32WasiTarget);
   print("typed storage invocation controls passed");
   0
 }

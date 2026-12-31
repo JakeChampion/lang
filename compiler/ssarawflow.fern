@@ -4,54 +4,65 @@ import "./typeinfo";
 import "./semrecords";
 import "./semtypes";
 import "./util";
+import "core/cmp";
 
 pub struct Reach { values: i32[], returns: string[], indirect: string[], cells: string[] }
 
-function storage_kind(t: typeinfo.Type): i32 {
+// What a value of a type can reach, from the least to the most.
+@derive(cmp.Eq)
+enum Storage {
+  NoReference,
+  // The children of the type settle the question.
+  NestedStorage,
+  // Storage that another value can change.
+  SharedStorage,
+}
+
+function storage_kind(t: typeinfo.Type): Storage {
   if !ssasem.reference(t) {
-    return -1;
+    return NoReference;
   }
   if let typeinfo.TypeString(_) = t {
-    return -1;
+    return NoReference;
   }
   if let typeinfo.TypeArray(_) = t {
-    return 1;
+    return SharedStorage;
   }
   if let typeinfo.TypeFunc(_) = t {
-    return 1;
+    return SharedStorage;
   }
   if let typeinfo.TypeDyn(_) = t {
-    return 1;
+    return SharedStorage;
   }
-  0
+  NestedStorage
 }
 
-function combined_kind(a: i32, b: i32): i32 {
-  if a > 0 || b > 0 {
-    return 1;
+function combined_kind(a: Storage, b: Storage): Storage {
+  if a == SharedStorage || b == SharedStorage {
+    return SharedStorage;
   }
-  if a == 0 || b == 0 {
-    return 0;
+  if a == NestedStorage || b == NestedStorage {
+    return NestedStorage;
   }
-  -1
+  NoReference
 }
 
-function types_kind(types: typeinfo.Type[]): i32 {
-  let kind: i32 = -1;
+function types_kind(types: typeinfo.Type[]): Storage {
+  let kind = NoReference;
   for t in types {
     kind = combined_kind(kind, storage_kind(t));
-    if kind > 0 {
+    if kind == SharedStorage {
       return kind;
     }
   }
   kind
 }
 
-function fields_kind(fields: semrecords.Field[]): i32 {
-  let kind: i32 = -1;
+function fields_kind(fields: semrecords.Field[]): Storage {
+  let kind = NoReference;
   for field in fields {
     kind = combined_kind(kind, storage_kind(field.ty));
-    if kind > 0 {
+    if kind == SharedStorage {
       return kind;
     }
   }
@@ -59,23 +70,23 @@ function fields_kind(fields: semrecords.Field[]): i32 {
 }
 
 // Flat schemas need no worklist. A direct mutable child settles the query.
-function shallow_kind(f: ssasem.Func, t: typeinfo.Type): i32 {
+function shallow_kind(f: ssasem.Func, t: typeinfo.Type): Storage {
   if typeinfo.has_fields(t) {
     let row = semrecords.find(f.records, t);
     if row < 0 {
-      return 1;
+      return SharedStorage;
     }
     return combined_kind(types_kind(typeinfo.children(t)), fields_kind(f.records.list[row].fields));
   }
   if let typeinfo.TypeUnion(union) = t {
     let row = semrecords.find_enum(f.enums, t);
     if row < 0 {
-      return 1;
+      return SharedStorage;
     }
     let kind = types_kind(union.args);
     for variant in f.enums.list[row].variants {
       kind = combined_kind(kind, fields_kind(variant.fields));
-      if kind > 0 {
+      if kind == SharedStorage {
         return kind;
       }
     }
@@ -87,7 +98,7 @@ function shallow_kind(f: ssasem.Func, t: typeinfo.Type): i32 {
   if let typeinfo.TypeMap(map) = t {
     return combined_kind(storage_kind(map.key), storage_kind(map.value));
   }
-  -1
+  NoReference
 }
 
 struct Children { types: typeinfo.Type[], opaque: bool }
@@ -142,12 +153,12 @@ function children(f: ssasem.Func, t: typeinfo.Type): Children {
 
 pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
   let kind = storage_kind(t);
-  if kind != 0 {
-    return kind > 0;
+  if kind != NestedStorage {
+    return kind == SharedStorage;
   }
   let shallow = shallow_kind(f, t);
-  if shallow != 0 {
-    return shallow > 0;
+  if shallow != NestedStorage {
+    return shallow == SharedStorage;
   }
   let work: typeinfo.Type[] = [t];
   let seen: string[] = [];
@@ -156,17 +167,17 @@ pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
     let value = work[at];
     at += 1;
     let kind = storage_kind(value);
-    if kind < 0 {
+    if kind == NoReference {
       continue;
     }
-    if kind > 0 {
+    if kind == SharedStorage {
       return true;
     }
     let shallow = shallow_kind(f, value);
-    if shallow < 0 {
+    if shallow == NoReference {
       continue;
     }
-    if shallow > 0 {
+    if shallow == SharedStorage {
       return true;
     }
     let spelling = typeinfo.spelling(value);
@@ -180,10 +191,10 @@ pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
     }
     for child in step.types {
       let child_kind = storage_kind(child);
-      if child_kind > 0 {
+      if child_kind == SharedStorage {
         return true;
       }
-      if child_kind == 0 {
+      if child_kind == NestedStorage {
         work = work.append(child);
       }
     }
@@ -231,11 +242,11 @@ pub function reached(f: ssasem.Func, defs: ssa.SInst[], seeds: i32[], result: bo
       }
     }
     let d = defs[v];
-    if d.kind_tag == ssasem.call() {
+    if d.kind_tag == ssa.CallSem {
       if util.index_of_str(returns, d.str) < 0 {
         returns = returns.append(d.str);
       }
-    } else if d.kind_tag == ssasem.call_value() {
+    } else if d.kind_tag == ssa.CallValueSem {
       let spelling = typeinfo.spelling(f.values[v]);
       if util.index_of_str(indirect, spelling) < 0 {
         indirect = indirect.append(spelling);

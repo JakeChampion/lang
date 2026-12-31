@@ -67,7 +67,7 @@ func usageFlags(t *testing.T, help string) map[string]string {
 	return flags
 }
 
-var parserFlagRe = regexp.MustCompile(`\bf\.name == "(-[^"]+)"|(?m)^\s*"(-[^"]+)" =>`)
+var parserFlagRe = regexp.MustCompile(`\bf\.name == "(-[^"]+)"|(?m)^\s*"(-[^"]+)" =>|[\[ ]"(-[^"]+)"[,\]]`)
 
 func parserFlags(t *testing.T) []string {
 	t.Helper()
@@ -76,12 +76,13 @@ func parserFlags(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	// parse_cli_flags gives each flag to a function that takes it as f.
+	// parse_cli_flags gives each flag to a function that takes it as f, command_of
+	// names the flags that select a command, and tool_flag lists the tool flags.
 	dispatch := regexp.MustCompile(`(?m)^function \w+\([^)]*\bf: CliArg\b`).FindAllString(string(src), -1)
 	if len(dispatch) == 0 {
 		t.Fatal("compiler/fern.fern has no function that takes a flag as f: CliArg")
 	}
-	for _, d := range append([]string{"function parse_cli_flags("}, dispatch...) {
+	for _, d := range append([]string{"function parse_cli_flags(", "function command_of(", "function tool_flag("}, dispatch...) {
 		fn := d[:strings.Index(d, "(")+1]
 		start := strings.Index(string(src), "\n"+fn)
 		if start < 0 {
@@ -90,7 +91,7 @@ func parserFlags(t *testing.T) []string {
 		body := string(src[start:])
 		body = body[:strings.Index(body, "\n}\n")]
 		for _, m := range parserFlagRe.FindAllStringSubmatch(body, -1) {
-			seen[m[1]+m[2]] = true
+			seen[m[1]+m[2]+m[3]] = true
 		}
 	}
 	var out []string

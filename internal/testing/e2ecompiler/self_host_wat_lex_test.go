@@ -39,16 +39,16 @@ const watLexSelfTestMain = `
 function main(): i32 {
     let ts: WatTok[] = wat_tokenize("(module (func $f (result i32)))");
     if (ts.len() != 11) { return 1; }
-    if (ts[0].kind != 0) { return 2; }
-    if (ts[1].kind != 2 || ts[1].text != "module") { return 3; }
+    if (ts[0].kind != OpenParen) { return 2; }
+    if (ts[1].kind != WatAtom || ts[1].text != "module") { return 3; }
     if (ts[3].text != "func") { return 4; }
     if (ts[4].text != "$f") { return 5; }
     if (ts[7].text != "i32") { return 6; }
-    if (ts[10].kind != 1) { return 7; }
+    if (ts[10].kind != CloseParen) { return 7; }
     let ds: WatTok[] = wat_tokenize("(data \"\\0a\")");
     if (ds.len() != 4) { return 8; }
     if (ds[1].text != "data") { return 9; }
-    if (ds[2].kind != 3 || ds[2].text != "\\0a") { return 10; }
+    if (ds[2].kind != WatString || ds[2].text != "\\0a") { return 10; }
     return 0;
 }
 `

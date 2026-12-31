@@ -20,6 +20,8 @@ import "./ssauniqueselectedunit" as selectedproof;
 import "../lexer";
 import "../parser";
 import "../ast";
+import "../platforms";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -43,7 +45,7 @@ pub function consistent(row: ssaprepare.Emitted): () {
   require(a.alloc.def_pos.len() == f.nvals && a.alloc.hi.len() == f.nvals, 111);
   require(a.fusions.len() == f.blocks.len(), 112);
   require(a.frame_bytes >= local_slots(a) * 8 && (a.framed || a.frame_bytes == 0), 113);
-  let arm = row.context.architecture == "arm64";
+  let arm = row.context.architecture == platforms.Arm64Isa;
   require(a.save_bytes == (if arm { (a.saved.len() + 1) / 2 * 16 } else { a.saved.len() * 8 }), 114);
   require(!arm || a.framed == sites.arm_frame_record(row, false), 115);
   unfused(a.fusions);
@@ -53,13 +55,13 @@ pub function consistent(row: ssaprepare.Emitted): () {
 function unfused(fusions: ssaprepare.Fusion[]): () {
   for fu in fusions {
     if fu.n == 0 {
-      require(fu.tag == 0 && !fu.inverted && fu.a == 0 && fu.b == 0 && !fu.unique && !fu.aligned, 127);
+      require(fu.tag == ir.NoKind && !fu.inverted && fu.a == 0 && fu.b == 0 && !fu.unique && !fu.aligned, 127);
     }
   }
 }
 
 function emit(g: ircore.Gated, r: irtables.LowerResult, arm: bool, retain: bool): ssaprepare.Output {
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   let cache = g.cache.with(0, r);
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, 1, cache, g.physical, semlower.runtime_module_lowering, sw, retain);
@@ -100,7 +102,7 @@ function spill_frame(out: ssaprepare.Output, arm: bool): () {
 function spills(g: ircore.Gated, arm: bool, params: i32): () {
   let ops = [ir.op_load_local(0)];
   for i in 1..params {
-    ops = ops.append(ir.op_load_local(i)).append(ir.op_bin("add", 32, false));
+    ops = ops.append(ir.op_load_local(i)).append(ir.op_bin(ir.AddKind, 32, false));
   }
   let r = irtables.LowerResult { ...g.cache[0], n_params: params, n_locals: params, ops: ops.append(ir.op_return()) };
   let out = checked(g, r, arm);
@@ -132,7 +134,7 @@ function uniqueness_body(g: ircore.Gated, fused: bool, inverted: bool, aligned: 
   call = ir.Op { ...call, i64_imm: if aligned { 4i64 } else { 0i64 } };
   let ops = [ir.op_load_local(0), call];
   if inverted {
-    ops = ops.append(ir.op_bin("not", 32, false));
+    ops = ops.append(ir.op_bin(ir.NotKind, 32, false));
   }
   if fused {
     ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_const_i32(9), ir.op_return(), ir.op_end()]);
@@ -167,7 +169,7 @@ function selected_uniqueness(arm: bool): () {
 
 function selected_parameter(arm: bool, prelude: string, parameter: string): () {
   let mod = parser.parse_module(lexer.tokenize(prelude + "function first(xs: " + parameter + "): i32 { return 0; } function main(): i32 { return 0; }"));
-  let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
+  let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
   if prelude == "" && parameter == "i32[]" {
     selected_dotted(g, arm);
   }
@@ -214,7 +216,7 @@ function selected_record(g: ircore.Gated, arm: bool, fused: bool, inverted: bool
 function phi_join(g: ircore.Gated, arm: bool, inverted: bool): () {
   let ops = [ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1)];
   if inverted {
-    ops = ops.append(ir.op_bin("not", 32, false));
+    ops = ops.append(ir.op_bin(ir.NotKind, 32, false));
   }
   ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_store_local(1), ir.op_else(), ir.op_const_i32(9), ir.op_store_local(1), ir.op_end(), ir.op_load_local(1), ir.op_return()]);
   let r = irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 2, ops: ops };
@@ -232,7 +234,7 @@ function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bo
       let blk = row.body.formed.f.blocks[bi];
       let ins = blk.insts[blk.insts.len() - fu.n];
       require(ins.str == "__fern_rc_is_unique" && ins.args[0] == fu.a, 122);
-      require(fu.tag == ir.kind_id("eq") && fu.b == 0, 131);
+      require(fu.tag == ir.EqKind && fu.b == 0, 131);
       require(out.text.contains(".Lssa_first_uq" + util.i32_to_string(blk.id)), 123);
     }
     bi += 1;
@@ -244,11 +246,11 @@ function fusion(out: ssaprepare.Output, fused: bool, inverted: bool, aligned: bo
 function comparison(g: ircore.Gated, arm: bool, mode: i32): () {
   let left = if mode == 2 { ir.op_const_i32(13) } else { ir.op_load_local(0) };
   let right = if mode == 1 { ir.op_const_i32(13) } else { ir.op_load_local(1) };
-  let ops = [left, right, ir.op_bin("gt_s", 32, false)];
+  let ops = [left, right, ir.op_bin(ir.GtSKind, 32, false)];
   if mode == 1 {
-    ops = ops.append(ir.op_bin("not", 32, false));
+    ops = ops.append(ir.op_bin(ir.NotKind, 32, false));
   }
-  ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_load_local(1), ir.op_load_local(1), ir.op_bin("div_s", 32, false), ir.op_return(), ir.op_end()]);
+  ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_load_local(1), ir.op_load_local(1), ir.op_bin(ir.DivSKind, 32, false), ir.op_return(), ir.op_end()]);
   let out = checked(g, irtables.LowerResult { ...g.cache[0], n_params: 2, n_locals: 2, ops: ops }, arm);
   compare_fusion(out.bodies[0], mode);
 }
@@ -272,8 +274,8 @@ function compare_fusion(row: ssaprepare.Emitted, mode: i32): () {
 function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): () {
   require(!fu.unique && !fu.aligned && fu.inverted == (mode == 1) && fu.n == (if mode == 1 { 2 } else { 1 }), 132);
   let cmp = blk.insts[blk.insts.len() - fu.n];
-  require(cmp.kind_tag == ssa.BINARY && cmp.ir_kind == ir.K_GT_S, 133);
-  require(fu.tag == ir.kind_id(if mode == 2 { "lt_s" } else { "gt_s" }), 134);
+  require(cmp.kind_tag == ssa.BinaryIns && cmp.ir_kind == ir.GtSKind, 133);
+  require(fu.tag == (if mode == 2 { ir.LtSKind } else { ir.GtSKind }), 134);
   let first = if mode == 2 { 1 } else { 0 };
   require(fu.a == cmp.args[first] && fu.b == cmp.args[1 - first], 135);
 }
@@ -287,7 +289,7 @@ function unique_pressure(g: ircore.Gated, arm: bool): () {
   }
   ops = ops.append(ir.op_const_i32(0));
   for i in 0..50 {
-    ops = util.append_all(ops, [ir.op_load_local(i), ir.op_bin("add", 32, false)]);
+    ops = util.append_all(ops, [ir.op_load_local(i), ir.op_bin(ir.AddKind, 32, false)]);
   }
   let r = irtables.LowerResult { ...g.cache[0], n_params: 25, n_locals: 50, ops: ops.append(ir.op_return()) };
   let row = checked(g, r, arm).bodies[0];
@@ -297,8 +299,8 @@ function unique_pressure(g: ircore.Gated, arm: bool): () {
 
 function rotated(g: ircore.Gated, arm: bool): () {
   let ops = [
-    ir.op_block(0), ir.op_loop(0), ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_bin("not", 32, false), ir.op_brif(1),
-    ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin("add", 32, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
+    ir.op_block(0), ir.op_loop(0), ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_bin(ir.NotKind, 32, false), ir.op_brif(1),
+    ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin(ir.AddKind, 32, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
   ];
   let out = checked(g, irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops }, arm);
   sites.rotated(out.bodies[0]);

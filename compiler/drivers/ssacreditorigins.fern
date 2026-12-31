@@ -7,6 +7,7 @@ import "../util";
 import "./ssacreditenums" as enums;
 import "./ssacredithelpertypes" as helper_types;
 import "./ssacredithelperorigins" as helper_origins;
+import "../platforms";
 import "std/string";
 
 function require(ok: bool, code: i32): () {
@@ -35,13 +36,13 @@ function validate(sub: ircore.Sub): () {
   }
 }
 
-function selected(source: string, target: string): ircore.Sub {
+function selected(source: string, target: platforms.Target): ircore.Sub {
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   validate(sub);
   sub
 }
 
-function keys(target: string): () {
+function keys(target: platforms.Target): () {
   let sub = selected("struct Marker { n: i32 } @noinline function read(m: Marker): i32 { return m.n; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { return read(Marker { n: 1 }); }", target);
   let origins = sub.physical_origins;
   require(origins.producers.len() == 2 && origins.producers[0].records.names.has("Marker"), 156);
@@ -65,7 +66,7 @@ function keys(target: string): () {
   require(key_count >= 2 && app_count > 0, 159);
 }
 
-function instances(target: string): () {
+function instances(target: platforms.Target): () {
   let sub = selected("@noinline function identity[T](x: T): T { return x; } function main(): i32 { return identity(1) + (identity(2i64) as i32); }", target);
   require(sub.physical_origins.producers.len() == 1, 160);
   let found = 0;
@@ -78,7 +79,7 @@ function instances(target: string): () {
   require(found == 2, 162);
 }
 
-function methods(target: string): () {
+function methods(target: platforms.Target): () {
   let source = "struct Token { n: i32 } struct Other { n: i64 } trait Drop { function (self: Self) drop(): (); } impl Drop for Token { function (self: Self) drop(): () {} } impl Drop for Other { function (self: Self) drop(): () {} } function main(): i32 { let a = Token { n: 1 }; let b = Other { n: 2i64 }; return a.n + (b.n as i32); }";
   let sub = selected(source, target);
   require(sub.physical_origins.producers[0].finalizers.len() == 2, 163);
@@ -101,7 +102,7 @@ function methods(target: string): () {
 
 pub function run(): () {
   require(ircore.no_sub().physical_origins.producers.len() == 0, 167);
-  for target in ["arm64-linux", "x86-64-linux", "wasm32-wasi"] {
+  for target in [platforms.Arm64LinuxTarget, platforms.X86LinuxTarget, platforms.Wasm32WasiTarget] {
     let empty = selected("", target);
     require(empty.physical_origins.extra.len() == 0, 168);
     keys(target);

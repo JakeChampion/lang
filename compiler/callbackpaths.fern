@@ -150,9 +150,9 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
     for member in decl.fields {
       if util.str_range_eq(part, 2, part.len(), member.name) && part.starts_with("f:") {
         if args.len() == decl.type_params.len() {
-          return typeref.subst_ty(typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
+          return typeref.subst_ty(typeref.fn_tag_spelling(member.type_name, member.sig), decl.type_params, args);
         }
-        return typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types);
+        return typeref.fn_tag_spelling(member.type_name, member.sig);
       }
     }
   }
