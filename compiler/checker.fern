@@ -6590,6 +6590,11 @@ function callable_slot_matches(a: typeinfo.Type, b: typeinfo.Type, unions: Union
   if is_type_variable(a) || is_type_variable(b) {
     return is_type_variable(a) && is_type_variable(b) && callable_typevar_name(a) == callable_typevar_name(b);
   }
+  if let typeinfo.TypeUnion(u) = a {
+    if bare_union(u) && same_nominal(a, b) {
+      return true;
+    }
+  }
   type_assignable(a, b, unions) && type_assignable(b, a, unions)
 }
 
@@ -52504,6 +52509,22 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   e
 }
 
+// bound_call_param_types is call_param_types, with the type parameters of a
+// generic function bound by the call.
+function bound_call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  if let Some(sig) = called_sig(c, s) {
+    if sig.all_type_params.len() > 0 && sig.param_types.len() == c.args.len() {
+      let (names, types) = call_type_bindings(sig, c, s);
+      let out: typeinfo.Type[] = [];
+      for i in 0..c.args.len() {
+        out = out.append(bound_param_type(sig, i, names, types, s));
+      }
+      return out;
+    }
+  }
+  call_param_types(c, s)
+}
+
 // args_before_annotate is the arguments of c, each given the type of its
 // parameter with settle_before_annotate.
 function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
@@ -52517,7 +52538,7 @@ function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
   if !settles {
     return c.args;
   }
-  let params = call_param_types(c, s);
+  let params = bound_call_param_types(c, s);
   if params.len() != c.args.len() {
     return c.args;
   }
@@ -53557,8 +53578,8 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   match x {
     ast.ExprCall(c) => {
       if !ast.is_value_block(c) {
-        if any_value_block(c.args) {
-          return (pretype_value_block_args(c, s), s, true);
+        if any_value_block(c.args) || c.args.any(open_result_lambda) {
+          return (pretype_call_args(c, s), s, true);
         }
         return (x, s, false);
       }
@@ -53581,17 +53602,137 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
     ast.ExprLambda(lm) => {
       return (ast.ExprLambda(ast.ExprLambda { ...lm, body: pretype_stmts(lm.body, lambda_body_scope(lm, s)) }), s, true);
     },
+    ast.ExprStructLit(sl) => {
+      if !sl.field_values.any(open_result_lambda) {
+        return (x, s, false);
+      }
+      let dests = lit_field_dests(sl, t_unknown("no expected type"), s);
+      let values: ast.Expr[] = [];
+      for i in 0..sl.field_values.len() {
+        let value = if let Some(ft) = dests[i] { lambda_at(sl.field_values[i], ft, s) } else { sl.field_values[i] };
+        values = values.append(pretype_expr(value, s));
+      }
+      let base = if let Some(b) = sl.base { Some(pretype_expr(b, s)) } else { None };
+      return (ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: values, base: base }), s, true);
+    },
     _ => {
       return (x, s, false);
     }
   }
 }
 
-function pretype_value_block_args(c: ast.ExprCall, s: Scope): ast.Expr {
-  let pts = s.call_param_types(c);
+// lambda_at gives a lambda with no written result type the result of the
+// function type t of its place, when that result is complete.
+function lambda_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  let ast.ExprLambda(lm) = e else {
+    return e;
+  };
+  let typeinfo.TypeFunc(f) = t else {
+    return e;
+  };
+  if !open_result_lambda(e) || !f.params_known {
+    return e;
+  }
+  stamped_lambda(lm, f.ret_type, f.ret_own, s)
+}
+
+function stamped_lambda(lm: ast.ExprLambda, result: typeinfo.Type, own_result: bool, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprLambda(lm);
+  if is_void(result) || !names_whole_type(result, s) || holds_poly_literal(result) {
+    return e;
+  }
+  if let typeinfo.TypeFunc(_) = result {
+    let d = decltypes.fn_param_from_type("", result);
+    if d.type_name.len() == 0 {
+      return e;
+    }
+    return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: d.type_name, ret_sig: d.sig, ret_own: own_result });
+  }
+  ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: open_spelling(result), ret_own: own_result })
+}
+
+// lambda_argument is the argument i of c. A lambda with no written result type
+// gets the result of the parameter, when the receiver, the written type
+// arguments and the parameters of the lambda bind each type parameter in it.
+function lambda_argument(c: ast.ExprCall, i: i32, s: Scope): ast.Expr {
+  let e = c.args[i];
+  let ast.ExprLambda(lm) = e else {
+    return e;
+  };
+  if !open_result_lambda(e) {
+    return e;
+  }
+  if let Some(sig) = called_sig(c, s) {
+    if i >= sig.param_types.len() {
+      return e;
+    }
+    if sig.all_type_params.len() == 0 || i >= sig.param_type_names.len() {
+      return lambda_at(e, sig.param_types[i], s);
+    }
+    let (names, types) = written_type_bindings(sig, c, s);
+    return lambda_at_ref(lm, sig_param_ref(sig, i), MethodBinding { names: names, types: types, full: sig.all_type_params }, s);
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    let recv = check_expr(fa.obj, s);
+    if let Some(msig) = called_method(fa.field, recv, s) {
+      if i >= msig.param_types.len() || i >= msig.param_type_names.len() {
+        return e;
+      }
+      let mb = receiver_binding(msig, c.type_args, recv, s);
+      if mb.full.len() == 0 {
+        return lambda_at(e, msig.param_types[i], s);
+      }
+      return lambda_at_ref(lm, typeref.parse_type_ref(msig.param_type_names[i]), mb, s);
+    }
+  }
+  lambda_at(e, dest_slot(call_param_types(c, s), i), s)
+}
+
+// called_sig is the signature of the declared function that c calls by name.
+function called_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
+  if let ast.ExprIdent(id) = c.callee {
+    return if s.ident_binding(id) < 0 { s.lookup_sig(id.name) } else { None };
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprIdent(ns) = fa.obj {
+      return s.lookup_sig(ns.name + "." + fa.field);
+    }
+  }
+  None
+}
+
+function lambda_at_ref(lm: ast.ExprLambda, place: typeref.TypeRef, mb: MethodBinding, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprLambda(lm);
+  if !typeref.ref_is_fn_value(place) {
+    return e;
+  }
+  let f = typeref.ref_ungroup(place);
+  let names = mb.names;
+  let types = mb.types;
+  for i in 0..lm.params.len() {
+    if i + 1 < f.args.len() {
+      let (ns, ts) = gc_bind_param(f.args[i], s.resolve_param(lm.params[i]), mb.full, s.type_names(), names, types);
+      names = ns;
+      types = ts;
+    }
+  }
+  let open: string[] = [];
+  for tp in mb.full {
+    if !util.has_str(names, tp) {
+      open = open.append(tp);
+    }
+  }
+  if type_ref_names_any(typeref.ref_fn_result(place), open) {
+    return e;
+  }
+  lambda_at(e, type_from_ref_subst(place, names, types, s.type_names()), s)
+}
+
+function pretype_call_args(c: ast.ExprCall, s: Scope): ast.Expr {
+  let pts = if any_value_block(c.args) { s.call_param_types(c) } else { [] };
   let args: ast.Expr[] = [];
   for k in 0..c.args.len() {
-    args = args.append(vb_retype_at(pretype_expr(c.args[k], s), dest_slot(pts, k), s));
+    args = args.append(vb_retype_at(pretype_expr(lambda_argument(c, k, s), s), dest_slot(pts, k), s));
   }
   ast.ExprCall(ast.ExprCall { ...c, callee: pretype_expr(c.callee, s), args: args })
 }
@@ -53654,13 +53795,14 @@ function pretype_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
       return ast.StmtVar(ast.StmtVar { ...v, init: init });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_at(pretype_expr(r.value, s), s.ret_type, s) });
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_at(pretype_expr(lambda_at(r.value, s.ret_type, s), s), s.ret_type, s) });
     },
     ast.StmtExpr(x) => {
       return ast.StmtExpr(ast.StmtExpr { ...x, value: pretype_expr(x.value, s) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: vb_retype_at(pretype_expr(a.value, s), assign_dest_type(a, s), s) });
+      let dest = assign_dest_type(a, s);
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: vb_retype_at(pretype_expr(lambda_at(a.value, dest, s), s), dest, s) });
     },
     ast.StmtIf(f) => {
       return pretype_if(st, f, s);
@@ -53705,7 +53847,7 @@ function pretype_at(x: ast.Expr, own acc: bool): bool {
       return vb_local_name(ast.vb_body(c)).len() > 0;
     },
     _ => {
-      return false;
+      return open_result_lambda(x);
     }
   }
 }

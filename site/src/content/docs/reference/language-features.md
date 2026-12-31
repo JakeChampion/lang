@@ -412,8 +412,11 @@ before it.
 ## Closures
 
 A lambda is a parenthesised parameter list, an optional return type, `=>`,
-and either an expression or a braced body. Parameter types are required;
-the return type is inferred when left out.
+and either an expression or a braced body. Parameter types are required.
+A lambda with no return type takes it from its place, when the place has a
+function type: an argument, a field, an assignment, a `return` or a `let`
+with a written type. Each exit of the body, with `?`, must then agree with
+that type. In other places the body gives the return type.
 
 ```fern
 import "std/i32";

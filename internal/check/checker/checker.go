@@ -6811,6 +6811,42 @@ func stampLambdaResult(init ast.Expr, declared ast.Type) {
 	lam.ReturnUnannotated = false
 }
 
+// stampLambdaAt gives a lambda with no written result type the result of the
+// function type of its place. fn is the generic function whose parameter is the
+// place, or nil, and sub binds the type parameters that the receiver and the
+// written type arguments give. The parameter types of the lambda bind more. A
+// result with an open type parameter leaves the lambda as it is.
+func (c *checker) stampLambdaAt(e ast.Expr, place ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type) {
+	lam, ok := e.(*ast.Lambda)
+	if !ok || !lam.ReturnUnannotated {
+		return
+	}
+	ft, ok := place.(*ast.FuncType)
+	if !ok || isVoidReturn(ft.Result) {
+		return
+	}
+	result := ft.Result
+	if fn != nil {
+		bound := maps.Clone(sub)
+		if bound == nil {
+			bound = map[string]ast.Type{}
+		}
+		for i, p := range lam.Params {
+			if i < len(ft.Params) && p.Type != nil {
+				c.unifyType(ft.Params[i], p.Type, bound)
+			}
+		}
+		if _, open := paramTypeNotIn(result, boundParams(bound)); open {
+			return
+		}
+		result = substituteType(result, bound)
+	}
+	if holdsPolymorphicNumeric(result) || holdsUnboundEnumArg(result) {
+		return
+	}
+	stampLambdaResult(e, &ast.FuncType{Params: ft.Params, Result: result, ResultOwn: ft.ResultOwn})
+}
+
 func isVoidReturn(t ast.Type) bool {
 	if t == nil {
 		return true
@@ -11861,6 +11897,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			*c.inferReturns = append(*c.inferReturns, got)
 			return
 		}
+		c.stampLambdaAt(n.Value, want, nil, nil)
 		if c.unknownReturnFuncs[c.current] {
 			if n.Value != nil {
 				c.checkExpr(n.Value, s)
@@ -16279,8 +16316,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.markSendLambdas(n.Args, calleeName)
 		}
 		argTypes := make([]ast.Type, len(n.Args))
+		var placeSub map[string]ast.Type
 		for i := range n.Args {
+			if i == 0 || recvIsArg0 && i == 1 {
+				placeSub = maps.Clone(sub)
+			}
 			if i < len(ft.Params) {
+				c.stampLambdaAt(n.Args[i], ft.Params[i], genericFn, placeSub)
 				hp := c.argHint(ft.Params[i], genericFn, sub)
 				if !containsParamType(hp) && !c.holdsOpenEnum(hp) {
 					c.setElemHintFor(n.Args[i], hp)
@@ -17106,6 +17148,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		lt := c.checkExpr(n.Target, s)
 		openTarget := c.isOpenLocal(n.Target, lt, s)
 		if !openTarget {
+			c.stampLambdaAt(n.Value, lt, nil, nil)
 			c.setElemHintFor(n.Value, lt)
 			c.expectedType = lt
 		}
@@ -17635,6 +17678,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.keepLitFuncValueFor(f.Value, fieldExpected)
 			if inner, nested := f.Value.(*ast.StructLit); nested && openLet {
 				c.openStructLet = inner
+			}
+			if !unbound {
+				c.stampLambdaAt(f.Value, fieldExpected, nil, nil)
 			}
 			vt := c.checkExpr(f.Value, s)
 			c.expectedType = savedExpected
