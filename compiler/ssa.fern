@@ -10289,7 +10289,7 @@ pub function form(f: SFunc): Formed {
   g = constant_switches(switch_or_chains(g).f).f;
   let dominated = merge_duplicates(fold_lane_shuffles(zero_splats(g)), true);
   // An unsigned group check reads only the low half of its first index.
-  let grouped = drop_low_wraps(zero_extended_loads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
+  let grouped = drop_low_wraps(zero_extended_reads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
   let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
   Formed { f: unsigned_range_branches(hoisted.f), repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) }
 }
@@ -14023,26 +14023,33 @@ function const_in(f: SFunc, def_b: i32[], def_k: i32[], v: i32, lo: i64, hi: i64
   false
 }
 
-// Whether `ins` loads an i32 element with its sign.
-function signed_word_load(ins: SInst): bool {
-  (ins.kind_tag == ArrAtIns || ins.kind_tag == LdAtIns || ins.kind_tag == LdSumIns || ins.kind_tag == LdScaledIns) && ins.str == "i32" && ins.result >= 0
+// The width of the number that `ins` reads with its sign from an array of i32
+// or from a lane, or 0 for an instruction that is no such read.
+function signed_read_bits(ins: SInst): i32 {
+  if ins.result < 0 {
+    return 0;
+  }
+  if ins.kind_tag == UnaryIns && ins.ir_kind == ir.ViextractsKind && ins.imm <= 32 {
+    return ins.imm;
+  }
+  let load = ins.kind_tag == ArrAtIns || ins.kind_tag == LdAtIns || ins.kind_tag == LdSumIns || ins.kind_tag == LdScaledIns;
+  if load && ins.str == "i32" { 32 } else { 0 }
 }
 
-function has_signed_word_load(f: SFunc): bool {
+function has_signed_read(f: SFunc): bool {
   for blk in f.blocks {
-    for ins in blk.insts {
-      if signed_word_load(ins) {
-        return true;
-      }
+    if blk.insts.any((ins: SInst): bool => signed_read_bits(ins) > 0) {
+      return true;
     }
   }
   false
 }
 
-// A load of an i32 element whose uses read only its low 32 bits does not
-// extend the sign. On x86-64 a load with a sign takes one more cycle.
-function zero_extended_loads(f: SFunc): SFunc {
-  if !has_signed_word_load(f) {
+// A read of an i32 element or of a lane whose uses read only its own bits does
+// not extend the sign. On x86-64 a load with a sign takes one more cycle, and
+// a lane needs one more instruction.
+function zero_extended_reads(f: SFunc): SFunc {
+  if !has_signed_read(f) {
     return f;
   }
   let need = low_demand(f, true);
@@ -14052,12 +14059,13 @@ function zero_extended_loads(f: SFunc): SFunc {
     let insts: SInst[] = [];
     let here = false;
     for ins in blk.insts {
-      if signed_word_load(ins) && need.required[ins.result] <= 32 {
-        insts = insts.append(SInst { ...ins, str: "u32" });
-        here = true;
-      } else {
+      let bits = signed_read_bits(ins);
+      if bits == 0 || need.required[ins.result] > bits {
         insts = insts.append(ins);
+        continue;
       }
+      here = true;
+      insts = insts.append(if ins.kind_tag == UnaryIns { SInst { ...ins, ir_kind: ir.ViextractuKind } } else { SInst { ...ins, str: "u32" } });
     }
     blocks = blocks.append(if here { SBlock { ...blk, insts: insts } } else { blk });
     changed = changed || here;
@@ -14067,11 +14075,11 @@ function zero_extended_loads(f: SFunc): SFunc {
 
 // For each value, the count of the low bits that its uses read: 0, 8, 16, 32
 // or 64. Only the values that `counts` marks have a number: a value that hands
-// the demand of its result to its operands, and with `loads` a load of an i32
-// element.
+// the demand of its result to its operands, and with `reads` a read of
+// `signed_read_bits`.
 struct LowDemand { def_b: i32[], def_k: i32[], required: i32[], wraps: i32[] }
 
-function low_demand(f: SFunc, loads: bool): LowDemand {
+function low_demand(f: SFunc, reads: bool): LowDemand {
   let def_b = __alloc_i32(f.nvals);
   let def_k = __alloc_i32(f.nvals);
   let required = __alloc_i32(f.nvals);
@@ -14094,7 +14102,7 @@ function low_demand(f: SFunc, loads: bool): LowDemand {
         if demand_propagates(ins) {
           prop = prop.with(r, true);
         }
-        if loads && signed_word_load(ins) {
+        if reads && signed_read_bits(ins) > 0 {
           counts = counts.with(r, true);
         }
         if ins.kind_tag == ParamIns && ins.imm >= 0 && ins.imm < f.nparams {
