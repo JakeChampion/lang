@@ -280,8 +280,8 @@ func TestSelfHostRecordUpdateDonorMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile: %v: %s", err, dump)
 	}
-	call := regexp.MustCompile(`(?m)^\s+v(\d+) = k-7 \[[0-9,]+\] imm=0 pass$`).FindSubmatch(dump)
-	update := regexp.MustCompile(`(?m)^\s+v\d+ = k-5 \[[0-9,]+\] imm=([1-9][0-9]*) *$`).FindSubmatch(dump)
+	call := regexp.MustCompile(`(?m)^\s+v(\d+) = call \[[0-9,]+\] imm=0 pass$`).FindSubmatch(dump)
+	update := regexp.MustCompile(`(?m)^\s+v\d+ = record_new \[[0-9,]+\] imm=([1-9][0-9]*) *$`).FindSubmatch(dump)
 	if len(call) != 2 || len(update) != 2 {
 		t.Fatalf("missing call/update witnesses: %s", dump)
 	}
