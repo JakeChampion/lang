@@ -6618,7 +6618,8 @@ type checker struct {
 
 	expectedType ast.Type
 	// openRecvCall is set for a call that is the receiver of a call with an
-	// expected type. Its open numbers wait for that type.
+	// expected type, or an argument that reaches one. Its open numbers wait for
+	// that type.
 	openRecvCall bool
 
 	requireMapImport bool
@@ -16141,8 +16142,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if c.expectedType != nil && !containsParamType(c.expectedType) {
 						c.stampLambdaAt(a, c.expectedType, nil, nil)
 					}
+					_, isCall := a.(*ast.Call)
+					c.openRecvCall = openRecvCall && isCall && c.expectedType == nil
 					at := c.checkExpr(a, s)
-					c.expectedType = nil
+					c.expectedType, c.openRecvCall = nil, false
 					if i < len(vr.payloads) {
 						if hint := substituteType(vr.payloads[i], sub); !containsParamType(hint) {
 							c.settleNumeric(a, hint)
@@ -16740,7 +16743,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
+				passes := genericFn != nil && callExpected != nil && i < len(ft.Params) && ast.Equal(ft.Result, ft.Params[i])
+				c.openRecvCall = argCall != nil && (openRecvCall && openArg || passes)
 				at = c.checkExpr(n.Args[i], s)
+				c.openRecvCall = false
 				c.openArrayArg, c.openArgLit = nil, nil
 				if openArg {
 					c.openArgDepth--
