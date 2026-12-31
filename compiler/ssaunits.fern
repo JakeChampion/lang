@@ -3660,17 +3660,18 @@ pub function without_frame_views(p: Plan): Plan {
 }
 
 pub function without_constant_drops(p: Plan): Plan {
-  let out: Step[] = [];
-  for st in p.steps {
-    let kept: i32[] = [];
-    for d in st.drops {
-      if d < 0 || d >= p.constants.len() || p.constants[d] == "" {
-        kept = kept.append(d);
-      }
+  let steps = p.steps;
+  for i in 0..p.steps.len() {
+    let drops = p.steps[i].drops;
+    if !drops.all((d: i32): bool => !constant_drop(p, d)) {
+      steps = steps.with(i, Step { ...p.steps[i], drops: drops.filter((d: i32): bool => !constant_drop(p, d)) });
     }
-    out = out.append(Step { ...st, drops: kept });
   }
-  Plan { ...p, steps: out }
+  Plan { ...p, steps: steps }
+}
+
+function constant_drop(p: Plan, v: i32): bool {
+  v >= 0 && v < p.constants.len() && p.constants[v] != ""
 }
 
 function checked_writes(f: ssasem.Func): bool[] {
