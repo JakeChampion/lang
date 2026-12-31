@@ -1,7 +1,7 @@
 import "./deferlower";
 import "./viewerase";
 import "./ast";
-import "./parser";
+import "./closurenames";
 import "./typeinfer";
 import "./typeref";
 import "./astbuild";
@@ -56,7 +56,7 @@ function fn_local_spelling_for(v: ast.StmtVar, funcs: ast.FuncDecl[]): string {
     ast.ExprCall(mk) => {
       match mk.callee {
         ast.ExprIdent(mkid) => {
-          let tgt = parser.mkclo_body(mkid.name);
+          let tgt = closurenames.mkclo_body(mkid.name);
           if tgt.len() == 0 {
             return "";
           }
@@ -140,7 +140,7 @@ function lift_call_arg(e: ast.Expr, acc: LiftAcc): LiftExpr {
   match e {
     ast.ExprLambda(lam) => {
       if irtables.lambda_has_no_captures(lam) {
-        let nm = parser.lambda_name(acc.counter);
+        let nm = closurenames.lambda_name(acc.counter);
         let tp: string[] = [];
         let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
         let nacc = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
@@ -186,7 +186,7 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc)
     params = params.append(ast.ParamDecl { ...cp, own: false, send: false, default_value: None });
     capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
-  let nm = parser.lambda_name(acc.counter);
+  let nm = closurenames.lambda_name(acc.counter);
   let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_sig: lam.ret_sig, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
   let a = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
   let nargs: ast.Expr[] = [];
@@ -1155,7 +1155,7 @@ function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoiste
     for ci in 0..caps.len() {
       capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
     }
-    let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(cloname), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: capargs, line: 0, col: 0, type_args: [], ty: "" });
+    let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: closurenames.mkclo_name(cloname), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: capargs, line: 0, col: 0, type_args: [], ty: "" });
     return InlineCloRes { expr: marker, funcs: funcs.added(clo), counter: counter + 1 };
   }
   InlineCloRes { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: lam.body }), funcs: funcs, counter: counter }
@@ -1219,7 +1219,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
       }
       let wn = ast.decl_key(fd) + "$wrap" + util.i32_to_string(counter);
       let wf = make_wrap_lambda_func(lam, wn);
-      let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+      let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: closurenames.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
       return InlineCloRes { expr: marker, funcs: funcs.added(wf), counter: counter + 1 };
     },
     ast.ExprIdent(id) => {
@@ -1228,7 +1228,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
       }
       let wn2 = named_wrap_name(id.name, fd, counter, mfuncs);
       if let Some(wrapped) = make_wrap_named_func(id.name, wn2, mfuncs) {
-        let marker2: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn2), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+        let marker2: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: closurenames.mkclo_name(wn2), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
         return InlineCloRes { expr: marker2, funcs: funcs.added_once(wrapped), counter: counter + 1 };
       }
       return InlineCloRes { expr: e, funcs: funcs, counter: counter };
@@ -1481,7 +1481,7 @@ function expr_is_marked(e: ast.Expr, mfuncs: MFuncs): bool {
       return irtables.is_iife_callee(c) && iife_arms_all_marked(il.body, mfuncs);
     }
     if let ast.ExprIdent(cid) = c.callee {
-      if parser.is_mkclo_name(cid.name) {
+      if closurenames.is_mkclo_name(cid.name) {
         return true;
       }
       if lift_callee_returns_fn(mfuncs, cid.name) || calls_local_fn_returning(c, cid, mfuncs) {
@@ -1921,7 +1921,7 @@ function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd
 }
 
 function call_argument_needs_box(call: ast.ExprCall, name: string, field: string, idx: i32, fd: ast.FuncDecl, vars: VarDecls, structs: irtables.StructTab, mfuncs: MFuncs): bool {
-  if parser.is_mkclo_name(name) {
+  if closurenames.is_mkclo_name(name) {
     return false;
   }
   if typed_callee_param_is_fn(call.callee, idx) {
@@ -2609,7 +2609,7 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoisted,
     ps = ps.append(cp);
     args = args.append(ast.ExprIdent(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
-  let nm = parser.iife_name(ast.decl_key(fd), counter);
+  let nm = closurenames.iife_name(ast.decl_key(fd), counter);
   let notp: string[] = [];
   let sig = lam.ret_sig.or_else(() => returned_fn_contract(lam.body, caps, mfuncs));
   let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", sig));
@@ -3126,7 +3126,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Va
           if !lift_ident_is_param(fd, vid.name) && lift_names_fn_value(mfuncs, vid.name) {
             let wn = named_wrap_name(vid.name, fd, ct, mfuncs);
             if let Some(wrapped) = make_wrap_named_func(vid.name, wn, mfuncs) {
-              let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+              let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: closurenames.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: [], line: 0, col: 0, type_args: [], ty: "" });
               return (ast.StmtVar(ast.StmtVar { ...v, init: marker }), InlineCloAcc { funcs: fs.added_once(wrapped), counter: ct + 1 }, true);
             }
           }
@@ -4353,7 +4353,7 @@ pub function lift_lambdas_view_typed(raw_mod: ast.Module, view: ast.FuncDecl[]):
         }
       }
     }
-    let cl = closure_lift_all(fd.body, fd, parser.LAMBDA_PREFIX, [], acc);
+    let cl = closure_lift_all(fd.body, fd, closurenames.LAMBDA_PREFIX, [], acc);
     acc = cl.acc;
     let r = lift_stmts(cl.body, acc);
     acc = r.acc;

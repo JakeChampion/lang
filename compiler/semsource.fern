@@ -4,6 +4,7 @@ import "./ir";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./closurenames";
 import "./typeinfer";
 import "./dyntraits";
 import "./typeref";
@@ -4267,7 +4268,7 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   if name == "map_new" && c.args.len() == 1 {
     return map_construction(e, c, s, expected);
   }
-  let body = parser.mkclo_body(name);
+  let body = closurenames.mkclo_body(name);
   if body.len() > 0 {
     return closure(body, c, s);
   }
@@ -6427,7 +6428,7 @@ function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Bindi
 function closure_slot_type(init: ast.Expr, contracts: ssasem.Contract[]): typeinfo.Type {
   if let ast.ExprCall(c) = init {
     if let ast.ExprIdent(id) = c.callee {
-      let body = parser.mkclo_body(id.name);
+      let body = closurenames.mkclo_body(id.name);
       if body.len() == 0 {
         return typeinfo.unchecked();
       }
@@ -6477,7 +6478,7 @@ function slot_init(body: ast.Stmt[], name: string): ast.Expr {
 function calls_synthesised(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      return synthesised_name(id.name) && parser.mkclo_body(id.name).len() == 0;
+      return synthesised_name(id.name) && closurenames.mkclo_body(id.name).len() == 0;
     }
   }
   false
@@ -6507,7 +6508,7 @@ function synthesised(fd: ast.FuncDecl): bool {
 }
 
 function synthesised_name(name: string): bool {
-  parser.is_lambda_name(name) || parser.is_iife_name(name)
+  closurenames.is_lambda_name(name) || closurenames.is_iife_name(name)
 }
 
 function result_type(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -8827,7 +8828,7 @@ function call_exprs(e: ast.Expr, own acc: ast.ExprCall[]): ast.ExprCall[] {
 // a call of a closure, and the positions that the callee stores.
 function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
   if let ast.ExprIdent(id) = call.callee {
-    if parser.is_mkclo_name(id.name) || c.values.has(id.name) {
+    if closurenames.is_mkclo_name(id.name) || c.values.has(id.name) {
       return every_param();
     }
     return known.stored(id.name);
