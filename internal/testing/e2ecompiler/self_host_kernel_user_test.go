@@ -137,7 +137,7 @@ function main(): i32 {
   print("no fault");
   return 1;
 }
-`
+` + removalSrc
 
 // removalSrc removes the page of the program, and removalWant is its report.
 const removalSrc = `
@@ -153,7 +153,7 @@ const removalWant = "the program page is gone true, frames back 1, the stack sta
 func TestSelfHostKernelUserModeOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")
 	cli := buildSelfHostCLI(t)
-	src := writeTickProgram(t, dmaBoardSrc, userModeMainSrc+removalSrc)
+	src := writeTickProgram(t, dmaBoardSrc, userModeMainSrc)
 	out := filepath.Join(t.TempDir(), "kernel.elf")
 	if msg, err := cli.compileCmd("arm64-kernel", out, src, "-ram", kernelRAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
@@ -362,7 +362,7 @@ function main(): i32 {
   print("no fault");
   return 1;
 }
-`
+` + removalSrc
 
 // The maps board has no page-fault handler of its own after the cut, so each
 // fault that the console shows came through the ring 3 gate.
@@ -371,7 +371,7 @@ var userModeX86BoardSrc = mapsX86BoardSrc[:strings.Index(mapsX86BoardSrc, "// A 
 func TestSelfHostKernelX86UserModeOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-x86_64")
 	cli := buildSelfHostCLI(t)
-	src := writeTickProgram(t, userModeX86BoardSrc, userModeX86MainSrc+removalSrc)
+	src := writeTickProgram(t, userModeX86BoardSrc, userModeX86MainSrc)
 	out := filepath.Join(t.TempDir(), "kernel.elf")
 	if msg, err := cli.compileCmd("x86-64-kernel", out, src, "-ram", kernelX86RAM).CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, msg)
