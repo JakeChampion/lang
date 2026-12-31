@@ -60682,6 +60682,20 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   wide_part_call(c) || lit_open_local_arg(c, s, st)
 }
 
+// lit_takes_float_local is true when an argument of c is a float local of open
+// width, and an integer literal or an open call in another argument takes that
+// width.
+function lit_takes_float_local(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  c.args.any((a: ast.Expr) => lit_float_local(a, s, st)) && c.args.any((a: ast.Expr) => int_literal_side(a, s) || lit_holds_open_call(signed_operand(a), s))
+}
+
+function lit_float_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  if let ast.ExprIdent(id) = signed_operand(e) {
+    return lit_float_group(st, [lit_id(s.lookup(id.name))]);
+  }
+  false
+}
+
 function lit_open_local_arg(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   c.args.any((a: ast.Expr) => lit_open_composite_place(a, s, st))
 }
@@ -66616,7 +66630,7 @@ function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 
 function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
   let open_call = (el: ast.Expr) => open_literal_call(el, s);
-  let beside_float = arr.elements.any(float_literal_tree) && arr.elements.any(open_call);
+  let beside_float = arr.elements.any(open_call) && arr.elements.any((el: ast.Expr) => float_literal_tree(el) || lit_float_local(el, s, st));
   if beside_float || arr.elements.any((el: ast.Expr) => lit_open_composite_place(el, s, st)) {
     let (_, joined, found) = lit_composite_local(ast.ExprArray(arr), s, st);
     if found {
@@ -66907,6 +66921,12 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       }
       if lit_joins_args(c, s, st) {
         let (_, joined, found) = lit_call_local(c, s, st);
+        if found {
+          return joined;
+        }
+      }
+      if lit_takes_float_local(c, s, st) {
+        let (_, joined, found) = lit_composite_part(e, s, st);
         if found {
           return joined;
         }
