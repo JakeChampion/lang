@@ -20611,7 +20611,7 @@ function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type 
   if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
     return t_unknown("dyn method result spells Self");
   }
-  return enum_instances(s.resolve_type(ret), s);
+  return trait_sig_type(ret, s);
 }
 
 function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinfo.Type {
@@ -20628,13 +20628,19 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
           if pt.len() == 0 || typesubst.subst_self(pt, "__dyn") != pt {
             return t_unknown("dyn method parameter spells Self");
           }
-          return enum_instances(s.resolve_type(pt), s);
+          return trait_sig_type(pt, s);
         },
         None => {}
       }
     }
   }
   return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
+}
+
+// The type that `ret`, a type in a trait signature, names.
+function trait_sig_type(ret: string, s: Scope): typeinfo.Type {
+  let named = dynsigs.struct_instances(ret, (name: string) => s.lookup_struct(name).is_some());
+  return enum_instances(s.resolve_type(named), s);
 }
 
 // The type that names the instances of the generic enums in `t`. A module

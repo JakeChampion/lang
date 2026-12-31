@@ -2,6 +2,7 @@
 // through `dyn` reads from them.
 
 import "./ast";
+import "./instkey";
 import "./parser";
 import "./typeref";
 import "./util";
@@ -18,6 +19,36 @@ pub function dyn_result(ty: string, name: string, reqs: ast.TraitReq[]): Option[
     }
   }
   return None;
+}
+
+// `ty` with the instance of each generic struct that `made` knows. The pass
+// that makes the instances removes the generic structs, so after it `Box[i32]`
+// in a trait signature names `Box__i32`.
+pub function struct_instances(ty: string, made: (string) => bool): string {
+  if !util.contains(ty, "[") {
+    return ty;
+  }
+  return typeref.render_type_ref(instance_ref(typeref.parse_type_ref(ty), made));
+}
+
+function instance_ref(r: typeref.TypeRef, made: (string) => bool): typeref.TypeRef {
+  if r.args.len() == 0 {
+    return r;
+  }
+  let args: typeref.TypeRef[] = [];
+  let key: string[] = [];
+  for a in r.args {
+    let named = instance_ref(a, made);
+    args = args.append(named);
+    key = key.append(typeref.render_type_ref(named));
+  }
+  if r.base.len() > 0 && !r.is_tuple && !r.is_fn && !r.is_view {
+    let name = instkey.instance_name(r.base, key.join(";"));
+    if made(name) {
+      return typeref.TypeRef { ...r, base: name, args: [] };
+    }
+  }
+  return typeref.TypeRef { ...r, args: args };
 }
 
 pub function exact_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
