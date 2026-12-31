@@ -1002,7 +1002,7 @@ Two rules stop the saves from costing more than they save:
   saves run on the cold paths, and a spill loads and stores on every one.
   x86-64 has five callee-saved registers, so its loops reach this case.
 
-On x86-64 an inline byte kernel is a fifth kind (`COLD_KERNEL`,
+On x86-64 an inline byte kernel is a fifth kind (`KernelCall`,
 `ssa_inline_kernel`): `__ascii_run`, `__memchr`, `__rmemchr`, `__count_byte`,
 `__count_below_u64`, `__str_hash`, `__bsd_sum` and `__count_runs`. A kernel
 calls nothing. The emitter writes the text of the kernel one time before the
@@ -1012,6 +1012,11 @@ kernel off those registers only, and the emitter saves nothing. A kernel in
 a cold block has this kind too, not `COLD_BRANCH`. A kernel
 stays a call when its text names a saved register, or has an instruction
 with an operand that the text does not name (`call`, `rep`, `mul`, `div`).
+
+No value of the allocator is in `%xmm0`, `%xmm1` or `%xmm2`. A kernel that
+names no other vector register keeps each float and lane value. A kernel that
+names a different one, such as `__count_byte` with `%ymm3`, has the kind
+`FloatKernelCall`. No float or lane value stays in a register across it.
 
 With `cold_calls`, a phi can be read far more than its entry operand
 (`weight` more than 4 times). Such a phi takes a register even when that
