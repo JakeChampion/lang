@@ -607,10 +607,11 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 		{"struct", "B { v: ", "k", " }.v"},
 		{"index", "[1, 2, 3][(", "0", ") & 1]"},
 		{"constructor", "Some(", "3", ").unwrap_or(1)"},
+		{"branch in a payload", "un(Some(if k > 1 { ", "3", " } else { 2 }), 1)"},
 	} {
 		t.Run(nest.name, func(t *testing.T) {
 			_, long, _ := compileGrowth(t, func(levels int) string {
-				return "import \"std/option\";\nstruct B[T] { v: T }\n@noinline\nfunction f(k: i32): i32 { return " +
+				return "import \"std/option\";\nstruct B[T] { v: T }\nfunction un[T](x: Option[T], d: T): T { return x.unwrap_or(d); }\n@noinline\nfunction f(k: i32): i32 { return " +
 					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
 					"function main(): i32 { return f(args().len()) % 7; }\n"
 			}, 5, 8)

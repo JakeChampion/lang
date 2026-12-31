@@ -57414,8 +57414,9 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
     if lit_tail_index(r, out) >= 0 {
       return (st, false);
     }
-    let tails = out.tails.append(lit_tail_at(r));
+    // The walk of an open tail can record the tails that nest in it.
     out = lit_open_tail(r.value, cur, out);
+    let tails = out.tails.append(lit_tail_at(r));
     let recorded = LitInfer { ...out, tails: tails, tail_at: out.tail_at.with_last_position(tails), tail_scopes: out.tail_scopes.append(cur) };
     return (lit_seed_block_locals(r.value, cur, lit_walk_value(r.value, cur, recorded)), true);
   }
