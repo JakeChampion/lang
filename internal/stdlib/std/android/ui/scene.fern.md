@@ -54,14 +54,16 @@ import "std/option";
 <<nodes>>=
 // What a node shows. A Fill has a color and a corner radius. An Outline has
 // a color, a corner radius and a line width. A Picture has a key, an image
-// and a corner radius. A Custom has a key, a margin and a function that
-// draws it.
+// and a corner radius. A Part has a key, an image, and the left, the top,
+// the width and the height of the pixels of the image that fill the node.
+// A Custom has a key, a margin and a function that draws it.
 pub enum Paint {
   Blank,
   Fill(i32, i32),
   Outline(i32, i32, i32),
   Label(string, i32, i32, i32, i32),
   Picture(string, draw.Image, i32),
+  Part(string, draw.Image, i32, i32, i32, i32),
   Custom(string, i32, (draw.Frame, i32, i32, i32, i32) => ()),
 }
 
@@ -342,6 +344,9 @@ pub function paint_key(n: Node): string {
     Picture(key, _, r) => {
       return "picture|" + key + "|" + r.to_string() + size;
     },
+    Part(key, _, x, y, w, h) => {
+      return "part|" + key + "|" + x.to_string() + "|" + y.to_string() + "|" + w.to_string() + "|" + h.to_string() + size;
+    },
     Custom(key, _, _) => {
       return "custom|" + key + size;
     }
@@ -382,6 +387,9 @@ function key_with_paint(h: u64, p: Paint): u64 {
     },
     Picture(key, _, r) => {
       return key_with_text(key_with(key_with(h, 4), r), key);
+    },
+    Part(key, _, x, y, w, h0) => {
+      return key_with_text(key_with(key_with(key_with(key_with(key_with(h, 6), x), y), w), h0), key);
     },
     Custom(key, m, _) => {
       return key_with_text(key_with(key_with(h, 5), m), key);
@@ -556,6 +564,12 @@ function paint(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node): text.
     },
     Picture(_, img, r) => {
       picture(fr, n, img, r);
+      return c;
+    },
+    Part(_, img, x, y, w, h) => {
+      if n.w > 0 && n.h > 0 {
+        fr.image(n.x, n.y, n.w, n.h, img.part(x, y, w, h).scaled(n.w, n.h));
+      }
       return c;
     },
     Custom(_, _, f) => {

@@ -1,0 +1,52 @@
+// A declared type gives its number types to the literals of a generic call,
+// also when a part beside them is a `None` that no argument settles.
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  Box { v: x }
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function second(p: (Option[string], u8)): u8 {
+  p.1
+}
+
+function given(): (Option[string], i64) {
+  ident((None, 5000000000))
+}
+
+function main(): i32 {
+  let a: (Option[string], u8) = ident((None, 1));
+  print(a.1);
+  let b: (Option[string], u8) = two((None, 1), (None, 2));
+  print(b.1);
+  let c: (Option[string], f32) = ident((None, 3.5));
+  print(c.1);
+  let d: (Option[string], u8)[] = two([(None, 1)], [(None, 4)]);
+  print(d[0].1);
+  let e: Box[(Option[string], i32)] = ident(Box { v: (None, 5) });
+  print(e.v.1);
+  let f: Box[(Option[string], u8)] = wrap((None, 6));
+  print(f.v.1);
+  let g: Option[(Option[string], u8)] = ident(Some((None, 7)));
+  print(g.is_some());
+  let h: ((Option[string], u8), i64) = ident(((None, 8), 9));
+  print(h.0.1);
+  print(h.1);
+  print(second(ident((None, 10))));
+  print(given().1);
+  b = ident((None, 11));
+  print(b.1);
+  0
+}
