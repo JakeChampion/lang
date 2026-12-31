@@ -1,0 +1,20 @@
+import "core/map";
+
+function bump(v: i32): i32 {
+  return v + 1;
+}
+
+function label(v: i32): string {
+  return "v" + v.to_string();
+}
+
+function main(): i32 {
+  let m = map.from([(1, 10), (2, 20)]);
+  print(m.map_values(bump).get_or(2, -1).to_string());
+  let named = m.map_values(label);
+  print(named.get_or(1, "none"));
+  let wide: Map[i32, i64] = m.map_values((v: i32) => v as i64 * 3000000000i64);
+  print(wide.get_or(2, 0i64).to_string());
+  print(m.map_values[string](label).len().to_string());
+  return 0;
+}

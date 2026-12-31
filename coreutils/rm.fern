@@ -220,7 +220,7 @@ function ent_remove_dir(e: Ent): Result[(), IoError] {
       return d.remove_dir(e.name);
     },
     None => {
-      return remove_dir(e.path);
+      return filesystem.remove_directory(e.path);
     }
   }
 }

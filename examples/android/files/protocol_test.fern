@@ -1,5 +1,6 @@
 // Tests of the parts of the file explorer that do not need a screen: the
 // hashes and the messages of the SMB sign-in, the paths, and the texts.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/ui";
 import "std/base64";
@@ -397,7 +398,7 @@ function test_locked_sum(): test.TestOutcome {
 function test_lock_round_trip(): test.TestOutcome {
   let dir = temp_dir("fern-files-lock").unwrap_or("");
   let line = "A line that the archive must not show. ";
-  let wrote = create_dir_all(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
+  let wrote = filesystem.make_directories(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
   let packed = pack.pack(store.Local, dir, [smb.Entry { name: "in", dir: true, size: 0i64, modified: 0i64 }], dir + "/locked.zip", "pässword").unwrap_or(-1);
   let raw = read_file_bytes(dir + "/locked.zip").unwrap_or([]);
   let members = archive.members(archive.memory(raw)).unwrap_or([]);
@@ -801,7 +802,7 @@ function test_folder_server(): test.TestOutcome {
     return test.fail("no directory");
   };
   let top = dir + "/top";
-  let made = create_dir_all(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
+  let made = filesystem.make_directories(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
   let ask = (method: string, path: string, takes: bool): string => {
     let reply = stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("X-At", "0").with_text("new"));
     return reply.status.to_string();
@@ -826,7 +827,7 @@ function test_folder_server_dav(): test.TestOutcome {
     return test.fail("no directory");
   };
   let top = dir + "/top";
-  let made = create_dir_all(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
+  let made = filesystem.make_directories(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
   let ask = (method: string, path: string, depth: string, takes: bool): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
   let root = ask("PROPFIND", "/tok/", "1", false);
   let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if e.dir { "/" } else { ":" + e.size.to_string() }));
@@ -913,7 +914,7 @@ function packed_as(dir: string, to: string, parts: (string, string)[]): bool {
   let top = dir + "/" + to + ".d";
   let tops: string[] = [];
   for part in parts {
-    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file(top + "/" + part.0, part.1).is_ok();
+    let made = filesystem.make_directories(store.parent(top + "/" + part.0)).is_ok() && write_file(top + "/" + part.0, part.1).is_ok();
     let first = part.0.split("/")[0];
     if !tops.contains(first) {
       tops = tops.append(first);
@@ -1134,7 +1135,7 @@ function test_trash_sweep(): test.TestOutcome {
   let now = 100i64 * day;
   let old = store.trash_name(now - 31i64 * day, top, "old.txt");
   let young = store.trash_name(now - 29i64 * day, top, "young.txt");
-  let made = create_dir_all(trash + "/" + store.trash_name(now - 40i64 * day, top, "Old folder")).is_ok() && write_file(trash + "/" + old, "o").is_ok() && write_file(trash + "/" + young, "y").is_ok() && write_file(trash + "/1~not ours", "n").is_ok();
+  let made = filesystem.make_directories(trash + "/" + store.trash_name(now - 40i64 * day, top, "Old folder")).is_ok() && write_file(trash + "/" + old, "o").is_ok() && write_file(trash + "/" + young, "y").is_ok() && write_file(trash + "/1~not ours", "n").is_ok();
   let count = store.sweep(top, now).unwrap_or(-1);
   let left = read_dir(trash).unwrap_or([]);
   let none = store.sweep(top + "/absent", now).unwrap_or(-1);
@@ -1162,7 +1163,7 @@ function test_plan_rest(): test.TestOutcome {
   let big = data.take(size);
   // The target has one step of the large file, then bytes that are wrong.
   let part = big.take(store.STEP).concat([9u8, 9u8, 9u8]);
-  let made = create_dir_all(dir + "/src/album/deep").is_ok() && create_dir_all(dir + "/src/zoo").is_ok() && create_dir_all(dir + "/dst/album (2)/deep").is_ok() && create_dir_all(dir + "/dst/album").is_ok();
+  let made = filesystem.make_directories(dir + "/src/album/deep").is_ok() && filesystem.make_directories(dir + "/src/zoo").is_ok() && filesystem.make_directories(dir + "/dst/album (2)/deep").is_ok() && filesystem.make_directories(dir + "/dst/album").is_ok();
   let wrote = write_file(dir + "/src/album/a.txt", "one").is_ok() && write_file(dir + "/src/album/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/src/film.bin", big).is_ok() && write_file(dir + "/src/last.txt", "three").is_ok() && write_file(dir + "/src/zoo/c.txt", "four").is_ok() && write_file(dir + "/dst/album (2)/a.txt", "one").is_ok() && write_file(dir + "/dst/album (2)/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/dst/film.bin", part).is_ok();
   let items = cmp.sort_by(store.list(store.Local, dir + "/src").unwrap_or([]), (a: smb.Entry, b: smb.Entry): i32 => if a.name < b.name { -1 } else if a.name > b.name { 1 } else { 0 });
   let Ok(rest) = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst") else {

@@ -85,6 +85,7 @@ a_match_on_a_branch_of_literals_joins_the_branches 0
 a_method_call_keeps_the_type_arguments_that_it_settles 0
 a_method_on_an_element_of_literals_takes_the_argument_type 0
 a_nested_read_or_branch_passes_its_type_to_its_literals 0
+a_nested_pattern_gives_a_value_that_is_no_number 0
 a_read_of_a_branch_keeps_a_declared_type 0
 a_read_of_a_generic_call_in_an_argument_is_a_float 0
 a_read_of_a_generic_call_settles_its_float 0
@@ -1093,6 +1094,7 @@ map_iterator_protocol                                0
 map_keys                                             0
 map_keys_str                                         0
 map_literal                                          0
+map_method_with_its_own_type_parameter               0
 map_narrow_int_keys                                  0
 map_of_builtin_handles                               0
 map_read_without_construction                        0

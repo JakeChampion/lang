@@ -2,6 +2,7 @@
 // weights of testdata/tiny.safetensors are random, for a model with 2
 // layers. testdata/golden.json has what the reference gives for them.
 
+import "std/filesystem";
 import "std/clock";
 import "std/json";
 import "std/ai/install";
@@ -302,7 +303,7 @@ function test_parts(): test.TestOutcome {
 
 function temp(name: string): string {
   let dir = "/tmp/fern-dictate-" + name + "-" + clock.unix_nanos().to_string();
-  let made = create_dir_all(dir);
+  let made = filesystem.make_directories(dir);
   return dir;
 }
 

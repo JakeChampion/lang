@@ -4,6 +4,7 @@
 // the host. The device plays nothing: its stream takes samples as the
 // clock of the test moves. With PLEXMUSIC_UI_PNG set to a directory, the
 // test writes the screens there as PNG files.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -310,7 +311,7 @@ struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[str
 
 function rig(name: string): Rig {
   let dir = ROOT + "/phone-" + name;
-  let made = create_dir_all(dir + "/art");
+  let made = filesystem.make_directories(dir + "/art");
   for old in read_dir(dir).unwrap_or([]) {
     let gone = remove_file(dir + "/" + old);
   }
@@ -1013,7 +1014,7 @@ function test_the_texts_that_the_player_keeps(): test.TestOutcome {
 }
 
 pub function main(): i32 {
-  let made = create_dir_all(ROOT + "/srv");
+  let made = filesystem.make_directories(ROOT + "/srv");
   for which in 0..3 {
     let wrote = write_file_bytes(ROOT + "/srv/90" + (which + 1).to_string(), library.demo_file(which).unwrap_or([]));
   }

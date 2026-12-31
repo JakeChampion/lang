@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "core/cmp";
 import "./viewerase";
 import "./util";
@@ -1959,7 +1960,7 @@ function write_jni_java(dir: string, out_path: string, methods: JniMethod[]): st
   for class in classes {
     let path = dir + "/" + class.replace(".", "/") + ".java";
     let parent = util.dir_of(path);
-    match create_dir_all(parent) {
+    match filesystem.make_directories(parent) {
       Err(e) => {
         return "-jni-java: cannot make " + parent + ": " + e.message();
       },
@@ -4277,7 +4278,7 @@ function copy_package(src: string, dst: string): string {
         }
       }
       let out = dst + "/" + child_rel;
-      match create_dir_all(util.dir_of(out)) {
+      match filesystem.make_directories(util.dir_of(out)) {
         Ok(u) => {},
         Err(e) => {
           return "cannot create " + util.dir_of(out) + ": " + e.message();
@@ -5051,7 +5052,7 @@ function write_generated(code: string, out_path: string): i32 {
   }
   let parent = util.dir_of(out_path);
   if parent.len() > 0 {
-    match create_dir_all(parent) {
+    match filesystem.make_directories(parent) {
       Ok(u) => {},
       Err(e) => {
         eprint("fern: cannot create output directory " + parent + ": " + e.message());
@@ -5125,7 +5126,7 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
     eprint("fern: -doc <DIR> needs -o OUTDIR — a directory of pages has nowhere else to go");
     return 2;
   }
-  match create_dir_all(out_dir) {
+  match filesystem.make_directories(out_dir) {
     Ok(u) => {},
     Err(e) => {
       eprint("fern: -doc: cannot create " + out_dir + ": " + e.message());
@@ -6385,7 +6386,7 @@ function run_output(target: string, emit: string, shared: bool, out_path: string
     suffix += util.i32_to_string(rb as i32);
   }
   let dir = tmp + "/fern-run-" + suffix;
-  match create_dir_all(dir) {
+  match filesystem.make_directories(dir) {
     Ok(_) => {},
     Err(e) => {
       eprint("fern: -run: cannot create " + dir + ": " + e.message());
@@ -6403,7 +6404,7 @@ function run_and_clean(target: string, out: string, dir: string, prog_args: stri
   let status = run_built(target, out, prog_args, qemu);
   if dir.len() > 0 {
     let _ = remove_file(out);
-    let _ = remove_dir(dir);
+    let _ = filesystem.remove_directory(dir);
   }
   return status;
 }
@@ -7020,7 +7021,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
   let flags: string[] = ["-jni-dex", dex_path];
   for abi in abis {
     let so = dir + "/" + abi.0 + "/lib" + lib + ".so";
-    if let Err(e) = create_dir_all(dir + "/" + abi.0) {
+    if let Err(e) = filesystem.make_directories(dir + "/" + abi.0) {
       if status == 0 {
         eprint("fern: cannot create " + dir + "/" + abi.0 + ": " + e.message());
         status = 1;
@@ -7099,7 +7100,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
   if programs.len() == 0 {
     return (libs, 0);
   }
-  if let Err(e) = create_dir_all(dir) {
+  if let Err(e) = filesystem.make_directories(dir) {
     eprint("fern: cannot create " + dir + ": " + e.message());
     return (libs, 1);
   }
@@ -8197,7 +8198,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
     }
   }
   for sub in ["MacOS", "Resources", "_CodeSignature"] {
-    if let Err(e) = create_dir_all(contents + sub) {
+    if let Err(e) = filesystem.make_directories(contents + sub) {
       eprint("fern: cannot create " + contents + sub + ": " + e.message());
       return 1;
     }

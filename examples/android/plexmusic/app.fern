@@ -3,6 +3,7 @@
 // std/android/ui/app runs the program of jukebox.fern. player.fern gets
 // the files of the tracks in workers, and plays them through
 // std/android/audio.
+import "std/filesystem";
 import "std/android";
 import "std/android/audio";
 import "std/android/browse";
@@ -493,7 +494,7 @@ function kept_session(ctx: usize, home: string): jukebox.Session {
 function app_main(ctx: usize): usize {
   let home = android.data_dir(ctx);
   let dir = home + "/tracks";
-  let made = create_dir_all(dir + "/art");
+  let made = filesystem.make_directories(dir + "/art");
   let media = Media { session: session.new(ctx, "dev.fern.plexmusic.Controls", music.PRODUCT), token: jni.Global { ref: 0 as usize }, focus: focus.music(ctx, "dev.fern.plexmusic.Focus"), noisy: noisy.start(ctx, "dev.fern.plexmusic.Noisy") };
   if let Some(s) = media.session {
     media = Media { ...media, token: session.token(ctx, s) };

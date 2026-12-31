@@ -1,6 +1,7 @@
 // The models of the app: the files of each one, and its directory on the
 // phone. The phone can have more than one model, and the app loads the
 // model that the person selected.
+import "std/filesystem";
 import "std/ai/files";
 import "std/ai/install";
 import "std/number_parse";
@@ -221,7 +222,7 @@ function settled(root: string): bool {
   let Some(m) = weights_in(root) else {
     return false;
   };
-  if !m.files.adopt(root) || create_dir_all(shelf(root)).is_err() {
+  if !m.files.adopt(root) || filesystem.make_directories(shelf(root)).is_err() {
     return false;
   }
   let to = home(root, m.name);

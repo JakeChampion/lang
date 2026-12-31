@@ -2,6 +2,7 @@
 // A local that a loop variable gives a handle is usable before the close of
 // the handle. A loop variable of plain data lends nothing, so a local that
 // keeps it is usable after the close.
+import "std/filesystem";
 function keep(dir: string): Result[i32, IoError] {
   let w: Writer = open_writer(dir + "/a.txt")?;
   let ws: Writer[] = [w];
@@ -43,7 +44,7 @@ function main(): i32 {
         }
       }
       let _ = remove_file(dir + "/a.txt");
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

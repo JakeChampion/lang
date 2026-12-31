@@ -12,7 +12,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const enotsupProg = `import "std/errno";
+const enotsupProg = `import "std/filesystem";
+import "std/errno";
 import "std/i32";
 
 function show(label: string, r: Result[(), IoError]): () {
@@ -30,7 +31,7 @@ function show(label: string, r: Result[(), IoError]): () {
 
 function main(): i32 {
     show("remove_file", remove_file("victim.txt"));
-    show("create_dir", create_dir("fresh", 493));
+    show("create_dir", filesystem.make_directory("fresh", 493));
     return 0;
 }
 `

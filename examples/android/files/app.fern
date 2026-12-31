@@ -1,6 +1,7 @@
 // A file explorer with no Java code of its own. NativeActivity loads this
 // library and calls ANativeActivity_onCreate. std/android/ui/app runs the
 // program of files.fern.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/gl";
@@ -311,7 +312,7 @@ function app_main(ctx: usize): usize {
   // The copies of server files that other apps showed go at each start.
   let cache = android.cache_dir(ctx) + "/open";
   let cleared = remove_dir_all(cache);
-  let made = create_dir_all(cache);
+  let made = filesystem.make_directories(cache);
   let running = cell_new(false);
   let show = video.new();
   let platform = files.Platform {
