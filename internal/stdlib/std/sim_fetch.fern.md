@@ -57,6 +57,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 1>>=
 // This module provides a scripted HTTP network with virtual time.
+import "std/builder";
 import "std/number_parse";
 import "std/sim";
 import "std/fetch";
@@ -139,10 +140,9 @@ pub function (a: Answer) cut(n: i32): Answer {
   if n >= a.bytes.len() {
     return a;
   }
-  let h = buf_new(n);
-  buf_push_bytes_range(h, a.bytes, 0, n);
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(n);
+  h.push_bytes_range(a.bytes, 0, n);
+  let bytes = h.take_bytes();
   Answer { ...a, bytes: bytes }
 }
 
@@ -156,12 +156,11 @@ pub function (a: Answer) kept(): Answer {
   if at < 0 || end < 0 || at + CLOSING.len() != end + 4 {
     return a.held();
   }
-  let h = buf_new(a.bytes.len() - CLOSING.len() + 4);
-  buf_push_bytes_range(h, a.bytes, 0, at);
-  buf_push(h, "\r\n\r\n");
-  buf_push_bytes_range(h, a.bytes, at + CLOSING.len(), a.bytes.len());
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(a.bytes.len() - CLOSING.len() + 4);
+  h.push_bytes_range(a.bytes, 0, at);
+  h.push("\r\n\r\n");
+  h.push_bytes_range(a.bytes, at + CLOSING.len(), a.bytes.len());
+  let bytes = h.take_bytes();
   Answer { ...a, bytes: bytes, close: false }
 }
 ```

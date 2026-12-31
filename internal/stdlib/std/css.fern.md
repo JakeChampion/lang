@@ -231,6 +231,7 @@ function main(): i32 {
 <<*>>=
 // This module reads CSS style sheets.
 import "core/cmp";
+import "std/builder";
 import "std/encoding";
 import "std/f64";
 import "std/i32";
@@ -1145,21 +1146,21 @@ A name or a string can have escapes. `unescaped` gives the text that the escapes
 ```fern
 <<text>>=
 // Add the UTF-8 bytes of the character `c` to `h`.
-function push_character(h: usize, c: i32): () {
+function push_character(h: builder.Builder, c: i32): () {
   if c < 0x80 {
-    buf_push_byte(h, c);
+    h.push_byte(c);
   } else if c < 0x800 {
-    buf_push_byte(h, 0xC0 | c >> 6);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xC0 | c >> 6);
+    h.push_byte(0x80 | c & 63);
   } else if c < 0x10000 {
-    buf_push_byte(h, 0xE0 | c >> 12);
-    buf_push_byte(h, 0x80 | c >> 6 & 63);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xE0 | c >> 12);
+    h.push_byte(0x80 | c >> 6 & 63);
+    h.push_byte(0x80 | c & 63);
   } else {
-    buf_push_byte(h, 0xF0 | c >> 18);
-    buf_push_byte(h, 0x80 | c >> 12 & 63);
-    buf_push_byte(h, 0x80 | c >> 6 & 63);
-    buf_push_byte(h, 0x80 | c & 63);
+    h.push_byte(0xF0 | c >> 18);
+    h.push_byte(0x80 | c >> 12 & 63);
+    h.push_byte(0x80 | c >> 6 & 63);
+    h.push_byte(0x80 | c & 63);
   }
 }
 
@@ -1188,7 +1189,7 @@ function hex_character(s: string, i: i32): i32 {
 // and give the position after the escape. `to` is the end of the text. In
 // a name, an escape at the end of the text is U+FFFD. In a string, it is
 // nothing, and so is an escape of a line end.
-function push_escape(s: string, i: i32, to: i32, h: usize, name: bool): i32 {
+function push_escape(s: string, i: i32, to: i32, h: builder.Builder, name: bool): i32 {
   if i >= to {
     if name {
       push_character(h, 0xFFFD);
@@ -1202,7 +1203,7 @@ function push_escape(s: string, i: i32, to: i32, h: usize, name: bool): i32 {
     push_character(h, hex_character(s, i));
     return escape_end(s, i).min(to);
   }
-  buf_push_byte(h, s[i] as i32);
+  h.push_byte(s[i] as i32);
   i + 1
 }
 
@@ -1221,15 +1222,14 @@ function unescaped(s: string, from: i32, to: i32, name: bool): string {
   if slash_at(s, from, to) == to {
     return slice_unchecked(s, from, to).to_owned();
   }
-  let h = buf_new(to - from);
+  let h = builder.new(to - from);
   let at = from;
   while at < to {
     let end = slash_at(s, at, to);
-    buf_push_range(h, s, at, end);
+    h.push_range(s, at, end);
     at = if end < to { push_escape(s, end + 1, to, h, name) } else { to };
   }
-  let out = buf_take(h);
-  buf_free(h);
+  let out = h.take();
   out
 }
 

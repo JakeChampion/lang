@@ -133,6 +133,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/builder";
 import "std/i32";
 import "std/errno";
 import "core/error";
@@ -1519,10 +1520,9 @@ pub function write_rest(sock: Socket, data: u8[]): Result[u8[], NetError] {
   if n == 0 {
     return Ok(data);
   }
-  let b = buf_new(data.len() - n);
-  buf_push_bytes_range(b, data, n, data.len());
-  let rest = buf_take_bytes(b);
-  buf_free(b);
+  let b = builder.new(data.len() - n);
+  b.push_bytes_range(data, n, data.len());
+  let rest = b.take_bytes();
   Ok(rest)
 }
 ```
