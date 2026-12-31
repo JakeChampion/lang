@@ -4961,7 +4961,8 @@ function (s: Scope) receiver_literal_diags(obj: ast.Expr, recv: typeinfo.Type, m
   }
   if let ast.ExprStructLit(_) = obj {
     let want = s.receiver_want(m, recv);
-    if !is_unknown(want) {
+    // At its own type the literal has no more faults than the walk of the receiver gave.
+    if !is_unknown(want) && !type_eq(want, recv) {
       return dest_call_diags(obj, want, s);
     }
   }
@@ -61708,7 +61709,7 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
     }
   }
   if lit_part_param(sig, k, tp) && lit_ctor_literal(e, s) {
-    return lit_ctor_dest_literals(e, want, s, st);
+    return lit_note_demand(e, want, lit_ctor_dest_literals(e, want, s, st));
   }
   if lit_part_param(sig, k, tp) && lit_composite(e) {
     st = lit_part_ctor_dests(e, want, s, st);
@@ -63227,6 +63228,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   out = lit_settled_whole_args(c, s, out);
   for i in 0..c.args.len() {
     let (blocked, linked) = lit_block_arg(c, i, s, out);
+    if !linked {
+      out = blocked;
+    }
     let given = if lit_holds_open_call(c.args[i], s) { lit_given_whole(c, i, st) } else { t_unknown("no open call") };
     if !is_unknown(given) {
       out = lit_second_demand(c.args[i], given, s, out);
@@ -63256,7 +63260,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
 
 // lit_block_arg links the literal parts of the branches of argument i of c,
 // as the value of a `let` does. The argument is a value block at a parameter
-// that names a type parameter. The result is false for any other argument.
+// that names a type parameter. The result is false for any other argument, and
+// for a block with no part to link. The walk of that block stays in the state,
+// so the demand that follows does not walk it again.
 function lit_block_arg(c: ast.ExprCall, i: i32, s: Scope, st: LitInfer): (LitInfer, bool) {
   let ast.ExprCall(ac) = c.args[i] else {
     return (st, false);
@@ -63269,6 +63275,9 @@ function lit_block_arg(c: ast.ExprCall, i: i32, s: Scope, st: LitInfer): (LitInf
   };
   if i >= sig.param_type_names.len() || !type_ref_names_any(sig_param_ref(sig, i), sig.all_type_params) {
     return (st, false);
+  }
+  if !lit_body_walked(ast.vb_body(ac), st) {
+    st = lit_walk_value(c.args[i], s, st);
   }
   let (_, joined, literal) = lit_literal_join(c.args[i], s, st);
   if literal {
